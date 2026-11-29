@@ -359,10 +359,10 @@ Ajouter une migration : une fonction `to_N` dans `migrate.rs`, ajoutée à `MIGR
 
 ## Image d'essai du relais
 
-Pour mettre sur un relais un changement pas encore publié (par exemple le compte de démonstration de l'App Review, 29/11/2026) sans version ni `latest` : Actions › « Image du relais » › Run workflow, version `X.Y.Z-demo1` (la dernière version publiée et un suffixe), `ref` = le commit poussé. Ou :
+Pour mettre sur un relais un changement pas encore publié (par exemple le compte de démonstration de l'App Review, 29/11/2026) sans version ni `latest` : Actions › « Image du relais » › Run workflow, version `X.Y.Z-demo1` (la dernière version publiée et un suffixe), `ref` = le commit poussé, en entier (`git rev-parse`, `actions/checkout` refuse un commit abrégé), ou une branche. Ou :
 
 ```sh
-gh workflow run relay-image.yml -f version=0.11.8-demo1 -f ref=<commit> -f latest=false
+gh workflow run relay-image.yml -f version=0.11.8-demo1 -f ref=$(git rev-parse HEAD) -f latest=false
 ```
 
 Les essais du relais passent d'abord, comme pour une version. L'image n'est jamais étiquetée `latest` : sur le relais, l'épingler dans `.env` (`RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.11.8-demo1`), puis `docker compose pull && docker compose up -d`. À la version suivante, remettre `RELAY_IMAGE` sur `latest`.

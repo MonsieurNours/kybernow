@@ -359,10 +359,10 @@ Adding a migration: a `to_N` function in `migrate.rs`, added to `MIGRATIONS`, `C
 
 ## Relay test image
 
-To put an unpublished change on a relay (for example the App Review demo account, 29/11/2026) without a version or `latest`: Actions › “Image du relais” › Run workflow, version `X.Y.Z-demo1` (the last published version plus a suffix), `ref` = the pushed commit. Or:
+To put an unpublished change on a relay (for example the App Review demo account, 29/11/2026) without a version or `latest`: Actions › “Image du relais” › Run workflow, version `X.Y.Z-demo1` (the last published version plus a suffix), `ref` = the pushed commit, in full (`git rev-parse`; `actions/checkout` refuses a short commit), or a branch. Or:
 
 ```sh
-gh workflow run relay-image.yml -f version=0.11.8-demo1 -f ref=<commit> -f latest=false
+gh workflow run relay-image.yml -f version=0.11.8-demo1 -f ref=$(git rev-parse HEAD) -f latest=false
 ```
 
 The relay tests run first, as for a version. The image is never tagged `latest`: on the relay, pin it in `.env` (`RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.11.8-demo1`), then `docker compose pull && docker compose up -d`. At the next version, set `RELAY_IMAGE` back to `latest`.
