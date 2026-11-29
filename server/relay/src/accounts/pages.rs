@@ -208,6 +208,8 @@ pub enum Notice {
     Moved(String, String),
     /// « Vous ne gérez pas {destination}. »
     NotManager(String),
+    /// Un compte de démonstration ne change pas sa sécurité (`kybernow-relay accounts demo`).
+    DemoAccount,
 }
 
 impl Notice {
@@ -307,6 +309,10 @@ impl Notice {
             Notice::AccessRemoved => tr("Accès retiré.", "Access removed."),
             Notice::NoRights => tr("Cochez au moins un droit.", "Tick at least one right."),
             Notice::BadDate => tr("Cette date ne va pas : une date à venir, au format jj/mm/aaaa.", "This date doesn't work: a date to come, as dd/mm/yyyy."),
+            Notice::DemoAccount => tr(
+                "Ce compte de démonstration ne peut pas changer sa sécurité (double authentification, passkeys, mot de passe).",
+                "This demo account can't change its security (two-factor authentication, passkeys, password).",
+            ),
             Notice::NeedTwoFactor => tr(
                 "Activez d'abord la double authentification (ou ajoutez une passkey) sur votre compte.",
                 "First turn on two-factor authentication (or add a passkey) on your account.",

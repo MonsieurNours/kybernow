@@ -461,6 +461,16 @@ SMTP set in `relay.toml` (host, port, credentials, sender); without SMTP, a self
 
 - **GDPR** (Les Lignes Claires, data controller): record of processing activities, the service's privacy policy (public relay), terms of use, data processing agreement for organizations, breach notification within 72 h, email provider: SendGrid (Twilio, United States, EU-U.S. Data Privacy Framework and standard contractual clauses).
 - **App Store**: sign-in in the app, creation and deletion on the site (no creation in the app); no Sign in with Apple (nor Google nor any other third-party sign-in); a **demo account** in the App Review notes, simpler than the invitation.
+
+### Demo account
+
+For App Review ([app-store.en.md](app-store.en.md)): `kybernow-relay accounts demo <e-mail> --station <id or name> [--name <name>] [--password-file <file>]`, on the relay machine.
+
+- **Creates or resets**: address verified, the given password, two-factor authentication, passkeys, recovery codes, trusted browsers and sessions removed. A deleted account (Apple tries deletion) is recreated by the same command.
+- **Marked “demo”** (`accounts.demo` column, migration 11): “This demo account can't change its security (two-factor authentication, passkeys, password).” on `/compte/double-authentification` and `/compte/passkeys/ajouter`; `/compte/proteger` leads back to the account; “Forgot your password” answers as usual, without an e-mail. A reviewer therefore cannot lock the next one out. Deletion stays allowed (5.1.1 v).
+- **Right**: Session only, no end date, on the given Station (by its id, or its name if only one computer has it), given by its owner. Refused if the Station belongs to a family or a team, or if the address is the owner's. No Admin (which would need two-factor authentication), no Lend.
+- **Log**: `compte_demo`.
+- Code: `Accounts::make_demo` (`server/relay/src/accounts/mod.rs`), tests in `web/tests/demo.rs`.
 - **Paid, later**: a subscription sold in the iOS app = Apple in-app purchase (3.1.1); a plan sold directly to organizations = possible outside in-app purchase (3.1.3(c)).
 
 ## Batches

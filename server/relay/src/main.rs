@@ -7,7 +7,10 @@
 //! - `kybernow-relay accounts add <e-mail> [--name <nom>] [--password-file <fichier>]` :
 //!   crée un compte déjà vérifié (docs/comptes.md : sans SMTP, l'administrateur du
 //!   relais crée les comptes) ; sans `--password-file`, le mot de passe se lit sur
-//!   l'entrée standard.
+//!   l'entrée standard ;
+//! - `kybernow-relay accounts demo <e-mail> --station <identifiant ou nom> [--name <nom>] [--password-file <fichier>]` :
+//!   crée, ou remet à neuf, le compte de démonstration de l'App Review (docs/comptes.md, « Compte de
+//!   démonstration ») : sans double authentification, et il ne peut pas en ajouter ; droit Session sur la Station.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -77,20 +80,25 @@ fn main() -> ExitCode {
     })
 }
 
-const USAGE: &str = "usage : kybernow-relay [--config fichier.toml] [--healthcheck] [--version]\n        kybernow-relay [--config fichier.toml] accounts add <e-mail> [--name <nom>] [--password-file <fichier>]";
+const USAGE: &str = "usage : kybernow-relay [--config fichier.toml] [--healthcheck] [--version]\n        kybernow-relay [--config fichier.toml] accounts add <e-mail> [--name <nom>] [--password-file <fichier>]\n        kybernow-relay [--config fichier.toml] accounts demo <e-mail> --station <identifiant ou nom> [--name <nom>] [--password-file <fichier>]";
 
 /// `kybernow-relay accounts …`.
 fn accounts_command(cfg: &Config, command: &[String]) -> ExitCode {
     use kybernow_relay::accounts::{Accounts, Keys, password::Hasher, store::Store, system_clock};
     let mut it = command.iter();
-    if it.next().map(String::as_str) != Some("add") {
-        eprintln!("{USAGE}");
-        return ExitCode::from(2);
-    }
-    let (mut email, mut name, mut password_file) = (None, String::new(), None);
+    let demo = match it.next().map(String::as_str) {
+        Some("add") => false,
+        Some("demo") => true,
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let (mut email, mut name, mut password_file, mut station) = (None, String::new(), None, None);
     while let Some(a) = it.next() {
         match a.as_str() {
             "--name" => name = it.next().cloned().unwrap_or_default(),
+            "--station" if demo => station = it.next().cloned(),
             "--password-file" => password_file = it.next().map(PathBuf::from),
             other if email.is_none() && !other.starts_with("--") => email = Some(other.to_string()),
             other => {
@@ -103,6 +111,10 @@ fn accounts_command(cfg: &Config, command: &[String]) -> ExitCode {
         eprintln!("l'adresse e-mail manque\n{USAGE}");
         return ExitCode::from(2);
     };
+    if demo && station.is_none() {
+        eprintln!("--station manque : l'ordinateur de démonstration\n{USAGE}");
+        return ExitCode::from(2);
+    }
     let password = match password_file {
         Some(p) => match std::fs::read_to_string(&p) {
             Ok(t) => t.trim_end_matches(['\r', '\n']).to_string(),
@@ -135,6 +147,18 @@ fn accounts_command(cfg: &Config, command: &[String]) -> ExitCode {
         }
     };
     let accounts = Accounts::with(store, keys, None, cfg.public_url(cfg.link_port(cfg.listen.port())), Hasher::new(), clock);
+    if let Some(station) = station {
+        return match accounts.make_demo(&email, &name, &password, &station) {
+            Ok(computer) => {
+                println!("compte de démonstration prêt : adresse vérifiée, sans double authentification, droit Session sur « {computer} »");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("compte de démonstration non prêt : {e:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let name = if name.trim().is_empty() { email.split('@').next().unwrap_or("").to_string() } else { name };
     match accounts.add_verified(&email, &name, &password) {
         Ok(_) => {

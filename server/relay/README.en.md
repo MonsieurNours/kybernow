@@ -177,6 +177,12 @@ docker compose up -d relay
   # then type the password (visible); or --password-file /config/password
   ```
 
+  For App Review, the demo account (no two-factor authentication, and it cannot add one; Session right on the Station; see [docs/comptes.en.md](../../docs/comptes.en.md), “Demo account”):
+
+  ```sh
+  docker compose exec relay kybernow-relay accounts demo app-review@kybernow.app --station PC-DE-MATTHIEU --name "App Review"
+  ```
+
 - **Passkeys** (WebAuthn): verified by the relay on `ring` (ES256, Ed25519, RS256; no attestation requested; user verification required, so a passkey counts as two-factor authentication). The relay's WebAuthn identifier is the host name of `public_url` and the expected origin is `public_url`: a passkey created on `share.kybernow.app` only works there. Challenges signed with the relay's key, bound to the browser, valid for 10 minutes and single-use; at most 20 passkeys per account; an email on every addition.
 - **Account data**: “Export my data” gives a JSON file (`kybernow-compte.json`: account, accepted terms, security without secrets, sessions, attached computers, connected devices, log). “Delete the account” asks again for the password or a passkey, then erases the account and everything that belongs to it (its computers are detached, its devices disconnected); the backups of the `data/` folder must rotate within 30 days. An account never verified is erased seven days after sign-up. The version and date of the terms and privacy policy accepted are kept on each account.
 - **Security**: `__Host-kn_session` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`), 256-bit token stored as a hash; signed CSRF token in every form, forms from another site (a Station's Admin included) refused; Argon2id passwords (at least 10 characters, known passwords refused); 10 sign-in attempts per IP address and 5 per account in 15 minutes (same for codes; only failures count); identical answers whether an account exists or not. The logs hold neither email addresses nor tokens; the accounts' audit log (in the database) erases IP addresses after 7 days.

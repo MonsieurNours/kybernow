@@ -573,6 +573,7 @@ mod lot6;
 mod delegation;
 mod noms_hostiles;
 mod reauth;
+mod demo;
 // --- Lot 1b : passkeys, conditions, export, suppression ---------------------------
 
 use super::passkeys::tests::Authenticator;

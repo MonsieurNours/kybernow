@@ -506,6 +506,10 @@ impl Accounts {
             ("/compte/verifier", true) => verify_post(cx),
             ("/compte/proteger", false) => {
                 let Some((_, account)) = cx.full_session() else { return to_sign_in(cx) };
+                if self.db().is_demo(account.id).unwrap_or(false) {
+                    let q = cx.q();
+                    return cx.redirect(format!("/compte{q}"));
+                }
                 let on = totp_active(self, account.id);
                 let register = cx.registration(&account);
                 let page = pages::protect(&cx.view(), on, register.as_ref());
@@ -978,7 +982,9 @@ fn forgot(cx: Cx<'_>, post: bool) -> Reply {
         return cx.page(200, page);
     };
     let account = acc.db().account_by_email(&email).ok().flatten();
+    // Un compte de démonstration ne reçoit pas de lien : la même réponse, sans e-mail.
     if let Some(account) = account
+        && !acc.db().is_demo(account.id).unwrap_or(true)
         && cx.may_mail(&account.email)
     {
         let (token, hash) = new_token();
@@ -1049,6 +1055,9 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
 fn totp_setup(cx: Cx<'_>, post: bool) -> Reply {
     let acc = cx.acc;
     let Some((_, account)) = cx.full_session() else { return to_sign_in(cx) };
+    if acc.db().is_demo(account.id).unwrap_or(true) {
+        return account_page(cx, Some(Notice::DemoAccount));
+    }
     let current = acc.db().totp(account.id).ok().flatten();
     if current.as_ref().is_some_and(|t| t.activated_at.is_some()) {
         let q = cx.q();

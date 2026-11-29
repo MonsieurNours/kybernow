@@ -62,38 +62,48 @@ The app shows the computer's screen unfiltered (browser, games, any content): an
 
 The reviewer has no Station: with no way to connect, the submission is rejected (2.1). It takes:
 
-- **A demo Station** switched on during review, with "Access away from home" on, reachable through the public relay;
-- **An invitation** ([invitations.en.md](invitations.en.md)) as the main path: Admin › Link devices › “Invite a device…”, name “App Review”, 30 days. The reviewer types the code in “Join with a code”, then the password: the computer is added to their home screen through the relay, with nobody to accept it, and “Connect” opens the whole desktop, the generic case of 4.2.7. Five devices at most (iPhone, iPad, Apple TV); after a rejection or a new submission: “New password”, or a new invitation. No friend account in the notes: lending is described and shown in the video, not offered for testing;
-- **A video** on a real iPhone and a real Apple TV: adding, session, sharing, lending, PlayStation console (the console cannot be lent to the reviewer: the video shows it).
+- **The demo Station**: `PC-DE-MATTHIEU` (chosen on 29/11/2026), on for the whole review, no sleep, with “Access away from home” on and accounts accepted, reachable through the public relay. The reviewer gets the **whole desktop**: during review, open a separate Windows session on that PC (“Demo”), with no personal accounts signed in (mail, browser, password manager, Steam), a neutral wallpaper and a few ordinary apps; the personal session stays closed.
+- **A demo account**, without two-factor authentication (see [comptes.en.md](comptes.en.md), “Demo account”): the main path. On the relay machine:
+
+  ```sh
+  docker compose exec relay kybernow-relay accounts demo app-review@kybernow.app --station PC-DE-MATTHIEU --name "App Review"
+  # then type the password (visible); or --password-file /config/demo-password
+  ```
+
+  The account has only the Session right on the Station, with no end date. It cannot turn on two-factor authentication, add a passkey or receive a “forgot password” link: a reviewer cannot lock the next one out. It can be deleted (Apple tries deletion): running the same command again recreates it, before each submission and after each rejection.
+- **An invitation** ([invitations.en.md](invitations.en.md)) as a fallback, mostly for Apple TV: Admin › Link devices › “Invite a device…”, name “App Review”, 30 days.
+- **A video** on a real iPhone and a real Apple TV: account sign-in, session, PlayStation console (a console cannot be lent to the reviewer).
 
 ### Notes for App Review
 
-> KyberNow Link is a remote desktop client for the user's own Windows PC, running our free host software KyberNow Station (https://www.kybernow.app). It is a generic mirror of the host's screen (guideline 4.2.7): every app runs on the user's PC, nothing is executed or sold in the client. No account is created in the app; there is no in-app purchase.
+In App Store Connect, “Sign-in required” ticked, user name `app-review@kybernow.app` and the password from the command above.
+
+> KyberNow Link is a remote desktop client for the user's own computer, running our free host software KyberNow Station (https://www.kybernow.app). It is a generic mirror of the host's screen (guideline 4.2.7): every app runs on the user's computer, nothing is executed or sold in the client. There is no in-app purchase.
 >
-> To test: tap "Join with a code", enter **{code}**, then the password **{password}**. This adds our demo PC to the app (no approval is needed on our side; the access is valid until {date}). Then tap "Connect": you get the PC's full desktop, with touch, keyboard, mouse and game controllers. The demo PC is reachable over the internet through our relay and stays on during review. The same code and password work on iPhone, iPad and Apple TV (up to five devices).
+> To test on iPhone or iPad: on the welcome screen (or Settings › Accounts › "Add an account"), tap "Connect an account" and sign in with the demo account above, in the system sign-in window. No two-factor code is asked. Our demo PC "PC-DE-MATTHIEU" then appears on the home screen; tap it, then "Connect": you get the PC's full desktop, with touch, keyboard, mouse and game controllers. The demo PC is reachable over the internet through our relay and stays on during review.
 >
-> Lending (KyberNow Share): the owner of a PC can lend it to a trusted friend, from the host (KyberNow Admin). During a loan the friend sees the owner's own Windows session, restricted by the owner to the apps they chose; the owner creates and manages the friend's access on the host, and can end it at any time. It is shown in the attached video.
+> On Apple TV: "Connect an account" shows a code; open share.kybernow.app/tv on any device, sign in with the same demo account and enter the code. If you prefer, "Join with a code" with **{code}** and the password **{password}** adds the same PC without an account.
 >
-> PlayStation consoles: the app can also display the user's own PS5 or PS4 on their home network, like Sony's Remote Play. Signing in with Sony happens once, on Sony's own page, only to read the user's PSN account ID, which the console requires for pairing; it is stored on the device. A console cannot be provided for review: see the attached video, {link}.
+> Account deletion: Settings › Accounts › "Manage account" opens the account page, where "Delete account" deletes it. Accounts are created on the same page ("Create an account").
 >
-> Video of the full flow on iPhone and Apple TV: {link}.
+> PlayStation consoles: the app can also display the user's own PS5 or PS4 on their home network. Signing in with Sony happens once, on Sony's own page, only to read the user's PSN account ID, which the console requires for pairing; it is stored on the device. A console cannot be provided for review: see the attached video, {link}.
 
 ## Accepted risks
 
 - **Lending (4.2.7)**: during a loan the friend sees a launcher limited to the apps the host chose; a reviewer may see it as a "mirror of specific software" under 4.2.7 a, which requires a computer owned by the user, on their local network. Our answer: it is the host's own Windows session, restricted by them; access is created and managed on the host (4.2.7 c); nothing can be bought or browsed like a store (4.2.7 d).
 - **PlayStation (5.2.1, 5.2.2)**: Sony's protocol reimplemented, Sony sign-in in a web view, trademark names. Other PlayStation remote-play apps are on the App Store, but Apple may ask for Sony's authorisation, and a complaint from Sony would get the app pulled.
 - **Licences**: rights holders may publish the app under the AGPL. The console code is written after chiaki-ng (AGPL-3.0): if it takes its expression and not just the protocol, its authors are rights holders too, and the GPL is deemed incompatible with the App Store terms (VLC pulled in 2011). Same question for any outside contribution.
-- **Reviewer path**: the reviewer comes in through an invitation and sees the whole desktop; lending is only described and shown. It must not be hidden for all that (2.3.1, hidden features): the notes and the video present it. A reviewer, or a later re-review, may still try it.
+- **Lending and KyberNow Share left unmentioned** (author's decision of 29/11/2026): neither the notes, the listing nor the video present them; the demo account has no Lend right. Guideline 2.3.1 forbids hidden or undocumented features, and a breach can go as far as removal of the developer account, not just a rejected version. The features stay visible in the app (nothing is masked or switched on remotely), which limits the risk; if a reviewer finds them, answer with the lending paragraph from the previous version of the notes (this file's history) and the 4.2.7 c argument.
 - **Fallback plan**: if Apple rejects one of these features, hide it in App Store builds with a build flag (`APPSTORE`), without touching the versions installed from a Mac.
 
 ## Left before submission
 
-- [ ] App Store listing (universal purchase iPhone, iPad, Apple TV), FR and EN text, screenshots.
-- [ ] Demo Station (on, no sleep, “Access away from home” on), 30-day invitation, video.
+- [ ] App Store listing (universal purchase iPhone, iPad, Apple TV): FR and EN text in [app-store-fiche.en.md](app-store-fiche.en.md), screenshots in `brand/app-store/`.
+- [ ] Demo Station `PC-DE-MATTHIEU` (“Demo” Windows session, on, no sleep, “Access away from home” on), relay deployed with migration 11, `accounts demo` run, 30-day invitation as a fallback, video.
 - [ ] Legal page: add the PlayStation accounts to the Privacy section.
 - [ ] ANSSI declaration, then `ITSEncryptionExportComplianceCode`.
 - [ ] Kyber licence (`third_party/kyber-desktop`): confirm it allows App Store distribution.
 - [ ] Console code: check what comes from chiaki-ng, or get its authors' consent.
-- [ ] Add a `LICENSE` file at the repository root (only `apps/Cargo.toml` states `AGPL-3.0-or-later`), possibly with an additional permission for app stores (AGPL, section 7).
+- [ ] `LICENSE` (AGPL-3.0) is at the root: add, if needed, an additional permission for app stores (AGPL, section 7).
 - [ ] App Store distribution profiles (iOS, tvOS, Top Shelf), Release archive, internal TestFlight first.
 - [ ] Multicast entitlement (`com.apple.developer.networking.multicast`), optional: wake by broadcast.

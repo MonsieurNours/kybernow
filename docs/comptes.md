@@ -475,6 +475,16 @@ SMTP réglé dans `relay.toml` (hôte, port, identifiants, expéditeur) ; sans S
 
 - **RGPD** (Les Lignes Claires, responsable du traitement) : registre des traitements, politique de confidentialité du service (relais public), conditions d'utilisation, contrat de sous-traitance pour les organisations, notification d'une fuite sous 72 h, prestataire d'e-mails : SendGrid (Twilio, États-Unis, cadre UE–États-Unis et clauses contractuelles types).
 - **App Store** : connexion dans l'app, création et suppression sur le site (pas de création dans l'app) ; pas de Sign in with Apple (ni Google ni autre connexion tierce) ; un **compte de démonstration** dans les notes de l'App Review, plus simple que l'invitation.
+
+### Compte de démonstration
+
+Pour l'App Review ([app-store.md](app-store.md)) : `kybernow-relay accounts demo <e-mail> --station <identifiant ou nom> [--name <nom>] [--password-file <fichier>]`, sur la machine du relais.
+
+- **Crée ou remet à neuf** : adresse vérifiée, le mot de passe donné, la double authentification, les passkeys, les codes de secours, les navigateurs de confiance et les sessions retirés. Un compte supprimé (Apple essaie la suppression) est recréé par la même commande.
+- **Marqué « démo »** (colonne `accounts.demo`, migration 11) : « Ce compte de démonstration ne peut pas changer sa sécurité (double authentification, passkeys, mot de passe). » sur `/compte/double-authentification` et `/compte/passkeys/ajouter` ; `/compte/proteger` renvoie au compte ; « Mot de passe oublié » répond comme d'habitude, sans e-mail. Un testeur ne peut donc pas fermer la porte au suivant. La suppression reste permise (5.1.1 v).
+- **Droit** : Session seul, sans échéance, sur la Station donnée (par son identifiant, ou son nom si un seul ordinateur le porte), donné par son propriétaire. Il est refusé si la Station appartient à une famille ou une équipe, ou si l'adresse est celle du propriétaire. Aucun Administrer (qui demanderait la double authentification), aucun Prêt.
+- **Journal** : `compte_demo`.
+- Code : `Accounts::make_demo` (`server/relay/src/accounts/mod.rs`), essais dans `web/tests/demo.rs`.
 - **Payant, plus tard** : abonnement vendu dans l'app iOS = achat intégré d'Apple (3.1.1) ; offre vendue directement aux organisations = possible hors achat intégré (3.1.3(c)).
 
 ## Lots

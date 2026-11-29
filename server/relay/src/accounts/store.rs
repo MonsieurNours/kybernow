@@ -123,6 +123,8 @@ const MIGRATIONS: &[&str] = &[
     super::settings::MIGRATION,
     // 10 : une échéance par droit donné (audit du 27/11, REL-03), voir `super::people`.
     super::people::RIGHT_ENDS_MIGRATION,
+    // 11 : les comptes de démonstration, pour l'App Review (docs/comptes.md, « Compte de démonstration »).
+    "ALTER TABLE accounts ADD COLUMN demo INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// Les adresses IP du journal sont effacées après ce temps (docs/comptes.md : « quelques jours »).
@@ -375,6 +377,17 @@ impl Store {
 
     pub fn set_password(&self, id: i64, hash: &str) -> Result<()> {
         self.conn.execute("UPDATE accounts SET password = ?2 WHERE id = ?1", params![id, hash])?;
+        Ok(())
+    }
+
+    /// Un compte de démonstration (`kybernow-relay accounts demo`) : ni double authentification, ni passkey,
+    /// ni mot de passe oublié, pour qu'un testeur ne ferme pas la porte au suivant.
+    pub fn is_demo(&self, id: i64) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT demo FROM accounts WHERE id = ?1", [id], |r| r.get::<_, i64>(0)).optional()?.is_some_and(|d| d != 0))
+    }
+
+    pub fn set_demo(&self, id: i64, demo: bool) -> Result<()> {
+        self.conn.execute("UPDATE accounts SET demo = ?2 WHERE id = ?1", params![id, demo as i64])?;
         Ok(())
     }
 

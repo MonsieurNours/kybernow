@@ -201,6 +201,9 @@ pub(super) fn sign_in(mut cx: Cx<'_>) -> Reply {
 pub(super) fn add(cx: Cx<'_>) -> Reply {
     let acc = cx.acc;
     let Some((_, account)) = cx.full_session() else { return to_sign_in(cx) };
+    if acc.db().is_demo(account.id).unwrap_or(true) {
+        return account_page(cx, Some(Notice::DemoAccount));
+    }
     // Une session ancienne (cookie volé ?) redonne le mot de passe avant d'ajouter une passkey (REL-06).
     if let Err(notice) = cx.reauth(&account) {
         return account_page(cx, Some(notice));

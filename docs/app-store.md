@@ -62,38 +62,48 @@ L'app montre l'écran de l'ordinateur sans filtre (navigateur, jeux, tout conten
 
 Le testeur n'a pas de Station : sans moyen de se connecter, la soumission est refusée (2.1). Il faut :
 
-- **Une Station de démonstration** allumée pendant la review, avec « Accès hors de chez vous » actif, joignable par le relais public ;
-- **Une invitation** ([invitations.md](invitations.md)) pour parcours principal : Admin › Appareils Link › « Inviter un appareil… », nom « App Review », 30 jours. Le testeur tape le code dans « Rejoindre avec un code », puis le mot de passe : l'ordinateur s'ajoute à son accueil par le relais, sans personne pour accepter, et « Se connecter » ouvre le bureau entier, le cas générique de 4.2.7. Cinq appareils au plus (iPhone, iPad, Apple TV) ; après un rejet ou pour une nouvelle soumission : « Nouveau mot de passe », ou une nouvelle invitation. Pas de compte d'ami dans les notes : le prêt est décrit et montré dans la vidéo, pas proposé à l'essai ;
-- **Une vidéo** sur un vrai iPhone et une vraie Apple TV : ajout, session, partage, prêt, console PlayStation (la console ne peut pas être prêtée au testeur : la vidéo la montre).
+- **La Station de démonstration** : `PC-DE-MATTHIEU` (choix du 29/11/2026), allumée pendant toute la review, sans veille, avec « Accès hors de chez vous » actif et les comptes acceptés, joignable par le relais public. Le testeur a le **bureau entier** : pendant la review, ouvrir sur ce PC une session Windows à part (« Démo »), sans comptes personnels connectés (mail, navigateur, gestionnaire de mots de passe, Steam), avec un fond neutre et quelques apps ordinaires ; la session personnelle reste fermée.
+- **Un compte de démonstration**, sans double authentification (voir [comptes.md](comptes.md), « Compte de démonstration ») : parcours principal. Sur la machine du relais :
+
+  ```sh
+  docker compose exec relay kybernow-relay accounts demo app-review@kybernow.app --station PC-DE-MATTHIEU --name "App Review"
+  # le mot de passe se tape ensuite (visible) ; ou --password-file /config/mot-de-passe-demo
+  ```
+
+  Le compte a le seul droit Session sur la Station, sans échéance. Il ne peut ni activer la double authentification, ni ajouter de passkey, ni recevoir de lien « mot de passe oublié » : un testeur ne ferme pas la porte au suivant. Il peut être supprimé (Apple essaie la suppression) : relancer la même commande le recrée, avant chaque soumission et après chaque refus.
+- **Une invitation** ([invitations.md](invitations.md)) en secours, surtout pour l'Apple TV : Admin › Appareils Link › « Inviter un appareil… », nom « App Review », 30 jours.
+- **Une vidéo** sur un vrai iPhone et une vraie Apple TV : connexion du compte, session, console PlayStation (une console ne peut pas être prêtée au testeur).
 
 ### Notes pour l'App Review (en anglais)
 
-> KyberNow Link is a remote desktop client for the user's own Windows PC, running our free host software KyberNow Station (https://www.kybernow.app). It is a generic mirror of the host's screen (guideline 4.2.7): every app runs on the user's PC, nothing is executed or sold in the client. No account is created in the app; there is no in-app purchase.
+Dans App Store Connect, « Connexion requise » cochée, nom d'utilisateur `app-review@kybernow.app` et le mot de passe de la commande ci-dessus.
+
+> KyberNow Link is a remote desktop client for the user's own computer, running our free host software KyberNow Station (https://www.kybernow.app). It is a generic mirror of the host's screen (guideline 4.2.7): every app runs on the user's computer, nothing is executed or sold in the client. There is no in-app purchase.
 >
-> To test: tap "Join with a code", enter **{code}**, then the password **{password}**. This adds our demo PC to the app (no approval is needed on our side; the access is valid until {date}). Then tap "Connect": you get the PC's full desktop, with touch, keyboard, mouse and game controllers. The demo PC is reachable over the internet through our relay and stays on during review. The same code and password work on iPhone, iPad and Apple TV (up to five devices).
+> To test on iPhone or iPad: on the welcome screen (or Settings › Accounts › "Add an account"), tap "Connect an account" and sign in with the demo account above, in the system sign-in window. No two-factor code is asked. Our demo PC "PC-DE-MATTHIEU" then appears on the home screen; tap it, then "Connect": you get the PC's full desktop, with touch, keyboard, mouse and game controllers. The demo PC is reachable over the internet through our relay and stays on during review.
 >
-> Lending (KyberNow Share): the owner of a PC can lend it to a trusted friend, from the host (KyberNow Admin). During a loan the friend sees the owner's own Windows session, restricted by the owner to the apps they chose; the owner creates and manages the friend's access on the host, and can end it at any time. It is shown in the attached video.
+> On Apple TV: "Connect an account" shows a code; open share.kybernow.app/tv on any device, sign in with the same demo account and enter the code. If you prefer, "Join with a code" with **{code}** and the password **{password}** adds the same PC without an account.
 >
-> PlayStation consoles: the app can also display the user's own PS5 or PS4 on their home network, like Sony's Remote Play. Signing in with Sony happens once, on Sony's own page, only to read the user's PSN account ID, which the console requires for pairing; it is stored on the device. A console cannot be provided for review: see the attached video, {link}.
+> Account deletion: Settings › Accounts › "Manage account" opens the account page, where "Delete account" deletes it. Accounts are created on the same page ("Create an account").
 >
-> Video of the full flow on iPhone and Apple TV: {link}.
+> PlayStation consoles: the app can also display the user's own PS5 or PS4 on their home network. Signing in with Sony happens once, on Sony's own page, only to read the user's PSN account ID, which the console requires for pairing; it is stored on the device. A console cannot be provided for review: see the attached video, {link}.
 
 ## Risques assumés
 
 - **Prêt (4.2.7)** : pendant un prêt, l'ami voit un lanceur limité aux apps choisies par l'hôte ; un testeur peut y voir le « miroir d'un logiciel » soumis à 4.2.7 a, qui exige un ordinateur appartenant à l'utilisateur, sur son réseau local. Notre réponse : c'est la session Windows de l'hôte, restreinte par lui ; l'accès naît et se gère sur l'hôte (4.2.7 c) ; rien ne s'achète ni ne se parcourt comme un magasin (4.2.7 d).
 - **PlayStation (5.2.1, 5.2.2)** : protocole de Sony recréé, connexion au compte Sony dans une vue web, nom des marques. D'autres apps de lecture à distance de PlayStation sont sur l'App Store, mais Apple peut demander une autorisation de Sony, et une plainte de Sony ferait retirer l'app.
 - **Licences** : publier l'app sous AGPL est permis aux titulaires des droits. Le code des consoles est écrit d'après chiaki-ng (AGPL-3.0) : s'il en reprend l'expression et pas seulement le protocole, ses auteurs sont aussi titulaires, et la GPL est jugée incompatible avec les conditions de l'App Store (retrait de VLC en 2011). Même question pour toute contribution extérieure.
-- **Parcours du testeur** : le testeur entre par une invitation et voit le bureau entier ; le prêt n'est que décrit et montré. Il ne doit pas être caché pour autant (2.3.1, fonctions cachées) : notes et vidéo le présentent. Un testeur ou un réexamen plus tard peut encore l'essayer.
+- **Prêt et KyberNow Share passés sous silence** (décision de l'auteur du 29/11/2026) : ni les notes, ni la fiche, ni la vidéo ne les présentent ; le compte de démonstration n'a pas le droit Prêt. La règle 2.3.1 interdit les fonctions cachées ou non documentées, et un manquement peut aller jusqu'au retrait du compte développeur, pas seulement au refus d'une version. Les fonctions restent visibles dans l'app (rien n'est masqué ni allumé à distance), ce qui limite le risque ; si un testeur les découvre, répondre avec le paragraphe sur le prêt de la version précédente des notes (historique de ce fichier) et l'argument de 4.2.7 c.
 - **Plan de repli** : si Apple refuse l'une de ces fonctions, la masquer dans les versions App Store par une option de compilation (`APPSTORE`), sans toucher aux versions installées depuis un Mac.
 
 ## Reste à faire avant la soumission
 
-- [ ] Fiche App Store (achat universel iPhone, iPad, Apple TV), textes FR et EN, captures.
-- [ ] Station de démonstration (allumée, sans veille, « Accès hors de chez vous » actif), invitation de 30 jours, vidéo.
+- [ ] Fiche App Store (achat universel iPhone, iPad, Apple TV) : textes FR et EN dans [app-store-fiche.md](app-store-fiche.md), captures dans `brand/app-store/`.
+- [ ] Station de démonstration `PC-DE-MATTHIEU` (session Windows « Démo », allumée, sans veille, « Accès hors de chez vous » actif), relais déployé avec la migration 11, `accounts demo` lancé, invitation de 30 jours en secours, vidéo.
 - [ ] Mentions légales : ajouter les comptes PlayStation à la section Confidentialité.
 - [ ] Déclaration à l'ANSSI, puis `ITSEncryptionExportComplianceCode`.
 - [ ] Licence de Kyber (`third_party/kyber-desktop`) : confirmer qu'elle permet la distribution sur l'App Store.
 - [ ] Code des consoles : vérifier ce qui vient de chiaki-ng, ou obtenir l'accord de ses auteurs.
-- [ ] Ajouter un fichier `LICENSE` à la racine du dépôt (seul `apps/Cargo.toml` donne `AGPL-3.0-or-later`), éventuellement avec une permission additionnelle pour les magasins d'apps (AGPL, section 7).
+- [ ] `LICENSE` (AGPL-3.0) est à la racine : y ajouter, si besoin, une permission additionnelle pour les magasins d'apps (AGPL, section 7).
 - [ ] Profils de distribution App Store (iOS, tvOS, Top Shelf), archive Release, TestFlight interne d'abord.
 - [ ] Autorisation multicast (`com.apple.developer.networking.multicast`), facultative : réveil par diffusion.

@@ -328,6 +328,13 @@ impl Store {
         Ok(self.conn.query_row(&format!("SELECT {STATION_COLS} FROM stations WHERE id = ?1"), [id], station_row).optional()?)
     }
 
+    /// Les Stations rattachées qui portent ce nom (sans tenir compte de la casse).
+    pub fn stations_named(&self, name: &str) -> Result<Vec<StationRow>> {
+        let mut st = self.conn.prepare(&format!("SELECT {STATION_COLS} FROM stations WHERE name = ?1 COLLATE NOCASE"))?;
+        let rows = st.query_map([name], station_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
     /// Les Stations d'un compte (à lui), la plus récemment rattachée d'abord.
     pub fn stations_of(&self, account: i64) -> Result<Vec<StationRow>> {
         let mut stmt = self.conn.prepare(&format!("SELECT {STATION_COLS} FROM stations WHERE account = ?1 ORDER BY attached_at DESC, id"))?;

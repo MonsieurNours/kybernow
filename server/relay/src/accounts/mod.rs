@@ -440,6 +440,57 @@ impl Accounts {
         Ok(id)
     }
 
+    /// Crée, ou remet à neuf, un compte de démonstration pour l'App Review (docs/comptes.md, « Compte de
+    /// démonstration ») : adresse vérifiée, ce mot de passe, sans double authentification ni passkey,
+    /// marqué « démo » (il ne peut pas en ajouter), avec le seul droit Session, sans échéance, sur la
+    /// Station donnée (identifiant ou nom). Donne le nom de la Station.
+    pub fn make_demo(&self, email: &str, name: &str, password: &str, station: &str) -> Result<String> {
+        use kybernow_tunnel::access::{Right, Rights};
+        let email = normalize_email(email).context("adresse e-mail invalide")?;
+        if let Err(weak) = password::check_new(password, &email) {
+            anyhow::bail!("mot de passe refusé : {}", pages::weak_text(crate::pages::Lang::Fr, weak));
+        }
+        let hash = self.hasher.hash(password);
+        let now = self.now();
+        let db = self.db();
+        let st = match db.station(station)? {
+            Some(st) => st,
+            None => {
+                let mut found = db.stations_named(station)?;
+                match found.len() {
+                    0 => anyhow::bail!("aucun ordinateur rattaché ne s'appelle « {station} » (ni n'a cet identifiant)"),
+                    1 => found.remove(0),
+                    n => anyhow::bail!("{n} ordinateurs s'appellent « {station} » : donnez son identifiant"),
+                }
+            }
+        };
+        let Some(owner) = st.account else {
+            anyhow::bail!("« {} » appartient à une famille ou une équipe : rattachez la Station de démonstration à une personne", st.name);
+        };
+        let id = match db.account_by_email(&email)? {
+            Some(a) => {
+                anyhow::ensure!(a.id != owner, "ce compte est le propriétaire de « {} » : prenez une autre adresse", st.name);
+                db.set_password(a.id, &hash)?;
+                db.set_verified(a.id, now)?;
+                a.id
+            }
+            None => {
+                let name = if name.trim().is_empty() { "App Review" } else { name.trim() };
+                let id = db.create_account(&email, name, &hash, "en", Some(now), now)?.context("cette adresse a déjà un compte")?;
+                db.claim_invitations(id, now)?;
+                id
+            }
+        };
+        // Remis à neuf : ce qu'un testeur a pu ajouter avant le marquage part, ses sessions aussi.
+        db.delete_totp(id)?;
+        db.delete_passkeys_since(id, i64::MIN)?;
+        db.delete_sessions(id, None)?;
+        db.set_demo(id, true)?;
+        db.grant_person(&st.id, id, &Rights::new([Right::Session]), None, owner, now)?;
+        db.audit(Some(id), "compte_demo", None, now)?;
+        Ok(st.name)
+    }
+
     /// Le ménage, toutes les 30 secondes : limites revenues au calme, jetons et sessions expirés,
     /// comptes jamais vérifiés depuis sept jours.
     pub fn sweep(&self) {

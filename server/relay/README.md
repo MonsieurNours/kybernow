@@ -177,6 +177,12 @@ docker compose up -d relay
   # le mot de passe se tape ensuite (visible) ; ou --password-file /config/mot-de-passe
   ```
 
+  Pour l'App Review, le compte de démonstration (sans double authentification, et il ne peut pas en ajouter ; droit Session sur la Station ; voir [docs/comptes.md](../../docs/comptes.md), « Compte de démonstration ») :
+
+  ```sh
+  docker compose exec relay kybernow-relay accounts demo app-review@kybernow.app --station PC-DE-MATTHIEU --name "App Review"
+  ```
+
 - **Passkeys** (WebAuthn) : vérifiées par le relais sur `ring` (ES256, Ed25519, RS256 ; aucune attestation demandée ; vérification de l'utilisateur exigée, si bien qu'une passkey vaut double authentification). L'identifiant WebAuthn du relais est le nom d'hôte de `public_url` et l'origine attendue est `public_url` : une passkey créée sur `share.kybernow.app` ne marche que là. Défis signés par la clé du relais, liés au navigateur, valables 10 minutes et à usage unique ; 20 passkeys par compte au plus ; un e-mail à chaque ajout.
 - **Données du compte** : « Exporter mes données » donne un fichier JSON (`kybernow-compte.json` : compte, conditions acceptées, sécurité sans secret, sessions, ordinateurs rattachés, appareils connectés, journal). « Supprimer le compte » redemande le mot de passe ou une passkey, puis efface le compte et tout ce qui lui appartient (ses ordinateurs sont détachés, ses appareils déconnectés) ; les sauvegardes du dossier `data/` doivent tourner en 30 jours au plus. Un compte jamais vérifié est effacé sept jours après l'inscription. La version et la date des conditions et de la politique de confidentialité acceptées sont gardées sur chaque compte.
 - **Sécurité** : cookie `__Host-kn_session` (`Secure`, `HttpOnly`, `SameSite=Lax`), jeton de 256 bits gardé en empreinte ; jeton CSRF signé dans chaque formulaire, formulaires d'un autre site (Admin d'une Station compris) refusés ; mots de passe en Argon2id (10 caractères au moins, mots de passe connus refusés) ; 10 essais de connexion par adresse IP et 5 par compte en 15 minutes (de même pour les codes ; seuls les échecs comptent) ; réponses identiques qu'un compte existe ou non. Les journaux ne contiennent ni adresse e-mail ni jeton ; le journal des comptes (dans la base) efface les adresses IP après 7 jours.
