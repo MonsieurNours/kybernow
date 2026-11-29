@@ -40,7 +40,7 @@ Une phrase courte par capture, dans l'ordre de la fiche. L'écran à montrer est
 | 2 | L'image en 4K et en HDR, le son en 5.1 ou 7.1. | 4K and HDR picture, with 5.1 or 7.1 sound. | Menu de session, statistiques ouvertes |
 | 3 | Jusqu'à quatre manettes, pour jouer à plusieurs. | Up to four controllers for playing together. | Écran Manettes (J1 à J4) |
 | 4 | Ajoutez votre ordinateur sans rien taper. | Add your computer without typing a thing. | Ajouter un ordinateur › code à l'écran |
-| 5 | Reprenez votre ordinateur depuis l'accueil de l'Apple TV. | Pick up your computer straight from the Apple TV Home Screen. | Top Shelf, « Reprendre sur un ordinateur » |
+| 5 | Réglez l'image et le son de chaque ordinateur. | Set the picture and sound for each computer. | Réglages de l'ordinateur, profils Jeu, Bureau, Max, Auto en tête |
 | 6 | La télécommande sert aussi de souris. | The remote doubles as a mouse. | Session Bureau, pointeur visible |
 
 ## Nom

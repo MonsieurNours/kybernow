@@ -40,7 +40,7 @@ One short sentence per screenshot, in listing order. The screen to show is given
 | 2 | 4K and HDR picture, with 5.1 or 7.1 sound. | L'image en 4K et en HDR, le son en 5.1 ou 7.1. | Session menu, stats open |
 | 3 | Up to four controllers for playing together. | Jusqu'à quatre manettes, pour jouer à plusieurs. | Controllers screen (P1 to P4) |
 | 4 | Add your computer without typing a thing. | Ajoutez votre ordinateur sans rien taper. | Add a computer › on-screen code |
-| 5 | Pick up your computer straight from the Apple TV Home Screen. | Reprenez votre ordinateur depuis l'accueil de l'Apple TV. | Top Shelf, "Resume on a computer" |
+| 5 | Set the picture and sound for each computer. | Réglez l'image et le son de chaque ordinateur. | Computer settings, Game, Desktop, Max, Auto profiles at the top |
 | 6 | The remote doubles as a mouse. | La télécommande sert aussi de souris. | Desktop session, pointer visible |
 
 ## Name
