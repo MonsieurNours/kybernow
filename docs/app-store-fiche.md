@@ -49,9 +49,9 @@ KyberNow Link [13]
 
 ## Sous-titre (30 au plus)
 
-1. **Votre ordinateur partout** [24] (recommandé : le message de fond, dit simplement)
-2. Votre PC sur tous vos écrans [28]
-3. Bureau et jeux à distance [25] (le plus utile à la recherche)
+**Bureau et jeux à distance** [25] (choisi par l'auteur le 29/11/2026, le plus utile à la recherche).
+
+Écartés : « Votre ordinateur partout » [24], « Votre PC sur tous vos écrans » [28].
 
 ## Texte promotionnel (170 au plus)
 
@@ -99,9 +99,9 @@ PlayStation, PS5 et PS4 sont des marques de Sony Interactive Entertainment Inc. 
 
 ## Mots-clés (100 au plus)
 
-bureau à distance,jeu à distance,streaming,manette,télécommande,jeux PC,accès distant,4K,HDR,télé [97]
+ordinateur,écran,streaming,manette,télécommande,jeux PC,accès distant,4K,HDR,télé [81]
 
-Sans le nom ni les mots du sous-titre recommandé (App Store les indexe déjà), sans espace après les virgules, sans marque d'autrui (Windows, Steam, PS5 : 2.3.7). Avec le sous-titre 3, remplacer « bureau à distance,jeu à distance » par « ordinateur,écran ».
+Sans le nom ni les mots du sous-titre recommandé (App Store les indexe déjà), sans espace après les virgules, sans marque d'autrui (Windows, Steam, PS5 : 2.3.7). Les mots du sous-titre (bureau, jeux, distance) n'y sont donc pas.
 
 ## URL
 

@@ -49,9 +49,9 @@ KyberNow Link [13]
 
 ## Subtitle (30 max)
 
-1. **Your computer, everywhere** [25] (recommended: the core message, said simply)
-2. Your PC on every screen [23]
-3. Remote desktop and gaming [25] (the most useful for search)
+**Remote desktop and gaming** [25] (chosen by the author on 29/11/2026, the most useful for search).
+
+Set aside: “Your computer, everywhere” [25], “Your PC on every screen” [23].
 
 ## Promotional text (170 max)
 
@@ -99,9 +99,9 @@ PlayStation, PS5 and PS4 are trademarks of Sony Interactive Entertainment Inc. K
 
 ## Keywords (100 max)
 
-remote desktop,remote play,streaming,controller,gamepad,PC games,access,4K,HDR,TV,mouse,keyboard [96]
+computer,screen,streaming,controller,gamepad,PC games,access,4K,HDR,TV,mouse,keyboard [85]
 
-Without the name or the words of the recommended subtitle (the App Store already indexes them), no space after commas, no third-party trademarks (Windows, Steam, PS5: 2.3.7). With subtitle 3, replace "remote desktop,remote play" with "computer,screen".
+Without the name or the words of the recommended subtitle (the App Store already indexes them), no space after commas, no third-party trademarks (Windows, Steam, PS5: 2.3.7). The subtitle's words (remote, desktop, gaming) are therefore left out.
 
 ## URLs
 
