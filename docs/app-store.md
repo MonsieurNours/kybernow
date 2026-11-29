@@ -43,13 +43,13 @@ Top Shelf n'appelle aucune de ces API : pas de manifeste. Toute nouvelle API de 
 ### Étiquettes de confidentialité
 
 - **Pistage** : non.
-- **Données collectées par le développeur** : le relais (`share.kybernow.app`) garde les adresses IP dans ses journaux quelques jours, pour le fonctionnement et la sécurité, sans lien avec une identité. Apple n'a pas de catégorie « adresse IP » : rien à déclarer tant qu'elle ne sert pas à situer l'utilisateur. Si le relais gardait davantage (comptes, statistiques d'usage), revoir les étiquettes.
-- Tout le reste reste sur l'appareil ou dans l'iCloud de l'utilisateur, hors de portée du développeur (ordinateurs, mots de passe dans le Trousseau, identifiant et pseudo PSN) : rien à déclarer.
+- **Données collectées par le développeur** (choix de l'auteur du 29/11/2026) : l'app se connecte aux comptes KyberNow, qui sont gardés sur le relais (`share.kybernow.app`). On déclare donc le **nom**, l'**adresse e-mail**, l'**identifiant de l'utilisateur** et d'**autres données** (les réglages synchronisés des ordinateurs). Tous servent au fonctionnement de l'app, sont liés à l'identité et ne servent pas au pistage. Les adresses IP des journaux du relais (quelques jours, pour la sécurité) n'ont pas de catégorie chez Apple tant qu'elles ne servent pas à situer l'utilisateur. Les étiquettes sont enregistrées dans App Store Connect ; c'est à l'auteur de cliquer sur « Publier », car Apple lui demande d'en garantir l'exactitude.
+- Le reste reste sur l'appareil ou dans l'iCloud de l'utilisateur, hors de portée du développeur (ordinateurs, mots de passe dans le Trousseau, identifiant et pseudo PSN) : rien à déclarer.
 - **URL de la politique de confidentialité** : la section Confidentialité des mentions légales (`https://www.kybernow.app/mentions-legales/`, `/en/legal/`). Y ajouter les comptes PlayStation (identifiant et pseudo lus une fois chez Sony, gardés sur l'appareil et dans iCloud) avant la soumission.
 
 ### Classification par âge
 
-L'app montre l'écran de l'ordinateur sans filtre (navigateur, jeux, tout contenu) : répondre « oui » à l'accès web sans restriction, ce qui donne la tranche la plus haute.
+L'app montre l'écran de l'ordinateur sans filtre (navigateur, jeux, tout contenu) : répondre « oui » à l'accès web sans restriction, ce qui donne **16+** (17+ avant iOS 26).
 
 ### Fiche
 
@@ -100,7 +100,8 @@ Dans App Store Connect, « Connexion requise » cochée, nom d'utilisateur `app-
 
 - [ ] Fiche App Store (achat universel iPhone, iPad, Apple TV) : textes FR et EN dans [app-store-fiche.md](app-store-fiche.md), captures dans `brand/app-store/`.
 - [ ] Station de démonstration `PC-DE-MATTHIEU` (session Windows « Démo », allumée, sans veille, « Accès hors de chez vous » actif), relais déployé avec la migration 11, `accounts demo` lancé, invitation de 30 jours en secours, vidéo.
-- [ ] Mentions légales : ajouter les comptes PlayStation à la section Confidentialité.
+- [ ] Mentions légales : ajouter à la section Confidentialité les comptes KyberNow (nom, e-mail, réglages synchronisés, gardés sur le relais) et les comptes PlayStation.
+- [ ] Publier les étiquettes de confidentialité dans App Store Connect (l'auteur).
 - [ ] Déclaration à l'ANSSI, puis `ITSEncryptionExportComplianceCode`.
 - [ ] Licence de Kyber (`third_party/kyber-desktop`) : confirmer qu'elle permet la distribution sur l'App Store.
 - [ ] Code des consoles : vérifier ce qui vient de chiaki-ng, ou obtenir l'accord de ses auteurs.

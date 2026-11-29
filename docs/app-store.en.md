@@ -43,13 +43,13 @@ Top Shelf calls none of these APIs: no manifest. Any new API from [Apple's list]
 ### Privacy labels
 
 - **Tracking**: no.
-- **Data collected by the developer**: the relay (`share.kybernow.app`) keeps IP addresses in its logs for a few days, for operation and security, not linked to an identity. Apple has no "IP address" category: nothing to declare as long as it is not used to locate the user. If the relay kept more (accounts, usage statistics), revisit the labels.
-- Everything else stays on the device or in the user's iCloud, out of the developer's reach (computers, passwords in the Keychain, PSN account ID and online name): nothing to declare.
+- **Data collected by the developer** (author's choice of 29/11/2026): the app signs in to KyberNow accounts, which are kept on the relay (`share.kybernow.app`). We therefore declare **name**, **e-mail address**, **user ID** and **other data** (the computers' synced settings). All are used for app functionality, linked to the identity, and not used for tracking. The IP addresses in the relay's logs (a few days, for security) have no Apple category as long as they are not used to locate the user. The labels are saved in App Store Connect; the author clicks “Publish”, since Apple asks them to vouch for their accuracy.
+- The rest stays on the device or in the user's iCloud, out of the developer's reach (computers, passwords in the Keychain, PSN account ID and online name): nothing to declare.
 - **Privacy policy URL**: the Privacy section of the legal page (`https://www.kybernow.app/en/legal/`, `/mentions-legales/`). Add the PlayStation accounts there (ID and online name read once from Sony, kept on the device and in iCloud) before submitting.
 
 ### Age rating
 
-The app shows the computer's screen unfiltered (browser, games, any content): answer "yes" to unrestricted web access, which gives the highest bracket.
+The app shows the computer's screen unfiltered (browser, games, any content): answer "yes" to unrestricted web access, which gives **16+** (17+ before iOS 26).
 
 ### Listing
 
@@ -100,7 +100,8 @@ In App Store Connect, “Sign-in required” ticked, user name `app-review@kyber
 
 - [ ] App Store listing (universal purchase iPhone, iPad, Apple TV): FR and EN text in [app-store-fiche.en.md](app-store-fiche.en.md), screenshots in `brand/app-store/`.
 - [ ] Demo Station `PC-DE-MATTHIEU` (“Demo” Windows session, on, no sleep, “Access away from home” on), relay deployed with migration 11, `accounts demo` run, 30-day invitation as a fallback, video.
-- [ ] Legal page: add the PlayStation accounts to the Privacy section.
+- [ ] Legal page: add to the Privacy section the KyberNow accounts (name, e-mail, synced settings, kept on the relay) and the PlayStation accounts.
+- [ ] Publish the privacy labels in App Store Connect (the author).
 - [ ] ANSSI declaration, then `ITSEncryptionExportComplianceCode`.
 - [ ] Kyber licence (`third_party/kyber-desktop`): confirm it allows App Store distribution.
 - [ ] Console code: check what comes from chiaki-ng, or get its authors' consent.
