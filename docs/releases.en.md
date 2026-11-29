@@ -357,6 +357,16 @@ Adding a migration: a `to_N` function in `migrate.rs`, added to `MIGRATIONS`, `C
 
 **Update that needs the installer.** Some releases cannot be installed by the update package: new driver (virtual display, gamepads), service to recreate, permissions to set again. They are published with `scripts/release.sh X.Y.Z --requires-setup`: the signed manifest carries `"requires_setup": true` and Admin then refuses "Install", pointing to `KyberNow-Station-Setup.exe` (`KyberNow-Server-Setup.exe` for Admin 0.3.1 and earlier, hence its copy). Likewise, `--min-installer A.B.C` refuses the package on a Station installed before version A.B.C (`min_installer_version`). The package keeps a copy (`requirements.json`), which `update.ps1`, having no manifest, checks in the same way; for Admin, the signed manifest is authoritative.
 
+## Relay test image
+
+To put an unpublished change on a relay (for example the App Review demo account, 29/11/2026) without a version or `latest`: Actions › “Image du relais” › Run workflow, version `X.Y.Z-demo1` (the last published version plus a suffix), `ref` = the pushed commit. Or:
+
+```sh
+gh workflow run relay-image.yml -f version=0.11.8-demo1 -f ref=<commit> -f latest=false
+```
+
+The relay tests run first, as for a version. The image is never tagged `latest`: on the relay, pin it in `.env` (`RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.11.8-demo1`), then `docker compose pull && docker compose up -d`. At the next version, set `RELAY_IMAGE` back to `latest`.
+
 ## Relay image signature
 
 The relay's Docker image (`ghcr.io/monsieurnours/kybernow-relay`) is built and pushed by the `relay-image.yml` workflow, on GitHub, for each published release. It signs it with [cosign](https://docs.sigstore.dev/cosign/) by its digest (all its tags with it) when the repository secrets `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` are set; without them, the image ships unsigned and the workflow notes it, as do the `release.sh` pre-checks (a "note", never a failure). A relay whose `.env` names a public key (`RELAY_COSIGN_KEY`) only takes a new image if its signature verifies against it (`server/relay/update.sh`); otherwise it keeps the previous one.
