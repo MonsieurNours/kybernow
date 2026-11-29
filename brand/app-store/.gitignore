@@ -1,0 +1,5 @@
+# Copie des sources et builds de scripts/app-store-captures/build-apps.sh
+.work/
+# Captures brutes de l'app et images de l'accueil : refaites par shoot-all.sh
+source/app/
+source/ordinateurs/
