@@ -365,7 +365,13 @@ To put an unpublished change on a relay (for example the App Review demo account
 gh workflow run relay-image.yml -f version=0.11.8-demo1 -f ref=$(git rev-parse HEAD) -f latest=false
 ```
 
-The relay tests run first, as for a version. The image is never tagged `latest`: on the relay, pin it in `.env` (`RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.11.8-demo1`), then `docker compose pull && docker compose up -d`. At the next version, set `RELAY_IMAGE` back to `latest`.
+The relay tests run first, as for a version. The image is never tagged `latest`: on the relay, pin it in `.env` (`RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.11.8-demo1`), then `docker compose pull && docker compose up -d`, **without a service name**: `updater` must be recreated too, otherwise an `update.sh` from before 30/11/2026 keeps the old image and puts it back the next night (outage of 30/11: database at version 11, `latest` relay at version 10). Then check:
+
+```sh
+docker inspect kybernow-relay-updater-1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep ^RELAY_IMAGE
+```
+
+At the next version, set `RELAY_IMAGE` back to `latest`, provided it has every migration of the test image: a relay older than its database refuses to start.
 
 ## Relay image signature
 

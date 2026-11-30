@@ -365,7 +365,13 @@ Pour mettre sur un relais un changement pas encore publié (par exemple le compt
 gh workflow run relay-image.yml -f version=0.11.8-demo1 -f ref=$(git rev-parse HEAD) -f latest=false
 ```
 
-Les essais du relais passent d'abord, comme pour une version. L'image n'est jamais étiquetée `latest` : sur le relais, l'épingler dans `.env` (`RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.11.8-demo1`), puis `docker compose pull && docker compose up -d`. À la version suivante, remettre `RELAY_IMAGE` sur `latest`.
+Les essais du relais passent d'abord, comme pour une version. L'image n'est jamais étiquetée `latest` : sur le relais, l'épingler dans `.env` (`RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.11.8-demo1`), puis `docker compose pull && docker compose up -d`, **sans nom de service** : `updater` doit être recréé lui aussi, sinon un `update.sh` d'avant le 30/11/2026 garde l'ancienne image et la remet la nuit suivante (panne du 30/11 : base en version 11, relais `latest` en version 10). Vérifier ensuite :
+
+```sh
+docker inspect kybernow-relay-updater-1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep ^RELAY_IMAGE
+```
+
+À la version suivante, remettre `RELAY_IMAGE` sur `latest`, à condition qu'elle contienne toutes les migrations de l'image d'essai : un relais plus ancien que sa base refuse de démarrer.
 
 ## Signature de l'image du relais
 

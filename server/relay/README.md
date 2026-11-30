@@ -114,7 +114,7 @@ Sans vrai certificat (relais signé par lui-même), les apps marchent si l'adres
 
 ### Mettre à jour
 
-**Tout seul** : le service `updater` du compose reprend chaque nuit la dernière image du relais (à 4 h UTC, `RELAY_UPDATE_HOUR` dans `.env`), et ne relance le relais que si elle a changé. `RELAY_AUTO_UPDATE=no` le coupe. Le certificat et les réglages ne sont pas touchés. Lancez `docker compose` depuis le dossier du relais : le service le voit au même chemin que la machine.
+**Tout seul** : le service `updater` du compose reprend chaque nuit la dernière image du relais (à 4 h UTC, `RELAY_UPDATE_HOUR` dans `.env`), et ne relance le relais que si elle a changé. `RELAY_AUTO_UPDATE=no` le coupe. Le certificat et les réglages ne sont pas touchés. Il relit `RELAY_IMAGE`, `RELAY_AUTO_UPDATE` et `RELAY_COSIGN_KEY` dans `.env` à chaque passage ; un changement de `RELAY_UPDATE_HOUR` demande `docker compose up -d`. Lancez `docker compose` depuis le dossier du relais : le service le voit au même chemin que la machine.
 
 Ce service a la main sur Docker (`docker.sock`, l'équivalent de root sur la machine) : une image piégée sur le registre passerait la nuit suivante. Trois garde-fous :
 

@@ -114,7 +114,7 @@ Without a real certificate (self-signed relay), the apps work if the address car
 
 ### Updating
 
-**By itself**: the compose's `updater` service pulls the latest relay image every night (at 4 am UTC, `RELAY_UPDATE_HOUR` in `.env`) and only restarts the relay if it changed. `RELAY_AUTO_UPDATE=no` turns it off. The certificate and settings are not touched. Run `docker compose` from the relay's folder: the service sees it at the same path as the machine.
+**By itself**: the compose's `updater` service pulls the latest relay image every night (at 4 am UTC, `RELAY_UPDATE_HOUR` in `.env`) and only restarts the relay if it changed. `RELAY_AUTO_UPDATE=no` turns it off. The certificate and settings are not touched. It re-reads `RELAY_IMAGE`, `RELAY_AUTO_UPDATE` and `RELAY_COSIGN_KEY` from `.env` on every run; changing `RELAY_UPDATE_HOUR` takes `docker compose up -d`. Run `docker compose` from the relay's folder: the service sees it at the same path as the machine.
 
 This service controls Docker (`docker.sock`, the same as root on the machine): a tampered image on the registry would go live the next night. Three safeguards:
 
