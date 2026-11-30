@@ -113,16 +113,23 @@
   class="bar frost"
   class:hidden={!bar.visible}
   class:narrow
+  class:t1={bar.tight >= 1}
+  class:t2={bar.tight >= 2}
+  class:t3={bar.tight >= 3}
+  class:t4={bar.tight >= 4}
+  class:t5={bar.tight >= 5}
+  class:t6={bar.tight >= 6}
   role="toolbar"
   tabindex="-1"
   aria-label={t('session.bar.toolbar')}
   bind:this={bar.el}
   bind:clientWidth={bar.width}
+  bind:clientHeight={bar.height}
   onpointerenter={(e) => e.pointerType === 'touch' && bar.clearTimer()}
   onpointerleave={(e) => e.pointerType === 'touch' && bar.scheduleHide(BAR_IDLE)}
 >
   <Mark size={22} state="now" lit breathe />
-  <span class="host">{s.title}</span>
+  <span class="host" title={s.title}>{s.title}</span>
 
   {#if guest}
     <span class="chip static role" title={guest.roleText}>
@@ -205,7 +212,7 @@
 
   {#if host}
     <!-- Le profil de l'ordinateur, celui-ci coché ; « Personnalisé » quand les réglages s'en écartent. -->
-    <button type="button" class="chip profile" aria-haspopup="menu" aria-expanded={bar.menu === 'profile'} title={t('session.bar.profileHint')} onclick={(e) => bar.toggle('profile', e.currentTarget)}>
+    <button type="button" class="chip profile" aria-label={s.profileText} aria-haspopup="menu" aria-expanded={bar.menu === 'profile'} title={t('session.bar.profileHint')} onclick={(e) => bar.toggle('profile', e.currentTarget)}>
       <Icon name={profileIcon} size={16} stroke={1.7} />
       <span class="label">{s.profileText}</span>
       <span class="caret" aria-hidden="true">▾</span>
@@ -373,6 +380,7 @@
     left: 50%;
     top: 14px;
     translate: -50% 0;
+    width: max-content;
     height: 54px;
     padding: 0 8px 0 14px;
     border-radius: 14px;
@@ -603,9 +611,51 @@
     display: inline;
   }
 
+  /* Barre serrée, « Plus » plein (petite fenêtre, hôte avec tout), par crans : la courbe, le nom raccourci, le temps
+     de l'enregistrement, le texte du profil, les écarts ; au dernier, elle passe à la ligne. Infobulles gardées. */
+  .bar.t1 .lat svg,
+  .bar.narrow.t3 .chip.rec .clock,
+  .bar.narrow.t4 .chip.profile .label,
+  .bar.narrow.t4 .chip.profile .caret {
+    display: none;
+  }
+
+  .bar.t2 .host {
+    max-width: 128px;
+  }
+
+  .bar.narrow.t4 .chip.profile {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .bar.t5 {
+    gap: 1px;
+    padding: 0 4px 0 8px;
+  }
+
+  .bar.t5 .sep {
+    display: none;
+  }
+
+  .bar.t5 .lat {
+    padding: 0 6px;
+  }
+
+  .bar.t6 {
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: calc(100% - 16px);
+    height: auto;
+    min-height: 54px;
+    padding: 6px 8px;
+    row-gap: 4px;
+  }
+
   .menu {
     position: absolute;
-    top: 62px;
+    top: calc(100% + 8px);
     left: 8px;
     width: 300px;
     border-radius: 12px;

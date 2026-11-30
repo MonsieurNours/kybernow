@@ -88,6 +88,7 @@
   import Switch from './lib/Switch.svelte'
   import LendPanelView from './bar/LendPanel.svelte'
   import SharePanel from './bar/SharePanel.svelte'
+  import { contentBottom, nextShape, oneAtATime } from './bar/fit'
   import PsBarView, { type PsItem } from './bar/PsBar.svelte'
   import type { BarHdr, BarMic, BarPen, Chosen, PenMode, PyroWaveBanner, PsBar, PsBarNav, PsStats } from './lib/api'
   import { psStatsLines } from './lib/api'
@@ -128,6 +129,14 @@
   let compact = $state(false)
   /** Commandes passées dans le menu « Plus » (les premières d'`overflowItems`) : la barre étroite ne tenait toujours pas. */
   let overflow = $state(0)
+  /**
+   * La barre étroite ne tient toujours pas, « Plus » plein : elle se serre par crans, rien ne disparaît. 1 : la courbe
+   * des mesures ; 2 : le texte de la puce ambre de PyroWave et de « Enregistrement » (invité) ; 3 : celui de « Se
+   * déconnecter », « Quitter le partage », « Rendre l'ordinateur » ; 4 : le nom de l'ordinateur, raccourci ; 5 : le
+   * texte du profil et de « HDR » ; 6 : le temps de l'enregistrement, les traits et les écarts. Les infobulles et les
+   * libellés accessibles restent.
+   */
+  let tight = $state(0)
   /** Session d'emprunt (prêt de l'ordinateur) : l'hôte, la fin, le préavis ; la barre est réduite. */
   let borrow = $state<BorrowBar | null>(null)
   /** Session d'hôte : « Prêter l'ordinateur… » et le prêt, tels que l'app les dit. */
@@ -575,6 +584,7 @@
         room = s.room ?? 1240
         compact = false
         overflow = 0
+        tight = 0
         // La fenêtre repart de toute la place de la session : la largeur de la barre lui est redite.
         sentWidth = 0
         multi = !!s.multi
@@ -654,20 +664,20 @@
   })
 
   /** Dit à l'app la largeur de la barre (en points) : le pointeur l'ouvre dans une zone du bord haut de cette largeur. */
-  async function reportWidth() {
+  const reportWidth = oneAtATime(fitBar)
+
+  async function fitBar() {
     await tick()
-    // Elle ne tient pas dans la session (une session de plus, aux deux tiers de l'écran) : la barre étroite.
-    if (bar && !compact && bar.getBoundingClientRect().width > room - 12) {
-      compact = true
+    // Elle ne tient pas dans la session (une session de plus, une petite fenêtre) : étroite, puis ses commandes une à
+    // une dans « Plus », puis serrée cran par cran, pour que rien ne sorte de la session (« Se déconnecter » compris).
+    for (let shape; bar && view === 'bar' && (shape = nextShape({ compact, overflow, tight }, overflowItems.length, bar.getBoundingClientRect().width, room)); ) {
+      ;({ compact, overflow, tight } = shape)
       await tick()
     }
-    // La barre étroite ne tient toujours pas (8 points de marge de chaque côté) : ses commandes passent une à une
-    // dans le menu « Plus », jusqu'à ce qu'elle tienne.
-    while (bar && compact && overflow < overflowItems.length && bar.getBoundingClientRect().width > room - 16) {
-      overflow++
-      await tick()
-    }
-    const width = Math.round(bar?.getBoundingClientRect().width ?? 0)
+    // Le bandeau de la manette (barre d'une console) est plus large que sa barre : la fenêtre le prend en entier.
+    const banner = bar?.querySelector<HTMLElement>('.padbanner')
+    if (bar && banner) bar.style.setProperty('--banner', `${banner.offsetHeight}px`)
+    const width = Math.round(Math.max(bar?.getBoundingClientRect().width ?? 0, banner?.offsetWidth ?? 0))
     if (width > 0 && width !== sentWidth) {
       sentWidth = width
       invoke('bar_width', { width })
@@ -792,9 +802,38 @@
   /** La fenêtre grandit jusqu'au bas du menu ouvert (« Ordinateurs » : selon leur nombre), ou du bandeau de la manette. */
   async function growForMenu() {
     await tick()
-    const bottom = Math.max(0, ...[...(bar?.querySelectorAll('.menu, .padbanner') ?? [])].map((e) => e.getBoundingClientRect().bottom))
+    if (!menu && !psBar?.pad_mode) return
+    for (const m of bar?.querySelectorAll<HTMLElement>('.menu') ?? []) keepInside(m)
+    // La hauteur de tout le contenu, pas celle que la fenêtre d'avant laissait voir : un panneau (partage, prêt,
+    // statistiques) est borné par elle et défilerait sans jamais la faire grandir. Sans l'animation d'apparition.
+    const low = (e: HTMLElement) => contentBottom((e.offsetParent?.getBoundingClientRect().top ?? 0) + e.offsetTop, e)
+    const bottom = Math.max(0, ...[...(bar?.querySelectorAll<HTMLElement>('.menu, .padbanner') ?? [])].map(low))
     if (bottom > 0) await invoke('bar_menu', { open: true, height: Math.ceil(bottom + 24) })
   }
+
+  /** Un menu ouvert près d'un bord de la fenêtre de la barre (nom de webcam long, barre courte) : décalé pour y tenir en entier. */
+  function keepInside(m: HTMLElement) {
+    // L'apparition anime `transform` : mesuré sans elle (elle repart au premier placement, elle est finie ensuite).
+    const first = !m.dataset.kept
+    m.dataset.kept = '1'
+    if (first) m.style.animation = 'none'
+    else for (const a of m.getAnimations()) a.finish()
+    m.style.translate = ''
+    const r = m.getBoundingClientRect()
+    if (first) m.style.animation = ''
+    const shift = r.left < 6 ? 6 - r.left : Math.min(0, window.innerWidth - 6 - r.right)
+    if (shift) m.style.translate = `${Math.round(shift)}px 0`
+  }
+
+  /** Menu ouvert : la barre ou la fenêtre change de largeur, il se replace ; son contenu change de hauteur, la fenêtre suit. */
+  $effect(() => {
+    const el = bar
+    if (!menu || !el) return
+    const ro = new ResizeObserver(() => void growForMenu())
+    ro.observe(el)
+    void tick().then(() => el.querySelectorAll('.menu').forEach((m) => ro.observe(m)))
+    return () => ro.disconnect()
+  })
 
   /** Sans menu : la fenêtre reprend sa taille, sauf pour le bandeau de la manette (barre d'une console). */
   async function fitWindow() {
@@ -1659,7 +1698,7 @@
       {#if stats?.latency_ms != null}
         <span class="lat" title={stats.audio_ms != null ? t('bar.audio', { ms: ms(stats.audio_ms, 0), gaps: stats.audio_gaps ?? 0 }) : undefined}>
           <span class="mono lit">{ms(stats.latency_ms)} ms</span>
-          <svg width="64" height="22" viewBox="0 0 70 20" preserveAspectRatio="none" aria-hidden="true"><polyline points={spark} fill="none" stroke="#9A8CFF" stroke-width="1.5" /></svg>
+          <svg class="spark" width="64" height="22" viewBox="0 0 70 20" preserveAspectRatio="none" aria-hidden="true"><polyline points={spark} fill="none" stroke="#9A8CFF" stroke-width="1.5" /></svg>
         </span>
       {:else}
         <span class="mono fps">{stats ? t('bar.fps', { fps: stats.fps }) : '—'}</span>
@@ -1689,7 +1728,7 @@
       onclick={record}
     >
       <span class="recdot beat" aria-hidden="true"></span>
-      <span class="ctext" role="timer">{compact ? recordingTime : recordText(recording.texts.pill)}</span>
+      <span class="ctext time" role="timer">{compact ? recordingTime : recordText(recording.texts.pill)}</span>
     </button>
   {:else if recording}
     <button
@@ -1730,6 +1769,7 @@
 
 <!-- Clic ailleurs (la session) : le menu se referme. -->
 <svelte:window
+  onresize={() => menu && growForMenu()}
   onblur={() => menu && closeMenu().then(afterMenu)}
   onmousemove={track}
   onmouseout={leave}
@@ -1743,7 +1783,7 @@
   <!-- Un avis bref seul, en haut de l'image ; celui d'une demande se choisit et ouvre son panneau. -->
   {#if notice && noticeKind === 'auto_network'}
     <!-- Profil Auto, autre réseau que celui du test : titre, « Le débit adaptatif s'en charge. », « Refaire le test » (le panneau à la fin de la session), croix. -->
-    <div class="capsule banner" role="status" bind:this={bar}>
+    <div class="capsule banner" role="status" style:--room="{room}px" bind:this={bar}>
       <Icon name="wand" size={15} stroke={1.8} />
       <strong>{t('autotest.other_network')}</strong>
       <span>{t('autotest.other_network_text')}</span>
@@ -1752,7 +1792,7 @@
     </div>
   {:else if notice && noticeKind}
     <!-- Le bandeau de PyroWave (Wi-Fi, relais, réseau qui sature) : titre, texte, « Passer en HEVC », croix. -->
-    <div class="capsule banner" role="status" bind:this={bar}>
+    <div class="capsule banner" role="status" style:--room="{room}px" bind:this={bar}>
       <Icon name={noticeKind === 'pyrowave_relay' ? 'globe' : noticeKind === 'pyrowave_strained' ? 'warning' : 'wifi'} size={15} stroke={1.8} />
       <strong>{t(noticeKind === 'pyrowave_relay' ? 'pyrowave.banner_relay' : noticeKind === 'pyrowave_strained' ? 'pyrowave.banner_strained' : 'pyrowave.banner_wifi')}</strong>
       <span>{notice}</span>
@@ -1760,22 +1800,37 @@
       <button class="x" aria-label={t('common.close')} title={t('common.close')} onclick={closeBanner}>✕</button>
     </div>
   {:else if notice && noticePanel}
-    <button class="capsule choice" aria-live="polite" onclick={openShareFromNotice} bind:this={bar}>
+    <button class="capsule choice" aria-live="polite" onclick={openShareFromNotice} style:--room="{room}px" bind:this={bar}>
       <Icon name={noticePanel === 'lend' ? 'key' : noticePanel === 'camera_settings' ? 'camera' : 'share'} size={15} stroke={1.8} />{notice}
       {#if noticePanel === 'camera_settings'}<strong class="open">{t('camera.open_settings')}</strong>{/if}
     </button>
   {:else if notice}
-    <div class="capsule" role="status" bind:this={bar}><Icon name={noticeIcon ?? 'monitor'} size={15} stroke={1.8} />{notice}</div>
+    <div class="capsule" role="status" style:--room="{room}px" bind:this={bar}><Icon name={noticeIcon ?? 'monitor'} size={15} stroke={1.8} />{notice}</div>
   {/if}
 {:else}
-<div class="bar" class:compact class:padmode={psBar?.pad_mode} role="toolbar" aria-label={t('bar.toolbar')} tabindex="-1" bind:this={bar}>
+<div
+  class="bar"
+  class:compact
+  class:t1={tight >= 1}
+  class:t2={tight >= 2}
+  class:t3={tight >= 3}
+  class:t4={tight >= 4}
+  class:t5={tight >= 5}
+  class:t6={tight >= 6}
+  class:padmode={psBar?.pad_mode}
+  style:--room="{room}px"
+  role="toolbar"
+  aria-label={t('bar.toolbar')}
+  tabindex="-1"
+  bind:this={bar}
+>
   <Mark size={22} state="now" lit />
   {#if psBar}
   <PsBarView b={psBar} stats={psStats} lines={psLines} {menu} {route} {routeTitle} {ringed} act={psAct} />
   {:else if borrow}
     <!-- L'ami qui emprunte : « Prêté par {hôte} » et le temps restant (rien n'est changé sur l'ordinateur). -->
-    <span class="title">{t('lend.lent_by', { host: borrow.host })}</span>
-    <span class="left" class:soon={!!borrow.notice} role="timer">{borrowLeft}</span>
+    <span class="title" title={t('lend.lent_by', { host: borrow.host })}>{t('lend.lent_by', { host: borrow.host })}</span>
+    <span class="left" class:soon={!!borrow.notice} role="timer" title={borrowLeft}>{borrowLeft}</span>
     <span class="sep"></span>
     {@render relayChip()}
     {@render statsButton()}
@@ -1790,12 +1845,12 @@
     {@render slot('fullscreen', fullscreenButton)}
     <!-- « Se déconnecter » ferme la session sans rendre l'ordinateur (l'ami peut revenir pendant 15 min) ;
          « Rendre l'ordinateur », confirmé, le rend. -->
-    <button class="quit soft" title={t('bar.disconnect') + t('bar.disconnect_shortcut')} onclick={() => command('disconnect')}>
-      <Icon name="power" size={16} stroke={1.9} />{t('bar.disconnect')}
+    <button class="quit soft" aria-label={t('bar.disconnect')} title={t('bar.disconnect') + t('bar.disconnect_shortcut')} onclick={() => command('disconnect')}>
+      <Icon name="power" size={16} stroke={1.9} /><span class="qtext">{t('bar.disconnect')}</span>
     </button>
     <div class="anchor">
-      <button class="quit" aria-haspopup="dialog" aria-expanded={menu === 'giveback'} onclick={() => toggle('giveback')}>
-        <Icon name="key" size={16} stroke={1.9} />{t('lend.give_back')}
+      <button class="quit" aria-label={t('lend.give_back')} title={t('lend.give_back')} aria-haspopup="dialog" aria-expanded={menu === 'giveback'} onclick={() => toggle('giveback')}>
+        <Icon name="key" size={16} stroke={1.9} /><span class="qtext">{t('lend.give_back')}</span>
       </button>
       {#if menu === 'giveback'}
         <div class="menu giveback" role="alertdialog" aria-label={t('lend.give_back_confirm', { host: borrow.host })}>
@@ -1809,7 +1864,7 @@
     </div>
   {:else if guest}
     <!-- Invité d'un partage : « Invité sur {nom} », son rôle ; ni profil, ni réglages, ni presse-papiers. -->
-    <span class="title">{title}</span>
+    <span class="title" {title}>{title}</span>
     <span class="sep"></span>
     <span class="chip still" class:play={rolePlays(guest.role)} role="img" aria-label={roleName(guest.role)}>{@render chipBody(roleIcon(guest.role), roleName(guest.role))}</span>
     {@render guestRecordPill()}
@@ -1871,11 +1926,11 @@
     {@render slot('fullscreen', fullscreenButton)}
     <!-- Qui regarde : « Arrêter de regarder » (mot du cœur) à la place de « Quitter le partage ». -->
     {@const leave = guest.watch?.stop ?? t('share.leave')}
-    <button class="quit" title={leave + t('bar.disconnect_shortcut')} onclick={() => command('disconnect')}>
-      <Icon name="power" size={16} stroke={1.9} />{leave}
+    <button class="quit" aria-label={leave} title={leave + t('bar.disconnect_shortcut')} onclick={() => command('disconnect')}>
+      <Icon name="power" size={16} stroke={1.9} /><span class="qtext">{leave}</span>
     </button>
   {:else}
-    <span class="title">{title}</span>
+    <span class="title" {title}>{title}</span>
     {#if others.length > 0}{@render slot('computers', computersChip)}{/if}
     <!-- KyberNow Share : « Partager », ses pastilles dans le bouton (« 2 invités », « 1 demande ») ;
          inactif, il est estompé et dit pourquoi (infobulle, ou son panneau au toucher). -->
@@ -1966,7 +2021,7 @@
     <span class="sep"></span>
     <!-- Profil : son icône et son nom, même en barre étroite. -->
     <div class="anchor">
-      <button class="chip" class:open={menu === 'profile'} aria-haspopup="menu" aria-expanded={menu === 'profile'} title={t('bar.profile_help')} onclick={() => toggle('profile')}>
+      <button class="chip" class:open={menu === 'profile'} aria-haspopup="menu" aria-expanded={menu === 'profile'} aria-label={t('bar.labelled', { name: t('bar.profile'), value: profileName })} title={t('bar.profile_help')} onclick={() => toggle('profile')}>
         {@render chipBody(profileIcon, profileName, true, true)}
       </button>
       {#if menu === 'profile'}
@@ -1989,8 +2044,8 @@
     {@render slot('clipboard', clipboardChip)}
     <span class="sep"></span>
     {@render slot('fullscreen', fullscreenButton)}
-    <button class="quit" title={t('bar.disconnect') + t('bar.disconnect_shortcut')} onclick={() => command('disconnect')}>
-      <Icon name="power" size={16} stroke={1.9} />{t('bar.disconnect')}
+    <button class="quit" aria-label={t('bar.disconnect')} title={t('bar.disconnect') + t('bar.disconnect_shortcut')} onclick={() => command('disconnect')}>
+      <Icon name="power" size={16} stroke={1.9} /><span class="qtext">{t('bar.disconnect')}</span>
     </button>
   {/if}
 </div>
@@ -2050,6 +2105,52 @@
     padding: 0 8px;
   }
 
+  /* Barre serrée, par crans (`tight`) : elle ne tenait toujours pas, « Plus » plein. */
+  .t1 .spark,
+  .t2 .pyro .ctext,
+  .t2 .still.rec .ctext,
+  .t3 .qtext,
+  .t5 .chip :global(.ctext):not(.time),
+  .t6 .ctext.time {
+    display: none;
+  }
+
+  .t3 .quit {
+    padding: 0 10px;
+  }
+
+  .t4 .title {
+    max-width: 120px;
+  }
+
+  .t4 .left {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bar.t6 {
+    gap: 2px;
+    padding: 0 6px 0 8px;
+  }
+
+  .t6 .title {
+    max-width: 96px;
+    padding: 0 4px;
+  }
+
+  .t6 .chip {
+    padding: 0 5px;
+  }
+
+  .t6 .chip .pill {
+    padding: 0 6px;
+  }
+
+  .t6 .sep {
+    display: none;
+  }
+
   .ctext {
     color: var(--muted);
   }
@@ -2085,7 +2186,7 @@
 
   /* Le bandeau de PyroWave : titre, texte, « Passer en HEVC », croix. */
   .capsule.banner {
-    height: 44px;
+    min-height: 44px;
     border-color: rgb(245 184 65 / 0.55);
   }
 
@@ -2094,6 +2195,7 @@
   }
 
   .capsule.banner strong {
+    flex: none;
     color: var(--text);
     font-weight: 600;
   }
@@ -2209,8 +2311,9 @@
   /* La capsule d'un avis bref, seule en haut de l'image. */
   .capsule {
     margin-top: 16px;
-    height: 38px;
-    padding: 0 14px;
+    max-width: calc(var(--room) - 16px);
+    min-height: 38px;
+    padding: 4px 14px;
     display: inline-flex;
     align-items: center;
     gap: 10px;
@@ -2221,8 +2324,15 @@
     color: var(--muted);
     font: inherit;
     font-size: 12.5px;
-    white-space: nowrap;
+    line-height: 1.25;
     animation: drop 0.25s var(--ease-out);
+  }
+
+  .capsule :global(svg),
+  .capsule button,
+  .capsule.choice .open {
+    flex: none;
+    white-space: nowrap;
   }
 
   .capsule :global(svg) {
@@ -2262,7 +2372,7 @@
 
   /* Le bandeau sous la barre : un menu ouvert passe dessous. */
   .bar.padmode .menu {
-    top: calc(100% + 62px);
+    top: calc(100% + 22px + var(--banner, 40px));
   }
 
   .stats {

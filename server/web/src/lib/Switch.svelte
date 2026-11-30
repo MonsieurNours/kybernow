@@ -10,6 +10,7 @@
 
 <style>
   .sw {
+    flex: none;
     width: 42px;
     height: 24px;
     border: 0;

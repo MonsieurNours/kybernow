@@ -246,6 +246,8 @@ Web client against the Kyber on the test computer: run Admin over HTTPS (the eng
 
 Web client **without Kyber** (sharing, a guest's bar, the host's panel): `node server/web/scripts/fake-kyber/fake-kyber.mjs` starts a fake Kyber (self-signed HTTPS, which asks for `openssl` once) with a fake engine (`kyclient_wasm.js`: it plays the connection, draws a picture and notes what the page asks of it in `window.__stub.log`, a guest's tokens and received inputs included) and answers what Admin asks it for the share; it prints the two variables to give Admin (`KYBERNOW_KYBER_ADDR`, `KYBERNOW_KYBER_FINGERPRINT`; with `--http` the fake engine needs no HTTPS). A browser guest is tried with a fake host (a `prepare` and `POST /api/share/open` with Admin's session, then heartbeats); `curl -sk https://127.0.0.1:18443/__set -d '{"codec":"hevc","yuv444":true}'` sets the running picture's format.
 
+Texts and menus of the web client (2026-11-30, headless Chrome, fake engine, French and English, 360 to 1920 points, mouse and touch): every bar (host, guest, friend) and every panel fits in the page; with a finger, the bar takes two lines; with a mouse, the narrow bar tightens once “More” is full (`overflow.ts`, tested by `npm test`). Not tried on an iPhone or an Android phone.
+
 ## Building for Windows (from the Mac)
 
 ```bash

@@ -113,10 +113,10 @@
   .lendbox {
     position: absolute;
     left: 50%;
-    top: 80px;
+    top: var(--under-bar, 80px);
     translate: -50% 0;
     width: min(720px, calc(100% - 32px));
-    max-height: calc(100% - 100px);
+    max-height: calc(100% - var(--under-bar, 80px) - 20px);
     overflow-y: auto;
     border-radius: 16px;
     padding: 22px 24px 20px;
@@ -190,9 +190,9 @@
 
   @media (max-width: 760px) {
     .lendbox {
-      top: 64px;
+      top: calc(var(--under-bar, 80px) - 16px);
       padding: 18px 16px 16px;
-      max-height: calc(100% - 76px);
+      max-height: calc(100% - var(--under-bar, 80px) + 4px);
     }
   }
 </style>

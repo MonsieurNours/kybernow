@@ -336,6 +336,9 @@
   const canBorrow = (f: Friend) => ['free', 'busy', 'password', 'unknown', 'refused'].includes(f.state)
   const friendTone = (f: Friend) => (f.state === 'free' ? 'ok' : f.state === 'unknown' ? 'wait' : f.state === 'busy' ? 'busy' : 'off')
 
+  /** Le nombre de lettres du mot le plus long d'un nom : sa taille en dépend. */
+  const longest = (name: string) => Math.max(1, ...name.split(/[\s-]+/).map((w) => w.length + 1))
+
   const signature = (fp: string | null) =>
     `radial-gradient(900px 600px at 78% 22%, hsl(${hue(fp)} 90% 62% / 0.38), transparent 70%), radial-gradient(700px 520px at 18% 78%, hsl(${hue(fp, 7)} 70% 55% / 0.16), transparent 70%), #070a0e`
 </script>
@@ -362,7 +365,7 @@
     {#if selectedConsole}
       {@const c = selectedConsole}
       <div class="eyebrow status {psTone(c)}"><span class="dot"></span>{psStatusText(c)}</div>
-      <h1>{c.name}</h1>
+      <h1 style:--longest={longest(c.name)}>{c.name}</h1>
       <div class="system">{c.model}</div>
       {#if c.running_app}
         <div class="chip"><Icon name="gamepad" size={20} /><span>{c.running_app}</span></div>
@@ -419,7 +422,7 @@
       {@const f = selectedFriend}
       {@const slot = slotText(f.slot)}
       {#if friendStateText(f.state)}<div class="eyebrow status {friendTone(f)}"><span class="dot"></span>{friendStateText(f.state)}</div>{/if}
-      <h1>{t('lend.computer_of', { host: f.owner })}</h1>
+      <h1 style:--longest={longest(t('lend.computer_of', { host: f.owner }))}>{t('lend.computer_of', { host: f.owner })}</h1>
       {#if f.computer}<div class="system">{f.computer}</div>{/if}
       {#if error}<div class="error" role="alert">{error}</div>{/if}
       {#if slot}
@@ -445,7 +448,7 @@
       {:else}
         <div class="eyebrow status {status?.tone}"><span class="dot"></span>{status?.text}</div>
       {/if}
-      <h1>{selected.name}</h1>
+      <h1 style:--longest={longest(selected.name)}>{selected.name}</h1>
       {#if selected.info?.os || selected.os}<div class="system">{selected.info?.os || selected.os}</div>{/if}
       {#if selected.problem}<div class="error" role="alert">{t(`home.problem_${selected.problem}`)}</div>{/if}
       {#if error}<div class="error" role="alert">{error}</div>{/if}
@@ -550,7 +553,7 @@
           <!-- La pastille d'origine, seulement avec un compte connecté (« Compte », « Appairé »…). -->
           {#if accounts.length > 0 && c.origin}<span class="origin">{c.origin}</span>{/if}
           <span class="label">
-            <span class="name">{c.name}</span>
+            <span class="name" style:--longest={longest(c.name)}>{c.name}</span>
             <span class="state">{stateOf(c, retrying && c.id === selected?.id)}{#if c.offer?.chip}<span class="update">{` · ${t('station_offer.chip')}`}</span>{/if}</span>
           </span>
         </button>
@@ -559,7 +562,7 @@
         <button class="card" class:current={c.id === selectedConsole?.id} class:offline={c.status === 'offline'} onclick={() => onselect(c.id)}>
           <span class="sig" style:background={signature(c.name)}></span>
           <span class="label">
-            <span class="name">{c.name}</span>
+            <span class="name" style:--longest={longest(c.name)}>{c.name}</span>
             <span class="state">{c.waking ? t('ps.waking') : psStatusText(c)}</span>
           </span>
         </button>
@@ -568,7 +571,7 @@
         <button class="card friend" class:current={f.id === selectedFriend?.id} class:offline={!canBorrow(f)} onclick={() => onselect(f.id)}>
           <span class="sig" style:background={signature(f.id)}></span>
           <span class="label">
-            <span class="name">{t('lend.computer_of', { host: f.owner })}</span>
+            <span class="name" style:--longest={longest(t('lend.computer_of', { host: f.owner }))}>{t('lend.computer_of', { host: f.owner })}</span>
             <span class="state">{friendStateText(f.state) || f.computer}</span>
           </span>
         </button>
@@ -576,7 +579,7 @@
       {#each discovered as f (f.id)}
         <button class="card found" aria-label={t('home.add_named', { name: f.name })} onclick={() => onadd(f)}>
           <span class="label">
-            <span class="name">{f.name}</span>
+            <span class="name" style:--longest={longest(f.name)}>{f.name}</span>
             <span class="state found-state"><span class="pulse"></span>{t('home.on_network')}</span>
           </span>
         </button>
@@ -584,7 +587,7 @@
       {#each psFresh as f (f.host_id)}
         <button class="card found" aria-label={t('ps.pair_named', { name: f.name })} onclick={() => onpair?.(f)}>
           <span class="label">
-            <span class="name">{f.name}</span>
+            <span class="name" style:--longest={longest(f.name)}>{f.name}</span>
             <span class="state found-state"><span class="pulse"></span>{t('home.on_network')}</span>
           </span>
         </button>
@@ -752,7 +755,8 @@
   h1 {
     margin: 0;
     font-family: var(--display);
-    font-size: clamp(44px, min(6vw, 9vh), 84px);
+    /* Plus petit quand le mot le plus long du nom ne tiendrait pas dans la colonne (760 points) : jamais un mot coupé en deux. */
+    font-size: min(clamp(44px, min(6vw, 9vh), 84px), max(26px, 926px / var(--longest, 1)));
     line-height: 0.95;
     font-weight: 640;
     font-stretch: 125%;
@@ -902,7 +906,7 @@
 
   .card {
     position: relative;
-    height: clamp(104px, 15vh, 132px);
+    height: clamp(116px, 15vh, 132px);
     padding: 0;
     border: 1px solid var(--line);
     border-radius: 16px;
@@ -949,11 +953,16 @@
   }
 
   .card .name {
-    font-size: 17px;
+    /* « Ordinateur de Matthieu » : deux lignes au plus, entre les mots. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    font-size: max(12px, min(17px, 210px / var(--longest, 1)));
+    line-height: 1.15;
     font-weight: 600;
-    white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   .card .state {
@@ -1003,6 +1012,7 @@
     gap: 10px;
     color: var(--muted);
     font-size: 14px;
+    text-align: center;
   }
 
   .card.add:hover {

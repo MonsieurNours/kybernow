@@ -56,10 +56,10 @@
     {#if micSending}<span class="tmic" aria-label={`${t('micro.label')} · ${mic.statusText}`} role="img"><Icon name="mic" size={13} stroke={2} /></span>{/if}
   </button>
 {:else}
-  <div class="tbar frost" role="toolbar" tabindex="-1" aria-label={t('session.bar.toolbar')} onpointerdown={(e) => e.preventDefault()}>
+  <div class="tbar frost" class:solo={!host} bind:clientHeight={bar.height} role="toolbar" tabindex="-1" aria-label={t('session.bar.toolbar')} onpointerdown={(e) => e.preventDefault()}>
     <Mark size={20} state="now" lit />
     <span class="mono tlat">{latencyText}</span>
-    {#if guest}<span class="trole">{guest.roleText}</span>{/if}
+    {#if guest}<span class="trole" title={guest.roleText}>{guest.roleText}</span>{/if}
     {#if borrowing}<span class="trole ttime" class:soon={borrowing.noticeAt !== null}>{borrowing.timeText}</span>{/if}
     {#if guest && rec.state?.active}<span class="trec" role="img" aria-label={rec.hint}><span class="beat" aria-hidden="true"></span></span>{/if}
     {#if s.relayed}
@@ -139,7 +139,7 @@
   </div>
 {/if}
 
-{#if bar.guide}
+{#if bar.guide && !bar.menu}
   <section class="guide frost" aria-label={t('session.touch.gestures')}>
     <strong>{touchMode === 'trackpad' ? t('session.touch.trackpad') : t('session.touch.direct')}</strong>
     <p>{touchMode === 'trackpad' ? t('session.touch.guideTrackpad') : t('session.touch.guideDirect')}</p>
@@ -188,10 +188,14 @@
     left: 50%;
     top: max(8px, env(safe-area-inset-top));
     translate: -50% 0;
+    width: max-content;
     max-width: calc(100% - 16px);
     padding: 4px 6px 4px 12px;
     border-radius: 16px;
     display: flex;
+    /* Un téléphone : deux lignes plutôt qu'une barre qui sort de l'écran (« Se déconnecter » est à la fin). */
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
     gap: 2px;
     white-space: nowrap;
@@ -221,6 +225,10 @@
     font-size: 12px;
     color: var(--text-2);
     margin-right: 6px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .ttime.soon {
@@ -267,6 +275,7 @@
 
   .tb {
     position: relative;
+    flex: none;
     width: 44px;
     height: 44px;
     border: 0;
@@ -476,6 +485,42 @@
     color: #fff;
     font-size: 14px;
     font-weight: 600;
+  }
+
+  /* Un téléphone debout : deux lignes. Invité ou ami : ce qui se lit et la fin au-dessus, le toucher dessous. */
+  @media (max-width: 480px) {
+    .tb {
+      width: 40px;
+    }
+
+    .tmodes {
+      margin: 0;
+    }
+
+    .tmodes button {
+      padding: 0 8px;
+    }
+
+    .tlat {
+      margin: 0 4px;
+    }
+
+    .solo > .up,
+    .solo > .danger {
+      order: 1;
+    }
+
+    .solo > .tmodes,
+    .solo > .tmodes ~ .tb:not(.up, .danger) {
+      order: 2;
+    }
+  }
+
+  /* Deux lignes : plus de trait qui commence ou finit une ligne. */
+  @media (max-width: 680px) {
+    .tbar > .sep {
+      display: none;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

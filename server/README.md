@@ -246,6 +246,8 @@ Client web contre le Kyber de l'ordinateur d'essai : lancer Admin en HTTPS (le m
 
 Client web **sans Kyber** (le partage, la barre d'un invité, le panneau de l'hôte) : `node server/web/scripts/fake-kyber/fake-kyber.mjs` lance un Kyber factice (HTTPS auto-signé, qui demande `openssl` une fois) avec un moteur factice (`kyclient_wasm.js` : il joue la connexion, dessine une image et note ce que la page lui demande dans `window.__stub.log`, jetons d'un invité et entrées reçues compris) et répond à ce qu'Admin lui demande pour le partage ; il écrit les deux variables à donner à Admin (`KYBERNOW_KYBER_ADDR`, `KYBERNOW_KYBER_FINGERPRINT`, avec `--http` le moteur factice n'a pas besoin d'HTTPS). Un invité du navigateur se teste avec un hôte factice (un `prepare` et `POST /api/share/open` avec la session d'Admin, puis des signes de vie) ; `curl -sk https://127.0.0.1:18443/__set -d '{"codec":"hevc","yuv444":true}'` règle le format de l'image en cours.
 
+Textes et menus du client web (30/11/2026, Chrome sans tête, moteur factice, français et anglais, 360 à 1920 points, souris et toucher) : chaque barre (hôte, invité, ami) et chaque panneau tiennent dans la page ; au doigt, la barre passe sur deux lignes ; à la souris, la barre étroite se serre une fois « Plus » plein (`overflow.ts`, essayé par `npm test`). Pas essayé sur un iPhone ni un téléphone Android.
+
 ## Compiler pour Windows (depuis le Mac)
 
 ```bash

@@ -7,7 +7,7 @@
 
 import { tick, untrack } from 'svelte'
 import { hasTouchScreen, isTouch } from './device'
-import { fitBar, FULL_BAR, type BarFit, type MoreItem } from './overflow'
+import { fitBar, FULL_BAR, nextTight, type BarFit, type MoreItem } from './overflow'
 import type { LiveSession } from './livesession.svelte'
 
 /** Les menus et panneaux de la barre. */
@@ -40,6 +40,10 @@ export class PointerBar {
   menuLeft = $state(0)
   /** Barre étroite, et ce qui est passé dans « Plus ». */
   fit = $state<BarFit>(FULL_BAR)
+  /** Le cran auquel la barre étroite est serrée : « Plus » plein, elle ne tenait toujours pas (overflow.ts). */
+  tight = $state(0)
+  /** Hauteur de la barre (au doigt, ou serrée, elle peut prendre deux lignes) : les panneaux s'ouvrent dessous. */
+  height = $state(0)
   /** La barre compacte du toucher est ouverte. */
   touchOpen = $state(false)
   /** La fiche des gestes : à la première ouverture de la barre tactile, jamais à l'arrivée de l'image. */
@@ -217,6 +221,7 @@ export class PointerBar {
     const run = ++this.layout
     const available = host.clientWidth
     this.fit = FULL_BAR
+    this.tight = 0
     await tick()
     if (run !== this.layout) return
     const full = bar.scrollWidth
@@ -227,6 +232,11 @@ export class PointerBar {
     const items: Partial<Record<MoreItem, number>> = {}
     for (const node of bar.querySelectorAll<HTMLElement>('[data-more]')) items[node.dataset.more as MoreItem] = node.offsetWidth + BAR_GAP
     this.fit = fitBar(available, full, bar.scrollWidth, items, 40 + BAR_GAP)
+    await tick()
+    for (let next; run === this.layout && (next = nextTight(this.tight, bar.scrollWidth, available)); ) {
+      this.tight = next
+      await tick()
+    }
   }
 
   destroy() {

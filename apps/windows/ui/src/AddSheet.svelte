@@ -722,10 +722,11 @@
 
   .found button {
     width: 100%;
-    display: grid;
-    grid-template-columns: 1fr auto auto;
+    /* « Associer avec un autre compte » ne tient pas à côté du nom : il passe dessous, le nom reste d'un seul tenant. */
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 16px;
+    gap: 6px 16px;
     padding: 16px 18px;
     border: 1px solid var(--line-2);
     border-radius: 12px;
@@ -738,6 +739,8 @@
   }
 
   .found .name {
+    flex: 1 0 auto;
+    max-width: 100%;
     font-size: 16px;
     font-weight: 600;
   }

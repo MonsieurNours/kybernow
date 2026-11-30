@@ -35,7 +35,7 @@
 </script>
 
 <!-- Partie sur une console : son nom, les mesures, le son, la souris, ses réglages, le plein écran, la veille, la fin. -->
-<span class="psname">{b.name}</span>
+<span class="psname" title={b.name}>{b.name}</span>
 <span class="sep"></span>
 <div class="slot">
   <button
@@ -50,7 +50,7 @@
   >
     {#if stats && stats.width > 0}
       <span class="mono lat">{t('ps.fps', { n: Math.round(stats.fps) })}</span>
-      <span class="sep"></span>
+      <span class="sep wide"></span>
       <span class="mono info">{stats.width} × {stats.height} · {stats.hevc ? 'H.265' : 'H.264'}{stats.hdr ? ' · HDR' : ''}</span>
     {:else}
       <span class="lat"><Icon name="chart" size={18} stroke={1.6} /></span>
@@ -68,7 +68,7 @@
   {/if}
 </div>
 {#if route?.via_relay}
-  <span class="relay" class:tcp={route.transport === 'relay_tcp'} title={routeTitle}><Icon name="globe" size={14} stroke={1.6} />{t('relay.via')}</span>
+  <span class="relay" class:tcp={route.transport === 'relay_tcp'} role="img" aria-label={t('relay.via')} title={routeTitle}><Icon name="globe" size={14} stroke={1.6} /><span class="rtext">{t('relay.via')}</span></span>
 {/if}
 <span class="sep"></span>
 <button class="icon" class:on={b.muted} class:ring={ringed('sound')} aria-pressed={b.muted} aria-label={b.muted ? t('ps.unmute') : t('ps.mute')} title={b.muted ? t('ps.unmute') : t('ps.mute')} onclick={() => act('sound')}>
@@ -90,7 +90,9 @@
   <Icon name="power" size={20} stroke={1.6} />
 </button>
 <span class="sep"></span>
-<button class="quit" class:ring={ringed('disconnect')} title={t('bar.disconnect') + t('bar.disconnect_shortcut')} onclick={() => act('disconnect')}>{t('bar.disconnect')}</button>
+<button class="quit" class:ring={ringed('disconnect')} aria-label={t('bar.disconnect')} title={t('bar.disconnect') + t('bar.disconnect_shortcut')} onclick={() => act('disconnect')}
+  ><span class="qicon"><Icon name="x" size={16} stroke={2} /></span><span class="qtext">{t('bar.disconnect')}</span></button
+>
 {#if b.pad_mode}
   <!-- La manette pilote la barre : la console reçoit une manette au repos. -->
   <div class="padbanner" role="note">
@@ -112,6 +114,28 @@
     max-width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* Barre étroite, puis serrée par crans (Bar.svelte, `tight`) : le format des mesures, « Par le relais », le texte de
+     « Se déconnecter », le nom raccourci. */
+  .qicon,
+  :global(.bar.compact) .wide,
+  :global(.bar.compact) .info,
+  :global(.bar.t2) .rtext,
+  :global(.bar.t3) .qtext {
+    display: none;
+  }
+
+  :global(.bar.t3) .qicon {
+    display: inline-flex;
+  }
+
+  :global(.bar.t3) .quit {
+    padding: 0 10px;
+  }
+
+  :global(.bar.t4) .psname {
+    max-width: 96px;
   }
 
   .menu.psstats {
@@ -142,10 +166,15 @@
     left: 50%;
     transform: translateX(-50%);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 16px;
-    height: 40px;
-    padding: 0 16px;
+    justify-content: center;
+    gap: 6px 16px;
+    /* Plus large que la barre : en entier dans la session, sur deux lignes au besoin. */
+    width: max-content;
+    max-width: calc(var(--room) - 16px);
+    min-height: 40px;
+    padding: 6px 16px;
     border: 1px solid rgb(154 140 255 / 0.4);
     border-radius: 12px;
     background: rgb(9 13 18 / 0.92);
@@ -179,7 +208,7 @@
   }
 
   :global(.bar.padmode) .menu {
-    top: calc(100% + 62px);
+    top: calc(100% + 22px + var(--banner, 40px));
   }
 
   .stats {

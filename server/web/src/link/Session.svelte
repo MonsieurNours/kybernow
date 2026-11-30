@@ -88,6 +88,8 @@
   })
   const stage = new Stage(() => s.canvasSize)
   const bar = new PointerBar(s)
+  /** Le haut des panneaux et des avis : sous la barre, même sur deux lignes (téléphone, petite fenêtre). */
+  const underBar = $derived((isTouch ? bar.touchOpen : bar.visible) ? Math.max(80, bar.height + 26) : 80)
   s.metrics.visible = () => bar.visible || bar.menu === 'stats' || bar.touchOpen
   s.metrics.detailed = () => bar.menu === 'stats'
 
@@ -361,7 +363,7 @@
   })
 </script>
 
-<div class="session" class:touch={isTouch} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
+<div class="session" class:touch={isTouch} style:--under-bar="{underBar}px" style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
   <div class="stage" class:kb={keyboardOpen} bind:this={stage.el} oncontextmenu={(e) => e.preventDefault()} role="presentation">
     <div class="canvas-box" bind:this={stage.box}></div>
     <div class="touch-layer" class:active={hasTouchScreen && s.phase === 'live' && s.canKbm} bind:this={stage.touchLayer}></div>
@@ -422,7 +424,7 @@
   {#if isTouch && s.phase === 'live'}
     <TouchBar {s} {bar} {touchMode} onmode={setTouchMode} onkeyboard={openKeyboard} />
     {#if !keyboardOpen}
-      {#if s.canKbm}
+      {#if s.canKbm && !bar.menu}
         <button type="button" class="fab frost" onpointerdown={(e) => e.preventDefault()} onclick={openKeyboard} aria-label={t('session.touch.openKeyboard')}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" /></svg>
         </button>
@@ -453,8 +455,9 @@
     {/if}
     {#if bar.menu === 'lend'}
       <LendBox view={host.lend} support={host.lendSupport} computer={s.hostname} ops={host.ops} onlend={(view) => (host.lend = view)} onclose={() => bar.close()} />
-    {:else if host.lend && !host.accepted}
-      <!-- Une demande (ou le créneau d'un ami) : visible même barre fermée. -->
+    {:else if host.lend && !host.accepted && !bar.menu}
+      <!-- Une demande (ou le créneau d'un ami) : visible même barre fermée ; pas par-dessus un
+           panneau ouvert (la pastille de « Prêter l'ordinateur… » la montre). -->
       <LendAsk view={host.lend} ops={host.ops} onlend={(view) => (host.lend = view)} onaccepted={(name) => host.acceptedBy(name)} />
     {/if}
   {/if}
@@ -593,6 +596,8 @@
     position: absolute;
     left: 50%;
     translate: -50% 0;
+    /* Toute la largeur avant de passer à la ligne. */
+    width: max-content;
     max-width: calc(100% - 32px);
     padding: 10px 16px;
     border-radius: 12px;
@@ -602,7 +607,7 @@
     align-items: center;
     gap: 10px;
     pointer-events: none;
-    top: 80px;
+    top: var(--under-bar, 80px);
   }
 
   /* PyroWave : bandeau du début, sous l'avis s'il y en a un. */
@@ -610,7 +615,8 @@
     position: absolute;
     left: 50%;
     translate: -50% 0;
-    top: 80px;
+    top: var(--under-bar, 80px);
+    width: max-content;
     max-width: calc(100% - 32px);
     padding: 10px 10px 10px 16px;
     border-radius: 12px;
@@ -622,7 +628,7 @@
   }
 
   .pwbanner.below {
-    top: 132px;
+    top: calc(var(--under-bar, 80px) + 52px);
   }
 
   .pwtext {
@@ -697,6 +703,13 @@
     pointer-events: none;
   }
 
+  /* Un téléphone : sous la languette, pas dessous. */
+  @media (max-width: 480px) {
+    .session.touch .recfloat {
+      top: max(40px, calc(env(safe-area-inset-top) + 34px));
+    }
+  }
+
   .beat {
     width: 9px;
     height: 9px;
@@ -765,7 +778,10 @@
     box-shadow: inset 0 0 0 1px rgb(154 140 255 / 0.6);
   }
 
+  /* « Fermer le clavier » reste à l'écran, les touches défilent dessous. */
   .key.close {
+    position: sticky;
+    right: 0;
     margin-left: auto;
     display: grid;
     place-items: center;

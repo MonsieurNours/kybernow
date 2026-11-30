@@ -70,6 +70,8 @@
 
   /** Le nom peut passer à la ligne après un point (« pc-salon.home »), pas au milieu d'un mot. */
   const displayName = $derived(hostname.replace(/([._])/g, '$1\u200b'))
+  /** Les lettres du mot le plus long du nom : il tient sur une ligne, plus petit au besoin, jamais coupé en deux. */
+  const longest = $derived(Math.max(1, ...hostname.split(/[\s._-]+/).map((w) => w.length + 1)))
 
   const profileNote = $derived(custom ? t('web.profile.customNote') : t(`web.profile.${prefs.profile}Note`))
 
@@ -196,7 +198,7 @@
     {:else}
       <span class="pill {status}"><span class="dot"></span>{status === 'offline' ? t('web.home.offline') : status === 'searching' ? t('web.home.searching') : t('web.home.online')}</span>
     {/if}
-    <h1 class="disp" class:long={hostname.length > 14}>{displayName}</h1>
+    <h1 class="disp" class:long={hostname.length > 14} style:--longest={longest}>{displayName}</h1>
     <div class="facts">
       {#if info?.os}<span>{info.os}</span>{/if}
       <span>{displayText}</span>
@@ -415,7 +417,8 @@
   }
 
   h1 {
-    font-size: clamp(56px, 8vw, 104px);
+    --fits: max(20px, (100vw - 48px) / (var(--longest, 1) * 0.8));
+    font-size: min(clamp(56px, 8vw, 104px), var(--fits));
     line-height: 0.9;
     font-weight: 680;
     letter-spacing: -0.045em;
@@ -423,7 +426,7 @@
   }
 
   h1.long {
-    font-size: clamp(40px, 5vw, 72px);
+    font-size: min(clamp(40px, 5vw, 72px), var(--fits));
     line-height: 0.95;
   }
 
@@ -449,6 +452,9 @@
     padding: 4px 14px 4px 10px;
     border-radius: 15px;
     font-size: 13px;
+    /* « En session sur {appareil} : vous connecter y mettra fin » : deux lignes sur un téléphone. */
+    line-height: 1.35;
+    white-space: normal;
     background: rgb(9 12 17 / 0.6);
     backdrop-filter: blur(22px);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
@@ -634,12 +640,12 @@
   }
 
   .phone h1 {
-    font-size: 40px;
+    font-size: min(40px, var(--fits));
     margin-top: 10px;
   }
 
   .phone h1.long {
-    font-size: 30px;
+    font-size: min(30px, var(--fits));
   }
 
   .phone .pill,

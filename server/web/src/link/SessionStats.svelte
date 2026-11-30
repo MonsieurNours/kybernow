@@ -126,13 +126,20 @@
 </section>
 
 <style>
+  .frost {
+    background: rgb(9 12 17 / 0.82);
+    backdrop-filter: blur(26px) saturate(1.4);
+    -webkit-backdrop-filter: blur(26px) saturate(1.4);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.07), 0 18px 50px -12px rgb(0 0 0 / 0.7);
+  }
+
   .sessionstats {
     position: absolute;
     left: 50%;
-    top: 80px;
+    top: var(--under-bar, 80px);
     translate: -50% 0;
     width: min(400px, calc(100% - 32px));
-    max-height: calc(100% - 96px);
+    max-height: calc(100% - var(--under-bar, 80px) - 16px);
     overflow-y: auto;
     border-radius: 16px;
     padding: 16px 18px 18px;
@@ -150,21 +157,25 @@
     border-top: 1px solid rgb(255 255 255 / 0.08);
   }
 
+  /* Le raccourci à côté du titre : la latence (« 10,8 ms », « 123,4 ms ») a toute la ligne du dessous. */
   .head {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: start;
+    gap: 6px 12px;
   }
 
   .lead {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    display: contents;
+  }
+
+  .lead .lbl {
+    padding-top: 5px;
   }
 
   .big {
     display: flex;
+    grid-area: 2 / 1 / 3 / 3;
     align-items: baseline;
     gap: 10px;
   }
@@ -196,8 +207,8 @@
   }
 
   .keycap {
-    flex: none;
-    margin-top: 5px;
+    grid-area: 1 / 2;
+    white-space: nowrap;
     padding: 2px 7px;
     border-radius: 5px;
     background: rgb(255 255 255 / 0.08);
@@ -206,8 +217,15 @@
     opacity: 0.8;
   }
 
+  /* Une page étroite : le raccourci laisse la place au titre. */
+  @media (max-width: 400px) {
+    .keycap {
+      display: none;
+    }
+  }
+
   .close {
-    flex: none;
+    grid-area: 1 / 3 / 3 / 4;
     width: 30px;
     height: 30px;
     display: grid;
@@ -307,6 +325,8 @@
 
   .lhead {
     display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 10px;

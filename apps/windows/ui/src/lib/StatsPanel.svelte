@@ -174,21 +174,25 @@
     border-top: 1px solid rgb(255 255 255 / 0.08);
   }
 
+  /* Le raccourci à côté du titre : la latence (« 10,8 ms », « 123,4 ms ») a toute la ligne du dessous. */
   .head {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: start;
+    gap: 6px 12px;
   }
 
   .lead {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    display: contents;
+  }
+
+  .lead .eyebrow {
+    padding-top: 5px;
   }
 
   .big {
     display: flex;
+    grid-area: 2 / 1 / 3 / 3;
     align-items: baseline;
     gap: 10px;
   }
@@ -220,8 +224,7 @@
   }
 
   .keycap {
-    flex: none;
-    margin-top: 5px;
+    grid-area: 1 / 2;
     padding: 2px 7px;
     border-radius: 5px;
     background: rgb(255 255 255 / 0.08);
@@ -231,7 +234,7 @@
   }
 
   .close {
-    flex: none;
+    grid-area: 1 / 3 / 3 / 4;
     width: 30px;
     height: 30px;
     display: grid;
@@ -387,6 +390,8 @@
 
   .details dd {
     margin: 0;
+    /* « 60 i/s » : jamais l'unité seule sur la seconde ligne. */
+    text-wrap: balance;
     color: var(--text);
   }
 </style>

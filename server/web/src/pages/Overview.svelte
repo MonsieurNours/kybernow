@@ -484,7 +484,8 @@
 
   .actions {
     display: flex;
-    gap: 22px;
+    flex-wrap: wrap;
+    gap: 12px 22px;
     align-items: flex-end;
   }
 
@@ -493,6 +494,11 @@
     flex-direction: column;
     gap: 4px;
     align-items: flex-end;
+  }
+
+  .latency > *,
+  .actions .danger {
+    white-space: nowrap;
   }
 
   .latency .lit-number {
@@ -717,7 +723,12 @@
   @media (max-width: 760px) {
     .hero {
       margin: 8px 16px 0;
-      height: 300px;
+      /* Un nom d'appareil long : le cadre grandit, rien ne passe sous « En direct ». */
+      height: auto;
+      min-height: 300px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
       border-radius: 16px;
       box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
     }
@@ -731,6 +742,8 @@
     }
 
     .bottom {
+      position: relative;
+      margin-top: 52px;
       padding: 0 16px 16px;
       gap: 14px;
     }

@@ -91,7 +91,7 @@
   .lendask {
     position: absolute;
     right: 16px;
-    bottom: max(16px, env(safe-area-inset-bottom));
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--keys-open, 0px));
     width: min(380px, calc(100% - 32px));
     border-radius: 16px;
     padding: 16px;

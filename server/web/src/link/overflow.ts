@@ -20,6 +20,17 @@ export type BarFit = { narrow: boolean; more: MoreItem[] }
 
 export const FULL_BAR: BarFit = { narrow: false, more: [] }
 
+/** Le dernier cran de la barre serrée (SessionBar, classes `t1` à `t6`). */
+export const TIGHTEST = 6
+
+/**
+ * « Plus » plein et la barre ne tient toujours pas (petite fenêtre, hôte avec tout) : le cran suivant auquel elle se
+ * serre, ou `null` quand elle tient ou qu'il n'y en a plus. Rien ne disparaît ; au dernier cran, elle passe à la ligne.
+ */
+export function nextTight(tight: number, width: number, available: number): number | null {
+  return width > available - 2 * BAR_MARGIN && tight < TIGHTEST ? tight + 1 : null
+}
+
 /**
  * La forme de la barre pour une fenêtre de `available` points : `full` et `narrow`, ses largeurs
  * (texte des puces, puis icônes seules) ; `items`, la largeur de chaque commande de la barre

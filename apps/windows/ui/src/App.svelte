@@ -820,7 +820,7 @@
     {:else if update}
       <span>{t('app.update_ready', { version: update.version })}</span>
       {#if progress !== null}<span class="mono">{progress} %</span>{:else}<button onclick={installUpdate}>{t('app.install_relaunch')}</button>{/if}
-      <button class="more" onclick={() => ((appCheck = false), (appSheet = true))}>{t('app.whats_new')}</button>
+      <button class="more news" onclick={() => ((appCheck = false), (appSheet = true))}>{t('app.whats_new')}</button>
     {/if}
   </div>
 {/if}
@@ -1081,6 +1081,13 @@
     color: #fff;
     font-size: 13px;
     font-weight: 600;
+  }
+
+  /* Écran plus petit que la fenêtre minimale (960) : « Nouveautés » laisse la place à « Connecter un compte ». */
+  @media (max-width: 920px) {
+    .banner .news {
+      display: none;
+    }
   }
 
   .banner .more {
