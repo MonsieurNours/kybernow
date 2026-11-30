@@ -16,7 +16,7 @@ Cet article s'adresse à quelqu'un d'à l'aise avec un serveur Linux. Le relais 
 ## Ce qu'il vous faut
 
 - Une machine Linux toujours allumée, avec Docker et `docker compose`.
-- Un nom de domaine, par exemple relais.exemple.org, dont la zone DNS se règle par une API. Gandi est prévu par défaut ; un autre hébergeur DNS pris en charge par lego, l'outil qui obtient le certificat, marche aussi, en changeant `--dns gandiv5` dans `lego.sh` et la variable du jeton dans `docker-compose.yml`.
+- Un nom de domaine, par exemple relais.exemple.org, dont la zone DNS se règle par une API. Gandi est prévu par défaut ; tout autre hébergeur DNS pris en charge par lego, l'outil qui obtient le certificat, marche aussi (Infomaniak, OVH, Cloudflare…). Vous pouvez aussi donner au relais un certificat que vous avez déjà, par exemple celui de Nginx Proxy Manager.
 - Un port ouvert de l'extérieur vers la machine, en TCP et en UDP, le 443 de préférence. L'UDP porte l'image ; sans lui, le relais passe en TCP, bon pour regarder et moins bon pour jouer.
 - Pour les comptes KyberNow, un serveur d'envoi d'e-mails (SMTP), si vous voulez l'inscription en libre-service.
 
@@ -47,18 +47,28 @@ Trois ports se suivent, en TCP et en UDP :
 
 Le 443 est le plus simple : rien à retenir pour ceux qui partagent, et les réseaux qui ne laissent sortir que le web le laissent passer. C'est aussi le seul port qui permet au navigateur de passer de bout en bout.
 
-## 3. Le jeton de l'hébergeur DNS
-
-Dans votre compte Gandi, créez un jeton d'accès personnel limité à votre domaine, avec le droit de gérer sa configuration technique. Let's Encrypt s'en sert pour vérifier que le domaine est à vous. Notez sa date d'expiration : le certificat ne se renouvelle plus après.
+## 3. L'accès à l'hébergeur DNS
 
 ```sh
-mkdir -p ~/kybernow-relay/secrets ~/kybernow-relay/certs ~/kybernow-relay/config
+mkdir -p ~/kybernow-relay/secrets/dns ~/kybernow-relay/certs ~/kybernow-relay/config
 cd ~/kybernow-relay
-nano secrets/gandi_pat      # le jeton seul, sur une ligne
+chmod 700 secrets
+touch secrets/gandi_pat secrets/smtp_password   # vides s'ils ne servent pas
 chmod 600 secrets/gandi_pat
-touch secrets/smtp_password # le mot de passe SMTP des comptes, vide sans SMTP
-chmod 644 secrets/smtp_password
+chmod 644 secrets/smtp_password                 # le mot de passe SMTP des comptes
 ```
+
+**Gandi.** Dans votre compte, créez un jeton d'accès personnel limité à votre domaine, avec le droit de gérer sa configuration technique. Let's Encrypt s'en sert pour vérifier que le domaine est à vous. Notez sa date d'expiration : le certificat ne se renouvelle plus après. Écrivez-le, seul sur une ligne, dans `secrets/gandi_pat`.
+
+**Un autre hébergeur** pris en charge par lego ([la liste](https://go-acme.github.io/lego/dns/)) : mettez son code dans `.env`, et chaque variable que sa page demande dans un fichier de `secrets/dns` qui porte son nom, la valeur seule sur une ligne. Par exemple chez Infomaniak, avec un jeton d'API de portée « domain » :
+
+```sh
+nano secrets/dns/INFOMANIAK_ACCESS_TOKEN   # le jeton seul
+chmod 600 secrets/dns/*
+nano .env                                  # LEGO_DNS=infomaniak (une fois .env créé, étape 4)
+```
+
+**Un certificat que vous avez déjà**, tenu sur la même machine par Nginx Proxy Manager ou certbot : donnez son dossier et ses deux fichiers dans `.env`, et le relais le suit à chaque renouvellement, sans lego ni jeton. Il doit couvrir `relais.exemple.org` et `*.relais.exemple.org`. Le relais ne passe pas derrière le « Proxy Host » d'un tel outil : donnez-lui un port à lui. La marche à suivre est dans le [README du relais](https://github.com/MonsieurNours/kybernow/blob/main/server/relay/README.md) ; sautez alors l'étape 5 et lancez `docker compose up -d`.
 
 ## 4. Les fichiers
 

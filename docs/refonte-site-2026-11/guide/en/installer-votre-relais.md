@@ -18,7 +18,7 @@ This article is for someone comfortable with a Linux server. The relay is a read
 ## What you need
 
 - A Linux machine that is always on, with Docker and `docker compose`.
-- A domain name, for example relay.example.org, whose DNS zone can be managed through an API. Gandi is the default; another DNS host supported by lego, the tool that obtains the certificate, works too, by changing `--dns gandiv5` in `lego.sh` and the token variable in `docker-compose.yml`.
+- A domain name, for example relay.example.org, whose DNS zone can be managed through an API. Gandi is the default; any other DNS host supported by lego, the tool that obtains the certificate, works too (Infomaniak, OVH, Cloudflare…). You can also give the relay a certificate you already have, for example Nginx Proxy Manager's.
 - A port open from outside to the machine, over TCP and UDP, 443 preferably. UDP carries the picture; without it, the relay falls back to TCP, fine for watching and less good for playing.
 - For KyberNow accounts, an outgoing mail server (SMTP), if you want self-service sign-up.
 
@@ -49,18 +49,28 @@ Three ports follow one another, over TCP and UDP:
 
 Port 443 is the simplest: nothing to remember for the people you share with, and networks that only let web traffic out let it through. It is also the only port that lets the browser go end to end.
 
-## 3. The DNS host's token
-
-In your Gandi account, create a personal access token limited to your domain, with permission to manage its technical configuration. Let's Encrypt uses it to check that the domain is yours. Note its expiry date: the certificate stops renewing after it.
+## 3. Access to the DNS host
 
 ```sh
-mkdir -p ~/kybernow-relay/secrets ~/kybernow-relay/certs ~/kybernow-relay/config
+mkdir -p ~/kybernow-relay/secrets/dns ~/kybernow-relay/certs ~/kybernow-relay/config
 cd ~/kybernow-relay
-nano secrets/gandi_pat      # the token alone, on one line
+chmod 700 secrets
+touch secrets/gandi_pat secrets/smtp_password   # empty when unused
 chmod 600 secrets/gandi_pat
-touch secrets/smtp_password # the SMTP password for accounts, empty without SMTP
-chmod 644 secrets/smtp_password
+chmod 644 secrets/smtp_password                 # the accounts' SMTP password
 ```
+
+**Gandi.** In your account, create a personal access token limited to your domain, with permission to manage its technical configuration. Let's Encrypt uses it to check that the domain is yours. Note its expiry date: the certificate stops renewing after it. Write it, alone on one line, in `secrets/gandi_pat`.
+
+**Another host** supported by lego ([the list](https://go-acme.github.io/lego/dns/)): put its code in `.env`, and each variable its page asks for in a file of `secrets/dns` bearing its name, the value alone on one line. For example at Infomaniak, with an API token with the “domain” scope:
+
+```sh
+nano secrets/dns/INFOMANIAK_ACCESS_TOKEN   # the token alone
+chmod 600 secrets/dns/*
+nano .env                                  # LEGO_DNS=infomaniak (once .env exists, step 4)
+```
+
+**A certificate you already have**, handled on the same machine by Nginx Proxy Manager or certbot: give its folder and its two files in `.env`, and the relay follows it at each renewal, without lego or a token. It must cover `relay.example.org` and `*.relay.example.org`. The relay does not work behind such a tool's “Proxy Host”: give it a port of its own. The steps are in the [relay's README](https://github.com/MonsieurNours/kybernow/blob/main/server/relay/README.en.md); then skip step 5 and run `docker compose up -d`.
 
 ## 4. The files
 

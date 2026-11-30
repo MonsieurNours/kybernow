@@ -12,8 +12,8 @@ Le relais public, `share.kybernow.app`, est ouvert à toutes les Stations. Vous 
 | `assets/` | Ce que les pages embarquent : feuille de styles (`share.css`, écrite à la main, avec les jetons de la charte `kybernow.css`), polices Archivo et Martian Mono réduites au latin, icônes, logo et favicon de KyberNow Share |
 | `tunnel/` | Le crate du tunnel (`kybernow-tunnel`), partagé avec Admin et le cœur des apps |
 | `Dockerfile` | L'image : compilée avec Rust 1.89, puis le binaire seul sur distroless, sans root |
-| `docker-compose.yml` | Le relais et lego, qui obtient et renouvelle le certificat |
-| `lego.sh` | Ce que lance lego : certificat obtenu, puis renouvelé toutes les 12 heures si besoin |
+| `docker-compose.yml` | Le relais et lego, qui obtient et renouvelle le certificat (ou recopie celui que vous avez déjà) |
+| `lego.sh` | Ce que lance lego : certificat obtenu, puis renouvelé toutes les 12 heures si besoin ; avec `RELAY_CERT_DIR`, certificat recopié d'un autre outil |
 | `.env.example`, `relay.toml.example` | Les réglages à recopier |
 
 ## Installer un relais chez soi
@@ -21,7 +21,7 @@ Le relais public, `share.kybernow.app`, est ouvert à toutes les Stations. Vous 
 ### 1. Ce qu'il vous faut
 
 - Une machine Linux toujours allumée, avec Docker et `docker compose`.
-- Un nom de domaine dont la zone DNS se règle par une API : Gandi par défaut (le certificat couvre `*.relais.exemple.org`, ce qui demande une preuve par le DNS). Un autre hébergeur DNS pris en charge par lego marche aussi : changez `--dns gandiv5` dans `lego.sh` et la variable du jeton dans `docker-compose.yml`.
+- Un nom de domaine dont la zone DNS se règle par une API (le certificat couvre `*.relais.exemple.org`, ce qui demande une preuve par le DNS) : Gandi par défaut, ou tout autre hébergeur pris en charge par lego (Infomaniak, OVH, Cloudflare…, étape 4). Ou bien un certificat que vous avez déjà, tenu par un autre outil (« Un certificat que vous avez déjà »).
 - Un port ouvert de l'extérieur vers cette machine, **en TCP et en UDP** : le 443 de préférence, sinon celui de votre choix. L'UDP porte l'image ; sans lui, le relais passe en TCP (bon pour regarder, moins bon pour jouer).
 
 ### 2. Le DNS
@@ -55,18 +55,46 @@ Le 443 est le plus simple pour ceux qui partagent : rien à retenir, et les rés
 
 Si les appareils de la maison n'arrivent pas au relais par son nom (la box ne fait pas le « retour » vers le réseau local), faites donner l'adresse locale de la machine pour `relais.exemple.org` et `*.relais.exemple.org` par votre DNS local (Pi-hole, la box) ; ils joignent alors le port d'écoute directement, qui doit donc être le même que le port public, ou la box doit faire elle-même la traduction pour eux.
 
-### 4. Le jeton Gandi
-
-Dans votre compte Gandi, créez un jeton d'accès personnel limité à votre domaine, avec le droit de gérer sa configuration technique. Notez sa date d'expiration : le certificat ne se renouvelle plus après. Écrivez-le dans un fichier, jamais ailleurs :
+### 4. L'accès à l'hébergeur DNS
 
 ```sh
-mkdir -p ~/kybernow-relay/secrets ~/kybernow-relay/certs ~/kybernow-relay/config
+mkdir -p ~/kybernow-relay/secrets/dns ~/kybernow-relay/certs ~/kybernow-relay/config
 cd ~/kybernow-relay
-nano secrets/gandi_pat      # le jeton seul, sur une ligne
+chmod 700 secrets
+touch secrets/gandi_pat secrets/smtp_password   # vides s'ils ne servent pas
 chmod 600 secrets/gandi_pat
-touch secrets/smtp_password # le mot de passe SMTP des comptes, vide sans SMTP
-chmod 644 secrets/smtp_password
+chmod 644 secrets/smtp_password                 # le mot de passe SMTP des comptes
 ```
+
+**Gandi** : dans votre compte, créez un jeton d'accès personnel limité à votre domaine, avec le droit de gérer sa configuration technique. Notez sa date d'expiration : le certificat ne se renouvelle plus après. Écrivez-le, seul sur une ligne, dans `secrets/gandi_pat`, jamais ailleurs.
+
+**Un autre hébergeur** pris en charge par lego ([la liste](https://go-acme.github.io/lego/dns/)) : mettez son code dans `.env`, et chaque variable que sa page demande dans un fichier de `secrets/dns` qui porte son nom, la valeur seule sur une ligne. Par exemple chez Infomaniak, avec un jeton d'API de portée « domain » :
+
+```sh
+nano secrets/dns/INFOMANIAK_ACCESS_TOKEN   # le jeton seul
+chmod 600 secrets/dns/*
+nano .env                                  # LEGO_DNS=infomaniak (une fois .env créé, étape 5)
+```
+
+#### Un certificat que vous avez déjà (Nginx Proxy Manager, certbot…)
+
+Si un autre outil obtient et renouvelle déjà vos certificats sur cette machine, le relais peut prendre le sien là, **sans lego ni accès à l'hébergeur DNS**. Le certificat doit couvrir **les deux noms**, `relais.exemple.org` et `*.relais.exemple.org` : un certificat `*.exemple.org` ne couvre pas les Stations (le journal du relais le dit). Un nom générique demande une preuve par le DNS : dans Nginx Proxy Manager, créez un certificat Let's Encrypt avec ces deux noms et « DNS Challenge ». Puis, dans `.env` :
+
+```sh
+RELAY_CERT_DIR=/chemin/vers/nginx-proxy-manager/letsencrypt
+RELAY_CERT=live/npm-5/fullchain.pem
+RELAY_KEY=live/npm-5/privkey.pem
+```
+
+Donnez à `RELAY_CERT_DIR` le dossier `letsencrypt` entier, pas `live/npm-5` : ses fichiers sont des liens vers le dossier voisin `archive`. Pour savoir quel `npm-…` est le bon :
+
+```sh
+for d in $(sudo ls /chemin/vers/nginx-proxy-manager/letsencrypt/live | grep npm); do echo "$d"; sudo openssl x509 -noout -ext subjectAltName -in /chemin/vers/nginx-proxy-manager/letsencrypt/live/$d/cert.pem; done
+```
+
+Créez quand même le fichier du jeton, vide : `touch secrets/gandi_pat`. Le service `lego` recopie alors le certificat pour le relais (qui tourne sans root et ne lit pas les fichiers de root), au démarrage puis dans les 5 minutes après chaque renouvellement ; il ne l'obtient plus lui-même, et les lignes `LEGO_…` ne servent plus. `docker compose logs lego` dit « recopié pour le relais ». Sautez l'étape 6, faites `docker compose up -d`. Si le relais et l'autre outil ne sont pas sur la même machine, recopiez-y vous-même les deux fichiers dans un dossier, et donnez ce dossier à `RELAY_CERT_DIR`.
+
+**Le relais ne passe pas derrière un « Proxy Host »** de Nginx Proxy Manager, ni derrière un autre proxy HTTP : il lui faut le TLS intact et l'UDP. Si le proxy occupe déjà le 443, donnez au relais un port à lui, redirigé par la box directement vers la machine, en TCP et en UDP (`RELAY_LISTEN=0.0.0.0:9443`, adresse `relais.exemple.org:9443`) ; les sous-domaines se règlent alors chez l'hébergeur DNS seulement (étape 2). Hors du 443, le navigateur n'est pas chiffré de bout en bout : le relais, le vôtre, déchiffre ce qu'il fait passer pour lui ; les apps le restent toujours.
 
 ### 5. Les fichiers
 
@@ -104,7 +132,7 @@ rm -rf certs/certificates
 docker compose up -d lego
 ```
 
-Le relais relit le certificat de lui-même (toutes les 30 secondes, s'il a changé), sans redémarrer. lego le renouvelle 30 jours avant son expiration.
+Le relais relit le certificat de lui-même (toutes les 30 secondes, s'il a changé), sans redémarrer ; une clé qui ne va pas avec le certificat est refusée, et le certificat en cours gardé. lego le renouvelle 30 jours avant son expiration.
 
 ### 7. Dans Admin
 
@@ -143,7 +171,7 @@ Les variables d'environnement (`docker-compose.yml`) passent avant `config/relay
 | `KN_RELAY_LISTEN` (`RELAY_LISTEN` dans `.env`) | `0.0.0.0:8443` | Adresse d'écoute, TCP et UDP |
 | `KN_RELAY_PUBLIC_PORT` (`RELAY_PUBLIC_PORT`) | le port d'écoute | Port public annoncé, quand la box le traduit : celui des liens `/j/<code>` et des adresses `https://<id>.<nom>`, sans port quand c'est 443 |
 | `KN_RELAY_TLS_ZONE` (`RELAY_TLS_ZONE`) | `station.<nom>` | La zone dont le TLS passe tel quel jusqu'aux Stations (`https://<id>.<zone>`) ; `off` la coupe. Annoncée seulement au port public 443 ; jamais le nom du relais lui-même, que son certificat générique couvre |
-| `KN_RELAY_CERT`, `KN_RELAY_KEY` | `/certs/certificates/<nom>.crt` et `.key` | Le certificat de lego |
+| `KN_RELAY_CERT`, `KN_RELAY_KEY` | `/certs/certificates/<nom>.crt` et `.key` | Le certificat de lego, ou celui qu'il recopie (`RELAY_CERT_DIR`) |
 | `KN_RELAY_BANLIST` | aucune | Liste de bannissement, relue à chaud |
 | `KN_RELAY_METRICS` | `127.0.0.1:9464` | Métriques et `/healthz` (`off` pour couper ; le contrôle de santé de l'image en a besoin) |
 | `KN_RELAY_EGRESS_ALERT_MBPS` | `0` | Avertissement dans le journal au-delà de ce débit |

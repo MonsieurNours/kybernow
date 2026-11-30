@@ -12,8 +12,8 @@ The public relay, `share.kybernow.app`, is open to every Station. You can also i
 | `assets/` | What the pages embed: stylesheet (`share.css`, written by hand, with the brand tokens `kybernow.css`), Archivo and Martian Mono fonts reduced to Latin, icons, the KyberNow Share logo and favicon |
 | `tunnel/` | The tunnel crate (`kybernow-tunnel`), shared with Admin and the apps' core |
 | `Dockerfile` | The image: built with Rust 1.89, then the binary alone on distroless, without root |
-| `docker-compose.yml` | The relay and lego, which obtains and renews the certificate |
-| `lego.sh` | What lego runs: certificate obtained, then renewed every 12 hours when needed |
+| `docker-compose.yml` | The relay and lego, which obtains and renews the certificate (or copies the one you already have) |
+| `lego.sh` | What lego runs: certificate obtained, then renewed every 12 hours when needed; with `RELAY_CERT_DIR`, certificate copied from another tool |
 | `.env.example`, `relay.toml.example` | The settings to copy |
 
 ## Installing a relay at home
@@ -21,7 +21,7 @@ The public relay, `share.kybernow.app`, is open to every Station. You can also i
 ### 1. What you need
 
 - A Linux machine that stays on, with Docker and `docker compose`.
-- A domain name whose DNS zone can be managed through an API: Gandi by default (the certificate covers `*.relay.example.org`, which requires a DNS proof). Another DNS host supported by lego works too: change `--dns gandiv5` in `lego.sh` and the token variable in `docker-compose.yml`.
+- A domain name whose DNS zone can be managed through an API (the certificate covers `*.relay.example.org`, which requires a DNS proof): Gandi by default, or any other host supported by lego (Infomaniak, OVH, Cloudflare…, step 4). Or a certificate you already have, handled by another tool (“A certificate you already have”).
 - One port open from outside to this machine, **over TCP and UDP**: 443 preferably, otherwise one of your choice. UDP carries the picture; without it, the relay falls back to TCP (fine for watching, less so for playing).
 
 ### 2. DNS
@@ -55,18 +55,46 @@ Three ports follow one another, over TCP **and** UDP:
 
 If devices at home cannot reach the relay by its name (the router does not loop back to the local network), have your local DNS (Pi-hole, the router) give the machine's local address for `relay.example.org` and `*.relay.example.org`; they then reach the listening port directly, which must therefore be the same as the public port, or the router must translate it for them too.
 
-### 4. The Gandi token
-
-In your Gandi account, create a personal access token limited to your domain, allowed to manage its technical configuration. Note its expiry date: the certificate stops renewing after it. Write it to a file, nowhere else:
+### 4. Access to the DNS host
 
 ```sh
-mkdir -p ~/kybernow-relay/secrets ~/kybernow-relay/certs ~/kybernow-relay/config
+mkdir -p ~/kybernow-relay/secrets/dns ~/kybernow-relay/certs ~/kybernow-relay/config
 cd ~/kybernow-relay
-nano secrets/gandi_pat      # the token alone, on one line
+chmod 700 secrets
+touch secrets/gandi_pat secrets/smtp_password   # empty when unused
 chmod 600 secrets/gandi_pat
-touch secrets/smtp_password # the accounts' SMTP password, empty without SMTP
-chmod 644 secrets/smtp_password
+chmod 644 secrets/smtp_password                 # the accounts' SMTP password
 ```
+
+**Gandi**: in your account, create a personal access token limited to your domain, allowed to manage its technical configuration. Note its expiry date: the certificate stops renewing after it. Write it, alone on one line, in `secrets/gandi_pat`, nowhere else.
+
+**Another host** supported by lego ([the list](https://go-acme.github.io/lego/dns/)): put its code in `.env`, and each variable its page asks for in a file of `secrets/dns` bearing its name, the value alone on one line. For example at Infomaniak, with an API token with the “domain” scope:
+
+```sh
+nano secrets/dns/INFOMANIAK_ACCESS_TOKEN   # the token alone
+chmod 600 secrets/dns/*
+nano .env                                  # LEGO_DNS=infomaniak (once .env exists, step 5)
+```
+
+#### A certificate you already have (Nginx Proxy Manager, certbot…)
+
+If another tool already obtains and renews your certificates on this machine, the relay can take its own from there, **without lego or access to the DNS host**. The certificate must cover **both names**, `relay.example.org` and `*.relay.example.org`: a `*.example.org` certificate does not cover the Stations (the relay's log says so). A wildcard name requires a DNS proof: in Nginx Proxy Manager, create a Let's Encrypt certificate with these two names and “DNS Challenge”. Then, in `.env`:
+
+```sh
+RELAY_CERT_DIR=/path/to/nginx-proxy-manager/letsencrypt
+RELAY_CERT=live/npm-5/fullchain.pem
+RELAY_KEY=live/npm-5/privkey.pem
+```
+
+Give `RELAY_CERT_DIR` the whole `letsencrypt` folder, not `live/npm-5`: its files are links to the neighbouring `archive` folder. To find which `npm-…` is the right one:
+
+```sh
+for d in $(sudo ls /path/to/nginx-proxy-manager/letsencrypt/live | grep npm); do echo "$d"; sudo openssl x509 -noout -ext subjectAltName -in /path/to/nginx-proxy-manager/letsencrypt/live/$d/cert.pem; done
+```
+
+Still create the token file, empty: `touch secrets/gandi_pat`. The `lego` service then copies the certificate for the relay (which runs without root and cannot read root's files), at startup and within 5 minutes of each renewal; it no longer obtains it itself, and the `LEGO_…` lines are unused. `docker compose logs lego` says “recopié pour le relais” (copied for the relay). Skip step 6 and run `docker compose up -d`. If the relay and the other tool are not on the same machine, copy the two files into a folder there yourself, and give that folder to `RELAY_CERT_DIR`.
+
+**The relay does not work behind a “Proxy Host”** of Nginx Proxy Manager, nor behind any other HTTP proxy: it needs TLS untouched, and UDP. If the proxy already holds port 443, give the relay a port of its own, forwarded by the router straight to the machine, over TCP and UDP (`RELAY_LISTEN=0.0.0.0:9443`, address `relay.example.org:9443`); subdomains are then set up at the DNS host only (step 2). Outside port 443, the browser is not encrypted end to end: the relay, your own, decrypts what it carries for it; the apps always stay so.
 
 ### 5. The files
 
@@ -104,7 +132,7 @@ rm -rf certs/certificates
 docker compose up -d lego
 ```
 
-The relay rereads the certificate on its own (every 30 seconds, if it changed), without restarting. lego renews it 30 days before it expires.
+The relay rereads the certificate on its own (every 30 seconds, if it changed), without restarting; a key that does not match the certificate is refused, and the current certificate kept. lego renews it 30 days before it expires.
 
 ### 7. In Admin
 
@@ -143,7 +171,7 @@ Environment variables (`docker-compose.yml`) take precedence over `config/relay.
 | `KN_RELAY_LISTEN` (`RELAY_LISTEN` in `.env`) | `0.0.0.0:8443` | Listening address, TCP and UDP |
 | `KN_RELAY_PUBLIC_PORT` (`RELAY_PUBLIC_PORT`) | the listening port | Announced public port, when the router translates it: the one in `/j/<code>` links and `https://<id>.<name>` addresses, without a port when it is 443 |
 | `KN_RELAY_TLS_ZONE` (`RELAY_TLS_ZONE`) | `station.<name>` | The zone whose TLS passes as is to the Stations (`https://<id>.<zone>`); `off` turns it off. Announced only on public port 443; never the relay's own name, which its wildcard certificate covers |
-| `KN_RELAY_CERT`, `KN_RELAY_KEY` | `/certs/certificates/<name>.crt` and `.key` | lego's certificate |
+| `KN_RELAY_CERT`, `KN_RELAY_KEY` | `/certs/certificates/<name>.crt` and `.key` | lego's certificate, or the one it copies (`RELAY_CERT_DIR`) |
 | `KN_RELAY_BANLIST` | none | Ban list, reloaded live |
 | `KN_RELAY_METRICS` | `127.0.0.1:9464` | Metrics and `/healthz` (`off` to turn off; the image's health check needs it) |
 | `KN_RELAY_EGRESS_ALERT_MBPS` | `0` | Warning in the log above this bitrate |

@@ -70,16 +70,29 @@ services:
     entrypoint: ["/bin/sh", "/scripts/lego.sh"]
     environment:
       RELAY_DOMAIN: ${RELAY_DOMAIN:?RELAY_DOMAIN manque dans .env}
-      LEGO_EMAIL: ${LEGO_EMAIL:?LEGO_EMAIL manque dans .env}
+      # Demandé par lego.sh, sauf avec un certificat déjà là (RELAY_CERT_DIR).
+      LEGO_EMAIL: ${LEGO_EMAIL:-}
       # Serveur de test de Let's Encrypt par défaut (voir README.md).
       LEGO_SERVER: ${LEGO_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory}
       LEGO_ACCEPT_TOS: ${LEGO_ACCEPT_TOS:-no}
+      # L'hébergeur DNS (README.md, « L'accès à l'hébergeur DNS ») : son code chez lego.
+      LEGO_DNS: ${LEGO_DNS:-gandiv5}
       GANDIV5_PERSONAL_ACCESS_TOKEN_FILE: /run/secrets/gandi_pat
+      # Certificat déjà là (README.md, « Un certificat que vous avez déjà ») :
+      # recopié depuis ce dossier, sans appeler lego.
+      RELAY_CERT_DIR: ${RELAY_CERT_DIR:-}
+      RELAY_CERT: ${RELAY_CERT:-fullchain.pem}
+      RELAY_KEY: ${RELAY_KEY:-privkey.pem}
     secrets:
       - gandi_pat
     volumes:
       - ./certs:/certs
       - ./lego.sh:/scripts/lego.sh:ro
+      # Les accès d'un autre hébergeur que Gandi, un fichier par variable.
+      - ./secrets/dns:/dns:ro
+      # Le dossier entier : les fichiers de certbot et de Nginx Proxy Manager sont
+      # des liens vers un dossier voisin (sans RELAY_CERT_DIR, rien d'utile ici).
+      - ${RELAY_CERT_DIR:-./certs}:/import:ro
     logging:
       driver: json-file
       options:
@@ -116,6 +129,7 @@ services:
         max-file: "3"
 
 secrets:
+  # Vide sans Gandi (touch secrets/gandi_pat).
   gandi_pat:
     file: ./secrets/gandi_pat
   # Vide sans SMTP (touch secrets/smtp_password).

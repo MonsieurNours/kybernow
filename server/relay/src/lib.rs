@@ -80,7 +80,7 @@ fn bind(listen: SocketAddr) -> Result<(std::net::TcpListener, std::net::UdpSocke
 pub async fn start(cfg: Config) -> Result<Relay> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let cfg = Arc::new(cfg);
-    let certs = CertStore::new(cfg.cert.clone(), cfg.key.clone());
+    let certs = CertStore::new(cfg.cert.clone(), cfg.key.clone(), &cfg.domain);
     let banlist = Banlist::new(cfg.banlist.clone());
     let (tcp, udp) = bind(cfg.listen)?;
     let addr = tcp.local_addr()?;

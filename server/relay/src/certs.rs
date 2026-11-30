@@ -1,4 +1,5 @@
-//! Le certificat du relais (`<domain>` et `*.<domain>`, renouvelé par lego) :
+//! Le certificat du relais (`<domain>` et `*.<domain>`, renouvelé par lego ou
+//! recopié d'un autre outil, lego.sh) :
 //! relu quand le fichier change, sans redémarrer, pour TLS sur TCP comme
 //! pour QUIC ; sa date d'expiration pour les métriques.
 
@@ -9,8 +10,8 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result};
 use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use rustls::server::{ClientHello, ResolvesServerCert};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+use rustls::server::{ClientHello, ParsedCertificate, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
 
 /// Le certificat en cours, interchangeable à chaud.
@@ -18,6 +19,7 @@ use rustls::sign::CertifiedKey;
 pub struct CertStore {
     cert: PathBuf,
     key: PathBuf,
+    domain: String,
     current: RwLock<Option<Arc<CertifiedKey>>>,
     stamp: Mutex<Option<(SystemTime, SystemTime)>>,
     expiry: AtomicI64,
@@ -36,11 +38,11 @@ fn mtime(p: &Path) -> Option<SystemTime> {
 impl CertStore {
     /// Prépare le magasin et lit le certificat s'il est déjà là (au premier
     /// lancement, lego ne l'a peut-être pas encore obtenu : le relais attend).
-    pub fn new(cert: PathBuf, key: PathBuf) -> Arc<CertStore> {
-        let store = Arc::new(CertStore { cert, key, current: RwLock::new(None), stamp: Mutex::new(None), expiry: AtomicI64::new(0) });
+    pub fn new(cert: PathBuf, key: PathBuf, domain: &str) -> Arc<CertStore> {
+        let store = Arc::new(CertStore { cert, key, domain: domain.to_string(), current: RwLock::new(None), stamp: Mutex::new(None), expiry: AtomicI64::new(0) });
         match store.reload_if_changed() {
             Ok(true) => {}
-            Ok(false) => tracing::warn!("certificat {} absent : en attente de lego", store.cert.display()),
+            Ok(false) => tracing::warn!("certificat {} absent : en attente (docker compose logs lego)", store.cert.display()),
             Err(e) => tracing::warn!("certificat illisible : {e:#}"),
         }
         store
@@ -60,7 +62,17 @@ impl CertStore {
         let key = PrivateKeyDer::from_pem_file(&self.key).with_context(|| format!("{} illisible", self.key.display()))?;
         let signer = rustls::crypto::ring::sign::any_supported_type(&key).context("clé non prise en charge")?;
         let expiry = not_after(&certs[0]).unwrap_or(0);
-        *self.current.write().unwrap() = Some(Arc::new(CertifiedKey::new(certs, signer)));
+        let certified = CertifiedKey::new(certs, signer);
+        // Une clé d'un autre certificat (copie en plein renouvellement, mauvais
+        // fichier) couperait tout le monde : on garde le certificat en cours, et
+        // on relit au passage suivant. Une clé dont on ne sait rien passe.
+        if let Err(rustls::Error::InconsistentKeys(rustls::InconsistentKeys::KeyMismatch)) = certified.keys_match() {
+            anyhow::bail!("{} n'est pas la clé de {}", self.key.display(), self.cert.display());
+        }
+        for name in uncovered(&certified.cert[0], &self.domain) {
+            tracing::warn!("certificat {} : il ne couvre pas {name} (README.md, « Un certificat que vous avez déjà »)", self.cert.display());
+        }
+        *self.current.write().unwrap() = Some(Arc::new(certified));
         *self.stamp.lock().unwrap() = Some((c, k));
         self.expiry.store(expiry, Ordering::Relaxed);
         tracing::info!("certificat {} pris (expire dans {} jours)", self.cert.display(), (expiry - unix_now()) / 86_400);
@@ -93,6 +105,23 @@ impl CertStore {
             }
         })
     }
+}
+
+/// Les noms que le certificat devrait couvrir et ne couvre pas : le relais, et
+/// `*.<domain>` (le navigateur ouvre chaque Station par `<id>.<domain>`).
+fn uncovered(cert: &CertificateDer<'_>, domain: &str) -> Vec<String> {
+    let Ok(parsed) = ParsedCertificate::try_from(cert) else { return Vec::new() };
+    let missing = |name: String| {
+        ServerName::try_from(name).is_ok_and(|n| rustls::client::verify_server_name(&parsed, &n).is_err())
+    };
+    let mut out = Vec::new();
+    if missing(domain.to_string()) {
+        out.push(domain.to_string());
+    }
+    if missing(format!("station-essai.{domain}")) {
+        out.push(format!("*.{domain}"));
+    }
+    out
 }
 
 pub fn unix_now() -> i64 {
@@ -186,7 +215,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kn-relay-certs-{}", kybernow_tunnel::id::random_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (c, k) = (dir.join("c.pem"), dir.join("k.pem"));
-        let store = CertStore::new(c.clone(), k.clone());
+        let store = CertStore::new(c.clone(), k.clone(), "share.test");
         assert!(!store.is_ready());
         let key = rcgen::KeyPair::generate().unwrap();
         let cert = rcgen::CertificateParams::new(vec!["share.test".into()]).unwrap().self_signed(&key).unwrap();
@@ -196,6 +225,33 @@ mod tests {
         assert!(store.is_ready());
         assert!(!store.reload_if_changed().unwrap(), "rien n'a changé");
         assert!(store.expires_in().unwrap() > 0);
+        // Une clé qui ne va pas avec le certificat : l'ancien reste, puis la bonne est prise.
+        let before = store.current.read().unwrap().clone().unwrap();
+        let key2 = rcgen::KeyPair::generate().unwrap();
+        let cert2 = rcgen::CertificateParams::new(vec!["share.test".into()]).unwrap().self_signed(&key2).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(&c, cert2.pem()).unwrap();
+        assert!(store.reload_if_changed().unwrap_err().to_string().contains("n'est pas la clé"));
+        assert!(Arc::ptr_eq(&before, store.current.read().unwrap().as_ref().unwrap()));
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(&k, key2.serialize_pem()).unwrap();
+        assert!(store.reload_if_changed().unwrap());
+        assert!(!Arc::ptr_eq(&before, store.current.read().unwrap().as_ref().unwrap()));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn noms_couverts() {
+        let covers = |names: &[&str]| {
+            let key = rcgen::KeyPair::generate().unwrap();
+            let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+            let cert = rcgen::CertificateParams::new(names).unwrap().self_signed(&key).unwrap();
+            uncovered(cert.der(), "relais.exemple.org")
+        };
+        assert!(covers(&["relais.exemple.org", "*.relais.exemple.org"]).is_empty());
+        assert_eq!(covers(&["relais.exemple.org"]), ["*.relais.exemple.org"]);
+        // Un générique du domaine couvre le relais, pas ses Stations.
+        assert_eq!(covers(&["*.exemple.org"]), ["*.relais.exemple.org"]);
+        assert_eq!(covers(&["*.relais.exemple.org"]), ["relais.exemple.org"]);
     }
 }
