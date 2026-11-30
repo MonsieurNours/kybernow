@@ -280,7 +280,7 @@ fn card(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi, r: Rect, m: &M
         y += m.row;
     }
     if let Some(e) = &s.share_error {
-        y += cv.paragraph(x, y + 6.0, Text::new(Font::Regular, 22.0, DANGER), e, inner, 31.0) + 12.0;
+        y += cv.paragraph(x, y + 26.0, Text::new(Font::Regular, 22.0, DANGER), e, inner, 31.0) + 12.0;
     }
 
     // « Nouveau code » (les invités déjà là restent) et « Arrêter le partage » (tout le monde sort).

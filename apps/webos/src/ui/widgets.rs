@@ -169,21 +169,43 @@ pub fn tile(cv: &mut Canvas, f: &mut Frame, t: Target, r: Rect, icon: Icon, titl
     }
     // Une tuile estompée (« Partager » impossible) se choisit quand même.
     let fg = if dim && !focused { fg.alpha(0.45) } else { fg };
-    cv.icon(&icon, r.x + 28.0, r.y + 26.0, 40.0, 1.8, fg);
+    // Le dernier rang d'un menu plein laisse moins de haut aux tuiles : l'icône remonte.
+    let top = if r.h < 160.0 { 18.0 } else { 26.0 };
+    cv.icon(&icon, r.x + 28.0, r.y + top, 40.0, 1.8, fg);
     if on && !focused {
         cv.circle(r.x + r.w - 32.0, r.y + 34.0, 7.0, SPECTRE);
     }
+    // Le titre se resserre pour rester entier ; un sous-titre trop long passe sur deux lignes, le titre remonte.
     let title_style = Text::new(Font::Semibold, 26.0, fg);
+    let max = r.w - 56.0;
     match sub {
         Some(sub) => {
-            cv.text_fit(r.x + 28.0, r.y + r.h - 54.0, title_style, title, r.w - 56.0);
             let sub_color = if focused { Rgba(5, 7, 10, 170) } else if danger { DANGER } else if dim { FROST_2.alpha(0.55) } else { FROST_2 };
-            cv.text_fit(r.x + 28.0, r.y + r.h - 26.0, Text::new(Font::Mono, 14.0, sub_color), sub, r.w - 56.0);
+            let style = Text::new(Font::Mono, 14.0, sub_color);
+            let two = cv.text_width(style, sub) > max;
+            cv.text_shrink(r.x + 28.0, r.y + r.h - if two { 66.0 } else { 54.0 }, title_style, title, max);
+            if two {
+                cv.two_lines(r.x + 28.0, r.y + r.h - 42.0, style, sub, max, 20.0);
+            } else {
+                cv.text(r.x + 28.0, r.y + r.h - 26.0, style, sub);
+            }
         }
         None => {
-            cv.text_fit(r.x + 28.0, r.y + r.h - 30.0, title_style, title, r.w - 56.0);
+            cv.text_shrink(r.x + 28.0, r.y + r.h - 30.0, title_style, title, max);
         }
     }
+}
+
+/// Le titre d'une confirmation, sur autant de lignes qu'il faut ; `title_height` : ce qu'elles ajoutent à la première.
+const DIALOG_TITLE: Text = Text::new(Font::Title, 40.0, FROST);
+const DIALOG_LINE: f32 = 50.0;
+
+pub fn title_height(cv: &mut Canvas, title: &str, max: f32) -> f32 {
+    (cv.line_count(DIALOG_TITLE, title, max).max(1) - 1) as f32 * DIALOG_LINE
+}
+
+pub fn title(cv: &mut Canvas, x: f32, y: f32, title: &str, max: f32) {
+    cv.paragraph(x, y, DIALOG_TITLE, title, max, DIALOG_LINE);
 }
 
 /// La valeur d'une ligne de réglage.
@@ -243,8 +265,11 @@ pub fn row(cv: &mut Canvas, f: &mut Frame, t: Option<Target>, x: f32, y: f32, w:
     if help.is_empty() {
         cv.text_fit(x + 28.0, y + 55.0, title_style, title, w - 90.0 - value_w);
     } else {
-        cv.text_fit(x + 28.0, y + 40.0, title_style, title, w - 90.0 - value_w);
-        cv.text_fit(x + 28.0, y + 70.0, Text::new(Font::Regular, 17.0, FROST_3), help, w - 90.0 - value_w);
+        // Une aide trop longue passe sur deux lignes, le libellé remonte.
+        let style = Text::new(Font::Regular, 17.0, FROST_3);
+        let two = cv.text_width(style, help) > w - 90.0 - value_w;
+        cv.text_fit(x + 28.0, y + if two { 34.0 } else { 40.0 }, title_style, title, w - 90.0 - value_w);
+        cv.two_lines(x + 28.0, y + if two { 58.0 } else { 70.0 }, style, help, w - 90.0 - value_w, 21.0);
     }
     if focused && matches!(value, Value::Choices(..)) {
         // Flèches : gauche et droite changent la valeur.

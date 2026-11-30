@@ -184,11 +184,19 @@ impl Text {
 pub struct Canvas {
     pub pix: Pixmap,
     pub fonts: Fonts,
+    /// Les textes dessinés depuis le dernier fond (essais : `super::mesure`).
+    #[cfg(test)]
+    pub textes: Vec<super::mesure::Texte>,
 }
 
 impl Canvas {
     pub fn new() -> Self {
-        Self { pix: Pixmap::new(W as u32, H as u32).unwrap(), fonts: Fonts::load() }
+        Self {
+            pix: Pixmap::new(W as u32, H as u32).unwrap(),
+            fonts: Fonts::load(),
+            #[cfg(test)]
+            textes: Vec::new(),
+        }
     }
 
     /// Les octets RGBA prémultipliés, ligne par ligne (1920 × 4 par ligne).
@@ -197,15 +205,24 @@ impl Canvas {
     }
 
     pub fn clear(&mut self, c: Rgba) {
+        #[cfg(test)]
+        self.textes.clear();
         self.pix.fill(tiny_skia::Color::from_rgba8(c.0, c.1, c.2, c.3));
     }
 
     /// Tout transparent : l'image de l'ordinateur (plan vidéo) se voit dessous.
     pub fn clear_transparent(&mut self) {
+        #[cfg(test)]
+        self.textes.clear();
         self.pix.fill(tiny_skia::Color::TRANSPARENT);
     }
 
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: Rgba) {
+        // Un voile sur tout l'écran : ce qui est dessous n'est plus le sujet.
+        #[cfg(test)]
+        if x <= 0.0 && y <= 0.0 && x + w >= W - 0.5 && y + h >= H - 0.5 {
+            self.textes.clear();
+        }
         if let Some(r) = Rect::from_xywh(x, y, w.max(0.0), h.max(0.0)) {
             self.pix.fill_rect(r, &c.paint(), Transform::identity(), None);
         }
@@ -311,6 +328,8 @@ impl Canvas {
             Align::Center => x - width / 2.0,
             Align::Right => x - width,
         };
+        #[cfg(test)]
+        self.textes.push(super::mesure::Texte { texte: s.to_string(), x0: pen, x1: pen + width, base: y, corps: style.size, entier: None });
         let mut prev: Option<char> = None;
         let font = style.font;
         let size = style.size;
@@ -337,7 +356,8 @@ impl Canvas {
 
     /// Un texte qui ne dépasse pas `max` : coupé avec « … » si besoin.
     pub fn text_fit(&mut self, x: f32, y: f32, style: Text, s: &str, max: f32) -> f32 {
-        if self.fonts.width(style.font, style.size, s, style.tracking) <= max {
+        // Au vingtième de point près : `max` vient souvent de la largeur même de ce texte, plus puis moins ses marges.
+        if self.fonts.width(style.font, style.size, s, style.tracking) <= max + 0.05 {
             return self.text(x, y, style, s);
         }
         let mut cut: String = s.to_string();
@@ -345,35 +365,75 @@ impl Canvas {
             cut.pop();
             let t = format!("{}…", cut.trim_end());
             if self.fonts.width(style.font, style.size, &t, style.tracking) <= max {
-                return self.text(x, y, style, &t);
+                let w = self.text(x, y, style, &t);
+                #[cfg(test)]
+                self.coupe(s);
+                return w;
             }
         }
         0.0
     }
 
-    /// Un paragraphe coupé aux mots sur une largeur ; rend la hauteur occupée.
-    pub fn paragraph(&mut self, x: f32, y: f32, style: Text, s: &str, max: f32, line_height: f32) -> f32 {
+    /// Le dernier texte dessiné est le début de `entier`.
+    #[cfg(test)]
+    fn coupe(&mut self, entier: &str) {
+        if let Some(t) = self.textes.last_mut() {
+            t.entier = Some(entier.to_string());
+        }
+    }
+
+    /// Un texte sur une ligne, rétréci (aux trois quarts au plus) pour tenir dans `max`, puis coupé s'il le faut encore.
+    pub fn text_shrink(&mut self, x: f32, y: f32, style: Text, s: &str, max: f32) -> f32 {
+        let mut size = style.size;
+        let at = |size: f32| Text { size, tracking: style.tracking * size / style.size, ..style };
+        while size > style.size * 0.75 && self.text_width(at(size), s) > max {
+            size -= 0.5;
+        }
+        self.text_fit(x, y, at(size), s, max)
+    }
+
+    /// Un texte coupé aux mots sur une largeur, ligne par ligne.
+    fn lines(&mut self, style: Text, s: &str, max: f32) -> Vec<String> {
+        let mut out = Vec::new();
         let mut line = String::new();
-        let mut yy = y;
-        let mut lines = 0;
         // Coupé aux espaces ordinaires seulement : une espace insécable (fine avant « : ; ! ? ») tient ses voisins.
         let s = french_spacing(s);
         for word in s.split([' ', '\n', '\t']).filter(|w| !w.is_empty()) {
             let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
             if !line.is_empty() && self.fonts.width(style.font, style.size, &candidate, style.tracking) > max {
-                self.text(x, yy, style, &line);
-                yy += line_height;
-                lines += 1;
-                line = word.to_string();
+                out.push(std::mem::replace(&mut line, word.to_string()));
             } else {
                 line = candidate;
             }
         }
         if !line.is_empty() {
-            self.text(x, yy, style, &line);
-            lines += 1;
+            out.push(line);
         }
-        lines as f32 * line_height
+        out
+    }
+
+    /// Le nombre de lignes que prend un paragraphe.
+    pub fn line_count(&mut self, style: Text, s: &str, max: f32) -> usize {
+        self.lines(style, s, max).len()
+    }
+
+    /// Un paragraphe coupé aux mots sur une largeur ; rend la hauteur occupée.
+    pub fn paragraph(&mut self, x: f32, y: f32, style: Text, s: &str, max: f32, line_height: f32) -> f32 {
+        let lines = self.lines(style, s, max);
+        for (i, line) in lines.iter().enumerate() {
+            self.text(x, y + i as f32 * line_height, style, line);
+        }
+        lines.len() as f32 * line_height
+    }
+
+    /// Un paragraphe de deux lignes au plus, la seconde coupée avec « … » s'il le faut encore.
+    pub fn two_lines(&mut self, x: f32, y: f32, style: Text, s: &str, max: f32, line_height: f32) {
+        let lines = self.lines(style, s, max);
+        let Some((first, rest)) = lines.split_first() else { return };
+        self.text(x, y, style, first);
+        if !rest.is_empty() {
+            self.text_fit(x, y + line_height, style, &rest.join(" "), max);
+        }
     }
 
     pub fn text_width(&mut self, style: Text, s: &str) -> f32 {

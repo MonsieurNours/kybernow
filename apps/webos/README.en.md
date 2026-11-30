@@ -291,6 +291,10 @@ apps/webos/scripts/preview.sh                # → apps/target/webos-preview/*.p
 - **Package**: `scripts/ipk.py` writes the `.ipk` as `ares-package` does (ar archive: `debian-binary`, `control.tar.gz`, `data.tar.gz` with `usr/palm/applications/<id>/` and `usr/palm/packages/<id>/packageinfo.json`), without LG's tools.
 - **Emulation**: `qemu-arm` does not run a binary linked against the TV's glibc 2.12 (its loader crashes, even for a minimal C program); the preview is checked with a static binary (`--no-default-features`, `+crt-static`, the glibc shim as `-C link-arg`, `qemu-arm -cpu max`).
 
+## Texts and menus: everything at once
+
+`cargo test -p kybernow-webos --no-default-features everything_at_once` draws the busiest session menus, panels and home rows (host, a guest with each role, a watcher, a friend who borrows, a PlayStation console), in French and in English, and measures every text and every item (`src/ui/mesure.rs`): nothing off screen, nothing on top of anything else, no cut text, everything within reach of the arrows. `KN_TOUT=folder` keeps the screenshots of the whole app (these: `90-tout-…` to `99-tout-…`, also in `scripts/preview.sh`) and says what is wrong in them (passing notices, shown for a few seconds over the cards, are normal there). Checked on the Mac (30/11/2026) and built for the TV (`build.sh --check`), not tried on it.
+
 ## Updates
 
 `KyberNow-Link-webOS.ipk` is attached to every release (`scripts/release.sh`, covered by the release's signed manifest). At launch then every 6 hours the app (`src/device/jobs.rs`, `kybernow_core::update`, as on Android) looks for the latest release on its channel that publishes it, checks the signed manifest, and announces it: "Version X available" on the home screen, and in App settings › About (version, versions offered: stable or betas too). In developer mode an app cannot install itself: the package is installed from the computer ([INSTALLATION.en.md](INSTALLATION.en.md), "Updating").

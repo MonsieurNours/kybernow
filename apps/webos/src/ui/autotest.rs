@@ -122,7 +122,7 @@ fn step_row(cv: &mut Canvas, x: f32, y: f32, w: f32, h: f32, step: &autotest::St
     match sub {
         Some(s) => {
             cv.text_fit(tx, y + h / 2.0 - 6.0, Text::new(Font::Semibold, 26.0, title_color), &step.title, w - 130.0);
-            cv.text_fit(tx, y + h / 2.0 + 28.0, Text::new(Font::Mono, 19.0, sub_color), s, w - 130.0);
+            cv.text_shrink(tx, y + h / 2.0 + 28.0, Text::new(Font::Mono, 19.0, sub_color), s, w - 130.0);
         }
         None => {
             cv.text_fit(tx, y + h / 2.0 + 10.0, Text::new(Font::Semibold, 26.0, title_color), &step.title, w - 130.0);

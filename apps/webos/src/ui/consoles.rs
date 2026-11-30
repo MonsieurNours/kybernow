@@ -37,7 +37,7 @@ pub fn hero(app: &App, cv: &mut Canvas, f: &mut Frame) -> String {
     let status = if paired { state.label() } else { tr("Sur le réseau", "On your network") };
     cv.text(122.0, y0, Text::new(Font::Mono, 18.0, FROST_2).tracking(2.0), &status.to_uppercase());
     let name = if c.name.is_empty() { c.model.as_str() } else { c.name.as_str() };
-    cv.text_fit(90.0, y0 + 170.0, Text::new(Font::Display, 168.0, FROST).tracking(-5.0), name, 1700.0);
+    super::home::big_name(cv, y0 + 170.0, name);
 
     let line = Text::new(Font::Regular, 25.0, FROST_2);
     let mut yy = y0 + 232.0;
@@ -627,12 +627,13 @@ fn rows(app: &App, cv: &mut Canvas, f: &mut Frame, c: &PsConsole) {
 pub fn dialog(app: &App, cv: &mut Canvas, f: &mut Frame) {
     let Some((title, body, ok)) = app.ps_dialog_texts() else { return };
     cv.rect(0.0, 0.0, W, H, Rgba(2, 3, 4, 200));
-    let (w, h) = (1000.0, 360.0);
+    let more = widgets::title_height(cv, &title, 1000.0 - 120.0);
+    let (w, h) = (1000.0, 360.0 + more);
     let (x, y) = ((W - w) / 2.0, (H - h) / 2.0);
     cv.rrect(x, y, w, h, 28.0, PANEL_SOLID);
     cv.rrect_stroke(x, y, w, h, 28.0, 1.0, BORDER);
-    cv.text_fit(x + 60.0, y + 100.0, Text::new(Font::Title, 40.0, FROST), &title, w - 120.0);
-    cv.paragraph(x + 60.0, y + 156.0, Text::new(Font::Regular, 24.0, FROST_2), &body, w - 120.0, 34.0);
+    widgets::title(cv, x + 60.0, y + 100.0, &title, w - 120.0);
+    cv.paragraph(x + 60.0, y + 156.0 + more, Text::new(Font::Regular, 24.0, FROST_2), &body, w - 120.0, 34.0);
     let by = y + h - 110.0;
     let bw = widgets::primary(cv, f, t(PsTarget::DialogOk), x + 60.0, by, ok);
     widgets::secondary(cv, f, t(PsTarget::DialogCancel), x + 60.0 + bw + 28.0, by + 10.0, tr("Annuler", "Cancel"), 24.0);
@@ -641,8 +642,9 @@ pub fn dialog(app: &App, cv: &mut Canvas, f: &mut Frame) {
 // MARK: - Partie
 
 /// Les mesures d'une partie (docs/link-ui.md, « Barre de la partie », « Statistiques ») : trois lignes en capsule.
-pub fn stats(cv: &mut Canvas, s: &crate::app::SessionUi, y: f32) {
-    let Some(ps) = &s.ps else { return };
+/// Rend leur hauteur.
+pub fn stats(cv: &mut Canvas, s: &crate::app::SessionUi, y: f32) -> f32 {
+    let Some(ps) = &s.ps else { return 0.0 };
     let lines: Vec<String> = match &ps.stats {
         Some(st) => {
             let mut l = vec![st.line1(), st.line2(), st.line3()];
@@ -665,6 +667,7 @@ pub fn stats(cv: &mut Canvas, s: &crate::app::SessionUi, y: f32) {
     for (i, l) in lines.iter().enumerate() {
         cv.text(x + 52.0, y + 44.0 + i as f32 * 34.0, if i == 0 { style } else { style.color(FROST_2) }, l);
     }
+    h
 }
 
 /// « La console ne peut pas diffuser ce qu'elle affiche. », sur l'image tant que dure le blocage.

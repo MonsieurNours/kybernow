@@ -3540,16 +3540,17 @@ impl App {
         }
     }
 
-    /// Une ligne de la rubrique passée sous la barre de titre (réglages du bureau) : ni survolée ni cliquée, le
-    /// clic va à la barre de titre (déplacer la fenêtre), pas à un réglage qu'on ne voit pas.
+    /// Une ligne de la rubrique passée sous la barre de titre (réglages du bureau), sous l'en-tête ou la légende (à la
+    /// manette) : ni survolée ni cliquée, le clic va à la barre de titre (déplacer la fenêtre), pas à un réglage qu'on ne
+    /// voit pas.
     fn under_settings_title(&self, r: &Rect) -> bool {
         let v = self.settings_view.get();
-        self.screen == Screen::Settings && self.layout == Layout::Desktop && r.x >= v.left && r.y < v.top
+        self.screen == Screen::Settings && r.x >= v.left && (r.y < v.top || r.y >= v.bottom)
     }
 
-    /// Au clavier, la rubrique défile jusqu'à l'élément qui a le focus (réglages du bureau).
+    /// Au clavier et à la manette, la rubrique défile jusqu'à l'élément qui a le focus.
     fn scroll_to_focus(&mut self) {
-        if self.screen != Screen::Settings || self.layout != Layout::Desktop {
+        if self.screen != Screen::Settings {
             return;
         }
         let v = self.settings_view.get();
@@ -3767,7 +3768,7 @@ impl App {
             Nav::Left | Nav::Right if self.screen == Screen::Home && matches!(self.focus, Target::Connect | Target::Wake | Target::Retry | Target::Borrow | Target::TakeBack | Target::PsPlay | Target::PsRetry | Target::PsPair) && self.layout.console() && self.home_ids().len() > 1 => {
                 // Accueil à la manette : ‹ › changent d'ordinateur (les ordinateurs empruntés à la suite).
                 let ids = self.home_ids();
-                let current = self.selected_borrowed().map(|b| b.id.clone()).or_else(|| self.selected().map(|h| h.id.clone()));
+                let current = self.selected_borrowed().map(|b| b.id.clone()).or_else(|| self.selected().map(|h| h.id.clone())).or_else(|| self.selected_console().map(|c| format!("{}{}", crate::ps::SELECTED, c.host_id)));
                 let i = current.and_then(|c| ids.iter().position(|id| *id == c)).unwrap_or(0);
                 let j = cycle(i, ids.len(), if n == Nav::Right { 1 } else { -1 });
                 self.store.selected = Some(ids[j].clone());

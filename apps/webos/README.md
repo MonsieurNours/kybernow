@@ -291,6 +291,10 @@ apps/webos/scripts/preview.sh                # → apps/target/webos-preview/*.p
 - **Paquet** : `scripts/ipk.py` écrit le `.ipk` comme `ares-package` (archive ar : `debian-binary`, `control.tar.gz`, `data.tar.gz` avec `usr/palm/applications/<id>/` et `usr/palm/packages/<id>/packageinfo.json`), sans les outils de LG.
 - **Émulation** : `qemu-arm` ne lance pas un binaire lié à la glibc 2.12 du téléviseur (son chargeur plante, même pour un programme C minimal) ; l'aperçu se vérifie avec un binaire statique (`--no-default-features`, `+crt-static`, la cale de glibc en `-C link-arg`, `qemu-arm -cpu max`).
 
+## Textes et menus : tout à la fois
+
+`cargo test -p kybernow-webos --no-default-features everything_at_once` dessine les menus de session, les panneaux et les rangées de l'accueil les plus chargés (hôte, invité de chaque rôle, qui regarde, ami qui emprunte, console PlayStation), en français et en anglais, et mesure chaque texte et chaque élément (`src/ui/mesure.rs`) : rien hors de l'écran, rien l'un sur l'autre, aucun texte coupé, tout à portée de la croix. `KN_TOUT=dossier` garde les captures de toute l'app (celles-ci : `90-tout-…` à `99-tout-…`, aussi dans `scripts/preview.sh`) et dit ce qui n'y va pas (les avis passagers, posés quelques secondes sur les cartes, y sont normaux). Vérifié sur le Mac (30/11/2026) et compilé pour le téléviseur (`build.sh --check`), pas essayé dessus.
+
 ## Mises à jour
 
 `KyberNow-Link-webOS.ipk` est joint à chaque version (`scripts/release.sh`, couvert par le manifeste signé de la version). L'app cherche au lancement puis toutes les 6 heures (`src/device/jobs.rs`, `kybernow_core::update`, comme Android) la dernière version de son canal qui le publie, vérifie le manifeste signé, et l'annonce : « Version X disponible » sur l'accueil, et dans Réglages de l'app › À propos (version, versions proposées : stables ou aussi les bêtas). En mode développeur, une app ne peut pas s'installer elle-même : le paquet s'installe depuis l'ordinateur ([INSTALLATION.md](INSTALLATION.md), « Mettre à jour »).

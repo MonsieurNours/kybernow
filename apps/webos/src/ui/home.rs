@@ -99,8 +99,7 @@ pub fn draw(app: &App, cv: &mut Canvas, assets: &Assets, f: &mut Frame) {
                 cv.circle(101.0, y0 - 6.0, 5.0, FROST_3);
             }
             cv.text(122.0, y0, Text::new(Font::Mono, 18.0, FROST_2).tracking(2.0), &status.to_uppercase());
-            let name_style = Text::new(Font::Display, 168.0, FROST).tracking(-5.0);
-            cv.text_fit(90.0, y0 + 170.0, name_style, &h.name, 1000.0);
+            big_name(cv, y0 + 170.0, &h.name);
 
             // Sous le nom : l'erreur s'il y en a une, le système, l'écran.
             let mut yy = y0 + 232.0;
@@ -219,6 +218,14 @@ pub fn draw(app: &App, cv: &mut Canvas, assets: &Assets, f: &mut Frame) {
     x += widgets::hint(cv, x, y, Key::Green, tr("Rejoindre avec un code", "Join with a code")) + 40.0;
     widgets::hint(cv, x, y, Key::Pointer, tr("Pointeur de la Magic Remote ou croix", "Magic Remote pointer or arrows"));
     cv.text(W - 96.0, y, Text::new(Font::Mono, 15.0, FROST_4).align(Align::Right), &format!("KyberNow Link {}", app.version));
+}
+
+/// Le nom en grand, resserré pour tenir entier sur la largeur de l'écran (« DESKTOP-9XK2M4Q ») ; coupé seulement
+/// au-delà.
+pub fn big_name(cv: &mut Canvas, y: f32, name: &str) {
+    let full = cv.text_width(Text::new(Font::Display, 168.0, FROST).tracking(-5.0), name);
+    let size = (168.0 * (1700.0 / full.max(1.0))).clamp(84.0, 168.0);
+    cv.text_fit(90.0, y, Text::new(Font::Display, size, FROST).tracking(-5.0 * size / 168.0), name, 1730.0);
 }
 
 /// « 2 manettes », « 1 manette », « Aucune manette » ; « Manettes indisponibles sur cet ordinateur » quand
@@ -373,7 +380,7 @@ fn cards(app: &App, cv: &mut Canvas, f: &mut Frame) {
             let lent = app.live.get(&h.id).and_then(|l| l.lend_view.as_ref()).and_then(|v| v.lent_line());
             // « En ligne · Mise à jour » : la Station a une mise à jour que ce téléviseur peut proposer.
             let state = if lent.is_none() && app.live.get(&h.id).is_some_and(|l| l.offer.chip) { format!("{state}{}", crate::station_offer::chip_suffix()) } else { state.to_string() };
-            cv.text(r.x, y + 168.0 + 62.0, Text::new(Font::Regular, 17.0, if lent.is_some() { WARN } else { FROST_3 }), lent.as_deref().unwrap_or(&state));
+            cv.text_shrink(r.x, y + 168.0 + 62.0, Text::new(Font::Regular, 17.0, if lent.is_some() { WARN } else { FROST_3 }), lent.as_deref().unwrap_or(&state), 300.0);
         }
         x += PITCH;
     }

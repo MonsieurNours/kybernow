@@ -114,7 +114,7 @@ fn live(cv: &mut Canvas, f: &mut Frame, p: &PadInfo) {
     let (x, y, w, h) = (880.0, 240.0, 944.0, 740.0);
     cv.rrect(x, y, w, h, 26.0, PANEL);
     cv.rrect_stroke(x, y, w, h, 26.0, 1.0, LINE_2);
-    cv.text_fit(x + 44.0, y + 66.0, Text::new(Font::Title, 30.0, FROST), &format!("{}{} · {} {}", tr("J", "P"), p.slot + 1, p.name, tr("en direct", "live")), w - 340.0);
+    cv.text_shrink(x + 44.0, y + 66.0, Text::new(Font::Title, 30.0, FROST), &format!("{}{} · {} {}", tr("J", "P"), p.slot + 1, p.name, tr("en direct", "live")), w - 340.0);
     cv.text(x + w - 44.0, y + 66.0, Text::new(Font::Mono, 15.0, FAINT).align(Align::Right), tr("appuyez sur une touche", "press a button"));
 
     let held = |b: u32| p.buttons & (1 << b) != 0;

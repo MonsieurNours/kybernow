@@ -14,6 +14,8 @@ pub mod icons;
 mod join;
 mod lend;
 mod log_send;
+#[cfg(test)]
+pub mod mesure;
 mod offer;
 mod pads;
 mod pair;

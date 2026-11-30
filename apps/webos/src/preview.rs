@@ -182,6 +182,48 @@ fn session(app: &App) -> SessionUi {
     }
 }
 
+/// Les défauts de ce dessin (`ui::mesure`). Sur l'accueil, la rangée des ordinateurs glisse (`home::row_offset`) : une
+/// carte coupée au bord de l'écran y est normale.
+#[cfg(test)]
+fn releve(app: &App, cv: &Canvas, name: &str) {
+    let row = app.screen == Screen::Home && app.dialog.is_none() && app.station_notice.is_none();
+    let aside = |x0: f32, x1: f32, y: f32| row && (740.0..1012.0).contains(&y) && (x0 < 0.0 || x1 > 1920.0);
+    let textes: Vec<_> = cv.textes.iter().filter(|t| !aside(t.x0, t.x1, t.base)).cloned().collect();
+    let hits: Vec<_> = app.hits.iter().filter(|(_, r)| !aside(r.x, r.x + r.w, r.y)).cloned().collect();
+    ui::mesure::releve(name, &textes, &hits, 1920.0, 1080.0);
+}
+
+/// Les éléments de cet écran qu'on n'atteint pas à la croix depuis celui qui a le focus, en suivant les flèches comme
+/// une personne.
+#[cfg(test)]
+fn unreached(app: &mut App, cv: &mut Canvas, assets: &Assets) -> Vec<String> {
+    use crate::app::Nav;
+    let (focus, hits) = (app.focus, app.hits.clone());
+    // Une flèche peut aussi changer une valeur : tout est remis avant la suivante.
+    let before = (app.store.clone(), app.section, app.ps.account_menu);
+    let mut seen = vec![focus];
+    let mut next = 0;
+    while next < seen.len() && !hits.is_empty() {
+        app.focus = seen[next];
+        // Sur l'accueil, la rangée glisse avec le focus : redessinée ; les menus ne bougent pas.
+        if app.screen == Screen::Home {
+            app.hits = ui::draw(app, cv, assets);
+        }
+        for n in [Nav::Up, Nav::Down, Nav::Left, Nav::Right] {
+            app.focus = seen[next];
+            app.nav(n);
+            (app.store, app.section, app.ps.account_menu) = before.clone();
+            if !seen.contains(&app.focus) {
+                seen.push(app.focus);
+            }
+        }
+        next += 1;
+    }
+    app.focus = focus;
+    app.hits = ui::draw(app, cv, assets);
+    hits.iter().filter(|(t, _)| !seen.contains(t)).map(|(t, _)| format!("{t:?} n'est pas atteint à la croix")).collect()
+}
+
 /// Une capture : l'écran dessiné deux fois (la seconde avec le focus posé
 /// sur un élément inscrit au premier dessin).
 fn shot(app: &mut App, cv: &mut Canvas, assets: &Assets, video: Option<&Pixmap>, dir: &Path, name: &str) {
@@ -189,6 +231,17 @@ fn shot(app: &mut App, cv: &mut Canvas, assets: &Assets, video: Option<&Pixmap>,
     app.hits = hits;
     let hits = ui::draw(app, cv, assets);
     app.hits = hits;
+    #[cfg(test)]
+    if name.contains("-tout-") {
+        let far = unreached(app, cv, assets);
+        ui::mesure::ajoute(name, far);
+    }
+    #[cfg(test)]
+    releve(app, cv, name);
+    // Sans dossier, seules les mesures comptent.
+    if dir.as_os_str().is_empty() {
+        return;
+    }
     let out = match video {
         Some(v) => {
             // Le plan vidéo dessous, l'interface par-dessus (rien en jeu).
@@ -862,6 +915,8 @@ pub fn run(dir: &Path, lang: &str) {
     account_shots(en, &mut cv, &assets, dir);
     // « Envoyer le journal » (docs/link-ui.md, « Réglages de l'app › À propos ») : la ligne, puis les étapes.
     log_shots(en, &mut cv, &assets, dir);
+    // Tout à la fois : les menus, les panneaux et les rangées les plus chargés.
+    full_shots(en, &mut cv, &assets, &video, dir);
 }
 
 // MARK: - Envoyer le journal
@@ -1428,6 +1483,230 @@ fn lend_shots(app: &mut App, cv: &mut Canvas, assets: &Assets, video: &Pixmap, d
     app.go(Screen::Home);
 }
 
+// MARK: - Tout à la fois
+
+/// Un partage plein : quatre invités aux noms longs, trois demandes qui attendent, le relais joint.
+fn full_share() -> ShareView {
+    let mut v = relay_view(Some(ShareRelay::Joined));
+    let asking: Vec<ShareGuest> = ["Maximilien", "Anne-Charlotte", "Jean-Baptiste"]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| ShareGuest { id: format!("d{i}"), name: n.to_string(), role: ShareRole::Spectator, app: "android".into(), since: Some(crate::model::now_secs() as i64 - 20), quality: None, pending: true, via_relay: true })
+        .collect();
+    v.guests = shared_view().guests;
+    v.guests[0].name = "Marie-Antoinette".into();
+    v.guests.extend(asking);
+    v
+}
+
+/// Les mesures les plus longues.
+fn long_stats() -> Stats {
+    Stats { latency_ms: Some(118.9), fps: 120.0, mbps: 1000.0, lost: 12_345, mode: "3840 × 2160".into(), codec: "H.264".into(), hdr: true, path: [Some(10.9), Some(13.2), Some(10.3), Some(101.6), Some(10.6), Some(12.3)] }
+}
+
+/// Tout à la fois : les menus et les panneaux les plus chargés, pour chaque rôle (hôte, invité, spectateur, ami qui
+/// emprunte, console), et les rangées les plus larges de l'accueil. L'essai `everything_at_once_fits` les mesure : rien
+/// hors de l'écran, rien l'un sur l'autre, aucun texte coupé.
+fn full_shots(en: bool, cv: &mut Canvas, assets: &Assets, video: &Pixmap, dir: &Path) {
+    let t = |fr: &str, e: &str| if en { e.to_string() } else { fr.to_string() };
+    let mut app = demo(en);
+    let app = &mut app;
+    app.store.welcome.welcome_done();
+    app.tv.hdr = true;
+    app.screen = Screen::Session;
+    let hdr = Some(crate::app::HdrUi { on: true, reason: None });
+    let relay = Some(RouteUi { kind: PathKind::RelayTcp, rtt_client: Some(118.0), rtt_station: Some(22.5) });
+
+    // L'hôte : partage, prêt, enregistrement, HDR, relais, le conseil du mode jeu, pour chaque profil en cours.
+    for (i, p) in Profile::ALL.into_iter().enumerate() {
+        let mut s = session(app);
+        s.profile = p;
+        s.stats = Some(long_stats());
+        s.hdr = hdr;
+        s.route = relay;
+        s.game_hint = i % 2 == 0;
+        s.share = Some(full_share());
+        s.lend = Some(lend_view(true, true));
+        s.recording = Some(recording_sample(true, true, false, 3734));
+        app.session = Some(s);
+        app.focus = Target::Menu(MenuItem::Record);
+        shot(app, cv, assets, Some(video), dir, &format!("90-tout-hote-{}", ["jeu", "bureau", "max", "auto"][i]));
+    }
+    // L'enregistrement proposé, rien d'ouvert.
+    let mut s = session(app);
+    s.hdr = hdr;
+    s.route = relay;
+    s.recording = Some(recording_sample(true, false, false, 0));
+    app.session = Some(s);
+    app.focus = Target::Menu(MenuItem::Resume);
+    shot(app, cv, assets, Some(video), dir, "90b-tout-hote-ferme");
+    // Ses panneaux : le partage plein, avec une erreur, puis le lien du relais qui se prépare ; le prêt, code, demandes
+    // et erreur.
+    let mut s = session(app);
+    s.menu = false;
+    s.share_panel = true;
+    s.share = Some(full_share());
+    app.session = Some(s);
+    app.focus = Target::ShareNewCode;
+    shot(app, cv, assets, Some(video), dir, "91-tout-partage");
+    let mut s = session(app);
+    s.menu = false;
+    s.share_panel = true;
+    let mut v = full_share();
+    v.relay = Some(ShareRelay::Connecting);
+    v.guests.remove(4);
+    s.share = Some(v);
+    s.share_error = Some(t("Admin ne répond plus : l'ordinateur est-il toujours sur le réseau ?", "Admin did not answer: is the computer still on the network?"));
+    app.session = Some(s);
+    shot(app, cv, assets, Some(video), dir, "91b-tout-partage-erreur");
+    for (name, code, warned) in [("92-tout-pret", true, true), ("92b-tout-pret-sans-code", false, false)] {
+        let mut s = session(app);
+        s.menu = false;
+        s.lend_panel = true;
+        let mut v = lend_view(code, true);
+        if let Some(c) = v.code.as_mut() {
+            c.relay = Some(ShareRelay::Connecting);
+            c.duration = None;
+        }
+        v.requests.push(LendRequestUi { id: "r2".into(), name: "Jean-Baptiste".into(), app: "android".into(), slot: true, ..Default::default() });
+        s.lend = Some(v);
+        s.lend_error = Some(t("Admin ne répond plus : l'ordinateur est-il toujours sur le réseau ?", "Admin did not answer: is the computer still on the network?"));
+        app.session = Some(s);
+        app.store.app.lend_warned = warned;
+        app.focus = Target::LendAccept(0);
+        shot(app, cv, assets, Some(video), dir, name);
+    }
+    app.store.app.lend_warned = false;
+
+    // Par-dessus l'image : les statistiques par le relais, le bandeau du profil Auto.
+    let mut s = session(app);
+    s.menu = false;
+    s.show_stats = true;
+    s.route = relay;
+    s.stats = Some(long_stats());
+    app.session = Some(s);
+    shot(app, cv, assets, Some(video), dir, "93-tout-mesures");
+
+    // L'invité, pour chaque rôle ; qui regarde, avec plusieurs écrans.
+    for (i, role) in [ShareRole::Spectator, ShareRole::Player, ShareRole::Kbm, ShareRole::PlayerKbm].into_iter().enumerate() {
+        let mut g = guest_session(role);
+        g.menu = true;
+        g.route = relay;
+        g.stats = Some(long_stats());
+        g.recording = Some(recording_sample(true, true, true, 3734));
+        app.session = Some(g);
+        app.focus = Target::Menu(MenuItem::Resume);
+        shot(app, cv, assets, Some(video), dir, &format!("94-tout-invite-{}", ["spectateur", "joueur", "clavier", "joueur-clavier"][i]));
+    }
+    {
+        let mut app = with_account(en);
+        let mut w = watch_session(&app);
+        w.menu = true;
+        w.route = relay;
+        w.recording = Some(recording_sample(true, true, true, 3734));
+        app.session = Some(w);
+        app.screen = Screen::Session;
+        app.focus = Target::Menu(MenuItem::Screen);
+        shot(&mut app, cv, assets, Some(video), dir, "94b-tout-regarder");
+    }
+
+    // L'ami qui emprunte : avec une fin, puis jusqu'à ce que l'hôte reprenne.
+    for (name, until) in [("95-tout-emprunt", true), ("95b-tout-emprunt-sans-fin", false)] {
+        let mut s = borrow_session();
+        s.menu = true;
+        s.hdr = hdr;
+        s.route = relay;
+        s.stats = Some(long_stats());
+        if let Some(b) = s.borrow.as_mut() {
+            b.host = "Jean-Baptiste".into();
+            if !until {
+                b.until = None;
+            }
+        }
+        app.session = Some(s);
+        app.focus = Target::Menu(MenuItem::GiveBack);
+        shot(app, cv, assets, Some(video), dir, name);
+    }
+    app.dialog = Some(Dialog::GiveBack { host: "Jean-Baptiste".into() });
+    app.focus = Target::DialogCancel;
+    shot(app, cv, assets, Some(video), dir, "95c-tout-emprunt-rendre");
+    app.dialog = None;
+
+    // Une console : par le relais, un nom long, les mesures les plus longues.
+    {
+        use crate::ps::{PsSessionUi, PsStats};
+        let mut s = SessionUi::new("ps:F8461C0A1B2C", "PS5-de-Jean-Baptiste", Profile::Jeu, false);
+        s.ps = Some(PsSessionUi { host_id: "F8461C0A1B2C".into(), muted: true, stats: Some(PsStats { width: 1920, height: 1080, fps_target: 60, hevc: true, hdr: true, target_kbps: 100_000, fps: 59.0, mbps: 112.4, lost: 12_345, recovered: 12_345 }), ..Default::default() });
+        s.phase = Phase::Streaming;
+        s.streamed = true;
+        s.menu = true;
+        s.route = relay;
+        app.session = Some(s);
+        app.focus = Target::Menu(MenuItem::Resume);
+        shot(app, cv, assets, Some(video), dir, "96-tout-console");
+    }
+    app.session = None;
+
+    // L'accueil : la rangée la plus large de chaque état, avec un nom de Windows par défaut (« DESKTOP-9XK2M4Q »).
+    let mut app = with_account(en);
+    let app = &mut app;
+    app.store.welcome.welcome_done();
+    app.tv.hdr = true;
+    let id = app.store.account_hosts[0].id.clone();
+    app.store.selected = Some(id.clone());
+    set_rights(app, &["session", "view"]);
+    if let Some(h) = app.store.host_mut(&id) {
+        h.name = "DESKTOP-9XK2M4Q".into();
+        h.settings.profile = Profile::Auto;
+        h.settings.mbps = 30;
+        h.wake = vec![wake_target("3c:7c:3f:12:ab:cd", "192.168.1.20")];
+    }
+    let full = HostLive { hdr: Some(crate::app::StationHdr::Available), ..Default::default() };
+    let hour = crate::model::now_secs() / 3600 * 3600;
+    let lent = |notice| LendHostView { enabled: true, state: LendHostState::Lent, borrower: Some(("Jean-Baptiste".into(), Some(hour + 3 * 3600))), notice, ..Default::default() };
+    let banner = |v: crate::station_offer::OfferBanner| crate::station_offer::StationOffer { banner: v, chip: true, ..Default::default() };
+    let cases = [
+        ("97-tout-accueil", HostLive { online: Online::Away, ..full.clone() }, Target::Connect),
+        ("97b-tout-accueil-maj", HostLive { online: Online::Online, problem: Some(Problem::Reinstalled), offer: banner(crate::station_offer::OfferBanner::Update("0.11.9".into())), ..full.clone() }, Target::Connect),
+        ("97c-tout-accueil-reveil", HostLive { online: Online::Offline, ..full.clone() }, Target::Connect),
+        ("97d-tout-accueil-prete", HostLive { online: Online::Online, lend_view: Some(lent(None)), ..full.clone() }, Target::TakeBack),
+        ("97e-tout-accueil-reprise", HostLive { online: Online::Online, lend_view: Some(lent(Some((LendNoticeKind::TakenBack, crate::model::now_secs() + 102)))), ..full.clone() }, Target::TakeBackNow),
+    ];
+    for (name, live, focus) in cases {
+        app.live.insert(id.clone(), live);
+        app.go(Screen::Home);
+        app.focus = focus;
+        shot(app, cv, assets, None, dir, name);
+    }
+
+    // L'ordinateur d'un ami : la demande la plus longue, puis l'attente.
+    let mut b = borrowed();
+    b.host = "Jean-Baptiste".into();
+    app.store.borrowed = vec![b];
+    app.store.selected = Some("lend:m".into());
+    app.lend_live.insert("lend:m".into(), LendLive { state: Some(LendState::Busy), slot: Some(LendSlotUi { now: true, start: hour - 3600, end: hour + 3 * 3600 }) });
+    app.go(Screen::Home);
+    shot(app, cv, assets, None, dir, "98-tout-emprunt-accueil");
+    app.dialog = Some(Dialog::Remove { host: "lend:m".into(), name: app.store.borrowed[0].title() });
+    app.focus = Target::DialogCancel;
+    shot(app, cv, assets, None, dir, "98b-tout-emprunt-retirer");
+    app.dialog = None;
+    app.store.borrowed.clear();
+
+    // Une console : deux comptes, HDR, « Personnalisé », le réveil.
+    playstation_demo(app);
+    app.store.selected = Some("ps:F8461C0A1B2C".into());
+    if let Some(c) = app.store.playstation.consoles.iter_mut().find(|c| c.host_id == "F8461C0A1B2C") {
+        c.name = "PS5-de-Jean-Baptiste".into();
+        c.settings.codec = "h265".into();
+    }
+    app.ps.live.get_mut("F8461C0A1B2C").unwrap().state = crate::ps::PsState::Standby;
+    app.go(Screen::Home);
+    shot(app, cv, assets, None, dir, "99-tout-console-accueil");
+    app.ps.account_menu = true;
+    shot(app, cv, assets, None, dir, "99b-tout-console-comptes");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1448,6 +1727,30 @@ mod tests {
                 assert!(!overlap || a == b, "{what} : {a:?} et {b:?} se chevauchent");
             }
         }
+    }
+
+    /// Tout à la fois (`full_shots`), en français et en anglais : rien hors de l'écran, rien l'un sur l'autre, aucun
+    /// texte coupé ni qui sorte de son bouton ; chaque élément s'atteint à la croix. `KN_TOUT=dossier` garde les
+    /// captures (toutes celles de l'app, dont les défauts sont alors écrits).
+    #[test]
+    fn everything_at_once_fits() {
+        let assets = Assets::load();
+        let mut cv = Canvas::new();
+        let keep = std::env::var_os("KN_TOUT").map(std::path::PathBuf::from);
+        let mut bad = Vec::new();
+        for en in [false, true] {
+            crate::i18n::force_english(en);
+            let lang = if en { "en" } else { "fr" };
+            match &keep {
+                Some(dir) => run(&dir.join(lang), lang),
+                None => full_shots(en, &mut cv, &assets, &demo_image(3), Path::new("")),
+            }
+            crate::i18n::set_english(false);
+            for (name, defects) in ui::mesure::releves() {
+                bad.extend(defects.into_iter().map(|d| format!("{lang} {name} : {d}")));
+            }
+        }
+        assert!(bad.is_empty(), "{} défauts :\n{}", bad.len(), bad.join("\n"));
     }
 
     /// Sans ordinateur : « Se connecter à un compte KyberNow » a le focus, au-dessus de la rangée (ajout, « Rejoindre
@@ -1985,6 +2288,7 @@ mod tests {
     /// ligne « Chemin », « Par le relais (TCP) » au repli).
     #[test]
     fn the_path_of_a_session() {
+        crate::i18n::force_english(false);
         let mut s = SessionUi::new("a", "Atelier", Profile::Jeu, false);
         assert_eq!((s.path(), s.via_relay()), (PathKind::Direct, false));
         s.route = Some(relayed(PathKind::Relay));

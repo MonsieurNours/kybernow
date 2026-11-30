@@ -262,7 +262,7 @@ fn code_card(app: &App, cv: &mut Canvas, f: &mut Frame, r: Rect, u: f32) {
     y += lh + 10.0 * u;
     if let Some(c) = &fl.code {
         let n = c.minutes_left(crate::model::now_secs());
-        cv.text_fit(cx, y + 14.0 * u, small.color(FAINT), &crate::accounts::waiting_line(n.max(1)), inner);
+        cv.text_shrink(cx, y + 14.0 * u, small.color(FAINT), &crate::accounts::waiting_line(n.max(1)), inner);
     }
 }
 

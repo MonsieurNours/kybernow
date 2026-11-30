@@ -493,13 +493,24 @@ fn action_card(cv: &mut Canvas, f: &mut Frame, t: Target, r: Rect, u: f32, icon:
     }
     cv.rrect(r.x, r.y, r.w, r.h, 10.0 * u, if hover { Rgba(20, 27, 35, 235) } else { CARD });
     cv.rrect_dashed(r.x, r.y, r.w, r.h, 10.0 * u, 1.0, LINE_2);
-    let size = 15.0 * u;
-    let st = Text::new(Font::Regular, size, if hover { FROST } else { MUTED });
+    let mut size = 15.0 * u;
+    let style = |size: f32| Text::new(Font::Regular, size, if hover { FROST } else { MUTED });
     let isz = 18.0 * u;
-    let tw = (cv.text_width(st, label) + isz + 10.0 * u).min(r.w - 24.0 * u);
+    let max = r.w - 24.0 * u - isz - 10.0 * u;
+    // « Ajouter un ordinateur ou une console » : sur deux lignes plutôt que coupé.
+    let two = cv.text_width(style(size), label) > max;
+    if two {
+        size = 13.5 * u;
+    }
+    let tw = cv.text_width(style(size), label).min(max) + isz + 10.0 * u;
     let tx = r.x + (r.w - tw) / 2.0;
     cv.icon(&icon, tx, r.y + (r.h - isz) / 2.0, isz, 1.8, MUTED);
-    cv.text_fit(tx + isz + 10.0 * u, r.y + r.h / 2.0 + size * 0.36, st, label, tw - isz - 10.0 * u);
+    let (x, y) = (tx + isz + 10.0 * u, r.y + r.h / 2.0 + size * 0.36);
+    if two {
+        cv.two_lines_up(x, y + 8.5 * u, style(size), label, max, 17.0 * u);
+    } else {
+        cv.text(x, y, style(size), label);
+    }
 }
 
 // MARK: - Console (Deck, salon)
@@ -633,8 +644,9 @@ fn console(app: &App, cv: &mut Canvas, f: &mut Frame, host: Option<&Host>, logo:
     if let crate::app::UpdateState::Available { version, .. } = &app.update
         && !app.is_os()
     {
+        // À droite de « Vos ordinateurs » : la légende n'a plus de place pour elle.
         let s = format!("{} {version} {}", tr("Version", "Version"), tr("disponible", "available"));
-        cv.text(w - x0 - lw - 28.0 * u, gy + 5.0 * u, Text::new(Font::Mono, 12.0 * u, SPECTRE).align(Align::Right), &s.to_uppercase());
+        cv.text(w - x0, cy - 14.0 * u, Text::new(Font::Mono, 12.0 * u, SPECTRE).align(Align::Right), &s.to_uppercase());
     }
 }
 

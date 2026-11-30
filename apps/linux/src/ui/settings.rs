@@ -214,9 +214,9 @@ fn desktop(app: &App, cv: &mut Canvas, f: &mut Frame) {
     }
     let console_title = app.selected_console().filter(|_| !app.settings_global).map(|c| crate::i18n::settings_for(&c.name));
     match console_title {
-        // « Réglages de {nom} » : le nom de la console, raccourci à la largeur de la colonne.
+        // « Réglages de {nom} » : resserré à la largeur de la colonne.
         Some(t) => {
-            cv.text_fit(nx + 14.0, ny + 11.0, Text::new(Font::Mono, 11.0, FAINT).tracking(0.88), &t.to_uppercase(), bw - 14.0);
+            cv.text_shrink(nx + 14.0, ny + 11.0, Text::new(Font::Mono, 11.0, FAINT).tracking(0.88), &t.to_uppercase(), bw - 14.0);
         }
         None => {
             eyebrow(cv, nx + 14.0, ny + 11.0, 11.0, FAINT, if app.settings_global { tr("Réglages de l'app", "App settings") } else { tr("Réglages", "Settings") });
@@ -361,66 +361,19 @@ fn console(app: &App, cv: &mut Canvas, f: &mut Frame) {
     let tv = app.layout == Layout::Tv;
     let (w, h) = (cv.w, cv.h);
     cv.clear(INK_BG);
-    cv.glow(w * 0.1, 0.0, w * 0.5, h * 0.55, Rgba::hex(0x7A5CFF).alpha(0.2));
     let x0 = if tv { 96.0 } else { 40.0 };
     let header = 56.0 * u + if tv { 12.0 } else { 0.0 };
     let footer = 56.0 * u;
-    // En-tête : logo / Réglages de {nom} (ou de l'app).
-    let (lx, ly, lh) = launch::header_logo(app.layout);
-    let lw = cv.logo_link(lx, ly, lh, 1.0);
-    let by = ly + lh * 0.62;
-    let mut x = lx + lw + 18.0 * u;
-    x += cv.text(x, by, Text::new(Font::Mono, 14.0 * u, GHOST), "/") + 14.0 * u;
-    let title = match (app.selected(), app.selected_console()) {
-        (_, Some(c)) if !app.settings_global => crate::i18n::settings_for(&c.name),
-        (Some(hst), _) if !app.settings_global => crate::i18n::settings_for(&hst.name),
-        _ => tr("Réglages de l'app", "App settings").into(),
-    };
-    cv.text_fit(x, by + 2.0 * u, Text::new(Font::Title, 20.0 * u, FROST), &title, w - x - x0);
-
-    // Les rubriques.
     let nav_w = if tv { 340.0 } else { 236.0 };
-    let mut ny = header + 12.0 * u;
-    let item_h = if tv { 64.0 } else { 46.0 };
-    for (i, s) in app.sections().iter().enumerate() {
-        let r = Rect::new(x0, ny, nav_w, item_h);
-        let (focused, hover) = f.state(Target::Section(i), r);
-        let on = i == app.section;
-        if on {
-            cv.rrect(r.x, r.y, r.w, r.h, 12.0, INK_3);
-            cv.rrect_stroke(r.x, r.y, r.w, r.h, 12.0, 1.0, LINE_2);
-        } else if hover {
-            cv.rrect(r.x, r.y, r.w, r.h, 12.0, Rgba(227, 237, 240, 12));
-        }
-        if focused {
-            widgets::ring(cv, r, 12.0);
-        }
-        cv.text(r.x + 18.0 * u, r.y + r.h / 2.0 + 6.5 * u, Text::new(Font::Regular, 17.0 * u, if on { FROST } else { MUTED }), s.label());
-        ny += item_h + 4.0 * u;
-    }
-    // « Cet appareil », sous les rubriques des réglages de l'app, s'il reste la place.
-    if app.settings_global {
-        let lines = machine_lines(&app.machine);
-        let card_h = 44.0 * u + lines.len() as f32 * 19.0 * u;
-        let card_y = h - footer - 24.0 * u - card_h;
-        if card_y > ny + 12.0 {
-            cv.rrect(x0, card_y, nav_w, card_h, 12.0, Rgba(14, 20, 26, 205));
-            cv.rrect_stroke(x0, card_y, nav_w, card_h, 12.0, 1.0, LINE);
-            eyebrow(cv, x0 + 16.0 * u, card_y + 26.0 * u, 11.0 * u, FAINT, tr("Cet appareil", "This device"));
-            let mut ly2 = card_y + 48.0 * u;
-            for (l, strong) in lines {
-                cv.text_fit(x0 + 16.0 * u, ly2, Text::new(Font::Mono, 10.5 * u, if strong { FROST } else { MUTED }), &l, nav_w - 32.0 * u);
-                ly2 += 19.0 * u;
-            }
-        }
-    }
 
-    // La rubrique.
+    // La rubrique d'abord : elle défile sous l'en-tête et la légende.
     let mx = x0 + nav_w + 44.0 * u;
     let mut mw = (w - mx - x0).min(1180.0);
     let section = app.current_section();
     let rh = if tv { 88.0 } else { 62.0 };
-    let mut y = header + 8.0 * u;
+    // Jusqu'à la ligne qui a le focus (`App::scroll_to_focus`).
+    let top = header + 8.0 * u;
+    let mut y = top - app.scroll;
     let host = app.selected().filter(|_| !app.settings_global);
     match (section, host) {
         (Section::Statistics, Some(hst)) => {
@@ -447,6 +400,53 @@ fn console(app: &App, cv: &mut Canvas, f: &mut Frame) {
         y += row_console(cv, f, r, mx, y, mw, rh, u);
     }
 
+    app.settings_view.set(crate::app::SettingsView { top, bottom: h - footer, left: mx - 20.0 * u, max: (y + app.scroll + 8.0 * u - (h - footer)).max(0.0) });
+
+    // L'en-tête et la légende couvrent les lignes qui ont défilé ; le fond de l'écran par-dessus.
+    if app.scroll > 0.0 {
+        cv.rect(0.0, 0.0, w, top, INK_BG);
+    }
+    cv.rect(0.0, h - footer, w, footer, INK_BG);
+    cv.glow(w * 0.1, 0.0, w * 0.5, h * 0.55, Rgba::hex(0x7A5CFF).alpha(0.2));
+    console_title(app, cv, w, x0, u);
+    // Les rubriques.
+    let mut ny = header + 12.0 * u;
+    let item_h = if tv { 64.0 } else { 46.0 };
+    for (i, s) in app.sections().iter().enumerate() {
+        let r = Rect::new(x0, ny, nav_w, item_h);
+        let (focused, hover) = f.state(Target::Section(i), r);
+        let on = i == app.section;
+        if on {
+            cv.rrect(r.x, r.y, r.w, r.h, 12.0, INK_3);
+            cv.rrect_stroke(r.x, r.y, r.w, r.h, 12.0, 1.0, LINE_2);
+        } else if hover {
+            cv.rrect(r.x, r.y, r.w, r.h, 12.0, Rgba(227, 237, 240, 12));
+        }
+        if focused {
+            widgets::ring(cv, r, 12.0);
+        }
+        cv.text(r.x + 18.0 * u, r.y + r.h / 2.0 + 6.5 * u, Text::new(Font::Regular, 17.0 * u, if on { FROST } else { MUTED }), s.label());
+        ny += item_h + 4.0 * u;
+    }
+    // « Cet appareil », sous les rubriques des réglages de l'app, s'il reste la place.
+    if app.settings_global {
+        let lines = machine_lines(&app.machine);
+        // Les lignes trop longues passent à la ligne, comme au bureau.
+        let mono = Text::new(Font::Mono, 10.5 * u, MUTED);
+        let n: usize = lines.iter().map(|(l, _)| cv.line_count(mono, l, nav_w - 32.0 * u)).sum();
+        let card_h = 44.0 * u + n as f32 * 19.0 * u;
+        let card_y = h - footer - 24.0 * u - card_h;
+        if card_y > ny + 12.0 {
+            cv.rrect(x0, card_y, nav_w, card_h, 12.0, Rgba(14, 20, 26, 205));
+            cv.rrect_stroke(x0, card_y, nav_w, card_h, 12.0, 1.0, LINE);
+            eyebrow(cv, x0 + 16.0 * u, card_y + 26.0 * u, 11.0 * u, FAINT, tr("Cet appareil", "This device"));
+            let mut ly2 = card_y + 48.0 * u;
+            for (l, strong) in lines {
+                ly2 += cv.paragraph(x0 + 16.0 * u, ly2, if strong { mono.color(FROST) } else { mono }, &l, nav_w - 32.0 * u, 19.0 * u);
+            }
+        }
+    }
+
     // La légende.
     cv.rect(0.0, h - footer, w, footer, Rgba(5, 7, 10, 178));
     cv.rect(0.0, h - footer, w, 1.0, LINE);
@@ -461,6 +461,21 @@ fn console(app: &App, cv: &mut Canvas, f: &mut Frame) {
     lx2 += legend(cv, lx2, gy, g, &["A"], tr("Choisir", "Choose")) + 28.0 * u;
     lx2 += legend(cv, lx2, gy, g, &["B"], tr("Retour", "Back")) + 28.0 * u;
     legend(cv, lx2, gy, g, &["L1", "R1"], tr("Rubrique", "Section"));
+}
+
+/// L'en-tête : logo / Réglages de {nom} (ou de l'app).
+fn console_title(app: &App, cv: &mut Canvas, w: f32, x0: f32, u: f32) {
+    let (lx, ly, lh) = launch::header_logo(app.layout);
+    let lw = cv.logo_link(lx, ly, lh, 1.0);
+    let by = ly + lh * 0.62;
+    let mut x = lx + lw + 18.0 * u;
+    x += cv.text(x, by, Text::new(Font::Mono, 14.0 * u, GHOST), "/") + 14.0 * u;
+    let title = match (app.selected(), app.selected_console()) {
+        (_, Some(c)) if !app.settings_global => crate::i18n::settings_for(&c.name),
+        (Some(hst), _) if !app.settings_global => crate::i18n::settings_for(&hst.name),
+        _ => tr("Réglages de l'app", "App settings").into(),
+    };
+    cv.text_fit(x, by + 2.0 * u, Text::new(Font::Title, 20.0 * u, FROST), &title, w - x - x0);
 }
 
 /// Une ligne de réglage à la manette : libellé et aide à gauche, valeur à

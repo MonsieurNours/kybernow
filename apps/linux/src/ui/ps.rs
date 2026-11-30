@@ -378,9 +378,12 @@ fn field(app: &App, cv: &mut Canvas, f: &mut Frame, i: u8, label: &str, value: &
     let shown: String = if empty {
         placeholder.into()
     } else {
-        let max_chars = ((r.w - 44.0 * u) / (11.0 * u)).max(8.0) as usize;
-        let n = value.chars().count();
-        if n > max_chars { format!("…{}", value.chars().skip(n - max_chars + 1).collect::<String>()) } else { value.into() }
+        let (mut tail, max) = (value, r.w - 40.0 * u);
+        while cv.text_width(style, tail) + cv.text_width(style, "…") > max {
+            let Some(c) = tail.chars().next() else { break };
+            tail = &tail[c.len_utf8()..];
+        }
+        if cv.text_width(style, value) <= max { value.into() } else { format!("…{tail}") }
     };
     let tw = cv.text_fit(r.x + 18.0 * u, r.y + r.h / 2.0 + 7.0 * u, style, &shown, r.w - 40.0 * u);
     if active && !empty && !app.ps.add.busy && !app.reduce_motion && (app.screen_since.elapsed().as_millis() / 530) % 2 == 0 {
@@ -423,10 +426,10 @@ fn pad(app: &App, cv: &mut Canvas, f: &mut Frame, digits: bool, x: f32, y: f32, 
         }
     } else {
         super::join::letter_pad(app.ps.add.shift, cv, f, x, y, width, u);
-        // Le base64 d'un identifiant : + / = en plus.
-        let kw = 64.0 * u;
-        let ky = y + 4.0 * (52.0 * u + 8.0 * u);
-        for (i, k) in ["+", "/", "=", "-", "_"].iter().enumerate() {
+        // Le base64 d'un identifiant : + / = _ en plus, sous les cinq rangées du pavé (qui a déjà le tiret).
+        let kw = ((width - 9.0 * 8.0 * u) / 10.0).min(64.0 * u);
+        let ky = y + 5.0 * (52.0 * u + 8.0 * u);
+        for (i, k) in ["+", "/", "=", "_"].iter().enumerate() {
             super::pair::key(cv, f, Target::Key(k.chars().next().unwrap()), Rect::new(x + i as f32 * (kw + 8.0 * u), ky, kw, 52.0 * u), k, u);
         }
     }
@@ -743,16 +746,23 @@ pub fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         ((if ps.hdr { "H.265 · HDR" } else if ps.hevc { "H.265" } else { "H.264" }).into(), tr("Format", "Format"), FROST),
         (format!("{} · {}", ps.lost, ps.recovered), tr("Perdues · réparées", "Lost · repaired"), if ps.lost == 0 { OK } else { WARN }),
     ];
-    for (v, k, c) in &cells {
-        let vw = cv.text(x, head / 2.0 + 2.0 * u, Text::new(Font::MonoMedium, 20.0 * u, *c), v);
-        let kw = eyebrow(cv, x, head / 2.0 + 22.0 * u, 11.0 * u, FAINT, k);
-        x += vw.max(kw) + 40.0 * u;
-    }
     let mode = if ps.width == 0 { "—".to_string() } else { format!("{} × {}", ps.width, ps.height) };
+    let end = w - x0 - cv.text_width(Text::new(Font::MonoMedium, 20.0 * u, FROST), &mode) - 24.0 * u;
+    for (v, k, c) in &cells {
+        // Une petite fenêtre du bureau : les dernières mesures laissent la place à la définition.
+        let style = Text::new(Font::MonoMedium, 20.0 * u, *c);
+        let width = cv.text_width(style, v).max(cv.text_width(Text::new(Font::Mono, 11.0 * u, FAINT).tracking(0.88 * u), &k.to_uppercase()));
+        if x + width > end {
+            break;
+        }
+        cv.text(x, head / 2.0 + 2.0 * u, style, v);
+        eyebrow(cv, x, head / 2.0 + 22.0 * u, 11.0 * u, FAINT, k);
+        x += width + 40.0 * u;
+    }
     cv.text(w - x0, head / 2.0 + 2.0 * u, Text::new(Font::MonoMedium, 20.0 * u, FROST).align(Align::Right), &mode);
-    let gap = 14.0 * u;
+    // Une petite fenêtre du bureau : des marges plus serrées, pour des tuiles où les titres tiennent.
+    let (x0, gap) = if w < 1100.0 { (24.0, 10.0) } else { (x0, 14.0 * u) };
     let tw = ((w - 2.0 * x0 - 4.0 * gap) / 5.0).min(if tv { 330.0 } else { 216.0 * 1.2 });
-    let th = if tv { 170.0 } else { 118.0 };
     let mut tiles: Vec<(MenuItem, String, String, bool, bool)> = vec![
         (MenuItem::Resume, tr("Reprendre", "Resume").into(), tr("Retour au jeu", "Back to the game").into(), false, false),
         (MenuItem::Sound, tr("Son", "Sound").into(), if s.muted { tr("coupé", "muted") } else { tr("sur cet appareil", "on this device") }.into(), s.muted, false),
@@ -766,6 +776,7 @@ pub fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     }
     tiles.push((MenuItem::Disconnect, tr("Se déconnecter", "Disconnect").into(), tr("Fin de la partie", "Ends the game").into(), false, true));
     let ty = head + 36.0 * u;
+    let th = super::session::tile_height(app.layout, tiles.len(), ty, gap, h - 56.0 * u - 30.0 * u);
     for (i, (item, title, sub, on, danger)) in tiles.iter().enumerate() {
         let (col, row) = (i % 5, i / 5);
         let r = Rect::new(x0 + col as f32 * (tw + gap), ty + row as f32 * (th + gap), tw, th);
@@ -774,12 +785,12 @@ pub fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     let footer = 56.0 * u;
     let sy = h - footer - 30.0 * u;
     widgets::dot(cv, x0 + 4.0 * u, sy - 4.0 * u, 3.5 * u, OK, false);
-    let mut line = s.name.clone();
+    let mut parts = vec![s.name.clone()];
     if let Some(p) = app.pads.first() {
-        line.push_str(&format!(" · {} {}", tr("manette :", "controller:"), p.name));
+        parts.push(format!("{} {}", tr("manette :", "controller:"), p.name));
     }
-    cv.text_fit(x0 + 16.0 * u, sy, Text::new(Font::Mono, 12.0 * u, FAINT), &line, w * 0.6);
-    cv.text(w - x0, sy, Text::new(Font::Mono, 12.0 * u, FAINT).align(Align::Right), tr("Pendant ce menu, la console reçoit une manette au repos", "While this menu is open, the console gets an idle controller"));
+    let note = tr("Pendant ce menu, la console reçoit une manette au repos", "While this menu is open, the console gets an idle controller");
+    super::session::status_line(cv, x0 + 16.0 * u, w - x0, sy, u, &parts, Some(note));
     cv.rect(0.0, h - footer, w, footer, Rgba(5, 7, 10, 178));
     cv.rect(0.0, h - footer, w, 1.0, LINE);
     let gy = h - footer / 2.0;

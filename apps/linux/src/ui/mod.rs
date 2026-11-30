@@ -14,6 +14,8 @@ mod join;
 mod journal;
 mod launch;
 mod lend;
+#[cfg(test)]
+pub mod mesure;
 mod offer;
 mod pads;
 mod pair;

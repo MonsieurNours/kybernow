@@ -323,6 +323,39 @@ fn path_row(cv: &mut Canvas, s: &SessionUi, y: f32) {
     }
 }
 
+/// La place des tuiles du menu : cinq par rangée, sur deux rangées d'ordinaire. Plus il y en a, plus elles se serrent ;
+/// à quatre rangées (tout à la fois : partage, prêt, enregistrement, relais, HDR), les mesures et le nom remontent
+/// aussi, pour que le conseil du mode jeu et l'aide du bas gardent leur place.
+struct MenuLayout {
+    /// Le haut des mesures, la ligne du nom, le haut des tuiles, leur hauteur et l'écart entre elles.
+    stats: f32,
+    head: f32,
+    top: f32,
+    tile_h: f32,
+    gap: f32,
+    /// Le haut du conseil du mode jeu.
+    tip: f32,
+}
+
+const MENU_COLS: usize = 5;
+
+impl MenuLayout {
+    fn new(tiles: usize) -> Self {
+        match tiles.div_ceil(MENU_COLS) {
+            0..=2 => Self { stats: 70.0, head: 200.0, top: 270.0, tile_h: 190.0, gap: 26.0, tip: 760.0 },
+            3 => Self { stats: 70.0, head: 200.0, top: 250.0, tile_h: 168.0, gap: 26.0, tip: 820.0 },
+            _ => Self { stats: 40.0, head: 148.0, top: 178.0, tile_h: 152.0, gap: 18.0, tip: 854.0 },
+        }
+    }
+
+    fn rect(&self, i: usize) -> Rect {
+        let (x0, gap) = (180.0, 26.0);
+        let w = (W - 2.0 * x0 - gap * (MENU_COLS as f32 - 1.0)) / MENU_COLS as f32;
+        let (c, r) = (i % MENU_COLS, i / MENU_COLS);
+        Rect::new(x0 + c as f32 * (w + gap), self.top + r as f32 * (self.tile_h + self.gap), w, self.tile_h)
+    }
+}
+
 /// Le sous-titre de la tuile « Par le relais » : l'aller-retour mesuré, « 20 ms », sinon « Hors de chez vous ».
 fn route_sub(s: &SessionUi) -> String {
     match s.route.and_then(|r| r.total_ms()) {
@@ -331,14 +364,15 @@ fn route_sub(s: &SessionUi) -> String {
     }
 }
 
-fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
-    cv.rect(0.0, 0.0, W, H, Rgba(2, 3, 4, 175));
-    if s.ps.is_some() {
-        super::consoles::stats(cv, s, 30.0);
+/// Les mesures, et dessous l'ordinateur et son profil ; pour un invité, son rôle (il n'a pas de profil).
+fn menu_head(cv: &mut Canvas, s: &SessionUi, l: &MenuLayout) {
+    let head_y = if s.ps.is_some() {
+        // Les mesures d'une console tiennent sur trois lignes, quatre par le relais : le nom reste dessous.
+        (30.0 + super::consoles::stats(cv, s, 30.0) + 32.0).max(l.head)
     } else {
-        stats_pill(cv, s, 70.0);
-    }
-    // Sous les mesures : l'ordinateur et son profil ; pour un invité, son rôle (il n'a pas de profil).
+        stats_pill(cv, s, l.stats);
+        l.head
+    };
     let head = match (&s.guest, &s.borrow) {
         (Some(g), _) => format!("{} · {}", s.name.to_uppercase(), g.role.label().to_uppercase()),
         // Un emprunt : « Prêté par {hôte} · Encore 1 h 20 ».
@@ -346,9 +380,13 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         (None, None) if s.ps.is_some() => s.name.to_uppercase(),
         (None, None) => format!("{} · {} {}", s.name.to_uppercase(), tr("PROFIL", "PROFILE"), super::home::profile_label(s.profile).to_uppercase()),
     };
-    cv.text(W / 2.0, 200.0, Text::new(Font::Mono, 16.0, FROST_3).tracking(3.0).align(Align::Center), &head);
+    cv.text(W / 2.0, head_y, Text::new(Font::Mono, 16.0, FROST_3).tracking(3.0).align(Align::Center), &head);
+}
 
+fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
+    cv.rect(0.0, 0.0, W, H, Rgba(2, 3, 4, 175));
     if s.keys {
+        menu_head(cv, s, &MenuLayout::new(0));
         keys(cv, f, app.session_mac());
         return;
     }
@@ -387,7 +425,7 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         tiles.push((MenuItem::RemoteMouse, Icon::Pointer, "Magic Remote".into(), Some(tr("en souris · OK = clic", "as mouse · OK = click").into()), false, s.remote_mouse));
         tiles.push((MenuItem::PadMouse, Icon::Gamepad, tr("Manette en souris", "Controller as mouse").into(), Some(tr("stick gauche", "left stick").into()), false, s.pad_mouse));
         // Face à une Station Mac, les touches du Mac (docs/link-ui.md, « Face à une Station Mac »).
-        let keys_sub = if app.session_mac() { tr("⌥ ⌘ Échap…", "⌥ ⌘ Esc…") } else { "Ctrl+Alt+Suppr…" };
+        let keys_sub = if app.session_mac() { tr("⌥ ⌘ Échap…", "⌥ ⌘ Esc…") } else { tr("Ctrl+Alt+Suppr…", "Ctrl+Alt+Del…") };
         tiles.push((MenuItem::Keys, Icon::Keys, tr("Touches", "Keys").into(), Some(keys_sub.into()), false, false));
     }
     tiles.push((MenuItem::Stats, Icon::Chart, tr("Statistiques", "Statistics").into(), Some(tr("en haut de l'image", "over the picture").into()), false, s.show_stats));
@@ -441,15 +479,12 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         tiles.push((MenuItem::Disconnect, Icon::Logout, tr("Se déconnecter", "Disconnect").into(), None, true, false));
     }
 
-    let rows = tiles.len().div_ceil(5);
-    let (x0, y0, cols, gap) = (180.0, if rows > 2 { 250.0 } else { 270.0 }, 5usize, 26.0);
-    let tw = (W - 2.0 * x0 - gap * (cols as f32 - 1.0)) / cols as f32;
-    let th = if rows > 2 { 168.0 } else { 190.0 };
+    let layout = MenuLayout::new(tiles.len());
+    menu_head(cv, s, &layout);
     let share_blocked = !guest && s.share.is_none() && app.share_avail().is_some_and(|a| a != ShareAvail::Available);
     let lend_blocked = !guest && app.lend_avail().is_some_and(|a| a != crate::app::LendAvail::Available);
     for (i, (item, icon, title, sub, danger, on)) in tiles.iter().enumerate() {
-        let (c, r) = (i % cols, i / cols);
-        let rect = Rect::new(x0 + c as f32 * (tw + gap), y0 + r as f32 * (th + gap), tw, th);
+        let rect = layout.rect(i);
         let hdr_blocked = s.hdr.is_some_and(|u| !u.available());
         let rec_blocked = s.recording.as_ref().is_some_and(|r| r.guest || r.blocked());
         let dim = (*item == MenuItem::Share && share_blocked) || (*item == MenuItem::Lend && lend_blocked) || (*item == MenuItem::Hdr && hdr_blocked) || (*item == MenuItem::Record && rec_blocked);
@@ -457,7 +492,7 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     }
 
     if s.game_hint {
-        let (x, y, w, h) = (180.0, if rows > 2 { 820.0 } else { 760.0 }, W - 360.0, 96.0);
+        let (x, y, w, h) = (180.0, layout.tip, W - 360.0, 96.0);
         cv.rrect(x, y, w, h, 18.0, Rgba(14, 19, 28, 230));
         cv.rrect_stroke(x, y, w, h, 18.0, 1.0, BORDER);
         cv.icon(&Icon::Info, x + 30.0, y + 31.0, 34.0, 1.6, SPECTRE);
@@ -496,13 +531,10 @@ fn console_menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi, ps: &c
     tiles.push((MenuItem::Settings, Icon::Gear, tr("Réglages", "Settings").into(), Some(crate::ps::settings_for(&s.name)), false, false));
     tiles.push((MenuItem::ConsoleSleep, Icon::Power, tr("Veille", "Rest mode").into(), Some(tr("Mettre la console en veille", "Put the console in rest mode").into()), false, false));
     tiles.push((MenuItem::Disconnect, Icon::Logout, tr("Se déconnecter", "Disconnect").into(), None, true, false));
-    let rows = tiles.len().div_ceil(5);
-    let (x0, y0, cols, gap) = (180.0, if rows > 2 { 250.0 } else { 270.0 }, 5usize, 26.0);
-    let tw = (W - 2.0 * x0 - gap * (cols as f32 - 1.0)) / cols as f32;
-    let th = if rows > 2 { 168.0 } else { 190.0 };
+    let layout = MenuLayout::new(tiles.len());
+    menu_head(cv, s, &layout);
     for (i, (item, icon, title, sub, danger, on)) in tiles.iter().enumerate() {
-        let (c, r) = (i % cols, i / cols);
-        let rect = Rect::new(x0 + c as f32 * (tw + gap), y0 + r as f32 * (th + gap), tw, th);
+        let rect = layout.rect(i);
         widgets::tile(cv, f, Target::Menu(*item), rect, *icon, title, sub.as_deref(), *danger, *on, false);
     }
     let hint = tr(

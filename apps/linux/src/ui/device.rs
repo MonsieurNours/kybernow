@@ -251,7 +251,7 @@ fn slot(cv: &mut Canvas, r: Rect, label: &str, version: &str, lines: &str, on: b
     cv.text_fit(r.x + 28.0, r.y + 24.0 + 20.0 + 8.0 + 24.0, Text::new(Font::Display, 30.0, FROST).tracking(-0.3), version, r.w - 56.0);
     let mut ly = r.y + 24.0 + 20.0 + 8.0 + 36.0 + 8.0 + 14.0;
     for l in lines.split('\n') {
-        cv.text_fit(r.x + 28.0, ly, Text::new(Font::Mono, 17.0, FAINT), l, r.w - 56.0);
+        cv.text_shrink(r.x + 28.0, ly, Text::new(Font::Mono, 17.0, FAINT), l, r.w - 56.0);
         ly += 27.0;
     }
 }

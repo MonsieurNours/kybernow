@@ -581,12 +581,13 @@ pub fn dialog(app: &App, cv: &mut Canvas, f: &mut Frame) {
         Dialog::Away { name, .. } => (crate::welcome::away_title().into(), crate::welcome::away_text(name), crate::welcome::connect_account()),
     };
     let away = matches!(d, Dialog::Away { .. });
-    let (w, h) = (1000.0, if away { 430.0 } else { 340.0 });
+    let more = widgets::title_height(cv, &title, 1000.0 - 120.0);
+    let (w, h) = (1000.0, if away { 430.0 } else { 340.0 } + more);
     let (x, y) = ((W - w) / 2.0, (H - h) / 2.0);
     cv.rrect(x, y, w, h, 28.0, PANEL_SOLID);
     cv.rrect_stroke(x, y, w, h, 28.0, 1.0, BORDER);
-    cv.text_fit(x + 60.0, y + 100.0, Text::new(Font::Title, 40.0, FROST), &title, w - 120.0);
-    cv.paragraph(x + 60.0, y + 156.0, Text::new(Font::Regular, 24.0, FROST_2), &message, w - 120.0, 34.0);
+    widgets::title(cv, x + 60.0, y + 100.0, &title, w - 120.0);
+    cv.paragraph(x + 60.0, y + 156.0 + more, Text::new(Font::Regular, 24.0, FROST_2), &message, w - 120.0, 34.0);
     let by = y + h - 120.0;
     let bw = widgets::primary(cv, f, Target::DialogOk, x + 60.0, by, ok);
     let cancel = if away { tr("Pas maintenant", "Not now") } else { tr("Annuler", "Cancel") };
@@ -710,6 +711,7 @@ mod tests {
 
     #[test]
     fn moments() {
+        crate::i18n::force_english(false);
         crate::i18n::set_english(false);
         let now = 1_761_400_000;
         assert_eq!(moment(now - 30, now), "à l'instant");

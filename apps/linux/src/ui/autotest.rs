@@ -138,7 +138,7 @@ fn step_row(app: &App, cv: &mut Canvas, s: &auto::Step, x: f32, y: f32, w: f32, 
     cv.text_fit(tx, cy + 5.5 * u, title, &s.title, w * 0.45);
     if let Some(d) = detail {
         let style = Text::new(Font::Mono, 12.5 * u, detail_color).align(Align::Right);
-        cv.text_fit(x + w, cy + 5.0 * u, style, d, (x + w) - (tx + tw + 16.0 * u));
+        cv.text_shrink(x + w, cy + 5.0 * u, style, d, (x + w) - (tx + tw + 16.0 * u));
     }
     cv.rect(x, y + 46.0 * u, w, 1.0, LINE.alpha(0.5));
 }

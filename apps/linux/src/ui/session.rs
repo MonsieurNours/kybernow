@@ -677,7 +677,18 @@ impl BarLayout {
             }
             more.push(moved);
         }
-        info_w = info_w.min((w - 8.0 - others).max(0.0));
+        // Les mesures entières, sinon la définition seule, sinon rien : jamais un bout de texte coupé.
+        let room = (w - 8.0 - others).max(0.0);
+        let mut info = info;
+        if info_w > room {
+            info = st.mode.clone();
+            info_w = cv.text_width(mono12, &info);
+        }
+        if info_w > room || info.is_empty() {
+            info.clear();
+            // Sans elles, leur séparateur ne sert plus.
+            info_w = -13.0 - 12.0;
+        }
         let total = others + info_w;
         Self { lat, info, profile, quit, left, mono14, mono12, lat_w, info_w, prof_w, quit_w, disc_w, icons, pill, requests, quality, screen, route, hdr, pw, rec, more, total }
     }
@@ -713,7 +724,12 @@ fn bar_rect(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32) -> Rect {
     let total = match cached {
         Some(t) => t,
         None => {
-            let t = if s.console.is_some() { super::ps::bar_width(cv, s) } else { BarLayout::measure(cv, app, s, w).total };
+            let t = if s.console.is_some() {
+                super::ps::bar_width(cv, s)
+            } else {
+                let r = bar_scale(cv, app, s, w);
+                BarLayout::measure(cv, app, s, w / r).total * r
+            };
             BAR_TOTAL.with(|c| c.set(Some((key.0, key.1, std::time::Instant::now(), t))));
             t
         }
@@ -762,7 +778,31 @@ fn hint(cv: &mut Canvas) {
     cv.rrect(x, 0.0, HINT_W, HINT_H, HINT_H / 2.0, Rgba(255, 255, 255, 89));
 }
 
+/// Ce que la barre, ses commandes déjà passées dans « Plus », doit encore se resserrer pour tenir dans la fenêtre (tout
+/// à la fois : partage, demandes, prêt, enregistrement, HDR, relais, PyroWave) : 1 quand elle tient, 0,6 au plus petit.
+fn bar_scale(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32) -> f32 {
+    let total = BarLayout::measure(cv, app, s, w).total;
+    if total <= w - 8.0 { 1.0 } else { ((w - 16.0) / total).max(0.6) }
+}
+
+/// La barre, et le menu ouvert dessous : dessinés resserrés (`bar_scale`) quand la barre ne tient pas, les éléments
+/// choisissables remis en points (comme l'écran des manettes).
 fn bar(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
+    let r = bar_scale(cv, app, s, cv.w);
+    if r >= 1.0 {
+        return bar_body(app, cv, f, s);
+    }
+    let (k, w, h, pointer, start) = (cv.k, cv.w, cv.h, f.pointer, f.hits.len());
+    (cv.k, cv.w, cv.h) = (k * r, w / r, h / r);
+    f.pointer = pointer.map(|(x, y)| (x / r, y / r));
+    bar_body(app, cv, f, s);
+    for (_, b) in &mut f.hits[start..] {
+        *b = Rect::new(b.x * r, b.y * r, b.w * r, b.h * r);
+    }
+    (cv.k, cv.w, cv.h, f.pointer) = (k, w, h, pointer);
+}
+
+fn bar_body(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     let h = BAR_H;
     let st = s.stats.clone().unwrap_or_default();
     let width = cv.w;
@@ -776,7 +816,7 @@ fn bar(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     let mut x = x0 + 16.0;
     // Les mesures (symbole, latence, courbe, image) : un clic ouvre « Statistiques » (docs/link-ui.md).
     {
-        let mr = Rect::new(x - 8.0, cy - 15.0, 16.0 + 12.0 + lat_w + 8.0 + 64.0 + 12.0 + 13.0 + info_w + 12.0, 30.0);
+        let mr = Rect::new(x - 8.0, cy - 15.0, 16.0 + 12.0 + lat_w + 8.0 + 64.0 + 12.0 + (13.0 + info_w + 12.0), 30.0);
         let (focused, hover) = f.state(Target::BarStats, mr);
         if hover || focused || s.show_stats {
             cv.rrect(mr.x, mr.y, mr.w, mr.h, 7.0, Rgba(227, 237, 240, if s.show_stats { 26 } else { 16 }));
@@ -801,9 +841,13 @@ fn bar(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     x += 64.0 + 12.0;
     cv.rect(x.round(), cy - 11.0, 1.0, 22.0, LINE_2);
     x += 13.0;
-    cv.text_fit(x, cy + 4.0, mono12, &info, info_w);
-    x += info_w + 12.0;
-    cv.rect(x.round(), cy - 11.0, 1.0, 22.0, LINE_2);
+    if info.is_empty() {
+        x -= 13.0;
+    } else {
+        cv.text(x, cy + 4.0, mono12, &info);
+        x += info_w + 12.0;
+        cv.rect(x.round(), cy - 11.0, 1.0, 22.0, LINE_2);
+    }
     x += 13.0;
     // Profil (menu) ; un invité n'a pas de profil : son rôle, que l'hôte change, sans menu.
     let pr = Rect::new(x, cy - 15.0, prof_w, 30.0);
@@ -1050,7 +1094,7 @@ fn bar(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         }
         Some(BarMenu::Keys) => {
             let items: Vec<(Target, String, String, bool)> = shortcuts(app.session_mac(s)).iter().enumerate().map(|(i, k)| (Target::BarShortcut(i), k.name().to_string(), k.hint().to_string(), false)).collect();
-            dropdown(cv, f, keys_x, h + 6.0, 300.0, &items);
+            dropdown(cv, f, keys_x, h + 6.0, 340.0, &items);
         }
         Some(BarMenu::Computers) => computers_menu(cv, f, app, s, computers_x, h + 6.0),
         Some(BarMenu::Share) => share::dropdown(cv, f, app, s, share_x + 17.0, h + 6.0),
@@ -1846,9 +1890,9 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     }
 
     // Les tuiles : cinq par rangée.
-    let gap = 14.0 * u;
+    // Une petite fenêtre du bureau : des marges plus serrées, pour des tuiles où les titres tiennent.
+    let (x0, gap) = if w < 1100.0 { (24.0, 10.0) } else { (x0, 14.0 * u) };
     let tw = ((w - 2.0 * x0 - 4.0 * gap) / 5.0).min(if tv { 330.0 } else { 216.0 * 1.2 });
-    let th = if tv { 170.0 } else { 118.0 };
     let others: Vec<Profile> = Profile::ALL.into_iter().filter(|p| *p != s.profile).collect();
     let audio = match st.audio.map(|(buffer, output)| buffer + output) {
         Some(a) => format!("{} · {} ms", if s.muted { tr("coupé", "muted") } else { tr("actif", "on") }, decimal(a, 0)),
@@ -1950,6 +1994,7 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         tiles.push((MenuItem::Disconnect, tr("Se déconnecter", "Disconnect").into(), tr("Fin de la session", "Ends the session").into(), false, true));
     }
     let ty = head + 36.0 * u;
+    let th = tile_height(app.layout, tiles.len(), ty, gap, h - 56.0 * u - 30.0 * u);
     let share_blocked = !guest && s.share.is_none() && app.share_avail(s).is_some_and(|a| a != ShareAvail::Available);
     let lend_blocked = !guest && app.lend_avail(s).is_some_and(|a| a != crate::app::LendAvail::Available);
     for (i, (item, title, sub, on, danger)) in tiles.iter().enumerate() {
@@ -1971,27 +2016,26 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         cv.icon(&Icon::Mic, line_x - 2.0 * u, sy - 12.0 * u, 14.0 * u, 1.6, SPECTRE);
         line_x += 18.0 * u;
     }
-    let mut line = s.name.clone();
+    let mut parts = vec![s.name.clone()];
     if let Some(g) = &s.guest {
-        line.push_str(&format!(" · {}", g.role.label()));
+        parts.push(g.role.label().into());
     }
     // Un emprunt : « Prêté par {hôte} · Encore 1 h 20 ».
     if let Some(b) = &s.borrow {
-        line.push_str(&format!(" · {} · {}", b.lent_by(), b.time_left(crate::model::now_secs())));
+        parts.push(b.lent_by());
+        parts.push(b.time_left(crate::model::now_secs()));
     }
     if s.relative {
-        line.push_str(&format!(" · {}", tr("souris des jeux", "game mouse")));
+        parts.push(tr("souris des jeux", "game mouse").into());
     }
     if app.machine.vrr == Some(true) {
-        line.push_str(" · VRR");
+        parts.push("VRR".into());
     }
     if let Some(p) = app.pads.first().filter(|_| pads) {
-        line.push_str(&format!(" · {} {}, {}1", tr("manette :", "controller:"), p.name, tr("joueur ", "player ")));
+        parts.push(format!("{} {}, {}1", tr("manette :", "controller:"), p.name, tr("joueur ", "player ")));
     }
-    cv.text_fit(line_x, sy, Text::new(Font::Mono, 12.0 * u, FAINT), &line, w * 0.6);
-    if s.role().is_none_or(|r| r.plays()) {
-        cv.text(w - x0, sy, Text::new(Font::Mono, 12.0 * u, FAINT).align(Align::Right), tr("Pendant ce menu, l'ordinateur relâche tout", "While this menu is open, the computer releases everything"));
-    }
+    let note = tr("Pendant ce menu, l'ordinateur relâche tout", "While this menu is open, the computer releases everything");
+    status_line(cv, line_x, w - x0, sy, u, &parts, s.role().is_none_or(|r| r.plays()).then_some(note));
     // Légende.
     cv.rect(0.0, h - footer, w, footer, Rgba(5, 7, 10, 178));
     cv.rect(0.0, h - footer, w, 1.0, LINE);
@@ -2013,6 +2057,27 @@ fn route_sub(s: &SessionUi) -> String {
         Some(ms) => format!("{} ms", decimal(ms, 0)),
         None => tr("Hors de chez vous", "Away from home").into(),
     }
+}
+
+/// La hauteur d'une tuile du menu à la manette : celle des maquettes, moins quand les rangées n'y tiennent pas (le menu
+/// ouvert à la manette dans une petite fenêtre du bureau) ; `bottom` : la ligne de l'état, sous les tuiles.
+pub(super) fn tile_height(layout: Layout, tiles: usize, top: f32, gap: f32, bottom: f32) -> f32 {
+    let rows = tiles.div_ceil(5).max(1) as f32;
+    let full: f32 = if layout == Layout::Tv { 170.0 } else { 118.0 };
+    full.min((bottom - 16.0 * unit(layout) - top - (rows - 1.0) * gap) / rows).max(1.0)
+}
+
+/// La ligne d'état sous les tuiles, et à droite ce que fait le menu ouvert. Trop longue, elle perd ses dernières
+/// indications (la manette, le VRR…) plutôt que d'être coupée ou de passer sous la note.
+pub(super) fn status_line(cv: &mut Canvas, x: f32, right: f32, y: f32, u: f32, parts: &[String], note: Option<&str>) {
+    let style = Text::new(Font::Mono, 12.0 * u, FAINT);
+    let note_w = note.map_or(0.0, |n| cv.text(right, y, style.align(Align::Right), n) + 24.0 * u);
+    let max = right - note_w - x;
+    let mut n = parts.len();
+    while n > 1 && cv.text_width(style, &parts[..n].join(" · ")) > max {
+        n -= 1;
+    }
+    cv.text_shrink(x, y, style, &parts[..n].join(" · "), max);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2040,10 +2105,11 @@ pub(super) fn tile(cv: &mut Canvas, f: &mut Frame, t: Target, r: Rect, u: f32, t
         cv.polygon(&[(tx, cy - s * 0.45), (tx, cy + s * 0.45), (tx + s * 0.75, cy)], fg);
         tx += s + 6.0 * u;
     }
-    cv.text_fit(tx, r.y + pad + 17.0 * u, Text::new(Font::Semibold, 17.0 * u, fg), title, r.w - 2.0 * pad);
+    // Le titre se resserre pour rester entier ; un sous-titre trop long passe sur deux lignes.
+    cv.text_shrink(tx, r.y + pad + 17.0 * u, Text::new(Font::Semibold, 17.0 * u, fg), title, r.x + r.w - pad - tx - if on && !primary { 14.0 * u } else { 0.0 });
     let sub_c = if danger { Rgba::hex(0xC98C86) } else if primary { Rgba::hex(0xE9E4FF) } else { FAINT };
     let sub_c = if dim { sub_c.alpha(0.55) } else { sub_c };
-    cv.text_fit(r.x + pad, r.y + r.h - pad, Text::new(Font::Mono, 11.5 * u, sub_c), sub, r.w - 2.0 * pad);
+    cv.two_lines_up(r.x + pad, r.y + r.h - pad, Text::new(Font::Mono, 11.5 * u, sub_c), sub, r.w - 2.0 * pad, 15.0 * u);
     if on && !primary {
         widgets::dot(cv, r.x + r.w - pad, r.y + pad + 10.0 * u, 4.0 * u, SPECTRE, true);
     }

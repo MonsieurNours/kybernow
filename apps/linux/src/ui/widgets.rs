@@ -453,14 +453,14 @@ pub fn card(cv: &mut Canvas, f: &mut Frame, t: Target, r: Rect, scale: f32, name
         let bw = cv.text(right, r.y + pad + 12.0 * scale, bs.align(Align::Right), &b.to_uppercase());
         name_max -= bw + 8.0 * scale;
     }
-    cv.text_fit(r.x + pad, r.y + pad + 13.0 * scale, name_style, name, name_max);
+    cv.text_shrink(r.x + pad, r.y + pad + 13.0 * scale, name_style, name, name_max);
     if let Some(c) = dot_color {
         dot(cv, right - 4.0 * scale, r.y + pad + 8.0 * scale, 4.0 * scale, c, false);
     }
     let mono = Text::new(Font::Mono, 10.5 * scale, if dim { GHOST } else { FAINT });
     let mut yy = r.y + r.h - pad - (lines.len().saturating_sub(1)) as f32 * 16.0 * scale;
     for l in lines {
-        cv.text_fit(r.x + pad, yy, mono, l, r.w - 2.0 * pad);
+        cv.text_shrink(r.x + pad, yy, mono, l, r.w - 2.0 * pad);
         yy += 16.0 * scale;
     }
 }

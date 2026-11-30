@@ -178,12 +178,71 @@ fn shot(app: &mut App, cv: &mut Canvas, video: Option<&Pixmap>, dir: &Path, name
     shot_view(app, cv, video, dir, name, ui::View::SINGLE);
 }
 
+/// Les défauts de ce dessin (`ui::mesure`), et, dans les captures « tout », ce qu'on n'atteint pas aux flèches. Les
+/// réglages défilent (`App::scroll`) : ce qui est sous la barre du haut ou celle du bas n'est pas le sujet.
+#[cfg(test)]
+fn releve(app: &mut App, cv: &mut Canvas, name: &str, view: ui::View) {
+    if name.contains("-tout-") && app.screen != Screen::Session || name.contains("-tout-menu") {
+        ui::mesure::ajoute(name, unreached(app, cv, view));
+    }
+    let scrolls = app.screen == Screen::Settings && app.confirm.is_none();
+    let v = app.settings_view.get();
+    let hidden = |y0: f32, y1: f32| scrolls && (y1 > v.bottom || y0 < v.top);
+    // Notés en pixels (l'écran des manettes change d'échelle le temps de son dessin).
+    let k = cv.k;
+    let textes: Vec<_> = cv.textes.iter().map(|t| ui::mesure::Texte { x0: t.x0 / k, x1: t.x1 / k, base: t.base / k, corps: t.corps / k, ..t.clone() }).filter(|t| t.x0 < v.left || !hidden(t.base - t.corps, t.base)).collect();
+    let hits: Vec<_> = app.hits.iter().filter(|(_, r)| r.x < v.left || !hidden(r.y, r.y + r.h)).cloned().collect();
+    ui::mesure::releve(name, &textes, &hits, cv.w, cv.h);
+}
+
+/// Les éléments de cet écran qu'on n'atteint pas aux flèches (croix de la manette, clavier) depuis celui qui a le focus,
+/// en suivant les flèches comme une personne.
+#[cfg(test)]
+fn unreached(app: &mut App, cv: &mut Canvas, view: ui::View) -> Vec<String> {
+    use crate::app::Nav;
+    let (focus, hits, scroll) = (app.focus, app.hits.clone(), app.scroll);
+    // Une flèche peut aussi changer d'ordinateur ou de valeur : tout est remis avant la suivante.
+    let before = (app.store.clone(), app.section, app.ps.account_menu);
+    // Le même écran en tout petit : seule la place des éléments compte, et le dessin coûte bien moins.
+    let (pw, ph, k) = (cv.pix.width(), cv.pix.height(), cv.k);
+    cv.resize((cv.w * 0.1).ceil() as u32, (cv.h * 0.1).ceil() as u32, 0.1);
+    let mut seen = vec![focus];
+    let mut next = 0;
+    while next < seen.len() && !hits.is_empty() {
+        app.focus = seen[next];
+        // Les menus ne bougent pas avec le focus ; l'accueil et les réglages, si.
+        if app.screen != Screen::Session {
+            app.hits = ui::draw_view(app, cv, view);
+        }
+        let at = app.scroll;
+        for n in [Nav::Up, Nav::Down, Nav::Left, Nav::Right] {
+            (app.focus, app.scroll) = (seen[next], at);
+            app.nav(n);
+            (app.store, app.section, app.ps.account_menu) = before.clone();
+            if !seen.contains(&app.focus) {
+                seen.push(app.focus);
+            }
+        }
+        next += 1;
+    }
+    (app.focus, app.scroll) = (focus, scroll);
+    cv.resize(pw, ph, k);
+    app.hits = ui::draw_view(app, cv, view);
+    hits.iter().filter(|(t, _)| !seen.contains(t)).map(|(t, _)| format!("{t:?} n'est pas atteint aux flèches")).collect()
+}
+
 /// Une capture d'une fenêtre d'une session à plusieurs écrans (voir `ui::View`).
 fn shot_view(app: &mut App, cv: &mut Canvas, video: Option<&Pixmap>, dir: &Path, name: &str, view: ui::View) {
     let hits = ui::draw_view(app, cv, view);
     app.hits = hits;
     let hits = ui::draw_view(app, cv, view);
     app.hits = hits;
+    #[cfg(test)]
+    releve(app, cv, name, view);
+    // Sans dossier, seules les mesures comptent.
+    if dir.as_os_str().is_empty() {
+        return;
+    }
     let out = match video {
         Some(v) => {
             let (pw, ph) = (cv.pix.width(), cv.pix.height());
@@ -1373,6 +1432,8 @@ pub fn run(dir: &Path, lang: &str) {
         account_shots(en, layout, &mut cv, dir, prefix);
         // L'accueil en trois écrans et l'incitation au compte (docs/link-ui.md, « Accueil et compte KyberNow »).
         welcome_shots(en, layout, &mut cv, dir, prefix);
+        // Tout à la fois : la barre, les menus, les panneaux et les rangées les plus chargés.
+        full_shots(en, layout, &mut cv, &video, dir, prefix);
         // Regarder (droit « Regarder » d'un compte) : la carte, le menu de l'ordinateur, la session de qui regarde.
         watch_shots(en, layout, &mut cv, &video, dir, prefix);
     }
@@ -1816,6 +1877,291 @@ fn raspberry(app: &mut App) {
     }
 }
 
+// MARK: - Tout à la fois
+
+/// Un partage plein : quatre invités aux noms longs, trois demandes qui attendent, le relais joint, « Laisser les
+/// invités parler ».
+fn full_share() -> ShareView {
+    let mut v = relay_view(Some(ShareRelay::Joined));
+    let asking: Vec<ShareGuest> = ["Maximilien", "Anne-Charlotte", "Jean-Baptiste"]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| ShareGuest { id: format!("d{i}"), name: n.to_string(), role: ShareRole::Spectator, app: "android".into(), since: Some(crate::model::now_secs() as i64 - 20), quality: None, pending: true, via_relay: true })
+        .collect();
+    v.guests = shared_view().guests;
+    v.guests[0].name = "Marie-Antoinette".into();
+    v.guests.extend(asking);
+    v
+}
+
+/// Les mesures les plus longues.
+fn long_stats(s: &mut SessionUi, decoder: &str) {
+    if let Some(st) = s.stats.as_mut() {
+        st.latency_ms = Some(118.9);
+        st.fps = 165.0;
+        st.mbps = 1000.0;
+        st.lost = 12_345;
+        st.mode = "3840 × 2160".into();
+        st.hdr = true;
+        st.decoder = decoder.into();
+        st.session_lost = (12_345, 123_456);
+    }
+}
+
+/// Tout à la fois : la barre, le menu à la manette et les panneaux les plus chargés, pour chaque rôle (hôte, invité,
+/// spectateur, ami qui emprunte, console), et les rangées les plus larges de l'accueil. L'essai
+/// `everything_at_once_fits` les mesure à chaque taille : rien hors de l'écran, rien l'un sur l'autre, aucun texte coupé.
+fn full_shots(en: bool, layout: Layout, cv: &mut Canvas, video: &Pixmap, dir: &Path, prefix: &str) {
+    let name = |n: &str| format!("{prefix}-{n}");
+    let t = |fr: &str, e: &str| if en { e.to_string() } else { fr.to_string() };
+    let desktop = layout == Layout::Desktop;
+    let hdr = Some(crate::app::HdrUi { on: true, reason: None });
+    let relay = Some(RouteUi { kind: PathKind::RelayTcp, rtt_client: Some(118.0), rtt_station: Some(22.5) });
+    let mic = || Some(crate::micro::MicView { on: true, state: "on".into(), lit: true, sent: true, reason: None, label: t("Micro", "Microphone"), tooltip: t("Couper le micro", "Turn off the microphone"), tile: t("Envoyé", "Sending"), shown: true });
+    let admin = t("Admin ne répond plus : l'ordinateur est-il toujours sur le réseau ?", "Admin did not answer: is the computer still on the network?");
+    let mut app = demo(en, layout);
+    let app = &mut app;
+    app.machine.pyrowave = true;
+    app.store.app.welcome.welcome_done();
+    app.screen = Screen::Session;
+
+    // L'hôte : partage, prêt, enregistrement, HDR, micro, caméra, stylet, relais, PyroWave.
+    let host = |app: &App, p: Profile| {
+        let mut s = session(app);
+        s.profile = p;
+        long_stats(&mut s, "PyroWave");
+        s.hdr = hdr;
+        s.route = relay;
+        s.mic = mic();
+        s.pen_shown = true;
+        s.camera_offered = true;
+        s.camera = crate::app::CameraState::Sending;
+        s.cameras = vec![("/dev/video0".into(), "Logitech BRIO Ultra HD Pro Webcam".into()), ("/dev/video2".into(), "OBS Virtual Camera".into())];
+        s.camera_line = Some("1280 × 720 · 30 i/s · H.264 · 1,4 Mbit/s".into());
+        s.share = Some(full_share());
+        s.lend = Some(lend_view(true, true));
+        s.recording = Some(recording_sample(true, true, false, 3734));
+        s.relative = true;
+        s.menu = false;
+        s
+    };
+    for (i, p) in Profile::ALL.into_iter().enumerate() {
+        let mut s = host(app, p);
+        s.menu = true;
+        app.set_session(Some(s));
+        app.focus = Target::Menu(MenuItem::Resume);
+        shot(app, cv, Some(video), dir, &name(&format!("90-tout-menu-hote-{}", ["jeu", "bureau", "max", "auto"][i])));
+    }
+    let mut s = host(app, Profile::Bureau);
+    (s.share, s.lend, s.recording) = (None, None, Some(recording_sample(true, false, false, 0)));
+    s.menu = true;
+    app.set_session(Some(s));
+    shot(app, cv, Some(video), dir, &name("90b-tout-menu-hote-ferme"));
+    if desktop {
+        // La barre, puis chacun de ses menus.
+        let menus = [None, Some(BarMenu::More), Some(BarMenu::Profile), Some(BarMenu::Keys), Some(BarMenu::Mouse), Some(BarMenu::Camera), Some(BarMenu::Share), Some(BarMenu::Lend)];
+        for (i, m) in menus.into_iter().enumerate() {
+            let mut s = host(app, Profile::Bureau);
+            s.bar = true;
+            s.bar_menu = m;
+            app.set_session(Some(s));
+            app.focus = Target::BarQuit;
+            shot(app, cv, Some(video), dir, &name(&format!("91{}-tout-barre-hote", (b'a' + i as u8) as char)));
+        }
+    }
+    // Les panneaux du partage et du prêt, une erreur en plus.
+    for (n, code, warned) in [("92-tout-panneaux", true, true), ("92b-tout-panneaux-sans-code", false, false)] {
+        for lending in [false, true] {
+            let mut s = host(app, Profile::Bureau);
+            s.share_error = Some(admin.clone());
+            s.lend_error = Some(admin.clone());
+            let mut v = lend_view(code, true);
+            if let Some(c) = v.code.as_mut() {
+                (c.relay, c.duration) = (Some(ShareRelay::Unreachable), None);
+            }
+            v.requests.push(LendRequestUi { id: "r2".into(), name: "Jean-Baptiste".into(), app: "android".into(), slot: true, ..Default::default() });
+            s.lend = Some(v);
+            if !code {
+                if let Some(v) = s.share.as_mut() {
+                    v.guests.truncate(4);
+                    v.relay = Some(ShareRelay::Unreachable);
+                }
+            }
+            (s.bar, s.bar_menu) = (desktop, desktop.then_some(if lending { BarMenu::Lend } else { BarMenu::Share }));
+            (s.share_panel, s.lend_panel) = (!desktop && !lending, !desktop && lending);
+            app.set_session(Some(s));
+            app.store.app.lend_warned = warned;
+            app.focus = if lending { Target::LendAccept(0) } else { Target::ShareNewCode };
+            shot(app, cv, Some(video), dir, &name(&format!("{n}{}", if lending { "-pret" } else { "-partage" })));
+        }
+    }
+    app.store.app.lend_warned = false;
+    // Les statistiques, définition ramenée ; les deux bandeaux du début.
+    let mut s = host(app, Profile::Bureau);
+    s.show_stats = true;
+    s.camera = crate::app::CameraState::Off;
+    if let Some(st) = s.stats.as_mut() {
+        st.lowered = Some(crate::pyrowave::lowered(1920, 1080, 300));
+    }
+    app.set_session(Some(s));
+    shot(app, cv, Some(video), dir, &name("93-tout-statistiques"));
+    let mut s = host(app, Profile::Auto);
+    s.camera = crate::app::CameraState::Off;
+    s.pyrowave_seen();
+    s.notice = Some((crate::pyrowave::lowered(1920, 1080, 300), Instant::now()));
+    app.set_session(Some(s));
+    shot(app, cv, Some(video), dir, &name("93b-tout-bandeau-pyrowave"));
+    let mut s = host(app, Profile::Auto);
+    s.camera = crate::app::CameraState::Off;
+    s.auto_banner = Some(Instant::now());
+    app.set_session(Some(s));
+    shot(app, cv, Some(video), dir, &name("93c-tout-bandeau-auto"));
+
+    // L'invité, pour chaque rôle ; qui regarde ; l'ami qui emprunte, avec une fin ou jusqu'à ce que l'hôte reprenne.
+    let watcher = with_account(en, layout);
+    let mut visitors: Vec<(String, SessionUi)> = Vec::new();
+    for (i, role) in [ShareRole::Spectator, ShareRole::Player, ShareRole::Kbm, ShareRole::PlayerKbm].into_iter().enumerate() {
+        visitors.push((format!("94-tout-menu-invite-{}", ["spectateur", "joueur", "clavier", "joueur-clavier"][i]), guest_session(role)));
+    }
+    visitors.push(("94b-tout-menu-regarder".into(), watch_session(&watcher)));
+    for (n, until) in [("95-tout-menu-emprunt", true), ("95b-tout-menu-emprunt-sans-fin", false)] {
+        let mut s = borrow_session(BorrowSource::Account { id: "lend:m".into(), attempt: 1 });
+        s.hdr = hdr;
+        if let Some(b) = s.borrow.as_mut() {
+            b.host = "Jean-Baptiste".into();
+            if !until {
+                b.until = None;
+            }
+        }
+        visitors.push((n.into(), s));
+    }
+    for (n, mut s) in visitors {
+        long_stats(&mut s, "VA-API HEVC");
+        s.route = relay;
+        s.mic = mic();
+        s.pen_shown = true;
+        s.camera_offered = s.borrow.is_some();
+        s.recording = Some(recording_sample(true, true, true, 3734));
+        s.menu = true;
+        app.set_session(Some(s.clone()));
+        app.focus = Target::Menu(MenuItem::Resume);
+        shot(app, cv, Some(video), dir, &name(&n));
+        if desktop {
+            (s.menu, s.bar) = (false, true);
+            app.set_session(Some(s));
+            app.focus = Target::BarQuit;
+            shot(app, cv, Some(video), dir, &name(&n.replace("menu", "barre")));
+        }
+    }
+    app.confirm = Some(Confirm::GiveBack { session: 1, host: "Jean-Baptiste".into() });
+    app.focus = Target::ConfirmNo;
+    shot(app, cv, Some(video), dir, &name("95c-tout-menu-rendre"));
+    app.confirm = None;
+
+    // Une console : par le relais, un nom long, les mesures les plus longues.
+    ps_demo(app);
+    app.store.ps_consoles[0].name = "PS5-de-Jean-Baptiste".into();
+    for (n, menu, stats) in [("96-tout-menu-console", true, false), ("96b-tout-barre-console", false, false), ("96c-tout-mesures-console", false, true)] {
+        let mut s = ps_session(app);
+        s.name = "PS5-de-Jean-Baptiste".into();
+        s.phase = Phase::Streaming;
+        s.opened_at = Some(Instant::now() - Duration::from_secs(30));
+        (s.menu, s.bar, s.show_stats, s.muted) = (menu, desktop && !menu && !stats, stats, true);
+        if let Some(c) = s.console.as_mut() {
+            (c.relayed, c.hdr, c.hevc, c.pads) = (true, true, true, false);
+            (c.width, c.height, c.max_fps, c.target_kbps, c.fps, c.mbps, c.lost, c.recovered) = (1920, 1080, 60, 100_000, 59.0, 112.4, 12_345, 12_345);
+        }
+        app.set_session(Some(s));
+        app.screen = Screen::Session;
+        app.focus = Target::Menu(MenuItem::Resume);
+        shot(app, cv, Some(video), dir, &name(n));
+    }
+    app.set_session(None);
+
+    // L'accueil d'une console en veille : deux comptes, HDR, « Personnalisé ».
+    app.screen_hdr = Some(crate::hdr::Luminance { max: 600.0, full_frame: 350.0, min: 0.005, sdr_white: 203.0 });
+    app.store.ps_consoles[0].settings.codec = "h265".into();
+    app.store.ps_consoles[0].settings.hdr = true;
+    app.ps.live.get_mut("A1B2C3D4E5F6").unwrap().state = crate::ps::PsState::Standby;
+    app.store.selected = Some("ps:A1B2C3D4E5F6".into());
+    app.go(Screen::Home);
+    shot(app, cv, None, dir, &name("99-tout-console-accueil"));
+    app.open_settings(false, Screen::Home);
+    shot(app, cv, None, dir, &name("99b-tout-console-reglages"));
+
+    // L'accueil : la rangée la plus large de chaque état, avec un nom de Windows par défaut (« DESKTOP-9XK2M4Q »).
+    let mut app = with_account(en, layout);
+    let app = &mut app;
+    app.store.app.welcome.welcome_done();
+    app.screen_hdr = Some(crate::hdr::Luminance { max: 600.0, full_frame: 350.0, min: 0.005, sdr_white: 203.0 });
+    let id = app.store.account_hosts[0].id.clone();
+    app.store.selected = Some(id.clone());
+    set_rights(app, &["session", "view"]);
+    if let Some(h) = app.store.host_mut(&id) {
+        h.name = "DESKTOP-9XK2M4Q".into();
+        h.settings.profile = Profile::Auto;
+        h.settings.mbps = 30;
+        h.wake = host_wake();
+    }
+    let full = HostLive { hdr: Some(crate::app::StationHdr::Available), ..Default::default() };
+    let hour = crate::model::now_secs() / 3600 * 3600;
+    let lent = |notice| LendHostView { enabled: true, state: LendHostState::Lent, borrower: Some(("Jean-Baptiste".into(), Some(hour + 3 * 3600))), notice, ..Default::default() };
+    let update = crate::station_offer::StationOffer { banner: crate::station_offer::OfferBanner::Update("0.11.9".into()), chip: true, ..Default::default() };
+    app.update = crate::app::UpdateState::Available { version: "0.11.9".into(), channel: "stable".into(), page: String::new(), file: String::new(), url: String::new(), sha256: String::new(), size: 0 };
+    let cases = [
+        ("97-tout-accueil", HostLive { online: Online::Away, ..full.clone() }),
+        ("97b-tout-accueil-maj", HostLive { online: Online::Online, offer: update, ..full.clone() }),
+        ("97c-tout-accueil-reveil", HostLive { online: Online::Offline, ..full.clone() }),
+        ("97d-tout-accueil-prete", HostLive { online: Online::Online, lend_view: Some(lent(None)), ..full.clone() }),
+        ("97e-tout-accueil-reprise", HostLive { online: Online::Online, lend_view: Some(lent(Some((LendNoticeKind::TakenBack, crate::model::now_secs() + 102)))), ..full.clone() }),
+    ];
+    for (n, live) in cases {
+        app.live.insert(id.clone(), live);
+        app.go(Screen::Home);
+        shot(app, cv, None, dir, &name(n));
+    }
+    app.update = crate::app::UpdateState::Unknown;
+    // L'ordinateur d'un ami : la demande la plus longue, puis « Retirer ».
+    let mut b = borrowed();
+    b.host = "Jean-Baptiste".into();
+    app.store.borrowed = vec![b];
+    app.store.selected = Some("lend:m".into());
+    app.lend_live.insert("lend:m".into(), LendLive { state: Some(LendState::Busy), slot: Some(LendSlotUi { now: true, start: hour - 3600, end: hour + 3 * 3600 }) });
+    app.go(Screen::Home);
+    shot(app, cv, None, dir, &name("98-tout-emprunt-accueil"));
+    app.confirm = Some(Confirm::Remove { host: "lend:m".into(), name: app.store.borrowed[0].title() });
+    app.focus = Target::ConfirmNo;
+    shot(app, cv, None, dir, &name("98b-tout-emprunt-retirer"));
+    app.confirm = None;
+
+    // À la manette, les réglages de l'image les plus longs : la dernière ligne s'atteint et se voit entière.
+    if !desktop {
+        let mut app = demo(en, layout);
+        app.machine.pyrowave = true;
+        app.screen_hdr = Some(crate::hdr::Luminance { max: 600.0, full_frame: 350.0, min: 0.005, sdr_white: 203.0 });
+        if let Some(l) = app.live.get_mut("a") {
+            l.hdr = Some(crate::app::StationHdr::Available);
+        }
+        if let Some(h) = app.store.host_mut("a") {
+            h.pyrowave = true;
+            h.settings.codec = "pyrowave".into();
+        }
+        app.open_host_section(Section::Picture, Screen::Home);
+        shot(&mut app, cv, None, dir, &name("89-tout-reglages-image"));
+        app.nav(crate::app::Nav::Right);
+        for _ in 0..30 {
+            app.nav(crate::app::Nav::Down);
+            app.hits = ui::draw(&app, cv);
+        }
+        shot(&mut app, cv, None, dir, &name("89b-reglages-image-fin"));
+    }
+}
+
+/// Une carte Ethernet à réveiller.
+fn host_wake() -> Vec<WakeCard> {
+    host("z", "z", "192.168.1.42").wake
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1836,6 +2182,77 @@ mod tests {
 
     fn sizes() -> [(Layout, f32, f32); 4] {
         [(Layout::Desktop, 1280.0, 800.0), (Layout::Desktop, 960.0, 600.0), (Layout::Handheld, 1280.0, 800.0), (Layout::Tv, 1920.0, 1080.0)]
+    }
+
+    /// Tout à la fois (`full_shots`), à chaque taille, en français et en anglais : rien hors de l'écran, rien l'un sur
+    /// l'autre, aucun texte coupé ni qui sorte de son bouton ; chaque élément des menus et de l'accueil s'atteint aux
+    /// flèches. `KN_TOUT=dossier` garde les captures (avec `KN_TOUT_APP`, celles de toute l'app, dont les défauts sont
+    /// alors écrits).
+    #[test]
+    fn everything_at_once_fits() {
+        let mut bad = Vec::new();
+        let keep = std::env::var_os("KN_TOUT").map(std::path::PathBuf::from);
+        for en in [false, true] {
+            crate::i18n::force_english(en);
+            let lang = if en { "en" } else { "fr" };
+            let dir = keep.as_ref().map(|d| d.join(lang)).unwrap_or_default();
+            if keep.is_some() {
+                let _ = std::fs::create_dir_all(&dir);
+            }
+            if keep.is_some() && std::env::var_os("KN_TOUT_APP").is_some() {
+                run(&dir, lang);
+            } else {
+                // Les tailles visées, et les écrans les plus étroits que l'échelle permet (`ui_scale`).
+                let sizes = [("bureau", Layout::Desktop, 1280, 800), ("bureau-etroit", Layout::Desktop, 960, 600), ("deck", Layout::Handheld, 1280, 800), ("deck-etroit", Layout::Handheld, 1100, 825), ("salon", Layout::Tv, 1920, 1080), ("salon-etroit", Layout::Tv, 1700, 1275)];
+                for (prefix, layout, w, h) in sizes {
+                    let mut cv = Canvas::new();
+                    // Sans captures à garder, dessiné en tout petit : les mesures sont les mêmes, bien plus vite.
+                    let k = if keep.is_some() { 1.0 } else { 0.1 };
+                    cv.resize((w as f32 * k) as u32, (h as f32 * k) as u32, k);
+                    full_shots(en, layout, &mut cv, &demo_image(3), &dir, prefix);
+                }
+            }
+            crate::i18n::set_english(false);
+            for (name, defects) in ui::mesure::releves() {
+                bad.extend(defects.into_iter().map(|d| format!("{lang} {name} : {d}")));
+            }
+        }
+        assert!(bad.is_empty(), "{} défauts :\n{}", bad.len(), bad.join("\n"));
+    }
+
+    /// Réglages à la manette : la rubrique la plus longue (Image : PyroWave, HDR, batterie) défile avec le focus, jusqu'à
+    /// sa dernière ligne, jamais sous la légende ni sous l'en-tête ; remonter la ramène en haut.
+    #[test]
+    fn console_settings_follow_the_focus() {
+        for (layout, w, h) in [(Layout::Handheld, 1280, 800), (Layout::Handheld, 1100, 825), (Layout::Tv, 1920, 1080), (Layout::Tv, 1700, 1275)] {
+            for en in [false, true] {
+                crate::i18n::force_english(en);
+                let mut app = demo(en, layout);
+                app.machine.pyrowave = true;
+                app.screen_hdr = Some(crate::hdr::Luminance { max: 600.0, full_frame: 350.0, min: 0.005, sdr_white: 203.0 });
+                app.live.get_mut("a").unwrap().hdr = Some(crate::app::StationHdr::Available);
+                let host = app.store.host_mut("a").unwrap();
+                host.pyrowave = true;
+                host.settings.codec = "pyrowave".into();
+                let mut cv = Canvas::new();
+                cv.resize(w, h, 1.0);
+                app.open_host_section(Section::Picture, Screen::Home);
+                let last = *app.rows(Section::Picture).iter().rev().find(|r| r.enabled).map(|r| &r.setting).unwrap();
+                let mut seen_last = false;
+                app.hits = ui::draw(&app, &mut cv);
+                app.nav(Nav::Right);
+                for n in std::iter::repeat_n(Nav::Down, 30).chain(std::iter::repeat_n(Nav::Up, 30)) {
+                    app.nav(n);
+                    app.hits = ui::draw(&app, &mut cv);
+                    let (top, bottom) = (56.0 * ui::unit(layout), cv.h - 56.0 * ui::unit(layout));
+                    let r = app.hits.iter().find(|(t, _)| *t == app.focus).expect("le focus est à l'écran").1;
+                    assert!(r.y >= top && r.y + r.h <= bottom + 0.5, "{layout:?} {en} : {:?} caché ({r:?})", app.focus);
+                    seen_last |= app.focus == Target::Setting(last);
+                }
+                assert!(seen_last, "{layout:?} {en} : {last:?} atteinte");
+                assert!(app.scroll < 1.0, "{layout:?} {en} : revenue en haut ({})", app.scroll);
+            }
+        }
     }
 
     /// La rangée la plus large de l'accueil (docs/link-ui.md, « Principes ») : « Se connecter », les quatre profils
