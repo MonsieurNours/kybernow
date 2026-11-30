@@ -568,7 +568,7 @@ private struct VerifyAndAccount: View {
                 Text("Connexion à la Station…").font(Theme.sans(14)).foregroundStyle(Theme.muted)
             }
         } else if seen == nil {
-            Notice(kind: .danger, text: String(localized: "La Station ne répond pas à \(candidate.address):\(candidate.port). Vérifiez l'adresse, le port, et que l'ordinateur est allumé."))
+            Notice(kind: .danger, text: String(localized: "La Station ne répond pas à \(candidate.address):\(String(candidate.port)). Vérifiez l'adresse, le port, et que l'ordinateur est allumé."))
             Spacer()
             HStack { Spacer(); Button("Retour") { step = .find }.buttonStyle(GhostButton(height: 44)) }
         } else if verified {

@@ -294,7 +294,7 @@ struct HomeAccountCard: View {
             }
         }
         .padding(wide ? 16 : 12)
-        .frame(width: max(m.width * 2, wide ? 0 : 316), height: m.height, alignment: .leading)
+        .frame(width: max(m.width * 2, wide ? 372 : 316), height: m.height, alignment: .leading)
         .background(shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark))
         .background(shape.fill(Theme.accentFill.opacity(0.14)))
         .clipShape(shape)

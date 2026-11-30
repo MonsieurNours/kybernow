@@ -227,13 +227,17 @@ struct HomeScreen: View {
     /// symbole, que le symbole volant remplace jusqu'à l'arrivée.
     @State private var flying = false
 
-    private var brand: some View {
+    /// `name` : le nom à côté du symbole ; sans lui dans une fenêtre très
+    /// étroite (320 points), où il pousserait les boutons hors de l'écran.
+    private func brand(name: Bool) -> some View {
         HStack(spacing: wide ? 14 : 10) {
             Mark(size: markSize)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { markFrame = $0 }
-            Wordmark(size: wordSize)
-                .fixedSize()
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { wordFrame = $0 }
+            if name {
+                Wordmark(size: wordSize)
+                    .fixedSize()
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { wordFrame = $0 }
+            }
         }
         .opacity(flying ? 0 : 1)
     }
@@ -241,9 +245,9 @@ struct HomeScreen: View {
     // MARK: Barre du haut
 
     /// Le symbole et le nom ; à droite, l'ajout (QR code, +) et les réglages de l'app.
-    private var topBar: some View {
+    private func topBar(_ width: CGFloat) -> some View {
         HStack(spacing: 10) {
-            brand
+            brand(name: wide || width >= 360)
                 .layoutPriority(1)
             Spacer(minLength: 0)
             Group {
@@ -360,7 +364,7 @@ struct HomeScreen: View {
 
     private func compactLayout(_ size: CGSize) -> some View {
         VStack(spacing: 0) {
-            topBar
+            topBar(size.width)
                 .padding(.leading, 16).padding(.trailing, 16)
                 .frame(height: 44)
                 .zIndex(1)
@@ -389,7 +393,7 @@ struct HomeScreen: View {
     private func wideLayout(_ size: CGSize) -> some View {
         let margin: CGFloat = size.width >= 1000 ? 72 : 48
         return VStack(spacing: 0) {
-            topBar
+            topBar(size.width)
                 .frame(height: 48)
                 .padding(.top, 16)
                 .padding(.horizontal, margin)

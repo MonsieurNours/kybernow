@@ -533,7 +533,7 @@ class SessionModel: ObservableObject {
         case let .modeChanged(width, height, back):
             streamMode = (width, height, streamMode.refresh)
             modeLabel = SessionModel.modeLabel(width, height, streamMode.refresh)
-            var text = back ? String(localized: "L'ordinateur est revenu en \(width) × \(height)") : String(localized: "L'ordinateur est passé en \(width) × \(height)")
+            var text = back ? String(localized: "L'ordinateur est revenu en \(LinkFormat.dims(width, height))") : String(localized: "L'ordinateur est passé en \(LinkFormat.dims(width, height))")
             if let offer = modeRestoreOffer { text += restoreOfferHint(offer) }
             show(notice: text)
         case let .fallback(level, mbps):
@@ -543,13 +543,13 @@ class SessionModel: ObservableObject {
             fallbackNoteClose = close
             DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: close)
         case let .adapting(width, height):
-            if tellsAdaptation { show(notice: String(localized: "Adaptation de l'image à \(width) × \(height)…"), for: 3) }
+            if tellsAdaptation { show(notice: String(localized: "Adaptation de l'image à \(LinkFormat.dims(width, height))…"), for: 3) }
         case let .adapted(width, height):
-            if tellsAdaptation { show(notice: String(localized: "Image adaptée à \(width) × \(height)"), for: 4) }
+            if tellsAdaptation { show(notice: String(localized: "Image adaptée à \(LinkFormat.dims(width, height))"), for: 4) }
         case let .adaptFailed(message):
             if tellsAdaptation { show(notice: String(localized: "L'écran de l'ordinateur n'a pas pu être adapté : \(message)"), for: 6) }
         case let .restoreOffer(mode):
-            modeRestoreOffer = mode.map { String(localized: "Remettre \($0.width) × \($0.height)") }
+            modeRestoreOffer = mode.map { String(localized: "Remettre \(LinkFormat.dims($0.width, $0.height))") }
         case .stationRestarting:
             stationRestarting = true
         case let .hdrRefused(text):
@@ -560,7 +560,7 @@ class SessionModel: ObservableObject {
 
     /// « 2560 × 1440 · 120 Hz » : le mode de la session, dans les statistiques.
     static func modeLabel(_ width: Int, _ height: Int, _ refresh: Int) -> String {
-        "\(width) × \(height) · \(refresh) Hz"
+        "\(LinkFormat.dims(width, height)) · \(refresh) Hz"
     }
 
     /// Capsule en haut de l'image pendant quelques secondes. `opensShare`,

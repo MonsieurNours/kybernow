@@ -1964,16 +1964,16 @@ final class SessionController: NSObject, ObservableObject {
         case let .modeChanged(width, height, back):
             streamMode = (width, height, streamMode.refresh)
             modeLabel = "\(width) × \(height) · \(streamMode.refresh) Hz"
-            var text = back ? String(localized: "L'ordinateur est revenu en \(width) × \(height).") : String(localized: "L'ordinateur est passé en \(width) × \(height).")
+            var text = back ? String(localized: "L'ordinateur est revenu en \(LinkFormat.dims(width, height)).") : String(localized: "L'ordinateur est passé en \(LinkFormat.dims(width, height)).")
             if let offer = modeRestoreOffer { text += " " + String(localized: "« \(offer) » dans la barre.") }
             showHint(.notice(text), after: 0, for: 5)
         case let .fallback(level, mbps):
             showHint(.fallback(level == 1 ? String(localized: "L'image ne passait pas : débit ramené à \(mbps) Mbit/s pour cette session.") : String(localized: "L'image ne passait pas : 4:2:0 pour cette session.")), after: 0, for: 6)
         case let .adapting(width, height):
-            showHint(.notice(String(localized: "Adaptation de l'image à \(width) × \(height)…")), after: 0, for: 3)
+            showHint(.notice(String(localized: "Adaptation de l'image à \(LinkFormat.dims(width, height))…")), after: 0, for: 3)
         case let .adapted(width, height):
             requestedBeforeAdapt = nil
-            showHint(.notice(String(localized: "Image adaptée à \(width) × \(height).")), after: 0, for: 4)
+            showHint(.notice(String(localized: "Image adaptée à \(LinkFormat.dims(width, height)).")), after: 0, for: 4)
             // L'écran a pu changer encore pendant l'adaptation.
             checkScreenMode()
         case let .adaptFailed(message):
@@ -1982,7 +1982,7 @@ final class SessionController: NSObject, ObservableObject {
             requestedBeforeAdapt = nil
             showHint(.fallback(String(localized: "L'écran de l'ordinateur n'a pas pu être adapté : \(message)")), after: 0, for: 6)
         case let .restoreOffer(mode):
-            modeRestoreOffer = mode.map { String(localized: "Remettre \($0.width) × \($0.height)") }
+            modeRestoreOffer = mode.map { String(localized: "Remettre \(LinkFormat.dims($0.width, $0.height))") }
         case .stationRestarting:
             stationRestarting = true
         case let .hdrRefused(text):
@@ -2670,11 +2670,45 @@ final class SessionController: NSObject, ObservableObject {
         setBar(true)
     }
 
+    /// Démonstration : tout ce que la barre peut montrer à la fois (caméra, micro, enregistrement, écrans de
+    /// l'ordinateur, écran du Mac changé, définition à remettre) ; `recording` : l'enregistrement en cours.
+    /// `banner` : PyroWave en Wi-Fi (`pyrowave`) ou Auto sur un autre réseau (`network`), bandeau compris.
+    func demoEverything(recording active: Bool, banner: String? = nil, screens list: [KyberDisplay] = []) {
+        cameraOffered = true
+        micUI.set(true)
+        _ = micUI.changed(.on, computer: host.name)
+        refreshMic()
+        // Les textes du cœur, sans Station.
+        let texts = Locale.preferredLanguages.first?.hasPrefix("en") == true
+            ? #"{"record":"Record","pill":"Recording · {time}","stop":"Stop recording","on_computer":"On the computer","guest_pill":"Recording","guest_tooltip":"Matthieu is recording the session.","disabled":""}"#
+            : #"{"record":"Enregistrer","pill":"Enregistrement · {time}","stop":"Arrêter l'enregistrement","on_computer":"Sur l'ordinateur","guest_pill":"Enregistrement","guest_tooltip":"Matthieu enregistre la session.","disabled":""}"#
+        recording = RecordingState(json: #"{"available":true,"allowed":true,"active":\#(active),"elapsed":134,"texts":\#(texts)}"#)
+        guard !isVisitor else { return }
+        modeRestoreOffer = String(localized: "Remettre \(LinkFormat.dims(2560, 1440))")
+        screenOffer = ScreenMode(width: 3024, height: 1964, refresh: 120)
+        virtualDisplay = false
+        screens = list
+        if banner == "pyrowave" {
+            demoLink = .wifi
+            receivedCodec = .pyrowave
+            showPyroWaveBanner()
+        } else if banner == "network" {
+            showAutoNetworkBanner()
+        }
+    }
+
     /// Démonstration : la session d'un invité (sans Station), à l'étape demandée
     /// (`-demoGuest spectator|player|player_kbm`).
     func demoGuest(role: ShareRole) {
         demo("session")
         shareRole = role
+    }
+
+    /// Démonstration sans fenêtre : regarder un ordinateur du compte, sa barre ouverte (tests/session-bar).
+    func demoWatchHeadless(_ screens: [ShareWatchScreen]) {
+        guest = ShareFound(demoComputer: host.name, host: host.name, role: .spectator, watch: ShareWatch(demoScreens: screens))
+        shareImage = ShareImage.demo("1080p60", 1920, 1080, 60, follows: false)
+        demoHeadless()
     }
 
     /// Démonstration : regarder un ordinateur du compte, deux écrans dans « Écran ».

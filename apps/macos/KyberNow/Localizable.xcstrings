@@ -3233,34 +3233,34 @@
         }
       }
     },
-    "%lld × %lld · %@ · %lld i/s" : {
+    "%@ · %@ · %lld i/s" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld × %lld · %@ · %lld fps"
+            "value" : "%@ · %@ · %lld fps"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld × %lld · %@ · %lld i/s"
+            "value" : "%@ · %@ · %lld i/s"
           }
         }
       }
     },
-    "%lld × %lld · %@ · HDR · %lld i/s" : {
+    "%@ · %@ · HDR · %lld i/s" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld × %lld · %@ · HDR · %lld fps"
+            "value" : "%@ · %@ · HDR · %lld fps"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld × %lld · %@ · HDR · %lld i/s"
+            "value" : "%@ · %@ · HDR · %lld i/s"
           }
         }
       }
@@ -3553,18 +3553,18 @@
         }
       }
     },
-    "Adaptation de l'image à %lld × %lld…" : {
+    "Adaptation de l'image à %@…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fitting the picture to %lld × %lld…"
+            "value" : "Fitting the picture to %@…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adaptation de l'image à %lld × %lld…"
+            "value" : "Adaptation de l'image à %@…"
           }
         }
       }
@@ -3585,18 +3585,18 @@
         }
       }
     },
-    "Adapter à %lld × %lld" : {
+    "Adapter à %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fit to %lld × %lld"
+            "value" : "Fit to %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adapter à %lld × %lld"
+            "value" : "Adapter à %@"
           }
         }
       }
@@ -5905,18 +5905,18 @@
         }
       }
     },
-    "Image adaptée à %lld × %lld." : {
+    "Image adaptée à %@." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Picture fitted to %lld × %lld."
+            "value" : "Picture fitted to %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Image adaptée à %lld × %lld."
+            "value" : "Image adaptée à %@."
           }
         }
       }
@@ -6289,34 +6289,34 @@
         }
       }
     },
-    "L'ordinateur est passé en %lld × %lld." : {
+    "L'ordinateur est passé en %@." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The computer switched to %lld × %lld."
+            "value" : "The computer switched to %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'ordinateur est passé en %lld × %lld."
+            "value" : "L'ordinateur est passé en %@."
           }
         }
       }
     },
-    "L'ordinateur est revenu en %lld × %lld." : {
+    "L'ordinateur est revenu en %@." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The computer went back to %lld × %lld."
+            "value" : "The computer went back to %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'ordinateur est revenu en %lld × %lld."
+            "value" : "L'ordinateur est revenu en %@."
           }
         }
       }
@@ -6369,18 +6369,18 @@
         }
       }
     },
-    "L'écran a changé : adapter l'image à %lld × %lld ?" : {
+    "L'écran a changé : adapter l'image à %@ ?" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The screen changed: fit the picture to %lld × %lld?"
+            "value" : "The screen changed: fit the picture to %@?"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'écran a changé : adapter l'image à %lld × %lld ?"
+            "value" : "L'écran a changé : adapter l'image à %@ ?"
           }
         }
       }
@@ -6497,18 +6497,18 @@
         }
       }
     },
-    "La Station ne répond pas à %@:%u. Vérifiez l'adresse, le port, et que l'ordinateur est allumé." : {
+    "La Station ne répond pas à %@:%@. Vérifiez l'adresse, le port, et que l'ordinateur est allumé." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The Station at %@:%u is not responding. Check the address, the port, and that the computer is on."
+            "value" : "The Station at %@:%@ is not responding. Check the address, the port, and that the computer is on."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La Station ne répond pas à %@:%u. Vérifiez l'adresse, le port, et que l'ordinateur est allumé."
+            "value" : "La Station ne répond pas à %@:%@. Vérifiez l'adresse, le port, et que l'ordinateur est allumé."
           }
         }
       }
@@ -8961,18 +8961,18 @@
         }
       }
     },
-    "Remettre %lld × %lld" : {
+    "Remettre %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restore %lld × %lld"
+            "value" : "Restore %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remettre %lld × %lld"
+            "value" : "Remettre %@"
           }
         }
       }
@@ -11665,18 +11665,18 @@
         }
       }
     },
-    "Écran %lld · %lld × %lld" : {
+    "Écran %lld · %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Display %lld · %lld × %lld"
+            "value" : "Display %lld · %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Écran %lld · %lld × %lld"
+            "value" : "Écran %lld · %@"
           }
         }
       }

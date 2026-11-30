@@ -196,6 +196,20 @@ Une ligne : l'icône, le titre sur une ligne, l'état dessous (deux lignes au pl
 
 **Une seule ligne** : les boutons et les pastilles de l'Apple TV tiennent sur une ligne, plus petits au besoin ; jamais un mot coupé en deux.
 
+### Quand tout ne tient pas
+
+Les apps montrent de plus en plus d'actions à la fois (partage, prêt, enregistrement, caméra, micro, relais…). Partout, dans les deux langues : **un mot n'est jamais coupé en deux, rien ne sort de l'écran, rien ne passe par-dessus autre chose, et « Se déconnecter » (ou « Quitter le partage », « Rendre l'ordinateur ») reste atteignable.** Un texte rapetisse ou passe à la ligne entre deux mots avant d'être abrégé par « … ».
+
+| Où | Ce qui cède, dans l'ordre |
+|---|---|
+| Barre au pointeur (Windows, Linux, client web à la souris), « Plus » déjà plein | elle se serre par crans, sans rien perdre : la courbe des mesures ; le texte de la puce PyroWave et de « Enregistrement » (invité) ; celui des boutons pour partir ; le nom de l'ordinateur, raccourci ; le texte du profil et de « HDR » ; le temps de l'enregistrement et les écarts. Infobulles et libellés accessibles restent. Client web : puis elle passe à la ligne. Linux : elle rapetisse (jusqu'à 0,6) avec son menu ; les mesures sont entières, sinon la définition seule, sinon rien |
+| Barre du Mac, « Plus » déjà plein | les derniers textes se replient en icônes ; puis la barre défile |
+| Barre au toucher (iPhone, iPad) | la partie fixe n'est jamais tronquée : le relais, le prêt et l'enregistrement, puis le partage, passent dans la partie qui défile ; le bouton pour partir devient une icône en dernier |
+| Barre au toucher (Android, client web) | les réglages gardent au moins 160 points (Android) ; sinon les pastilles et le partage passent à la ligne, puis le bouton pour partir et la croix. Les avis sont sous la barre ; sur Android, « Remettre 2560 × 1440 » est dans la barre |
+| Tuiles d'un menu à la manette ou à la télécommande | le titre se resserre pour rester entier, le sous-titre passe sur deux lignes ; les tuiles baissent de hauteur plutôt que de sortir de l'écran ou de passer sous une aide |
+| Panneau (partage, prêt, statistiques) | il prend la hauteur de son contenu, bornée par l'écran, puis il défile (statistiques du Mac, qui laissent passer la souris : il rapetisse) ; sa croix reste à l'écran. Une demande d'emprunt ne couvre jamais un panneau ouvert |
+| Définitions | « 2560 × 1440 », sans séparateur de milliers, dans toutes les langues |
+
 ## HDR
 
 Contrat complet : [hdr.md](hdr.md). Le HDR n'est proposé que sur un appareil dont l'écran est HDR ; ailleurs, aucune trace (ni puce, ni réglage, ni ligne de barre).

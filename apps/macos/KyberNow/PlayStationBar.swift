@@ -70,6 +70,9 @@ private struct PlayStationBar: View {
             ViewThatFits(in: .horizontal) {
                 row(compact: false)
                 row(compact: true)
+                ForEach(BarFold<EmptyView>.levels, id: \.self) { row(compact: true).environment(\.barFold, $0) }
+                // Fenêtre minuscule : la barre défile, rien n'en sort.
+                ScrollView(.horizontal, showsIndicators: false) { row(compact: true).environment(\.barFold, BarFold<EmptyView>.last) }
             }
             .frame(height: 52)
             .glass(14, tint: 0.62)
@@ -77,6 +80,7 @@ private struct PlayStationBar: View {
                 Color.clear.preference(key: SessionBarRectKey.self, value: g.frame(in: SessionChrome.space))
             })
             .shadow(color: .black.opacity(0.55), radius: 25, y: 14)
+            .padding(.horizontal, 8)
 
             if session.padMode {
                 PadBanner(away: PSText.padAway, accept: "✕", back: "○", combo: "L1 R1 OPTIONS CREATE", comboLabel: PSText.padBack)
@@ -88,8 +92,10 @@ private struct PlayStationBar: View {
     private func row(compact: Bool) -> some View {
         HStack(spacing: 6) {
             Mark(size: 22, level: .lit)
-            Text(session.console.name).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                .padding(.leading, 6).padding(.trailing, 8)
+            BarFold(from: 2) {
+                Text(session.console.name).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    .padding(.leading, 6).padding(.trailing, 8)
+            }
             BarDivider()
             statsButton(compact: compact)
                 .overlay(ring(.stats))
@@ -230,7 +236,8 @@ private struct PlayStationStatsPanel: View {
     }
 
     private func line(_ text: String) -> some View {
-        Text(text).font(Theme.mono(12.5)).foregroundStyle(Theme.text2)
+        // « Mbit/s » jamais coupé à sa barre.
+        Text(text.replacingOccurrences(of: "/", with: "\u{2060}/\u{2060}")).font(Theme.mono(12.5)).foregroundStyle(Theme.text2)
             .contentTransition(.numericText())
             .fixedSize(horizontal: false, vertical: true)
     }

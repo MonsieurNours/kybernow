@@ -484,7 +484,7 @@ final class SessionController: SessionModel {
             }
             self.dismissPassage()
             self.startedAt = Date().addingTimeInterval(-42 * 60)
-            self.modeLabel = String(localized: "\(3840) × \(2160) à \(60) Hz")
+            self.modeLabel = String(localized: "\(LinkFormat.dims(3840, 2160)) à \(60) Hz")
             var stats = VideoStats()
             stats.latencyMs = 9.1
             stats.fps = 60
@@ -532,7 +532,7 @@ final class SessionController: SessionModel {
                 self.recording = RecordingState(json: Self.demoRecording(active: active))
                 if !self.isVisitor {
                     self.autoOtherNetwork = true
-                    self.modeRestoreOffer = String(localized: "Remettre \(2560) × \(1440)")
+                    self.modeRestoreOffer = String(localized: "Remettre \(LinkFormat.dims(2560, 1440))")
                 }
                 self.demoLateAudio = true
             }

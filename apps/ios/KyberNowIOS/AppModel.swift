@@ -177,6 +177,11 @@ final class AppModel: ObservableObject {
         let index = UserDefaults.standard.integer(forKey: "hostIndex")
         selected = list.indices.contains(index) ? list[index].id : list.first?.id
         if let host = selectedHost { demoPad(host) }
+        // `-demoWatch YES` : l'ordinateur choisi vient d'un compte qui a les deux droits ; `-screen watch` : le regarder.
+        if UserDefaults.standard.bool(forKey: "demoWatch"), var h = selectedHost {
+            h.account = AccountLink(key: "demo", relay: Relay.defaultServer, station: "demo")
+            store.update(h)
+        }
         if let state = UserDefaults.standard.string(forKey: "demoBorrowed") {
             borrowed.loadDemo(state)
             if UserDefaults.standard.bool(forKey: "demoBorrowedSelected") { selected = borrowed.computers.first?.id }
@@ -212,6 +217,7 @@ final class AppModel: ObservableObject {
             launched = true
             let target = LendTarget(host: "192.168.1.30", port: 37462, fingerprint: nil)
             openBorrowSession(BorrowSource(target: target, credentials: .code("482915"), name: "Camille", hostHint: "Matthieu"))
+        case "watch": if let id = selectedHost?.id { watch(id) }
         case "invite":
             if let invite = Lend.parseInvite("kybernow://borrow?host=192.168.1.30&port=37462&fp=sha256:ab12&login=camille") { sheet = .invite(invite) }
         case "app": sheet = .appSettings

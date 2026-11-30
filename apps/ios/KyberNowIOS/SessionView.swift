@@ -144,7 +144,7 @@ struct SessionView: View {
                     }
                     Spacer()
                 }
-                .padding(.top, 8).padding(.leading, 12)
+                .padding(.top, size.width >= 600 ? 8 : 34).padding(.leading, 12)
                 .allowsHitTesting(false)
             }
             // Pupitre : l'image est sur l'écran externe, l'appareil est le pavé.
@@ -234,6 +234,8 @@ struct SessionView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else if streaming {
                 Tab(session: session, share: session.share, lend: session.lend)
+                    // Le voyant de la caméra garde sa place à gauche (fenêtre étroite : il est dessous).
+                    .padding(.horizontal, session.cameraState == .sending && size.width >= 600 ? 92 : 8)
                     .frame(maxHeight: .infinity, alignment: .top)
                     .transition(.opacity)
             }
@@ -594,7 +596,24 @@ private struct Tab: View {
     @ObservedObject var share: ShareHostModel
     @ObservedObject var lend: LendHostModel
 
+    /// Ce que la languette écrit, du plus long au plus court.
+    private enum Length: Int, CaseIterable {
+        /// Tout (« Enregistrement · 02:14 », « Par le relais », « 2 invités »).
+        case full
+        /// Le temps seul, le relais et les pastilles en icônes et en nombres.
+        case short
+
+        var isFull: Bool { self == .full }
+    }
+
     var body: some View {
+        // Petit iPhone, fenêtre étroite : des icônes et des nombres, rien ne sort de l'écran.
+        ViewThatFits(in: .horizontal) {
+            ForEach(Length.allCases, id: \.self) { content($0) }
+        }
+    }
+
+    private func content(_ length: Length) -> some View {
         let count = session.isVisitor ? 0 : share.guests.count
         let requests = session.isVisitor ? 0 : share.requests.count
         // Les demandes d'emprunt (ordinateur utilisé) : leur pastille rouvre le panneau du prêt.
@@ -602,11 +621,11 @@ private struct Tab: View {
         let relay = session.path.viaRelay
         let recording = session.recordingActive
         let mic = session.micSending
-        HStack(spacing: 0) {
+        return HStack(spacing: 0) {
             // L'enregistrement en cours : la pastille rouge, toujours visible
             // (« Enregistrement · 02:14 » ; un invité : « Enregistrement »).
             if recording, let state = session.recording {
-                RecordingTabPill(state: state, guest: session.isGuest)
+                RecordingTabPill(state: state, guest: session.isGuest, length: length.isFull ? .full : session.isGuest ? .dot : .clock)
                     .padding(.horizontal, 4)
                     .frame(minHeight: 26)
             }
@@ -620,64 +639,36 @@ private struct Tab: View {
             if relay {
                 HStack(spacing: 5) {
                     Icon("globe-hemisphere-west", size: 12, bold: true).foregroundStyle(Theme.accentLight)
-                    Text(LinkText.viaRelay).font(Theme.sans(11.5, .semibold)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
+                    if length.isFull {
+                        Text(LinkText.viaRelay).font(Theme.sans(11.5, .semibold)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
+                    }
                 }
                 .padding(.horizontal, 8)
                 .frame(minHeight: 26)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(LinkText.viaRelay))
             }
             if requests > 0 {
                 Button { session.shareSheet = true } label: {
-                    Text(ShareText.requestCount(requests))
-                        .font(Theme.sans(11.5, .semibold))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 8)
-                        .frame(height: 20)
-                        .background(Capsule().fill(Theme.accentFill))
-                        .frame(minWidth: 44, minHeight: 26)
-                        .contentShape(Rectangle())
+                    badge(length.isFull ? nil : "share-network", length.isFull ? ShareText.requestCount(requests) : "\(requests)", strong: true)
                 }
                 .accessibilityLabel(Text(verbatim: ShareText.share + ", " + ShareText.requestCount(requests)))
             }
             if lendRequests > 0 {
                 Button { session.lendSheet = true } label: {
-                    HStack(spacing: 4) {
-                        Icon("key", size: 11, bold: true)
-                        Text(ShareText.requestCount(lendRequests))
-                    }
-                    .font(Theme.sans(11.5, .semibold))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 8)
-                    .frame(height: 20)
-                    .background(Capsule().fill(Theme.accentFill))
-                    .frame(minWidth: 44, minHeight: 26)
-                    .contentShape(Rectangle())
+                    badge("key", length.isFull ? ShareText.requestCount(lendRequests) : "\(lendRequests)", strong: true)
                 }
                 .accessibilityLabel(Text(verbatim: LendText.lend + ", " + ShareText.requestCount(lendRequests)))
             }
             if count > 0 {
                 Button { session.shareSheet = true } label: {
-                    Text(ShareText.guestCount(count))
-                        .font(Theme.sans(11.5, .semibold))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 8)
-                        .frame(height: 20)
-                        .background(Capsule().fill(Theme.accentFill.opacity(0.28)))
-                        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.6)))
-                        .frame(minWidth: 44, minHeight: 26)
-                        .contentShape(Rectangle())
+                    badge(length.isFull ? nil : "user", length.isFull ? ShareText.guestCount(count) : "\(count)", strong: false)
                 }
                 .accessibilityLabel(Text(verbatim: ShareText.share + ", " + ShareText.guestCount(count)))
             }
             Button { session.setBar(true) } label: {
                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
-                    .frame(width: 88, height: 26)
+                    .frame(width: length.isFull ? 88 : 52, height: 26)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(Text("Afficher la barre de session"))
@@ -687,18 +678,76 @@ private struct Tab: View {
         .background(UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14).fill(Theme.background.opacity(0.5)))
         .environment(\.colorScheme, .dark)
     }
+
+    /// Une pastille : « 2 demandes » (pleine), « 2 invités » (claire).
+    private func badge(_ icon: String?, _ text: String, strong: Bool) -> some View {
+        HStack(spacing: 4) {
+            if let icon { Icon(icon, size: 11, bold: true) }
+            Text(verbatim: text)
+        }
+        .font(Theme.sans(11.5, .semibold))
+        .foregroundStyle(Theme.text)
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 8)
+        .frame(height: 20)
+        .background(Capsule().fill(Theme.accentFill.opacity(strong ? 1 : 0.28)))
+        .overlay { if !strong { Capsule().strokeBorder(Theme.accent.opacity(0.6)) } }
+        .frame(minWidth: 44, minHeight: 26)
+        .contentShape(Rectangle())
+    }
 }
 
-/// La barre : une ligne, tout au pouce, 44 pt par cible.
+/// La barre : une ligne, tout au pouce, 44 pt par cible. Ce qui défile à
+/// gauche, ce qui ne défile pas à droite, à sa taille : jamais tronqué ni l'un
+/// sur l'autre. Quand la place manque (petit iPhone, iPad en portrait, fenêtre
+/// étroite), la partie fixe rend de la place à celle qui défile (`Tightness`).
 struct SessionBar: View {
     @ObservedObject var session: SessionController
 
+    /// Ce que la partie fixe de la barre garde, du plus large au plus étroit.
+    private enum Tightness: Int, CaseIterable, Comparable {
+        /// Tout, avec ses libellés ; sur iPad, le nom de l'ordinateur en tête.
+        case none
+        /// « Par le relais », « Prêter l'ordinateur… » et « Enregistrer »
+        /// défilent ; « Se déconnecter » d'un ami : l'icône seule.
+        case some
+        /// L'enregistrement en cours : sa pastille seule (« Arrêter
+        /// l'enregistrement » défile) ; un invité : le rond rouge.
+        case more
+        /// « Partager » et ses pastilles défilent ; partir : l'icône seule.
+        case most
+
+        static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+
+        /// La largeur que ce cran laisse au moins à ce qui défile.
+        var scrollWidth: CGFloat {
+            switch self {
+            case .none: DeviceDisplay.isPad ? 440 : 280
+            case .some: 240
+            case .more: 180
+            case .most: 100
+            }
+        }
+    }
+
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Tightness.allCases, id: \.self) { row($0) }
+        }
+        .frame(height: 56)
+        .glass(16, tint: 0.55)
+        .overlay(alignment: .bottom) {
+            if session.padMode { PadModeNote() }
+        }
+    }
+
+    private func row(_ tightness: Tightness) -> some View {
         HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     Mark(size: 20, level: .lit).padding(.leading, 6)
-                    if DeviceDisplay.isPad {
+                    if DeviceDisplay.isPad, tightness == .none {
                         Text(session.title).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text).padding(.horizontal, 6)
                         separator
                     }
@@ -710,6 +759,15 @@ struct SessionBar: View {
                     // PyroWave en Wi-Fi ou par le relais : la puce ambre, qui ouvre les statistiques.
                     if let chip = session.pyrowaveChip { pyrowaveChip(chip) }
                     separator
+                    // Ce que la partie fixe, trop étroite, laisse défiler.
+                    if tightness >= .some {
+                        relayItem
+                        if !session.isVisitor {
+                            if tightness >= .most { ShareBarItem(session: session, share: session.share) }
+                            LendBarItem(session: session, lend: session.lend)
+                            if !session.recordingActive || tightness >= .more { recordingItem }
+                        }
+                    }
                     if session.isBorrower {
                         // Un ami : ni profil de la Station, ni presse-papiers ; le HDR, comme un hôte.
                     } else if session.isGuest {
@@ -736,38 +794,49 @@ struct SessionBar: View {
                     // La manette à l'écran : pour un invité, seulement quand il joue.
                     if !session.isGuest || session.shareRole.pads { padButton }
                 }
-                .padding(.leading, 6)
+                .padding(.horizontal, 6)
             }
-            // La partie qui ne défile pas, toujours visible : « Partager » et sa
-            // pastille « 2 invités » (hôte), masquer la barre, se déconnecter.
-            HStack(spacing: 4) {
-                separator
-                // « Par le relais » : la session passe par lui, hors de chez soi.
-                if session.path.viaRelay { item("globe-hemisphere-west", LinkText.viaRelay) }
-                // Un invité : « Enregistrement » pendant que l'hôte enregistre, sans action.
-                if session.isGuest, session.recordingActive, let state = session.recording {
-                    RecordingTabPill(state: state, guest: true).frame(minHeight: 44).padding(.horizontal, 4)
-                }
-                if !session.isVisitor {
-                    LendBarItem(session: session, lend: session.lend)
-                    // « Enregistrer », après « Prêter l'ordinateur… » ; seulement face à une Station qui enregistre.
-                    if session.recordingShown, let state = session.recording {
-                        RecordingBarItem(session: session, state: state)
-                    }
-                    ShareBarItem(session: session, share: session.share)
-                }
-                hideAndExit
-            }
-            .padding(.horizontal, 6)
+            .frame(minWidth: tightness.scrollWidth, idealWidth: tightness.scrollWidth, maxWidth: .infinity)
+            fixedPart(tightness)
+                // À sa taille : jamais un libellé tronqué ni un bouton sur l'autre.
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 6)
         }
-        .frame(height: 56)
-        .glass(16, tint: 0.55)
-        .overlay(alignment: .bottom) {
-            if session.padMode {
-                Text("Pendant la barre, la manette pilote KyberNow Link ; le jeu ne reçoit rien.")
-                    .font(Theme.sans(12)).foregroundStyle(Theme.muted)
-                    .offset(y: 28)
+    }
+
+    /// La partie qui ne défile pas, toujours visible : « Partager » et sa
+    /// pastille « 2 invités » (hôte), masquer la barre, se déconnecter.
+    private func fixedPart(_ tightness: Tightness) -> some View {
+        HStack(spacing: 4) {
+            separator
+            // « Par le relais » : la session passe par lui, hors de chez soi.
+            if tightness == .none { relayItem }
+            // Un invité : « Enregistrement » pendant que l'hôte enregistre, sans action.
+            if session.isGuest, session.recordingActive, let state = session.recording {
+                RecordingTabPill(state: state, guest: true, length: tightness >= .more ? .dot : .full)
+                    .frame(minHeight: 44).padding(.horizontal, 4)
             }
+            if !session.isVisitor {
+                if tightness == .none { LendBarItem(session: session, lend: session.lend) }
+                // « Enregistrer », après « Prêter l'ordinateur… » ; seulement face à une Station qui enregistre.
+                if tightness == .none || (session.recordingActive && tightness == .some) {
+                    recordingItem
+                } else if session.recordingActive, let state = session.recording {
+                    RecordingTabPill(state: state, guest: false, length: .clock).frame(minHeight: 44).padding(.horizontal, 4)
+                }
+                if tightness < .most { ShareBarItem(session: session, share: session.share) }
+            }
+            hideAndExit(tightness)
+        }
+    }
+
+    @ViewBuilder private var relayItem: some View {
+        if session.path.viaRelay { item("globe-hemisphere-west", LinkText.viaRelay) }
+    }
+
+    @ViewBuilder private var recordingItem: some View {
+        if session.recordingShown, let state = session.recording {
+            RecordingBarItem(session: session, state: state)
         }
     }
 
@@ -963,7 +1032,7 @@ struct SessionBar: View {
         if session.canPickScreen, !session.isVisitor {
             Menu {
                 ForEach(session.screens, id: \.id) { d in
-                    Button("\(d.width) × \(d.height)") { session.showScreen(d.id) }
+                    Button(LinkFormat.dims(d.width, d.height)) { session.showScreen(d.id) }
                 }
             } label: {
                 item("monitor", String(localized: "Écran"))
@@ -998,7 +1067,7 @@ struct SessionBar: View {
         .accessibilityAddTraits(session.screenPad ? .isSelected : [])
     }
 
-    @ViewBuilder private var hideAndExit: some View {
+    @ViewBuilder private func hideAndExit(_ tightness: Tightness) -> some View {
         Button { session.setBar(false) } label: {
             Image(systemName: "chevron.up").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text2).frame(width: 40, height: 44)
         }
@@ -1010,10 +1079,10 @@ struct SessionBar: View {
                 HStack(spacing: 8) {
                     Icon("power", size: 18)
                     // Sur iPhone, l'icône seule (comme pour sa propre session) : la barre reste étroite.
-                    if DeviceDisplay.isPad { Text(LendText.disconnect).font(Theme.sans(13, .semibold)).lineLimit(1).fixedSize() }
+                    if DeviceDisplay.isPad, tightness == .none { Text(LendText.disconnect).font(Theme.sans(13, .semibold)).lineLimit(1).fixedSize() }
                 }
                 .foregroundStyle(Theme.text2)
-                .padding(.horizontal, DeviceDisplay.isPad ? 12 : 0)
+                .padding(.horizontal, DeviceDisplay.isPad && tightness == .none ? 12 : 0)
                 .frame(minWidth: 44, minHeight: 44)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.14)))
@@ -1022,10 +1091,10 @@ struct SessionBar: View {
             Button { session.askGiveBack() } label: {
                 HStack(spacing: 8) {
                     Icon("key", size: 18)
-                    Text(LendText.giveBack).font(Theme.sans(13, .semibold)).lineLimit(1).fixedSize()
+                    if tightness < .most { Text(LendText.giveBack).font(Theme.sans(13, .semibold)).lineLimit(1).fixedSize() }
                 }
                 .foregroundStyle(Theme.dangerText)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, tightness < .most ? 12 : 0)
                 .frame(minWidth: 44, minHeight: 44)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Theme.danger.opacity(0.14)))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.danger.opacity(0.4)))
@@ -1036,10 +1105,10 @@ struct SessionBar: View {
                 HStack(spacing: 8) {
                     Icon("power", size: 18)
                     // Un invité quitte le partage ; il n'éteint rien chez l'hôte.
-                    if session.isGuest { Text(session.leaveLabel).font(Theme.sans(13, .semibold)).lineLimit(1).fixedSize() }
+                    if session.isGuest, tightness < .most { Text(session.leaveLabel).font(Theme.sans(13, .semibold)).lineLimit(1).fixedSize() }
                 }
                 .foregroundStyle(Theme.dangerText)
-                .padding(.horizontal, session.isGuest ? 12 : 0)
+                .padding(.horizontal, session.isGuest && tightness < .most ? 12 : 0)
                 .frame(minWidth: 44, minHeight: 44)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Theme.danger.opacity(0.14)))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.danger.opacity(0.4)))
@@ -1076,6 +1145,18 @@ struct SessionBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: "\(text). \(PyroWaveText.bannerBody)"))
+    }
+}
+
+/// Sous la barre pilotée par la manette : le jeu ne reçoit rien.
+struct PadModeNote: View {
+    var body: some View {
+        Text("Pendant la barre, la manette pilote KyberNow Link ; le jeu ne reçoit rien.")
+            .font(Theme.sans(12)).foregroundStyle(Theme.muted)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            // Sous la barre, sur une ligne comme sur deux (fenêtre étroite).
+            .alignmentGuide(.bottom) { $0[.top] - 12 }
     }
 }
 
@@ -1139,22 +1220,35 @@ struct RecordingPill: View {
 /// La pastille en haut de l'image, sans action : le temps chaque seconde
 /// (hôte), ou « Enregistrement » seul (invité, « {nom} enregistre la session. »).
 private struct RecordingTabPill: View {
+    /// Ce qu'elle dit : tout, le temps seul, ou le rond seul (peu de place).
+    enum Length { case full, clock, dot }
+
     let state: RecordingState
     let guest: Bool
+    var length = Length.full
 
     var body: some View {
         if guest {
-            RecordingPill(text: state.texts.guestPill)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: state.texts.guestPill))
+            pill(state.texts.guestPill, short: nil)
                 .accessibilityHint(Text(verbatim: state.texts.guestTooltip))
         } else {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                RecordingPill(text: state.label(at: context.date))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: state.label(at: context.date)))
+                pill(state.label(at: context.date), short: state.clock(at: context.date))
             }
         }
+    }
+
+    /// `short` : le temps seul (l'hôte).
+    @ViewBuilder private func pill(_ text: String, short: String?) -> some View {
+        Group {
+            switch length {
+            case .full: RecordingPill(text: text)
+            case .clock: RecordingPill(text: short ?? text)
+            case .dot: RecordingDot(size: 10)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: text))
     }
 }
 
@@ -1370,23 +1464,34 @@ struct StateCapsule<Actions: View>: View {
     @ViewBuilder var actions: () -> Actions
 
     var body: some View {
-        HStack(spacing: 12) {
-            if neon {
-                Mark(size: 24, level: .lit)
-            } else if let icon {
-                Icon(icon, size: 20).foregroundStyle(tint)
+        // Fenêtre étroite (iPad en vue partagée) : les boutons passent sous le texte.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                message
+                actions()
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text)
-                if let detail { Text(detail).font(Theme.sans(12.5)).foregroundStyle(Theme.muted) }
+            VStack(alignment: .trailing, spacing: 8) {
+                HStack(spacing: 12) { message }
+                HStack(spacing: 12) { actions() }
             }
-            Spacer(minLength: 0)
-            actions()
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .glass(16, tint: 0.55)
         .transition(.opacity.combined(with: .offset(y: -10)))
+    }
+
+    @ViewBuilder private var message: some View {
+        if neon {
+            Mark(size: 24, level: .lit)
+        } else if let icon {
+            Icon(icon, size: 20).foregroundStyle(tint)
+        }
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text)
+            if let detail { Text(detail).font(Theme.sans(12.5)).foregroundStyle(Theme.muted) }
+        }
+        .frame(minWidth: 110, idealWidth: 110, maxWidth: .infinity, alignment: .leading)
     }
 }
 

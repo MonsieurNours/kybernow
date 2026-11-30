@@ -727,6 +727,11 @@ final class SessionController: SessionModel {
             }
             // `-demoStrained YES` : le bandeau du réseau qui sature à la place de celui du début.
             if pyrowave != nil { self.showPyroWaveBanner(strained: UserDefaults.standard.bool(forKey: "demoStrained")) }
+            self.demoEverything()
+            // `-demoStats YES` : les statistiques ouvertes.
+            if UserDefaults.standard.bool(forKey: "demoStats") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.statsSheet = true }
+            }
             if what == .bar { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.setBar(true) } }
             if UserDefaults.standard.bool(forKey: "demoKeyboard") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.toggleKeyboard() }
@@ -790,6 +795,35 @@ final class SessionController: SessionModel {
                 }
             }
         }
+    }
+
+    /// `-demoMenu all` (avec `-screen bar`, ou un invité, un emprunt) : tout ce que la barre peut montrer à
+    /// la fois (caméra, micro, stylet, enregistrement, écrans de l'ordinateur, Auto sur un autre réseau,
+    /// définition à remettre) ; `recording` : l'enregistrement en cours ; `restored` : en plus, l'avis de
+    /// la définition à remettre.
+    private func demoEverything() {
+        guard let all = UserDefaults.standard.string(forKey: "demoMenu") else { return }
+        let english = Locale.preferredLanguages.first?.hasPrefix("en") == true
+        cameraOffered = true
+        cameraState = .sending
+        micUI.set(true)
+        _ = micUI.changed(.on, computer: host.name)
+        refreshMic()
+        var stylus = PenView()
+        stylus.shown = true
+        stylus.title = english ? "Pen" : "Stylet"
+        stylus.label = english ? "Pressure" : "Pression"
+        pen = stylus
+        // Les textes du cœur, sans Station.
+        let texts = english
+            ? #"{"record":"Record","pill":"Recording · {time}","stop":"Stop recording","on_computer":"On the computer","guest_pill":"Recording","guest_tooltip":"Matthieu is recording the session.","disabled":""}"#
+            : #"{"record":"Enregistrer","pill":"Enregistrement · {time}","stop":"Arrêter l'enregistrement","on_computer":"Sur l'ordinateur","guest_pill":"Enregistrement","guest_tooltip":"Matthieu enregistre la session.","disabled":""}"#
+        recording = RecordingState(json: #"{"available":true,"allowed":true,"active":\#(all == "recording"),"elapsed":134,"texts":\#(texts)}"#)
+        guard !isVisitor else { return }
+        autoOtherNetwork = true
+        modeRestoreOffer = String(localized: "Remettre \(LinkFormat.dims(2560, 1440))")
+        virtualDisplay = false
+        if all == "restored" { show(notice: String(localized: "L'ordinateur est passé en \(LinkFormat.dims(3840, 2160))")) }
     }
 
     /// Démonstration : la session d'un invité (sans Station), au rôle demandé.

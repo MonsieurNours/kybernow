@@ -213,8 +213,8 @@ struct StatsPanel: View {
             row(LinkText.path, route.label)
             row(String(localized: "Réseau"), s.rttMs.map { String(localized: "aller-retour \(Moment.ms($0))") } ?? String(localized: "aller-retour —"))
             row(String(localized: "Image"), (screens > 1 ? String(localized: "\(screens) écrans") + " · " : "")
-                + (hdr ? String(localized: "\(s.width) × \(s.height) · \(s.format) · HDR · \(Int(s.fps.rounded())) i/s")
-                       : String(localized: "\(s.width) × \(s.height) · \(s.format) · \(Int(s.fps.rounded())) i/s")))
+                + (hdr ? String(localized: "\(LinkFormat.dims(s.width, s.height)) · \(s.format) · HDR · \(Int(s.fps.rounded())) i/s")
+                       : String(localized: "\(LinkFormat.dims(s.width, s.height)) · \(s.format) · \(Int(s.fps.rounded())) i/s")))
             if pyrowave {
                 let lost = Double(history.reduce(0) { $0 + $1.lostFrames })
                 let shown = history.reduce(0) { $0 + $1.fps }

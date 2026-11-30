@@ -17,12 +17,20 @@ struct SessionStatsView: View {
     var body: some View {
         Group {
             if DeviceDisplay.isPad {
-                panel
+                // Une fenêtre basse : le panneau défile.
+                ViewThatFits(in: .vertical) {
+                    panel
+                    ScrollView { panel }
+                }
             } else {
                 sheet
             }
         }
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        // La largeur donnée, jamais celle du contenu : un contenu d'un dixième de point
+        // trop large l'élargissait, la mise en page recommençait sans fin et l'app se
+        // figeait (grand iPhone en paysage, PyroWave).
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width.rounded(.down) }) { width = $0 }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Statistiques"))
@@ -175,6 +183,9 @@ struct SessionStatsView: View {
 
     // MARK: - iPhone : feuille compacte
 
+    /// À partir de cette largeur, la feuille met les courbes, le trajet et les tuiles côte à côte.
+    private static let threeColumns: CGFloat = 780
+
     private var sheet: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -182,7 +193,16 @@ struct SessionStatsView: View {
                 loweredLine
                 if stats == nil {
                     waiting
-                } else if width >= 640 {
+                } else if width >= 560, width < Self.threeColumns {
+                    // Petit iPhone en paysage : deux colonnes, rien de tronqué ; la feuille défile.
+                    HStack(alignment: .top, spacing: 18) {
+                        sheetCurves.frame(width: (width - 40 - 18) / 2)
+                        VStack(alignment: .leading, spacing: 14) {
+                            StatsStackedBar(stages: stages)
+                            sheetTiles
+                        }
+                    }
+                } else if width >= Self.threeColumns {
                     HStack(alignment: .top, spacing: 18) {
                         sheetCurves.frame(width: (width - 40 - 36) * 0.42)
                         StatsStackedBar(stages: stages).frame(maxWidth: .infinity)
@@ -197,6 +217,7 @@ struct SessionStatsView: View {
             .padding(.horizontal, 20)
             .padding(.top, 14)
             .padding(.bottom, 18)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
     }
@@ -215,7 +236,7 @@ struct SessionStatsView: View {
                     .minimumScaleFactor(0.8)
             }
             Spacer(minLength: 8)
-            if let coverage, width >= 640 {
+            if let coverage, width >= Self.threeColumns {
                 Text(verbatim: coverage).font(Theme.mono(10.5)).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Button {
@@ -273,7 +294,7 @@ struct SessionStatsView: View {
         }
         return VStack(alignment: .leading, spacing: 10) {
             StatsTileGrid(tiles: tiles, columns: 2, size: 15)
-            if let coverage, width < 640 {
+            if let coverage, width < Self.threeColumns {
                 Text(verbatim: coverage).font(Theme.mono(10.5)).foregroundStyle(Theme.muted)
             }
         }
@@ -299,12 +320,12 @@ struct SessionStatsView: View {
                 StatsCascade(stages: stages, budget: budget, fps: stats?.fps ?? 60)
                 if width >= 560 {
                     HStack(alignment: .top, spacing: 20) {
-                        panelCurves.frame(width: (width - 44 - 20) * 0.56)
+                        panelCurves.frame(width: (width - 44 - 20) / 2)
                         StatsTileGrid(tiles: panelTiles, columns: 2, size: 16)
                     }
                 } else {
                     panelCurves
-                    StatsTileGrid(tiles: panelTiles, columns: 3, size: 15)
+                    StatsTileGrid(tiles: panelTiles, columns: width < 440 ? 2 : 3, size: 15)
                 }
             }
         }
@@ -327,8 +348,7 @@ struct SessionStatsView: View {
             Text(verbatim: ([coverage].compactMap { $0 } + [String(localized: "depuis \(LinkFormat.duration(Date().timeIntervalSince(session.startedAt)))")]).joined(separator: " · "))
                 .font(Theme.mono(10.5))
                 .foregroundStyle(Theme.ghost)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
         }
         // La croix du panneau est posée par SessionView, en haut à droite.
         .padding(.trailing, 40)
@@ -448,13 +468,21 @@ private struct StatsCascade: View {
         let scale = max(total, budget) * 1.06
         let starts = stages.indices.map { i in stages[..<i].compactMap(\.ms).reduce(0, +) }
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                StatsLabel(text: String(localized: "Trajet d'une image · médianes de la seconde"))
-                Spacer(minLength: 8)
-                StatsLabel(text: String(localized: "pointillé : une image à \(Int(fps.rounded())) i/s"), color: Theme.ghost)
+            let title = StatsLabel(text: String(localized: "Trajet d'une image · médianes de la seconde"), lines: 2)
+            let dotted = StatsLabel(text: String(localized: "pointillé : une image à \(Int(fps.rounded())) i/s"), color: Theme.ghost)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    title
+                    Spacer(minLength: 8)
+                    dotted
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    title
+                    dotted
+                }
             }
             GeometryReader { g in
-                let nameWidth = min(96, g.size.width * 0.22)
+                let nameWidth = min(96, max(64, g.size.width * 0.22))
                 let left = nameWidth + 10
                 let barWidth = max(1, g.size.width - left - Self.valueWidth - 8)
                 ZStack(alignment: .topLeading) {
@@ -522,6 +550,7 @@ private struct StatsCascade: View {
                 Text("L'ordinateur n'envoie pas encore le détail de ses étapes.")
                     .font(Theme.sans(11))
                     .foregroundStyle(Theme.faint)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -559,6 +588,7 @@ private struct StatsCurve: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .contentTransition(.numericText())
+                    .layoutPriority(1)
             }
             Canvas { ctx, size in
                 let marked = marks.contains { $0 > 0 }
@@ -690,7 +720,7 @@ private struct StatsTileGrid: View {
                     .font(Theme.mono(size))
                     .foregroundStyle(t.warn ? Theme.warnText : Theme.text)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.5)
                     .contentTransition(.numericText())
             }
         }
@@ -703,13 +733,14 @@ private struct StatsTileGrid: View {
 private struct StatsLabel: View {
     let text: String
     var color: Color = Theme.faint
+    var lines = 1
 
     var body: some View {
         Text(text.uppercased())
             .font(Theme.mono(9.5))
             .tracking(0.8)
             .foregroundStyle(color)
-            .lineLimit(1)
+            .lineLimit(lines)
             .minimumScaleFactor(0.8)
     }
 }

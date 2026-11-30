@@ -196,6 +196,20 @@ A row: the icon, the title on one line, its state below (two lines at most), the
 
 **One line only**: buttons and chips on Apple TV fit on one line, smaller if needed; never a word cut in two.
 
+### When not everything fits
+
+Apps show more and more actions at once (sharing, lending, recording, camera, microphone, relay…). Everywhere, in both languages: **a word is never cut in two, nothing leaves the screen, nothing overlaps anything else, and “Disconnect” (or “Leave”, “Give back the computer”) stays reachable.** A text gets smaller or wraps between two words before it is shortened with “…”.
+
+| Where | What gives way, in order |
+|---|---|
+| Pointer bar (Windows, Linux, web client with a mouse), “More” already full | it tightens step by step, losing nothing: the figures' curve; the text of the PyroWave chip and of “Recording” (guest); that of the buttons to leave; the computer's name, shortened; the text of the profile and of “HDR”; the recording time and the gaps. Tooltips and accessible labels stay. Web client: then it wraps. Linux: it shrinks (down to 0.6) with its menu; the figures are whole, else the resolution alone, else nothing |
+| Mac bar, “More” already full | the last texts fold into icons; then the bar scrolls |
+| Touch bar (iPhone, iPad) | the fixed part is never truncated: the relay, lending and recording, then sharing, move to the part that scrolls; the button to leave becomes an icon last |
+| Touch bar (Android, web client) | the settings keep at least 160 points (Android); otherwise the chips and sharing wrap, then the button to leave and the cross. Notices are below the bar; on Android, “Restore 2560 × 1440” is in the bar |
+| Tiles of a controller or remote menu | the title tightens to stay whole, the subtitle takes two lines; tiles get shorter rather than leaving the screen or going under a help line |
+| Panel (sharing, lending, statistics) | it takes the height of its content, bounded by the screen, then scrolls (Mac statistics, which let the mouse through: it shrinks); its cross stays on screen. A borrowing request never covers an open panel |
+| Resolutions | “2560 × 1440”, with no thousands separator, in every language |
+
 ## HDR
 
 Full contract: [hdr.en.md](hdr.en.md). HDR is only offered on a device whose screen is HDR; elsewhere, no trace of it (no chip, no setting, no bar item).

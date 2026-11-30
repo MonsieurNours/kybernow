@@ -143,14 +143,14 @@ struct SessionChrome: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 92)
             if streaming, session.statsPanel {
-                StatsPanel(stats: session.stats, history: session.statsHistory, audio: session.audioStats,
-                           sessionLosses: session.sessionLosses, close: session.toggleStatsPanel, screens: session.screenCount,
-                           route: session.path, hdr: session.hdrStreaming,
-                           pyrowave: session.receivedCodec == .pyrowave, lowered: session.lowered,
-                           camera: session.cameraStatsLine)
-                    .padding(20)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .transition(.opacity.combined(with: .offset(x: 24)))
+                StatsPanelFrame {
+                    StatsPanel(stats: session.stats, history: session.statsHistory, audio: session.audioStats,
+                               sessionLosses: session.sessionLosses, close: session.toggleStatsPanel, screens: session.screenCount,
+                               route: session.path, hdr: session.hdrStreaming,
+                               pyrowave: session.receivedCodec == .pyrowave, lowered: session.lowered,
+                               camera: session.cameraStatsLine)
+                }
+                .transition(.opacity.combined(with: .offset(x: 24)))
             }
         }
         // Toute la fenêtre : la barre en haut (dans la bande où la vue de
@@ -171,6 +171,29 @@ struct SessionChrome: View {
         .animation(Theme.easeOut, value: session.barVisible)
         .animation(Theme.easeOut, value: session.statsPanel)
         .preferredColorScheme(.dark)
+    }
+}
+
+/// Le panneau des statistiques en bas à droite ; plus haut que la fenêtre, il
+/// est réduit pour y tenir (il laisse passer la souris : il ne peut pas
+/// défiler), et sa croix reste à l'écran.
+private struct StatsPanelFrame<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { g in
+            content()
+                .fixedSize(horizontal: false, vertical: true)
+                .background(GeometryReader { p in
+                    Color.clear
+                        .onAppear { height = p.size.height }
+                        .onChange(of: p.size.height) { _, new in height = new }
+                })
+                .scaleEffect(height > 0 ? min(1, max(0.1, (g.size.height - 40) / height)) : 1, anchor: .bottomTrailing)
+                .padding(20)
+                .frame(width: g.size.width, height: g.size.height, alignment: .bottomTrailing)
+        }
     }
 }
 
@@ -424,9 +447,10 @@ private struct ScreenOfferToast: View {
     var body: some View {
         HStack(spacing: 10) {
             Icon("monitor", size: 14, bold: true).foregroundStyle(Theme.accent)
-            Text("L'écran a changé : adapter l'image à \(offer.width) × \(offer.height) ?")
+            Text("L'écran a changé : adapter l'image à \(LinkFormat.dims(offer.width, offer.height)) ?")
             Button(action: adapt) {
                 Text("Adapter")
+                    .lineLimit(1).fixedSize()
                     .font(Theme.sans(12.5, .semibold))
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 10)
@@ -450,8 +474,19 @@ private struct ScreenOfferToast: View {
         .foregroundStyle(Theme.text2)
         .padding(.leading, 14)
         .padding(.trailing, 6)
-        .frame(height: 38)
-        .glass(10, tint: 0.55)
+        .toastFrame()
+    }
+}
+
+private extension View {
+    /// Le cadre d'un avis en haut de l'image : une ligne ; dans une fenêtre
+    /// étroite, le texte passe à la ligne et l'avis grandit, jamais coupé.
+    func toastFrame() -> some View {
+        fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 6)
+            .frame(minHeight: 38)
+            .glass(10, tint: 0.55)
+            .padding(.horizontal, 8)
     }
 }
 
@@ -490,6 +525,7 @@ private struct PyroWaveBanner: View {
             if let action {
                 Button(action: action) {
                     Text(actionLabel)
+                        .lineLimit(1).fixedSize()
                         .font(Theme.sans(12.5, .semibold))
                         .foregroundStyle(Theme.text)
                         .padding(.horizontal, 10)
@@ -511,8 +547,7 @@ private struct PyroWaveBanner: View {
         .font(Theme.sans(12.5))
         .padding(.leading, 14)
         .padding(.trailing, 6)
-        .frame(height: 38)
-        .glass(10, tint: 0.55)
+        .toastFrame()
     }
 }
 
@@ -548,8 +583,7 @@ private struct HintToast: View {
         .font(Theme.sans(12.5))
         .foregroundStyle(Theme.text2)
         .padding(.horizontal, 14)
-        .frame(height: 38)
-        .glass(10, tint: 0.55)
+        .toastFrame()
     }
 }
 
@@ -621,11 +655,19 @@ private struct SessionBar: View {
             // l'écran) : la barre compacte, sans le format ni le texte des
             // pastilles secondaires ; si elle ne tient toujours pas (8 points
             // de marge de chaque côté), ses commandes passent une à une dans
-            // « Plus », dans l'ordre de link-ui (« Menu Plus »).
+            // « Plus », dans l'ordre de link-ui (« Menu Plus ») ; enfin les
+            // derniers textes se replient (`BarFold`) et, en dernier recours,
+            // la barre défile : rien ne sort jamais de la fenêtre.
             ViewThatFits(in: .horizontal) {
                 row(compact: false, overflow: 0)
                 ForEach(0...moreSlots.count, id: \.self) { n in
                     row(compact: true, overflow: n)
+                }
+                ForEach(BarFold<EmptyView>.levels, id: \.self) { n in
+                    row(compact: true, overflow: moreSlots.count).environment(\.barFold, n)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    row(compact: true, overflow: moreSlots.count).environment(\.barFold, BarFold<EmptyView>.last)
                 }
             }
             .frame(height: 52)
@@ -650,8 +692,10 @@ private struct SessionBar: View {
                     LitNumber(text: Moment.ms(ms))
                         .fixedSize()
                         .frame(minWidth: 58, alignment: .trailing)
-                    Sparkline(values: session.latencyHistory)
-                        .frame(width: 64, height: 22)
+                    BarFold(from: 1) {
+                        Sparkline(values: session.latencyHistory)
+                            .frame(width: 64, height: 22)
+                    }
                 } else if let fps = session.stats?.fps {
                     Text(String(localized: "\(Int(fps.rounded())) i/s")).font(Theme.mono(13)).foregroundStyle(Theme.text2)
                 }
@@ -676,9 +720,11 @@ private struct SessionBar: View {
     private func guestRow(compact: Bool, moved: [MoreSlot]) -> some View {
         let role = session.shareRole
         return HStack(spacing: 6) {
-            Mark(size: 22, level: .lit)
-            Text(session.title).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                .padding(.leading, 6).padding(.trailing, 8)
+            BarFold(from: 3) { Mark(size: 22, level: .lit) }
+            BarFold(from: 2) {
+                Text(session.title).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    .padding(.leading, 6).padding(.trailing, 8)
+            }
             divider
             chip(icon: ShareText.icon(role), text: ShareText.role(role), tint: role.plays ? Theme.accent : Theme.text2, compact: compact)
             relayChip(compact: compact)
@@ -739,7 +785,7 @@ private struct SessionBar: View {
             Button { session.end() } label: {
                 HStack(spacing: 8) {
                     Icon("power", size: 15, bold: true)
-                    Text(leaveLabel).lineLimit(1).fixedSize()
+                    BarFold(from: 2) { Text(leaveLabel).lineLimit(1).fixedSize() }
                 }
                 .font(Theme.sans(13, .semibold))
                 .foregroundStyle(Theme.dangerText)
@@ -751,6 +797,7 @@ private struct SessionBar: View {
             }
             .buttonStyle(.plain)
             .help(leaveLabel + " (⌃⌥⌘D)")
+            .accessibilityLabel(leaveLabel)
             .overlay(ring(session.padItems - 1))
         }
         .padding(.leading, 14)
@@ -768,9 +815,11 @@ private struct SessionBar: View {
     /// presse-papiers.
     private func borrowerRow(compact: Bool, moved: [MoreSlot]) -> some View {
         HStack(spacing: 6) {
-            Mark(size: 22, level: .lit)
-            Text(LendText.lentBy(session.lendHost)).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                .padding(.leading, 6).padding(.trailing, 4)
+            BarFold(from: 3) { Mark(size: 22, level: .lit) }
+            BarFold(from: 2) {
+                Text(LendText.lentBy(session.lendHost)).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    .padding(.leading, 6).padding(.trailing, 4)
+            }
             // « Encore 1 h 20 », ou « Jusqu'à ce que {hôte} reprenne » ; pendant un préavis, jusqu'à sa fin.
             TimelineView(.periodic(from: .now, by: 15)) { context in
                 let left = BorrowClock.label(until: session.loan?.until, notice: session.lendNotice, host: session.lendHost, now: context.date)
@@ -815,7 +864,7 @@ private struct SessionBar: View {
             Button { session.end() } label: {
                 HStack(spacing: 8) {
                     Icon("power", size: 15, bold: true)
-                    Text(LendText.disconnect).lineLimit(1).fixedSize()
+                    BarFold(from: 2) { Text(LendText.disconnect).lineLimit(1).fixedSize() }
                 }
                 .font(Theme.sans(13, .semibold))
                 .foregroundStyle(Theme.text2)
@@ -827,11 +876,12 @@ private struct SessionBar: View {
             }
             .buttonStyle(.plain)
             .help(LendText.disconnect + " (⌃⌥⌘D)")
+            .accessibilityLabel(LendText.disconnect)
             .overlay(ring(session.padItems - 2))
             Button { session.askGiveBack() } label: {
                 HStack(spacing: 8) {
                     Icon("key", size: 15, bold: true)
-                    Text(LendText.giveBack).lineLimit(1).fixedSize()
+                    BarFold(from: 3) { Text(LendText.giveBack).lineLimit(1).fixedSize() }
                 }
                 .font(Theme.sans(13, .semibold))
                 .foregroundStyle(Theme.dangerText)
@@ -843,6 +893,7 @@ private struct SessionBar: View {
             }
             .buttonStyle(.plain)
             .help(LendText.giveBack)
+            .accessibilityLabel(LendText.giveBack)
             .overlay(ring(session.padItems - 1))
         }
         .padding(.leading, 14)
@@ -937,7 +988,7 @@ private struct SessionBar: View {
 
     private var screenItems: [GlassMenuItem] {
         session.screens.enumerated().map { i, screen in
-            .init(id: "\(screen.id)", title: String(localized: "Écran \(i + 1) · \(screen.width) × \(screen.height)"), checked: screen.id == session.shownDisplay) { session.showScreen(screen.id) }
+            .init(id: "\(screen.id)", title: String(localized: "Écran \(i + 1) · \(LinkFormat.dims(screen.width, screen.height))"), checked: screen.id == session.shownDisplay) { session.showScreen(screen.id) }
         }
     }
 
@@ -947,9 +998,11 @@ private struct SessionBar: View {
 
     private func hostRow(compact: Bool, moved: [MoreSlot]) -> some View {
         HStack(spacing: 6) {
-            Mark(size: 22, level: .lit)
-            Text(session.title).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                .padding(.leading, 6).padding(.trailing, 8)
+            BarFold(from: 3) { Mark(size: 22, level: .lit) }
+            BarFold(from: 2) {
+                Text(session.title).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                    .padding(.leading, 6).padding(.trailing, 8)
+            }
             if moved.contains(.computers) {
                 more(.computers, moved)
             } else {
@@ -970,7 +1023,7 @@ private struct SessionBar: View {
                     AppModel.shared.apply(profile, to: session.host)
                 }
             }) {
-                chip(icon: profileIcon, text: session.host.settings.profileLabel, tint: Theme.accent, caret: true)
+                chip(icon: profileIcon, text: session.host.settings.profileLabel, tint: Theme.accent, caret: true, foldFrom: 2)
             }
             .help("Profil : Jeu, Bureau, Max ou Auto")
             .overlay(ring(0))
@@ -1003,14 +1056,14 @@ private struct SessionBar: View {
             }
             if let offer = session.screenOffer {
                 Button { session.adaptToScreen() } label: {
-                    chip(icon: "monitor", text: String(localized: "Adapter à \(offer.width) × \(offer.height)"), tint: Theme.accent)
+                    chip(icon: "monitor", text: String(localized: "Adapter à \(LinkFormat.dims(offer.width, offer.height))"), tint: Theme.accent, foldFrom: 1)
                 }
                 .buttonStyle(.plain)
                 .help("L'écran de ce Mac a changé : refaire l'écran de l'ordinateur à sa définition et relancer l'image")
             }
             if let offer = session.modeRestoreOffer {
                 Button { session.restoreMode() } label: {
-                    chip(icon: "arrow-counter-clockwise", text: offer, tint: Theme.accent)
+                    chip(icon: "arrow-counter-clockwise", text: offer, tint: Theme.accent, foldFrom: 1)
                 }
                 .buttonStyle(.plain)
                 .help("L'ordinateur a changé de définition : remettre celle de ce Mac")
@@ -1047,7 +1100,9 @@ private struct SessionBar: View {
     /// réglages, la pastille comme avant.
     @ViewBuilder private func keepSound(compact: Bool) -> some View {
         if session.host.settings.audio == .off || sessions.count < 2 {
-            chip(icon: session.host.settings.audio == .off ? "speaker-slash" : "speaker-high", text: audioLabel, compact: compact)
+            BarFold(from: 3) {
+                chip(icon: session.host.settings.audio == .off ? "speaker-slash" : "speaker-high", text: audioLabel, compact: compact)
+            }
         } else {
             let on = session.keepSound
             Button { AppModel.shared.sessions.setKeepSound(!on, for: session) } label: {
@@ -1121,7 +1176,7 @@ private struct SessionBar: View {
             let on = state.on(session.host.settings.hdr)
             Button { session.setHDR(!session.host.settings.hdr) } label: {
                 // « HDR » reste écrit, même dans la barre compacte : l'icône seule ne se lit pas.
-                chip(icon: "sparkle", text: HDRText.label, tint: on ? Theme.accent : Theme.text2)
+                chip(icon: "sparkle", text: HDRText.label, tint: on ? Theme.accent : Theme.text2, foldFrom: 3)
                     .background(on ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.accentLine.opacity(on ? 1 : 0)))
             }
@@ -1179,8 +1234,8 @@ private struct SessionBar: View {
         }
     }
 
-    private func chip(icon: String, text: String, tint: Color = Theme.text2, caret: Bool = false, compact: Bool = false) -> some View {
-        BarChip(icon: icon, text: text, tint: tint, caret: caret, compact: compact)
+    private func chip(icon: String, text: String, tint: Color = Theme.text2, caret: Bool = false, compact: Bool = false, foldFrom: Int = .max) -> some View {
+        BarChip(icon: icon, text: text, tint: tint, caret: caret, compact: compact, foldFrom: foldFrom)
     }
 }
 
@@ -1194,8 +1249,12 @@ struct BarChip: View {
     var tint: Color = Theme.text2
     var caret = false
     var compact = false
+    /// Le cran de repli (`BarFold`) où le texte disparaît à son tour.
+    var foldFrom = Int.max
+    @Environment(\.barFold) private var fold
 
     var body: some View {
+        let compact = compact || fold >= foldFrom
         HStack(spacing: 7) {
             Icon(icon, size: 16, bold: true).foregroundStyle(tint)
             if !compact {
@@ -1313,7 +1372,34 @@ struct RecordingDot: View {
 
 /// Séparateur vertical de la barre.
 struct BarDivider: View {
-    var body: some View { Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 26) }
+    var body: some View {
+        BarFold(from: 3) { Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 26) }
+    }
+}
+
+/// Barre trop large une fois ses commandes dans « Plus » : ses derniers textes
+/// se replient, cran par cran (1 : la courbe et les propositions ; 2 : le
+/// titre, le profil, « Se déconnecter » ; 3 : « HDR », « Rendre l'ordinateur »,
+/// le son et les séparateurs). Les icônes et les infobulles restent.
+struct BarFold<Content: View>: View {
+    /// Le cran où le contenu disparaît.
+    let from: Int
+    @ViewBuilder let content: () -> Content
+    @Environment(\.barFold) private var fold
+
+    var body: some View {
+        if fold < from { content() }
+    }
+}
+
+extension BarFold where Content == EmptyView {
+    static var last: Int { 3 }
+    static var levels: ClosedRange<Int> { 1...last }
+}
+
+extension EnvironmentValues {
+    /// Le cran de repli de la barre (0 : rien de replié).
+    @Entry var barFold = 0
 }
 
 /// Anneau de focus quand la manette pilote la barre.
@@ -1340,7 +1426,7 @@ struct BarEndButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Icon(icon, size: 15, bold: true)
-                Text(title).lineLimit(1).fixedSize()
+                BarFold(from: 2) { Text(title).lineLimit(1).fixedSize() }
             }
             .font(Theme.sans(13, .semibold))
             .foregroundStyle(Theme.dangerText)
@@ -1351,6 +1437,7 @@ struct BarEndButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 
@@ -1462,23 +1549,37 @@ struct PadBanner: View {
     }
 
     var body: some View {
+        // Fenêtre étroite : les phrases laissent la place aux touches, qui défilent au besoin.
+        ViewThatFits(in: .horizontal) {
+            row(title: true, away: true)
+            row(title: true, away: false)
+            row(title: false, away: false)
+            ScrollView(.horizontal, showsIndicators: false) { row(title: false, away: false) }
+        }
+        .frame(height: 40)
+        .glass(12, tint: 0.6)
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accent.opacity(0.4)))
+        .padding(.horizontal, 8)
+    }
+
+    private func row(title: Bool, away showsAway: Bool) -> some View {
         HStack(spacing: 16) {
-            HStack(spacing: 7) {
-                Icon("game-controller", size: 16, bold: true)
-                Text("La manette pilote KyberNow Link")
+            if title {
+                HStack(spacing: 7) {
+                    Icon("game-controller", size: 16, bold: true)
+                    Text("La manette pilote KyberNow Link")
+                }
+                .font(Theme.sans(12, .semibold))
+                .foregroundStyle(Theme.accentLight)
+                if showsAway { Text(away).font(Theme.sans(12)).foregroundStyle(Theme.faint) }
+                Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 18)
             }
-            .font(Theme.sans(12, .semibold))
-            .foregroundStyle(Theme.accentLight)
-            Text(away).font(Theme.sans(12)).foregroundStyle(Theme.faint)
-            Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 18)
             key("◀ ▶", String(localized: "naviguer"))
             key(accept, String(localized: "choisir"))
             key(back, String(localized: "fermer"))
             key(combo, comboLabel)
         }
         .padding(.horizontal, 16)
-        .frame(height: 40)
-        .glass(12, tint: 0.6)
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accent.opacity(0.4)))
+        .fixedSize()
     }
 }

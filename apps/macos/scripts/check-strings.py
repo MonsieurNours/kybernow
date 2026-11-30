@@ -10,7 +10,10 @@ français afficherait l'anglais. Ce script vérifie chaque catalogue :
 - valeur française présente (avec --fix : ajoutée, égale à la clé) ;
 - traduction anglaise présente, mêmes paramètres (%@, %lld…) que la clé ;
 - entrées périmées (« stale » : plus dans le code) signalées ; avec
-  --strict, elles comptent comme des problèmes.
+  --strict, elles comptent comme des problèmes ;
+- une définition ou un port jamais écrits avec un nombre de l'app (%lld,
+  %u…) : le système y met un séparateur de milliers (« 2 560 × 1 440 »).
+  Dans le code : LinkFormat.dims(largeur, hauteur), String(port).
 
     python3 apps/macos/scripts/check-strings.py [--fix] [--strict]
 
@@ -31,6 +34,9 @@ CATALOGS = [
     "ios/KyberNowIOS/InfoPlist.xcstrings",
 ]
 SPEC = re.compile(r"%(\d+\$)?[-+ #0]*\d*(?:\.\d+)?(?:lld|llu|ld|lu|d|u|i|@|lf|f|e|g|s|c)")
+
+# « 2560 × 1440 » (docs/link-ui.md) et « :37462 », sans séparateur de milliers.
+GROUPED = re.compile(r"%(?:\d+\$)?(?:lld|llu|ld|lu|d|u|i)\s*×|×\s*%(?:\d+\$)?(?:lld|llu|ld|lu|d|u|i)|:%(?:\d+\$)?(?:lld|llu|ld|lu|d|u|i)")
 
 
 def specs(text):
@@ -63,6 +69,9 @@ def main():
             if entry.get("shouldTranslate") is False:
                 continue
             plist = rel.endswith("InfoPlist.xcstrings")
+            if GROUPED.search(key):
+                print(f"{rel}: séparateur de milliers dans une définition ou un port : {key!r}")
+                problems += 1
             if unit(entry, "fr").get("state") != "translated":
                 if fix and not plist:
                     entry.setdefault("localizations", {})["fr"] = {"stringUnit": {"state": "translated", "value": key}}

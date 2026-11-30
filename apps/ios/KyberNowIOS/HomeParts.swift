@@ -358,8 +358,12 @@ struct HomeCardMetrics {
 
     static let phone = HomeCardMetrics(width: 150, height: 118, image: 64, radius: 14, name: 14, detail: 11.5, padding: 12)
 
+    static let minPadWidth: CGFloat = 150
+
     static func pad(width: CGFloat) -> HomeCardMetrics {
-        HomeCardMetrics(width: width, height: 168, image: 94, radius: 16, name: 16, detail: 12.5, padding: 14)
+        // Six par rangée sur un grand iPad ; plus étroite (iPad mini, portrait,
+        // fenêtre), la rangée défile : jamais un mot coupé ni tronqué.
+        HomeCardMetrics(width: max(width, minPadWidth), height: 168, image: 94, radius: 16, name: 16, detail: 12.5, padding: 14)
     }
 }
 

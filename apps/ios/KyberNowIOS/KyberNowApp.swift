@@ -38,6 +38,9 @@ struct KyberNowApp: App {
                 .environmentObject(app.discovery)
                 .environmentObject(GamepadBridge.shared)
                 .preferredColorScheme(.dark)
+                #if DEBUG && targetEnvironment(simulator)
+                .modifier(DemoWidth())
+                #endif
                 .onOpenURL { app.open($0) }
         }
     }
@@ -48,6 +51,27 @@ struct KyberNowApp: App {
 enum HDRDemoHolder {
     static let demo: HDRDemo? = HDRDemo.requested ? HDRDemo() : nil
 }
+
+#if DEBUG && targetEnvironment(simulator)
+/// `-demoWidth 320` (iPad) : l'app dans une fenêtre de cette largeur (vue partagée, Stage Manager) ;
+/// sous 600 points, en largeur réduite comme le fait iPadOS.
+private struct DemoWidth: ViewModifier {
+    private let width = CGFloat(UserDefaults.standard.double(forKey: "demoWidth"))
+
+    func body(content: Content) -> some View {
+        if width > 0 {
+            content
+                .environment(\.horizontalSizeClass, width < 600 ? .compact : .regular)
+                .frame(width: width)
+                .clipped()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(white: 0.25))
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 /// Orientation : la session est toujours en paysage sur iPhone ; ailleurs, libre.
 final class AppDelegate: NSObject, UIApplicationDelegate {

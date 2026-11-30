@@ -207,16 +207,14 @@ struct PlayStationBar: View {
                 }
                 .accessibilityLabel(Text("Se déconnecter"))
             }
+            // À sa taille : jamais un libellé tronqué.
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 6)
         }
         .frame(height: 56)
         .glass(16, tint: 0.55)
         .overlay(alignment: .bottom) {
-            if session.padMode {
-                Text("Pendant la barre, la manette pilote KyberNow Link ; le jeu ne reçoit rien.")
-                    .font(Theme.sans(12)).foregroundStyle(Theme.muted)
-                    .offset(y: 28)
-            }
+            if session.padMode { PadModeNote() }
         }
     }
 
@@ -274,7 +272,8 @@ struct PlayStationStatsView: View {
     }
 
     private func line(_ text: String) -> some View {
-        Text(text).font(Theme.mono(13)).foregroundStyle(Theme.text2).lineLimit(2)
+        // « Mbit/s » jamais coupé à sa barre.
+        Text(text.replacingOccurrences(of: "/", with: "\u{2060}/\u{2060}")).font(Theme.mono(13)).foregroundStyle(Theme.text2).lineLimit(2)
     }
 }
 
