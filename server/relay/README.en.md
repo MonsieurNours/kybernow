@@ -168,7 +168,7 @@ nano config/relay.toml                             # [accounts] enabled = true (
 docker compose up -d relay
 ```
 
-- **Database**: SQLite, `/data/accounts.db` (`database`), migrations at start-up. Back up the `data/` folder along with the key.
+- **Database**: SQLite, `/data/accounts.db` (`database`), migrations at start-up. Back up the `data/` folder along with the key. Rotation: `prune-backups.sh FOLDER` lists the `data-…-YYYYMMDD-HHMMSS.tar.gz` backups that are 29 days old or more, without erasing anything; `--effacer` erases them for good, even the last one. Run it every day (cron): a deleted account must disappear from backups within 30 days. The script makes no backup.
 - **Key**: `/data/secret.key` (`secret_key`), created at first start (64 hex digits, readable by the relay only). It encrypts the two-factor secrets (AES-256-GCM) and signs the cookies: losing it turns two-factor authentication off for every account.
 - **Email**: `[accounts.smtp]` (`host`, `port`, `starttls`, `user`, `password_file`, `from`), over TLS (rustls). The password goes in a file. With docker compose: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_FROM` in `.env`, the password in `secrets/smtp_password` (`chmod 644` for the image's user 65532; the `secrets/` folder stays at 700). With SendGrid: `smtp.sendgrid.net`, port 587, user `apikey`, the API key as password, and a sender verified at SendGrid (authenticated domain). Without SMTP, no sign-up, no verification and no forgotten password: the administrator creates the accounts, already verified:
 

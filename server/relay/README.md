@@ -168,7 +168,7 @@ nano config/relay.toml                             # [accounts] enabled = true (
 docker compose up -d relay
 ```
 
-- **Base** : SQLite, `/data/accounts.db` (`database`), migrations au démarrage. Sauvegardez le dossier `data/` avec la clé.
+- **Base** : SQLite, `/data/accounts.db` (`database`), migrations au démarrage. Sauvegardez le dossier `data/` avec la clé. Rotation : `prune-backups.sh DOSSIER` montre les sauvegardes `data-…-AAAAMMJJ-HHMMSS.tar.gz` de 29 jours et plus, sans rien effacer ; `--effacer` les efface définitivement, même la dernière. À lancer chaque jour (cron) : un compte supprimé doit disparaître des sauvegardes sous 30 jours. Le script ne crée pas de sauvegarde.
 - **Clé** : `/data/secret.key` (`secret_key`), créée au premier démarrage (64 chiffres hexadécimaux, lisible par le relais seul). Elle chiffre les secrets de double authentification (AES-256-GCM) et signe les cookies : la perdre coupe la double authentification de tous les comptes.
 - **E-mails** : `[accounts.smtp]` (`host`, `port`, `starttls`, `user`, `password_file`, `from`), en TLS (rustls). Le mot de passe va dans un fichier. Avec docker compose : `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` et `SMTP_FROM` dans `.env`, le mot de passe dans `secrets/smtp_password` (`chmod 644` pour l'utilisateur 65532 de l'image ; le dossier `secrets/` reste en 700). Avec SendGrid : `smtp.sendgrid.net`, port 587, utilisateur `apikey`, la clé d'API pour mot de passe, et un expéditeur vérifié chez SendGrid (domaine authentifié). Sans SMTP, ni inscription, ni vérification, ni mot de passe oublié : l'administrateur crée les comptes, déjà vérifiés :
 
