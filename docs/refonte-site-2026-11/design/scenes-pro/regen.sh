@@ -1,6 +1,6 @@
 #!/bin/sh
 # Régénère les six photos de la page Travailler (mêmes prompts, mêmes graines) en 1536 × 864.
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 Z=../../../../scripts/site-scenes/zimage.py
 S="photorealistic interior photograph, late evening, warm lamp light mixed with the cool glow of computer screens, natural skin tones, 35mm photograph, shallow depth of field, soft shadows, realistic, candid moment, no text"
 S2="photorealistic interior photograph, late evening, warm lamp light mixed with the cool glow of a computer screen, natural skin tones, 35mm photograph, shallow depth of field, soft shadows, realistic, candid moment, no text"

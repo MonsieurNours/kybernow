@@ -97,8 +97,20 @@ jobs:
     runs-on: ubuntu-latest   # shellcheck et pwsh préinstallés
     steps:
       - uses: actions/checkout@v4
-      - name: shellcheck
-        run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning -s bash
+      # shellcheck ne lit pas zsh : un script qui commence par #!/bin/zsh
+      # (outils du Mac de l'auteur) n'a que la vérification de sa syntaxe.
+      - name: shellcheck (et zsh -n)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zsh >/dev/null
+          bash=() zsh=()
+          while IFS= read -r -d '' f; do
+            if [[ $(head -n 1 "$f") =~ ^#!.*zsh ]]; then zsh+=("$f"); else bash+=("$f"); fi
+          done < <(git ls-files -z '*.sh')
+          echo "shellcheck : ${#bash[@]} scripts ; zsh -n : ${#zsh[@]}"
+          shellcheck -S warning -s bash "${bash[@]}"
+          for f in "${zsh[@]}"; do zsh -n "$f"; done
       # PowerShell 5 lit les scripts en ANSI : update.ps1 doit rester en ASCII
       # (package-update.sh le vérifie aussi).
       - name: update.ps1 en ASCII

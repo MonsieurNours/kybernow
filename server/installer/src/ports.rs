@@ -221,12 +221,19 @@ Port de départ    Port de fin
 
     #[test]
     fn validation_messages() {
-        assert!(validate(80, 30000, &[]).is_some());
-        assert!(validate(30000, 30000, &[]).is_some());
-        assert!(validate(30001, 30000, &[(30000, 30100)]).unwrap().contains("réservé"));
+        // Comparés au catalogue, pas à des mots français : l'essai suit la
+        // langue de la machine (les machines de GitHub sont en anglais).
+        assert_eq!(validate(80, 30000, &[]), Some(t("ports.range", &[])));
+        assert_eq!(validate(30000, 30000, &[]), Some(t("ports.samePort", &[])));
+        assert_eq!(
+            validate(30001, 30000, &[(30000, 30100)]),
+            Some(t("ports.reservedByWindows", &[("port", &30001)]))
+        );
         let held = TcpListener::bind("0.0.0.0:0").unwrap();
         let port = held.local_addr().unwrap().port();
-        assert!(validate(port, 1, &[]).unwrap().contains("déjà utilisé"));
+        // La suite (« par <programme> ») dépend de ce que Windows révèle : non comparée.
+        let in_use = t("ports.inUse", &[("port", &port), ("by", &"")]);
+        assert!(validate(port, 1, &[]).unwrap().starts_with(in_use.trim_end_matches('.')));
     }
 
     #[test]

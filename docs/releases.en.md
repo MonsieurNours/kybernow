@@ -296,7 +296,7 @@ git add site/updates/appcast.xml && git commit -m "Flux des mises à jour : reco
 |---|---|---|
 | Admin, tray icon, installer | macOS | `cargo test` of Admin and the Station installer; `cargo check --target x86_64-pc-windows-gnu` of Admin, the installer (`--features ui`) and the tray icon, Windows resources included (MinGW from Homebrew) |
 | Svelte interfaces | Linux | `npm ci`, `npm run build`, `npm run check` in `server/web` and `server/installer/ui` |
-| Scripts and update.ps1 | Linux | `shellcheck` of all the scripts, `update.ps1` in ASCII, `update.ps1` test bench (`server/installer/tests/update-bench.ps1`, simulated services) |
+| Scripts and update.ps1 | Linux | `shellcheck` of all the scripts (`zsh -n` for the zsh ones, which shellcheck cannot read), `update.ps1` in ASCII, `update.ps1` test bench (`server/installer/tests/update-bench.ps1`, simulated services) |
 | iPhone/iPad app (rules) | macOS | each `apps/ios/tests/*/run.sh` (on-screen gamepad and touch, session rules; a test not merged yet is skipped), no simulator |
 | Apple TV app | macOS | `xcodegen`, then `xcodebuild` for the simulator, unsigned, with the latest release's `KyberSDK-tvOS.zip` |
 

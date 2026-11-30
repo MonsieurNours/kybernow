@@ -51,6 +51,11 @@ function global:netsh { }
 function global:pnputil { }
 function global:Get-PnpDevice { [CmdletBinding()] param($FriendlyName) [pscustomobject]@{} }
 function global:Start-Process { }
+# Registre : pas de lecteur HKLM hors de Windows ; les ecritures sont notees, pour les verifier.
+$global:reg = @{}
+function global:Set-ItemProperty { [CmdletBinding()] param([Parameter(Position = 0)][string]$Path, [string]$Name, $Value) $global:reg["$Path|$Name"] = $Value }
+function global:Remove-ItemProperty { [CmdletBinding()] param([Parameter(Position = 0)][string]$Path, [string]$Name) $global:reg.Remove("$Path|$Name") }
+function global:Write-VolumeCache { [CmdletBinding()] param($DriveLetter) }
 function global:Rename-Item {
     param([string]$LiteralPath, [string]$NewName)
     if ($global:renameFail -and $LiteralPath.EndsWith($global:renameFail)) { throw "fichier ouvert (simulation)" }
@@ -82,6 +87,7 @@ function New-Sandbox([string]$AdminContent, [switch]$NoTrayInPackage, [string]$M
     Set-Content (Join-Path $pkg 'version.txt') '0.2.6'
     Set-Content (Join-Path $pkg 'requirements.json') ('{"version": "0.2.6", "min_installer_version": "' + $MinInstaller + '", "requires_setup": ' + $RequiresSetup + '}')
     $global:svc = @{ 'kyber' = 'Running'; 'kyber-admin' = 'Running' }
+    $global:reg = @{}
     return [pscustomobject]@{ Dir = $dir; Data = $data; Pkg = $pkg; Root = $root }
 }
 
@@ -111,9 +117,13 @@ Check (Test-Path "$($sb.Data)/update/relaunch-tray") 'relance de l''icone demand
 $left = (Get-ChildItem "$($sb.Data)/update" -Directory).Name -join ','
 Check ($left -eq '0.2.5,0.2.6') "purge des paquets ($left)"
 Check ($global:svc['kyber'] -eq 'Running' -and $global:svc['kyber-admin'] -eq 'Running') 'services demarres'
+$run = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run|KyberNow'
+Check ([string]$global:reg[$run] -match 'kybernow-tray\.exe') "icone au demarrage, pour tous les comptes ($($global:reg[$run]))"
 
 Write-Host '1 bis. Deuxieme mise a jour : kyber.prev remplace'
 Set-Content (Join-Path $sb.Pkg 'kyber/kyavserver.exe') 'encore plus nouveau'
+# La meme version serait refusee (pas plus recente).
+Set-Content (Join-Path $sb.Pkg 'version.txt') '0.2.7'
 $err = Invoke-Update $sb
 Check ($null -eq $err) "pas d'erreur ($err)"
 Check ((Read-File "$($sb.Dir)/kyber.prev/kyavserver.exe") -match '^nouveau') 'kyber.prev = version precedente'
@@ -123,7 +133,7 @@ if ($global:listener) { $global:listener.Stop(); $global:listener = $null }
 Write-Host '2. Controle de sante rate : retour arriere'
 $sb = New-Sandbox 'broken'
 $err = Invoke-Update $sb
-Check ($err -match 'version precedente remise en place') "erreur annoncee ($err)"
+Check ($err -match 'version precedente remise en place' -and $err -match 'la nouvelle console ne repond pas') "erreur annoncee ($err)"
 Check ((Read-File "$($sb.Dir)/kyber/kyavserver.exe") -match 'ancien') 'kyavserver ancien remis'
 Check ((Read-File "$($sb.Dir)/admin/kyber-admin.exe") -match 'ancienne') 'console ancienne remise'
 Check ((Read-File "$($sb.Dir)/tray/kybernow-tray.exe") -match 'ancienne') 'icone ancienne remise'
@@ -150,7 +160,7 @@ $sb = New-Sandbox 'nouvelle console'
 $global:renameFail = 'admin.new'
 $err = Invoke-Update $sb
 $global:renameFail = $null
-Check ($err -match 'version precedente remise en place') "erreur annoncee ($err)"
+Check ($err -match 'version precedente remise en place' -and $err -match 'fichier ouvert \(simulation\)') "erreur annoncee ($err)"
 Check ((Read-File "$($sb.Dir)/kyber/kyavserver.exe") -match 'ancien') 'kyber remis'
 Check ((Read-File "$($sb.Dir)/admin/kyber-admin.exe") -match 'ancienne') 'admin intact'
 Check (-not (Test-Path "$($sb.Dir)/admin.prev") -and -not (Test-Path "$($sb.Dir)/kyber.prev")) 'aucun .prev qui traine'

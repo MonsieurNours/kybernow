@@ -130,8 +130,9 @@ enum ConsolePads {
         case 0x25:
             // Zone de début et zone de fin (deux bits), force - 1 (3 bits).
             let active = UInt16(p[0]) | UInt16(p[1]) << 8
-            let start = (0..<10).first { active & (1 << $0) != 0 } ?? 2
-            let end = (0..<10).last { active & (1 << $0) != 0 } ?? 8
+            // Type écrit : sans lui, le compilateur de Xcode 26 en fait un Int?.
+            let start: Int = (0..<10).first { active & (1 << $0) != 0 } ?? 2
+            let end: Int = (0..<10).last { active & (1 << $0) != 0 } ?? 8
             t.setModeWeaponWithStartPosition(Float(start) / 9, endPosition: Float(end) / 9, resistiveStrength: Float(p[2] & 7 + 1) / 8)
         case 0x26:
             // Zones actives, amplitude par zone (3 bits), fréquence en Hz (octet 9).
