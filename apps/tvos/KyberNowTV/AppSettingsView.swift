@@ -63,7 +63,8 @@ struct AppSettingsView: View {
                 .frame(width: 1040, alignment: .leading)
                 .padding(.leading, 96).padding(.top, 170).padding(.bottom, 80)
             }
-            .frame(width: 1040 + 96 + 40, alignment: .leading)
+            // De la place à droite : la ligne choisie grossit, elle n'est plus rognée.
+            .frame(width: 1040 + 96 + 60, alignment: .leading)
 
             deviceCard
                 .frame(width: 1920 - 1040 - 96 - 96 - 60)

@@ -92,7 +92,9 @@ struct HomeView: View {
                 .padding(.leading, 96).padding(.top, 56)
                 .frame(width: 1920, alignment: .leading)
             hero
-                .frame(width: 1240, alignment: .leading)
+                // Toute la largeur : la rangée des boutons (profils, HDR, « Regarder »,
+                // « Réglages ») la prend, les textes ont chacun la leur.
+                .frame(width: 1920 - 192, alignment: .leading)
                 .padding(.leading, 96).padding(.top, 176)
             shelf
                 .frame(width: 1920 - 192)
@@ -323,6 +325,7 @@ struct HomeView: View {
                     HStack(spacing: 12) {
                         Icon("warning", size: 26).foregroundStyle(Theme.warn)
                         Text(LinkText.problem(problem)).font(Theme.sans(22)).foregroundStyle(Theme.warnText)
+                            .frame(maxWidth: 1080, alignment: .leading)
                     }
                 }
                 HStack(spacing: 14) {
@@ -378,6 +381,7 @@ struct HomeView: View {
                     .focused($focus, equals: .settings)
                     .accessibilityLabel(LinkText.settingsTitle(host.name))
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.top, 26)
                 // La puce « HDR » focalisée : son aide, ou sa raison si elle est
                 // inactive ; sans le focus, le bandeau de la Station passe d'abord
@@ -556,6 +560,7 @@ struct HomeView: View {
                 .focused($focus, equals: .settings)
                 .accessibilityLabel(LinkText.settingsTitle(c.name))
             }
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.top, 26)
             if focus == .hdr {
                 Text(HDRText.help).font(Theme.sans(22)).foregroundStyle(Theme.muted)

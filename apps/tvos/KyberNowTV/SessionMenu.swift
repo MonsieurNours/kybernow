@@ -1,6 +1,8 @@
 // Menu de session (maquette « 5 · En session ») : l'image recule, les
 // statistiques du flux en haut (les seules mesures de la session, à la
-// demande), les actions en bas. Ouvert par le bouton Retour de la
+// demande), les actions en bas : « Reprendre » et les départs à gauche, trois
+// rubriques à droite, au-dessus ce que la session propose de régler
+// (SessionMenuParts.swift). Tout est à un appui. Ouvert par le bouton Retour de la
 // télécommande ou L1 + R1 + Start + Select ; pendant le menu, les manettes
 // pilotent KyberNow et le jeu ne reçoit rien.
 
@@ -59,7 +61,7 @@ struct SessionMenu: View {
                     Text(session.title).font(Theme.display(60, 660)).tracking(-60 * 0.035).foregroundStyle(Theme.text)
                         .lineLimit(1).minimumScaleFactor(0.5)
                 }
-                Spacer()
+                Spacer(minLength: 24)
                 VStack(alignment: .trailing, spacing: 10) {
                     Theme.eyebrow(String(localized: "Statistiques"))
                     statsStrip
@@ -97,97 +99,34 @@ struct SessionMenu: View {
             .frame(width: 1920 - 192)
             .padding(.leading, 96).padding(.top, 56)
 
+            // Sous le titre, à gauche du trajet d'une image.
             if prefs.latencyAlert, session.route.isLate, session.host.settings.audio != .off {
                 audioWarning
-                    .frame(width: 980)
-                    .padding(.leading, 96).padding(.top, 330)
+                    .frame(width: 600)
+                    .padding(.leading, 96).padding(.top, 178)
             }
 
             // Le menu.
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(spacing: gap) {
-                    resumeTile
-                    // Un invité : ses manettes s'il joue, le clavier et la souris
-                    // seulement si l'hôte les lui a donnés ; pas de profil ni de réglages.
-                    if !session.isGuest || session.shareRole.pads {
-                        tile(.pads, icon: "game-controller", title: String(localized: "Manettes"), detail: padsDetail) { showPads = true }
-                    }
-                    soundTile
-                    // La caméra d'un iPhone ou d'un iPad (docs/link-ui.md) : seulement si l'ordinateur la propose.
-                    if session.cameraOffered { cameraTile }
-                    // Un invité : la qualité de l'image reçue, et le choix des quatre.
-                    if session.isGuest { qualityTile }
-                    // Regarder, plusieurs écrans : « Écran » et le choix ; en changer relance l'image.
-                    if !session.watchScreens.isEmpty { screenTile }
-                    if !session.isGuest || session.shareRole.keyboardAndMouse {
-                        mouseTile
-                        padMouseTile
-                        tile(.type, icon: "keyboard", title: String(localized: "Taper du texte"), detail: String(localized: "Clavier tvOS ou iPhone")) { typing = true }
-                    }
-                    if session.isBorrower {
-                        // « Se déconnecter » ferme la session sans rendre l'ordinateur (« Revenir »
-                        // pendant 15 min) ; « Rendre l'ordinateur », après sa confirmation.
-                        tile(.disconnect, icon: "power", title: LendText.disconnect, detail: LendText.comeBackHint) { session.end() }
-                        tile(.quit, icon: "key", iconColor: Theme.danger, title: LendText.giveBack, detail: LendText.lentBy(session.lendHost)) { session.giveBackAsked = true }
-                    } else if session.isGuest {
-                        // L'hôte enregistre : la tuile inactive « Enregistrement » (« {nom} enregistre la session. »).
-                        if session.recordingActive, let state = session.recording { guestRecordingTile(state) }
-                        tile(.quit, icon: "power", iconColor: Theme.danger, title: session.leaveLabel,
-                             detail: session.isWatching ? session.title : ShareText.guestOn(session.guest?.computer ?? "")) { session.end() }
-                    } else {
-                        // PyroWave en Wi-Fi ou par le relais : la tuile ambre, qui passe l'image en HEVC.
-                        if let chip = session.pyrowaveTile {
-                            tile(.pyrowave, icon: "warning", iconColor: Theme.warn, title: chip, detail: PyroWaveText.switchToHEVC) { session.switchToHEVC() }
-                                .accessibilityHint(Text(PyroWaveText.bannerBody))
-                        }
-                        // Profil Auto, autre réseau que celui du test : « Refaire le test » (à la fin de la session).
-                        if session.autoOtherNetwork {
-                            tile(.autoTest, icon: "sparkle", title: AutoText.otherNetwork, detail: AutoText.again) { session.runAutoTest() }
-                                .accessibilityHint(Text(AutoText.otherNetworkText))
-                        }
-                        shareTile
-                        if showsLend { lendTile }
-                        // « Enregistrer », après « Prêter l'ordinateur… » ; seulement face à une Station qui enregistre.
-                        if session.recordingShown, let state = session.recording { recordingTile(state) }
-                        tile(.quit, icon: "power", iconColor: Theme.danger, title: String(localized: "Se déconnecter"), detail: String(localized: "L'ordinateur retrouve ses écrans")) { session.end() }
-                    }
-                }
-                .focusSection()
-                HStack {
-                    HStack(spacing: 12) {
-                        Glyph(kind: .remote, role: .back, size: 28)
-                        Text("Retour ou L1 + R1 + Start + Select : fermer le menu")
-                    }
+            MenuFrame {
+                alerts
+            } leave: {
+                leave
+            } groups: {
+                if showsControls { MenuGroup(title: String(localized: "Commandes")) { controlRows } }
+                MenuGroup(title: String(localized: "Image et son")) { pictureRows }
+                if showsSharing { MenuGroup(title: String(localized: "Partage")) { sharingRows } }
+            } help: {
+                // Un avis bref, menu ouvert (le refus d'un enregistrement, sa raison
+                // quand il est coupé dans Admin) : à la place de l'aide.
+                if let note = session.notice, session.fallbackNote == nil {
+                    MenuHint(text: note, icon: session.noticeIcon)
+                        .transition(.opacity)
+                } else {
+                    Glyph(kind: .remote, role: .back, size: 28)
+                    Text("Retour ou L1 + R1 + Start + Select : fermer le menu")
                     Spacer()
-                    hdrToggle
-                    if let offer = session.modeRestoreOffer {
-                        // L'ordinateur a changé de définition (profil Bureau).
-                        Button { session.restoreMode() } label: {
-                            HStack(spacing: 12) {
-                                Icon("monitor", size: 26).foregroundStyle(Theme.accent)
-                                Text(offer).foregroundStyle(Theme.text)
-                            }
-                            .padding(.horizontal, 24)
-                            .frame(height: 56)
-                        }
-                        .buttonStyle(GlassButton(radius: 18, scale: 1.05))
-                        .focused($focus, equals: .restoreMode)
-                    } else {
-                        Text("Pendant le menu, les manettes pilotent KyberNow Link ; le jeu ne reçoit rien.")
-                    }
+                    Text("Pendant le menu, les manettes pilotent KyberNow Link ; le jeu ne reçoit rien.")
                 }
-                .font(Theme.sans(19))
-                .foregroundStyle(Theme.muted)
-            }
-            .frame(width: 1920 - 192)
-            .padding(.leading, 96).padding(.top, 1080 - 72 - 230 - 22 - 28)
-
-            // Les avis brefs, menu ouvert (le refus d'un enregistrement, sa raison
-            // quand il est coupé dans Admin) : au-dessus des tuiles.
-            if let note = session.notice, session.fallbackNote == nil {
-                MenuHint(text: note, icon: session.noticeIcon)
-                    .padding(.leading, 96).padding(.top, 1080 - 72 - 230 - 22 - 28 - 60 - 28)
-                    .transition(.opacity)
             }
 
             if typing {
@@ -203,10 +142,10 @@ struct SessionMenu: View {
                 screenPanelView
             }
             if session.sharePanel {
-                SharePanelTV(session: session, share: session.share) { session.sharePanel = false }
+                SharePanelTV(session: session, share: session.share) { closePanel(.share) }
             }
             if session.lendPanel {
-                LendPanelTV(computer: session.host.name, os: session.host.os, lend: session.lend) { session.lendPanel = false }
+                LendPanelTV(computer: session.host.name, os: session.host.os, lend: session.lend) { closePanel(.lend) }
             }
             if session.giveBackAsked {
                 GiveBackPanel(host: session.lendHost, confirm: { session.giveBack() }, cancel: { session.giveBackAsked = false })
@@ -273,6 +212,8 @@ struct SessionMenu: View {
         }
         .font(Theme.mono(18))
         .foregroundStyle(Theme.text2)
+        .lineLimit(1)
+        .fixedSize()
         .padding(.horizontal, 30)
         .frame(height: 72)
         .glass(20, tint: 0.55)
@@ -280,30 +221,20 @@ struct SessionMenu: View {
 
     /// « HDR » cochable (docs/hdr.md) : seulement sur un téléviseur HDR, ni
     /// pour un invité ; le changer relance l'image (« Premières images »).
-    /// Inactif (pas de focus sur tvOS) : sa raison à côté.
-    @ViewBuilder private var hdrToggle: some View {
+    /// Inactif (pas de focus sur tvOS) : sa raison dessous.
+    @ViewBuilder private var hdrRow: some View {
         let hdr = session.hdrState
         if hdr.shown {
             let on = session.hdrOn
-            HStack(spacing: 16) {
-                if let reason = hdr.reason {
-                    Text(reason).lineLimit(1)
-                }
-                Button { session.setHDR(!session.host.settings.hdr) } label: {
-                    HStack(spacing: 14) {
-                        Text(verbatim: HDRText.label).font(Theme.sans(22, .semibold)).foregroundStyle(hdr.available ? Theme.text : Theme.ghost)
-                        Toggle2(on: on)
-                    }
-                    .padding(.leading, 22).padding(.trailing, 10)
-                    .frame(height: 56)
-                }
-                .buttonStyle(GlassButton(radius: 18, scale: 1.05))
-                .disabled(!hdr.available)
-                .focused($focus, equals: .hdr)
-                .accessibilityLabel(HDRText.accessibility(on))
-                .accessibilityHint(HDRText.help(hdr))
+            Button { session.setHDR(!session.host.settings.hdr) } label: {
+                MenuRowLabel(icon: "monitor", iconColor: hdr.available ? Theme.accent : Theme.ghost, title: HDRText.label,
+                             detail: hdr.reason ?? "", titleColor: hdr.available ? Theme.text : Theme.ghost, toggle: on)
             }
-            .padding(.trailing, session.modeRestoreOffer == nil ? 24 : 0)
+            .menuRow()
+            .disabled(!hdr.available)
+            .focused($focus, equals: .hdr)
+            .accessibilityLabel(HDRText.accessibility(on))
+            .accessibilityHint(HDRText.help(hdr))
         }
     }
 
@@ -345,75 +276,127 @@ struct SessionMenu: View {
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.rgb(0x4A3A1E)))
     }
 
-    // MARK: Tuiles
+    // MARK: Les lignes du menu
 
-    /// Les tuiles se partagent la largeur : neuf avec « Partager » et « Prêter
-    /// l'ordinateur… » ; moins pour un invité ; un ami : ni profil ni partage.
-    private var tileCount: Int {
-        if session.isBorrower { return 8 }
-        if session.isGuest {
-            return 4 + (session.shareRole.pads ? 1 : 0) + (session.shareRole.keyboardAndMouse ? 3 : 0) + (session.watchScreens.isEmpty ? 0 : 1)
-                + (session.recordingActive ? 1 : 0)
-        }
-        // La tuile ambre de PyroWave (en Wi-Fi ou par le relais) en plus, et celle de l'enregistrement.
-        return (showsLend ? 9 : 8) + (session.pyrowaveTile != nil ? 1 : 0) + (session.autoOtherNetwork ? 1 : 0)
-            + (session.recordingShown ? 1 : 0)
-    }
+    /// Un invité : ses manettes s'il joue, le clavier et la souris seulement si
+    /// l'hôte les lui a donnés ; pas de profil ni de réglages.
+    private var padsAllowed: Bool { !session.isGuest || session.shareRole.pads }
+    private var keyboardAllowed: Bool { !session.isGuest || session.shareRole.keyboardAndMouse }
+    private var showsControls: Bool { padsAllowed || keyboardAllowed }
+    /// « Partage » : l'hôte ; un invité, seulement pour dire que l'hôte enregistre. Rien pour un ami qui emprunte.
+    private var showsSharing: Bool { !session.isBorrower && (!session.isGuest || session.recordingActive) }
 
-    /// Neuf tuiles (« Partager » et « Prêter l'ordinateur… ») : plus serrées, des titres un peu plus petits.
-    private var compact: Bool { tileCount >= 9 }
-    private var gap: CGFloat { compact ? 16 : 24 }
-    private var resumeScale: CGFloat { compact ? 1.15 : 1.3 }
-    private var tileWidth: CGFloat { (1920 - 192 - CGFloat(tileCount - 1) * gap) / (CGFloat(tileCount) + resumeScale - 1) }
-
-    private var resumeTile: some View {
-        Button { session.closeMenu() } label: {
-            VStack(alignment: .leading) {
-                Icon("play", size: 44, bold: true)
-                Spacer()
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Reprendre").font(Theme.sans(compact ? 27 : 32, .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                    Text("La manette repart vers le jeu").font(Theme.sans(compact ? 17 : 19)).foregroundStyle(.white.opacity(0.8))
+    /// Ce que la session propose de régler, au-dessus des rubriques ; l'hôte seul
+    /// (« Remettre » : le cœur ne le propose pas à un visiteur).
+    @ViewBuilder private var alerts: some View {
+        if !session.isBorrower, !session.isGuest {
+            // PyroWave en Wi-Fi ou par le relais : la puce ambre, qui passe l'image en HEVC.
+            if let chip = session.pyrowaveTile {
+                Button { session.switchToHEVC() } label: {
+                    MenuAlertLabel(icon: "warning", color: Theme.warn, title: chip, action: PyroWaveText.switchToHEVC)
                 }
+                .menuRow()
+                .focused($focus, equals: .pyrowave)
+                .accessibilityHint(Text(PyroWaveText.bannerBody))
             }
-            .padding(compact ? 20 : 28)
-            .frame(width: tileWidth * resumeScale, height: 230, alignment: .leading)
+            // Profil Auto, autre réseau que celui du test : « Refaire le test » (à la fin de la session).
+            if session.autoOtherNetwork {
+                Button { session.runAutoTest() } label: {
+                    MenuAlertLabel(icon: "sparkle", color: Theme.accent, title: AutoText.otherNetwork, action: AutoText.again)
+                }
+                .menuRow()
+                .focused($focus, equals: .autoTest)
+                .accessibilityHint(Text(AutoText.otherNetworkText))
+            }
         }
-        .buttonStyle(ResumeTileStyle())
-        .focused($focus, equals: .resume)
+        // L'ordinateur a changé de définition (profil Bureau).
+        if let offer = session.modeRestoreOffer {
+            Button { session.restoreMode() } label: {
+                MenuAlertLabel(icon: "monitor", color: Theme.accent, title: offer)
+            }
+            .menuRow()
+            .focused($focus, equals: .restoreMode)
+        }
     }
 
-    private func tile(_ item: Item, icon: String, iconColor: Color = Theme.accent, title: String, detail: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            tileLabel(icon: icon, iconColor: iconColor, title: title, detail: detail)
+    /// La colonne de gauche : « Reprendre », et de quoi partir.
+    @ViewBuilder private var leave: some View {
+        Button { session.closeMenu() } label: { MenuResumeLabel() }
+            .buttonStyle(ResumeTileStyle())
+            .focused($focus, equals: .resume)
+        if session.isBorrower {
+            // « Se déconnecter » ferme la session sans rendre l'ordinateur (« Revenir »
+            // pendant 15 min) ; « Rendre l'ordinateur », après sa confirmation.
+            row(.disconnect, icon: "power", title: LendText.disconnect, detail: LendText.comeBackHint) { session.end() }
+            row(.quit, icon: "key", iconColor: Theme.danger, title: LendText.giveBack, detail: LendText.lentBy(session.lendHost)) { session.giveBackAsked = true }
+        } else if session.isGuest {
+            row(.quit, icon: "power", iconColor: Theme.danger, title: session.leaveLabel,
+                detail: session.isWatching ? session.title : ShareText.guestOn(session.guest?.computer ?? "")) { session.end() }
+        } else {
+            row(.quit, icon: "power", iconColor: Theme.danger, title: String(localized: "Se déconnecter"), detail: String(localized: "L'ordinateur retrouve ses écrans")) { session.end() }
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+    }
+
+    @ViewBuilder private var controlRows: some View {
+        if padsAllowed {
+            row(.pads, icon: "game-controller", title: String(localized: "Manettes"), detail: padsDetail) { showPads = true }
+        }
+        if keyboardAllowed {
+            mouseRow
+            padMouseRow
+            row(.type, icon: "keyboard", title: String(localized: "Taper du texte"), detail: String(localized: "Clavier tvOS ou iPhone")) { typing = true }
+        }
+    }
+
+    @ViewBuilder private var pictureRows: some View {
+        soundRow
+        // La caméra d'un iPhone ou d'un iPad (docs/link-ui.md) : seulement si l'ordinateur la propose.
+        if session.cameraOffered { cameraRow }
+        // Un invité : la qualité de l'image reçue, et le choix des cinq.
+        if session.isGuest { qualityRow }
+        // Regarder, plusieurs écrans : « Écran » et le choix ; en changer relance l'image.
+        if !session.watchScreens.isEmpty { screenRow }
+        hdrRow
+    }
+
+    @ViewBuilder private var sharingRows: some View {
+        if session.isGuest {
+            // L'hôte enregistre : la ligne inactive « Enregistrement » (« {nom} enregistre la session. »).
+            if session.recordingActive, let state = session.recording { guestRecordingRow(state) }
+        } else {
+            shareRow
+            if showsLend { lendRow }
+            // « Enregistrer », après « Prêter l'ordinateur… » ; seulement face à une Station qui enregistre.
+            if session.recordingShown, let state = session.recording { recordingRow(state) }
+        }
+    }
+
+    private func row(_ item: Item, icon: String, iconColor: Color = Theme.accent, title: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            MenuRowLabel(icon: icon, iconColor: iconColor, title: title, detail: detail)
+        }
+        .menuRow()
         .focused($focus, equals: item)
     }
 
-    private func tileLabel(icon: String, iconColor: Color = Theme.accent, title: String, detail: String, trailing: AnyView? = nil) -> some View {
-        VStack(alignment: .leading) {
-            HStack(alignment: .top) {
-                Icon(icon, size: 40).foregroundStyle(iconColor)
-                Spacer()
-                trailing
-            }
-            Spacer()
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(Theme.sans(compact ? 22 : 26, .semibold)).foregroundStyle(Theme.text).lineLimit(2).minimumScaleFactor(0.85)
-                Text(detail).font(Theme.sans(compact ? 16 : 18)).foregroundStyle(Theme.muted).lineLimit(2)
-            }
+    /// Ferme le panneau ouvert par cette ligne, qui reprend le focus.
+    private func closePanel(_ item: Item) {
+        switch item {
+        case .share: session.sharePanel = false
+        case .lend: session.lendPanel = false
+        case .quality: session.qualityPanel = false
+        case .screen: session.screenPanel = false
+        default: break
         }
-        .padding(compact ? 18 : 26)
-        .frame(width: tileWidth, height: 230, alignment: .leading)
+        focus = item
     }
 
     /// « Partager » (KyberNow Share) : ouvre le partage de l'écran principal et
     /// son panneau ; sous-titre : les demandes d'abord, puis les invités (« 1 demande ·
     /// 2 invités »), sinon le code du partage ouvert, sinon « Code et QR code »
-    /// (link-ui) ; estompé quand l'ordinateur ne le permet pas : la tuile reste
+    /// (link-ui) ; estompé quand l'ordinateur ne le permet pas : la ligne reste
     /// sélectionnable, le panneau dit pourquoi.
-    private var shareTile: some View {
+    private var shareRow: some View {
         let availability = session.shareAvailability
         let detail = ShareText.tileDetail(requests: share.requests.count, guests: share.guests.count)
             ?? (share.isOpen ? Share.formatCode(share.state?.code ?? "") : ShareText.tileDetail)
@@ -421,16 +404,15 @@ struct SessionMenu: View {
             session.sharePanel = true
             if availability.isAvailable { Task { await share.openIfNeeded() } }
         } label: {
-            tileLabel(icon: "share-network", iconColor: share.isOpen ? Theme.accentLight : Theme.accent,
-                      title: ShareText.share, detail: detail,
-                      trailing: share.isOpen ? AnyView(Toggle2(on: true)) : nil)
+            MenuRowLabel(icon: "share-network", iconColor: share.isOpen ? Theme.accentLight : Theme.accent,
+                         title: ShareText.share, detail: detail, toggle: share.isOpen ? true : nil)
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .focused($focus, equals: .share)
         .opacity(availability.isAvailable ? 1 : 0.5)
     }
 
-    /// La tuile du prêt : seulement avec une Station qui sait prêter (0.9.0 et
+    /// La ligne du prêt : seulement avec une Station qui sait prêter (0.9.0 et
     /// suivantes ; tant que son info n'est pas lue, elle est là). Prêt coupé
     /// dans Admin : estompée, son panneau dit pourquoi.
     private var showsLend: Bool { lend.availability != .unavailable(LendText.tooOld) }
@@ -438,14 +420,14 @@ struct SessionMenu: View {
     /// « Prêter l'ordinateur… » : ouvre son panneau ; sous-titre : les demandes
     /// (« 1 demande »), sinon le code créé, sinon « Code et QR code », comme
     /// « Partager » ; estompée avec la raison quand la Station ne prête pas.
-    private var lendTile: some View {
+    private var lendRow: some View {
         let availability = lend.availability
         let requests = lend.requests.filter { !$0.slot }.count
         let detail = requests > 0 ? ShareText.requestCount(requests) : lend.code.map { Share.formatCode($0.code) } ?? ShareText.tileDetail
         return Button { session.lendPanel = true } label: {
-            tileLabel(icon: "key", iconColor: lend.code != nil ? Theme.accentLight : Theme.accent, title: LendText.lend, detail: detail)
+            MenuRowLabel(icon: "key", iconColor: lend.code != nil ? Theme.accentLight : Theme.accent, title: LendText.lend, detail: detail)
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .focused($focus, equals: .lend)
         .opacity(availability.isAvailable ? 1 : 0.5)
     }
@@ -454,42 +436,34 @@ struct SessionMenu: View {
     /// l'enregistrement » / « 02:14 » en rouge, le temps chaque seconde.
     /// Coupé dans Admin : estompée, elle reste sélectionnable et donne la
     /// raison en avis bref.
-    private func recordingTile(_ state: RecordingState) -> some View {
+    private func recordingRow(_ state: RecordingState) -> some View {
         Button { session.toggleRecording() } label: {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                let tile = state.tile(at: context.date)
-                recordingTileLabel(title: tile.title, detail: tile.subtitle, red: state.active)
+                let line = state.tile(at: context.date)
+                recordingLabel(title: line.title, detail: line.subtitle, red: state.active, time: state.active)
             }
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .focused($focus, equals: .record)
         .opacity(state.allowed || state.active ? 1 : 0.5)
         .accessibilityHint(Text(verbatim: !state.allowed && !state.active ? state.texts.disabled : ""))
     }
 
     /// Un invité : « Enregistrement », inactive, pendant que l'hôte enregistre.
-    private func guestRecordingTile(_ state: RecordingState) -> some View {
+    private func guestRecordingRow(_ state: RecordingState) -> some View {
         Button {} label: {
-            recordingTileLabel(title: state.texts.guestPill, detail: state.texts.guestTooltip, red: true)
+            recordingLabel(title: state.texts.guestPill, detail: state.texts.guestTooltip, red: true)
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .disabled(true)
     }
 
-    /// Les tuiles de l'enregistrement : le rond plein (rouge pendant, il bat
+    /// Les lignes de l'enregistrement : le rond plein (rouge pendant, il bat
     /// une fois par seconde, fixe si le système demande moins d'animations).
-    private func recordingTileLabel(title: String, detail: String, red: Bool) -> some View {
-        VStack(alignment: .leading) {
-            RecordingDotTV(active: red).frame(width: 40, height: 40)
-            Spacer()
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: title).font(Theme.sans(compact ? 22 : 26, .semibold)).foregroundStyle(Theme.text).lineLimit(2).minimumScaleFactor(0.85)
-                Text(verbatim: detail).font(red ? Theme.mono(compact ? 16 : 18) : Theme.sans(compact ? 16 : 18))
-                    .foregroundStyle(red ? Theme.danger : Theme.muted).lineLimit(2)
-            }
+    private func recordingLabel(title: String, detail: String, red: Bool, time: Bool = false) -> some View {
+        MenuRowLabel(title: title, detail: detail, detailColor: red ? Theme.danger : Theme.muted, mono: time) {
+            RecordingDotTV(active: red)
         }
-        .padding(compact ? 18 : 26)
-        .frame(width: tileWidth, height: 230, alignment: .leading)
     }
 
     private var padsDetail: String {
@@ -501,32 +475,32 @@ struct SessionMenu: View {
     }
 
     /// Le son : sa sortie ; un clic ouvre le détail et le choix de la sortie de l'Apple TV.
-    private var soundTile: some View {
+    private var soundRow: some View {
         let r = session.route
         let detail = session.host.settings.audio == .off ? String(localized: "Sur l'ordinateur")
             : r.kind == .hdmi ? String(localized: "\(r.channelsLabel) · \(r.name) · \(r.latencyMs) ms")
             : r.kind == .airpods && prefs.spatialAudio ? String(localized: "\(r.name) · audio spatial") : r.name
         return Button { sound = true } label: {
-            tileLabel(icon: "speaker-high", iconColor: r.isLate ? Theme.warn : Theme.accent, title: String(localized: "Son"), detail: detail)
+            MenuRowLabel(icon: "speaker-high", iconColor: r.isLate ? Theme.warn : Theme.accent, title: String(localized: "Son"), detail: detail)
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .focused($focus, equals: .sound)
     }
 
     /// « Caméra » : l'allumer ou l'éteindre ; sans iPhone choisi, le choix de
     /// tvOS d'abord (« Choisir un iPhone ou un iPad… »), puis elle s'allume.
-    private var cameraTile: some View {
+    private var cameraRow: some View {
         let state = session.cameraState
         let detail = state != .off ? CameraText.turnOff
             : session.cameraReady ? CameraText.turnOn : CameraText.chooseDevice
         return Button {
             if state == .off, !session.cameraReady { cameraPicker = true } else { session.toggleCamera() }
         } label: {
-            tileLabel(icon: state == .off ? "video-camera-slash" : "video-camera",
+            MenuRowLabel(icon: state == .off ? "video-camera-slash" : "video-camera",
                       iconColor: state == .sending ? Theme.danger : Theme.accent,
                       title: state == .sending ? CameraText.indicator : CameraText.camera, detail: detail)
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .focused($focus, equals: .camera)
         .continuityDevicePicker(isPresented: $cameraPicker) { device in
             // L'appareil choisi, pas la première caméra que la découverte voit.
@@ -536,11 +510,11 @@ struct SessionMenu: View {
 
     /// « Qualité de l'image » (invité) : la qualité reçue (« 1080p · 60 Hz »,
     /// ou la qualité choisie tant que la taille n'est pas sue) ; un clic ouvre le choix des quatre.
-    private var qualityTile: some View {
+    private var qualityRow: some View {
         Button { session.qualityPanel = true } label: {
-            tileLabel(icon: "monitor", title: ShareText.imageQuality, detail: session.shareImageLabel)
+            MenuRowLabel(icon: "monitor", title: ShareText.imageQuality, detail: session.shareImageLabel)
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .focused($focus, equals: .quality)
     }
 
@@ -560,7 +534,7 @@ struct SessionMenu: View {
                             .focused($focus, equals: .qualityChoice(quality))
                     }
                 }
-                Button("Fermer") { session.qualityPanel = false }
+                Button("Fermer") { closePanel(.quality) }
                     .buttonStyle(ChoiceButton(selected: false, height: 72))
             }
             .padding(56)
@@ -568,18 +542,18 @@ struct SessionMenu: View {
             .focusSection()
         }
         .frame(width: 1920, height: 1080)
-        .onExitCommand { session.qualityPanel = false }
+        .onExitCommand { closePanel(.quality) }
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { focus = .qualityChoice(session.shareQuality) } }
     }
 
-    /// Regarder : la tuile « Écran », l'écran regardé en détail.
-    private var screenTile: some View {
+    /// Regarder : la ligne « Écran », l'écran regardé en détail.
+    private var screenRow: some View {
         let shown = session.watchDisplay
         let label = session.watchScreens.first { $0.id == shown }?.label ?? ""
         return Button { session.screenPanel = true } label: {
-            tileLabel(icon: "monitor", title: Share.watchWord(.screen), detail: label)
+            MenuRowLabel(icon: "monitor", title: Share.watchWord(.screen), detail: label)
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .focused($focus, equals: .screen)
     }
 
@@ -595,13 +569,13 @@ struct SessionMenu: View {
                     ForEach(session.watchScreens) { screen in
                         Button {
                             session.watchScreen(screen.id)
-                            session.screenPanel = false
+                            closePanel(.screen)
                         } label: { Text(verbatim: screen.label).lineLimit(1).fixedSize() }
                             .buttonStyle(ChoiceButton(selected: screen.id == shown, height: 72))
                             .focused($focus, equals: .screenChoice(screen.id))
                     }
                 }
-                Button("Fermer") { session.screenPanel = false }
+                Button("Fermer") { closePanel(.screen) }
                     .buttonStyle(ChoiceButton(selected: false, height: 72))
             }
             .padding(56)
@@ -609,7 +583,7 @@ struct SessionMenu: View {
             .focusSection()
         }
         .frame(width: 1920, height: 1080)
-        .onExitCommand { session.screenPanel = false }
+        .onExitCommand { closePanel(.screen) }
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { focus = .screenChoice(shown) } }
     }
 
@@ -641,7 +615,7 @@ struct SessionMenu: View {
             .padding(56)
             .glass(30, tint: 0.6)
             // Le focus reste dans le panneau : Retour le ferme lui seul, les
-            // flèches n'atteignent plus les tuiles derrière.
+            // flèches n'atteignent plus les lignes derrière.
             .focusSection()
         }
         .frame(width: 1920, height: 1080)
@@ -654,25 +628,25 @@ struct SessionMenu: View {
         focus = .sound
     }
 
-    private var mouseTile: some View {
+    private var mouseRow: some View {
         Button { session.toggleRemoteMouse() } label: {
-            tileLabel(icon: "cursor", title: String(localized: "Pavé en souris"),
+            MenuRowLabel(icon: "cursor", title: String(localized: "Pavé en souris"),
                       detail: session.remoteMouse ? String(localized: "Télécommande : pavé = pointeur, clic = clic gauche") : String(localized: "Désactivée · le pavé navigue"),
-                      trailing: AnyView(Toggle2(on: session.remoteMouse)))
+                      toggle: session.remoteMouse)
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .focused($focus, equals: .mouse)
         .accessibilityValue(session.remoteMouse ? Text("Activée") : Text("Désactivée"))
     }
 
     /// La manette en souris : stick gauche, A / ✕, X / □…
-    private var padMouseTile: some View {
+    private var padMouseRow: some View {
         Button { session.togglePadMouse() } label: {
-            tileLabel(icon: "game-controller", title: String(localized: "Manette en souris"),
+            MenuRowLabel(icon: "game-controller", title: String(localized: "Manette en souris"),
                       detail: session.padMouse ? String(localized: "Stick : pointeur · A clic · X clic droit") : String(localized: "Désactivée · la manette joue"),
-                      trailing: AnyView(Toggle2(on: session.padMouse)))
+                      toggle: session.padMouse)
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .focused($focus, equals: .padMouse)
         .accessibilityValue(session.padMouse ? Text("Activée") : Text("Désactivée"))
     }
@@ -721,6 +695,12 @@ struct SessionMenu: View {
     }
 }
 
+extension View {
+    /// Une ligne ou une puce du menu : le verre et le focus de la charte, un
+    /// grossissement léger (les lignes se touchent presque).
+    func menuRow() -> some View { buttonStyle(GlassButton(radius: 20, scale: 1.04)) }
+}
+
 /// « Reprendre » : l'aplat Spectre et son pan coupé, allumé quand il a le focus.
 struct ResumeTileStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -736,7 +716,7 @@ struct ResumeTileStyle: ButtonStyle {
                 .foregroundStyle(.white)
                 .background(SignalCorner(radius: 22, chamfer: 18).fill(Theme.accentFill))
                 .neon(configuration.isPressed ? .flash : focused ? .lit : .off)
-                .scaleEffect(focused ? 1.07 : 1)
+                .scaleEffect(focused ? 1.04 : 1)
                 .animation(Theme.focus, value: focused)
         }
     }

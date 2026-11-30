@@ -397,7 +397,19 @@ final class SessionController: SessionModel {
         GamepadBridge.shared.setCaptured(true)
         withAnimation(.timingCurve(0.2, 0.9, 0.1, 1, duration: 0.5)) { menuOpen = true }
         route = AudioRoute.current
+        #if DEBUG
+        if demoLateAudio { route = AudioRoute(kind: .airpods, name: "AirPods Pro", channels: 6, latencyMs: 172) }
+        #endif
     }
+
+    #if DEBUG
+    private var demoLateAudio = false
+
+    /// Les textes du cœur, sans Station (français : seulement pour voir l'écran).
+    private static func demoRecording(active: Bool) -> String {
+        #"{"available":true,"allowed":true,"active":\#(active),"elapsed":134,"texts":{"record":"Enregistrer","stop":"Arrêter l'enregistrement","on_computer":"Sur l'ordinateur","guest_pill":"Enregistrement","guest_tooltip":"Matthieu enregistre la session.","disabled":""}}"#
+    }
+    #endif
 
     func closeMenu() {
         guard menuOpen else { return }
@@ -511,6 +523,19 @@ final class SessionController: SessionModel {
             self.stats = stats
             // Le HDR demandé (`-hdrScreen YES`) : l'écran de la démonstration est « en HDR ».
             self.hdrScreens = [self.hdrOn]
+            // `-demoMenu all` (avec `-screen menu`, ou un invité, un emprunt) : tout ce que le menu peut
+            // montrer à la fois (caméra, enregistrement, Auto sur un autre réseau, définition à remettre,
+            // son en retard, caméra dans les statistiques) ; `recording` : l'enregistrement en cours.
+            if let all = UserDefaults.standard.string(forKey: "demoMenu") {
+                self.cameraOffered = true
+                let active = all == "recording"
+                self.recording = RecordingState(json: Self.demoRecording(active: active))
+                if !self.isVisitor {
+                    self.autoOtherNetwork = true
+                    self.modeRestoreOffer = String(localized: "Remettre \(2560) × \(1440)")
+                }
+                self.demoLateAudio = true
+            }
             if kind == .menu {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.openMenu() }
             }

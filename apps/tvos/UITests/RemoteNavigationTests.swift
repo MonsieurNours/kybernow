@@ -146,7 +146,7 @@ final class RemoteNavigationTests: XCTestCase {
 
     /// Menu de session (`-screen menu`) : le panneau « Son » garde le focus,
     /// et Retour ne ferme que lui ; le menu reste ouvert, le focus revient à
-    /// la tuile « Son » (avant, Retour fermait tout le menu).
+    /// la ligne « Son » (avant, Retour fermait tout le menu).
     /// L'aide du panneau « Son », telle que l'écran la montre : espace fine
     /// insécable avant « : » (valeur française du catalogue, docs/i18n.md).
     private let soundHelp = "Changer de sortie\u{202F}: AirPods, HomePod, téléviseur"
@@ -155,15 +155,8 @@ final class RemoteNavigationTests: XCTestCase {
         let app = launch(["-screen", "menu"])
         XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
         sleep(1)
-        // De « Reprendre », la tuile « Son » : à droite ou en dessous, selon la rangée.
-        var reached = false
-        for move in [XCUIRemote.Button.right, .right, .right, .right, .down, .left, .left, .left, .left] {
-            if focused(app).label.hasPrefix("Son") { reached = true; break }
-            remote.press(move)
-            usleep(400_000)
-        }
-        reached = reached || focused(app).label.hasPrefix("Son")
-        XCTAssertTrue(reached, "tuile « Son » introuvable à la télécommande (\(focused(app).label))")
+        // « Son » : la première ligne de « Image et son », la deuxième rubrique.
+        XCTAssertTrue(reachRow("Son", columns: 2, in: app), "ligne « Son » introuvable à la télécommande (\(focused(app).label))")
         remote.press(.select)
         XCTAssertTrue(app.staticTexts[soundHelp].waitForExistence(timeout: 3))
         sleep(1)
@@ -172,24 +165,100 @@ final class RemoteNavigationTests: XCTestCase {
         sleep(1)
         XCTAssertFalse(app.staticTexts[soundHelp].exists, "Retour ferme le panneau")
         XCTAssertTrue(app.staticTexts["Reprendre"].exists, "le menu reste ouvert")
-        XCTAssertTrue(focused(app).label.hasPrefix("Son"), "le focus revient à la tuile « Son » (\(focused(app).label))")
+        XCTAssertTrue(focused(app).label.hasPrefix("Son"), "le focus revient à la ligne « Son » (\(focused(app).label))")
+    }
+
+    /// De « Reprendre » : `columns` fois à droite (la rubrique), puis en haut et
+    /// en bas jusqu'à la ligne dont le libellé commence par `label`.
+    private func reachRow(_ label: String, columns: Int, in app: XCUIApplication) -> Bool {
+        for _ in 0..<columns {
+            remote.press(.right)
+            usleep(400_000)
+        }
+        for move in Array(repeating: XCUIRemote.Button.up, count: 4) + Array(repeating: .down, count: 5) {
+            if focused(app).label.hasPrefix(label) { return true }
+            // Au-dessus des rubriques, les puces : on redescend.
+            remote.press(move)
+            usleep(400_000)
+        }
+        return focused(app).label.hasPrefix(label)
+    }
+
+    /// Menu de session avec tout ce qu'il peut montrer (`-demoMenu all`) :
+    /// chaque ligne et chaque puce se rejoint à la télécommande, et tient
+    /// entière à l'écran (avant, les dernières tuiles en sortaient).
+    func testEveryMenuItemIsReachableAndOnScreen() {
+        let app = launch(["-screen", "menu", "-hdrScreen", "YES", "-demoMenu", "all", "-demoLendInfo", "on", "-demoPyroWave", "wifi"])
+        XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
+        sleep(2)
+        let expected = ["Reprendre", "Se déconnecter", "Manettes", "Pavé en souris", "Manette en souris", "Taper du texte",
+                        "Son", "Caméra", "HDR", "Partager", "Prêter l'ordinateur", "Enregistrer", "PyroWave en Wi-Fi", "Autre réseau", "Remettre"]
+        let screen = app.windows.firstMatch.frame
+        var seen = Set<String>()
+        func note() {
+            let f = focused(app)
+            guard f.exists else { return }
+            for e in expected where f.label.hasPrefix(e) { seen.insert(e) }
+            XCTAssertTrue(screen.contains(f.frame), "\(f.label) sort de l'écran : \(f.frame)")
+        }
+        var path: [String] = []
+        func go(_ moves: [XCUIRemote.Button]) {
+            for m in moves {
+                remote.press(m)
+                usleep(350_000)
+                note()
+                path.append(String(focused(app).label.prefix(12)))
+            }
+        }
+        note()
+        // La colonne de gauche, puis chaque rubrique de haut en bas, puis les puces.
+        go([.down, .up])
+        for column in 1...3 {
+            go(Array(repeating: .right, count: column) + [.down, .down, .down, .up, .up, .up, .up])
+            // Au-dessus, les puces ; de là, retour à la colonne de gauche.
+            go([.left, .left, .left, .down, .left, .left, .left])
+        }
+        XCTAssertEqual(Set(expected).subtracting(seen), [], "pas atteints à la télécommande : \(path)")
+    }
+
+    /// Le panneau du partage, fermé, rend le focus à sa ligne.
+    func testSharePanelGivesFocusBack() {
+        let app = launch(["-screen", "menu"])
+        XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(reachRow("Partager", columns: 3, in: app), "ligne « Partager » introuvable (\(focused(app).label))")
+        remote.press(.select)
+        sleep(2)
+        remote.press(.menu)
+        sleep(1)
+        XCTAssertTrue(app.staticTexts["Reprendre"].exists, "le menu reste ouvert")
+        XCTAssertTrue(focused(app).label.hasPrefix("Partager"), "le focus revient à la ligne (\(focused(app).label))")
+    }
+
+    /// L'accueil, rangée la plus longue (« Regarder » en plus) : aucune pastille sur deux lignes.
+    func testHomeRowStaysOnOneLine() {
+        let app = launch(["-demoWatch", "YES", "-hdrScreen", "YES"])
+        XCTAssertTrue(app.buttons["Bureau"].waitForExistence(timeout: 5))
+        for label in ["Jeu", "Bureau", "Max", "Auto", "Regarder"] {
+            let text = app.buttons[label]
+            XCTAssertTrue(text.exists, label)
+            // Le cadre est celui du texte (la pastille choisie : le sien, 64 points).
+            XCTAssertLessThanOrEqual(text.frame.height, 66, label)
+            if label != "Jeu", label != "Regarder" { XCTAssertLessThan(text.frame.height, 32, "\(label) sur deux lignes") }
+        }
+        let label = "Réglages de Tour du bureau"
+        XCTAssertLessThanOrEqual(app.buttons[label].frame.maxX, 1920 - 96)
+        sleep(1)
+        XCTAssertTrue(reach(label, by: .right, limit: 10, in: app))
     }
 
     /// Menu de session : le panneau « Taper du texte » s'ouvre sur son champ,
-    /// et Retour ne ferme que lui (focus rendu à la tuile).
+    /// et Retour ne ferme que lui (focus rendu à la ligne).
     func testTypingPanelBackClosesOnlyThePanel() {
         let app = launch(["-screen", "menu"])
         XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
         sleep(1)
-        var reached = false
-        // Une seule rangée de tuiles : à droite de « Reprendre ».
-        for move in Array(repeating: XCUIRemote.Button.right, count: 8) {
-            if focused(app).label.hasPrefix("Taper du texte") { reached = true; break }
-            remote.press(move)
-            usleep(400_000)
-        }
-        reached = reached || focused(app).label.hasPrefix("Taper du texte")
-        XCTAssertTrue(reached, "tuile « Taper du texte » introuvable à la télécommande (\(focused(app).label))")
+        XCTAssertTrue(reachRow("Taper du texte", columns: 1, in: app), "ligne « Taper du texte » introuvable à la télécommande (\(focused(app).label))")
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["Le texte part tel quel, à l'endroit où se trouve le curseur sur l'ordinateur."].waitForExistence(timeout: 3))
         sleep(1)
@@ -197,6 +266,6 @@ final class RemoteNavigationTests: XCTestCase {
         sleep(1)
         XCTAssertFalse(app.staticTexts["Le texte part tel quel, à l'endroit où se trouve le curseur sur l'ordinateur."].exists, "Retour ferme le panneau")
         XCTAssertTrue(app.staticTexts["Reprendre"].exists, "le menu reste ouvert")
-        XCTAssertTrue(focused(app).label.hasPrefix("Taper du texte"), "le focus revient à la tuile (\(focused(app).label))")
+        XCTAssertTrue(focused(app).label.hasPrefix("Taper du texte"), "le focus revient à la ligne (\(focused(app).label))")
     }
 }

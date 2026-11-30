@@ -458,6 +458,7 @@ struct SharePanelTV: View {
                 // L'aide suit l'état du relais (docs/link-ui.md) : relais joint, en préparation
                 // (10 s au plus), ou réglé mais pas joint.
                 Text(ShareText.help(relay: share.relay)).font(Theme.sans(20)).foregroundStyle(Theme.muted).lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(width: 440, alignment: .leading)
                 RelayLinkNoteTV(relay: share.relay, width: 440)
             }

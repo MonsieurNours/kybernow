@@ -59,6 +59,8 @@ struct FramePath: View {
                 group(place)
             }
         }
+        .lineLimit(1)
+        .fixedSize()
         .padding(.horizontal, 30).padding(.vertical, 16)
         .glass(20, tint: 0.55)
         .accessibilityElement(children: .combine)

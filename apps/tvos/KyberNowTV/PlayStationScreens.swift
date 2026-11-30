@@ -118,11 +118,6 @@ private struct ConsoleMenu: View {
 
     enum Item: Hashable { case resume, pads, sound, settings, rest, quit }
 
-    private let tileCount = 6
-    private let gap: CGFloat = 24
-    private let resumeScale: CGFloat = 1.3
-    private var tileWidth: CGFloat { (1920 - 192 - CGFloat(tileCount - 1) * gap) / (CGFloat(tileCount) + resumeScale - 1) }
-
     var body: some View {
         ZStack(alignment: .topLeading) {
             HStack(alignment: .top) {
@@ -144,42 +139,32 @@ private struct ConsoleMenu: View {
             .frame(width: 1920 - 192)
             .padding(.leading, 96).padding(.top, 56)
 
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(spacing: gap) {
-                    Button { session.closeMenu() } label: {
-                        VStack(alignment: .leading) {
-                            Icon("play", size: 44, bold: true)
-                            Spacer()
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Reprendre").font(Theme.sans(32, .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                                Text("La manette repart vers le jeu").font(Theme.sans(19)).foregroundStyle(.white.opacity(0.8))
-                            }
-                        }
-                        .padding(28)
-                        .frame(width: tileWidth * resumeScale, height: 230, alignment: .leading)
-                    }
+            MenuFrame {
+                EmptyView()
+            } leave: {
+                Button { session.closeMenu() } label: { MenuResumeLabel() }
                     .buttonStyle(ResumeTileStyle())
                     .focused($focus, equals: .resume)
-                    tile(.pads, icon: "game-controller", title: String(localized: "Manettes"), detail: LinkText.controllers(pads.pads.count)) { showPads = true }
-                    tile(.sound, icon: session.muted ? "speaker-slash" : "speaker-high", title: session.muted ? PSText.unmute : PSText.mute,
-                         detail: AudioRoute.current.name) { session.toggleMute() }
-                    tile(.settings, icon: "sliders-horizontal", title: LinkText.settingsTitle(session.console.name),
-                         detail: playstation.isCustom(session.console) ? PSText.custom : PSText.auto) { session.settingsOpen = true }
-                    tile(.rest, icon: "power", title: PSText.rest, detail: session.console.model) { session.goToRest() }
-                    tile(.quit, icon: "x", iconColor: Theme.danger, title: String(localized: "Se déconnecter"), detail: PSTVText.quitDetail) { session.close() }
+                row(.quit, icon: "x", iconColor: Theme.danger, title: String(localized: "Se déconnecter"), detail: PSTVText.quitDetail) { session.close() }
+            } groups: {
+                MenuGroup(title: String(localized: "Commandes")) {
+                    row(.pads, icon: "game-controller", title: String(localized: "Manettes"), detail: LinkText.controllers(pads.pads.count)) { showPads = true }
                 }
-                .focusSection()
-                HStack(spacing: 12) {
-                    Glyph(kind: .remote, role: .back, size: 28)
-                    Text(PSTVText.menuClose)
-                    Spacer()
-                    Text("Pendant le menu, les manettes pilotent KyberNow Link ; le jeu ne reçoit rien.")
+                MenuGroup(title: String(localized: "Image et son")) {
+                    row(.sound, icon: session.muted ? "speaker-slash" : "speaker-high", title: session.muted ? PSText.unmute : PSText.mute,
+                        detail: AudioRoute.current.name) { session.toggleMute() }
+                    row(.settings, icon: "sliders-horizontal", title: LinkText.settingsTitle(session.console.name),
+                        detail: playstation.isCustom(session.console) ? PSText.custom : PSText.auto) { session.settingsOpen = true }
                 }
-                .font(Theme.sans(19))
-                .foregroundStyle(Theme.muted)
+                MenuGroup(title: String(localized: "Console")) {
+                    row(.rest, icon: "power", title: PSText.rest, detail: session.console.model) { session.goToRest() }
+                }
+            } help: {
+                Glyph(kind: .remote, role: .back, size: 28)
+                Text(PSTVText.menuClose)
+                Spacer()
+                Text("Pendant le menu, les manettes pilotent KyberNow Link ; le jeu ne reçoit rien.")
             }
-            .frame(width: 1920 - 192)
-            .padding(.leading, 96).padding(.top, 1080 - 72 - 230 - 22 - 28)
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .defaultFocus($focus, .resume)
@@ -241,20 +226,11 @@ private struct ConsoleMenu: View {
         .glass(20, tint: 0.55)
     }
 
-    private func tile(_ item: Item, icon: String, iconColor: Color = Theme.accent, title: String, detail: String, action: @escaping () -> Void) -> some View {
+    private func row(_ item: Item, icon: String, iconColor: Color = Theme.accent, title: String, detail: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading) {
-                Icon(icon, size: 40).foregroundStyle(iconColor)
-                Spacer()
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(Theme.sans(26, .semibold)).foregroundStyle(Theme.text).lineLimit(2).minimumScaleFactor(0.8)
-                    Text(detail).font(Theme.sans(18)).foregroundStyle(Theme.muted).lineLimit(2)
-                }
-            }
-            .padding(26)
-            .frame(width: tileWidth, height: 230, alignment: .leading)
+            MenuRowLabel(icon: icon, iconColor: iconColor, title: title, detail: detail)
         }
-        .buttonStyle(GlassButton(radius: 22, scale: 1.07))
+        .menuRow()
         .focused($focus, equals: item)
     }
 }

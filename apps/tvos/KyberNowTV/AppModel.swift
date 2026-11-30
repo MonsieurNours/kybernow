@@ -200,6 +200,12 @@ final class AppModel: ObservableObject {
             let ordered = store.ordered
             let i = UserDefaults.standard.integer(forKey: "hostIndex")
             selected = ordered.indices.contains(i) ? ordered[i].id : ordered.first?.id
+            // `-demoWatch YES` : l'ordinateur choisi vient d'un compte qui a les deux droits, « Regarder » à côté de
+            // « Se connecter » (la rangée la plus longue de l'accueil).
+            if UserDefaults.standard.bool(forKey: "demoWatch"), var h = selected.flatMap(store.host) {
+                h.account = AccountLink(key: "demo", relay: Relay.defaultServer, station: "demo")
+                store.update(h)
+            }
             // `-demoConsoleFirst YES` : la console mise en avant.
             if UserDefaults.standard.bool(forKey: "demoConsoleFirst") { selected = playstation.consoles.first?.id }
             // `-demoBorrowed free|busy|lent|locked|off|offline|slot|slot-now|refused` : « Ordinateur de Matthieu »

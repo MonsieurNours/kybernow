@@ -4673,6 +4673,22 @@
         }
       }
     },
+    "Image et son" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture and sound"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image et son"
+          }
+        }
+      }
+    },
     "Image · au plus 4K à 60 Hz, la limite de l'Apple TV" : {
       "localizations" : {
         "en" : {
@@ -7069,6 +7085,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Par le relais"
+          }
+        }
+      }
+    },
+    "Partage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partage"
           }
         }
       }

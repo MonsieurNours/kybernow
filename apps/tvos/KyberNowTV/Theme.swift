@@ -112,6 +112,8 @@ struct PrimaryButton: ButtonStyle {
             let level: NeonLevel = !enabled ? .off : configuration.isPressed ? .flash : focused ? .lit : .off
             configuration.label
                 .font(Theme.sans(fontSize, .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .padding(.horizontal, height * 0.45)
                 .frame(height: height)
                 .background(SignalCorner(radius: height * 0.15, chamfer: chamfer).fill(enabled ? Theme.accentFill : Theme.surface2))
@@ -191,6 +193,9 @@ struct ChoiceButton: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
             configuration.label
                 .font(Theme.sans(height * 0.34, .semibold))
+                // Une ligne, plus petite au besoin : jamais « Bure / au ».
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .padding(.horizontal, height * 0.38)
                 .frame(height: height)
                 .foregroundStyle(light && selected ? Theme.background : selected ? Theme.text : enabled ? Theme.text2 : Theme.ghost)
