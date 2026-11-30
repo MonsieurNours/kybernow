@@ -45,7 +45,7 @@ Top Shelf calls none of these APIs: no manifest. Any new API from [Apple's list]
 - **Tracking**: no.
 - **Data collected by the developer** (author's choice of 29/11/2026): the app signs in to KyberNow accounts, which are kept on the relay (`share.kybernow.app`). We therefore declare **name**, **e-mail address**, **user ID** and **other data** (the computers' synced settings). All are used for app functionality, linked to the identity, and not used for tracking. The IP addresses in the relay's logs (a few days, for security) have no Apple category as long as they are not used to locate the user. The labels are saved in App Store Connect; the author clicks “Publish”, since Apple asks them to vouch for their accuracy.
 - The rest stays on the device or in the user's iCloud, out of the developer's reach (computers, passwords in the Keychain, PSN account ID and online name): nothing to declare.
-- **Privacy policy URL**: the Privacy section of the legal page (`https://www.kybernow.app/en/legal/`, `/mentions-legales/`). Add the PlayStation accounts there (ID and online name read once from Sony, kept on the device and in iCloud) before submitting.
+- **Privacy policy URL**: the Privacy section of the legal page (`https://www.kybernow.app/en/legal/`, `/mentions-legales/`). It has described KyberNow accounts and PlayStation accounts since 30/11/2026; it must stay in line with the labels above.
 
 ### Age rating
 
@@ -100,7 +100,7 @@ In App Store Connect, “Sign-in required” ticked, user name `app-review@kyber
 
 - [ ] App Store listing (universal purchase iPhone, iPad, Apple TV): FR and EN text in [app-store-fiche.en.md](app-store-fiche.en.md), screenshots in `brand/app-store/`.
 - [ ] Demo Station `PC-DE-MATTHIEU` (“Demo” Windows session, on, no sleep, “Access away from home” on), relay deployed with migration 11, `accounts demo` run, 30-day invitation as a fallback, video.
-- [ ] Legal page: add to the Privacy section the KyberNow accounts (name, e-mail, synced settings, kept on the relay) and the PlayStation accounts.
+- [x] Legal page: add to the Privacy section the KyberNow accounts (name, e-mail, synced settings, kept on the relay) and the PlayStation accounts.
 - [ ] Publish the privacy labels in App Store Connect (the author).
 - [ ] ANSSI declaration, then `ITSEncryptionExportComplianceCode`.
 - [ ] Kyber licence (`third_party/kyber-desktop`): confirm it allows App Store distribution.
