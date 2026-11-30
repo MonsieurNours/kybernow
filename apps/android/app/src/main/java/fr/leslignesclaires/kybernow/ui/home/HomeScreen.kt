@@ -1,5 +1,10 @@
 package fr.leslignesclaires.kybernow.ui.home
 
+import androidx.compose.foundation.layout.heightIn
+import fr.leslignesclaires.kybernow.ui.ButtonLabel
+import fr.leslignesclaires.kybernow.ui.CardName
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -337,15 +342,17 @@ fun HomeContent(state: HomeState, actions: HomeActions) {
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Kn.ink)) {
         val wide = maxWidth > maxHeight && maxWidth >= 720.dp
+        // Écran bas (téléphone couché, petite fenêtre DeX) : l'ordinateur choisi et son bouton passent avant le reste.
+        val low = maxHeight < 480.dp && LocalForm.current != FormFactor.TV
         if (host != null) {
             val st = status[host.id] ?: HostStatus()
             Backdrop(images[host.id], st.online == false, wide)
             val hero: @Composable (Float, FocusRequester?, Boolean) -> Unit = { size, focus, stacked -> Hero(host, st, state, actions, size, focus, stacked) }
-            if (wide) WideHome(host.id, state, actions, hero) else TallHome(state, actions, hero)
+            if (wide) WideHome(host.id, state, actions, low, hero) else TallHome(state, actions, low, hero)
         } else if (console != null) {
             Backdrop(null, false, wide)
             val hero: @Composable (Float, FocusRequester?, Boolean) -> Unit = { size, focus, stacked -> ConsoleHero(console, state.ps, actions.ps, size, focus, stacked) }
-            if (wide) WideHome(console.id, state, actions, hero) else TallHome(state, actions, hero)
+            if (wide) WideHome(console.id, state, actions, low, hero) else TallHome(state, actions, low, hero)
         } else if (friend != null) {
             Backdrop(null, false, wide)
             val hero: @Composable (Float, FocusRequester?, Boolean) -> Unit = { size, focus, stacked ->
@@ -354,7 +361,7 @@ fun HomeContent(state: HomeState, actions: HomeActions) {
                     onBorrow = { pw -> actions.borrow(friend, pw) }, onCancel = { actions.cancelBorrow(friend) }, onRemove = { actions.removeBorrowed(friend) }, stacked = stacked,
                 )
             }
-            if (wide) WideHome(friend.id, state, actions, hero) else TallHome(state, actions, hero)
+            if (wide) WideHome(friend.id, state, actions, low, hero) else TallHome(state, actions, low, hero)
         }
     }
 }
@@ -463,15 +470,12 @@ private fun Hero(host: Host, st: HostStatus, state: HomeState, actions: HomeActi
     val set = host.settings
     // Au téléviseur (540 dp de haut), tout doit tenir au-dessus de la rangée des ordinateurs.
     Column(verticalArrangement = Arrangement.spacedBy(s.dp(if (s.tv) 7f else 10f))) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(12f)), verticalArrangement = Arrangement.spacedBy(s.dp(4f)), itemVerticalAlignment = Alignment.CenterVertically) {
             StatusLine(st)
             // D'où vient l'ordinateur (« Compte », « Appairé »…), quand un compte est connecté.
-            state.origins[host.id]?.let {
-                Spacer(Modifier.width(s.dp(12f)))
-                OriginChip(it)
-            }
+            state.origins[host.id]?.let { OriginChip(it) }
         }
-        FitTitle(host.name, Modifier.fillMaxWidth(), size = nameSize, min = nameSize * 0.45f)
+        FitTitle(host.name, Modifier.fillMaxWidth(), size = nameSize, min = 14f)
         if (st.accountRefused) Body(stringResource(R.string.home_account_refused), color = Kn.warn, size = 13f)
         if (st.certificateChanged) Body(stringResource(R.string.home_certificate_changed), color = Kn.warn, size = 13f)
         state.refusals[host.id]?.let { Body(relayRefusalText(it, host.name), color = Kn.warn, size = 13f) }
@@ -530,7 +534,7 @@ private fun Hero(host: Host, st: HostStatus, state: HomeState, actions: HomeActi
                     leading = { KnIcon(KnIcons.settings, size = 16f); Spacer(Modifier.width(6.dp)) }, singleLine = true,
                 )
             }
-            StationBanner(host, state, actions)
+            StationBanner(host, state, actions, Modifier.widthIn(max = s.dp(720f)))
             AccountBanner(host, state, actions, Modifier.widthIn(max = s.dp(620f)))
         }
         Body(profileHelp(set), size = 14f, color = Kn.muted)
@@ -611,7 +615,16 @@ private fun ProfileSegments(set: HostSettings, pick: (Profile) -> Unit, modifier
         modifier.clip(pill).background(Kn.frost.copy(alpha = 0.06f)).border(BorderStroke(1.dp, Kn.frost.copy(alpha = 0.16f)), pill).padding(s.dp(3f)),
         horizontalArrangement = Arrangement.spacedBy(s.dp(2f)),
     ) {
-        Profile.entries.forEach { p -> Segment(profileLabel(p), !set.custom && set.profile == p, Modifier.weight(1f), icon = p == Profile.AUTO) { pick(p) } }
+        // Textes du système agrandis : chacun selon son libellé (« Bureau » plus large que « Jeu »), à parts égales il serait rogné.
+        val grown = LocalDensity.current.fontScale > 1f
+        val measurer = rememberTextMeasurer()
+        Profile.entries.forEach { p ->
+            val label = profileLabel(p)
+            val part = if (!grown) 1f else with(LocalDensity.current) {
+                measurer.measure(label, TextStyle(fontFamily = KnFonts.text, fontSize = s.sp(15f), fontWeight = FontWeight(600))).size.width + s.dp(if (p == Profile.AUTO) 40f else 18f).toPx()
+            }
+            Segment(label, !set.custom && set.profile == p, Modifier.weight(part), icon = p == Profile.AUTO) { pick(p) }
+        }
     }
 }
 
@@ -634,10 +647,7 @@ private fun Segment(label: String, selected: Boolean, modifier: Modifier, icon: 
                 KnIcon(KnIcons.sparkles, tint = if (selected) Kn.frost else Kn.frost2, size = 14f)
                 Spacer(Modifier.width(s.dp(4f)))
             }
-            Text(
-                label, maxLines = 1, softWrap = false, color = if (selected) Kn.frost else Kn.frost2,
-                style = TextStyle(fontFamily = KnFonts.text, fontSize = s.sp(15f), fontWeight = FontWeight(if (selected) 600 else 500)),
-            )
+            ButtonLabel(label, if (selected) Kn.frost else Kn.frost2, 15f, if (selected) 600 else 500, singleLine = true)
         }
     }
 }
@@ -756,9 +766,9 @@ private fun HostRow(state: HomeState, actions: HomeActions, card: Float) {
                     }
                 }
                 Column {
-                    Body(h.name, size = 15f, weight = if (h.id == selected) 600 else 400, maxLines = 1)
+                    CardName(h.name, h.id == selected)
                     // « En ligne · Mise à jour » : la Station a une mise à jour que cet appareil peut proposer.
-                    Mono(withUpdateChip(statusLabel(status[h.id]), state.offers[h.id]?.chip == true), size = 10f, color = if (status[h.id]?.online == true) Kn.frost2 else Kn.muted, maxLines = 1)
+                    Mono(withUpdateChip(statusLabel(status[h.id]), state.offers[h.id]?.chip == true).unbreakableEnd(), size = 10f, color = if (status[h.id]?.online == true) Kn.frost2 else Kn.muted, maxLines = 3, fit = true)
                     state.origins[h.id]?.let { Mono(it, size = 10f, color = Kn.spectre, maxLines = 1) }
                 }
                 DropdownMenu(menu, { menu = false }) {
@@ -783,8 +793,8 @@ private fun HostRow(state: HomeState, actions: HomeActions, card: Float) {
                     ) { KnIcon(KnIcons.network, tint = Kn.spectre, size = 26f) }
                 }
                 Column {
-                    Body(a.name, size = 15f, maxLines = 1)
-                    Mono(stringResource(R.string.home_on_network), size = 10f, color = Kn.spectre, maxLines = 1)
+                    CardName(a.name)
+                    Mono(stringResource(R.string.home_on_network), size = 10f, color = Kn.spectre, maxLines = 2)
                 }
             }
         }
@@ -796,7 +806,7 @@ private fun HostRow(state: HomeState, actions: HomeActions, card: Float) {
                         KnIcon(KnIcons.plus, size = 30f)
                     }
                 }
-                Body(stringResource(R.string.home_add), size = 15f, maxLines = 2)
+                Body(stringResource(R.string.home_add), size = 15f, maxLines = 3)
             }
         }
         // À côté de « Ajouter un ordinateur » : rejoindre le partage de quelqu'un d'autre.
@@ -819,36 +829,46 @@ private fun HostRow(state: HomeState, actions: HomeActions, card: Float) {
     }
 }
 
+/** « En ligne · Mise à jour » sur deux lignes : la coupe après le point médian, jamais « En ligne · Mise à / jour ». */
+private fun String.unbreakableEnd(): String = split(" · ").joinToString(" · ") { it.replace(' ', '\u00a0') }
+
 /** Téléviseur, tablette en paysage, téléphone en paysage. [hero] : l'ordinateur choisi (taille du nom, focus, empilé). */
 @Composable
-private fun WideHome(key: String, state: HomeState, actions: HomeActions, hero: @Composable (Float, FocusRequester?, Boolean) -> Unit) {
+private fun WideHome(key: String, state: HomeState, actions: HomeActions, low: Boolean, hero: @Composable (Float, FocusRequester?, Boolean) -> Unit) {
     val s = LocalScale.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(key) { if (s.tv) runCatching { focus.requestFocus() } }
     val pad = if (s.tv) 56f else 28f
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = s.dp(pad), vertical = s.dp(if (s.tv) 32f else 18f))) {
-        TopBar(actions, state.update, account = !state.hasAccount)
-        // Centré dans la place qui reste ; s'il ne tient pas (alertes, « Personnalisé »), il défile.
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-            Box(Modifier.fillMaxWidth(if (s.tv) 0.8f else 0.66f).widthIn(max = s.dp(720f)).verticalScroll(rememberScrollState())) {
-                hero(if (s.tv) 46f else 52f, focus, false)
+    // Tout tient : l'ordinateur choisi est centré entre le haut et la rangée des ordinateurs. Sinon (téléphone couché,
+    // téléviseur chargé, textes agrandis), c'est la page qui défile : la rangée ne réduit jamais l'ordinateur choisi à une
+    // bande où « Se connecter » ne se voit plus.
+    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        val page = maxHeight
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).heightIn(min = page).padding(horizontal = s.dp(pad), vertical = s.dp(if (s.tv) 32f else 18f)),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TopBar(actions, state.update, account = !state.hasAccount)
+            // Au téléviseur, toute la largeur : la rangée du bouton et des profils y tient sur une ligne.
+            Box((if (s.tv || low) Modifier.fillMaxWidth() else Modifier.fillMaxWidth(0.66f).widthIn(max = s.dp(720f))).padding(vertical = s.dp(8f))) {
+                hero(if (s.tv) 46f else if (low) 40f else 52f, focus, false)
             }
+            HostRow(state, actions, card = if (s.tv) 150f else 170f)
         }
-        HostRow(state, actions, card = if (s.tv) 150f else 170f)
     }
 }
 
 /** Téléphone et tablette en portrait. */
 @Composable
-private fun TallHome(state: HomeState, actions: HomeActions, hero: @Composable (Float, FocusRequester?, Boolean) -> Unit) {
+private fun TallHome(state: HomeState, actions: HomeActions, low: Boolean, hero: @Composable (Float, FocusRequester?, Boolean) -> Unit) {
     val s = LocalScale.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(s.dp(20f)),
         verticalArrangement = Arrangement.spacedBy(s.dp(18f)),
     ) {
         TopBar(actions, state.update, account = !state.hasAccount)
-        Spacer(Modifier.height(s.dp(150f)))
-        hero(54f, null, true)
+        if (!low) Spacer(Modifier.height(s.dp(150f)))
+        hero(if (low) 40f else 54f, null, true)
         Spacer(Modifier.height(s.dp(6f)))
         Eyebrow(stringResource(R.string.home_your_computers))
         HostRow(state, actions, card = 160f)
@@ -932,8 +952,8 @@ private fun Welcome(
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
-                    GlassButton(stringResource(R.string.home_add), actions.add, leading = { KnIcon(KnIcons.plus, size = 16f); Spacer(Modifier.width(6.dp)) })
-                    GlassButton(stringResource(R.string.home_join), actions.join, leading = { KnIcon(KnIcons.code, size = 16f); Spacer(Modifier.width(6.dp)) })
+                    GlassButton(stringResource(R.string.home_add), actions.add, leading = { KnIcon(KnIcons.plus, size = 16f); Spacer(Modifier.width(6.dp)) }, singleLine = true)
+                    GlassButton(stringResource(R.string.home_join), actions.join, leading = { KnIcon(KnIcons.code, size = 16f); Spacer(Modifier.width(6.dp)) }, singleLine = true)
                 }
             }
         }

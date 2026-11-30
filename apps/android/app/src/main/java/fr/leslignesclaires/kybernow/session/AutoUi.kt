@@ -1,15 +1,11 @@
 package fr.leslignesclaires.kybernow.session
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,16 +46,14 @@ internal fun OtherNetworkBanner(ui: SessionUi) {
     }
     if (!ui.otherNetwork) return
     val s = LocalScale.current
-    Row(
+    BannerRow(
         Modifier.padding(horizontal = s.dp(16f)).widthIn(max = s.dp(640f)).panel(14.dp).padding(s.dp(14f)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(s.dp(12f)),
-    ) {
-        KnIcon(KnIcons.network, tint = Kn.frost2, size = 18f)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(s.dp(4f))) {
+        icon = { KnIcon(KnIcons.network, tint = Kn.frost2, size = 18f) },
+        text = {
             Body(stringResource(R.string.autotest_other_network), size = 14f, weight = 700)
             Body(stringResource(R.string.autotest_other_network_text), size = 14f, color = Kn.frost2)
-        }
+        },
+    ) {
         GlassButton(stringResource(R.string.autotest_again), { ui.otherNetwork = false; ui.actions.retestAuto() })
         val close = stringResource(R.string.session_close)
         FocusCard({ ui.otherNetwork = false }, Modifier.semantics { contentDescription = close }) {

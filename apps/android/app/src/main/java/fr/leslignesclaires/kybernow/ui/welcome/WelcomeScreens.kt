@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.welcome
 
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -153,9 +154,10 @@ private fun Step(page: Int) = Eyebrow(stringResource(R.string.welcome_step, page
 @Composable
 fun WelcomeTitle(text: String, size: Float, modifier: Modifier = Modifier) {
     val s = LocalScale.current
-    Text(
-        text.uppercase(), modifier, color = Kn.frost,
-        style = TextStyle(fontFamily = KnFonts.display, fontSize = s.sp(size), fontWeight = FontWeight(720), letterSpacing = s.sp(-size / 50f), lineHeight = s.sp(size * 1.0f)),
+    androidx.compose.foundation.text.BasicText(
+        text.uppercase(), modifier,
+        style = TextStyle(color = Kn.frost, fontFamily = KnFonts.display, fontSize = s.sp(size), fontWeight = FontWeight(720), letterSpacing = (-1f / 50f).em, lineHeight = 1.em),
+        autoSize = fr.leslignesclaires.kybernow.ui.WordFit(size * s.unit * 0.4f, size * s.unit, step = 1f),
     )
 }
 
@@ -177,7 +179,7 @@ fun WelcomeLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     val s = LocalScale.current
     FocusCard(onClick, modifier, shape = RoundedCornerShape(10.dp)) {
         Box(Modifier.padding(horizontal = s.dp(6f), vertical = s.dp(8f))) {
-            if (mono) Mono(text, size = 14f, color = Kn.spectre, maxLines = 1) else Body(text, size = 16f, color = Kn.spectre, maxLines = 1)
+            if (mono) Mono(text, size = 14f, color = Kn.spectre, maxLines = 1, fit = true) else Body(text, size = 16f, color = Kn.spectre, maxLines = 1)
         }
     }
 }
@@ -473,7 +475,7 @@ fun AwayHintContent(name: String, onNotNow: () -> Unit, onCreate: () -> Unit, on
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (s.tv) runCatching { first.requestFocus() } }
     Column(
-        Modifier.widthIn(max = s.dp(600f)).clip(RoundedCornerShape(22.dp)).background(Kn.ink).border(BorderStroke(1.dp, Kn.line), RoundedCornerShape(22.dp)).padding(s.dp(26f)),
+        Modifier.widthIn(max = s.dp(600f)).clip(RoundedCornerShape(22.dp)).background(Kn.ink).border(BorderStroke(1.dp, Kn.line), RoundedCornerShape(22.dp)).verticalScroll(rememberScrollState()).padding(s.dp(26f)),
         verticalArrangement = Arrangement.spacedBy(s.dp(20f)),
     ) {
         Row(verticalAlignment = Alignment.Top) {

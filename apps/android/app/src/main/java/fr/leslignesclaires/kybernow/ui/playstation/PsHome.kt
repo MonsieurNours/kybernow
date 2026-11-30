@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.playstation
 
+import fr.leslignesclaires.kybernow.ui.CardName
 import androidx.compose.material3.PlainTooltip
 import android.content.Context
 import android.media.MediaCodecInfo
@@ -138,9 +139,9 @@ fun ConsoleHero(c: PsConsole, state: PsHomeState, actions: PsHomeActions, nameSi
             Spacer(Modifier.width(s.dp(10f)))
             Eyebrow(psStatusLabel(st), color = Kn.frost2)
         }
-        FitTitle(c.name, Modifier.fillMaxWidth(), size = nameSize, min = nameSize * 0.45f)
+        FitTitle(c.name, Modifier.fillMaxWidth(), size = nameSize, min = 14f)
         Body(c.model, size = 16f, color = Kn.frost2, maxLines = 1)
-        state.running[c.id]?.let { Body(it, size = 15f, color = Kn.frost2, maxLines = 1) }
+        state.running[c.id]?.let { Body(it, size = 15f, color = Kn.frost2, maxLines = 2) }
         state.reachErrors[c.id]?.let { e ->
             Body(
                 when (e) {
@@ -156,18 +157,18 @@ fun ConsoleHero(c: PsConsole, state: PsHomeState, actions: PsHomeActions, nameSi
         val main = if (stacked) first.widthIn(max = s.dp(560f)).fillMaxWidth() else first
         FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
             when {
-                accounts.isEmpty() -> PrimaryButton(stringResource(R.string.ps_pair), { actions.pairConsole(c) }, main)
-                c.id in state.waking -> PrimaryButton(stringResource(R.string.ps_waking), {}, main)
-                c.id in state.reaching -> PrimaryButton(stringResource(R.string.ps_connecting), {}, main)
-                st == PsStatus.STANDBY -> PrimaryButton(stringResource(R.string.ps_wake_play), { actions.play(c) }, main)
-                st == PsStatus.OFFLINE -> PrimaryButton(stringResource(R.string.ps_play), { actions.play(c) }, main, enabled = false)
-                else -> PrimaryButton(stringResource(R.string.ps_play), { actions.play(c) }, main)
+                accounts.isEmpty() -> PrimaryButton(stringResource(R.string.ps_pair), { actions.pairConsole(c) }, main, singleLine = true)
+                c.id in state.waking -> PrimaryButton(stringResource(R.string.ps_waking), {}, main, singleLine = true)
+                c.id in state.reaching -> PrimaryButton(stringResource(R.string.ps_connecting), {}, main, singleLine = true)
+                st == PsStatus.STANDBY -> PrimaryButton(stringResource(R.string.ps_wake_play), { actions.play(c) }, main, singleLine = true)
+                st == PsStatus.OFFLINE -> PrimaryButton(stringResource(R.string.ps_play), { actions.play(c) }, main, enabled = false, singleLine = true)
+                else -> PrimaryButton(stringResource(R.string.ps_play), { actions.play(c) }, main, singleLine = true)
             }
             // Associée avec plusieurs comptes : le profil avec lequel la console ouvre la partie.
             if (accounts.size > 1) AccountChip(c, accounts, state.chosen[c.id], actions)
             if (state.hdrScreen) HdrChip(c, state, actions)
             val custom = c.settings?.let(PsNative::settingsCustom) == true
-            GlassButton(stringResource(if (custom) R.string.ps_custom else R.string.ps_auto), { actions.settings(c) }, selected = custom)
+            GlassButton(stringResource(if (custom) R.string.ps_custom else R.string.ps_auto), { actions.settings(c) }, selected = custom, singleLine = true)
             val a11y = psSettingsTitle(c.name)
             GlassButton(
                 stringResource(R.string.home_host_settings), { actions.settings(c) }, Modifier.semantics { contentDescription = a11y },
@@ -219,8 +220,8 @@ fun ConsoleCard(c: PsConsole, status: PsStatus, selected: Boolean, card: Float, 
             ) { Mono(c.model, size = 18f, color = if (status == PsStatus.ON) Kn.frost else Kn.muted, weight = 600) }
         }
         Column {
-            Body(c.name, size = 15f, weight = if (selected) 600 else 400, maxLines = 1)
-            Mono(psStatusLabel(status), size = 10f, color = if (status == PsStatus.ON || status == PsStatus.AWAY) Kn.frost2 else Kn.muted, maxLines = 1)
+            CardName(c.name, selected)
+            Mono(psStatusLabel(status), size = 10f, color = if (status == PsStatus.ON || status == PsStatus.AWAY) Kn.frost2 else Kn.muted, maxLines = 2)
         }
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem({ Text(psSettingsTitle(c.name)) }, { menu = false; onSettings() })
@@ -240,8 +241,8 @@ fun FoundCard(f: PsFound, card: Float, onClick: () -> Unit) {
             ) { Mono(f.model, size = 18f, color = Kn.spectre, weight = 600) }
         }
         Column {
-            Body(f.name, size = 15f, maxLines = 1)
-            Mono(stringResource(R.string.home_on_network), size = 10f, color = Kn.spectre, maxLines = 1)
+            CardName(f.name)
+            Mono(stringResource(R.string.home_on_network), size = 10f, color = Kn.spectre, maxLines = 2)
         }
     }
 }

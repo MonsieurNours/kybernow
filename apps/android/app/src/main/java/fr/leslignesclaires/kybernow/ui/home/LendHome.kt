@@ -130,7 +130,7 @@ fun FriendHero(
                 Eyebrow(label, color = Kn.frost2)
             }
         }
-        FitTitle(stringResource(R.string.lend_card_title, host), Modifier.fillMaxWidth(), size = nameSize, min = nameSize * 0.45f)
+        FitTitle(stringResource(R.string.lend_card_title, host), Modifier.fillMaxWidth(), size = nameSize, min = 14f)
         (lendStatus?.computer?.ifBlank { null } ?: computer.computer).takeIf { it.isNotBlank() }?.let { Body(it, size = 16f, color = Kn.frost2, maxLines = 1) }
         slotLabel(lendStatus?.slot)?.let { Body(it, size = 14f, color = Kn.frost2) }
         (error ?: status?.refused)?.let { Body(it, color = Kn.warn, size = 13f) }
@@ -168,13 +168,13 @@ fun FriendHero(
                 val possible = lendStatus == null || lendStatus.borrowable
                 val label = if (busy) stringResource(R.string.lend_ask, host) else stringResource(R.string.lend_borrow)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
-                    PrimaryButton(label, { onBorrow(password.takeIf { needs }) }, first.then(wide), enabled = possible && status?.offline != true && (!needs || password.isNotEmpty()))
+                    PrimaryButton(label, { onBorrow(password.takeIf { needs }) }, first.then(wide), enabled = possible && status?.offline != true && (!needs || password.isNotEmpty()), singleLine = true)
                     if (!confirmRemove) GlassButton(stringResource(R.string.station_remove), { confirmRemove = true })
                 }
                 if (confirmRemove) {
                     // « Retirer l'ordinateur de Léa de cet appareil ? », « … d'Hugo … ».
                     Body(stringResource(if (elides(host)) R.string.lend_remove_confirm_elided else R.string.lend_remove_confirm, host), size = 14f, color = Kn.frost2)
-                    Row(horizontalArrangement = Arrangement.spacedBy(s.dp(10f))) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
                         GlassButton(stringResource(R.string.station_remove_yes), onRemove)
                         GlassButton(stringResource(R.string.cancel), { confirmRemove = false })
                     }
@@ -197,8 +197,8 @@ fun FriendCard(computer: BorrowedComputer, status: FriendStatus?, knownPassword:
             ) { KnIcon(KnIcons.share, tint = Kn.spectre, size = 26f) }
         }
         Column {
-            Body(stringResource(R.string.lend_card_title, status?.status?.host?.ifBlank { null } ?: computer.host), size = 15f, weight = if (selected) 600 else 400, maxLines = 1)
-            friendStatusLabel(status, knownPassword)?.let { Mono(it, size = 10f, color = if (status?.status?.borrowable == true) Kn.frost2 else Kn.muted, maxLines = 1) }
+            Body(stringResource(R.string.lend_card_title, status?.status?.host?.ifBlank { null } ?: computer.host), size = 15f, weight = if (selected) 600 else 400, maxLines = 2)
+            friendStatusLabel(status, knownPassword)?.let { Mono(it, size = 10f, color = if (status?.status?.borrowable == true) Kn.frost2 else Kn.muted, maxLines = 2) }
         }
     }
 }
@@ -232,6 +232,6 @@ fun LentLine(view: LendView) {
 /** « Reprendre l'ordinateur » ; pendant le préavis, « Reprendre tout de suite ». */
 @Composable
 fun TakeBackButton(view: LendView, onTakeBack: (Boolean) -> Unit, modifier: Modifier) {
-    if (view.takingBack) PrimaryButton(stringResource(R.string.lend_take_back_now), { onTakeBack(true) }, modifier)
-    else PrimaryButton(stringResource(R.string.lend_take_back), { onTakeBack(false) }, modifier)
+    if (view.takingBack) PrimaryButton(stringResource(R.string.lend_take_back_now), { onTakeBack(true) }, modifier, singleLine = true)
+    else PrimaryButton(stringResource(R.string.lend_take_back), { onTakeBack(false) }, modifier, singleLine = true)
 }

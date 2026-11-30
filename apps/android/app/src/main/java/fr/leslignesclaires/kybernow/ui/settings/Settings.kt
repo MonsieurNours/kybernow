@@ -111,7 +111,7 @@ private fun Header(title: String, onBack: () -> Unit) {
             Box(Modifier.background(Kn.frost.copy(alpha = 0.08f)).padding(s.dp(10f))) { KnIcon(KnIcons.back, size = 20f) }
         }
         Spacer(Modifier.width(s.dp(14f)))
-        FitTitle(title, Modifier.fillMaxWidth(), size = if (s.tv) 34f else 26f, min = 16f)
+        FitTitle(title, Modifier.fillMaxWidth(), size = if (s.tv) 34f else 26f, min = 12f, maxLines = 2)
     }
 }
 
@@ -196,7 +196,7 @@ fun InfoRow(label: String, value: String, help: String? = null, enabled: Boolean
     if (LocalForm.current == FormFactor.PHONE) {
         Column(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalArrangement = Arrangement.spacedBy(s.dp(4f))) {
             Body(label, size = 16f, color = labelColor)
-            Mono(value, size = 13f, color = valueColor)
+            Mono(value, size = 13f, color = valueColor, fit = true)
             help?.let { Body(it, size = 13f, color = Kn.muted) }
         }
         return
@@ -208,7 +208,8 @@ fun InfoRow(label: String, value: String, help: String? = null, enabled: Boolean
                 help?.let { Body(it, size = 13f, color = Kn.muted) }
             }
             Spacer(Modifier.width(s.dp(12f)))
-            Mono(value, Modifier.widthIn(max = s.dp(260f)), size = 13f, color = valueColor)
+            // La valeur à droite, moins large que le libellé : colonne étroite (pliable), elle passe à la ligne.
+            Box(Modifier.weight(0.7f, fill = false), contentAlignment = Alignment.CenterEnd) { Mono(value, Modifier.widthIn(max = s.dp(260f)), size = 13f, color = valueColor, fit = true) }
         }
     }
 }
@@ -776,7 +777,8 @@ private fun Fact(label: String, value: String, mono: Boolean = false) {
     val s = LocalScale.current
     Row(Modifier.fillMaxWidth().padding(vertical = s.dp(8f))) {
         Body(label, Modifier.weight(0.38f), size = 14f, color = Kn.muted)
-        if (mono) Mono(value, Modifier.weight(0.62f), size = 13f, color = Kn.frost)
+        // Une adresse reste entière ; une empreinte, elle, prend plusieurs lignes.
+        if (mono) Mono(value, Modifier.weight(0.62f), size = 13f, color = Kn.frost, fit = value.length < 30)
         else Body(value, Modifier.weight(0.62f), size = 15f)
     }
 }

@@ -1,5 +1,13 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,6 +70,29 @@ private val steps = listOf(
 
 @Composable
 internal fun SessionStatsPanel(ui: SessionUi, modifier: Modifier) {
+    // Au téléviseur, rien ne défile sans focus : le panneau rapetisse pour tenir entier à l'écran.
+    // Un tableau de mesures en colonnes : au-delà de 1,3, les textes agrandis y couperaient les mots.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
+        if (ui.tv) Box(modifier) { ShrinkToFit { StatsContent(ui, Modifier) } } else StatsContent(ui, modifier)
+    }
+}
+
+/** Le contenu à sa taille, plus petit (textes et marges ensemble) quand il dépasse la hauteur qui reste. */
+@Composable
+private fun ShrinkToFit(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    SubcomposeLayout { constraints ->
+        fun at(zoom: Float) = subcompose(zoom) { CompositionLocalProvider(LocalDensity provides Density(density.density * zoom, density.fontScale)) { content() } }
+            .map { it.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = 4 * constraints.maxHeight)) }.first()
+        var p = at(1f)
+        if (p.height > constraints.maxHeight) p = at(constraints.maxHeight.toFloat() / p.height * 0.99f)
+        layout(p.width, p.height) { p.placeRelative(0, 0) }
+    }
+}
+
+@Composable
+private fun StatsContent(ui: SessionUi, modifier: Modifier) {
     val s = LocalScale.current
     val sec by ui.state.second.collectAsState()
     val history by ui.state.history.collectAsState()
@@ -76,11 +107,16 @@ internal fun SessionStatsPanel(ui: SessionUi, modifier: Modifier) {
     val locale = LocalConfiguration.current.locales[0]
     fun ms(v: Double?) = v?.let { String.format(locale, "%.1f ms", it) } ?: "—"
     val frameMs = mode?.third?.takeIf { it > 0 }?.let { 1000.0 / it }
-    Column(modifier.panel(18.dp).padding(s.dp(16f)).widthIn(max = s.dp(380f)), verticalArrangement = Arrangement.spacedBy(s.dp(6f))) {
+    // Plus haut que l'écran (téléphone couché, textes agrandis), le panneau défile.
+    // Par-dessus la barre ou le menu, il est plein : le verre laisserait transparaître leurs textes.
+    Column((if (ui.menuOpen || ui.barOpen) modifier.opaquePanel() else modifier.panel(18.dp)).verticalScroll(rememberScrollState()).padding(s.dp(16f)).widthIn(max = s.dp(if (ui.tv) 440f else 380f)), verticalArrangement = Arrangement.spacedBy(s.dp(6f))) {
         // Titre, raccourci, croix « Fermer les statistiques ».
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(stringResource(R.string.session_stats), Modifier.weight(1f))
-            if (!ui.tv) Mono(stringResource(R.string.stats_shortcut), size = 10f, color = Kn.muted)
+            // Le raccourci à côté du titre, dessous quand il n'y tient pas.
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                Eyebrow(stringResource(R.string.session_stats))
+                if (!ui.tv) Mono(stringResource(R.string.stats_shortcut), Modifier.padding(end = s.dp(8f)), size = 10f, color = Kn.muted)
+            }
             if (!ui.tv) BarIcon(KnIcons.close, stringResource(R.string.stats_close)) { ui.statsOpen = false }
         }
         val first = sec
@@ -97,11 +133,25 @@ internal fun SessionStatsPanel(ui: SessionUi, modifier: Modifier) {
         Eyebrow(stringResource(R.string.stats_path_title))
         FramePath(ui, first.chain, frameMs)
         // Latence et débit sur 30 secondes.
-        Eyebrow(stringResource(R.string.stats_latency))
-        LatencyGraph(history, frameMs)
-        Eyebrow(stringResource(R.string.stats_bitrate))
         val bitrates by ui.state.bitrateHistory.collectAsState()
-        BitrateStats(bitrates, first.target)
+        if (ui.tv) {
+            // Côte à côte : l'écran du téléviseur est bas.
+            Row(horizontalArrangement = Arrangement.spacedBy(s.dp(12f))) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(s.dp(6f))) {
+                    Eyebrow(stringResource(R.string.stats_latency))
+                    LatencyGraph(history, frameMs)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(s.dp(6f))) {
+                    Eyebrow(stringResource(R.string.stats_bitrate))
+                    BitrateStats(bitrates, first.target)
+                }
+            }
+        } else {
+            Eyebrow(stringResource(R.string.stats_latency))
+            LatencyGraph(history, frameMs)
+            Eyebrow(stringResource(R.string.stats_bitrate))
+            BitrateStats(bitrates, first.target)
+        }
         // Pertes sur 30 secondes, puis depuis le début de la session.
         Eyebrow(stringResource(R.string.stats_losses_30s))
         StatRow(stringResource(R.string.stats_lost_frames), history.sumOf { it.lostFrames }.toString())
@@ -180,8 +230,8 @@ private fun FramePath(ui: SessionUi, chain: DoubleArray?, frameMs: Double?) {
             state = rememberTooltipState(),
         ) {
             Row(Modifier.fillMaxWidth().semantics { contentDescription = helpText }, verticalAlignment = Alignment.CenterVertically) {
-                Mono(stringResource(name), Modifier.weight(0.3f), size = 11f, color = Kn.frost)
-                Canvas(Modifier.weight(0.5f).height(s.dp(8f))) {
+                Mono(stringResource(name), Modifier.weight(0.34f), size = 11f, color = Kn.frost)
+                Canvas(Modifier.weight(0.42f).height(s.dp(8f))) {
                     val w = size.width
                     // Le pointillé à la durée d'une image.
                     frameMs?.let { f ->
@@ -194,7 +244,7 @@ private fun FramePath(ui: SessionUi, chain: DoubleArray?, frameMs: Double?) {
                         drawLine(Kn.spectre, Offset(x0, size.height / 2), Offset(x1, size.height / 2), size.height * 0.7f)
                     }
                 }
-                Mono("${ms(v)} ms", Modifier.weight(0.2f).padding(start = s.dp(6f)), size = 11f, color = Kn.frost)
+                Mono("${ms(v)} ms", Modifier.weight(0.24f).padding(start = s.dp(6f)), size = 11f, color = Kn.frost)
             }
         }
     }

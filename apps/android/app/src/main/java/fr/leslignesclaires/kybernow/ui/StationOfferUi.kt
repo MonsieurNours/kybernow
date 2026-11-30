@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -265,16 +267,16 @@ fun StationNoticePanel(notice: StationNotice, tasks: Map<String, StationTask>, a
 @Composable
 private fun NoticeRow(e: NoticeEntry, task: StationTask?, done: Boolean, update: (Boolean) -> Unit) {
     val s = LocalScale.current
-    Row(Modifier.fillMaxWidth().panel(14.dp).padding(horizontal = s.dp(14f), vertical = s.dp(10f)), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Body(e.name, size = 15f, weight = 600, maxLines = 1)
-            when {
-                !done && task is StationTask.Confirm -> Body(inSessionTitle(task), size = 13f, color = Kn.warn)
-                !done && task is StationTask.Failed -> Body(stationFailureText(task, e.version), size = 13f, color = Kn.warn)
-                else -> Mono(stringResource(R.string.station_notice_version, e.version), size = 11f, color = Kn.frost2)
-            }
+    // Le nom et son état, le bouton à droite ; à l'étroit, le bouton passe dessous (« Mettre à jour quand même » est long).
+    val text = @Composable {
+        Body(e.name, size = 15f, weight = 600, maxLines = 1)
+        when {
+            !done && task is StationTask.Confirm -> Body(inSessionTitle(task), size = 13f, color = Kn.warn)
+            !done && task is StationTask.Failed -> Body(stationFailureText(task, e.version), size = 13f, color = Kn.warn)
+            else -> Mono(stringResource(R.string.station_notice_version, e.version), size = 11f, color = Kn.frost2)
         }
-        Spacer(Modifier.width(s.dp(10f)))
+    }
+    val action = @Composable {
         when {
             done -> Row(verticalAlignment = Alignment.CenterVertically) {
                 KnIcon(KnIcons.check, tint = Kn.spectre, size = 16f)
@@ -286,8 +288,18 @@ private fun NoticeRow(e: NoticeEntry, task: StationTask?, done: Boolean, update:
                 Spacer(Modifier.width(s.dp(6f)))
                 Body(stringResource(R.string.station_notice_updating), size = 14f)
             }
-            task is StationTask.Confirm -> GlassButton(stringResource(R.string.station_update_anyway), { update(true) })
-            else -> GlassButton(stringResource(R.string.station_offer_update), { update(false) })
+            task is StationTask.Confirm -> GlassButton(stringResource(R.string.station_update_anyway), { update(true) }, singleLine = true)
+            else -> GlassButton(stringResource(R.string.station_offer_update), { update(false) }, singleLine = true)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().panel(14.dp).padding(horizontal = s.dp(14f), vertical = s.dp(10f))) {
+        if (maxWidth < s.dp(400f) * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
+            Column(verticalArrangement = Arrangement.spacedBy(s.dp(8f))) { text(); action() }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.dp(10f))) {
+                Column(Modifier.weight(1f)) { text() }
+                action()
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.share
 
+import androidx.compose.foundation.layout.FlowRow
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -430,9 +431,9 @@ internal fun InviteContent(computer: String, busy: Boolean, error: String?, onCa
                     Body(if (computer.isBlank()) stringResource(R.string.invite_adding_unnamed) else stringResource(R.string.invite_adding, computer), size = 18f, weight = 600, color = Kn.frost)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(s.dp(12f)), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(12f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
                 PrimaryButton(stringResource(R.string.invite_add), { onAdd(password) }, enabled = !busy && Invite.ready(password))
-                GlassButton(stringResource(R.string.cancel), onCancel)
+                GlassButton(stringResource(R.string.cancel), onCancel, singleLine = true)
             }
         }
     }

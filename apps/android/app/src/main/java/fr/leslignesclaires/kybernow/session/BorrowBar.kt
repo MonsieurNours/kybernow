@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -77,9 +79,9 @@ internal fun LentItems(ui: SessionUi) {
     Body(
         stringResource(R.string.lend_lent_by, ui.lender) + " · " + lendTimeText(ui),
         Modifier.clip(RoundedCornerShape(999.dp)).background(Kn.frost.copy(alpha = 0.06f)).padding(horizontal = s.dp(14f), vertical = s.dp(8f)),
-        size = 14f, weight = 600, color = Kn.frost, maxLines = 1,
+        size = 14f, weight = 600, color = Kn.frost, maxLines = 2,
     )
-    GlassButton(stringResource(R.string.lend_give_back), { ui.giveBackConfirm = true })
+    GlassButton(stringResource(R.string.lend_give_back), { ui.giveBackConfirm = true }, singleLine = true)
 }
 
 /** Les réglages de la barre d'un emprunt : mesures, toucher, manette à l'écran, souris, clavier, touches (comme l'hôte, sans profil ni écran). */
@@ -131,14 +133,15 @@ internal fun BorrowerTiles(ui: SessionUi, first: FocusRequester, audio: Pair<Int
 }
 
 /** « Rendre l'ordinateur à {hôte} ? » : « Rendre l'ordinateur » (le focus y va) ou « Annuler ». */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GiveBackConfirm(ui: SessionUi, modifier: Modifier) {
     val s = LocalScale.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Column(modifier.padding(s.dp(20f)).widthIn(max = s.dp(560f)).opaquePanel().padding(s.dp(22f)), verticalArrangement = Arrangement.spacedBy(s.dp(16f))) {
+    Column(modifier.padding(s.dp(20f)).widthIn(max = s.dp(560f)).opaquePanel().verticalScroll(rememberScrollState()).padding(s.dp(22f)), verticalArrangement = Arrangement.spacedBy(s.dp(16f))) {
         Title(stringResource(R.string.lend_give_back_confirm, ui.lender), size = 22f)
-        Row(horizontalArrangement = Arrangement.spacedBy(s.dp(10f))) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
             PrimaryButton(stringResource(R.string.lend_give_back), { ui.actions.giveBack() }, Modifier.focusRequester(focus))
             GlassButton(stringResource(R.string.cancel), { ui.giveBackConfirm = false })
         }
@@ -150,6 +153,7 @@ internal fun GiveBackConfirm(ui: SessionUi, modifier: Modifier) {
  * a fini autrement (réseau perdu, Kyber coupé) : l'ordinateur reste prêté 15 min, « Vous pouvez revenir pendant 15 min. »
  * et « Revenir » (la même demande d'emprunt), puis « Fermer ».
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BorrowEndedCard(ui: SessionUi, e: Ended, modifier: Modifier) {
     val s = LocalScale.current
@@ -157,7 +161,7 @@ internal fun BorrowEndedCard(ui: SessionUi, e: Ended, modifier: Modifier) {
     val over = ui.state.lendEnd != null
     val back = ui.comeBack
     LaunchedEffect(back?.step) { runCatching { focus.requestFocus() } }
-    Column(modifier.padding(s.dp(20f)).panel(22.dp).padding(s.dp(24f)).widthIn(max = s.dp(620f)), verticalArrangement = Arrangement.spacedBy(s.dp(12f))) {
+    Column(modifier.padding(s.dp(20f)).panel(22.dp).verticalScroll(rememberScrollState()).padding(s.dp(24f)).widthIn(max = s.dp(620f)), verticalArrangement = Arrangement.spacedBy(s.dp(12f))) {
         val failed = ui.state.firstImageAt.get() == 0L
         // Le prêt est une part de KyberNow Share : son nom en surtitre, comme le lanceur et l'écran du PC.
         Eyebrow(stringResource(R.string.lend_end_eyebrow), color = Kn.spectre)
@@ -181,7 +185,7 @@ internal fun BorrowEndedCard(ui: SessionUi, e: Ended, modifier: Modifier) {
             ComeBack.Step.WORKING -> PrimaryButton(stringResource(R.string.lend_preparing), {}, Modifier.focusRequester(focus))
             else -> {
                 back?.message?.takeIf { it.isNotBlank() }?.let { Body(it, color = Kn.warn, size = 14f) }
-                Row(horizontalArrangement = Arrangement.spacedBy(s.dp(10f))) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton(stringResource(R.string.lend_come_back), { ui.actions.comeBack() }, Modifier.focusRequester(focus))
                     GlassButton(stringResource(R.string.session_close), { ui.actions.quit() })
                 }

@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -45,6 +47,7 @@ internal fun CameraButton(ui: SessionUi) {
             leading = {
                 if (state == 2) Box(Modifier.padding(end = 4.dp).clip(RoundedCornerShape(99.dp)).background(Kn.danger).padding(3.dp))
                 KnIcon(if (state == 0) KnIcons.cameraOff else KnIcons.camera, tint = if (state == 2) Kn.danger else Kn.frost, size = 18f)
+                Spacer(Modifier.width(6.dp))
             },
         )
         DropdownMenu(open, { open = false }) {

@@ -142,7 +142,7 @@ class StationOfferUiTest {
     @Test
     fun puce_de_la_rangee() {
         home(mapOf("b" to StationOffer(chip = true)))
-        rule.onNodeWithText("En ligne · Mise à jour").assertExists()
+        rule.onNodeWithText("En\u00a0ligne · Mise\u00a0à\u00a0jour").assertExists()
     }
 
     @Test

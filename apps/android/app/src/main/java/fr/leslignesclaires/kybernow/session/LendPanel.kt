@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.session
 
+import fr.leslignesclaires.kybernow.ui.FitTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,7 +46,6 @@ import fr.leslignesclaires.kybernow.ui.KnIcons
 import fr.leslignesclaires.kybernow.ui.LocalScale
 import fr.leslignesclaires.kybernow.ui.Mono
 import fr.leslignesclaires.kybernow.ui.PrimaryButton
-import fr.leslignesclaires.kybernow.ui.Title
 
 /*
  * Le prêt de l'ordinateur, côté hôte, dans la session (docs/link-ui.md, « Prêt de l'ordinateur (KyberNow Share) ») :
@@ -71,7 +71,7 @@ internal fun lendUnavailableText(a: LendAvailable?): String? = when (a) {
 @Composable
 internal fun LendItems(ui: SessionUi) {
     val lend by ui.state.lend.collectAsState()
-    GlassButton(stringResource(R.string.lend_button), { ui.actions.lend() }, Modifier.alpha(if (ui.lendUsable) 1f else 0.5f), selected = lend?.code != null)
+    GlassButton(stringResource(R.string.lend_button), { ui.actions.lend() }, Modifier.alpha(if (ui.lendUsable) 1f else 0.5f), selected = lend?.code != null, singleLine = true)
     lend?.requests?.takeIf { it.isNotEmpty() }?.let { GlassButton(requestsLabel(it.size), { ui.actions.lend() }, selected = true) }
 }
 
@@ -154,8 +154,8 @@ internal fun LendPanelContent(
             verticalArrangement = Arrangement.spacedBy(s.dp(14f)),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.dp(12f))) {
-                Title(stringResource(R.string.lend_title, computer), Modifier.weight(1f), size = 22f)
-                GlassButton(stringResource(R.string.session_close), onClose, if (unavailable != null) Modifier.focusRequester(first) else Modifier)
+                FitTitle(stringResource(R.string.lend_title, computer), Modifier.weight(1f), size = 22f, min = 8f, maxLines = 2)
+                GlassButton(stringResource(R.string.session_close), onClose, if (unavailable != null) Modifier.focusRequester(first) else Modifier, singleLine = true)
             }
             if (unavailable != null) {
                 Body(unavailable, color = Kn.frost2, size = 15f)
@@ -227,7 +227,7 @@ private fun LendCode(code: LendCodeView, relay: RelayPhase?, copy: ShareCopy?, t
         Eyebrow(stringResource(R.string.share_code_label))
         Mono(code.codeText, size = if (tv) 52f else 44f, color = Kn.frost, weight = 500)
         RelayQrCode(code.link, waiting, if (tv) 150f else 140f, stringResource(R.string.lend_qr_label))
-        if (!tv) GlassButton(stringResource(R.string.share_copy_link), { actions.lendCopyLink() }, if (focus != null) Modifier.focusRequester(focus) else Modifier, enabled = !waiting, selected = copy == ShareCopy.COPIED)
+        if (!tv) GlassButton(stringResource(R.string.share_copy_link), { actions.lendCopyLink() }, if (focus != null) Modifier.focusRequester(focus) else Modifier, enabled = !waiting, selected = copy == ShareCopy.COPIED, singleLine = true)
         when (copy) {
             ShareCopy.COPIED -> Body(stringResource(R.string.share_link_copied), size = 13f, color = Kn.frost2)
             ShareCopy.FAILED -> Column(Modifier.widthIn(max = s.dp(260f)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s.dp(6f))) {
@@ -251,7 +251,7 @@ private fun LendCodeHelp(relay: RelayPhase?, busy: Boolean, actions: SessionActi
         Body(stringResource(R.string.lend_help), color = Kn.frost2, size = 14f)
         RelayStatusLine(relay)
         Body(stringResource(R.string.lend_session_closes), color = Kn.frost, size = 14f, weight = 600)
-        GlassButton(stringResource(R.string.lend_cancel_code), { actions.lendCancelCode() }, if (focus != null) Modifier.focusRequester(focus) else Modifier, enabled = !busy)
+        GlassButton(stringResource(R.string.lend_cancel_code), { actions.lendCancelCode() }, if (focus != null) Modifier.focusRequester(focus) else Modifier, enabled = !busy, singleLine = true)
     }
 }
 
@@ -276,9 +276,9 @@ private fun LendRequestRow(request: LendRequest, busy: Boolean, actions: Session
             Body(stringResource(R.string.lend_accept_closes), size = 13f, color = Kn.frost2)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(8f)), verticalArrangement = Arrangement.spacedBy(s.dp(8f))) {
-            GlassButton(stringResource(R.string.share_accept), { actions.lendAnswer(request, true) }, if (focus != null) Modifier.focusRequester(focus) else Modifier, enabled = !busy, selected = true)
+            GlassButton(stringResource(R.string.share_accept), { actions.lendAnswer(request, true) }, if (focus != null) Modifier.focusRequester(focus) else Modifier, enabled = !busy, selected = true, singleLine = true)
             // Pendant un créneau, l'ami passe avant l'hôte : rien à refuser (docs/link-ui.md).
-            if (!request.slot) GlassButton(stringResource(R.string.share_refuse), { actions.lendAnswer(request, false) }, enabled = !busy)
+            if (!request.slot) GlassButton(stringResource(R.string.share_refuse), { actions.lendAnswer(request, false) }, enabled = !busy, singleLine = true)
         }
     }
 }

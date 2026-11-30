@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.session
 
+import fr.leslignesclaires.kybernow.ui.FitTitle
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -52,7 +53,6 @@ import fr.leslignesclaires.kybernow.ui.LocalMotion
 import fr.leslignesclaires.kybernow.ui.LocalScale
 import fr.leslignesclaires.kybernow.ui.Mono
 import fr.leslignesclaires.kybernow.ui.QrCode
-import fr.leslignesclaires.kybernow.ui.Title
 import fr.leslignesclaires.kybernow.ui.home.duration
 import kotlinx.coroutines.delay
 
@@ -123,8 +123,8 @@ internal fun SharePanelContent(
             verticalArrangement = Arrangement.spacedBy(s.dp(14f)),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.dp(12f))) {
-                Title(stringResource(R.string.share_title, computer), Modifier.weight(1f), size = 22f)
-                GlassButton(stringResource(R.string.session_close), onClose, if (tv || unavailable != null) Modifier.focusRequester(first) else Modifier)
+                FitTitle(stringResource(R.string.share_title, computer), Modifier.weight(1f), size = 22f, min = 8f, maxLines = 2)
+                GlassButton(stringResource(R.string.session_close), onClose, if (tv || unavailable != null) Modifier.focusRequester(first) else Modifier, singleLine = true)
             }
             when {
                 unavailable != null -> Body(unavailable, color = Kn.frost2, size = 15f)
@@ -219,7 +219,7 @@ private fun ShareCode(share: ShareState, relay: RelayPhase?, copy: ShareCopy?, t
         Eyebrow(stringResource(R.string.share_code_label))
         Mono(share.codeText, size = if (tv) 52f else 44f, color = Kn.frost, weight = 500)
         RelayQrCode(share.link, waiting, if (tv) 150f else 140f, stringResource(R.string.share_qr_label))
-        if (!tv) GlassButton(stringResource(R.string.share_copy_link), { actions.shareCopyLink() }, copyModifier, enabled = !waiting, selected = copy == ShareCopy.COPIED)
+        if (!tv) GlassButton(stringResource(R.string.share_copy_link), { actions.shareCopyLink() }, copyModifier, enabled = !waiting, selected = copy == ShareCopy.COPIED, singleLine = true)
         when (copy) {
             ShareCopy.COPIED -> Body(stringResource(R.string.share_link_copied), size = 13f, color = Kn.frost2)
             // Android refuse (presse-papiers indisponible) : l'adresse s'affiche, à sélectionner à la main.
@@ -269,8 +269,8 @@ private fun ShareGuests(share: ShareState, relay: RelayPhase?, busy: Boolean, ac
             fr.leslignesclaires.kybernow.ui.settings.SwitchRow(stringResource(R.string.share_guests_speak), stringResource(R.string.share_guests_speak_help), on, enabled = !busy) { actions.shareSetSpeak(it) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(8f)), verticalArrangement = Arrangement.spacedBy(s.dp(8f))) {
-            GlassButton(stringResource(R.string.share_new_code), { actions.shareNewCode() }, enabled = !busy)
-            GlassButton(stringResource(R.string.share_stop), { actions.shareStop() }, enabled = !busy)
+            GlassButton(stringResource(R.string.share_new_code), { actions.shareNewCode() }, enabled = !busy, singleLine = true)
+            GlassButton(stringResource(R.string.share_stop), { actions.shareStop() }, enabled = !busy, singleLine = true)
         }
     }
 }
@@ -295,8 +295,8 @@ private fun RequestRow(request: ShareGuest, full: Boolean, busy: Boolean, action
             Mono(listOfNotNull(appLabel(request.app), stringResource(R.string.share_away)).joinToString(" · "), size = 11f, color = Kn.muted)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(8f)), verticalArrangement = Arrangement.spacedBy(s.dp(8f))) {
-            GlassButton(stringResource(R.string.share_accept), { actions.shareAccept(request) }, if (focus != null) Modifier.focusRequester(focus) else Modifier, enabled = !busy && !full, selected = true)
-            GlassButton(stringResource(R.string.share_refuse), { actions.shareRefuse(request) }, enabled = !busy)
+            GlassButton(stringResource(R.string.share_accept), { actions.shareAccept(request) }, if (focus != null) Modifier.focusRequester(focus) else Modifier, enabled = !busy && !full, selected = true, singleLine = true)
+            GlassButton(stringResource(R.string.share_refuse), { actions.shareRefuse(request) }, enabled = !busy, singleLine = true)
         }
     }
 }
@@ -325,11 +325,11 @@ private fun GuestRow(guest: ShareGuest, now: Long, busy: Boolean, actions: Sessi
         FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(8f)), verticalArrangement = Arrangement.spacedBy(s.dp(8f))) {
             // Deux droits indépendants, chacun donné ou repris sans toucher à l'autre : les manettes, puis le clavier et
             // la souris (docs/link-ui.md, « Partage »). Reprendre le dernier droit ramène l'invité spectateur.
-            if (guest.role.pads) GlassButton(stringResource(R.string.share_take_pads), { actions.shareSetPads(guest, false) }, enabled = !busy)
-            else GlassButton(stringResource(R.string.share_give_pads), { actions.shareSetPads(guest, true) }, enabled = !busy)
-            if (guest.role.keyboardMouse) GlassButton(stringResource(R.string.share_take_keyboard_mouse), { actions.shareSetKeyboardMouse(guest, false) }, enabled = !busy)
-            else GlassButton(stringResource(R.string.share_give_keyboard_mouse), { actions.shareSetKeyboardMouse(guest, true) }, enabled = !busy)
-            GlassButton(stringResource(R.string.share_remove), { actions.shareRemove(guest) }, enabled = !busy)
+            if (guest.role.pads) GlassButton(stringResource(R.string.share_take_pads), { actions.shareSetPads(guest, false) }, enabled = !busy, singleLine = true)
+            else GlassButton(stringResource(R.string.share_give_pads), { actions.shareSetPads(guest, true) }, enabled = !busy, singleLine = true)
+            if (guest.role.keyboardMouse) GlassButton(stringResource(R.string.share_take_keyboard_mouse), { actions.shareSetKeyboardMouse(guest, false) }, enabled = !busy, singleLine = true)
+            else GlassButton(stringResource(R.string.share_give_keyboard_mouse), { actions.shareSetKeyboardMouse(guest, true) }, enabled = !busy, singleLine = true)
+            GlassButton(stringResource(R.string.share_remove), { actions.shareRemove(guest) }, enabled = !busy, singleLine = true)
         }
     }
 }

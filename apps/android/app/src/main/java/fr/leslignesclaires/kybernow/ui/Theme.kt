@@ -1,5 +1,13 @@
 package fr.leslignesclaires.kybernow.ui
 
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -11,7 +19,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -134,37 +141,71 @@ fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color = Kn.muted
     Text(text.uppercase(), modifier, color = color, style = TextStyle(fontFamily = KnFonts.mono, fontSize = s.sp(11f), letterSpacing = s.sp(2f)))
 }
 
+/** En chasse fixe. [fit] : rapetisse plutôt que de couper un mot ou une adresse en deux. */
 @Composable
-fun Mono(text: String, modifier: Modifier = Modifier, size: Float = 12f, color: Color = Kn.frost2, weight: Int = 400, maxLines: Int = Int.MAX_VALUE) {
+fun Mono(text: String, modifier: Modifier = Modifier, size: Float = 12f, color: Color = Kn.frost2, weight: Int = 400, maxLines: Int = Int.MAX_VALUE, fit: Boolean = false) {
     val s = LocalScale.current
+    if (fit) {
+        BasicText(
+            text, modifier, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            style = TextStyle(color = color, fontFamily = KnFonts.mono, fontSize = s.sp(size), fontWeight = FontWeight(weight)),
+            autoSize = WordFit(size * s.unit * 0.5f, size * s.unit),
+        )
+        return
+    }
     Text(text, modifier, color = color, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(fontFamily = KnFonts.mono, fontSize = s.sp(size), fontWeight = FontWeight(weight)))
 }
 
 @Composable
 fun Body(text: String, modifier: Modifier = Modifier, size: Float = 15f, color: Color = Kn.frost, weight: Int = 400, maxLines: Int = Int.MAX_VALUE) {
     val s = LocalScale.current
-    Text(text, modifier, color = color, maxLines = maxLines, style = TextStyle(fontFamily = KnFonts.text, fontSize = s.sp(size), fontWeight = FontWeight(weight), lineHeight = s.sp(size * 1.4f)))
+    Text(text, modifier, color = color, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(fontFamily = KnFonts.text, fontSize = s.sp(size), fontWeight = FontWeight(weight), lineHeight = s.sp(size * 1.4f)))
 }
 
 @Composable
-fun Title(text: String, modifier: Modifier = Modifier, size: Float = 26f, weight: Int = 720) {
+fun Title(text: String, modifier: Modifier = Modifier, size: Float = 26f, weight: Int = 720, maxLines: Int = 3) {
     val s = LocalScale.current
-    Text(text, modifier, color = Kn.frost, maxLines = 2, style = TextStyle(fontFamily = KnFonts.display, fontSize = s.sp(size), fontWeight = FontWeight(weight), letterSpacing = s.sp(-size / 40f), lineHeight = s.sp(size * 1.0f)))
+    BasicText(
+        text, modifier, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        style = TextStyle(color = Kn.frost, fontFamily = KnFonts.display, fontSize = s.sp(size), fontWeight = FontWeight(weight), letterSpacing = (-1f / 40f).em, lineHeight = 1.em),
+        autoSize = WordFit(size * s.unit * 0.5f, size * s.unit),
+    )
+}
+
+/**
+ * La plus grande taille (sp) à laquelle un texte tient dans ses lignes sans mot coupé en deux ni « … » ([min] au moins).
+ * Android coupe un mot trop long n'importe où (« PC-DE-MATTHIE / U », « Télécommand / e ») : le texte rapetisse un peu.
+ */
+data class WordFit(val min: Float, val max: Float, val step: Float = 0.5f) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        var size = max
+        while (size > min) {
+            val l = performLayout(constraints, text, size.sp)
+            val last = l.lineCount - 1
+            val whole = !l.didOverflowWidth && !l.didOverflowHeight && !l.isLineEllipsized(last) && l.getLineEnd(last) >= text.text.trimEnd().length
+            if (whole && (0 until last).none { cutsAWord(text.text, l.getLineEnd(it)) }) return size.sp
+            size -= step
+        }
+        return min.sp
+    }
+
+    private fun cutsAWord(text: String, end: Int) = end in 1 until text.length && text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()
 }
 
 /**
  * Un titre sur une seule ligne qui rapetisse pour tenir (nom d'un ordinateur,
- * « PC-DE-MATTHIEU ») : jamais coupé au milieu d'un mot ni sur deux lignes.
+ * « PC-DE-MATTHIEU ») : jamais coupé au milieu d'un mot ni sur deux lignes ([maxLines] : le titre d'un panneau, deux).
  */
 @Composable
-fun FitTitle(text: String, modifier: Modifier = Modifier, size: Float = 26f, min: Float = 18f, weight: Int = 720) {
+fun FitTitle(text: String, modifier: Modifier = Modifier, size: Float = 26f, min: Float = 18f, weight: Int = 720, maxLines: Int = 1) {
     val s = LocalScale.current
-    androidx.compose.foundation.text.BasicText(
+    BasicText(
         text,
         modifier,
         style = TextStyle(color = Kn.frost, fontFamily = KnFonts.display, fontWeight = FontWeight(weight), letterSpacing = s.sp(-size / 40f), lineHeight = s.sp(size * 1.05f)),
-        maxLines = 1,
-        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = s.sp(min), maxFontSize = s.sp(size), stepSize = s.sp(2f)),
+        maxLines = maxLines,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        autoSize = WordFit(min * s.unit, size * s.unit, step = 1f),
     )
 }
 
@@ -201,11 +242,31 @@ fun Modifier.neon(interaction: MutableInteractionSource, shape: Shape = RoundedC
 }
 
 /**
+ * Le libellé d'un bouton. [singleLine] : une seule ligne, plus petite quand la place manque vraiment (textes du système
+ * agrandis sur un petit téléphone) ; jamais un mot coupé ni un libellé rogné.
+ */
+@Composable
+fun ButtonLabel(text: String, color: Color, size: Float, weight: Int, singleLine: Boolean, min: Float = 0.5f) {
+    val s = LocalScale.current
+    val style = TextStyle(color = color, fontFamily = KnFonts.text, fontSize = s.sp(size), fontWeight = FontWeight(weight))
+    if (!singleLine) Text(text, style = style)
+    else BasicText(
+        text, style = style, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = s.sp(size * min), maxFontSize = s.sp(size), stepSize = s.sp(0.5f)),
+    )
+}
+
+/** Le nom sous une carte de l'accueil : une ligne, un peu plus petite quand il est long, puis « … ». */
+@Composable
+fun CardName(text: String, selected: Boolean = false) =
+    ButtonLabel(text, Kn.frost, 15f, if (selected) 600 else 400, singleLine = true, min = (if (LocalScale.current.tv) 0.75f else 0.62f) / androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f))
+
+/**
  * Bouton principal (néon allumé au focus). [singleLine] : le libellé ne passe jamais à la ligne (rangées de l'accueil,
  * docs/link-ui.md, « Principes ») ; la rangée qui le porte lui laisse sa largeur (c'est elle qui passe à la ligne).
  */
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, singleLine: Boolean = false) {
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, singleLine: Boolean = true) {
     val s = LocalScale.current
     val i = remember { MutableInteractionSource() }
     val focused by i.collectIsFocusedAsState()
@@ -218,10 +279,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
             .padding(horizontal = s.dp(28f), vertical = s.dp(15f)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text, color = if (enabled) Kn.ink else Kn.muted, softWrap = !singleLine, maxLines = if (singleLine) 1 else Int.MAX_VALUE,
-            style = TextStyle(fontFamily = KnFonts.text, fontSize = s.sp(17f), fontWeight = FontWeight(650)),
-        )
+        ButtonLabel(text, if (enabled) Kn.ink else Kn.muted, 17f, 650, singleLine)
     }
 }
 
@@ -247,12 +305,12 @@ fun GlassButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.invoke(this)
-        Text(
-            text, color = if (!enabled) Kn.muted else if (selected) Kn.frost else Kn.frost2, softWrap = !singleLine, maxLines = if (singleLine) 1 else Int.MAX_VALUE,
-            style = TextStyle(fontFamily = KnFonts.text, fontSize = s.sp(15f), fontWeight = FontWeight(if (selected) 600 else 500)),
-        )
-        if (detail != null) {
-            Spacer(Modifier.width(s.dp(8f)))
+        val label = @Composable {
+            ButtonLabel(text, if (!enabled) Kn.muted else if (selected) Kn.frost else Kn.frost2, 15f, if (selected) 600 else 500, singleLine)
+        }
+        // La valeur passe sous le libellé quand elle ne tient pas à côté (petit téléphone, textes agrandis).
+        if (detail == null) label() else FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(8f)), itemVerticalAlignment = Alignment.CenterVertically) {
+            label()
             Text(detail, color = if (enabled) Kn.spectre else Kn.muted, style = TextStyle(fontFamily = KnFonts.mono, fontSize = s.sp(12f), fontWeight = FontWeight(500)))
         }
     }

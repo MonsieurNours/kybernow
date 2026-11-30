@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -126,22 +128,41 @@ internal fun PyroBanner(ui: SessionUi) {
     }
     if (!ui.pyroBanner) return
     val s = LocalScale.current
-    Row(
+    BannerRow(
         Modifier.padding(horizontal = s.dp(16f)).widthIn(max = s.dp(640f)).clip(RoundedCornerShape(14.dp)).background(amberBg)
             .border(BorderStroke(1.dp, amberLine), RoundedCornerShape(14.dp)).padding(s.dp(14f)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(s.dp(12f)),
-    ) {
-        KnIcon(KnIcons.warning, tint = Kn.warn, size = 18f)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(s.dp(4f))) {
+        icon = { KnIcon(KnIcons.warning, tint = Kn.warn, size = 18f) },
+        text = {
             Body(if (ui.pyroStrained) stringResource(R.string.pyrowave_strained) else pyroTitle(link), size = 14f, color = amberTitle, weight = 700)
             val lowered by ui.state.lowered.collectAsState()
             Body(listOfNotNull(stringResource(R.string.pyrowave_may_stutter), lowered).joinToString(" "), size = 14f, color = amberText)
-        }
+        },
+    ) {
         GlassButton(stringResource(R.string.pyrowave_switch_hevc), { ui.actions.switchToHevc() })
         val close = stringResource(R.string.session_close)
         FocusCard({ ui.pyroBanner = false }, Modifier.semantics { contentDescription = close }) {
             KnIcon(KnIcons.close, tint = amberText, size = 16f, modifier = Modifier.padding(s.dp(8f)))
+        }
+    }
+}
+
+/**
+ * Un bandeau de session : l'icône, le texte, puis les boutons à droite ; à l'étroit (téléphone debout, fenêtre, textes
+ * agrandis), les boutons passent sous le texte, qui garde toute la largeur.
+ */
+@Composable
+internal fun BannerRow(modifier: Modifier, icon: @Composable () -> Unit, text: @Composable () -> Unit, buttons: @Composable () -> Unit) {
+    val s = LocalScale.current
+    val grow = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(modifier) {
+        val narrow = maxWidth < s.dp(440f * grow)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.dp(12f))) {
+            icon()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(s.dp(4f))) {
+                text()
+                if (narrow) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.dp(12f))) { buttons() }
+            }
+            if (!narrow) buttons()
         }
     }
 }
