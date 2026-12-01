@@ -47,3 +47,25 @@ export function outgoingCode(code: string, pressed: boolean, on: boolean, isHeld
   }
   return on ? swapped : code
 }
+
+/** La même touche de modification de l'autre côté du clavier ; les autres touches inchangées. */
+export function otherSide(code: string): string {
+  if (!/^(Control|Shift|Alt|Meta)(Left|Right)$/.test(code)) return code
+  return code.endsWith('Left') ? code.replace('Left', 'Right') : code.replace('Right', 'Left')
+}
+
+/** Ctrl, Maj et Alt tenus avec un clic (`e`) que l'ordinateur n'a pas, ni d'un
+ * côté ni de l'autre : les codes à envoyer avant lui (la gauche, le navigateur
+ * ne dit pas le côté). AltGr s'annonce aussi comme Ctrl et Alt : laissés. */
+export function missingModifiers(
+  e: { ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
+  altGr: boolean,
+  isHeld: (code: string) => boolean,
+  swap: boolean,
+): string[] {
+  const down = [e.ctrlKey && !altGr && 'ControlLeft', e.shiftKey && 'ShiftLeft', e.altKey && !altGr && 'AltLeft']
+  return down
+    .filter((c): c is string => !!c)
+    .map((c) => outgoingCode(c, true, swap, isHeld))
+    .filter((c) => !isHeld(c) && !isHeld(otherSide(c)))
+}

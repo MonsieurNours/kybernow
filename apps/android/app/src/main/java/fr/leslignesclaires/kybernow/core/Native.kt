@@ -439,6 +439,7 @@ object Native {
     ): Boolean
     @JvmStatic external fun inputMouseMove(handle: Long, dx: Int, dy: Int)
     /** 0 gauche, 1 droit, 2 milieu, 3 précédent, 4 suivant. */
+    @JvmStatic external fun inputModifiers(handle: Long, meta: Int)
     @JvmStatic external fun inputMouseButton(handle: Long, button: Int, pressed: Boolean)
     /** En crans ; positif : vers le bas, vers la droite. */
     @JvmStatic external fun inputWheel(handle: Long, dx: Float, dy: Float)

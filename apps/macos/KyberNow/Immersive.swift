@@ -115,6 +115,19 @@ final class ImmersiveKeyboard {
         if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
     }
 
+    /// Les modificateurs que le crochet tient, pour la vue qui a le clavier en
+    /// mode immersif : le système ne les a pas vus passer, la vue qui prend le
+    /// relais (autre écran, autre session) ne les connaît que par ici.
+    func modifiers(for view: StreamView) -> [UInt16] {
+        guard tap != nil, !held.isEmpty, target() === view else { return [] }
+        let codes = held.keys.filter { SessionRules.isModifier(code: $0) }.sorted()
+        if !codes.isEmpty, !view.immersive {
+            view.immersive = true
+            marked.append(WeakView(view: view))
+        }
+        return codes
+    }
+
     /// Vrai : l'événement est pris (il ne va plus au système).
     fileprivate func handle(_ type: CGEventType, _ cg: CGEvent) -> Bool {
         let code = UInt16(cg.getIntegerValueField(.keyboardEventKeycode))
@@ -135,7 +148,12 @@ final class ImmersiveKeyboard {
         // dont l'appui n'est pas passé ici reste au système.
         if !press {
             guard let view = held.removeValue(forKey: code)?.view else { return false }
-            if let event = NSEvent(cgEvent: cg) { view.deliverImmersive(event) }
+            if let event = NSEvent(cgEvent: cg) {
+                view.deliverImmersive(event)
+                // Un modificateur gardé d'une fenêtre à l'autre (`modifiers(for:)`)
+                // a été appuyé dans les deux : il s'y relâche aussi.
+                if type == .flagsChanged, let target, target !== view { target.deliverImmersive(event) }
+            }
             return true
         }
         guard let view = target else { return false }

@@ -5,6 +5,10 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## Prochaine version
+
+- **Ctrl + clic, Maj + clic.** La touche tenue pendant un clic arrive toujours à l'ordinateur avant le clic. Elle pouvait se perdre si vous l'aviez enfoncée pendant une saisie dans la barre, dans une autre fenêtre ou sur un autre écran. Sur Mac, Windows, Linux, Android et dans le navigateur.
+
 ## 0.11.8
 
 Une version de fond : nous avons relu tout KyberNow, app par app et Station par Station, et cette version en apporte les corrections, avec quelques nouveautés demandées par vous.

@@ -17,7 +17,7 @@
 // `click` et `auxclick` ne sont pas arrêtés : le moteur ne les lit pas, et les
 // arrêter en capture sur `window` couperait aussi les boutons de la page.
 
-import { keyOfCode, outgoingCode } from './keyswap'
+import { keyOfCode, missingModifiers, otherSide, outgoingCode } from './keyswap'
 
 interface GuardOptions {
   /** La cible est-elle l'image (toile ou couche tactile) ? */
@@ -49,6 +49,25 @@ function rights() {
  * qui vient d'être repris, pour que le moteur n'en garde rien d'enfoncé (Kyber relâche de son côté). */
 let releasing = false
 
+/** Modificateurs envoyés par un clic, au côté supposé : relâchés aussi quand c'est l'autre côté qui se lève. */
+const assumed = new Set<string>()
+
+/** Les modificateurs tenus avec le clic que l'ordinateur n'a pas (Ctrl enfoncée avant que la page ait le clavier :
+ * le moteur ignore ses répétitions) partent d'abord, sinon Ctrl + clic arriverait en clic seul (docs/link-ui.md,
+ * « Modificateurs et clics »). Le navigateur ne dit pas le côté : la gauche. AltGr s'annonce aussi comme Ctrl. */
+function pressHeldModifiers(e: MouseEvent) {
+  if (!rights().keyboard) return
+  for (const code of missingModifiers(e, e.getModifierState('AltGraph'), (c) => keys.has(c), options?.swapControl?.() ?? false)) {
+    assumed.add(code)
+    sendModifier('keydown', code)
+  }
+}
+
+function sendModifier(type: 'keydown' | 'keyup', code: string) {
+  const target = options?.canvas() ?? document.body
+  target.dispatchEvent(new KeyboardEvent(type, { key: keyOfCode(code), code, bubbles: true, cancelable: true }))
+}
+
 function onMouseButton(e: MouseEvent) {
   if (!rights().mouse && !releasing) {
     e.stopImmediatePropagation()
@@ -56,6 +75,7 @@ function onMouseButton(e: MouseEvent) {
   }
   if (e.type === 'mousedown') {
     if (options?.isVideo(e.target)) {
+      if (e.isTrusted) pressHeldModifiers(e)
       buttons.add(e.button)
       return
     }
@@ -83,13 +103,20 @@ function onKey(e: KeyboardEvent) {
   if (e.isTrusted) {
     const pressed = e.type === 'keydown'
     const out = outgoingCode(e.code, pressed, options?.swapControl?.() ?? false, (c) => keys.has(c))
+    if (!pressed) {
+      const guess = [otherSide(out), otherSide(e.code)].find((c) => assumed.has(c) && !keys.has(otherSide(c)))
+      if (guess) sendModifier('keyup', guess)
+    }
     if (out !== e.code) {
       forward(e, out)
       return
     }
   }
   if (e.type === 'keydown') keys.set(e.code, e.key)
-  else keys.delete(e.code)
+  else {
+    keys.delete(e.code)
+    assumed.delete(e.code)
+  }
 }
 
 /** Le moteur reçoit la touche sous le code `code` : la frappe d'origine
@@ -162,6 +189,7 @@ export function releaseAll() {
   try {
     for (const [code, k] of [...keys]) key('keyup', code, k)
     keys.clear()
+    assumed.clear()
     for (const button of [...buttons]) {
       target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button, buttons: 0 }))
     }
@@ -209,5 +237,6 @@ export function removeInputGuard() {
   document.removeEventListener('pointerlockchange', onPointerLock)
   buttons.clear()
   keys.clear()
+  assumed.clear()
   options = null
 }

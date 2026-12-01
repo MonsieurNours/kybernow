@@ -154,13 +154,14 @@ extension Keymap {
 
     /// Touches de modification réellement enfoncées à cet instant, d'après les
     /// drapeaux du système : du côté réellement tenu quand le système le dit
-    /// (bits de côté), sinon du côté gauche. Codes kVK.
-    static func heldModifierCodes(flags: NSEvent.ModifierFlags) -> [UInt16] {
+    /// (bits de côté), sinon du côté gauche, sauf si l'un des deux est déjà
+    /// compté (`already`). Codes kVK.
+    static func heldModifierCodes(flags: NSEvent.ModifierFlags, already: [UInt16] = []) -> [UInt16] {
         let raw = flags.rawValue
         var codes: [UInt16] = []
         for m in heldModifiers where flags.contains(m.flag) {
             var sides = [(m.left, m.leftBit), (m.right, m.rightBit)].filter { raw & $0.1 != 0 }.map(\.0)
-            if sides.isEmpty { sides = [m.left] }
+            if sides.isEmpty, !already.contains(m.left), !already.contains(m.right) { sides = [m.left] }
             codes += sides
         }
         return codes

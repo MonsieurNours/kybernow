@@ -270,6 +270,17 @@ fn release_stale_modifiers(app: &App) {
     }
 }
 
+/// Ctrl, Maj et Alt tenus sur ce PC à l'instant du message en cours, avant un
+/// clic ou un cran de molette (`press_held_modifiers` du cœur). ⊞ n'y est pas :
+/// le crochet le prend. AltGr tient aussi un Ctrl gauche qui n'existe pas.
+fn press_held_modifiers(input: &InputPipeline) {
+    let down = |vk: VIRTUAL_KEY| unsafe { GetKeyState(vk.0 as i32) } < 0;
+    let altgr = down(VK_RMENU);
+    let keys = [(VK_LCONTROL, 0x1D), (VK_RCONTROL, 0xE01D), (VK_LSHIFT, 0x2A), (VK_RSHIFT, 0x36), (VK_LMENU, 0x38)];
+    let held: Vec<u16> = keys.into_iter().filter(|(vk, _)| down(*vk) && !(altgr && *vk == VK_LCONTROL)).map(|(_, sc)| sc).collect();
+    input.press_held_modifiers(&held);
+}
+
 /// Envoie une combinaison : touches enfoncées dans l'ordre, relâchées à l'envers.
 /// Une combinaison du menu Touches : ses touches partent telles quelles
 /// (« ⌘ ⇥ » reste ⌘ ⇥, sans l'échange de « Ctrl agit comme ⌘ »).
@@ -2250,6 +2261,9 @@ fn mouse_button(app: &App, hwnd: HWND, button: MouseButtonType, pressed: bool) {
     if !pressed && !input.held().locked().mouse_buttons().contains(&button) {
         return;
     }
+    if pressed {
+        press_held_modifiers(&input);
+    }
     input.mouse_button(button, pressed);
 }
 
@@ -2968,6 +2982,10 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 // Un invité sans le clavier et la souris : rien ne part.
                 if let Some(input) = app.input().filter(|_| app.keyboard_mouse()) {
                     let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as f32 / 120.0;
+                    // Au premier plan seulement : ailleurs, les touches sont à une autre fenêtre.
+                    if app.in_front() {
+                        press_held_modifiers(&input);
+                    }
                     if msg == WM_MOUSEWHEEL {
                         input.wheel(0.0, -delta);
                     } else {

@@ -4,6 +4,10 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## Next release
+
+- **Ctrl + click, Shift + click.** The key held during a click always reaches the computer before the click. It could get lost if you had pressed it while typing in the bar, in another window or on another screen. On Mac, Windows, Linux, Android and in the browser.
+
 ## 0.11.8
 
 A groundwork release: we went over all of KyberNow, app by app and Station by Station, and this release brings the fixes, along with a few new features you asked for.

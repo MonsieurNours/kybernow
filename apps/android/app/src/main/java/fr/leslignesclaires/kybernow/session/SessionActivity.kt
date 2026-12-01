@@ -1646,9 +1646,15 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 relativeMotion.add(e.x, e.y)
                 relativeMotion.take { dx, dy -> Native.inputMouseMove(h, dx, dy) }
             }
-            MotionEvent.ACTION_BUTTON_PRESS -> Native.inputMouseButton(h, button(e.actionButton), true)
+            MotionEvent.ACTION_BUTTON_PRESS -> {
+                Native.inputModifiers(h, e.metaState)
+                Native.inputMouseButton(h, button(e.actionButton), true)
+            }
             MotionEvent.ACTION_BUTTON_RELEASE -> Native.inputMouseButton(h, button(e.actionButton), false)
-            MotionEvent.ACTION_SCROLL -> Native.inputWheel(h, e.getAxisValue(MotionEvent.AXIS_HSCROLL), -e.getAxisValue(MotionEvent.AXIS_VSCROLL))
+            MotionEvent.ACTION_SCROLL -> {
+                Native.inputModifiers(h, e.metaState)
+                Native.inputWheel(h, e.getAxisValue(MotionEvent.AXIS_HSCROLL), -e.getAxisValue(MotionEvent.AXIS_VSCROLL))
+            }
         }
         return true
     }
@@ -1840,9 +1846,15 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             val h = handle
             when (event.actionMasked) {
                 MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> mouseMoveTo(h, event.x, event.y)
-                MotionEvent.ACTION_BUTTON_PRESS -> Native.inputMouseButton(h, button(event.actionButton), true)
+                MotionEvent.ACTION_BUTTON_PRESS -> {
+                    Native.inputModifiers(h, event.metaState)
+                    Native.inputMouseButton(h, button(event.actionButton), true)
+                }
                 MotionEvent.ACTION_BUTTON_RELEASE -> Native.inputMouseButton(h, button(event.actionButton), false)
-                MotionEvent.ACTION_SCROLL -> Native.inputWheel(h, event.getAxisValue(MotionEvent.AXIS_HSCROLL), -event.getAxisValue(MotionEvent.AXIS_VSCROLL))
+                MotionEvent.ACTION_SCROLL -> {
+                    Native.inputModifiers(h, event.metaState)
+                    Native.inputWheel(h, event.getAxisValue(MotionEvent.AXIS_HSCROLL), -event.getAxisValue(MotionEvent.AXIS_VSCROLL))
+                }
                 else -> return super.dispatchGenericMotionEvent(event)
             }
             return true

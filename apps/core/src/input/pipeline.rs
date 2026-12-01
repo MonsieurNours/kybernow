@@ -992,6 +992,48 @@ impl InputPipeline {
         self.reliably(OwnedPacket::from_packet(KeyboardKey { pressed, scancode }.to_packet(InputTarget::Host)), "touche");
     }
 
+    /// Touche de modification (identifiant de la plateforme) tenue ou
+    /// relâchée ; `false` : rien à envoyer, déjà dans cet état. Clavier pas
+    /// encore à nous (session derrière une autre, droit pas donné) : l'appui
+    /// n'est pas compté, son scancode ne partirait pas et la touche passerait
+    /// ensuite pour tenue sur l'ordinateur (Ctrl + clic arrivait en clic seul).
+    pub fn modifier(&self, id: u16, pressed: bool) -> bool {
+        let _switch = self.switch.lock().unwrap();
+        if pressed && !self.kbm_ok() {
+            return false;
+        }
+        self.held.lock().unwrap().modifier(id, pressed)
+    }
+
+    /// Modificateurs réellement tenus → ceux à renvoyer appuyés (aucun tant
+    /// que le clavier n'est pas à nous, voir [`Self::modifier`]).
+    pub fn resync_modifiers(&self, held: &[u16]) -> Vec<u16> {
+        let _switch = self.switch.lock().unwrap();
+        let mut again = Vec::new();
+        if self.kbm_ok() {
+            self.held.lock().unwrap().resync_modifiers(held, |id| again.push(id));
+        }
+        again
+    }
+
+    /// Un clic ou un cran de molette : les modificateurs tenus sur l'appareil
+    /// (`held`, leurs scancodes) partent d'abord si l'ordinateur ne les a pas,
+    /// ni d'un côté ni de l'autre (docs/link-ui.md, « Modificateurs et
+    /// clics »). Comme une touche tapée : [`Self::outgoing_scancode`].
+    pub fn press_held_modifiers(&self, held: &[u16]) {
+        for &scancode in held {
+            let scancode = self.outgoing_scancode(scancode, true);
+            let other = super::keymap::other_side(scancode);
+            let known = {
+                let held = self.held.lock().unwrap();
+                held.is_held(scancode) || other.is_some_and(|o| held.is_held(o))
+            };
+            if !known {
+                self.key(scancode, true);
+            }
+        }
+    }
+
     /// Position absolue sur l'écran de l'ordinateur affiché (multi-écrans :
     /// l'écran principal).
     pub fn mouse(&self, x: i16, y: i16) {
@@ -1970,6 +2012,47 @@ mod tests {
         b.pipeline.gamepad_axis(4, PadAxis::LeftX, 12_000);
         b.elapse(4);
         assert_eq!(b.host.received().len(), 1, "et rien de neuf en arrière-plan");
+    }
+
+    /// Ctrl + clic : Ctrl part avant le clic quand l'ordinateur ne l'a pas,
+    /// et une seule fois.
+    #[test]
+    fn modificateurs_avant_le_clic() {
+        let b = Bench::new();
+        let p = &b.pipeline;
+        p.press_held_modifiers(&[0x1D, 0x2A]);
+        p.mouse_button(MouseButtonType::Left, true);
+        let sent = b.host.received();
+        assert_eq!(&sent[..2], ["touche 0x1d appuyée", "touche 0x2a appuyée"]);
+        assert_eq!(sent.len(), 3, "puis le clic");
+        b.host.clear();
+        p.press_held_modifiers(&[0x1D, 0x2A]);
+        p.press_held_modifiers(&[0xE01D, 0x36]);
+        assert!(b.host.received().is_empty(), "déjà tenus, d'un côté ou de l'autre");
+        // Face à un Mac : Ctrl y part comme la touche de l'appareil, en ⌘.
+        let b = Bench::new();
+        b.pipeline.set_control_as_command(true);
+        b.pipeline.press_held_modifiers(&[0x1D]);
+        assert_eq!(b.host.received(), ["touche 0xe05b appuyée"]);
+    }
+
+    /// Un modificateur appuyé pendant que le clavier n'est pas à nous ne
+    /// compte pas : il repart quand il l'est (avant, il passait pour tenu, et
+    /// Ctrl + clic arrivait en clic seul).
+    #[test]
+    fn modificateur_avant_l_activation() {
+        const LEFT_CTRL: u16 = 0x3B; // code kVK
+        let b = Bench::new();
+        let p = &b.pipeline;
+        p.set_active(false);
+        assert!(!p.modifier(LEFT_CTRL, true), "session derrière une autre : pas compté");
+        assert!(p.resync_modifiers(&[LEFT_CTRL]).is_empty());
+        p.press_held_modifiers(&[0x1D]);
+        assert!(b.host.received().is_empty());
+        p.set_active(true);
+        assert_eq!(p.resync_modifiers(&[LEFT_CTRL]), [LEFT_CTRL], "repart au retour");
+        assert!(!p.modifier(LEFT_CTRL, true), "déjà tenu");
+        assert!(p.modifier(LEFT_CTRL, false), "le relâchement compte toujours");
     }
 
     /// Un fil appuie et relâche sans arrêt pendant que la session passe

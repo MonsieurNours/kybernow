@@ -678,7 +678,7 @@ pub unsafe extern "C" fn kn_input_release_all(i: *const KnInput) {
 pub unsafe extern "C" fn kn_input_modifier(i: *const KnInput, id: u16, pressed: bool) -> bool {
     kybernow_core::ffi_guard!({
         let mut changed = false;
-        with(i, |p| changed = p.held().lock().unwrap_or_else(|e| e.into_inner()).modifier(id, pressed));
+        with(i, |p| changed = p.modifier(id, pressed));
         changed
     })
 }
@@ -727,12 +727,12 @@ pub unsafe extern "C" fn kn_input_resync_modifiers(i: *const KnInput, held: *con
         let held = if held.is_null() || count == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(held, count) } };
         let mut n = 0;
         with(i, |p| {
-            p.held().lock().unwrap_or_else(|e| e.into_inner()).resync_modifiers(held, |id| {
+            for id in p.resync_modifiers(held) {
                 if n < cap && !out.is_null() {
                     unsafe { *out.add(n) = id };
                     n += 1;
                 }
-            });
+            }
         });
         n
     })

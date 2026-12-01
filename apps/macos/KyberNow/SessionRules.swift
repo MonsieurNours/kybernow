@@ -20,6 +20,9 @@ enum SessionRules {
         0x3B: 0x0000_0001, 0x3E: 0x0000_2000, // ⌃
     ]
 
+    /// Une touche de modification qui se tient (⇧ ⌃ ⌥ ⌘, des deux côtés).
+    static func isModifier(code: UInt16) -> Bool { deviceBits[code] != nil }
+
     /// Pour un `flagsChanged` : vrai à l'appui, faux au relâchement ; nil
     /// pour une touche sans bit propre (Verr. Maj, fn), qui bascule.
     static func modifierPressed(code: UInt16, flags: UInt64) -> Bool? {

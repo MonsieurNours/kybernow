@@ -898,6 +898,19 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_inputKeyTyp
     })
 }
 
+/// Avant un clic ou un cran de molette : les modificateurs de `meta`
+/// (`MotionEvent.metaState`) que l'ordinateur n'a pas encore partent
+/// (`press_held_modifiers` du cœur). Alt droit (AltGr) n'y est pas.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_inputModifiers(_: Env, _: JClass, h: jlong, meta: jint) {
+    kybernow_core::ffi_guard!({
+        // META_SHIFT_LEFT_ON, META_SHIFT_RIGHT_ON, META_CTRL_LEFT_ON, META_CTRL_RIGHT_ON, META_ALT_LEFT_ON.
+        let keys = [(0x40, 0x2A), (0x80, 0x36), (0x2000, 0x1D), (0x4000, 0xE01D), (0x10, 0x38)];
+        let held: Vec<u16> = keys.into_iter().filter(|(bit, _)| meta & bit != 0).map(|(_, sc)| sc).collect();
+        input(h, |p| p.press_held_modifiers(&held));
+    })
+}
+
 /// « Ctrl agit comme ⌘ » changé pendant la session : tout de suite, et pour
 /// les chaînes d'entrées suivantes (relance, reconnexion).
 #[unsafe(no_mangle)]

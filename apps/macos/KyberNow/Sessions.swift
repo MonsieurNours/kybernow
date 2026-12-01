@@ -49,6 +49,7 @@ final class SessionManager: ObservableObject {
         }
         // Mode immersif : la session qui a le clavier le prend, raccourcis du Mac compris.
         ImmersiveKeyboard.shared.target = { [weak self] in self?.all.lazy.compactMap(\.immersiveView).first }
+        StreamView.immersiveModifiers = { view in MainActor.assumeIsolated { ImmersiveKeyboard.shared.modifiers(for: view) } }
         ImmersiveKeyboard.shared.anySessionWants = { [weak self] in self?.all.contains(where: \.immersiveWanted) == true }
     }
 

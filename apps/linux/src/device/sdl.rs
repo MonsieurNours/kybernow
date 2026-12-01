@@ -385,6 +385,7 @@ unsafe extern "C" {
     pub fn SDL_GetNumAudioDevices(iscapture: c_int) -> c_int;
     pub fn SDL_GetAudioDeviceName(index: c_int, iscapture: c_int) -> *const c_char;
     pub fn SDL_GetKeyFromScancode(sc: c_int) -> i32;
+    pub fn SDL_GetModState() -> c_int;
     pub fn SDL_GetKeyName(key: i32) -> *const c_char;
     pub fn SDL_JoystickCurrentPowerLevel(j: *mut SDL_Joystick) -> c_int;
 
@@ -414,6 +415,14 @@ pub fn raise(window: *mut SDL_Window) {
         SDL_RaiseWindow(window);
         SDL_SetWindowInputFocus(window);
     }
+}
+
+/// Ctrl, Maj et Alt tenus, en scancodes de Windows, avant un clic ou un cran
+/// de molette (`press_held_modifiers` du cœur). AltGr (Alt droit) n'y est pas.
+pub fn held_modifiers() -> Vec<u16> {
+    let state = unsafe { SDL_GetModState() };
+    let keys = [(0x0001, 0x2A), (0x0002, 0x36), (0x0040, 0x1D), (0x0080, 0xE01D), (0x0100, 0x38)];
+    keys.into_iter().filter(|(bit, _)| state & bit != 0).map(|(_, sc)| sc).collect()
 }
 
 /// Un bouton de la souris est tenu (état des boutons connu de SDL).

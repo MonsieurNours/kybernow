@@ -2295,6 +2295,7 @@ fn forward_click(app: &App, lives: &Lives, wins: &Wins, wi: usize, id: SessionId
     {
         p.mouse_on(wins.list[wi].screen, hx, hy);
     }
+    p.press_held_modifiers(&sdl::held_modifiers());
     p.mouse_button(mouse_button(b), true);
 }
 
@@ -2730,6 +2731,9 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                     {
                         p.mouse_on(wins.list[wi].screen, hx, hy);
                     }
+                    if down {
+                        p.press_held_modifiers(&sdl::held_modifiers());
+                    }
                     p.mouse_button(mouse_button(b), down);
                 }
                 return;
@@ -2753,6 +2757,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             let (wx, wy) = ev.wheel();
             if in_game {
                 if let Some(p) = input {
+                    p.press_held_modifiers(&sdl::held_modifiers());
                     p.wheel(-wx, -wy);
                 }
                 return;

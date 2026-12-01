@@ -351,12 +351,32 @@ public final class StreamView: NSView {
     }
 
     private func resyncModifiers() {
-        guard input != nil, window?.isKeyWindow == true, window?.firstResponder === self else { return }
-        guard let input else { return }
-        for code in input.resyncModifiers(held: Keymap.heldModifierCodes(flags: NSEvent.modifierFlags)) {
+        pressModifiers(flags: NSEvent.modifierFlags)
+    }
+
+    /// Un clic ou un cran de molette : les modificateurs tenus avec lui partent
+    /// d'abord, si l'ordinateur ne les a pas (Ctrl enfoncée pendant qu'un
+    /// champ de la barre avait le clavier, ou dans la fenêtre d'un autre
+    /// écran, qui a tout relâché) ; sinon Ctrl + clic arriverait en clic seul.
+    private func pressModifiers(of event: NSEvent) {
+        pressModifiers(flags: event.modifierFlags)
+    }
+
+    /// Les modificateurs de `flags` que nous ne comptons pas encore repartent,
+    /// avec ceux que le crochet du mode immersif tient (le système ne les voit
+    /// pas). Seulement si la vue a le clavier : leur relâchement doit y venir.
+    private func pressModifiers(flags: NSEvent.ModifierFlags) {
+        guard let input, window?.isKeyWindow == true, window?.firstResponder === self else { return }
+        var held = Keymap.heldModifierCodes(flags: flags, already: input.heldModifiers())
+        held += Self.immersiveModifiers(self).filter { !held.contains($0) }
+        for code in input.resyncModifiers(held: held) {
             send(keyCode: code, pressed: true)
         }
     }
+
+    /// Les modificateurs (codes kVK) tenus par le crochet du mode immersif, si
+    /// c'est à cette vue qu'il donne le clavier ; posé par l'app.
+    public static var immersiveModifiers: (StreamView) -> [UInt16] = { _ in [] }
 
     /// Le pointeur de l'ordinateur pour la règle Auto : celui de cette vue,
     /// ou, avec plusieurs écrans, la règle du cœur sur toutes les vues de la
@@ -542,6 +562,7 @@ public final class StreamView: NSView {
     public override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         if !relative.active, inReservedBand(event) { return }
+        pressModifiers(of: event)
         if handledAsPen(event) { return }
         sendPosition(event)
         mouseButton(.left, pressed: true)
@@ -556,6 +577,8 @@ public final class StreamView: NSView {
         // La bande réservée à la barre ne clique jamais sur l'ordinateur
         // (MAC-09) ; les relâchements passent toujours.
         if !relative.active, inReservedBand(event) { return }
+        window?.makeFirstResponder(self)
+        pressModifiers(of: event)
         if handledAsPen(event) { return }
         sendPosition(event); mouseButton(.right, pressed: true)
     }
@@ -576,6 +599,8 @@ public final class StreamView: NSView {
 
     public override func otherMouseDown(with event: NSEvent) {
         if !relative.active, inReservedBand(event) { return }
+        window?.makeFirstResponder(self)
+        pressModifiers(of: event)
         if let b = otherButton(event) { mouseButton(b, pressed: true) }
     }
 
@@ -589,6 +614,7 @@ public final class StreamView: NSView {
         // réglage que le client Kyber : 16 pixels par encoche).
         let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 16 : event.scrollingDeltaY
         guard dy != 0 else { return }
+        pressModifiers(of: event)
         input?.wheel(dx: 0, dy: Float(dy))
     }
 

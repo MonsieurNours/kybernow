@@ -113,6 +113,22 @@ pub fn swap_control_command(scancode: u16) -> u16 {
     }
 }
 
+/// La même touche de modification de l'autre côté du clavier (Ctrl, Maj, Alt,
+/// ⊞) ; `None` : pas une touche de modification.
+pub fn other_side(scancode: u16) -> Option<u16> {
+    Some(match scancode {
+        SC_LEFT_CONTROL => SC_RIGHT_CONTROL,
+        SC_RIGHT_CONTROL => SC_LEFT_CONTROL,
+        0x2A => 0x36,
+        0x36 => 0x2A,
+        0x38 => 0xE038,
+        0xE038 => 0x38,
+        SC_LEFT_WIN => SC_RIGHT_WIN,
+        SC_RIGHT_WIN => SC_LEFT_WIN,
+        _ => return None,
+    })
+}
+
 /// Scancode Windows (kynput) d'un usage HID ; `None` : touche inconnue de kynput.
 #[cfg(target_vendor = "apple")]
 pub fn scancode_of_usage(usage: u16) -> Option<u16> {
