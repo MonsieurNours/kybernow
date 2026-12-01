@@ -54,6 +54,8 @@ const STATION_ACCOUNT_MSGS: u32 = 20;
 /// ses réponses (`pong`, `presence`…) est coupé au lieu de faire grossir la
 /// mémoire du relais.
 const CTL_QUEUE: usize = 1024;
+/// Le temps laissé à un bout refusé pour lire son refus et raccrocher.
+const REFUSE_LINGER: Duration = Duration::from_secs(2);
 
 pub struct StationPeer {
     pub id: String,
@@ -337,11 +339,19 @@ fn start_writer<W: AsyncWrite + Unpin + Send + 'static>(mut w: W, conn: Conn) ->
     (Ctl { tx, conn }, task)
 }
 
-/// Refuse une connexion : le message part, puis la connexion se ferme.
+/// Refuse une connexion : le message part, l'autre bout raccroche après
+/// l'avoir lu, et la connexion se ferme, au bout de [`REFUSE_LINGER`] au plus.
+/// Fermer dès le message écrit le perdait parfois (QUIC jette ce qui n'est
+/// pas encore parti, yamux s'arrête net) : l'appareil croyait le relais
+/// injoignable, essayait en vain le repli TCP, et montrait une autre raison.
 async fn refuse(conn: &Conn, tx: Ctl, writer: tokio::task::JoinHandle<()>, code: ErrorCode, why: &str) {
     let _ = tx.send(Msg::error(None, code, Some(why.to_string())));
     drop(tx);
-    let _ = timeout(Duration::from_secs(1), writer).await;
+    let _ = timeout(REFUSE_LINGER, async {
+        let _ = writer.await;
+        conn.closed().await;
+    })
+    .await;
     conn.close(why);
 }
 

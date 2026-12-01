@@ -838,6 +838,89 @@ async fn stations_en_rafale_depuis_une_adresse() {
     .expect("délai");
 }
 
+/// Un fil UDP entre un bout et le relais, qui perd ce que dit le relais tant
+/// que `lost` est vrai.
+async fn lossy_wire(relay: std::net::SocketAddr, lost: std::sync::Arc<std::sync::atomic::AtomicBool>) -> std::net::SocketAddr {
+    let near = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let far = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    far.connect(relay).await.unwrap();
+    let addr = near.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut up, mut down) = (vec![0u8; 65_536], vec![0u8; 65_536]);
+        let mut peer = None;
+        loop {
+            tokio::select! {
+                r = near.recv_from(&mut up) => if let Ok((n, from)) = r {
+                    peer = Some(from);
+                    let _ = far.send(&up[..n]).await;
+                },
+                r = far.recv(&mut down) => if let (Ok(n), Some(peer), false) = (r, peer, lost.load(std::sync::atomic::Ordering::SeqCst)) {
+                    let _ = near.send_to(&down[..n], peer).await;
+                },
+            }
+        }
+    });
+    addr
+}
+
+/// Le refus arrive toujours, même si le réseau perd les paquets qui le
+/// portent : le relais ne ferme pas avant que l'autre bout l'ait lu. Fermer
+/// dès le message écrit le perdait de temps en temps, et toujours ici. Un
+/// bout refusé qui ne raccroche pas est coupé peu après.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn le_refus_arrive_avant_la_fermeture() {
+    use kybernow_tunnel::Msg;
+    use kybernow_tunnel::frame::{read_msg, write_msg};
+    use kybernow_tunnel::msg::{ErrorCode, Hello};
+    use kybernow_tunnel::quic::ALPN_CTL;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    timeout(T * 2, async {
+        let pki = pki();
+        let relay = relay(&pki, |_| {}).await;
+        let lost = std::sync::Arc::new(AtomicBool::new(false));
+        let wire = lossy_wire(relay.addr, lost.clone()).await;
+        let tls = kybernow_tunnel::tls::client_config(&relay_addr(&relay), Some(pki.roots.clone()), ALPN_CTL, None).unwrap();
+        let cfg = quinn::ClientConfig::new(std::sync::Arc::new(quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap()));
+        let ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+        let conn = ep.connect_with(cfg, wire, "localhost").unwrap().await.unwrap();
+        let (send, recv) = conn.open_bi().await.unwrap();
+        let mut ctl = kybernow_tunnel::RelayStream::quic(send, recv);
+        // Un client sans jeton : refusé, et les premiers paquets du refus se perdent.
+        let hello: Hello = serde_json::from_value(serde_json::json!({ "v": 1, "role": "client" })).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        lost.store(true, Ordering::SeqCst);
+        write_msg(&mut ctl, &Msg::Hello(hello)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        lost.store(false, Ordering::SeqCst);
+        match read_msg(&mut ctl).await {
+            Ok(Some(Msg::Error(e))) => assert_eq!(e.code, ErrorCode::BadRequest),
+            other => panic!("refus attendu, reçu {other:?}"),
+        }
+        timeout(Duration::from_secs(5), conn.closed()).await.expect("un bout refusé qui ne raccroche pas est coupé");
+    })
+    .await
+    .expect("délai");
+}
+
+/// Le refus arrive aussi par le repli TCP.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn le_refus_arrive_par_le_repli_tcp() {
+    timeout(T * 2, async {
+        let pki = pki();
+        let relay = relay(&pki, |c| c.limits.stations_per_minute_per_ip = 1).await;
+        let first = fake_station(relay_addr(&relay), pki.roots.clone(), true, Policy::default());
+        first.joined().await;
+        for _ in 0..5 {
+            let s = fake_station(relay_addr(&relay), pki.roots.clone(), true, Policy::default());
+            let mut rx = s.agent.subscribe();
+            let state = timeout(T, rx.wait_for(|s| !matches!(s, kybernow_tunnel::AgentState::Connecting))).await.expect("réponse du relais").unwrap().clone();
+            assert_eq!(state, kybernow_tunnel::AgentState::Unreachable { reason: "too_many".into() });
+        }
+    })
+    .await
+    .expect("délai");
+}
+
 /// Un bout qui envoie des `ping` (ou des `status`) sans jamais lire les
 /// réponses : la file de ses messages ne grossit pas sans fin dans le
 /// relais, il est coupé. N'importe qui peut ouvrir une telle connexion
