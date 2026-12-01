@@ -156,12 +156,16 @@ function Get-ConsolePort {
 }
 
 # Controle de sante : la console accepte une connexion sur son port avant l'echeance.
+# Une connexion dont le port de depart est celui de la console s'est repondu a
+# elle-meme (TCP le permet quand personne n'ecoute et que le port est dans la
+# plage des ports de sortie du systeme) : la console, elle, ne repond pas.
 function Test-Console([int]$Port, [int]$Seconds) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $deadline) {
         $client = New-Object System.Net.Sockets.TcpClient
         try {
-            if ($client.ConnectAsync('127.0.0.1', $Port).Wait(2000) -and $client.Connected) { return $true }
+            if ($client.ConnectAsync('127.0.0.1', $Port).Wait(2000) -and $client.Connected -and
+                $client.Client.LocalEndPoint.Port -ne $Port) { return $true }
         } catch {
             # refus de connexion : la console demarre encore
         } finally {

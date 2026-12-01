@@ -19,6 +19,7 @@ $text = Get-Content -Raw $Script
 $text = $text.Replace('[Security.Principal.WindowsIdentity]::GetCurrent().IsSystem', '$true')
 $text = $text.Replace('(New-Object -ComObject WScript.Shell)', '(Get-FakeShell)')
 $text = $text.Replace('Test-Console $port 60', 'Test-Console $port 4')
+$text = $text.Replace('New-Object System.Net.Sockets.TcpClient', 'Get-TestClient')
 $copy = Join-Path ([IO.Path]::GetTempPath()) 'update-under-test.ps1'
 Set-Content $copy $text
 
@@ -26,6 +27,20 @@ $global:svc = @{}
 $global:listener = $null
 $global:port = 0
 $global:renameFail = $null
+$global:selfConnect = $false
+$global:selfConnected = 0
+
+# Le client du controle de sante ; scenario 2 bis : une connexion qui s'est
+# repondu a elle-meme (son port de depart est celui de la console). Simulee :
+# macOS la refuse, et sur Linux il faut y tomber par hasard.
+function global:Get-TestClient {
+    if (-not $global:selfConnect) { return [System.Net.Sockets.TcpClient]::new() }
+    $global:selfConnected++
+    $client = [pscustomobject]@{ Client = [pscustomobject]@{ LocalEndPoint = [System.Net.IPEndPoint]::new([ipaddress]::Loopback, $global:port) }; Connected = $true }
+    $client | Add-Member ScriptMethod ConnectAsync { param($h, $p) [System.Threading.Tasks.Task]::CompletedTask }
+    $client | Add-Member ScriptMethod Close { }
+    return $client
+}
 
 function global:Get-FakeShell { [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name CreateShortcut -Value { param($p) [pscustomobject]@{ TargetPath = ''; Description = '' } | Add-Member -MemberType ScriptMethod -Name Save -Value { } -PassThru } -PassThru }
 function global:Get-Service { [CmdletBinding()] param([string]$Name) if ($global:svc.ContainsKey($Name)) { [pscustomobject]@{ Name = $Name; Status = $global:svc[$Name]; StartType = 'Automatic' } } }
@@ -62,6 +77,18 @@ function global:Rename-Item {
     Microsoft.PowerShell.Management\Rename-Item -LiteralPath $LiteralPath -NewName $NewName
 }
 
+# Un port que personne n'ecoute, sous la plage des ports de sortie du systeme
+# (32768 et plus sur Linux, 49152 et plus sur Mac et Windows) : dedans, une
+# connexion essayee en boucle finit par tomber sur son propre port, se repond a
+# elle-meme, et la console muette passait de temps en temps pour vivante.
+function Get-FreePort {
+    while ($true) {
+        $p = Get-Random -Minimum 20000 -Maximum 30000
+        $l = [System.Net.Sockets.TcpListener]::new([ipaddress]::Loopback, $p)
+        try { $l.Start(); return $p } catch { } finally { $l.Stop() }
+    }
+}
+
 function New-Sandbox([string]$AdminContent, [switch]$NoTrayInPackage, [string]$MinInstaller = '0.2.5', [string]$RequiresSetup = 'false') {
     $root = Join-Path ([IO.Path]::GetTempPath()) ("kn-" + [guid]::NewGuid())
     $env:ProgramFiles = Join-Path $root 'pf'
@@ -76,7 +103,7 @@ function New-Sandbox([string]$AdminContent, [switch]$NoTrayInPackage, [string]$M
     Set-Content (Join-Path $dir 'kyber/avant-maj/kyavserver.exe') 'origine'
     Set-Content (Join-Path $dir 'admin/kyber-admin.exe') 'ancienne console'
     Set-Content (Join-Path $dir 'tray/kybernow-tray.exe') 'ancienne icone'
-    $global:port = Get-Random -Minimum 30000 -Maximum 40000
+    $global:port = Get-FreePort
     Set-Content (Join-Path $dir 'kybernow.json') ('{"version":"0.2.5","kyber_version":"0.29.0","stream_port":1,"console_port":' + $global:port + ',"virtual_display":true,"gamepads":true,"sudovda_thumbprint":null}')
     foreach ($v in '0.2.3', '0.2.4', '0.2.5') { New-Item -ItemType Directory -Force (Join-Path $data "update/$v") | Out-Null }
     $pkg = Join-Path $data 'update/0.2.6/contenu'
@@ -145,6 +172,16 @@ Check ($r.ok -eq $false -and $r.rolled_back -eq $true -and $r.version -eq '0.2.6
 Check ((Get-Content -Raw "$($sb.Dir)/kybernow.json" | ConvertFrom-Json).version -eq '0.2.5') 'kybernow.json reste en 0.2.5'
 Check ($global:svc['kyber-admin'] -eq 'Running') 'ancienne console redemarree'
 Check (Test-Path "$($sb.Data)/update/relaunch-tray") 'relance de l''icone demandee'
+if ($global:listener) { $global:listener.Stop(); $global:listener = $null }
+
+Write-Host '2 bis. Console muette : une connexion a soi-meme ne compte pas'
+$sb = New-Sandbox 'broken'
+$global:selfConnect = $true
+$err = Invoke-Update $sb
+$global:selfConnect = $false
+Check ($global:selfConnected -gt 0) "le scenario s'est bien produit ($($global:selfConnected) fois)"
+Check ($err -match 'version precedente remise en place' -and $err -match 'la nouvelle console ne repond pas') "erreur annoncee ($err)"
+Check ((Read-File "$($sb.Dir)/admin/kyber-admin.exe") -match 'ancienne') 'console ancienne remise'
 if ($global:listener) { $global:listener.Stop(); $global:listener = $null }
 
 Write-Host '3. Paquet incomplet : rien n''est arrete'
