@@ -99,20 +99,27 @@ for f in "$dns"/*; do
   [ -f "$f" ] || continue
   name="${f##*/}"
   case "$name" in
-    *[!A-Z0-9_]* | [0-9]* | PATH | HOME | IFS | LD_*) echo "lego : secrets/dns/$name ignoré (pas le nom d'une variable de lego)" >&2; continue ;;
+    *[!A-Z0-9]* | [0-9]* | PATH | HOME | IFS | LD_) echo "lego : secrets/dns/$name ignoré (pas le nom d'une variable de lego)" >&2; continue ;;
   esac
   value="$(cat "$f")"
   export "$name=$value"
 done
 
 server="${LEGO_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory}"
-set -- --accept-tos --email "$LEGO_EMAIL" --server "$server" --dns "${LEGO_DNS:-gandiv5}" \
-  --domains "$RELAY_DOMAIN" --domains "*.$RELAY_DOMAIN" --path "$certs"
+# Options de lego en plus, LEGO_DNS_OPTS dans .env (séparées par des espaces) :
+# vide par défaut. Chez Infomaniak (LEGO_DNS=infomaniak), ses résolveurs et une
+# propagation qui n'attend pas le RNS (voir .env.example).
+# shellcheck disable=SC2086  # ${LEGO_DNS_OPTS:-} : des options de lego, mot à mot
+set -- --email "$LEGO_EMAIL" --server "$server" --dns "${LEGO_DNS:-gandiv5}" \
+  ${LEGO_DNS_OPTS:-} \
+  --domains "$RELAY_DOMAIN" --domains ".$RELAY_DOMAIN" --path "$certs"
+
+export LEGO_ACCEPT_TOS=true
 
 while true; do
   if [ -f "$out/$RELAY_DOMAIN.crt" ] && [ "$(cat "$marker" 2>/dev/null)" = "$server" ]; then
-    "$lego" "$@" renew --days 30 || echo "lego : renouvellement manqué, nouvel essai dans 12 heures" >&2
-  elif "$lego" "$@" run; then
+    "$lego" run "$@" --renew-days 30 || echo "lego : renouvellement manqué, nouvel essai dans 12 heures" >&2
+  elif "$lego" run "$@"; then
     echo "$server" > "$marker"
   else
     echo "lego : certificat pas obtenu, nouvel essai dans 12 heures" >&2

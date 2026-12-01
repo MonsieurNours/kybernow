@@ -65,7 +65,7 @@ services:
         max-file: "5"
 
   lego:
-    image: goacme/lego:v4.29.0
+    image: goacme/lego:v5.8.2
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/scripts/lego.sh"]
     environment:
@@ -77,6 +77,10 @@ services:
       LEGO_ACCEPT_TOS: ${LEGO_ACCEPT_TOS:-no}
       # L'hébergeur DNS (README.md, « L'accès à l'hébergeur DNS ») : son code chez lego.
       LEGO_DNS: ${LEGO_DNS:-gandiv5}
+      # Options de lego en ligne de commande, espacées (vide par défaut) : chez
+      # Infomaniak (LEGO_DNS=infomaniak), ses résolveurs et la propagation sans
+      # attendre le RNS — voir .env.example.
+      LEGO_DNS_OPTS: ${LEGO_DNS_OPTS:-}
       GANDIV5_PERSONAL_ACCESS_TOKEN_FILE: /run/secrets/gandi_pat
       # Certificat déjà là (README.md, « Un certificat que vous avez déjà ») :
       # recopié depuis ce dossier, sans appeler lego.
