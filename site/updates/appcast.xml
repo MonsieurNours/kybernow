@@ -3,6 +3,30 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.11.9</title>
+            <pubDate>Tue, 01 Dec 2026 12:30:08 +0100</pubDate>
+            <sparkle:version>202612011225</sparkle:version>
+            <sparkle:shortVersionString>0.11.9</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+This release tidies up the menus and texts of every app: whatever was cut off, overlapping or off screen now fits in full, with nothing lost along the way.
+
+- **Apple TV: a tidy session menu.** Commands no longer overlap. "Resume" and the ways out are on the left, then three sections: Controls, Picture and sound, Sharing. What is under way or needs setting shows above. A PlayStation console's menu follows the same layout. On the home screen and in settings, texts are no longer cut in the middle of a word.
+- **iPhone and iPad.** Opening Statistics in PyroWave no longer freezes the app on a large iPhone. No button of the bar goes off screen anymore, and cards can be read in full on an iPad mini.
+- **Mac app.** With every option showing, the session bar stays inside the window: texts make way for icons. The Statistics close button stays visible in a short window.
+- **Android.** The session bar wraps onto several lines instead of squashing its buttons, and "Disconnect" can always be read. In landscape, "Connect" is no longer hidden on the home screen. On Android TV, notices no longer sit on top of the menu.
+- **Windows app.** The session bar fits in a narrow window, and its panels take the height of their content: they stayed tiny, even on a large screen.
+- **Linux and Steam Deck.** The last lines of the menu and settings can be reached again, with the keyboard or a controller, and menus fit in a small window.
+- **LG TVs.** Tips no longer cover "Disconnect", and names, buttons and questions show in full.
+- **Browser and Admin.** Statistics have a background again and can be read. The button that ends the session no longer goes off screen on a phone, and a borrow request no longer covers the panels. In Admin, buttons stay on one line.
+- **Ctrl + click, Shift + click.** The key held during a click always reaches the computer before the click. It could get lost if you had pressed it while typing in the bar, in another window or on another screen. On Mac, Windows, Linux, Android and in the browser.
+- **Your own relay.** If you host yours, it can reuse a certificate you already have, for example the one from Nginx Proxy Manager or certbot, and work with the DNS provider of your choice.
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.11.9/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.11.9/KyberNow-Link-macOS.zip" length="61868574" type="application/octet-stream" sparkle:edSignature="reU/hLLfxBco0hCIhlR3MU8u64/AFXeB4YpbcLtZ8ProQkbnYuU7fvhCdYh+tPi7de6EmmuBbSdoPUDunj8sAg=="/>
+        </item>
+        <item>
             <title>0.11.8</title>
             <pubDate>Fri, 27 Nov 2026 16:44:54 +0100</pubDate>
             <sparkle:version>202611271640</sparkle:version>
