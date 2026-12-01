@@ -5,9 +5,20 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
-## Prochaine version
+## 0.11.9
 
+Cette version remet de l'ordre dans les menus et les textes de toutes les apps : ce qui se coupait, se chevauchait ou sortait de l'écran tient maintenant en entier, sans rien perdre en route.
+
+- **Apple TV : un menu de session rangé.** Les commandes ne se chevauchent plus. « Reprendre » et les sorties sont à gauche, puis trois rubriques : Commandes, Image et son, Partage. Ce qui est en cours ou à régler s'affiche au-dessus. Le menu d'une console PlayStation suit la même présentation. À l'accueil et dans les réglages, les textes ne sont plus coupés au milieu d'un mot.
+- **iPhone et iPad.** Ouvrir les Statistiques en PyroWave ne fige plus l'app sur un grand iPhone. Aucun bouton de la barre ne sort plus de l'écran, et les cartes se lisent en entier sur un iPad mini.
+- **App Mac.** Avec toutes les options affichées, la barre de session reste dans la fenêtre : les textes laissent la place aux icônes. La croix des Statistiques reste visible dans une fenêtre basse.
+- **Android.** La barre de session se met sur plusieurs lignes au lieu d'écraser ses boutons, et « Se déconnecter » se lit toujours. En paysage, « Se connecter » n'est plus caché à l'accueil. Sur Android TV, les avis ne se posent plus sur le menu.
+- **App Windows.** La barre de session tient dans une fenêtre étroite, et ses panneaux prennent la hauteur de leur contenu : ils restaient tout petits, même sur un grand écran.
+- **Linux et Steam Deck.** Les dernières lignes du menu et des réglages sont de nouveau accessibles, au clavier comme à la manette, et les menus tiennent dans une petite fenêtre.
+- **Téléviseurs LG.** Les conseils ne recouvrent plus « Se déconnecter », et les noms, les boutons et les questions s'affichent en entier.
+- **Navigateur et Admin.** Les Statistiques ont de nouveau un fond et se lisent. Le bouton de fin de session ne sort plus de l'écran sur un téléphone, et une demande d'emprunt ne recouvre plus les panneaux. Dans Admin, les boutons restent sur une ligne.
 - **Ctrl + clic, Maj + clic.** La touche tenue pendant un clic arrive toujours à l'ordinateur avant le clic. Elle pouvait se perdre si vous l'aviez enfoncée pendant une saisie dans la barre, dans une autre fenêtre ou sur un autre écran. Sur Mac, Windows, Linux, Android et dans le navigateur.
+- **Votre propre relais.** Si vous hébergez le vôtre, il peut reprendre un certificat que vous avez déjà, par exemple celui de Nginx Proxy Manager ou de certbot, et fonctionner avec l'hébergeur DNS de votre choix.
 
 ## 0.11.8
 
