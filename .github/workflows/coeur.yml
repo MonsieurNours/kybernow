@@ -55,11 +55,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.89.0
+      # X11 et XCB : kynput les lie sous Linux (presse-papiers, pointeur).
       - name: Paquets du système
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            pkg-config clang libclang-dev libopus-dev libudev-dev libevdev-dev
+            pkg-config clang libclang-dev libopus-dev libudev-dev libevdev-dev \
+            libx11-dev libxext-dev libxfixes-dev libxi-dev libxtst-dev libx11-xcb-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xtest0-dev
       # cargo-c épinglé sur la version vérifiée (KYBER_CARGO_C de
       # scripts/kyber-toolchain.sh) : la dernière demande parfois un Rust plus
       # récent que le nôtre (0.10.28 et Rust 1.98, le 27/11/2026).
@@ -101,7 +104,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             pkg-config clang libclang-dev gcc-multilib \
-            libopus-dev:i386 libudev-dev:i386 libevdev-dev:i386
+            libopus-dev:i386 libudev-dev:i386 libevdev-dev:i386 \
+            libx11-dev:i386 libxext-dev:i386 libxfixes-dev:i386 libxi-dev:i386 libxtst-dev:i386 libx11-xcb-dev:i386 \
+            libxcb1-dev:i386 libxcb-render0-dev:i386 libxcb-shape0-dev:i386 libxcb-xfixes0-dev:i386 libxcb-xtest0-dev:i386
       # cargo-c épinglé sur la version vérifiée (KYBER_CARGO_C de
       # scripts/kyber-toolchain.sh) : la dernière demande parfois un Rust plus
       # récent que le nôtre (0.10.28 et Rust 1.98, le 27/11/2026).
