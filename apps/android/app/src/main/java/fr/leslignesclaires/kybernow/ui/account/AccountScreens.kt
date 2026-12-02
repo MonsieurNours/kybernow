@@ -46,12 +46,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.AccountCode
 import fr.leslignesclaires.kybernow.core.AccountReply
 import fr.leslignesclaires.kybernow.core.AccountSummary
 import fr.leslignesclaires.kybernow.core.Accounts
+import fr.leslignesclaires.kybernow.core.RelayProbe
 import fr.leslignesclaires.kybernow.core.StoredAccount
 import fr.leslignesclaires.kybernow.core.TvCode
 import fr.leslignesclaires.kybernow.core.TvPoll
@@ -84,6 +86,8 @@ private val fieldColors
 
 /** Où en est l'écran du code. */
 sealed interface CodeStep {
+    /** Le relais est vérifié d'abord, comme « Un autre relais… » (docs/relais-prive-et-sso.md, 1) : « Vérification… ». */
+    data object Checking : CodeStep
     /** Le code est demandé au relais. */
     data object Asking : CodeStep
     /** Le code à approuver, et les minutes qui lui restent. */
@@ -123,8 +127,9 @@ fun AccountCodeScreen(relay: String, onApproved: (StoredAccount) -> Unit, onOthe
 
 /**
  * La connexion par code (`accountTvCode`, puis `accountTvPoll` toutes les `interval` secondes), tant que l'écran qui
- * l'appelle est là : l'écran du code, et l'écran 2 de l'accueil au téléviseur. [attempt] qui change relance tout
- * (« Nouveau code ») ; approuvé, [onApproved] reçoit le compte.
+ * l'appelle est là : l'écran du code, et l'écran 2 de l'accueil au téléviseur. Le relais passe d'abord par la même
+ * vérification que « Un autre relais… » (`accountProbe`) : muet, pas un relais KyberNow ou sans comptes, son texte à la
+ * place du code. [attempt] qui change relance tout (« Nouveau code ») ; approuvé, [onApproved] reçoit le compte.
  */
 @Composable
 fun rememberTvCode(relay: String, attempt: Int, onApproved: (StoredAccount) -> Unit): CodeStep {
@@ -132,6 +137,18 @@ fun rememberTvCode(relay: String, attempt: Int, onApproved: (StoredAccount) -> U
     var step by remember { mutableStateOf<CodeStep>(CodeStep.Asking) }
     val approved by rememberUpdatedState(onApproved)
     LaunchedEffect(relay, attempt) {
+        step = CodeStep.Checking
+        when (val p = Accounts.probe(relay)) {
+            is AccountReply.Ok -> if (!p.value.accounts) {
+                step = CodeStep.Failed(listOfNotNull(p.value.status.takeIf { it.isNotBlank() }, p.value.help).joinToString("\n"))
+                return@LaunchedEffect
+            }
+            // Sans texte (pas de bibliothèque native, réponse illisible) : la demande du code dira ce qu'il en est.
+            is AccountReply.Refused -> if (p.message.isNotBlank()) {
+                step = CodeStep.Failed(p.message)
+                return@LaunchedEffect
+            }
+        }
         step = CodeStep.Asking
         while (isActive) {
             val code = when (val r = Accounts.tvCode(relay, app.device.name)) {
@@ -201,6 +218,7 @@ fun AccountCodeContent(step: CodeStep, relayLabel: String, onOtherRelay: () -> U
                         // Pas de navigateur au téléviseur : le compte se crée sur la page du code (docs/link-ui.md).
                         Body(stringResource(R.string.welcome_tv_no_account), size = if (s.tv) 16f else 15f, color = Kn.frost2)
                         when (step) {
+                            CodeStep.Checking -> Checking()
                             CodeStep.Asking -> Waiting(null)
                             is CodeStep.Showing -> {
                                 Text(
@@ -268,44 +286,96 @@ internal fun Waiting(minutes: Int?) {
     }
 }
 
+/** L'indicateur et « Vérification… » (le texte du cœur), pendant la vérification d'un relais. */
+@Composable
+internal fun Checking() {
+    val s = LocalScale.current
+    val text = remember { Accounts.probeCheckingText() } ?: stringResource(R.string.account_probe_checking)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.dp(10f))) {
+        CircularProgressIndicator(Modifier.size(s.dp(16f)), color = Kn.spectre, strokeWidth = s.dp(2f))
+        Body(text, size = 14f, color = Kn.frost2)
+    }
+}
+
 // MARK: - Le relais
+
+/** La vérification du relais tapé dans « Un autre relais » (docs/relais-prive-et-sso.md, 1). */
+sealed interface RelayCheck {
+    /** Rien de tapé. */
+    data object Empty : RelayCheck
+    /** Pendant la frappe, puis le relais joint (450 ms après la dernière touche) : « Vérification… ». */
+    data object Checking : RelayCheck
+    /** Le relais joint : « Relais joint · version {version} · comptes activés » (ou « … · sans comptes » et son aide). */
+    data class Reached(val probe: RelayProbe) : RelayCheck
+    /** Le refus du cœur : « Adresse du relais illisible. », « Le relais ne répond pas. », « Ce n'est pas un relais KyberNow. ». */
+    data class Refused(val message: String) : RelayCheck
+}
+
+/** « Continuer » : seulement pour un relais joint qui a des comptes KyberNow. */
+val RelayCheck.canContinue: Boolean get() = this is RelayCheck.Reached && probe.accounts
+
+/**
+ * Le relais tapé, vérifié pendant la frappe (comme l'installateur de la Station) : 450 ms après la dernière touche, le
+ * cœur le joint (`accountProbe`, hors du fil principal). Une réponse arrivée après une nouvelle touche est ignorée : la
+ * frappe annule la vérification d'avant (son résultat ne revient jamais à l'écran).
+ */
+@Composable
+fun rememberRelayCheck(text: String): RelayCheck {
+    var check by remember { mutableStateOf<RelayCheck>(RelayCheck.Empty) }
+    LaunchedEffect(text) {
+        val relay = text.trim()
+        if (relay.isEmpty()) {
+            check = RelayCheck.Empty
+            return@LaunchedEffect
+        }
+        check = RelayCheck.Checking
+        delay(450)
+        val r = Accounts.probe(relay)
+        if (!isActive) return@LaunchedEffect
+        check = when (r) {
+            is AccountReply.Ok -> RelayCheck.Reached(r.value)
+            is AccountReply.Refused -> RelayCheck.Refused(r.message)
+        }
+    }
+    return check
+}
 
 /**
  * « Ajouter un compte » : le relais d'abord, `share.kybernow.app` proposé, ou « Un autre relais… » (l'adresse tapée,
- * vérifiée par le cœur : « Adresse du relais illisible. »). [onChosen] reçoit la forme normale du relais, puis la
- * connexion suit (onglet personnalisé, ou le code au téléviseur). [other] : le champ ouvert d'emblée.
+ * vérifiée pendant la frappe par le cœur, [rememberRelayCheck]). [onChosen] reçoit la forme normale du relais, puis la
+ * connexion suit (onglet personnalisé, ou le code au téléviseur) ; « Continuer » n'est actif que pour un relais joint
+ * qui a des comptes. [other] : le champ ouvert d'emblée.
  */
 @Composable
 fun AccountRelayScreen(other: Boolean, onChosen: (String) -> Unit, onBack: () -> Unit) {
     var typing by remember { mutableStateOf(other) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val unreadable = stringResource(R.string.account_bad_relay)
+    var text by remember { mutableStateOf("") }
+    val check = rememberRelayCheck(if (typing) text else "")
     AccountRelayContent(
-        typing = typing, error = error,
+        typing = typing, text = text, check = check,
         onDefault = { onChosen(Accounts.DEFAULT_RELAY) },
-        onOther = { typing = true; error = null },
-        onContinue = { text ->
-            when (val r = runCatching { Accounts.normalizeRelay(text) }.getOrElse { AccountReply.Refused(AccountCode.BAD_RELAY, "bad_relay", "") }) {
-                is AccountReply.Ok -> onChosen(r.value)
-                is AccountReply.Refused -> error = r.message.ifBlank { unreadable }
-            }
-        },
+        onOther = { typing = true },
+        onTextChange = { text = it },
+        onContinue = { (check as? RelayCheck.Reached)?.probe?.takeIf { it.accounts }?.let { onChosen(it.relay) } },
         // « Annuler » dans le champ : retour au choix, sauf s'il était ouvert d'emblée (on revient d'où l'on vient).
-        onCancel = { if (other) onBack() else { typing = false; error = null } },
+        onCancel = { if (other) onBack() else { typing = false; text = "" } },
         onBack = onBack,
     )
 }
 
 /**
  * Le choix du relais : titre « Ajouter un compte », `share.kybernow.app` et « Un autre relais… » ; [typing] : « Un autre
- * relais », le champ « Relais » (exemple `relais.exemple.org:9443`), son aide, « Continuer », « Annuler », et le refus
- * sous le champ ([error]).
+ * relais », le champ « Relais » (exemple `relais.exemple.org:9443`), son aide, sous le champ la vérification ([check] :
+ * « Vérification… », l'état du relais joint et l'aide d'un relais sans comptes, ou le refus), « Continuer » (actif pour
+ * un relais joint qui a des comptes) et « Annuler ».
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AccountRelayContent(typing: Boolean, error: String?, onDefault: () -> Unit, onOther: () -> Unit, onContinue: (String) -> Unit, onCancel: () -> Unit, onBack: () -> Unit) {
+fun AccountRelayContent(
+    typing: Boolean, text: String, check: RelayCheck,
+    onDefault: () -> Unit, onOther: () -> Unit, onTextChange: (String) -> Unit, onContinue: () -> Unit, onCancel: () -> Unit, onBack: () -> Unit,
+) {
     val s = LocalScale.current
-    var text by remember { mutableStateOf("") }
     val first = remember { FocusRequester() }
     LaunchedEffect(typing) { if (s.tv) runCatching { first.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Kn.ink).statusBarsPadding().navigationBarsPadding()) {
@@ -334,7 +404,7 @@ fun AccountRelayContent(typing: Boolean, error: String?, onDefault: () -> Unit, 
             }
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = it.take(300) },
+                onValueChange = { onTextChange(it.take(300)) },
                 label = { Text(stringResource(R.string.account_relay_field)) },
                 placeholder = { Text("relais.exemple.org:9443", fontFamily = KnFonts.mono, color = Kn.muted) },
                 singleLine = true,
@@ -344,9 +414,17 @@ fun AccountRelayContent(typing: Boolean, error: String?, onDefault: () -> Unit, 
                 colors = fieldColors,
             )
             Body(stringResource(R.string.account_relay_help), size = 13f, color = Kn.muted)
-            error?.let { Body(it, color = Kn.warn, size = 14f) }
+            when (check) {
+                RelayCheck.Empty -> {}
+                RelayCheck.Checking -> Checking()
+                is RelayCheck.Reached -> {
+                    Body(check.probe.status, size = 14f, color = if (check.probe.accounts) Kn.spectre else Kn.warn)
+                    check.probe.help?.let { Body(it, size = 13f, color = Kn.frost2) }
+                }
+                is RelayCheck.Refused -> Body(check.message.ifBlank { stringResource(R.string.account_bad_relay) }, color = Kn.warn, size = 14f)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
-                PrimaryButton(stringResource(R.string.add_continue), { onContinue(text) }, enabled = text.isNotBlank())
+                PrimaryButton(stringResource(R.string.add_continue), onContinue, enabled = check.canContinue)
                 GlassButton(stringResource(R.string.cancel), onCancel)
             }
         }
@@ -413,6 +491,67 @@ private fun AccountRow(a: AccountSummary, onManage: () -> Unit, onSignOut: () ->
                 GlassButton(stringResource(R.string.account_sign_out), { asking = false; onSignOut() }, Modifier.focusRequester(confirm))
                 GlassButton(stringResource(R.string.cancel), { asking = false })
             }
+        }
+    }
+}
+
+// MARK: - Gérer le compte au téléviseur, confirmation de « Se déconnecter »
+
+/**
+ * « Gérer le compte » au téléviseur (pas toujours de navigateur, docs/link-ui.md, « Comptes KyberNow ») : le QR code de
+ * `https://{relais}/compte`, dessous « Scannez ce code avec votre téléphone pour ouvrir la page du compte. », et « Retour ».
+ */
+@Composable
+fun AccountManageQrDialog(account: AccountSummary, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose) { AccountManageQrContent(account, onClose) }
+}
+
+/** Le contenu de « Gérer le compte » au téléviseur (à part pour les captures). */
+@Composable
+fun AccountManageQrContent(account: AccountSummary, onClose: () -> Unit) {
+    val s = LocalScale.current
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    Column(
+        Modifier.widthIn(max = s.dp(560f)).clip(RoundedCornerShape(22.dp)).background(Kn.ink).border(BorderStroke(1.dp, Kn.line), RoundedCornerShape(22.dp))
+            .verticalScroll(rememberScrollState()).padding(s.dp(26f)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(s.dp(14f)),
+    ) {
+        Title(account.displayName, size = 26f, maxLines = 1)
+        QrCode(account.console, 200f, stringResource(R.string.account_manage))
+        Body(stringResource(R.string.account_manage_qr), size = 15f, color = Kn.frost2)
+        Mono(account.console.removePrefix("https://"), size = 13f, color = Kn.frost, maxLines = 1)
+        GlassButton(stringResource(R.string.account_back), onClose, Modifier.focusRequester(first))
+    }
+}
+
+/**
+ * « Se déconnecter » depuis le bouton du compte de l'accueil : la confirmation des réglages (« Se déconnecter de
+ * {compte} ? Ses ordinateurs quittent cet appareil ; ceux que vous avez appairés restent. »), « Se déconnecter »,
+ * « Annuler ».
+ */
+@Composable
+fun SignOutDialog(account: AccountSummary, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    Dialog(onDismissRequest = onCancel) { SignOutContent(account, onConfirm, onCancel) }
+}
+
+/** Le contenu de la confirmation de « Se déconnecter » (à part pour les captures). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SignOutContent(account: AccountSummary, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    val s = LocalScale.current
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (s.tv) runCatching { first.requestFocus() } }
+    Column(
+        Modifier.widthIn(max = s.dp(560f)).clip(RoundedCornerShape(22.dp)).background(Kn.ink).border(BorderStroke(1.dp, Kn.warn.copy(alpha = 0.5f)), RoundedCornerShape(22.dp))
+            .verticalScroll(rememberScrollState()).padding(s.dp(24f)),
+        verticalArrangement = Arrangement.spacedBy(s.dp(16f)),
+    ) {
+        Body(stringResource(R.string.account_sign_out_confirm, account.displayName), size = 16f)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(s.dp(10f), Alignment.End), verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
+            GlassButton(stringResource(R.string.cancel), onCancel)
+            GlassButton(stringResource(R.string.account_sign_out), onConfirm, Modifier.focusRequester(first))
         }
     }
 }

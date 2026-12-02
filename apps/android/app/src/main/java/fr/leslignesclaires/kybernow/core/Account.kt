@@ -36,6 +36,8 @@ object AccountCode {
     const val BAD_RELAY = 78
     const val UNREACHABLE = 79
     const val OTHER = 80
+    /** « Un autre relais… » : l'adresse répond, mais ce n'est pas un relais KyberNow (« Ce n'est pas un relais KyberNow. »). */
+    const val NOT_RELAY = 81
 }
 
 /** Réponse d'un appel des comptes : la valeur, ou le refus du cœur ([code], [kind], [message] dans la langue de l'app). */
@@ -172,6 +174,33 @@ data class TvCode(
     }
 }
 
+/**
+ * Un relais joint par « Un autre relais… » (`RelayProbe` du cœur, docs/relais-prive-et-sso.md, 1) : sa forme normale
+ * ([relay]), sa version, ses comptes ([accounts] : la connexion peut suivre), et les textes du cœur à montrer sous le
+ * champ ([status] : « Relais joint · version {version} · comptes activés » / « … · sans comptes » ; [help], seulement
+ * sans comptes).
+ */
+data class RelayProbe(
+    val relay: String,
+    val version: String,
+    val accounts: Boolean,
+    /** Appareils approuvés : chaque appareil attend l'accord du gestionnaire du relais. */
+    val approval: Boolean = false,
+    /** Les fournisseurs d'identité du relais (SSO), par leur nom. */
+    val sso: List<String> = emptyList(),
+    val status: String,
+    val help: String? = null,
+) {
+    companion object {
+        fun parse(o: JSONObject?): RelayProbe? {
+            if (o == null) return null
+            val relay = o.text("relay") ?: return null
+            val sso = o.optJSONArray("sso")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf { n -> n.isNotEmpty() } } } ?: emptyList()
+            return RelayProbe(relay, o.optString("version"), o.optBoolean("accounts"), o.optBoolean("approval"), sso, o.optString("status"), o.text("help"))
+        }
+    }
+}
+
 /** Une demande du code de téléviseur : pas encore approuvé, ou le compte. */
 sealed class TvPoll {
     data object Pending : TvPoll()
@@ -228,11 +257,27 @@ object Accounts {
     /** « Un autre relais… » : la forme normale de l'adresse tapée, ou le refus (78 : « Adresse du relais illisible. »). */
     fun normalizeRelay(relay: String): AccountReply<String> = read(Native.accountNormalizeRelay(relay)) { it as? String }
 
-    /** La page de connexion du relais pour cet appareil (rien ne part au relais : seulement l'adresse). */
-    fun signIn(relay: String, deviceName: String): AccountReply<SignInRequest> = read(Native.accountSignIn(relay, deviceName)) { v ->
-        val o = v as? JSONObject ?: return@read null
-        SignInRequest(o.optString("relay"), o.text("url") ?: return@read null, o.toString())
-    }
+    /**
+     * La page de connexion du relais pour cet appareil (rien ne part au relais : seulement l'adresse). [switching] :
+     * « Changer de compte », le relais montre toujours le formulaire, même si le navigateur a encore la session de la
+     * personne d'avant (`changer=1`).
+     */
+    fun signIn(relay: String, deviceName: String, switching: Boolean = false): AccountReply<SignInRequest> =
+        read(if (switching) Native.accountSignInSwitching(relay, deviceName) else Native.accountSignIn(relay, deviceName)) { v ->
+            val o = v as? JSONObject ?: return@read null
+            SignInRequest(o.optString("relay"), o.text("url") ?: return@read null, o.toString())
+        }
+
+    /**
+     * « Un autre relais… » vérifié : le relais joint et ce qu'il est, ou le refus (78 adresse illisible, 79 relais muet, 81
+     * pas un relais KyberNow), avec le texte du cœur ; sans bibliothèque native, un refus sans texte. Hors du fil principal
+     * (8 s au plus).
+     */
+    suspend fun probe(relay: String): AccountReply<RelayProbe> =
+        withContext(Dispatchers.IO) { read(runCatching { Native.accountProbe(relay) }.getOrNull()) { RelayProbe.parse(it as? JSONObject) } }
+
+    /** « Vérification… », le texte du cœur ; nul sans bibliothèque native. */
+    fun probeCheckingText(): String? = runCatching { Native.accountProbeCheckingText() }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /** Le retour `kybernow://compte?…` échangé contre le compte (75 : « Annuler » dans la page). Hors du fil principal. */
     suspend fun finishSignIn(request: String, callback: String): AccountReply<StoredAccount> =

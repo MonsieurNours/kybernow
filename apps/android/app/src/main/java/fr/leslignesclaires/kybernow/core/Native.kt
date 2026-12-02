@@ -257,12 +257,25 @@ object Native {
     @JvmStatic external fun welcomeStationUrl(): String
 
     // Comptes KyberNow (docs/comptes.md, lot 3 ; textes : docs/link-ui.md, « Comptes KyberNow »). Réponses
-    // `{"code": 0, "value": …}` ou `{"code": 70…80, "error", "kind"}` (voir [AccountCode]) ; 1 : JSON illisible.
+    // `{"code": 0, "value": …}` ou `{"code": 70…81, "error", "kind"}` (voir [AccountCode]) ; 1 : JSON illisible.
     // Les appels marqués bloquants : jamais sur le fil principal (8 s au plus chacun).
     /** La forme normale d'un relais tapé (« Un autre relais… ») ; vide : `share.kybernow.app` ; refus 78. */
     @JvmStatic external fun accountNormalizeRelay(relay: String): String
     /** « Connecter un compte » : `value` `{relay, url, state, callback_scheme}`, à garder jusqu'au retour. */
     @JvmStatic external fun accountSignIn(relay: String, deviceName: String): String
+    /**
+     * « Changer de compte » : comme [accountSignIn], mais l'adresse porte `changer=1` : le relais ne reprend pas en silence
+     * la personne encore connectée dans le navigateur (docs/relais-prive-et-sso.md, 4).
+     */
+    @JvmStatic external fun accountSignInSwitching(relay: String, deviceName: String): String
+    /**
+     * « Un autre relais… » vérifié (docs/relais-prive-et-sso.md, 1) : `value` `{relay, version, accounts, approval, sso,
+     * status, help}` (`status`, `help` : les textes à montrer sous le champ) ; refus 78 adresse illisible, 79 relais muet,
+     * 81 pas un relais KyberNow. Bloquant (8 s au plus).
+     */
+    @JvmStatic external fun accountProbe(relay: String): String
+    /** « Vérification… », pendant [accountProbe]. */
+    @JvmStatic external fun accountProbeCheckingText(): String
     /** Le retour `kybernow://compte?…` : `value`, le compte à garder entier (jeton compris). 75 : annulé. Bloquant. */
     @JvmStatic external fun accountFinishSignIn(signInJson: String, callback: String): String
     /** Vrai pour un retour de la connexion (`kybernow://compte…`). */

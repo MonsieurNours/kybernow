@@ -510,6 +510,9 @@
     <string name="account_signed_out">Ce compte a été déconnecté de cet appareil : reconnectez-vous.</string>
     <string name="account_unknown_computer">Cet ordinateur n\'est plus sur votre compte.</string>
     <string name="account_bad_relay">Adresse du relais illisible.</string>
+    <string name="account_probe_checking">Vérification…</string>
+    <string name="account_switch">Changer de compte</string>
+    <string name="account_manage_qr">Scannez ce code avec votre téléphone pour ouvrir la page du compte.</string>
     <string name="welcome_skip">Passer</string>
     <string name="welcome_later">Plus tard</string>
     <string name="welcome_step" formatted="true">Bienvenue · %1$d / 3</string>

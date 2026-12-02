@@ -314,8 +314,10 @@ class AccountManager(private val app: KyberNowApp) {
     /**
      * « Connecter un compte » par la fenêtre du système : la page de connexion du relais, à ouvrir dans un
      * onglet personnalisé ; la demande est gardée jusqu'au retour. Nul (et l'avis du refus) si le relais ne se lit pas.
+     * [switching] : « Changer de compte » (`account::sign_in_switching` du cœur), le relais ne reprend pas en silence la
+     * personne encore connectée dans le navigateur.
      */
-    fun beginSignIn(relay: String): String? = when (val r = Accounts.signIn(relay, app.device.name)) {
+    fun beginSignIn(relay: String, switching: Boolean = false): String? = when (val r = Accounts.signIn(relay, app.device.name, switching)) {
         is AccountReply.Ok -> {
             store.pendingSignIn = r.value.json
             r.value.url
@@ -356,8 +358,20 @@ class AccountManager(private val app: KyberNowApp) {
         val a = store.account(key) ?: return
         scope.launch {
             if (Accounts.signOut(a) is AccountReply.Refused) Log.i("KyberNow", "comptes : le relais n'a pas fermé la session, compte oublié quand même")
-            forget(key)
+            // Le même compte reconnecté entre-temps (« Changer de compte », puis la même personne) a une nouvelle session
+            // d'appareil : celle-là reste.
+            if (store.account(key) == a) forget(key)
         }
+    }
+
+    /**
+     * « Changer de compte » (docs/relais-prive-et-sso.md, 4) : « Se déconnecter » sans sa confirmation (l'action dit déjà
+     * ce qu'elle fait) ; rend le relais du compte, où la connexion s'ouvre tout de suite, nul si le compte n'est plus là.
+     */
+    fun switchAccount(key: String): String? {
+        val a = store.account(key) ?: return null
+        signOut(key)
+        return a.relay
     }
 
     private fun forget(key: String) {

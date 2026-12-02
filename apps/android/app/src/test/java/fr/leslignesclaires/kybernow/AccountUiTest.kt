@@ -3,6 +3,10 @@ package fr.leslignesclaires.kybernow
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import fr.leslignesclaires.kybernow.core.AccountSummary
+import fr.leslignesclaires.kybernow.core.RelayProbe
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.TvCode
 import fr.leslignesclaires.kybernow.model.DecoderInfo
@@ -28,6 +33,7 @@ import fr.leslignesclaires.kybernow.ui.account.AccountCodeContent
 import fr.leslignesclaires.kybernow.ui.account.AccountRelayContent
 import fr.leslignesclaires.kybernow.ui.account.AccountsRows
 import fr.leslignesclaires.kybernow.ui.account.CodeStep
+import fr.leslignesclaires.kybernow.ui.account.RelayCheck
 import fr.leslignesclaires.kybernow.ui.home.HomeActions
 import fr.leslignesclaires.kybernow.ui.home.HomeContent
 import fr.leslignesclaires.kybernow.ui.home.HomeState
@@ -109,6 +115,46 @@ class AccountUiTest {
         rule.onAllNodesWithText("Appairé").assertCountEquals(0)
     }
 
+    // MARK: - Le bouton du compte, avec un compte (docs/link-ui.md, « Bouton du compte »)
+
+    private val lea = AccountSummary("share.kybernow.app|acc_lea", "Léa Martin", "lea@exemple.fr", "share.kybernow.app", "https://share.kybernow.app/compte")
+
+    @Test
+    fun withAnAccount_theButtonStays_withItsMenu() {
+        val h = Host(id = "a", name = "PC du salon", address = "192.168.1.20", port = 47990, fingerprint = "sha256:aa", user = "m")
+        val switched = mutableListOf<String>()
+        val managed = mutableListOf<String>()
+        val signedOut = mutableListOf<String>()
+        val actions = HomeActions(
+            {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {},
+            switchAccount = { switched += it.key }, manageAccount = { managed += it.console }, signOut = { signedOut += it.key },
+        )
+        show(FormFactor.TABLET) { HomeContent(HomeState(listOf(h), "a", mapOf("a" to HostStatus(true)), emptyMap(), emptyList(), screen, decoders, accounts = listOf(lea)), actions) }
+        rule.onNodeWithText("Connecter un compte").assertDoesNotExist()
+        rule.onNodeWithText("Léa Martin").performClick()
+        rule.onNodeWithText("Changer de compte").performClick()
+        assertEquals(listOf("share.kybernow.app|acc_lea"), switched)
+        rule.onNodeWithText("Léa Martin").performClick()
+        rule.onNodeWithText("Gérer le compte").performClick()
+        assertEquals(listOf("https://share.kybernow.app/compte"), managed)
+        // « Se déconnecter » : confirmé d'abord.
+        rule.onNodeWithText("Léa Martin").performClick()
+        rule.onNodeWithText("Se déconnecter").performClick()
+        assertTrue(signedOut.isEmpty())
+        rule.onNodeWithText("Se déconnecter de Léa Martin${n}? Ses ordinateurs quittent cet appareil${n}; ceux que vous avez appairés restent.").assertExists()
+        rule.onNodeWithText("Se déconnecter").performClick()
+        assertEquals(listOf("share.kybernow.app|acc_lea"), signedOut)
+    }
+
+    @Test
+    fun withAnAccount_onThePhone_theIconNamedForAccessibility() {
+        val h = Host(id = "a", name = "PC du salon", address = "192.168.1.20", port = 47990, fingerprint = "sha256:aa", user = "m")
+        show(FormFactor.PHONE) { HomeContent(HomeState(listOf(h), "a", mapOf("a" to HostStatus(true)), emptyMap(), emptyList(), screen, decoders, accounts = listOf(lea)), actions()) }
+        rule.onNodeWithContentDescription("Léa Martin").performClick()
+        rule.onNodeWithText("Changer de compte").assertExists()
+        rule.onNodeWithText("Gérer le compte").assertExists()
+    }
+
     @Test
     fun withoutAccount_noBadge() {
         val h = Host(id = "a", name = "PC du salon", address = "192.168.1.20", port = 47990, fingerprint = "sha256:aa", user = "m")
@@ -167,7 +213,7 @@ class AccountUiTest {
     fun addAnAccount_theRelayFirst() {
         var default = 0
         var other = 0
-        show(FormFactor.PHONE) { AccountRelayContent(typing = false, error = null, onDefault = { default++ }, onOther = { other++ }, onContinue = {}, onCancel = {}, onBack = {}) }
+        show(FormFactor.PHONE) { AccountRelayContent(typing = false, text = "", check = RelayCheck.Empty, onDefault = { default++ }, onOther = { other++ }, onTextChange = {}, onContinue = {}, onCancel = {}, onBack = {}) }
         rule.onNodeWithText("Ajouter un compte").assertExists()
         rule.onNodeWithText("share.kybernow.app").performClick()
         rule.onNodeWithText("Un autre relais…").performClick()
@@ -175,20 +221,60 @@ class AccountUiTest {
         assertEquals(1, other)
     }
 
+    /** Le relais tapé, vérifié pendant la frappe (docs/relais-prive-et-sso.md, 1) : ici, la vérification suit le texte à la main. */
+    private fun typedRelay(check: (String) -> RelayCheck, onContinue: () -> Unit = {}, onCancel: () -> Unit = {}) = show(FormFactor.PHONE) {
+        var text by remember { mutableStateOf("") }
+        AccountRelayContent(
+            typing = true, text = text, check = check(text), onDefault = {}, onOther = {}, onTextChange = { text = it },
+            onContinue = onContinue, onCancel = onCancel, onBack = {},
+        )
+    }
+
+    private val reached = RelayProbe("relais.exemple.org:9443", "0.11.11", accounts = true, status = "Relais joint · version 0.11.11 · comptes activés")
+
     @Test
     fun anotherRelay_typedThenContinue() {
-        val sent = mutableListOf<String>()
+        var sent = 0
         var cancelled = 0
-        show(FormFactor.PHONE) { AccountRelayContent(typing = true, error = "Adresse du relais illisible.", onDefault = {}, onOther = {}, onContinue = { sent += it }, onCancel = { cancelled++ }, onBack = {}) }
+        typedRelay({ if (it.isEmpty()) RelayCheck.Empty else RelayCheck.Reached(reached) }, onContinue = { sent++ }, onCancel = { cancelled++ })
         rule.onNodeWithText("Un autre relais").assertExists()
         rule.onNodeWithText("L'adresse du relais de votre compte, si ce n'est pas share.kybernow.app.").assertExists()
-        rule.onNodeWithText("Adresse du relais illisible.").assertExists()
         rule.onNodeWithText("Continuer").assertIsNotEnabled()
         rule.onNode(hasSetTextAction()).performTextInput("relais.exemple.org:9443")
+        rule.onNodeWithText("Relais joint · version 0.11.11 · comptes activés").assertExists()
         rule.onNodeWithText("Continuer").assertIsEnabled().performClick()
-        assertEquals(listOf("relais.exemple.org:9443"), sent)
+        assertEquals(1, sent)
         rule.onNodeWithText("Annuler").performClick()
         assertEquals(1, cancelled)
+    }
+
+    @Test
+    fun anotherRelay_checkingThenContinueStaysOff() {
+        typedRelay({ if (it.isEmpty()) RelayCheck.Empty else RelayCheck.Checking })
+        rule.onNode(hasSetTextAction()).performTextInput("relais.exemple.org")
+        rule.onNodeWithText("Vérification…").assertExists()
+        rule.onNodeWithText("Continuer").assertIsNotEnabled()
+    }
+
+    @Test
+    fun anotherRelay_withoutAccounts_statusAndHelp() {
+        val none = RelayProbe(
+            "relais.exemple.org", "0.11.10", accounts = false, status = "Relais joint · version 0.11.10 · sans comptes",
+            help = "Ce relais n'a pas de comptes KyberNow. Vos ordinateurs s'en servent par leur Station (Admin › Hors de chez vous).",
+        )
+        typedRelay({ if (it.isEmpty()) RelayCheck.Empty else RelayCheck.Reached(none) })
+        rule.onNode(hasSetTextAction()).performTextInput("relais.exemple.org")
+        rule.onNodeWithText("Relais joint · version 0.11.10 · sans comptes").assertExists()
+        rule.onNodeWithText("Ce relais n'a pas de comptes KyberNow.", substring = true).assertExists()
+        rule.onNodeWithText("Continuer").assertIsNotEnabled()
+    }
+
+    @Test
+    fun anotherRelay_refused() {
+        typedRelay({ if (it.isEmpty()) RelayCheck.Empty else RelayCheck.Refused("Ce n'est pas un relais KyberNow.") })
+        rule.onNode(hasSetTextAction()).performTextInput("exemple.org")
+        rule.onNodeWithText("Ce n'est pas un relais KyberNow.").assertExists()
+        rule.onNodeWithText("Continuer").assertIsNotEnabled()
     }
 
     // MARK: - Réglages de l'app › Comptes
@@ -206,7 +292,6 @@ class AccountUiTest {
 
     @Test
     fun anAccount_manageAndSignOutConfirmed() {
-        val lea = AccountSummary("share.kybernow.app|acc_lea", "Léa Martin", "lea@exemple.fr", "share.kybernow.app", "https://share.kybernow.app/compte")
         val managed = mutableListOf<String>()
         val signedOut = mutableListOf<String>()
         var added = 0

@@ -1123,6 +1123,9 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
         JournalQrScreen(stored.firstOrNull()?.relay ?: Core.values().defaultRelay) { journalQr = false }
         return
     }
+    // « Gérer le compte » au téléviseur : le QR code de la page du compte (docs/link-ui.md, « Comptes KyberNow »).
+    var manageQr by remember { mutableStateOf<fr.leslignesclaires.kybernow.core.AccountSummary?>(null) }
+    manageQr?.let { a -> fr.leslignesclaires.kybernow.ui.account.AccountManageQrDialog(a) { manageQr = null } }
     AppSettingsContent(
         AppSettingsState(
             language, app.device.name, app.device.os, app.decoders, screen, audio, update, beta, accounts = accounts, signingIn = signingIn,
@@ -1135,8 +1138,8 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             updateAct = { app.updates.act() },
             setBeta = { app.updates.setBeta(it) },
             back = onBack,
-            // Au téléviseur, il n'y a pas toujours de navigateur : rien ne s'ouvre, l'app ne tombe pas.
-            manageAccount = { a -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.console))) } },
+            // Au téléviseur, il n'y a pas toujours de navigateur : le QR code de la page du compte.
+            manageAccount = { a -> if (tv) manageQr = a else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.console))) } },
             signOut = { a -> app.accounts.signOut(a.key) },
             signIn = onSignIn,
             addAccount = onAddAccount,

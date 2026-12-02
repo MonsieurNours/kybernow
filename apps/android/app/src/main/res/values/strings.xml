@@ -510,6 +510,9 @@
     <string name="account_signed_out">This account was signed out of this device: sign in again.</string>
     <string name="account_unknown_computer">This computer is no longer on your account.</string>
     <string name="account_bad_relay">Unreadable relay address.</string>
+    <string name="account_probe_checking">Checking…</string>
+    <string name="account_switch">Switch account</string>
+    <string name="account_manage_qr">Scan this code with your phone to open the account\'s page.</string>
     <string name="welcome_skip">Skip</string>
     <string name="welcome_later">Later</string>
     <string name="welcome_step" formatted="true">Welcome · %1$d / 3</string>

@@ -581,6 +581,11 @@ S = [
 ("account_signed_out", "Ce compte a été déconnecté de cet appareil : reconnectez-vous.", "This account was signed out of this device: sign in again."),
 ("account_unknown_computer", "Cet ordinateur n'est plus sur votre compte.", "This computer is no longer on your account."),
 ("account_bad_relay", "Adresse du relais illisible.", "Unreadable relay address."),
+# Relais privé et changement de compte (docs/relais-prive-et-sso.md, 1 et 4) : « Vérification… » sans bibliothèque
+# native seulement (le cœur écrit les textes de la vérification) ; « Changer de compte » dans le menu du bouton du compte.
+("account_probe_checking", "Vérification…", "Checking…"),
+("account_switch", "Changer de compte", "Switch account"),
+("account_manage_qr", "Scannez ce code avec votre téléphone pour ouvrir la page du compte.", "Scan this code with your phone to open the account's page."),
 # Accueil et compte KyberNow (docs/link-ui.md, « Accueil et compte KyberNow » ; règles : apps/core/src/welcome.rs).
 ("welcome_skip", "Passer", "Skip"),
 ("welcome_later", "Plus tard", "Later"),

@@ -74,6 +74,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.R
+import fr.leslignesclaires.kybernow.core.AccountSummary
+import fr.leslignesclaires.kybernow.core.Accounts
 import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.LendView
@@ -174,6 +176,13 @@ class HomeActions(
     val dismissPairedBanner: () -> Unit = {},
     /** Le bandeau après l'appairage de cet ordinateur a sa place (pas de bandeau de la Station) : le compter et l'afficher. */
     val showPairedBanner: (Host) -> Unit = {},
+    // Le bouton du compte, avec un compte (docs/link-ui.md, « Bouton du compte » ; docs/relais-prive-et-sso.md, 4).
+    /** « Changer de compte » : se déconnecter sans confirmation, puis la connexion sur le même relais. */
+    val switchAccount: (AccountSummary) -> Unit = {},
+    /** « Gérer le compte » : la page du compte dans le navigateur ; au téléviseur, son QR code. */
+    val manageAccount: (AccountSummary) -> Unit = {},
+    /** « Se déconnecter », une fois confirmé. */
+    val signOut: (AccountSummary) -> Unit = {},
 )
 
 /**
@@ -241,6 +250,8 @@ data class HomeState(
     val pairedBanner: String? = null,
     /** L'ordinateur appairé dont le bandeau attend que celui de la mise à jour de la Station soit parti. */
     val pairedPending: String? = null,
+    /** Les comptes connectés : le bouton du compte (leur nom) et son menu, une rubrique par compte. */
+    val accounts: List<AccountSummary> = emptyList(),
 )
 
 @Composable
@@ -277,6 +288,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions) {
     val pairedBanner by app.welcome.pairedBanner.collectAsState()
     val pairedPending by app.welcome.pairedPending.collectAsState()
     val hasAccount = accountList.isNotEmpty()
+    val accountSummaries = remember(accountList) { accountList.map(Accounts::summary) }
     val accountCard = remember(welcomeState, hasAccount) { app.welcome.cardVisible(hasAccount) }
     val accountCardFinal = remember(welcomeState) { app.welcome.cardCloseIsFinal() }
     val known = remember(borrowed, friends, borrowing) { borrowed.filter { model.friendPassword(it.id) != null }.map { it.id }.toSet() }
@@ -315,7 +327,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions) {
         HomeState(
             hosts, selectedId, status, images, announced, screen, app.decoders, pads.count { !it.onScreen }, update.offered, waking, connecting, refusals,
             borrowed, friends, borrowing, borrowErrors, known, lend, lendErrors, psState, hdr, origins, signingIn, watch, watchWord,
-            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending,
+            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries,
         ),
         actions,
     )
@@ -337,7 +349,7 @@ fun HomeContent(state: HomeState, actions: HomeActions) {
     val host = if (friend != null || console != null) null else hosts.firstOrNull { it.id == selectedId } ?: hosts.firstOrNull()
 
     if (host == null && friend == null && console == null) {
-        Welcome(announced, state.update, actions, state.ps.unpaired, state.signingIn)
+        Welcome(announced, state.update, actions, state.ps.unpaired, state.signingIn, state.accounts)
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(Kn.ink)) {
@@ -404,13 +416,14 @@ private fun Backdrop(image: ImageBitmap?, offline: Boolean, wide: Boolean) {
 }
 
 /**
- * En haut : le logo, la mise à jour de l'app quand il y en a une, « Connecter un compte », les réglages de l'app. Les
+ * En haut : le logo, la mise à jour de l'app quand il y en a une, le bouton du compte, les réglages de l'app. Les
  * boutons gardent leur libellé sur une ligne (docs/link-ui.md, « Principes ») : quand ils ne tiennent pas à côté du logo
- * (tablette en portrait, téléphone avec une mise à jour), ceux qui débordent passent dessous, alignés à droite.
+ * (tablette en portrait, téléphone avec une mise à jour), ceux qui débordent passent dessous, alignés à droite. Le
+ * bouton du compte : sans compte, « Connecter un compte » ([signIn]) ; avec ([accounts]), le nom du compte et son menu.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun TopBar(actions: HomeActions, update: String?, modifier: Modifier = Modifier, account: Boolean = false) {
+private fun TopBar(actions: HomeActions, update: String?, modifier: Modifier = Modifier, signIn: Boolean = false, accounts: List<AccountSummary> = emptyList()) {
     val s = LocalScale.current
     val phone = LocalForm.current == FormFactor.PHONE
     FlowRow(
@@ -427,13 +440,51 @@ private fun TopBar(actions: HomeActions, update: String?, modifier: Modifier = M
             GlassButton(stringResource(R.string.updates_available, it), actions.appSettings, selected = true, leading = { KnIcon(KnIcons.download, size = 16f); Spacer(Modifier.width(6.dp)) }, singleLine = true)
         }
         // Sans compte : « Connecter un compte », à côté des réglages de l'app (au téléphone, l'icône seule).
-        if (account) {
+        if (signIn) {
             if (phone) IconPill(KnIcons.person, stringResource(R.string.account_sign_in), actions.signIn)
             else GlassButton(stringResource(R.string.account_sign_in), actions.signIn, selected = true, leading = { KnIcon(KnIcons.person, size = 16f); Spacer(Modifier.width(6.dp)) }, singleLine = true)
+        } else if (accounts.isNotEmpty()) {
+            AccountButton(accounts, actions, phone)
         }
         // Au téléphone, la place manque : l'icône seule, nommée pour l'accessibilité.
         if (phone) IconPill(KnIcons.settings, stringResource(R.string.home_app_settings), actions.appSettings)
         else GlassButton(stringResource(R.string.home_app_settings), actions.appSettings, leading = { KnIcon(KnIcons.settings, size = 16f); Spacer(Modifier.width(6.dp)) }, singleLine = true)
+    }
+}
+
+/**
+ * Le bouton du compte, avec un compte (docs/link-ui.md, « Bouton du compte ») : le nom du compte (au téléphone, l'icône
+ * seule, le nom pour l'accessibilité) ; son menu : « Changer de compte », « Gérer le compte », « Se déconnecter »
+ * (confirmé comme dans les réglages). Avec plusieurs comptes, leurs noms, et une rubrique par compte (son nom, puis les
+ * trois actions).
+ */
+@Composable
+private fun AccountButton(accounts: List<AccountSummary>, actions: HomeActions, phone: Boolean) {
+    var menu by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<AccountSummary?>(null) }
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val names = remember(accounts, locale) {
+        val list = accounts.map { it.displayName }
+        runCatching { android.icu.text.ListFormatter.getInstance(locale).format(list) }.getOrDefault(list.joinToString(", "))
+    }
+    Box {
+        if (phone) IconPill(KnIcons.person, names) { menu = true }
+        else GlassButton(names, { menu = true }, selected = true, leading = { KnIcon(KnIcons.person, size = 16f); Spacer(Modifier.width(6.dp)) }, singleLine = true)
+        DropdownMenu(menu, { menu = false }) {
+            accounts.forEachIndexed { i, a ->
+                if (i > 0) androidx.compose.material3.HorizontalDivider()
+                // Le nom de la rubrique : toujours au téléphone (le bouton n'a que l'icône), sinon avec plusieurs comptes.
+                if (phone || accounts.size > 1) {
+                    Text(a.displayName, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Kn.frost2, maxLines = 1, style = TextStyle(fontWeight = FontWeight.SemiBold))
+                }
+                DropdownMenuItem({ Text(stringResource(R.string.account_switch)) }, { menu = false; actions.switchAccount(a) })
+                DropdownMenuItem({ Text(stringResource(R.string.account_manage)) }, { menu = false; actions.manageAccount(a) })
+                DropdownMenuItem({ Text(stringResource(R.string.account_sign_out)) }, { menu = false; confirm = a })
+            }
+        }
+    }
+    confirm?.let { a ->
+        fr.leslignesclaires.kybernow.ui.account.SignOutDialog(a, onConfirm = { confirm = null; actions.signOut(a) }, onCancel = { confirm = null })
     }
 }
 
@@ -848,7 +899,7 @@ private fun WideHome(key: String, state: HomeState, actions: HomeActions, low: B
             Modifier.verticalScroll(rememberScrollState()).heightIn(min = page).padding(horizontal = s.dp(pad), vertical = s.dp(if (s.tv) 32f else 18f)),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            TopBar(actions, state.update, account = !state.hasAccount)
+            TopBar(actions, state.update, signIn = !state.hasAccount, accounts = state.accounts)
             // Au téléviseur, toute la largeur : la rangée du bouton et des profils y tient sur une ligne.
             Box((if (s.tv || low) Modifier.fillMaxWidth() else Modifier.fillMaxWidth(0.66f).widthIn(max = s.dp(720f))).padding(vertical = s.dp(8f))) {
                 hero(if (s.tv) 46f else if (low) 40f else 52f, focus, false)
@@ -866,7 +917,7 @@ private fun TallHome(state: HomeState, actions: HomeActions, low: Boolean, hero:
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(s.dp(20f)),
         verticalArrangement = Arrangement.spacedBy(s.dp(18f)),
     ) {
-        TopBar(actions, state.update, account = !state.hasAccount)
+        TopBar(actions, state.update, signIn = !state.hasAccount, accounts = state.accounts)
         if (!low) Spacer(Modifier.height(s.dp(150f)))
         hero(if (low) 40f else 54f, null, true)
         Spacer(Modifier.height(s.dp(6f)))
@@ -895,7 +946,7 @@ private fun OriginChip(text: String) {
 @Composable
 private fun Welcome(
     announced: List<Announced>, update: String?, actions: HomeActions, consoles: List<fr.leslignesclaires.kybernow.playstation.PsFound> = emptyList(),
-    signingIn: Boolean = false,
+    signingIn: Boolean = false, accounts: List<AccountSummary> = emptyList(),
 ) {
     val s = LocalScale.current
     val focus = remember { FocusRequester() }
@@ -907,7 +958,8 @@ private fun Welcome(
                 .padding(horizontal = s.dp(if (s.tv) 56f else 24f), vertical = s.dp(if (s.tv) 28f else 24f)),
             verticalArrangement = Arrangement.spacedBy(s.dp(14f)),
         ) {
-            TopBar(actions, update)
+            // Sans compte, le grand bouton ci-dessous suffit ; avec un compte (sans ordinateur), le bouton du compte.
+            TopBar(actions, update, accounts = accounts)
             Spacer(Modifier.height(s.dp(if (s.tv) 24f else 40f)))
             Column(Modifier.fillMaxWidth(if (s.tv) 0.62f else 1f), verticalArrangement = Arrangement.spacedBy(s.dp(14f))) {
                 Title(stringResource(R.string.welcome_title), size = if (s.tv) 40f else 34f)

@@ -140,6 +140,8 @@ class MainActivity : AppCompatActivity() {
     private var route by mutableStateOf<Route>(Route.Home)
     /** « Hors de chez vous ? » : l'ordinateur, et ce que « Pas maintenant » laisse faire (réessayer, réveiller). */
     private var awayHint by mutableStateOf<Pair<Host, () -> Unit>?>(null)
+    /** « Gérer le compte » au téléviseur, depuis le bouton du compte de l'accueil : le QR code de la page du compte. */
+    private var manageQr by mutableStateOf<fr.leslignesclaires.kybernow.core.AccountSummary?>(null)
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -203,6 +205,10 @@ class MainActivity : AppCompatActivity() {
                             closeAccountCard = { app.welcome.closeCard() },
                             dismissPairedBanner = app.welcome::dismissPairedBanner,
                             showPairedBanner = { h -> app.welcome.showPaired(app.accounts.accounts.value.isNotEmpty(), h.id) },
+                            // Le bouton du compte, avec un compte : « Changer de compte », « Gérer le compte », « Se déconnecter ».
+                            switchAccount = { a -> switchAccount(a.key, Route.Home) },
+                            manageAccount = { a -> if (app.form == FormFactor.TV) manageQr = a else openBrowser(a.console) },
+                            signOut = { a -> app.accounts.signOut(a.key) },
                             // « Regarder » (droit d'un compte) : la session d'un invité spectateur, comme « Rejoindre avec un code ».
                             watch = { h -> model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this).current, ::joined) },
                             borrow = { b, password -> model.borrow(b.id, password, ::borrowed) },
@@ -271,6 +277,7 @@ class MainActivity : AppCompatActivity() {
                         onSignIn = { awayHint = null; signIn(Accounts.DEFAULT_RELAY, Route.Home) },
                     )
                 }
+                manageQr?.let { a -> fr.leslignesclaires.kybernow.ui.account.AccountManageQrDialog(a) { manageQr = null } }
                 // Profil Auto : le panneau du test, par-dessus l'écran du moment (docs/link-ui.md).
                 val autoTest by model.autoTest.collectAsState()
                 autoTest?.let { st ->
@@ -431,15 +438,28 @@ class MainActivity : AppCompatActivity() {
     /**
      * « Connecter un compte » sur [relay] : au téléviseur, l'écran du code ; ailleurs, la page de connexion
      * du relais dans un onglet personnalisé (le retour `kybernow://compte` arrive à [handle]), puis l'écran [back].
+     * [switching] : « Changer de compte », le relais ne reprend pas en silence la personne encore connectée dans le
+     * navigateur (au téléviseur, le code, comme « Connecter un compte »).
      */
-    private fun signIn(relay: String, back: Route) {
+    private fun signIn(relay: String, back: Route, switching: Boolean = false) {
         if (KyberNowApp.instance.form == FormFactor.TV) {
             route = Route.AccountCode(relay, back)
             return
         }
         route = back
-        val url = KyberNowApp.instance.accounts.beginSignIn(relay) ?: return
+        val url = KyberNowApp.instance.accounts.beginSignIn(relay, switching) ?: return
         openCustomTab(url)
+    }
+
+    /**
+     * « Changer de compte » (docs/relais-prive-et-sso.md, 4) : se déconnecte du compte sans la confirmation de « Se
+     * déconnecter » (l'action dit déjà ce qu'elle fait), puis ouvre tout de suite la connexion sur le même relais.
+     */
+    private fun switchAccount(key: String, back: Route) {
+        // Un retour de la page en cours d'échange : il finit d'abord (le compte qui arrive n'est pas déconnecté au passage).
+        if (KyberNowApp.instance.accounts.signingIn.value) return
+        val relay = KyberNowApp.instance.accounts.switchAccount(key) ?: return
+        signIn(relay, back, switching = true)
     }
 
     /**
