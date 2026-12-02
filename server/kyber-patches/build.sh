@@ -262,10 +262,14 @@ pyrowave_build
 # moment-là (0025 y ajoute l'encodeur PyroWave, 0026 le débit en direct) :
 # extrait de nouveau quand ils changent (kyber_wrap_refresh, apply.sh).
 kyber_wrap_refresh "$KYMEDIA" ffmpeg builddir-win32 || exit 1
+# libopus de même (0031 : -O2 et instructions AVX non alignées) : sans nouvelle
+# extraction, meson gardait l'ancien meson.build de son wrap.
+kyber_wrap_refresh "$KYMEDIA" opus builddir-win32 || exit 1
 
 echo "==> Compilation (dépendances, txproto, kyavserver)"
 ./build-win32.sh -w -o "$ROOTFS"
 kyber_wrap_mark "$KYMEDIA" ffmpeg
+kyber_wrap_mark "$KYMEDIA" opus
 
 echo "==> Essai PyroWave (pyrowave-capture-test.exe, pas livré)"
 # Capture DXGI → images D3D11 → encodeur libpyrowave → décodage de contrôle :

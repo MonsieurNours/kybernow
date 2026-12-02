@@ -1,19 +1,28 @@
-diff --git a/mingw-w64-meson-toolchain.ini.in b/mingw-w64-meson-toolchain.ini.in
-index 96e5db9..63d7dac 100644
---- a/mingw-w64-meson-toolchain.ini.in
-+++ b/mingw-w64-meson-toolchain.ini.in
-@@ -51,3 +51,14 @@ system = 'windows'
- cpu_family = 'x86_64'
- cpu = 'x86_64'
- endian = 'little'
-+
-+# KyberNow : GCC MinGW n'aligne pas la pile sur 32 octets pour les variables
-+# AVX (bogue GCC 54412, la pile de Windows x64 ne l'est qu'à 16) mais les écrit
-+# par des instructions alignées (vmovdqa, vmovaps) : une faute une fois sur
-+# deux. L'assembleur les écrit non alignées, même vitesse sur les processeurs
-+# d'aujourd'hui. Vu le 02/12/2026 dans libopus 1.6.1 (codeur SILK en AVX2,
-+# silk_NSQ_del_dec), qui faisait planter KyberNow Link sous Windows à l'envoi
-+# du micro (exception 0xc0000005).
-+[built-in options]
-+c_args = ['-Wa,-muse-unaligned-vector-move']
-+cpp_args = ['-Wa,-muse-unaligned-vector-move']
+diff --git a/subprojects/packagefiles/opus/meson.build b/subprojects/packagefiles/opus/meson.build
+index 335be1f..57e7e07 100644
+--- a/subprojects/packagefiles/opus/meson.build
++++ b/subprojects/packagefiles/opus/meson.build
+@@ -58,10 +58,20 @@ if host_machine.system() == 'android'
+   opus_env.set('NM',     find_program('llvm-nm',     required: true).full_path())
+ endif
+ 
+-c_args = get_option('c_args')
+-if c_args != []
+-  opus_env.set('CFLAGS', ' '.join(c_args))
++# KyberNow : le configure de libopus reçoit CFLAGS tel quel, sans -O : la
++# bibliothèque sortait sans optimisation (-O0), ses variables AVX2 toutes sur
++# la pile. Sous Windows x64, GCC MinGW n'aligne pas la pile sur 32 octets pour
++# l'AVX (bogue GCC 54412, la pile de Windows ne l'est qu'à 16) mais y écrit
++# par des instructions alignées (vmovdqa) : une faute une fois sur deux. Vu le
++# 02/12/2026 dans le codeur SILK en AVX2 (silk_NSQ_del_dec), qui faisait
++# planter KyberNow Link sous Windows à l'envoi du micro (0xc0000005). D'où -O2,
++# et l'assembleur qui écrit ces instructions non alignées (même vitesse sur
++# les processeurs d'aujourd'hui).
++c_args = ['-O2'] + get_option('c_args')
++if host_machine.system() == 'windows' and host_machine.cpu_family() == 'x86_64'
++  c_args += ['-Wa,-muse-unaligned-vector-move']
+ endif
++opus_env.set('CFLAGS', ' '.join(c_args))
+ 
+ c_link_args = get_option('c_link_args')
+ if c_link_args != []
