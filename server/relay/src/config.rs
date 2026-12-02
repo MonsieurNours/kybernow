@@ -497,11 +497,20 @@ mod tests {
         assert!(cfg.check().is_err(), "HTTPS seulement");
         // Le modèle se lit, ses blocs décommentés compris.
         let example = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/relay.toml.example")).unwrap();
-        let start = example.find("# [[accounts.sso]]").unwrap();
-        let block: String = example[start..].lines().map(|l| l.strip_prefix("# ").unwrap_or(l)).map(|l| format!("{l}\n")).collect();
-        let toml_text = format!("domain = \"relais.exemple.org\"\n[accounts]\n{block}");
+        // Un bloc du modèle, décommenté, jusqu'à la première ligne vide.
+        let block = |head: &str| -> String {
+            let start = example.find(head).unwrap();
+            example[start..]
+                .lines()
+                .take_while(|l| !l.trim().is_empty())
+                .map(|l| l.strip_prefix("# ").unwrap_or(l))
+                .map(|l| format!("{l}\n"))
+                .collect()
+        };
+        let toml_text = format!("domain = \"relais.exemple.org\"\n[accounts]\n{}{}", block("# [[accounts.sso]]"), block("# [access]"));
         let cfg: Config = toml::from_str(&toml_text).unwrap();
         assert_eq!(cfg.accounts.sso[0].domains, ["leslignes.fr"]);
+        assert!(cfg.access.approval && cfg.access.managers == ["lea@leslignes.fr"]);
     }
 
     #[test]
