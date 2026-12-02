@@ -29,6 +29,10 @@
 //! - **Se déconnecter** : `account::sign_out`, puis le compte est oublié même
 //!   sans réponse du relais ; ses ordinateurs quittent l'accueil, les appairés
 //!   restent.
+//! - **Changer de compte** ([`switch`]) : se déconnecter sans confirmation,
+//!   puis la connexion sur le même relais par `account::sign_in_switching`.
+//! - **« Un autre relais… »** vérifié pendant la frappe : [`account_probe`]
+//!   (`account::probe` du cœur).
 //!
 //! Les appels au relais sont bloquants (8 s au plus chacun) : sur les fils de
 //! Tauri (`#[tauri::command(async)]`) ou sur un fil à part, jamais sur celui de
@@ -128,10 +132,59 @@ pub fn account_sign_in(relay: Option<String>) -> Result<(), String> {
     let lang = i18n::lang();
     let relay = account::normalize_relay(relay.as_deref().unwrap_or_default()).map_err(|e| e.text(lang))?;
     let s = account::sign_in(&relay, &system::device_info().name).map_err(|e| e.text(lang))?;
+    open_sign_in(s)
+}
+
+/// La page de connexion du relais s'ouvre dans le navigateur ; l'app attend son retour ([`callback`]).
+fn open_sign_in(s: SignIn) -> Result<(), String> {
     shell::open_url(&s.url)?;
     log::info!("comptes : connexion ouverte dans le navigateur ({})", account::relay_label(&s.relay));
     *SIGNING.locked() = Some(s);
     Ok(())
+}
+
+/// « Changer de compte » (bouton du compte de l'accueil, menu de l'icône ;
+/// docs/relais-prive-et-sso.md, 4) : le compte est déconnecté sans
+/// confirmation (l'action dit déjà ce qu'elle fait), puis la connexion s'ouvre
+/// tout de suite sur le même relais, sans reprise silencieuse
+/// (`account::sign_in_switching` : le relais nomme la personne encore connectée
+/// dans le navigateur et propose « Utiliser un autre compte »). L'accueil passe
+/// à « Connexion au compte… » (événement `account-signing-in`).
+#[tauri::command(async)]
+pub fn account_switch(app: AppHandle, key: String) -> Result<(), String> {
+    switch(&app, &key)
+}
+
+pub fn switch(app: &AppHandle, key: &str) -> Result<(), String> {
+    let lang = i18n::lang();
+    let a = account_of(key).ok_or_else(|| AccountError::SignedOut.text(lang))?;
+    // La demande d'abord (adresse du relais relue) : rien n'est déconnecté si elle est refusée.
+    let s = account::sign_in_switching(&a.relay, &system::device_info().name).map_err(|e| e.text(lang))?;
+    log::info!("comptes : changer de compte ({})", account::relay_label(&a.relay));
+    account_sign_out(app.clone(), key.to_string());
+    open_sign_in(s)?;
+    let _ = app.emit_to("main", "account-signing-in", ());
+    Ok(())
+}
+
+/// « Un autre relais… » vérifié pendant la frappe (docs/relais-prive-et-sso.md,
+/// 1) : ce que le relais dit de lui (`RelayProbe::to_json`, ses textes dans la
+/// langue de l'app), ou le refus du cœur (« Adresse du relais illisible. »,
+/// « Le relais ne répond pas. », « Ce n'est pas un relais KyberNow. »).
+/// Bloquant (8 s au plus) : sur un fil de Tauri.
+#[tauri::command(async)]
+pub fn account_probe(relay: String) -> Result<serde_json::Value, String> {
+    let lang = i18n::lang();
+    account::probe(&relay).map(|p| p.to_json(lang)).map_err(|e| {
+        log::info!("comptes : relais {relay:?} vérifié, refusé ({})", e.kind());
+        e.text(lang)
+    })
+}
+
+/// « Vérification… », le temps de [`account_probe`] (texte du cœur).
+#[tauri::command(async)]
+pub fn account_probe_checking() -> String {
+    account::probe_checking_text(i18n::lang())
 }
 
 /// « Annuler » pendant « Connexion au compte… » (la page fermée sans revenir) :

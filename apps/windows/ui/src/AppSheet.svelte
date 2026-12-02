@@ -9,6 +9,8 @@
   « Gérer le compte » (sa page sur le relais, dans le navigateur) et « Se déconnecter » (confirmé :
   ses ordinateurs quittent cet appareil, les appairés restent) ; « Ajouter un compte » demande d'abord
   le relais (share.kybernow.app proposé, ou « Un autre relais… » tapé), puis la page du relais s'ouvre.
+  « Un autre relais… » est vérifié pendant la frappe (docs/relais-prive-et-sso.md, 1) : 450 ms après la dernière
+  touche, `account_probe` (`account::probe` du cœur) ; « Continuer » seulement pour un relais avec des comptes.
   L'app ne crée ni ne supprime de compte : la page du compte le fait.
 
   « Revoir l'accueil » (docs/link-ui.md « Accueil et compte KyberNow ») : les trois écrans du premier lancement.
@@ -20,7 +22,7 @@
   import Mark from './lib/Mark.svelte'
   import Segmented from './lib/Segmented.svelte'
   import Switch from './lib/Switch.svelte'
-  import type { AccountView, AppInfo, Battery, MicSettings, ThisPc, Update } from './lib/api'
+  import type { AccountView, AppInfo, Battery, MicSettings, RelayProbe, ThisPc, Update } from './lib/api'
   import { invoke, values } from './lib/api'
   import { setLang, t } from './lib/i18n/index.svelte'
 
@@ -97,6 +99,7 @@
 
   onMount(() => {
     invoke<AppInfo>('app_info').then((i) => (info = i))
+    invoke<string>('account_probe_checking').then((c) => (probeChecking = c), () => {})
     invoke<MicSettings>('mic_settings')
       .then((m) => (mic = m))
       .catch(() => (mic = null))
@@ -122,8 +125,9 @@
     if (info) info.language = l
     try {
       setLang(await invoke<string>('set_language', { language: l }))
-      // Les textes du cœur (« Synchroniser les réglages des ordinateurs ») suivent la langue.
+      // Les textes du cœur (« Synchroniser les réglages des ordinateurs », « Vérification… ») suivent la langue.
       info = await invoke<AppInfo>('app_info')
+      probeChecking = await invoke<string>('account_probe_checking')
     } catch (e) {
       // Refusée : l'ancien choix revient.
       if (info && before) info.language = before
@@ -181,6 +185,37 @@
   let confirmOut = $state<string | null>(null)
   /** Une déconnexion en cours (le relais a 8 s pour répondre ; le compte est oublié de toute façon). */
   let signingOut = $state<string | null>(null)
+
+  /** « Un autre relais… » vérifié : en cours, ce que dit le relais, ou le refus du cœur. */
+  let probing = $state(false)
+  let probe = $state<RelayProbe | null>(null)
+  let probeError = $state<string | null>(null)
+  /** « Vérification… », texte du cœur (`account_probe_checking`). */
+  let probeChecking = $state('')
+  /** La dernière vérification demandée : une réponse plus ancienne est écartée. */
+  let probeSeq = 0
+
+  /**
+   * Comme l'installateur de la Station : 450 ms après la dernière touche, le relais tapé est vérifié (hors du fil de la
+   * fenêtre, 8 s au plus) ; une frappe nouvelle écarte la réponse attendue.
+   */
+  $effect(() => {
+    const value = otherRelay.trim()
+    const seq = ++probeSeq
+    probe = null
+    probeError = null
+    // Une variable à part : `probing` lu ici rendrait l'effet dépendant de sa propre réponse.
+    const checking = adding === 'other' && !signingIn && !!value
+    probing = checking
+    if (!checking) return
+    const timer = setTimeout(() => {
+      invoke<RelayProbe>('account_probe', { relay: value }).then(
+        (p) => seq === probeSeq && ((probe = p), (probing = false)),
+        (e) => seq === probeSeq && ((probeError = String(e)), (probing = false)),
+      )
+    }, 450)
+    return () => clearTimeout(timer)
+  })
 
   /** La page de connexion du relais (`relay` nul : le relais public) ; un refus reste sous les boutons. */
   async function signIn(relay: string | null) {
@@ -329,16 +364,25 @@
       {/if}
 
       {#if adding === 'other' && !signingIn}
-        <form class="other" onsubmit={(e) => (e.preventDefault(), signIn(otherRelay.trim()))}>
+        <form class="other" onsubmit={(e) => (e.preventDefault(), probe?.accounts && signIn(probe.relay))}>
           <div class="otitle">{t('account.another_relay_title')}</div>
           <label class="relayfield">
             <span>{t('account.relay')}</span>
             <!-- svelte-ignore a11y_autofocus -->
             <input class="field mono" bind:value={otherRelay} placeholder={t('account.relay_example')} autocomplete="off" spellcheck="false" autofocus />
           </label>
+          <!-- Sous le champ : « Vérification… », puis ce que dit le relais (texte du cœur), ou le refus. -->
+          {#if probing}
+            <p class="probe" role="status">{probeChecking}</p>
+          {:else if probe}
+            <p class="probe" class:ok={probe.accounts} role="status">{probe.status}</p>
+            {#if probe.help}<p class="help">{probe.help}</p>{/if}
+          {:else if probeError}
+            <p class="probe bad" role="status">{probeError}</p>
+          {/if}
           <p class="help">{t('account.relay_help')}</p>
           <div class="row">
-            <button class="primary" type="submit" disabled={!otherRelay.trim()}>{t('common.continue')}</button>
+            <button class="primary" type="submit" disabled={probing || !probe?.accounts}>{t('common.continue')}</button>
             <button class="ghost" type="button" onclick={() => ((adding = null), (accountError = null))}>{t('common.cancel')}</button>
           </div>
         </form>
@@ -654,6 +698,20 @@
   .otitle {
     font-size: 15px;
     font-weight: 600;
+  }
+
+  .probe {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .probe.ok {
+    color: var(--ok);
+  }
+
+  .probe.bad {
+    color: var(--bad, #ff6b6b);
   }
 
   .relayfield {

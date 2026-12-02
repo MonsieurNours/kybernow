@@ -554,6 +554,8 @@
     "section": "Comptes",
     "section_help": "Créer un compte, changer son mot de passe ou le supprimer : sur la page du compte.",
     "none": "Aucun compte.",
+    "switch": "Changer de compte",
+    "button": "Compte : {name}",
     "manage": "Gérer le compte",
     "sign_out": "Se déconnecter",
     "sign_out_confirm": "Se déconnecter de {account} ? Ses ordinateurs quittent cet appareil ; ceux que vous avez appairés restent.",

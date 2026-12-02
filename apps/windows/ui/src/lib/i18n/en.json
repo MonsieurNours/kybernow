@@ -554,6 +554,8 @@
     "section": "Accounts",
     "section_help": "Create an account, change its password or delete it: on the account's page.",
     "none": "No account.",
+    "switch": "Switch account",
+    "button": "Account: {name}",
     "manage": "Manage account",
     "sign_out": "Sign out",
     "sign_out_confirm": "Sign out of {account}? Its computers leave this device; the ones you paired stay.",

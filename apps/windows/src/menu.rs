@@ -44,6 +44,12 @@ pub enum Cmd {
     Join,
     AppSettings,
     CheckUpdates,
+    /// Compte KyberNow (sa clé) : « Changer de compte ».
+    SwitchAccount(String),
+    /// « Gérer le compte » : sa page sur le relais, dans le navigateur.
+    ManageAccount(String),
+    /// « Se déconnecter » : confirmé dans l'accueil.
+    SignOutAccount(String),
     Quit,
 }
 
@@ -223,6 +229,17 @@ pub struct State {
     pub computers: Vec<Computer>,
     /// Version de l'app qui attend d'être installée.
     pub app_update: Option<String>,
+    /// Les comptes KyberNow connectés sur ce PC.
+    pub accounts: Vec<Account>,
+}
+
+/// Un compte KyberNow connecté : « Compte : {nom} ».
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Account {
+    /// `Account::key` du cœur.
+    pub key: String,
+    /// Le nom, sinon l'e-mail.
+    pub name: String,
 }
 
 impl State {
@@ -311,6 +328,15 @@ pub fn build(s: &State, tr: Tr) -> Vec<Item> {
     }
     if !s.computers.is_empty() {
         out.push(Item::Separator);
+    }
+    // Avec un compte : « Compte : {nom} », les actions du bouton du compte de l'accueil ; une ligne par compte.
+    for a in &s.accounts {
+        let items = vec![
+            Item::line(tr("tray.switch_account", &[]), Some(Cmd::SwitchAccount(a.key.clone()))),
+            Item::line(tr("tray.manage_account", &[]), Some(Cmd::ManageAccount(a.key.clone()))),
+            Item::line(tr("tray.sign_out", &[]), Some(Cmd::SignOutAccount(a.key.clone()))),
+        ];
+        out.push(Item::Sub { text: tr("tray.account", &[("name", &a.name)]), key: None, checked: false, dot: None, items });
     }
     out.push(Item::Line { text: tr("tray.open", &[]), cmd: Some(Cmd::Open), enabled: true, mark: Mark::None, default: true });
     out.push(Item::line(tr("tray.add", &[]), Some(Cmd::Add)));
@@ -1067,6 +1093,34 @@ mod tests {
         assert!(c.contains(&Cmd::Wake("b".into())));
         assert!(!c.contains(&Cmd::Admin("b".into())));
         assert_eq!(c.last(), Some(&Cmd::Quit));
+    }
+
+    #[test]
+    fn comptes() {
+        let lea = Account { key: "share.kybernow.app|1".into(), name: "Léa".into() };
+        let s = State { accounts: vec![lea.clone(), Account { key: "relais.exemple.org|2".into(), name: "Atelier Martin".into() }], ..Default::default() };
+        let fr = lines(&s, Lang::Fr);
+        assert_eq!(
+            fr[..9],
+            [
+                "Compte\u{202f}: Léa >",
+                "  Changer de compte",
+                "  Gérer le compte",
+                "  Se déconnecter",
+                "Compte\u{202f}: Atelier Martin >",
+                "  Changer de compte",
+                "  Gérer le compte",
+                "  Se déconnecter",
+                "Ouvrir KyberNow Link *"
+            ]
+        );
+        let en = lines(&State { accounts: vec![lea.clone()], ..Default::default() }, Lang::En);
+        assert_eq!(en[..4], ["Account: Léa >", "  Switch account", "  Manage account", "  Sign out"]);
+        let mut c = Vec::new();
+        cmds(&build(&s, &tr(Lang::Fr)), &mut c);
+        assert_eq!(c[..3], [Cmd::SwitchAccount(lea.key.clone()), Cmd::ManageAccount(lea.key.clone()), Cmd::SignOutAccount(lea.key)]);
+        // Sans compte : rien.
+        assert!(!lines(&State::default(), Lang::Fr).iter().any(|l| l.starts_with("Compte")));
     }
 
     #[test]

@@ -8,7 +8,11 @@
   « Connexion au compte… » jusqu'à l'événement `account-sign-in` : l'avis « Connecté à {compte}. ») ;
   leurs ordinateurs arrivent avec les autres (`computers`), avec leur pastille d'origine. Une session
   d'appareil fermée ailleurs : l'avis « Ce compte a été déconnecté de cet appareil : reconnectez-vous. »
-  (événement `account-signed-out`).
+  (événement `account-signed-out`). Avec un compte, le bouton du compte de la barre de titre montre son nom et son menu
+  (docs/relais-prive-et-sso.md, 4) : « Changer de compte » (`account_switch` : déconnecté sans confirmation, puis la
+  connexion sur le même relais, « Connexion au compte… » par l'événement `account-signing-in`, aussi quand le menu de
+  l'icône le demande), « Gérer le compte », « Se déconnecter » (confirmé dans le menu ; depuis le menu de l'icône,
+  l'action `account_sign_out` ouvre ce menu sur la confirmation).
 
   Mise à jour des Stations (docs/link-ui.md) : au premier lancement après une mise à jour de l'app, l'avis
   « … a aussi une mise à jour » (StationNotice, `take_station_notice` après l'événement `station-notice`), montré
@@ -119,6 +123,10 @@
   let signingIn = $state(false)
   /** Le refus de la dernière connexion à un compte, montré aussi dans les réglages de l'app. */
   let signInError = $state<string | null>(null)
+  /** Le menu du bouton du compte (avec un compte), ouvert ; `confirm` : « Se déconnecter » à confirmer pour ce compte. */
+  let accountMenu = $state<{ confirm: string | null } | null>(null)
+  /** Une déconnexion demandée depuis ce menu, en cours (8 s au plus). */
+  let signingOut = $state<string | null>(null)
   /** L'incitation au compte : accueil du premier lancement, carte du compte (`welcome_state`). */
   let welcome = $state<WelcomeView | null>(null)
   /** L'accueil en trois écrans est ouvert (premier lancement, ou « Revoir l'accueil »). */
@@ -214,6 +222,11 @@
       }),
       // La session de l'appareil a été fermée ailleurs (page du compte, nouveau mot de passe) : ses ordinateurs sont partis.
       listen<string>('account-signed-out', (m) => (notice = m)),
+      // « Changer de compte » (bouton du compte ou menu de l'icône) : la page du relais est ouverte.
+      listen<null>('account-signing-in', () => {
+        signInError = null
+        signingIn = true
+      }),
       listen<Phase>('session-status', (p) => {
         if (!passage || passage.id !== p.id) return
         // « La Station redémarre… » jusqu'à l'étape suivante (voir StationRestarting).
@@ -380,6 +393,13 @@
       }
     } else if (a.kind === 'updated') {
       invoke<AppInfo>('app_info').then((i) => (notice = t('app.installed', { version: i.version })))
+    } else if (a.kind === 'account_sign_out') {
+      // « Se déconnecter » du menu de l'icône : la même confirmation que le bouton du compte, dans son menu.
+      if (!accounts.some((x) => x.key === a.key)) return
+      adding = null
+      appSheet = false
+      pairing = null
+      accountMenu = { confirm: a.key }
     }
   }
 
@@ -630,6 +650,48 @@
     }
   }
 
+  /**
+   * « Changer de compte » : déconnecté sans confirmation (l'action dit ce qu'elle fait), puis la connexion s'ouvre sur le
+   * même relais (`account::sign_in_switching` : le relais propose d'abord « Utiliser un autre compte »).
+   */
+  async function switchAccount(key: string) {
+    error = null
+    signInError = null
+    signingIn = true
+    try {
+      await invoke('account_switch', { key })
+    } catch (e) {
+      signingIn = false
+      error = String(e)
+    }
+  }
+
+  async function manageAccount(key: string) {
+    error = null
+    try {
+      await invoke('account_manage', { key })
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  /** « Se déconnecter », confirmé dans le menu du bouton du compte. */
+  async function signOutAccount(key: string) {
+    signingOut = key
+    try {
+      await invoke('account_sign_out', { key })
+    } finally {
+      signingOut = null
+    }
+  }
+
+  /** Le bouton du compte se montre sur l'accueil (pas sur l'accueil du premier lancement ni dans des réglages). */
+  const accountButton = $derived(!welcomeOpen && !settingsFor && !consoleSettingsFor)
+  // Plus de compte, ou plus de bouton : son menu se ferme.
+  $effect(() => {
+    if (accounts.length === 0 || !accountButton) accountMenu = null
+  })
+
   /** « Annuler » pendant « Connexion au compte… » (la page fermée sans revenir). */
   function cancelSignIn() {
     signingIn = false
@@ -806,9 +868,15 @@
   onback={settingsFor ? () => (settingsId = null) : consoleSettingsFor ? () => (consoleSettingsId = null) : undefined}
   onapp={() => ((appCheck = false), (appSheet = true))}
   badge={update !== null}
-  onaccount={accounts.length === 0 && welcome && !welcomeOpen && !notice && !settingsFor && !consoleSettingsFor ? connectAccount : undefined}
+  onaccount={accounts.length === 0 && welcome && accountButton && !notice ? connectAccount : undefined}
   {signingIn}
-  crowded={update !== null && !passage}
+  crowded={(update !== null || (notice !== null && accounts.length > 0)) && !passage}
+  accounts={accountButton ? accounts : []}
+  bind:accountMenu
+  {signingOut}
+  onswitch={switchAccount}
+  onmanage={manageAccount}
+  onsignout={signOutAccount}
 />
 
 {#if (update || notice) && !settingsFor && !consoleSettingsFor && !passage}

@@ -2019,6 +2019,37 @@ const accountCommands: Record<string, (a: Record<string, unknown>) => unknown> =
     emitComputers()
     return null
   },
+  // « Changer de compte » : déconnecté, puis la page du relais imitée (« Utiliser un autre compte » : Tom).
+  account_switch: async (a) => {
+    const relay = accountList.find((x) => x.key === a.key)?.relay ?? ''
+    await sleep(400)
+    signedOut(String(a.key))
+    emit('accounts', structuredClone(accountList))
+    emitComputers()
+    emit('account-signing-in', null)
+    return accountCommands.account_sign_in({ relay: relay === 'share.kybernow.app' ? 'relais.exemple.org:9443' : relay })
+  },
+  // « Un autre relais… » vérifié : une adresse avec « muet » ne répond pas, « exemple.com » n'est pas un relais,
+  // « sans » n'a pas de comptes ; le reste a des comptes.
+  account_probe_checking: () => t('mock.probe_checking'),
+  account_probe: async (a) => {
+    const relay = String(a.relay ?? '').trim()
+    await sleep(700)
+    if (/\s/.test(relay)) throw t('mock.account_bad_relay')
+    if (relay.includes('muet')) throw t('mock.probe_unreachable')
+    if (relay.includes('exemple.com')) throw t('mock.probe_not_relay')
+    const accounts = !relay.includes('sans')
+    const version = '0.11.11'
+    return {
+      relay,
+      version,
+      accounts,
+      approval: false,
+      sso: [],
+      status: t(accounts ? 'mock.probe_accounts' : 'mock.probe_no_accounts', { version }),
+      help: accounts ? null : t('mock.probe_no_accounts_help'),
+    }
+  },
 }
 Object.assign(commands, accountCommands)
 

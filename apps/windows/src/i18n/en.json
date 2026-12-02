@@ -121,6 +121,10 @@
     "app_settings": "App settings",
     "app_update": "Version {version} available",
     "check_updates": "Check for updates",
+    "account": "Account: {name}",
+    "switch_account": "Switch account",
+    "manage_account": "Manage account",
+    "sign_out": "Sign out",
     "quit": "Quit KyberNow Link"
   },
   "station": {

@@ -454,6 +454,10 @@ pub enum Action {
     /// Le panneau du test du profil Auto (Auto choisi sans test dans le menu de
     /// l'icône, ou demandé pendant la session de cet ordinateur).
     Autotest { id: String },
+    /// « Se déconnecter » d'un compte (menu de l'icône) : l'accueil le confirme,
+    /// dans le menu du bouton du compte.
+    #[serde(rename = "account_sign_out")]
+    AccountSignOut { key: String },
 }
 
 fn parse_action(args: &[String]) -> Option<Action> {
@@ -4420,7 +4424,10 @@ pub fn tray_state(app: &AppHandle) -> menu::State {
             }
         })
         .collect();
-    menu::State { sessions, active, full, computers, app_update: state.update.locked().as_ref().map(|u| u.version.clone()) }
+    drop(live);
+    // Les comptes connectés : « Compte : {nom} » (docs/link-ui.md, « Icône près de l'horloge »).
+    let accounts = account::list().iter().map(|a| menu::Account { key: a.key(), name: crate::accounts::account_name(a) }).collect();
+    menu::State { sessions, active, full, computers, app_update: state.update.locked().as_ref().map(|u| u.version.clone()), accounts }
 }
 
 /// Ce qui est choisi dans le menu de l'icône, sur son propre fil (les appels
@@ -4504,6 +4511,10 @@ pub fn tray_command(app: &AppHandle, cmd: Cmd) {
             Cmd::Join => show_action(&app, Action::Join { link: None }),
             Cmd::AppSettings => show_action(&app, Action::App { check: false }),
             Cmd::CheckUpdates => show_action(&app, Action::App { check: true }),
+            // Les actions du bouton du compte de l'accueil ; « Se déconnecter » s'y confirme.
+            Cmd::SwitchAccount(key) => fail(account::switch(&app, &key)),
+            Cmd::ManageAccount(key) => fail(account::account_manage(key)),
+            Cmd::SignOutAccount(key) => show_action(&app, Action::AccountSignOut { key }),
             Cmd::Quit => quit(&app),
         }
     });
@@ -4728,6 +4739,9 @@ pub fn run(args: Vec<String>) {
             account::account_sign_in_cancel,
             account::account_manage,
             account::account_sign_out,
+            account::account_switch,
+            account::account_probe,
+            account::account_probe_checking,
             welcome::welcome_state,
             welcome::welcome_done,
             welcome::welcome_close_card,

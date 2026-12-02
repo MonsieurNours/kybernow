@@ -326,6 +326,12 @@ export type AccountComputer = {
 export type AccountView = { key: string; name: string; email: string; relay: string }
 
 /**
+ * « Un autre relais… » vérifié pendant la frappe (`account_probe`, `account::probe` du cœur, docs/relais-prive-et-sso.md,
+ * 1) : le relais joint, avec ses textes dans la langue de l'app (`status`, et `help` pour un relais sans comptes).
+ */
+export type RelayProbe = { relay: string; version: string; accounts: boolean; approval: boolean; sso: string[]; status: string; help: string | null }
+
+/**
  * Événement `account-sign-in`, la fin d'une connexion par la page du relais : connecté (l'avis « Connecté à {compte}. »),
  * refusée (le texte du cœur), annulée sur la page (rien).
  */
@@ -419,6 +425,8 @@ export type Action =
   | { kind: 'add_console' }
   /** Le panneau du test du profil Auto (Auto sans test dans le menu de l'icône, ou demandé pendant la session). */
   | { kind: 'autotest'; id: string }
+  /** « Se déconnecter » d'un compte (menu de l'icône) : confirmé dans le menu du bouton du compte. */
+  | { kind: 'account_sign_out'; key: string }
 
 // Profil Auto et débit adaptatif (docs/profil-auto.md, textes de docs/link-ui.md « Profil Auto et débit adaptatif »).
 
