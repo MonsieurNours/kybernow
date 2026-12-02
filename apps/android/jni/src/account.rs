@@ -103,6 +103,54 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountProb
     })
 }
 
+/// Relais à appareils approuvés : une graine de clé d'appareil nouvelle (64 signes
+/// hexadécimaux), à garder (Keystore).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_deviceNewSeed(mut env: Env, _: JClass) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let s = kybernow_core::relay::new_device_seed_hex();
+        give(&mut env, &s)
+    })
+}
+
+/// Règle la clé de cet appareil et son nom, au démarrage de l'app.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_deviceSetKey(mut env: Env, _: JClass, seed: JString, name: JString) -> jboolean {
+    kybernow_core::ffi_guard!({
+        let (seed, name) = (string(&mut env, &seed), string(&mut env, &name));
+        if kybernow_core::relay::set_device_key_hex(&seed, &name) { JNI_TRUE } else { JNI_FALSE }
+    })
+}
+
+/// Le code de cet appareil (« KQ7M-4XPA ») ; vide sans clé.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_deviceCode(mut env: Env, _: JClass) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let s = kybernow_core::relay::device_code().unwrap_or_default();
+        give(&mut env, &s)
+    })
+}
+
+/// « Demander l'accès » : `value` `{relay, code, status, text}`. Bloquant.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountRequestAccess(mut env: Env, _: JClass, relay: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let relay = string(&mut env, &relay);
+        let s = envelope(account::request_access(&relay).map(|r| r.to_json(i18n::current())));
+        give(&mut env, &s)
+    })
+}
+
+/// Relit une demande d'accès (`request` : la `value` rendue) : même `value`. Bloquant.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountAccessStatus(mut env: Env, _: JClass, request: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let request = string(&mut env, &request);
+        let s = with::<account::AccessRequest>(&request, |r| envelope(account::access_status(&r).map(|r| r.to_json(i18n::current()))));
+        give(&mut env, &s)
+    })
+}
+
 /// Le retour `kybernow://compte?…` : `value`, le compte à garder entier.
 /// Code 75 : « Annuler » dans la page (rien à montrer). Bloquant.
 #[unsafe(no_mangle)]

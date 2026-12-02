@@ -1638,6 +1638,8 @@ fn lend_code(e: ShareError, code: &str, target: ShareTarget, route: Option<Relay
 /// `join` de bout en bout par le relais.
 fn relay_join(route: RelayRoute, req: &JoinRequest) -> Result<Joining, ShareError> {
     log::info!("partage : code envoyé par le relais {} à {}", route.server, route.station);
+    // Un relais à appareils approuvés laisse passer l'invité par ce code (docs/relais-prive-et-sso.md, 3).
+    crate::relay::remember_share_code(&route.station, &req.code);
     let answer = relay_console(&route).share_join_answer(req).map_err(|e| lend_code(e, &req.code, relay_target(&route), Some(route.clone())))?;
     match answer {
         JoinAnswerRef::Joined(mut joined) => {

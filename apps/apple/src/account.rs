@@ -137,6 +137,68 @@ pub unsafe extern "C" fn kn_account_probe_checking_text() -> *mut c_char {
     })
 }
 
+/// Relais à appareils approuvés (docs/relais-prive-et-sso.md, 3) : une graine de clé
+/// d'appareil nouvelle (64 signes hexadécimaux), à garder dans le Trousseau.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_device_new_seed() -> *mut c_char {
+    kybernow_core::ffi_guard!(std::ptr::null_mut() => {
+        crate::give(kybernow_core::relay::new_device_seed_hex())
+    })
+}
+
+/// Règle la clé de cet appareil (la graine gardée) et son nom, au démarrage de l'app.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_device_set_key(seed_hex: *const c_char, name: *const c_char) -> bool {
+    kybernow_core::ffi_guard!({
+        kybernow_core::relay::set_device_key_hex(&text(seed_hex), &text(name))
+    })
+}
+
+/// Le code de cet appareil (« KQ7M-4XPA ») ; null sans clé.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_device_code() -> *mut c_char {
+    kybernow_core::ffi_guard!(std::ptr::null_mut() => {
+        match kybernow_core::relay::device_code() {
+            Some(c) => crate::give(c),
+            None => std::ptr::null_mut(),
+        }
+    })
+}
+
+/// « Demander l'accès » : `out` `{relay, code, status, text}` (`status` : `pending`,
+/// `accepted`, `denied` ; `text` à montrer). Bloquant.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_account_request_access(relay: *const c_char, out: *mut *mut c_char, error: *mut *mut c_char) -> i32 {
+    kybernow_core::ffi_guard!(crate::KN_ERROR => {
+        match account::request_access(&text(relay)) {
+            Ok(r) => {
+                give_to(out, r.to_json(i18n::current()).to_string());
+                KN_OK
+            }
+            Err(e) => refused(e, error),
+        }
+    })
+}
+
+/// Relit une demande d'accès (`request_json` : celle rendue par `kn_account_request_access`) :
+/// même `out`. À rappeler toutes les 5 s, 10 minutes au plus. Bloquant.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_account_access_status(request_json: *const c_char, out: *mut *mut c_char, error: *mut *mut c_char) -> i32 {
+    kybernow_core::ffi_guard!(crate::KN_ERROR => {
+        let request: account::AccessRequest = match parse(request_json, error) {
+            Ok(r) => r,
+            Err(c) => return c,
+        };
+        match account::access_status(&request) {
+            Ok(r) => {
+                give_to(out, r.to_json(i18n::current()).to_string());
+                KN_OK
+            }
+            Err(e) => refused(e, error),
+        }
+    })
+}
+
 /// Le retour de la fenêtre (`kybernow://compte?…`) : `out`, le compte à
 /// garder entier dans le Trousseau. `KN_ACCOUNT_CANCELLED` : « Annuler »
 /// dans la page (rien à montrer). Bloquant.

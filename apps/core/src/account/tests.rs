@@ -703,3 +703,32 @@ fn connexion_pour_changer_de_compte() {
     assert!(s.url.ends_with("&code_challenge_method=S256&changer=1"), "{}", s.url);
     assert!(!sign_in("relais.exemple.fr", "PC").unwrap().url.contains("changer"));
 }
+
+/// « Demander l'accès » à un relais à appareils approuvés (docs/relais-prive-et-sso.md, 3).
+#[test]
+fn demander_l_acces() {
+    assert!(crate::relay::set_device_key(&crate::relay::new_device_seed(), "PC de l'accueil"));
+    let code = crate::relay::device_code().unwrap();
+    let c2 = code.clone();
+    let fake = Fake::new(move |c, n| match n {
+        0 => {
+            assert_eq!((c.method.as_str(), c.path.as_str()), ("POST", "/v1/appareils"));
+            let body = c.body.clone().unwrap();
+            let proof: kybernow_tunnel::device::DeviceProof = serde_json::from_value(body["proof"].clone()).unwrap();
+            let at = body["at"].as_i64().unwrap();
+            assert_eq!(kybernow_tunnel::device::verify_request(&proof, "relais.exemple.fr", at, at), Some(c2.clone()));
+            assert_eq!(proof.name, "PC de l'accueil");
+            reply(200, json!({ "code": c2, "status": "pending" }))
+        }
+        _ => {
+            assert_eq!(c.path, format!("/v1/appareils/{c2}"));
+            reply(200, json!({ "status": "accepted" }))
+        }
+    });
+    let r = request_access_with(&*fake, "relais.exemple.fr", 1000).unwrap();
+    assert_eq!((r.code.as_str(), r.status.as_str()), (code.as_str(), "pending"));
+    assert_eq!(r.text(Lang::Fr), format!("En attente de l'accord du gestionnaire… Code de l'appareil\u{202F}: {code}."));
+    let r = access_status_with(&*fake, &r).unwrap();
+    assert_eq!((r.status.as_str(), r.text(Lang::Fr).as_str()), ("accepted", "Accès accordé."));
+    assert_eq!(AccessRequest { status: "denied".into(), ..r }.text(Lang::Fr), "Le gestionnaire de ce relais a refusé cet appareil.");
+}

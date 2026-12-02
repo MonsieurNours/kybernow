@@ -85,6 +85,9 @@
     "unavailable": "Le partage n'est pas disponible pour le moment : réessayez dans un instant."
   },
   "relay": {
+    "approval_pending": "Ce relais attend l'accord de son gestionnaire pour cet appareil. Code de l'appareil : {code}.",
+    "approval_update": "Ce relais n'accepte que les appareils approuvés : mettez KyberNow Link à jour.",
+    "approval_denied": "Le gestionnaire de ce relais a refusé cet appareil.",
     "unreachable": "Le relais ne répond pas.",
     "offline": "L'ordinateur n'est pas joignable : il est éteint ou en veille.",
     "offline_named": "{name} n'est pas joignable : l'ordinateur est éteint ou en veille.",
@@ -147,6 +150,11 @@
     "too_many": "Trop d'essais : réessayez dans {minutes} min."
   },
   "account": {
+    "device_code": "Code de cet appareil : {code}",
+    "device_code_help": "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil.",
+    "access_waiting": "En attente de l'accord du gestionnaire… Code de l'appareil : {code}.",
+    "access_granted": "Accès accordé.",
+    "access_request": "Demander l'accès",
     "signed_out": "Ce compte a été déconnecté de cet appareil : reconnectez-vous.",
     "unknown_computer": "Cet ordinateur n'est plus sur votre compte.",
     "denied": "Connexion refusée sur le téléphone.",

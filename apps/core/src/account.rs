@@ -521,6 +521,80 @@ fn probe_with(http: &dyn RelayHttp, relay: &str) -> Result<RelayProbe, AccountEr
     })
 }
 
+// MARK: - Demander l'accès (relais à appareils approuvés)
+
+/// Une demande d'accès à un relais à appareils approuvés (docs/relais-prive-et-sso.md, 3) :
+/// le code de cet appareil et la décision du gestionnaire (`pending`, `accepted`, `denied`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccessRequest {
+    pub relay: String,
+    pub code: String,
+    pub status: String,
+}
+
+impl AccessRequest {
+    /// « En attente de l'accord du gestionnaire… Code de l'appareil : KQ7M-4XPA. », « Accès
+    /// accordé. », ou le refus.
+    pub fn text(&self, lang: Lang) -> String {
+        match self.status.as_str() {
+            "accepted" => tr(lang, "account.access_granted", &[]),
+            "denied" => tr(lang, "relay.approval_denied", &[]),
+            _ => tr(lang, "account.access_waiting", &[("code", &self.code)]),
+        }
+    }
+
+    pub fn to_json(&self, lang: Lang) -> Value {
+        json!({ "relay": self.relay, "code": self.code, "status": self.status, "text": self.text(lang) })
+    }
+}
+
+/// « Code de cet appareil : KQ7M-4XPA » et son aide (Réglages de l'app › Comptes) ; `None` sans clé.
+pub fn device_code_texts(lang: Lang) -> Option<(String, String)> {
+    let code = crate::relay::device_code()?;
+    Some((tr(lang, "account.device_code", &[("code", &code)]), tr(lang, "account.device_code_help", &[])))
+}
+
+/// « Demander l'accès » (le libellé du bouton).
+pub fn request_access_label(lang: Lang) -> String {
+    tr(lang, "account.access_request", &[])
+}
+
+/// « Demander l'accès » : la demande signée par la clé de cet appareil (réglée par
+/// `relay::set_device_key`), notée par le relais en attente. Bloquant (8 s au plus).
+pub fn request_access(relay: &str) -> Result<AccessRequest, AccountError> {
+    request_access_with(&*http(), relay, SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default())
+}
+
+fn request_access_with(http: &dyn RelayHttp, relay: &str, now: i64) -> Result<AccessRequest, AccountError> {
+    let addr = relay_addr(relay)?;
+    let proof = kybernow_tunnel::device::local_request(&addr.host, now).ok_or_else(|| AccountError::Other("clé d'appareil absente".into()))?;
+    let r = call(http, &addr, "POST", "/v1/appareils", None, Some(&json!({ "at": now, "proof": proof })))?;
+    match r.status {
+        200 => Ok(AccessRequest {
+            relay: addr.to_string(),
+            code: r.body.get("code").and_then(Value::as_str).unwrap_or_default().to_string(),
+            status: r.body.get("status").and_then(Value::as_str).unwrap_or("pending").to_string(),
+        }),
+        _ => Err(refusal(&r, false)),
+    }
+}
+
+/// Relit la décision du gestionnaire pour une demande (toutes les 5 s, 10 minutes au plus).
+pub fn access_status(request: &AccessRequest) -> Result<AccessRequest, AccountError> {
+    access_status_with(&*http(), request)
+}
+
+fn access_status_with(http: &dyn RelayHttp, request: &AccessRequest) -> Result<AccessRequest, AccountError> {
+    let addr = relay_addr(&request.relay)?;
+    let r = call(http, &addr, "GET", &format!("/v1/appareils/{}", request.code), None, None)?;
+    match r.status {
+        200 => Ok(AccessRequest { status: r.body.get("status").and_then(Value::as_str).unwrap_or("pending").to_string(), ..request.clone() }),
+        // Retiré par le gestionnaire entre-temps : à redemander.
+        404 if !r.body.is_null() => Ok(AccessRequest { status: "pending".into(), ..request.clone() }),
+        _ => Err(refusal(&r, false)),
+    }
+}
+
 /// Le retour de la fenêtre du système (`kybernow://compte?code=…&etat=…`, ou
 /// `?erreur=annule`) : le code est échangé contre la session d'appareil. Un
 /// relais sans comptes renvoie `?erreur=sans_comptes` (« Un autre relais… ») :

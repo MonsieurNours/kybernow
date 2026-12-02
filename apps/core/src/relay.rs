@@ -204,6 +204,11 @@ pub enum RelayError {
     /// Admin, joint par le relais, refuse : « Accès hors de chez vous » est
     /// coupé (403 `remote_access_off`).
     AccessOff,
+    /// Relais à appareils approuvés : cet appareil attend l'accord du gestionnaire ; son code
+    /// (vide pour un appareil sans clé : une app d'avant).
+    ApprovalPending(String),
+    /// Le gestionnaire du relais a refusé cet appareil ; son code.
+    ApprovalDenied(String),
 }
 
 /// Le texte de fin d'une session (ou d'un appel) par le relais, avec le nom de
@@ -231,6 +236,9 @@ impl RelayError {
             (Self::Bad(why), _) => tr(lang, "relay.bad", &[("reason", why)]),
             (Self::AccessOff, Some(n)) => tr(lang, "relay.access_off_named", &[("name", n)]),
             (Self::AccessOff, None) => tr(lang, "relay.access_off", &[]),
+            (Self::ApprovalPending(code), _) if code.is_empty() => tr(lang, "relay.approval_update", &[]),
+            (Self::ApprovalPending(code), _) => tr(lang, "relay.approval_pending", &[("code", code)]),
+            (Self::ApprovalDenied(_), _) => tr(lang, "relay.approval_denied", &[]),
         }
     }
 
@@ -244,6 +252,8 @@ impl RelayError {
             Self::Refused(_) => "refused",
             Self::TooMany { .. } => "too_many",
             Self::Bad(_) => "bad",
+            Self::ApprovalPending(_) => "approval_pending",
+            Self::ApprovalDenied(_) => "approval_denied",
         }
     }
 
@@ -290,6 +300,8 @@ impl From<TunnelError> for RelayError {
     fn from(e: TunnelError) -> Self {
         match e {
             TunnelError::StationOffline => Self::StationOffline,
+            TunnelError::Refused(kybernow_tunnel::msg::ErrorCode::ApprovalPending, code) => Self::ApprovalPending(code.unwrap_or_default()),
+            TunnelError::Refused(kybernow_tunnel::msg::ErrorCode::ApprovalDenied, code) => Self::ApprovalDenied(code.unwrap_or_default()),
             TunnelError::Refused(code, _) => Self::Refused(code.as_str().to_string()),
             other => Self::Unreachable(other.to_string()),
         }
@@ -401,6 +413,56 @@ struct Cached {
     entry: Arc<Entry>,
     /// Sans usage depuis cet instant (`None` : en usage au dernier passage).
     idle_since: Option<Instant>,
+}
+
+// MARK: - Relais à appareils approuvés
+
+/// La clé de cet appareil (sa graine de 32 octets, créée par [`new_device_seed`] et gardée par
+/// l'app dans le trousseau du système) et son nom (« PC de l'accueil ») : le `hello` de chaque
+/// tunnel en porte la preuve, pour un relais à appareils approuvés (docs/relais-prive-et-sso.md,
+/// 3). À régler au démarrage de l'app ; faux si la graine ne se lit pas.
+pub fn set_device_key(seed: &[u8], name: &str) -> bool {
+    kybernow_tunnel::device::set_local(seed, name)
+}
+
+/// Une graine de clé d'appareil, à garder par l'app.
+pub fn new_device_seed() -> [u8; 32] {
+    kybernow_tunnel::device::DeviceKey::new_seed()
+}
+
+/// Pour les ponts : une graine nouvelle en hexadécimal (64 signes), à garder par l'app.
+pub fn new_device_seed_hex() -> String {
+    kybernow_tunnel::id::hex(&new_device_seed())
+}
+
+/// Pour les ponts : [`set_device_key`] d'après la graine en hexadécimal.
+pub fn set_device_key_hex(seed_hex: &str, name: &str) -> bool {
+    let s = seed_hex.trim();
+    if s.len() != 64 || !s.is_ascii() {
+        return false;
+    }
+    let bytes: Option<Vec<u8>> = (0..32).map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok()).collect();
+    bytes.is_some_and(|b| set_device_key(&b, name))
+}
+
+/// Le code de cet appareil (« KQ7M-4XPA »), une fois sa clé réglée.
+pub fn device_code() -> Option<String> {
+    kybernow_tunnel::device::local_code()
+}
+
+/// Les codes de partage des invités, par Station : un relais à appareils approuvés laisse passer
+/// l'invité qui présente un code actif de la Station qu'il vise.
+fn share_codes() -> &'static Mutex<HashMap<String, String>> {
+    static CODES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    CODES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Retient le code qui a fait entrer cet appareil chez cette Station (invité d'un partage).
+pub fn remember_share_code(station: &str, code: &str) {
+    let code: String = code.chars().filter(char::is_ascii_digit).collect();
+    if !code.is_empty() {
+        share_codes().lock().unwrap().insert(station.to_string(), code);
+    }
 }
 
 /// Les tunnels ouverts, par (relais, Station).
@@ -547,6 +609,7 @@ pub(crate) fn open_with(route: &RelayRoute, roots: Option<Arc<rustls::RootCertSt
             cfg.roots = roots;
             cfg.force_tcp = std::env::var("KYBERNOW_RELAY_TCP").is_ok_and(|v| v == "1");
             cfg.version = Some(format!("KyberNow Link {}", env!("CARGO_PKG_VERSION")));
+            cfg.share_code = share_codes().lock().unwrap().get(&station).cloned();
             let (tunnel, admin) = runtime().block_on(async move {
                 let tunnel = KyTunnel::open(cfg).await?;
                 let admin = tunnel.listen_admin().await.map_err(|e| TunnelError::Io(e.to_string()))?;
