@@ -35,6 +35,28 @@ pub struct Config {
     pub metrics: MetricsConfig,
     pub limits: Limits,
     pub accounts: AccountsConfig,
+    /// Appareils approuvés (docs/relais-prive-et-sso.md, 3), coupés par défaut.
+    pub access: AccessConfig,
+}
+
+/// Un relais privé : chaque app et chaque Station attend l'accord du gestionnaire.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AccessConfig {
+    pub approval: bool,
+    /// Les décisions (SQLite, dans le volume en écriture, avec la base des comptes).
+    pub database: PathBuf,
+    /// Le mot de passe de la page `/gestion`, seul sur une ligne (absent : pas de connexion par
+    /// mot de passe ; la ligne de commande marche toujours).
+    pub password_file: Option<PathBuf>,
+    /// Avec les comptes : les adresses des comptes qui gèrent les appareils, sans mot de passe à part.
+    pub managers: Vec<String>,
+}
+
+impl Default for AccessConfig {
+    fn default() -> Self {
+        AccessConfig { approval: false, database: PathBuf::from("/data/appareils.db"), password_file: None, managers: Vec::new() }
+    }
 }
 
 /// Les comptes KyberNow (docs/comptes.md, « Réglages »), coupés par défaut.
@@ -205,6 +227,7 @@ impl Default for Config {
             metrics: MetricsConfig::default(),
             limits: Limits::default(),
             accounts: AccountsConfig::default(),
+            access: AccessConfig::default(),
         }
     }
 }
@@ -311,6 +334,20 @@ impl Config {
             if let Some(v) = get("KN_RELAY_SMTP_FROM") {
                 smtp.from = v;
             }
+        }
+        // Appareils approuvés (`.env` du compose : RELAY_APPROVAL, RELAY_MANAGERS ; le mot de passe de
+        // /gestion dans config/gestion, pris s'il existe).
+        if let Some(v) = get("KN_RELAY_APPROVAL") {
+            self.access.approval = parse_switch(&v).with_context(|| format!("KN_RELAY_APPROVAL : {v}"))?;
+        }
+        if let Some(v) = get("KN_RELAY_APPROVAL_DATABASE") {
+            self.access.database = v.into();
+        }
+        if let Some(v) = get("KN_RELAY_MANAGER_PASSWORD_FILE") {
+            self.access.password_file = Some(v.into());
+        }
+        if let Some(v) = get("KN_RELAY_MANAGERS") {
+            self.access.managers = v.split([',', ' ']).map(str::trim).filter(|m| !m.is_empty()).map(str::to_lowercase).collect();
         }
         // Un fournisseur d'identité par l'environnement (`.env` du compose) : il remplace celui
         // de relay.toml qui a le même émetteur, sinon s'ajoute.

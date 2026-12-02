@@ -460,6 +460,15 @@ impl Accounts {
         Ok(id)
     }
 
+    /// L'adresse du compte d'une session entière de navigateur (cookie `__Host-kn_session`) :
+    /// pour la page `/gestion` d'un relais à appareils approuvés (`[access] managers`).
+    pub fn session_email(&self, token: &str) -> Option<String> {
+        let db = self.db();
+        let s = db.session(&token_hash(token), self.now()).ok()??;
+        let a = db.account(s.account).ok()??;
+        (s.mfa_done && a.verified()).then_some(a.email)
+    }
+
     /// Le compte d'une identité venue d'un fournisseur (SSO, docs/relais-prive-et-sso.md, 2) :
     /// déjà liée ; sinon l'adresse (vérifiée, d'un domaine du fournisseur) se lie au compte de
     /// même adresse, ou crée un compte vérifié sans mot de passe.

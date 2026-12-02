@@ -10,7 +10,9 @@
 //!   l'entrée standard ;
 //! - `kybernow-relay accounts demo <e-mail> --station <identifiant ou nom> [--name <nom>] [--password-file <fichier>]` :
 //!   crée, ou remet à neuf, le compte de démonstration de l'App Review (docs/comptes.md, « Compte de
-//!   démonstration ») : sans double authentification, et il ne peut pas en ajouter ; droit Session sur la Station.
+//!   démonstration ») : sans double authentification, et il ne peut pas en ajouter ; droit Session sur la Station ;
+//! - `kybernow-relay appareils liste|accepter <code>|refuser <code>|retirer <code>` : les appareils d'un
+//!   relais à appareils approuvés (docs/relais-prive-et-sso.md, 3), dans `[access] database`.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -22,11 +24,13 @@ fn main() -> ExitCode {
     let mut config: Option<PathBuf> = std::env::var_os("KN_RELAY_CONFIG").map(PathBuf::from);
     let mut healthcheck = false;
     let mut command: Option<Vec<String>> = None;
+    let mut devices: Option<Vec<String>> = None;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--config" => config = args.next().map(PathBuf::from),
             "--healthcheck" => healthcheck = true,
             "accounts" => command = Some(args.by_ref().collect()),
+            "appareils" | "devices" => devices = Some(args.by_ref().collect()),
             "--version" => {
                 println!("kybernow-relay {}", kybernow_relay::hub::VERSION);
                 return ExitCode::SUCCESS;
@@ -47,6 +51,9 @@ fn main() -> ExitCode {
     };
     if let Some(command) = command {
         return accounts_command(&cfg, &command);
+    }
+    if let Some(command) = devices {
+        return devices_command(&cfg, &command);
     }
     if healthcheck {
         let ok = cfg.metrics.listen.is_some_and(kybernow_relay::metrics::healthcheck);
@@ -80,7 +87,67 @@ fn main() -> ExitCode {
     })
 }
 
-const USAGE: &str = "usage : kybernow-relay [--config fichier.toml] [--healthcheck] [--version]\n        kybernow-relay [--config fichier.toml] accounts add <e-mail> [--name <nom>] [--password-file <fichier>]\n        kybernow-relay [--config fichier.toml] accounts demo <e-mail> --station <identifiant ou nom> [--name <nom>] [--password-file <fichier>]";
+const USAGE: &str = "usage : kybernow-relay [--config fichier.toml] [--healthcheck] [--version]\n        kybernow-relay [--config fichier.toml] accounts add <e-mail> [--name <nom>] [--password-file <fichier>]\n        kybernow-relay [--config fichier.toml] accounts demo <e-mail> --station <identifiant ou nom> [--name <nom>] [--password-file <fichier>]\n        kybernow-relay [--config fichier.toml] appareils liste | accepter <code> | refuser <code> | retirer <code>";
+
+/// `kybernow-relay appareils …` : liste, accepter, refuser, retirer.
+fn devices_command(cfg: &Config, command: &[String]) -> ExitCode {
+    use kybernow_relay::approval::{Approvals, Status};
+    let approvals = match Approvals::open(&cfg.access.database) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("appareils : {e:#}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if !cfg.access.approval {
+        eprintln!("note : les appareils approuvés sont coupés sur ce relais (RELAY_APPROVAL=on dans .env)");
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default();
+    let code = || command.get(1).and_then(|c| kybernow_tunnel::device::normalize_code(c));
+    let done = |ok: anyhow::Result<bool>, what: &str| match ok {
+        Ok(true) => {
+            println!("{what}");
+            ExitCode::SUCCESS
+        }
+        Ok(false) => {
+            eprintln!("appareil inconnu (il apparaît à sa première connexion)");
+            ExitCode::FAILURE
+        }
+        Err(e) => {
+            eprintln!("appareils : {e:#}");
+            ExitCode::FAILURE
+        }
+    };
+    match (command.first().map(String::as_str), code()) {
+        (Some("liste" | "list") | None, _) => match approvals.list() {
+            Ok(list) => {
+                if list.is_empty() {
+                    println!("aucun appareil");
+                }
+                for d in list {
+                    let status = match d.status {
+                        Status::Pending => "en attente",
+                        Status::Accepted => "accepté",
+                        Status::Denied => "refusé",
+                    };
+                    println!("{}  {:<10}  {:<7}  {:<24}  {:<8}  {}", d.code, status, d.kind, d.name, d.version, d.ip);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("appareils : {e:#}");
+                ExitCode::FAILURE
+            }
+        },
+        (Some("accepter" | "accept"), Some(c)) => done(approvals.decide(&c, Status::Accepted, now), &format!("{c} accepté")),
+        (Some("refuser" | "deny"), Some(c)) => done(approvals.decide(&c, Status::Denied, now), &format!("{c} refusé")),
+        (Some("retirer" | "remove"), Some(c)) => done(approvals.remove(&c), &format!("{c} retiré : il redemandera")),
+        _ => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
+        }
+    }
+}
 
 /// `kybernow-relay accounts …`.
 fn accounts_command(cfg: &Config, command: &[String]) -> ExitCode {

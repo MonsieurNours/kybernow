@@ -24,6 +24,7 @@ pub mod addr;
 pub mod congestion;
 pub mod console;
 #[cfg_attr(not(all(feature = "client", feature = "station")), allow(dead_code))]
+pub mod device;
 mod dial;
 pub mod error;
 pub mod frame;

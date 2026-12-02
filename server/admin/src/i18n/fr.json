@@ -259,6 +259,8 @@
   "relay": {
     "badServer": "Adresse de relais illisible : {server}",
     "refused": "refusé par le relais",
+    "approvalPending": "en attente de l'accord du gestionnaire, code {code}",
+    "approvalDenied": "refusé par le gestionnaire, code {code}",
     "forbidden": "Pas accessible hors de chez vous.",
     "accessOff": "L'accès hors de chez vous est coupé dans Admin.",
     "locked": "Accès hors de chez vous bloqué 10 min après trop d'essais."

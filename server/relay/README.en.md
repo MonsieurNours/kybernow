@@ -229,6 +229,22 @@ With accounts on, the relay can offer “Sign in with {your company}” on its s
 On the first sign-in, the address the provider gives (verified, and from an accepted domain; with Entra ID, which doesn't report the address as verified, `SSO_DOMAINS` is required) is linked to the account with the same address, or creates a verified account without a password; afterwards the account follows the person at the provider even if their address changes. Neither SMTP nor sign-up is needed. The provider's two-factor authentication counts for the relay. `/v1/health` gives the providers' names (`sso`), which apps show when checking the relay. If the provider doesn't answer, the page says so and password sign-in stays possible (except with `SSO_ONLY`).
 
 
+## Approved devices (private relay)
+
+With `RELAY_APPROVAL=on`, this relay only lets through the apps and Stations you have accepted ([docs/relais-prive-et-sso.en.md](../../docs/relais-prive-et-sso.en.md), 3). A share's guests always get through, with the code or link an accepted Station gives them. With or without accounts.
+
+```sh
+mkdir -p data && sudo chown 65532:65532 data      # the device database, owned by the image's user
+echo 'a long password' > config/gestion && chmod 644 config/gestion
+nano .env                                          # RELAY_APPROVAL=on
+docker compose up -d relay
+```
+
+- **The device code**: on its first connection, each app and each Station gives an eight-character code (“KQ7M-4XPA”) derived from its key; the app shows it (“{relay} is waiting for its manager's approval for this device. Device code: …”), and so does Admin (“Relay unreachable (waiting for the manager's approval, code …)”). Compare it before accepting.
+- **The `/gestion` page** (`https://relais.exemple.org/gestion`): pending requests, accepted and refused devices, with “Accept”, “Refuse”, “Remove” (a forgotten device will ask again). Entry with the password in `config/gestion` (10 attempts per quarter of an hour), or, with accounts, with an account from `RELAY_MANAGERS` signed in in that browser.
+- **On the command line**: `docker compose exec relay kybernow-relay appareils liste`, then `… accepter KQ7M-4XPA`, `… refuser …`, `… retirer …`. The relay's log records each new request with the command to type.
+- An app older than 0.11.11, without a device key, is refused: update it. Decisions are in `data/appareils.db`: back it up with the rest of `data/`.
+
 ## Operations
 
 - **Logs**: `docker compose logs relay`, rotated by Docker (20 MB × 5). They keep Stations' IP addresses and connection times, never a share code nor a page path. `RUST_LOG=debug` says more.

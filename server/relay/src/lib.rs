@@ -13,6 +13,8 @@ pub mod assets;
 pub mod certs;
 pub mod codes;
 pub mod accounts;
+pub mod approval;
+pub mod gestion;
 pub mod config;
 mod counted;
 pub mod hub;
@@ -103,6 +105,11 @@ pub async fn start(cfg: Config) -> Result<Relay> {
         None
     };
     let hub = Hub::new(cfg.clone(), certs.clone(), banlist.clone(), accounts);
+    if cfg.access.approval {
+        let approvals = crate::approval::Approvals::open(&cfg.access.database).context("appareils approuvés")?;
+        tracing::info!(base = %cfg.access.database.display(), "appareils approuvés : chaque app et chaque Station attend l'accord du gestionnaire");
+        let _ = hub.approvals.set(Arc::new(approvals));
+    }
     hub.link_port.store(link_port, Ordering::Relaxed);
 
     let quic_cfg = quic::server_config(certs.clone())?;

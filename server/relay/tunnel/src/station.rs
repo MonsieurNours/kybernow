@@ -595,6 +595,8 @@ fn dial_config(shared: &AgentShared) -> DialConfig {
             remote_admin: admin.remote_admin,
             browser_tls: shared.cfg.browser_tls,
             tls_ready: admin.tls_ready,
+            device: None,
+            share_code: None,
         },
         with_media: true,
         force_tcp: shared.cfg.force_tcp,
@@ -637,6 +639,10 @@ async fn run(shared: Arc<AgentShared>) {
                 let permanent = matches!(e, DialError::Refused(ErrorCode::Banned | ErrorCode::Version, _));
                 let reason = match &e {
                     DialError::Unreachable(why) => why.clone(),
+                    // Relais à appareils approuvés : le code de la Station, que le gestionnaire accepte.
+                    DialError::Refused(code @ (ErrorCode::ApprovalPending | ErrorCode::ApprovalDenied), Some(device)) => {
+                        format!("{}:{device}", code.as_str())
+                    }
                     DialError::Refused(code, _) => code.as_str().to_string(),
                 };
                 if permanent {

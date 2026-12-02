@@ -135,7 +135,11 @@ async fn handle(hub: Arc<Hub>, connecting: quinn::Connecting, mode: kybernow_tun
             // pour qu'ils ne s'entassent pas en mémoire.
             conn.set_max_concurrent_uni_streams(0u32.into());
             let drain = tokio::spawn(drain_ctl(conn.clone()));
-            hub.serve_ctl(Conn::Quic(conn), spki, ip).await;
+            let sni = conn
+                .handshake_data()
+                .and_then(|d| d.downcast::<quinn::crypto::rustls::HandshakeData>().ok())
+                .and_then(|d| d.server_name);
+            hub.serve_ctl(Conn::Quic(conn), spki, ip, sni).await;
             drain.abort();
         }
         Some(ALPN_MEDIA) => {

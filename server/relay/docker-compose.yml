@@ -57,6 +57,10 @@ services:
       KN_RELAY_SSO_CLIENT_ID: ${SSO_CLIENT_ID:-}
       KN_RELAY_SSO_DOMAINS: ${SSO_DOMAINS:-}
       KN_RELAY_SSO_ONLY: ${SSO_ONLY:-}
+      # Relais privé (README.md, « Appareils approuvés ») : on ou off ; le mot de passe de
+      # /gestion dans config/gestion ; avec les comptes, RELAY_MANAGERS (adresses).
+      KN_RELAY_APPROVAL: ${RELAY_APPROVAL:-}
+      KN_RELAY_MANAGERS: ${RELAY_MANAGERS:-}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - ./certs:/certs:ro

@@ -307,6 +307,17 @@ fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+
+/// La raison d'un relais injoignable, pour Admin : celle d'un relais à appareils approuvés
+/// (`approval_pending:KQ7M-4XPA`, docs/relais-prive-et-sso.md, 3) se dit avec le code de la Station.
+fn unreachable_reason(reason: &str) -> String {
+    match reason.split_once(':') {
+        Some(("approval_pending", code)) => Msg::new("relay.approvalPending").with("code", code).text(),
+        Some(("approval_denied", code)) => Msg::new("relay.approvalDenied").with("code", code).text(),
+        _ => reason.to_string(),
+    }
+}
+
 impl Relay {
     pub fn new(data_dir: &Path) -> Self {
         Relay {
@@ -748,13 +759,14 @@ impl Relay {
     }
 
     /// `server`, `remote_access`, `state`, `reason` (icône, `/api/local/state`).
+    /// Raison d'un relais à appareils approuvés (`approval_pending:KQ7M-4XPA`) : dite avec le code.
     pub fn brief(&self, _s: &AppState, settings: &RelaySettings) -> Value {
         let (state, reason) = match self.agent() {
             None => ("off", None),
             Some(agent) => match agent.state() {
                 AgentState::Connecting => ("connecting", None),
                 AgentState::Joined { .. } => ("joined", None),
-                AgentState::Unreachable { reason } => ("unreachable", Some(reason)),
+                AgentState::Unreachable { reason } => ("unreachable", Some(unreachable_reason(&reason))),
                 AgentState::Stopped => ("unreachable", Some(Msg::new("relay.refused").text())),
             },
         };

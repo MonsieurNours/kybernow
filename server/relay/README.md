@@ -229,6 +229,22 @@ Avec les comptes allumés, le relais peut proposer « Se connecter avec {votre e
 À la première connexion, l'adresse que donne le fournisseur (vérifiée, et d'un domaine accepté ; avec Entra ID, qui ne dit pas l'adresse vérifiée, `SSO_DOMAINS` est obligatoire) se lie au compte de même adresse, ou crée un compte vérifié sans mot de passe ; ensuite, le compte suit la personne chez le fournisseur même si son adresse change. Ni SMTP ni inscription ne sont nécessaires. La double authentification du fournisseur vaut pour le relais. `/v1/health` donne les noms des fournisseurs (`sso`), que les apps montrent en vérifiant le relais. Si le fournisseur ne répond pas, la page le dit et la connexion par mot de passe reste possible (sauf `SSO_ONLY`).
 
 
+## Appareils approuvés (relais privé)
+
+Avec `RELAY_APPROVAL=on`, ce relais ne laisse passer que les apps et les Stations que vous avez acceptées ([docs/relais-prive-et-sso.md](../../docs/relais-prive-et-sso.md), 3). Les invités d'un partage passent toujours, par le code ou le lien que leur donne une Station acceptée. Avec ou sans les comptes.
+
+```sh
+mkdir -p data && sudo chown 65532:65532 data      # la base des appareils, à l'utilisateur de l'image
+echo 'un long mot de passe' > config/gestion && chmod 644 config/gestion
+nano .env                                          # RELAY_APPROVAL=on
+docker compose up -d relay
+```
+
+- **Le code de l'appareil** : à sa première connexion, chaque app et chaque Station donne un code de huit signes (« KQ7M-4XPA »), tiré de sa clé ; l'app l'affiche (« {relais} attend l'accord de son gestionnaire pour cet appareil. Code de l'appareil : … »), Admin aussi (« Relais injoignable (en attente de l'accord du gestionnaire, code …) »). Comparez-le avant d'accepter.
+- **La page `/gestion`** (`https://relais.exemple.org/gestion`) : les demandes en attente, les appareils acceptés et refusés, avec « Accepter », « Refuser », « Retirer » (l'appareil oublié redemandera). Entrée par le mot de passe de `config/gestion` (10 essais par quart d'heure), ou, avec les comptes, par un compte de `RELAY_MANAGERS` connecté dans ce navigateur.
+- **En ligne de commande** : `docker compose exec relay kybernow-relay appareils liste`, puis `… accepter KQ7M-4XPA`, `… refuser …`, `… retirer …`. Le journal du relais note chaque nouvelle demande avec la commande à taper.
+- Une app d'avant la 0.11.11, sans clé d'appareil, est refusée : mettez-la à jour. Les décisions sont dans `data/appareils.db` : sauvegardez-la avec le reste de `data/`.
+
 ## Exploitation
 
 - **Journaux** : `docker compose logs relay`, tournés par Docker (20 Mo × 5). Ils gardent les adresses IP des Stations et l'heure des connexions, jamais un code de partage ni un chemin de page. `RUST_LOG=debug` en dit plus.

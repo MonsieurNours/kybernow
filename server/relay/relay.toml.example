@@ -72,3 +72,11 @@
 # client_secret_file = "/config/sso_secret"
 # domains = ["leslignes.fr"]   # vide : toutes les adresses
 # only = false                 # vrai : plus de mot de passe pour ces domaines
+
+# Relais privé, appareils approuvés (README.md, « Appareils approuvés ») :
+# chaque app et chaque Station attend l'accord du gestionnaire.
+# [access]
+# approval = true
+# database = "/data/appareils.db"
+# password_file = "/config/gestion"     # la page /gestion
+# managers = ["lea@leslignes.fr"]       # avec les comptes : sans mot de passe à part

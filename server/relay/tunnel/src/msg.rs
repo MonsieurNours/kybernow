@@ -134,6 +134,11 @@ pub enum ErrorCode {
     /// Le jeton d'enrôlement est refusé (`enroll`) ; `message` : `unknown`,
     /// `expired`, `revoked` ou `used_up`.
     EnrollRefused,
+    /// Relais à appareils approuvés (docs/relais-prive-et-sso.md, 3) : cet
+    /// appareil attend l'accord du gestionnaire ; `message` : son code.
+    ApprovalPending,
+    /// Le gestionnaire a refusé cet appareil ; `message` : son code.
+    ApprovalDenied,
     #[serde(other)]
     Other,
 }
@@ -151,6 +156,8 @@ impl ErrorCode {
             ErrorCode::NotBound => "not_bound",
             ErrorCode::NoAccounts => "no_accounts",
             ErrorCode::EnrollRefused => "enroll_refused",
+            ErrorCode::ApprovalPending => "approval_pending",
+            ErrorCode::ApprovalDenied => "approval_denied",
             ErrorCode::Other => "other",
         }
     }
@@ -192,6 +199,14 @@ pub struct Hello {
     /// Station : elle tient un certificat valable pour `<id>.<tls_zone>`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tls_ready: bool,
+    /// App : sa clé d'appareil et sa preuve, pour un relais à appareils approuvés
+    /// (docs/relais-prive-et-sso.md, 3 ; [`crate::device`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<crate::device::DeviceProof>,
+    /// App invitée d'un partage : le code qui l'a fait entrer. Un relais à appareils
+    /// approuvés laisse passer les invités de ses Stations acceptées.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_code: Option<String>,
 }
 
 /// `welcome` : la réponse du relais à `hello`.
@@ -653,7 +668,13 @@ mod tests {
             remote_admin: false,
             browser_tls: false,
             tls_ready: false,
+            device: None,
+            share_code: None,
         });
         assert_eq!(serde_json::to_string(&c).unwrap(), r#"{"t":"hello","v":1,"role":"client","station":"s","token":"t"}"#);
+        // Un relais d'avant lit les refus nouveaux comme `other`.
+        let e: ErrorCode = serde_json::from_str(r#""approval_pending""#).unwrap();
+        assert_eq!(e, ErrorCode::ApprovalPending);
+        assert_eq!(serde_json::from_str::<ErrorCode>(r#""inconnu""#).unwrap(), ErrorCode::Other);
     }
 }

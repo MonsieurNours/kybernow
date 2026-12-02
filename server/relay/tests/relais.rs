@@ -18,7 +18,7 @@ use tokio::time::timeout;
 const T: Duration = Duration::from_secs(20);
 
 fn client_cfg(relay: &kybernow_relay::Relay, pki: &Pki, station: &str, force_tcp: bool) -> ClientConfig {
-    ClientConfig { relay: relay_addr(relay), station: station.into(), roots: Some(pki.roots.clone()), force_tcp, version: None }
+    ClientConfig { relay: relay_addr(relay), station: station.into(), roots: Some(pki.roots.clone()), force_tcp, version: None, share_code: None }
 }
 
 /// Écho TCP puis UDP par le point d'écoute Kyber du tunnel (même port).
@@ -623,7 +623,7 @@ async fn repli_tcp_quand_l_udp_ne_passe_pas() {
         let station = fake_station(addr.clone(), pki.roots.clone(), false, Policy::default());
         station.joined().await;
         assert_eq!(station.agent.transport(), Some(Transport::Tcp));
-        let cfg = ClientConfig { relay: addr, station: station.id().into(), roots: Some(pki.roots.clone()), force_tcp: false, version: None };
+        let cfg = ClientConfig { relay: addr, station: station.id().into(), roots: Some(pki.roots.clone()), force_tcp: false, version: None, share_code: None };
         let tunnel = Tunnel::open(cfg).await.unwrap();
         assert!(tunnel.wait_station(T).await);
         assert_eq!(tunnel.stats().transport, Some(Transport::Tcp));
@@ -956,6 +956,8 @@ async fn un_bout_qui_ne_lit_pas_ses_reponses_est_coupe() {
             remote_admin: false,
             browser_tls: false,
             tls_ready: false,
+            device: None,
+            share_code: None,
         };
         send.write_all(&encode(&Msg::Hello(hello))).await.unwrap();
         assert!(matches!(read_msg(&mut recv).await.unwrap(), Some(Msg::Welcome(_))));
@@ -1377,4 +1379,90 @@ async fn rattacher_une_station_par_sa_connexion_de_controle() {
     })
     .await
     .expect("délai");
+}
+
+/// Relais privé, appareils approuvés (docs/relais-prive-et-sso.md, 3) : la Station puis l'app
+/// attendent l'accord du gestionnaire ; un refus se dit ; l'invité d'un partage passe par son code.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn appareils_approuves() {
+    use kybernow_relay::approval::Status;
+    use kybernow_tunnel::msg::ErrorCode;
+    timeout(T * 6, async {
+        let pki = pki();
+        let db = pki.dir.join("appareils.db");
+        let relay = relay(&pki, |cfg| {
+            cfg.access.approval = true;
+            cfg.access.database = db.clone();
+        })
+        .await;
+        let approvals = relay.hub.approvals.get().unwrap().clone();
+        let health = https(&relay, &pki.roots, DOMAIN, "GET", "/v1/health", &[]).await.unwrap();
+        assert!(health.body.contains("\"approval\":true"), "{}", health.body);
+        // La Station attend : son code, d'après la clé de son certificat, est noté.
+        let station = fake_station(relay_addr(&relay), pki.roots.clone(), false, Policy::default());
+        let code = loop {
+            if let Some(d) = approvals.list().unwrap().into_iter().find(|d| d.kind == "station") {
+                break d.code;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        assert!(kybernow_tunnel::device::normalize_code(&code).is_some(), "{code}");
+        assert!(!station.agent.state().is_joined());
+        assert!(approvals.decide(&code, Status::Accepted, 0).unwrap());
+        station.joined().await;
+        // Une app d'avant, sans clé : refusée, sans code.
+        match Tunnel::open(client_cfg(&relay, &pki, station.id(), false)).await {
+            Err(TunnelError::Refused(ErrorCode::ApprovalPending, m)) => assert_eq!(m.as_deref(), Some("")),
+            other => panic!("{other:?}"),
+        }
+        // L'app avec sa clé : en attente, avec son code ; acceptée, elle passe.
+        assert!(kybernow_tunnel::device::set_local(&kybernow_tunnel::device::DeviceKey::new_seed(), "PC de l'accueil"));
+        let mine = kybernow_tunnel::device::local_code().unwrap();
+        match Tunnel::open(client_cfg(&relay, &pki, station.id(), true)).await {
+            Err(TunnelError::Refused(ErrorCode::ApprovalPending, m)) => assert_eq!(m.as_deref(), Some(mine.as_str())),
+            other => panic!("{other:?}"),
+        }
+        let d = approvals.list().unwrap().into_iter().find(|d| d.code == mine).unwrap();
+        assert_eq!((d.kind.as_str(), d.name.as_str()), ("app", "PC de l'accueil"));
+        approvals.decide(&mine, Status::Accepted, 0).unwrap();
+        let tunnel = Tunnel::open(client_cfg(&relay, &pki, station.id(), false)).await.unwrap();
+        assert!(tunnel.wait_station(T).await);
+        echo_through(&tunnel).await;
+        drop(tunnel);
+        // Refusée : le refus et le code.
+        approvals.decide(&mine, Status::Denied, 0).unwrap();
+        match Tunnel::open(client_cfg(&relay, &pki, station.id(), false)).await {
+            Err(TunnelError::Refused(ErrorCode::ApprovalDenied, m)) => assert_eq!(m.as_deref(), Some(mine.as_str())),
+            other => panic!("{other:?}"),
+        }
+        // L'invité d'un partage : un code actif de cette Station le fait passer ; un faux code, non.
+        let share = station.agent.reserve(None).await.unwrap();
+        let mut cfg = client_cfg(&relay, &pki, station.id(), false);
+        cfg.share_code = Some(share);
+        let guest = Tunnel::open(cfg).await.unwrap();
+        assert!(guest.wait_station(T).await);
+        let mut cfg = client_cfg(&relay, &pki, station.id(), false);
+        cfg.share_code = Some("000000".into());
+        assert!(matches!(Tunnel::open(cfg).await, Err(TunnelError::Refused(ErrorCode::ApprovalDenied, _))), "retombe sur la clé, refusée");
+        // « Demander l'accès » sans tunnel : une autre clé, signée pour ce relais et cette heure.
+        let other = kybernow_tunnel::device::DeviceKey::from_seed(&kybernow_tunnel::device::DeviceKey::new_seed()).unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        let ask = serde_json::json!({ "at": now, "proof": other.request_proof(DOMAIN, now, "iPad de l'accueil") }).to_string();
+        let r = https_body(&relay, &pki.roots, DOMAIN, "POST", "/v1/appareils", &[], &ask).await.unwrap();
+        assert_eq!(r.status, 200, "{}", r.body);
+        assert!(r.body.contains(&format!("\"code\":\"{}\"", other.code())) && r.body.contains("\"status\":\"pending\""), "{}", r.body);
+        let r = https(&relay, &pki.roots, DOMAIN, "GET", &format!("/v1/appareils/{}", other.code()), &[]).await.unwrap();
+        assert!(r.body.contains("pending"), "{}", r.body);
+        approvals.decide(&other.code(), Status::Accepted, 0).unwrap();
+        let r = https(&relay, &pki.roots, DOMAIN, "GET", &format!("/v1/appareils/{}", other.code().to_lowercase()), &[]).await.unwrap();
+        assert!(r.body.contains("accepted"), "{}", r.body);
+        // Une vieille demande, une autre heure : refusée.
+        let old = serde_json::json!({ "at": now - 900, "proof": other.request_proof(DOMAIN, now - 900, "x") }).to_string();
+        assert_eq!(https_body(&relay, &pki.roots, DOMAIN, "POST", "/v1/appareils", &[], &old).await.unwrap().status, 403);
+        // La page du gestionnaire : le mot de passe d'abord.
+        let r = https(&relay, &pki.roots, DOMAIN, "GET", "/gestion?lang=fr", &[]).await.unwrap();
+        assert!(r.status == 200 && r.body.contains("Mot de passe du gestionnaire"), "{}", r.body);
+    })
+    .await
+    .unwrap();
 }

@@ -293,6 +293,8 @@ pub struct Hub {
     pub accounts: Option<Arc<Accounts>>,
     /// Les journaux déposés (`/v1/journal`), en mémoire.
     pub journals: Arc<crate::journal::Journals>,
+    /// Appareils approuvés (`[access] approval`, docs/relais-prive-et-sso.md, 3), réglé au démarrage.
+    pub approvals: std::sync::OnceLock<Arc<crate::approval::Approvals>>,
 }
 
 /// Une connexion de navigateur comptée tant qu'elle vit.
@@ -378,6 +380,7 @@ impl Hub {
             cap,
             accounts,
             journals: Arc::new(crate::journal::Journals::new()),
+            approvals: std::sync::OnceLock::new(),
         });
         // Les comptes envoient `attached` et `detached` aux Stations par le hub.
         if let Some(accounts) = &hub.accounts {
@@ -432,6 +435,14 @@ impl Hub {
     // --- Codes ---------------------------------------------------------------
 
     /// `GET /v1/codes/{code}` : `Err` = trop d'essais (réessayer dans ce temps).
+    /// La limite des recherches de code, pour d'autres demandes faites sans compte (« Demander l'accès »).
+    pub fn check_lookup_limit(&self, ip: IpAddr) -> Result<(), Duration> {
+        self.lookups.lock().unwrap().check(ip, Instant::now()).map_err(|(wait, limit)| {
+            self.metrics.limit_hit(limit);
+            wait
+        })
+    }
+
     pub fn lookup_code(&self, code: &str, ip: IpAddr) -> Result<Option<CodeLookup>, Duration> {
         if let Err((wait, limit)) = self.lookups.lock().unwrap().check(ip, Instant::now()) {
             self.metrics.limit_hit(limit);
@@ -458,7 +469,8 @@ impl Hub {
 
     /// Sert une connexion de messages (`kn-ctl/1`, ou repli `kn-tcp/1`).
     /// `spki` : la clé du certificat client, s'il y en a un.
-    pub async fn serve_ctl(self: Arc<Self>, conn: Conn, spki: Option<Vec<u8>>, ip: IpAddr) {
+    /// `sni` : le nom demandé par la connexion TLS (la preuve d'une app peut viser lui ou `domain`).
+    pub async fn serve_ctl(self: Arc<Self>, conn: Conn, spki: Option<Vec<u8>>, ip: IpAddr, sni: Option<String>) {
         let Ok(Some(ctl)) = timeout(HELLO_TIMEOUT, conn.accept()).await else {
             conn.close("pas de flux de messages");
             return;
@@ -475,9 +487,73 @@ impl Hub {
         if hello.v == 0 {
             return refuse(&conn, tx, writer, ErrorCode::Version, "version").await;
         }
+        if let Some(approvals) = self.approvals.get()
+            && let Err((code, device)) = self.approval_gate(approvals.clone(), &hello, spki.as_deref(), ip, sni.as_deref()).await
+        {
+            return refuse(&conn, tx, writer, code, &device).await;
+        }
         match hello.role {
             Role::Station => self.station_session(conn, read, tx, writer, hello, spki, ip).await,
             Role::Client => self.client_session(conn, read, tx, writer, hello, ip).await,
+        }
+    }
+
+    /// Relais à appareils approuvés : l'app (par la preuve de sa clé) ou la Station (par la clé
+    /// de son certificat) doit être acceptée par le gestionnaire. Les invités d'un partage passent
+    /// avec un code actif de la Station qu'ils visent : c'est l'hôte, déjà accepté, qui les fait
+    /// entrer. Refus : le code de l'appareil (vide pour une app d'avant, sans clé).
+    async fn approval_gate(
+        &self,
+        approvals: Arc<crate::approval::Approvals>,
+        hello: &Hello,
+        spki: Option<&[u8]>,
+        ip: IpAddr,
+        sni: Option<&str>,
+    ) -> Result<(), (ErrorCode, String)> {
+        use crate::approval::{Arrival, Kind, Status};
+        let pending = |code: &str| (ErrorCode::ApprovalPending, code.to_string());
+        let (code, kind, name) = match hello.role {
+            Role::Station => {
+                let raw = spki.and_then(lookup::ed25519_key).ok_or_else(|| pending(""))?;
+                (kybernow_tunnel::device::code(raw), Kind::Station, String::new())
+            }
+            Role::Client => {
+                if let (Some(share), Some(station)) = (&hello.share_code, &hello.station)
+                    && self.codes.lock().unwrap().lookup(share, Instant::now()).as_ref() == Some(station)
+                {
+                    return Ok(());
+                }
+                let token = hello.token.as_deref().unwrap_or_default();
+                let proof = hello.device.as_ref().ok_or_else(|| pending(""))?;
+                // Signée pour le nom du relais, ou pour celui que l'app a joint (un autre nom du même relais).
+                let code = kybernow_tunnel::device::verify_hello(proof, &self.cfg.domain, token)
+                    .or_else(|| sni.and_then(|s| kybernow_tunnel::device::verify_hello(proof, s, token)))
+                    .ok_or_else(|| pending(""))?;
+                (code, Kind::App, proof.name.clone())
+            }
+        };
+        let version = hello.version.clone().unwrap_or_default();
+        let ip_text = ip.to_canonical().to_string();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default();
+        let c = code.clone();
+        let decided = tokio::task::spawn_blocking(move || {
+            approvals.arrive(&Arrival { code: &c, kind, name: &name, version: &version, ip: &ip_text }, now)
+        })
+        .await;
+        match decided {
+            Ok(Ok((Status::Accepted, _))) => Ok(()),
+            Ok(Ok((Status::Denied, _))) => Err((ErrorCode::ApprovalDenied, code)),
+            Ok(Ok((Status::Pending, new))) => {
+                if new {
+                    tracing::info!(appareil = %code, sorte = kind.as_str(), "appareil en attente de l'accord du gestionnaire (kybernow-relay appareils accepter {code})");
+                }
+                Err(pending(&code))
+            }
+            Ok(Err(e)) => {
+                tracing::warn!("base des appareils : {e:#}");
+                Err(pending(&code))
+            }
+            Err(_) => Err(pending(&code)),
         }
     }
 

@@ -2,7 +2,7 @@
 
 [English](relais-prive-et-sso.en.md) · Français
 
-Cadrage. État : **validé par l'auteur le 02/12/2026** ; parties 1 et 2 codées le 02/12/2026 (relais : `src/accounts/sso.rs`, `web/sso_pages.rs`, migration 12), partie 3 à venir ; d'après le retour d'un hôtelier qui héberge son relais (postes de réception partagés, habitué à Parsec). Les règles d'interface passeront dans [link-ui.md](link-ui.md) une fois validées ; les comptes restent décrits dans [comptes.md](comptes.md).
+Cadrage. État : **validé par l'auteur le 02/12/2026** ; parties 1 et 2 codées le 02/12/2026 (relais : `src/accounts/sso.rs`, `web/sso_pages.rs`, migration 12) ; partie 3 : relais, tunnel et Admin codés le 02/12/2026 (`tunnel/src/device.rs`, `src/approval.rs`, `src/gestion.rs`), cœur et apps à suivre ; d'après le retour d'un hôtelier qui héberge son relais (postes de réception partagés, habitué à Parsec). Les règles d'interface passeront dans [link-ui.md](link-ui.md) une fois validées ; les comptes restent décrits dans [comptes.md](comptes.md).
 
 ## Décisions de l'auteur (02/12/2026)
 
@@ -63,7 +63,7 @@ Un relais, avec ou sans comptes, peut demander que chaque nouvel appareil soit a
 - **Le contrôle** : à l'arrivée d'une app ou d'une Station inconnue ou en attente, le relais refuse avec un refus nouveau, `approval_pending` (ou `approval_denied`), et note la demande : code, nom, type (app ou Station), version, adresse IP, date. Les invités d'un partage (code ou lien, navigateur compris) passent : c'est l'hôte, déjà accepté, qui les fait entrer.
 - **Le gestionnaire** :
   - en ligne de commande : `kybernow-relay appareils` (`liste`, `accepter <code>`, `refuser <code>`, `retirer <code>`) ;
-  - sur une page du relais, `/gestion` : les demandes en attente, les appareils acceptés, refusés ; protégée par le mot de passe du gestionnaire (`secrets/gestion`, Argon2), ou, avec les comptes, réservée aux comptes listés dans `managers`. Avec SMTP, un e-mail à chaque nouvelle demande.
+  - sur une page du relais, `/gestion` : les demandes en attente, les appareils acceptés, refusés ; protégée par le mot de passe du gestionnaire (`config/gestion`, comparé en temps constant, 10 essais par quart d'heure), ou, avec les comptes, réservée aux comptes listés dans `managers`. Le journal du relais note chaque nouvelle demande, avec la commande à taper (pas d'e-mail pour l'instant).
   - Les décisions sont gardées dans `data/appareils.db` (SQLite, même sauvegarde que les comptes).
 - **Dans les apps** :
   - à la connexion par ce relais : « {relais} attend l'accord de son gestionnaire pour cet appareil. Code de l'appareil : {code}. », avec « Réessayer » ; refusé : « Le gestionnaire de {relais} a refusé cet appareil. » ;

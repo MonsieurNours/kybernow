@@ -185,7 +185,7 @@ async fn handle(hub: Arc<Hub>, mut tcp: TcpStream, peer: SocketAddr, ip: IpAddr,
         hub.metrics.handshake("kn-tcp/1", "ok");
         let spki = tls.get_ref().1.peer_certificates().and_then(|c| id::spki_of_cert(c.first()?));
         let conn = Conn::Yamux(YamuxHandle::start(tls.compat(), yamux::Mode::Server, peer));
-        hub.serve_ctl(conn, spki, ip).await;
+        hub.serve_ctl(conn, spki, ip, hello.sni.clone()).await;
         return;
     }
     let Some(site) = site else {

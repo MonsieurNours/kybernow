@@ -208,6 +208,16 @@ async fn relay_page(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<B
     if req.uri().path() == "/v1/journal" || req.uri().path().starts_with("/v1/journal/") {
         return journal_api(hub, req, ip).await;
     }
+    if let Some(approvals) = hub.approvals.get()
+        && (req.uri().path() == "/v1/appareils" || req.uri().path().starts_with("/v1/appareils/"))
+    {
+        return devices_api(hub, approvals.clone(), req, ip).await;
+    }
+    if let Some(approvals) = hub.approvals.get()
+        && (req.uri().path() == "/gestion" || req.uri().path().starts_with("/gestion/"))
+    {
+        return gestion_page(hub, approvals.clone(), req, ip, lang).await;
+    }
     if req.method() != hyper::Method::GET && req.method() != hyper::Method::HEAD {
         return html(StatusCode::METHOD_NOT_ALLOWED, pages::not_found(lang));
     }
@@ -218,7 +228,7 @@ async fn relay_page(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<B
         // (docs/relais-prive-et-sso.md, 1).
         "/v1/health" => json(
             StatusCode::OK,
-            serde_json::json!({ "ok": true, "version": VERSION, "accounts": hub.accounts.is_some(), "approval": false,
+            serde_json::json!({ "ok": true, "version": VERSION, "accounts": hub.accounts.is_some(), "approval": hub.approvals.get().is_some(),
                 "sso": hub.accounts.as_ref().map(|a| a.sso.names()).unwrap_or_default() }),
         ),
         // Avec les comptes, les textes juridiques du service (brouillons, lot 1b) ; sinon la page de toujours.
@@ -423,6 +433,111 @@ async fn device_api(accounts: Arc<Accounts>, req: Request<Incoming>, ip: IpAddr)
 /// `/v1/journal…` (docs/relais.md, « Dépôt d'un journal ») : le dépôt, l'envoi au téléphone
 /// (une fois), l'état et le retrait vus par l'appareil (`x-kn-owner`). Ni identifiant ni jeton
 /// dans les journaux du relais.
+/// `/gestion` : la page du gestionnaire des appareils (`crate::gestion`), hors de l'exécuteur.
+async fn gestion_page(hub: &Hub, approvals: Arc<crate::approval::Approvals>, req: Request<Incoming>, ip: IpAddr, lang: Lang) -> Response<Body> {
+    let post = req.method() == hyper::Method::POST;
+    if !post && req.method() != hyper::Method::GET && req.method() != hyper::Method::HEAD {
+        return html(StatusCode::METHOD_NOT_ALLOWED, pages::not_found(lang));
+    }
+    let cross = cross_site(req.headers());
+    let cookies: Vec<(String, String)> =
+        req.headers().get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(account_web::parse_cookies).collect();
+    let path = req.uri().path().to_string();
+    let form = if post {
+        match tokio::time::timeout(BODY_TIMEOUT, http_body_util::Limited::new(req.into_body(), MAX_FORM_BYTES).collect()).await {
+            Ok(Ok(body)) => account_web::parse_pairs(&String::from_utf8_lossy(&body.to_bytes())),
+            _ => return html(StatusCode::BAD_REQUEST, pages::not_found(lang)),
+        }
+    } else {
+        Vec::new()
+    };
+    let cfg = hub.cfg.clone();
+    let accounts = hub.accounts.clone();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default();
+    let reply = tokio::task::spawn_blocking(move || {
+        let r = crate::gestion::Request { post, path: &path, form: &form, cookies: &cookies, ip, lang, cross_site: cross, now };
+        crate::gestion::Gestion::global().handle(&r, &cfg.access, &approvals, accounts.as_deref())
+    })
+    .await;
+    let Ok(reply) = reply else { return html(StatusCode::INTERNAL_SERVER_ERROR, pages::not_answering(lang)) };
+    let mut r = match (reply.location, reply.html) {
+        (Some(to), _) => {
+            let mut r = Response::new(full(Bytes::new()));
+            *r.status_mut() = StatusCode::SEE_OTHER;
+            if let Ok(v) = HeaderValue::from_str(&to) {
+                r.headers_mut().insert(header::LOCATION, v);
+            }
+            r
+        }
+        (None, page) => html(StatusCode::from_u16(reply.status).unwrap_or(StatusCode::OK), page.unwrap_or_default()),
+    };
+    for c in reply.cookies {
+        if let Ok(v) = HeaderValue::from_str(&c) {
+            r.headers_mut().append(header::SET_COOKIE, v);
+        }
+    }
+    with_hsts(r)
+}
+
+/// « Demander l'accès » (docs/relais-prive-et-sso.md, 3) : `POST /v1/appareils`
+/// `{"at": <heure Unix>, "proof": {key, sig, name}}` note l'appareil en attente
+/// et rend `{"code", "status"}` ; `GET /v1/appareils/<code>` rend son `status`
+/// (`pending`, `accepted`, `denied`). Un relais sans appareils approuvés n'a
+/// pas ces routes.
+async fn devices_api(hub: &Hub, approvals: Arc<crate::approval::Approvals>, req: Request<Incoming>, ip: IpAddr) -> Response<Body> {
+    use crate::approval::{Arrival, Kind};
+    if let Err(wait) = hub.check_lookup_limit(ip) {
+        return json(StatusCode::TOO_MANY_REQUESTS, serde_json::json!({ "error": "too_many", "retry_after": wait.as_secs().max(1) }));
+    }
+    let bad = || json(StatusCode::BAD_REQUEST, serde_json::json!({ "error": "bad_request" }));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default();
+    let path = req.uri().path().to_string();
+    if let Some(code) = path.strip_prefix("/v1/appareils/") {
+        let Some(code) = kybernow_tunnel::device::normalize_code(code) else { return bad() };
+        return match tokio::task::spawn_blocking(move || approvals.status(&code)).await {
+            Ok(Ok(Some(s))) => json(StatusCode::OK, serde_json::json!({ "status": s.as_str() })),
+            Ok(Ok(None)) => json(StatusCode::NOT_FOUND, serde_json::json!({ "error": "unknown_device" })),
+            _ => json(StatusCode::SERVICE_UNAVAILABLE, serde_json::json!({ "error": "unavailable" })),
+        };
+    }
+    if req.method() != hyper::Method::POST {
+        return json(StatusCode::METHOD_NOT_ALLOWED, serde_json::json!({ "error": "method_not_allowed" }));
+    }
+    // Le nom par lequel l'app a joint le relais (sans le port).
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .map(|h| h.rsplit_once(':').filter(|(_, p)| p.bytes().all(|b| b.is_ascii_digit())).map_or(h, |(h, _)| h).to_string());
+    let body = match tokio::time::timeout(BODY_TIMEOUT, http_body_util::Limited::new(req.into_body(), 4096).collect()).await {
+        Ok(Ok(b)) => b.to_bytes(),
+        _ => return bad(),
+    };
+    #[derive(serde::Deserialize)]
+    struct Ask {
+        at: i64,
+        proof: kybernow_tunnel::device::DeviceProof,
+    }
+    let Ok(ask) = serde_json::from_slice::<Ask>(&body) else { return bad() };
+    let verified = kybernow_tunnel::device::verify_request(&ask.proof, &hub.cfg.domain, ask.at, now)
+        .or_else(|| host.as_deref().and_then(|h| kybernow_tunnel::device::verify_request(&ask.proof, h, ask.at, now)));
+    let Some(code) = verified else {
+        return json(StatusCode::FORBIDDEN, serde_json::json!({ "error": "bad_proof" }));
+    };
+    let name = kybernow_tunnel::device::clean_name(&ask.proof.name);
+    let ip_text = ip.to_canonical().to_string();
+    let c = code.clone();
+    match tokio::task::spawn_blocking(move || approvals.arrive(&Arrival { code: &c, kind: Kind::App, name: &name, version: "", ip: &ip_text }, now)).await {
+        Ok(Ok((status, new))) => {
+            if new {
+                tracing::info!(appareil = %code, "demande d'accès d'une app (kybernow-relay appareils accepter {code})");
+            }
+            json(StatusCode::OK, serde_json::json!({ "code": code, "status": status.as_str() }))
+        }
+        _ => json(StatusCode::SERVICE_UNAVAILABLE, serde_json::json!({ "error": "unavailable" })),
+    }
+}
+
 async fn journal_api(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<Body> {
     let gone = || json(StatusCode::NOT_FOUND, serde_json::json!({ "error": "gone" }));
     let not_allowed = || json(StatusCode::METHOD_NOT_ALLOWED, serde_json::json!({ "error": "method_not_allowed" }));

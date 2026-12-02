@@ -259,6 +259,8 @@
   "relay": {
     "badServer": "Unreadable relay address: {server}",
     "refused": "refused by the relay",
+    "approvalPending": "waiting for the manager's approval, code {code}",
+    "approvalDenied": "refused by the manager, code {code}",
     "forbidden": "Not available away from home.",
     "accessOff": "Access away from home is turned off in Admin.",
     "locked": "Access away from home blocked for 10 min after too many attempts."

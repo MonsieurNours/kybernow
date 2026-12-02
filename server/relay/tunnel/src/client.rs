@@ -57,11 +57,13 @@ pub struct ClientConfig {
     pub force_tcp: bool,
     /// Version de l'app, pour les journaux du relais.
     pub version: Option<String>,
+    /// Invitée d'un partage : le code qui l'a fait entrer (relais à appareils approuvés).
+    pub share_code: Option<String>,
 }
 
 impl ClientConfig {
     pub fn new(relay: RelayAddr, station: impl Into<String>) -> Self {
-        ClientConfig { relay, station: station.into(), roots: None, force_tcp: false, version: None }
+        ClientConfig { relay, station: station.into(), roots: None, force_tcp: false, version: None, share_code: None }
     }
 }
 
@@ -572,6 +574,7 @@ async fn ask_presence(live: &Live, stations: &[String]) -> Result<Vec<bool>, Tun
 
 /// Demande au relais quelles Stations sont connectées, sans tunnel (accueil).
 pub async fn presence(relay: &RelayAddr, roots: Option<Arc<RootCertStore>>, stations: &[String]) -> Result<Vec<bool>, TunnelError> {
+    let token = id::new_token();
     let cfg = DialConfig {
         relay: relay.clone(),
         roots,
@@ -581,7 +584,8 @@ pub async fn presence(relay: &RelayAddr, roots: Option<Arc<RootCertStore>>, stat
             v: crate::PROTOCOL_VERSION,
             role: Role::Client,
             station: None,
-            token: Some(id::new_token()),
+            device: crate::device::local_hello(&relay.host, &token),
+            token: Some(token),
             admin_fp: None,
             sig: None,
             codes: vec![],
@@ -590,6 +594,7 @@ pub async fn presence(relay: &RelayAddr, roots: Option<Arc<RootCertStore>>, stat
             remote_admin: false,
             browser_tls: false,
             tls_ready: false,
+            share_code: None,
         },
         with_media: false,
         force_tcp: false,
@@ -635,6 +640,8 @@ async fn run(shared: Arc<Shared>, first: oneshot::Sender<Result<(), TunnelError>
                 remote_admin: false,
                 browser_tls: false,
                 tls_ready: false,
+                device: crate::device::local_hello(&shared.cfg.relay.host, &shared.token),
+                share_code: shared.cfg.share_code.clone(),
             },
             with_media: true,
             force_tcp: shared.cfg.force_tcp,

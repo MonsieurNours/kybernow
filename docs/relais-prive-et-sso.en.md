@@ -2,7 +2,7 @@
 
 English · [Français](relais-prive-et-sso.md)
 
-Scoping. Status: **validated by the author on 02/12/2026**; parts 1 and 2 coded on 02/12/2026 (relay: `src/accounts/sso.rs`, `web/sso_pages.rs`, migration 12), part 3 to come; after feedback from a hotel owner who hosts his own relay (shared reception computers, used to Parsec). Interface rules will move to [link-ui.en.md](link-ui.en.md) once validated; accounts stay described in [comptes.en.md](comptes.en.md).
+Scoping. Status: **validated by the author on 02/12/2026**; parts 1 and 2 coded on 02/12/2026 (relay: `src/accounts/sso.rs`, `web/sso_pages.rs`, migration 12); part 3: relay, tunnel and Admin coded on 02/12/2026 (`tunnel/src/device.rs`, `src/approval.rs`, `src/gestion.rs`), core and apps to follow; after feedback from a hotel owner who hosts his own relay (shared reception computers, used to Parsec). Interface rules will move to [link-ui.en.md](link-ui.en.md) once validated; accounts stay described in [comptes.en.md](comptes.en.md).
 
 ## The author's decisions (02/12/2026)
 
@@ -63,7 +63,7 @@ A relay, with or without accounts, can require each new device to be accepted by
 - **The check**: when an unknown or pending app or Station arrives, the relay refuses with a new refusal, `approval_pending` (or `approval_denied`), and records the request: code, name, kind (app or Station), version, IP address, date. Share guests (code or link, browser included) get through: the host, already accepted, lets them in.
 - **The manager**:
   - on the command line: `kybernow-relay appareils` (`liste`, `accepter <code>`, `refuser <code>`, `retirer <code>`);
-  - on a relay page, `/gestion`: pending requests, accepted and refused devices; protected by the manager's password (`secrets/gestion`, Argon2), or, with accounts, limited to the accounts listed in `managers`. With SMTP, an e-mail for each new request.
+  - on a relay page, `/gestion`: pending requests, accepted and refused devices; protected by the manager's password (`config/gestion`, compared in constant time, 10 attempts per quarter of an hour), or, with accounts, limited to the accounts listed in `managers`. The relay's log records each new request, with the command to type (no e-mail for now).
   - Decisions are kept in `data/appareils.db` (SQLite, same backup as accounts).
 - **In the apps**:
   - when connecting through this relay: “{relay} is waiting for its manager's approval for this device. Device code: {code}.”, with “Try again”; refused: “{relay}'s manager refused this device.”;
