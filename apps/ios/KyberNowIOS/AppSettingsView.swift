@@ -143,10 +143,12 @@ private struct AppSettingsContent: View {
         if accounts.accounts.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text(AccountText.none).font(Theme.sans(15, .semibold)).foregroundStyle(Theme.text)
-                Button { accounts.signIn() } label: {
+                // Sur le dernier relais : « Se connecter à {relais} », comme l'accueil
+                // (relais-prive-et-sso.md, 5) ; « Ajouter un compte » garde le choix du relais.
+                Button { accounts.signInMain() } label: {
                     HStack(spacing: 10) {
                         if accounts.signingIn { HomeSpinner(size: 14).frame(width: 16, height: 16) }
-                        Text(accounts.signingIn ? AccountText.signingIn : AccountText.signIn)
+                        Text(accounts.signingIn ? AccountText.signingIn : accounts.signInTitle).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .frame(maxWidth: .infinity)
                 }

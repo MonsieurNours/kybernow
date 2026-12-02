@@ -157,7 +157,7 @@ struct HomeView: View {
         // « Hors de chez vous ? » (Welcome.swift) : sans navigateur, « Connecter un compte » ouvre le code.
         .alert(WelcomeText.awayTitle, isPresented: Binding(get: { app.welcome.away != nil }, set: { if !$0 { app.welcome.away = nil } }),
                presenting: app.welcome.away) { _ in
-            Button(WelcomeText.connect) { app.showAccountCode(from: .home) }
+            Button(accounts.signInTitle) { app.showMainAccountCode(from: .home) }
             Button(WelcomeText.notNow, role: .cancel) {}
         } message: { host in
             Text(WelcomeText.awayText(host.name))
@@ -182,8 +182,8 @@ struct HomeView: View {
                 .font(Theme.sans(21)).foregroundStyle(Theme.text2)
                 .lineLimit(2).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button { app.showAccountCode(from: .home) } label: {
-                Text(WelcomeText.connect).padding(.horizontal, 8).lineLimit(1)
+            Button { app.showMainAccountCode(from: .home) } label: {
+                Text(accounts.signInTitle).padding(.horizontal, 8).lineLimit(1).minimumScaleFactor(0.7)
             }
             .buttonStyle(PrimaryButton(height: 60, fontSize: 22))
             .focused($focus, equals: .pairedConnect)
@@ -263,10 +263,10 @@ struct HomeView: View {
             // Sans compte : « Connecter un compte » (le code et son QR code) ;
             // avec un compte : son nom et son menu (docs/link-ui.md, « Bouton du compte »).
             if accounts.accounts.isEmpty {
-                Button { app.showAccountCode(from: .home) } label: {
+                Button { app.showMainAccountCode(from: .home) } label: {
                     HStack(spacing: 12) {
                         Icon("user", size: 28).foregroundStyle(Theme.accent)
-                        Text(WelcomeText.connect).font(Theme.sans(22, .medium)).lineLimit(1)
+                        Text(accounts.signInTitle).font(Theme.sans(22, .medium)).lineLimit(1)
                     }
                     .padding(.leading, 20).padding(.trailing, 24)
                     .frame(height: 60)
@@ -486,9 +486,10 @@ struct HomeView: View {
                     .frame(width: 900, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 14) {
-                    Button { app.showAccountCode(from: .home) } label: {
+                    // Sans compte, sur le dernier relais : « Se connecter à {relais} », son code directement.
+                    Button { app.showMainAccountCode(from: .home) } label: {
                         HStack(spacing: 16) {
-                            Text(AccountText.signIn)
+                            Text(accounts.signInTitle).lineLimit(1).minimumScaleFactor(0.7)
                             Icon("arrow-right", size: 28, bold: true)
                         }
                     }
@@ -908,7 +909,7 @@ struct HomeView: View {
                 // Sans compte, en dernier, s'il reste une place : la carte du compte.
                 let used = ownCards + (computerFound == nil ? 0 : 1) + (playstation.newcomers.first != nil && ownCards + (computerFound == nil ? 0 : 1) < 4 ? 1 : 0) + 2
                 if host != nil, used < 6, app.welcome.cardVisible {
-                    TVAccountCard(welcome: app.welcome, width: Self.cardWidth) { app.showAccountCode(from: .home) }
+                    TVAccountCard(welcome: app.welcome, width: Self.cardWidth) { app.showMainAccountCode(from: .home) }
                         .focused($focus, equals: .accountCard)
                 }
                 Spacer(minLength: 0)

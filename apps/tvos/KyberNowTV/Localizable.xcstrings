@@ -9345,6 +9345,22 @@
         }
       }
     },
+    "Se connecter à %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se connecter à %@"
+          }
+        }
+      }
+    },
     "Se connecter à PlayStation Network" : {
       "localizations" : {
         "en" : {

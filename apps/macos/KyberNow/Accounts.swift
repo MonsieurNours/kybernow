@@ -61,6 +61,10 @@ enum AccountText {
     }
     /// « Connecter un compte » : jamais « Se connecter » seul, qui veut dire un ordinateur.
     static var signIn: String { String(localized: "Connecter un compte") }
+    /// « Connecter un compte » sur le dernier relais, sans compte, quand ce
+    /// n'est pas share.kybernow.app ({relais} : tel que tapé, port compris ;
+    /// docs/relais-prive-et-sso.md, 5).
+    static func signInTo(_ relay: String) -> String { String(localized: "Se connecter à \(relay)") }
     /// Le titre de l'écran du code (téléviseurs).
     static var codeTitle: String { String(localized: "Connecter un compte KyberNow") }
     /// Aide sous le bouton : la fenêtre du système (iPhone, iPad, Mac).
@@ -257,6 +261,11 @@ final class AccountStore: ObservableObject {
             if syncSettings { Task { await refreshAll(force: true) } }
         }
     }
+    /// Le relais du dernier compte connecté, sous sa forme normale
+    /// (docs/relais-prive-et-sso.md, 5 « Dernier relais ») : noté à chaque
+    /// connexion réussie, quel que soit le relais ; gardé dans les préférences
+    /// de cet appareil seulement (jamais dans iCloud ; l'adresse seule).
+    @Published private(set) var lastRelay: String?
     /// Un avis bref (« Connecté à {compte}. », un refus du cœur) : l'app le montre.
     var onNotice: ((String) -> Void)?
 
@@ -284,6 +293,7 @@ final class AccountStore: ObservableObject {
     private static let syncedKey = "accountSyncedSettings"
     private static let appliedKey = "accountSyncedApplied"
     private static let pendingKey = "accountSyncedPending"
+    private static let lastRelayKey = "accountLastRelay"
 
     // Réglages synchronisés, par compte (`KyberAccount.key`) puis par Station.
     /// La dernière liste lue du relais (ou rendue par un envoi).
@@ -305,6 +315,7 @@ final class AccountStore: ObservableObject {
         // Démonstration : ni Trousseau ni relais.
         guard !hosts.demo else { return }
         load()
+        lastRelay = defaults.string(forKey: Self.lastRelayKey).flatMap { $0.isEmpty ? nil : $0 }
         sync()
         // Un ordinateur appairé, ajouté, retiré ou dont l'empreinte change : l'accueil est refait.
         hosts.$hosts
@@ -328,6 +339,27 @@ final class AccountStore: ObservableObject {
 
     /// Des comptes sur plusieurs relais : « Compte · {relais} ».
     var severalRelays: Bool { Set(accounts.map(\.relay)).count > 1 }
+
+    // MARK: Dernier relais (docs/relais-prive-et-sso.md, 5)
+
+    /// Le dernier relais à proposer, tel qu'on le montre (port compris, sans
+    /// empreinte) : sans compte connecté, et seulement quand ce n'est pas
+    /// share.kybernow.app ; nil sinon (« Connecter un compte » de toujours).
+    var lastRelayOffer: String? {
+        guard accounts.isEmpty, !hosts.demo, let relay = lastRelay else { return nil }
+        let label = relay.split(separator: "#", maxSplits: 1).first.map(String.init) ?? relay
+        guard !label.isEmpty, label.lowercased() != Accounts.defaultRelay.lowercased() else { return nil }
+        return label
+    }
+
+    /// Le bouton principal sans compte : « Se connecter à {relais} » sur le
+    /// dernier relais, sinon « Connecter un compte ».
+    var signInTitle: String { lastRelayOffer.map(AccountText.signInTo) ?? AccountText.signIn }
+
+    /// Le relais où mène ce bouton : le dernier relais proposé, sinon vide
+    /// (share.kybernow.app). Le choix du relais (« Ajouter un compte »,
+    /// « Un autre relais… ») reste dans les réglages de l'app.
+    var signInRelay: String { lastRelayOffer == nil ? "" : lastRelay ?? "" }
 
     func account(_ key: String) -> KyberAccount? {
         accounts.first { $0.key == key }
@@ -386,6 +418,11 @@ final class AccountStore: ObservableObject {
             accounts.append(account)
         }
         saveKeys()
+        // Dernier relais : celui-ci, quel qu'il soit (share.kybernow.app remet « Connecter un compte »).
+        if !account.relay.isEmpty {
+            lastRelay = account.relay
+            defaults.set(account.relay, forKey: Self.lastRelayKey)
+        }
         KyberLog.app.notice("comptes : connecté sur \(account.relayLabel, privacy: .public)")
         onNotice?(AccountText.signedIn(account.displayName))
         Task { await refresh(account) }
@@ -822,6 +859,13 @@ final class AccountStore: ObservableObject {
             guard let callback else { return }
             self.finish(request, callback: callback)
         }
+    }
+
+    /// Le bouton principal sans compte (accueil, bouton du compte, accueil
+    /// du premier lancement) : la connexion directe sur le dernier relais
+    /// (« Se connecter à {relais} »), sinon sur share.kybernow.app.
+    func signInMain() {
+        signIn(relay: signInRelay)
     }
 
     /// Une connexion est en cours (fenêtre du système ouverte, ou retour en échange).

@@ -563,10 +563,11 @@ private struct Welcome: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .modifier(Rise(arrived: arrived, delay: 0.35))
             VStack(alignment: .leading, spacing: 10) {
-                Button { app.accounts.signIn() } label: {
+                // Sans compte, sur le dernier relais : « Se connecter à {relais} », directement (relais-prive-et-sso.md, 5).
+                Button { app.accounts.signInMain() } label: {
                     HStack(spacing: 12) {
                         if signingIn { ProgressView().controlSize(.small) } else { Icon("user", size: 18, bold: true) }
-                        Text(signingIn ? AccountText.signingIn : AccountText.signIn)
+                        Text(signingIn ? AccountText.signingIn : app.accounts.signInTitle).lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }
                 .buttonStyle(PrimaryButton(height: 56))

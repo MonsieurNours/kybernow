@@ -152,7 +152,7 @@ struct WelcomeCover: View {
             }
             .padding(.vertical, 6)
             VStack(alignment: wide ? .leading : .center, spacing: 10) {
-                primary(accounts.signingIn ? AccountText.signingIn : WelcomeText.connect, busy: accounts.signingIn) { welcome.connect() }
+                primary(accounts.signingIn ? AccountText.signingIn : welcome.connectTitle, busy: accounts.signingIn) { welcome.connect() }
                 secondary(WelcomeText.create) { welcome.createAccount() }
                 Button(WelcomeText.withoutAccount) { welcome.next() }
                     .font(Theme.sans(15)).foregroundStyle(Theme.accent)
@@ -239,22 +239,22 @@ struct AccountTopButton: View {
     var body: some View {
         if accounts.accounts.isEmpty {
             if wide {
-                Button { accounts.signIn() } label: {
+                Button { accounts.signInMain() } label: {
                     HStack(spacing: 10) {
                         if accounts.signingIn { HomeSpinner(size: 18) } else { Icon("user", size: 18) }
-                        Text(WelcomeText.connect).lineLimit(1)
+                        Text(accounts.signInTitle).lineLimit(1)
                     }
                 }
                 .buttonStyle(HomePillStyle())
                 .fixedSize()
                 .disabled(accounts.signingIn)
             } else {
-                Button { accounts.signIn() } label: {
+                Button { accounts.signInMain() } label: {
                     if accounts.signingIn { HomeSpinner(size: 18) } else { Icon("user", size: 20) }
                 }
                 .buttonStyle(HomeCircleStyle())
                 .disabled(accounts.signingIn)
-                .accessibilityLabel(Text(WelcomeText.connect))
+                .accessibilityLabel(Text(accounts.signInTitle))
             }
         } else {
             accountMenu
@@ -346,7 +346,7 @@ struct HomeAccountCard: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Button { accounts.signIn() } label: { Text(WelcomeText.connect).lineLimit(1).padding(.horizontal, 12) }
+                Button { accounts.signInMain() } label: { Text(accounts.signInTitle).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 12) }
                     .buttonStyle(HomeCTAStyle(online: true, height: 34, fontSize: wide ? 14 : 13))
                     .fixedSize()
                     .disabled(accounts.signingIn)
@@ -398,7 +398,7 @@ struct PairedBannerCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 10) {
-                Button { accounts.signIn() } label: { Text(WelcomeText.connect).lineLimit(1).padding(.horizontal, 18) }
+                Button { accounts.signInMain() } label: { Text(accounts.signInTitle).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 18) }
                     .buttonStyle(HomeCTAStyle(online: true, height: 40, fontSize: 15))
                     .disabled(accounts.signingIn)
                 Button { withAnimation(Theme.easeOut) { welcome.dismissPairedBanner() } } label: { Text(WelcomeText.later).lineLimit(1) }
@@ -432,7 +432,7 @@ struct WelcomePresenter: ViewModifier {
             .animation(Theme.join, value: welcome.showing)
             .alert(WelcomeText.awayTitle, isPresented: Binding(get: { welcome.away != nil }, set: { if !$0 { welcome.away = nil } }),
                    presenting: welcome.away) { _ in
-                Button(WelcomeText.connect) { welcome.connect() }
+                Button(welcome.connectTitle) { welcome.connect() }
                 Button(WelcomeText.create) { welcome.createAccount() }
                 Button(WelcomeText.notNow, role: .cancel) {}
             } message: { host in

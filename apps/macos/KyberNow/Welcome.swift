@@ -184,13 +184,18 @@ final class WelcomeStore: ObservableObject {
 
     // MARK: Le compte
 
-    /// Le relais montré dans l'aide de l'écran 2.
-    var relayLabel: String { Accounts.defaultRelay }
+    /// Le relais montré dans l'aide de l'écran 2 : le dernier relais s'il
+    /// est proposé (docs/relais-prive-et-sso.md, 5), sinon share.kybernow.app.
+    var relayLabel: String { accounts.lastRelayOffer ?? Accounts.defaultRelay }
+
+    /// « Connecter un compte », ou « Se connecter à {relais} » sur le dernier relais.
+    var connectTitle: String { accounts.signInTitle }
 
     #if os(iOS) || os(macOS)
-    /// « Connecter un compte » : la connexion de toujours (fenêtre du système).
+    /// « Connecter un compte » : la connexion de toujours (fenêtre du
+    /// système), directement sur le dernier relais s'il est proposé.
     func connect() {
-        accounts.signIn()
+        accounts.signInMain()
     }
 
     /// « Créer un compte » : la page d'inscription du relais dans le navigateur, puis l'avis.

@@ -339,10 +339,12 @@ struct AccountsView: View {
                 }
                 // Réglages synchronisés : seulement avec un compte connecté.
                 if !accounts.accounts.isEmpty { syncRow }
-                Button { app.showAccountCode(from: .accounts) } label: {
+                // Sans compte, sur le dernier relais : « Se connecter à {relais} », comme
+                // l'accueil (relais-prive-et-sso.md, 5) ; « Un autre relais… » reste sur l'écran du code.
+                Button { app.showMainAccountCode(from: .accounts) } label: {
                     HStack(spacing: 14) {
                         Icon("plus", size: 26, bold: true)
-                        Text(accounts.accounts.isEmpty ? AccountText.signIn : AccountText.add)
+                        Text(accounts.accounts.isEmpty ? accounts.signInTitle : AccountText.add).lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }
                 .buttonStyle(PrimaryButton(height: 72, fontSize: 24))

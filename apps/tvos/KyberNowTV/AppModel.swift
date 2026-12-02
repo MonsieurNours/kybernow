@@ -342,6 +342,14 @@ final class AppModel: ObservableObject {
         screen = .accountCode(relay)
     }
 
+    /// Le bouton principal sans compte (accueil, bouton du compte, carte et
+    /// bandeau du compte) : le code sur le dernier relais s'il est proposé
+    /// (« Se connecter à {relais} », docs/relais-prive-et-sso.md, 5), sinon
+    /// sur share.kybernow.app. « Un autre relais… » reste sur l'écran du code.
+    func showMainAccountCode(from: Screen) {
+        showAccountCode(relay: accounts.signInRelay, from: from)
+    }
+
     /// Réglages de l'app › « Comptes » ; `managing` : le QR code de la page
     /// de ce compte, déjà ouvert (« Gérer le compte » du bouton du compte).
     func showAccounts(from: Screen = .appSettings, managing: String? = nil) {

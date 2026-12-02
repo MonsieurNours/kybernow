@@ -669,11 +669,13 @@ struct HomeScreen: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
             // Comptes KyberNow : la page du relais s'ouvre dans la fenêtre du
-            // système ; pendant l'échange, « Connexion au compte… ».
+            // système ; pendant l'échange, « Connexion au compte… ». Sans compte,
+            // sur le dernier relais : « Se connecter à {relais} », directement
+            // (docs/relais-prive-et-sso.md, 5).
             let signingIn = app.accounts.signingIn
-            Button { app.accounts.signIn() } label: {
+            Button { app.accounts.signInMain() } label: {
                 HStack(spacing: 12) {
-                    Text(signingIn ? AccountText.signingIn : AccountText.signIn)
+                    Text(signingIn ? AccountText.signingIn : app.accounts.signInTitle)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     if !wide { Spacer(minLength: 0) }

@@ -171,7 +171,7 @@ private struct WelcomeScreens: View {
                 Button { welcome.connect() } label: {
                     HStack(spacing: 14) {
                         if signingIn { ProgressView().controlSize(.small) }
-                        Text(signingIn ? AccountText.signingIn : WelcomeText.connect).lineLimit(1)
+                        Text(signingIn ? AccountText.signingIn : welcome.connectTitle).lineLimit(1)
                         if !signingIn { Icon("arrow-right", size: 18, bold: true) }
                     }
                 }
@@ -314,10 +314,10 @@ struct AccountHeaderButton: View {
 
     var body: some View {
         if accounts.accounts.isEmpty {
-            Button { accounts.signIn() } label: {
+            Button { accounts.signInMain() } label: {
                 HStack(spacing: 8) {
                     if accounts.signingIn { ProgressView().controlSize(.small) } else { Icon("user", size: 16) }
-                    Text(WelcomeText.connect).lineLimit(1)
+                    Text(accounts.signInTitle).lineLimit(1)
                 }
             }
             .buttonStyle(PrimaryButton(height: 32, lit: accounts.signingIn))
@@ -384,7 +384,7 @@ struct AccountShelfCard: View {
             .padding(.trailing, 26)
             Spacer(minLength: 0)
             HStack(spacing: 10) {
-                Button { accounts.signIn() } label: { Text(WelcomeText.connect).lineLimit(1) }
+                Button { accounts.signInMain() } label: { Text(accounts.signInTitle).lineLimit(1).minimumScaleFactor(0.7) }
                     .buttonStyle(PrimaryButton(height: 32, lit: accounts.signingIn))
                     .fixedSize()
                     .disabled(accounts.signingIn)
@@ -436,7 +436,7 @@ struct PairedBanner: View {
                 .font(Theme.sans(14)).foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button { accounts.signIn() } label: { Text(WelcomeText.connect).lineLimit(1) }
+            Button { accounts.signInMain() } label: { Text(accounts.signInTitle).lineLimit(1).minimumScaleFactor(0.7) }
                 .buttonStyle(PrimaryButton(height: 36, lit: accounts.signingIn))
                 .fixedSize()
                 .disabled(accounts.signingIn)
@@ -483,7 +483,7 @@ private struct AwaySheet: View {
                 Button {
                     dismiss()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { welcome.connect() }
-                } label: { Text(WelcomeText.connect).lineLimit(1) }
+                } label: { Text(welcome.connectTitle).lineLimit(1) }
                     .buttonStyle(PrimaryButton())
                     .fixedSize()
                     .keyboardShortcut(.defaultAction)

@@ -200,7 +200,8 @@ private struct WelcomeCodeCard: View {
     let demo: Bool
 
     init(accounts: AccountStore, demo: Bool) {
-        _model = StateObject(wrappedValue: AccountCodeModel(accounts: accounts))
+        // Sur le dernier relais s'il est proposé (docs/relais-prive-et-sso.md, 5).
+        _model = StateObject(wrappedValue: AccountCodeModel(accounts: accounts, relay: accounts.signInRelay))
         self.demo = demo
     }
 
@@ -211,7 +212,8 @@ private struct WelcomeCodeCard: View {
 
     var body: some View {
         VStack(spacing: 22) {
-            Text(AccountText.signIn.uppercased()).font(Theme.mono(16, .medium)).tracking(2).foregroundStyle(Theme.muted)
+            Text(model.accounts.signInTitle.uppercased()).font(Theme.mono(16, .medium)).tracking(2).foregroundStyle(Theme.muted)
+                .lineLimit(1).minimumScaleFactor(0.6)
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.text)
                 if let code, let qr = Share.qrImage(for: code.urlComplete) {
@@ -276,7 +278,7 @@ struct TVAccountCard: View {
                 Text(WelcomeText.cardTitle).font(Theme.display(23, 640)).foregroundStyle(Theme.text)
                     .lineLimit(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Text(WelcomeText.connect).font(Theme.sans(20, .semibold)).foregroundStyle(Theme.accentLight).lineLimit(1).minimumScaleFactor(0.7)
+                Text(welcome.connectTitle).font(Theme.sans(20, .semibold)).foregroundStyle(Theme.accentLight).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(20)
             .frame(width: width, height: 216, alignment: .leading)
