@@ -754,6 +754,14 @@ struct KyberNowApp: App {
                 }
                     .keyboardShortcut("s", modifiers: [.control, .option, .command])
                     .disabled(target?.isLive != true)
+                // « Raccourcis… » (docs/link-ui.md, « Raccourcis ») : la liste sur l'image ;
+                // ⌃⌥⌘/ suit la disposition du clavier dans la vue de session (StreamView).
+                Button(Shortcuts.menuTitle) {
+                    if let ps = app.playstation.keySession { return ps.toggleShortcuts() }
+                    app.sessions.commandTarget?.toggleShortcuts()
+                }
+                    .keyboardShortcut("/", modifiers: [.control, .option, .command])
+                    .disabled(target?.isLive != true && app.playstation.keySession == nil)
                 // Enregistrement (docs/link-ui.md) : l'hôte seul, face à une Station qui enregistre.
                 // Coupé dans Admin, il reste actif : ⌃⌥⌘R donne la raison en avis.
                 if let target, !target.isVisitor, let recording = target.recordingShown {

@@ -21,6 +21,8 @@ struct AppSettingsView: View {
     @State private var route = AudioRoute.current
     /// « Envoyer le journal » : le panneau du QR code, ouvert.
     @State private var journal: JournalSend?
+    /// « Voir les raccourcis » : la liste, à l'écran entier.
+    @State private var shortcuts: ShortcutSheet?
     @FocusState private var focus: Target?
 
     enum Target: Hashable { case back, row(String) }
@@ -53,6 +55,9 @@ struct AppSettingsView: View {
                     icloudRow
                     languageRow
                     padsRow
+                    // Raccourcis (docs/link-ui.md, « Raccourcis ») : la liste, et le rappel de chaque session.
+                    shortcutsRow
+                    shortcutsReminderRow
                     // « Réglage du HDR » : seulement sur un téléviseur HDR ; les valeurs sont celles du téléviseur.
                     if app.screenHDR { calibrationRow }
                     keyboardRow
@@ -78,7 +83,10 @@ struct AppSettingsView: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
         .defaultFocus($focus, .row("icloud"))
-        .onExitCommand { if journal == nil { app.screen = .home } }
+        .onExitCommand { if journal == nil, shortcuts == nil { app.screen = .home } }
+        .fullScreenCover(isPresented: Binding(get: { shortcuts != nil }, set: { if !$0 { closeShortcuts() } })) {
+            if let shortcuts { ShortcutsScreenTV(sheet: shortcuts, close: closeShortcuts) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             route = AudioRoute.current
         }
@@ -201,6 +209,44 @@ struct AppSettingsView: View {
         if waiting > 0 { text += " " + String(localized: "(\(waiting) en attente : quatre au plus sur l'ordinateur)") }
         if pads.remoteConnected { text += ", " + String(localized: "1 télécommande") }
         return text
+    }
+
+    /// « Voir les raccourcis » : toute la liste (télécommande, manette, partie PlayStation).
+    private var shortcutsRow: some View {
+        let texts = Shortcuts.texts(.settings(.appletv))
+        // En dessous, comment l'ouvrir en session : « Retour : menu et raccourcis ».
+        let how = Shortcuts.reminder(ShortcutContext(device: .appletv, session: true, backMenu: prefs.menuBack, combo: prefs.menuCombo), always: true)
+        return Button { shortcuts = Shortcuts.sheet(.settings(.appletv)) } label: {
+            HStack(spacing: 24) {
+                label(texts.see, how?.text ?? texts.entry)
+                Icon("question", size: 26).foregroundStyle(Theme.faint)
+            }
+            .padding(.horizontal, 24).padding(.vertical, 10)
+            .frame(minHeight: 88)
+        }
+        .buttonStyle(GlassButton(radius: 18, scale: 1.03, fill: Color.white.opacity(0.04)))
+        .focused($focus, equals: .row("shortcuts"))
+    }
+
+    private func closeShortcuts() {
+        shortcuts = nil
+        focus = .row("shortcuts")
+    }
+
+    /// « Rappel à chaque session » : l'avis bref de l'arrivée de la première image.
+    private var shortcutsReminderRow: some View {
+        let texts = Shortcuts.texts(.settings(.appletv))
+        return Button { prefs.shortcutsReminder.toggle() } label: {
+            HStack(spacing: 24) {
+                label(texts.reminder, texts.reminderHelp)
+                Toggle2(on: prefs.shortcutsReminder)
+            }
+            .padding(.horizontal, 24).padding(.vertical, 10)
+            .frame(minHeight: 88)
+        }
+        .buttonStyle(GlassButton(radius: 18, scale: 1.03, fill: Color.white.opacity(0.04)))
+        .focused($focus, equals: .row("shortcutsReminder"))
+        .accessibilityValue(prefs.shortcutsReminder ? Text("Activé") : Text("Désactivé"))
     }
 
     /// Clavier branché : « Clavier Apple ISO », qui décrit le clavier, pas

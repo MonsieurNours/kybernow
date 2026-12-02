@@ -19,6 +19,7 @@
 		126AE5ED1331AD168D8FDA6E /* SessionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E65F421E347662BB777AEE6 /* SessionEngine.swift */; };
 		1270F18D3267B9210642F9C7 /* ShareCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD9DA692CBE7C2DFC43EFA1D /* ShareCore.swift */; };
 		129D49D3A72F85061AFEF8C2 /* Discovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B18D524B92EC557D60FED25 /* Discovery.swift */; };
+		1493A61440D753D4E393A37E /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42E43452B7CD17EAB4695555 /* Shortcuts.swift */; };
 		16C0354618A9B5E7CD26DE58 /* SessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F085E5BE7C0D2D4AA3DFA3FF /* SessionController.swift */; };
 		17726570ED6FCB0FD1534141 /* SessionScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = D005C450D358A2CD1ED7A01C /* SessionScreens.swift */; };
 		252AAE5DE844FA53BF18B2E0 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 8EB2368866E8C3CB15143EE9 /* Sparkle */; };
@@ -28,6 +29,7 @@
 		2F8B683E44077460CF93EB44 /* CoreRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CA7FCFFF45A8860DA89F4AB /* CoreRules.swift */; };
 		30617C4D9DEA5D598CFD5D4A /* RelayCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F32CBB9EE8F90E5403F9B308 /* RelayCore.swift */; };
 		30928C6DAF79737906ED3BFA /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D90BE156020D93559B9D19DD /* Localizable.xcstrings */; };
+		32475CE2F099E374E6497222 /* ShortcutsList.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30BFFF3EA8F4C6859DC1476 /* ShortcutsList.swift */; };
 		3317CC220B1D8A10541D57ED /* AutoTestBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = A90E4E33C6E941BC6A6CE488 /* AutoTestBench.swift */; };
 		34087FBAE7FD774DDB4AC62B /* MetalSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FCD44F7C3241E02C2160B90 /* MetalSurface.swift */; };
 		34174074C7B9723074D7C2A1 /* PlayStationCloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = B052E9C30B09D3F009C6FA94 /* PlayStationCloud.swift */; };
@@ -88,6 +90,7 @@
 		BEE11A3ED9A65F98B7828090 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6C27264097C061402863DD /* SettingsView.swift */; };
 		C0ECE80FBFB9F20A2A8178CD /* HDR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47A41505BA7061761C293ACB /* HDR.swift */; };
 		C1B3C4BCD7D8194F9A0CEB59 /* MartianMono-wdth-wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 2F30B29F401DF269013F5B54 /* MartianMono-wdth-wght.ttf */; };
+		C2C164B60347CCE1BEABCB2E /* ShortcutsMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C26E6904424A0923A5E79F /* ShortcutsMac.swift */; };
 		C30DB2F63973134FD434ACAE /* Welcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3A538D0A401DB40B721F4D /* Welcome.swift */; };
 		C978ADB8A1B4AF7BF61DD9C1 /* PlayStationInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A59205F0259E507159059F /* PlayStationInput.swift */; };
 		CB40242339185A91D8C170BF /* AppLife.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D634CDC1A4458A7960F3E02 /* AppLife.swift */; };
@@ -164,6 +167,8 @@
 		3C1E162A6B7ECA42BAB04CAE /* MicUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicUI.swift; sourceTree = "<group>"; };
 		3CA7FCFFF45A8860DA89F4AB /* CoreRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreRules.swift; sourceTree = "<group>"; };
 		3ED13FC132BD04A4BE4F78AA /* PlayStationHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationHandoff.swift; sourceTree = "<group>"; };
+		41C26E6904424A0923A5E79F /* ShortcutsMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsMac.swift; sourceTree = "<group>"; };
+		42E43452B7CD17EAB4695555 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
 		47A41505BA7061761C293ACB /* HDR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDR.swift; sourceTree = "<group>"; };
 		5894FA6B7B20AA3B540B6E37 /* SessionChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionChrome.swift; sourceTree = "<group>"; };
 		59175CEA836F6D1D12160DAB /* PlayStationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationViews.swift; sourceTree = "<group>"; };
@@ -231,6 +236,7 @@
 		EBC3429099ACF3B6B27C4EE3 /* DualSenseHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DualSenseHaptics.swift; sourceTree = "<group>"; };
 		EE2ED0ACFFE0D513A3C9FB53 /* VideoDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDecoder.swift; sourceTree = "<group>"; };
 		F085E5BE7C0D2D4AA3DFA3FF /* SessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionController.swift; sourceTree = "<group>"; };
+		F30BFFF3EA8F4C6859DC1476 /* ShortcutsList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsList.swift; sourceTree = "<group>"; };
 		F32CBB9EE8F90E5403F9B308 /* RelayCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayCore.swift; sourceTree = "<group>"; };
 		F46D6860BE7B12712A7135A1 /* AddHostFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddHostFlow.swift; sourceTree = "<group>"; };
 		F5ED2F31CB6BDBF6BF0C27BA /* PyroWaveConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PyroWaveConfig.swift; sourceTree = "<group>"; };
@@ -320,6 +326,8 @@
 				9E6C27264097C061402863DD /* SettingsView.swift */,
 				886C131A95488837E1F01A0F /* Share.swift */,
 				6C5C11D7DB21D2ED25AAAC45 /* SharePanel.swift */,
+				F30BFFF3EA8F4C6859DC1476 /* ShortcutsList.swift */,
+				41C26E6904424A0923A5E79F /* ShortcutsMac.swift */,
 				2132FE7F8A22F4F68C254657 /* Theme.swift */,
 				AB3A538D0A401DB40B721F4D /* Welcome.swift */,
 				12E23FB2EC046A6F93E8D8AA /* WelcomeViews.swift */,
@@ -370,6 +378,7 @@
 				F32CBB9EE8F90E5403F9B308 /* RelayCore.swift */,
 				9E65F421E347662BB777AEE6 /* SessionEngine.swift */,
 				BD9DA692CBE7C2DFC43EFA1D /* ShareCore.swift */,
+				42E43452B7CD17EAB4695555 /* Shortcuts.swift */,
 				5DF4EB6B53960D68B69DE19D /* StreamView.swift */,
 				299561D683D5C9CF287F4E73 /* Upscaler.swift */,
 				EE2ED0ACFFE0D513A3C9FB53 /* VideoDecoder.swift */,
@@ -580,6 +589,8 @@
 				BEE11A3ED9A65F98B7828090 /* SettingsView.swift in Sources */,
 				9B6BD0BF8B3D0D186AF710FF /* Share.swift in Sources */,
 				40FCBB71B3EDC857AD1AB68C /* SharePanel.swift in Sources */,
+				32475CE2F099E374E6497222 /* ShortcutsList.swift in Sources */,
+				C2C164B60347CCE1BEABCB2E /* ShortcutsMac.swift in Sources */,
 				651E54D8B3D686ADCAE9F76A /* Theme.swift in Sources */,
 				C30DB2F63973134FD434ACAE /* Welcome.swift in Sources */,
 				997D4AA31EA82D7E269548A2 /* WelcomeViews.swift in Sources */,
@@ -628,6 +639,7 @@
 				30617C4D9DEA5D598CFD5D4A /* RelayCore.swift in Sources */,
 				126AE5ED1331AD168D8FDA6E /* SessionEngine.swift in Sources */,
 				1270F18D3267B9210642F9C7 /* ShareCore.swift in Sources */,
+				1493A61440D753D4E393A37E /* Shortcuts.swift in Sources */,
 				2DE9B29C2785364D29FD4B56 /* StreamView.swift in Sources */,
 				F9B571259ABAB213143E1CEA /* Upscaler.swift in Sources */,
 				83B905E69CFA18FE4DCA7F4D /* VideoDecoder.swift in Sources */,

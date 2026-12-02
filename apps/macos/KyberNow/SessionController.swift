@@ -83,6 +83,12 @@ final class SessionController: NSObject, ObservableObject {
     @Published private(set) var sessionLosses = (frames: 0, packets: 0)
     /// Panneau des mesures détaillées, en bas à droite (⌃⌥⌘S).
     @Published private(set) var statsPanel = false
+    /// La liste des raccourcis, ouverte sur l'image (⌃⌥⌘/, bouton de la
+    /// barre, menus) : elle garde le clavier et la manette tant qu'elle l'est.
+    @Published private(set) var shortcuts: ShortcutSheet?
+    /// L'avis « ⌃⌥⌘/ : tous les raccourcis », en bas de l'image, à l'arrivée
+    /// de la première image (5 s ; « Rappel à chaque session »).
+    @Published private(set) var shortcutsReminder: ShortcutReminder?
     /// Bouton de fermeture du panneau, dans le repère de la vue de session :
     /// seul endroit du panneau qui prend les clics.
     var statsCloseRect: CGRect = .zero
@@ -848,7 +854,7 @@ final class SessionController: NSObject, ObservableObject {
         // Le bandeau PyroWave et le voyant de la caméra (indicateur de
         // confidentialité, docs/link-ui.md) sont dans cette couche (MAC-05).
         let needed = !streaming || barVisible || padMode || hint != nil || statsPanel || screenOfferShown
-            || pyrowaveBanner || cameraState == .sending
+            || pyrowaveBanner || cameraState == .sending || shortcuts != nil || shortcutsReminder != nil
         if chrome?.isHidden == needed { chrome?.isHidden = !needed }
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
@@ -1023,7 +1029,7 @@ final class SessionController: NSObject, ObservableObject {
 
     /// Les couches SwiftUI captent-elles tout (attente, fin) ?
     var chromeCapturesAll: Bool {
-        phase != .streaming
+        phase != .streaming || shortcuts != nil
     }
 
     // MARK: - Écrans de ce Mac (multi-écrans)
@@ -1050,6 +1056,7 @@ final class SessionController: NSObject, ObservableObject {
         view.onPenNear = { [weak self] in self?.penNear() }
         view.onClickTaken = { [weak self] in self?.imageClickedWithBar() ?? false }
         view.onEscapeTaken = { [weak self] in self?.escapeWithBar() ?? false }
+        view.onShortcutsList = { [weak self] in self?.toggleShortcuts() }
         view.onRelativeChanged = { [weak self] on in
             guard let self else { return }
             self.mouseCaptured = self.allViews.contains(where: \.isRelative)
@@ -1242,7 +1249,8 @@ final class SessionController: NSObject, ObservableObject {
     /// deux cas par un minuteur : un pointeur immobile n'envoie plus rien, et
     /// il a fini de passer ou de partir quand le minuteur sonne.
     private func pointerMoved(_ spot: CGPoint?, on surface: ScreenSurface) {
-        guard phase == .streaming else { return }
+        // La liste des raccourcis ouverte : la barre ne vient pas.
+        guard phase == .streaming, shortcuts == nil else { return }
         if barVisible {
             openBar?.cancel()
             openBar = nil
@@ -1445,6 +1453,7 @@ final class SessionController: NSObject, ObservableObject {
     private func gamepadCombo() {
         // Seule la session active a la manette (plusieurs ordinateurs).
         guard phase == .streaming, focusActive else { return }
+        if shortcuts != nil { return closeShortcuts() }
         if padMode {
             setBar(false)
         } else {
@@ -1456,6 +1465,11 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     private func gamepadNavigate(_ key: PadKey) {
+        // La liste des raccourcis ouverte : B la ferme, le reste n'y fait rien.
+        if shortcuts != nil {
+            if key == .back { closeShortcuts() }
+            return
+        }
         guard padMode else { return }
         switch key {
         case .left: padFocus = (padFocus + padItems - 1) % padItems
@@ -2008,6 +2022,7 @@ final class SessionController: NSObject, ObservableObject {
                 // L'écran de ce Mac a pu changer pendant la connexion.
                 self.checkScreenMode()
                 self.gamepadsUnavailableHint()
+                self.showShortcutsReminder()
             }
         case let .reconnecting(attempt, _):
             phase = .reconnecting(attempt)
@@ -2326,6 +2341,7 @@ final class SessionController: NSObject, ObservableObject {
         audioStats = nil
         statsPanel = false
         statsCloseRect = .zero
+        clearShortcuts()
         #if DEBUG
         // Démonstration, sans cœur derrière : le bilan d'Admin un instant après.
         if engine == nil, AppModel.demo {
@@ -2425,6 +2441,81 @@ final class SessionController: NSObject, ObservableObject {
     func toggleStatsPanel() {
         withAnimation(Theme.easeOut) { statsPanel.toggle() }
         if !statsPanel { statsCloseRect = .zero }
+    }
+
+    // MARK: - Raccourcis (docs/link-ui.md, « Raccourcis »)
+
+    /// Ce qu'est cette session pour la liste : face à une Station Mac (pas
+    /// pour un invité ni un ami, qui ne connaissent pas son système), le
+    /// mode immersif de l'ordinateur, une manette branchée.
+    var shortcutsContext: ShortcutContext {
+        ShortcutContext(device: .mac, session: true, keyboard: true,
+                        pad: GCController.controllers().contains { $0.extendedGamepad != nil },
+                        macStation: !isVisitor && host.isMac, immersive: immersiveChoice.shortcutsCode)
+    }
+
+    /// ⌃⌥⌘/, le bouton de la barre, « Raccourcis… » des menus : la liste
+    /// s'ouvre sur l'image, ou se ferme.
+    func toggleShortcuts() {
+        if shortcuts != nil { return closeShortcuts() }
+        guard phase == .streaming, let sheet = Shortcuts.sheet(shortcutsContext) else { return }
+        setBar(false)
+        hideShortcutsReminder()
+        withAnimation(Theme.easeOut) { shortcuts = sheet }
+        // Le clavier et la manette restent à l'app : l'image n'a plus le
+        // clavier (tout ce qui était tenu est relâché sur l'ordinateur).
+        if let key = NSApp.keyWindow, owns(key) { key.makeFirstResponder(nil) }
+        window?.makeFirstResponder(nil)
+        for view in allViews { view.relativeSuspended = true }
+        engine?.setGamepadCaptured(true)
+        shortcutsKeys = ShortcutsKeyMonitor(swallow: true) { [weak self] in self?.closeShortcuts() }
+    }
+
+    /// Échap, ⌃⌥⌘/, la croix, un clic à côté, B : la liste se ferme, l'image
+    /// reprend le clavier.
+    func closeShortcuts() {
+        guard shortcuts != nil else { return }
+        clearShortcuts()
+        guard phase == .streaming else { return }
+        let key = NSApp.keyWindow.flatMap { w in surfaces.first { $0.window === w } } ?? mainSurface
+        key?.window?.makeFirstResponder(key?.streamView)
+    }
+
+    /// Sans animation ni clavier rendu (fin de session).
+    private func clearShortcuts() {
+        shortcutsKeys?.stop()
+        shortcutsKeys = nil
+        hideShortcutsReminder()
+        guard shortcuts != nil else { return }
+        withAnimation(Theme.easeOut) { shortcuts = nil }
+        for view in allViews { view.relativeSuspended = barVisible }
+        if !padMode { engine?.setGamepadCaptured(false) }
+    }
+
+    private var shortcutsKeys: ShortcutsKeyMonitor?
+    private var shortcutsReminderGeneration = 0
+
+    /// À l'arrivée de la première image (pas après une reconnexion ni un
+    /// changement d'écran) : « ⌃⌥⌘/ : tous les raccourcis », en bas, 5 s,
+    /// une fois le passage ouvert.
+    private func showShortcutsReminder() {
+        guard let reminder = Shortcuts.reminder(shortcutsContext) else { return }
+        shortcutsReminderGeneration += 1
+        let generation = shortcutsReminderGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, self.shortcutsReminderGeneration == generation, self.phase == .streaming, self.shortcuts == nil else { return }
+            withAnimation(.easeOut(duration: 0.35)) { self.shortcutsReminder = reminder }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                guard let self, self.shortcutsReminderGeneration == generation else { return }
+                self.hideShortcutsReminder()
+            }
+        }
+    }
+
+    private func hideShortcutsReminder() {
+        shortcutsReminderGeneration += 1
+        guard shortcutsReminder != nil else { return }
+        withAnimation(.easeIn(duration: 0.35)) { shortcutsReminder = nil }
     }
 
     /// La caméra choisie dans la liste, gardée pour ce Mac (pas par ordinateur).
@@ -2713,6 +2804,7 @@ final class SessionController: NSObject, ObservableObject {
         audioStats = nil
         statsPanel = false
         statsCloseRect = .zero
+        clearShortcuts()
         setBar(false)
         // L'échec se lit sur l'écran principal ; les autres fenêtres se ferment.
         if let main = mainSurface { moveChrome(to: main) }

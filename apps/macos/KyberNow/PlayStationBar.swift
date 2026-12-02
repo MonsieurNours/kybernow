@@ -22,6 +22,8 @@ final class PlayStationChromeView: NSHostingView<PlayStationChrome> {
         if session.statsPanel, session.statsCloseRect.insetBy(dx: -4, dy: -4).contains(CGPoint(x: local.x, y: fromTop)) {
             return super.hitTest(point)
         }
+        // La liste des raccourcis prend tous les clics (un clic à côté la ferme).
+        if session.shortcuts != nil { return super.hitTest(point) }
         guard session.barVisible else { return nil }
         return fromTop < session.barHeight ? super.hitTest(point) : nil
     }
@@ -44,6 +46,16 @@ struct PlayStationChrome: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .transition(.opacity.combined(with: .offset(x: 24)))
             }
+            if session.phase == .streaming, let reminder = session.shortcutsReminder, session.shortcuts == nil {
+                ShortcutsReminderToast(reminder: reminder)
+                    .allowsHitTesting(false)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if session.phase == .streaming, let sheet = session.shortcuts {
+                ShortcutsOverlay(sheet: sheet, close: session.closeShortcuts)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onPreferenceChange(StatsCloseRectKey.self) { rect in session.statsCloseRect = rect }
@@ -53,6 +65,8 @@ struct PlayStationChrome: View {
         }
         .animation(Theme.easeOut, value: session.barVisible)
         .animation(Theme.easeOut, value: session.statsPanel)
+        .animation(Theme.easeOut, value: session.shortcuts != nil)
+        .animation(Theme.easeOut, value: session.shortcutsReminder)
         .preferredColorScheme(.dark)
     }
 }
@@ -129,6 +143,17 @@ private struct PlayStationBar: View {
             .help(LinkText.settingsTitle(session.console.name))
             .overlay(ring(.settings))
             BarDivider()
+            // « Raccourcis » : la rubrique « Partie PlayStation », juste avant le plein écran.
+            Button { session.toggleShortcuts() } label: {
+                Icon("question", size: 16, bold: true)
+                    .foregroundStyle(Theme.text2)
+                    .frame(width: 38, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Shortcuts.texts(.settings(.mac)).tooltip)
+            .accessibilityLabel(Text(verbatim: Shortcuts.texts(.settings(.mac)).entry))
+            .overlay(ring(.shortcuts))
             Button { session.toggleFullScreen() } label: {
                 Icon(session.isFullScreen ? "corners-in" : "corners-out", size: 16, bold: true)
                     .foregroundStyle(Theme.text2)

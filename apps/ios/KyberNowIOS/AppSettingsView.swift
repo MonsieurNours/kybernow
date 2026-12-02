@@ -50,6 +50,8 @@ private struct AppSettingsContent: View {
     /// « Envoyer le journal » : le fichier se prépare, puis la feuille de partage s'ouvre.
     @State private var journalPreparing = false
     @State private var journalFile: URL?
+    /// « Voir les raccourcis » : la liste ouverte.
+    @State private var shortcutsSheet: ShortcutSheet?
 
     private var isPad: Bool { DeviceDisplay.isPad }
 
@@ -69,6 +71,8 @@ private struct AppSettingsContent: View {
                     if isPad || GCKeyboard.coalesced != nil {
                         section(KeyboardText.section) { keyboardRows }
                     }
+                    // Raccourcis (docs/link-ui.md, « Raccourcis ») : la liste, et le rappel de chaque session.
+                    section(Shortcuts.texts(.settings(.ios)).entry) { shortcutsRows }
                     section(isPad ? String(localized: "Cet iPad") : String(localized: "Cet iPhone")) { deviceRows }
                     // Réglage du HDR : seulement sur un écran HDR ; les valeurs sont celles de l'appareil.
                     if HDRDisplay.isHDR(nil) {
@@ -98,6 +102,18 @@ private struct AppSettingsContent: View {
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)) { _ in
             route = AudioRoute.current
             micDevices = MicrophoneDevices.list()
+        }
+        // « Voir les raccourcis » : toute la liste (iPad : panneau centré ; iPhone : feuille).
+        .overlay {
+            if isPad, let sheet = shortcutsSheet {
+                ShortcutsPadOverlay(sheet: sheet, shortcut: GCKeyboard.coalesced != nil ? Shortcuts.texts(.settings(.ios)).shortcut : "") { shortcutsSheet = nil }
+            }
+        }
+        .animation(Theme.easeOut, value: shortcutsSheet != nil)
+        .sheet(isPresented: Binding(get: { !isPad && shortcutsSheet != nil }, set: { if !$0 { shortcutsSheet = nil } })) {
+            if let sheet = shortcutsSheet {
+                ShortcutsPhoneSheet(sheet: sheet) { shortcutsSheet = nil }
+            }
         }
         .hdrCalibrationCover(isPresented: $calibrating)
         .sheet(isPresented: Binding(get: { journalFile != nil }, set: { if !$0 { journalFile = nil } })) {
@@ -377,6 +393,25 @@ private struct AppSettingsContent: View {
         }
         SettingsToggleRow(title: KeyboardText.appleISO, note: KeyboardText.appleISOHelp, on: prefs.appleISOKeyboard) {
             prefs.appleISOKeyboard.toggle()
+        }
+    }
+
+    /// « Voir les raccourcis » et « Rappel à chaque session » ; textes du cœur.
+    @ViewBuilder private var shortcutsRows: some View {
+        let texts = Shortcuts.texts(.settings(.ios))
+        Button { shortcutsSheet = Shortcuts.sheet(.settings(.ios)) } label: {
+            HStack(spacing: 12) {
+                Text(verbatim: texts.see).font(Theme.sans(15, .semibold)).foregroundStyle(Theme.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Icon("question", size: 20).foregroundStyle(Theme.accentLight)
+            }
+            .modifier(SettingsRowBackground())
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isButton)
+        SettingsToggleRow(title: texts.reminder, note: texts.reminderHelp, on: prefs.shortcutsReminder) {
+            prefs.shortcutsReminder.toggle()
         }
     }
 

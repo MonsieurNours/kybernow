@@ -15,6 +15,7 @@ import AVFoundation
 import AVKit
 import Combine
 import CoreMedia
+import GameController
 import KyberKit
 import SwiftUI
 import UIKit
@@ -322,6 +323,13 @@ final class SessionController: SessionModel {
     /// le menu), le passage quitte la hiérarchie une fois ouvert.
     override func revealed() { dismissPassage() }
     override var revealDuration: Double { 1.5 }
+    /// La liste des raccourcis (docs/link-ui.md, « Raccourcis ») : la
+    /// télécommande toujours, une manette branchée, Retour et la combinaison
+    /// tels que réglés ; face à une Station Mac, ses touches.
+    override var shortcutsContext: ShortcutContext {
+        ShortcutContext(device: .appletv, session: true, pad: GCController.controllers().contains { $0.extendedGamepad != nil },
+                        macStation: !isVisitor && host.isMac, backMenu: prefs.menuBack, combo: prefs.menuCombo)
+    }
     override var fadeDuration: Double { 0.35 }
     /// Le téléviseur ne change pas en session : pas d'adaptation à dire.
     override var tellsAdaptation: Bool { false }
@@ -394,6 +402,7 @@ final class SessionController: SessionModel {
 
     func openMenu() {
         guard !menuOpen else { return }
+        hideShortcutsReminder()
         GamepadBridge.shared.setCaptured(true)
         withAnimation(.timingCurve(0.2, 0.9, 0.1, 1, duration: 0.5)) { menuOpen = true }
         route = AudioRoute.current

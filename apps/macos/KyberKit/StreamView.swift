@@ -59,6 +59,20 @@ public final class StreamView: NSView {
     private var sentImmersive = false
     /// Raccourcis gardés par le Mac (menus de l'app) : ⌃⌥⌘ + lettre.
     public static let reservedModifiers: NSEvent.ModifierFlags = [.control, .option, .command]
+    /// ⌃⌥⌘/ (docs/link-ui.md, « Raccourcis ») : la liste des raccourcis,
+    /// gardée par l'app quelle que soit la disposition du clavier.
+    public var onShortcutsList: (() -> Void)?
+
+    /// ⌃⌥⌘ + la touche qui écrit « / » dans la disposition du clavier, avec
+    /// ou sans Maj (« / ? » en QWERTY, « : / » en AZERTY, « 7 / » en QWERTZ).
+    public static func isShortcutsList(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown,
+              event.modifierFlags.intersection(.deviceIndependentFlagsMask).isSuperset(of: reservedModifiers) else { return false }
+        let list = "/" // `Shortcuts.listKey`, le `LIST_KEY` du cœur
+        return event.characters(byApplyingModifiers: []) == list
+            || event.characters(byApplyingModifiers: .shift) == list
+            || event.charactersIgnoringModifiers == list
+    }
     /// Où est le pointeur du Mac sur la vue (points depuis son coin haut gauche),
     /// à chaque mouvement ; nil dès qu'il n'y est plus (sorti de la vue, sur un
     /// autre écran ou une autre app, fenêtre ou app qui perd le premier plan,
@@ -751,6 +765,12 @@ public final class StreamView: NSView {
     public override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard window?.firstResponder === self else { return false }
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask).isSuperset(of: Self.reservedModifiers) {
+            // ⌃⌥⌘/ : la liste, sans passer par le menu (dont l'équivalent ne
+            // suit pas toujours la disposition) ; les autres vont aux menus.
+            if Self.isShortcutsList(event), let open = onShortcutsList {
+                if !event.isARepeat { open() }
+                return true
+            }
             return false
         }
         if event.type == .keyDown {

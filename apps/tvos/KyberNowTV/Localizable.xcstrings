@@ -8801,22 +8801,6 @@
         }
       }
     },
-    "Retour ou Options + Create + L1 + R1 : menu" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back or Options + Create + L1 + R1: menu"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retour ou Options + Create + L1 + R1 : menu"
-          }
-        }
-      }
-    },
     "Retour à l'accueil" : {
       "localizations" : {
         "en" : {

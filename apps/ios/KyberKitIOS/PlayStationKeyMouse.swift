@@ -32,8 +32,12 @@ public final class PlayStationKeyMouse {
     /// Sous le verrou : copies de `suspended` et `consoleKeyboard` pour la file.
     private var isSuspended = false
     private var keyboardOpen = false
+    /// Sous le verrou : la touche qui écrit « / » (⌃⌥⌘/, la liste des raccourcis).
+    private var slashes: Set<UInt16> = [0x38, 0x54]
 
-    /// ⌃⌥⌘ + une lettre (« d », « s »…) : vrai si l'app l'a prise (fil principal).
+    /// ⌃⌥⌘ + une lettre (« d », « s »…, « / ») : vrai si l'app l'a prise
+    /// (fil principal). Échap pendant la suspension : « escape » (la liste
+    /// des raccourcis se ferme).
     public var onShortcut: ((String) -> Bool)?
 
     /// Barre ouverte, arrière-plan : rien ne part à la console.
@@ -97,6 +101,11 @@ public final class PlayStationKeyMouse {
     }
 
     private func setUp(_ keyboard: GCKeyboard) {
+        // La disposition (Réglages de l'app › Clavier) dit où est « / ».
+        let slash = Keymap.listKeyUsages
+        lock.lock()
+        slashes = slash
+        lock.unlock()
         keyboard.handlerQueue = queue
         keyboard.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
             self?.key(UInt16(truncatingIfNeeded: keyCode.rawValue), pressed: pressed)
@@ -123,15 +132,19 @@ public final class PlayStationKeyMouse {
         if (0xE0...0xE7).contains(usage) {
             if pressed { modifiers.insert(usage) } else { modifiers.remove(usage) }
         }
-        let shortcut = pressed && Self.isShortcut(modifiers) && (0x04...0x1D).contains(usage)
+        let slash = slashes.contains(usage)
+        let shortcut = pressed && Self.isShortcut(modifiers) && ((0x04...0x1D).contains(usage) || slash)
         lock.unlock()
         if shortcut {
-            let letter = String(UnicodeScalar(UInt8(0x61 + usage - 0x04)))
+            let letter = slash ? "/" : String(UnicodeScalar(UInt8(0x61 + usage - 0x04)))
             DispatchQueue.main.async { [weak self] in _ = self?.onShortcut?(letter) }
             return
         }
         // Clavier de la console ouvert : le champ de l'app reçoit le texte.
         let now = state
+        if now.suspended, pressed, usage == 0x29 {
+            DispatchQueue.main.async { [weak self] in _ = self?.onShortcut?("escape") }
+        }
         guard !now.suspended, !now.keyboard || !pressed else { return }
         lock.lock()
         if pressed { held.insert(usage) } else if held.remove(usage) == nil { lock.unlock(); return }

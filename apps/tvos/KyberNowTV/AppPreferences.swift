@@ -4,6 +4,7 @@
 // (apps/ios/project.yml le reprend).
 
 import Foundation
+import KyberKit
 
 class AppPreferences: ObservableObject {
     let d = UserDefaults.standard
@@ -19,6 +20,9 @@ class AppPreferences: ObservableObject {
     /// Clavier Apple ISO (européen) branché : touches `@#` et `<>` échangées
     /// (Réglages de l'app › Clavier : il décrit le clavier, pas l'ordinateur).
     @Published var appleISOKeyboard: Bool { didSet { d.set(appleISOKeyboard, forKey: "appleISOKeyboard") } }
+    /// « Rappel à chaque session » (rubrique Raccourcis) : l'avis bref de
+    /// l'arrivée de la première image (`Shortcuts.reminderOn`, KyberKit).
+    @Published var shortcutsReminder: Bool { didSet { d.set(shortcutsReminder, forKey: Shortcuts.reminderKey) } }
 
     /// Une préférence gardée, ou sa valeur par défaut (allumée sauf mention contraire).
     static func flag(_ key: String, _ fallback: Bool = true) -> Bool {
@@ -32,5 +36,6 @@ class AppPreferences: ObservableObject {
         latencyAlert = Self.flag("latencyAlert")
         icloudSync = Self.flag("icloudSync")
         appleISOKeyboard = Self.flag("appleISOKeyboard", false)
+        shortcutsReminder = Self.flag(Shortcuts.reminderKey)
     }
 }

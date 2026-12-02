@@ -28,6 +28,11 @@ struct AppSettingsView: View {
     @State private var journalAnchor: NSView?
     /// Langue en vigueur depuis le lancement (le choix ne s'applique qu'à la relance).
     private static let launchLanguage = LanguageChoice.current
+    /// « Rappel à chaque session » (rubrique Raccourcis), allumé par défaut.
+    @AppStorage(Shortcuts.reminderKey) private var shortcutsReminder = true
+    /// « Voir les raccourcis » : la liste, centrée sur cette fenêtre.
+    @State private var shortcutsSheet: ShortcutSheet?
+    @State private var shortcutsKeys: ShortcutsKeyMonitor?
 
     var body: some View {
         VStack(spacing: 16) {
@@ -37,16 +42,58 @@ struct AppSettingsView: View {
             updatesCard
             languageCard
             microphoneCard
+            shortcutsCard
             macCard
             aboutCard
         }
         .padding(20)
         .frame(width: 500)
         .background(Theme.background)
+        // « Voir les raccourcis » : toute la liste, comme face à un PC, puis
+        // la partie PlayStation et l'accueil ; Échap, ⌃⌥⌘/, la croix ou un clic à côté la ferment.
+        .overlay {
+            if let sheet = shortcutsSheet {
+                ShortcutsOverlay(sheet: sheet, close: closeShortcuts)
+            }
+        }
+        .animation(Theme.easeOut, value: shortcutsSheet != nil)
         .preferredColorScheme(.dark)
         // Réglages Système a pu le changer : relu à chaque ouverture et retour dans l'app.
         .onAppear { login.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login.refresh() }
+    }
+
+    /// « Raccourcis » (docs/link-ui.md, « Raccourcis » › Réglages de l'app) :
+    /// « Voir les raccourcis » et « Rappel à chaque session » ; textes du cœur.
+    private var shortcutsCard: some View {
+        let texts = Shortcuts.texts(.settings(.mac))
+        return SettingsCard(icon: "question", title: texts.entry) {
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: texts.reminder).font(Theme.sans(13, .semibold)).foregroundStyle(Theme.text)
+                    Text(verbatim: texts.reminderHelp)
+                        .font(Theme.sans(12)).foregroundStyle(Theme.muted).lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Switch(isOn: $shortcutsReminder, label: texts.reminder)
+            }
+            Button(texts.see) { openShortcuts() }
+                .buttonStyle(GhostButton(height: 30))
+                .help(texts.tooltip)
+        }
+    }
+
+    private func openShortcuts() {
+        guard shortcutsSheet == nil, let sheet = Shortcuts.sheet(.settings(.mac)) else { return }
+        shortcutsSheet = sheet
+        shortcutsKeys = ShortcutsKeyMonitor(swallow: false) { closeShortcuts() }
+    }
+
+    private func closeShortcuts() {
+        shortcutsKeys?.stop()
+        shortcutsKeys = nil
+        shortcutsSheet = nil
     }
 
     /// L'app démarre avec le Mac, sans fenêtre, dans la barre des menus.

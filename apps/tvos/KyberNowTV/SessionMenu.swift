@@ -24,9 +24,11 @@ struct SessionMenu: View {
     /// Le choix d'un iPhone ou d'un iPad (Caméra de continuité).
     @State private var cameraPicker = false
     @State private var text = ""
+    /// La liste des raccourcis, à l'écran entier (ligne « Raccourcis »).
+    @State private var shortcuts: ShortcutSheet?
     @FocusState private var focus: Item?
 
-    enum Item: Hashable { case resume, pads, sound, quality, qualityChoice(ShareQuality), screen, screenChoice(UInt32), mouse, padMouse, type, share, lend, record, disconnect, quit, restoreMode, hdr, pyrowave, autoTest, camera, soundClose, typeField }
+    enum Item: Hashable { case resume, shortcuts, pads, sound, quality, qualityChoice(ShareQuality), screen, screenChoice(UInt32), mouse, padMouse, type, share, lend, record, disconnect, quit, restoreMode, hdr, pyrowave, autoTest, camera, soundClose, typeField }
 
     init(session: SessionController) {
         self.session = session
@@ -167,6 +169,15 @@ struct SessionMenu: View {
             GamepadsView(inSession: true) { showPads = false }
                 .environmentObject(pads)
         }
+        .fullScreenCover(isPresented: Binding(get: { shortcuts != nil }, set: { if !$0 { closeShortcuts() } })) {
+            if let shortcuts { ShortcutsScreenTV(sheet: shortcuts, close: closeShortcuts) }
+        }
+    }
+
+    /// Retour : la liste se ferme, le focus revient à sa ligne.
+    private func closeShortcuts() {
+        shortcuts = nil
+        focus = .shortcuts
     }
 
     // MARK: Santé du flux
@@ -324,6 +335,10 @@ struct SessionMenu: View {
         Button { session.closeMenu() } label: { MenuResumeLabel() }
             .buttonStyle(ResumeTileStyle())
             .focused($focus, equals: .resume)
+        // « Raccourcis » (docs/link-ui.md) : entre « Reprendre » et ce qui fait partir.
+        row(.shortcuts, icon: "question", title: Shortcuts.texts(session.shortcutsContext).entry, detail: "") {
+            shortcuts = Shortcuts.sheet(session.shortcutsContext)
+        }
         if session.isBorrower {
             // « Se déconnecter » ferme la session sans rendre l'ordinateur (« Revenir »
             // pendant 15 min) ; « Rendre l'ordinateur », après sa confirmation.

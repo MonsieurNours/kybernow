@@ -243,6 +243,40 @@ class SessionModel: ObservableObject {
     func cameraOfferChanged(_ offered: Bool) {}
     /// Le test du profil Auto s'ouvrira à la fin de la session.
     func openAutoTestAfterSession() {}
+    /// Ce qu'est la session pour la liste des raccourcis (l'appareil, un
+    /// clavier ou une manette branchés, les réglages du menu).
+    var shortcutsContext: ShortcutContext { ShortcutContext(device: .ios, session: true) }
+
+    // MARK: Raccourcis (docs/link-ui.md, « Avis à chaque session »)
+
+    /// L'avis bref en bas de l'image, à l'arrivée de la première image (5 s) :
+    /// comment ouvrir la liste des raccourcis sur cet appareil.
+    @Published var shortcutsReminder: ShortcutReminder?
+    private var shortcutsReminderGeneration = 0
+
+    /// Une fois par session, à la première image (jamais après une
+    /// reconnexion ni un changement d'écran) ; rien si le réglage « Rappel à
+    /// chaque session » est coupé ou qu'il n'y a rien à dire.
+    func showShortcutsReminder(after delay: TimeInterval) {
+        guard let reminder = Shortcuts.reminder(shortcutsContext) else { return }
+        shortcutsReminderGeneration += 1
+        let generation = shortcutsReminderGeneration
+        let fade = fadeDuration
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.shortcutsReminderGeneration == generation, self.phase == .streaming else { return }
+            withAnimation(.easeOut(duration: fade)) { self.shortcutsReminder = reminder }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                guard let self, self.shortcutsReminderGeneration == generation else { return }
+                self.hideShortcutsReminder()
+            }
+        }
+    }
+
+    func hideShortcutsReminder() {
+        shortcutsReminderGeneration += 1
+        guard shortcutsReminder != nil else { return }
+        withAnimation(.easeIn(duration: fadeDuration)) { shortcutsReminder = nil }
+    }
 
     // MARK: Session
 
@@ -508,6 +542,8 @@ class SessionModel: ObservableObject {
         }
         revealed()
         padsUnavailableNotice()
+        // Une fois le passage ouvert.
+        showShortcutsReminder(after: revealDuration)
     }
 
     /// « Manettes indisponibles sur cet ordinateur. » (docs/link-ui.md) : une

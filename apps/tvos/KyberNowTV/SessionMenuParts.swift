@@ -97,19 +97,33 @@ struct MenuRowIcon: View {
     }
 }
 
-/// « Reprendre » : la seule tuile, sur la hauteur que laissent les lignes de départ.
+/// « Reprendre » : la seule tuile, sur la hauteur que laissent les lignes de
+/// départ ; quand elles en laissent peu (un ami : « Raccourcis », « Se
+/// déconnecter », « Rendre l'ordinateur »), sur une ligne, sans sous-titre.
 struct MenuResumeLabel: View {
     var body: some View {
-        VStack(alignment: .leading) {
-            Icon("play", size: 48, bold: true)
-            Spacer()
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Reprendre").font(Theme.sans(36, .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                Text("La manette repart vers le jeu").font(Theme.sans(20)).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
+        ViewThatFits(in: .vertical) {
+            VStack(alignment: .leading) {
+                Icon("play", size: 48, bold: true)
+                Spacer(minLength: 12)
+                VStack(alignment: .leading, spacing: 6) {
+                    title
+                    Text("La manette repart vers le jeu").font(Theme.sans(20)).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
+                }
             }
+            .padding(30)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            HStack(spacing: 18) {
+                Icon("play", size: 36, bold: true)
+                title
+            }
+            .padding(.horizontal, 26)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .padding(30)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    private var title: some View {
+        Text("Reprendre").font(Theme.sans(36, .bold)).lineLimit(1).minimumScaleFactor(0.8)
     }
 }
 

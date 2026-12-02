@@ -73,6 +73,18 @@ extension Keymap {
         }
     }
 
+    /// La touche qui écrit « / » (⌃⌥⌘/ : la liste des raccourcis,
+    /// docs/link-ui.md, « Raccourcis ») selon la disposition : « / ? » en
+    /// QWERTY (0x38), « : / » en AZERTY (0x37), « 7 / » en QWERTZ (0x24) ; et
+    /// le « / » du pavé numérique. Fil principal.
+    public static var listKeyUsages: Set<UInt16> {
+        switch resolvedLayout {
+        case .azerty: return [0x37, 0x54]
+        case .qwertz: return [0x24, 0x54]
+        case .qwerty, .auto: return [0x38, 0x54]
+        }
+    }
+
     /// La disposition choisie dans les Réglages de l'app (Auto par défaut).
     nonisolated(unsafe) public static var layout: KeyboardLayout = .auto
 

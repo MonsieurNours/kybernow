@@ -39,7 +39,7 @@ final class PlayStationSession: ObservableObject {
     }
 
     /// Ce que la barre propose, dans l'ordre (la manette la parcourt).
-    enum BarItem: Equatable { case stats, sound, screenPad, settings, rest, disconnect }
+    enum BarItem: Equatable { case stats, sound, screenPad, settings, shortcuts, rest, disconnect }
 
     /// La partie qui s'ouvre (`AppModel` la met en plein écran).
     static var onOpen: ((PlayStationSession) -> Void)?
@@ -70,6 +70,14 @@ final class PlayStationSession: ObservableObject {
     @Published private(set) var padMode = false
     @Published private(set) var padFocus = 0
     @Published var statsShown = false
+    /// La liste des raccourcis (rubrique « Partie PlayStation ») : panneau
+    /// sur l'iPad, feuille sur l'iPhone ; la console ne reçoit rien tant
+    /// qu'elle est ouverte.
+    @Published var shortcuts: ShortcutSheet?
+    @Published private(set) var shortcutsReachable = SessionController.keyboardPlugged || SessionController.padPlugged
+    /// L'avis de l'arrivée de la première image, en bas (5 s).
+    @Published private(set) var shortcutsReminder: ShortcutReminder?
+    private var shortcutsReminderGeneration = 0
     @Published private(set) var stats: PlayStationPlay.Stats?
     @Published private(set) var lostTotal = 0
     @Published private(set) var repairedTotal = 0
@@ -178,7 +186,10 @@ final class PlayStationSession: ObservableObject {
 
     // MARK: - Barre
 
-    var barItems: [BarItem] { [.stats, .sound, .screenPad, .settings, .rest, .disconnect] }
+    var barItems: [BarItem] {
+        // « Raccourcis » seulement avec un clavier ou une manette branché.
+        [.stats, .sound, .screenPad, .settings] + (shortcutsReachable ? [.shortcuts] : []) + [.rest, .disconnect]
+    }
 
     /// Ouvre ou ferme la barre (`pad` : ouverte par la manette, qui la pilote).
     /// Ouverte, la console reçoit une manette au repos, ni clavier ni souris.
@@ -203,6 +214,7 @@ final class PlayStationSession: ObservableObject {
         case .sound: toggleMute()
         case .screenPad: toggleScreenPad()
         case .settings: openSettings()
+        case .shortcuts: toggleShortcuts()
         case .rest: goToRest()
         case .disconnect: close()
         }
@@ -248,10 +260,16 @@ final class PlayStationSession: ObservableObject {
 
     private func padCombo() {
         guard phase == .streaming else { return }
+        if shortcuts != nil { return closeShortcuts() }
         setBar(!barOpen, pad: true)
     }
 
     private func padNavigate(_ key: PadKey) {
+        // La liste des raccourcis ouverte : ○ (B) la ferme.
+        if shortcuts != nil {
+            if key == .back { closeShortcuts() }
+            return
+        }
         guard barOpen else { return }
         if !padMode, key != .back {
             padFocus = 0
@@ -270,16 +288,77 @@ final class PlayStationSession: ObservableObject {
 
     private func padsChanged(_ n: Int) {
         padCount = n
+        refreshShortcutsReachable()
     }
 
-    /// ⌃⌥⌘D, ⌃⌥⌘S au clavier de l'iPad : ceux d'une session.
+    private func refreshShortcutsReachable() {
+        let reachable = SessionController.keyboardPlugged || SessionController.padPlugged || padCount > 0
+        guard reachable != shortcutsReachable else { return }
+        shortcutsReachable = reachable
+        padFocus = min(padFocus, barItems.count - 1)
+    }
+
+    /// ⌃⌥⌘D, ⌃⌥⌘S, ⌃⌥⌘/ au clavier de l'iPad : ceux d'une session ;
+    /// Échap ferme la liste des raccourcis.
     private func shortcut(_ key: String) -> Bool {
         switch key {
         case "d": close()
         case "s": toggleStats()
+        case String(Shortcuts.listKey): toggleShortcuts()
+        case "escape":
+            guard shortcuts != nil else { return false }
+            closeShortcuts()
         default: return false
         }
         return true
+    }
+
+    // MARK: - Raccourcis (docs/link-ui.md, « Raccourcis »)
+
+    var shortcutsContext: ShortcutContext {
+        ShortcutContext(device: .ios, session: true, keyboard: SessionController.keyboardPlugged,
+                        pad: SessionController.padPlugged || padCount > 0, console: true)
+    }
+
+    /// ⌃⌥⌘/, « Raccourcis » de la barre : la liste de la partie, ou la fermer.
+    func toggleShortcuts() {
+        if shortcuts != nil { return closeShortcuts() }
+        guard phase == .streaming, let sheet = Shortcuts.sheet(shortcutsContext), !sheet.sections.isEmpty else { return }
+        setBar(false)
+        hideShortcutsReminder()
+        keyMouse.suspended = true
+        streamView.consolePointerLock = false
+        play?.setCaptured(true)
+        withAnimation(Theme.easeOut) { shortcuts = sheet }
+    }
+
+    func closeShortcuts() {
+        guard shortcuts != nil else { return }
+        withAnimation(Theme.easeOut) { shortcuts = nil }
+        keyMouse.suspended = barOpen
+        streamView.consolePointerLock = !barOpen
+        play?.setCaptured(barOpen)
+    }
+
+    /// À l'arrivée de la première image (pas après une coupure) : 5 s en bas.
+    private func showShortcutsReminder() {
+        guard let reminder = Shortcuts.reminder(shortcutsContext) else { return }
+        shortcutsReminderGeneration += 1
+        let generation = shortcutsReminderGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, self.shortcutsReminderGeneration == generation, self.phase == .streaming, self.shortcuts == nil else { return }
+            withAnimation(Theme.easeOut) { self.shortcutsReminder = reminder }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                guard let self, self.shortcutsReminderGeneration == generation else { return }
+                self.hideShortcutsReminder()
+            }
+        }
+    }
+
+    private func hideShortcutsReminder() {
+        shortcutsReminderGeneration += 1
+        guard shortcutsReminder != nil else { return }
+        withAnimation(Theme.easeOut) { shortcutsReminder = nil }
     }
 
     // MARK: - Clavier de la console
@@ -346,6 +425,11 @@ final class PlayStationSession: ObservableObject {
     /// Arrière-plan : la console reçoit une manette au repos ; au retour, tout revient.
     private func observe() {
         let center = NotificationCenter.default
+        for name in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshShortcutsReachable() }
+            })
+        }
         observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -380,6 +464,7 @@ final class PlayStationSession: ObservableObject {
                     self.revealed = true
                     withAnimation(Theme.easeOut) { self.phase = .streaming }
                     GamepadBridge.shared.setScreenPad(self.screenPad, name: ScreenPadText.name)
+                    self.showShortcutsReminder()
                 }
             }
             startStats()
@@ -392,6 +477,8 @@ final class PlayStationSession: ObservableObject {
             closeKeyboard()
             setBar(false)
             statsShown = false
+            closeShortcuts()
+            hideShortcutsReminder()
             statsTask?.cancel()
             statsTask = nil
             let text = resting ? nil : PSText.end(e)

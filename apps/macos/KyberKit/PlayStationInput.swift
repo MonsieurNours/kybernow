@@ -112,6 +112,10 @@ public final class PlayStationInputView: NSView {
             if captured { releaseAll() } else { capture() }
             return true
         }
+        // ⌃⌥⌘/ : la liste des raccourcis, d'après la touche qui écrit « / ».
+        if StreamView.isShortcutsList(event), window?.isKeyWindow == true, onShortcut?(String(Shortcuts.listKey)) == true {
+            return true
+        }
         if flags.contains(StreamView.reservedModifiers), let key = event.charactersIgnoringModifiers?.lowercased(),
            window?.isKeyWindow == true, onShortcut?(key) == true {
             return true

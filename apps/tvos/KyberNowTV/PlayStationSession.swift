@@ -53,8 +53,11 @@ final class PlayStationSession: ObservableObject {
     @Published private(set) var revealedAt: Date?
     /// Le passage est dans la hiérarchie (il la quitte une fois ouvert).
     @Published private(set) var passageShown = true
-    /// Rappel « Retour ou Options + Create + L1 + R1 : menu », un instant après l'image.
-    @Published private(set) var menuHint = false
+    /// L'avis des raccourcis (docs/link-ui.md, « Avis à chaque session ») :
+    /// « Retour : menu et raccourcis », en bas, à l'arrivée de la première
+    /// image ; il remplace l'ancien rappel « Retour ou Options + Create + L1 + R1 : menu ».
+    @Published private(set) var shortcutsReminder: ShortcutReminder?
+    private var shortcutsReminderGeneration = 0
 
     let console: PlayStationConsole
     /// Images par seconde demandées (réglages).
@@ -150,7 +153,7 @@ final class PlayStationSession: ObservableObject {
 
     func openMenu() {
         guard phase == .streaming, revealedAt != nil, !menuOpen else { return }
-        menuHint = false
+        hideShortcutsReminder()
         play?.setCaptured(true)
         GamepadBridge.shared.setCaptured(true)
         withAnimation(Theme.easeOut) { menuOpen = true }
@@ -196,7 +199,7 @@ final class PlayStationSession: ObservableObject {
                 guard let self, self.revealedAt == nil, self.phase == .streaming else { return }
                 withAnimation(.timingCurve(0.2, 0.9, 0.1, 1, duration: 1.5)) { self.revealedAt = Date() }
                 self.startedAt = Date()
-                self.showMenuHint()
+                self.showShortcutsReminder()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in self?.passageShown = false }
             }
         case let .cantDisplay(on):
@@ -218,11 +221,33 @@ final class PlayStationSession: ObservableObject {
         }
     }
 
-    private func showMenuHint() {
-        withAnimation(Theme.easeOut) { menuHint = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-            withAnimation(Theme.easeOut) { self?.menuHint = false }
+    /// La liste de la partie (rubrique « Partie PlayStation ») : la
+    /// télécommande, une manette branchée, Retour tel que réglé.
+    var shortcutsContext: ShortcutContext {
+        let prefs = Preferences.shared
+        return ShortcutContext(device: .appletv, session: true, pad: GCController.controllers().contains { $0.extendedGamepad != nil },
+                               console: true, backMenu: prefs.menuBack, combo: prefs.menuCombo)
+    }
+
+    /// Une fois le passage ouvert (1,5 s), 5 s en bas de l'image.
+    private func showShortcutsReminder() {
+        guard let reminder = Shortcuts.reminder(shortcutsContext) else { return }
+        shortcutsReminderGeneration += 1
+        let generation = shortcutsReminderGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.shortcutsReminderGeneration == generation, self.phase == .streaming, !self.menuOpen else { return }
+            withAnimation(Theme.easeOut) { self.shortcutsReminder = reminder }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                guard let self, self.shortcutsReminderGeneration == generation else { return }
+                self.hideShortcutsReminder()
+            }
         }
+    }
+
+    private func hideShortcutsReminder() {
+        shortcutsReminderGeneration += 1
+        guard shortcutsReminder != nil else { return }
+        withAnimation(Theme.easeOut) { shortcutsReminder = nil }
     }
 
     private func startStats() {

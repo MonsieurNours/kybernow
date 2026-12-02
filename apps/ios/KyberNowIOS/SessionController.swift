@@ -317,6 +317,7 @@ final class SessionController: SessionModel {
         padsWatch = GamepadBridge.shared.$pads.receive(on: RunLoop.main).sink { [weak self] pads in
             if !pads.isEmpty { self?.padsUnavailableNotice() }
         }
+        watchShortcutDevices()
         let hdr = HDRDisplay.isHDR(imageScreen) && host.settings.hdr
         begin(shareScreen: DeviceDisplay.shareScreen(),
               lendScreen: LendScreen(width: mode.width, height: mode.height, refresh: mode.refresh, hdr: hdr,
@@ -439,14 +440,10 @@ final class SessionController: SessionModel {
         streamView.onTopEdgeSwipe = { [weak self] in self?.setBar(true) }
         streamView.onStickyChanged = { [weak self] in self?.sticky = $0 }
         streamView.onPencil = { [weak self] in self?.pencilArrived() }
-        // Clavier de l'iPad : ⌃⌥⌘P bascule « Stylet : Pression / Souris »,
-        // avec l'avis bref (docs/link-ui.md, « Stylet »).
-        streamView.shortcutLetters = ["p"]
-        streamView.onShortcut = { [weak self] letter in
-            guard let self, letter == "p" else { return }
-            self.togglePenMode()
-            self.show(notice: self.host.settings.pen.notice, for: 2)
-        }
+        // Clavier de l'iPad : ⌃⌥⌘C, D, P, R, S, V comme sur Mac, et ⌃⌥⌘/
+        // pour la liste des raccourcis (docs/link-ui.md, « Raccourcis »).
+        streamView.shortcutLetters = Self.shortcutKeys
+        streamView.onShortcut = { [weak self] key in self?.keyShortcut(key) }
         let gamepads = GamepadBridge.shared
         gamepads.onMenuRequest = { [weak self] in self?.gamepadCombo() }
         gamepads.menuFromCombo = prefs.menuCombo
@@ -582,6 +579,7 @@ final class SessionController: SessionModel {
     /// se ferme et la manette revient à l'ordinateur.
     private func gamepadCombo() {
         guard phase == .streaming else { return }
+        if shortcuts != nil { return closeShortcuts() }
         if padMode {
             setBar(false)
         } else {
@@ -596,6 +594,85 @@ final class SessionController: SessionModel {
         host.settings.mouse = choice
         store.update(host)
         streamView.mouseMode = choice.streamMode
+    }
+
+    // MARK: - Raccourcis (docs/link-ui.md, « Raccourcis »)
+
+    /// La liste des raccourcis ouverte : panneau centré sur l'image (iPad),
+    /// feuille (iPhone). Elle garde le clavier et la manette.
+    @Published var shortcuts: ShortcutSheet?
+    /// Un clavier ou une manette est branché : « Raccourcis » dans la barre.
+    @Published private(set) var shortcutsReachable = SessionController.keyboardPlugged || SessionController.padPlugged
+    private var shortcutsWatch: [NSObjectProtocol] = []
+
+    /// ⌃⌥⌘ + ces touches restent à l'app ; « / » : la touche qui écrit « / ».
+    static let shortcutKeys: Set<String> = ["c", "d", "p", "r", "s", "v", String(Shortcuts.listKey)]
+    static var keyboardPlugged: Bool { GCKeyboard.coalesced != nil }
+    static var padPlugged: Bool { GCController.controllers().contains { $0.extendedGamepad != nil } }
+
+    override var shortcutsContext: ShortcutContext {
+        ShortcutContext(device: .ios, session: true, keyboard: Self.keyboardPlugged, pad: Self.padPlugged,
+                        macStation: macKeys, combo: prefs.menuCombo)
+    }
+
+    /// Les claviers et manettes qui vont et viennent : l'entrée de la barre suit.
+    private func watchShortcutDevices() {
+        let center = NotificationCenter.default
+        shortcutsWatch = [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect, .GCControllerDidConnect, .GCControllerDidDisconnect].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    let reachable = Self.keyboardPlugged || Self.padPlugged
+                    if self?.shortcutsReachable != reachable { self?.shortcutsReachable = reachable }
+                }
+            }
+        }
+    }
+
+    /// ⌃⌥⌘/, « Raccourcis » de la barre : la liste s'ouvre, ou se ferme.
+    func toggleShortcuts() {
+        if shortcuts != nil { return closeShortcuts() }
+        guard phase == .streaming, let sheet = Shortcuts.sheet(shortcutsContext), !sheet.sections.isEmpty else { return }
+        setBar(false)
+        hideShortcutsReminder()
+        if keyboardShown { toggleKeyboard() }
+        streamView.keyboardKeptByApp = true
+        streamView.touchesSuspended = true
+        GamepadBridge.shared.onCapturedPress = { [weak self] button in
+            if button == "b" { self?.closeShortcuts() }
+        }
+        GamepadBridge.shared.setCaptured(true)
+        withAnimation(Theme.easeOut) { shortcuts = sheet }
+    }
+
+    /// Échap, ⌃⌥⌘/, la croix, un toucher à côté, B : la liste se ferme,
+    /// le clavier et la manette reviennent à l'ordinateur.
+    func closeShortcuts() {
+        guard shortcuts != nil else { return }
+        withAnimation(Theme.easeOut) { shortcuts = nil }
+        GamepadBridge.shared.onCapturedPress = nil
+        streamView.keyboardKeptByApp = false
+        streamView.touchesSuspended = barOpen && !external
+        if !padMode { GamepadBridge.shared.setCaptured(false) }
+    }
+
+    /// ⌃⌥⌘ + touche au clavier de l'iPad : ce que font les tuiles et les
+    /// boutons de la barre ; Échap, liste ouverte, la ferme.
+    private func keyShortcut(_ key: String) {
+        if key == "escape" { return closeShortcuts() }
+        if key == String(Shortcuts.listKey) { return toggleShortcuts() }
+        guard phase == .streaming else { return }
+        if shortcuts != nil { closeShortcuts() }
+        switch key {
+        case "p":
+            togglePenMode()
+            show(notice: host.settings.pen.notice, for: 2)
+        case "c": toggleCamera()
+        case "d": end()
+        case "r": if recordingShown { toggleRecording() }
+        case "s": withAnimation(Theme.easeOut) { statsSheet.toggle() }
+        case "v": if micShown { toggleMicrophone() }
+        default: break
+        }
     }
 
     // MARK: - Manette à l'écran
@@ -876,6 +953,7 @@ final class SessionController: SessionModel {
         withAnimation(.easeInOut(duration: 0.4)) {
             phase = .ending
             barOpen = false
+            shortcuts = nil
         }
         tearDown()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.finish() }
@@ -905,6 +983,7 @@ final class SessionController: SessionModel {
         tearDown()
         withAnimation(Theme.easeOut) {
             barOpen = false
+            shortcuts = nil
             phase = .failed(message)
         }
     }
@@ -915,6 +994,10 @@ final class SessionController: SessionModel {
     /// moteur, observateurs, et la rangée du clavier (qui tient ce contrôleur :
     /// sans la lâcher, chaque session restait en mémoire).
     private func tearDown() {
+        hideShortcutsReminder()
+        shortcutsWatch.forEach(NotificationCenter.default.removeObserver)
+        shortcutsWatch = []
+        streamView.keyboardKeptByApp = false
         leaveExternal()
         streamView.detach()
         streamView.keyboardAccessory = nil

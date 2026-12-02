@@ -550,6 +550,11 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     public var onShortcut: ((String) -> Void)? {
         didSet { keyboardMouse.onShortcut = onShortcut }
     }
+    /// La liste des raccourcis est ouverte : le clavier reste à l'app (rien
+    /// ne part à l'ordinateur) ; Échap arrive à `onShortcut("escape")`.
+    public var keyboardKeptByApp = false {
+        didSet { keyboardMouse.keepsKeyboard = keyboardKeptByApp }
+    }
     private var pencilSeen = false
 
     private func pencilArrived() {

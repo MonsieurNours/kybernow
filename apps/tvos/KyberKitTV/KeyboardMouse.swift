@@ -45,31 +45,62 @@ final class KeyboardMouse {
     #if os(iOS)
     /// iPad avec un clavier : ⌃⌥⌘ + une de ces lettres reste à l'app
     /// (`onShortcut`, fil principal) au lieu de partir à l'ordinateur
-    /// (⌃⌥⌘P : « Stylet : Pression / Souris »). Les autres lettres partent.
+    /// (⌃⌥⌘C, D, P, R, S, V ; « / » : la touche qui écrit « / » dans la
+    /// disposition du clavier, liste des raccourcis). Les autres lettres partent.
     var shortcutLetters: Set<String> = [] {
-        didSet { let v = shortcutLetters; queue.async { self.letters = v } }
+        didSet {
+            let v = shortcutLetters
+            let slash = Keymap.listKeyUsages
+            queue.async { self.letters = v; self.slashes = slash }
+        }
     }
     var onShortcut: ((String) -> Void)?
+    /// La liste des raccourcis est ouverte : l'app garde tout le clavier
+    /// (rien ne part, ce qui était tenu est relâché) ; Échap la ferme
+    /// (`onShortcut("escape")`). Fil principal.
+    var keepsKeyboard = false {
+        didSet {
+            let v = keepsKeyboard
+            queue.async {
+                self.keepAll = v
+                if v { self.input?.flushKeys() }
+            }
+        }
+    }
     /// Sur la file seulement : les lettres gardées, les modificateurs tenus,
-    /// les touches gardées (leur relâchement ne part pas non plus).
+    /// les touches gardées (leur relâchement ne part pas non plus), les
+    /// usages de « / », tout le clavier gardé.
     private var letters: Set<String> = []
+    private var slashes: Set<UInt16> = []
     private var mods: Set<UInt16> = []
     private var kept: Set<UInt16> = []
+    private var keepAll = false
 
     /// ⌃⌥⌘ + une lettre gardée par l'app : rien ne part, `onShortcut` la reçoit.
     private func keepsShortcut(_ usage: UInt16, pressed: Bool) -> Bool {
         if (0xE0...0xE7).contains(usage) {
             if pressed { mods.insert(usage) } else { mods.remove(usage) }
-            return false
+            return keepAll
         }
-        if !pressed { return kept.remove(usage) != nil }
+        if !pressed { return kept.remove(usage) != nil || keepAll }
         let held = { (a: UInt16, b: UInt16) in self.mods.contains(a) || self.mods.contains(b) }
-        guard (0x04...0x1D).contains(usage), held(0xE0, 0xE4), held(0xE2, 0xE6), held(0xE3, 0xE7) else { return false }
-        let letter = String(UnicodeScalar(UInt8(0x61 + usage - 0x04)))
-        guard letters.contains(letter) else { return false }
-        kept.insert(usage)
-        DispatchQueue.main.async { [weak self] in self?.onShortcut?(letter) }
+        let chord = held(0xE0, 0xE4) && held(0xE2, 0xE6) && held(0xE3, 0xE7)
+        let letter: String? = slashes.contains(usage) ? "/"
+            : (0x04...0x1D).contains(usage) ? String(UnicodeScalar(UInt8(0x61 + usage - 0x04))) : nil
+        if chord, let letter, letters.contains(letter) {
+            kept.insert(usage)
+            DispatchQueue.main.async { [weak self] in self?.onShortcut?(letter) }
+            return true
+        }
+        guard keepAll else { return false }
+        if usage == 0x29 { DispatchQueue.main.async { [weak self] in self?.onShortcut?("escape") } }
         return true
+    }
+
+    /// La disposition a pu changer (clavier branché) : la touche « / » relue.
+    private func refreshListKey() {
+        let slash = Keymap.listKeyUsages
+        queue.async { self.slashes = slash }
     }
     #endif
 
@@ -136,6 +167,9 @@ final class KeyboardMouse {
     }
 
     private func setUp(_ keyboard: GCKeyboard) {
+        #if os(iOS)
+        refreshListKey()
+        #endif
         keyboard.handlerQueue = queue
         let apple = Keymap.appleKeyboard(vendorName: keyboard.vendorName)
         keyboard.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in

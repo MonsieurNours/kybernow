@@ -140,5 +140,18 @@ do {
     check("deux clics avec Ctrl", s.input.sent, ["Ctrl+", "left+", "left-", "left+", "left-"])
 }
 
+// ⌃⌥⌘/ (liste des raccourcis) : la touche qui écrit « / », pas une autre ;
+// ⌘/ seul n'est pas un raccourci de l'app.
+do {
+    func key(_ chars: String, _ flags: NSEvent.ModifierFlags, code: UInt16 = 44) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                         windowNumber: 0, context: nil, characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+    }
+    let app: NSEvent.ModifierFlags = [.control, .option, .command]
+    let got = [StreamView.isShortcutsList(key("/", app)), StreamView.isShortcutsList(key("/", app.union(.shift))),
+               StreamView.isShortcutsList(key("d", app, code: 2)), StreamView.isShortcutsList(key("/", [.command]))]
+    check("⌃⌥⌘/ : liste des raccourcis", got.map { $0 ? "oui" : "non" }, ["oui", "oui", "non", "non"])
+}
+
 print(failures == 0 ? "Modificateurs et clics : tout passe." : "\(failures) essai(s) raté(s).")
 exit(failures == 0 ? 0 : 1)

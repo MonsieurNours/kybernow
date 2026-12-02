@@ -73,6 +73,13 @@ struct PlayStationSessionView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .all)
+        // La liste des raccourcis, iPhone : une feuille.
+        .sheet(isPresented: Binding(get: { session.shortcuts != nil && !DeviceDisplay.isPad },
+                                    set: { if !$0 { session.closeShortcuts() } })) {
+            if let sheet = session.shortcuts {
+                ShortcutsPhoneSheet(sheet: sheet, close: session.closeShortcuts)
+            }
+        }
         .sheet(isPresented: Binding(get: { session.statsShown && !DeviceDisplay.isPad }, set: { session.statsShown = $0 })) {
             PlayStationStatsView(session: session)
                 .presentationDetents([.medium])
@@ -111,6 +118,22 @@ struct PlayStationSessionView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            // L'avis des raccourcis, en bas, à l'arrivée de l'image.
+            if let reminder = session.shortcutsReminder, !session.consoleKeyboard, session.shortcuts == nil {
+                ShortcutsReminderCapsule(reminder: reminder)
+                    .frame(maxWidth: min(560, size.width - 32))
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, session.screenPad ? 16 : 34)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .offset(y: 10)))
+            }
+
+            // iPad : la liste des raccourcis, centrée sur l'image.
+            if DeviceDisplay.isPad, let sheet = session.shortcuts {
+                ShortcutsPadOverlay(sheet: sheet, shortcut: SessionController.keyboardPlugged ? Shortcuts.texts(session.shortcutsContext).shortcut : "",
+                                    close: session.closeShortcuts)
             }
 
             // iPad : le panneau des statistiques, en bas à droite.
@@ -186,6 +209,10 @@ struct PlayStationBar: View {
                     button(.screenPad) { label(icon: "game-controller", ScreenPadText.name, on: session.screenPad) }
                     button(.settings) { label(icon: "gear-six", String(localized: "Réglages")) }
                         .accessibilityLabel(Text(LinkText.settingsTitle(session.console.name)))
+                    // « Raccourcis » : avec un clavier ou une manette branché (docs/link-ui.md).
+                    if session.shortcutsReachable {
+                        button(.shortcuts) { label(icon: "question", Shortcuts.texts(session.shortcutsContext).entry) }
+                    }
                     button(.rest) { label(system: "moon.zzz", PSText.rest) }
                 }
                 .padding(.leading, 6)

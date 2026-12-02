@@ -72,7 +72,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     // MARK: Barre de la partie
 
     /// Ce que la manette parcourt dans la barre, dans l'ordre.
-    enum BarItem: Equatable { case stats, sound, fullScreen, mouse, settings, rest, disconnect }
+    enum BarItem: Equatable { case stats, sound, fullScreen, mouse, settings, shortcuts, rest, disconnect }
 
     @Published private(set) var barVisible = false
     /// La manette pilote la barre (ouverte par la combinaison, ou touchée barre ouverte).
@@ -80,6 +80,14 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var padFocus = 0
     /// Panneau des mesures, en bas à droite.
     @Published private(set) var statsPanel = false
+    /// La liste des raccourcis (rubrique « Partie PlayStation »), centrée sur
+    /// l'image ; la console ne reçoit rien tant qu'elle est ouverte.
+    @Published private(set) var shortcuts: ShortcutSheet?
+    /// « ⌃⌥⌘/ : tous les raccourcis » (ou la combinaison de la manette), en
+    /// bas de l'image, à l'arrivée de la première image.
+    @Published private(set) var shortcutsReminder: ShortcutReminder?
+    private var shortcutsKeys: ShortcutsKeyMonitor?
+    private var shortcutsReminderGeneration = 0
     /// Dernières mesures (une fois par seconde) et pertes depuis le début de la partie.
     @Published private(set) var stats: PlayStationPlay.Stats?
     @Published private(set) var lostTotal = 0
@@ -120,7 +128,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         // L'ordre de la barre, de gauche à droite.
         var items: [BarItem] = [.stats, .sound]
         if !padConnected { items.append(.mouse) }
-        return items + [.settings, .fullScreen, .rest, .disconnect]
+        return items + [.settings, .shortcuts, .fullScreen, .rest, .disconnect]
     }
 
     /// Bande du haut où la barre prend les clics (plus haute avec le bandeau manette).
@@ -300,15 +308,74 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// La fenêtre de la partie a le clavier (commandes du menu Session).
     var isKey: Bool { window?.isKeyWindow == true }
 
-    /// ⌃⌥⌘D, ⌃⌥⌘F, ⌃⌥⌘S : ceux du menu Session, pour cette partie.
+    /// ⌃⌥⌘D, ⌃⌥⌘F, ⌃⌥⌘S, ⌃⌥⌘/ : ceux du menu Session, pour cette partie.
     private func shortcut(_ key: String) -> Bool {
         switch key {
         case "d": close()
         case "f": toggleFullScreen()
         case "s": toggleStatsPanel()
+        case String(Shortcuts.listKey): toggleShortcuts()
         default: return false
         }
         return true
+    }
+
+    // MARK: - Raccourcis (docs/link-ui.md, « Raccourcis »)
+
+    private var shortcutsContext: ShortcutContext {
+        ShortcutContext(device: .mac, session: true, keyboard: true, pad: padConnected, console: true)
+    }
+
+    /// ⌃⌥⌘/, le bouton de la barre, « Raccourcis… » du menu Session : la
+    /// liste de la partie s'ouvre sur l'image, ou se ferme.
+    func toggleShortcuts() {
+        if shortcuts != nil { return closeShortcuts() }
+        guard phase == .streaming, let sheet = Shortcuts.sheet(shortcutsContext) else { return }
+        setBar(false)
+        hideShortcutsReminder()
+        if mouseCaptured { input.releaseAll() }
+        input.suspended = true
+        play?.setCaptured(true)
+        withAnimation(Theme.easeOut) { shortcuts = sheet }
+        shortcutsKeys = ShortcutsKeyMonitor(swallow: true) { [weak self] in self?.closeShortcuts() }
+        updateChrome()
+    }
+
+    func closeShortcuts() {
+        guard shortcuts != nil else { return }
+        shortcutsKeys?.stop()
+        shortcutsKeys = nil
+        withAnimation(Theme.easeOut) { shortcuts = nil }
+        if !barVisible {
+            input.suspended = false
+            play?.setCaptured(false)
+            window?.makeFirstResponder(input)
+        }
+        updateChrome()
+    }
+
+    /// À l'arrivée de la première image (pas après une coupure) : 5 s en bas ;
+    /// l'aide « Cliquez dans l'image… » attend la fin de l'avis.
+    private func showShortcutsReminder() {
+        guard let reminder = Shortcuts.reminder(shortcutsContext) else { return }
+        shortcutsReminderGeneration += 1
+        let generation = shortcutsReminderGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, self.shortcutsReminderGeneration == generation, self.phase == .streaming, self.shortcuts == nil else { return }
+            withAnimation(.easeOut(duration: 0.35)) { self.shortcutsReminder = reminder }
+            self.updateChrome()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                guard let self, self.shortcutsReminderGeneration == generation else { return }
+                self.hideShortcutsReminder()
+            }
+        }
+    }
+
+    private func hideShortcutsReminder() {
+        shortcutsReminderGeneration += 1
+        guard shortcutsReminder != nil else { return }
+        withAnimation(.easeIn(duration: 0.35)) { shortcutsReminder = nil }
+        updateChrome()
     }
 
     // MARK: - Barre au pointeur
@@ -403,7 +470,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// à montrer (l'image va ainsi directement à l'écran) ; le trait de repère
     /// s'allume là où le geste qui ouvre la barre est possible.
     private func updateChrome() {
-        let needed = barVisible || statsPanel
+        let needed = barVisible || statsPanel || shortcuts != nil || shortcutsReminder != nil
         hideChrome?.cancel()
         hideChrome = nil
         if needed {
@@ -412,7 +479,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             // Le temps que la barre s'en aille.
             hideChrome = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(400))
-                guard let self, !Task.isCancelled, !self.barVisible, !self.statsPanel else { return }
+                guard let self, !Task.isCancelled, !self.barVisible, !self.statsPanel, self.shortcuts == nil, self.shortcutsReminder == nil else { return }
                 self.chrome?.isHidden = true
             }
         }
@@ -425,6 +492,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// ou se ferme.
     private func padCombo() {
         guard phase == .streaming else { return }
+        if shortcuts != nil { return closeShortcuts() }
         if barVisible {
             setBar(false)
         } else {
@@ -433,6 +501,11 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     private func padNavigate(_ key: PadKey) {
+        // La liste des raccourcis ouverte : B (○) la ferme.
+        if shortcuts != nil {
+            if key == .back { closeShortcuts() }
+            return
+        }
         guard barVisible else { return }
         // Barre ouverte au pointeur, la manette la prend.
         if !padMode, key != .back {
@@ -458,6 +531,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         case .fullScreen: toggleFullScreen()
         case .mouse: toggleMouse()
         case .settings: openConsoleSettings()
+        case .shortcuts: toggleShortcuts()
         case .rest: goToRest()
         case .disconnect: close()
         }
@@ -533,6 +607,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
                     self.scene.open()
                     self.overlay?.isHidden = !self.cantDisplay
                     self.updateChrome()
+                    self.showShortcutsReminder()
                 }
             }
             startStats()
@@ -546,6 +621,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             consoleKeyboard = false
             setBar(false)
             statsPanel = false
+            closeShortcuts()
+            hideShortcutsReminder()
             statsTask?.cancel()
             statsTask = nil
             // Fin voulue ici (fenêtre fermée) ou mise en veille : la fenêtre se ferme.
@@ -586,6 +663,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         watchBar?.cancel()
         statsTask?.cancel()
         hideChrome?.cancel()
+        shortcutsKeys?.stop()
+        shortcutsKeys = nil
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers = []
         input.onPointerMoved = nil
@@ -687,6 +766,8 @@ struct PlayStationHints: View {
     private var text: String? {
         // Le clavier de la console l'emporte : il dit ce que font les touches.
         if session.consoleKeyboard { return PSText.consoleKeyboard }
+        // L'avis des raccourcis, à l'arrivée de l'image : l'aide attend sa fin.
+        if session.shortcutsReminder != nil || session.shortcuts != nil { return nil }
         if session.showReleaseHint { return PSText.releaseMouse }
         // Une manette branchée l'emporte sur le clavier et la souris.
         return session.mouseCaptured || session.padConnected ? nil : PSText.clickToPlay

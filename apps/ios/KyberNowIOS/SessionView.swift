@@ -98,6 +98,13 @@ struct SessionView: View {
                 .presentationDetents([.medium, .large])
                 .presentationBackground(Theme.bar)
         }
+        // La liste des raccourcis, iPhone : une feuille (l'iPad : un panneau sur l'image).
+        .sheet(isPresented: Binding(get: { session.shortcuts != nil && !DeviceDisplay.isPad },
+                                    set: { if !$0 { session.closeShortcuts() } })) {
+            if let sheet = session.shortcuts {
+                ShortcutsPhoneSheet(sheet: sheet, close: session.closeShortcuts)
+            }
+        }
         .sheet(isPresented: Binding(get: { session.statsSheet && !DeviceDisplay.isPad }, set: { session.statsSheet = $0 })) {
             SessionStatsView(session: session)
                 .presentationDetents([.medium, .large])
@@ -257,6 +264,23 @@ struct SessionView: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.horizontal, size.width > size.height ? 48 : 20)
                 .padding(.bottom, 28)
+            }
+
+            // « ⌃⌥⌘/ : tous les raccourcis » (ou la combinaison de la manette), en bas
+            // de l'image, à l'arrivée de la première image ; il laisse la place au bouton du clavier.
+            if streaming, let reminder = session.shortcutsReminder, session.shortcuts == nil {
+                ShortcutsReminderCapsule(reminder: reminder)
+                    .frame(maxWidth: min(560, max(220, size.width - 2 * (size.width > size.height ? 120 : 84))))
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, padShown ? 16 : 34)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .offset(y: 10)))
+            }
+
+            // iPad : la liste des raccourcis, centrée sur l'image ; un toucher à côté la ferme.
+            if DeviceDisplay.isPad, let sheet = session.shortcuts {
+                ShortcutsPadOverlay(sheet: sheet, shortcut: GCKeyboard.coalesced != nil ? Shortcuts.texts(session.shortcutsContext).shortcut : "",
+                                    close: session.closeShortcuts)
             }
 
             // iPad : le panneau des statistiques, en bas à droite.
@@ -793,6 +817,10 @@ struct SessionBar: View {
                     if keyboardAndMouse { keysAndKeyboard }
                     // La manette à l'écran : pour un invité, seulement quand il joue.
                     if !session.isGuest || session.shareRole.pads { padButton }
+                    // « Raccourcis » (docs/link-ui.md) : seulement avec un clavier ou une manette branché.
+                    if session.shortcutsReachable {
+                        Button { session.toggleShortcuts() } label: { item("question", Shortcuts.texts(session.shortcutsContext).entry) }
+                    }
                 }
                 .padding(.horizontal, 6)
             }

@@ -191,7 +191,7 @@ final class RemoteNavigationTests: XCTestCase {
         let app = launch(["-screen", "menu", "-hdrScreen", "YES", "-demoMenu", "all", "-demoLendInfo", "on", "-demoPyroWave", "wifi"])
         XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
         sleep(2)
-        let expected = ["Reprendre", "Se déconnecter", "Manettes", "Pavé en souris", "Manette en souris", "Taper du texte",
+        let expected = ["Reprendre", "Raccourcis", "Se déconnecter", "Manettes", "Pavé en souris", "Manette en souris", "Taper du texte",
                         "Son", "Caméra", "HDR", "Partager", "Prêter l'ordinateur", "Enregistrer", "PyroWave en Wi-Fi", "Autre réseau", "Remettre"]
         let screen = app.windows.firstMatch.frame
         var seen = Set<String>()
@@ -211,14 +211,41 @@ final class RemoteNavigationTests: XCTestCase {
             }
         }
         note()
-        // La colonne de gauche, puis chaque rubrique de haut en bas, puis les puces.
-        go([.down, .up])
+        // La colonne de gauche (« Reprendre », « Raccourcis », « Se déconnecter »),
+        // puis chaque rubrique de haut en bas, puis les puces.
+        go([.down, .down, .up, .up])
         for column in 1...3 {
             go(Array(repeating: .right, count: column) + [.down, .down, .down, .up, .up, .up, .up])
             // Au-dessus, les puces ; de là, retour à la colonne de gauche.
             go([.left, .left, .left, .down, .left, .left, .left])
         }
         XCTAssertEqual(Set(expected).subtracting(seen), [], "pas atteints à la télécommande : \(path)")
+    }
+
+    /// « Raccourcis » (colonne de gauche, sous « Reprendre ») : la liste à
+    /// l'écran entier, le focus de ligne en ligne ; Retour la ferme et rend
+    /// le focus à la ligne, le menu reste ouvert.
+    func testShortcutsListOpensAndBackGivesFocusBack() {
+        let app = launch(["-screen", "menu"])
+        XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
+        sleep(1)
+        remote.press(.down)
+        usleep(400_000)
+        XCTAssertTrue(focused(app).label.hasPrefix("Raccourcis"), "« Raccourcis » sous « Reprendre » (\(focused(app).label))")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["Télécommande"].waitForExistence(timeout: 3) || app.staticTexts["TÉLÉCOMMANDE"].waitForExistence(timeout: 1),
+                      "la liste montre la rubrique « Télécommande »")
+        let first = focused(app).frame
+        for _ in 0..<6 {
+            remote.press(.down)
+            usleep(300_000)
+        }
+        XCTAssertNotEqual(focused(app).frame, first, "le focus descend de ligne en ligne")
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(focused(app).frame), "la ligne prise reste à l'écran : \(focused(app).frame)")
+        remote.press(.menu)
+        sleep(1)
+        XCTAssertTrue(app.staticTexts["Reprendre"].exists, "le menu reste ouvert")
+        XCTAssertTrue(focused(app).label.hasPrefix("Raccourcis"), "le focus revient à la ligne (\(focused(app).label))")
     }
 
     /// Le panneau du partage, fermé, rend le focus à sa ligne.

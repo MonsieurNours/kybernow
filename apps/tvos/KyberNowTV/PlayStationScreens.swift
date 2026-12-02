@@ -66,10 +66,11 @@ struct ConsoleSessionView: View {
                 MenuHint(text: PSText.cantDisplay, glyph: false)
             }
 
-            if session.menuHint, !session.menuOpen {
-                MenuHint(text: PSTVText.menuHint)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 48)
+            // « Retour : menu et raccourcis », en bas, à l'arrivée de la première image (5 s).
+            if let reminder = session.shortcutsReminder, streaming, revealed, !session.menuOpen {
+                ShortcutsReminderTV(reminder: reminder)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 64)
                     .transition(.opacity)
             }
             if let note = pads.notice, streaming, revealed, !session.menuOpen {
@@ -114,9 +115,11 @@ private struct ConsoleMenu: View {
     @EnvironmentObject private var playstation: PlayStationStore
     @EnvironmentObject private var app: AppModel
     @State private var showPads = false
+    /// La liste des raccourcis de la partie, à l'écran entier.
+    @State private var shortcuts: ShortcutSheet?
     @FocusState private var focus: Item?
 
-    enum Item: Hashable { case resume, pads, sound, settings, rest, quit }
+    enum Item: Hashable { case resume, shortcuts, pads, sound, settings, rest, quit }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -145,6 +148,10 @@ private struct ConsoleMenu: View {
                 Button { session.closeMenu() } label: { MenuResumeLabel() }
                     .buttonStyle(ResumeTileStyle())
                     .focused($focus, equals: .resume)
+                // « Raccourcis » : entre « Reprendre » et « Se déconnecter », comme une session d'ordinateur.
+                row(.shortcuts, icon: "question", title: Shortcuts.texts(session.shortcutsContext).entry, detail: "") {
+                    shortcuts = Shortcuts.sheet(session.shortcutsContext)
+                }
                 row(.quit, icon: "x", iconColor: Theme.danger, title: String(localized: "Se déconnecter"), detail: PSTVText.quitDetail) { session.close() }
             } groups: {
                 MenuGroup(title: String(localized: "Commandes")) {
@@ -180,6 +187,14 @@ private struct ConsoleMenu: View {
                 .environmentObject(playstation)
                 .environmentObject(app)
         }
+        .fullScreenCover(isPresented: Binding(get: { shortcuts != nil }, set: { if !$0 { closeShortcuts() } })) {
+            if let shortcuts { ShortcutsScreenTV(sheet: shortcuts, close: closeShortcuts) }
+        }
+    }
+
+    private func closeShortcuts() {
+        shortcuts = nil
+        focus = .shortcuts
     }
 
     private var minutesLabel: String {
@@ -529,7 +544,6 @@ struct ConsoleSettingsView: View {
 /// Textes des consoles propres à l'Apple TV (link-ui, « Consoles
 /// PlayStation », Apple TV) ; les autres sont ceux de toutes les apps (`PSText`).
 enum PSTVText {
-    static var menuHint: String { String(localized: "Retour ou Options + Create + L1 + R1 : menu") }
     static var menuClose: String { String(localized: "Retour ou Options + Create + L1 + R1 : fermer le menu") }
     static var quitDetail: String { String(localized: "La console reste allumée") }
     static var picture: String { String(localized: "Image") }

@@ -165,6 +165,14 @@ struct SessionChrome: View {
             PassageCapsule(session: session, sessions: AppModel.shared.sessions)
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 92)
+            // « ⌃⌥⌘/ : tous les raccourcis », en bas de l'image (docs/link-ui.md, « Avis à chaque session »).
+            if streaming, let reminder = session.shortcutsReminder, session.shortcuts == nil {
+                ShortcutsReminderToast(reminder: reminder)
+                    .allowsHitTesting(false)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 36)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if streaming, session.statsPanel {
                 StatsPanelFrame {
                     StatsPanel(stats: session.stats, history: session.statsHistory, audio: session.audioStats,
@@ -174,6 +182,10 @@ struct SessionChrome: View {
                                camera: session.cameraStatsLine)
                 }
                 .transition(.opacity.combined(with: .offset(x: 24)))
+            }
+            // La liste des raccourcis, centrée sur l'image ; elle prend tous les clics.
+            if streaming, let sheet = session.shortcuts {
+                ShortcutsOverlay(sheet: sheet, close: session.closeShortcuts)
             }
         }
         // Toute la fenêtre : la barre en haut (dans la bande où la vue de
@@ -193,6 +205,8 @@ struct SessionChrome: View {
         .animation(Theme.easeOut, value: session.pyrowaveBanner)
         .animation(Theme.easeOut, value: session.barVisible)
         .animation(Theme.easeOut, value: session.statsPanel)
+        .animation(Theme.easeOut, value: session.shortcuts != nil)
+        .animation(Theme.easeOut, value: session.shortcutsReminder)
         .preferredColorScheme(.dark)
     }
 }
@@ -524,7 +538,7 @@ private struct ScreenOfferToast: View {
     }
 }
 
-private extension View {
+extension View {
     /// Le cadre d'un avis en haut de l'image : une ligne ; dans une fenêtre
     /// étroite, le texte passe à la ligne et l'avis grandit, jamais coupé.
     func toastFrame() -> some View {
@@ -814,6 +828,7 @@ private struct SessionBar: View {
                 }
             }
             divider
+            if moved.contains(.shortcuts) { more(.shortcuts, moved) } else { shortcutsButton }
             if moved.contains(.fullScreen) {
                 more(.fullScreen, moved)
             } else if session.canToggleFullScreen {
@@ -892,6 +907,7 @@ private struct SessionBar: View {
                 .overlay(ring(0))
             }
             divider
+            if moved.contains(.shortcuts) { more(.shortcuts, moved) } else { shortcutsButton }
             if moved.contains(.fullScreen) {
                 more(.fullScreen, moved)
             } else if session.canToggleFullScreen {
@@ -957,7 +973,7 @@ private struct SessionBar: View {
     /// Les commandes qui peuvent passer dans « Plus », dans l'ordre où elles
     /// y passent (docs/link-ui.md) ; « Touches » n'existe pas sur Mac (le
     /// clavier du Mac envoie tout).
-    enum MoreSlot { case computers, mouse, keepSound, mic, camera, clipboard, screen, fullScreen }
+    enum MoreSlot { case computers, mouse, keepSound, mic, camera, clipboard, screen, shortcuts, fullScreen }
 
     /// Celles que la barre de cette session montre.
     private var moreSlots: [MoreSlot] {
@@ -970,6 +986,7 @@ private struct SessionBar: View {
         if session.cameraOffered, !session.isGuest { slots.append(.camera) }
         if host { slots.append(.clipboard) }
         if host, session.canPickScreen { slots.append(.screen) }
+        slots.append(.shortcuts)
         if session.canToggleFullScreen { slots.append(.fullScreen) }
         return slots
     }
@@ -1003,11 +1020,31 @@ private struct SessionBar: View {
                                   help: session.host.settings.clipboard ? String(localized: "Presse-papiers partagé avec l'ordinateur (texte)") : String(localized: "Presse-papiers non partagé (Réglages)"))
         case .screen:
             return GlassMoreEntry(id: "screen", title: screenLabel, submenu: screenItems)
+        case .shortcuts:
+            let texts = Shortcuts.texts(.settings(.mac))
+            return GlassMoreEntry(id: "shortcuts", title: texts.entry, checked: session.shortcuts != nil, help: texts.tooltip) {
+                session.toggleShortcuts()
+            }
         case .fullScreen:
             return GlassMoreEntry(id: "fullScreen", title: String(localized: "Plein écran"), checked: session.isFullScreen) {
                 session.toggleFullScreen()
             }
         }
+    }
+
+    /// « Raccourcis » : icône seule, juste avant « Plein écran » ; ouvre la
+    /// liste sur l'image (docs/link-ui.md, « Raccourcis »).
+    private var shortcutsButton: some View {
+        let texts = Shortcuts.texts(.settings(.mac))
+        return Button { session.toggleShortcuts() } label: {
+            Icon("question", size: 16, bold: true)
+                .foregroundStyle(Theme.text2)
+                .frame(width: 38, height: 34)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(texts.tooltip)
+        .accessibilityLabel(Text(verbatim: texts.entry))
     }
 
     /// Les choix de la souris, puis la ligne « Stylet » (Pression, Souris)
@@ -1115,6 +1152,7 @@ private struct SessionBar: View {
                 .help("L'ordinateur a changé de définition : remettre celle de ce Mac")
             }
             divider
+            if moved.contains(.shortcuts) { more(.shortcuts, moved) } else { shortcutsButton }
             // Plusieurs écrans : les fenêtres restent en plein écran, pas de « Plein écran ».
             if moved.contains(.fullScreen) {
                 more(.fullScreen, moved)

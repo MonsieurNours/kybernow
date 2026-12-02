@@ -133,6 +133,14 @@ struct SessionView: View {
                     .padding(.top, 48)
             }
 
+            // « Retour : menu et raccourcis », en bas, à l'arrivée de la première image (5 s).
+            if let reminder = session.shortcutsReminder, streaming, !session.menuOpen {
+                ShortcutsReminderTV(reminder: reminder)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 64)
+                    .transition(.opacity)
+            }
+
             if session.menuOpen {
                 SessionMenu(session: session)
                     .transition(.opacity)

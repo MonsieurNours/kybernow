@@ -105,6 +105,10 @@ public final class GamepadBridge: ObservableObject {
     /// L1 + R1 + Start + Select, ou bouton Retour de la télécommande, en
     /// session. Appelé sur le fil principal.
     public var onMenuRequest: (() -> Void)?
+    /// Un bouton appuyé pendant que l'app tient les manettes (`setCaptured`) :
+    /// son nom (`PadButton.name` : « b »…), sur le fil principal. La liste
+    /// des raccourcis de l'iPhone et de l'iPad se ferme ainsi par B.
+    public var onCapturedPress: ((String) -> Void)?
     /// La télécommande sert de souris (pavé = déplacement, clic = clic gauche).
     public var remoteMouse = false {
         didSet { let v = remoteMouse; configure { $0.remoteMouse = v } }
@@ -820,7 +824,13 @@ public final class GamepadBridge: ObservableObject {
             return
         }
         guard let input else { return }
-        guard !captured else { return }
+        guard !captured else {
+            if pressed {
+                let name = button.name
+                DispatchQueue.main.async { self.onCapturedPress?(name) }
+            }
+            return
+        }
         if config.padMouse {
             mouseButton(slot, button, pressed: pressed, input: input)
             return
