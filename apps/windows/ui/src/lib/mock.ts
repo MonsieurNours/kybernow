@@ -2064,6 +2064,8 @@ const accessView = (relay: string, status: 'pending' | 'accepted' | 'denied') =>
 
 /** Comptes KyberNow : la page du relais imitée revient au bout de 2 s. */
 let signInTimer: ReturnType<typeof setTimeout> | null = null
+/** « Dernier relais » : le relais de la dernière connexion imitée réussie. */
+let lastRelay: string | null = flags.has('dernier-relais') ? 'relais.exemple.org:9443' : null
 const accountCommands: Record<string, (a: Record<string, unknown>) => unknown> = {
   account_list: () => structuredClone(accountList),
   account_sign_in: async (a) => {
@@ -2078,6 +2080,7 @@ const accountCommands: Record<string, (a: Record<string, unknown>) => unknown> =
       else if (accountsFlag === 'refus') r = { kind: 'failed', message: t('mock.account_bad_code') }
       else {
         const who = relay && relay !== 'share.kybernow.app' ? tom : lea
+        lastRelay = relay.toLowerCase() || 'share.kybernow.app'
         signedIn(who)
         emit('accounts', structuredClone(accountList))
         emitComputers()
@@ -2165,11 +2168,22 @@ Object.assign(commands, accountCommands)
 // afficher » ; `?carte=non` : fermée pour de bon) ; « Hors de chez vous ? » : « Réessayer » sur Atelier, qui reste hors ligne (`?sansreveil`), une fois par
 // jour ; le bandeau après un appairage : l'ordinateur ajouté par une invitation (« Rejoindre » : 246810), une fois.
 // « Créer un compte » et « www.kybernow.app » : la page s'ouvrirait dans le navigateur (console).
+// « Dernier relais » : `?dernier-relais` part d'un relais retenu (relais.exemple.org:9443) ; chaque connexion imitée le
+// remplace (sur share.kybernow.app, le bouton redevient « Connecter un compte »).
 const welcomeFlag = flags.get('carte')
 const welcomeMock = { seen: !flags.has('accueil'), closed: welcomeFlag === 'non' ? 2 : welcomeFlag === 'revenue' ? 1 : 0, paired: new Set<string>(), away: new Set<string>() }
 const welcomeView = () => {
   const has = accountList.length > 0
-  return { show: !has && !welcomeMock.seen, has_account: has, card: !has && welcomeMock.closed < 2, card_final: welcomeMock.closed >= 1, relay: 'share.kybernow.app' }
+  const last = !has && lastRelay && lastRelay !== 'share.kybernow.app' ? lastRelay : null
+  return {
+    show: !has && !welcomeMock.seen,
+    has_account: has,
+    card: !has && welcomeMock.closed < 2,
+    card_final: welcomeMock.closed >= 1,
+    relay: 'share.kybernow.app',
+    last_relay: last,
+    last_relay_label: last,
+  }
 }
 const welcomeCommands: Record<string, (a: Record<string, unknown>) => unknown> = {
   welcome_state: () => welcomeView(),

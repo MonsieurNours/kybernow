@@ -20,6 +20,7 @@
     onapp,
     badge = false,
     onaccount,
+    signInLabel = null,
     signingIn = false,
     crowded = false,
     accounts = [],
@@ -34,6 +35,8 @@
     onapp?: () => void
     badge?: boolean
     onaccount?: () => void
+    /** « Se connecter à {relais} » (« Dernier relais ») ; `null` : « Connecter un compte ». */
+    signInLabel?: string | null
     signingIn?: boolean
     /** L'avis de la mise à jour occupe le milieu de la barre : dans une fenêtre étroite, l'icône seule. */
     crowded?: boolean
@@ -100,8 +103,14 @@
         {/if}
       </div>
     {:else if onaccount}
-      <button class="account" class:crowded disabled={signingIn} aria-label={signingIn ? t('account.signing_in') : t('account.sign_in')} onclick={onaccount}
-        ><Icon name="user" size={15} stroke={2} /><span class="label">{signingIn ? t('account.signing_in') : t('account.sign_in')}</span></button
+      <button
+        class="account"
+        class:crowded
+        disabled={signingIn}
+        aria-label={signingIn ? t('account.signing_in') : (signInLabel ?? t('account.sign_in'))}
+        title={signingIn ? undefined : (signInLabel ?? undefined)}
+        onclick={onaccount}
+        ><Icon name="user" size={15} stroke={2} /><span class="label">{signingIn ? t('account.signing_in') : (signInLabel ?? t('account.sign_in'))}</span></button
       >
     {/if}
     {#if onapp}
@@ -186,6 +195,17 @@
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
+  }
+
+  /* « Se connecter à {relais} » (« Dernier relais ») : une adresse longue est coupée, le libellé entier reste à
+     l'accessibilité et dans l'infobulle. */
+  .caption .account:not(.named) {
+    max-width: 340px;
+  }
+
+  .caption .account:not(.named) .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* Fenêtre étroite et avis au milieu : l'icône seule (libellé pour l'accessibilité), rien ne se chevauche. */

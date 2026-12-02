@@ -34,8 +34,12 @@ fn with_state<T>(app: &AppHandle, f: impl FnOnce(&mut WelcomeState) -> T) -> T {
 }
 
 fn current(app: &AppHandle) -> WelcomeView {
-    let state = app.state::<UiState>().prefs.locked().welcome.clone();
-    view::view(&state, has_account(), view::now())
+    let ui = app.state::<UiState>();
+    let (state, last_relay) = {
+        let p = ui.prefs.locked();
+        (p.welcome.clone(), p.last_relay.clone())
+    };
+    view::view(&state, has_account(), view::now()).with_last_relay(last_relay.as_deref())
 }
 
 /// Ce que l'accueil lit : l'accueil en trois écrans à montrer, la carte du compte.

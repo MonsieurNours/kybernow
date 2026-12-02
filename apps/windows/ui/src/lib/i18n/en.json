@@ -551,6 +551,7 @@
     "find_title": "Find your computers",
     "find_lead": "With a KyberNow account, your computers and the ones opened to you show up here, wherever you are.",
     "sign_in": "Connect an account",
+    "sign_in_to": "Sign in to {relay}",
     "sign_in_help": "The relay's page opens: password, passkey or two-factor authentication happen there, never in the app. No account yet: “Create an account” on that page.",
     "without": "or without an account",
     "signing_in": "Signing in…",

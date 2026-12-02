@@ -11,10 +11,11 @@
   let {
     final = false,
     signingIn = false,
+    signInLabel = null,
     onsignin,
     onsignup,
     onclose,
-  }: { final?: boolean; signingIn?: boolean; onsignin: () => void; onsignup: () => void; onclose: () => void } = $props()
+  }: { final?: boolean; signingIn?: boolean; signInLabel?: string | null; onsignin: () => void; onsignup: () => void; onclose: () => void } = $props()
 </script>
 
 <div class="account" role="group" aria-labelledby="account-card-title">
@@ -23,7 +24,7 @@
   <strong id="account-card-title">{t('welcome.card_title')}</strong>
   <span class="text">{t('welcome.card_text')}</span>
   <span class="buttons">
-    <button class="go" disabled={signingIn} onclick={onsignin}>{signingIn ? t('account.signing_in') : t('account.sign_in')}</button>
+    <button class="go" disabled={signingIn} onclick={onsignin}>{signingIn ? t('account.signing_in') : (signInLabel ?? t('account.sign_in'))}</button>
     <button class="other" onclick={onsignup}>{t('welcome.create_account')}</button>
   </span>
 </div>

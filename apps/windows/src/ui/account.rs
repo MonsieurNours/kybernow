@@ -31,6 +31,10 @@
 //!   restent.
 //! - **Changer de compte** ([`switch`]) : se déconnecter sans confirmation,
 //!   puis la connexion sur le même relais par `account::sign_in_switching`.
+//! - **Dernier relais** (docs/relais-prive-et-sso.md, 5) : le relais de chaque
+//!   connexion réussie est retenu dans `app.json` ([`remember_relay`]) ; sans
+//!   compte, l'accueil le lit par `welcome_state` (`WelcomeView::last_relay`)
+//!   et « Connecter un compte » devient « Se connecter à {relais} ».
 //! - **« Un autre relais… »** vérifié pendant la frappe : [`account_probe`]
 //!   (`account::probe` du cœur).
 //! - **Clé de cet appareil** (relais à appareils approuvés,
@@ -278,6 +282,7 @@ pub fn callback(app: &AppHandle, url: &str) {
         let r = account::finish_sign_in(&sign_in, &url);
         let outcome = match &r {
             Ok(a) if store::save_account(a) => {
+                remember_relay(&app, &a.relay);
                 keep(&app, a.clone());
                 SignInOutcome::of(&r, lang)
             }
@@ -302,6 +307,22 @@ pub fn callback(app: &AppHandle, url: &str) {
             sync(&app);
         }
     });
+}
+
+/// « Dernier relais » (docs/relais-prive-et-sso.md, 5) : le relais du compte
+/// qui vient de se connecter, gardé dans `app.json` (`Prefs::last_relay`, sur
+/// ce PC seulement, jamais synchronisé), quel que soit le relais : sur
+/// share.kybernow.app, il remplace l'autre et le bouton redevient « Connecter
+/// un compte ». Écrit avant que l'accueil ne relise son état (`accounts`).
+fn remember_relay(app: &AppHandle, relay: &str) {
+    let changed = update_prefs(&app.state::<UiState>(), |p| {
+        let changed = p.last_relay.as_deref() != Some(relay);
+        p.last_relay = Some(relay.to_string());
+        changed
+    });
+    if changed {
+        log::info!("comptes : relais retenu pour la prochaine connexion ({})", account::relay_label(relay));
+    }
 }
 
 /// Un compte connecté : il remplace le même compte déjà là (son ancienne

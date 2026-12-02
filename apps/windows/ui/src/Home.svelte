@@ -93,6 +93,7 @@
     onpssearch,
     accounts = [],
     signingIn = false,
+    signInLabel = null,
     onsignin,
     oncancelsignin,
     welcome = null,
@@ -159,7 +160,9 @@
     accounts?: AccountView[]
     /** « Connexion au compte… » : la page du relais est ouverte, l'app attend son retour. */
     signingIn?: boolean
-    /** « Se connecter à un compte KyberNow » (le relais public). */
+    /** « Se connecter à {relais} » (« Dernier relais », sans compte) ; `null` : « Connecter un compte ». */
+    signInLabel?: string | null
+    /** « Connecter un compte » (le relais public) ou « Se connecter à {relais} » (le dernier relais). */
     onsignin?: () => void
     /** « Annuler » pendant « Connexion au compte… ». */
     oncancelsignin?: () => void
@@ -515,7 +518,7 @@
       {#if !watching?.only}<p class="sentence">{sentence}</p>{/if}
       {#if pairedHint === selected.id && accounts.length === 0 && !stationBannerFor(selected, sessions)}
         <!-- Après l'appairage de cet ordinateur, sans compte : une fois. -->
-        <PairedBanner {signingIn} onsignin={() => onsignin?.()} onlater={() => onpairedlater?.()} />
+        <PairedBanner {signingIn} {signInLabel} onsignin={() => onsignin?.()} onlater={() => onpairedlater?.()} />
       {/if}
       {#if sessions.length === 0}
         <!-- Sous la rangée et sa phrase : la mise à jour de la Station (jamais en session). -->
@@ -531,7 +534,7 @@
           <button class="primary" disabled><Icon name="user" size={18} />{t('account.signing_in')}</button>
           <button class="gear" onclick={() => oncancelsignin?.()}>{t('common.cancel')}</button>
         {:else}
-          <button class="primary" onclick={() => onsignin?.()}><Icon name="user" size={18} />{t('account.sign_in')}</button>
+          <button class="primary" onclick={() => onsignin?.()}><Icon name="user" size={18} />{signInLabel ?? t('account.sign_in')}</button>
         {/if}
       </div>
       <p class="sentence">{t('account.sign_in_help')}</p>
@@ -603,7 +606,7 @@
       </button>
       {#if welcome?.card && accounts.length === 0 && computers.length > 0}
         <!-- Sans compte : la carte du compte, en dernier (l'accueil vide sans ordinateur reste tel quel). -->
-        <AccountCard final={welcome.card_final} {signingIn} onsignin={() => onsignin?.()} onsignup={() => onsignup?.()} onclose={() => onclosecard?.()} />
+        <AccountCard final={welcome.card_final} {signingIn} {signInLabel} onsignin={() => onsignin?.()} onsignup={() => onsignup?.()} onclose={() => onclosecard?.()} />
       {/if}
     </div>
   </section>

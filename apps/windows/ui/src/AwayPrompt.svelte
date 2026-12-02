@@ -9,7 +9,13 @@
   import Icon from './lib/Icon.svelte'
   import { t } from './lib/i18n/index.svelte'
 
-  let { name, onsignin, onsignup, onclose }: { name: string; onsignin: () => void; onsignup: () => void; onclose: () => void } = $props()
+  let {
+    name,
+    signInLabel = null,
+    onsignin,
+    onsignup,
+    onclose,
+  }: { name: string; signInLabel?: string | null; onsignin: () => void; onsignup: () => void; onclose: () => void } = $props()
 </script>
 
 <Sheet onclose={onclose} shade="rgb(2 3 5 / 0.62)">
@@ -25,7 +31,7 @@
       <button class="plain" onclick={onclose}>{t('welcome.not_now')}</button>
       <button class="ghost" onclick={onsignup}>{t('welcome.create_account')}</button>
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="primary" autofocus onclick={onsignin}>{t('account.sign_in')}</button>
+      <button class="primary" autofocus onclick={onsignin}>{signInLabel ?? t('account.sign_in')}</button>
     </div>
   </div>
 </Sheet>

@@ -44,6 +44,7 @@
     accounts = [],
     signingIn = false,
     signInError = null,
+    lastRelay = null,
     onsignin,
     oncancelsignin,
     onbattery,
@@ -63,6 +64,8 @@
     signingIn?: boolean
     /** Le refus de la dernière connexion (retour de la page du relais). */
     signInError?: string | null
+    /** « Dernier relais » (sans compte, pas share.kybernow.app) : « Se connecter à {relais} » ouvre sa page directement. */
+    lastRelay?: { relay: string; label: string } | null
     /** Ouvre la page de connexion du relais (`null` : le relais public) ; rend le refus, ou `null`. */
     onsignin: (relay: string | null) => Promise<string | null>
     oncancelsignin: () => void
@@ -473,7 +476,9 @@
         </div>
       {:else if accounts.length === 0}
         <div class="row">
-          <button class="primary" onclick={() => signIn(null)}>{t('account.sign_in')}</button>
+          <button class="primary" onclick={() => signIn(lastRelay?.relay ?? null)}
+            >{lastRelay ? t('account.sign_in_to', { relay: lastRelay.label }) : t('account.sign_in')}</button
+          >
           <button class="ghost" onclick={() => ((adding = 'other'), (accountError = null))}>{t('account.another_relay')}</button>
         </div>
       {:else if adding === 'relay'}

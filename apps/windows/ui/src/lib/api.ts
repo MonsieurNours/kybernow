@@ -356,7 +356,20 @@ export type AccountSignIn = { kind: 'signed_in'; account: string } | { kind: 'fa
  * KyberNow ») : l'accueil en trois écrans à montrer, un compte connecté, la carte du compte et sa croix
  * (« Ne plus afficher » quand elle est revenue), le relais de « Connecter un compte » tel qu'on le montre.
  */
-export type WelcomeView = { show: boolean; has_account: boolean; card: boolean; card_final: boolean; relay: string }
+/**
+ * `last_relay` (« Dernier relais », docs/relais-prive-et-sso.md, 5) : sans compte, le relais du dernier compte connecté
+ * quand ce n'est pas share.kybernow.app (forme normale, à passer à `account_sign_in`) ; `last_relay_label` : tel qu'on
+ * le montre (« Se connecter à {relais} »).
+ */
+export type WelcomeView = {
+  show: boolean
+  has_account: boolean
+  card: boolean
+  card_final: boolean
+  relay: string
+  last_relay: string | null
+  last_relay_label: string | null
+}
 
 /**
  * Le bandeau de la mise à jour de la Station est sous la rangée « Se connecter » de cet ordinateur (jamais en session) :

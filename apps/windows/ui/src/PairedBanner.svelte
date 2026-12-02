@@ -7,14 +7,19 @@
   import Icon from './lib/Icon.svelte'
   import { t } from './lib/i18n/index.svelte'
 
-  let { signingIn = false, onsignin, onlater }: { signingIn?: boolean; onsignin: () => void; onlater: () => void } = $props()
+  let {
+    signingIn = false,
+    signInLabel = null,
+    onsignin,
+    onlater,
+  }: { signingIn?: boolean; signInLabel?: string | null; onsignin: () => void; onlater: () => void } = $props()
 </script>
 
 <div class="banner" role="status">
   <Icon name="globe" size={22} stroke={1.8} />
   <p>{t('welcome.paired_text')}</p>
   <span class="buttons">
-    <button class="primary small" disabled={signingIn} onclick={onsignin}>{signingIn ? t('account.signing_in') : t('account.sign_in')}</button>
+    <button class="primary small" disabled={signingIn} onclick={onsignin}>{signingIn ? t('account.signing_in') : (signInLabel ?? t('account.sign_in'))}</button>
     <button class="ghost" onclick={onlater}>{t('welcome.later')}</button>
   </span>
 </div>

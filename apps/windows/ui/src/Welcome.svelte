@@ -25,6 +25,7 @@
     computers,
     discovered,
     relay,
+    signInLabel = null,
     signingIn = false,
     error = null,
     onsignin,
@@ -36,8 +37,10 @@
     computers: Computer[]
     /** Les Stations trouvées sur le réseau, sans celles déjà à l'accueil (l'app les écarte). */
     discovered: Found[]
-    /** Le relais de « Connecter un compte », tel qu'on le montre (« share.kybernow.app »). */
+    /** Le relais de « Connecter un compte », tel qu'on le montre (« share.kybernow.app », ou le dernier relais). */
     relay: string
+    /** « Se connecter à {relais} » (« Dernier relais », sans compte) ; `null` : « Connecter un compte ». */
+    signInLabel?: string | null
     /** « Connexion au compte… » : la page du relais est ouverte, l'app attend son retour. */
     signingIn?: boolean
     /** Le refus de la connexion (texte du cœur). */
@@ -112,7 +115,7 @@
               <button class="primary" disabled><Icon name="user" size={18} />{t('account.signing_in')}</button>
               <button class="ghost tall" onclick={oncancelsignin}>{t('common.cancel')}</button>
             {:else}
-              <button class="primary" onclick={() => ((localError = null), onsignin())}><Icon name="user" size={18} />{t('account.sign_in')}</button>
+              <button class="primary" onclick={() => ((localError = null), onsignin())}><Icon name="user" size={18} />{signInLabel ?? t('account.sign_in')}</button>
               <button class="ghost tall" onclick={signUp}>{t('welcome.create_account')}</button>
             {/if}
             <button class="link" onclick={() => (step = 3)}>{t('welcome.without')}</button>

@@ -550,6 +550,13 @@ pub struct Prefs {
     /// raccourcis à la première image ; absent : allumé.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcuts_reminder: Option<bool>,
+    /// Le relais du dernier compte connecté sur ce PC, sous sa forme normale
+    /// (docs/relais-prive-et-sso.md, 5 « Dernier relais ») : noté à chaque
+    /// connexion réussie, quel que soit le relais ; jamais synchronisé, aucun
+    /// secret. Sans compte et hors de share.kybernow.app, « Connecter un
+    /// compte » devient « Se connecter à {relais} ».
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_relay: Option<String>,
 }
 
 /// Sur batterie, pour toutes les sessions de ce PC : `alleger` ou `garder`.

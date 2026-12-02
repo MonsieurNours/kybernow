@@ -551,6 +551,7 @@
     "find_title": "Retrouvez vos ordinateurs",
     "find_lead": "Avec un compte KyberNow, vos ordinateurs et ceux qu'on vous a ouverts arrivent ici, où que vous soyez.",
     "sign_in": "Connecter un compte",
+    "sign_in_to": "Se connecter à {relay}",
     "sign_in_help": "La page du relais s'ouvre : mot de passe, passkey ou double authentification s'y font, jamais dans l'app. Pas encore de compte : « Créer un compte » sur cette page.",
     "without": "ou sans compte",
     "signing_in": "Connexion au compte…",

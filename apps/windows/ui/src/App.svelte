@@ -586,10 +586,25 @@
     }
   }
 
-  /** « Connecter un compte » (barre de titre, carte, bandeaux, « Hors de chez vous ? ») : le relais public. */
+  /**
+   * « Dernier relais » (docs/relais-prive-et-sso.md, 5) : sans compte, le relais du dernier compte connecté sur ce PC
+   * quand ce n'est pas share.kybernow.app (`welcome_state`, gardé dans `app.json`). « Connecter un compte » devient
+   * alors « Se connecter à {relais} » partout (barre de titre, accueil sans ordinateur, carte, bandeaux, accueil du
+   * premier lancement, « Hors de chez vous ? », réglages de l'app) et ouvre directement la page de ce relais ;
+   * « Un autre relais… » reste dans les réglages de l'app.
+   */
+  const lastRelay = $derived(
+    accounts.length === 0 && welcome?.last_relay ? { relay: welcome.last_relay, label: welcome.last_relay_label ?? welcome.last_relay } : null,
+  )
+  const signInLabel = $derived(lastRelay ? t('account.sign_in_to', { relay: lastRelay.label }) : null)
+
+  /**
+   * « Connecter un compte » (barre de titre, accueil, carte, bandeaux, « Hors de chez vous ? ») : le relais public, ou
+   * le dernier relais (« Se connecter à {relais} »).
+   */
   async function connectAccount() {
     awayPrompt = null
-    const e = await signIn()
+    const e = await signIn(lastRelay?.relay ?? null)
     if (e) error = e
   }
 
@@ -869,6 +884,7 @@
   onapp={() => ((appCheck = false), (appSheet = true))}
   badge={update !== null}
   onaccount={accounts.length === 0 && welcome && accountButton && !notice ? connectAccount : undefined}
+  {signInLabel}
   {signingIn}
   crowded={(update !== null || (notice !== null && accounts.length > 0)) && !passage}
   accounts={accountButton ? accounts : []}
@@ -933,10 +949,8 @@
     {sessions}
     {accounts}
     {signingIn}
-    onsignin={async () => {
-      const e = await signIn()
-      if (e) error = e
-    }}
+    {signInLabel}
+    onsignin={connectAccount}
     oncancelsignin={cancelSignIn}
     {welcome}
     {pairedHint}
@@ -1063,6 +1077,7 @@
     {accounts}
     {signingIn}
     {signInError}
+    {lastRelay}
     onsignin={signIn}
     oncancelsignin={cancelSignIn}
     onbattery={setBattery}
@@ -1076,7 +1091,8 @@
   <Welcome
     {computers}
     {discovered}
-    relay={welcome?.relay ?? values.default_relay}
+    relay={lastRelay?.label ?? welcome?.relay ?? values.default_relay}
+    {signInLabel}
     {signingIn}
     error={signInError}
     onsignin={connectAccount}
@@ -1095,7 +1111,7 @@
 {/if}
 
 {#if awayPrompt}
-  <AwayPrompt name={awayPrompt.name} onsignin={connectAccount} onsignup={() => ((awayPrompt = null), signUp())} onclose={() => (awayPrompt = null)} />
+  <AwayPrompt name={awayPrompt.name} {signInLabel} onsignin={connectAccount} onsignup={() => ((awayPrompt = null), signUp())} onclose={() => (awayPrompt = null)} />
 {/if}
 
 {#if passage && passageFor}
