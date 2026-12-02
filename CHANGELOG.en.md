@@ -4,6 +4,15 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.11.10
+
+A small release of fixes, for the pen, the Windows Station update and those who host their own relay.
+
+- **Ctrl + click and Shift + click with the pen.** With a graphics tablet or a pen, the held key didn't reach Windows with the click: a Ctrl + click became a plain click. Ctrl and Shift now go with the pen on the Windows Station. Until you update, "Pen: Mouse" (Ctrl+Alt+Shift+P, ⌃⌥⌘P on Mac) works around it.
+- **Windows Station: a better-checked update.** After installing, the Station makes sure its console answers. In a rare case, it thought it got the answer while it was talking to itself, and kept a broken update instead of going back to the previous version.
+- **Relay: a refusal that gets through.** When the relay refuses a connection, your device now always gets the reason. It could think the relay was unreachable.
+- **Your own relay.** The certificate is obtained with lego v5, and `LEGO_DNS_OPTS` lets you choose the DNS servers asked (useful at Infomaniak). Files from the previous lego version are converted on their own. Remember to fetch `lego.sh` again along with `docker-compose.yml` (relay README, "Updating"). On a relay without accounts, "Another relay…" now explains that this relay is set in Admin, instead of showing "Page not found". Thanks to e4glenight for the feedback and contribution.
+
 ## 0.11.9
 
 This release tidies up the menus and texts of every app: whatever was cut off, overlapping or off screen now fits in full, with nothing lost along the way.

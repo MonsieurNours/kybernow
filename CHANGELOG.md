@@ -5,6 +5,15 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.11.10
+
+Une petite version de corrections, pour le stylet, la mise à jour de la Station Windows et ceux qui hébergent leur propre relais.
+
+- **Ctrl + clic et Maj + clic au stylet.** Avec une tablette graphique ou un stylet, la touche tenue n'arrivait pas à Windows avec le clic : un Ctrl + clic devenait un clic simple. Ctrl et Maj accompagnent maintenant le stylet sur la Station Windows. En attendant de mettre à jour, « Stylet : Souris » (Ctrl+Alt+Maj+P, ⌃⌥⌘P sur Mac) contourne le problème.
+- **Station Windows : une mise à jour mieux vérifiée.** Après l'installation, la Station s'assure que sa console répond. Dans un cas rare, elle croyait recevoir sa réponse alors qu'elle se parlait à elle-même, et gardait une mise à jour en panne au lieu de revenir à la version précédente.
+- **Relais : un refus qui arrive.** Quand le relais refuse une connexion, votre appareil reçoit maintenant toujours la raison. Il pouvait croire le relais injoignable.
+- **Votre propre relais.** Le certificat s'obtient avec lego v5, et `LEGO_DNS_OPTS` laisse choisir les serveurs DNS interrogés (utile chez Infomaniak). Les fichiers de l'ancienne version de lego sont convertis d'eux-mêmes. Pensez à reprendre `lego.sh` avec le `docker-compose.yml` (README du relais, « Mettre à jour »). Sur un relais sans comptes, « Un autre relais… » explique maintenant que ce relais se règle dans Admin, au lieu d'afficher « Page introuvable ». Merci à e4glenight pour ses retours et sa contribution.
+
 ## 0.11.9
 
 Cette version remet de l'ordre dans les menus et les textes de toutes les apps : ce qui se coupait, se chevauchait ou sortait de l'écran tient maintenant en entier, sans rien perdre en route.
