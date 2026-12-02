@@ -1,9 +1,11 @@
 // La barre de session au pointeur (docs/link-ui.md, « Barre de session au pointeur ») : elle s'ouvre
-// quand le pointeur reste un quart de seconde contre le bord haut de l'image (à 2 points au plus), dans
-// une zone centrée de sa largeur, seulement si la page a le focus et que la souris n'est pas capturée,
-// ni un bouton tenu ; elle se referme 0,4 s après que le pointeur l'a quittée, jamais pendant qu'un de
-// ses menus est ouvert. Un seul menu ou panneau à la fois. Sa forme suit la largeur de la fenêtre
+// quand le pointeur reste 0,6 s contre le bord haut de l'image (à 2 points au plus), dans une zone
+// centrée de sa largeur, seulement si la page a le focus et que la souris n'est pas capturée, ni un
+// bouton tenu ; elle se referme 0,4 s après que le pointeur l'a quittée, jamais pendant qu'un de ses
+// menus est ouvert. Un seul menu ou panneau à la fois. Sa forme suit la largeur de la fenêtre
 // (« Barre étroite », menu « Plus » : overflow.ts). Au toucher, la barre compacte s'ouvre par sa languette.
+// Avec le « Bouton flottant » (floatmenu.svelte.ts), le bord haut n'ouvre plus rien : la barre s'ouvre au
+// clic sur le bouton, centrée sur lui et juste dessous (au-dessus dans la moitié basse de l'image).
 
 import { tick, untrack } from 'svelte'
 import { hasTouchScreen, isTouch } from './device'
@@ -30,6 +32,20 @@ export const BAR_IDLE = 2500
 const BAR_GAP = 4
 /** Largeur d'un menu sous la barre (le menu le plus large). */
 const MENU_WIDTH = 300
+
+/** Écart entre le bouton flottant et la barre qu'il ouvre, et marge de la barre aux bords de l'image. */
+const ANCHOR_GAP = 8
+
+/** Le bouton flottant qui a ouvert la barre, dans la session (pixels depuis son coin haut gauche). */
+export interface BarAnchor {
+  /** Centre du bouton, à l'horizontale. */
+  cx: number
+  /** Haut et bas du bouton. */
+  top: number
+  bottom: number
+  /** Le bouton est dans la moitié basse : la barre s'ouvre au-dessus, ses menus aussi. */
+  up: boolean
+}
 
 /** Appareil tactile sans souris : le trait reste, la page n'a que les doigts. */
 const mouseless = hasTouchScreen && typeof matchMedia === 'function' && !matchMedia('(any-pointer: fine)').matches
@@ -60,9 +76,27 @@ export class PointerBar {
   el = $state<HTMLElement | null>(null)
   /** La session (la page entière) : le bord haut et la largeur disponible. */
   host: HTMLElement | null = null
+  /** Taille de la session (la barre ouverte par le bouton flottant reste dans l'image). */
+  hostWidth = $state(0)
+  hostHeight = $state(0)
+  /** Menu de session « Bouton flottant » : ni geste du bord haut, ni trait. */
+  buttonMode = $state(false)
+  /** Le bouton flottant qui a ouvert la barre (null : la barre est en haut, au centre). */
+  anchor = $state<BarAnchor | null>(null)
 
   /** Le trait du haut, seulement quand le geste est possible. */
-  readonly edgeShown = $derived(!this.visible && (mouseless || (this.pageFocused && !this.pointerLocked)))
+  readonly edgeShown = $derived(!this.buttonMode && !this.visible && (mouseless || (this.pageFocused && !this.pointerLocked)))
+
+  /** Place de la barre ouverte par le bouton : centrée sur lui, dessous (ou dessus), sans sortir de l'image. */
+  readonly place = $derived.by(() => {
+    const a = this.anchor
+    if (!a) return null
+    const w = this.width
+    const h = this.height || 54
+    const left = Math.max(ANCHOR_GAP, Math.min(a.cx - w / 2, this.hostWidth - w - ANCHOR_GAP))
+    const top = Math.max(ANCHOR_GAP, Math.min(a.up ? a.top - ANCHOR_GAP - h : a.bottom + ANCHOR_GAP, this.hostHeight - h - ANCHOR_GAP))
+    return { left, top, up: a.up }
+  })
 
   private timer: ReturnType<typeof setTimeout> | null = null
   private dwell: ReturnType<typeof setTimeout> | null = null
@@ -123,6 +157,8 @@ export class PointerBar {
     if (!this.hover || !this.host) return false
     const { x, y } = this.hover
     if (document.elementFromPoint(x, y)?.closest('.bar, .sessionstats, .sharebox, .lendbox')) return true
+    // Ouverte par le bouton flottant : seulement la barre et ce qu'elle a ouvert.
+    if (this.anchor) return false
     const r = this.host.getBoundingClientRect()
     // Dispositions sans transformation : la barre en cours d'apparition compte déjà.
     const bottom = r.top + (this.el ? this.el.offsetTop + this.el.offsetHeight : 0)
@@ -139,8 +175,10 @@ export class PointerBar {
     this.dwell = null
   }
 
-  show(byTouch = false) {
+  /** Ouvre la barre : en haut au centre, ou sur le bouton flottant (`anchor`). */
+  show(byTouch = false, anchor: BarAnchor | null = null) {
     this.cancelDwell()
+    this.anchor = anchor
     this.visible = true
     this.seen = !byTouch && this.inside()
     this.settle()
@@ -149,6 +187,13 @@ export class PointerBar {
   hide() {
     this.clearTimer()
     this.visible = false
+    // Une fois effacée, la barre reprend sa place en haut (le raccourci l'ouvre là, sans glissement).
+    if (this.anchor) {
+      const anchor = this.anchor
+      setTimeout(() => {
+        if (!this.visible && this.anchor === anchor) this.anchor = null
+      }, 400)
+    }
     this.edgeReady = !(this.hover && this.inEdgeZone(this.hover.x, this.hover.y))
   }
 
@@ -180,7 +225,7 @@ export class PointerBar {
    * n'est pas capturée. */
   private openFromEdge() {
     this.dwell = null
-    if (this.visible || this.s.phase !== 'live' || this.held || !document.hasFocus() || document.pointerLockElement) return
+    if (this.buttonMode || this.visible || this.s.phase !== 'live' || this.held || !document.hasFocus() || document.pointerLockElement) return
     if (this.hover && this.inEdgeZone(this.hover.x, this.hover.y)) this.show()
   }
 
@@ -195,6 +240,8 @@ export class PointerBar {
       } else if (this.seen && !this.timer) this.scheduleHide(BAR_LEAVE)
       return
     }
+    // Avec le bouton flottant, le bord haut n'ouvre plus rien.
+    if (this.buttonMode) return
     if (!this.inEdgeZone(e.clientX, e.clientY)) {
       this.edgeReady = true
       this.cancelDwell()
@@ -209,7 +256,7 @@ export class PointerBar {
 
   /** Un bouton enfoncé au bord haut : le clic va à l'ordinateur, la barre attend que le pointeur quitte le bord. */
   onPointerDown(e: PointerEvent) {
-    if (isTouch || e.pointerType === 'touch' || this.visible) return
+    if (isTouch || e.pointerType === 'touch' || this.visible || this.buttonMode) return
     if (this.inEdgeZone(e.clientX, e.clientY)) {
       this.cancelDwell()
       this.edgeReady = false

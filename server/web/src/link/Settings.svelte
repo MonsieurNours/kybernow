@@ -20,6 +20,7 @@
   import { MAX_MBPS, MAX_MBPS_PYROWAVE, MIN_MBPS, viaRelay, websocketReason } from './plan'
   import { whyUnavailable } from './pyrowave/state.svelte'
   import { isCustom, pickProfile, PROFILES, type Codec, type MouseMode, type Prefs, type TouchMode, type Transport } from './prefs'
+  import { sessionMenu, setSessionMenu, type SessionMenu } from './floatmenu.svelte'
   import { listMicrophones, micAvailable, micOn, probeMicrophone, setMicOn, type MicDevice } from './micro.svelte'
   import Stats from './Stats.svelte'
   import StationPanel from './StationPanel.svelte'
@@ -278,6 +279,23 @@
               ? `${t('web.settings.trackpadDesc')} ${t('session.touch.guideTrackpad')}`
               : `${t('web.settings.directDesc')} ${t('session.touch.guideDirect')}`}
           </p>
+        </div>
+      {/if}
+      {#if !isTouch}
+        <!-- « Menu de session » (docs/link-ui.md, « Bouton flottant ») : retenu pour cet ordinateur dans ce
+             navigateur, appliqué tout de suite. Pas au toucher : la barre tactile a sa languette. -->
+        <div class="stack">
+          <div class="text"><span>{t('web.settings.sessionMenu')}</span></div>
+          <Segmented
+            label={t('web.settings.sessionMenu')}
+            options={[
+              { value: 'bar', label: t('web.settings.sessionMenuBar') },
+              { value: 'button', label: t('web.settings.sessionMenuButton') },
+            ]}
+            value={sessionMenu(hostname)}
+            onchange={(v: SessionMenu) => setSessionMenu(hostname, v)}
+          />
+          <p class="sub">{t('web.settings.sessionMenuHelp')}</p>
         </div>
       {/if}
       <div class="row">

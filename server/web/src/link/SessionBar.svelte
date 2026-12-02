@@ -5,7 +5,8 @@
   micro, la souris, « Touches », « Presse-papiers » | plein écran, « Se déconnecter ». Réduite pour un
   invité (« Invité sur {nom} », son rôle, « Qualité de l'image », « Quitter le partage ») et pour l'ami
   qui emprunte (« Prêté par {hôte} », le temps qui reste, « Se déconnecter », « Rendre l'ordinateur »).
-  Trop large pour la fenêtre : barre étroite, puis menu « Plus » (bar.svelte.ts, overflow.ts).
+  Trop large pour la fenêtre : barre étroite, puis menu « Plus » (bar.svelte.ts, overflow.ts). Ouverte par
+  le bouton flottant : centrée sur lui, dessous, ou au-dessus avec ses menus quand il est dans la moitié basse.
 -->
 <script lang="ts">
   import { untrack } from 'svelte'
@@ -112,6 +113,10 @@
 <div
   class="bar frost"
   class:hidden={!bar.visible}
+  class:anchored={!!bar.place}
+  class:up={!!bar.place?.up}
+  style:left={bar.place ? `${bar.place.left}px` : null}
+  style:top={bar.place ? `${bar.place.top}px` : null}
   class:narrow
   class:t1={bar.tight >= 1}
   class:t2={bar.tight >= 2}
@@ -399,6 +404,22 @@
     opacity: 0;
   }
 
+  /* Ouverte par le bouton flottant : sa place est posée par bar.svelte.ts (déjà ramenée dans l'image). */
+  .bar.anchored {
+    translate: 0 0;
+    /* Elle paraît sur place, sans glisser depuis le haut. */
+    transition: opacity 0.2s;
+  }
+
+  .bar.anchored.hidden {
+    translate: 0 -8px;
+    pointer-events: none;
+  }
+
+  .bar.anchored.up.hidden {
+    translate: 0 8px;
+  }
+
   .host {
     max-width: 240px;
     overflow: hidden;
@@ -663,6 +684,12 @@
     display: flex;
     flex-direction: column;
     white-space: normal;
+  }
+
+  /* Barre au-dessus du bouton flottant : ses menus s'ouvrent au-dessus d'elle. */
+  .bar.up .menu {
+    top: auto;
+    bottom: calc(100% + 8px);
   }
 
   .menu button {

@@ -3,15 +3,16 @@
   dans livesession.svelte.ts, l'invité, le prêt, l'enregistrement, le micro et les mesures dans leurs
   modules ; la barre au pointeur (SessionBar, ses Statistiques) et celle du toucher (TouchBar) dans
   leurs composants. Ici : la toile et la couche tactile, le clavier de l'appareil et sa rangée de
-  touches, les avis, le bandeau PyroWave, les panneaux « Partager » et « Prêter l'ordinateur… », les
-  raccourcis, et ce qui suit la page (focus, onglet masqué, fermeture). Rien ne s'affiche par-dessus
-  l'image quand elle arrive (docs/link-ui.md).
+  touches, les avis, le bandeau PyroWave, les panneaux « Partager » et « Prêter l'ordinateur… », le
+  bouton flottant (« Menu de session »), les raccourcis, et ce qui suit la page (focus, onglet masqué,
+  fermeture). Rien ne s'affiche par-dessus l'image quand elle arrive (docs/link-ui.md).
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import Mark from '../lib/Mark.svelte'
   import { t } from '../lib/i18n/index.svelte'
   import { PointerBar } from './bar.svelte'
+  import { buttonCorner, buttonPlace, clampCorner, DRAG_SLOP, placeOf, saveButtonPlace, sessionMenu } from './floatmenu.svelte'
   import type { BorrowStart } from './lend'
   import { hasKeyboardLock, hasTouchScreen, isAppleDevice, isTouch } from './device'
   import { diag, diagEnabled, installDiag, watchDiag } from './diag'
@@ -89,7 +90,87 @@
   const stage = new Stage(() => s.canvasSize)
   const bar = new PointerBar(s)
   /** Le haut des panneaux et des avis : sous la barre, même sur deux lignes (téléphone, petite fenêtre). */
-  const underBar = $derived((isTouch ? bar.touchOpen : bar.visible) ? Math.max(80, bar.height + 26) : 80)
+  const underBar = $derived((isTouch ? bar.touchOpen : bar.visible && !bar.place) ? Math.max(80, bar.height + 26) : 80)
+  /** Barre ouverte par le bouton flottant : les panneaux sous elle, ou au-dessus d'elle quand elle est
+   * au-dessus du bouton (moitié basse de l'image). */
+  const panelTop = $derived(bar.visible && bar.place && !bar.place.up ? bar.place.top + bar.height + 12 : bar.visible && bar.place ? 16 : null)
+  const panelBottom = $derived(bar.visible && bar.place?.up ? bar.hostHeight - bar.place.top + 12 : null)
+
+  // ——— Bouton flottant (docs/link-ui.md, « Bouton flottant ») ———
+
+  /** « Menu de session » de cet ordinateur : le bouton remplace le geste du bord haut, tout de suite. */
+  const floating = $derived(!isTouch && sessionMenu(s.hostname) === 'button')
+  $effect(() => {
+    bar.buttonMode = floating
+  })
+  /** Montré avec la souris du bureau ; caché quand le pointeur est capturé (souris des jeux) et pendant
+   * que la barre est ouverte. */
+  const buttonShown = $derived(floating && s.phase === 'live' && !bar.visible && !bar.pointerLocked && !(s.canKbm && s.controls.gameMouse))
+  /** Le bouton glissé, en cours (sa place n'est gardée qu'au relâchement). */
+  let dragCorner = $state<{ left: number; top: number } | null>(null)
+  /** Coin haut gauche du bouton, ramené dans l'image si la fenêtre rétrécit. */
+  const buttonAt = $derived(dragCorner ?? buttonCorner(buttonPlace(s.hostname), bar.hostWidth, bar.hostHeight))
+  /** À sa place de départ, le bouton pousse la pastille de l'enregistrement à côté de lui. */
+  const buttonAtStart = $derived(buttonShown && !dragCorner && !buttonPlace(s.hostname))
+  let floatButton = $state<HTMLButtonElement | null>(null)
+  let drag: { id: number; x: number; y: number; left: number; top: number; moved: boolean } | null = null
+  /** Le clic qui suit un glissement ne doit pas ouvrir la barre. */
+  let dragged = false
+
+  /** Pendant un glissement, les mouvements de la souris ne vont pas à l'ordinateur (ses boutons non plus :
+   * la garde ne laisse passer que les appuis sur l'image). Après celui de la garde et de `pointer.ts`. */
+  function holdMove(e: MouseEvent) {
+    e.stopImmediatePropagation()
+  }
+
+  function buttonDown(e: PointerEvent) {
+    if (e.button !== 0) return
+    // Pas de focus au clic : Espace ou Entrée, tapés ensuite pour l'ordinateur, ne rouvriraient pas la barre.
+    e.preventDefault()
+    dragged = false
+    floatButton?.setPointerCapture(e.pointerId)
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: buttonAt.left, top: buttonAt.top, moved: false }
+    window.addEventListener('mousemove', holdMove, true)
+  }
+
+  function buttonMove(e: PointerEvent) {
+    if (!drag || e.pointerId !== drag.id) return
+    const dx = e.clientX - drag.x
+    const dy = e.clientY - drag.y
+    if (!drag.moved && Math.hypot(dx, dy) <= DRAG_SLOP) return
+    drag.moved = true
+    dragCorner = clampCorner(drag.left + dx, drag.top + dy, bar.hostWidth, bar.hostHeight)
+  }
+
+  /** Relâché : après un glissement, la place est gardée pour cet ordinateur sur cet appareil. */
+  function buttonUp(e: PointerEvent) {
+    if (!drag || e.pointerId !== drag.id) return
+    window.removeEventListener('mousemove', holdMove, true)
+    dragged = drag.moved
+    drag = null
+    if (dragged && dragCorner) saveButtonPlace(s.hostname, placeOf(dragCorner.left, dragCorner.top, bar.hostWidth, bar.hostHeight))
+    dragCorner = null
+  }
+
+  /** Un clic (ou Entrée, Espace au clavier) ouvre la barre, centrée sur le bouton ; il ne part pas à l'ordinateur. */
+  function buttonClick() {
+    if (dragged) {
+      dragged = false
+      return
+    }
+    const r = floatButton?.getBoundingClientRect()
+    const host = sessionEl.getBoundingClientRect()
+    if (!r) return
+    const middle = r.top + r.height / 2 - host.top
+    bar.show(false, { cx: r.left + r.width / 2 - host.left, top: r.top - host.top, bottom: r.bottom - host.top, up: middle > host.height / 2 })
+  }
+
+  /** Barre ouverte par le bouton : un clic sur l'image ou Échap la referme (le clic et la touche vont aussi
+   * à l'ordinateur, comme d'habitude). */
+  function closeAnchored(e: Event) {
+    if (!bar.visible || !bar.place || bar.menu) return
+    if (e instanceof KeyboardEvent ? e.key === 'Escape' : e.target === canvas() || e.target === stage.touchLayer) bar.hide()
+  }
   s.metrics.visible = () => bar.visible || bar.menu === 'stats' || bar.touchOpen
   s.metrics.detailed = () => bar.menu === 'stats'
 
@@ -327,6 +408,8 @@
       [window, 'pointerdown', gesture],
       [window, 'keydown', gesture],
       [window, 'pagehide', leave],
+      [window, 'pointerdown', closeAnchored],
+      [window, 'keydown', closeAnchored],
       [document, 'visibilitychange', visibility],
     ]
     for (const [target, type, fn, capture] of listen) target?.addEventListener(type, fn, capture)
@@ -347,6 +430,7 @@
       for (const timer of timers) clearInterval(timer)
       stopDiag()
       for (const [target, type, fn, capture] of listen) target?.removeEventListener(type, fn, capture)
+      window.removeEventListener('mousemove', holdMove, true)
       s.destroy()
       bar.destroy()
       stage.destroy()
@@ -363,7 +447,7 @@
   })
 </script>
 
-<div class="session" class:touch={isTouch} style:--under-bar="{underBar}px" style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
+<div class="session" class:touch={isTouch} style:--under-bar="{underBar}px" style:--panel-top={panelTop != null ? `${panelTop}px` : null} style:--panel-bottom={panelBottom != null ? `${panelBottom}px` : null} bind:clientWidth={bar.hostWidth} bind:clientHeight={bar.hostHeight} style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
   <div class="stage" class:kb={keyboardOpen} bind:this={stage.el} oncontextmenu={(e) => e.preventDefault()} role="presentation">
     <div class="canvas-box" bind:this={stage.box}></div>
     <div class="touch-layer" class:active={hasTouchScreen && s.phase === 'live' && s.canKbm} bind:this={stage.touchLayer}></div>
@@ -403,7 +487,7 @@
 
   {#if s.phase === 'live' && s.recording.state?.active && (isTouch ? !bar.touchOpen : !bar.visible)}
     <!-- Barre fermée : la pastille reste là, toujours visible (tout le monde dans la session le voit). -->
-    <div class="recfloat" role="status" aria-label={s.g ? s.recording.hint : s.recording.pill}>
+    <div class="recfloat" class:aside={buttonAtStart} role="status" aria-label={s.g ? s.recording.hint : s.recording.pill}>
       <span class="beat" aria-hidden="true"></span>
       <span class="mono">{s.g ? s.recording.pill : s.recording.time}</span>
     </div>
@@ -413,6 +497,27 @@
     {#if bar.edgeShown}
       <!-- Le trait du bord haut, touchable aussi (docs/link-ui.md, « Barre de session au pointeur »). -->
       <button type="button" class="edge" aria-label={t('session.bar.show')} title={t('session.bar.showHint')} onpointerdown={(e) => (edgeTouch = e.pointerType === 'touch')} onclick={() => bar.show(edgeTouch)}><span></span></button>
+    {/if}
+    {#if buttonShown}
+      <!-- Le bouton flottant : un clic ouvre la barre, un glissement le déplace (docs/link-ui.md). -->
+      <button
+        type="button"
+        class="floatmenu"
+        class:dragging={!!dragCorner}
+        style:left="{buttonAt.left}px"
+        style:top="{buttonAt.top}px"
+        aria-label={t('session.bar.show')}
+        title={t('session.bar.floating')}
+        bind:this={floatButton}
+        onpointerdown={buttonDown}
+        onpointermove={buttonMove}
+        onpointerup={buttonUp}
+        onpointercancel={buttonUp}
+        onclick={buttonClick}
+        oncontextmenu={(e) => e.preventDefault()}
+      >
+        <Mark size={20} state="now" lit />
+      </button>
     {/if}
     <SessionBar {s} {bar} {fullscreen} ontogglefullscreen={toggleFullscreen} />
     {#if bar.menu === 'stats'}
@@ -592,6 +697,35 @@
     background: rgb(154 140 255 / 0.7);
   }
 
+  /* Le bouton flottant : rond, sur le fond sombre de la barre, à demi transparent, plein au survol. */
+  .floatmenu {
+    position: absolute;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: rgb(9 12 17 / 0.85);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 6px 18px -6px rgb(0 0 0 / 0.7);
+    opacity: 0.6;
+    cursor: pointer;
+    touch-action: none;
+    transition: opacity 0.2s;
+    z-index: 8;
+  }
+
+  .floatmenu:hover,
+  .floatmenu:focus-visible,
+  .floatmenu.dragging {
+    opacity: 1;
+  }
+
+  .floatmenu.dragging {
+    cursor: grabbing;
+  }
+
   .toast {
     position: absolute;
     left: 50%;
@@ -701,6 +835,11 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     pointer-events: none;
+  }
+
+  /* Le bouton flottant à sa place de départ : la pastille à côté de lui. */
+  .recfloat.aside {
+    left: calc(max(12px, env(safe-area-inset-left)) + 52px);
   }
 
   /* Un téléphone : sous la languette, pas dessous. */

@@ -136,10 +136,10 @@
   .sessionstats {
     position: absolute;
     left: 50%;
-    top: var(--under-bar, 80px);
+    top: var(--panel-top, var(--under-bar, 80px));
     translate: -50% 0;
     width: min(400px, calc(100% - 32px));
-    max-height: calc(100% - var(--under-bar, 80px) - 16px);
+    max-height: calc(100% - var(--panel-top, var(--under-bar, 80px)) - var(--panel-bottom, 0px) - 16px);
     overflow-y: auto;
     border-radius: 16px;
     padding: 16px 18px 18px;
