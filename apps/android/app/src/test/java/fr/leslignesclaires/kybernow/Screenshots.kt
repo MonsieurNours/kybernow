@@ -309,7 +309,13 @@ class Screenshots {
         update = UpdateState.Available("0.5.1", "", "", 31_000_000),
         beta = false,
         version = "0.5.0",
+        // La rubrique « Raccourcis », avec les textes du cœur dans la langue de la capture.
+        shortcuts = ShortcutsFixtures.texts(shortcutsCase(form), shotLang()),
     )
+
+    private fun shortcutsCase(form: FormFactor) = if (form == FormFactor.TV) "reglages_androidtv" else "reglages_android"
+
+    private fun shotLang() = if (context.resources.configuration.locales[0].language == "en") "en" else "fr"
 
     private val appActions = AppSettingsActions({}, {}, {}, {}, {})
 
@@ -321,6 +327,17 @@ class Screenshots {
 
     @Test @Config(qualifiers = TABLET)
     fun appSettingsTablet() = shot("reglages-app", "tablette", FormFactor.TABLET) { AppSettingsContent(appSettings(FormFactor.TABLET), appActions) }
+
+    /** « Voir les raccourcis » : toute la liste de l'app, par-dessus les réglages. */
+    @Test @Config(qualifiers = TV)
+    fun shortcutsTv() = shot("raccourcis", "tv", FormFactor.TV) {
+        AppSettingsContent(appSettings(FormFactor.TV).copy(shortcutSheet = ShortcutsFixtures.sheet(shortcutsCase(FormFactor.TV), shotLang())), appActions)
+    }
+
+    @Test @Config(qualifiers = PHONE_TALL)
+    fun shortcutsPhone() = shot("raccourcis", "telephone", FormFactor.PHONE) {
+        AppSettingsContent(appSettings(FormFactor.PHONE).copy(shortcutSheet = ShortcutsFixtures.sheet(shortcutsCase(FormFactor.PHONE), shotLang())), appActions)
+    }
 
     @Test @Config(qualifiers = TV)
     fun tvGamepads() = shot("manettes", "tv", FormFactor.TV) {

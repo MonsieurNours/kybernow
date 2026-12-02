@@ -55,7 +55,9 @@ object KnIcons {
     val code = icon("code", "M4 7h16v10H4z", "M8 12h.01M12 12h.01M16 12h.01")
     val pin = icon("pin", "M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z", "M12 7a2 2 0 1 0 0 4a2 2 0 1 0 0-4z")
     val power = icon("power", "M12 3v8", "M6.5 6.5a8 8 0 1 0 11 0")
-    val info = icon("info", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 11v5M12 8h.01")
+    /** Raccourcis : un point d'interrogation dans un rond, le même dans toutes les apps (docs/link-ui.md, « Raccourcis »). */
+    val help = icon("help", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.2 1-1.2 1.8v.6", "M12 17h.01")
+    val info = icon("info","M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 11v5M12 8h.01")
     val pulse = icon("pulse", "M3 12h4l2-6 4 12 2-6h6")
     val chevron = icon("chevron", "M9 5l7 7-7 7")
     val download = icon("download", "M12 4v11", "M7 10l5 5 5-5", "M5 20h14")

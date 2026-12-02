@@ -103,6 +103,7 @@ internal fun BorrowerBarItems(ui: SessionUi, sec: Second?, first: FocusRequester
     PenChip(ui)
     BarIcon(KnIcons.keyboard, stringResource(R.string.session_keyboard)) { ui.actions.openKeyboard(true) }
     GlassButton(stringResource(R.string.session_keys), { ui.keysOpen = true })
+    ShortcutsBarButton(ui)
 }
 
 /**
@@ -127,6 +128,7 @@ internal fun BorrowerTiles(ui: SessionUi, first: FocusRequester, audio: Pair<Int
         PenTile(ui)
         Tile(KnIcons.keyboard, stringResource(R.string.session_type_text), null) { ui.typing = true }
         Tile(KnIcons.keys, stringResource(R.string.session_keys), stringResource(R.string.keys_ctrl_alt_del_short)) { ui.keysOpen = true }
+        ShortcutsTile(ui)
         Tile(KnIcons.power, stringResource(R.string.lend_give_back), null, danger = true) { ui.giveBackConfirm = true }
         Tile(KnIcons.exit, stringResource(R.string.session_disconnect), null) { ui.actions.quit() }
     }

@@ -52,6 +52,8 @@ import fr.leslignesclaires.kybernow.core.ShareFound
 import fr.leslignesclaires.kybernow.core.ShareGuest
 import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.core.ShareRole
+import fr.leslignesclaires.kybernow.core.ShortcutContext
+import fr.leslignesclaires.kybernow.core.ShortcutKeys
 import fr.leslignesclaires.kybernow.model.Mic
 import fr.leslignesclaires.kybernow.model.MicPrefs
 import fr.leslignesclaires.kybernow.model.AudioOutput
@@ -169,6 +171,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
      * jamais pour un invité ni un ami qui emprunte, qui ne lisent pas l'info de l'ordinateur.
      */
     private lateinit var padsNotice: PadsNotice
+
+    /** Les raccourcis (docs/link-ui.md, « Raccourcis ») : ce qui est branché, la liste, l'avis du début de session. */
+    private lateinit var shortcuts: SessionShortcuts
 
     /**
      * HDR (docs/hdr.md) : l'écran de l'appareil (suivi pendant la session), l'info de l'ordinateur qui décide de la
@@ -330,6 +335,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
         state.onCombo = { if (host.settings.combo) toggleMenu(fromPad = true) }
         pads.mouse.onCombo = { if (host.settings.combo) toggleMenu(fromPad = true) }
+        shortcuts = SessionShortcuts(this, ui, ::shortcutContext).apply { start() }
         state.onInputConnected = { pads.reconnected() }
         // L'image refusée par l'encodeur de l'ordinateur : son plafond, gardé avec lui (docs/profil-auto.md).
         state.onEncoderCeiling = { mbps -> saveSettings { it.copy(encoderMax = mbps) } }
@@ -658,6 +664,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                         // Une manette branchée en cours de session : annoncée à l'ordinateur et dans une capsule
                         // (pas la manette à l'écran : on vient de l'afficher soi-même).
                         val added = pads.sync()
+                        // « Raccourcis » dans la barre au toucher : avec une manette branchée (pas celle de l'écran).
+                        shortcuts.setPads(it.any { p -> !p.onScreen })
                         // L'ordinateur ne crée pas de manettes : l'avis, une fois (la première branchée), à la place de « branchée ».
                         if (padsNotice.due(state.firstImageAt.get() > 0, it.size)) state.show(Capsule.PadsUnavailable)
                         // Un invité sans les manettes n'en envoie pas : sa manette n'est annoncée à personne, pas de capsule.
@@ -708,6 +716,24 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 launch {
                     // La tuile « Stylet » : relue à chaque ouverture de la barre ou du menu (un stylet a pu servir depuis).
                     snapshotFlow { ui.barOpen || ui.menuOpen }.collect { open -> if (open) refreshPen() }
+                }
+                launch {
+                    // L'image est là (fin de l'écran de connexion) : l'avis des raccourcis, une fois par session.
+                    snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) shortcuts.remind() }
+                }
+                launch {
+                    // La liste des raccourcis se ferme, quelle que soit la façon : la manette qu'elle avait prise revient
+                    // à l'ordinateur (ouverte par-dessus la barre ou le menu, elle leur revient).
+                    snapshotFlow { ui.shortcutsOpen }.collect { open ->
+                        if (!open && shortcutsCaptured) {
+                            shortcutsCaptured = false
+                            if (!quitting && !ui.menuOpen && !ui.padBar) {
+                                padDowns.clear()
+                                pads.release()
+                                if (!ui.keyboardOpen) surfaceView.requestFocus()
+                            }
+                        }
+                    }
                 }
                 launch {
                     // La barre se ferme, quelle que soit la façon (B, la croix, le clavier de l'écran) :
@@ -821,6 +847,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // activité recréés : les jetons ne se gardent pas) ou que l'ordinateur n'existe plus : `onDestroy` suit aussitôt.
         if (!::state.isInitialized) return
         if (::haptics.isInitialized) haptics.stop()
+        if (::shortcuts.isInitialized) shortcuts.stop()
         hdrWatch?.close()
         hdrWatch = null
         displayWatch?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.unregisterDisplayListener(it) }
@@ -851,6 +878,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         ui.menuOpen = false
         ui.barOpen = false
         ui.keysOpen = false
+        ui.shortcuts = null
         ui.shareOpen = false
         ui.lendOpen = false
         ui.giveBackConfirm = false
@@ -952,8 +980,38 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
     }
 
+    /** La manette a été prise pour la liste des raccourcis (rien d'autre ne la tenait) : elle revient à sa fermeture. */
+    private var shortcutsCaptured = false
+
+    /**
+     * Ce qu'est la session pour la liste des raccourcis : l'appareil, un clavier ou une manette branchés, face à une Station
+     * Mac, et ce qui ouvre le menu (Retour : toujours pour un invité sans le clavier, qui n'envoie pas Échap ; la
+     * combinaison : pas pour un invité sans les manettes, qui ne la forme pas).
+     */
+    private fun shortcutContext() = ShortcutContext(
+        tv = tv, session = true, keyboard = ui.keyboardPlugged, pad = ui.padPlugged, macStation = ui.mac,
+        backMenu = host.settings.backOpensMenu || !ui.keyboardMouseAllowed(), combo = host.settings.combo && padsAllowed(),
+    )
+
+    /** « Raccourcis » (barre, tuile, Ctrl+Alt+Maj+/) : la liste, qui garde le clavier et la manette tant qu'elle est ouverte. */
+    override fun openShortcuts() {
+        if (ui.shortcutsOpen || !shortcuts.open()) return
+        if (handle != 0L) Native.inputReleaseAll(handle)
+        if (!pads.captured) {
+            padDowns.clear()
+            pads.capture()
+            shortcutsCaptured = true
+        }
+    }
+
+    /** Ctrl+Alt+Maj+/ : ouvre ou ferme la liste. */
+    private fun toggleShortcuts() {
+        if (ui.shortcutsOpen) ui.shortcuts = null else openShortcuts()
+    }
+
     /** Ferme ce qui est ouvert, du dessus vers le dessous ; `false` s'il n'y avait rien. */
     private fun closeTop(): Boolean = when {
+        ui.shortcutsOpen -> { ui.shortcuts = null; true }
         ui.typing -> { ui.typing = false; true }
         ui.keysOpen -> { ui.keysOpen = false; true }
         ui.qualityOpen -> { ui.qualityOpen = false; true }
@@ -970,6 +1028,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     override fun resume() {
         ui.menuOpen = false
         ui.keysOpen = false
+        ui.shortcuts = null
         ui.shareOpen = false
         ui.lendOpen = false
         ui.giveBackConfirm = false
@@ -1757,6 +1816,19 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             }
             return true
         }
+        if (isKeyboard(event)) {
+            shortcuts.keyboardUsed()
+            // Ctrl+Alt+Maj+/ (la touche qui écrit « / », avec ou sans Maj) : la liste des raccourcis, ouverte ou fermée,
+            // même par-dessus un menu ; Échap la ferme.
+            if (event.isCtrlPressed && event.isAltPressed && event.isShiftPressed && ShortcutKeys.isListKey(event)) {
+                if (down && event.repeatCount == 0) toggleShortcuts()
+                return true
+            }
+            if (ui.shortcutsOpen && code == KeyEvent.KEYCODE_ESCAPE) {
+                if (!down) ui.shortcuts = null
+                return true
+            }
+        }
         if (ui.anythingModal()) return super.dispatchKeyEvent(event)
         // Clavier physique : scancode Linux → scancode Windows.
         if (isKeyboard(event)) {
@@ -1805,7 +1877,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
      * Ce qui prend les touches (clavier, manette). La barre pilotée à la manette passe par `pads.captured`. La souris, elle,
      * s'arrête dès que quelque chose recouvre l'image (`SessionUi.covering`).
      */
-    private fun SessionUi.anythingModal() = menuOpen || keysOpen || typing || shareOpen || qualityOpen || lendOpen || giveBackConfirm
+    private fun SessionUi.anythingModal() = menuOpen || keysOpen || typing || shareOpen || qualityOpen || lendOpen || giveBackConfirm || shortcutsOpen
 
     /**
      * Une touche d'un vrai clavier : un clavier alphabétique qui donne le code matériel de la touche. Un appareil virtuel

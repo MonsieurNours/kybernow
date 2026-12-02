@@ -89,6 +89,7 @@ internal fun ConsoleBarItems(ui: SessionUi, c: ConsoleUi, first: FocusRequester)
     GlassButton(stringResource(R.string.pad_on_screen), { ui.actions.setOnScreenPad(!ui.padShown) }, selected = ui.padShown)
     GlassButton(stringResource(if (c.muted) R.string.ps_unmute else R.string.ps_mute), { c.onMute(!c.muted) }, selected = c.muted)
     GlassButton(stringResource(R.string.ps_rest_mode), { c.onRestMode() })
+    ShortcutsBarButton(ui)
 }
 
 /** Le menu du téléviseur d'une partie : reprendre, le chemin, le son, les statistiques, la veille, se déconnecter. */
@@ -102,6 +103,7 @@ internal fun ConsoleTiles(ui: SessionUi, c: ConsoleUi, first: FocusRequester) {
         if (route?.viaRelay == true) Tile(KnIcons.network, Core.routeLabel(RouteTransport.RELAY), null, selected = true) { ui.statsOpen = !ui.statsOpen }
         Tile(KnIcons.sound, stringResource(if (c.muted) R.string.ps_unmute else R.string.ps_mute), null, selected = c.muted) { c.onMute(!c.muted) }
         Tile(KnIcons.pulse, stringResource(R.string.session_stats), null) { ui.statsOpen = !ui.statsOpen }
+        ShortcutsTile(ui)
         Tile(KnIcons.power, stringResource(R.string.ps_rest_mode), null) { c.onRestMode() }
         Tile(KnIcons.exit, stringResource(R.string.session_disconnect), null, danger = true) { ui.actions.quit() }
     }

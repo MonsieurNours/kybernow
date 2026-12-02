@@ -112,7 +112,21 @@ internal class FullSession(private val context: Context, private val fr: Boolean
         )
     }
 
-    private fun SessionUi.common() = apply {
+    /** « Raccourcis » dans la barre ou le menu : un clavier et une manette branchés, les textes du cœur. */
+    private fun SessionUi.withShortcuts() = apply {
+        keyboardPlugged = true
+        padPlugged = true
+        shortcutTexts = ShortcutsFixtures.texts(if (tv) "session_androidtv_manette" else "session_android_clavier_manette", if (fr) "fr" else "en")
+    }
+
+    /** La liste des raccourcis d'une session (ou d'une partie), telle que le cœur la donne. */
+    fun shortcuts(console: Boolean = false) =
+        ShortcutsFixtures.sheet(if (console) "partie_android" else if (tv) "session_androidtv_manette" else "session_android_clavier_manette", if (fr) "fr" else "en")
+
+    /** L'avis du début de session. */
+    fun reminder() = ShortcutsFixtures.reminder(if (tv) "session_androidtv_manette" else "session_android_clavier_manette", if (fr) "fr" else "en")
+
+    private fun SessionUi.common() = withShortcuts().apply {
         passageDone = true
         hdrState = HdrState(true, true)
         micShown = !tv
@@ -193,7 +207,7 @@ internal class FullSession(private val context: Context, private val fr: Boolean
 
     /** Une partie sur une console, par le relais. */
     fun console(setup: SessionUi.() -> Unit = {}) =
-        SessionUi("PS5-Salon", tv, base(), actions, console = ConsoleUi({}, {}, {}, {})).apply {
+        SessionUi("PS5-Salon", tv, base(), actions, console = ConsoleUi({}, {}, {}, {})).withShortcuts().apply {
             passageDone = true
             state.decoder.value = "c2.qti.hevc.decoder"
             if (tv) menuOpen = true else barOpen = true

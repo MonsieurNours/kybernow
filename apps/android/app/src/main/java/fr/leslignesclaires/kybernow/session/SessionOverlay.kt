@@ -70,6 +70,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -101,6 +102,9 @@ import fr.leslignesclaires.kybernow.core.ShareAvailability
 import fr.leslignesclaires.kybernow.core.ShareGuest
 import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.core.ShareRole
+import fr.leslignesclaires.kybernow.core.ShortcutReminder
+import fr.leslignesclaires.kybernow.core.ShortcutSheet
+import fr.leslignesclaires.kybernow.core.ShortcutTexts
 import fr.leslignesclaires.kybernow.model.Mic
 import fr.leslignesclaires.kybernow.model.HdrState
 import fr.leslignesclaires.kybernow.model.PenChoice
@@ -174,6 +178,18 @@ class SessionUi(
     var keyboardOpen by mutableStateOf(false)
     var keysOpen by mutableStateOf(false)
     var statsOpen by mutableStateOf(false)
+    /**
+     * Raccourcis (docs/link-ui.md, « Raccourcis ») : la liste ouverte, telle que le cœur la donne ([shortcuts], nulle
+     * fermée) ; l'avis du début de session ([reminder], en bas de l'image, cinq secondes) ; ce qui est branché (un
+     * clavier, une manette : l'entrée « Raccourcis » de la barre au toucher n'est là qu'avec l'un ou l'autre) ; les
+     * textes du cœur ([shortcutTexts], nuls sans réponse : pas d'entrée).
+     */
+    var shortcuts by mutableStateOf<ShortcutSheet?>(null)
+    var reminder by mutableStateOf<ShortcutReminder?>(null)
+    var keyboardPlugged by mutableStateOf(false)
+    var padPlugged by mutableStateOf(false)
+    var shortcutTexts by mutableStateOf<ShortcutTexts?>(null)
+    val shortcutsOpen get() = shortcuts != null
     var typing by mutableStateOf(false)
     var passageDone by mutableStateOf(false)
     /** « Se déconnecter » demandé : on attend la fin de la session. */
@@ -287,10 +303,10 @@ class SessionUi(
     fun keyboardMouseAllowed(role: ShareRole = state.shareRole.value) = !guest || role.keyboardMouse
 
     /** Un menu, une feuille, la barre, le clavier… par-dessus l'image (la manette à part). */
-    val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || statsOpen || typing || shareOpen || qualityOpen || watchScreenOpen || lendOpen || giveBackConfirm
+    val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || statsOpen || typing || shareOpen || qualityOpen || watchScreenOpen || lendOpen || giveBackConfirm || shortcutsOpen
 
-    /** Quelque chose est à l'écran par-dessus l'image. */
-    val anything get() = covering || padShown
+    /** Quelque chose est à l'écran par-dessus l'image (l'avis des raccourcis compris, qui ne prend rien). */
+    val anything get() = covering || padShown || reminder != null
 }
 
 /**
@@ -318,6 +334,8 @@ interface SessionActions {
     fun setDirectTouch(on: Boolean)
     fun setRemoteMouse(on: Boolean)
     fun setPadMouse(on: Boolean)
+    /** « Raccourcis » (barre, tuile) : la liste des raccourcis de cette session. */
+    fun openShortcuts() {}
     fun shortcut(s: Shortcut)
     fun key(scancode: Int)
     fun text(s: String)
@@ -408,6 +426,8 @@ fun SessionOverlay(ui: SessionUi) {
     var capsulesBottom by remember { mutableIntStateOf(0) }
     var height by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().onSizeChanged { height = it.height }) {
+        // Sous la liste des raccourcis ouverte, rien ne s'atteint (lecteur d'écran compris) : elle garde la main.
+        Box(Modifier.fillMaxSize().then(if (ui.shortcutsOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
         // La manette sous tout le reste : la barre, la rangée du clavier et les feuilles gardent leurs touchers.
         // Un invité sans les manettes n'en a pas : rien de ce qu'il toucherait ne partirait.
         if (!ui.tv && ui.padShown && (!ui.guest || role.pads) && ui.passageDone && !ui.leaving && ended?.error == null) OnScreenPadLayer(ui)
@@ -442,6 +462,13 @@ fun SessionOverlay(ui: SessionUi) {
             if (ui.passageDone && ended == null) ConsoleCantDisplay(c, Modifier.align(Alignment.Center))
             if (ended == null) ConsoleKeyboard(c, !ui.tv, Modifier.align(Alignment.BottomCenter).imePadding())
         }
+        // L'avis du début de session, en bas de l'image ; il s'efface sous un menu, le clavier de l'écran ou la liste.
+        ui.reminder?.takeIf { !ui.menuOpen && !ui.keyboardOpen && !ui.shortcutsOpen && ui.console?.keyboard == null && ended == null }?.let {
+            ShortcutsReminderCapsule(it, Modifier.align(Alignment.BottomCenter))
+        }
+        }
+        // La liste des raccourcis, par-dessus tout (la barre, le menu, une feuille) : elle garde le clavier et la manette.
+        ui.shortcuts?.takeIf { ended == null }?.let { ShortcutsSheet(it, { ui.shortcuts = null }) }
         ended?.takeIf { it.error != null }?.let { EndedCard(ui, it, Modifier.align(Alignment.Center)) }
         // Un invité et l'ami qui emprunte ne changent rien à l'ordinateur : pas de remise en place à attendre.
         AnimatedVisibility(ui.leaving, enter = fadeIn(tween(220)), exit = fadeOut(tween(160))) { Leaving(ui.guest || ui.borrower || ui.console != null) }
@@ -715,8 +742,8 @@ private fun PhoneBar(ui: SessionUi, modifier: Modifier = Modifier) {
     val first = remember { FocusRequester() }
     // Ouverte à la manette : le focus sur le premier élément, et de nouveau quand la feuille des
     // touches se ferme. Une image d'attente : la vue d'interface vient de passer de GONE à visible.
-    LaunchedEffect(ui.padBar, ui.keysOpen, ui.shareOpen, ui.qualityOpen, ui.watchScreenOpen, ui.lendOpen, ui.giveBackConfirm) {
-        if (ui.padBar && !ui.keysOpen && !ui.shareOpen && !ui.qualityOpen && !ui.watchScreenOpen && !ui.lendOpen && !ui.giveBackConfirm) {
+    LaunchedEffect(ui.padBar, ui.keysOpen, ui.shareOpen, ui.qualityOpen, ui.watchScreenOpen, ui.lendOpen, ui.giveBackConfirm, ui.shortcutsOpen) {
+        if (ui.padBar && !ui.keysOpen && !ui.shareOpen && !ui.qualityOpen && !ui.watchScreenOpen && !ui.lendOpen && !ui.giveBackConfirm && !ui.shortcutsOpen) {
             withFrameNanos { }
             runCatching { first.requestFocus() }
         }
@@ -819,6 +846,7 @@ private fun HostBarItems(ui: SessionUi, sec: Second?, first: FocusRequester) {
     screenChoice(ui)?.let { c -> GlassButton(stringResource(R.string.session_screen, c.index + 1, c.width, c.height), { ui.actions.pickDisplay(c.next) }) }
     BarIcon(KnIcons.keyboard, stringResource(R.string.session_keyboard)) { ui.actions.openKeyboard(true) }
     GlassButton(stringResource(R.string.session_keys), { ui.keysOpen = true })
+    ShortcutsBarButton(ui)
 }
 
 /**
@@ -856,6 +884,27 @@ private fun GuestBarItems(ui: SessionUi, sec: Second?, role: ShareRole, first: F
         BarIcon(KnIcons.keyboard, stringResource(R.string.session_keyboard)) { ui.actions.openKeyboard(true) }
         GlassButton(stringResource(R.string.session_keys), { ui.keysOpen = true })
     }
+    // Les raccourcis de l'app (statistiques, micro, quitter…) valent quel que soit son rôle.
+    ShortcutsBarButton(ui)
+}
+
+/**
+ * « Raccourcis » dans la partie qui défile de la barre au toucher (docs/link-ui.md, « Raccourcis ») : seulement quand
+ * un clavier ou une manette est branché ; il ouvre la liste.
+ */
+@Composable
+internal fun ShortcutsBarButton(ui: SessionUi) {
+    val t = ui.shortcutTexts ?: return
+    if (!ui.keyboardPlugged && !ui.padPlugged) return
+    val s = LocalScale.current
+    GlassButton(t.entry, { ui.actions.openShortcuts() }, selected = ui.shortcutsOpen, leading = { KnIcon(KnIcons.help, size = 16f); Spacer(Modifier.width(s.dp(6f))) })
+}
+
+/** La tuile « Raccourcis » d'un menu au téléviseur, après « Touches » ; avec un clavier, le raccourci en sous-titre. */
+@Composable
+internal fun ShortcutsTile(ui: SessionUi) {
+    val t = ui.shortcutTexts ?: return
+    Tile(KnIcons.help, t.entry, t.shortcut.ifEmpty { null }) { ui.actions.openShortcuts() }
 }
 
 /**
@@ -1097,7 +1146,8 @@ private fun TvMenu(ui: SessionUi, capsulesBottom: Int) {
     val audio by ui.state.audioOutput.collectAsState()
     val role by ui.state.shareRole.collectAsState()
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    // Le focus sur « Reprendre » à l'ouverture, et de nouveau quand la liste des raccourcis se referme.
+    LaunchedEffect(ui.shortcutsOpen) { if (!ui.shortcutsOpen) runCatching { first.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Kn.ink.copy(alpha = 0.72f)).padding(top = if (top > s.dp(14f)) top - s.dp(14f) else 0.dp)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = s.dp(32f), vertical = s.dp(28f)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s.dp(16f))) {
             // La santé du flux ne touche que l'appareil : un invité l'a aussi (mais ni profil ni réglages de l'ordinateur).
@@ -1160,6 +1210,7 @@ private fun GuestTiles(ui: SessionUi, role: ShareRole, first: FocusRequester, au
             Tile(KnIcons.keyboard, stringResource(R.string.session_type_text), null) { ui.typing = true }
             Tile(KnIcons.keys, stringResource(R.string.session_keys), stringResource(R.string.keys_ctrl_alt_del_short)) { ui.keysOpen = true }
         }
+        ShortcutsTile(ui)
         // L'ordinateur enregistre la session : la tuile inactive.
         RecordingTile(ui)
         Tile(KnIcons.exit, leaveLabel(ui), null, danger = true) { ui.actions.quit() }
@@ -1188,6 +1239,7 @@ private fun TvTiles(ui: SessionUi, first: FocusRequester, audio: Pair<Int, Doubl
         screenChoice(ui)?.let { c -> Tile(KnIcons.screen, stringResource(R.string.session_computer_screen), "${c.index + 1} / ${c.count} · ${c.width} × ${c.height}") { ui.actions.pickDisplay(c.next) } }
         Tile(KnIcons.keyboard, stringResource(R.string.session_type_text), null) { ui.typing = true }
         Tile(KnIcons.keys, stringResource(R.string.session_keys), keysDetail(ui)) { ui.keysOpen = true }
+        ShortcutsTile(ui)
         // Sous-titre de la tuile (link-ui) : les demandes d'abord, puis les invités (« 1 demande · 2 invités » ; sans
         // pastille dans un menu à tuiles, c'est ce qui les montre à l'hôte) ; ni l'un ni l'autre : le code du partage
         // ouvert, sinon « Code et QR code ». Impossible : estompée, mais sélectionnable (OK ouvre le panneau réduit à la raison).

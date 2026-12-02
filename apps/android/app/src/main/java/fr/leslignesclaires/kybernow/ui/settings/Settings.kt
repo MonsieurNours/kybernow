@@ -58,6 +58,11 @@ import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.Native
 import fr.leslignesclaires.kybernow.model.MicInputs
 import fr.leslignesclaires.kybernow.model.MicPrefs
+import fr.leslignesclaires.kybernow.model.ShortcutsPrefs
+import fr.leslignesclaires.kybernow.core.ShortcutContext
+import fr.leslignesclaires.kybernow.core.ShortcutSheet
+import fr.leslignesclaires.kybernow.core.ShortcutTexts
+import fr.leslignesclaires.kybernow.session.ShortcutsSheet
 import fr.leslignesclaires.kybernow.model.AudioOutput
 import fr.leslignesclaires.kybernow.model.AutoProfile
 import fr.leslignesclaires.kybernow.ui.LinkButton
@@ -1055,6 +1060,13 @@ data class AppSettingsState(
     val journalPreparing: Boolean = false,
     /** « Code de cet appareil : {code} » en bas des comptes (relais privé, docs/relais-prive-et-sso.md, 3) ; nul sans clé. */
     val deviceCode: String? = null,
+    /**
+     * Raccourcis (docs/link-ui.md, « Raccourcis », Réglages de l'app) : les textes du cœur (nuls sans réponse : pas de
+     * rubrique), « Rappel à chaque session » (allumé par défaut) et la liste ouverte par « Voir les raccourcis ».
+     */
+    val shortcuts: ShortcutTexts? = null,
+    val shortcutsReminder: Boolean = true,
+    val shortcutSheet: ShortcutSheet? = null,
 )
 
 class AppSettingsActions(
@@ -1084,6 +1096,11 @@ class AppSettingsActions(
     val setVoiceProcessing: (Boolean) -> Unit = {},
     /** « Envoyer le journal » (À propos) : le fichier texte du journal, à la feuille de partage d'Android ; au téléviseur, par QR code. */
     val sendJournal: () -> Unit = {},
+    /** « Voir les raccourcis » : la liste (toute celle de l'app), et sa fermeture. */
+    val seeShortcuts: () -> Unit = {},
+    val closeShortcuts: () -> Unit = {},
+    /** « Rappel à chaque session ». */
+    val setShortcutsReminder: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -1116,6 +1133,13 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
     var micDevice by remember { mutableStateOf(MicPrefs.device(context)) }
     var voice by remember { mutableStateOf(MicPrefs.voiceProcessing(context)) }
     var journalPreparing by remember { mutableStateOf(false) }
+    // Raccourcis : toute la liste de l'app (face à un PC, puis « Partie PlayStation »), telle que le cœur la donne.
+    val shortcutsContext = ShortcutContext.settings(LocalForm.current == FormFactor.TV)
+    val shortcutTexts = remember(language) { Core.shortcutsTexts(shortcutsContext) }
+    var shortcutsReminder by remember { mutableStateOf(ShortcutsPrefs.reminder(context)) }
+    var shortcutSheet by remember { mutableStateOf<ShortcutSheet?>(null) }
+    // Retour (et Échap d'un clavier) ferme la liste avant de quitter les réglages.
+    androidx.activity.compose.BackHandler(enabled = shortcutSheet != null) { shortcutSheet = null }
     // Android TV : le journal passe par le relais et un QR code (`JournalQrScreen`) ; le relais du compte de l'appareil,
     // sinon le relais public.
     val tv = LocalForm.current == FormFactor.TV
@@ -1134,6 +1158,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             language, app.device.name, app.device.os, app.decoders, screen, audio, update, beta, accounts = accounts, signingIn = signingIn,
             syncSettings = syncSettings, syncTexts = syncTexts, mics = mics, micDevice = micDevice, voiceProcessing = voice,
             journalPreparing = journalPreparing, deviceCode = deviceCode,
+            shortcuts = shortcutTexts, shortcutsReminder = shortcutsReminder, shortcutSheet = shortcutSheet,
         ),
         AppSettingsActions(
             setLanguage = { v -> AppCompatDelegate.setApplicationLocales(if (v == "auto") LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(v)) },
@@ -1162,6 +1187,9 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
                     }
                 }
             },
+            seeShortcuts = { shortcutSheet = Core.shortcutsSheet(shortcutsContext) },
+            closeShortcuts = { shortcutSheet = null },
+            setShortcutsReminder = { on -> ShortcutsPrefs.setReminder(context, on); shortcutsReminder = on },
             setSyncSettings = { on ->
                 app.accounts.settings.setEnabled(on)
                 // Rallumé : les réglages du compte arrivent tout de suite.
@@ -1181,6 +1209,14 @@ fun AppSettingsContent(state: AppSettingsState, actions: AppSettingsActions) {
     val tv = LocalForm.current == FormFactor.TV
     val d = state.decoders
     val screen = state.screen
+    // « Voir les raccourcis » reprend le focus quand la liste se referme (télécommande, clavier).
+    val seeShortcuts = remember { FocusRequester() }
+    var shortcutsShown by remember { mutableStateOf(false) }
+    LaunchedEffect(state.shortcutSheet != null) {
+        if (state.shortcutSheet != null) shortcutsShown = true
+        else if (shortcutsShown) runCatching { seeShortcuts.requestFocus() }
+    }
+    Box(Modifier.fillMaxSize()) {
     Page(stringResource(R.string.app_settings_title), actions.back) {
         Section(stringResource(R.string.app_settings_language))
         ChoiceRow(
@@ -1231,6 +1267,24 @@ fun AppSettingsContent(state: AppSettingsState, actions: AppSettingsActions) {
             }
         }
 
+        // « Raccourcis » : « Voir les raccourcis » (la liste) et « Rappel à chaque session ».
+        state.shortcuts?.let { t ->
+            Section(t.entry)
+            FocusCard(actions.seeShortcuts, Modifier.fillMaxWidth().focusRequester(seeShortcuts)) {
+                Row(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalAlignment = Alignment.CenterVertically) {
+                    KnIcon(KnIcons.help)
+                    Spacer(Modifier.width(s.dp(12f)))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(s.dp(4f))) {
+                        Body(t.see, size = 16f)
+                        // Avec un clavier : le raccourci qui l'ouvre en session.
+                        t.shortcut.takeIf { it.isNotEmpty() }?.let { Mono(it, size = 12f, color = Kn.muted) }
+                    }
+                    KnIcon(KnIcons.chevron, size = 18f)
+                }
+            }
+            SwitchRow(t.reminder, t.reminderHelp, state.shortcutsReminder) { v -> actions.setShortcutsReminder(v) }
+        }
+
         Section(stringResource(R.string.updates_section))
         UpdateRow(state.update, state.version, actions.updateAct)
         ChoiceRow(
@@ -1246,6 +1300,9 @@ fun AppSettingsContent(state: AppSettingsState, actions: AppSettingsActions) {
         )
         GlassButton(stringResource(R.string.welcome_replay), actions.replayWelcome)
         InfoRow(stringResource(R.string.app_settings_licenses), "AGPL-3.0", stringResource(R.string.app_settings_licenses_body))
+    }
+    // La liste, centrée sur la fenêtre, par-dessus les réglages.
+    state.shortcutSheet?.let { ShortcutsSheet(it, actions.closeShortcuts) }
     }
 }
 

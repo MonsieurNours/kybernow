@@ -160,6 +160,11 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
         session("rendre") { full.borrower { alone(); giveBackConfirm = true } }
         session("taper") { full.plainHost { alone(); typing = true } }
         session("statistiques") { full.host { alone(); statsOpen = true } }
+        // La liste des raccourcis (par-dessus la barre ou le menu, ce qui est dessous ne s'atteint plus) ; l'avis du début de
+        // session, en bas de l'image.
+        session("raccourcis") { full.let { f -> f.host { alone(); shortcuts = f.shortcuts() } } }
+        session("raccourcis-partie") { full.let { f -> f.console { alone(); shortcuts = f.shortcuts(console = true) } } }
+        session("rappel-raccourcis") { full.let { f -> f.plainHost { alone(); reminder = f.reminder() } } }
         // Le menu Touches a des valeurs sous les libellés, qui peuvent passer à la ligne sur le plus petit téléphone.
         render("touches", { SessionOverlay(remember { full.plainHost { alone(); keysOpen = true } }) }) {
             assertEquals("touches", emptyList<String>(), LayoutCheck.problems(rule, lines = { true }))

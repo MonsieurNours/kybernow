@@ -31,6 +31,8 @@ import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.Pad
 import fr.leslignesclaires.kybernow.core.PsListener
 import fr.leslignesclaires.kybernow.core.PsNative
+import fr.leslignesclaires.kybernow.core.ShortcutContext
+import fr.leslignesclaires.kybernow.core.ShortcutKeys
 import fr.leslignesclaires.kybernow.core.RouteInfo
 import fr.leslignesclaires.kybernow.core.ShareGuest
 import fr.leslignesclaires.kybernow.core.ShareQuality
@@ -79,6 +81,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     private lateinit var surfaceView: SurfaceView
     private lateinit var overlay: ComposeView
     private lateinit var haptics: Haptics
+    private lateinit var shortcuts: SessionShortcuts
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var handle = 0L
     private var refresh = 60
@@ -156,6 +159,10 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         }
         haptics = Haptics(overlay)
         if (ui.padShown) app.gamepads.setOnScreen(true)
+        // Les raccourcis d'une partie (docs/link-ui.md, « Raccourcis », rubrique « Partie PlayStation »).
+        shortcuts = SessionShortcuts(this, ui) {
+            ShortcutContext(tv = tv, session = true, keyboard = ui.keyboardPlugged, pad = ui.padPlugged, console = true)
+        }.apply { start() }
         remote?.let { r -> PsNative.remoteRoute(r.handle)?.let { state.route.value = RouteInfo.parse(it) } }
         start()
         observe()
@@ -191,7 +198,16 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                         if (e.error == null || quitting) finishSession()
                     }
                 }
-                launch { app.gamepads.pads.collectLatest { syncPads() } }
+                launch {
+                    app.gamepads.pads.collectLatest { list ->
+                        syncPads()
+                        shortcuts.setPads(list.any { !it.onScreen })
+                    }
+                }
+                launch {
+                    // L'image est là : l'avis des raccourcis, une fois par partie.
+                    snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) shortcuts.remind() }
+                }
                 launch {
                     snapshotFlow { ui.anything || cui.keyboard != null || cui.cantDisplay }.combine(state.capsule) { a, c -> a || c != null || state.ended.value?.error != null }
                         .collect { visible -> overlay.visibility = if (visible) View.VISIBLE else View.GONE }
@@ -199,7 +215,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                 launch { state.ended.collect { if (it?.error != null) overlay.visibility = View.VISIBLE } }
                 launch {
                     // La barre ou le menu s'ouvre : la console reçoit une manette au repos ; ils se ferment : la manette lui revient.
-                    snapshotFlow { ui.barOpen || ui.menuOpen }.collect { open -> setCaptured(open) }
+                    snapshotFlow { ui.barOpen || ui.menuOpen || ui.shortcutsOpen }.collect { open -> setCaptured(open) }
                 }
                 launch {
                     // Les intensités de la DualSense : tout de suite, même pendant la partie.
@@ -333,6 +349,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         wifi.release()
         if (!::state.isInitialized) return
         if (::haptics.isInitialized) haptics.stop()
+        if (::shortcuts.isInitialized) shortcuts.stop()
         app.gamepads.setOnScreen(false)
         app.gamepads.stop()
         state.close()
@@ -355,6 +372,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         ui.menuOpen = false
         ui.barOpen = false
         ui.statsOpen = false
+        ui.shortcuts = null
         ui.pad.releaseAll()
         if (handle == 0L || state.ended.value != null) {
             finishSession()
@@ -413,6 +431,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     }
 
     private fun closeTop(): Boolean = when {
+        ui.shortcutsOpen -> { ui.shortcuts = null; true }
         ui.statsOpen && !ui.menuOpen -> { ui.statsOpen = false; true }
         ui.menuOpen -> { resume(); true }
         ui.barOpen -> { ui.barOpen = false; true }
@@ -421,6 +440,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     override fun resume() {
         ui.menuOpen = false
+        ui.shortcuts = null
         padDowns.clear()
         surfaceView.requestFocus()
     }
@@ -558,7 +578,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         }
         val fromPad = event.device?.let(Gamepads::isGamepad) == true
         if (Gamepads.isGamepadEvent(event) || (fromPad && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU))) {
-            if (captured || ui.menuOpen) {
+            if (captured || ui.menuOpen || ui.shortcutsOpen) {
                 // La barre ou le menu : la manette pilote l'app ; Croix (A) valide, Rond (B) ou Retour ferme. Les relâchements
                 // partent quand même à la console (rien n'y reste tenu).
                 padKey(event)
@@ -578,7 +598,21 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
             if (!down && !closeTop()) toggleMenu()
             return true
         }
-        if (ui.menuOpen || ui.barOpen) return super.dispatchKeyEvent(event)
+        if (isKeyboard(event)) {
+            shortcuts.keyboardUsed()
+            // Ctrl+Alt+Maj+/ (la touche qui écrit « / ») : la liste des raccourcis, ouverte ou fermée ; Échap la ferme.
+            if (event.isCtrlPressed && event.isAltPressed && event.isShiftPressed && ShortcutKeys.isListKey(event)) {
+                if (down && event.repeatCount == 0) {
+                    if (ui.shortcutsOpen) ui.shortcuts = null else openShortcuts()
+                }
+                return true
+            }
+            if (ui.shortcutsOpen && code == KeyEvent.KEYCODE_ESCAPE) {
+                if (!down) ui.shortcuts = null
+                return true
+            }
+        }
+        if (ui.menuOpen || ui.barOpen || ui.shortcutsOpen) return super.dispatchKeyEvent(event)
         if (isKeyboard(event)) {
             // Ctrl + Alt + Maj + M : rendre la souris (ou ouvrir la barre) ; + D : se déconnecter.
             if (down && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed) {
@@ -647,6 +681,15 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     override fun setPadLayout(simple: Boolean) {
         ui.pad.setLayout(simple)
         prefs.edit().putBoolean("pad_simple", simple).apply()
+    }
+
+    /** « Raccourcis » (barre, tuile, Ctrl+Alt+Maj+/) : la liste d'une partie ; la souris prise est rendue. */
+    override fun openShortcuts() {
+        if (ui.shortcutsOpen || !shortcuts.open()) return
+        PsNative.releaseAll(handle)
+        if (mouseCaptured) setMouseCaptured(false)
+        // La manette reste à l'app tant que la liste est ouverte (la console reçoit une manette au repos).
+        setCaptured(true)
     }
 
     override fun openKeyboard(open: Boolean) {}

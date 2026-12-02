@@ -37,6 +37,10 @@ object Core {
         fun welcomeStationUrl(): String
         fun penTexts(): String?
         fun penNotice(mode: String): String
+        /** La liste des raccourcis, l'avis du début de session et leurs textes (`kybernow_core::shortcuts`), en JSON. */
+        fun shortcutsSheet(context: String): String? = null
+        fun shortcutsReminder(context: String): String? = null
+        fun shortcutsTexts(context: String): String? = null
     }
 
     /** La bibliothèque native. */
@@ -68,6 +72,9 @@ object Core {
         override fun welcomeStationUrl() = Native.welcomeStationUrl()
         override fun penTexts() = Native.penTexts()
         override fun penNotice(mode: String) = Native.penNotice(mode)
+        override fun shortcutsSheet(context: String) = Native.shortcutsSheet(context)
+        override fun shortcutsReminder(context: String) = Native.shortcutsReminder(context)
+        override fun shortcutsTexts(context: String) = Native.shortcutsTexts(context)
     }
 
     @Volatile
@@ -249,4 +256,13 @@ object Core {
 
     /** Le temps d'un enregistrement : « 02:14 », « 59:59 », « 1:02:14 ». */
     fun recordingClock(seconds: Long): String = ask("temps de l'enregistrement", "") { recordingClock(seconds.coerceAtLeast(0)) }
+
+    /** La liste des raccourcis (docs/link-ui.md, « Raccourcis ») pour ce contexte ; nulle sans réponse du cœur. */
+    fun shortcutsSheet(context: ShortcutContext): ShortcutSheet? = ShortcutSheet.parse(ask("raccourcis", null) { shortcutsSheet(context.json()) })
+
+    /** L'avis bref de l'arrivée de la première image ; nul quand il n'y a rien à dire (ou sans réponse du cœur). */
+    fun shortcutsReminder(context: ShortcutContext): ShortcutReminder? = ShortcutReminder.parse(ask("raccourcis", null) { shortcutsReminder(context.json()) })
+
+    /** Les textes autour de la liste (entrée, rubrique des réglages) ; nuls sans réponse du cœur. */
+    fun shortcutsTexts(context: ShortcutContext): ShortcutTexts? = ShortcutTexts.parse(ask("raccourcis", null) { shortcutsTexts(context.json()) })
 }
