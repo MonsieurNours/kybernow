@@ -232,6 +232,26 @@ impl Default for Config {
     }
 }
 
+/// Révision du `docker-compose.yml` du dépôt, qu'il passe au relais par `KN_RELAY_COMPOSE` : augmentée
+/// chaque fois que le compose transmet de nouveaux réglages de `.env` au relais. 2 : SSO_*,
+/// RELAY_APPROVAL et RELAY_MANAGERS (0.12.0). La mise à jour de la nuit reprend l'image, jamais le
+/// compose : un compose plus ancien n'envoie pas ces réglages, et rien d'autre ne le dirait.
+pub const COMPOSE_REVISION: u32 = 2;
+
+/// L'avertissement d'un compose plus ancien que l'image : `None` hors de Docker Compose (pas de
+/// `KN_RELAY_DOMAIN`, que tout compose du dépôt passe) ou avec un compose à jour.
+pub fn stale_compose(get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    get("KN_RELAY_DOMAIN").filter(|d| !d.trim().is_empty())?;
+    let revision = get("KN_RELAY_COMPOSE").and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(1);
+    (revision < COMPOSE_REVISION).then(|| {
+        format!(
+            "docker-compose.yml plus ancien que le relais (révision {revision}, attendue {COMPOSE_REVISION}) : des réglages de .env \
+             n'arrivent pas au relais (SSO_*, RELAY_APPROVAL, RELAY_MANAGERS). Reprenez docker-compose.yml, lego.sh et update.sh \
+             (README.md, « Mettre à jour »), puis docker compose up -d"
+        )
+    })
+}
+
 impl Config {
     /// Le fichier (s'il existe), puis l'environnement.
     pub fn load(path: Option<&Path>) -> Result<Config> {
@@ -460,6 +480,22 @@ mod tests {
         assert_eq!(cfg.listen.port(), 9443);
         assert!(cfg.metrics.listen.is_none());
         assert!(toml::from_str::<Config>("inconnu = 1").is_err());
+    }
+
+    /// Un compose plus ancien que l'image se signale ; hors de Docker Compose, rien.
+    #[test]
+    fn stale_compose_warns() {
+        assert!(stale_compose(|_| None).is_none());
+        let domain_only = |k: &str| (k == "KN_RELAY_DOMAIN").then(|| "relais.exemple.org".to_string());
+        assert!(stale_compose(domain_only).unwrap().contains("révision 1, attendue 2"));
+        let current = |k: &str| match k {
+            "KN_RELAY_DOMAIN" => Some("relais.exemple.org".to_string()),
+            "KN_RELAY_COMPOSE" => Some(COMPOSE_REVISION.to_string()),
+            _ => None,
+        };
+        assert!(stale_compose(current).is_none());
+        let compose = include_str!("../docker-compose.yml");
+        assert!(compose.contains(&format!("KN_RELAY_COMPOSE: \"{COMPOSE_REVISION}\"")), "docker-compose.yml : KN_RELAY_COMPOSE pas à jour");
     }
 
     /// SSO (docs/relais-prive-et-sso.md, 2) : relay.toml, puis un fournisseur par l'environnement.

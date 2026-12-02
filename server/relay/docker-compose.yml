@@ -29,6 +29,9 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
+      # La révision de ce fichier : le relais dit dans son journal quand elle est plus ancienne
+      # que lui (des réglages de .env ne lui arrivent pas) ; README.md, « Mettre à jour ».
+      KN_RELAY_COMPOSE: "2"
       KN_RELAY_DOMAIN: ${RELAY_DOMAIN:?RELAY_DOMAIN manque dans .env}
       KN_RELAY_LISTEN: ${RELAY_LISTEN:-0.0.0.0:8443}
       # Port public annoncé dans les liens et les adresses des Stations

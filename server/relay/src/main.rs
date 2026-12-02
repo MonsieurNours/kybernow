@@ -65,6 +65,9 @@ fn main() -> ExitCode {
         // Pas de couleurs dans les journaux de Docker.
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
+    if let Some(warning) = kybernow_relay::config::stale_compose(|k| std::env::var(k).ok()) {
+        tracing::warn!("{warning}");
+    }
     let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
         Ok(rt) => rt,
         Err(e) => {

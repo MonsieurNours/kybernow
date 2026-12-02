@@ -80,6 +80,16 @@ For a shared computer: going from one person to the next without quitting the ap
 - **“Switch account”**: signs out of the account (without “Sign out”'s confirmation: the action already says what it does), then right away opens sign-in on the same relay. With several accounts, you first choose which one to replace.
 - **No silent resume**: the sign-in address carries `changer=1`. The relay then always shows the form, even if the browser still has the previous person's session (“You're signed in as {name}.” with “Use another account”, which closes that session in the browser); with SSO, `prompt=select_account`.
 
+## 5. Last relay
+
+Feedback from the same hotelier (02/12/2026): signing out at night and back in the morning without typing the relay's address again or keeping its page open.
+
+- The app **remembers the relay of the last signed-in account**, on this device only (never synced, no secret: the address alone). It's noted at every successful sign-in, whatever the relay.
+- With no account signed in, **when that relay isn't share.kybernow.app**, the main “Connect an account” button becomes **“Sign in to {relay}”** / « Se connecter à {relais} » (the address as typed, port included), on the home screen and on the account button; it opens sign-in on that relay directly (system window, or the code on a TV), without going through the relay choice again.
+- “Another relay…” stays within reach as before, and the relay choice offers share.kybernow.app: a successful sign-in elsewhere replaces the remembered relay (on share.kybernow.app, the button goes back to “Connect an account”).
+- With the relay's SSO and a session still open at the provider, the relay's page comes down to one button: “Sign in with {provider}”.
+- Relay: a `docker-compose.yml` older than the image doesn't pass it the SSO_*, RELAY_APPROVAL and RELAY_MANAGERS settings from `.env` (the nightly update takes the image, never the compose file). The compose file carries its revision (`KN_RELAY_COMPOSE`); when it's older than the image's, the relay's log says so at startup.
+
 ## Proposed order
 
 1. Relay check (core, `/v1/health`, every app) and “Switch account”: low risk, useful right away.

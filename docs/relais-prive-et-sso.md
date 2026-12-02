@@ -80,6 +80,16 @@ Pour un poste partagé : passer d'une personne à l'autre sans quitter l'app.
 - **« Changer de compte »** : se déconnecte du compte (sans la confirmation de « Se déconnecter » : l'action dit déjà ce qu'elle fait), puis ouvre tout de suite la connexion sur le même relais. Avec plusieurs comptes, on choisit d'abord lequel remplacer.
 - **Pas de reprise silencieuse** : l'adresse de connexion porte `changer=1`. Le relais y montre toujours le formulaire, même si le navigateur a encore la session de la personne d'avant (« Vous êtes connecté en tant que {nom}. » avec « Utiliser un autre compte », qui ferme cette session dans le navigateur) ; avec le SSO, `prompt=select_account`.
 
+## 5. Dernier relais
+
+Retour du même hôtelier (02/12/2026) : se déconnecter le soir et se reconnecter le matin sans retaper l'adresse du relais ni garder sa page ouverte.
+
+- L'app **retient le relais du dernier compte connecté**, sur cet appareil seulement (jamais synchronisé, aucun secret : l'adresse seule). Il est noté à chaque connexion réussie, quel que soit le relais.
+- Sans compte connecté, **quand ce relais n'est pas share.kybernow.app**, le bouton principal « Connecter un compte » devient **« Se connecter à {relais} »** / “Sign in to {relay}” (l'adresse telle que tapée, port compris), à l'accueil et sur le bouton du compte ; il ouvre directement la connexion sur ce relais (fenêtre du système, ou le code sur un téléviseur), sans repasser par le choix du relais.
+- « Un autre relais… » reste à portée comme avant, et le choix du relais propose share.kybernow.app : une connexion réussie ailleurs remplace le relais retenu (sur share.kybernow.app, le bouton redevient « Connecter un compte »).
+- Avec le SSO du relais et une session encore ouverte chez le fournisseur, la page du relais n'a plus qu'un bouton : « Se connecter avec {fournisseur} ».
+- Relais : un `docker-compose.yml` plus ancien que l'image ne lui passe pas les réglages SSO_*, RELAY_APPROVAL et RELAY_MANAGERS de `.env` (la mise à jour de la nuit reprend l'image, jamais le compose). Le compose porte sa révision (`KN_RELAY_COMPOSE`) ; plus ancienne que celle de l'image, le journal du relais le dit au démarrage.
+
 ## Ordre proposé
 
 1. Vérification du relais (cœur, `/v1/health`, toutes les apps) et « Changer de compte » : peu de risques, utile tout de suite.
