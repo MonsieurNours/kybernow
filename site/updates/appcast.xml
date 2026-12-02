@@ -3,6 +3,32 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.12.0</title>
+            <pubDate>Wed, 02 Dec 2026 19:25:31 +0100</pubDate>
+            <sparkle:version>202612021854</sparkle:version>
+            <sparkle:shortVersionString>0.12.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+A release for those who host their own relay, and for everyone who uses the Windows app every day.
+
+- **Your relay, for your devices only.** A relay you host can now accept only the devices you have approved. Each app and each Station has its code, for example "KQ7M-4XPA" (settings, Accounts section). "Request access" lets the manager know, who accepts or refuses from the relay's management page. Guests of a share still get in with their code.
+- **Sign in with your company account.** A relay can offer "Sign in with…" your identity provider (OpenID Connect, for example Microsoft Entra ID), with no extra password to remember.
+- **"Another relay…" checked** while you type the address, and **"Switch account"** from the account button, on the home screen of every app.
+- **No more cuts every two minutes.** A session opened with an account, as a guest or as a borrower could stop after two minutes. It now lasts as long as you want.
+- **Windows: the microphone no longer closes the app.** On some PCs, turning on the microphone closed KyberNow Link. Fixed.
+- **Windows: Alt+Tab in immersive mode.** Taking Windows shortcuts (Alt+Tab, the ⊞ key) is sturdier on a busy PC, and Alt always reaches the computer before Tab.
+- **A less hasty session bar.** The mouse now has to stay a little longer against the top edge, and a click at the edge, on a tab for instance, no longer opens it. On Mac, pushing the mouse against the edge opens it right away.
+- **Floating button, as in Parsec.** In the computer's settings (Controls), "Session menu: Floating button" replaces the top-edge bar with a small button you place wherever you like. A click opens the bar and gives Alt+Tab back to your device, handy to switch quickly to software on your PC. On Mac, Windows, Linux and in the browser.
+- **Shortcuts: every app lists its shortcuts** (⌃⌥⌘/ on Mac and iPad, Ctrl+Alt+Shift+/ elsewhere, the bar's “Shortcuts” button, living-room menus, settings), with a discreet reminder at the bottom of the picture in each session (“Reminder in each session” setting). The iPad gains ⌃⌥⌘C, D, R, S and V. On Linux and LG, controller-as-mouse right-clicks with X and middle-clicks with B, as on Apple TV and Android.
+- **Auto profile through the relay.** Testing the Auto profile of a computer reached through the relay no longer closes the Windows app.
+
+Thanks to e4glenight for the precise feedback and logs.
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.12.0/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.12.0/KyberNow-Link-macOS.zip" length="62133278" type="application/octet-stream" sparkle:edSignature="UZt+IxiZyw47Alxb5sBONvPdiyHvAccCzz1f7zeLYYFXQug74eClXv2CB0rK65o8f2Zob4XzXLn9W4zXq/I6Bw=="/>
+        </item>
+        <item>
             <title>0.11.10</title>
             <pubDate>Wed, 02 Dec 2026 13:26:42 +0100</pubDate>
             <sparkle:version>202612021256</sparkle:version>
