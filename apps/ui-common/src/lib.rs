@@ -10,6 +10,7 @@
 //! - [`autotest`] : le panneau du test du profil Auto (étapes, résumé, textes).
 //! - [`station_offer`] : la mise à jour des Stations proposée par l'app.
 //! - [`share`], [`lend`] : ce que l'interface montre du partage et du prêt.
+//! - [`shortcuts`] : la liste des raccourcis, l'avis bref et leurs textes (règles et catalogue du cœur).
 //! - `from_core` (fonctionnalité `core`, pour la couche appareil) : ce que le
 //!   cœur dit, dans ces types.
 
@@ -19,5 +20,6 @@ pub mod from_core;
 pub mod i18n;
 pub mod lend;
 pub mod share;
+pub mod shortcuts;
 pub mod station_offer;
 pub mod time;

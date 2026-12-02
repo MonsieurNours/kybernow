@@ -200,7 +200,7 @@ fn releve(app: &mut App, cv: &mut Canvas, name: &str, view: ui::View) {
 #[cfg(test)]
 fn unreached(app: &mut App, cv: &mut Canvas, view: ui::View) -> Vec<String> {
     use crate::app::Nav;
-    let (focus, hits, scroll) = (app.focus, app.hits.clone(), app.scroll);
+    let (focus, hits, scroll, list_scroll) = (app.focus, app.hits.clone(), app.scroll, app.shortcuts_scroll);
     // Une flèche peut aussi changer d'ordinateur ou de valeur : tout est remis avant la suivante.
     let before = (app.store.clone(), app.section, app.ps.account_menu);
     // Le même écran en tout petit : seule la place des éléments compte, et le dessin coûte bien moins.
@@ -225,7 +225,7 @@ fn unreached(app: &mut App, cv: &mut Canvas, view: ui::View) -> Vec<String> {
         }
         next += 1;
     }
-    (app.focus, app.scroll) = (focus, scroll);
+    (app.focus, app.scroll, app.shortcuts_scroll) = (focus, scroll, list_scroll);
     cv.resize(pw, ph, k);
     app.hits = ui::draw_view(app, cv, view);
     hits.iter().filter(|(t, _)| !seen.contains(t)).map(|(t, _)| format!("{t:?} n'est pas atteint aux flèches")).collect()
@@ -2061,6 +2061,24 @@ fn full_shots(en: bool, layout: Layout, cv: &mut Canvas, video: &Pixmap, dir: &P
     app.set_session(Some(s));
     shot(app, cv, Some(video), dir, &name("93c-tout-bandeau-auto"));
 
+    // Les raccourcis (docs/link-ui.md, « Raccourcis ») : la liste sur l'image (une manette branchée : toutes les
+    // rubriques d'une session), sa fin après le focus de ligne en ligne, l'avis de la première image.
+    let mut s = host(app, Profile::Bureau);
+    s.camera = crate::app::CameraState::Off;
+    app.set_session(Some(s));
+    app.activate(Target::BarShortcuts);
+    shot(app, cv, Some(video), dir, &name("87-tout-raccourcis"));
+    for _ in 0..40 {
+        app.nav(crate::app::Nav::Down);
+        app.hits = ui::draw(app, cv);
+    }
+    shot(app, cv, Some(video), dir, &name("87b-tout-raccourcis-fin"));
+    let mut s = host(app, Profile::Bureau);
+    s.camera = crate::app::CameraState::Off;
+    app.set_session(Some(s));
+    app.first_image(1);
+    shot(app, cv, Some(video), dir, &name("87c-tout-avis-raccourcis"));
+
     // L'invité, pour chaque rôle ; qui regarde ; l'ami qui emprunte, avec une fin ou jusqu'à ce que l'hôte reprenne.
     let watcher = with_account(en, layout);
     let mut visitors: Vec<(String, SessionUi)> = Vec::new();
@@ -2120,6 +2138,12 @@ fn full_shots(en: bool, layout: Layout, cv: &mut Canvas, video: &Pixmap, dir: &P
         app.focus = Target::Menu(MenuItem::Resume);
         shot(app, cv, Some(video), dir, &name(n));
     }
+    // La liste d'une partie : sa rubrique seule.
+    let mut s = ps_session(app);
+    (s.phase, s.menu) = (Phase::Streaming, false);
+    app.set_session(Some(s));
+    app.activate(Target::BarShortcuts);
+    shot(app, cv, Some(video), dir, &name("96d-tout-raccourcis-console"));
     app.set_session(None);
 
     // L'accueil d'une console en veille : deux comptes, HDR, « Personnalisé ».
@@ -2177,6 +2201,20 @@ fn full_shots(en: bool, layout: Layout, cv: &mut Canvas, video: &Pixmap, dir: &P
     app.focus = Target::ConfirmNo;
     shot(app, cv, None, dir, &name("98b-tout-emprunt-retirer"));
     app.confirm = None;
+
+    // Réglages de l'app › Raccourcis, puis « Voir les raccourcis » : toute la liste de l'app, par-dessus les réglages.
+    let mut app = demo(en, layout);
+    app.open_settings(true, Screen::Home);
+    app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Shortcuts).unwrap();
+    app.focus = if desktop { Target::Setting(Setting::ShortcutsSee) } else { Target::Section(app.section) };
+    shot(&mut app, cv, None, dir, &name("88-tout-reglages-raccourcis"));
+    app.activate(Target::Setting(Setting::ShortcutsSee));
+    shot(&mut app, cv, None, dir, &name("88b-tout-raccourcis-reglages"));
+    for _ in 0..60 {
+        app.nav(crate::app::Nav::Down);
+        app.hits = ui::draw(&app, cv);
+    }
+    shot(&mut app, cv, None, dir, &name("88c-tout-raccourcis-reglages-fin"));
 
     // À la manette, les réglages de l'image les plus longs : la dernière ligne s'atteint et se voit entière.
     if !desktop {

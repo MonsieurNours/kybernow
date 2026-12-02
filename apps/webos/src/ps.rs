@@ -1182,7 +1182,8 @@ impl App {
         if s.ps.is_none() {
             return;
         }
-        if phase == Phase::Streaming && s.phase != Phase::Streaming {
+        let first = phase == Phase::Streaming && s.phase != Phase::Streaming;
+        if first {
             s.streamed = true;
             self.focus = Target::Menu(MenuItem::Resume);
         }
@@ -1190,6 +1191,10 @@ impl App {
             self.ps.waking = None;
         }
         s.phase = phase;
+        // La première image de la partie : l'avis des raccourcis (une fois par partie).
+        if first {
+            self.first_image();
+        }
     }
 
     /// Une partie finit : la fin voulue revient à l'accueil ; une autre reste à l'écran avec son texte. La console

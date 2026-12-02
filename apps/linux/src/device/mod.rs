@@ -1111,6 +1111,8 @@ pub fn run(args: &[String]) {
             // Profil Auto : la roue du test qui tourne ; les bandeaux du début de session, jusqu'à leur départ (8 s).
             || app.autotest.as_ref().is_some_and(|p| matches!(p.state, crate::autotest::State::Running(_)))
             || app.sessions.iter().any(|s| s.auto_banner.is_some_and(|t| t.elapsed().as_secs_f32() < 8.2) || s.pw_banner.is_some_and(|t| t.elapsed().as_secs_f32() < 8.2))
+            // L'avis des raccourcis (5 s) et son fondu.
+            || app.sessions.iter().any(|s| s.reminder.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 5.2))
             || app.sessions.iter().any(|s| s.share_busy || s.share_copied.is_some_and(|(t, _)| t.elapsed().as_secs_f32() < 4.2))
             // Le lien du relais en préparation : le cercle d'attente tourne, et la fenêtre se redessine à la fin de l'attente.
             || app.sessions.iter().any(|s| s.share.as_ref().is_some_and(crate::app::ShareView::relay_wait_redraw) || s.lend.as_ref().is_some_and(crate::app::LendHostView::relay_wait_redraw))
@@ -2508,13 +2510,30 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 }
                 return;
             }
+            // Un clavier a servi : au salon, la liste des raccourcis montre aussi les siens.
+            if down && !app.keyboard_used {
+                app.keyboard_used = true;
+            }
             let app_combo = mods & sdl::KMOD_CTRL != 0 && mods & sdl::KMOD_ALT != 0 && mods & sdl::KMOD_SHIFT != 0;
+            // La touche « / » des raccourcis : celle qui écrit « / » dans la disposition, avec ou sans Maj
+            // (`shortcuts::is_list_key`, d'après ce que SDL2 donne de chaque touche sans Maj).
+            let list_key = app_combo && crate::shortcuts::is_list_key(sc, |k| unsafe { sdl::SDL_GetKeyFromScancode(k) });
             // Raccourcis de l'app : Ctrl+Alt+Maj + D (se déconnecter), F (plein écran), M (souris), O (ordinateur
-            // suivant), P (stylet), R (enregistrer), S (statistiques), C (caméra), V (micro) ; ils visent la session de
-            // la fenêtre active.
-            if app_combo && matches!(sc, sdl::SC_C | sdl::SC_D | sdl::SC_F | sdl::SC_M | sdl::SC_O | sdl::SC_P | sdl::SC_R | sdl::SC_S | sdl::SC_V) {
+            // suivant), P (stylet), R (enregistrer), S (statistiques), C (caméra), V (micro), / (la liste des
+            // raccourcis) ; ils visent la session de la fenêtre active, même en mode immersif.
+            if app_combo && (list_key || matches!(sc, sdl::SC_C | sdl::SC_D | sdl::SC_F | sdl::SC_M | sdl::SC_O | sdl::SC_P | sdl::SC_R | sdl::SC_S | sdl::SC_V)) {
                 if down && !repeat {
                     match sc {
+                        // « / » : ouvre ou ferme la liste (docs/link-ui.md, « Raccourcis ») ; depuis les réglages, la
+                        // ferme seulement.
+                        _ if list_key => {
+                            if app.shortcuts_settings {
+                                app.close_shortcuts();
+                            } else if let Some(id) = routed.filter(|id| Some(*id) == app.active && app.screen == Screen::Session) {
+                                actions.extend(app.toggle_shortcuts(id));
+                            }
+                            *dirty = true;
+                        }
                         sdl::SC_D => actions.extend(routed.map(Action::Disconnect)),
                         sdl::SC_F => actions.push(Action::ToggleFullscreen(routed)),
                         sdl::SC_M => actions.extend(routed.map(Action::ToggleMouse)),
@@ -2907,7 +2926,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 }
                 return;
             }
-            if app.screen == Screen::Settings && app.layout == Layout::Desktop {
+            if (app.screen == Screen::Settings || app.shortcuts_open()) && app.layout == Layout::Desktop {
                 app.wheel(wy);
             } else if wy != 0.0 {
                 actions.extend(app.nav(if wy > 0.0 { Nav::Up } else { Nav::Down }));
@@ -2995,7 +3014,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             }
             // Un invité sans les manettes (KyberNow Share : spectateur, ou clavier et souris seuls) n'envoie aucune
             // touche de manette, donc la combinaison du menu ne se forme pas : Start, Select ou B l'ouvrent. En
-            // manette-souris (clavier et souris donnés), B est le clic droit : Start et Select seulement.
+            // manette-souris (clavier et souris donnés), B est le clic du milieu : Start et Select seulement.
             if in_game
                 && is_button
                 && down
@@ -3372,6 +3391,7 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             let is_active = app.active == Some(id);
             let s = &mut app.sessions[si];
             let was_streaming = matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. });
+            let mut first_image = false;
             s.phase = match st {
                 Status::Preparing => Phase::Preparing,
                 // La Station redémarre (dernier recours) : « Connexion » en attendant de le montrer.
@@ -3383,6 +3403,7 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                         app.focus = Target::Menu(crate::app::MenuItem::Resume);
                     }
                     s.opened_at.get_or_insert_with(Instant::now);
+                    first_image = true;
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
@@ -3425,6 +3446,10 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             // L'image arrive : les manettes indisponibles sur l'ordinateur se disent, si une manette est branchée.
             if s.phase == Phase::Streaming {
                 app.pads_unavailable_notice(id, pads.count());
+            }
+            // La première image : l'avis des raccourcis (une fois par session, `App::first_image`).
+            if first_image {
+                app.first_image(id);
             }
             // Un ordinateur d'un compte KyberNow : la session de l'appareil fermée (le compte est oublié), ou un
             // ordinateur qui n'est plus au compte (il quitte l'accueil).

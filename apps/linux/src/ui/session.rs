@@ -40,7 +40,12 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame, view: super::View) {
         _ if !view.main && !view.has_frame => background(cv, unit(app.layout), view.missing),
         _ => {
             cv.clear_transparent();
-            if s.keys {
+            // La liste des raccourcis passe devant tout (ouverte depuis la tuile, le menu reste dessous).
+            if s.shortcuts {
+                if view.main {
+                    super::shortcuts::overlay(app, cv, f);
+                }
+            } else if s.keys {
                 keys(app, cv, f, s);
             } else if s.menu {
                 menu(app, cv, f, s);
@@ -102,8 +107,10 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame, view: super::View) {
                         drop = super::autotest::BANNER_H + 10.0;
                     }
                 }
+                let mut bottom_capsule = false;
                 if let Phase::Reconnecting { attempt, max } = s.phase {
                     capsule(app, cv, &format!("{} ({attempt}/{max})", tr("Reconnexion…", "Reconnecting…")), widgets::Mark::Dot(WARN), drop);
+                    bottom_capsule = app.layout.console();
                 } else if let Some((n, t)) = &s.notice
                     && t.elapsed().as_secs_f32() < 4.0
                 {
@@ -113,6 +120,11 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame, view: super::View) {
                     } else {
                         capsule(app, cv, n, widgets::Mark::Dot(SPECTRE), drop);
                     }
+                    bottom_capsule = app.layout.console();
+                }
+                // L'avis des raccourcis, en bas de l'image (au-dessus d'une capsule déjà en bas, à la manette).
+                if s.reminder_visible() {
+                    reminder(app, cv, s, bottom_capsule);
                 }
                 // Le bouton flottant, au-dessus de tout (docs/link-ui.md, « Bouton flottant »).
                 if floating_button_shown(app, s) {
@@ -436,7 +448,7 @@ struct BarIcon {
 /// Les commandes qui passent dans « Plus », une à une et dans cet ordre, quand la barre ne tient pas (docs/link-ui.md,
 /// « Menu « Plus » ») ; jamais l'ordinateur, la latence, le profil, « HDR », « Partager » et ses pastilles, « Prêter
 /// l'ordinateur… », l'enregistrement, « Par le relais », « Se déconnecter ».
-const MORE_ORDER: [Target; 8] = [Target::BarComputers, Target::BarKeys, Target::BarMouse, Target::BarSound, Target::BarMic, Target::BarCamera, Target::BarClipboard, Target::BarFullscreen];
+const MORE_ORDER: [Target; 9] = [Target::BarComputers, Target::BarKeys, Target::BarMouse, Target::BarSound, Target::BarMic, Target::BarCamera, Target::BarClipboard, Target::BarShortcuts, Target::BarFullscreen];
 
 /// Les boutons de la barre, de gauche à droite, dans l'ordre de link-ui : ordinateurs (plusieurs ordinateurs),
 /// touches et souris (une session d'hôte, ou un joueur à qui le clavier et la souris sont donnés), haut-parleur
@@ -477,6 +489,10 @@ fn bar_icons(app: &App, s: &SessionUi, computers: bool, sound: bool) -> Vec<BarI
         let name = if shared { tr("Presse-papiers partagé avec l'ordinateur (texte)", "Clipboard shared with the computer (text)") } else { tr("Presse-papiers non partagé (Réglages)", "Clipboard not shared (Settings)") };
         v.push(BarIcon { target: Target::BarClipboard, icon: Icon::Clipboard, on: false, name: name.into(), dim: !shared, label: tr("Presse-papiers", "Clipboard").into() });
     }
+    // « Raccourcis » (docs/link-ui.md, « Raccourcis ») : icône seule, juste avant « Plein écran » ; infobulle
+    // « Raccourcis (Ctrl+Alt+Maj+/) » ; allumé tant que la liste est ouverte. Pour un invité et un ami aussi.
+    let x = app.shortcuts_texts(Some(s));
+    v.push(BarIcon { target: Target::BarShortcuts, icon: Icon::Help, on: s.shortcuts, name: x.tooltip, dim: false, label: x.entry });
     if !s.multi() {
         let name = format!("{} ({})", tr("Plein écran", "Full screen"), crate::app::shortcut_text('F'));
         v.push(BarIcon { target: Target::BarFullscreen, icon: Icon::Fullscreen, on: s.fullscreen, name, dim: false, label: tr("Plein écran", "Full screen").into() });
@@ -816,6 +832,7 @@ pub fn bar_hint(app: &App, s: &SessionUi) -> bool {
         && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })
         && !s.menu
         && !s.keys
+        && !s.shortcuts
         && !s.bar
         && !s.relative
         && !app.floating_button(s)
@@ -1408,6 +1425,22 @@ fn dropdown_sections(cv: &mut Canvas, f: &mut Frame, x: f32, y: f32, w: f32, sec
 fn pen_items(s: &SessionUi) -> Vec<(Target, String, String, bool)> {
     let current = crate::pen::parse(&s.pen);
     crate::pen::MODES.iter().enumerate().map(|(i, m)| (Target::BarPenPick(i), crate::pen::label(m), String::new(), *m == current)).collect()
+}
+
+/// L'avis bref des raccourcis (docs/link-ui.md, « Avis à chaque session ») : en bas de l'image, centré, la capsule des
+/// avis avec son icône (clavier, manette, télécommande) ; il s'efface dans sa dernière demi-seconde.
+fn reminder(app: &App, cv: &mut Canvas, s: &SessionUi, above: bool) {
+    let Some((r, at)) = &s.reminder else { return };
+    let u = unit(app.layout);
+    let t = at.elapsed().as_secs_f32();
+    let a = ((kybernow_ui::shortcuts::REMINDER_SECONDS - t) / 0.5).clamp(0.0, 1.0);
+    let icon = match r.icon {
+        kybernow_ui::shortcuts::Icon::Keyboard => Icon::Keyboard,
+        kybernow_ui::shortcuts::Icon::Gamepad => Icon::Gamepad,
+        kybernow_ui::shortcuts::Icon::Remote => Icon::Remote,
+    };
+    let y = cv.h - if above { 134.0 } else { 90.0 } * u;
+    widgets::capsule(cv, y, 34.0 * u, Text::new(Font::Regular, 13.0 * u, MUTED.alpha(a)), &r.text, widgets::Mark::Icon(icon), a);
 }
 
 /// Capsule en haut (bureau) ou en bas (manette) : un point (ambre pendant une attente) ou une icône avant le texte.
@@ -2025,6 +2058,8 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         let keys_sub = if app.session_mac(s) { tr("⌘ ⇥, ⌥ ⌘ Échap", "⌘ ⇥, ⌥ ⌘ Esc") } else { tr("Ctrl+Alt+Suppr, Alt+Tab", "Ctrl+Alt+Del, Alt+Tab") };
         tiles.push((MenuItem::Keys, tr("Touches", "Keys").into(), keys_sub.into(), false, false));
     }
+    // « Raccourcis », après « Touches » (pour tous, invité compris) : ses rubriques en sous-titre.
+    tiles.push((MenuItem::Shortcuts, app.shortcuts_texts(Some(s)).entry, shortcuts_sub(app, s), false, false));
     tiles.push((MenuItem::Stats, tr("Statistiques", "Statistics").into(), tr("Latence, débit", "Latency, bitrate").into(), s.show_stats, false));
     // Un invité : « Qualité de l'image », qui montre la qualité reçue (le choix tant qu'on ne la connaît pas).
     if let Some(g) = &s.guest {
@@ -2142,6 +2177,13 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     let keys: &[&str] = if pads { &["L1", "R1", "☰", "⧉"] } else { &["☰", "⧉"] };
     let lw = widgets::legend_width(cv, g, keys, label);
     legend(cv, w - x0 - lw, gy, g, keys, label);
+}
+
+/// Le sous-titre de la tuile « Raccourcis » : les titres de ses rubriques (« Manette, Manette en souris »), du catalogue
+/// du cœur ; une partie PlayStation, la sienne.
+pub(super) fn shortcuts_sub(app: &App, s: &SessionUi) -> String {
+    let sheet = kybernow_ui::shortcuts::sheet(&app.shortcuts_context(Some(s)));
+    sheet.sections.iter().take(2).map(|x| x.title.as_str()).collect::<Vec<_>>().join(", ")
 }
 
 /// Le sous-titre de la tuile « Par le relais » : l'aller-retour mesuré, « 20 ms », sinon « Hors de chez vous ».

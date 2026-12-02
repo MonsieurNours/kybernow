@@ -748,6 +748,8 @@ pub enum MenuItem {
     Pen,
     Keyboard,
     Keys,
+    /// « Raccourcis » (docs/link-ui.md, « Raccourcis ») : la liste, par-dessus le menu ; B y revient.
+    Shortcuts,
     Stats,
     Light,
     Gamepads,
@@ -1519,6 +1521,12 @@ pub struct SessionUi {
     /// La ligne « Stylet » du menu « Souris » (et sa tuile) se montre : `PenChoice::shown` du cœur, tenu par le
     /// pilote (un stylet a servi ou l'appareil en a un, et l'ordinateur reçoit le stylet).
     pub pen_shown: bool,
+    /// « Raccourcis » (docs/link-ui.md, « Raccourcis ») : la liste ouverte sur l'image (raccourci, barre, tuile ;
+    /// ouverte depuis la tuile, le menu reste dessous et B y revient) ; l'avis bref de la première image (une fois par
+    /// session, jamais après une reconnexion ni un changement d'écrans) et depuis quand il se voit.
+    pub shortcuts: bool,
+    pub shortcuts_reminded: bool,
+    pub reminder: Option<(kybernow_ui::shortcuts::Reminder, Instant)>,
 }
 
 impl SessionUi {
@@ -1646,6 +1654,9 @@ impl SessionUi {
             mic: None,
             pen: crate::pen::PRESSURE.into(),
             pen_shown: false,
+            shortcuts: false,
+            shortcuts_reminded: false,
+            reminder: None,
         }
     }
 
@@ -1734,7 +1745,7 @@ impl SessionUi {
     /// couverte. Un menu déroulant de la barre n'en est pas un : la souris garde le chemin de l'image, qui tient
     /// la barre ouverte et referme le menu au clic à côté (rien ne part alors à l'ordinateur).
     pub fn panel_open(&self) -> bool {
-        self.menu || self.keys || self.share_panel || self.lend_panel || self.watch_panel
+        self.menu || self.keys || self.share_panel || self.lend_panel || self.watch_panel || self.shortcuts
     }
 
     /// Un panneau du partage est montré par-dessus l'image.
@@ -1914,6 +1925,9 @@ pub enum Setting {
     SyncSettings,
     /// « Revoir l'accueil » (Réglages de l'app › Comptes) : l'accueil en trois écrans.
     WelcomeAgain,
+    /// Réglages de l'app › Raccourcis : « Voir les raccourcis » (la liste) et « Rappel à chaque session ».
+    ShortcutsSee,
+    ShortcutsReminder,
 }
 
 /// Une rubrique des réglages.
@@ -1946,6 +1960,8 @@ pub enum Section {
     PsControls,
     /// Réglages de l'app (et de l'appareil sur KyberNow Link OS) › Comptes : les comptes KyberNow.
     Accounts,
+    /// Réglages de l'app (et de l'appareil sur KyberNow Link OS) › Raccourcis (docs/link-ui.md, « Raccourcis »).
+    Shortcuts,
 }
 
 impl Section {
@@ -1971,12 +1987,13 @@ impl Section {
             Section::PsPicture => tr("Image", "Picture"),
             Section::PsControls => tr("Commandes", "Controls"),
             Section::Accounts => tr("Comptes", "Accounts"),
+            Section::Shortcuts => crate::shortcuts::entry_label(),
         }
     }
 }
 
 /// Les rubriques des réglages de l'appareil (KyberNow Link OS), dans l'ordre de la maquette.
-pub const OS_SECTIONS: [Section; 9] = [Section::OsUsage, Section::OsNetwork, Section::OsControllers, Section::OsScreen, Section::OsSound, Section::OsUpdate, Section::OsLanguage, Section::Accounts, Section::OsAdvanced];
+pub const OS_SECTIONS: [Section; 10] = [Section::OsUsage, Section::OsNetwork, Section::OsControllers, Section::OsScreen, Section::OsSound, Section::OsUpdate, Section::OsLanguage, Section::Accounts, Section::Shortcuts, Section::OsAdvanced];
 
 /// Ce que l'app demande à KyberNow Link OS.
 #[derive(Clone, Debug, PartialEq)]
@@ -2028,7 +2045,7 @@ pub fn snap_mbps(m: u32, pyrowave: bool) -> u32 {
 /// Les rubriques des réglages d'un ordinateur (docs/link-ui.md) : le profil en
 /// tête, puis les six rubriques communes à toutes les apps Link.
 pub const HOST_SECTIONS: [Section; 7] = [Section::Profile, Section::Picture, Section::Sound, Section::Controls, Section::Network, Section::Statistics, Section::Station];
-pub const APP_SECTIONS: [Section; 3] = [Section::App, Section::Accounts, Section::Gamepads];
+pub const APP_SECTIONS: [Section; 4] = [Section::App, Section::Accounts, Section::Shortcuts, Section::Gamepads];
 
 /// La forme d'une ligne de réglage.
 #[derive(Clone, Debug, PartialEq)]
@@ -2294,6 +2311,11 @@ pub enum Target {
     BarStats,
     /// La croix du panneau « Statistiques » : « Fermer les statistiques ».
     StatsClose,
+    /// « Raccourcis » (docs/link-ui.md, « Raccourcis ») : le bouton de la barre (et de la barre d'une partie), la croix
+    /// « Fermer les raccourcis » de la liste, une de ses lignes (rien à choisir : le focus va de ligne en ligne).
+    BarShortcuts,
+    ShortcutsClose,
+    ShortcutsRow(usize),
     BarFullscreen,
     BarQuit,
     /// Plusieurs ordinateurs : le menu « Ordinateurs » de la barre, l'un des ordinateurs
@@ -2736,6 +2758,13 @@ pub struct App {
     /// « Préparation du journal… »).
     pub journal: Option<crate::journal::JournalStep>,
     pub journal_preparing: bool,
+    /// « Raccourcis » ouverts depuis les réglages (« Voir les raccourcis ») : la liste par-dessus, centrée sur la
+    /// fenêtre ; son défilement (depuis les réglages comme en session) et ce que son dessin en a mesuré.
+    pub shortcuts_settings: bool,
+    pub shortcuts_scroll: f32,
+    pub shortcuts_view: std::cell::RefCell<crate::shortcuts::ShortcutsView>,
+    /// Un clavier a servi (au salon, sur le Deck, sur KyberNow Link OS) : la liste montre aussi ses raccourcis.
+    pub keyboard_used: bool,
     pub autotest_attempt: u32,
     pub autotest_back: Option<Target>,
     pub autotest_pending: Option<String>,
@@ -2997,6 +3026,10 @@ impl App {
             autotest: None,
             journal: None,
             journal_preparing: false,
+            shortcuts_settings: false,
+            shortcuts_scroll: 0.0,
+            shortcuts_view: Default::default(),
+            keyboard_used: false,
             autotest_attempt: 0,
             autotest_back: None,
             autotest_pending: None,
@@ -3584,6 +3617,13 @@ impl App {
             self.focus = t;
             return self.activate(t);
         }
+        // Un clic à côté de la liste des raccourcis la ferme (dedans, il ne fait rien).
+        if self.shortcuts_open() {
+            if !self.shortcuts_view.borrow().panel.contains(x, y) {
+                self.close_shortcuts();
+            }
+            return Vec::new();
+        }
         // Un clic hors du menu du compte le ferme.
         if self.account_menu_open() {
             self.account_menu_close();
@@ -3598,6 +3638,10 @@ impl App {
 
     /// Molette (réglages du bureau) : entre le haut de la rubrique et sa fin.
     pub fn wheel(&mut self, dy: f32) {
+        if self.shortcuts_open() {
+            self.shortcuts_wheel(dy);
+            return;
+        }
         if self.screen == Screen::Settings {
             self.scroll = (self.scroll - dy * 48.0).min(self.settings_view.get().max).max(0.0);
         }
@@ -3655,6 +3699,10 @@ impl App {
                 _ => {}
             }
             return Vec::new();
+        }
+        // La liste des raccourcis : le focus de ligne en ligne, B ou Échap la ferme.
+        if let Some(acts) = self.shortcuts_nav(n) {
+            return acts;
         }
         // « Hors de chez vous ? » : ses trois boutons, B vaut « Pas maintenant ».
         if let Some(acts) = self.welcome_nav(n) {
@@ -4055,6 +4103,14 @@ impl App {
                 Vec::new()
             }
             _ => {
+                // La liste des raccourcis : ouverte depuis la tuile, B revient au menu ; sinon à l'image.
+                if s.shortcuts {
+                    s.shortcuts = false;
+                    if s.menu {
+                        self.focus = Target::Menu(MenuItem::Shortcuts);
+                    }
+                    return Vec::new();
+                }
                 if s.keys {
                     s.keys = false;
                     self.focus = Target::Menu(MenuItem::Keys);
@@ -4117,6 +4173,7 @@ impl App {
             let id = s.id;
             s.menu = true;
             s.keys = false;
+            s.shortcuts = false;
             s.bar = false;
             s.bar_menu = None;
             self.screen = Screen::Session;
@@ -4127,6 +4184,9 @@ impl App {
     }
 
     pub fn activate(&mut self, t: Target) -> Vec<Action> {
+        if let Some(acts) = self.shortcuts_activate(t) {
+            return acts;
+        }
         if let Some(acts) = self.welcome_activate(t) {
             return acts;
         }
@@ -5673,6 +5733,13 @@ impl App {
                 self.focus = Target::Shortcut(0);
                 Vec::new()
             }
+            // « Raccourcis » : la liste par-dessus le menu, qui reste dessous (B y revient).
+            MenuItem::Shortcuts => {
+                s.shortcuts = true;
+                self.shortcuts_scroll = 0.0;
+                self.focus = Target::ShortcutsRow(0);
+                Vec::new()
+            }
             MenuItem::Stats => {
                 s.toggle_stats();
                 s.menu = false;
@@ -6311,6 +6378,9 @@ impl App {
         if section == Section::Accounts {
             return self.account_rows();
         }
+        if section == Section::Shortcuts {
+            return self.shortcuts_rows();
+        }
         if section == Section::Gamepads {
             let n = self.pads.len();
             let hint = if n == 0 {
@@ -6812,6 +6882,9 @@ impl App {
             return acts;
         }
         if let Some(acts) = self.account_choose(s) {
+            return acts;
+        }
+        if let Some(acts) = self.shortcuts_choose(s) {
             return acts;
         }
         match s {

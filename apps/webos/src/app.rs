@@ -476,6 +476,8 @@ pub enum MenuItem {
     RemoteMouse,
     PadMouse,
     Keys,
+    /// « Raccourcis » (docs/link-ui.md, « Raccourcis ») : la liste, plein écran par-dessus le menu ; Retour y revient.
+    Shortcuts,
     Stats,
     Gamepads,
     /// KyberNow Share : « Partager » (hôte).
@@ -1052,6 +1054,12 @@ pub struct SessionUi {
     /// tuile). `recording_busy` : une demande à Admin en cours (une à la fois).
     pub recording: Option<RecordingUi>,
     pub recording_busy: bool,
+    /// « Raccourcis » (docs/link-ui.md, « Raccourcis ») : la liste ouverte depuis sa tuile (le menu reste dessous, Retour
+    /// y revient) ; l'avis bref de la première image (une fois par session, jamais après une reconnexion) et depuis quand
+    /// il se voit.
+    pub shortcuts: bool,
+    pub shortcuts_reminded: bool,
+    pub reminder: Option<(kybernow_ui::shortcuts::Reminder, Instant)>,
 }
 
 impl SessionUi {
@@ -1096,6 +1104,9 @@ impl SessionUi {
             auto_checked: false,
             recording: None,
             recording_busy: false,
+            shortcuts: false,
+            shortcuts_reminded: false,
+            reminder: None,
         }
     }
 
@@ -1237,12 +1248,15 @@ pub enum Setting {
     WelcomeAgain,
     /// Réglages de l'app › À propos : « Envoyer le journal » (`crate::log_send`).
     SendLog,
+    /// Réglages de l'app › Raccourcis : « Voir les raccourcis » (la liste) et « Rappel à chaque session ».
+    ShortcutsSee,
+    ShortcutsReminder,
 }
 
 impl Setting {
     /// Une ligne qui agit (OK) au lieu de changer de valeur (gauche, droite).
     pub fn is_action(self) -> bool {
-        matches!(self, Setting::Restart | Setting::Update | Setting::Remove | Setting::Pads | Setting::HdrCalibrate | Setting::HdrCalibration | Setting::AccountManage(_) | Setting::AccountSignOut(_) | Setting::AccountAdd | Setting::WelcomeAgain | Setting::SendLog)
+        matches!(self, Setting::Restart | Setting::Update | Setting::Remove | Setting::Pads | Setting::HdrCalibrate | Setting::HdrCalibration | Setting::AccountManage(_) | Setting::AccountSignOut(_) | Setting::AccountAdd | Setting::WelcomeAgain | Setting::SendLog | Setting::ShortcutsSee)
     }
 }
 
@@ -1266,6 +1280,8 @@ pub enum Section {
     Accounts,
     /// Réglages de l'app : la version, les versions proposées, le journal (en dernier, docs/link-ui.md).
     About,
+    /// Réglages de l'app : « Voir les raccourcis », « Rappel à chaque session » (docs/link-ui.md, « Raccourcis »).
+    Shortcuts,
 }
 
 impl Section {
@@ -1281,6 +1297,7 @@ impl Section {
             Section::Gamepads => tr("Manettes", "Controllers"),
             Section::Accounts => tr("Comptes", "Accounts"),
             Section::About => tr("À propos", "About"),
+            Section::Shortcuts => crate::shortcuts::entry_label(),
         }
     }
 }
@@ -1288,7 +1305,7 @@ impl Section {
 /// Réglages de l'ordinateur choisi (docs/link-ui.md : six rubriques, dans cet ordre).
 pub const HOST_SECTIONS: [Section; 6] = [Section::Picture, Section::Sound, Section::Controls, Section::Network, Section::Statistics, Section::Station];
 /// Réglages de l'app sur ce téléviseur, même sans ordinateur.
-pub const APP_SECTIONS: [Section; 4] = [Section::Tv, Section::Accounts, Section::Gamepads, Section::About];
+pub const APP_SECTIONS: [Section; 5] = [Section::Tv, Section::Accounts, Section::Gamepads, Section::Shortcuts, Section::About];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -1411,6 +1428,10 @@ pub enum Target {
     PadTest(u8),
     Menu(MenuItem),
     Shortcut(usize),
+    /// La liste des raccourcis : sa croix « Fermer les raccourcis », une de ses lignes (rien à choisir : le focus va de
+    /// ligne en ligne).
+    ShortcutsClose,
+    ShortcutsRow(usize),
     CancelConnect,
     HintDismiss,
     /// Boutons de la fenêtre de confirmation : agir, annuler.
@@ -1615,6 +1636,11 @@ pub struct App {
     pub watch_pending: Option<String>,
     pub pad_selected: usize,
     pub session: Option<SessionUi>,
+    /// « Voir les raccourcis » : la liste par-dessus les réglages de l'app ; son défilement (des réglages comme de la
+    /// session) et ce que son dessin en a mesuré.
+    pub shortcuts_settings: bool,
+    pub shortcuts_scroll: f32,
+    pub shortcuts_view: std::cell::RefCell<crate::shortcuts::ShortcutsView>,
     pub toast: Option<(String, Instant)>,
     pub version: &'static str,
     pub update: UpdateState,
@@ -1701,6 +1727,9 @@ impl App {
             watch_pending: None,
             pad_selected: 0,
             session: None,
+            shortcuts_settings: false,
+            shortcuts_scroll: 0.0,
+            shortcuts_view: Default::default(),
             toast: None,
             version: env!("CARGO_PKG_VERSION"),
             update: UpdateState::Unknown,
@@ -1911,6 +1940,13 @@ impl App {
             self.focus = t;
             return self.activate(t);
         }
+        // Un clic à côté de la liste des raccourcis la ferme (dedans, il ne fait rien).
+        if self.shortcuts_open() {
+            if !self.shortcuts_view.borrow().panel.contains(x, y) {
+                self.close_shortcuts();
+            }
+            return Vec::new();
+        }
         // Un clic hors du menu du compte le ferme.
         if self.account_menu_open() {
             self.account_menu_close();
@@ -1921,6 +1957,10 @@ impl App {
     /// Une touche de navigation.
     pub fn nav(&mut self, n: Nav) -> Vec<Action> {
         self.pointer = None;
+        // La liste des raccourcis : le focus de ligne en ligne, Retour la ferme.
+        if let Some(acts) = self.shortcuts_nav(n) {
+            return acts;
+        }
         // Le menu du bouton du compte : ses lignes, Retour le ferme.
         if let Some(acts) = self.account_menu_nav(n) {
             return acts;
@@ -2232,6 +2272,12 @@ impl App {
                 if s.ps.as_ref().is_some_and(|p| p.keyboard.is_some()) {
                     return self.ps_keyboard_close(false);
                 }
+                // La liste des raccourcis revient au menu d'où elle s'ouvre.
+                if s.shortcuts {
+                    s.shortcuts = false;
+                    self.focus = Target::Menu(MenuItem::Shortcuts);
+                    return Vec::new();
+                }
                 if s.keys {
                     s.keys = false;
                     self.focus = Target::Menu(MenuItem::Keys);
@@ -2298,6 +2344,9 @@ impl App {
             Target::Ps(t) => return self.ps_activate(t),
             Target::KeySpace => return Vec::new(),
             _ => {}
+        }
+        if let Some(acts) = self.shortcuts_activate(t) {
+            return acts;
         }
         if let Some(acts) = self.welcome_activate(t) {
             return acts;
@@ -2731,6 +2780,8 @@ impl App {
             Target::NoticeMain => self.notice_main(),
             Target::NoticeLater => self.notice_later(),
             Target::NoticeRow(i) => self.notice_row(i),
+            // La croix et les lignes de la liste des raccourcis (`shortcuts_activate`, plus haut).
+            Target::ShortcutsClose | Target::ShortcutsRow(_) => Vec::new(),
             Target::HintDismiss => {
                 let Some(id) = self.session.as_ref().map(|s| s.host.clone()) else { return Vec::new() };
                 if let Some(s) = self.session.as_mut() {
@@ -3733,6 +3784,13 @@ impl App {
                 self.focus = Target::Shortcut(0);
                 Vec::new()
             }
+            // « Raccourcis » : la liste plein écran par-dessus le menu, qui reste dessous (Retour y revient).
+            MenuItem::Shortcuts => {
+                s.shortcuts = true;
+                self.shortcuts_scroll = 0.0;
+                self.focus = Target::ShortcutsRow(0);
+                Vec::new()
+            }
             MenuItem::Stats => {
                 s.show_stats = !s.show_stats;
                 s.menu = false;
@@ -3815,6 +3873,9 @@ impl App {
         }
         if s == Setting::SendLog {
             return self.log_send();
+        }
+        if let Some(acts) = self.shortcuts_adjust(s) {
+            return acts;
         }
         if s == Setting::WelcomeAgain {
             return self.open_welcome();
@@ -3909,7 +3970,7 @@ impl App {
                 let t = if reliable == st.profile_reliable() { "" } else if reliable { "reliable" } else { "fast" };
                 st.set_transport(t);
             }
-            Setting::Remove | Setting::Restart | Setting::Update | Setting::Language | Setting::Pads | Setting::UpdateChannel | Setting::HdrCalibrate | Setting::HdrCalibration | Setting::AccountManage(_) | Setting::AccountSignOut(_) | Setting::AccountAdd | Setting::WelcomeAgain | Setting::SendLog => {}
+            Setting::Remove | Setting::Restart | Setting::Update | Setting::Language | Setting::Pads | Setting::UpdateChannel | Setting::HdrCalibrate | Setting::HdrCalibration | Setting::AccountManage(_) | Setting::AccountSignOut(_) | Setting::AccountAdd | Setting::WelcomeAgain | Setting::SendLog | Setting::ShortcutsSee | Setting::ShortcutsReminder => {}
         }
         vec![Action::Save]
     }

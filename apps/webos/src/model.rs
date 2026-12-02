@@ -387,11 +387,14 @@ pub struct AppSettings {
     /// d'une nouvelle version, l'avis « … a aussi une mise à jour » (docs/link-ui.md, « Mise à jour des Stations »).
     /// L'app ne se met pas à jour elle-même sur le téléviseur : c'est le lancement d'une nouvelle version qui compte.
     pub last_launched: String,
+    /// « Rappel à chaque session » (Réglages de l'app › Raccourcis, docs/link-ui.md) : l'avis bref en bas de la première
+    /// image dit comment ouvrir les raccourcis ; allumé par défaut (absent d'un fichier d'avant : allumé).
+    pub shortcuts_reminder: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, share_name: String::new(), share_quality: String::new(), lend_warned: false, hdr_luminance: None, last_launched: String::new() }
+        Self { language: "auto".into(), beta: false, share_name: String::new(), share_quality: String::new(), lend_warned: false, hdr_luminance: None, last_launched: String::new(), shortcuts_reminder: true }
     }
 }
 

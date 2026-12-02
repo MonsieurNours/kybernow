@@ -25,6 +25,7 @@ mod session;
 mod settings;
 mod setup;
 mod share;
+mod shortcuts;
 mod device;
 mod station;
 pub mod theme;
@@ -161,6 +162,10 @@ pub fn draw_view(app: &App, cv: &mut Canvas, view: View) -> Vec<(Target, Rect)> 
     if view.main && !background && app.journal.is_some() && matches!(app.screen, Screen::Settings | Screen::Device) {
         journal::overlay(app, cv, &mut f);
     }
+    // « Voir les raccourcis » : la liste, par-dessus les réglages (de l'app, de l'appareil sur Link OS).
+    if view.main && !background && app.shortcuts_settings && matches!(app.screen, Screen::Settings | Screen::Device) {
+        shortcuts::overlay(app, cv, &mut f);
+    }
     if view.main
         && !background
         && let Some((msg, at)) = &app.toast
@@ -215,10 +220,10 @@ fn session_overlay_busy(app: &App, view: View) -> bool {
     let toast = !background_session(app, view) && app.toast.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2);
     let capsule = view.main && (s.notice.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2) || toast);
     // Les bandeaux du début de session (PyroWave, autre réseau que celui du test) se posent sur l'image.
-    let banner = view.main && (s.pw_banner_visible() || s.auto_banner_visible());
+    let banner = view.main && (s.pw_banner_visible() || s.auto_banner_visible() || s.reminder_visible());
     // Le bouton flottant se pose sur l'image de l'écran principal (docs/link-ui.md, « Bouton flottant »).
     let button = view.main && session::floating_button_shown(app, s);
-    banner || button || s.menu || s.keys || s.share_panel || s.lend_panel || (view.main && app.confirm.is_some()) || (view.main && s.show_stats) || (s.bar && view.bar) || capsule || (view.main && s.console_overlay(app.layout))
+    banner || button || s.menu || s.keys || s.shortcuts || s.share_panel || s.lend_panel || (view.main && app.confirm.is_some()) || (view.main && s.show_stats) || (s.bar && view.bar) || capsule || (view.main && s.console_overlay(app.layout))
 }
 
 /// L'échelle des éléments d'une interface par rapport aux maquettes du Deck

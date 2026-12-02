@@ -284,13 +284,16 @@ impl Pads {
     }
 
     /// Boutons et axes en souris : stick gauche pointeur (RT plus vite, LT
-    /// plus précis), stick droit molette, A / B / X clics gauche, droit, milieu.
+    /// plus précis), stick droit molette, A clic gauche, X clic droit, B clic
+    /// du milieu, comme sur l'Apple TV et Android (docs/link-ui.md,
+    /// « Manette en souris », aligné le 02/12/2026 : B était le clic droit, X
+    /// celui du milieu). Les boutons de SDL : 0 A, 1 B, 2 X.
     pub fn mouse_input(&mut self, p: &Arc<InputPipeline>, is_button: bool, which: u8, down: bool, value: i16) {
         if is_button {
             let b = match which {
                 0 => MouseButtonType::Left,
-                1 => MouseButtonType::Right,
-                2 => MouseButtonType::Middle,
+                2 => MouseButtonType::Right,
+                1 => MouseButtonType::Middle,
                 _ => return,
             };
             p.mouse_button(b, down);

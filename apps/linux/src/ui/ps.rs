@@ -581,7 +581,8 @@ pub fn session_overlay(app: &App, cv: &mut Canvas, s: &SessionUi) {
         return;
     }
     // Clavier et souris (bureau, sans manette) : le premier pas, puis un instant le raccourci qui rend la souris.
-    if app.layout == Layout::Desktop && !ps.pads && !s.bar && !s.show_stats && s.phase == crate::app::Phase::Streaming {
+    // L'avis des raccourcis passe d'abord : l'aide attend sa fin (docs/link-ui.md, « Avis à chaque session »).
+    if app.layout == Layout::Desktop && !ps.pads && !s.bar && !s.show_stats && !s.reminder_visible() && s.phase == crate::app::Phase::Streaming {
         match ps.captured_at {
             None => hint_band(cv, u, tr("Cliquez dans l'image pour jouer au clavier et à la souris", "Click the picture to play with keyboard and mouse"), None),
             Some(t) if t.elapsed().as_secs_f32() < 4.0 => hint_band(cv, u, tr("Ctrl+Alt+Maj+M pour rendre la souris", "Ctrl+Alt+Shift+M to release the mouse"), None),
@@ -641,7 +642,7 @@ pub fn stats(app: &App, cv: &mut Canvas, s: &SessionUi) {
 
 /// La barre de la partie au bureau : le même dessin que celle d'une session d'ordinateur, avec ce qui a du sens pour
 /// une console (le nom, « Par le relais », statistiques, son, plein écran, souris, réglages, veille, se déconnecter).
-pub fn bar(_app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
+pub fn bar(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     let Some(ps) = &s.console else { return };
     let h = super::session::BAR_H;
     let name_style = Text::new(Font::Semibold, 14.0, FROST);
@@ -651,6 +652,8 @@ pub fn bar(_app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         (Target::BarPsStats, Icon::Chart, s.show_stats, tr("Statistiques", "Statistics").into()),
         (Target::BarPsMute, Icon::Speaker, s.muted, if s.muted { tr("Rétablir le son", "Unmute") } else { tr("Couper le son", "Mute") }.into()),
     ];
+    // « Raccourcis », juste avant le plein écran, comme dans la barre de session (docs/link-ui.md, « Raccourcis »).
+    icons.push((Target::BarShortcuts, Icon::Help, s.shortcuts, app.shortcuts_texts(Some(s)).tooltip));
     icons.push((Target::BarFullscreen, Icon::Fullscreen, s.fullscreen, if s.fullscreen { tr("Quitter le plein écran", "Exit full screen") } else { tr("Plein écran", "Full screen") }.into()));
     if !ps.pads {
         icons.push((Target::BarMouse, Icon::Mouse, s.relative, if s.relative { tr("Rendre la souris", "Release the mouse") } else { tr("Prendre la souris", "Capture the mouse") }.into()));
@@ -720,7 +723,7 @@ pub fn bar_width(cv: &mut Canvas, s: &SessionUi) -> f32 {
     let name_w = cv.text_width(Text::new(Font::Semibold, 14.0, FROST), &s.name).min(260.0);
     let quit_w = cv.text_width(Text::new(Font::Semibold, 13.0, BAD_TEXT), tr("Se déconnecter", "Disconnect")) + 24.0;
     let route_w = if ps.relayed { cv.text_width(Text::new(Font::Regular, 12.5, FROST), tr("Par le relais", "Via the relay")) + 34.0 } else { 0.0 };
-    let icons = if ps.pads { 5.0 } else { 6.0 };
+    let icons = if ps.pads { 6.0 } else { 7.0 };
     16.0 + 16.0 + 12.0 + name_w + 12.0 + route_w + 1.0 + 12.0 + 34.0 * icons + 12.0 + 1.0 + 12.0 + quit_w + 10.0
 }
 
@@ -767,6 +770,8 @@ pub fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         (MenuItem::Resume, tr("Reprendre", "Resume").into(), tr("Retour au jeu", "Back to the game").into(), false, false),
         (MenuItem::Sound, tr("Son", "Sound").into(), if s.muted { tr("coupé", "muted") } else { tr("sur cet appareil", "on this device") }.into(), s.muted, false),
         (MenuItem::Stats, tr("Statistiques", "Statistics").into(), tr("Images, débit", "Frames, bitrate").into(), s.show_stats, false),
+        // « Raccourcis » : la liste de la partie (docs/link-ui.md, « Raccourcis », barre de la partie PlayStation).
+        (MenuItem::Shortcuts, app.shortcuts_texts(Some(s)).entry, super::session::shortcuts_sub(app, s), false, false),
         (MenuItem::Gamepads, tr("Manettes", "Controllers").into(), format!("{} · {}", app.pads.len(), tr("vibrations", "rumble")), false, false),
         (MenuItem::PsSettings, tr("Réglages", "Settings").into(), crate::i18n::settings_for(&s.name), false, false),
         (MenuItem::PsRest, tr("Veille", "Rest mode").into(), tr("Mettre la console en veille", "Put the console in rest mode").into(), false, false),

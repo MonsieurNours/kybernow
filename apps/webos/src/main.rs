@@ -15,6 +15,7 @@ mod journal;
 mod log_send;
 mod mires;
 mod model;
+mod shortcuts;
 // Le générateur de captures (scripts/preview.sh) : sur l'ordinateur seulement, pas dans le binaire du téléviseur
 // (WEBOS-23).
 #[cfg(not(feature = "device"))]

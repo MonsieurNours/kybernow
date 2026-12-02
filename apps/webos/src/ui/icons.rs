@@ -48,6 +48,8 @@ pub enum Icon {
     Devices,
     People,
     Sliders,
+    /// « Raccourcis » : un point d'interrogation dans un rond (docs/link-ui.md, « Raccourcis »).
+    Help,
 }
 
 impl Icon {
@@ -91,6 +93,7 @@ impl Icon {
             Icon::Devices => (&["M3 5 H15 V14 H3 Z", "M6 18 H12", "M9 14 V18", "M17 8 H21.5 V20 H17 Z"], &[], &[]),
             Icon::People => (&["M2.5 20 Q4 14.5 9 14.5 Q14 14.5 15.5 20", "M17 14.5 Q20.5 15 21.5 19"], &[(9.0, 8.0, 3.5), (17.5, 9.0, 2.5)], &[]),
             Icon::Sliders => (&["M4 7 H14", "M18 7 H20", "M4 17 H10", "M14 17 H20"], &[(16.0, 7.0, 2.0), (12.0, 17.0, 2.0)], &[]),
+            Icon::Help => (&["M9.3 9.4 Q9.3 6.8 12 6.8 Q14.7 6.8 14.7 9.2 Q14.7 10.9 12.9 11.7 Q12 12.1 12 13.4 V13.9"], &[(12.0, 12.0, 9.0)], &[(12.0, 17.1, 1.1)]),
         }
     }
 

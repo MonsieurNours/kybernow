@@ -299,6 +299,8 @@ impl Runtime {
                         s.phase = Phase::Streaming;
                         s.opened_at.get_or_insert_with(Instant::now);
                         app.focus = crate::app::Target::Menu(crate::app::MenuItem::Resume);
+                        // La première image de la partie : l'avis des raccourcis.
+                        app.first_image(id);
                         dirty = true;
                     }
                 }

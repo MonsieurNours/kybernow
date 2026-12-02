@@ -437,11 +437,14 @@ pub struct AppSettings {
     pub mic_device: String,
     /// « Réduire l'écho et le bruit » (Réglages de l'app) : allumé par défaut.
     pub mic_echo: bool,
+    /// « Rappel à chaque session » (Réglages de l'app › Raccourcis, docs/link-ui.md) : l'avis bref en bas de la première
+    /// image dit comment ouvrir les raccourcis ; allumé par défaut (absent d'un fichier d'avant : allumé).
+    pub shortcuts_reminder: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true }
+        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true }
     }
 }
 

@@ -218,7 +218,7 @@ fn host_section(app: &App, cv: &mut Canvas, f: &mut Frame, h: &Host) {
         }
         Section::Statistics => statistics(cv, h, x, y, w),
         Section::Station => station(app, cv, f, h, x, y, w),
-        Section::Tv | Section::Gamepads | Section::Accounts | Section::About => {}
+        Section::Tv | Section::Gamepads | Section::Accounts | Section::About | Section::Shortcuts => {}
     }
 }
 
@@ -629,6 +629,12 @@ fn global(app: &App, cv: &mut Canvas, f: &mut Frame) {
             y += widgets::row(cv, f, s(Setting::AccountAdd), x, y, w, tr("Ajouter un compte", "Add an account"), crate::accounts::accounts_help(), Value::Text("›".into())) + GAP;
             y += widgets::row(cv, f, s(Setting::WelcomeAgain), x, y, w, crate::welcome::welcome_again(), "", Value::Text("›".into())) + GAP;
             device_code_row(app, cv, f, x, y, w);
+        }
+        // Raccourcis (docs/link-ui.md, « Raccourcis ») : « Voir les raccourcis » (la liste), « Rappel à chaque session ».
+        Section::Shortcuts => {
+            let t = app.shortcuts_texts(None);
+            y += widgets::row(cv, f, s(Setting::ShortcutsSee), x, y, w, &t.see, "", Value::Text("›".into())) + GAP;
+            widgets::row(cv, f, s(Setting::ShortcutsReminder), x, y, w, &t.reminder, &t.reminder_help, Value::Toggle(app.store.app.shortcuts_reminder));
         }
         // À propos (en dernier) : la version et ses mises à jour, les versions proposées, « Envoyer le journal ».
         Section::About => {

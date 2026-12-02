@@ -23,6 +23,7 @@ mod quality;
 mod session;
 mod settings;
 mod share;
+mod shortcuts;
 pub mod theme;
 mod welcome;
 mod widgets;
@@ -81,6 +82,8 @@ pub fn session_overlay_visible(app: &App) -> bool {
         || !matches!(s.phase, Streaming)
         || s.notice.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.0)
         || app.auto_banner_visible()
+        || s.shortcuts
+        || s.reminder_visible()
 }
 
 /// Dessine l'écran courant ; rend les éléments choisissables.
@@ -120,6 +123,10 @@ pub fn draw(app: &App, cv: &mut Canvas, assets: &Assets) -> Vec<(Target, Rect)> 
     if app.dialog.is_some() && matches!(app.screen, Screen::Home | Screen::Session) {
         f.hits.clear();
         settings::dialog(app, cv, &mut f);
+    }
+    // « Voir les raccourcis » : la liste, plein écran par-dessus les réglages de l'app.
+    if app.shortcuts_settings && app.screen == Screen::Settings && app.dialog.is_none() {
+        shortcuts::overlay(app, cv, &mut f);
     }
     if let Some((msg, at)) = &app.toast
         && at.elapsed().as_secs_f32() < 4.0

@@ -867,7 +867,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             let s = app.session.as_ref();
             // Un invité sans les manettes (KyberNow Share : spectateur, ou clavier et souris seuls) n'envoie aucune
             // touche de manette, donc la combinaison du menu ne se forme pas : Start, Select ou B l'ouvrent. En
-            // manette-souris (clavier et souris donnés), B est le clic droit : Start et Select seulement.
+            // manette-souris (clavier et souris donnés), B est le clic du milieu : Start et Select seulement.
             if in_game
                 && is_button
                 && down
@@ -985,6 +985,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         Event::PairFailed(msg) => app.add.message = Some(msg),
         Event::Status(st) => {
             let Some(s) = app.session.as_mut() else { return };
+            let mut first_image = false;
             s.phase = match st {
                 Status::Preparing => Phase::Preparing,
                 // La Station redémarre (dernier recours) : « Connexion » en attendant de le montrer.
@@ -996,6 +997,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                         app.focus = crate::app::Target::Menu(crate::app::MenuItem::Resume);
                     }
                     s.streamed = true;
+                    first_image = true;
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
@@ -1033,6 +1035,10 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             if app.session.as_ref().is_some_and(|s| s.phase == Phase::Streaming) {
                 app.pads_unavailable_notice(pads.slots().len());
                 app.auto_banner_check();
+            }
+            // La première image : l'avis des raccourcis (une fois par session, `App::first_image`).
+            if first_image {
+                app.first_image();
             }
             // Un ordinateur d'un compte KyberNow : la session de l'appareil fermée (le compte est oublié), ou un
             // ordinateur qui n'est plus au compte (il quitte l'accueil).

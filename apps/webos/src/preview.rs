@@ -198,7 +198,7 @@ fn releve(app: &App, cv: &Canvas, name: &str) {
 #[cfg(test)]
 fn unreached(app: &mut App, cv: &mut Canvas, assets: &Assets) -> Vec<String> {
     use crate::app::Nav;
-    let (focus, hits) = (app.focus, app.hits.clone());
+    let (focus, hits, list_scroll) = (app.focus, app.hits.clone(), app.shortcuts_scroll);
     // Une flèche peut aussi changer une valeur : tout est remis avant la suivante.
     let before = (app.store.clone(), app.section, app.ps.account_menu);
     let mut seen = vec![focus];
@@ -219,7 +219,7 @@ fn unreached(app: &mut App, cv: &mut Canvas, assets: &Assets) -> Vec<String> {
         }
         next += 1;
     }
-    app.focus = focus;
+    (app.focus, app.shortcuts_scroll) = (focus, list_scroll);
     app.hits = ui::draw(app, cv, assets);
     hits.iter().filter(|(t, _)| !seen.contains(t)).map(|(t, _)| format!("{t:?} n'est pas atteint à la croix")).collect()
 }
@@ -1681,6 +1681,40 @@ fn full_shots(en: bool, cv: &mut Canvas, assets: &Assets, video: &Pixmap, dir: &
     shot(app, cv, assets, Some(video), dir, "95c-tout-emprunt-rendre");
     app.dialog = None;
 
+    // Les raccourcis (docs/link-ui.md, « Raccourcis ») : la liste plein écran par-dessus le menu (une manette
+    // branchée : manette, manette en souris, télécommande), sa fin après le focus de ligne en ligne, l'avis de la
+    // première image.
+    let mut s = session(app);
+    s.hdr = hdr;
+    app.session = Some(s);
+    app.activate(Target::Menu(MenuItem::Shortcuts));
+    shot(app, cv, assets, Some(video), dir, "92-tout-raccourcis");
+    for _ in 0..40 {
+        app.nav(crate::app::Nav::Down);
+        app.hits = ui::draw(app, cv, assets);
+    }
+    shot(app, cv, assets, Some(video), dir, "92b-tout-raccourcis-fin");
+    let mut s = session(app);
+    s.menu = false;
+    app.session = Some(s);
+    app.first_image();
+    shot(app, cv, assets, Some(video), dir, "92c-tout-avis-raccourcis");
+    // Réglages de l'app › Raccourcis, puis « Voir les raccourcis » : toute la liste de l'app.
+    app.session = None;
+    app.open_settings(true, Screen::Home);
+    app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Shortcuts).unwrap();
+    app.focus = Target::Setting(crate::app::Setting::ShortcutsSee);
+    shot(app, cv, assets, None, dir, "92d-tout-reglages-raccourcis");
+    app.activate(Target::Setting(crate::app::Setting::ShortcutsSee));
+    shot(app, cv, assets, None, dir, "92e-tout-raccourcis-reglages");
+    for _ in 0..60 {
+        app.nav(crate::app::Nav::Down);
+        app.hits = ui::draw(app, cv, assets);
+    }
+    shot(app, cv, assets, None, dir, "92f-tout-raccourcis-reglages-fin");
+    app.nav(crate::app::Nav::Back);
+    app.screen = Screen::Session;
+
     // Une console : par le relais, un nom long, les mesures les plus longues.
     {
         use crate::ps::{PsSessionUi, PsStats};
@@ -1692,7 +1726,9 @@ fn full_shots(en: bool, cv: &mut Canvas, assets: &Assets, video: &Pixmap, dir: &
         s.route = relay;
         app.session = Some(s);
         app.focus = Target::Menu(MenuItem::Resume);
-        shot(app, cv, assets, Some(video), dir, "96-tout-console");
+        shot(app, cv, assets, Some(video), dir, "96-tout-console");        // La liste d'une partie : sa rubrique seule (Retour, la combinaison de la manette).
+        app.activate(Target::Menu(MenuItem::Shortcuts));
+        shot(app, cv, assets, Some(video), dir, "96b-tout-raccourcis-console");
     }
     app.session = None;
 

@@ -29,6 +29,9 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
             }
             if let Some(ps) = s.ps.as_ref().filter(|p| p.keyboard.is_some()) {
                 super::consoles::keyboard(cv, f, ps);
+            } else if s.shortcuts {
+                // La liste des raccourcis, plein écran par-dessus le menu (Retour y revient).
+                super::shortcuts::overlay(app, cv, f);
             } else if s.menu {
                 menu(app, cv, f, s);
             } else if s.lend_panel {
@@ -52,9 +55,11 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
             if app.auto_banner_visible() {
                 auto_banner(cv, f, s);
             }
+            let mut low = false;
             if let Phase::Reconnecting { attempt, max } = s.phase {
                 let msg = format!("{} ({attempt}/{max})", tr("Reconnexion", "Reconnecting"));
                 capsule(cv, H - 140.0, &msg, true);
+                low = true;
             } else if let Some((n, at)) = &s.notice
                 && at.elapsed().as_secs_f32() < 4.0
                 && !s.menu
@@ -65,6 +70,11 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
                 } else {
                     capsule(cv, H - 140.0, n, false);
                 }
+                low = true;
+            }
+            // L'avis des raccourcis, en bas de l'image (au-dessus d'une capsule déjà là), sans menu ni panneau ouvert.
+            if s.reminder_visible() && !s.menu && !s.share_panel && !s.lend_panel && !s.watch_panel && !s.shortcuts {
+                reminder(cv, s, if low { H - 224.0 } else { H - 140.0 });
             }
         }
     }
@@ -125,6 +135,25 @@ fn capsule(cv: &mut Canvas, y: f32, msg: &str, lit: bool) {
         tx += 32.0;
     }
     cv.text(tx, y + 41.0, style, msg);
+}
+
+/// L'avis bref des raccourcis (docs/link-ui.md, « Avis à chaque session ») : la capsule des avis, son icône (manette,
+/// télécommande), centrée en bas ; elle s'efface dans sa dernière demi-seconde.
+fn reminder(cv: &mut Canvas, s: &SessionUi, y: f32) {
+    let Some((r, at)) = &s.reminder else { return };
+    let a = ((kybernow_ui::shortcuts::REMINDER_SECONDS - at.elapsed().as_secs_f32()) / 0.5).clamp(0.0, 1.0);
+    let icon = match r.icon {
+        kybernow_ui::shortcuts::Icon::Keyboard => Icon::Keyboard,
+        kybernow_ui::shortcuts::Icon::Gamepad => Icon::Gamepad,
+        kybernow_ui::shortcuts::Icon::Remote => Icon::Remote,
+    };
+    let style = Text::new(Font::Regular, 24.0, FROST.alpha(a));
+    let w = (cv.text_width(style, &r.text) + 112.0).min(W - 64.0);
+    let x = (W - w) / 2.0;
+    cv.rrect(x, y, w, 64.0, 32.0, Rgba(14, 19, 28, (235.0 * a) as u8));
+    cv.rrect_stroke(x, y, w, 64.0, 32.0, 1.5, SPECTRE.alpha(0.35 * a));
+    cv.icon(&icon, x + 32.0, y + 17.0, 30.0, 1.6, SPECTRE.alpha(a));
+    cv.text(x + 76.0, y + 41.0, style, &r.text);
 }
 
 /// La même capsule, avec une icône devant le texte.
@@ -356,6 +385,13 @@ impl MenuLayout {
     }
 }
 
+/// Le sous-titre de la tuile « Raccourcis » : les titres de ses premières rubriques (« Manette, Télécommande »), du
+/// catalogue du cœur ; une partie PlayStation, la sienne.
+fn shortcuts_sub(app: &App, s: &SessionUi) -> String {
+    let sheet = kybernow_ui::shortcuts::sheet(&app.shortcuts_context(Some(s)));
+    sheet.sections.iter().take(2).map(|x| x.title.as_str()).collect::<Vec<_>>().join(", ")
+}
+
 /// Le sous-titre de la tuile « Par le relais » : l'aller-retour mesuré, « 20 ms », sinon « Hors de chez vous ».
 fn route_sub(s: &SessionUi) -> String {
     match s.route.and_then(|r| r.total_ms()) {
@@ -428,6 +464,8 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
         let keys_sub = if app.session_mac() { tr("⌥ ⌘ Échap…", "⌥ ⌘ Esc…") } else { tr("Ctrl+Alt+Suppr…", "Ctrl+Alt+Del…") };
         tiles.push((MenuItem::Keys, Icon::Keys, tr("Touches", "Keys").into(), Some(keys_sub.into()), false, false));
     }
+    // « Raccourcis », après « Touches » (pour tous, invité compris) : ses rubriques en sous-titre.
+    tiles.push((MenuItem::Shortcuts, Icon::Help, app.shortcuts_texts(Some(s)).entry, Some(shortcuts_sub(app, s)), false, false));
     tiles.push((MenuItem::Stats, Icon::Chart, tr("Statistiques", "Statistics").into(), Some(tr("en haut de l'image", "over the picture").into()), false, s.show_stats));
     if pads {
         tiles.push((MenuItem::Gamepads, Icon::Gamepad, tr("Manettes", "Controllers").into(), Some(format!("{} {}", app.pads.len(), tr("branchée(s)", "connected"))), false, false));
@@ -521,6 +559,8 @@ fn menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
 fn console_menu(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi, ps: &crate::ps::PsSessionUi) {
     let mut tiles: Vec<(MenuItem, Icon, String, Option<String>, bool, bool)> = vec![(MenuItem::Resume, Icon::Play, tr("Reprendre", "Resume").into(), None, false, false)];
     tiles.push((MenuItem::Stats, Icon::Chart, tr("Statistiques", "Statistics").into(), Some(tr("en haut de l'image", "over the picture").into()), false, s.show_stats));
+    // « Raccourcis » : la liste de la partie (docs/link-ui.md, « Raccourcis », barre de la partie PlayStation).
+    tiles.push((MenuItem::Shortcuts, Icon::Help, app.shortcuts_texts(Some(s)).entry, Some(shortcuts_sub(app, s)), false, false));
     let mute = if ps.muted { tr("Rétablir le son", "Unmute") } else { tr("Couper le son", "Mute") };
     tiles.push((MenuItem::Mute, Icon::Speaker, mute.into(), None, false, ps.muted));
     tiles.push((MenuItem::Gamepads, Icon::Gamepad, tr("Manettes", "Controllers").into(), Some(format!("{} {}", app.pads.len(), tr("branchée(s)", "connected"))), false, false));

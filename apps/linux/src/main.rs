@@ -16,6 +16,7 @@ mod journal;
 mod micro;
 mod model;
 mod pen;
+mod shortcuts;
 // Les captures (`--preview`) et leurs essais : pas dans l'app livrée (LINAPP-39).
 #[cfg(any(test, not(feature = "device")))]
 // Avec l'app (`device`), seuls ses essais servent : les captures ne se lancent pas.
