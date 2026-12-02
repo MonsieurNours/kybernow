@@ -305,8 +305,15 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     /** L'horloge du temps de l'enregistrement (ms, monotone) ; les essais en donnent une. */
     internal var clockMs: () -> Long = { android.os.SystemClock.elapsedRealtime() }
 
-    /** Le texte de la fin par le relais (avec le nom de l'ordinateur) ; nul si la session n'a pas fini ainsi. */
-    internal fun relayEndText(): String? = relayEnd?.let { (failure, text) -> Core.relayErrorText(failure.code, computerName)?.takeIf { it.isNotBlank() } ?: text }
+    /**
+     * Le texte de la fin par le relais ; nul si la session n'a pas fini ainsi. Ordinateur éteint ou accès coupé : le texte
+     * avec le nom de l'ordinateur, choisi par le code. Le reste (code 30 : relais muet, mais aussi le refus d'un relais à
+     * appareils approuvés, avec le code de l'appareil) : le texte du cœur tel quel, que le code seul ne redonne pas.
+     */
+    internal fun relayEndText(): String? = relayEnd?.let { (failure, text) ->
+        val named = failure == RelayFailure.STATION_OFFLINE || failure == RelayFailure.ACCESS_OFF
+        if (named || text.isBlank()) Core.relayErrorText(failure.code, computerName)?.takeIf { it.isNotBlank() } ?: text else text
+    }
 
     private var capsuleClear: Runnable? = null
 
