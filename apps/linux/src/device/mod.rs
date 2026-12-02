@@ -691,6 +691,9 @@ struct Live {
     background: bool,
     /// Le pointeur est contre le bord haut : la barre du bureau s'ouvre à cet instant s'il y reste.
     bar_arm: Option<Instant>,
+    /// Un clic au bord haut (un onglet de l'ordinateur) : plus d'ouverture avant que le pointeur
+    /// ait quitté le bord.
+    bar_spent: bool,
     /// Multi-écrans : la fenêtre où ce geste a lieu et celle où la barre est ouverte
     /// (identifiants SDL de fenêtre : les indices changent quand une fenêtre se ferme).
     bar_arm_win: Option<u32>,
@@ -1841,7 +1844,7 @@ fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, 
                 _ => sdl::SDL_SetCursor(sdl::SDL_GetDefaultCursor()),
             }
         }
-        // Barre du bureau, ouverture : le pointeur est resté un quart de seconde
+        // Barre du bureau, ouverture : le pointeur est resté 0,6 s (`BAR_EDGE_DWELL`)
         // contre le bord haut, dans la zone de sa largeur ; la fenêtre a toujours le
         // clavier, la souris est celle du bureau, aucun bouton n'est tenu (une fenêtre
         // de l'ordinateur glissée vers le haut) ; un passage rapide n'ouvre rien.
@@ -2273,6 +2276,11 @@ fn handle_pen(app: &App, lives: &Lives, wins: &Wins) {
     }
 }
 
+/// Le pointeur reste ce temps contre le bord haut pour ouvrir la barre : assez pour viser un
+/// onglet de l'ordinateur et cliquer sans l'ouvrir (0,25 s jusqu'à la 0.11.10, signalé le
+/// 02/12/2026). Même règle pour la barre d'une partie PlayStation.
+pub(crate) const BAR_EDGE_DWELL: Duration = Duration::from_millis(600);
+
 /// Le bouton de la souris de SDL (1 gauche, 2 milieu, 3 droit, 4 et 5 latéraux) pour kynput.
 fn mouse_button(b: u8) -> MouseButtonType {
     match b {
@@ -2665,9 +2673,12 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                         app.pointer = Some((ux, uy));
                         let at_edge = ui::at_bar_edge(&mut wins.list[wi].cv, app, app.session_by(id).unwrap(), wpts, ux, uy);
                         if let Some(l) = lives.get_mut(id) {
-                            if at_edge && wins.any_focused() && !sdl::mouse_held() {
+                            if !at_edge {
+                                l.bar_spent = false;
+                            }
+                            if at_edge && !l.bar_spent && wins.any_focused() && !sdl::mouse_held() {
                                 l.bar_arm_win = Some(this);
-                                l.bar_arm.get_or_insert(Instant::now() + Duration::from_millis(250));
+                                l.bar_arm.get_or_insert(Instant::now() + BAR_EDGE_DWELL);
                             } else {
                                 l.bar_arm = None;
                             }
@@ -2739,6 +2750,12 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                         p.press_held_modifiers(&sdl::held_modifiers());
                     }
                     p.mouse_button(mouse_button(b), down);
+                }
+                // Un clic au bord haut va à l'ordinateur (un onglet) : la barre attend que le
+                // pointeur quitte le bord.
+                if down && let Some(l) = lives.get_mut(id) && l.bar_arm.is_some() {
+                    l.bar_arm = None;
+                    l.bar_spent = true;
                 }
                 return;
             }
@@ -4435,6 +4452,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         camera_since: None,
         bar_hide: None,
         bar_arm: None,
+        bar_spent: false,
         bar_arm_win: None,
         background: false,
         bar_win: None,

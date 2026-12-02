@@ -366,6 +366,11 @@ final class SessionController: NSObject, ObservableObject {
     private var chromeSurface: ScreenSurface?
     /// Minuteur d'ouverture de la barre : sa surface.
     private var openBarSurface: ScreenSurface?
+    /// Chemin poussé vers le haut contre le bord, depuis l'arrivée dans la zone.
+    private var edgePush: CGFloat = 0
+    /// Un clic au bord haut (un onglet de l'ordinateur) : la barre ne s'ouvre
+    /// plus avant que le pointeur ait quitté la zone.
+    private var barSpent = false
     /// Écrans pris par la session (Statistiques), et écrans attendus (étape
     /// « Préparation des écrans »).
     @Published private(set) var screenCount = 1
@@ -556,8 +561,13 @@ final class SessionController: NSObject, ObservableObject {
     /// Hauteur de la bande où vit la barre au survol.
     static let barBand: CGFloat = 96
     /// Le pointeur doit rester contre le bord haut de l'image ce temps-là pour
-    /// ouvrir la barre : un passage rapide ne l'ouvre pas.
-    private static let barOpenDelay: Duration = .milliseconds(250)
+    /// ouvrir la barre : un passage rapide ne l'ouvre pas, ni le temps de viser
+    /// un onglet de l'ordinateur et de cliquer (0,25 s jusqu'à la 0.11.10,
+    /// signalé le 02/12/2026).
+    private static let barOpenDelay: Duration = .milliseconds(600)
+    /// Pousser la souris vers le haut contre le bord, de ce chemin (points),
+    /// ouvre la barre tout de suite (comme la barre des menus en plein écran).
+    private static let barPush: CGFloat = 40
     /// La barre se referme ce temps après que le pointeur l'a quittée.
     private static let barCloseDelay: Duration = .milliseconds(400)
     /// « Contre le bord haut » : à 2 points au plus du haut de l'image.
@@ -1207,7 +1217,20 @@ final class SessionController: NSObject, ObservableObject {
                     self?.closeBarIfAway()
                 }
             }
-        } else if let spot, inOpenZone(spot, of: surface.streamView), NSEvent.pressedMouseButtons == 0 {
+        } else if let spot, inOpenZone(spot, of: surface.streamView), NSEvent.pressedMouseButtons == 0, !barSpent {
+            // La souris poussée vers le haut contre le bord (le pointeur ne bouge
+            // plus, l'événement dit encore le mouvement) : la barre vient tout de suite.
+            if let e = NSApp.currentEvent, e.type == .mouseMoved, e.deltaY < 0 {
+                edgePush -= e.deltaY
+                if edgePush >= Self.barPush {
+                    edgePush = 0
+                    openBar?.cancel()
+                    openBar = nil
+                    openBarSurface = nil
+                    openBarIfAtEdge(on: surface)
+                    return
+                }
+            }
             if openBar == nil || openBarSurface !== surface {
                 openBar?.cancel()
                 openBarSurface = surface
@@ -1217,11 +1240,28 @@ final class SessionController: NSObject, ObservableObject {
                     self?.openBarIfAtEdge(on: surface)
                 }
             }
-        } else if openBarSurface == nil || openBarSurface === surface {
-            openBar?.cancel()
-            openBar = nil
-            openBarSurface = nil
+        } else {
+            if let spot, inOpenZone(spot, of: surface.streamView) {
+                // Un bouton tenu au bord : la barre attend que le pointeur en parte.
+                if NSEvent.pressedMouseButtons != 0 { barSpent = true }
+            } else {
+                barSpent = false
+                edgePush = 0
+            }
+            if openBarSurface == nil || openBarSurface === surface {
+                openBar?.cancel()
+                openBar = nil
+                openBarSurface = nil
+            }
         }
+    }
+
+    /// Un clic (n'importe quel bouton) depuis moins de `barOpenDelay` : le
+    /// pointeur au bord visait l'ordinateur (un onglet), pas la barre.
+    private var clickedDuringOpenDelay: Bool {
+        let types: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let since = types.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
+        return since < 0.6
     }
 
     /// Une fenêtre de la session a le clavier (avec plusieurs écrans,
@@ -1239,6 +1279,10 @@ final class SessionController: NSObject, ObservableObject {
         openBarSurface = nil
         guard phase == .streaming, !barVisible, NSApp.isActive, sessionWindowIsKey(surface), !surface.streamView.isRelative,
               NSEvent.pressedMouseButtons == 0, let spot = surface.streamView.pointerSpot, inOpenZone(spot, of: surface.streamView) else { return }
+        if clickedDuringOpenDelay {
+            barSpent = true
+            return
+        }
         if surface !== chromeSurface {
             moveChrome(to: surface)
             surface.window?.makeKey()

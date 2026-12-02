@@ -17,8 +17,11 @@ export type Menu = 'stats' | 'keys' | 'mouse' | 'profile' | 'more' | 'share' | '
 export const EDGE_WIDTH = 220
 /** Distance au bord haut de la session, en pixels, qui compte comme « contre le bord ». */
 const EDGE_REACH = 2
-/** Le pointeur doit rester contre le bord haut ce temps-là pour ouvrir la barre. */
-const EDGE_DWELL = 250
+/**
+ * Le pointeur doit rester contre le bord haut ce temps-là pour ouvrir la barre : assez pour viser un
+ * onglet de l'ordinateur et cliquer sans l'ouvrir (0,25 s jusqu'à la 0.11.10, signalé le 02/12/2026).
+ */
+const EDGE_DWELL = 600
 /** La barre se referme ce temps après que le pointeur l'a quittée. */
 export const BAR_LEAVE = 400
 /** Barre ouverte sans pointeur dessus (doigt, raccourci) : elle se referme après ce temps. */
@@ -196,9 +199,20 @@ export class PointerBar {
       this.edgeReady = true
       this.cancelDwell()
     } else if (this.held) {
+      // Un clic au bord (un onglet de l'ordinateur) : plus d'ouverture avant d'avoir quitté le bord.
       this.cancelDwell()
+      this.edgeReady = false
     } else if (this.edgeReady && !this.dwell && !document.pointerLockElement && document.hasFocus()) {
       this.dwell = setTimeout(() => this.openFromEdge(), EDGE_DWELL)
+    }
+  }
+
+  /** Un bouton enfoncé au bord haut : le clic va à l'ordinateur, la barre attend que le pointeur quitte le bord. */
+  onPointerDown(e: PointerEvent) {
+    if (isTouch || e.pointerType === 'touch' || this.visible) return
+    if (this.inEdgeZone(e.clientX, e.clientY)) {
+      this.cancelDwell()
+      this.edgeReady = false
     }
   }
 

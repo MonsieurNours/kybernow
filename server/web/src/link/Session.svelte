@@ -363,7 +363,7 @@
   })
 </script>
 
-<div class="session" class:touch={isTouch} style:--under-bar="{underBar}px" style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
+<div class="session" class:touch={isTouch} style:--under-bar="{underBar}px" style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
   <div class="stage" class:kb={keyboardOpen} bind:this={stage.el} oncontextmenu={(e) => e.preventDefault()} role="presentation">
     <div class="canvas-box" bind:this={stage.box}></div>
     <div class="touch-layer" class:active={hasTouchScreen && s.phase === 'live' && s.canKbm} bind:this={stage.touchLayer}></div>

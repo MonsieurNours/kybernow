@@ -316,7 +316,7 @@ impl Runtime {
             let at_edge = app.pointer.is_some_and(|(ux, uy)| crate::ui::at_bar_edge(&mut w.cv, app, s, wpts, ux, uy));
             if !s.bar {
                 match (at_edge, g.bar_arm) {
-                    (true, None) => g.bar_arm = Some(Instant::now() + Duration::from_millis(250)),
+                    (true, None) => g.bar_arm = Some(Instant::now() + super::BAR_EDGE_DWELL),
                     (true, Some(t)) if Instant::now() >= t => {
                         g.bar_arm = None;
                         g.bar_hide = None;

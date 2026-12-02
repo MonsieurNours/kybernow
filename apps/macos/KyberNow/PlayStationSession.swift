@@ -105,8 +105,9 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     private var statsTask: Task<Void, Never>?
     private var hideChrome: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
-    /// Le pointeur reste contre le bord haut ce temps-là pour ouvrir la barre.
-    private static let barOpenDelay: Duration = .milliseconds(250)
+    /// Le pointeur reste contre le bord haut ce temps-là pour ouvrir la barre
+    /// (comme la barre d'une session d'ordinateur : 0,6 s depuis le 02/12/2026).
+    private static let barOpenDelay: Duration = .milliseconds(600)
     /// La barre se referme ce temps après que le pointeur l'a quittée.
     private static let barCloseDelay: TimeInterval = 0.4
     /// « Contre le bord haut » : à 2 points au plus.
