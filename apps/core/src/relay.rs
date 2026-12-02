@@ -380,6 +380,25 @@ impl RouteInfo {
 
 // MARK: - Runtime
 
+/// Attend `fut` sur l'exécuteur du relais. Depuis un fil d'un autre exécuteur tokio (une commande
+/// `async` de Tauri dans l'app Windows, qui fait tourner son corps bloquant sur un fil de son
+/// exécuteur), `Runtime::block_on` y paniquerait (« Cannot start a runtime from within a
+/// runtime » : signalé le 02/12/2026, test du profil Auto d'un ordinateur joint par le relais) :
+/// l'attente se fait alors depuis un fil à part.
+fn block_on<F>(fut: F) -> F::Output
+where
+    F: std::future::Future + Send,
+    F::Output: Send,
+{
+    if tokio::runtime::Handle::try_current().is_err() {
+        return runtime().block_on(fut);
+    }
+    std::thread::scope(|s| match s.spawn(|| runtime().block_on(fut)).join() {
+        Ok(out) => out,
+        Err(panic) => std::panic::resume_unwind(panic),
+    })
+}
+
 fn runtime() -> &'static tokio::runtime::Runtime {
     static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RUNTIME.get_or_init(|| {
@@ -543,7 +562,7 @@ impl RelayTunnel {
             return Ok(k.addr());
         }
         let tunnel = self.0.tunnel.clone();
-        let listener = runtime().block_on(async move { tunnel.listen_kyber().await }).map_err(|e| RelayError::Unreachable(e.to_string()))?;
+        let listener = block_on(async move { tunnel.listen_kyber().await }).map_err(|e| RelayError::Unreachable(e.to_string()))?;
         log::info!("relais : Kyber de la Station (port {port}) sur {}", listener.addr());
         let addr = listener.addr();
         *kyber = Some(listener);
@@ -562,7 +581,7 @@ impl RelayTunnel {
             return Ok(l.addr());
         }
         let (tunnel, target) = (self.0.tunnel.clone(), ConsoleTarget::new(host_id.clone(), port));
-        let listener = runtime().block_on(async move { tunnel.listen_console(target).await }).map_err(|e| RelayError::Unreachable(e.to_string()))?;
+        let listener = block_on(async move { tunnel.listen_console(target).await }).map_err(|e| RelayError::Unreachable(e.to_string()))?;
         log::info!("relais : port {port} de la console sur {}", listener.addr());
         let addr = listener.addr();
         consoles.insert((host_id, port), listener);
@@ -610,7 +629,7 @@ pub(crate) fn open_with(route: &RelayRoute, roots: Option<Arc<rustls::RootCertSt
             cfg.force_tcp = std::env::var("KYBERNOW_RELAY_TCP").is_ok_and(|v| v == "1");
             cfg.version = Some(format!("KyberNow Link {}", env!("CARGO_PKG_VERSION")));
             cfg.share_code = share_codes().lock().unwrap().get(&station).cloned();
-            let (tunnel, admin) = runtime().block_on(async move {
+            let (tunnel, admin) = block_on(async move {
                 let tunnel = KyTunnel::open(cfg).await?;
                 let admin = tunnel.listen_admin().await.map_err(|e| TunnelError::Io(e.to_string()))?;
                 Ok::<_, TunnelError>((tunnel, admin))
@@ -636,7 +655,7 @@ pub(crate) fn open_with(route: &RelayRoute, roots: Option<Arc<rustls::RootCertSt
     let handle = RelayTunnel(entry);
     if !handle.station_online() {
         let tunnel = handle.0.tunnel.clone();
-        if !runtime().block_on(async move { tunnel.wait_station(STATION_WAIT).await }) {
+        if !block_on(async move { tunnel.wait_station(STATION_WAIT).await }) {
             return Err(RelayError::StationOffline);
         }
     }
@@ -720,11 +739,20 @@ fn lookup_answer(status: u16, found: Option<CodeLookup>, retry_after: Option<u64
 /// (accueil : « Hors de chez vous »). Bloquant.
 pub fn presence(relay: &RelayAddr, stations: &[String]) -> Result<Vec<bool>, RelayError> {
     let (relay, stations) = (relay.clone(), stations.to_vec());
-    runtime().block_on(async move { kybernow_tunnel::client::presence(&relay, None, &stations).await }).map_err(RelayError::from)
+    block_on(async move { kybernow_tunnel::client::presence(&relay, None, &stations).await }).map_err(RelayError::from)
 }
 
 #[cfg(test)]
 mod tests {
+    /// Appelé depuis un fil d'un exécuteur tokio (commande `async` de Tauri) : pas de panique.
+    #[test]
+    fn attente_depuis_un_autre_executeur() {
+        let other = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let got = other.block_on(async { tokio::spawn(async { super::block_on(async { 41 + 1 }) }).await.unwrap() });
+        assert_eq!(got, 42);
+        assert_eq!(super::block_on(async { 7 }), 7, "hors de tout exécuteur");
+    }
+
     use super::*;
 
     /// La forme d'un relais de kybernow-rules (interfaces sans le cœur,
