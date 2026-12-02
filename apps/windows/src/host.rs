@@ -185,6 +185,9 @@ pub trait HostEvents: Send + Sync {
     /// Ctrl+Alt+Maj+S sur une fenêtre de la session : la barre et son panneau
     /// « Statistiques » s'ouvrent sur cet écran, ou se referment.
     fn statistics(&self, _hwnd: isize) {}
+    /// Ctrl+Alt+Maj+/ sur une fenêtre de la session : la liste des raccourcis
+    /// s'ouvre sur l'image de cet écran, ou se referme.
+    fn shortcuts(&self, _hwnd: isize) {}
     /// « Afficher » (ou Ctrl+Alt+Maj+O) alors que sa fenêtre n'est pas encore
     /// montrée : la session se connecte, sa fenêtre de connexion passe devant.
     fn connexion_front(&self) {}
@@ -292,6 +295,10 @@ pub struct HostOptions {
     /// « Stylet » au départ (choix retenu pour l'ordinateur, « Pression » par
     /// défaut) ; ensuite [`SessionHost::set_pen_mode`].
     pub pen: PenMode,
+    /// L'avis des raccourcis à la première image (icône et texte,
+    /// `shortcuts::reminder_capsule`) ; `None` : « Rappel à chaque session »
+    /// éteint, ou la ligne de commande.
+    pub reminder: Option<String>,
 }
 
 pub struct SessionHost {
@@ -390,6 +397,19 @@ impl SessionHost {
     /// geste : celle de cette session où est le pointeur, sinon sa dernière active.
     pub fn bar_window(&self) -> isize {
         self.app().map_or(0, |a| a.bar_window())
+    }
+
+    /// Le « Mode immersif » de la session (`fullscreen`, `always`, `never`) ;
+    /// `None` avant ses fenêtres.
+    pub fn immersive(&self) -> Option<&'static str> {
+        self.app().map(|a| a.immersive())
+    }
+
+    /// La liste des raccourcis s'ouvre : l'avis de la première image s'arrête.
+    pub fn end_reminder(&self) {
+        if let Some(a) = self.app() {
+            a.end_reminder();
+        }
     }
 
     /// La fenêtre de son écran principal (0 avant sa création).
@@ -948,6 +968,7 @@ fn run(
     log::info!("[{host_name}] mode immersif : {} (plein écran au départ : {})", opts.immersive, opts.fullscreen);
     app.set_button_at(opts.button_at);
     app.set_menu(&opts.menu);
+    app.set_reminder(opts.reminder.clone());
     app.set_mouse_mode(match opts.mouse {
         None => MouseMode::Auto,
         Some(true) => MouseMode::Game,

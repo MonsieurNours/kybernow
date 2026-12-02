@@ -106,6 +106,8 @@ const emit = (name: string, payload: unknown) => listeners.get(name)?.forEach((c
 // la pastille arrête), `?enregistrement=encours` (déjà 2 min 10 s), `=heure` (59 min 55 s : « 1:00:00 » arrive),
 // `=coupe` (coupé dans Admin : estompé, la raison), `=codec` (refusé : « PyroWave et AV1… ») ; l'invité :
 // `/bar.html?invite=spectateur&enregistrement=encours` (la pastille seule).
+// Raccourcis (docs/link-ui.md) : `/bar.html?raccourcis` (la barre s'ouvre avec la liste, comme Ctrl+Alt+Maj+/ ;
+// `&console` : celle d'une partie) ; le bouton « Raccourcis » de la barre, « Voir les raccourcis » des réglages de l'app.
 const flags = new URLSearchParams(location.search)
 /** `?maj=loin,session,deux`. */
 const majFlags = (flags.get('maj') ?? '').split(',')
@@ -633,6 +635,68 @@ let language: 'auto' | 'fr' | 'en' = 'auto'
 let battery: 'alleger' | 'garder' = 'alleger'
 let openAtLogin = true
 let syncSettings = true
+/** « Rappel à chaque session » (rubrique « Raccourcis »). */
+let shortcutsReminder = true
+
+/**
+ * La liste des raccourcis de Windows imitée (le cœur l'écrit : `kybernow_rules::shortcuts`, textes `shortcuts.*`) : une
+ * session d'ordinateur (`id`), une partie (`ps-…`), ou toute la liste depuis les réglages (sans `id`).
+ */
+function shortcutsSheet(id: string | null) {
+  const s = (k: string) => t(`mock.shortcuts.${k}`)
+  const ch = (k: string) => s('mod') + k
+  const row = (keys: string, action: string, when?: string) => ({ keys, action: s(`action.${action}`), ...(when ? { when: s(`when.${when}`) } : {}) })
+  const keyboard = {
+    id: 'keyboard',
+    title: s('keyboard'),
+    note: s('keyboard_note'),
+    rows: [
+      row(ch('/'), 'list'),
+      row(ch('C'), 'camera', 'camera'),
+      row(ch('D'), 'disconnect'),
+      row(ch('F'), 'fullscreen', 'one_screen'),
+      row(ch('M'), 'mouse'),
+      row(ch('O'), 'next_computer', 'computers'),
+      row(ch('P'), 'pen'),
+      row(ch('R'), 'record', 'recording'),
+      row(ch('S'), 'stats'),
+      row(ch('V'), 'mic', 'mic'),
+    ],
+  }
+  const immersive = {
+    id: 'immersive',
+    title: s('immersive'),
+    note: s(id ? 'immersive_note_fullscreen' : 'immersive_note_settings'),
+    rows: [
+      { keys: s('keys.pc_system'), action: s('action.to_computer') },
+      { keys: s('keys.cad'), action: s('action.stays_pc') },
+      row(ch('F'), 'exit_fullscreen'),
+      { keys: s('keys.other_window'), action: s('action.exit') },
+    ],
+  }
+  const playstation = {
+    id: 'playstation',
+    title: s('playstation'),
+    rows: [{ keys: s('keys.ps_combo'), action: s('action.game_bar') }, row(ch('/'), 'list'), row(ch('D'), 'disconnect'), row(ch('F'), 'fullscreen'), row(ch('M'), 'capture_mouse')],
+  }
+  const sections = id?.startsWith('ps-') ? [playstation] : id ? [keyboard, immersive] : [keyboard, immersive, playstation]
+  return { title: s('title'), close: s('close'), sections }
+}
+
+/** Les textes autour de la liste (ceux du cœur). */
+const shortcutsTexts = () => {
+  const shortcut = t('mock.shortcuts.mod') + '/'
+  return {
+    entry: t('mock.shortcuts.entry'),
+    tooltip: t('mock.shortcuts.tooltip', { shortcut }),
+    shortcut,
+    see: t('mock.shortcuts.see'),
+    reminder: t('mock.shortcuts.reminder'),
+    reminder_help: t('mock.shortcuts.reminder_help'),
+    title: t('mock.shortcuts.title'),
+    close: t('mock.shortcuts.close'),
+  }
+}
 /** Fin du suivi de la Station, comme `follow_loop` de l'app. */
 const outcome = (o: StationOutcome) => {
   change(o.id, (c) => (c.station_pending = null))
@@ -1528,8 +1592,16 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
       i18n.lang === 'fr'
         ? 'Le profil, le format, le débit, le HDR et le mode immersif de chaque ordinateur vous suivent sur vos appareils.'
         : "Each computer's profile, format, bitrate, HDR and immersive mode follow you on your devices.",
+    shortcuts_reminder: shortcutsReminder,
   }),
   set_sync_settings: (a) => (syncSettings = Boolean(a.on)),
+  shortcuts_sheet: (a) => shortcutsSheet(typeof a.id === 'string' ? a.id : null),
+  shortcuts_texts: () => shortcutsTexts(),
+  shortcuts_reminder: () => (shortcutsReminder ? { text: t('mock.shortcuts.reminder_keys', { shortcut: t('mock.shortcuts.mod') + '/' }), icon: 'keyboard' } : null),
+  // La touche qui écrit « / » : celle d'un clavier QWERTY ou AZERTY (VK_OEM_2), dans un navigateur.
+  shortcuts_list_key: (a) => a.vk === 191,
+  set_shortcuts_reminder: (a) => (shortcutsReminder = Boolean(a.on)),
+  bar_cover: () => null,
   set_open_at_login: (a) => (openAtLogin = Boolean(a.on)),
   set_profile: (a) => {
     // Auto sans test gardé : le panneau du test (comme l'app, `autotest::choose`).
@@ -2161,7 +2233,7 @@ export function mockTauri() {
           const title = guest ? t('mock.guest_on') : (computers.find((c) => c.id === served)?.name ?? '')
           const room = Number(flags.get('largeur') ?? 1240) || 1240
           // `?mac` : une Station Mac (menu Touches du Mac).
-          const shown = { id: served, label: 'Jeu · HEVC', profile: 'jeu', title, mouse: 'auto', clipboard: true, mac: flags.has('mac'), lend_warning: t(flags.has('mac') ? 'mock.lend_warning_mac' : flags.has('linux') ? 'mock.lend_warning_other' : 'mock.lend_warning'), room, stats: flags.has('statistiques'), multi: deviceScreens > 1, keep_sound: keepSound.has(served), sessions: Math.max(1, sessions.length), guest, share: host ? shareView() : null, lend: host ? lendView() : null, borrow, recording: borrow ? null : recordingView(), route, hdr: flags.has('hdr') && !guest ? { on: true, available: flags.get('hdr') !== 'windows', reason: flags.get('hdr') === 'windows' ? t('mock.hdr_windows') : null } : null, mic: flags.has('sans-micro') ? null : barMic(false, 'off'), pen: flags.has('stylet') ? barPen() : null, console: psBarFlag ? psBarState : null }
+          const shown = { id: served, label: 'Jeu · HEVC', profile: 'jeu', title, mouse: 'auto', clipboard: true, mac: flags.has('mac'), lend_warning: t(flags.has('mac') ? 'mock.lend_warning_mac' : flags.has('linux') ? 'mock.lend_warning_other' : 'mock.lend_warning'), room, stats: flags.has('statistiques'), shortcuts: flags.has('raccourcis'), multi: deviceScreens > 1, keep_sound: keepSound.has(served), sessions: Math.max(1, sessions.length), guest, share: host ? shareView() : null, lend: host ? lendView() : null, borrow, recording: borrow ? null : recordingView(), route, hdr: flags.has('hdr') && !guest ? { on: true, available: flags.get('hdr') !== 'windows', reason: flags.get('hdr') === 'windows' ? t('mock.hdr_windows') : null } : null, mic: flags.has('sans-micro') ? null : barMic(false, 'off'), pen: flags.has('stylet') ? barPen() : null, console: psBarFlag ? psBarState : null }
           // Un avis bref (`&avis`, `?arrivee`, `&preavis`) : sa capsule seule, sans la barre.
           const capsuleOnly = (guest && flags.has('avis')) || (!guest && flags.has('arrivee')) || !!borrow?.notice || (host && !!pyroFlag && (pyroFlag === 'wifi' || pyroFlag === 'sature' || !!relayJoined)) || (host && autoFlag === 'reseau')
           // `&manette` : la barre pilotée par la manette, l'anneau va et vient.

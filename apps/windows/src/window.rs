@@ -10,12 +10,20 @@
 //! Les fenêtres ne font que capter les événements de Windows et dessiner le
 //! pointeur.
 //!
+//! | Ctrl+Alt+Maj+/ | la liste des raccourcis (la touche qui écrit « / » dans la disposition du clavier) |
+//! | Ctrl+Alt+Maj+C | caméra de ce PC : allumée ou éteinte (l'ordinateur la propose) |
 //! | Ctrl+Alt+Maj+D | se déconnecter |
 //! | Ctrl+Alt+Maj+F | plein écran ou fenêtre (un seul écran) |
 //! | Ctrl+Alt+Maj+M | souris des jeux (relative) ou du bureau |
 //! | Ctrl+Alt+Maj+O | ordinateur suivant (plusieurs ordinateurs) |
+//! | Ctrl+Alt+Maj+P | stylet : pression ou souris |
 //! | Ctrl+Alt+Maj+R | enregistrer la session, ou arrêter (Station qui enregistre, hôte) |
 //! | Ctrl+Alt+Maj+S | statistiques (la barre et son panneau) |
+//! | Ctrl+Alt+Maj+V | micro : envoyé ou coupé |
+//!
+//! À l'arrivée de la première image de la session, un avis bref en bas de
+//! l'image dit comment ouvrir la liste (« Ctrl+Alt+Maj+/ : tous les
+//! raccourcis », cinq secondes, réglage « Rappel à chaque session »).
 //!
 //! Tout vit sur le fil de la session (voir `host.rs`) : l'accueil de l'app
 //! garde le fil principal. Une fenêtre invisible (« de contrôle ») reçoit ce
@@ -66,6 +74,7 @@ use crate::hint::{Hint, Look, MIC_ICON, Place};
 use crate::host::{HostEvents, Role, ScreenSet, ScreenState};
 use crate::i18n::t;
 use crate::render::{Renderer, video_rect};
+use crate::shortcuts;
 use crate::hdr::ScreenHdr;
 use crate::video::{self, Discard, LateFeed, Link, Shared, VideoHandler, VideoOptions};
 
@@ -95,6 +104,8 @@ const WM_APP_HOOK_REARM: u32 = WM_APP + 9;
 /// Les signes de la session barre fermée (capsule « ● Caméra », icône du
 /// micro) et le « Bouton flottant » à remettre à jour, sur le fil des fenêtres.
 const WM_APP_SIGNS: u32 = WM_APP + 9;
+/// L'avis des raccourcis s'arrête (la liste s'ouvre), sur le fil des fenêtres.
+const WM_APP_REMINDER_END: u32 = WM_APP + 10;
 
 /// Minuterie (fenêtre de contrôle) du recontrôle du mode de la souris
 /// (pointeur remontré en jeu).
@@ -104,6 +115,10 @@ const TIMER_EDGE: usize = 2;
 /// Minuterie (fenêtre de contrôle) : les écrans de ce PC changent par rafales
 /// (un écran qu'on branche en change plusieurs fois), on relève une fois posé.
 const TIMER_DISPLAYS: usize = 3;
+/// Minuterie (fenêtre de contrôle) : la fin de l'avis des raccourcis.
+const TIMER_REMINDER: usize = 4;
+/// L'avis des raccourcis reste ce temps en bas de l'image.
+const REMINDER_MS: u32 = 5000;
 const DISPLAYS_SETTLE_MS: u32 = 800;
 /// Le pointeur reste ce temps contre le bord haut avant que la barre s'ouvre
 /// (un passage rapide ne l'ouvre pas).
@@ -179,6 +194,25 @@ pub fn bar_anchor(hwnd: isize) -> Option<(i32, i32, f32, i32)> {
         let _ = ClientToScreen(hwnd, &mut tl);
         let _ = ClientToScreen(hwnd, &mut br);
         Some(((tl.x + br.x) / 2, tl.y, dpi_scale(hwnd), br.x - tl.x))
+    }
+}
+
+/// La zone cliente d'une fenêtre de session en pixels du bureau (gauche,
+/// haut, droite, bas) : l'image que la liste des raccourcis couvre. Rien si
+/// la fenêtre n'existe pas ou est réduite.
+pub fn client_rect(hwnd: isize) -> Option<(i32, i32, i32, i32)> {
+    let hwnd = HWND(hwnd as *mut _);
+    unsafe {
+        if hwnd.0.is_null() || IsIconic(hwnd).as_bool() {
+            return None;
+        }
+        let mut client = RECT::default();
+        GetClientRect(hwnd, &mut client).ok()?;
+        let mut tl = POINT { x: client.left, y: client.top };
+        let mut br = POINT { x: client.right, y: client.bottom };
+        let _ = ClientToScreen(hwnd, &mut tl);
+        let _ = ClientToScreen(hwnd, &mut br);
+        Some((tl.x, tl.y, br.x, br.y))
     }
 }
 
@@ -756,6 +790,12 @@ pub struct App {
     /// Le micro de ce PC part vers l'ordinateur : barre fermée, son icône
     /// près du trait du bord haut.
     mic_sign: AtomicBool,
+    /// L'avis des raccourcis (icône et texte, `shortcuts::reminder_capsule`)
+    /// à montrer à la première image ; `None` : « Rappel à chaque session »
+    /// éteint, ou la ligne de commande.
+    reminder: Mutex<Option<String>>,
+    /// L'avis des raccourcis est en bas de l'image (cinq secondes).
+    reminding: AtomicBool,
     /// Dernière fenêtre active (le clavier y revient quand la barre se cache).
     last_active: AtomicIsize,
     /// Toutes ses fenêtres sont réduites : session en arrière-plan (`Session::set_background`).
@@ -907,6 +947,8 @@ impl App {
             button_at: Mutex::new(None),
             camera_sign: AtomicBool::new(false),
             mic_sign: AtomicBool::new(false),
+            reminder: Mutex::new(None),
+            reminding: AtomicBool::new(false),
             last_active: AtomicIsize::new(0),
             hidden_cap: AtomicBool::new(false),
             grabbed: Mutex::new(Vec::new()),
@@ -979,6 +1021,28 @@ impl App {
     }
 
     /// « Mode immersif » : `fullscreen`, `always`, `never` (docs/link-ui.md).
+    /// L'avis des raccourcis de cette session (`None` : pas d'avis).
+    pub fn set_reminder(&self, capsule: Option<String>) {
+        *self.reminder.locked() = capsule;
+    }
+
+    /// Le réglage « Mode immersif » de la session : `fullscreen`, `always`, `never`.
+    pub fn immersive(&self) -> &'static str {
+        match self.immersive.load(Ordering::Relaxed) {
+            1 => "always",
+            2 => "never",
+            _ => "fullscreen",
+        }
+    }
+
+    /// La liste des raccourcis s'ouvre : l'avis s'arrête tout de suite (sur
+    /// le fil des fenêtres).
+    pub fn end_reminder(&self) {
+        if self.reminding.load(Ordering::Relaxed) {
+            self.post(WM_APP_REMINDER_END);
+        }
+    }
+
     pub fn set_immersive(&self, mode: &str) {
         self.immersive.store(
             match mode {
@@ -2087,6 +2151,7 @@ fn quit(app: &Arc<App>, why: &str) {
     unsafe {
         let _ = KillTimer(Some(app.control()), TIMER_MOUSE);
         let _ = KillTimer(Some(app.control()), TIMER_DISPLAYS);
+        let _ = KillTimer(Some(app.control()), TIMER_REMINDER);
         PostQuitMessage(0);
     }
 }
@@ -2769,6 +2834,22 @@ unsafe fn control_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 }
                 LRESULT(0)
             }
+            WM_TIMER if wparam.0 == TIMER_REMINDER => {
+                let _ = KillTimer(Some(hwnd), TIMER_REMINDER);
+                if let Some(a) = app() {
+                    a.reminding.store(false, Ordering::Relaxed);
+                    apply_signs(&a);
+                }
+                LRESULT(0)
+            }
+            WM_APP_REMINDER_END => {
+                let _ = KillTimer(Some(hwnd), TIMER_REMINDER);
+                if let Some(a) = app() {
+                    a.reminding.store(false, Ordering::Relaxed);
+                    apply_signs(&a);
+                }
+                LRESULT(0)
+            }
             WM_TIMER if wparam.0 == TIMER_DISPLAYS => {
                 let _ = KillTimer(Some(hwnd), TIMER_DISPLAYS);
                 if let Some(a) = app() {
@@ -2880,12 +2961,21 @@ fn first_image(app: &Arc<App>, win: &Arc<ScreenWin>) {
         }
         update_client_size(app, win);
         if primary {
-            app.ever_shown.store(true, Ordering::Relaxed);
+            let first = !app.ever_shown.swap(true, Ordering::Relaxed);
             let front = bring_to_front(hwnd);
             if !front {
                 log::warn!("Windows refuse le premier plan à la session : elle attend dans la barre des tâches");
             }
             app.refresh_hints();
+            // La première image de la session (pas après une reprise ni un
+            // changement d'écran) : l'avis des raccourcis, en bas, cinq secondes.
+            if first && !app.title_stats && app.reminder.locked().is_some() {
+                app.reminding.store(true, Ordering::Relaxed);
+                apply_signs(app);
+                unsafe {
+                    SetTimer(Some(app.control()), TIMER_REMINDER, REMINDER_MS, None);
+                }
+            }
             // L'accueil se cache dans tous les cas : laissé devant, il
             // montrait le passage ouvert sur du noir.
             app.events.visible(front);
@@ -2954,6 +3044,16 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP => {
                 let pressed = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
                 let repeat = (lparam.0 >> 30) & 1 == 1;
+                // Ctrl+Alt+Maj+/ : la liste des raccourcis (la touche qui écrit « / »
+                // dans la disposition du clavier, avec ou sans Maj) ; Windows ne
+                // la voit pas, l'ordinateur non plus.
+                if pressed && shortcut_held() && shortcuts::is_list_key(wparam.0 as u16) {
+                    if !repeat {
+                        app.end_reminder();
+                        app.events.shortcuts(win.hwnd);
+                    }
+                    return LRESULT(0);
+                }
                 if pressed && shortcut_held() {
                     let handled = match wparam.0 as u8 {
                         b'D' => {
@@ -3251,9 +3351,9 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
 }
 
 thread_local! {
-    /// Les signes de chaque session barre fermée (`App::id` : capsule de la
-    /// caméra, icône du micro), sur le fil de ses fenêtres.
-    static SIGNS: RefCell<std::collections::HashMap<u64, [Option<Hint>; 2]>> = RefCell::new(std::collections::HashMap::new());
+    /// Les signes de chaque session (`App::id` : capsule de la caméra, icône
+    /// du micro, barre fermée ; avis des raccourcis), sur le fil de ses fenêtres.
+    static SIGNS: RefCell<std::collections::HashMap<u64, [Option<Hint>; 3]>> = RefCell::new(std::collections::HashMap::new());
 }
 
 /// Barre fermée, la caméra envoyée se signale par la capsule « ● Caméra » en
@@ -3261,19 +3361,20 @@ thread_local! {
 /// bord haut ; les deux à la fois, chacun à sa place (docs/link-ui.md,
 /// « Caméra de l'appareil » et « Micro »). Sur l'écran principal de la
 /// session ; rien barre ouverte (elle a ses puces), ni pour la ligne de
-/// commande, ni une session en fin.
+/// commande, ni une session en fin. L'avis des raccourcis (docs/link-ui.md,
+/// « Raccourcis ») : en bas de l'image principale, barre ouverte ou non (elle
+/// est en haut), le temps de l'avis.
 fn apply_signs(app: &App) {
     let windows = app.windows();
     let owner = windows.iter().find(|w| w.primary.load(Ordering::Relaxed)).or_else(|| windows.first()).cloned();
-    let ready = !app.title_stats
-        && !app.closing.load(Ordering::Relaxed)
-        && !app.bar_visible.load(Ordering::Relaxed)
-        && owner.as_ref().is_some_and(|w| w.shown.load(Ordering::Relaxed));
+    let shown = !app.title_stats && !app.closing.load(Ordering::Relaxed) && owner.as_ref().is_some_and(|w| w.shown.load(Ordering::Relaxed));
+    let ready = shown && !app.bar_visible.load(Ordering::Relaxed);
     let wanted = [
         (ready && app.camera_sign.load(Ordering::Relaxed)).then(|| t("camera.capsule", &[])),
         (ready && app.mic_sign.load(Ordering::Relaxed)).then(|| MIC_ICON.to_string()),
+        if shown && app.reminding.load(Ordering::Relaxed) { app.reminder.locked().clone() } else { None },
     ];
-    let looks = [(Place::TopLeft, Look::Text), (Place::BesideEdge, Look::Icon)];
+    let looks = [(Place::TopLeft, Look::Text), (Place::BesideEdge, Look::Icon), (Place::Bottom, Look::IconText)];
     SIGNS.with(|all| {
         let mut all = all.borrow_mut();
         let slots = all.entry(app.id).or_default();

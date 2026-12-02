@@ -411,6 +411,28 @@ export type AppInfo = {
   sync_settings: boolean
   sync_settings_title: string
   sync_settings_help: string
+  /** « Rappel à chaque session » (rubrique « Raccourcis », allumé par défaut). */
+  shortcuts_reminder: boolean
+}
+
+/**
+ * La liste des raccourcis (docs/link-ui.md, « Raccourcis »), écrite par le cœur (`kybernow_rules::shortcuts`) : ses
+ * rubriques dans l'ordre (`keyboard`, `immersive`, `playstation`…), chacune ses lignes : les touches, ce qu'elles
+ * font, et quand ça marche.
+ */
+export type ShortcutRow = { keys: string; action: string; when?: string }
+export type ShortcutSection = { id: string; title: string; note?: string; rows: ShortcutRow[] }
+export type ShortcutSheet = { title: string; close: string; sections: ShortcutSection[] }
+/** Les textes autour de la liste, ceux du cœur : l'entrée, l'infobulle du bouton, le raccourci, la rubrique des réglages. */
+export type ShortcutTexts = {
+  entry: string
+  tooltip: string
+  shortcut: string
+  see: string
+  reminder: string
+  reminder_help: string
+  title: string
+  close: string
 }
 
 /**

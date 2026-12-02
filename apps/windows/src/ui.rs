@@ -94,6 +94,10 @@ mod camera;
 // « Stylet : Pression / Souris » : la ligne du menu « Souris » de la barre,
 // Ctrl+Alt+Maj+P, le choix par ordinateur (docs/link-ui.md « Stylet »).
 mod pen;
+// Raccourcis : la liste du cœur dans la barre et les réglages, Ctrl+Alt+Maj+/,
+// l'avis de la première image, « Rappel à chaque session » (docs/link-ui.md
+// « Raccourcis »).
+mod shortcuts;
 
 #[derive(Debug, Clone, Default)]
 struct Live {
@@ -542,6 +546,10 @@ pub struct Prefs {
     /// « Réduire l'écho et le bruit » ; absent : allumé.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice_processing: Option<bool>,
+    /// « Rappel à chaque session » (rubrique « Raccourcis ») : l'avis des
+    /// raccourcis à la première image ; absent : allumé.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shortcuts_reminder: Option<bool>,
 }
 
 /// Sur batterie, pour toutes les sessions de ce PC : `alleger` ou `garder`.
@@ -1009,6 +1017,8 @@ struct AppInfo {
     sync_settings: bool,
     sync_settings_title: String,
     sync_settings_help: String,
+    /// « Rappel à chaque session » (rubrique « Raccourcis »).
+    shortcuts_reminder: bool,
 }
 
 #[tauri::command(async)]
@@ -1026,6 +1036,7 @@ fn app_info(state: tauri::State<'_, UiState>) -> AppInfo {
         sync_settings: prefs.sync_settings.unwrap_or(true),
         sync_settings_title: sync_title.clone(),
         sync_settings_help: sync_help.clone(),
+        shortcuts_reminder: prefs.shortcuts_reminder.unwrap_or(true),
     }
 }
 
@@ -2174,6 +2185,8 @@ struct BarShown {
     room: f64,
     /// Ouverte par « Statistiques » (menu de l'icône, Ctrl+Alt+Maj+S) : son panneau est ouvert.
     stats: bool,
+    /// Ouverte par « Raccourcis » (menu de l'icône, Ctrl+Alt+Maj+/) : la liste est ouverte.
+    shortcuts: bool,
     pinned: bool,
     multi: bool,
     keep_sound: bool,
@@ -2239,7 +2252,7 @@ struct BarShown {
 
 /// `bar-shown` pour une partie sur console : la même barre, réduite à ce qui
 /// a du sens pour une console.
-fn console_bar_shown(id: &str, name: &str, pinned: bool, sessions: usize, route: Option<relais::RouteView>, console: playstation::BarView) -> BarShown {
+fn console_bar_shown(id: &str, name: &str, pinned: bool, shortcuts: bool, sessions: usize, route: Option<relais::RouteView>, console: playstation::BarView) -> BarShown {
     BarShown {
         id: id.to_string(),
         label: BarLabel { label: name.to_string(), profile: String::new(), custom: false },
@@ -2252,6 +2265,7 @@ fn console_bar_shown(id: &str, name: &str, pinned: bool, sessions: usize, route:
         lend_warning: String::new(),
         room: BAR_WINDOW_WIDTH,
         stats: false,
+        shortcuts,
         pinned,
         multi: false,
         keep_sound: false,
@@ -2539,6 +2553,10 @@ impl HostEvents for UiEvents {
 
     fn statistics(&self, hwnd: isize) {
         toggle_stats_on(&self.app, &self.id, hwnd);
+    }
+
+    fn shortcuts(&self, hwnd: isize) {
+        shortcuts::toggle_on(&self.app, &self.id, hwnd);
     }
 
     /// « Afficher », « Se connecter » sur cet ordinateur ou Ctrl+Alt+Maj+O
@@ -3727,6 +3745,7 @@ fn connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             button_at: c.button_at,
             microphone: s.microphone,
             pen: s.pen_mode(),
+            reminder: shortcuts::session_reminder(&state),
         },
         events.clone(),
     ) {
@@ -4054,9 +4073,54 @@ struct BarPlace {
     scale: f64,
     width: f64,
     height: f64,
+    /// La fenêtre de la session où la barre est posée.
+    hwnd: isize,
+    /// La liste des raccourcis couvre l'image : la largeur de la barre à
+    /// reprendre quand elle se ferme (`bar_cover`).
+    uncovered: Option<f64>,
 }
 
 static BAR_PLACE: Mutex<Option<BarPlace>> = Mutex::new(None);
+
+/// La liste des raccourcis est ouverte dans la barre (sa fenêtre couvre l'image).
+static BAR_COVERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// La liste des raccourcis est ouverte dans la barre.
+pub(crate) fn bar_covered() -> bool {
+    BAR_COVERED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// La liste des raccourcis s'ouvre (`open`) ou se ferme dans la barre
+/// (docs/link-ui.md, « Raccourcis ») : ouverte, la fenêtre de la barre,
+/// transparente, couvre toute l'image de la fenêtre de session où elle est
+/// posée, et la liste s'y centre (un clic à côté, sur l'image, la ferme) ;
+/// fermée, la fenêtre reprend la largeur de la barre, à sa taille sans menu.
+#[tauri::command(async)]
+fn bar_cover(app: AppHandle, open: bool) {
+    let Some(bar) = app.get_webview_window("bar") else { return };
+    BAR_COVERED.store(open, std::sync::atomic::Ordering::Relaxed);
+    let placed = BAR_PLACE.locked().as_mut().is_some_and(|p| {
+        if open {
+            let (width, height) = match window::client_rect(p.hwnd) {
+                Some((left, top, right, bottom)) => ((right - left) as f64 / p.scale, (bottom - top.max(p.top)) as f64 / p.scale),
+                // Session réduite ou sans fenêtre : la largeur de son écran.
+                None => ((p.right - p.left) as f64 / p.scale, 720.0),
+            };
+            p.uncovered.get_or_insert(p.width);
+            p.width = width;
+            p.height = height.max(76.0);
+        } else {
+            if let Some(w) = p.uncovered.take() {
+                p.width = w;
+            }
+            p.height = 76.0;
+        }
+        true
+    });
+    if placed {
+        place_bar(&bar);
+    }
+}
 
 /// La fenêtre de la barre à sa place : centrée sur la session, sans sortir de
 /// son écran.
@@ -4098,7 +4162,10 @@ pub(crate) fn place_bar_for(bar: &tauri::WebviewWindow, hwnd: isize) {
         scale,
         width: room.max(BAR_WINDOW_MIN.min((r.right - r.left) as f64 / scale)),
         height: 76.0,
+        hwnd,
+        uncovered: None,
     });
+    BAR_COVERED.store(false, std::sync::atomic::Ordering::Relaxed);
     place_bar(bar);
 }
 
@@ -4149,6 +4216,11 @@ fn show_bar_placed(
     at: Option<(crate::floating::Rect, crate::floating::Rect)>,
 ) {
     let state = app.state::<UiState>();
+    // La liste des raccourcis est ouverte sur cette session : un avis ne la
+    // referme pas (la barre ouverte et tenue ne montre pas de capsule).
+    if notice.is_some() && bar_covered() && state.bar_session.locked().as_deref() == Some(id) {
+        return;
+    }
     let Some((title, label, multi, keep_sound, session, guest, share, route, borrow, lend_view)) = state.with_session(id, |r| {
         (
             r.name.clone(),
@@ -4229,7 +4301,10 @@ fn show_bar_placed(
         scale,
         width: room.max(BAR_WINDOW_MIN.min((r.right - r.left) as f64 / scale)),
         height: 76.0,
+        hwnd,
+        uncovered: None,
     });
+    BAR_COVERED.store(false, std::sync::atomic::Ordering::Relaxed);
     place_bar(&bar);
     let _ = bar.set_always_on_top(true);
     if notice.is_some() {
@@ -4251,6 +4326,7 @@ fn show_bar_placed(
         lend_warning,
         room,
         stats: panel == Some("stats"),
+        shortcuts: panel == Some("shortcuts"),
         pinned,
         multi,
         keep_sound,
@@ -4321,7 +4397,20 @@ fn bar_menu(app: AppHandle, open: bool, height: Option<f64>) {
         };
         let top = 900.0f64.min(room.max(300.0));
         let h = if open { height.filter(|h| h.is_finite()).unwrap_or(300.0).clamp(300.0, top) } else { 76.0 };
-        let placed = BAR_PLACE.locked().as_mut().map(|p| p.height = h).is_some();
+        if !open {
+            // Sans menu, la liste des raccourcis aussi est fermée.
+            BAR_COVERED.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        let placed = BAR_PLACE
+            .locked()
+            .as_mut()
+            .map(|p| {
+                p.height = h;
+                if !open && let Some(w) = p.uncovered.take() {
+                    p.width = w;
+                }
+            })
+            .is_some();
         if placed {
             place_bar(&bar);
         } else {
@@ -4343,6 +4432,11 @@ fn bar_width(app: AppHandle, width: f64) {
     let changed = BAR_PLACE.locked().as_mut().is_some_and(|p| {
         let screen = (p.right - p.left) as f64 / p.scale;
         let w = (width + 24.0).max(BAR_WINDOW_MIN).min(screen);
+        // La liste des raccourcis couvre l'image : la largeur attend sa fermeture.
+        if let Some(kept) = p.uncovered.as_mut() {
+            *kept = w;
+            return false;
+        }
         let changed = (w - p.width).abs() >= 1.0;
         p.width = w;
         changed
@@ -4504,7 +4598,15 @@ pub fn tray_state(app: &AppHandle) -> menu::State {
     drop(live);
     // Les comptes connectés : « Compte : {nom} » (docs/link-ui.md, « Icône près de l'horloge »).
     let accounts = account::list().iter().map(|a| menu::Account { key: a.key(), name: crate::accounts::account_name(a) }).collect();
-    menu::State { sessions, active, full, computers, app_update: state.update.locked().as_ref().map(|u| u.version.clone()), accounts }
+    menu::State {
+        sessions,
+        active,
+        full,
+        computers,
+        app_update: state.update.locked().as_ref().map(|u| u.version.clone()),
+        accounts,
+        shortcuts: crate::shortcuts::entry(),
+    }
 }
 
 /// Ce qui est choisi dans le menu de l'icône, sur son propre fil (les appels
@@ -4551,6 +4653,7 @@ pub fn tray_command(app: &AppHandle, cmd: Cmd) {
                 session(&id, Command::Focus);
             }
             Cmd::Statistics(id) => toggle_stats(&app, &id),
+            Cmd::Shortcuts(id) => shortcuts::toggle(&app, &id),
             Cmd::Recording(id) => recording::toggle(&app, &id),
             Cmd::Disconnect(id) => {
                 end_session(&app, &id, "« Se déconnecter » du menu de l'icône");
@@ -4753,6 +4856,12 @@ pub fn run(args: Vec<String>) {
             pen::session_pen,
             pen::session_pen_state,
             pen::pen_texts,
+            shortcuts::shortcuts_sheet,
+            shortcuts::shortcuts_texts,
+            shortcuts::shortcuts_reminder,
+            shortcuts::shortcuts_list_key,
+            shortcuts::set_shortcuts_reminder,
+            bar_cover,
             synced::set_sync_settings,
             autotest::autotest_run,
             autotest::autotest_cancel,

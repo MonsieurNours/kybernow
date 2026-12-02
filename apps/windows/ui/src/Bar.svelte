@@ -7,8 +7,8 @@
   de l'ordinateur, « Ordinateurs », « Partager », « Prêter l'ordinateur… »,
   « Par le relais » | mesures (un clic ouvre « Statistiques »,
   lib/StatsPanel.svelte) | profil, son (« Garder le son » à deux sessions),
-  souris, « Touches » (Windows), presse-papiers | plein écran, « Se
-  déconnecter ». Des puces : icône, libellé, ▾ ; étroite (icônes seules) quand
+  souris, « Touches » (Windows), presse-papiers | « Raccourcis », plein écran,
+  « Se déconnecter ». Des puces : icône, libellé, ▾ ; étroite (icônes seules) quand
   elle ne tient pas dans la session. Les avis brefs s'affichent dans une
   capsule seule, sans la barre. Un menu ouvert fait grandir la fenêtre vers le
   bas le temps de son affichage. Elle dit sa largeur à l'app, qui en fait la
@@ -69,6 +69,12 @@
   emprunte ne voit rien. Les textes sont ceux du cœur (`recording-state`, `bar-shown`), le temps compte chaque
   seconde à partir de `elapsed`. Une Station qui n'enregistre pas : rien.
 
+  Raccourcis (docs/link-ui.md « Raccourcis ») : le bouton « Raccourcis » (point d'interrogation dans un rond, juste avant
+  le plein écran, aussi pour l'invité, l'ami et une partie ; dans « Plus » juste avant « Plein écran »), Ctrl+Alt+Maj+/
+  et « Raccourcis » du menu de l'icône ouvrent la liste du cœur (lib/ShortcutsPanel.svelte). La fenêtre de la barre
+  couvre alors l'image de la session (`bar_cover`, transparente) et la liste s'y centre ; elle garde le clavier (rien ne
+  part à l'ordinateur ni à la console) ; Échap, la croix, le même raccourci ou un clic à côté la ferment.
+
   Consoles PlayStation (docs/link-ui.md « Consoles PlayStation », « Barre de la partie ») : la même
   barre, avec ce qui a du sens pour une console (`console` dans `bar-shown`, événement `ps-bar`) : son
   nom, les statistiques (un clic ouvre les mesures de la partie : demandé, reçu, pertes, chemin), « Par
@@ -83,6 +89,7 @@
   import { onMount, tick, untrack, type Snippet } from 'svelte'
   import Icon from './lib/Icon.svelte'
   import StatsPanel from './lib/StatsPanel.svelte'
+  import ShortcutsPanel from './lib/ShortcutsPanel.svelte'
   import Mark from './lib/Mark.svelte'
   import Segmented from './lib/Segmented.svelte'
   import Switch from './lib/Switch.svelte'
@@ -90,7 +97,7 @@
   import SharePanel from './bar/SharePanel.svelte'
   import { contentBottom, nextShape, oneAtATime } from './bar/fit'
   import PsBarView, { type PsItem } from './bar/PsBar.svelte'
-  import type { BarHdr, BarMic, BarPen, Chosen, PenMode, PyroWaveBanner, PsBar, PsBarNav, PsStats } from './lib/api'
+  import type { BarHdr, BarMic, BarPen, Chosen, PenMode, PyroWaveBanner, PsBar, PsBarNav, PsStats, ShortcutSheet, ShortcutTexts } from './lib/api'
   import { psStatsLines } from './lib/api'
   import type { AppInfo, BarComputer, BorrowBar, BorrowEvent, GuestBar, KeepSound, LendPanel, LendRequest, LendStateEvent, RecordingEvent, RecordingView, RouteEvent, RouteView, SessionStats, Share, ShareGuest, ShareImageEvent, ShareQr, ShareQuality, ShareRequestEvent, ShareRole, ShareRoleEvent, ShareStateEvent, Stats } from './lib/api'
   import { fillRecording, invoke, leftText, lendDurations, listen, ms, roleKbm, roleOf, rolePads, rolePlays, shareQualities, sinceText } from './lib/api'
@@ -105,9 +112,9 @@
   /** Les réglages s'écartent du profil : « Personnalisé ». */
   let custom = $state(false)
   let menu = $state<Menu | null>(null)
-  type Menu = 'profile' | 'mouse' | 'keys' | 'computers' | 'share' | 'quality' | 'lend' | 'giveback' | 'stats' | 'screen' | 'camera' | 'more'
+  type Menu = 'profile' | 'mouse' | 'keys' | 'computers' | 'share' | 'quality' | 'lend' | 'giveback' | 'stats' | 'screen' | 'camera' | 'more' | 'shortcuts'
   /** Les commandes que le menu « Plus » prend, une à une, dans cet ordre (docs/link-ui.md, « Menu « Plus » »). */
-  type Overflow = 'computers' | 'keys' | 'mouse' | 'keep_sound' | 'mic' | 'camera' | 'clipboard' | 'fullscreen'
+  type Overflow = 'computers' | 'keys' | 'mouse' | 'keep_sound' | 'mic' | 'camera' | 'clipboard' | 'shortcuts' | 'fullscreen'
   /**
    * Ce que montre la fenêtre de la barre : la barre (ouverte au pointeur, par « Statistiques », par une capsule
    * choisie), ou la capsule d'un avis bref seule, en haut de l'image (docs/link-ui.md « Barre de session »).
@@ -252,6 +259,8 @@
     lend_warning?: string
     room?: number
     stats?: boolean
+    /** Ouverte par Ctrl+Alt+Maj+/ ou « Raccourcis » du menu de l'icône : la liste est ouverte. */
+    shortcuts?: boolean
     pinned?: boolean
     multi?: boolean
     keep_sound?: boolean
@@ -290,12 +299,13 @@
   /** Barre pilotée par la manette : l'élément sous l'anneau. */
   let padFocus = $state(0)
   /** Les éléments de la barre d'une console, dans l'ordre (la souris est absente avec une manette branchée). */
-  const psItems = $derived<PsItem[]>(psBar ? ['stats', 'sound', ...(psBar.pad ? [] : ['mouse' as const]), 'settings', 'fullscreen', 'rest', 'disconnect'] : [])
+  const psItems = $derived<PsItem[]>(psBar ? ['stats', 'sound', ...(psBar.pad ? [] : ['mouse' as const]), 'settings', 'shortcuts', 'fullscreen', 'rest', 'disconnect'] : [])
   const ringed = (item: PsItem) => !!psBar?.pad_mode && psItems[padFocus] === item
 
   /** Un élément de la barre d'une console : au clic, ou choisi à la manette. */
   async function psAct(item: PsItem) {
     if (item === 'stats') return toggle('stats')
+    if (item === 'shortcuts') return toggle('shortcuts')
     if (item === 'settings') {
       // L'accueil passe devant, sur les réglages de la console.
       await closeMenu()
@@ -354,6 +364,7 @@
       ['mic', !!mic],
       ['camera', !guest && !!camera?.offered],
       ['clipboard', !guest && !borrow],
+      ['shortcuts', true],
       ['fullscreen', !multi],
     ]
     return present.filter(([, on]) => on).map(([k]) => k)
@@ -382,6 +393,14 @@
   let held = false
   /** Dernière largeur dite à l'app. */
   let sentWidth = 0
+  /** Les textes du cœur autour de la liste des raccourcis (infobulle du bouton, entrée de « Plus »). */
+  let shortcutTexts = $state<ShortcutTexts | null>(null)
+  /** La liste des raccourcis de la session servie, lue à son ouverture. */
+  let sheet = $state<ShortcutSheet | null>(null)
+  const loadShortcutTexts = () =>
+    invoke<ShortcutTexts>('shortcuts_texts')
+      .then((x) => (shortcutTexts = x))
+      .catch(() => {})
 
   onMount(() => {
     const off = [
@@ -456,6 +475,8 @@
         if (n.id !== id || !psBar?.pad_mode) return
         if (n.key === 'left') padFocus = Math.max(0, padFocus - 1)
         else if (n.key === 'right') padFocus = Math.min(psItems.length - 1, padFocus + 1)
+        else if (menu === 'shortcuts' && (n.key === 'up' || n.key === 'down'))
+          document.querySelector('.shortcutpanel .scroll')?.scrollBy({ top: n.key === 'up' ? -96 : 96, behavior: 'smooth' })
         else if (n.key === 'accept') psAct(psItems[padFocus])
         else if (n.key === 'back') {
           if (menu) closeMenu()
@@ -641,10 +662,13 @@
         await reportWidth()
         // « Statistiques » (menu de l'icône, Ctrl+Alt+Maj+S) : la barre et son panneau.
         if (s.stats && !s.notice && !psBar) await toggle('stats')
+        // Ctrl+Alt+Maj+/ ou « Raccourcis » du menu de l'icône : la liste, centrée sur l'image.
+        else if (s.shortcuts && !s.notice) await toggle('shortcuts')
         else fitWindow()
       }),
       listen<string>('lang', (l) => {
         setLang(l)
+        loadShortcutTexts()
         reportWidth()
       }),
     ]
@@ -653,6 +677,7 @@
       setLang(i.lang)
       reportWidth()
     })
+    loadShortcutTexts()
     // Largeur avec les vraies polices, avant même la première fois montrée.
     document.fonts?.ready.then(reportWidth)
     reportWidth()
@@ -785,6 +810,14 @@
   async function toggle(which: Menu) {
     const next = menu === which ? null : which
     refusal = null
+    // La liste des raccourcis laisse la place à un menu : la fenêtre ne couvre plus l'image.
+    const leaving = menu === 'shortcuts' && next !== 'shortcuts'
+    if (leaving) await invoke('bar_cover', { open: false })
+    // La liste de la session servie (le cœur : « Mode immersif » de l'ordinateur, partie PlayStation).
+    if (next === 'shortcuts') {
+      sheet = await invoke<ShortcutSheet | null>('shortcuts_sheet', { id }).catch(() => null)
+      if (!sheet) return
+    }
     if (next === 'computers') computers = await invoke<BarComputer[]>('bar_computers')
     // Regarder : l'écran regardé maintenant (il suit aussi le choix d'un autre spectateur).
     if (next === 'screen') watched = await invoke<number | null>('share_watch_display', { id }).catch(() => null)
@@ -793,7 +826,7 @@
       const now = await invoke<BarPen | null>('session_pen_state', { id }).catch(() => pen)
       pen = now?.shown ? now : null
     }
-    if (next && !menu) await invoke('bar_menu', { open: true })
+    if (next && next !== 'shortcuts' && (!menu || leaving)) await invoke('bar_menu', { open: true })
     menu = next
     if (next) await growForMenu()
     else await fitWindow()
@@ -802,6 +835,8 @@
   /** La fenêtre grandit jusqu'au bas du menu ouvert (« Ordinateurs » : selon leur nombre), ou du bandeau de la manette. */
   async function growForMenu() {
     await tick()
+    // La liste des raccourcis : la fenêtre couvre toute l'image, la liste s'y centre.
+    if (menu === 'shortcuts') return void (await invoke('bar_cover', { open: true }))
     if (!menu && !psBar?.pad_mode) return
     for (const m of bar?.querySelectorAll<HTMLElement>('.menu') ?? []) keepInside(m)
     // La hauteur de tout le contenu, pas celle que la fenêtre d'avant laissait voir : un panneau (partage, prêt,
@@ -843,9 +878,37 @@
   }
 
   async function closeMenu() {
+    const was = menu
     menu = null
     refusal = null
+    if (was === 'shortcuts') await invoke('bar_cover', { open: false })
     await fitWindow()
+  }
+
+  /**
+   * La liste des raccourcis se ferme (Échap, la croix, le même raccourci, un clic à côté) : ouverte par le raccourci ou
+   * le menu de l'icône, la barre s'en va et le clavier revient à la session ; ouverte depuis la barre, elle reste.
+   */
+  async function closeShortcuts() {
+    await closeMenu()
+    if (held && !psBar?.pad_mode) invoke('bar_hide', { id })
+    else afterMenu()
+  }
+
+  /** Liste ouverte : Échap la ferme, Ctrl+Alt+Maj+/ aussi (la touche qui écrit « / », demandée à l'app). */
+  function shortcutKeys(e: KeyboardEvent) {
+    if (menu !== 'shortcuts') return
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      closeShortcuts()
+    } else if (e.ctrlKey && e.altKey && e.shiftKey && !e.repeat) {
+      e.preventDefault()
+      invoke<boolean>('shortcuts_list_key', { vk: e.keyCode })
+        .then((list) => {
+          if (list && menu === 'shortcuts') closeShortcuts()
+        })
+        .catch(() => {})
+    }
   }
 
   async function pickProfile(p: string) {
@@ -1463,6 +1526,8 @@
             <button role="menuitemcheckbox" aria-checked={clipboard} aria-disabled="true" class="inert" title={clipboard ? t('bar.clipboard_on') : t('bar.clipboard_off')}>
               <span class="tick">{#if clipboard}<Icon name="check" size={14} stroke={2.2} />{/if}</span><span class="name">{t('bar.clipboard')}</span><span class="hint"></span>
             </button>
+          {:else if k === 'shortcuts'}
+            <button role="menuitem" onclick={() => toggle('shortcuts')}><span class="tick"></span><span class="name">{shortcutTexts?.entry}</span><span class="hint">{shortcutTexts?.shortcut ? `(${shortcutTexts.shortcut})` : ''}</span></button>
           {:else if k === 'fullscreen'}
             <button role="menuitem" onclick={() => closeMenu().then(afterMenu).then(() => command('fullscreen'))}><span class="tick"></span><span class="name">{t('bar.fullscreen')}</span><span class="hint">{t('bar.fullscreen_shortcut').trim()}</span></button>
           {/if}
@@ -1673,6 +1738,21 @@
   </div>
 {/snippet}
 
+<!-- Raccourcis : icône seule (un point d'interrogation dans un rond), juste avant le plein écran ; elle ouvre la liste. -->
+{#snippet shortcutsButton()}
+  <button
+    class="icon"
+    class:open={menu === 'shortcuts'}
+    aria-haspopup="dialog"
+    aria-expanded={menu === 'shortcuts'}
+    aria-label={shortcutTexts?.entry}
+    title={shortcutTexts?.tooltip}
+    onclick={() => toggle('shortcuts')}
+  >
+    <Icon name="question" size={18} stroke={1.7} />
+  </button>
+{/snippet}
+
 <!-- Plein écran : absent avec plusieurs écrans (les fenêtres y restent). -->
 {#snippet fullscreenButton()}
   {#if !multi}
@@ -1774,10 +1854,15 @@
   onmousemove={track}
   onmouseout={leave}
   onpointerdown={(e) => {
-    // Clic dans la partie transparente sous la barre : le menu se referme.
-    if (menu && !(e.target as Element).closest('.bar')) closeMenu().then(afterMenu)
+    // Clic dans la partie transparente sous la barre (sur l'image, à côté de la liste des raccourcis) : le menu se referme.
+    // `div.bar` : la page elle-même porte la classe `bar` (`html.bar`), qui ne compte pas.
+    if (!menu || (e.target as Element).closest('div.bar, .shortcutpanel')) return
+    if (menu === 'shortcuts') closeShortcuts()
+    else closeMenu().then(afterMenu)
   }}
   onkeydown={(e) => {
+    // La liste des raccourcis ouverte : Échap ou Ctrl+Alt+Maj+/ la ferment (elle passe avant le reste).
+    shortcutKeys(e)
     // Échap (docs/link-ui.md, « Bouton flottant ») : un menu ouvert se referme, sinon la
     // barre, et le clavier revient à la session. Un menu qui a le clavier le fait déjà (menukeys).
     if (e.key !== 'Escape' || e.defaultPrevented || view !== 'bar') return
@@ -1834,7 +1919,7 @@
 >
   <Mark size={22} state="now" lit />
   {#if psBar}
-  <PsBarView b={psBar} stats={psStats} lines={psLines} {menu} {route} {routeTitle} {ringed} act={psAct} />
+  <PsBarView b={psBar} stats={psStats} lines={psLines} {menu} {route} {routeTitle} {ringed} act={psAct} shortcuts={shortcutTexts} />
   {:else if borrow}
     <!-- L'ami qui emprunte : « Prêté par {hôte} » et le temps restant (rien n'est changé sur l'ordinateur). -->
     <span class="title" title={t('lend.lent_by', { host: borrow.host })}>{t('lend.lent_by', { host: borrow.host })}</span>
@@ -1850,6 +1935,7 @@
     {@render slot('mouse', mouseChip)}
     {@render slot('keys', keysChip)}
     <span class="sep"></span>
+    {@render slot('shortcuts', shortcutsButton)}
     {@render slot('fullscreen', fullscreenButton)}
     <!-- « Se déconnecter » ferme la session sans rendre l'ordinateur (l'ami peut revenir pendant 15 min) ;
          « Rendre l'ordinateur », confirmé, le rend. -->
@@ -1931,6 +2017,7 @@
       {@render slot('keys', keysChip)}
     {/if}
     <span class="sep"></span>
+    {@render slot('shortcuts', shortcutsButton)}
     {@render slot('fullscreen', fullscreenButton)}
     <!-- Qui regarde : « Arrêter de regarder » (mot du cœur) à la place de « Quitter le partage ». -->
     {@const leave = guest.watch?.stop ?? t('share.leave')}
@@ -2051,15 +2138,43 @@
     {@render slot('keys', keysChip)}
     {@render slot('clipboard', clipboardChip)}
     <span class="sep"></span>
+    {@render slot('shortcuts', shortcutsButton)}
     {@render slot('fullscreen', fullscreenButton)}
     <button class="quit" aria-label={t('bar.disconnect')} title={t('bar.disconnect') + t('bar.disconnect_shortcut')} onclick={() => command('disconnect')}>
       <Icon name="power" size={16} stroke={1.9} /><span class="qtext">{t('bar.disconnect')}</span>
     </button>
   {/if}
 </div>
+{#if menu === 'shortcuts' && sheet}
+  <!-- La liste des raccourcis, centrée sur l'image (la fenêtre de la barre la couvre) ; un clic à côté la ferme. -->
+  <div class="shortcutlayer">
+    <ShortcutsPanel {sheet} shortcut={shortcutTexts?.shortcut} onclose={closeShortcuts} />
+  </div>
+{/if}
 {/if}
 
 <style>
+  /* La liste des raccourcis : au milieu de la fenêtre, qui couvre l'image ; sous la barre, sans la toucher. */
+  .shortcutlayer {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 72px 16px;
+    pointer-events: none;
+    animation: sheet-fade 0.16s var(--ease-out);
+  }
+
+  .shortcutlayer > :global(*) {
+    pointer-events: auto;
+  }
+
+  /* Barre d'une partie pilotée par la manette : la liste passe sous son bandeau. */
+  .bar.padmode ~ .shortcutlayer {
+    padding-top: 132px;
+  }
+
   :global(html.bar #app) {
     display: flex;
     justify-content: center;
@@ -2450,6 +2565,12 @@
 
   .icon:hover {
     background: rgb(255 255 255 / 0.06);
+    color: var(--text);
+  }
+
+  /* « Raccourcis » pendant que sa liste est ouverte. */
+  .icon.open {
+    background: rgb(255 255 255 / 0.07);
     color: var(--text);
   }
 

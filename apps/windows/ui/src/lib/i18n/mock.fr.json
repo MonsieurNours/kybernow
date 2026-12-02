@@ -81,5 +81,53 @@
   "access_request": "Demander l'accès",
   "access_waiting": "En attente de l'accord du gestionnaire… Code de l'appareil : {code}.",
   "access_granted": "Accès accordé.",
-  "access_denied": "Le gestionnaire de ce relais a refusé cet appareil."
+  "access_denied": "Le gestionnaire de ce relais a refusé cet appareil.",
+  "shortcuts": {
+    "title": "Raccourcis",
+    "close": "Fermer les raccourcis",
+    "entry": "Raccourcis",
+    "tooltip": "Raccourcis ({shortcut})",
+    "mod": "Ctrl+Alt+Maj+",
+    "see": "Voir les raccourcis",
+    "reminder": "Rappel à chaque session",
+    "reminder_help": "À l'ouverture d'une session, un avis bref en bas de l'image dit comment ouvrir les raccourcis.",
+    "reminder_keys": "{shortcut} : tous les raccourcis",
+    "keyboard": "Clavier",
+    "keyboard_note": "Ces touches restent à l'app, même en mode immersif.",
+    "immersive": "Mode immersif",
+    "immersive_note_fullscreen": "En plein écran : tout le clavier va à l'ordinateur, raccourcis du système compris.",
+    "immersive_note_settings": "Réglage de chaque ordinateur : En plein écran, Toujours ou Jamais.",
+    "playstation": "Partie PlayStation",
+    "keys": {
+      "pc_system": "⊞, ⊞ + touche, Alt+Tab, Alt+Échap, Ctrl+Échap",
+      "cad": "Ctrl+Alt+Suppr",
+      "other_window": "Clic sur une autre fenêtre",
+      "ps_combo": "Options + Create + L1 + R1 (tenus)"
+    },
+    "action": {
+      "list": "Tous les raccourcis",
+      "camera": "Caméra : allumer ou éteindre",
+      "disconnect": "Se déconnecter",
+      "fullscreen": "Plein écran",
+      "mouse": "Souris des jeux ou du bureau",
+      "next_computer": "Ordinateur suivant",
+      "pen": "Stylet : pression ou souris",
+      "record": "Enregistrer ou arrêter",
+      "stats": "Statistiques",
+      "mic": "Micro : envoyé ou coupé",
+      "to_computer": "Vont à l'ordinateur",
+      "stays_pc": "Reste à ce PC : pour l'ordinateur, menu Touches de la barre",
+      "exit_fullscreen": "Sortir : quitter le plein écran",
+      "exit": "Sortir",
+      "game_bar": "Barre de la partie",
+      "capture_mouse": "Prendre ou rendre la souris"
+    },
+    "when": {
+      "camera": "Si l'ordinateur la propose",
+      "one_screen": "Sauf avec plusieurs écrans",
+      "computers": "Avec plusieurs sessions ouvertes",
+      "recording": "Quand l'ordinateur enregistre",
+      "mic": "Avec un micro sur l'appareil"
+    }
+  }
 }

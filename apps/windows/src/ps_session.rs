@@ -14,7 +14,8 @@
 //! fenêtre a le clavier ; un clic dans l'image capture la souris (pointeur
 //! caché et retenu, déplacements bruts) ; Ctrl+Alt+Maj+M la rend, comme une
 //! fenêtre qui perd le clavier. Ctrl+Alt+Maj+D se déconnecte, Ctrl+Alt+Maj+F
-//! passe en plein écran ou en sort. Une manette branchée l'emporte : le cœur
+//! passe en plein écran ou en sort, Ctrl+Alt+Maj+/ ouvre la liste des
+//! raccourcis (celle d'une partie, docs/link-ui.md « Raccourcis »). Une manette branchée l'emporte : le cœur
 //! ignore alors clavier et souris. Barre ouverte : rien ne part à la console.
 //!
 //! Clavier de la console (`KEYBOARD_OPEN`) : les touches donnent du texte
@@ -26,6 +27,8 @@
 //! Les aides (« Cliquez dans l'image pour jouer… », « Ctrl+Alt+Maj+M pour
 //! rendre la souris », le bandeau du clavier, le contenu protégé) sont de
 //! petites fenêtres transparentes posées sur celle de la partie (`hint.rs`).
+//! À la première image, l'avis des raccourcis (« Ctrl+Alt+Maj+/ : tous les
+//! raccourcis », cinq secondes) passe d'abord : l'aide du bas attend sa fin.
 
 use crate::sync::Locked;
 use std::cell::RefCell;
@@ -67,6 +70,10 @@ const WM_APP_PS_MENU: u32 = WM_APP + 43;
 const TIMER_SECOND: usize = 1;
 const TIMER_EDGE: usize = 2;
 const TIMER_HINT: usize = 3;
+/// La fin de l'avis des raccourcis.
+const TIMER_REMINDER: usize = 4;
+/// L'avis des raccourcis reste ce temps en bas de l'image.
+const REMINDER_MS: u32 = 5000;
 
 /// Le pointeur reste ce temps contre le bord haut pour ouvrir la barre.
 /// Comme la barre d'une session d'ordinateur (`window.rs`) : 0,6 s, un clic au
@@ -123,6 +130,8 @@ pub trait Events: Send + Sync {
     fn menu(&self, _hwnd: isize) {}
     /// Un clic dans l'image (souris prise) pendant que la barre est ouverte : elle se ferme.
     fn close_bar(&self) {}
+    /// Ctrl+Alt+Maj+/ : la liste des raccourcis s'ouvre sur la partie (`hwnd` : la fenêtre), ou se referme.
+    fn shortcuts(&self, _hwnd: isize) {}
     /// Barre ouverte par la manette : une touche de navigation.
     fn navigate(&self, _key: PadKey) {}
     /// Plein écran rejoint ou quitté pendant la partie (retenu pour la console).
@@ -151,6 +160,9 @@ pub struct Start {
     pub remote: Option<Remote>,
     /// Un point de l'écran où ouvrir la fenêtre (le milieu de l'accueil).
     pub near: Option<(i32, i32)>,
+    /// L'avis des raccourcis à la première image (icône et texte,
+    /// `shortcuts::reminder_capsule`) ; `None` : « Rappel à chaque session » éteint.
+    pub reminder: Option<String>,
 }
 
 /// Ce que partagent la fenêtre, la partie du cœur et l'app.
@@ -304,6 +316,10 @@ struct Ctx {
     last_route: Option<RouteInfo>,
     hint: Hint,
     notice: Hint,
+    /// L'avis des raccourcis, en bas de l'image le temps de `REMINDER_MS`.
+    reminder: Hint,
+    reminder_text: Option<String>,
+    reminding: bool,
     /// HDR : l'écran (`HMONITOR`) où était la fenêtre au dernier relevé.
     monitor: isize,
 }
@@ -518,6 +534,8 @@ fn run(start: Start, inner: Arc<Inner>) {
     inner.set_bar(|b| b.pad = pad);
     let hint = Hint::new(hwnd, Place::Bottom, Look::Text);
     let notice = Hint::new(hwnd, Place::Middle, Look::Text);
+    let reminder = Hint::new(hwnd, Place::Bottom, Look::IconText);
+    let reminder_text = start.reminder.clone();
     CTX.with(|c| {
         *c.borrow_mut() = Some(Ctx {
             inner: inner.clone(),
@@ -540,6 +558,9 @@ fn run(start: Start, inner: Arc<Inner>) {
             last_route: None,
             hint,
             notice,
+            reminder,
+            reminder_text,
+            reminding: false,
             monitor: 0,
         })
     });
@@ -566,6 +587,7 @@ fn run(start: Start, inner: Arc<Inner>) {
         ctx.audio.stop();
         ctx.hint.destroy();
         ctx.notice.destroy();
+        ctx.reminder.destroy();
     }
     crate::ps_haptics::release();
     // Par le relais : la Station reste jointe jusqu'à la fin de l'arrêt.
@@ -596,6 +618,7 @@ fn destroy(hwnd: HWND) {
         let _ = KillTimer(Some(hwnd), TIMER_SECOND);
         let _ = KillTimer(Some(hwnd), TIMER_EDGE);
         let _ = KillTimer(Some(hwnd), TIMER_HINT);
+        let _ = KillTimer(Some(hwnd), TIMER_REMINDER);
         let _ = DestroyWindow(hwnd);
     }
 }
@@ -675,11 +698,14 @@ fn keyboard_events() {
     refresh_hints();
 }
 
-/// Les aides du bas de l'image et l'avis du contenu protégé, selon l'état.
+/// Les aides du bas de l'image et l'avis du contenu protégé, selon l'état ;
+/// l'avis des raccourcis d'abord, les aides du bas attendent sa fin.
 fn refresh_hints() {
     with_ctx(|c| {
         let bar = *c.inner.bar.locked();
-        let text = if !c.shown || !c.streaming {
+        let reminder = c.reminder_text.as_deref().filter(|_| c.shown && c.reminding);
+        c.reminder.show(reminder);
+        let text = if !c.shown || !c.streaming || reminder.is_some() {
             None
         } else if c.console_keyboard {
             Some(t("ps.console_keyboard", &[]))
@@ -697,16 +723,22 @@ fn refresh_hints() {
 }
 
 fn first_image() {
-    let Some((inner, hwnd, fullscreen)) = with_ctx(|c| {
+    let Some((inner, hwnd, fullscreen, reminding)) = with_ctx(|c| {
         if c.shown {
             return None;
         }
         c.shown = true;
-        Some((c.inner.clone(), c.hwnd, c.fullscreen_first))
+        c.reminding = c.reminder_text.is_some();
+        Some((c.inner.clone(), c.hwnd, c.fullscreen_first, c.reminding))
     })
     .flatten() else {
         return;
     };
+    if reminding {
+        unsafe {
+            let _ = SetTimer(Some(hwnd), TIMER_REMINDER, REMINDER_MS, None);
+        }
+    }
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOW);
     }
@@ -859,6 +891,27 @@ fn toggle_mouse() {
 
 fn shortcut_held() -> bool {
     unsafe { GetKeyState(VK_CONTROL.0 as i32) < 0 && GetKeyState(VK_MENU.0 as i32) < 0 && GetKeyState(VK_SHIFT.0 as i32) < 0 }
+}
+
+/// L'avis des raccourcis s'arrête (sa fin, ou la liste ouverte).
+fn end_reminder() {
+    let Some(hwnd) = with_ctx(|c| {
+        c.reminding = false;
+        c.hwnd
+    }) else {
+        return;
+    };
+    unsafe {
+        let _ = KillTimer(Some(hwnd), TIMER_REMINDER);
+    }
+    refresh_hints();
+}
+
+/// Ctrl+Alt+Maj+/ : la liste des raccourcis d'une partie, sur sa barre.
+fn list_shortcut() {
+    let Some((inner, hwnd)) = with_ctx(|c| (c.inner.clone(), c.hwnd)) else { return };
+    end_reminder();
+    inner.events.shortcuts(hwnd.0 as isize);
 }
 
 /// Ctrl+Alt+Maj+M, D, F : ceux d'une session d'ordinateur, pour cette partie.
@@ -1216,6 +1269,7 @@ unsafe fn proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRE
                         with_ctx(|c| c.release_hint = false);
                         refresh_hints();
                     }
+                    TIMER_REMINDER => end_reminder(),
                     _ => {}
                 }
                 LRESULT(0)
@@ -1241,6 +1295,13 @@ unsafe fn proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRE
             }
             WM_KEYDOWN | WM_SYSKEYDOWN => {
                 let vk = wparam.0 as u16;
+                // Ctrl+Alt+Maj+/ (la touche qui écrit « / » dans la disposition du clavier).
+                if shortcut_held() && crate::shortcuts::is_list_key(vk) {
+                    if (lparam.0 >> 30) & 1 == 0 {
+                        list_shortcut();
+                    }
+                    return LRESULT(0);
+                }
                 if shortcut_held() && shortcut(vk) {
                     return LRESULT(0);
                 }

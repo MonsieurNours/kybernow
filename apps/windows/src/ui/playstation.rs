@@ -790,6 +790,8 @@ fn launch_inner(app: &AppHandle, id: &str, host: String, kept: consoles::Kept, a
         ps5: kept.is_ps5(),
         remote,
         near,
+        // L'avis des raccourcis à la première image (« Rappel à chaque session »).
+        reminder: super::shortcuts::console_reminder(&state),
     };
     let events = Arc::new(Events { app: app.clone(), id: id.clone(), host: host.clone(), account, name: kept.name.clone() });
     // Inscrite avant de démarrer : une fin très rapide (fenêtre impossible) la retire bien,
@@ -909,7 +911,7 @@ impl ps_session::Events for Events {
 
     fn top_edge(&self, hwnd: isize) {
         let (a, id) = (self.app.clone(), self.id.clone());
-        let _ = self.app.run_on_main_thread(move || show_bar(&a, &id, hwnd, false, false));
+        let _ = self.app.run_on_main_thread(move || show_bar(&a, &id, hwnd, false, false, false));
     }
 
     fn menu(&self, hwnd: isize) {
@@ -921,9 +923,13 @@ impl ps_session::Events for Events {
             if served && shown {
                 super::bar_hide(a.clone(), Some(id), None);
             } else {
-                show_bar(&a, &id, hwnd, true, true);
+                show_bar(&a, &id, hwnd, true, true, false);
             }
         });
+    }
+
+    fn shortcuts(&self, hwnd: isize) {
+        shortcuts(&self.app, &self.id, hwnd);
     }
 
     fn close_bar(&self) {
@@ -986,7 +992,7 @@ impl ps_session::Events for Events {
 /// d'ordinateur) : au pointeur contre le bord haut, ou par la combinaison de
 /// la manette (`pad` : la manette la pilote). Ouverte, la console reçoit une
 /// manette au repos, ni clavier ni souris.
-fn show_bar(app: &AppHandle, id: &str, hwnd: isize, pinned: bool, pad: bool) {
+fn show_bar(app: &AppHandle, id: &str, hwnd: isize, pinned: bool, pad: bool, shortcuts: bool) {
     let Some(s) = session(app, id) else { return };
     let state = app.state::<UiState>();
     let Some(bar) = app.get_webview_window("bar") else { return };
@@ -1002,15 +1008,32 @@ fn show_bar(app: &AppHandle, id: &str, hwnd: isize, pinned: bool, pad: bool) {
     super::place_bar_for(&bar, hwnd);
     let _ = bar.set_always_on_top(true);
     let _ = bar.show();
-    if pad {
+    if pad || shortcuts {
         let _ = bar.set_focus();
     }
     crate::window::set_bar_session(None);
     s.command(Command::BarOpen);
     let route = s.route().map(|r| relais::RouteView::new(&r, i18n::lang()));
     let sessions = state.sessions.locked().len() + ps(app).sessions.locked().len();
-    let shown = super::console_bar_shown(id, s.name(), pinned, sessions, route, bar_view(app, id, s.name(), s.bar_state()));
+    let shown = super::console_bar_shown(id, s.name(), pinned, shortcuts, sessions, route, bar_view(app, id, s.name(), s.bar_state()));
     let _ = app.emit_to("bar", "bar-shown", shown);
+}
+
+/// Ctrl+Alt+Maj+/ dans la partie `id` (sur sa fenêtre `hwnd` ; 0 : la sienne), ou
+/// « Raccourcis » du menu de l'icône : la barre de la partie s'ouvre avec la
+/// liste des raccourcis d'une partie, centrée sur l'image, et prend le clavier
+/// (la console reçoit une manette au repos) ; déjà là, tout se referme.
+pub(super) fn shortcuts(app: &AppHandle, id: &str, hwnd: isize) {
+    let (a, id) = (app.clone(), id.to_string());
+    let _ = app.run_on_main_thread(move || {
+        let served = a.state::<UiState>().bar_session.locked().as_deref() == Some(id.as_str());
+        let shown = a.get_webview_window("bar").and_then(|b| b.is_visible().ok()).unwrap_or(false);
+        if served && shown && super::bar_covered() {
+            super::bar_hide(a.clone(), Some(id), None);
+        } else {
+            show_bar(&a, &id, hwnd, true, false, true);
+        }
+    });
 }
 
 /// La barre se cache (ou sert une autre session) : la console reçoit de

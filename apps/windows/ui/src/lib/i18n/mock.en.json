@@ -81,5 +81,53 @@
   "access_request": "Request access",
   "access_waiting": "Waiting for the manager's approval… Device code: {code}.",
   "access_granted": "Access granted.",
-  "access_denied": "This relay's manager refused this device."
+  "access_denied": "This relay's manager refused this device.",
+  "shortcuts": {
+    "title": "Shortcuts",
+    "close": "Close shortcuts",
+    "entry": "Shortcuts",
+    "tooltip": "Shortcuts ({shortcut})",
+    "mod": "Ctrl+Alt+Shift+",
+    "see": "See shortcuts",
+    "reminder": "Reminder in each session",
+    "reminder_help": "When a session opens, a short notice at the bottom of the picture says how to open the shortcuts.",
+    "reminder_keys": "{shortcut}: all shortcuts",
+    "keyboard": "Keyboard",
+    "keyboard_note": "These keys stay with the app, even in immersive mode.",
+    "immersive": "Immersive mode",
+    "immersive_note_fullscreen": "In full screen: the whole keyboard goes to the computer, system shortcuts included.",
+    "immersive_note_settings": "Each computer's setting: In full screen, Always or Never.",
+    "playstation": "PlayStation game",
+    "keys": {
+      "pc_system": "⊞, ⊞ + key, Alt+Tab, Alt+Esc, Ctrl+Esc",
+      "cad": "Ctrl+Alt+Del",
+      "other_window": "Click another window",
+      "ps_combo": "Options + Create + L1 + R1 (held)"
+    },
+    "action": {
+      "list": "All shortcuts",
+      "camera": "Camera: on or off",
+      "disconnect": "Disconnect",
+      "fullscreen": "Full screen",
+      "mouse": "Game or desktop mouse",
+      "next_computer": "Next computer",
+      "pen": "Pen: pressure or mouse",
+      "record": "Record or stop",
+      "stats": "Statistics",
+      "mic": "Microphone: on or off",
+      "to_computer": "Go to the computer",
+      "stays_pc": "Stays on this PC: for the computer, the bar's Keys menu",
+      "exit_fullscreen": "Exit: leave full screen",
+      "exit": "Exit",
+      "game_bar": "Game bar",
+      "capture_mouse": "Capture or release the mouse"
+    },
+    "when": {
+      "camera": "If the computer offers it",
+      "one_screen": "Not with several displays",
+      "computers": "With several sessions open",
+      "recording": "When the computer records",
+      "mic": "With a microphone on the device"
+    }
+  }
 }

@@ -4,12 +4,12 @@ import { test } from 'node:test'
 import { contentBottom, nextShape, oneAtATime, TIGHTEST } from '../src/bar/fit.ts'
 
 // La barre d'un hôte avec tout (partage, prêt, enregistrement, relais, PyroWave, HDR…), largeurs relevées dans un
-// navigateur : en entier, étroite avec ses 8 commandes, puis ce que gagne chaque cran.
-const full = 1930
-const narrow = 1216 + 8 * 34
+// navigateur : en entier, étroite avec ses 9 commandes (« Raccourcis » compris), puis ce que gagne chaque cran.
+const full = 1930 + 34
+const narrow = 1216 + 9 * 34
 const gains = [74, 170, 105, 24, 70, 110]
 const width = (s) => (s.compact ? narrow - s.overflow * 34 - gains.slice(0, s.tight).reduce((a, b) => a + b, 0) : full)
-const fit = (room, items = 8) => {
+const fit = (room, items = 9) => {
   let s = { compact: false, overflow: 0, tight: 0 }
   for (let n; (n = nextShape(s, items, width(s), room)); ) s = n
   return s
@@ -18,7 +18,7 @@ const fit = (room, items = 8) => {
 test('la barre tient : rien ne change', () => assert.deepEqual(fit(2000), { compact: false, overflow: 0, tight: 0 }))
 test('étroite, puis « Plus », avant de se serrer', () => {
   assert.deepEqual(fit(1600), { compact: true, overflow: 0, tight: 0 })
-  assert.deepEqual(fit(1300), { compact: true, overflow: 6, tight: 0 })
+  assert.deepEqual(fit(1300), { compact: true, overflow: 7, tight: 0 })
 })
 test('« Plus » plein : la barre se serre jusqu’à tenir (session de 853 points, écran de 640)', () => {
   for (const room of [960, 853, 720]) assert.ok(width(fit(room)) <= room - 16, `${width(fit(room))} points dans ${room}`)

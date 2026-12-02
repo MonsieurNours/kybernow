@@ -1,16 +1,16 @@
 <!--
   La barre d'une partie sur une console PlayStation (docs/playstation.md) : son nom, les mesures, « Par le relais », le
-  son, la souris, ses réglages, le plein écran, la veille, la fin, et le bandeau quand la manette pilote la barre. Ce que
+  son, la souris, ses réglages, « Raccourcis », le plein écran, la veille, la fin, et le bandeau quand la manette pilote la barre. Ce que
   fait chaque bouton reste dans la barre (Bar.svelte, `act`) ; les règles de style communes avec la barre d'un
   ordinateur (`.icon`, `.sep`, `.stats`, `.quit`, `.menu`) y sont reprises pour les éléments de ce composant.
 -->
 <script module lang="ts">
-  export type PsItem = 'stats' | 'sound' | 'mouse' | 'settings' | 'fullscreen' | 'rest' | 'disconnect'
+  export type PsItem = 'stats' | 'sound' | 'mouse' | 'settings' | 'shortcuts' | 'fullscreen' | 'rest' | 'disconnect'
 </script>
 
 <script lang="ts">
   import Icon from '../lib/Icon.svelte'
-  import type { PsBar, PsStats, RouteView } from '../lib/api'
+  import type { PsBar, PsStats, RouteView, ShortcutTexts } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
 
   let {
@@ -22,6 +22,7 @@
     routeTitle,
     ringed,
     act,
+    shortcuts = null,
   }: {
     b: PsBar
     stats: PsStats | null
@@ -31,10 +32,13 @@
     routeTitle: string
     ringed: (item: PsItem) => boolean
     act: (item: PsItem) => void
+    /** Les textes du cœur du bouton « Raccourcis » (libellé, infobulle). */
+    shortcuts?: ShortcutTexts | null
   } = $props()
 </script>
 
-<!-- Partie sur une console : son nom, les mesures, le son, la souris, ses réglages, le plein écran, la veille, la fin. -->
+<!-- Partie sur une console : son nom, les mesures, le son, la souris, ses réglages, les raccourcis, le plein écran, la
+     veille, la fin. -->
 <span class="psname" title={b.name}>{b.name}</span>
 <span class="sep"></span>
 <div class="slot">
@@ -82,6 +86,10 @@
 {/if}
 <button class="icon" class:ring={ringed('settings')} aria-label={t('home.settings_for', { name: b.name })} title={t('home.settings_for', { name: b.name })} onclick={() => act('settings')}>
   <Icon name="gear" size={20} stroke={1.6} />
+</button>
+<!-- Raccourcis : la liste d'une partie (docs/link-ui.md « Raccourcis »), juste avant le plein écran. -->
+<button class="icon" class:open={menu === 'shortcuts'} class:ring={ringed('shortcuts')} aria-haspopup="dialog" aria-expanded={menu === 'shortcuts'} aria-label={shortcuts?.entry} title={shortcuts?.tooltip} onclick={() => act('shortcuts')}>
+  <Icon name="question" size={20} stroke={1.6} />
 </button>
 <button class="icon" class:ring={ringed('fullscreen')} aria-label={(b.fullscreen ? t('ps.exit_fullscreen') : t('bar.fullscreen')) + t('bar.fullscreen_shortcut')} title={b.fullscreen ? t('ps.exit_fullscreen') : t('bar.fullscreen')} onclick={() => act('fullscreen')}>
   <Icon name="fullscreen" size={20} stroke={1.6} />
@@ -267,6 +275,11 @@
 
   .icon:hover {
     background: rgb(255 255 255 / 0.06);
+    color: var(--text);
+  }
+
+  .icon.open {
+    background: rgb(255 255 255 / 0.07);
     color: var(--text);
   }
 

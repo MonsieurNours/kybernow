@@ -18,6 +18,8 @@ pub enum Cmd {
     /// Mode de la souris de la session (`auto`, `bureau`, `jeu`), gardé pour l'ordinateur.
     Mouse(String, &'static str),
     Statistics(String),
+    /// « Raccourcis » : la liste des raccourcis, sur l'image de la session.
+    Shortcuts(String),
     /// « Enregistrer la session » ou « Arrêter l'enregistrement (02:14) ».
     Recording(String),
     Disconnect(String),
@@ -231,6 +233,8 @@ pub struct State {
     pub app_update: Option<String>,
     /// Les comptes KyberNow connectés sur ce PC.
     pub accounts: Vec<Account>,
+    /// « Raccourcis » (texte du cœur, `shortcuts.entry`), après « Statistiques ».
+    pub shortcuts: String,
 }
 
 /// Un compte KyberNow connecté : « Compte : {nom} ».
@@ -301,7 +305,9 @@ pub fn build(s: &State, tr: Tr) -> Vec<Item> {
             out.push(Item::Sub { text: tr("tray.mouse", &[]), key: None, checked: false, dot: None, items: modes });
         }
         out.push(Item::line(tr("tray.statistics", &[]), Some(Cmd::Statistics(id.clone()))));
-        // Après « Statistiques », pour l'hôte d'une Station qui enregistre.
+        // « Raccourcis », juste après « Statistiques » (docs/link-ui.md, « Raccourcis »).
+        out.push(Item::line(s.shortcuts.clone(), Some(Cmd::Shortcuts(id.clone()))));
+        // Puis, pour l'hôte d'une Station qui enregistre, l'enregistrement.
         if session.guest.is_none()
             && let Some((text, enabled)) = &session.recording
         {
@@ -623,9 +629,15 @@ mod tests {
         }
     }
 
+    /// « Raccourcis » dans `lang` (texte du cœur), comme `ui.rs` le donne au menu.
+    fn shortcuts(lang: Lang) -> String {
+        kybernow_core::i18n::tr(lang, "shortcuts.entry", &[])
+    }
+
     fn lines(s: &State, lang: Lang) -> Vec<String> {
+        let s = State { shortcuts: shortcuts(lang), ..s.clone() };
         let mut out = Vec::new();
-        render(&build(s, &tr(lang)), 0, &mut out);
+        render(&build(&s, &tr(lang)), 0, &mut out);
         out
     }
 
@@ -760,7 +772,7 @@ mod tests {
         };
         let l = lines(&s, Lang::Fr);
         assert_eq!(
-            l[..10],
+            l[..11],
             [
                 "~En session sur Atelier",
                 "~11,6 ms · 60 i/s · 80 Mbit/s",
@@ -770,6 +782,7 @@ mod tests {
                 "  Souris du bureau",
                 "  (o) Souris des jeux",
                 "Statistiques",
+                "Raccourcis",
                 "Se déconnecter",
                 "---"
             ]
@@ -777,14 +790,14 @@ mod tests {
         // L'ordinateur de la session est coché, son sous-menu commence par
         // Afficher et Se déconnecter (« Garder le son » à partir de deux
         // sessions) ; l'autre se connecte (plusieurs ordinateurs à la fois).
-        assert_eq!(l[10..14], ["[x] {vert} Atelier — En ligne >", "  Afficher", "  Se déconnecter", "  ---"]);
+        assert_eq!(l[11..15], ["[x] {vert} Atelier — En ligne >", "  Afficher", "  Se déconnecter", "  ---"]);
         assert!(!l.iter().any(|x| x.contains("Garder le son")));
         let other = l.iter().position(|x| x == "{vert} Bureau-Salon — En ligne >").unwrap();
         assert_eq!(l[other + 1], "  Se connecter (Bureau)");
         let en = lines(&s, Lang::En);
         assert_eq!(
-            en[..9],
-            ["~In session on Atelier", "~11.6 ms · 60 fps · 80 Mbit/s", "[x] Full screen", "Mouse >", "  Auto", "  Desktop mouse", "  (o) Game mouse", "Statistics", "Disconnect"]
+            en[..10],
+            ["~In session on Atelier", "~11.6 ms · 60 fps · 80 Mbit/s", "[x] Full screen", "Mouse >", "  Auto", "  Desktop mouse", "  (o) Game mouse", "Statistics", "Shortcuts", "Disconnect"]
         );
         // Choisir un mode : la commande porte l'ordinateur et le mode.
         let menu = build(&s, &tr(Lang::Fr));
@@ -804,7 +817,7 @@ mod tests {
 
     #[test]
     fn enregistrement_apres_statistiques() {
-        // Station qui enregistre : la ligne du cœur suit « Statistiques », pour l'hôte seulement.
+        // Station qui enregistre : la ligne du cœur suit « Statistiques » et « Raccourcis », pour l'hôte seulement.
         let lang = Lang::Fr;
         let mut state = kybernow_core::recording::RecordingState::default();
         state.available = true;
@@ -812,7 +825,7 @@ mod tests {
         let s = State { sessions: vec![Session { recording: Some((state.menu_item(lang), true)), ..session_atelier() }], ..Default::default() };
         let l = lines(&s, lang);
         let at = l.iter().position(|x| x == "Statistiques").unwrap();
-        assert_eq!(l[at + 1..at + 3], ["Enregistrer la session", "Se déconnecter"]);
+        assert_eq!(l[at + 1..at + 4], ["Raccourcis", "Enregistrer la session", "Se déconnecter"]);
         let mut c = Vec::new();
         cmds(&build(&s, &tr(lang)), &mut c);
         assert!(c.contains(&Cmd::Recording("a".into())));
@@ -988,7 +1001,7 @@ mod tests {
             ..guest_session(ShareRole::Spectator)
         };
         let fr = lines(&State { sessions: vec![session], computers: vec![atelier()], ..Default::default() }, lang);
-        assert_eq!(fr[..6], ["~Regarder Atelier", "~Spectateur", "~9,0 ms · 60 i/s", "Plein écran", "Statistiques", "Arrêter de regarder"]);
+        assert_eq!(fr[..7], ["~Regarder Atelier", "~Spectateur", "~9,0 ms · 60 i/s", "Plein écran", "Statistiques", "Raccourcis", "Arrêter de regarder"]);
         let watching = State { sessions: vec![Session { watch: Some(WatchSession { title: "Regarder Atelier".into(), stop: String::new() }), ..guest_session(ShareRole::Spectator) }], ..Default::default() };
         assert_eq!(tooltip(&watching, &tr(Lang::Fr)), "KyberNow Link · Regarder Atelier");
         assert_eq!(tooltip(&State { sessions: vec![Session { watch: Some(WatchSession { title: "Watching Atelier".into(), stop: String::new() }), ..guest_session(ShareRole::Spectator) }], ..Default::default() }, &tr(Lang::En)), "KyberNow Link · Watching Atelier");
@@ -999,12 +1012,12 @@ mod tests {
         let s = State { sessions: vec![guest_session(ShareRole::Spectator)], active: Some("guest-7".into()), computers: vec![atelier()], ..Default::default() };
         let fr = lines(&s, Lang::Fr);
         // Titre, rôle, mesures sans débit ; ni souris (rien ne part de ce PC), ni « Se déconnecter ».
-        assert_eq!(fr[..7], ["~Invité sur Atelier", "~Spectateur", "~9,0 ms · 60 i/s", "Plein écran", "Statistiques", "Quitter le partage", "---"]);
+        assert_eq!(fr[..8], ["~Invité sur Atelier", "~Spectateur", "~9,0 ms · 60 i/s", "Plein écran", "Statistiques", "Raccourcis", "Quitter le partage", "---"]);
         assert!(!fr.iter().any(|l| l.starts_with("Souris") || l.contains("Se déconnecter")));
         // L'ordinateur de l'app du même nom n'est pas en session : son sous-menu se connecte.
-        assert_eq!(fr[7..9], ["{vert} Atelier — En ligne >", "  Se connecter (Jeu)"]);
+        assert_eq!(fr[8..10], ["{vert} Atelier — En ligne >", "  Se connecter (Jeu)"]);
         let en = lines(&s, Lang::En);
-        assert_eq!(en[..6], ["~Guest on Atelier", "~Spectator", "~9.0 ms · 60 fps", "Full screen", "Statistics", "Leave"]);
+        assert_eq!(en[..7], ["~Guest on Atelier", "~Spectator", "~9.0 ms · 60 fps", "Full screen", "Statistics", "Shortcuts", "Leave"]);
         // Joueur : « Joueur » dès un droit ; la souris seulement avec le clavier et la souris
         // (avec ou sans les manettes : deux droits indépendants).
         let player = State { sessions: vec![guest_session(ShareRole::Player)], ..s.clone() };
@@ -1022,6 +1035,7 @@ mod tests {
         cmds(&build(&s, &tr(Lang::Fr)), &mut c);
         assert!(c.contains(&Cmd::Disconnect("guest-7".into())));
         assert!(c.contains(&Cmd::Statistics("guest-7".into())));
+        assert!(c.contains(&Cmd::Shortcuts("guest-7".into())));
         assert!(!c.iter().any(|c| matches!(c, Cmd::Mouse(..))));
         // « Rejoindre avec un code » est toujours là, à côté de « Ajouter un ordinateur ».
         assert!(c.contains(&Cmd::Join));

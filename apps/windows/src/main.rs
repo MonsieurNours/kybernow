@@ -125,6 +125,10 @@ mod render;
 mod snapshot;
 #[cfg(windows)]
 mod shell;
+// Raccourcis : la liste, l'avis et les textes du cœur pour cette app, la
+// touche « / » de la disposition du clavier (se teste sur le Mac).
+#[cfg_attr(not(windows), allow(dead_code))]
+mod shortcuts;
 #[cfg(windows)]
 mod store;
 #[cfg(windows)]

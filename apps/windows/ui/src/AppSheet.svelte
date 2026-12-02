@@ -18,15 +18,20 @@
   L'app ne crée ni ne supprime de compte : la page du compte le fait.
 
   « Revoir l'accueil » (docs/link-ui.md « Accueil et compte KyberNow ») : les trois écrans du premier lancement.
+
+  « Raccourcis » (docs/link-ui.md « Raccourcis »), avant « À propos » : « Voir les raccourcis » ouvre la liste du cœur
+  (toute la liste : une session face à un PC, puis une partie PlayStation), centrée sur la fenêtre ; « Rappel à chaque
+  session » (allumé par défaut) : l'avis bref en bas de l'image à l'ouverture d'une session. Textes du cœur.
 -->
 <script lang="ts">
   import Sheet from './lib/Sheet.svelte'
+  import ShortcutsPanel from './lib/ShortcutsPanel.svelte'
   import { onDestroy, onMount } from 'svelte'
   import Icon from './lib/Icon.svelte'
   import Mark from './lib/Mark.svelte'
   import Segmented from './lib/Segmented.svelte'
   import Switch from './lib/Switch.svelte'
-  import type { AccessRequest, AccountView, AppInfo, Battery, DeviceCode, MicSettings, RelayProbe, ThisPc, Update } from './lib/api'
+  import type { AccessRequest, AccountView, AppInfo, Battery, DeviceCode, MicSettings, RelayProbe, ShortcutSheet, ShortcutTexts, ThisPc, Update } from './lib/api'
   import { invoke, values } from './lib/api'
   import { setLang, t } from './lib/i18n/index.svelte'
 
@@ -101,8 +106,34 @@
   /** « Micro » et « Réduire l'écho et le bruit » (docs/link-ui.md « Micro ») ; absents sans micro sur ce PC. */
   let mic = $state<MicSettings | null>(null)
 
+  /** La rubrique « Raccourcis » : ses textes (ceux du cœur), et la liste ouverte par « Voir les raccourcis ». */
+  let shortcutTexts = $state<ShortcutTexts | null>(null)
+  let shortcutSheet = $state<ShortcutSheet | null>(null)
+  const loadShortcutTexts = () =>
+    invoke<ShortcutTexts>('shortcuts_texts')
+      .then((x) => (shortcutTexts = x))
+      .catch(() => {})
+
+  /** « Voir les raccourcis » : toute la liste de l'app (sans session : `id` absent). */
+  async function seeShortcuts() {
+    shortcutSheet = await invoke<ShortcutSheet | null>('shortcuts_sheet', {}).catch(() => null)
+  }
+
+  /** « Rappel à chaque session » : gardé sur ce PC, pour les sessions suivantes. */
+  async function shortcutsReminder(on: boolean) {
+    if (info) info.shortcuts_reminder = on
+    try {
+      const now = await invoke<boolean>('set_shortcuts_reminder', { on })
+      if (info) info.shortcuts_reminder = now
+    } catch (e) {
+      if (info) info.shortcuts_reminder = !on
+      error = String(e)
+    }
+  }
+
   onMount(() => {
     invoke<AppInfo>('app_info').then((i) => (info = i))
+    loadShortcutTexts()
     invoke<string>('account_probe_checking').then((c) => (probeChecking = c), () => {})
     deviceTexts()
     invoke<MicSettings>('mic_settings')
@@ -134,6 +165,7 @@
       info = await invoke<AppInfo>('app_info')
       probeChecking = await invoke<string>('account_probe_checking')
       deviceTexts()
+      loadShortcutTexts()
     } catch (e) {
       // Refusée : l'ancien choix revient.
       if (info && before) info.language = before
@@ -554,6 +586,21 @@
       {/if}
     </div>
 
+    <!-- Raccourcis (docs/link-ui.md, « Raccourcis ») : la liste, et l'avis bref de chaque session. -->
+    {#if shortcutTexts}
+      <div class="pc">
+        <div class="eyebrow">{shortcutTexts.entry}</div>
+        <div class="row">
+          <button class="ghost" onclick={seeShortcuts}>{shortcutTexts.see}</button>
+        </div>
+        <div class="line">
+          <span>{shortcutTexts.reminder}</span>
+          <Switch label={shortcutTexts.reminder} checked={info?.shortcuts_reminder ?? true} disabled={!info} onchange={shortcutsReminder} />
+        </div>
+        <p class="help">{shortcutTexts.reminder_help}</p>
+      </div>
+    {/if}
+
     <!-- À propos, en dernier (docs/link-ui.md, « Réglages de l'app ») : la version, et « Envoyer le journal » par la
          fenêtre « Partager » de Windows. -->
     <div class="pc">
@@ -574,6 +621,13 @@
     </div>
   </div>
 </Sheet>
+
+{#if shortcutSheet}
+  <!-- La liste, au-dessus des réglages, centrée sur la fenêtre : Échap, la croix ou un clic à côté la ferment. -->
+  <Sheet onclose={() => (shortcutSheet = null)} z={40} shade="rgb(5 7 10 / 0.55)">
+    <ShortcutsPanel sheet={shortcutSheet} shortcut={shortcutTexts?.shortcut} onclose={() => (shortcutSheet = null)} />
+  </Sheet>
+{/if}
 
 <style>
 

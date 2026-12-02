@@ -6,6 +6,9 @@
 //! « Caméra de l'appareil » et « Micro ») : la capsule « ● Caméra » en haut à
 //! gauche de l'image, l'icône du micro près du trait du bord haut ; et
 //! l'infobulle du « Bouton flottant » (`floating.rs`), sous lui ou au-dessus.
+//! L'avis des raccourcis (docs/link-ui.md, « Raccourcis ») : en bas, au
+//! milieu, son icône puis son texte, cinq secondes à l'arrivée de la première
+//! image.
 //!
 //! Créées, montrées et détruites sur le fil de la fenêtre qui les porte (elles
 //! en reçoivent les messages) ; détruites avec elle par Windows.
@@ -45,6 +48,9 @@ pub enum Look {
     /// Une icône de la police des symboles de Windows (Segoe MDL2 Assets,
     /// sur Windows 10 et 11) : le texte est son caractère.
     Icon,
+    /// Une icône de cette police (le premier caractère du texte), puis du
+    /// texte : la capsule d'un avis bref (avis des raccourcis).
+    IconText,
 }
 
 /// Le micro de la police des symboles de Windows.
@@ -137,7 +143,7 @@ impl Hint {
 
     fn font(look: Look, scale: f32) -> HFONT {
         let (size, weight, face) = match look {
-            Look::Text => (14.0, FW_SEMIBOLD.0 as i32, w!("Segoe UI")),
+            Look::Text | Look::IconText => (14.0, FW_SEMIBOLD.0 as i32, w!("Segoe UI")),
             Look::Icon => (14.0, FW_NORMAL.0 as i32, w!("Segoe MDL2 Assets")),
         };
         unsafe {
@@ -187,15 +193,21 @@ impl Hint {
         unsafe {
             let scale = scale_of(owner);
             let dc = GetDC(Some(self.hwnd()));
-            let font = Self::font(self.look, scale);
-            let old = SelectObject(dc, font.into());
-            let mut size = SIZE::default();
-            let _ = GetTextExtentPoint32W(dc, &wide, &mut size);
-            SelectObject(dc, old);
-            let _ = DeleteObject(font.into());
+            let size = match self.look {
+                Look::IconText => icon_text_size(dc, &wide, scale).0,
+                look => {
+                    let font = Self::font(look, scale);
+                    let old = SelectObject(dc, font.into());
+                    let mut size = SIZE::default();
+                    let _ = GetTextExtentPoint32W(dc, &wide, &mut size);
+                    SelectObject(dc, old);
+                    let _ = DeleteObject(font.into());
+                    size
+                }
+            };
             ReleaseDC(Some(self.hwnd()), dc);
             let (pad_x, pad_y) = match self.look {
-                Look::Text => ((16.0 * scale) as i32, (9.0 * scale) as i32),
+                Look::Text | Look::IconText => ((16.0 * scale) as i32, (9.0 * scale) as i32),
                 Look::Icon => ((9.0 * scale) as i32, (7.0 * scale) as i32),
             };
             let (w, h) = (size.cx + 2 * pad_x, size.cy + 2 * pad_y);
@@ -237,6 +249,28 @@ impl Hint {
     }
 }
 
+/// L'écart entre l'icône et le texte d'une capsule `IconText`, en points.
+const ICON_GAP_POINTS: f32 = 8.0;
+
+/// Une capsule `IconText` : la taille de l'icône (premier caractère, police
+/// des symboles), de l'écart et du texte (le reste), et la largeur de l'icône.
+unsafe fn icon_text_size(dc: HDC, wide: &[u16], scale: f32) -> (SIZE, i32) {
+    let split = wide.len().min(1);
+    let (icon, text) = wide.split_at(split);
+    let measure = |look: Look, part: &[u16]| unsafe {
+        let font = Hint::font(look, scale);
+        let old = SelectObject(dc, font.into());
+        let mut size = SIZE::default();
+        let _ = GetTextExtentPoint32W(dc, part, &mut size);
+        SelectObject(dc, old);
+        let _ = DeleteObject(font.into());
+        size
+    };
+    let (i, t) = (measure(Look::Icon, icon), measure(Look::Text, text));
+    let gap = (ICON_GAP_POINTS * scale) as i32;
+    (SIZE { cx: i.cx + gap + t.cx, cy: i.cy.max(t.cy) }, i.cx)
+}
+
 /// Rappel de Windows : une panique ne le traverse pas (rattrapée et notée au
 /// journal, `ffi_guard!` du cœur), le corps est `hint_proc_body`.
 unsafe extern "system" fn hint_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -258,6 +292,25 @@ unsafe fn hint_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                     .with(|h| h.borrow().iter().find(|(k, _, _)| *k == hwnd.0 as isize).map(|(_, t, l)| (t.clone(), *l)))
                     .unwrap_or((Vec::new(), Look::Text));
                 let owner = GetWindow(hwnd, GW_OWNER).unwrap_or(hwnd);
+                if look == Look::IconText {
+                    // L'icône dans la police des symboles, puis le texte, centrés ensemble.
+                    let scale = scale_of(owner);
+                    let (all, icon_w) = icon_text_size(dc, &text, scale);
+                    let x0 = r.left + (r.right - r.left - all.cx) / 2;
+                    let split = text.len().min(1);
+                    SetBkMode(dc, TRANSPARENT);
+                    SetTextColor(dc, COLORREF(0x00ffffff));
+                    for (look, part, left) in [(Look::Icon, &text[..split], x0), (Look::Text, &text[split..], x0 + icon_w + (ICON_GAP_POINTS * scale) as i32)] {
+                        let font = Hint::font(look, scale);
+                        let old = SelectObject(dc, font.into());
+                        let mut rp = RECT { left, ..r };
+                        DrawTextW(dc, &mut part.to_vec(), &mut rp, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                        SelectObject(dc, old);
+                        let _ = DeleteObject(font.into());
+                    }
+                    let _ = EndPaint(hwnd, &ps);
+                    return LRESULT(0);
+                }
                 let font = Hint::font(look, scale_of(owner));
                 let old = SelectObject(dc, font.into());
                 SetBkMode(dc, TRANSPARENT);
