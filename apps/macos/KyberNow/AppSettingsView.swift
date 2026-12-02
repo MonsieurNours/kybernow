@@ -397,12 +397,21 @@ private struct AccountsCard: View {
                     .frame(height: 36)
                     .background(Theme.bar, in: RoundedRectangle(cornerRadius: 9))
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.line2))
-                    .onSubmit { continueWithOther() }
+                    .onSubmit { relay.submit { start($0.relay) } }
                 Text(AccountText.relayHelp).font(Theme.sans(12)).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                if let failure = relay.failure {
-                    Text(failure).font(Theme.sans(12)).foregroundStyle(Theme.warnText)
-                        .fixedSize(horizontal: false, vertical: true)
+                // Vérifié pendant la frappe : « Vérification… », puis le texte du cœur.
+                if let line = relay.line {
+                    HStack(spacing: 8) {
+                        if relay.check == .checking { ProgressView().controlSize(.small) }
+                        Text(verbatim: line).font(Theme.sans(12, .semibold))
+                            .foregroundStyle(relay.isWarning ? Theme.warnText : relay.canContinue ? Theme.text2 : Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let help = relay.help {
+                        Text(verbatim: help).font(Theme.sans(12)).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 HStack(spacing: 10) {
                     Button(AccountText.continueLabel) { continueWithOther() }
@@ -410,7 +419,7 @@ private struct AccountsCard: View {
                         .disabled(!relay.canContinue)
                     Button(StationText.cancel) {
                         other = false
-                        relay.changed()
+                        relay.reset()
                     }
                     .buttonStyle(GhostButton(height: 34))
                 }
@@ -429,15 +438,16 @@ private struct AccountsCard: View {
         }
     }
 
+    /// « Continuer » : seulement pour un relais joint qui a les comptes (sa forme normale).
     private func continueWithOther() {
-        guard relay.canContinue, let address = relay.validate() else { return }
-        start(address)
+        guard let probe = relay.probe else { return }
+        start(probe.relay)
     }
 
     private func start(_ address: String) {
         adding = false
         other = false
-        relay.text = ""
+        relay.reset()
         accounts.signIn(relay: address)
     }
 }

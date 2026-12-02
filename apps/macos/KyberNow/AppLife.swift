@@ -403,7 +403,28 @@ extension AppModel {
             Dock.comeForward()
             checkForUpdates()
         case .quit: NSApp.terminate(nil)
+        case let .switchAccount(key):
+            // La fenêtre devant : la page du relais s'y pose.
+            guard let account = accounts.account(key) else { return }
+            showWindow()
+            accounts.switchAccount(account)
+        case let .manageAccount(key):
+            if let url = accounts.account(key).flatMap({ URL(string: $0.console) }) { NSWorkspace.shared.open(url) }
+        case let .signOutAccount(key):
+            if let account = accounts.account(key) { confirmSignOut(account) }
         }
+    }
+
+    /// « Se déconnecter » d'un compte, du menu de l'icône ou du bouton du
+    /// compte de l'accueil : la confirmation des réglages de l'app, en alerte.
+    private func confirmSignOut(_ account: KyberAccount) {
+        let alert = NSAlert()
+        alert.messageText = AccountText.signOutQuestion(account.displayName)
+        alert.addButton(withTitle: AccountText.signOut).hasDestructiveAction = true
+        alert.addButton(withTitle: StationText.cancel)
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn, accounts.account(account.key) != nil else { return }
+        accounts.signOut(account)
     }
 
     /// L'accueil, sur un ordinateur s'il est donné (par-dessus les sessions).

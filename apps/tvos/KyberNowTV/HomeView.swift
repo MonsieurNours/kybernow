@@ -18,7 +18,7 @@ struct HomeView: View {
     @EnvironmentObject private var borrowed: BorrowedStore
     @EnvironmentObject private var pads: GamepadBridge
     @EnvironmentObject private var playstation: PlayStationStore
-    /// Comptes KyberNow : les pastilles d'origine.
+    /// Comptes KyberNow : les pastilles d'origine, le bouton du compte.
     @EnvironmentObject private var accounts: AccountStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -40,6 +40,8 @@ struct HomeView: View {
     @State private var takeBackError: String?
     /// La puce « {pseudo} » ouverte : le choix du compte de la console.
     @State private var choosingAccount = false
+    /// « Se déconnecter » du bouton du compte, à confirmer (comme dans « Comptes »).
+    @State private var signingOut: KyberAccount?
 
     /// La console mise en avant.
     private var console: PlayStationConsole? {
@@ -120,6 +122,14 @@ struct HomeView: View {
                 }
             }
             Button(StationText.cancel, role: .cancel) {}
+        }
+        .confirmationDialog(AccountText.signOutQuestion(signingOut?.displayName ?? ""),
+                            isPresented: Binding(get: { signingOut != nil }, set: { if !$0 { signingOut = nil } }), titleVisibility: .visible) {
+            Button(AccountText.signOut, role: .destructive) {
+                if let a = signingOut { accounts.signOut(a) }
+                signingOut = nil
+            }
+            Button(StationText.cancel, role: .cancel) { signingOut = nil }
         }
         .confirmationDialog(removing.map { LendText.removeQuestion($0.hostName) } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible) {
@@ -250,7 +260,8 @@ struct HomeView: View {
             Wordmark(size: 28)
             Spacer(minLength: 0)
             padsLine
-            // Sans compte : « Connecter un compte » (le code et son QR code).
+            // Sans compte : « Connecter un compte » (le code et son QR code) ;
+            // avec un compte : son nom et son menu (docs/link-ui.md, « Bouton du compte »).
             if accounts.accounts.isEmpty {
                 Button { app.showAccountCode(from: .home) } label: {
                     HStack(spacing: 12) {
@@ -263,6 +274,8 @@ struct HomeView: View {
                 .buttonStyle(GlassButton(radius: 30))
                 .fixedSize()
                 .focused($focus, equals: .accountTop)
+            } else {
+                accountMenu
             }
             Button { app.screen = .appSettings } label: {
                 HStack(spacing: 12) {
@@ -278,6 +291,46 @@ struct HomeView: View {
         .frame(width: 1920 - 192, height: 60)
         // Monter depuis n'importe où atteint la barre.
         .focusSection()
+    }
+
+    /// Le bouton du compte : le nom du compte, et son menu (« Changer de
+    /// compte » : déconnecté sans confirmation, puis le code sur le même
+    /// relais ; « Gérer le compte » : le QR code de sa page, dans « Comptes » ;
+    /// « Se déconnecter », confirmé) ; une rubrique par compte avec plusieurs comptes.
+    private var accountMenu: some View {
+        let names = AccountText.names(accounts.accounts)
+        return Menu {
+            if accounts.accounts.count == 1, let a = accounts.accounts.first {
+                accountActions(a)
+            } else {
+                ForEach(accounts.accounts) { a in
+                    Section(a.displayName) { accountActions(a) }
+                }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Icon("user", size: 28).foregroundStyle(Theme.accent)
+                Text(verbatim: AccountText.buttonName(accounts.accounts)).font(Theme.sans(22, .medium)).lineLimit(1)
+            }
+            .padding(.leading, 20).padding(.trailing, 24)
+            .frame(height: 60)
+        }
+        .menuStyle(.button)
+        .buttonStyle(GlassButton(radius: 30))
+        .fixedSize()
+        .focused($focus, equals: .accountTop)
+        .accessibilityLabel(Text(AccountText.menuAccount(names)))
+    }
+
+    @ViewBuilder private func accountActions(_ a: KyberAccount) -> some View {
+        Button(AccountText.switchAccount) {
+            // Pas de confirmation : l'action dit déjà ce qu'elle fait ; puis le code sur le même relais.
+            let relay = a.relay
+            accounts.signOut(a)
+            app.showAccountCode(relay: relay, from: .home)
+        }
+        Button(AccountText.manage) { app.showAccounts(from: .home, managing: a.key) }
+        Button(AccountText.signOut, role: .destructive) { signingOut = a }
     }
 
     // MARK: L'ordinateur choisi

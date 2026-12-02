@@ -140,7 +140,7 @@ struct AppSettingsView: View {
     private var accountsRow: some View {
         let names = accounts.accounts.map(\.displayName)
         let note = names.isEmpty ? AccountText.none : names.joined(separator: ", ")
-        return Button { app.screen = .accounts } label: {
+        return Button { app.showAccounts() } label: {
             HStack(spacing: 24) {
                 label(AccountText.section, note)
                 Icon("arrow-right", size: 22, bold: true).foregroundStyle(Theme.faint)

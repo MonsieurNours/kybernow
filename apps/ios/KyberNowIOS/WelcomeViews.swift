@@ -223,11 +223,18 @@ struct WelcomeCover: View {
 
 // MARK: - Le bouton du compte
 
-/// En haut de l'accueil, à côté de « Réglages de l'app », sans compte :
-/// iPad en pleine largeur, la pilule ; iPhone, l'icône seule (libellé pour l'accessibilité).
+/// En haut de l'accueil, à côté de « Réglages de l'app » (docs/link-ui.md,
+/// « Bouton du compte ») : sans compte, « Connecter un compte » ; avec un
+/// compte, son nom et un menu (« Changer de compte », « Gérer le compte »,
+/// « Se déconnecter », confirmé ; une rubrique par compte avec plusieurs
+/// comptes). iPad en pleine largeur, la pilule ; iPhone, l'icône seule (le
+/// libellé, ou le nom du compte, pour l'accessibilité).
 struct AccountTopButton: View {
     @ObservedObject var accounts: AccountStore
     let wide: Bool
+    /// « Se déconnecter », à confirmer (comme dans les réglages de l'app).
+    @State private var signingOut: KyberAccount?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         if accounts.accounts.isEmpty {
@@ -249,6 +256,64 @@ struct AccountTopButton: View {
                 .disabled(accounts.signingIn)
                 .accessibilityLabel(Text(WelcomeText.connect))
             }
+        } else {
+            accountMenu
+                .disabled(accounts.signingIn)
+                .accessibilityLabel(Text(AccountText.menuAccount(AccountText.names(accounts.accounts))))
+                .confirmationDialog(AccountText.signOutQuestion(signingOut?.displayName ?? ""),
+                                    isPresented: Binding(get: { signingOut != nil }, set: { if !$0 { signingOut = nil } }), titleVisibility: .visible) {
+                    Button(AccountText.signOut, role: .destructive) {
+                        if let a = signingOut { accounts.signOut(a) }
+                        signingOut = nil
+                    }
+                    Button(StationText.cancel, role: .cancel) { signingOut = nil }
+                }
+        }
+    }
+
+    /// Le nom du compte (iPad) ou l'icône seule (iPhone), et le menu.
+    @ViewBuilder private var accountMenu: some View {
+        if wide {
+            Menu { menuContent } label: {
+                HStack(spacing: 10) {
+                    if accounts.signingIn { HomeSpinner(size: 18) } else { Icon("user", size: 18) }
+                    Text(verbatim: AccountText.buttonName(accounts.accounts)).lineLimit(1)
+                }
+            }
+            .menuStyle(.button)
+            .buttonStyle(HomePillStyle())
+            .fixedSize()
+        } else {
+            Menu { menuContent } label: {
+                if accounts.signingIn { HomeSpinner(size: 18) } else { Icon("user", size: 20) }
+            }
+            .menuStyle(.button)
+            .buttonStyle(HomeCircleStyle())
+        }
+    }
+
+    /// Les trois actions ; avec plusieurs comptes, une rubrique par compte (son nom).
+    @ViewBuilder private var menuContent: some View {
+        if accounts.accounts.count == 1, let a = accounts.accounts.first {
+            actions(a)
+        } else {
+            ForEach(accounts.accounts) { a in
+                Section(a.displayName) { actions(a) }
+            }
+        }
+    }
+
+    @ViewBuilder private func actions(_ a: KyberAccount) -> some View {
+        Button { accounts.switchAccount(a) } label: {
+            Label { Text(AccountText.switchAccount) } icon: { Image(systemName: "person.2") }
+        }
+        Button {
+            if let url = URL(string: a.console) { openURL(url) }
+        } label: {
+            Label { Text(AccountText.manage) } icon: { Image(systemName: "person.crop.circle") }
+        }
+        Button(role: .destructive) { signingOut = a } label: {
+            Label { Text(AccountText.signOut) } icon: { Image(systemName: "rectangle.portrait.and.arrow.right") }
         }
     }
 }

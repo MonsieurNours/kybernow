@@ -581,16 +581,14 @@ struct AddAccountSheet: View {
                 }
                 if other {
                     relayField
-                    if let failure = relay.failure {
-                        AddHostNotice(kind: .warn, text: failure)
-                    }
+                    relayCheck
                     Button(AccountText.continueLabel) { continueWithOther() }
                         .buttonStyle(PrimaryButton(height: 54, fontSize: 17))
                         .disabled(!relay.canContinue)
                         .opacity(relay.canContinue ? 1 : 0.45)
                     Button(StationText.cancel) {
                         other = false
-                        relay.changed()
+                        relay.reset()
                     }
                     .buttonStyle(GlassButton(height: 48, fontSize: 16))
                     .frame(maxWidth: .infinity)
@@ -629,7 +627,7 @@ struct AddAccountSheet: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.go)
-                .onSubmit { continueWithOther() }
+                .onSubmit { relay.submit { start($0.relay) } }
                 .focused($focused)
                 .font(Theme.mono(wide ? 16 : 15))
                 .foregroundStyle(Theme.text)
@@ -643,9 +641,32 @@ struct AddAccountSheet: View {
         }
     }
 
+    /// Vérifié pendant la frappe (docs/relais-prive-et-sso.md, 1) :
+    /// « Vérification… », puis le texte du cœur ; un refus ou un relais sans
+    /// comptes en avertissement, avec son aide.
+    @ViewBuilder private var relayCheck: some View {
+        if let line = relay.line {
+            if relay.isWarning {
+                AddHostNotice(kind: .warn, text: [line, relay.help].compactMap { $0 }.joined(separator: "\n"))
+            } else {
+                HStack(spacing: 10) {
+                    if relay.check == .checking {
+                        HomeSpinner(size: 13).foregroundStyle(Theme.accentLight).frame(width: 16, height: 16)
+                    } else {
+                        Icon("check-circle", size: 18).foregroundStyle(Theme.ok)
+                    }
+                    Text(verbatim: line).font(Theme.sans(14)).foregroundStyle(Theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// « Continuer » : seulement pour un relais joint qui a les comptes (sa forme normale).
     private func continueWithOther() {
-        guard relay.canContinue, let address = relay.validate() else { return }
-        start(address)
+        guard let probe = relay.probe else { return }
+        start(probe.relay)
     }
 
     /// La fiche se ferme, puis la page du relais s'ouvre (la fenêtre du

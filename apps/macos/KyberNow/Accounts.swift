@@ -108,6 +108,22 @@ enum AccountText {
     static var add: String { String(localized: "Ajouter un compte") }
     static var none: String { String(localized: "Aucun compte.") }
 
+    // Le bouton du compte (accueil) et le menu de l'icône (docs/link-ui.md, « Bouton du compte »)
+    /// Se déconnecter sans confirmation, puis la connexion sur le même relais.
+    static var switchAccount: String { String(localized: "Changer de compte") }
+    /// La ligne du menu de l'icône, et le libellé du bouton pour l'accessibilité (iPhone).
+    static func menuAccount(_ name: String) -> String { String(localized: "Compte : \(name)") }
+    /// Le nom à montrer sur le bouton : celui du compte, ou ceux des comptes.
+    static func names(_ accounts: [KyberAccount]) -> String {
+        ListFormatter.localizedString(byJoining: accounts.map(\.displayName))
+    }
+    /// Sur le bouton : les noms, coupés s'ils sont trop longs (le menu et
+    /// l'accessibilité les disent en entier).
+    static func buttonName(_ accounts: [KyberAccount]) -> String {
+        let all = names(accounts)
+        return all.count > 32 ? String(all.prefix(31)) + "…" : all
+    }
+
     /// Le texte d'un refus : celui du cœur, en phrase.
     static func text(_ error: Error) -> String {
         let text = (error as? AccountError)?.message ?? error.localizedDescription
@@ -719,11 +735,13 @@ final class AccountStore: ObservableObject {
     /// fenêtre du système (passkeys et session du navigateur gardées) ; son
     /// retour échangé contre le compte (« Connexion au compte… »). « Annuler »
     /// dans la page, fenêtre fermée : rien. `relay` vide : share.kybernow.app.
-    func signIn(relay: String = "") {
+    /// `switching` : « Changer de compte » (le relais ne reprend pas en
+    /// silence la personne encore connectée dans le navigateur).
+    func signIn(relay: String = "", switching: Bool = false) {
         guard !hosts.demo, !signingIn, web == nil else { return }
         let request: AccountSignIn
         do {
-            request = try Accounts.signIn(relay: relay, device: Self.deviceName)
+            request = try Accounts.signIn(relay: relay, device: Self.deviceName, switching: switching)
         } catch {
             onNotice?(AccountText.text(error))
             return
@@ -736,6 +754,20 @@ final class AccountStore: ObservableObject {
             guard let callback else { return }
             self.finish(request, callback: callback)
         }
+    }
+
+    /// Une connexion est en cours (fenêtre du système ouverte, ou retour en échange).
+    var signInBusy: Bool { signingIn || web != nil }
+
+    /// « Changer de compte » (docs/link-ui.md, « Bouton du compte ») : se
+    /// déconnecte du compte sans la confirmation de « Se déconnecter »
+    /// (l'action dit déjà ce qu'elle fait), puis ouvre tout de suite la
+    /// connexion sur le même relais, sans reprise silencieuse.
+    func switchAccount(_ account: KyberAccount) {
+        guard !hosts.demo, !signInBusy else { return }
+        let relay = account.relay
+        signOut(account)
+        signIn(relay: relay, switching: true)
     }
 
     private func finish(_ request: AccountSignIn, callback: URL) {
@@ -924,28 +956,115 @@ final class AccountWebSignIn: NSObject, ASWebAuthenticationPresentationContextPr
 // MARK: - Un autre relais
 
 /// « Ajouter un compte » : le relais d'abord. `share.kybernow.app` proposé ;
-/// « Un autre relais… » ouvre un champ, lu par le cœur avant de continuer
-/// (« Adresse du relais illisible. »).
+/// « Un autre relais… » ouvre un champ **vérifié pendant la frappe**
+/// (docs/relais-prive-et-sso.md, 1) : 450 ms après la dernière touche, le
+/// cœur joint le relais (`Accounts.probe`, hors du fil principal) ; sous le
+/// champ, « Vérification… », puis le texte du cœur. « Continuer » n'est actif
+/// que pour un relais joint qui a les comptes ; seule la dernière adresse
+/// tapée compte (une réponse d'avant est ignorée).
 @MainActor
 final class AccountRelayModel: ObservableObject {
-    @Published var text = ""
-    /// Le refus, sous le champ.
-    @Published private(set) var failure: String?
-
-    var canContinue: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
-    func changed() {
-        failure = nil
+    /// Ce que dit la vérification, sous le champ.
+    enum Check: Equatable {
+        /// Rien de tapé.
+        case idle
+        /// « Vérification… ».
+        case checking
+        /// Le relais joint : `status`, et `help` pour un relais sans comptes.
+        case reached(RelayProbe)
+        /// Le refus du cœur (« Le relais ne répond pas. », « Ce n'est pas un
+        /// relais KyberNow. », « Adresse du relais illisible. »).
+        case refused(String)
     }
 
-    /// La forme normale du relais tapé, ou nil (le refus est sous le champ).
-    func validate() -> String? {
-        do {
-            return try Accounts.normalizeRelay(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        } catch {
-            failure = AccountText.text(error)
-            return nil
+    @Published var text = ""
+    @Published private(set) var check: Check = .idle
+    /// La vérification en cours (attente des 450 ms comprise).
+    private var task: Task<Void, Never>?
+    /// Chaque frappe en change : une réponse d'une adresse d'avant est ignorée.
+    private var generation = 0
+    /// Entrée tapée pendant la vérification : la suite, dès le relais joint avec les comptes.
+    private var onReady: ((RelayProbe) -> Void)?
+
+    /// Le relais joint, avec les comptes : la connexion peut suivre.
+    var probe: RelayProbe? {
+        if case let .reached(p) = check, p.accounts { return p }
+        return nil
+    }
+
+    var canContinue: Bool { probe != nil }
+
+    /// Le texte sous le champ : « Vérification… », l'état du relais, ou le refus ; nil sans rien de tapé.
+    var line: String? {
+        switch check {
+        case .idle: return nil
+        case .checking: return Accounts.probeCheckingText
+        case let .reached(p): return p.status
+        case let .refused(text): return text
         }
+    }
+
+    /// L'aide d'un relais joint sans comptes (« Ce relais n'a pas de comptes KyberNow. … »).
+    var help: String? {
+        if case let .reached(p) = check { return p.help }
+        return nil
+    }
+
+    /// Un refus, ou un relais sans comptes : le texte se montre en avertissement.
+    var isWarning: Bool {
+        switch check {
+        case .refused: return true
+        case let .reached(p): return !p.accounts
+        default: return false
+        }
+    }
+
+    /// À chaque frappe : « Vérification… », puis le relais joint 450 ms après la dernière touche.
+    func changed() {
+        task?.cancel()
+        generation += 1
+        onReady = nil
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else {
+            check = .idle
+            return
+        }
+        check = .checking
+        let current = generation
+        task = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            let result: Check
+            do {
+                result = .reached(try await Accounts.probe(typed))
+            } catch {
+                result = .refused(AccountText.text(error))
+            }
+            guard let self, !Task.isCancelled, self.generation == current else { return }
+            self.check = result
+            let ready = self.onReady
+            self.onReady = nil
+            if let ready, let probe = self.probe { ready(probe) }
+        }
+    }
+
+    /// Entrée dans le champ : la suite tout de suite si le relais est joint
+    /// avec les comptes, ou dès la fin de la vérification en cours.
+    func submit(_ go: @escaping (RelayProbe) -> Void) {
+        if let probe {
+            go(probe)
+        } else if check == .checking {
+            onReady = go
+        }
+    }
+
+    /// « Annuler », ou le relais choisi : le champ vidé, la vérification arrêtée.
+    func reset() {
+        task?.cancel()
+        generation += 1
+        onReady = nil
+        text = ""
+        check = .idle
     }
 }
 

@@ -309,7 +309,7 @@ struct HomeScreen: View {
                         .accessibilityLabel(Text(ShareText.join))
                 }
             }
-            // Sans compte : « Connecter un compte » (iPhone : l'icône seule ; WelcomeViews.swift).
+            // Le bouton du compte : « Connecter un compte », ou le nom du compte et son menu (iPhone : l'icône seule ; WelcomeViews.swift).
             AccountTopButton(accounts: app.accounts, wide: labels >= 1)
             if labels >= 2 {
                 Button { app.sheet = .appSettings } label: {

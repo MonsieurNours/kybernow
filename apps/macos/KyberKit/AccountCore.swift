@@ -38,6 +38,8 @@ public enum AccountFailure: Int32, Sendable, Equatable {
     case badRelay = 78
     case unreachable = 79
     case other = 80
+    /// L'adresse répond, mais ce n'est pas un relais KyberNow (`Accounts.probe`).
+    case notRelay = 81
 }
 
 /// Un refus, avec le texte du cœur à montrer tel quel.
@@ -207,6 +209,36 @@ public struct AccountSignIn: Sendable, Equatable {
     let json: String
 }
 
+/// Ce que dit un relais joint (« Un autre relais… » vérifié pendant la frappe,
+/// docs/relais-prive-et-sso.md, 1) : `status` et `help` sont les textes du
+/// cœur, à montrer tels quels sous le champ.
+public struct RelayProbe: Sendable, Equatable {
+    /// La forme normale de l'adresse : celle avec laquelle continuer.
+    public let relay: String
+    public let version: String
+    /// Les comptes KyberNow : « Continuer » est actif.
+    public let accounts: Bool
+    /// Appareils approuvés (relais privé).
+    public let approval: Bool
+    /// Les fournisseurs d'identité du relais (SSO), par leur nom.
+    public let sso: [String]
+    /// « Relais joint · version {v} · comptes activés » / « … · sans comptes ».
+    public let status: String
+    /// L'aide d'un relais sans comptes ; nil avec les comptes.
+    public let help: String?
+
+    init?(json text: String) {
+        guard let j = AccountJSON.object(text), let relay = j["relay"] as? String, !relay.isEmpty else { return nil }
+        self.relay = relay
+        version = j["version"] as? String ?? ""
+        accounts = j["accounts"] as? Bool ?? false
+        approval = j["approval"] as? Bool ?? false
+        sso = j["sso"] as? [String] ?? []
+        status = j["status"] as? String ?? ""
+        help = (j["help"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
+
 /// Un ordinateur appairé, pour un ordinateur une fois à l'accueil : son
 /// identifiant chez l'app, l'empreinte d'Admin épinglée, et son identifiant
 /// de Station chez son relais (`info.relay.id`) s'il est connu.
@@ -238,6 +270,16 @@ public enum Accounts {
         return text
     }
 
+    /// « Vérification… », sous le champ pendant `probe`.
+    public static var probeCheckingText: String { Core.take(kn_account_probe_checking_text()) ?? "" }
+
+    /// « Un autre relais… » vérifié : le relais joint et ce qu'il dit
+    /// (`GET /v1/health`). Refus : `badRelay`, `unreachable`, `notRelay`, avec
+    /// leur texte. Bloquant 8 s au plus : hors du fil principal.
+    public static func probe(_ relay: String) async throws -> RelayProbe {
+        try await blocking { out, error in kn_account_probe(relay, out, error) } read: { RelayProbe(json: $0) }
+    }
+
     /// Vrai pour un retour de la fenêtre du système (`kybernow://compte…`) :
     /// ce n'est ni un ordinateur, ni un partage, ni une invitation.
     public static func isCallback(_ url: String) -> Bool {
@@ -248,11 +290,13 @@ public enum Accounts {
 
     /// « Se connecter à un compte KyberNow » : la page de connexion du relais
     /// pour cet appareil (`device` : « iPad de Léa », montré sur la page et
-    /// dans « Appareils connectés »). Pas d'appel réseau.
-    public static func signIn(relay: String, device: String) throws -> AccountSignIn {
+    /// dans « Appareils connectés »). `switching` : « Changer de compte », le
+    /// relais ne reprend pas en silence la personne encore connectée dans le
+    /// navigateur (`changer=1`). Pas d'appel réseau.
+    public static func signIn(relay: String, device: String, switching: Bool = false) throws -> AccountSignIn {
         var out: UnsafeMutablePointer<CChar>?
         var error: UnsafeMutablePointer<CChar>?
-        let status = kn_account_sign_in(relay, device, &out, &error)
+        let status = switching ? kn_account_sign_in_switching(relay, device, &out, &error) : kn_account_sign_in(relay, device, &out, &error)
         let message = Core.take(error) ?? ""
         let text = Core.take(out)
         guard status == KN_OK, let text, let j = AccountJSON.object(text),

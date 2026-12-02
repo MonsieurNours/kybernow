@@ -5,8 +5,10 @@
 // les mesures en direct, Plein écran, Souris, Statistiques, Enregistrer la
 // session (Station qui enregistre), Se déconnecter ;
 // puis chaque ordinateur, dans l'ordre de l'accueil, avec son sous-menu (ceux
-// en session cochés : Afficher, Garder le son, Se déconnecter) ; puis la
-// fenêtre, l'ajout, les réglages de l'app, les mises à jour, Quitter.
+// en session cochés : Afficher, Garder le son, Se déconnecter) ; puis, avec un
+// compte KyberNow, « Compte : {nom} » (Changer de compte, Gérer le compte, Se
+// déconnecter), la fenêtre, l'ajout, les réglages de l'app, les mises à jour,
+// Quitter.
 //
 // `NSStatusItem` et `NSMenu` plutôt que `MenuBarExtra` : le menu est
 // reconstruit à chaque ouverture (les ordinateurs sont sondés tout de suite),
@@ -25,6 +27,8 @@ enum MenuAction: Equatable {
     case mouse(UUID, MouseChoice), hdr(UUID)
     case connect(UUID), wake(UUID), retry(UUID), profile(UUID, Profile), settings(UUID), admin(UUID), restart(UUID), update(UUID)
     case open, add, join, appSettings, checkForUpdates, quit
+    /// Un compte KyberNow (`KyberAccount.key`) : « Changer de compte », « Gérer le compte », « Se déconnecter ».
+    case switchAccount(String), manageAccount(String), signOutAccount(String)
 }
 
 /// Point d'état devant un ordinateur (couleurs d'état de brand/v2, `kybernow.css`).
@@ -138,6 +142,10 @@ enum MenuContent {
             out.append(computer(host, store: store, sessions: app.sessions))
         }
         if !hosts.isEmpty { out.append(.line) }
+        // Avec un compte : « Compte : {nom} » et ses trois actions, une ligne par compte.
+        for account in app.accounts.accounts {
+            out.append(MenuEntry(title: AccountText.menuAccount(account.displayName), children: accountActions(account)))
+        }
         out.append(MenuEntry(title: String(localized: "Ouvrir KyberNow Link"), action: .open))
         // L'accueil n'est plus la fenêtre d'une session : l'ajout et les réglages passent par-dessus les sessions.
         out.append(MenuEntry(title: LinkText.addTitle + "…", action: .add))
@@ -147,6 +155,27 @@ enum MenuContent {
         out.append(MenuEntry(title: String(localized: "Rechercher des mises à jour…"), action: .checkForUpdates))
         out.append(.line)
         out.append(MenuEntry(title: String(localized: "Quitter KyberNow Link"), action: .quit, key: "q"))
+        return out
+    }
+
+    /// Les trois actions d'un compte, mêmes dans le menu de l'icône et sous le
+    /// bouton du compte de l'accueil (docs/link-ui.md, « Bouton du compte »).
+    static func accountActions(_ account: KyberAccount) -> [MenuEntry] {
+        [MenuEntry(title: AccountText.switchAccount, action: .switchAccount(account.key)),
+         MenuEntry(title: AccountText.manage, action: .manageAccount(account.key)),
+         MenuEntry(title: AccountText.signOut, action: .signOutAccount(account.key))]
+    }
+
+    /// Le menu du bouton du compte de l'accueil : les trois actions ; avec
+    /// plusieurs comptes, une rubrique par compte (son nom, puis ses actions).
+    static func accountMenu(_ accounts: [KyberAccount]) -> [MenuEntry] {
+        guard accounts.count > 1 else { return accounts.first.map(accountActions) ?? [] }
+        var out: [MenuEntry] = []
+        for (i, account) in accounts.enumerated() {
+            if i > 0 { out.append(.line) }
+            out.append(MenuEntry(title: account.displayName, enabled: false))
+            out += accountActions(account)
+        }
         return out
     }
 
@@ -428,6 +457,54 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func run(_ sender: NSMenuItem) {
         guard let action = (sender.representedObject as? ActionBox)?.action else { return }
+        app.perform(action)
+    }
+}
+
+/// Un menu de `MenuEntry` ouvert sous un bouton de la fenêtre (le bouton du
+/// compte de l'accueil) : mêmes lignes et mêmes actions (`AppModel.perform`)
+/// que le menu de l'icône. Un menu SwiftUI ne garde pas l'allure des boutons
+/// de la barre de titre sur Mac.
+@MainActor
+final class MenuPopup: NSObject {
+    private let app: AppModel
+
+    init(app: AppModel) {
+        self.app = app
+        super.init()
+    }
+
+    /// Le menu, sous `view`, aligné sur son bord gauche.
+    func popUp(_ entries: [MenuEntry], below view: NSView) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for e in entries { menu.addItem(item(e)) }
+        let y = view.isFlipped ? view.bounds.height + 4 : -4
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: y), in: view)
+    }
+
+    private func item(_ e: MenuEntry) -> NSMenuItem {
+        if e.separator { return .separator() }
+        let it = NSMenuItem(title: e.title, action: nil, keyEquivalent: "")
+        it.isEnabled = e.enabled
+        it.state = e.checked ? .on : .off
+        it.toolTip = e.help
+        if let action = e.action {
+            it.target = self
+            it.action = #selector(run(_:))
+            it.representedObject = MenuBarController.ActionBox(action)
+        }
+        if let children = e.children {
+            let sub = NSMenu(title: e.title)
+            sub.autoenablesItems = false
+            for c in children { sub.addItem(item(c)) }
+            it.submenu = sub
+        }
+        return it
+    }
+
+    @objc private func run(_ sender: NSMenuItem) {
+        guard let action = (sender.representedObject as? MenuBarController.ActionBox)?.action else { return }
         app.perform(action)
     }
 }

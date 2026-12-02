@@ -89,6 +89,12 @@ final class AppModel: ObservableObject {
     let welcome: WelcomeStore
     /// Écran où revient l'écran du code (accueil ou comptes).
     var accountReturn: Screen = .home
+    /// Écran où revient « Comptes » (réglages de l'app, ou l'accueil pour
+    /// « Gérer le compte » du bouton du compte).
+    var accountsReturn: Screen = .appSettings
+    /// « Gérer le compte » depuis l'accueil : le QR code de ce compte
+    /// (`KyberAccount.key`), ouvert à l'arrivée dans « Comptes ».
+    var accountsManaging: String?
     /// Les consoles PlayStation et les comptes PlayStation Network (magasin
     /// commun avec le Mac, apps/macos/KyberNow/PlayStation.swift).
     let playstation: PlayStationStore
@@ -332,6 +338,14 @@ final class AppModel: ObservableObject {
     func showAccountCode(relay: String = "", from: Screen) {
         accountReturn = from
         screen = .accountCode(relay)
+    }
+
+    /// Réglages de l'app › « Comptes » ; `managing` : le QR code de la page
+    /// de ce compte, déjà ouvert (« Gérer le compte » du bouton du compte).
+    func showAccounts(from: Screen = .appSettings, managing: String? = nil) {
+        accountsReturn = from
+        accountsManaging = managing
+        screen = .accounts
     }
 
     func showGamepads(from: Screen) {

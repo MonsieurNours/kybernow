@@ -171,10 +171,11 @@ struct AccountCodeView: View {
 
 // MARK: - Un autre relais
 
-/// « Un autre relais » : l'adresse du relais du compte, lue par le cœur avant
-/// de continuer ; « Continuer » ouvre le code sur ce relais (ses refus, « Ce
-/// relais n'a pas de comptes KyberNow. », « Le relais ne répond pas. »,
-/// s'y disent avec « Nouveau code »).
+/// « Un autre relais » : l'adresse du relais du compte, vérifiée pendant la
+/// frappe (docs/relais-prive-et-sso.md, 1 : « Vérification… », puis le texte
+/// du cœur) ; « Continuer », actif seulement pour un relais joint qui a les
+/// comptes, ouvre le code sur ce relais : le code ne s'affiche qu'après la
+/// même vérification que partout.
 struct AccountRelayView: View {
     @EnvironmentObject private var app: AppModel
     @StateObject private var relay = AccountRelayModel()
@@ -207,16 +208,32 @@ struct AccountRelayView: View {
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                         .focused($focus, equals: .field)
-                        .onSubmit { go() }
+                        .onSubmit { relay.submit { [app] in app.screen = .accountCode($0.relay) } }
                         .frame(width: 900)
                     Text(AccountText.relayHelp).font(Theme.sans(21)).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let failure = relay.failure {
-                    HStack(spacing: 12) {
-                        Icon("warning", size: 26).foregroundStyle(Theme.warn)
-                        Text(failure).font(Theme.sans(22)).foregroundStyle(Theme.warnText)
+                // Vérifié pendant la frappe : « Vérification… », puis le texte du cœur.
+                if let line = relay.line {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 12) {
+                            if relay.check == .checking {
+                                ProgressView()
+                            } else if relay.isWarning {
+                                Icon("warning", size: 26).foregroundStyle(Theme.warn)
+                            } else {
+                                Icon("check-circle", size: 26).foregroundStyle(Theme.ok)
+                            }
+                            Text(verbatim: line).font(Theme.sans(22))
+                                .foregroundStyle(relay.isWarning ? Theme.warnText : Theme.text2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let help = relay.help {
+                            Text(verbatim: help).font(Theme.sans(21)).foregroundStyle(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .accessibilityElement(children: .combine)
                 }
                 HStack(spacing: 20) {
                     Button(AccountText.continueLabel) { go() }
@@ -240,9 +257,10 @@ struct AccountRelayView: View {
         .onChange(of: relay.text) { _, _ in relay.changed() }
     }
 
+    /// « Continuer » : seulement pour un relais joint qui a les comptes (sa forme normale).
     private func go() {
-        guard relay.canContinue, let address = relay.validate() else { return }
-        app.screen = .accountCode(address)
+        guard let probe = relay.probe else { return }
+        app.screen = .accountCode(probe.relay)
     }
 
     /// Le code sur share.kybernow.app.
@@ -271,7 +289,7 @@ struct AccountsView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             AmbientBackground()
-            Button { app.screen = .appSettings } label: {
+            Button { app.screen = app.accountsReturn } label: {
                 HStack(spacing: 10) {
                     Icon("arrow-left", size: 26, bold: true)
                     Text("Retour").font(Theme.sans(22, .medium))
@@ -321,7 +339,17 @@ struct AccountsView: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
         .defaultFocus($focus, accounts.accounts.isEmpty ? .add : .manage(accounts.accounts[0].key))
-        .onExitCommand { app.screen = .appSettings }
+        .onExitCommand { app.screen = app.accountsReturn }
+        .onAppear {
+            // « Gérer le compte » du bouton du compte de l'accueil : son QR code, tout de suite.
+            if let key = app.accountsManaging {
+                app.accountsManaging = nil
+                if accounts.account(key) != nil {
+                    managing = key
+                    focus = .manage(key)
+                }
+            }
+        }
         .animation(Theme.join, value: managing)
         .confirmationDialog(AccountText.signOutQuestion(signingOut?.displayName ?? ""),
                             isPresented: Binding(get: { signingOut != nil }, set: { if !$0 { signingOut = nil } }), titleVisibility: .visible) {

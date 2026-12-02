@@ -301,9 +301,16 @@ private struct InfoCard<Action: View>: View {
 
 // MARK: - Le bouton du compte
 
-/// En haut de l'accueil, à côté de « Réglages de l'app », sans compte.
+/// En haut de l'accueil, à côté de « Réglages de l'app » (docs/link-ui.md,
+/// « Bouton du compte ») : sans compte, « Connecter un compte » ; avec un
+/// compte, son nom, et un menu (« Changer de compte », « Gérer le compte »,
+/// « Se déconnecter » ; une rubrique par compte avec plusieurs comptes), le
+/// même que la ligne « Compte : {nom} » du menu de l'icône.
 struct AccountHeaderButton: View {
     @ObservedObject var accounts: AccountStore
+    /// Le bouton, sous lequel le menu s'ouvre.
+    @State private var anchor: NSView?
+    @State private var popup = MenuPopup(app: AppModel.shared)
 
     var body: some View {
         if accounts.accounts.isEmpty {
@@ -316,8 +323,37 @@ struct AccountHeaderButton: View {
             .buttonStyle(PrimaryButton(height: 32, lit: accounts.signingIn))
             .fixedSize()
             .disabled(accounts.signingIn)
+        } else {
+            let names = AccountText.names(accounts.accounts)
+            Button {
+                if let anchor { popup.popUp(MenuContent.accountMenu(accounts.accounts), below: anchor) }
+            } label: {
+                HStack(spacing: 8) {
+                    if accounts.signingIn { ProgressView().controlSize(.small) } else { Icon("user", size: 16) }
+                    Text(verbatim: AccountText.buttonName(accounts.accounts)).lineLimit(1)
+                    Icon("caret-down", size: 11, bold: true).foregroundStyle(Theme.muted)
+                }
+            }
+            .buttonStyle(GhostButton(height: 32))
+            .fixedSize()
+            .background(MenuAnchor(view: $anchor))
+            .disabled(accounts.signingIn)
+            .accessibilityLabel(Text(AccountText.menuAccount(names)))
         }
     }
+}
+
+/// La vue AppKit sous le bouton du compte : le point d'ancrage de son menu.
+private struct MenuAnchor: NSViewRepresentable {
+    @Binding var view: NSView?
+
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async { view = v }
+        return v
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 // MARK: - La carte du compte

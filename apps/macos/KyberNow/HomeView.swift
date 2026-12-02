@@ -180,7 +180,7 @@ private struct HomeContent: View {
                 }
                 .buttonStyle(SignalButton(height: 32))
             }
-            // Sans compte : « Connecter un compte » (WelcomeViews.swift).
+            // Le bouton du compte : « Connecter un compte », ou le nom du compte et son menu (WelcomeViews.swift).
             AccountHeaderButton(accounts: app.accounts)
             SettingsLink {
                 HStack(spacing: 8) { Icon("gear-six", size: 16); Text("Réglages de l'app").lineLimit(1) }
