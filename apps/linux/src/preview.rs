@@ -2202,6 +2202,43 @@ fn full_shots(en: bool, layout: Layout, cv: &mut Canvas, video: &Pixmap, dir: &P
     shot(app, cv, None, dir, &name("98b-tout-emprunt-retirer"));
     app.confirm = None;
 
+    // Dernier relais (docs/relais-prive-et-sso.md, 5) : « Se connecter à {relais} » partout où « Connecter un compte »
+    // se montre, avec une longue adresse, port compris ; au bureau, « Un autre relais… » à côté.
+    let last = "relais.cabinet-dupont-associes.fr:9443";
+    let mut app = empty(en, layout);
+    app.store.app.welcome.welcome_done();
+    app.store.app.last_relay = last.into();
+    app.go(Screen::Home);
+    shot(&mut app, cv, None, dir, &name("87-tout-dernier-relais-accueil-vide"));
+    app.open_welcome();
+    app.activate(Target::WelcomeNext);
+    if app.sign_in_by_code() {
+        let attempt = app.accounts.flow.attempt;
+        let mut code = kn_code();
+        code.relay = last.into();
+        code.url_label = format!("{last}/tv");
+        app.account_code(attempt, Ok(code));
+    }
+    shot(&mut app, cv, None, dir, &name("87b-tout-dernier-relais-bienvenue"));
+    app.open_settings(true, Screen::Home);
+    app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Accounts).unwrap();
+    app.focus = if desktop { Target::Setting(Setting::AccountAdd) } else { Target::Section(app.section) };
+    shot(&mut app, cv, None, dir, &name("87c-tout-dernier-relais-reglages"));
+    let mut app = one_computer(en, layout);
+    app.store.app.last_relay = last.into();
+    let h = app.store.hosts.remove(0);
+    app.paired(h);
+    app.toast = None;
+    shot(&mut app, cv, None, dir, &name("87d-tout-dernier-relais-apres-appairage"));
+    app.live.insert("a".into(), HostLive { online: Online::Offline, ..Default::default() });
+    if let Some(h) = app.store.host_mut("a") {
+        h.wake.clear();
+    }
+    app.welcome.paired = None;
+    app.go(Screen::Home);
+    app.activate(Target::Retry);
+    shot(&mut app, cv, None, dir, &name("87e-tout-dernier-relais-hors-de-chez-vous"));
+
     // Réglages de l'app › Raccourcis, puis « Voir les raccourcis » : toute la liste de l'app, par-dessus les réglages.
     let mut app = demo(en, layout);
     app.open_settings(true, Screen::Home);

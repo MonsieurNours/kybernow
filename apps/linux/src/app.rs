@@ -1921,6 +1921,9 @@ pub enum Setting {
     AccountManage(u8),
     AccountSignOut(u8),
     AccountAdd,
+    /// Sans compte, avec un dernier relais (au bureau) : « Un autre relais… » sous « Se connecter à {relais} » ; le
+    /// choix du relais.
+    AccountOtherRelay,
     /// « Synchroniser les réglages des ordinateurs » (avec un compte connecté).
     SyncSettings,
     /// « Revoir l'accueil » (Réglages de l'app › Comptes) : l'accueil en trois écrans.
@@ -2458,6 +2461,9 @@ pub enum Target {
     /// champ « Relais », « Continuer », « Annuler ».
     AccountSignIn,
     AccountOtherRelay,
+    /// Dernier relais, sur l'accueil vide au bureau : « Un autre relais… » à côté de « Se connecter à {relais} » (le
+    /// choix du relais).
+    AccountChooseRelay,
     AccountNewCode,
     AccountBack,
     AccountRelayDefault,

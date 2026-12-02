@@ -168,7 +168,7 @@ pub fn draw(app: &App, cv: &mut Canvas, assets: &Assets, f: &mut Frame) {
             cv.text_fit(chips_x + 4.0, by + 84.0 + 44.0, Text::new(Font::Regular, 22.0, FROST_3), phrase, W - chips_x - 200.0);
             // La mise à jour de la Station, sous la rangée (docs/link-ui.md, « Mise à jour des Stations »).
             if paired {
-                super::welcome::paired_banner(cv, f, by + 84.0 + 70.0);
+                super::welcome::paired_banner(app, cv, f, by + 84.0 + 70.0);
             } else if banner {
                 super::offer::banner(app, cv, f, &h.id, by + 84.0 + 70.0);
             }
@@ -192,7 +192,7 @@ pub fn draw(app: &App, cv: &mut Canvas, assets: &Assets, f: &mut Frame) {
                 36.0,
             );
             let by = y0 + 262.0;
-            let bw = widgets::primary(cv, f, Target::AccountSignIn, 96.0, by, crate::welcome::connect_account());
+            let bw = widgets::primary(cv, f, Target::AccountSignIn, 96.0, by, &app.connect_label());
             cv.paragraph(96.0 + bw + 36.0, by + 36.0, Text::new(Font::Regular, 22.0, FROST_3), crate::accounts::sign_in_help(), W - 96.0 - bw - 36.0 - 96.0, 30.0);
             // « ou sans compte » : au-dessus de la rangée, dont les seules cartes sont alors l'ajout et « Rejoindre ».
             if app.new_found().is_empty() && app.store.borrowed.is_empty() && super::consoles::card_count(app, FOUND_MAX) == (0, 0) {

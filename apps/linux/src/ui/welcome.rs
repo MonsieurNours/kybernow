@@ -11,7 +11,7 @@ use super::widgets::{self, eyebrow, legend, primary, ring};
 use super::{launch, title_bar, unit, Frame};
 use crate::app::{App, Layout, Rect, Target};
 use crate::i18n::tr;
-use crate::welcome::{self as w, connect_label, create_label};
+use crate::welcome::{self as w, create_label};
 
 /// Le violet clair des étiquettes sur les cartes du compte (maquettes : #D4CEFF).
 const LILAC: Rgba = Rgba::hex(0xD4CEFF);
@@ -127,7 +127,7 @@ fn devices(cv: &mut Canvas, x: f32, y: f32, u: f32) {
 
 /// Écran 2, au bureau : le titre, le texte, les quatre avantages, « Connecter un compte », « Créer un compte »,
 /// « Continuer sans compte », l'aide.
-fn two(_app: &App, cv: &mut Canvas, f: &mut Frame, a: Rect) {
+fn two(app: &App, cv: &mut Canvas, f: &mut Frame, a: Rect) {
     let compact = a.h < 470.0;
     let size = if compact { 38.0 } else { 50.0 };
     let mut y = a.y;
@@ -159,12 +159,14 @@ fn two(_app: &App, cv: &mut Canvas, f: &mut Frame, a: Rect) {
     }
     let rows = (4 / cols) as f32;
     y += rows * ch + (rows - 1.0) * gap + if compact { 18.0 } else { 28.0 };
-    let bw = primary(cv, f, Target::WelcomeSignIn, a.x, y, 52.0, connect_label(), false);
+    let bw = primary(cv, f, Target::WelcomeSignIn, a.x, y, 52.0, &app.connect_label(), false);
     let gx = a.x + bw + 14.0;
     let gw = widgets::ghost(cv, f, Target::WelcomeSignUp, gx, y + 4.0, 44.0, 15.0, None, create_label(), FROST);
     link(cv, f, Target::WelcomeNoAccount, gx + gw + 22.0, y + 4.0, 44.0, 15.0, tr("Continuer sans compte", "Continue without an account"));
     y += 52.0 + 22.0;
-    cv.text_fit(a.x, y, Text::new(Font::Regular, 13.0, FAINT), &w::relay_help(crate::model::DEFAULT_RELAY), a.w);
+    // Dernier relais : la page de ce relais.
+    let relay = crate::model::relay_label(app.last_relay().unwrap_or(crate::model::DEFAULT_RELAY));
+    cv.text_fit(a.x, y, Text::new(Font::Regular, 13.0, FAINT), &w::relay_help(&relay), a.w);
 }
 
 /// Un lien (texte Spectre, sans cadre) ; rend sa largeur.
@@ -253,8 +255,9 @@ fn code_card(app: &App, cv: &mut Canvas, f: &mut Frame, r: Rect, u: f32) {
             return;
         }
     }
+    // Resserrées pour tenir : l'adresse d'un relais privé (dernier relais) peut être longue.
     for s in &steps {
-        cv.text_fit(cx, y + 14.0 * u, small, s, inner);
+        cv.text_shrink(cx, y + 14.0 * u, small, s, inner);
         y += lh;
     }
     y += 8.0 * u;
@@ -368,8 +371,9 @@ pub fn account_button(app: &App, cv: &mut Canvas, f: &mut Frame, right: f32, y: 
         widgets::ghost(cv, f, Target::AccountTop, right - bw, y, h, size, Some(Icon::Person), &label, FROST);
         return bw;
     }
-    let bw = small_primary_w(cv, size, true, connect_label());
-    small_primary(cv, f, Target::AccountTop, right - bw, y, h, size, Some(Icon::Person), connect_label());
+    let label = app.connect_label();
+    let bw = small_primary_w(cv, size, true, &label);
+    small_primary(cv, f, Target::AccountTop, right - bw, y, h, size, Some(Icon::Person), &label);
     bw
 }
 
@@ -478,17 +482,49 @@ pub fn account_card(app: &App, cv: &mut Canvas, f: &mut Frame, r: Rect, u: f32, 
     if wide {
         cv.text_shrink(r.x + pad, title_y, Text::new(Font::Title, 15.5 * u, FROST), title, r.w - 2.0 * pad);
     } else {
-        // Une place : le titre sur deux lignes, plus petit.
-        cv.paragraph(r.x + pad, title_y - 4.0 * u, Text::new(Font::Title, 12.5 * u, FROST), title, r.w - 2.0 * pad, 15.0 * u);
+        // Une place : le titre sur deux lignes, plus petit ; sur une seule, resserré, si la seconde touchait les boutons
+        // (carte basse du salon étroit).
+        let small = Text::new(Font::Title, 12.5 * u, FROST);
+        let lines = cv.line_count(small, title, r.w - 2.0 * pad) as f32;
+        if title_y - 4.0 * u + (lines - 1.0) * 15.0 * u < by - 2.0 * u {
+            cv.paragraph(r.x + pad, title_y - 4.0 * u, small, title, r.w - 2.0 * pad, 15.0 * u);
+        } else {
+            cv.text_shrink(r.x + pad, title_y - 4.0 * u, small, title, r.w - 2.0 * pad);
+        }
     }
     if wide && by - title_y > 30.0 * u {
         cv.text_fit(r.x + pad, title_y + 20.0 * u, Text::new(Font::Regular, 12.5 * u, Rgba::hex(0xC9C5E2)), tr("Sur tous vos appareils, même hors de chez vous.", "On all your devices, even away from home."), r.w - 2.0 * pad);
     }
-    let bw = small_primary(cv, f, Target::CardSignIn, r.x + pad, by, bh, 13.0 * u, None, connect_label());
-    // « Créer un compte » : au bureau (le navigateur), sur une carte assez large.
-    if wide && !app.sign_in_by_code() {
+    // « Créer un compte » : au bureau (le navigateur), sur une carte assez large, s'il reste la place à côté de
+    // « Se connecter à {relais} » (dernier relais).
+    let avail = r.w - 2.0 * pad;
+    let create_w = account_ghost_w(cv, 13.0 * u, create_label()) + 8.0 * u;
+    let create = wide && !app.sign_in_by_code() && connect_fit(app, cv, 13.0 * u, false, avail - create_w).0 == app.connect_label();
+    let (label, size) = connect_fit(app, cv, 13.0 * u, false, if create { avail - create_w } else { avail });
+    let bw = small_primary(cv, f, Target::CardSignIn, r.x + pad, by, bh, size, None, &label);
+    if create {
         account_ghost(cv, f, Target::CardSignUp, r.x + pad + bw + 8.0 * u, by, bh, 13.0 * u, create_label());
     }
+}
+
+/// Le libellé du bouton principal sans compte sur `max` de large (la carte du compte) : « Connecter un compte » ou
+/// « Se connecter à {relais} » (dernier relais), resserré aux 85 % au plus ; s'il ne tient toujours pas (adresse
+/// longue), « Se connecter ». Rend le libellé et sa taille.
+fn connect_fit(app: &App, cv: &mut Canvas, size: f32, icon: bool, max: f32) -> (String, f32) {
+    let label = app.connect_label();
+    let w = small_primary_w(cv, size, icon, &label);
+    if w <= max {
+        return (label, size);
+    }
+    let fit = size * max / w * 0.995;
+    if fit >= size * 0.85 {
+        return (label, fit);
+    }
+    (tr("Se connecter", "Sign in").to_string(), size)
+}
+
+fn account_ghost_w(cv: &mut Canvas, size: f32, s: &str) -> f32 {
+    cv.text_width(Text::new(Font::Semibold, size, FROST), s) + size * 1.8
 }
 
 /// Le bouton secondaire des cartes du compte (fond violet sombre, contour lilas).
@@ -520,7 +556,8 @@ pub fn paired_banner(app: &App, cv: &mut Canvas, f: &mut Frame, id: &str, x: f32
     let size = if desktop { 13.5 } else { 15.0 * u };
     let pad = 16.0 * u;
     let later = tr("Plus tard", "Later");
-    let buttons = small_primary_w(cv, size, false, connect_label()) + 8.0 * u + widgets::ghost_width(cv, size, false, later);
+    let connect = app.connect_label();
+    let buttons = small_primary_w(cv, size, false, &connect) + 8.0 * u + widgets::ghost_width(cv, size, false, later);
     let width = width.min(820.0 * u);
     let text_w = (width - pad - 26.0 * u - 14.0 * u - buttons - 2.0 * pad).max(160.0 * u);
     let style = Text::new(Font::Regular, size, Rgba::hex(0xDAD6F2));
@@ -540,8 +577,8 @@ pub fn paired_banner(app: &App, cv: &mut Canvas, f: &mut Frame, id: &str, x: f32
     let by = cy - bh / 2.0;
     bx -= widgets::ghost_width(cv, size, false, later);
     widgets::ghost(cv, f, Target::PairedLater, bx, by, bh, size, None, later, Rgba::hex(0xC9C5E2));
-    bx -= 8.0 * u + small_primary_w(cv, size, false, connect_label());
-    small_primary(cv, f, Target::PairedSignIn, bx, by, bh, size, None, connect_label());
+    bx -= 8.0 * u + small_primary_w(cv, size, false, &connect);
+    small_primary(cv, f, Target::PairedSignIn, bx, by, bh, size, None, &connect);
     h
 }
 
@@ -577,9 +614,10 @@ pub fn away(app: &App, cv: &mut Canvas, f: &mut Frame) {
     let by = y + ch - pad - bh;
     let size = if desktop { 15.0 } else { 17.0 * u };
     let mut bx = x + cw - pad;
-    let main_w = cv.text_width(Text::new(Font::Semibold, bh * 0.32, FROST), connect_label()) + 2.0 * bh * 0.58;
+    let connect = app.connect_label();
+    let main_w = cv.text_width(Text::new(Font::Semibold, bh * 0.32, FROST), &connect) + 2.0 * bh * 0.58;
     bx -= main_w;
-    primary(cv, f, Target::AwaySignIn, bx, by, bh, connect_label(), false);
+    primary(cv, f, Target::AwaySignIn, bx, by, bh, &connect, false);
     if !app.sign_in_by_code() {
         bx -= 12.0 * u + widgets::ghost_width(cv, size, false, create_label());
         widgets::ghost(cv, f, Target::AwaySignUp, bx, by + (bh - 44.0 * u.min(1.2)) / 2.0, 44.0 * u.min(1.2), size, None, create_label(), FROST);

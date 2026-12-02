@@ -28,6 +28,13 @@
 //! - **Accueil** : sans ordinateur, « Retrouvez vos ordinateurs » et « Connecter un compte » ; avec des
 //!   comptes, leurs ordinateurs sont des ordinateurs de l'accueil comme les autres (`Store::account_hosts`), avec une
 //!   pastille d'origine (`AccountsUi::origins`, calculée par le pilote avec `account::merge` et `origin`).
+//! - **Dernier relais** (docs/relais-prive-et-sso.md, 5) : le relais du dernier compte connecté est retenu sur cet
+//!   appareil (`AppSettings::last_relay`, jamais synchronisé), à chaque connexion réussie. Sans compte, s'il n'est pas
+//!   share.kybernow.app, « Connecter un compte » devient « Se connecter à {relais} » partout (accueil vide, bouton du
+//!   compte, accueil en trois écrans, carte, bandeau, « Hors de chez vous ? », réglages) et la connexion part tout de
+//!   suite sur ce relais (la page du relais au bureau, le code au salon), sans le choix du relais ; « Un autre
+//!   relais… » reste à portée : sur l'écran du code au salon, à côté du bouton (accueil vide, réglages) au bureau,
+//!   qui ouvre le choix du relais (« share.kybernow.app » proposé).
 //! - **Réglages de l'app › Comptes** : chaque compte (nom, e-mail, relais), « Gérer le compte » (la page du compte :
 //!   le navigateur sur le bureau, un QR code au salon), « Se déconnecter » (confirmé), « Ajouter un compte ». L'app ne
 //!   crée ni ne supprime de compte.
@@ -261,6 +268,27 @@ pub fn sign_in_help(by_code: bool) -> &'static str {
     }
 }
 
+/// Dernier relais : le relais retenu, s'il n'est pas share.kybernow.app (comparés sous la forme qu'on montre : sans
+/// casse, sans le port 443 ni l'empreinte) ; `None` : rien de retenu, ou le relais public.
+pub fn other_than_default(remembered: &str) -> Option<&str> {
+    let r = remembered.trim();
+    if r.split('#').next().unwrap_or_default().trim().is_empty() {
+        return None;
+    }
+    (!crate::model::relay_label(r).eq_ignore_ascii_case(crate::model::DEFAULT_RELAY)).then_some(r)
+}
+
+/// « Se connecter à {relais} » : l'adresse telle qu'on la montre, port compris (sans l'empreinte).
+pub fn sign_in_to(relay: &str) -> String {
+    let r = crate::model::relay_label(relay);
+    if english() { format!("Sign in to {r}") } else { format!("Se connecter à {r}") }
+}
+
+/// « Un autre relais… ».
+pub fn another_relay_label() -> &'static str {
+    tr("Un autre relais…", "Another relay…")
+}
+
 /// Le libellé du bouton du compte avec un compte : son nom (le premier ; « +{n} » pour les autres), raccourci.
 pub fn account_button_label(accounts: &[KnAccount]) -> String {
     let Some(first) = accounts.first() else { return String::new() };
@@ -301,22 +329,47 @@ impl App {
         self.has_accounts().then(|| self.accounts.origins.get(host).map(String::as_str)).flatten().filter(|s| !s.is_empty())
     }
 
+    /// Dernier relais (docs/relais-prive-et-sso.md, 5) : sans compte connecté, le relais retenu s'il n'est pas
+    /// share.kybernow.app ; « Connecter un compte » y mène alors tout droit.
+    pub fn last_relay(&self) -> Option<&str> {
+        if self.has_accounts() { None } else { other_than_default(&self.store.app.last_relay) }
+    }
+
+    /// Le bouton principal sans compte : « Connecter un compte », ou « Se connecter à {relais} » (dernier relais).
+    pub fn connect_label(&self) -> String {
+        match self.last_relay() {
+            Some(r) => sign_in_to(r),
+            None => crate::welcome::connect_label().to_string(),
+        }
+    }
+
     /// « Connecter un compte » (accueil vide, bouton et carte du compte, réglages) : un code au salon, la page du relais
-    /// (`share.kybernow.app`) sur le bureau.
+    /// (`share.kybernow.app`) sur le bureau ; « Se connecter à {relais} » : le même, sur le dernier relais.
     pub fn account_sign_in(&mut self, from: Screen) -> Vec<Action> {
         let back_to = Some(self.accounts.flow.back_to.unwrap_or(from));
+        let relay = self.last_relay().unwrap_or_default().to_string();
         self.accounts.flow = AccountFlow { attempt: self.accounts.flow.attempt + 1, back_to, ..AccountFlow::default() };
-        self.account_start(String::new(), false)
+        self.account_start(relay, false)
     }
 
     /// « Ajouter un compte » (réglages) : au salon, l'écran du code (le relais y est dit, « Un autre relais… » en
-    /// change) ; sur le bureau, le relais d'abord.
+    /// change) ; sur le bureau, le relais d'abord ; sans compte avec un dernier relais, la connexion sur ce relais.
     pub fn account_add(&mut self) -> Vec<Action> {
         let from = self.screen;
-        if self.sign_in_by_code() {
+        if self.sign_in_by_code() || self.last_relay().is_some() {
             return self.account_sign_in(from);
         }
-        self.accounts.flow = AccountFlow { step: AccountStep::Relay, attempt: self.accounts.flow.attempt + 1, back_to: Some(from), ..AccountFlow::default() };
+        self.account_relay_choice(from)
+    }
+
+    /// « Un autre relais… » à côté de « Se connecter à {relais} » : au bureau, le choix du relais (« share.kybernow.app »
+    /// proposé, « Un autre relais… ») ; au salon, le champ « Relais ».
+    pub fn account_relay_choice(&mut self, from: Screen) -> Vec<Action> {
+        let back_to = Some(self.accounts.flow.back_to.unwrap_or(from));
+        self.accounts.flow = AccountFlow { step: AccountStep::Relay, attempt: self.accounts.flow.attempt + 1, back_to, ..AccountFlow::default() };
+        if self.sign_in_by_code() {
+            return self.other_relay();
+        }
         self.go(Screen::Account);
         Vec::new()
     }
@@ -403,6 +456,9 @@ impl App {
         match r {
             Ok(a) => {
                 self.toast(signed_in_notice(&a.label()));
+                // Dernier relais : retenu à chaque connexion réussie (sur share.kybernow.app, le bouton redevient
+                // « Connecter un compte »).
+                self.store.app.last_relay = a.relay.clone();
                 self.store.put_account(a);
                 // Depuis l'accueil en trois écrans : il est fini, son écran 3 est passé (les ordinateurs du compte
                 // arrivent).
@@ -771,6 +827,11 @@ impl App {
                 self.account_sign_in(from)
             }
             Target::AccountOtherRelay => self.other_relay(),
+            Target::AccountChooseRelay => {
+                let from = if matches!(self.screen, Screen::Settings | Screen::Device) { self.screen } else { Screen::Home };
+                self.accounts.flow.back_to = None;
+                self.account_relay_choice(from)
+            }
             Target::AccountNewCode => {
                 let relay = self.accounts.flow.relay.clone();
                 self.account_start(relay, false)
@@ -886,6 +947,10 @@ impl App {
                 Vec::new()
             }
             Setting::AccountAdd => self.account_add(),
+            Setting::AccountOtherRelay => {
+                self.accounts.flow.back_to = None;
+                self.account_relay_choice(self.screen)
+            }
             // « Revoir l'accueil » : ses trois écrans, depuis le premier.
             Setting::WelcomeAgain => {
                 self.open_welcome();
@@ -921,8 +986,13 @@ impl App {
         let mut rows = Vec::new();
         if self.store.accounts.is_empty() {
             rows.push(row(Setting::Info, tr("Aucun compte.", "No account.").into(), String::new(), RowKind::Info(String::new())));
-            let text = tr("Connecter un compte", "Connect an account");
-            rows.push(row(Setting::AccountAdd, text.into(), sign_in_help(self.sign_in_by_code()).into(), RowKind::Button { text: text.into(), style: ButtonStyle::Primary }));
+            let text = self.connect_label();
+            rows.push(row(Setting::AccountAdd, text.clone(), sign_in_help(self.sign_in_by_code()).into(), RowKind::Button { text, style: ButtonStyle::Primary }));
+            // Dernier relais, au bureau : un autre relais à portée (au salon, l'écran du code le propose).
+            if self.last_relay().is_some() && !self.sign_in_by_code() {
+                let other = another_relay_label();
+                rows.push(row(Setting::AccountOtherRelay, other.into(), String::new(), RowKind::Button { text: other.into(), style: ButtonStyle::Ghost }));
+            }
             rows.push(crate::welcome::again_row());
             rows.extend(self.device_code_row());
             return rows;
@@ -1309,6 +1379,98 @@ mod tests {
         app.account_signed_in(attempt, Ok(lea()));
         assert_eq!(app.screen, Screen::Settings);
         assert_eq!(app.focus, Target::Setting(Setting::AccountAdd));
+    }
+
+    /// Dernier relais (docs/relais-prive-et-sso.md, 5) : retenu à chaque connexion réussie ; sans compte, hors de
+    /// share.kybernow.app, « Se connecter à {relais} » mène tout droit à ce relais, « Un autre relais… » au choix du
+    /// relais ; une connexion sur share.kybernow.app rend « Connecter un compte ».
+    #[test]
+    fn last_relay_on_the_desktop() {
+        crate::i18n::force_english(false);
+        assert_eq!(other_than_default(""), None);
+        assert_eq!(other_than_default("share.kybernow.app"), None);
+        assert_eq!(other_than_default(" SHARE.KyberNow.app:443 "), None, "même relais, autre écriture");
+        assert_eq!(other_than_default("relais.exemple.org:9443#sha256:abcd"), Some("relais.exemple.org:9443#sha256:abcd"));
+        assert_eq!(sign_in_to("relais.exemple.org:9443#sha256:abcd"), "Se connecter à relais.exemple.org:9443");
+        crate::i18n::force_english(true);
+        assert_eq!(sign_in_to("relais.exemple.org:9443"), "Sign in to relais.exemple.org:9443");
+        crate::i18n::force_english(false);
+        let hugo = KnAccount { relay: "relais.exemple.org:9443".into(), token: "t".into(), account: KnUser { id: "acc_2".into(), name: "Hugo".into(), ..Default::default() }, ..Default::default() };
+        let mut app = App::new(Store::default(), Layout::Desktop);
+        app.go(Screen::Home);
+        assert_eq!(app.connect_label(), "Connecter un compte");
+        // Connecté par « Un autre relais… » : le relais est retenu (gardé dans le fichier, jamais synchronisé).
+        app.open_settings(true, Screen::Home);
+        app.account_choose(Setting::AccountAdd);
+        app.activate(Target::AccountOtherRelay);
+        let attempt = app.accounts.flow.attempt;
+        let acts = app.account_signed_in(attempt, Ok(hugo.clone()));
+        assert!(acts.contains(&Action::Save));
+        assert_eq!(app.store.app.last_relay, "relais.exemple.org:9443");
+        assert_eq!(serde_json::to_value(&app.store.app).unwrap()["last_relay"], "relais.exemple.org:9443");
+        // Avec un compte : le bouton du compte montre son nom, rien ne change.
+        assert_eq!(app.last_relay(), None);
+        // Déconnecté : « Se connecter à relais.exemple.org:9443 », qui ouvre la page de ce relais tout droit.
+        app.account_sign_out(&hugo.key());
+        app.go(Screen::Home);
+        assert_eq!(app.connect_label(), "Se connecter à relais.exemple.org:9443");
+        let acts = app.activate(Target::AccountSignIn);
+        let attempt = app.accounts.flow.attempt;
+        assert_eq!(acts, vec![Action::AccountBrowser { attempt, relay: "relais.exemple.org:9443".into() }]);
+        assert_eq!(app.accounts.flow.step, AccountStep::Browser);
+        app.account_signed_in(attempt, Err(SignInFail::Cancelled));
+        assert_eq!(app.screen, Screen::Home);
+        // Le bouton du compte, la carte : le même relais.
+        assert!(matches!(&app.activate(Target::AccountTop)[..], [Action::AccountBrowser { relay, .. }] if relay == "relais.exemple.org:9443"));
+        app.back();
+        // Réglages › Comptes : « Se connecter à … » tout droit, et « Un autre relais… » dessous : le choix du relais.
+        app.open_settings(true, Screen::Home);
+        let rows = app.account_rows();
+        assert_eq!((rows[1].setting, rows[1].label.as_str()), (Setting::AccountAdd, "Se connecter à relais.exemple.org:9443"));
+        assert_eq!((rows[2].setting, rows[2].label.as_str()), (Setting::AccountOtherRelay, "Un autre relais…"));
+        assert!(matches!(&app.account_choose(Setting::AccountAdd).unwrap()[..], [Action::AccountBrowser { relay, .. }] if relay == "relais.exemple.org:9443"));
+        app.back();
+        assert_eq!(app.screen, Screen::Settings);
+        assert!(app.account_choose(Setting::AccountOtherRelay).unwrap().is_empty());
+        assert_eq!((app.screen, app.accounts.flow.step.clone()), (Screen::Account, AccountStep::Relay));
+        app.back();
+        assert_eq!(app.screen, Screen::Settings);
+        // L'accueil vide : « Un autre relais… » à côté ; le choix du relais propose share.kybernow.app.
+        app.go(Screen::Home);
+        app.activate(Target::AccountChooseRelay);
+        assert_eq!((app.screen, app.accounts.flow.step.clone()), (Screen::Account, AccountStep::Relay));
+        let acts = app.activate(Target::AccountRelayDefault);
+        let attempt = app.accounts.flow.attempt;
+        assert!(matches!(&acts[..], [Action::AccountBrowser { relay, .. }] if relay.is_empty()));
+        // Connecté sur share.kybernow.app : le relais retenu est remplacé, le bouton redevient « Connecter un compte ».
+        app.account_signed_in(attempt, Ok(lea()));
+        assert_eq!(app.store.app.last_relay, "share.kybernow.app");
+        app.account_sign_out(&lea().key());
+        assert_eq!(app.connect_label(), "Connecter un compte");
+        assert_eq!(app.account_rows().iter().filter(|r| r.setting == Setting::AccountOtherRelay).count(), 0);
+    }
+
+    /// Dernier relais au salon : le code se demande à ce relais (écran des comptes et écran 2 de l'accueil),
+    /// « Un autre relais… » reste sur l'écran du code ; pas de ligne de plus dans les réglages.
+    #[test]
+    fn last_relay_by_code() {
+        let mut app = tv();
+        app.store.app.last_relay = "relais.exemple.org:9443".into();
+        app.go(Screen::Home);
+        let acts = app.activate(Target::AccountSignIn);
+        let attempt = app.accounts.flow.attempt;
+        assert_eq!(acts, vec![Action::AccountCode { attempt, relay: "relais.exemple.org:9443".into() }]);
+        assert_eq!(relay_line(&app.accounts.flow.relay), "Relais\u{202f}: relais.exemple.org:9443");
+        // « Un autre relais… » puis « Retour » : le code du relais d'avant.
+        app.activate(Target::AccountOtherRelay);
+        assert_eq!(app.accounts.flow.step, AccountStep::OtherRelay);
+        assert!(matches!(&app.back()[..], [Action::AccountCode { relay, .. }] if relay == "relais.exemple.org:9443"));
+        app.back();
+        assert!(app.account_rows().iter().all(|r| r.setting != Setting::AccountOtherRelay));
+        // L'écran 2 de l'accueil : le code de ce relais.
+        app.open_welcome();
+        let acts = app.activate(Target::WelcomeNext);
+        assert!(matches!(&acts[..], [Action::AccountCode { relay, .. }] if relay == "relais.exemple.org:9443"));
     }
 
     #[test]

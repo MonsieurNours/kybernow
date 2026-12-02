@@ -161,7 +161,9 @@ impl App {
         self.welcome.step = step.clamp(1, 3);
         self.go(Screen::Welcome);
         if self.welcome_code() {
-            self.accounts.flow = crate::accounts::AccountFlow { attempt: self.accounts.flow.attempt + 1, back_to: Some(Screen::Home), ..Default::default() };
+            // Dernier relais : le code de l'écran 2 se demande à ce relais.
+            let relay = self.last_relay().unwrap_or_default().to_string();
+            self.accounts.flow = crate::accounts::AccountFlow { attempt: self.accounts.flow.attempt + 1, relay, back_to: Some(Screen::Home), ..Default::default() };
             acts.extend(self.account_activate(Target::AccountNewCode).unwrap_or_default());
             self.focus = Target::WelcomeNoAccount;
         }

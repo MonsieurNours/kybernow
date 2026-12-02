@@ -426,6 +426,11 @@ pub struct AppSettings {
     /// Comptes KyberNow : « Synchroniser les réglages des ordinateurs » (Réglages de l'app › Comptes), allumé par
     /// défaut, gardé sur cet appareil seulement (docs/comptes.md, « Réglages synchronisés »).
     pub sync_settings: bool,
+    /// Dernier relais (docs/relais-prive-et-sso.md, 5) : le relais du dernier compte connecté avec succès (sa forme
+    /// normale), noté à chaque connexion réussie, quel que soit le relais ; gardé sur cet appareil seulement (jamais
+    /// dans les réglages synchronisés), l'adresse seule. Sans compte, s'il n'est pas share.kybernow.app, « Connecter
+    /// un compte » devient « Se connecter à {relais} » (`App::last_relay`).
+    pub last_relay: String,
     /// La version de l'app au dernier lancement (vide : jamais lancée, ou avant la 0.11.3) : au premier lancement
     /// d'une nouvelle version, l'avis « … a aussi une mise à jour » (docs/link-ui.md, « Mise à jour des Stations »).
     pub last_launched: String,
@@ -444,7 +449,7 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true }
+        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true }
     }
 }
 

@@ -128,8 +128,9 @@ fn code_card(app: &App, cv: &mut Canvas, f: &mut Frame, x: f32, y: f32) {
     let url_label = fl.code.as_ref().map(|c| c.url_label.clone()).unwrap_or_else(|| format!("{}/tv", crate::model::relay_label(&fl.relay)));
     let steps = [tr("Scannez le QR code avec votre téléphone,", "Scan the QR code with your phone,").to_string(), open_step(&url_label), tr("puis touchez « Connecter ».", "then tap “Connect”.").to_string()];
     let mut ly = y + 548.0;
+    // Resserrées pour tenir : l'adresse d'un relais privé (dernier relais) peut être longue.
     for s in &steps {
-        cv.text_fit(cx, ly, center(21.0, FROST_2), s, w - 40.0);
+        cv.text_shrink(cx, ly, center(21.0, FROST_2), s, w - 40.0);
         ly += 32.0;
     }
     ly += 12.0;
@@ -227,7 +228,7 @@ fn small(cv: &mut Canvas, f: &mut Frame, t: Target, x: f32, y: f32, label: &str,
 pub fn account_button(app: &App, cv: &mut Canvas, f: &mut Frame, right: f32, y: f32) -> f32 {
     // Avec un compte : son nom, sur un fond discret ; il ouvre le menu du compte.
     let named = app.has_accounts();
-    let label = if named { crate::accounts::account_button_label(&app.store.accounts) } else { wl::connect_account().to_string() };
+    let label = if named { crate::accounts::account_button_label(&app.store.accounts) } else { app.connect_label() };
     let style = Text::new(Font::Semibold, 22.0, CORE);
     let w = cv.text_width(style, &label) + 26.0 + 30.0 + 12.0 + 28.0;
     let (x, h) = (right - w, 56.0);
@@ -315,16 +316,19 @@ pub fn account_card(app: &App, cv: &mut Canvas, f: &mut Frame, x: f32, y: f32) {
     cv.text_fit(x + 26.0, y + 66.0, Text::new(Font::Semibold, 24.0, FROST), tr("Retrouvez vos ordinateurs partout", "Find your computers everywhere"), w - 52.0);
     cv.text_fit(x + 26.0, y + 92.0, Text::new(Font::Regular, 19.0, Rgba::hex(0xC9C5E2)), tr("Sur tous vos appareils, même hors de chez vous.", "On all your devices, even away from home."), w - 52.0);
     let by = y + h - 60.0;
-    small(cv, f, Target::WelcomeCardConnect, x + 26.0, by, wl::connect_account(), true, None);
     // La croix : « Fermer », puis, revenue, « Ne plus afficher ».
     let label = wl::card_close_label(app.store.welcome.card_close_is_final());
     let cw = cv.text_width(Text::new(Font::Semibold, 20.0, FROST), label) + 68.0;
+    // « Se connecter à {relais} » (dernier relais) s'il tient à gauche de la croix, sinon « Se connecter ».
+    let connect = app.connect_label();
+    let connect = if cv.text_width(Text::new(Font::Semibold, 20.0, FROST), &connect) + 40.0 <= w - 52.0 - cw - 16.0 { connect } else { tr("Se connecter", "Sign in").to_string() };
+    small(cv, f, Target::WelcomeCardConnect, x + 26.0, by, &connect, true, None);
     small(cv, f, Target::WelcomeCardClose, x + w - 26.0 - cw, by, label, false, Some(Icon::Close));
 }
 
 /// Le bandeau après un appairage, sans compte : à la place de celui de la mise à jour de la Station, même hauteur
 /// (`super::offer::BANNER_H`), en `y` (haut du bandeau).
-pub fn paired_banner(cv: &mut Canvas, f: &mut Frame, y: f32) {
+pub fn paired_banner(app: &App, cv: &mut Canvas, f: &mut Frame, y: f32) {
     let (x, w, h) = (96.0, W - 192.0, super::offer::BANNER_H);
     cv.rrect(x, y, w, h, 18.0, Rgba(14, 19, 28, 235));
     cv.rrect_stroke(x, y, w, h, 18.0, 1.5, BORDER);
@@ -340,7 +344,8 @@ pub fn paired_banner(cv: &mut Canvas, f: &mut Frame, y: f32) {
     let lw = cv.text_width(Text::new(Font::Semibold, size, FROST), later) + size * 2.0;
     let mut bx = x + w - 24.0 - lw;
     widgets::secondary(cv, f, Target::WelcomePairedLater, bx, by, later, size);
-    let main = wl::connect_account();
+    let main = app.connect_label();
+    let main = main.as_str();
     let style = Text::new(Font::Semibold, size, CORE);
     let mw = cv.text_width(style, main) + size * 2.0;
     bx -= 14.0 + mw;

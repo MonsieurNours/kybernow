@@ -1732,6 +1732,47 @@ fn full_shots(en: bool, cv: &mut Canvas, assets: &Assets, video: &Pixmap, dir: &
     }
     app.session = None;
 
+    // Dernier relais (docs/relais-prive-et-sso.md, 5) : « Se connecter à {relais} » partout où « Connecter un compte »
+    // se montre, avec une longue adresse, port compris.
+    {
+        let last = "relais.cabinet-dupont-associes.fr:9443";
+        let mut lr = empty(en);
+        lr.update = UpdateState::Unknown;
+        lr.store.app.last_relay = last.into();
+        lr.store.welcome.welcome_done();
+        lr.go(Screen::Home);
+        shot(&mut lr, cv, assets, None, dir, "87-tout-dernier-relais-accueil-vide");
+        lr.open_welcome();
+        lr.activate(Target::WelcomeNext);
+        let attempt = lr.accounts.flow.attempt;
+        let mut code = kn_code();
+        code.relay = last.into();
+        code.url_label = format!("{last}/tv");
+        lr.account_code(attempt, Ok(code));
+        shot(&mut lr, cv, assets, None, dir, "87b-tout-dernier-relais-bienvenue");
+        lr.welcome_finish();
+        lr.open_settings(true, Screen::Home);
+        lr.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Accounts).unwrap();
+        lr.focus = Target::Setting(crate::app::Setting::AccountAdd);
+        shot(&mut lr, cv, assets, None, dir, "87c-tout-dernier-relais-reglages");
+        let mut lr = demo(en);
+        lr.update = UpdateState::Unknown;
+        lr.store.app.last_relay = last.into();
+        lr.store.welcome.welcome_done();
+        lr.store.selected = Some("a".into());
+        lr.welcome.paired = Some("a".into());
+        lr.go(Screen::Home);
+        lr.focus = Target::WelcomePairedConnect;
+        shot(&mut lr, cv, assets, None, dir, "87d-tout-dernier-relais-apres-appairage");
+        lr.welcome.paired = None;
+        lr.focus = Target::WelcomeCardConnect;
+        shot(&mut lr, cv, assets, None, dir, "87e-tout-dernier-relais-carte");
+        lr.store.selected = Some("b".into());
+        lr.go(Screen::Home);
+        lr.activate(Target::Connect);
+        shot(&mut lr, cv, assets, None, dir, "87f-tout-dernier-relais-hors-de-chez-vous");
+    }
+
     // L'accueil : la rangée la plus large de chaque état, avec un nom de Windows par défaut (« DESKTOP-9XK2M4Q »).
     let mut app = with_account(en);
     let app = &mut app;

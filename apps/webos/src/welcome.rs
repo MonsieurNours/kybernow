@@ -107,7 +107,8 @@ impl App {
         Vec::new()
     }
 
-    /// L'écran 2 montre la carte du code : une connexion part, comme « Connecter un compte » (relais public).
+    /// L'écran 2 montre la carte du code : une connexion part, comme « Connecter un compte » (relais public, ou le
+    /// dernier relais).
     pub fn welcome_code_shown(&self) -> bool {
         self.screen == Screen::Welcome && self.welcome.step == 2
     }
@@ -139,8 +140,10 @@ impl App {
     /// Un code pour la carte de l'écran 2 (et « Nouveau code » après un refus).
     fn welcome_code(&mut self) -> Vec<Action> {
         let attempt = self.accounts.flow.attempt + 1;
-        self.accounts.flow = AccountFlow { attempt, busy: true, back_to: Some(Screen::Home), ..AccountFlow::default() };
-        vec![Action::AccountCode { attempt, relay: String::new() }]
+        // Dernier relais : le code se demande à ce relais.
+        let relay = self.last_relay().unwrap_or_default().to_string();
+        self.accounts.flow = AccountFlow { attempt, busy: true, relay: relay.clone(), back_to: Some(Screen::Home), ..AccountFlow::default() };
+        vec![Action::AccountCode { attempt, relay }]
     }
 
     /// La fin de l'accueil (« Passer », « Plus tard », un choix de l'écran 3, un compte connecté) : vu, gardé.

@@ -387,6 +387,11 @@ pub struct AppSettings {
     /// d'une nouvelle version, l'avis « … a aussi une mise à jour » (docs/link-ui.md, « Mise à jour des Stations »).
     /// L'app ne se met pas à jour elle-même sur le téléviseur : c'est le lancement d'une nouvelle version qui compte.
     pub last_launched: String,
+    /// Dernier relais (docs/relais-prive-et-sso.md, 5) : le relais du dernier compte connecté avec succès (sa forme
+    /// normale), noté à chaque connexion réussie, quel que soit le relais ; gardé sur ce téléviseur seulement (jamais
+    /// dans les réglages synchronisés), l'adresse seule. Sans compte, s'il n'est pas share.kybernow.app, « Connecter
+    /// un compte » devient « Se connecter à {relais} » (`App::last_relay`).
+    pub last_relay: String,
     /// « Rappel à chaque session » (Réglages de l'app › Raccourcis, docs/link-ui.md) : l'avis bref en bas de la première
     /// image dit comment ouvrir les raccourcis ; allumé par défaut (absent d'un fichier d'avant : allumé).
     pub shortcuts_reminder: bool,
@@ -394,7 +399,7 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, share_name: String::new(), share_quality: String::new(), lend_warned: false, hdr_luminance: None, last_launched: String::new(), shortcuts_reminder: true }
+        Self { language: "auto".into(), beta: false, share_name: String::new(), share_quality: String::new(), lend_warned: false, hdr_luminance: None, last_launched: String::new(), last_relay: String::new(), shortcuts_reminder: true }
     }
 }
 

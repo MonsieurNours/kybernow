@@ -15,6 +15,10 @@
 //!   (`account::access_status`, `poll_access` à chaque tour de la boucle), jusqu'à « Accès accordé. » ou le refus.
 //!   Réglages de l'app › Comptes, en bas : « Code de cet appareil : {code} » et son aide (la clé de l'appareil est
 //!   réglée par le pilote au lancement).
+//! - **Dernier relais** (docs/relais-prive-et-sso.md, 5) : le relais du dernier compte connecté est retenu sur ce
+//!   téléviseur (`AppSettings::last_relay`, jamais synchronisé), à chaque connexion réussie. Sans compte, s'il n'est pas
+//!   share.kybernow.app, « Connecter un compte » devient « Se connecter à {relais} » partout et le code se demande tout
+//!   de suite à ce relais ; « Un autre relais… » reste sur l'écran du code.
 //! - **Accueil** : sans ordinateur, « Retrouvez vos ordinateurs » et « Connecter un compte » ; avec des
 //!   comptes, leurs ordinateurs sont des ordinateurs de l'accueil comme les autres (`Store::account_hosts`), avec une
 //!   pastille d'origine (`AccountsUi::origins`, calculée par le pilote avec `account::merge` et `origin`).
@@ -251,6 +255,22 @@ pub fn sign_in_help() -> &'static str {
     tr("Un code s'affiche : vous l'approuvez depuis votre téléphone.", "A code appears: you approve it from your phone.")
 }
 
+/// Dernier relais : le relais retenu, s'il n'est pas share.kybernow.app (comparés sous la forme qu'on montre : sans
+/// casse, sans le port 443 ni l'empreinte) ; `None` : rien de retenu, ou le relais public.
+pub fn other_than_default(remembered: &str) -> Option<&str> {
+    let r = remembered.trim();
+    if r.split('#').next().unwrap_or_default().trim().is_empty() {
+        return None;
+    }
+    (!crate::model::relay_label(r).eq_ignore_ascii_case(crate::model::DEFAULT_RELAY)).then_some(r)
+}
+
+/// « Se connecter à {relais} » : l'adresse telle qu'on la montre, port compris (sans l'empreinte).
+pub fn sign_in_to(relay: &str) -> String {
+    let r = crate::model::relay_label(relay);
+    if english() { format!("Sign in to {r}") } else { format!("Se connecter à {r}") }
+}
+
 /// L'aide de la rubrique « Comptes ».
 pub fn accounts_help() -> &'static str {
     tr("Créer un compte, changer son mot de passe ou le supprimer : sur la page du compte.", "Create an account, change its password or delete it: on the account's page.")
@@ -275,10 +295,26 @@ impl App {
         self.has_accounts().then(|| self.accounts.origins.get(host).map(String::as_str)).flatten().filter(|s| !s.is_empty())
     }
 
-    /// « Connecter un compte » (accueil, réglages) : l'écran du code, sur le relais public.
+    /// Dernier relais (docs/relais-prive-et-sso.md, 5) : sans compte connecté, le relais retenu s'il n'est pas
+    /// share.kybernow.app ; « Connecter un compte » y mène alors tout droit.
+    pub fn last_relay(&self) -> Option<&str> {
+        if self.has_accounts() { None } else { other_than_default(&self.store.app.last_relay) }
+    }
+
+    /// Le bouton principal sans compte : « Connecter un compte », ou « Se connecter à {relais} » (dernier relais).
+    pub fn connect_label(&self) -> String {
+        match self.last_relay() {
+            Some(r) => sign_in_to(r),
+            None => crate::welcome::connect_account().to_string(),
+        }
+    }
+
+    /// « Connecter un compte » (accueil, réglages) : l'écran du code, sur le relais public ; « Se connecter à
+    /// {relais} » : sur le dernier relais (« Un autre relais… » reste sur l'écran du code).
     pub fn account_sign_in(&mut self, from: Screen) -> Vec<Action> {
+        let relay = self.last_relay().unwrap_or_default().to_string();
         self.accounts.flow = AccountFlow { attempt: self.accounts.flow.attempt + 1, back_to: Some(from), ..AccountFlow::default() };
-        self.account_start(String::new(), false)
+        self.account_start(relay, false)
     }
 
     /// Un code part vers `relay` (vide : le relais public).
@@ -336,6 +372,9 @@ impl App {
         match r {
             Ok(a) => {
                 self.toast(signed_in_notice(&a.label()));
+                // Dernier relais : retenu à chaque connexion réussie (sur share.kybernow.app, le bouton redevient
+                // « Connecter un compte »).
+                self.store.app.last_relay = a.relay.clone();
                 self.store.put_account(a);
                 // Sur l'accueil : vu, l'écran 3 est passé.
                 if current && !self.welcome_signed_in() {
@@ -860,6 +899,59 @@ mod tests {
         assert!(matches!(&acts[..], [Action::AccountCode { relay, .. }] if relay.is_empty()));
         assert_eq!(app.activate(Target::AccountBack), vec![Action::AccountCancel]);
         assert_eq!(app.screen, Screen::Home);
+    }
+
+    /// Dernier relais (docs/relais-prive-et-sso.md, 5) : retenu à chaque connexion réussie ; sans compte, hors de
+    /// share.kybernow.app, « Se connecter à {relais} » demande le code à ce relais (accueil, bouton du compte,
+    /// réglages, écran 2 de l'accueil) ; « Un autre relais… » reste sur l'écran du code ; une connexion sur
+    /// share.kybernow.app rend « Connecter un compte ».
+    #[test]
+    fn last_relay() {
+        assert_eq!(other_than_default(""), None);
+        assert_eq!(other_than_default("share.kybernow.app"), None);
+        assert_eq!(other_than_default(" SHARE.KyberNow.app:443 "), None, "même relais, autre écriture");
+        assert_eq!(other_than_default("relais.exemple.org:9443#sha256:abcd"), Some("relais.exemple.org:9443#sha256:abcd"));
+        let mut app = tv();
+        assert_eq!(sign_in_to("relais.exemple.org:9443#sha256:abcd"), "Se connecter à relais.exemple.org:9443");
+        crate::i18n::force_english(true);
+        assert_eq!(sign_in_to("relais.exemple.org:9443"), "Sign in to relais.exemple.org:9443");
+        crate::i18n::force_english(false);
+        app.go(Screen::Home);
+        assert_eq!(app.connect_label(), "Connecter un compte");
+        // Connecté par « Un autre relais… » : le relais est retenu (gardé dans le fichier, jamais synchronisé).
+        let hugo = KnAccount { relay: "relais.exemple.org:9443".into(), token: "t".into(), account: KnUser { id: "acc_2".into(), name: "Hugo".into(), ..Default::default() }, ..Default::default() };
+        app.activate(Target::AccountSignIn);
+        let attempt = app.accounts.flow.attempt;
+        assert!(app.account_signed_in(attempt, Ok(hugo.clone())).contains(&Action::Save));
+        assert_eq!(app.store.app.last_relay, "relais.exemple.org:9443");
+        assert_eq!(serde_json::to_value(&app.store.app).unwrap()["last_relay"], "relais.exemple.org:9443");
+        assert_eq!(app.last_relay(), None, "avec un compte, rien ne change");
+        // Déconnecté : « Se connecter à relais.exemple.org:9443 », le code de ce relais tout droit.
+        app.account_sign_out(&hugo.key());
+        app.go(Screen::Home);
+        assert_eq!(app.connect_label(), "Se connecter à relais.exemple.org:9443");
+        let acts = app.activate(Target::AccountSignIn);
+        let attempt = app.accounts.flow.attempt;
+        assert_eq!(acts, vec![Action::AccountCode { attempt, relay: "relais.exemple.org:9443".into() }]);
+        assert!(relay_line(&app.accounts.flow.relay).ends_with(": relais.exemple.org:9443"));
+        // « Un autre relais… » puis Retour : le code du relais d'avant.
+        app.activate(Target::AccountOtherRelay);
+        assert!(app.typing_relay());
+        assert!(matches!(&app.activate(Target::AccountBack)[..], [Action::AccountCode { relay, .. }] if relay == "relais.exemple.org:9443"));
+        app.activate(Target::AccountBack);
+        // Réglages : la même ligne, le même relais.
+        assert!(matches!(&app.account_adjust(Setting::AccountAdd).unwrap()[..], [Action::AccountCode { relay, .. }] if relay == "relais.exemple.org:9443"));
+        app.activate(Target::AccountBack);
+        // L'écran 2 de l'accueil : le code de ce relais.
+        app.open_welcome();
+        let acts = app.activate(Target::WelcomeNext);
+        assert!(matches!(&acts[..], [Action::AccountCode { relay, .. }] if relay == "relais.exemple.org:9443"));
+        // Connecté sur share.kybernow.app : remplacé, « Connecter un compte » revient.
+        let attempt = app.accounts.flow.attempt;
+        app.account_signed_in(attempt, Ok(lea()));
+        assert_eq!(app.store.app.last_relay, "share.kybernow.app");
+        app.account_sign_out(&lea().key());
+        assert_eq!(app.connect_label(), "Connecter un compte");
     }
 
     /// Relais privé (appareils approuvés), sans comptes : « Continuer » le vérifie, puis « Demander l'accès » à sa place

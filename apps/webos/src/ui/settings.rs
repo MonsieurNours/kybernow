@@ -539,6 +539,8 @@ fn admin_panel(cv: &mut Canvas, h: &Host, x: f32, y: f32, w: f32) {
 pub fn dialog(app: &App, cv: &mut Canvas, f: &mut Frame) {
     let Some(d) = &app.dialog else { return };
     cv.rect(0.0, 0.0, W, H, Rgba(2, 3, 4, 200));
+    // « Hors de chez vous ? » : « Connecter un compte », ou « Se connecter à {relais} » (dernier relais).
+    let connect = app.connect_label();
     let (title, message, ok): (String, String, &str) = match d {
         // Un ordinateur emprunté : « Retirer l'ordinateur de {hôte} de cet appareil ? », la question seule.
         Dialog::Remove { host, .. } if app.store.borrowed(host).is_some() => (
@@ -578,7 +580,7 @@ pub fn dialog(app: &App, cv: &mut Canvas, f: &mut Frame) {
         ),
         // Accueil et compte KyberNow : « Hors de chez vous ? » (pas de navigateur : pas de « Créer un compte » ici,
         // l'écran du code le dit).
-        Dialog::Away { name, .. } => (crate::welcome::away_title().into(), crate::welcome::away_text(name), crate::welcome::connect_account()),
+        Dialog::Away { name, .. } => (crate::welcome::away_title().into(), crate::welcome::away_text(name), &*connect),
     };
     let away = matches!(d, Dialog::Away { .. });
     let more = widgets::title_height(cv, &title, 1000.0 - 120.0);
@@ -616,7 +618,7 @@ fn global(app: &App, cv: &mut Canvas, f: &mut Frame) {
         Section::Accounts => {
             if app.store.accounts.is_empty() {
                 y += widgets::row(cv, f, None, x, y, w, tr("Aucun compte.", "No account."), "", Value::Text(String::new())) + GAP;
-                y += widgets::row(cv, f, s(Setting::AccountAdd), x, y, w, crate::welcome::connect_account(), crate::accounts::sign_in_help(), Value::Text("›".into())) + GAP;
+                y += widgets::row(cv, f, s(Setting::AccountAdd), x, y, w, &app.connect_label(), crate::accounts::sign_in_help(), Value::Text("›".into())) + GAP;
                 y += widgets::row(cv, f, s(Setting::WelcomeAgain), x, y, w, crate::welcome::welcome_again(), "", Value::Text("›".into())) + GAP;
                 device_code_row(app, cv, f, x, y, w);
                 return;
