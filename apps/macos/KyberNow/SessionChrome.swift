@@ -1699,6 +1699,8 @@ final class FloatingMenuButton: NSView {
     /// L'appui en cours : où il a commencé (fenêtre) et l'origine de la pastille.
     private var press: (start: NSPoint, origin: NSPoint)?
     private var dragging = false
+    /// Plein écran, sortie, taille : la place est refaite une fois la fenêtre posée.
+    private var windowObservers: [NSObjectProtocol] = []
     private var hovered = false {
         didSet {
             guard hovered != oldValue else { return }
@@ -1750,8 +1752,23 @@ final class FloatingMenuButton: NSView {
     }
 
     /// La fenêtre connue : la place par défaut tient compte de sa barre de titre.
+    /// Elle est refaite quand la fenêtre a fini d'entrer en plein écran, d'en
+    /// sortir ou de changer de taille : placée pendant le passage en plein
+    /// écran (barre de titre encore comptée, taille de la fenêtre d'avant), la
+    /// pastille restait au bord gauche, à mi-hauteur (vu le 02/12/2026).
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
+        if let window {
+            let names: [Notification.Name] = [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification,
+                                              NSWindow.didResizeNotification, NSWindow.didChangeScreenNotification]
+            windowObservers = names.map { name in
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.place() }
+                }
+            }
+        }
         place()
     }
 
@@ -1787,7 +1804,9 @@ final class FloatingMenuButton: NSView {
         } else {
             var top: CGFloat = 0
             if let window, !window.styleMask.contains(.fullScreen) {
-                top = max(0, area.height - window.contentLayoutRect.maxY)
+                // La barre de titre seule (une trentaine de points), jamais plus :
+                // pendant un passage en plein écran, contentLayoutRect n'est pas à jour.
+                top = min(max(0, area.height - window.contentLayoutRect.maxY), 60)
             }
             center = CGPoint(x: Self.margin + s / 2, y: top + Self.margin + s / 2)
         }
