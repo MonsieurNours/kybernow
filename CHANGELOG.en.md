@@ -4,6 +4,13 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.12.2
+
+For private relays, based on e4glenight's feedback.
+
+- **Sign back in with one button.** The app remembers your last account's relay. Once signed out, the button becomes “Sign in to {your relay}”: one click in the morning, without typing the address again. “Another relay…” stays next to it. In every app.
+- **Relay: an outdated compose file is flagged.** The nightly update takes the relay's image, never its `docker-compose.yml`. A compose file from before 0.12.0 doesn't pass the SSO settings to the relay, and the “Sign in with…” button didn't show. The relay's log now says so at startup. For SSO, fetch `docker-compose.yml`, `lego.sh` and `update.sh` again (relay README, “Updating”).
+
 ## 0.12.1
 
 Two quick fixes after 0.12.0.

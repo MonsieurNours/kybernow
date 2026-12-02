@@ -5,6 +5,13 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.12.2
+
+Pour les relais privés, d'après les retours d'e4glenight.
+
+- **Se reconnecter d'un bouton.** L'app retient le relais de votre dernier compte. Une fois déconnecté, le bouton devient « Se connecter à {votre relais} » : un clic le matin, sans retaper l'adresse. « Un autre relais… » reste à côté. Dans toutes les apps.
+- **Relais : un compose trop ancien se signale.** La mise à jour de la nuit reprend l'image du relais, jamais son `docker-compose.yml`. Un compose d'avant la 0.12.0 ne passe pas les réglages SSO au relais, et le bouton « Se connecter avec… » n'apparaissait pas. Le journal du relais le dit maintenant au démarrage. Pour le SSO, reprenez `docker-compose.yml`, `lego.sh` et `update.sh` (README du relais, « Mettre à jour »).
+
 ## 0.12.1
 
 Deux corrections rapides après la 0.12.0.
