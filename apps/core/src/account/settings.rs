@@ -15,7 +15,8 @@
 //! Clés connues : `profile` (`jeu`, `bureau`, `max`, ou `null` :
 //! personnalisé), `codec` (`h264`, `hevc`, `av1`, `pyrowave`), `yuv444`,
 //! `mbps`, `hdr`, `immersive` (`fullscreen`, `always`, `never`), `pen`
-//! (`pressure`, `mouse`). Une clé que
+//! (`pressure`, `mouse`), `menu` (`bar`, `button` : barre en haut ou bouton
+//! flottant, docs/link-ui.md « Bouton flottant »). Une clé que
 //! l'app ne connaît pas (écrite par une version plus récente) est gardée :
 //! [`put_settings`] part des dernières valeurs lues et n'y change que ce que
 //! l'app donne. Une valeur que l'appareil ne sait pas appliquer (format
@@ -38,6 +39,10 @@ pub const MAX_BYTES: usize = 4096;
 /// Les valeurs du mode immersif (`immersive`) : plein écran seulement,
 /// toujours, jamais.
 pub const IMMERSIVE: [&str; 3] = ["fullscreen", "always", "never"];
+
+/// Les valeurs du « Menu de session » (`menu`) : la barre en haut (le bord
+/// haut l'ouvre), ou le bouton flottant (docs/link-ui.md, « Bouton flottant »).
+pub const MENU: [&str; 2] = ["bar", "button"];
 
 /// Les réglages d'un ordinateur gardés par le relais, tels quels : `values`
 /// garde aussi les clés que l'app ne connaît pas. À garder par l'app (avec
@@ -84,6 +89,9 @@ pub struct SyncedValues {
     /// ([`crate::input::PenMode`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pen: Option<String>,
+    /// « Menu de session » : `bar` ou `button` ([`MENU`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu: Option<String>,
 }
 
 impl SyncedSettings {
@@ -109,6 +117,7 @@ impl SyncedSettings {
             hdr: v.get("hdr").and_then(Value::as_bool),
             immersive,
             pen,
+            menu: v.get("menu").and_then(Value::as_str).filter(|m| MENU.contains(m)).map(str::to_string),
         }
     }
 }
@@ -144,6 +153,7 @@ impl SyncedValues {
             hdr: Some(s.hdr),
             immersive: None,
             pen: None,
+            menu: None,
         }
     }
 
@@ -151,6 +161,12 @@ impl SyncedValues {
     /// valeur est ignorée).
     pub fn with_immersive(mut self, immersive: Option<&str>) -> Self {
         self.immersive = immersive.filter(|i| IMMERSIVE.contains(i)).map(str::to_string);
+        self
+    }
+
+    /// Avec le « Menu de session » (`bar`, `button` ; une autre valeur est ignorée).
+    pub fn with_menu(mut self, menu: Option<&str>) -> Self {
+        self.menu = menu.filter(|m| MENU.contains(m)).map(str::to_string);
         self
     }
 
@@ -187,6 +203,9 @@ impl SyncedValues {
         }
         if let Some(p) = &self.pen {
             raw.insert("pen".into(), json!(p));
+        }
+        if let Some(m) = &self.menu {
+            raw.insert("menu".into(), json!(m));
         }
     }
 
@@ -253,6 +272,7 @@ impl SyncedValues {
             hdr: top.hdr.or(self.hdr),
             immersive: top.immersive.clone().or_else(|| self.immersive.clone()),
             pen: top.pen.clone().or_else(|| self.pen.clone()),
+            menu: top.menu.clone().or_else(|| self.menu.clone()),
         }
     }
 
@@ -271,6 +291,7 @@ impl SyncedValues {
         drop_same(&mut self.hdr, &sent.hdr);
         drop_same(&mut self.immersive, &sent.immersive);
         drop_same(&mut self.pen, &sent.pen);
+        drop_same(&mut self.menu, &sent.menu);
     }
 
     /// Ces valeurs sans les clés encore en attente d'envoi (`pending`) :
@@ -298,6 +319,9 @@ impl SyncedValues {
         }
         if pending.pen.is_some() {
             v.pen = None;
+        }
+        if pending.menu.is_some() {
+            v.menu = None;
         }
         v
     }
