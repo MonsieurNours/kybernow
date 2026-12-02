@@ -5,6 +5,15 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.12.1
+
+Deux corrections rapides après la 0.12.0.
+
+- **Windows : le micro ne fait plus fermer l'app, pour de bon.** La correction annoncée dans la 0.12.0 n'avait pas été appliquée à la bibliothèque audio, et allumer le micro fermait encore KyberNow Link sur certains PC. Elle l'est maintenant, et cette bibliothèque est aussi plus rapide.
+- **Mac : le bouton flottant à sa place.** En plein écran, la pastille restait au bord gauche, à mi-hauteur, presque invisible. Elle est maintenant en haut à gauche, comme prévu.
+
+Merci à e4glenight pour son journal.
+
 ## 0.12.0
 
 Une version pour ceux qui hébergent leur relais, et pour tous ceux qui utilisent l'app Windows au quotidien.

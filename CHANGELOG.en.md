@@ -4,6 +4,15 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.12.1
+
+Two quick fixes after 0.12.0.
+
+- **Windows: the microphone no longer closes the app, for good.** The fix announced in 0.12.0 hadn't been applied to the audio library, and turning on the microphone still closed KyberNow Link on some PCs. It is now, and that library is faster too.
+- **Mac: the floating button in its place.** In full screen, the button stayed on the left edge, halfway down, almost invisible. It is now at the top left, as intended.
+
+Thanks to e4glenight for the log.
+
 ## 0.12.0
 
 A release for those who host their own relay, and for everyone who uses the Windows app every day.
