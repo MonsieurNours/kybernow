@@ -41,7 +41,7 @@ Details in [kyber-changes.en.md](kyber-changes.en.md).
 
 ## Windows Station
 
-A Windows synthetic pen (`CreateSyntheticPointerDevice(PT_PEN)`, Windows 10 1809 and later), created at the first `Pen` packet, fed by `InjectSyntheticPointerInput`: position in virtual desktop pixels (the display's plus the pen's), pressure brought to 0-1024 (never 0 in contact: Windows Ink would draw nothing), tilt, rotation, `PEN_FLAG_BARREL`, eraser (`PEN_FLAG_INVERTED` near the surface, `PEN_FLAG_ERASER` in contact). Windows lets go of a synthetic pen that stops moving: the last state is injected again every 50 ms while the pen is near the surface. A desktop switch (UAC, lock screen) is followed as for `SendInput`. Apps that know nothing of pens get the mouse Windows makes from the pen (tip: left click; button held and tip down: right click).
+A Windows synthetic pen (`CreateSyntheticPointerDevice(PT_PEN)`, Windows 10 1809 and later), created at the first `Pen` packet, fed by `InjectSyntheticPointerInput`: position in virtual desktop pixels (the display's plus the pen's), pressure brought to 0-1024 (never 0 in contact: Windows Ink would draw nothing), tilt, rotation, `PEN_FLAG_BARREL`, eraser (`PEN_FLAG_INVERTED` near the surface, `PEN_FLAG_ERASER` in contact). Windows lets go of a synthetic pen that stops moving: the last state is injected again every 50 ms while the pen is near the surface. Ctrl and Shift held go with the pen (`dwKeyStates`: `POINTER_MOD_CTRL`, `POINTER_MOD_SHIFT`, from the keys the Station injected), in every packet and every repeat: without them, up to 0.11.9, a Ctrl + click or Shift + click made with the pen reached apps that read the pen as a plain click (Windows Ink, browsers, Electron apps, the mouse made from the pen; reported on 01/12/2026, assumed cause, not confirmed yet). Windows has no room for Alt or the Windows key. A desktop switch (UAC, lock screen) is followed as for `SendInput`. Apps that know nothing of pens get the mouse Windows makes from the pen (tip: left click; button held and tip down: right click).
 
 ## Mac Station
 
@@ -74,7 +74,7 @@ The Apple bridge (`apps/apple/src/input.rs`) has `kn_input_pen` and `kn_pen_tilt
 
 ## Tests to do
 
-1. Windows Station (built with 0027) and the Linux app under X11 (Cinnamon, Wacom tablet): “Synthetic pen created” in kynput's log, pressure in Krita or Photoshop, tilt (brush flattening), eraser, pen button (right click), hover (drawing app's cursor), pen leaving then mouse.
+1. Windows Station (built with 0027) and the Linux app under X11 (Cinnamon, Wacom tablet): “Synthetic pen created” in kynput's log, pressure in Krita or Photoshop, tilt (brush flattening), eraser, pen button (right click), hover (drawing app's cursor), pen leaving then mouse. Ctrl + click and Shift + click with the pen (multiple selection in File Explorer, link in a new browser tab).
 2. The same under Wayland (GNOME, KDE), and the app's menus with the pen (bar, settings).
 3. Mac with a tablet, iPad with an Apple Pencil (pressure, tilt, hover on an M2 iPad or later), Android tablet or phone with a stylus (Galaxy with S Pen: pressure, hover, button; tilt depending on the device); on the Android emulator, `adb shell input stylus swipe …` should give a pen without pressure or tilt (not tried yet).
 4. With an older Station (without 0027): the pen as a mouse as before, with no notice.
