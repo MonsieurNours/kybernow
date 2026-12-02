@@ -115,3 +115,22 @@ fn depuis_une_app_pour_changer_de_compte() {
     let r = b.get(&format!("/compte/sso/retour?state={}&code=bon", param(&url, "state")));
     assert_eq!(location(&r), "/compte/connecter-appareil?lang=fr&appareil=Mac&etat=e1&changer=1");
 }
+
+/// Entra ID ne dit pas `email_verified` : son adresse n'est crue que pour les domaines réglés.
+#[test]
+fn entra_sans_domaines_refuse() {
+    use crate::accounts::sso::{Identity, Provider};
+    for (domains, ok) in [(&[][..], false), (&["leslignes.fr"][..], true)] {
+        let (w, _) = world_sso(domains, false, serde_json::Value::Null);
+        let p = Provider::new(config(domains, false), String::new());
+        let id = Identity {
+            issuer: "https://login.microsoftonline.com/t/v2.0".into(),
+            subject: "s".into(),
+            email: "ana@leslignes.fr".into(),
+            email_verified: false,
+            directory: true,
+            name: String::new(),
+        };
+        assert_eq!(w.acc.sso_account(&p, &id, "fr").is_ok(), ok, "domaines {domains:?}");
+    }
+}

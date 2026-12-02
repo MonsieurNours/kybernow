@@ -69,9 +69,13 @@ pub struct Identity {
     pub subject: String,
     /// L'adresse, en minuscules ; vide si le fournisseur n'en donne pas.
     pub email: String,
-    /// Le fournisseur dit l'adresse vérifiée (ou c'est un fournisseur
-    /// d'entreprise qui ne le dit pas : Entra ID).
+    /// Le fournisseur dit l'adresse vérifiée (`email_verified`).
     pub email_verified: bool,
+    /// Entra ID, qui ne dit pas `email_verified` : son adresse vient de
+    /// l'annuaire de l'entreprise, crue seulement pour les domaines réglés
+    /// (sans eux, l'administrateur d'un autre annuaire pourrait se donner
+    /// n'importe quelle adresse).
+    pub directory: bool,
     pub name: String,
 }
 
@@ -312,13 +316,14 @@ fn verify(token: &str, keys: &[Jwk], issuer: &str, client_id: &str, nonce: &str,
     let email_verified = match c.get("email_verified") {
         Some(Value::Bool(b)) => *b,
         Some(Value::String(s)) => s == "true",
-        _ => entra,
+        _ => false,
     };
     Ok(Identity {
         issuer: issuer.trim_end_matches('/').to_string(),
         subject,
         email: email.trim().to_lowercase(),
         email_verified,
+        directory: entra && c.get("email_verified").is_none(),
         name: str_claim("name").trim().chars().take(80).collect(),
     })
 }
@@ -511,7 +516,7 @@ pub mod tests {
         let entra = "https://login.microsoftonline.com/t/v2.0";
         let c = serde_json::json!({ "iss": entra, "aud": "kybernow", "exp": 2000, "nonce": "n1", "sub": "s", "preferred_username": "ana@leslignes.fr" });
         let id = verify(&idp.token(&c), &keys, entra, "kybernow", "n1", 1000).unwrap();
-        assert_eq!((id.email.as_str(), id.email_verified), ("ana@leslignes.fr", true));
+        assert_eq!((id.email.as_str(), id.email_verified, id.directory), ("ana@leslignes.fr", false, true));
     }
 
     #[test]

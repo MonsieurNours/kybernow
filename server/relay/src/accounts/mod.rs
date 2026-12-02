@@ -473,7 +473,9 @@ impl Accounts {
         if !provider.accepts(&email) {
             return Err(SsoRefusal::Domain);
         }
-        if !id.email_verified {
+        // Entra ID : l'adresse de l'annuaire, seulement pour des domaines réglés.
+        let trusted = id.email_verified || (id.directory && !provider.cfg.domains.is_empty());
+        if !trusted {
             return Err(SsoRefusal::Unverified);
         }
         let account = match db.account_by_email(&email).map_err(SsoRefusal::Failed)? {
