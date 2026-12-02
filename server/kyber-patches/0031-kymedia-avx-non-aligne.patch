@@ -1,0 +1,19 @@
+diff --git a/mingw-w64-meson-toolchain.ini.in b/mingw-w64-meson-toolchain.ini.in
+index 96e5db9..63d7dac 100644
+--- a/mingw-w64-meson-toolchain.ini.in
++++ b/mingw-w64-meson-toolchain.ini.in
+@@ -51,3 +51,14 @@ system = 'windows'
+ cpu_family = 'x86_64'
+ cpu = 'x86_64'
+ endian = 'little'
++
++# KyberNow : GCC MinGW n'aligne pas la pile sur 32 octets pour les variables
++# AVX (bogue GCC 54412, la pile de Windows x64 ne l'est qu'à 16) mais les écrit
++# par des instructions alignées (vmovdqa, vmovaps) : une faute une fois sur
++# deux. L'assembleur les écrit non alignées, même vitesse sur les processeurs
++# d'aujourd'hui. Vu le 02/12/2026 dans libopus 1.6.1 (codeur SILK en AVX2,
++# silk_NSQ_del_dec), qui faisait planter KyberNow Link sous Windows à l'envoi
++# du micro (exception 0xc0000005).
++[built-in options]
++c_args = ['-Wa,-muse-unaligned-vector-move']
++cpp_args = ['-Wa,-muse-unaligned-vector-move']
