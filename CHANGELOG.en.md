@@ -4,6 +4,22 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.12.0
+
+A release for those who host their own relay, and for everyone who uses the Windows app every day.
+
+- **Your relay, for your devices only.** A relay you host can now accept only the devices you have approved. Each app and each Station has its code, for example "KQ7M-4XPA" (settings, Accounts section). "Request access" lets the manager know, who accepts or refuses from the relay's management page. Guests of a share still get in with their code.
+- **Sign in with your company account.** A relay can offer "Sign in with…" your identity provider (OpenID Connect, for example Microsoft Entra ID), with no extra password to remember.
+- **"Another relay…" checked** while you type the address, and **"Switch account"** from the account button, on the home screen of every app.
+- **No more cuts every two minutes.** A session opened with an account, as a guest or as a borrower could stop after two minutes. It now lasts as long as you want.
+- **Windows: the microphone no longer closes the app.** On some PCs, turning on the microphone closed KyberNow Link. Fixed.
+- **Windows: Alt+Tab in immersive mode.** Taking Windows shortcuts (Alt+Tab, the ⊞ key) is sturdier on a busy PC, and Alt always reaches the computer before Tab.
+- **A less hasty session bar.** The mouse now has to stay a little longer against the top edge, and a click at the edge, on a tab for instance, no longer opens it. On Mac, pushing the mouse against the edge opens it right away.
+- **Floating button, as in Parsec.** In the computer's settings (Controls), "Session menu: Floating button" replaces the top-edge bar with a small button you place wherever you like. A click opens the bar and gives Alt+Tab back to your device, handy to switch quickly to software on your PC. On Mac, Windows, Linux and in the browser.
+- **Auto profile through the relay.** Testing the Auto profile of a computer reached through the relay no longer closes the Windows app.
+
+Thanks to e4glenight for the precise feedback and logs.
+
 ## 0.11.10
 
 A small release of fixes, for the pen, the Windows Station update and those who host their own relay.

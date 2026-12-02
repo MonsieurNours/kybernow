@@ -5,6 +5,22 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.12.0
+
+Une version pour ceux qui hébergent leur relais, et pour tous ceux qui utilisent l'app Windows au quotidien.
+
+- **Votre relais, réservé à vos appareils.** Un relais hébergé par vous peut maintenant n'accepter que les appareils que vous avez approuvés. Chaque app et chaque Station a son code, par exemple « KQ7M-4XPA » (réglages, rubrique Comptes). « Demander l'accès » prévient le gestionnaire, qui accepte ou refuse depuis la page de gestion du relais. Les invités d'un partage passent toujours avec leur code.
+- **Se connecter avec le compte de votre entreprise.** Un relais peut proposer « Se connecter avec… » votre fournisseur d'identité (OpenID Connect, par exemple Microsoft Entra ID), sans mot de passe de plus à retenir.
+- **« Un autre relais… » vérifié** pendant que vous tapez l'adresse, et **« Changer de compte »** depuis le bouton du compte, à l'accueil de toutes les apps.
+- **Plus de coupure toutes les deux minutes.** Une session ouverte avec un compte, en invité ou en emprunt pouvait s'arrêter au bout de deux minutes. Elle tient maintenant aussi longtemps que vous le voulez.
+- **Windows : le micro ne fait plus fermer l'app.** Sur certains PC, allumer le micro fermait KyberNow Link. C'est corrigé.
+- **Windows : Alt+Tab en mode immersif.** La prise des raccourcis de Windows (Alt+Tab, touche ⊞) est plus solide sur un PC chargé, et Alt arrive toujours avant Tab sur l'ordinateur.
+- **Une barre de session moins pressée.** Il faut maintenant laisser la souris un peu plus longtemps contre le bord haut, et un clic au bord, sur un onglet par exemple, ne l'ouvre plus. Sur Mac, pousser la souris contre le bord l'ouvre tout de suite.
+- **Bouton flottant, comme dans Parsec.** Dans les réglages de l'ordinateur (Commandes), « Menu de session : Bouton flottant » remplace la barre du bord haut par une petite pastille que vous placez où vous voulez. Un clic ouvre la barre et rend Alt+Tab à votre appareil, pratique pour passer vite à un logiciel de votre PC. Sur Mac, Windows, Linux et dans le navigateur.
+- **Profil Auto par le relais.** Le test du profil Auto d'un ordinateur joint par le relais ne fait plus fermer l'app Windows.
+
+Merci à e4glenight pour ses retours précis et ses journaux.
+
 ## 0.11.10
 
 Une petite version de corrections, pour le stylet, la mise à jour de la Station Windows et ceux qui hébergent leur propre relais.
