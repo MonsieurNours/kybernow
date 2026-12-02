@@ -121,7 +121,9 @@ Share links and QR codes then carry your relay's address. A code typed into an a
 
 ## KyberNow accounts on your relay
 
-Accounts are off to begin with. To turn them on:
+Your relay doesn't need them: set in Admin as above, it already carries sharing and reaches your computers away from home, and the apps pick it up from their Station. Accounts let you find your computers on your devices by signing in, without pairing them one by one.
+
+They are off to begin with. To turn them on:
 
 ```sh
 mkdir -p data && sudo chown 65532:65532 data      # the database and key, owned by the image's user
@@ -149,7 +151,7 @@ docker compose up -d
 
 ## If something goes wrong
 
-- **No certificate.** Read `docker compose logs -f lego`: a DNS record is missing, or the token doesn't have the right permissions, or it has expired.
+- **No certificate.** Read `docker compose logs -f lego`: a DNS record is missing, or the token doesn't have the right permissions, or it has expired. If lego doesn't see the challenge record (a DNS cache, a CNAME), have it ask your host's servers with `LEGO_DNS_OPTS` in `.env`; the [relay's README](https://github.com/MonsieurNours/kybernow/blob/main/server/relay/README.en.md) gives the Infomaniak example.
 - **Admin shows “Relay unreachable”.** Check the router's forwarding, over TCP and UDP, and the port in the address.
 - **Sessions switch to “Via the relay (TCP)”.** UDP isn't reaching the machine: check the router and the firewall.
 - **Devices at home can't reach the relay by its name.** The router doesn't loop back to the local network (no NAT loopback). Have your local DNS (Pi-hole, the router) give the machine's local address for `relay.example.org` and `*.relay.example.org`.

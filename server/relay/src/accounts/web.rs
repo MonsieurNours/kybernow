@@ -449,6 +449,18 @@ pub fn is_account_path(path: &str) -> bool {
     path == "/compte" || path.starts_with("/compte/") || path == "/tv"
 }
 
+/// Relais sans comptes : le retour vers l'app d'une demande de connexion
+/// (`/compte/connexion?retour=kybernow://compte&etat=…`), avec
+/// `erreur=sans_comptes`. `None` : pas une demande d'une app.
+pub fn no_accounts_return(path: &str, query: &[(String, String)]) -> Option<String> {
+    if path.trim_end_matches('/') != "/compte/connexion" || find(query, "retour") != Some(super::devices::RETURN_URI) {
+        return None;
+    }
+    let state = device_pages::etat(find(query, "etat").unwrap_or(""));
+    let suffix = if state.is_empty() { String::new() } else { format!("&etat={state}") };
+    Some(format!("{}?erreur=sans_comptes{suffix}", super::devices::RETURN_URI))
+}
+
 impl Accounts {
     /// Sert une page des comptes.
     pub fn handle(&self, req: &Request) -> Reply {

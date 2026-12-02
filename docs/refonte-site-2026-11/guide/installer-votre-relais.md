@@ -119,7 +119,9 @@ Les liens et les QR codes des partages portent alors l'adresse de votre relais. 
 
 ## Les comptes KyberNow sur votre relais
 
-Les comptes sont coupés au départ. Pour les allumer :
+Votre relais n'en a pas besoin : réglé dans Admin comme ci-dessus, il sert déjà au partage et à joindre vos ordinateurs hors de chez vous, et les apps le prennent de leur Station. Les comptes servent à retrouver vos ordinateurs sur vos appareils en vous connectant, sans les appairer un par un.
+
+Ils sont coupés au départ. Pour les allumer :
 
 ```sh
 mkdir -p data && sudo chown 65532:65532 data      # la base et la clé, à l'utilisateur de l'image
@@ -147,7 +149,7 @@ docker compose up -d
 
 ## Si ça ne marche pas
 
-- **Pas de certificat.** Lisez `docker compose logs -f lego` : un enregistrement DNS manque, ou le jeton n'a pas les bons droits, ou il a expiré.
+- **Pas de certificat.** Lisez `docker compose logs -f lego` : un enregistrement DNS manque, ou le jeton n'a pas les bons droits, ou il a expiré. Si lego ne voit pas l'enregistrement de la preuve (un cache DNS, un CNAME), faites-lui demander les serveurs de votre hébergeur avec `LEGO_DNS_OPTS` dans `.env` ; le [README du relais](https://github.com/MonsieurNours/kybernow/blob/main/server/relay/README.md) donne l'exemple d'Infomaniak.
 - **Admin affiche « Relais injoignable ».** Vérifiez la redirection de la box, en TCP et en UDP, et le port dans l'adresse.
 - **Les sessions passent en « Par le relais (TCP) ».** L'UDP n'arrive pas jusqu'à la machine : vérifiez la box et le pare-feu.
 - **Les appareils de la maison n'arrivent pas au relais par son nom.** La box ne fait pas le retour vers le réseau local. Faites donner l'adresse locale de la machine pour `relais.exemple.org` et `*.relais.exemple.org` par votre DNS local (Pi-hole, la box).

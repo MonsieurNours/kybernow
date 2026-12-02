@@ -264,6 +264,40 @@ pub fn not_found(lang: Lang) -> String {
     simple(lang, &title, "/", &body)
 }
 
+/// `/compte…` d'un relais sans comptes : souvent « Un autre relais… » d'une app. Ce relais sert
+/// quand même, par Admin ; `back` : le retour vers l'app (`kybernow://compte?erreur=sans_comptes…`).
+pub fn no_accounts(lang: Lang, back: Option<&str>) -> String {
+    let title = t(lang, "Pas de comptes sur ce relais", "No accounts on this relay");
+    let guide = match lang {
+        Lang::Fr => "https://www.kybernow.app/guide/installer-votre-relais/",
+        Lang::En => "https://www.kybernow.app/en/guide/install-your-relay/",
+    };
+    let button = back
+        .map(|b| {
+            format!(
+                "\n<p><a class=\"btn kn-primary\" href=\"{}\">{}</a></p>",
+                crate::accounts::pages::esc(b),
+                t(lang, "Revenir à KyberNow Link", "Return to KyberNow Link")
+            )
+        })
+        .unwrap_or_default();
+    let body = format!(
+        "<h1>{title}</h1>\n<p>{what}</p>\n<p>{admin} <a href=\"{guide}\" rel=\"noopener\">{guide_name}</a>.</p>{button}",
+        what = t(
+            lang,
+            "Ce relais n'a pas de comptes KyberNow. Il sert quand même au partage et à joindre vos ordinateurs hors de chez vous : choisissez-le dans Admin, sur chaque ordinateur, et KyberNow Link le prendra de lui-même.",
+            "This relay has no KyberNow accounts. It still carries sharing and reaches your computers away from home: choose it in Admin, on each computer, and KyberNow Link picks it up by itself.",
+        ),
+        admin = t(
+            lang,
+            "Vous gérez ce relais ? Les comptes s'allument dans son fichier .env (RELAY_ACCOUNTS=on) : voir",
+            "Do you run this relay? Accounts are turned on in its .env file (RELAY_ACCOUNTS=on): see",
+        ),
+        guide_name = t(lang, "Installer votre relais", "Install your relay"),
+    );
+    simple(lang, &title, "/", &body)
+}
+
 /// Ce que le relais voit et garde.
 pub fn privacy(lang: Lang) -> String {
     let title = t(lang, "Confidentialité du relais", "Relay privacy");
@@ -372,6 +406,8 @@ mod tests {
             ("offline", offline(lang)),
             ("not_answering", not_answering(lang)),
             ("not_found", not_found(lang)),
+            ("no_accounts", no_accounts(lang, None)),
+            ("no_accounts/back", no_accounts(lang, Some("kybernow://compte?erreur=sans_comptes&etat=abc"))),
             ("privacy", privacy(lang)),
         ]
     }

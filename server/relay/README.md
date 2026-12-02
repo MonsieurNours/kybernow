@@ -76,6 +76,8 @@ chmod 600 secrets/dns/*
 nano .env                                  # LEGO_DNS=infomaniak (une fois .env créé, étape 5)
 ```
 
+Si lego ne voit pas l'enregistrement de la preuve (un cache DNS, un CNAME sur le nom), faites-lui demander les serveurs DNS de l'hébergeur : `LEGO_DNS_OPTS` dans `.env` passe des options à lego, séparées par des espaces. Chez Infomaniak : `LEGO_DNS_OPTS=--dns.resolvers nsany1.infomaniak.com:53 --dns.resolvers nsany2.infomaniak.com:53 --dns.propagation.disable-rns`. Une variable de lego (sa [page des options](https://go-acme.github.io/lego/advanced/options/)) va dans `secrets/dns` comme les autres : `echo true > secrets/dns/LEGO_DISABLE_CNAME_SUPPORT` pour qu'il ne suive pas un CNAME.
+
 #### Un certificat que vous avez déjà (Nginx Proxy Manager, certbot…)
 
 Si un autre outil obtient et renouvelle déjà vos certificats sur cette machine, le relais peut prendre le sien là, **sans lego ni accès à l'hébergeur DNS**. Le certificat doit couvrir **les deux noms**, `relais.exemple.org` et `*.relais.exemple.org` : un certificat `*.exemple.org` ne couvre pas les Stations (le journal du relais le dit). Un nom générique demande une preuve par le DNS : dans Nginx Proxy Manager, créez un certificat Let's Encrypt avec ces deux noms et « DNS Challenge ». Puis, dans `.env` :
@@ -157,7 +159,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Quand une version change le compose lui-même (rare, le journal des versions le dit), reprenez les fichiers (`for f in docker-compose.yml lego.sh update.sh; do curl -fsSLO https://raw.githubusercontent.com/MonsieurNours/kybernow/main/server/relay/$f; done`) avant ces deux commandes.
+Quand une version change le compose lui-même (rare, le journal des versions le dit), reprenez les fichiers (`for f in docker-compose.yml lego.sh update.sh; do curl -fsSLO https://raw.githubusercontent.com/MonsieurNours/kybernow/main/server/relay/$f; done`) avant ces deux commandes. Depuis décembre 2026 (après la 0.11.9), le compose prend lego v5 : reprenez `lego.sh` avec lui (le `lego.sh` d'avant ne marche pas avec lego v5). Au premier passage, `lego.sh` fait passer les fichiers de lego v4 (`certs/`) au format de lego v5 (`lego migrate`, une fois) ; si le journal de lego dit que c'est manqué, lancez la commande qu'il donne.
 
 **Depuis les sources**, sans l'image publiée : clonez le dépôt, mettez `RELAY_IMAGE=kybernow-relay:local` dans `.env`, puis, dans `server/relay`, `docker compose build relay && docker compose up -d`. La mise à jour de la nuit voit une image construite sur place et ne la remplace pas. L'image se construit avec le réseau de la machine (`network: host`) : derrière un DNS local (Pi-hole, unbound), le réseau de construction de Docker ne résout pas les noms. `RELAY_IMAGE` dans `.env` choisit une autre image (une version précise, `…:0.8.0`).
 
@@ -182,7 +184,7 @@ Les limites (`[limits]` de `relay.toml`) suivent [docs/relais.md](../../docs/rel
 
 ## Comptes
 
-Les comptes KyberNow ([docs/comptes.md](../../docs/comptes.md), lot 1) : inscription (avec la case « conditions et confidentialité »), vérification de l'adresse (lien valable 24 h ou code à six chiffres), connexion, double authentification (application d'authentification, codes de secours, « Ne plus demander sur cet appareil pendant 30 jours »), passkeys, mot de passe oublié, et la page du compte (`/compte` : adresse, sécurité, passkeys, sessions ouvertes, export des données, suppression du compte). **Coupés par défaut** : sans eux, `/compte` est une page introuvable.
+Les comptes KyberNow ([docs/comptes.md](../../docs/comptes.md), lot 1) : inscription (avec la case « conditions et confidentialité »), vérification de l'adresse (lien valable 24 h ou code à six chiffres), connexion, double authentification (application d'authentification, codes de secours, « Ne plus demander sur cet appareil pendant 30 jours »), passkeys, mot de passe oublié, et la page du compte (`/compte` : adresse, sécurité, passkeys, sessions ouvertes, export des données, suppression du compte). **Coupés par défaut** : sans eux, `/compte` dit que ce relais n'a pas de comptes et qu'il sert quand même, par Admin ; « Un autre relais… » d'une app y revient avec « Ce relais n'a pas de comptes KyberNow. ».
 
 Une fois connecté, l'**espace du compte** ([docs/comptes.md](../../docs/comptes.md), « L'espace du compte ») : un menu latéral (Ordinateurs, Personnes, Familles et équipes, Compte et sécurité), un tour d'accueil (`/compte/bienvenue`) et des panneaux sans script ; `KN_PAGES_DIR=<dossier> cargo test ecrire_les_pages -- --ignored` écrit toutes les pages pour les regarder sans relais.
 

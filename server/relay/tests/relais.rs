@@ -990,6 +990,20 @@ async fn comptes_sur_le_relais() {
         let off = relay(&pki, |_| {}).await;
         assert!(off.hub.accounts.is_none());
         assert_eq!(https(&off, &pki.roots, DOMAIN, "GET", "/compte/connexion", &[]).await.unwrap().status, 404);
+        // « Un autre relais… » d'une app : la page le dit, et le retour vers l'app porte
+        // `erreur=sans_comptes` (avec son `etat`, nettoyé) ; sans `retour` de l'app, pas de bouton.
+        let ask = "/compte/connexion?appareil=Mac&retour=kybernow%3A%2F%2Fcompte&etat=abc-123&code_challenge=x&code_challenge_method=S256&lang=fr";
+        let r = https(&off, &pki.roots, DOMAIN, "GET", ask, &[]).await.unwrap();
+        assert_eq!(r.status, 404);
+        assert!(r.body.contains("Pas de comptes sur ce relais"), "{}", r.body);
+        assert!(r.body.contains(r#"href="kybernow://compte?erreur=sans_comptes&amp;etat=abc-123""#), "{}", r.body);
+        let odd = "/compte/connexion?retour=kybernow%3A%2F%2Fcompte&etat=%3Cb%3E&lang=en";
+        let r = https(&off, &pki.roots, DOMAIN, "GET", odd, &[]).await.unwrap();
+        assert!(r.body.contains("No accounts on this relay") && r.body.contains(r#"href="kybernow://compte?erreur=sans_comptes""#), "{}", r.body);
+        for path in ["/compte", "/compte/connexion?retour=https%3A%2F%2Fexemple.org", "/tv"] {
+            let r = https(&off, &pki.roots, DOMAIN, "GET", path, &[]).await.unwrap();
+            assert!(r.status == 404 && r.body.contains("RELAY_ACCOUNTS=on") && !r.body.contains("kybernow://"), "{path}");
+        }
         assert_eq!(https(&off, &pki.roots, DOMAIN, "POST", "/compte/connexion", &[]).await.unwrap().status, 405);
         // Sans comptes, pas de conditions ; `/confidentialite` reste la page de toujours.
         assert_eq!(https(&off, &pki.roots, DOMAIN, "GET", "/conditions", &[]).await.unwrap().status, 404);

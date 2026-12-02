@@ -84,7 +84,7 @@ pub(super) fn clear_next() -> String {
 }
 
 /// `etat` donné par l'app : 128 signes d'adresse au plus, sinon rien.
-fn etat(value: &str) -> &str {
+pub(super) fn etat(value: &str) -> &str {
     if value.len() <= 128 && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~')) { value } else { "" }
 }
 

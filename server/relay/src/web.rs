@@ -186,6 +186,16 @@ async fn relay_page(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<B
     {
         return account_page(accounts.clone(), req, ip, lang).await;
     }
+    // Sans les comptes : « Un autre relais… » des apps arrive ici. Une page qui le dit, et le
+    // retour vers l'app avec `erreur=sans_comptes` (« Ce relais n'a pas de comptes KyberNow. »).
+    if hub.accounts.is_none()
+        && account_web::is_account_path(req.uri().path())
+        && matches!(*req.method(), hyper::Method::GET | hyper::Method::HEAD)
+    {
+        let query = req.uri().query().map(account_web::parse_pairs).unwrap_or_default();
+        let back = account_web::no_accounts_return(req.uri().path(), &query);
+        return html(StatusCode::NOT_FOUND, pages::no_accounts(lang, back.as_deref()));
+    }
     if let Some(accounts) = &hub.accounts {
         let path = req.uri().path();
         if path == kybernow_tunnel::access::KEYS_PATH && req.method() == hyper::Method::GET {

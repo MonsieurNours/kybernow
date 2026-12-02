@@ -143,6 +143,8 @@ fn fenetre_du_systeme() {
     let other = format!("kybernow://compte?code=x&etat={}", "0".repeat(32));
     assert_eq!(finish_sign_in_with(&*fake, &s, &other), Err(AccountError::BadCode));
     assert_eq!(finish_sign_in_with(&*fake, &s, &format!("kybernow://compte?erreur=annule&etat={}", s.state)), Err(AccountError::Cancelled));
+    // Un relais sans comptes (« Un autre relais… ») : le refus, pas une annulation.
+    assert_eq!(finish_sign_in_with(&*fake, &s, &format!("kybernow://compte?erreur=sans_comptes&etat={}", s.state)), Err(AccountError::NoAccounts));
     assert_eq!(finish_sign_in_with(&*fake, &s, &format!("kybernow://compte/?etat={}", s.state)), Err(AccountError::BadCode));
     assert_eq!(finish_sign_in_with(&*fake, &s, "kybernow://ailleurs?code=x"), Err(AccountError::BadCode));
     assert_eq!(fake.calls().len(), 1);

@@ -6,6 +6,9 @@
 #   jours avant l'expiration ; un passage toutes les 12 heures. Gandi : jeton lu
 #   dans GANDIV5_PERSONAL_ACCESS_TOKEN_FILE ; un autre hébergeur : un fichier
 #   par variable de lego dans secrets/dns (secrets/dns/INFOMANIAK_ACCESS_TOKEN) ;
+#   des options de lego en plus dans LEGO_DNS_OPTS (résolveurs DNS…). lego v5
+#   (lego run sait aussi renouveler) ; les fichiers d'une installation faite
+#   avec lego v4 passent d'eux-mêmes au format de lego v5 (lego migrate) ;
 # - avec RELAY_CERT_DIR, un autre outil s'en occupe déjà (Nginx Proxy Manager,
 #   certbot, acme.sh) : lego n'est pas appelé, le certificat est recopié d'ici,
 #   puis à chaque fois qu'il change (un passage toutes les 5 minutes).
@@ -17,7 +20,11 @@ set -eu
 certs="${KN_LEGO_CERTS:-/certs}"
 import="${KN_LEGO_IMPORT:-/import}"
 dns="${KN_LEGO_DNS_DIR:-/dns}"
-lego="${KN_LEGO_BIN:-/lego}"
+# lego v5 est dans /usr/bin, lego v4 était à la racine.
+lego="${KN_LEGO_BIN:-}"
+if [ -z "$lego" ]; then
+  if [ -x /usr/bin/lego ]; then lego=/usr/bin/lego; else lego=/lego; fi
+fi
 out="$certs/certificates"
 # Le serveur qui a donné le certificat en place : passer du serveur de test à
 # celui de production refait un certificat (un renouvellement garderait celui de
@@ -105,14 +112,48 @@ for f in "$dns"/*; do
   export "$name=$value"
 done
 
+# Une installation faite avec lego v4 (KyberNow 0.11.9 et avant) : son compte
+# Let's Encrypt et son certificat passent au format de lego v5, une fois. Le
+# compte de v4 garde sa clé dans un dossier keys/, que lego migrate retire ;
+# sur des fichiers déjà passés, lego migrate ne refait rien.
+v4_files() {
+  for k in "$certs"/accounts/*/*/keys/*.key; do
+    [ -f "$k" ] && return 0
+  done
+  return 1
+}
+if v4_files; then
+  echo "lego : fichiers de lego v4, passage au format de lego v5 (lego migrate)"
+  # lego migrate demande « Continue? » ; il écrit un résumé dans le dossier courant.
+  (cd /tmp && echo y | "$lego" migrate --path "$certs") || true
+  if v4_files; then
+    echo "lego : passage au format de lego v5 manqué ; à la main, une fois :" >&2
+    echo "       docker compose run --rm -it --entrypoint /usr/bin/lego lego migrate --path /certs" >&2
+  fi
+fi
+
 server="${LEGO_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory}"
+# Les options de lego en plus, séparées par des espaces (LEGO_DNS_OPTS dans
+# .env, vide par défaut) : par exemple les résolveurs de l'hébergeur DNS
+# (README.md, « L'accès à l'hébergeur DNS »).
+# shellcheck disable=SC2086 # LEGO_DNS_OPTS : des options, découpées aux espaces
 set -- --accept-tos --email "$LEGO_EMAIL" --server "$server" --dns "${LEGO_DNS:-gandiv5}" \
+  ${LEGO_DNS_OPTS:-} \
   --domains "$RELAY_DOMAIN" --domains "*.$RELAY_DOMAIN" --path "$certs"
+# lego v5 lit aussi LEGO_ACCEPT_TOS, comme un oui ou non de Go (« yes » ne se lit
+# pas) ; les conditions sont acceptées plus haut.
+export LEGO_ACCEPT_TOS=true
 
 while true; do
   if [ -f "$out/$RELAY_DOMAIN.crt" ] && [ "$(cat "$marker" 2>/dev/null)" = "$server" ]; then
-    "$lego" "$@" renew --days 30 || echo "lego : renouvellement manqué, nouvel essai dans 12 heures" >&2
-  elif "$lego" "$@" run; then
+    "$lego" run "$@" --renew-days 30 || echo "lego : renouvellement manqué, nouvel essai dans 12 heures" >&2
+  elif {
+    # Le certificat d'un autre serveur (test, puis production) : lego v5 le
+    # renouvellerait seulement à l'échéance. Sa fiche mise de côté, lego en
+    # demande un nouveau ; le certificat en place sert jusque-là.
+    [ ! -f "$out/$RELAY_DOMAIN.json" ] || mv -f "$out/$RELAY_DOMAIN.json" "$out/$RELAY_DOMAIN.json.avant"
+    "$lego" run "$@"
+  }; then
     echo "$server" > "$marker"
   else
     echo "lego : certificat pas obtenu, nouvel essai dans 12 heures" >&2

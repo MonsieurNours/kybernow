@@ -76,6 +76,8 @@ chmod 600 secrets/dns/*
 nano .env                                  # LEGO_DNS=infomaniak (once .env exists, step 5)
 ```
 
+If lego doesn't see the challenge record (a DNS cache, a CNAME on the name), have it ask the host's DNS servers: `LEGO_DNS_OPTS` in `.env` passes options to lego, separated by spaces. At Infomaniak: `LEGO_DNS_OPTS=--dns.resolvers nsany1.infomaniak.com:53 --dns.resolvers nsany2.infomaniak.com:53 --dns.propagation.disable-rns`. A lego variable (its [options page](https://go-acme.github.io/lego/advanced/options/)) goes in `secrets/dns` like the others: `echo true > secrets/dns/LEGO_DISABLE_CNAME_SUPPORT` so it doesn't follow a CNAME.
+
 #### A certificate you already have (Nginx Proxy Manager, certbot…)
 
 If another tool already obtains and renews your certificates on this machine, the relay can take its own from there, **without lego or access to the DNS host**. The certificate must cover **both names**, `relay.example.org` and `*.relay.example.org`: a `*.example.org` certificate does not cover the Stations (the relay's log says so). A wildcard name requires a DNS proof: in Nginx Proxy Manager, create a Let's Encrypt certificate with these two names and “DNS Challenge”. Then, in `.env`:
@@ -157,7 +159,7 @@ docker compose pull
 docker compose up -d
 ```
 
-When a version changes the compose file itself (rare, the changelog says so), fetch the files again (`for f in docker-compose.yml lego.sh update.sh; do curl -fsSLO https://raw.githubusercontent.com/MonsieurNours/kybernow/main/server/relay/$f; done`) before these two commands.
+When a version changes the compose file itself (rare, the changelog says so), fetch the files again (`for f in docker-compose.yml lego.sh update.sh; do curl -fsSLO https://raw.githubusercontent.com/MonsieurNours/kybernow/main/server/relay/$f; done`) before these two commands. Since December 2026 (after 0.11.9), the compose file uses lego v5: fetch `lego.sh` with it (the previous `lego.sh` doesn't work with lego v5). On its first pass, `lego.sh` moves the lego v4 files (`certs/`) to the lego v5 format (`lego migrate`, once); if lego's log says it failed, run the command it gives.
 
 **From source**, without the published image: clone the repository, put `RELAY_IMAGE=kybernow-relay:local` in `.env`, then, in `server/relay`, `docker compose build relay && docker compose up -d`. The nightly update sees an image built on the machine and does not replace it. The image is built with the machine's network (`network: host`): behind a local DNS (Pi-hole, unbound), Docker's build network does not resolve names. `RELAY_IMAGE` in `.env` picks another image (a specific version, `…:0.8.0`).
 
@@ -182,7 +184,7 @@ The limits (`[limits]` in `relay.toml`) follow [docs/relais.en.md](../../docs/re
 
 ## Accounts
 
-KyberNow accounts ([docs/comptes.en.md](../../docs/comptes.en.md), batch 1): sign-up (with the “terms and privacy” box), address verification (link valid for 24 h or six-digit code), sign-in, two-factor authentication (authenticator app, recovery codes, “Don't ask again on this device for 30 days”), passkeys, forgotten password, and the account page (`/compte`: address, security, passkeys, open sessions, data export, account deletion). **Off by default**: without them, `/compte` is a not-found page.
+KyberNow accounts ([docs/comptes.en.md](../../docs/comptes.en.md), batch 1): sign-up (with the “terms and privacy” box), address verification (link valid for 24 h or six-digit code), sign-in, two-factor authentication (authenticator app, recovery codes, “Don't ask again on this device for 30 days”), passkeys, forgotten password, and the account page (`/compte`: address, security, passkeys, open sessions, data export, account deletion). **Off by default**: without them, `/compte` says this relay has no accounts and still works, through Admin; an app's “Another relay…” comes back from it with “This relay has no KyberNow accounts.”.
 
 Once signed in, the **account space** ([docs/comptes.en.md](../../docs/comptes.en.md), “The account space”): a side menu (Computers, People, Families and teams, Account and security), a welcome tour (`/compte/bienvenue`) and script-free panels; `KN_PAGES_DIR=<folder> cargo test ecrire_les_pages -- --ignored` writes every page to look at without a relay.
 

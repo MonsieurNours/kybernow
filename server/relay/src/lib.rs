@@ -86,7 +86,17 @@ pub async fn start(cfg: Config) -> Result<Relay> {
     let addr = tcp.local_addr()?;
     let link_port = cfg.link_port(addr.port());
     let accounts = if cfg.accounts.enabled {
-        let accounts = Accounts::open(&cfg.accounts, cfg.public_url(link_port)).context("comptes")?;
+        let accounts = Accounts::open(&cfg.accounts, cfg.public_url(link_port)).map_err(|e| {
+            // Le cas le plus courant d'une installation : `data/` créé par Docker, à root.
+            let denied = e
+                .chain()
+                .any(|c| c.downcast_ref::<std::io::Error>().is_some_and(|io| io.kind() == std::io::ErrorKind::PermissionDenied));
+            if denied {
+                e.context("comptes : le relais (utilisateur 65532 de l'image) ne peut pas écrire la base ni sa clé ; avec docker compose : sudo chown 65532:65532 data, puis docker compose up -d relay")
+            } else {
+                e.context("comptes")
+            }
+        })?;
         tracing::info!(base = %cfg.accounts.database.display(), smtp = cfg.accounts.smtp.is_some(), "comptes KyberNow ouverts");
         Some(Arc::new(accounts))
     } else {

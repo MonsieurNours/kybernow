@@ -422,7 +422,9 @@ pub fn sign_in(relay: &str, device_name: &str) -> Result<SignIn, AccountError> {
 }
 
 /// Le retour de la fenêtre du système (`kybernow://compte?code=…&etat=…`, ou
-/// `?erreur=annule`) : le code est échangé contre la session d'appareil.
+/// `?erreur=annule`) : le code est échangé contre la session d'appareil. Un
+/// relais sans comptes renvoie `?erreur=sans_comptes` (« Un autre relais… ») :
+/// [`AccountError::NoAccounts`].
 /// Bloquant (8 s au plus).
 pub fn finish_sign_in(sign_in: &SignIn, callback: &str) -> Result<Account, AccountError> {
     finish_sign_in_with(&*http(), sign_in, callback)
@@ -435,8 +437,10 @@ fn finish_sign_in_with(http: &dyn RelayHttp, sign_in: &SignIn, callback: &str) -
         log::warn!("comptes : retour de la fenêtre du système avec un autre état, écarté");
         return Err(AccountError::BadCode);
     }
-    if get("erreur").is_some() {
-        return Err(AccountError::Cancelled);
+    match get("erreur") {
+        Some("sans_comptes") => return Err(AccountError::NoAccounts),
+        Some(_) => return Err(AccountError::Cancelled),
+        None => {}
     }
     let code = get("code").filter(|c| !c.is_empty() && c.len() <= 128).ok_or(AccountError::BadCode)?;
     let addr = relay_addr(&sign_in.relay)?;
