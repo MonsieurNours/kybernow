@@ -332,6 +332,18 @@ export type AccountView = { key: string; name: string; email: string; relay: str
 export type RelayProbe = { relay: string; version: string; accounts: boolean; approval: boolean; sso: string[]; status: string; help: string | null }
 
 /**
+ * Relais à appareils approuvés (docs/relais-prive-et-sso.md, 3) : « Code de cet appareil : {code} » et son aide
+ * (`account_device_code`, textes du cœur ; `code` seul, sélectionnable dans le texte), `null` sans clé.
+ */
+export type DeviceCode = { text: string; help: string; code: string }
+
+/**
+ * « Demander l'accès » (`account_request_access`, puis `account_access_status` relu toutes les 5 s) : la décision du
+ * gestionnaire (`pending`, `accepted`, `denied`) et son texte du cœur.
+ */
+export type AccessRequest = { relay: string; code: string; status: 'pending' | 'accepted' | 'denied' | string; text: string }
+
+/**
  * Événement `account-sign-in`, la fin d'une connexion par la page du relais : connecté (l'avis « Connecté à {compte}. »),
  * refusée (le texte du cœur), annulée sur la page (rien).
  */

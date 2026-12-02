@@ -257,6 +257,9 @@ pub fn main() -> i32 {
         log::info!("désinstallation : {n} mots de passe effacés");
         let m = forget_accounts();
         log::info!("désinstallation : {m} comptes KyberNow oubliés");
+        if crate::store::delete_device_seed() {
+            log::info!("désinstallation : clé de cet appareil oubliée");
+        }
         return 0;
     }
 

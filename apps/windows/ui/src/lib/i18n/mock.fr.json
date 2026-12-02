@@ -75,5 +75,11 @@
   "pyrowave_notice": "L'image peut saccader.",
   "lend_warning": "Votre ami joue dans votre session Windows. Il ne voit ni votre bureau ni vos fenêtres, mais un jeu peut lire vos fichiers : prêtez à des amis de confiance.",
   "lend_warning_mac": "Votre ami joue dans votre session du Mac. Il ne voit ni votre bureau ni vos fenêtres, mais un jeu peut lire vos fichiers : prêtez à des amis de confiance.",
-  "lend_warning_other": "Votre ami joue dans votre session. Il ne voit ni votre bureau ni vos fenêtres, mais un jeu peut lire vos fichiers : prêtez à des amis de confiance."
+  "lend_warning_other": "Votre ami joue dans votre session. Il ne voit ni votre bureau ni vos fenêtres, mais un jeu peut lire vos fichiers : prêtez à des amis de confiance.",
+  "device_code": "Code de cet appareil : {code}",
+  "device_code_help": "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil.",
+  "access_request": "Demander l'accès",
+  "access_waiting": "En attente de l'accord du gestionnaire… Code de l'appareil : {code}.",
+  "access_granted": "Accès accordé.",
+  "access_denied": "Le gestionnaire de ce relais a refusé cet appareil."
 }

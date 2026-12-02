@@ -75,5 +75,11 @@
   "pyrowave_notice": "The picture may stutter.",
   "lend_warning": "Your friend plays in your Windows session. They see neither your desktop nor your windows, but a game can read your files: lend to friends you trust.",
   "lend_warning_mac": "Your friend plays in your Mac session. They see neither your desktop nor your windows, but a game can read your files: lend to friends you trust.",
-  "lend_warning_other": "Your friend plays in your session. They see neither your desktop nor your windows, but a game can read your files: lend to friends you trust."
+  "lend_warning_other": "Your friend plays in your session. They see neither your desktop nor your windows, but a game can read your files: lend to friends you trust.",
+  "device_code": "Code of this device: {code}",
+  "device_code_help": "For a private relay: its manager compares it before accepting this device.",
+  "access_request": "Request access",
+  "access_waiting": "Waiting for the manager's approval… Device code: {code}.",
+  "access_granted": "Access granted.",
+  "access_denied": "This relay's manager refused this device."
 }

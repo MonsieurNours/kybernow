@@ -123,6 +123,34 @@ pub fn origins(accounts: &[Account], paired: &[Paired], from_accounts: &[(String
     out
 }
 
+// MARK: - Clé de cet appareil (relais à appareils approuvés)
+
+/// La graine de la clé de cet appareil (docs/relais-prive-et-sso.md, 3) : celle
+/// gardée dans le gestionnaire d'identification si elle se lit (64 signes
+/// hexadécimaux), sinon une nouvelle (`true` : à garder).
+pub fn device_seed(stored: Option<String>) -> (String, bool) {
+    match stored.map(|s| s.trim().to_ascii_lowercase()) {
+        Some(s) if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) => (s, false),
+        _ => (kybernow_core::relay::new_device_seed_hex(), true),
+    }
+}
+
+/// Réglages de l'app › Comptes, en bas : « Code de cet appareil : {code} »
+/// (texte du cœur), son aide, et le code seul (sélectionnable dans le texte).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DeviceCodeView {
+    pub text: String,
+    pub help: String,
+    pub code: String,
+}
+
+/// `None` tant que la clé de cet appareil n'est pas réglée.
+pub fn device_code_view(lang: Lang) -> Option<DeviceCodeView> {
+    let code = kybernow_core::relay::device_code()?;
+    let (text, help) = account::device_code_texts(lang)?;
+    Some(DeviceCodeView { text, help, code })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,5 +262,23 @@ mod tests {
         assert_eq!(o["p1"], "Account · share.kybernow.app");
         assert!(several_relays(&[lea.clone(), compte("relais.exemple.org:9443", "acc_9", "", "")]));
         assert!(!several_relays(&[lea.clone(), compte("share.kybernow.app", "acc_9", "", "")]));
+    }
+
+    #[test]
+    fn cle_de_cet_appareil() {
+        // Rien de gardé, ou illisible : une graine nouvelle, à garder.
+        let (seed, fresh) = device_seed(None);
+        assert!(fresh && seed.len() == 64);
+        assert!(device_seed(Some("pas une graine".into())).1);
+        assert!(device_seed(Some("ab".repeat(31))).1);
+        // Gardée : reprise telle quelle (le même code d'un lancement à l'autre).
+        assert_eq!(device_seed(Some(format!(" {} ", seed.to_ascii_uppercase()))), (seed.clone(), false));
+        // Réglée : le code est dans le texte du cœur (l'interface le rend sélectionnable).
+        assert!(kybernow_core::relay::set_device_key_hex(&seed, "PC de l'accueil"));
+        let v = device_code_view(Lang::Fr).unwrap();
+        assert_eq!(v.code.len(), 9);
+        assert!(v.text.starts_with("Code de cet appareil") && v.text.contains(&v.code));
+        assert!(!v.help.is_empty());
+        assert!(device_code_view(Lang::En).unwrap().text.contains(&v.code));
     }
 }

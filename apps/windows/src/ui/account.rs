@@ -33,6 +33,12 @@
 //!   puis la connexion sur le même relais par `account::sign_in_switching`.
 //! - **« Un autre relais… »** vérifié pendant la frappe : [`account_probe`]
 //!   (`account::probe` du cœur).
+//! - **Clé de cet appareil** (relais à appareils approuvés,
+//!   docs/relais-prive-et-sso.md, 3) : réglée au lancement ([`init_device_key`],
+//!   graine gardée par `store::device_seed`) ; « Code de cet appareil » dans
+//!   les réglages ([`account_device_code`]) ; « Demander l'accès » sur un relais
+//!   sans comptes ([`account_request_access`], puis [`account_access_status`]
+//!   relu par l'interface toutes les 5 s, 10 minutes au plus).
 //!
 //! Les appels au relais sont bloquants (8 s au plus chacun) : sur les fils de
 //! Tauri (`#[tauri::command(async)]`) ou sur un fil à part, jamais sur celui de
@@ -179,6 +185,69 @@ pub fn account_probe(relay: String) -> Result<serde_json::Value, String> {
         log::info!("comptes : relais {relay:?} vérifié, refusé ({})", e.kind());
         e.text(lang)
     })
+}
+
+// MARK: - Clé de cet appareil
+
+/// Au lancement, avant tout appel au relais : la clé de cet appareil, gardée
+/// dans le gestionnaire d'identification (créée la première fois), et le nom
+/// de connexion (`system::device_info().name`) ; le `hello` de chaque tunnel en
+/// porte la preuve. Le journal dit le code, jamais la graine.
+pub fn init_device_key() {
+    let (seed, fresh) = rules::device_seed(store::device_seed());
+    if fresh && !store::save_device_seed(&seed) {
+        log::warn!("appareil : clé pas gardée dans le gestionnaire d'identification (un nouveau code au prochain lancement)");
+    }
+    if kybernow_core::relay::set_device_key_hex(&seed, &system::device_info().name) {
+        let code = kybernow_core::relay::device_code().unwrap_or_default();
+        log::info!("appareil : clé {} réglée (code {code})", if fresh { "nouvelle" } else { "gardée" });
+    } else {
+        log::error!("appareil : clé illisible, pas réglée");
+    }
+}
+
+/// Réglages de l'app › Comptes, en bas : « Code de cet appareil : {code} » et
+/// son aide (textes du cœur) ; `None` sans clé.
+#[tauri::command(async)]
+pub fn account_device_code() -> Option<rules::DeviceCodeView> {
+    rules::device_code_view(i18n::lang())
+}
+
+/// « Demander l'accès » (le libellé du bouton, texte du cœur).
+#[tauri::command(async)]
+pub fn account_access_label() -> String {
+    account::request_access_label(i18n::lang())
+}
+
+/// « Demander l'accès » à un relais sans comptes à appareils approuvés :
+/// `{relay, code, status, text}` (« En attente de l'accord du gestionnaire…
+/// Code de l'appareil : {code}. »), ou le refus du cœur. Bloquant (8 s au plus).
+#[tauri::command(async)]
+pub fn account_request_access(relay: String) -> Result<serde_json::Value, String> {
+    let lang = i18n::lang();
+    match account::request_access(&relay) {
+        Ok(r) => {
+            log::info!("appareil : accès demandé à {} ({}, code {})", account::relay_label(&r.relay), r.status, r.code);
+            Ok(r.to_json(lang))
+        }
+        Err(e) => {
+            log::info!("appareil : accès à {relay:?} pas demandé ({})", e.kind());
+            Err(e.text(lang))
+        }
+    }
+}
+
+/// La décision du gestionnaire pour une demande (`pending`, `accepted`,
+/// `denied`) et son texte ; relue par l'interface toutes les 5 s, 10 minutes
+/// au plus, tant que les réglages sont ouverts.
+#[tauri::command(async)]
+pub fn account_access_status(request: account::AccessRequest) -> Result<serde_json::Value, String> {
+    let lang = i18n::lang();
+    let r = account::access_status(&request).map_err(|e| e.text(lang))?;
+    if r.status != request.status {
+        log::info!("appareil : accès à {} : {}", account::relay_label(&r.relay), r.status);
+    }
+    Ok(r.to_json(lang))
 }
 
 /// « Vérification… », le temps de [`account_probe`] (texte du cœur).

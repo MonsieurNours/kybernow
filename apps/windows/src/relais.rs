@@ -195,6 +195,11 @@ mod tests {
         assert_eq!(text(RelayError::StationOffline, Lang::En).as_deref(), Some("Atelier cannot be reached: the computer is off or asleep."));
         // Le relais muet garde son texte.
         assert_eq!(text(RelayError::Unreachable("x".into()), Lang::Fr).as_deref(), Some("Le relais ne répond pas."));
+        // Relais à appareils approuvés : en attente (avec le code de cet appareil), refusé, app sans clé.
+        let pending = text(RelayError::ApprovalPending("KQ7M-4XPA".into()), Lang::Fr).unwrap();
+        assert!(pending.starts_with("Ce relais attend l'accord de son gestionnaire pour cet appareil.") && pending.ends_with("KQ7M-4XPA."));
+        assert_eq!(text(RelayError::ApprovalDenied("KQ7M-4XPA".into()), Lang::En).as_deref(), Some("This relay's manager refused this device."));
+        assert!(text(RelayError::ApprovalPending(String::new()), Lang::Fr).unwrap().contains("mettez KyberNow Link à jour"));
         // Sans erreur du relais, la raison reste telle quelle, même si elle ressemble à un refus : le texte ne se lit pas.
         let looks_like = RelayError::StationOffline.text(Lang::Fr, None);
         assert_eq!(failure_text(None, Some(looks_like.clone()), "Atelier", Lang::Fr), Some(looks_like));

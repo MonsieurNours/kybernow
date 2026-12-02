@@ -11,18 +11,22 @@
   le relais (share.kybernow.app proposé, ou « Un autre relais… » tapé), puis la page du relais s'ouvre.
   « Un autre relais… » est vérifié pendant la frappe (docs/relais-prive-et-sso.md, 1) : 450 ms après la dernière
   touche, `account_probe` (`account::probe` du cœur) ; « Continuer » seulement pour un relais avec des comptes.
+  Relais sans comptes à appareils approuvés (docs/relais-prive-et-sso.md, 3) : « Demander l'accès » sous l'aide
+  (`account_request_access`), puis la décision du gestionnaire relue toutes les 5 s, 10 minutes au plus, tant que les
+  réglages sont ouverts (`account_access_status`) ; en bas de « Comptes », « Code de cet appareil : {code} » (textes
+  du cœur, le code sélectionnable).
   L'app ne crée ni ne supprime de compte : la page du compte le fait.
 
   « Revoir l'accueil » (docs/link-ui.md « Accueil et compte KyberNow ») : les trois écrans du premier lancement.
 -->
 <script lang="ts">
   import Sheet from './lib/Sheet.svelte'
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import Icon from './lib/Icon.svelte'
   import Mark from './lib/Mark.svelte'
   import Segmented from './lib/Segmented.svelte'
   import Switch from './lib/Switch.svelte'
-  import type { AccountView, AppInfo, Battery, MicSettings, RelayProbe, ThisPc, Update } from './lib/api'
+  import type { AccessRequest, AccountView, AppInfo, Battery, DeviceCode, MicSettings, RelayProbe, ThisPc, Update } from './lib/api'
   import { invoke, values } from './lib/api'
   import { setLang, t } from './lib/i18n/index.svelte'
 
@@ -100,6 +104,7 @@
   onMount(() => {
     invoke<AppInfo>('app_info').then((i) => (info = i))
     invoke<string>('account_probe_checking').then((c) => (probeChecking = c), () => {})
+    deviceTexts()
     invoke<MicSettings>('mic_settings')
       .then((m) => (mic = m))
       .catch(() => (mic = null))
@@ -128,6 +133,7 @@
       // Les textes du cœur (« Synchroniser les réglages des ordinateurs », « Vérification… ») suivent la langue.
       info = await invoke<AppInfo>('app_info')
       probeChecking = await invoke<string>('account_probe_checking')
+      deviceTexts()
     } catch (e) {
       // Refusée : l'ancien choix revient.
       if (info && before) info.language = before
@@ -207,6 +213,8 @@
     // Une variable à part : `probing` lu ici rendrait l'effet dépendant de sa propre réponse.
     const checking = adding === 'other' && !signingIn && !!value
     probing = checking
+    // Un autre relais tapé : la demande d'accès du précédent ne vaut plus.
+    resetAccess()
     if (!checking) return
     const timer = setTimeout(() => {
       invoke<RelayProbe>('account_probe', { relay: value }).then(
@@ -215,6 +223,92 @@
       )
     }, 450)
     return () => clearTimeout(timer)
+  })
+
+  // MARK: - Relais à appareils approuvés
+
+  /** « Code de cet appareil : {code} » et son aide (`null` sans clé) ; « Demander l'accès ». Textes du cœur. */
+  let deviceCode = $state<DeviceCode | null>(null)
+  let accessLabel = $state('')
+  function deviceTexts() {
+    invoke<DeviceCode | null>('account_device_code').then((d) => (deviceCode = d), () => (deviceCode = null))
+    invoke<string>('account_access_label').then((l) => (accessLabel = l), () => {})
+  }
+  /** Le texte du code coupé autour du code, pour le rendre sélectionnable d'un clic. */
+  const deviceCodeParts = $derived.by(() => {
+    if (!deviceCode) return null
+    const i = deviceCode.text.indexOf(deviceCode.code)
+    return i < 0 ? null : { before: deviceCode.text.slice(0, i), after: deviceCode.text.slice(i + deviceCode.code.length) }
+  })
+
+  /** La demande d'accès en cours (le texte du cœur), son refus, et la relecture (toutes les 5 s, 10 minutes au plus). */
+  let access = $state<AccessRequest | null>(null)
+  let accessError = $state<string | null>(null)
+  let requesting = $state(false)
+  let polling = $state(false)
+  let pollTimer: ReturnType<typeof setTimeout> | null = null
+  /** La demande en cours : une réponse d'une demande écartée est ignorée. */
+  let accessSeq = 0
+  const ACCESS_EVERY_MS = 5000
+  const ACCESS_FOR_MS = 10 * 60 * 1000
+
+  function stopPolling() {
+    if (pollTimer) clearTimeout(pollTimer)
+    pollTimer = null
+    polling = false
+  }
+
+  function resetAccess() {
+    accessSeq++
+    stopPolling()
+    access = null
+    accessError = null
+    requesting = false
+  }
+
+  /** « Demander l'accès » : la demande signée par la clé de cet appareil, puis la relecture de la décision. */
+  async function requestAccess(relay: string) {
+    const seq = ++accessSeq
+    stopPolling()
+    requesting = true
+    accessError = null
+    try {
+      const r = await invoke<AccessRequest>('account_request_access', { relay })
+      if (seq !== accessSeq) return
+      access = r
+      if (r.status === 'pending') poll(seq, r, Date.now() + ACCESS_FOR_MS)
+    } catch (e) {
+      if (seq === accessSeq) accessError = String(e)
+    } finally {
+      if (seq === accessSeq) requesting = false
+    }
+  }
+
+  /** Relit la décision toutes les 5 s jusqu'à « Accès accordé. » ou au refus, 10 minutes au plus. */
+  function poll(seq: number, request: AccessRequest, until: number) {
+    polling = true
+    pollTimer = setTimeout(async () => {
+      pollTimer = null
+      let next = request
+      try {
+        next = await invoke<AccessRequest>('account_access_status', { request: { relay: request.relay, code: request.code, status: request.status } })
+        if (seq !== accessSeq) return
+        access = next
+        accessError = null
+      } catch (e) {
+        // Un relais muet un instant : le refus se lit, la relecture continue.
+        if (seq !== accessSeq) return
+        accessError = String(e)
+      }
+      if (next.status === 'pending' && Date.now() + ACCESS_EVERY_MS <= until) poll(seq, next, until)
+      else polling = false
+    }, ACCESS_EVERY_MS)
+  }
+
+  // Les réglages fermés : plus de relecture.
+  onDestroy(() => {
+    accessSeq++
+    if (pollTimer) clearTimeout(pollTimer)
   })
 
   /** La page de connexion du relais (`relay` nul : le relais public) ; un refus reste sous les boutons. */
@@ -377,6 +471,18 @@
           {:else if probe}
             <p class="probe" class:ok={probe.accounts} role="status">{probe.status}</p>
             {#if probe.help}<p class="help">{probe.help}</p>{/if}
+            {#if !probe.accounts && probe.approval}
+              <!-- Relais privé sans comptes : « Demander l'accès », puis la décision du gestionnaire. -->
+              {#if access}
+                <p class="probe" class:ok={access.status === 'accepted'} class:bad={access.status === 'denied'} role="status">{access.text}</p>
+              {/if}
+              {#if !access || (access.status === 'pending' && !polling)}
+                <div class="row">
+                  <button class="ghost" type="button" disabled={requesting || !accessLabel} onclick={() => probe && requestAccess(probe.relay)}>{accessLabel}</button>
+                </div>
+              {/if}
+              {#if accessError}<p class="probe bad" role="status">{accessError}</p>{/if}
+            {/if}
           {:else if probeError}
             <p class="probe bad" role="status">{probeError}</p>
           {/if}
@@ -399,6 +505,14 @@
       {#if accountError || signInError}<div class="error">{accountError ?? signInError}</div>{/if}
       <p class="help">{t('account.sign_in_help')}</p>
       <p class="help">{t('account.section_help')}</p>
+
+      {#if deviceCode}
+        <!-- Relais privé : le code que son gestionnaire compare avant d'accepter ce PC (sélectionnable d'un clic). -->
+        <p class="devicecode">
+          {#if deviceCodeParts}{deviceCodeParts.before}<span class="mono code">{deviceCode.code}</span>{deviceCodeParts.after}{:else}{deviceCode.text}{/if}
+        </p>
+        <p class="help">{deviceCode.help}</p>
+      {/if}
     </div>
 
     <div class="pc">
@@ -712,6 +826,19 @@
 
   .probe.bad {
     color: var(--bad, #ff6b6b);
+  }
+
+  .devicecode {
+    margin: 12px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .devicecode .code {
+    color: var(--text);
+    letter-spacing: 0.04em;
+    user-select: all;
+    cursor: text;
   }
 
   .relayfield {

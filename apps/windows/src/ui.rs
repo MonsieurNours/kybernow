@@ -4626,6 +4626,8 @@ pub fn run(args: Vec<String>) {
         Some(("station-update", Some(id))) => Some(id),
         _ => None,
     };
+    // La clé de cet appareil, avant tout appel au relais (relais à appareils approuvés).
+    account::init_device_key();
     let state = UiState::default();
     *state.action.locked() = parse_action(&args);
     let mut prefs = load_prefs();
@@ -4742,6 +4744,10 @@ pub fn run(args: Vec<String>) {
             account::account_switch,
             account::account_probe,
             account::account_probe_checking,
+            account::account_device_code,
+            account::account_access_label,
+            account::account_request_access,
+            account::account_access_status,
             welcome::welcome_state,
             welcome::welcome_done,
             welcome::welcome_close_card,

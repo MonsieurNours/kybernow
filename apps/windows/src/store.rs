@@ -8,6 +8,9 @@
 //! cible par compte, hors du filtre `KyberNow:*` des mots de passe) ; la
 //! dernière liste des ordinateurs des comptes, sans rien de secret, dans
 //! `%APPDATA%\KyberNow\accounts.json`.
+//!
+//! Clé de cet appareil (relais à appareils approuvés, docs/relais-prive-et-sso.md,
+//! 3) : sa graine dans le même gestionnaire, sous `KyberNowAppareil`.
 
 use std::path::PathBuf;
 
@@ -519,6 +522,55 @@ pub fn delete_all_accounts() -> usize {
         CredFree(list as *const _);
         n
     }
+}
+
+// MARK: - Clé de cet appareil
+
+/// La graine de la clé de cet appareil (docs/relais-prive-et-sso.md, 3), 64
+/// signes hexadécimaux, sous sa propre cible : hors des filtres des mots de
+/// passe (`KyberNow:*`) et des comptes (`KyberNowCompte:*`).
+const DEVICE_KEY_TARGET: &str = "KyberNowAppareil";
+
+/// La graine gardée, si elle se lit.
+pub fn device_seed() -> Option<String> {
+    let target = wide(DEVICE_KEY_TARGET);
+    let mut p: *mut CREDENTIALW = std::ptr::null_mut();
+    unsafe {
+        CredReadW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None, &mut p).ok()?;
+        let c = &*p;
+        let s = if c.CredentialBlob.is_null() || c.CredentialBlobSize == 0 {
+            None
+        } else {
+            String::from_utf8(std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize).to_vec()).ok()
+        };
+        CredFree(p as *const _);
+        s
+    }
+}
+
+/// Garde la graine (ASCII), en remplaçant celle qui y était.
+pub fn save_device_seed(seed: &str) -> bool {
+    let mut target = wide(DEVICE_KEY_TARGET);
+    let mut user = wide("KyberNow Link");
+    let cred = CREDENTIALW {
+        Flags: CRED_FLAGS(0),
+        Type: CRED_TYPE_GENERIC,
+        TargetName: PWSTR(target.as_mut_ptr()),
+        CredentialBlobSize: seed.len() as u32,
+        CredentialBlob: seed.as_ptr() as *mut u8,
+        Persist: CRED_PERSIST_LOCAL_MACHINE,
+        UserName: PWSTR(user.as_mut_ptr()),
+        LastWritten: FILETIME::default(),
+        ..Default::default()
+    };
+    unsafe { CredWriteW(&cred, 0).is_ok() }
+}
+
+/// Oublie la clé de cet appareil (désinstallation : un relais privé devra
+/// l'accepter de nouveau).
+pub fn delete_device_seed() -> bool {
+    let target = wide(DEVICE_KEY_TARGET);
+    unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None).is_ok() }
 }
 
 #[cfg(test)]

@@ -1978,6 +1978,16 @@ const psCommands: Record<string, (a: Record<string, unknown>) => unknown> = {
 }
 Object.assign(commands, psCommands)
 
+/** Relais à appareils approuvés : le code de ce PC et les relectures de chaque demande d'accès. */
+const MOCK_DEVICE_CODE = 'KQ7M-4XPA'
+const accessReads = new Map<string, number>()
+const accessView = (relay: string, status: 'pending' | 'accepted' | 'denied') => ({
+  relay,
+  code: MOCK_DEVICE_CODE,
+  status,
+  text: status === 'accepted' ? t('mock.access_granted') : status === 'denied' ? t('mock.access_denied') : t('mock.access_waiting', { code: MOCK_DEVICE_CODE }),
+})
+
 /** Comptes KyberNow : la page du relais imitée revient au bout de 2 s. */
 let signInTimer: ReturnType<typeof setTimeout> | null = null
 const accountCommands: Record<string, (a: Record<string, unknown>) => unknown> = {
@@ -2030,7 +2040,8 @@ const accountCommands: Record<string, (a: Record<string, unknown>) => unknown> =
     return accountCommands.account_sign_in({ relay: relay === 'share.kybernow.app' ? 'relais.exemple.org:9443' : relay })
   },
   // « Un autre relais… » vérifié : une adresse avec « muet » ne répond pas, « exemple.com » n'est pas un relais,
-  // « sans » n'a pas de comptes ; le reste a des comptes.
+  // « sans » n'a pas de comptes ; « prive » : sans comptes, à appareils approuvés (« Demander l'accès ») ; le reste a
+  // des comptes.
   account_probe_checking: () => t('mock.probe_checking'),
   account_probe: async (a) => {
     const relay = String(a.relay ?? '').trim()
@@ -2038,17 +2049,38 @@ const accountCommands: Record<string, (a: Record<string, unknown>) => unknown> =
     if (/\s/.test(relay)) throw t('mock.account_bad_relay')
     if (relay.includes('muet')) throw t('mock.probe_unreachable')
     if (relay.includes('exemple.com')) throw t('mock.probe_not_relay')
-    const accounts = !relay.includes('sans')
+    const approval = relay.includes('prive')
+    const accounts = !relay.includes('sans') && !approval
     const version = '0.11.11'
     return {
       relay,
       version,
       accounts,
-      approval: false,
+      approval,
       sso: [],
       status: t(accounts ? 'mock.probe_accounts' : 'mock.probe_no_accounts', { version }),
       help: accounts ? null : t('mock.probe_no_accounts_help'),
     }
+  },
+  // Relais à appareils approuvés : le code de ce PC (`?sanscle` : pas de clé, rien en bas de « Comptes ») ; « Demander
+  // l'accès » sur un relais « prive » : accordé à la 3e relecture (15 s), refusé si l'adresse contient « refus »,
+  // « prive-muet » : la demande n'aboutit pas.
+  account_device_code: () =>
+    flags.has('sanscle') ? null : { text: t('mock.device_code', { code: MOCK_DEVICE_CODE }), help: t('mock.device_code_help'), code: MOCK_DEVICE_CODE },
+  account_access_label: () => t('mock.access_request'),
+  account_request_access: async (a) => {
+    const relay = String(a.relay ?? '').trim()
+    await sleep(600)
+    if (relay.includes('muet')) throw t('mock.probe_unreachable')
+    accessReads.set(relay, 0)
+    return accessView(relay, 'pending')
+  },
+  account_access_status: async (a) => {
+    const r = a.request as { relay: string }
+    await sleep(200)
+    const n = (accessReads.get(r.relay) ?? 0) + 1
+    accessReads.set(r.relay, n)
+    return accessView(r.relay, n < 3 ? 'pending' : r.relay.includes('refus') ? 'denied' : 'accepted')
   },
 }
 Object.assign(commands, accountCommands)
