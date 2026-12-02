@@ -173,20 +173,20 @@ pub(super) fn sign_in(mut cx: Cx<'_>) -> Reply {
     let key = format!("passkey:{}", super::super::ip_key(cx.req.ip));
     let limit = acc.limits.lock().unwrap_or_else(|e| e.into_inner()).sign_in(cx.req.ip, &key, false);
     if let Err(wait) = limit {
-        return cx.limited(wait, |cx, n| pages::sign_in(&cx.view(), "", Some(n), mail_on, mail_on));
+        return cx.limited(wait, |cx, n| cx.sign_in_page("", Some(n), mail_on, mail_on));
     }
     let passkey = match cx.check_passkey(None) {
         Ok(passkey) => passkey,
         Err(why) => {
             tracing::debug!(raison = ?why, "passkey refusée à la connexion");
-            let page = pages::sign_in(&cx.view(), "", Some(Notice::PasskeyFailed), mail_on, mail_on);
+            let page = cx.sign_in_page("", Some(Notice::PasskeyFailed), mail_on, mail_on);
             return cx.page(200, page);
         }
     };
     acc.limits.lock().unwrap_or_else(|e| e.into_inner()).sign_in_ok(cx.req.ip, &key);
     let account = acc.db().account(passkey.account).ok().flatten();
     let Some(account) = account.filter(|a| a.verified()) else {
-        let page = pages::sign_in(&cx.view(), "", Some(Notice::PasskeyFailed), mail_on, mail_on);
+        let page = cx.sign_in_page("", Some(Notice::PasskeyFailed), mail_on, mail_on);
         return cx.page(200, page);
     };
     // Une passkey vaut double authentification : la session est entière.

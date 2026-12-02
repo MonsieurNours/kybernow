@@ -218,7 +218,8 @@ async fn relay_page(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<B
         // (docs/relais-prive-et-sso.md, 1).
         "/v1/health" => json(
             StatusCode::OK,
-            serde_json::json!({ "ok": true, "version": VERSION, "accounts": hub.accounts.is_some(), "approval": false, "sso": [] }),
+            serde_json::json!({ "ok": true, "version": VERSION, "accounts": hub.accounts.is_some(), "approval": false,
+                "sso": hub.accounts.as_ref().map(|a| a.sso.names()).unwrap_or_default() }),
         ),
         // Avec les comptes, les textes juridiques du service (brouillons, lot 1b) ; sinon la page de toujours.
         "/conditions" | "/confidentialite" if hub.accounts.is_some() => {

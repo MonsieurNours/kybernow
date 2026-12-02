@@ -50,6 +50,13 @@ services:
       KN_RELAY_SMTP_USER: ${SMTP_USER:-}
       KN_RELAY_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
       KN_RELAY_SMTP_FROM: ${SMTP_FROM:-}
+      # SSO, un fournisseur d'identité (README.md, « Se connecter avec votre entreprise ») : sans
+      # SSO_ISSUER, aucun. Le secret du client est dans config/sso_secret (chmod 644).
+      KN_RELAY_SSO_NAME: ${SSO_NAME:-}
+      KN_RELAY_SSO_ISSUER: ${SSO_ISSUER:-}
+      KN_RELAY_SSO_CLIENT_ID: ${SSO_CLIENT_ID:-}
+      KN_RELAY_SSO_DOMAINS: ${SSO_DOMAINS:-}
+      KN_RELAY_SSO_ONLY: ${SSO_ONLY:-}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - ./certs:/certs:ro

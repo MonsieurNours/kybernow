@@ -148,6 +148,8 @@ pub enum Notice {
     BadPassword,
     /// Compte pas encore vérifié, et le relais n'envoie pas d'e-mails.
     UnverifiedNoMail,
+    /// Cette adresse se connecte par le fournisseur d'identité du relais (SSO, `only`).
+    UseSso,
     TotpOn,
     TotpOff,
     SessionClosed,
@@ -277,6 +279,10 @@ impl Notice {
             Notice::PasswordChanged => tr("Mot de passe changé : connectez-vous avec le nouveau.", "Password changed: sign in with the new one."),
             Notice::Verified => tr("Adresse vérifiée : connectez-vous.", "Address verified: sign in."),
             Notice::BadPassword => tr("Mot de passe incorrect.", "Incorrect password."),
+            Notice::UseSso => tr(
+                "Pour cette adresse, connectez-vous avec le bouton de votre entreprise, au-dessus.",
+                "For this address, sign in with your company's button above.",
+            ),
             Notice::UnverifiedNoMail => tr(
                 "Cette adresse n'est pas vérifiée et ce relais n'envoie pas d'e-mails : demandez à son administrateur.",
                 "This address isn't verified and this relay doesn't send email: ask its administrator.",
@@ -497,7 +503,8 @@ fn code_input(name: &str, autofocus: bool) -> String {
 }
 
 /// « Se connecter ».
-pub fn sign_in(v: &View<'_>, email: &str, notice: Option<Notice>, can_sign_up: bool, can_forgot: bool) -> String {
+/// `sso` : les fournisseurs d'identité du relais (nom, adresse de départ).
+pub fn sign_in(v: &View<'_>, email: &str, notice: Option<Notice>, can_sign_up: bool, can_forgot: bool, sso: &[(String, String)]) -> String {
     let title = v.tr("Se connecter", "Sign in");
     // Lot 1b : « Continuer avec une passkey » d'abord (docs/comptes.md, « Pages »), puis « ou ».
     let passkey = if v.challenge.is_empty() {
@@ -508,6 +515,22 @@ pub fn sign_in(v: &View<'_>, email: &str, notice: Option<Notice>, can_sign_up: b
             form = passkey_get_form(v, "/compte/connexion/passkey", &[], &v.tr("Continuer avec une passkey", "Continue with a passkey")),
             or = v.tr("ou", "or"),
         )
+    };
+    // SSO (docs/relais-prive-et-sso.md, 2) : « Se connecter avec {fournisseur} » d'abord, puis « ou ».
+    let sso = if sso.is_empty() {
+        String::new()
+    } else {
+        let buttons: String = sso
+            .iter()
+            .map(|(name, href)| {
+                let label = match v.lang {
+                    Lang::Fr => t(v.lang, &format!("Se connecter avec {}", esc(name)), ""),
+                    Lang::En => format!("Sign in with {}", esc(name)),
+                };
+                format!("<p><a class=\"btn kn-primary\" href=\"{}\">{label}</a></p>\n", esc(href))
+            })
+            .collect();
+        format!("{buttons}<p class=\"acct-or\">{}</p>\n", v.tr("ou", "or"))
     };
     let forgot = if can_forgot {
         format!("<p class=\"field-link\"><a href=\"/compte/oubli{}\">{}</a></p>", v.q(), v.tr("Mot de passe oublié ?", "Forgot your password?"))
@@ -532,7 +555,7 @@ pub fn sign_in(v: &View<'_>, email: &str, notice: Option<Notice>, can_sign_up: b
         String::new()
     };
     let card = format!(
-        "<h1>{title}</h1>\n<p class=\"help\">{help}</p>\n{notice}{passkey}\n{form}\n{sign_up}",
+        "<h1>{title}</h1>\n<p class=\"help\">{help}</p>\n{notice}{sso}{passkey}\n{form}\n{sign_up}",
         help = v.tr("Avec votre compte KyberNow.", "With your KyberNow account."),
         notice = notice_html(v.lang, notice),
         form = v.form("/compte/connexion", "", &inner),
@@ -1509,8 +1532,9 @@ mod tests {
             now: 1_700_604_000,
         };
         let mut pages = vec![
-            ("connexion", sign_in(&v, "ana@exemple.org", Some(Notice::BadCredentials), true, true)),
-            ("connexion/limite", sign_in(&v, "", Some(Notice::TooMany(15)), true, false)),
+            ("connexion", sign_in(&v, "ana@exemple.org", Some(Notice::BadCredentials), true, true, &[])),
+            ("connexion/sso", sign_in(&v, "", Some(Notice::UseSso), true, true, &[("Hôtel Les Lignes".into(), "/compte/sso/0?lang=fr".into())])),
+            ("connexion/limite", sign_in(&v, "", Some(Notice::TooMany(15)), true, false, &[])),
             ("inscription", sign_up(&v, SignUp::Open, "Ana", "", Some(Notice::Weak(Weak::Known)))),
             ("inscription/app", sign_up(&v, SignUp::FromApp, "", "", None)),
             ("inscription/fermee", sign_up(&v, SignUp::Closed, "", "", None)),
@@ -1592,7 +1616,7 @@ mod tests {
             Notice::Moved("PC".into(), "L'atelier".into()),
             Notice::NotManager("L'atelier".into()),
         ] {
-            pages.push(("avis", sign_in(&v, "", Some(n), true, true)));
+            pages.push(("avis", sign_in(&v, "", Some(n), true, true, &[])));
         }
         pages.extend(console::tests::all(&v));
         pages
@@ -1629,7 +1653,7 @@ mod tests {
                 assert!(!page.contains('\u{2014}'), "{name} : tiret cadratin");
             }
         }
-        assert!(sign_in(&View { lang: Lang::Fr, csrf: "", appareil: None, challenge: "" }, "", None, true, true).contains("Mot de passe oublié\u{202F}?"));
+        assert!(sign_in(&View { lang: Lang::Fr, csrf: "", appareil: None, challenge: "" }, "", None, true, true, &[]).contains("Mot de passe oublié\u{202F}?"));
     }
 
     #[test]
@@ -1676,11 +1700,11 @@ mod tests {
     #[test]
     fn depuis_une_app_pas_d_inscription() {
         let v = View { lang: Lang::Fr, csrf: "c", appareil: Some("abc"), challenge: "" };
-        let page = sign_in(&v, "", None, true, true);
+        let page = sign_in(&v, "", None, true, true, &[]);
         assert!(!page.contains("Créer un compte"));
         assert!(page.contains("action=\"/compte/connexion?lang=fr&appareil=abc\""));
-        assert!(sign_in(&View { appareil: None, ..v }, "", None, true, true).contains("Créer un compte"));
-        assert!(!sign_in(&View { appareil: None, ..v }, "", None, false, true).contains("Créer un compte"), "sans SMTP, pas d'inscription");
+        assert!(sign_in(&View { appareil: None, ..v }, "", None, true, true, &[]).contains("Créer un compte"));
+        assert!(!sign_in(&View { appareil: None, ..v }, "", None, false, true, &[]).contains("Créer un compte"), "sans SMTP, pas d'inscription");
         let refused = sign_up(&v, SignUp::FromApp, "", "", None);
         assert!(refused.contains("dans un navigateur") && !refused.contains("<form"));
     }
@@ -1701,7 +1725,7 @@ mod tests {
         let sign_in_page = get("connexion");
         assert!(sign_in_page.find("Continuer avec une passkey").unwrap() < sign_in_page.find("name=\"password\"").unwrap());
         assert!(sign_in_page.contains(r#"action="/compte/connexion/passkey?lang=fr" data-passkey="get" data-challenge="defi" hidden"#));
-        assert!(!sign_in(&View { lang: Lang::Fr, csrf: "c", appareil: None, challenge: "" }, "", None, true, true).contains("passkey"));
+        assert!(!sign_in(&View { lang: Lang::Fr, csrf: "c", appareil: None, challenge: "" }, "", None, true, true, &[]).contains("passkey"));
         // Ajout : les options échappées, les passkeys déjà là exclues.
         let account_page = get("compte");
         assert!(account_page.contains(r#"data-passkey="create" data-challenge="defi-ajout" data-user-id="dXNlcg" data-user-name="ana@exemple.org" data-user-display="Ana &quot;&lt;b&gt;" data-rp-name="KyberNow" data-exclude="Y3JlZA" hidden"#));

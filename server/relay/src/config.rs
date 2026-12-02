@@ -53,6 +53,9 @@ pub struct AccountsConfig {
     /// L'envoi des e-mails ; sans lui, ni vérification ni mot de passe
     /// oublié, et l'administrateur du relais crée les comptes.
     pub smtp: Option<SmtpConfig>,
+    /// Les fournisseurs d'identité (SSO OIDC, docs/relais-prive-et-sso.md, 2) :
+    /// « Se connecter avec {name} » sur les pages de connexion.
+    pub sso: Vec<SsoConfig>,
 }
 
 impl Default for AccountsConfig {
@@ -63,8 +66,30 @@ impl Default for AccountsConfig {
             secret_key: PathBuf::from("/data/secret.key"),
             public_url: None,
             smtp: None,
+            sso: Vec::new(),
         }
     }
+}
+
+/// Un fournisseur d'identité OpenID Connect (Entra ID, Google Workspace,
+/// Keycloak, Authentik…), `[[accounts.sso]]`.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SsoConfig {
+    /// Le nom du bouton : « Se connecter avec {name} ».
+    pub name: String,
+    /// L'émetteur (`https://login.microsoftonline.com/<locataire>/v2.0`) : sa
+    /// découverte est `<issuer>/.well-known/openid-configuration`.
+    pub issuer: String,
+    pub client_id: String,
+    /// Le secret du client, dans un fichier à part (un secret Docker).
+    pub client_secret_file: PathBuf,
+    /// Les domaines des adresses acceptées (`leslignes.fr`) ; vide : toutes.
+    #[serde(default)]
+    pub domains: Vec<String>,
+    /// Vrai : les adresses de ces domaines n'ont plus de mot de passe.
+    #[serde(default)]
+    pub only: bool,
 }
 
 /// Le serveur SMTP des e-mails des comptes.
@@ -205,7 +230,9 @@ impl Config {
     /// les comptes : `KN_RELAY_ACCOUNTS` (`on` ou `off`), `KN_RELAY_ACCOUNTS_DATABASE`,
     /// `KN_RELAY_ACCOUNTS_SECRET_KEY`, `KN_RELAY_ACCOUNTS_PUBLIC_URL`, `KN_RELAY_SMTP_HOST`,
     /// `KN_RELAY_SMTP_PORT`, `KN_RELAY_SMTP_STARTTLS`, `KN_RELAY_SMTP_USER`,
-    /// `KN_RELAY_SMTP_PASSWORD_FILE`, `KN_RELAY_SMTP_FROM`.
+    /// `KN_RELAY_SMTP_PASSWORD_FILE`, `KN_RELAY_SMTP_FROM` ; un fournisseur d'identité :
+    /// `KN_RELAY_SSO_NAME`, `KN_RELAY_SSO_ISSUER`, `KN_RELAY_SSO_CLIENT_ID`,
+    /// `KN_RELAY_SSO_CLIENT_SECRET_FILE`, `KN_RELAY_SSO_DOMAINS`, `KN_RELAY_SSO_ONLY`.
     pub fn apply_env(&mut self, get: impl Fn(&str) -> Option<String>) -> Result<()> {
         let get = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         if let Some(d) = get("KN_RELAY_DOMAIN") {
@@ -285,6 +312,25 @@ impl Config {
                 smtp.from = v;
             }
         }
+        // Un fournisseur d'identité par l'environnement (`.env` du compose) : il remplace celui
+        // de relay.toml qui a le même émetteur, sinon s'ajoute.
+        if let (Some(issuer), Some(client_id)) = (get("KN_RELAY_SSO_ISSUER"), get("KN_RELAY_SSO_CLIENT_ID")) {
+            let sso = SsoConfig {
+                name: get("KN_RELAY_SSO_NAME").unwrap_or_else(|| issuer.clone()),
+                issuer: issuer.trim_end_matches('/').to_string(),
+                client_id,
+                client_secret_file: get("KN_RELAY_SSO_CLIENT_SECRET_FILE").unwrap_or_else(|| "/config/sso_secret".into()).into(),
+                domains: get("KN_RELAY_SSO_DOMAINS")
+                    .map(|d| d.split([',', ' ']).map(str::trim).filter(|d| !d.is_empty()).map(str::to_lowercase).collect())
+                    .unwrap_or_default(),
+                only: match get("KN_RELAY_SSO_ONLY") {
+                    Some(v) => parse_switch(&v).with_context(|| format!("KN_RELAY_SSO_ONLY : {v}"))?,
+                    None => false,
+                },
+            };
+            a.sso.retain(|s| s.issuer != sso.issuer);
+            a.sso.push(sso);
+        }
         Ok(())
     }
 
@@ -305,6 +351,12 @@ impl Config {
             anyhow::ensure!(!smtp.host.is_empty(), "[accounts.smtp] host manque");
             anyhow::ensure!(smtp.from.contains('@'), "[accounts.smtp] from manque (KyberNow <comptes@exemple.org>)");
         }
+        for sso in &self.accounts.sso {
+            anyhow::ensure!(!sso.name.trim().is_empty() && sso.name.len() <= 60, "[[accounts.sso]] name : 1 à 60 caractères");
+            anyhow::ensure!(sso.issuer.starts_with("https://") && sso.issuer.len() > 8, "[[accounts.sso]] issuer : https://… ({})", sso.issuer);
+            anyhow::ensure!(!sso.client_id.is_empty(), "[[accounts.sso]] client_id manque ({})", sso.name);
+        }
+        anyhow::ensure!(self.accounts.sso.len() <= 8, "[[accounts.sso]] : 8 fournisseurs au plus");
         Ok(())
     }
 
@@ -371,6 +423,48 @@ mod tests {
         assert_eq!(cfg.listen.port(), 9443);
         assert!(cfg.metrics.listen.is_none());
         assert!(toml::from_str::<Config>("inconnu = 1").is_err());
+    }
+
+    /// SSO (docs/relais-prive-et-sso.md, 2) : relay.toml, puis un fournisseur par l'environnement.
+    #[test]
+    fn fournisseurs_d_identite() {
+        let mut cfg: Config = toml::from_str(
+            r#"
+            domain = "relais.exemple.org"
+            [accounts]
+            enabled = true
+            [[accounts.sso]]
+            name = "Keycloak"
+            issuer = "https://auth.exemple.org/realms/maison"
+            client_id = "kybernow"
+            client_secret_file = "/config/keycloak"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(cfg.accounts.sso.len(), 1);
+        assert!(!cfg.accounts.sso[0].only && cfg.accounts.sso[0].domains.is_empty());
+        cfg.apply_env(|k| match k {
+            "KN_RELAY_SSO_NAME" => Some("Hôtel".into()),
+            "KN_RELAY_SSO_ISSUER" => Some("https://login.microsoftonline.com/t/v2.0/".into()),
+            "KN_RELAY_SSO_CLIENT_ID" => Some("abc".into()),
+            "KN_RELAY_SSO_DOMAINS" => Some("LesLignes.fr, autre.fr".into()),
+            "KN_RELAY_SSO_ONLY" => Some("on".into()),
+            _ => None,
+        })
+        .unwrap();
+        let e = &cfg.accounts.sso[1];
+        assert_eq!((e.issuer.as_str(), e.domains.clone(), e.only), ("https://login.microsoftonline.com/t/v2.0", vec!["leslignes.fr".to_string(), "autre.fr".to_string()], true));
+        assert_eq!(e.client_secret_file, PathBuf::from("/config/sso_secret"));
+        cfg.check().unwrap();
+        cfg.accounts.sso[0].issuer = "http://auth.exemple.org".into();
+        assert!(cfg.check().is_err(), "HTTPS seulement");
+        // Le modèle se lit, ses blocs décommentés compris.
+        let example = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/relay.toml.example")).unwrap();
+        let start = example.find("# [[accounts.sso]]").unwrap();
+        let block: String = example[start..].lines().map(|l| l.strip_prefix("# ").unwrap_or(l)).map(|l| format!("{l}\n")).collect();
+        let toml_text = format!("domain = \"relais.exemple.org\"\n[accounts]\n{block}");
+        let cfg: Config = toml::from_str(&toml_text).unwrap();
+        assert_eq!(cfg.accounts.sso[0].domains, ["leslignes.fr"]);
     }
 
     #[test]

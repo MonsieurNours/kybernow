@@ -2,7 +2,7 @@
 
 [English](relais-prive-et-sso.en.md) · Français
 
-Cadrage. État : **validé par l'auteur le 02/12/2026**, codé dans l'ordre ci-dessous ; d'après le retour d'un hôtelier qui héberge son relais (postes de réception partagés, habitué à Parsec). Les règles d'interface passeront dans [link-ui.md](link-ui.md) une fois validées ; les comptes restent décrits dans [comptes.md](comptes.md).
+Cadrage. État : **validé par l'auteur le 02/12/2026** ; parties 1 et 2 codées le 02/12/2026 (relais : `src/accounts/sso.rs`, `web/sso_pages.rs`, migration 12), partie 3 à venir ; d'après le retour d'un hôtelier qui héberge son relais (postes de réception partagés, habitué à Parsec). Les règles d'interface passeront dans [link-ui.md](link-ui.md) une fois validées ; les comptes restent décrits dans [comptes.md](comptes.md).
 
 ## Décisions de l'auteur (02/12/2026)
 
@@ -43,14 +43,14 @@ Le gestionnaire d'un relais branche le fournisseur d'identité de son entreprise
 name = "Hôtel Les Lignes"                    # le bouton : « Se connecter avec Hôtel Les Lignes »
 issuer = "https://login.microsoftonline.com/<locataire>/v2.0"
 client_id = "…"
-client_secret_file = "/run/secrets/sso_secret"
+client_secret_file = "/config/sso_secret"
 domains = ["leslignes.fr"]                   # adresses acceptées ; vide : toutes
 only = false                                 # vrai : plus de mot de passe pour ces domaines
 ```
 
-  `.env` : `SSO_NAME`, `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_DOMAINS`, `SSO_ONLY` ; le secret dans `secrets/sso_secret`. Adresse de retour à déclarer chez le fournisseur : `https://<relais>/compte/sso/retour`.
+  `.env` : `SSO_NAME`, `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_DOMAINS`, `SSO_ONLY` ; le secret dans `config/sso_secret` (pas un secret du compose : un relais mis à jour sans ce fichier ne démarrerait plus). Adresse de retour à déclarer chez le fournisseur : `https://<relais>/compte/sso/retour`.
 - **Échange** : code d'autorisation avec PKCE (S256), `state` et `nonce` ; découverte par `/.well-known/openid-configuration` et clés par son `jwks_uri` (gardées une heure, relues si une clé est inconnue) ; jeton d'identité vérifié (signature RS256 ou ES256 par ring, déjà dans le relais pour les passkeys ; `iss`, `aud`, `exp`, `nonce`). Le relais n'appelait jusqu'ici aucun service en HTTPS : un petit client (hyper, tokio-rustls, autorités de webpki-roots), limité au fournisseur réglé, 10 s au plus.
-- **Le compte** : une identité externe (`iss`, `sub`) par compte, table nouvelle (migration 12). Première connexion : l'adresse du jeton doit être vérifiée (`email_verified`, ou un fournisseur d'entreprise qui ne le dit pas : Entra ID) et dans `domains` ; un compte de même adresse y est lié, sinon un compte vérifié est créé, sans mot de passe (« Connexion par {fournisseur} » dans la page du compte ; un mot de passe peut s'y ajouter, sauf `only`). Ni SMTP ni inscription nécessaires.
+- **Le compte** : une identité externe (`iss`, `sub`) par compte, table nouvelle (migration 12). Première connexion : l'adresse du jeton doit être vérifiée (`email_verified`, ou un fournisseur d'entreprise qui ne le dit pas : Entra ID) et dans `domains` ; un compte de même adresse y est lié, sinon un compte vérifié est créé, sans mot de passe (« Mot de passe oublié ? » lui en donne un, sauf `only`). Ni SMTP ni inscription nécessaires.
 - **Double authentification** : celle du fournisseur compte ; la session s'ouvre entière, comme avec une passkey.
 - **Changer de compte** (section 4) : l'app demande `prompt=select_account` au fournisseur, pour ne pas reprendre en silence la personne d'avant.
 - **Hors champ** : rattacher d'office aux organisations (groupes du fournisseur), SAML, connexion tierce sur share.kybernow.app.

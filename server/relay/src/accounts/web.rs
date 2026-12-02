@@ -268,6 +268,15 @@ impl<'a> Cx<'a> {
         self.page(500, crate::pages::not_answering(lang))
     }
 
+    /// La page de connexion, avec les boutons des fournisseurs d'identité (SSO).
+    fn sign_in_page(&self, email: &str, notice: Option<Notice>, can_sign_up: bool, can_forgot: bool) -> String {
+        let q = self.q();
+        let switching = if self.req.query("changer") == Some("1") { "&changer=1" } else { "" };
+        let sso: Vec<(String, String)> =
+            self.acc.sso.providers.iter().enumerate().map(|(n, p)| (p.cfg.name.clone(), format!("/compte/sso/{n}{q}{switching}"))).collect();
+        pages::sign_in(&self.view(), email, notice, can_sign_up, can_forgot, &sso)
+    }
+
     fn redirect(self, location: String) -> Reply {
         Reply { status: 303, html: None, location: Some(location), cookies: self.cookies, retry_after: None, download: None }
     }
@@ -482,6 +491,13 @@ impl Accounts {
             return cx.page(403, page);
         }
         // Un lien d'accès : `/compte/lien/kla_…` (le lien est dans le chemin).
+        // SSO (docs/relais-prive-et-sso.md, 2).
+        if !post && path == "/compte/sso/retour" {
+            return sso_pages::back(cx);
+        }
+        if !post && let Some(n) = path.strip_prefix("/compte/sso/") {
+            return sso_pages::start(cx, n);
+        }
         if let Some(token) = path.strip_prefix("/compte/lien/") {
             return link_pages::open(cx, token, post);
         }
@@ -507,7 +523,7 @@ impl Accounts {
                     }
                     return device_pages::after_sign_in(cx);
                 }
-                let page = pages::sign_in(&cx.view(), "", None, self.mailer.is_some(), self.mailer.is_some());
+                let page = cx.sign_in_page("", None, self.mailer.is_some(), self.mailer.is_some());
                 cx.page(200, page)
             }
             ("/compte/connexion", true) => sign_in(cx),
@@ -671,10 +687,17 @@ fn sign_in(mut cx: Cx<'_>) -> Reply {
     });
     let limit = acc.limits.lock().unwrap_or_else(|e| e.into_inner()).sign_in(cx.req.ip, &email, trusted);
     if let Err(wait) = limit {
-        return cx.limited(wait, |cx, n| pages::sign_in(&cx.view(), &typed, Some(n), mail_on, mail_on));
+        return cx.limited(wait, |cx, n| cx.sign_in_page(&typed, Some(n), mail_on, mail_on));
     }
+    // `only` d'un fournisseur d'identité : pas de mot de passe pour ces adresses (le calcul d'Argon2
+    // est fait quand même, le temps ne dit rien).
+    let forbidden = acc.sso.password_forbidden(&email).is_some();
     // Toujours un calcul d'Argon2 : le temps ne dit pas si le compte existe.
-    let ok = acc.hasher.verify(&password, account.as_ref().map(|a| a.password.as_str()));
+    let ok = acc.hasher.verify(&password, account.as_ref().map(|a| a.password.as_str())) && !forbidden;
+    if forbidden {
+        let page = cx.sign_in_page(&typed, Some(Notice::UseSso), mail_on, mail_on);
+        return cx.page(200, page);
+    }
     if ok {
         acc.limits.lock().unwrap_or_else(|e| e.into_inner()).sign_in_ok(cx.req.ip, &email);
     }
@@ -683,12 +706,12 @@ fn sign_in(mut cx: Cx<'_>) -> Reply {
         if let Some(a) = known {
             cx.audit(Some(a.id), "connexion_refusee");
         }
-        let page = pages::sign_in(&cx.view(), &typed, Some(Notice::BadCredentials), mail_on, mail_on);
+        let page = cx.sign_in_page(&typed, Some(Notice::BadCredentials), mail_on, mail_on);
         return cx.page(200, page);
     };
     if !account.verified() {
         if !mail_on {
-            let page = pages::sign_in(&cx.view(), &typed, Some(Notice::UnverifiedNoMail), mail_on, mail_on);
+            let page = cx.sign_in_page(&typed, Some(Notice::UnverifiedNoMail), mail_on, mail_on);
             return cx.page(200, page);
         }
         cx.send_verification(&account);
@@ -870,7 +893,7 @@ fn verified(mut cx: Cx<'_>, account: &Account) -> Reply {
         // L'espace s'ouvre sur le tour d'accueil (docs/comptes.md, « L'espace du compte »).
         return cx.redirect(format!("/compte/bienvenue{q}"));
     }
-    let page = pages::sign_in(&cx.view(), &account.email, Some(Notice::Verified), true, true);
+    let page = cx.sign_in_page(&account.email, Some(Notice::Verified), true, true);
     cx.page(200, page)
 }
 
@@ -1058,7 +1081,7 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
     cx.mail(&account.email, lang_of(&account), Message::PasswordChanged { forgot: &forgot_link });
     cx.cookies.push(clear_cookie(SESSION_COOKIE));
     cx.cookies.push(clear_cookie(TRUST_COOKIE));
-    let page = pages::sign_in(&cx.view(), &account.email, Some(Notice::PasswordChanged), true, true);
+    let page = cx.sign_in_page(&account.email, Some(Notice::PasswordChanged), true, true);
     cx.page(200, page)
 }
 
@@ -1208,6 +1231,7 @@ mod admin_login;
 mod attach_pages;
 mod console;
 mod device_pages;
+mod sso_pages;
 mod link_pages;
 mod move_pages;
 mod org_pages;

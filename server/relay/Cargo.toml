@@ -40,6 +40,9 @@ tokio-util = { version = "0.7", features = ["compat"] }
 toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# SSO (docs/relais-prive-et-sso.md, 2) : l'adresse du fournisseur, ses autorités de certification.
+url = "2"
+webpki-roots = "1"
 yamux = "0.13"
 
 [dev-dependencies]

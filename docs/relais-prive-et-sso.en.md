@@ -2,7 +2,7 @@
 
 English · [Français](relais-prive-et-sso.md)
 
-Scoping. Status: **validated by the author on 02/12/2026**, coded in the order below; after feedback from a hotel owner who hosts his own relay (shared reception computers, used to Parsec). Interface rules will move to [link-ui.en.md](link-ui.en.md) once validated; accounts stay described in [comptes.en.md](comptes.en.md).
+Scoping. Status: **validated by the author on 02/12/2026**; parts 1 and 2 coded on 02/12/2026 (relay: `src/accounts/sso.rs`, `web/sso_pages.rs`, migration 12), part 3 to come; after feedback from a hotel owner who hosts his own relay (shared reception computers, used to Parsec). Interface rules will move to [link-ui.en.md](link-ui.en.md) once validated; accounts stay described in [comptes.en.md](comptes.en.md).
 
 ## The author's decisions (02/12/2026)
 
@@ -43,14 +43,14 @@ A relay's manager plugs in their company's identity provider. Its sign-in pages 
 name = "Hôtel Les Lignes"                    # the button: “Sign in with Hôtel Les Lignes”
 issuer = "https://login.microsoftonline.com/<tenant>/v2.0"
 client_id = "…"
-client_secret_file = "/run/secrets/sso_secret"
+client_secret_file = "/config/sso_secret"
 domains = ["leslignes.fr"]                   # accepted addresses; empty: all
 only = false                                 # true: no more password for these domains
 ```
 
-  `.env`: `SSO_NAME`, `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_DOMAINS`, `SSO_ONLY`; the secret in `secrets/sso_secret`. Return address to declare at the provider: `https://<relay>/compte/sso/retour`.
+  `.env`: `SSO_NAME`, `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_DOMAINS`, `SSO_ONLY`; the secret in `config/sso_secret` (not a compose secret: a relay updated without that file would no longer start). Return address to declare at the provider: `https://<relay>/compte/sso/retour`.
 - **Exchange**: authorization code with PKCE (S256), `state` and `nonce`; discovery through `/.well-known/openid-configuration` and keys through its `jwks_uri` (kept for an hour, read again for an unknown key); ID token checked (RS256 or ES256 signature with ring, already in the relay for passkeys; `iss`, `aud`, `exp`, `nonce`). The relay made no HTTPS call until now: a small client (hyper, tokio-rustls, webpki-roots authorities), limited to the configured provider, 10 s at most.
-- **The account**: one external identity (`iss`, `sub`) per account, new table (migration 12). First sign-in: the token's address must be verified (`email_verified`, or a company provider that doesn't state it: Entra ID) and within `domains`; an account with the same address is linked, otherwise a verified account is created, without a password (“Sign-in through {provider}” on the account page; a password can be added there, unless `only`). Neither SMTP nor sign-up needed.
+- **The account**: one external identity (`iss`, `sub`) per account, new table (migration 12). First sign-in: the token's address must be verified (`email_verified`, or a company provider that doesn't state it: Entra ID) and within `domains`; an account with the same address is linked, otherwise a verified account is created, without a password (“Forgot your password?” gives it one, unless `only`). Neither SMTP nor sign-up needed.
 - **Two-factor authentication**: the provider's counts; the session opens in full, as with a passkey.
 - **Switching accounts** (section 4): the app asks the provider for `prompt=select_account`, so as not to silently resume the previous person.
 - **Out of scope**: automatic membership of organisations (provider groups), SAML, third-party sign-in on share.kybernow.app.

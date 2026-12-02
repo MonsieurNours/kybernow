@@ -61,3 +61,14 @@
 # user = "relais@exemple.org"
 # password_file = "/config/smtp_password"
 # from = "KyberNow <comptes@exemple.org>"
+#
+# Se connecter avec votre entreprise (SSO OpenID Connect, README.md) : un bloc
+# par fournisseur. Adresse de retour à déclarer chez lui :
+# https://<domaine>/compte/sso/retour.
+# [[accounts.sso]]
+# name = "Hôtel Les Lignes"
+# issuer = "https://login.microsoftonline.com/<locataire>/v2.0"
+# client_id = "00000000-0000-0000-0000-000000000000"
+# client_secret_file = "/config/sso_secret"
+# domains = ["leslignes.fr"]   # vide : toutes les adresses
+# only = false                 # vrai : plus de mot de passe pour ces domaines

@@ -38,6 +38,7 @@ pub mod pages;
 pub mod people;
 pub mod password;
 pub mod settings;
+pub mod sso;
 pub mod station_groups;
 pub mod stations;
 pub mod store;
@@ -363,6 +364,20 @@ pub struct Accounts {
     pub stations: stations::Stations,
     /// Lot 3 : les limites des appareils.
     pub devices: devices::Devices,
+    /// Les fournisseurs d'identité (SSO), aucun par défaut.
+    pub sso: sso::Sso,
+}
+
+/// Pourquoi une identité d'un fournisseur n'ouvre pas de compte.
+#[derive(Debug)]
+pub enum SsoRefusal {
+    /// Le fournisseur ne donne pas d'adresse lisible.
+    NoEmail,
+    /// L'adresse n'est pas d'un domaine du fournisseur.
+    Domain,
+    /// Le fournisseur ne dit pas l'adresse vérifiée.
+    Unverified,
+    Failed(anyhow::Error),
 }
 
 impl Accounts {
@@ -391,6 +406,10 @@ impl Accounts {
         let mut accounts = Accounts::with(store, keys, mailer, public_url, Hasher::new(), clock);
         let dir = cfg.secret_key.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
         accounts.stations = stations::Stations::new(stations::SigningKeys::load_or_create(dir)?);
+        accounts.sso = sso::Sso::open(&cfg.sso)?;
+        if !accounts.sso.providers.is_empty() {
+            tracing::info!(fournisseurs = ?accounts.sso.names(), "SSO : fournisseurs d'identité réglés");
+        }
         Ok(accounts)
     }
 
@@ -407,6 +426,7 @@ impl Accounts {
             api_gate: tokio::sync::Semaphore::new(CONCURRENT),
             stations: stations::Stations::new(stations::SigningKeys::ephemeral()),
             devices: devices::Devices::default(),
+            sso: sso::Sso::none(),
         }
     }
 
@@ -438,6 +458,43 @@ impl Accounts {
         db.claim_invitations(id, now)?;
         db.audit(Some(id), "compte_cree_par_l_administrateur", None, now)?;
         Ok(id)
+    }
+
+    /// Le compte d'une identité venue d'un fournisseur (SSO, docs/relais-prive-et-sso.md, 2) :
+    /// déjà liée ; sinon l'adresse (vérifiée, d'un domaine du fournisseur) se lie au compte de
+    /// même adresse, ou crée un compte vérifié sans mot de passe.
+    pub fn sso_account(&self, provider: &sso::Provider, id: &sso::Identity, lang: &str) -> std::result::Result<i64, SsoRefusal> {
+        let now = self.now();
+        let db = self.db();
+        if let Some(a) = db.external_account(&id.issuer, &id.subject).map_err(SsoRefusal::Failed)? {
+            return Ok(a.id);
+        }
+        let email = normalize_email(&id.email).ok_or(SsoRefusal::NoEmail)?;
+        if !provider.accepts(&email) {
+            return Err(SsoRefusal::Domain);
+        }
+        if !id.email_verified {
+            return Err(SsoRefusal::Unverified);
+        }
+        let account = match db.account_by_email(&email).map_err(SsoRefusal::Failed)? {
+            Some(a) => {
+                if !a.verified() {
+                    db.set_verified(a.id, now).map_err(SsoRefusal::Failed)?;
+                }
+                db.audit(Some(a.id), "sso_lie", None, now).map_err(SsoRefusal::Failed)?;
+                a.id
+            }
+            None => {
+                let name = if id.name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { id.name.clone() };
+                // Pas de mot de passe : une empreinte qui ne se lit pas ne laisse entrer personne.
+                let id = db.create_account(&email, &name, "!sso", lang, Some(now), now).map_err(SsoRefusal::Failed)?.ok_or(SsoRefusal::NoEmail)?;
+                db.claim_invitations(id, now).map_err(SsoRefusal::Failed)?;
+                db.audit(Some(id), "compte_cree_par_sso", None, now).map_err(SsoRefusal::Failed)?;
+                id
+            }
+        };
+        db.link_external(&id.issuer, &id.subject, account, now).map_err(SsoRefusal::Failed)?;
+        Ok(account)
     }
 
     /// Crée, ou remet à neuf, un compte de démonstration pour l'App Review (docs/comptes.md, « Compte de
@@ -532,7 +589,7 @@ mod tests {
     fn pas_de_nouvelle_cle_sous_des_doubles_authentifications() {
         // REL-07 : la base a un TOTP activé, la clé manque : le relais refuse de démarrer.
         let dir = std::env::temp_dir().join(format!("kn-cle-totp-{}", kybernow_tunnel::id::random_id()));
-        let cfg = crate::config::AccountsConfig { enabled: true, database: dir.join("accounts.db"), secret_key: dir.join("secret.key"), public_url: None, smtp: None };
+        let cfg = crate::config::AccountsConfig { enabled: true, database: dir.join("accounts.db"), secret_key: dir.join("secret.key"), public_url: None, smtp: None, sso: Vec::new() };
         {
             let store = Store::open(&cfg.database, 100).unwrap();
             let id = store.create_account("a@exemple.org", "A", "h", "fr", Some(0), 100).unwrap().unwrap();

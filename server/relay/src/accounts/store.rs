@@ -125,6 +125,15 @@ const MIGRATIONS: &[&str] = &[
     super::people::RIGHT_ENDS_MIGRATION,
     // 11 : les comptes de démonstration, pour l'App Review (docs/comptes.md, « Compte de démonstration »).
     "ALTER TABLE accounts ADD COLUMN demo INTEGER NOT NULL DEFAULT 0;",
+    // 12 : les identités venues d'un fournisseur d'identité (SSO, docs/relais-prive-et-sso.md, 2).
+    "CREATE TABLE external_identities (
+        issuer TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (issuer, subject)
+    );
+    CREATE INDEX external_identities_account ON external_identities(account);",
 ];
 
 /// Les adresses IP du journal sont effacées après ce temps (docs/comptes.md : « quelques jours »).
@@ -372,6 +381,30 @@ impl Store {
         if claimed > 0 {
             tracing::info!(invitations = claimed, "invitations reprises par un compte vérifié");
         }
+        Ok(())
+    }
+
+    /// Le compte lié à cette identité d'un fournisseur (SSO) ; un compte supprimé n'en a plus.
+    pub fn external_account(&self, issuer: &str, subject: &str) -> Result<Option<Account>> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!(
+                    "SELECT {} FROM external_identities x JOIN accounts a ON a.id = x.account WHERE x.issuer = ?1 AND x.subject = ?2 AND a.deleted_at IS NULL",
+                    ACCOUNT_COLS.split(", ").map(|c| format!("a.{}", c.trim())).collect::<Vec<_>>().join(", ")
+                ),
+                params![issuer, subject],
+                account_row,
+            )
+            .optional()?)
+    }
+
+    /// Lie une identité d'un fournisseur à un compte (une fois : la première liaison reste).
+    pub fn link_external(&self, issuer: &str, subject: &str, account: i64, now: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO external_identities (issuer, subject, account, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING",
+            params![issuer, subject, account, now],
+        )?;
         Ok(())
     }
 
