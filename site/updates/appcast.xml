@@ -3,6 +3,22 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.12.2</title>
+            <pubDate>Wed, 02 Dec 2026 23:19:51 +0100</pubDate>
+            <sparkle:version>202612022253</sparkle:version>
+            <sparkle:shortVersionString>0.12.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+For private relays, based on e4glenight's feedback.
+
+- **Sign back in with one button.** The app remembers your last account's relay. Once signed out, the button becomes “Sign in to {your relay}”: one click in the morning, without typing the address again. “Another relay…” stays next to it. In every app.
+- **Relay: an outdated compose file is flagged.** The nightly update takes the relay's image, never its `docker-compose.yml`. A compose file from before 0.12.0 doesn't pass the SSO settings to the relay, and the “Sign in with…” button didn't show. The relay's log now says so at startup. For SSO, fetch `docker-compose.yml`, `lego.sh` and `update.sh` again (relay README, “Updating”).
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.12.2/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.12.2/KyberNow-Link-macOS.zip" length="62138083" type="application/octet-stream" sparkle:edSignature="OUxyIjd4jLPfQvCUHr0JetYgf4TGhM/ajR9RJOobIrnnIsEbFTQm3IQmo97khL7rFAAwnnGP9L/D363vC3hWAw=="/>
+        </item>
+        <item>
             <title>0.12.1</title>
             <pubDate>Wed, 02 Dec 2026 20:38:51 +0100</pubDate>
             <sparkle:version>202612022004</sparkle:version>
