@@ -1777,6 +1777,14 @@
     // Clic dans la partie transparente sous la barre : le menu se referme.
     if (menu && !(e.target as Element).closest('.bar')) closeMenu().then(afterMenu)
   }}
+  onkeydown={(e) => {
+    // Échap (docs/link-ui.md, « Bouton flottant ») : un menu ouvert se referme, sinon la
+    // barre, et le clavier revient à la session. Un menu qui a le clavier le fait déjà (menukeys).
+    if (e.key !== 'Escape' || e.defaultPrevented || view !== 'bar') return
+    e.preventDefault()
+    if (menu) closeMenu().then(afterMenu)
+    else invoke('bar_hide', { id })
+  }}
 />
 
 {#if view === 'capsule'}

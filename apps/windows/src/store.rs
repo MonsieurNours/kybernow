@@ -61,6 +61,11 @@ pub struct Settings {
     /// Mode immersif (docs/link-ui.md) : `fullscreen` (Alt+Tab, la touche ⊞… vont à l'ordinateur en plein
     /// écran, la règle d'avant ce réglage), `always` (aussi dans une fenêtre) ou `never`.
     pub immersive: String,
+    /// « Menu de session » (docs/link-ui.md, « Bouton flottant ») : `bar`
+    /// (la barre en haut, ouverte au bord haut, par défaut) ou `button` (le
+    /// bouton flottant, le bord haut n'ouvre plus rien). Absent des fichiers
+    /// d'avant ce réglage : `bar`.
+    pub menu: String,
     /// `auto`, `2`, `6`, `8` ou `0` (son laissé sur l'ordinateur).
     pub audio: String,
     pub virtual_display: bool,
@@ -117,6 +122,7 @@ impl Default for Settings {
             camera_1080: false,
             ctrl_command: None,
             immersive: "fullscreen".into(),
+            menu: "bar".into(),
             audio: "auto".into(),
             virtual_display: true,
             battery: "alleger".into(),
@@ -234,6 +240,13 @@ pub struct Computer {
     /// de remis ni de demandé.
     #[serde(default, skip_serializing_if = "is_default")]
     pub station_offer: kybernow_core::station_offer::Memory,
+    /// Place du « Bouton flottant » sur l'image de cet ordinateur (docs/link-ui.md,
+    /// « Bouton flottant ») : son coin haut gauche en fractions de la place
+    /// libre de l'image (`floating::fraction`), gardée au relâchement d'un
+    /// glisser. Propre à ce PC (les écrans diffèrent) : jamais synchronisée.
+    /// Absente : en haut à gauche, à 16 points des bords.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button_at: Option<[f32; 2]>,
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
@@ -315,6 +328,7 @@ impl Store {
             }
             c.station_notified = old.station_notified.take();
             c.station_offer = std::mem::take(&mut old.station_offer);
+            c.button_at = old.button_at.take();
             // Une Station qui ne dit pas son relais (ajout par une adresse que le
             // relais ne connaît pas encore) garde celui qu'on connaît.
             if c.relay.is_none() {

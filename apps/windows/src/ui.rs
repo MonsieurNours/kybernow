@@ -1764,6 +1764,7 @@ fn add(app: &AppHandle, candidate: &Candidate, user: &str, password: &str, by_co
             station_notified: None,
             camera_offered: false,
             station_offer: Default::default(),
+            button_at: None,
             relay: info.relay.clone(),
             account: None,
             auto: None,
@@ -2002,6 +2003,7 @@ fn save_settings(app: AppHandle, id: String, settings: Settings) -> Result<(), S
     }
     let ctrl_command = settings.ctrl_command;
     let immersive = settings.immersive.clone();
+    let menu = settings.menu.clone();
     let adaptive = settings.adaptive;
     let hdr = settings.hdr_on();
     let microphone = settings.microphone;
@@ -2032,6 +2034,8 @@ fn save_settings(app: AppHandle, id: String, settings: Settings) -> Result<(), S
     state.with_session(&id, |r| r.host.set_control_as_command(on));
     // « Mode immersif » : tout de suite aussi.
     state.with_session(&id, |r| r.host.set_immersive(&immersive));
+    // « Menu de session » (barre en haut ou bouton flottant) : tout de suite aussi.
+    state.with_session(&id, |r| r.host.set_menu(&menu));
     // « Débit adaptatif » : tout de suite aussi (le reste de l'image ne bouge pas).
     if adaptive != before.adaptive {
         let changed = state.with_session(&id, |r| {
@@ -2504,6 +2508,33 @@ impl HostEvents for UiEvents {
         let id = self.id.clone();
         // Sur le fil de Tauri : la fenêtre de la session ne doit pas attendre.
         let _ = self.app.run_on_main_thread(move || show_bar(&app, &id, hwnd, false));
+    }
+
+    fn menu_button(&self, hwnd: isize, button: crate::floating::Rect, image: crate::floating::Rect) {
+        let app = self.app.clone();
+        let id = self.id.clone();
+        // Sur le fil de Tauri, comme `top_edge`.
+        let _ = self.app.run_on_main_thread(move || show_bar_at_button(&app, &id, hwnd, button, image));
+    }
+
+    /// La place du « Bouton flottant » gardée pour cet ordinateur sur ce PC
+    /// (`computers.json`, jamais synchronisée). Pas pour un invité ni un ami
+    /// qui emprunte : pas d'ordinateur de l'app (et pas de bouton).
+    fn menu_button_moved(&self, at: [f32; 2]) {
+        if self.guest.is_some() || self.borrow.is_some() {
+            return;
+        }
+        self.app.state::<UiState>().with_store(|s| {
+            let Some(c) = s.get_mut(&self.id) else { return };
+            if c.button_at != Some(at) {
+                c.button_at = Some(at);
+                s.save();
+            }
+        });
+    }
+
+    fn dismiss_bar(&self) {
+        self.hide_bar_if_mine();
     }
 
     fn statistics(&self, hwnd: isize) {
@@ -3692,6 +3723,8 @@ fn connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             layout,
             control_as_command,
             immersive: s.immersive.clone(),
+            menu: s.menu.clone(),
+            button_at: c.button_at,
             microphone: s.microphone,
             pen: s.pen_mode(),
         },
@@ -4014,6 +4047,10 @@ struct BarPlace {
     top: i32,
     left: i32,
     right: i32,
+    /// Le bas de l'écran (pixels) : la fenêtre agrandie pour un menu remonte
+    /// plutôt que d'en sortir (barre ouverte au-dessus du « Bouton flottant »,
+    /// dans le bas de l'image).
+    bottom: i32,
     scale: f64,
     width: f64,
     height: f64,
@@ -4026,9 +4063,12 @@ static BAR_PLACE: Mutex<Option<BarPlace>> = Mutex::new(None);
 fn place_bar(bar: &tauri::WebviewWindow) {
     let Some(p) = *BAR_PLACE.locked() else { return };
     let w = (p.width * p.scale).round() as i32;
+    let h = (p.height * p.scale).round() as i32;
     let x = (p.center - w / 2).max(p.left).min(p.right - w);
-    let _ = bar.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(w as u32, (p.height * p.scale).round() as u32)));
-    let _ = bar.set_position(tauri::PhysicalPosition::new(x, p.top));
+    // Au bas de l'écran, la fenêtre remonte le temps d'un menu (jamais au-dessus de sa place).
+    let y = p.top.min(p.bottom - h);
+    let _ = bar.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(w as u32, h as u32)));
+    let _ = bar.set_position(tauri::PhysicalPosition::new(x, y));
 }
 
 /// Pose la fenêtre de la barre sur la session de la fenêtre `hwnd`, comme
@@ -4054,6 +4094,7 @@ pub(crate) fn place_bar_for(bar: &tauri::WebviewWindow, hwnd: isize) {
         top: top.max(r.top),
         left: r.left,
         right: r.right,
+        bottom: r.bottom,
         scale,
         width: room.max(BAR_WINDOW_MIN.min((r.right - r.left) as f64 / scale)),
         height: 76.0,
@@ -4081,6 +4122,32 @@ fn show_bar_with(app: &AppHandle, id: &str, hwnd: isize, pinned: bool, notice: O
 /// panneau de « Partager » ou de « Prêter l'ordinateur… ») ; `icon` : celle de
 /// l'avis dans sa capsule (`BarShown::notice_icon`).
 pub(crate) fn show_bar_notice(app: &AppHandle, id: &str, hwnd: isize, pinned: bool, notice: Option<String>, panel: Option<&str>, icon: Option<&'static str>) {
+    show_bar_placed(app, id, hwnd, pinned, notice, panel, icon, None);
+}
+
+/// Un clic sur le « Bouton flottant » (docs/link-ui.md) : la barre s'ouvre
+/// centrée sur lui, juste dessous (au-dessus quand il est dans la moitié
+/// basse de l'image), sans sortir de l'image (`button`, `image` : pixels de
+/// l'écran). Elle reste jusqu'à ce que le pointeur y soit passé puis l'ait
+/// quittée (il est encore sur le bouton), un clic sur l'image ou Échap.
+fn show_bar_at_button(app: &AppHandle, id: &str, hwnd: isize, button: crate::floating::Rect, image: crate::floating::Rect) {
+    // La fenêtre du bouton est déjà la fenêtre active (`window.rs`), comme au bord haut.
+    show_bar_placed(app, id, hwnd, true, None, None, None, Some((button, image)));
+}
+
+/// [`show_bar_notice`] ; `at` : ouverte par le « Bouton flottant » (le
+/// bouton et l'image), sinon en haut de la session.
+#[allow(clippy::too_many_arguments)]
+fn show_bar_placed(
+    app: &AppHandle,
+    id: &str,
+    hwnd: isize,
+    pinned: bool,
+    notice: Option<String>,
+    panel: Option<&str>,
+    icon: Option<&'static str>,
+    at: Option<(crate::floating::Rect, crate::floating::Rect)>,
+) {
     let state = app.state::<UiState>();
     let Some((title, label, multi, keep_sound, session, guest, share, route, borrow, lend_view)) = state.with_session(id, |r| {
         (
@@ -4145,11 +4212,20 @@ pub(crate) fn show_bar_notice(app: &AppHandle, id: &str, hwnd: isize, pinned: bo
     // la largeur de la barre (`bar_width`) ; toujours à sa taille sans menu en se montrant.
     let scale = scale as f64;
     let room = (client.min(r.right - r.left) as f64 / scale).floor();
+    // Ouverte par le « Bouton flottant » : centrée sur lui, dans l'image.
+    let (center, top, left, right) = match at {
+        Some((button, image)) => {
+            let (center, top) = crate::floating::bar_spot(button, image, scale);
+            (center, top, image.left.max(r.left), image.right.min(r.right))
+        }
+        None => (center, top, r.left, r.right),
+    };
     *BAR_PLACE.locked() = Some(BarPlace {
         center,
         top: top.max(r.top),
-        left: r.left,
-        right: r.right,
+        left,
+        right,
+        bottom: r.bottom,
         scale,
         width: room.max(BAR_WINDOW_MIN.min((r.right - r.left) as f64 / scale)),
         height: 76.0,
@@ -4161,7 +4237,8 @@ pub(crate) fn show_bar_notice(app: &AppHandle, id: &str, hwnd: isize, pinned: bo
     } else {
         let _ = bar.show();
     }
-    window::set_bar_session(Some(session));
+    // La capsule d'un avis seule ne prend pas le clavier : le mode immersif continue.
+    window::set_bar_shown(Some(session), notice.is_none());
     let sessions = state.sessions.locked().len();
     let route = route.map(|r| relais::RouteView::new(&r, i18n::lang()));
     let shown = BarShown {

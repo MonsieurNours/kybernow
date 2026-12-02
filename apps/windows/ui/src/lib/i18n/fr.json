@@ -186,6 +186,10 @@
     "immersive_always": "Toujours",
     "immersive_never": "Jamais",
     "immersive_help": "Alt+Tab, la touche ⊞ et les autres raccourcis du système vont à l'ordinateur. Ctrl+Alt+Maj + lettre reste à l'app.",
+    "menu": "Menu de session",
+    "menu_bar": "Barre en haut",
+    "menu_button": "Bouton flottant",
+    "menu_help": "Bouton flottant : une pastille que vous placez où vous voulez ; un clic ouvre la barre de session. Le bord haut n'ouvre plus rien.",
     "ctrl_command": "Ctrl agit comme ⌘",
     "ctrl_command_help": "Copier, coller et les autres raccourcis du Mac avec Ctrl, comme sur un PC. La touche ⊞ devient ⌃."
   },

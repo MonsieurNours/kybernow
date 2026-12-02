@@ -641,6 +641,9 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             control_as_command: false,
             // Pas de réglages de l'ordinateur : la règle d'avant le réglage (plein écran).
             immersive: "fullscreen".into(),
+            // Pas de réglages de l'ordinateur : la barre en haut.
+            menu: "bar".into(),
+            button_at: None,
             // L'ami qui emprunte : coupé au départ, comme une première session.
             microphone: false,
             // « Pression » au départ, choix gardé le temps de la session.

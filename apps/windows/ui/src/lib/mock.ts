@@ -136,6 +136,8 @@ const settings = {
   mouse: 'auto',
   gamepad: 'xbox360',
   clipboard: true,
+  // « Menu de session » : la barre en haut ; `?bouton` dans l'adresse pour le bouton flottant.
+  menu: flags.has('bouton') ? 'button' : 'bar',
   audio: 'auto',
   virtual_display: true,
   battery: 'alleger',

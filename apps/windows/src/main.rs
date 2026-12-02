@@ -48,6 +48,10 @@ mod glyph;
 // Fichiers de l'app : dossier, écriture atomique, relecture (se teste sur le Mac).
 #[cfg_attr(not(windows), allow(dead_code))]
 mod files;
+// « Bouton flottant » : place, glisser, place de la barre et dessin (se
+// testent sur le Mac), puis sa fenêtre de Windows.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod floating;
 #[cfg(windows)]
 mod fonds;
 #[cfg(windows)]

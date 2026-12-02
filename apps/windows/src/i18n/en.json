@@ -189,7 +189,8 @@
   },
   "session": {
     "gamepads_unavailable": "Controllers unavailable on this computer.",
-    "autotest_later": "The test will run when the session ends."
+    "autotest_later": "The test will run when the session ends.",
+    "menu_button_tip": "Session menu (drag to move)"
   },
   "pyrowave": {
     "banner_text": "The picture may stutter."

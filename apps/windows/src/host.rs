@@ -171,6 +171,17 @@ pub trait HostEvents: Send + Sync {
     /// session, dans la zone de la barre (app au premier plan, souris du
     /// bureau) : la barre de session s'ouvre sur cet écran.
     fn top_edge(&self, _hwnd: isize) {}
+    /// Un clic sur le « Bouton flottant » de la fenêtre `hwnd` (docs/link-ui.md,
+    /// « Bouton flottant ») : la barre de session s'ouvre centrée sur lui,
+    /// juste dessous (au-dessus dans la moitié basse de l'image), sans sortir
+    /// de l'image. `button` et `image` : en pixels de l'écran.
+    fn menu_button(&self, _hwnd: isize, _button: crate::floating::Rect, _image: crate::floating::Rect) {}
+    /// Le « Bouton flottant » a été glissé : sa place (fractions de l'image,
+    /// `floating::fraction`) est à garder pour cet ordinateur sur ce PC.
+    fn menu_button_moved(&self, _at: [f32; 2]) {}
+    /// Un clic sur l'image pendant que la barre ouverte par le « Bouton
+    /// flottant » est là : elle se referme.
+    fn dismiss_bar(&self) {}
     /// Ctrl+Alt+Maj+S sur une fenêtre de la session : la barre et son panneau
     /// « Statistiques » s'ouvrent sur cet écran, ou se referment.
     fn statistics(&self, _hwnd: isize) {}
@@ -270,6 +281,11 @@ pub struct HostOptions {
     pub control_as_command: bool,
     /// « Mode immersif » au départ (`fullscreen`, `always`, `never`) ; ensuite [`SessionHost::set_immersive`].
     pub immersive: String,
+    /// « Menu de session » au départ (`bar`, `button`) ; ensuite [`SessionHost::set_menu`].
+    pub menu: String,
+    /// Place gardée du « Bouton flottant » pour cet ordinateur (fractions de
+    /// l'image) ; `None` : en haut à gauche.
+    pub button_at: Option<[f32; 2]>,
     /// « Micro » au départ (choix retenu pour l'ordinateur, coupé par défaut) ;
     /// ensuite [`SessionHost::set_microphone`].
     pub microphone: bool,
@@ -531,6 +547,13 @@ impl SessionHost {
     pub fn set_immersive(&self, mode: &str) {
         if let Some(a) = self.app() {
             a.set_immersive(mode);
+        }
+    }
+
+    /// « Menu de session » changé dans les réglages pendant la session : tout de suite.
+    pub fn set_menu(&self, mode: &str) {
+        if let Some(a) = self.app() {
+            a.set_menu(mode);
         }
     }
 
@@ -923,6 +946,8 @@ fn run(
     app.set_control_as_command(opts.control_as_command);
     app.set_immersive(&opts.immersive);
     log::info!("[{host_name}] mode immersif : {} (plein écran au départ : {})", opts.immersive, opts.fullscreen);
+    app.set_button_at(opts.button_at);
+    app.set_menu(&opts.menu);
     app.set_mouse_mode(match opts.mouse {
         None => MouseMode::Auto,
         Some(true) => MouseMode::Game,

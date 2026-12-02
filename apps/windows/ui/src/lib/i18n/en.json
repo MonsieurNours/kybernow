@@ -186,6 +186,10 @@
     "immersive_always": "Always",
     "immersive_never": "Never",
     "immersive_help": "Alt+Tab, the ⊞ key and the system's other shortcuts go to the computer. Ctrl+Alt+Shift + letter stays with the app.",
+    "menu": "Session menu",
+    "menu_bar": "Top bar",
+    "menu_button": "Floating button",
+    "menu_help": "Floating button: a small button you place wherever you like; a click opens the session bar. The top edge no longer opens anything.",
     "ctrl_command": "Ctrl acts as ⌘",
     "ctrl_command_help": "Copy, paste and the Mac's other shortcuts with Ctrl, as on a PC. The ⊞ key becomes ⌃."
   },

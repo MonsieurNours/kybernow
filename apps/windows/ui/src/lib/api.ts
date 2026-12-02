@@ -69,6 +69,8 @@ export type Settings = {
   ctrl_command?: boolean | null
   /** « Mode immersif » (docs/link-ui.md) ; absent des fichiers d'avant : en plein écran. */
   immersive?: 'fullscreen' | 'always' | 'never'
+  /** « Menu de session » (docs/link-ui.md « Bouton flottant ») : la barre en haut (par défaut) ou le bouton flottant ; absent : la barre. */
+  menu?: 'bar' | 'button'
   audio: 'auto' | '2' | '6' | '8' | '0'
   virtual_display: boolean
   /** Repris par les réglages de l'app (`AppInfo.battery`) ; gardé pour l'aller-retour. */

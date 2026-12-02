@@ -517,6 +517,14 @@
             </div>
             <span class="help">{t('settings.immersive_help')}</span>
           </div>
+          <!-- « Menu de session » (docs/link-ui.md « Bouton flottant »), juste sous « Mode immersif ». -->
+          <div class="line stack">
+            <div class="lr">
+              <span>{t('settings.menu')}</span>
+              <Segmented label={t('settings.menu')} value={s.menu === 'button' ? 'button' : 'bar'} options={[{ value: 'bar', label: t('settings.menu_bar') }, { value: 'button', label: t('settings.menu_button') }]} onchange={(v) => save({ menu: v === 'button' ? 'button' : 'bar' })} />
+            </div>
+            <span class="help">{t('settings.menu_help')}</span>
+          </div>
           {#if mac}
             <!-- Face à une Station Mac seulement : allumé tant qu'on ne l'a pas éteint. -->
             <div class="line stack">

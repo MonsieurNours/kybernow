@@ -4,7 +4,8 @@
 //! fenêtre qui la porte. Les aides d'une partie PlayStation (en bas, au
 //! milieu), et, barre fermée, les signes d'une session (docs/link-ui.md,
 //! « Caméra de l'appareil » et « Micro ») : la capsule « ● Caméra » en haut à
-//! gauche de l'image, l'icône du micro près du trait du bord haut.
+//! gauche de l'image, l'icône du micro près du trait du bord haut ; et
+//! l'infobulle du « Bouton flottant » (`floating.rs`), sous lui ou au-dessus.
 //!
 //! Créées, montrées et détruites sur le fil de la fenêtre qui les porte (elles
 //! en reçoivent les messages) ; détruites avec elle par Windows.
@@ -31,6 +32,9 @@ pub enum Place {
     /// En haut, juste à droite du trait du bord haut (220 points au milieu) :
     /// l'icône du micro près de l'indicateur de la session.
     BesideEdge,
+    /// Centrée sur `x` (pixels de l'écran), son haut à `y` ou, `above`, son
+    /// bas à `y` : l'infobulle du « Bouton flottant ».
+    At { x: i32, y: i32, above: bool },
 }
 
 /// Ce que la capsule montre.
@@ -207,12 +211,19 @@ impl Hint {
                 Place::Middle => ((tl.x + br.x) / 2 - w / 2, (tl.y + br.y) / 2 - h / 2),
                 Place::TopLeft => (tl.x + margin, tl.y + margin),
                 Place::BesideEdge => ((tl.x + br.x) / 2 + ((EDGE_WIDTH_POINTS / 2.0 + 10.0) * scale) as i32, tl.y + (6.0 * scale) as i32),
+                // Sans sortir de la fenêtre qui la porte, de gauche à droite.
+                Place::At { x, y, above } => ((x - w / 2).min(br.x - w).max(tl.x), if above { y - h } else { y }),
             };
             let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, h, h);
             let _ = SetWindowRgn(self.hwnd(), Some(rgn), true);
             let _ = SetWindowPos(self.hwnd(), None, x, y, w, h, SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
             let _ = InvalidateRect(Some(self.hwnd()), None, true);
         }
+    }
+
+    /// Change sa place (rien d'autre : `show` la repose).
+    pub fn set_place(&mut self, place: Place) {
+        self.place = place;
     }
 
     pub fn destroy(&self) {

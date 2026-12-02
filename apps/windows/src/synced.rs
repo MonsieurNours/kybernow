@@ -1,8 +1,9 @@
 //! Réglages synchronisés par le compte (docs/comptes.md, « Réglages
 //! synchronisés et déplacer un ordinateur » ; apps/core/README.md,
 //! « Réglages synchronisés ») : le profil, le format vidéo, le texte net
-//! (4:4:4), le débit, le HDR, le mode immersif et le choix « Stylet »
-//! (`pen` : Pression ou Souris) de chaque ordinateur d'un compte suivent la
+//! (4:4:4), le débit, le HDR, le mode immersif, le choix « Stylet »
+//! (`pen` : Pression ou Souris) et le « Menu de session » (`menu` : barre en
+//! haut ou bouton flottant) de chaque ordinateur d'un compte suivent la
 //! personne d'un appareil à l'autre.
 //!
 //! Ce qui se décide sans Windows, pour se tester sur le Mac :
@@ -12,8 +13,8 @@
 //!   est toujours `jeu`, `bureau` ou `max` ; « Personnalisé » vient des
 //!   retouches (`codec`, `yuv444`, `mbps`, `reliable` : `plan::plan`).
 //! - [`changed`] : les seules clés changées par la personne, à envoyer
-//!   (`settings::changed` du cœur, plus le HDR, le mode immersif et le
-//!   stylet) ;
+//!   (`settings::changed` du cœur, plus le HDR, le mode immersif, le
+//!   stylet et le menu de session) ;
 //!   [`everything`] la première fois (rien au relais pour cet ordinateur).
 //! - [`apply`] : ce qui arrive du relais, posé sur les réglages de ce PC par
 //!   `SyncedValues::apply_to` du cœur (ce que la carte graphique décode, le
@@ -53,6 +54,8 @@ pub struct Local {
     pub immersive: String,
     /// « Stylet » : `pressure` ou `mouse` (vide ou inconnu : « Pression »).
     pub pen: String,
+    /// « Menu de session » : `bar` ou `button` (vide ou inconnu : « Barre en haut »).
+    pub menu: String,
 }
 
 impl Local {
@@ -62,6 +65,10 @@ impl Local {
 
     fn immersive(&self) -> &str {
         if settings::IMMERSIVE.contains(&self.immersive.as_str()) { &self.immersive } else { "fullscreen" }
+    }
+
+    fn menu(&self) -> &str {
+        if settings::MENU.contains(&self.menu.as_str()) { &self.menu } else { "bar" }
     }
 
     fn pen(&self) -> PenMode {
@@ -84,18 +91,18 @@ impl Local {
 
 /// Tout, la première fois qu'un ordinateur part au relais : les réglages de
 /// la session tels que ce PC les demanderait (`effective`, `plan::plan`), le
-/// HDR, le mode immersif et le stylet.
+/// HDR, le mode immersif, le stylet et le menu de session.
 pub fn everything(local: &Local, effective: &StreamSettings) -> SyncedValues {
     let s = StreamSettings { hdr: local.hdr_on(), ..effective.clone() };
-    SyncedValues::from_stream(&s).with_immersive(Some(local.immersive())).with_pen(local.pen())
+    SyncedValues::from_stream(&s).with_immersive(Some(local.immersive())).with_pen(local.pen()).with_menu(Some(local.menu()))
 }
 
 /// Les clés que la personne vient de changer (docs/comptes.md, « Envoyer ») :
 /// celles de la session par le cœur (`settings::changed` : un profil →
 /// `{profile}` ; « Personnalisé » → `{profile: null, codec, yuv444, mbps}` ;
 /// un réglage déjà personnalisé → la clé changée et `profile: null`), puis
-/// le HDR → `{hdr}`, le mode immersif → `{immersive}` et le stylet →
-/// `{pen}`, que l'app ajoute.
+/// le HDR → `{hdr}`, le mode immersif → `{immersive}`, le stylet →
+/// `{pen}` et le menu de session → `{menu}`, que l'app ajoute.
 /// Les valeurs sont celles que la session prendrait (`before_eff`,
 /// `after_eff` : `plan::plan`).
 pub fn changed(before: &Local, after: &Local, before_eff: &StreamSettings, after_eff: &StreamSettings) -> SyncedValues {
@@ -109,6 +116,9 @@ pub fn changed(before: &Local, after: &Local, before_eff: &StreamSettings, after
     if before.pen() != after.pen() {
         v = v.with_pen(after.pen());
     }
+    if before.menu() != after.menu() {
+        v = v.with_menu(Some(after.menu()));
+    }
     v
 }
 
@@ -117,8 +127,8 @@ pub fn changed(before: &Local, after: &Local, before_eff: &StreamSettings, after
 /// d'aujourd'hui (`effective` : `plan::plan` de réglages donnés), puis remis
 /// dans le modèle de l'app — un profil efface les retouches ; « Personnalisé »
 /// devient des retouches (format, 4:4:4 et, s'il le faut pour rester
-/// personnalisé, le débit) ; le HDR ; le mode immersif ; le stylet (une clé
-/// inconnue, d'une version plus récente, est ignorée).
+/// personnalisé, le débit) ; le HDR ; le mode immersif ; le stylet ; le menu
+/// de session (une clé inconnue, d'une version plus récente, est ignorée).
 pub fn apply(local: &Local, values: &SyncedValues, caps: Capabilities, effective: impl Fn(&Local) -> StreamSettings) -> Local {
     let base = StreamSettings { hdr: local.hdr_on(), ..effective(local) };
     let r = values.apply_to(&base, caps);
@@ -164,6 +174,9 @@ pub fn apply(local: &Local, values: &SyncedValues, caps: Capabilities, effective
     if let Some(p) = values.pen_mode() {
         out.pen = p.key().to_string();
     }
+    if let Some(m) = values.menu.as_ref().filter(|m| settings::MENU.contains(&m.as_str())) {
+        out.menu = m.clone();
+    }
     out
 }
 
@@ -201,7 +214,7 @@ mod tests {
     }
 
     fn local(profile: &str) -> Local {
-        Local { profile: profile.into(), immersive: "fullscreen".into(), ..Default::default() }
+        Local { profile: profile.into(), immersive: "fullscreen".into(), menu: "bar".into(), ..Default::default() }
     }
 
     fn values(v: serde_json::Value) -> SyncedValues {
@@ -210,9 +223,13 @@ mod tests {
 
     #[test]
     fn premiere_fois_tout() {
-        let l = Local { hdr: Some(false), immersive: "always".into(), pen: "mouse".into(), ..local("bureau") };
+        let l = Local { hdr: Some(false), immersive: "always".into(), pen: "mouse".into(), menu: "button".into(), ..local("bureau") };
         let v = everything(&l, &eff(&l));
         assert_eq!(v.pen.as_deref(), Some("mouse"));
+        assert_eq!(v.menu.as_deref(), Some("button"));
+        // Un menu vide (fichier d'avant le réglage) part en « Barre en haut ».
+        let v = everything(&Local { menu: String::new(), ..l.clone() }, &eff(&l));
+        assert_eq!(v.menu.as_deref(), Some("bar"));
         assert_eq!(v.profile, Some(Some("bureau".into())));
         assert_eq!(v.codec.as_deref(), Some("hevc"));
         assert_eq!(v.hdr, Some(false));
@@ -249,6 +266,12 @@ mod tests {
         assert_eq!(serde_json::to_value(changed(&jeu, &pen, &eff(&jeu), &eff(&pen))).unwrap(), json!({"pen": "mouse"}));
         let pressure = Local { pen: "pressure".into(), ..jeu.clone() };
         assert!(changed(&jeu, &pressure, &eff(&jeu), &eff(&pressure)).is_empty());
+        // Le menu de session ; vide (fichier d'avant le réglage) vaut « Barre en haut ».
+        let button = Local { menu: "button".into(), ..jeu.clone() };
+        assert_eq!(serde_json::to_value(changed(&jeu, &button, &eff(&jeu), &eff(&button))).unwrap(), json!({"menu": "button"}));
+        assert_eq!(serde_json::to_value(changed(&button, &jeu, &eff(&button), &eff(&jeu))).unwrap(), json!({"menu": "bar"}));
+        let empty = Local { menu: String::new(), ..jeu.clone() };
+        assert!(changed(&jeu, &empty, &eff(&jeu), &eff(&empty)).is_empty());
         // Rien de synchronisé (le HDR jamais changé vaut allumé).
         let same = Local { hdr: Some(true), ..jeu.clone() };
         assert!(changed(&jeu, &same, &eff(&jeu), &eff(&same)).is_empty());
@@ -280,6 +303,10 @@ mod tests {
         let out = apply(&jeu, &values(json!({"pen": "mouse"})), caps(), eff);
         assert_eq!(out.pen, "mouse");
         assert_eq!(apply(&jeu, &values(json!({"pen": "gomme"})), caps(), eff), jeu);
+        // Le menu de session ; une clé inconnue est ignorée.
+        let out = apply(&jeu, &values(json!({"menu": "button"})), caps(), eff);
+        assert_eq!(out.menu, "button");
+        assert_eq!(apply(&jeu, &values(json!({"menu": "tiroir"})), caps(), eff), jeu);
         // Le débit seul sur un profil : rien (il suit le profil).
         assert_eq!(apply(&jeu, &values(json!({"mbps": 33})), caps(), eff), jeu);
         // Auto, choisi sur un autre appareil : ce PC garde ses réglages (le test est

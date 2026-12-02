@@ -385,6 +385,9 @@ pub fn main() -> i32 {
             // Face à un Mac : Ctrl agit comme ⌘ (réglage par défaut du cœur).
             control_as_command: kybernow_core::input::keymap::control_as_command(None, &info.os),
             immersive: "fullscreen".into(),
+            // La ligne de commande n'a pas de barre de session.
+            menu: "bar".into(),
+            button_at: None,
             microphone: false,
             pen: Default::default(),
             layout,

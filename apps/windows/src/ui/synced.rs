@@ -1,8 +1,9 @@
 //! Réglages synchronisés par le compte, côté Windows (docs/comptes.md,
 //! « Réglages synchronisés et déplacer un ordinateur » ; apps/core/README.md,
 //! « Réglages synchronisés ») : le profil, le format vidéo, le 4:4:4, le débit,
-//! le HDR, le mode immersif et le stylet (Pression ou Souris) de chaque
-//! ordinateur d'un compte suivent la personne d'un appareil à l'autre.
+//! le HDR, le mode immersif, le stylet (Pression ou Souris) et le menu de
+//! session (barre en haut ou bouton flottant) de chaque ordinateur d'un compte
+//! suivent la personne d'un appareil à l'autre.
 //!
 //! - **L'interrupteur** « Synchroniser les réglages des ordinateurs » (réglages
 //!   de l'app, « Comptes », textes du cœur) : `Prefs::sync_settings`, allumé
@@ -103,6 +104,7 @@ pub fn local_of(s: &Settings) -> Local {
         hdr: s.hdr,
         immersive: s.immersive.clone(),
         pen: s.pen.clone(),
+        menu: s.menu.clone(),
     }
 }
 
@@ -115,6 +117,7 @@ fn put_local(s: &mut Settings, l: Local) {
     s.hdr = l.hdr;
     s.immersive = l.immersive;
     s.pen = l.pen;
+    s.menu = l.menu;
 }
 
 /// Ce que ce PC demanderait pour ces réglages (sans « Sur batterie »).

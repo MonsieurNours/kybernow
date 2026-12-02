@@ -59,6 +59,7 @@ use kybernow_core::media::PacketHandler;
 use kybernow_core::session::{Device, Session, Status, StreamScreen};
 
 use crate::displays::{Layout, Monitor};
+use crate::floating::{self, win::FloatingButton};
 use crate::focus;
 use crate::gpu::SessionGpu;
 use crate::hint::{Hint, Look, MIC_ICON, Place};
@@ -92,7 +93,7 @@ const WM_APP_HOOK_KEY: u32 = WM_APP + 8;
 /// Au fil du crochet clavier : le reposer (message du fil, sans fenêtre).
 const WM_APP_HOOK_REARM: u32 = WM_APP + 9;
 /// Les signes de la session barre fermée (capsule « ● Caméra », icône du
-/// micro) à remettre à jour, sur le fil des fenêtres.
+/// micro) et le « Bouton flottant » à remettre à jour, sur le fil des fenêtres.
 const WM_APP_SIGNS: u32 = WM_APP + 9;
 
 /// Minuterie (fenêtre de contrôle) du recontrôle du mode de la souris
@@ -135,8 +136,18 @@ pub fn set_bar_width(points: f64) {
 /// cacher (`None`) : le trait du bord haut de cette session s'efface pendant
 /// qu'elle est là, et l'ouverture au pointeur attend.
 pub fn set_bar_session(id: Option<u64>) {
+    set_bar_shown(id, true);
+}
+
+/// [`set_bar_session`] ; `open` : la barre elle-même, et non la capsule d'un
+/// avis bref seule (qui ne prend pas le clavier). Barre ouverte, le mode
+/// immersif de sa session est suspendu (docs/link-ui.md, « Mode immersif »,
+/// « Quand ») et son « Bouton flottant » se cache.
+pub fn set_bar_shown(id: Option<u64>, open: bool) {
     for a in apps() {
-        a.bar_visible.store(Some(a.id) == id, Ordering::Relaxed);
+        let mine = Some(a.id) == id;
+        a.bar_visible.store(mine, Ordering::Relaxed);
+        a.bar_open.store(mine && open, Ordering::Relaxed);
         a.refresh_hints();
         a.post(WM_APP_SIGNS);
     }
@@ -537,14 +548,16 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
 /// réglage : en plein écran (la règle d'avant ce réglage), toujours, ou
 /// jamais ? Sans verrou d'une fenêtre ici : `set_fullscreen` tient le sien
 /// pendant SetWindowPos. Un invité sans le clavier et la souris : jamais, les
-/// raccourcis de Windows restent à ce PC (Alt+Tab, touche ⊞).
+/// raccourcis de Windows restent à ce PC (Alt+Tab, touche ⊞). Barre de
+/// session ouverte : suspendu (le clavier n'est plus à l'image), Alt+Tab
+/// revient à ce PC ; il reprend quand elle se referme.
 fn immersive_now(app: &App, win: &ScreenWin) -> bool {
     let on = match app.immersive.load(Ordering::Relaxed) {
         1 => true,
         2 => false,
         _ => win.fullscreen_now.load(Ordering::Relaxed),
     };
-    on && app.keyboard_mouse()
+    on && app.keyboard_mouse() && !app.bar_open.load(Ordering::Relaxed)
 }
 
 /// Bits de `WM_APP_HOOK_KEY` : la touche est enfoncée ; puis les modificateurs
@@ -728,6 +741,15 @@ pub struct App {
     title_stats: bool,
     /// La barre de session est affichée pour cette session (une seule barre).
     bar_visible: AtomicBool,
+    /// … et c'est la barre elle-même, pas la capsule d'un avis seule
+    /// ([`set_bar_shown`]) : mode immersif suspendu, « Bouton flottant » caché.
+    bar_open: AtomicBool,
+    /// « Menu de session » sur « Bouton flottant » (docs/link-ui.md) : la
+    /// pastille sur l'image ouvre la barre, le bord haut n'ouvre plus rien.
+    menu_button: AtomicBool,
+    /// Place gardée de la pastille (fractions de l'image, `floating::fraction`) ;
+    /// `None` : en haut à gauche.
+    button_at: Mutex<Option<[f32; 2]>>,
     /// La caméra de ce PC part vers l'ordinateur (voyant) : barre fermée, la
     /// capsule « ● Caméra » en haut à gauche de l'image (`apply_signs`).
     camera_sign: AtomicBool,
@@ -880,6 +902,9 @@ impl App {
             fullscreen,
             title_stats,
             bar_visible: AtomicBool::new(false),
+            bar_open: AtomicBool::new(false),
+            menu_button: AtomicBool::new(false),
+            button_at: Mutex::new(None),
             camera_sign: AtomicBool::new(false),
             mic_sign: AtomicBool::new(false),
             last_active: AtomicIsize::new(0),
@@ -963,6 +988,25 @@ impl App {
             },
             Ordering::Relaxed,
         );
+    }
+
+    /// « Menu de session » : `bar` (la barre en haut, ouverte au bord haut)
+    /// ou `button` (le « Bouton flottant ») ; tout de suite, en session aussi.
+    pub fn set_menu(&self, mode: &str) {
+        let button = mode == "button";
+        if self.menu_button.swap(button, Ordering::Relaxed) != button {
+            log::info!("[{}] menu de session : {}", self.host_name, if button { "bouton flottant" } else { "barre en haut" });
+        }
+        // Le trait du bord haut se montre ou s'efface, la pastille aussi.
+        self.refresh_hints();
+        if self.control_hwnd() != 0 {
+            self.post(WM_APP_SIGNS);
+        }
+    }
+
+    /// La place gardée du « Bouton flottant » (au départ de la session).
+    pub fn set_button_at(&self, at: Option<[f32; 2]>) {
+        *self.button_at.locked() = at;
     }
 
     pub fn control_as_command(&self) -> bool {
@@ -1112,9 +1156,15 @@ impl App {
 
     /// La barre de session peut s'ouvrir au pointeur : une session montrée
     /// (la ligne de commande n'a pas de barre), la souris du bureau (en souris
-    /// des jeux, le pointeur est capturé), la barre pas déjà là.
+    /// des jeux, le pointeur est capturé), la barre pas déjà là, et pas de
+    /// « Bouton flottant » (avec lui, le bord haut n'ouvre plus rien et son
+    /// trait disparaît).
     fn edge_ready(&self) -> bool {
-        !self.title_stats && self.shown() && !self.relative() && !self.bar_visible.load(Ordering::Relaxed)
+        !self.title_stats
+            && self.shown()
+            && !self.relative()
+            && !self.bar_visible.load(Ordering::Relaxed)
+            && !self.menu_button.load(Ordering::Relaxed)
     }
 
     /// Le trait du bord haut se montre, sur chaque écran montré, quand le
@@ -1161,6 +1211,10 @@ impl App {
         }
         drop(current);
         self.refresh_hints();
+        // Le « Bouton flottant » se cache en souris des jeux, revient avec celle du bureau.
+        if self.control_hwnd() != 0 {
+            self.post(WM_APP_SIGNS);
+        }
     }
 
     /// L'ordinateur cache-t-il son pointeur, et depuis combien de temps le
@@ -2592,6 +2646,9 @@ fn apply_screens(app: &Arc<App>) {
             .collect(),
     };
     app.refresh_hints();
+    // L'image a pu changer de taille (définition de l'ordinateur) ou d'écran
+    // principal : le « Bouton flottant » suit.
+    app.post(WM_APP_SIGNS);
     app.events.screens(&set);
 }
 
@@ -2740,6 +2797,7 @@ unsafe fn control_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             WM_APP_SIGNS => {
                 if let Some(a) = app() {
                     apply_signs(&a);
+                    apply_button(&a);
                 }
                 LRESULT(0)
             }
@@ -3065,9 +3123,14 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 first_image(&app, &win);
                 LRESULT(0)
             }
+            floating::win::WM_APP_FLOATING => {
+                floating_button(&app, &win, wparam.0);
+                LRESULT(0)
+            }
             WM_LBUTTONDOWN | WM_LBUTTONUP => {
                 if msg == WM_LBUTTONDOWN {
                     edge_click(&win, lparam);
+                    image_click(&app);
                 }
                 mouse_button(&app, hwnd, MouseButtonType::Left, msg == WM_LBUTTONDOWN);
                 LRESULT(0)
@@ -3075,6 +3138,7 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_RBUTTONDOWN | WM_RBUTTONUP => {
                 if msg == WM_RBUTTONDOWN {
                     edge_click(&win, lparam);
+                    image_click(&app);
                 }
                 mouse_button(&app, hwnd, MouseButtonType::Right, msg == WM_RBUTTONDOWN);
                 LRESULT(0)
@@ -3082,6 +3146,7 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_MBUTTONDOWN | WM_MBUTTONUP => {
                 if msg == WM_MBUTTONDOWN {
                     edge_click(&win, lparam);
+                    image_click(&app);
                 }
                 mouse_button(&app, hwnd, MouseButtonType::Middle, msg == WM_MBUTTONDOWN);
                 LRESULT(0)
@@ -3177,6 +3242,7 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     edge_cancel(&win);
                 }
                 drop_signs(hwnd);
+                drop_button(hwnd);
                 LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),
@@ -3250,5 +3316,118 @@ fn drop_signs(hwnd: HWND) {
             }
         }
         all.retain(|_, slots| slots.iter().any(Option::is_some));
+    });
+}
+
+thread_local! {
+    /// Le « Bouton flottant » de chaque session (`App::id`), sur le fil de ses fenêtres.
+    static BUTTONS: RefCell<std::collections::HashMap<u64, FloatingButton>> = RefCell::new(std::collections::HashMap::new());
+}
+
+/// L'image de la session dans cette fenêtre, en pixels de l'écran : sa zone
+/// cliente sans les bandes noires (`video_rect`). Rien si la fenêtre est
+/// cachée, réduite ou vide.
+fn image_rect(win: &ScreenWin) -> Option<floating::Rect> {
+    let hwnd = win.hwnd();
+    unsafe {
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return None;
+        }
+        let mut client = RECT::default();
+        GetClientRect(hwnd, &mut client).ok()?;
+        let size = ((client.right - client.left).max(0) as u32, (client.bottom - client.top).max(0) as u32);
+        if size.0 == 0 || size.1 == 0 {
+            return None;
+        }
+        let host = win.host_size();
+        let r = if host.0 > 0 && host.1 > 0 { video_rect(size, host) } else { RECT { left: 0, top: 0, right: size.0 as i32, bottom: size.1 as i32 } };
+        let mut tl = POINT { x: r.left, y: r.top };
+        let _ = ClientToScreen(hwnd, &mut tl);
+        Some(floating::Rect { left: tl.x, top: tl.y, right: tl.x + (r.right - r.left), bottom: tl.y + (r.bottom - r.top) })
+    }
+}
+
+/// Le « Bouton flottant » (docs/link-ui.md) : sur l'image de l'écran
+/// principal de la session, au-dessus de tout, quand le réglage le demande,
+/// avec la souris du bureau (caché en souris des jeux), barre fermée ; ni
+/// pour la ligne de commande (pas de barre), ni une session en fin. Une
+/// partie PlayStation n'a pas de bouton (`ps_session.rs` garde le bord haut).
+fn apply_button(app: &App) {
+    let owner = app.primary_window();
+    let ready = app.menu_button.load(Ordering::Relaxed)
+        && !app.title_stats
+        && !app.closing.load(Ordering::Relaxed)
+        && !app.bar_open.load(Ordering::Relaxed)
+        && !app.relative()
+        && owner.as_ref().is_some_and(|w| w.shown.load(Ordering::Relaxed));
+    let image = owner.as_ref().filter(|_| ready).and_then(|w| image_rect(w));
+    let at = *app.button_at.locked();
+    BUTTONS.with(|all| {
+        let mut all = all.borrow_mut();
+        match (&owner, image) {
+            (Some(w), Some(image)) => {
+                let hwnd = w.hwnd();
+                let button = all.entry(app.id).or_insert_with(|| FloatingButton::new(hwnd, &t("session.menu_button_tip", &[])));
+                // L'écran principal a changé de fenêtre (écrans changés en session) : une pastille neuve.
+                if !button.alive() || button.owner() != hwnd {
+                    button.destroy();
+                    *button = FloatingButton::new(hwnd, &t("session.menu_button_tip", &[]));
+                }
+                button.show(Some(image), at, dpi_scale(hwnd));
+            }
+            _ => {
+                if let Some(b) = all.get_mut(&app.id) {
+                    b.show(None, None, 1.0);
+                }
+            }
+        }
+    });
+}
+
+/// Le « Bouton flottant » de la fenêtre `win` a été cliqué (la barre s'ouvre
+/// centrée sur lui, et cette fenêtre devient la fenêtre active) ou glissé (sa
+/// place est gardée). Rien de tout cela ne part à l'ordinateur.
+fn floating_button(app: &App, win: &ScreenWin, what: usize) {
+    let found = BUTTONS.with(|all| all.borrow().get(&app.id).filter(|b| b.owner() == win.hwnd()).map(|b| (b.rect(), b.fraction())));
+    let Some((rect, fraction)) = found else { return };
+    match what {
+        floating::win::CLICKED => {
+            let (Some(rect), Some(image)) = (rect, image_rect(win)) else { return };
+            unsafe {
+                // Une autre fenêtre de la même app : Windows l'accepte.
+                let _ = SetForegroundWindow(win.hwnd());
+            }
+            app.events.menu_button(win.hwnd, rect, image);
+        }
+        floating::win::MOVED => {
+            let Some(at) = fraction else { return };
+            *app.button_at.locked() = Some(at);
+            app.events.menu_button_moved(at);
+        }
+        _ => {}
+    }
+}
+
+/// Un clic sur l'image pendant que la barre ouverte par le « Bouton
+/// flottant » est là : elle se referme (le clic part à l'ordinateur, comme
+/// tout clic sur l'image).
+fn image_click(app: &App) {
+    if app.menu_button.load(Ordering::Relaxed) && app.bar_open.load(Ordering::Relaxed) {
+        app.events.dismiss_bar();
+    }
+}
+
+/// Une fenêtre de session s'en va : sa pastille avec elle (Windows la détruit
+/// aussi, son état gardé part ici).
+fn drop_button(hwnd: HWND) {
+    BUTTONS.with(|all| {
+        let mut all = all.borrow_mut();
+        all.retain(|_, b| {
+            let mine = b.owner() == hwnd;
+            if mine {
+                b.destroy();
+            }
+            !mine
+        });
     });
 }
