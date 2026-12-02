@@ -13,7 +13,7 @@ This document is the framing, to be approved before the mockup and the code. Sta
 | Model | Free for now; paid plans will come (a “plan” field on the account and the organization, nothing else today) |
 | Trust | **The relay decides**: it issues signed tokens that the Station verifies; four safeguards on the Station side (below) |
 | Account | **Optional**: local network, pairing by code, invitations ([invitations.en.md](invitations.en.md)) and relays without accounts remain possible |
-| Fleet | My computers everywhere; family and friends; teams and companies (organizations, roles, groups, log). No enterprise SSO for now |
+| Fleet | My computers everywhere; family and friends; teams and companies (organizations, roles, groups, log). Enterprise SSO per relay (OIDC), decided on 02/12/2026: [relais-prive-et-sso.en.md](relais-prive-et-sso.en.md) |
 | Rights on a computer | **Session** (the full desktop), **Lending** (the launcher, [pret.en.md](pret.en.md)), **Sharing** (join its shares without a code), **Administer** |
 | Self-hosted relay | Accounts specific to each relay; an app can be connected to several relays |
 | Sign-in | Email and password, two-factor authentication (TOTP), passkeys |

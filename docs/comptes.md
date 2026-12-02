@@ -13,7 +13,7 @@ Ce document est le cadrage, à valider avant la maquette et le code. État : **d
 | Modèle | Gratuit pour l'instant ; le payant viendra (un champ « offre » sur le compte et l'organisation, rien d'autre aujourd'hui) |
 | Confiance | **Le relais décide** : il délivre des jetons signés que la Station vérifie ; quatre garde-fous côté Station (plus bas) |
 | Compte | **Facultatif** : réseau local, appairage par code, invitations ([invitations.md](invitations.md)) et relais sans comptes restent possibles |
-| Flotte | Mes ordinateurs partout ; famille et amis ; équipes et entreprises (organisations, rôles, groupes, journal). Pas de SSO d'entreprise pour l'instant |
+| Flotte | Mes ordinateurs partout ; famille et amis ; équipes et entreprises (organisations, rôles, groupes, journal). SSO d'entreprise par relais (OIDC), décidé le 02/12/2026 : [relais-prive-et-sso.md](relais-prive-et-sso.md) |
 | Droits sur un ordinateur | **Session** (le bureau entier), **Prêt** (le lanceur, [pret.md](pret.md)), **Partage** (rejoindre ses partages sans code), **Administrer** |
 | Relais auto-hébergé | Comptes propres à chaque relais ; une app peut être connectée à plusieurs relais |
 | Connexion | E-mail et mot de passe, double authentification (TOTP), passkeys |
