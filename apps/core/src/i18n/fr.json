@@ -311,5 +311,141 @@
     "help": "Pression : le stylet arrive comme un vrai stylet, pour dessiner. Souris : il sert de souris, sans la pression ni Windows Ink.",
     "notice_pressure": "Stylet : pression",
     "notice_mouse": "Stylet : souris"
+  },
+  "shortcuts": {
+    "title": "Raccourcis",
+    "close": "Fermer les raccourcis",
+    "entry": "Raccourcis",
+    "tooltip": "Raccourcis ({shortcut})",
+    "mod_pc": "Ctrl+Alt+Maj+",
+    "or": "ou",
+    "settings": {
+      "see": "Voir les raccourcis",
+      "reminder": "Rappel à chaque session",
+      "reminder_help": "À l'ouverture d'une session, un avis bref en bas de l'image dit comment ouvrir les raccourcis."
+    },
+    "reminder": {
+      "keys": "{shortcut} : tous les raccourcis",
+      "back": "Retour : menu et raccourcis",
+      "combo_menu": "L1 + R1 + Start + Select : menu et raccourcis",
+      "combo_bar": "L1 + R1 + Start + Select : barre et raccourcis",
+      "ps_menu": "Options + Create + L1 + R1 : menu et raccourcis",
+      "ps_bar": "Options + Create + L1 + R1 : barre et raccourcis"
+    },
+    "keyboard": {
+      "title": "Clavier",
+      "note": "Ces touches restent à l'app, même en mode immersif."
+    },
+    "immersive": {
+      "title": "Mode immersif",
+      "note_settings": "Réglage de chaque ordinateur : En plein écran, Toujours ou Jamais.",
+      "note_fullscreen": "En plein écran : tout le clavier va à l'ordinateur, raccourcis du système compris.",
+      "note_always": "Toujours : tout le clavier va à l'ordinateur, raccourcis du système compris.",
+      "note_never": "Jamais : les raccourcis du système restent à cet appareil."
+    },
+    "controller": {
+      "title": "Manette"
+    },
+    "pad_mouse": {
+      "title": "Manette en souris",
+      "note": "Quand Manette en souris est allumée dans le menu."
+    },
+    "remote": {
+      "title": "Télécommande"
+    },
+    "playstation": {
+      "title": "Partie PlayStation"
+    },
+    "home": {
+      "title": "À l'accueil"
+    },
+    "keys": {
+      "esc": "Échap",
+      "esc_hold": "Échap tenu 1 s",
+      "mac_system": "⌘ ⇥, ⌘ Espace, ⌘ Q, ⌃ ← →, Mission Control",
+      "force_quit": "⌥⌘ Échap",
+      "pc_system": "⊞, ⊞ + touche, Alt+Tab, Alt+Échap, Ctrl+Échap",
+      "linux_system": "Windows, Windows + touche, Alt+Tab, Alt+Échap, Ctrl+Échap",
+      "cad": "Ctrl+Alt+Suppr",
+      "other_window": "Clic sur une autre fenêtre",
+      "combo": "L1 + R1 + Start + Select (tenus)",
+      "nav": "Croix, A, B",
+      "start_select": "Start ou Select",
+      "guide_appletv": "Menu ou Options tenu",
+      "guide_start": "Start tenu",
+      "left_stick": "Stick gauche",
+      "right_stick": "Stick droit",
+      "dpad": "Croix",
+      "back": "Retour",
+      "back_lg": "Retour, Retour tenu, touche rouge",
+      "back_hold_red": "Retour tenu, touche rouge",
+      "green": "Touche verte",
+      "appletv_mouse": "Pavé, clic, Lecture/Pause",
+      "androidtv": "Croix, OK, Lecture/Pause",
+      "magic": "Pointeur, OK, touche jaune",
+      "ps_combo": "Options + Create + L1 + R1 (tenus)",
+      "start_hold": "Start tenu 3 s"
+    },
+    "action": {
+      "list": "Tous les raccourcis",
+      "camera": "Caméra : allumer ou éteindre",
+      "disconnect": "Se déconnecter",
+      "fullscreen": "Plein écran",
+      "mouse": "Souris des jeux ou du bureau",
+      "bar": "Barre de session",
+      "menu": "Menu",
+      "game_bar": "Barre de la partie",
+      "next_computer": "Ordinateur suivant",
+      "pen": "Stylet : pression ou souris",
+      "record": "Enregistrer ou arrêter",
+      "stats": "Statistiques",
+      "mic": "Micro : envoyé ou coupé",
+      "release_mouse": "Rendre la souris",
+      "capture_mouse": "Prendre ou rendre la souris",
+      "ps_bar_or_mouse": "Barre de la partie, ou rendre la souris",
+      "to_computer": "Vont à l'ordinateur",
+      "win_key": "Touche ⊞ de l'ordinateur",
+      "stays_mac": "Reste au Mac (forcer à quitter)",
+      "stays_pc": "Reste à ce PC : pour l'ordinateur, menu Touches de la barre",
+      "exit_fullscreen": "Sortir : quitter le plein écran",
+      "exit": "Sortir",
+      "nav": "Dans la barre ou le menu : aller, choisir, fermer",
+      "guest_menu": "Menu, pour un invité sans les manettes",
+      "guide": "Bouton Guide",
+      "pointer": "Pointeur",
+      "wheel": "Molette",
+      "click": "Clic",
+      "right_middle": "Clic droit / clic du milieu",
+      "arrows": "Flèches",
+      "windows": "Fenêtre précédente / suivante",
+      "start_pc": "Touche ⊞",
+      "start_mac": "⌘ Espace (Spotlight)",
+      "start_or_mac": "Touche ⊞ ; ⌘ Espace face à un Mac",
+      "remote_mouse": "En souris : pointeur, clic, clic droit",
+      "arrows_enter_space": "Flèches, Entrée, Espace",
+      "pointer_clicks": "Pointeur, clic, clic droit",
+      "retest": "Refaire le test",
+      "app_settings": "Réglages de l'app",
+      "add_computer": "Ajouter un ordinateur",
+      "prev_next_computer": "Ordinateur précédent / suivant",
+      "mode": "Salon ou Bureau"
+    },
+    "when": {
+      "camera": "Si l'ordinateur la propose",
+      "one_screen": "Sauf avec plusieurs écrans",
+      "computers": "Avec plusieurs sessions ouvertes",
+      "recording": "Quand l'ordinateur enregistre",
+      "mic": "Avec un micro sur l'appareil",
+      "game_mouse": "En souris des jeux",
+      "computer_setting": "Réglage de l'ordinateur",
+      "guide_long": "Si le bouton Guide est sur Appui long",
+      "triggers": "LT plus précis, RT plus rapide",
+      "alt_tab": "Alt+Tab",
+      "cmd_tab": "⌘ ⇥",
+      "alt_tab_or_mac": "Alt+Tab ; ⌘ ⇥ face à un Mac",
+      "touch_mouse": "Quand Pavé en souris est allumé",
+      "remote_mouse": "Quand Télécommande en souris est allumée",
+      "retest": "Quand le bandeau du test Auto le propose"
+    }
   }
 }

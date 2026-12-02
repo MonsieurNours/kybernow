@@ -46,6 +46,7 @@ pub mod recording;
 pub mod relay;
 pub mod rules;
 pub mod share;
+pub mod shortcuts;
 pub mod welcome;
 
 // MARK: - Chaînes

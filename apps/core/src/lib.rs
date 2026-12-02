@@ -34,6 +34,7 @@ pub mod recording;
 pub mod relay;
 pub mod screens;
 pub mod share;
+pub mod shortcuts;
 pub mod station_offer;
 pub mod session;
 pub mod update;

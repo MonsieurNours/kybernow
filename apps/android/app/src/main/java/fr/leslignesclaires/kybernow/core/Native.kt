@@ -428,6 +428,15 @@ object Native {
     /** L'avis bref du raccourci : « Stylet : souris » / « Stylet : pression » (`PenMode::notice`). */
     @JvmStatic external fun penNotice(mode: String): String
 
+    /** La liste des raccourcis (JSON du cœur, `kybernow_core::shortcuts`) d'après le contexte en JSON. */
+    @JvmStatic external fun shortcutsSheet(context: String): String?
+
+    /** L'avis de l'arrivée de la première image (`{"text", "icon"}`), « null » s'il n'y en a pas. */
+    @JvmStatic external fun shortcutsReminder(context: String): String?
+
+    /** Les textes autour de la liste (entrée, infobulle, rubrique des réglages). */
+    @JvmStatic external fun shortcutsTexts(context: String): String?
+
     // HDR (docs/hdr.md).
     /** Le choix « HDR » changé en session (barre, menu) : l'image est relancée, [SessionListener.onHdr] suit. */
     @JvmStatic external fun sessionSetHdr(handle: Long, hdr: Boolean)

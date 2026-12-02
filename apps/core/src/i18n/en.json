@@ -311,5 +311,141 @@
     "help": "Pressure: the pen arrives as a real pen, for drawing. Mouse: it works as a mouse, without pressure or Windows Ink.",
     "notice_pressure": "Pen: pressure",
     "notice_mouse": "Pen: mouse"
+  },
+  "shortcuts": {
+    "title": "Shortcuts",
+    "close": "Close shortcuts",
+    "entry": "Shortcuts",
+    "tooltip": "Shortcuts ({shortcut})",
+    "mod_pc": "Ctrl+Alt+Shift+",
+    "or": "or",
+    "settings": {
+      "see": "See shortcuts",
+      "reminder": "Reminder in each session",
+      "reminder_help": "When a session opens, a short notice at the bottom of the picture says how to open the shortcuts."
+    },
+    "reminder": {
+      "keys": "{shortcut}: all shortcuts",
+      "back": "Back: menu and shortcuts",
+      "combo_menu": "L1 + R1 + Start + Select: menu and shortcuts",
+      "combo_bar": "L1 + R1 + Start + Select: bar and shortcuts",
+      "ps_menu": "Options + Create + L1 + R1: menu and shortcuts",
+      "ps_bar": "Options + Create + L1 + R1: bar and shortcuts"
+    },
+    "keyboard": {
+      "title": "Keyboard",
+      "note": "These keys stay with the app, even in immersive mode."
+    },
+    "immersive": {
+      "title": "Immersive mode",
+      "note_settings": "Each computer's setting: In full screen, Always or Never.",
+      "note_fullscreen": "In full screen: the whole keyboard goes to the computer, system shortcuts included.",
+      "note_always": "Always: the whole keyboard goes to the computer, system shortcuts included.",
+      "note_never": "Never: system shortcuts stay on this device."
+    },
+    "controller": {
+      "title": "Controller"
+    },
+    "pad_mouse": {
+      "title": "Controller as mouse",
+      "note": "When Controller as mouse is on in the menu."
+    },
+    "remote": {
+      "title": "Remote"
+    },
+    "playstation": {
+      "title": "PlayStation game"
+    },
+    "home": {
+      "title": "On the home screen"
+    },
+    "keys": {
+      "esc": "Esc",
+      "esc_hold": "Esc held 1 s",
+      "mac_system": "⌘ ⇥, ⌘ Space, ⌘ Q, ⌃ ← →, Mission Control",
+      "force_quit": "⌥⌘ Esc",
+      "pc_system": "⊞, ⊞ + key, Alt+Tab, Alt+Esc, Ctrl+Esc",
+      "linux_system": "Windows, Windows + key, Alt+Tab, Alt+Esc, Ctrl+Esc",
+      "cad": "Ctrl+Alt+Del",
+      "other_window": "Click another window",
+      "combo": "L1 + R1 + Start + Select (held)",
+      "nav": "D-pad, A, B",
+      "start_select": "Start or Select",
+      "guide_appletv": "Menu or Options held",
+      "guide_start": "Start held",
+      "left_stick": "Left stick",
+      "right_stick": "Right stick",
+      "dpad": "D-pad",
+      "back": "Back",
+      "back_lg": "Back, Back held, red button",
+      "back_hold_red": "Back held, red button",
+      "green": "Green button",
+      "appletv_mouse": "Touch surface, click, Play/Pause",
+      "androidtv": "D-pad, OK, Play/Pause",
+      "magic": "Pointer, OK, yellow button",
+      "ps_combo": "Options + Create + L1 + R1 (held)",
+      "start_hold": "Start held 3 s"
+    },
+    "action": {
+      "list": "All shortcuts",
+      "camera": "Camera: on or off",
+      "disconnect": "Disconnect",
+      "fullscreen": "Full screen",
+      "mouse": "Game or desktop mouse",
+      "bar": "Session bar",
+      "menu": "Menu",
+      "game_bar": "Game bar",
+      "next_computer": "Next computer",
+      "pen": "Pen: pressure or mouse",
+      "record": "Record or stop",
+      "stats": "Statistics",
+      "mic": "Microphone: on or off",
+      "release_mouse": "Release the mouse",
+      "capture_mouse": "Capture or release the mouse",
+      "ps_bar_or_mouse": "Game bar, or release the mouse",
+      "to_computer": "Go to the computer",
+      "win_key": "The computer's ⊞ key",
+      "stays_mac": "Stays on the Mac (force quit)",
+      "stays_pc": "Stays on this PC: for the computer, the bar's Keys menu",
+      "exit_fullscreen": "Exit: leave full screen",
+      "exit": "Exit",
+      "nav": "In the bar or menu: move, select, close",
+      "guest_menu": "Menu, for a guest without the controllers",
+      "guide": "Guide button",
+      "pointer": "Pointer",
+      "wheel": "Scroll wheel",
+      "click": "Click",
+      "right_middle": "Right click / middle click",
+      "arrows": "Arrow keys",
+      "windows": "Previous / next window",
+      "start_pc": "⊞ key",
+      "start_mac": "⌘ Space (Spotlight)",
+      "start_or_mac": "⊞ key; ⌘ Space with a Mac",
+      "remote_mouse": "As a mouse: pointer, click, right click",
+      "arrows_enter_space": "Arrow keys, Return, Space",
+      "pointer_clicks": "Pointer, click, right click",
+      "retest": "Run the test again",
+      "app_settings": "App settings",
+      "add_computer": "Add a computer",
+      "prev_next_computer": "Previous / next computer",
+      "mode": "Living room or Desktop"
+    },
+    "when": {
+      "camera": "If the computer offers it",
+      "one_screen": "Not with several displays",
+      "computers": "With several sessions open",
+      "recording": "When the computer records",
+      "mic": "With a microphone on the device",
+      "game_mouse": "With the game mouse",
+      "computer_setting": "Computer setting",
+      "guide_long": "If the Guide button is set to Long press",
+      "triggers": "LT more precise, RT faster",
+      "alt_tab": "Alt+Tab",
+      "cmd_tab": "⌘ ⇥",
+      "alt_tab_or_mac": "Alt+Tab; ⌘ ⇥ with a Mac",
+      "touch_mouse": "When Touch surface as mouse is on",
+      "remote_mouse": "When Remote as mouse is on",
+      "retest": "When the Auto test banner offers it"
+    }
   }
 }

@@ -739,6 +739,35 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_penTexts(mu
     })
 }
 
+/// La liste des raccourcis (docs/link-ui.md, « Raccourcis ») d'après un
+/// contexte en JSON (`kybernow_core::shortcuts`) : `{"title", "close",
+/// "sections": […]}`, `null` pour un contexte illisible.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_shortcutsSheet(mut env: Env, _: JClass, context: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let json = kybernow_core::shortcuts::sheet_json(&string(&mut env, &context));
+        give(&mut env, &json)
+    })
+}
+
+/// L'avis de l'arrivée de la première image : `{"text", "icon"}` ou `null`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_shortcutsReminder(mut env: Env, _: JClass, context: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let json = kybernow_core::shortcuts::reminder_json(&string(&mut env, &context));
+        give(&mut env, &json)
+    })
+}
+
+/// Les textes autour de la liste (entrée, infobulle, réglages).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_shortcutsTexts(mut env: Env, _: JClass, context: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let json = kybernow_core::shortcuts::texts_json(&string(&mut env, &context));
+        give(&mut env, &json)
+    })
+}
+
 /// L'avis bref du raccourci : « Stylet : souris » / « Stylet : pression »
 /// (`PenMode::notice` ; une clé inconnue : « Pression »).
 #[unsafe(no_mangle)]

@@ -14,5 +14,6 @@ pub mod limits;
 pub mod links;
 pub mod nal;
 pub mod relay;
+pub mod shortcuts;
 pub mod station;
 pub mod welcome;

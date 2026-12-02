@@ -98,16 +98,17 @@ During a session: « Se déconnecter » / “Disconnect” (bar, menu, shortcut)
 | Clipboard (a pill, no action) | « Presse-papiers », dimmed when not shared; tooltip « Presse-papiers partagé avec l'ordinateur (texte) » or « Presse-papiers non partagé (Réglages) » | “Clipboard”; “Clipboard shared with the computer (text)”, “Clipboard not shared (Settings)” | clipboard |
 | Computer's display (Mac only: without a virtual display, with several displays on the computer) | « Écran 1 » ▾: « Écran 1 · 2560 × 1440 »…; then, when the Mac's display changes, « Adapter à 2560 × 1440 », and « Remettre 2560 × 1440 » when the computer changed resolution | | display |
 | *divider* | | | |
+| Shortcuts | icon only; tooltip « Raccourcis ({raccourci}) »; opens the list (see “Shortcuts”) | “Shortcuts ({shortcut})” | question mark in a circle |
 | Full screen (absent with several displays) | icon only; tooltip « Plein écran ({raccourci}) » | “Full screen ({shortcut})” | four corners |
 | End | « Se déconnecter », in red; tooltip « Se déconnecter ({raccourci}) » | “Disconnect ({shortcut})” | power |
 
-Shortcuts: ⌃⌥⌘ + letter on the Mac, Ctrl+Alt+Shift + letter on Windows and Linux: C camera (turns it on or off), D disconnect, F full screen, M mouse, O next computer, R record, S statistics, V microphone.
+Shortcuts: ⌃⌥⌘ + letter on the Mac, Ctrl+Alt+Shift + letter on Windows and Linux: C camera (turns it on or off), D disconnect, F full screen, M mouse, O next computer, P pen, R record, S statistics, V microphone, / the list of all shortcuts (see “Shortcuts”).
 
 **Linux app bar** (Desktop mode): the same bar, in the same order, its chips as icons only (the label as tooltip and for accessibility). Same tooltips as above, shortcuts included (“Profile: Game, Desktop, Max or Auto”, “Full screen (Ctrl+Alt+Shift+F)”, “Disconnect (Ctrl+Alt+Shift+D)”), same menus (the mouse is the “Auto”, “Desktop mouse”, “Game mouse” menu, not a toggle; “Keys” has the ten entries), same “Clipboard” pill. Its font lacks the ⊞ sign: it writes “Windows” instead (« Touche Windows seule » / “Windows key alone”, “Windows + D”).
 
 **Narrow bar** (an extra session, in a window two thirds of the screen): when the bar does not fit in the window's width, its chips lose their text (icon only; accessible label and tooltip kept), except the profile and “HDR”; pills shrink to the number (“2”); the measurements' format disappears. Never a clipped button.
 
-**“More” menu** (every pointer bar: Mac, Windows, Linux, web client): if the narrow bar still doesn't fit (8 points of margin on each side), its controls move one by one into a « Plus » / “More” menu (three-dots icon, tooltip « Plus de commandes » / “More controls”, in place of the first control removed), in this order, until it fits: “Computers”, “Keys”, the mouse, “Keep sound”, the microphone, the camera, the “Clipboard” pill, the computer's display (Mac), “Full screen”. The “More” menu lists them with their name and state (ticked when on; “Clipboard” with no action) and opens the same menu, or flips the same toggle, as the chip. Never in “More”: the computer, the latency, the profile, “HDR”, “Share” and its pills, “Lend the computer…”, the recording, “Via the relay”, “Disconnect” (what must be seen at a glance or ends the session).
+**“More” menu** (every pointer bar: Mac, Windows, Linux, web client): if the narrow bar still doesn't fit (8 points of margin on each side), its controls move one by one into a « Plus » / “More” menu (three-dots icon, tooltip « Plus de commandes » / “More controls”, in place of the first control removed), in this order, until it fits: “Computers”, “Keys”, the mouse, “Keep sound”, the microphone, the camera, the “Clipboard” pill, the computer's display (Mac), “Shortcuts”, “Full screen”. The “More” menu lists them with their name and state (ticked when on; “Clipboard” with no action) and opens the same menu, or flips the same toggle, as the chip. Never in “More”: the computer, the latency, the profile, “HDR”, “Share” and its pills, “Lend the computer…”, the recording, “Via the relay”, “Disconnect” (what must be seen at a glance or ends the session).
 
 **Picture no longer watched** (window hidden or minimised, app in the background): the app freezes the picture and asks the computer for a lower bitrate, given back as soon as the picture returns: 20 Mbit/s on Mac, Windows and Linux, 8 on iPhone, iPad and Apple TV, 2 on Android and LG TVs (`rules::limits`). Statistics say so (“window hidden”); no notice.
 
@@ -171,7 +172,7 @@ Shortcuts: ⌃⌥⌘ + letter on the Mac, Ctrl+Alt+Shift + letter on Windows and
 - **“Pen: Pressure / Mouse”** (decided on 27/11/2026, at the request of a user bothered by Windows Ink): “Pressure” (default) sends the real pen; “Mouse” sends the pen as a plain mouse in absolute position (tip down: left click; pen button: right click; no pressure, no Windows Ink). Remembered **per computer**, like the microphone. Three places, same texts:
   - **Session bar**, “Mouse” menu: a “Pen” row with its two choices « Pression » / « Souris » (“Pressure” / “Mouse”), under the mouse choices, separated from them by a line; only when a pen has been used in this session or the device has one (graphics tablet seen by the app, paired Apple Pencil, Android stylus), and the Station takes the pen (“pen available”); otherwise the row doesn't exist. On tile bars (iPhone, iPad, Android): a “Pen” tile whose subtitle says “Pressure” or “Mouse”, toggled with a tap.
   - **Computer settings**, “Controls” section: « Stylet » with both choices, help « Pression : le stylet arrive comme un vrai stylet, pour dessiner. Souris : il sert de souris, sans la pression ni Windows Ink. » (“Pressure: the pen arrives as a real pen, for drawing. Mouse: it works as a mouse, without pressure or Windows Ink.”); shown even with no pen plugged in.
-  - **Shortcut**: Ctrl+Alt+Shift+P (⌃⌥⌘P on Mac and iPad) toggles between the two, with the short notice « Stylet : souris » / « Stylet : pression » (“Pen: mouse” / “Pen: pressure”); listed with the other shortcuts in the bar's help.
+  - **Shortcut**: Ctrl+Alt+Shift+P (⌃⌥⌘P on Mac and iPad) toggles between the two, with the short notice « Stylet : souris » / « Stylet : pression » (“Pen: mouse” / “Pen: pressure”); listed with the other shortcuts in the “Shortcuts” list.
   The pen follows the desktop mouse; with the game mouse (captured pointer), it stays a mouse as before, whatever this choice.
 - **Older Station** (which does not know the pen): the pen stays a mouse at an absolute position, as before, with no notice. The Station says it can take a pen within kynput itself (a “pen available” message when the app arrives), so a share guest and a borrowing friend get it too, without reading `/api/stream/info`.
 - **Rights**: the pen is the mouse; a guest has it with “the keyboard and mouse”, a spectator does not.
@@ -188,7 +189,7 @@ Shortcuts: ⌃⌥⌘ + letter on the Mac, Ctrl+Alt+Shift + letter on Windows and
 
 A share guest or a borrowing friend does not see this notice (their app does not read the host's `/api/stream/info`).
 
-**Brief notices** (« Léa demande à rejoindre. », « Vous pouvez jouer à la manette. », « Image allégée pour suivre. »…): a small capsule centred at the top of the picture, without the bar, with its icon, for a few seconds; it does not take the keyboard from the session. A request's capsule can be picked: the bar opens with the « Partager » or « Prêter l'ordinateur… » panel. With the bar open, no capsule: the pills and chips already show it.
+**Brief notices** (« Léa demande à rejoindre. », « Vous pouvez jouer à la manette. », « Image allégée pour suivre. »…): a small capsule centred at the top of the picture, without the bar, with its icon, for a few seconds; it does not take the keyboard from the session. A request's capsule can be picked: the bar opens with the « Partager » or « Prêter l'ordinateur… » panel. With the bar open, no capsule: the pills and chips already show it. Only the shortcuts notice, when the picture arrives, is at the bottom (see “Shortcuts”).
 
 With touch (iPhone, iPad, Android outside the TV):
 
@@ -201,7 +202,7 @@ The menu of a session or a console game (Back button, or L1 + R1 + Start + Selec
 
 | Place | Content, in this order |
 |---|---|
-| Left column | “Resume” (large, focused when the menu opens), then the ways out: “Disconnect”; a guest: “Leave”; a friend: “Disconnect”, “Give back the computer” |
+| Left column | “Resume” (large, focused when the menu opens), “Shortcuts” (see “Shortcuts”), then the ways out: “Disconnect”; a guest: “Leave”; a friend: “Disconnect”, “Give back the computer” |
 | « Commandes » / “Controls” | Controllers, Remote as mouse, Controller as mouse, Type text |
 | « Image et son » / “Picture and sound” | Sound, Camera, HDR (inactive: its reason below); a guest: Picture quality, Display |
 | « Partage » / “Sharing” | Share, Lend the computer…, Record; a guest while the host records: “Recording” |
@@ -227,6 +228,149 @@ Apps show more and more actions at once (sharing, lending, recording, camera, mi
 | Tiles of a controller or remote menu | the title tightens to stay whole, the subtitle takes two lines; tiles get shorter rather than leaving the screen or going under a help line |
 | Panel (sharing, lending, statistics) | it takes the height of its content, bounded by the screen, then scrolls (Mac statistics, which let the mouse through: it shrinks); its cross stays on screen. A borrowing request never covers an open panel |
 | Resolutions | “2560 × 1440”, with no thousands separator, in every language |
+
+## Shortcuts
+
+Decided on 02/12/2026, at a user's request: every app has a list of its shortcuts, adapted to the device (the keyboard on the Mac, Windows, Linux and the iPad with a keyboard; controller and remote combinations on TVs and in apps played with a controller; on a phone, only with a keyboard or a controller connected). Before, shortcuts were only given in the bar's tooltips.
+
+**One source**: the list is written once, in the core (`kybernow_rules::shortcuts`, its texts in the core catalog under `shortcuts.*`). Each app asks for it by saying what it is (`Context`: the device, a keyboard or controller connected, facing a Mac Station, PlayStation game, the computer's “Immersive mode” setting, Back and the menu combination on) and draws it with its own components: the core returns sections, each section rows (the keys, what they do, and in small type when it works). Nothing is written there that an app doesn't do: a new row is added to the core with the apps that do it. The Apple apps read it through the C bridge (`kn_shortcuts_sheet_json`, `kn_shortcuts_reminder_json`, `kn_shortcuts_texts_json`), Android through JNI, Windows directly, Linux and LG through their common interface (`kybernow-ui`, without the core, for their screenshots).
+
+### Three ways to open the list
+
+| Where | Français | English |
+|---|---|---|
+| Shortcut (Mac, iPad with a keyboard) | ⌃⌥⌘/ : opens or closes the list | |
+| Shortcut (Windows, Linux, Android with a keyboard) | Ctrl+Alt+Maj+/ : opens or closes the list | “Ctrl+Alt+Shift+/” |
+| Pointer bars (Mac, Windows, Linux on the desktop), guest's and friend's bars included | icon-only button, just before “Full screen”; tooltip « Raccourcis ({raccourci}) »; it moves into “More” just before “Full screen” | “Shortcuts ({shortcut})” |
+| The menu bar's “Session” menu (Mac) and the tray icon menu (Mac, Windows), during a session | « Raccourcis », after “Statistics” (Mac: with ⌃⌥⌘/) | “Shortcuts” |
+| Touch bar (iPhone, iPad, Android except TV) | « Raccourcis », in the scrolling part, only when a keyboard or a controller is connected | “Shortcuts” |
+| Tile menus (Android TV, LG, Linux in the living room) | tile « Raccourcis », after “Keys” | “Shortcuts” |
+| Apple TV session menu | row « Raccourcis » in the left column, between “Resume” and what leaves | “Shortcuts” |
+| PlayStation game bar | like the session bar (button, tile or row) | |
+| App settings | section « Raccourcis » (see below), button « Voir les raccourcis » | “Shortcuts”, “See shortcuts” |
+
+Icon: a question mark in a circle, the same everywhere; accessible label « Raccourcis » / “Shortcuts”. The “/” key is the one that types “/” in the keyboard layout, with or without Shift: the “/ ?” key of a QWERTY keyboard, “: /” of an AZERTY one, “7 /” of a QWERTZ one (on Windows, Linux and Android, Shift is already held). On the iPad, according to “Keyboard layout”. In immersive mode, ⌃⌥⌘/ and Ctrl+Alt+Shift+/ stay with the app, like the other shortcuts.
+
+### The list
+
+A panel titled « Raccourcis » / “Shortcuts”, centered on the picture (in a session) or on the window (from the settings), a close button « Fermer les raccourcis » / “Close shortcuts”; it also closes with Esc, the same shortcut, a click outside, and with a controller or remote with B or Back. Open in a session, it keeps the keyboard and the controller (nothing goes to the computer), like a bar menu. On a TV, in the living room and on a phone, it takes the screen's height and scrolls (focus from row to row); on a desktop, two columns of sections when there is room.
+
+Each row: the keys on the left, in a key label (“⌃⌥⌘D”, “Ctrl+Alt+Shift+D”, “L1 + R1 + Start + Select”), what they do on the right, in small type below when it works. Keys are written as in the tooltips: “⌃⌥⌘” + letter on the Mac and iPad (“⌃⌥⌘D”), « Ctrl+Alt+Maj+ » + letter elsewhere (“Ctrl+Alt+Shift+”); Linux writes “Windows” instead of ⊞. All the app's rows are there, even when this computer doesn't offer a feature (the “when” says so): the list doesn't change from one session to another, except facing a Mac Station (its keys) and in a PlayStation game (its own list). Opened from the settings, it shows the list of a session facing a PC, then the “PlayStation game” section.
+
+The sections, in this order; an empty section isn't shown:
+
+**1. « Clavier » / “Keyboard”** (Mac, iPad, Windows, Linux, Android; PlayStation game: see 6). Header: « Ces touches restent à l'app, même en mode immersif. » / “These keys stay with the app, even in immersive mode.” Without immersive mode (iPad, Android): no header.
+
+| Keys | Français (below) | English (below) | Apps |
+|---|---|---|---|
+| / | « Tous les raccourcis » | “All shortcuts” | all those with a keyboard |
+| C | « Caméra : allumer ou éteindre » (« Si l'ordinateur la propose ») | “Camera: on or off” (“If the computer offers it”) | Mac, Windows, Linux, Android, iPad |
+| D | « Se déconnecter » (guest: leave the share) | “Disconnect” | Mac, Windows, Linux, iPad; Android: “Ctrl+Alt+Shift+D or Q” |
+| F | « Plein écran » (« Sauf avec plusieurs écrans ») | “Full screen” (“Not with several displays”) | Mac, Windows, Linux |
+| M | « Souris des jeux ou du bureau » | “Game or desktop mouse” | Mac, Windows, Linux |
+| M | « Barre de session » ; on a TV « Menu » | “Session bar”; on a TV “Menu” | Android |
+| O | « Ordinateur suivant » (« Avec plusieurs sessions ouvertes ») | “Next computer” (“With several sessions open”) | Mac, Windows, Linux |
+| P | « Stylet : pression ou souris » | “Pen: pressure or mouse” | Mac, iPad, Windows, Linux, Android |
+| R | « Enregistrer ou arrêter » (« Quand l'ordinateur enregistre ») | “Record or stop” (“When the computer records”) | Mac, Windows, Linux, Android, iPad |
+| S | « Statistiques » | “Statistics” | Mac, Windows, Linux, Android, iPad |
+| V | « Micro : envoyé ou coupé » (« Avec un micro sur l'appareil ») | “Microphone: on or off” (“With a microphone on the device”) | Mac, Windows, Linux, Android, iPad |
+| Esc held 1 s | « Rendre la souris » (« En souris des jeux ») | “Release the mouse” (“With the game mouse”) | Linux |
+
+iPad: ⌃⌥⌘C, D, R, S and V do the same as on the Mac (added on 02/12/2026; before, only ⌃⌥⌘P existed). Android keeps its two differences, which the list states: M opens the bar (the menu on a TV) and Q disconnects like D.
+
+**2. « Mode immersif » / “Immersive mode”** (Mac, Windows, Linux on the desktop). Header, this computer's setting: « En plein écran : tout le clavier va à l'ordinateur, raccourcis du système compris. » / “In full screen: the whole keyboard goes to the computer, system shortcuts included.”; « Toujours : … » / “Always: …”; « Jamais : les raccourcis du système restent à cet appareil. » / “Never: system shortcuts stay on this device.” From the settings: « Réglage de chaque ordinateur : En plein écran, Toujours ou Jamais. » / “Each computer's setting: In full screen, Always or Never.”
+
+| Keys | Français | English | Apps |
+|---|---|---|---|
+| ⌘ ⇥, ⌘ Space, ⌘ Q, ⌃ ← →, Mission Control | « Vont à l'ordinateur » | “Go to the computer” | Mac |
+| ⌘ | « Touche ⊞ de l'ordinateur » (not facing a Mac Station) | “The computer's ⊞ key” | Mac |
+| ⊞, ⊞ + key, Alt+Tab, Alt+Esc, Ctrl+Esc | « Vont à l'ordinateur » | “Go to the computer” | Windows, Linux (Windows instead of ⊞) |
+| ⌥⌘ Esc | « Reste au Mac (forcer à quitter) » | “Stays on the Mac (force quit)” | Mac |
+| Ctrl+Alt+Del | « Reste à ce PC : pour l'ordinateur, menu Touches de la barre » | “Stays on this PC: for the computer, the bar's Keys menu” | Windows |
+| ⌃⌥⌘F, Ctrl+Alt+Shift+F | « Sortir : quitter le plein écran » | “Exit: leave full screen” | Mac; Windows, Linux |
+| Click another window | « Sortir » | “Exit” | Mac, Windows, Linux |
+
+**3. « Manette » / “Controller”** (computer session; not Windows, where controllers go to the game)
+
+| Keys | Français | English | Apps |
+|---|---|---|---|
+| L1 + R1 + Start + Select (held) | « Barre de session » (Mac, iPhone, iPad, Android except TV); « Menu » (Apple TV, Android TV, Linux, LG); below « Réglage de l'ordinateur » when it can be turned off | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG |
+| D-pad, A, B | « Dans la barre ou le menu : aller, choisir, fermer » | “In the bar or menu: move, select, close” | the same |
+| Start or Select | « Menu, pour un invité sans les manettes » | “Menu, for a guest without the controllers” | Android, Linux, LG |
+| Start held (Apple TV: Menu or Options held) | « Bouton Guide » (« Si le bouton Guide est sur Appui long ») | “Guide button” (“If the Guide button is set to Long press”) | Apple TV, Android |
+
+**4. « Manette en souris » / “Controller as mouse”** (Apple TV, Android, Linux, LG). Header: « Quand Manette en souris est allumée dans le menu. » / “When Controller as mouse is on in the menu.”
+
+| Keys | Français | English | Apps |
+|---|---|---|---|
+| Left stick | « Pointeur » ; « LT plus précis, RT plus rapide » | “Pointer”; “LT more precise, RT faster” | all four |
+| Right stick | « Molette » | “Scroll wheel” | all four |
+| A | « Clic » | “Click” | all four |
+| X / B | « Clic droit / clic du milieu » | “Right click / middle click” | all four (Linux and LG aligned with the Apple TV and Android on 02/12/2026: they had B right click, X middle click) |
+| D-pad | « Flèches » | “Arrow keys” | Apple TV, Android |
+| L1 / R1 | « Fenêtre précédente / suivante » (Alt+Tab; ⌘ ⇥ facing a Mac) | “Previous / next window” | Apple TV, Android |
+| Start | « Touche ⊞ » ; facing a Mac « ⌘ Espace » | “⊞ key”; “⌘ Space” | Apple TV, Android |
+| Select | « Échap » | “Esc” | Apple TV, Android |
+
+**5. « Télécommande » / “Remote”** (Apple TV, Android TV, LG)
+
+| Keys | Français | English | Apps |
+|---|---|---|---|
+| Back | « Menu » (« Réglage de l'ordinateur ») | “Menu” (“Computer setting”) | Apple TV, Android TV, LG |
+| Back held, red button | « Menu » | “Menu” | LG |
+| Green button | « Refaire le test » (« Quand le bandeau du test Auto le propose ») | “Run the test again” (“When the Auto test banner offers it”) | LG |
+| Touch surface, click, Play/Pause | « En souris : pointeur, clic, clic droit » (« Quand Pavé en souris est allumé ») | “As a mouse: pointer, click, right click” (“When Touch surface as mouse is on”) | Apple TV |
+| D-pad, OK, Play/Pause | « Flèches, Entrée, Espace » ; « En souris : pointeur, clic, clic droit » (« Quand Télécommande en souris est allumée ») | “Arrow keys, Return, Space”; “As a mouse: pointer, click, right click” (“When Remote as mouse is on”) | Android TV |
+| Pointer, OK, yellow button | « Pointeur, clic, clic droit » | “Pointer, click, right click” | LG (Magic Remote) |
+
+**6. « Partie PlayStation » / “PlayStation game”** (in a game, instead of sections 1 to 5; from the settings, last)
+
+| Keys | Français | English | Apps |
+|---|---|---|---|
+| Options + Create + L1 + R1 (held) | « Barre de la partie » ; « Menu » on a TV | “Game bar”; “Menu” | all |
+| Back | « Menu » | “Menu” | Apple TV, Android TV, LG (red and Back held too) |
+| ⌃⌥⌘M, Ctrl+Alt+Shift+M | « Prendre ou rendre la souris » ; Android: « Barre de la partie, ou rendre la souris » | “Capture or release the mouse”; “Game bar, or release the mouse” | Mac, Windows, Linux, Android |
+| D (Android: D or Q) | « Se déconnecter » | “Disconnect” | Mac, iPad, Windows, Linux, Android |
+| F | « Plein écran » | “Full screen” | Mac, Windows, Linux |
+| S | « Statistiques » | “Statistics” | Mac, iPad, Linux |
+| / | « Tous les raccourcis » | “All shortcuts” | those with a keyboard |
+
+**7. « À l'accueil » / “On the home screen”** (Mac, iPad, Linux)
+
+| Keys | Français | English | Apps |
+|---|---|---|---|
+| ⌘, | « Réglages de l'app » | “App settings” | Mac, iPad |
+| ⌘N | « Ajouter un ordinateur » | “Add a computer” | iPad |
+| ← → | « Ordinateur précédent / suivant » | “Previous / next computer” | iPad |
+| F11 | « Plein écran » | “Full screen” | Linux on the desktop |
+| Start held 3 s | « Salon ou Bureau » | “Living room or Desktop” | KyberNow Link OS |
+
+Facing a Mac Station (session in progress): the Mac's immersive-mode row “⌘: ⊞ key” isn't there; controller as mouse: L1 / R1 “⌘ ⇥”, Start “⌘ Space (Spotlight)”. From the settings: “Alt+Tab; ⌘ ⇥ with a Mac”, “⊞ key; ⌘ Space with a Mac”.
+
+### Notice in each session
+
+When the first picture of each session arrives (not after a reconnection or a display change; each session of an additional computer too; host, guest and friend), a short notice at the **bottom** of the picture, centered, five seconds, in the same capsule as the short notices (icon, text), without taking the keyboard. Its text says how to open the list on this device:
+
+| Device | Français | English |
+|---|---|---|
+| Mac, iPad with a keyboard | « ⌃⌥⌘/ : tous les raccourcis » | “⌃⌥⌘/: all shortcuts” |
+| Windows, Linux on the desktop, Android with a keyboard | « Ctrl+Alt+Maj+/ : tous les raccourcis » | “Ctrl+Alt+Shift+/: all shortcuts” |
+| TVs (Back opens the menu) | « Retour : menu et raccourcis » | “Back: menu and shortcuts” |
+| TVs, Linux in the living room, without Back; phones and tablets with a controller | « L1 + R1 + Start + Select : menu et raccourcis » (touch bar: « barre et raccourcis ») | “L1 + R1 + Start + Select: menu and shortcuts” (“bar and shortcuts”) |
+| PlayStation game with a controller | « Options + Create + L1 + R1 : menu et raccourcis » (Back first on a TV; bar: « barre et raccourcis ») | “Options + Create + L1 + R1: menu and shortcuts” (“bar and shortcuts”) |
+| Phone or tablet without a keyboard or controller | no notice | |
+
+The icon: a keyboard; a controller when the notice talks about the controller; a remote for Back. This notice replaces the Apple TV's reminder when a game's picture arrives (« Retour ou Options + Create + L1 + R1 : menu »). A help already at the bottom of the picture (PlayStation game: “Click the picture…”) waits for the notice to end.
+
+### App settings
+
+| Element | Français | English |
+|---|---|---|
+| Section | « Raccourcis » | “Shortcuts” |
+| Button | « Voir les raccourcis »: opens the list | “See shortcuts” |
+| Switch | « Rappel à chaque session », on by default; help: « À l'ouverture d'une session, un avis bref en bas de l'image dit comment ouvrir les raccourcis. » | “Reminder in each session”; “When a session opens, a short notice at the bottom of the picture says how to open the shortcuts.” |
+
+An app setting, on this device (not per computer), in every app, TVs included.
 
 ## HDR
 
@@ -936,6 +1080,7 @@ From top to bottom. During a session, first (with several computers, for the act
 | Full screen (checked in full screen; absent with several displays) | « Plein écran » | “Full screen” |
 | Mouse | « Souris » ▸ « Auto », « Souris du bureau », « Souris des jeux » (the settings' order), the computer's mode checked; picking a mode applies it at once and keeps it for that computer | “Mouse” ▸ “Auto”, “Desktop mouse”, “Game mouse” |
 | Live measurements | « Statistiques » (the session bar's statistics panel; Mac: at the bottom right of the picture; Windows: the session bar shows with it and stays until the pointer passes over it; a second click hides them) | “Statistics” |
+| Shortcuts | « Raccourcis » (Mac: « Raccourcis… »), just after “Statistics”: the list, over the session's picture (see “Shortcuts”) | “Shortcuts” (Mac: “Shortcuts…”) |
 | Recording (a Station that records) | « Enregistrer la session »; while recording: « Arrêter l'enregistrement (02:14) » | “Record the session”; “Stop recording (02:14)” |
 | End | « Se déconnecter » | “Disconnect” |
 
@@ -1104,7 +1249,7 @@ Settings apply to the next game; keyboard and mouse changes apply at once during
 | Accessible labels | account chip: « Compte de la partie : {pseudo} »; an action's “+”: « Ajouter une touche : {action} »; “On your network” card: « Associer {nom} » | “Account for the game: {online ID}”; “Add a key: {action}”; “Pair {name}” |
 | Statistics panel | through the relay, a « Chemin : {chemin} » line; before the picture: « Les statistiques s'affichent dès que l'image arrive. » | “Path: {path}”; “Statistics appear as soon as the picture arrives.” |
 | Bar driven by the controller | banner under the bar: « La manette pilote KyberNow Link · La console ne la reçoit plus », « naviguer », « ✕ choisir », « ○ fermer », « L1 R1 OPTIONS CREATE revenir à la console » | “The controller drives KyberNow Link · The console no longer receives it”, “navigate”, “select”, “close”, “back to the console” |
-| Shortcuts (Windows, Linux) | Ctrl+Alt+Shift+M for the mouse, Ctrl+Alt+Shift+D to disconnect, Ctrl+Alt+Shift+F for full screen; the layout's key names are the system's | |
+| Shortcuts (Windows, Linux) | Ctrl+Alt+Shift+M for the mouse, Ctrl+Alt+Shift+D to disconnect, Ctrl+Alt+Shift+F for full screen, Ctrl+Alt+Shift+/ for the list (“PlayStation game” section of “Shortcuts”); the layout's key names are the system's | |
 
 **Away from home**, a console reached through a Station: “Away from home” state on the home screen, “Via the relay” chip in the bar, “Path” line in the statistics, like a computer ([relais.en.md](relais.en.md#playstation-consoles)). Nothing to set. The main button is “Play” (the exact state is only read by reaching the Station): “Connecting to the console…” while it is reached, then “Waking the console…” if it was in rest mode, then the game. Relay refusals (access turned off, Station off or asleep): the texts of a computer through the relay, with the Station's name; the Station doesn't see the console, or it doesn't wake: “The console isn't answering.”
 
@@ -1150,7 +1295,7 @@ No profile, displays, clipboard, sharing or “Computers”.
 | Controller, help | « Pour la DualSense. » (no HD haptics: iOS doesn't expose the controller's sound card; simple rumble) | “For the DualSense.” |
 | iCloud (App settings) | « Ordinateurs et consoles : vos ordinateurs et leurs accès, vos comptes PlayStation et leurs consoles suivent votre Mac et vos autres appareils, sans rien taper. Mots de passe et associations dans le Trousseau iCloud, chiffré de bout en bout. » | “Computers and consoles: your computers and their access, your PlayStation accounts and their consoles follow your Mac and your other devices, without typing anything. Passwords and pairings in iCloud Keychain, end-to-end encrypted.” |
 
-**Apple TV** (and any TV with no keyboard or mouse): the game bar is a computer session's menu (see “Apple TV session menu”), opened with Back or Options + Create + L1 + R1; hint when the picture arrives “Back or Options + Create + L1 + R1: menu”; at the bottom of the menu “Back or Options + Create + L1 + R1: close the menu”. Tiles: “Resume”, “Controllers”, “Mute” / “Unmute”, “Settings for {name}”, “Put the console in rest mode”, “Disconnect” (below: “The console stays on”). The statistics at the top of the menu, with an upscaling line (“Upscaled to 3840 × 2160 · 0.9 ms”, or “Upscaling off: Apple TV too slow”). No full screen, no keyboard and mouse. Console settings in three sections: “Picture” (“Picture · the console sends 1080p at most”), “Controls” (summary “Rumble 100 % · triggers 100 %”; help: “For the DualSense. On Apple TV, HD haptics become simple rumble.”) and “Console” (pairings, “Pair with another account”, “Remove this console” with “Remove {name} from this device?”). Upscaling help: “The console sends 1080p at most: the Apple TV's graphics chip upscales the picture to your TV's pixels, in SDR. Turns itself off if this Apple TV is too slow.” (tvOS 27.1 and later). On the home screen, in place of the profiles: the “Auto” or “Custom” chip; the add card: “Add a computer or a console”, “iCloud, network, code, address or PlayStation”; the tab: “PlayStation”, “Accounts, consoles, sending between devices”.
+**Apple TV** (and any TV with no keyboard or mouse): the game bar is a computer session's menu (see “Apple TV session menu”), opened with Back or Options + Create + L1 + R1; when the picture arrives, the “Shortcuts” notice (“Back: menu and shortcuts”); at the bottom of the menu “Back or Options + Create + L1 + R1: close the menu”. Tiles: “Resume”, “Controllers”, “Mute” / “Unmute”, “Settings for {name}”, “Put the console in rest mode”, “Disconnect” (below: “The console stays on”). The statistics at the top of the menu, with an upscaling line (“Upscaled to 3840 × 2160 · 0.9 ms”, or “Upscaling off: Apple TV too slow”). No full screen, no keyboard and mouse. Console settings in three sections: “Picture” (“Picture · the console sends 1080p at most”), “Controls” (summary “Rumble 100 % · triggers 100 %”; help: “For the DualSense. On Apple TV, HD haptics become simple rumble.”) and “Console” (pairings, “Pair with another account”, “Remove this console” with “Remove {name} from this device?”). Upscaling help: “The console sends 1080p at most: the Apple TV's graphics chip upscales the picture to your TV's pixels, in SDR. Turns itself off if this Apple TV is too slow.” (tvOS 27.1 and later). On the home screen, in place of the profiles: the “Auto” or “Custom” chip; the add card: “Add a computer or a console”, “iCloud, network, code, address or PlayStation”; the tab: “PlayStation”, “Accounts, consoles, sending between devices”.
 
 ## Device camera
 
