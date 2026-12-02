@@ -1624,11 +1624,19 @@ fn account_shots(en: bool, layout: Layout, cv: &mut Canvas, dir: &Path, prefix: 
     app.accounts.flow.check_at = None;
     app.accounts.flow.check = crate::accounts::RelayCheck::Reached(crate::accounts::RelayProbeUi {
         accounts: false,
+        approval: false,
         status: crate::i18n::tr("Relais joint · version 0.11.11 · sans comptes", "Relay reached · version 0.11.11 · no accounts").into(),
         help: Some(crate::i18n::tr("Ce relais n'a pas de comptes KyberNow. Vos ordinateurs s'en servent par leur Station (Admin › Hors de chez vous).", "This relay has no KyberNow accounts. Your computers use it through their Station (Admin › Away from home).").into()),
     });
     shot(&mut app, cv, None, dir, &name("63-comptes-autre-relais"));
-    app.accounts.flow.check = crate::accounts::RelayCheck::Reached(crate::accounts::RelayProbeUi { accounts: true, status: crate::i18n::tr("Relais joint · version 0.11.11 · comptes activés", "Relay reached · version 0.11.11 · accounts on").into(), help: None });
+    // Un relais privé (appareils approuvés) : « Demander l'accès », puis l'attente de l'accord du gestionnaire.
+    app.accounts.flow.check = crate::accounts::RelayCheck::Reached(private_relay_probe());
+    app.focus = Target::AccountRelayGo;
+    shot(&mut app, cv, None, dir, &name("63c-comptes-relais-prive"));
+    app.activate(Target::AccountRelayGo);
+    access_pending(&mut app);
+    shot(&mut app, cv, None, dir, &name("63d-comptes-relais-prive-attente"));
+    app.accounts.flow.check = crate::accounts::RelayCheck::Reached(crate::accounts::RelayProbeUi { accounts: true, approval: false, status: crate::i18n::tr("Relais joint · version 0.11.11 · comptes activés", "Relay reached · version 0.11.11 · accounts on").into(), help: None });
     shot(&mut app, cv, None, dir, &name("63b-comptes-autre-relais-comptes"));
 
     let mut app = with_account(en, layout);
@@ -1645,6 +1653,8 @@ fn account_shots(en: bool, layout: Layout, cv: &mut Canvas, dir: &Path, prefix: 
     app.open_settings(true, Screen::Home);
     app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Accounts).unwrap_or(1);
     app.focus = Target::Setting(Setting::AccountManage(0));
+    // La clé de l'appareil réglée : « Code de cet appareil : {code} » en bas.
+    app.accounts.device_code = Some("KQ7M-4XPA".into());
     shot(&mut app, cv, None, dir, &name("65-comptes-reglages"));
     app.account_choose(Setting::AccountSignOut(0));
     shot(&mut app, cv, None, dir, &name("66-comptes-se-deconnecter"));
@@ -1653,6 +1663,24 @@ fn account_shots(en: bool, layout: Layout, cv: &mut Canvas, dir: &Path, prefix: 
         app.account_choose(Setting::AccountManage(0));
         shot(&mut app, cv, None, dir, &name("67-comptes-gerer"));
     }
+}
+
+/// Un relais privé sans comptes (appareils approuvés), avec les textes du cœur.
+fn private_relay_probe() -> crate::accounts::RelayProbeUi {
+    crate::accounts::RelayProbeUi {
+        accounts: false,
+        approval: true,
+        status: crate::i18n::core_text("account.probe_no_accounts", &[("version", "0.11.12")]),
+        help: Some(crate::i18n::core_text("account.probe_no_accounts_help", &[])),
+    }
+}
+
+/// « Demander l'accès » pressé, la demande notée par le relais : l'attente de l'accord du gestionnaire (texte du cœur).
+fn access_pending(app: &mut App) {
+    let (attempt, seq) = (app.accounts.flow.attempt, app.accounts.flow.access_seq);
+    let request = crate::accounts::AccessRequestUi { relay: "relais.exemple.org:9443".into(), code: "KQ7M-4XPA".into(), status: "pending".into() };
+    let text = crate::i18n::core_text("account.access_waiting", &[("code", "KQ7M-4XPA")]);
+    app.account_access(attempt, seq, Ok((request, text)));
 }
 
 /// Les droits d'un ordinateur du compte de Léa à l'accueil (« Atelier », le premier).
@@ -2505,12 +2533,69 @@ mod tests {
                 app.accounts.flow.check_at = None;
                 app.accounts.flow.check = crate::accounts::RelayCheck::Reached(crate::accounts::RelayProbeUi {
                     accounts: false,
+                    approval: false,
                     status: "Relay reached · version 0.11.11 · no accounts".into(),
                     help: Some("Ce relais n'a pas de comptes KyberNow. Vos ordinateurs s'en servent par leur Station (Admin › Hors de chez vous).".into()),
                 });
                 let hits = ui::draw(&app, &mut cv);
                 fits(&hits, w, h, &format!("autre relais vérifié {layout:?} {w}×{h} {en}"));
                 assert!(hits.iter().any(|(t, _)| *t == Target::AccountRelayGo));
+            }
+        }
+    }
+
+    /// Relais privé (appareils approuvés) : « Demander l'accès » à la place de « Continuer », sous l'aide ; il s'atteint
+    /// aux flèches depuis le champ (et depuis le pavé au salon), A l'envoie ; l'attente de l'accord du gestionnaire, puis
+    /// le refus, tiennent à chaque taille, en français et en anglais, et le focus reste sur le bouton (inactif).
+    #[test]
+    fn private_relay_request_access_fits() {
+        for en in [false, true] {
+            for (layout, w, h) in sizes() {
+                crate::i18n::force_english(en);
+                let what = format!("relais privé {layout:?} {w}×{h} {en}");
+                let mut app = empty(en, layout);
+                let mut cv = Canvas::new();
+                cv.resize(w as u32, h as u32, 1.0);
+                app.go(Screen::Home);
+                app.activate(Target::AccountSignIn);
+                app.activate(Target::AccountOtherRelay);
+                for c in "relais.exemple.org:9443".chars() {
+                    app.nav(Nav::Char(c));
+                }
+                app.accounts.flow.check_at = None;
+                app.accounts.flow.check = crate::accounts::RelayCheck::Reached(private_relay_probe());
+                let hits = ui::draw(&app, &mut cv);
+                fits(&hits, w, h, &what);
+                let go = hits.iter().find(|(t, _)| *t == Target::AccountRelayGo).unwrap_or_else(|| panic!("{what} : Demander l'accès")).1;
+                let field = hits.iter().find(|(t, _)| *t == Target::AccountRelayField).expect("champ").1;
+                assert!(go.y > field.y + field.h, "{what} : sous le champ et l'aide");
+                // Aux flèches : du champ (et, au salon, d'une touche du pavé, par le champ) jusqu'au bouton.
+                app.hits = hits;
+                app.focus = if layout.console() { Target::Key('a') } else { Target::AccountRelayField };
+                for _ in 0..12 {
+                    if app.focus == Target::AccountRelayGo {
+                        break;
+                    }
+                    // « Annuler », à droite du bouton : à gauche.
+                    let n = if matches!(app.focus, Target::Key(_) | Target::KeyErase | Target::AccountRelayCancel) { Nav::Left } else { Nav::Down };
+                    app.nav(n);
+                }
+                assert_eq!(app.focus, Target::AccountRelayGo, "{what} : aux flèches");
+                let acts = app.nav(Nav::Ok);
+                assert!(matches!(&acts[..], [crate::app::Action::AccountRequestAccess { relay, .. }] if relay == "relais.exemple.org:9443"), "{what} : {acts:?}");
+                let hits = ui::draw(&app, &mut cv);
+                fits(&hits, w, h, &format!("{what} (envoi)"));
+                assert!(hits.iter().any(|(t, _)| *t == app.focus), "{what} : le focus reste sur le bouton");
+                access_pending(&mut app);
+                let hits = ui::draw(&app, &mut cv);
+                fits(&hits, w, h, &format!("{what} (attente)"));
+                assert!(hits.iter().any(|(t, _)| *t == app.focus), "{what} : le focus reste sur le bouton");
+                assert!(!app.access_can_request());
+                let (attempt, seq) = (app.accounts.flow.attempt, app.accounts.flow.access_seq);
+                let denied = crate::accounts::AccessRequestUi { relay: "relais.exemple.org:9443".into(), code: "KQ7M-4XPA".into(), status: "denied".into() };
+                app.account_access(attempt, seq, Ok((denied, crate::i18n::core_text("relay.approval_denied", &[]))));
+                let hits = ui::draw(&app, &mut cv);
+                fits(&hits, w, h, &format!("{what} (refusé)"));
             }
         }
     }

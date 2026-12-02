@@ -8,6 +8,13 @@
 //!   (« Relais : {relais} ») ; « Un autre relais… » ouvre le champ « Relais », au pavé de la télécommande.
 //!   « Continuer » vérifie d'abord le relais tapé (`account::probe`, docs/relais-prive-et-sso.md, 1) : « Vérification… »,
 //!   puis le code s'il a des comptes, sinon l'état du cœur (et son aide) ou le refus sous le champ.
+//! - **Relais privé** (appareils approuvés, docs/relais-prive-et-sso.md, 3) : un relais sans comptes qui attend l'accord
+//!   de son gestionnaire (`RelayProbe::approval`) met « Demander l'accès » à la place de « Continuer »
+//!   (`account::request_access`, sur un fil) ; puis le texte du cœur (« En attente de l'accord du gestionnaire… Code de
+//!   l'appareil : {code}. »), relu toutes les 5 s pendant 10 minutes au plus tant que l'écran reste ouvert
+//!   (`account::access_status`, `poll_access` à chaque tour de la boucle), jusqu'à « Accès accordé. » ou le refus.
+//!   Réglages de l'app › Comptes, en bas : « Code de cet appareil : {code} » et son aide (la clé de l'appareil est
+//!   réglée par le pilote au lancement).
 //! - **Accueil** : sans ordinateur, « Retrouvez vos ordinateurs » et « Connecter un compte » ; avec des
 //!   comptes, leurs ordinateurs sont des ordinateurs de l'accueil comme les autres (`Store::account_hosts`), avec une
 //!   pastille d'origine (`AccountsUi::origins`, calculée par le pilote avec `account::merge` et `origin`).
@@ -19,6 +26,7 @@
 //!   (confirmé).
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use crate::app::{Action, App, Dialog, Nav, Screen, Setting, Target};
 use crate::i18n::{english, tr};
@@ -55,6 +63,8 @@ pub enum RelayCheck {
 pub struct RelayProbeUi {
     /// Les comptes KyberNow : le code peut s'afficher.
     pub accounts: bool,
+    /// Appareils approuvés (`RelayProbe::approval`) : sans comptes, « Demander l'accès ».
+    pub approval: bool,
     /// `RelayProbe::status`.
     pub status: String,
     /// `RelayProbe::help` : seulement sans comptes.
@@ -64,6 +74,51 @@ pub struct RelayProbeUi {
 /// « Vérification… » (`account::probe_checking_text` du cœur, recopié : l'interface se compile sans lui).
 pub fn checking_text() -> &'static str {
     tr("Vérification…", "Checking…")
+}
+
+/// Une demande d'accès à un relais à appareils approuvés (`account::AccessRequest` du cœur : l'interface se compile
+/// sans lui) : le relais, le code de cet appareil, la décision du gestionnaire (`pending`, `accepted`, `denied`).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct AccessRequestUi {
+    pub relay: String,
+    pub code: String,
+    pub status: String,
+}
+
+impl AccessRequestUi {
+    /// Le gestionnaire a décidé : plus rien à relire.
+    pub fn decided(&self) -> bool {
+        matches!(self.status.as_str(), "accepted" | "denied")
+    }
+}
+
+/// « Demander l'accès » (relais privé sans comptes).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum AccessUi {
+    /// Pas encore demandé : le bouton.
+    #[default]
+    None,
+    /// La demande part : le bouton attend.
+    Sending,
+    /// La réponse du relais, et son texte du cœur (`AccessRequest::text`) : l'attente, « Accès accordé. » ou le refus.
+    Request { request: AccessRequestUi, text: String },
+    /// La demande n'est pas partie (texte du cœur) : le bouton revient.
+    Failed(String),
+}
+
+/// La demande d'accès est relue toutes les 5 s…
+pub const ACCESS_EVERY: Duration = Duration::from_secs(5);
+/// … pendant 10 minutes au plus ; ensuite, « Demander l'accès » revient.
+pub const ACCESS_FOR: Duration = Duration::from_secs(600);
+
+/// « Demander l'accès » (`account::request_access_label` du cœur, par son catalogue : l'interface se compile sans lui).
+pub fn request_access_label() -> String {
+    crate::i18n::core_text("account.access_request", &[])
+}
+
+/// « Code de cet appareil : {code} » et son aide (`account::device_code_texts` du cœur, par son catalogue).
+pub fn device_code_texts(code: &str) -> (String, String) {
+    (crate::i18n::core_text("account.device_code", &[("code", code)]), crate::i18n::core_text("account.device_code_help", &[]))
 }
 
 /// Le libellé du bouton du compte avec un compte : son nom (le premier ; « +{n} » pour les autres), raccourci.
@@ -128,10 +183,29 @@ pub struct AccountFlow {
     /// ancienne, ou d'avant une touche, est écartée).
     pub check: RelayCheck,
     pub check_seq: u32,
+    /// « Demander l'accès » à un relais privé : la demande et son texte ; `access_seq` : le numéro de la demande (une
+    /// réponse plus ancienne, ou d'avant une touche, est écartée) ; `access_until` : la fin des relectures (10 minutes) ;
+    /// `access_next` : la prochaine relecture ; `access_polling` : une relecture est en route.
+    pub access: AccessUi,
+    pub access_seq: u32,
+    pub access_until: Option<Instant>,
+    pub access_next: Option<Instant>,
+    pub access_polling: bool,
     /// Le numéro de la demande en cours : une réponse plus ancienne est écartée.
     pub attempt: u32,
     /// L'écran d'où l'on vient (l'accueil, les réglages de l'app).
     pub back_to: Option<Screen>,
+}
+
+impl AccountFlow {
+    /// La demande d'accès oubliée (un autre relais, l'écran rouvert) : une réponse en route est écartée.
+    fn forget_access(&mut self) {
+        self.access = AccessUi::None;
+        self.access_seq += 1;
+        self.access_until = None;
+        self.access_next = None;
+        self.access_polling = false;
+    }
 }
 
 /// Les comptes vus par l'interface.
@@ -142,6 +216,9 @@ pub struct AccountsUi {
     pub origins: HashMap<String, String>,
     /// Le menu du bouton du compte est ouvert (accueil, avec un compte).
     pub menu: bool,
+    /// Le code de cet appareil (« KQ7M-4XPA », `relay::device_code` du cœur, posé par le pilote au lancement) : en bas de
+    /// Réglages › Comptes ; `None` sans clé.
+    pub device_code: Option<String>,
 }
 
 /// « Connecté à {compte}. »
@@ -409,11 +486,16 @@ impl App {
         f.field_message = None;
         f.check = RelayCheck::None;
         f.check_seq += 1;
+        f.forget_access();
     }
 
     /// « Continuer » (inactif tant que le champ est vide) : le relais tapé est d'abord vérifié (`account::probe`, par
     /// le pilote) ; le code ne s'affiche que s'il a des comptes.
     fn relay_go(&mut self) -> Vec<Action> {
+        // Relais privé sans comptes : le même bouton demande l'accès.
+        if self.access_offered() {
+            return self.request_access();
+        }
         let relay = self.accounts.flow.field.trim().to_string();
         let f = &mut self.accounts.flow;
         if relay.is_empty() || f.check == RelayCheck::Checking {
@@ -459,8 +541,90 @@ impl App {
         f.field_message = None;
         f.check = RelayCheck::None;
         f.check_seq += 1;
+        f.forget_access();
         self.go(Screen::Account);
         vec![Action::AccountCancel]
+    }
+
+    /// Relais privé : le relais tapé, vérifié, n'a pas de comptes mais des appareils approuvés : « Demander l'accès » à
+    /// la place de « Continuer ».
+    pub fn access_offered(&self) -> bool {
+        let f = &self.accounts.flow;
+        f.field_message.is_none() && matches!(&f.check, RelayCheck::Reached(p) if !p.accounts && p.approval)
+    }
+
+    /// La demande attend l'accord du gestionnaire, et elle est encore relue (10 minutes au plus).
+    pub fn access_waiting(&self) -> bool {
+        let f = &self.accounts.flow;
+        matches!(&f.access, AccessUi::Request { request, .. } if !request.decided()) && f.access_until.is_some_and(|t| Instant::now() < t)
+    }
+
+    /// « Demander l'accès » est actif : pas encore demandé, refusé à l'envoi, ou plus relu (10 minutes passées).
+    pub fn access_can_request(&self) -> bool {
+        self.access_offered()
+            && match &self.accounts.flow.access {
+                AccessUi::None | AccessUi::Failed(_) => true,
+                AccessUi::Sending => false,
+                AccessUi::Request { request, .. } => !request.decided() && !self.access_waiting(),
+            }
+    }
+
+    /// « Demander l'accès » : la demande part (`account::request_access`, par le pilote).
+    fn request_access(&mut self) -> Vec<Action> {
+        if !self.access_can_request() {
+            return Vec::new();
+        }
+        let f = &mut self.accounts.flow;
+        f.forget_access();
+        f.access = AccessUi::Sending;
+        vec![Action::AccountRequestAccess { attempt: f.attempt, seq: f.access_seq, relay: f.field.trim().to_string() }]
+    }
+
+    /// La réponse à « Demander l'accès » ou à une relecture (`Ok` : la demande et le texte du cœur ; `Err` : le texte du
+    /// refus). Écartée si l'écran a changé, ou le champ, depuis la demande.
+    pub fn account_access(&mut self, attempt: u32, seq: u32, r: Result<(AccessRequestUi, String), String>) {
+        if !self.typing_relay() {
+            return;
+        }
+        let f = &mut self.accounts.flow;
+        if attempt != f.attempt || seq != f.access_seq {
+            return;
+        }
+        f.access_polling = false;
+        let now = Instant::now();
+        match r {
+            Ok((request, text)) => {
+                if f.access_until.is_none() {
+                    f.access_until = Some(now + ACCESS_FOR);
+                }
+                f.access_next = (!request.decided()).then_some(now + ACCESS_EVERY);
+                f.access = AccessUi::Request { request, text };
+            }
+            Err(m) => match &f.access {
+                // Pendant les relectures, un relais muet un moment ne change rien : la suivante dira.
+                AccessUi::Request { request, .. } if !request.decided() => f.access_next = Some(now + ACCESS_EVERY),
+                _ => f.access = AccessUi::Failed(m),
+            },
+        }
+    }
+
+    /// À chaque tour de la boucle : toutes les 5 s, tant que l'écran reste ouvert et 10 minutes au plus, la demande
+    /// d'accès est relue (`account::access_status`, par le pilote).
+    pub fn poll_access(&mut self) -> Vec<Action> {
+        if !self.typing_relay() {
+            return Vec::new();
+        }
+        let now = Instant::now();
+        let f = &mut self.accounts.flow;
+        let AccessUi::Request { request, .. } = &f.access else { return Vec::new() };
+        match (f.access_next, f.access_until) {
+            (Some(next), Some(until)) if !f.access_polling && now >= next && now < until => {
+                f.access_polling = true;
+                f.access_next = None;
+                vec![Action::AccountAccessStatus { attempt: f.attempt, seq: f.access_seq, request: request.clone() }]
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// Ce que font les éléments de l'écran des comptes et de l'accueil vide (`None` : une autre cible).
@@ -668,7 +832,7 @@ mod tests {
         assert_eq!(app.accounts.flow.check, RelayCheck::Checking);
         assert!(app.activate(Target::KeyOk).is_empty(), "déjà en cours");
         // Sans comptes : l'état et l'aide du cœur sous le champ, pas de code.
-        let none = RelayProbeUi { accounts: false, status: "Relais joint · version 0.11.11 · sans comptes".into(), help: Some("Ce relais n'a pas de comptes KyberNow.".into()) };
+        let none = RelayProbeUi { accounts: false, approval: false, status: "Relais joint · version 0.11.11 · sans comptes".into(), help: Some("Ce relais n'a pas de comptes KyberNow.".into()) };
         assert!(app.account_probed(seq, Ok(none.clone())).is_empty());
         assert_eq!((app.screen, app.accounts.flow.check.clone()), (Screen::Account, RelayCheck::Reached(none)));
         // Un refus : son texte ; une réponse d'avant une touche est écartée.
@@ -681,12 +845,12 @@ mod tests {
         let seq = app.accounts.flow.check_seq;
         app.nav(Nav::Erase);
         app.nav(Nav::Char('3'));
-        assert!(app.account_probed(seq, Ok(RelayProbeUi { accounts: true, status: String::new(), help: None })).is_empty());
+        assert!(app.account_probed(seq, Ok(RelayProbeUi { accounts: true, approval: false, status: String::new(), help: None })).is_empty());
         assert_eq!(app.accounts.flow.check, RelayCheck::None);
         // Avec des comptes : le code.
         app.activate(Target::AccountRelayGo);
         let seq = app.accounts.flow.check_seq;
-        let acts = app.account_probed(seq, Ok(RelayProbeUi { accounts: true, status: String::new(), help: None }));
+        let acts = app.account_probed(seq, Ok(RelayProbeUi { accounts: true, approval: false, status: String::new(), help: None }));
         let attempt = app.accounts.flow.attempt;
         assert_eq!(acts, vec![Action::AccountCode { attempt, relay: "relais.exemple.org:9443".into() }]);
         app.account_code(attempt, Err("Le relais ne répond pas.".into()));
@@ -696,6 +860,77 @@ mod tests {
         assert!(matches!(&acts[..], [Action::AccountCode { relay, .. }] if relay.is_empty()));
         assert_eq!(app.activate(Target::AccountBack), vec![Action::AccountCancel]);
         assert_eq!(app.screen, Screen::Home);
+    }
+
+    /// Relais privé (appareils approuvés), sans comptes : « Continuer » le vérifie, puis « Demander l'accès » à sa place
+    /// (OK du pavé aussi) ; la demande, ses relectures toutes les 5 s (10 minutes au plus, tant que l'écran reste
+    /// ouvert), jusqu'à la décision.
+    #[test]
+    fn private_relay_request_access() {
+        let mut app = tv();
+        app.activate(Target::AccountSignIn);
+        app.activate(Target::AccountOtherRelay);
+        for c in "prive.exemple.org".chars() {
+            app.nav(Nav::Char(c));
+        }
+        app.activate(Target::AccountRelayGo);
+        let seq = app.accounts.flow.check_seq;
+        let private = RelayProbeUi { accounts: false, approval: true, status: "Relais joint · version 0.11.12 · sans comptes".into(), help: Some("Ce relais n'a pas de comptes KyberNow.".into()) };
+        assert!(app.account_probed(seq, Ok(private)).is_empty());
+        assert!(app.access_offered() && app.access_can_request());
+        // « Demander l'accès » : OK du pavé ; une fois.
+        let acts = app.activate(Target::KeyOk);
+        let (attempt, aseq) = (app.accounts.flow.attempt, app.accounts.flow.access_seq);
+        assert_eq!(acts, vec![Action::AccountRequestAccess { attempt, seq: aseq, relay: "prive.exemple.org".into() }]);
+        assert_eq!(app.accounts.flow.access, AccessUi::Sending);
+        assert!(app.activate(Target::AccountRelayGo).is_empty());
+        // Le relais note la demande : le texte du cœur, relu 5 s plus tard.
+        let pending = AccessRequestUi { relay: "prive.exemple.org".into(), code: "KQ7M-4XPA".into(), status: "pending".into() };
+        let waiting = "En attente de l'accord du gestionnaire… Code de l'appareil : KQ7M-4XPA.".to_string();
+        app.account_access(attempt, aseq - 1, Ok((pending.clone(), "ancienne".into())));
+        assert_eq!(app.accounts.flow.access, AccessUi::Sending, "une réponse plus ancienne est écartée");
+        app.account_access(attempt, aseq, Ok((pending.clone(), waiting.clone())));
+        assert!(app.access_waiting() && !app.access_can_request());
+        assert!(app.poll_access().is_empty(), "pas avant 5 s");
+        app.accounts.flow.access_next = Some(Instant::now());
+        assert_eq!(app.poll_access(), vec![Action::AccountAccessStatus { attempt, seq: aseq, request: pending.clone() }]);
+        assert!(app.poll_access().is_empty(), "une relecture à la fois");
+        app.account_access(attempt, aseq, Err("Le relais ne répond pas.".into()));
+        assert!(matches!(app.accounts.flow.access, AccessUi::Request { .. }) && app.accounts.flow.access_next.is_some());
+        // Dix minutes passées : plus de relecture, « Demander l'accès » revient.
+        app.accounts.flow.access_next = Some(Instant::now());
+        app.accounts.flow.access_until = Some(Instant::now());
+        assert!(app.poll_access().is_empty() && app.access_can_request());
+        // Redemandé, puis refusé : le texte du refus, plus de relecture ni de bouton.
+        app.activate(Target::AccountRelayGo);
+        let aseq = app.accounts.flow.access_seq;
+        app.account_access(attempt, aseq, Ok((pending.clone(), waiting.clone())));
+        let denied = AccessRequestUi { status: "denied".into(), ..pending.clone() };
+        app.account_access(attempt, aseq, Ok((denied, "Le gestionnaire de ce relais a refusé cet appareil.".into())));
+        assert!(!app.access_waiting() && !app.access_can_request() && app.poll_access().is_empty());
+        // Quitter l'écran pendant l'attente arrête les relectures ; une réponse en route est écartée.
+        app.nav(Nav::Char('x'));
+        assert_eq!(app.accounts.flow.access, AccessUi::None);
+        app.activate(Target::AccountRelayGo);
+        let seq = app.accounts.flow.check_seq;
+        app.account_probed(seq, Ok(RelayProbeUi { accounts: false, approval: true, status: String::new(), help: None }));
+        app.activate(Target::AccountRelayGo);
+        let aseq = app.accounts.flow.access_seq;
+        app.account_access(attempt, aseq, Ok((pending.clone(), waiting.clone())));
+        app.activate(Target::AccountBack);
+        assert!(!app.typing_relay());
+        app.accounts.flow.access_next = Some(Instant::now());
+        assert!(app.poll_access().is_empty());
+        app.activate(Target::AccountOtherRelay);
+        app.account_access(attempt, aseq, Ok((pending, waiting)));
+        assert_eq!(app.accounts.flow.access, AccessUi::None);
+        // Sans appareils approuvés : « Continuer » revérifie, comme avant.
+        app.nav(Nav::Char('p'));
+        app.activate(Target::AccountRelayGo);
+        let seq = app.accounts.flow.check_seq;
+        app.account_probed(seq, Ok(RelayProbeUi { accounts: false, approval: false, status: String::new(), help: None }));
+        assert!(!app.access_offered());
+        assert!(matches!(&app.activate(Target::AccountRelayGo)[..], [Action::AccountProbe { .. }]));
     }
 
     #[test]

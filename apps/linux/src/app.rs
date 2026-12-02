@@ -2589,6 +2589,10 @@ pub enum Action {
     AccountSwitch { attempt: u32, relay: String },
     /// « Un autre relais… » : le relais tapé est joint (`account::probe`), sa réponse suivie sous ce numéro.
     AccountProbe { seq: u32, relay: String },
+    /// « Demander l'accès » à un relais privé (`account::request_access`) ; la réponse suivie sous ces numéros.
+    AccountRequestAccess { attempt: u32, seq: u32, relay: String },
+    /// La demande d'accès relue (`account::access_status`), toutes les 5 s pendant 10 minutes au plus.
+    AccountAccessStatus { attempt: u32, seq: u32, request: crate::accounts::AccessRequestUi },
     AccountCallback(String),
     /// « Se déconnecter » : la session d'appareil fermée chez le relais (`account::sign_out`) ; le compte est déjà oublié.
     AccountSignOut(crate::model::KnAccount),

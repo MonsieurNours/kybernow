@@ -1004,6 +1004,8 @@ pub fn run(args: &[String]) {
     log::info!("micro : {}", if app.mics.is_empty() { "aucun".to_string() } else { app.mics.join(", ") });
     app.screen_hdr = wins.list[0].screen_hdr();
     app.device_name = system::device_name(&app.machine);
+    // Relais privé : la clé de cet appareil, avant tout appel au relais (docs/relais-prive-et-sso.md, 3).
+    accounts::set_device_key(&mut app);
     app.net = system::net();
     app.reduce_motion = system::reduce_motion();
     app.launched = Instant::now();
@@ -4040,6 +4042,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::AccountBrowser { attempt, relay } => accounts::sign_in_by_browser(attempt, relay, app.device_name.clone(), false, tx.clone()),
         Action::AccountSwitch { attempt, relay } => accounts::sign_in_by_browser(attempt, relay, app.device_name.clone(), true, tx.clone()),
         Action::AccountProbe { seq, relay } => accounts::probe(seq, relay, tx.clone()),
+        Action::AccountRequestAccess { attempt, seq, relay } => accounts::request_access(attempt, seq, relay, tx.clone()),
+        Action::AccountAccessStatus { attempt, seq, request } => accounts::access_status(attempt, seq, request, tx.clone()),
         Action::AccountCallback(url) => accounts::callback(url, tx.clone()),
         Action::AccountSignOut(a) => accounts::sign_out(a),
         Action::AccountsRefresh => accounts::refresh(app, tx),

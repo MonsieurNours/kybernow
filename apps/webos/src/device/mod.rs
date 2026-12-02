@@ -269,6 +269,8 @@ pub fn run(args: &[String]) {
     let (tx, rx) = channel::<Event>();
     net_name(app.net.kind, tx.clone());
     jobs::discover(tx.clone());
+    // Relais privé : la clé de ce téléviseur, avant tout appel au relais (docs/relais-prive-et-sso.md, 3).
+    accounts::set_device_key(&mut app);
     // Comptes KyberNow : l'accueil d'après la liste gardée, puis les listes à jour du relais.
     accounts::sync(&mut app);
     accounts::refresh(&app, &tx);
@@ -380,6 +382,8 @@ pub fn run(args: &[String]) {
             actions.extend(app.poll_link());
             dirty |= app.pending_link.is_none();
         }
+        // Relais privé : la demande d'accès relue toutes les 5 s, tant que l'écran « Un autre relais » reste ouvert.
+        actions.extend(app.poll_access());
         // Mise à jour des Stations : le calcul du cœur pour chaque ordinateur, les vérifications en arrière-plan, l'avis ;
         // une fois par seconde, ou tout de suite après une réponse (WEBOS-20).
         if events_seen || last_offers.elapsed() >= Duration::from_secs(1) {
@@ -1281,6 +1285,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         Action::AccountCode { attempt, relay } => accounts::sign_in_by_code(attempt, relay, app.device_name(), tx.clone()),
         Action::AccountCancel => accounts::cancel(),
         Action::AccountProbe { seq, relay } => accounts::probe(seq, relay, tx.clone()),
+        Action::AccountRequestAccess { attempt, seq, relay } => accounts::request_access(attempt, seq, relay, tx.clone()),
+        Action::AccountAccessStatus { attempt, seq, request } => accounts::access_status(attempt, seq, request, tx.clone()),
         Action::LogSend { attempt, relay, device } => log_send::send(attempt, relay, device, tx.clone()),
         Action::LogCheck { attempt, relay, id, owner } => log_send::check(attempt, relay, id, owner, tx.clone()),
         Action::LogDiscard { relay, id, owner } => log_send::discard(relay, id, owner),

@@ -9,6 +9,10 @@
 //!   `kybernow://compte` par les liens, `finish_sign_in`) ; « Changer de compte » : `sign_in_switching`, la même page
 //!   qui ne reprend pas la personne déjà connectée dans le navigateur.
 //! - **« Un autre relais… »** : le relais tapé est joint sur un fil (`probe`, 8 s au plus), ses textes du cœur.
+//! - **Relais privé** (appareils approuvés, docs/relais-prive-et-sso.md, 3) : la clé de cet appareil est réglée au
+//!   lancement (`set_device_key`), avant tout appel au relais ; sa graine est gardée à côté du fichier de l'app, dans
+//!   `appareil.cle` (0600, comme lui), jamais écrite au journal. « Demander l'accès » (`request_access`) et ses
+//!   relectures (`access_status`) passent par des fils.
 //! - **Accueil** : `refresh` redemande les ordinateurs de chaque compte (au lancement, après une connexion, toutes les
 //!   5 minutes) ; `sync` refait l'accueil (`merge` avec les appairés, pastilles `origin` / `origin_paired`) et le
 //!   registre des ordinateurs des comptes (`console`, `access`), par lequel passent les sondes, la Station, le partage,
@@ -29,7 +33,7 @@ use kybernow_core::console::Console;
 use kybernow_core::relay::RelayRoute;
 
 use super::Event;
-use crate::accounts::{RelayProbeUi, SignInFail, TvCodeUi};
+use crate::accounts::{AccessRequestUi, RelayProbeUi, SignInFail, TvCodeUi};
 use crate::app::App;
 use crate::model::{Host, KnAccount, KnComputer, Profile};
 use crate::synced::{SyncKeys, SyncMemory};
@@ -44,6 +48,8 @@ pub enum AccountEvent {
     BrowserFailed { attempt: u32, message: String },
     /// « Un autre relais… » : ce que dit le relais tapé (`account::probe`), ou le texte du refus.
     Probe { seq: u32, result: Result<RelayProbeUi, String> },
+    /// « Demander l'accès » ou sa relecture : la demande et son texte du cœur, ou le texte du refus.
+    Access { attempt: u32, seq: u32, result: Result<(AccessRequestUi, String), String> },
     /// Les ordinateurs d'un compte (empreintes d'Admin déjà gardées), ou la session de l'appareil fermée.
     Computers { key: String, result: Result<Vec<KnComputer>, AccountError> },
     /// Réglages synchronisés d'un compte : les envois faits, puis la lecture (`None` : pas lue) ; `connect` : la
@@ -204,13 +210,116 @@ pub fn probe(seq: u32, relay: String, tx: Sender<Event>) {
         .spawn(move || {
             let l = lang();
             let result = match account::probe(&relay) {
-                Ok(p) => Ok(RelayProbeUi { accounts: p.accounts, status: p.status(l), help: p.help(l) }),
+                Ok(p) => Ok(RelayProbeUi { accounts: p.accounts, approval: p.approval, status: p.status(l), help: p.help(l) }),
                 Err(e) => {
                     log::info!("comptes : relais tapé non vérifié ({})", e.kind());
                     Err(e.text(l))
                 }
             };
             let _ = tx.send(Event::Account(AccountEvent::Probe { seq, result }));
+        })
+        .ok();
+}
+
+// MARK: - Relais privé (appareils approuvés)
+
+/// Le fichier de la graine de la clé de cet appareil, à côté du fichier de l'app.
+const DEVICE_KEY_FILE: &str = "appareil.cle";
+
+/// La clé de cet appareil pour les relais à appareils approuvés, à régler au lancement avant tout appel au relais : la
+/// graine gardée (64 signes hexadécimaux), sinon une nouvelle (`relay::new_device_seed_hex`), gardée lisible par
+/// l'utilisateur seul ; puis `relay::set_device_key_hex` avec le nom de l'appareil (celui des connexions aux comptes).
+/// Le code de l'appareil va à l'interface (Réglages › Comptes). La graine n'est jamais écrite au journal.
+pub fn set_device_key(app: &mut App) {
+    let path = crate::model::Store::dir().join(DEVICE_KEY_FILE);
+    let seed = match std::fs::read_to_string(&path) {
+        Ok(s) if valid_seed(s.trim()) => s.trim().to_string(),
+        // Absente, ou abîmée : une nouvelle, gardée.
+        Ok(_) => new_seed(&path),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => new_seed(&path),
+        // Présente mais illisible (droits) : la remplacer changerait l'identité de l'appareil ; une clé pour cette fois.
+        Err(e) => {
+            log::warn!("clé d'appareil : {} illisible ({e}), une clé pour cette session seulement", path.display());
+            kybernow_core::relay::new_device_seed_hex()
+        }
+    };
+    if !kybernow_core::relay::set_device_key_hex(&seed, &app.device_name) {
+        log::warn!("clé d'appareil : graine refusée par le cœur");
+    }
+    app.accounts.device_code = kybernow_core::relay::device_code();
+}
+
+fn valid_seed(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Une graine nouvelle, écrite par un fichier temporaire renommé, en 0600.
+fn new_seed(path: &std::path::Path) -> String {
+    let seed = kybernow_core::relay::new_device_seed_hex();
+    let tmp = path.with_extension("cle.tmp");
+    let written = {
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp).and_then(|mut f| {
+            f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+            f.write_all(seed.as_bytes())?;
+            f.sync_all()
+        })
+    };
+    match written.and_then(|()| std::fs::rename(&tmp, path)) {
+        Ok(()) => log::info!("clé d'appareil : nouvelle, gardée dans {}", path.display()),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            log::warn!("clé d'appareil : pas gardée ({e}), une clé pour cette session seulement");
+        }
+    }
+    seed
+}
+
+fn access_ui(r: &account::AccessRequest) -> AccessRequestUi {
+    AccessRequestUi { relay: r.relay.clone(), code: r.code.clone(), status: r.status.clone() }
+}
+
+/// « Demander l'accès » : la demande signée par la clé de cet appareil (`account::request_access`, bloquant, 8 s au
+/// plus), sur un fil ; la réponse porte le texte du cœur.
+pub fn request_access(attempt: u32, seq: u32, relay: String, tx: Sender<Event>) {
+    std::thread::Builder::new()
+        .name("account-access".into())
+        .spawn(move || {
+            let l = lang();
+            let result = match account::request_access(&relay) {
+                Ok(r) => {
+                    log::info!("comptes : accès demandé à un relais privé ({})", r.status);
+                    Ok((access_ui(&r), r.text(l)))
+                }
+                Err(e) => {
+                    log::info!("comptes : demande d'accès pas envoyée ({})", e.kind());
+                    Err(e.text(l))
+                }
+            };
+            let _ = tx.send(Event::Account(AccountEvent::Access { attempt, seq, result }));
+        })
+        .ok();
+}
+
+/// La demande d'accès relue (`account::access_status`), sur un fil.
+pub fn access_status(attempt: u32, seq: u32, request: AccessRequestUi, tx: Sender<Event>) {
+    std::thread::Builder::new()
+        .name("account-access".into())
+        .spawn(move || {
+            let l = lang();
+            let before = request.status.clone();
+            let core = account::AccessRequest { relay: request.relay, code: request.code, status: request.status };
+            let result = match account::access_status(&core) {
+                Ok(r) => {
+                    if r.status != before {
+                        log::info!("comptes : demande d'accès {}", r.status);
+                    }
+                    Ok((access_ui(&r), r.text(l)))
+                }
+                Err(e) => Err(e.text(l)),
+            };
+            let _ = tx.send(Event::Account(AccountEvent::Access { attempt, seq, result }));
         })
         .ok();
 }
@@ -562,6 +671,10 @@ pub fn handle(e: AccountEvent, app: &mut App, actions: &mut Vec<crate::app::Acti
         }
         AccountEvent::Probe { seq, result } => {
             app.account_probed(seq, result);
+            false
+        }
+        AccountEvent::Access { attempt, seq, result } => {
+            app.account_access(attempt, seq, result);
             false
         }
         AccountEvent::SignedIn { attempt, result } => {

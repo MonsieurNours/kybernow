@@ -1030,11 +1030,19 @@ fn account_shots(en: bool, cv: &mut Canvas, assets: &Assets, dir: &Path) {
         seq,
         Ok(crate::accounts::RelayProbeUi {
             accounts: false,
+            approval: false,
             status: crate::i18n::tr("Relais joint · version 0.11.11 · sans comptes", "Relay reached · version 0.11.11 · no accounts").into(),
             help: Some(crate::i18n::tr("Ce relais n'a pas de comptes KyberNow. Vos ordinateurs s'en servent par leur Station (Admin › Hors de chez vous).", "This relay has no KyberNow accounts. Your computers use it through their Station (Admin › Away from home).").into()),
         }),
     );
     shot(&mut app, cv, assets, None, dir, "43-comptes-autre-relais");
+    // Un relais privé (appareils approuvés) : « Demander l'accès », puis l'attente de l'accord du gestionnaire.
+    private_relay(&mut app);
+    app.focus = Target::AccountRelayGo;
+    shot(&mut app, cv, assets, None, dir, "43b-comptes-relais-prive");
+    app.activate(Target::AccountRelayGo);
+    access_pending(&mut app);
+    shot(&mut app, cv, assets, None, dir, "43c-comptes-relais-prive-attente");
 
     let mut app = with_account(en);
     app.store.selected = Some(app.store.account_hosts[0].id.clone());
@@ -1050,6 +1058,8 @@ fn account_shots(en: bool, cv: &mut Canvas, assets: &Assets, dir: &Path) {
     app.open_settings(true, Screen::Home);
     app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Accounts).unwrap_or(1);
     app.focus = Target::Setting(crate::app::Setting::AccountManage(0));
+    // La clé de l'appareil réglée : « Code de cet appareil : {code} » en bas.
+    app.accounts.device_code = Some("KQ7M-4XPA".into());
     shot(&mut app, cv, assets, None, dir, "45-comptes-reglages");
     app.adjust_for_preview(crate::app::Setting::AccountSignOut(0));
     shot(&mut app, cv, assets, None, dir, "46-comptes-se-deconnecter");
@@ -1057,6 +1067,27 @@ fn account_shots(en: bool, cv: &mut Canvas, assets: &Assets, dir: &Path) {
     app.adjust_for_preview(crate::app::Setting::AccountManage(0));
     shot(&mut app, cv, assets, None, dir, "47-comptes-gerer");
     watch_shots(en, cv, assets, dir);
+}
+
+/// « Continuer » sur un relais privé sans comptes (appareils approuvés), avec les textes du cœur.
+fn private_relay(app: &mut App) {
+    app.activate(Target::AccountRelayGo);
+    let seq = app.accounts.flow.check_seq;
+    let probe = crate::accounts::RelayProbeUi {
+        accounts: false,
+        approval: true,
+        status: crate::i18n::core_text("account.probe_no_accounts", &[("version", "0.11.12")]),
+        help: Some(crate::i18n::core_text("account.probe_no_accounts_help", &[])),
+    };
+    app.account_probed(seq, Ok(probe));
+}
+
+/// « Demander l'accès » pressé, la demande notée par le relais : l'attente de l'accord du gestionnaire (texte du cœur).
+fn access_pending(app: &mut App) {
+    let (attempt, seq) = (app.accounts.flow.attempt, app.accounts.flow.access_seq);
+    let request = crate::accounts::AccessRequestUi { relay: "relais.exemple.org:9443".into(), code: "KQ7M-4XPA".into(), status: "pending".into() };
+    let text = crate::i18n::core_text("account.access_waiting", &[("code", "KQ7M-4XPA")]);
+    app.account_access(attempt, seq, Ok((request, text)));
 }
 
 /// Les droits du compte sur « Bureau » (le premier ordinateur du compte de `with_account`).
@@ -1827,7 +1858,7 @@ mod tests {
         app.activate(Target::AccountRelayGo);
         let seq = app.accounts.flow.check_seq;
         let help = "This relay has no KyberNow accounts. Your computers use it through their Station (Admin › Away from home).";
-        app.account_probed(seq, Ok(crate::accounts::RelayProbeUi { accounts: false, status: "Relay reached · version 0.11.11 · no accounts".into(), help: Some(help.into()) }));
+        app.account_probed(seq, Ok(crate::accounts::RelayProbeUi { accounts: false, approval: false, status: "Relay reached · version 0.11.11 · no accounts".into(), help: Some(help.into()) }));
         let hits = ui::draw(&app, &mut cv, &assets);
         fits(&hits, "autre relais vérifié");
         let go = rect(&hits, Target::AccountRelayGo);
@@ -1850,6 +1881,7 @@ mod tests {
         let mut app = with_account(false);
         app.open_settings(true, Screen::Home);
         app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Accounts).unwrap();
+        app.accounts.device_code = Some("KQ7M-4XPA".into());
         let hits = ui::draw(&app, &mut cv, &assets);
         fits(&hits, "réglages");
         for s in [crate::app::Setting::AccountManage(0), crate::app::Setting::AccountSignOut(0), crate::app::Setting::AccountAdd] {
@@ -1864,6 +1896,67 @@ mod tests {
         let hits = ui::draw(&app, &mut cv, &assets);
         assert_eq!(hits.iter().filter(|(t, _)| matches!(t, Target::Host(_))).count(), 3);
         assert_eq!(app.origin("a"), Some("Appairé"));
+    }
+
+    /// Relais privé (appareils approuvés) : « Demander l'accès » à la place de « Continuer », sous l'aide ; il s'atteint
+    /// à la croix depuis le pavé, OK l'envoie ; l'attente de l'accord du gestionnaire, puis le refus, tiennent, en
+    /// français et en anglais, et le focus reste sur le bouton (inactif). Réglages › Comptes : le code de l'appareil en
+    /// bas, avec trois comptes aussi.
+    #[test]
+    fn private_relay_request_access_fits() {
+        let assets = Assets::load();
+        let mut cv = Canvas::new();
+        for en in [false, true] {
+            crate::i18n::force_english(en);
+            let mut app = empty(en);
+            app.activate(Target::AccountSignIn);
+            app.activate(Target::AccountOtherRelay);
+            for c in "relais.exemple.org:9443".chars() {
+                app.nav(Nav::Char(c));
+            }
+            private_relay(&mut app);
+            let hits = ui::draw(&app, &mut cv, &assets);
+            fits(&hits, &format!("relais privé {en}"));
+            let go = hits.iter().find(|(t, _)| *t == Target::AccountRelayGo).expect("Demander l'accès").1;
+            assert!(go.y + go.h < 1000.0, "{en} : au-dessus de l'aide du bas");
+            // À la croix, depuis le pavé (le focus en arrivant), jusqu'au bouton.
+            app.hits = hits;
+            app.focus = Target::Key('a');
+            for _ in 0..12 {
+                if app.focus == Target::AccountRelayGo {
+                    break;
+                }
+                let n = if matches!(app.focus, Target::Key(_) | Target::KeyErase | Target::KeyOk | Target::AccountRelayCancel) { Nav::Left } else { Nav::Down };
+                app.nav(n);
+            }
+            assert_eq!(app.focus, Target::AccountRelayGo, "{en} : à la croix");
+            let acts = app.nav(Nav::Ok);
+            assert!(matches!(&acts[..], [Action::AccountRequestAccess { relay, .. }] if relay == "relais.exemple.org:9443"), "{en} : {acts:?}");
+            let hits = ui::draw(&app, &mut cv, &assets);
+            fits(&hits, &format!("relais privé, envoi {en}"));
+            assert!(hits.iter().any(|(t, _)| *t == app.focus), "{en} : le focus reste sur le bouton");
+            access_pending(&mut app);
+            let hits = ui::draw(&app, &mut cv, &assets);
+            fits(&hits, &format!("relais privé, attente {en}"));
+            assert!(hits.iter().any(|(t, _)| *t == app.focus), "{en} : le focus reste sur le bouton");
+            let (attempt, seq) = (app.accounts.flow.attempt, app.accounts.flow.access_seq);
+            let denied = crate::accounts::AccessRequestUi { relay: "relais.exemple.org:9443".into(), code: "KQ7M-4XPA".into(), status: "denied".into() };
+            app.account_access(attempt, seq, Ok((denied, crate::i18n::core_text("relay.approval_denied", &[]))));
+            let hits = ui::draw(&app, &mut cv, &assets);
+            fits(&hits, &format!("relais privé, refusé {en}"));
+            // Réglages › Comptes, trois comptes (le plus long) : le code de l'appareil tient en bas.
+            let mut app = with_account(en);
+            for (id, name) in [("acc_hugo", "Hugo Bernard"), ("acc_ines", "Inès Moreau")] {
+                app.store.put_account(crate::model::KnAccount { relay: "relais.exemple.org:9443".into(), token: "t".into(), account: crate::model::KnUser { id: id.into(), name: name.into(), email: format!("{id}@exemple.org") }, ..Default::default() });
+            }
+            app.accounts.device_code = Some("KQ7M-4XPA".into());
+            app.open_settings(true, Screen::Home);
+            app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Accounts).unwrap();
+            let hits = ui::draw(&app, &mut cv, &assets);
+            fits(&hits, &format!("réglages, trois comptes {en}"));
+            let welcome = hits.iter().find(|(t, _)| *t == Target::Setting(crate::app::Setting::WelcomeAgain)).expect("revoir l'accueil").1;
+            assert!(welcome.y + welcome.h + 14.0 + 92.0 <= 1080.0, "{en} : la ligne du code tient sous « Revoir l'accueil »");
+        }
     }
 
     /// La rangée la plus large de l'accueil (docs/link-ui.md, « Principes ») : « Se connecter », les quatre profils

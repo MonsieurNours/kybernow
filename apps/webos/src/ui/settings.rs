@@ -594,6 +594,15 @@ pub fn dialog(app: &App, cv: &mut Canvas, f: &mut Frame) {
     widgets::secondary(cv, f, Target::DialogCancel, x + 60.0 + bw + 28.0, by + 10.0, cancel, 26.0);
 }
 
+/// En bas de Réglages › Comptes : « Code de cet appareil : {code} » et son aide (relais privé, docs/relais-prive-et-sso.md,
+/// 3), une ligne d'information ; rien sans clé.
+fn device_code_row(app: &App, cv: &mut Canvas, f: &mut Frame, x: f32, y: f32, w: f32) {
+    if let Some(code) = app.accounts.device_code.as_deref() {
+        let (title, help) = crate::accounts::device_code_texts(code);
+        widgets::row(cv, f, None, x, y, w, &title, &help, Value::Text(String::new()));
+    }
+}
+
 /// Réglages de l'app : ce téléviseur (langue, matériel, réseau, version), les
 /// manettes branchées et leur test. Sans ordinateur ajouté aussi.
 fn global(app: &App, cv: &mut Canvas, f: &mut Frame) {
@@ -608,7 +617,8 @@ fn global(app: &App, cv: &mut Canvas, f: &mut Frame) {
             if app.store.accounts.is_empty() {
                 y += widgets::row(cv, f, None, x, y, w, tr("Aucun compte.", "No account."), "", Value::Text(String::new())) + GAP;
                 y += widgets::row(cv, f, s(Setting::AccountAdd), x, y, w, crate::welcome::connect_account(), crate::accounts::sign_in_help(), Value::Text("›".into())) + GAP;
-                widgets::row(cv, f, s(Setting::WelcomeAgain), x, y, w, crate::welcome::welcome_again(), "", Value::Text("›".into()));
+                y += widgets::row(cv, f, s(Setting::WelcomeAgain), x, y, w, crate::welcome::welcome_again(), "", Value::Text("›".into())) + GAP;
+                device_code_row(app, cv, f, x, y, w);
                 return;
             }
             for (i, a) in app.store.accounts.iter().enumerate().take(3) {
@@ -617,7 +627,8 @@ fn global(app: &App, cv: &mut Canvas, f: &mut Frame) {
                 y += widgets::row(cv, f, s(Setting::AccountSignOut(i as u8)), x, y, w, tr("Se déconnecter", "Sign out"), "", Value::Danger("›")) + GAP;
             }
             y += widgets::row(cv, f, s(Setting::AccountAdd), x, y, w, tr("Ajouter un compte", "Add an account"), crate::accounts::accounts_help(), Value::Text("›".into())) + GAP;
-            widgets::row(cv, f, s(Setting::WelcomeAgain), x, y, w, crate::welcome::welcome_again(), "", Value::Text("›".into()));
+            y += widgets::row(cv, f, s(Setting::WelcomeAgain), x, y, w, crate::welcome::welcome_again(), "", Value::Text("›".into())) + GAP;
+            device_code_row(app, cv, f, x, y, w);
         }
         // À propos (en dernier) : la version et ses mises à jour, les versions proposées, « Envoyer le journal ».
         Section::About => {

@@ -2,14 +2,15 @@
 //! étapes, le code en chasse fixe, son QR code, l'attente, « Relais : {relais} », « Un autre relais… », « Retour » ;
 //! refusé : « Connexion refusée sur le téléphone. » et « Nouveau code »), « Un autre relais » (le champ, au pavé de la
 //! télécommande ou au clavier branché ; vérifié à « Continuer » : « Vérification… », puis le code, ou l'état du relais
-//! ou le refus sous le champ) et « Gérer le compte » (le QR code de la page du compte).
+//! ou le refus sous le champ ; un relais privé sans comptes : « Demander l'accès » et l'attente de l'accord du
+//! gestionnaire) et « Gérer le compte » (le QR code de la page du compte).
 
 use super::canvas::{Align, Canvas, Font, Text, H, W};
 use super::pair::key;
 use super::theme::*;
 use super::widgets::{self, Key};
 use super::Frame;
-use crate::accounts::{accounts_help, checking_text, open_step, relay_line, waiting_line, AccountStep, RelayCheck};
+use crate::accounts::{accounts_help, checking_text, open_step, relay_line, request_access_label, waiting_line, AccessUi, AccountStep, RelayCheck};
 use crate::app::{App, Rect, Target};
 use crate::i18n::tr;
 
@@ -127,9 +128,37 @@ fn other_relay(app: &App, cv: &mut Canvas, f: &mut Frame) {
         }
         (None, RelayCheck::None) => {}
     }
+    // Relais privé sans comptes (appareils approuvés) : l'état de la demande d'accès (textes du cœur), puis « Demander
+    // l'accès » à la place de « Continuer ».
+    let private = app.access_offered();
+    if private {
+        match &fl.access {
+            AccessUi::None => {}
+            AccessUi::Sending => {
+                spinner(cv, 96.0, y + 2.0);
+                y += 40.0;
+            }
+            AccessUi::Request { request, text } => {
+                let style = Text::new(Font::Regular, 24.0, if request.status == "denied" { WARN } else { FROST });
+                if app.access_waiting() {
+                    spinner(cv, 96.0, y + 2.0);
+                    y += 10.0 + cv.paragraph(140.0, y + 10.0, style, text, 816.0, 34.0);
+                } else {
+                    y += 10.0 + cv.paragraph(96.0, y + 10.0, style, text, 860.0, 34.0);
+                }
+            }
+            AccessUi::Failed(m) => {
+                y += 10.0 + cv.paragraph(96.0, y + 10.0, line, m, 860.0, 34.0);
+            }
+        }
+    }
     y += 30.0;
-    let ready = !fl.field.trim().is_empty() && fl.check != RelayCheck::Checking;
-    let bw = widgets::primary_state(cv, f, Target::AccountRelayGo, 96.0, y, tr("Continuer", "Continue"), ready);
+    let (go, ready) = if private {
+        (request_access_label(), app.access_can_request())
+    } else {
+        (tr("Continuer", "Continue").to_string(), !fl.field.trim().is_empty() && fl.check != RelayCheck::Checking)
+    };
+    let bw = widgets::primary_state(cv, f, Target::AccountRelayGo, 96.0, y, &go, ready);
     widgets::secondary(cv, f, Target::AccountRelayCancel, 96.0 + bw + 28.0, y + 10.0, tr("Annuler", "Cancel"), 26.0);
     address_pad(cv, f);
 }
