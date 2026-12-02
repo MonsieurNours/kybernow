@@ -208,9 +208,10 @@ impl App {
         !empty && self.store.app.welcome.card_visible(self.has_accounts(), now_secs())
     }
 
-    /// Le bouton du compte en haut de l'accueil : sans compte.
+    /// Le bouton du compte en haut de l'accueil : sans compte « Connecter un compte » ; avec un compte, son nom et son
+    /// menu (docs/relais-prive-et-sso.md, 4).
     pub fn account_button_visible(&self) -> bool {
-        self.screen == Screen::Home && !self.has_accounts()
+        self.screen == Screen::Home
     }
 
     /// Le bandeau après un appairage, sous les boutons de cet ordinateur.
@@ -316,7 +317,8 @@ impl App {
                 acts
             }
             Target::WelcomeDownload => vec![Action::OpenUrl(STATION_DOWNLOAD_URL.into())],
-            Target::AccountTop | Target::CardSignIn => {
+            Target::AccountTop => self.account_top(),
+            Target::CardSignIn => {
                 self.accounts.flow.back_to = None;
                 self.account_sign_in(Screen::Home)
             }

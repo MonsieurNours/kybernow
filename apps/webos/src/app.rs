@@ -1430,6 +1430,12 @@ pub enum Target {
     AccountRelayField,
     AccountRelayGo,
     AccountRelayCancel,
+    /// Le bouton du compte avec un compte (son nom) : son menu ; dans le menu, pour le compte de ce rang, « Changer de
+    /// compte », « Gérer le compte », « Se déconnecter ».
+    AccountMenu,
+    AccountMenuSwitch(u8),
+    AccountMenuManage(u8),
+    AccountMenuSignOut(u8),
     /// « Envoyer le journal » : « Terminé », et « Nouveau QR code » ou « Réessayer ».
     LogDone,
     LogAgain,
@@ -1537,6 +1543,8 @@ pub enum Action {
     /// (`account::tv_code`, `tv_wait`), suivis sous ce numéro ; « Retour » l'abandonne (`AccountCancel`).
     AccountCode { attempt: u32, relay: String },
     AccountCancel,
+    /// « Un autre relais… » : le relais tapé est joint (`account::probe`), sa réponse suivie sous ce numéro.
+    AccountProbe { seq: u32, relay: String },
     /// « Se déconnecter » : la session d'appareil fermée chez le relais (`account::sign_out`) ; le compte est déjà oublié.
     AccountSignOut(crate::model::KnAccount),
     /// Les ordinateurs des comptes redemandés au relais (`account::computers`) ; l'accueil refait (`account::merge`).
@@ -1813,6 +1821,7 @@ impl App {
 
     pub fn go(&mut self, screen: Screen) {
         self.screen = screen;
+        self.accounts.menu = false;
         self.focus = self.focus_of(screen);
     }
 
@@ -1898,12 +1907,20 @@ impl App {
             self.focus = t;
             return self.activate(t);
         }
+        // Un clic hors du menu du compte le ferme.
+        if self.account_menu_open() {
+            self.account_menu_close();
+        }
         Vec::new()
     }
 
     /// Une touche de navigation.
     pub fn nav(&mut self, n: Nav) -> Vec<Action> {
         self.pointer = None;
+        // Le menu du bouton du compte : ses lignes, Retour le ferme.
+        if let Some(acts) = self.account_menu_nav(n) {
+            return acts;
+        }
         // L'avis « … a aussi une mise à jour », en plein écran : ses boutons, Retour vaut « Plus tard ».
         if self.station_notice.is_some() && self.screen == Screen::Home && self.dialog.is_none() {
             match n {
@@ -2018,7 +2035,7 @@ impl App {
     }
 
     /// Navigation spatiale : l'élément le plus proche dans la direction.
-    fn move_focus(&mut self, n: Nav) {
+    pub(crate) fn move_focus(&mut self, n: Nav) {
         let Some(cur) = self.hits.iter().find(|(t, _)| *t == self.focus).map(|(_, r)| *r) else {
             if let Some((t, _)) = self.hits.first() {
                 self.focus = *t;
@@ -2724,7 +2741,17 @@ impl App {
             Target::Back => self.back(),
             Target::KeySpace | Target::Ps(_) => Vec::new(),
             // Comptes KyberNow : `account_activate`, plus haut.
-            Target::AccountSignIn | Target::AccountOtherRelay | Target::AccountNewCode | Target::AccountBack | Target::AccountRelayField | Target::AccountRelayGo | Target::AccountRelayCancel => Vec::new(),
+            Target::AccountSignIn
+            | Target::AccountOtherRelay
+            | Target::AccountNewCode
+            | Target::AccountBack
+            | Target::AccountRelayField
+            | Target::AccountRelayGo
+            | Target::AccountRelayCancel
+            | Target::AccountMenu
+            | Target::AccountMenuSwitch(_)
+            | Target::AccountMenuManage(_)
+            | Target::AccountMenuSignOut(_) => Vec::new(),
             // « Envoyer le journal » : `log_activate`, plus haut.
             Target::LogDone | Target::LogAgain => Vec::new(),
             // Accueil et compte KyberNow : `welcome_activate`, plus haut.
@@ -3898,6 +3925,8 @@ impl App {
             Some(Dialog::Force { .. }) if self.screen != Screen::Settings => self.focus_of(self.screen),
             Some(Dialog::Force { op: StationOp::Restart, .. }) => Target::Setting(Setting::Restart),
             Some(Dialog::Force { op: StationOp::Update, .. }) => Target::Setting(Setting::Update),
+            // Depuis le menu du compte (accueil) : le focus revient au bouton du compte.
+            Some(Dialog::SignOut { .. }) if self.screen == Screen::Home => self.account_top_target(),
             Some(Dialog::SignOut { account, .. }) => Target::Setting(Setting::AccountSignOut(self.store.accounts.iter().position(|a| a.key() == account).unwrap_or(0) as u8)),
             Some(Dialog::Away { .. }) => Target::Connect,
             _ => Target::Setting(Setting::Remove),

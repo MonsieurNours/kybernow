@@ -113,6 +113,10 @@ pub fn draw(app: &App, cv: &mut Canvas, assets: &Assets) -> Vec<(Target, Rect)> 
     if app.station_notice.is_some() && app.screen == Screen::Home && app.dialog.is_none() {
         offer::notice(app, cv, &mut f);
     }
+    // Le menu du bouton du compte, par-dessus l'accueil : seules ses lignes se choisissent.
+    if app.account_menu_open() && app.station_notice.is_none() {
+        welcome::account_menu(app, cv, &mut f);
+    }
     if app.dialog.is_some() && matches!(app.screen, Screen::Home | Screen::Session) {
         f.hits.clear();
         settings::dialog(app, cv, &mut f);

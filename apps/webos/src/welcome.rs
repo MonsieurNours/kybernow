@@ -172,9 +172,11 @@ impl App {
         home && self.store.welcome.card_visible(self.has_account(), crate::model::now_secs())
     }
 
-    /// Le bouton « Connecter un compte » en haut de l'accueil : sans compte, avec des ordinateurs à l'accueil.
+    /// Le bouton du compte en haut de l'accueil : sans compte « Connecter un compte », avec des ordinateurs à l'accueil
+    /// (l'accueil vide dit déjà le compte) ; avec un compte, toujours, son nom et son menu
+    /// (docs/relais-prive-et-sso.md, 4).
     pub fn account_button_shown(&self) -> bool {
-        !self.has_account() && (self.selected().is_some() || self.selected_borrowed().is_some() || self.selected_console().is_some())
+        self.has_account() || (self.selected().is_some() || self.selected_borrowed().is_some() || self.selected_console().is_some())
     }
 
     /// Le bandeau « après un appairage » sous l'ordinateur `id` (sans compte). Un seul bandeau à la fois sous la
@@ -401,8 +403,10 @@ mod tests {
         assert!(!app.paired_banner("a"));
         app.after_pairing("a");
         assert!(!app.paired_banner("a"), "une fois par ordinateur");
+        // Avec un compte, il reste : son nom, et son menu.
         app.store.put_account(lea());
-        assert!(!app.account_button_shown());
+        assert!(app.account_button_shown());
+        assert_eq!(app.account_top_target(), Target::AccountMenu);
     }
 
     /// Un seul bandeau sous « Se connecter » : la mise à jour de la Station d'abord ; le bandeau après un appairage

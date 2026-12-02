@@ -37,9 +37,10 @@ pub fn draw(app: &App, cv: &mut Canvas, assets: &Assets, f: &mut Frame) {
     let gw = widgets::icon_chip_width(cv, label);
     let mut x = W - 96.0 - gw;
     widgets::icon_chip(cv, f, Target::AppSettings, x, 64.0, Icon::Gear, label);
-    // Sans compte : « Connecter un compte », à côté (docs/link-ui.md, « Accueil et compte KyberNow »).
+    // Le bouton du compte, à côté (docs/link-ui.md, « Accueil et compte KyberNow ») : sans compte « Connecter un
+    // compte », avec un compte son nom (son menu : `welcome::account_menu`).
     if app.account_button_shown() {
-        x -= 16.0 + super::welcome::account_button(cv, f, x - 16.0, 64.0);
+        x -= 16.0 + super::welcome::account_button(app, cv, f, x - 16.0, 64.0);
     }
     x -= 36.0;
     let pads = pads_label(app.pads.len(), app.selected().is_some_and(|h| app.live.get(&h.id).is_some_and(|l| l.pads_unavailable)));

@@ -1,14 +1,15 @@
 //! Comptes KyberNow (docs/comptes.md ; textes : docs/link-ui.md, « Comptes KyberNow ») : l'écran du code (titre, trois
 //! étapes, le code en chasse fixe, son QR code, l'attente, « Relais : {relais} », « Un autre relais… », « Retour » ;
 //! refusé : « Connexion refusée sur le téléphone. » et « Nouveau code »), « Un autre relais » (le champ, au pavé de la
-//! télécommande ou au clavier branché) et « Gérer le compte » (le QR code de la page du compte).
+//! télécommande ou au clavier branché ; vérifié à « Continuer » : « Vérification… », puis le code, ou l'état du relais
+//! ou le refus sous le champ) et « Gérer le compte » (le QR code de la page du compte).
 
 use super::canvas::{Align, Canvas, Font, Text, H, W};
 use super::pair::key;
 use super::theme::*;
 use super::widgets::{self, Key};
 use super::Frame;
-use crate::accounts::{accounts_help, open_step, relay_line, waiting_line, AccountStep};
+use crate::accounts::{accounts_help, checking_text, open_step, relay_line, waiting_line, AccountStep, RelayCheck};
 use crate::app::{App, Rect, Target};
 use crate::i18n::tr;
 
@@ -107,11 +108,28 @@ fn other_relay(app: &App, cv: &mut Canvas, f: &mut Frame) {
     cv.rect(field.x + 36.0 + tw, field.y + 20.0, 4.0, 48.0, SPECTRE);
     let mut y = 440.0;
     y += cv.paragraph(96.0, y, Text::new(Font::Regular, 22.0, FROST_3), tr("L'adresse du relais de votre compte, si ce n'est pas share.kybernow.app.", "Your account's relay address, if it isn't share.kybernow.app."), 860.0, 32.0);
-    if let Some(m) = &fl.field_message {
-        y += 10.0 + cv.paragraph(96.0, y + 10.0, Text::new(Font::Regular, 24.0, WARN), m, 860.0, 34.0);
+    // Sous le champ : le refus d'une connexion qui y a ramené, sinon la vérification du relais tapé (textes du cœur).
+    let line = Text::new(Font::Regular, 24.0, WARN);
+    match (&fl.field_message, &fl.check) {
+        (Some(m), _) | (None, RelayCheck::Failed(m)) => {
+            y += 10.0 + cv.paragraph(96.0, y + 10.0, line, m, 860.0, 34.0);
+        }
+        (None, RelayCheck::Checking) => {
+            spinner(cv, 96.0, y + 2.0);
+            cv.text_fit(140.0, y + 12.0, line.color(FROST_2), checking_text(), 816.0);
+            y += 40.0;
+        }
+        (None, RelayCheck::Reached(p)) => {
+            y += 10.0 + cv.paragraph(96.0, y + 10.0, line.color(FROST), &p.status, 860.0, 34.0);
+            if let Some(help) = &p.help {
+                y += 6.0 + cv.paragraph(96.0, y + 6.0, Text::new(Font::Regular, 22.0, FROST_3), help, 860.0, 32.0);
+            }
+        }
+        (None, RelayCheck::None) => {}
     }
     y += 30.0;
-    let bw = widgets::primary_state(cv, f, Target::AccountRelayGo, 96.0, y, tr("Continuer", "Continue"), !fl.field.trim().is_empty());
+    let ready = !fl.field.trim().is_empty() && fl.check != RelayCheck::Checking;
+    let bw = widgets::primary_state(cv, f, Target::AccountRelayGo, 96.0, y, tr("Continuer", "Continue"), ready);
     widgets::secondary(cv, f, Target::AccountRelayCancel, 96.0 + bw + 28.0, y + 10.0, tr("Annuler", "Cancel"), 26.0);
     address_pad(cv, f);
 }

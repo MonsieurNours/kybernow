@@ -1,7 +1,7 @@
 //! Accueil et compte KyberNow (docs/link-ui.md, « Accueil et compte KyberNow » ; maquettes
 //! https://claude.ai/artifact/K6tgZaZC8dqeBxGnTBenru), avec les éléments de l'app : l'accueil en trois écrans (au
 //! salon, l'écran 2 montre le code de la connexion par code dans une carte à droite), le bouton « Connecter un compte »
-//! en haut de l'accueil, la carte du compte en fin de rangée des ordinateurs, le bandeau après un appairage et la
+//! en haut de l'accueil (avec un compte : son nom et son menu), la carte du compte en fin de rangée des ordinateurs, le bandeau après un appairage et la
 //! fenêtre « Hors de chez vous ? ».
 
 use super::canvas::{Align, Canvas, Font, Rgba, Text};
@@ -355,15 +355,83 @@ fn small_primary_w(cv: &mut Canvas, size: f32, icon: bool, s: &str) -> f32 {
     cv.text_width(Text::new(Font::Semibold, size, FROST), s) + size * 1.8 + if icon { size * 1.65 } else { 0.0 }
 }
 
-/// « Connecter un compte » en haut de l'accueil (icône d'une personne), aligné à droite sur `right` ; rend sa largeur
-/// (0 : pas de bouton, un compte est connecté).
+/// Le bouton du compte en haut de l'accueil (icône d'une personne), aligné à droite sur `right` : sans compte,
+/// « Connecter un compte » (plein) ; avec un compte, son nom (à contour), qui ouvre le menu du compte. Rend sa largeur
+/// (0 : pas de bouton).
 pub fn account_button(app: &App, cv: &mut Canvas, f: &mut Frame, right: f32, y: f32, h: f32, size: f32) -> f32 {
     if !app.account_button_visible() {
         return 0.0;
     }
+    if app.has_accounts() {
+        let label = crate::accounts::account_button_label(&app.store.accounts);
+        let bw = widgets::ghost_width(cv, size, true, &label);
+        widgets::ghost(cv, f, Target::AccountTop, right - bw, y, h, size, Some(Icon::Person), &label, FROST);
+        return bw;
+    }
     let bw = small_primary_w(cv, size, true, connect_label());
     small_primary(cv, f, Target::AccountTop, right - bw, y, h, size, Some(Icon::Person), connect_label());
     bw
+}
+
+/// Le menu du bouton du compte (docs/link-ui.md, « Sans compte, ensuite »), sous le bouton, aligné à sa droite : une
+/// rubrique par compte (son nom, son relais), puis « Changer de compte », « Gérer le compte », « Se déconnecter ».
+/// Seules ses lignes se choisissent ; un clic à côté le ferme.
+pub fn account_menu(app: &App, cv: &mut Canvas, f: &mut Frame) {
+    let desktop = app.layout == Layout::Desktop;
+    let u = if desktop { 1.0 } else { unit(app.layout) };
+    let (wd, ht) = (cv.w, cv.h);
+    let anchor = f.hits.iter().find(|(t, _)| *t == Target::AccountTop).map(|(_, r)| *r).unwrap_or(Rect::new(wd - 24.0 * u, 8.0 * u, 0.0, 32.0 * u));
+    f.hits.clear();
+    cv.rect(0.0, 0.0, wd, ht, Rgba(2, 3, 5, 110));
+    let size = if desktop { 14.0 } else { 16.0 * u };
+    let row_h = if desktop { 36.0 } else { 46.0 * u };
+    let head_h = if desktop { 50.0 } else { 62.0 * u };
+    let pad = 8.0 * u;
+    let items = [tr("Changer de compte", "Switch account"), tr("Gérer le compte", "Manage account"), tr("Se déconnecter", "Sign out")];
+    let item = Text::new(Font::Regular, size, FROST);
+    let name = Text::new(Font::Semibold, size, FROST);
+    let small = Text::new(Font::Mono, size * 0.8, FAINT);
+    // Assez large pour la plus longue ligne, jamais plus que la fenêtre.
+    let mut mw: f32 = 260.0 * u;
+    for a in &app.store.accounts {
+        mw = mw.max(cv.text_width(name, &a.label()) + 32.0 * u).max(cv.text_width(small, &a.relay_label()) + 32.0 * u);
+    }
+    for s in items {
+        mw = mw.max(cv.text_width(item, s) + 40.0 * u);
+    }
+    let mw = mw.min(420.0 * u).min(wd - 32.0 * u);
+    let n = app.store.accounts.len().min(u8::MAX as usize);
+    let mh = pad * 2.0 + n as f32 * (head_h + 3.0 * row_h) + n.saturating_sub(1) as f32 * (pad * 2.0 + 1.0);
+    let x = (anchor.x + anchor.w - mw).max(16.0 * u);
+    let y = (anchor.y + anchor.h + 8.0 * u).min((ht - mh - 8.0 * u).max(8.0 * u));
+    cv.rrect(x, y, mw, mh, 12.0 * u, INK_1);
+    cv.rrect_stroke(x, y, mw, mh, 12.0 * u, 1.0, LINE_2);
+    let mut yy = y + pad;
+    for (i, a) in app.store.accounts.iter().enumerate().take(n) {
+        if i > 0 {
+            yy += pad;
+            cv.rect(x + pad, yy, mw - 2.0 * pad, 1.0, LINE);
+            yy += 1.0 + pad;
+        }
+        // La rubrique : le nom du compte, son relais.
+        cv.text_fit(x + 16.0 * u, yy + head_h * 0.46, name, &a.label(), mw - 32.0 * u);
+        cv.text_fit(x + 16.0 * u, yy + head_h * 0.82, small, &a.relay_label(), mw - 32.0 * u);
+        yy += head_h;
+        let targets = [Target::AccountMenuSwitch(i as u8), Target::AccountMenuManage(i as u8), Target::AccountMenuSignOut(i as u8)];
+        for (t, label) in targets.into_iter().zip(items) {
+            let r = Rect::new(x + pad, yy, mw - 2.0 * pad, row_h);
+            let (focused, hover) = f.state(t, r);
+            if focused {
+                ring(cv, r, 8.0 * u);
+            }
+            if hover || focused {
+                cv.rrect(r.x, r.y, r.w, r.h, 8.0 * u, Rgba(227, 237, 240, 18));
+            }
+            let color = if matches!(t, Target::AccountMenuSignOut(_)) { BAD_TEXT } else { FROST };
+            cv.text_fit(r.x + 10.0 * u, r.y + r.h / 2.0 + size * 0.36, item.color(color), label, r.w - 20.0 * u);
+            yy += row_h;
+        }
+    }
 }
 
 /// Combien de places de la rangée prend la carte du compte (0, 1 ou 2), d'après les places libres après les

@@ -2,7 +2,8 @@
 //! étapes, le code en chasse fixe, son QR code, l'attente, « Relais : {relais} », « Un autre relais… », « Retour » ;
 //! refusé : « Connexion refusée sur le téléphone. » et « Nouveau code »), « Connexion au compte… » pendant que la page
 //! du relais est ouverte dans le navigateur (bureau), le relais d'abord (« Ajouter un compte » au bureau), « Un autre
-//! relais » (le champ, au clavier ou au pavé), et « Gérer le compte » au salon (le QR code de la page du compte).
+//! relais » (le champ, au clavier ou au pavé, vérifié pendant la frappe : « Vérification… », puis l'état du relais),
+//! et « Gérer le compte » au salon (le QR code de la page du compte).
 
 use super::canvas::{Align, Canvas, Font, Rgba, Text};
 use super::icons::Icon;
@@ -10,7 +11,7 @@ use super::pair::key;
 use super::theme::*;
 use super::widgets::{self, eyebrow, legend, primary};
 use super::{launch, title_bar, unit, Frame};
-use crate::accounts::{open_step, relay_line, sign_in_help, waiting_line, AccountStep};
+use crate::accounts::{checking_text, open_step, relay_line, sign_in_help, waiting_line, AccountStep, RelayCheck};
 use crate::app::{App, Layout, Rect, Target};
 use crate::i18n::tr;
 
@@ -185,11 +186,27 @@ fn other_relay(app: &App, cv: &mut Canvas, f: &mut Frame, x0: f32, y0: f32, u: f
     }
     y += 20.0 * u + 56.0 * u + 10.0 * u;
     y += cv.paragraph(x0, y + 14.0 * u, Text::new(Font::Regular, 14.0 * u, FAINT), tr("L'adresse du relais de votre compte, si ce n'est pas share.kybernow.app.", "Your account's relay address, if it isn't share.kybernow.app."), left_w, 20.0 * u) + 6.0 * u;
-    if let Some(m) = &fl.field_message {
-        y += cv.paragraph(x0, y + 14.0 * u, Text::new(Font::Regular, 15.0 * u, WARN), m, left_w, 22.0 * u) + 4.0 * u;
+    // Sous le champ : le refus d'une connexion qui y a ramené, sinon la vérification du relais tapé (textes du cœur).
+    let line = Text::new(Font::Regular, 15.0 * u, WARN);
+    match (&fl.field_message, &fl.check) {
+        (Some(m), _) | (None, RelayCheck::Failed(m)) => {
+            y += cv.paragraph(x0, y + 14.0 * u, line, m, left_w, 22.0 * u) + 4.0 * u;
+        }
+        (None, RelayCheck::Checking) => {
+            super::widgets::spinner(app, cv, x0 + 7.0 * u, y + 9.0 * u, 6.0 * u, u);
+            cv.text_fit(x0 + 24.0 * u, y + 14.0 * u, line.color(MUTED), checking_text(), left_w - 24.0 * u);
+            y += 26.0 * u;
+        }
+        (None, RelayCheck::Reached(p)) => {
+            y += cv.paragraph(x0, y + 14.0 * u, line.color(if p.accounts { OK } else { MUTED }), &p.status, left_w, 22.0 * u) + 4.0 * u;
+            if let Some(help) = &p.help {
+                y += cv.paragraph(x0, y + 14.0 * u, Text::new(Font::Regular, 14.0 * u, FAINT), help, left_w, 20.0 * u) + 4.0 * u;
+            }
+        }
+        (None, RelayCheck::None) => {}
     }
     y += 18.0 * u;
-    let bw = widgets::primary_state(cv, f, Target::AccountRelayGo, x0, y, 52.0 * u, tr("Continuer", "Continue"), false, !fl.field.trim().is_empty());
+    let bw = widgets::primary_state(cv, f, Target::AccountRelayGo, x0, y, 52.0 * u, tr("Continuer", "Continue"), false, app.relay_ready());
     widgets::ghost(cv, f, Target::AccountRelayCancel, x0 + bw + 18.0 * u, y + 6.0 * u, 40.0 * u, 14.0 * u, None, tr("Annuler", "Cancel"), MUTED);
     if console {
         let px = x0 + left_w + 40.0 * u;

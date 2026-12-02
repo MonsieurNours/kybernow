@@ -2420,6 +2420,11 @@ pub enum Target {
     AccountRelayField,
     AccountRelayGo,
     AccountRelayCancel,
+    /// Le menu du bouton du compte (accueil, avec un compte), pour le compte de ce rang : « Changer de compte »,
+    /// « Gérer le compte », « Se déconnecter ».
+    AccountMenuSwitch(u8),
+    AccountMenuManage(u8),
+    AccountMenuSignOut(u8),
     /// Accueil et compte KyberNow (`crate::welcome`) : l'accueil en trois écrans (« Passer » ou « Plus tard »,
     /// « Continuer », « Connecter un compte », « Créer un compte », « Continuer sans compte », « Ajouter » d'un
     /// ordinateur du réseau, « Rejoindre avec un code », le lien de la Station) ; le bouton du compte en haut de
@@ -2579,6 +2584,11 @@ pub enum Action {
     /// Bureau : la page de connexion du relais dans le navigateur (`account::sign_in`) ; le retour
     /// `kybernow://compte?…` arrive par les liens (`AccountCallback`, `account::finish_sign_in`).
     AccountBrowser { attempt: u32, relay: String },
+    /// « Changer de compte » au bureau : la même page, qui ne reprend pas la personne déjà connectée dans le navigateur
+    /// (`account::sign_in_switching`).
+    AccountSwitch { attempt: u32, relay: String },
+    /// « Un autre relais… » : le relais tapé est joint (`account::probe`), sa réponse suivie sous ce numéro.
+    AccountProbe { seq: u32, relay: String },
     AccountCallback(String),
     /// « Se déconnecter » : la session d'appareil fermée chez le relais (`account::sign_out`) ; le compte est déjà oublié.
     AccountSignOut(crate::model::KnAccount),
@@ -3122,6 +3132,7 @@ impl App {
 
     pub fn go(&mut self, screen: Screen) {
         self.screen = screen;
+        self.accounts.menu = false;
         self.screen_since = Instant::now();
         self.focus = match screen {
             Screen::Launch | Screen::Home if self.selected_borrowed().is_some() => Target::Borrow,
@@ -3526,6 +3537,11 @@ impl App {
             self.focus = t;
             return self.activate(t);
         }
+        // Un clic hors du menu du compte le ferme.
+        if self.account_menu_open() {
+            self.account_menu_close();
+            return Vec::new();
+        }
         // Un clic hors de la barre ferme son menu.
         if let Some(s) = self.session_mut() {
             s.bar_menu = None;
@@ -3595,6 +3611,10 @@ impl App {
         }
         // « Hors de chez vous ? » : ses trois boutons, B vaut « Pas maintenant ».
         if let Some(acts) = self.welcome_nav(n) {
+            return acts;
+        }
+        // Le menu du bouton du compte : ses lignes, B le ferme.
+        if let Some(acts) = self.account_menu_nav(n) {
             return acts;
         }
         // L'avis « … a aussi une mise à jour » : ses boutons, B vaut « Plus tard ».
@@ -5359,6 +5379,11 @@ impl App {
                 return;
             }
             Some(Confirm::Remove { .. }) => Setting::Remove,
+            // Depuis le menu du compte (accueil) : le focus revient au bouton du compte.
+            Some(Confirm::SignOut { .. }) if self.screen == Screen::Home => {
+                self.focus = Target::AccountTop;
+                return;
+            }
             Some(Confirm::SignOut { account, .. }) => Setting::AccountSignOut(self.store.accounts.iter().position(|a| a.key() == account).unwrap_or(0) as u8),
             Some(Confirm::Force { kind: StationKind::Update, .. }) if self.station_origin == crate::station_offer::Origin::Banner => {
                 self.focus = Target::Connect;

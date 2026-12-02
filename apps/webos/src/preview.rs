@@ -1022,13 +1022,31 @@ fn account_shots(en: bool, cv: &mut Canvas, assets: &Assets, dir: &Path) {
     for c in "relais.exemple.org:9443".chars() {
         app.nav(crate::app::Nav::Char(c));
     }
-    app.accounts.flow.field_message = Some(crate::i18n::tr("Ce relais n'a pas de comptes KyberNow.", "This relay has no KyberNow accounts.").into());
+    app.activate(Target::AccountRelayGo);
+    shot(&mut app, cv, assets, None, dir, "43a-comptes-autre-relais-verification");
+    // La réponse du relais (textes du cœur, recopiés ici) : sans comptes.
+    let seq = app.accounts.flow.check_seq;
+    app.account_probed(
+        seq,
+        Ok(crate::accounts::RelayProbeUi {
+            accounts: false,
+            status: crate::i18n::tr("Relais joint · version 0.11.11 · sans comptes", "Relay reached · version 0.11.11 · no accounts").into(),
+            help: Some(crate::i18n::tr("Ce relais n'a pas de comptes KyberNow. Vos ordinateurs s'en servent par leur Station (Admin › Hors de chez vous).", "This relay has no KyberNow accounts. Your computers use it through their Station (Admin › Away from home).").into()),
+        }),
+    );
     shot(&mut app, cv, assets, None, dir, "43-comptes-autre-relais");
 
     let mut app = with_account(en);
     app.store.selected = Some(app.store.account_hosts[0].id.clone());
     app.go(Screen::Home);
     shot(&mut app, cv, assets, None, dir, "44-comptes-accueil");
+    // Le bouton du compte : son menu (une rubrique par compte).
+    app.activate(Target::AccountMenu);
+    shot(&mut app, cv, assets, None, dir, "44b-comptes-menu");
+    app.store.put_account(crate::model::KnAccount { relay: "relais.exemple.org:9443".into(), token: "jeton".into(), account: crate::model::KnUser { id: "acc_hugo".into(), name: "Hugo Bernard".into(), email: "hugo@exemple.org".into() }, ..Default::default() });
+    shot(&mut app, cv, assets, None, dir, "44c-comptes-menu-deux-comptes");
+    app.store.accounts.truncate(1);
+    app.go(Screen::Home);
     app.open_settings(true, Screen::Home);
     app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Accounts).unwrap_or(1);
     app.focus = Target::Setting(crate::app::Setting::AccountManage(0));
@@ -1801,6 +1819,34 @@ mod tests {
         for t in [Target::Key('.'), Target::Key(':'), Target::KeyErase, Target::KeyOk, Target::AccountRelayGo] {
             assert!(hits.iter().any(|(x, _)| *x == t), "{t:?}");
         }
+        let rect = |hits: &[(Target, crate::app::Rect)], t: Target| hits.iter().find(|(x, _)| *x == t).map(|(_, r)| *r).unwrap_or_else(|| panic!("{t:?}"));
+        // Vérifié, sans comptes : l'état et l'aide tiennent, en anglais aussi.
+        for c in "relais.exemple.org:9443".chars() {
+            app.nav(crate::app::Nav::Char(c));
+        }
+        app.activate(Target::AccountRelayGo);
+        let seq = app.accounts.flow.check_seq;
+        let help = "This relay has no KyberNow accounts. Your computers use it through their Station (Admin › Away from home).";
+        app.account_probed(seq, Ok(crate::accounts::RelayProbeUi { accounts: false, status: "Relay reached · version 0.11.11 · no accounts".into(), help: Some(help.into()) }));
+        let hits = ui::draw(&app, &mut cv, &assets);
+        fits(&hits, "autre relais vérifié");
+        let go = rect(&hits, Target::AccountRelayGo);
+        assert!(go.y + go.h < 1000.0, "« Continuer » au-dessus de l'aide du bas");
+        // Le menu du compte, avec deux comptes : sous le bouton, seules ses lignes se choisissent.
+        let mut app = with_account(false);
+        app.store.put_account(crate::model::KnAccount { relay: "relais.exemple.org:9443".into(), token: "t".into(), account: crate::model::KnUser { id: "acc_hugo".into(), name: "Hugo Bernard".into(), ..Default::default() }, ..Default::default() });
+        app.go(Screen::Home);
+        let hits = ui::draw(&app, &mut cv, &assets);
+        let button = rect(&hits, Target::AccountMenu);
+        assert!(button.x > 1000.0 && button.y < 100.0, "en haut à droite");
+        app.activate(Target::AccountMenu);
+        let hits = ui::draw(&app, &mut cv, &assets);
+        fits(&hits, "menu du compte");
+        assert_eq!(hits.len(), 6);
+        assert!(rect(&hits, Target::AccountMenuSwitch(0)).y > button.y + button.h);
+        app.hits = hits;
+        app.nav(crate::app::Nav::Down);
+        assert_eq!(app.focus, Target::AccountMenuManage(0));
         let mut app = with_account(false);
         app.open_settings(true, Screen::Home);
         app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Accounts).unwrap();

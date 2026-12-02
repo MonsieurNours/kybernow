@@ -1,5 +1,6 @@
 //! Accueil et compte KyberNow (docs/link-ui.md ; maquette « Téléviseur : le compte par code ») : les trois écrans de
-//! l'accueil à la télécommande, le bouton « Connecter un compte » du haut de l'accueil, la carte du compte de la
+//! l'accueil à la télécommande, le bouton du compte du haut de l'accueil (« Connecter un compte », ou le nom du compte
+//! et son menu), la carte du compte de la
 //! rangée et le bandeau après un appairage. Les règles sont dans `crate::welcome`.
 
 use super::canvas::{Align, Canvas, Font, Rgba, Text, H, W};
@@ -223,20 +224,77 @@ fn small(cv: &mut Canvas, f: &mut Frame, t: Target, x: f32, y: f32, label: &str,
 
 /// « Connecter un compte » en haut de l'accueil, son bord droit en `right` : à l'aplat Spectre, l'icône d'une
 /// personne ; rend sa largeur.
-pub fn account_button(cv: &mut Canvas, f: &mut Frame, right: f32, y: f32) -> f32 {
-    let s = wl::connect_account();
+pub fn account_button(app: &App, cv: &mut Canvas, f: &mut Frame, right: f32, y: f32) -> f32 {
+    // Avec un compte : son nom, sur un fond discret ; il ouvre le menu du compte.
+    let named = app.has_accounts();
+    let label = if named { crate::accounts::account_button_label(&app.store.accounts) } else { wl::connect_account().to_string() };
     let style = Text::new(Font::Semibold, 22.0, CORE);
-    let w = cv.text_width(style, s) + 26.0 + 30.0 + 12.0 + 28.0;
+    let w = cv.text_width(style, &label) + 26.0 + 30.0 + 12.0 + 28.0;
     let (x, h) = (right - w, 56.0);
-    let focused = f.hit(Target::AccountSignIn, Rect::new(x, y, w, h));
+    let focused = f.hit(app.account_top_target(), Rect::new(x, y, w, h));
     let fg = if focused { INK } else { CORE };
     if focused {
         cv.neon(x, y, w, h, 28.0, 0.8);
     }
-    cv.rrect(x, y, w, h, 28.0, if focused { CORE } else { FLAT });
+    cv.rrect(x, y, w, h, 28.0, if focused { CORE } else if named { PANEL } else { FLAT });
+    if named && !focused {
+        cv.rrect_stroke(x, y, w, h, 28.0, 1.5, BORDER);
+    }
     cv.icon(&Icon::Person, x + 26.0, y + 13.0, 30.0, 1.8, fg);
-    cv.text(x + 26.0 + 30.0 + 12.0, y + 36.0, style.color(fg), s);
+    cv.text(x + 26.0 + 30.0 + 12.0, y + 36.0, style.color(fg), &label);
     w
+}
+
+/// Le menu du bouton du compte (docs/link-ui.md, « Sans compte, ensuite »), sous le bouton, aligné à sa droite : une
+/// rubrique par compte (son nom, son relais), puis « Changer de compte », « Gérer le compte », « Se déconnecter ».
+/// Seules ses lignes se choisissent.
+pub fn account_menu(app: &App, cv: &mut Canvas, f: &mut Frame) {
+    let anchor = f.hits.iter().find(|(t, _)| *t == Target::AccountMenu).map(|(_, r)| *r).unwrap_or(Rect::new(W - 96.0, 64.0, 0.0, 56.0));
+    f.hits.clear();
+    cv.rect(0.0, 0.0, W, H, Rgba(2, 3, 4, 140));
+    let items = [tr("Changer de compte", "Switch account"), tr("Gérer le compte", "Manage account"), tr("Se déconnecter", "Sign out")];
+    let item = Text::new(Font::Regular, 26.0, FROST);
+    let name = Text::new(Font::Semibold, 28.0, FROST);
+    let small = Text::new(Font::Mono, 18.0, FROST_3);
+    let (row_h, head_h, pad) = (64.0, 84.0, 14.0);
+    let n = app.store.accounts.len().min(u8::MAX as usize);
+    let mut mw: f32 = 460.0;
+    for a in &app.store.accounts {
+        mw = mw.max(cv.text_width(name, &a.label()) + 64.0).max(cv.text_width(small, &a.relay_label()) + 64.0);
+    }
+    for s in items {
+        mw = mw.max(cv.text_width(item, s) + 80.0);
+    }
+    let mw = mw.min(760.0);
+    let mh = pad * 2.0 + n as f32 * (head_h + 3.0 * row_h) + n.saturating_sub(1) as f32 * (pad * 2.0 + 1.0);
+    let x = (anchor.x + anchor.w - mw).max(96.0);
+    let y = (anchor.y + anchor.h + 14.0).min((H - mh - 24.0).max(24.0));
+    cv.rrect(x, y, mw, mh, 24.0, PANEL_SOLID);
+    cv.rrect_stroke(x, y, mw, mh, 24.0, 1.0, BORDER);
+    let mut yy = y + pad;
+    for (i, a) in app.store.accounts.iter().enumerate().take(n) {
+        if i > 0 {
+            yy += pad;
+            cv.rect(x + pad, yy, mw - 2.0 * pad, 1.0, LINE);
+            yy += 1.0 + pad;
+        }
+        // La rubrique : le nom du compte, son relais.
+        cv.text_fit(x + 30.0, yy + 40.0, name, &a.label(), mw - 60.0);
+        cv.text_fit(x + 30.0, yy + 70.0, small, &a.relay_label(), mw - 60.0);
+        yy += head_h;
+        let targets = [Target::AccountMenuSwitch(i as u8), Target::AccountMenuManage(i as u8), Target::AccountMenuSignOut(i as u8)];
+        for (t, label) in targets.into_iter().zip(items) {
+            let r = Rect::new(x + pad, yy, mw - 2.0 * pad, row_h);
+            let focused = f.hit(t, r);
+            if focused {
+                cv.neon(r.x, r.y, r.w, r.h, 16.0, 0.8);
+                cv.rrect(r.x, r.y, r.w, r.h, 16.0, CORE);
+            }
+            let color = if focused { INK } else if matches!(t, Target::AccountMenuSignOut(_)) { DANGER } else { FROST };
+            cv.text_fit(r.x + 18.0, r.y + 42.0, item.color(color), label, r.w - 36.0);
+            yy += row_h;
+        }
+    }
 }
 
 /// La carte du compte, dans la rangée (`CARD_W` × 168), avec la lueur de « Sur le réseau ».

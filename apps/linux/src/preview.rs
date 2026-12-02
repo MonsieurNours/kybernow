@@ -1619,13 +1619,29 @@ fn account_shots(en: bool, layout: Layout, cv: &mut Canvas, dir: &Path, prefix: 
     for c in "relais.exemple.org:9443".chars() {
         app.nav(crate::app::Nav::Char(c));
     }
-    app.accounts.flow.field_message = Some(crate::i18n::tr("Ce relais n'a pas de comptes KyberNow.", "This relay has no KyberNow accounts.").into());
+    shot(&mut app, cv, None, dir, &name("63a-comptes-autre-relais-verification"));
+    // La réponse du relais (textes du cœur, recopiés ici) : sans comptes, puis avec.
+    app.accounts.flow.check_at = None;
+    app.accounts.flow.check = crate::accounts::RelayCheck::Reached(crate::accounts::RelayProbeUi {
+        accounts: false,
+        status: crate::i18n::tr("Relais joint · version 0.11.11 · sans comptes", "Relay reached · version 0.11.11 · no accounts").into(),
+        help: Some(crate::i18n::tr("Ce relais n'a pas de comptes KyberNow. Vos ordinateurs s'en servent par leur Station (Admin › Hors de chez vous).", "This relay has no KyberNow accounts. Your computers use it through their Station (Admin › Away from home).").into()),
+    });
     shot(&mut app, cv, None, dir, &name("63-comptes-autre-relais"));
+    app.accounts.flow.check = crate::accounts::RelayCheck::Reached(crate::accounts::RelayProbeUi { accounts: true, status: crate::i18n::tr("Relais joint · version 0.11.11 · comptes activés", "Relay reached · version 0.11.11 · accounts on").into(), help: None });
+    shot(&mut app, cv, None, dir, &name("63b-comptes-autre-relais-comptes"));
 
     let mut app = with_account(en, layout);
     app.store.selected = Some(app.store.account_hosts[0].id.clone());
     app.go(Screen::Home);
     shot(&mut app, cv, None, dir, &name("64-comptes-accueil"));
+    // Le bouton du compte : son menu (une rubrique par compte).
+    app.activate(Target::AccountTop);
+    shot(&mut app, cv, None, dir, &name("64b-comptes-menu"));
+    app.store.put_account(crate::model::KnAccount { relay: "relais.exemple.org:9443".into(), token: "jeton".into(), account: crate::model::KnUser { id: "acc_hugo".into(), name: "Hugo Bernard".into(), email: "hugo@exemple.org".into() }, ..Default::default() });
+    shot(&mut app, cv, None, dir, &name("64c-comptes-menu-deux-comptes"));
+    app.store.accounts.truncate(1);
+    app.go(Screen::Home);
     app.open_settings(true, Screen::Home);
     app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Accounts).unwrap_or(1);
     app.focus = Target::Setting(Setting::AccountManage(0));
@@ -2446,6 +2462,56 @@ mod tests {
             app.activate(Target::Key('a'));
             app.activate(Target::Key('.'));
             assert_eq!(app.accounts.flow.field, "a.");
+        }
+    }
+
+    /// Le bouton du compte avec un compte : son nom, et son menu (deux comptes) qui tient dans chaque fenêtre, sous le
+    /// bouton ; « Un autre relais » avec l'état le plus long (sans comptes, avec l'aide) tient aussi.
+    #[test]
+    fn account_menu_and_relay_check_fit() {
+        for en in [false, true] {
+            for (layout, w, h) in sizes() {
+                crate::i18n::force_english(en);
+                let mut app = with_account(en, layout);
+                app.store.put_account(crate::model::KnAccount { relay: "relais.exemple.org:9443".into(), token: "t".into(), account: crate::model::KnUser { id: "acc_hugo".into(), name: "Hugo Bernard".into(), email: "hugo@exemple.org".into() }, ..Default::default() });
+                let mut cv = Canvas::new();
+                cv.resize(w as u32, h as u32, 1.0);
+                app.go(Screen::Home);
+                let hits = ui::draw(&app, &mut cv);
+                let top = hits.iter().find(|(t, _)| *t == Target::AccountTop).expect("bouton du compte").1;
+                app.hits = hits;
+                app.activate(Target::AccountTop);
+                let hits = ui::draw(&app, &mut cv);
+                let what = format!("menu du compte {layout:?} {w}×{h} {en}");
+                fits(&hits, w, h, &what);
+                for i in 0..2u8 {
+                    for t in [Target::AccountMenuSwitch(i), Target::AccountMenuManage(i), Target::AccountMenuSignOut(i)] {
+                        let r = hits.iter().find(|(x, _)| *x == t).unwrap_or_else(|| panic!("{what} : {t:?}")).1;
+                        assert!(r.y >= top.y + top.h || h < 700.0, "{what} : sous le bouton");
+                    }
+                }
+                assert!(!hits.iter().any(|(t, _)| *t == Target::Connect), "{what} : seules ses lignes se choisissent");
+                app.hits = hits;
+                app.nav(Nav::Down);
+                assert_eq!(app.focus, Target::AccountMenuManage(0), "{what}");
+                // « Un autre relais », sans comptes : l'état et l'aide.
+                let mut app = empty(en, layout);
+                app.go(Screen::Home);
+                app.activate(Target::AccountSignIn);
+                app.activate(Target::AccountOtherRelay);
+                for c in "relais.exemple.org:9443".chars() {
+                    app.nav(Nav::Char(c));
+                }
+                app.accounts.flow.check_at = None;
+                app.accounts.flow.check = crate::accounts::RelayCheck::Reached(crate::accounts::RelayProbeUi {
+                    accounts: false,
+                    status: "Relay reached · version 0.11.11 · no accounts".into(),
+                    help: Some("Ce relais n'a pas de comptes KyberNow. Vos ordinateurs s'en servent par leur Station (Admin › Hors de chez vous).".into()),
+                });
+                let hits = ui::draw(&app, &mut cv);
+                fits(&hits, w, h, &format!("autre relais vérifié {layout:?} {w}×{h} {en}"));
+                assert!(hits.iter().any(|(t, _)| *t == Target::AccountRelayGo));
+            }
         }
     }
 

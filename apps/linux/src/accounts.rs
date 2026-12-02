@@ -12,6 +12,13 @@
 //!   Link OS n'en a pas.
 //! - **Plusieurs relais** : « Ajouter un compte » demande d'abord le relais (`share.kybernow.app` proposé, « Un autre
 //!   relais… ») ; l'écran du code le montre (« Relais : {relais} ») et propose d'en changer.
+//! - **« Un autre relais… » vérifié** (docs/relais-prive-et-sso.md, 1) : 450 ms après la dernière touche, le pilote
+//!   joint le relais (`account::probe`, sur un fil) ; sous le champ « Vérification… », puis l'état du cœur. « Continuer »
+//!   n'est actif que pour un relais qui a des comptes : au salon, le code ne s'affiche donc qu'après la vérification.
+//! - **Bouton du compte** (docs/link-ui.md, « Sans compte, ensuite ») : avec un compte, il reste en haut de l'accueil,
+//!   montre son nom et ouvre un menu (une rubrique par compte) : « Changer de compte » (déconnecté sans confirmation,
+//!   puis la connexion sur le même relais : `account::sign_in_switching` au bureau, le code au salon), « Gérer le
+//!   compte », « Se déconnecter » (confirmé).
 //! - **Accueil** : sans ordinateur, « Retrouvez vos ordinateurs » et « Connecter un compte » ; avec des
 //!   comptes, leurs ordinateurs sont des ordinateurs de l'accueil comme les autres (`Store::account_hosts`), avec une
 //!   pastille d'origine (`AccountsUi::origins`, calculée par le pilote avec `account::merge` et `origin`).
@@ -20,6 +27,7 @@
 //!   crée ni ne supprime de compte.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use crate::app::{Action, App, ButtonStyle, Confirm, Nav, Row, RowKind, Screen, Setting, Target};
 use crate::i18n::{english, tr};
@@ -39,6 +47,39 @@ pub enum AccountStep {
     Browser,
     /// « Gérer le compte » au salon : le QR code de la page du compte (clé du compte).
     Manage(String),
+}
+
+/// La vérification d'un relais tapé (« Un autre relais… », `account::probe` du cœur, textes du cœur).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum RelayCheck {
+    /// Champ vide : rien sous le champ.
+    #[default]
+    None,
+    /// « Vérification… » : de la frappe jusqu'à la réponse du relais.
+    Checking,
+    /// Le relais a répondu : « Relais joint · version {version} · comptes activés » (ou « · sans comptes », avec l'aide).
+    Reached(RelayProbeUi),
+    /// « Le relais ne répond pas. », « Ce n'est pas un relais KyberNow. », « Adresse du relais illisible. ».
+    Failed(String),
+}
+
+/// Ce qu'un relais dit de lui (`account::RelayProbe` du cœur, avec ses textes : l'interface se compile sans lui).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RelayProbeUi {
+    /// Les comptes KyberNow : « Continuer » est actif.
+    pub accounts: bool,
+    /// `RelayProbe::status`.
+    pub status: String,
+    /// `RelayProbe::help` : seulement sans comptes.
+    pub help: Option<String>,
+}
+
+/// Le délai après la dernière touche avant de joindre le relais (comme l'installateur de la Station).
+pub const RELAY_CHECK_DELAY: Duration = Duration::from_millis(450);
+
+/// « Vérification… » (`account::probe_checking_text` du cœur, recopié : l'interface se compile sans lui).
+pub fn checking_text() -> &'static str {
+    tr("Vérification…", "Checking…")
 }
 
 /// Un code de téléviseur à afficher (`account::TvCode` du cœur, sans le jeton de la demande).
@@ -92,6 +133,13 @@ pub struct AccountFlow {
     pub field_message: Option<String>,
     /// Le relais vient du champ : un refus y ramène.
     pub typed: bool,
+    /// « Un autre relais » : ce que dit le relais tapé ; `check_at` : quand le joindre (450 ms après la dernière
+    /// touche) ; `check_seq` : le numéro de la vérification en cours (une réponse plus ancienne est écartée).
+    pub check: RelayCheck,
+    pub check_at: Option<Instant>,
+    pub check_seq: u32,
+    /// « Changer de compte » : la page du relais ne reprend pas la personne déjà connectée (`sign_in_switching`).
+    pub switching: bool,
     /// Le numéro de la demande en cours : une réponse plus ancienne est écartée.
     pub attempt: u32,
     /// L'écran d'où l'on vient (l'accueil, les réglages de l'app ou de l'appareil).
@@ -108,6 +156,8 @@ pub struct AccountsUi {
     /// Réglages synchronisés : ce qui a été lu, appliqué ou envoyé pour chaque ordinateur de l'accueil, la base des
     /// comparaisons qui disent quoi envoyer (`crate::synced`).
     pub sync_base: HashMap<String, crate::synced::Tracked>,
+    /// Le menu du bouton du compte est ouvert (accueil, avec un compte).
+    pub menu: bool,
 }
 
 /// « Connecté à {compte}. »
@@ -145,6 +195,16 @@ pub fn sign_in_help(by_code: bool) -> &'static str {
             "The relay's page opens: password, passkey or two-factor authentication happen there, never in the app. No account yet: “Create an account” on that page.",
         )
     }
+}
+
+/// Le libellé du bouton du compte avec un compte : son nom (le premier ; « +{n} » pour les autres), raccourci.
+pub fn account_button_label(accounts: &[KnAccount]) -> String {
+    let Some(first) = accounts.first() else { return String::new() };
+    let mut name = first.label();
+    if name.chars().count() > 24 {
+        name = format!("{}…", name.chars().take(23).collect::<String>().trim_end());
+    }
+    if accounts.len() > 1 { format!("{name} +{}", accounts.len() - 1) } else { name }
 }
 
 /// Le plus long relais qu'on tape.
@@ -215,7 +275,13 @@ impl App {
         if !self.welcome_code() {
             self.go(Screen::Account);
         }
-        if by_code { vec![Action::AccountCode { attempt, relay }] } else { vec![Action::AccountBrowser { attempt, relay }] }
+        if by_code {
+            vec![Action::AccountCode { attempt, relay }]
+        } else if self.accounts.flow.switching {
+            vec![Action::AccountSwitch { attempt, relay }]
+        } else {
+            vec![Action::AccountBrowser { attempt, relay }]
+        }
     }
 
     /// La réponse à la demande d'un code (et chaque nouveau code, quand le précédent est échu) ; un refus du relais.
@@ -438,7 +504,7 @@ impl App {
             }
             Nav::Erase => {
                 self.accounts.flow.field.pop();
-                self.accounts.flow.field_message = None;
+                self.relay_edited();
                 Some(Vec::new())
             }
             Nav::Ok if self.focus == Target::AccountRelayField => Some(self.relay_go()),
@@ -452,14 +518,65 @@ impl App {
         let f = &mut self.accounts.flow;
         if (c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '[' | ']' | '#' | '_')) && f.field.chars().count() < RELAY_MAX {
             f.field.push(c);
-            f.field_message = None;
+            self.relay_edited();
         }
     }
 
-    /// « Continuer » (inactif tant que le champ est vide) : la connexion part vers ce relais ; un refus ramène au champ.
+    /// Le champ « Relais » a changé : la vérification repart, 450 ms après la dernière touche (une réponse en route est
+    /// écartée) ; vide, rien sous le champ.
+    fn relay_edited(&mut self) {
+        let f = &mut self.accounts.flow;
+        f.field_message = None;
+        f.check_seq += 1;
+        if f.field.trim().is_empty() {
+            f.check = RelayCheck::None;
+            f.check_at = None;
+        } else {
+            f.check = RelayCheck::Checking;
+            f.check_at = Some(Instant::now() + RELAY_CHECK_DELAY);
+        }
+    }
+
+    /// À chaque tour de la boucle : le délai après la dernière touche est passé, le relais tapé est joint
+    /// (`account::probe`, par le pilote).
+    pub fn poll_relay_check(&mut self) -> Vec<Action> {
+        if !self.typing_relay() {
+            return Vec::new();
+        }
+        let f = &mut self.accounts.flow;
+        match f.check_at {
+            Some(at) if Instant::now() >= at => {
+                f.check_at = None;
+                vec![Action::AccountProbe { seq: f.check_seq, relay: f.field.trim().to_string() }]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// La réponse du relais tapé (`Err` : le texte du refus, du cœur) ; une réponse d'avant la dernière touche est
+    /// écartée.
+    pub fn account_probed(&mut self, seq: u32, r: Result<RelayProbeUi, String>) {
+        let f = &mut self.accounts.flow;
+        if seq != f.check_seq || f.check_at.is_some() || f.step != AccountStep::OtherRelay {
+            return;
+        }
+        f.check = match r {
+            Ok(p) => RelayCheck::Reached(p),
+            Err(m) => RelayCheck::Failed(m),
+        };
+    }
+
+    /// « Continuer » est actif : le relais tapé a répondu, et il a des comptes.
+    pub fn relay_ready(&self) -> bool {
+        let f = &self.accounts.flow;
+        f.check_at.is_none() && matches!(&f.check, RelayCheck::Reached(p) if p.accounts)
+    }
+
+    /// « Continuer » (inactif tant que le relais tapé n'est pas vérifié, avec des comptes) : la connexion part vers ce
+    /// relais ; un refus ramène au champ.
     fn relay_go(&mut self) -> Vec<Action> {
         let relay = self.accounts.flow.field.trim().to_string();
-        if relay.is_empty() {
+        if relay.is_empty() || !self.relay_ready() {
             return Vec::new();
         }
         self.account_start(relay, true)
@@ -474,6 +591,9 @@ impl App {
         f.busy = false;
         f.field.clear();
         f.field_message = None;
+        f.check = RelayCheck::None;
+        f.check_at = None;
+        f.check_seq += 1;
         self.go(Screen::Account);
         let mut acts = vec![Action::TextInput];
         if waiting {
@@ -506,10 +626,80 @@ impl App {
             }
             Target::KeyErase if self.typing_relay() => {
                 self.accounts.flow.field.pop();
+                self.relay_edited();
                 Vec::new()
+            }
+            // Le menu du bouton du compte (accueil).
+            Target::AccountMenuSwitch(i) => {
+                self.accounts.menu = false;
+                self.account_switch(i as usize)
+            }
+            Target::AccountMenuManage(i) => {
+                self.accounts.menu = false;
+                self.focus = Target::AccountTop;
+                self.account_choose(Setting::AccountManage(i)).unwrap_or_default()
+            }
+            Target::AccountMenuSignOut(i) => {
+                self.accounts.menu = false;
+                self.account_choose(Setting::AccountSignOut(i)).unwrap_or_default()
             }
             _ => return None,
         })
+    }
+
+    /// Le menu du bouton du compte se voit : l'accueil, avec un compte, sans autre fenêtre par-dessus.
+    pub fn account_menu_open(&self) -> bool {
+        self.accounts.menu && self.screen == Screen::Home && self.has_accounts() && self.confirm.is_none()
+    }
+
+    /// Le bouton du compte en haut de l'accueil : sans compte, la connexion ; avec un compte, son menu.
+    pub fn account_top(&mut self) -> Vec<Action> {
+        if !self.has_accounts() {
+            self.accounts.flow.back_to = None;
+            return self.account_sign_in(Screen::Home);
+        }
+        self.accounts.menu = true;
+        self.focus = Target::AccountMenuSwitch(0);
+        Vec::new()
+    }
+
+    /// Le menu du compte ferme : le focus revient au bouton.
+    pub fn account_menu_close(&mut self) {
+        self.accounts.menu = false;
+        self.focus = Target::AccountTop;
+    }
+
+    /// La manette et le clavier pendant le menu du compte (`None` : il n'est pas ouvert) : ses lignes, B le ferme.
+    pub fn account_menu_nav(&mut self, n: Nav) -> Option<Vec<Action>> {
+        if !self.account_menu_open() {
+            return None;
+        }
+        Some(match n {
+            Nav::Ok => {
+                let t = self.focus;
+                self.activate(t)
+            }
+            Nav::Back => {
+                self.account_menu_close();
+                Vec::new()
+            }
+            Nav::Up | Nav::Down | Nav::Left | Nav::Right => {
+                self.move_focus(n);
+                Vec::new()
+            }
+            _ => Vec::new(),
+        })
+    }
+
+    /// « Changer de compte » : déconnecté sans confirmation (l'action dit déjà ce qu'elle fait), puis tout de suite la
+    /// connexion sur le même relais : la page du relais qui ne reprend pas la personne d'avant (`sign_in_switching`),
+    /// ou le code au salon.
+    pub fn account_switch(&mut self, i: usize) -> Vec<Action> {
+        let Some(a) = self.store.accounts.get(i).cloned() else { return Vec::new() };
+        let mut acts = self.account_sign_out(&a.key());
+        self.accounts.flow = AccountFlow { attempt: self.accounts.flow.attempt + 1, back_to: Some(Screen::Home), switching: true, ..AccountFlow::default() };
+        acts.extend(self.account_start(a.relay.clone(), false));
+        acts
     }
 
     /// Réglages › Comptes : « Gérer le compte », « Se déconnecter », « Ajouter un compte » (`None` : un autre réglage).
@@ -555,7 +745,12 @@ impl App {
     pub fn account_sign_out(&mut self, key: &str) -> Vec<Action> {
         let Some(a) = self.store.account(key).cloned() else { return Vec::new() };
         self.forget_account(key);
-        self.focus = Target::Setting(if self.store.accounts.is_empty() { Setting::AccountAdd } else { Setting::AccountSignOut(0) });
+        // Depuis le menu du compte (accueil) : le focus revient au bouton du compte.
+        self.focus = if self.screen == Screen::Home {
+            Target::AccountTop
+        } else {
+            Target::Setting(if self.store.accounts.is_empty() { Setting::AccountAdd } else { Setting::AccountSignOut(0) })
+        };
         vec![Action::AccountSignOut(a), Action::Save, Action::AccountsSync]
     }
 
@@ -678,7 +873,29 @@ mod tests {
             app.nav(Nav::Char(c));
         }
         assert_eq!(app.accounts.flow.field, "relais.exemple.org:9443");
+        // Vérifié pendant la frappe : « Vérification… », « Continuer » inactif ; 450 ms après la dernière touche, le
+        // relais est joint.
+        assert_eq!(app.accounts.flow.check, RelayCheck::Checking);
         app.focus = Target::AccountRelayField;
+        assert!(app.nav(Nav::Ok).is_empty(), "pas encore vérifié");
+        assert!(app.poll_relay_check().is_empty(), "le délai court encore");
+        app.accounts.flow.check_at = Some(Instant::now());
+        let acts = app.poll_relay_check();
+        let seq = app.accounts.flow.check_seq;
+        assert_eq!(acts, vec![Action::AccountProbe { seq, relay: "relais.exemple.org:9443".into() }]);
+        assert!(app.poll_relay_check().is_empty(), "une fois");
+        // Une réponse d'avant la dernière touche est écartée.
+        app.account_probed(seq - 1, Err("Le relais ne répond pas.".into()));
+        assert_eq!(app.accounts.flow.check, RelayCheck::Checking);
+        // Sans comptes : l'état et l'aide du cœur, « Continuer » inactif.
+        let none = RelayProbeUi { accounts: false, status: "Relais joint · version 0.11.11 · sans comptes".into(), help: Some("Ce relais n'a pas de comptes KyberNow.".into()) };
+        app.account_probed(seq, Ok(none));
+        assert!(!app.relay_ready());
+        assert!(app.nav(Nav::Ok).is_empty());
+        // Avec des comptes : « Continuer », et le code (au salon, il ne s'affiche qu'après la vérification).
+        let ok = RelayProbeUi { accounts: true, status: "Relais joint · version 0.11.11 · comptes activés".into(), help: None };
+        app.account_probed(seq, Ok(ok));
+        assert!(app.relay_ready());
         let acts = app.nav(Nav::Ok);
         let attempt = app.accounts.flow.attempt;
         assert_eq!(acts, vec![Action::AccountCode { attempt, relay: "relais.exemple.org:9443".into() }]);
@@ -692,6 +909,100 @@ mod tests {
         // Retour encore : l'accueil, l'attente abandonnée.
         assert_eq!(app.back(), vec![Action::AccountCancel]);
         assert_eq!(app.screen, Screen::Home);
+    }
+
+    #[test]
+    fn typing_restarts_the_check() {
+        let mut app = tv();
+        app.go(Screen::Home);
+        app.activate(Target::AccountSignIn);
+        app.activate(Target::AccountOtherRelay);
+        assert_eq!(app.accounts.flow.check, RelayCheck::None);
+        app.nav(Nav::Char('a'));
+        let seq = app.accounts.flow.check_seq;
+        app.accounts.flow.check_at = Some(Instant::now());
+        app.poll_relay_check();
+        // Une touche de plus pendant la vérification : la réponse en route est écartée, la vérification repart.
+        app.nav(Nav::Char('b'));
+        app.account_probed(seq, Ok(RelayProbeUi { accounts: true, status: String::new(), help: None }));
+        assert!(!app.relay_ready() && app.accounts.flow.check == RelayCheck::Checking);
+        // Effacé jusqu'au bout : rien sous le champ.
+        app.nav(Nav::Erase);
+        app.activate(Target::KeyErase);
+        assert_eq!((app.accounts.flow.check.clone(), app.accounts.flow.check_at), (RelayCheck::None, None));
+        // Un refus du relais : son texte.
+        app.nav(Nav::Char('x'));
+        app.accounts.flow.check_at = Some(Instant::now());
+        app.poll_relay_check();
+        let seq = app.accounts.flow.check_seq;
+        app.account_probed(seq, Err("Ce n'est pas un relais KyberNow.".into()));
+        assert_eq!(app.accounts.flow.check, RelayCheck::Failed("Ce n'est pas un relais KyberNow.".into()));
+        assert!(!app.relay_ready());
+    }
+
+    #[test]
+    fn the_account_button_menu() {
+        crate::i18n::force_english(false);
+        let mut app = App::new(Store::default(), Layout::Desktop);
+        app.go(Screen::Home);
+        assert!(app.account_button_visible());
+        // Sans compte : la connexion.
+        assert!(matches!(&app.activate(Target::AccountTop)[..], [Action::AccountBrowser { .. }]));
+        app.back();
+        app.go(Screen::Home);
+        app.store.put_account(lea());
+        assert!(app.account_button_visible(), "avec un compte, il reste");
+        assert_eq!(account_button_label(&app.store.accounts), "Léa Martin");
+        // Avec un compte : le menu ; B le ferme.
+        assert!(app.activate(Target::AccountTop).is_empty());
+        assert!(app.account_menu_open());
+        assert_eq!(app.focus, Target::AccountMenuSwitch(0));
+        app.nav(Nav::Back);
+        assert!(!app.account_menu_open());
+        assert_eq!(app.focus, Target::AccountTop);
+        // « Gérer le compte » au bureau : la page du compte dans le navigateur.
+        app.activate(Target::AccountTop);
+        assert_eq!(app.activate(Target::AccountMenuManage(0)), vec![Action::OpenUrl("https://share.kybernow.app/compte".into())]);
+        assert!(!app.account_menu_open());
+        // « Se déconnecter » : la confirmation de toujours, sur l'accueil ; annulée, le focus revient au bouton.
+        app.activate(Target::AccountTop);
+        app.activate(Target::AccountMenuSignOut(0));
+        assert_eq!(app.confirm, Some(Confirm::SignOut { account: lea().key(), name: "Léa Martin".into() }));
+        app.activate(Target::ConfirmNo);
+        assert_eq!((app.screen, app.focus), (Screen::Home, Target::AccountTop));
+        // « Changer de compte » : déconnecté sans confirmation, puis la page du relais qui ne reprend pas la personne
+        // d'avant, sur le même relais.
+        app.activate(Target::AccountTop);
+        let acts = app.activate(Target::AccountMenuSwitch(0));
+        let attempt = app.accounts.flow.attempt;
+        assert!(app.confirm.is_none() && app.store.accounts.is_empty());
+        assert!(matches!(&acts[..], [Action::AccountSignOut(a), Action::Save, Action::AccountsSync, Action::AccountSwitch { attempt: n, relay }] if a.token == "secret" && *n == attempt && relay == "share.kybernow.app"));
+        assert_eq!((app.screen, app.accounts.flow.step.clone()), (Screen::Account, AccountStep::Browser));
+        // Plusieurs comptes : le premier nommé, « +1 ».
+        let hugo = KnAccount { relay: "relais.exemple.org:9443".into(), account: KnUser { id: "acc_2".into(), email: "hugo@exemple.org".into(), ..Default::default() }, ..Default::default() };
+        assert_eq!(account_button_label(&[lea(), hugo]), "Léa Martin +1");
+    }
+
+    #[test]
+    fn switching_account_by_code() {
+        let mut app = tv();
+        let other = KnAccount { relay: "relais.exemple.org:9443".into(), token: "t2".into(), account: KnUser { id: "acc_2".into(), name: "Hugo".into(), ..Default::default() }, ..Default::default() };
+        app.store.put_account(lea());
+        app.store.put_account(other);
+        app.go(Screen::Home);
+        app.activate(Target::AccountTop);
+        // Au salon, « Gérer le compte » : le QR code de la page du compte, puis l'accueil.
+        app.activate(Target::AccountMenuManage(1));
+        assert_eq!(app.managed_account().map(|a| a.console()), Some("https://relais.exemple.org:9443/compte".into()));
+        app.back();
+        assert_eq!(app.screen, Screen::Home);
+        // « Changer de compte » du second : le code, sur son relais.
+        app.activate(Target::AccountTop);
+        let acts = app.activate(Target::AccountMenuSwitch(1));
+        let attempt = app.accounts.flow.attempt;
+        assert!(matches!(&acts[..], [Action::AccountSignOut(a), Action::Save, Action::AccountsSync, Action::AccountCode { attempt: n, relay }] if a.token == "t2" && *n == attempt && relay == "relais.exemple.org:9443"));
+        assert_eq!(app.store.accounts.len(), 1);
+        assert_eq!((app.screen, app.accounts.flow.step.clone()), (Screen::Account, AccountStep::Code));
     }
 
     #[test]

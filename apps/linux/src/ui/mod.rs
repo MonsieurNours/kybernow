@@ -145,6 +145,10 @@ pub fn draw_view(app: &App, cv: &mut Canvas, view: View) -> Vec<(Target, Rect)> 
     if view.main && !background && app.station_notice.is_some() && app.screen == Screen::Home && app.confirm.is_none() {
         offer::notice(app, cv, &mut f);
     }
+    // Le menu du bouton du compte, par-dessus l'accueil (docs/link-ui.md, « Sans compte, ensuite »).
+    if view.main && !background && app.account_menu_open() {
+        welcome::account_menu(app, cv, &mut f);
+    }
     // « Hors de chez vous ? », par-dessus l'accueil (docs/link-ui.md, « Accueil et compte KyberNow »).
     if view.main && !background && app.welcome.away.is_some() && app.screen == Screen::Home {
         welcome::away(app, cv, &mut f);

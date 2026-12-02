@@ -1182,6 +1182,8 @@ pub fn run(args: &[String]) {
             actions.extend(app.poll_link());
             dirty |= app.pending_link.is_none();
         }
+        // « Un autre relais… » : 450 ms après la dernière touche, le relais tapé est joint (`account::probe`).
+        actions.extend(app.poll_relay_check());
         // Le test du profil Auto demandé en session : il s'ouvre quand l'app revient à l'accueil, sans session.
         if app.autotest_pending.is_some() {
             actions.extend(app.poll_autotest());
@@ -4035,7 +4037,9 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         Action::AccountCode { attempt, relay } => accounts::sign_in_by_code(attempt, relay, app.device_name.clone(), tx.clone()),
         Action::AccountCancel => accounts::cancel(),
-        Action::AccountBrowser { attempt, relay } => accounts::sign_in_by_browser(attempt, relay, app.device_name.clone(), tx.clone()),
+        Action::AccountBrowser { attempt, relay } => accounts::sign_in_by_browser(attempt, relay, app.device_name.clone(), false, tx.clone()),
+        Action::AccountSwitch { attempt, relay } => accounts::sign_in_by_browser(attempt, relay, app.device_name.clone(), true, tx.clone()),
+        Action::AccountProbe { seq, relay } => accounts::probe(seq, relay, tx.clone()),
         Action::AccountCallback(url) => accounts::callback(url, tx.clone()),
         Action::AccountSignOut(a) => accounts::sign_out(a),
         Action::AccountsRefresh => accounts::refresh(app, tx),

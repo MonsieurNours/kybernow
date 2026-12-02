@@ -6,7 +6,9 @@
 //!   des prêts) ; le JSON est celui d'`account::Account`, recopié par serde (`to_core`, `from_core`).
 //! - **Connexion** : par un code (`tv_code`, puis `tv_wait` sur un fil, avec un `AtomicBool` pour « Retour » ; un code
 //!   échu est remplacé de lui-même) ; sur le bureau, par la page du relais (`sign_in` dans le navigateur, le retour
-//!   `kybernow://compte` par les liens, `finish_sign_in`).
+//!   `kybernow://compte` par les liens, `finish_sign_in`) ; « Changer de compte » : `sign_in_switching`, la même page
+//!   qui ne reprend pas la personne déjà connectée dans le navigateur.
+//! - **« Un autre relais… »** : le relais tapé est joint sur un fil (`probe`, 8 s au plus), ses textes du cœur.
 //! - **Accueil** : `refresh` redemande les ordinateurs de chaque compte (au lancement, après une connexion, toutes les
 //!   5 minutes) ; `sync` refait l'accueil (`merge` avec les appairés, pastilles `origin` / `origin_paired`) et le
 //!   registre des ordinateurs des comptes (`console`, `access`), par lequel passent les sondes, la Station, le partage,
@@ -27,7 +29,7 @@ use kybernow_core::console::Console;
 use kybernow_core::relay::RelayRoute;
 
 use super::Event;
-use crate::accounts::{SignInFail, TvCodeUi};
+use crate::accounts::{RelayProbeUi, SignInFail, TvCodeUi};
 use crate::app::App;
 use crate::model::{Host, KnAccount, KnComputer, Profile};
 use crate::synced::{SyncKeys, SyncMemory};
@@ -40,6 +42,8 @@ pub enum AccountEvent {
     SignedIn { attempt: u32, result: Result<KnAccount, SignInFail> },
     /// Bureau : la page du relais n'a pas pu s'ouvrir.
     BrowserFailed { attempt: u32, message: String },
+    /// « Un autre relais… » : ce que dit le relais tapé (`account::probe`), ou le texte du refus.
+    Probe { seq: u32, result: Result<RelayProbeUi, String> },
     /// Les ordinateurs d'un compte (empreintes d'Admin déjà gardées), ou la session de l'appareil fermée.
     Computers { key: String, result: Result<Vec<KnComputer>, AccountError> },
     /// Réglages synchronisés d'un compte : les envois faits, puis la lecture (`None` : pas lue) ; `connect` : la
@@ -148,9 +152,10 @@ pub fn sign_in_by_code(attempt: u32, relay: String, device_name: String, tx: Sen
 /// Bureau : la connexion par la page du relais en cours (son `etat`), gardée pour le retour `kybernow://compte`.
 static SIGN_IN: Mutex<Option<(u32, account::SignIn)>> = Mutex::new(None);
 
-/// Bureau : la page de connexion du relais s'ouvre dans le navigateur (`xdg-open`, le portail sous Flatpak).
-pub fn sign_in_by_browser(attempt: u32, relay: String, device_name: String, tx: Sender<Event>) {
-    let s = match account::sign_in(&relay, &device_name) {
+/// Bureau : la page de connexion du relais s'ouvre dans le navigateur (`xdg-open`, le portail sous Flatpak) ;
+/// `switching` (« Changer de compte ») : elle ne reprend pas la personne déjà connectée (`sign_in_switching`).
+pub fn sign_in_by_browser(attempt: u32, relay: String, device_name: String, switching: bool, tx: Sender<Event>) {
+    let s = match if switching { account::sign_in_switching(&relay, &device_name) } else { account::sign_in(&relay, &device_name) } {
         Ok(s) => s,
         Err(e) => {
             let _ = tx.send(Event::Account(AccountEvent::BrowserFailed { attempt, message: e.text(lang()) }));
@@ -186,6 +191,26 @@ pub fn callback(url: String, tx: Sender<Event>) {
                 Err(e) => Err(SignInFail::Message(e.text(lang()))),
             };
             let _ = tx.send(Event::Account(AccountEvent::SignedIn { attempt, result }));
+        })
+        .ok();
+}
+
+/// « Un autre relais… » : le relais tapé est joint (`account::probe`, bloquant, 8 s au plus), sur un fil ; la réponse
+/// porte les textes du cœur (« Relais joint · version {version} · comptes activés », l'aide d'un relais sans comptes,
+/// ou le refus).
+pub fn probe(seq: u32, relay: String, tx: Sender<Event>) {
+    std::thread::Builder::new()
+        .name("account-probe".into())
+        .spawn(move || {
+            let l = lang();
+            let result = match account::probe(&relay) {
+                Ok(p) => Ok(RelayProbeUi { accounts: p.accounts, status: p.status(l), help: p.help(l) }),
+                Err(e) => {
+                    log::info!("comptes : relais tapé non vérifié ({})", e.kind());
+                    Err(e.text(l))
+                }
+            };
+            let _ = tx.send(Event::Account(AccountEvent::Probe { seq, result }));
         })
         .ok();
 }
@@ -533,6 +558,10 @@ pub fn handle(e: AccountEvent, app: &mut App, actions: &mut Vec<crate::app::Acti
         }
         AccountEvent::BrowserFailed { attempt, message } => {
             app.account_browser_failed(attempt, message);
+            false
+        }
+        AccountEvent::Probe { seq, result } => {
+            app.account_probed(seq, result);
             false
         }
         AccountEvent::SignedIn { attempt, result } => {

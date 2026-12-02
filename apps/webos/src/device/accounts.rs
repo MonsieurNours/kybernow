@@ -5,7 +5,8 @@
 //!   ouvert aux apps natives, c'est là que sont déjà les mots de passe des ordinateurs et des prêts) ; le JSON est
 //!   celui d'`account::Account`, recopié par serde (`to_core`, `from_core`).
 //! - **Connexion** : par un code (`tv_code`, puis `tv_wait` sur un fil, avec un `AtomicBool` pour « Retour » ; un code
-//!   échu est remplacé de lui-même).
+//!   échu est remplacé de lui-même) ; « Un autre relais… » : le relais tapé est d'abord joint sur un fil (`probe`, 8 s
+//!   au plus), ses textes du cœur.
 //! - **Accueil** : `refresh` redemande les ordinateurs de chaque compte (au lancement, après une connexion, toutes les
 //!   5 minutes) ; `sync` refait l'accueil (`merge` avec les appairés, pastilles `origin` / `origin_paired`) et le
 //!   registre des ordinateurs des comptes (`console`, `access`), par lequel passent les sondes, la Station, le partage,
@@ -21,7 +22,7 @@ use kybernow_core::console::Console;
 use kybernow_core::relay::RelayRoute;
 
 use super::Event;
-use crate::accounts::{SignInFail, TvCodeUi};
+use crate::accounts::{RelayProbeUi, SignInFail, TvCodeUi};
 use crate::app::App;
 use crate::model::{Host, KnAccount, KnComputer};
 
@@ -31,6 +32,8 @@ pub enum AccountEvent {
     Code { attempt: u32, result: Result<TvCodeUi, String> },
     /// La connexion a abouti, ou non.
     SignedIn { attempt: u32, result: Result<KnAccount, SignInFail> },
+    /// « Un autre relais… » : ce que dit le relais tapé (`account::probe`), ou le texte du refus.
+    Probe { seq: u32, result: Result<RelayProbeUi, String> },
     /// Les ordinateurs d'un compte (empreintes d'Admin déjà gardées), ou la session de l'appareil fermée.
     Computers { key: String, result: Result<Vec<KnComputer>, AccountError> },
 }
@@ -112,6 +115,25 @@ pub fn sign_in_by_code(attempt: u32, relay: String, device_name: String, tx: Sen
                     Err(e) => return send(AccountEvent::SignedIn { attempt, result: Err(SignInFail::Message(e.text(lang()))) }),
                 }
             }
+        })
+        .ok();
+}
+
+/// « Un autre relais… » : le relais tapé est joint (`account::probe`, bloquant, 8 s au plus), sur un fil ; la réponse
+/// porte les textes du cœur (« Relais joint · version {version} · sans comptes », l'aide, ou le refus).
+pub fn probe(seq: u32, relay: String, tx: Sender<Event>) {
+    std::thread::Builder::new()
+        .name("account-probe".into())
+        .spawn(move || {
+            let l = lang();
+            let result = match account::probe(&relay) {
+                Ok(p) => Ok(RelayProbeUi { accounts: p.accounts, status: p.status(l), help: p.help(l) }),
+                Err(e) => {
+                    log::info!("comptes : relais tapé non vérifié ({})", e.kind());
+                    Err(e.text(l))
+                }
+            };
+            let _ = tx.send(Event::Account(AccountEvent::Probe { seq, result }));
         })
         .ok();
 }
@@ -284,6 +306,10 @@ pub fn handle(e: AccountEvent, app: &mut App, actions: &mut Vec<crate::app::Acti
         }
         AccountEvent::SignedIn { attempt, result } => {
             actions.extend(app.account_signed_in(attempt, result));
+            false
+        }
+        AccountEvent::Probe { seq, result } => {
+            actions.extend(app.account_probed(seq, result));
             false
         }
         AccountEvent::Computers { key, result } => match result {
