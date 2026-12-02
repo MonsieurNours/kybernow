@@ -77,6 +77,8 @@ final class AppModel: ObservableObject {
     private init() {
         // Le cœur Rust : son journal dans le journal unifié, la langue de l'app.
         Core.install()
+        // La clé de cet appareil (relais privé), avant tout relais ou tunnel.
+        DeviceKey.install()
         store = HostStore(demo: Self.demo)
         accounts = AccountStore(hosts: store)
         borrowed = BorrowedStore(demo: Self.demo)

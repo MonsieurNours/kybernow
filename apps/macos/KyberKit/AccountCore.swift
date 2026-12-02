@@ -239,6 +239,34 @@ public struct RelayProbe: Sendable, Equatable {
     }
 }
 
+/// Une demande d'accès à un relais à appareils approuvés (« Demander
+/// l'accès », docs/relais-prive-et-sso.md, 3) : le code de cet appareil, la
+/// décision du gestionnaire, et le texte du cœur à montrer tel quel.
+public struct AccessRequest: Sendable, Equatable {
+    public enum Status: String, Sendable {
+        case pending, accepted, denied
+    }
+
+    public let relay: String
+    /// Le code de cet appareil (« KQ7M-4XPA »).
+    public let code: String
+    public let status: Status
+    /// « En attente de l'accord du gestionnaire… Code de l'appareil : … »,
+    /// « Accès accordé. », ou le refus.
+    public let text: String
+    /// Le JSON du cœur, rendu tel quel à `Accounts.accessStatus`.
+    let json: String
+
+    init?(json text: String) {
+        guard let j = AccountJSON.object(text), let relay = j["relay"] as? String, !relay.isEmpty else { return nil }
+        self.relay = relay
+        code = j["code"] as? String ?? ""
+        status = (j["status"] as? String).flatMap(Status.init(rawValue:)) ?? .pending
+        self.text = j["text"] as? String ?? ""
+        json = text
+    }
+}
+
 /// Un ordinateur appairé, pour un ordinateur une fois à l'accueil : son
 /// identifiant chez l'app, l'empreinte d'Admin épinglée, et son identifiant
 /// de Station chez son relais (`info.relay.id`) s'il est connu.
@@ -278,6 +306,38 @@ public enum Accounts {
     /// leur texte. Bloquant 8 s au plus : hors du fil principal.
     public static func probe(_ relay: String) async throws -> RelayProbe {
         try await blocking { out, error in kn_account_probe(relay, out, error) } read: { RelayProbe(json: $0) }
+    }
+
+    // MARK: Appareils approuvés (relais privé, docs/relais-prive-et-sso.md, 3)
+
+    /// Une nouvelle graine de clé d'appareil (64 signes hexadécimaux), à
+    /// garder dans le Trousseau : la même à chaque lancement.
+    public static func newDeviceSeed() -> String? {
+        Core.take(kn_device_new_seed())
+    }
+
+    /// La clé de cet appareil (sa graine gardée) et son nom, réglés dans le
+    /// cœur au démarrage, avant tout relais ou tunnel. Faux : graine illisible.
+    @discardableResult
+    public static func setDeviceKey(seed: String, name: String) -> Bool {
+        kn_device_set_key(seed, name)
+    }
+
+    /// Le code de cet appareil (« KQ7M-4XPA ») ; nil sans clé.
+    public static var deviceCode: String? {
+        Core.take(kn_device_code()).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// « Demander l'accès » à un relais sans comptes à appareils approuvés
+    /// (`POST /v1/appareils`). Bloquant : hors du fil principal.
+    public static func requestAccess(_ relay: String) async throws -> AccessRequest {
+        try await blocking { out, error in kn_account_request_access(relay, out, error) } read: { AccessRequest(json: $0) }
+    }
+
+    /// La demande relue (toutes les 5 s, 10 minutes au plus). Bloquant : hors du fil principal.
+    public static func accessStatus(_ request: AccessRequest) async throws -> AccessRequest {
+        let json = request.json
+        return try await blocking { out, error in kn_account_access_status(json, out, error) } read: { AccessRequest(json: $0) }
     }
 
     /// Vrai pour un retour de la fenêtre du système (`kybernow://compte…`) :

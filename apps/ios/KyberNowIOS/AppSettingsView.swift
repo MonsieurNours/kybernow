@@ -204,6 +204,13 @@ private struct AppSettingsContent: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Le code de cet appareil, pour un relais privé : sélectionnable, à recopier.
+        if let code = Accounts.deviceCode {
+            SettingsLabel(title: AccountText.deviceCode(code), note: AccountText.deviceCodeHelp)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(SettingsRowBackground())
+        }
     }
 
     /// « Réglage du HDR », avec l'état en dessous : « Automatique » ou « Réglé à l'œil ».
@@ -615,6 +622,9 @@ struct AddAccountSheet: View {
         .background(Theme.background)
         .environment(\.addHostWide, DeviceDisplay.isPad)
         .onChange(of: relay.text) { _, _ in relay.changed() }
+        // La demande d'accès n'est relue que pendant que la fiche est à l'écran.
+        .onAppear { relay.resumeAccess() }
+        .onDisappear { relay.stopAccess() }
     }
 
     /// « Relais », exemple grisé, sans correction ni majuscule automatiques.
@@ -656,6 +666,30 @@ struct AddAccountSheet: View {
                         Icon("check-circle", size: 18).foregroundStyle(Theme.ok)
                     }
                     Text(verbatim: line).font(Theme.sans(14)).foregroundStyle(Theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        // Relais privé sans comptes : « Demander l'accès », puis le texte du
+        // cœur, relu tant que la fiche est à l'écran.
+        if relay.canRequestAccess {
+            Button(AccountText.requestAccess) { relay.requestAccess() }
+                .buttonStyle(GlassButton(height: 48, fontSize: 16))
+                .frame(maxWidth: .infinity)
+        }
+        if let access = relay.accessLine {
+            if relay.accessError != nil || relay.access?.status == .denied {
+                AddHostNotice(kind: .warn, text: access)
+            } else {
+                HStack(spacing: 10) {
+                    if relay.accessBusy {
+                        HomeSpinner(size: 13).foregroundStyle(Theme.accentLight).frame(width: 16, height: 16)
+                    } else if relay.access?.status == .accepted {
+                        Icon("check-circle", size: 18).foregroundStyle(Theme.ok)
+                    }
+                    Text(verbatim: access).font(Theme.sans(14)).foregroundStyle(Theme.text2)
+                        .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)

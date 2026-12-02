@@ -370,6 +370,15 @@ private struct AccountsCard: View {
             }
             .buttonStyle(GhostButton(height: 30))
             .fixedSize()
+            // Le code de cet appareil, pour un relais privé : sélectionnable, à recopier.
+            if let code = Accounts.deviceCode {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: AccountText.deviceCode(code)).font(Theme.sans(12, .semibold)).foregroundStyle(Theme.text2)
+                        .textSelection(.enabled)
+                    Text(AccountText.deviceCodeHelp).font(Theme.sans(12)).foregroundStyle(Theme.faint)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
         .confirmationDialog(AccountText.signOutQuestion(signingOut?.displayName ?? ""),
                             isPresented: Binding(get: { signingOut != nil }, set: { if !$0 { signingOut = nil } }), titleVisibility: .visible) {
@@ -412,6 +421,21 @@ private struct AccountsCard: View {
                         Text(verbatim: help).font(Theme.sans(12)).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    // Relais privé sans comptes : « Demander l'accès », puis le texte du cœur.
+                    if relay.canRequestAccess {
+                        Button(AccountText.requestAccess) { relay.requestAccess() }
+                            .buttonStyle(GhostButton(height: 30))
+                            .fixedSize()
+                    }
+                    if let access = relay.accessLine {
+                        HStack(spacing: 8) {
+                            if relay.accessBusy { ProgressView().controlSize(.small) }
+                            Text(verbatim: access).font(Theme.sans(12, .semibold))
+                                .foregroundStyle(relay.accessError != nil || relay.access?.status == .denied ? Theme.warnText : Theme.text2)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
                 HStack(spacing: 10) {
                     Button(AccountText.continueLabel) { continueWithOther() }
@@ -424,6 +448,9 @@ private struct AccountsCard: View {
                     .buttonStyle(GhostButton(height: 34))
                 }
             }
+            // La demande d'accès n'est relue que pendant que ce champ est à l'écran.
+            .onAppear { relay.resumeAccess() }
+            .onDisappear { relay.stopAccess() }
         } else {
             HStack(spacing: 10) {
                 Button { start("") } label: { Text(verbatim: Accounts.defaultRelay) }

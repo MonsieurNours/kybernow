@@ -505,6 +505,10 @@ public final class SessionEngine: @unchecked Sendable {
     private var ended = false
     /// Par le relais : pourquoi la session a fini faute de joindre l'ordinateur (`on_relay_error`).
     private var relayFailure: RelayFailure?
+    /// Le texte du cœur qui l'accompagne : seul à dire un refus du relais
+    /// (relais privé : « … attend l'accord de son gestionnaire… », « … a
+    /// refusé cet appareil. »), que le code 30 ne distingue pas d'un relais muet.
+    private var relayFailureText: String?
     #if os(macOS) || os(iOS)
     /// La capture du micro, tant que le cœur dit `waiting` ou `on` (fil principal).
     private var microphoneCapture: MicrophoneCapture?
@@ -525,6 +529,7 @@ public final class SessionEngine: @unchecked Sendable {
         params = p
         vsync = p.vsync
         relayFailure = nil
+        relayFailureText = nil
         lock.unlock()
         var json: [String: Any] = [
             "console_host": p.host, "console_port": Int(p.consolePort),
@@ -724,8 +729,8 @@ public final class SessionEngine: @unchecked Sendable {
             let me = SessionEngine.from(ud)
             DispatchQueue.main.async { me.cameraOfferChanged(offered) }
         }
-        platform.on_relay_error = { ud, code, _ in
-            SessionEngine.from(ud).relayError(code)
+        platform.on_relay_error = { ud, code, text in
+            SessionEngine.from(ud).relayError(code, text: text.map { String(cString: $0) })
         }
 
         var error: UnsafeMutablePointer<CChar>?
@@ -1335,20 +1340,25 @@ public final class SessionEngine: @unchecked Sendable {
     // MARK: - Rappels du cœur
 
     /// Le refus du relais qui termine la session (`on_relay_error`).
-    private func relayError(_ code: Int32) {
+    private func relayError(_ code: Int32, text: String?) {
         guard let failure = RelayFailure(rawValue: code) else { return }
         lock.lock()
         relayFailure = failure
+        relayFailureText = text.flatMap { $0.isEmpty ? nil : $0 }
         lock.unlock()
     }
 
     /// La raison de la fin quand la session finit par un refus du relais : le
-    /// texte de link-ui avec le nom de l'ordinateur, choisi par le code.
+    /// texte de link-ui avec le nom de l'ordinateur, choisi par le code ; pour
+    /// le code 30, le texte du cœur tel quel (relais muet, refus du relais,
+    /// appareil en attente de l'accord du gestionnaire ou refusé).
     private func relayEndText() -> String? {
         lock.lock()
         let failure = relayFailure
+        let text = relayFailureText
         let name = params?.computerName
         lock.unlock()
+        if failure == .unreachable, let text { return text }
         return failure?.text(name: name)
     }
 

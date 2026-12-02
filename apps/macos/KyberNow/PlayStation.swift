@@ -833,7 +833,9 @@ final class PlayStationStore: ObservableObject {
                 remote = try await console.reachConsole(hostID: c.hostID)
             } catch let PlayStation.RemoteError.console(e) {
                 KyberLog.app.notice("PlayStation : console injoignable par la Station (\(e.localizedDescription, privacy: .public))")
-                app.show(e.relayFailure?.text(name: station.name) ?? (PSText.end(.unreachable) ?? ""), warning: true)
+                // Code 30 : le texte du cœur tel quel (relais muet, ou relais privé : appareil en attente, refusé).
+                let text: String? = if case let .relay(message) = e, !message.isEmpty { message } else { e.relayFailure?.text(name: station.name) }
+                app.show(text ?? (PSText.end(.unreachable) ?? ""), warning: true)
                 return
             } catch {
                 KyberLog.app.notice("PlayStation : la Station ne voit pas la console")

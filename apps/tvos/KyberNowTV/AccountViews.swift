@@ -181,7 +181,7 @@ struct AccountRelayView: View {
     @StateObject private var relay = AccountRelayModel()
     @FocusState private var focus: Target?
 
-    enum Target: Hashable { case back, field, go, cancel }
+    enum Target: Hashable { case back, field, access, go, cancel }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -235,6 +235,28 @@ struct AccountRelayView: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
+                // Relais privé sans comptes : « Demander l'accès », puis le texte du cœur.
+                if relay.canRequestAccess {
+                    Button(AccountText.requestAccess) { relay.requestAccess() }
+                        .buttonStyle(ChoiceButton(selected: false, height: 72, light: true))
+                        .focused($focus, equals: .access)
+                        .fixedSize()
+                }
+                if let access = relay.accessLine {
+                    HStack(spacing: 12) {
+                        if relay.accessBusy {
+                            ProgressView()
+                        } else if relay.accessError != nil || relay.access?.status == .denied {
+                            Icon("warning", size: 26).foregroundStyle(Theme.warn)
+                        } else if relay.access?.status == .accepted {
+                            Icon("check-circle", size: 26).foregroundStyle(Theme.ok)
+                        }
+                        Text(verbatim: access).font(Theme.sans(22))
+                            .foregroundStyle(relay.accessError != nil || relay.access?.status == .denied ? Theme.warnText : Theme.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 HStack(spacing: 20) {
                     Button(AccountText.continueLabel) { go() }
                         .buttonStyle(PrimaryButton(height: 80, fontSize: 28))
@@ -255,6 +277,9 @@ struct AccountRelayView: View {
         .defaultFocus($focus, .field)
         .onExitCommand { cancel() }
         .onChange(of: relay.text) { _, _ in relay.changed() }
+        // La demande d'accès n'est relue que pendant que cet écran est là.
+        .onAppear { relay.resumeAccess() }
+        .onDisappear { relay.stopAccess() }
     }
 
     /// « Continuer » : seulement pour un relais joint qui a les comptes (sa forme normale).
@@ -324,6 +349,16 @@ struct AccountsView: View {
                 .focused($focus, equals: .add)
                 .padding(.top, 10)
                 Text(AccountText.signInHelpCode).font(Theme.sans(19)).foregroundStyle(Theme.muted)
+                // Le code de cet appareil, pour un relais privé.
+                if let code = Accounts.deviceCode {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: AccountText.deviceCode(code)).font(Theme.sans(22, .semibold)).foregroundStyle(Theme.text2)
+                        Text(AccountText.deviceCodeHelp).font(Theme.sans(19)).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .padding(.top, 18)
+                }
             }
             .focusSection()
             .frame(width: 1080, alignment: .leading)

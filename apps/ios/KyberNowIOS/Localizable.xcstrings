@@ -2305,6 +2305,54 @@
         }
       }
     },
+    "Code de cet appareil : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code of this device: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code de cet appareil : %@"
+          }
+        }
+      }
+    },
+    "Demander l'accès" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request access"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demander l'accès"
+          }
+        }
+      }
+    },
+    "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For a private relay: its manager compares it before accepting this device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil."
+          }
+        }
+      }
+    },
     "bureau" : {
       "localizations" : {
         "en" : {

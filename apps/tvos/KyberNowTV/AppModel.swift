@@ -122,6 +122,8 @@ final class AppModel: ObservableObject {
         #else
         let demo = false
         #endif
+        // La clé de cet appareil (relais privé), avant tout relais ou tunnel.
+        DeviceKey.install()
         store = HostStore(demo: demo)
         accounts = AccountStore(hosts: store)
         welcome = WelcomeStore(accounts: accounts, demo: demo)

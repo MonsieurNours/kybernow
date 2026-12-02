@@ -93,6 +93,14 @@ enum AccountText {
     static var relayPlaceholder: String { String(localized: "relais.exemple.org:9443") }
     static var relayHelp: String { String(localized: "L'adresse du relais de votre compte, si ce n'est pas share.kybernow.app.") }
     static var continueLabel: String { String(localized: "Continuer") }
+    /// Relais sans comptes à appareils approuvés (docs/link-ui.md, « Relais privé »).
+    static var requestAccess: String { String(localized: "Demander l'accès") }
+
+    // Code de cet appareil (Réglages de l'app › Comptes, en bas)
+    static func deviceCode(_ code: String) -> String { String(localized: "Code de cet appareil : \(code)") }
+    static var deviceCodeHelp: String {
+        String(localized: "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil.")
+    }
 
     // Réglages de l'app
     static var section: String { String(localized: "Comptes") }
@@ -136,7 +144,8 @@ enum AccountText {
 /// Les comptes dans le Trousseau de cet appareil : jamais synchronisés par
 /// iCloud (la session d'un appareil ne vaut que pour lui).
 enum AccountKeychain {
-    private static let service = "fr.leslignesclaires.kybernow.accounts"
+    /// Le même service pour la clé de cet appareil (`DeviceKey`), sous un autre nom.
+    fileprivate static let service = "fr.leslignesclaires.kybernow.accounts"
 
     private static func query(_ key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key,
@@ -165,6 +174,64 @@ enum AccountKeychain {
 
     static func delete(_ key: String) {
         SecItemDelete(query(key) as CFDictionary)
+    }
+}
+
+// MARK: - Clé de cet appareil
+
+/// La clé Ed25519 de cet appareil (docs/relais-prive-et-sso.md, 3) : un
+/// relais à appareils approuvés la reconnaît par son code (« KQ7M-4XPA »).
+/// Sa graine est tirée une fois par le cœur et gardée dans le Trousseau de
+/// cet appareil, à part des comptes, jamais synchronisée par iCloud ni
+/// rendue à un autre appareil ; elle est réglée dans le cœur au démarrage de
+/// l'app, avant tout relais ou tunnel (`install`).
+enum DeviceKey {
+    private static let service = AccountKeychain.service
+    /// Ne ressemble à aucun compte (`relais|acc_…`).
+    private static let item = "device-key"
+
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: item,
+         kSecAttrSynchronizable as String: false]
+    }
+
+    /// Au démarrage : la graine lue (ou tirée puis gardée), puis réglée dans le
+    /// cœur avec le nom de l'appareil, celui que voient les comptes.
+    @MainActor
+    static func install() {
+        guard let seed = seed() else { return }
+        if !Accounts.setDeviceKey(seed: seed, name: AccountStore.deviceName) {
+            KyberLog.app.error("appareil : clé refusée par le cœur")
+        }
+    }
+
+    /// La graine gardée ; tirée et gardée la première fois. Un Trousseau
+    /// fermé (avant le premier déverrouillage) ne donne pas lieu à une
+    /// nouvelle graine : l'appareil garderait sinon deux codes.
+    private static func seed() -> String? {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status == errSecSuccess, let data = out as? Data, let seed = String(data: data, encoding: .utf8), !seed.isEmpty {
+            return seed
+        }
+        guard status == errSecItemNotFound else {
+            KyberLog.app.error("appareil : clé illisible dans le Trousseau, \(status, privacy: .public)")
+            return nil
+        }
+        guard let seed = Accounts.newDeviceSeed(), !seed.isEmpty else { return nil }
+        var extra: [String: Any] = [:]
+        #if !os(macOS)
+        // Lisible après le premier déverrouillage (lancement en arrière-plan
+        // compris), sans sauvegarde vers un autre appareil : le code reste à
+        // celui-ci. Sur Mac, le Trousseau de session, comme les comptes.
+        extra[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        #endif
+        let saved = KeychainWrite.upsert(query, data: Data(seed.utf8), label: "KyberNow", extra: extra)
+        if saved != errSecSuccess { KyberLog.app.error("appareil : clé pas gardée dans le Trousseau, \(saved, privacy: .public)") }
+        return seed
     }
 }
 
@@ -1019,11 +1086,120 @@ final class AccountRelayModel: ObservableObject {
         }
     }
 
+    // MARK: Demander l'accès (relais privé, docs/relais-prive-et-sso.md, 3)
+
+    /// La dernière réponse du relais à « Demander l'accès » : son texte se montre sous le bouton.
+    @Published private(set) var access: AccessRequest?
+    /// Le refus du cœur pendant la demande (relais muet…), à la place du texte.
+    @Published private(set) var accessError: String?
+    /// La demande part, ou est relue toutes les 5 s : le bouton se cache.
+    @Published private(set) var accessBusy = false
+    private var accessTask: Task<Void, Never>?
+    /// Le moment de la demande : relue 10 minutes au plus.
+    private var accessSince: Date?
+    private static let accessEvery: Duration = .seconds(5)
+    private static let accessFor: TimeInterval = 600
+
+    /// Un relais joint sans comptes, à appareils approuvés : « Demander l'accès » sous l'aide.
+    var approvalOnly: Bool {
+        if case let .reached(p) = check { return !p.accounts && p.approval }
+        return false
+    }
+
+    /// Le bouton se montre : rien n'est en cours, et l'accès n'est ni accordé ni refusé.
+    var canRequestAccess: Bool {
+        approvalOnly && !accessBusy && (access == nil || access?.status == .pending)
+    }
+
+    /// Ce qui se montre sous le bouton : le texte du cœur (attente, accordé,
+    /// refusé), ou le refus de la demande.
+    var accessLine: String? {
+        guard approvalOnly else { return nil }
+        return accessError ?? access?.text
+    }
+
+    /// « Demander l'accès » : la demande, hors du fil principal, puis relue
+    /// toutes les 5 s pendant 10 minutes au plus, tant que l'écran est là.
+    func requestAccess() {
+        guard case let .reached(p) = check, !p.accounts, p.approval, !accessBusy else { return }
+        stopAccess()
+        accessError = nil
+        accessBusy = true
+        let current = generation
+        accessTask = Task { [weak self] in
+            let first: AccessRequest
+            do {
+                first = try await Accounts.requestAccess(p.relay)
+            } catch {
+                guard let self, !Task.isCancelled, self.generation == current else { return }
+                self.accessError = AccountText.text(error)
+                self.accessBusy = false
+                return
+            }
+            guard let self, !Task.isCancelled, self.generation == current else { return }
+            self.access = first
+            self.accessSince = Date()
+            await self.pollAccess(generation: current)
+        }
+    }
+
+    /// L'écran revient : la relecture reprend si la demande attend encore et a moins de 10 minutes.
+    func resumeAccess() {
+        guard !accessBusy, approvalOnly, access?.status == .pending, let since = accessSince,
+              Date().timeIntervalSince(since) < Self.accessFor else { return }
+        accessBusy = true
+        let current = generation
+        accessTask = Task { [weak self] in await self?.pollAccess(generation: current) }
+    }
+
+    /// L'écran s'en va : plus de relecture (la réponse gardée reste).
+    func stopAccess() {
+        accessTask?.cancel()
+        accessTask = nil
+        accessBusy = false
+    }
+
+    /// Relit la demande toutes les 5 s, jusqu'à « Accès accordé. », au
+    /// refus, aux 10 minutes, ou à l'écran quitté. Un relais muet un moment
+    /// le dit sans arrêter ; un autre refus du cœur arrête.
+    private func pollAccess(generation current: Int) async {
+        defer {
+            if generation == current, !Task.isCancelled { accessBusy = false }
+        }
+        while let request = access, request.status == .pending, !Task.isCancelled {
+            guard let since = accessSince, Date().timeIntervalSince(since) < Self.accessFor else { return }
+            try? await Task.sleep(for: Self.accessEvery)
+            guard !Task.isCancelled, generation == current else { return }
+            do {
+                let next = try await Accounts.accessStatus(request)
+                guard !Task.isCancelled, generation == current else { return }
+                access = next
+                accessError = nil
+            } catch let e as AccountError where e.failure == .unreachable {
+                guard !Task.isCancelled, generation == current else { return }
+                accessError = AccountText.text(e)
+            } catch {
+                guard !Task.isCancelled, generation == current else { return }
+                accessError = AccountText.text(error)
+                return
+            }
+        }
+    }
+
+    /// Une autre adresse : la demande d'avant est oubliée.
+    private func forgetAccess() {
+        stopAccess()
+        access = nil
+        accessError = nil
+        accessSince = nil
+    }
+
     /// À chaque frappe : « Vérification… », puis le relais joint 450 ms après la dernière touche.
     func changed() {
         task?.cancel()
         generation += 1
         onReady = nil
+        forgetAccess()
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else {
             check = .idle
@@ -1063,6 +1239,7 @@ final class AccountRelayModel: ObservableObject {
         task?.cancel()
         generation += 1
         onReady = nil
+        forgetAccess()
         text = ""
         check = .idle
     }
