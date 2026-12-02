@@ -1103,7 +1103,7 @@ dependencies = [
 
 [[package]]
 name = "kybernow-client-setup"
-version = "0.11.9"
+version = "0.11.10"
 dependencies = [
  "anyhow",
  "embed-resource",
