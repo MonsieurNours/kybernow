@@ -66,9 +66,9 @@ A relay, with or without accounts, can require each new device to be accepted by
   - on a relay page, `/gestion`: pending requests, accepted and refused devices; protected by the manager's password (`config/gestion`, compared in constant time, 10 attempts per quarter of an hour), or, with accounts, limited to the accounts listed in `managers`. The relay's log records each new request, with the command to type (no e-mail for now).
   - Decisions are kept in `data/appareils.db` (SQLite, same backup as accounts).
 - **In the apps**:
-  - when connecting through this relay: “{relay} is waiting for its manager's approval for this device. Device code: {code}.”, with “Try again”; refused: “{relay}'s manager refused this device.”;
+  - when connecting through this relay, the core's texts (`RelayError`): “This relay is waiting for its manager's approval for this device. Device code: {code}.”; refused: “This relay's manager refused this device.”; an app without a key: “This relay only accepts approved devices: update KyberNow Link.”;
   - “Another relay…” on a relay without accounts with approved devices: “Request access” sends the request (`POST /v1/appareils`, same signature), then the app shows the code and “Waiting for the manager's approval…”, checks every 5 s for 10 minutes, and says “Access granted.”;
-  - an older app (no key) is refused in this mode; it shows its generic refusal message;
+  - an older app (no key) is refused in this mode; it shows its generic refusal message; “Code of this device: {code}” in the app settings (Accounts);
   - Admin of a pending Station: “Relay unreachable (waiting for the manager's approval, code {code})”.
 
 ## 4. Switching accounts

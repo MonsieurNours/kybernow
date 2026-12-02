@@ -66,9 +66,9 @@ Un relais, avec ou sans comptes, peut demander que chaque nouvel appareil soit a
   - sur une page du relais, `/gestion` : les demandes en attente, les appareils acceptés, refusés ; protégée par le mot de passe du gestionnaire (`config/gestion`, comparé en temps constant, 10 essais par quart d'heure), ou, avec les comptes, réservée aux comptes listés dans `managers`. Le journal du relais note chaque nouvelle demande, avec la commande à taper (pas d'e-mail pour l'instant).
   - Les décisions sont gardées dans `data/appareils.db` (SQLite, même sauvegarde que les comptes).
 - **Dans les apps** :
-  - à la connexion par ce relais : « {relais} attend l'accord de son gestionnaire pour cet appareil. Code de l'appareil : {code}. », avec « Réessayer » ; refusé : « Le gestionnaire de {relais} a refusé cet appareil. » ;
+  - à la connexion par ce relais, les textes du cœur (`RelayError`) : « Ce relais attend l'accord de son gestionnaire pour cet appareil. Code de l'appareil : {code}. » ; refusé : « Le gestionnaire de ce relais a refusé cet appareil. » ; une app sans clé : « Ce relais n'accepte que les appareils approuvés : mettez KyberNow Link à jour. » ;
   - « Un autre relais… » sur un relais sans comptes avec appareils approuvés : « Demander l'accès » envoie la demande (`POST /v1/appareils`, même signature), puis l'app montre le code et « En attente de l'accord du gestionnaire… », relit toutes les 5 s pendant 10 minutes, et dit « Accès accordé. » ;
-  - une app d'avant (sans clé) est refusée dans ce mode ; elle affiche son message de refus générique ;
+  - une app d'avant (sans clé) est refusée dans ce mode ; elle affiche son message de refus générique ; « Code de cet appareil : {code} » dans les réglages de l'app (Comptes) ;
   - Admin d'une Station en attente : « Relais injoignable (en attente de l'accord du gestionnaire, code {code}) ».
 
 ## 4. Changer de compte
