@@ -917,6 +917,9 @@ const RELAY_OPEN_WITHIN: Duration = Duration::from_secs(30);
 /// Kyber prévenu de la fin (`disconnect_and_stop`, sans délai dans
 /// kyclient) : au-delà, la fin continue sans lui.
 const KYBER_STOP_WITHIN: Duration = Duration::from_secs(5);
+/// La session de Kyber d'un compte, d'un invité ou d'un emprunt est prolongée
+/// à ce rythme au plus (son jeton vaut 2 minutes).
+const KYBER_RENEW_EVERY: Duration = Duration::from_secs(30);
 
 /// Préparations demandées par ce processus, par Admin (`hôte:port`) : une
 /// fin dite en retard (après un appel abandonné, ou par une session que l'app
@@ -1932,6 +1935,9 @@ struct Worker {
     /// Invité reconnecté à Kyber pour un autre écran du partage : l'arrêt
     /// demandé par le cœur lui-même n'est pas une coupure.
     share_reconnecting: bool,
+    /// Le dernier renouvellement de la session de Kyber (`renew_session`) :
+    /// voir [`Worker::renew_kyber`].
+    kyber_renewed_at: Option<Instant>,
     /// Par le relais : le tunnel (tenu toute la session), le dernier chemin
     /// dit à la plateforme et quand le regarder de nouveau.
     relay_tunnel: Option<crate::relay::RelayTunnel>,
@@ -2190,6 +2196,7 @@ impl Worker {
             refused: Mutex::new(HashSet::new()),
             stream_input: false,
             share_reconnecting: false,
+            kyber_renewed_at: None,
             relay_tunnel: None,
             last_route: None,
             route_check_at: None,
@@ -3330,11 +3337,7 @@ impl Worker {
             if let Some(borrow) = self.borrow.as_mut() {
                 borrow.kyber.token = token.clone();
             }
-            if let Some(c) = &self.client
-                && let Err(e) = c.update_credentials(AuthCredentials::Jwt { token })
-            {
-                warn!("jeton de Kyber pas renouvelé : {e}");
-            }
+            self.renew_kyber(token);
         }
         if let Some(borrow) = self.borrow.as_mut()
             && borrow.until != b.until
@@ -3496,11 +3499,7 @@ impl Worker {
             if let Some(g) = self.guest.as_mut() {
                 g.joined.kyber.token = token.clone();
             }
-            if let Some(c) = &self.client
-                && let Err(e) = c.update_credentials(AuthCredentials::Jwt { token })
-            {
-                warn!("jeton de Kyber pas renouvelé : {e}");
-            }
+            self.renew_kyber(token);
         }
         let mut open_inputs = false;
         if b.role != self.share_role {
@@ -4434,14 +4433,36 @@ impl Worker {
         self.last_recording = Some(rec);
     }
 
+    /// Un jeton de Kyber neuf (signe de vie d'un compte, d'un invité, d'un
+    /// emprunt). Kyber donne à ces sessions l'échéance de leur jeton (2
+    /// minutes) et tue une session échue (`session::expiration`) : remplacer le
+    /// jeton en mémoire (`update_credentials`) ne la prolongeait pas, et la
+    /// session était coupée toutes les 2 minutes (signalé le 02/12/2026, app
+    /// Windows par le relais avec un compte). Le jeton est donc présenté à
+    /// Kyber (`renew_session`, `POST /session/renew`), au plus une fois toutes
+    /// les 30 secondes : une Station dont le Kyber refuserait le
+    /// renouvellement fait reconnecter le client, pas à chaque signe de vie.
+    fn renew_kyber(&mut self, token: String) {
+        let Some(c) = &self.client else { return };
+        let due = self.kyber_renewed_at.is_none_or(|at| at.elapsed() >= KYBER_RENEW_EVERY);
+        let credentials = AuthCredentials::Jwt { token };
+        let r = if due {
+            self.kyber_renewed_at = Some(Instant::now());
+            c.renew_session(credentials)
+        } else {
+            c.update_credentials(credentials)
+        };
+        if let Err(e) = r {
+            warn!("jeton de Kyber pas renouvelé : {e}");
+        }
+    }
+
     fn on_beat(&mut self, r: HeartbeatReply) -> Option<Failure> {
-        // Un compte KyberNow : un jeton de Kyber neuf, que Kyber relira s'il se reconnecte.
+        // Un compte KyberNow : un jeton de Kyber neuf, qui prolonge la session.
         if let Some(k) = r.kyber_token.as_ref().filter(|k| !k.token.is_empty())
             && self.params.account.is_some()
-            && let Some(c) = &self.client
-            && let Err(e) = c.update_credentials(AuthCredentials::Jwt { token: k.token.clone() })
         {
-            warn!("jeton de Kyber pas renouvelé : {e}");
+            self.renew_kyber(k.token.clone());
         }
         // KyberNow Share : les invités de cet hôte, quand ils changent.
         if r.share != self.last_share {
