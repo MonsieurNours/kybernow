@@ -69,7 +69,9 @@ const TIMER_EDGE: usize = 2;
 const TIMER_HINT: usize = 3;
 
 /// Le pointeur reste ce temps contre le bord haut pour ouvrir la barre.
-const EDGE_DWELL_MS: u32 = 250;
+/// Comme la barre d'une session d'ordinateur (`window.rs`) : 0,6 s, un clic au
+/// bord l'empêche jusqu'à ce que le pointeur ait quitté la zone.
+const EDGE_DWELL_MS: u32 = 600;
 /// « Ctrl+Alt+Maj+M pour rendre la souris » : un instant après la capture.
 const RELEASE_HINT_MS: u32 = 3000;
 
@@ -297,6 +299,8 @@ struct Ctx {
     surrogate: Option<u16>,
     saved: Option<(WINDOWPLACEMENT, isize)>,
     edge_armed: bool,
+    /// Un clic au bord haut : plus d'ouverture avant que le pointeur ait quitté la zone.
+    edge_spent: bool,
     last_route: Option<RouteInfo>,
     hint: Hint,
     notice: Hint,
@@ -532,6 +536,7 @@ fn run(start: Start, inner: Arc<Inner>) {
             surrogate: None,
             saved: None,
             edge_armed: false,
+            edge_spent: false,
             last_route: None,
             hint,
             notice,
@@ -1023,15 +1028,24 @@ fn mouse_buttons_held() -> bool {
     unsafe { [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].iter().any(|k| GetAsyncKeyState(k.0 as i32) < 0) }
 }
 
-/// Le pointeur libre a bougé : resté un quart de seconde contre le bord haut,
-/// il ouvre la barre (un passage rapide ne l'ouvre pas).
+/// Le pointeur libre a bougé : resté 0,6 s contre le bord haut, il ouvre la
+/// barre (un passage rapide ne l'ouvre pas, ni un clic au bord : voir
+/// [`edge_click`]).
 fn edge_pointer(lparam: LPARAM) {
     let Some((inner, hwnd, armed, can)) = with_ctx(|c| (c.inner.clone(), c.hwnd, c.edge_armed, c.shown && c.streaming && !c.captured)) else {
         return;
     };
     let x = (lparam.0 & 0xffff) as i16 as i32;
     let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
-    let ok = can && !inner.bar_open.load(Ordering::Relaxed) && unsafe { GetForegroundWindow() } == hwnd && in_edge_zone(hwnd, x, y) && !mouse_buttons_held();
+    let in_zone = in_edge_zone(hwnd, x, y);
+    let spent = with_ctx(|c| {
+        if !in_zone {
+            c.edge_spent = false;
+        }
+        c.edge_spent
+    })
+    .unwrap_or(false);
+    let ok = can && !spent && !inner.bar_open.load(Ordering::Relaxed) && unsafe { GetForegroundWindow() } == hwnd && in_zone && !mouse_buttons_held();
     if !ok {
         if armed {
             unsafe {
@@ -1046,6 +1060,26 @@ fn edge_pointer(lparam: LPARAM) {
             let _ = SetTimer(Some(hwnd), TIMER_EDGE, EDGE_DWELL_MS, None);
         }
         with_ctx(|c| c.edge_armed = true);
+    }
+}
+
+/// Un clic au bord haut va à la console ; la barre ne s'ouvre plus avant que
+/// le pointeur ait quitté la zone.
+fn edge_click(lparam: LPARAM) {
+    let Some(hwnd) = with_ctx(|c| c.hwnd) else { return };
+    let x = (lparam.0 & 0xffff) as i16 as i32;
+    let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
+    if in_edge_zone(hwnd, x, y) {
+        let armed = with_ctx(|c| {
+            c.edge_spent = true;
+            std::mem::replace(&mut c.edge_armed, false)
+        })
+        .unwrap_or(false);
+        if armed {
+            unsafe {
+                let _ = KillTimer(Some(hwnd), TIMER_EDGE);
+            }
+        }
     }
 }
 
@@ -1235,6 +1269,7 @@ unsafe fn proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRE
                 LRESULT(0)
             }
             WM_LBUTTONDOWN => {
+                edge_click(lparam);
                 mouse_button(0, true);
                 LRESULT(0)
             }

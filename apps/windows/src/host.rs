@@ -922,6 +922,7 @@ fn run(
     );
     app.set_control_as_command(opts.control_as_command);
     app.set_immersive(&opts.immersive);
+    log::info!("[{host_name}] mode immersif : {} (plein écran au départ : {})", opts.immersive, opts.fullscreen);
     app.set_mouse_mode(match opts.mouse {
         None => MouseMode::Auto,
         Some(true) => MouseMode::Game,

@@ -89,6 +89,8 @@ const WM_APP_DISPLAYS: u32 = WM_APP + 7;
 /// sur le fil des fenêtres de la session, jamais dans le rappel qui bloque
 /// tout le clavier de Windows.
 const WM_APP_HOOK_KEY: u32 = WM_APP + 8;
+/// Au fil du crochet clavier : le reposer (message du fil, sans fenêtre).
+const WM_APP_HOOK_REARM: u32 = WM_APP + 9;
 /// Les signes de la session barre fermée (capsule « ● Caméra », icône du
 /// micro) à remettre à jour, sur le fil des fenêtres.
 const WM_APP_SIGNS: u32 = WM_APP + 9;
@@ -104,7 +106,10 @@ const TIMER_DISPLAYS: usize = 3;
 const DISPLAYS_SETTLE_MS: u32 = 800;
 /// Le pointeur reste ce temps contre le bord haut avant que la barre s'ouvre
 /// (un passage rapide ne l'ouvre pas).
-const EDGE_DWELL_MS: u32 = 250;
+/// Le pointeur reste ce temps contre le bord haut pour ouvrir la barre : assez
+/// pour viser un onglet de l'ordinateur et cliquer sans l'ouvrir (0,25 s jusqu'à
+/// la 0.11.10, signalé le 02/12/2026).
+const EDGE_DWELL_MS: u32 = 600;
 /// Boutons de la souris enfoncés dans le `wParam` d'un `WM_MOUSEMOVE`
 /// (MK_LBUTTON, MK_RBUTTON, MK_MBUTTON, MK_XBUTTON1, MK_XBUTTON2).
 const MK_BUTTONS: usize = 0x01 | 0x02 | 0x10 | 0x20 | 0x40;
@@ -391,6 +396,19 @@ pub fn keyboard_hook_release() {
     }
 }
 
+/// Repose le crochet clavier (sur son fil) : Windows l'a retiré sans le dire.
+fn keyboard_hook_rearm() {
+    let h = HOOK.locked();
+    if let Some(t) = &h.thread {
+        let id = t.id.load(Ordering::SeqCst);
+        if id != 0 {
+            unsafe {
+                let _ = PostThreadMessageW(id, WM_APP_HOOK_REARM, WPARAM(0), LPARAM(0));
+            }
+        }
+    }
+}
+
 fn hook_thread(me: Arc<HookThread>) {
     MY_HOOK.with(|g| g.set(me.generation));
     unsafe {
@@ -401,11 +419,29 @@ fn hook_thread(me: Arc<HookThread>) {
         if me.quit.load(Ordering::SeqCst) {
             return;
         }
-        let hook = GetModuleHandleW(None).ok().and_then(|m| SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard), Some(m.into()), 0).ok());
+        // Windows retire sans rien dire un crochet de bas niveau qui tarde à
+        // répondre (LowLevelHooksTimeout) : sur un PC chargé par l'image, ce fil
+        // ne doit pas attendre son tour. Le rappel ne fait que lire et poster.
+        use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        let install = || GetModuleHandleW(None).ok().and_then(|m| SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard), Some(m.into()), 0).ok());
+        let mut hook = install();
         if hook.is_none() {
             log::warn!("raccourcis de Windows : crochet clavier refusé, ils restent à ce PC");
         }
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            // Windows a pris un raccourci malgré le mode immersif : le crochet
+            // a été retiré, il est reposé (`keyboard_hook_rearm`).
+            if msg.hwnd.0.is_null() && msg.message == WM_APP_HOOK_REARM {
+                if let Some(h) = hook.take() {
+                    let _ = UnhookWindowsHookEx(h);
+                }
+                hook = install();
+                if hook.is_none() {
+                    log::warn!("raccourcis de Windows : crochet clavier refusé en le reposant, ils restent à ce PC");
+                }
+                continue;
+            }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
@@ -464,17 +500,7 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
     // écran (la règle d'avant ce réglage), toujours, ou jamais. Sans verrou d'une
     // fenêtre ici : `set_fullscreen` tient le sien pendant SetWindowPos.
     let Some((app, win)) = foreground_app() else { return false };
-    let immersive = match app.immersive.load(Ordering::Relaxed) {
-        1 => true,
-        2 => false,
-        _ => win.fullscreen_now.load(Ordering::Relaxed),
-    };
-    if !immersive {
-        return false;
-    }
-    // Un invité sans le clavier et la souris : rien ne part, les raccourcis
-    // de Windows restent à ce PC (Alt+Tab, touche ⊞).
-    if !app.keyboard_mouse() {
+    if !immersive_now(&app, &win) {
         return false;
     }
     let alt = (k.flags.0 & LLKHF_ALTDOWN.0) != 0;
@@ -507,22 +533,64 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
     true
 }
 
+/// Le mode immersif vaut-il pour cette fenêtre de la session, selon son
+/// réglage : en plein écran (la règle d'avant ce réglage), toujours, ou
+/// jamais ? Sans verrou d'une fenêtre ici : `set_fullscreen` tient le sien
+/// pendant SetWindowPos. Un invité sans le clavier et la souris : jamais, les
+/// raccourcis de Windows restent à ce PC (Alt+Tab, touche ⊞).
+fn immersive_now(app: &App, win: &ScreenWin) -> bool {
+    let on = match app.immersive.load(Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => win.fullscreen_now.load(Ordering::Relaxed),
+    };
+    on && app.keyboard_mouse()
+}
+
+/// Bits de `WM_APP_HOOK_KEY` : la touche est enfoncée ; puis les modificateurs
+/// tenus à cet instant, chacun avec la touche qu'il fait partir sur l'ordinateur.
+const HOOK_PRESSED: isize = 1;
+const HOOK_MODIFIERS: [(isize, VIRTUAL_KEY, u16); 4] = [(2, VK_LMENU, 0x38), (4, VK_RMENU, 0xE038), (8, VK_LCONTROL, 0x1D), (16, VK_RCONTROL, 0xE01D)];
+
 /// Une touche prise par le crochet part par la fenêtre de contrôle de sa
 /// session (`WM_APP_HOOK_KEY`) ; sans elle, directement.
 fn hook_send(app: &App, code: u16, pressed: bool) {
+    let mut bits = if pressed { HOOK_PRESSED } else { 0 };
+    if pressed {
+        for (bit, vk, _) in HOOK_MODIFIERS {
+            if unsafe { GetAsyncKeyState(vk.0 as i32) } < 0 {
+                bits |= bit;
+            }
+        }
+    }
     let control = app.control_hwnd();
-    let posted = control != 0
-        && unsafe { PostMessageW(Some(HWND(control as *mut _)), WM_APP_HOOK_KEY, WPARAM(code as usize), LPARAM(pressed as isize)) }.is_ok();
+    let posted = control != 0 && unsafe { PostMessageW(Some(HWND(control as *mut _)), WM_APP_HOOK_KEY, WPARAM(code as usize), LPARAM(bits)) }.is_ok();
     if !posted {
-        hook_key(app, code, pressed);
+        hook_key(app, code, bits);
     }
 }
 
 /// L'envoi d'une touche prise par le crochet, sur le fil de la session.
-fn hook_key(app: &App, code: u16, pressed: bool) {
+fn hook_key(app: &App, code: u16, bits: isize) {
+    let pressed = bits & HOOK_PRESSED != 0;
     // Une répétition de Windows ne repart pas.
     if pressed && key_held(app, code) {
         return;
+    }
+    // Alt (ou Ctrl) passe par la file de la fenêtre, la touche prise par un
+    // message posté, que Windows remet avant les touches en file : sur une
+    // session occupée, Tab pouvait arriver avant Alt et l'ordinateur ne voyait
+    // pas Alt+Tab. Le modificateur tenu à cet instant part d'abord ; son
+    // enfoncement en file, arrivé après, ne repart pas (déjà tenu).
+    if pressed {
+        for (bit, _, sc) in HOOK_MODIFIERS {
+            if bits & bit != 0 && !key_held(app, sc) {
+                send_key(app, sc, true);
+            }
+        }
+        if !app.immersive_logged.swap(true, Ordering::Relaxed) {
+            log::info!("[{}] mode immersif : un raccourci de Windows part à l'ordinateur ({code:#06x})", app.host_name);
+        }
     }
     send_key(app, code, pressed);
 }
@@ -561,6 +629,9 @@ pub struct ScreenWin {
     active: AtomicBool,
     /// Le pointeur est dans la zone du bord haut et la minuterie court.
     edge_armed: AtomicBool,
+    /// Un clic au bord haut (un onglet de l'ordinateur) : la barre ne s'ouvre
+    /// plus avant que le pointeur ait quitté la zone.
+    edge_spent: AtomicBool,
     /// Stylet : sa position dans la fenêtre pendant qu'il la survole (pour la
     /// barre au bord haut), et les gestes de Windows Ink coupés sur elle.
     pen_hover: Mutex<Option<(i32, i32)>>,
@@ -645,6 +716,8 @@ pub struct App {
     control_as_command: AtomicBool,
     /// « Mode immersif » : 0 en plein écran, 1 toujours, 2 jamais (lu par le crochet du clavier).
     immersive: AtomicU8,
+    /// Le journal a déjà dit qu'un raccourci de Windows est parti à l'ordinateur (une fois par session).
+    immersive_logged: AtomicBool,
     pub closing: AtomicBool,
     pub error: Mutex<Option<String>>,
     pub events: Arc<dyn HostEvents>,
@@ -800,6 +873,7 @@ impl App {
             keyboard_mouse: AtomicBool::new(true),
             control_as_command: AtomicBool::new(false),
             immersive: AtomicU8::new(0),
+            immersive_logged: AtomicBool::new(false),
             closing: AtomicBool::new(false),
             error: Mutex::new(None),
             events,
@@ -1461,6 +1535,7 @@ pub fn create_screen(app: &Arc<App>, key: &str, primary: bool, at: Option<(i32, 
         shown: AtomicBool::new(false),
         active: AtomicBool::new(false),
         edge_armed: AtomicBool::new(false),
+        edge_spent: AtomicBool::new(false),
         pen_hover: Mutex::new(None),
         pen_quiet: AtomicBool::new(false),
         last_monitor: AtomicIsize::new(0),
@@ -1985,6 +2060,17 @@ fn cursor_in_edge_zone(win: &ScreenWin) -> bool {
     }
 }
 
+/// Un bouton de la souris enfoncé : un clic au bord haut va à l'ordinateur (un
+/// onglet), et la barre ne s'ouvre plus avant que le pointeur ait quitté la zone.
+fn edge_click(win: &ScreenWin, lparam: LPARAM) {
+    let x = (lparam.0 & 0xFFFF) as i16 as i32;
+    let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+    if in_edge_zone(win, x, y) {
+        win.edge_spent.store(true, Ordering::Relaxed);
+        edge_cancel(win);
+    }
+}
+
 /// Le pointeur ne reste plus contre le bord haut : plus d'attente.
 fn edge_cancel(win: &ScreenWin) {
     if win.edge_armed.swap(false, Ordering::Relaxed) {
@@ -1996,13 +2082,18 @@ fn edge_cancel(win: &ScreenWin) {
 
 /// Mouvement du pointeur sur la fenêtre d'un écran : arrivé dans la zone du
 /// bord haut (app au premier plan, souris du bureau, aucun bouton enfoncé :
-/// un glisser vers le haut ne l'ouvre pas), il lance une attente de 0,25 s ;
+/// un glisser vers le haut ne l'ouvre pas), il lance une attente de 0,6 s ;
 /// sorti de la zone, il l'annule. Un pointeur immobile n'envoie plus rien :
-/// c'est la minuterie qui décide (`edge_fired`).
+/// c'est la minuterie qui décide (`edge_fired`). Après un clic au bord
+/// ([`edge_click`]), rien jusqu'à ce que le pointeur ait quitté la zone.
 fn edge_pointer(app: &App, win: &ScreenWin, wparam: WPARAM, lparam: LPARAM) {
     let x = (lparam.0 & 0xFFFF) as i16 as i32;
     let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
-    let on = wparam.0 & MK_BUTTONS == 0 && app.edge_ready() && in_edge_zone(win, x, y) && app.in_front();
+    let in_zone = in_edge_zone(win, x, y);
+    if !in_zone {
+        win.edge_spent.store(false, Ordering::Relaxed);
+    }
+    let on = wparam.0 & MK_BUTTONS == 0 && app.edge_ready() && in_zone && app.in_front() && !win.edge_spent.load(Ordering::Relaxed);
     if !on {
         edge_cancel(win);
     } else if !win.edge_armed.swap(true, Ordering::Relaxed) {
@@ -2021,7 +2112,7 @@ fn mouse_button_held() -> bool {
         .any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
 }
 
-/// 0,25 s contre le bord haut : la barre s'ouvre si tout tient encore (le
+/// 0,6 s contre le bord haut : la barre s'ouvre si tout tient encore (le
 /// pointeur dans la zone et sur cet écran, app au premier plan, souris du
 /// bureau, aucun bouton tenu), sur l'écran où le geste a lieu ; la fenêtre où
 /// elle s'ouvre devient la fenêtre active (le clavier y va, la barre s'y pose).
@@ -2610,7 +2701,7 @@ unsafe fn control_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             }
             WM_APP_HOOK_KEY => {
                 if let Some(a) = app() {
-                    hook_key(&a, wparam.0 as u16, lparam.0 != 0);
+                    hook_key(&a, wparam.0 as u16, lparam.0);
                 }
                 LRESULT(0)
             }
@@ -2881,6 +2972,11 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 let sc = ((lparam.0 >> 16) & 0xFF) as u16;
                 let extended = (lparam.0 >> 24) & 1 == 1;
                 let code = if extended { 0xE000 | sc } else { sc };
+                // Déjà partie (Alt ou Ctrl envoyé avant une touche prise par le
+                // crochet, `hook_key`) : pas deux fois.
+                if pressed && sc != 0 && key_held(&app, code) {
+                    return LRESULT(0);
+                }
                 // Impr. écran : Windows n'envoie que le relâchement ; l'appui
                 // part avec lui.
                 if sc != 0 && !pressed && wparam.0 as u16 == VK_SNAPSHOT.0 && !key_held(&app, code) {
@@ -2951,6 +3047,16 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     }
                 } else {
                     edge_cancel(&win);
+                    // Partie au premier plan vers une fenêtre d'une autre app, Alt ou
+                    // ⊞ tenu, en mode immersif : Windows a pris Alt+Tab ou la touche
+                    // ⊞, donc il a retiré le crochet sans le dire (rappel trop lent,
+                    // PC chargé). Il est reposé pour la suite.
+                    let held = |vk: VIRTUAL_KEY| GetAsyncKeyState(vk.0 as i32) < 0;
+                    let to_us = lparam.0 != 0 && app_of(lparam.0).is_some();
+                    if immersive_now(&app, &win) && !to_us && (held(VK_MENU) || held(VK_LWIN) || held(VK_RWIN)) {
+                        log::warn!("[{}] mode immersif : Windows a pris un raccourci (Alt+Tab, ⊞), crochet clavier reposé", app.host_name);
+                        keyboard_hook_rearm();
+                    }
                 }
                 app.refresh_hints();
                 DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -2960,14 +3066,23 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 LRESULT(0)
             }
             WM_LBUTTONDOWN | WM_LBUTTONUP => {
+                if msg == WM_LBUTTONDOWN {
+                    edge_click(&win, lparam);
+                }
                 mouse_button(&app, hwnd, MouseButtonType::Left, msg == WM_LBUTTONDOWN);
                 LRESULT(0)
             }
             WM_RBUTTONDOWN | WM_RBUTTONUP => {
+                if msg == WM_RBUTTONDOWN {
+                    edge_click(&win, lparam);
+                }
                 mouse_button(&app, hwnd, MouseButtonType::Right, msg == WM_RBUTTONDOWN);
                 LRESULT(0)
             }
             WM_MBUTTONDOWN | WM_MBUTTONUP => {
+                if msg == WM_MBUTTONDOWN {
+                    edge_click(&win, lparam);
+                }
                 mouse_button(&app, hwnd, MouseButtonType::Middle, msg == WM_MBUTTONDOWN);
                 LRESULT(0)
             }
