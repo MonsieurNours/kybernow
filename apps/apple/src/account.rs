@@ -51,6 +51,8 @@ pub const KN_ACCOUNT_NO_ACCOUNTS: i32 = 77;
 pub const KN_ACCOUNT_BAD_RELAY: i32 = 78;
 pub const KN_ACCOUNT_UNREACHABLE: i32 = 79;
 pub const KN_ACCOUNT_OTHER: i32 = 80;
+/// L'adresse répond, mais ce n'est pas un relais KyberNow (`kn_account_probe`).
+pub const KN_ACCOUNT_NOT_RELAY: i32 = 81;
 
 fn refused(e: AccountError, error: *mut *mut c_char) -> i32 {
     give_to(error, e.text(i18n::current()));
@@ -97,6 +99,41 @@ pub unsafe extern "C" fn kn_account_normalize_relay(relay: *const c_char, out: *
 pub unsafe extern "C" fn kn_account_sign_in(relay: *const c_char, device_name: *const c_char, out: *mut *mut c_char, error: *mut *mut c_char) -> i32 {
     kybernow_core::ffi_guard!(crate::KN_ERROR => {
         answer(account::sign_in(&text(relay), &text(device_name)), out, error)
+    })
+}
+
+/// « Changer de compte » : comme `kn_account_sign_in`, mais le relais ne
+/// reprend pas en silence la personne déjà connectée dans le navigateur.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_account_sign_in_switching(relay: *const c_char, device_name: *const c_char, out: *mut *mut c_char, error: *mut *mut c_char) -> i32 {
+    kybernow_core::ffi_guard!(crate::KN_ERROR => {
+        answer(account::sign_in_switching(&text(relay), &text(device_name)), out, error)
+    })
+}
+
+/// « Un autre relais… » vérifié : `out` `{relay, version, accounts, approval,
+/// sso, status, help}` (`status` : « Relais joint · version … · comptes
+/// activés » ; `help` : null ou l'aide d'un relais sans comptes). Refus :
+/// `KN_ACCOUNT_BAD_RELAY`, `KN_ACCOUNT_UNREACHABLE`, `KN_ACCOUNT_NOT_RELAY`,
+/// avec leur texte. Bloquant (8 s au plus).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_account_probe(relay: *const c_char, out: *mut *mut c_char, error: *mut *mut c_char) -> i32 {
+    kybernow_core::ffi_guard!(crate::KN_ERROR => {
+        match account::probe(&text(relay)) {
+            Ok(p) => {
+                give_to(out, p.to_json(i18n::current()).to_string());
+                KN_OK
+            }
+            Err(e) => refused(e, error),
+        }
+    })
+}
+
+/// « Vérification… », pendant `kn_account_probe`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_account_probe_checking_text() -> *mut c_char {
+    kybernow_core::ffi_guard!(std::ptr::null_mut() => {
+        give(account::probe_checking_text(i18n::current()))
     })
 }
 

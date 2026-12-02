@@ -109,6 +109,10 @@ pub(super) fn remember_device_request(cx: &mut Cx<'_>) -> Option<String> {
     if let Some(c) = challenge(cx.req.query("code_challenge"), cx.req.query("code_challenge_method")) {
         path.push_str(&format!("&code_challenge={c}"));
     }
+    // « Changer de compte » de l'app : la personne d'avant n'est pas reprise en silence.
+    if cx.req.query("changer") == Some("1") {
+        path.push_str("&changer=1");
+    }
     set_next(cx, &path);
     Some(path)
 }
@@ -138,11 +142,28 @@ pub(super) fn consent(cx: Cx<'_>, post: bool) -> Reply {
     if !post {
         let state = etat(cx.req.query("etat").unwrap_or("")).to_string();
         let defi = challenge(cx.req.query("code_challenge"), cx.req.query("code_challenge_method")).unwrap_or("");
-        let page = pages::device_consent(&cx.view(), &device, &account.email, &state, defi);
+        let switching = cx.req.query("changer") == Some("1");
+        let page = pages::device_consent(&cx.view(), &device, &account.email, &state, defi, switching);
         return cx.page(200, page);
     }
     let state = etat(cx.req.form("etat")).to_string();
     let suffix = if state.is_empty() { String::new() } else { format!("&etat={state}") };
+    if cx.req.form("action") == "autre" {
+        // « Utiliser un autre compte » : la session de ce navigateur se ferme, et la même demande
+        // de l'app repart de la connexion (son `etat` et son défi PKCE gardés).
+        let acc = cx.acc;
+        if let Some((s, a)) = cx.session() {
+            let _ = acc.db().delete_session(s.id, a.id);
+            cx.audit(Some(a.id), "deconnexion");
+        }
+        let mut cx = cx;
+        cx.cookies.push(super::clear_cookie(super::SESSION_COOKIE));
+        let mut path = format!("/compte/connexion{}&retour={}{suffix}", cx.q(), pct(RETURN_URI));
+        if let Some(c) = challenge(Some(cx.req.form("code_challenge")), None) {
+            path.push_str(&format!("&code_challenge={c}&code_challenge_method=S256"));
+        }
+        return cx.redirect(path);
+    }
     if cx.req.form("action") != "connecter" {
         cx.audit(Some(account.id), "appareil_annule");
         let page = pages::device_return(&cx.view(), &format!("{RETURN_URI}?erreur=annule{suffix}"), false);

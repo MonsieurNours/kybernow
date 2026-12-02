@@ -224,6 +224,23 @@ fn connecter_une_app_par_la_fenetre_du_systeme() {
     assert_eq!(location(&r), "/compte/connecter-appareil?lang=fr&appareil=Mac&etat=second");
     let consent = b.get(location(&r));
     assert!(html(&consent).contains(r#"name="etat" value="second""#));
+    // « Changer de compte » (docs/relais-prive-et-sso.md, 4) : la personne déjà connectée est
+    // nommée, « Utiliser un autre compte » d'abord ; il ferme la session de ce navigateur et la
+    // même demande repart de la connexion, avec son `etat` et son défi.
+    let r = b.get("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow://compte&etat=troisieme&changer=1");
+    assert_eq!(location(&r), "/compte/connecter-appareil?lang=fr&appareil=Mac&etat=troisieme&changer=1");
+    let page = html(&b.get(location(&r))).to_string();
+    assert!(page.contains("Vous êtes connecté en tant que <b>ana@exemple.org</b>."), "{page}");
+    assert!(page.find("value=\"autre\"").unwrap() < page.find("value=\"connecter\"").unwrap(), "{page}");
+    let defi = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    let r = b.post("/compte/connecter-appareil?lang=fr&appareil=Mac", &[("etat", "troisieme"), ("code_challenge", defi), ("action", "autre")]);
+    assert_eq!(
+        location(&r),
+        format!("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow%3A%2F%2Fcompte&etat=troisieme&code_challenge={defi}&code_challenge_method=S256")
+    );
+    let r = b.get(location(&r));
+    assert!(html(&r).contains("name=\"password\""), "le formulaire, plus la question");
+    b.sign_in("ana@exemple.org", PASSWORD);
 
     // Les ordinateurs du compte, puis un jeton d'accès pour l'un d'eux.
     let st = station(3);

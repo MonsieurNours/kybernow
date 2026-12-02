@@ -214,7 +214,12 @@ async fn relay_page(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<B
     let path = req.uri().path();
     match path {
         "/" => html(StatusCode::OK, pages::home(lang, None)),
-        "/v1/health" => json(StatusCode::OK, serde_json::json!({ "ok": true, "version": VERSION })),
+        // `accounts`, `approval`, `sso` : ce que vérifie « Un autre relais… » des apps
+        // (docs/relais-prive-et-sso.md, 1).
+        "/v1/health" => json(
+            StatusCode::OK,
+            serde_json::json!({ "ok": true, "version": VERSION, "accounts": hub.accounts.is_some(), "approval": false, "sso": [] }),
+        ),
         // Avec les comptes, les textes juridiques du service (brouillons, lot 1b) ; sinon la page de toujours.
         "/conditions" | "/confidentialite" if hub.accounts.is_some() => {
             html(StatusCode::OK, crate::legal::page(path, lang).unwrap_or_else(|| pages::not_found(lang)))

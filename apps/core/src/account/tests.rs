@@ -652,3 +652,54 @@ fn memoire_des_envois_synchronises() {
     assert_eq!(changed(&jeu, &retouche, &a, &b), SyncedValues { profile: Some(None), codec: Some("hevc".into()), yuv444: Some(false), mbps: Some(80), ..Default::default() });
     assert_eq!(changed(&retouche, &jeu, &b, &a), SyncedValues { profile: Some(Some("jeu".into())), ..Default::default() });
 }
+
+/// « Un autre relais… » vérifié (docs/relais-prive-et-sso.md, 1).
+#[test]
+fn verification_d_un_relais() {
+    // Un relais d'aujourd'hui : tout dans `/v1/health`.
+    let fake = Fake::new(|c, _| {
+        assert_eq!((c.method.as_str(), c.path.as_str()), ("GET", "/v1/health"));
+        reply(200, json!({ "ok": true, "version": "0.11.11", "accounts": true, "approval": false, "sso": ["Hôtel"] }))
+    });
+    let p = probe_with(&*fake, "relais.exemple.fr").unwrap();
+    assert_eq!((p.relay.as_str(), p.version.as_str(), p.accounts, p.approval), ("relais.exemple.fr", "0.11.11", true, false));
+    assert_eq!(p.sso, ["Hôtel"]);
+    assert_eq!(p.status(Lang::Fr), "Relais joint · version 0.11.11 · comptes activés");
+    assert_eq!(p.help(Lang::Fr), None);
+    assert_eq!(fake.calls().len(), 1);
+    // Un relais d'avant : les comptes se lisent par `/v1/keys` (une page, sans comptes).
+    for (keys, accounts) in [(reply(200, json!({ "keys": [{ "kid": "a" }] })), true), (reply(404, Value::Null), false)] {
+        let keys = std::sync::Mutex::new(Some(keys));
+        let fake = Fake::new(move |c, n| match n {
+            0 => reply(200, json!({ "ok": true, "version": "0.11.9" })),
+            _ => {
+                assert_eq!(c.path, "/v1/keys");
+                keys.lock().unwrap().take().unwrap()
+            }
+        });
+        let p = probe_with(&*fake, "relais.exemple.fr:9443").unwrap();
+        assert_eq!(p.accounts, accounts);
+        assert_eq!(p.relay, "relais.exemple.fr:9443");
+    }
+    let sans = RelayProbe { relay: "r".into(), version: "0.11.9".into(), accounts: false, approval: false, sso: vec![] };
+    assert_eq!(sans.status(Lang::En), "Relay reached · version 0.11.9 · no accounts");
+    assert!(sans.help(Lang::Fr).unwrap().starts_with("Ce relais n'a pas de comptes KyberNow."));
+    assert_eq!(sans.to_json(Lang::Fr)["status"], "Relais joint · version 0.11.9 · sans comptes");
+    // Autre chose qu'un relais, relais muet, adresse illisible.
+    assert_eq!(probe_with(&*Fake::new(|_, _| reply(404, Value::Null)), "exemple.fr"), Err(AccountError::NotRelay));
+    assert_eq!(probe_with(&*Fake::new(|_, _| reply(200, json!({ "status": "up" }))), "exemple.fr"), Err(AccountError::NotRelay));
+    assert!(matches!(probe_with(&*Fake::new(|_, _| Err("délai".into())), "exemple.fr"), Err(AccountError::Unreachable(_))));
+    assert_eq!(probe_with(&*Fake::new(|_, _| unreachable!()), "relais:port"), Err(AccountError::BadRelay));
+    assert_eq!(AccountError::NotRelay.code(), 81);
+    assert_eq!(AccountError::NotRelay.text(Lang::Fr), "Ce n'est pas un relais KyberNow.");
+    assert_eq!(probe_checking_text(Lang::En), "Checking…");
+}
+
+/// « Changer de compte » : `changer=1`, le reste comme une connexion.
+#[test]
+fn connexion_pour_changer_de_compte() {
+    let s = sign_in_switching("relais.exemple.fr", "PC de l'accueil").unwrap();
+    assert!(s.url.starts_with("https://relais.exemple.fr/compte/connexion?appareil=PC"));
+    assert!(s.url.ends_with("&code_challenge_method=S256&changer=1"), "{}", s.url);
+    assert!(!sign_in("relais.exemple.fr", "PC").unwrap().url.contains("changer"));
+}

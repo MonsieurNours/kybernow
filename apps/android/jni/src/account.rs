@@ -71,6 +71,38 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountSign
     })
 }
 
+/// « Changer de compte » : comme `accountSignIn`, mais le relais ne reprend pas
+/// en silence la personne déjà connectée dans le navigateur.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountSignInSwitching(mut env: Env, _: JClass, relay: JString, device_name: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let (relay, name) = (string(&mut env, &relay), string(&mut env, &device_name));
+        let s = envelope(account::sign_in_switching(&relay, &name));
+        give(&mut env, &s)
+    })
+}
+
+/// « Un autre relais… » vérifié : `value` `{relay, version, accounts,
+/// approval, sso, status, help}` ; refus 78 (adresse), 79 (muet), 81 (pas un
+/// relais), avec leur texte. Bloquant (8 s au plus).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountProbe(mut env: Env, _: JClass, relay: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let relay = string(&mut env, &relay);
+        let s = envelope(account::probe(&relay).map(|p| p.to_json(i18n::current())));
+        give(&mut env, &s)
+    })
+}
+
+/// « Vérification… », pendant `accountProbe`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountProbeCheckingText(mut env: Env, _: JClass) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let s = account::probe_checking_text(i18n::current());
+        give(&mut env, &s)
+    })
+}
+
 /// Le retour `kybernow://compte?…` : `value`, le compte à garder entier.
 /// Code 75 : « Annuler » dans la page (rien à montrer). Bloquant.
 #[unsafe(no_mangle)]

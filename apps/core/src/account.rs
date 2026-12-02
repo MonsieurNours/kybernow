@@ -209,6 +209,8 @@ pub enum AccountError {
     Unreachable(String),
     /// Réponse inattendue.
     Other(String),
+    /// L'adresse répond, mais ce n'est pas un relais KyberNow ([`probe`]).
+    NotRelay,
 }
 
 impl AccountError {
@@ -228,6 +230,7 @@ impl AccountError {
             Self::BadRelay => tr(lang, "account.bad_relay", &[]),
             Self::Unreachable(_) => tr(lang, "account.unreachable", &[]),
             Self::Other(e) => tr(lang, "account.other", &[("error", e)]),
+            Self::NotRelay => tr(lang, "account.not_relay", &[]),
         }
     }
 
@@ -245,6 +248,7 @@ impl AccountError {
             Self::BadRelay => "bad_relay",
             Self::Unreachable(_) => "unreachable",
             Self::Other(_) => "other",
+            Self::NotRelay => "not_relay",
         }
     }
 
@@ -262,6 +266,7 @@ impl AccountError {
             Self::BadRelay => 78,
             Self::Unreachable(_) => 79,
             Self::Other(_) => 80,
+            Self::NotRelay => 81,
         }
     }
 }
@@ -407,18 +412,113 @@ pub struct SignIn {
 /// (`device_name` : « iPad de Léa », montré dans « Connecter KyberNow Link sur
 /// {appareil} ? » et « Appareils connectés »). `relay` vide : le relais public.
 pub fn sign_in(relay: &str, device_name: &str) -> Result<SignIn, AccountError> {
+    sign_in_with(relay, device_name, false)
+}
+
+/// « Changer de compte » (docs/relais-prive-et-sso.md, 4) : la même connexion,
+/// mais le relais ne reprend pas en silence la personne déjà connectée dans le
+/// navigateur (`changer=1` : il la nomme, « Utiliser un autre compte » d'abord).
+pub fn sign_in_switching(relay: &str, device_name: &str) -> Result<SignIn, AccountError> {
+    sign_in_with(relay, device_name, true)
+}
+
+fn sign_in_with(relay: &str, device_name: &str, switching: bool) -> Result<SignIn, AccountError> {
     let addr = relay_addr(relay)?;
     let state = new_state();
     let verifier = new_verifier();
     // Un relais d'avant PKCE ignore `code_challenge` et `code_verifier`.
     let url = format!(
-        "https://{}/compte/connexion?appareil={}&retour={}&etat={state}&code_challenge={}&code_challenge_method=S256",
+        "https://{}/compte/connexion?appareil={}&retour={}&etat={state}&code_challenge={}&code_challenge_method=S256{}",
         addr.web_authority(),
         encode(&self::device_name(device_name)),
         encode(RETURN_URI),
         pkce_challenge(&verifier),
+        if switching { "&changer=1" } else { "" },
     );
     Ok(SignIn { relay: addr.to_string(), url, state, callback_scheme: RETURN_SCHEME.to_string(), verifier })
+}
+
+// MARK: - Vérification d'un relais
+
+/// Ce que dit un relais joint (« Un autre relais… », docs/relais-prive-et-sso.md, 1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RelayProbe {
+    /// La forme normale de l'adresse.
+    pub relay: String,
+    pub version: String,
+    /// Les comptes KyberNow : la connexion peut suivre.
+    pub accounts: bool,
+    /// Appareils approuvés : chaque appareil attend l'accord du gestionnaire.
+    pub approval: bool,
+    /// Les fournisseurs d'identité du relais (SSO), par leur nom.
+    pub sso: Vec<String>,
+}
+
+impl RelayProbe {
+    /// « Relais joint · version 0.11.10 · comptes activés » / « … · sans comptes ».
+    pub fn status(&self, lang: Lang) -> String {
+        let key = if self.accounts { "account.probe_accounts" } else { "account.probe_no_accounts" };
+        tr(lang, key, &[("version", &self.version)])
+    }
+
+    /// L'aide sous le champ : seulement pour un relais sans comptes.
+    pub fn help(&self, lang: Lang) -> Option<String> {
+        (!self.accounts).then(|| tr(lang, "account.probe_no_accounts_help", &[]))
+    }
+
+    /// Pour les ponts (C, JNI) : le relais vu, avec ses textes.
+    pub fn to_json(&self, lang: Lang) -> Value {
+        json!({
+            "relay": self.relay,
+            "version": self.version,
+            "accounts": self.accounts,
+            "approval": self.approval,
+            "sso": self.sso,
+            "status": self.status(lang),
+            "help": self.help(lang),
+        })
+    }
+}
+
+/// « Vérification… », pendant [`probe`].
+pub fn probe_checking_text(lang: Lang) -> String {
+    tr(lang, "account.probe_checking", &[])
+}
+
+/// Joint le relais et dit ce qu'il est (`GET /v1/health` ; pour un relais
+/// d'avant la 0.11.11, qui ne dit pas `accounts`, `GET /v1/keys` comme les
+/// installateurs). Bloquant (5 s pour joindre, 8 s au plus).
+pub fn probe(relay: &str) -> Result<RelayProbe, AccountError> {
+    probe_with(&*http(), relay)
+}
+
+fn probe_with(http: &dyn RelayHttp, relay: &str) -> Result<RelayProbe, AccountError> {
+    let addr = relay_addr(relay)?;
+    let r = call(http, &addr, "GET", "/v1/health", None, None)?;
+    if r.status != 200 || r.body.get("ok").and_then(Value::as_bool) != Some(true) {
+        return Err(AccountError::NotRelay);
+    }
+    let version = r.body.get("version").and_then(Value::as_str).unwrap_or_default().to_string();
+    let accounts = match r.body.get("accounts").and_then(Value::as_bool) {
+        Some(a) => a,
+        None => {
+            let k = call(http, &addr, "GET", kybernow_tunnel::access::KEYS_PATH, None, None)?;
+            k.status == 200 && k.body.get("keys").and_then(Value::as_array).is_some_and(|k| !k.is_empty())
+        }
+    };
+    let sso = r
+        .body
+        .get("sso")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    Ok(RelayProbe {
+        relay: addr.to_string(),
+        version,
+        accounts,
+        approval: r.body.get("approval").and_then(Value::as_bool).unwrap_or(false),
+        sso,
+    })
 }
 
 /// Le retour de la fenêtre du système (`kybernow://compte?code=…&etat=…`, ou
