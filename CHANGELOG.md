@@ -17,6 +17,7 @@ Une version pour ceux qui hébergent leur relais, et pour tous ceux qui utilisen
 - **Windows : Alt+Tab en mode immersif.** La prise des raccourcis de Windows (Alt+Tab, touche ⊞) est plus solide sur un PC chargé, et Alt arrive toujours avant Tab sur l'ordinateur.
 - **Une barre de session moins pressée.** Il faut maintenant laisser la souris un peu plus longtemps contre le bord haut, et un clic au bord, sur un onglet par exemple, ne l'ouvre plus. Sur Mac, pousser la souris contre le bord l'ouvre tout de suite.
 - **Bouton flottant, comme dans Parsec.** Dans les réglages de l'ordinateur (Commandes), « Menu de session : Bouton flottant » remplace la barre du bord haut par une petite pastille que vous placez où vous voulez. Un clic ouvre la barre et rend Alt+Tab à votre appareil, pratique pour passer vite à un logiciel de votre PC. Sur Mac, Windows, Linux et dans le navigateur.
+- **Raccourcis : toutes les apps listent leurs raccourcis** (⌃⌥⌘/ sur Mac et iPad, Ctrl+Alt+Maj+/ ailleurs, bouton « Raccourcis » de la barre, menus de salon, réglages), avec un rappel discret en bas de l'image à chaque session (réglage « Rappel à chaque session »). L'iPad gagne ⌃⌥⌘C, D, R, S et V. Sur Linux et LG, la manette en souris fait le clic droit avec X et le clic du milieu avec B, comme sur Apple TV et Android.
 - **Profil Auto par le relais.** Le test du profil Auto d'un ordinateur joint par le relais ne fait plus fermer l'app Windows.
 
 Merci à e4glenight pour ses retours précis et ses journaux.

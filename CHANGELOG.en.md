@@ -16,6 +16,7 @@ A release for those who host their own relay, and for everyone who uses the Wind
 - **Windows: Alt+Tab in immersive mode.** Taking Windows shortcuts (Alt+Tab, the ⊞ key) is sturdier on a busy PC, and Alt always reaches the computer before Tab.
 - **A less hasty session bar.** The mouse now has to stay a little longer against the top edge, and a click at the edge, on a tab for instance, no longer opens it. On Mac, pushing the mouse against the edge opens it right away.
 - **Floating button, as in Parsec.** In the computer's settings (Controls), "Session menu: Floating button" replaces the top-edge bar with a small button you place wherever you like. A click opens the bar and gives Alt+Tab back to your device, handy to switch quickly to software on your PC. On Mac, Windows, Linux and in the browser.
+- **Shortcuts: every app lists its shortcuts** (⌃⌥⌘/ on Mac and iPad, Ctrl+Alt+Shift+/ elsewhere, the bar's “Shortcuts” button, living-room menus, settings), with a discreet reminder at the bottom of the picture in each session (“Reminder in each session” setting). The iPad gains ⌃⌥⌘C, D, R, S and V. On Linux and LG, controller-as-mouse right-clicks with X and middle-clicks with B, as on Apple TV and Android.
 - **Auto profile through the relay.** Testing the Auto profile of a computer reached through the relay no longer closes the Windows app.
 
 Thanks to e4glenight for the precise feedback and logs.
