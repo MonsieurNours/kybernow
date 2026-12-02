@@ -513,6 +513,9 @@
     <string name="account_probe_checking">Checking…</string>
     <string name="account_switch">Switch account</string>
     <string name="account_manage_qr">Scan this code with your phone to open the account\'s page.</string>
+    <string name="account_device_code" formatted="true">Code of this device: %1$s</string>
+    <string name="account_device_code_help">For a private relay: its manager compares it before accepting this device.</string>
+    <string name="account_request_access">Request access</string>
     <string name="welcome_skip">Skip</string>
     <string name="welcome_later">Later</string>
     <string name="welcome_step" formatted="true">Welcome · %1$d / 3</string>

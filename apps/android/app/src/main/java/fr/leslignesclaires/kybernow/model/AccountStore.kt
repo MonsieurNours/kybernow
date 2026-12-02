@@ -63,6 +63,18 @@ class AccountStore(context: Context) {
 
     fun account(key: String): StoredAccount? = _accounts.value.firstOrNull { it.key == key }
 
+    /**
+     * La graine de la clé de cet appareil (relais à appareils approuvés, docs/relais-prive-et-sso.md, 3), chiffrée par la
+     * même clé du Keystore que les comptes et, comme eux, jamais transférée à un autre appareil : tirée par [make] la
+     * première fois (ou si la clé du Keystore est perdue : l'appareil a alors un nouveau code). Jamais dans un journal.
+     */
+    fun deviceSeed(make: () -> String?): String? {
+        prefs.getString(SEED, null)?.let(::open)?.takeIf { it.length == 64 }?.let { return it }
+        val seed = make() ?: return null
+        if (runCatching { prefs.edit().putString(SEED, seal(seed)).apply() }.isFailure) Log.w("KyberNow", "relais : clé d'appareil pas gardée (Keystore)")
+        return seed
+    }
+
     /** Ajoute le compte, ou remplace celui qui a la même clé (une reconnexion : nouvelle session d'appareil). */
     fun put(account: StoredAccount) {
         saveAccounts(_accounts.value.filterNot { it.key == account.key } + account)
@@ -141,6 +153,8 @@ class AccountStore(context: Context) {
         /** `accounts.xml` : exclu du transfert d'appareil (`res/xml/data_extraction_rules.xml`). */
         const val PREFS = "accounts"
         const val ALIAS = "kybernow-accounts"
+        /** La graine de la clé d'appareil, chiffrée ([deviceSeed]). */
+        const val SEED = "device_seed"
     }
 }
 
@@ -180,6 +194,15 @@ class AccountManager(private val app: KyberNowApp) {
 
     init {
         app.hosts.onSettingsChanged = settings::changed
+    }
+
+    /**
+     * Relais à appareils approuvés (docs/relais-prive-et-sso.md, 3) : la clé de cet appareil, réglée dans le cœur au
+     * lancement, avant tout appel au relais, avec le nom de la connexion des comptes. Sans bibliothèque native, rien.
+     */
+    fun installDeviceKey() {
+        val seed = store.deviceSeed(Accounts::newDeviceSeed) ?: return
+        if (!Accounts.setDeviceKey(seed, app.device.name)) Log.w("KyberNow", "relais : clé d'appareil refusée par le cœur")
     }
 
     /**

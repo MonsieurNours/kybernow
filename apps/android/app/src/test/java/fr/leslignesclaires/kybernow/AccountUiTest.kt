@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import fr.leslignesclaires.kybernow.core.AccessRequest
 import fr.leslignesclaires.kybernow.core.AccountSummary
 import fr.leslignesclaires.kybernow.core.RelayProbe
 import fr.leslignesclaires.kybernow.core.FormFactor
@@ -31,7 +32,9 @@ import fr.leslignesclaires.kybernow.ui.HostStatus
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.account.AccountCodeContent
 import fr.leslignesclaires.kybernow.ui.account.AccountRelayContent
+import fr.leslignesclaires.kybernow.ui.account.AccessStep
 import fr.leslignesclaires.kybernow.ui.account.AccountsRows
+import fr.leslignesclaires.kybernow.ui.account.RequestAccessContent
 import fr.leslignesclaires.kybernow.ui.account.CodeStep
 import fr.leslignesclaires.kybernow.ui.account.RelayCheck
 import fr.leslignesclaires.kybernow.ui.home.HomeActions
@@ -269,6 +272,75 @@ class AccountUiTest {
         rule.onNodeWithText("Continuer").assertIsNotEnabled()
     }
 
+    // MARK: - Relais privé, appareils approuvés (docs/relais-prive-et-sso.md, 3)
+
+    private val privateRelay = RelayProbe(
+        "relais.exemple.org", "0.11.12", accounts = false, approval = true, status = "Relais joint · version 0.11.12 · sans comptes",
+        help = "Ce relais n'a pas de comptes KyberNow. Vos ordinateurs s'en servent par leur Station (Admin › Hors de chez vous).",
+    )
+
+    private val waiting = AccessRequest(
+        "relais.exemple.org", "KQ7M-4XPA", "pending", "En attente de l'accord du gestionnaire… Code de l'appareil${n}: KQ7M-4XPA.", "{}",
+    )
+
+    @Test
+    fun anotherRelay_privateRelay_requestAccess_withoutNativeLibrary_itsRefusal() {
+        typedRelay({ if (it.isEmpty()) RelayCheck.Empty else RelayCheck.Reached(privateRelay) })
+        rule.onNode(hasSetTextAction()).performTextInput("relais.exemple.org")
+        rule.onNodeWithText("Ce relais n'a pas de comptes KyberNow.", substring = true).assertExists()
+        rule.onNodeWithText("Continuer").assertIsNotEnabled()
+        // Sans bibliothèque native, la demande revient refusée sans texte : celui de l'app, et le bouton revient.
+        rule.onNodeWithText("Demander l'accès").assertIsEnabled().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Le relais ne répond pas", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Demander l'accès").assertIsEnabled()
+    }
+
+    @Test
+    fun anotherRelay_withoutApproval_noRequest() {
+        typedRelay({ if (it.isEmpty()) RelayCheck.Empty else RelayCheck.Reached(privateRelay.copy(approval = false)) })
+        rule.onNode(hasSetTextAction()).performTextInput("relais.exemple.org")
+        rule.onNodeWithText("Relais joint · version 0.11.12 · sans comptes").assertExists()
+        rule.onNodeWithText("Demander l'accès").assertDoesNotExist()
+    }
+
+    @Test
+    fun requestAccess_waitingThenAcceptedOrDenied() {
+        var step by mutableStateOf<AccessStep>(AccessStep.Idle)
+        var asked = 0
+        show(FormFactor.PHONE) { RequestAccessContent(step) { asked++ } }
+        rule.onNodeWithText("Demander l'accès").performClick()
+        assertEquals(1, asked)
+        step = AccessStep.Sending
+        rule.onNodeWithText("Demander l'accès").assertIsNotEnabled()
+        // En attente : le texte du cœur, sans le bouton.
+        step = AccessStep.Waiting(waiting)
+        rule.onNodeWithText("En attente de l'accord du gestionnaire… Code de l'appareil${n}: KQ7M-4XPA.").assertExists()
+        rule.onNodeWithText("Demander l'accès").assertDoesNotExist()
+        step = AccessStep.Accepted(waiting.copy(status = "accepted", text = "Accès accordé."))
+        rule.onNodeWithText("Accès accordé.").assertExists()
+        rule.onNodeWithText("Demander l'accès").assertDoesNotExist()
+        step = AccessStep.Denied(waiting.copy(status = "denied", text = "Le gestionnaire de ce relais a refusé cet appareil."))
+        rule.onNodeWithText("Le gestionnaire de ce relais a refusé cet appareil.").assertExists()
+        rule.onNodeWithText("Demander l'accès").assertDoesNotExist()
+        // 10 minutes sans décision : le dernier texte reste, le bouton revient.
+        step = AccessStep.Expired(waiting)
+        rule.onNodeWithText("En attente de l'accord du gestionnaire… Code de l'appareil${n}: KQ7M-4XPA.").assertExists()
+        rule.onNodeWithText("Demander l'accès").assertIsEnabled()
+    }
+
+    @Test
+    fun atTheTv_aPrivateRelay_requestAccessBeforeTheCode() {
+        val asked = mutableListOf<String>()
+        show(FormFactor.TV) {
+            AccountCodeContent(
+                CodeStep.Failed("Relais joint · version 0.11.12 · sans comptes", accessRelay = "relais.exemple.org"), "relais.exemple.org",
+                onOtherRelay = {}, onBack = {}, onNewCode = {}, access = { relay -> RequestAccessContent(AccessStep.Idle) { asked += relay } },
+            )
+        }
+        rule.onNodeWithText("Demander l'accès").performScrollTo().performClick()
+        assertEquals(listOf("relais.exemple.org"), asked)
+    }
+
     @Test
     fun anotherRelay_refused() {
         typedRelay({ if (it.isEmpty()) RelayCheck.Empty else RelayCheck.Refused("Ce n'est pas un relais KyberNow.") })
@@ -288,6 +360,19 @@ class AccountUiTest {
         assertEquals(1, signIn)
         rule.onNodeWithText("Ajouter un compte").assertDoesNotExist()
         rule.onNodeWithText("Créer un compte, changer son mot de passe ou le supprimer${n}: sur la page du compte.").assertExists()
+    }
+
+    @Test
+    fun theDeviceCode_atTheBottom_onlyWithAKey() {
+        show(FormFactor.PHONE) { Column { AccountsRows(emptyList(), false, {}, {}, {}, {}, deviceCode = "KQ7M-4XPA") } }
+        rule.onNodeWithText("Code de cet appareil${n}: KQ7M-4XPA").assertExists()
+        rule.onNodeWithText("Pour un relais privé${n}: son gestionnaire le compare avant d'accepter cet appareil.").assertExists()
+    }
+
+    @Test
+    fun theDeviceCode_hiddenWithoutKey() {
+        show(FormFactor.TV) { Column { AccountsRows(emptyList(), false, {}, {}, {}, {}, deviceCode = null) } }
+        rule.onNodeWithText("Code de cet appareil", substring = true).assertDoesNotExist()
     }
 
     @Test

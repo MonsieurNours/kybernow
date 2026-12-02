@@ -201,6 +201,28 @@ data class RelayProbe(
     }
 }
 
+/**
+ * Une demande d'accès à un relais à appareils approuvés (`AccessRequest` du cœur, docs/relais-prive-et-sso.md, 3) : le
+ * relais, le code de cet appareil, la décision du gestionnaire ([status] : `pending`, `accepted`, `denied`) et son texte
+ * du cœur ([text] : « En attente de l'accord du gestionnaire… Code de l'appareil : {code}. », « Accès accordé. », « Le
+ * gestionnaire de ce relais a refusé cet appareil. »). [json] repart tel quel au cœur pour la relire.
+ */
+data class AccessRequest(val relay: String, val code: String, val status: String, val text: String, val json: String) {
+    val accepted: Boolean get() = status == "accepted"
+    val denied: Boolean get() = status == "denied"
+
+    override fun toString() = "AccessRequest($relay, $code, $status)"
+
+    companion object {
+        fun parse(o: JSONObject?): AccessRequest? {
+            if (o == null) return null
+            val relay = o.text("relay") ?: return null
+            val code = o.text("code") ?: return null
+            return AccessRequest(relay, code, o.optString("status", "pending").ifBlank { "pending" }, o.optString("text"), o.toString())
+        }
+    }
+}
+
 /** Une demande du code de téléviseur : pas encore approuvé, ou le compte. */
 sealed class TvPoll {
     data object Pending : TvPoll()
@@ -278,6 +300,27 @@ object Accounts {
 
     /** « Vérification… », le texte du cœur ; nul sans bibliothèque native. */
     fun probeCheckingText(): String? = runCatching { Native.accountProbeCheckingText() }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    // MARK: - Relais à appareils approuvés (docs/relais-prive-et-sso.md, 3)
+
+    /** Une graine de clé d'appareil nouvelle (64 signes hexadécimaux) ; nulle sans bibliothèque native. Jamais dans un journal. */
+    fun newDeviceSeed(): String? = runCatching { Native.deviceNewSeed() }.getOrNull()?.takeIf { it.length == 64 }
+
+    /** Règle la clé de cet appareil et son nom (celui de la connexion des comptes) ; faux sans bibliothèque native. */
+    fun setDeviceKey(seed: String, name: String): Boolean = runCatching { Native.deviceSetKey(seed, name) }.getOrDefault(false)
+
+    /** Le code de cet appareil (« KQ7M-4XPA »), que le gestionnaire d'un relais privé compare ; nul sans clé. */
+    fun deviceCode(): String? = runCatching { Native.deviceCode() }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    internal fun readAccess(text: String?): AccountReply<AccessRequest> = read(text) { AccessRequest.parse(it as? JSONObject) }
+
+    /** « Demander l'accès » à un relais à appareils approuvés : la demande notée, ou le refus. Hors du fil principal. */
+    suspend fun requestAccess(relay: String): AccountReply<AccessRequest> =
+        withContext(Dispatchers.IO) { readAccess(runCatching { Native.accountRequestAccess(relay) }.getOrNull()) }
+
+    /** La décision du gestionnaire pour [request], relue. Hors du fil principal. */
+    suspend fun accessStatus(request: AccessRequest): AccountReply<AccessRequest> =
+        withContext(Dispatchers.IO) { readAccess(runCatching { Native.accountAccessStatus(request.json) }.getOrNull()) }
 
     /** Le retour `kybernow://compte?…` échangé contre le compte (75 : « Annuler » dans la page). Hors du fil principal. */
     suspend fun finishSignIn(request: String, callback: String): AccountReply<StoredAccount> =

@@ -276,6 +276,18 @@ object Native {
     @JvmStatic external fun accountProbe(relay: String): String
     /** « Vérification… », pendant [accountProbe]. */
     @JvmStatic external fun accountProbeCheckingText(): String
+    // Relais à appareils approuvés (docs/relais-prive-et-sso.md, 3) : la clé Ed25519 de cet appareil, sa graine gardée
+    // par l'app (chiffrée par l'Android Keystore, jamais dans un journal).
+    /** Une graine de clé d'appareil nouvelle : 64 signes hexadécimaux, à garder. */
+    @JvmStatic external fun deviceNewSeed(): String
+    /** Règle la clé de cet appareil ([seed], 64 signes hexadécimaux) et son nom, au lancement ; faux si la graine ne se lit pas. */
+    @JvmStatic external fun deviceSetKey(seed: String, name: String): Boolean
+    /** Le code de cet appareil (« KQ7M-4XPA ») ; vide sans clé. */
+    @JvmStatic external fun deviceCode(): String
+    /** « Demander l'accès » : `value` `{relay, code, status, text}` (`status` `pending`, `accepted`, `denied`). Bloquant. */
+    @JvmStatic external fun accountRequestAccess(relay: String): String
+    /** Relit une demande d'accès ([request] : la `value` de [accountRequestAccess]) : même `value`. Bloquant. */
+    @JvmStatic external fun accountAccessStatus(request: String): String
     /** Le retour `kybernow://compte?…` : `value`, le compte à garder entier (jeton compris). 75 : annulé. Bloquant. */
     @JvmStatic external fun accountFinishSignIn(signInJson: String, callback: String): String
     /** Vrai pour un retour de la connexion (`kybernow://compte…`). */

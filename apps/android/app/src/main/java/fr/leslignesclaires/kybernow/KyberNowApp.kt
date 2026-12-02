@@ -133,6 +133,8 @@ class KyberNowApp : Application() {
         hasMicrophone = form != FormFactor.TV && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_MICROPHONE)
         Native.setDeviceHasMicrophone(hasMicrophone)
         accounts = fr.leslignesclaires.kybernow.model.AccountManager(this)
+        // La clé de cet appareil (relais à appareils approuvés), avant tout appel au relais.
+        accounts.installDeviceKey()
         welcome = fr.leslignesclaires.kybernow.model.WelcomeStore(this)
         ps = fr.leslignesclaires.kybernow.playstation.PlayStations(this, fr.leslignesclaires.kybernow.playstation.PsStore(this), hosts)
         updates = fr.leslignesclaires.kybernow.update.Updates(this).also { it.start() }

@@ -513,6 +513,9 @@
     <string name="account_probe_checking">Vérification…</string>
     <string name="account_switch">Changer de compte</string>
     <string name="account_manage_qr">Scannez ce code avec votre téléphone pour ouvrir la page du compte.</string>
+    <string name="account_device_code" formatted="true">Code de cet appareil : %1$s</string>
+    <string name="account_device_code_help">Pour un relais privé : son gestionnaire le compare avant d\'accepter cet appareil.</string>
+    <string name="account_request_access">Demander l\'accès</string>
     <string name="welcome_skip">Passer</string>
     <string name="welcome_later">Plus tard</string>
     <string name="welcome_step" formatted="true">Bienvenue · %1$d / 3</string>

@@ -1053,6 +1053,8 @@ data class AppSettingsState(
     val voiceProcessing: Boolean = true,
     /** « Envoyer le journal » : le fichier se prépare (logcat lu), le bouton attend. */
     val journalPreparing: Boolean = false,
+    /** « Code de cet appareil : {code} » en bas des comptes (relais privé, docs/relais-prive-et-sso.md, 3) ; nul sans clé. */
+    val deviceCode: String? = null,
 )
 
 class AppSettingsActions(
@@ -1093,6 +1095,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
     val signingIn by app.accounts.signingIn.collectAsState()
     val syncSettings by app.accounts.settings.enabled.collectAsState()
     val syncTexts = remember { fr.leslignesclaires.kybernow.core.Accounts.syncSettingsTexts() }
+    val deviceCode = remember { fr.leslignesclaires.kybernow.core.Accounts.deviceCode() }
     val screen = remember { Screen.of(context) }
     val audio = remember { AudioOutput.current(context) }
     val update by app.updates.state.collectAsState()
@@ -1130,7 +1133,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
         AppSettingsState(
             language, app.device.name, app.device.os, app.decoders, screen, audio, update, beta, accounts = accounts, signingIn = signingIn,
             syncSettings = syncSettings, syncTexts = syncTexts, mics = mics, micDevice = micDevice, voiceProcessing = voice,
-            journalPreparing = journalPreparing,
+            journalPreparing = journalPreparing, deviceCode = deviceCode,
         ),
         AppSettingsActions(
             setLanguage = { v -> AppCompatDelegate.setApplicationLocales(if (v == "auto") LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(v)) },
@@ -1188,7 +1191,7 @@ fun AppSettingsContent(state: AppSettingsState, actions: AppSettingsActions) {
         Section(stringResource(R.string.account_section))
         fr.leslignesclaires.kybernow.ui.account.AccountsRows(
             state.accounts, state.signingIn, actions.manageAccount, actions.signOut, actions.signIn, actions.addAccount,
-            state.syncSettings, state.syncTexts, actions.setSyncSettings, actions.otherRelay,
+            state.syncSettings, state.syncTexts, actions.setSyncSettings, actions.otherRelay, state.deviceCode,
         )
 
         Section(stringResource(R.string.app_settings_device))

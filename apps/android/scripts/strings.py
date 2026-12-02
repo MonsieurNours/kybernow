@@ -586,6 +586,11 @@ S = [
 ("account_probe_checking", "Vérification…", "Checking…"),
 ("account_switch", "Changer de compte", "Switch account"),
 ("account_manage_qr", "Scannez ce code avec votre téléphone pour ouvrir la page du compte.", "Scan this code with your phone to open the account's page."),
+# Relais privé, appareils approuvés (docs/relais-prive-et-sso.md, 3) : Réglages de l'app › Comptes, en bas, et « Un autre
+# relais… » sur un relais sans comptes à appareils approuvés ; les textes de l'attente viennent du cœur.
+("account_device_code", "Code de cet appareil : %1$s", "Code of this device: %1$s"),
+("account_device_code_help", "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil.", "For a private relay: its manager compares it before accepting this device."),
+("account_request_access", "Demander l'accès", "Request access"),
 # Accueil et compte KyberNow (docs/link-ui.md, « Accueil et compte KyberNow » ; règles : apps/core/src/welcome.rs).
 ("welcome_skip", "Passer", "Skip"),
 ("welcome_later", "Plus tard", "Later"),

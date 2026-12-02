@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.R
+import fr.leslignesclaires.kybernow.core.AccessRequest
 import fr.leslignesclaires.kybernow.core.AccountCode
 import fr.leslignesclaires.kybernow.core.AccountReply
 import fr.leslignesclaires.kybernow.core.AccountSummary
@@ -72,6 +74,7 @@ import fr.leslignesclaires.kybernow.ui.Title
 import fr.leslignesclaires.kybernow.ui.panel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * Les écrans des comptes KyberNow (docs/link-ui.md, « Comptes KyberNow » ; contrat : docs/comptes.md) : le code d'Android
@@ -94,8 +97,11 @@ sealed interface CodeStep {
     data class Showing(val code: TvCode, val minutes: Int) : CodeStep
     /** « Ce n'est pas moi » sur le téléphone : « Connexion refusée sur le téléphone. », « Nouveau code ». */
     data object Denied : CodeStep
-    /** Le relais refuse ou se tait (le texte du cœur : relais sans comptes, illisible, muet, trop d'essais…). */
-    data class Failed(val message: String) : CodeStep
+    /**
+     * Le relais refuse ou se tait (le texte du cœur : relais sans comptes, illisible, muet, trop d'essais…). [accessRelay] :
+     * un relais sans comptes à appareils approuvés, « Demander l'accès » sous le texte (docs/relais-prive-et-sso.md, 3).
+     */
+    data class Failed(val message: String, val accessRelay: String? = null) : CodeStep
 }
 
 /**
@@ -140,7 +146,10 @@ fun rememberTvCode(relay: String, attempt: Int, onApproved: (StoredAccount) -> U
         step = CodeStep.Checking
         when (val p = Accounts.probe(relay)) {
             is AccountReply.Ok -> if (!p.value.accounts) {
-                step = CodeStep.Failed(listOfNotNull(p.value.status.takeIf { it.isNotBlank() }, p.value.help).joinToString("\n"))
+                step = CodeStep.Failed(
+                    listOfNotNull(p.value.status.takeIf { it.isNotBlank() }, p.value.help).joinToString("\n"),
+                    accessRelay = p.value.relay.takeIf { p.value.approval },
+                )
                 return@LaunchedEffect
             }
             // Sans texte (pas de bibliothèque native, réponse illisible) : la demande du code dira ce qu'il en est.
@@ -198,7 +207,10 @@ fun rememberTvCode(relay: String, attempt: Int, onApproved: (StoredAccount) -> U
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AccountCodeContent(step: CodeStep, relayLabel: String, onOtherRelay: () -> Unit, onBack: () -> Unit, onNewCode: () -> Unit) {
+fun AccountCodeContent(
+    step: CodeStep, relayLabel: String, onOtherRelay: () -> Unit, onBack: () -> Unit, onNewCode: () -> Unit,
+    access: @Composable (String) -> Unit = { RequestAccess(it) },
+) {
     val s = LocalScale.current
     val first = remember { FocusRequester() }
     val again = step is CodeStep.Denied || step is CodeStep.Failed
@@ -228,7 +240,10 @@ fun AccountCodeContent(step: CodeStep, relayLabel: String, onOtherRelay: () -> U
                                 Waiting(step.minutes)
                             }
                             CodeStep.Denied -> Body(stringResource(R.string.account_code_denied), color = Kn.warn, size = 16f)
-                            is CodeStep.Failed -> Body(step.message.ifBlank { stringResource(R.string.add_unreachable) }, color = Kn.warn, size = 16f)
+                            is CodeStep.Failed -> {
+                                Body(step.message.ifBlank { stringResource(R.string.add_unreachable) }, color = Kn.warn, size = 16f)
+                                step.accessRelay?.let { access(it) }
+                            }
                         }
                         Mono(stringResource(R.string.account_code_relay, relayLabel), size = 13f, color = Kn.frost2)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
@@ -367,13 +382,15 @@ fun AccountRelayScreen(other: Boolean, onChosen: (String) -> Unit, onBack: () ->
  * Le choix du relais : titre « Ajouter un compte », `share.kybernow.app` et « Un autre relais… » ; [typing] : « Un autre
  * relais », le champ « Relais » (exemple `relais.exemple.org:9443`), son aide, sous le champ la vérification ([check] :
  * « Vérification… », l'état du relais joint et l'aide d'un relais sans comptes, ou le refus), « Continuer » (actif pour
- * un relais joint qui a des comptes) et « Annuler ».
+ * un relais joint qui a des comptes) et « Annuler ». Un relais sans comptes à appareils approuvés : [access] sous l'aide
+ * (« Demander l'accès », [RequestAccess]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AccountRelayContent(
     typing: Boolean, text: String, check: RelayCheck,
     onDefault: () -> Unit, onOther: () -> Unit, onTextChange: (String) -> Unit, onContinue: () -> Unit, onCancel: () -> Unit, onBack: () -> Unit,
+    access: @Composable (String) -> Unit = { RequestAccess(it) },
 ) {
     val s = LocalScale.current
     val first = remember { FocusRequester() }
@@ -420,6 +437,8 @@ fun AccountRelayContent(
                 is RelayCheck.Reached -> {
                     Body(check.probe.status, size = 14f, color = if (check.probe.accounts) Kn.spectre else Kn.warn)
                     check.probe.help?.let { Body(it, size = 13f, color = Kn.frost2) }
+                    // Sans comptes mais à appareils approuvés : « Demander l'accès » (docs/relais-prive-et-sso.md, 3).
+                    if (!check.probe.accounts && check.probe.approval) access(check.probe.relay)
                 }
                 is RelayCheck.Refused -> Body(check.message.ifBlank { stringResource(R.string.account_bad_relay) }, color = Kn.warn, size = 14f)
             }
@@ -428,6 +447,118 @@ fun AccountRelayContent(
                 GlassButton(stringResource(R.string.cancel), onCancel)
             }
         }
+    }
+}
+
+// MARK: - Demander l'accès (relais à appareils approuvés)
+
+/** Où en est « Demander l'accès » (docs/relais-prive-et-sso.md, 3 ; textes du cœur). */
+sealed interface AccessStep {
+    /** Le bouton seul. */
+    data object Idle : AccessStep
+    /** La demande part au relais. */
+    data object Sending : AccessStep
+    /** « En attente de l'accord du gestionnaire… Code de l'appareil : {code}. », relu toutes les 5 s. */
+    data class Waiting(val request: AccessRequest) : AccessStep
+    /** « Accès accordé. » */
+    data class Accepted(val request: AccessRequest) : AccessStep
+    /** « Le gestionnaire de ce relais a refusé cet appareil. » */
+    data class Denied(val request: AccessRequest) : AccessStep
+    /** 10 minutes sans décision : le dernier texte reste, le bouton revient. */
+    data class Expired(val request: AccessRequest) : AccessStep
+    /** La demande refusée par le relais ou le cœur (son texte), le bouton revient. */
+    data class Failed(val message: String) : AccessStep
+}
+
+/** Le bouton « Demander l'accès » est actif : rien d'envoyé, ou une demande finie sans décision. */
+val AccessStep.canRequest: Boolean get() = this is AccessStep.Idle || this is AccessStep.Failed || this is AccessStep.Expired
+
+/** Entre deux relectures de la décision du gestionnaire. */
+internal const val ACCESS_POLL_MS = 5_000L
+
+/** L'attente de la décision, au plus, tant que l'écran est là. */
+internal const val ACCESS_WAIT_MS = 10 * 60_000L
+
+/**
+ * La suite d'une réponse du relais : accordé, refusé ou en attente selon `status`. Pendant l'attente ([previous], la
+ * demande déjà notée), un relais muet un moment ou trop d'essais ne l'arrêtent pas (comme le code du téléviseur,
+ * [pollNext]) : la demande d'avant reste ; tout autre refus s'arrête sur son texte.
+ */
+internal fun accessStep(reply: AccountReply<AccessRequest>, previous: AccessRequest?): AccessStep = when (reply) {
+    is AccountReply.Ok -> when {
+        reply.value.accepted -> AccessStep.Accepted(reply.value)
+        reply.value.denied -> AccessStep.Denied(reply.value)
+        else -> AccessStep.Waiting(reply.value)
+    }
+    is AccountReply.Refused -> when {
+        previous != null && pollNext(reply.code).let { it == PollNext.WAIT || it == PollNext.SLOW } -> AccessStep.Waiting(previous)
+        else -> AccessStep.Failed(reply.message)
+    }
+}
+
+/**
+ * « Demander l'accès » à [relay] : la demande (`accountRequestAccess`, hors du fil principal), puis sa relecture toutes
+ * les 5 s (`accountAccessStatus`) pendant 10 minutes au plus, tant que l'écran qui l'appelle est là (la boucle s'arrête
+ * en le quittant), jusqu'à « Accès accordé. » ou le refus. Rend l'étape et l'action du bouton.
+ */
+@Composable
+fun rememberRequestAccess(relay: String): Pair<AccessStep, () -> Unit> {
+    var step by remember(relay) { mutableStateOf<AccessStep>(AccessStep.Idle) }
+    var attempt by remember(relay) { mutableIntStateOf(0) }
+    LaunchedEffect(relay, attempt) {
+        if (attempt == 0) return@LaunchedEffect
+        step = AccessStep.Sending
+        step = accessStep(Accounts.requestAccess(relay), null)
+        var request = (step as? AccessStep.Waiting)?.request ?: return@LaunchedEffect
+        val decided = withTimeoutOrNull(ACCESS_WAIT_MS) {
+            var next: AccessStep
+            do {
+                delay(ACCESS_POLL_MS)
+                val r = Accounts.accessStatus(request)
+                next = accessStep(r, request)
+                step = next
+                if (next is AccessStep.Waiting) {
+                    request = next.request
+                    // Trop d'essais : plus lentement.
+                    if (r is AccountReply.Refused && pollNext(r.code) == PollNext.SLOW) delay(30_000)
+                }
+            } while (next is AccessStep.Waiting)
+            next
+        }
+        if (decided == null) step = AccessStep.Expired(request)
+    }
+    return step to { if (step.canRequest) attempt++ }
+}
+
+/** « Demander l'accès » à [relay], avec son attente. */
+@Composable
+fun RequestAccess(relay: String) {
+    val (step, request) = rememberRequestAccess(relay)
+    RequestAccessContent(step, request)
+}
+
+/**
+ * « Demander l'accès » à l'écran : le texte du cœur (en attente avec l'indicateur, accordé, refusé), puis le bouton tant
+ * qu'il sert (grisé pendant l'envoi).
+ */
+@Composable
+fun RequestAccessContent(step: AccessStep, onRequest: () -> Unit) {
+    val s = LocalScale.current
+    Column(verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
+        when (step) {
+            AccessStep.Idle -> {}
+            AccessStep.Sending -> CircularProgressIndicator(Modifier.size(s.dp(16f)), color = Kn.spectre, strokeWidth = s.dp(2f))
+            is AccessStep.Waiting -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.dp(10f))) {
+                CircularProgressIndicator(Modifier.size(s.dp(16f)), color = Kn.spectre, strokeWidth = s.dp(2f))
+                Body(step.request.text.ifBlank { step.request.code }, Modifier.weight(1f), size = 14f, color = Kn.frost2)
+            }
+            is AccessStep.Accepted -> Body(step.request.text.ifBlank { step.request.code }, size = 14f, color = Kn.spectre)
+            is AccessStep.Denied -> Body(step.request.text.ifBlank { step.request.code }, size = 14f, color = Kn.warn)
+            is AccessStep.Expired -> Body(step.request.text.ifBlank { step.request.code }, size = 14f, color = Kn.frost2)
+            // Sans texte du cœur (pas de bibliothèque native, réponse illisible) : « Le relais ne répond pas : … ».
+            is AccessStep.Failed -> Body(step.message.ifBlank { stringResource(R.string.journal_unreachable) }, size = 14f, color = Kn.warn)
+        }
+        if (step.canRequest || step == AccessStep.Sending) PrimaryButton(stringResource(R.string.account_request_access), onRequest, enabled = step.canRequest)
     }
 }
 
@@ -446,6 +577,7 @@ fun AccountsRows(
     onManage: (AccountSummary) -> Unit, onSignOut: (AccountSummary) -> Unit, onSignIn: () -> Unit, onAdd: () -> Unit,
     syncSettings: Boolean = true, syncTexts: Pair<String, String>? = null, onSyncSettings: (Boolean) -> Unit = {},
     onOtherRelay: () -> Unit = onAdd,
+    deviceCode: String? = null,
 ) {
     val s = LocalScale.current
     if (accounts.isEmpty()) {
@@ -464,6 +596,25 @@ fun AccountsRows(
         fr.leslignesclaires.kybernow.ui.settings.SwitchRow(title, help, syncSettings) { onSyncSettings(it) }
     }
     Body(stringResource(R.string.account_section_help), size = 13f, color = Kn.muted)
+    // En bas : le code de cet appareil, que le gestionnaire d'un relais privé compare (sans clé, rien).
+    deviceCode?.takeIf { it.isNotBlank() }?.let { DeviceCodeRow(it) }
+}
+
+/**
+ * « Code de cet appareil : {code} » et son aide « Pour un relais privé : son gestionnaire le compare avant d'accepter cet
+ * appareil. » (docs/relais-prive-et-sso.md, 3). Au toucher, un appui long le sélectionne pour le copier ; au téléviseur,
+ * la rangée prend le focus (lecture seule).
+ */
+@Composable
+internal fun DeviceCodeRow(code: String) {
+    val s = LocalScale.current
+    val row = @Composable {
+        Column(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalArrangement = Arrangement.spacedBy(s.dp(4f))) {
+            Body(stringResource(R.string.account_device_code, code), size = 16f)
+            Body(stringResource(R.string.account_device_code_help), size = 13f, color = Kn.muted)
+        }
+    }
+    if (s.tv) FocusCard({}, Modifier.fillMaxWidth()) { row() } else SelectionContainer { row() }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
