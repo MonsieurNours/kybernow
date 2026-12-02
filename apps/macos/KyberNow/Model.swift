@@ -106,6 +106,16 @@ enum ImmersiveChoice: String, Codable, CaseIterable {
     }
 }
 
+/// « Menu de session » (docs/link-ui.md, « Bouton flottant ») : la barre
+/// au bord haut de l'image, ou un bouton flottant qui l'ouvre. Les valeurs
+/// sont celles de la clé synchronisée `menu` (`MENU` du cœur). Libellés sur
+/// Mac seulement (SettingsView.swift) : les autres apps Apple gardent ce
+/// champ sans s'en servir.
+enum SessionMenuChoice: String, Codable, CaseIterable {
+    case bar
+    case button
+}
+
 enum MouseChoice: String, Codable, CaseIterable {
     /// Mode jeu quand un jeu est en plein écran sur l'ordinateur.
     case auto
@@ -233,6 +243,8 @@ struct ConnectionSettings: Codable, Hashable {
     var commandAsControl = true
     /// Mode immersif : En plein écran, Toujours, Jamais.
     var immersive: ImmersiveChoice = .fullScreen
+    /// Menu de session (Mac) : barre en haut ou bouton flottant.
+    var menu: SessionMenuChoice = .bar
     var audio: AudioChoice = .auto
     /// Synchro verticale : sans elle, chaque image s'affiche dès qu'elle est
     /// décodée, quitte à couper l'écran en deux (déchirure).
@@ -443,7 +455,7 @@ extension ConnectionSettings {
     // sa valeur par défaut au lieu de faire perdre les ordinateurs enregistrés.
     private enum Keys: String, CodingKey {
         case profile, display, customWidth, customHeight, customRefresh, codec, yuv444, bitrateMbps, transport
-        case autoReconnect, commandAsControl, immersive, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad
+        case autoReconnect, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad
         case screenPad, screenPadLayout, screenPadSize, screenPadOpacity, screenPadHaptics, hdr
         case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen
     }
@@ -463,6 +475,7 @@ extension ConnectionSettings {
         autoReconnect = (try? c.decodeIfPresent(Bool.self, forKey: .autoReconnect)) ?? autoReconnect
         commandAsControl = (try? c.decodeIfPresent(Bool.self, forKey: .commandAsControl)) ?? commandAsControl
         immersive = (try? c.decodeIfPresent(ImmersiveChoice.self, forKey: .immersive)) ?? immersive
+        menu = (try? c.decodeIfPresent(SessionMenuChoice.self, forKey: .menu)) ?? menu
         audio = (try? c.decodeIfPresent(AudioChoice.self, forKey: .audio)) ?? audio
         vsync = (try? c.decodeIfPresent(Bool.self, forKey: .vsync)) ?? vsync
         limit4K = (try? c.decodeIfPresent(Bool.self, forKey: .limit4K)) ?? limit4K

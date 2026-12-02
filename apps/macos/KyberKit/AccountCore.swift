@@ -509,11 +509,13 @@ public enum Accounts {
     /// Toutes les clés d'après les réglages de l'app pour un ordinateur (le
     /// premier envoi, quand le relais n'a rien pour lui) ; `immersive` :
     /// `fullscreen`, `always`, `never`, nil sans mode immersif ; `pen` :
-    /// « Stylet : Pression / Souris », nil sans stylet (Apple TV).
-    public static func allKeys(_ settings: SessionEngine.Settings, immersive: String?, pen: PenMode? = nil) -> SyncedKeys? {
+    /// « Stylet : Pression / Souris », nil sans stylet (Apple TV) ; `menu` :
+    /// « Menu de session » (`bar`, `button`), nil sans bouton flottant (Mac seul).
+    public static func allKeys(_ settings: SessionEngine.Settings, immersive: String?, pen: PenMode? = nil, menu: String? = nil) -> SyncedKeys? {
         guard let base = AccountJSON.string(from: settings.json) else { return nil }
         var keys = Core.take(kn_account_settings_from_stream(base, immersive)).flatMap(SyncedKeys.init(json:))
         if let pen { keys?.pen = pen.rawValue }
+        if let menu { keys?.menu = menu }
         return keys
     }
 
@@ -581,7 +583,7 @@ public struct SyncedSettings: Sendable, Equatable {
 /// Les clés synchronisées d'un ordinateur (toutes facultatives) : `profile`
 /// (`jeu`, `bureau`, `max` ; `.some(nil)` : personnalisé), `codec`,
 /// `yuv444`, `mbps`, `hdr`, `immersive` (`fullscreen`, `always`, `never`),
-/// `pen` (`pressure`, `mouse`).
+/// `pen` (`pressure`, `mouse`), `menu` (`bar`, `button`).
 public struct SyncedKeys: Sendable, Equatable, Codable {
     public var profile: String??
     public var codec: VideoCodec?
@@ -591,6 +593,8 @@ public struct SyncedKeys: Sendable, Equatable, Codable {
     public var immersive: String?
     /// « Stylet : Pression / Souris » (`pressure`, `mouse`).
     public var pen: String?
+    /// « Menu de session » : `bar` (barre en haut) ou `button` (bouton flottant).
+    public var menu: String?
 
     public init() {}
 
@@ -603,6 +607,7 @@ public struct SyncedKeys: Sendable, Equatable, Codable {
         hdr = j["hdr"] as? Bool
         immersive = j["immersive"] as? String
         pen = j["pen"] as? String
+        menu = j["menu"] as? String
     }
 
     public var isEmpty: Bool { self == SyncedKeys() }
@@ -616,6 +621,7 @@ public struct SyncedKeys: Sendable, Equatable, Codable {
         if let h = other.hdr { hdr = h }
         if let i = other.immersive { immersive = i }
         if let p = other.pen { pen = p }
+        if let m = other.menu { menu = m }
     }
 
     /// En JSON, les absentes omises, `"profile": null` pour personnalisé.
@@ -628,6 +634,7 @@ public struct SyncedKeys: Sendable, Equatable, Codable {
         if let hdr { j["hdr"] = hdr }
         if let immersive { j["immersive"] = immersive }
         if let pen { j["pen"] = pen }
+        if let menu { j["menu"] = menu }
         return AccountJSON.string(from: j) ?? "{}"
     }
 

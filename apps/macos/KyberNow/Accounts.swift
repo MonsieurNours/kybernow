@@ -682,7 +682,8 @@ final class AccountStore: ObservableObject {
         guard !changed.isEmpty else { return }
         var keys = pending[account.key]?[c.station] ?? SyncedKeys()
         if synced[account.key]?.first(where: { $0.station == c.station }) == nil,
-           let all = Accounts.allKeys(new.settings.syncedBase, immersive: new.settings.syncedImmersive, pen: new.settings.syncedPen) {
+           let all = Accounts.allKeys(new.settings.syncedBase, immersive: new.settings.syncedImmersive, pen: new.settings.syncedPen,
+                                     menu: new.settings.syncedMenu) {
             keys.merge(all)
         }
         keys.merge(changed)
@@ -902,6 +903,16 @@ extension ConnectionSettings {
         #endif
     }
 
+    /// « Menu de session » à synchroniser : sur Mac seulement (le bouton
+    /// flottant n'existe ni sur l'Apple TV, ni sur l'iPhone, ni sur l'iPad).
+    var syncedMenu: String? {
+        #if os(macOS)
+        return menu.rawValue
+        #else
+        return nil
+        #endif
+    }
+
     /// « Stylet : Pression / Souris » à synchroniser : Mac, iPhone et iPad
     /// (l'Apple TV n'a pas de stylet : elle ne l'envoie ni ne le touche).
     var syncedPen: PenMode? {
@@ -916,7 +927,7 @@ extension ConnectionSettings {
     /// synchronisés », 4) : un profil → `profile` ; « Personnalisé » → le
     /// profil nul, le format, le 4:4:4 et le débit ; le format, le 4:4:4 ou
     /// le débit d'un réglage personnalisé → la clé et le profil nul ; le HDR ;
-    /// le mode immersif (Mac) ; le stylet (sauf Apple TV).
+    /// le mode immersif et le menu de session (Mac) ; le stylet (sauf Apple TV).
     func syncedChanges(to new: ConnectionSettings) -> SyncedKeys {
         var k = SyncedKeys()
         if new.profile != profile {
@@ -935,6 +946,7 @@ extension ConnectionSettings {
         if new.hdr != hdr { k.hdr = new.hdr }
         #if os(macOS)
         if new.immersive != immersive { k.immersive = new.immersive.syncedKey }
+        if new.menu != menu { k.menu = new.menu.rawValue }
         #endif
         #if !os(tvOS)
         if new.pen != pen { k.pen = new.pen.rawValue }
@@ -945,7 +957,8 @@ extension ConnectionSettings {
     /// Les clés reçues du compte, ramenées à ce que cet appareil décode (le
     /// cœur, `Accounts.apply`) : un profil prend ses réglages sur cet
     /// appareil (et son transport), sinon le format, le 4:4:4 et le débit ;
-    /// le HDR ; le mode immersif sur Mac ; le stylet (sauf Apple TV).
+    /// le HDR ; le mode immersif et le menu de session sur Mac ; le stylet
+    /// (sauf Apple TV).
     mutating func applySynced(_ keys: SyncedKeys) {
         // Auto vient du test de chaque appareil : sans test ici, les réglages de l'image restent.
         let untestedAuto = keys.profile == Profile.auto.rawValue && auto == nil
@@ -963,6 +976,7 @@ extension ConnectionSettings {
         }
         #if os(macOS)
         if let i = keys.immersive.flatMap(ImmersiveChoice.init(syncedKey:)) { immersive = i }
+        if let m = keys.menu.flatMap(SessionMenuChoice.init(rawValue:)) { menu = m }
         #endif
         #if !os(tvOS)
         if let p = keys.pen.flatMap(PenMode.init(rawValue:)) { pen = p }

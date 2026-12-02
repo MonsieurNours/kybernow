@@ -17,6 +17,54 @@
         }
       }
     },
+    "Barre en haut" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top bar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barre en haut"
+          }
+        }
+      }
+    },
+    "Bouton flottant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Floating button"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bouton flottant"
+          }
+        }
+      }
+    },
+    "Bouton flottant : une pastille que vous placez où vous voulez ; un clic ouvre la barre de session. Le bord haut n'ouvre plus rien." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Floating button: a small button you place wherever you like; a click opens the session bar. The top edge no longer opens anything."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bouton flottant : une pastille que vous placez où vous voulez ; un clic ouvre la barre de session. Le bord haut n'ouvre plus rien."
+          }
+        }
+      }
+    },
     "Code de cet appareil : %@" : {
       "localizations" : {
         "en" : {
@@ -45,6 +93,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Demander l'accès"
+          }
+        }
+      }
+    },
+    "Menu de la session (glisser pour déplacer)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session menu (drag to move)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu de la session (glisser pour déplacer)"
+          }
+        }
+      }
+    },
+    "Menu de session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session menu"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu de session"
           }
         }
       }

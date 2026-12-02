@@ -545,6 +545,22 @@ private struct SettingsContent: View {
         }
     }
 
+    /// « Menu de session » (docs/link-ui.md, « Bouton flottant ») : barre en
+    /// haut ou bouton flottant. En session avec cet ordinateur, la session le
+    /// suit tout de suite (elle observe le magasin).
+    private var menuRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(SessionMenuChoice.title).font(Theme.sans(13, .semibold)).foregroundStyle(Theme.text2)
+            Segmented(
+                options: SessionMenuChoice.allCases.map { ($0, $0.label) },
+                selection: Binding(get: { s.menu }, set: { m in if let m { update { $0.menu = m } } }),
+                height: 30,
+                fill: true
+            )
+            Text(SessionMenuChoice.help).font(Theme.sans(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     /// « Stylet : Pression / Souris » (docs/link-ui.md, « Stylet ») : textes
     /// du cœur, montré même sans tablette ; en session avec cet ordinateur,
     /// la session l'applique tout de suite.
@@ -748,6 +764,7 @@ private struct SettingsContent: View {
                               isOn: Binding(get: { s.commandAsControl }, set: { v in update { $0.commandAsControl = v } }))
                 }
                 immersiveRow
+                menuRow
                 penRow
                 toggleRow(String(localized: "Presse-papiers partagé"),
                           String(localized: "Le texte copié sur ce Mac se colle sur l'ordinateur, et inversement, jusqu'à 60 Ko. Admin peut l'interdire dans un sens ou dans l'autre."),
@@ -1212,5 +1229,24 @@ struct GamepadStatus: View {
 
     private func refresh() {
         name = GCController.controllers().first?.vendorName
+    }
+}
+
+// MARK: - Menu de session (docs/link-ui.md, « Bouton flottant »)
+
+extension SessionMenuChoice {
+    /// « Menu de session ».
+    static var title: String { String(localized: "Menu de session") }
+
+    /// L'aide du réglage.
+    static var help: String {
+        String(localized: "Bouton flottant : une pastille que vous placez où vous voulez ; un clic ouvre la barre de session. Le bord haut n'ouvre plus rien.")
+    }
+
+    var label: String {
+        switch self {
+        case .bar: return String(localized: "Barre en haut")
+        case .button: return String(localized: "Bouton flottant")
+        }
     }
 }

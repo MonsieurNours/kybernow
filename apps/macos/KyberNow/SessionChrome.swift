@@ -41,6 +41,10 @@ final class ChromeHostingView: NSHostingView<SessionChrome> {
             return super.hitTest(point)
         }
         guard session.barVisible else { return nil }
+        // Barre ouverte par le bouton flottant : son rectangle seul.
+        if let rect = session.barHitRect {
+            return rect.contains(CGPoint(x: local.x, y: fromTop)) ? super.hitTest(point) : nil
+        }
         return fromTop < session.barHeight ? super.hitTest(point) : nil
     }
 }
@@ -135,9 +139,28 @@ struct SessionChrome: View {
                 .padding(.top, 22)
             }
             if session.barVisible {
-                SessionBar(session: session, sessions: AppModel.shared.sessions)
-                    .padding(.top, 14)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                if let anchor = session.barAnchor {
+                    // Bouton flottant : centrée sur lui, dessous (au-dessus dans
+                    // la moitié basse), sans sortir de l'image. Placée par la
+                    // mise en page (repères d'alignement, à sa taille même) :
+                    // la mesure de la barre (`barRect`) dit sa vraie place.
+                    GeometryReader { g in
+                        ZStack(alignment: .topLeading) {
+                            Color.clear
+                            SessionBar(session: session, sessions: AppModel.shared.sessions)
+                                .alignmentGuide(.leading) { d in -FloatingBarPlacement.x(width: d.width, anchor: anchor, area: g.size) }
+                                .alignmentGuide(.top) { d in -FloatingBarPlacement.y(height: d.height, anchor: anchor, area: g.size) }
+                        }
+                        .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+                    }
+                    // Le repère de la vue de session entier, comme la place du bouton.
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                } else {
+                    SessionBar(session: session, sessions: AppModel.shared.sessions)
+                        .padding(.top, 14)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
             }
             PassageCapsule(session: session, sessions: AppModel.shared.sessions)
                 .frame(maxHeight: .infinity, alignment: .bottom)
@@ -171,6 +194,29 @@ struct SessionChrome: View {
         .animation(Theme.easeOut, value: session.barVisible)
         .animation(Theme.easeOut, value: session.statsPanel)
         .preferredColorScheme(.dark)
+    }
+}
+
+/// La place de la barre ouverte par le bouton flottant (docs/link-ui.md,
+/// « Bouton flottant »), dans le repère de la vue de session (origine en
+/// haut à gauche). Les tailles sont celles de la barre avec sa marge de
+/// 8 points de chaque côté.
+enum FloatingBarPlacement {
+    /// Entre le bouton et la barre.
+    static let gap: CGFloat = 6
+    /// Au moins ceci entre la barre et le haut ou le bas de l'image.
+    static let edge: CGFloat = 8
+
+    /// Centrée sur le bouton, ramenée dans la largeur de l'image.
+    static func x(width: CGFloat, anchor: CGRect, area: CGSize) -> CGFloat {
+        min(max(anchor.midX - width / 2, 0), max(0, area.width - width))
+    }
+
+    /// Juste sous le bouton, ou juste au-dessus quand il est dans la moitié
+    /// basse de l'image ; ramenée dans sa hauteur.
+    static func y(height: CGFloat, anchor: CGRect, area: CGSize) -> CGFloat {
+        let y = anchor.midY > area.height / 2 ? anchor.minY - gap - height : anchor.maxY + gap
+        return min(max(y, edge), max(edge, area.height - height - edge))
     }
 }
 
@@ -1581,5 +1627,224 @@ struct PadBanner: View {
         }
         .padding(.horizontal, 16)
         .fixedSize()
+    }
+}
+
+// MARK: - Bouton flottant (docs/link-ui.md, « Bouton flottant »)
+
+/// La pastille du « Menu de session » en bouton flottant : 36 points, le
+/// symbole de KyberNow Link sur le fond sombre de la barre, à 60 % (pleine
+/// au survol), sur l'image de l'écran principal. Un clic (appui et
+/// relâchement sans déplacement) ouvre la barre ; un appui suivi d'un
+/// déplacement de plus de 4 points la déplace. Ni l'un ni l'autre ne part à
+/// l'ordinateur : la pastille prend les événements de souris à la place de
+/// l'image. Une vue AppKit à part, hors de la couche SwiftUI de la session
+/// (qui sort de la composition quand elle n'a rien à montrer). Sa place est
+/// gardée pour cet ordinateur sur ce Mac, en fractions de l'image (pas
+/// synchronisée : les écrans diffèrent), et ramenée dans l'image quand la
+/// fenêtre rétrécit.
+final class FloatingMenuButton: NSView {
+    /// Diamètre de la pastille.
+    static let size: CGFloat = 36
+    /// En haut à gauche au départ, à 16 points des bords (comme Parsec).
+    static let margin: CGFloat = 16
+    /// Au-delà de ce déplacement (points), un appui déplace la pastille.
+    static let dragThreshold: CGFloat = 4
+
+    /// Le clic : la session ouvre sa barre.
+    var onClick: (() -> Void)?
+
+    /// La place gardée, par ordinateur, dans les préférences de l'app.
+    private let defaultsKey: String
+    private let face: NSHostingView<FloatingMenuFace>
+    private var tracking: NSTrackingArea?
+    /// L'appui en cours : où il a commencé (fenêtre) et l'origine de la pastille.
+    private var press: (start: NSPoint, origin: NSPoint)?
+    private var dragging = false
+    private var hovered = false {
+        didSet {
+            guard hovered != oldValue else { return }
+            face.rootView = FloatingMenuFace(hovered: hovered)
+            alphaValue = hovered ? 1 : 0.6
+        }
+    }
+
+    init(hostID: UUID) {
+        defaultsKey = "menuButtonSpot." + hostID.uuidString
+        face = NSHostingView(rootView: FloatingMenuFace(hovered: false))
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.size, height: Self.size))
+        wantsLayer = true
+        alphaValue = 0.6
+        face.frame = bounds
+        face.autoresizingMask = [.width, .height]
+        addSubview(face)
+        let tip = String(localized: "Menu de la session (glisser pour déplacer)")
+        toolTip = tip
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(tip)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) n'est pas pris en charge") }
+
+    override var isHidden: Bool {
+        didSet {
+            if isHidden {
+                hovered = false
+                press = nil
+                dragging = false
+            }
+        }
+    }
+
+    /// Sa place dans la vue de session, origine en haut à gauche (le repère de la barre).
+    var rectFromTop: CGRect {
+        let height = superview?.bounds.height ?? 0
+        return CGRect(x: frame.minX, y: height - frame.maxY, width: frame.width, height: frame.height)
+    }
+
+    // MARK: Place
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        place()
+    }
+
+    /// La fenêtre connue : la place par défaut tient compte de sa barre de titre.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        place()
+    }
+
+    /// La fenêtre change de taille : la place gardée, ramenée dans l'image.
+    override func resize(withOldSuperviewSize oldSize: NSSize) {
+        place()
+    }
+
+    /// Le centre gardé, en fractions de l'image depuis le coin haut gauche.
+    private var stored: CGPoint? {
+        get {
+            guard let f = UserDefaults.standard.array(forKey: defaultsKey) as? [Double], f.count == 2,
+                  f.allSatisfy({ $0.isFinite }) else { return nil }
+            return CGPoint(x: f[0], y: f[1])
+        }
+        set {
+            if let newValue {
+                UserDefaults.standard.set([Double(newValue.x), Double(newValue.y)], forKey: defaultsKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: defaultsKey)
+            }
+        }
+    }
+
+    /// La pastille à sa place : la place gardée, sinon en haut à gauche (sous
+    /// la barre de titre transparente d'une fenêtre, pas sous ses boutons).
+    func place() {
+        guard let area = superview?.bounds, area.width > 0, area.height > 0, !dragging else { return }
+        let s = Self.size
+        let center: CGPoint
+        if let f = stored {
+            center = CGPoint(x: f.x * area.width, y: f.y * area.height)
+        } else {
+            var top: CGFloat = 0
+            if let window, !window.styleMask.contains(.fullScreen) {
+                top = max(0, area.height - window.contentLayoutRect.maxY)
+            }
+            center = CGPoint(x: Self.margin + s / 2, y: top + Self.margin + s / 2)
+        }
+        let x = min(max(center.x - s / 2, 0), max(0, area.width - s))
+        let yFromTop = min(max(center.y - s / 2, 0), max(0, area.height - s))
+        setFrameOrigin(NSPoint(x: x, y: area.height - yFromTop - s))
+    }
+
+    /// Le centre gardé, en fractions de l'image.
+    private func save() {
+        guard let area = superview?.bounds, area.width > 0, area.height > 0 else { return }
+        stored = CGPoint(x: frame.midX / area.width, y: (area.height - frame.midY) / area.height)
+    }
+
+    // MARK: Souris
+
+    /// La pastille est ronde : à côté d'elle, le clic va à l'image.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard !isHidden, frame.contains(point) else { return nil }
+        let local = convert(point, from: superview)
+        let r = bounds.width / 2
+        return hypot(local.x - r, local.y - r) <= r ? self : nil
+    }
+
+    /// Le premier clic dans une fenêtre de session qui n'a pas le clavier compte.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect, .cursorUpdate],
+                                  owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { if press == nil { hovered = false } }
+
+    /// Le pointeur du Mac sur la pastille, pas la forme de celui de l'ordinateur.
+    override func cursorUpdate(with event: NSEvent) { NSCursor.arrow.set() }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
+
+    override func mouseDown(with event: NSEvent) {
+        press = (event.locationInWindow, frame.origin)
+        dragging = false
+        hovered = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let press, let area = superview?.bounds else { return }
+        let dx = event.locationInWindow.x - press.start.x, dy = event.locationInWindow.y - press.start.y
+        if !dragging, hypot(dx, dy) <= Self.dragThreshold { return }
+        dragging = true
+        let s = Self.size
+        setFrameOrigin(NSPoint(x: min(max(press.origin.x + dx, 0), max(0, area.width - s)),
+                               y: min(max(press.origin.y + dy, 0), max(0, area.height - s))))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard press != nil else { return }
+        let moved = dragging
+        press = nil
+        dragging = false
+        if moved {
+            save()
+        } else if bounds.contains(convert(event.locationInWindow, from: nil)) {
+            onClick?()
+        }
+        if !bounds.contains(convert(event.locationInWindow, from: nil)) { hovered = false }
+    }
+
+    // Les autres boutons et la molette sur la pastille ne vont pas à l'ordinateur.
+    override func rightMouseDown(with event: NSEvent) {}
+    override func rightMouseUp(with event: NSEvent) {}
+    override func otherMouseDown(with event: NSEvent) {}
+    override func otherMouseUp(with event: NSEvent) {}
+    override func scrollWheel(with event: NSEvent) {}
+
+    override func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return true
+    }
+}
+
+/// Le dessin de la pastille : le fond sombre de la barre (`glass`), le symbole
+/// au repos, à demi allumé au survol.
+private struct FloatingMenuFace: View {
+    var hovered: Bool
+
+    var body: some View {
+        Mark(size: 20, level: hovered ? .hover : .off)
+            .frame(width: FloatingMenuButton.size, height: FloatingMenuButton.size)
+            .glass(FloatingMenuButton.size / 2, tint: 0.62)
+            .clipShape(Circle())
+            .allowsHitTesting(false)
     }
 }

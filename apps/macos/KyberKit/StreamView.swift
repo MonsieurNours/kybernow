@@ -66,6 +66,17 @@ public final class StreamView: NSView {
     public var onPointerMoved: ((CGPoint?) -> Void)?
     /// Bande du haut réservée à l'app (barre ouverte) : rien n'y part vers l'ordinateur.
     public var reservedTopBand: CGFloat = 0
+    /// Un clic sur l'image (n'importe quel bouton, souris du bureau) : vrai
+    /// s'il est pris par l'app (la barre ouverte par le bouton flottant se
+    /// referme) ; il ne part alors pas à l'ordinateur, son relâchement non plus.
+    public var onClickTaken: (() -> Bool)?
+    /// Échap : vrai si l'app la prend (même barre) ; ni l'appui ni le
+    /// relâchement ne partent à l'ordinateur.
+    public var onEscapeTaken: (() -> Bool)?
+    /// Boutons dont l'appui a été pris par l'app : leur relâchement reste ici.
+    private var takenButtons: Set<Int> = []
+    /// Échap prise par l'app : son relâchement reste ici.
+    private var escapeTaken = false
     /// Multi-écrans : l'écran de ce Mac que montre cette vue (index de la
     /// liste donnée au cœur) ; ses positions partent vers l'écran de
     /// l'ordinateur qui lui correspond. Nil : session à un écran.
@@ -559,9 +570,27 @@ public final class StreamView: NSView {
         input?.mouseButton(button, pressed: pressed)
     }
 
+    /// L'appui est pris par l'app (`onClickTaken`) : il est retenu pour son relâchement.
+    private func clickTaken(_ event: NSEvent) -> Bool {
+        // Un appui qui part à l'ordinateur oublie un appui pris dont le
+        // relâchement n'est jamais venu (fenêtre quittée entre-temps).
+        guard !relative.active, onClickTaken?() == true else {
+            takenButtons.remove(event.buttonNumber)
+            return false
+        }
+        takenButtons.insert(event.buttonNumber)
+        return true
+    }
+
+    /// Le relâchement d'un appui pris par l'app.
+    private func releaseTaken(_ event: NSEvent) -> Bool {
+        takenButtons.remove(event.buttonNumber) != nil
+    }
+
     public override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         if !relative.active, inReservedBand(event) { return }
+        if clickTaken(event) { return }
         pressModifiers(of: event)
         if handledAsPen(event) { return }
         sendPosition(event)
@@ -569,6 +598,7 @@ public final class StreamView: NSView {
     }
 
     public override func mouseUp(with event: NSEvent) {
+        if releaseTaken(event) { return }
         if handledAsPen(event) { return }
         mouseButton(.left, pressed: false)
     }
@@ -578,12 +608,14 @@ public final class StreamView: NSView {
         // (MAC-09) ; les relâchements passent toujours.
         if !relative.active, inReservedBand(event) { return }
         window?.makeFirstResponder(self)
+        if clickTaken(event) { return }
         pressModifiers(of: event)
         if handledAsPen(event) { return }
         sendPosition(event); mouseButton(.right, pressed: true)
     }
 
     public override func rightMouseUp(with event: NSEvent) {
+        if releaseTaken(event) { return }
         if handledAsPen(event) { return }
         mouseButton(.right, pressed: false)
     }
@@ -600,11 +632,13 @@ public final class StreamView: NSView {
     public override func otherMouseDown(with event: NSEvent) {
         if !relative.active, inReservedBand(event) { return }
         window?.makeFirstResponder(self)
+        if clickTaken(event) { return }
         pressModifiers(of: event)
         if let b = otherButton(event) { mouseButton(b, pressed: true) }
     }
 
     public override func otherMouseUp(with event: NSEvent) {
+        if releaseTaken(event) { return }
         if let b = otherButton(event) { mouseButton(b, pressed: false) }
     }
 
@@ -619,6 +653,9 @@ public final class StreamView: NSView {
     }
 
     // MARK: - Clavier
+
+    /// Échap (code de touche du Mac).
+    private static let escapeKeyCode: UInt16 = 53
 
     private func send(keyCode: UInt16, pressed: Bool, keyboardType: Int64? = nil) {
         if immersive != sentImmersive {
@@ -643,10 +680,18 @@ public final class StreamView: NSView {
 
     public override func keyDown(with event: NSEvent) {
         if event.isARepeat { return } // l'ordinateur répète lui-même
+        if event.keyCode == Self.escapeKeyCode {
+            escapeTaken = onEscapeTaken?() == true
+            if escapeTaken { return }
+        }
         send(keyCode: event.keyCode, pressed: true, keyboardType: keyboardType(event))
     }
 
     public override func keyUp(with event: NSEvent) {
+        if event.keyCode == Self.escapeKeyCode, escapeTaken {
+            escapeTaken = false
+            return
+        }
         send(keyCode: event.keyCode, pressed: false, keyboardType: keyboardType(event))
     }
 

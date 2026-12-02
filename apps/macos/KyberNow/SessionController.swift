@@ -331,6 +331,12 @@ final class SessionController: NSObject, ObservableObject {
     /// directement à l'écran (présentation directe en plein écran).
     private var chrome: ChromeHostingView?
     private var compositing: AnyCancellable?
+    /// Le bouton flottant (« Menu de session », docs/link-ui.md), sur l'image
+    /// de l'écran principal ; une vue AppKit à part, hors de la couche SwiftUI.
+    private var floatingButton: FloatingMenuButton?
+    /// Suit le « Menu de session » de l'ordinateur dans le magasin : un
+    /// changement dans les réglages ou venu du compte vaut tout de suite.
+    private var menuWatch: AnyCancellable?
     /// Le passage (accueil ouvert en deux) sort de la composition une fois ouvert.
     private var sceneHide: Task<Void, Never>?
     private var occluded = false
@@ -588,6 +594,21 @@ final class SessionController: NSObject, ObservableObject {
             if barMenuOpen { cancelBarTimers() } else if let surface = chromeSurface { pointerMoved(barView.pointerSpot, on: surface) }
         }
     }
+    /// « Menu de session » en bouton flottant (docs/link-ui.md, « Bouton
+    /// flottant ») : le geste du bord haut n'ouvre plus rien, le trait de
+    /// repère disparaît, la barre s'ouvre par le bouton.
+    @Published private(set) var menuButton = false
+    /// La place du bouton flottant à l'ouverture de la barre (repère de la vue
+    /// de session, origine en haut à gauche) : la barre s'ouvre centrée sur
+    /// lui, dessous (au-dessus dans la moitié basse de l'image). Nil : la
+    /// barre est en haut, centrée.
+    @Published private(set) var barAnchor: CGRect?
+    /// La barre posée près du bouton : seul son rectangle prend les clics
+    /// (`ChromeHostingView.hitTest`) ; nil : la bande du haut (`barHeight`).
+    var barHitRect: CGRect? {
+        guard barAnchor != nil, !barRect.isEmpty else { return nil }
+        return barRect.insetBy(dx: -4, dy: -4)
+    }
     /// Bande occupée par la barre, depuis le bord haut de l'image (plus haute
     /// avec le bandeau manette) : la barre mesurée et de quoi voir son ombre ;
     /// avant la première mesure, la bande prévue.
@@ -746,6 +767,12 @@ final class SessionController: NSObject, ObservableObject {
         chrome.autoresizingMask = [.width, .height]
         container.addSubview(chrome)
         self.chrome = chrome
+        // Le bouton flottant, au-dessus de tout, caché tant qu'il n'a pas lieu d'être.
+        let button = FloatingMenuButton(hostID: host.id)
+        button.onClick = { [weak self] in self?.floatingButtonClicked() }
+        button.isHidden = true
+        container.addSubview(button)
+        floatingButton = button
         window.contentView = container
         let main = ScreenSurface(main: streamView, container: container, window: window)
         main.installBackdrop()
@@ -754,6 +781,13 @@ final class SessionController: NSObject, ObservableObject {
         mainSurface = main
         chromeSurface = main
         configure(main)
+        // « Menu de session » : tel qu'il est, puis à chaque changement (réglages, compte).
+        // Un invité, un ami ou « Regarder » (hors du magasin) gardent la barre en haut.
+        menuWatch = store.$hosts
+            .map { [id = host.id] hosts in hosts.first { $0.id == id }?.settings.menu }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] choice in self?.menuChanged(choice) }
         // Après chaque changement d'état : ce qui n'a rien à montrer sort de la composition.
         compositing = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateCompositing() }
         main.observe(occlusion: { [weak self] in self?.occlusionChanged($0) },
@@ -819,11 +853,15 @@ final class SessionController: NSObject, ObservableObject {
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
         // souris du bureau, barre fermée), pas ailleurs.
-        let marker = streaming && !barVisible && appActive && focusActive && !mouseCaptured
+        // Avec le bouton flottant, le bord haut n'ouvre rien : pas de trait.
+        let marker = streaming && !barVisible && appActive && focusActive && !mouseCaptured && !menuButton
         if marker != markerShown {
             markerShown = marker
             engine?.setTopMarker(marker)
         }
+        // Le bouton flottant : souris du bureau, barre fermée, image là.
+        let button = streaming && menuButton && !barVisible && !mouseCaptured
+        if let floatingButton, floatingButton.isHidden == button { floatingButton.isHidden = !button }
         if streaming {
             guard sceneHide == nil, !scene.isHidden else { return }
             sceneHide = Task { [weak self] in
@@ -918,6 +956,9 @@ final class SessionController: NSObject, ObservableObject {
     /// plusieurs écrans, les fenêtres le sont toujours).
     var immersiveView: StreamView? {
         guard phase == .streaming, hasKeyboardAndMouse, NSApp.isActive, let key = NSApp.keyWindow else { return nil }
+        // Bouton flottant, barre ouverte : le mode est suspendu (⌘ ⇥ revient
+        // au Mac) ; il reprend à la touche qui suit sa fermeture.
+        if menuButton, barVisible { return nil }
         let choice = immersiveChoice
         guard choice != .never, let surface = surfaces.first(where: { $0.window === key }),
               key.firstResponder === surface.streamView else { return nil }
@@ -1007,6 +1048,8 @@ final class SessionController: NSObject, ObservableObject {
             self.pointerMoved(spot, on: surface)
         }
         view.onPenNear = { [weak self] in self?.penNear() }
+        view.onClickTaken = { [weak self] in self?.imageClickedWithBar() ?? false }
+        view.onEscapeTaken = { [weak self] in self?.escapeWithBar() ?? false }
         view.onRelativeChanged = { [weak self] on in
             guard let self else { return }
             self.mouseCaptured = self.allViews.contains(where: \.isRelative)
@@ -1172,6 +1215,11 @@ final class SessionController: NSObject, ObservableObject {
     /// Sur la barre, à 12 points près, ou entre elle et le bord haut de
     /// l'image (là où le pointeur l'a ouverte).
     private func keepsBarOpen(_ spot: CGPoint) -> Bool {
+        // Barre ouverte par le bouton : sur elle, sur la place du bouton ou entre les deux.
+        if let anchor = barAnchor {
+            let area = barRect.isEmpty ? anchor : barRect.union(anchor)
+            return area.insetBy(dx: -Self.barMargin, dy: -Self.barMargin).contains(spot)
+        }
         let rect = barRect.isEmpty
             ? CGRect(x: (barView.bounds.width - barWidth) / 2, y: 0, width: barWidth, height: Self.barBand)
             : barRect
@@ -1217,6 +1265,15 @@ final class SessionController: NSObject, ObservableObject {
                     self?.closeBarIfAway()
                 }
             }
+        } else if menuButton {
+            // Bouton flottant : le bord haut n'ouvre plus rien.
+            if openBar != nil {
+                openBar?.cancel()
+                openBar = nil
+                openBarSurface = nil
+            }
+            barSpent = false
+            edgePush = 0
         } else if let spot, inOpenZone(spot, of: surface.streamView), NSEvent.pressedMouseButtons == 0, !barSpent {
             // La souris poussée vers le haut contre le bord (le pointeur ne bouge
             // plus, l'événement dit encore le mouvement) : la barre vient tout de suite.
@@ -1277,7 +1334,7 @@ final class SessionController: NSObject, ObservableObject {
     private func openBarIfAtEdge(on surface: ScreenSurface) {
         openBar = nil
         openBarSurface = nil
-        guard phase == .streaming, !barVisible, NSApp.isActive, sessionWindowIsKey(surface), !surface.streamView.isRelative,
+        guard phase == .streaming, !barVisible, !menuButton, NSApp.isActive, sessionWindowIsKey(surface), !surface.streamView.isRelative,
               NSEvent.pressedMouseButtons == 0, let spot = surface.streamView.pointerSpot, inOpenZone(spot, of: surface.streamView) else { return }
         if clickedDuringOpenDelay {
             barSpent = true
@@ -1307,13 +1364,77 @@ final class SessionController: NSObject, ObservableObject {
         }
         guard visible != barVisible else { return }
         // La ligne « Stylet » du menu « Souris » : relue à l'ouverture de la barre.
-        if visible { refreshPen() }
+        if visible {
+            refreshPen()
+            // Bouton flottant : la barre vient près de lui (quel que soit le moyen de l'ouvrir).
+            barAnchor = floatingAnchor()
+        }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { barVisible = visible }
+        // Bouton flottant : l'image retrouve le clavier à la fermeture (un
+        // clic dans la barre a pu le lui prendre), le mode immersif reprend.
+        if !visible, menuButton, let chrome, let w = barView.window, let fr = w.firstResponder as? NSView,
+           fr === chrome || fr.isDescendant(of: chrome) {
+            w.makeFirstResponder(barView)
+        }
+        // La bande du haut n'est à l'app qu'avec la barre en haut.
+        let topBand = visible && barAnchor == nil
         for view in allViews {
-            view.reservedTopBand = visible && view === barView ? 150 : 0
+            view.reservedTopBand = topBand && view === barView ? 150 : 0
             view.relativeSuspended = visible
             view.window?.invalidateCursorRects(for: view)
         }
+    }
+
+    // MARK: - Bouton flottant (docs/link-ui.md, « Bouton flottant »)
+
+    /// Le « Menu de session » de l'ordinateur a changé (ou vient d'être lu) :
+    /// nil pour une session hors du magasin (invité, ami, « Regarder »), qui
+    /// garde la barre en haut.
+    private func menuChanged(_ choice: SessionMenuChoice?) {
+        let button = choice == .button
+        guard button != menuButton else { return }
+        menuButton = button
+        KyberLog.app.notice("\(self.host.name, privacy: .public) : menu de session \(button ? "en bouton flottant" : "en barre en haut", privacy: .public)")
+        // Ce qui était en cours d'un côté ne vaut plus de l'autre.
+        openBar?.cancel()
+        openBar = nil
+        openBarSurface = nil
+        barSpent = false
+        edgePush = 0
+        if barVisible, !padMode { setBar(false) }
+        // La barre ne sera plus au même endroit : seule sa largeur mesurée reste.
+        if !barVisible { barRect = CGRect(x: 0, y: 0, width: barRect.width, height: 0) }
+    }
+
+    /// La place du bouton pour la barre qui s'ouvre : seulement s'il est là
+    /// (bouton flottant, souris du bureau) et la barre sur l'écran principal.
+    private func floatingAnchor() -> CGRect? {
+        guard menuButton, !mouseCaptured, let floatingButton, let main = mainSurface, chromeSurface === main else { return nil }
+        return floatingButton.rectFromTop
+    }
+
+    /// Un clic sur le bouton : la barre s'ouvre sur l'écran principal, près de lui.
+    private func floatingButtonClicked() {
+        guard phase == .streaming, menuButton, !barVisible, let main = mainSurface else { return }
+        if chromeSurface !== main { moveChrome(to: main) }
+        main.window?.makeKey()
+        setBar(true)
+    }
+
+    /// Bouton flottant, barre ouverte : un clic sur l'image la referme, sans
+    /// partir à l'ordinateur ; un menu de la barre ouvert se referme seul et
+    /// la barre reste. Vrai : le clic est pris.
+    private func imageClickedWithBar() -> Bool {
+        guard menuButton, barVisible, !padMode else { return false }
+        if !barMenuOpen { setBar(false) }
+        return true
+    }
+
+    /// Bouton flottant, barre ouverte : Échap la referme (sans partir à l'ordinateur).
+    private func escapeWithBar() -> Bool {
+        guard menuButton, barVisible, !padMode, !barMenuOpen else { return false }
+        setBar(false)
+        return true
     }
 
     // MARK: - Manette
