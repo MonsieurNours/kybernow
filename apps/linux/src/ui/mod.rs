@@ -38,7 +38,7 @@ pub use home::{gbit as gbit_label, profile_label};
 pub use launch::{TOTAL as LAUNCH, TOTAL_REDUCED as LAUNCH_REDUCED};
 // Le geste du pointeur sur la barre du bureau (app de bureau seulement).
 #[allow(unused_imports)]
-pub use session::{at_bar_edge, over_bar, stats_stage_at, HINT_STRIP};
+pub use session::{at_bar_edge, floating_button_shown, over_bar, stats_stage_at, HINT_STRIP};
 // Regarder : les écrans de qui regarde (barre, panneau), pour les essais.
 #[allow(unused_imports)]
 pub use quality::screen_items as watch_screen_items;
@@ -202,7 +202,7 @@ fn window_hint(app: &App, view: View) -> bool {
     view_session(app, view).is_some_and(|s| session::bar_hint(app, s)) && (view.main || view.has_frame)
 }
 
-/// Autre chose que le trait : connexion, menu, barre, statistiques, capsule.
+/// Autre chose que le trait : connexion, menu, barre, statistiques, capsule, bouton flottant.
 fn session_overlay_busy(app: &App, view: View) -> bool {
     let Some(s) = view_session(app, view) else { return false };
     if !matches!(s.phase, Phase::Streaming) {
@@ -216,7 +216,9 @@ fn session_overlay_busy(app: &App, view: View) -> bool {
     let capsule = view.main && (s.notice.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2) || toast);
     // Les bandeaux du début de session (PyroWave, autre réseau que celui du test) se posent sur l'image.
     let banner = view.main && (s.pw_banner_visible() || s.auto_banner_visible());
-    banner || s.menu || s.keys || s.share_panel || s.lend_panel || (view.main && app.confirm.is_some()) || (view.main && s.show_stats) || (s.bar && view.bar) || capsule || (view.main && s.console_overlay(app.layout))
+    // Le bouton flottant se pose sur l'image de l'écran principal (docs/link-ui.md, « Bouton flottant »).
+    let button = view.main && session::floating_button_shown(app, s);
+    banner || button || s.menu || s.keys || s.share_panel || s.lend_panel || (view.main && app.confirm.is_some()) || (view.main && s.show_stats) || (s.bar && view.bar) || capsule || (view.main && s.console_overlay(app.layout))
 }
 
 /// L'échelle des éléments d'une interface par rapport aux maquettes du Deck

@@ -66,8 +66,10 @@ pub fn dropdown(cv: &mut Canvas, f: &mut Frame, app: &App, s: &SessionUi, anchor
     let x = (anchor - w / 2.0).clamp(8.0, (cv.w - w - 8.0).max(8.0));
     // Quatre invités dans la fenêtre la plus basse (600 points) : le panneau se resserre un peu plutôt que de sortir.
     let full = height(cv, app, s, w, 1.0);
-    let u = ((cv.h - y - 8.0) / full).clamp(0.66, 1.0);
+    // Sous la barre, ou au-dessus d'elle quand elle est au-dessus du bouton flottant (`session::menu_top`).
+    let u = (super::session::menu_room(cv.h, y) / full).clamp(0.66, 1.0);
     let h = height(cv, app, s, w, u);
+    let y = super::session::menu_top(y, h);
     cv.rrect(x, y, w, h, 12.0, Rgba(9, 13, 18, 247));
     cv.rrect_stroke(x, y, w, h, 12.0, 1.0, LINE_2);
     card(cv, f, app, s, Rect::new(x, y, w, h), u);

@@ -6,7 +6,8 @@
 //!
 //! - **Ce qui suit la personne** : le profil (`jeu`, `bureau`, `max`, `auto` ; « Personnalisé » → `null`), le format
 //!   vidéo (`codec`), le texte net (`yuv444`), le débit (`mbps`, Mbit/s), le HDR (`hdr`), le mode immersif
-//!   (`immersive`) et « Stylet : Pression / Souris » (`pen` : `pressure`, `mouse`).
+//!   (`immersive`), « Stylet : Pression / Souris » (`pen` : `pressure`, `mouse`) et le « Menu de session » (`menu` :
+//!   `bar`, `button` ; la place du bouton flottant, elle, reste à l'appareil).
 //! - **Envoyer** : à chaque réglage gardé (`Action::Save`), `App::sync_changes` compare chaque ordinateur d'un compte à
 //!   ce qui a été lu, appliqué ou envoyé (`AccountsUi::sync_base`) et rend les clés changées (et toutes, pour un
 //!   premier envoi) ; le pilote les pose sur ce qui attend encore (`AccountSync::to_send`, `unsent`) et les envoie.
@@ -45,6 +46,8 @@ pub struct SyncKeys {
     pub immersive: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pen: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu: Option<String>,
 }
 
 impl SyncKeys {
@@ -129,6 +132,8 @@ pub struct Tracked {
     pub immersive: String,
     /// La clé du cœur (`pressure`, `mouse`), une valeur inconnue ramenée à `pressure`.
     pub pen: &'static str,
+    /// « Menu de session » : `bar`, `button`.
+    pub menu: String,
 }
 
 impl Tracked {
@@ -142,6 +147,7 @@ impl Tracked {
             hdr: s.hdr,
             immersive: s.immersive.clone(),
             pen: crate::pen::parse(&s.pen),
+            menu: s.menu.clone(),
         }
     }
 }
@@ -164,12 +170,13 @@ pub fn full_keys(t: &Tracked, e: &Effective) -> SyncKeys {
     k.hdr = Some(t.hdr);
     k.immersive = Some(t.immersive.clone());
     k.pen = Some(t.pen.to_string());
+    k.menu = Some(t.menu.clone());
     k
 }
 
 /// Seulement les clés changées : un profil → `{profile}` ; passer en « Personnalisé » → `{profile: null, codec,
 /// yuv444, mbps}` ; le format, le 4:4:4 ou le débit d'un réglage personnalisé → la clé et `profile: null` ; le HDR →
-/// `{hdr}` ; le mode immersif → `{immersive}` ; le stylet → `{pen}`.
+/// `{hdr}` ; le mode immersif → `{immersive}` ; le stylet → `{pen}` ; le menu de session → `{menu}`.
 pub fn changed_keys(old: &Tracked, new: &Tracked, e: &Effective) -> SyncKeys {
     let mut k = SyncKeys::default();
     if new.custom {
@@ -201,6 +208,9 @@ pub fn changed_keys(old: &Tracked, new: &Tracked, e: &Effective) -> SyncKeys {
     if old.pen != new.pen {
         k.pen = Some(new.pen.to_string());
     }
+    if old.menu != new.menu {
+        k.menu = Some(new.menu.clone());
+    }
     k
 }
 
@@ -218,7 +228,7 @@ fn decodable(m: &Machine, codec: &str) -> bool {
 /// Les valeurs reçues posées dans les réglages de l'ordinateur, comme `SyncedValues::apply_to` du cœur : un profil
 /// prend ses réglages sur cet appareil (ce qui s'en écartait revient au profil, comme le choisir ici) ;
 /// « Personnalisé » : le format s'il se décode ici, le 4:4:4 s'il existe dans ce format, le débit ; le HDR, le mode
-/// immersif et le stylet tels quels. Rend vrai si quelque chose a changé. Auto reçu d'un autre appareil : les réglages du test de
+/// immersif, le stylet et le menu de session tels quels. Rend vrai si quelque chose a changé. Auto reçu d'un autre appareil : les réglages du test de
 /// cet appareil (docs/profil-auto.md) ; sans test fait ici, le profil reste celui de cet appareil.
 pub fn apply(s: &mut HostSettings, k: &SyncKeys, m: &Machine) -> bool {
     let before = s.clone();
@@ -252,6 +262,9 @@ pub fn apply(s: &mut HostSettings, k: &SyncKeys, m: &Machine) -> bool {
     }
     if let Some(p) = k.pen.as_deref().filter(|p| crate::pen::MODES.contains(p)) {
         s.pen = p.to_string();
+    }
+    if let Some(m) = k.menu.as_deref().filter(|m| crate::app::MENU.contains(m)) {
+        s.menu = m.to_string();
     }
     *s != before
 }
@@ -453,7 +466,12 @@ mod tests {
         s.hdr = false;
         s.immersive = "never".into();
         s.pen = "mouse".into();
-        assert_eq!(changed_keys(&base, &Tracked::of(&s), &e), SyncKeys { hdr: Some(false), immersive: Some("never".into()), pen: Some("mouse".into()), ..Default::default() });
+        s.menu = "button".into();
+        assert_eq!(changed_keys(&base, &Tracked::of(&s), &e), SyncKeys { hdr: Some(false), immersive: Some("never".into()), pen: Some("mouse".into()), menu: Some("button".into()), ..Default::default() });
+        // La place du bouton flottant : propre à l'appareil, rien.
+        let mut s = HostSettings::default();
+        s.menu_button = Some([0.5, 0.25]);
+        assert!(changed_keys(&base, &Tracked::of(&s), &e).is_empty());
         // Le son, l'écran : rien.
         let mut s = HostSettings::default();
         s.audio = "5.1".into();
@@ -472,7 +490,7 @@ mod tests {
         let c = app.sync_changes(&auto);
         assert_eq!(c.len(), 1);
         assert_eq!(c[0].keys, SyncKeys { hdr: Some(false), ..Default::default() });
-        assert_eq!(c[0].full, SyncKeys { profile: Some(Some("jeu".into())), hdr: Some(false), immersive: Some("fullscreen".into()), pen: Some("pressure".into()), ..Default::default() });
+        assert_eq!(c[0].full, SyncKeys { profile: Some(Some("jeu".into())), hdr: Some(false), immersive: Some("fullscreen".into()), pen: Some("pressure".into()), menu: Some("bar".into()), ..Default::default() });
         assert_eq!(c[0].station, STATION);
         // La base suit : rien de plus sans nouveau changement.
         assert!(app.sync_changes(&auto).is_empty());
@@ -497,10 +515,10 @@ mod tests {
     fn valeurs_recues_appliquees_sans_renvoyer() {
         let mut app = app();
         let k = key(&app);
-        let known = SyncKeys { profile: Some(Some("max".into())), hdr: Some(false), immersive: Some("never".into()), pen: Some("mouse".into()), ..Default::default() };
+        let known = SyncKeys { profile: Some(Some("max".into())), hdr: Some(false), immersive: Some("never".into()), pen: Some("mouse".into()), menu: Some("button".into()), ..Default::default() };
         assert!(app.sync_apply(&k, STATION, &known));
         let s = &app.store.hosts[0].settings;
-        assert_eq!((s.profile, s.hdr, s.immersive.as_str(), s.pen.as_str()), (Profile::Max, false, "never", "mouse"));
+        assert_eq!((s.profile, s.hdr, s.immersive.as_str(), s.pen.as_str(), s.menu.as_str()), (Profile::Max, false, "never", "mouse", "button"));
         // Pas renvoyé.
         assert!(app.sync_changes(&auto).is_empty());
         // Une autre Station : rien.
@@ -549,6 +567,10 @@ mod tests {
         // Une valeur que l'app ne connaît pas : rien.
         assert!(!apply(&mut s, &SyncKeys { immersive: Some("bientot".into()), ..Default::default() }, &m));
         assert!(!apply(&mut s, &SyncKeys { pen: Some("bientot".into()), ..Default::default() }, &m));
+        assert!(!apply(&mut s, &SyncKeys { menu: Some("tiroir".into()), ..Default::default() }, &m));
+        // Le menu de session : tel quel.
+        assert!(apply(&mut s, &SyncKeys { menu: Some("button".into()), ..Default::default() }, &m));
+        assert_eq!(s.menu, "button");
         // Le stylet : tel quel.
         assert!(apply(&mut s, &SyncKeys { pen: Some("mouse".into()), ..Default::default() }, &m));
         assert_eq!(s.pen, "mouse");

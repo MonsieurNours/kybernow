@@ -2931,6 +2931,79 @@ mod tests {
         }
     }
 
+    /// « Bouton flottant » (docs/link-ui.md) : la pastille de 36 points en haut à gauche (16 points des bords), à 60 %,
+    /// au lieu du trait du bord haut, qui n'ouvre plus rien ; cachée en souris des jeux et barre ouverte ; la barre
+    /// qu'elle ouvre se place sous elle (au-dessus dans la moitié basse), sa place gardée en fractions et ramenée dans
+    /// l'image ; le réglage, sous « Mode immersif », au bureau seulement ; une partie PlayStation garde le bord haut.
+    #[test]
+    fn floating_button_replaces_the_top_edge() {
+        let (mut app, mut cv) = streaming(Layout::Desktop);
+        let host = app.session().unwrap().host.clone();
+        fn st<'a>(app: &'a mut App, host: &str) -> &'a mut HostSettings {
+            &mut app.store.hosts.iter_mut().find(|h| h.id == host).unwrap().settings
+        }
+        // Le réglage : juste sous « Mode immersif », « Barre en haut » par défaut.
+        let rows = app.rows(Section::Controls);
+        let i = rows.iter().position(|r| r.setting == Setting::Immersive).unwrap();
+        assert_eq!(rows[i + 1].setting, Setting::Menu);
+        assert_eq!(app.menu_of(app.session().unwrap().id), "bar");
+        st(&mut app, &host).menu = "button".into();
+        let s = app.session().cloned().unwrap();
+        assert!(app.floating_button(&s) && ui::floating_button_shown(&app, &s));
+        assert!(ui::session_overlay_visible(&app) && !ui::session_hint_only(&app), "le bouton, pas le trait");
+        let w = cv.w;
+        assert!(!ui::at_bar_edge(&mut cv, &app, &s, w, 640.0, 0.0), "le bord haut n'ouvre plus rien");
+        app.hits = ui::draw(&app, &mut cv);
+        let alpha = |cv: &Canvas, x: u32, y: u32| cv.pix.pixel(x, y).unwrap().alpha();
+        assert_eq!(alpha(&cv, 640, 1), 0, "plus de trait");
+        assert!((130..=160).contains(&alpha(&cv, 20, 34)), "la pastille à 60 % ({})", alpha(&cv, 20, 34));
+        assert_eq!(alpha(&cv, 10, 34), 0);
+        assert_eq!(app.floating_button_rect(&s, 1280.0, 800.0), crate::app::Rect::new(16.0, 16.0, 36.0, 36.0));
+        // Survolée : pleine.
+        app.pointer = Some((34.0, 34.0));
+        app.hits = ui::draw(&app, &mut cv);
+        assert!(alpha(&cv, 20, 34) > 220);
+        app.pointer = None;
+        // Sa place : en fractions de l'image, ramenée dans l'image.
+        st(&mut app, &host).menu_button = Some([0.5, 0.9]);
+        assert_eq!(app.floating_button_rect(&s, 1000.0, 400.0), crate::app::Rect::new(500.0, 360.0, 36.0, 36.0));
+        st(&mut app, &host).menu_button = Some([0.99, 0.99]);
+        assert_eq!(app.floating_button_rect(&s, 1000.0, 400.0), crate::app::Rect::new(964.0, 364.0, 36.0, 36.0));
+        // Ouverte par le bouton, en bas : la barre au-dessus de lui, centrée sur lui ; le bouton caché.
+        st(&mut app, &host).menu_button = Some([0.5, 0.9]);
+        let b = app.floating_button_rect(&s, 1280.0, 800.0);
+        {
+            let s = app.session_mut().unwrap();
+            s.bar = true;
+            s.bar_anchor = Some(b);
+        }
+        let s = app.session().cloned().unwrap();
+        assert!(!ui::floating_button_shown(&app, &s));
+        app.hits = ui::draw(&app, &mut cv);
+        let below = b.y as u32 - 6 - 23;
+        assert!(alpha(&cv, (b.x + 18.0) as u32, below) > 0, "la barre au-dessus du bouton");
+        assert_eq!(alpha(&cv, (b.x + 18.0) as u32, 30), 0, "rien en haut");
+        let none: Vec<(Target, crate::app::Rect)> = Vec::new();
+        assert!(ui::over_bar(&mut cv, &app, &s, w, &none, b.x + 18.0, b.y + 18.0), "le bouton tient la barre ouverte");
+        assert!(!ui::over_bar(&mut cv, &app, &s, w, &none, 640.0, 30.0));
+        // Souris des jeux : caché.
+        {
+            let s = app.session_mut().unwrap();
+            s.bar = false;
+            s.bar_anchor = None;
+            s.relative = true;
+        }
+        assert!(!ui::floating_button_shown(&app, app.session().unwrap()));
+        // Au Deck et au salon : ni réglage ni bouton.
+        for layout in [Layout::Handheld, Layout::Tv] {
+            let (app, _) = streaming(layout);
+            assert!(!app.rows(Section::Controls).iter().any(|r| r.setting == Setting::Menu));
+        }
+        // Une partie PlayStation garde le geste du bord haut.
+        let ps = ps_session(&app);
+        assert!(!app.floating_button(&ps));
+    }
+
     /// Un clic sur les mesures de la barre ouvre « Statistiques », un second les ferme (docs/link-ui.md).
     #[test]
     fn bar_measures_open_statistics() {

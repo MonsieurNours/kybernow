@@ -698,6 +698,10 @@ struct Live {
     /// (identifiants SDL de fenêtre : les indices changent quand une fenêtre se ferme).
     bar_arm_win: Option<u32>,
     bar_win: Option<u32>,
+    /// Le bouton flottant (docs/link-ui.md, « Bouton flottant ») : un appui en cours sur lui (un clic ou un
+    /// glissement, rien ne part à l'ordinateur), et le pointeur est sur lui (le bouton est plein au survol).
+    button_press: Option<ButtonPress>,
+    button_hover: bool,
     decoded: Option<(u32, u32)>,
     last_frame: Option<Instant>,
     /// Image clé de la dernière image montrée (latence).
@@ -743,6 +747,18 @@ struct Live {
 /// Ce que tient chaque session en cours (`App::sessions` en est l'interface), dans l'ordre d'ouverture.
 #[derive(Default)]
 struct Lives(Vec<Live>);
+
+/// Un appui sur le bouton flottant : où le pointeur s'est posé et où était le bouton (points de la fenêtre principale),
+/// et s'il a bougé de plus de 4 points (un glissement, pas un clic).
+#[derive(Clone, Copy)]
+struct ButtonPress {
+    start: (f32, f32),
+    origin: crate::app::Rect,
+    moved: bool,
+}
+
+/// Au-delà de ce déplacement (points), un appui sur le bouton flottant le déplace au lieu d'ouvrir la barre.
+const BUTTON_DRAG: f32 = 4.0;
 
 impl Lives {
     fn get(&self, id: SessionId) -> Option<&Live> {
@@ -1603,8 +1619,10 @@ fn sync_keyboard_grab(app: &App, lives: &Lives, wins: &mut Wins) {
     for wi in 0..wins.list.len() {
         let w = &wins.list[wi];
         let Some(id) = w.session else { continue };
+        // Bouton flottant : barre ouverte, le mode est suspendu (Alt+Tab revient au système, pour passer à un
+        // logiciel de cet appareil) ; il reprend quand elle se referme.
         let want = lives.get(id).is_some()
-            && app.session_by(id).is_some_and(|s| s.running() && s.keyboard_mouse() && !s.ui_owns_input())
+            && app.session_by(id).is_some_and(|s| s.running() && s.keyboard_mouse() && !s.ui_owns_input() && !(s.bar && app.floating_button(s)))
             && match app.immersive_of(id) {
                 "never" => false,
                 "always" => true,
@@ -1802,6 +1820,10 @@ fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, 
             }
         }
     }
+    // La barre refermée oublie le bouton flottant qui l'avait ouverte (elle se rouvrira en haut par les autres moyens).
+    if !app.sessions[si].bar {
+        app.sessions[si].bar_anchor = None;
+    }
     let is_active = app.active == Some(l.id);
     if is_active {
         let streaming = matches!(app.sessions[si].phase, Phase::Streaming);
@@ -1860,6 +1882,7 @@ fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, 
                 let here = wins.hover == Some(wid) && app.pointer.is_some_and(|(ux, uy)| ui::at_bar_edge(&mut wins.list[wi].cv, app, s, wpts, ux, uy));
                 if layout == Layout::Desktop && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }) && !s.ui_owns_input() && !s.bar && !s.relative && here && wins.any_focused() && !sdl::mouse_held() {
                     app.sessions[si].bar = true;
+                    app.sessions[si].bar_anchor = None;
                     l.bar_win = Some(wid);
                     l.bar_hide = None;
                     // La fenêtre où la barre s'ouvre devient la fenêtre active (le clavier y va).
@@ -2424,6 +2447,10 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                             p.release_all();
                         }
                         l.bar_arm = None;
+                        // Un glissement du bouton flottant interrompu : sa place est gardée telle quelle.
+                        if l.button_press.take().is_some_and(|p| p.moved) {
+                            actions.push(Action::Save);
+                        }
                     }
                 }
                 sdl::SDL_WINDOWEVENT_ENTER => wins.hover = Some(win_id),
@@ -2534,6 +2561,20 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 }
                 return;
             }
+            // La barre ouverte par le bouton flottant se referme à Échap, qui ne part pas à l'ordinateur.
+            if in_game
+                && sc == sdl::SC_ESCAPE
+                && let Some(s) = routed.and_then(|id| app.session_by_mut(id))
+                && s.bar
+                && s.bar_anchor.is_some()
+            {
+                if down && !repeat {
+                    s.bar = false;
+                    s.bar_anchor = None;
+                    *dirty = true;
+                }
+                return;
+            }
             if in_game {
                 let Some(l) = routed.and_then(|id| lives.get_mut(id)) else { return };
                 if sc == sdl::SC_ESCAPE {
@@ -2639,6 +2680,38 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                         *dirty = true;
                     }
                 }
+                // Le bouton flottant : un appui sur lui suivi d'un déplacement de plus de 4 points le déplace (sa
+                // place, en fractions de l'image, gardée au relâchement) ; rien ne part à l'ordinateur pendant l'appui.
+                // Sans appui, son survol le rend plein.
+                if app.layout == Layout::Desktop && view_of(app, lives, &wins.list[wi]).main {
+                    let (ux, uy) = to_ui(&wins.list[wi], app.layout, x, y);
+                    let (cw, ch) = (wins.list[wi].cv.w, wins.list[wi].cv.h);
+                    if let Some(l) = lives.get_mut(id)
+                        && let Some(press) = l.button_press.as_mut()
+                    {
+                        let (dx, dy) = (ux - press.start.0, uy - press.start.1);
+                        if !press.moved && dx.hypot(dy) > BUTTON_DRAG {
+                            press.moved = true;
+                        }
+                        if press.moved {
+                            let r = crate::app::float_button_clamped(press.origin.x + dx, press.origin.y + dy, cw, ch);
+                            if let Some(h) = app.session_by(id).map(|s| s.host.clone()).and_then(|h| app.store.host_mut(&h)) {
+                                h.settings.menu_button = Some([r.x / cw.max(1.0), r.y / ch.max(1.0)]);
+                            }
+                            *dirty = true;
+                        }
+                        app.pointer = Some((ux, uy));
+                        return;
+                    }
+                    let over = app.session_by(id).is_some_and(|s| ui::floating_button_shown(app, s) && app.floating_button_rect(s, cw, ch).contains(ux, uy));
+                    if let Some(l) = lives.get_mut(id)
+                        && l.button_hover != over
+                    {
+                        l.button_hover = over;
+                        app.pointer = Some((ux, uy));
+                        *dirty = true;
+                    }
+                }
                 // Barre du bureau. Fermée : elle s'ouvre quand le pointeur reste un quart de
                 // seconde contre le bord haut, dans la zone de sa largeur (`session_tick`
                 // mesure le délai : un pointeur immobile n'envoie plus d'événements) ;
@@ -2719,6 +2792,47 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                     *dirty = true;
                     return;
                 }
+                // Le bouton flottant (écran principal) : l'appui et le relâchement restent à l'app. Relâché sans avoir
+                // bougé de plus de 4 points, il ouvre la barre, centrée sur lui et juste dessous (au-dessus dans la
+                // moitié basse de l'image) ; glissé, sa place est gardée pour cet ordinateur sur cet appareil.
+                if b == 1 && app.layout == Layout::Desktop {
+                    if !down && let Some(press) = lives.get_mut(id).and_then(|l| l.button_press.take()) {
+                        if press.moved {
+                            log::info!("bouton flottant : déplacé");
+                            actions.push(Action::Save);
+                        } else {
+                            let (cw, ch) = (wins.list[wi].cv.w, wins.list[wi].cv.h);
+                            let win_id = wins.list[wi].id;
+                            let at = app.session_by(id).map(|s| app.floating_button_rect(s, cw, ch));
+                            if let Some(s) = app.session_by_mut(id) {
+                                s.bar = true;
+                                s.bar_anchor = at;
+                            }
+                            if let Some(l) = lives.get_mut(id) {
+                                l.bar_win = Some(win_id);
+                                l.bar_hide = None;
+                                l.bar_arm = None;
+                                l.button_hover = false;
+                            }
+                            if !wins.list[wi].focused() {
+                                unsafe { sdl::SDL_RaiseWindow(wins.list[wi].window) };
+                            }
+                        }
+                        *dirty = true;
+                        return;
+                    }
+                    if down && !bar && view_of(app, lives, &wins.list[wi]).main {
+                        let (cw, ch) = (wins.list[wi].cv.w, wins.list[wi].cv.h);
+                        let on_button = app.session_by(id).is_some_and(|s| ui::floating_button_shown(app, s) && app.floating_button_rect(s, cw, ch).contains(ux, uy));
+                        if on_button {
+                            let origin = app.session_by(id).map(|s| app.floating_button_rect(s, cw, ch)).unwrap_or_default();
+                            if let Some(l) = lives.get_mut(id) {
+                                l.button_press = Some(ButtonPress { start: (ux, uy), origin, moved: false });
+                            }
+                            return;
+                        }
+                    }
+                }
                 // Les éléments de la barre sont ceux de sa fenêtre (plusieurs écrans : une seule barre).
                 let bar_here = lives.get(id).is_some_and(|l| l.bar_win == Some(wins.list[wi].id));
                 if bar && bar_here && wins.list[wi].hits.iter().any(|(_, r)| r.contains(ux, uy)) {
@@ -2731,6 +2845,16 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 if menu_open && down {
                     if let Some(s) = app.session_by_mut(id) {
                         s.bar_menu = None;
+                    }
+                    *dirty = true;
+                    return;
+                }
+                // La barre ouverte par le bouton flottant se referme d'un clic sur l'image, qui ne part pas à
+                // l'ordinateur (comme un menu de la barre).
+                if bar && down && app.session_by(id).is_some_and(|s| s.bar_anchor.is_some()) {
+                    if let Some(s) = app.session_by_mut(id) {
+                        s.bar = false;
+                        s.bar_anchor = None;
                     }
                     *dirty = true;
                     return;
@@ -4456,6 +4580,8 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         bar_arm_win: None,
         background: false,
         bar_win: None,
+        button_press: None,
+        button_hover: false,
         decoded: None,
         last_frame: None,
         shown: None,

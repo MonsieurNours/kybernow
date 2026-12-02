@@ -1373,6 +1373,22 @@ pub type SessionId = u32;
 /// Les valeurs de « Mode immersif », dans l'ordre du réglage.
 pub const IMMERSIVE: [&str; 3] = ["fullscreen", "always", "never"];
 
+/// Les valeurs du « Menu de session », dans l'ordre du réglage (`account::settings::MENU` du cœur, recopié :
+/// l'interface se compile sans lui) : la barre en haut, le bouton flottant.
+pub const MENU: [&str; 2] = ["bar", "button"];
+
+/// Le bouton flottant (docs/link-ui.md, « Bouton flottant ») : son diamètre et sa place de départ (16 points des bords
+/// haut et gauche), en points.
+pub const FLOAT_BUTTON: f32 = 36.0;
+pub const FLOAT_BUTTON_MARGIN: f32 = 16.0;
+
+/// Le bouton flottant dont le coin haut gauche est en `x, y`, ramené dans une image de `w` × `h` points.
+pub fn float_button_clamped(x: f32, y: f32, w: f32, h: f32) -> Rect {
+    let x = x.min(w - FLOAT_BUTTON).max(0.0);
+    let y = y.min(h - FLOAT_BUTTON).max(0.0);
+    Rect::new(x, y, FLOAT_BUTTON, FLOAT_BUTTON)
+}
+
 /// Ordinateurs en session en même temps, au plus (docs/plusieurs-ordinateurs.md).
 pub const MAX_SESSIONS: usize = 4;
 
@@ -1400,6 +1416,9 @@ pub struct SessionUi {
     /// Barre de session (bureau) montrée, et son menu ouvert.
     pub bar: bool,
     pub bar_menu: Option<BarMenu>,
+    /// La barre ouverte par le bouton flottant : le bouton (points de la fenêtre principale de la session), sous
+    /// lequel (ou au-dessus duquel, dans la moitié basse de l'image) elle se place ; `None` : la barre est en haut.
+    pub bar_anchor: Option<Rect>,
     /// Capsule passagère (manette branchée, mode changé…).
     pub notice: Option<(String, Instant)>,
     pub started: Instant,
@@ -1579,6 +1598,7 @@ impl SessionUi {
             relative,
             bar: false,
             bar_menu: None,
+            bar_anchor: None,
             notice: None,
             started: Instant::now(),
             ending_since: None,
@@ -1824,6 +1844,8 @@ pub enum Setting {
     CtrlCommand,
     /// « Mode immersif » : En plein écran, Toujours, Jamais.
     Immersive,
+    /// « Menu de session » : Barre en haut, Bouton flottant (docs/link-ui.md, « Bouton flottant »).
+    Menu,
     Pads,
     Mouse,
     /// « Stylet » : Pression, Souris (docs/link-ui.md, « Stylet : Pression / Souris »).
@@ -2788,6 +2810,27 @@ impl App {
     /// réglages de l'ordinateur : `fullscreen`.
     pub fn immersive_of(&self, id: SessionId) -> &str {
         self.session_by(id).and_then(|s| self.store.host(&s.host)).map_or("fullscreen", |h| h.settings.immersive.as_str())
+    }
+
+    /// « Menu de session » de l'ordinateur d'une session (`bar`, `button`) ; un invité, sans réglages de
+    /// l'ordinateur : `bar`.
+    pub fn menu_of(&self, id: SessionId) -> &str {
+        self.session_by(id).and_then(|s| self.store.host(&s.host)).map_or(MENU[0], |h| h.settings.menu.as_str())
+    }
+
+    /// Le bouton flottant remplace le geste du bord haut pour cette session : au bureau, « Bouton flottant » choisi
+    /// pour son ordinateur, hors d'une partie sur une console PlayStation (sa barre garde le geste du bord haut).
+    pub fn floating_button(&self, s: &SessionUi) -> bool {
+        self.layout == Layout::Desktop && s.console.is_none() && self.menu_of(s.id) == MENU[1]
+    }
+
+    /// La place du bouton flottant dans une image de `w` × `h` points (docs/link-ui.md, « Bouton flottant ») : la place
+    /// gardée pour l'ordinateur (fractions de l'image), sinon en haut à gauche à 16 points des bords ; toujours
+    /// ramenée dans l'image.
+    pub fn floating_button_rect(&self, s: &SessionUi, w: f32, h: f32) -> Rect {
+        let at = self.store.host(&s.host).and_then(|h| h.settings.menu_button);
+        let (x, y) = at.map_or((FLOAT_BUTTON_MARGIN, FLOAT_BUTTON_MARGIN), |[fx, fy]| (fx * w, fy * h));
+        float_button_clamped(x, y, w, h)
     }
 
     pub fn session_by(&self, id: SessionId) -> Option<&SessionUi> {
@@ -6467,6 +6510,26 @@ impl App {
                     ),
                     toggle(Setting::Clipboard, tr("Presse-papiers partagé", "Shared clipboard"), tr("Le texte copié passe dans les deux sens.", "Copied text goes both ways.").into(), st.clipboard),
                 ];
+                // « Menu de session », juste sous « Mode immersif » : au bureau seulement (la barre ne s'ouvre au
+                // pointeur qu'au bureau ; le Deck et le salon ont le menu à la manette).
+                if self.layout == Layout::Desktop {
+                    let at = rows.iter().position(|r| r.setting == Setting::Immersive).map_or(rows.len(), |i| i + 1);
+                    rows.insert(
+                        at,
+                        choice(
+                            Setting::Menu,
+                            tr("Menu de session", "Session menu"),
+                            tr(
+                                "Bouton flottant : une pastille que vous placez où vous voulez ; un clic ouvre la barre de session. Le bord haut n'ouvre plus rien.",
+                                "Floating button: a small button you place wherever you like; a click opens the session bar. The top edge no longer opens anything.",
+                            )
+                            .into(),
+                            vec![tr("Barre en haut", "Top bar").into(), tr("Bouton flottant", "Floating button").into()],
+                            MENU.iter().position(|v| *v == st.menu).unwrap_or(0),
+                            vec![false; 2],
+                        ),
+                    );
+                }
                 // La caméra de l'appareil (docs/webcam.md) : une fois que l'ordinateur l'a proposée.
                 if st.camera_seen {
                     rows.push(choice(
@@ -6948,6 +7011,8 @@ impl App {
             }
             // Vaut tout de suite : les fenêtres de session suivent le réglage (`device::sync_keyboard_grab`).
             Setting::Immersive => st.immersive = pick(&IMMERSIVE, i),
+            // Vaut tout de suite, en session aussi : le bouton ou le bord haut se lisent à chaque dessin (`menu_of`).
+            Setting::Menu => st.menu = pick(&MENU, i),
             Setting::Camera => st.camera_1080 = i == 1,
             Setting::Xbox360 => st.xbox360 = if i == usize::MAX { !st.xbox360 } else { i == 0 },
             Setting::Reliable => st.reliable = if i == usize::MAX { !st.reliable } else { i == 1 },

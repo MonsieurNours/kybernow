@@ -111,6 +111,13 @@ pub struct HostSettings {
     /// Mode immersif (docs/link-ui.md) : `fullscreen` (le clavier entier, Alt+Tab et la touche ⊞ compris, va à
     /// l'ordinateur en plein écran), `always` (aussi dans une fenêtre), `never`.
     pub immersive: String,
+    /// « Menu de session » (docs/link-ui.md, « Bouton flottant ») : `bar` (la barre en haut, ouverte par le bord haut ;
+    /// par défaut, et absent d'un fichier d'avant) ou `button` (le bouton flottant). Synchronisé (`menu`).
+    pub menu: String,
+    /// La place du bouton flottant pour cet ordinateur : son coin haut gauche en fractions de l'image (largeur,
+    /// hauteur) ; `None` : en haut à gauche, à 16 points des bords. Propre à cet appareil (les écrans diffèrent) :
+    /// jamais synchronisé.
+    pub menu_button: Option<[f32; 2]>,
     /// « Stylet : Pression / Souris » (docs/link-ui.md, « Stylet ») : `pressure` (le vrai stylet, par défaut ; absent
     /// d'un fichier d'avant : pression aussi) ou `mouse` (le stylet en souris absolue), les clés du cœur
     /// (`PenMode::key`). Synchronisé (`pen`).
@@ -172,6 +179,8 @@ impl Default for HostSettings {
             combo: true,
             ctrl_command: None,
             immersive: "fullscreen".into(),
+            menu: crate::app::MENU[0].into(),
+            menu_button: None,
             pen: crate::pen::PRESSURE.into(),
             clipboard: true,
             camera_1080: false,

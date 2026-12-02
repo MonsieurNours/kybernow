@@ -15,7 +15,7 @@ use super::quality;
 use super::share;
 use super::widgets::{self, eyebrow, legend};
 use super::{unit, Frame};
-use crate::app::{share_tile, shortcuts, App, BarMenu, CameraState, Layout, MenuItem, Online, Phase, Rect, Screen, SessionUi, ShareAvail, Target};
+use crate::app::{share_tile, shortcuts, App, BarMenu, CameraState, Layout, MenuItem, Online, Phase, Rect, Screen, SessionUi, ShareAvail, Target, FLOAT_BUTTON};
 use crate::i18n::{decimal, tr};
 use crate::model::Profile;
 
@@ -113,6 +113,10 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame, view: super::View) {
                     } else {
                         capsule(app, cv, n, widgets::Mark::Dot(SPECTRE), drop);
                     }
+                }
+                // Le bouton flottant, au-dessus de tout (docs/link-ui.md, « Bouton flottant »).
+                if floating_button_shown(app, s) {
+                    floating_button(app, cv, f, s);
                 }
             }
         }
@@ -697,9 +701,43 @@ impl BarLayout {
 /// Le rectangle de la barre ouverte : sa largeur réelle, centrée en haut. Plus large que la fenêtre (fenêtres
 /// étroites de plusieurs ordinateurs), elle s'aligne sur le bord droit : « Se déconnecter » reste à l'écran,
 /// le début (latence) sort à gauche.
-fn bar_frame(w: f32, total: f32) -> Rect {
-    let x = if total <= w - 16.0 { (w - total) / 2.0 } else { w - 8.0 - total };
-    Rect::new(x, -1.0, total, BAR_H + 1.0)
+fn bar_frame(w: f32, total: f32, anchor: Option<Rect>, top: f32) -> Rect {
+    let x = match anchor {
+        // Ouverte par le bouton flottant : centrée sur lui, sans sortir de l'image.
+        Some(a) if total <= w - 16.0 => (a.x + a.w / 2.0 - total / 2.0).clamp(8.0, w - total - 8.0),
+        _ if total <= w - 16.0 => (w - total) / 2.0,
+        _ => w - 8.0 - total,
+    };
+    Rect::new(x, top - 1.0, total, BAR_H + 1.0)
+}
+
+/// L'écart entre le bouton flottant et la barre qu'il ouvre.
+const FLOAT_GAP: f32 = 6.0;
+
+/// Le haut de la barre : contre le bord haut (0), ou, ouverte par le bouton flottant (`anchor`), juste sous lui, et
+/// au-dessus de lui quand il est dans la moitié basse de l'image ; jamais hors de l'image (`h` : sa hauteur, `bar_h` :
+/// celle de la barre).
+fn bar_top(anchor: Option<Rect>, h: f32, bar_h: f32) -> f32 {
+    let Some(a) = anchor else { return 0.0 };
+    let top = if a.y + a.h / 2.0 > h / 2.0 { a.y - FLOAT_GAP - bar_h } else { a.y + a.h + FLOAT_GAP };
+    top.min(h - bar_h - 8.0).max(8.0)
+}
+
+thread_local! {
+    /// Pendant le dessin d'une barre placée au-dessus du bouton flottant : ses menus s'ouvrent au-dessus d'elle et
+    /// finissent à ce `y` (sinon, dessous).
+    static MENUS_UP: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+}
+
+/// Le haut d'un menu de la barre de `h` points demandé en `y` (sous la barre) : au-dessus d'elle quand elle est
+/// au-dessus du bouton flottant.
+pub(super) fn menu_top(y: f32, h: f32) -> f32 {
+    MENUS_UP.with(|c| c.get()).map_or(y, |bottom| (bottom - h).max(8.0))
+}
+
+/// La hauteur dont dispose un menu de la barre demandé en `y`, dans une fenêtre de `cv_h` points.
+pub(super) fn menu_room(cv_h: f32, y: f32) -> f32 {
+    MENUS_UP.with(|c| c.get()).map_or(cv_h - y - 8.0, |bottom| bottom - 8.0)
 }
 
 /// Un menu déroulant dans la fenêtre : sa largeur (bornée à la fenêtre), sa gauche (jamais hors du bord) et
@@ -707,7 +745,7 @@ fn bar_frame(w: f32, total: f32) -> Rect {
 fn dropdown_place(cv_w: f32, cv_h: f32, x: f32, y: f32, w: f32, head: f32, rows: usize) -> (f32, f32, usize) {
     let w = w.min(cv_w - 16.0).max(0.0);
     let x = x.min(cv_w - w - 8.0).max(8.0);
-    let fit = ((cv_h - y - 8.0 - 12.0 - head) / 36.0).floor().max(1.0) as usize;
+    let fit = ((menu_room(cv_h, y) - 12.0 - head) / 36.0).floor().max(1.0) as usize;
     (x, w, rows.min(fit))
 }
 
@@ -734,12 +772,16 @@ fn bar_rect(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32) -> Rect {
             t
         }
     };
-    bar_frame(w, total)
+    bar_frame(w, total, s.bar_anchor, bar_top(s.bar_anchor, cv.h, BAR_H))
 }
 
 /// Le pointeur est contre le bord haut, dans la zone centrée de la largeur de
 /// la barre : l'endroit où elle s'ouvre (après un quart de seconde).
 pub fn at_bar_edge(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32, ux: f32, uy: f32) -> bool {
+    // Avec le bouton flottant, le bord haut n'ouvre plus rien.
+    if app.floating_button(s) {
+        return false;
+    }
     // Dans une fenêtre, le bord haut de l'image touche la barre de titre du système : le pointeur qui la
     // vise en sort vite. Une bande plus haute, comme le trait qui la signale.
     let edge = if s.fullscreen { BAR_EDGE } else { BAR_EDGE_WINDOW };
@@ -751,10 +793,16 @@ pub fn at_bar_edge(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32, ux: f32, u
 }
 
 /// Le pointeur est sur la barre ouverte (son rectangle avec une petite marge)
-/// ou sur un de ses éléments (`hits`, menus compris).
+/// ou sur un de ses éléments (`hits`, menus compris). Ouverte par le bouton flottant : aussi sur le bouton, d'où
+/// vient le pointeur.
 pub fn over_bar(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32, hits: &[(Target, Rect)], ux: f32, uy: f32) -> bool {
     let r = bar_rect(cv, app, s, w);
-    (ux >= r.x - BAR_MARGIN && ux < r.x + r.w + BAR_MARGIN && uy < r.y + r.h + BAR_MARGIN) || hits.iter().any(|(_, h)| h.contains(ux, uy))
+    let near = |r: Rect| ux >= r.x - BAR_MARGIN && ux < r.x + r.w + BAR_MARGIN && uy >= r.y - BAR_MARGIN && uy < r.y + r.h + BAR_MARGIN;
+    let on_bar = match s.bar_anchor {
+        Some(a) => near(r) || near(a),
+        None => ux >= r.x - BAR_MARGIN && ux < r.x + r.w + BAR_MARGIN && uy < r.y + r.h + BAR_MARGIN,
+    };
+    on_bar || hits.iter().any(|(_, h)| h.contains(ux, uy))
 }
 
 /// Le trait se voit : bureau, image en cours, barre fermée, souris du bureau
@@ -770,9 +818,40 @@ pub fn bar_hint(app: &App, s: &SessionUi) -> bool {
         && !s.keys
         && !s.bar
         && !s.relative
+        && !app.floating_button(s)
 }
 
-/// Le trait qui signale la barre, centré contre le bord haut.
+/// Le bouton flottant se voit (docs/link-ui.md, « Bouton flottant ») : « Bouton flottant » choisi pour l'ordinateur,
+/// session active à l'image, souris du bureau (en souris des jeux le pointeur est capturé), ni barre ouverte, ni menu,
+/// ni panneau. Seulement sur l'écran principal (le dessin, `draw`, ne le met que là).
+pub fn floating_button_shown(app: &App, s: &SessionUi) -> bool {
+    app.floating_button(s)
+        && Some(s.id) == app.active
+        && app.screen == Screen::Session
+        && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })
+        && !s.panel_open()
+        && !s.bar
+        && !s.relative
+}
+
+/// Le bouton flottant : une pastille ronde de 36 points, le symbole de KyberNow Link sur le fond sombre de la barre, à
+/// 60 % (plein au survol), et son infobulle au survol.
+fn floating_button(app: &App, cv: &mut Canvas, f: &Frame, s: &SessionUi) {
+    let r = app.floating_button_rect(s, cv.w, cv.h);
+    let hover = f.pointer.is_some_and(|(x, y)| r.contains(x, y));
+    let a = if hover { 1.0 } else { 0.6 };
+    let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+    cv.circle(cx, cy, FLOAT_BUTTON / 2.0, Rgba(9, 13, 18, 235).alpha(a));
+    cv.circle_stroke(cx, cy, FLOAT_BUTTON / 2.0 - 0.5, 1.0, LINE_2.alpha(a));
+    let m = 18.0;
+    cv.mark(cx - m / 2.0, cy - m / 2.0, m, FROST.alpha(a), SPECTRE.alpha(a), Some(CORE.alpha(a)));
+    if hover {
+        let tip = tr("Menu de la session (glisser pour déplacer)", "Session menu (drag to move)");
+        // Sous le bouton, au-dessus dans la moitié basse de l'image.
+        let y = if cy > cv.h / 2.0 { r.y - 30.0 } else { r.y + r.h + 4.0 };
+        tooltip(cv, r, y, tip);
+    }
+}
 fn hint(cv: &mut Canvas) {
     let x = (cv.w - HINT_W) / 2.0;
     cv.rrect(x, 0.0, HINT_W, HINT_H, HINT_H / 2.0, Rgba(255, 255, 255, 89));
@@ -790,29 +869,39 @@ fn bar_scale(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32) -> f32 {
 fn bar(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     let r = bar_scale(cv, app, s, cv.w);
     if r >= 1.0 {
-        return bar_body(app, cv, f, s);
+        return bar_body(app, cv, f, s, s.bar_anchor);
     }
     let (k, w, h, pointer, start) = (cv.k, cv.w, cv.h, f.pointer, f.hits.len());
     (cv.k, cv.w, cv.h) = (k * r, w / r, h / r);
     f.pointer = pointer.map(|(x, y)| (x / r, y / r));
-    bar_body(app, cv, f, s);
+    bar_body(app, cv, f, s, s.bar_anchor.map(|a| Rect::new(a.x / r, a.y / r, a.w / r, a.h / r)));
     for (_, b) in &mut f.hits[start..] {
         *b = Rect::new(b.x * r, b.y * r, b.w * r, b.h * r);
     }
     (cv.k, cv.w, cv.h, f.pointer) = (k, w, h, pointer);
 }
 
-fn bar_body(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
+/// `anchor` : le bouton flottant qui a ouvert la barre (dans les points du dessin), ou `None` (la barre en haut).
+fn bar_body(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi, anchor: Option<Rect>) {
     let h = BAR_H;
     let st = s.stats.clone().unwrap_or_default();
     let width = cv.w;
     let BarLayout { lat, info, profile, quit, left, mono14, mono12, lat_w, info_w, prof_w, quit_w, disc_w, icons, pill, requests, quality, screen, route, hdr, pw, rec, more, total } = BarLayout::measure(cv, app, s, width);
     let mut tip: Option<(Rect, String)> = None;
-    let r = bar_frame(cv.w, total);
+    // Ouverte par le bouton flottant, la barre est une capsule entière, sous le bouton ou au-dessus de lui ; ses
+    // menus s'ouvrent du côté opposé au bouton.
+    let top = bar_top(anchor, cv.h, h);
+    let r = bar_frame(cv.w, total, anchor, top);
     let x0 = r.x;
-    cv.rrect(r.x, r.y - 12.0, r.w, r.h + 12.0, 12.0, Rgba(9, 13, 18, 235));
-    cv.rrect_stroke(r.x, r.y - 12.0, r.w, r.h + 12.0, 12.0, 1.0, LINE_2);
-    let cy = h / 2.0;
+    if anchor.is_some() {
+        cv.rrect(r.x, top, r.w, h, 12.0, Rgba(9, 13, 18, 235));
+        cv.rrect_stroke(r.x, top, r.w, h, 12.0, 1.0, LINE_2);
+    } else {
+        cv.rrect(r.x, r.y - 12.0, r.w, r.h + 12.0, 12.0, Rgba(9, 13, 18, 235));
+        cv.rrect_stroke(r.x, r.y - 12.0, r.w, r.h + 12.0, 12.0, 1.0, LINE_2);
+    }
+    MENUS_UP.with(|c| c.set(anchor.filter(|a| top < a.y).map(|_| top - FLOAT_GAP)));
+    let cy = top + h / 2.0;
     let mut x = x0 + 16.0;
     // Les mesures (symbole, latence, courbe, image) : un clic ouvre « Statistiques » (docs/link-ui.md).
     {
@@ -1070,7 +1159,7 @@ fn bar_body(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
             // Chaque commande avec son nom et son état (cochée quand elle est allumée) ; elle fait ce que fait son
             // icône (son menu, sa bascule) ; « Presse-papiers » sans action.
             let items: Vec<(Target, String, String, bool)> = more.iter().map(|ic| (ic.target, ic.label.clone(), String::new(), if ic.target == Target::BarClipboard { !ic.dim } else { ic.on })).collect();
-            dropdown_titled(cv, f, more_x, h + 6.0, 260.0, Some(tr("Plus", "More")), &items);
+            dropdown_titled(cv, f, more_x, top + h + 6.0, 260.0, Some(tr("Plus", "More")), &items);
         }
         Some(BarMenu::Mouse) => {
             // « Auto », « Souris du bureau », « Souris des jeux », le réglage de l'ordinateur coché ; puis, séparée
@@ -1080,9 +1169,9 @@ fn bar_body(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
             if s.pen_shown {
                 let pen = pen_items(s);
                 let shortcut = crate::pen::shortcut();
-                dropdown_sections(cv, f, mouse_x, h + 6.0, 260.0, &[(tr("Souris", "Mouse").to_string(), None, items), (crate::pen::title(), Some(shortcut.as_str()), pen)]);
+                dropdown_sections(cv, f, mouse_x, top + h + 6.0, 260.0, &[(tr("Souris", "Mouse").to_string(), None, items), (crate::pen::title(), Some(shortcut.as_str()), pen)]);
             } else {
-                dropdown_titled(cv, f, mouse_x, h + 6.0, 260.0, Some(tr("Souris", "Mouse")), &items);
+                dropdown_titled(cv, f, mouse_x, top + h + 6.0, 260.0, Some(tr("Souris", "Mouse")), &items);
             }
         }
         Some(BarMenu::Profile) => {
@@ -1090,31 +1179,32 @@ fn bar_body(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
                 .iter()
                 .map(|p| (Target::BarPick(*p), home::profile_label(*p).to_string(), crate::app::profile_phrase(Some(*p)).to_string(), *p == s.profile))
                 .collect();
-            dropdown(cv, f, profile_x, h + 6.0, 420.0, &items);
+            dropdown(cv, f, profile_x, top + h + 6.0, 420.0, &items);
         }
         Some(BarMenu::Keys) => {
             let items: Vec<(Target, String, String, bool)> = shortcuts(app.session_mac(s)).iter().enumerate().map(|(i, k)| (Target::BarShortcut(i), k.name().to_string(), k.hint().to_string(), false)).collect();
-            dropdown(cv, f, keys_x, h + 6.0, 340.0, &items);
+            dropdown(cv, f, keys_x, top + h + 6.0, 340.0, &items);
         }
-        Some(BarMenu::Computers) => computers_menu(cv, f, app, s, computers_x, h + 6.0),
-        Some(BarMenu::Share) => share::dropdown(cv, f, app, s, share_x + 17.0, h + 6.0),
-        Some(BarMenu::Lend) => lend::dropdown(cv, f, app, s, lend_x + 17.0, h + 6.0),
-        Some(BarMenu::Quality) => dropdown_titled(cv, f, quality_x, h + 6.0, 300.0, Some(tr("Qualité de l'image", "Picture quality")), &quality::items(s)),
-        Some(BarMenu::Screen) => dropdown_titled(cv, f, screen_x, h + 6.0, 300.0, Some(crate::app::watch_screen_word()), &quality::screen_items(s)),
+        Some(BarMenu::Computers) => computers_menu(cv, f, app, s, computers_x, top + h + 6.0),
+        Some(BarMenu::Share) => share::dropdown(cv, f, app, s, share_x + 17.0, top + h + 6.0),
+        Some(BarMenu::Lend) => lend::dropdown(cv, f, app, s, lend_x + 17.0, top + h + 6.0),
+        Some(BarMenu::Quality) => dropdown_titled(cv, f, quality_x, top + h + 6.0, 300.0, Some(tr("Qualité de l'image", "Picture quality")), &quality::items(s)),
+        Some(BarMenu::Screen) => dropdown_titled(cv, f, screen_x, top + h + 6.0, 300.0, Some(crate::app::watch_screen_word()), &quality::screen_items(s)),
         Some(BarMenu::Camera) => {
             // « Allumer la caméra » / « Éteindre la caméra », puis les webcams, celle choisie cochée.
             let toggle = if s.camera == CameraState::Off { tr("Allumer la caméra", "Turn on camera") } else { tr("Éteindre la caméra", "Turn off camera") };
             let mut items: Vec<(Target, String, String, bool)> = vec![(Target::BarCameraToggle, toggle.to_string(), String::new(), false)];
             items.extend(s.cameras.iter().enumerate().map(|(i, (path, name))| (Target::BarCameraPick(i), name.clone(), String::new(), s.camera_current.as_deref() == Some(path.as_str()))));
-            dropdown_titled(cv, f, camera_x, h + 6.0, 300.0, Some(tr("Caméra", "Camera")), &items);
+            dropdown_titled(cv, f, camera_x, top + h + 6.0, 300.0, Some(tr("Caméra", "Camera")), &items);
         }
         None => {
             // Le nom du bouton survolé, sous la barre (jamais par-dessus un menu).
             if let Some((r, name)) = tip {
-                tooltip(cv, r, h + 4.0, &name);
+                tooltip(cv, r, top + h + 4.0, &name);
             }
         }
     }
+    MENUS_UP.with(|c| c.set(None));
 }
 
 /// Le battement du rond de l'enregistrement, de 0 à 1, une pulsation par seconde du temps de l'enregistrement.
@@ -1207,6 +1297,7 @@ fn computers_menu(cv: &mut Canvas, f: &mut Frame, app: &App, s: &SessionUi, x: f
     let ih = 36.0;
     let foot_h = if footer.is_empty() { 0.0 } else { footer.len() as f32 * 22.0 + 8.0 };
     let h = rows.len() as f32 * ih + 12.0 + foot_h;
+    let y = menu_top(y, h);
     cv.rrect(x, y, w, h, 10.0, Rgba(9, 13, 18, 245));
     cv.rrect_stroke(x, y, w, h, 10.0, 1.0, LINE_2);
     let mut yy = y + 6.0;
@@ -1243,6 +1334,7 @@ fn dropdown_titled(cv: &mut Canvas, f: &mut Frame, x: f32, y: f32, w: f32, title
     let (x, w, shown) = dropdown_place(cv.w, cv.h, x, y, w, head, items.len());
     let items = &items[..shown];
     let h = items.len() as f32 * ih + 12.0 + head;
+    let y = menu_top(y, h);
     cv.rrect(x, y, w, h, 10.0, Rgba(9, 13, 18, 245));
     cv.rrect_stroke(x, y, w, h, 10.0, 1.0, LINE_2);
     if let Some(t) = title {
@@ -1286,6 +1378,7 @@ fn dropdown_sections(cv: &mut Canvas, f: &mut Frame, x: f32, y: f32, w: f32, sec
     let rows: usize = sections.iter().map(|s| s.2.len()).sum();
     let (x, w, shown) = dropdown_place(cv.w, cv.h, x, y, w, head + extra, rows);
     let h = shown as f32 * ih + 12.0 + head + extra;
+    let y = menu_top(y, h);
     cv.rrect(x, y, w, h, 10.0, Rgba(9, 13, 18, 245));
     cv.rrect_stroke(x, y, w, h, 10.0, 1.0, LINE_2);
     let mut yy = y + 6.0;
@@ -2163,10 +2256,38 @@ mod tests {
     /// droite, reste dans la fenêtre ; une barre qui tient reste centrée.
     #[test]
     fn bar_stays_in_a_narrow_window() {
-        let r = bar_frame(480.0, 750.0);
+        let r = bar_frame(480.0, 750.0, None, 0.0);
         assert!(r.x + r.w <= 480.0 - 8.0 + 0.01);
-        let r = bar_frame(1280.0, 700.0);
+        let r = bar_frame(1280.0, 700.0, None, 0.0);
         assert_eq!(r.x, 290.0);
+    }
+
+    /// Bouton flottant : la barre se centre sur lui, juste dessous ; au-dessus de lui dans la moitié basse de l'image ;
+    /// jamais hors de l'image ; ses menus s'ouvrent alors au-dessus d'elle.
+    #[test]
+    fn bar_follows_the_floating_button() {
+        let b = Rect::new(16.0, 16.0, 36.0, 36.0);
+        let top = bar_top(Some(b), 800.0, BAR_H);
+        assert_eq!(top, 16.0 + 36.0 + FLOAT_GAP);
+        let r = bar_frame(1280.0, 700.0, Some(b), top);
+        assert_eq!(r.x, 8.0, "ramenée dans l'image à gauche");
+        let b = Rect::new(622.0, 700.0, 36.0, 36.0);
+        let top = bar_top(Some(b), 800.0, BAR_H);
+        assert_eq!(top, 700.0 - FLOAT_GAP - BAR_H, "moitié basse : au-dessus");
+        let r = bar_frame(1280.0, 700.0, Some(b), top);
+        assert_eq!(r.x + r.w / 2.0, 640.0, "centrée sur le bouton");
+        let r = bar_frame(1280.0, 300.0, Some(Rect::new(1240.0, 100.0, 36.0, 36.0)), 0.0);
+        assert_eq!(r.x + r.w, 1272.0, "ramenée dans l'image à droite");
+        // Sans bouton : en haut, comme avant.
+        assert_eq!(bar_top(None, 800.0, BAR_H), 0.0);
+        // Menus au-dessus : ils finissent au-dessus de la barre et ont la place qu'elle laisse.
+        MENUS_UP.with(|c| c.set(Some(640.0)));
+        assert_eq!(menu_top(752.0, 200.0), 440.0);
+        assert_eq!(menu_room(800.0, 752.0), 632.0);
+        let (_, _, rows) = dropdown_place(1280.0, 800.0, 100.0, 752.0, 300.0, 30.0, 4);
+        assert_eq!(rows, 4);
+        MENUS_UP.with(|c| c.set(None));
+        assert_eq!(menu_top(52.0, 200.0), 52.0);
     }
 
     /// Un menu déroulant ne sort ni à droite ni en bas : Caméra (300 points) à 900 dans 960, Profil (420) dans 480.
