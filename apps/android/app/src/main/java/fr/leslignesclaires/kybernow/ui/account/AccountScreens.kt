@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,16 @@ import kotlinx.coroutines.withTimeoutOrNull
  * TV, le choix du relais (« Un autre relais… ») et les comptes des réglages de l'app. L'app ne crée ni ne supprime de
  * compte : elle renvoie à la page du compte, sur le relais.
  */
+
+/**
+ * Dernier relais (docs/relais-prive-et-sso.md, 5) : le relais retenu à nommer, tel qu'on le montre (port compris), nul
+ * pour share.kybernow.app ; posé par l'activité, lu par chaque « Connecter un compte » ([signInLabel]).
+ */
+val LocalLastRelay = compositionLocalOf<String?> { null }
+
+/** « Connecter un compte », ou « Se connecter à {relais} » quand l'app a retenu un autre relais que share.kybernow.app. */
+@Composable
+fun signInLabel(): String = LocalLastRelay.current?.let { stringResource(R.string.account_sign_in_to, it) } ?: stringResource(R.string.account_sign_in)
 
 private val fieldColors
     @Composable get() = OutlinedTextFieldDefaults.colors(focusedBorderColor = Kn.spectre, unfocusedBorderColor = Kn.line, focusedLabelColor = Kn.spectre, cursorColor = Kn.spectre)
@@ -567,8 +578,8 @@ fun RequestAccessContent(step: AccessStep, onRequest: () -> Unit) {
 /**
  * Les comptes dans les réglages de l'app : chacun avec son nom, son e-mail, son relais, « Gérer le compte » (la page du
  * compte dans le navigateur) et « Se déconnecter » (confirmé : « Se déconnecter de {compte} ? Ses ordinateurs quittent
- * cet appareil ; ceux que vous avez appairés restent. ») ; sans compte, « Aucun compte. », « Connecter un compte
- * KyberNow » et « Un autre relais… » (un compte sur un autre relais que share.kybernow.app) ; avec, « Ajouter un compte » ; puis l'aide (créer, changer le mot de passe, supprimer : sur la page du compte).
+ * cet appareil ; ceux que vous avez appairés restent. ») ; sans compte, « Aucun compte. », « Connecter un compte »
+ * (« Se connecter à {relais} » avec un dernier relais retenu, [signInLabel]) et « Un autre relais… » (un compte sur un autre relais que share.kybernow.app) ; avec, « Ajouter un compte » ; puis l'aide (créer, changer le mot de passe, supprimer : sur la page du compte).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -583,7 +594,7 @@ fun AccountsRows(
     if (accounts.isEmpty()) {
         Column(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
             Body(stringResource(R.string.account_none), size = 16f, color = Kn.frost2)
-            PrimaryButton(stringResource(if (signingIn) R.string.account_signing_in else R.string.account_sign_in), { if (!signingIn) onSignIn() })
+            PrimaryButton(if (signingIn) stringResource(R.string.account_signing_in) else signInLabel(), { if (!signingIn) onSignIn() })
             if (!signingIn) GlassButton(stringResource(R.string.account_other_relay), onOtherRelay)
         }
     }

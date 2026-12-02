@@ -552,6 +552,8 @@ S = [
 # pastilles d'origine (« Compte », « Appairé »…) et les refus d'un ordinateur du compte sont écrits par le cœur
 # (`account.*`), dans la langue de l'app ; les trois textes de repli ci-dessous ne servent que s'il n'en donne pas.
 ("account_sign_in", "Connecter un compte", "Connect an account"),
+# Dernier relais (docs/relais-prive-et-sso.md, 5) : sans compte, le relais du dernier compte connecté, s'il n'est pas share.kybernow.app.
+("account_sign_in_to", "Se connecter à %1$s", "Sign in to %1$s"),
 ("account_code_title", "Connecter un compte KyberNow", "Connect a KyberNow account"),
 ("account_sign_in_help_window", "La page du relais s'ouvre : mot de passe, passkey ou double authentification s'y font, jamais dans l'app. Pas encore de compte : « Créer un compte » sur cette page.", "The relay's page opens: password, passkey or two-factor authentication happen there, never in the app. No account yet: “Create an account” on that page."),
 ("account_sign_in_help_code", "Un code s'affiche : vous l'approuvez depuis votre téléphone.", "A code appears: you approve it from your phone."),

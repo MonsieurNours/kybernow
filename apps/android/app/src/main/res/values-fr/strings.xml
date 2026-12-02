@@ -481,6 +481,7 @@
     <string name="share_notice_keyboard_mouse_back">Le clavier et la souris sont repris.</string>
     <string name="share_notice_watch">Vous regardez de nouveau.</string>
     <string name="account_sign_in">Connecter un compte</string>
+    <string name="account_sign_in_to" formatted="true">Se connecter à %1$s</string>
     <string name="account_code_title">Connecter un compte KyberNow</string>
     <string name="account_sign_in_help_window">La page du relais s\'ouvre : mot de passe, passkey ou double authentification s\'y font, jamais dans l\'app. Pas encore de compte : « Créer un compte » sur cette page.</string>
     <string name="account_sign_in_help_code">Un code s\'affiche : vous l\'approuvez depuis votre téléphone.</string>

@@ -389,6 +389,16 @@ object Accounts {
     /** Le relais tel qu'on l'écrit (« Relais : {relais} ») : sans l'empreinte épinglée ni le port 443 ; vide : le relais public. */
     fun relayLabel(relay: String): String = Core.relayLabel(relay.ifBlank { DEFAULT_RELAY })
 
+    /**
+     * Dernier relais (docs/relais-prive-et-sso.md, 5) : le relais retenu [last] à proposer sans compte (« Se connecter à
+     * {relais} »), nul s'il est vide ou si c'est share.kybernow.app (comparés comme on les montre, sans la casse).
+     */
+    fun rememberedRelay(last: String?): String? {
+        val relay = last?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val label = relayLabel(relay).trim().lowercase()
+        return relay.takeIf { label.isNotEmpty() && label != relayLabel(DEFAULT_RELAY).trim().lowercase() }
+    }
+
     /** Avec des comptes sur plusieurs relais, la pastille dit lequel (« Compte · {relais} »). */
     fun severalRelays(accounts: List<StoredAccount>): Boolean = accounts.map { it.relay.substringBefore('#').lowercase() }.distinct().size > 1
 

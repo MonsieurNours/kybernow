@@ -481,6 +481,7 @@
     <string name="share_notice_keyboard_mouse_back">The keyboard and mouse were taken back.</string>
     <string name="share_notice_watch">You are watching again.</string>
     <string name="account_sign_in">Connect an account</string>
+    <string name="account_sign_in_to" formatted="true">Sign in to %1$s</string>
     <string name="account_code_title">Connect a KyberNow account</string>
     <string name="account_sign_in_help_window">The relay\'s page opens: password, passkey or two-factor authentication happen there, never in the app. No account yet: “Create an account” on that page.</string>
     <string name="account_sign_in_help_code">A code appears: you approve it from your phone.</string>

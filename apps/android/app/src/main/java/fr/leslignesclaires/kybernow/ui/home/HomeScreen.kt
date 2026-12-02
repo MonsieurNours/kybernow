@@ -113,6 +113,7 @@ import fr.leslignesclaires.kybernow.ui.LocalScale
 import fr.leslignesclaires.kybernow.ui.Mono
 import fr.leslignesclaires.kybernow.ui.PrimaryButton
 import fr.leslignesclaires.kybernow.ui.Title
+import fr.leslignesclaires.kybernow.ui.account.signInLabel
 import fr.leslignesclaires.kybernow.core.StationOffer
 import fr.leslignesclaires.kybernow.ui.StationBannerActions
 import fr.leslignesclaires.kybernow.ui.StationBannerView
@@ -441,8 +442,8 @@ private fun TopBar(actions: HomeActions, update: String?, modifier: Modifier = M
         }
         // Sans compte : « Connecter un compte », à côté des réglages de l'app (au téléphone, l'icône seule).
         if (signIn) {
-            if (phone) IconPill(KnIcons.person, stringResource(R.string.account_sign_in), actions.signIn)
-            else GlassButton(stringResource(R.string.account_sign_in), actions.signIn, selected = true, leading = { KnIcon(KnIcons.person, size = 16f); Spacer(Modifier.width(6.dp)) }, singleLine = true)
+            if (phone) IconPill(KnIcons.person, signInLabel(), actions.signIn)
+            else GlassButton(signInLabel(), actions.signIn, selected = true, leading = { KnIcon(KnIcons.person, size = 16f); Spacer(Modifier.width(6.dp)) }, singleLine = true)
         } else if (accounts.isNotEmpty()) {
             AccountButton(accounts, actions, phone)
         }
@@ -966,7 +967,7 @@ private fun Welcome(
                 Body(stringResource(R.string.welcome_body), color = Kn.frost2, size = 16f)
                 Spacer(Modifier.height(s.dp(6f)))
                 // Sans effet pendant l'échange, mais toujours focalisable : au téléviseur, le focus ne se perd pas.
-                PrimaryButton(stringResource(if (signingIn) R.string.account_signing_in else R.string.account_sign_in), { if (!signingIn) actions.signIn() }, Modifier.focusRequester(focus))
+                PrimaryButton(if (signingIn) stringResource(R.string.account_signing_in) else signInLabel(), { if (!signingIn) actions.signIn() }, Modifier.focusRequester(focus))
                 Body(stringResource(if (s.tv) R.string.account_sign_in_help_code else R.string.account_sign_in_help_window), color = Kn.muted, size = 14f)
                 Spacer(Modifier.height(s.dp(4f)))
                 Row(verticalAlignment = Alignment.CenterVertically) {

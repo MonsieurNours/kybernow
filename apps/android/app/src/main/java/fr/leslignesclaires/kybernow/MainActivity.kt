@@ -21,6 +21,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ import fr.leslignesclaires.kybernow.core.Accounts
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.ui.account.AccountCodeScreen
 import fr.leslignesclaires.kybernow.ui.account.AccountRelayScreen
+import fr.leslignesclaires.kybernow.ui.account.LocalLastRelay
 import fr.leslignesclaires.kybernow.core.BorrowAsk
 import fr.leslignesclaires.kybernow.core.Lend
 import fr.leslignesclaires.kybernow.core.LendInvite
@@ -172,6 +174,9 @@ class MainActivity : AppCompatActivity() {
         }
         setContent {
             KnTheme(app.form) {
+                // Dernier relais (docs/relais-prive-et-sso.md, 5) : « Se connecter à {relais} » sur chaque « Connecter un compte ».
+                val lastRelay by app.accounts.lastRelay.collectAsState()
+                CompositionLocalProvider(LocalLastRelay provides Accounts.rememberedRelay(lastRelay)?.let(Accounts::relayLabel)) {
                 // Le test des manettes s'ouvre depuis les réglages de l'app : Retour y revient.
                 BackHandler(route != Route.Home) {
                     route = when (val r = route) {
@@ -199,7 +204,7 @@ class MainActivity : AppCompatActivity() {
                             // Réveiller : l'ordinateur dort chez vous, il n'est pas « hors de chez vous ».
                             wake = { h -> wake(h) },
                             join = { route = Route.Join() },
-                            signIn = { signIn(Accounts.DEFAULT_RELAY, Route.Home) },
+                            signIn = { signIn(app.accounts.signInRelay(), Route.Home) },
                             // Sans compte : « Créer un compte », la carte du compte, le bandeau après un appairage.
                             createAccount = { createAccount(Route.Home) },
                             closeAccountCard = { app.welcome.closeCard() },
@@ -242,7 +247,7 @@ class MainActivity : AppCompatActivity() {
                     is Route.HostSettings -> HostSettingsScreen(model, r.id, onBack = { route = Route.Home }, onRemoved = { route = Route.Home })
                     Route.AppSettings -> AppSettingsScreen(
                         onBack = { route = Route.Home }, onGamepads = { route = Route.Gamepads },
-                        onSignIn = { signIn(Accounts.DEFAULT_RELAY, Route.AppSettings) },
+                        onSignIn = { signIn(app.accounts.signInRelay(), Route.AppSettings) },
                         onAddAccount = { route = Route.AccountRelay(back = Route.AppSettings) },
                         onOtherRelay = { route = Route.AccountRelay(other = true, back = Route.AppSettings) },
                         onReplayWelcome = { route = Route.Welcome(accounts = app.accounts.accounts.value.size) },
@@ -274,7 +279,7 @@ class MainActivity : AppCompatActivity() {
                         h.name,
                         onNotNow = { awayHint = null; then() },
                         onCreate = { awayHint = null; createAccount(Route.Home) },
-                        onSignIn = { awayHint = null; signIn(Accounts.DEFAULT_RELAY, Route.Home) },
+                        onSignIn = { awayHint = null; signIn(app.accounts.signInRelay(), Route.Home) },
                     )
                 }
                 manageQr?.let { a -> fr.leslignesclaires.kybernow.ui.account.AccountManageQrDialog(a) { manageQr = null } }
@@ -288,6 +293,7 @@ class MainActivity : AppCompatActivity() {
                 val stationTasks by model.station.collectAsState()
                 notice?.let { n ->
                     StationNoticePanel(n, stationTasks, StationNoticeActions(update = model::noticeUpdate, updateAll = model::noticeUpdateAll, close = model::noticeClose))
+                }
                 }
             }
         }
@@ -308,15 +314,15 @@ class MainActivity : AppCompatActivity() {
         val signingIn by app.accounts.signingIn.collectAsState()
         var attempt by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val code = if (app.form == FormFactor.TV && r.page == 1) {
-            fr.leslignesclaires.kybernow.ui.account.rememberTvCode(Accounts.DEFAULT_RELAY, attempt) { a -> app.accounts.added(a) }
+            fr.leslignesclaires.kybernow.ui.account.rememberTvCode(app.accounts.signInRelay(), attempt) { a -> app.accounts.added(a) }
         } else null
         val station = Welcome.stationUrl
         WelcomeContent(
-            WelcomeUi(r.page, announced, Accounts.relayLabel(Accounts.DEFAULT_RELAY), Welcome.stationLabel(station), code, signingIn),
+            WelcomeUi(r.page, announced, Accounts.relayLabel(app.accounts.signInRelay()), Welcome.stationLabel(station), code, signingIn),
             WelcomeActions(
                 next = { route = r.copy(page = (r.page + 1).coerceAtMost(2)) },
                 skip = { finishWelcome(Route.Home) },
-                signIn = { signIn(Accounts.DEFAULT_RELAY, r) },
+                signIn = { signIn(app.accounts.signInRelay(), r) },
                 createAccount = { createAccount(r) },
                 addAnnounced = { a -> finishWelcome(Route.Add(Target(a.address, a.port, a.name, a.fingerprint))) },
                 join = { finishWelcome(Route.Join()) },

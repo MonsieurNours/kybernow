@@ -172,6 +172,33 @@ class AccountTest {
         assertEquals("relais.exemple.org:9443", Accounts.relayLabel("relais.exemple.org:9443#sha256:cc"))
     }
 
+    // MARK: - Dernier relais (docs/relais-prive-et-sso.md, 5)
+
+    @Test
+    fun lastRelay_offeredOnlyWhenItIsNotThePublicRelay() {
+        assertNull(Accounts.rememberedRelay(null))
+        assertNull(Accounts.rememberedRelay("  "))
+        assertNull(Accounts.rememberedRelay("share.kybernow.app"))
+        assertNull(Accounts.rememberedRelay("Share.KyberNow.App"))
+        assertNull(Accounts.rememberedRelay("share.kybernow.app#sha256:cc"))
+        assertEquals("relais.exemple.org:9443#sha256:cc", Accounts.rememberedRelay("relais.exemple.org:9443#sha256:cc"))
+        assertEquals("relais.exemple.org:9443", Accounts.relayLabel(Accounts.rememberedRelay("relais.exemple.org:9443#sha256:cc")!!))
+    }
+
+    @Test
+    fun lastRelay_keptOnThisDevice_andReplacedByTheNextSignIn() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val store = fr.leslignesclaires.kybernow.model.AccountStore(ctx)
+        assertNull(store.lastRelay.value)
+        store.setLastRelay("relais.exemple.org:9443")
+        // Relu au lancement suivant, dans accounts.xml (exclu de la sauvegarde et du transfert d'appareil).
+        assertEquals("relais.exemple.org:9443", fr.leslignesclaires.kybernow.model.AccountStore(ctx).lastRelay.value)
+        assertEquals("relais.exemple.org:9443", ctx.getSharedPreferences("accounts", android.content.Context.MODE_PRIVATE).getString("last_relay", null))
+        store.setLastRelay("share.kybernow.app")
+        assertEquals("share.kybernow.app", store.lastRelay.value)
+        assertNull(Accounts.rememberedRelay(store.lastRelay.value))
+    }
+
     // MARK: - L'accueil, un ordinateur une fois
 
     @Test

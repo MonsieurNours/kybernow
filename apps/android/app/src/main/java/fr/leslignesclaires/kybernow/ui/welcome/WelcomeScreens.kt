@@ -63,6 +63,7 @@ import fr.leslignesclaires.kybernow.ui.PrimaryButton
 import fr.leslignesclaires.kybernow.ui.QrCode
 import fr.leslignesclaires.kybernow.ui.account.CodeStep
 import fr.leslignesclaires.kybernow.ui.account.Waiting
+import fr.leslignesclaires.kybernow.ui.account.signInLabel
 import fr.leslignesclaires.kybernow.ui.panel
 
 /*
@@ -255,7 +256,7 @@ private fun PageTwo(ui: WelcomeUi, wide: Boolean, actions: WelcomeActions, first
             advantages.forEach { AdvantageCard(it, Modifier.fillMaxWidth(), row = true) }
         }
     }
-    val signIn = stringResource(if (ui.signingIn) R.string.account_signing_in else R.string.account_sign_in)
+    val signIn = if (ui.signingIn) stringResource(R.string.account_signing_in) else signInLabel()
     if (wide) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(12f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
             PrimaryButton(signIn, { if (!ui.signingIn) actions.signIn() }, Modifier.focusRequester(first))
@@ -425,7 +426,7 @@ fun AccountCard(final: Boolean, onSignIn: () -> Unit, onCreate: () -> Unit, onCl
         Body(stringResource(R.string.account_card_title), size = 17f, weight = 650)
         Body(stringResource(R.string.account_card_body), size = 13f, color = Kn.frost2)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(8f)), verticalArrangement = Arrangement.spacedBy(s.dp(8f))) {
-            GlassButton(stringResource(R.string.account_sign_in), onSignIn, selected = true)
+            GlassButton(signInLabel(), onSignIn, selected = true)
             GlassButton(stringResource(R.string.welcome_create), onCreate)
         }
     }
@@ -451,7 +452,7 @@ fun PairedBanner(onSignIn: () -> Unit, onLater: () -> Unit, modifier: Modifier =
             Body(stringResource(R.string.paired_hint), size = 14f, color = Kn.frost)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(8f)), verticalArrangement = Arrangement.spacedBy(s.dp(8f))) {
-            GlassButton(stringResource(R.string.account_sign_in), onSignIn, selected = true)
+            GlassButton(signInLabel(), onSignIn, selected = true)
             GlassButton(stringResource(R.string.welcome_later), onLater)
         }
     }
@@ -491,7 +492,7 @@ fun AwayHintContent(name: String, onNotNow: () -> Unit, onCreate: () -> Unit, on
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(s.dp(10f), Alignment.End), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
             WelcomeLink(stringResource(R.string.away_hint_not_now), onNotNow)
             GlassButton(stringResource(R.string.welcome_create), onCreate)
-            PrimaryButton(stringResource(R.string.account_sign_in), onSignIn, Modifier.focusRequester(first))
+            PrimaryButton(signInLabel(), onSignIn, Modifier.focusRequester(first))
         }
     }
 }

@@ -363,6 +363,35 @@ class AccountUiTest {
     }
 
     @Test
+    fun noAccount_lastRelay_signInToIt() {
+        var signIn = 0
+        var other = 0
+        show(FormFactor.PHONE) {
+            androidx.compose.runtime.CompositionLocalProvider(fr.leslignesclaires.kybernow.ui.account.LocalLastRelay provides "relais.exemple.org:9443") {
+                Column { AccountsRows(emptyList(), false, {}, {}, { signIn++ }, {}, onOtherRelay = { other++ }) }
+            }
+        }
+        rule.onNodeWithText("Connecter un compte").assertDoesNotExist()
+        rule.onNodeWithText("Se connecter à relais.exemple.org:9443").performClick()
+        assertEquals(1, signIn)
+        // « Un autre relais… » reste à côté.
+        rule.onNodeWithText("Un autre relais…").performClick()
+        assertEquals(1, other)
+    }
+
+    @Test
+    fun emptyHome_lastRelay_signInToIt() {
+        var signIn = 0
+        show(FormFactor.PHONE) {
+            androidx.compose.runtime.CompositionLocalProvider(fr.leslignesclaires.kybernow.ui.account.LocalLastRelay provides "relais.exemple.org:9443") {
+                HomeContent(HomeState(emptyList(), null, emptyMap(), emptyMap(), emptyList(), screen, decoders), actions { signIn++ })
+            }
+        }
+        rule.onNodeWithText("Se connecter à relais.exemple.org:9443").performClick()
+        assertEquals(1, signIn)
+    }
+
+    @Test
     fun theDeviceCode_atTheBottom_onlyWithAKey() {
         show(FormFactor.PHONE) { Column { AccountsRows(emptyList(), false, {}, {}, {}, {}, deviceCode = "KQ7M-4XPA") } }
         rule.onNodeWithText("Code de cet appareil${n}: KQ7M-4XPA").assertExists()

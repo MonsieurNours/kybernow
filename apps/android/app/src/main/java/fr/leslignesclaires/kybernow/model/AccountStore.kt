@@ -46,7 +46,8 @@ import javax.crypto.spec.GCMParameterSpec
  * (`allowBackup` faux) ni le transfert d'un appareil à l'autre (`data_extraction_rules.xml`) ne l'emportent. La dernière
  * liste des ordinateurs de chaque compte (pas secrète : noms, Stations, empreintes d'Admin) se garde en clair, pour
  * l'accueil hors ligne. La connexion en cours par la fenêtre du système ([pendingSignIn]) survit à la recréation de
- * l'activité et du processus, le temps que le relais revienne à `kybernow://compte`.
+ * l'activité et du processus, le temps que le relais revienne à `kybernow://compte`. Le relais du dernier compte connecté
+ * ([lastRelay]) s'y garde aussi.
  */
 class AccountStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -62,6 +63,19 @@ class AccountStore(context: Context) {
         set(v) = prefs.edit().apply { if (v == null) remove("sign_in") else putString("sign_in", v) }.apply()
 
     fun account(key: String): StoredAccount? = _accounts.value.firstOrNull { it.key == key }
+
+    private val _lastRelay = MutableStateFlow(prefs.getString(LAST_RELAY, null))
+    /**
+     * Dernier relais (docs/relais-prive-et-sso.md, 5) : le relais du dernier compte connecté, noté à chaque connexion
+     * réussie, quel que soit le relais. L'adresse seule, aucun secret ; dans `accounts.xml`, donc jamais sauvegardé ni
+     * transféré à un autre appareil, et jamais dans les réglages synchronisés.
+     */
+    val lastRelay: StateFlow<String?> = _lastRelay.asStateFlow()
+
+    fun setLastRelay(relay: String) {
+        prefs.edit().putString(LAST_RELAY, relay).apply()
+        _lastRelay.value = relay
+    }
 
     /**
      * La graine de la clé de cet appareil (relais à appareils approuvés, docs/relais-prive-et-sso.md, 3), chiffrée par la
@@ -155,6 +169,8 @@ class AccountStore(context: Context) {
         const val ALIAS = "kybernow-accounts"
         /** La graine de la clé d'appareil, chiffrée ([deviceSeed]). */
         const val SEED = "device_seed"
+        /** Le relais du dernier compte connecté ([lastRelay]). */
+        const val LAST_RELAY = "last_relay"
     }
 }
 
@@ -185,6 +201,15 @@ class AccountManager(private val app: KyberNowApp) {
     }
 
     fun account(key: String): StoredAccount? = store.account(key)
+
+    /** Le relais du dernier compte connecté sur cet appareil ([AccountStore.lastRelay]). */
+    val lastRelay: StateFlow<String?> = store.lastRelay
+
+    /**
+     * Le relais de « Connecter un compte » : le dernier relais retenu s'il n'est pas share.kybernow.app (« Se connecter à
+     * {relais} », docs/relais-prive-et-sso.md, 5), sinon le relais public.
+     */
+    fun signInRelay(): String = Accounts.rememberedRelay(store.lastRelay.value) ?: Accounts.DEFAULT_RELAY
 
     /**
      * Réglages synchronisés (docs/comptes.md) : lus au lancement et à chaque rafraîchissement (avec les ordinateurs), et
@@ -372,6 +397,8 @@ class AccountManager(private val app: KyberNowApp) {
     /** Un compte connecté (fenêtre du système ou code approuvé) : gardé, annoncé, et ses ordinateurs arrivent. */
     fun added(account: StoredAccount) {
         store.put(account)
+        // Dernier relais : noté à chaque connexion réussie (sur share.kybernow.app, le bouton redevient « Connecter un compte »).
+        store.setLastRelay(account.relay)
         notice(app.getString(R.string.account_signed_in, account.displayName))
         refresh()
     }
