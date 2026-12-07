@@ -46,3 +46,12 @@ Différence avec `play-store-fiche.md` : la mention de marque se termine par « 
 - **Android TV** : distribution activée et consignes de qualité Android TV acceptées (Paramètres avancés › Facteurs de forme). Android XR était déjà « Actif » par défaut.
 - **Informations de connexion** et **déclaration IA de la fiche** : faites par l'auteur.
 - Le tableau de bord n'a plus de tâche de configuration ; l'envoi pour examen attend une version en test fermé, ouvert ou en production (décision de l'auteur). Rien n'est envoyé.
+
+## 07/12, envoi en production
+
+- Choix de l'auteur : production directement.
+- Pays : tous (178, « reste du monde » compris).
+- Version de production 1202 (0.12.2), même bundle que le test interne, notes FR + EN ; un avertissement (symboles de débogage du code natif absents).
+- **Envoyé pour examen le 07/12** (14 modifications : production, pays, fiches fr-FR et en-US, déclarations). Google annonce en général moins de sept jours.
+- Publication gérée **désactivée** : l'appli sera publiée dès qu'elle sera approuvée, sans clic de plus. Pour garder la main, activer « Publication gérée » dans la vue d'ensemble de la publication.
+- Clé de signature : celle générée par Google (signature d'application Play), définitive dès la publication.
