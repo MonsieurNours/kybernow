@@ -1,0 +1,41 @@
+# KyberNow Link dans la Google Play Console : état
+
+Ce que contient la Play Console pour KyberNow Link au 07/12/2026. Les textes et les brouillons de questionnaires sont dans [play-store-fiche.md](play-store-fiche.md), les visuels dans `brand/play-store/` ([scripts/play-store-captures](../scripts/play-store-captures/README.md)). Rien n'a été envoyé en examen ni publié.
+
+## L'app
+
+- Créée le 07/12/2026 dans le compte d'organisation « LES LIGNES CLAIRES » : **KyberNow Link**, paquet `fr.leslignesclaires.kybernow`, langue par défaut fr-FR, Appli, gratuite.
+- Téléphones, tablettes et Android TV dans la même fiche (choix de l'auteur).
+- « Protection automatique » proposée à la création : restée active, à trancher par l'auteur. Elle renverrait vers Play les personnes qui installent l'APK de GitHub (même paquet).
+- Aucun build envoyé (la session principale s'occupe de l'AAB et du test interne).
+
+## Rempli
+
+| Partie | Contenu |
+|---|---|
+| Paramètres de la fiche | Appli, catégorie **Outils** ; tags Contrôle à distance, Outils, Productivité (les autres tags du brouillon n'existent pas dans la liste de Play) ; e-mail `hello@kybernow.app`, site `https://www.kybernow.app/`, pas de téléphone ; marketing externe laissé coché (réglage par défaut) |
+| Formats (Paramètres avancés) | **Android TV** ajouté. Étape suivante verrouillée : « Activer la distribution sur Android TV et accepter les règles relatives aux avis », à faire par l'auteur |
+| Fiche par défaut fr-FR | Nom, description courte (recommandée), description complète de `play-store-fiche.md` (3452 caractères) ; icône, image de présentation, 6 captures téléphone, 7 tablette 7 pouces, 7 tablette 10 pouces, 5 Android TV, bannière TV, dans l'ordre des fichiers. **Brouillon** |
+| Traduction en-US | Mêmes champs en anglais (3245 caractères) ; image de présentation et toutes les captures en anglais ; icône et bannière reprises du français (fichiers identiques). **Brouillon** |
+| Règles de confidentialité | `https://www.kybernow.app/mentions-legales/#confidentialite` |
+| Annonces | Non |
+| Identifiant publicitaire | Non |
+| Appli gouvernementale | Non |
+| Fonctionnalités financières | Aucune |
+| Santé | Aucune |
+| Sécurité des données | **Brouillon**, étapes 1 à 4 remplies comme le brouillon de `play-store-fiche.md` : collecte oui, chiffrées en transit, comptes « nom d'utilisateur et mot de passe », URL de suppression `https://share.kybernow.app/compte/supprimer`, pas de suppression partielle ; nom, e-mail, ID utilisateur (fonctionnement, gestion du compte), autres actions (fonctionnement), ID de l'appareil (fonctionnement, sécurité), tous collectés, non partagés, non éphémères, facultatifs. L'étape 5 (« Enregistrer ») n'est pas validée |
+
+Différence avec `play-store-fiche.md` : la mention de marque se termine par « PlayStation, PS5, PS4 et DualSense sont des marques de Sony… » (DualSense ajouté, il est cité dans la description ; demande de la session des captures). Même ajout en anglais.
+
+## Reste à faire
+
+- **Informations de connexion** : Play refuse d'enregistrer sans cocher « Les informations de connexion fournies donnent un accès complet à toutes les fonctionnalités… » (une attestation) et sans mot de passe. Nom, identifiant `app-review@kybernow.app` et instructions sont prêts dans `play-store-fiche.md`. C'est à l'auteur. « Cible et contenu » attend cette section.
+- **Cible et contenu** : 16-17 ans et 18 ans et plus, d'après le brouillon ; bloqué tant que la section précédente est vide.
+- **Classification du contenu (IARC)** : remplir le questionnaire vaut acceptation des conditions d'utilisation de l'IARC. Pas commencé, en attente d'accord.
+- **Statut de professionnel** (règlement européen sur les services numériques) : déclaration juridique, à l'auteur.
+- **Sécurité des données** : relire l'aperçu puis « Enregistrer » (l'étiquette est publique, comme les étiquettes Apple). Vérifier avant que `/compte/supprimer` ramène bien à la suppression après connexion (point 3 de `play-store-fiche.md`).
+- **Fiche** : l'étape « Avis » demande une déclaration sur les éléments créés ou modifiés par IA (« Ne pas signaler » ou « Signaler »). D'après le README des captures, ce sont de vrais écrans de l'app sur le fond de la marque. Déclaration à faire par l'auteur, puis « Enregistrer ».
+- **Autres anglais** : seule la langue en-US est ajoutée. Sur Play, une langue sans fiche montre la fiche par défaut, en français (Royaume-Uni, Canada, Australie, Inde…). Ajouter en-GB, en-AU, en-CA, etc., ou en tenir compte.
+- **Android TV** : accepter les règles TV (Paramètres avancés › Formats), après chargement d'un build.
+- **Build** : variante Play sans `REQUEST_INSTALL_PACKAGES` ni `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (point bloquant 1 de `play-store-fiche.md`).
+- Aucune vidéo YouTube ; captures sur appareils pliables : aucune (facultatif).
