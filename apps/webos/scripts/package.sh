@@ -3,13 +3,19 @@
 # informations de débogage), la SDL2 de webOS dans lib/, les images et
 # appinfo.json. Sortie : apps/webos/dist/fr.leslignesclaires.kybernow_<version>_arm.ipk
 #
-#   apps/webos/scripts/package.sh [release|debug]
+#   apps/webos/scripts/package.sh [release|debug] [--store]
+#
+# --store : la version du LG Content Store (scripts/build.sh --store, dossier
+# target/webos-store), dans dist/store/, à déposer sur LG Seller Lounge
+# (docs/lg-content-store.md).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 APPS="$(cd "$HERE/.." && pwd)"
 ROOT="$(cd "$APPS/.." && pwd)"
 PROFILE="${1:-release}"
+STORE=0
+[ "${2:-}" = --store ] && STORE=1
 TARGET=armv7-unknown-linux-gnueabi
 THIRD_PARTY="$(cd "$ROOT/third_party" && pwd -P)"
 # La version de FFmpeg liée (scripts/kyber-toolchain.sh), pour sa licence.
@@ -25,11 +31,15 @@ if [ -z "${WEBOS_TOOLCHAIN:-}" ]; then
 fi
 SDL_PREFIX="${SDL_PREFIX:-$THIRD_PARTY/sdl-webos-dist}"
 # CARGO_TARGET_DIR posé (un dossier de compilation à part, par exemple un worktree) : le binaire y est.
-BIN="${CARGO_TARGET_DIR:-$APPS/target}/$TARGET/$PROFILE/kybernow-webos"
+if [ "$STORE" = 1 ]; then
+    BIN="$APPS/target/webos-store/$TARGET/$PROFILE/kybernow-webos"
+else
+    BIN="${CARGO_TARGET_DIR:-$APPS/target}/$TARGET/$PROFILE/kybernow-webos"
+fi
 VERSION="$(awk -F'"' '/^version *=/ {print $2; exit}' "$APPS/Cargo.toml")"
 APP_ID=fr.leslignesclaires.kybernow
 
-[ -f "$BIN" ] || { echo "$BIN absent : lancez scripts/build.sh" >&2; exit 1; }
+[ -f "$BIN" ] || { echo "$BIN absent : lancez scripts/build.sh$([ "$STORE" = 1 ] && echo " --store")" >&2; exit 1; }
 [ -x "$WEBOS_TOOLCHAIN/bin/arm-webos-linux-gnueabi-strip" ] || { echo "Chaîne webOS absente de $WEBOS_TOOLCHAIN : lancez scripts/build.sh" >&2; exit 1; }
 [ -f "$SDL_PREFIX/lib/libSDL2-2.0.so.0" ] || { echo "SDL2 de webOS absente de $SDL_PREFIX : lancez scripts/build.sh" >&2; exit 1; }
 
@@ -50,5 +60,7 @@ FFMPEG_LICENSE="$THIRD_PARTY/ffmpeg-$KYBER_FFMPEG/COPYING.LGPLv2.1"
 cp "$FFMPEG_LICENSE" "$STAGE/licenses/FFmpeg-LGPL-2.1.txt"
 [ -f "$ROOT/LICENSE" ] && cp "$ROOT/LICENSE" "$STAGE/licenses/KyberNow-AGPL-3.0.txt"
 
-mkdir -p "$HERE/dist"
-python3 "$HERE/scripts/ipk.py" "$STAGE" "$VERSION" "$HERE/dist/${APP_ID}_${VERSION}_arm.ipk"
+OUT="$HERE/dist"
+[ "$STORE" = 1 ] && OUT="$HERE/dist/store"
+mkdir -p "$OUT"
+python3 "$HERE/scripts/ipk.py" "$STAGE" "$VERSION" "$OUT/${APP_ID}_${VERSION}_arm.ipk"

@@ -19,6 +19,7 @@ mod esplayer;
 mod media;
 mod mires;
 mod offer;
+#[cfg(not(feature = "store"))]
 mod starfish;
 mod ndl;
 mod pads;
@@ -279,8 +280,11 @@ pub fn run(args: &[String]) {
     // (l'app ne se met pas à jour elle-même sur le téléviseur : c'est son lancement qui compte).
     let mut offers = offer::Offers::start(&mut app);
     let mut last_update = Instant::now();
-    app.update = crate::app::UpdateState::Checking;
-    jobs::check_update(app.store.app.beta, tx.clone());
+    // Version du store : c'est le LG Content Store qui la met à jour (docs/lg-content-store.md).
+    if !cfg!(feature = "store") {
+        app.update = crate::app::UpdateState::Checking;
+        jobs::check_update(app.store.app.beta, tx.clone());
+    }
     let mut pads = pads::Pads::default();
     // Consoles PlayStation : la recherche (en pause pendant une partie) et la partie en cours.
     let search = playstation::Search::start(tx.clone());
@@ -528,7 +532,7 @@ pub fn run(args: &[String]) {
             accounts::refresh(&app, &tx);
         }
         // Mises à jour : au lancement, puis toutes les 6 heures (hors session).
-        if live.is_none() && last_update.elapsed() > Duration::from_secs(6 * 3600) {
+        if !cfg!(feature = "store") && live.is_none() && last_update.elapsed() > Duration::from_secs(6 * 3600) {
             last_update = Instant::now();
             jobs::check_update(app.store.app.beta, tx.clone());
         }
@@ -1304,6 +1308,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             accounts::sync(app);
             app.store.save();
         }
+        Action::CheckUpdate if cfg!(feature = "store") => {}
         Action::CheckUpdate => {
             app.update = crate::app::UpdateState::Checking;
             jobs::check_update(app.store.app.beta, tx.clone());

@@ -6,6 +6,10 @@
     (apps/tvos/scripts/app-icon.py : l'encre, la lueur Spectre, le symbole et
     son néon) ;
   - webos/splash.png (1920 × 1080) : écran de lancement de webOS ;
+  - brand/lg-store/icon-400.png (400 × 400) : l'icône du LG Content Store
+    (Seller Lounge › Images), sur l'encre unie sans lueur ni filigrane, que la
+    recette de LG refuse (« Gradation effects » interdits) ; couleur de la tuile
+    #05070A, celle d'appinfo.json (iconColor) ;
   - assets/logo.png : le logo signé LINK (brand/v2/logo/kybernow-link-dark.svg)
     à la hauteur de l'accueil (48 px), embarqué dans l'app.
 
@@ -38,6 +42,15 @@ def icon(size, path):
 
 icon(80, out / "icon.png")
 icon(130, out / "icon-large.png")
+
+# L'icône du store : symbole sans néon (lueur interdite) sur l'encre unie.
+store = root / "brand/lg-store"
+store.mkdir(parents=True, exist_ok=True)
+s = 400 * 4
+ink = Image.new("RGBA", (s, s), draw["INK"] + (255,))
+img = Image.alpha_composite(ink, mark(s, s, s * 0.50, s / 2, s / 2, neon=False))
+img.resize((400, 400), Image.LANCZOS).convert("RGB").save(store / "icon-400.png")
+print((store / "icon-400.png").relative_to(root))
 
 w, h = 1920, 1080
 splash = Image.alpha_composite(back(w, h), mark(w, h, h * 0.30, w / 2, h / 2))

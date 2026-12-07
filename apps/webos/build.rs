@@ -18,6 +18,7 @@ fn main() {
     println!("cargo:rerun-if-changed=src/glibc_compat.c");
     println!("cargo:rerun-if-env-changed=PKG_CONFIG_LIBDIR");
     println!("cargo:rerun-if-env-changed=WEBOS_SYSROOT");
+    let store = env::var("CARGO_FEATURE_STORE").is_ok();
     if env::var("CARGO_FEATURE_DEVICE").is_err() {
         return;
     }
@@ -64,7 +65,10 @@ fn main() {
         assert!(ok.success(), "{cc} : src/glibc_compat.c ne compile pas");
         println!("cargo:rustc-link-arg={}", obj.display());
         // Crochet sur le lecteur média de LG (src/starfish_hook.c) : un objet
-        // lié tel quel et exporté, pour passer devant libplayerAPIs.
+        // lié tel quel et exporté, pour passer devant libplayerAPIs. Journal
+        // seulement : absent de la version du store, qui ne touche pas aux
+        // bibliothèques privées du téléviseur.
+        if !store {
         let hook = out.join("starfish_hook.o");
         let ok = std::process::Command::new(&cc)
             .args(["-fPIC", "-O2", "-c", "src/starfish_hook.c", "-o"])
@@ -76,6 +80,7 @@ fn main() {
         println!("cargo:rustc-link-arg={}", hook.display());
         println!("cargo:rustc-link-arg=-Wl,--export-dynamic-symbol=_ZN17StarfishMediaAPIs4LoadEPKcPFvixS1_PvES2_");
         println!("cargo:rustc-link-arg=-Wl,--export-dynamic-symbol=_ZN17StarfishMediaAPIs4LoadEPKcPFvixS1_E");
+        }
         // Encodeur E-AC-3 : libavcodec et libavutil (statiques, du rootfs) derrière src/eac3_shim.c.
         let prefix = PathBuf::from(env::var("PKG_CONFIG_LIBDIR").expect("PKG_CONFIG_LIBDIR")).join("../..");
         let prefix = prefix.canonicalize().unwrap_or(prefix);

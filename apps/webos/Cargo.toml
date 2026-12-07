@@ -35,6 +35,10 @@ qrcodegen = "1.8"
 # seule l'interface se compile : captures des écrans sur l'ordinateur (scripts/preview.sh).
 default = ["device"]
 device = ["dep:kybernow-core", "kybernow-ui/core"]
+# La version du LG Content Store (scripts/build.sh --store, docs/lg-content-store.md) : mises à jour par le
+# store (ni recherche sur GitHub ni bêtas), sans le crochet de journal sur le lecteur de LG ni le dossier du mode
+# développeur.
+store = []
 
 [build-dependencies]
 cc = "1"

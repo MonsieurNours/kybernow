@@ -663,7 +663,10 @@ impl Store {
             if let Some(home) = std::env::var_os("HOME") {
                 candidates.push(PathBuf::from(home).join("conf"));
             }
-            candidates.push(PathBuf::from("/media/developer/temp/kybernow"));
+            // Le mode développeur seulement : la version du store n'y a pas accès.
+            if !cfg!(feature = "store") {
+                candidates.push(PathBuf::from("/media/developer/temp/kybernow"));
+            }
             candidates.push(tmp.clone());
             let d = candidates.into_iter().find(|d| writable(d)).unwrap_or_else(|| tmp.clone());
             if d != tmp && !d.join("kybernow.json").exists() && tmp.join("kybernow.json").exists() {

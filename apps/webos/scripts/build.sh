@@ -11,6 +11,8 @@
 #   apps/webos/scripts/build.sh --check       cargo check seul
 #   apps/webos/scripts/build.sh --debug       sans optimisation
 #   apps/webos/scripts/build.sh --no-package  binaire seul
+#   apps/webos/scripts/build.sh --store       version du LG Content Store (docs/lg-content-store.md) :
+#                                             dossier de compilation target/webos-store, paquet dans dist/store
 #
 # Chaîne de compilation : celle de webosbrew (openlgtv/buildroot-nc4, gcc 16,
 # glibc 2.12, armv7 softfp), dans third_party/webos-toolchain ou WEBOS_TOOLCHAIN ;
@@ -59,11 +61,13 @@ fetch_extract() {
 COMMAND=build
 PROFILE=release
 PACKAGE=1
+STORE=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --check) COMMAND=check; PACKAGE=0 ;;
         --debug) PROFILE=debug ;;
         --no-package) PACKAGE=0 ;;
+        --store) STORE=1 ;;
         *) echo "Option inconnue : $1" >&2; exit 1 ;;
     esac
     shift
@@ -247,12 +251,19 @@ fi
 
 flags=()
 [ "$PROFILE" = release ] && flags+=(--release)
-echo "==> cargo $COMMAND kybernow-webos ($TARGET, $PROFILE)"
+# La version du store dans son propre dossier : jamais confondue avec celle du mode développeur par package.sh.
+if [ "$STORE" = 1 ]; then
+    export CARGO_TARGET_DIR="$APPS/target/webos-store"
+    flags+=(--features store)
+fi
+echo "==> cargo $COMMAND kybernow-webos ($TARGET, $PROFILE$([ "$STORE" = 1 ] && echo ", store"))"
 started=$(date +%s)
 (cd "$APPS" && cargo_quiet cargo "$COMMAND" -p kybernow-webos "${flags[@]}" --target "$TARGET")
 [ "$COMMAND" = build ] || { echo "    vérifié ($(( $(date +%s) - started )) s)"; exit 0; }
-bin="$APPS/target/$TARGET/$PROFILE/kybernow-webos"
+bin="${CARGO_TARGET_DIR:-$APPS/target}/$TARGET/$PROFILE/kybernow-webos"
 [ -f "$bin" ] || { echo "$bin absent" >&2; exit 1; }
 echo "    $bin ($(du -h "$bin" | cut -f1), $(( $(date +%s) - started )) s)"
-[ "$PACKAGE" = 1 ] && "$HERE/scripts/package.sh" "$PROFILE"
+if [ "$PACKAGE" = 1 ]; then
+    if [ "$STORE" = 1 ]; then "$HERE/scripts/package.sh" "$PROFILE" --store; else "$HERE/scripts/package.sh" "$PROFILE"; fi
+fi
 exit 0

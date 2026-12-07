@@ -644,8 +644,11 @@ fn global(app: &App, cv: &mut Canvas, f: &mut Frame) {
             if let Some(v) = update_line(app) {
                 y += widgets::row(cv, f, None, x, y, w, tr("Mise à jour", "Update"), "", Value::Text(v)) + GAP;
             }
-            let chan: Vec<String> = vec![tr("Stables", "Stable").into(), tr("Aussi les bêtas", "Betas too").into()];
-            y += widgets::row(cv, f, s(Setting::UpdateChannel), x, y, w, tr("Versions proposées", "Versions offered"), tr("Les bêtas arrivent plus tôt, parfois avec des défauts.", "Betas arrive earlier, sometimes with rough edges."), Value::Choices(&chan, usize::from(app.store.app.beta))) + GAP;
+            // Version du store : pas de bêtas, le LG Content Store ne propose que la version publiée.
+            if !cfg!(feature = "store") {
+                let chan: Vec<String> = vec![tr("Stables", "Stable").into(), tr("Aussi les bêtas", "Betas too").into()];
+                y += widgets::row(cv, f, s(Setting::UpdateChannel), x, y, w, tr("Versions proposées", "Versions offered"), tr("Les bêtas arrivent plus tôt, parfois avec des défauts.", "Betas arrive earlier, sometimes with rough edges."), Value::Choices(&chan, usize::from(app.store.app.beta))) + GAP;
+            }
             widgets::row(cv, f, s(Setting::SendLog), x, y, w, crate::log_send::title(), crate::log_send::help(), Value::Text("›".into()));
         }
         Section::Gamepads => {
@@ -710,6 +713,9 @@ fn update_line(app: &App) -> Option<String> {
 }
 
 fn update_help(app: &App) -> String {
+    if cfg!(feature = "store") {
+        return tr("Mises à jour par le LG Content Store. Licence AGPL-3.0.", "Updated by the LG Content Store. AGPL-3.0 licence.").into();
+    }
     match &app.update {
         UpdateState::Available { channel, .. } => format!(
             "{}{}",
