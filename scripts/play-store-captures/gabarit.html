@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<!-- Gabarit d'une capture de la fiche Google Play (scripts/play-store-captures/compose.py remplit les {{…}}).
+     Fond et texte aux couleurs de la marque (brand/v2/tokens/kybernow.css). -->
+<style>
+@font-face { font-family: "Archivo"; src: url("{{FONTS}}/Archivo-wdth-wght.ttf"); font-weight: 100 900; font-stretch: 62% 125%; }
+:root {
+  --ink-0: #05070A; --ink-2: #0E141A; --line-2: #2B3742; --frost: #E3EDF0; --frost-2: #B4C2C9;
+  --signal: #9A8CFF; --signal-strong: #6D5BFF;
+  --w: {{W}}px; --h: {{H}}px; --rw: {{RW}}; --rh: {{RH}}; --corner: {{CORNER}};
+}
+/* Par toile : taille de la légende, place qu'elle prend, marges. */
+.telephone.portrait { --cap: 66px; --zone: 440px; --bottom: 80px; --side: 70px; --mark: 44px; }
+.telephone.paysage  { --cap: 54px; --zone: 200px; --bottom: 50px; --side: 130px; --mark: 0px; }
+.tablette-7, .tv    { --cap: 60px; --zone: 230px; --bottom: 56px; --side: 150px; --mark: 38px; }
+.tablette-10        { --cap: 80px; --zone: 306px; --bottom: 74px; --side: 200px; --mark: 50px; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: var(--w); height: var(--h); overflow: hidden; }
+body {
+  background: var(--ink-0);
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  color: var(--frost);
+  position: relative;
+}
+/* Lueurs du signal et fines diagonales, comme le fond de l'app. */
+.glow { position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 45% at 78% 22%, rgb(109 91 255 / .38), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 12% 88%, rgb(154 140 255 / .20), transparent 70%),
+    linear-gradient(180deg, #0B0E17 0%, var(--ink-0) 55%);
+}
+.lines { position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background: repeating-linear-gradient(135deg, transparent 0 calc(var(--h) * .16), rgb(154 140 255 / .07) calc(var(--h) * .16) calc(var(--h) * .16 + 3px));
+  mask-image: linear-gradient(200deg, #000 0%, transparent 60%);
+}
+.head {
+  position: absolute; left: var(--side); right: var(--side); top: 0; height: var(--zone);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--cap) * .34);
+  text-align: center;
+}
+.mark { width: var(--mark); height: var(--mark); display: block; }
+.paysage.telephone .mark { display: none; }
+h1 {
+  font-size: var(--cap); line-height: 1.06; font-weight: 640; font-stretch: 118%;
+  letter-spacing: -0.025em; text-wrap: balance; max-width: 24ch;
+}
+.telephone.portrait h1 { max-width: 14ch; }
+/* La capture : la plus grande possible sous la légende, dans un cadre sombre. */
+.stage {
+  position: absolute; left: 0; right: 0; top: var(--zone); bottom: var(--bottom);
+  display: flex; align-items: center; justify-content: center;
+}
+.device {
+  --fit-w: calc(var(--w) - 2 * var(--side) * .6);
+  --fit-h: calc(var(--h) - var(--zone) - var(--bottom));
+  height: min(var(--fit-h), calc(var(--fit-w) * var(--rh) / var(--rw)));
+  aspect-ratio: var(--rw) / var(--rh);
+  position: relative;
+  padding: calc(var(--fit-h) * .012);
+  background: #000;
+  border-radius: 0; /* posé par le script, d'après --r */
+  box-shadow: 0 0 0 3px var(--line-2), 0 0 0 4px rgb(154 140 255 / .25),
+              0 40px 120px rgb(0 0 0 / .65), 0 0 160px rgb(109 91 255 / .22);
+}
+.device img { display: block; width: 100%; height: 100%; border-radius: var(--r); }
+.tv .device { padding: calc(var(--fit-h) * .008); border-radius: 12px; }
+.tv .device img { border-radius: 4px; }
+</style>
+</head>
+<body class="{{DEVICE}} {{ORIENT}}">
+<div class="glow"></div>
+<div class="lines"></div>
+<header class="head">
+  <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+    <path d="M7 0 L42.275 0 A1.2 1.2 0 0 1 43.123 2.049 L2.049 43.123 A1.2 1.2 0 0 1 0 42.275 L0 7 A7 7 0 0 1 7 0 Z" fill="#E3EDF0"/>
+    <path d="M48 5.725 L48 41 A7 7 0 0 1 41 48 L5.725 48 A1.2 1.2 0 0 1 4.877 45.951 L45.951 4.877 A1.2 1.2 0 0 1 48 5.725 Z" fill="#9A8CFF"/>
+  </svg>
+  <h1>{{CAPTION}}</h1>
+</header>
+<main class="stage">
+  <div class="device" id="device"><img src="{{SHOT}}" alt=""></div>
+</main>
+<script>
+  // Rayon des coins de l'écran à l'échelle affichée (part du petit côté de la capture).
+  const d = document.getElementById('device');
+  const box = d.getBoundingClientRect();
+  const r = Math.min(box.width, box.height) * {{CORNER}};
+  d.style.setProperty('--r', r + 'px');
+  d.style.borderRadius = (r + parseFloat(getComputedStyle(d).paddingLeft)) + 'px';
+</script>
+</body>
+</html>
