@@ -23,17 +23,17 @@ Ce que contient la Play Console pour KyberNow Link au 07/12/2026. Les textes et 
 | Appli gouvernementale | Non |
 | Fonctionnalités financières | Aucune |
 | Santé | Aucune |
-| Sécurité des données | **Brouillon**, étapes 1 à 4 remplies comme le brouillon de `play-store-fiche.md` : collecte oui, chiffrées en transit, comptes « nom d'utilisateur et mot de passe », URL de suppression `https://share.kybernow.app/compte/supprimer`, pas de suppression partielle ; nom, e-mail, ID utilisateur (fonctionnement, gestion du compte), autres actions (fonctionnement), ID de l'appareil (fonctionnement, sécurité), tous collectés, non partagés, non éphémères, facultatifs. L'étape 5 (« Enregistrer ») n'est pas validée |
+| Sécurité des données | **Brouillon**, étapes 1 à 4 remplies comme le brouillon de `play-store-fiche.md` : collecte oui, chiffrées en transit, comptes « nom d'utilisateur et mot de passe », URL de suppression `https://share.kybernow.app/compte/supprimer`, pas de suppression partielle ; nom, e-mail, ID utilisateur (fonctionnement, gestion du compte), autres actions (fonctionnement), ID de l'appareil (fonctionnement, sécurité), tous collectés, non partagés, non éphémères, facultatifs. **Enregistrée** le 07/12 (après « Cible et contenu », que Play exige d'abord) |
 
 Différence avec `play-store-fiche.md` : la mention de marque se termine par « PlayStation, PS5, PS4 et DualSense sont des marques de Sony… » (DualSense ajouté, il est cité dans la description ; demande de la session des captures). Même ajout en anglais.
 
 ## Reste à faire
 
 - **Informations de connexion** : Play refuse d'enregistrer sans cocher « Les informations de connexion fournies donnent un accès complet à toutes les fonctionnalités… » (une attestation) et sans mot de passe. Nom, identifiant `app-review@kybernow.app` et instructions sont prêts dans `play-store-fiche.md`. C'est à l'auteur. « Cible et contenu » attend cette section.
-- **Cible et contenu** : 16-17 ans et 18 ans et plus, d'après le brouillon ; bloqué tant que la section précédente est vide.
+- **Cible et contenu** : enregistrée le 07/12, 16-17 ans et 18 ans et plus (Play ne pose pas d'autre question pour ces tranches). Elle n'attendait pas les informations de connexion.
 - **Classification du contenu (IARC)** : rempli et enregistré le 07/12 avec l'accord de l'auteur (conditions de l'IARC acceptées), contact hello@kybernow.app, « Tous les autres types d'applications ». Réponses : rien dans le paquet ; partage entre utilisateurs oui (pas la source principale, blocage possible, limité aux invités, ni signalement ni modération) ; contenu en ligne oui, sans violence, sexualité, langage ni substances fournis par l'app ; ni position, ni achats, ni récompenses, ni navigateur, ni actualité. Résultat : PEGI 3, ESRB Tout public, USK 0, ClassInd L, IARC 3+, avec « Interactivité des utilisateurs » (plus bas que le 16+ d'Apple ; le public cible Play reste 16-17 et 18+).
 - **Statut de professionnel** (règlement européen sur les services numériques) : déclaration juridique, à l'auteur.
-- **Sécurité des données** : relire l'aperçu puis « Enregistrer » (l'étiquette est publique, comme les étiquettes Apple). Vérifier avant que `/compte/supprimer` ramène bien à la suppression après connexion (point 3 de `play-store-fiche.md`).
+- **Sécurité des données** : enregistrée le 07/12. `/compte/supprimer` renvoie à la connexion du relais (303) ; le retour sur la suppression après connexion reste à vérifier (point 3 de `play-store-fiche.md`).
 - **Fiche** : l'étape « Avis » demande une déclaration sur les éléments créés ou modifiés par IA (« Ne pas signaler » ou « Signaler »). D'après le README des captures, ce sont de vrais écrans de l'app sur le fond de la marque. Déclaration à faire par l'auteur, puis « Enregistrer ».
 - **Autres anglais** : seule la langue en-US est ajoutée. Sur Play, une langue sans fiche montre la fiche par défaut, en français (Royaume-Uni, Canada, Australie, Inde…). Ajouter en-GB, en-AU, en-CA, etc., ou en tenir compte.
 - **Android TV** : accepter les règles TV (Paramètres avancés › Formats), après chargement d'un build.
