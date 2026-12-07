@@ -39,3 +39,10 @@ Différence avec `play-store-fiche.md` : la mention de marque se termine par « 
 - **Android TV** : accepter les règles TV (Paramètres avancés › Formats), après chargement d'un build.
 - **Build** : variante Play sans `REQUEST_INSTALL_PACKAGES` ni `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (point bloquant 1 de `play-store-fiche.md`).
 - Aucune vidéo YouTube ; captures sur appareils pliables : aucune (facultatif).
+
+## 07/12, fin de la configuration
+
+- **Statut de professionnel** : « Oui, mon statut de professionnel s'applique à cette appli » (hérité du compte d'organisation), conditions d'utilisation `https://share.kybernow.app/conditions` (publiques, sans connexion). Enregistré.
+- **Android TV** : distribution activée et consignes de qualité Android TV acceptées (Paramètres avancés › Facteurs de forme). Android XR était déjà « Actif » par défaut.
+- **Informations de connexion** et **déclaration IA de la fiche** : faites par l'auteur.
+- Le tableau de bord n'a plus de tâche de configuration ; l'envoi pour examen attend une version en test fermé, ouvert ou en production (décision de l'auteur). Rien n'est envoyé.
