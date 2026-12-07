@@ -1285,12 +1285,15 @@ fun AppSettingsContent(state: AppSettingsState, actions: AppSettingsActions) {
             SwitchRow(t.reminder, t.reminderHelp, state.shortcutsReminder) { v -> actions.setShortcutsReminder(v) }
         }
 
-        Section(stringResource(R.string.updates_section))
-        UpdateRow(state.update, state.version, actions.updateAct)
-        ChoiceRow(
-            stringResource(R.string.updates_channel), stringResource(R.string.updates_channel_help),
-            listOf(false to stringResource(R.string.updates_stable), true to stringResource(R.string.updates_beta)), state.beta,
-        ) { v -> actions.setBeta(v) }
+        // Version Google Play : Play s'occupe des mises à jour, pas de rubrique.
+        if (fr.leslignesclaires.kybernow.BuildConfig.SELF_UPDATE) {
+            Section(stringResource(R.string.updates_section))
+            UpdateRow(state.update, state.version, actions.updateAct)
+            ChoiceRow(
+                stringResource(R.string.updates_channel), stringResource(R.string.updates_channel_help),
+                listOf(false to stringResource(R.string.updates_stable), true to stringResource(R.string.updates_beta)), state.beta,
+            ) { v -> actions.setBeta(v) }
+        }
 
         Section(stringResource(R.string.app_settings_about))
         InfoRow("KyberNow Link", state.version, stringResource(R.string.app_settings_about_body))

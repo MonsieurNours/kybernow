@@ -5,6 +5,10 @@
 #   apps/android/scripts/release-apk.sh <fichier.apk>     construit et signe
 #   apps/android/scripts/release-apk.sh --check           vérifie clé, outils et textes (strings.py --check)
 #   apps/android/scripts/release-apk.sh --fingerprint     empreinte du certificat
+#   apps/android/scripts/release-apk.sh --play <fichier.aab>
+#       bundle de la version Google Play (type « play » : sans mise à jour par
+#       GitHub ni autorisation d'installer des apps), signé par la même clé,
+#       qui sert de clé d'importation à Play (Play signe l'app avec sa propre clé)
 #
 # Étapes : bibliothèque native des trois architectures (build-native.sh),
 # ./gradlew assembleRelease (R8) signé par la clé, vérification par apksigner
@@ -34,7 +38,8 @@ MODE=build OUTPUT=""
 case "${1:-}" in
     --check) MODE=check ;;
     --fingerprint) MODE=fingerprint ;;
-    ""|-*) echo "usage : release-apk.sh <fichier.apk> | --check | --fingerprint" >&2; exit 1 ;;
+    --play) MODE=play; OUTPUT="${2:-}"; [ -n "$OUTPUT" ] || { echo "usage : release-apk.sh --play <fichier.aab>" >&2; exit 1; } ;;
+    ""|-*) echo "usage : release-apk.sh <fichier.apk> | --play <fichier.aab> | --check | --fingerprint" >&2; exit 1 ;;
     *) OUTPUT="$1" ;;
 esac
 
@@ -115,6 +120,30 @@ esac
 
 echo "==> Bibliothèque native (arm64-v8a, armeabi-v7a, x86_64)"
 "$HERE/scripts/build-native.sh"
+
+if [ "$MODE" = play ]; then
+    echo "==> Bundle Google Play (R8, signé par la clé d'importation)"
+    AAB="$HERE/app/build/outputs/bundle/play/app-play.aab"
+    rm -f "$AAB"
+    (cd "$HERE" && KYBERNOW_ANDROID_KEYSTORE="$STORE" KYBERNOW_ANDROID_KEYSTORE_PASSWORD="$PW" KYBERNOW_ANDROID_KEY_ALIAS="$ALIAS" \
+        ./gradlew --quiet :app:bundlePlay)
+    [ -f "$AAB" ] || { echo "Gradle n'a pas produit $AAB" >&2; exit 1; }
+    JARSIGNER="${JAVA_HOME:+$JAVA_HOME/bin/}jarsigner"
+    SIGNED="$("$KEYTOOL" -J-Duser.language=en -printcert -jarfile "$AAB" | sed -nE 's/^[[:space:]]*SHA256:[[:space:]]*//p' | tr -d ': ' | tr 'A-F' 'a-f' | head -1)"
+    [ "$SIGNED" = "$CERT" ] || { echo "bundle signé par $SIGNED au lieu de $CERT" >&2; exit 1; }
+    "$JARSIGNER" -verify "$AAB" > /dev/null || { echo "signature du bundle invalide" >&2; exit 1; }
+    # Le manifeste du bundle (protobuf) garde les noms en clair.
+    if unzip -p "$AAB" base/manifest/AndroidManifest.xml | grep -a -q -e REQUEST_INSTALL_PACKAGES -e UPDATE_PACKAGES_WITHOUT_USER_ACTION; then
+        echo "le bundle Play demande encore d'installer des apps (src/play/AndroidManifest.xml)" >&2; exit 1
+    fi
+    for abi in arm64-v8a armeabi-v7a x86_64; do
+        unzip -l "$AAB" "base/lib/$abi/libkybernow.so" > /dev/null || { echo "libkybernow.so absente pour $abi" >&2; exit 1; }
+    done
+    mkdir -p "$(dirname "$OUTPUT")"
+    cp "$AAB" "$OUTPUT"
+    echo "    $(basename "$OUTPUT") : $(du -h "$OUTPUT" | cut -f1), clé d'importation $CERT"
+    exit 0
+fi
 
 echo "==> APK de publication (R8, signé)"
 APK="$HERE/app/build/outputs/apk/release/app-release.apk"

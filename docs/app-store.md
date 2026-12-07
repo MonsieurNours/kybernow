@@ -31,12 +31,12 @@ Top Shelf n'appelle aucune de ces API : pas de manifeste. Toute nouvelle API de 
 
 ### Chiffrement
 
-`ITSAppUsesNonExemptEncryption` vaut `true` sur iOS et tvOS : les apps chiffrent avec des algorithmes standard qui ne sont pas ceux du système d'Apple (TLS de rustls, QUIC de quinn, ring ; AES du transport des consoles PlayStation). Dans App Store Connect :
+Les apps iOS et tvOS chiffrent avec des algorithmes standard qui ne sont pas ceux du système d'Apple (TLS de rustls, QUIC de quinn, ring ; AES du transport des consoles PlayStation). `ITSAppUsesNonExemptEncryption` n'est pas dans leur Info.plist tant qu'Apple n'a pas donné le code de conformité : `true` sans `ITSEncryptionExportComplianceCode` est refusé à l'envoi (erreur 90592), et sans la clé App Store Connect pose ces questions à chaque build :
 
 1. « Votre app utilise-t-elle le chiffrement ? » : **Oui**.
 2. Type : **algorithmes standard, à la place ou en plus du chiffrement du système d'Apple** (pas d'algorithme propriétaire).
 3. États-Unis : produit grand public (5D992), sans rapport annuel depuis la règle du BIS de mars 2021.
-4. France : App Store Connect demande la **déclaration de fourniture d'un moyen de cryptologie** auprès de l'ANSSI quand l'app y est distribuée. À déposer avant la première soumission ; Apple donne ensuite un code de conformité, à mettre dans `ITSEncryptionExportComplianceCode` pour ne plus répondre à chaque version.
+4. France : App Store Connect demande la **déclaration de fourniture d'un moyen de cryptologie** auprès de l'ANSSI quand l'app y est distribuée. À déposer avant la première soumission ; Apple donne ensuite un code de conformité, à mettre dans `ITSEncryptionExportComplianceCode` pour ne plus répondre à chaque version (et remettre alors `ITSAppUsesNonExemptEncryption: true`). Déclaration déposée le 30/11/2026, document chargé chez Apple le même jour, toujours en vérification le 07/12 ; builds 0.11.8 envoyés ce jour-là sans la clé.
 
 ## App Store Connect
 

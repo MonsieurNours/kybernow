@@ -31,12 +31,12 @@ Top Shelf calls none of these APIs: no manifest. Any new API from [Apple's list]
 
 ### Encryption
 
-`ITSAppUsesNonExemptEncryption` is `true` on iOS and tvOS: the apps encrypt with standard algorithms that are not Apple's system ones (rustls TLS, quinn QUIC, ring; AES in the PlayStation console transport). In App Store Connect:
+The iOS and tvOS apps encrypt with standard algorithms that are not Apple's system ones (rustls TLS, quinn QUIC, ring; AES in the PlayStation console transport). `ITSAppUsesNonExemptEncryption` is left out of their Info.plist until Apple gives the compliance code: `true` without `ITSEncryptionExportComplianceCode` is refused at upload (error 90592), and without the key App Store Connect asks these questions on every build:
 
 1. "Does your app use encryption?": **Yes**.
 2. Type: **standard encryption algorithms instead of, or in addition to, Apple's operating system encryption** (no proprietary algorithm).
 3. United States: mass-market item (5D992), no annual report since the BIS rule of March 2021.
-4. France: App Store Connect asks for the **declaration of supply of a cryptology means** filed with ANSSI when the app is distributed there. To be filed before the first submission; Apple then gives a compliance code, to put in `ITSEncryptionExportComplianceCode` so the question is no longer asked on every version.
+4. France: App Store Connect asks for the **declaration of supply of a cryptology means** filed with ANSSI when the app is distributed there. To be filed before the first submission; Apple then gives a compliance code, to put in `ITSEncryptionExportComplianceCode` so the question is no longer asked on every version (then put `ITSAppUsesNonExemptEncryption: true` back). Declaration filed on 30/11/2026, document uploaded to Apple the same day, still under review on 07/12; 0.11.8 builds sent that day without the key.
 
 ## App Store Connect
 

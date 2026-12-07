@@ -134,9 +134,11 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         # Chiffrement standard hors du système d'Apple (rustls, quinn, ring ;
-        # AES des consoles PlayStation) : true, le questionnaire d'App Store
-        # Connect suit (docs/app-store.md, « Chiffrement »).
-        ITSAppUsesNonExemptEncryption: true
+        # AES des consoles PlayStation) : pas de ITSAppUsesNonExemptEncryption
+        # tant qu'Apple n'a pas donné le code de la déclaration ANSSI (true sans
+        # ITSEncryptionExportComplianceCode est refusé à l'envoi, erreur 90592) ;
+        # App Store Connect pose alors les questions à chaque build
+        # (docs/app-store.md, « Chiffrement »).
     entitlements:
       path: KyberNowTV/KyberNowTV.entitlements
       properties:

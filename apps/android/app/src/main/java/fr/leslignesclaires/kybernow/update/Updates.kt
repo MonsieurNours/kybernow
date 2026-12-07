@@ -78,6 +78,7 @@ class Updates(private val context: Context) {
 
     /** Recherches régulières, tant que l'app tourne. */
     fun start() {
+        if (!BuildConfig.SELF_UPDATE) return
         scope.launch {
             while (true) {
                 checkIfDue()
@@ -95,6 +96,7 @@ class Updates(private val context: Context) {
 
     /** Au retour dans l'app : recherche si la dernière date, installation qui attendait l'autorisation. */
     fun onResume() {
+        if (!BuildConfig.SELF_UPDATE) return
         val s = _state.value
         if (s is UpdateState.NeedsPermission && context.packageManager.canRequestPackageInstalls()) install(s.version, s.file)
         checkIfDue()
@@ -107,6 +109,7 @@ class Updates(private val context: Context) {
 
     /** Recherche maintenant (sans effet pendant un téléchargement ou une installation). */
     fun check() {
+        if (!BuildConfig.SELF_UPDATE) return
         when (_state.value) {
             is UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> return
             else -> {}

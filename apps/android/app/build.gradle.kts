@@ -28,6 +28,8 @@ android {
         versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
         versionName = kyberNowVersion
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // Mises à jour par GitHub (update/Updates.kt) : oui partout, sauf la version Google Play.
+        buildConfigField("boolean", "SELF_UPDATE", "true")
     }
 
     // Signature de publication : keystore donné par l'environnement
@@ -48,6 +50,14 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystore != null) signingConfig = signingConfigs.getByName("release")
+        }
+        // Version Google Play (./gradlew :app:bundlePlay, scripts/release-play.sh) : comme la
+        // publication, mais sans mise à jour par GitHub ni autorisation d'installer des apps
+        // (règlement Play : une app ne se met à jour que par Play). Manifeste : src/play/.
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
     }
 
