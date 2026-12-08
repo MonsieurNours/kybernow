@@ -27,7 +27,11 @@ U="$(id -un)"
 HOME_X86="$HOME/kn-amd64-home"
 SHARED=/media/psf/kyber-apps
 
-[ -e /proc/sys/fs/binfmt_misc/RosettaLinux ] || { echo "Rosetta absente de binfmt (Parallels : Rosetta pour Linux)" >&2; exit 1; }
+# Rosetta enregistrée par Parallels (« RosettaLinux ») ou par /etc/binfmt.d/rosetta.conf et le
+# service kybernow-rosetta (« rosetta », apps/linux/scripts/vm.sh) : la même. Après une mise en
+# veille de la VM, seule la seconde peut rester (08/12/2026).
+[ -e /proc/sys/fs/binfmt_misc/RosettaLinux ] || [ -e /proc/sys/fs/binfmt_misc/rosetta ] \
+    || { echo "Rosetta absente de binfmt (Parallels : Rosetta pour Linux ; ou sudo systemctl restart kybernow-rosetta)" >&2; exit 1; }
 
 mounts() {
     local m
