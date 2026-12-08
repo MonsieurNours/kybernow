@@ -4,7 +4,7 @@
 //! d'un téléviseur (`/tv`) et son approbation (`/compte/appareil`), la
 //! déconnexion d'un appareil depuis la page du compte.
 
-use super::super::devices::{RETURN_URI, dashed};
+use super::super::devices::{Origin, RETURN_URI, dashed};
 use super::super::pages::{self, DeviceView, Notice, pct};
 use super::super::store::Store;
 use super::{Cx, Reply, account_page, appareil, b64, clear_cookie, set_cookie, unb64};
@@ -136,7 +136,7 @@ pub(super) fn consent(cx: Cx<'_>, post: bool) -> Reply {
         let q = cx.q();
         return cx.redirect(format!("/compte{q}"));
     };
-    let Some((_, account)) = cx.full_session() else {
+    let Some((session, account)) = cx.full_session() else {
         return sign_in_first(cx);
     };
     if !post {
@@ -158,6 +158,7 @@ pub(super) fn consent(cx: Cx<'_>, post: bool) -> Reply {
         }
         let mut cx = cx;
         cx.cookies.push(super::clear_cookie(super::SESSION_COOKIE));
+        cx.mark_relogin();
         let mut path = format!("/compte/connexion{}&retour={}{suffix}", cx.q(), pct(RETURN_URI));
         if let Some(c) = challenge(Some(cx.req.form("code_challenge")), None) {
             path.push_str(&format!("&code_challenge={c}&code_challenge_method=S256"));
@@ -170,7 +171,10 @@ pub(super) fn consent(cx: Cx<'_>, post: bool) -> Reply {
         return cx.page(200, page);
     }
     let defi = challenge(Some(cx.req.form("code_challenge")), None);
-    let code = match acc.return_code(&account, &device, defi) {
+    // La session web qui approuve : fermée quand l'app se déconnectera ; ouverte par le SSO, la
+    // session de l'appareil vaut double authentification (docs/relais-prive-et-sso.md, 6).
+    let origin = Origin { web_session: Some(session.id), sso: session.sso.is_some() };
+    let code = match acc.return_code(&account, &device, defi, origin) {
         Ok(code) => code,
         Err(e) => {
             tracing::warn!("code de retour : {e:#}");
@@ -197,7 +201,7 @@ pub(super) fn approve(cx: Cx<'_>, post: bool) -> Reply {
         let q = cx.q();
         return cx.redirect(format!("/tv{q}"));
     }
-    let Some((_, account)) = cx.full_session() else {
+    let Some((session, account)) = cx.full_session() else {
         return sign_in_first(cx);
     };
     if let Err(wait) = acc.devices.tv_try(cx.req.ip) {
@@ -218,7 +222,8 @@ pub(super) fn approve(cx: Cx<'_>, post: bool) -> Reply {
         return cx.page(200, page);
     }
     let yes = cx.req.form("action") == "connecter";
-    if !acc.answer_tv_code(&code, account.id, yes) {
+    let origin = Origin { web_session: Some(session.id), sso: session.sso.is_some() };
+    if !acc.answer_tv_code(&code, account.id, yes, origin) {
         let page = pages::tv_entry(&cx.view(), &typed, Some(Notice::WrongCode));
         return cx.page(200, page);
     }

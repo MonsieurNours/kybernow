@@ -42,7 +42,7 @@ pub(super) fn shell(cx: &Cx<'_>, account: &Account) -> Shell {
         email: account.email.clone(),
         computers,
         people,
-        start: Start { protected: db.two_factor(account.id).unwrap_or(false), attached: !managed.is_empty(), opened: people > 0, grouped: !orgs.is_empty() },
+        start: Start { protected: db.has_two_factor(account), attached: !managed.is_empty(), opened: people > 0, grouped: !orgs.is_empty() },
         orgs: orgs.into_iter().map(|(o, _)| NavOrg { id: o.public_id, name: o.name, kind: o.kind }).collect(),
     }
 }
@@ -256,7 +256,7 @@ pub(super) fn welcome(cx: Cx<'_>) -> Reply {
     let account = signed_in!(cx);
     let step = cx.req.query("etape").and_then(|s| s.parse::<u8>().ok()).unwrap_or(0).min(3);
     let computer = managed_stations(&cx, &account).into_iter().next().map(|s| s.name);
-    let protected = cx.acc.db().two_factor(account.id).unwrap_or(false);
+    let protected = cx.acc.db().has_two_factor(&account);
     let register = if protected { None } else { cx.registration(&account) };
     let view = Welcome { name: account.name.clone(), protected, register, computer };
     let page = console::welcome(&cx.view(), step, &view);

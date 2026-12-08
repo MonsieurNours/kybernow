@@ -642,7 +642,7 @@ impl Accounts {
         let now = self.now();
         let db = self.db();
         let mine = station.account == Some(account.id);
-        let two_factor = db.two_factor(account.id).unwrap_or(false);
+        let two_factor = db.has_two_factor(account);
         // Lot 5 : les Propriétaires et Administrateurs de l'organisation propriétaire ont tout, avec la double authentification.
         let org_admin = station.org.is_some_and(|o| db.org_role(o, account.id).ok().flatten().is_some_and(|r| r.manages())) && two_factor;
         let mut rights = if mine || org_admin { Rights::new(Right::ALL) } else { db.granted_rights(account.id, &station.id, now).unwrap_or_default() };

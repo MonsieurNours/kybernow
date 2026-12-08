@@ -143,7 +143,7 @@ pub(super) fn open_admin(cx: Cx<'_>, post: bool) -> Reply {
             "Remote Admin is off on this computer (or it's offline). Turn it on in Admin › Away from home.",
         );
     }
-    let account = signed_in!(cx);
+    let Some((session, account)) = cx.full_session() else { return sign_in_first(cx) };
     let station = acc.db().station(&station_id).ok().flatten();
     let standing = station.as_ref().and_then(|s| acc.standing(&account, s));
     let Some((station, standing)) = station.zip(standing).filter(|(_, s)| s.rights.has(Right::Admin)) else {
@@ -164,23 +164,41 @@ pub(super) fn open_admin(cx: Cx<'_>, post: bool) -> Reply {
             "Your account doesn't have the Administer right on this computer.",
         );
     };
-    // À distance : une passkey du compte confirme chaque ouverture.
+    // À distance : une passkey du compte confirme chaque ouverture ; pour un compte lié à un SSO, une
+    // connexion refaite à l'instant chez le fournisseur aussi (docs/relais-prive-et-sso.md, 6).
     let allow: Vec<String> = if remote { acc.db().passkeys(account.id).unwrap_or_default().iter().map(|p| super::super::b64(&p.credential)).collect() } else { Vec::new() };
+    let sso = if remote { super::sso_pages::linked_provider(&cx, account.id) } else { None };
+    let sso_done = sso.is_some() && session.sso_confirmed_at.is_some_and(|at| cx.now - at <= super::sso_pages::CONFIRM_SECS);
     let show = |cx: Cx<'_>, status: u16| {
         let host = origin.split_once("://").map(|(_, h)| h).unwrap_or(&origin).to_string();
-        let page = console::open_admin(&cx.view(), &station.name, &host, &[("station", &station_id), ("nonce", &nonce), ("retour", &origin)], remote.then_some(allow.as_slice()), e2e);
+        let confirm = console::RemoteConfirm { passkeys: &allow, sso: sso.map(|(_, p)| p.cfg.name.as_str()), sso_done };
+        let page = console::open_admin(&cx.view(), &station.name, &host, &[("station", &station_id), ("nonce", &nonce), ("retour", &origin)], remote.then_some(&confirm), e2e);
         cx.page(status, page)
     };
     if !post {
         return show(cx, 200);
     }
+    if remote && cx.req.form("action") == "sso" {
+        let Some((n, _)) = sso else { return show(cx, 403) };
+        let next = format!(
+            "/compte/ouvrir-admin?lang={}&station={station_id}&nonce={nonce}&retour={}",
+            cx.lang.code(),
+            super::super::pages::pct(&origin)
+        );
+        let ask = super::super::sso::Ask { login: true, select_account: false, max_age: Some(super::sso_pages::CONFIRM_AGE) };
+        return super::sso_pages::begin(cx, n, super::sso_pages::Purpose::Confirm(next), Some(account.id), ask);
+    }
     if cx.req.form("action") != "ouvrir" {
         let page = super::super::pages::done(&cx.view(), "/compte/ouvrir-admin", &cx.tr("Annulé", "Cancelled"), &cx.tr("Admin ne s'ouvre pas.", "Admin doesn't open."));
         return cx.page(200, page);
     }
-    if remote && (allow.is_empty() || cx.check_passkey(Some(account.id)).is_err()) {
-        cx.audit(Some(account.id), "admin_distance_refuse");
-        return show(cx, 403);
+    if remote {
+        // La confirmation par le fournisseur ne sert qu'une fois.
+        let confirmed = sso_done && acc.db().set_sso_confirmed(session.id, None).is_ok();
+        if !confirmed && (allow.is_empty() || cx.check_passkey(Some(account.id)).is_err()) {
+            cx.audit(Some(account.id), "admin_distance_refuse");
+            return show(cx, 403);
+        }
     }
     let names = Names { account: account.name.clone(), email: Some(account.email.clone()), device: cx.tr("Navigateur (Admin sur le réseau)", "Browser (Admin on the network)") };
     let mut claims = Claims::issue(&acc.relay_name(), &station.id, &acc.public_account_id(account.id), "web", standing.rights, names, cx.now.max(0) as u64);

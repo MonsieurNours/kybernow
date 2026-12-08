@@ -134,6 +134,27 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (issuer, subject)
     );
     CREATE INDEX external_identities_account ON external_identities(account);",
+    // 13 : SSO et comptes (docs/relais-prive-et-sso.md, 6) : la session ouverte par le SSO (double
+    // authentification, déconnexion chez le fournisseur, confirmation d'Admin à distance), la session
+    // web qui a approuvé un appareil, les sessions fermées par la déconnexion d'une app (la connexion
+    // suivante n'est pas une reprise silencieuse), les comptes suspendus, la dernière connexion.
+    r#"
+    ALTER TABLE sessions ADD COLUMN sso TEXT;
+    ALTER TABLE sessions ADD COLUMN id_token TEXT;
+    ALTER TABLE sessions ADD COLUMN sso_confirmed_at INTEGER;
+    ALTER TABLE devices ADD COLUMN web_session INTEGER;
+    ALTER TABLE devices ADD COLUMN sso INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE device_codes ADD COLUMN web_session INTEGER;
+    ALTER TABLE device_codes ADD COLUMN sso INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE ended_sessions (
+        hash BLOB PRIMARY KEY,
+        expires_at INTEGER NOT NULL
+    );
+    ALTER TABLE accounts ADD COLUMN suspended_at INTEGER;
+    ALTER TABLE accounts ADD COLUMN signed_in_at INTEGER;
+    UPDATE accounts SET signed_in_at = (SELECT MAX(at) FROM audit WHERE audit.account = accounts.id
+        AND kind IN ('connexion', 'connexion_sso', 'connexion_passkey', 'connexion_code_de_secours'));
+    "#,
 ];
 
 /// Les adresses IP du journal sont effacées après ce temps (docs/comptes.md : « quelques jours »).
@@ -158,6 +179,13 @@ pub struct Account {
     pub password: String,
     pub lang: String,
     pub verified_at: Option<i64>,
+    /// Suspendu par le gestionnaire du relais (migration 13) : plus de connexion, rien d'effacé.
+    pub suspended_at: Option<i64>,
+    /// La dernière connexion (mot de passe, code, passkey ou SSO), migration 13.
+    pub signed_in_at: Option<i64>,
+    /// Pas une colonne : le compte vient d'une session (navigateur, ou appareil approuvé depuis un
+    /// navigateur) ouverte par le SSO, qui vaut double authentification (docs/relais-prive-et-sso.md, 6).
+    pub sso_session: bool,
 }
 
 impl Account {
@@ -168,6 +196,10 @@ impl Account {
 
     pub fn verified(&self) -> bool {
         self.verified_at.is_some()
+    }
+
+    pub fn suspended(&self) -> bool {
+        self.suspended_at.is_some()
     }
 }
 
@@ -182,6 +214,12 @@ pub struct Session {
     pub expires_at: i64,
     /// La double authentification est faite (ou le compte n'en a pas).
     pub mfa_done: bool,
+    /// Ouverte par le SSO (migration 13) : l'émetteur du fournisseur.
+    pub sso: Option<String>,
+    /// Le jeton d'identité du fournisseur, pour la déconnexion chez lui (`id_token_hint`).
+    pub id_token: Option<String>,
+    /// La dernière reconnexion chez le fournisseur, pour Admin à distance (consommée à l'ouverture).
+    pub sso_confirmed_at: Option<i64>,
 }
 
 /// La double authentification d'un compte.
@@ -265,13 +303,23 @@ pub struct Store {
     pub(super) conn: Connection,
 }
 
-const ACCOUNT_COLS: &str = "id, email, name, password, lang, verified_at";
+const ACCOUNT_COLS: &str = "id, email, name, password, lang, verified_at, suspended_at, signed_in_at";
 
 fn account_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Account> {
-    Ok(Account { id: r.get(0)?, email: r.get(1)?, name: r.get(2)?, password: r.get(3)?, lang: r.get(4)?, verified_at: r.get(5)? })
+    Ok(Account {
+        id: r.get(0)?,
+        email: r.get(1)?,
+        name: r.get(2)?,
+        password: r.get(3)?,
+        lang: r.get(4)?,
+        verified_at: r.get(5)?,
+        suspended_at: r.get(6)?,
+        signed_in_at: r.get(7)?,
+        sso_session: false,
+    })
 }
 
-const SESSION_COLS: &str = "id, account, device, created_at, seen_at, expires_at, mfa_done";
+const SESSION_COLS: &str = "id, account, device, created_at, seen_at, expires_at, mfa_done, sso, id_token, sso_confirmed_at";
 
 fn session_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
     Ok(Session {
@@ -282,6 +330,9 @@ fn session_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
         seen_at: r.get(4)?,
         expires_at: r.get(5)?,
         mfa_done: r.get::<_, i64>(6)? != 0,
+        sso: r.get(7)?,
+        id_token: r.get(8)?,
+        sso_confirmed_at: r.get(9)?,
     })
 }
 
@@ -408,6 +459,61 @@ impl Store {
         Ok(())
     }
 
+    /// Les identités venues d'un fournisseur liées à ce compte : `(émetteur, sujet)`.
+    pub fn external_identities(&self, account: i64) -> Result<Vec<(String, String)>> {
+        let mut stmt = self.conn.prepare("SELECT issuer, subject FROM external_identities WHERE account = ?1 ORDER BY created_at, issuer")?;
+        let rows = stmt.query_map([account], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Délie les identités de ce fournisseur (émetteur) du compte ; leur nombre.
+    pub fn unlink_external(&self, issuer: &str, account: i64) -> Result<usize> {
+        Ok(self.conn.execute("DELETE FROM external_identities WHERE issuer = ?1 AND account = ?2", params![issuer, account])?)
+    }
+
+    /// La double authentification de ce compte, là où il est : sa session vient du SSO
+    /// (docs/relais-prive-et-sso.md, 6), ou il a un TOTP actif ou une passkey.
+    pub fn has_two_factor(&self, account: &Account) -> bool {
+        account.sso_session || self.two_factor(account.id).unwrap_or(false)
+    }
+
+    /// Un compte hors de toute session (le créateur d'un lien d'accès, un ménage) : lié à un SSO, il se
+    /// connecte avec, ce qui vaut double authentification (docs/relais-prive-et-sso.md, 6).
+    pub fn account_at_rest(&self, id: i64) -> Result<Option<Account>> {
+        let Some(mut account) = self.account(id)? else { return Ok(None) };
+        account.sso_session = !self.external_identities(id)?.is_empty();
+        Ok(Some(account))
+    }
+
+    // --- Gestion du relais (docs/relais-prive-et-sso.md, 6) --------------------
+
+    /// Tous les comptes, pour `/gestion` et `kybernow-relay comptes liste` : le compte et s'il est lié à un SSO.
+    pub fn all_accounts(&self) -> Result<Vec<(Account, bool)>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {ACCOUNT_COLS}, EXISTS (SELECT 1 FROM external_identities x WHERE x.account = accounts.id)
+             FROM accounts WHERE deleted_at IS NULL ORDER BY email"
+        ))?;
+        let rows = stmt.query_map([], |r| Ok((account_row(r)?, r.get::<_, i64>(8)? != 0)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Suspend (`true`) ou reprend un compte : suspendu, ses sessions web et d'appareil se ferment ;
+    /// ses ordinateurs et ses droits restent. Vrai si quelque chose a changé.
+    pub fn set_suspended(&self, account: i64, suspended: bool, now: i64) -> Result<bool> {
+        let tx = self.conn.unchecked_transaction()?;
+        let n = if suspended {
+            let n = tx.execute("UPDATE accounts SET suspended_at = ?2 WHERE id = ?1 AND suspended_at IS NULL", params![account, now])?;
+            tx.execute("DELETE FROM sessions WHERE account = ?1", [account])?;
+            tx.execute("DELETE FROM devices WHERE account = ?1", [account])?;
+            tx.execute("DELETE FROM device_codes WHERE account = ?1", [account])?;
+            n
+        } else {
+            tx.execute("UPDATE accounts SET suspended_at = NULL WHERE id = ?1 AND suspended_at IS NOT NULL", [account])?
+        };
+        tx.commit()?;
+        Ok(n == 1)
+    }
+
     pub fn set_password(&self, id: i64, hash: &str) -> Result<()> {
         self.conn.execute("UPDATE accounts SET password = ?2 WHERE id = ?1", params![id, hash])?;
         Ok(())
@@ -525,6 +631,43 @@ impl Store {
     /// Ferme toutes les sessions du compte, sauf `keep`.
     pub fn delete_sessions(&self, account: i64, keep: Option<i64>) -> Result<usize> {
         Ok(self.conn.execute("DELETE FROM sessions WHERE account = ?1 AND id IS NOT ?2", params![account, keep])?)
+    }
+
+    /// La session vient du SSO (migration 13) : l'émetteur, et le jeton d'identité pour la déconnexion.
+    pub fn set_session_sso(&self, id: i64, issuer: &str, id_token: &str) -> Result<()> {
+        self.conn.execute("UPDATE sessions SET sso = ?2, id_token = ?3 WHERE id = ?1", params![id, issuer, id_token])?;
+        Ok(())
+    }
+
+    /// Une reconnexion chez le fournisseur vient d'être faite dans cette session (`None` : consommée).
+    pub fn set_sso_confirmed(&self, id: i64, at: Option<i64>) -> Result<()> {
+        self.conn.execute("UPDATE sessions SET sso_confirmed_at = ?2 WHERE id = ?1", params![id, at])?;
+        Ok(())
+    }
+
+    /// Ferme une session parce que l'app qu'elle a connectée s'est déconnectée (docs/relais-prive-et-sso.md,
+    /// 6) : son empreinte est gardée jusqu'à son échéance, pour que ce navigateur, quand il revient, ne
+    /// reprenne pas la personne d'avant en silence. Vrai si une session était ouverte.
+    pub fn end_session(&self, id: i64) -> Result<bool> {
+        let tx = self.conn.unchecked_transaction()?;
+        let found: Option<(Vec<u8>, i64)> =
+            tx.query_row("SELECT hash, expires_at FROM sessions WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        let Some((hash, expires_at)) = found else { return Ok(false) };
+        tx.execute("INSERT OR REPLACE INTO ended_sessions (hash, expires_at) VALUES (?1, ?2)", params![hash, expires_at])?;
+        tx.execute("DELETE FROM sessions WHERE id = ?1", [id])?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// Ce jeton de session a-t-il été fermé par la déconnexion d'une app ? Une seule fois : l'empreinte part.
+    pub fn take_ended_session(&self, hash: &[u8]) -> Result<bool> {
+        Ok(self.conn.execute("DELETE FROM ended_sessions WHERE hash = ?1", [hash])? == 1)
+    }
+
+    /// Note une connexion réussie (la colonne « Dernière connexion » de `/gestion`).
+    pub fn set_signed_in(&self, account: i64, now: i64) -> Result<()> {
+        self.conn.execute("UPDATE accounts SET signed_in_at = ?2 WHERE id = ?1", params![account, now])?;
+        Ok(())
     }
 
     // --- Double authentification ---------------------------------------------
@@ -861,6 +1004,7 @@ impl Store {
         self.conn.execute("DELETE FROM webauthn_used WHERE expires_at <= ?1", [now])?;
         self.conn.execute("DELETE FROM email_tokens WHERE expires_at <= ?1", [now])?;
         self.conn.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now])?;
+        self.conn.execute("DELETE FROM ended_sessions WHERE expires_at <= ?1", [now])?;
         // Les sessions d'appareil qui n'ont pas servi depuis 90 jours (docs/comptes.md, « Sessions »).
         self.expire_idle_devices(now)?;
         self.conn.execute("DELETE FROM trusted_browsers WHERE expires_at <= ?1", [now])?;
@@ -970,6 +1114,40 @@ mod tests {
         assert_eq!(sent[1], None, "un droit donné à un compte n'est pas une invitation");
         let org_sent: i64 = conn.query_row("SELECT sent_at FROM org_invites", [], |r| r.get(0)).unwrap();
         assert!(org_sent >= before && org_sent < before + 60);
+    }
+
+    #[test]
+    fn migration_sso_et_comptes_reprend_la_derniere_connexion() {
+        // Une base d'avant la migration « SSO et comptes » (son numéro n'est pas écrit ici : une autre peut
+        // s'ajouter), avec un compte connecté deux fois et un compte jamais connecté.
+        let ours = MIGRATIONS.iter().position(|m| m.contains("ended_sessions")).unwrap();
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON; CREATE TABLE migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)").unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(ours).enumerate() {
+            conn.execute_batch(sql).unwrap();
+            conn.execute("INSERT INTO migrations (version, applied_at) VALUES (?1, 0)", [(i + 1) as i64]).unwrap();
+        }
+        conn.execute("INSERT INTO accounts (email, name, password, created_at, verified_at) VALUES ('a@exemple.org', 'A', 'h', 0, 0)", []).unwrap();
+        conn.execute("INSERT INTO accounts (email, name, password, created_at, verified_at) VALUES ('b@exemple.org', 'B', 'h', 0, 0)", []).unwrap();
+        for (kind, at) in [("connexion", 100), ("connexion_sso", 300), ("deconnexion", 400)] {
+            conn.execute("INSERT INTO audit (account, kind, at) VALUES (1, ?1, ?2)", params![kind, at]).unwrap();
+        }
+        migrate(&mut conn, 500).unwrap();
+        let store = Store { conn };
+        assert_eq!(store.version().unwrap(), MIGRATIONS.len());
+        let a = store.account(1).unwrap().unwrap();
+        assert_eq!((a.signed_in_at, a.suspended_at, a.sso_session), (Some(300), None, false));
+        assert_eq!(store.account(2).unwrap().unwrap().signed_in_at, None);
+        // Suspendre ferme les sessions ; reprendre rouvre, une fois chacun.
+        store.create_session(b"s", 1, "Firefox", 10, 1000, true).unwrap();
+        assert!(store.set_suspended(1, true, 600).unwrap() && !store.set_suspended(1, true, 601).unwrap());
+        assert!(store.session(b"s", 20).unwrap().is_none());
+        assert!(store.account(1).unwrap().unwrap().suspended());
+        assert!(store.set_suspended(1, false, 700).unwrap() && !store.account(1).unwrap().unwrap().suspended());
+        // Une session fermée par la déconnexion d'une app : son empreinte, une fois.
+        let id = store.create_session(b"t", 1, "Firefox", 10, 1000, true).unwrap();
+        assert!(store.end_session(id).unwrap() && !store.end_session(id).unwrap());
+        assert!(store.take_ended_session(b"t").unwrap() && !store.take_ended_session(b"t").unwrap());
     }
 
     #[test]

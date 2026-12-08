@@ -4,7 +4,7 @@ use super::*;
 use crate::accounts::sso::tests::{FakeIdp, config};
 use crate::accounts::sso::{Provider, Sso};
 
-fn world_sso(domains: &[&str], only: bool, claims: serde_json::Value) -> (World, Arc<FakeIdp>) {
+pub(super) fn world_sso(domains: &[&str], only: bool, claims: serde_json::Value) -> (World, Arc<FakeIdp>) {
     let clock = Arc::new(AtomicI64::new(T0));
     let c = clock.clone();
     let clock_fn: Clock = Arc::new(move || c.load(Ordering::Relaxed));
@@ -15,18 +15,18 @@ fn world_sso(domains: &[&str], only: bool, claims: serde_json::Value) -> (World,
     (World { acc: Arc::new(acc), outbox, clock }, idp)
 }
 
-fn claims(sub: &str, email: &str) -> serde_json::Value {
+pub(super) fn claims(sub: &str, email: &str) -> serde_json::Value {
     serde_json::json!({ "iss": "https://idp.exemple.fr", "aud": "kybernow", "exp": T0 + 600, "sub": sub,
         "email": email, "email_verified": true, "name": "Léa Martin" })
 }
 
 /// Le paramètre `key` d'une adresse (décodé).
-fn param(url: &str, key: &str) -> String {
+pub(super) fn param(url: &str, key: &str) -> String {
     url::Url::parse(url).unwrap().query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.into_owned()).unwrap_or_default()
 }
 
 /// Le départ vers le fournisseur : l'adresse d'autorisation ; le faux fournisseur garde le `nonce`.
-fn depart(b: &mut Browser, idp: &FakeIdp, start: &str) -> String {
+pub(super) fn depart(b: &mut Browser, idp: &FakeIdp, start: &str) -> String {
     let r = b.get(start);
     assert_eq!(r.status, 303, "{:?}", r.html);
     let url = location(&r).to_string();
@@ -130,6 +130,8 @@ fn entra_sans_domaines_refuse() {
             email_verified: false,
             directory: true,
             name: String::new(),
+            auth_time: None,
+            token: String::new(),
         };
         assert_eq!(w.acc.sso_account(&p, &id, "fr").is_ok(), ok, "domaines {domains:?}");
     }

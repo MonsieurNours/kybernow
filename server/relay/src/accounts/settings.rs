@@ -167,7 +167,7 @@ impl Accounts {
         let row = self.db().station(station).ok().flatten();
         let accounts = self.db().settings_accounts(station).unwrap_or_default();
         for a in accounts {
-            let account = self.db().account(a).ok().flatten();
+            let account = self.db().account_at_rest(a).ok().flatten();
             let keep = match (&row, account) {
                 (Some(s), Some(account)) => self.rights_on(&account, s).is_some(),
                 _ => false,

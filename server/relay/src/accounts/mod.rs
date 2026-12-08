@@ -466,7 +466,7 @@ impl Accounts {
         let db = self.db();
         let s = db.session(&token_hash(token), self.now()).ok()??;
         let a = db.account(s.account).ok()??;
-        (s.mfa_done && a.verified()).then_some(a.email)
+        (s.mfa_done && a.verified() && !a.suspended()).then_some(a.email)
     }
 
     /// Le compte d'une identité venue d'un fournisseur (SSO, docs/relais-prive-et-sso.md, 2) :
@@ -557,6 +557,47 @@ impl Accounts {
         db.grant_person(&st.id, id, &Rights::new([Right::Session]), None, owner, now)?;
         db.audit(Some(id), "compte_demo", None, now)?;
         Ok(st.name)
+    }
+
+    /// Efface un compte et tout ce qui lui appartient (« Supprimer le compte », ou le gestionnaire du
+    /// relais) : ses Stations rattachées, détachées, sont prévenues ; l'e-mail « Compte supprimé » part.
+    /// Faux s'il n'existait plus.
+    pub fn erase_account(&self, account: &store::Account) -> Result<bool> {
+        let stations = self.db().stations_of(account.id)?;
+        if !self.db().delete_account(account.id)? {
+            return Ok(false);
+        }
+        for station in &stations {
+            self.stations.send(&station.id, kybernow_tunnel::msg::Msg::Detached { req: None });
+        }
+        if let Some(mailer) = &self.mailer {
+            let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };
+            mailer.send(mail::compose(&self.public_url, &account.email, lang, mail::Message::AccountDeleted));
+        }
+        Ok(true)
+    }
+
+    /// Suspend ou reprend un compte, par son adresse (`/gestion`, `kybernow-relay comptes`).
+    /// Suspendu : sessions web et d'appareil fermées, connexion refusée ; ordinateurs et droits gardés.
+    pub fn suspend(&self, email: &str, suspended: bool) -> Result<bool> {
+        let email = normalize_email(email).context("adresse e-mail invalide")?;
+        let now = self.now();
+        let db = self.db();
+        let account = db.account_by_email(&email)?.context("aucun compte à cette adresse")?;
+        let changed = db.set_suspended(account.id, suspended, now)?;
+        if changed {
+            db.audit(Some(account.id), if suspended { "compte_suspendu" } else { "compte_repris" }, None, now)?;
+        }
+        Ok(changed)
+    }
+
+    /// Supprime un compte par son adresse (`/gestion`, `kybernow-relay comptes supprimer`).
+    pub fn erase_by_email(&self, email: &str) -> Result<()> {
+        let email = normalize_email(email).context("adresse e-mail invalide")?;
+        let account = self.db().account_by_email(&email)?.context("aucun compte à cette adresse")?;
+        anyhow::ensure!(self.erase_account(&account)?, "aucun compte à cette adresse");
+        tracing::info!("compte supprimé par le gestionnaire du relais");
+        Ok(())
     }
 
     /// Le ménage, toutes les 30 secondes : limites revenues au calme, jetons et sessions expirés,

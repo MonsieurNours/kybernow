@@ -212,6 +212,16 @@ pub enum Notice {
     NotManager(String),
     /// Un compte de démonstration ne change pas sa sécurité (`kybernow-relay accounts demo`).
     DemoAccount,
+    /// SSO et comptes (docs/relais-prive-et-sso.md, 6) : compte suspendu par le gestionnaire du relais.
+    Suspended,
+    /// « Votre compte est lié à {fournisseur}. »
+    SsoLinked(String),
+    /// « Votre compte n'est plus lié à {fournisseur}. »
+    SsoUnlinked(String),
+    /// « Cette identité {fournisseur} est déjà liée à un autre compte. »
+    SsoTaken(String),
+    /// Délier : il ne resterait aucun moyen de se connecter.
+    SsoLastWay(String),
 }
 
 impl Notice {
@@ -251,6 +261,8 @@ impl Notice {
                 | Notice::AccessUpdated(_)
                 | Notice::InviteResent(_)
                 | Notice::Moved(..)
+                | Notice::SsoLinked(_)
+                | Notice::SsoUnlinked(_)
         )
     }
 
@@ -315,6 +327,30 @@ impl Notice {
             Notice::AccessRemoved => tr("Accès retiré.", "Access removed."),
             Notice::NoRights => tr("Cochez au moins un droit.", "Tick at least one right."),
             Notice::BadDate => tr("Cette date ne va pas : une date à venir, au format jj/mm/aaaa.", "This date doesn't work: a date to come, as dd/mm/yyyy."),
+            Notice::Suspended => tr(
+                "Ce compte est suspendu par le gestionnaire de ce relais. Demandez-lui de le réactiver.",
+                "This account is suspended by this relay's manager. Ask them to turn it back on.",
+            ),
+            Notice::SsoLinked(p) => match lang {
+                Lang::Fr => t(lang, &format!("Votre compte est lié à {} : vous pouvez vous connecter avec.", esc(p)), ""),
+                Lang::En => format!("Your account is linked to {}: you can sign in with it.", esc(p)),
+            },
+            Notice::SsoUnlinked(p) => match lang {
+                Lang::Fr => t(lang, &format!("Votre compte n'est plus lié à {}.", esc(p)), ""),
+                Lang::En => format!("Your account is no longer linked to {}.", esc(p)),
+            },
+            Notice::SsoTaken(p) => match lang {
+                Lang::Fr => t(lang, &format!("Cette identité {} est déjà liée à un autre compte.", esc(p)), ""),
+                Lang::En => format!("This {} identity is already linked to another account.", esc(p)),
+            },
+            Notice::SsoLastWay(p) => match lang {
+                Lang::Fr => t(
+                    lang,
+                    &format!("Ajoutez d'abord un mot de passe ou une passkey : sans {}, vous ne pourriez plus vous connecter.", esc(p)),
+                    "",
+                ),
+                Lang::En => format!("First add a password or a passkey: without {}, you couldn't sign in any more.", esc(p)),
+            },
             Notice::DemoAccount => tr(
                 "Ce compte de démonstration ne peut pas changer sa sécurité (double authentification, passkeys, mot de passe).",
                 "This demo account can't change its security (two-factor authentication, passkeys, password).",
@@ -834,6 +870,20 @@ pub fn message(v: &View<'_>, here: &str, title: &str, text: &str, link: (&str, &
     page(v, title, here, false, &card)
 }
 
+/// Une page qui mène ailleurs (chez le fournisseur d'identité) : un rafraîchissement, et le bouton
+/// si le navigateur ne le suit pas. Après un formulaire, `form-action 'self'` ne laisse pas une
+/// redirection sortir du relais.
+pub fn go_to(v: &View<'_>, here: &str, title: &str, help: &str, target: &str, button: &str) -> String {
+    let card = format!(
+        "<h1>{title}</h1>\n<p class=\"help\">{help}</p>\n<a class=\"btn kn-primary\" href=\"{target}\">{button}</a>",
+        title = esc(title),
+        help = esc(help),
+        target = esc(target),
+        button = esc(button),
+    );
+    page_with_head(v, title, here, "", &card, &refresh_to(target))
+}
+
 /// Une session ouverte, sur la page du compte.
 #[derive(Debug, Clone)]
 pub struct SessionView {
@@ -863,6 +913,19 @@ pub struct AccountView {
     pub orgs: Vec<(String, String)>,
     /// L'heure de la page (« Utilisé il y a {durée} »).
     pub now: i64,
+    /// Les fournisseurs d'identité du relais, liés ou non à ce compte (docs/relais-prive-et-sso.md, 6).
+    pub sso: Vec<SsoView>,
+    /// Cette session a été ouverte par le SSO : elle vaut double authentification.
+    pub sso_session: bool,
+}
+
+/// Un fournisseur d'identité du relais, sur la page du compte.
+#[derive(Debug, Clone)]
+pub struct SsoView {
+    /// Son numéro dans les réglages (`p` des formulaires).
+    pub index: usize,
+    pub name: String,
+    pub linked: bool,
 }
 
 /// Un ordinateur rattaché, sur la page du compte.
@@ -960,7 +1023,7 @@ pub fn date(lang: Lang, unix: i64) -> String {
 pub fn account(v: &View<'_>, a: &AccountView, shell: &console::Shell, notice: Option<Notice>) -> String {
     let title = v.tr("Compte et sécurité", "Account and security");
     let tr = |f: &str, e: &str| v.tr(f, e);
-    let protected = a.totp_on || !a.passkeys.is_empty();
+    let protected = a.totp_on || !a.passkeys.is_empty() || a.sso_session;
     let totp = if a.totp_on {
         let left = match v.lang {
             Lang::Fr => format!("Activée · {} code{s} de secours restant{s}", a.recovery_left, s = if a.recovery_left > 1 { "s" } else { "" }),
@@ -991,8 +1054,9 @@ pub fn account(v: &View<'_>, a: &AccountView, shell: &console::Shell, notice: Op
             on = tr("Activer", "Turn on"),
         )
     };
-    // Lot 1b : les passkeys (liste, « Ajouter une passkey »), au-dessus de la double authentification.
-    let passkeys = passkeys_html(v, a);
+    // Lot 1b : les passkeys (liste, « Ajouter une passkey »), au-dessus de la double authentification ;
+    // les fournisseurs d'identité du relais (SSO) d'abord.
+    let passkeys = format!("{}{}", sso_html(v, a), passkeys_html(v, a));
     let sessions: String = a
         .sessions
         .iter()
@@ -1368,6 +1432,44 @@ fn passkey_create_form_with(v: &View<'_>, r: &Registration, class: &str, extra: 
 }
 
 /// La partie « Passkeys » de la page du compte.
+/// « Lier à {fournisseur} » / « Délier », dans « Sécurité » (docs/relais-prive-et-sso.md, 6).
+fn sso_html(v: &View<'_>, a: &AccountView) -> String {
+    a.sso
+        .iter()
+        .map(|p| {
+            let name = esc(&p.name);
+            let (text, action, label) = if p.linked {
+                (
+                    match v.lang {
+                        Lang::Fr => t(v.lang, &format!("Lié : vous pouvez vous connecter avec {name}."), ""),
+                        Lang::En => format!("Linked: you can sign in with {name}."),
+                    },
+                    "/compte/sso/delier",
+                    v.tr("Délier", "Unlink"),
+                )
+            } else {
+                (
+                    match v.lang {
+                        Lang::Fr => t(v.lang, &format!("Pas lié. Liez votre identité {name} pour vous connecter avec, même si son adresse est une autre."), ""),
+                        Lang::En => format!("Not linked. Link your {name} identity to sign in with it, even if its address is a different one."),
+                    },
+                    "/compte/sso/lier",
+                    match v.lang {
+                        Lang::Fr => t(v.lang, &format!("Lier à {name}"), ""),
+                        Lang::En => format!("Link to {name}"),
+                    },
+                )
+            };
+            let class = if p.linked { "btn btn-ghost btn-sm" } else { "btn kn-primary btn-sm" };
+            let form = v.form(action, "acct-inline", &format!("<input type=\"hidden\" name=\"p\" value=\"{}\">\n<button class=\"{class}\" type=\"submit\">{label}</button>", p.index));
+            format!(
+                "<div class=\"row\">{icon}<div class=\"ka-row-main\"><b>{name}</b><small>{text}</small></div><div class=\"acts\">{form}</div></div>\n",
+                icon = console::ic("key"),
+            )
+        })
+        .collect()
+}
+
 fn passkeys_html(v: &View<'_>, a: &AccountView) -> String {
     let tr = |f: &str, e: &str| v.tr(f, e);
     let add = match &a.register {
@@ -1530,6 +1632,8 @@ mod tests {
             register: Some(registration()),
             orgs: vec![("org_abc".into(), "Les Lignes <Claires>".into())],
             now: 1_700_604_000,
+            sso: vec![SsoView { index: 0, name: "Hôtel <Les Lignes>".into(), linked: true }, SsoView { index: 1, name: "Authentik".into(), linked: false }],
+            sso_session: false,
         };
         let mut pages = vec![
             ("connexion", sign_in(&v, "ana@exemple.org", Some(Notice::BadCredentials), true, true, &[])),

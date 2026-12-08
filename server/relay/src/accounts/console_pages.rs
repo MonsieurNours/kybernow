@@ -2366,7 +2366,17 @@ pub fn welcome(v: &View<'_>, step: u8, w: &Welcome) -> String {
 /// « Ouvrir Admin de {ordinateur} ? » : Admin s'ouvrira à `host`, sur le réseau ; `remote` : de n'importe
 /// où, par le relais, confirmé par une passkey (`Some(passkeys du compte)`, vide : il n'en a pas).
 /// `station_key` : l'ordinateur demandera ensuite sa clé d'Admin à distance (de bout en bout, Station 0.11.8).
-pub fn open_admin(v: &View<'_>, computer: &str, host: &str, fields: &[(&str, &str)], remote: Option<&[String]>, station_key: bool) -> String {
+/// Admin à distance : de quoi confirmer l'ouverture (docs/comptes.md, « Admin depuis KyberNow Share »).
+pub struct RemoteConfirm<'a> {
+    /// Les passkeys du compte (base64url).
+    pub passkeys: &'a [String],
+    /// Le fournisseur d'identité lié au compte (docs/relais-prive-et-sso.md, 6) : « Confirmer avec {fournisseur} ».
+    pub sso: Option<&'a str>,
+    /// La connexion chez ce fournisseur vient d'être refaite : « Ouvrir Admin » suffit.
+    pub sso_done: bool,
+}
+
+pub fn open_admin(v: &View<'_>, computer: &str, host: &str, fields: &[(&str, &str)], remote: Option<&RemoteConfirm<'_>>, station_key: bool) -> String {
     let title = match v.lang {
         Lang::Fr => t(v.lang, &format!("Ouvrir Admin de {} ?", esc(computer)), ""),
         Lang::En => format!("Open {}'s Admin?", esc(computer)),
@@ -2393,7 +2403,26 @@ pub fn open_admin(v: &View<'_>, computer: &str, host: &str, fields: &[(&str, &st
                 ),
             ),
         ),
-        Some([]) => (
+        Some(RemoteConfirm { sso: Some(p), sso_done: true, .. }) => (
+            v.tr("De n'importe où, par KyberNow Share, à cette adresse :", "From anywhere, through KyberNow Share, at this address:"),
+            format!(
+                "<p class=\"notice ok\" role=\"status\">{done}</p>\n{form}",
+                done = match v.lang {
+                    Lang::Fr => t(v.lang, &format!("Connexion confirmée avec {}.", esc(p)), ""),
+                    Lang::En => format!("Sign-in confirmed with {}.", esc(p)),
+                },
+                form = v.form(
+                    "/compte/ouvrir-admin",
+                    "",
+                    &format!(
+                        "{hidden_fields}\n<button class=\"btn kn-primary\" type=\"submit\" name=\"action\" value=\"ouvrir\">{open}</button>\n<button class=\"btn btn-ghost\" type=\"submit\" name=\"action\" value=\"annuler\">{cancel}</button>",
+                        open = v.tr("Ouvrir Admin", "Open Admin"),
+                        cancel = v.tr("Annuler", "Cancel"),
+                    ),
+                ),
+            ),
+        ),
+        Some(RemoteConfirm { passkeys: [], sso: None, .. }) => (
             v.tr("De n'importe où, par KyberNow Share, à cette adresse :", "From anywhere, through KyberNow Share, at this address:"),
             format!(
                 "<p class=\"notice\" role=\"status\">{} <a href=\"/compte{}#securite\">{}</a></p>\n{cancel}",
@@ -2405,14 +2434,39 @@ pub fn open_admin(v: &View<'_>, computer: &str, host: &str, fields: &[(&str, &st
                 v.tr("Ajouter une passkey", "Add a passkey"),
             ),
         ),
-        Some(allow) => (
-            v.tr("De n'importe où, par KyberNow Share, à cette adresse :", "From anywhere, through KyberNow Share, at this address:"),
-            format!(
-                "{}\n{}{cancel}",
-                passkey_get_form_with(v, "/compte/ouvrir-admin", allow, &v.tr("Confirmer avec une passkey", "Confirm with a passkey"), &format!("{hidden_fields}\n{}\n", hidden("action", "ouvrir"))),
-                passkey_unsupported(v),
-            ),
-        ),
+        Some(confirm) => {
+            // Le fournisseur d'identité du compte d'abord : une connexion refaite chez lui vaut la passkey.
+            let sso = confirm
+                .sso
+                .map(|p| {
+                    let label = match v.lang {
+                        Lang::Fr => t(v.lang, &format!("Confirmer avec {}", esc(p)), ""),
+                        Lang::En => format!("Confirm with {}", esc(p)),
+                    };
+                    v.form(
+                        "/compte/ouvrir-admin",
+                        "",
+                        &format!("{hidden_fields}\n<button class=\"btn kn-primary\" type=\"submit\" name=\"action\" value=\"sso\">{label}</button>"),
+                    )
+                })
+                .unwrap_or_default();
+            let passkey = if confirm.passkeys.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "{}\n{}",
+                    passkey_get_form_with(
+                        v,
+                        "/compte/ouvrir-admin",
+                        confirm.passkeys,
+                        &v.tr("Confirmer avec une passkey", "Confirm with a passkey"),
+                        &format!("{hidden_fields}\n{}\n", hidden("action", "ouvrir"))
+                    ),
+                    passkey_unsupported(v),
+                )
+            };
+            (v.tr("De n'importe où, par KyberNow Share, à cette adresse :", "From anywhere, through KyberNow Share, at this address:"), format!("{sso}\n{passkey}{cancel}"))
+        }
     };
     let then = if station_key {
         format!(
@@ -2954,8 +3008,10 @@ pub(super) mod tests {
             ("bienvenue/3", welcome(v, 3, &welcome_view)),
             ("deployer", deploy(v, &deploy_view, Some(Notice::TokenRevoked))),
             ("ouvrir-admin", open_admin(v, "PC du salon", "192.168.1.20:8443", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], None, false)),
-            ("ouvrir-admin/distance", open_admin(v, "PC du salon", "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&["Y3JlZA".to_string()]), true)),
-            ("ouvrir-admin/sans-passkey", open_admin(v, "PC du salon", "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&[]), false)),
+            ("ouvrir-admin/distance", open_admin(v, "PC du salon", "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &["Y3JlZA".to_string()], sso: None, sso_done: false }), true)),
+            ("ouvrir-admin/sans-passkey", open_admin(v, "PC du salon", "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: None, sso_done: false }), false)),
+            ("ouvrir-admin/sso", open_admin(v, "PC du salon", "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: Some("Hôtel"), sso_done: false }), false)),
+            ("ouvrir-admin/sso-confirme", open_admin(v, "PC du salon", "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: Some("Hôtel"), sso_done: true }), false)),
             ("admin-reseau", admin_lan_only(v, "PC du salon", Some("https://192.168.1.20:8443/api/login/kybernow/start"))),
         ]
     }

@@ -213,10 +213,9 @@ async fn relay_page(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<B
     {
         return devices_api(hub, approvals.clone(), req, ip).await;
     }
-    if let Some(approvals) = hub.approvals.get()
-        && (req.uri().path() == "/gestion" || req.uri().path().starts_with("/gestion/"))
-    {
-        return gestion_page(hub, approvals.clone(), req, ip, lang).await;
+    // `/gestion` : onglet « Appareils » avec les appareils approuvés, « Comptes » avec les comptes.
+    if (hub.approvals.get().is_some() || hub.accounts.is_some()) && (req.uri().path() == "/gestion" || req.uri().path().starts_with("/gestion/")) {
+        return gestion_page(hub, hub.approvals.get().cloned(), req, ip, lang).await;
     }
     if req.method() != hyper::Method::GET && req.method() != hyper::Method::HEAD {
         return html(StatusCode::METHOD_NOT_ALLOWED, pages::not_found(lang));
@@ -434,7 +433,7 @@ async fn device_api(accounts: Arc<Accounts>, req: Request<Incoming>, ip: IpAddr)
 /// (une fois), l'état et le retrait vus par l'appareil (`x-kn-owner`). Ni identifiant ni jeton
 /// dans les journaux du relais.
 /// `/gestion` : la page du gestionnaire des appareils (`crate::gestion`), hors de l'exécuteur.
-async fn gestion_page(hub: &Hub, approvals: Arc<crate::approval::Approvals>, req: Request<Incoming>, ip: IpAddr, lang: Lang) -> Response<Body> {
+async fn gestion_page(hub: &Hub, approvals: Option<Arc<crate::approval::Approvals>>, req: Request<Incoming>, ip: IpAddr, lang: Lang) -> Response<Body> {
     let post = req.method() == hyper::Method::POST;
     if !post && req.method() != hyper::Method::GET && req.method() != hyper::Method::HEAD {
         return html(StatusCode::METHOD_NOT_ALLOWED, pages::not_found(lang));
@@ -443,6 +442,7 @@ async fn gestion_page(hub: &Hub, approvals: Arc<crate::approval::Approvals>, req
     let cookies: Vec<(String, String)> =
         req.headers().get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(account_web::parse_cookies).collect();
     let path = req.uri().path().to_string();
+    let query = account_web::parse_pairs(req.uri().query().unwrap_or(""));
     let form = if post {
         match tokio::time::timeout(BODY_TIMEOUT, http_body_util::Limited::new(req.into_body(), MAX_FORM_BYTES).collect()).await {
             Ok(Ok(body)) => account_web::parse_pairs(&String::from_utf8_lossy(&body.to_bytes())),
@@ -455,8 +455,8 @@ async fn gestion_page(hub: &Hub, approvals: Arc<crate::approval::Approvals>, req
     let accounts = hub.accounts.clone();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default();
     let reply = tokio::task::spawn_blocking(move || {
-        let r = crate::gestion::Request { post, path: &path, form: &form, cookies: &cookies, ip, lang, cross_site: cross, now };
-        crate::gestion::Gestion::global().handle(&r, &cfg.access, &approvals, accounts.as_deref())
+        let r = crate::gestion::Request { post, path: &path, query: &query, form: &form, cookies: &cookies, ip, lang, cross_site: cross, now };
+        crate::gestion::Gestion::global().handle(&r, &cfg.access, approvals.as_deref(), accounts.as_deref())
     })
     .await;
     let Ok(reply) = reply else { return html(StatusCode::INTERNAL_SERVER_ERROR, pages::not_answering(lang)) };

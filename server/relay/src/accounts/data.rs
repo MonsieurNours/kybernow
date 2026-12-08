@@ -11,11 +11,8 @@
 //!
 //! Ce module est un enfant de [`super`] (`web.rs`) : il se sert de son contexte.
 
-use kybernow_tunnel::msg::Msg;
-
 use super::super::pages::{self, Notice};
-use super::{Cx, Download, Reply, SESSION_COOKIE, TRUST_COOKIE, account_page, clear_cookie, lang_of, to_sign_in};
-use crate::accounts::mail::Message;
+use super::{Cx, Download, Reply, SESSION_COOKIE, TRUST_COOKIE, account_page, clear_cookie, to_sign_in};
 
 /// Le nom du fichier de l'export.
 pub const EXPORT_FILE: &str = "kybernow-compte.json";
@@ -51,14 +48,10 @@ pub(super) fn delete(mut cx: Cx<'_>, post: bool) -> Reply {
         return show(cx, Some(if by_passkey { Notice::PasskeyFailed } else { Notice::BadPassword }), 200);
     }
     acc.limits.lock().unwrap_or_else(|e| e.into_inner()).sign_in_ok(cx.req.ip, &account.email);
-    // Ses Stations rattachées (lot 2) : détachées avec le compte, et prévenues si elles sont connectées.
-    let stations = acc.db().stations_of(account.id).unwrap_or_default();
-    match acc.db().delete_account(account.id) {
-        Ok(true) => {
-            for station in &stations {
-                acc.stations.send(&station.id, Msg::Detached { req: None });
-            }
-        }
+    // Ses Stations rattachées (lot 2) : détachées avec le compte, et prévenues si elles sont connectées ;
+    // l'e-mail « Compte supprimé » part.
+    match acc.erase_account(&account) {
+        Ok(true) => {}
         Ok(false) => return to_sign_in(cx),
         Err(e) => {
             tracing::warn!("compte non supprimé : {e:#}");
@@ -67,7 +60,6 @@ pub(super) fn delete(mut cx: Cx<'_>, post: bool) -> Reply {
     }
     // Le compte et son journal sont effacés : une ligne sans compte ni adresse dans les journaux du relais.
     tracing::info!("compte supprimé à la demande de son titulaire");
-    cx.mail(&account.email, lang_of(&account), Message::AccountDeleted);
     cx.cookies.push(clear_cookie(SESSION_COOKIE));
     cx.cookies.push(clear_cookie(TRUST_COOKIE));
     let page = pages::message(

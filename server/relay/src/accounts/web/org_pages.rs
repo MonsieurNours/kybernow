@@ -149,7 +149,7 @@ macro_rules! managed {
 pub(super) fn create(cx: Cx<'_>, post: bool) -> Reply {
     let account = signed_in!(cx);
     let acc = cx.acc;
-    let two_factor = acc.db().two_factor(account.id).unwrap_or(false);
+    let two_factor = acc.db().has_two_factor(&account);
     let nav = shell(&cx, &account);
     // Le genre : choisi sur « Familles et équipes » (`genre=famille` ou `equipe`) ; sans genre, le choix.
     let genre = if post { cx.req.form("genre").to_string() } else { cx.req.query("genre").unwrap_or("").to_string() };

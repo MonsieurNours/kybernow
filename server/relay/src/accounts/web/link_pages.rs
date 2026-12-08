@@ -137,7 +137,7 @@ pub(super) fn open(mut cx: Cx<'_>, token: &str, post: bool) -> Reply {
     // L'ordinateur, et qui a créé le lien : il doit encore gérer ses accès, sinon le lien ne vaut plus.
     let station = acc.db().station(&link.station).ok().flatten();
     let Some(station) = station else { return refused(cx, &here, Refusal::Unreadable) };
-    let creator = link.created_by.and_then(|c| acc.db().account(c).ok().flatten());
+    let creator = link.created_by.and_then(|c| acc.db().account_at_rest(c).ok().flatten());
     let Some(creator) = creator.filter(|c| acc.can_manage(c, &station)) else { return refused(cx, &here, Refusal::Revoked) };
     let by = creator.display_name();
     let Some((_, account)) = cx.full_session() else {
@@ -162,7 +162,7 @@ pub(super) fn open(mut cx: Cx<'_>, token: &str, post: bool) -> Reply {
         );
         return cx.page(200, page);
     }
-    let needs_2fa = link.rights.has(Right::Admin) && !acc.db().two_factor(account.id).unwrap_or(false);
+    let needs_2fa = link.rights.has(Right::Admin) && !acc.db().has_two_factor(&account);
     if !post {
         let page = console::link_accept(&cx.view(), &here, &by, &station.name, &link.rights, link.access_expires_at, needs_2fa);
         return cx.page(200, page);

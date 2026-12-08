@@ -187,7 +187,7 @@ impl Accounts {
         if !self.may_move(account, station) {
             return Err(MoveRefusal::NotAllowed);
         }
-        if !self.db().two_factor(account.id).unwrap_or(false) {
+        if !self.db().has_two_factor(account) {
             return Err(MoveRefusal::NeedTwoFactor);
         }
         if choice == "moi" {
