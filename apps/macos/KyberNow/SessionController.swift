@@ -2954,6 +2954,14 @@ final class SessionController: NSObject, ObservableObject {
         }
     }
 
+    /// Essai de la colonne du bouton flottant (tests/session-bar) : la barre
+    /// ouverte comme par un clic sur un bouton posé là (repère de la vue de
+    /// session, origine en haut à gauche).
+    func demoFloatingBar(at button: CGRect) {
+        barVisible = true
+        barAnchor = button
+    }
+
     /// Démonstration : la session d'un invité (sans Station), à l'étape demandée
     /// (`-demoGuest spectator|player|player_kbm`).
     func demoGuest(role: ShareRole) {

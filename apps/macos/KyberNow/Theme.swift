@@ -214,6 +214,8 @@ struct GlassMenu<Label: View>: View {
     @ViewBuilder var label: Label
     @State private var open = false
     @State private var hovering = false
+    /// Dans la colonne du bouton flottant, la bulle s'ouvre à côté de la ligne.
+    @Environment(\.barColumn) private var column
 
     var body: some View {
         Button {
@@ -227,7 +229,7 @@ struct GlassMenu<Label: View>: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .preference(key: GlassMenuOpenKey.self, value: open)
-        .popover(isPresented: $open, arrowEdge: .bottom) {
+        .popover(isPresented: $open, arrowEdge: column?.menuEdge ?? .bottom) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(items) { item in
                     if let section = item.section { GlassMenuSection(title: section) }

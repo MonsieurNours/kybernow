@@ -19,6 +19,7 @@ struct LendBarButton: View {
     var compact = false
     @State private var open = false
     @State private var hovering = false
+    @Environment(\.barColumn) private var column
 
     private var availability: LendHostAvailability { lend.availability }
     private var requests: Int { lend.requests.filter { !$0.slot }.count }
@@ -28,26 +29,13 @@ struct LendBarButton: View {
             guard availability.isAvailable else { return }
             open.toggle()
         } label: {
-            HStack(spacing: 7) {
-                Icon("key", size: 16, bold: true).foregroundStyle(lend.code != nil ? Theme.accent : Theme.text2)
-                if !compact {
-                    Text(LendText.lend).font(Theme.sans(13)).foregroundStyle(Theme.text2).lineLimit(1).fixedSize()
-                }
-                if requests > 0 {
-                    Text(compact ? "\(requests)" : ShareText.requestCount(requests))
-                        .font(Theme.sans(11.5, .semibold)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
-                        .padding(.horizontal, 8).frame(height: 20)
-                        .background(Theme.accentFill, in: Capsule())
-                }
-            }
-            .padding(.horizontal, compact ? 8 : 10)
-            .frame(height: 34)
-            .background(lend.code != nil ? Theme.accentSoft : Color.white.opacity(hovering || open ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.accentLine.opacity(lend.code != nil ? 1 : 0)))
-            .opacity(availability.isAvailable ? 1 : 0.45)
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text([LendText.lend, requests > 0 ? ShareText.requestCount(requests) : nil].compactMap { $0 }.joined(separator: ", ")))
+            label
+                .background(lend.code != nil ? Theme.accentSoft : Color.white.opacity(hovering || open ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.accentLine.opacity(lend.code != nil ? 1 : 0)))
+                .opacity(availability.isAvailable ? 1 : 0.45)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text([LendText.lend, requests > 0 ? ShareText.requestCount(requests) : nil].compactMap { $0 }.joined(separator: ", ")))
         }
         .buttonStyle(.plain)
         .disabled(!availability.isAvailable)
@@ -55,7 +43,7 @@ struct LendBarButton: View {
         // Inactif : la raison (Station trop ancienne, prêt coupé dans Admin).
         .help(availability.reason ?? "")
         .preference(key: GlassMenuOpenKey.self, value: open)
-        .popover(isPresented: $open, arrowEdge: .bottom) {
+        .popover(isPresented: $open, arrowEdge: column?.menuEdge ?? .bottom) {
             LendPanel(computer: session.host.name, os: session.host.os, lend: lend)
                 .preferredColorScheme(.dark)
         }
@@ -70,6 +58,35 @@ struct LendBarButton: View {
     private func openForRequest() {
         guard session.takeLendPanelRequest(), availability.isAvailable else { return }
         open = true
+    }
+
+    /// La pastille « 1 demande ».
+    @ViewBuilder private func pill(compact: Bool) -> some View {
+        if requests > 0 {
+            Text(compact ? "\(requests)" : ShareText.requestCount(requests))
+                .font(Theme.sans(11.5, .semibold)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
+                .padding(.horizontal, 8).frame(height: 20)
+                .background(Theme.accentFill, in: Capsule())
+        }
+    }
+
+    /// Une puce de la barre ; une ligne de la colonne du bouton flottant.
+    @ViewBuilder private var label: some View {
+        if column != nil {
+            BarColumnLine(icon: "key", text: LendText.lend, tint: lend.code != nil ? Theme.accent : Theme.text2) {
+                pill(compact: false)
+            }
+        } else {
+            HStack(spacing: 7) {
+                Icon("key", size: 16, bold: true).foregroundStyle(lend.code != nil ? Theme.accent : Theme.text2)
+                if !compact {
+                    Text(LendText.lend).font(Theme.sans(13)).foregroundStyle(Theme.text2).lineLimit(1).fixedSize()
+                }
+                pill(compact: compact)
+            }
+            .padding(.horizontal, compact ? 8 : 10)
+            .frame(height: 34)
+        }
     }
 }
 
