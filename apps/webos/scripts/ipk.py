@@ -53,9 +53,12 @@ def main():
     src, version, dest = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
     info = json.loads((src / "appinfo.json").read_text(encoding="utf-8"))
     app_id = info["id"]
-    root = f"./usr/palm/applications/{app_id}"
+    # Noms sans « ./ » ni entrée « . », comme les paquets d'ares-package : le
+    # catalogue de Homebrew Channel (webosbrew) cherche « control » et
+    # « usr/palm/applications/<id>/appinfo.json » tels quels.
+    root = f"usr/palm/applications/{app_id}"
     entries = []
-    dirs = {"./usr", "./usr/palm", "./usr/palm/applications", root, "./usr/palm/packages", f"./usr/palm/packages/{app_id}"}
+    dirs = {"usr", "usr/palm", "usr/palm/applications", root, "usr/palm/packages", f"usr/palm/packages/{app_id}"}
     files = []
     size = 0
     for p in sorted(src.rglob("*")):
@@ -76,7 +79,7 @@ def main():
         "version": version,
     }
     pkg = json.dumps(package, indent=4).encode()
-    files.append((f"./usr/palm/packages/{app_id}/packageinfo.json", pkg, 0o644))
+    files.append((f"usr/palm/packages/{app_id}/packageinfo.json", pkg, 0o644))
     for d in sorted(dirs, key=lambda d: d.count("/")):
         entries.append((d, None, 0o755))
     entries += files
@@ -94,7 +97,7 @@ def main():
     ).encode()
     ipk = ar([
         ("debian-binary", b"2.0\n"),
-        ("control.tar.gz", tar_gz([(".", None, 0o755), ("./control", control, 0o644)])),
+        ("control.tar.gz", tar_gz([("control", control, 0o644)])),
         ("data.tar.gz", tar_gz(entries)),
     ])
     dest.parent.mkdir(parents=True, exist_ok=True)

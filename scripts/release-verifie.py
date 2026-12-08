@@ -38,6 +38,7 @@ MIN = {
     "update.ps1": 2_000, "appcast.xml": 500, "SHA256SUMS": 200,
     "kybernow-release.json": 200, "kybernow-release.json.minisig": 100,
     "KyberNow-Link-OS.img.xz": 200_000_000, "KyberNow-Link-OS.img.xz.info": 50,
+    "fr.leslignesclaires.kybernow.manifest.json": 300,
 }
 
 
@@ -114,6 +115,12 @@ def version_dedans(nom, path, version):
         txt = open(path).read()
         manque = [k for k in ("download_size", "download_sha256", "extract_sha256", "extract_size") if f"{k}=" not in txt]
         return version if not manque else "(champs manquants : " + ", ".join(manque) + ")"
+    if nom.endswith(".manifest.json"):
+        m = json.load(open(path))
+        ipk = os.path.join(os.path.dirname(path), os.path.basename(m["ipkUrl"]))
+        if os.path.isfile(ipk) and (m["ipkHash"]["sha256"] != sha256(ipk) or m["ipkSize"] != os.path.getsize(ipk)):
+            return f"(empreinte ou taille de {os.path.basename(ipk)} fausse)"
+        return m["version"]
     if nom == "appcast.xml":
         return version if f'sparkle:shortVersionString>{version}<' in open(path).read() or f'sparkle:shortVersionString="{version}"' in open(path).read() else "(absente)"
     return None

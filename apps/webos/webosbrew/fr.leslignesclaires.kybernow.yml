@@ -1,0 +1,40 @@
+title: KyberNow Link
+iconUri: https://raw.githubusercontent.com/MonsieurNours/kybernow/main/brand/lg-store/icon-400.png
+manifestUrl: https://github.com/MonsieurNours/kybernow/releases/latest/download/fr.leslignesclaires.kybernow.manifest.json
+category: game
+pool: main
+shortDescription: Your own computer on your TV, with low latency, for games and the desktop.
+description: |
+  [KyberNow](https://www.kybernow.app/) puts your computer on all your devices. KyberNow Link brings it to
+  your LG TV, with low latency: play your PC games from the sofa, or use the desktop with the Magic Remote.
+
+  ![Download Stats](https://img.shields.io/github/downloads/MonsieurNours/kybernow/total)
+  ![License](https://img.shields.io/badge/license-AGPL--3.0-blue)
+
+  ## Features
+
+  * **Picture.** Up to 4K at the TV's refresh rate, HEVC or AV1, HDR10 on HDR TVs, decoded by the TV.
+  * **Auto profile.** A network test proposes the resolution, refresh rate and bitrate; adaptive bitrate.
+  * **Sound.** Stereo, 5.1 Dolby to an AV receiver, or 5.1 PCM.
+  * **Input.** Magic Remote as a pointer, Bluetooth and USB game controllers, keyboard and mouse.
+  * **Away from home.** Reach your computer from another network through the relay, end to end encrypted.
+  * **KyberNow Share.** Join a friend's computer with a code, or borrow it for a while.
+  * **French and English.**
+
+  Needs the free host app, KyberNow Station, on your computer:
+  [www.kybernow.app](https://www.kybernow.app/). A KyberNow account is optional.
+
+  No root needed. Updates arrive through Homebrew Channel; the app also says when a new version is out.
+screenshots:
+  - url: https://raw.githubusercontent.com/MonsieurNours/kybernow/main/brand/lg-store/screenshots/1-accueil.png
+    caption: Home screen
+  - url: https://raw.githubusercontent.com/MonsieurNours/kybernow/main/brand/lg-store/screenshots/51-session-autre-reseau.png
+    caption: Session from another network
+  - url: https://raw.githubusercontent.com/MonsieurNours/kybernow/main/brand/lg-store/screenshots/6c-reglages-image-auto.png
+    caption: Picture settings
+  - url: https://raw.githubusercontent.com/MonsieurNours/kybernow/main/brand/lg-store/screenshots/50b-profil-auto-reglages-proposes.png
+    caption: Auto profile after the network test
+  - url: https://raw.githubusercontent.com/MonsieurNours/kybernow/main/brand/lg-store/screenshots/60-raccourcis.png
+    caption: Shortcuts
+requirements:
+  webosRelease: '>=5'

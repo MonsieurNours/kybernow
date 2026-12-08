@@ -109,6 +109,7 @@ FEED_SUBJECT="Flux des mises à jour : KyberNow $VERSION"
 # ceux publiés.
 COPIES=($(release_fichiers copie))
 BUILT=($(release_fichiers construit copie))
+WEBOSBREW_MANIFEST="fr.leslignesclaires.kybernow.manifest.json"
 ASSETS=("${BUILT[@]}" $(release_fichiers flux signature))
 # Fichiers modifiés par l'alignement des versions (et rien d'autre dans le commit).
 VERSION_FILES=(server/admin/Cargo.toml server/admin/Cargo.lock server/tray/Cargo.toml server/tray/Cargo.lock
@@ -1128,6 +1129,11 @@ mkdir -p "$OUT/notes" && cp "$FEED/${MAC_ZIP%.zip}.fr.html" "$OUT/notes/"
 rm -rf "$FEED"
 xmllint --noout "$OUT/appcast.xml"
 python3 -I scripts/release-verifie.py fichiers "$OUT" "$VERSION" appcast.xml
+
+# Manifeste Homebrew Channel de l'app webOS (webosbrew) : la fiche du catalogue
+# (apps/webos/webosbrew/) pointe vers celui de la dernière version stable.
+python3 -I scripts/webosbrew-manifest.py "$OUT/KyberNow-Link-webOS.ipk" "$VERSION" "$TAG" "$REPO" "$OUT/$WEBOSBREW_MANIFEST"
+python3 -I scripts/release-verifie.py fichiers "$OUT" "$VERSION" "$WEBOSBREW_MANIFEST"
 
 step "Flux cumulatif du site ($SITE_FEED)"
 # Le flux de cette version rejoint ceux déjà publiés (même version : la

@@ -11,7 +11,7 @@ KyberNow Link on LG TVs: a **native** app (an ARM binary, not a web page), on th
 ## TVs
 
 - **webOS 5 or later** (LG TVs from 2020 on): the NDL DirectMedia decoder in API 2, the one the app uses. Main target: webOS 22 and later (OLED C2, G2 and after), including the webOS Re:New updates (webOS 24 and 25 on 2022 models).
-- **Installation**: in developer mode (free LG account, no root); no Homebrew Channel repository. The LG Content Store is not targeted: it does not publish native apps from non-partners.
+- **Installation**: in developer mode (free LG account, no root); LG Content Store (store build, see below); Homebrew Channel (package file ready, see below).
 - **Test hardware**: LG OLED G2 83 inches; DualSense, Xbox, Shield and Switch Pro controllers.
 
 ## What the app does
@@ -318,6 +318,10 @@ apps/webos/scripts/preview.sh                # → apps/target/webos-preview/*.p
 ## LG Content Store build
 
 `scripts/build.sh --store` builds the version to submit on LG Seller Lounge (`store` build option, folder `apps/target/webos-store`, package in `dist/store/`). It does not look for updates on GitHub (the store handles them) and has no beta choice. It does not compile the hook on LG's player (no `lecteur :` lines in the log) and does not try `/media/developer/temp/kybernow`. Same App ID. Submission kit, listing, texts and points to check: [docs/lg-content-store.en.md](../../docs/lg-content-store.en.md). Store images: [brand/lg-store/](../../brand/lg-store/) (`scripts/images.py` makes the 400 × 400 icon without the glow). Store package version 1.12.2 (LG refuses below 1.0.0). Status (2026-12-08): submitted to LG QA on 2026-12-07.
+
+## Homebrew Channel
+
+Package file for the webosbrew catalogue, and a manifest published with each stable version: [webosbrew/README.en.md](webosbrew/README.en.md). The GitHub package (not the store build). Since 08/12/2026 the IPK's archives have no `./` in their names (`scripts/ipk.py`), like ares-package's. Status (08/12/2026): package file and manifest ready and checked with webosbrew's tools; pull request not opened yet; new IPK layout not yet installed on the G2.
 
 ## Log
 

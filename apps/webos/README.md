@@ -11,7 +11,7 @@ KyberNow Link sur les téléviseurs LG : une app **native** (un binaire ARM, pas
 ## Téléviseurs
 
 - **webOS 5 au moins** (téléviseurs LG de 2020 et après) : le décodeur NDL DirectMedia en API 2, celle que l'app utilise. Cible principale : webOS 22 et après (OLED C2, G2 et suivants), dont les mises à jour webOS Re:New (webOS 24 et 25 sur les modèles 2022).
-- **Installation** : en mode développeur (compte LG gratuit, sans root) ; pas de dépôt Homebrew Channel. Le LG Content Store n'est pas visé : il ne publie pas d'app native hors partenaires.
+- **Installation** : en mode développeur (compte LG gratuit, sans root) ; LG Content Store (version store, voir plus bas) ; Homebrew Channel (fiche prête, voir plus bas).
 - **Matériel d'essai** : LG OLED G2 83 pouces ; manettes DualSense, Xbox, Shield, Switch Pro.
 
 ## Ce que fait l'app
@@ -318,6 +318,10 @@ apps/webos/scripts/preview.sh                # → apps/target/webos-preview/*.p
 ## Version du LG Content Store
 
 `scripts/build.sh --store` construit la version à déposer sur LG Seller Lounge (option de compilation `store`, dossier `apps/target/webos-store`, paquet dans `dist/store/`). Elle ne cherche pas de mise à jour sur GitHub (le store s'en charge) et n'a pas le choix des bêtas. Elle ne compile pas le crochet du lecteur de LG (`lecteur :` absent du journal) et n'essaie pas `/media/developer/temp/kybernow`. Même App ID. Dossier de soumission, fiche, textes et points à vérifier : [docs/lg-content-store.md](../../docs/lg-content-store.md). Images du store : [brand/lg-store/](../../brand/lg-store/) (`scripts/images.py` fait l'icône 400 × 400 sans lueur). Paquet store en version 1.12.2 (LG refuse moins de 1.0.0). État (08/12/2026) : soumise à la recette de LG le 07/12.
+
+## Homebrew Channel
+
+Fiche pour le catalogue de webosbrew et manifeste publié avec chaque version stable : [webosbrew/README.md](webosbrew/README.md). Paquet de GitHub (pas la version store). Depuis le 08/12/2026, les archives de l'IPK n'ont plus de `./` dans leurs noms (`scripts/ipk.py`), comme celles d'ares-package. État (08/12/2026) : fiche et manifeste prêts et vérifiés par les outils de webosbrew ; pull request pas encore ouverte ; nouveau format d'IPK pas encore installé sur le G2.
 
 ## Journal
 

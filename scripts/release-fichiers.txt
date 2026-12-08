@@ -7,7 +7,7 @@
 # nom                                   groupe          (copie : son original)
 # construit : produit par une étape, vérifié, dans SHA256SUMS et le manifeste ;
 # copie : ancien nom publié à l'identique (docs/releases.md, « Anciens noms ») ;
-# flux : flux Sparkle, dans SHA256SUMS et le manifeste ;
+# flux : flux de mise à jour (Sparkle, Homebrew Channel), dans SHA256SUMS et le manifeste ;
 # station-linux : construit, seulement avec la Station Linux (KYBERNOW_STATION_LINUX) ;
 # signature : SHA256SUMS et le manifeste eux-mêmes, publiés seulement.
 KyberNow-Station-Setup.exe              construit
@@ -30,6 +30,7 @@ KyberNow-Server-Setup.exe               copie           KyberNow-Station-Setup.e
 KyberNow-Setup.exe                      copie           KyberNow-Station-Setup.exe
 KyberNow-Client-Setup.exe               copie           KyberNow-Link-Setup.exe
 appcast.xml                             flux
+fr.leslignesclaires.kybernow.manifest.json flux
 KyberNow-Station-Linux-arm64.deb        station-linux
 KyberNow-Station-Linux-arm64.rpm        station-linux
 KyberNow-Station-Linux-x86_64.deb       station-linux

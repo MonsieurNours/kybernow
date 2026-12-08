@@ -19,6 +19,7 @@ One version number for all of KyberNow: KyberNow Station (installer, icon, servi
 | `update.ps1` | Manual update, without Admin |
 | `KyberNow-Link-macOS.zip` | The Mac app, “KyberNow Link.app” (first installation: drag it into Applications); the Sparkle feed's archive |
 | `appcast.xml` | Update feed for the Mac app (Sparkle), signed with EdDSA |
+| `fr.leslignesclaires.kybernow.manifest.json` | Homebrew Channel manifest of the webOS app (`scripts/webosbrew-manifest.py`): version, link, hash and size of `KyberNow-Link-webOS.ipk`; read from `releases/latest` ([apps/webos/webosbrew](../apps/webos/webosbrew/README.en.md)) |
 | `KyberNow-Link-Setup.exe` | KyberNow Link for Windows, x64 and ARM64 in a single file: per-user installer (first installation and app updates, see [apps/windows/README.en.md](../apps/windows/README.en.md)) |
 | `KyberNow-Link-Android.apk` | KyberNow Link for Android and Android TV (arm64-v8a, armeabi-v7a, x86_64), signed with the release key: first installation and app updates (see [apps/android/README.en.md](../apps/android/README.en.md)) |
 | `KyberNow-Link-webOS.ipk` | KyberNow Link for LG TVs (webOS 5 and later, armv7), package installed in developer mode (webOS Dev Manager or `ares-install`, see [apps/webos/INSTALLATION.en.md](../apps/webos/INSTALLATION.en.md)): first installation and updates |
