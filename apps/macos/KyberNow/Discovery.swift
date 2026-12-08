@@ -56,7 +56,10 @@ final class Discovery: ObservableObject {
                 // installation incomplète), aucune session n'y démarrerait. Sans
                 // la clé (console d'une version précédente) : proposée.
                 if txt["kyber"] == "0" { return nil }
-                return Found(id: name, name: txt["name"] ?? name, fingerprint: txt["fp"], endpoint: r.endpoint)
+                // Le nom donné dans l'annonce, jamais le nom d'instance tel quel
+                // (« PC-DE-MATTHIEU · 3f9a », docs/comptes.md, « Annonce de la Station »).
+                let given = txt["name"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return Found(id: name, name: given.isEmpty ? Accounts.instanceLabel(name) : given, fingerprint: txt["fp"], endpoint: r.endpoint)
             }
             Task { @MainActor in self?.found = list.sorted { $0.name < $1.name } }
         }

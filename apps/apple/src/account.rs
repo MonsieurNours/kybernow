@@ -287,7 +287,7 @@ pub unsafe extern "C" fn kn_account_summary(account_json: *const c_char) -> *mut
 }
 
 /// Les ordinateurs du compte : `out` `[{account, relay, station, name,
-/// rights, owner, mine, online, admin_fp, attached_at}]`.
+/// rights, owner, mine, online, admin_fp, admin_lan, attached_at}]`.
 /// `KN_ACCOUNT_SIGNED_OUT` : oublier le compte. Bloquant.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_account_computers(account_json: *const c_char, out: *mut *mut c_char, error: *mut *mut c_char) -> i32 {
@@ -310,6 +310,45 @@ pub unsafe extern "C" fn kn_account_remember_fingerprints(fresh_json: *const c_c
         let known = serde_json::from_str::<Vec<AccountComputer>>(&text(known_json)).unwrap_or_default();
         account::remember_fingerprints(&mut fresh, &known);
         give(serde_json::to_string(&fresh).unwrap_or_default())
+    })
+}
+
+/// Un ordinateur du compte que Bonjour ne trouve pas (ou ne résout pas) :
+/// ses adresses locales connues essayées en même temps, 1,5 s au plus
+/// (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » »).
+/// `computer_json` : l'ordinateur (ses `admin_lan`) ; `fingerprint` :
+/// l'empreinte d'Admin épinglée par l'app (vide : `admin_fp`) ;
+/// `remembered` : l'adresse gardée sur l'appareil (`https://hôte:port`, vide
+/// sans). Rend `{host, port, url}` de la première qui répond avec cette
+/// empreinte, nul sinon. Bloquant.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_account_lan_reach(computer_json: *const c_char, fingerprint: *const c_char, remembered: *const c_char) -> *mut c_char {
+    kybernow_core::ffi_guard!(null => {
+        let Ok(c) = serde_json::from_str::<AccountComputer>(&text(computer_json)) else { return std::ptr::null_mut() };
+        let (fp, remembered) = (optional(fingerprint), optional(remembered));
+        match account::lan::reach_computer(&c, fp.as_deref(), remembered.as_deref()) {
+            Some(a) => give(serde_json::json!({ "host": a.host, "port": a.port, "url": a.url() }).to_string()),
+            None => std::ptr::null_mut(),
+        }
+    })
+}
+
+/// L'adresse à garder pour un ordinateur du compte joint sur le réseau
+/// (Bonjour compris) : `https://hôte:port`, crochets IPv6 compris.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_account_lan_url(host: *const c_char, port: u16) -> *mut c_char {
+    kybernow_core::ffi_guard!(null => {
+        give(account::lan::remembered_url(&text(host), port))
+    })
+}
+
+/// Le nom à montrer d'une annonce Bonjour sans `name` (Admin ancien) : le nom
+/// d'instance sans les quatre signes d'empreinte ni le numéro d'un conflit
+/// (« PC-DE-MATTHIEU · 3f9a » → « PC-DE-MATTHIEU »).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_discovery_instance_label(instance: *const c_char) -> *mut c_char {
+    kybernow_core::ffi_guard!(null => {
+        give(kybernow_core::discovery::instance_label(&text(instance)))
     })
 }
 

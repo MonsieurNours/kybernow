@@ -116,6 +116,15 @@ struct Live {
     lend: Option<kybernow_core::lend::LendView>,
     /// L'erreur sous son nom à l'accueil (docs/link-ui.md, TRANS-39).
     problem: Option<Problem>,
+    /// Admin a répondu sur le réseau au dernier relevé (à l'adresse gardée de
+    /// l'ordinateur) : la session d'un ordinateur d'un compte y passe même
+    /// quand la découverte ne le voit pas (`account::session_params`).
+    on_network: bool,
+}
+
+/// Admin de cet ordinateur a répondu sur le réseau au dernier relevé de l'accueil.
+fn answered_on_network(app: &AppHandle, id: &str) -> bool {
+    app.state::<UiState>().live.locked().get(id).is_some_and(|l| l.on_network)
 }
 
 /// Ce que l'accueil dit sous le nom d'un ordinateur qui répond mais refuse
@@ -1217,12 +1226,28 @@ fn away_by_relay(app: &AppHandle, c: &Computer) -> bool {
 fn refresh(app: &AppHandle, c: &Computer) -> bool {
     let state = app.state::<UiState>();
     // Un ordinateur d'un compte : son adresse sur le réseau, d'après la découverte.
-    let located = account::locate(app, c);
+    let mut located = account::locate(app, c);
+    // Que la découverte ne voit pas (ou ne résout pas) : ses adresses locales
+    // connues essayées en même temps que sa présence chez le relais
+    // (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » »).
+    let mut by_relay = None;
+    if located.is_none() && c.account.is_some() && !account::seen(app, c) {
+        let (near, away) = std::thread::scope(|s| {
+            let relay = s.spawn(|| away_by_relay(app, c));
+            let near = account::reach(app, c);
+            (near, relay.join().unwrap_or(false))
+        });
+        match near {
+            Some(n) if n.host != c.host || n.port != c.port => located = Some(n),
+            Some(_) => {}
+            None => by_relay = Some(away),
+        }
+    }
     let c = located.as_ref().unwrap_or(c);
     let console = console_for(c);
     let mut problem = None;
-    let info = if c.account.is_some() && c.host.is_empty() {
-        // Jamais vu sur le réseau : seulement par le relais (présence, plus bas).
+    let info = if c.account.is_some() && (c.host.is_empty() || by_relay.is_some()) {
+        // Pas sur le réseau : seulement par le relais (présence, plus bas).
         None
     } else {
         match console.info() {
@@ -1243,7 +1268,7 @@ fn refresh(app: &AppHandle, c: &Computer) -> bool {
         }
     };
     // Hors de chez soi : pas de réponse sur le réseau, mais le relais tient l'ordinateur.
-    let away = info.is_none() && problem.is_none() && away_by_relay(app, c);
+    let away = info.is_none() && problem.is_none() && by_relay.unwrap_or_else(|| away_by_relay(app, c));
     let online = Some(info.is_some() || away || problem.is_some());
     // Son relais, gardé avec lui pour l'ouvrir hors de chez soi (une Station sans
     // relais réglé, ou antérieure, l'efface). Un ordinateur d'un compte garde la
@@ -1316,6 +1341,7 @@ fn refresh(app: &AppHandle, c: &Computer) -> bool {
     l.away = away;
     l.lend = lend_view;
     let on_network = info.is_some();
+    l.on_network = on_network;
     if info.is_some() {
         l.info = info;
     }

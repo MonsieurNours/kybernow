@@ -247,7 +247,8 @@ fn ordinateurs_du_compte() {
     let (other, _, _) = station("sha256:cc");
     let body = json!({ "computers": [
         { "station": id, "name": "PC du salon", "rights": ["session", "lend", "share", "admin"], "owner": { "kind": "person", "id": "acc_lea", "name": "Léa Martin" },
-          "mine": true, "online": true, "attached_at": 1795000000, "station_key": key, "admin_fp": "sha256:aa:bb", "sig": sig },
+          "mine": true, "online": true, "attached_at": 1795000000, "station_key": key, "admin_fp": "sha256:aa:bb", "sig": sig,
+          "admin_lan": ["https://192.168.1.20:9443", "pas une adresse", "http://192.168.1.20:80", "https://pc-salon.local:9443"] },
         // Signature qui ne tient pas : l'empreinte est écartée, l'ordinateur reste.
         { "station": other, "name": "MacBook Pro", "rights": ["session"], "mine": true, "online": true, "station_key": key, "admin_fp": "sha256:faux", "sig": sig },
         { "station": STATION, "name": "Hors ligne", "rights": ["session"], "mine": true, "online": false },
@@ -269,10 +270,18 @@ fn ordinateurs_du_compte() {
     assert!(both.can_watch() && !both.watch_only());
     assert_eq!(list[1].admin_fp, None);
     assert_eq!((list[2].station.as_str(), list[2].online), (STATION, false));
-    // L'empreinte vue une fois est gardée quand la Station se déconnecte.
-    let mut fresh = vec![AccountComputer { online: false, admin_fp: None, ..list[0].clone() }];
+    // Les adresses d'Admin sur le réseau : seulement les adresses `https` lisibles ; absentes : aucune.
+    assert_eq!(list[0].admin_lan, vec!["https://192.168.1.20:9443".to_string(), "https://pc-salon.local:9443".to_string()]);
+    assert!(list[2].admin_lan.is_empty());
+    // L'empreinte vue une fois est gardée quand la Station se déconnecte, et ses adresses avec.
+    let mut fresh = vec![AccountComputer { online: false, admin_fp: None, admin_lan: Vec::new(), ..list[0].clone() }];
     remember_fingerprints(&mut fresh, &list);
     assert_eq!(fresh[0].admin_fp.as_deref(), Some("sha256:aa:bb"));
+    assert_eq!(fresh[0].admin_lan, list[0].admin_lan);
+    // Une autre empreinte (Station réinstallée) : les anciennes adresses ne sont pas reprises.
+    let mut other_fp = vec![AccountComputer { admin_fp: Some("sha256:cc".into()), admin_lan: Vec::new(), ..list[0].clone() }];
+    remember_fingerprints(&mut other_fp, &list);
+    assert!(other_fp[0].admin_lan.is_empty());
     // Session d'appareil fermée ; relais sans comptes.
     let closed = Fake::new(|_, _| reply(401, json!({ "error": "bad_session" })));
     assert_eq!(computers_with(&*closed, &account()), Err(AccountError::SignedOut));

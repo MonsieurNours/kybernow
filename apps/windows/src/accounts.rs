@@ -283,6 +283,7 @@ mod tests {
             mine: true,
             online: true,
             admin_fp: fp.map(str::to_string),
+            admin_lan: Vec::new(),
             attached_at: 0,
         }
     }

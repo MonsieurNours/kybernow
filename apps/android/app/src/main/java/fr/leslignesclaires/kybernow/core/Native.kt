@@ -302,7 +302,7 @@ object Native {
     @JvmStatic external fun accountSignOut(accountJson: String): String
     /** Les réglages « Comptes » : `value` `{key, relay, relay_label, account, device, console}`, sans le jeton. */
     @JvmStatic external fun accountSummary(accountJson: String): String
-    /** Les ordinateurs du compte : `value` `[{account, relay, station, name, rights, owner, mine, online, admin_fp, attached_at}]` ; 70. Bloquant. */
+    /** Les ordinateurs du compte : `value` `[{account, relay, station, name, rights, owner, mine, online, admin_fp, admin_lan, attached_at}]` ; 70. Bloquant. */
     @JvmStatic external fun accountComputers(accountJson: String): String
     /** La liste qui arrive (`fresh`) avec les empreintes d'Admin déjà vues (`known`) : `value`, la liste. */
     @JvmStatic external fun accountRememberFingerprints(freshJson: String, knownJson: String): String
@@ -312,6 +312,14 @@ object Native {
     @JvmStatic external fun accountOrigin(computerJson: String, severalRelays: Boolean, paired: Boolean): String
     /** La route par le relais d'un ordinateur du compte (`{server, station, admin_fp}`), nulle sans empreinte d'Admin connue. */
     @JvmStatic external fun accountRoute(computerJson: String): String?
+    /**
+     * Un ordinateur du compte que la découverte ne trouve pas : ses adresses locales connues (`remembered`, gardée sur
+     * l'appareil, puis `admin_lan`) essayées en même temps avec l'empreinte d'Admin `pinned`, 1,5 s au plus ;
+     * `{host, port, url}` de la première qui répond, nul sinon. Bloquant.
+     */
+    @JvmStatic external fun accountLanReach(computerJson: String, pinned: String?, remembered: String?): String?
+    /** L'adresse à garder d'un ordinateur du compte joint sur le réseau (`https://hôte:port`). */
+    @JvmStatic external fun accountLanUrl(host: String, port: Int): String?
     /**
      * La console d'un ordinateur du compte (comme [consoleNewRelay]) : `access` `{account, station}`, `host` et `port`
      * d'Admin sur le réseau (vides sinon), `pinned` l'empreinte d'Admin, `route` par le relais ([accountRoute]), nul sur

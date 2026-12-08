@@ -12,6 +12,7 @@ import fr.leslignesclaires.kybernow.core.AccountMerge
 import fr.leslignesclaires.kybernow.core.AccountReply
 import fr.leslignesclaires.kybernow.core.Accounts
 import fr.leslignesclaires.kybernow.core.ConsoleClient
+import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.core.Relays
 import fr.leslignesclaires.kybernow.core.Share
 import fr.leslignesclaires.kybernow.core.ShareQuality
@@ -75,6 +76,17 @@ class AccountStore(context: Context) {
     fun setLastRelay(relay: String) {
         prefs.edit().putString(LAST_RELAY, relay).apply()
         _lastRelay.value = relay
+    }
+
+    /**
+     * La dernière adresse où un ordinateur du compte a répondu sur le réseau (`https://hôte:port`), par relais et
+     * Station (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » ») : dans `accounts.xml`, donc gardée sur cet
+     * appareil seulement, jamais synchronisée.
+     */
+    fun lanAddress(relay: String, station: String): String? = prefs.getString("$LAN$relay|$station", null)
+
+    fun setLanAddress(relay: String, station: String, url: String) {
+        if (lanAddress(relay, station) != url) prefs.edit().putString("$LAN$relay|$station", url).apply()
     }
 
     /**
@@ -171,6 +183,8 @@ class AccountStore(context: Context) {
         const val SEED = "device_seed"
         /** Le relais du dernier compte connecté ([lastRelay]). */
         const val LAST_RELAY = "last_relay"
+        /** Préfixe de la dernière adresse sur le réseau de chaque ordinateur du compte ([lanAddress]). */
+        const val LAN = "lan:"
     }
 }
 
@@ -304,10 +318,47 @@ class AccountManager(private val app: KyberNowApp) {
             .filterValues { it.isNotBlank() }
     }
 
-    /** L'ordinateur est vu sur le réseau (découverte : même empreinte d'Admin) : son adresse et son port d'Admin. */
+    /**
+     * L'ordinateur est vu sur le réseau (découverte : même empreinte d'Admin, ou une de ses adresses connues qui a
+     * répondu, [reach]) : son adresse et son port d'Admin.
+     */
     fun lan(h: Host): Announced? {
         val fp = h.fingerprint?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return app.discovery.found.value.firstOrNull { it.fingerprint?.trim().equals(fp, ignoreCase = true) }
+        return app.discovery.found.value.firstOrNull { Core.sameFingerprint(it.fingerprint, fp) } ?: reached[h.id]
+    }
+
+    /** Les ordinateurs du compte joints à une adresse connue, sans la découverte ([reach]). */
+    private val reached = java.util.concurrent.ConcurrentHashMap<String, Announced>()
+
+    /**
+     * Un ordinateur du compte que la découverte ne trouve pas, ou ne résout pas (docs/comptes.md, « Sur le réseau ou
+     * « Hors de chez vous » ») : ses adresses locales connues (la dernière où il a répondu, gardée sur l'appareil, puis
+     * celles du relais) essayées avec l'empreinte d'Admin épinglée, 1,5 s au plus. La première qui répond fait
+     * l'ordinateur « sur le réseau » ; nulle sinon. L'appelant demande en même temps la présence chez le relais.
+     */
+    suspend fun reach(h: Host): Announced? {
+        lan(h)?.let { return it }
+        val c = computerOf(h) ?: return null
+        val pinned = h.fingerprint?.takeIf { it.isNotBlank() } ?: c.adminFp ?: return null
+        val remembered = store.lanAddress(c.relay, c.station)
+        val found = Accounts.reachOnNetwork(c, pinned, remembered) ?: return null
+        val a = Announced(serviceName = "", name = c.name, address = found.first, port = found.second, fingerprint = pinned)
+        reached[h.id] = a
+        return a
+    }
+
+    /** Admin a répondu à [lan] : l'adresse est gardée pour la prochaine fois (découverte comprise). */
+    fun noteLan(h: Host, lan: Announced) {
+        val c = computerOf(h) ?: return
+        Accounts.lanUrl(lan.address, lan.port)?.let { store.setLanAddress(c.relay, c.station, it) }
+    }
+
+    /**
+     * Admin ne répond plus à l'adresse trouvée sans la découverte : le prochain sondage essaie de nouveau ses adresses
+     * connues. L'adresse gardée reste (le PC peut être éteint).
+     */
+    fun lostLan(h: Host) {
+        reached.remove(h.id)
     }
 
     /** La route par le relais d'un ordinateur du compte (`accountRoute` du cœur), sinon celle de sa carte. */

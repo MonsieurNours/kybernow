@@ -884,6 +884,13 @@ pub struct AccountComputer {
     /// la donne que pour une Station connectée.
     #[serde(default)]
     pub admin_fp: Option<String>,
+    /// Les adresses d'Admin de l'ordinateur sur son réseau
+    /// (`["https://192.168.1.20:9443", …]`), que le relais ne donne qu'à qui
+    /// le gère, et seulement quand la Station est connectée : gardées d'une
+    /// liste à l'autre comme l'empreinte ([`remember_fingerprints`]),
+    /// essayées quand Bonjour ne le trouve pas ([`lan`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub admin_lan: Vec<String>,
     #[serde(default)]
     pub attached_at: i64,
 }
@@ -974,6 +981,11 @@ fn computer(account: &Account, c: &Value) -> Option<AccountComputer> {
         mine: c.get("mine").and_then(Value::as_bool).unwrap_or(false),
         online: c.get("online").and_then(Value::as_bool).unwrap_or(false),
         attached_at: c.get("attached_at").and_then(Value::as_i64).unwrap_or(0),
+        admin_lan: c
+            .get("admin_lan")
+            .and_then(Value::as_array)
+            .map(|l| l.iter().filter_map(Value::as_str).filter(|a| lan::LanAddress::parse(a).is_some()).map(str::to_string).collect())
+            .unwrap_or_default(),
         admin_fp,
         station,
     })
@@ -981,9 +993,17 @@ fn computer(account: &Account, c: &Value) -> Option<AccountComputer> {
 
 /// Garde les empreintes d'Admin déjà vues (le relais ne les donne que pour une
 /// Station connectée) : `fresh`, la liste qui arrive ; `known`, celle gardée.
+/// Les adresses d'Admin sur le réseau (`admin_lan`) aussi, pour la même raison.
 pub fn remember_fingerprints(fresh: &mut [AccountComputer], known: &[AccountComputer]) {
-    for c in fresh.iter_mut().filter(|c| c.admin_fp.is_none()) {
-        c.admin_fp = known.iter().find(|k| k.relay == c.relay && k.station == c.station).and_then(|k| k.admin_fp.clone());
+    for c in fresh.iter_mut().filter(|c| c.admin_fp.is_none() || c.admin_lan.is_empty()) {
+        let Some(k) = known.iter().find(|k| k.relay == c.relay && k.station == c.station) else { continue };
+        if c.admin_fp.is_none() {
+            c.admin_fp = k.admin_fp.clone();
+        }
+        // Les adresses ne valent qu'avec la même empreinte (Station réinstallée : plus les siennes).
+        if c.admin_lan.is_empty() && kybernow_rules::fingerprint::same_opt(c.admin_fp.as_deref(), k.admin_fp.as_deref()) {
+            c.admin_lan = k.admin_lan.clone();
+        }
     }
 }
 
@@ -1215,6 +1235,11 @@ impl StationAccess {
         Ok(Cached { token, at: Instant::now(), expires, renew })
     }
 }
+
+// MARK: - Sur le réseau sans Bonjour
+
+#[path = "account/lan.rs"]
+pub mod lan;
 
 // MARK: - Réglages synchronisés
 

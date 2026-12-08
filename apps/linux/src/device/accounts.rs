@@ -57,6 +57,9 @@ pub enum AccountEvent {
     Settings { key: String, sent: Vec<Sent>, fetched: Option<Result<Vec<SyncedSettings>, AccountError>>, connect: Option<(String, Profile)> },
     /// La lecture d'avant une session tarde : la session part avec les réglages locaux.
     ConnectNow { host: String, profile: Profile },
+    /// Un ordinateur d'un compte que la découverte ne trouve pas : joint à une adresse connue (`Some`), ou plus de
+    /// réponse à celle-ci (`None`) ([`reach`], `Store::reached_account_host`).
+    Reached { host: String, at: Option<(String, u16)> },
 }
 
 /// Un envoi de réglages fait : les valeurs envoyées, et ce que le relais garde désormais.
@@ -545,6 +548,9 @@ struct Entry {
     params: AccessParams,
     access: Arc<StationAccess>,
     route: Option<RelayRoute>,
+    /// L'ordinateur du compte (ses `admin_lan`) et sa dernière adresse sur le réseau ([`reach`]).
+    computer: AccountComputer,
+    lan: String,
 }
 
 static REGISTRY: Mutex<Option<HashMap<String, Entry>>> = Mutex::new(None);
@@ -590,7 +596,7 @@ pub fn sync(app: &mut App) {
             Some(e) if e.params == params => e.access.clone(),
             _ => StationAccess::new(params.clone()),
         };
-        fresh.insert(link.id.clone(), Entry { params, access, route: c.route() });
+        fresh.insert(link.id.clone(), Entry { params, access, route: c.route(), computer: c.clone(), lan: link.lan.clone() });
     }
     *registry = Some(fresh);
     drop(registry);
@@ -603,8 +609,34 @@ pub fn sync(app: &mut App) {
 pub fn locate(app: &mut App) {
     let found: Vec<(String, u16, Option<String>)> = app.found.iter().map(|f| (f.address.clone(), f.port, f.fingerprint.clone())).collect();
     if app.store.locate_account_hosts(&found) {
+        remember_lan(app);
         app.store.save();
     }
+}
+
+/// Les adresses gardées, recopiées dans le registre ([`reach`] les lit hors de la boucle).
+fn remember_lan(app: &App) {
+    if let Some(r) = REGISTRY.lock().unwrap().as_mut() {
+        for a in &app.store.account_hosts {
+            if let Some(e) = r.get_mut(&a.id) {
+                e.lan.clone_from(&a.lan);
+            }
+        }
+    }
+}
+
+/// Un ordinateur d'un compte que la découverte ne trouve pas, ou ne résout pas (docs/comptes.md, « Sur le réseau ou
+/// « Hors de chez vous » ») : ses adresses locales connues (la dernière où il a répondu, gardée sur l'appareil, puis
+/// `admin_lan` du relais) essayées avec l'empreinte d'Admin épinglée, 1,5 s au plus ; la première qui répond.
+/// Bloquant : la sonde demande en même temps la présence chez le relais (`jobs::poll`).
+pub fn reach(host: &Host) -> Option<(String, u16)> {
+    let (computer, lan) = {
+        let registry = REGISTRY.lock().unwrap();
+        let e = registry.as_ref()?.get(&host.id)?;
+        (e.computer.clone(), e.lan.clone())
+    };
+    let remembered = (!lan.is_empty()).then_some(lan);
+    account::lan::reach_computer(&computer, host.fingerprint.as_deref(), remembered.as_deref()).map(|a| (a.host, a.port))
 }
 
 /// Les paramètres de session d'un ordinateur d'un compte, et sa route par le relais ; `None` : un ordinateur appairé.
@@ -762,6 +794,13 @@ pub fn handle(e: AccountEvent, app: &mut App, actions: &mut Vec<crate::app::Acti
         }
         AccountEvent::ConnectNow { host, profile } => {
             connect_now(app, host, profile, actions);
+            false
+        }
+        AccountEvent::Reached { host, at } => {
+            if app.store.reached_account_host(&host, at) {
+                remember_lan(app);
+                actions.push(crate::app::Action::Save);
+            }
             false
         }
     }

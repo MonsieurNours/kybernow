@@ -1494,6 +1494,20 @@ mod tests {
         assert_eq!(app.store.host(&id).map(|h| (h.address.as_str(), h.port)), Some(("192.168.1.20", 47990)));
         assert!(app.store.locate_account_hosts(&[]));
         assert_eq!(app.store.host(&id).map(|h| h.address.as_str()), Some(""));
+        // L'adresse où il a répondu est gardée (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » »), au JSON.
+        assert_eq!(app.store.account_hosts[0].lan, "https://192.168.1.20:47990");
+        assert!(serde_json::to_string(&app.store.account_hosts[0]).unwrap().contains(r#""lan":"https://192.168.1.20:47990""#));
+        // Joint à une adresse connue sans la découverte : elle devient la sienne, et la découverte ne la lui retire pas.
+        assert!(app.store.reached_account_host(&id, Some(("192.168.1.42".into(), 9443))));
+        assert_eq!(app.store.host(&id).map(|h| (h.address.as_str(), h.port)), Some(("192.168.1.42", 9443)));
+        assert_eq!(app.store.account_hosts[0].lan, "https://192.168.1.42:9443");
+        assert!(!app.store.locate_account_hosts(&[]));
+        assert_eq!(app.store.host(&id).map(|h| h.address.as_str()), Some("192.168.1.42"));
+        // Plus de réponse là : il perd l'adresse, la gardée reste (le PC peut être éteint).
+        assert!(app.store.reached_account_host(&id, None));
+        assert_eq!(app.store.host(&id).map(|h| h.address.as_str()), Some(""));
+        assert_eq!(app.store.account_hosts[0].lan, "https://192.168.1.42:9443");
+        assert!(!app.store.reached_account_host(&id, None));
         // L'ordinateur n'est plus sur le compte : il quitte l'accueil.
         let acts = app.account_unknown_computer(&id, "Cet ordinateur n'est plus sur votre compte.".into());
         assert_eq!(acts, vec![Action::Save, Action::AccountsSync]);

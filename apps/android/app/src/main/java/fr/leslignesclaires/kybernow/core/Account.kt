@@ -364,6 +364,24 @@ object Accounts {
     /** La route par le relais d'un ordinateur du compte (`{server, station, admin_fp}`), nulle sans empreinte d'Admin. */
     fun route(computer: AccountComputer): String? = runCatching { Native.accountRoute(computer.json) }.getOrNull()
 
+    /**
+     * Ses adresses locales connues ([remembered], puis `admin_lan`) essayées en même temps avec l'empreinte d'Admin
+     * [pinned], 1,5 s au plus (`account::lan` du cœur) : l'adresse et le port de la première qui répond, nuls sinon.
+     */
+    suspend fun reachOnNetwork(computer: AccountComputer, pinned: String?, remembered: String?): Pair<String, Int>? =
+        withContext(Dispatchers.IO) {
+            Core.accountLanReach(computer.json, pinned, remembered)?.let { text ->
+                runCatching { JSONObject(text) }.getOrNull()?.let { o ->
+                    val host = o.optString("host").takeIf { it.isNotEmpty() }
+                    val port = o.optInt("port")
+                    if (host != null && port > 0) host to port else null
+                }
+            }
+        }
+
+    /** L'adresse à garder d'un ordinateur du compte joint sur le réseau (`https://hôte:port`). */
+    fun lanUrl(host: String, port: Int): String? = Core.accountLanUrl(host, port)
+
     /** Le droit « Regarder » (`view`, `AccountComputer::can_watch` du cœur) ; sans bibliothèque native, d'après les droits lus. */
     fun canWatch(computer: AccountComputer): Boolean = runCatching { Native.accountCanWatch(computer.json) }.getOrElse { computer.can("view") }
 

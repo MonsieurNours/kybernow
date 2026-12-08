@@ -1073,6 +1073,22 @@ mod tests {
         assert!(app.store.host(&id).is_some_and(|h| h.user.is_empty() && h.fingerprint.as_deref() == Some("sha256:AA")));
         assert!(app.store.locate_account_hosts(&[("10.0.0.2".into(), 47990, Some("SHA256:aa".into()))]));
         assert_eq!(app.store.host(&id).map(|h| h.address.as_str()), Some("10.0.0.2"));
+        // L'adresse où il a répondu est gardée (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » »).
+        assert_eq!(app.store.account_hosts[0].lan, "https://10.0.0.2:47990");
+        // La découverte ne le voit plus : par le relais seulement, la gardée reste.
+        assert!(app.store.locate_account_hosts(&[]));
+        assert_eq!(app.store.host(&id).map(|h| h.address.as_str()), Some(""));
+        // Joint à une adresse connue sans la découverte : elle devient la sienne, et la découverte ne la lui retire pas.
+        assert!(app.store.reached_account_host(&id, Some(("10.0.0.7".into(), 9443))));
+        assert_eq!(app.store.host(&id).map(|h| (h.address.as_str(), h.port)), Some(("10.0.0.7", 9443)));
+        assert!(!app.store.locate_account_hosts(&[]));
+        assert_eq!(app.store.account_hosts[0].lan, "https://10.0.0.7:9443");
+        // Plus de réponse là : il perd l'adresse, la gardée reste.
+        assert!(app.store.reached_account_host(&id, None));
+        assert_eq!(app.store.host(&id).map(|h| h.address.as_str()), Some(""));
+        assert_eq!(app.store.account_hosts[0].lan, "https://10.0.0.7:9443");
+        // Une autre écriture de la même empreinte (règle commune) : vu.
+        assert!(app.store.locate_account_hosts(&[("10.0.0.2".into(), 47990, Some("aa".into()))]));
         assert_eq!(app.account_unknown_computer(&id, "x".into()), vec![Action::Save, Action::AccountsSync]);
         assert!(app.store.account_computers.is_empty());
         app.set_account_hosts(&[], HashMap::new());
