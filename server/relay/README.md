@@ -222,12 +222,22 @@ docker compose up -d relay
 
 Avec les comptes allumés, le relais peut proposer « Se connecter avec {votre entreprise} » sur ses pages de connexion, par le fournisseur d'identité de l'entreprise en OpenID Connect : Entra ID (Microsoft 365), Google Workspace, Keycloak, Authentik… ([docs/relais-prive-et-sso.md](../../docs/relais-prive-et-sso.md), 2). Les apps n'ont rien à régler : la connexion passe déjà par le navigateur.
 
-1. Chez le fournisseur, créez une application (« client ») OpenID Connect de type web, avec l'adresse de retour `https://relais.exemple.org/compte/sso/retour` et les droits `openid`, `email`, `profile`. Notez son identifiant, son secret et l'émetteur (Entra ID : `https://login.microsoftonline.com/<locataire>/v2.0` ; Keycloak : `https://<hôte>/realms/<royaume>`).
+1. Chez le fournisseur, créez une application (« client ») OpenID Connect de type web, avec l'adresse de retour `https://relais.exemple.org/compte/sso/retour`, l'adresse de retour après déconnexion `https://relais.exemple.org/compte/connexion` (avec ou sans `?lang=fr` / `?lang=en`, selon ce que le fournisseur accepte) et les droits `openid`, `email`, `profile`. Notez son identifiant, son secret et l'émetteur (Entra ID : `https://login.microsoftonline.com/<locataire>/v2.0` ; Keycloak : `https://<hôte>/realms/<royaume>`).
 2. Le secret, seul sur une ligne, dans `config/sso_secret` (`chmod 644`, lisible par l'utilisateur 65532 de l'image).
 3. Dans `.env` : `SSO_NAME` (le nom du bouton), `SSO_ISSUER`, `SSO_CLIENT_ID`, et au besoin `SSO_DOMAINS` (les domaines acceptés, séparés par des virgules ; vide : tous) et `SSO_ONLY=on` (plus de mot de passe pour ces domaines). Puis `docker compose up -d relay`. Il faut le compose de la 0.12.0 ou plus récent : un compose plus ancien ne passe pas ces réglages au relais (voir « Mettre à jour » ; `https://relais.exemple.org/v1/health` montre alors `"sso":[]`). Plusieurs fournisseurs : des blocs `[[accounts.sso]]` dans `config/relay.toml` (modèle : `relay.toml.example`).
 
-À la première connexion, l'adresse que donne le fournisseur (vérifiée, et d'un domaine accepté ; avec Entra ID, qui ne dit pas l'adresse vérifiée, `SSO_DOMAINS` est obligatoire) se lie au compte de même adresse, ou crée un compte vérifié sans mot de passe ; ensuite, le compte suit la personne chez le fournisseur même si son adresse change. Ni SMTP ni inscription ne sont nécessaires. La double authentification du fournisseur vaut pour le relais. `/v1/health` donne les noms des fournisseurs (`sso`), que les apps montrent en vérifiant le relais. Si le fournisseur ne répond pas, la page le dit et la connexion par mot de passe reste possible (sauf `SSO_ONLY`).
+À la première connexion, l'adresse que donne le fournisseur (vérifiée, et d'un domaine accepté ; avec Entra ID, qui ne dit pas l'adresse vérifiée, `SSO_DOMAINS` est obligatoire) se lie au compte de même adresse, ou crée un compte vérifié sans mot de passe ; ensuite, le compte suit la personne chez le fournisseur même si son adresse change. Ni SMTP ni inscription ne sont nécessaires. La double authentification du fournisseur vaut pour le relais : une session ouverte par lui (et les apps connectées depuis elle) a les droits qui la demandent, sans passkey. Un compte à mot de passe se lie au fournisseur depuis « Compte et sécurité » (« Lier à {fournisseur} »), même d'une autre adresse ; Admin à distance s'y confirme par une connexion refaite chez le fournisseur. « Se déconnecter » passe aussi chez le fournisseur, et une app qui se déconnecte ferme la session du navigateur qui l'avait connectée : la connexion suivante redemande (`prompt=login`). Détails : [docs/relais-prive-et-sso.md](../../docs/relais-prive-et-sso.md), 6. `/v1/health` donne les noms des fournisseurs (`sso`), que les apps montrent en vérifiant le relais. Si le fournisseur ne répond pas, la page le dit et la connexion par mot de passe reste possible (sauf `SSO_ONLY`).
 
+
+### Gérer les comptes du relais
+
+La page `https://relais.exemple.org/gestion`, onglet « Comptes » (avec les appareils approuvés, à côté de l'onglet « Appareils ») : chaque compte avec son nom, son adresse, « SSO » ou non et sa dernière connexion. **Suspendre** ferme ses sessions (navigateurs et apps) et refuse ses connexions, sans rien effacer ; **Reprendre** le rouvre ; **Supprimer…** demande confirmation puis efface le compte comme « Supprimer le compte » de la personne. Entrée par le mot de passe de `config/gestion` ou par un compte de `RELAY_MANAGERS` (qui ne peut pas se suspendre lui-même). En ligne de commande :
+
+```sh
+docker compose exec relay kybernow-relay comptes liste
+docker compose exec relay kybernow-relay comptes suspendre ana@exemple.org     # puis : reprendre ana@exemple.org
+docker compose exec relay kybernow-relay comptes supprimer ana@exemple.org --oui
+```
 
 ## Appareils approuvés (relais privé)
 

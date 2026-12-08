@@ -106,12 +106,31 @@ pub struct Device {
     pub kind: String,
     pub created_at: i64,
     pub seen_at: i64,
+    /// D'où vient l'appareil (migration 13).
+    pub origin: Origin,
 }
 
-const DEVICE_COLS: &str = "id, public_id, account, name, kind, created_at, seen_at";
+/// La session web qui a approuvé un appareil (docs/relais-prive-et-sso.md, 6) : fermée quand l'app
+/// se déconnecte ; ouverte par le SSO, la session de l'appareil vaut double authentification.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Origin {
+    pub web_session: Option<i64>,
+    pub sso: bool,
+}
+
+const DEVICE_COLS: &str = "id, public_id, account, name, kind, created_at, seen_at, web_session, sso";
 
 fn device_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Device> {
-    Ok(Device { id: r.get(0)?, public_id: r.get(1)?, account: r.get(2)?, name: r.get(3)?, kind: r.get(4)?, created_at: r.get(5)?, seen_at: r.get(6)? })
+    Ok(Device {
+        id: r.get(0)?,
+        public_id: r.get(1)?,
+        account: r.get(2)?,
+        name: r.get(3)?,
+        kind: r.get(4)?,
+        created_at: r.get(5)?,
+        seen_at: r.get(6)?,
+        origin: Origin { web_session: r.get(7)?, sso: r.get::<_, i64>(8)? != 0 },
+    })
 }
 
 /// Un code d'appareil : retour vers l'app, ou code de téléviseur.
@@ -126,9 +145,11 @@ pub struct DeviceCode {
     pub expires_at: i64,
     /// Un code de retour : le défi PKCE de l'app (S256, base64url), s'il y en a un.
     pub challenge: Option<String>,
+    /// La session web qui l'a approuvé (migration 13).
+    pub origin: Origin,
 }
 
-const CODE_COLS: &str = "hash, kind, account, device_name, status, expires_at, challenge";
+const CODE_COLS: &str = "hash, kind, account, device_name, status, expires_at, challenge, web_session, sso";
 
 fn code_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<DeviceCode> {
     Ok(DeviceCode {
@@ -139,6 +160,7 @@ fn code_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<DeviceCode> {
         status: r.get(4)?,
         expires_at: r.get(5)?,
         challenge: r.get(6)?,
+        origin: Origin { web_session: r.get(7)?, sso: r.get::<_, i64>(8)? != 0 },
     })
 }
 
@@ -165,6 +187,12 @@ impl Store {
     /// L'appareil d'un jeton porteur (pas révoqué).
     pub fn device_by_token(&self, hash: &[u8]) -> Result<Option<Device>> {
         Ok(self.conn.query_row(&format!("SELECT {DEVICE_COLS} FROM devices WHERE hash = ?1 AND revoked_at IS NULL"), [hash], device_row).optional()?)
+    }
+
+    /// D'où vient l'appareil : la session web qui l'a approuvé.
+    pub fn set_device_origin(&self, id: i64, origin: Origin) -> Result<()> {
+        self.conn.execute("UPDATE devices SET web_session = ?2, sso = ?3 WHERE id = ?1", params![id, origin.web_session, origin.sso as i64])?;
+        Ok(())
     }
 
     pub fn touch_device(&self, id: i64, now: i64) -> Result<()> {
@@ -229,10 +257,15 @@ impl Store {
 
     /// Approuve ou refuse un code de téléviseur encore en attente ; faux sinon.
     pub fn answer_device_code(&self, hash: &[u8], account: i64, approve: bool, now: i64) -> Result<bool> {
+        self.answer_device_code_from(hash, account, approve, now, Origin::default())
+    }
+
+    /// La même, en notant la session web qui répond.
+    pub fn answer_device_code_from(&self, hash: &[u8], account: i64, approve: bool, now: i64, origin: Origin) -> Result<bool> {
         let status = if approve { "approved" } else { "denied" };
         Ok(self.conn.execute(
-            "UPDATE device_codes SET status = ?2, account = ?3 WHERE hash = ?1 AND status = 'pending' AND expires_at > ?4",
-            params![hash, status, account, now],
+            "UPDATE device_codes SET status = ?2, account = ?3, web_session = ?5, sso = ?6 WHERE hash = ?1 AND status = 'pending' AND expires_at > ?4",
+            params![hash, status, account, now, origin.web_session, origin.sso as i64],
         )? == 1)
     }
 
@@ -331,12 +364,18 @@ fn field<'a>(body: &'a Value, key: &str) -> &'a str {
 impl Accounts {
     /// Ouvre une session d'appareil : le jeton porteur et ce que l'app affiche.
     pub fn open_device(&self, account: &Account, name: &str, kind: &str) -> Result<Value> {
+        self.open_device_from(account, name, kind, Origin::default())
+    }
+
+    /// Ouvre une session d'appareil approuvée depuis cette session web.
+    pub fn open_device_from(&self, account: &Account, name: &str, kind: &str, origin: Origin) -> Result<Value> {
         let (token, hash) = new_token();
         let public_id = format!("dev_{}", base32_lower(&random::<10>()));
         let name = clean_device_name(name);
         let now = self.now();
         let db = self.db();
-        db.create_device(&public_id, &hash, account.id, &name, kind, now)?;
+        let id = db.create_device(&public_id, &hash, account.id, &name, kind, now)?;
+        db.set_device_origin(id, origin)?;
         db.audit(Some(account.id), if kind == "tv" { "appareil_connecte_par_code" } else { "appareil_connecte" }, None, now)?;
         drop(db);
         Ok(json!({
@@ -349,7 +388,7 @@ impl Accounts {
 
     /// Le code du retour vers l'app, après « Connecter » (fenêtre du système). `challenge` : le
     /// défi PKCE de l'app (REL-09) ; l'échange du code demandera alors son vérificateur.
-    pub fn return_code(&self, account: &Account, device_name: &str, challenge: Option<&str>) -> Result<String> {
+    pub fn return_code(&self, account: &Account, device_name: &str, challenge: Option<&str>, origin: Origin) -> Result<String> {
         let (code, hash) = new_token();
         let now = self.now();
         let db = self.db();
@@ -357,6 +396,7 @@ impl Accounts {
         if let Some(c) = challenge.filter(|c| challenge_ok(c)) {
             db.conn.execute("UPDATE device_codes SET challenge = ?2 WHERE hash = ?1", rusqlite::params![hash, c])?;
         }
+        db.conn.execute("UPDATE device_codes SET web_session = ?2, sso = ?3 WHERE hash = ?1", rusqlite::params![hash, origin.web_session, origin.sso as i64])?;
         Ok(code)
     }
 
@@ -368,10 +408,10 @@ impl Accounts {
     }
 
     /// Approuve (`true`) ou refuse un code de téléviseur.
-    pub fn answer_tv_code(&self, code: &str, account: i64, approve: bool) -> bool {
+    pub fn answer_tv_code(&self, code: &str, account: i64, approve: bool, origin: Origin) -> bool {
         let now = self.now();
         let db = self.db();
-        let ok = db.answer_device_code(&tv_hash(code), account, approve, now).unwrap_or(false);
+        let ok = db.answer_device_code_from(&tv_hash(code), account, approve, now, origin).unwrap_or(false);
         if ok {
             let _ = db.audit(Some(account), if approve { "appareil_approuve" } else { "appareil_refuse" }, None, now);
         }
@@ -394,10 +434,12 @@ impl Accounts {
             }
             return None;
         }
-        let account = db.account(device.account).ok()??;
-        if !account.verified() {
+        let mut account = db.account(device.account).ok()??;
+        if !account.verified() || account.suspended() {
             return None;
         }
+        // Approuvé depuis une session ouverte par le SSO : vaut double authentification.
+        account.sso_session = device.origin.sso;
         if now - device.seen_at > 300 {
             let _ = db.touch_device(device.id, now);
         }
@@ -425,6 +467,13 @@ impl Accounts {
                 let db = self.db();
                 let _ = db.revoke_device(device.id, account.id);
                 let _ = db.audit(Some(account.id), "appareil_deconnecte", None, self.now());
+                // Déconnexion = KyberNow + SSO (docs/relais-prive-et-sso.md, 6) : la session web qui
+                // avait approuvé cet appareil se ferme aussi, et ce navigateur ne la reprendra pas en silence.
+                if let Some(web) = device.origin.web_session
+                    && db.end_session(web).unwrap_or(false)
+                {
+                    let _ = db.audit(Some(account.id), "session_fermee_par_l_app", None, self.now());
+                }
                 reply(200, json!({ "ok": true }))
             }
             ("/v1/computers", false) => self.api_computers(req),
@@ -491,7 +540,7 @@ impl Accounts {
                 let Some(account) = account else {
                     return error(404, "unknown_code");
                 };
-                match self.open_device(&account, &code.device_name, "tv") {
+                match self.open_device_from(&account, &code.device_name, "tv", code.origin) {
                     Ok(v) => reply(200, v),
                     Err(e) => {
                         tracing::warn!("session d'appareil : {e:#}");
@@ -531,7 +580,7 @@ impl Accounts {
         let Some(account) = account else {
             return error(400, "bad_code");
         };
-        match self.open_device(&account, &found.device_name, "app") {
+        match self.open_device_from(&account, &found.device_name, "app", found.origin) {
             Ok(v) => reply(200, v),
             Err(e) => {
                 tracing::warn!("session d'appareil : {e:#}");

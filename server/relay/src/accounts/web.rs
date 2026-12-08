@@ -26,6 +26,11 @@ pub const CSRF_COOKIE: &str = "__Host-kn_csrf";
 pub const PENDING_COOKIE: &str = "__Host-kn_attente";
 /// Le navigateur de confiance (« Ne plus demander pendant 30 jours »).
 pub const TRUST_COOKIE: &str = "__Host-kn_confiance";
+/// Ce navigateur s'est déconnecté (lui, ou l'app qu'il avait connectée) : la prochaine connexion
+/// n'est pas une reprise silencieuse, le fournisseur d'identité redemande (`prompt=login`).
+pub const RELOGIN_COOKIE: &str = "__Host-kn_reconnexion";
+/// Ce rappel vaut un an au plus (il tombe à la connexion suivante).
+const RELOGIN_SECS: i64 = 365 * 86_400;
 
 const DAY: i64 = 86_400;
 /// Une session de la console.
@@ -220,6 +225,8 @@ struct Cx<'a> {
     cookies: Vec<String>,
     /// Le défi des passkeys de la page (connexion, confirmation), lot 1b.
     challenge: String,
+    /// La prochaine connexion n'est pas une reprise silencieuse (docs/relais-prive-et-sso.md, 6).
+    relogin: bool,
 }
 
 impl<'a> Cx<'a> {
@@ -236,7 +243,8 @@ impl<'a> Cx<'a> {
         let csrf = acc.keys.sign(format!("csrf:{csrf_cookie}").as_bytes());
         let now = acc.now();
         let challenge = passkeys::challenge(&acc.keys, passkeys::GET_PURPOSE, &csrf_cookie, now);
-        Cx { acc, req, lang: req.lang, now, csrf_cookie, csrf, cookies, challenge }
+        let relogin = req.cookie(RELOGIN_COOKIE).is_some();
+        Cx { acc, req, lang: req.lang, now, csrf_cookie, csrf, cookies, challenge, relogin }
     }
 
     fn view(&self) -> View<'_> {
@@ -299,13 +307,34 @@ impl<'a> Cx<'a> {
         }
     }
 
-    /// La session du cookie (valide, compte existant).
+    /// La session du cookie (valide, compte existant et pas suspendu). Ouverte par le SSO, elle
+    /// vaut double authentification ([`Account::sso_session`]).
     fn session(&self) -> Option<(Session, Account)> {
         let token = self.req.cookie(SESSION_COOKIE)?;
         let db = self.acc.db();
         let session = db.session(&token_hash(token), self.now).ok()??;
-        let account = db.account(session.account).ok()??;
+        let mut account = db.account(session.account).ok()??;
+        if account.suspended() {
+            return None;
+        }
+        account.sso_session = session.sso.is_some();
         Some((session, account))
+    }
+
+    /// Le cookie de session est celui d'une session fermée par la déconnexion de l'app qu'elle avait
+    /// connectée : il part, et ce navigateur devra se reconnecter pour de bon.
+    fn forget_ended_session(&mut self) {
+        let Some(token) = self.req.cookie(SESSION_COOKIE) else { return };
+        if self.acc.db().take_ended_session(&token_hash(token)).unwrap_or(false) {
+            self.cookies.push(clear_cookie(SESSION_COOKIE));
+            self.mark_relogin();
+        }
+    }
+
+    /// La prochaine connexion de ce navigateur redemande (formulaire, `prompt=login` chez le fournisseur).
+    fn mark_relogin(&mut self) {
+        self.relogin = true;
+        self.cookies.push(set_cookie(RELOGIN_COOKIE, "1", Some(RELOGIN_SECS)));
     }
 
     /// Une session entière : adresse vérifiée, double authentification faite.
@@ -336,8 +365,8 @@ impl<'a> Cx<'a> {
         Ok(())
     }
 
-    /// Ouvre une session (et ferme celle du cookie, s'il y en a une).
-    fn open_session(&mut self, account: i64, mfa_done: bool) {
+    /// Ouvre une session (et ferme celle du cookie, s'il y en a une) ; son identifiant.
+    fn open_session(&mut self, account: i64, mfa_done: bool) -> Option<i64> {
         let db = self.acc.db();
         if let Some(old) = self.req.cookie(SESSION_COOKIE)
             && let Ok(Some(s)) = db.session(&token_hash(old), self.now)
@@ -347,12 +376,26 @@ impl<'a> Cx<'a> {
         let (token, hash) = new_token();
         let (life, max_age) = if mfa_done { (SESSION_SECS, Some(SESSION_SECS)) } else { (HALF_SESSION_SECS, None) };
         let device = device_name(&self.req.user_agent);
-        if let Err(e) = db.create_session(&hash, account, &device, self.now, self.now + life, mfa_done) {
-            tracing::warn!("session non ouverte : {e:#}");
-            return;
+        let id = match db.create_session(&hash, account, &device, self.now, self.now + life, mfa_done) {
+            Ok(id) => id,
+            Err(e) => {
+                tracing::warn!("session non ouverte : {e:#}");
+                return None;
+            }
+        };
+        if mfa_done {
+            let _ = db.set_signed_in(account, self.now);
         }
         drop(db);
         self.cookies.push(set_cookie(SESSION_COOKIE, &token, max_age));
+        // Une vraie connexion : le rappel « se reconnecter pour de bon » a servi.
+        if mfa_done && self.req.cookie(RELOGIN_COOKIE).is_some() {
+            self.cookies.push(clear_cookie(RELOGIN_COOKIE));
+        }
+        if mfa_done {
+            self.relogin = false;
+        }
+        Some(id)
     }
 
     /// L'adresse en attente de vérification (cookie signé, 24 h).
@@ -474,6 +517,7 @@ impl Accounts {
     /// Sert une page des comptes.
     pub fn handle(&self, req: &Request) -> Reply {
         let mut cx = Cx::new(self, req);
+        cx.forget_ended_session();
         let path = req.path.trim_end_matches('/');
         let post = match req.method {
             Method::Get => false,
@@ -602,15 +646,9 @@ impl Accounts {
             ("/compte/passkeys/retirer", true) => passkeys::remove(cx),
             ("/compte/supprimer", _) => data::delete(cx, post),
             ("/compte/export", true) => data::export(cx),
-            ("/compte/deconnexion", true) => {
-                if let Some((s, a)) = cx.session() {
-                    let _ = self.db().delete_session(s.id, a.id);
-                    cx.audit(Some(a.id), "deconnexion");
-                }
-                cx.cookies.push(clear_cookie(SESSION_COOKIE));
-                let q = cx.q();
-                cx.redirect(format!("/compte/connexion{q}"))
-            }
+            ("/compte/sso/lier", true) => sso_pages::link(cx),
+            ("/compte/sso/delier", true) => sso_pages::unlink(cx),
+            ("/compte/deconnexion", true) => sign_out(cx),
             _ => cx.page(404, crate::pages::not_found(req.lang)),
         }
     }
@@ -664,6 +702,21 @@ fn account_page(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
             register: None,
             orgs: db.orgs_of(account.id).unwrap_or_default().into_iter().map(|(o, _)| (o.public_id, o.name)).collect(),
             now: cx.now,
+            sso: {
+                let linked = db.external_identities(account.id).unwrap_or_default();
+                cx.acc
+                    .sso
+                    .providers
+                    .iter()
+                    .enumerate()
+                    .map(|(index, p)| pages::SsoView {
+                        index,
+                        name: p.cfg.name.clone(),
+                        linked: linked.iter().any(|(issuer, _)| issuer.trim_end_matches('/') == p.cfg.issuer.trim_end_matches('/')),
+                    })
+                    .collect()
+            },
+            sso_session: account.sso_session,
         }
     };
     let view = AccountView { passkeys: passkeys::views(&cx, account.id), register: cx.registration(&account), ..view };
@@ -718,6 +771,11 @@ fn sign_in(mut cx: Cx<'_>) -> Reply {
         cx.set_pending(&account.email, account.id);
         let q = cx.q();
         return cx.redirect(format!("/compte/verifier{q}"));
+    }
+    if account.suspended() {
+        cx.audit(Some(account.id), "connexion_suspendu");
+        let page = cx.sign_in_page(&typed, Some(Notice::Suspended), mail_on, mail_on);
+        return cx.page(403, page);
     }
     let trusted = cx.req.cookie(TRUST_COOKIE).is_some_and(|tok| acc.db().is_trusted(&token_hash(tok), account.id, cx.now).unwrap_or(false));
     let needs_code = totp_active(acc, account.id) && !trusted;
@@ -1214,6 +1272,37 @@ fn totp_off(cx: Cx<'_>, codes: bool) -> Reply {
     account_page(cx, Some(Notice::TotpOff))
 }
 
+/// « Se déconnecter » : la session se ferme ; ouverte par le SSO, la déconnexion passe aussi chez le
+/// fournisseur (`end_session_endpoint`), qui revient à la page de connexion. La connexion suivante de
+/// ce navigateur n'est pas une reprise silencieuse (docs/relais-prive-et-sso.md, 6).
+fn sign_out(mut cx: Cx<'_>) -> Reply {
+    let acc = cx.acc;
+    let mut provider_logout: Option<(String, String)> = None;
+    if let Some((s, a)) = cx.session() {
+        let _ = acc.db().delete_session(s.id, a.id);
+        cx.audit(Some(a.id), "deconnexion");
+        if let Some((_, p)) = s.sso.as_deref().and_then(|issuer| sso_pages::provider_of(&cx, issuer)) {
+            let back = cx.url(&format!("/compte/connexion?lang={}", cx.lang.code()));
+            match p.discovery(&*acc.sso.http) {
+                Ok(d) => provider_logout = p.logout_url(&d, s.id_token.as_deref(), &back).map(|u| (u, p.cfg.name.clone())),
+                Err(e) => tracing::warn!(fournisseur = %p.cfg.name, "SSO : déconnexion chez le fournisseur : {e:#}"),
+            }
+        }
+    }
+    cx.cookies.push(clear_cookie(SESSION_COOKIE));
+    cx.mark_relogin();
+    if let Some((url, name)) = provider_logout {
+        let title = cx.tr("Déconnexion", "Signing out");
+        let help = match cx.lang {
+            Lang::Fr => t(cx.lang, &format!("Vous êtes déconnecté de KyberNow ; {name} vous déconnecte à son tour."), ""),
+            Lang::En => format!("You're signed out of KyberNow; {name} signs you out in turn."),
+        };
+        let page = pages::go_to(&cx.view(), "/compte/deconnexion", &title, &help, &url, &cx.tr("Continuer", "Continue"));
+        return cx.page(200, page);
+    }
+    to_sign_in(cx)
+}
+
 fn close_session(cx: Cx<'_>) -> Reply {
     let acc = cx.acc;
     let Some((current, account)) = cx.full_session() else { return to_sign_in(cx) };
@@ -1222,6 +1311,8 @@ fn close_session(cx: Cx<'_>) -> Reply {
         cx.audit(Some(account.id), "session_fermee");
     }
     if id == current.id {
+        let mut cx = cx;
+        cx.mark_relogin();
         return to_sign_in(cx);
     }
     account_page(cx, Some(Notice::SessionClosed))

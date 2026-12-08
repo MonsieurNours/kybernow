@@ -747,13 +747,13 @@ impl Accounts {
     pub fn org_manager(&self, account: &Account, org: Option<i64>) -> bool {
         let Some(org) = org else { return false };
         let db = self.db();
-        db.org_role(org, account.id).ok().flatten().is_some_and(Role::manages) && db.two_factor(account.id).unwrap_or(false)
+        db.org_role(org, account.id).ok().flatten().is_some_and(Role::manages) && db.has_two_factor(account)
     }
 
     /// Les organisations que ce compte gère : où rattacher un ordinateur.
     pub fn managed_orgs(&self, account: &Account) -> Vec<Org> {
         let db = self.db();
-        if !db.two_factor(account.id).unwrap_or(false) {
+        if !db.has_two_factor(account) {
             return Vec::new();
         }
         db.orgs_of(account.id).unwrap_or_default().into_iter().filter(|(_, r)| r.manages()).map(|(o, _)| o).collect()

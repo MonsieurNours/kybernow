@@ -2,7 +2,7 @@
 
 English · [Français](relais-prive-et-sso.md)
 
-Scoping. Status: **validated by the author on 02/12/2026**; parts 1 and 2 coded on 02/12/2026 (relay: `src/accounts/sso.rs`, `web/sso_pages.rs`, migration 12); part 3: relay, tunnel and Admin coded on 02/12/2026 (`tunnel/src/device.rs`, `src/approval.rs`, `src/gestion.rs`), core and apps to follow; after feedback from a hotel owner who hosts his own relay (shared reception computers, used to Parsec). Interface rules will move to [link-ui.en.md](link-ui.en.md) once validated; accounts stay described in [comptes.en.md](comptes.en.md).
+Scoping. Status: **validated by the author on 02/12/2026**; parts 1 and 2 coded on 02/12/2026 (relay: `src/accounts/sso.rs`, `web/sso_pages.rs`, migration 12); part 3: relay, tunnel and Admin coded on 02/12/2026 (`tunnel/src/device.rs`, `src/approval.rs`, `src/gestion.rs`), core and apps to follow; part 6 (SSO and accounts, feedback of 03/12) decided on 08/12/2026 and coded in the relay on 08/12/2026 (migration 13); after feedback from a hotel owner who hosts his own relay (shared reception computers, used to Parsec). Interface rules will move to [link-ui.en.md](link-ui.en.md) once validated; accounts stay described in [comptes.en.md](comptes.en.md).
 
 ## The author's decisions (02/12/2026)
 
@@ -51,7 +51,7 @@ only = false                                 # true: no more password for these 
   `.env`: `SSO_NAME`, `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_DOMAINS`, `SSO_ONLY`; the secret in `config/sso_secret` (not a compose secret: a relay updated without that file would no longer start). Return address to declare at the provider: `https://<relay>/compte/sso/retour`.
 - **Exchange**: authorization code with PKCE (S256), `state` and `nonce`; discovery through `/.well-known/openid-configuration` and keys through its `jwks_uri` (kept for an hour, read again for an unknown key); ID token checked (RS256 or ES256 signature with ring, already in the relay for passkeys; `iss`, `aud`, `exp`, `nonce`). The relay made no HTTPS call until now: a small client (hyper, tokio-rustls, webpki-roots authorities), limited to the configured provider, 10 s at most.
 - **The account**: one external identity (`iss`, `sub`) per account, new table (migration 12). First sign-in: the token's address must be verified (`email_verified`; Entra ID, which doesn't state it, only with `domains` set: without them, the administrator of another directory could give themselves any address) and within `domains`; an account with the same address is linked, otherwise a verified account is created, without a password (“Forgot your password?” gives it one, unless `only`). Neither SMTP nor sign-up needed.
-- **Two-factor authentication**: the provider's counts; the session opens in full, as with a passkey.
+- **Two-factor authentication**: the provider's counts; the session opens in full, as with a passkey. Since 08/12, it is the **session** that counts as two-factor authentication, not the account (section 6).
 - **Switching accounts** (section 4): the app asks the provider for `prompt=select_account`, so as not to silently resume the previous person.
 - **Out of scope**: automatic membership of organisations (provider groups), SAML, third-party sign-in on share.kybernow.app.
 
@@ -89,6 +89,50 @@ Feedback from the same hotelier (02/12/2026): signing out at night and back in t
 - “Another relay…” stays within reach as before, and the relay choice offers share.kybernow.app: a successful sign-in elsewhere replaces the remembered relay (on share.kybernow.app, the button goes back to “Connect an account”).
 - With the relay's SSO and a session still open at the provider, the relay's page comes down to one button: “Sign in with {provider}”.
 - Relay: a `docker-compose.yml` older than the image doesn't pass it the SSO_*, RELAY_APPROVAL and RELAY_MANAGERS settings from `.env` (the nightly update takes the image, never the compose file). The compose file carries its revision (`KN_RELAY_COMPOSE`); when it's older than the image's, the relay's log says so at startup.
+
+## 6. SSO and accounts (feedback of 03/12, decided on 08/12/2026)
+
+Feedback from a manager who hosts his relay with an Authentik SSO: an administrator signed in through the provider had to create a useless passkey; “Sign out” in the app then “Sign in to relay…” picked up the previous account without asking anything; a password account couldn't link to a provider identity with another address; the manager had no list of accounts. Coded in the relay on 08/12/2026 (migration 13); **never tried with a real provider** (tests with a fake provider, `web/tests/sso_comptes.rs`).
+
+### An SSO session counts as two-factor authentication
+
+- Two-factor authentication (Owner and Administrator rights of a family or team, the Administer right, moving a computer, the console's “Getting started”) is read on **the session**, no longer only on the account: a browser session opened by SSO counts, as does a device session (an app) approved from such a session. A session opened with a password stays as before: it needs a TOTP or a passkey.
+- Outside any session (the creator of an access link, the sweep of synced settings): an account linked to a provider counts, since it signs in with it.
+- “Account and security”: “Account protected” in an SSO session; the console no longer asks for a passkey.
+- **Remote Admin** (a confirmation at each opening): for an account linked to a provider, “Confirm with {provider}” next to “Confirm with a passkey” (the passkey stays possible). The browser goes to the provider with `prompt=login` and `max_age=300`; on return, `auth_time` must date from the start (2 minutes of slack) and the identity be the one linked to the account; the session records the confirmation, worth **one** opening within 5 minutes: “Sign-in confirmed with {provider}.”, then “Open Admin”. A provider that doesn't ask again: “The provider didn't ask you to sign in again: start again, or confirm with a passkey.”; another identity: “This isn't the {provider} identity linked to your account.”
+
+### Sign-out = KyberNow + SSO
+
+- **The app signs out** (“Sign out”, “Switch account”: the core already calls `POST /v1/devices/revoke`, nothing new in the apps): the relay also closes the web session that had approved this device (system window or a TV's code; recorded on the device at approval). Its hash stays until it expires: when this browser comes back with that cookie, it is forgotten and the sign-in page shows (form, “Sign in with {provider}”), never a silent pick-up. That was the “Sign in to relay.xxx:9443” bug.
+- **This browser signs in for real**: a reminder (cookie `__Host-kn_reconnexion`, one year at most) is set at every sign-out, from the app or the pages; with it, “Sign in with {provider}” sends `prompt=login` (with `select_account` for “Switch account”). It goes away at the next successful sign-in.
+- **“Sign out” on the relay's pages**: the session closes; opened by SSO, the browser then goes to the provider (`end_session_endpoint` from its discovery, `id_token_hint`, `client_id`, `post_logout_redirect_uri` = `https://<relay>/compte/connexion?lang=…`), which brings it back to the sign-in page; “You're signed out of KyberNow; {provider} signs you out in turn.” A provider without `end_session_endpoint`: the sign-in page directly. The post-logout redirect address **must be declared at the provider** (Authentik: in the OAuth2/OpenID provider, with the redirect address `…/compte/sso/retour`).
+
+### “Link to {provider}”
+
+- “Account and security”, Security section: one row per relay provider. Not linked: “Not linked. Link your {provider} identity to sign in with it, even if its address is a different one.” and “Link to {provider}”; linked: “Linked: you can sign in with {provider}.” and “Unlink”.
+- **Link**: the browser goes to the provider (`prompt=login select_account`); on return, the identity (`iss`, `sub`) is linked to the signed-in account, whatever its address (“Your account is linked to {provider}: you can sign in with it.”). An identity already linked to another account is refused: “This {provider} identity is already linked to another account.” Linking by same address at first sign-in (section 2) stays.
+- **Unlink**, only if a way to sign in remains (a usable password, a passkey, or another linked provider): “Your account is no longer linked to {provider}.”; otherwise: “First add a password or a passkey: without {provider}, you couldn't sign in any more.”
+
+### The relay's accounts, for its manager
+
+- **`/gestion`, “Accounts” tab**, with the “Devices” tab when the relay has approved devices (otherwise `/gestion` leads straight to accounts; the page exists as soon as the relay has accounts). Same entry as devices: the manager's password (`config/gestion`) or an account from `managers`.
+- The list: name, address, “SSO” or “Password or passkey”, “Signed in {duration} ago” / “Signed in on {date}” / “Never signed in”, “Suspended”.
+- **Suspend** (reversible): web and device sessions closed, sign-in refused (password, passkey, SSO) with “This account is suspended by this relay's manager. Ask them to turn it back on.”; computers, rights and data kept. **Turn back on** reopens it.
+- **Delete…**: a confirmation page (“Delete this account?”, what goes, “Delete for good”, “Cancel”), then the same effects as the person's own “Delete account”: everything is erased, its computers are detached and told, the “Account deleted” email goes out (if the relay sends emails).
+- An account from `managers` can't suspend or delete itself here: “You can't suspend or delete your own account here.”
+- **On the command line**, like `appareils`: `kybernow-relay comptes liste`, `suspendre <address>`, `reprendre <address>`, `supprimer <address> --oui`. From the command line, a deleted account's computers learn it at their next connection, and no email goes out.
+- Last sign-in: recorded at each successful sign-in; for accounts from before migration 13, taken from the log.
+
+### Texts
+
+The French and English texts are in the table of the French version ([relais-prive-et-sso.md](relais-prive-et-sso.md), section 6, “Textes”).
+
+### How (relay)
+
+- Migration 13: `sessions.sso` (issuer), `sessions.id_token`, `sessions.sso_confirmed_at`; `devices.web_session`, `devices.sso` and the same on `device_codes`; table `ended_sessions` (hash, expiry); `accounts.suspended_at`, `accounts.signed_in_at` (taken from the log).
+- Two-factor authentication: `Account::sso_session` (set by the browser's or device's session), read by `Store::has_two_factor`; `Store::account_at_rest` outside a session.
+- SSO: `sso::Ask` (`prompt`, `max_age`), `Identity::auth_time`, `Provider::logout_url`; the exchange carries its reason (`connexion`, `confirmer`, `lier`) in its signed cookie.
+- Tests: `web/tests/sso_comptes.rs` (fake provider, fake browsers); never with Authentik, Entra ID, Keycloak or Google for real.
 
 ## Proposed order
 

@@ -120,6 +120,8 @@ Decided on 25/11/2026.
 **Sessions**:
 - The access token a device shows a Station lasts **2 minutes** (instead of 5); the apps renew it on their own. A Station still accepts up to 5 minutes (older relay).
 - A **device session** (an app signed in to the account) **expires after 90 days unused**: the app says “This account was signed out of this device: sign in again.”, as after signing out from the account's page.
+- **An app signing out** (08/12/2026, [relais-prive-et-sso.en.md](relais-prive-et-sso.en.md), 6): the browser session that had approved it closes too, and that browser doesn't silently pick up the account at the next sign-in (form; with SSO, `prompt=login`). A browser session opened by SSO counts as two-factor authentication, as do the device sessions approved from it.
+- **Suspended accounts** by the relay's manager (`/gestion`, “Accounts” tab, or `kybernow-relay comptes`): sessions closed, sign-in refused (“This account is suspended by this relay's manager. Ask them to turn it back on.”), computers and rights kept.
 - “Account and security”, list of devices: “Used {duration} ago”; help “A device unused for 90 days is signed out.” (« Utilisé il y a {durée} » ; « Un appareil qui ne sert pas pendant 90 jours est déconnecté. »).
 
 ### Synced settings and moving a computer
@@ -171,7 +173,7 @@ Decided with the author on 11/25/2026; **reverses a scoping decision** (“Not t
   - a line in Admin's feed and, for a family's or team's computer, in its log;
   - an email to the owners (and to a family's or team's administrators), when the relay sends emails: “{name} opened {computer}'s Admin on {date}, through KyberNow Share.” (no place: the relay doesn't locate addresses; the email's reason says “owner” or “you manage the family or team”);
   - the Admin session opened through the relay **closes after 30 minutes of inactivity** (and 8 hours at most).
-- **Passkey required** remotely: each opening must be confirmed with a passkey, even when already signed in. An account without a passkey sees “Add a passkey to your account first: it protects opening Admin remotely.” On the network, the rule stays today's (two-factor authentication done).
+- **Passkey required** remotely: each opening must be confirmed with a passkey, even when already signed in. An account without a passkey sees “Add a passkey to your account first: it protects opening Admin remotely.” On the network, the rule stays today's (two-factor authentication done). Since 08/12/2026, an account linked to the relay's SSO can confirm instead by signing in again at its provider, “Confirm with {provider}” (one opening per confirmation; [relais-prive-et-sso.en.md](relais-prive-et-sso.en.md), 6).
 - **Remote Admin key** (0.11.8, end to end; relais.en.md, “Remote Admin key”): after the account's passkey, the computer asks for **its own key**, a passkey added on site with it; without it, Admin doesn't open from afar. It is added in Admin opened on the network (Away from home › Remote Admin, “Add a key”): a QR code to scan with the phone that will keep it, or a link to open on this device; it works once, for 10 minutes. Ten keys at most, each named after the device that added it, removable from anywhere. This is what stops the relay (or whoever controls it) from opening Admin in the host's place.
 - **All of Admin** remotely: the same pages and settings as on the network, including Admin's password, the ports, the certificate, the attached account and uninstalling. One common-sense exception: “Remote Admin” can't be turned on remotely.
 

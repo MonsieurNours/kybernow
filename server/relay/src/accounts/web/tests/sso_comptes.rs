@@ -1,0 +1,348 @@
+//! SSO et comptes (docs/relais-prive-et-sso.md, 6), avec un faux fournisseur : une session SSO vaut
+//! double authentification, déconnexion = KyberNow + SSO, « Lier à {fournisseur} », comptes suspendus
+//! et supprimés par le gestionnaire du relais.
+
+use kybernow_tunnel::access::{Right, Rights, Use, Verifier};
+use serde_json::{Value, json};
+
+use super::lot2::{api, attach, linked, station};
+use super::sso::{claims, depart, param, world_sso};
+use super::*;
+use crate::accounts::sso::tests::FakeIdp;
+
+/// Le retour du fournisseur après `depart` : la réponse du relais.
+fn retour(b: &mut Browser, url: &str) -> Reply {
+    b.get(&format!("/compte/sso/retour?state={}&code=bon", param(url, "state")))
+}
+
+/// Connexion par le fournisseur (`sub`, adresse) dans ce navigateur.
+fn sso_sign_in(w: &World, idp: &FakeIdp, b: &mut Browser, sub: &str, email: &str) {
+    let mut c = claims(sub, email);
+    c["auth_time"] = json!(w.now());
+    *idp.claims.lock().unwrap() = c;
+    let url = depart(b, idp, "/compte/sso/0?lang=fr");
+    let r = retour(b, &url);
+    assert_eq!(r.status, 303, "{:?}", r.html);
+}
+
+/// L'adresse vers laquelle mène une page « Vers {fournisseur} » (rafraîchissement).
+fn refresh_target(r: &Reply) -> String {
+    between(html(r), "content=\"0;url=", "\"").replace("&amp;", "&")
+}
+
+/// Connecte une app depuis ce navigateur (fenêtre du système) : son jeton porteur.
+fn connect_app(w: &World, b: &mut Browser) -> String {
+    let q = "?lang=fr&appareil=Mac";
+    let r = b.get(&format!("/compte/connexion{q}&retour=kybernow://compte&etat=e1"));
+    assert_eq!(location(&r), format!("/compte/connecter-appareil{q}&etat=e1"));
+    let r = b.post(&format!("/compte/connecter-appareil{q}"), &[("action", "connecter"), ("etat", "e1")]);
+    let code = between(html(&r), "kybernow://compte?code=", "&").to_string();
+    let r = api(w, true, "/v1/devices/token", None, json!({ "code": code }));
+    assert_eq!(r.status, 200, "{:?}", r.body);
+    r.body["token"].as_str().unwrap().to_string()
+}
+
+fn rights_of(w: &World, token: &str, st: &str) -> Vec<String> {
+    let r = api(w, false, "/v1/computers", Some(token), Value::Null);
+    assert_eq!(r.status, 200);
+    let list = r.body["computers"].as_array().unwrap().clone();
+    let c = list.iter().find(|c| c["station"] == st).unwrap_or_else(|| panic!("{st} absent : {list:?}"));
+    c["rights"].as_array().unwrap().iter().map(|r| r.as_str().unwrap().to_string()).collect()
+}
+
+/// Une session ouverte par le SSO vaut double authentification ; une session par mot de passe, non.
+/// Les appareils approuvés depuis une session SSO aussi.
+#[test]
+fn une_session_sso_vaut_double_authentification() {
+    let (w, idp) = world_sso(&[], false, Value::Null);
+    let link = linked(&w);
+    let st = station(61);
+    link.online.lock().unwrap().insert(st.clone());
+    // Ana rattache l'ordinateur et donne le droit Administrer à Léa, qui se connecte par le fournisseur.
+    let ana_id = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+    let mut ana = w.browser_at("192.0.2.20");
+    ana.sign_in("ana@exemple.org", PASSWORD);
+    attach(&w, &mut ana, &st);
+    let mut lea = w.browser();
+    sso_sign_in(&w, &idp, &mut lea, "s-lea", "lea@exemple.fr");
+    let lea_id = w.acc.db().account_by_email("lea@exemple.fr").unwrap().unwrap().id;
+    w.acc.db().grant_person(&st, lea_id, &Rights::new([Right::Session, Right::Admin]), None, ana_id, w.now()).unwrap();
+    // Admin s'ouvre (sans passkey ni TOTP) ; la console ne demande rien de plus.
+    let url = format!("/compte/ouvrir-admin?station={st}&nonce=abcdefghijklmnopqrstuvwxyz&retour=https%3A%2F%2F192.168.1.20%3A8443&lang=fr");
+    let page = lea.get(&url);
+    assert_eq!(page.status, 200, "{:?}", page.html);
+    let account = html(&lea.get("/compte?lang=fr")).to_string();
+    assert!(account.contains("Compte protégé"), "la session SSO protège le compte");
+    // L'app approuvée depuis cette session : le droit Administrer aussi.
+    let token = connect_app(&w, &mut lea);
+    assert!(rights_of(&w, &token, &st).contains(&"admin".to_string()));
+    // Avec un mot de passe, la même personne n'a pas la double authentification.
+    let hash = w.acc.hasher.hash(PASSWORD);
+    w.acc.db().set_password(lea_id, &hash).unwrap();
+    let mut lea_pw = w.browser_at("192.0.2.30");
+    lea_pw.sign_in("lea@exemple.fr", PASSWORD);
+    let r = lea_pw.get(&url);
+    assert_eq!(r.status, 403);
+    assert!(html(&r).contains("double authentification"));
+    let token = connect_app(&w, &mut lea_pw);
+    assert!(!rights_of(&w, &token, &st).contains(&"admin".to_string()));
+    assert!(html(&lea_pw.get("/compte?lang=fr")).contains("À faire"));
+}
+
+/// L'app se déconnecte : la session web qui l'avait approuvée se ferme, et la connexion suivante de
+/// ce navigateur n'est pas une reprise silencieuse (formulaire, `prompt=login`).
+#[test]
+fn la_deconnexion_de_l_app_ferme_la_session_web() {
+    let (w, idp) = world_sso(&[], false, Value::Null);
+    let mut b = w.browser();
+    sso_sign_in(&w, &idp, &mut b, "s-lea", "lea@exemple.fr");
+    let token = connect_app(&w, &mut b);
+    // Avant : « Se connecter à relais » de l'app reprenait le compte.
+    assert_eq!(b.get("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow://compte&etat=e2").status, 303);
+    assert_eq!(api(&w, true, "/v1/devices/revoke", Some(&token), Value::Null).status, 200);
+    assert_eq!(api(&w, false, "/v1/computers", Some(&token), Value::Null).status, 401);
+    // Le navigateur n'a plus de session : le formulaire, avec « Se connecter avec Hôtel ».
+    let r = b.get("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow://compte&etat=e3");
+    assert_eq!(r.status, 200);
+    assert!(html(&r).contains("Se connecter avec Hôtel"));
+    assert!(!b.jar.contains_key(SESSION_COOKIE) && b.jar.contains_key(RELOGIN_COOKIE));
+    // Le fournisseur redemande la connexion…
+    let url = depart(&mut b, &idp, "/compte/sso/0?lang=fr");
+    assert_eq!(param(&url, "prompt"), "login");
+    retour(&mut b, &url);
+    // … une fois : la connexion faite, le rappel tombe.
+    assert!(!b.jar.contains_key(RELOGIN_COOKIE));
+    let url = depart(&mut w.browser(), &idp, "/compte/sso/0?lang=fr");
+    assert!(param(&url, "prompt").is_empty());
+    // Une session ouverte depuis, sans lien avec l'app déconnectée, reste ouverte.
+    assert!(html(&b.get("/compte?lang=fr")).contains("lea@exemple.fr"));
+    let lea = w.acc.db().account_by_email("lea@exemple.fr").unwrap().unwrap().id;
+    let kinds: Vec<String> = w.acc.db().audit_of(lea).unwrap().into_iter().map(|(k, _)| k).collect();
+    assert!(kinds.iter().any(|k| k == "session_fermee_par_l_app"));
+}
+
+/// « Se déconnecter » : la session se ferme ; ouverte par le SSO, la déconnexion passe aussi chez le
+/// fournisseur (`end_session_endpoint`, `id_token_hint`, retour vers la page de connexion).
+#[test]
+fn se_deconnecter_passe_chez_le_fournisseur() {
+    let (w, idp) = world_sso(&[], false, Value::Null);
+    let mut b = w.browser();
+    sso_sign_in(&w, &idp, &mut b, "s-lea", "lea@exemple.fr");
+    let r = b.post("/compte/deconnexion?lang=fr", &[]);
+    assert_eq!(r.status, 200);
+    let target = refresh_target(&r);
+    assert!(target.starts_with("https://idp.exemple.fr/deconnexion?id_token_hint=ey"), "{target}");
+    assert_eq!(param(&target, "post_logout_redirect_uri"), "https://share.test/compte/connexion?lang=fr");
+    assert_eq!(param(&target, "client_id"), "kybernow");
+    assert!(b.get("/compte?lang=fr").location.is_some(), "plus de session");
+    assert_eq!(param(&depart(&mut b, &idp, "/compte/sso/0?lang=fr"), "prompt"), "login");
+    // Par mot de passe : la page de connexion du relais, directement.
+    w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+    let mut ana = w.browser_at("192.0.2.20");
+    ana.sign_in("ana@exemple.org", PASSWORD);
+    assert_eq!(location(&ana.post("/compte/deconnexion?lang=fr", &[])), "/compte/connexion?lang=fr");
+}
+
+/// Admin à distance, pour un compte lié à un SSO : une connexion refaite chez le fournisseur
+/// (`prompt=login`, `max_age`, `auth_time` vérifié) vaut la passkey, pour une ouverture.
+#[test]
+fn admin_a_distance_confirme_par_le_fournisseur() {
+    let (w, idp) = world_sso(&[], false, Value::Null);
+    let link = linked(&w);
+    let st = station(62);
+    link.online.lock().unwrap().insert(st.clone());
+    link.admin.lock().unwrap().insert(st.clone(), (vec!["https://192.168.1.20:8443".into()], true));
+    let mut lea = w.browser();
+    sso_sign_in(&w, &idp, &mut lea, "s-lea", "lea@exemple.fr");
+    attach(&w, &mut lea, &st);
+    let nonce = "abcdefghijklmnopqrstuvwxyz";
+    let remote = format!("https://{st}.share.test");
+    let remote_url = format!("/compte/ouvrir-admin?station={st}&nonce={nonce}&retour={}&lang=fr", remote.replace(':', "%3A").replace('/', "%2F"));
+    let page = html(&lea.get(&remote_url)).to_string();
+    assert!(page.contains("Confirmer avec Hôtel") && !page.contains("Ajoutez d"), "{page}");
+    let form = [("station", st.as_str()), ("nonce", nonce), ("retour", remote.as_str()), ("action", "ouvrir")];
+    assert_eq!(lea.post("/compte/ouvrir-admin?lang=fr", &form).status, 403, "sans confirmation");
+    // « Confirmer avec Hôtel » : vers le fournisseur, qui redemande la connexion.
+    let confirm = |lea: &mut Browser, auth_time: i64| {
+        let r = lea.post("/compte/ouvrir-admin?lang=fr", &[("station", &st), ("nonce", nonce), ("retour", &remote), ("action", "sso")]);
+        let url = refresh_target(&r);
+        assert!(url.starts_with("https://idp.exemple.fr/autoriser?"), "{url}");
+        assert_eq!((param(&url, "prompt").as_str(), param(&url, "max_age").as_str()), ("login", "300"));
+        *idp.nonce.lock().unwrap() = param(&url, "nonce");
+        let mut c = claims("s-lea", "lea@exemple.fr");
+        c["auth_time"] = json!(auth_time);
+        *idp.claims.lock().unwrap() = c;
+        retour(lea, &url)
+    };
+    // Une connexion ancienne chez le fournisseur : refusée.
+    let r = confirm(&mut lea, w.now() - 3600);
+    assert_eq!(r.status, 400);
+    assert!(html(&r).contains("pas redemandé la connexion"));
+    assert_eq!(lea.post("/compte/ouvrir-admin?lang=fr", &form).status, 403);
+    // Refaite à l'instant : retour vers l'ouverture, « Ouvrir Admin » suffit, une fois.
+    let r = confirm(&mut lea, w.now());
+    let back = location(&r).to_string();
+    assert!(back.starts_with("/compte/ouvrir-admin?lang=fr&station="), "{back}");
+    assert!(html(&lea.get(&back)).contains("Connexion confirmée avec Hôtel"));
+    let r = lea.post("/compte/ouvrir-admin?lang=fr", &form);
+    let target = refresh_target(&r);
+    assert!(target.starts_with(&format!("{remote}/api/login/kybernow?token=")), "{target}");
+    let token = Verifier::new("share.test", &st, &w.acc.stations.keys.key_set().keys).verify(target.split("token=").nth(1).unwrap(), w.now() as u64, Use::Once).unwrap();
+    assert_eq!(token.via.as_deref(), Some("relay"));
+    assert_eq!(lea.post("/compte/ouvrir-admin?lang=fr", &form).status, 403, "une confirmation, une ouverture");
+    // Une autre identité du fournisseur ne confirme pas pour Léa.
+    let r = lea.post("/compte/ouvrir-admin?lang=fr", &[("station", &st), ("nonce", nonce), ("retour", &remote), ("action", "sso")]);
+    let url = refresh_target(&r);
+    *idp.nonce.lock().unwrap() = param(&url, "nonce");
+    let mut c = claims("s-autre", "autre@exemple.fr");
+    c["auth_time"] = json!(w.now());
+    *idp.claims.lock().unwrap() = c;
+    assert!(html(&retour(&mut lea, &url)).contains("Ce n'est pas l'identité Hôtel") || html(&retour(&mut lea, &url)).contains("pas l&#39;identité"));
+}
+
+/// « Lier à {fournisseur} » depuis un compte à mot de passe, même d'une autre adresse ; jamais
+/// l'identité d'un autre compte ; « Délier » seulement s'il reste un moyen de se connecter.
+#[test]
+fn lier_et_delier_le_fournisseur() {
+    let (w, idp) = world_sso(&[], false, Value::Null);
+    let ana_id = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+    let mut ana = w.browser();
+    ana.sign_in("ana@exemple.org", PASSWORD);
+    let page = html(&ana.get("/compte?lang=fr")).to_string();
+    assert!(page.contains("Lier à Hôtel") && page.contains("/compte/sso/lier"), "{page}");
+    let link = |b: &mut Browser, sub: &str, email: &str| {
+        let r = b.post("/compte/sso/lier?lang=fr", &[("p", "0")]);
+        let url = refresh_target(&r);
+        assert!(param(&url, "prompt").contains("login"), "{url}");
+        *idp.nonce.lock().unwrap() = param(&url, "nonce");
+        *idp.claims.lock().unwrap() = claims(sub, email);
+        retour(b, &url)
+    };
+    let r = link(&mut ana, "s-ana-pro", "a.martin@entreprise.fr");
+    assert!(html(&r).contains("Votre compte est lié à Hôtel"), "{:?}", r.html);
+    assert_eq!(w.acc.db().external_account("https://idp.exemple.fr", "s-ana-pro").unwrap().unwrap().id, ana_id);
+    assert!(html(&ana.get("/compte?lang=fr")).contains("Délier"));
+    // Cette identité ouvre maintenant le compte d'Ana, d'une autre adresse.
+    let mut other = w.browser_at("192.0.2.40");
+    sso_sign_in(&w, &idp, &mut other, "s-ana-pro", "a.martin@entreprise.fr");
+    assert!(html(&other.get("/compte?lang=fr")).contains("ana@exemple.org"));
+    assert!(w.acc.db().account_by_email("a.martin@entreprise.fr").unwrap().is_none());
+    // Bob ne la prend pas.
+    w.acc.add_verified("bob@exemple.org", "Bob", PASSWORD).unwrap();
+    let mut bob = w.browser_at("192.0.2.50");
+    bob.sign_in("bob@exemple.org", PASSWORD);
+    let r = link(&mut bob, "s-ana-pro", "a.martin@entreprise.fr");
+    assert!(html(&r).contains("déjà liée à un autre compte"));
+    assert_eq!(w.acc.db().external_account("https://idp.exemple.fr", "s-ana-pro").unwrap().unwrap().id, ana_id);
+    // Délier : Ana a un mot de passe, c'est fait.
+    let r = ana.post("/compte/sso/delier?lang=fr", &[("p", "0")]);
+    assert!(html(&r).contains("n'est plus lié à Hôtel") || html(&r).contains("n&#39;est plus lié"), "{:?}", r.html);
+    assert!(w.acc.db().external_account("https://idp.exemple.fr", "s-ana-pro").unwrap().is_none());
+    // Léa, créée par le fournisseur, sans mot de passe ni passkey : délier lui fermerait la porte.
+    let mut lea = w.browser_at("192.0.2.60");
+    sso_sign_in(&w, &idp, &mut lea, "s-lea", "lea@exemple.fr");
+    let r = lea.post("/compte/sso/delier?lang=fr", &[("p", "0")]);
+    assert!(html(&r).contains("Ajoutez d"), "{:?}", r.html);
+    assert!(w.acc.db().external_account("https://idp.exemple.fr", "s-lea").unwrap().is_some());
+}
+
+/// Le gestionnaire du relais : l'onglet « Comptes » de `/gestion` (mot de passe du gestionnaire),
+/// suspendre (sessions fermées, connexion refusée, ordinateurs gardés), reprendre, supprimer.
+#[test]
+fn gestion_suspendre_reprendre_supprimer() {
+    use crate::config::AccessConfig;
+    use crate::gestion::{COOKIE, Gestion, Request as GReq};
+
+    let (w, idp) = world_sso(&[], false, Value::Null);
+    let link = linked(&w);
+    let st = station(63);
+    link.online.lock().unwrap().insert(st.clone());
+    let ana_id = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+    let mut ana = w.browser();
+    ana.sign_in("ana@exemple.org", PASSWORD);
+    attach(&w, &mut ana, &st);
+    let token = connect_app(&w, &mut ana);
+    let mut lea = w.browser_at("192.0.2.70");
+    sso_sign_in(&w, &idp, &mut lea, "s-lea", "lea@exemple.fr");
+
+    let dir = std::env::temp_dir().join(format!("kn-gestion-comptes-{}", kybernow_tunnel::id::random_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("gestion"), "cheval agrafe\n").unwrap();
+    let cfg = AccessConfig { password_file: Some(dir.join("gestion")), ..AccessConfig::default() };
+    let g = Gestion::new();
+    let pairs = |p: &[(&str, &str)]| p.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+    let call = |post: bool, path: &str, query: &[(String, String)], form: &[(String, String)], cookies: &[(String, String)]| {
+        let r = GReq { post, path, query, form, cookies, ip: "192.0.2.1".parse().unwrap(), lang: Lang::Fr, cross_site: false, now: w.now() };
+        g.handle(&r, &cfg, None, Some(&w.acc))
+    };
+    // Sans appareils approuvés : `/gestion` mène aux comptes ; le mot de passe d'abord.
+    assert_eq!(call(false, "/gestion", &[], &[], &[]).location.as_deref(), Some("/gestion/comptes?lang=fr"));
+    let page = call(false, "/gestion/comptes", &[], &[], &[]).html.unwrap();
+    assert!(page.contains("Mot de passe du gestionnaire") && page.contains("Comptes du relais"));
+    let r = call(true, "/gestion/connexion", &[], &pairs(&[("password", "cheval agrafe")]), &[]);
+    let value = r.cookies[0].split(';').next().unwrap().split_once('=').unwrap().1.to_string();
+    let jar = pairs(&[(COOKIE, &value)]);
+    let page = call(false, "/gestion/comptes", &[], &[], &jar).html.unwrap();
+    assert!(page.contains("ana@exemple.org") && page.contains("lea@exemple.fr") && page.contains("SSO") && page.contains("Connecté il y a"), "{page}");
+    let csrf = between(&page, "name=\"csrf\" value=\"", "\"").to_string();
+    let act = |action: &str, email: &str| call(true, "/gestion/comptes", &[], &pairs(&[("csrf", &csrf), ("action", action), ("email", email)]), &jar);
+    // Sans jeton : refusé.
+    assert_eq!(call(true, "/gestion/comptes", &[], &pairs(&[("action", "suspendre"), ("email", "ana@exemple.org")]), &jar).status, 403);
+    // Suspendre Ana : sa session et son app se ferment, la connexion est refusée avec un texte clair.
+    assert_eq!(act("suspendre", "ana@exemple.org").location.as_deref(), Some("/gestion/comptes?lang=fr&avis=suspendu"));
+    assert!(ana.get("/compte?lang=fr").location.is_some());
+    assert_eq!(api(&w, false, "/v1/computers", Some(&token), Value::Null).status, 401);
+    let r = ana.sign_in("ana@exemple.org", PASSWORD);
+    assert_eq!(r.status, 403);
+    assert!(html(&r).contains("suspendu par le gestionnaire"));
+    let page = call(false, "/gestion/comptes", &pairs(&[("avis", "suspendu")]), &[], &jar).html.unwrap();
+    assert!(page.contains("Suspendu") && page.contains("Reprendre") && page.contains("Compte suspendu"));
+    // Par le fournisseur aussi.
+    act("suspendre", "lea@exemple.fr");
+    let mut c = claims("s-lea", "lea@exemple.fr");
+    c["auth_time"] = json!(w.now());
+    *idp.claims.lock().unwrap() = c;
+    let mut lea2 = w.browser_at("192.0.2.71");
+    let url = depart(&mut lea2, &idp, "/compte/sso/0?lang=fr");
+    let r = retour(&mut lea2, &url);
+    assert_eq!(r.status, 403);
+    assert!(html(&r).contains("suspendu"));
+    // Reprendre : l'ordinateur et ses droits sont toujours là.
+    act("reprendre", "ana@exemple.org");
+    assert_eq!(location(&ana.sign_in("ana@exemple.org", PASSWORD)), "/compte/ordinateurs?lang=fr");
+    assert_eq!(w.acc.db().station(&st).unwrap().unwrap().account, Some(ana_id));
+    // Supprimer : une confirmation, puis le compte part ; la Station est prévenue, l'e-mail aussi (sans SMTP ici).
+    let page = call(false, "/gestion/comptes", &pairs(&[("supprimer", "lea@exemple.fr")]), &[], &jar).html.unwrap();
+    assert!(page.contains("Supprimer ce compte") && page.contains("Supprimer définitivement"));
+    assert_eq!(act("supprimer", "lea@exemple.fr").location.as_deref(), Some("/gestion/comptes?lang=fr&avis=supprime"));
+    assert!(w.acc.db().account_by_email("lea@exemple.fr").unwrap().is_none());
+    act("supprimer", "ana@exemple.org");
+    assert!(w.acc.db().station(&st).unwrap().is_none(), "détachée avec le compte");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Un compte de `managers` ne se suspend ni ne se supprime lui-même depuis `/gestion`.
+#[test]
+fn un_gestionnaire_ne_se_ferme_pas_la_porte() {
+    use crate::config::AccessConfig;
+    use crate::gestion::{Gestion, Request as GReq};
+
+    let w = world(false);
+    w.acc.add_verified("chef@exemple.org", "Chef", PASSWORD).unwrap();
+    w.acc.add_verified("bob@exemple.org", "Bob", PASSWORD).unwrap();
+    let mut b = w.browser();
+    b.sign_in("chef@exemple.org", PASSWORD);
+    let cfg = AccessConfig { managers: vec!["chef@exemple.org".into()], ..AccessConfig::default() };
+    let g = Gestion::new();
+    let cookies: Vec<(String, String)> = b.jar.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let call = |post: bool, form: Vec<(String, String)>| {
+        let r = GReq { post, path: "/gestion/comptes", query: &[], form: &form, cookies: &cookies, ip: "192.0.2.1".parse().unwrap(), lang: Lang::Fr, cross_site: false, now: w.now() };
+        g.handle(&r, &cfg, None, Some(&w.acc))
+    };
+    let page = call(false, Vec::new()).html.unwrap();
+    assert!(page.contains("Votre compte") && !page.contains("Se déconnecter"), "{page}");
+    let csrf = between(&page, "name=\"csrf\" value=\"", "\"").to_string();
+    let form = vec![("csrf".into(), csrf), ("action".into(), "suspendre".into()), ("email".into(), "chef@exemple.org".into())];
+    assert_eq!(call(true, form).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=soi"));
+    assert!(!w.acc.db().account_by_email("chef@exemple.org").unwrap().unwrap().suspended());
+}

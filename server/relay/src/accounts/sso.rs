@@ -44,6 +44,8 @@ pub struct Discovery {
     pub authorization_endpoint: String,
     pub token_endpoint: String,
     pub jwks_uri: String,
+    /// La déconnexion chez le fournisseur (RP-Initiated Logout), s'il en a une.
+    pub end_session_endpoint: Option<String>,
 }
 
 /// Une clé publique du fournisseur.
@@ -77,6 +79,21 @@ pub struct Identity {
     /// n'importe quelle adresse).
     pub directory: bool,
     pub name: String,
+    /// Quand la personne s'est authentifiée chez le fournisseur (`auth_time`), s'il le dit.
+    pub auth_time: Option<i64>,
+    /// Le jeton d'identité lui-même : `id_token_hint` à la déconnexion.
+    pub token: String,
+}
+
+/// Ce que le relais demande au fournisseur au départ (`prompt`, `max_age`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Ask {
+    /// « Changer de compte » : `prompt=select_account`.
+    pub select_account: bool,
+    /// Se reconnecter pour de bon (après une déconnexion, pour confirmer ou lier) : `prompt=login`.
+    pub login: bool,
+    /// Une authentification de moins de ce temps (`max_age`), vérifiée au retour par `auth_time`.
+    pub max_age: Option<i64>,
 }
 
 /// Un fournisseur réglé, avec sa découverte et ses clés gardées.
@@ -119,6 +136,7 @@ impl Provider {
             authorization_endpoint: field("authorization_endpoint")?,
             token_endpoint: field("token_endpoint")?,
             jwks_uri: field("jwks_uri")?,
+            end_session_endpoint: v.get("end_session_endpoint").and_then(Value::as_str).filter(|u| u.starts_with("https://")).map(str::to_string),
         };
         ensure!(
             d.issuer.trim_end_matches('/') == self.cfg.issuer.trim_end_matches('/'),
@@ -148,7 +166,7 @@ impl Provider {
     }
 
     /// L'adresse où envoyer le navigateur.
-    pub fn authorize_url(&self, d: &Discovery, redirect_uri: &str, state: &str, nonce: &str, challenge: &str, select_account: bool) -> String {
+    pub fn authorize_url(&self, d: &Discovery, redirect_uri: &str, state: &str, nonce: &str, challenge: &str, ask: Ask) -> String {
         let mut url = url::Url::parse(&d.authorization_endpoint).expect("vérifiée à la découverte");
         {
             let mut q = url.query_pairs_mut();
@@ -160,12 +178,31 @@ impl Provider {
                 .append_pair("nonce", nonce)
                 .append_pair("code_challenge", challenge)
                 .append_pair("code_challenge_method", "S256");
-            // « Changer de compte » : le fournisseur ne reprend pas en silence la personne d'avant.
-            if select_account {
-                q.append_pair("prompt", "select_account");
+            // « Changer de compte », ou après une déconnexion : le fournisseur ne reprend pas en silence
+            // la personne d'avant (docs/relais-prive-et-sso.md, 4 et 6).
+            let prompt: Vec<&str> = [(ask.login, "login"), (ask.select_account, "select_account")].into_iter().filter(|(on, _)| *on).map(|(_, p)| p).collect();
+            if !prompt.is_empty() {
+                q.append_pair("prompt", &prompt.join(" "));
+            }
+            if let Some(age) = ask.max_age {
+                q.append_pair("max_age", &age.to_string());
             }
         }
         url.into()
+    }
+
+    /// La déconnexion chez le fournisseur, s'il en a une : `id_token_hint`, retour vers `back`
+    /// (à déclarer chez lui comme adresse de retour après déconnexion).
+    pub fn logout_url(&self, d: &Discovery, id_token: Option<&str>, back: &str) -> Option<String> {
+        let mut url = url::Url::parse(d.end_session_endpoint.as_deref()?).ok()?;
+        {
+            let mut q = url.query_pairs_mut();
+            if let Some(t) = id_token.filter(|t| !t.is_empty()) {
+                q.append_pair("id_token_hint", t);
+            }
+            q.append_pair("client_id", &self.cfg.client_id).append_pair("post_logout_redirect_uri", back);
+        }
+        Some(url.into())
     }
 
     /// Le retour : le code échangé contre le jeton d'identité, vérifié.
@@ -325,6 +362,8 @@ fn verify(token: &str, keys: &[Jwk], issuer: &str, client_id: &str, nonce: &str,
         email_verified,
         directory: entra && c.get("email_verified").is_none(),
         name: str_claim("name").trim().chars().take(80).collect(),
+        auth_time: c.get("auth_time").and_then(Value::as_i64),
+        token: token.to_string(),
     })
 }
 
@@ -448,6 +487,7 @@ pub mod tests {
                     "authorization_endpoint": "https://idp.exemple.fr/autoriser",
                     "token_endpoint": "https://idp.exemple.fr/jeton",
                     "jwks_uri": "https://idp.exemple.fr/cles",
+                    "end_session_endpoint": "https://idp.exemple.fr/deconnexion",
                 }),
                 "https://idp.exemple.fr/cles" => self.jwks(),
                 _ => return Ok((404, Vec::new())),
@@ -530,8 +570,13 @@ pub mod tests {
         assert_eq!(d.token_endpoint, "https://idp.exemple.fr/jeton");
         p.discovery(&*idp).unwrap();
         assert_eq!(idp.calls.lock().unwrap().len(), 1, "découverte gardée");
-        let url = p.authorize_url(&d, "https://relais.fr/compte/sso/retour", "st", "no", "ch", true);
+        let url = p.authorize_url(&d, "https://relais.fr/compte/sso/retour", "st", "no", "ch", Ask { select_account: true, ..Ask::default() });
         assert!(url.starts_with("https://idp.exemple.fr/autoriser?response_type=code&client_id=kybernow&redirect_uri=https%3A%2F%2Frelais.fr%2Fcompte%2Fsso%2Fretour&scope=openid+email+profile&state=st&nonce=no&code_challenge=ch&code_challenge_method=S256&prompt=select_account"), "{url}");
-        assert!(!p.authorize_url(&d, "r", "s", "n", "c", false).contains("prompt"));
+        assert!(!p.authorize_url(&d, "r", "s", "n", "c", Ask::default()).contains("prompt"));
+        let url = p.authorize_url(&d, "r", "s", "n", "c", Ask { login: true, select_account: true, max_age: Some(300) });
+        assert!(url.ends_with("&prompt=login+select_account&max_age=300"), "{url}");
+        // La déconnexion chez le fournisseur.
+        let out = p.logout_url(&d, Some("jeton"), "https://relais.fr/compte/connexion?lang=fr").unwrap();
+        assert_eq!(out, "https://idp.exemple.fr/deconnexion?id_token_hint=jeton&client_id=kybernow&post_logout_redirect_uri=https%3A%2F%2Frelais.fr%2Fcompte%2Fconnexion%3Flang%3Dfr");
     }
 }

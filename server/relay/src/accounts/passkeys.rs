@@ -189,6 +189,10 @@ pub(super) fn sign_in(mut cx: Cx<'_>) -> Reply {
         let page = cx.sign_in_page("", Some(Notice::PasskeyFailed), mail_on, mail_on);
         return cx.page(200, page);
     };
+    if account.suspended() {
+        let page = cx.sign_in_page("", Some(Notice::Suspended), mail_on, mail_on);
+        return cx.page(403, page);
+    }
     // Une passkey vaut double authentification : la session est entière.
     cx.open_session(account.id, true);
     cx.audit(Some(account.id), "connexion_passkey");

@@ -222,12 +222,22 @@ docker compose up -d relay
 
 With accounts on, the relay can offer “Sign in with {your company}” on its sign-in pages, through the company's identity provider over OpenID Connect: Entra ID (Microsoft 365), Google Workspace, Keycloak, Authentik… ([docs/relais-prive-et-sso.en.md](../../docs/relais-prive-et-sso.en.md), 2). Apps have nothing to set: sign-in already goes through the browser.
 
-1. At the provider, create an OpenID Connect web application (“client”), with the return address `https://relais.exemple.org/compte/sso/retour` and the scopes `openid`, `email`, `profile`. Note its identifier, its secret and the issuer (Entra ID: `https://login.microsoftonline.com/<tenant>/v2.0`; Keycloak: `https://<host>/realms/<realm>`).
+1. At the provider, create an OpenID Connect web application (“client”), with the return address `https://relais.exemple.org/compte/sso/retour`, the post-logout return address `https://relais.exemple.org/compte/connexion` (with or without `?lang=fr` / `?lang=en`, depending on what the provider accepts) and the scopes `openid`, `email`, `profile`. Note its identifier, its secret and the issuer (Entra ID: `https://login.microsoftonline.com/<tenant>/v2.0`; Keycloak: `https://<host>/realms/<realm>`).
 2. The secret, alone on one line, in `config/sso_secret` (`chmod 644`, readable by the image's user 65532).
 3. In `.env`: `SSO_NAME` (the button's name), `SSO_ISSUER`, `SSO_CLIENT_ID`, and if needed `SSO_DOMAINS` (accepted domains, comma-separated; empty: all) and `SSO_ONLY=on` (no more password for these domains). Then `docker compose up -d relay`. This needs the compose file of 0.12.0 or later: an older one doesn't pass these settings to the relay (see “Updating”; `https://relais.exemple.org/v1/health` then shows `"sso":[]`). Several providers: `[[accounts.sso]]` blocks in `config/relay.toml` (template: `relay.toml.example`).
 
-On the first sign-in, the address the provider gives (verified, and from an accepted domain; with Entra ID, which doesn't report the address as verified, `SSO_DOMAINS` is required) is linked to the account with the same address, or creates a verified account without a password; afterwards the account follows the person at the provider even if their address changes. Neither SMTP nor sign-up is needed. The provider's two-factor authentication counts for the relay. `/v1/health` gives the providers' names (`sso`), which apps show when checking the relay. If the provider doesn't answer, the page says so and password sign-in stays possible (except with `SSO_ONLY`).
+On the first sign-in, the address the provider gives (verified, and from an accepted domain; with Entra ID, which doesn't report the address as verified, `SSO_DOMAINS` is required) is linked to the account with the same address, or creates a verified account without a password; afterwards the account follows the person at the provider even if their address changes. Neither SMTP nor sign-up is needed. The provider's two-factor authentication counts for the relay: a session it opens (and the apps connected from it) has the rights that require it, without a passkey. A password account links to the provider from “Account and security” (“Link to {provider}”), even with another address; remote Admin is confirmed there by signing in again at the provider. “Sign out” also goes through the provider, and an app that signs out closes the session of the browser that had connected it: the next sign-in asks again (`prompt=login`). Details: [docs/relais-prive-et-sso.en.md](../../docs/relais-prive-et-sso.en.md), 6. `/v1/health` gives the providers' names (`sso`), which apps show when checking the relay. If the provider doesn't answer, the page says so and password sign-in stays possible (except with `SSO_ONLY`).
 
+
+### Managing the relay's accounts
+
+The page `https://relais.exemple.org/gestion`, “Accounts” tab (with approved devices, next to the “Devices” tab): each account with its name, address, “SSO” or not and its last sign-in. **Suspend** closes its sessions (browsers and apps) and refuses its sign-ins, without erasing anything; **Turn back on** reopens it; **Delete…** asks for confirmation, then erases the account like the person's own “Delete account”. Entry with the password in `config/gestion` or with an account from `RELAY_MANAGERS` (which can't suspend itself). On the command line:
+
+```sh
+docker compose exec relay kybernow-relay comptes liste
+docker compose exec relay kybernow-relay comptes suspendre ana@exemple.org     # then: reprendre ana@exemple.org
+docker compose exec relay kybernow-relay comptes supprimer ana@exemple.org --oui
+```
 
 ## Approved devices (private relay)
 
