@@ -345,7 +345,10 @@ fn access_reply(n: usize, expires: u64) -> Result<Reply, String> {
 fn jeton_d_acces_garde_quatre_minutes() {
     let fake = Fake::new(|c, n| {
         assert_eq!((c.method.as_str(), c.path.as_str(), c.bearer.as_deref()), ("POST", "/v1/access", Some("session-de-l-appareil")));
-        assert_eq!(c.body, Some(json!({ "station": STATION })));
+        // La preuve de la clé de l'appareil s'y joint quand il en a une (un autre essai la règle).
+        let body = c.body.clone().unwrap();
+        assert_eq!(body["station"], STATION);
+        assert_eq!(body.get("proof").is_some(), body.get("at").is_some());
         access_reply(n, now_secs() + 300)
     });
     let a = access(RENEW_AFTER, &fake);

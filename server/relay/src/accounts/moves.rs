@@ -139,6 +139,7 @@ impl Store {
             params![station, now],
         )?;
         tx.execute("DELETE FROM device_stations WHERE station = ?1", [station])?;
+        tx.execute("DELETE FROM device_firsts WHERE station = ?1", [station])?;
         tx.commit()?;
         Ok(true)
     }

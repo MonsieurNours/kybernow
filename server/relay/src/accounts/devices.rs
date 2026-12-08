@@ -20,7 +20,8 @@
 //! (`GET /v1/computers`) et demande un jeton d'accès signé (2 min) pour l'un
 //! d'eux (`POST /v1/access {station}`). Le premier jeton d'un appareil pour une
 //! Station envoie un e-mail au propriétaire et met une ligne au journal
-//! (garde-fou 4, « Avis à chaque nouvel appareil »).
+//! (garde-fou 4, « Avis à chaque nouvel appareil ») : une fois par appareil
+//! (sa clé, sinon son nom), pas à chaque connexion de l'app ([`FIRSTS_MIGRATION`]).
 //!
 //! Lot 4 : les ordinateurs d'un compte sont les siens (tous les droits),
 //! ceux qu'on lui a ouverts et ceux de ses organisations, avec ses droits
@@ -92,6 +93,46 @@ impl Devices {
         self.tv_tries.lock().unwrap_or_else(|e| e.into_inner()).sweep(now);
         self.tv_codes.lock().unwrap_or_else(|e| e.into_inner()).sweep(now);
     }
+}
+
+/// La migration 13 de la base (`super::store`).
+///
+/// `device_firsts` : la première venue d'un **appareil** sur une Station, pour
+/// l'avis « {appareil} vient d'ouvrir {ordinateur} pour la première fois ».
+/// Jusqu'ici elle tenait à la session d'appareil (`device_stations`), recréée à
+/// chaque connexion de l'app : chaque reconnexion renvoyait l'e-mail (retours
+/// du 03/12). L'identité d'un appareil, par compte ([`visit_identities`]) : sa
+/// clé Ed25519 quand l'app en présente la preuve (`cle:<code>`), et toujours son
+/// nom (`nom:<nom en minuscules>`). Les venues déjà notées passent sous le nom
+/// de leur appareil : personne ne reçoit d'avis en double après la mise à jour.
+///
+/// `accounts.start_hidden_at` : « Pour bien démarrer » masquée (« Masquer »,
+/// [`super::console_pages`]).
+pub const FIRSTS_MIGRATION: &str = r#"
+    CREATE TABLE device_firsts (
+        account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        ident TEXT NOT NULL,
+        station TEXT NOT NULL,
+        first_at INTEGER NOT NULL,
+        PRIMARY KEY (account, ident, station)
+    );
+    CREATE INDEX device_firsts_station ON device_firsts(station);
+    INSERT OR IGNORE INTO device_firsts (account, ident, station, first_at)
+        SELECT d.account, 'nom:' || lower(trim(d.name)), ds.station, MIN(ds.first_at)
+        FROM device_stations ds JOIN devices d ON d.id = ds.device
+        GROUP BY d.account, lower(trim(d.name)), ds.station;
+    ALTER TABLE accounts ADD COLUMN start_hidden_at INTEGER;
+"#;
+
+/// Les identités d'un appareil pour sa première venue : son nom (minuscules ASCII,
+/// comme `lower()` de SQLite), et sa clé quand l'app en a donné une preuve valable
+/// (le code de l'appareil, « KQ7M-4XPA »).
+pub fn visit_identities(device_name: &str, key_code: Option<&str>) -> Vec<String> {
+    let mut out = vec![format!("nom:{}", device_name.trim().to_ascii_lowercase())];
+    if let Some(code) = key_code {
+        out.push(format!("cle:{code}"));
+    }
+    out
 }
 
 /// Un appareil connecté.
@@ -244,6 +285,22 @@ impl Store {
     /// Note la venue d'un appareil sur une Station ; vrai la première fois.
     pub fn first_visit(&self, device: i64, station: &str, now: i64) -> Result<bool> {
         Ok(self.conn.execute("INSERT OR IGNORE INTO device_stations (device, station, first_at) VALUES (?1, ?2, ?3)", params![device, station, now])? == 1)
+    }
+
+    /// La venue d'un appareil (ses identités, [`visit_identities`]) sur une Station
+    /// pour ce compte ; vrai si aucune de ses identités n'y était encore venue.
+    /// Toutes sont notées : un appareil qui change de nom garde sa clé, et l'inverse.
+    pub fn first_device_visit(&self, account: i64, idents: &[String], station: &str, now: i64) -> Result<bool> {
+        let tx = self.conn.unchecked_transaction()?;
+        let mut new = 0;
+        for ident in idents {
+            new += tx.execute(
+                "INSERT OR IGNORE INTO device_firsts (account, ident, station, first_at) VALUES (?1, ?2, ?3, ?4)",
+                params![account, ident, station, now],
+            )?;
+        }
+        tx.commit()?;
+        Ok(new == idents.len())
     }
 
     /// Le ménage des codes d'appareil échus (un téléviseur a encore une minute pour l'apprendre).
@@ -609,7 +666,11 @@ impl Accounts {
         let names = Names { account: account.name.clone(), email: Some(account.email.clone()), device: device.name.clone() };
         let claims = Claims::issue(&self.relay_name(), &station.id, &self.public_account_id(account.id), &device.public_id, rights, names, now.max(0) as u64);
         let token = self.stations.keys.signer().sign(&claims);
-        let (first, opening) = self.db().visit(device.id, &station.id, now).unwrap_or((false, false));
+        // Première venue : par appareil (sa clé, sinon son nom), pas par session d'appareil.
+        let key = self.device_key_code(&req.body, now);
+        let idents = visit_identities(&device.name, key.as_deref());
+        let (_, opening) = self.db().visit(device.id, &station.id, now).unwrap_or((false, false));
+        let first = self.db().first_device_visit(account.id, &idents, &station.id, now).unwrap_or(false);
         let ip = req.ip.to_canonical().to_string();
         // Lot 5 : le journal de l'organisation dit qui a ouvert quoi, quand, d'où.
         if opening && let Some(org) = station.org {
@@ -622,6 +683,17 @@ impl Accounts {
             self.new_device_notice(&station, &device, &account, &ip);
         }
         reply(200, json!({ "token": token, "station": station.id, "rights": claims.rights, "expires": claims.exp, "lifetime": access::LIFETIME_SECS }))
+    }
+
+    /// Le code de la clé de l'appareil, si `POST /v1/access` porte sa preuve
+    /// (`{"at", "proof": {key, sig, name}}`, la même que « Demander l'accès »)
+    /// signée pour ce relais (avec ou sans son port) il y a moins de 5 minutes.
+    fn device_key_code(&self, body: &Value, now: i64) -> Option<String> {
+        let proof: kybernow_tunnel::device::DeviceProof = serde_json::from_value(body.get("proof")?.clone()).ok()?;
+        let at = body.get("at").and_then(Value::as_i64)?;
+        let name = self.relay_name();
+        let bare = name.rsplit_once(':').map(|(h, _)| h.to_string()).unwrap_or_else(|| name.clone());
+        kybernow_tunnel::device::verify_request(&proof, &name, at, now).or_else(|| kybernow_tunnel::device::verify_request(&proof, &bare, at, now))
     }
 
     /// Garde-fou 4 : la première venue d'un appareil sur une Station, au

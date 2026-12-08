@@ -134,6 +134,10 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (issuer, subject)
     );
     CREATE INDEX external_identities_account ON external_identities(account);",
+    // 13 : la première venue d'un appareil sur un ordinateur, par appareil et plus par session
+    // d'appareil, et « Pour bien démarrer » masquée (docs/comptes.md, « Avis à chaque nouvel
+    // appareil » et « L'espace du compte »), voir `super::devices`.
+    super::devices::FIRSTS_MIGRATION,
 ];
 
 /// Les adresses IP du journal sont effacées après ce temps (docs/comptes.md : « quelques jours »).
@@ -816,6 +820,7 @@ impl Store {
     pub fn delete_account(&self, account: i64) -> Result<bool> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute("DELETE FROM device_stations WHERE station IN (SELECT id FROM stations WHERE account = ?1)", [account])?;
+        tx.execute("DELETE FROM device_firsts WHERE station IN (SELECT id FROM stations WHERE account = ?1)", [account])?;
         // Lots 4 et 5 : les droits donnés sur ses Stations ; ses organisations gardent un Propriétaire.
         tx.execute("DELETE FROM grants WHERE station IN (SELECT id FROM stations WHERE account = ?1)", [account])?;
         // Migration 7 : les liens d'accès de ses Stations.
@@ -850,6 +855,11 @@ impl Store {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
             "DELETE FROM device_stations WHERE station IN (SELECT s.id FROM stations s JOIN accounts a ON a.id = s.account
+             WHERE a.verified_at IS NULL AND a.created_at <= ?1)",
+            [now - UNVERIFIED_SECS],
+        )?;
+        tx.execute(
+            "DELETE FROM device_firsts WHERE station IN (SELECT s.id FROM stations s JOIN accounts a ON a.id = s.account
              WHERE a.verified_at IS NULL AND a.created_at <= ?1)",
             [now - UNVERIFIED_SECS],
         )?;
@@ -947,6 +957,31 @@ mod tests {
         tx.commit().unwrap();
         assert!(s.station("st2").unwrap().is_some(), "un rattachement dans une transaction ouverte passe");
         assert!(s.detach_station("st2", None).unwrap());
+    }
+
+    #[test]
+    fn migration_13_les_venues_deja_notees_passent_au_nom_de_l_appareil() {
+        // Une base en version 12 : deux sessions du même iPad (deux connexions de l'app) venues sur st1.
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON; CREATE TABLE migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)").unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(12).enumerate() {
+            conn.execute_batch(sql).unwrap();
+            conn.execute("INSERT INTO migrations (version, applied_at) VALUES (?1, 0)", [(i + 1) as i64]).unwrap();
+        }
+        conn.execute("INSERT INTO accounts (email, name, password, created_at, verified_at) VALUES ('a@exemple.org', 'A', 'h', 0, 0)", []).unwrap();
+        for (id, name) in [(1, "iPad de Léa"), (2, " IPAD de Léa ")] {
+            conn.execute(
+                "INSERT INTO devices (id, public_id, hash, account, name, kind, created_at, seen_at) VALUES (?1, ?2, ?3, 1, ?4, 'app', 0, 0)",
+                params![id, format!("dev_{id}"), vec![id as u8], name],
+            )
+            .unwrap();
+            conn.execute("INSERT INTO device_stations (device, station, first_at) VALUES (?1, 'st1', ?2)", params![id, id * 10]).unwrap();
+        }
+        migrate(&mut conn, 100).unwrap();
+        let rows: Vec<(String, i64)> =
+            conn.prepare("SELECT ident, first_at FROM device_firsts").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(rows, vec![("nom:ipad de léa".to_string(), 10)], "une venue par appareil, la plus ancienne");
+        assert_eq!(super::super::devices::visit_identities(" IPAD de Léa", None), vec!["nom:ipad de léa".to_string()], "comme lower() de SQLite");
     }
 
     #[test]

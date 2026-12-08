@@ -347,6 +347,7 @@ pub(super) fn before_account_deleted(conn: &Connection, account: i64) -> Result<
             }
             None => {
                 conn.execute("DELETE FROM device_stations WHERE station IN (SELECT id FROM stations WHERE org = ?1)", [org])?;
+                conn.execute("DELETE FROM device_firsts WHERE station IN (SELECT id FROM stations WHERE org = ?1)", [org])?;
                 conn.execute("DELETE FROM grants WHERE station IN (SELECT id FROM stations WHERE org = ?1)", [org])?;
                 conn.execute("DELETE FROM access_links WHERE station IN (SELECT id FROM stations WHERE org = ?1)", [org])?;
                 conn.execute("DELETE FROM computer_settings WHERE station IN (SELECT id FROM stations WHERE org = ?1)", [org])?;
