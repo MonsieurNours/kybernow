@@ -5,6 +5,27 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.12.3
+
+Encore des retours d'e4glenight, et un ordinateur qui se croyait loin de chez lui.
+
+- **« Hors de chez vous » alors que vous êtes à la maison : c'est fini.** Il arrivait que l'annonce d'un ordinateur sur le réseau se brouille : l'app le voyait sans pouvoir le joindre et passait par le relais. La Station s'annonce maintenant sous un nom qui n'appartient qu'à elle. Si l'annonce flanche quand même, l'app essaie la dernière adresse où l'ordinateur a répondu chez vous avant de passer par le relais. Dans toutes les apps, et sur les Stations Windows, Mac et Linux.
+- **Bouton flottant : un menu en colonne.** Un clic sur la pastille ouvre la barre en colonne, juste à côté d'elle, du côté où il y a de la place. Sur Windows et Linux, la pastille ne disparaît plus quand on passe du plein écran à la fenêtre puis de nouveau au plein écran. Sur Mac, Windows, Linux et dans le navigateur.
+- **Une vraie roue crantée.** L'icône des réglages ressemblait à un soleil sur Windows, Linux, LG et dans le navigateur. Elle a maintenant ses dents.
+- **Windows : la connexion au compte dans une fenêtre de l'app.** Elle se ferme d'elle-même une fois connecté, au lieu de laisser un onglet ouvert dans le navigateur.
+- **Familles et équipes : qui peut ouvrir quel ordinateur.** Quand un ordinateur rejoint une famille ou une équipe, la console demande « Qui peut l'ouvrir ? » (toute la famille, seulement les Propriétaires et Administrateurs, ou des personnes choisies). Un bouton « Donner l'accès » remplace la ligne « Propriétaires et Administrateurs seulement ». « Pour bien démarrer » se masque, et ne s'affiche plus pour un simple membre.
+- **Un seul e-mail « nouvel appareil ».** Se déconnecter puis se reconnecter depuis la même app ne renvoie plus « … vient d'ouvrir … pour la première fois ».
+
+Pour ceux qui hébergent leur relais :
+
+- **Connexion par SSO = double authentification.** Avec le compte de votre entreprise, plus besoin d'ajouter une passkey pour administrer une famille ou une équipe. Admin à distance vous fait simplement repasser chez votre fournisseur.
+- **Se déconnecter, pour de bon.** « Se déconnecter » ferme aussi la session chez votre fournisseur, et la connexion suivante demande qui vous êtes, au lieu de reprendre le compte d'avant. Déclarez chez votre fournisseur l'adresse de retour après déconnexion : `https://<votre relais>/compte/connexion` (README du relais).
+- **« Lier à {fournisseur} »** dans Sécurité, pour un compte dont l'adresse diffère de celle de votre fournisseur.
+- **La liste des comptes dans la page de gestion**, avec « Suspendre » et « Supprimer » (aussi en ligne de commande : `kybernow-relay comptes`).
+- **Le compose se met à jour tout seul.** La mise à jour de la nuit reprend maintenant aussi `docker-compose.yml`, `update.sh` et `lego.sh` quand vous ne les avez pas modifiés (les anciens restent en `.bak`). Une seule fois, après la mise à jour du relais en 0.12.3, depuis son dossier : `docker compose cp relay:/usr/share/kybernow-relay/update.sh /tmp/kybernow-update.sh && sh /tmp/kybernow-update.sh compose`. Ensuite, tout suit seul.
+
+Merci à e4glenight pour ce retour très complet.
+
 ## 0.12.2
 
 Pour les relais privés, d'après les retours d'e4glenight.

@@ -4,6 +4,27 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.12.3
+
+More feedback from e4glenight, and a computer that thought it was away from home.
+
+- **“Away from home” while you're at home: fixed.** A computer's announcement on the network could get scrambled: the app saw it but couldn't reach it, and went through the relay. The Station now announces itself under a name of its own. If the announcement still fails, the app tries the last address where the computer answered at home before going through the relay. In every app, and on Windows, Mac and Linux Stations.
+- **Floating button: a column menu.** A click on the button opens the bar as a column, right next to it, on the side with room. On Windows and Linux, the button no longer disappears when going from full screen to a window and back to full screen. On Mac, Windows, Linux and in the browser.
+- **A real cog.** The settings icon looked like a sun on Windows, Linux, LG and in the browser. It now has its teeth.
+- **Windows: account sign-in in an app window.** It closes by itself once you're signed in, instead of leaving a tab open in the browser.
+- **Families and teams: who can open which computer.** When a computer joins a family or team, the console asks “Who can open it?” (the whole family, only Owners and Administrators, or chosen people). A “Give access” button replaces the “Owners and Administrators only” line. “Getting started” can be hidden, and no longer shows for a plain member.
+- **A single “new device” email.** Signing out and back in from the same app no longer sends “… just opened … for the first time” again.
+
+For those who host their relay:
+
+- **SSO sign-in = two-step verification.** With your company account, no need to add a passkey to manage a family or team. Remote Admin simply sends you through your provider again.
+- **Sign out, for real.** “Sign out” also closes the session with your provider, and the next sign-in asks who you are instead of picking up the previous account. Register the post-logout address with your provider: `https://<your relay>/compte/connexion` (relay README).
+- **“Link to {provider}”** in Security, for an account whose address differs from your provider's.
+- **The list of accounts on the management page**, with “Suspend” and “Delete” (also from the command line: `kybernow-relay comptes`).
+- **The compose file updates itself.** The nightly update now also takes `docker-compose.yml`, `update.sh` and `lego.sh` when you haven't changed them (the old ones stay as `.bak`). Once, after the relay has updated to 0.12.3, from its folder: `docker compose cp relay:/usr/share/kybernow-relay/update.sh /tmp/kybernow-update.sh && sh /tmp/kybernow-update.sh compose`. After that, everything follows by itself.
+
+Thanks to e4glenight for this very thorough feedback.
+
 ## 0.12.2
 
 For private relays, based on e4glenight's feedback.
