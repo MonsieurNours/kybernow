@@ -6,7 +6,9 @@
   invité (« Invité sur {nom} », son rôle, « Qualité de l'image », « Quitter le partage ») et pour l'ami
   qui emprunte (« Prêté par {hôte} », le temps qui reste, « Se déconnecter », « Rendre l'ordinateur »).
   Trop large pour la fenêtre : barre étroite, puis menu « Plus » (bar.svelte.ts, overflow.ts). Ouverte par
-  le bouton flottant : centrée sur lui, dessous, ou au-dessus avec ses menus quand il est dans la moitié basse.
+  le bouton flottant : en colonne à côté de lui (docs/link-ui.md, « Bouton flottant », « Clic ») : les mêmes
+  éléments empilés, icône puis libellé, l'ordinateur puis les mesures en tête, « Se déconnecter » en dernier ;
+  ses menus à côté de leur ligne ; plus haute que l'image, elle défile.
 -->
 <script lang="ts">
   import { untrack } from 'svelte'
@@ -35,8 +37,18 @@
   const borrowing = $derived(s.borrowing)
   const rec = $derived(s.recording)
   const mic = $derived(s.mic)
-  const narrow = $derived(bar.fit.narrow)
-  const more = $derived(bar.fit.more)
+  /** Ouverte par le bouton flottant : en colonne, sans barre étroite ni « Plus » (elle défile). */
+  const column = $derived(!!bar.place)
+  const narrow = $derived(bar.fit.narrow && !column)
+  const more = $derived<MoreItem[]>(column ? [] : bar.fit.more)
+  const tight = $derived(column ? 0 : bar.tight)
+  /** ▾ sous une puce de la barre, ▸ au bout d'une ligne de la colonne (son menu s'ouvre à côté). */
+  const caret = $derived(column ? '▸' : '▾')
+  /** Colonne : la hauteur du menu ouvert, pour le garder dans l'image à côté de sa ligne. */
+  let menuHeight = $state(0)
+  const menuTop = $derived(
+    bar.place ? Math.max(8 - bar.place.top, Math.min(bar.menuTop, bar.hostHeight - bar.place.top - menuHeight - 8)) : 0,
+  )
 
   /** « 12,4 ms », ou « 60 i/s » avant la première latence. */
   const latencyText = $derived(m.latency != null ? ms(m.latency) : t('session.bar.fps', { fps: m.fps }))
@@ -79,6 +91,7 @@
       guest ? `${guest.roleText} ${guest.receivedText} ${guest.qualityKnown}` : '',
       borrowing?.timeText ?? '',
       s.controls.gameMouse,
+      column,
     ].join('|'),
   )
   $effect(() => {
@@ -113,18 +126,22 @@
 <div
   class="bar frost"
   class:hidden={!bar.visible}
-  class:anchored={!!bar.place}
-  class:up={!!bar.place?.up}
+  class:anchored={column}
+  class:column
+  class:menu-left={column && bar.menuSide === 'left'}
   style:left={bar.place ? `${bar.place.left}px` : null}
   style:top={bar.place ? `${bar.place.top}px` : null}
+  style:--col-max={bar.place ? `${bar.place.maxHeight}px` : null}
+  style:--menu-top={column ? `${menuTop}px` : null}
   class:narrow
-  class:t1={bar.tight >= 1}
-  class:t2={bar.tight >= 2}
-  class:t3={bar.tight >= 3}
-  class:t4={bar.tight >= 4}
-  class:t5={bar.tight >= 5}
-  class:t6={bar.tight >= 6}
+  class:t1={tight >= 1}
+  class:t2={tight >= 2}
+  class:t3={tight >= 3}
+  class:t4={tight >= 4}
+  class:t5={tight >= 5}
+  class:t6={tight >= 6}
   role="toolbar"
+  aria-orientation={column ? 'vertical' : 'horizontal'}
   tabindex="-1"
   aria-label={t('session.bar.toolbar')}
   bind:this={bar.el}
@@ -133,8 +150,12 @@
   onpointerenter={(e) => e.pointerType === 'touch' && bar.clearTimer()}
   onpointerleave={(e) => e.pointerType === 'touch' && bar.scheduleHide(BAR_IDLE)}
 >
-  <Mark size={22} state="now" lit breathe />
-  <span class="host" title={s.title}>{s.title}</span>
+  <!-- Les commandes ; en colonne, elles défilent sans emporter les menus (hors de ce bloc). -->
+  <div class="items">
+  <span class="who">
+    <Mark size={22} state="now" lit breathe />
+    <span class="host" title={s.title}>{s.title}</span>
+  </span>
 
   {#if guest}
     <span class="chip static role" title={guest.roleText}>
@@ -207,7 +228,8 @@
     </span>
   {/if}
 
-  {#if host}<span class="sep" aria-hidden="true"></span>{/if}
+  <!-- En colonne, les mesures montent sous l'ordinateur, ce trait avec elles. -->
+  {#if host || column}<span class="sep pre-lat" aria-hidden="true"></span>{/if}
   <button type="button" class="lat" aria-expanded={bar.menu === 'stats'} aria-label={t('session.stats.title')} title={t('session.bar.statsHint', { shortcut: s.shortcut('S') })} onclick={() => bar.toggle('stats')}>
     <span class="mono value">{latencyText}</span>
     <svg width="64" height="22" viewBox="0 0 64 22" aria-hidden="true"><path d={sparkPath} fill="none" stroke="#9A8CFF" stroke-width="1.5" stroke-linejoin="round" /></svg>
@@ -220,7 +242,7 @@
     <button type="button" class="chip profile" aria-label={s.profileText} aria-haspopup="menu" aria-expanded={bar.menu === 'profile'} title={t('session.bar.profileHint')} onclick={(e) => bar.toggle('profile', e.currentTarget)}>
       <Icon name={profileIcon} size={16} stroke={1.7} />
       <span class="label">{s.profileText}</span>
-      <span class="caret" aria-hidden="true">▾</span>
+      <span class="caret" aria-hidden="true">{caret}</span>
     </button>
   {/if}
 
@@ -252,7 +274,7 @@
     <button type="button" class="chip" aria-haspopup="menu" aria-expanded={bar.menu === 'quality'} aria-label="{t('share.quality.title')} · {guest.receivedText}" title={t('share.quality.title')} disabled={guest.qualityBusy} onclick={(e) => bar.toggle('quality', e.currentTarget)}>
       <Icon name="display" size={16} stroke={1.7} />
       <span class="label">{guest.receivedText}</span>
-      <span class="caret" aria-hidden="true">▾</span>
+      <span class="caret" aria-hidden="true">{caret}</span>
     </button>
   {/if}
 
@@ -262,7 +284,7 @@
       <button type="button" class="chip" data-more="mouse" aria-haspopup="menu" aria-expanded={bar.menu === 'mouse'} title={t('session.mouse.hint', { shortcut: s.shortcut('M') })} onclick={(e) => bar.toggle('mouse', e.currentTarget)}>
         <Icon name={s.controls.gameMouse ? 'crosshair' : 'pointer'} size={16} stroke={1.7} />
         <span class="label">{mouseText}</span>
-        <span class="caret" aria-hidden="true">▾</span>
+        <span class="caret" aria-hidden="true">{caret}</span>
       </button>
     {/if}
     {#if moreAt('keys')}{@render moreChip()}{/if}
@@ -270,7 +292,7 @@
       <button type="button" class="chip" data-more="keys" aria-haspopup="menu" aria-expanded={bar.menu === 'keys'} title={t('session.bar.keys')} onclick={(e) => bar.toggle('keys', e.currentTarget)}>
         <Icon name="keyboard" size={16} stroke={1.7} />
         <span class="label">{t('session.bar.keys')}</span>
-        <span class="caret" aria-hidden="true">▾</span>
+        <span class="caret" aria-hidden="true">{caret}</span>
       </button>
     {/if}
   {/if}
@@ -291,6 +313,7 @@
   {#if shown('fullscreen')}
     <button type="button" class="chip icon" data-more="fullscreen" aria-pressed={fullscreen} aria-label={t('session.bar.fullscreen')} title={t('session.bar.fullscreenHint', { shortcut: s.shortcut('F') })} onclick={ontogglefullscreen}>
       <Icon name={fullscreen ? 'fullscreenExit' : 'fullscreen'} size={16} stroke={1.7} />
+      <span class="label col-only">{t('session.bar.fullscreen')}</span>
     </button>
   {/if}
 
@@ -310,9 +333,10 @@
       <span class="label">{guest ? t('share.guest.leave') : t('session.bar.quit')}</span>
     </button>
   {/if}
+  </div>
 
   {#if bar.menu === 'giveBack' && borrowing}
-    <div class="menu frost giveback" role="alertdialog" aria-labelledby="giveback-q">
+    <div bind:offsetHeight={menuHeight} class="menu frost giveback" role="alertdialog" aria-labelledby="giveback-q">
       <p id="giveback-q">{t('lend.bar.confirm', { host: borrowing.host })}</p>
       <div class="gb-row">
         <button type="button" class="gb-cancel" onclick={() => bar.close()}>{t('share.cancel')}</button>
@@ -320,34 +344,34 @@
       </div>
     </div>
   {:else if bar.menu === 'quality' && guest}
-    <div class="menu frost" role="menu" aria-label={t('share.quality.title')} style:left="{bar.menuLeft}px">
+    <div bind:offsetHeight={menuHeight} class="menu frost" role="menu" aria-label={t('share.quality.title')} style:left={column ? null : `${bar.menuLeft}px`}>
       {#each QUALITIES as q (q)}
         <button type="button" role="menuitemradio" aria-checked={q === guest.quality} onclick={() => { bar.close(); void guest.pickQuality(q) }}>{qualityName(q)}{#if q === guest.quality}<Icon name="check" size={15} stroke={2} />{/if}</button>
       {/each}
     </div>
   {:else if bar.menu === 'profile' && host}
-    <div class="menu frost" role="menu" aria-label={t('session.bar.profileHint')} style:left="{bar.menuLeft}px">
+    <div bind:offsetHeight={menuHeight} class="menu frost" role="menu" aria-label={t('session.bar.profileHint')} style:left={column ? null : `${bar.menuLeft}px`}>
       {#each PROFILES as p (p)}
         {@const on = !isCustom(s.prefs) && s.prefs.profile === p}
         <button type="button" role="menuitemradio" aria-checked={on} onclick={() => { bar.close(); s.changeProfile(p) }}>{t(`web.profile.${p}`)}{#if on}<Icon name="check" size={15} stroke={2} />{/if}</button>
       {/each}
     </div>
   {:else if bar.menu === 'mouse' && s.canKbm}
-    <div class="menu frost" role="menu" aria-label={t('session.mouse.name')} style:left="{bar.menuLeft}px">
+    <div bind:offsetHeight={menuHeight} class="menu frost" role="menu" aria-label={t('session.mouse.name')} style:left={column ? null : `${bar.menuLeft}px`}>
       {#each mouseChoices as choice (choice)}
         <button type="button" role="menuitemradio" aria-checked={s.controls.mouseMode === choice} onclick={() => { bar.close(); s.controls.setMouseMode(choice) }}>{mouseName(choice)}{#if s.controls.mouseMode === choice}<Icon name="check" size={15} stroke={2} />{/if}</button>
       {/each}
     </div>
   {:else if bar.menu === 'keys' && s.canKbm}
     <!-- Les dix entrées d'un PC (face à une Station Mac, ses cinq), chacune avec son indication dessous. -->
-    <div class="menu frost keys" role="menu" aria-label={t('session.keys.title')} style:left="{bar.menuLeft}px">
+    <div bind:offsetHeight={menuHeight} class="menu frost keys" role="menu" aria-label={t('session.keys.title')} style:left={column ? null : `${bar.menuLeft}px`}>
       {#each keys as k (k.label)}
         <button type="button" role="menuitem" onclick={() => pick(k)}><span>{k.label}</span>{#if k.sub}<span class="sub">{k.sub}</span>{/if}</button>
       {/each}
     </div>
   {:else if bar.menu === 'more'}
     <!-- « Plus » : les commandes qui ne tiennent plus dans la barre, avec leur nom et leur état. -->
-    <div class="menu frost" role="menu" aria-label={t('session.bar.moreHint')} style:left="{bar.menuLeft}px">
+    <div bind:offsetHeight={menuHeight} class="menu frost" role="menu" aria-label={t('session.bar.moreHint')} style:left={column ? null : `${bar.menuLeft}px`}>
       {#each more as id (id)}
         {#if id === 'keys'}
           <button type="button" role="menuitem" aria-haspopup="menu" onclick={() => bar.toggle('keys', moreButton)}><span>{t('session.bar.keys')}</span><Icon name="chevron" size={14} stroke={2} /></button>
@@ -404,7 +428,7 @@
     opacity: 0;
   }
 
-  /* Ouverte par le bouton flottant : sa place est posée par bar.svelte.ts (déjà ramenée dans l'image). */
+  /* Ouverte par le bouton flottant (en colonne) : sa place est posée par bar.svelte.ts (déjà ramenée dans l'image). */
   .bar.anchored {
     translate: 0 0;
     /* Elle paraît sur place, sans glisser depuis le haut. */
@@ -416,8 +440,148 @@
     pointer-events: none;
   }
 
-  .bar.anchored.up.hidden {
-    translate: 0 8px;
+  /* Les commandes : dans la barre, comme si ce bloc n'existait pas. */
+  .items {
+    display: contents;
+  }
+
+  .who {
+    display: contents;
+  }
+
+  .col-only {
+    display: none;
+  }
+
+  /* La colonne du bouton flottant : une ligne par élément, icône puis libellé, à la largeur de la plus longue
+     (220 à 320 points, libellés coupés par « … ») ; plus haute que l'image, elle défile. */
+  .bar.column {
+    display: block;
+    height: auto;
+    min-width: 220px;
+    max-width: 320px;
+    padding: 6px;
+  }
+
+  .bar.column .items {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    max-height: calc(var(--col-max, 100vh) - 12px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .bar.column .who {
+    order: -3;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 8px;
+    flex: none;
+  }
+
+  .bar.column .host {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+  }
+
+  .bar.column .lat {
+    order: -2;
+    display: grid;
+    grid-template-columns: auto 64px;
+    justify-content: start;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 3px;
+    height: auto;
+    padding: 6px 10px;
+    text-align: left;
+    flex: none;
+  }
+
+  .bar.column .lat .value {
+    min-width: 0;
+    text-align: left;
+  }
+
+  .bar.column .lat .fmt {
+    grid-column: 1 / -1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bar.column .pre-lat {
+    order: -1;
+  }
+
+  .bar.column .sep {
+    width: auto;
+    height: 1px;
+    margin: 4px 6px;
+    flex: none;
+  }
+
+  .bar.column .chip,
+  .bar.column .chip.icon {
+    width: auto;
+    height: 32px;
+    padding: 0 10px;
+    gap: 10px;
+    justify-content: flex-start;
+    flex: none;
+  }
+
+  .bar.column .chip :global(svg) {
+    flex: none;
+  }
+
+  .bar.column .chip .label {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
+
+  .bar.column .col-only {
+    display: inline;
+  }
+
+  .bar.column .caret {
+    margin-left: auto;
+  }
+
+  .bar.column .quit {
+    height: 34px;
+    margin: 4px 0 0;
+    padding: 0 10px;
+    gap: 10px;
+    justify-content: flex-start;
+    flex: none;
+  }
+
+  /* Ses menus à côté de la ligne, du côté de la colonne (de l'autre s'ils sortiraient de l'image). */
+  .bar.column .menu,
+  .bar.column .menu.giveback {
+    top: var(--menu-top, 0);
+    bottom: auto;
+    left: calc(100% + 8px);
+    right: auto;
+    max-height: var(--col-max, 100vh);
+    overflow-y: auto;
+  }
+
+  .bar.column.menu-left .menu,
+  .bar.column.menu-left .menu.giveback {
+    left: auto;
+    right: calc(100% + 8px);
   }
 
   .host {
@@ -684,12 +848,6 @@
     display: flex;
     flex-direction: column;
     white-space: normal;
-  }
-
-  /* Barre au-dessus du bouton flottant : ses menus s'ouvrent au-dessus d'elle. */
-  .bar.up .menu {
-    top: auto;
-    bottom: calc(100% + 8px);
   }
 
   .menu button {

@@ -103,10 +103,11 @@
 
   .sharebox {
     position: absolute;
-    left: 50%;
+    /* À côté de la colonne du bouton flottant quand elle a la place (Session.svelte), sinon centré. */
+    left: var(--panel-left, 50%);
     top: var(--panel-top, var(--under-bar, 80px));
-    translate: -50% 0;
-    width: min(720px, calc(100% - 32px));
+    translate: var(--panel-shift, -50% 0);
+    width: min(720px, var(--panel-room, calc(100% - 32px)));
     max-height: calc(100% - var(--panel-top, var(--under-bar, 80px)) - var(--panel-bottom, 0px) - 20px);
     overflow-y: auto;
     border-radius: 16px;
