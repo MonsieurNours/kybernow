@@ -12,7 +12,9 @@ Le relais public, `share.kybernow.app`, est ouvert à toutes les Stations. Vous 
 | `assets/` | Ce que les pages embarquent : feuille de styles (`share.css`, écrite à la main, avec les jetons de la charte `kybernow.css`), polices Archivo et Martian Mono réduites au latin, icônes, logo et favicon de KyberNow Share |
 | `tunnel/` | Le crate du tunnel (`kybernow-tunnel`), partagé avec Admin et le cœur des apps |
 | `Dockerfile` | L'image : compilée avec Rust 1.89, puis le binaire seul sur distroless, sans root |
-| `docker-compose.yml` | Le relais et lego, qui obtient et renouvelle le certificat (ou recopie celui que vous avez déjà) |
+| `docker-compose.yml` | Le relais, lego, qui obtient et renouvelle le certificat (ou recopie celui que vous avez déjà), et updater, la mise à jour de la nuit |
+| `update.sh` | Ce que lance updater : la nouvelle image, puis les fichiers du compose jamais retouchés (« Mettre à jour ») |
+| `compose.sha256`, `compose-empreintes.sh` | L'empreinte de chaque version publiée du compose, d'`update.sh` et de `lego.sh`, portée par l'image ; le script qui la récrit depuis l'historique du dépôt (à relancer après chaque changement de l'un d'eux ; `cargo test` le vérifie) |
 | `lego.sh` | Ce que lance lego : certificat obtenu, puis renouvelé toutes les 12 heures si besoin ; avec `RELAY_CERT_DIR`, certificat recopié d'un autre outil |
 | `.env.example`, `relay.toml.example` | Les réglages à recopier |
 
@@ -159,7 +161,17 @@ docker compose pull
 docker compose up -d
 ```
 
-Quand une version change le compose lui-même (rare, le journal des versions le dit, et le journal du relais aussi : « docker-compose.yml plus ancien que le relais »), reprenez les fichiers (`for f in docker-compose.yml lego.sh update.sh; do curl -fsSLO https://raw.githubusercontent.com/MonsieurNours/kybernow/main/server/relay/$f; done`) avant ces deux commandes. Depuis décembre 2026 (après la 0.11.9), le compose prend lego v5 : reprenez `lego.sh` avec lui (le `lego.sh` d'avant ne marche pas avec lego v5). Au premier passage, `lego.sh` fait passer les fichiers de lego v4 (`certs/`) au format de lego v5 (`lego migrate`, une fois) ; si le journal de lego dit que c'est manqué, lancez la commande qu'il donne.
+**Le compose aussi** (depuis décembre 2026, révision 3) : l'image du relais porte `docker-compose.yml`, `update.sh` et `lego.sh`, et l'empreinte SHA-256 de chacune de leurs versions publiées. Après avoir pris une nouvelle image (signature vérifiée si `RELAY_COSIGN_KEY` est réglée), `updater` compare les fichiers du dossier : un fichier jamais retouché (son empreinte est connue) et plus ancien (pour le compose, sa révision `KN_RELAY_COMPOSE`) est remplacé, l'ancien gardé en `.bak` (`docker-compose.yml.bak`…), puis `docker compose up -d` relance ce qui a changé. Si l'un d'eux a été retouché à la main, rien n'est remplacé : le journal de `updater` le dit (`docker compose logs updater`), et celui du relais aussi (« docker-compose.yml plus ancien que le relais ») ; reportez vos changements dans le nouveau (`docker compose cp relay:/usr/share/kybernow-relay/docker-compose.yml docker-compose.yml.nouveau`). `.env`, `config/`, `secrets/` et `data/` ne sont jamais touchés. Pour cela, `updater` voit le dossier en écriture (il avait déjà la main sur Docker).
+
+**Une fois, avec un compose d'avant (révision 1 ou 2)** : son `updater` voit le dossier en lecture seule et ne peut pas se remplacer lui-même. Le journal du relais donne la commande ; depuis le dossier du relais, après la mise à jour de l'image :
+
+```sh
+docker compose cp relay:/usr/share/kybernow-relay/update.sh /tmp/kybernow-update.sh && sh /tmp/kybernow-update.sh compose
+```
+
+Elle fait la même comparaison que la nuit (rien n'est remplacé si un fichier a été retouché), puis `docker compose up -d`. Ensuite, tout suit seul.
+
+Avec une image épinglée ou construite sur place, rien n'est repris : reprenez les fichiers vous-même (`for f in docker-compose.yml lego.sh update.sh; do curl -fsSLO https://raw.githubusercontent.com/MonsieurNours/kybernow/main/server/relay/$f; done`) quand le journal du relais dit « docker-compose.yml plus ancien que le relais ». Depuis décembre 2026 (après la 0.11.9), le compose prend lego v5 : reprenez `lego.sh` avec lui (le `lego.sh` d'avant ne marche pas avec lego v5). Au premier passage, `lego.sh` fait passer les fichiers de lego v4 (`certs/`) au format de lego v5 (`lego migrate`, une fois) ; si le journal de lego dit que c'est manqué, lancez la commande qu'il donne.
 
 **Depuis les sources**, sans l'image publiée : clonez le dépôt, mettez `RELAY_IMAGE=kybernow-relay:local` dans `.env`, puis, dans `server/relay`, `docker compose build relay && docker compose up -d`. La mise à jour de la nuit voit une image construite sur place et ne la remplace pas. L'image se construit avec le réseau de la machine (`network: host`) : derrière un DNS local (Pi-hole, unbound), le réseau de construction de Docker ne résout pas les noms. `RELAY_IMAGE` dans `.env` choisit une autre image (une version précise, `…:0.8.0`).
 

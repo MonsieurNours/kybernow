@@ -1184,7 +1184,15 @@ impl StationAccess {
 
     fn fetch(&self) -> Result<Cached, AccountError> {
         let addr = self.account.addr()?;
-        let r = call(&*self.http, &addr, "POST", "/v1/access", Some(&self.account.token), Some(&json!({ "station": self.station })))?;
+        // La preuve de la clé de cet appareil, s'il en a une : le relais rattache la « première
+        // venue » sur cet ordinateur à l'appareil, pas à sa session (un seul e-mail par appareil).
+        let mut body = json!({ "station": self.station });
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default();
+        if let Some(proof) = kybernow_tunnel::device::local_request(&addr.host, now) {
+            body["at"] = json!(now);
+            body["proof"] = json!(proof);
+        }
+        let r = call(&*self.http, &addr, "POST", "/v1/access", Some(&self.account.token), Some(&body))?;
         if r.status != 200 {
             let e = refusal(&r, true);
             log::warn!("comptes : pas de jeton d'accès pour {} ({})", self.station, e.kind());

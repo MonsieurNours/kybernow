@@ -417,3 +417,51 @@ fn passkey_depuis_une_app_export_et_suppression_avec_stations_et_appareils() {
     let left: i64 = w.acc.db().conn.query_row("SELECT COUNT(*) FROM device_stations", [], |r| r.get(0)).unwrap();
     assert_eq!(left, 0);
 }
+
+/// Retours du 03/12 : « {appareil} vient d'ouvrir {ordinateur} pour la première fois » revenait
+/// à chaque connexion de l'app (une nouvelle session d'appareil). Un seul e-mail par appareil :
+/// par sa clé quand l'app en donne la preuve, sinon par son nom.
+#[test]
+fn reconnecter_le_meme_appareil_n_envoie_qu_un_avis() {
+    use kybernow_tunnel::device::DeviceKey;
+    let w = world(true);
+    let link = linked(&w);
+    let mut b = signed_in(&w);
+    let st = station(9);
+    link.online.lock().unwrap().insert(st.clone());
+    attach(&w, &mut b, &st);
+    let account = w.acc.db().account_by_email("ana@exemple.org").unwrap().unwrap();
+    let mails = w.outbox.count_to("ana@exemple.org");
+    let open = |token: &str, body: Value| assert_eq!(api(&w, true, "/v1/access", Some(token), body).status, 200);
+
+    // Sans clé : le nom de l'appareil. Se déconnecter puis se reconnecter : pas de second avis.
+    let first = super::lot45::device(&w, "ana@exemple.org", "iPad de Léa");
+    open(&first, json!({ "station": st }));
+    assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1);
+    let id = w.acc.db().devices_of(account.id).unwrap()[0].id;
+    assert!(w.acc.db().revoke_device(id, account.id).unwrap());
+    let again = super::lot45::device(&w, "ana@exemple.org", "iPad de Léa");
+    open(&again, json!({ "station": st }));
+    assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1, "même appareil, nouvelle session : pas d'avis");
+    // Un autre appareil : un avis.
+    let other = super::lot45::device(&w, "ana@exemple.org", "Mac de Léa");
+    open(&other, json!({ "station": st }));
+    assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 2);
+
+    // Avec une clé : elle suit l'appareil même renommé ; une preuve fausse ne compte pas.
+    let key = DeviceKey::from_seed(&DeviceKey::new_seed()).unwrap();
+    let now = w.now();
+    let proof = |name: &str| json!(key.request_proof("share.test", now, name));
+    // (Les e-mails vers une même adresse sont limités : on compte les avis au journal du compte.)
+    let notices = || w.acc.db().audit_of(account.id).unwrap().iter().filter(|(k, _)| k == "nouvel_appareil").count();
+    assert_eq!(notices(), 2);
+    let tv = super::lot45::device(&w, "ana@exemple.org", "Apple TV");
+    open(&tv, json!({ "station": st, "at": now, "proof": proof("Apple TV") }));
+    assert_eq!(notices(), 3);
+    let renamed = super::lot45::device(&w, "ana@exemple.org", "Apple TV du salon");
+    open(&renamed, json!({ "station": st, "at": now, "proof": proof("Apple TV du salon") }));
+    assert_eq!(notices(), 3, "même clé, autre nom : pas d'avis");
+    let forged = super::lot45::device(&w, "ana@exemple.org", "Téléphone");
+    open(&forged, json!({ "station": st, "at": now - 3600, "proof": proof("Téléphone") }));
+    assert_eq!(notices(), 4, "preuve trop ancienne : un appareil nouveau");
+}

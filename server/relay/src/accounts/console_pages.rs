@@ -49,11 +49,19 @@ pub struct Start {
     pub opened: bool,
     /// Membre d'une famille ou d'une équipe.
     pub grouped: bool,
+    /// Pas de carte ni de rappel dans le menu : masquée par la personne (« Masquer »), ou
+    /// sans objet pour elle (Membre seulement d'une famille ou d'une équipe, sans ordinateur à elle).
+    pub hidden: bool,
 }
 
 impl Start {
     pub fn done(&self) -> usize {
         [self.protected, self.attached, self.opened, self.grouped].iter().filter(|d| **d).count()
+    }
+
+    /// La carte et le rappel du menu se montrent : des étapes restent, et elle n'est pas masquée.
+    pub fn shown(&self) -> bool {
+        !self.hidden && self.done() < 4
     }
 }
 
@@ -166,7 +174,7 @@ fn side(v: &View<'_>, shell: &Shell, here: &Here) -> (String, String) {
         .collect();
     let families_current = if matches!(here, Here::Families) { " aria-current=\"page\"" } else { "" };
     let n = shell.start.done();
-    let starter = if n < 4 {
+    let starter = if shell.start.shown() {
         format!(
             "<a class=\"ka-starter\" href=\"/compte/ordinateurs{q}#demarrer\"><b>{title}</b><small>{steps}</small><span class=\"ka-bar\"><i class=\"ka-w{n}\"></i></span></a>",
             title = v.tr("Pour bien démarrer", "Getting started"),
@@ -386,7 +394,7 @@ fn row(lead: &str, name: &str, detail: &str, acts: &str) -> String {
 
 fn start_card(v: &View<'_>, start: &Start) -> String {
     let n = start.done();
-    if n == 4 {
+    if !start.shown() {
         return String::new();
     }
     let q = v.q();
@@ -396,8 +404,14 @@ fn start_card(v: &View<'_>, start: &Start) -> String {
     };
     // Un anneau de 4 crans : la longueur du cercle (r = 26) est 163,4.
     let offset = 163.4 * (1.0 - n as f64 / 4.0);
+    // « Masquer » : retenu pour le compte, côté relais (docs/comptes.md, « L'espace du compte »).
+    let hide = v.form(
+        "/compte/demarrer/masquer",
+        "ka-start-hide",
+        &format!("<button class=\"btn btn-ghost btn-sm\" type=\"submit\">{}</button>", v.tr("Masquer", "Hide")),
+    );
     format!(
-        "<section class=\"ka-start\" id=\"demarrer\">\n<div><p class=\"ka-eyebrow\">{eyebrow}</p>\n<h2>{title}</h2>\n<div class=\"ka-steps\">\n{s1}\n{s2}\n{s3}\n{s4}\n</div></div>\n<svg class=\"ka-ring\" viewBox=\"0 0 64 64\" aria-hidden=\"true\"><circle cx=\"32\" cy=\"32\" r=\"26\" class=\"ka-ring-bg\"/><circle cx=\"32\" cy=\"32\" r=\"26\" class=\"ka-ring-on\" stroke-dasharray=\"163.4\" stroke-dashoffset=\"{offset:.1}\" transform=\"rotate(-90 32 32)\"/><text x=\"32\" y=\"37\" text-anchor=\"middle\">{n}/4</text></svg>\n</section>\n",
+        "<section class=\"ka-start\" id=\"demarrer\">\n<div><p class=\"ka-eyebrow\">{eyebrow}</p>\n<h2>{title}</h2>\n<div class=\"ka-steps\">\n{s1}\n{s2}\n{s3}\n{s4}\n</div>\n{hide}</div>\n<svg class=\"ka-ring\" viewBox=\"0 0 64 64\" aria-hidden=\"true\"><circle cx=\"32\" cy=\"32\" r=\"26\" class=\"ka-ring-bg\"/><circle cx=\"32\" cy=\"32\" r=\"26\" class=\"ka-ring-on\" stroke-dasharray=\"163.4\" stroke-dashoffset=\"{offset:.1}\" transform=\"rotate(-90 32 32)\"/><text x=\"32\" y=\"37\" text-anchor=\"middle\">{n}/4</text></svg>\n</section>\n",
         eyebrow = v.tr("Pour bien démarrer", "Getting started"),
         title = match v.lang {
             Lang::Fr => format!("Encore {} étape{} pour profiter de tout", 4 - n, if 4 - n > 1 { "s" } else { "" }),
@@ -719,8 +733,49 @@ pub struct PeopleView {
     pub known: Vec<(String, String)>,
     /// « Déplacer… » : les destinations `(valeur, libellé)` (`moi`, `org_…`) ; vide, pas de « Déplacer… ».
     pub moves: Vec<(String, String)>,
+    /// « Qui peut l'ouvrir ? », ouverte d'emblée : la famille ou l'équipe propriétaire (nom, genre),
+    /// quand l'ordinateur vient d'y arriver ou après « Donner l'accès ».
+    pub ask_who: Option<(String, Kind)>,
     pub now: i64,
     pub shell: Shell,
+}
+
+/// « Qui peut l'ouvrir ? » (docs/comptes.md, « Qui peut ouvrir un ordinateur de la famille ou de
+/// l'équipe ») : toute la famille ou l'équipe (par défaut pour une famille), ses Propriétaires et
+/// Administrateurs seulement (par défaut pour une équipe), ou choisir des personnes.
+fn who_sheet(v: &View<'_>, p: &PeopleView, org: &str, kind: Kind) -> String {
+    let whole = match kind {
+        Kind::Family => v.tr("Toute la famille", "The whole family"),
+        Kind::Team => v.tr("Toute l'équipe", "The whole team"),
+    };
+    let choices = [
+        ("tous", whole, kind == Kind::Family),
+        ("gestion", v.tr("Seulement les Propriétaires et Administrateurs", "Only Owners and Administrators"), kind == Kind::Team),
+        ("choisir", v.tr("Choisir des personnes", "Choose people"), false),
+    ];
+    let radios: String = choices
+        .iter()
+        .map(|(val, label, on)| format!("<label class=\"check\"><input type=\"radio\" name=\"qui\" value=\"{val}\"{}> {label}</label>\n", if *on { " checked" } else { "" }))
+        .collect();
+    let inner = format!(
+        "{id}\n<fieldset class=\"field\">\n<legend class=\"mono-label\">{legend}</legend>\n{radios}</fieldset>\n<div class=\"ka-sheet-actions\"><a class=\"btn btn-ghost\" href=\"#\">{cancel}</a><button class=\"btn kn-primary\" type=\"submit\">{ok}</button></div>",
+        id = hidden("id", &p.id),
+        legend = v.tr("Qui peut l'ouvrir ?", "Who can open it?"),
+        cancel = v.tr("Annuler", "Cancel"),
+        ok = v.tr("Valider", "Confirm"),
+    );
+    let text = match v.lang {
+        Lang::Fr => t(v.lang, &format!("{} est à {}. Ses Propriétaires et Administrateurs peuvent toujours l'ouvrir.", p.name, org), ""),
+        Lang::En => format!("{} belongs to {}. Its Owners and Administrators can always open it.", p.name, org),
+    };
+    sheet(
+        v,
+        "qui",
+        &p.name,
+        &v.tr("Qui peut l'ouvrir ?", "Who can open it?"),
+        &format!("<p class=\"ka-muted\">{}</p>\n{}", esc(&text), v.form("/compte/ordinateur/qui", "", &inner)),
+        true,
+    )
 }
 
 /// L'état d'un lien d'accès, en mots.
@@ -1028,6 +1083,9 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
             ),
             failed,
         ));
+        if let Some((org, kind)) = &p.ask_who {
+            sheets.push_str(&who_sheet(v, p, org, *kind));
+        }
         if !p.targets.is_empty() {
             let options: String = p.targets.iter().map(|(val, label)| format!("<option value=\"{}\">{}</option>", esc(val), esc(label))).collect();
             let inner = format!(
@@ -2028,10 +2086,22 @@ pub fn org(v: &View<'_>, o: &OrgView, notice: Option<Notice>) -> String {
                 .computers
                 .iter()
                 .map(|c| {
+                    // « Donner l'accès », sous la ligne des accès, pour qui gère : « Qui peut l'ouvrir ? » sur
+                    // la page de l'ordinateur (retours du 03/12 : un Membre ne le voit pas sans accès donné).
+                    let give = if o.manage {
+                        format!(
+                            "</small><small class=\"ka-give\"><a class=\"btn btn-ghost btn-sm\" href=\"/compte/ordinateur{}&amp;id={}&amp;qui=1\">{}</a>",
+                            v.q(),
+                            pct(&c.id),
+                            v.tr("Donner l'accès", "Give access")
+                        )
+                    } else {
+                        String::new()
+                    };
                     row(
                         &ic("monitor"),
                         &format!("<a href=\"/compte/ordinateur{}&amp;id={}\">{}</a>", v.q(), pct(&c.id), esc(&c.name)),
-                        &esc(&c.access),
+                        &format!("{}{give}", esc(&c.access)),
                         &if c.admin && c.online {
                             format!("{}<a class=\"btn btn-ghost btn-sm\" href=\"{}\">{}Admin</a>", state_pill(v, c.online), admin_href(v, &c.id), ic("gear"))
                         } else {
@@ -2127,6 +2197,11 @@ pub fn deploy(v: &View<'_>, d: &DeployView, notice: Option<Notice>) -> String {
                     Lang::Fr => t(v.lang, &format!("groupe {g} : {}", rights_words(v.lang, &tk.rights)), ""),
                     Lang::En => format!("group {g}: {}", rights_words(v.lang, &tk.rights)),
                 });
+            } else if tk.whole_org && !tk.rights.is_empty() {
+                parts.push(match v.lang {
+                    Lang::Fr => t(v.lang, &format!("toute l'équipe : {}", rights_words(v.lang, &tk.rights)), ""),
+                    Lang::En => format!("the whole team: {}", rights_words(v.lang, &tk.rights)),
+                });
             }
             if let Some(g) = &tk.sgroup_name {
                 parts.push(match v.lang {
@@ -2163,9 +2238,17 @@ pub fn deploy(v: &View<'_>, d: &DeployView, notice: Option<Notice>) -> String {
         })
         .collect();
     let tokens = if tokens.is_empty() { String::new() } else { format!("<div class=\"ka-list ka-after\">\n{tokens}</div>\n") };
-    let groups: String = std::iter::once(format!("<option value=\"\">{}</option>", v.tr("Aucun", "None")))
-        .chain(d.groups.iter().map(|(id, name)| format!("<option value=\"{id}\">{}</option>", esc(name))))
-        .collect();
+    // « Qui peut l'ouvrir ? » (docs/comptes.md, « Qui peut ouvrir un ordinateur de la famille ou de l'équipe »).
+    let groups: String = [
+        format!("<option value=\"\" selected>{}</option>", v.tr("Seulement les Propriétaires et Administrateurs", "Only Owners and Administrators")),
+        format!("<option value=\"org\">{}</option>", v.tr("Toute l'équipe", "The whole team")),
+    ]
+    .into_iter()
+    .chain(d.groups.iter().map(|(id, name)| match v.lang {
+        Lang::Fr => format!("<option value=\"{id}\">{}</option>", esc(&format!("Groupe {name}"))),
+        Lang::En => format!("<option value=\"{id}\">{}</option>", esc(&format!("Group {name}"))),
+    }))
+    .collect();
     let sgroups: String = std::iter::once(format!("<option value=\"\">{}</option>", v.tr("Aucun", "None")))
         .chain(d.station_groups.iter().map(|(id, name)| format!("<option value=\"{id}\">{}</option>", esc(name))))
         .collect();
@@ -2174,9 +2257,9 @@ pub fn deploy(v: &View<'_>, d: &DeployView, notice: Option<Notice>) -> String {
         name = field(&v.tr("Nom", "Name"), r#"<input id="nom" name="nom" maxlength="64" placeholder="Postes graphistes" required>"#),
         days = field(&v.tr("Durée (jours)", "Duration (days)"), r#"<input id="jours" name="jours" type="number" min="1" max="365" value="30" required>"#),
         count = field(&v.tr("Nombre de Stations", "Number of Stations"), r#"<input id="nombre" name="nombre" type="number" min="1" max="10000" value="10" required>"#),
-        group_l = v.tr("Groupe qui reçoit les droits", "Group that gets the rights"),
+        group_l = v.tr("Qui peut l'ouvrir ?", "Who can open it?"),
         sgroup_l = v.tr("Ranger dans le groupe", "File in the group"),
-        rights = rights_tiles(v, &v.tr("Droits donnés au groupe", "Rights given to the group"), &Rights::new([Right::Session]), "jeton"),
+        rights = rights_tiles(v, &v.tr("Ce qu'ils peuvent faire", "What they can do"), &Rights::new([Right::Session]), "jeton"),
         cancel = v.tr("Annuler", "Cancel"),
         create = v.tr("Créer le jeton", "Create the token"),
     );
@@ -2720,7 +2803,7 @@ pub(super) mod tests {
             ],
             computers: 3,
             people: 1,
-            start: Start { protected: true, attached: true, opened: false, grouped: false },
+            start: Start { protected: true, attached: true, opened: false, grouped: false, hidden: false },
         }
     }
 
@@ -2791,6 +2874,7 @@ pub(super) mod tests {
             link_form: (Rights::new([Right::Session]), 7, String::new()),
             link_open: false,
             known: vec![("Léa Martin".into(), "lea@exemple.fr".into()), (String::new(), "sam@exemple.fr".into())],
+            ask_who: None,
             moves: vec![("org_abc".into(), "Les Lignes Claires".into()), ("org_fam".into(), "Famille Martin".into())],
             now: 1_700_000_000,
             shell: shell(),
@@ -2919,6 +3003,7 @@ pub(super) mod tests {
             used: 3,
             grp: Some(3),
             group_name: Some("Graphistes".into()),
+            whole_org: false,
             rights: Rights::new([Right::Session]),
             created_at: 1_700_000_000,
             expires_at: 1_800_000_000,
@@ -2983,6 +3068,7 @@ pub(super) mod tests {
             ("lien/accepter", link_accept(v, "/compte/lien/kla_x", "Ana <b>", "PC du <salon>", &Rights::new([Right::View, Right::Admin]), Some(1_800_000_000), true)),
             ("lien/accepter-sans-fin", link_accept(v, "/compte/lien/kla_x", "Ana", "PC", &Rights::new([Right::Session]), None, false)),
             ("organisation/ordinateurs-membre", org(v, &org_view(Tab::Computers, Role::Member, false), None)),
+            ("personnes/qui-peut-l-ouvrir", people(v, &PeopleView { ask_who: Some(("Famille Martin".into(), Kind::Family)), ..people_view.clone() }, None)),
             ("personnes/sans-gerer", people(v, &PeopleView { manage: false, admin_needs_2fa: true, my_rights: Rights::new([Right::Session]), ..people_view.clone() }, None)),
             ("organisation", org(v, &org_view(Tab::Members, Role::Owner, true), Some(Notice::OrgCreated))),
             ("organisation/membre", org(v, &org_view(Tab::Members, Role::Member, false), None)),

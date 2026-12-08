@@ -172,7 +172,12 @@ fn organisation_membres_groupes_ordinateurs_et_journal() {
     let page = ana.get(&format!("/compte/rattacher?code={code}&lang=fr"));
     assert!(html(&page).contains(&format!(r#"name="proprietaire" value="{id}""#)) && html(&page).contains("Les Lignes Claires"));
     let r = ana.post("/compte/rattacher?lang=fr", &[("code", &code), ("action", "rattacher"), ("proprietaire", &id)]);
-    assert!(html(&r).contains("rattaché à l'organisation Les Lignes Claires"));
+    // Rattaché à l'équipe : la page de l'ordinateur, sur « Qui peut l'ouvrir ? » (par défaut pour une
+    // équipe : ses Propriétaires et Administrateurs seulement).
+    assert_eq!(location(&r), format!("/compte/ordinateur?lang=fr&id={st}&qui=1"));
+    let page = ana.get(location(&r));
+    let sheet = after(html(&page), "id=\"qui\"");
+    assert!(sheet.contains("Station de rendu est à Les Lignes Claires") && sheet.contains(r#"value="gestion" checked"#), "{sheet}");
     // « Personnes » : l'ordinateur de l'équipe, qu'Ana gère, a son bouton « Ajouter une personne ».
     let page = ana.get("/compte/personnes?lang=fr");
     assert!(html(&page).contains("#ajouter") && html(&page).contains("Ajouter une personne") && !html(&page).contains("rattachez-le d'abord"));

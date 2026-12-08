@@ -1,7 +1,9 @@
 # Relais de KyberNow (README.md) : le relais (image publiée à chaque version de
 # KyberNow sur ghcr.io), lego, qui obtient et renouvelle le certificat
 # `<domaine>` + `*.<domaine>` (DNS-01 chez Gandi), et updater, qui reprend
-# chaque nuit la dernière image du relais.
+# chaque nuit la dernière image du relais, et ce fichier avec elle.
+# KN_RELAY_COMPOSE (plus bas) : la révision de ce fichier, à augmenter à chaque
+# changement publié (config.rs, COMPOSE_REVISION ; puis compose-empreintes.sh).
 #   cp .env.example .env   # puis le remplir
 #   docker compose up -d
 # Construire l'image ici depuis les sources plutôt que la télécharger
@@ -31,7 +33,7 @@ services:
     environment:
       # La révision de ce fichier : le relais dit dans son journal quand elle est plus ancienne
       # que lui (des réglages de .env ne lui arrivent pas) ; README.md, « Mettre à jour ».
-      KN_RELAY_COMPOSE: "2"
+      KN_RELAY_COMPOSE: "3"
       KN_RELAY_DOMAIN: ${RELAY_DOMAIN:?RELAY_DOMAIN manque dans .env}
       KN_RELAY_LISTEN: ${RELAY_LISTEN:-0.0.0.0:8443}
       # Port public annoncé dans les liens et les adresses des Stations
@@ -124,6 +126,9 @@ services:
   # l'image et coupez-le (README.md, « Mettre à jour »). Il voit
   # ce dossier au même chemin que la machine (les chemins ./certs, ./config du
   # compose restent justes) : lancer docker compose depuis ce dossier.
+  # Il reprend aussi ce fichier, update.sh et lego.sh depuis la nouvelle image
+  # quand ils n'ont jamais été retouchés (les anciens en .bak), d'où le dossier
+  # en écriture ; .env, config/, secrets/ et data/ ne sont jamais touchés.
   updater:
     image: docker:27.5.1-cli
     restart: unless-stopped
@@ -137,7 +142,7 @@ services:
       RELAY_COSIGN_KEY: ${RELAY_COSIGN_KEY:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${PWD}:${PWD}:ro
+      - ${PWD}:${PWD}
     logging:
       driver: json-file
       options:

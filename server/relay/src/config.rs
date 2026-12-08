@@ -233,10 +233,18 @@ impl Default for Config {
 }
 
 /// Révision du `docker-compose.yml` du dépôt, qu'il passe au relais par `KN_RELAY_COMPOSE` : augmentée
-/// chaque fois que le compose transmet de nouveaux réglages de `.env` au relais. 2 : SSO_*,
-/// RELAY_APPROVAL et RELAY_MANAGERS (0.12.0). La mise à jour de la nuit reprend l'image, jamais le
-/// compose : un compose plus ancien n'envoie pas ces réglages, et rien d'autre ne le dirait.
-pub const COMPOSE_REVISION: u32 = 2;
+/// à chaque changement publié du compose. 2 : SSO_*, RELAY_APPROVAL et RELAY_MANAGERS (0.12.0).
+/// 3 : la mise à jour de la nuit reprend aussi le compose (dossier en écriture pour `updater`).
+///
+/// Depuis la révision 3, l'image porte le compose, `update.sh` et `lego.sh` (`/usr/share/kybernow-relay`,
+/// avec `compose.sha256`) : la mise à jour de la nuit remplace ceux qui n'ont jamais été retouchés.
+/// Un compose plus ancien que l'image veut donc dire : d'avant la révision 3 (son `updater` voit le
+/// dossier en lecture seule et ne peut pas se remplacer lui-même : une commande à taper une fois),
+/// ou retouché à la main (la mise à jour le laisse, son journal le dit).
+pub const COMPOSE_REVISION: u32 = 3;
+
+/// La commande à taper une fois, depuis le dossier du relais, pour passer à un compose qui se met à jour.
+pub const COMPOSE_ONCE: &str = "docker compose cp relay:/usr/share/kybernow-relay/update.sh /tmp/kybernow-update.sh && sh /tmp/kybernow-update.sh compose";
 
 /// L'avertissement d'un compose plus ancien que l'image : `None` hors de Docker Compose (pas de
 /// `KN_RELAY_DOMAIN`, que tout compose du dépôt passe) ou avec un compose à jour.
@@ -244,10 +252,17 @@ pub fn stale_compose(get: impl Fn(&str) -> Option<String>) -> Option<String> {
     get("KN_RELAY_DOMAIN").filter(|d| !d.trim().is_empty())?;
     let revision = get("KN_RELAY_COMPOSE").and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(1);
     (revision < COMPOSE_REVISION).then(|| {
+        let why = if revision < 3 {
+            format!("son service updater ne peut pas le reprendre tout seul : une fois, depuis le dossier du relais, {COMPOSE_ONCE}")
+        } else {
+            "la mise à jour de la nuit le laisse quand il a été retouché à la main (docker compose logs updater) : \
+             reportez vos changements dans le nouveau (docker compose cp relay:/usr/share/kybernow-relay/docker-compose.yml \
+             docker-compose.yml.nouveau), puis docker compose up -d"
+                .to_string()
+        };
         format!(
             "docker-compose.yml plus ancien que le relais (révision {revision}, attendue {COMPOSE_REVISION}) : des réglages de .env \
-             n'arrivent pas au relais (SSO_*, RELAY_APPROVAL, RELAY_MANAGERS). Reprenez docker-compose.yml, lego.sh et update.sh \
-             (README.md, « Mettre à jour »), puis docker compose up -d"
+             peuvent ne pas arriver au relais ; {why} (README.md, « Mettre à jour »)"
         )
     })
 }
@@ -487,7 +502,8 @@ mod tests {
     fn stale_compose_warns() {
         assert!(stale_compose(|_| None).is_none());
         let domain_only = |k: &str| (k == "KN_RELAY_DOMAIN").then(|| "relais.exemple.org".to_string());
-        assert!(stale_compose(domain_only).unwrap().contains("révision 1, attendue 2"));
+        let warning = stale_compose(domain_only).unwrap();
+        assert!(warning.contains("révision 1, attendue 3") && warning.contains(COMPOSE_ONCE), "{warning}");
         let current = |k: &str| match k {
             "KN_RELAY_DOMAIN" => Some("relais.exemple.org".to_string()),
             "KN_RELAY_COMPOSE" => Some(COMPOSE_REVISION.to_string()),

@@ -42,7 +42,16 @@ pub(super) fn shell(cx: &Cx<'_>, account: &Account) -> Shell {
         email: account.email.clone(),
         computers,
         people,
-        start: Start { protected: db.has_two_factor(account), attached: !managed.is_empty(), opened: people > 0, grouped: !orgs.is_empty() },
+        start: Start {
+            protected: db.has_two_factor(account),
+            attached: !managed.is_empty(),
+            opened: people > 0,
+            grouped: !orgs.is_empty(),
+            // Membre seulement d'une famille ou d'une équipe, sans ordinateur qu'il gère : les étapes
+            // (rattacher, ouvrir, créer) ne sont pas pour lui (retours du 03/12).
+            hidden: db.start_hidden(account.id).unwrap_or(false)
+                || (managed.is_empty() && !orgs.is_empty() && orgs.iter().all(|(_, role)| *role == crate::accounts::orgs::Role::Member)),
+        },
         orgs: orgs.into_iter().map(|(o, _)| NavOrg { id: o.public_id, name: o.name, kind: o.kind }).collect(),
     }
 }
@@ -275,6 +284,16 @@ pub(super) fn welcome_done(cx: Cx<'_>) -> Reply {
     }
 }
 
+/// `POST /compte/demarrer/masquer` : « Pour bien démarrer » ne se montre plus pour ce compte.
+pub(super) fn hide_start(cx: Cx<'_>) -> Reply {
+    let account = signed_in!(cx);
+    if let Err(e) = cx.acc.db().hide_start(account.id, cx.now) {
+        tracing::warn!("« Pour bien démarrer » : {e:#}");
+    }
+    let q = cx.q();
+    cx.redirect(format!("/compte/ordinateurs{q}"))
+}
+
 /// Le nom du propriétaire d'une Station (la personne, ou l'organisation).
 fn owner_name(acc: &super::Accounts, s: &StationRow) -> Option<String> {
     let db = acc.db();
@@ -304,7 +323,9 @@ pub(super) fn not_found(cx: Cx<'_>) -> Reply {
 pub(super) fn people(cx: Cx<'_>) -> Reply {
     let account = signed_in!(cx);
     let Some(station) = station_of(&cx, &account, false) else { return not_found(cx) };
-    people_page(cx, &account, &station, None, Kept::default())
+    // `qui=1` : après un rattachement à une famille ou une équipe, ou « Donner l'accès ».
+    let ask_who = cx.req.query("qui") == Some("1");
+    people_page(cx, &account, &station, None, Kept { ask_who, ..Kept::default() })
 }
 
 /// Ce que la page d'un ordinateur garde d'un formulaire : « Ajouter une personne » tel qu'envoyé,
@@ -312,6 +333,8 @@ pub(super) fn people(cx: Cx<'_>) -> Reply {
 #[derive(Default)]
 pub(super) struct Kept {
     pub form: Option<(String, Rights, String)>,
+    /// « Qui peut l'ouvrir ? » à ouvrir d'emblée (ordinateur arrivé dans une famille ou une équipe).
+    pub ask_who: bool,
     pub new_link: Option<String>,
     pub link_form: Option<(Rights, i64, String)>,
 }
@@ -386,11 +409,10 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
     let targets = if standing.manage {
         let db = acc.db();
         let mut list = Vec::new();
+        // Toute la famille ou l'équipe propriétaire comprise : ses Membres n'y ont accès que si on le leur
+        // ouvre (docs/comptes.md, « Qui peut ouvrir un ordinateur de la famille ou de l'équipe »).
         for (org, _) in db.orgs_of(account.id).unwrap_or_default() {
-            if station.org != Some(org.id) {
-                let whole = org.everyone(cx.lang);
-                list.push((org.public_id.clone(), whole));
-            }
+            list.push((org.public_id.clone(), org.everyone(cx.lang)));
             for g in db.groups(org.id).unwrap_or_default() {
                 list.push((format!("{}:{}", org.public_id, g.id), format!("{} › {}", org.name, g.name)));
             }
@@ -431,6 +453,11 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
         link_form: kept.link_form.unwrap_or_else(|| (Rights::new([Right::Session]), 7, String::new())),
         known,
         moves,
+        ask_who: if kept.ask_who && standing.manage {
+            station.org.and_then(|o| acc.db().org(o).ok().flatten()).map(|o| (o.name, o.kind))
+        } else {
+            None
+        },
         now: cx.now,
         shell: shell(&cx, account),
     };
@@ -657,6 +684,36 @@ pub(super) fn open_to(cx: Cx<'_>) -> Reply {
     let detail = json!({ "station": station.name, "to": to, "rights": super::super::people::rights_text(&rights) });
     let _ = acc.db().org_log(org.id, Some(&account), "droits_donnes", detail, Some(&cx.ip()), cx.now);
     people_page(cx, &account, &station, Some(Notice::AccessChanged), Kept::default())
+}
+
+/// `POST /compte/ordinateur/qui` : « Qui peut l'ouvrir ? » pour un ordinateur d'une famille ou d'une
+/// équipe ; `qui` : `tous` (droit Session à toute la famille ou l'équipe), `gestion` (rien de plus),
+/// `choisir` (la feuille « Ajouter une personne »).
+pub(super) fn who_can_open(cx: Cx<'_>) -> Reply {
+    let account = signed_in!(cx);
+    let acc = cx.acc;
+    let Some(station) = managed_station(&cx, &account) else { return not_found(cx) };
+    let org = station.org.and_then(|o| acc.db().org(o).ok().flatten());
+    let Some(org) = org else { return people_page(cx, &account, &station, None, Kept::default()) };
+    let q = cx.q();
+    match cx.req.form("qui") {
+        "tous" => {
+            let rights = Rights::new([Right::Session]);
+            if bounded(&cx, &account, &station, &rights, None) != Some(None) {
+                return people_page(cx, &account, &station, Some(Notice::NotAllowed), Kept::default());
+            }
+            if let Err(e) = acc.db().grant_org(&station.id, org.id, &rights, account.id, cx.now) {
+                tracing::warn!("qui peut l'ouvrir : {e:#}");
+                return cx.failed();
+            }
+            cx.audit(Some(account.id), "ordinateur_ouvert_a_une_organisation");
+            let detail = json!({ "station": station.name, "to": org.name, "rights": super::super::people::rights_text(&rights) });
+            let _ = acc.db().org_log(org.id, Some(&account), "droits_donnes", detail, Some(&cx.ip()), cx.now);
+            people_page(cx, &account, &station, Some(Notice::AccessChanged), Kept::default())
+        }
+        "choisir" => cx.redirect(format!("/compte/ordinateur{q}&id={}#ajouter", station.id)),
+        _ => cx.redirect(format!("/compte/ordinateur{q}&id={}", station.id)),
+    }
 }
 
 /// `POST /compte/ordinateur/retirer` : retirer un accès.
