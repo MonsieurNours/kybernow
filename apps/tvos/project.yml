@@ -127,6 +127,8 @@ targets:
         UIUserInterfaceStyle: Dark
         UIRequiredDeviceCapabilities: [arm64]
         GCSupportsControllerUserInteraction: true
+        # Chiffrement déclaré pour l'App Store (docs/app-store.md) : TLS et chiffrement propre au flux.
+        ITSAppUsesNonExemptEncryption: true
         GCSupportedGameControllers:
           - ProfileName: ExtendedGamepad
           - ProfileName: MicroGamepad

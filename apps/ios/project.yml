@@ -162,6 +162,8 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         GCSupportsControllerUserInteraction: true
+        # Chiffrement déclaré pour l'App Store (docs/app-store.md) : TLS et chiffrement propre au flux.
+        ITSAppUsesNonExemptEncryption: true
         GCSupportedGameControllers:
           - ProfileName: ExtendedGamepad
         # Une seule fenêtre (une session à la fois, Stage Manager compris) ;
