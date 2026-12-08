@@ -1663,6 +1663,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
   set_channel: async () => null,
   bar_menu: () => null,
   bar_width: () => null,
+  bar_column: () => null,
   session_profile: async (a) => {
     // Auto sans test gardé : le panneau du test à la fin de la session (`later`, la barre le dit).
     const kept = computers.find((c) => c.id === a.id) as (Computer & { auto?: AutoResult | null }) | undefined
@@ -2256,7 +2257,11 @@ export function mockTauri() {
             let n = 0
             setInterval(() => emit('ps-bar-nav', { id: served, key: keys[n++ % keys.length] }), 1200)
           }
-          if (!capsuleOnly) setTimeout(() => cb({ payload: { ...shown, wired: pyroFlag ? pyroFlag !== 'wifi' : null } }), 300)
+          // `?colonne` : ouverte par le « Bouton flottant », en colonne à droite du bouton ; `?colonne=gauche` : à gauche.
+          const column = flags.has('colonne') && !psBarFlag ? { right: flags.get('colonne') !== 'gauche' } : null
+          if (!capsuleOnly) setTimeout(() => cb({ payload: { ...shown, wired: pyroFlag ? pyroFlag !== 'wifi' : null, column } }), 300)
+          // La place de la colonne dans la page (l'app la donne en points, `bar-column-at`), loin d'un bord pour ses menus.
+          if (column && !capsuleOnly) setTimeout(() => emit('bar-column-at', { x: column.right ? 64 : Math.max(16, window.innerWidth - 64 - 320), y: 48, height: window.innerHeight - 96 }), 320)
           // `?pyrowave=wifi` (ou `&relais`) : le bandeau du début de session, « Passer en HEVC ».
           if (host && pyroFlag && (pyroFlag === 'wifi' || relayJoined)) {
             const kind = relayJoined ? 'pyrowave_relay' : 'pyrowave_wifi'

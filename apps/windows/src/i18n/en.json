@@ -200,5 +200,8 @@
   },
   "micro": {
     "shortcut": "Ctrl+Alt+Shift+V"
+  },
+  "account": {
+    "window_title": "KyberNow account · {relay}"
   }
 }

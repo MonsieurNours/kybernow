@@ -2255,6 +2255,27 @@ struct BarShown {
     /// réglages, plein écran, veille, « Se déconnecter »).
     #[serde(skip_serializing_if = "Option::is_none")]
     console: Option<playstation::BarView>,
+    /// Ouverte par le « Bouton flottant » : la barre en colonne, de ce côté
+    /// du bouton (docs/link-ui.md, « Bouton flottant », « Clic »).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    column: Option<ColumnView>,
+}
+
+/// `bar-shown` : la barre en colonne, à droite du bouton (`right`) ou à
+/// gauche ; ses menus s'ouvrent du même côté.
+#[derive(Debug, Clone, Copy, Serialize)]
+struct ColumnView {
+    right: bool,
+}
+
+/// `bar-column-at` : où est la colonne dans la fenêtre de la barre, et sa
+/// hauteur visible (points) : la fenêtre la serre sans menu et couvre l'image
+/// le temps d'un menu (il s'ouvre à côté de sa ligne).
+#[derive(Debug, Clone, Copy, Serialize)]
+struct ColumnAt {
+    x: f64,
+    y: f64,
+    height: f64,
 }
 
 /// `bar-shown` pour une partie sur console : la même barre, réduite à ce qui
@@ -2294,6 +2315,7 @@ fn console_bar_shown(id: &str, name: &str, pinned: bool, shortcuts: bool, sessio
         wired: None,
         notice_kind: None,
         console: Some(console),
+        column: None,
     }
 }
 
@@ -4085,6 +4107,20 @@ struct BarPlace {
     /// La liste des raccourcis couvre l'image : la largeur de la barre à
     /// reprendre quand elle se ferme (`bar_cover`).
     uncovered: Option<f64>,
+    /// Ouverte par le « Bouton flottant » : la barre en colonne à côté de lui.
+    column: Option<ColumnPlace>,
+}
+
+/// La barre en colonne (docs/link-ui.md, « Bouton flottant », « Clic ») : le
+/// bouton et l'image (pixels de l'écran), la taille de la colonne que
+/// l'interface mesure (`bar_column`, points), un menu ouvert.
+#[derive(Debug, Clone, Copy)]
+struct ColumnPlace {
+    button: crate::floating::Rect,
+    image: crate::floating::Rect,
+    width: f64,
+    height: f64,
+    menu: bool,
 }
 
 static BAR_PLACE: Mutex<Option<BarPlace>> = Mutex::new(None);
@@ -4133,6 +4169,9 @@ fn bar_cover(app: AppHandle, open: bool) {
 /// son écran.
 fn place_bar(bar: &tauri::WebviewWindow) {
     let Some(p) = *BAR_PLACE.locked() else { return };
+    if let Some(c) = p.column {
+        return place_column(bar, &p, c);
+    }
     let w = (p.width * p.scale).round() as i32;
     let h = (p.height * p.scale).round() as i32;
     let x = (p.center - w / 2).max(p.left).min(p.right - w);
@@ -4140,6 +4179,62 @@ fn place_bar(bar: &tauri::WebviewWindow) {
     let y = p.top.min(p.bottom - h);
     let _ = bar.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(w as u32, h as u32)));
     let _ = bar.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
+/// La barre en colonne (docs/link-ui.md, « Bouton flottant », « Clic ») : la
+/// colonne à côté du bouton (`floating::column_rect`). Sans menu, la fenêtre
+/// la serre (avec la marge de son ombre) : le reste de l'image reste à la
+/// session. Un menu ouvert ou la liste des raccourcis : la fenêtre couvre
+/// l'image, la colonne y reste à sa place et le menu s'ouvre à côté de sa
+/// ligne ; un clic à côté le referme. L'interface apprend où est la colonne
+/// (`bar-column-at`) avant que la fenêtre grandisse et après qu'elle a
+/// rétréci : entre les deux, la colonne est un instant hors de la fenêtre
+/// plutôt qu'au mauvais endroit.
+fn place_column(bar: &tauri::WebviewWindow, p: &BarPlace, c: ColumnPlace) {
+    use crate::floating::{self, Rect};
+    let (col, _) = floating::column_rect(c.button, c.image, p.scale, c.width, c.height);
+    let full = c.menu || bar_covered();
+    let pad = (floating::COLUMN_PAD_POINTS * p.scale).round() as i32;
+    let win = if full {
+        c.image
+    } else {
+        Rect { left: col.left - pad, top: col.top - pad, right: col.right + pad, bottom: col.bottom + pad }
+    };
+    let at = ColumnAt {
+        x: f64::from(col.left - win.left) / p.scale,
+        y: f64::from(col.top - win.top) / p.scale,
+        height: f64::from(col.height()) / p.scale,
+    };
+    let resize = || {
+        let _ = bar.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(win.width().max(1) as u32, win.height().max(1) as u32)));
+        let _ = bar.set_position(tauri::PhysicalPosition::new(win.left, win.top));
+    };
+    if full {
+        let _ = bar.emit_to("bar", "bar-column-at", at);
+        resize();
+    } else {
+        resize();
+        let _ = bar.emit_to("bar", "bar-column-at", at);
+    }
+}
+
+/// La colonne ouverte par le « Bouton flottant » dit sa taille (points :
+/// sa plus longue ligne, de 220 à 320 de large, et toute sa hauteur) : la
+/// fenêtre de la barre la suit.
+#[tauri::command(async)]
+fn bar_column(app: AppHandle, width: f64, height: f64) {
+    if !width.is_finite() || !height.is_finite() || width < 1.0 || height < 1.0 {
+        return;
+    }
+    let changed = BAR_PLACE.locked().as_mut().and_then(|p| p.column.as_mut()).is_some_and(|c| {
+        let changed = (c.width - width).abs() >= 1.0 || (c.height - height).abs() >= 1.0;
+        c.width = width;
+        c.height = height;
+        changed
+    });
+    if changed && let Some(bar) = app.get_webview_window("bar") {
+        place_bar(&bar);
+    }
 }
 
 /// Pose la fenêtre de la barre sur la session de la fenêtre `hwnd`, comme
@@ -4171,6 +4266,7 @@ pub(crate) fn place_bar_for(bar: &tauri::WebviewWindow, hwnd: isize) {
         height: 76.0,
         hwnd,
         uncovered: None,
+        column: None,
     });
     BAR_COVERED.store(false, std::sync::atomic::Ordering::Relaxed);
     place_bar(bar);
@@ -4199,10 +4295,10 @@ pub(crate) fn show_bar_notice(app: &AppHandle, id: &str, hwnd: isize, pinned: bo
     show_bar_placed(app, id, hwnd, pinned, notice, panel, icon, None);
 }
 
-/// Un clic sur le « Bouton flottant » (docs/link-ui.md) : la barre s'ouvre
-/// centrée sur lui, juste dessous (au-dessus quand il est dans la moitié
-/// basse de l'image), sans sortir de l'image (`button`, `image` : pixels de
-/// l'écran). Elle reste jusqu'à ce que le pointeur y soit passé puis l'ait
+/// Un clic sur le « Bouton flottant » (docs/link-ui.md, « Clic ») : la barre
+/// s'ouvre en colonne à côté de lui, à droite dans la moitié gauche de
+/// l'image, à gauche sinon, sans sortir de l'image (`button`, `image` : pixels
+/// de l'écran ; [`place_column`]). Elle reste jusqu'à ce que le pointeur y soit passé puis l'ait
 /// quittée (il est encore sur le bouton), un clic sur l'image ou Échap.
 fn show_bar_at_button(app: &AppHandle, id: &str, hwnd: isize, button: crate::floating::Rect, image: crate::floating::Rect) {
     // La fenêtre du bouton est déjà la fenêtre active (`window.rs`), comme au bord haut.
@@ -4291,7 +4387,8 @@ fn show_bar_placed(
     // la largeur de la barre (`bar_width`) ; toujours à sa taille sans menu en se montrant.
     let scale = scale as f64;
     let room = (client.min(r.right - r.left) as f64 / scale).floor();
-    // Ouverte par le « Bouton flottant » : centrée sur lui, dans l'image.
+    // Ouverte par le « Bouton flottant » : en colonne à côté de lui, dans l'image
+    // (sa taille, d'abord la plus grande, suit ce que l'interface mesure : `bar_column`).
     let (center, top, left, right) = match at {
         Some((button, image)) => {
             let (center, top) = crate::floating::bar_spot(button, image, scale);
@@ -4299,6 +4396,14 @@ fn show_bar_placed(
         }
         None => (center, top, r.left, r.right),
     };
+    let column = at.map(|(button, image)| ColumnPlace {
+        button,
+        image,
+        width: crate::floating::COLUMN_MAX_POINTS,
+        height: 480.0,
+        menu: false,
+    });
+    let column_view = column.map(|c| ColumnView { right: crate::floating::column_rect(c.button, c.image, scale, c.width, c.height).1 });
     *BAR_PLACE.locked() = Some(BarPlace {
         center,
         top: top.max(r.top),
@@ -4310,6 +4415,7 @@ fn show_bar_placed(
         height: 76.0,
         hwnd,
         uncovered: None,
+        column,
     });
     BAR_COVERED.store(false, std::sync::atomic::Ordering::Relaxed);
     place_bar(&bar);
@@ -4355,6 +4461,7 @@ fn show_bar_placed(
         wired: state.with_session(id, |r| r.sent.locked().settings.wired),
         notice_kind: panel.and_then(|p| ["pyrowave_wifi", "pyrowave_relay", "pyrowave_strained", "auto_network"].into_iter().find(|k| *k == p)),
         console: None,
+        column: column_view,
     };
     let _ = app.emit_to("bar", "bar-shown", shown);
     let _ = app.emit_to("bar", "bar-computers", bar_computer_list(app));
@@ -4408,6 +4515,12 @@ fn bar_menu(app: AppHandle, open: bool, height: Option<f64>) {
             // Sans menu, la liste des raccourcis aussi est fermée.
             BAR_COVERED.store(false, std::sync::atomic::Ordering::Relaxed);
         }
+        // En colonne : la fenêtre couvre l'image le temps du menu, puis serre la colonne.
+        let column = BAR_PLACE.locked().as_mut().and_then(|p| p.column.as_mut()).map(|c| c.menu = open).is_some();
+        if column {
+            place_bar(&bar);
+            return;
+        }
         let placed = BAR_PLACE
             .locked()
             .as_mut()
@@ -4437,6 +4550,10 @@ fn bar_width(app: AppHandle, width: f64) {
         return;
     }
     let changed = BAR_PLACE.locked().as_mut().is_some_and(|p| {
+        // En colonne, la taille vient de `bar_column`.
+        if p.column.is_some() {
+            return false;
+        }
         let screen = (p.right - p.left) as f64 / p.scale;
         let w = (width + 24.0).max(BAR_WINDOW_MIN).min(screen);
         // La liste des raccourcis couvre l'image : la largeur attend sa fermeture.
@@ -4846,6 +4963,7 @@ pub fn run(args: Vec<String>) {
             bar_hide,
             bar_menu,
             bar_width,
+            bar_column,
             bar_computers,
             connexion_state,
             connexion_close,

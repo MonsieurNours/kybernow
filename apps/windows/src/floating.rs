@@ -126,6 +126,34 @@ pub fn bar_spot(button: Rect, image: Rect, scale: f64) -> (i32, i32) {
     (center, top.clamp(highest, lowest))
 }
 
+/// La colonne ouverte par le bouton (docs/link-ui.md, « Bouton flottant »,
+/// « Clic » ; retour du 03/12/2026 : une barre en ligne loin du bord haut
+/// gênait) : à 8 points du bouton, de son côté.
+pub const COLUMN_GAP_POINTS: f64 = 8.0;
+/// Sa largeur : celle de sa plus longue ligne, de 220 à 320 points.
+pub const COLUMN_MIN_POINTS: f64 = 220.0;
+pub const COLUMN_MAX_POINTS: f64 = 320.0;
+/// La marge de la fenêtre de la barre autour de la colonne (son ombre), en points.
+pub const COLUMN_PAD_POINTS: f64 = 6.0;
+
+/// Où se pose la colonne (mêmes pixels que `button` et `image`) pour une
+/// colonne de `width` × `height` points, et de quel côté du bouton : à
+/// droite quand il est dans la moitié gauche de l'image, à gauche sinon ; en
+/// haut alignée sur le haut du bouton, remontée autant qu'il faut pour rester
+/// dans l'image ; plus haute que l'image, elle en prend la hauteur (elle
+/// défile). Jamais hors de l'image.
+pub fn column_rect(button: Rect, image: Rect, scale: f64, width: f64, height: f64) -> (Rect, bool) {
+    let px = |points: f64| (points * scale).round() as i32;
+    let right = button.center().0 < image.center().0;
+    let w = px(width.clamp(COLUMN_MIN_POINTS, COLUMN_MAX_POINTS)).min(image.width()).max(1);
+    let h = px(height.max(1.0)).min(image.height()).max(1);
+    let gap = px(COLUMN_GAP_POINTS);
+    let left = if right { button.right + gap } else { button.left - gap - w };
+    let left = left.clamp(image.left, (image.right - w).max(image.left));
+    let top = button.top.min(image.bottom - h).max(image.top);
+    (Rect { left, top, right: left + w, bottom: top + h }, right)
+}
+
 /// La pastille à cette échelle : son diamètre en pixels et ses pixels en
 /// BGRA prémultiplié, de haut en bas (pour `UpdateLayeredWindow`). Un disque
 /// du fond de la barre, son liseré d'un pixel, le symbole de KyberNow Link
@@ -421,6 +449,38 @@ pub mod win {
                     let _ = ShowWindow(hwnd, SW_SHOWNA);
                 }
             }
+            self.keep_above_owner();
+        }
+
+        /// Toujours juste au-dessus de la fenêtre qui la porte, à chaque
+        /// placement (plein écran, fenêtre, taille, écran) : une fenêtre
+        /// possédée l'est d'ordinaire, mais une fenêtre portée devant sans
+        /// emmener les siennes (`SWP_NOOWNERZORDER`) la recouvrait, et la
+        /// pastille restait cachée derrière l'image (retour du 03/12/2026, après
+        /// plein écran, fenêtre, puis plein écran). Rien si elle y est déjà.
+        fn keep_above_owner(&self) {
+            let (hwnd, owner) = (self.hwnd(), self.owner());
+            unsafe {
+                // De la fenêtre qui la porte vers le haut : la pastille y est-elle ?
+                let mut above = GetWindow(owner, GW_HWNDPREV).ok().filter(|w| !w.0.is_null());
+                let first = above;
+                for _ in 0..256 {
+                    match above {
+                        Some(w) if w == hwnd => return,
+                        Some(w) => above = GetWindow(w, GW_HWNDPREV).ok().filter(|w| !w.0.is_null()),
+                        None => break,
+                    }
+                }
+                // Juste au-dessus d'elle : sous la fenêtre qui la précède, sauf si
+                // celle-ci est toujours au premier plan (la barre, une autre app) :
+                // alors en tête des fenêtres ordinaires, où est la fenêtre qui la porte.
+                let topmost = |w: HWND| (GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0) != 0;
+                let after = match first {
+                    Some(w) if !topmost(w) => w,
+                    _ => HWND_TOP,
+                };
+                let _ = SetWindowPos(hwnd, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
         }
 
         /// Sa place sur l'écran (pixels), si elle est montrée.
@@ -702,6 +762,49 @@ mod tests {
         // Le milieu reste dans l'image.
         let b = Rect { left: -50, top: 0, right: -14, bottom: 36 };
         assert_eq!(bar_spot(b, image(), 1.0).0, image().left);
+    }
+
+    #[test]
+    fn colonne_a_droite_dans_la_moitie_gauche() {
+        let b = Rect { left: 116, top: 66, right: 152, bottom: 102 };
+        let (c, right) = column_rect(b, image(), 1.0, 260.0, 400.0);
+        assert!(right);
+        // 8 points à droite du bouton, alignée sur son haut.
+        assert_eq!((c.left, c.top, c.width(), c.height()), (152 + 8, 66, 260, 400));
+        // À 150 % : tout en pixels.
+        let (c, _) = column_rect(b, image(), 1.5, 260.0, 400.0);
+        assert_eq!((c.left, c.width(), c.height()), (152 + 12, 390, 600));
+    }
+
+    #[test]
+    fn colonne_a_gauche_dans_la_moitie_droite() {
+        let b = Rect { left: 1900, top: 200, right: 1936, bottom: 236 };
+        let (c, right) = column_rect(b, image(), 1.0, 300.0, 500.0);
+        assert!(!right);
+        assert_eq!((c.right, c.top), (1900 - 8, 200));
+    }
+
+    #[test]
+    fn colonne_bornee_et_dans_l_image() {
+        let b = Rect { left: 116, top: 66, right: 152, bottom: 102 };
+        // Largeur de 220 à 320 points.
+        assert_eq!(column_rect(b, image(), 1.0, 120.0, 300.0).0.width(), 220);
+        assert_eq!(column_rect(b, image(), 1.0, 900.0, 300.0).0.width(), 320);
+        // Bouton en bas : remontée pour tenir dans l'image.
+        let low = Rect { left: 116, top: 1080, right: 152, bottom: 1116 };
+        let (c, _) = column_rect(low, image(), 1.0, 260.0, 600.0);
+        assert_eq!(c.bottom, image().bottom);
+        assert_eq!(c.top, image().bottom - 600);
+        // Plus haute que l'image : elle en prend la hauteur (elle défile).
+        let short = Rect { left: 0, top: 0, right: 1280, bottom: 300 };
+        let b = Rect { left: 16, top: 100, right: 52, bottom: 136 };
+        let (c, _) = column_rect(b, short, 1.0, 260.0, 700.0);
+        assert_eq!((c.top, c.height()), (0, 300));
+        // Image étroite : la colonne n'en sort pas à droite.
+        let narrow = Rect { left: 0, top: 0, right: 300, bottom: 800 };
+        let b = Rect { left: 16, top: 16, right: 52, bottom: 52 };
+        let (c, _) = column_rect(b, narrow, 1.0, 260.0, 400.0);
+        assert_eq!(c.right, 300);
     }
 
     #[test]
