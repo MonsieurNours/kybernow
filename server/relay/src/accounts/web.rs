@@ -563,6 +563,7 @@ impl Accounts {
             ("/compte/ordinateur", false) => console::people(cx),
             ("/compte/ordinateur/ajouter", true) => console::add(cx),
             ("/compte/ordinateur/ouvrir", true) => console::open_to(cx),
+            ("/compte/ordinateur/qui", true) => console::who_can_open(cx),
             ("/compte/ordinateur/retirer", true) => console::remove(cx),
             ("/compte/ordinateur/renvoyer", true) => console::resend(cx),
             ("/compte/ordinateur/deplacer", true) => move_pages::deplacer(cx),

@@ -71,6 +71,12 @@ pub(super) fn attach(cx: Cx<'_>, post: bool) -> Reply {
     };
     cx.audit(Some(account.id), "station_rattachee");
     tracing::info!(station = %pending.station, en_ligne = delivered, "Station rattachée à un compte");
+    // Rattaché à une famille ou une équipe : sa page, sur « Qui peut l'ouvrir ? » (docs/comptes.md,
+    // « Qui peut ouvrir un ordinateur de la famille ou de l'équipe »).
+    if matches!(owner, Owner::Org { .. }) {
+        let q = cx.q();
+        return cx.redirect(format!("/compte/ordinateur{q}&id={}&qui=1", pending.station));
+    }
     let name = if pending.name.is_empty() { cx.tr("L'ordinateur", "The computer") } else { pending.name.clone() };
     let (to_fr, to_en) = match &owner {
         Owner::Person => ("votre compte".to_string(), "your account".to_string()),

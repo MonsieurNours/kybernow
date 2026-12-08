@@ -68,5 +68,7 @@ pub(super) fn deplacer(cx: Cx<'_>) -> Reply {
     }
     let moved = acc.db().station(&station.id).ok().flatten();
     let Some(moved) = moved else { return not_found(cx) };
-    people_page(cx, &account, &moved, Some(Notice::Moved(station.name.clone(), dest_name)), Kept::default())
+    // Vers une famille ou une équipe : « Qui peut l'ouvrir ? » (docs/comptes.md).
+    let ask_who = moved.org.is_some();
+    people_page(cx, &account, &moved, Some(Notice::Moved(station.name.clone(), dest_name)), Kept { ask_who, ..Kept::default() })
 }

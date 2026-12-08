@@ -483,15 +483,18 @@ pub(super) fn token_create(cx: Cx<'_>) -> Reply {
         return deploy_page(cx, &account, &org, None, Some(Notice::OrgNameMissing));
     }
     let (Some(days), Some(count)) = (days, count) else { return deploy_page(cx, &account, &org, None, Some(Notice::BadNumber)) };
+    // « Qui peut l'ouvrir ? » : les Propriétaires et Administrateurs seulement (vide), toute l'équipe, ou un groupe.
+    let whole_org = cx.req.form("groupe") == "org";
     let grp = match cx.req.form("groupe") {
-        "" => None,
+        "" | "org" => None,
         g => match g.parse::<i64>().ok().filter(|g| acc.db().group_name(org.id, *g).ok().flatten().is_some()) {
             Some(g) => Some(g),
             None => return deploy_page(cx, &account, &org, None, Some(Notice::NotAllowed)),
         },
     };
-    let rights = if grp.is_some() { form_rights(&cx) } else { Default::default() };
-    if grp.is_some() && rights.is_empty() {
+    let opened = grp.is_some() || whole_org;
+    let rights = if opened { form_rights(&cx) } else { Default::default() };
+    if opened && rights.is_empty() {
         return deploy_page(cx, &account, &org, None, Some(Notice::NoRights));
     }
     // « Ranger dans le groupe » : un groupe d'ordinateurs de l'équipe.
@@ -504,7 +507,7 @@ pub(super) fn token_create(cx: Cx<'_>) -> Reply {
     };
     let token = new_enroll_token();
     let hint: String = token.chars().take(9).collect();
-    let created = acc.db().create_enroll_token(org.id, &name, &token_hash(&token), &hint, count, grp, &rights, sgroup, account.id, cx.now, cx.now + days * 86_400);
+    let created = acc.db().create_enroll_token(org.id, &name, &token_hash(&token), &hint, count, grp, whole_org, &rights, sgroup, account.id, cx.now, cx.now + days * 86_400);
     if let Err(e) = created {
         tracing::warn!("jeton d'enrôlement : {e:#}");
         return cx.failed();

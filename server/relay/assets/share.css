@@ -536,6 +536,7 @@ a.ka-pc:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--kn-signal)
 }
 .ka-start h2 { margin-top: 6px; font: 640 19px/1.25 var(--kn-font-display); font-stretch: 112%; }
 .ka-start-hide { margin-top: 12px; }
+.ka-give { margin-top: 8px; }
 .ka-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
 .ka-step { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 12px; background: rgb(5 7 10 / .5); box-shadow: inset 0 0 0 1px var(--kn-line); font-size: 14px; line-height: 1.4; color: var(--kn-frost-2); text-decoration: none; transition: box-shadow var(--kn-t-hover), color var(--kn-t-hover); }
 .ka-step:hover { box-shadow: inset 0 0 0 1px var(--kn-line-2); color: var(--kn-frost); }

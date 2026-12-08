@@ -107,7 +107,8 @@ impl Devices {
 /// de leur appareil : personne ne reçoit d'avis en double après la mise à jour.
 ///
 /// `accounts.start_hidden_at` : « Pour bien démarrer » masquée (« Masquer »,
-/// [`super::console_pages`]).
+/// [`super::console_pages`]). `enroll_tokens.whole_org` : « Qui peut l'ouvrir ? »
+/// d'un jeton d'enrôlement, « Toute l'équipe » ([`super::orgs`]).
 pub const FIRSTS_MIGRATION: &str = r#"
     CREATE TABLE device_firsts (
         account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -122,6 +123,7 @@ pub const FIRSTS_MIGRATION: &str = r#"
         FROM device_stations ds JOIN devices d ON d.id = ds.device
         GROUP BY d.account, lower(trim(d.name)), ds.station;
     ALTER TABLE accounts ADD COLUMN start_hidden_at INTEGER;
+    ALTER TABLE enroll_tokens ADD COLUMN whole_org INTEGER NOT NULL DEFAULT 0;
 "#;
 
 /// Les identités d'un appareil pour sa première venue : son nom (minuscules ASCII,
