@@ -21,6 +21,9 @@ sed -i '' 's/^@main$//' "$WORK/src/KyberNowApp.swift"
 cp "$HERE/main.swift" "$WORK/src/main.swift"
 xcrun xcstringstool compile "$MAC/KyberNow/Localizable.xcstrings" --output-directory "$APP/Resources"
 cp -R "$MAC/KyberNow/Fonts/." "$APP/Resources/"
+# Les icônes (Phosphor) du catalogue de l'app, pour les images de KYBERNOW_BAR_SNAPSHOTS.
+xcrun actool "$MAC/KyberNow/Assets.xcassets" --compile "$APP/Resources" --platform macosx \
+    --minimum-deployment-target 14.0 --output-partial-info-plist "$WORK/assets.plist" > /dev/null
 # Identifiant à part : ni les préférences ni le Trousseau de l'app.
 cat > "$APP/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>

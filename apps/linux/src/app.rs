@@ -1418,9 +1418,11 @@ pub struct SessionUi {
     /// Barre de session (bureau) montrée, et son menu ouvert.
     pub bar: bool,
     pub bar_menu: Option<BarMenu>,
-    /// La barre ouverte par le bouton flottant : le bouton (points de la fenêtre principale de la session), sous
-    /// lequel (ou au-dessus duquel, dans la moitié basse de l'image) elle se place ; `None` : la barre est en haut.
+    /// La barre ouverte par le bouton flottant : le bouton (points de la fenêtre principale de la session), à côté
+    /// duquel elle s'ouvre en colonne (docs/link-ui.md, « Bouton flottant », « Clic ») ; `None` : la barre est en haut.
     pub bar_anchor: Option<Rect>,
+    /// La colonne du bouton flottant défile (plus haute que l'image) : la première commande montrée, en lignes.
+    pub bar_scroll: usize,
     /// Capsule passagère (manette branchée, mode changé…).
     pub notice: Option<(String, Instant)>,
     pub started: Instant,
@@ -1607,6 +1609,7 @@ impl SessionUi {
             bar: false,
             bar_menu: None,
             bar_anchor: None,
+            bar_scroll: 0,
             notice: None,
             started: Instant::now(),
             ending_since: None,

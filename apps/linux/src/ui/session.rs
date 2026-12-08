@@ -717,43 +717,26 @@ impl BarLayout {
 /// Le rectangle de la barre ouverte : sa largeur réelle, centrée en haut. Plus large que la fenêtre (fenêtres
 /// étroites de plusieurs ordinateurs), elle s'aligne sur le bord droit : « Se déconnecter » reste à l'écran,
 /// le début (latence) sort à gauche.
-fn bar_frame(w: f32, total: f32, anchor: Option<Rect>, top: f32) -> Rect {
-    let x = match anchor {
-        // Ouverte par le bouton flottant : centrée sur lui, sans sortir de l'image.
-        Some(a) if total <= w - 16.0 => (a.x + a.w / 2.0 - total / 2.0).clamp(8.0, w - total - 8.0),
-        _ if total <= w - 16.0 => (w - total) / 2.0,
-        _ => w - 8.0 - total,
-    };
-    Rect::new(x, top - 1.0, total, BAR_H + 1.0)
-}
-
-/// L'écart entre le bouton flottant et la barre qu'il ouvre.
-const FLOAT_GAP: f32 = 6.0;
-
-/// Le haut de la barre : contre le bord haut (0), ou, ouverte par le bouton flottant (`anchor`), juste sous lui, et
-/// au-dessus de lui quand il est dans la moitié basse de l'image ; jamais hors de l'image (`h` : sa hauteur, `bar_h` :
-/// celle de la barre).
-fn bar_top(anchor: Option<Rect>, h: f32, bar_h: f32) -> f32 {
-    let Some(a) = anchor else { return 0.0 };
-    let top = if a.y + a.h / 2.0 > h / 2.0 { a.y - FLOAT_GAP - bar_h } else { a.y + a.h + FLOAT_GAP };
-    top.min(h - bar_h - 8.0).max(8.0)
+fn bar_frame(w: f32, total: f32) -> Rect {
+    let x = if total <= w - 16.0 { (w - total) / 2.0 } else { w - 8.0 - total };
+    Rect::new(x, -1.0, total, BAR_H + 1.0)
 }
 
 thread_local! {
-    /// Pendant le dessin d'une barre placée au-dessus du bouton flottant : ses menus s'ouvrent au-dessus d'elle et
-    /// finissent à ce `y` (sinon, dessous).
-    static MENUS_UP: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+    /// Pendant le dessin d'un menu de la colonne du bouton flottant : la hauteur de l'image, où il doit tenir.
+    static COLUMN_MENU: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
 }
 
-/// Le haut d'un menu de la barre de `h` points demandé en `y` (sous la barre) : au-dessus d'elle quand elle est
-/// au-dessus du bouton flottant.
+/// Le haut d'un menu de la barre de `h` points demandé en `y` : sous la barre ; à côté de sa ligne dans la colonne du
+/// bouton flottant, remonté autant qu'il faut pour rester dans l'image.
 pub(super) fn menu_top(y: f32, h: f32) -> f32 {
-    MENUS_UP.with(|c| c.get()).map_or(y, |bottom| (bottom - h).max(8.0))
+    COLUMN_MENU.with(|c| c.get()).map_or(y, |cv_h| y.min(cv_h - h - 8.0).max(8.0))
 }
 
-/// La hauteur dont dispose un menu de la barre demandé en `y`, dans une fenêtre de `cv_h` points.
+/// La hauteur dont dispose un menu de la barre demandé en `y`, dans une fenêtre de `cv_h` points (toute la hauteur de
+/// l'image pour un menu de la colonne).
 pub(super) fn menu_room(cv_h: f32, y: f32) -> f32 {
-    MENUS_UP.with(|c| c.get()).map_or(cv_h - y - 8.0, |bottom| bottom - 8.0)
+    if COLUMN_MENU.with(|c| c.get()).is_some() { cv_h - 16.0 } else { cv_h - y - 8.0 }
 }
 
 /// Un menu déroulant dans la fenêtre : sa largeur (bornée à la fenêtre), sa gauche (jamais hors du bord) et
@@ -767,6 +750,10 @@ fn dropdown_place(cv_w: f32, cv_h: f32, x: f32, y: f32, w: f32, head: f32, rows:
 
 /// `w` : la largeur de la fenêtre, en points (chaque écran a la sienne).
 fn bar_rect(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32) -> Rect {
+    // Ouverte par le bouton flottant : le rectangle de la colonne.
+    if let Some(anchor) = s.bar_anchor.filter(|_| s.console.is_none()) {
+        return Column::measure(cv, app, s, anchor, w, cv.h).rect;
+    }
     // Appelé à chaque mouvement de la souris (bord haut, survol de la barre) : la largeur mesurée est gardée
     // 100 ms par session et largeur de fenêtre (une vingtaine de mesures de texte de moins par mouvement,
     // LINAPP-35) ; le dessin, lui, mesure toujours.
@@ -788,7 +775,7 @@ fn bar_rect(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32) -> Rect {
             t
         }
     };
-    bar_frame(w, total, s.bar_anchor, bar_top(s.bar_anchor, cv.h, BAR_H))
+    bar_frame(w, total)
 }
 
 /// Le pointeur est contre le bord haut, dans la zone centrée de la largeur de
@@ -884,40 +871,36 @@ fn bar_scale(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32) -> f32 {
 /// La barre, et le menu ouvert dessous : dessinés resserrés (`bar_scale`) quand la barre ne tient pas, les éléments
 /// choisissables remis en points (comme l'écran des manettes).
 fn bar(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
+    // Ouverte par le bouton flottant : en colonne, à côté de lui.
+    if let Some(anchor) = s.bar_anchor.filter(|_| s.console.is_none()) {
+        return bar_column(app, cv, f, s, anchor);
+    }
     let r = bar_scale(cv, app, s, cv.w);
     if r >= 1.0 {
-        return bar_body(app, cv, f, s, s.bar_anchor);
+        return bar_body(app, cv, f, s);
     }
     let (k, w, h, pointer, start) = (cv.k, cv.w, cv.h, f.pointer, f.hits.len());
     (cv.k, cv.w, cv.h) = (k * r, w / r, h / r);
     f.pointer = pointer.map(|(x, y)| (x / r, y / r));
-    bar_body(app, cv, f, s, s.bar_anchor.map(|a| Rect::new(a.x / r, a.y / r, a.w / r, a.h / r)));
+    bar_body(app, cv, f, s);
     for (_, b) in &mut f.hits[start..] {
         *b = Rect::new(b.x * r, b.y * r, b.w * r, b.h * r);
     }
     (cv.k, cv.w, cv.h, f.pointer) = (k, w, h, pointer);
 }
 
-/// `anchor` : le bouton flottant qui a ouvert la barre (dans les points du dessin), ou `None` (la barre en haut).
-fn bar_body(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi, anchor: Option<Rect>) {
+/// La barre en haut de l'image (la colonne du bouton flottant : `bar_column`).
+fn bar_body(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi) {
     let h = BAR_H;
     let st = s.stats.clone().unwrap_or_default();
     let width = cv.w;
     let BarLayout { lat, info, profile, quit, left, mono14, mono12, lat_w, info_w, prof_w, quit_w, disc_w, icons, pill, requests, quality, screen, route, hdr, pw, rec, more, total } = BarLayout::measure(cv, app, s, width);
     let mut tip: Option<(Rect, String)> = None;
-    // Ouverte par le bouton flottant, la barre est une capsule entière, sous le bouton ou au-dessus de lui ; ses
-    // menus s'ouvrent du côté opposé au bouton.
-    let top = bar_top(anchor, cv.h, h);
-    let r = bar_frame(cv.w, total, anchor, top);
+    let top = 0.0;
+    let r = bar_frame(cv.w, total);
     let x0 = r.x;
-    if anchor.is_some() {
-        cv.rrect(r.x, top, r.w, h, 12.0, Rgba(9, 13, 18, 235));
-        cv.rrect_stroke(r.x, top, r.w, h, 12.0, 1.0, LINE_2);
-    } else {
-        cv.rrect(r.x, r.y - 12.0, r.w, r.h + 12.0, 12.0, Rgba(9, 13, 18, 235));
-        cv.rrect_stroke(r.x, r.y - 12.0, r.w, r.h + 12.0, 12.0, 1.0, LINE_2);
-    }
-    MENUS_UP.with(|c| c.set(anchor.filter(|a| top < a.y).map(|_| top - FLOAT_GAP)));
+    cv.rrect(r.x, r.y - 12.0, r.w, r.h + 12.0, 12.0, Rgba(9, 13, 18, 235));
+    cv.rrect_stroke(r.x, r.y - 12.0, r.w, r.h + 12.0, 12.0, 1.0, LINE_2);
     let cy = top + h / 2.0;
     let mut x = x0 + 16.0;
     // Les mesures (symbole, latence, courbe, image) : un clic ouvre « Statistiques » (docs/link-ui.md).
@@ -1170,58 +1153,499 @@ fn bar_body(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi, anchor: Op
             _ => {}
         }
     }
-    // Menus déroulants.
-    match s.bar_menu {
-        Some(BarMenu::More) => {
+    // Menus déroulants, sous leur bouton ; sans menu, le nom du bouton survolé, sous la barre.
+    let y = top + h + 6.0;
+    let place = |m: BarMenu, w: f32| -> (f32, f32) {
+        let x = match m {
+            BarMenu::More => more_x,
+            BarMenu::Mouse => mouse_x,
+            BarMenu::Profile => profile_x,
+            BarMenu::Keys => keys_x,
+            BarMenu::Computers => computers_x,
+            // Les panneaux du partage et du prêt, centrés sous leur bouton.
+            BarMenu::Share => share_x + 17.0 - w / 2.0,
+            BarMenu::Lend => lend_x + 17.0 - w / 2.0,
+            BarMenu::Quality => quality_x,
+            BarMenu::Screen => screen_x,
+            BarMenu::Camera => camera_x,
+        };
+        (x, y)
+    };
+    if !bar_menus(app, cv, f, s, &more, &place)
+        && let Some((r, name)) = tip
+    {
+        tooltip(cv, r, top + h + 4.0, &name);
+    }
+}
+
+// MARK: - Colonne du bouton flottant
+
+/// Une ligne de la colonne ouverte par le bouton flottant (docs/link-ui.md, « Bouton flottant », « Clic »).
+enum Line {
+    /// Le symbole et le nom de l'ordinateur.
+    Head,
+    /// Les mesures : la latence et sa courbe, puis le format ; elles ouvrent les statistiques.
+    Stats,
+    /// Un trait de la barre, devenu séparateur.
+    Sep,
+    /// Une commande : sa cible (`None` : une pastille sans action), son icône, son libellé, son nom au survol, ses
+    /// pastilles (« 2 invités », plus appuyée : « 1 demande »), ▸ quand elle ouvre un menu.
+    Item { target: Option<Target>, icon: Icon, label: String, tip: Option<String>, on: bool, dim: bool, caret: bool, pills: Vec<(String, bool)>, tone: Tone },
+}
+
+/// Le ton d'une ligne : ordinaire, allumé (relais, PyroWave), la pastille rouge de l'enregistrement, discret
+/// (« Se déconnecter » d'un emprunt), rouge (« Se déconnecter », en dernier).
+#[derive(Clone, Copy, PartialEq)]
+enum Tone {
+    Plain,
+    Accent,
+    Warn,
+    Rec,
+    Quiet,
+    Danger,
+}
+
+impl Line {
+    fn height(&self) -> f32 {
+        match self {
+            Line::Head => 40.0,
+            Line::Stats => 48.0,
+            Line::Sep => 9.0,
+            Line::Item { tone: Tone::Danger, .. } => 40.0,
+            Line::Item { .. } => COLUMN_ROW,
+        }
+    }
+}
+
+/// Hauteur d'une ligne de commande.
+const COLUMN_ROW: f32 = 32.0;
+/// Marge intérieure du verre.
+const COLUMN_INSET: f32 = 6.0;
+/// Largeur de la colonne : celle de la plus longue ligne, bornée (verre compris).
+const COLUMN_MIN_W: f32 = 220.0;
+const COLUMN_MAX_W: f32 = 320.0;
+/// Entre le bouton et la colonne, et entre une ligne et son menu.
+const COLUMN_GAP: f32 = 8.0;
+
+/// La colonne mesurée et placée : son rectangle, son côté, ses lignes, celles qui se voient (`first..end`) quand elle
+/// défile, et le défilement le plus grand.
+struct Column {
+    rect: Rect,
+    /// À droite du bouton (il est dans la moitié gauche de l'image) ; à gauche sinon.
+    right: bool,
+    lines: Vec<Line>,
+    first: usize,
+    end: usize,
+    max_scroll: usize,
+    lat: String,
+    info: String,
+    lat_w: f32,
+}
+
+impl Column {
+    /// L'ordre de la barre (docs/link-ui.md) : l'ordinateur, les mesures, puis « Ordinateurs », « Partager »,
+    /// « Prêter l'ordinateur… », l'enregistrement, « Par le relais » | le profil, « HDR », le son, le micro, la
+    /// caméra, la souris, « Touches », « Presse-papiers » | « Raccourcis », « Plein écran », « Se déconnecter ».
+    fn lines(cv: &mut Canvas, app: &App, s: &SessionUi) -> (Vec<Line>, BarLayout) {
+        let l = BarLayout::measure(cv, app, s, 1.0e5);
+        let take = |t: Target| l.icons.iter().find(|ic| ic.target == t);
+        let item = |ic: &BarIcon, caret: bool| Line::Item {
+            target: (ic.target != Target::BarClipboard).then_some(ic.target),
+            icon: ic.icon,
+            label: ic.label.clone(),
+            tip: (ic.name != ic.label).then(|| ic.name.clone()),
+            on: ic.on,
+            dim: ic.dim,
+            caret,
+            pills: Vec::new(),
+            tone: Tone::Plain,
+        };
+        let chip = |target: Option<Target>, icon: Icon, label: &str, tone: Tone| Line::Item { target, icon, label: label.into(), tip: None, on: false, dim: false, caret: false, pills: Vec::new(), tone };
+        let mut v = vec![Line::Head, Line::Stats, Line::Sep];
+        if let Some(ic) = take(Target::BarComputers) {
+            v.push(item(ic, true));
+        }
+        if let Some(ic) = take(Target::BarShare) {
+            let mut line = item(ic, false);
+            if let Line::Item { pills, .. } = &mut line {
+                pills.extend(l.pill.as_ref().map(|(t, _)| (t.clone(), false)));
+                pills.extend(l.requests.as_ref().map(|(t, _)| (t.clone(), true)));
+            }
+            v.push(line);
+        }
+        if let Some(ic) = take(Target::BarLend) {
+            v.push(item(ic, false));
+        }
+        if let Some(ic) = take(Target::BarRecord) {
+            v.push(item(ic, false));
+        }
+        if let Some((label, _)) = &l.rec {
+            // La pastille rouge : chez l'hôte, un clic l'arrête ; chez un invité, elle ne fait rien.
+            let host = s.recording.as_ref().is_some_and(|r| !r.guest);
+            let tip = s.recording.as_ref().map(|r| r.tooltip().to_string());
+            v.push(Line::Item { target: host.then_some(Target::BarRecord), icon: Icon::Record, label: label.clone(), tip, on: false, dim: false, caret: false, pills: Vec::new(), tone: Tone::Rec });
+        }
+        if let Some((label, _)) = &l.route {
+            v.push(chip(None, Icon::Globe, label, Tone::Accent));
+        }
+        if let Some((label, _)) = &l.pw {
+            v.push(chip(None, if s.via_relay() { Icon::Globe } else { Icon::Wifi }, label, Tone::Warn));
+        }
+        if let Some((label, _)) = &l.left {
+            v.push(chip(None, Icon::Lend, label, if s.borrow.as_ref().is_some_and(|b| b.notice.is_some()) { Tone::Warn } else { Tone::Plain }));
+        }
+        v.push(Line::Sep);
+        // Le profil (menu) d'une session d'hôte ; le rôle d'un invité, « Prêté par {hôte} » d'un emprunt, sans menu.
+        if s.visitor() {
+            v.push(chip(None, if s.guest.is_some() { Icon::Eye } else { Icon::Lend }, &l.profile, Tone::Plain));
+        } else {
+            let icon = match s.profile {
+                Profile::Jeu => Icon::Gamepad,
+                Profile::Bureau => Icon::Text,
+                Profile::Max => Icon::Bolt,
+                Profile::Auto => Icon::Sparkles,
+            };
+            v.push(Line::Item {
+                target: Some(Target::BarProfile),
+                icon,
+                label: l.profile.clone(),
+                tip: Some(tr("Profil : Jeu, Bureau, Max ou Auto", "Profile: Game, Desktop, Max or Auto").into()),
+                on: false,
+                dim: false,
+                caret: true,
+                pills: Vec::new(),
+                tone: Tone::Plain,
+            });
+        }
+        if let Some((label, _)) = &l.quality {
+            v.push(Line::Item { target: Some(Target::BarQuality), icon: Icon::Monitor, label: label.clone(), tip: Some(tr("Qualité de l'image", "Picture quality").into()), on: false, dim: false, caret: true, pills: Vec::new(), tone: Tone::Plain });
+        }
+        if let Some((label, _)) = &l.screen {
+            v.push(Line::Item { target: Some(Target::BarScreen), icon: Icon::Monitor, label: label.clone(), tip: None, on: false, dim: false, caret: true, pills: Vec::new(), tone: Tone::Plain });
+        }
+        if let Some((u, _)) = &l.hdr {
+            let tip = if u.available() { crate::app::hdr_state_label(u.on).to_string() } else { u.help().to_string() };
+            v.push(Line::Item { target: Some(Target::BarHdr), icon: Icon::Sparkles, label: "HDR".into(), tip: Some(tip), on: u.lit(), dim: !u.available(), caret: false, pills: Vec::new(), tone: Tone::Plain });
+        }
+        for (t, caret) in [(Target::BarSound, false), (Target::BarMic, false), (Target::BarCamera, true), (Target::BarMouse, true), (Target::BarKeys, true), (Target::BarClipboard, false)] {
+            if let Some(ic) = take(t) {
+                v.push(item(ic, caret));
+            }
+        }
+        v.push(Line::Sep);
+        for t in [Target::BarShortcuts, Target::BarFullscreen] {
+            if let Some(ic) = take(t) {
+                v.push(item(ic, false));
+            }
+        }
+        // Un emprunt : « Se déconnecter » (on peut revenir pendant 15 min), puis « Rendre l'ordinateur ».
+        if s.borrow.is_some() {
+            v.push(Line::Item { target: Some(Target::BarQuit), icon: Icon::Power, label: tr("Se déconnecter", "Disconnect").into(), tip: Some(disconnect_tooltip()), on: false, dim: false, caret: false, pills: Vec::new(), tone: Tone::Quiet });
+            v.push(Line::Item { target: Some(Target::BarGiveBack), icon: Icon::Lend, label: l.quit.into(), tip: None, on: false, dim: false, caret: false, pills: Vec::new(), tone: Tone::Danger });
+        } else {
+            let tip = if s.guest.is_some() { format!("{} ({})", l.quit, crate::app::shortcut_text('D')) } else { disconnect_tooltip() };
+            v.push(Line::Item { target: Some(Target::BarQuit), icon: Icon::Power, label: l.quit.into(), tip: Some(tip), on: false, dim: false, caret: false, pills: Vec::new(), tone: Tone::Danger });
+        }
+        (v, l)
+    }
+
+    /// La colonne pour le bouton `anchor`, dans une image de `w` × `h` points : à 8 points de lui, à droite quand il
+    /// est dans la moitié gauche, à gauche sinon ; alignée sur son haut, remontée pour rester dans l'image ; plus
+    /// haute que l'image, elle défile (`SessionUi::bar_scroll`, en lignes).
+    fn measure(cv: &mut Canvas, app: &App, s: &SessionUi, anchor: Rect, w: f32, h: f32) -> Self {
+        let (lines, l) = Self::lines(cv, app, s);
+        let (label, pill, head) = (Text::new(Font::Regular, 13.0, FROST), Text::new(Font::Regular, 12.5, FROST), Text::new(Font::Semibold, 14.0, FROST));
+        let mut widest = 0.0f32;
+        for line in &lines {
+            let lw = match line {
+                Line::Head => 8.0 + 16.0 + 10.0 + cv.text_width(head, &s.name) + 8.0,
+                Line::Stats => (10.0 + l.lat_w + 10.0 + 64.0 + 10.0).max(10.0 + l.info_w.max(0.0) + 10.0),
+                Line::Sep => 0.0,
+                Line::Item { label: t, caret, pills, .. } => {
+                    let pills: f32 = pills.iter().map(|(p, _)| cv.text_width(pill, p) + 22.0 + 6.0).sum();
+                    10.0 + 18.0 + 10.0 + cv.text_width(label, t) + pills + if *caret { 18.0 } else { 0.0 } + 10.0
+                }
+            };
+            widest = widest.max(lw);
+        }
+        let cw = (widest + 2.0 * COLUMN_INSET).clamp(COLUMN_MIN_W, COLUMN_MAX_W).min(w);
+        let heights: Vec<f32> = lines.iter().map(Line::height).collect();
+        let total: f32 = heights.iter().sum::<f32>() + 2.0 * COLUMN_INSET;
+        let room = (h - 2.0 * COLUMN_GAP).max(COLUMN_ROW + 2.0 * COLUMN_INSET);
+        // Plus haute que l'image : elle prend toute la hauteur, et défile d'une ligne à la fois.
+        let (ch, first, end, max_scroll) = if total <= room {
+            (total, 0, lines.len(), 0)
+        } else {
+            let inner = room - 2.0 * COLUMN_INSET;
+            let mut max_scroll = lines.len() - 1;
+            let mut acc = 0.0;
+            for i in (0..lines.len()).rev() {
+                acc += heights[i];
+                if acc > inner {
+                    max_scroll = i + 1;
+                    break;
+                }
+            }
+            let first = s.bar_scroll.min(max_scroll);
+            let mut end = first;
+            let mut acc = 0.0;
+            while end < lines.len() && acc + heights[end] <= inner {
+                acc += heights[end];
+                end += 1;
+            }
+            (room, first, end.max(first + 1), max_scroll)
+        };
+        let right = anchor.x + anchor.w / 2.0 < w / 2.0;
+        let x = if right { anchor.x + anchor.w + COLUMN_GAP } else { anchor.x - COLUMN_GAP - cw };
+        let x = x.clamp(0.0, (w - cw).max(0.0));
+        let y = anchor.y.min(h - ch - COLUMN_GAP).max(COLUMN_GAP.min(h - ch).max(0.0));
+        Column { rect: Rect::new(x, y, cw, ch), right, lines, first, end, max_scroll, lat: l.lat, info: l.info, lat_w: l.lat_w }
+    }
+
+    /// La gauche d'un menu de `w` points à côté de la colonne : du même côté qu'elle, de l'autre s'il sortirait de
+    /// l'image (`cv_w` : sa largeur).
+    fn beside(&self, w: f32, cv_w: f32) -> f32 {
+        let r = self.rect.x + self.rect.w + COLUMN_GAP;
+        let l = self.rect.x - COLUMN_GAP - w;
+        let (fits_r, fits_l) = (r + w <= cv_w - 8.0, l >= 8.0);
+        match (self.right, fits_r, fits_l) {
+            (true, true, _) | (false, true, false) => r,
+            (false, _, true) | (true, false, true) => l,
+            _ if self.right => r,
+            _ => l,
+        }
+    }
+}
+
+/// Le défilement le plus grand de la colonne du bouton flottant dans une image de `w` × `h` points (0 : elle tient).
+pub fn column_max_scroll(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32, h: f32) -> usize {
+    s.bar_anchor.filter(|_| s.console.is_none()).map_or(0, |a| Column::measure(cv, app, s, a, w, h).max_scroll)
+}
+
+/// La barre ouverte par le bouton flottant, en colonne (docs/link-ui.md, « Bouton flottant », « Clic ») : les mêmes
+/// éléments que la barre, empilés, icône puis libellé, ▸ quand la ligne ouvre un menu ; ses menus à côté de leur ligne.
+fn bar_column(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi, anchor: Rect) {
+    let c = Column::measure(cv, app, s, anchor, cv.w, cv.h);
+    let r = c.rect;
+    cv.rrect(r.x, r.y, r.w, r.h, 12.0, Rgba(9, 13, 18, 235));
+    cv.rrect_stroke(r.x, r.y, r.w, r.h, 12.0, 1.0, LINE_2);
+    let (x, iw) = (r.x + COLUMN_INSET, r.w - 2.0 * COLUMN_INSET);
+    let mut y = r.y + COLUMN_INSET;
+    let mut tip: Option<(Rect, String)> = None;
+    let mut rows: Vec<(Target, Rect)> = Vec::new();
+    let st = s.stats.clone().unwrap_or_default();
+    for line in &c.lines[c.first..c.end] {
+        let lh = line.height();
+        match line {
+            Line::Head => {
+                let cy = y + lh / 2.0;
+                cv.glow(x + 16.0, cy, 14.0, 14.0, HALO.alpha(0.5));
+                cv.mark(x + 8.0, cy - 8.0, 16.0, FROST, SPECTRE, Some(CORE));
+                cv.text_fit(x + 34.0, cy + 5.0, Text::new(Font::Semibold, 14.0, FROST), &s.name, iw - 42.0);
+            }
+            Line::Stats => {
+                let mr = Rect::new(x, y + 2.0, iw, lh - 4.0);
+                let (focused, hover) = f.state(Target::BarStats, mr);
+                if hover || focused || s.show_stats {
+                    cv.rrect(mr.x, mr.y, mr.w, mr.h, 7.0, Rgba(227, 237, 240, if s.show_stats { 26 } else { 16 }));
+                }
+                if focused {
+                    widgets::ring(cv, mr, 7.0);
+                }
+                cv.text(x + 10.0, y + 21.0, Text::new(Font::MonoMedium, 14.0, FROST), &c.lat);
+                let hist = &st.history;
+                if hist.len() >= 2 {
+                    let sx = x + 10.0 + c.lat_w + 10.0;
+                    let cy = y + 16.0;
+                    let max = hist.iter().cloned().fold(1.0f64, f64::max).max(16.7);
+                    let pts: Vec<(f32, f32)> = hist.iter().enumerate().map(|(i, v)| (sx + i as f32 * 64.0 / (hist.len() - 1) as f32, cy + 7.0 - (*v / max) as f32 * 14.0)).collect();
+                    cv.polyline(&pts, 1.5, SPECTRE);
+                }
+                if !c.info.is_empty() {
+                    cv.text_fit(x + 10.0, y + 39.0, Text::new(Font::Mono, 12.0, MUTED), &c.info, iw - 20.0);
+                }
+            }
+            Line::Sep => cv.rect(x + 6.0, (y + lh / 2.0).round(), iw - 12.0, 1.0, LINE_2),
+            Line::Item { target, icon, label, tip: name, on, dim, caret, pills, tone } => {
+                let top = if *tone == Tone::Danger { y + 4.0 } else { y };
+                let rr = Rect::new(x, top, iw, lh - (top - y));
+                let cy = rr.y + rr.h / 2.0;
+                let (focused, hover) = match target {
+                    Some(t) => f.state(*t, rr),
+                    None => (false, f.pointer.is_some_and(|(px, py)| rr.contains(px, py))),
+                };
+                if let Some(t) = target {
+                    rows.push((*t, rr));
+                }
+                match tone {
+                    Tone::Danger => {
+                        cv.rrect(rr.x, rr.y, rr.w, rr.h, 8.0, BAD.alpha(if hover { 0.26 } else { 0.14 }));
+                        cv.rrect_stroke(rr.x, rr.y, rr.w, rr.h, 8.0, 1.0, BAD.alpha(0.4));
+                    }
+                    Tone::Rec => cv.rrect(rr.x, rr.y + 2.0, rr.w, rr.h - 4.0, 12.0, BAD.alpha(if hover && target.is_some() { 0.34 } else { 0.22 })),
+                    Tone::Warn => cv.rrect(rr.x, rr.y + 2.0, rr.w, rr.h - 4.0, 12.0, WARN.alpha(0.2)),
+                    _ if *on => cv.rrect(rr.x, rr.y, rr.w, rr.h, 7.0, FLAT.alpha(0.22)),
+                    _ if hover && target.is_some() => cv.rrect(rr.x, rr.y, rr.w, rr.h, 7.0, Rgba(227, 237, 240, 16)),
+                    _ => {}
+                }
+                if focused {
+                    widgets::ring(cv, rr, 7.0);
+                }
+                if hover && let Some(n) = name {
+                    tip = Some((rr, n.clone()));
+                }
+                let color = match tone {
+                    Tone::Danger => BAD_TEXT,
+                    Tone::Quiet => MUTED,
+                    _ if *dim => GHOST,
+                    _ => FROST,
+                };
+                if *tone == Tone::Rec {
+                    let beat = if app.reduce_motion { 1.0 } else { rec_beat(s) };
+                    cv.circle(rr.x + 19.0, cy, 4.5, BAD.alpha(0.45 + 0.55 * beat));
+                } else {
+                    let ic = match tone {
+                        Tone::Accent => SPECTRE,
+                        Tone::Warn => WARN,
+                        Tone::Danger => BAD_TEXT,
+                        _ if *on => FROST,
+                        _ if *dim => GHOST,
+                        _ => MUTED,
+                    };
+                    cv.icon(icon, rr.x + 10.0, cy - 9.0, 18.0, 1.8, ic);
+                }
+                let style = Text::new(if *tone == Tone::Danger { Font::Semibold } else { Font::Regular }, 13.0, color);
+                let pill_style = Text::new(Font::Regular, 12.5, FROST);
+                let pills_w: f32 = pills.iter().map(|(p, _)| cv.text_width(pill_style, p) + 22.0 + 6.0).sum();
+                let room = (iw - 38.0 - 10.0 - pills_w - if *caret { 18.0 } else { 0.0 }).max(20.0);
+                let mut px = rr.x + 38.0 + cv.text_fit(rr.x + 38.0, cy + 5.0, style, label, room) + 8.0;
+                for (p, strong) in pills {
+                    let pw = cv.text_width(pill_style, p) + 22.0;
+                    cv.rrect(px, cy - 11.0, pw, 22.0, 11.0, FLAT.alpha(if *strong { 0.55 } else { 0.22 }));
+                    cv.text(px + pw / 2.0, cy + 4.5, pill_style.align(Align::Center), p);
+                    px += pw + 6.0;
+                }
+                // ▸ : un chevron tracé (la police n'a pas ce signe).
+                if *caret {
+                    let cx = rr.x + rr.w - 13.0;
+                    cv.polyline(&[(cx - 2.0, cy - 4.0), (cx + 2.0, cy), (cx - 2.0, cy + 4.0)], 1.5, FAINT);
+                }
+            }
+        }
+        y += lh;
+    }
+    // Elle défile : un trait discret à droite dit où l'on en est.
+    if c.max_scroll > 0 {
+        let n = c.lines.len() as f32;
+        let track = r.h - 16.0;
+        let th = (track * (c.end - c.first) as f32 / n).max(24.0);
+        let ty = r.y + 8.0 + (track - th) * c.first as f32 / c.max_scroll as f32;
+        cv.rrect(r.x + r.w - 5.0, ty, 3.0, th, 1.5, Rgba(227, 237, 240, 60));
+    }
+    // Ses menus, à côté de leur ligne (en haut de la colonne si la ligne est hors de vue), dans l'image.
+    let line_of = |m: BarMenu| -> Option<Target> {
+        Some(match m {
+            BarMenu::Computers => Target::BarComputers,
+            BarMenu::Share => Target::BarShare,
+            BarMenu::Lend => Target::BarLend,
+            BarMenu::Profile => Target::BarProfile,
+            BarMenu::Quality => Target::BarQuality,
+            BarMenu::Screen => Target::BarScreen,
+            BarMenu::Camera => Target::BarCamera,
+            BarMenu::Mouse => Target::BarMouse,
+            BarMenu::Keys => Target::BarKeys,
+            BarMenu::More => return None,
+        })
+    };
+    let cv_w = cv.w;
+    let place = |m: BarMenu, w: f32| -> (f32, f32) {
+        let y = line_of(m).and_then(|t| rows.iter().find(|(rt, _)| *rt == t)).map_or(r.y, |(_, rr)| rr.y);
+        (c.beside(w, cv_w), y)
+    };
+    COLUMN_MENU.with(|m| m.set(Some(cv.h)));
+    let open = bar_menus(app, cv, f, s, &[], &place);
+    COLUMN_MENU.with(|m| m.set(None));
+    // Sans menu : le nom de la ligne survolée quand il dit plus que son libellé (raccourci, raison), à côté d'elle.
+    if !open && let Some((rr, name)) = tip {
+        let w = cv.text_width(Text::new(Font::Regular, 12.5, FROST), &name) + 24.0;
+        let at = c.beside(w, cv_w);
+        tooltip(cv, Rect::new(at, rr.y, w, rr.h), rr.y + 3.0, &name);
+    }
+}
+
+/// Les menus déroulants de la barre : `place(menu, largeur)` dit où les poser (gauche, haut) ; la barre en haut les
+/// met sous leur bouton, la colonne du bouton flottant à côté de leur ligne. `more` : les commandes passées dans
+/// « Plus ». Rend `true` quand un menu est ouvert.
+fn bar_menus(app: &App, cv: &mut Canvas, f: &mut Frame, s: &SessionUi, more: &[BarIcon], place: &dyn Fn(BarMenu, f32) -> (f32, f32)) -> bool {
+    let Some(menu) = s.bar_menu else { return false };
+    match menu {
+        BarMenu::More => {
             // Chaque commande avec son nom et son état (cochée quand elle est allumée) ; elle fait ce que fait son
             // icône (son menu, sa bascule) ; « Presse-papiers » sans action.
             let items: Vec<(Target, String, String, bool)> = more.iter().map(|ic| (ic.target, ic.label.clone(), String::new(), if ic.target == Target::BarClipboard { !ic.dim } else { ic.on })).collect();
-            dropdown_titled(cv, f, more_x, top + h + 6.0, 260.0, Some(tr("Plus", "More")), &items);
+            let (x, y) = place(menu, 260.0);
+            dropdown_titled(cv, f, x, y, 260.0, Some(tr("Plus", "More")), &items);
         }
-        Some(BarMenu::Mouse) => {
+        BarMenu::Mouse => {
             // « Auto », « Souris du bureau », « Souris des jeux », le réglage de l'ordinateur coché ; puis, séparée
             // par un trait, la ligne « Stylet » (« Pression », « Souris ») quand le cœur la montre (docs/link-ui.md).
             let current = app.mouse_setting(s);
             let items: Vec<(Target, String, String, bool)> = crate::app::MOUSE_MODES.iter().enumerate().map(|(i, (key, name))| (Target::BarMousePick(i), tr(name.0, name.1).to_string(), String::new(), *key == current)).collect();
+            let (x, y) = place(menu, 260.0);
             if s.pen_shown {
                 let pen = pen_items(s);
                 let shortcut = crate::pen::shortcut();
-                dropdown_sections(cv, f, mouse_x, top + h + 6.0, 260.0, &[(tr("Souris", "Mouse").to_string(), None, items), (crate::pen::title(), Some(shortcut.as_str()), pen)]);
+                dropdown_sections(cv, f, x, y, 260.0, &[(tr("Souris", "Mouse").to_string(), None, items), (crate::pen::title(), Some(shortcut.as_str()), pen)]);
             } else {
-                dropdown_titled(cv, f, mouse_x, top + h + 6.0, 260.0, Some(tr("Souris", "Mouse")), &items);
+                dropdown_titled(cv, f, x, y, 260.0, Some(tr("Souris", "Mouse")), &items);
             }
         }
-        Some(BarMenu::Profile) => {
+        BarMenu::Profile => {
             let items: Vec<(Target, String, String, bool)> = Profile::ALL
                 .iter()
                 .map(|p| (Target::BarPick(*p), home::profile_label(*p).to_string(), crate::app::profile_phrase(Some(*p)).to_string(), *p == s.profile))
                 .collect();
-            dropdown(cv, f, profile_x, top + h + 6.0, 420.0, &items);
+            let (x, y) = place(menu, 420.0);
+            dropdown(cv, f, x, y, 420.0, &items);
         }
-        Some(BarMenu::Keys) => {
+        BarMenu::Keys => {
             let items: Vec<(Target, String, String, bool)> = shortcuts(app.session_mac(s)).iter().enumerate().map(|(i, k)| (Target::BarShortcut(i), k.name().to_string(), k.hint().to_string(), false)).collect();
-            dropdown(cv, f, keys_x, top + h + 6.0, 340.0, &items);
+            let (x, y) = place(menu, 340.0);
+            dropdown(cv, f, x, y, 340.0, &items);
         }
-        Some(BarMenu::Computers) => computers_menu(cv, f, app, s, computers_x, top + h + 6.0),
-        Some(BarMenu::Share) => share::dropdown(cv, f, app, s, share_x + 17.0, top + h + 6.0),
-        Some(BarMenu::Lend) => lend::dropdown(cv, f, app, s, lend_x + 17.0, top + h + 6.0),
-        Some(BarMenu::Quality) => dropdown_titled(cv, f, quality_x, top + h + 6.0, 300.0, Some(tr("Qualité de l'image", "Picture quality")), &quality::items(s)),
-        Some(BarMenu::Screen) => dropdown_titled(cv, f, screen_x, top + h + 6.0, 300.0, Some(crate::app::watch_screen_word()), &quality::screen_items(s)),
-        Some(BarMenu::Camera) => {
+        BarMenu::Computers => {
+            let w = computers_menu_width(cv, app, s);
+            let (x, y) = place(menu, w);
+            computers_menu(cv, f, app, s, x, y);
+        }
+        BarMenu::Share => {
+            let w = 520.0f32.min(cv.w - 16.0);
+            let (x, y) = place(menu, w);
+            share::dropdown(cv, f, app, s, x + w / 2.0, y);
+        }
+        BarMenu::Lend => {
+            let w = 520.0f32.min(cv.w - 16.0);
+            let (x, y) = place(menu, w);
+            lend::dropdown(cv, f, app, s, x + w / 2.0, y);
+        }
+        BarMenu::Quality => {
+            let (x, y) = place(menu, 300.0);
+            dropdown_titled(cv, f, x, y, 300.0, Some(tr("Qualité de l'image", "Picture quality")), &quality::items(s));
+        }
+        BarMenu::Screen => {
+            let (x, y) = place(menu, 300.0);
+            dropdown_titled(cv, f, x, y, 300.0, Some(crate::app::watch_screen_word()), &quality::screen_items(s));
+        }
+        BarMenu::Camera => {
             // « Allumer la caméra » / « Éteindre la caméra », puis les webcams, celle choisie cochée.
             let toggle = if s.camera == CameraState::Off { tr("Allumer la caméra", "Turn on camera") } else { tr("Éteindre la caméra", "Turn off camera") };
             let mut items: Vec<(Target, String, String, bool)> = vec![(Target::BarCameraToggle, toggle.to_string(), String::new(), false)];
             items.extend(s.cameras.iter().enumerate().map(|(i, (path, name))| (Target::BarCameraPick(i), name.clone(), String::new(), s.camera_current.as_deref() == Some(path.as_str()))));
-            dropdown_titled(cv, f, camera_x, top + h + 6.0, 300.0, Some(tr("Caméra", "Camera")), &items);
-        }
-        None => {
-            // Le nom du bouton survolé, sous la barre (jamais par-dessus un menu).
-            if let Some((r, name)) = tip {
-                tooltip(cv, r, top + h + 4.0, &name);
-            }
+            let (x, y) = place(menu, 300.0);
+            dropdown_titled(cv, f, x, y, 300.0, Some(tr("Caméra", "Camera")), &items);
         }
     }
-    MENUS_UP.with(|c| c.set(None));
+    true
 }
 
 /// Le battement du rond de l'enregistrement, de 0 à 1, une pulsation par seconde du temps de l'enregistrement.
@@ -1291,8 +1715,8 @@ fn computer_rows(app: &App, s: &SessionUi) -> Vec<ComputerRow> {
 
 /// Le menu « Ordinateurs » : une ligne par autre ordinateur ; en pied, l'aide de la limite de
 /// quatre et le raccourci « Ordinateur suivant » (avec plusieurs sessions).
-fn computers_menu(cv: &mut Canvas, f: &mut Frame, app: &App, s: &SessionUi, x: f32, y: f32) {
-    let rows = computer_rows(app, s);
+/// Le pied du menu « Ordinateurs » : l'aide de la limite de quatre, le raccourci « Ordinateur suivant ».
+fn computers_footer(app: &App) -> Vec<String> {
     let mut footer: Vec<String> = Vec::new();
     if app.sessions_full() {
         footer.push(tr("Quatre ordinateurs au plus en même temps.", "Four computers at most at the same time.").into());
@@ -1300,16 +1724,29 @@ fn computers_menu(cv: &mut Canvas, f: &mut Frame, app: &App, s: &SessionUi, x: f
     if app.running_sessions() >= 2 {
         footer.push(format!("{} · Ctrl+Alt+{}+O", tr("Ordinateur suivant", "Next computer"), tr("Maj", "Shift")));
     }
+    footer
+}
+
+/// La largeur du menu « Ordinateurs » : sa plus longue ligne, 320 points au moins, bornée à la fenêtre.
+fn computers_menu_width(cv: &mut Canvas, app: &App, s: &SessionUi) -> f32 {
     let (label, hint) = (Text::new(Font::Regular, 13.5, FROST), Text::new(Font::Regular, 12.0, FAINT));
     let note = Text::new(Font::Regular, 12.0, FAINT);
     let mut w = 320.0f32;
-    for r in &rows {
+    for r in &computer_rows(app, s) {
         w = w.max(88.0 + cv.text_width(label, &r.label) + cv.text_width(hint, r.hint));
     }
-    for l in &footer {
+    for l in &computers_footer(app) {
         w = w.max(cv.text_width(note, l) + 36.0);
     }
-    let w = w.min(cv.w - 16.0);
+    w.min(cv.w - 16.0)
+}
+
+fn computers_menu(cv: &mut Canvas, f: &mut Frame, app: &App, s: &SessionUi, x: f32, y: f32) {
+    let rows = computer_rows(app, s);
+    let footer = computers_footer(app);
+    let (label, hint) = (Text::new(Font::Regular, 13.5, FROST), Text::new(Font::Regular, 12.0, FAINT));
+    let note = Text::new(Font::Regular, 12.0, FAINT);
+    let w = computers_menu_width(cv, app, s);
     let x = x.min(cv.w - w - 8.0).max(8.0);
     let ih = 36.0;
     let foot_h = if footer.is_empty() { 0.0 } else { footer.len() as f32 * 22.0 + 8.0 };
@@ -2298,38 +2735,24 @@ mod tests {
     /// droite, reste dans la fenêtre ; une barre qui tient reste centrée.
     #[test]
     fn bar_stays_in_a_narrow_window() {
-        let r = bar_frame(480.0, 750.0, None, 0.0);
+        let r = bar_frame(480.0, 750.0);
         assert!(r.x + r.w <= 480.0 - 8.0 + 0.01);
-        let r = bar_frame(1280.0, 700.0, None, 0.0);
+        let r = bar_frame(1280.0, 700.0);
         assert_eq!(r.x, 290.0);
     }
 
-    /// Bouton flottant : la barre se centre sur lui, juste dessous ; au-dessus de lui dans la moitié basse de l'image ;
-    /// jamais hors de l'image ; ses menus s'ouvrent alors au-dessus d'elle.
+    /// Bouton flottant : un menu de la colonne s'ouvre à hauteur de sa ligne, remonté pour tenir dans l'image, et a
+    /// toute la hauteur de l'image ; hors de la colonne, sous la barre comme avant.
     #[test]
-    fn bar_follows_the_floating_button() {
-        let b = Rect::new(16.0, 16.0, 36.0, 36.0);
-        let top = bar_top(Some(b), 800.0, BAR_H);
-        assert_eq!(top, 16.0 + 36.0 + FLOAT_GAP);
-        let r = bar_frame(1280.0, 700.0, Some(b), top);
-        assert_eq!(r.x, 8.0, "ramenée dans l'image à gauche");
-        let b = Rect::new(622.0, 700.0, 36.0, 36.0);
-        let top = bar_top(Some(b), 800.0, BAR_H);
-        assert_eq!(top, 700.0 - FLOAT_GAP - BAR_H, "moitié basse : au-dessus");
-        let r = bar_frame(1280.0, 700.0, Some(b), top);
-        assert_eq!(r.x + r.w / 2.0, 640.0, "centrée sur le bouton");
-        let r = bar_frame(1280.0, 300.0, Some(Rect::new(1240.0, 100.0, 36.0, 36.0)), 0.0);
-        assert_eq!(r.x + r.w, 1272.0, "ramenée dans l'image à droite");
-        // Sans bouton : en haut, comme avant.
-        assert_eq!(bar_top(None, 800.0, BAR_H), 0.0);
-        // Menus au-dessus : ils finissent au-dessus de la barre et ont la place qu'elle laisse.
-        MENUS_UP.with(|c| c.set(Some(640.0)));
-        assert_eq!(menu_top(752.0, 200.0), 440.0);
-        assert_eq!(menu_room(800.0, 752.0), 632.0);
-        let (_, _, rows) = dropdown_place(1280.0, 800.0, 100.0, 752.0, 300.0, 30.0, 4);
-        assert_eq!(rows, 4);
-        MENUS_UP.with(|c| c.set(None));
+    fn column_menus_stay_in_the_image() {
+        COLUMN_MENU.with(|c| c.set(Some(800.0)));
+        assert_eq!(menu_top(100.0, 200.0), 100.0);
+        assert_eq!(menu_top(700.0, 200.0), 592.0, "remonté");
+        assert_eq!(menu_top(700.0, 900.0), 8.0);
+        assert_eq!(menu_room(800.0, 700.0), 784.0);
+        COLUMN_MENU.with(|c| c.set(None));
         assert_eq!(menu_top(52.0, 200.0), 52.0);
+        assert_eq!(menu_room(800.0, 52.0), 740.0);
     }
 
     /// Un menu déroulant ne sort ni à droite ni en bas : Caméra (300 points) à 900 dans 960, Profil (420) dans 480.

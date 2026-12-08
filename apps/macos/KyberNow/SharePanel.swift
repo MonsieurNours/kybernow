@@ -18,6 +18,7 @@ struct ShareBarButton: View {
     var compact = false
     @State private var open = false
     @State private var hovering = false
+    @Environment(\.barColumn) private var column
 
     private var availability: ShareAvailability { session.shareAvailability }
     private var count: Int { share.guests.count }
@@ -36,33 +37,13 @@ struct ShareBarButton: View {
             open.toggle()
             if open { Task { await share.openIfNeeded() } }
         } label: {
-            HStack(spacing: 7) {
-                Icon("share-network", size: 16, bold: true).foregroundStyle(share.isOpen ? Theme.accent : Theme.text2)
-                if !compact {
-                    Text(ShareText.share).font(Theme.sans(13)).foregroundStyle(Theme.text2).lineLimit(1).fixedSize()
-                }
-                if count > 0 {
-                    Text(compact ? "\(count)" : ShareText.guestCount(count))
-                        .font(Theme.sans(11.5, .semibold)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
-                        .padding(.horizontal, 8).frame(height: 20)
-                        .background(Theme.accentSoft, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.accentLine))
-                }
-                if requests > 0 {
-                    Text(compact ? "\(requests)" : ShareText.requestCount(requests))
-                        .font(Theme.sans(11.5, .semibold)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
-                        .padding(.horizontal, 8).frame(height: 20)
-                        .background(Theme.accentFill, in: Capsule())
-                }
-            }
-            .padding(.horizontal, compact ? 8 : 10)
-            .frame(height: 34)
-            .background(share.isOpen ? Theme.accentSoft : Color.white.opacity(hovering || open ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.accentLine.opacity(share.isOpen ? 1 : 0)))
-            .opacity(availability.isAvailable ? 1 : 0.45)
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(spoken))
+            label
+                .background(share.isOpen ? Theme.accentSoft : Color.white.opacity(hovering || open ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.accentLine.opacity(share.isOpen ? 1 : 0)))
+                .opacity(availability.isAvailable ? 1 : 0.45)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(spoken))
         }
         .buttonStyle(.plain)
         .disabled(!availability.isAvailable)
@@ -71,7 +52,7 @@ struct ShareBarButton: View {
         .help(availability.isAvailable ? "" : (unavailableText ?? ""))
         // La barre reste ouverte tant que le panneau l'est.
         .preference(key: GlassMenuOpenKey.self, value: open)
-        .popover(isPresented: $open, arrowEdge: .bottom) {
+        .popover(isPresented: $open, arrowEdge: column?.menuEdge ?? .bottom) {
             SharePanel(session: session, share: share)
                 .preferredColorScheme(.dark)
         }
@@ -81,6 +62,42 @@ struct ShareBarButton: View {
         // L'avis d'une demande (« Léa demande à rejoindre. ») choisi : la barre s'est ouverte, le panneau avec elle.
         .onAppear { openForRequest() }
         .onChange(of: session.sharePanelRequests) { _, _ in openForRequest() }
+    }
+
+    /// Les pastilles « 2 invités », « 1 demande ».
+    @ViewBuilder private func pills(compact: Bool) -> some View {
+        if count > 0 {
+            Text(compact ? "\(count)" : ShareText.guestCount(count))
+                .font(Theme.sans(11.5, .semibold)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
+                .padding(.horizontal, 8).frame(height: 20)
+                .background(Theme.accentSoft, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.accentLine))
+        }
+        if requests > 0 {
+            Text(compact ? "\(requests)" : ShareText.requestCount(requests))
+                .font(Theme.sans(11.5, .semibold)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
+                .padding(.horizontal, 8).frame(height: 20)
+                .background(Theme.accentFill, in: Capsule())
+        }
+    }
+
+    /// Une puce de la barre ; une ligne de la colonne du bouton flottant.
+    @ViewBuilder private var label: some View {
+        if column != nil {
+            BarColumnLine(icon: "share-network", text: ShareText.share, tint: share.isOpen ? Theme.accent : Theme.text2) {
+                pills(compact: false)
+            }
+        } else {
+            HStack(spacing: 7) {
+                Icon("share-network", size: 16, bold: true).foregroundStyle(share.isOpen ? Theme.accent : Theme.text2)
+                if !compact {
+                    Text(ShareText.share).font(Theme.sans(13)).foregroundStyle(Theme.text2).lineLimit(1).fixedSize()
+                }
+                pills(compact: compact)
+            }
+            .padding(.horizontal, compact ? 8 : 10)
+            .frame(height: 34)
+        }
     }
 
     private func openForRequest() {

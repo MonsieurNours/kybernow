@@ -5,7 +5,8 @@
 // menus est ouvert. Un seul menu ou panneau à la fois. Sa forme suit la largeur de la fenêtre
 // (« Barre étroite », menu « Plus » : overflow.ts). Au toucher, la barre compacte s'ouvre par sa languette.
 // Avec le « Bouton flottant » (floatmenu.svelte.ts), le bord haut n'ouvre plus rien : la barre s'ouvre au
-// clic sur le bouton, centrée sur lui et juste dessous (au-dessus dans la moitié basse de l'image).
+// clic sur le bouton, en colonne, à côté de lui, du côté où il y a de la place (docs/link-ui.md,
+// « Bouton flottant », « Clic ») ; ses menus s'ouvrent à côté de leur ligne.
 
 import { tick, untrack } from 'svelte'
 import { hasTouchScreen, isTouch } from './device'
@@ -33,18 +34,30 @@ const BAR_GAP = 4
 /** Largeur d'un menu sous la barre (le menu le plus large). */
 const MENU_WIDTH = 300
 
-/** Écart entre le bouton flottant et la barre qu'il ouvre, et marge de la barre aux bords de l'image. */
+/** Écart entre le bouton flottant et la colonne qu'il ouvre, et marge de la colonne aux bords de l'image. */
 const ANCHOR_GAP = 8
+/** Écart entre une ligne de la colonne et son menu. */
+const COLUMN_MENU_GAP = 8
 
 /** Le bouton flottant qui a ouvert la barre, dans la session (pixels depuis son coin haut gauche). */
 export interface BarAnchor {
-  /** Centre du bouton, à l'horizontale. */
-  cx: number
+  /** Bords gauche et droit du bouton. */
+  left: number
+  right: number
   /** Haut et bas du bouton. */
   top: number
   bottom: number
-  /** Le bouton est dans la moitié basse : la barre s'ouvre au-dessus, ses menus aussi. */
-  up: boolean
+}
+
+/** De quel côté du bouton la colonne s'ouvre : à droite quand il est dans la moitié gauche de l'image. */
+export type ColumnSide = 'right' | 'left'
+
+/** La colonne ouverte par le bouton : son coin haut gauche, son côté, la hauteur au-delà de laquelle elle défile. */
+export interface ColumnPlace {
+  left: number
+  top: number
+  side: ColumnSide
+  maxHeight: number
 }
 
 /** Appareil tactile sans souris : le trait reste, la page n'a que les doigts. */
@@ -57,6 +70,8 @@ export class PointerBar {
   menu = $state<Menu | null>(null)
   /** Le bord gauche du menu ouvert, sous son bouton (points depuis le bord de la barre). */
   menuLeft = $state(0)
+  /** Colonne : le haut de la ligne du menu ouvert (points depuis le haut de la colonne). */
+  menuTop = $state(0)
   /** Barre étroite, et ce qui est passé dans « Plus ». */
   fit = $state<BarFit>(FULL_BAR)
   /** Le cran auquel la barre étroite est serrée : « Plus » plein, elle ne tenait toujours pas (overflow.ts). */
@@ -87,15 +102,32 @@ export class PointerBar {
   /** Le trait du haut, seulement quand le geste est possible. */
   readonly edgeShown = $derived(!this.buttonMode && !this.visible && (mouseless || (this.pageFocused && !this.pointerLocked)))
 
-  /** Place de la barre ouverte par le bouton : centrée sur lui, dessous (ou dessus), sans sortir de l'image. */
-  readonly place = $derived.by(() => {
+  /**
+   * Place de la colonne ouverte par le bouton : à 8 points de lui, à droite quand il est dans la moitié
+   * gauche de l'image, à gauche sinon ; en haut alignée sur le haut du bouton, remontée autant qu'il faut
+   * pour rester dans l'image ; plus haute que l'image, elle défile.
+   */
+  readonly place = $derived.by((): ColumnPlace | null => {
     const a = this.anchor
     if (!a) return null
     const w = this.width
-    const h = this.height || 54
-    const left = Math.max(ANCHOR_GAP, Math.min(a.cx - w / 2, this.hostWidth - w - ANCHOR_GAP))
-    const top = Math.max(ANCHOR_GAP, Math.min(a.up ? a.top - ANCHOR_GAP - h : a.bottom + ANCHOR_GAP, this.hostHeight - h - ANCHOR_GAP))
-    return { left, top, up: a.up }
+    const maxHeight = Math.max(80, this.hostHeight - 2 * ANCHOR_GAP)
+    const h = Math.min(this.height || 0, maxHeight)
+    const side: ColumnSide = (a.left + a.right) / 2 < this.hostWidth / 2 ? 'right' : 'left'
+    const x = side === 'right' ? a.right + ANCHOR_GAP : a.left - ANCHOR_GAP - w
+    const left = Math.max(0, Math.min(x, this.hostWidth - w))
+    const top = Math.max(ANCHOR_GAP, Math.min(a.top, this.hostHeight - h - ANCHOR_GAP))
+    return { left, top, side, maxHeight }
+  })
+
+  /** Colonne : ses menus s'ouvrent du même côté qu'elle, de l'autre s'ils sortiraient de l'image. */
+  readonly menuSide = $derived.by((): ColumnSide => {
+    const p = this.place
+    if (!p) return 'right'
+    const roomRight = this.hostWidth - (p.left + this.width + COLUMN_MENU_GAP)
+    const roomLeft = p.left - COLUMN_MENU_GAP
+    if (p.side === 'right') return roomRight >= MENU_WIDTH || roomRight >= roomLeft ? 'right' : 'left'
+    return roomLeft >= MENU_WIDTH || roomLeft >= roomRight ? 'left' : 'right'
   })
 
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -125,7 +157,11 @@ export class PointerBar {
       return
     }
     this.menu = menu
-    if (opener && this.el) this.menuLeft = Math.max(8, Math.min(opener.offsetLeft, this.el.clientWidth - MENU_WIDTH - 8))
+    if (opener && this.el && this.place) {
+      // Colonne : le menu à côté de la ligne (sa place dans la colonne qui a pu défiler).
+      const line = opener.getBoundingClientRect()
+      this.menuTop = line.top - this.el.getBoundingClientRect().top
+    } else if (opener && this.el) this.menuLeft = Math.max(8, Math.min(opener.offsetLeft, this.el.clientWidth - MENU_WIDTH - 8))
     if (menu === 'stats') this.s.metrics.refresh()
   }
 
@@ -175,7 +211,7 @@ export class PointerBar {
     this.dwell = null
   }
 
-  /** Ouvre la barre : en haut au centre, ou sur le bouton flottant (`anchor`). */
+  /** Ouvre la barre : en haut au centre, ou en colonne à côté du bouton flottant (`anchor`). */
   show(byTouch = false, anchor: BarAnchor | null = null) {
     this.cancelDwell()
     this.anchor = anchor
@@ -278,7 +314,8 @@ export class PointerBar {
   async relayout() {
     const bar = this.el
     const host = this.host
-    if (!bar || !host) return
+    // La colonne ne passe rien dans « Plus » : elle défile.
+    if (!bar || !host || this.place) return
     const run = ++this.layout
     const available = host.clientWidth
     this.fit = FULL_BAR

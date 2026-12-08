@@ -22,14 +22,22 @@ import SwiftUI
         return p.load(as: KyberDisplay.self)
     }
 
-    static func show(_ session: SessionController, _ size: CGSize) async {
-        let host = NSHostingView(rootView: SessionChrome(session: session).frame(width: size.width, height: size.height))
+    static func show(_ session: SessionController, _ size: CGSize, snapshot: String? = nil) async {
+        let host = NSHostingView(rootView: SessionChrome(session: session).frame(width: size.width, height: size.height)
+            .background(Color(white: 0.3)))
         host.frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         try? await Task.sleep(for: .milliseconds(250))
         host.layoutSubtreeIfNeeded()
+        // KYBERNOW_BAR_SNAPSHOTS=dossier : l'image de la vue, pour la regarder.
+        if let snapshot, let dir = ProcessInfo.processInfo.environment["KYBERNOW_BAR_SNAPSHOTS"],
+           let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let lang = Locale.preferredLanguages.first?.prefix(2) ?? "fr"
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(snapshot)-\(lang).png"))
+        }
         withExtendedLifetime(window) {}
     }
 
@@ -83,6 +91,24 @@ import SwiftUI
         friend.demoPath(relay)
         friend.demoEverything(recording: false, banner: "pyrowave")
         await bar("ami", friend)
+        // La colonne du bouton flottant (docs/link-ui.md, « Bouton flottant », « Clic ») : à droite du
+        // bouton dans la moitié gauche, à gauche dans la droite, à 8 points de lui, 220 à 320 points de
+        // large, dans l'image (elle défile dans une fenêtre basse).
+        for (size, button, right) in [
+            (CGSize(width: 1280, height: 900), CGRect(x: 16, y: 16, width: 36, height: 36), true),
+            (CGSize(width: 1280, height: 900), CGRect(x: 1100, y: 700, width: 36, height: 36), false),
+            (CGSize(width: 1000, height: 420), CGRect(x: 300, y: 200, width: 36, height: 36), true),
+        ] {
+            let s = await host(app, recording: true, banner: nil)
+            s.demoFloatingBar(at: button)
+            await show(s, size, snapshot: "colonne-\(Int(size.width))x\(Int(size.height))-\(right ? "droite" : "gauche")")
+            let r = s.barRect
+            let name = "colonne, fenêtre de \(Int(size.width)) × \(Int(size.height)), bouton en \(Int(button.minX)),\(Int(button.minY))"
+            expect(r.width >= 220 && r.width <= 320, "\(name) : largeur \(Int(r.width))")
+            expect(right ? abs(r.minX - (button.maxX + 8)) < 1 : abs(r.maxX - (button.minX - 8)) < 1,
+                   "\(name) : \(right ? "à droite" : "à gauche") du bouton (de \(Int(r.minX)) à \(Int(r.maxX)))")
+            expect(r.minY >= 0 && r.maxY <= size.height, "\(name) : dans l'image (de \(Int(r.minY)) à \(Int(r.maxY)))")
+        }
         // Le panneau des statistiques : sa croix à l'écran, aussi dans une fenêtre basse.
         let stats = await host(app, recording: true, banner: "pyrowave")
         stats.setBar(false)

@@ -39,7 +39,7 @@ pub use home::{gbit as gbit_label, profile_label};
 pub use launch::{TOTAL as LAUNCH, TOTAL_REDUCED as LAUNCH_REDUCED};
 // Le geste du pointeur sur la barre du bureau (app de bureau seulement).
 #[allow(unused_imports)]
-pub use session::{at_bar_edge, floating_button_shown, over_bar, stats_stage_at, HINT_STRIP};
+pub use session::{at_bar_edge, column_max_scroll, floating_button_shown, over_bar, stats_stage_at, HINT_STRIP};
 // Regarder : les écrans de qui regarde (barre, panneau), pour les essais.
 #[allow(unused_imports)]
 pub use quality::screen_items as watch_screen_items;

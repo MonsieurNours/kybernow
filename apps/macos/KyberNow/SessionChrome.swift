@@ -140,15 +140,18 @@ struct SessionChrome: View {
             }
             if session.barVisible {
                 if let anchor = session.barAnchor {
-                    // Bouton flottant : centrée sur lui, dessous (au-dessus dans
-                    // la moitié basse), sans sortir de l'image. Placée par la
-                    // mise en page (repères d'alignement, à sa taille même) :
-                    // la mesure de la barre (`barRect`) dit sa vraie place.
+                    // Bouton flottant : la barre en colonne, à côté de lui, du
+                    // côté où il y a de la place, sans sortir de l'image.
+                    // Placée par la mise en page (repères d'alignement, à sa
+                    // taille même) : la mesure de la barre (`barRect`) dit sa
+                    // vraie place.
                     GeometryReader { g in
+                        let column = FloatingBarPlacement.column(anchor: anchor, area: g.size)
                         ZStack(alignment: .topLeading) {
                             Color.clear
                             SessionBar(session: session, sessions: AppModel.shared.sessions)
-                                .alignmentGuide(.leading) { d in -FloatingBarPlacement.x(width: d.width, anchor: anchor, area: g.size) }
+                                .environment(\.barColumn, column)
+                                .alignmentGuide(.leading) { d in -FloatingBarPlacement.x(width: d.width, anchor: anchor, area: g.size, edge: column.edge) }
                                 .alignmentGuide(.top) { d in -FloatingBarPlacement.y(height: d.height, anchor: anchor, area: g.size) }
                         }
                         .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
@@ -211,26 +214,31 @@ struct SessionChrome: View {
     }
 }
 
-/// La place de la barre ouverte par le bouton flottant (docs/link-ui.md,
-/// « Bouton flottant »), dans le repère de la vue de session (origine en
-/// haut à gauche). Les tailles sont celles de la barre avec sa marge de
-/// 8 points de chaque côté.
+/// La place de la colonne ouverte par le bouton flottant (docs/link-ui.md,
+/// « Bouton flottant », « Clic »), dans le repère de la vue de session
+/// (origine en haut à gauche).
 enum FloatingBarPlacement {
-    /// Entre le bouton et la barre.
-    static let gap: CGFloat = 6
-    /// Au moins ceci entre la barre et le haut ou le bas de l'image.
+    /// Entre le bouton et la colonne.
+    static let gap: CGFloat = 8
+    /// Au moins ceci entre la colonne et le haut ou le bas de l'image.
     static let edge: CGFloat = 8
 
-    /// Centrée sur le bouton, ramenée dans la largeur de l'image.
-    static func x(width: CGFloat, anchor: CGRect, area: CGSize) -> CGFloat {
-        min(max(anchor.midX - width / 2, 0), max(0, area.width - width))
+    /// À droite du bouton quand il est dans la moitié gauche de l'image, à
+    /// gauche sinon ; elle défile au-delà de la hauteur de l'image.
+    static func column(anchor: CGRect, area: CGSize) -> BarColumn {
+        BarColumn(edge: anchor.midX < area.width / 2 ? .trailing : .leading, maxHeight: max(80, area.height - 2 * edge))
     }
 
-    /// Juste sous le bouton, ou juste au-dessus quand il est dans la moitié
-    /// basse de l'image ; ramenée dans sa hauteur.
+    /// À 8 points du bouton, de son côté ; ramenée dans la largeur de l'image.
+    static func x(width: CGFloat, anchor: CGRect, area: CGSize, edge side: Edge) -> CGFloat {
+        let x = side == .trailing ? anchor.maxX + gap : anchor.minX - gap - width
+        return min(max(x, 0), max(0, area.width - width))
+    }
+
+    /// Alignée sur le haut du bouton, remontée autant qu'il faut pour rester
+    /// dans l'image.
     static func y(height: CGFloat, anchor: CGRect, area: CGSize) -> CGFloat {
-        let y = anchor.midY > area.height / 2 ? anchor.minY - gap - height : anchor.maxY + gap
-        return min(max(y, edge), max(edge, area.height - height - edge))
+        min(max(anchor.minY, edge), max(edge, area.height - height - edge))
     }
 }
 
@@ -709,7 +717,152 @@ private struct SessionBar: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Ouverte par le bouton flottant : en colonne (hôte seulement ; un
+    /// invité ou un ami n'a pas le bouton).
+    @Environment(\.barColumn) private var column
+    /// La taille mesurée de la colonne : elle défile au-delà de la hauteur de l'image.
+    @State private var columnSize: CGSize = .zero
+
     var body: some View {
+        if let column, !session.isGuest, !session.isBorrower {
+            columnBody(column)
+        } else {
+            rowBody
+        }
+    }
+
+    // MARK: Colonne (bouton flottant)
+
+    /// La barre en colonne (docs/link-ui.md, « Bouton flottant », « Clic ») :
+    /// ses lignes dans le verre de la barre, à la largeur de la plus longue ;
+    /// plus haute que l'image, elle défile.
+    private func columnBody(_ column: BarColumn) -> some View {
+        VStack(alignment: column.edge == .trailing ? .leading : .trailing, spacing: 10) {
+            ScrollView(.vertical) {
+                hostColumn
+                    .padding(BarColumn.inset)
+                    .background(GeometryReader { g in
+                        Color.clear
+                            .onAppear { columnSize = g.size }
+                            .onChange(of: g.size) { _, new in columnSize = new }
+                    })
+            }
+            .scrollIndicators(columnSize.height > column.maxHeight ? .automatic : .never)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(width: columnSize.width, height: min(columnSize.height, column.maxHeight))
+            .glass(14, tint: 0.62)
+            .background(GeometryReader { g in
+                Color.clear.preference(key: SessionBarRectKey.self, value: g.frame(in: SessionChrome.space))
+            })
+            .shadow(color: .black.opacity(0.55), radius: 25, y: 14)
+
+            if session.padMode {
+                PadBanner().transition(.opacity.combined(with: .offset(y: -6)))
+            }
+        }
+    }
+
+    /// Les lignes : l'ordinateur, les mesures (sur deux lignes), puis le reste
+    /// dans l'ordre de la barre, ses traits en séparateurs, « Se déconnecter »
+    /// en dernier.
+    private var hostColumn: some View {
+        BarColumnStack {
+            HStack(spacing: 10) {
+                Mark(size: 22, level: .lit)
+                Text(session.title).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 40)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            statsColumnButton
+            pyrowaveChip(compact: false)
+            divider
+            ComputersMenu(session: session, store: AppModel.shared.store, sessions: AppModel.shared.sessions)
+            ShareBarButton(session: session, share: session.share)
+            LendBarButton(session: session, lend: session.lend)
+            if let recording = session.recordingShown {
+                RecordingBarButton(session: session, state: recording)
+            }
+            relayChip(compact: false)
+            divider
+            GlassMenu(items: profileItems) {
+                chip(icon: profileIcon, text: session.host.settings.profileLabel, tint: Theme.accent, caret: true)
+            }
+            .help("Profil : Jeu, Bureau, Max ou Auto")
+            .overlay(ring(0))
+            hdrToggle(compact: false)
+            keepSound(compact: false)
+            micChip(compact: false)
+            cameraMenu(compact: false)
+            GlassMenu(items: mouseItems, onOpen: { session.refreshPen() }) {
+                chip(icon: session.mouseCaptured ? "crosshair" : "cursor", text: mouseLabel, caret: true)
+            }
+            .help("Souris : Auto passe en souris des jeux quand un jeu est en plein écran sur l'ordinateur (⌃⌥⌘M bascule)")
+            .overlay(ring(1))
+            chip(icon: "clipboard-text", text: String(localized: "Presse-papiers"))
+                .opacity(session.host.settings.clipboard ? 1 : 0.45)
+                .help(session.host.settings.clipboard ? "Presse-papiers partagé avec l'ordinateur (texte)" : "Presse-papiers non partagé (Réglages)")
+            if session.canPickScreen {
+                GlassMenu(items: screenItems) {
+                    chip(icon: "monitor", text: screenLabel, caret: true)
+                }
+            }
+            screenOffers
+            divider
+            let texts = Shortcuts.texts(.settings(.mac))
+            Button { session.toggleShortcuts() } label: {
+                chip(icon: "question", text: texts.entry)
+            }
+            .buttonStyle(.plain)
+            .help(texts.tooltip)
+            if session.canToggleFullScreen {
+                Button { session.toggleFullScreen() } label: {
+                    chip(icon: "corners-out", text: String(localized: "Plein écran"))
+                }
+                .buttonStyle(.plain)
+                .help("Plein écran (⌃⌥⌘F)")
+                .overlay(ring(2))
+            }
+            BarEndButton(title: String(localized: "Se déconnecter")) { session.end() }
+                .help("Se déconnecter (⌃⌥⌘D)")
+                .overlay(ring(session.padItems - 1))
+        }
+    }
+
+    /// Les mesures, sur deux lignes : la latence et sa courbe, puis le format ;
+    /// elles ouvrent les statistiques.
+    private var statsColumnButton: some View {
+        Button { session.toggleStatsPanel() } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 10) {
+                    if let ms = session.stats?.latencyMs {
+                        LitNumber(text: Moment.ms(ms)).fixedSize()
+                        Sparkline(values: session.latencyHistory)
+                            .frame(width: 64, height: 22)
+                    } else if let fps = session.stats?.fps {
+                        Text(String(localized: "\(Int(fps.rounded())) i/s")).font(Theme.mono(13)).foregroundStyle(Theme.text2)
+                    } else {
+                        Text(verbatim: "–").font(Theme.mono(13)).foregroundStyle(Theme.faint)
+                    }
+                }
+                Text(formatLabel).font(Theme.mono(11)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(session.statsPanel ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.accentLine.opacity(session.statsPanel ? 1 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(session.statsPanel ? "Fermer les statistiques (⌃⌥⌘S)" : "Statistiques (⌃⌥⌘S)")
+        .accessibilityLabel("Statistiques")
+    }
+
+    // MARK: Barre en ligne
+
+    private var rowBody: some View {
         VStack(spacing: 10) {
             // Une fenêtre étroite (une session de plus, aux deux tiers de
             // l'écran) : la barre compacte, sans le format ni le texte des
@@ -1079,6 +1232,32 @@ private struct SessionBar: View {
         String(localized: "Écran \((session.screens.firstIndex { $0.id == session.shownDisplay } ?? 0) + 1)")
     }
 
+    private var profileItems: [GlassMenuItem] {
+        Profile.allCases.map { profile in
+            .init(id: profile.rawValue, title: profile.label, checked: profile == session.host.settings.profile) {
+                AppModel.shared.apply(profile, to: session.host)
+            }
+        }
+    }
+
+    /// « Adapter à 2560 × 1440 » et « Remettre 2560 × 1440 », quand il y a lieu.
+    @ViewBuilder private var screenOffers: some View {
+        if let offer = session.screenOffer {
+            Button { session.adaptToScreen() } label: {
+                chip(icon: "monitor", text: String(localized: "Adapter à \(LinkFormat.dims(offer.width, offer.height))"), tint: Theme.accent, foldFrom: 1)
+            }
+            .buttonStyle(.plain)
+            .help("L'écran de ce Mac a changé : refaire l'écran de l'ordinateur à sa définition et relancer l'image")
+        }
+        if let offer = session.modeRestoreOffer {
+            Button { session.restoreMode() } label: {
+                chip(icon: "arrow-counter-clockwise", text: offer, tint: Theme.accent, foldFrom: 1)
+            }
+            .buttonStyle(.plain)
+            .help("L'ordinateur a changé de définition : remettre celle de ce Mac")
+        }
+    }
+
     private func hostRow(compact: Bool, moved: [MoreSlot]) -> some View {
         HStack(spacing: 6) {
             BarFold(from: 3) { Mark(size: 22, level: .lit) }
@@ -1101,11 +1280,7 @@ private struct SessionBar: View {
             statsButton(compact: compact)
             pyrowaveChip(compact: compact)
             divider
-            GlassMenu(items: Profile.allCases.map { profile in
-                .init(id: profile.rawValue, title: profile.label, checked: profile == session.host.settings.profile) {
-                    AppModel.shared.apply(profile, to: session.host)
-                }
-            }) {
+            GlassMenu(items: profileItems) {
                 chip(icon: profileIcon, text: session.host.settings.profileLabel, tint: Theme.accent, caret: true, foldFrom: 2)
             }
             .help("Profil : Jeu, Bureau, Max ou Auto")
@@ -1137,20 +1312,7 @@ private struct SessionBar: View {
                     chip(icon: "monitor", text: screenLabel, caret: true)
                 }
             }
-            if let offer = session.screenOffer {
-                Button { session.adaptToScreen() } label: {
-                    chip(icon: "monitor", text: String(localized: "Adapter à \(LinkFormat.dims(offer.width, offer.height))"), tint: Theme.accent, foldFrom: 1)
-                }
-                .buttonStyle(.plain)
-                .help("L'écran de ce Mac a changé : refaire l'écran de l'ordinateur à sa définition et relancer l'image")
-            }
-            if let offer = session.modeRestoreOffer {
-                Button { session.restoreMode() } label: {
-                    chip(icon: "arrow-counter-clockwise", text: offer, tint: Theme.accent, foldFrom: 1)
-                }
-                .buttonStyle(.plain)
-                .help("L'ordinateur a changé de définition : remettre celle de ce Mac")
-            }
+            screenOffers
             divider
             if moved.contains(.shortcuts) { more(.shortcuts, moved) } else { shortcutsButton }
             // Plusieurs écrans : les fenêtres restent en plein écran, pas de « Plein écran ».
@@ -1336,10 +1498,21 @@ struct BarChip: View {
     /// Le cran de repli (`BarFold`) où le texte disparaît à son tour.
     var foldFrom = Int.max
     @Environment(\.barFold) private var fold
+    @Environment(\.barColumn) private var column
 
     var body: some View {
+        if column != nil {
+            BarColumnLine(icon: icon, text: text, tint: tint, caret: caret)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(text))
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         let compact = compact || fold >= foldFrom
-        HStack(spacing: 7) {
+        return HStack(spacing: 7) {
             Icon(icon, size: 16, bold: true).foregroundStyle(tint)
             if !compact {
                 Text(text).font(Theme.sans(13)).foregroundStyle(Theme.text2).lineLimit(1).fixedSize()
@@ -1364,6 +1537,7 @@ struct RecordingBarButton: View {
     let state: RecordingState
     var compact = false
     @State private var hovering = false
+    @Environment(\.barColumn) private var column
 
     static let shortcut = "⌃⌥⌘R"
 
@@ -1378,6 +1552,12 @@ struct RecordingBarButton: View {
                         RecordingPillLabel(text: compact ? state.clock(at: context.date) : state.label(at: context.date))
                             .accessibilityLabel(Text(state.label(at: context.date)))
                     }
+                } else if column != nil {
+                    BarColumnLine(icon: "record", text: state.texts.record)
+                        .background(Color.white.opacity(hovering && enabled ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .opacity(enabled ? 1 : 0.45)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text(state.texts.record))
                 } else {
                     HStack(spacing: 7) {
                         Circle().fill(Theme.text2).frame(width: 11, height: 11).frame(width: 16, height: 16)
@@ -1454,10 +1634,18 @@ struct RecordingDot: View {
     }
 }
 
-/// Séparateur vertical de la barre.
+/// Séparateur vertical de la barre ; un trait horizontal dans la colonne.
 struct BarDivider: View {
+    @Environment(\.barColumn) private var column
+
     var body: some View {
-        BarFold(from: 3) { Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 26) }
+        if column != nil {
+            Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
+                .padding(.horizontal, 6).padding(.vertical, 4)
+                .frame(maxWidth: .infinity)
+        } else {
+            BarFold(from: 3) { Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 26) }
+        }
     }
 }
 
@@ -1484,6 +1672,90 @@ extension BarFold where Content == EmptyView {
 extension EnvironmentValues {
     /// Le cran de repli de la barre (0 : rien de replié).
     @Entry var barFold = 0
+    /// La barre ouverte par le bouton flottant, en colonne (docs/link-ui.md,
+    /// « Bouton flottant », « Clic ») ; nil : la barre en ligne.
+    @Entry var barColumn: BarColumn?
+}
+
+/// La colonne du bouton flottant : de quel côté du bouton elle s'ouvre (ses
+/// menus s'ouvrent du même côté) et la hauteur de l'image, au-delà de
+/// laquelle elle défile.
+struct BarColumn: Equatable {
+    /// `.trailing` : à droite du bouton (bouton dans la moitié gauche de l'image).
+    let edge: Edge
+    /// La hauteur où elle tient sans défiler.
+    let maxHeight: CGFloat
+
+    /// Largeur de la colonne : celle de la plus longue ligne, bornée.
+    static let minWidth: CGFloat = 220
+    static let maxWidth: CGFloat = 320
+    /// Marge intérieure du verre.
+    static let inset: CGFloat = 6
+    /// Hauteur d'une ligne.
+    static let row: CGFloat = 32
+
+    /// Le bord où s'ouvrent les menus des lignes (la flèche de la bulle).
+    var menuEdge: Edge { edge }
+}
+
+/// Les lignes de la colonne, empilées, toutes à la largeur de la plus longue
+/// (220 à 320 points, verre compris) : un libellé trop long est coupé par « … ».
+struct BarColumnStack: Layout {
+    private var bounds: ClosedRange<CGFloat> {
+        (BarColumn.minWidth - 2 * BarColumn.inset)...(BarColumn.maxWidth - 2 * BarColumn.inset)
+    }
+
+    private func width(_ subviews: Subviews) -> CGFloat {
+        let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        return min(max(widest, bounds.lowerBound), bounds.upperBound)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = width(subviews)
+        let h = subviews.reduce(0) { $0 + $1.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }
+        return CGSize(width: w, height: h)
+    }
+
+    func placeSubviews(in rect: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let w = width(subviews)
+        var y = rect.minY
+        for view in subviews {
+            let size = view.sizeThatFits(ProposedViewSize(width: w, height: nil))
+            view.place(at: CGPoint(x: rect.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: w, height: size.height))
+            y += size.height
+        }
+    }
+}
+
+/// Une ligne de la colonne : icône puis libellé (coupé par « … »), ce qui
+/// l'accompagne (pastilles), ▸ quand elle ouvre un menu. Toute la largeur.
+struct BarColumnLine<Trailing: View>: View {
+    let icon: String
+    let text: String
+    var tint: Color = Theme.text2
+    var textColor: Color = Theme.text
+    var caret = false
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Icon(icon, size: 16, bold: true).foregroundStyle(tint).frame(width: 18)
+            Text(text).font(Theme.sans(13)).foregroundStyle(textColor).lineLimit(1).truncationMode(.tail)
+            trailing
+            Spacer(minLength: 8)
+            if caret { Icon("caret-right", size: 10, bold: true).foregroundStyle(Theme.faint) }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: BarColumn.row)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
+extension BarColumnLine where Trailing == EmptyView {
+    init(icon: String, text: String, tint: Color = Theme.text2, textColor: Color = Theme.text, caret: Bool = false) {
+        self.init(icon: icon, text: text, tint: tint, textColor: textColor, caret: caret) { EmptyView() }
+    }
 }
 
 /// Anneau de focus quand la manette pilote la barre.
@@ -1505,8 +1777,35 @@ struct BarEndButton: View {
     let title: String
     var icon = "power"
     let action: () -> Void
+    @Environment(\.barColumn) private var column
 
     var body: some View {
+        if column != nil {
+            // Dans la colonne : la dernière ligne, en rouge.
+            Button(action: action) {
+                HStack(spacing: 10) {
+                    Icon(icon, size: 16, bold: true).frame(width: 18)
+                    Text(title).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 8)
+                }
+                .font(Theme.sans(13, .semibold))
+                .foregroundStyle(Theme.dangerText)
+                .padding(.horizontal, 10)
+                .frame(height: BarColumn.row + 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.danger.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.danger.opacity(0.4)))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+            .accessibilityLabel(title)
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Icon(icon, size: 15, bold: true)
@@ -1537,11 +1836,17 @@ struct ComputersMenu: View {
     @ObservedObject var sessions: SessionManager
     /// Barre étroite : l'icône seule.
     var compact = false
+    @Environment(\.barColumn) private var column
 
     var body: some View {
         let items = Self.items(for: session, store: store, sessions: sessions)
         if !items.isEmpty {
             GlassMenu(items: items, onOpen: { Task { await store.refreshAll() } }) {
+                if column != nil {
+                    BarColumnLine(icon: "desktop-tower", text: String(localized: "Ordinateurs"), caret: true)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Ordinateurs")
+                } else {
                 HStack(spacing: 7) {
                     Icon("desktop-tower", size: 16, bold: true).foregroundStyle(Theme.text2)
                     if !compact {
@@ -1554,6 +1859,7 @@ struct ComputersMenu: View {
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Ordinateurs")
+                }
             }
         }
     }

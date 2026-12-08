@@ -91,10 +91,21 @@
   const bar = new PointerBar(s)
   /** Le haut des panneaux et des avis : sous la barre, même sur deux lignes (téléphone, petite fenêtre). */
   const underBar = $derived((isTouch ? bar.touchOpen : bar.visible && !bar.place) ? Math.max(80, bar.height + 26) : 80)
-  /** Barre ouverte par le bouton flottant : les panneaux sous elle, ou au-dessus d'elle quand elle est
-   * au-dessus du bouton (moitié basse de l'image). */
-  const panelTop = $derived(bar.visible && bar.place && !bar.place.up ? bar.place.top + bar.height + 12 : bar.visible && bar.place ? 16 : null)
-  const panelBottom = $derived(bar.visible && bar.place?.up ? bar.hostHeight - bar.place.top + 12 : null)
+  /** Colonne ouverte par le bouton flottant : les panneaux (partage, prêt, statistiques) à côté d'elle, du
+   * même côté, alignés sur son haut ; sans la place à côté, par-dessus l'image, centrés. */
+  const columnPanel = $derived.by(() => {
+    const p = bar.visible ? bar.place : null
+    if (!p) return null
+    const right = bar.hostWidth - (p.left + bar.width + 12) - 16
+    const left = p.left - 12 - 16
+    const side = p.side === 'right' ? (right >= 360 || right >= left ? 'right' : 'left') : left >= 360 || left >= right ? 'left' : 'right'
+    const room = side === 'right' ? right : left
+    if (room < 360) return { top: 16, x: null, shift: null, room: null }
+    return side === 'right'
+      ? { top: p.top, x: p.left + bar.width + 12, shift: '0 0', room }
+      : { top: p.top, x: p.left - 12, shift: '-100% 0', room }
+  })
+  const panelTop = $derived(columnPanel ? columnPanel.top : null)
 
   // ——— Bouton flottant (docs/link-ui.md, « Bouton flottant ») ———
 
@@ -152,7 +163,7 @@
     dragCorner = null
   }
 
-  /** Un clic (ou Entrée, Espace au clavier) ouvre la barre, centrée sur le bouton ; il ne part pas à l'ordinateur. */
+  /** Un clic (ou Entrée, Espace au clavier) ouvre la barre en colonne, à côté du bouton ; il ne part pas à l'ordinateur. */
   function buttonClick() {
     if (dragged) {
       dragged = false
@@ -161,8 +172,7 @@
     const r = floatButton?.getBoundingClientRect()
     const host = sessionEl.getBoundingClientRect()
     if (!r) return
-    const middle = r.top + r.height / 2 - host.top
-    bar.show(false, { cx: r.left + r.width / 2 - host.left, top: r.top - host.top, bottom: r.bottom - host.top, up: middle > host.height / 2 })
+    bar.show(false, { left: r.left - host.left, right: r.right - host.left, top: r.top - host.top, bottom: r.bottom - host.top })
   }
 
   /** Barre ouverte par le bouton : un clic sur l'image ou Échap la referme (le clic et la touche vont aussi
@@ -447,7 +457,7 @@
   })
 </script>
 
-<div class="session" class:touch={isTouch} style:--under-bar="{underBar}px" style:--panel-top={panelTop != null ? `${panelTop}px` : null} style:--panel-bottom={panelBottom != null ? `${panelBottom}px` : null} bind:clientWidth={bar.hostWidth} bind:clientHeight={bar.hostHeight} style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
+<div class="session" class:touch={isTouch} style:--under-bar="{underBar}px" style:--panel-top={panelTop != null ? `${panelTop}px` : null} style:--panel-left={columnPanel?.x != null ? `${columnPanel.x}px` : null} style:--panel-shift={columnPanel?.shift ?? null} style:--panel-room={columnPanel?.room != null ? `${columnPanel.room}px` : null} bind:clientWidth={bar.hostWidth} bind:clientHeight={bar.hostHeight} style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
   <div class="stage" class:kb={keyboardOpen} bind:this={stage.el} oncontextmenu={(e) => e.preventDefault()} role="presentation">
     <div class="canvas-box" bind:this={stage.box}></div>
     <div class="touch-layer" class:active={hasTouchScreen && s.phase === 'live' && s.canKbm} bind:this={stage.touchLayer}></div>
