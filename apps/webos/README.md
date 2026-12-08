@@ -317,7 +317,7 @@ apps/webos/scripts/preview.sh                # → apps/target/webos-preview/*.p
 
 ## Version du LG Content Store
 
-`scripts/build.sh --store` construit la version à déposer sur LG Seller Lounge (option de compilation `store`, dossier `apps/target/webos-store`, paquet dans `dist/store/`). Elle ne cherche pas de mise à jour sur GitHub (le store s'en charge) et n'a pas le choix des bêtas. Elle ne compile pas le crochet du lecteur de LG (`lecteur :` absent du journal) et n'essaie pas `/media/developer/temp/kybernow`. Même App ID. Dossier de soumission, fiche, textes et points à vérifier : [docs/lg-content-store.md](../../docs/lg-content-store.md). Images du store : [brand/lg-store/](../../brand/lg-store/) (`scripts/images.py` fait l'icône 400 × 400 sans lueur). État (07/12/2026) : compilée, pas encore installée sur un téléviseur ni déposée.
+`scripts/build.sh --store` construit la version à déposer sur LG Seller Lounge (option de compilation `store`, dossier `apps/target/webos-store`, paquet dans `dist/store/`). Elle ne cherche pas de mise à jour sur GitHub (le store s'en charge) et n'a pas le choix des bêtas. Elle ne compile pas le crochet du lecteur de LG (`lecteur :` absent du journal) et n'essaie pas `/media/developer/temp/kybernow`. Même App ID. Dossier de soumission, fiche, textes et points à vérifier : [docs/lg-content-store.md](../../docs/lg-content-store.md). Images du store : [brand/lg-store/](../../brand/lg-store/) (`scripts/images.py` fait l'icône 400 × 400 sans lueur). Paquet store en version 1.12.2 (LG refuse moins de 1.0.0). État (08/12/2026) : soumise à la recette de LG le 07/12.
 
 ## Journal
 

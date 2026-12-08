@@ -37,6 +37,12 @@ else
     BIN="${CARGO_TARGET_DIR:-$APPS/target}/$TARGET/$PROFILE/kybernow-webos"
 fi
 VERSION="$(awk -F'"' '/^version *=/ {print $2; exit}' "$APPS/Cargo.toml")"
+# Le LG Content Store refuse les versions sous 1.0.0 : la version store a le premier chiffre augmenté de 1
+# (0.12.2 → 1.12.2, 1.0.0 → 2.0.0), toujours croissante (docs/lg-content-store.md). L'app affiche la version du projet.
+if [ "$STORE" = 1 ]; then
+    IFS=. read -r V_MAJOR V_REST <<< "$VERSION"
+    VERSION="$((V_MAJOR + 1)).$V_REST"
+fi
 APP_ID=fr.leslignesclaires.kybernow
 
 [ -f "$BIN" ] || { echo "$BIN absent : lancez scripts/build.sh$([ "$STORE" = 1 ] && echo " --store")" >&2; exit 1; }

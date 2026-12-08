@@ -9,7 +9,15 @@ Submission kit for KyberNow Link (LG TVs, webOS) to the LG Content Store, throug
 - Lending the computer and KyberNow Share are in the app, but never mentioned in the listing.
 - The tone follows [ton-du-site.md](ton-du-site.md).
 
-**Status (2026-12-07)**: Seller Lounge account open, no app created yet. The "Create App" form accepts **native** apps ("Support File Type: Web / Native / Native Game", IPK file). The store build compiles, but has not been installed on a TV or submitted yet.
+**Status (2026-12-08)**: submitted to LG QA on 2026-12-07 (Seller Lounge: "App Packaging Request"), store package 1.12.2. What was submitted:
+- 75 chips from webOS 5 to webOS 27 (no cars, appliances or hotel set-top boxes), SDK 5.0.0, 1920 × 1080 resolution only: the app will not reach Full HD TVs until a 1280 × 720 file is added.
+- 189 countries: every available country except mainland China and Russia (LG requires a Russian listing for Russia). Languages: French and English.
+- Category Life › Utility, 16+ everywhere, Brazil rating "All" (questionnaire), billing "Not Applicable", no ads, no geo-blocking.
+- Declared data: account ID, device ID, name, e-mail, app activity, for app functionality only, nothing shared, stored in France; privacy: link to the website page.
+- Test Info: UX scenario [brand/lg-store/KyberNow-Link-UX-scenario.pdf](../brand/lg-store/KyberNow-Link-UX-scenario.pdf) (rebuilt by `brand/lg-store/ux-scenario.py`), tester note, demo account.
+- Self-check list: 39 "Pass", 14 "N/A" (ads, terms, sign-up, search, age, payment, colour keys, playback controls, subtitles, resume, DRM).
+
+Form pitfalls: saving many chips freezes the page for several minutes, but the server saves row by row; "File Re-Upload" does not work (delete the rows, then "File Upload" again); a file over 10 MB is dropped by hand.
 
 ## The store build of the app
 
@@ -24,6 +32,8 @@ The package lands in `apps/webos/dist/store/fr.leslignesclaires.kybernow_<versio
 - **Updates**: the store handles them. The app no longer looks for a new version on GitHub. The "Versions offered" setting (betas) is gone. Under "Version", the help reads "Updated by the LG Content Store".
 - **Private libraries**: the hook on LG's media player (`src/starfish_hook.c`), used only for logging, is not compiled. The binary no longer exports any `StarfishMediaAPIs` symbol.
 - **App folder**: `/media/developer/temp/kybernow`, specific to developer mode, is no longer tried. Settings go to `$HOME/conf`, otherwise `/tmp/kybernow`.
+
+**Version**: LG refuses versions below 1.0.0. The store package therefore carries the project version with its first number raised by 1 (0.12.2 becomes 1.12.2, a future 1.0.0 will become 2.0.0), always increasing. The app still shows the project version. When uploading, answer **NO** to "Notification for using appinfo.json": otherwise Seller Lounge takes the 130 × 130 icon from the package and refuses to save ("Upload 400 x 400 pixels and greater icons only").
 
 The App ID does not change: `fr.leslignesclaires.kybernow`, the same as in developer mode. On a TV, the store build therefore replaces the developer-mode build, and the other way round.
 

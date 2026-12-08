@@ -317,7 +317,7 @@ apps/webos/scripts/preview.sh                # → apps/target/webos-preview/*.p
 
 ## LG Content Store build
 
-`scripts/build.sh --store` builds the version to submit on LG Seller Lounge (`store` build option, folder `apps/target/webos-store`, package in `dist/store/`). It does not look for updates on GitHub (the store handles them) and has no beta choice. It does not compile the hook on LG's player (no `lecteur :` lines in the log) and does not try `/media/developer/temp/kybernow`. Same App ID. Submission kit, listing, texts and points to check: [docs/lg-content-store.en.md](../../docs/lg-content-store.en.md). Store images: [brand/lg-store/](../../brand/lg-store/) (`scripts/images.py` makes the 400 × 400 icon without the glow). Status (2026-12-07): built, not yet installed on a TV or submitted.
+`scripts/build.sh --store` builds the version to submit on LG Seller Lounge (`store` build option, folder `apps/target/webos-store`, package in `dist/store/`). It does not look for updates on GitHub (the store handles them) and has no beta choice. It does not compile the hook on LG's player (no `lecteur :` lines in the log) and does not try `/media/developer/temp/kybernow`. Same App ID. Submission kit, listing, texts and points to check: [docs/lg-content-store.en.md](../../docs/lg-content-store.en.md). Store images: [brand/lg-store/](../../brand/lg-store/) (`scripts/images.py` makes the 400 × 400 icon without the glow). Store package version 1.12.2 (LG refuses below 1.0.0). Status (2026-12-08): submitted to LG QA on 2026-12-07.
 
 ## Log
 

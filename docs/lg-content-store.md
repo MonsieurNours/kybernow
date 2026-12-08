@@ -9,7 +9,15 @@ Dossier de soumission de KyberNow Link (téléviseurs LG, webOS) au LG Content S
 - Le prêt de l'ordinateur et KyberNow Share sont dans l'app, mais jamais cités dans la fiche.
 - Le ton suit [ton-du-site.md](ton-du-site.md).
 
-**État (07/12/2026)** : compte Seller Lounge ouvert, aucune app créée. Le formulaire « Create App » accepte les apps **natives** (« Support File Type : Web / Native / Native Game », fichier IPK). La version store se construit, mais n'a pas encore été installée sur un téléviseur ni déposée.
+**État (08/12/2026)** : soumise à la recette de LG le 07/12/2026 (Seller Lounge : « App Packaging Request »), paquet store 1.12.2. Ce qui a été déposé :
+- 75 puces de webOS 5 à webOS 27 (sans voitures, électroménager ni décodeurs d'hôtel), SDK 5.0.0, résolution 1920 × 1080 seule : l'app n'ira pas sur les téléviseurs Full HD tant qu'un fichier 1280 × 720 n'est pas ajouté.
+- 189 pays : tous les pays disponibles sauf la Chine continentale et la Russie (LG exige une fiche en russe pour la Russie). Langues : français et anglais.
+- Catégorie Life › Utility, 16+ partout, classement du Brésil « All » (questionnaire), facturation « Not Applicable », pas de publicité, pas de blocage par pays.
+- Données déclarées : identifiant du compte, identifiant de l'appareil, nom, e-mail, activité dans l'app, pour le fonctionnement seul, rien de partagé, stockage en France ; confidentialité : lien vers la page du site.
+- Test Info : scénario d'usage [brand/lg-store/KyberNow-Link-UX-scenario.pdf](../brand/lg-store/KyberNow-Link-UX-scenario.pdf) (refait par `brand/lg-store/ux-scenario.py`), note au testeur, compte de démonstration.
+- Liste de contrôle : 39 « Pass », 14 « N/A » (publicité, conditions, inscription, recherche, âge, paiement, touches de couleur, commandes de lecture, sous-titres, reprise, DRM).
+
+Pièges du formulaire : enregistrer beaucoup de puces fige la page plusieurs minutes, mais le serveur enregistre ligne par ligne ; « File Re-Upload » ne fonctionne pas (supprimer les lignes puis refaire « File Upload ») ; un fichier de plus de 10 Mo se dépose à la main.
 
 ## La version store de l'app
 
@@ -24,6 +32,8 @@ Le paquet sort dans `apps/webos/dist/store/fr.leslignesclaires.kybernow_<version
 - **Mises à jour** : c'est le store qui les fait. L'app ne cherche plus de nouvelle version sur GitHub. Le réglage « Versions proposées » (bêtas) disparaît. Sous « Version », l'aide dit « Mises à jour par le LG Content Store ».
 - **Bibliothèques privées** : le crochet sur le lecteur média de LG (`src/starfish_hook.c`), qui ne servait qu'au journal, n'est pas compilé. Le binaire n'exporte plus aucun symbole `StarfishMediaAPIs`.
 - **Dossier de l'app** : `/media/developer/temp/kybernow`, propre au mode développeur, n'est plus essayé. Les réglages vont dans `$HOME/conf`, sinon `/tmp/kybernow`.
+
+**Version** : LG refuse les versions sous 1.0.0. Le paquet store porte donc la version du projet avec le premier chiffre augmenté de 1 (0.12.2 devient 1.12.2, une future 1.0.0 deviendra 2.0.0), toujours croissante. L'app affiche toujours la version du projet. Au dépôt, répondre **NO** à « Notification for using appinfo.json » : sinon Seller Lounge reprend l'icône 130 × 130 du paquet et refuse d'enregistrer (« Upload 400 x 400 pixels and greater icons only »).
 
 L'App ID ne change pas : `fr.leslignesclaires.kybernow`, le même qu'en mode développeur. Sur un téléviseur, la version du store remplace donc celle du mode développeur, et inversement.
 
