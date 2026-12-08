@@ -8,6 +8,14 @@
 //! console seule, une session n'y démarrerait pas, les apps ne la proposent
 //! pas). Une annonce sans `kyber` vient d'une console d'une version précédente :
 //! les apps la proposent.
+//!
+//! Nom d'instance (docs/comptes.md, « Annonce de la Station », 08/12/2026) :
+//! le nom de l'ordinateur suivi des quatre premiers signes de l'empreinte
+//! (« PC-DE-MATTHIEU · 3f9a »), sans sondage de conflit. Avec le sondage,
+//! mdns-sd renommait seulement la partie en conflit (PTR et TXT en
+//! « PC-DE-MATTHIEU (2) », SRV resté sous l'ancien nom) : l'annonce ne se
+//! résolvait plus et les apps croyaient l'ordinateur hors de chez lui. Si un
+//! renommage arrive quand même, l'annonce est retirée et republiée entière.
 
 use mdns_sd::{ServiceDaemon, ServiceInfo};
 
@@ -23,6 +31,16 @@ pub fn kyber_ready(forced: bool, config_found: bool, service: &dyn ServiceContro
 }
 
 /// Démarre l'annonce ; elle dure tant que le démon renvoyé est gardé.
+/// Le nom d'instance : le nom de l'ordinateur et les quatre premiers signes
+/// de l'empreinte (`sha256:64:30:81:…` → « 6430 »), pour qu'aucun autre
+/// ordinateur du réseau ne le partage. Les apps affichent `name`, pas lui.
+pub fn instance_name(name: &str, fingerprint: Option<&str>) -> String {
+    let short: String = fingerprint
+        .map(|fp| fp.trim_start_matches("sha256:").chars().filter(char::is_ascii_hexdigit).take(4).collect::<String>().to_lowercase())
+        .unwrap_or_default();
+    if short.len() == 4 { format!("{name} · {short}") } else { name.to_string() }
+}
+
 pub fn announce(port: u16, fingerprint: Option<&str>, kyber: bool) -> Option<ServiceDaemon> {
     let daemon = match ServiceDaemon::new() {
         Ok(d) => d,
@@ -35,6 +53,7 @@ pub fn announce(port: u16, fingerprint: Option<&str>, kyber: bool) -> Option<Ser
     // Nom réseau pour l'adresse (sans espaces) ; le nom affiché peut en avoir.
     let host_name = hostname::get().map(|h| h.to_string_lossy().into_owned()).unwrap_or_else(|_| "kybernow".into());
     let host = format!("{}.local.", host_name.trim_end_matches(".local").to_lowercase());
+    let instance = instance_name(&name, fingerprint);
     let mut properties = vec![("v", "1".to_string()), ("name", name.clone()), ("kyber", if kyber { "1" } else { "0" }.to_string())];
     if let Some(fp) = fingerprint {
         properties.push(("fp", fp.to_string()));
@@ -47,22 +66,30 @@ pub fn announce(port: u16, fingerprint: Option<&str>, kyber: bool) -> Option<Ser
     let single = crate::mac::is_station();
     #[cfg(windows)]
     let single = false;
-    let make = |ip: Option<&str>| -> Option<ServiceInfo> {
-        match ServiceInfo::new(SERVICE_TYPE, &name, &host, ip.unwrap_or(""), port, &properties[..]) {
-            Ok(i) if ip.is_some() => Some(i),
-            Ok(i) => Some(i.enable_addr_auto()),
-            Err(e) => {
-                tracing::warn!("annonce Bonjour impossible : {e}");
-                None
+    // Sans sondage : le nom d'instance est propre à cet ordinateur (voir plus haut).
+    let make = {
+        let (instance, host, properties) = (instance.clone(), host.clone(), properties.clone());
+        move |ip: Option<&str>| -> Option<ServiceInfo> {
+            match ServiceInfo::new(SERVICE_TYPE, &instance, &host, ip.unwrap_or(""), port, &properties[..]) {
+                Ok(mut i) => {
+                    i.set_requires_probe(false);
+                    Some(if ip.is_some() { i } else { i.enable_addr_auto() })
+                }
+                Err(e) => {
+                    tracing::warn!("annonce Bonjour impossible : {e}");
+                    None
+                }
             }
         }
     };
     let address = if single { crate::tls::lan_ip() } else { None };
+    let current = std::sync::Arc::new(std::sync::Mutex::new(address.clone()));
     let info = make(address.as_deref())?;
+    let fullname = info.get_fullname().to_string();
     match daemon.register(info) {
         Ok(()) => {
             tracing::info!(
-                "annoncé sur le réseau local (Bonjour) : {name}, port {port}, kyber={}{}",
+                "annoncé sur le réseau local (Bonjour) : {instance}, port {port}, kyber={}{}",
                 u8::from(kyber),
                 address.as_deref().map(|a| format!(", adresse {a}")).unwrap_or_default()
             );
@@ -72,21 +99,44 @@ pub fn announce(port: u16, fingerprint: Option<&str>, kyber: bool) -> Option<Ser
             return None;
         }
     }
+    // Garde-fou : un renommage malgré tout (conflit) → retirer l'annonce et la republier entière.
+    match daemon.monitor() {
+        Ok(events) => {
+            let (daemon, make, current) = (daemon.clone(), make.clone(), current.clone());
+            std::thread::spawn(move || {
+                while let Ok(event) = events.recv() {
+                    if let mdns_sd::DaemonEvent::NameChange(change) = event {
+                        tracing::warn!("annonce Bonjour renommée ({} → {}) : republiée entière", change.original, change.new_name);
+                        let _ = daemon.unregister(&fullname);
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                        let ip = current.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                        if let Some(info) = make(ip.as_deref())
+                            && let Err(e) = daemon.register(info)
+                        {
+                            tracing::warn!("annonce Bonjour : republication impossible : {e}");
+                        }
+                    }
+                }
+            });
+        }
+        Err(e) => tracing::warn!("annonce Bonjour : suivi des renommages impossible : {e}"),
+    }
     if single {
         // L'adresse suit la route principale (Ethernet débranché : le Wi-Fi).
-        let (daemon, mut current) = (daemon.clone(), address);
-        let make = move |ip: &str| ServiceInfo::new(SERVICE_TYPE, &name, &host, ip, port, &properties[..]).ok();
+        let daemon = daemon.clone();
         std::thread::spawn(move || {
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(15));
                 let now = crate::tls::lan_ip();
-                if now != current {
-                    if let Some(info) = now.as_deref().and_then(&make)
+                let mut held = current.lock().unwrap_or_else(|e| e.into_inner());
+                if now != *held {
+                    if now.is_some()
+                        && let Some(info) = make(now.as_deref())
                         && daemon.register(info).is_ok()
                     {
                         tracing::info!("annonce Bonjour : nouvelle adresse {}", now.as_deref().unwrap_or("?"));
                     }
-                    current = now;
+                    *held = now;
                 }
             }
         });
@@ -98,6 +148,14 @@ pub fn announce(port: u16, fingerprint: Option<&str>, kyber: bool) -> Option<Ser
 #[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nom_d_instance() {
+        assert_eq!(instance_name("PC-DE-MATTHIEU", Some("sha256:64:30:81:d5:70")), "PC-DE-MATTHIEU · 6430");
+        assert_eq!(instance_name("PC-DE-MATTHIEU", Some("sha256:AB:CD:EF:01")), "PC-DE-MATTHIEU · abcd");
+        assert_eq!(instance_name("PC-DE-MATTHIEU", None), "PC-DE-MATTHIEU");
+        assert_eq!(instance_name("PC", Some("sha256:6")), "PC");
+    }
 
     #[test]
     fn console_sans_kyber() {
