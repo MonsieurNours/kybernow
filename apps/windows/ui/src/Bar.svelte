@@ -132,6 +132,16 @@
   let lendWarning = $state('')
   /** La place de la barre (points) : la largeur de la session, bornée par sa fenêtre. */
   let room = $state(1240)
+  /**
+   * Ouverte par le « Bouton flottant » (docs/link-ui.md, « Bouton flottant », « Clic ») : la barre en colonne, à droite
+   * du bouton (`right`) ou à gauche ; mêmes éléments, même ordre, empilés, l'ordinateur et les mesures en tête ; ses
+   * menus s'ouvrent à côté de leur ligne, du même côté (de l'autre s'ils sortiraient de l'image).
+   */
+  let column = $state<{ right: boolean } | null>(null)
+  /** Où est la colonne dans la fenêtre de la barre et sa hauteur visible, en points (`bar-column-at`). */
+  let columnAt = $state({ x: 6, y: 6, height: 0 })
+  /** La taille de la colonne déjà dite à l'app (`bar_column`). */
+  let sentColumn = ''
   /** Barre étroite : les puces perdent leur texte (sauf le profil), les pastilles se réduisent au nombre. */
   let compact = $state(false)
   /** Commandes passées dans le menu « Plus » (les premières d'`overflowItems`) : la barre étroite ne tenait toujours pas. */
@@ -249,6 +259,8 @@
    */
   type Shown = {
     id: string
+    /** Ouverte par le « Bouton flottant » : en colonne, de ce côté du bouton. */
+    column?: { right: boolean } | null
     label: string
     profile: string
     custom?: boolean
@@ -581,6 +593,11 @@
         guest = { ...guest, quality, image: e.label }
         reportWidth()
       }),
+      listen<{ x: number; y: number; height: number }>('bar-column-at', (a) => {
+        columnAt = a
+        // La fenêtre a changé (un menu s'ouvre ou se ferme) : le menu ouvert se replace à côté de sa ligne.
+        if (menu) void growForMenu()
+      }),
       listen<Shown>('bar-shown', async (s) => {
         // Barre déjà ouverte sur cette session et tenue (pointeur dessus, menu ouvert) : l'avis ne la remplace pas,
         // ses pastilles et ses puces le montrent déjà.
@@ -603,6 +620,9 @@
         mac = !!s.mac
         lendWarning = s.lend_warning ?? ''
         room = s.room ?? 1240
+        // En colonne : jamais étroite ni serrée, rien dans « Plus » (chaque élément a sa ligne).
+        column = s.column && !s.console && !s.notice ? s.column : null
+        sentColumn = ''
         compact = false
         overflow = 0
         tight = 0
@@ -693,6 +713,18 @@
 
   async function fitBar() {
     await tick()
+    // En colonne : sa taille (sa plus longue ligne, de 220 à 320 points de large, et toute sa hauteur, même quand
+    // l'image la borne et qu'elle défile) ; l'app pose la fenêtre à côté du bouton.
+    if (column && bar && view === 'bar') {
+      const width = Math.ceil(bar.getBoundingClientRect().width)
+      const height = Math.ceil(bar.scrollHeight + 2)
+      const size = `${width}x${height}`
+      if (width > 0 && height > 0 && size !== sentColumn) {
+        sentColumn = size
+        invoke('bar_column', { width, height })
+      }
+      return
+    }
     // Elle ne tient pas dans la session (une session de plus, une petite fenêtre) : étroite, puis ses commandes une à
     // une dans « Plus », puis serrée cran par cran, pour que rien ne sorte de la session (« Se déconnecter » compris).
     for (let shape; bar && view === 'bar' && (shape = nextShape({ compact, overflow, tight }, overflowItems.length, bar.getBoundingClientRect().width, room)); ) {
@@ -786,7 +818,8 @@
     // La capsule d'un avis repart d'elle-même.
     if (view !== 'bar') return
     const r = barRect ?? bar?.getBoundingClientRect()
-    inside = !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY <= r.bottom
+    // La barre en haut : la bande au-dessus d'elle compte ; la colonne : elle seule.
+    inside = !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY <= r.bottom && (!column || e.clientY >= r.top)
     if (inside) {
       held = false
       cancelHide()
@@ -838,6 +871,11 @@
     // La liste des raccourcis : la fenêtre couvre toute l'image, la liste s'y centre.
     if (menu === 'shortcuts') return void (await invoke('bar_cover', { open: true }))
     if (!menu && !psBar?.pad_mode) return
+    // En colonne, la fenêtre couvre l'image le temps du menu (`bar_menu`) : il se pose à côté de sa ligne.
+    if (column) {
+      for (const m of bar?.querySelectorAll<HTMLElement>('.menu') ?? []) besideRow(m)
+      return
+    }
     for (const m of bar?.querySelectorAll<HTMLElement>('.menu') ?? []) keepInside(m)
     // La hauteur de tout le contenu, pas celle que la fenêtre d'avant laissait voir : un panneau (partage, prêt,
     // statistiques) est borné par elle et défilerait sans jamais la faire grandir. Sans l'animation d'apparition.
@@ -858,6 +896,35 @@
     if (first) m.style.animation = ''
     const shift = r.left < 6 ? 6 - r.left : Math.min(0, window.innerWidth - 6 - r.right)
     if (shift) m.style.translate = `${Math.round(shift)}px 0`
+  }
+
+  /**
+   * En colonne : le menu à 8 points de la colonne, du même côté qu'elle (de l'autre côté s'il sortirait de l'image, qui
+   * est la fenêtre le temps du menu), son haut sur celui de sa ligne, remonté pour tenir dans l'image (plus haut
+   * qu'elle : il défile). Posé en `fixed` : la colonne qui défile ne le coupe pas.
+   */
+  function besideRow(m: HTMLElement) {
+    if (!bar || !column) return
+    for (const a of m.getAnimations()) a.finish()
+    const row = (m.parentElement?.closest('.anchor, .slot') as HTMLElement | null) ?? m.parentElement
+    const line = (row?.querySelector(':scope > button, :scope > .chip') as HTMLElement | null) ?? row
+    if (!line) return
+    const edge = 6
+    const gap = 8
+    const W = window.innerWidth
+    const H = window.innerHeight
+    m.style.maxHeight = `${H - 2 * edge}px`
+    const w = m.offsetWidth
+    const h = Math.min(m.offsetHeight, H - 2 * edge)
+    const c = bar.getBoundingClientRect()
+    const right = c.right + gap
+    const left = c.left - gap - w
+    const fitsRight = right + w <= W - edge
+    const fitsLeft = left >= edge
+    const x = column.right ? (fitsRight || !fitsLeft ? right : left) : fitsLeft || !fitsRight ? left : right
+    const top = line.getBoundingClientRect().top - 7
+    m.style.left = `${Math.round(Math.max(edge, Math.min(x, W - edge - w)))}px`
+    m.style.top = `${Math.round(Math.max(edge, Math.min(top, H - edge - h)))}px`
   }
 
   /** Menu ouvert : la barre ou la fenêtre change de largeur, il se replace ; son contenu change de hauteur, la fenêtre suit. */
@@ -1750,6 +1817,8 @@
     onclick={() => toggle('shortcuts')}
   >
     <Icon name="question" size={18} stroke={1.7} />
+    <!-- En colonne, son libellé à côté de l'icône. -->
+    <span class="ctext clabel">{shortcutTexts?.entry ?? ''}</span>
   </button>
 {/snippet}
 
@@ -1758,6 +1827,7 @@
   {#if !multi}
     <button class="icon" aria-label={t('bar.fullscreen') + t('bar.fullscreen_shortcut')} title={t('bar.fullscreen') + t('bar.fullscreen_shortcut')} onclick={() => command('fullscreen')}>
       <Icon name="fullscreen" size={18} stroke={1.7} />
+      <span class="ctext clabel">{t('bar.fullscreen')}</span>
     </button>
   {/if}
 {/snippet}
@@ -1911,7 +1981,12 @@
   class:t5={tight >= 5}
   class:t6={tight >= 6}
   class:padmode={psBar?.pad_mode}
+  class:column={!!column}
+  class:left={!!column && !column.right}
   style:--room="{room}px"
+  style:--colx="{columnAt.x}px"
+  style:--coly="{columnAt.y}px"
+  style:--colh={columnAt.height > 0 ? `${columnAt.height}px` : 'none'}
   role="toolbar"
   aria-label={t('bar.toolbar')}
   tabindex="-1"
@@ -1924,9 +1999,11 @@
     <!-- L'ami qui emprunte : « Prêté par {hôte} » et le temps restant (rien n'est changé sur l'ordinateur). -->
     <span class="title" title={t('lend.lent_by', { host: borrow.host })}>{t('lend.lent_by', { host: borrow.host })}</span>
     <span class="left" class:soon={!!borrow.notice} role="timer" title={borrowLeft}>{borrowLeft}</span>
+    <!-- En colonne : les mesures juste sous l'ordinateur. -->
+    {#if column}{@render statsButton()}{/if}
     <span class="sep"></span>
     {@render relayChip()}
-    {@render statsButton()}
+    {#if !column}{@render statsButton()}{/if}
     <span class="sep"></span>
     {@render hdrChip()}
     {@render slot('keep_sound', soundChip)}
@@ -1959,11 +2036,12 @@
   {:else if guest}
     <!-- Invité d'un partage : « Invité sur {nom} », son rôle ; ni profil, ni réglages, ni presse-papiers. -->
     <span class="title" {title}>{title}</span>
+    {#if column}{@render statsButton()}{/if}
     <span class="sep"></span>
     <span class="chip still" class:play={rolePlays(guest.role)} role="img" aria-label={roleName(guest.role)}>{@render chipBody(roleIcon(guest.role), roleName(guest.role))}</span>
     {@render guestRecordPill()}
     {@render relayChip()}
-    {@render statsButton()}
+    {#if !column}{@render statsButton()}{/if}
     <span class="sep"></span>
     {@render slot('keep_sound', soundChip)}
     {@render slot('mic', micChip)}
@@ -2026,6 +2104,7 @@
     </button>
   {:else}
     <span class="title" {title}>{title}</span>
+    {#if column}{@render statsButton()}<span class="sep"></span>{/if}
     {#if others.length > 0}{@render slot('computers', computersChip)}{/if}
     <!-- KyberNow Share : « Partager », ses pastilles dans le bouton (« 2 invités », « 1 demande ») ;
          inactif, il est estompé et dit pourquoi (infobulle, ou son panneau au toucher). -->
@@ -2111,8 +2190,10 @@
     </div>
     {@render recordButton()}
     {@render relayChip()}
-    <span class="sep"></span>
-    {@render statsButton()}
+    {#if !column}
+      <span class="sep"></span>
+      {@render statsButton()}
+    {/if}
     <span class="sep"></span>
     <!-- Profil : son icône et son nom, même en barre étroite. -->
     <div class="anchor">
@@ -2916,4 +2997,157 @@
   /* La caméra part : rouge, avec un point (docs/link-ui.md, « Caméra de l'appareil »). */
   .chip.live { color: #ff6b6b; }
   .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: #ff6b6b; margin-right: 2px; }
+  /* Le libellé de « Raccourcis » et de « Plein écran » : en colonne seulement (la barre en haut n'a que l'icône). */
+  .clabel {
+    display: none;
+  }
+
+  /*
+    La barre en colonne, ouverte par le « Bouton flottant » (docs/link-ui.md, « Bouton flottant », « Clic ») : une
+    ligne par élément, icône puis libellé, ▸ quand elle ouvre un menu ; l'ordinateur (avec le symbole) en tête, puis
+    les mesures sur deux lignes ; les traits deviennent des séparateurs ; « Se déconnecter » en dernier. Largeur de
+    sa plus longue ligne, de 220 à 320 points ; posée par l'app à côté du bouton (`--colx`, `--coly`), défile si
+    l'image est moins haute qu'elle (`--colh`). Pas d'animation de `transform` : ses menus sont posés en `fixed`.
+  */
+  .bar.column {
+    position: fixed;
+    left: var(--colx);
+    top: var(--coly);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    align-content: start;
+    gap: 2px 0;
+    width: max-content;
+    min-width: 220px;
+    max-width: 320px;
+    height: auto;
+    max-height: var(--colh);
+    padding: 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-radius: 14px;
+    animation: column-in 0.16s var(--ease-out);
+  }
+
+  @keyframes column-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .bar.column > :global(*) {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  /* Le symbole et le nom de l'ordinateur sur la première ligne. */
+  .bar.column > :global(:first-child) {
+    grid-column: 1;
+    margin: 0 2px 0 6px;
+  }
+
+  .bar.column > .title {
+    grid-column: 2;
+    max-width: none;
+    padding: 8px 6px;
+  }
+
+  .bar.column .left {
+    padding: 0 10px 4px;
+  }
+
+  .bar.column .anchor,
+  .bar.column .slot {
+    width: 100%;
+  }
+
+  .bar.column .chip,
+  .bar.column .icon,
+  .bar.column .quit,
+  .bar.column .stats {
+    width: 100%;
+    height: auto;
+    min-height: 34px;
+    padding: 6px 10px;
+    display: flex;
+    justify-content: flex-start;
+    gap: 10px;
+    border-radius: 8px;
+    text-align: left;
+  }
+
+  .bar.column .chip :global(svg),
+  .bar.column .icon :global(svg),
+  .bar.column .quit :global(svg) {
+    flex: none;
+  }
+
+  .bar.column .ctext,
+  .bar.column .qtext {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bar.column .clabel {
+    display: inline;
+  }
+
+  .bar.column .icon {
+    font-size: 13px;
+  }
+
+  .bar.column .pill {
+    flex: none;
+  }
+
+  /* ▸ : la ligne ouvre un menu, à côté d'elle. */
+  .bar.column .caret {
+    margin-left: auto;
+    padding-left: 8px;
+    font-size: 0;
+  }
+
+  .bar.column .caret::after {
+    content: '▸';
+    font-size: 11px;
+  }
+
+  /* Les mesures : la latence et sa courbe, puis le format. */
+  .bar.column .stats {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .bar.column .lat {
+    padding: 0;
+  }
+
+  .bar.column .info {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bar.column .sep {
+    width: auto;
+    height: 1px;
+    margin: 5px 4px;
+  }
+
+  .bar.column .quit {
+    margin-top: 2px;
+  }
+
+  /* Ses menus : posés par `besideRow`, à côté de leur ligne, dans l'image (la fenêtre le temps du menu). */
+  .bar.column .menu {
+    position: fixed;
+    right: auto;
+    transform: none;
+    max-width: calc(100vw - 12px);
+    overflow-y: auto;
+    animation: column-in 0.14s var(--ease-out);
+  }
 </style>

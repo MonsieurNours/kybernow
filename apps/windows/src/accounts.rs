@@ -151,9 +151,116 @@ pub fn device_code_view(lang: Lang) -> Option<DeviceCodeView> {
     Some(DeviceCodeView { text, help, code })
 }
 
+/// La fenêtre de connexion au compte (`ui/account.rs`) : la page du relais
+/// dans une fenêtre WebView2 de l'app, qui se ferme d'elle-même au retour
+/// `kybernow://compte?…`, comme `ASWebAuthenticationSession` sur Mac
+/// (docs/link-ui.md, « Comptes KyberNow »). Ouverte dans le navigateur par
+/// défaut, la page de retour ne pouvait pas fermer un onglet qu'elle n'avait
+/// pas ouvert (retour du 03/12/2026).
+///
+/// Ce que fait une navigation de cette fenêtre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignInNavigation {
+    /// Une page (le relais, le fournisseur SSO d'un autre domaine) : elle s'ouvre.
+    Allow,
+    /// Le retour du relais (`kybernow://compte?…`) : pas chargé ; le code est
+    /// échangé et la fenêtre se ferme.
+    Callback,
+    /// La connexion continue dans le navigateur : la fenêtre se ferme, la page
+    /// de connexion s'ouvre dans le navigateur par défaut et l'app attend le même
+    /// retour, par le lien `kybernow://` de Windows. Pour une passkey (WebAuthn
+    /// n'est pas sûr dans WebView2 : Windows Hello n'y vient pas toujours,
+    /// WebView2Feedback n° 5663, ouvert, sans réponse de Microsoft) et pour
+    /// Google, qui refuse la connexion dans une fenêtre intégrée.
+    Browser,
+    /// Autre chose (un autre schéma, `file:`) : ni chargé ni passé à Windows.
+    Block,
+}
+
+/// L'adresse que le script de la fenêtre ([`SIGN_IN_SCRIPT`]) charge quand
+/// la page demande une passkey.
+pub const SIGN_IN_TO_BROWSER: &str = "kybernow://compte-navigateur";
+
+/// Les fournisseurs qui refusent une connexion dans une fenêtre intégrée :
+/// la connexion passe au navigateur dès qu'on y va.
+const BROWSER_ONLY_HOSTS: &[&str] = &["accounts.google.com"];
+
+/// Posé dans la fenêtre de connexion avant chaque page : une passkey demandée
+/// (`navigator.credentials.get` ou `create` avec `publicKey`, seulement sur
+/// un clic dans les pages du relais, `passkey.js`) charge
+/// [`SIGN_IN_TO_BROWSER`] au lieu d'appeler WebView2 ; le reste (mot de passe,
+/// code à usage unique, SSO) reste dans la fenêtre.
+pub const SIGN_IN_SCRIPT: &str = r#"(() => {
+  const c = navigator.credentials;
+  if (!c) return;
+  const toBrowser = (call) => function (options) {
+    if (options && options.publicKey) {
+      location.href = "kybernow://compte-navigateur";
+      return new Promise(() => {});
+    }
+    return call.apply(this, arguments);
+  };
+  try {
+    c.get = toBrowser(c.get);
+    c.create = toBrowser(c.create);
+  } catch (e) {}
+})();"#;
+
+/// [`SignInNavigation`] pour cette adresse.
+pub fn sign_in_navigation(url: &str) -> SignInNavigation {
+    let url = url.trim();
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with(SIGN_IN_TO_BROWSER) && lower[SIGN_IN_TO_BROWSER.len()..].chars().next().is_none_or(|c| matches!(c, '/' | '?' | '#')) {
+        return SignInNavigation::Browser;
+    }
+    if account::is_callback(url) {
+        return SignInNavigation::Callback;
+    }
+    let Some(rest) = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://")) else {
+        // `about:blank` (une page vide pendant une redirection) : rien à ouvrir.
+        return if lower.starts_with("about:") { SignInNavigation::Allow } else { SignInNavigation::Block };
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    let host = host.split(':').next().unwrap_or_default().trim_end_matches('.');
+    if BROWSER_ONLY_HOSTS.contains(&host) {
+        return SignInNavigation::Browser;
+    }
+    SignInNavigation::Allow
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fenetre_de_connexion() {
+        use SignInNavigation::*;
+        // Le relais et un fournisseur SSO d'un autre domaine : dans la fenêtre.
+        assert_eq!(sign_in_navigation("https://share.kybernow.app/compte/connecter-appareil?etat=x"), Allow);
+        assert_eq!(sign_in_navigation("https://relais.exemple.org:9443/compte/sso?x=1"), Allow);
+        assert_eq!(sign_in_navigation("https://login.microsoftonline.com/common/oauth2/v2.0/authorize?x"), Allow);
+        assert_eq!(sign_in_navigation("https://auth.exemple.org/realms/x/protocol/openid-connect/auth"), Allow);
+        assert_eq!(sign_in_navigation("about:blank"), Allow);
+        // Le retour du relais : la fenêtre le prend et se ferme.
+        assert_eq!(sign_in_navigation("kybernow://compte?code=abc&etat=x"), Callback);
+        assert_eq!(sign_in_navigation("kybernow://compte/?erreur=annule"), Callback);
+        // Une passkey, ou Google : le navigateur.
+        assert_eq!(sign_in_navigation(SIGN_IN_TO_BROWSER), Browser);
+        assert_eq!(sign_in_navigation("kybernow://compte-navigateur/"), Browser);
+        assert_eq!(sign_in_navigation("https://accounts.google.com/o/oauth2/v2/auth?client_id=x"), Browser);
+        assert_eq!(sign_in_navigation("https://ACCOUNTS.google.com./signin"), Browser);
+        // Pas un sous-domaine qui y ressemble, ni un nom caché dans l'identifiant.
+        assert_eq!(sign_in_navigation("https://accounts.google.com.exemple.org/x"), Allow);
+        assert_eq!(sign_in_navigation("https://accounts.google.com@exemple.org/x"), Allow);
+        // Rien d'autre ne sort de la fenêtre.
+        assert_eq!(sign_in_navigation("kybernow://compte-navigateurs"), Block);
+        assert_eq!(sign_in_navigation("kybernow://connect?id=a1"), Block);
+        assert_eq!(sign_in_navigation("ms-settings:privacy"), Block);
+        assert_eq!(sign_in_navigation("file:///C:/Windows/win.ini"), Block);
+        // Le script vise la même adresse.
+        assert!(SIGN_IN_SCRIPT.contains(&format!("\"{SIGN_IN_TO_BROWSER}\"")));
+    }
     use kybernow_core::account::{AccountDevice, AccountUser, Owner};
 
     fn compte(relay: &str, id: &str, name: &str, email: &str) -> Account {

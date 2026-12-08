@@ -2,14 +2,20 @@
 //! docs/link-ui.md « Comptes KyberNow »).
 //!
 //! - **Connexion** (« Se connecter à un compte KyberNow », « Ajouter un
-//!   compte ») : `account_sign_in` ouvre la page de connexion du relais dans
-//!   le navigateur par défaut (le mot de passe, la passkey et la double
-//!   authentification s'y font, jamais dans l'app) et garde la demande en
-//!   mémoire ; le relais revient à `kybernow://compte?code=…&etat=…`, lien
-//!   inscrit par l'app elle-même (`shell::register`) et passé à l'app ouverte
-//!   (`instance.rs`) ; [`callback`] échange le code contre la session
+//!   compte », « Changer de compte ») : `account_sign_in` ouvre la page de
+//!   connexion du relais dans une fenêtre WebView2 de l'app (étiquette
+//!   `compte`, [`open_sign_in`] ; le mot de passe, la double authentification
+//!   et le SSO s'y font, jamais dans l'interface de l'app) et garde la demande
+//!   en mémoire ; le relais revient à `kybernow://compte?code=…&etat=…` : la
+//!   fenêtre arrête cette navigation et se ferme d'elle-même, comme
+//!   `ASWebAuthenticationSession` sur Mac (ouverte dans le navigateur, la page
+//!   de retour ne pouvait pas fermer l'onglet, retour du 03/12/2026). Une
+//!   passkey et Google passent au navigateur par défaut
+//!   (`accounts::sign_in_navigation`) : le retour y arrive alors par le lien
+//!   inscrit par l'app (`shell::register`), passé à l'app ouverte
+//!   (`instance.rs`). [`callback`] échange le code contre la session
 //!   d'appareil (`account::finish_sign_in`, sur un fil) et le dit par
-//!   l'événement `account-sign-in`.
+//!   l'événement `account-sign-in`. Fenêtre fermée sans retour : annulée.
 //! - **Comptes gardés** : chacun entier dans le gestionnaire d'identification
 //!   (`store::save_account`, une cible par compte), lus une fois au lancement ;
 //!   plusieurs comptes, sur plusieurs relais.
@@ -58,7 +64,7 @@ use kybernow_core::relay::{RelayError, RelayInfo};
 use kybernow_core::session::Route;
 
 use super::*;
-use crate::accounts::{self as rules, AccountView, SignInOutcome};
+use crate::accounts::{self as rules, AccountView, SignInNavigation, SignInOutcome};
 use crate::discovery::Found;
 
 /// Les comptes connectés, lus une fois dans le gestionnaire d'identification
@@ -67,9 +73,14 @@ static ACCOUNTS: Mutex<Option<Vec<Account>>> = Mutex::new(None);
 /// Les jetons d'accès, par compte et par Station (`<compte>#<station>`) : un
 /// jeton sert 4 minutes à tous les appels de l'accueil vers cet ordinateur.
 static ACCESS: Mutex<Option<HashMap<String, Arc<StationAccess>>>> = Mutex::new(None);
-/// La connexion en cours par la fenêtre du système (en mémoire : une app
-/// relancée entre-temps écarte le retour, il suffit de recommencer).
+/// La connexion en cours (en mémoire : une app relancée entre-temps écarte
+/// le retour, il suffit de recommencer).
 static SIGNING: Mutex<Option<SignIn>> = Mutex::new(None);
+/// La fenêtre de connexion au compte (WebView2, page du relais).
+const SIGN_IN_WINDOW: &str = "compte";
+/// La fenêtre de connexion se ferme parce que la connexion a abouti ou passe
+/// au navigateur : sa fermeture n'annule rien.
+static SIGN_IN_HANDED: AtomicBool = AtomicBool::new(false);
 /// Un relevé à la fois ; le dernier, pour ne pas relever à chaque retour de la fenêtre.
 static SYNCING: AtomicBool = AtomicBool::new(false);
 static LAST_SYNC: Mutex<Option<Instant>> = Mutex::new(None);
@@ -134,23 +145,126 @@ fn forget(app: &AppHandle, key: &str, told: bool) {
 
 /// « Se connecter à un compte KyberNow » (accueil, relais public) et « Ajouter
 /// un compte » (réglages de l'app, le relais choisi, ou « Un autre relais… »
-/// tapé) : la page de connexion du relais s'ouvre dans le navigateur, l'app
-/// attend son retour (`kybernow://compte?…`, [`callback`]). Refus : « Adresse
-/// du relais illisible. », ou l'ouverture du navigateur.
+/// tapé) : la page de connexion du relais s'ouvre dans la fenêtre de
+/// connexion, l'app attend son retour (`kybernow://compte?…`, [`callback`]).
+/// Refus : « Adresse du relais illisible. », ou l'ouverture du navigateur
+/// (fenêtre impossible).
 #[tauri::command(async)]
-pub fn account_sign_in(relay: Option<String>) -> Result<(), String> {
+pub fn account_sign_in(app: AppHandle, relay: Option<String>) -> Result<(), String> {
     let lang = i18n::lang();
     let relay = account::normalize_relay(relay.as_deref().unwrap_or_default()).map_err(|e| e.text(lang))?;
     let s = account::sign_in(&relay, &system::device_info().name).map_err(|e| e.text(lang))?;
-    open_sign_in(s)
+    open_sign_in(&app, s)
 }
 
-/// La page de connexion du relais s'ouvre dans le navigateur ; l'app attend son retour ([`callback`]).
-fn open_sign_in(s: SignIn) -> Result<(), String> {
-    shell::open_url(&s.url)?;
-    log::info!("comptes : connexion ouverte dans le navigateur ({})", account::relay_label(&s.relay));
+/// La page de connexion du relais s'ouvre dans la fenêtre de connexion
+/// (WebView2, dans l'app) ; l'app attend son retour ([`callback`]). Déjà
+/// ouverte (une connexion recommencée) : elle charge la nouvelle page et
+/// passe devant. Sans fenêtre possible : le navigateur par défaut, comme avant.
+fn open_sign_in(app: &AppHandle, s: SignIn) -> Result<(), String> {
+    let label = account::relay_label(&s.relay);
+    let url = s.url.clone();
     *SIGNING.locked() = Some(s);
+    SIGN_IN_HANDED.store(false, std::sync::atomic::Ordering::SeqCst);
+    let Ok(parsed) = url.parse::<tauri::Url>() else {
+        return to_browser(&url, &label, "adresse illisible pour la fenêtre");
+    };
+    if let Some(w) = app.get_webview_window(SIGN_IN_WINDOW) {
+        let _ = w.navigate(parsed);
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        log::info!("comptes : connexion recommencée dans sa fenêtre ({label})");
+        return Ok(());
+    }
+    let nav_app = app.clone();
+    let built = WebviewWindowBuilder::new(app, SIGN_IN_WINDOW, WebviewUrl::External(parsed))
+        .title(t("account.window_title", &[("relay", &label)]))
+        .inner_size(520.0, 720.0)
+        .min_inner_size(400.0, 500.0)
+        .center()
+        // Rien de gardé une fois fermée : ni cookie du relais ni du fournisseur SSO
+        // (comme `ASWebAuthenticationSession` en session éphémère sur Mac).
+        .incognito(true)
+        .initialization_script(rules::SIGN_IN_SCRIPT)
+        .on_navigation(move |u| sign_in_navigation(&nav_app, u.as_str()))
+        .build();
+    match built {
+        Ok(w) => {
+            let app = app.clone();
+            w.on_window_event(move |e| {
+                if matches!(e, tauri::WindowEvent::Destroyed) {
+                    sign_in_window_closed(&app);
+                }
+            });
+            log::info!("comptes : connexion ouverte dans sa fenêtre ({label})");
+            Ok(())
+        }
+        Err(e) => to_browser(&url, &label, &e.to_string()),
+    }
+}
+
+/// La connexion dans le navigateur par défaut : l'app attend le même retour,
+/// par le lien `kybernow://` de Windows.
+fn to_browser(url: &str, label: &str, why: &str) -> Result<(), String> {
+    shell::open_url(url)?;
+    log::info!("comptes : connexion ouverte dans le navigateur ({label} ; {why})");
     Ok(())
+}
+
+/// Une navigation de la fenêtre de connexion (`accounts::sign_in_navigation`) :
+/// `true` la laisse se faire. Le retour du relais et le passage au navigateur
+/// ferment la fenêtre (après coup : pas depuis la navigation elle-même).
+fn sign_in_navigation(app: &AppHandle, url: &str) -> bool {
+    match rules::sign_in_navigation(url) {
+        SignInNavigation::Allow => true,
+        SignInNavigation::Callback => {
+            SIGN_IN_HANDED.store(true, std::sync::atomic::Ordering::SeqCst);
+            callback(app, url);
+            false
+        }
+        SignInNavigation::Browser => {
+            SIGN_IN_HANDED.store(true, std::sync::atomic::Ordering::SeqCst);
+            // La page de connexion depuis le début : celle de la fenêtre tient à
+            // ses cookies, que le navigateur n'a pas ; la demande reste la même.
+            let page = SIGNING.locked().as_ref().map(|s| (s.url.clone(), account::relay_label(&s.relay)));
+            if let Some((page, label)) = page {
+                let why = if url.starts_with("kybernow:") { "passkey" } else { "fournisseur qui refuse les fenêtres intégrées" };
+                if let Err(e) = to_browser(&page, &label, why) {
+                    log::warn!("comptes : navigateur pas ouvert ({e})");
+                }
+            }
+            close_sign_in_window(app);
+            false
+        }
+        SignInNavigation::Block => {
+            log::info!("comptes : la fenêtre de connexion n'ouvre pas {}", url.split([':', '?']).next().unwrap_or_default());
+            false
+        }
+    }
+}
+
+/// La fenêtre de connexion se ferme (si elle est là), sans rien annuler.
+fn close_sign_in_window(app: &AppHandle) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(w) = a.get_webview_window(SIGN_IN_WINDOW) {
+            SIGN_IN_HANDED.store(true, std::sync::atomic::Ordering::SeqCst);
+            let _ = w.destroy();
+        }
+    });
+}
+
+/// La fenêtre de connexion est fermée : par la personne (croix, Alt+F4)
+/// avant le retour, la connexion est annulée (« Connexion au compte… »
+/// disparaît, rien d'autre) ; par l'app, rien.
+fn sign_in_window_closed(app: &AppHandle) {
+    if SIGN_IN_HANDED.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    if SIGNING.locked().take().is_some() {
+        log::info!("comptes : fenêtre de connexion fermée sans retour, connexion annulée");
+        let _ = app.emit_to("main", "account-sign-in", SignInOutcome::Cancelled);
+    }
 }
 
 /// « Changer de compte » (bouton du compte de l'accueil, menu de l'icône ;
@@ -172,7 +286,7 @@ pub fn switch(app: &AppHandle, key: &str) -> Result<(), String> {
     let s = account::sign_in_switching(&a.relay, &system::device_info().name).map_err(|e| e.text(lang))?;
     log::info!("comptes : changer de compte ({})", account::relay_label(&a.relay));
     account_sign_out(app.clone(), key.to_string());
-    open_sign_in(s)?;
+    open_sign_in(app, s)?;
     let _ = app.emit_to("main", "account-signing-in", ());
     Ok(())
 }
@@ -261,10 +375,11 @@ pub fn account_probe_checking() -> String {
 }
 
 /// « Annuler » pendant « Connexion au compte… » (la page fermée sans revenir) :
-/// un retour arrivé ensuite est écarté.
+/// un retour arrivé ensuite est écarté, la fenêtre de connexion se ferme.
 #[tauri::command(async)]
-pub fn account_sign_in_cancel() {
+pub fn account_sign_in_cancel(app: AppHandle) {
     *SIGNING.locked() = None;
+    close_sign_in_window(&app);
 }
 
 /// Le relais revient à `kybernow://compte?code=…&etat=…` (ou `?erreur=annule`) :
@@ -272,6 +387,9 @@ pub fn account_sign_in_cancel() {
 /// Connecté : le compte est gardé, ses ordinateurs relevés, et l'accueil dit
 /// « Connecté à {compte}. » ; « Annuler » sur la page : rien.
 pub fn callback(app: &AppHandle, url: &str) {
+    // Arrivé par le lien de Windows (navigateur, ou une fenêtre qui ne l'aurait
+    // pas arrêté) : la fenêtre de connexion n'a plus rien à faire.
+    close_sign_in_window(app);
     let Some(sign_in) = SIGNING.locked().take() else {
         log::warn!("comptes : retour de la page de connexion sans connexion en cours, écarté");
         return;

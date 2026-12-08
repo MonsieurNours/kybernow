@@ -1791,6 +1791,11 @@ fn set_fullscreen(win: &ScreenWin, on: bool, activate: bool) {
             let _ = GetMonitorInfoW(monitor, &mut mi);
             SetWindowLongPtrW(hwnd, GWL_STYLE, (WS_POPUP | WS_VISIBLE).0 as isize);
             let r = mi.rcMonitor;
+            // Sans SWP_NOOWNERZORDER : passée devant, la fenêtre emmène ses
+            // fenêtres possédées (« Bouton flottant », signes barre fermée), qui
+            // restent au-dessus d'elle. Avec, elle passait devant elles : après
+            // plein écran, fenêtre, puis plein écran de nouveau, la pastille
+            // était cachée derrière l'image (retour du 03/12/2026).
             let _ = SetWindowPos(
                 hwnd,
                 Some(HWND_TOP),
@@ -1798,7 +1803,7 @@ fn set_fullscreen(win: &ScreenWin, on: bool, activate: bool) {
                 r.top,
                 r.right - r.left,
                 r.bottom - r.top,
-                SWP_NOOWNERZORDER | SWP_FRAMECHANGED | if activate { SWP_SHOWWINDOW } else { SWP_SHOWWINDOW | SWP_NOACTIVATE },
+                SWP_FRAMECHANGED | if activate { SWP_SHOWWINDOW } else { SWP_SHOWWINDOW | SWP_NOACTIVATE },
             );
         } else if !on {
             if let Some((wp, style)) = saved.take() {
@@ -1833,7 +1838,8 @@ fn refit(win: &ScreenWin, monitor: &Monitor) {
             monitor.y,
             monitor.width,
             monitor.height,
-            SWP_NOOWNERZORDER | SWP_NOACTIVATE,
+            // Ses fenêtres possédées passent devant avec elle (voir `set_fullscreen`).
+            SWP_NOACTIVATE,
         );
     }
 }
