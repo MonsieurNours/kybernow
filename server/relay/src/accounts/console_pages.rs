@@ -49,11 +49,19 @@ pub struct Start {
     pub opened: bool,
     /// Membre d'une famille ou d'une équipe.
     pub grouped: bool,
+    /// Pas de carte ni de rappel dans le menu : masquée par la personne (« Masquer »), ou
+    /// sans objet pour elle (Membre seulement d'une famille ou d'une équipe, sans ordinateur à elle).
+    pub hidden: bool,
 }
 
 impl Start {
     pub fn done(&self) -> usize {
         [self.protected, self.attached, self.opened, self.grouped].iter().filter(|d| **d).count()
+    }
+
+    /// La carte et le rappel du menu se montrent : des étapes restent, et elle n'est pas masquée.
+    pub fn shown(&self) -> bool {
+        !self.hidden && self.done() < 4
     }
 }
 
@@ -166,7 +174,7 @@ fn side(v: &View<'_>, shell: &Shell, here: &Here) -> (String, String) {
         .collect();
     let families_current = if matches!(here, Here::Families) { " aria-current=\"page\"" } else { "" };
     let n = shell.start.done();
-    let starter = if n < 4 {
+    let starter = if shell.start.shown() {
         format!(
             "<a class=\"ka-starter\" href=\"/compte/ordinateurs{q}#demarrer\"><b>{title}</b><small>{steps}</small><span class=\"ka-bar\"><i class=\"ka-w{n}\"></i></span></a>",
             title = v.tr("Pour bien démarrer", "Getting started"),
@@ -386,7 +394,7 @@ fn row(lead: &str, name: &str, detail: &str, acts: &str) -> String {
 
 fn start_card(v: &View<'_>, start: &Start) -> String {
     let n = start.done();
-    if n == 4 {
+    if !start.shown() {
         return String::new();
     }
     let q = v.q();
@@ -396,8 +404,14 @@ fn start_card(v: &View<'_>, start: &Start) -> String {
     };
     // Un anneau de 4 crans : la longueur du cercle (r = 26) est 163,4.
     let offset = 163.4 * (1.0 - n as f64 / 4.0);
+    // « Masquer » : retenu pour le compte, côté relais (docs/comptes.md, « L'espace du compte »).
+    let hide = v.form(
+        "/compte/demarrer/masquer",
+        "ka-start-hide",
+        &format!("<button class=\"btn btn-ghost btn-sm\" type=\"submit\">{}</button>", v.tr("Masquer", "Hide")),
+    );
     format!(
-        "<section class=\"ka-start\" id=\"demarrer\">\n<div><p class=\"ka-eyebrow\">{eyebrow}</p>\n<h2>{title}</h2>\n<div class=\"ka-steps\">\n{s1}\n{s2}\n{s3}\n{s4}\n</div></div>\n<svg class=\"ka-ring\" viewBox=\"0 0 64 64\" aria-hidden=\"true\"><circle cx=\"32\" cy=\"32\" r=\"26\" class=\"ka-ring-bg\"/><circle cx=\"32\" cy=\"32\" r=\"26\" class=\"ka-ring-on\" stroke-dasharray=\"163.4\" stroke-dashoffset=\"{offset:.1}\" transform=\"rotate(-90 32 32)\"/><text x=\"32\" y=\"37\" text-anchor=\"middle\">{n}/4</text></svg>\n</section>\n",
+        "<section class=\"ka-start\" id=\"demarrer\">\n<div><p class=\"ka-eyebrow\">{eyebrow}</p>\n<h2>{title}</h2>\n<div class=\"ka-steps\">\n{s1}\n{s2}\n{s3}\n{s4}\n</div>\n{hide}</div>\n<svg class=\"ka-ring\" viewBox=\"0 0 64 64\" aria-hidden=\"true\"><circle cx=\"32\" cy=\"32\" r=\"26\" class=\"ka-ring-bg\"/><circle cx=\"32\" cy=\"32\" r=\"26\" class=\"ka-ring-on\" stroke-dasharray=\"163.4\" stroke-dashoffset=\"{offset:.1}\" transform=\"rotate(-90 32 32)\"/><text x=\"32\" y=\"37\" text-anchor=\"middle\">{n}/4</text></svg>\n</section>\n",
         eyebrow = v.tr("Pour bien démarrer", "Getting started"),
         title = match v.lang {
             Lang::Fr => format!("Encore {} étape{} pour profiter de tout", 4 - n, if 4 - n > 1 { "s" } else { "" }),
@@ -2666,7 +2680,7 @@ pub(super) mod tests {
             ],
             computers: 3,
             people: 1,
-            start: Start { protected: true, attached: true, opened: false, grouped: false },
+            start: Start { protected: true, attached: true, opened: false, grouped: false, hidden: false },
         }
     }
 

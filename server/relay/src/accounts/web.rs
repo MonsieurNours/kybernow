@@ -559,6 +559,7 @@ impl Accounts {
             ("/compte/familles", false) => console::families(cx),
             ("/compte/bienvenue", false) => console::welcome(cx),
             ("/compte/bienvenue", true) => console::welcome_done(cx),
+            ("/compte/demarrer/masquer", true) => console::hide_start(cx),
             ("/compte/ordinateur", false) => console::people(cx),
             ("/compte/ordinateur/ajouter", true) => console::add(cx),
             ("/compte/ordinateur/ouvrir", true) => console::open_to(cx),

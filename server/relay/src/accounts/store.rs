@@ -347,6 +347,18 @@ impl Store {
         Ok(at.flatten().is_some())
     }
 
+    /// « Pour bien démarrer » masquée par la personne (« Masquer », migration 13).
+    pub fn hide_start(&self, account: i64, now: i64) -> Result<()> {
+        self.conn.execute("UPDATE accounts SET start_hidden_at = ?2 WHERE id = ?1 AND start_hidden_at IS NULL", params![account, now])?;
+        Ok(())
+    }
+
+    /// « Pour bien démarrer » a été masquée.
+    pub fn start_hidden(&self, account: i64) -> Result<bool> {
+        let at: Option<Option<i64>> = self.conn.query_row("SELECT start_hidden_at FROM accounts WHERE id = ?1", [account], |r| r.get(0)).optional()?;
+        Ok(at.flatten().is_some())
+    }
+
     /// La version du schéma.
     pub fn version(&self) -> Result<usize> {
         let v: i64 = self.conn.query_row("SELECT COALESCE(MAX(version), 0) FROM migrations", [], |r| r.get(0))?;

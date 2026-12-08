@@ -42,7 +42,16 @@ pub(super) fn shell(cx: &Cx<'_>, account: &Account) -> Shell {
         email: account.email.clone(),
         computers,
         people,
-        start: Start { protected: db.two_factor(account.id).unwrap_or(false), attached: !managed.is_empty(), opened: people > 0, grouped: !orgs.is_empty() },
+        start: Start {
+            protected: db.two_factor(account.id).unwrap_or(false),
+            attached: !managed.is_empty(),
+            opened: people > 0,
+            grouped: !orgs.is_empty(),
+            // Membre seulement d'une famille ou d'une équipe, sans ordinateur qu'il gère : les étapes
+            // (rattacher, ouvrir, créer) ne sont pas pour lui (retours du 03/12).
+            hidden: db.start_hidden(account.id).unwrap_or(false)
+                || (managed.is_empty() && !orgs.is_empty() && orgs.iter().all(|(_, role)| *role == crate::accounts::orgs::Role::Member)),
+        },
         orgs: orgs.into_iter().map(|(o, _)| NavOrg { id: o.public_id, name: o.name, kind: o.kind }).collect(),
     }
 }
@@ -273,6 +282,16 @@ pub(super) fn welcome_done(cx: Cx<'_>) -> Reply {
         "equipe" => cx.redirect(format!("/compte/organisations/creer{q}&genre=equipe")),
         _ => cx.redirect(format!("/compte/ordinateurs{q}")),
     }
+}
+
+/// `POST /compte/demarrer/masquer` : « Pour bien démarrer » ne se montre plus pour ce compte.
+pub(super) fn hide_start(cx: Cx<'_>) -> Reply {
+    let account = signed_in!(cx);
+    if let Err(e) = cx.acc.db().hide_start(account.id, cx.now) {
+        tracing::warn!("« Pour bien démarrer » : {e:#}");
+    }
+    let q = cx.q();
+    cx.redirect(format!("/compte/ordinateurs{q}"))
 }
 
 /// Le nom du propriétaire d'une Station (la personne, ou l'organisation).
