@@ -1440,13 +1440,19 @@ pub fn run(args: &[String]) {
             if wins.list[wi].hidden {
                 continue;
             }
+            // Plein écran, retour en fenêtre, nouvelle taille : la sortie du rendu peut ne prendre sa taille qu'après
+            // le dernier événement de la fenêtre. L'interface est refaite dès que sa texture n'a plus la taille de la
+            // sortie, sinon le bouton flottant restait dessiné (et visé) à la place de l'ancienne taille, perdu après
+            // plein écran → fenêtre → plein écran (retour du 03/12/2026 ; même défaut que l'app Mac en 0.12.0).
+            wins.list[wi].sizes();
+            let out = (wins.list[wi].out_size.0 as u32, wins.list[wi].out_size.1 as u32);
+            let resized = show_ui && !wins.list[wi].ui.is_null() && wins.list[wi].ui_size != out;
             // La texture porte autre chose (une capsule qui vient de passer…) : le trait y revient.
-            let redraw = dirty || (hint_only && wins.list[wi].hint_key.is_none());
+            let redraw = dirty || resized || (hint_only && wins.list[wi].hint_key.is_none());
             if !redraw {
                 continue;
             }
             let win = &mut wins.list[wi];
-            win.sizes();
             let k = win.k(app.layout);
             win.cv.resize(win.out_size.0 as u32, win.out_size.1 as u32, k);
             if show_ui {
@@ -2826,6 +2832,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                             if let Some(s) = app.session_by_mut(id) {
                                 s.bar = true;
                                 s.bar_anchor = at;
+                                s.bar_scroll = 0;
                             }
                             if let Some(l) = lives.get_mut(id) {
                                 l.bar_win = Some(win_id);
@@ -2919,6 +2926,29 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
         }
         sdl::SDL_MOUSEWHEEL => {
             let (wx, wy) = ev.wheel();
+            // La colonne du bouton flottant, plus haute que l'image, défile sous le pointeur, d'une ligne par cran ;
+            // la molette ne part pas à l'ordinateur.
+            if app.layout == Layout::Desktop
+                && let Some(id) = routed
+                && let Some((ux, uy)) = app.pointer
+                && app.session_by(id).is_some_and(|s| s.bar && s.bar_anchor.is_some())
+                && lives.get(id).is_some_and(|l| l.bar_win == Some(wins.list[wi].id))
+            {
+                let win = &mut wins.list[wi];
+                let (w, h) = (win.cv.w, win.cv.h);
+                let s = app.session_by(id).unwrap();
+                if ui::over_bar(&mut win.cv, app, s, w, &[], ux, uy) {
+                    let max = ui::column_max_scroll(&mut win.cv, app, s, w, h);
+                    if wy != 0.0
+                        && let Some(s) = app.session_by_mut(id)
+                    {
+                        let step = if wy > 0.0 { -1 } else { 1 };
+                        s.bar_scroll = (s.bar_scroll.min(max) as i64 + step).clamp(0, max as i64) as usize;
+                        *dirty = true;
+                    }
+                    return;
+                }
+            }
             if in_game {
                 if let Some(p) = input {
                     p.press_held_modifiers(&sdl::held_modifiers());

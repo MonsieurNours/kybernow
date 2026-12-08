@@ -345,6 +345,41 @@ fn multi_shots(app: &mut App, cv: &mut Canvas, video: &Pixmap, dir: &Path, prefi
     app.screen = Screen::Home;
 }
 
+/// « Bouton flottant » (docs/link-ui.md, « Clic ») : la colonne qu'il ouvre, à droite du bouton en haut à gauche ; à
+/// gauche du bouton placé à droite, avec le menu de la souris à côté de sa ligne ; « Partager » et ses pastilles.
+fn floating_shots(app: &mut App, cv: &mut Canvas, video: &Pixmap, dir: &Path, prefix: &str) {
+    let name = |n: &str| format!("{prefix}-{n}");
+    app.store.selected = Some("a".into());
+    let (w, h) = (cv.w, cv.h);
+    for (at, menu, shot_name) in [([16.0 / w, 16.0 / h], None, "17m-bouton-flottant-colonne"), ([0.8, 0.55], Some(BarMenu::Mouse), "17n-colonne-gauche-menu")] {
+        if let Some(host) = app.store.hosts.iter_mut().find(|x| x.id == "a") {
+            host.settings.menu = "button".into();
+            host.settings.menu_button = Some(at);
+        }
+        let mut s = session(app);
+        s.menu = false;
+        s.relative = false;
+        s.share = Some(shared_view());
+        s.opened_at = Some(Instant::now() - Duration::from_secs(30));
+        app.set_session(Some(s));
+        app.screen = Screen::Session;
+        let b = app.floating_button_rect(app.session().unwrap(), w, h);
+        if let Some(s) = app.session_mut() {
+            s.bar = true;
+            s.bar_anchor = Some(b);
+            s.bar_menu = menu;
+        }
+        app.pointer = None;
+        shot(app, cv, Some(video), dir, &name(shot_name));
+    }
+    if let Some(host) = app.store.hosts.iter_mut().find(|x| x.id == "a") {
+        host.settings.menu = "bar".into();
+        host.settings.menu_button = None;
+    }
+    app.set_session(None);
+    app.screen = Screen::Home;
+}
+
 /// Plusieurs ordinateurs (docs/plusieurs-ordinateurs.md) : le menu « Ordinateurs » de la barre (autres
 /// ordinateurs, point et état, « Se connecter » ou « Réveiller », puis « Afficher » et le raccourci avec deux
 /// sessions, la limite de quatre), le haut-parleur « Garder le son » allumé et son nom au survol, la
@@ -1409,6 +1444,7 @@ pub fn run(dir: &Path, lang: &str) {
         if layout == Layout::Desktop {
             multi_shots(&mut app, &mut cv, &video, dir, prefix);
             computers_shots(&mut app, &mut cv, &video, dir, prefix);
+            floating_shots(&mut app, &mut cv, &video, dir, prefix);
         }
         // KyberNow Share : rejoindre, le panneau de l'hôte, la session d'invité.
         share_shots(&mut app, &mut cv, &video, dir, prefix);
@@ -3044,23 +3080,66 @@ mod tests {
         assert_eq!(app.floating_button_rect(&s, 1000.0, 400.0), crate::app::Rect::new(500.0, 360.0, 36.0, 36.0));
         st(&mut app, &host).menu_button = Some([0.99, 0.99]);
         assert_eq!(app.floating_button_rect(&s, 1000.0, 400.0), crate::app::Rect::new(964.0, 364.0, 36.0, 36.0));
-        // Ouverte par le bouton, en bas : la barre au-dessus de lui, centrée sur lui ; le bouton caché.
-        st(&mut app, &host).menu_button = Some([0.5, 0.9]);
-        let b = app.floating_button_rect(&s, 1280.0, 800.0);
-        {
-            let s = app.session_mut().unwrap();
-            s.bar = true;
-            s.bar_anchor = Some(b);
-        }
-        let s = app.session().cloned().unwrap();
-        assert!(!ui::floating_button_shown(&app, &s));
-        app.hits = ui::draw(&app, &mut cv);
-        let below = b.y as u32 - 6 - 23;
-        assert!(alpha(&cv, (b.x + 18.0) as u32, below) > 0, "la barre au-dessus du bouton");
-        assert_eq!(alpha(&cv, (b.x + 18.0) as u32, 30), 0, "rien en haut");
+        // Ouverte par le bouton (docs/link-ui.md, « Clic ») : en colonne, à 8 points de lui, à droite dans la moitié
+        // gauche de l'image, à gauche dans la droite ; 220 à 320 points de large ; le bouton caché ; rien en haut.
         let none: Vec<(Target, crate::app::Rect)> = Vec::new();
-        assert!(ui::over_bar(&mut cv, &app, &s, w, &none, b.x + 18.0, b.y + 18.0), "le bouton tient la barre ouverte");
-        assert!(!ui::over_bar(&mut cv, &app, &s, w, &none, 640.0, 30.0));
+        for (at, right) in [([0.1, 0.1], true), ([0.85, 0.7], false)] {
+            st(&mut app, &host).menu_button = Some(at);
+            let b = app.floating_button_rect(&s, 1280.0, 800.0);
+            {
+                let s = app.session_mut().unwrap();
+                s.bar = true;
+                s.bar_anchor = Some(b);
+                s.bar_scroll = 0;
+            }
+            let s = app.session().cloned().unwrap();
+            assert!(!ui::floating_button_shown(&app, &s));
+            app.hits = ui::draw(&app, &mut cv);
+            let (sx, sy) = (b.x + 18.0, b.y + 18.0);
+            let col = app.hits.iter().filter(|(t, _)| matches!(t, Target::BarStats | Target::BarQuit | Target::BarProfile)).map(|(_, r)| *r).collect::<Vec<_>>();
+            assert_eq!(col.len(), 3, "les mesures, le profil, « Se déconnecter »");
+            let (left, right_edge) = (col.iter().map(|r| r.x).fold(f32::MAX, f32::min) - 6.0, col.iter().map(|r| r.x + r.w).fold(0.0, f32::max) + 6.0);
+            let width = right_edge - left;
+            assert!((220.0..=320.0).contains(&width), "largeur {width}");
+            if right {
+                assert!((left - (b.x + b.w + 8.0)).abs() < 0.5, "à droite du bouton ({left})");
+            } else {
+                assert!((right_edge - (b.x - 8.0)).abs() < 0.5, "à gauche du bouton ({right_edge})");
+            }
+            let stats = col.iter().find(|r| r.y == col.iter().map(|r| r.y).fold(f32::MAX, f32::min)).unwrap();
+            let quit = app.hits.iter().find(|(t, _)| *t == Target::BarQuit).unwrap().1;
+            assert!(stats.y < quit.y && quit.y + quit.h <= 800.0, "les mesures en haut, « Se déconnecter » en bas, dans l'image");
+            assert_eq!(alpha(&cv, 640, 30), 0, "rien en haut");
+            assert!(ui::over_bar(&mut cv, &app, &s, w, &none, sx, sy), "le bouton tient la colonne ouverte");
+            assert!(ui::over_bar(&mut cv, &app, &s, w, &none, quit.x + 4.0, quit.y + 4.0));
+            assert!(!ui::over_bar(&mut cv, &app, &s, w, &none, 640.0, 400.0));
+            // Un menu s'ouvre à côté de sa ligne, du côté de la colonne.
+            app.session_mut().unwrap().bar_menu = Some(BarMenu::Mouse);
+            app.hits = ui::draw(&app, &mut cv);
+            let line = app.hits.iter().find(|(t, _)| *t == Target::BarMouse).unwrap().1;
+            let pick = app.hits.iter().find(|(t, _)| *t == Target::BarMousePick(0)).unwrap().1;
+            assert!(if right { pick.x > right_edge } else { pick.x + pick.w < left }, "le menu à côté ({} / {left}..{right_edge})", pick.x);
+            assert!((pick.y - line.y).abs() < 80.0, "à hauteur de sa ligne");
+            app.session_mut().unwrap().bar_menu = None;
+        }
+        // Une fenêtre basse : la colonne tient dans l'image et défile, d'une ligne à la fois.
+        {
+            let (ow, oh, ok) = (cv.pix.width(), cv.pix.height(), cv.k);
+            cv.resize(1000, 360, 1.0);
+            let b = app.floating_button_rect(&app.session().cloned().unwrap(), 1000.0, 360.0);
+            app.session_mut().unwrap().bar_anchor = Some(b);
+            let s = app.session().cloned().unwrap();
+            let max = ui::column_max_scroll(&mut cv, &app, &s, 1000.0, 360.0);
+            assert!(max > 0, "elle défile");
+            app.hits = ui::draw(&app, &mut cv);
+            assert!(app.hits.iter().all(|(_, r)| r.y >= 0.0 && r.y + r.h <= 360.0), "rien hors de l'image");
+            assert!(!app.hits.iter().any(|(t, _)| *t == Target::BarQuit), "« Se déconnecter » plus bas, hors de vue");
+            app.session_mut().unwrap().bar_scroll = max;
+            app.hits = ui::draw(&app, &mut cv);
+            assert!(app.hits.iter().any(|(t, _)| *t == Target::BarQuit), "au bout : « Se déconnecter »");
+            assert!(app.hits.iter().all(|(_, r)| r.y >= 0.0 && r.y + r.h <= 360.0));
+            cv.resize(ow, oh, ok);
+        }
         // Souris des jeux : caché.
         {
             let s = app.session_mut().unwrap();
