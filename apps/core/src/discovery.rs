@@ -17,7 +17,10 @@ pub const SERVICE: &str = "_kybernow._tcp.local.";
 pub struct Found {
     /// Le nom complet de l'annonce (stable : clé de la liste, retrait).
     pub id: String,
-    /// Le nom de l'ordinateur (`name` de l'annonce, sinon celui de l'instance).
+    /// Le nom de l'ordinateur : `name` de l'annonce ; sans lui (Admin
+    /// ancien), le nom d'instance sans ce que la Station ou un conflit y
+    /// ajoutent ([`instance_label`]). Jamais le nom d'instance tel quel
+    /// (« PC-DE-MATTHIEU · 3f9a », docs/comptes.md, « Annonce de la Station »).
     pub name: String,
     /// L'adresse à joindre (IPv4 de préférence), sans crochets.
     pub host: String,
@@ -42,6 +45,31 @@ fn best_address(addresses: &[IpAddr]) -> Option<IpAddr> {
     addresses.iter().filter_map(|a| rank(a).map(|r| (r, *a))).min_by_key(|(r, _)| *r).map(|(_, a)| a)
 }
 
+/// Le nom d'instance à montrer quand l'annonce n'a pas de `name` : sans les
+/// quatre premiers signes de l'empreinte que la Station y met depuis le
+/// 08/12/2026 (« PC-DE-MATTHIEU · 3f9a ») ni le numéro d'un renommage après
+/// un conflit (« PC-DE-MATTHIEU (2) »).
+pub fn instance_label(instance: &str) -> String {
+    let mut s = instance.trim();
+    // « (2) », « (12) » à la fin.
+    if let Some(r) = s.strip_suffix(')')
+        && let Some(i) = r.rfind(" (")
+        && !r[i + 2..].is_empty()
+        && r[i + 2..].chars().all(|c| c.is_ascii_digit())
+    {
+        s = r[..i].trim_end();
+    }
+    // « · 3f9a » à la fin.
+    if let Some((name, tail)) = s.rsplit_once(" · ")
+        && tail.len() == 4
+        && tail.chars().all(|c| c.is_ascii_hexdigit())
+        && !name.trim().is_empty()
+    {
+        s = name.trim_end();
+    }
+    s.to_string()
+}
+
 /// L'empreinte annoncée : sa forme normale si elle se lit (avec ou sans le
 /// préfixe `sha256:`), sinon telle quelle ; vide : aucune.
 fn fingerprint(fp: &str) -> Option<String> {
@@ -64,7 +92,7 @@ pub fn found(fullname: &str, port: u16, addresses: &[IpAddr], txt: impl Fn(&str)
     let host = best_address(addresses)?.to_string();
     let instance = fullname.strip_suffix(SERVICE).unwrap_or(fullname).trim_end_matches('.');
     let instance = if instance.is_empty() { "Station" } else { instance };
-    let name = txt("name").map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| instance.to_string());
+    let name = txt("name").map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| instance_label(instance));
     Some(Found { id: fullname.to_string(), name, host, port, fingerprint: txt("fp").as_deref().and_then(fingerprint) })
 }
 
@@ -102,5 +130,16 @@ mod tests {
         assert_eq!(found(full, 0, &[v4], txt(None, None, None)), None);
         assert_eq!(found(full, 9443, &[v4], txt(None, Some("abc".into()), Some("1"))).and_then(|f| f.fingerprint), Some("abc".into()));
         assert_eq!(found(full, 9443, &[v4], txt(None, Some(" ".into()), None)).and_then(|f| f.fingerprint), None);
+        // Le nom d'instance de la Station (08/12/2026) n'est jamais montré : `name` d'abord,
+        // sinon l'instance sans l'empreinte ni le numéro d'un conflit.
+        let unique = "PC-DE-MATTHIEU · 3f9a._kybernow._tcp.local.";
+        assert_eq!(found(unique, 9443, &[v4], txt(Some("PC-DE-MATTHIEU"), None, None)).map(|f| f.name), Some("PC-DE-MATTHIEU".into()));
+        assert_eq!(found(unique, 9443, &[v4], txt(None, None, None)).map(|f| f.name), Some("PC-DE-MATTHIEU".into()));
+        assert_eq!(found("PC-DE-MATTHIEU (2)._kybernow._tcp.local.", 9443, &[v4], txt(None, None, None)).map(|f| f.name), Some("PC-DE-MATTHIEU".into()));
+        assert_eq!(instance_label("PC · 3f9a (2)"), "PC");
+        assert_eq!(instance_label("Salon · jeux"), "Salon · jeux");
+        assert_eq!(instance_label(" · 3f9a"), "· 3f9a");
+        assert_eq!(instance_label("Atelier (bas)"), "Atelier (bas)");
+        assert_eq!(instance_label("PC ()"), "PC ()");
     }
 }

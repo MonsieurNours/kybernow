@@ -137,11 +137,16 @@ public struct AccountComputer: Codable, Sendable, Equatable, Hashable {
     /// L'empreinte d'Admin, vérifiée par le cœur ; nil tant que la Station n'a
     /// pas été vue connectée.
     public var adminFingerprint: String?
+    /// Ses adresses d'Admin sur son réseau (`https://192.168.1.20:9443`),
+    /// données par le relais à qui le gère : essayées quand Bonjour ne le
+    /// trouve pas (`Accounts.reachOnNetwork`).
+    public var adminLan: [String]
     public var attachedAt: Int64
 
     private enum CodingKeys: String, CodingKey {
         case account, relay, station, name, rights, owner, mine, online
         case adminFingerprint = "admin_fp"
+        case adminLan = "admin_lan"
         case attachedAt = "attached_at"
     }
 
@@ -157,6 +162,7 @@ public struct AccountComputer: Codable, Sendable, Equatable, Hashable {
         mine = (try? c.decodeIfPresent(Bool.self, forKey: .mine)) ?? false
         online = (try? c.decodeIfPresent(Bool.self, forKey: .online)) ?? false
         adminFingerprint = (try? c.decodeIfPresent(String.self, forKey: .adminFingerprint)).flatMap { $0.isEmpty ? nil : $0 }
+        adminLan = (try? c.decodeIfPresent([String].self, forKey: .adminLan)) ?? []
         attachedAt = (try? c.decodeIfPresent(Int64.self, forKey: .attachedAt)) ?? 0
     }
 
@@ -468,6 +474,36 @@ public enum Accounts {
 
     /// La route par le relais d'un ordinateur du compte ; nil sans empreinte
     /// d'Admin connue (jamais de premier contact par le relais).
+    /// Un ordinateur du compte que Bonjour ne trouve pas, ou ne résout pas
+    /// (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » ») : ses
+    /// adresses locales connues (`remembered`, gardée sur l'appareil, puis
+    /// `adminLan`) essayées en même temps à `/api/stream/info` avec
+    /// l'empreinte d'Admin épinglée (`fingerprint`, sinon celle du relais),
+    /// 1,5 s au plus. La première qui répond ; nil sinon.
+    public static func reachOnNetwork(_ computer: AccountComputer, fingerprint: String?, remembered: String?) async -> (host: String, port: UInt16, url: String)? {
+        let json = computer.json
+        let text: String? = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: Core.take(kn_account_lan_reach(json, fingerprint ?? "", remembered ?? "")))
+            }
+        }
+        guard let text, let j = AccountJSON.object(text), let host = j["host"] as? String,
+              let port = (j["port"] as? NSNumber)?.uint16Value, let url = j["url"] as? String else { return nil }
+        return (host, port, url)
+    }
+
+    /// L'adresse à garder pour un ordinateur du compte joint sur le réseau
+    /// (`https://hôte:port`, crochets IPv6 compris).
+    public static func lanURL(host: String, port: UInt16) -> String {
+        Core.take(kn_account_lan_url(host, port)) ?? "https://\(host):\(port)"
+    }
+
+    /// Le nom à montrer d'une annonce Bonjour sans `name` : le nom d'instance
+    /// sans les quatre signes d'empreinte ni le numéro d'un conflit.
+    public static func instanceLabel(_ instance: String) -> String {
+        Core.take(kn_discovery_instance_label(instance)) ?? instance
+    }
+
     public static func route(_ computer: AccountComputer) -> RelayRoute? {
         Core.take(kn_account_route(computer.json)).flatMap(RelayRoute.init(json:))
     }

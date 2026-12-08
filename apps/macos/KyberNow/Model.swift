@@ -1015,11 +1015,17 @@ final class HostStore: ObservableObject {
     }
 
     func refresh(_ host: Host, explicit: Bool = false) async {
-        // Un ordinateur d'un compte pas vu sur le réseau : son état chez le relais.
+        // Un ordinateur d'un compte pas vu sur le réseau par Bonjour : ses
+        // adresses locales connues essayées en même temps que sa présence
+        // chez le relais (docs/comptes.md, « Sur le réseau ou « Hors de chez
+        // vous » ») ; la première adresse qui répond le fait « sur le réseau ».
         if host.account != nil, let accounts, !demo, !accounts.isOnNetwork(host) {
-            let s = await accounts.awayStatus(host, previous: status[host.id])
-            setStatus(s, for: host.id)
-            return
+            async let near = accounts.reachOnNetwork(host)
+            let away = await accounts.awayStatus(host, previous: status[host.id])
+            guard await near else {
+                setStatus(away, for: host.id)
+                return
+            }
         }
         guard let console = console(for: host, route: .direct) else { return }
         do {
@@ -1078,6 +1084,8 @@ final class HostStore: ObservableObject {
             accounts?.refused(host, failure: failure, message: message)
             setStatus(HostStatus(online: false, info: status[host.id]?.info), for: host.id)
         } catch {
+            // Un ordinateur du compte joint à une adresse connue qui ne répond plus.
+            if host.account != nil { accounts?.lostOnNetwork(host) }
             setStatus(await unreachableOnNetwork(host, explicit: explicit), for: host.id)
         }
     }

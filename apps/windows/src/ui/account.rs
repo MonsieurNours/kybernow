@@ -419,6 +419,55 @@ fn seen_on_network(app: &AppHandle, fingerprint: Option<&str>) -> Option<Found> 
     found.into_iter().find(|f| kybernow_core::console::same_fingerprint_opt(f.fingerprint.as_deref(), Some(fp)))
 }
 
+/// La découverte voit cet ordinateur d'un compte (même empreinte d'Admin).
+pub fn seen(app: &AppHandle, c: &Computer) -> bool {
+    seen_on_network(app, c.fingerprint.as_deref()).is_some()
+}
+
+/// Admin d'un ordinateur d'un compte sur le réseau : là où la découverte le
+/// voit, sinon à son adresse gardée quand Admin vient d'y répondre
+/// (`answered`, dernier relevé de l'accueil, [`reach`] compris) ; `None` :
+/// par le relais seulement.
+fn network_address(found: Option<Found>, answered: bool, c: &Computer) -> Option<(String, u16)> {
+    match found {
+        Some(f) => Some((f.host, f.port)),
+        None if answered && !c.host.is_empty() && c.port != 0 => Some((c.host.clone(), c.port)),
+        None => None,
+    }
+}
+
+/// L'adresse gardée d'un ordinateur d'un compte, sous la forme d'une adresse
+/// d'Admin (`https://hôte:port`) : la dernière où il a répondu sur le réseau
+/// (découverte ou [`reach`]), écrite avec lui dans `computers.json`, sur ce PC
+/// seulement.
+fn remembered(c: &Computer) -> Option<String> {
+    (!c.host.is_empty() && c.port != 0).then(|| account::lan::remembered_url(&c.host, c.port))
+}
+
+/// Un ordinateur d'un compte que la découverte ne voit pas, ou ne résout pas
+/// (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » ») : ses
+/// adresses locales connues (la gardée, puis `admin_lan` du relais) essayées
+/// avec l'empreinte d'Admin épinglée, 1,5 s au plus. La première qui répond
+/// devient son adresse (gardée) ; rend l'ordinateur à jour, ou `None` si
+/// aucune ne répond. Bloquant : l'appelant demande en même temps la présence
+/// chez le relais (`ui::refresh`).
+pub fn reach(app: &AppHandle, c: &Computer) -> Option<Computer> {
+    let ac = c.account.as_ref()?;
+    let found = account::lan::reach_computer(ac, c.fingerprint.as_deref(), remembered(c).as_deref())?;
+    if found.host == c.host && found.port == c.port {
+        return Some(c.clone());
+    }
+    log::info!("comptes : {} joint sur le réseau à une adresse connue ({})", c.name, found.url());
+    app.state::<UiState>().with_store(|s| {
+        let m = s.get_mut(&c.id)?;
+        m.host = found.host.clone();
+        m.port = found.port;
+        let updated = m.clone();
+        s.save();
+        Some(updated)
+    })
+}
+
 /// Ce que le compte dit de l'ordinateur, sur son entrée de l'accueil : le nom
 /// (sauf s'il a été renommé ici), l'empreinte, la route par le relais du compte.
 fn update_entry(c: &mut Computer, ac: &AccountComputer) {
@@ -589,8 +638,9 @@ pub fn session_params(app: &AppHandle, c: &Computer, ac: &AccountComputer) -> Re
         return Err(e.text(lang));
     }
     let params = AccessParams::new(&account, ac);
-    match seen_on_network(app, ac.admin_fp.as_deref().or(c.fingerprint.as_deref())) {
-        Some(f) => Ok((params, Route::Auto(ac.route()), f.host, f.port)),
+    let found = seen_on_network(app, ac.admin_fp.as_deref().or(c.fingerprint.as_deref()));
+    match network_address(found, super::answered_on_network(app, &c.id), c) {
+        Some((host, port)) => Ok((params, Route::Auto(ac.route()), host, port)),
         None => {
             // Jamais vu connecté au relais : pas d'empreinte d'Admin, pas de route.
             let route = ac.route().ok_or_else(|| RelayError::StationOffline.text(lang, Some(c.name.as_str())))?;
@@ -612,11 +662,46 @@ pub fn watch_params(app: &AppHandle, c: &Computer, ac: &AccountComputer) -> Resu
         on_error(app, c, &e);
         return Err(e.text(lang));
     }
-    let lan = seen_on_network(app, ac.admin_fp.as_deref().or(c.fingerprint.as_deref()))
-        .map(|f| kybernow_core::share::ShareTarget { host: f.host, port: f.port, fingerprint: f.fingerprint });
+    let found = seen_on_network(app, ac.admin_fp.as_deref().or(c.fingerprint.as_deref()));
+    let lan = network_address(found, super::answered_on_network(app, &c.id), c)
+        .map(|(host, port)| kybernow_core::share::ShareTarget { host, port, fingerprint: ac.admin_fp.clone().or_else(|| c.fingerprint.clone()) });
     if lan.is_none() && ac.route().is_none() {
         // Jamais vu connecté au relais : pas d'empreinte d'Admin, pas de route.
         return Err(RelayError::StationOffline.text(lang, Some(c.name.as_str())));
     }
     Ok((access, lan))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn computer(host: &str, port: u16) -> Computer {
+        let ac = AccountComputer { relay: "share.kybernow.app".into(), station: "abcdefghijklmnopqrstuvwxyz".into(), admin_fp: Some("sha256:aa".into()), ..Default::default() };
+        let mut c = new_entry("compte-1".into(), &ac);
+        c.host = host.into();
+        c.port = port;
+        c
+    }
+
+    /// docs/comptes.md, « Sur le réseau ou « Hors de chez vous » » : la
+    /// découverte d'abord, sinon l'adresse gardée quand Admin y a répondu ;
+    /// sinon le relais.
+    #[test]
+    fn adresse_sur_le_reseau() {
+        let c = computer("192.168.1.20", 9443);
+        let found = Found { id: "PC · 3f9a._kybernow._tcp.local.".into(), name: "PC".into(), host: "192.168.1.42".into(), port: 9443, fingerprint: Some("sha256:aa".into()) };
+        assert_eq!(network_address(Some(found.clone()), false, &c), Some(("192.168.1.42".into(), 9443)));
+        assert_eq!(network_address(Some(found), true, &c), Some(("192.168.1.42".into(), 9443)));
+        assert_eq!(network_address(None, true, &c), Some(("192.168.1.20".into(), 9443)));
+        assert_eq!(network_address(None, false, &c), None, "pas de réponse au dernier relevé : par le relais");
+        assert_eq!(network_address(None, true, &computer("", 0)), None, "jamais vu sur le réseau");
+    }
+
+    #[test]
+    fn adresse_gardee() {
+        assert_eq!(remembered(&computer("192.168.1.20", 9443)).as_deref(), Some("https://192.168.1.20:9443"));
+        assert_eq!(remembered(&computer("fe80::1", 9443)).as_deref(), Some("https://[fe80::1]:9443"));
+        assert_eq!(remembered(&computer("", 0)), None);
+    }
 }

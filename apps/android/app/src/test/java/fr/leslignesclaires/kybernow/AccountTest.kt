@@ -172,6 +172,45 @@ class AccountTest {
         assertEquals("relais.exemple.org:9443", Accounts.relayLabel("relais.exemple.org:9443#sha256:cc"))
     }
 
+    // MARK: - Sur le réseau sans la découverte (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » »)
+
+    @Test
+    fun knownLocalAddresses_triedByTheCore_withThePinnedFingerprint() {
+        val asked = mutableListOf<Triple<String, String?, String?>>()
+        FakeCore.install(object : FakeCore() {
+            override fun accountLanReach(computerJson: String, pinned: String?, remembered: String?): String? {
+                asked += Triple(JSONObject(computerJson).getString("station"), pinned, remembered)
+                return if (remembered == null) null else JSONObject().put("host", "192.168.1.20").put("port", 9443).put("url", "https://192.168.1.20:9443").toString()
+            }
+            override fun accountLanUrl(host: String, port: Int) = "https://$host:$port"
+        })
+        // `admin_lan` (donné par le relais) repart entier au cœur avec l'ordinateur.
+        val c = AccountComputer.parse(computerJson().put("admin_lan", JSONArray().put("https://192.168.1.21:9443")))!!
+        assertEquals("https://192.168.1.21:9443", JSONObject(c.json).getJSONArray("admin_lan").getString(0))
+        val found = kotlinx.coroutines.runBlocking { Accounts.reachOnNetwork(c, "sha256:aa", "https://192.168.1.20:9443") }
+        assertEquals("192.168.1.20" to 9443, found)
+        assertEquals(Triple(station, "sha256:aa", "https://192.168.1.20:9443"), asked.single())
+        // Aucune ne répond : nul, l'ordinateur reste « Hors de chez vous » ou « Hors ligne ».
+        assertNull(kotlinx.coroutines.runBlocking { Accounts.reachOnNetwork(c, "sha256:aa", null) })
+        assertEquals("https://192.168.1.20:9443", Accounts.lanUrl("192.168.1.20", 9443))
+    }
+
+    @Test
+    fun theLastLocalAddress_keptOnThisDevice_perComputer() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val store = fr.leslignesclaires.kybernow.model.AccountStore(ctx)
+        assertNull(store.lanAddress("share.kybernow.app", station))
+        store.setLanAddress("share.kybernow.app", station, "https://192.168.1.20:9443")
+        // Relue au lancement suivant ; une autre Station, ou la même chez un autre relais, n'a pas la sienne.
+        val again = fr.leslignesclaires.kybernow.model.AccountStore(ctx)
+        assertEquals("https://192.168.1.20:9443", again.lanAddress("share.kybernow.app", station))
+        assertNull(again.lanAddress("share.kybernow.app", station2))
+        assertNull(again.lanAddress("relais.exemple.org:9443", station))
+        // Remplacée par la prochaine qui répond.
+        again.setLanAddress("share.kybernow.app", station, "https://192.168.1.42:9443")
+        assertEquals("https://192.168.1.42:9443", store.lanAddress("share.kybernow.app", station))
+    }
+
     // MARK: - Dernier relais (docs/relais-prive-et-sso.md, 5)
 
     @Test

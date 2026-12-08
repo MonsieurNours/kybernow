@@ -294,6 +294,40 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountRout
     })
 }
 
+/// Un ordinateur du compte que la découverte ne trouve pas (ou ne résout
+/// pas) : ses adresses locales connues essayées en même temps, 1,5 s au
+/// plus, avec l'empreinte d'Admin épinglée (`pinned`, sinon `admin_fp`) ;
+/// `remembered` : l'adresse gardée sur l'appareil (docs/comptes.md, « Sur le
+/// réseau ou « Hors de chez vous » »). `{host, port, url}` de la première qui
+/// répond, nul sinon. Bloquant.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountLanReach(
+    mut env: Env,
+    _: JClass,
+    computer: JString,
+    pinned: JString,
+    remembered: JString,
+) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let (computer, pinned, remembered) = (string(&mut env, &computer), optional(&mut env, &pinned), optional(&mut env, &remembered));
+        let Ok(c) = serde_json::from_str::<AccountComputer>(&computer) else { return std::ptr::null_mut() };
+        match account::lan::reach_computer(&c, pinned.as_deref(), remembered.as_deref()) {
+            Some(a) => give(&mut env, &serde_json::json!({ "host": a.host, "port": a.port, "url": a.url() }).to_string()),
+            None => std::ptr::null_mut(),
+        }
+    })
+}
+
+/// L'adresse à garder d'un ordinateur du compte joint sur le réseau
+/// (`https://hôte:port`, crochets IPv6 compris).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountLanUrl(mut env: Env, _: JClass, host: JString, port: jint) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let host = string(&mut env, &host);
+        give(&mut env, &account::lan::remembered_url(&host, port.clamp(0, u16::MAX as jint) as u16))
+    })
+}
+
 /// « Regarder » est proposé (droit `view`) ; faux pour un JSON illisible.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_accountCanWatch(mut env: Env, _: JClass, computer: JString) -> jboolean {

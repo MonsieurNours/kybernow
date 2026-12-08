@@ -41,6 +41,10 @@ object Core {
         fun shortcutsSheet(context: String): String? = null
         fun shortcutsReminder(context: String): String? = null
         fun shortcutsTexts(context: String): String? = null
+        /** Les adresses locales connues d'un ordinateur du compte essayées (`account::lan`) : `{host, port, url}` ou nul. */
+        fun accountLanReach(computerJson: String, pinned: String?, remembered: String?): String? = null
+        /** L'adresse à garder d'un ordinateur du compte joint sur le réseau (`https://hôte:port`). */
+        fun accountLanUrl(host: String, port: Int): String? = null
     }
 
     /** La bibliothèque native. */
@@ -75,6 +79,8 @@ object Core {
         override fun shortcutsSheet(context: String) = Native.shortcutsSheet(context)
         override fun shortcutsReminder(context: String) = Native.shortcutsReminder(context)
         override fun shortcutsTexts(context: String) = Native.shortcutsTexts(context)
+        override fun accountLanReach(computerJson: String, pinned: String?, remembered: String?) = Native.accountLanReach(computerJson, pinned, remembered)
+        override fun accountLanUrl(host: String, port: Int) = Native.accountLanUrl(host, port)
     }
 
     @Volatile
@@ -83,6 +89,13 @@ object Core {
             field = value
             values = null
         }
+
+    /** Ses adresses locales connues d'un ordinateur du compte essayées (bloquant, 1,5 s au plus) : `{host, port, url}` ou nul. */
+    fun accountLanReach(computerJson: String, pinned: String?, remembered: String?): String? =
+        ask("adresse locale", null) { accountLanReach(computerJson, pinned, remembered) }
+
+    /** L'adresse à garder d'un ordinateur du compte joint sur le réseau ; nulle sans réponse. */
+    fun accountLanUrl(host: String, port: Int): String? = ask("adresse locale", null) { accountLanUrl(host, port) }
 
     /** Une règle de l'accueil (`welcome.rs`) : `{state, value}` en JSON ; nul sans réponse. */
     fun welcome(state: String, op: String, hasAccount: Boolean, computer: String, now: Long): String? =

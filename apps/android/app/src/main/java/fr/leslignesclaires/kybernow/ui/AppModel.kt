@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -523,20 +524,25 @@ class AppModel(app: Application) : AndroidViewModel(app) {
      * graphique, cartes réseau, adresse sur le réseau) ; sinon, « Hors de chez vous » s'il est connecté au relais. Refus du
      * compte : 70, le compte est oublié ; 71, l'ordinateur quitte l'accueil.
      */
-    private suspend fun checkAccount(h: Host): HostStatus {
-        val lan = kn.accounts.lan(h)
+    private suspend fun checkAccount(h: Host): HostStatus = coroutineScope {
+        // Pas vu par la découverte : ses adresses locales connues, en même temps que sa présence chez le relais
+        // (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » »).
+        var lan = kn.accounts.lan(h)
+        val byRelay = if (lan == null) async { reachableByRelay(h) } else null
+        if (lan == null) lan = kn.accounts.reach(h)
         val reply = if (lan != null) kn.accounts.console(h)?.use { it.info() } else null
+        if (lan != null) if (reply is Reply.Ok) kn.accounts.noteLan(h, lan) else kn.accounts.lostLan(h)
         if (reply is Reply.Failed && reply.accountSignedOut) {
             h.account?.let { kn.accounts.signedOut(it.key, reply.message) }
-            return HostStatus(false)
+            return@coroutineScope HostStatus(false)
         }
         if (reply is Reply.Failed && reply.accountComputerGone) {
             kn.accounts.computerGone(h, reply.message)
-            return HostStatus(false)
+            return@coroutineScope HostStatus(false)
         }
         val st = when {
             reply is Reply.Ok -> HostStatus(true, reply.value)
-            reachableByRelay(h) -> HostStatus(online = true, away = true)
+            byRelay?.await() ?: reachableByRelay(h) -> HostStatus(online = true, away = true)
             else -> HostStatus(online = false)
         }
         _status.value = _status.value + (h.id to st)
@@ -557,7 +563,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             previewAsked += h.id
             fetchPreview(h, "")
         }
-        return st
+        st
     }
 
     /** Les ordinateurs des comptes dont l'aperçu a déjà été demandé par le relais. */

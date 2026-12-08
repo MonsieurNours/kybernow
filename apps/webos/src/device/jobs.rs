@@ -26,14 +26,25 @@ use crate::model::{new_id, Borrowed, Host, HostRelay, HostSettings};
 
 /// Sonde un ordinateur : en ligne ou non, son système, sa Station, et son
 /// aperçu s'il en manque un.
-pub fn poll(host: Host, want_preview: bool, tx: Sender<Event>) {
+pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
     std::thread::spawn(move || {
-        // Un ordinateur d'un compte KyberNow que la découverte ne voit pas sur le réseau : pas d'adresse à sonder ;
-        // « Hors de chez vous » si le relais le dit connecté (jamais de sonde par le relais toutes les 8 s).
-        if host.address.is_empty() && super::accounts::access(&host.id).is_some() {
-            let away = away_from_home(&host, &ConsoleError::Network(String::from("absent du réseau")));
-            let _ = tx.send(Event::Polled { id: host.id.clone(), polled: Polled { away, ..Default::default() } });
-            return;
+        // Un ordinateur d'un compte KyberNow que la découverte ne voit pas sur le réseau : ses adresses locales connues
+        // essayées en même temps que sa présence chez le relais (docs/comptes.md, « Sur le réseau ou « Hors de chez
+        // vous » ») ; aucune ne répond : « Hors de chez vous » si le relais le dit connecté (jamais de sonde par le
+        // relais toutes les 8 s).
+        let account = super::accounts::access(&host.id).is_some();
+        if host.address.is_empty() && account {
+            let (near, away) = std::thread::scope(|s| {
+                let relay = s.spawn(|| away_from_home(&host, &ConsoleError::Network(String::from("absent du réseau"))));
+                (super::accounts::reach(&host), relay.join().unwrap_or(false))
+            });
+            let Some((address, port)) = near else {
+                let _ = tx.send(Event::Polled { id: host.id.clone(), polled: Polled { away, ..Default::default() } });
+                return;
+            };
+            let _ = tx.send(Event::Account(super::accounts::AccountEvent::Reached { host: host.id.clone(), at: Some((address.clone(), port)) }));
+            host.address = address;
+            host.port = port;
         }
         // Un ordinateur d'un compte : le jeton d'accès du relais ; un ordinateur appairé : le compte de l'appareil.
         let c = super::accounts::console_of(&host);
@@ -79,6 +90,10 @@ pub fn poll(host: Host, want_preview: bool, tx: Sender<Event>) {
             }
             Err(e) => {
                 log::info!("{} : hors ligne ({e})", host.name);
+                // Un ordinateur d'un compte joint à une adresse connue qui ne répond plus : la prochaine sonde les essaie de nouveau.
+                if account && matches!(e, ConsoleError::Network(_)) {
+                    let _ = tx.send(Event::Account(super::accounts::AccountEvent::Reached { host: host.id.clone(), at: None }));
+                }
                 let problem = match &e {
                     ConsoleError::CertificateChanged { .. } => Some(Problem::Reinstalled),
                     ConsoleError::Http { status: 401, .. } => Some(Problem::Refused),

@@ -419,7 +419,7 @@ mod tests {
         let account = KnAccount { relay: "share.kybernow.app".into(), account: KnUser { id: "u1".into(), ..Default::default() }, ..Default::default() };
         let key = account.key();
         app.store.accounts.push(account);
-        app.store.account_hosts.push(AccountHost { id: "h1".into(), account: key.clone(), relay: "share.kybernow.app".into(), station: STATION.into() });
+        app.store.account_hosts.push(AccountHost { id: "h1".into(), account: key.clone(), relay: "share.kybernow.app".into(), station: STATION.into(), ..Default::default() });
         app.store.hosts.push(host("h1", STATION));
         app.sync_baseline();
         app

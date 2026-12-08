@@ -1237,6 +1237,20 @@ impl Console {
         })
     }
 
+    /// Admin répond-il à cette adresse, avec le certificat attendu ? (repli
+    /// d'adresse locale d'un ordinateur du compte, `account::lan`). Toute
+    /// réponse HTTP compte, un refus compris (401 sans jeton) : la poignée de
+    /// main TLS a prouvé l'empreinte épinglée. `timeout` couvre tout l'appel.
+    pub fn answers_within(&self, timeout: Duration) -> bool {
+        match self.request("GET", "api/stream/info", timeout).call() {
+            Ok(_) | Err(ureq::Error::Status(..)) => true,
+            Err(ureq::Error::Transport(t)) => {
+                log::debug!("console : {} ne répond pas ({t})", self.base);
+                false
+            }
+        }
+    }
+
     /// Premier contact, sans compte : le certificat est vu (et retenu par
     /// `fingerprint_seen`) même si la console répond 401.
     pub fn probe(&self) -> Result<Option<Info>> {
@@ -1708,7 +1722,7 @@ pub(crate) fn path_segment(id: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     /// COEUR-21 : la raison rangée par un fil (tunnel fermé) n'est reprise
     /// que par l'appel de ce fil, sur cette console.
     #[test]
@@ -2101,9 +2115,17 @@ mod tests {
     /// [`fake_admin`], avec des en-têtes en plus pour chaque réponse
     /// (`"Retry-After: 7\r\n"`).
     fn fake_admin_with(answers: Vec<(u16, &'static str, &'static str)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>) {
+        let (port, seen, _) = fake_admin_pinned(answers);
+        (port, seen)
+    }
+
+    /// [`fake_admin_with`], qui rend aussi l'empreinte de son certificat
+    /// (essais du repli d'adresse locale, `account::lan`).
+    pub(crate) fn fake_admin_pinned(answers: Vec<(u16, &'static str, &'static str)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>, String) {
         use std::io::{Read, Write};
         let key = rcgen::KeyPair::generate().unwrap();
         let cert = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&key).unwrap();
+        let fp = fingerprint(cert.der());
         let config = Arc::new(
             rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_safe_default_protocol_versions()
@@ -2155,7 +2177,7 @@ mod tests {
                 let _ = tls.flush();
             }
         });
-        (port, seen)
+        (port, seen, fp)
     }
 
     /// TRANS-34, 35, 36 : l'empreinte courte, la règle « même empreinte »,

@@ -547,6 +547,9 @@ pub struct KnComputer {
     pub mine: bool,
     pub online: bool,
     pub admin_fp: Option<String>,
+    /// Ses adresses d'Admin sur son réseau, données par le relais à qui le gère (`admin_lan`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub admin_lan: Vec<String>,
     pub attached_at: i64,
 }
 
@@ -583,6 +586,21 @@ pub struct AccountHost {
     pub account: String,
     pub relay: String,
     pub station: String,
+    /// La dernière adresse d'Admin où il a répondu sur le réseau (`https://hôte:port`, découverte comprise), gardée
+    /// sur ce téléviseur seulement : essayée quand la découverte ne le trouve pas (docs/comptes.md, « Sur le réseau ou
+    /// « Hors de chez vous » »).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub lan: String,
+    /// Joint à une adresse connue sans la découverte ([`Store::reached_account_host`]) : la découverte ne lui retire
+    /// pas son adresse ; une console muette, si.
+    #[serde(skip)]
+    pub reached: bool,
+}
+
+/// L'adresse d'Admin gardée d'un ordinateur d'un compte (`https://hôte:port`, crochets IPv6 compris), la forme de
+/// `account::lan::remembered_url` du cœur (l'interface se compile sans lui).
+fn lan_url(address: &str, port: u16) -> String {
+    format!("https://{}:{port}", kybernow_rules::address::host_for_url(address))
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -849,7 +867,7 @@ impl Store {
                 }
                 None => {
                     let id = new_id();
-                    self.account_hosts.push(AccountHost { id: id.clone(), account: c.account.clone(), relay: c.relay.clone(), station: c.station.clone() });
+                    self.account_hosts.push(AccountHost { id: id.clone(), account: c.account.clone(), relay: c.relay.clone(), station: c.station.clone(), ..Default::default() });
                     id
                 }
             };
@@ -890,24 +908,72 @@ impl Store {
         gone
     }
 
-    /// La découverte : un ordinateur d'un compte annoncé sur le réseau avec la même empreinte d'Admin y prend son
-    /// adresse (la session passe alors par le réseau, puis par le relais s'il ne répond pas) ; absent, il la perd (par
-    /// le relais seulement). Rend vrai si quelque chose a changé.
+    /// La découverte : un ordinateur d'un compte annoncé sur le réseau avec la même empreinte d'Admin (la règle
+    /// commune : sans égard au préfixe, aux deux-points ni à la casse) y prend son adresse (la session passe alors par
+    /// le réseau, puis par le relais s'il ne répond pas), gardée pour la prochaine fois ; absent, il la perd (par le
+    /// relais seulement), sauf s'il a été joint à une adresse connue sans elle ([`Self::reached_account_host`]). Rend
+    /// vrai si quelque chose a changé.
     pub fn locate_account_hosts(&mut self, found: &[(String, u16, Option<String>)]) -> bool {
-        let norm = |s: &str| s.trim().to_ascii_lowercase();
-        let ids: Vec<String> = self.account_hosts.iter().map(|a| a.id.clone()).collect();
         let mut changed = false;
-        for id in ids {
-            let Some(h) = self.host_mut(&id) else { continue };
-            let seen = h.fingerprint.as_deref().filter(|f| !f.trim().is_empty()).and_then(|fp| found.iter().find(|(_, _, f)| f.as_deref().is_some_and(|f| norm(f) == norm(fp))));
-            let (address, port) = seen.map(|(a, p, _)| (a.clone(), *p)).unwrap_or_default();
-            if h.address != address || h.port != port {
-                h.address = address;
+        for i in 0..self.account_hosts.len() {
+            let id = self.account_hosts[i].id.clone();
+            let Some(fp) = self.host(&id).map(|h| h.fingerprint.clone()) else { continue };
+            let seen = found.iter().find(|(_, _, f)| kybernow_rules::fingerprint::same_opt(fp.as_deref(), f.as_deref())).map(|(a, p, _)| (a.clone(), *p));
+            if seen.is_none() && self.account_hosts[i].reached {
+                continue;
+            }
+            let (address, port) = seen.unwrap_or_default();
+            if let Some(h) = self.host_mut(&id)
+                && (h.address != address || h.port != port)
+            {
+                h.address = address.clone();
                 h.port = port;
                 changed = true;
             }
+            let a = &mut self.account_hosts[i];
+            a.reached = false;
+            if !address.is_empty() {
+                let url = lan_url(&address, port);
+                if a.lan != url {
+                    a.lan = url;
+                    changed = true;
+                }
+            }
         }
         changed
+    }
+
+    /// Un ordinateur d'un compte que la découverte ne trouve pas : joint à une de ses adresses connues (`Some`, elle
+    /// devient la sienne et la gardée), ou plus de réponse à celle-ci (`None` : il la perd, s'il l'avait eue ainsi ;
+    /// la gardée reste, le PC peut être éteint). Rend vrai si quelque chose a changé.
+    pub fn reached_account_host(&mut self, id: &str, at: Option<(String, u16)>) -> bool {
+        let Some(i) = self.account_hosts.iter().position(|a| a.id == id) else { return false };
+        match at {
+            Some((address, port)) => {
+                let url = lan_url(&address, port);
+                let a = &mut self.account_hosts[i];
+                let mut changed = !a.reached || a.lan != url;
+                a.reached = true;
+                a.lan = url;
+                if let Some(h) = self.host_mut(id)
+                    && (h.address != address || h.port != port)
+                {
+                    h.address = address;
+                    h.port = port;
+                    changed = true;
+                }
+                changed
+            }
+            None if self.account_hosts[i].reached => {
+                self.account_hosts[i].reached = false;
+                if let Some(h) = self.host_mut(id) {
+                    h.address.clear();
+                    h.port = 0;
+                }
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn remove(&mut self, id: &str) {

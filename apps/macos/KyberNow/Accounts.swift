@@ -273,8 +273,16 @@ final class AccountStore: ObservableObject {
     private let defaults = UserDefaults.standard
     /// Les appairés qu'un compte donne aussi : leur pastille est celle du compte.
     private var linked: [UUID: AccountComputer] = [:]
-    /// Les ordinateurs du compte vus sur le réseau (Bonjour, même empreinte d'Admin) : leur adresse.
+    /// Les ordinateurs du compte vus sur le réseau (Bonjour, même empreinte
+    /// d'Admin, ou une adresse connue qui a répondu) : leur adresse.
     private var seen: [UUID: Candidate] = [:]
+    /// Ceux de `seen` joints à une adresse connue, sans Bonjour : Bonjour ne
+    /// les retire pas, une console muette à cette adresse si (`lostOnNetwork`).
+    private var reached: Set<UUID> = []
+    /// Un essai des adresses connues en cours, par ordinateur.
+    private var reaching: Set<UUID> = []
+    /// La dernière adresse sur le réseau de chaque ordinateur du compte (`lanKey`).
+    private var lan: [String: String] = [:]
     private var resolving: Set<String> = []
     /// Les dernières annonces Bonjour : revues quand un ordinateur du compte arrive.
     private var lastFound: [Discovery.Found] = []
@@ -294,6 +302,10 @@ final class AccountStore: ObservableObject {
     private static let appliedKey = "accountSyncedApplied"
     private static let pendingKey = "accountSyncedPending"
     private static let lastRelayKey = "accountLastRelay"
+    /// La dernière adresse où chaque ordinateur du compte a répondu sur le
+    /// réseau (`relais|station` → `https://hôte:port`), gardée sur cet appareil
+    /// seulement (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » »).
+    private static let lanKey = "accountLanAddresses"
 
     // Réglages synchronisés, par compte (`KyberAccount.key`) puis par Station.
     /// La dernière liste lue du relais (ou rendue par un envoi).
@@ -391,6 +403,7 @@ final class AccountStore: ObservableObject {
         if let data = defaults.data(forKey: Self.pendingKey), let p = try? JSONDecoder().decode([String: [String: SyncedKeys]].self, from: data) {
             pending = p
         }
+        lan = defaults.dictionary(forKey: Self.lanKey) as? [String: String] ?? [:]
     }
 
     private func saveSynced() {
@@ -548,19 +561,76 @@ final class AccountStore: ObservableObject {
             guard let fp = h.consoleFingerprint,
                   let f = found.first(where: { $0.fingerprint.map { Fingerprint.same($0, fp) } ?? false }) else { continue }
             still.insert(h.id)
+            // Bonjour le voit : c'est lui qui dit quand il part.
+            reached.remove(h.id)
             guard seen[h.id] == nil, !resolving.contains(f.id) else { continue }
             resolving.insert(f.id)
             Task {
                 let candidate = await Discovery.resolve(f)
                 resolving.remove(f.id)
-                guard let candidate else { return }
-                seen[h.id] = candidate
-                sync()
+                if let candidate {
+                    seen[h.id] = candidate
+                    rememberLan(h, address: candidate.address, port: candidate.port)
+                    sync()
+                }
+                // Vu sans pouvoir être résolu : ses adresses connues sont
+                // essayées tout de suite (`HostStore.refresh`).
                 if let host = hosts.host(h.id) { await hosts.refresh(host) }
             }
         }
-        let gone = Set(seen.keys).subtracting(still)
+        let gone = Set(seen.keys).subtracting(still).subtracting(reached)
         for id in gone { seen[id] = nil }
+    }
+
+    /// Un ordinateur du compte que Bonjour ne trouve pas, ou ne résout pas
+    /// (docs/comptes.md, « Sur le réseau ou « Hors de chez vous » ») : ses
+    /// adresses locales connues (la dernière où il a répondu, gardée ici,
+    /// puis celles du relais) essayées avec l'empreinte d'Admin épinglée,
+    /// 1,5 s au plus. Vrai s'il est sur le réseau (la première adresse qui
+    /// répond devient la sienne). L'appelant lance en même temps la présence
+    /// chez le relais (`HostStore.refresh`).
+    func reachOnNetwork(_ host: Host) async -> Bool {
+        guard !hosts.demo else { return false }
+        if seen[host.id] != nil { return true }
+        guard let c = computer(for: host), !reaching.contains(host.id) else { return false }
+        let fp = c.adminFingerprint ?? host.consoleFingerprint
+        let remembered = lan[Self.lanID(c)]
+        guard fp != nil, remembered != nil || !c.adminLan.isEmpty else { return false }
+        reaching.insert(host.id)
+        defer { reaching.remove(host.id) }
+        guard let found = await Accounts.reachOnNetwork(c, fingerprint: fp, remembered: remembered) else { return false }
+        // Bonjour l'a trouvé entre-temps : son adresse reste.
+        if seen[host.id] == nil {
+            seen[host.id] = Candidate(name: c.name, address: found.host, port: found.port, expected: fp)
+            reached.insert(host.id)
+        }
+        rememberLan(host, address: found.host, port: found.port)
+        sync()
+        return true
+    }
+
+    /// La console ne répond plus à l'adresse trouvée sans Bonjour : il
+    /// redevient « pas vu », et le prochain sondage essaie de nouveau ses
+    /// adresses connues en même temps que le relais. L'adresse gardée reste
+    /// (le PC peut être éteint).
+    func lostOnNetwork(_ host: Host) {
+        guard reached.contains(host.id) else { return }
+        reached.remove(host.id)
+        seen[host.id] = nil
+    }
+
+    private static func lanID(_ c: AccountComputer) -> String { "\(c.relay)|\(c.station)" }
+
+    /// Garde l'adresse où cet ordinateur du compte vient de répondre sur le réseau.
+    private func rememberLan(_ host: Host, address: String, port: UInt16) {
+        guard let c = computer(for: host) else { return }
+        let url = Accounts.lanURL(host: address, port: port)
+        guard lan[Self.lanID(c)] != url else { return }
+        lan[Self.lanID(c)] = url
+        // Seulement les ordinateurs des comptes connectés.
+        let known = Set(accounts.flatMap { computers[$0.key] ?? [] }.map(Self.lanID))
+        lan = lan.filter { known.contains($0.key) }
+        defaults.set(lan, forKey: Self.lanKey)
     }
 
     /// La console d'un ordinateur du compte : sur le réseau s'il y est vu,
