@@ -506,7 +506,7 @@ pub mod tests {
         }
     }
 
-    pub fn config(domains: &[&str], only: bool) -> SsoConfig {
+    pub fn config(domains: &[&str], only: bool, strict: bool) -> SsoConfig {
         SsoConfig {
             name: "Hôtel".into(),
             issuer: ISSUER.into(),
@@ -514,6 +514,7 @@ pub mod tests {
             client_secret_file: "/dev/null".into(),
             domains: domains.iter().map(|d| d.to_string()).collect(),
             only,
+            strict,
         }
     }
 
@@ -562,10 +563,10 @@ pub mod tests {
     #[test]
     fn fournisseur_et_domaines() {
         let idp = FakeIdp::new(Value::Null);
-        let p = Provider::new(config(&["leslignes.fr"], true), "secret".into());
+        let p = Provider::new(config(&["leslignes.fr"], true, true), "secret".into());
         assert!(p.accepts("lea@LesLignes.fr") && !p.accepts("lea@gmail.com"));
         assert!(p.forbids_password("lea@leslignes.fr") && !p.forbids_password("lea@gmail.com"));
-        assert!(!Provider::new(config(&[], true), String::new()).forbids_password("x@y.fr"), "only sans domaines : rien d'interdit");
+        assert!(!Provider::new(config(&[], true, true), String::new()).forbids_password("x@y.fr"), "only sans domaines : rien d'interdit");
         let d = p.discovery(&*idp).unwrap();
         assert_eq!(d.token_endpoint, "https://idp.exemple.fr/jeton");
         p.discovery(&*idp).unwrap();

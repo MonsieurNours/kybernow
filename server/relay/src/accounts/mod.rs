@@ -373,7 +373,7 @@ pub struct Accounts {
 pub enum SsoRefusal {
     /// Le fournisseur ne donne pas d'adresse lisible.
     NoEmail,
-    /// L'adresse n'est pas d'un domaine du fournisseur.
+    /// L'adresse n'est pas d'un domaine du fournisseur (`strict`).
     Domain,
     /// Le fournisseur ne dit pas l'adresse vérifiée.
     Unverified,
@@ -470,8 +470,8 @@ impl Accounts {
     }
 
     /// Le compte d'une identité venue d'un fournisseur (SSO, docs/relais-prive-et-sso.md, 2) :
-    /// déjà liée ; sinon l'adresse (vérifiée, d'un domaine du fournisseur) se lie au compte de
-    /// même adresse, ou crée un compte vérifié sans mot de passe.
+    /// déjà liée ; sinon l'adresse (vérifiée, et d'un domaine du fournisseur si `strict`) se lie
+    /// au compte de même adresse, ou crée un compte vérifié sans mot de passe.
     pub fn sso_account(&self, provider: &sso::Provider, id: &sso::Identity, lang: &str) -> std::result::Result<i64, SsoRefusal> {
         let now = self.now();
         let db = self.db();
@@ -479,7 +479,7 @@ impl Accounts {
             return Ok(a.id);
         }
         let email = normalize_email(&id.email).ok_or(SsoRefusal::NoEmail)?;
-        if !provider.accepts(&email) {
+        if provider.cfg.strict && !provider.accepts(&email) {
             return Err(SsoRefusal::Domain);
         }
         // Entra ID : l'adresse de l'annuaire, seulement pour des domaines réglés.

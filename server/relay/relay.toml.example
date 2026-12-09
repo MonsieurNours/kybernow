@@ -72,6 +72,8 @@
 # client_secret_file = "/config/sso_secret"
 # domains = ["leslignes.fr"]   # vide : toutes les adresses
 # only = false                 # vrai : plus de mot de passe pour ces domaines
+# strict = true                # faux : saute la vérification des domaines (toutes
+#                              # les adresses vérifiées par le fournisseur)
 
 # Relais privé, appareils approuvés (README.md, « Appareils approuvés ») :
 # chaque app et chaque Station attend l'accord du gestionnaire.

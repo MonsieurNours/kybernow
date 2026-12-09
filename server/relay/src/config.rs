@@ -112,6 +112,10 @@ pub struct SsoConfig {
     /// Vrai : les adresses de ces domaines n'ont plus de mot de passe.
     #[serde(default)]
     pub only: bool,
+    /// Vrai (défaut) : seules les adresses de `domains` sont acceptées à la
+    /// connexion ; faux : toutes les adresses vérifiées par le fournisseur.
+    #[serde(default = "default_true")]
+    pub strict: bool,
 }
 
 /// Le serveur SMTP des e-mails des comptes.
@@ -290,7 +294,8 @@ impl Config {
     /// `KN_RELAY_SMTP_PORT`, `KN_RELAY_SMTP_STARTTLS`, `KN_RELAY_SMTP_USER`,
     /// `KN_RELAY_SMTP_PASSWORD_FILE`, `KN_RELAY_SMTP_FROM` ; un fournisseur d'identité :
     /// `KN_RELAY_SSO_NAME`, `KN_RELAY_SSO_ISSUER`, `KN_RELAY_SSO_CLIENT_ID`,
-    /// `KN_RELAY_SSO_CLIENT_SECRET_FILE`, `KN_RELAY_SSO_DOMAINS`, `KN_RELAY_SSO_ONLY`.
+    /// `KN_RELAY_SSO_CLIENT_SECRET_FILE`, `KN_RELAY_SSO_DOMAINS`, `KN_RELAY_SSO_ONLY`,
+    /// `KN_RELAY_SSO_STRICT`.
     pub fn apply_env(&mut self, get: impl Fn(&str) -> Option<String>) -> Result<()> {
         let get = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         if let Some(d) = get("KN_RELAY_DOMAIN") {
@@ -398,6 +403,10 @@ impl Config {
                 only: match get("KN_RELAY_SSO_ONLY") {
                     Some(v) => parse_switch(&v).with_context(|| format!("KN_RELAY_SSO_ONLY : {v}"))?,
                     None => false,
+                },
+                strict: match get("KN_RELAY_SSO_STRICT") {
+                    Some(v) => parse_switch(&v).with_context(|| format!("KN_RELAY_SSO_STRICT : {v}"))?,
+                    None => true,
                 },
             };
             a.sso.retain(|s| s.issuer != sso.issuer);
@@ -532,17 +541,19 @@ mod tests {
         .unwrap();
         assert_eq!(cfg.accounts.sso.len(), 1);
         assert!(!cfg.accounts.sso[0].only && cfg.accounts.sso[0].domains.is_empty());
+        assert!(cfg.accounts.sso[0].strict, "strict par défaut");
         cfg.apply_env(|k| match k {
             "KN_RELAY_SSO_NAME" => Some("Hôtel".into()),
             "KN_RELAY_SSO_ISSUER" => Some("https://login.microsoftonline.com/t/v2.0/".into()),
             "KN_RELAY_SSO_CLIENT_ID" => Some("abc".into()),
             "KN_RELAY_SSO_DOMAINS" => Some("LesLignes.fr, autre.fr".into()),
             "KN_RELAY_SSO_ONLY" => Some("on".into()),
+            "KN_RELAY_SSO_STRICT" => Some("off".into()),
             _ => None,
         })
         .unwrap();
         let e = &cfg.accounts.sso[1];
-        assert_eq!((e.issuer.as_str(), e.domains.clone(), e.only), ("https://login.microsoftonline.com/t/v2.0", vec!["leslignes.fr".to_string(), "autre.fr".to_string()], true));
+        assert_eq!((e.issuer.as_str(), e.domains.clone(), e.only, e.strict), ("https://login.microsoftonline.com/t/v2.0", vec!["leslignes.fr".to_string(), "autre.fr".to_string()], true, false));
         assert_eq!(e.client_secret_file, PathBuf::from("/config/sso_secret"));
         cfg.check().unwrap();
         cfg.accounts.sso[0].issuer = "http://auth.exemple.org".into();

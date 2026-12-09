@@ -46,9 +46,11 @@ client_id = "…"
 client_secret_file = "/config/sso_secret"
 domains = ["leslignes.fr"]                   # adresses acceptées ; vide : toutes
 only = false                                 # vrai : plus de mot de passe pour ces domaines
+strict = true                                # faux : saute la vérification des domaines — toute adresse
+                                             # vérifiée par le fournisseur est acceptée (SSO_STRICT=off)
 ```
 
-  `.env` : `SSO_NAME`, `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_DOMAINS`, `SSO_ONLY` ; le secret dans `config/sso_secret` (pas un secret du compose : un relais mis à jour sans ce fichier ne démarrerait plus). Adresse de retour à déclarer chez le fournisseur : `https://<relais>/compte/sso/retour`.
+  `.env` : `SSO_NAME`, `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_DOMAINS`, `SSO_ONLY`, `SSO_STRICT` (vrai par défaut) ; le secret dans `config/sso_secret` (pas un secret du compose : un relais mis à jour sans ce fichier ne démarrerait plus). Adresse de retour à déclarer chez le fournisseur : `https://<relais>/compte/sso/retour`.
 - **Échange** : code d'autorisation avec PKCE (S256), `state` et `nonce` ; découverte par `/.well-known/openid-configuration` et clés par son `jwks_uri` (gardées une heure, relues si une clé est inconnue) ; jeton d'identité vérifié (signature RS256 ou ES256 par ring, déjà dans le relais pour les passkeys ; `iss`, `aud`, `exp`, `nonce`). Le relais n'appelait jusqu'ici aucun service en HTTPS : un petit client (hyper, tokio-rustls, autorités de webpki-roots), limité au fournisseur réglé, 10 s au plus.
 - **Le compte** : une identité externe (`iss`, `sub`) par compte, table nouvelle (migration 12). Première connexion : l'adresse du jeton doit être vérifiée (`email_verified` ; Entra ID, qui ne le dit pas, seulement avec `domains` réglé : sans eux, l'administrateur d'un autre annuaire pourrait se donner n'importe quelle adresse) et dans `domains` ; un compte de même adresse y est lié, sinon un compte vérifié est créé, sans mot de passe (« Mot de passe oublié ? » lui en donne un, sauf `only`). Ni SMTP ni inscription nécessaires.
 - **Double authentification** : celle du fournisseur compte ; la session s'ouvre entière, comme avec une passkey. Depuis le 08/12, c'est la **session** qui vaut double authentification, pas le compte (section 6).

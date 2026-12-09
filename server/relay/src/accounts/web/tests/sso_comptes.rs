@@ -54,7 +54,7 @@ fn rights_of(w: &World, token: &str, st: &str) -> Vec<String> {
 /// Les appareils approuvés depuis une session SSO aussi.
 #[test]
 fn une_session_sso_vaut_double_authentification() {
-    let (w, idp) = world_sso(&[], false, Value::Null);
+    let (w, idp) = world_sso(&[], false, true, Value::Null);
     let link = linked(&w);
     let st = station(61);
     link.online.lock().unwrap().insert(st.clone());
@@ -93,7 +93,7 @@ fn une_session_sso_vaut_double_authentification() {
 /// ce navigateur n'est pas une reprise silencieuse (formulaire, `prompt=login`).
 #[test]
 fn la_deconnexion_de_l_app_ferme_la_session_web() {
-    let (w, idp) = world_sso(&[], false, Value::Null);
+    let (w, idp) = world_sso(&[], false, true, Value::Null);
     let mut b = w.browser();
     sso_sign_in(&w, &idp, &mut b, "s-lea", "lea@exemple.fr");
     let token = connect_app(&w, &mut b);
@@ -125,7 +125,7 @@ fn la_deconnexion_de_l_app_ferme_la_session_web() {
 /// fournisseur (`end_session_endpoint`, `id_token_hint`, retour vers la page de connexion).
 #[test]
 fn se_deconnecter_passe_chez_le_fournisseur() {
-    let (w, idp) = world_sso(&[], false, Value::Null);
+    let (w, idp) = world_sso(&[], false, true, Value::Null);
     let mut b = w.browser();
     sso_sign_in(&w, &idp, &mut b, "s-lea", "lea@exemple.fr");
     let r = b.post("/compte/deconnexion?lang=fr", &[]);
@@ -147,7 +147,7 @@ fn se_deconnecter_passe_chez_le_fournisseur() {
 /// (`prompt=login`, `max_age`, `auth_time` vérifié) vaut la passkey, pour une ouverture.
 #[test]
 fn admin_a_distance_confirme_par_le_fournisseur() {
-    let (w, idp) = world_sso(&[], false, Value::Null);
+    let (w, idp) = world_sso(&[], false, true, Value::Null);
     let link = linked(&w);
     let st = station(62);
     link.online.lock().unwrap().insert(st.clone());
@@ -204,7 +204,7 @@ fn admin_a_distance_confirme_par_le_fournisseur() {
 /// l'identité d'un autre compte ; « Délier » seulement s'il reste un moyen de se connecter.
 #[test]
 fn lier_et_delier_le_fournisseur() {
-    let (w, idp) = world_sso(&[], false, Value::Null);
+    let (w, idp) = world_sso(&[], false, true, Value::Null);
     let ana_id = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
     let mut ana = w.browser();
     ana.sign_in("ana@exemple.org", PASSWORD);
@@ -253,7 +253,7 @@ fn gestion_suspendre_reprendre_supprimer() {
     use crate::config::AccessConfig;
     use crate::gestion::{COOKIE, Gestion, Request as GReq};
 
-    let (w, idp) = world_sso(&[], false, Value::Null);
+    let (w, idp) = world_sso(&[], false, true, Value::Null);
     let link = linked(&w);
     let st = station(63);
     link.online.lock().unwrap().insert(st.clone());

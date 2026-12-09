@@ -4,14 +4,14 @@ use super::*;
 use crate::accounts::sso::tests::{FakeIdp, config};
 use crate::accounts::sso::{Provider, Sso};
 
-pub(super) fn world_sso(domains: &[&str], only: bool, claims: serde_json::Value) -> (World, Arc<FakeIdp>) {
+pub(super) fn world_sso(domains: &[&str], only: bool, strict: bool, claims: serde_json::Value) -> (World, Arc<FakeIdp>) {
     let clock = Arc::new(AtomicI64::new(T0));
     let c = clock.clone();
     let clock_fn: Clock = Arc::new(move || c.load(Ordering::Relaxed));
     let outbox = Arc::new(Outbox::default());
     let mut acc = Accounts::with(Store::memory(T0).unwrap(), Keys::new(&[9u8; 32]), None, "https://share.test".into(), Hasher::fast(), clock_fn);
     let idp = FakeIdp::new(claims);
-    acc.sso = Sso { providers: vec![Provider::new(config(domains, only), "secret".into())], http: idp.clone() };
+    acc.sso = Sso { providers: vec![Provider::new(config(domains, only, strict), "secret".into())], http: idp.clone() };
     (World { acc: Arc::new(acc), outbox, clock }, idp)
 }
 
@@ -37,7 +37,7 @@ pub(super) fn depart(b: &mut Browser, idp: &FakeIdp, start: &str) -> String {
 
 #[test]
 fn se_connecter_avec_le_fournisseur() {
-    let (w, idp) = world_sso(&["leslignes.fr"], false, claims("s-lea", "Lea@LesLignes.fr"));
+    let (w, idp) = world_sso(&["leslignes.fr"], false, true, claims("s-lea", "Lea@LesLignes.fr"));
     let mut b = w.browser();
     let page = html(&b.get("/compte/connexion?lang=fr")).to_string();
     assert!(page.contains("Se connecter avec Hôtel") && page.contains(r#"href="/compte/sso/0?lang=fr""#), "{page}");
@@ -65,7 +65,7 @@ fn se_connecter_avec_le_fournisseur() {
 
 #[test]
 fn compte_existant_lie_et_refus() {
-    let (w, idp) = world_sso(&["leslignes.fr"], true, claims("s-ana", "ana@leslignes.fr"));
+    let (w, idp) = world_sso(&["leslignes.fr"], true, true, claims("s-ana", "ana@leslignes.fr"));
     let ana = w.acc.add_verified("ana@leslignes.fr", "Ana", PASSWORD).unwrap();
     // `only` : plus de mot de passe pour ce domaine.
     let mut b = w.browser();
@@ -101,11 +101,30 @@ fn compte_existant_lie_et_refus() {
     assert_eq!(w.browser().get("/compte/sso/7").status, 404);
 }
 
+/// `strict = false` (`SSO_STRICT=off`) : le domaine n'est plus vérifié, seule
+/// compte l'adresse vérifiée par le fournisseur.
+#[test]
+fn strict_off_accepte_tout_domaine_verifie() {
+    let (w, idp) = world_sso(&["leslignes.fr"], false, false, claims("s-x", "x@gmail.com"));
+    let mut b = w.browser();
+    let url = depart(&mut b, &idp, "/compte/sso/0?lang=fr");
+    let r = b.get(&format!("/compte/sso/retour?state={}&code=bon", param(&url, "state")));
+    assert_eq!(location(&r), "/compte/ordinateurs?lang=fr", "{:?}", r.html);
+    assert!(w.acc.db().account_by_email("x@gmail.com").unwrap().is_some());
+    // Une adresse non vérifiée par le fournisseur reste refusée.
+    *idp.claims.lock().unwrap() = { let mut c = claims("s-y", "y@gmail.com"); c["email_verified"] = false.into(); c };
+    let mut b2 = w.browser();
+    let url = depart(&mut b2, &idp, "/compte/sso/0?lang=fr");
+    let r = b2.get(&format!("/compte/sso/retour?state={}&code=bon", param(&url, "state")));
+    assert_eq!(r.status, 400);
+    assert!(html(&r).contains("pas cette adresse vérifiée"), "{:?}", r.html);
+}
+
 /// Depuis une app, et pour « Changer de compte » : le fournisseur choisit le compte, et la
 /// demande de l'app suit (docs/relais-prive-et-sso.md, 4).
 #[test]
 fn depuis_une_app_pour_changer_de_compte() {
-    let (w, idp) = world_sso(&[], false, claims("s-lea", "lea@exemple.fr"));
+    let (w, idp) = world_sso(&[], false, true, claims("s-lea", "lea@exemple.fr"));
     let mut b = w.browser();
     let page = html(&b.get("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow://compte&etat=e1&changer=1")).to_string();
     let start = between(&page, r#"href="/compte/sso/0"#, "\"").replace("&amp;", "&");
@@ -121,8 +140,8 @@ fn depuis_une_app_pour_changer_de_compte() {
 fn entra_sans_domaines_refuse() {
     use crate::accounts::sso::{Identity, Provider};
     for (domains, ok) in [(&[][..], false), (&["leslignes.fr"][..], true)] {
-        let (w, _) = world_sso(domains, false, serde_json::Value::Null);
-        let p = Provider::new(config(domains, false), String::new());
+        let (w, _) = world_sso(domains, false, true, serde_json::Value::Null);
+        let p = Provider::new(config(domains, false, true), String::new());
         let id = Identity {
             issuer: "https://login.microsoftonline.com/t/v2.0".into(),
             subject: "s".into(),
