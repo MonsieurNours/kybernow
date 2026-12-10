@@ -239,13 +239,14 @@ impl Default for Config {
 /// Révision du `docker-compose.yml` du dépôt, qu'il passe au relais par `KN_RELAY_COMPOSE` : augmentée
 /// à chaque changement publié du compose. 2 : SSO_*, RELAY_APPROVAL et RELAY_MANAGERS (0.12.0).
 /// 3 : la mise à jour de la nuit reprend aussi le compose (dossier en écriture pour `updater`).
+/// 4 : SSO_STRICT (0.12.4).
 ///
 /// Depuis la révision 3, l'image porte le compose, `update.sh` et `lego.sh` (`/usr/share/kybernow-relay`,
 /// avec `compose.sha256`) : la mise à jour de la nuit remplace ceux qui n'ont jamais été retouchés.
 /// Un compose plus ancien que l'image veut donc dire : d'avant la révision 3 (son `updater` voit le
 /// dossier en lecture seule et ne peut pas se remplacer lui-même : une commande à taper une fois),
 /// ou retouché à la main (la mise à jour le laisse, son journal le dit).
-pub const COMPOSE_REVISION: u32 = 3;
+pub const COMPOSE_REVISION: u32 = 4;
 
 /// La commande à taper une fois, depuis le dossier du relais, pour passer à un compose qui se met à jour.
 pub const COMPOSE_ONCE: &str = "docker compose cp relay:/usr/share/kybernow-relay/update.sh /tmp/kybernow-update.sh && sh /tmp/kybernow-update.sh compose";
@@ -512,7 +513,15 @@ mod tests {
         assert!(stale_compose(|_| None).is_none());
         let domain_only = |k: &str| (k == "KN_RELAY_DOMAIN").then(|| "relais.exemple.org".to_string());
         let warning = stale_compose(domain_only).unwrap();
-        assert!(warning.contains("révision 1, attendue 3") && warning.contains(COMPOSE_ONCE), "{warning}");
+        assert!(warning.contains(&format!("révision 1, attendue {COMPOSE_REVISION}")) && warning.contains(COMPOSE_ONCE), "{warning}");
+        // Depuis la révision 3, la nuit reprend le compose : plus ancien, il a été retouché à la main.
+        let rev3 = |k: &str| match k {
+            "KN_RELAY_DOMAIN" => Some("relais.exemple.org".to_string()),
+            "KN_RELAY_COMPOSE" => Some("3".to_string()),
+            _ => None,
+        };
+        let warning = stale_compose(rev3).unwrap();
+        assert!(warning.contains("retouché à la main") && !warning.contains(COMPOSE_ONCE), "{warning}");
         let current = |k: &str| match k {
             "KN_RELAY_DOMAIN" => Some("relais.exemple.org".to_string()),
             "KN_RELAY_COMPOSE" => Some(COMPOSE_REVISION.to_string()),
