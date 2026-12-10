@@ -5,6 +5,15 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.12.4
+
+Pour ceux qui hébergent leur relais, une contribution d'e4glenight.
+
+- **SSO : des adresses hors de vos domaines.** Avec `SSO_DOMAINS`, le relais n'acceptait que les adresses de ces domaines : une personne inscrite chez votre fournisseur avec une adresse Gmail voyait « Cette adresse n'est pas acceptée par ce relais. ». Avec `SSO_STRICT=off` dans `.env`, toute adresse vérifiée par votre fournisseur est acceptée, et `SSO_DOMAINS` ne sert plus qu'à `SSO_ONLY`. À réserver à un fournisseur qui n'admet que des personnes invitées. Avec Entra ID, qui ne dit pas si une adresse est vérifiée, seules celles de vos domaines restent acceptées.
+- **Le compose suit.** La mise à jour de la nuit reprend le nouveau `docker-compose.yml` si vous ne l'avez pas modifié.
+
+Merci à e4glenight pour cette contribution.
+
 ## 0.12.3
 
 Encore des retours d'e4glenight, et un ordinateur qui se croyait loin de chez lui.

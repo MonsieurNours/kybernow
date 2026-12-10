@@ -4,6 +4,15 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.12.4
+
+For those who host their relay, a contribution from e4glenight.
+
+- **SSO: addresses outside your domains.** With `SSO_DOMAINS`, the relay only accepted addresses from those domains: someone registered with your provider under a Gmail address saw “This address isn't accepted by this relay.” With `SSO_STRICT=off` in `.env`, any address verified by your provider is accepted, and `SSO_DOMAINS` only serves `SSO_ONLY`. Keep it for a provider that only admits invited people. With Entra ID, which doesn't say whether an address is verified, only those from your domains are still accepted.
+- **The compose file follows.** The nightly update takes the new `docker-compose.yml` if you haven't changed it.
+
+Thanks to e4glenight for this contribution.
+
 ## 0.12.3
 
 More feedback from e4glenight, and a computer that thought it was away from home.
