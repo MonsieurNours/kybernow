@@ -482,8 +482,10 @@ impl Accounts {
         if provider.cfg.strict && !provider.accepts(&email) {
             return Err(SsoRefusal::Domain);
         }
-        // Entra ID : l'adresse de l'annuaire, seulement pour des domaines réglés.
-        let trusted = id.email_verified || (id.directory && !provider.cfg.domains.is_empty());
+        // Entra ID : l'adresse de l'annuaire, seulement dans les domaines réglés (même sans
+        // `strict` : l'administrateur d'un annuaire peut s'y donner n'importe quelle adresse).
+        let in_domains = !provider.cfg.domains.is_empty() && provider.accepts(&email);
+        let trusted = id.email_verified || (id.directory && in_domains);
         if !trusted {
             return Err(SsoRefusal::Unverified);
         }

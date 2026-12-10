@@ -139,19 +139,26 @@ fn depuis_une_app_pour_changer_de_compte() {
 #[test]
 fn entra_sans_domaines_refuse() {
     use crate::accounts::sso::{Identity, Provider};
-    for (domains, ok) in [(&[][..], false), (&["leslignes.fr"][..], true)] {
-        let (w, _) = world_sso(domains, false, true, serde_json::Value::Null);
-        let p = Provider::new(config(domains, false, true), String::new());
+    // Sans `strict` aussi : une adresse de l'annuaire hors des domaines réglés reste refusée.
+    let cases: [(&[&str], bool, &str, bool); 4] = [
+        (&[], true, "ana@leslignes.fr", false),
+        (&["leslignes.fr"], true, "ana@leslignes.fr", true),
+        (&["leslignes.fr"], false, "ana@leslignes.fr", true),
+        (&["leslignes.fr"], false, "ana@gmail.com", false),
+    ];
+    for (domains, strict, email, ok) in cases {
+        let (w, _) = world_sso(domains, false, strict, serde_json::Value::Null);
+        let p = Provider::new(config(domains, false, strict), String::new());
         let id = Identity {
             issuer: "https://login.microsoftonline.com/t/v2.0".into(),
             subject: "s".into(),
-            email: "ana@leslignes.fr".into(),
+            email: email.into(),
             email_verified: false,
             directory: true,
             name: String::new(),
             auth_time: None,
             token: String::new(),
         };
-        assert_eq!(w.acc.sso_account(&p, &id, "fr").is_ok(), ok, "domaines {domains:?}");
+        assert_eq!(w.acc.sso_account(&p, &id, "fr").is_ok(), ok, "domaines {domains:?}, strict {strict}, {email}");
     }
 }
