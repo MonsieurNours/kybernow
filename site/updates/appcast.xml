@@ -3,6 +3,24 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.12.4</title>
+            <pubDate>Thu, 10 Dec 2026 09:32:32 +0100</pubDate>
+            <sparkle:version>202612100903</sparkle:version>
+            <sparkle:shortVersionString>0.12.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+For those who host their relay, a contribution from e4glenight.
+
+- **SSO: addresses outside your domains.** With `SSO_DOMAINS`, the relay only accepted addresses from those domains: someone registered with your provider under a Gmail address saw “This address isn't accepted by this relay.” With `SSO_STRICT=off` in `.env`, any address verified by your provider is accepted, and `SSO_DOMAINS` only serves `SSO_ONLY`. Keep it for a provider that only admits invited people. With Entra ID, which doesn't say whether an address is verified, only those from your domains are still accepted.
+- **The compose file follows.** The nightly update takes the new `docker-compose.yml` if you haven't changed it.
+
+Thanks to e4glenight for this contribution.
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.12.4/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.12.4/KyberNow-Link-macOS.zip" length="62267083" type="application/octet-stream" sparkle:edSignature="tCrU0scI/sUqLt5wLhRJe3gQrxcE6KmiyQSnVwetRnFRZEYeJrbps+adJhsu/h97fjjuTlMXIyGvMWYVMEkxBg=="/>
+        </item>
+        <item>
             <title>0.12.3</title>
             <pubDate>Tue, 08 Dec 2026 13:26:16 +0100</pubDate>
             <sparkle:version>202612081255</sparkle:version>
