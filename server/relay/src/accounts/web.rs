@@ -567,6 +567,15 @@ impl Accounts {
                     }
                     return device_pages::after_sign_in(cx);
                 }
+                // Un seul fournisseur, en `only` : la connexion part directement chez lui,
+                // sans page intermédiaire (docs/relais-prive-et-sso.md, 2).
+                if let [p] = &self.sso.providers[..]
+                    && p.cfg.only
+                {
+                    let q = cx.q();
+                    let switching = if cx.req.query("changer") == Some("1") { "&changer=1" } else { "" };
+                    return cx.redirect(format!("/compte/sso/0{q}{switching}"));
+                }
                 let page = cx.sign_in_page("", None, self.mailer.is_some(), self.mailer.is_some());
                 cx.page(200, page)
             }

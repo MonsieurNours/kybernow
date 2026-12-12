@@ -563,7 +563,7 @@ pub fn sign_in(v: &View<'_>, email: &str, notice: Option<Notice>, can_sign_up: b
                     Lang::Fr => t(v.lang, &format!("Se connecter avec {}", esc(name)), ""),
                     Lang::En => format!("Sign in with {}", esc(name)),
                 };
-                format!("<p><a class=\"btn kn-primary\" href=\"{}\">{label}</a></p>\n", esc(href))
+                format!("<p class=\"acct-sso\"><a class=\"btn kn-primary\" href=\"{}\">{label}</a></p>\n", esc(href))
             })
             .collect();
         format!("{buttons}<p class=\"acct-or\">{}</p>\n", v.tr("ou", "or"))

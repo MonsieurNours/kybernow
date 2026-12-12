@@ -120,6 +120,25 @@ fn strict_off_accepte_tout_domaine_verifie() {
     assert!(html(&r).contains("pas cette adresse vérifiée"), "{:?}", r.html);
 }
 
+/// Un seul fournisseur en `only` : la page de connexion part directement chez
+/// lui (303), sans bouton à cliquer. Sans `only` : la page reste, avec le bouton.
+#[test]
+fn only_lance_le_sso_directement() {
+    let (w, _idp) = world_sso(&["leslignes.fr"], true, true, claims("s-lea", "lea@leslignes.fr"));
+    let mut b = w.browser();
+    let r = b.get("/compte/connexion?lang=fr");
+    assert_eq!(r.status, 303, "{:?}", r.html);
+    assert_eq!(location(&r), "/compte/sso/0?lang=fr", "{:?}", r.html);
+    let r = b.get("/compte/connexion?lang=fr&changer=1");
+    assert_eq!(location(&r), "/compte/sso/0?lang=fr&changer=1", "{:?}", r.html);
+    // Pas de session ouverte : la page du compte renvoie aussi vers le fournisseur.
+    let (w2, _idp) = world_sso(&["leslignes.fr"], false, true, claims("s-lea", "lea@leslignes.fr"));
+    let r2 = w2.browser().get("/compte/connexion?lang=fr");
+    assert_eq!(r2.status, 200);
+    assert!(html(&r2).contains("Se connecter avec Hôtel"), "{:?}", r2.html);
+    assert!(html(&r2).contains("acct-sso"), "bouton centré : {:?}", r2.html);
+}
+
 /// Depuis une app, et pour « Changer de compte » : le fournisseur choisit le compte, et la
 /// demande de l'app suit (docs/relais-prive-et-sso.md, 4).
 #[test]

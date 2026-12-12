@@ -45,7 +45,8 @@ issuer = "https://login.microsoftonline.com/<tenant>/v2.0"
 client_id = "…"
 client_secret_file = "/config/sso_secret"
 domains = ["leslignes.fr"]                   # accepted addresses; empty: all
-only = false                                 # true: no more password for these domains
+only = false                                 # true: no more password for these domains; a single
+                                             # provider with `only`: /compte/connexion goes straight to it
 strict = true                                # false: skips the domain check — any address verified
                                              # by the provider is accepted (SSO_STRICT=off)
 ```
