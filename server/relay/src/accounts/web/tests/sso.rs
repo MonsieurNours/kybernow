@@ -121,22 +121,36 @@ fn strict_off_accepte_tout_domaine_verifie() {
 }
 
 /// Un seul fournisseur en `only` : la page de connexion part directement chez
-/// lui (303), sans bouton à cliquer. Sans `only` : la page reste, avec le bouton.
+/// lui (303), sans bouton à cliquer ; `?motdepasse=1` garde la page entière, et les
+/// pages d'erreur du SSO y mènent. Sans `only`, ou sans domaines (`only` n'y
+/// interdit aucun mot de passe) : la page reste, avec le bouton.
 #[test]
 fn only_lance_le_sso_directement() {
-    let (w, _idp) = world_sso(&["leslignes.fr"], true, true, claims("s-lea", "lea@leslignes.fr"));
+    let (w, idp) = world_sso(&["leslignes.fr"], true, true, claims("s-lea", "lea@leslignes.fr"));
     let mut b = w.browser();
     let r = b.get("/compte/connexion?lang=fr");
     assert_eq!(r.status, 303, "{:?}", r.html);
     assert_eq!(location(&r), "/compte/sso/0?lang=fr", "{:?}", r.html);
     let r = b.get("/compte/connexion?lang=fr&changer=1");
     assert_eq!(location(&r), "/compte/sso/0?lang=fr&changer=1", "{:?}", r.html);
-    // Pas de session ouverte : la page du compte renvoie aussi vers le fournisseur.
-    let (w2, _idp) = world_sso(&["leslignes.fr"], false, true, claims("s-lea", "lea@leslignes.fr"));
-    let r2 = w2.browser().get("/compte/connexion?lang=fr");
-    assert_eq!(r2.status, 200);
-    assert!(html(&r2).contains("Se connecter avec Hôtel"), "{:?}", r2.html);
-    assert!(html(&r2).contains("acct-sso"), "bouton centré : {:?}", r2.html);
+    // Depuis une app : sa demande est retenue, puis le fournisseur.
+    let r = b.get("/compte/connexion?lang=fr&appareil=salon-tv");
+    assert_eq!(location(&r), "/compte/sso/0?lang=fr&appareil=salon-tv", "{:?}", r.html);
+    // La page entière, pour un compte hors des domaines (mot de passe, passkey).
+    let page = html(&b.get("/compte/connexion?lang=fr&motdepasse=1")).to_string();
+    assert!(page.contains("Se connecter avec Hôtel") && page.contains("name=\"password\""), "{page}");
+    // Une erreur chez le fournisseur : le retour mène à la page entière, pas tout droit chez lui.
+    let url = depart(&mut b, &idp, "/compte/sso/0?lang=fr");
+    let r = b.get(&format!("/compte/sso/retour?state={}&error=access_denied", param(&url, "state")));
+    assert!(html(&r).contains("/compte/connexion?lang=fr&amp;motdepasse=1"), "{:?}", r.html);
+    // Sans `only`, ou `only` sans domaines : la page, avec le bouton centré.
+    for (domains, only) in [(&["leslignes.fr"][..], false), (&[][..], true)] {
+        let (w2, _idp) = world_sso(domains, only, true, claims("s-lea", "lea@leslignes.fr"));
+        let r2 = w2.browser().get("/compte/connexion?lang=fr");
+        assert_eq!(r2.status, 200, "{domains:?} {only}");
+        assert!(html(&r2).contains("Se connecter avec Hôtel"), "{:?}", r2.html);
+        assert!(html(&r2).contains("class=\"acct-sso\""), "bouton centré : {:?}", r2.html);
+    }
 }
 
 /// Depuis une app, et pour « Changer de compte » : le fournisseur choisit le compte, et la

@@ -47,6 +47,7 @@ client_secret_file = "/config/sso_secret"
 domains = ["leslignes.fr"]                   # adresses acceptées ; vide : toutes
 only = false                                 # vrai : plus de mot de passe pour ces domaines ; un seul
                                              # fournisseur en `only` : /compte/connexion part directement chez lui
+                                             # (?motdepasse=1 : la page entière, pour les comptes hors domaines)
 strict = true                                # faux : saute la vérification des domaines — toute adresse
                                              # vérifiée par le fournisseur est acceptée (SSO_STRICT=off)
 ```

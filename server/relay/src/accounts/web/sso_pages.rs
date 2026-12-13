@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use super::super::pages::Notice;
 use super::super::sso::{Ask, FLOW_SECS, Provider};
 use super::super::{SsoRefusal, b64, random};
-use super::{Cx, Reply, account_page, clear_cookie, device_pages, pages, set_cookie, to_sign_in};
+use super::{Cx, PASSWORD_PAGE, Reply, account_page, clear_cookie, device_pages, pages, set_cookie, to_sign_in};
 
 /// L'échange en cours, signé.
 pub const SSO_COOKIE: &str = "__Host-kn_sso";
@@ -279,8 +279,10 @@ fn refused(cx: Cx<'_>, provider: Option<&str>, text: &str) -> Reply {
         None => cx.tr("Connexion", "Sign in"),
     };
     let back = cx.tr("Revenir à la connexion", "Back to sign-in");
+    // La page entière : sans elle, un relais en `only` renverrait tout droit chez le fournisseur.
     let q = cx.q();
-    let page = pages::message(&cx.view(), "/compte/connexion", &title, text, (&format!("/compte/connexion{q}"), &back));
+    let href = format!("/compte/connexion{q}&{PASSWORD_PAGE}=1");
+    let page = pages::message(&cx.view(), "/compte/connexion", &title, text, (&href, &back));
     cx.page(400, page)
 }
 

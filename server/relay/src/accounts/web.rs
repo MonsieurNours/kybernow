@@ -567,10 +567,14 @@ impl Accounts {
                     }
                     return device_pages::after_sign_in(cx);
                 }
-                // Un seul fournisseur, en `only` : la connexion part directement chez lui,
-                // sans page intermédiaire (docs/relais-prive-et-sso.md, 2).
+                // Un seul fournisseur, en `only` (avec ses domaines : sans eux, `only` n'interdit
+                // aucun mot de passe) : la connexion part directement chez lui. `?motdepasse=1`
+                // garde la page entière, pour les comptes hors de ces domaines, et c'est là que
+                // mènent les pages d'erreur du SSO (docs/relais-prive-et-sso.md, 2).
                 if let [p] = &self.sso.providers[..]
                     && p.cfg.only
+                    && !p.cfg.domains.is_empty()
+                    && cx.req.query(PASSWORD_PAGE) != Some("1")
                 {
                     let q = cx.q();
                     let switching = if cx.req.query("changer") == Some("1") { "&changer=1" } else { "" };
@@ -664,6 +668,10 @@ impl Accounts {
         }
     }
 }
+
+/// `/compte/connexion?motdepasse=1` : la page entière (mot de passe, passkey), même quand la
+/// connexion part directement chez l'unique fournisseur en `only`.
+pub(super) const PASSWORD_PAGE: &str = "motdepasse";
 
 fn to_sign_in(cx: Cx<'_>) -> Reply {
     let q = cx.q();

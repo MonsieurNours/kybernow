@@ -47,6 +47,7 @@ client_secret_file = "/config/sso_secret"
 domains = ["leslignes.fr"]                   # accepted addresses; empty: all
 only = false                                 # true: no more password for these domains; a single
                                              # provider with `only`: /compte/connexion goes straight to it
+                                             # (?motdepasse=1: the full page, for accounts outside the domains)
 strict = true                                # false: skips the domain check — any address verified
                                              # by the provider is accepted (SSO_STRICT=off)
 ```
