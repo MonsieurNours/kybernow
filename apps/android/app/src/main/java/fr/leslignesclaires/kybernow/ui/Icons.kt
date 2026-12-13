@@ -28,7 +28,9 @@ object KnIcons {
         return b.build()
     }
 
-    val settings = icon("settings", "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z", "M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1")
+    // Réglages : une roue crantée à six dents (« gear-six » de Phosphor) et son moyeu ; un rond
+    // et huit rayons se lisaient comme un soleil (retour du 03/12/2026, comme les autres apps Link).
+    val settings = icon("settings", "M9.78 4.73L10.09 2.18L13.91 2.18L14.22 4.73Q15.90 5.25 17.18 6.44L19.55 5.44L21.46 8.74L19.41 10.29Q19.80 12.00 19.41 13.71L21.46 15.26L19.55 18.56L17.18 17.56Q15.90 18.75 14.22 19.27L13.91 21.82L10.09 21.82L9.78 19.27Q8.10 18.75 6.82 17.56L4.45 18.56L2.54 15.26L4.59 13.71Q4.20 12.00 4.59 10.29L2.54 8.74L4.45 5.44L6.82 6.44Q8.10 5.25 9.78 4.73ZM12 8.8a3.2 3.2 0 1 1 0 6.4a3.2 3.2 0 0 1 0-6.4z")
     val gamepad = icon("gamepad", "M6 9h12a3 3 0 0 1 3 3l-1 5a2 2 0 0 1-3.5.8L14.5 15h-5l-2 2.8A2 2 0 0 1 4 17l-1-5a3 3 0 0 1 3-3z", "M8 11v3M6.5 12.5h3", "M15.5 12h.01M17.5 13.5h.01")
     val plus = icon("plus", "M12 5v14M5 12h14")
     val back = icon("back", "M15 5l-7 7 7 7")
