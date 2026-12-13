@@ -15,10 +15,10 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::digest;
 use serde_json::{Value, json};
 
-use super::super::pages::Notice;
+use super::super::pages::{Notice, PASSWORD_PAGE};
 use super::super::sso::{Ask, FLOW_SECS, Provider};
 use super::super::{SsoRefusal, b64, random};
-use super::{Cx, PASSWORD_PAGE, Reply, account_page, clear_cookie, device_pages, pages, set_cookie, to_sign_in};
+use super::{Cx, Reply, account_page, clear_cookie, device_pages, pages, set_cookie, to_sign_in};
 
 /// L'échange en cours, signé.
 pub const SSO_COOKIE: &str = "__Host-kn_sso";

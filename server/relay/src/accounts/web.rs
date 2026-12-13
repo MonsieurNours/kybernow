@@ -15,7 +15,7 @@
 use std::net::IpAddr;
 
 use super::mail::{self, Message};
-use super::pages::{self, AccountView, Forgot, Notice, SessionView, SignUp, View};
+use super::pages::{self, AccountView, Forgot, Notice, PASSWORD_PAGE, SessionView, SignUp, View};
 use super::store::{Account, CodeCheck, Session};
 use super::{Accounts, Limited, b64, new_code, new_token, normalize_email, password, token_hash, totp, unb64};
 use crate::pages::{Lang, t};
@@ -668,10 +668,6 @@ impl Accounts {
         }
     }
 }
-
-/// `/compte/connexion?motdepasse=1` : la page entière (mot de passe, passkey), même quand la
-/// connexion part directement chez l'unique fournisseur en `only`.
-pub(super) const PASSWORD_PAGE: &str = "motdepasse";
 
 fn to_sign_in(cx: Cx<'_>) -> Reply {
     let q = cx.q();

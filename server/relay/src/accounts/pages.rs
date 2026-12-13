@@ -89,6 +89,10 @@ pub fn pct(s: &str) -> String {
     out
 }
 
+/// `/compte/connexion?motdepasse=1` : la page entière (mot de passe, passkey), même quand la
+/// connexion part directement chez l'unique fournisseur en `only` (docs/relais-prive-et-sso.md, 2).
+pub const PASSWORD_PAGE: &str = "motdepasse";
+
 /// Ce que toutes les pages des comptes savent de la requête.
 #[derive(Debug, Clone, Copy)]
 pub struct View<'a> {
@@ -489,6 +493,8 @@ fn page_with(v: &View<'_>, title: &str, here: &str, wide: &str, card: &str) -> S
 /// La même, avec des balises de plus dans `<head>`.
 fn page_with_head(v: &View<'_>, title: &str, here: &str, wide: &str, card: &str, head_extra: &str) -> String {
     let lang = v.lang;
+    // `here` peut porter sa propre requête (`/compte/connexion?motdepasse=1`), après la langue.
+    let (here, here_q) = here.split_once('?').map_or((here, String::new()), |(p, q)| (p, format!("&{q}")));
     let (other, other_name) = match lang {
         Lang::Fr => (Lang::En, "English"),
         Lang::En => (Lang::Fr, "Français"),
@@ -499,9 +505,10 @@ fn page_with_head(v: &View<'_>, title: &str, here: &str, wide: &str, card: &str,
 <div class="acct-card">
 {card}
 </div>
-<nav class="solo-links"><a href="{here}{q_other}" hreflang="{other_code}" lang="{other_code}">{other_name}</a><a href="/conditions{q_lang}">{terms}</a><a href="/confidentialite{q_lang}">{privacy}</a></nav>
+<nav class="solo-links"><a href="{here}{q_other}{here_q}" hreflang="{other_code}" lang="{other_code}">{other_name}</a><a href="/conditions{q_lang}">{terms}</a><a href="/confidentialite{q_lang}">{privacy}</a></nav>
 </main>"##,
         here = esc(here),
+        here_q = esc(&here_q),
         logo = assets::url("kybernow-share-dark.svg"),
         q = v.q(),
         q_other = v.q_lang(other),
@@ -596,7 +603,10 @@ pub fn sign_in(v: &View<'_>, email: &str, notice: Option<Notice>, can_sign_up: b
         notice = notice_html(v.lang, notice),
         form = v.form("/compte/connexion", "", &inner),
     );
-    page(v, &title, "/compte/connexion", false, &card)
+    // Avec le SSO, le lien de l'autre langue garde la page entière (sinon, en `only`, il
+    // repartirait chez le fournisseur).
+    let here = if sso.is_empty() { "/compte/connexion".to_string() } else { format!("/compte/connexion?{PASSWORD_PAGE}=1") };
+    page(v, &title, &here, false, &card)
 }
 
 /// Pourquoi l'inscription n'est pas ouverte ici.

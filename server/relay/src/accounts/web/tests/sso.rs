@@ -139,6 +139,8 @@ fn only_lance_le_sso_directement() {
     // La page entière, pour un compte hors des domaines (mot de passe, passkey).
     let page = html(&b.get("/compte/connexion?lang=fr&motdepasse=1")).to_string();
     assert!(page.contains("Se connecter avec Hôtel") && page.contains("name=\"password\""), "{page}");
+    // Changer de langue la garde.
+    assert!(page.contains(r#"href="/compte/connexion?lang=en&amp;motdepasse=1" hreflang="en""#), "{page}");
     // Une erreur chez le fournisseur : le retour mène à la page entière, pas tout droit chez lui.
     let url = depart(&mut b, &idp, "/compte/sso/0?lang=fr");
     let r = b.get(&format!("/compte/sso/retour?state={}&error=access_denied", param(&url, "state")));
