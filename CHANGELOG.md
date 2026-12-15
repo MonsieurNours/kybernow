@@ -5,6 +5,16 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.12.5
+
+Une image qui ne venait pas, et deux contributions d'e4glenight.
+
+- **Windows : la vidéo démarre même si l'écran du PC s'était éteint.** Après un moment sans usage, Windows éteint l'affichage. Une session ouverte ensuite pouvait rester noire, avec « son encodeur ne répond pas », sauf depuis un appareil à écran HDR. La Station rallume maintenant l'écran au début de chaque session, et la capture le réveille elle-même si l'image tarde.
+- **Relais : connexion directe par le SSO.** Avec `SSO_ONLY=on` et des domaines dans `SSO_DOMAINS`, la page de connexion vous envoie tout de suite chez votre fournisseur. Les comptes hors de vos domaines (propriétaire, invités) retrouvent la page entière en ajoutant `?motdepasse=1` à l'adresse, et les pages d'erreur du SSO y mènent. Le bouton SSO est centré.
+- **Android : une vraie roue crantée.** L'icône des réglages a maintenant ses dents, comme dans les autres apps.
+
+Merci à e4glenight pour ces contributions.
+
 ## 0.12.4
 
 Pour ceux qui hébergent leur relais, une contribution d'e4glenight.

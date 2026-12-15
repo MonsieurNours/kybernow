@@ -4,6 +4,16 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.12.5
+
+A picture that didn't come, and two contributions from e4glenight.
+
+- **Windows: the video starts even if the PC's display had turned off.** After a while without use, Windows turns the display off. A session opened afterwards could stay black, with “its encoder is not responding”, except from a device with an HDR screen. The Station now turns the display back on at the start of every session, and the capture wakes it itself if the picture is late.
+- **Relay: straight to SSO sign-in.** With `SSO_ONLY=on` and domains in `SSO_DOMAINS`, the sign-in page takes you straight to your provider. Accounts outside your domains (owner, guests) get the full page back by adding `?motdepasse=1` to the address, and the SSO error pages lead there. The SSO button is centered.
+- **Android: a real gear.** The settings icon now has its teeth, like in the other apps.
+
+Thanks to e4glenight for these contributions.
+
 ## 0.12.4
 
 For those who host their relay, a contribution from e4glenight.
