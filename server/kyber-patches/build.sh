@@ -171,6 +171,9 @@
 #         250 ms par GetCursorInfo, forme WGC illisible relue après 250 ms
 #   0085-kynet-plafond-donnees : un paquet de données (flux montant) annonce
 #         16 Mio au plus, refusé avant toute allocation
+#   0087-txproto-reveil-ecran : sans première image 500 ms après le début
+#         de la duplication (écran éteint par Windows), mouvement de souris
+#         nul pour rallumer les écrans, toutes les 2 s, 5 fois au plus
 #
 # Prérequis (Homebrew) : mingw-w64 meson ninja nasm cmake bison lua@5.4
 # binaryen, wasm-bindgen-cli (cargo install), rustup target

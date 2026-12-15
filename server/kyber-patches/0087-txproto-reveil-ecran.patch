@@ -1,0 +1,87 @@
+--- a/subprojects/txproto/src/iosys_dxgi.c
++++ b/subprojects/txproto/src/iosys_dxgi.c
+@@ -143,6 +143,11 @@
+ 
+     int got_first_frame;
+     int dropped_frames;
++
++    /* KyberNow (0087): when the duplication started, and how many times the
++     * display was woken since, while no image came. */
++    int64_t kn_dup_at;
++    int kn_wakes;
+ 
+     /* KyberNow (0018): Windows Graphics Capture ring of this output, if any. */
+     struct KnWgc *wgc;
+@@ -903,6 +908,8 @@
+         kn_hdr_log(priv, &priv->kn_info, desc.ModeDesc.Format);
+ 
+     priv->got_first_frame = 0;
++    priv->kn_dup_at = av_gettime_relative(); /* KyberNow (0087) */
++    priv->kn_wakes = 0;
+ 
+     return 0;
+ 
+@@ -1903,6 +1910,45 @@
+         sp_log(entry, SP_LOG_WARN, "WGC: back to desktop duplication (%d images copied; agent looked for "
+                "again in %d s)\n", copied, (int)(retry->interval / 1000000));
+     return 1;
++}
++
++/* KyberNow (0087): Windows gives no image at all while the display is off
++ * (screen turned off after a while without use): DWM composes nothing, and
++ * AcquireNextFrame() times out until the display wakes. ES_DISPLAY_REQUIRED
++ * (set by the capture thread) only keeps a display on, it does not wake one.
++ * Without a first image 500 ms after the duplication started, then every
++ * 2 s, 5 times at most, a mouse move of zero is sent (the pointer does not
++ * move): it is user input for Windows, which turns the displays back on.
++ * The capture thread is on the input desktop (start_capture), so this also
++ * works at the lock screen. */
++#define KN_WAKE_FIRST_US 500000
++#define KN_WAKE_EVERY_US 2000000
++#define KN_WAKE_MAX      5
++
++static void kn_wake_display(IOSysEntry *entry, DxgiCapture *priv, int64_t now)
++{
++    const int64_t waited = now - priv->kn_dup_at;
++    INPUT input;
++    UINT sent;
++
++    if (priv->got_first_frame || priv->kn_wakes >= KN_WAKE_MAX ||
++        waited < KN_WAKE_FIRST_US + (int64_t)priv->kn_wakes * KN_WAKE_EVERY_US)
++        return;
++
++    memset(&input, 0, sizeof(input));
++    input.type = INPUT_MOUSE;
++    input.mi.dwFlags = MOUSEEVENTF_MOVE; /* dx = dy = 0 */
++    sent = SendInput(1, &input, sizeof(input));
++    priv->kn_wakes++;
++
++    if (sent == 1)
++        sp_log(entry, SP_LOG_WARN, "No image from Windows %d ms after the duplication started "
++               "(display off?): display woken (zero mouse move, %d of %d)\n",
++               (int)(waited / 1000), priv->kn_wakes, KN_WAKE_MAX);
++    else
++        sp_log(entry, SP_LOG_WARN, "No image from Windows %d ms after the duplication started "
++               "(display off?): SendInput() failed: 0x%lX\n",
++               (int)(waited / 1000), GetLastError());
+ }
+ 
+ static void *dxgi_capture_thread(void *s)
+@@ -2022,6 +2068,7 @@
+             /* KyberNow (0020): no newer image: the held one goes at the end
+              * of its window. */
+             const int64_t now = av_gettime_relative();
++            kn_wake_display(entry, priv, now); /* KyberNow (0087) */
+             if (kn_held && kn_hold_us(kn_held_at, now, kn_due, kn_interval) <= 0) {
+                 kn_due = kn_next_due(kn_due, now, kn_interval);
+                 err = kn_send_frame(entry, priv, ctx, &kn_held);
+@@ -2043,6 +2090,9 @@
+         if (!priv->got_first_frame) {
+             sp_log(entry, SP_LOG_INFO, "First frame acquired (desktop duplication, %dx%d at (%d,%d))\n",
+                    entry->width, entry->height, entry->x, entry->y);
++            if (priv->kn_wakes) /* KyberNow (0087) */
++                sp_log(entry, SP_LOG_INFO, "First frame %d ms after the duplication started, display woken %d time(s)\n",
++                       (int)((av_gettime_relative() - priv->kn_dup_at) / 1000), priv->kn_wakes);
+             priv->got_first_frame = 1;
+         }
+ 

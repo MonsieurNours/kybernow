@@ -113,6 +113,10 @@ const NOT_GAMES: &[&str] = &[
 
 /// Agent : boucle de veille, dans la session de l'utilisateur.
 pub fn run_agent(dir: &Path) -> anyhow::Result<()> {
+    // Début de session : écrans rallumés, puis gardés allumés jusqu'à la fin
+    // de l'agent (Windows rend la main à sa sortie).
+    #[cfg(windows)]
+    wake_display();
     let run = dir.join("run");
     let state = dir.join("state.json");
     let tmp = dir.join("state.tmp");
@@ -138,6 +142,51 @@ pub fn run_agent(dir: &Path) -> anyhow::Result<()> {
             last = Some(value);
         }
         std::thread::sleep(Duration::from_millis(400));
+    }
+}
+
+/// Écrans rallumés au début d'une session, et gardés allumés tant que
+/// l'agent tourne. Windows éteint les écrans après un moment sans usage ; un
+/// écran virtuel créé alors naît éteint : Windows n'y dessine rien et la
+/// capture de Kyber n'a aucune image, si bien que l'app finit par dire que
+/// l'encodeur ne répond pas (une session HDR y échappait, la bascule en HDR
+/// faisant tout redessiner). `ES_DISPLAY_REQUIRED` garde un écran allumé mais
+/// n'en rallume pas un éteint : pour cela, un mouvement de souris nul (le
+/// pointeur ne bouge pas), que Windows prend pour une saisie. Envoyé depuis
+/// le bureau actif, écran de verrouillage compris (l'agent est SYSTEM), par un
+/// fil à part : `SetThreadDesktop` refuse un fil qui a déjà des fenêtres.
+/// La capture fait de même si l'image tarde (correctif Kyber 0087).
+#[cfg(windows)]
+fn wake_display() {
+    use windows_sys::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
+    use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, SetThreadDesktop};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput};
+
+    // Pour le fil de la boucle, celui qui dure toute la session.
+    unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED) };
+    let woken = std::thread::spawn(|| unsafe {
+        // GENERIC_ALL (0x1000_0000), comme la capture de Kyber.
+        let desktop = OpenInputDesktop(0, 0, 0x1000_0000);
+        if !desktop.is_null() && SetThreadDesktop(desktop) == 0 {
+            tracing::debug!("réveil des écrans : bureau actif refusé ({})", std::io::Error::last_os_error());
+        }
+        let input = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: MOUSEEVENTF_MOVE, time: 0, dwExtraInfo: 0 },
+            },
+        };
+        let sent = SendInput(1, &input, size_of::<INPUT>() as i32);
+        let error = (sent != 1).then(std::io::Error::last_os_error);
+        if !desktop.is_null() {
+            CloseDesktop(desktop);
+        }
+        error
+    });
+    match woken.join() {
+        Ok(None) => tracing::info!("début de session : écrans rallumés et gardés allumés"),
+        Ok(Some(e)) => tracing::warn!("début de session : écrans gardés allumés, réveil refusé ({e})"),
+        Err(_) => tracing::warn!("début de session : réveil des écrans en échec"),
     }
 }
 
