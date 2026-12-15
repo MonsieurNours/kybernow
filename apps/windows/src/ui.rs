@@ -2580,6 +2580,7 @@ impl HostEvents for UiEvents {
     }
 
     fn menu_button(&self, hwnd: isize, button: crate::floating::Rect, image: crate::floating::Rect) {
+        log::info!("[{}] menu_button reçu (fenêtre {hwnd})", self.id);
         let app = self.app.clone();
         let id = self.id.clone();
         // Sur le fil de Tauri, comme `top_edge`.
@@ -4364,6 +4365,7 @@ fn show_bar_placed(
             r.lend.locked().clone(),
         )
     }) else {
+        log::warn!("barre : session {id} introuvable, rien montré");
         return;
     };
     // KyberNow Share : l'invité (rôle, hôte) ou, pour une session d'hôte, « Partager ».
@@ -4400,7 +4402,10 @@ fn show_bar_placed(
         let _ = GetMonitorInfoW(m, &mut mi);
     }
     let r = mi.rcMonitor;
-    let Some(bar) = app.get_webview_window("bar") else { return };
+    let Some(bar) = app.get_webview_window("bar") else {
+        log::warn!("barre : fenêtre « bar » introuvable, rien montré (session {id})");
+        return;
+    };
     // Session réduite ou sans fenêtre : le haut de l'écran.
     let (center, top, scale, client) = window::bar_anchor(hwnd).unwrap_or((
         (r.left + r.right) / 2,
@@ -4449,7 +4454,18 @@ fn show_bar_placed(
     if notice.is_some() {
         share::show_without_focus(&bar);
     } else {
-        let _ = bar.show();
+        let shown = bar.show();
+        // Reposée après le show : une taille/position posée sur une fenêtre
+        // cachée peut être perdue à l'affichage.
+        place_bar(&bar);
+        let _ = bar.set_always_on_top(true);
+        log::info!(
+            "barre : montrée pour {id} (en colonne : {}) : show={shown:?}, visible={:?}, position={:?}, taille={:?}",
+            at.is_some(),
+            bar.is_visible(),
+            bar.outer_position(),
+            bar.outer_size()
+        );
     }
     // La capsule d'un avis seule ne prend pas le clavier : le mode immersif continue.
     window::set_bar_shown(Some(session), notice.is_none());
@@ -4601,6 +4617,7 @@ fn bar_width(app: AppHandle, width: f64) {
 /// session de plus ouverte depuis la barre : sa fenêtre de connexion le garde).
 #[tauri::command(async)]
 fn bar_hide(app: AppHandle, id: Option<String>, focus: Option<bool>) {
+    log::info!("barre : bar_hide (id={id:?}, focus={focus:?})");
     if let Some(bar) = app.get_webview_window("bar") {
         let _ = bar.hide();
     }
