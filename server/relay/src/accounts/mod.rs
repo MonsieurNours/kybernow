@@ -366,6 +366,9 @@ pub struct Accounts {
     pub devices: devices::Devices,
     /// Les fournisseurs d'identité (SSO), aucun par défaut.
     pub sso: sso::Sso,
+    /// « Appareils approuvés » du relais (`[access] approval`, `RELAY_APPROVAL`) : la page de
+    /// consentement de l'appareil n'est alors qu'une confirmation, passée d'office sinon.
+    pub approval_required: bool,
 }
 
 /// Pourquoi une identité d'un fournisseur n'ouvre pas de compte.
@@ -427,6 +430,7 @@ impl Accounts {
             stations: stations::Stations::new(stations::SigningKeys::ephemeral()),
             devices: devices::Devices::default(),
             sso: sso::Sso::none(),
+            approval_required: false,
         }
     }
 

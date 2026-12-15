@@ -6,7 +6,7 @@
 
 use super::super::devices::{Origin, RETURN_URI, dashed};
 use super::super::pages::{self, DeviceView, Notice, pct};
-use super::super::store::Store;
+use super::super::store::{Account, Store};
 use super::{Cx, Reply, account_page, appareil, b64, clear_cookie, set_cookie, unb64};
 
 /// Où aller après la connexion (une page du rattachement ou d'un appareil), signé.
@@ -139,6 +139,14 @@ pub(super) fn consent(cx: Cx<'_>, post: bool) -> Reply {
     let Some((session, account)) = cx.full_session() else {
         return sign_in_first(cx);
     };
+    // Sans « appareils approuvés » (`[access] approval`, RELAY_APPROVAL != on), la page de consentement
+    // n'est qu'une confirmation : qui sait se connecter au compte peut inscrire l'appareil. Le code
+    // de retour part d'office (docs/relais-prive-et-sso.md, 3).
+    if !post && !acc.approval_required {
+        let state = etat(cx.req.query("etat").unwrap_or("")).to_string();
+        let defi = challenge(cx.req.query("code_challenge"), cx.req.query("code_challenge_method"));
+        return deliver(cx, &account, session.id, session.sso.is_some(), &device, &state, defi, true);
+    }
     if !post {
         let state = etat(cx.req.query("etat").unwrap_or("")).to_string();
         let defi = challenge(cx.req.query("code_challenge"), cx.req.query("code_challenge_method")).unwrap_or("");
@@ -147,7 +155,6 @@ pub(super) fn consent(cx: Cx<'_>, post: bool) -> Reply {
         return cx.page(200, page);
     }
     let state = etat(cx.req.form("etat")).to_string();
-    let suffix = if state.is_empty() { String::new() } else { format!("&etat={state}") };
     if cx.req.form("action") == "autre" {
         // « Utiliser un autre compte » : la session de ce navigateur se ferme, et la même demande
         // de l'app repart de la connexion (son `etat` et son défi PKCE gardés).
@@ -159,29 +166,41 @@ pub(super) fn consent(cx: Cx<'_>, post: bool) -> Reply {
         let mut cx = cx;
         cx.cookies.push(super::clear_cookie(super::SESSION_COOKIE));
         cx.mark_relogin();
-        let mut path = format!("/compte/connexion{}&retour={}{suffix}", cx.q(), pct(RETURN_URI));
+        let mut path = format!("/compte/connexion{}&retour={}", cx.q(), pct(RETURN_URI));
+        if !state.is_empty() {
+            path.push_str(&format!("&etat={state}"));
+        }
         if let Some(c) = challenge(Some(cx.req.form("code_challenge")), None) {
             path.push_str(&format!("&code_challenge={c}&code_challenge_method=S256"));
         }
         return cx.redirect(path);
     }
     if cx.req.form("action") != "connecter" {
+        let suffix = if state.is_empty() { String::new() } else { format!("&etat={state}") };
         cx.audit(Some(account.id), "appareil_annule");
         let page = pages::device_return(&cx.view(), &format!("{RETURN_URI}?erreur=annule{suffix}"), false);
         return cx.page(200, page);
     }
     let defi = challenge(Some(cx.req.form("code_challenge")), None);
+    deliver(cx, &account, session.id, session.sso.is_some(), &device, &state, defi, false)
+}
+
+/// Délivre le code de retour à l'app, et rend la page qui y mène (auto-submit vers `kybernow://compte`).
+/// `auto` : passé d'office, sans la page de consentement (pas d'« appareils approuvés »).
+fn deliver(cx: Cx<'_>, account: &Account, web_session: i64, sso: bool, device: &str, state: &str, defi: Option<&str>, auto: bool) -> Reply {
+    let acc = cx.acc;
+    let suffix = if state.is_empty() { String::new() } else { format!("&etat={state}") };
     // La session web qui approuve : fermée quand l'app se déconnectera ; ouverte par le SSO, la
     // session de l'appareil vaut double authentification (docs/relais-prive-et-sso.md, 6).
-    let origin = Origin { web_session: Some(session.id), sso: session.sso.is_some() };
-    let code = match acc.return_code(&account, &device, defi, origin) {
+    let origin = Origin { web_session: Some(web_session), sso };
+    let code = match acc.return_code(account, device, defi, origin) {
         Ok(code) => code,
         Err(e) => {
             tracing::warn!("code de retour : {e:#}");
             return cx.failed();
         }
     };
-    cx.audit(Some(account.id), "appareil_autorise");
+    cx.audit(Some(account.id), if auto { "appareil_autorise_auto" } else { "appareil_autorise" });
     // Une page plutôt qu'une redirection : `form-action 'self'` ne laisse pas un formulaire mener ailleurs.
     let page = pages::device_return(&cx.view(), &format!("{RETURN_URI}?code={code}{suffix}"), true);
     cx.page(200, page)

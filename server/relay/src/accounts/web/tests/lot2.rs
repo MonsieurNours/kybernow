@@ -289,6 +289,33 @@ fn connecter_une_app_par_la_fenetre_du_systeme() {
     assert_eq!(api(&w, false, "/v1/computers", Some(&token), Value::Null).status, 401);
 }
 
+/// Sans « appareils approuvés » (`RELAY_APPROVAL != on`), la page de consentement est passée
+/// d'office : après la connexion, le code de retour part tout de suite vers l'app.
+#[test]
+fn connecter_une_app_sans_consentement_quand_approval_coupé() {
+    let w = world_approval(true, false);
+    w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+    let mut b = w.browser();
+    b.get("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow://compte&etat=abc123");
+    let r = b.post(
+        "/compte/connexion?lang=fr&appareil=Mac",
+        &[("email", "ana@exemple.org"), ("password", PASSWORD)],
+    );
+    // Plus de page « Connecter … ? » : la redirection mène à la page de retour, avec le code.
+    let next = location(&r).to_string();
+    assert_eq!(next, "/compte/connecter-appareil?lang=fr&appareil=Mac&etat=abc123");
+    let got = b.get(&next);
+    let page = html(&got);
+    assert!(!page.contains("Connecter KyberNow Link sur"), "{page}");
+    assert!(page.contains("<meta http-equiv=\"refresh\" content=\"0;url=kybernow://compte?code="), "{page}");
+    let code = between(page, "kybernow://compte?code=", "&amp;etat=abc123").to_string();
+    let t = api(&w, true, "/v1/devices/token", None, json!({ "code": code }));
+    assert_eq!(t.status, 200, "{t:?}");
+    let db = w.acc.db();
+    let account = db.account_by_email("ana@exemple.org").unwrap().unwrap();
+    assert!(db.devices_of(account.id).unwrap().iter().any(|d| d.name == "Mac"));
+}
+
 #[test]
 fn connecter_un_televiseur_par_un_code() {
     let w = world(true);

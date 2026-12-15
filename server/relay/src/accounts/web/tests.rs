@@ -22,12 +22,17 @@ struct World {
 }
 
 fn world(smtp: bool) -> World {
+    world_approval(smtp, true)
+}
+/// `approval` : « appareils approuvés » du relais (`[access] approval`).
+fn world_approval(smtp: bool, approval: bool) -> World {
     let clock = Arc::new(AtomicI64::new(T0));
     let c = clock.clone();
     let clock_fn: Clock = Arc::new(move || c.load(Ordering::Relaxed));
     let outbox = Arc::new(Outbox::default());
     let mailer: Option<Arc<dyn crate::accounts::mail::Mailer>> = if smtp { Some(outbox.clone()) } else { None };
-    let acc = Accounts::with(Store::memory(T0).unwrap(), Keys::new(&[9u8; 32]), mailer, "https://share.test".into(), Hasher::fast(), clock_fn);
+    let mut acc = Accounts::with(Store::memory(T0).unwrap(), Keys::new(&[9u8; 32]), mailer, "https://share.test".into(), Hasher::fast(), clock_fn);
+    acc.approval_required = approval;
     World { acc: Arc::new(acc), outbox, clock }
 }
 

@@ -88,7 +88,7 @@ pub async fn start(cfg: Config) -> Result<Relay> {
     let addr = tcp.local_addr()?;
     let link_port = cfg.link_port(addr.port());
     let accounts = if cfg.accounts.enabled {
-        let accounts = Accounts::open(&cfg.accounts, cfg.public_url(link_port)).map_err(|e| {
+        let mut accounts = Accounts::open(&cfg.accounts, cfg.public_url(link_port)).map_err(|e| {
             // Le cas le plus courant d'une installation : `data/` créé par Docker, à root.
             let denied = e
                 .chain()
@@ -99,6 +99,7 @@ pub async fn start(cfg: Config) -> Result<Relay> {
                 e.context("comptes")
             }
         })?;
+        accounts.approval_required = cfg.access.approval;
         tracing::info!(base = %cfg.accounts.database.display(), smtp = cfg.accounts.smtp.is_some(), "comptes KyberNow ouverts");
         Some(Arc::new(accounts))
     } else {
