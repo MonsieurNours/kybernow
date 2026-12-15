@@ -2,8 +2,10 @@
 //! « Menu de session » de l'ordinateur sur « Bouton flottant ». Une pastille
 //! ronde de 36 points sur l'image de la session (écran principal), le symbole
 //! de KyberNow Link sur le fond sombre de la barre, à 60 % au repos et pleine
-//! au survol. Un clic ouvre la barre de session centrée sur elle ; un appui
-//! suivi d'un déplacement de plus de 4 points la glisse, sans rien envoyer à
+//! au survol ; tant que la barre qu'elle a ouverte est là, elle s'inverse
+//! (fond clair, symbole sombre) au lieu de disparaître. Un clic ouvre la
+//! barre de session en colonne à côté d'elle ; un appui suivi d'un
+//! déplacement de plus de 4 points la glisse, sans rien envoyer à
 //! l'ordinateur ; sa place est gardée pour l'ordinateur sur ce PC, en
 //! fractions de l'image (`Computer::button_at`). Le bord haut n'ouvre plus
 //! la barre (`window.rs`, `App::edge_ready`).
@@ -29,6 +31,9 @@ const SYMBOL_POINTS: f32 = 18.0;
 const BACKGROUND: [u8; 3] = [9, 13, 18];
 const BORDER: [u8; 3] = [43, 55, 66];
 const BACKGROUND_ALPHA: f64 = 0.9;
+/// Inversée tant que la barre est ouverte : fond clair, symbole du fond de la barre.
+const ACTIVE_BACKGROUND: [u8; 3] = [245, 247, 250];
+const ACTIVE_MARK: [u8; 3] = [9, 13, 18];
 /// La fenêtre de la barre de session : sa marge au-dessus de la capsule
 /// (`Bar.svelte`, `#app` : 6 px) et la hauteur de la capsule (52 px), en points.
 pub const BAR_PAD_POINTS: f64 = 6.0;
@@ -157,11 +162,13 @@ pub fn column_rect(button: Rect, image: Rect, scale: f64, width: f64, height: f6
 /// La pastille à cette échelle : son diamètre en pixels et ses pixels en
 /// BGRA prémultiplié, de haut en bas (pour `UpdateLayeredWindow`). Un disque
 /// du fond de la barre, son liseré d'un pixel, le symbole de KyberNow Link
-/// en blanc au milieu ; rien hors du disque (le clic y traverse).
-pub fn pixels(scale: f32) -> (i32, Vec<u8>) {
+/// en blanc au milieu ; rien hors du disque (le clic y traverse). `active` :
+/// la barre est ouverte, la pastille s'inverse (fond clair, symbole sombre).
+pub fn pixels(scale: f32, active: bool) -> (i32, Vec<u8>) {
     let size = size_px(scale) as u32;
     let symbol = ((SYMBOL_POINTS * scale).round() as u32).clamp(1, size);
-    let mark = glyph::rgba(symbol, glyph::Look::Lit, [255, 255, 255]);
+    let (bg, mark_rgb) = if active { (ACTIVE_BACKGROUND, ACTIVE_MARK) } else { (BACKGROUND, [255, 255, 255]) };
+    let mark = glyph::rgba(symbol, glyph::Look::Lit, mark_rgb);
     let offset = (size - symbol) / 2;
     let r = f64::from(size) / 2.0;
     let ring = r - scale.max(1.0) as f64;
@@ -188,15 +195,15 @@ pub fn pixels(scale: f32) -> (i32, Vec<u8>) {
             // Fond et liseré, prémultipliés.
             let mut c = [0f64; 3];
             for (i, v) in c.iter_mut().enumerate() {
-                *v = (f64::from(BACKGROUND[i]) * (1.0 - border) + f64::from(BORDER[i]) * border) / 255.0 * a;
+                *v = (f64::from(bg[i]) * (1.0 - border) + f64::from(BORDER[i]) * border) / 255.0 * a;
             }
             let mut alpha = a;
-            // Le symbole par-dessus (blanc).
+            // Le symbole par-dessus, de sa couleur.
             if (offset..offset + symbol).contains(&px) && (offset..offset + symbol).contains(&py) {
                 let o = (((py - offset) * symbol + (px - offset)) * 4 + 3) as usize;
                 let s = f64::from(mark[o]) / 255.0;
-                for v in c.iter_mut() {
-                    *v = s + *v * (1.0 - s);
+                for (i, v) in c.iter_mut().enumerate() {
+                    *v = s * f64::from(mark_rgb[i]) / 255.0 + *v * (1.0 - s);
                 }
                 alpha = s + alpha * (1.0 - s);
             }
@@ -252,6 +259,8 @@ pub mod win {
         scale: f32,
         size: i32,
         alpha: u8,
+        /// La barre est ouverte : la pastille est inversée (et pleine).
+        active: bool,
         /// Appui en cours : le pointeur (écran) et le coin de la pastille à cet instant.
         press: Option<(POINT, (i32, i32))>,
         dragging: bool,
@@ -285,9 +294,9 @@ pub mod win {
     }
 
     /// Le dessin de la pastille à sa place `(x, y)` (pixels de l'écran), à
-    /// cette échelle et cette opacité.
-    fn paint(hwnd: HWND, (x, y): (i32, i32), scale: f32, alpha: u8) {
-        let (size, px) = pixels(scale);
+    /// cette échelle et cette opacité ; `active` : inversée (barre ouverte).
+    fn paint(hwnd: HWND, (x, y): (i32, i32), scale: f32, alpha: u8, active: bool) {
+        let (size, px) = pixels(scale, active);
         unsafe {
             let screen = GetDC(None);
             let mem = CreateCompatibleDC(Some(screen));
@@ -372,6 +381,7 @@ pub mod win {
                         scale: 0.0,
                         size: 0,
                         alpha: IDLE_ALPHA,
+                        active: false,
                         press: None,
                         dragging: false,
                         hover: false,
@@ -399,10 +409,12 @@ pub mod win {
 
         /// Montrée sur l'image `image` (pixels de l'écran) à sa place gardée
         /// `at` (sinon en haut à gauche), à l'échelle `scale` de son écran ;
-        /// `None` : cachée. Rappelée quand la fenêtre qui la porte bouge ou
-        /// change de taille : la pastille reste dans l'image. Pendant un
-        /// glisser, seule l'image change (le glisser décide de la place).
-        pub fn show(&mut self, image: Option<Rect>, at: Option<[f32; 2]>, scale: f32) {
+        /// `None` : cachée. `active` : la barre est ouverte, la pastille
+        /// s'inverse (fond clair, symbole sombre) et reste pleine. Rappelée
+        /// quand la fenêtre qui la porte bouge ou change de taille : la
+        /// pastille reste dans l'image. Pendant un glisser, seule l'image
+        /// change (le glisser décide de la place).
+        pub fn show(&mut self, image: Option<Rect>, at: Option<[f32; 2]>, scale: f32, active: bool) {
             if !self.alive() {
                 return;
             }
@@ -417,13 +429,14 @@ pub mod win {
                 with_state(hwnd, |s| {
                     s.press = None;
                     s.dragging = false;
+                    s.active = false;
                     leave(s);
                 });
                 return;
             };
-            let Some((dragging, rendered, alpha)) = with_state(hwnd, |s| {
+            let Some((dragging, rendered, alpha, was_active)) = with_state(hwnd, |s| {
                 s.image = image;
-                (s.dragging, s.scale, s.alpha)
+                (s.dragging, s.scale, s.alpha, s.active)
             }) else {
                 return;
             };
@@ -433,11 +446,14 @@ pub mod win {
             let size = size_px(scale);
             let at = position(image, size, scale, at);
             let visible = unsafe { IsWindowVisible(hwnd).as_bool() };
-            if rendered != scale || !visible {
-                paint(hwnd, at, scale, alpha);
+            // Barre ouverte : pleine, même sans survol.
+            let alpha = if active { HOVER_ALPHA } else { alpha };
+            if rendered != scale || was_active != active || !visible {
+                paint(hwnd, at, scale, alpha, active);
                 with_state(hwnd, |s| {
                     s.scale = scale;
                     s.size = size;
+                    s.active = active;
                 });
             } else {
                 unsafe {
@@ -509,16 +525,17 @@ pub mod win {
         }
     }
 
-    /// Plus de survol : opacité du repos, infobulle partie.
+    /// Plus de survol : opacité du repos (pleine si la barre est ouverte), infobulle partie.
     fn leave(s: &mut State) {
         s.hover = false;
         let hwnd = HWND(s.hwnd as *mut _);
         unsafe {
             let _ = KillTimer(Some(hwnd), TIMER_TIP);
         }
-        if s.alpha != IDLE_ALPHA {
-            s.alpha = IDLE_ALPHA;
-            set_alpha(hwnd, IDLE_ALPHA);
+        let alpha = if s.active { HOVER_ALPHA } else { IDLE_ALPHA };
+        if s.alpha != alpha {
+            s.alpha = alpha;
+            set_alpha(hwnd, alpha);
         }
         hide_tip(s);
     }
@@ -810,23 +827,30 @@ mod tests {
     #[test]
     fn dessin() {
         for scale in [1.0f32, 1.25, 1.5, 2.0] {
-            let (size, px) = pixels(scale);
-            assert_eq!(size, size_px(scale));
-            assert_eq!(px.len(), (size * size * 4) as usize);
-            let at = |x: i32, y: i32| &px[((y * size + x) * 4) as usize..((y * size + x) * 4 + 4) as usize];
-            // Rien aux coins (hors du disque : le clic y traverse).
-            for (x, y) in [(0, 0), (size - 1, 0), (0, size - 1), (size - 1, size - 1)] {
-                assert_eq!(at(x, y), [0, 0, 0, 0], "{scale}");
+            for active in [false, true] {
+                let (size, px) = pixels(scale, active);
+                assert_eq!(size, size_px(scale));
+                assert_eq!(px.len(), (size * size * 4) as usize);
+                let at = |x: i32, y: i32| &px[((y * size + x) * 4) as usize..((y * size + x) * 4 + 4) as usize];
+                // Rien aux coins (hors du disque : le clic y traverse).
+                for (x, y) in [(0, 0), (size - 1, 0), (0, size - 1), (size - 1, size - 1)] {
+                    assert_eq!(at(x, y), [0, 0, 0, 0], "{scale} active={active}");
+                }
+                // Le fond près du bord, à 90 % : celui de la barre, ou clair inversé.
+                let bg = at(size / 2, (3.0 * scale) as i32 + 1);
+                assert_eq!(bg[3], (0.9f64 * 255.0).round() as u8, "{scale} active={active}");
+                if active {
+                    assert!(bg[0] > 200 && bg[1] > 200 && bg[2] > 200, "{scale}");
+                } else {
+                    assert!(bg[0] < 30 && bg[1] < 30 && bg[2] < 30, "{scale}");
+                }
+                // Le symbole, plein, dans la moitié basse droite (vous) : BGRA.
+                let s = at(size / 2 + size / 8, size / 2 + size / 8);
+                let want = if active { [18, 13, 9, 255] } else { [255, 255, 255, 255] };
+                assert_eq!(s, want, "{scale} active={active}");
+                // Prémultiplié : aucune couleur au-dessus de son alpha.
+                assert!(px.chunks(4).all(|p| p[0] <= p[3] && p[1] <= p[3] && p[2] <= p[3]));
             }
-            // Le fond de la barre près du bord, à 90 %.
-            let bg = at(size / 2, (3.0 * scale) as i32 + 1);
-            assert_eq!(bg[3], (0.9f64 * 255.0).round() as u8, "{scale}");
-            assert!(bg[0] < 30 && bg[1] < 30 && bg[2] < 30, "{scale}");
-            // Le symbole blanc, plein, dans la moitié basse droite (vous).
-            let s = at(size / 2 + size / 8, size / 2 + size / 8);
-            assert_eq!(s, [255, 255, 255, 255], "{scale}");
-            // Prémultiplié : aucune couleur au-dessus de son alpha.
-            assert!(px.chunks(4).all(|p| p[0] <= p[3] && p[1] <= p[3] && p[2] <= p[3]));
         }
     }
 }

@@ -157,7 +157,7 @@ pub fn set_bar_session(id: Option<u64>) {
 /// [`set_bar_session`] ; `open` : la barre elle-même, et non la capsule d'un
 /// avis bref seule (qui ne prend pas le clavier). Barre ouverte, le mode
 /// immersif de sa session est suspendu (docs/link-ui.md, « Mode immersif »,
-/// « Quand ») et son « Bouton flottant » se cache.
+/// « Quand ») et son « Bouton flottant » s'inverse (il reste affiché).
 pub fn set_bar_shown(id: Option<u64>, open: bool) {
     for a in apps() {
         let mine = Some(a.id) == id;
@@ -776,7 +776,7 @@ pub struct App {
     /// La barre de session est affichée pour cette session (une seule barre).
     bar_visible: AtomicBool,
     /// … et c'est la barre elle-même, pas la capsule d'un avis seule
-    /// ([`set_bar_shown`]) : mode immersif suspendu, « Bouton flottant » caché.
+    /// ([`set_bar_shown`]) : mode immersif suspendu, « Bouton flottant » inversé.
     bar_open: AtomicBool,
     /// « Menu de session » sur « Bouton flottant » (docs/link-ui.md) : la
     /// pastille sur l'image ouvre la barre, le bord haut n'ouvre plus rien.
@@ -3456,15 +3456,17 @@ fn image_rect(win: &ScreenWin) -> Option<floating::Rect> {
 
 /// Le « Bouton flottant » (docs/link-ui.md) : sur l'image de l'écran
 /// principal de la session, au-dessus de tout, quand le réglage le demande,
-/// avec la souris du bureau (caché en souris des jeux), barre fermée ; ni
-/// pour la ligne de commande (pas de barre), ni une session en fin. Une
+/// avec la souris du bureau (caché en souris des jeux) ; ni pour la ligne de
+/// commande (pas de barre), ni une session en fin. Barre ouverte, il reste
+/// et s'inverse (fond clair, symbole sombre) au lieu de se cacher. Une
 /// partie PlayStation n'a pas de bouton (`ps_session.rs` garde le bord haut).
 fn apply_button(app: &App) {
     let owner = app.primary_window();
+    // Barre ouverte : la pastille reste, inversée.
+    let active = app.bar_open.load(Ordering::Relaxed);
     let ready = app.menu_button.load(Ordering::Relaxed)
         && !app.title_stats
         && !app.closing.load(Ordering::Relaxed)
-        && !app.bar_open.load(Ordering::Relaxed)
         && !app.relative()
         && owner.as_ref().is_some_and(|w| w.shown.load(Ordering::Relaxed));
     let image = owner.as_ref().filter(|_| ready).and_then(|w| image_rect(w));
@@ -3480,11 +3482,11 @@ fn apply_button(app: &App) {
                     button.destroy();
                     *button = FloatingButton::new(hwnd, &t("session.menu_button_tip", &[]));
                 }
-                button.show(Some(image), at, dpi_scale(hwnd));
+                button.show(Some(image), at, dpi_scale(hwnd), active);
             }
             _ => {
                 if let Some(b) = all.get_mut(&app.id) {
-                    b.show(None, None, 1.0);
+                    b.show(None, None, 1.0, false);
                 }
             }
         }
