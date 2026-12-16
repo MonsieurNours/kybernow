@@ -11,7 +11,7 @@
 // et la manette pilote KyberNow par le focus de tvOS. Le téléviseur passe en
 // HDR10 quand la partie le demande (comme pour un ordinateur), à la
 // fréquence des images demandée si « Caler le téléviseur sur la session »
-// est actif. Agrandissement MetalFX en SDR, à partir de tvOS 27.1.
+// est actif. Agrandissement MetalFX en SDR, à partir de tvOS 27.2.
 
 import AVKit
 import Combine

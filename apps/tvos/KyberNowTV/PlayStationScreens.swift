@@ -254,7 +254,7 @@ private struct ConsoleMenu: View {
 
 /// « Réglages de {nom} » : présentés comme ceux d'un ordinateur, avec ce qui a
 /// du sens sur un téléviseur. Image : définition, images par seconde, débit,
-/// format, agrandissement et netteté (MetalFX, tvOS 27.1 et suivants) ;
+/// format, agrandissement et netteté (MetalFX, tvOS 27.2 et suivants) ;
 /// Commandes : intensités de la DualSense. Pas de plein écran (toujours), ni
 /// de clavier et de souris (la partie se joue à la manette).
 struct ConsoleSettingsView: View {

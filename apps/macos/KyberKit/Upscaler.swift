@@ -21,7 +21,7 @@
 // partie (filtre bilinéaire, comme avant) et le dit.
 //
 // Plateformes : Mac (macOS 13+), iPhone et iPad (iOS 16+), Apple TV
-// (tvOS 27.1+, MetalFX n'y est pas avant ; sur l'Apple TV, seulement en SDR :
+// (tvOS 27.2+, MetalFX n'y est pas avant ; sur l'Apple TV, seulement en SDR :
 // en HDR, l'image passe par la couche vidéo du système, qui l'agrandit
 // elle-même). Ailleurs, `Upscaler` n'existe pas et le rendu garde le filtre
 // bilinéaire.
@@ -70,7 +70,7 @@ public struct UpscaleReport: Equatable, Sendable {
 public enum Upscaling {
     public static let available: Bool = {
         #if canImport(MetalFX)
-        if #available(macOS 13.0, iOS 16.0, tvOS 27.1, *), let device = MTLCreateSystemDefaultDevice() {
+        if #available(macOS 13.0, iOS 16.0, tvOS 27.2, *), let device = MTLCreateSystemDefaultDevice() {
             return MTLFXSpatialScalerDescriptor.supportsDevice(device)
         }
         #endif
@@ -89,7 +89,7 @@ struct UpscalerSharpenUniforms {
 }
 
 #if canImport(MetalFX)
-@available(macOS 13.0, iOS 16.0, tvOS 27.1, *)
+@available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
 final class Upscaler {
     /// Au-delà, l'agrandissement se coupe pour la partie.
     static let budgetMs = 2.0

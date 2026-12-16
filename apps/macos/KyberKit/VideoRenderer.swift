@@ -872,7 +872,7 @@ final class VideoRenderer {
 
         var upscaled: (MTLTexture, MTLRenderPipelineState, UpscalerSharpenUniforms)?
         #if canImport(MetalFX)
-        if upscaling, #available(macOS 13.0, iOS 16.0, tvOS 27.1, *) {
+        if upscaling, #available(macOS 13.0, iOS 16.0, tvOS 27.2, *) {
             upscaled = upscaleIfWanted(luma: luma, chroma: chroma, color: &color, source: (Int(width), Int(height)),
                                        shown: (Int(w), Int(h)), target: target, commands: commands)
         }
@@ -914,7 +914,7 @@ final class VideoRenderer {
 
     /// Agrandissement MetalFX de l'image (consoles, `Upscaler`) ; nil : filtre
     /// bilinéaire, comme pour un ordinateur. Un changement redessine l'image.
-    /// Sans MetalFX (Apple TV avant tvOS 27.1), l'état dit `unavailable`.
+    /// Sans MetalFX (Apple TV avant tvOS 27.2), l'état dit `unavailable`.
     var upscale: UpscaleSettings? {
         get { lock.lock(); defer { lock.unlock() }; return upscaleWanted }
         set {
@@ -934,14 +934,14 @@ final class VideoRenderer {
     private var upscalerTried = false
 
     #if canImport(MetalFX)
-    @available(macOS 13.0, iOS 16.0, tvOS 27.1, *)
+    @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
     private var upscaler: Upscaler? { upscalerBox as? Upscaler }
 
     /// Passes 1 et 2 de l'agrandissement, dans une commande à part (son coût
     /// est mesuré seul) : l'image en RGB à sa taille, puis MetalFX à la
     /// taille affichée. Rend l'image agrandie et la passe 3 à faire, ou nil
     /// (pas voulu, pas plus petite que l'écran, trop lent, refusé).
-    @available(macOS 13.0, iOS 16.0, tvOS 27.1, *)
+    @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
     private func upscaleIfWanted(luma: CVMetalTexture, chroma: CVMetalTexture, color: inout ColorConversion,
                                  source: (Int, Int), shown: (Int, Int), target: MTLTexture,
                                  commands: MTLCommandBuffer) -> (MTLTexture, MTLRenderPipelineState, UpscalerSharpenUniforms)? {
@@ -986,7 +986,7 @@ final class VideoRenderer {
     }
 
     /// Dit l'état de l'agrandissement s'il a changé ; rend toujours nil.
-    @available(macOS 13.0, iOS 16.0, tvOS 27.1, *)
+    @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
     private func report(_ r: UpscaleReport) -> (MTLTexture, MTLRenderPipelineState, UpscalerSharpenUniforms)? {
         if let upscaler {
             guard upscaler.lastReport != r else { return nil }
