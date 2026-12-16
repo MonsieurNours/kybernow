@@ -5,6 +5,16 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.12.7
+
+Alt+Tab en mode immersif, et le panneau de la Station.
+
+- **Windows : le mode immersif prend aussi les touches d'un logiciel de souris ou de clavier.** Avec un logiciel Logitech ou Razer, un partage clavier-souris entre deux PC ou un remappeur de touches, Alt+Tab et la touche ⊞ restaient sur ce PC au lieu de partir à l'ordinateur. Ils partent maintenant, comme avec un clavier branché directement.
+- **Station Windows : le panneau de l'icône reste ouvert.** Ouvert depuis les icônes cachées près de l'horloge (la flèche ^), il disparaissait aussitôt.
+- **Windows : le journal dit pourquoi un raccourci reste sur ce PC** en mode immersif (barre de session ouverte, réglage, invité sans le clavier). « Envoyer le journal » (Réglages de l'app › À propos) nous aide à comprendre.
+
+Merci à e4glenight pour ses retours.
+
 ## 0.12.6
 
 Le bouton flottant reste là quand il ouvre le menu, et trois contributions d'e4glenight.

@@ -4,6 +4,16 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.12.7
+
+Alt+Tab in immersive mode, and the Station's panel.
+
+- **Windows: immersive mode also takes keys from mouse or keyboard software.** With Logitech or Razer software, keyboard-and-mouse sharing between two PCs or a key remapper, Alt+Tab and the ⊞ key stayed on this PC instead of going to the computer. They now go, as with a keyboard plugged in directly.
+- **Windows Station: the icon's panel stays open.** Opened from the hidden icons near the clock (the ^ arrow), it vanished at once.
+- **Windows: the log says why a shortcut stays on this PC** in immersive mode (session bar open, setting, guest without the keyboard). “Send the log” (app settings › About) helps us understand.
+
+Thanks to e4glenight for the feedback.
+
 ## 0.12.6
 
 The floating button stays put when it opens the menu, and three contributions from e4glenight.

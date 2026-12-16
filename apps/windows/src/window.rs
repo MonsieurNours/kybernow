@@ -508,8 +508,22 @@ unsafe fn ll_keyboard_body(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT
         let mine = MY_HOOK.with(|g| g.get()) == HOOK_GENERATION.load(Ordering::Relaxed);
         if code == HC_ACTION as i32 && mine {
             let k = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-            // Touches simulées (par une autre app, ou par Windows) : pas les nôtres.
-            if (k.flags.0 & LLKHF_INJECTED.0) == 0 && grab_key(k, wparam.0 as u32) {
+            // Touches simulées (logiciel de souris ou de clavier, partage
+            // clavier-souris, remappeur, clavier visuel) : ce sont les frappes de
+            // la personne, elles sont prises comme les autres (retour du
+            // 16/12/2026 : Alt+Tab restait à ce PC, le crochet ne prenait rien).
+            // L'app n'en simule aucune. Le journal le dit une fois par crochet.
+            if grab_key(k, wparam.0 as u32) {
+                if (k.flags.0 & LLKHF_INJECTED.0) != 0 {
+                    let extra = k.dwExtraInfo;
+                    let lower = (k.flags.0 & LLKHF_LOWER_IL_INJECTED.0) != 0;
+                    shortcut_left(7, || {
+                        format!(
+                            "touche simulée prise (envoyée par un autre logiciel ; dwExtraInfo {extra:#x}{})",
+                            if lower { ", processus de moindre intégrité" } else { "" }
+                        )
+                    });
+                }
                 return LRESULT(1);
             }
         }
@@ -603,11 +617,16 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
 /// Raisons déjà notées depuis la pose du crochet ([`shortcut_left`]).
 static SHORTCUT_LEFT: AtomicU8 = AtomicU8::new(0);
 
-/// Un raccourci de Windows reste à ce PC alors qu'une session est ouverte :
-/// le journal le dit, une fois par raison (`bit`) depuis la pose du crochet.
+/// Un raccourci de Windows reste à ce PC alors qu'une session est ouverte
+/// (bits 0 à 3), ou une touche simulée est prise (bit 7) : le journal le dit,
+/// une fois par raison (`bit`) depuis la pose du crochet.
 fn shortcut_left(bit: u8, why: impl FnOnce() -> String) {
     if SHORTCUT_LEFT.fetch_or(1 << bit, Ordering::Relaxed) & (1 << bit) == 0 {
-        log::info!("mode immersif : raccourci de Windows laissé à ce PC : {}", why());
+        if bit == 7 {
+            log::info!("mode immersif : {}", why());
+        } else {
+            log::info!("mode immersif : raccourci de Windows laissé à ce PC : {}", why());
+        }
     }
 }
 
