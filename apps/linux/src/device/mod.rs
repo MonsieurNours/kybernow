@@ -749,12 +749,14 @@ struct Live {
 struct Lives(Vec<Live>);
 
 /// Un appui sur le bouton flottant : où le pointeur s'est posé et où était le bouton (points de la fenêtre principale),
-/// et s'il a bougé de plus de 4 points (un glissement, pas un clic).
+/// et s'il a bougé de plus de 4 points (un glissement, pas un clic). `closed` : l'appui a refermé la barre ouverte
+/// (le bouton était inversé) ; le relâchement ne la rouvre pas.
 #[derive(Clone, Copy)]
 struct ButtonPress {
     start: (f32, f32),
     origin: crate::app::Rect,
     moved: bool,
+    closed: bool,
 }
 
 /// Au-delà de ce déplacement (points), un appui sur le bouton flottant le déplace au lieu d'ouvrir la barre.
@@ -2818,13 +2820,16 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                     return;
                 }
                 // Le bouton flottant (écran principal) : l'appui et le relâchement restent à l'app. Relâché sans avoir
-                // bougé de plus de 4 points, il ouvre la barre, centrée sur lui et juste dessous (au-dessus dans la
-                // moitié basse de l'image) ; glissé, sa place est gardée pour cet ordinateur sur cet appareil.
+                // bougé de plus de 4 points, il ouvre la barre, en colonne à côté de lui ; glissé, sa place est gardée
+                // pour cet ordinateur sur cet appareil. Barre ouverte, il reste là, inversé : l'appui la referme,
+                // comme Échap (docs/link-ui.md, « Le bouton »), et le relâchement ne la rouvre pas.
                 if b == 1 && app.layout == Layout::Desktop {
                     if !down && let Some(press) = lives.get_mut(id).and_then(|l| l.button_press.take()) {
                         if press.moved {
                             log::info!("bouton flottant : déplacé");
                             actions.push(Action::Save);
+                        } else if press.closed {
+                            log::info!("bouton flottant : barre ouverte, le clic la referme");
                         } else {
                             let (cw, ch) = (wins.list[wi].cv.w, wins.list[wi].cv.h);
                             let win_id = wins.list[wi].id;
@@ -2838,7 +2843,6 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                                 l.bar_win = Some(win_id);
                                 l.bar_hide = None;
                                 l.bar_arm = None;
-                                l.button_hover = false;
                             }
                             if !wins.list[wi].focused() {
                                 unsafe { sdl::SDL_RaiseWindow(wins.list[wi].window) };
@@ -2847,13 +2851,21 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                         *dirty = true;
                         return;
                     }
-                    if down && !bar && view_of(app, lives, &wins.list[wi]).main {
+                    if down && view_of(app, lives, &wins.list[wi]).main {
                         let (cw, ch) = (wins.list[wi].cv.w, wins.list[wi].cv.h);
                         let on_button = app.session_by(id).is_some_and(|s| ui::floating_button_shown(app, s) && app.floating_button_rect(s, cw, ch).contains(ux, uy));
                         if on_button {
                             let origin = app.session_by(id).map(|s| app.floating_button_rect(s, cw, ch)).unwrap_or_default();
+                            // Le bouton passe devant la barre et ses menus : barre ouverte, l'appui la referme.
+                            if bar && let Some(s) = app.session_by_mut(id) {
+                                s.bar = false;
+                                s.bar_anchor = None;
+                                s.bar_menu = None;
+                                *dirty = true;
+                            }
                             if let Some(l) = lives.get_mut(id) {
-                                l.button_press = Some(ButtonPress { start: (ux, uy), origin, moved: false });
+                                l.button_press = Some(ButtonPress { start: (ux, uy), origin, moved: false, closed: bar });
+                                l.bar_hide = None;
                             }
                             return;
                         }

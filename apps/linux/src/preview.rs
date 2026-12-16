@@ -3043,8 +3043,8 @@ mod tests {
     }
 
     /// « Bouton flottant » (docs/link-ui.md) : la pastille de 36 points en haut à gauche (16 points des bords), à 60 %,
-    /// au lieu du trait du bord haut, qui n'ouvre plus rien ; cachée en souris des jeux et barre ouverte ; la barre
-    /// qu'elle ouvre se place sous elle (au-dessus dans la moitié basse), sa place gardée en fractions et ramenée dans
+    /// au lieu du trait du bord haut, qui n'ouvre plus rien ; cachée en souris des jeux et sous un panneau, inversée
+    /// barre ouverte ; la barre qu'elle ouvre se place à côté d'elle, sa place gardée en fractions et ramenée dans
     /// l'image ; le réglage, sous « Mode immersif », au bureau seulement ; une partie PlayStation garde le bord haut.
     #[test]
     fn floating_button_replaces_the_top_edge() {
@@ -3081,7 +3081,8 @@ mod tests {
         st(&mut app, &host).menu_button = Some([0.99, 0.99]);
         assert_eq!(app.floating_button_rect(&s, 1000.0, 400.0), crate::app::Rect::new(964.0, 364.0, 36.0, 36.0));
         // Ouverte par le bouton (docs/link-ui.md, « Clic ») : en colonne, à 8 points de lui, à droite dans la moitié
-        // gauche de l'image, à gauche dans la droite ; 220 à 320 points de large ; le bouton caché ; rien en haut.
+        // gauche de l'image, à gauche dans la droite ; 220 à 320 points de large ; le bouton reste, inversé (fond clair,
+        // plein) ; rien en haut.
         let none: Vec<(Target, crate::app::Rect)> = Vec::new();
         for (at, right) in [([0.1, 0.1], true), ([0.85, 0.7], false)] {
             st(&mut app, &host).menu_button = Some(at);
@@ -3093,9 +3094,17 @@ mod tests {
                 s.bar_scroll = 0;
             }
             let s = app.session().cloned().unwrap();
-            assert!(!ui::floating_button_shown(&app, &s));
+            assert!(ui::floating_button_shown(&app, &s), "barre ouverte : le bouton reste");
             app.hits = ui::draw(&app, &mut cv);
             let (sx, sy) = (b.x + 18.0, b.y + 18.0);
+            // Inversé : le fond clair rgb(245 247 250), plein même sans survol ; le symbole du fond de la barre.
+            let disc = cv.pix.pixel((b.x + 4.0) as u32, sy as u32).unwrap();
+            assert_eq!((disc.red(), disc.green(), disc.blue(), disc.alpha()), (245, 247, 250, 255), "pastille inversée");
+            let dark = (b.x as u32 + 9..b.x as u32 + 27).flat_map(|x| (b.y as u32 + 9..b.y as u32 + 27).map(move |y| (x, y))).any(|(x, y)| {
+                let p = cv.pix.pixel(x, y).unwrap();
+                p.alpha() == 255 && p.red() < 40 && p.green() < 40 && p.blue() < 40
+            });
+            assert!(dark, "le symbole en sombre");
             let col = app.hits.iter().filter(|(t, _)| matches!(t, Target::BarStats | Target::BarQuit | Target::BarProfile)).map(|(_, r)| *r).collect::<Vec<_>>();
             assert_eq!(col.len(), 3, "les mesures, le profil, « Se déconnecter »");
             let (left, right_edge) = (col.iter().map(|r| r.x).fold(f32::MAX, f32::min) - 6.0, col.iter().map(|r| r.x + r.w).fold(0.0, f32::max) + 6.0);
@@ -3140,13 +3149,21 @@ mod tests {
             assert!(app.hits.iter().all(|(_, r)| r.y >= 0.0 && r.y + r.h <= 360.0));
             cv.resize(ow, oh, ok);
         }
-        // Souris des jeux : caché.
+        // Barre refermée : de nouveau à 60 %.
         {
             let s = app.session_mut().unwrap();
             s.bar = false;
             s.bar_anchor = None;
-            s.relative = true;
         }
+        st(&mut app, &host).menu_button = None;
+        app.hits = ui::draw(&app, &mut cv);
+        assert!((130..=160).contains(&alpha(&cv, 20, 34)), "redevenu normal ({})", alpha(&cv, 20, 34));
+        // Un panneau sur l'image (il remplace la barre) : caché.
+        app.session_mut().unwrap().keys = true;
+        assert!(!ui::floating_button_shown(&app, app.session().unwrap()));
+        app.session_mut().unwrap().keys = false;
+        // Souris des jeux : caché.
+        app.session_mut().unwrap().relative = true;
         assert!(!ui::floating_button_shown(&app, app.session().unwrap()));
         // Au Deck et au salon : ni réglage ni bouton.
         for layout in [Layout::Handheld, Layout::Tv] {

@@ -1979,7 +1979,9 @@ struct PadBanner: View {
 /// La pastille du « Menu de session » en bouton flottant : 36 points, le
 /// symbole de KyberNow Link sur le fond sombre de la barre, à 60 % (pleine
 /// au survol), sur l'image de l'écran principal. Un clic (appui et
-/// relâchement sans déplacement) ouvre la barre ; un appui suivi d'un
+/// relâchement sans déplacement) ouvre la barre ; barre ouverte, la pastille
+/// reste à sa place, inversée (`active` : fond clair, symbole du fond de la
+/// barre, pleine), et un clic la referme, comme Échap. Un appui suivi d'un
 /// déplacement de plus de 4 points la déplace. Ni l'un ni l'autre ne part à
 /// l'ordinateur : la pastille prend les événements de souris à la place de
 /// l'image. Une vue AppKit à part, hors de la couche SwiftUI de la session
@@ -1995,8 +1997,21 @@ final class FloatingMenuButton: NSView {
     /// Au-delà de ce déplacement (points), un appui déplace la pastille.
     static let dragThreshold: CGFloat = 4
 
-    /// Le clic : la session ouvre sa barre.
+    /// Le clic : la session ouvre sa barre, ou la referme quand elle est ouverte.
     var onClick: (() -> Void)?
+
+    /// La barre est ouverte : la pastille est inversée (fond clair, symbole
+    /// du fond de la barre), pleine même sans survol, et le lecteur d'écran
+    /// dit « Fermer la barre de session ».
+    var active = false {
+        didSet {
+            guard active != oldValue else { return }
+            refresh()
+            setAccessibilityLabel(active ? String(localized: "Fermer la barre de session") : tip)
+        }
+    }
+    /// L'infobulle, aussi le libellé du lecteur d'écran barre fermée.
+    private let tip = String(localized: "Menu de la session (glisser pour déplacer)")
 
     /// La place gardée, par ordinateur, dans les préférences de l'app.
     private let defaultsKey: String
@@ -2009,22 +2024,25 @@ final class FloatingMenuButton: NSView {
     private var windowObservers: [NSObjectProtocol] = []
     private var hovered = false {
         didSet {
-            guard hovered != oldValue else { return }
-            face.rootView = FloatingMenuFace(hovered: hovered)
-            alphaValue = hovered ? 1 : 0.6
+            if hovered != oldValue { refresh() }
         }
+    }
+
+    /// Le dessin et l'opacité suivent le survol et la barre ouverte.
+    private func refresh() {
+        face.rootView = FloatingMenuFace(hovered: hovered, active: active)
+        alphaValue = hovered || active ? 1 : 0.6
     }
 
     init(hostID: UUID) {
         defaultsKey = "menuButtonSpot." + hostID.uuidString
-        face = NSHostingView(rootView: FloatingMenuFace(hovered: false))
+        face = NSHostingView(rootView: FloatingMenuFace(hovered: false, active: false))
         super.init(frame: NSRect(x: 0, y: 0, width: Self.size, height: Self.size))
         wantsLayer = true
         alphaValue = 0.6
         face.frame = bounds
         face.autoresizingMask = [.width, .height]
         addSubview(face)
-        let tip = String(localized: "Menu de la session (glisser pour déplacer)")
         toolTip = tip
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
@@ -2199,15 +2217,27 @@ final class FloatingMenuButton: NSView {
 }
 
 /// Le dessin de la pastille : le fond sombre de la barre (`glass`), le symbole
-/// au repos, à demi allumé au survol.
+/// au repos, à demi allumé au survol. Barre ouverte (`active`), inversée :
+/// fond clair rgb(245 247 250), symbole entier du fond de la barre
+/// rgb(9 13 18), sans néon (comme `ACTIVE_BACKGROUND` et `ACTIVE_MARK` de
+/// l'app Windows).
 private struct FloatingMenuFace: View {
     var hovered: Bool
+    var active: Bool
 
     var body: some View {
-        Mark(size: 20, level: hovered ? .hover : .off)
-            .frame(width: FloatingMenuButton.size, height: FloatingMenuButton.size)
-            .glass(FloatingMenuButton.size / 2, tint: 0.62)
-            .clipShape(Circle())
-            .allowsHitTesting(false)
+        if active {
+            Mark(size: 20, level: .off, ice: Theme.bar, signal: Theme.bar)
+                .frame(width: FloatingMenuButton.size, height: FloatingMenuButton.size)
+                .background(Circle().fill(Theme.rgb(0xF5F7FA)))
+                .clipShape(Circle())
+                .allowsHitTesting(false)
+        } else {
+            Mark(size: 20, level: hovered ? .hover : .off)
+                .frame(width: FloatingMenuButton.size, height: FloatingMenuButton.size)
+                .glass(FloatingMenuButton.size / 2, tint: 0.62)
+                .clipShape(Circle())
+                .allowsHitTesting(false)
+        }
     }
 }

@@ -797,7 +797,8 @@ pub fn at_bar_edge(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32, ux: f32, u
 
 /// Le pointeur est sur la barre ouverte (son rectangle avec une petite marge)
 /// ou sur un de ses éléments (`hits`, menus compris). Ouverte par le bouton flottant : aussi sur le bouton, d'où
-/// vient le pointeur.
+/// vient le pointeur et qui reste là, inversé (un clic dessus la referme : la barre ne se ferme pas d'elle-même
+/// pendant qu'on y va).
 pub fn over_bar(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32, hits: &[(Target, Rect)], ux: f32, uy: f32) -> bool {
     let r = bar_rect(cv, app, s, w);
     let near = |r: Rect| ux >= r.x - BAR_MARGIN && ux < r.x + r.w + BAR_MARGIN && uy >= r.y - BAR_MARGIN && uy < r.y + r.h + BAR_MARGIN;
@@ -826,31 +827,47 @@ pub fn bar_hint(app: &App, s: &SessionUi) -> bool {
 }
 
 /// Le bouton flottant se voit (docs/link-ui.md, « Bouton flottant ») : « Bouton flottant » choisi pour l'ordinateur,
-/// session active à l'image, souris du bureau (en souris des jeux le pointeur est capturé), ni barre ouverte, ni menu,
-/// ni panneau. Seulement sur l'écran principal (le dessin, `draw`, ne le met que là).
+/// session active à l'image, souris du bureau (en souris des jeux le pointeur est capturé), ni menu de session ni
+/// panneau (ils couvrent l'image et remplacent la barre : la pastille dessinée dessus serait au milieu d'eux). Barre
+/// ouverte, et ses menus déroulants avec elle, il reste à sa place, inversé (`floating_button`) : un clic dessus la
+/// referme. Seulement sur l'écran principal (le dessin, `draw`, ne le met que là).
 pub fn floating_button_shown(app: &App, s: &SessionUi) -> bool {
     app.floating_button(s)
         && Some(s.id) == app.active
         && app.screen == Screen::Session
         && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })
         && !s.panel_open()
-        && !s.bar
         && !s.relative
 }
 
 /// Le bouton flottant : une pastille ronde de 36 points, le symbole de KyberNow Link sur le fond sombre de la barre, à
-/// 60 % (plein au survol), et son infobulle au survol.
+/// 60 % (plein au survol), et son infobulle au survol. Barre ouverte (retour du 15/12/2026 : une pastille qui
+/// disparaissait au clic surprenait) : inversé, fond clair rgb(245 247 250) et symbole du fond de la barre
+/// rgb(9 13 18), plein même sans survol ; un clic dessus referme la barre (`device`, comme Échap).
 fn floating_button(app: &App, cv: &mut Canvas, f: &Frame, s: &SessionUi) {
     let r = app.floating_button_rect(s, cv.w, cv.h);
     let hover = f.pointer.is_some_and(|(x, y)| r.contains(x, y));
-    let a = if hover { 1.0 } else { 0.6 };
+    let active = s.bar;
+    let a = if hover || active { 1.0 } else { 0.6 };
     let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-    cv.circle(cx, cy, FLOAT_BUTTON / 2.0, Rgba(9, 13, 18, 235).alpha(a));
-    cv.circle_stroke(cx, cy, FLOAT_BUTTON / 2.0 - 0.5, 1.0, LINE_2.alpha(a));
     let m = 18.0;
-    cv.mark(cx - m / 2.0, cy - m / 2.0, m, FROST.alpha(a), SPECTRE.alpha(a), Some(CORE.alpha(a)));
+    if active {
+        cv.circle(cx, cy, FLOAT_BUTTON / 2.0, Rgba(245, 247, 250, 255));
+        cv.circle_stroke(cx, cy, FLOAT_BUTTON / 2.0 - 0.5, 1.0, LINE_2);
+        let ink = Rgba(9, 13, 18, 255);
+        cv.mark(cx - m / 2.0, cy - m / 2.0, m, ink, ink, Some(ink));
+    } else {
+        cv.circle(cx, cy, FLOAT_BUTTON / 2.0, Rgba(9, 13, 18, 235).alpha(a));
+        cv.circle_stroke(cx, cy, FLOAT_BUTTON / 2.0 - 0.5, 1.0, LINE_2.alpha(a));
+        cv.mark(cx - m / 2.0, cy - m / 2.0, m, FROST.alpha(a), SPECTRE.alpha(a), Some(CORE.alpha(a)));
+    }
     if hover {
-        let tip = tr("Menu de la session (glisser pour déplacer)", "Session menu (drag to move)");
+        // Barre ouverte : le texte du lecteur d'écran des autres apps (l'app Linux n'en a pas, l'infobulle le dit).
+        let tip = if active {
+            tr("Fermer la barre de session", "Close the session bar")
+        } else {
+            tr("Menu de la session (glisser pour déplacer)", "Session menu (drag to move)")
+        };
         // Sous le bouton, au-dessus dans la moitié basse de l'image.
         let y = if cy > cv.h / 2.0 { r.y - 30.0 } else { r.y + r.h + 4.0 };
         tooltip(cv, r, y, tip);

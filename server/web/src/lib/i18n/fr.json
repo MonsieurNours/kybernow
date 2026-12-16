@@ -84,6 +84,7 @@
     },
     "bar": {
       "show": "Afficher la barre de session",
+      "hide": "Fermer la barre de session",
       "keys": "Touches",
       "fullscreen": "Plein écran",
       "quit": "Se déconnecter",

@@ -84,6 +84,7 @@
     },
     "bar": {
       "show": "Show the session bar",
+      "hide": "Close the session bar",
       "keys": "Keys",
       "fullscreen": "Full screen",
       "quit": "Disconnect",

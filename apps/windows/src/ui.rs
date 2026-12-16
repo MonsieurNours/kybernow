@@ -2583,8 +2583,17 @@ impl HostEvents for UiEvents {
         log::info!("[{}] menu_button reçu (fenêtre {hwnd})", self.id);
         let app = self.app.clone();
         let id = self.id.clone();
-        // Sur le fil de Tauri, comme `top_edge`.
-        let _ = self.app.run_on_main_thread(move || show_bar_at_button(&app, &id, hwnd, button, image));
+        // Sur le fil de Tauri, comme `top_edge`. La barre déjà ouverte sur cette session (la
+        // pastille est alors inversée) : le clic la referme, comme Échap (docs/link-ui.md, « Le bouton »).
+        let _ = self.app.run_on_main_thread(move || {
+            let shown = app.get_webview_window("bar").and_then(|b| b.is_visible().ok()).unwrap_or(false);
+            if shown && app.state::<UiState>().bar_session.locked().as_deref() == Some(id.as_str()) {
+                log::info!("[{id}] bouton flottant : barre ouverte, le clic la referme");
+                bar_hide(app.clone(), Some(id), None);
+                return;
+            }
+            show_bar_at_button(&app, &id, hwnd, button, image)
+        });
     }
 
     /// La place du « Bouton flottant » gardée pour cet ordinateur sur ce PC

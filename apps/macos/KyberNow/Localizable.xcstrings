@@ -5729,6 +5729,22 @@
         }
       }
     },
+    "Fermer la barre de session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close the session bar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer la barre de session"
+          }
+        }
+      }
+    },
     "Fermer les statistiques" : {
       "localizations" : {
         "en" : {

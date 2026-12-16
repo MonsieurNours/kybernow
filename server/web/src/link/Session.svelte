@@ -114,9 +114,9 @@
   $effect(() => {
     bar.buttonMode = floating
   })
-  /** Montré avec la souris du bureau ; caché quand le pointeur est capturé (souris des jeux) et pendant
-   * que la barre est ouverte. */
-  const buttonShown = $derived(floating && s.phase === 'live' && !bar.visible && !bar.pointerLocked && !(s.canKbm && s.controls.gameMouse))
+  /** Montré avec la souris du bureau ; caché quand le pointeur est capturé (souris des jeux). Barre ouverte, il
+   * reste à sa place, inversé (retour du 15/12/2026 : une pastille qui disparaissait au clic surprenait). */
+  const buttonShown = $derived(floating && s.phase === 'live' && !bar.pointerLocked && !(s.canKbm && s.controls.gameMouse))
   /** Le bouton glissé, en cours (sa place n'est gardée qu'au relâchement). */
   let dragCorner = $state<{ left: number; top: number } | null>(null)
   /** Coin haut gauche du bouton, ramené dans l'image si la fenêtre rétrécit. */
@@ -161,18 +161,32 @@
     drag = null
     if (dragged && dragCorner) saveButtonPlace(s.hostname, placeOf(dragCorner.left, dragCorner.top, bar.hostWidth, bar.hostHeight))
     dragCorner = null
+    // Glissé barre ouverte : la colonne suit le bouton à sa nouvelle place.
+    if (dragged && bar.visible && bar.anchor) tick().then(() => (bar.anchor = buttonRect() ?? bar.anchor))
   }
 
-  /** Un clic (ou Entrée, Espace au clavier) ouvre la barre en colonne, à côté du bouton ; il ne part pas à l'ordinateur. */
+  /** Le bouton, en points depuis le coin haut gauche de la session (la colonne s'ouvre à côté). */
+  function buttonRect() {
+    const r = floatButton?.getBoundingClientRect()
+    if (!r) return null
+    const host = sessionEl.getBoundingClientRect()
+    return { left: r.left - host.left, right: r.right - host.left, top: r.top - host.top, bottom: r.bottom - host.top }
+  }
+
+  /** Un clic (ou Entrée, Espace au clavier) ouvre la barre en colonne, à côté du bouton ; barre ouverte, il la
+   * referme, comme Échap (ses menus avec). Il ne part pas à l'ordinateur. */
   function buttonClick() {
     if (dragged) {
       dragged = false
       return
     }
-    const r = floatButton?.getBoundingClientRect()
-    const host = sessionEl.getBoundingClientRect()
-    if (!r) return
-    bar.show(false, { left: r.left - host.left, right: r.right - host.left, top: r.top - host.top, bottom: r.bottom - host.top })
+    if (bar.visible) {
+      bar.close()
+      bar.hide()
+      return
+    }
+    const r = buttonRect()
+    if (r) bar.show(false, r)
   }
 
   /** Barre ouverte par le bouton : un clic sur l'image ou Échap la referme (le clic et la touche vont aussi
@@ -514,9 +528,11 @@
         type="button"
         class="floatmenu"
         class:dragging={!!dragCorner}
+        class:open={bar.visible}
+        aria-expanded={bar.visible}
         style:left="{buttonAt.left}px"
         style:top="{buttonAt.top}px"
-        aria-label={t('session.bar.show')}
+        aria-label={bar.visible ? t('session.bar.hide') : t('session.bar.show')}
         title={t('session.bar.floating')}
         bind:this={floatButton}
         onpointerdown={buttonDown}
@@ -734,6 +750,22 @@
 
   .floatmenu.dragging {
     cursor: grabbing;
+  }
+
+  /* Barre ouverte : inversé, fond clair et symbole du fond de la barre, plein même sans survol ; un clic la
+     referme. */
+  .floatmenu.open {
+    background: rgb(245 247 250);
+    box-shadow: inset 0 0 0 1px rgb(9 13 18 / 0.18), 0 6px 18px -6px rgb(0 0 0 / 0.7);
+    opacity: 1;
+  }
+
+  .floatmenu.open :global(svg) {
+    filter: none;
+  }
+
+  .floatmenu.open :global(svg path) {
+    fill: rgb(9 13 18);
   }
 
   .toast {

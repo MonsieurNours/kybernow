@@ -340,6 +340,10 @@ final class SessionController: NSObject, ObservableObject {
     /// Le bouton flottant (« Menu de session », docs/link-ui.md), sur l'image
     /// de l'écran principal ; une vue AppKit à part, hors de la couche SwiftUI.
     private var floatingButton: FloatingMenuButton?
+    /// La barre s'est ouverte en souris des jeux (raccourci, menu de l'icône,
+    /// manette) : la souris redevient celle du bureau le temps de la barre,
+    /// mais le bouton flottant reste caché jusqu'à sa fermeture.
+    private var barOpenedCaptured = false
     /// Suit le « Menu de session » de l'ordinateur dans le magasin : un
     /// changement dans les réglages ou venu du compte vaut tout de suite.
     private var menuWatch: AnyCancellable?
@@ -865,9 +869,14 @@ final class SessionController: NSObject, ObservableObject {
             markerShown = marker
             engine?.setTopMarker(marker)
         }
-        // Le bouton flottant : souris du bureau, barre fermée, image là.
-        let button = streaming && menuButton && !barVisible && !mouseCaptured
-        if let floatingButton, floatingButton.isHidden == button { floatingButton.isHidden = !button }
+        // Le bouton flottant : souris du bureau, image là ; barre ouverte, il
+        // reste à sa place, inversé (un clic la referme).
+        let captured = barVisible ? barOpenedCaptured : mouseCaptured
+        let button = streaming && menuButton && !captured
+        if let floatingButton {
+            if floatingButton.isHidden == button { floatingButton.isHidden = !button }
+            floatingButton.active = button && barVisible
+        }
         if streaming {
             guard sceneHide == nil, !scene.isHidden else { return }
             sceneHide = Task { [weak self] in
@@ -1376,6 +1385,8 @@ final class SessionController: NSObject, ObservableObject {
             refreshPen()
             // Bouton flottant : la barre vient près de lui (quel que soit le moyen de l'ouvrir).
             barAnchor = floatingAnchor()
+            // Avant que la barre ne rende la souris du bureau (`relativeSuspended`).
+            barOpenedCaptured = mouseCaptured
         }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { barVisible = visible }
         // Bouton flottant : l'image retrouve le clavier à la fermeture (un
@@ -1421,9 +1432,15 @@ final class SessionController: NSObject, ObservableObject {
         return floatingButton.rectFromTop
     }
 
-    /// Un clic sur le bouton : la barre s'ouvre sur l'écran principal, près de lui.
+    /// Un clic sur le bouton : la barre s'ouvre sur l'écran principal, près de
+    /// lui. Barre ouverte (le bouton est alors inversé), le clic la referme,
+    /// comme Échap : un menu de la barre ouvert se referme seul et la barre reste.
     private func floatingButtonClicked() {
-        guard phase == .streaming, menuButton, !barVisible, let main = mainSurface else { return }
+        guard phase == .streaming, menuButton, let main = mainSurface else { return }
+        if barVisible {
+            if !barMenuOpen { setBar(false) }
+            return
+        }
         if chromeSurface !== main { moveChrome(to: main) }
         main.window?.makeKey()
         setBar(true)
