@@ -1,16 +1,16 @@
 {
   "os_list": [
     {
-      "name": "KyberNow Link OS 0.12.5",
+      "name": "KyberNow Link OS 0.12.6",
       "description": "Votre ordinateur sur votre Raspberry Pi : KyberNow Link seul, au téléviseur à la manette ou au bureau. Pi 3, 4 et 5 (64 bits). · Your computer on your Raspberry Pi: KyberNow Link alone, on a TV with a controller or at a desk.",
-      "url": "https://github.com/MonsieurNours/kybernow/releases/download/v0.12.5/KyberNow-Link-OS.img.xz",
+      "url": "https://github.com/MonsieurNours/kybernow/releases/download/v0.12.6/KyberNow-Link-OS.img.xz",
       "icon": "https://www.kybernow.app/apple-touch-icon.png",
       "website": "https://www.kybernow.app",
-      "release_date": "2026-12-15",
-      "image_download_size": 730062204,
-      "image_download_sha256": "9cbc6290e7c09456b0fce20eb91665fead4869ac8fbc6670c8d16242a568e192",
+      "release_date": "2026-12-16",
+      "image_download_size": 728834372,
+      "image_download_sha256": "caebc01dc7dd0228d35d57610034afc39331e2fd8d51cf5fc27c16b4231451f5",
       "extract_size": 7549747200,
-      "extract_sha256": "9467b0f7561c955f4b61361286132b739fe253732fd75d50e8bbdfccef886f6a",
+      "extract_sha256": "aad5c0bf5f48e3fedf2fff1f6a400ca19a8b51fa91b818bf8de3ea57dce2a691",
       "init_format": "none",
       "devices": ["pi5-64bit", "pi4-64bit", "pi3-64bit"]
     }
