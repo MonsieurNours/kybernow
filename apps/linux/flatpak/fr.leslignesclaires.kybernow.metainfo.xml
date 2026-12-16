@@ -22,6 +22,6 @@
     <control>gamepad</control>
   </supports>
   <releases>
-    <release version="0.12.5" date="2026-12-15"/>
+    <release version="0.12.6" date="2026-12-16"/>
   </releases>
 </component>
