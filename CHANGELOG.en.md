@@ -4,6 +4,16 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.12.6
+
+The floating button stays put when it opens the menu, and three contributions from e4glenight.
+
+- **Floating button: it no longer vanishes on click.** While the session bar is open, the button stays where it is, inverted (light background, dark symbol), and a click on it closes the bar, like Esc. On Mac, Windows, Linux and in the browser.
+- **Relay: an app signs in without the “Connect KyberNow Link on …?” question.** On a relay without “approved devices”, the sign-in you just made for the app is enough: it comes back right away. With a session already open in the browser, or for “Switch account”, the question stays.
+- **Windows: the session menu is put back in place every time it opens**, and the app's log follows each step of a click on the floating button. If the menu still doesn't open for you, “Send the log” (app settings › About) will tell us why.
+
+Thanks to e4glenight for these contributions.
+
 ## 0.12.5
 
 A picture that didn't come, and two contributions from e4glenight.

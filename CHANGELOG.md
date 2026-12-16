@@ -5,6 +5,16 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.12.6
+
+Le bouton flottant reste là quand il ouvre le menu, et trois contributions d'e4glenight.
+
+- **Bouton flottant : il ne disparaît plus au clic.** Pendant que la barre de session est ouverte, la pastille reste à sa place, inversée (fond clair, symbole sombre), et un clic dessus referme la barre, comme Échap. Sur Mac, Windows, Linux et dans le navigateur.
+- **Relais : une app se connecte sans la question « Connecter KyberNow Link sur … ? ».** Sur un relais sans « appareils approuvés », la connexion que vous venez de faire pour l'app suffit : elle revient tout de suite. Avec une session déjà ouverte dans le navigateur, ou pour « Changer de compte », la question reste.
+- **Windows : le menu de session est remis en place à chaque ouverture**, et le journal de l'app suit chaque étape du clic sur le bouton flottant. Si le menu ne s'ouvre toujours pas chez vous, « Envoyer le journal » (Réglages de l'app › À propos) nous dira pourquoi.
+
+Merci à e4glenight pour ces contributions.
+
 ## 0.12.5
 
 Une image qui ne venait pas, et deux contributions d'e4glenight.
