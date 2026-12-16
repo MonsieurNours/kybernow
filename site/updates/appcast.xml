@@ -3,6 +3,25 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.12.7</title>
+            <pubDate>Wed, 16 Dec 2026 22:40:37 +0100</pubDate>
+            <sparkle:version>202612162214</sparkle:version>
+            <sparkle:shortVersionString>0.12.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+Alt+Tab in immersive mode, and the Station's panel.
+
+- **Windows: immersive mode also takes keys from mouse or keyboard software.** With Logitech or Razer software, keyboard-and-mouse sharing between two PCs or a key remapper, Alt+Tab and the ⊞ key stayed on this PC instead of going to the computer. They now go, as with a keyboard plugged in directly.
+- **Windows Station: the icon's panel stays open.** Opened from the hidden icons near the clock (the ^ arrow), it vanished at once.
+- **Windows: the log says why a shortcut stays on this PC** in immersive mode (session bar open, setting, guest without the keyboard). “Send the log” (app settings › About) helps us understand.
+
+Thanks to e4glenight for the feedback.
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.12.7/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.12.7/KyberNow-Link-macOS.zip" length="62273158" type="application/octet-stream" sparkle:edSignature="WE+fvEIbZWjbYIffMTdqyPHjfxNe35oab8L3zSKjaSE5ieTLs25grx6tZ9qk5ORPyZCosb5k/7wv9hgd8mP0CQ=="/>
+        </item>
+        <item>
             <title>0.12.6</title>
             <pubDate>Wed, 16 Dec 2026 12:25:34 +0100</pubDate>
             <sparkle:version>202612161156</sparkle:version>
