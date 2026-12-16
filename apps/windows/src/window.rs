@@ -415,6 +415,7 @@ pub fn keyboard_hook_acquire() {
         return;
     }
     let generation = HOOK_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    SHORTCUT_LEFT.store(0, Ordering::Relaxed);
     let thread = Arc::new(HookThread { id: AtomicU32::new(0), quit: AtomicBool::new(false), generation });
     h.thread = Some(thread.clone());
     let spawned = std::thread::Builder::new().name("kybernow-clavier".into()).spawn(move || hook_thread(thread));
@@ -544,13 +545,34 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
     // La session active au premier plan, selon son « Mode immersif » : en plein
     // écran (la règle d'avant ce réglage), toujours, ou jamais. Sans verrou d'une
     // fenêtre ici : `set_fullscreen` tient le sien pendant SetWindowPos.
-    let Some((app, win)) = foreground_app() else { return false };
-    if !immersive_now(&app, &win) {
-        return false;
-    }
     let alt = (k.flags.0 & LLKHF_ALTDOWN.0) != 0;
     let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) } < 0;
     let vk = VIRTUAL_KEY(k.vkCode as u16);
+    // Un raccourci que le mode immersif prendrait : s'il reste à ce PC, le journal dit
+    // pourquoi (une fois par raison et par crochet ; retour du 16/12/2026).
+    let shortcut = matches!(vk, VK_LWIN | VK_RWIN | VK_APPS) || (vk == VK_TAB && alt) || (vk == VK_ESCAPE && (alt || ctrl));
+    let Some((app, win)) = foreground_app() else {
+        if shortcut {
+            shortcut_left(0, || {
+                let fg = unsafe { GetForegroundWindow() };
+                format!("aucune fenêtre de session au premier plan (fenêtre {:?})", fg.0)
+            });
+        }
+        return false;
+    };
+    if !immersive_now(&app, &win) {
+        if shortcut {
+            let (bit, why) = if !app.keyboard_mouse() {
+                (1, "invité sans le clavier et la souris")
+            } else if app.bar_open.load(Ordering::Relaxed) {
+                (2, "barre de session ouverte (mode immersif suspendu)")
+            } else {
+                (3, "réglage « Mode immersif » (Jamais, ou En plein écran hors plein écran)")
+            };
+            shortcut_left(bit, || format!("[{}] {why} ; réglage : {}", app.host_name, app.immersive.load(Ordering::Relaxed)));
+        }
+        return false;
+    }
     // Une touche ⊞ prise et tenue : toute la combinaison part à l'ordinateur
     // (⊞+Tab, ⊞+D…), sinon Windows la complète lui-même (vue des tâches).
     // Face à un Mac, ⊞ y est ⌘ : ⊞+Tab donne ⌘⇥.
@@ -576,6 +598,17 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
     }
     hook_send(&app, code, true);
     true
+}
+
+/// Raisons déjà notées depuis la pose du crochet ([`shortcut_left`]).
+static SHORTCUT_LEFT: AtomicU8 = AtomicU8::new(0);
+
+/// Un raccourci de Windows reste à ce PC alors qu'une session est ouverte :
+/// le journal le dit, une fois par raison (`bit`) depuis la pose du crochet.
+fn shortcut_left(bit: u8, why: impl FnOnce() -> String) {
+    if SHORTCUT_LEFT.fetch_or(1 << bit, Ordering::Relaxed) & (1 << bit) == 0 {
+        log::info!("mode immersif : raccourci de Windows laissé à ce PC : {}", why());
+    }
 }
 
 /// Le mode immersif vaut-il pour cette fenêtre de la session, selon son
