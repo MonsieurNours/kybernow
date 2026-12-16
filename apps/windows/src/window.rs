@@ -398,6 +398,8 @@ static HOOK_GENERATION: AtomicU64 = AtomicU64::new(0);
 thread_local! {
     /// La génération du crochet de ce fil.
     static MY_HOOK: Cell<u64> = const { Cell::new(0) };
+    /// Dernière fois qu'un diagnostic de crochet a été noté (une fois toutes les 5 s).
+    static DIAG: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
 }
 
 /// Crochet clavier de bas niveau : en plein écran et au premier plan, les
@@ -473,6 +475,8 @@ fn hook_thread(me: Arc<HookThread>) {
         let mut hook = install();
         if hook.is_none() {
             log::warn!("raccourcis de Windows : crochet clavier refusé, ils restent à ce PC");
+        } else {
+            log::info!("crochet clavier posé (génération {})", me.generation);
         }
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             // Windows a pris un raccourci malgré le mode immersif : le crochet
@@ -484,6 +488,8 @@ fn hook_thread(me: Arc<HookThread>) {
                 hook = install();
                 if hook.is_none() {
                     log::warn!("raccourcis de Windows : crochet clavier refusé en le reposant, ils restent à ce PC");
+                } else {
+                    log::info!("crochet clavier reposé (génération {})", me.generation);
                 }
                 continue;
             }
@@ -505,11 +511,33 @@ unsafe extern "system" fn ll_keyboard(code: i32, wparam: WPARAM, lparam: LPARAM)
 unsafe fn ll_keyboard_body(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         let mine = MY_HOOK.with(|g| g.get()) == HOOK_GENERATION.load(Ordering::Relaxed);
-        if code == HC_ACTION as i32 && mine {
+        if code == HC_ACTION as i32 {
             let k = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
             // Touches simulées (par une autre app, ou par Windows) : pas les nôtres.
-            if (k.flags.0 & LLKHF_INJECTED.0) == 0 && grab_key(k, wparam.0 as u32) {
+            if mine && (k.flags.0 & LLKHF_INJECTED.0) == 0 && grab_key(k, wparam.0 as u32) {
                 return LRESULT(1);
+            }
+            // Diagnostic : un raccourci système (Tab, ⊞, Menu, Échap) enfoncé et non
+            // pris — pourquoi (noté une fois toutes les 5 s).
+            let msg = wparam.0 as u32;
+            if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && matches!(VIRTUAL_KEY(k.vkCode as u16), VK_TAB | VK_LWIN | VK_RWIN | VK_APPS | VK_ESCAPE) {
+                DIAG.with(|d| {
+                    let now = std::time::Instant::now();
+                    if d.get().is_none_or(|t| now.duration_since(t) > Duration::from_secs(5)) {
+                        d.set(Some(now));
+                        let alt = (k.flags.0 & LLKHF_ALTDOWN.0) != 0;
+                        let injected = (k.flags.0 & LLKHF_INJECTED.0) != 0;
+                        let fg = foreground_app();
+                        let imm = fg.as_ref().map(|(a, w)| immersive_now(a, w)).unwrap_or(false);
+                        log::info!(
+                            "crochet : vk={:#06x} non pris : génération crochet={} courante={}, injecté={injected}, alt={alt}, session au premier plan={}, immersif={imm}",
+                            k.vkCode,
+                            MY_HOOK.with(|g| g.get()),
+                            HOOK_GENERATION.load(Ordering::Relaxed),
+                            fg.is_some()
+                        );
+                    }
+                });
             }
         }
         CallNextHookEx(None, code, wparam, lparam)
