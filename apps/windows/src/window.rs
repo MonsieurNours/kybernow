@@ -3496,10 +3496,20 @@ fn apply_button(app: &App) {
 /// place est gardée). Rien de tout cela ne part à l'ordinateur.
 fn floating_button(app: &App, win: &ScreenWin, what: usize) {
     let found = BUTTONS.with(|all| all.borrow().get(&app.id).filter(|b| b.owner() == win.hwnd()).map(|b| (b.rect(), b.fraction())));
-    let Some((rect, fraction)) = found else { return };
+    let Some((rect, fraction)) = found else {
+        if what == floating::win::CLICKED {
+            log::warn!("[{}] bouton flottant : clic reçu mais pastille introuvable pour cette fenêtre", app.host_name);
+        }
+        return;
+    };
     match what {
         floating::win::CLICKED => {
-            let (Some(rect), Some(image)) = (rect, image_rect(win)) else { return };
+            let image = image_rect(win);
+            let (Some(rect), Some(image)) = (rect, image) else {
+                log::warn!("[{}] bouton flottant : clic reçu mais pastille ou image absente (pastille={rect:?}, image={image:?})", app.host_name);
+                return;
+            };
+            log::info!("[{}] bouton flottant : clic (bouton {rect:?}, image {image:?})", app.host_name);
             unsafe {
                 // Une autre fenêtre de la même app : Windows l'accepte.
                 let _ = SetForegroundWindow(win.hwnd());
