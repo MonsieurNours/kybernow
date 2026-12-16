@@ -290,30 +290,48 @@ fn connecter_une_app_par_la_fenetre_du_systeme() {
 }
 
 /// Sans « appareils approuvés » (`RELAY_APPROVAL != on`), la page de consentement est passée
-/// d'office : après la connexion, le code de retour part tout de suite vers l'app.
+/// d'office juste après une connexion faite pour l'app (avec son défi PKCE) : le code de retour
+/// part tout de suite vers l'app. Une session déjà là, sans défi, ou « Changer de compte » : la page reste.
 #[test]
 fn connecter_une_app_sans_consentement_quand_approval_coupé() {
     let w = world_approval(true, false);
     w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+    let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    let defi = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"; // RFC 7636, annexe B
+    let demande = |etat: &str, extra: &str| {
+        format!("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow://compte&etat={etat}&code_challenge={defi}&code_challenge_method=S256{extra}")
+    };
     let mut b = w.browser();
-    b.get("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow://compte&etat=abc123");
-    let r = b.post(
-        "/compte/connexion?lang=fr&appareil=Mac",
-        &[("email", "ana@exemple.org"), ("password", PASSWORD)],
-    );
+    b.get(&demande("abc123", ""));
+    let r = b.post("/compte/connexion?lang=fr&appareil=Mac", &[("email", "ana@exemple.org"), ("password", PASSWORD)]);
     // Plus de page « Connecter … ? » : la redirection mène à la page de retour, avec le code.
     let next = location(&r).to_string();
-    assert_eq!(next, "/compte/connecter-appareil?lang=fr&appareil=Mac&etat=abc123");
+    assert_eq!(next, format!("/compte/connecter-appareil?lang=fr&appareil=Mac&etat=abc123&code_challenge={defi}"));
     let got = b.get(&next);
     let page = html(&got);
     assert!(!page.contains("Connecter KyberNow Link sur"), "{page}");
     assert!(page.contains("<meta http-equiv=\"refresh\" content=\"0;url=kybernow://compte?code="), "{page}");
     let code = between(page, "kybernow://compte?code=", "&amp;etat=abc123").to_string();
-    let t = api(&w, true, "/v1/devices/token", None, json!({ "code": code }));
+    assert_eq!(api(&w, true, "/v1/devices/token", None, json!({ "code": code })).status, 400, "sans vérificateur");
+    let code = between(html(&b.get(&next)), "kybernow://compte?code=", "&amp;etat=abc123").to_string();
+    let t = api(&w, true, "/v1/devices/token", None, json!({ "code": code, "code_verifier": verifier }));
     assert_eq!(t.status, 200, "{t:?}");
     let db = w.acc.db();
     let account = db.account_by_email("ana@exemple.org").unwrap().unwrap();
     assert!(db.devices_of(account.id).unwrap().iter().any(|d| d.name == "Mac"));
+    assert!(db.audit_of(account.id).unwrap().iter().any(|(k, _)| k == "appareil_autorise_auto"));
+    drop(db);
+
+    // « Changer de compte » : la page reste, pour choisir un autre compte.
+    let r = b.get(&demande("changer", "&changer=1"));
+    assert!(html(&b.get(location(&r))).contains("Connecter KyberNow Link sur"), "changer=1");
+    // Sans défi PKCE : la page reste.
+    let r = b.get("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow://compte&etat=sansdefi");
+    assert!(html(&b.get(location(&r))).contains("Connecter KyberNow Link sur"), "sans PKCE");
+    // Une session ouverte depuis plus de 2 minutes (une autre page peut y mener sans un clic) : la page reste.
+    w.advance(3 * 60);
+    let r = b.get(&demande("ancienne", ""));
+    assert!(html(&b.get(location(&r))).contains("Connecter KyberNow Link sur"), "session ancienne");
 }
 
 #[test]

@@ -13,6 +13,9 @@ use super::{Cx, Reply, account_page, appareil, b64, clear_cookie, set_cookie, un
 pub const NEXT_COOKIE: &str = "__Host-kn_suite";
 /// La suite vaut 15 minutes.
 const NEXT_SECS: i64 = 15 * 60;
+/// « Connecter … ? » passé d'office (sans « appareils approuvés ») : seulement dans les 2 minutes
+/// qui suivent l'ouverture de la session (la connexion faite pour cette app).
+const AUTO_CONSENT_SECS: i64 = 2 * 60;
 
 /// Une suite permise : une page des comptes, rien d'autre (pas de redirection ouverte).
 fn next_ok(path: &str) -> bool {
@@ -140,12 +143,19 @@ pub(super) fn consent(cx: Cx<'_>, post: bool) -> Reply {
         return sign_in_first(cx);
     };
     // Sans « appareils approuvés » (`[access] approval`, RELAY_APPROVAL != on), la page de consentement
-    // n'est qu'une confirmation : qui sait se connecter au compte peut inscrire l'appareil. Le code
-    // de retour part d'office (docs/relais-prive-et-sso.md, 3).
+    // n'est qu'une confirmation : qui vient de se connecter au compte pour cette app peut inscrire
+    // l'appareil, le code de retour part d'office (docs/comptes.md). Seulement si :
+    // - la session vient d'être ouverte (moins de AUTO_CONSENT_SECS) : une session déjà là dans le
+    //   navigateur, une autre page pourrait sinon y mener et faire partir un code sans un clic ;
+    // - l'app a donné son défi PKCE (toutes le font) : le code ne s'échange qu'avec son vérificateur ;
+    // - ce n'est pas « Changer de compte » (`changer=1`) : la page laisse choisir un autre compte.
     if !post && !acc.approval_required {
-        let state = etat(cx.req.query("etat").unwrap_or("")).to_string();
         let defi = challenge(cx.req.query("code_challenge"), cx.req.query("code_challenge_method"));
-        return deliver(cx, &account, session.id, session.sso.is_some(), &device, &state, defi, true);
+        let fresh = cx.now - session.created_at < AUTO_CONSENT_SECS;
+        if fresh && defi.is_some() && cx.req.query("changer") != Some("1") {
+            let state = etat(cx.req.query("etat").unwrap_or("")).to_string();
+            return deliver(cx, &account, session.id, session.sso.is_some(), &device, &state, defi, true);
+        }
     }
     if !post {
         let state = etat(cx.req.query("etat").unwrap_or("")).to_string();
@@ -187,6 +197,7 @@ pub(super) fn consent(cx: Cx<'_>, post: bool) -> Reply {
 
 /// Délivre le code de retour à l'app, et rend la page qui y mène (auto-submit vers `kybernow://compte`).
 /// `auto` : passé d'office, sans la page de consentement (pas d'« appareils approuvés »).
+#[allow(clippy::too_many_arguments)]
 fn deliver(cx: Cx<'_>, account: &Account, web_session: i64, sso: bool, device: &str, state: &str, defi: Option<&str>, auto: bool) -> Reply {
     let acc = cx.acc;
     let suffix = if state.is_empty() { String::new() } else { format!("&etat={state}") };

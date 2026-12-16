@@ -246,7 +246,7 @@ Relay: another Station's `retour` refused; `remote_admin` false, no passkey or a
 | Relay | `GET /v1/keys` | Public signing key |
 | Relay | `POST /v1/devices/code {name}` → `{code, poll, expires, interval, url, url_complete}`; `POST /v1/devices/poll {poll}` | Device sign-in by code (TVs) |
 | Relay | `GET /tv`; `GET/POST /compte/appareil?code=…` | Entering a TV's code; “Connect {device}?”, “It wasn't me” |
-| Relay | `GET /compte/connexion?appareil=…&retour=kybernow://compte[&etat=…]`; `GET/POST /compte/connecter-appareil`; `POST /v1/devices/token {code}` | Device sign-in through the system window (return through the `kybernow://compte?code=…` scheme, code exchanged for the device session) |
+| Relay | `GET /compte/connexion?appareil=…&retour=kybernow://compte[&etat=…]`; `GET/POST /compte/connecter-appareil`; `POST /v1/devices/token {code}` | Device sign-in through the system window (return through the `kybernow://compte?code=…` scheme, code exchanged for the device session). Without “approved devices” (`[access] approval`, `RELAY_APPROVAL != on`), the “Connect … ?” page is skipped right after a sign-in made for the app (session opened less than 2 minutes ago, PKCE challenge given, not “Switch account”); a session already open in the browser keeps the page, so that another page cannot send a code away without a click |
 | Relay | `POST /v1/devices/revoke` | The app signs out (its device session) |
 | Relay | `GET /v1/computers` | The account's computers, with the rights and the Station identifier |
 | Relay | `POST /v1/access {station}` | Access token (2 min) |
