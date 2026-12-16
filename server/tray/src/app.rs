@@ -259,6 +259,8 @@ pub enum UserEvent {
     Tray(TrayIconEvent),
     Menu(MenuEvent),
     Panel(String),
+    /// Le panneau reprend le focus perdu à son ouverture (`Panel::focus_lost`).
+    PanelRefocus,
 }
 
 struct App {
@@ -424,11 +426,16 @@ pub fn run() -> Result<()> {
             Event::UserEvent(UserEvent::Tray(e)) => app.on_tray(e),
             Event::UserEvent(UserEvent::Menu(e)) => app.on_menu(e),
             Event::UserEvent(UserEvent::Panel(json)) => app.on_panel(&json),
+            Event::UserEvent(UserEvent::PanelRefocus) => {
+                if let Some(p) = app.panel.as_mut() {
+                    p.refocus();
+                }
+            }
             Event::WindowEvent { window_id, event: WindowEvent::Focused(false), .. }
                 if app.panel.as_ref().is_some_and(|p| p.id() == window_id) =>
             {
                 if let Some(p) = app.panel.as_mut() {
-                    p.hide();
+                    p.focus_lost();
                 }
             }
             _ => {}

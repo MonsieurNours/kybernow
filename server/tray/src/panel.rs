@@ -1,6 +1,7 @@
 //! Panneau de l'icône (clic gauche) : une petite fenêtre sans bordure avec une
 //! vue web (WebView2) qui affiche `panel.html`, posée contre l'icône. Elle se
-//! ferme dès qu'elle perd le focus, comme les panneaux de Windows.
+//! ferme dès qu'elle perd le focus, comme les panneaux de Windows (sauf juste après
+//! son ouverture : voir `Panel::focus_lost`).
 //!
 //! La vue web (60 à 100 Mo par utilisateur, et un processus WebView2) n'est
 //! créée qu'au premier clic, et détruite après 2 minutes sans ouverture : la
@@ -47,6 +48,11 @@ pub struct Panel {
     /// Fermé à l'instant par une perte de focus : le clic sur l'icône qui l'a
     /// provoquée ne doit pas le rouvrir aussitôt.
     hidden_at: Instant,
+    /// Ouvert à cet instant : une perte de focus tout de suite après (la zone
+    /// des icônes cachées qui se referme) ne le ferme pas ([`Panel::focus_lost`]).
+    shown_at: Instant,
+    /// Le focus a déjà été repris une fois depuis l'ouverture.
+    refocused: bool,
     /// Dernier emplacement de l'icône, pour replacer le panneau quand sa hauteur change.
     anchor: Option<(PhysicalPosition<f64>, (u32, u32))>,
     /// La page a dit « ready » : elle peut recevoir des scripts.
@@ -97,6 +103,8 @@ impl Panel {
             proxy,
             height: 440.0,
             hidden_at: Instant::now() - Duration::from_secs(1),
+            shown_at: Instant::now() - Duration::from_secs(1),
+            refocused: false,
             anchor: None,
             ready: false,
             pending_page: None,
@@ -184,11 +192,47 @@ impl Panel {
         self.place();
         self.window.set_visible(true);
         self.window.set_focus();
+        self.shown_at = Instant::now();
+        self.refocused = false;
         // Vue toute neuve : la page enverra « ready », et l'icône lui poussera l'état.
         if let Some(webview) = &self.webview {
             let _ = webview.evaluate_script("window.__knShown && window.__knShown()");
         }
         true
+    }
+
+    /// Le panneau a perdu le focus : il se ferme, comme les panneaux de Windows.
+    /// Sauf juste après son ouverture : ouvert depuis la zone des icônes cachées
+    /// (le ^ de la barre des tâches), Windows referme cette zone après le clic
+    /// et lui reprend le focus aussitôt ; le panneau se montrait puis disparaissait
+    /// (retour du 16/12/2026). Il reprend alors le focus une fois, un peu après.
+    pub fn focus_lost(&mut self) {
+        if self.is_visible() && !self.refocused && self.shown_at.elapsed() < Duration::from_millis(600) {
+            self.refocused = true;
+            eprintln!("panneau de l'icône : focus perdu à l'ouverture (zone des icônes cachées), repris");
+            let proxy = self.proxy.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(150));
+                let _ = proxy.send_event(UserEvent::PanelRefocus);
+            });
+            return;
+        }
+        self.hide();
+    }
+
+    /// Suite de [`Panel::focus_lost`] : le focus revient au panneau ; si Windows
+    /// le refuse, le panneau se ferme (sans focus, il ne se fermerait plus d'un clic ailleurs).
+    pub fn refocus(&mut self) {
+        if !self.is_visible() {
+            return;
+        }
+        self.window.set_focus();
+        let hwnd = self.window.hwnd() as windows_sys::Win32::Foundation::HWND;
+        let foreground = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+        if foreground != hwnd {
+            eprintln!("panneau de l'icône : focus refusé par Windows, panneau fermé");
+            self.hide();
+        }
     }
 
     pub fn hide(&mut self) {
