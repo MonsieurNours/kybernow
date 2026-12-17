@@ -4,6 +4,14 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.12.8
+
+Access away from home, when the Station's clock is off.
+
+- **Station: a clear notice when its clock is behind.** If the PC's clock is more than a minute behind the relay, devices are refused (“not_yet_valid”). Admin now says so in its feed, with the offset, and explains what to do: often the displayed time is right but the time zone is wrong. Set it in Settings › Time & language, then “Sync now”.
+- **Station: these refusals no longer block your address.** They counted as wrong attempts, and access away from home was blocked for 10 minutes after ten of them.
+- **Station: the “Remote Admin” certificate is obtained.** Let's Encrypt refused the Station's request (“rejectedIdentifier”), which retried endlessly.
+
 ## 0.12.7
 
 Alt+Tab in immersive mode, and the Station's panel.

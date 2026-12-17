@@ -5,6 +5,14 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.12.8
+
+L'accès hors de chez vous, quand l'horloge de la Station est décalée.
+
+- **Station : un avis clair quand son horloge retarde.** Si l'horloge du PC retarde de plus d'une minute sur le relais, les appareils sont refusés (« not_yet_valid »). Admin le dit maintenant dans son fil, avec le décalage, et explique quoi faire : souvent, l'heure affichée est juste mais le fuseau horaire est faux. Réglez-le dans Paramètres › Heure et langue, puis « Synchroniser maintenant ».
+- **Station : ces refus ne bloquent plus votre adresse.** Ils comptaient comme des essais faux, et l'accès hors de chez vous se bloquait 10 minutes au bout de dix essais.
+- **Station : le certificat d'« Admin à distance » s'obtient.** Let's Encrypt refusait la demande de la Station (« rejectedIdentifier »), qui réessayait sans fin.
+
 ## 0.12.7
 
 Alt+Tab en mode immersif, et le panneau de la Station.
