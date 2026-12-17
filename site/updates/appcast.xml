@@ -3,6 +3,23 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.12.8</title>
+            <pubDate>Thu, 17 Dec 2026 11:07:01 +0100</pubDate>
+            <sparkle:version>202612171038</sparkle:version>
+            <sparkle:shortVersionString>0.12.8</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+Access away from home, when the Station's clock is off.
+
+- **Station: a clear notice when its clock is behind.** If the PC's clock is more than a minute behind the relay, devices are refused (“not_yet_valid”). Admin now says so in its feed, with the offset, and explains what to do: often the displayed time is right but the time zone is wrong. Set it in Settings › Time & language, then “Sync now”.
+- **Station: these refusals no longer block your address.** They counted as wrong attempts, and access away from home was blocked for 10 minutes after ten of them.
+- **Station: the “Remote Admin” certificate is obtained.** Let's Encrypt refused the Station's request (“rejectedIdentifier”), which retried endlessly.
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.12.8/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.12.8/KyberNow-Link-macOS.zip" length="62269925" type="application/octet-stream" sparkle:edSignature="A5Cdw9Cn/AtDnCQp/XwDY7l1ZlU74gTVQMZnW2tLENQBrgkZXpd5bcolr4OeRJwdZygGmU4w8pq1TxcaRFPhCw=="/>
+        </item>
+        <item>
             <title>0.12.7</title>
             <pubDate>Wed, 16 Dec 2026 22:40:37 +0100</pubDate>
             <sparkle:version>202612162214</sparkle:version>
