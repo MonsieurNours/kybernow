@@ -5,6 +5,10 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## Prochaine version
+
+- **Windows : Alt+Tab en mode immersif, suite.** Alt est aussi reconnu quand Windows ne le signale pas sur la touche Tab, et le journal dit maintenant si l'app voit vos raccourcis, et quelle fenêtre était devant quand l'un d'eux est resté sur ce PC.
+
 ## 0.12.8
 
 L'accès hors de chez vous, quand l'horloge de la Station est décalée.

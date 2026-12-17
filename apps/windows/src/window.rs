@@ -486,6 +486,8 @@ fn hook_thread(me: Arc<HookThread>) {
                 if hook.is_none() {
                     log::warn!("raccourcis de Windows : crochet clavier refusé en le reposant, ils restent à ce PC");
                 }
+                // Le journal redira si le crochet reposé voit les touches.
+                SHORTCUT_LEFT.fetch_and(!(1 << 6), Ordering::Relaxed);
                 continue;
             }
             let _ = TranslateMessage(&msg);
@@ -559,9 +561,23 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
     // La session active au premier plan, selon son « Mode immersif » : en plein
     // écran (la règle d'avant ce réglage), toujours, ou jamais. Sans verrou d'une
     // fenêtre ici : `set_fullscreen` tient le sien pendant SetWindowPos.
-    let alt = (k.flags.0 & LLKHF_ALTDOWN.0) != 0;
+    // Alt selon Windows (indicateur de la touche) ou tenu au clavier : si Windows
+    // ne le signale pas sur Tab, Alt+Tab ne restait pas à ce PC pour autant.
+    let alt_flag = (k.flags.0 & LLKHF_ALTDOWN.0) != 0;
+    let alt_held = unsafe { GetAsyncKeyState(VK_MENU.0 as i32) } < 0;
+    let alt = alt_flag || alt_held;
     let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) } < 0;
     let vk = VIRTUAL_KEY(k.vkCode as u16);
+    // Le crochet voit-il les touches ? La première ⊞ ou Alt+Tab vue est notée une
+    // fois par pose (et à chaque pose après un raccourci pris par Windows) :
+    // sans cette ligne, Windows ne lui donnait pas la touche (retour du
+    // 17/12/2026 : rien au journal pour le premier Alt+Tab).
+    if matches!(vk, VK_LWIN | VK_RWIN) || (vk == VK_TAB && alt) {
+        shortcut_left(6, || {
+            let key = if vk == VK_TAB { "Alt+Tab" } else { "⊞" };
+            format!("crochet : première touche {key} vue (indicateurs {:#x}, Alt selon Windows {alt_flag}, Alt tenu {alt_held})", k.flags.0)
+        });
+    }
     // Un raccourci que le mode immersif prendrait : s'il reste à ce PC, le journal dit
     // pourquoi (une fois par raison et par crochet ; retour du 16/12/2026).
     let shortcut = matches!(vk, VK_LWIN | VK_RWIN | VK_APPS) || (vk == VK_TAB && alt) || (vk == VK_ESCAPE && (alt || ctrl));
@@ -569,7 +585,7 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
         if shortcut {
             shortcut_left(0, || {
                 let fg = unsafe { GetForegroundWindow() };
-                format!("aucune fenêtre de session au premier plan (fenêtre {:?})", fg.0)
+                format!("aucune fenêtre de session au premier plan ({})", window_name(fg))
             });
         }
         return false;
@@ -614,15 +630,33 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
     true
 }
 
+/// Une fenêtre pour le journal : son numéro, sa classe, son titre, et si elle
+/// est de cette app. Sûr dans le rappel du crochet : `InternalGetWindowText`
+/// n'envoie pas `WM_GETTEXT` (qui attendrait le fil de la fenêtre, et un
+/// rappel trop lent fait retirer le crochet).
+fn window_name(hwnd: HWND) -> String {
+    let mut class = [0u16; 128];
+    let mut title = [0u16; 128];
+    let mut pid = 0u32;
+    let (cn, tn) = unsafe {
+        let _ = GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        (GetClassNameW(hwnd, &mut class).max(0) as usize, InternalGetWindowText(hwnd, &mut title).max(0) as usize)
+    };
+    let text = |buf: &[u16], n: usize| String::from_utf16_lossy(&buf[..n.min(buf.len())]);
+    let ours = if pid == std::process::id() { ", de cette app" } else { "" };
+    format!("fenêtre {:?}, classe « {} », titre « {} »{ours}", hwnd.0, text(&class, cn), text(&title, tn))
+}
+
 /// Raisons déjà notées depuis la pose du crochet ([`shortcut_left`]).
 static SHORTCUT_LEFT: AtomicU8 = AtomicU8::new(0);
 
 /// Un raccourci de Windows reste à ce PC alors qu'une session est ouverte
-/// (bits 0 à 3), ou une touche simulée est prise (bit 7) : le journal le dit,
-/// une fois par raison (`bit`) depuis la pose du crochet.
+/// (bits 0 à 3), le crochet voit sa première ⊞ ou Alt+Tab (bit 6, noté à
+/// nouveau à chaque pose) ou une touche simulée est prise (bit 7) : le journal
+/// le dit, une fois par raison (`bit`) depuis la pose du crochet.
 fn shortcut_left(bit: u8, why: impl FnOnce() -> String) {
     if SHORTCUT_LEFT.fetch_or(1 << bit, Ordering::Relaxed) & (1 << bit) == 0 {
-        if bit == 7 {
+        if bit >= 6 {
             log::info!("mode immersif : {}", why());
         } else {
             log::info!("mode immersif : raccourci de Windows laissé à ce PC : {}", why());

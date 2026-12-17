@@ -4,6 +4,10 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## Next version
+
+- **Windows: Alt+Tab in immersive mode, continued.** Alt is also recognized when Windows does not report it on the Tab key, and the log now says whether the app sees your shortcuts, and which window was in front when one of them stayed on this PC.
+
 ## 0.12.8
 
 Access away from home, when the Station's clock is off.
