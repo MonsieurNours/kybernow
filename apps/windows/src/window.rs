@@ -565,11 +565,15 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
     // Un raccourci que le mode immersif prendrait : s'il reste à ce PC, le journal dit
     // pourquoi (une fois par raison et par crochet ; retour du 16/12/2026).
     let shortcut = matches!(vk, VK_LWIN | VK_RWIN | VK_APPS) || (vk == VK_TAB && alt) || (vk == VK_ESCAPE && (alt || ctrl));
-    let Some((app, win)) = foreground_app() else {
+    let Some((app, win)) = active_session() else {
         if shortcut {
             shortcut_left(0, || {
                 let fg = unsafe { GetForegroundWindow() };
-                format!("aucune fenêtre de session au premier plan (fenêtre {:?})", fg.0)
+                let mut class = [0u16; 128];
+                let mut title = [0u16; 128];
+                let (cn, tn) = unsafe { (GetClassNameW(fg, &mut class).max(0) as usize, GetWindowTextW(fg, &mut title).max(0) as usize) };
+                let text = |buf: &[u16], n: usize| String::from_utf16_lossy(&buf[..n.min(buf.len())]);
+                format!("aucune fenêtre de session au premier plan (fenêtre {:?}, classe « {} », titre « {} »), aucune session active suivie", fg.0, text(&class, cn), text(&title, tn))
             });
         }
         return false;
@@ -941,6 +945,22 @@ fn app_of_control(hwnd: isize) -> Option<Arc<App>> {
 fn foreground_app() -> Option<(Arc<App>, Arc<ScreenWin>)> {
     let fg = unsafe { GetForegroundWindow() };
     if fg.0.is_null() { None } else { app_of(fg.0 as isize) }
+}
+
+/// La session active au premier plan : la fenêtre de premier plan si c'est une
+/// fenêtre de session, sinon la dernière fenêtre de session activée
+/// (`WM_ACTIVATE`) encore active. Le premier plan de Windows peut rester une
+/// autre fenêtre (plein écran posé sans activation, overlay) alors que la
+/// session est devant et reçoit le clavier (retour du 16/12/2026 : Alt+Tab restait
+/// à ce PC, « aucune fenêtre de session au premier plan »).
+fn active_session() -> Option<(Arc<App>, Arc<ScreenWin>)> {
+    if let Some(found) = foreground_app() {
+        return Some(found);
+    }
+    APPS.read().unwrap().iter().find_map(|a| {
+        let last = a.last_active.load(Ordering::Relaxed);
+        a.window(last).filter(|w| w.active.load(Ordering::Relaxed)).map(|w| (a.clone(), w))
+    })
 }
 
 /// L'inscription au registre du cœur de la session dont une fenêtre est au
