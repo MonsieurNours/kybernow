@@ -477,6 +477,21 @@ impl Verifier {
         &self.station
     }
 
+    /// L'avance en secondes du relais sur cette horloge (`iat - now`), lue d'un
+    /// jeton à la signature, au relais et à la Station vérifiés, sans rien noter
+    /// (pas de `jti`) : pour dire « l'horloge de ce PC retarde » quand un jeton
+    /// est refusé comme pas encore valide. `None` : jeton illisible ou d'ailleurs.
+    pub fn clock_offset(&self, token: &str, now: u64) -> Option<i64> {
+        let (payload, sig) = split(token).ok()?;
+        let sig = URL_SAFE_NO_PAD.decode(sig).ok()?;
+        let message = signed_message(payload);
+        if !self.keys.iter().any(|k| UnparsedPublicKey::new(&ED25519, k).verify(&message, &sig).is_ok()) {
+            return None;
+        }
+        let claims = decode_claims(payload).ok()?;
+        (claims.relay == self.relay && claims.station == self.station).then(|| claims.iat as i64 - now as i64)
+    }
+
     /// Vérifie un jeton à l'instant `now` (secondes Unix) : forme, version,
     /// signature d'une clé épinglée, relais, Station, dates (avec la
     /// tolérance), `jti`. Rend ce qu'il dit.
@@ -658,6 +673,12 @@ mod tests {
         // Horloge de la Station en retard d'une minute : accepté ; de deux : refusé.
         assert!(verifier(&s).verify(&token, NOW - CLOCK_SKEW_SECS, Use::Reusable).is_ok());
         assert_eq!(verifier(&s).verify(&token, NOW - CLOCK_SKEW_SECS - 1, Use::Reusable), Err(AccessError::NotYetValid));
+        // L'avance du relais se lit du jeton refusé (horloge de la Station en retard d'une heure).
+        assert_eq!(verifier(&s).clock_offset(&token, NOW - 3600), Some(3600));
+        let mut other = claims(&[Right::Session]);
+        other.station = "zzzzzzzzzzzzzzzzzzzzzzzzzz".into();
+        assert_eq!(verifier(&s).clock_offset(&s.sign(&other), NOW), None);
+        assert_eq!(verifier(&s).clock_offset("pas.unjeton", NOW), None);
         // Sans tolérance.
         let strict = verifier(&s).with_skew(0);
         assert_eq!(strict.verify(&token, NOW + LIFETIME_SECS, Use::Reusable), Err(AccessError::Expired));

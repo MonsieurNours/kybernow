@@ -897,8 +897,15 @@ fn check(s: &AppState, token: &str, need: Option<Right>, use_: Use, relay_guard:
         return Err(Denied::Off);
     }
     let verifier = s.accounts.verifier(s).ok_or(Denied::NotAttached)?;
-    let claims = verifier.verify(token, now_secs(), use_).map_err(|e| {
+    let now = now_secs();
+    let claims = verifier.verify(token, now, use_).map_err(|e| {
         tracing::debug!("comptes : jeton refusé ({e})");
+        if e == AccessError::NotYetValid
+            && let Some(ahead) = verifier.clock_offset(token, now)
+            && ahead > access::CLOCK_SKEW_SECS as i64
+        {
+            clock_behind(s, ahead);
+        }
         Denied::Token(e)
     })?;
     if s.accounts.is_blocked(&claims.account, &claims.device) {
@@ -923,6 +930,24 @@ fn check(s: &AppState, token: &str, need: Option<Right>, use_: Use, relay_guard:
         s.activity.event("info", Msg::new("events.accountNewDevice").with("name", grant.label()));
     }
     Ok(grant)
+}
+
+/// Dernier avis « horloge en retard » (au plus un toutes les 10 minutes).
+static CLOCK_NOTICE: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Un jeton du relais refusé parce que l'horloge de ce PC retarde de `ahead` secondes
+/// sur celle du relais (au-delà de la tolérance) : le plus souvent un fuseau horaire
+/// faux, l'heure affichée restant juste (retour du 17/12/2026 : « Admin: Access token
+/// refused (not_yet_valid) » avec « l'horloge est juste »). Journal et fil d'Admin.
+fn clock_behind(s: &AppState, ahead: i64) {
+    let mut last = CLOCK_NOTICE.lock().unwrap();
+    if last.is_some_and(|t| t.elapsed() < Duration::from_secs(600)) {
+        return;
+    }
+    *last = Some(Instant::now());
+    let minutes = ((ahead + 30) / 60).max(1);
+    tracing::warn!("comptes : jeton refusé, l'horloge de ce PC retarde de {ahead} s sur le relais (heure, date ou fuseau horaire de Windows)");
+    s.activity.event("warn", Msg::new("events.accountClockBehind").with("minutes", minutes.to_string()));
 }
 
 // --- Admin sur le réseau : « Se connecter avec KyberNow » (lot 4) -------------------

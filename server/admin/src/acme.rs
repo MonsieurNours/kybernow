@@ -96,6 +96,7 @@ pub fn key_authorization(token: &str, key: &AccountKey) -> String {
 pub fn challenge_cert(name: &str, key_auth: &str) -> Result<Arc<CertifiedKey>> {
     let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let mut params = rcgen::CertificateParams::new(vec![name.to_string()])?;
+    params.distinguished_name = rcgen::DistinguishedName::new();
     params.custom_extensions = vec![rcgen::CustomExtension::new_acme_identifier(&Sha256::digest(key_auth.as_bytes()))];
     let cert = params.self_signed(&key)?;
     certified(vec![cert.der().clone()], &key.serialize_der())
@@ -276,8 +277,7 @@ impl Client {
             answered?;
         }
         self.poll(&order_url, &["ready", "valid"])?;
-        let csr = rcgen::CertificateParams::new(vec![name.to_string()])?.serialize_request(cert_key)?;
-        let reply = self.post(&finalize, Some(&json!({ "csr": B64.encode(csr.der()) })), None)?;
+        let reply = self.post(&finalize, Some(&json!({ "csr": B64.encode(csr(name, cert_key)?) })), None)?;
         let mut order = reply.json();
         if order["status"] != "valid" {
             order = self.poll(&order_url, &["valid"])?;
@@ -288,8 +288,27 @@ impl Client {
     }
 }
 
+/// La demande de certificat (CSR, DER) pour `name`. Sans nom distinctif : rcgen y met
+/// d'office le CN « rcgen self signed cert », et Let's Encrypt refuse la finalisation
+/// (`rejectedIdentifier` : un CN doit être l'un des noms demandés). Le nom ne vit que
+/// dans subjectAltName (retour du 17/12/2026).
+fn csr(name: &str, cert_key: &rcgen::KeyPair) -> Result<Vec<u8>> {
+    let mut params = rcgen::CertificateParams::new(vec![name.to_string()])?;
+    params.distinguished_name = rcgen::DistinguishedName::new();
+    Ok(params.serialize_request(cert_key)?.der().to_vec())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn csr_sans_cn_de_rcgen() {
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+        let der = super::csr("abc.tls.example.org", &key).unwrap();
+        let has = |needle: &[u8]| der.windows(needle.len()).any(|w| w == needle);
+        assert!(!has(b"rcgen self signed cert"));
+        assert!(has(b"abc.tls.example.org"));
+    }
+
     use super::*;
 
     #[test]

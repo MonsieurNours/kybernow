@@ -221,6 +221,7 @@
     "accountsOn": "Comptes KyberNow acceptés",
     "accountsOff": "Comptes KyberNow refusés",
     "accountNewDevice": "{name} entre pour la première fois (compte KyberNow)",
+    "accountClockBehind": "L’horloge de ce PC retarde d’environ {minutes} min sur le relais : les appareils sont refusés. Réglez la date, l’heure et surtout le fuseau horaire de Windows (Paramètres › Heure et langue), puis « Synchroniser maintenant ».",
     "accountAdminLogin": "{name} ouvre Admin avec son compte KyberNow",
     "accountEnrolled": "Station enrôlée dans l'organisation {org} (compte KyberNow)",
     "accountEnrollRefused": "Jeton d'enrôlement refusé par le relais ({reason})",

@@ -221,6 +221,7 @@
     "accountsOn": "KyberNow accounts accepted",
     "accountsOff": "KyberNow accounts refused",
     "accountNewDevice": "{name} comes in for the first time (KyberNow account)",
+    "accountClockBehind": "This PC’s clock is about {minutes} min behind the relay: devices are refused. Set Windows’ date, time and above all time zone (Settings › Time & language), then “Sync now”.",
     "accountAdminLogin": "{name} opens Admin with their KyberNow account",
     "accountEnrolled": "Station enrolled in the organization {org} (KyberNow account)",
     "accountEnrollRefused": "Enrollment token refused by the relay ({reason})",

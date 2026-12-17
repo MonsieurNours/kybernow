@@ -1492,7 +1492,14 @@ pub async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> R
                 Some(found) => found.err().map(Some),
                 None => crate::api::stream_user(&s, req.headers()).err().map(|_| None),
             };
-            let ok = denied.is_none();
+            // Un jeton signé par le relais, refusé pour ses seules dates (horloge de ce PC
+            // décalée), n'est pas un essai au hasard : il ne compte pas pour le blocage
+            // (retour du 17/12/2026 : l'adresse de l'utilisateur bloquée 10 min).
+            let dated = matches!(
+                denied,
+                Some(Some(crate::accounts::Denied::Token(kybernow_tunnel::access::AccessError::NotYetValid | kybernow_tunnel::access::AccessError::Expired)))
+            );
+            let ok = denied.is_none() || dated;
             match s.relay.end_attempt_at(ip, ok, Instant::now()) {
                 Some(Blocked::All) => {
                     tracing::warn!("relais : {LOCK_AFTER_ALL} comptes refusés en 10 min, tout l'accès hors de chez vous bloqué 10 min");
