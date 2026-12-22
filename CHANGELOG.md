@@ -5,9 +5,11 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
-## Prochaine version
+## 0.13.0
 
-- **Kyber 0.30.** KyberNow passe à la dernière version de Kyber, le moteur de streaming sous toutes ses apps et ses Stations. Parmi ses nouveautés : l'image suit les changements de résolution et la rotation de l'écran, la carte graphique Intel ou AMD sert mieux sous Linux, et l'encodeur logiciel perd une image de retard. Vos apps et vos Stations continuent de se comprendre pendant que vous les mettez à jour, dans l'ordre que vous voulez.
+Une bêta pour essayer le nouveau moteur avant tout le monde.
+
+- **Kyber 0.30, en bêta.** KyberNow passe à la dernière version de Kyber, le moteur de streaming sous toutes ses apps et ses Stations. Parmi ses nouveautés : l'image suit les changements de résolution et la rotation de l'écran, la carte graphique Intel ou AMD sert mieux sous Linux, et l'encodeur logiciel perd une image de retard. Vos apps et vos Stations continuent de se comprendre pendant que vous les mettez à jour, dans l'ordre que vous voulez.
 - **Windows : Alt+Tab en mode immersif, suite.** Alt est aussi reconnu quand Windows ne le signale pas sur la touche Tab, et le journal dit maintenant si l'app voit vos raccourcis, et quelle fenêtre était devant quand l'un d'eux est resté sur ce PC.
 
 ## 0.12.8
