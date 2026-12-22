@@ -1,28 +1,24 @@
-diff --git a/subprojects/packagefiles/opus/meson.build b/subprojects/packagefiles/opus/meson.build
-index 335be1f..57e7e07 100644
---- a/subprojects/packagefiles/opus/meson.build
-+++ b/subprojects/packagefiles/opus/meson.build
-@@ -58,10 +58,20 @@ if host_machine.system() == 'android'
-   opus_env.set('NM',     find_program('llvm-nm',     required: true).full_path())
+diff --git a/meson.build b/meson.build
+index 3823e9e..59a2555 100644
+--- a/meson.build
++++ b/meson.build
+@@ -189,7 +189,18 @@ else
+   vpl_dep = disabler()
  endif
- 
--c_args = get_option('c_args')
--if c_args != []
--  opus_env.set('CFLAGS', ' '.join(c_args))
-+# KyberNow : le configure de libopus reçoit CFLAGS tel quel, sans -O : la
-+# bibliothèque sortait sans optimisation (-O0), ses variables AVX2 toutes sur
-+# la pile. Sous Windows x64, GCC MinGW n'aligne pas la pile sur 32 octets pour
-+# l'AVX (bogue GCC 54412, la pile de Windows ne l'est qu'à 16) mais y écrit
-+# par des instructions alignées (vmovdqa) : une faute une fois sur deux. Vu le
-+# 02/12/2026 dans le codeur SILK en AVX2 (silk_NSQ_del_dec), qui faisait
-+# planter KyberNow Link sous Windows à l'envoi du micro (0xc0000005). D'où -O2,
-+# et l'assembleur qui écrit ces instructions non alignées (même vitesse sur
-+# les processeurs d'aujourd'hui).
-+c_args = ['-O2'] + get_option('c_args')
+ x264_dep = dependency('x264', required : true, fallback : ['x264', 'libx264_dep'], default_options : {'default_library' : 'static', 'b_staticpic' : true, 'cli' : false})
+-opus_dep = dependency('opus', required : true, fallback : ['opus', 'opus_dep'], default_options : {'default_library' : 'static', 'b_staticpic' : true, 'tests' : 'disabled', 'docs' : 'disabled', 'extra-programs' : 'disabled'})
++# KyberNow : sous Windows x64, GCC MinGW n'aligne pas la pile sur 32 octets
++# pour l'AVX (bogue GCC 54412, la pile de Windows ne l'est qu'à 16) mais y
++# écrit par des instructions alignées (vmovdqa) : une faute une fois sur deux.
++# Vu le 02/12/2026 dans le codeur SILK en AVX2 (silk_NSQ_del_dec), qui faisait
++# planter KyberNow Link sous Windows à l'envoi du micro (0xc0000005). D'où
++# l'assembleur qui écrit ces instructions non alignées (même vitesse sur les
++# processeurs d'aujourd'hui). L'optimisation vient du --buildtype=release.
++_opus_options = {'default_library' : 'static', 'b_staticpic' : true, 'tests' : 'disabled', 'docs' : 'disabled', 'extra-programs' : 'disabled'}
 +if host_machine.system() == 'windows' and host_machine.cpu_family() == 'x86_64'
-+  c_args += ['-Wa,-muse-unaligned-vector-move']
- endif
-+opus_env.set('CFLAGS', ' '.join(c_args))
++  _opus_options += {'c_args' : get_option('c_args') + ['-Wa,-muse-unaligned-vector-move']}
++endif
++opus_dep = dependency('opus', required : true, fallback : ['opus', 'opus_dep'], default_options : _opus_options)
+ zlib_dep = dependency('zlib', required : true, fallback : ['zlib', 'zlib_dep'], default_options : {'default_library' : 'static', 'b_staticpic' : true})
  
- c_link_args = get_option('c_link_args')
- if c_link_args != []
+ if build_client.enabled()

@@ -72,10 +72,10 @@ index d6d6248..6141a38 100644
  }
  
 diff --git a/kyavservice/src/avconv/mod.rs b/kyavservice/src/avconv/mod.rs
-index 1683da5..ea586b0 100644
+index 645d013..faf68fb 100644
 --- a/kyavservice/src/avconv/mod.rs
 +++ b/kyavservice/src/avconv/mod.rs
-@@ -303,6 +303,16 @@ async fn handle_command(
+@@ -304,6 +304,16 @@ async fn handle_command(
              #[cfg(not(target_os = "linux"))]
              let display_watcher_enabled = true;
  
@@ -93,10 +93,10 @@ index 1683da5..ea586b0 100644
                  #[cfg(target_os = "linux")]
                  let backend = Some(config.grab_backend());
 diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
-index e4de631..ab31322 100644
+index fa47b5f..bde27ef 100644
 --- a/kyavservice/src/config.rs
 +++ b/kyavservice/src/config.rs
-@@ -158,6 +158,15 @@ pub(crate) struct GstreamerVideoSource {
+@@ -192,6 +192,15 @@ pub(crate) struct GstreamerVideoSource {
      pub(crate) codec: Option<VideoCodec>,
      #[serde(default)]
      pub(crate) mode: VideoSourceMode,
@@ -112,7 +112,7 @@ index e4de631..ab31322 100644
  }
  
  #[cfg(target_os = "linux")]
-@@ -229,6 +238,56 @@ struct GstreamerConfig {
+@@ -264,6 +273,56 @@ struct GstreamerConfig {
      default_source: Option<String>,
      #[serde(default)]
      video_sources: Vec<GstreamerVideoSource>,
@@ -169,7 +169,7 @@ index e4de631..ab31322 100644
  }
  
  /// Pointer moves forwarded per second by default (`cursor_move_rate`).
-@@ -434,7 +493,7 @@ impl Config {
+@@ -497,7 +556,7 @@ impl Config {
          }
  
          let sources = self.gstreamer_sources_slice();
@@ -178,10 +178,10 @@ index e4de631..ab31322 100644
              return Err(ConfigError::Invalid(
                  "GStreamer backend requires configured video_sources".to_string(),
              ));
-@@ -474,26 +533,36 @@ impl Config {
+@@ -537,26 +596,36 @@ impl Config {
      /// Configured GStreamer sources in display-id order (empty unless the
      /// GStreamer backend is selected).
-     #[cfg(target_os = "linux")]
+     #[cfg(all(target_os = "linux", feature = "libavconv"))]
 -    pub(crate) fn gstreamer_video_sources(&self) -> &[GstreamerVideoSource] {
 -        if self.is_gstreamer() {
 -            self.gstreamer_sources_slice()
@@ -203,7 +203,7 @@ index e4de631..ab31322 100644
 +        self.gstreamer.as_ref().and_then(|g| g.sources_file.as_deref())
 +    }
 +
-     #[cfg(target_os = "linux")]
+     #[cfg(all(target_os = "linux", feature = "libavconv"))]
      pub(crate) fn gstreamer_video_source(
          &self,
          display_id: u32,

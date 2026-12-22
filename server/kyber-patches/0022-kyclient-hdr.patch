@@ -1,77 +1,8 @@
-diff --git a/kyctl-common/src/kymux.rs b/kyctl-common/src/kymux.rs
---- a/kyctl-common/src/kymux.rs
-+++ b/kyctl-common/src/kymux.rs
-@@ -85,6 +85,10 @@
-     pub display_id: u32,
-     pub codec: VideoCodec,
-     pub yuv444: bool,
-+    /// KyberNow: HDR10 asked for this display (HEVC Main 10 or AV1 10-bit,
-+    /// 4:2:0). Missing from an older client: SDR.
-+    #[serde(default)]
-+    pub hdr: bool,
-     #[serde(skip_serializing_if = "Option::is_none")]
-     pub intra_refresh: Option<bool>,
- }
-diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
---- a/kyclient/src/lib.rs
-+++ b/kyclient/src/lib.rs
-@@ -865,6 +865,8 @@
-     pub display_id: u32,
-     pub codec: VideoCodec,
-     pub yuv444: bool,
-+    /// KyberNow: HDR10 for this display (PQ, BT.2020, 10-bit 4:2:0).
-+    pub hdr: bool,
-     pub intra_refresh: Option<bool>,
-     pub player: VideoPlayerConfig,
- }
-@@ -933,6 +935,7 @@
-                 info!("\t\tdisplay_id: {}", config.display_id);
-                 info!("\t\tcodec: {:?}", config.codec);
-                 info!("\t\tyuv444: {}", config.yuv444);
-+                info!("\t\thdr: {}", config.hdr);
-                 info!("\t\tintra_refresh: {:?}", config.intra_refresh);
-                 info!("\t\tvideo_buffer: {:}", config.player.video_buffer);
-             }
-diff --git a/kyclient/src/capi.rs b/kyclient/src/capi.rs
---- a/kyclient/src/capi.rs
-+++ b/kyclient/src/capi.rs
-@@ -832,6 +832,7 @@
-             display_id,
-             codec: VideoCodec::H264,
-             yuv444: false,
-+            hdr: false,
-             intra_refresh: None,
-             player: (*player).config.clone(),
-         };
-@@ -899,7 +900,13 @@
-     config.config.yuv444 = yuv444;
- }
- 
-+/// KyberNow: ask for HDR10 on this display (HEVC or AV1 codec, no 4:4:4).
- #[unsafe(no_mangle)]
-+pub extern "C" fn kyclient_video_session_config_set_hdr(config: &mut VideoSessionConfig, hdr: bool) {
-+    config.config.hdr = hdr;
-+}
-+
-+#[unsafe(no_mangle)]
- pub extern "C" fn kyclient_video_session_config_set_codec(
-     config: &mut VideoSessionConfig,
-     codec: VideoCodec,
-diff --git a/kyclient/src/kymux_backend/host_service.rs b/kyclient/src/kymux_backend/host_service.rs
---- a/kyclient/src/kymux_backend/host_service.rs
-+++ b/kyclient/src/kymux_backend/host_service.rs
-@@ -73,6 +73,7 @@
-                     display_id: config.display_id,
-                     codec: config.codec.into(),
-                     yuv444: config.yuv444,
-+                    hdr: config.hdr,
-                     intra_refresh: config.intra_refresh,
-                 })
-                 .collect(),
 diff --git a/kyclient-rs/src/lib.rs b/kyclient-rs/src/lib.rs
+index a014cd4..3613e00 100644
 --- a/kyclient-rs/src/lib.rs
 +++ b/kyclient-rs/src/lib.rs
-@@ -684,6 +684,11 @@
+@@ -796,6 +796,11 @@ impl VideoSessionConfig {
          unsafe { sys::kyclient_video_session_config_set_yuv444(self.ptr, yuv444) }
      }
  
@@ -83,3 +14,76 @@ diff --git a/kyclient-rs/src/lib.rs b/kyclient-rs/src/lib.rs
      pub fn set_intra_refresh(&self, intra_refresh: bool) {
          unsafe { sys::kyclient_video_session_config_set_intra_refresh(self.ptr, intra_refresh) }
      }
+diff --git a/kyclient/src/capi.rs b/kyclient/src/capi.rs
+index f862a83..277af63 100644
+--- a/kyclient/src/capi.rs
++++ b/kyclient/src/capi.rs
+@@ -874,6 +874,7 @@ pub unsafe extern "C" fn kyclient_video_session_config_default(
+             display_id,
+             codec: VideoCodec::H264,
+             yuv444: false,
++            hdr: false,
+             intra_refresh: None,
+             player: (*player).config.clone(),
+         };
+@@ -913,6 +914,12 @@ pub extern "C" fn kyclient_video_session_config_set_yuv444(
+     config.config.yuv444 = yuv444;
+ }
+ 
++/// KyberNow: ask for HDR10 on this display (HEVC or AV1 codec, no 4:4:4).
++#[unsafe(no_mangle)]
++pub extern "C" fn kyclient_video_session_config_set_hdr(config: &mut VideoSessionConfig, hdr: bool) {
++    config.config.hdr = hdr;
++}
++
+ #[unsafe(no_mangle)]
+ pub extern "C" fn kyclient_video_session_config_set_codec(
+     config: &mut VideoSessionConfig,
+diff --git a/kyclient/src/kymux_backend/host_service.rs b/kyclient/src/kymux_backend/host_service.rs
+index 89f8fe8..d9a1815 100644
+--- a/kyclient/src/kymux_backend/host_service.rs
++++ b/kyclient/src/kymux_backend/host_service.rs
+@@ -86,6 +86,7 @@ pub(crate) async fn start_stream(
+                 display_id: config.display_id,
+                 codec: config.codec.into(),
+                 yuv444: config.yuv444,
++                hdr: config.hdr,
+                 intra_refresh: config.intra_refresh,
+             })
+             .collect();
+diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
+index 36abb1f..7974728 100644
+--- a/kyclient/src/lib.rs
++++ b/kyclient/src/lib.rs
+@@ -1113,6 +1113,8 @@ pub struct VideoSessionConfig {
+     pub display_id: u32,
+     pub codec: VideoCodec,
+     pub yuv444: bool,
++    /// KyberNow: HDR10 for this display (PQ, BT.2020, 10-bit 4:2:0).
++    pub hdr: bool,
+     pub intra_refresh: Option<bool>,
+     pub player: VideoPlayerConfig,
+ }
+@@ -1176,6 +1178,7 @@ impl StreamingSessionConfig {
+                 info!("\t\tdisplay_id: {}", config.display_id);
+                 info!("\t\tcodec: {:?}", config.codec);
+                 info!("\t\tyuv444: {}", config.yuv444);
++                info!("\t\thdr: {}", config.hdr);
+                 info!("\t\tintra_refresh: {:?}", config.intra_refresh);
+                 info!("\t\tvideo_buffer: {:}", config.player.video_buffer);
+             }
+diff --git a/kyctl-common/src/kymux.rs b/kyctl-common/src/kymux.rs
+index f90afac..d6c2435 100644
+--- a/kyctl-common/src/kymux.rs
++++ b/kyctl-common/src/kymux.rs
+@@ -57,6 +57,10 @@ pub struct StartRequestVideo {
+     pub display_id: u32,
+     pub codec: VideoCodec,
+     pub yuv444: bool,
++    /// KyberNow: HDR10 asked for this display (HEVC Main 10 or AV1 10-bit,
++    /// 4:2:0). Missing from an older client: SDR.
++    #[serde(default)]
++    pub hdr: bool,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     pub intra_refresh: Option<bool>,
+ }

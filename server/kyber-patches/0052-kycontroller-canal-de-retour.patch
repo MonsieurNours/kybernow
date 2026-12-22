@@ -1,66 +1,66 @@
 diff --git a/kycontroller/src/controller.rs b/kycontroller/src/controller.rs
-index 94664e5..7e1490e 100644
+index 63bae9c..89610dc 100644
 --- a/kycontroller/src/controller.rs
 +++ b/kycontroller/src/controller.rs
-@@ -219,6 +219,10 @@ pub(crate) struct StreamingServices {
+@@ -220,6 +220,10 @@ pub(crate) struct StreamingServices {
      /// command that moves it to another image; its subscription is in
      /// `video_subscriptions` (none while it waits for the host's image).
      pub(crate) guest_outputs: Vec<crate::kybernow::GuestOutput>,
 +    /// KyberNow (0052): the session's feedback channel (docs/canal-de-retour.md):
 +    /// its losses (`subscribe`) and the Station's view of the path. Dropped
 +    /// with the session.
-+    pub(crate) feedback: Option<kyproto::FeedbackHost>,
++    pub(crate) feedback: Option<kymux::kyproto::FeedbackHost>,
  }
  
  impl StreamingServices {
 diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
-index 9f22b62..b058cb0 100644
+index dea26bd..f781e81 100644
 --- a/kycontroller/src/kymux_controller/mod.rs
 +++ b/kycontroller/src/kymux_controller/mod.rs
-@@ -34,7 +34,7 @@ use kymux::{kynet, kyproto, kywebsocket, types};
+@@ -36,8 +36,8 @@ use kymux::{kynet, kyproto, kywebsocket, types};
  use log::{info, warn};
  use tokio::sync::oneshot;
  
--use kyctl_common::kymux::{KymuxConfig, VideoProtocol};
-+use kyctl_common::kymux::{AudioProtocol, KymuxConfig, VideoProtocol};
+-use kyctl_common::VideoProtocol;
+ use kyctl_common::kymux::{KymuxConfig, KyrotaChannelError};
++use kyctl_common::{AudioProtocol, VideoProtocol};
  
  pub(crate) use server::{IncomingConnectionRouter, KymuxServer};
- 
-@@ -596,6 +596,8 @@ async fn start_audio(
+ use tokio::sync::SetOnce;
+@@ -730,6 +730,8 @@ async fn start_audio(
      session_id: uuid::Uuid,
      av_services_manager: &mut crate::avservices_manager::AVServicesManager,
      mode: SessionMode,
 +    // KyberNow (0052): plain datagrams, each carrying the previous packet.
 +    audio_redundancy: bool,
  ) -> Result<Option<StartSessionAudioResponse>> {
-     if !request.audio {
+     let Some(audio_protocol) = request.audio else {
          warn!("Audio disabled");
-@@ -605,9 +607,14 @@ async fn start_audio(
+@@ -738,8 +740,13 @@ async fn start_audio(
+ 
      let (endpoint_id, client_endpoint, connection_tx) = match &transport {
          KyTransport::KyProto(connection) => {
-             let audio_protocol = request.kymux_config.kyproto_config().audio_protocol;
 +            let audio_protocol: kyproto::AudioProtocol = if audio_redundancy {
 +                kyproto::AudioProtocol::Unreliable
 +            } else {
 +                audio_protocol.into()
 +            };
- 
              let (endpoint_id, endpoint) = connection
 -                .register_audio_endpoint(audio_protocol.into())
 +                .register_audio_endpoint(audio_protocol)
                  .await?;
              (Some(endpoint_id), endpoint, None)
          }
-@@ -765,6 +772,8 @@ pub(crate) struct StartSessionResponse {
-     pub(crate) input: Option<StartSessionInputResponse>,
-     pub(crate) clock_sync: Option<StartSessionClockSyncResponse>,
-     pub(crate) metrics: Option<StartSessionMetricsResponse>,
+@@ -969,6 +976,8 @@ pub(crate) struct StartSessionResponse {
+     #[cfg(feature = "kyrota")]
+     pub(crate) kyrota: Option<StartSessionKyrotaResponse>,
+     pub(crate) kyrota_error: Option<KyrotaChannelError>,
 +    /// KyberNow (0052): the feedback channel, for a viewer that asked.
 +    pub(crate) feedback: Option<kyproto::FeedbackHost>,
  }
  
  fn run_clock_sync_task(endpoint: kyproto::ClockSyncServerEndpoint) -> Task {
-@@ -845,6 +854,25 @@ async fn start_session(
+@@ -1072,6 +1081,27 @@ async fn start_session(
  
      let mode = ctrl.config.session_mode();
  
@@ -72,9 +72,11 @@ index 9f22b62..b058cb0 100644
 +        // one is answered in version 1 (`v` of the response), which the
 +        // application checks.
 +        (KyTransport::KyProto(connection), Some(asked)) if asked.v >= 1 => {
-+            let audio = request.kymux_config.kyproto_config().audio_protocol;
 +            let redundancy = asked.audio_redundancy
-+                && matches!(audio, AudioProtocol::Unreliable | AudioProtocol::UnreliableFec);
++                && matches!(
++                    request.audio,
++                    Some(AudioProtocol::Unreliable | AudioProtocol::UnreliableFec)
++                );
 +            let (endpoint_id, host) = connection.register_feedback_endpoint(redundancy).await?;
 +            info!("Feedback channel: endpoint {endpoint_id:X}, sound redundancy {redundancy}");
 +            Some(host)
@@ -86,7 +88,7 @@ index 9f22b62..b058cb0 100644
      let av_services_manager = &mut ctrl.av_services_manager.lock().await;
  
      let mut video = start_video(
-@@ -865,6 +893,7 @@ async fn start_session(
+@@ -1092,6 +1122,7 @@ async fn start_session(
          session_id,
          av_services_manager,
          mode,
@@ -94,16 +96,16 @@ index 9f22b62..b058cb0 100644
      )
      .await?;
  
-@@ -959,6 +988,7 @@ async fn start_session(
-         input,
-         clock_sync,
-         metrics,
+@@ -1251,6 +1282,7 @@ async fn start_session(
+         #[cfg(feature = "kyrota")]
+         kyrota,
+         kyrota_error,
 +        feedback,
      })
  }
  
 diff --git a/kycontroller/src/kymux_controller/requests.rs b/kycontroller/src/kymux_controller/requests.rs
-index 6330bfd..3c0e6e5 100644
+index 12b9b2d..36923c9 100644
 --- a/kycontroller/src/kymux_controller/requests.rs
 +++ b/kycontroller/src/kymux_controller/requests.rs
 @@ -23,8 +23,9 @@ use log::{error, info, warn};
@@ -111,16 +113,16 @@ index 6330bfd..3c0e6e5 100644
  pub(crate) use kyctl_common::kymux::{
      StartKymux, StartKymuxCertificateHash, StartKymuxResponse, StartRequest,
 -    StartSessionAudioResponse, StartSessionClockSyncResponse, StartSessionInputResponse,
--    StartSessionMetricsResponse, StartSessionResponse, StartSessionVideoResponse,
+-    StartSessionKyrotaResponse, StartSessionMetricsResponse, StartSessionResponse,
 +    StartSessionAudioResponse, StartSessionClockSyncResponse, StartSessionFeedbackResponse,
-+    StartSessionInputResponse, StartSessionMetricsResponse, StartSessionResponse,
-+    StartSessionVideoResponse,
++    StartSessionInputResponse, StartSessionKyrotaResponse, StartSessionMetricsResponse,
++    StartSessionResponse,
+     StartSessionVideoResponse,
  };
  
- use crate::controller::StreamingServices;
-@@ -197,6 +198,17 @@ pub(crate) async fn start_session(
-                 None
-             };
+@@ -232,6 +233,16 @@ pub(crate) async fn start_session(
+             #[cfg(not(feature = "kyrota"))]
+             let kyrota: Option<StartSessionKyrotaResponse> = None;
  
 +            // KyberNow (0052)
 +            let feedback = response.feedback.map(|host| {
@@ -132,24 +134,23 @@ index 6330bfd..3c0e6e5 100644
 +                services.feedback = Some(host);
 +                answer
 +            });
-+
              let res = ctrl.with_session(&session_id, |session| Ok(session.services.clone()));
  
              let Ok(session_services) = res else {
-@@ -241,6 +253,7 @@ pub(crate) async fn start_session(
-                 input,
-                 clock_sync,
+@@ -278,6 +289,7 @@ pub(crate) async fn start_session(
                  metrics,
+                 kyrota,
+                 kyrota_error: response.kyrota_error,
 +                feedback,
              })
          }
          // KyberNow: no image the share guest's device reads.
 diff --git a/kycontroller/src/rtp/mod.rs b/kycontroller/src/rtp/mod.rs
-index c666f0a..0427e10 100644
+index 05bddce..ddc068b 100644
 --- a/kycontroller/src/rtp/mod.rs
 +++ b/kycontroller/src/rtp/mod.rs
-@@ -133,6 +133,8 @@ pub async fn start(
-         audio_subscription: None,
+@@ -143,6 +143,8 @@ pub async fn start(
+         kyrota: None,
          input_rights: None,
          guest_outputs: Vec::new(),
 +        // KyberNow (0052): no feedback channel over RTP.

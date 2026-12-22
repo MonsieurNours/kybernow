@@ -1,8 +1,8 @@
 diff --git a/kynput/src/capi/mod.rs b/kynput/src/capi/mod.rs
-index ca128ee..2e3ea50 100644
+index d9979e6..5770aee 100644
 --- a/kynput/src/capi/mod.rs
 +++ b/kynput/src/capi/mod.rs
-@@ -1713,3 +1713,115 @@ pub unsafe extern "C" fn kynput_xkb_keycode_to_scancode(
+@@ -1779,3 +1779,115 @@ pub unsafe extern "C" fn kynput_xkb_keycode_to_scancode(
  ) -> bool {
      unsafe { kynput_keycode_xkb_to_kyber(keycode, out_scancode) }
  }

@@ -46,7 +46,7 @@ Left to finish the milestone: a picture on another device (KyberNow apps go thro
 | Topic | Choice |
 |---|---|
 | Supported Macs | Apple silicon only (M1 and later), macOS 15 Sequoia or later. No Intel Macs |
-| Engine | Kyber 0.29's macOS server (kycontroller, kyavserver with txproto, kynputserver), with our patches. No engine of our own |
+| Engine | Kyber 0.30's macOS server (kycontroller, kyavserver with txproto, kynputserver), with our patches. No engine of our own |
 | Admin | The same `kyber-admin`, built for macOS, same routes and same interface; Windows-only parts get their Mac equivalent behind the same modules |
 | Virtual display | `CGVirtualDisplay`, Apple's private API (the one BetterDisplay and DeskPad use): the device's resolution and refresh rate, up to 4 displays; during the session, the Mac's displays are switched off, as on Windows (author's choice of 2026-11-03, going back on the mirroring chosen first). No App Store, and a macOS release can break it: checked at every beta |
 | Sound | A KyberNow virtual audio device from the first version (Core Audio plug-in, 2 to 8 channels), like the virtual speakers on Windows |

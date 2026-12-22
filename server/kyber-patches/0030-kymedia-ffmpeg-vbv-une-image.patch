@@ -1,18 +1,20 @@
 diff --git a/subprojects/ffmpeg.wrap b/subprojects/ffmpeg.wrap
+index 367f16f..ef597ad 100644
 --- a/subprojects/ffmpeg.wrap
 +++ b/subprojects/ffmpeg.wrap
-@@ -46,7 +46,8 @@ diff_files =
-   ffmpeg/patches/0019-avcodec-videotoolboxenc-make-VT-blocking.patch,
-   ffmpeg/patches/0020-avutil-hwcontext-fix-bogus-unmap-detection-in-av_hw.patch,
+@@ -55,7 +55,8 @@ diff_files =
+   ffmpeg/patches/0031-meson-check-mfxConfigInterface-with-has_type.patch,
+   ffmpeg/patches/0032-meson-build-h265_profile_level-for-DXVA-HEVC-hwaccels.patch,
    ffmpeg/patches/0021-avcodec-pyrowave-d3d11-encoder.patch,
 -  ffmpeg/patches/0023-avcodec-debit-en-direct.patch
 +  ffmpeg/patches/0023-avcodec-debit-en-direct.patch,
 +  ffmpeg/patches/0030-avcodec-kybernow-vbv.patch
  
  [provide]
- dependency_names = ffmpeg, libavcodec, libavformat, libavutil, libswresample, libswscale, libavfilter, libavdevice
+ dependency_names = libavcodec, libavformat, libavutil, libswresample, libswscale, libavfilter, libavdevice
 diff --git a/subprojects/packagefiles/ffmpeg/patches/0030-avcodec-kybernow-vbv.patch b/subprojects/packagefiles/ffmpeg/patches/0030-avcodec-kybernow-vbv.patch
 new file mode 100644
+index 0000000..9432e21
 --- /dev/null
 +++ b/subprojects/packagefiles/ffmpeg/patches/0030-avcodec-kybernow-vbv.patch
 @@ -0,0 +1,331 @@

@@ -1,5 +1,5 @@
 diff --git a/kynput/Cargo.toml b/kynput/Cargo.toml
-index 6d36df3..32d05e0 100644
+index 1039f0f..34882dc 100644
 --- a/kynput/Cargo.toml
 +++ b/kynput/Cargo.toml
 @@ -93,6 +93,7 @@ features = [

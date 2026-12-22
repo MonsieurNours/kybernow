@@ -1,18 +1,20 @@
+diff --git a/subprojects/txproto/src/iosys_dxgi.c b/subprojects/txproto/src/iosys_dxgi.c
+index 97f154e..873123b 100644
 --- a/subprojects/txproto/src/iosys_dxgi.c
 +++ b/subprojects/txproto/src/iosys_dxgi.c
-@@ -143,6 +143,11 @@
- 
+@@ -144,6 +144,11 @@ typedef struct DxgiCapture {
      int got_first_frame;
      int dropped_frames;
-+
+ 
 +    /* KyberNow (0087): when the duplication started, and how many times the
 +     * display was woken since, while no image came. */
 +    int64_t kn_dup_at;
 +    int kn_wakes;
- 
++
      /* KyberNow (0018): Windows Graphics Capture ring of this output, if any. */
      struct KnWgc *wgc;
-@@ -903,6 +908,8 @@
+ 
+@@ -903,6 +908,8 @@ static int start_capture(DxgiCapture *priv, DxgiCtx *ctx, IDXGIOutput1 *dxgi_out
          kn_hdr_log(priv, &priv->kn_info, desc.ModeDesc.Format);
  
      priv->got_first_frame = 0;
@@ -21,12 +23,10 @@
  
      return 0;
  
-@@ -1903,6 +1910,45 @@
-         sp_log(entry, SP_LOG_WARN, "WGC: back to desktop duplication (%d images copied; agent looked for "
-                "again in %d s)\n", copied, (int)(retry->interval / 1000000));
+@@ -1905,6 +1912,45 @@ static int kn_wgc_run(IOSysEntry *entry, DxgiCapture *priv, DxgiCtx *ctx, int64_
      return 1;
-+}
-+
+ }
+ 
 +/* KyberNow (0087): Windows gives no image at all while the display is off
 + * (screen turned off after a while without use): DWM composes nothing, and
 + * AcquireNextFrame() times out until the display wakes. ES_DISPLAY_REQUIRED
@@ -64,10 +64,12 @@
 +        sp_log(entry, SP_LOG_WARN, "No image from Windows %d ms after the duplication started "
 +               "(display off?): SendInput() failed: 0x%lX\n",
 +               (int)(waited / 1000), GetLastError());
- }
- 
++}
++
  static void *dxgi_capture_thread(void *s)
-@@ -2022,6 +2068,7 @@
+ {
+     IOSysEntry *entry = s;
+@@ -2022,6 +2068,7 @@ static void *dxgi_capture_thread(void *s)
              /* KyberNow (0020): no newer image: the held one goes at the end
               * of its window. */
              const int64_t now = av_gettime_relative();
@@ -75,7 +77,7 @@
              if (kn_held && kn_hold_us(kn_held_at, now, kn_due, kn_interval) <= 0) {
                  kn_due = kn_next_due(kn_due, now, kn_interval);
                  err = kn_send_frame(entry, priv, ctx, &kn_held);
-@@ -2043,6 +2090,9 @@
+@@ -2043,6 +2090,9 @@ static void *dxgi_capture_thread(void *s)
          if (!priv->got_first_frame) {
              sp_log(entry, SP_LOG_INFO, "First frame acquired (desktop duplication, %dx%d at (%d,%d))\n",
                     entry->width, entry->height, entry->x, entry->y);

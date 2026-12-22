@@ -2,7 +2,7 @@
 
 [English](README.en.md) · Français
 
-KyberNow Station, tout ce qui tourne sur l'ordinateur Windows qui diffuse l'image : le serveur Kyber 0.29 (corrigé, voir [docs/kyber-changes.md](../docs/kyber-changes.md)), KyberNow Admin (l'administration de la Station dans le navigateur), l'icône de la zone de notification et l'installateur qui pose le tout.
+KyberNow Station, tout ce qui tourne sur l'ordinateur Windows qui diffuse l'image : le serveur Kyber 0.30 (corrigé, voir [docs/kyber-changes.md](../docs/kyber-changes.md)), KyberNow Admin (l'administration de la Station dans le navigateur), l'icône de la zone de notification et l'installateur qui pose le tout.
 
 | Dossier | Contenu |
 |---|---|

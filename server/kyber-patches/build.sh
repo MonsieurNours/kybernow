@@ -3,7 +3,7 @@
 # kyavserver.exe (et txproto), kycontroller.exe, le serveur d'entrées
 # (kynput.dll, kynputserver.exe) et le moteur du client web (kyclient_wasm),
 # puis assemble la surcouche posée par l'installateur par-dessus les fichiers
-# de Kyber 0.29.
+# de Kyber 0.30.
 #
 # Correctifs :
 #   0001  son HD : débit Opus selon le nombre de canaux, réglages
@@ -177,8 +177,8 @@
 #
 # Prérequis (Homebrew) : mingw-w64 meson ninja nasm cmake bison lua@5.4
 # binaryen, wasm-bindgen-cli (cargo install), rustup target
-# wasm32-unknown-unknown, le client web de Kyber 0.29 dans third_party/kyber-web,
-# Kyber 0.29 extrait dans third_party/payload/kyber-0.29.0 (sa SDL2.dll),
+# wasm32-unknown-unknown, le client web de Kyber 0.30 dans third_party/kyber-web,
+# Kyber 0.30 extrait dans third_party/payload/kyber-0.30.0 (sa SDL2.dll),
 # rustup target x86_64-pc-windows-gnu, et les sources Kyber dans
 # third_party/kyber-desktop (avec Jinja dans
 # kysdk/kymedia/subprojects/libplacebo-*/3rdparty, voir docs/build-notes.md).
@@ -209,14 +209,14 @@ KYCTL="$THIRD_PARTY/kyber-desktop/kysdk/kyctl"
 # shellcheck disable=SC2034  # lu par apply.sh
 KYMUX="$THIRD_PARTY/kyber-desktop/kysdk/kymux"
 KYNPUT="$THIRD_PARTY/kyber-desktop/kysdk/kynput"
-# Client web de Kyber 0.29 (crate kyclient-wasm, l'API JS du moteur), même
+# Client web de Kyber 0.30 (crate kyclient-wasm, l'API JS du moteur), même
 # kysdk que kyber-desktop.
 KYWEB="$THIRD_PARTY/kyber-web"
 # kynput.dll et son en-tête, installés à part du rootfs de kyavserver.
 KYNPUT_ROOTFS="$THIRD_PARTY/rootfs-win64-kynput"
-# Kyber 0.29 d'origine : kynput.dll se lie à sa SDL2.dll (manettes du client
+# Kyber 0.30 d'origine : kynput.dll se lie à sa SDL2.dll (manettes du client
 # Kyber installé sur l'ordinateur), qu'on ne recompile pas.
-KYBER_PAYLOAD="$THIRD_PARTY/payload/kyber-0.29.0"
+KYBER_PAYLOAD="$THIRD_PARTY/payload/kyber-0.30.0"
 ROOTFS="$THIRD_PARTY/rootfs-win64"
 OVERLAY="$THIRD_PARTY/payload/kyber-overlay"
 MINGW=/opt/homebrew/opt/mingw-w64/toolchain-x86_64/x86_64-w64-mingw32
@@ -237,7 +237,7 @@ kyber_toolchain_check rustc mingw meson wasm-bindgen binaryen
 for tool in wasm-bindgen wasm-opt; do
     command -v $tool >/dev/null || { echo "$tool introuvable (docs/build-notes.md, moteur web)" >&2; exit 1; }
 done
-[ -f "$KYWEB/Cargo.toml" ] || { echo "$KYWEB introuvable : client web de Kyber 0.29 (docs/build-notes.md, moteur web)" >&2; exit 1; }
+[ -f "$KYWEB/Cargo.toml" ] || { echo "$KYWEB introuvable : client web de Kyber 0.30 (docs/build-notes.md, moteur web)" >&2; exit 1; }
 
 # Refuse un binaire plus ancien que le début du script : il viendrait d'un
 # build précédent, sans les correctifs de celui-ci.
@@ -270,6 +270,11 @@ kyber_wrap_refresh "$KYMEDIA" ffmpeg builddir-win32 || exit 1
 kyber_wrap_refresh "$KYMEDIA" opus builddir-win32 || exit 1
 
 echo "==> Compilation (dépendances, txproto, kyavserver)"
+# Depuis Kyber 0.30, libplacebo (client de kymedia, compilé aussi par -w)
+# génère ses shaders avec jinja2, absent du Python de meson (Homebrew) : il le
+# trouve dans third_party/python-build (docs/build-notes.md, « Kyber 0.30 »).
+[ -d "$THIRD_PARTY/python-build/jinja2" ] || { echo "jinja2 absent de third_party/python-build : python3 -m pip install --target third_party/python-build jinja2 (avec le Python de meson)" >&2; exit 1; }
+export PYTHONPATH="$THIRD_PARTY/python-build${PYTHONPATH:+:$PYTHONPATH}"
 ./build-win32.sh -w -o "$ROOTFS"
 kyber_wrap_mark "$KYMEDIA" ffmpeg
 kyber_wrap_mark "$KYMEDIA" opus
@@ -282,15 +287,15 @@ mkdir -p "$PYROWAVE_TEST"
 # shellcheck disable=SC2046  # options de pkg-config, mot à mot
 x86_64-w64-mingw32-gcc -O2 -o "$PYROWAVE_TEST/pyrowave-capture-test.exe" "$HERE/tools/pyrowave-capture-test.c" \
     -I"$ROOTFS/include" -I"$ROOTFS/include/pyrowave" \
-    $(PKG_CONFIG_LIBDIR="$ROOTFS/lib/pkgconfig" pkg-config --static --libs libavcodec libavutil) \
-    -L"$ROOTFS/lib" -lpyrowave-shared -ld3d11 -ldxgi -static-libgcc
+    -L"$ROOTFS/lib" -lpyrowave-shared -ld3d11 -ldxgi -static-libgcc \
+    $(kyber_win_ffmpeg_libs "$ROOTFS/lib/pkgconfig" libavcodec libavutil)
 x86_64-w64-mingw32-strip --strip-debug "$PYROWAVE_TEST/pyrowave-capture-test.exe"
 # Banc d'essai de la taille des images (0030, docs/debit-automatique.md), même
 # dossier : encoder-frame-bench.exe hevc_nvenc avant|apres.
 # shellcheck disable=SC2046  # options de pkg-config, mot à mot
 x86_64-w64-mingw32-gcc -O2 -o "$PYROWAVE_TEST/encoder-frame-bench.exe" "$HERE/tools/encoder-frame-bench.c" \
-    -I"$ROOTFS/include" $(PKG_CONFIG_LIBDIR="$ROOTFS/lib/pkgconfig" pkg-config --static --libs libavcodec libavutil) \
-    -L"$ROOTFS/lib" -lpyrowave-shared -static-libgcc
+    -I"$ROOTFS/include" -L"$ROOTFS/lib" -lpyrowave-shared -static-libgcc \
+    $(kyber_win_ffmpeg_libs "$ROOTFS/lib/pkgconfig" libavcodec libavutil)
 x86_64-w64-mingw32-strip --strip-debug "$PYROWAVE_TEST/encoder-frame-bench.exe"
 cp "$ROOTFS/bin/libpyrowave-shared-1.dll" "$ROOTFS/bin/pyrowave-device-validation.exe" \
     "$MINGW/bin/libwinpthread-1.dll" "$PYROWAVE_TEST/"
@@ -300,12 +305,12 @@ echo "==> Contrôleur (kycontroller.exe, mêmes options que la version officiell
     --features=auth-jwt,auth-oidc,cli,kyhub,win32-hide-console,win32-tray)
 
 echo "==> Serveur d'entrées (kynput.dll, kynputserver.exe)"
-[ -f "$KYBER_PAYLOAD/SDL2.dll" ] || { echo "$KYBER_PAYLOAD/SDL2.dll introuvable (Kyber 0.29 extrait, voir server/installer/build.sh)" >&2; exit 1; }
+[ -f "$KYBER_PAYLOAD/SDL2.dll" ] || { echo "$KYBER_PAYLOAD/SDL2.dll introuvable (Kyber 0.30 extrait, voir server/installer/build.sh)" >&2; exit 1; }
 # sdl2-sys trouve la SDL par pkg-config : un .pc qui pointe la DLL de Kyber
 # (l'éditeur de liens de MinGW lie une DLL sans bibliothèque d'import).
 SDL2_PC="$TOOLS/pkgconfig-sdl2"
 mkdir -p "$SDL2_PC"
-printf 'Name: sdl2\nDescription: SDL2.dll de Kyber 0.29\nVersion: 2.0.0\nLibs: -L%s -lSDL2\nCflags:\n' "$KYBER_PAYLOAD" > "$SDL2_PC/sdl2.pc"
+printf 'Name: sdl2\nDescription: SDL2.dll de Kyber 0.30\nVersion: 2.0.0\nLibs: -L%s -lSDL2\nCflags:\n' "$KYBER_PAYLOAD" > "$SDL2_PC/sdl2.pc"
 rm -f "$KYNPUT_ROOTFS/bin/kynput.dll"
 (cd "$KYNPUT" && PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR="$SDL2_PC" cargo_quiet cargo cinstall -p kynput \
     --target x86_64-pc-windows-gnu --dlltool x86_64-w64-mingw32-dlltool --release \
@@ -341,9 +346,17 @@ rm -rf "$WEB_OUT" && mkdir -p "$WEB_OUT"
 check_fresh "$KYWEB/target/wasm32-unknown-unknown/release/kyclient_wasm.wasm"
 # Mêmes étapes que le build-wasm.sh de kyber-web (sans l'interface de Kyber,
 # inchangée) : liaison JS, puis optimisation en gardant les noms.
-wasm-bindgen --target web --no-typescript --out-dir "$WEB_OUT" \
+"$(kyber_wasm_bindgen)" --target web --no-typescript --out-dir "$WEB_OUT" \
     "$KYWEB/target/wasm32-unknown-unknown/release/kyclient_wasm.wasm"
 wasm-opt "$WEB_OUT/kyclient_wasm_bg.wasm" -o "$WEB_OUT/kyclient_wasm_bg.wasm" -Os -g
+# L'interface de Kyber (html/) de la même version que le moteur : une Station
+# mise à jour en place gardait sinon celle de l'installation d'origine, face à
+# un moteur d'une autre version (Kyber 0.30 a changé handoff.js). Sans la page
+# d'essai des flux de Kyber.
+for f in "$KYWEB"/html/*; do
+    case "$(basename "$f")" in streams-api-playground*) continue ;; esac
+    cp -R "$f" "$WEB_OUT/"
+done
 
 echo "==> Surcouche"
 KYCONTROLLER="$KYCTL/target/x86_64-pc-windows-gnu/release/kycontroller.exe"
@@ -383,7 +396,7 @@ x86_64-w64-mingw32-strip --strip-debug "$NEW"/*.exe "$NEW"/*.dll
 # Moteur du client web (servi par kycontroller depuis kyber\webclient, relayé
 # par Admin sur /link).
 mkdir -p "$NEW/webclient"
-cp "$WEB_OUT/kyclient_wasm.js" "$WEB_OUT/kyclient_wasm_bg.wasm" "$NEW/webclient/"
+cp -R "$WEB_OUT/." "$NEW/webclient/"
 ls -lhR "$NEW"
 # Empreinte de ce qui est compilé (correctifs, scripts, sources des aides), vérifiée
 # par scripts/release.sh (à côté de la surcouche : pas livrée) ; calculée par stamp.sh,

@@ -1,5 +1,5 @@
 diff --git a/kyavservice/src/avconv/mod.rs b/kyavservice/src/avconv/mod.rs
-index 2f3ae19..66fb18d 100644
+index e5efe3a..f49cdb3 100644
 --- a/kyavservice/src/avconv/mod.rs
 +++ b/kyavservice/src/avconv/mod.rs
 @@ -236,6 +236,7 @@ fn video_config(
@@ -11,7 +11,7 @@ index 2f3ae19..66fb18d 100644
          watermark: None,
          #[cfg(target_os = "linux")]
 diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
-index cefe178..d7a0569 100644
+index 7199c06..8996950 100644
 --- a/kyavservice/src/avconv/video.rs
 +++ b/kyavservice/src/avconv/video.rs
 @@ -67,6 +67,9 @@ pub(crate) struct VideoConfig {
@@ -24,7 +24,7 @@ index cefe178..d7a0569 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<config::WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -270,6 +273,12 @@ fn create_grab_source(
+@@ -283,6 +286,12 @@ fn create_grab_source(
      if video_config.hdr != HdrMode::Off {
          capture.set_option("hdr", &video_config.hdr.capture_option().to_string())?;
      }
@@ -37,7 +37,7 @@ index cefe178..d7a0569 100644
  
      let video_hook = video_hook_closure(metrics.cloned());
      // Encoded Linux sources feed the muxer directly, with no capture-side hook.
-@@ -922,6 +931,7 @@ mod tests {
+@@ -957,6 +966,7 @@ mod tests {
              cursor_move_rate: config::DEFAULT_CURSOR_MOVE_RATE,
              scale: None,
              hdr: HdrMode::Off,
@@ -46,7 +46,7 @@ index cefe178..d7a0569 100644
              watermark: None,
              #[cfg(target_os = "linux")]
 diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
-index dd2b544..de22282 100644
+index 8c374b3..2ee5ad7 100644
 --- a/kyavservice/src/config.rs
 +++ b/kyavservice/src/config.rs
 @@ -24,7 +24,7 @@ use std::collections::HashSet;
@@ -58,7 +58,7 @@ index dd2b544..de22282 100644
  use serde::Deserialize;
  
  #[cfg(target_os = "linux")]
-@@ -249,6 +249,7 @@ pub struct Config {
+@@ -284,6 +284,7 @@ pub struct Config {
      pub(crate) video_encoder_config: Option<EncoderConfig>,
      clock_type: Option<ClockType>,
      cursor_move_rate: Option<u32>,
@@ -66,7 +66,7 @@ index dd2b544..de22282 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -287,6 +288,21 @@ impl Config {
+@@ -342,6 +343,21 @@ impl Config {
              .min(MAX_CURSOR_MOVE_RATE)
      }
  
@@ -88,9 +88,9 @@ index dd2b544..de22282 100644
      pub(crate) fn minimum_bitrate(&self) -> u32 {
          self.minimum_bitrate.unwrap_or(5_000_000)
      }
-@@ -864,6 +880,36 @@ mode = "encoded"
-         assert_eq!(source.source_size(), (1920, 1080));
-         assert_eq!(source.output_size(), (1280, 720));
+@@ -991,6 +1007,36 @@ mode = "encoded"
+         );
+         assert!(matches!(err, ConfigError::Invalid(_)));
      }
 +
 +    #[test]
@@ -125,7 +125,7 @@ index dd2b544..de22282 100644
  }
  
  /// Opus quality preset (`[kyavserver] audio_quality`).
-@@ -913,3 +959,29 @@ pub(crate) enum AudioLayout {
+@@ -1040,3 +1086,29 @@ pub(crate) enum AudioLayout {
      /// play stereo (the web client) need it when the host outputs 5.1 or 7.1.
      Stereo,
  }
@@ -188,7 +188,7 @@ index f2d33e7..35709d0 100644
                  watermark: config.watermark.clone(),
                  #[cfg(target_os = "linux")]
 diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
-index 5356592..eaf4252 100644
+index d92907c..71785bc 100644
 --- a/kyavservice/src/txproto/video.rs
 +++ b/kyavservice/src/txproto/video.rs
 @@ -52,6 +52,9 @@ pub(crate) struct VideoConfig {
@@ -201,7 +201,7 @@ index 5356592..eaf4252 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<config::WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -701,6 +704,8 @@ pub(crate) fn configure(
+@@ -707,6 +710,8 @@ pub(crate) fn configure(
          if video_config.hdr != HdrMode::Off {
              options.push(("hdr", video_config.hdr.capture_option()).into());
          }

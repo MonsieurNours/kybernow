@@ -1,5 +1,5 @@
 diff --git a/subprojects/libavconv/libavgrab/avgrab.c b/subprojects/libavconv/libavgrab/avgrab.c
-index 6b65381..546e185 100644
+index 6b6538173b..546e1851f0 100644
 --- a/subprojects/libavconv/libavgrab/avgrab.c
 +++ b/subprojects/libavconv/libavgrab/avgrab.c
 @@ -1195,8 +1195,8 @@ int avgrabi_capture_send_frame(GrabCapture *c, unsigned stream_idx,
@@ -14,7 +14,7 @@ index 6b65381..546e185 100644
      if (frame->nb_samples && frame->sample_rate) {
          frame->duration = av_rescale_q(frame->nb_samples,
 diff --git a/subprojects/libavconv/libavgrab/avgrab.h b/subprojects/libavconv/libavgrab/avgrab.h
-index 0c10320..90545f1 100644
+index 0c10320563..90545f1a5b 100644
 --- a/subprojects/libavconv/libavgrab/avgrab.h
 +++ b/subprojects/libavconv/libavgrab/avgrab.h
 @@ -616,6 +616,12 @@ typedef struct AVGrabSource {
@@ -31,7 +31,7 @@ index 0c10320..90545f1 100644
  
  /**
 diff --git a/subprojects/libavconv/libavgrab/internal.h b/subprojects/libavconv/libavgrab/internal.h
-index 0bef4a8..cac6d59 100644
+index 0bef4a80e7..cac6d591f7 100644
 --- a/subprojects/libavconv/libavgrab/internal.h
 +++ b/subprojects/libavconv/libavgrab/internal.h
 @@ -189,6 +189,9 @@ int avgrabi_source_stream_add(GrabSource *src,
@@ -45,7 +45,7 @@ index 0bef4a8..cac6d59 100644
  
  int avgrabi_capture_send_frame(GrabCapture *c, unsigned stream_idx,
 diff --git a/subprojects/libavconv/libavgrab/wasapi.c b/subprojects/libavconv/libavgrab/wasapi.c
-index 0d16aa4..3b6ba7c 100644
+index 0d16aa4c14..3b6ba7c165 100644
 --- a/subprojects/libavconv/libavgrab/wasapi.c
 +++ b/subprojects/libavconv/libavgrab/wasapi.c
 @@ -35,6 +35,8 @@

@@ -1,8 +1,8 @@
 diff --git a/kyclient-rs/src/lib.rs b/kyclient-rs/src/lib.rs
-index 804634f..864c51e 100644
+index 3613e00..146b563 100644
 --- a/kyclient-rs/src/lib.rs
 +++ b/kyclient-rs/src/lib.rs
-@@ -131,6 +131,8 @@ pub enum VideoCodec {
+@@ -157,6 +157,8 @@ pub enum VideoCodec {
      H264,
      HEVC,
      AV1,
@@ -11,7 +11,7 @@ index 804634f..864c51e 100644
  }
  
  impl VideoCodec {
-@@ -139,6 +141,7 @@ impl VideoCodec {
+@@ -165,6 +167,7 @@ impl VideoCodec {
              sys::kyclient_VideoCodec_KYCLIENT_VIDEO_CODEC_H264 => Some(Self::H264),
              sys::kyclient_VideoCodec_KYCLIENT_VIDEO_CODEC_HEVC => Some(Self::HEVC),
              sys::kyclient_VideoCodec_KYCLIENT_VIDEO_CODEC_AV1 => Some(Self::AV1),
@@ -19,7 +19,7 @@ index 804634f..864c51e 100644
              _ => None,
          }
      }
-@@ -148,6 +151,7 @@ impl VideoCodec {
+@@ -174,6 +177,7 @@ impl VideoCodec {
              Self::H264 => sys::kyclient_VideoCodec_KYCLIENT_VIDEO_CODEC_H264,
              Self::HEVC => sys::kyclient_VideoCodec_KYCLIENT_VIDEO_CODEC_HEVC,
              Self::AV1 => sys::kyclient_VideoCodec_KYCLIENT_VIDEO_CODEC_AV1,
@@ -27,7 +27,7 @@ index 804634f..864c51e 100644
          }
      }
  }
-@@ -689,6 +693,13 @@ impl VideoSessionConfig {
+@@ -801,6 +805,13 @@ impl VideoSessionConfig {
          unsafe { sys::kyclient_video_session_config_set_hdr(self.ptr, hdr) }
      }
  
@@ -41,7 +41,7 @@ index 804634f..864c51e 100644
      pub fn set_intra_refresh(&self, intra_refresh: bool) {
          unsafe { sys::kyclient_video_session_config_set_intra_refresh(self.ptr, intra_refresh) }
      }
-@@ -1236,6 +1247,13 @@ fn to_c_level_filter(level: log::LevelFilter) -> sys::kyclient_LogLevelFilter {
+@@ -1468,6 +1479,13 @@ fn to_c_level_filter(level: log::LevelFilter) -> sys::kyclient_LogLevelFilter {
      }
  }
  
@@ -56,10 +56,10 @@ index 804634f..864c51e 100644
  /// `log::max_level()` as it is now.
  pub fn init() {
 diff --git a/kyclient/src/capi.rs b/kyclient/src/capi.rs
-index 61bb302..16a2ba1 100644
+index 277af63..53aafa9 100644
 --- a/kyclient/src/capi.rs
 +++ b/kyclient/src/capi.rs
-@@ -833,6 +833,7 @@ pub unsafe extern "C" fn kyclient_video_session_config_default(
+@@ -876,6 +876,7 @@ pub unsafe extern "C" fn kyclient_video_session_config_default(
              yuv444: false,
              hdr: false,
              intra_refresh: None,
@@ -67,7 +67,7 @@ index 61bb302..16a2ba1 100644
              player: (*player).config.clone(),
          };
  
-@@ -885,6 +886,24 @@ pub extern "C" fn kyclient_video_session_config_set_codec(
+@@ -928,6 +929,24 @@ pub extern "C" fn kyclient_video_session_config_set_codec(
      config.config.codec = codec;
  }
  
@@ -93,23 +93,23 @@ index 61bb302..16a2ba1 100644
  pub extern "C" fn kyclient_video_session_config_set_intra_refresh(
      config: &mut VideoSessionConfig,
 diff --git a/kyclient/src/kymux_backend/host_service.rs b/kyclient/src/kymux_backend/host_service.rs
-index 365d6b1..9e9e430 100644
+index d9a1815..c1818d6 100644
 --- a/kyclient/src/kymux_backend/host_service.rs
 +++ b/kyclient/src/kymux_backend/host_service.rs
-@@ -75,6 +75,8 @@ pub(crate) async fn start_stream(
-                     yuv444: config.yuv444,
-                     hdr: config.hdr,
-                     intra_refresh: config.intra_refresh,
-+                    fallback_codec: config.fallback_codec.map(Into::into),
-+                    pyrowave_header: crate::pyrowave_header(&config.codec),
-                 })
-                 .collect(),
-         )
+@@ -88,6 +88,8 @@ pub(crate) async fn start_stream(
+                 yuv444: config.yuv444,
+                 hdr: config.hdr,
+                 intra_refresh: config.intra_refresh,
++                fallback_codec: config.fallback_codec.map(Into::into),
++                pyrowave_header: crate::pyrowave_header(&config.codec),
+             })
+             .collect();
+         Some((backend_config.streaming_config.video_protocol, videos))
 diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
-index 16ca206..cfec37a 100644
+index 7974728..d012bdf 100644
 --- a/kyclient/src/lib.rs
 +++ b/kyclient/src/lib.rs
-@@ -801,6 +801,29 @@ pub enum VideoCodec {
+@@ -1081,6 +1081,29 @@ pub enum VideoCodec {
      H264,
      HEVC,
      AV1,
@@ -139,7 +139,7 @@ index 16ca206..cfec37a 100644
  }
  
  impl From<VideoCodec> for kyctl_common::enums::VideoCodec {
-@@ -809,6 +832,7 @@ impl From<VideoCodec> for kyctl_common::enums::VideoCodec {
+@@ -1089,6 +1112,7 @@ impl From<VideoCodec> for kyctl_common::enums::VideoCodec {
              VideoCodec::H264 => Self::H264,
              VideoCodec::HEVC => Self::HEVC,
              VideoCodec::AV1 => Self::AV1,
@@ -147,7 +147,7 @@ index 16ca206..cfec37a 100644
          }
      }
  }
-@@ -836,6 +860,9 @@ pub struct VideoSessionConfig {
+@@ -1116,6 +1140,9 @@ pub struct VideoSessionConfig {
      /// KyberNow: HDR10 for this display (PQ, BT.2020, 10-bit 4:2:0).
      pub hdr: bool,
      pub intra_refresh: Option<bool>,
@@ -172,10 +172,10 @@ index f3ca6c0..4e0f8cd 100644
  
  #[derive(Clone, Debug, Deserialize, Serialize)]
 diff --git a/kyctl-common/src/kymux.rs b/kyctl-common/src/kymux.rs
-index 5950328..5c5de3c 100644
+index d6c2435..b4b9c40 100644
 --- a/kyctl-common/src/kymux.rs
 +++ b/kyctl-common/src/kymux.rs
-@@ -91,6 +91,17 @@ pub struct StartRequestVideo {
+@@ -63,6 +63,17 @@ pub struct StartRequestVideo {
      pub hdr: bool,
      #[serde(skip_serializing_if = "Option::is_none")]
      pub intra_refresh: Option<bool>,

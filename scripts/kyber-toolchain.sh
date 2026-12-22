@@ -16,13 +16,13 @@ KYBER_MINGW_GCC=16.2.0        # x86_64-w64-mingw32-gcc
 KYBER_MESON=1.11.2
 # shellcheck disable=SC2034  # lu par scripts/release.sh, apps/windows/scripts/build.sh et build-arm64-deps.sh
 KYBER_LLVM_MINGW=20261006     # llvm-mingw (ucrt, macOS) : client Windows ARM64, dans third_party/toolchains
-KYBER_WASM_BINDGEN=0.2.100    # wasm-bindgen-cli : celle du Cargo.lock de kyber-web
+KYBER_WASM_BINDGEN=0.2.129    # wasm-bindgen-cli : celle du Cargo.lock de kyber-web (third_party/wasm-bindgen-<version>, kyber_wasm_bindgen)
 KYBER_BINARYEN=133            # wasm-opt (Homebrew binaryen) : moteur web
 # shellcheck disable=SC2034  # lus par les scripts des apps et apps/linux/flatpak
 {
-KYBER_FFMPEG=7.1.1            # FFmpeg des apps Linux (décodage) et webOS (E-AC-3) ; les Stations ont celui de Kyber (wrap n8.1)
+KYBER_FFMPEG=7.1.1            # FFmpeg des apps Linux (décodage) et webOS (E-AC-3) ; les Stations ont celui de Kyber (8.1.2, portage Meson de GStreamer)
 KYBER_FFMPEG_SHA256=733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1   # ffmpeg-7.1.1.tar.xz
-KYBER_OPUS=1.6.1              # libopus (la version de Kyber 0.29) des apps Android et webOS ; les autres prennent celle des sources de Kyber
+KYBER_OPUS=1.6.1              # libopus (la version de Kyber 0.30) des apps Android et webOS ; les autres prennent celle des sources de Kyber
 }
 
 KYBER_TOOLCHAIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,6 +36,26 @@ kyber_pyrowave_commit() {
     c=$(tr -d ' \n' < "$KYBER_TOOLCHAIN_ROOT/apps/macos/PyroWave/COMMIT" 2>/dev/null) || true
     [[ "$c" =~ ^[0-9a-f]{40}$ ]] || { echo "apps/macos/PyroWave/COMMIT absent ou illisible" >&2; return 1; }
     echo "$c"
+}
+
+# kyber_wasm_bindgen : le wasm-bindgen de la version voulue, installé à part
+# (third_party/wasm-bindgen-<version>, cargo install --root) pour ne pas
+# changer celui du système ; sinon celui du PATH.
+kyber_wasm_bindgen() {
+    local own="$KYBER_TOOLCHAIN_ROOT/third_party/wasm-bindgen-$KYBER_WASM_BINDGEN/bin/wasm-bindgen"
+    if [ -x "$own" ]; then echo "$own"; else echo wasm-bindgen; fi
+}
+
+# kyber_win_ffmpeg_libs <dossier des .pc> <module>… : options de lien statique
+# de FFmpeg pour Windows (MinGW). Depuis Kyber 0.30, libavcodec tire la libVPL
+# d'Intel, en C++, que son .pc ne suit pas : son runtime en statique (et
+# winpthread, dont dépend le libstdc++ de MinGW), puis ce qu'elle appelle de
+# Windows, après elle.
+kyber_win_ffmpeg_libs() {
+    local pc=$1
+    shift
+    PKG_CONFIG_LIBDIR="$pc" pkg-config --static --libs "$@" || return 1
+    echo "-Wl,-Bstatic -lstdc++ -lwinpthread -Wl,-Bdynamic -lole32 -luuid -lgdi32"
 }
 
 # kyber_sha256 : empreinte SHA-256 (hex) de l'entrée standard, sur macOS
@@ -77,7 +97,7 @@ kyber_toolchain_check() {
                 have=$(meson --version 2>/dev/null) || true ;;
             wasm-bindgen)
                 want=$KYBER_WASM_BINDGEN
-                have=$(wasm-bindgen --version 2>/dev/null | awk '{print $2}') || true ;;
+                have=$("$(kyber_wasm_bindgen)" --version 2>/dev/null | awk '{print $2}') || true ;;
             binaryen)
                 want=$KYBER_BINARYEN
                 have=$(wasm-opt --version 2>/dev/null | awk '{print $3}') || true ;;

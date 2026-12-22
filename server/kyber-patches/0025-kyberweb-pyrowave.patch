@@ -1,5 +1,5 @@
 diff --git a/src/lib.rs b/src/lib.rs
-index 9d18ff4..9675dad 100644
+index a6fbf95..6905c55 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -60,6 +60,8 @@ pub async fn supported_video_codecs() -> JsResult<js_sys::Array> {
@@ -11,9 +11,9 @@ index 9d18ff4..9675dad 100644
          };
  
          reflect::set(&js_config, "codec", codec.into())?;
-@@ -83,6 +85,9 @@ pub struct StreamingConfig {
+@@ -86,6 +88,9 @@ pub struct StreamingConfig {
+     pub bitrate: u32,
      pub display_index: usize,
-     protocol: StreamingProtocol,
      codec: VideoCodec,
 +    /// KyberNow (0025): with `codec` PyroWave, the codec the Station uses if
 +    /// it doesn't offer PyroWave after all.
@@ -21,15 +21,15 @@ index 9d18ff4..9675dad 100644
      pub yuv444: bool,
      pub software_decode: bool,
      pub audio: bool,
-@@ -105,6 +110,7 @@ impl StreamingConfig {
+@@ -111,6 +116,7 @@ impl StreamingConfig {
+             bitrate: self.bitrate,
              display_index: self.display_index,
-             protocol: self.protocol.clone(),
              codec: self.codec.clone(),
 +            fallback_codec: self.fallback_codec,
              yuv444: self.yuv444,
              software_decode: self.software_decode,
              audio: self.audio,
-@@ -162,6 +168,7 @@ pub struct StreamingConfigBuilder {
+@@ -204,6 +210,7 @@ pub struct StreamingConfigBuilder {
      kymux_video: String,
      kymux_audio: String,
      codec: String,
@@ -37,7 +37,7 @@ index 9d18ff4..9675dad 100644
      pub yuv444: bool,
      pub software_decode: bool,
      pub audio: bool,
-@@ -187,6 +194,7 @@ impl StreamingConfigBuilder {
+@@ -229,6 +236,7 @@ impl StreamingConfigBuilder {
              kymux_video: "reliable".to_string(),
              kymux_audio: "reliable".to_string(),
              codec: "h264".to_string(),
@@ -45,7 +45,7 @@ index 9d18ff4..9675dad 100644
              yuv444: false,
              software_decode: false,
              audio: true,
-@@ -221,6 +229,13 @@ impl StreamingConfigBuilder {
+@@ -263,6 +271,13 @@ impl StreamingConfigBuilder {
          self.codec = value.to_string();
      }
  
@@ -59,7 +59,7 @@ index 9d18ff4..9675dad 100644
      /// Set gamepad blocklist from JavaScript array of GamepadBlocklistEntry.
      ///
      /// Examples:
-@@ -251,6 +266,7 @@ impl StreamingConfigBuilder {
+@@ -293,6 +308,7 @@ impl StreamingConfigBuilder {
              kymux_video: self.kymux_video.clone(),
              kymux_audio: self.kymux_audio.clone(),
              codec: self.codec.clone(),
@@ -67,9 +67,9 @@ index 9d18ff4..9675dad 100644
              yuv444: self.yuv444,
              software_decode: self.software_decode,
              audio: self.audio,
-@@ -269,11 +285,20 @@ impl StreamingConfigBuilder {
+@@ -310,6 +326,14 @@ impl StreamingConfigBuilder {
+     #[wasm_bindgen]
      pub fn build(&self) -> std::result::Result<StreamingConfig, JsValue> {
-         let protocol = Self::build_protocol(&self.protocol, &self.kymux_video, &self.kymux_audio)?;
          let codec = Self::build_codec(&self.codec)?;
 +        let fallback_codec = if codec == VideoCodec::PyroWave {
 +            match Self::build_codec(&self.fallback_codec)? {
@@ -80,15 +80,17 @@ index 9d18ff4..9675dad 100644
 +            None
 +        };
          let config = StreamingConfig {
+             data_plane: parse_dataplane(&self.protocol)?,
+             video_protocol: parse_video_protocol(&self.kymux_video)?,
+@@ -318,6 +342,7 @@ impl StreamingConfigBuilder {
              bitrate: self.bitrate,
              display_index: self.display_index,
-             protocol,
              codec,
 +            fallback_codec,
              yuv444: self.yuv444,
              software_decode: self.software_decode,
              audio: self.audio,
-@@ -335,6 +360,7 @@ impl StreamingConfigBuilder {
+@@ -337,6 +362,7 @@ impl StreamingConfigBuilder {
          let codec = match codec {
              "h264" => VideoCodec::H264,
              "hevc" => VideoCodec::HEVC,
@@ -96,7 +98,7 @@ index 9d18ff4..9675dad 100644
              _ => {
                  return Err(JsValue::from(format!("Invalid codec: {codec}")));
              }
-@@ -634,6 +660,7 @@ impl Client {
+@@ -652,6 +678,7 @@ impl Client {
              display_id,
              yuv444: config.yuv444,
              intra_refresh: config.intra_refresh,
@@ -104,7 +106,7 @@ index 9d18ff4..9675dad 100644
              player: kyclient::VideoPlayerConfig {
                  canvas: canvas.into(),
                  software_decode: config.software_decode,
-@@ -684,7 +711,16 @@ impl Client {
+@@ -703,7 +730,16 @@ impl Client {
          // Check that requested configuration is supported
          let supported_video_codecs = player::supported_video_codecs(config.software_decode).await;
  

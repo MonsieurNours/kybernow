@@ -187,7 +187,7 @@ if ! kyber_kynput_current "$PREFIX" "$KYNPUT_STAMP"; then
     kyber_kynput_mark "$PREFIX" "$KYNPUT_STAMP"
 fi
 
-# libopus (KYBER_OPUS, la version de Kyber 0.29), statique ; refaite quand la
+# libopus (KYBER_OPUS, la version de Kyber 0.30), statique ; refaite quand la
 # version change (marqueur, TRANS-19).
 [ "$(cat "$PREFIX/lib/.kybernow-opus" 2>/dev/null)" = "$KYBER_OPUS" ] || rm -f "$PREFIX/lib/libopus.a"
 if [ ! -f "$PREFIX/lib/libopus.a" ]; then

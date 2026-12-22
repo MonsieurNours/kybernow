@@ -1,6 +1,8 @@
+diff --git a/subprojects/libavconv/libavconv/sched.c b/subprojects/libavconv/libavconv/sched.c
+index 33ffdc0d76..4b24ab71cd 100644
 --- a/subprojects/libavconv/libavconv/sched.c
 +++ b/subprojects/libavconv/libavconv/sched.c
-@@ -225,6 +225,14 @@
+@@ -225,6 +225,14 @@ typedef struct SchEnc {
       */
      int               (*open_cb)(void *opaque, AVConvFrameParams *par);
      int                 opened;
@@ -15,11 +17,10 @@
  } SchEnc;
  
  typedef struct SchDemux {
-@@ -1949,6 +1957,17 @@
- 
+@@ -1950,6 +1958,17 @@ int avconv_connect(AVConvContext *cc, AVConvHandle src, AVConvHandle dst,
      in->src = src;
      in->send_nonblock = !!(flags & AVCONV_CONNECT_SEND_NONBLOCK);
-+
+ 
 +    /* KyberNow (0041): only the newest image waits before a video encoder
 +     * fed by a filtergraph; room for new parameters next to it, unless the
 +     * caller chose a size. Sound keeps its queue. */
@@ -30,10 +31,11 @@
 +        if (!node_dst->queue_size)
 +            node_dst->queue_size = 2;
 +    }
- 
++
      return 0;
  }
-@@ -2554,6 +2573,28 @@
+ 
+@@ -2554,6 +2573,28 @@ static int send_to_enc_thread(AVConvContext *cc, SchEnc *enc, AVFrame *frame)
          return 0;
      }
  
@@ -62,9 +64,11 @@
      return send_to_node(&enc->node, 0, TQFRAME(frame));
  }
  
+diff --git a/subprojects/libavconv/libavconv/thread_queue.c b/subprojects/libavconv/libavconv/thread_queue.c
+index 947239cd2b..402cd31751 100644
 --- a/subprojects/libavconv/libavconv/thread_queue.c
 +++ b/subprojects/libavconv/libavconv/thread_queue.c
-@@ -211,6 +211,19 @@
+@@ -211,6 +211,19 @@ int avconvi_tq_send(ThreadQueue *tq, unsigned int stream_idx,
          goto finish;
      }
  
@@ -84,9 +88,11 @@
      while (!(*finished & FINISHED_RECV) && !av_fifo_can_write(tq->fifo_info)) {
          if (flags & THREAD_QUEUE_SEND_FLAG_NONBLOCK) {
              ret = tq_send_replace(tq, stream_idx, frame, flags);
+diff --git a/subprojects/libavconv/libavconv/thread_queue.h b/subprojects/libavconv/libavconv/thread_queue.h
+index b7b7c136f5..7b7f921f08 100644
 --- a/subprojects/libavconv/libavconv/thread_queue.h
 +++ b/subprojects/libavconv/libavconv/thread_queue.h
-@@ -51,6 +51,14 @@
+@@ -51,6 +51,14 @@ enum ThreadQueueSendFlags {
       * THREAD_QUEUE_SEND_FLAG_NONBLOCK.
       */
      THREAD_QUEUE_SEND_FLAG_DROPPABLE    = (1 << 1),

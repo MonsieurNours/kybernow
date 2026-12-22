@@ -44,10 +44,10 @@ index 443e00a..f11029a 100644
  
  /// Configuration for authentication backends loaded from TOML.
 diff --git a/kycontroller/src/controller.rs b/kycontroller/src/controller.rs
-index 7e1490e..2e5fbb3 100644
+index 89610dc..d4a9360 100644
 --- a/kycontroller/src/controller.rs
 +++ b/kycontroller/src/controller.rs
-@@ -110,6 +110,9 @@ pub(crate) struct ClientSession {
+@@ -109,6 +109,9 @@ pub(crate) struct ClientSession {
      /// KyberNow: a share guest's image (patch 0020): how far it was lowered
      /// for lagging, its signs of lag, its keyframes on the host's image.
      pub(crate) guest_image: crate::kybernow::GuestImageState,
@@ -57,7 +57,7 @@ index 7e1490e..2e5fbb3 100644
  }
  
  impl ClientSession {
-@@ -137,6 +140,9 @@ impl ClientSession {
+@@ -136,6 +139,9 @@ impl ClientSession {
              admin: _,
          } = session;
  
@@ -67,7 +67,7 @@ index 7e1490e..2e5fbb3 100644
          Self {
              uid,
              username,
-@@ -149,6 +155,7 @@ impl ClientSession {
+@@ -148,6 +154,7 @@ impl ClientSession {
              session: None,
              services: Default::default(),
              last_force_idr: None,
@@ -129,10 +129,10 @@ index 0cd379e..336b0e5 100644
      }
  
 diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
-index 99073eb..4adfadb 100644
+index 2aa76d9..f10bcab 100644
 --- a/kycontroller/src/kymux_controller/mod.rs
 +++ b/kycontroller/src/kymux_controller/mod.rs
-@@ -966,7 +966,9 @@ async fn start_session(
+@@ -1213,7 +1213,9 @@ async fn start_session(
              .with_session(&session_id, |s| Ok(crate::uplink::is_borrower(&s.username)))
              .unwrap_or(false);
          let guest = crate::kybernow::is_guest(ctrl, &session_id) && !borrower;

@@ -8,7 +8,7 @@
   // [composant, clé du rôle (about.roles.*), licence]
   const licenses = $derived([
     ['KyberNow', 'kybernow', 'AGPL-3.0'],
-    ['Kyber 0.29', 'kyber', 'AGPL-3.0'],
+    ['Kyber 0.30', 'kyber', 'AGPL-3.0'],
     ['VLC / libVLC', 'vlc', 'LGPL-2.1+'],
     ['FFmpeg', 'ffmpeg', 'LGPL-2.1+ / GPL-2.0+'],
     ['x264', 'x264', 'GPL-2.0+'],

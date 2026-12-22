@@ -4,11 +4,11 @@
 #
 #   apps/core/scripts/ci-essais.sh [arguments de cargo test…]
 #
-# Le cœur ne compile que contre les sources de Kyber 0.29 avec les correctifs
+# Le cœur ne compile que contre les sources de Kyber 0.30 avec les correctifs
 # KyberNow des apps. Le script prépare ce qu'il faut, dans le dépôt où il est :
 #
 # 1. third_party/kyber-desktop : cloné depuis gitlab.com/kyber (étiquette
-#    0.29.0), avec seulement les sous-modules que lit cargo (kysdk et ses
+#    0.30.0), avec seulement les sous-modules que lit cargo (kysdk et ses
 #    dépôts, vlc-rs, les dépendances de kynput) ; gardé s'il est déjà là.
 # 2. Les correctifs des apps, posés comme par les scripts de construction
 #    (scripts/kyber-client-patches.sh : ceux de la Station pour kynput,
@@ -40,7 +40,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 KD="$ROOT/third_party/kyber-desktop"
 KYSDK="$KD/kysdk"
 URL="${KYBER_DESKTOP_URL:-https://gitlab.com/kyber/apps/kyber-desktop.git}"
-TAG="${KYBER_DESKTOP_TAG:-0.29.0}"
+TAG="${KYBER_DESKTOP_TAG:-0.30.0}"
 TARGET="${CI_TARGET:-}"
 PREFIX="${CI_ROOTFS:-$ROOT/third_party/ci-rootfs${TARGET:+-$TARGET}}"
 TARGET_ARGS=()

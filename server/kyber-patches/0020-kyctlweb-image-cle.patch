@@ -1,8 +1,8 @@
 diff --git a/kyclient/src/enums.rs b/kyclient/src/enums.rs
-index 38b3c57..b9e0a1d 100644
+index 6d0ca9b..480612a 100644
 --- a/kyclient/src/enums.rs
 +++ b/kyclient/src/enums.rs
-@@ -121,6 +121,8 @@ pub(crate) enum Message {
+@@ -130,6 +130,8 @@ pub(crate) enum Message {
          state: crate::player::AudioResumeState,
      },
  
@@ -36,15 +36,10 @@ index c214ec2..bf28881 100644
      let url = format!("{base_url}/set_bitrate", base_url = http_client.base_url());
  
 diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
-index f09fec4..e808c4f 100644
+index 83a7471..acb391f 100644
 --- a/kyclient/src/lib.rs
 +++ b/kyclient/src/lib.rs
-@@ -197,10 +197,12 @@ enum ConnectOutcome {
- 
- struct Handler {
-     conn_params: ConnectionParams,
--    http_client: HttpClient,
-+    http_client: Arc<HttpClient>,
+@@ -247,6 +247,8 @@ struct Handler {
      event_manager: EventManager,
      message_sender: MessageSender,
      metrics: Option<MetricsProducer>,
@@ -53,16 +48,7 @@ index f09fec4..e808c4f 100644
  
      state: Arc<Mutex<State>>,
      reconnection_state: ReconnectionState,
-@@ -240,7 +242,7 @@ impl Handler {
-     ) -> Result<Self> {
-         let auto_reconnection = connect_config.auto_reconnection;
-         let conn_params = ConnectionParams::new(connect_config)?;
--        let http_client = HttpClient::new(conn_params.clone())?;
-+        let http_client = Arc::new(HttpClient::new(conn_params.clone())?);
- 
-         Ok(Self {
-             conn_params,
-@@ -248,6 +250,7 @@ impl Handler {
+@@ -306,6 +308,7 @@ impl Handler {
              event_manager,
              message_sender,
              metrics,
@@ -70,7 +56,7 @@ index f09fec4..e808c4f 100644
              state,
              reconnection_state: ReconnectionState::new(auto_reconnection),
  
-@@ -671,6 +674,35 @@ impl Handler {
+@@ -821,6 +824,35 @@ impl Handler {
              Message::SetBitrate { bitrate } => {
                  host_service::set_bitrate(&self.http_client, bitrate).await?
              }
@@ -106,7 +92,7 @@ index f09fec4..e808c4f 100644
              Message::BitrateChanged { bitrate } => self.bitrate_changed(bitrate)?,
              Message::PlayerStarted => {
                  info!("Player started");
-@@ -715,6 +747,9 @@ impl Handler {
+@@ -878,6 +910,9 @@ impl Handler {
                  });
              }
              Message::VideoDecodeError => {
@@ -117,7 +103,7 @@ index f09fec4..e808c4f 100644
  
                  self.event_manager.send_event(Event::Stopped {
 diff --git a/kyclient/src/platform/web/message.rs b/kyclient/src/platform/web/message.rs
-index a69a6e4..0f95097 100644
+index c38b717..742077c 100644
 --- a/kyclient/src/platform/web/message.rs
 +++ b/kyclient/src/platform/web/message.rs
 @@ -77,6 +77,9 @@ impl VideoPlayerListener for VideoMessageForwarder {
@@ -131,7 +117,7 @@ index a69a6e4..0f95097 100644
                  self.send(Message::VideoDecodeError);
              }
 diff --git a/kywebplayer/src/video/decoder.rs b/kywebplayer/src/video/decoder.rs
-index 94e1884..9b03b13 100644
+index 9b4f658..c68deb5 100644
 --- a/kywebplayer/src/video/decoder.rs
 +++ b/kywebplayer/src/video/decoder.rs
 @@ -32,8 +32,15 @@ use kywasmtime::Instant;
@@ -241,7 +227,7 @@ index 94e1884..9b03b13 100644
                  if self.recovering_since.take().is_some() {
                      info!("Video decoder restarted");
                  }
-@@ -249,6 +298,10 @@ impl VideoDecoder {
+@@ -252,6 +301,10 @@ impl VideoDecoder {
              let ret = self.video_decoder.decode(&chunk);
              if let Err(err) = &ret {
                  error!("decode() error: {err:?}");
@@ -253,7 +239,7 @@ index 94e1884..9b03b13 100644
              }
              Ok(true)
 diff --git a/kywebplayer/src/video/player.rs b/kywebplayer/src/video/player.rs
-index 3e29dd7..293695e 100644
+index e7045e7..8679414 100644
 --- a/kywebplayer/src/video/player.rs
 +++ b/kywebplayer/src/video/player.rs
 @@ -73,6 +73,10 @@ pub enum VideoPlayerEvent {
@@ -267,7 +253,7 @@ index 3e29dd7..293695e 100644
      DecoderError,
  }
  
-@@ -150,8 +154,8 @@ impl VideoPlayer {
+@@ -147,8 +151,8 @@ impl VideoPlayer {
  
                  Ok(())
              }),

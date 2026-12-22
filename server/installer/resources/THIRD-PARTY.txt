@@ -5,7 +5,7 @@ KyberNow (installateur et console d'administration)
   Les Lignes Claires - https://www.leslignesclaires.fr
   Licence : GNU Affero General Public License v3.0 ou ultérieure (AGPL-3.0.txt)
 
-Kyber 0.29.0 - moteur de streaming
+Kyber 0.30.0 - moteur de streaming
   Kyber SAS - https://kyber.tech - https://gitlab.com/kyber
   Licence : AGPL-3.0 (AGPL-3.0.txt) ; mentions d'origine dans Kyber.txt
   Inclut VLC/libVLC (LGPL-2.1+), FFmpeg (LGPL-2.1+ / GPL-2.0+), x264 (GPL-2.0+),

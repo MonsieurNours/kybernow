@@ -1,8 +1,8 @@
 diff --git a/kycontroller/src/controller.rs b/kycontroller/src/controller.rs
-index ccf490e..ef07f3d 100644
+index ecdf2d0..efef0ab 100644
 --- a/kycontroller/src/controller.rs
 +++ b/kycontroller/src/controller.rs
-@@ -104,6 +104,8 @@ pub(crate) struct ClientSession {
+@@ -103,6 +103,8 @@ pub(crate) struct ClientSession {
  
      pub session: Option<StreamingSession>,
      pub services: Arc<AsyncMutex<StreamingServices>>,
@@ -11,7 +11,7 @@ index ccf490e..ef07f3d 100644
  }
  
  impl ClientSession {
-@@ -140,6 +142,7 @@ impl ClientSession {
+@@ -139,6 +141,7 @@ impl ClientSession {
              auth_tokens: ClientAuthTokens::generate(),
              session: None,
              services: Default::default(),
@@ -20,7 +20,7 @@ index ccf490e..ef07f3d 100644
      }
  }
 diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
-index 9a65dad..171a594 100644
+index ebce2ef..afbfeec 100644
 --- a/kycontroller/src/main.rs
 +++ b/kycontroller/src/main.rs
 @@ -24,6 +24,7 @@ use std::net::SocketAddr;
@@ -40,7 +40,7 @@ index 9a65dad..171a594 100644
  use log4ky::notice;
  use serde::Deserialize;
  use session::identity::Identity;
-@@ -581,6 +582,96 @@ pub(crate) async fn set_bitrate(
+@@ -586,6 +587,96 @@ pub(crate) async fn set_bitrate(
      HttpResponse::Ok().finish()
  }
  
@@ -137,7 +137,7 @@ index 9a65dad..171a594 100644
  fn create_listening_socket(config: &config::Config) -> std::io::Result<std::net::TcpListener> {
      use socket2::{Domain, Protocol, Socket, Type};
      use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-@@ -773,7 +864,8 @@ async fn real_main(config: config::Config) -> Result<()> {
+@@ -828,7 +919,8 @@ async fn real_main(config: config::Config) -> Result<()> {
                  .service(websocket_service)
                  .service(enumerate_displays)
                  .service(stop_streaming)

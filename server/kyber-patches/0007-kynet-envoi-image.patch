@@ -1,5 +1,5 @@
 diff --git a/kynet/src/driver/common.rs b/kynet/src/driver/common.rs
-index a391857..df679b0 100644
+index 6478494..67b4521 100644
 --- a/kynet/src/driver/common.rs
 +++ b/kynet/src/driver/common.rs
 @@ -35,6 +35,18 @@ use super::quinn::KYMUX_ALPN;

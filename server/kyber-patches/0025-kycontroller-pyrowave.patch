@@ -23,10 +23,10 @@ index b5a5940..1726929 100644
          )
          .await
 diff --git a/kycontroller/src/avservices_manager.rs b/kycontroller/src/avservices_manager.rs
-index a35eed9..78816fa 100644
+index 06d5a04..03d5df6 100644
 --- a/kycontroller/src/avservices_manager.rs
 +++ b/kycontroller/src/avservices_manager.rs
-@@ -526,6 +526,12 @@ pub(crate) struct VideoStreamConfig {
+@@ -540,6 +540,12 @@ pub(crate) struct VideoStreamConfig {
      /// KyberNow (0022): the display is captured in HDR (its host's image is
      /// HDR); with `hdr` false, an SDR image brought down from that capture.
      pub(crate) hdr_capture: bool,
@@ -39,7 +39,7 @@ index a35eed9..78816fa 100644
  }
  
  /// KyberNow: tells the share supervisor when the guest image `key` sent no
-@@ -561,6 +567,7 @@ impl VideoStreamConfig {
+@@ -575,6 +581,7 @@ impl VideoStreamConfig {
              && self.intra_refresh == other.intra_refresh
              && self.hdr == other.hdr
              && self.hdr_capture == other.hdr_capture
@@ -47,7 +47,7 @@ index a35eed9..78816fa 100644
      }
  }
  
-@@ -1033,6 +1040,8 @@ impl AVServicesManager {
+@@ -1051,6 +1058,8 @@ impl AVServicesManager {
              max_fps,
              config.hdr,
              config.hdr_capture,
@@ -56,7 +56,7 @@ index a35eed9..78816fa 100644
          )
          .await?;
  
-@@ -1304,6 +1313,7 @@ impl AVServicesManager {
+@@ -1329,6 +1338,7 @@ impl AVServicesManager {
              codec: ImageCodec::from(&stream.config.codec),
              yuv444: stream.config.yuv444,
              hdr: stream.config.hdr,
@@ -64,7 +64,7 @@ index a35eed9..78816fa 100644
              bitrate: stream.config.bitrate,
          })
      }
-@@ -1759,6 +1769,8 @@ mod tests {
+@@ -1785,6 +1795,8 @@ mod tests {
              pixel_rate: 0,
              hdr: false,
              hdr_capture: false,
@@ -73,7 +73,7 @@ index a35eed9..78816fa 100644
          }
      }
  
-@@ -2068,6 +2080,7 @@ mod tests {
+@@ -2096,6 +2108,7 @@ mod tests {
                  codec: ImageCodec::H264,
                  hdr: false,
                  hdr_source: false,
@@ -82,10 +82,10 @@ index a35eed9..78816fa 100644
              screen: SCREEN,
          }
 diff --git a/kycontroller/src/config.rs b/kycontroller/src/config.rs
-index 3516040..c0c1709 100644
+index 93abca6..f3bf952 100644
 --- a/kycontroller/src/config.rs
 +++ b/kycontroller/src/config.rs
-@@ -194,12 +194,26 @@ impl Config {
+@@ -226,12 +226,26 @@ impl Config {
      }
  }
  
@@ -112,7 +112,7 @@ index 3516040..c0c1709 100644
  }
  
  #[derive(Debug, thiserror::Error)]
-@@ -270,6 +284,7 @@ pub(crate) fn from_table(table: &toml::Table) -> Result<Config, ParseError> {
+@@ -303,6 +317,7 @@ pub(crate) fn from_table(table: &toml::Table) -> Result<Config, ParseError> {
          config.kyavserver = KyavserverEngine {
              backend: text("backend"),
              encoder: text("encoder"),
@@ -120,7 +120,7 @@ index 3516040..c0c1709 100644
          };
      }
  
-@@ -286,6 +301,18 @@ mod tests {
+@@ -319,6 +334,18 @@ mod tests {
          from_table(&text.parse().unwrap()).unwrap().share_images()
      }
  
@@ -378,10 +378,10 @@ index 7b38fb6..7618b43 100644
              bitrate: 40_000_000,
              source_hdr: false,
 diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
-index 00c4f3f..dd08e57 100644
+index d7a9ff9..dea26bd 100644
 --- a/kycontroller/src/kymux_controller/mod.rs
 +++ b/kycontroller/src/kymux_controller/mod.rs
-@@ -398,7 +398,16 @@ async fn start_video(
+@@ -496,7 +496,16 @@ async fn start_video(
          };
          let display_id = stream_request.display_id;
  
@@ -399,7 +399,7 @@ index 00c4f3f..dd08e57 100644
          // KyberNow (0022): HDR of this display, not with H.264 nor 4:4:4.
          let hdr = crate::hdr::accepted(
              display_id,
-@@ -416,6 +425,8 @@ async fn start_video(
+@@ -514,6 +523,8 @@ async fn start_video(
              // The host's (and a single client's) display is captured in
              // HDR when its image is HDR.
              hdr_capture: hdr,
@@ -408,7 +408,7 @@ index 00c4f3f..dd08e57 100644
          };
  
          // Build the topology. In Mono mode we consume `client_endpoint`
-@@ -431,6 +442,7 @@ async fn start_video(
+@@ -529,6 +540,7 @@ async fn start_video(
                      codec: crate::guest_image::ImageCodec::from(&config.codec),
                      yuv444: config.yuv444,
                      hdr: config.hdr,
@@ -417,13 +417,13 @@ index 00c4f3f..dd08e57 100644
                      intra_refresh: config.intra_refresh,
                  };
 diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
-index a72b735..2528e7d 100644
+index 46e7d05..bdbeeff 100644
 --- a/kycontroller/src/main.rs
 +++ b/kycontroller/src/main.rs
-@@ -54,6 +54,7 @@ mod kyber_agent;
- mod kybernow;
- pub(crate) mod kydup;
+@@ -57,6 +57,7 @@ pub(crate) mod kydup;
  mod kymux_controller;
+ #[cfg(feature = "kyrota")]
+ mod kyrotaservice;
 +mod pyrowave;
  mod rtp;
  mod security;
@@ -512,10 +512,10 @@ index 0000000..578deec
 +    }
 +}
 diff --git a/kycontroller/src/utils.rs b/kycontroller/src/utils.rs
-index d0f0013..c132455 100644
+index 443a263..3bd3036 100644
 --- a/kycontroller/src/utils.rs
 +++ b/kycontroller/src/utils.rs
-@@ -137,6 +137,7 @@ impl TypeConvert<kyavservice_types::VideoCodec> for kyctl_common::enums::VideoCo
+@@ -149,6 +149,7 @@ impl TypeConvert<kyavservice_types::VideoCodec> for kyctl_common::enums::VideoCo
              Self::H264 => kyavservice_types::VideoCodec::H264,
              Self::HEVC => kyavservice_types::VideoCodec::HEVC,
              Self::AV1 => kyavservice_types::VideoCodec::AV1,

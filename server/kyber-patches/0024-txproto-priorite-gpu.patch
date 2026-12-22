@@ -1,5 +1,5 @@
 diff --git a/subprojects/txproto/src/iosys_dxgi.c b/subprojects/txproto/src/iosys_dxgi.c
-index e6ec33f..3eb6752 100644
+index 74f6e4e..4f1ff4c 100644
 --- a/subprojects/txproto/src/iosys_dxgi.c
 +++ b/subprojects/txproto/src/iosys_dxgi.c
 @@ -130,6 +130,7 @@ typedef struct DxgiCapture {
@@ -10,7 +10,7 @@ index e6ec33f..3eb6752 100644
      /* KyberNow (0022): "hdr" option (KN_HDR_OFF, KN_HDR_PQ, KN_HDR_SDR), the
       * converter on the graphics card, and what Windows says of the display. */
      int hdr;
-@@ -1819,10 +1820,11 @@ static void *dxgi_capture_thread(void *s)
+@@ -1866,10 +1867,11 @@ static void *dxgi_capture_thread(void *s)
      /* KyberNow (0022): SDR white and luminance (WGC on an HDR display too). */
      kn_hdr_output_info((IUnknown *)dxgi_output, &priv->kn_info);
  
@@ -24,7 +24,7 @@ index e6ec33f..3eb6752 100644
          sp_log(entry, SP_LOG_INFO, "%s\n", kn_line);
      }
  
-@@ -2121,6 +2123,14 @@ static int dxgi_init_io(AVBufferRef *ctx_ref, AVBufferRef *entry,
+@@ -2177,6 +2179,14 @@ static int dxgi_init_io(AVBufferRef *ctx_ref, AVBufferRef *entry,
      if (max_rate)
          cap_priv->max_framerate = av_clip(strtol(max_rate->value, NULL, 10), 0, 1000);
  
@@ -40,7 +40,7 @@ index e6ec33f..3eb6752 100644
       * image of a display captured in HDR (16-bit float brought to SDR). */
      AVDictionaryEntry *hdr = av_dict_get(opts, "hdr", NULL, 0);
 diff --git a/subprojects/txproto/src/kn_timing.h b/subprojects/txproto/src/kn_timing.h
-index fe9cc31..ecb2266 100644
+index 782b2fb..a9a43b5 100644
 --- a/subprojects/txproto/src/kn_timing.h
 +++ b/subprojects/txproto/src/kn_timing.h
 @@ -213,14 +213,22 @@ static inline void kn_timing_unlock(ID3D10Multithread *mt)

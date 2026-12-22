@@ -197,7 +197,7 @@ ensure_kynput() {
 }
 
 # libopus (moteur de son du cœur), statique, dans le rootfs de la cible.
-# Sources : le tag v$KYBER_OPUS du dépôt d'Opus (la version de Kyber 0.29,
+# Sources : le tag v$KYBER_OPUS du dépôt d'Opus (la version de Kyber 0.30,
 # scripts/kyber-toolchain.sh) ; refaite quand la version change (marqueur).
 # Compilée dans un dossier temporaire, retiré à la sortie même sur une erreur
 # (TRANS-21).

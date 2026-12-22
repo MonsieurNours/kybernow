@@ -21,10 +21,10 @@ index 0729b38..0cd379e 100644
          return Err(refusal);
      }
 diff --git a/kycontroller/src/kydup.rs b/kycontroller/src/kydup.rs
-index c010120..0bf09e3 100644
+index f0363e5..0471ca7 100644
 --- a/kycontroller/src/kydup.rs
 +++ b/kycontroller/src/kydup.rs
-@@ -324,6 +324,13 @@ impl KydupAudio {
+@@ -326,6 +326,13 @@ impl KydupAudio {
          Task::spawn(run_guest_audio_from(rx, send))
      }
  
@@ -38,7 +38,7 @@ index c010120..0bf09e3 100644
      #[cfg(test)]
      pub fn output_count(&self) -> usize {
          self.tx.receiver_count()
-@@ -788,6 +795,16 @@ fn add_guest_video_output(
+@@ -790,6 +797,16 @@ fn add_guest_video_output(
      Task::spawn(run_guest_video(send, source))
  }
  
@@ -56,13 +56,13 @@ index c010120..0bf09e3 100644
  #[derive(Default)]
  struct GuestQueue {
 diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
-index 06ed3f9..1f2b8d1 100644
+index 0146409..39839f8 100644
 --- a/kycontroller/src/main.rs
 +++ b/kycontroller/src/main.rs
-@@ -54,7 +54,10 @@ mod kyber_agent;
- mod kybernow;
- pub(crate) mod kydup;
+@@ -57,7 +57,10 @@ pub(crate) mod kydup;
  mod kymux_controller;
+ #[cfg(feature = "kyrota")]
+ mod kyrotaservice;
 +// KyberNow: session recording (patch 0070).
 +mod mp4;
  mod pyrowave;
@@ -70,7 +70,7 @@ index 06ed3f9..1f2b8d1 100644
  mod rtp;
  mod security;
  mod session;
-@@ -1046,7 +1049,9 @@ async fn real_main(config: config::Config) -> Result<()> {
+@@ -1101,7 +1104,9 @@ async fn real_main(config: config::Config) -> Result<()> {
                          .service(kybernow::get_sessions)
                          .service(kybernow::post_role)
                          .service(kybernow::post_quality)
@@ -81,7 +81,7 @@ index 06ed3f9..1f2b8d1 100644
                  )
                  .service(capabilities)
                  .service(websocket_service)
-@@ -1086,6 +1091,8 @@ async fn real_main(config: config::Config) -> Result<()> {
+@@ -1141,6 +1146,8 @@ async fn real_main(config: config::Config) -> Result<()> {
      }
  
      ctrl_for_tray.shutdown_tray();

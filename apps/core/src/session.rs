@@ -31,8 +31,8 @@ use std::time::{Duration, Instant};
 
 use kyclient::{
     AudioProtocol, AudioSessionConfig, AuthCredentials, Client, ConnectConfig, ConnectFailedReason,
-    Display, Event, EventSink, InputSessionConfig, KyProtoConfig, KymuxConfig, StopReason,
-    StreamerPipelineEventType, StreamingProtocol, StreamingSessionConfig, VideoPlayerConfig,
+    DataPlaneConfig, Display, Event, EventSink, InputSessionConfig, KymuxConfig, StopReason,
+    StreamerPipelineEventType, StreamingSessionConfig, VideoPlayerConfig,
     VideoProtocol, VideoSessionConfig,
 };
 use kynput_rs::{ControlEvent, InputTarget, Pipeline};
@@ -5339,17 +5339,15 @@ impl Worker {
             })
             .collect();
         let config = StreamingSessionConfig {
-            protocol: StreamingProtocol::Kymux(KymuxConfig::KyProto(KyProtoConfig {
-                video_protocol: if s.reliable {
-                    VideoProtocol::Reliable
-                } else {
-                    VideoProtocol::UnreliableFec
-                },
-                audio_protocol: AudioProtocol::UnreliableFec,
-            })),
             bitrate,
             video,
+            video_protocol: if s.reliable {
+                VideoProtocol::Reliable
+            } else {
+                VideoProtocol::UnreliableFec
+            },
             audio,
+            audio_protocol: AudioProtocol::UnreliableFec,
             input: input_config,
         };
         self.streaming = Some(display.clone());
@@ -5376,7 +5374,9 @@ impl Worker {
             self.microphone.set_identity(&self.params.device.name, guest);
         }
         client.set_uplink_kinds(kinds);
-        match client.start_streaming(config) {
+        // Kyber 0.30 : le plan de données (KyProto) s'ouvre avec le premier
+        // flux, puis sert aux suivants.
+        match client.start_streaming(config, Some(DataPlaneConfig::Kymux(KymuxConfig::KyProto))) {
             Ok(()) => self.platform.on_stream_started(),
             Err(e) => {
                 let _ = self.tx.send(Msg::Fail(t("session.start_image", &[("error", &e.to_string())]).into()));

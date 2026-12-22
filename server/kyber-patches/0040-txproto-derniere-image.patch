@@ -1,10 +1,11 @@
+diff --git a/subprojects/txproto/src/encode.c b/subprojects/txproto/src/encode.c
+index 5374dd8..6127019 100644
 --- a/subprojects/txproto/src/encode.c
 +++ b/subprojects/txproto/src/encode.c
-@@ -624,7 +624,39 @@
-            (ctx->avctx->height != frame->height) ||
+@@ -671,6 +671,38 @@ static int video_config_changed(const EncodingContext *ctx, const AVFrame *frame
             (ctx->rotation != fe->rotation);
  }
-+
+ 
 +/* KyberNow (0040): images dropped at the input, for a newer one. In the
 + * metrics (`encoder_input_dropped`, the count since the encoder started,
 + * with the pts of the image that goes in) at most once a second, and in the
@@ -16,7 +17,7 @@
 +
 +    if (dropped == ctx->kn_dropped_sent && dropped == ctx->kn_dropped_logged)
 +        return;
- 
++
 +    if (dropped != ctx->kn_dropped_sent && ctx->metrics &&
 +        now - ctx->kn_dropped_sent_at >= 1000000) {
 +        const tx_metrics_entry metrics[] = {
@@ -40,7 +41,7 @@
  static void *encoding_thread(void *arg)
  {
      EncodingContext *ctx = arg;
-@@ -663,6 +695,8 @@
+@@ -709,6 +741,8 @@ static void *encoding_thread(void *arg)
          } else if (!flush) {
              frame = sp_frame_fifo_pop(ctx->src_frames);
              flush = !frame;
@@ -49,7 +50,7 @@
          }
  
          if (ctx->codec->type == AVMEDIA_TYPE_VIDEO) {
-@@ -879,6 +913,12 @@
+@@ -925,6 +959,12 @@ static int encoder_ioctx_ctrl_cb(AVBufferRef *event_ref, void *callback_ctx,
              else
                  sp_packet_fifo_set_max_queued(ctx->src_frames, len);
          }
@@ -62,7 +63,7 @@
          if ((tmp_val = dict_get(event->opts, "fifo_flags"))) {
              enum SPFrameFIFOFlags new_block_flags = 0;
              int res = sp_frame_fifo_string_to_block_flags(&new_block_flags, tmp_val);
-@@ -936,6 +976,10 @@
+@@ -982,6 +1022,10 @@ int sp_encoder_init(AVBufferRef *ctx_ref, struct tx_metrics *metrics)
      assert(!metrics || metrics->cb);
      ctx->metrics = metrics;
  
@@ -73,7 +74,7 @@
      ctx->avctx = avcodec_alloc_context3(ctx->codec);
      if (!ctx->avctx)
          return AVERROR(ENOMEM);
-@@ -1023,6 +1067,7 @@
+@@ -1069,6 +1113,7 @@ AVBufferRef *sp_encoder_alloc(void)
      ctx->swr = swr_alloc();
      ctx->soft_flush = ATOMIC_VAR_INIT(0);
      ctx->force_idr = ATOMIC_VAR_INIT(0);
@@ -81,9 +82,11 @@
  
      ctx->src_frames = sp_frame_fifo_create(ctx, 8, FRAME_FIFO_BLOCK_NO_INPUT);
      ctx->dst_packets = sp_packet_fifo_create(ctx, 0, 0);
+diff --git a/subprojects/txproto/src/fifo_template.c b/subprojects/txproto/src/fifo_template.c
+index c50cee6..ec84ef7 100644
 --- a/subprojects/txproto/src/fifo_template.c
 +++ b/subprojects/txproto/src/fifo_template.c
-@@ -30,6 +30,13 @@
+@@ -30,6 +30,13 @@ typedef struct SNAME {
  
      SPBufferList *dests;
      SPBufferList *sources;
@@ -97,7 +100,7 @@
  } SNAME;
  
  static AVBufferRef *find_ref_by_data(AVBufferRef *entry, void *opaque)
-@@ -198,6 +205,28 @@
+@@ -198,6 +205,28 @@ void RENAME(fifo_set_max_queued)(AVBufferRef *dst, int max_queued)
      pthread_mutex_unlock(&ctx->lock);
  }
  
@@ -126,7 +129,7 @@
  void RENAME(fifo_set_block_flags)(AVBufferRef *dst, FNAME block_flags)
  {
      SNAME *ctx = (SNAME *)dst->data;
-@@ -246,6 +275,20 @@
+@@ -246,6 +275,20 @@ int RENAME(fifo_push)(AVBufferRef *dst, TYPE *in)
      if (ctx->max_queued == 0)
          goto distribute;
  
@@ -147,9 +150,11 @@
      /* Block or error, but only for non-NULL pushes */
      if (in && (ctx->max_queued != -1) &&
          (ctx->num_queued > (ctx->max_queued + 1))) {
+diff --git a/subprojects/txproto/src/include/libtxproto/encode.h b/subprojects/txproto/src/include/libtxproto/encode.h
+index 2c768a1..d8401ac 100644
 --- a/subprojects/txproto/src/include/libtxproto/encode.h
 +++ b/subprojects/txproto/src/include/libtxproto/encode.h
-@@ -89,6 +89,15 @@
+@@ -89,6 +89,15 @@ typedef struct EncodingContext {
  
      /* KyberNow (0023): time of each step, logged every 5 s (kn_timing.h) */
      struct KnTimingStats *kn_timing;
@@ -165,9 +170,11 @@
  } EncodingContext;
  
  AVBufferRef *sp_encoder_alloc(void);
+diff --git a/subprojects/txproto/src/include/libtxproto/fifo_bufferref.h b/subprojects/txproto/src/include/libtxproto/fifo_bufferref.h
+index 5019407..6e4cdd1 100644
 --- a/subprojects/txproto/src/include/libtxproto/fifo_bufferref.h
 +++ b/subprojects/txproto/src/include/libtxproto/fifo_bufferref.h
-@@ -25,6 +25,10 @@
+@@ -25,6 +25,10 @@ int RENAME(fifo_get_max_size)(AVBufferRef *src);
  /* Modify */
  void RENAME(fifo_set_max_queued)(AVBufferRef *dst, int max_queued);
  void RENAME(fifo_set_block_flags)(AVBufferRef *dst, FNAME block_flags);
@@ -178,9 +185,11 @@
  int  RENAME(fifo_string_to_block_flags)(FNAME *dst, const char *in_str);
  
  /* Up/downstreaming */
+diff --git a/subprojects/txproto/src/include/libtxproto/fifo_frame.h b/subprojects/txproto/src/include/libtxproto/fifo_frame.h
+index 856d23f..09536ef 100644
 --- a/subprojects/txproto/src/include/libtxproto/fifo_frame.h
 +++ b/subprojects/txproto/src/include/libtxproto/fifo_frame.h
-@@ -44,6 +44,10 @@
+@@ -44,6 +44,10 @@ int RENAME(fifo_get_max_size)(AVBufferRef *src);
  /* Modify */
  void RENAME(fifo_set_max_queued)(AVBufferRef *dst, int max_queued);
  void RENAME(fifo_set_block_flags)(AVBufferRef *dst, FNAME block_flags);
@@ -191,9 +200,11 @@
  int  RENAME(fifo_string_to_block_flags)(FNAME *dst, const char *in_str);
  
  /* Up/downstreaming */
+diff --git a/subprojects/txproto/src/include/libtxproto/fifo_packet.h b/subprojects/txproto/src/include/libtxproto/fifo_packet.h
+index ecc7fb9..af9cdf1 100644
 --- a/subprojects/txproto/src/include/libtxproto/fifo_packet.h
 +++ b/subprojects/txproto/src/include/libtxproto/fifo_packet.h
-@@ -44,6 +44,10 @@
+@@ -44,6 +44,10 @@ int RENAME(fifo_get_max_size)(AVBufferRef *src);
  /* Modify */
  void RENAME(fifo_set_max_queued)(AVBufferRef *dst, int max_queued);
  void RENAME(fifo_set_block_flags)(AVBufferRef *dst, FNAME block_flags);

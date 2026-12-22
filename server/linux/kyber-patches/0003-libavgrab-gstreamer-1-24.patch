@@ -1,4 +1,5 @@
 diff --git a/subprojects/libavconv/libavgrab/gstreamer.c b/subprojects/libavconv/libavgrab/gstreamer.c
+index 4cbd2eb1c4..b772898b63 100644
 --- a/subprojects/libavconv/libavgrab/gstreamer.c
 +++ b/subprojects/libavconv/libavgrab/gstreamer.c
 @@ -50,6 +50,16 @@ static inline const gchar *gst_state_get_name(GstState state)

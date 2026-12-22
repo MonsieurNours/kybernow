@@ -21,7 +21,7 @@ A computer running Linux becomes a Station like a Windows PC or a Mac: same feat
 | Locking | As on Mac: the session's lock screen is streamed; after a restart, the session must open on its own (automatic login) |
 | Services | Kyber, Admin and the tray icon as systemd user services, in the user's graphical session; a separate root service to apply updates |
 | Sound | A « KyberNow » PipeWire output with 2, 6 or 8 channels, chosen for the session, then the original output given back (like the Mac's KyberNow output) |
-| Engine | Kyber 0.29's Linux server (kycontroller, kyavserver with the libavconv engine, kynputserver), with our common patches and Linux-specific ones. No engine of our own |
+| Engine | Kyber 0.30's Linux server (kycontroller, kyavserver with the libavconv engine, kynputserver), with our common patches and Linux-specific ones. No engine of our own |
 
 ## What already exists
 

@@ -1,5 +1,5 @@
 diff --git a/subprojects/libavconv/libavconv/enc.c b/subprojects/libavconv/libavconv/enc.c
-index b6e6183..eed5a8c 100644
+index 55ba9d0ea7..518e04ba62 100644
 --- a/subprojects/libavconv/libavconv/enc.c
 +++ b/subprojects/libavconv/libavconv/enc.c
 @@ -35,6 +35,9 @@
@@ -11,18 +11,18 @@ index b6e6183..eed5a8c 100644
 +#include "../../txproto/src/kn_timing.h"
  
  typedef struct EncoderPriv {
-     AVConvEncoder       e;
-@@ -48,6 +51,9 @@ typedef struct EncoderPriv {
-     int opened;
+     AVConvEncoder               e;
+@@ -51,6 +54,9 @@ typedef struct EncoderPriv {
  
-     AVConvContext  *cc;
+     // hw device set by user before enc_init()
+     AVBufferRef                *hw_device_user;
 +
 +    /* KyberNow (0023): time of each step, logged every 5 s (kn_timing.h) */
-+    struct KnTimingStats *kn_timing;
++    struct KnTimingStats       *kn_timing;
  } EncoderPriv;
  
  // data that is local to the decoder thread and not visible outside of it
-@@ -64,6 +70,7 @@ static void enc_free(AVRefStructOpaque opaque, void *obj)
+@@ -67,6 +73,7 @@ static void enc_free(AVRefStructOpaque opaque, void *obj)
      if (ep->avctx)
          av_freep(&ep->avctx->stats_in);
      avcodec_free_context(&ep->avctx);
@@ -30,7 +30,7 @@ index b6e6183..eed5a8c 100644
  
      if (ep->e.opaque_refstruct)
          av_refstruct_unref(&ep->e.opaque);
-@@ -513,6 +520,10 @@ static int frame_encode_av(EncoderPriv *ep, AVFrame *frame,
+@@ -527,6 +534,10 @@ static int frame_encode_av(EncoderPriv *ep, AVFrame *frame,
      const char *type_desc = av_get_media_type_string(enc->codec_type);
      int ret = 0;
  
@@ -41,7 +41,7 @@ index b6e6183..eed5a8c 100644
      ret = avcodec_send_frame(enc, frame);
      if (ret < 0 && !(ret == AVERROR_EOF && !frame)) {
          av_log(e, AV_LOG_ERROR, "Error submitting %s frame to the encoder\n",
-@@ -554,9 +565,13 @@ static int frame_encode_av(EncoderPriv *ep, AVFrame *frame,
+@@ -568,9 +579,13 @@ static int frame_encode_av(EncoderPriv *ep, AVFrame *frame,
  
          /* KyberNow (0022): HDR10 metadata in NVENC keyframes. */
          if (enc->codec_type == AVMEDIA_TYPE_VIDEO) {
@@ -56,7 +56,7 @@ index b6e6183..eed5a8c 100644
  
          av_log(e, AV_LOG_DEBUG, "encoder -> "
 diff --git a/subprojects/libavconv/libavgrab/dxgi.c b/subprojects/libavconv/libavgrab/dxgi.c
-index aa0d583..3299391 100644
+index aa0d583cf5..3299391aec 100644
 --- a/subprojects/libavconv/libavgrab/dxgi.c
 +++ b/subprojects/libavconv/libavgrab/dxgi.c
 @@ -82,6 +82,9 @@

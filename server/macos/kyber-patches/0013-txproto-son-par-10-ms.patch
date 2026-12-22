@@ -1,8 +1,8 @@
 diff --git a/subprojects/txproto/src/iosys_screencapturekit.m b/subprojects/txproto/src/iosys_screencapturekit.m
-index d01f081..051c361 100644
+index e840ff2..95d466d 100644
 --- a/subprojects/txproto/src/iosys_screencapturekit.m
 +++ b/subprojects/txproto/src/iosys_screencapturekit.m
-@@ -135,8 +135,28 @@
+@@ -139,8 +139,28 @@
      AudioObjectID kn_device;
      AudioDeviceIOProcID kn_proc;
      int kn_channels;
@@ -31,7 +31,7 @@ index d01f081..051c361 100644
  static inline int64_t sck_now() {
      CMTime now = CMClockGetTime(CMClockGetHostTimeClock());
      return (int64_t)(CMTimeGetSeconds(now) * 1e6);
-@@ -879,6 +899,7 @@ static int sck_stopCapture(IOSysEntry *entry)
+@@ -930,6 +950,7 @@ static int sck_stopCapture(IOSysEntry *entry)
          AudioDeviceDestroyIOProcID(capture->kn_device, capture->kn_proc);
          capture->kn_proc = NULL;
          capture->kn_device = kAudioObjectUnknown;
@@ -39,7 +39,7 @@ index d01f081..051c361 100644
          sp_log(entry, SP_LOG_INFO, "KyberNow audio capture stopped\n");
      }
  
-@@ -1135,20 +1156,10 @@ static int sck_startAudioCapture(IOSysEntry *entry)
+@@ -1194,20 +1215,10 @@ static int sck_startAudioCapture(IOSysEntry *entry)
  
  /* KyberNow (0006): one frame per Core Audio cycle of the loopback input,
   * interleaved floats, timed by the cycle's host time (same clock as SCK). */
@@ -61,7 +61,7 @@ index d01f081..051c361 100644
      AVFrame *frame = av_frame_alloc();
      if (!frame)
          return;
-@@ -1160,11 +1171,8 @@ static void kn_push_input(IOSysEntry *entry, const AudioBufferList *in,
+@@ -1219,11 +1230,8 @@ static void kn_push_input(IOSysEntry *entry, const AudioBufferList *in,
          av_frame_free(&frame);
          return;
      }
@@ -75,7 +75,7 @@ index d01f081..051c361 100644
      frame->duration = av_rescale_q(nb_samples, (AVRational){1, 48000}, AV_TIME_BASE_Q);
  
      frame->opaque_ref = av_buffer_allocz(sizeof(FormatExtraData));
-@@ -1187,6 +1195,120 @@ static void kn_push_input(IOSysEntry *entry, const AudioBufferList *in,
+@@ -1246,6 +1254,120 @@ static void kn_push_input(IOSysEntry *entry, const AudioBufferList *in,
      av_frame_free(&frame);
  }
  
@@ -196,7 +196,7 @@ index d01f081..051c361 100644
  /* KyberNow (0006): the channel count the entry announces, as captured now
   * (the KyberNow output may have changed since the entry was made: Admin
   * switches it to 5.1 after Kyber started). */
-@@ -1219,6 +1341,12 @@ static int kn_startAudioCapture(IOSysEntry *entry, AudioObjectID dev, int channe
+@@ -1278,6 +1400,12 @@ static int kn_startAudioCapture(IOSysEntry *entry, AudioObjectID dev, int channe
  
      capture->kn_device = dev;
      capture->kn_channels = channels;
@@ -209,7 +209,7 @@ index d01f081..051c361 100644
      OSStatus st = AudioDeviceCreateIOProcIDWithBlock(&capture->kn_proc, dev, NULL,
          ^(const AudioTimeStamp *now, const AudioBufferList *in, const AudioTimeStamp *in_time,
            AudioBufferList *out, const AudioTimeStamp *out_time) {
-@@ -1228,6 +1356,7 @@ static int kn_startAudioCapture(IOSysEntry *entry, AudioObjectID dev, int channe
+@@ -1287,6 +1415,7 @@ static int kn_startAudioCapture(IOSysEntry *entry, AudioObjectID dev, int channe
      if (st != noErr) {
          sp_log(entry, SP_LOG_ERROR, "KyberNow audio: IOProc creation failed (%d)\n", (int)st);
          capture->kn_proc = NULL;
@@ -217,7 +217,7 @@ index d01f081..051c361 100644
          kn_set_channels(entry, 2); /* ScreenCaptureKit: stereo */
          return sck_startAudioCapture(entry);
      }
-@@ -1236,6 +1365,7 @@ static int kn_startAudioCapture(IOSysEntry *entry, AudioObjectID dev, int channe
+@@ -1295,6 +1424,7 @@ static int kn_startAudioCapture(IOSysEntry *entry, AudioObjectID dev, int channe
          sp_log(entry, SP_LOG_ERROR, "KyberNow audio: start failed (%d)\n", (int)st);
          AudioDeviceDestroyIOProcID(dev, capture->kn_proc);
          capture->kn_proc = NULL;

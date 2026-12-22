@@ -1,7 +1,7 @@
 //! Catalogue des réglages de `kyber_config.toml` exposés dans la console.
 //!
 //! Chaque entrée décrit où vit la clé, son type, sa valeur par défaut côté Kyber
-//! (celle documentée dans le modèle de configuration 0.29) et les textes
+//! (celle documentée dans le modèle de configuration 0.30) et les textes
 //! pédagogiques affichés dans l'interface (résumé, infobulle, conseil).
 //!
 //! Les réglages du pilote d'écran virtuel « Kidd » de Kyber ne sont pas exposés :
@@ -164,7 +164,7 @@ pub fn fields() -> Vec<Field> {
             default: json!("txproto"),
             label: "Moteur de capture",
             help: "Le module de Kyber qui capture l'écran et le son puis pilote l'encodeur.",
-            details: "Kyber est en train de remplacer son moteur de capture. Les deux coexistent dans la version 0.29 : l'historique est le plus sûr, le nouveau reçoit les dernières optimisations.",
+            details: "Kyber est en train de remplacer son moteur de capture. Les deux coexistent dans la version 0.30 : l'historique est le plus sûr, le nouveau reçoit les dernières optimisations.",
             advice: "Gardez le moteur historique, sauf pour tester le nouveau si vous rencontrez un problème de capture.",
             caution: None,
             unit: None,

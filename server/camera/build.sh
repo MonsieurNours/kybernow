@@ -13,6 +13,8 @@
 # de Kyber, trouvées par rpath à côté d'Admin.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../../scripts/kyber-toolchain.sh
+. "$HERE/../../scripts/kyber-toolchain.sh"
 TARGET="${1:?cible manquante (windows, macos, linux)}"
 ROOTFS="$(cd "${2:?rootfs manquant}" && pwd -P)"
 OUTPUT="${3:?sortie manquante}"
@@ -53,7 +55,7 @@ windows)
     # shellcheck disable=SC2046  # options de pkg-config, mot à mot
     x86_64-w64-mingw32-g++ "${CXXFLAGS[@]}" -o "$OUTPUT/kybernow-camera.exe" \
         "$OBJ/camera.o" "$OBJ/out_windows.o" "$OBJ/install.o" \
-        $(PKG_CONFIG_LIBDIR="$PC" pkg-config --static --libs $FFMPEG) \
+        $(kyber_win_ffmpeg_libs "$PC" $FFMPEG) \
         -lole32 -luuid -ladvapi32 -lpthread -mwindows
     rm -rf "$OBJ"
     x86_64-w64-mingw32-strip --strip-debug "$OUTPUT"/kybernow-camera.exe "$OUTPUT"/KyberNowCamera*.dll

@@ -1,5 +1,5 @@
 diff --git a/subprojects/txproto/src/iosys_screencapturekit.m b/subprojects/txproto/src/iosys_screencapturekit.m
-index d10a99c..ab1596e 100644
+index 3205553..129a009 100644
 --- a/subprojects/txproto/src/iosys_screencapturekit.m
 +++ b/subprojects/txproto/src/iosys_screencapturekit.m
 @@ -109,6 +109,10 @@
@@ -24,7 +24,7 @@ index d10a99c..ab1596e 100644
  
      CGDisplayModeRef mode = CGDisplayCopyDisplayMode(entry->api_id);
      if (mode) {
-@@ -1036,6 +1044,11 @@ static int sck_init_io(AVBufferRef *ctx_ref, AVBufferRef *entry_ref,
+@@ -1056,6 +1064,11 @@ static int sck_init_io(AVBufferRef *ctx_ref, AVBufferRef *entry_ref,
  
      capture->quit = ATOMIC_VAR_INIT(0);
  
@@ -36,7 +36,7 @@ index d10a99c..ab1596e 100644
      if (entry->type == SP_IO_TYPE_VIDEO_DISPLAY) {
          capture->hw_device_context =
              av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_VIDEOTOOLBOX);
-@@ -1060,6 +1073,13 @@ static int sck_init_io(AVBufferRef *ctx_ref, AVBufferRef *entry_ref,
+@@ -1080,6 +1093,13 @@ static int sck_init_io(AVBufferRef *ctx_ref, AVBufferRef *entry_ref,
              capture->framerate = av_d2q(CGDisplayModeGetRefreshRate(mode), 10000);
              CGDisplayModeRelease(mode);
          }

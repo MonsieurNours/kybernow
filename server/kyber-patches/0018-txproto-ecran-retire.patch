@@ -1,8 +1,8 @@
 diff --git a/subprojects/txproto/src/iosys_dxgi.c b/subprojects/txproto/src/iosys_dxgi.c
-index 5218813..e5e88cf 100644
+index 8c0b155..5d28c77 100644
 --- a/subprojects/txproto/src/iosys_dxgi.c
 +++ b/subprojects/txproto/src/iosys_dxgi.c
-@@ -1613,6 +1613,14 @@ static void *dxgi_capture_thread(void *s)
+@@ -1676,6 +1676,14 @@ static void *dxgi_capture_thread(void *s)
          if (!priv->output_duplication) {
              err = start_capture(priv, ctx, dxgi_output);
              if (err < 0) {

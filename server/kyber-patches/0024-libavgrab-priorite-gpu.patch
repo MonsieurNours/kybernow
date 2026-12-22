@@ -1,5 +1,5 @@
 diff --git a/subprojects/libavconv/libavgrab/avgrab.c b/subprojects/libavconv/libavgrab/avgrab.c
-index 0b1d6fe..a62f489 100644
+index 0b1d6fec1d..a62f48924c 100644
 --- a/subprojects/libavconv/libavgrab/avgrab.c
 +++ b/subprojects/libavconv/libavgrab/avgrab.c
 @@ -833,6 +833,9 @@ static const AVOption grab_capture_options[] = {
@@ -21,7 +21,7 @@ index 0b1d6fe..a62f489 100644
      if (provider->size_capture) {
          c->priv = av_mallocz(provider->size_capture);
 diff --git a/subprojects/libavconv/libavgrab/avgrab.h b/subprojects/libavconv/libavgrab/avgrab.h
-index b7fe2b9..23a6a4c 100644
+index b7fe2b9268..23a6a4c77e 100644
 --- a/subprojects/libavconv/libavgrab/avgrab.h
 +++ b/subprojects/libavconv/libavgrab/avgrab.h
 @@ -940,6 +940,13 @@ typedef struct AVGrabCaptureParams {
@@ -39,7 +39,7 @@ index b7fe2b9..23a6a4c 100644
  
  /**
 diff --git a/subprojects/libavconv/libavgrab/dxgi.c b/subprojects/libavconv/libavgrab/dxgi.c
-index 3299391..0a483d9 100644
+index 3299391aec..0a483d9f18 100644
 --- a/subprojects/libavconv/libavgrab/dxgi.c
 +++ b/subprojects/libavconv/libavgrab/dxgi.c
 @@ -864,10 +864,11 @@ static int dxgi_capture_thread(GrabCapture *c)

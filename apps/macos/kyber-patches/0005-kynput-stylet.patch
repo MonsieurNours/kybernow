@@ -1,5 +1,5 @@
 diff --git a/kynput-rs/src/lib.rs b/kynput-rs/src/lib.rs
-index 1208a26..22a10ec 100644
+index 1e612c3..f722b26 100644
 --- a/kynput-rs/src/lib.rs
 +++ b/kynput-rs/src/lib.rs
 @@ -62,6 +62,8 @@ pub enum InputType {
@@ -27,7 +27,7 @@ index 1208a26..22a10ec 100644
          }
      }
  }
-@@ -712,6 +716,8 @@ pub enum ControlEvent {
+@@ -683,6 +687,8 @@ pub enum ControlEvent {
      ClientConnected,
      ClientDisconnected,
      FlushKeys,
@@ -36,7 +36,7 @@ index 1208a26..22a10ec 100644
  }
  
  impl ControlEvent {
-@@ -722,6 +728,7 @@ impl ControlEvent {
+@@ -693,6 +699,7 @@ impl ControlEvent {
                  sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_CLIENT_DISCONNECTED
              }
              Self::FlushKeys => sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_FLUSH_KEYS,
@@ -44,7 +44,7 @@ index 1208a26..22a10ec 100644
          }
      }
  
-@@ -734,6 +741,7 @@ impl ControlEvent {
+@@ -705,6 +712,7 @@ impl ControlEvent {
                  Some(Self::ClientDisconnected)
              }
              sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_FLUSH_KEYS => Some(Self::FlushKeys),
@@ -52,7 +52,7 @@ index 1208a26..22a10ec 100644
              _ => None,
          }
      }
-@@ -1153,6 +1161,90 @@ impl Unicode {
+@@ -1124,6 +1132,90 @@ impl Unicode {
      }
  }
  
@@ -143,105 +143,10 @@ index 1208a26..22a10ec 100644
  #[derive(Clone, Debug)]
  pub struct MouseButton {
      pub button: MouseButtonType,
-diff --git a/kynput/src/capi/mod.rs b/kynput/src/capi/mod.rs
-index b2608d2..b74f753 100644
---- a/kynput/src/capi/mod.rs
-+++ b/kynput/src/capi/mod.rs
-@@ -1595,6 +1595,31 @@ pub extern "C" fn kynput_control_event_to_packet(
-     ))
- }
- 
-+// KyberNow: pens (graphics tablet, Apple Pencil, stylus). A client sends them
-+// only once the host sent `PenAvailable`; see `types/pen.rs`.
-+
-+pub type Pen = crate::types::Pen;
-+
-+#[unsafe(no_mangle)]
-+pub extern "C" fn kynput_pen_to_packet(target: InputTarget, pen: Pen) -> Box<InputPacket> {
-+    Box::new(crate::InputPacket::new(target, crate::Payload::Pen(pen)))
-+}
-+
-+/// Copies the pen of a `Pen` packet into `out` (false for another packet).
-+///
-+/// # Safety
-+/// `out` must point to a writable `kynput_Pen`.
-+#[unsafe(no_mangle)]
-+pub unsafe extern "C" fn kynput_pen_from_packet(packet: &InputPacket, out: *mut Pen) -> bool {
-+    match &packet.payload {
-+        crate::Payload::Pen(pen) if !out.is_null() => {
-+            unsafe { *out = *pen };
-+            true
-+        }
-+        _ => false,
-+    }
-+}
-+
- pub type RectSize = crate::video_layout::Size;
- 
- pub type Position = crate::video_layout::Position;
-diff --git a/kynput/src/lib.rs b/kynput/src/lib.rs
-index 2cd2a3e..37bfebd 100644
---- a/kynput/src/lib.rs
-+++ b/kynput/src/lib.rs
-@@ -132,7 +132,7 @@ pub use router::{
- pub use types::{
-     ClipboardEvent, ControlEvent, Cursor, CursorData, CursorFormat, GamepadAxis, GamepadButton,
-     GamepadControl, GamepadEvent, GamepadId, InputDeviceType, InputType, InputTypeMetadata,
--    KeyboardKey, MouseButton, MouseButtonType, MouseMove, MousePosition, MouseWheel, UnicodeInput,
-+    KeyboardKey, MouseButton, MouseButtonType, MouseMove, MousePosition, MouseWheel, Pen, UnicodeInput,
- };
- pub use utils::blocking_queue::BlockingQueue;
- 
-diff --git a/kynput/src/packet.rs b/kynput/src/packet.rs
-index 6bf167f..7ced689 100644
---- a/kynput/src/packet.rs
-+++ b/kynput/src/packet.rs
-@@ -20,7 +20,7 @@
- 
- use crate::types::{
-     ClipboardEvent, ControlEvent, Cursor, GamepadControl, GamepadEvent, InputEvent, InputType,
--    KeyboardKey, MouseButton, MouseMove, MousePosition, MouseWheel, UnicodeInput,
-+    KeyboardKey, MouseButton, MouseMove, MousePosition, MouseWheel, Pen, UnicodeInput,
- };
- use crate::{Error, Result};
- 
-@@ -54,6 +54,8 @@ pub enum Payload {
-     ControlEvent(ControlEvent),
-     Clipboard(ClipboardEvent),
-     Unicode(UnicodeInput),
-+    /// KyberNow: a pen.
-+    Pen(Pen),
- }
- 
- impl Payload {
-@@ -70,6 +72,7 @@ impl Payload {
-             Payload::ControlEvent(_) => InputType::ControlEvent,
-             Payload::Clipboard(_) => InputType::Clipboard,
-             Payload::Unicode(_) => InputType::Unicode,
-+            Payload::Pen(_) => InputType::Pen,
-         }
-     }
- 
-@@ -86,6 +89,7 @@ impl Payload {
-             Payload::ControlEvent(v) => v,
-             Payload::Clipboard(v) => v,
-             Payload::Unicode(v) => v,
-+            Payload::Pen(v) => v,
-         }
-     }
- 
-@@ -111,6 +115,7 @@ impl Payload {
-             InputType::ControlEvent => Payload::ControlEvent(ControlEvent::deserialize(buf)?),
-             InputType::Clipboard => Payload::Clipboard(ClipboardEvent::deserialize(buf)?),
-             InputType::Unicode => Payload::Unicode(UnicodeInput::deserialize(buf)?),
-+            InputType::Pen => Payload::Pen(Pen::deserialize(buf)?),
-         };
- 
-         Ok(payload)
-diff --git a/kynput/src/types/control_event.rs b/kynput/src/types/control_event.rs
-index ebc8fb1..201bc10 100644
---- a/kynput/src/types/control_event.rs
-+++ b/kynput/src/types/control_event.rs
+diff --git a/kynput-types/src/types/control_event.rs b/kynput-types/src/types/control_event.rs
+index 974d280..c1cfd17 100644
+--- a/kynput-types/src/types/control_event.rs
++++ b/kynput-types/src/types/control_event.rs
 @@ -33,6 +33,10 @@ pub enum ControlEvent {
      ClientConnected,
      ClientDisconnected,
@@ -261,7 +166,7 @@ index ebc8fb1..201bc10 100644
              _ => None,
          }
      }
-@@ -70,6 +75,7 @@ mod tests {
+@@ -78,6 +83,7 @@ mod tests {
              ControlEvent::ClientConnected,
              ControlEvent::ClientDisconnected,
              ControlEvent::FlushKeys,
@@ -269,10 +174,10 @@ index ebc8fb1..201bc10 100644
          ];
  
          for e in event_list {
-diff --git a/kynput/src/types/mod.rs b/kynput/src/types/mod.rs
+diff --git a/kynput-types/src/types/mod.rs b/kynput-types/src/types/mod.rs
 index bd19241..0937915 100644
---- a/kynput/src/types/mod.rs
-+++ b/kynput/src/types/mod.rs
+--- a/kynput-types/src/types/mod.rs
++++ b/kynput-types/src/types/mod.rs
 @@ -40,6 +40,7 @@ mod mouse_button;
  mod mouse_move;
  mod mouse_position;
@@ -322,11 +227,11 @@ index bd19241..0937915 100644
      ];
  
      for v in &values {
-diff --git a/kynput/src/types/pen.rs b/kynput/src/types/pen.rs
+diff --git a/kynput-types/src/types/pen.rs b/kynput-types/src/types/pen.rs
 new file mode 100644
 index 0000000..6987e93
 --- /dev/null
-+++ b/kynput/src/types/pen.rs
++++ b/kynput-types/src/types/pen.rs
 @@ -0,0 +1,171 @@
 +// Project Kyber: pen.rs
 +// Copyright © 2022-2026 Kyber SAS
@@ -499,3 +404,98 @@ index 0000000..6987e93
 +        assert!((Pen { pressure: half, ..Pen::new(0, 0, 0) }.pressure_fraction() - 0.5).abs() < 1e-4);
 +    }
 +}
+diff --git a/kynput/src/capi/mod.rs b/kynput/src/capi/mod.rs
+index 5770aee..74bc91b 100644
+--- a/kynput/src/capi/mod.rs
++++ b/kynput/src/capi/mod.rs
+@@ -1642,6 +1642,31 @@ pub extern "C" fn kynput_control_event_to_packet(
+     ))
+ }
+ 
++// KyberNow: pens (graphics tablet, Apple Pencil, stylus). A client sends them
++// only once the host sent `PenAvailable`; see `types/pen.rs`.
++
++pub type Pen = crate::types::Pen;
++
++#[unsafe(no_mangle)]
++pub extern "C" fn kynput_pen_to_packet(target: InputTarget, pen: Pen) -> Box<InputPacket> {
++    Box::new(crate::InputPacket::new(target, crate::Payload::Pen(pen)))
++}
++
++/// Copies the pen of a `Pen` packet into `out` (false for another packet).
++///
++/// # Safety
++/// `out` must point to a writable `kynput_Pen`.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn kynput_pen_from_packet(packet: &InputPacket, out: *mut Pen) -> bool {
++    match &packet.payload {
++        crate::Payload::Pen(pen) if !out.is_null() => {
++            unsafe { *out = *pen };
++            true
++        }
++        _ => false,
++    }
++}
++
+ pub type RectSize = crate::video_layout::Size;
+ 
+ pub type Position = crate::video_layout::Position;
+diff --git a/kynput/src/lib.rs b/kynput/src/lib.rs
+index 55f7b72..3894fd7 100644
+--- a/kynput/src/lib.rs
++++ b/kynput/src/lib.rs
+@@ -132,7 +132,7 @@ pub use router::{
+ pub use types::{
+     ClipboardEvent, ControlEvent, Cursor, CursorData, CursorFormat, GamepadAxis, GamepadButton,
+     GamepadControl, GamepadEvent, GamepadId, InputDeviceType, InputType, InputTypeMetadata,
+-    KeyboardKey, MouseButton, MouseButtonType, MouseMove, MousePosition, MouseWheel, UnicodeInput,
++    KeyboardKey, MouseButton, MouseButtonType, MouseMove, MousePosition, MouseWheel, Pen, UnicodeInput,
+ };
+ pub use utils::blocking_queue::BlockingQueue;
+ 
+diff --git a/kynput/src/packet.rs b/kynput/src/packet.rs
+index 6bf167f..7ced689 100644
+--- a/kynput/src/packet.rs
++++ b/kynput/src/packet.rs
+@@ -20,7 +20,7 @@
+ 
+ use crate::types::{
+     ClipboardEvent, ControlEvent, Cursor, GamepadControl, GamepadEvent, InputEvent, InputType,
+-    KeyboardKey, MouseButton, MouseMove, MousePosition, MouseWheel, UnicodeInput,
++    KeyboardKey, MouseButton, MouseMove, MousePosition, MouseWheel, Pen, UnicodeInput,
+ };
+ use crate::{Error, Result};
+ 
+@@ -54,6 +54,8 @@ pub enum Payload {
+     ControlEvent(ControlEvent),
+     Clipboard(ClipboardEvent),
+     Unicode(UnicodeInput),
++    /// KyberNow: a pen.
++    Pen(Pen),
+ }
+ 
+ impl Payload {
+@@ -70,6 +72,7 @@ impl Payload {
+             Payload::ControlEvent(_) => InputType::ControlEvent,
+             Payload::Clipboard(_) => InputType::Clipboard,
+             Payload::Unicode(_) => InputType::Unicode,
++            Payload::Pen(_) => InputType::Pen,
+         }
+     }
+ 
+@@ -86,6 +89,7 @@ impl Payload {
+             Payload::ControlEvent(v) => v,
+             Payload::Clipboard(v) => v,
+             Payload::Unicode(v) => v,
++            Payload::Pen(v) => v,
+         }
+     }
+ 
+@@ -111,6 +115,7 @@ impl Payload {
+             InputType::ControlEvent => Payload::ControlEvent(ControlEvent::deserialize(buf)?),
+             InputType::Clipboard => Payload::Clipboard(ClipboardEvent::deserialize(buf)?),
+             InputType::Unicode => Payload::Unicode(UnicodeInput::deserialize(buf)?),
++            InputType::Pen => Payload::Pen(Pen::deserialize(buf)?),
+         };
+ 
+         Ok(payload)

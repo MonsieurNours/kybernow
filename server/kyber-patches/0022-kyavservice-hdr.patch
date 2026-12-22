@@ -20,7 +20,7 @@ index b5b28f5..66942a6 100644
      KymuxStartAudio {
          uri: String,
 diff --git a/kyavservice/src/avconv/mod.rs b/kyavservice/src/avconv/mod.rs
-index f7700b4..2f3ae19 100644
+index 7015ae3..e5efe3a 100644
 --- a/kyavservice/src/avconv/mod.rs
 +++ b/kyavservice/src/avconv/mod.rs
 @@ -235,6 +235,7 @@ fn video_config(
@@ -31,7 +31,7 @@ index f7700b4..2f3ae19 100644
          #[cfg(feature = "watermark")]
          watermark: None,
          #[cfg(target_os = "linux")]
-@@ -385,9 +386,24 @@ async fn handle_command(
+@@ -381,9 +382,24 @@ async fn handle_command(
              metrics_uri,
              scale,
              max_fps,
@@ -57,7 +57,7 @@ index f7700b4..2f3ae19 100644
              );
  
              // KyberNow (0020): this engine scales a share guest's own image
-@@ -397,7 +413,6 @@ async fn handle_command(
+@@ -393,7 +409,6 @@ async fn handle_command(
              kybernow::check(scale, max_fps, scaling, false)
                  .map_err(|reason| Error::ConfigInvalid { reason })?;
  
@@ -65,7 +65,7 @@ index f7700b4..2f3ae19 100644
              let mut video_config = video_config(
                  config,
                  display_id,
-@@ -411,6 +426,7 @@ async fn handle_command(
+@@ -407,6 +422,7 @@ async fn handle_command(
              {
                  video_config.watermark = config.watermark.clone();
              }
@@ -74,7 +74,7 @@ index f7700b4..2f3ae19 100644
              let ret =
                  kymux::start_video(video_config, &uri, metrics_uri.as_deref(), sender.clone());
 diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
-index 6f7ac5f..cefe178 100644
+index 8fa3b09..7199c06 100644
 --- a/kyavservice/src/avconv/video.rs
 +++ b/kyavservice/src/avconv/video.rs
 @@ -41,6 +41,7 @@ use crate::config;
@@ -95,7 +95,7 @@ index 6f7ac5f..cefe178 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<config::WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -262,6 +266,10 @@ fn create_grab_source(
+@@ -275,6 +279,10 @@ fn create_grab_source(
  
      let mut capture = GrabCaptureBuilder::with_streams(src, &stream_indices)?;
      clock::configure_capture_clock(&mut capture, &video_config.clock_type);
@@ -106,7 +106,7 @@ index 6f7ac5f..cefe178 100644
  
      let video_hook = video_hook_closure(metrics.cloned());
      // Encoded Linux sources feed the muxer directly, with no capture-side hook.
-@@ -409,9 +417,13 @@ fn add_output_scale(config: &VideoConfig, filter: String) -> String {
+@@ -422,9 +430,13 @@ fn add_output_scale(config: &VideoConfig, filter: String) -> String {
  /// NVENC and AMF take the D3D11 capture as is. KyberNow (0020): a guest's own
  /// image is scaled down on the graphics card first.
  fn d3d11_filter(config: &VideoConfig) -> String {
@@ -123,21 +123,21 @@ index 6f7ac5f..cefe178 100644
  }
  
  fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
-@@ -460,9 +472,11 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
+@@ -473,9 +485,11 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
                  }
                  (Some(map), true) => format!("{map},hwmap=derive_device=qsv,format=qsv"),
                  // KyberNow (0020): scale_qsv also scales a guest's own image down.
 +                // KyberNow (0022): an HDR10 image stays P010.
                  (None, false) => format!(
--                    "hwmap,format=qsv,scale_qsv={}format=nv12",
+-                    "hwmap=derive_device=qsv,format=qsv,scale_qsv={}format=nv12",
 -                    kybernow::qsv_size(config.scale)
-+                    "hwmap,format=qsv,scale_qsv={}format={}",
++                    "hwmap=derive_device=qsv,format=qsv,scale_qsv={}format={}",
 +                    kybernow::qsv_size(config.scale),
 +                    hdr::qsv_format(config.hdr)
                  ),
-                 (None, true) => "hwmap,format=qsv".to_string(),
+                 (None, true) => "hwmap=derive_device=qsv,format=qsv".to_string(),
              };
-@@ -612,6 +626,10 @@ fn configure_nvenc(config: &VideoConfig) -> Vec<(&'static str, String)> {
+@@ -625,6 +639,10 @@ fn configure_nvenc(config: &VideoConfig) -> Vec<(&'static str, String)> {
              }
          }
      }
@@ -148,7 +148,7 @@ index 6f7ac5f..cefe178 100644
  
      options
  }
-@@ -636,6 +654,10 @@ fn configure_amf(config: &VideoConfig) -> Vec<(&'static str, String)> {
+@@ -649,6 +667,10 @@ fn configure_amf(config: &VideoConfig) -> Vec<(&'static str, String)> {
              options.push(("usage", "lowlatency".to_string()));
          }
      }
@@ -159,7 +159,7 @@ index 6f7ac5f..cefe178 100644
  
      options
  }
-@@ -665,6 +687,10 @@ fn configure_qsv(config: &VideoConfig) -> Vec<(&'static str, String)> {
+@@ -678,6 +700,10 @@ fn configure_qsv(config: &VideoConfig) -> Vec<(&'static str, String)> {
          }
          VideoCodec::AV1 => {}
      }
@@ -170,7 +170,7 @@ index 6f7ac5f..cefe178 100644
  
      options
  }
-@@ -895,6 +921,7 @@ mod tests {
+@@ -930,6 +956,7 @@ mod tests {
              clock_type: config::ClockType::ZeroedOrigin,
              cursor_move_rate: config::DEFAULT_CURSOR_MOVE_RATE,
              scale: None,
@@ -379,17 +379,17 @@ index 0000000..d9a2a5d
 +    }
 +}
 diff --git a/kyavservice/src/lib.rs b/kyavservice/src/lib.rs
-index 319f0ec..7d3ec51 100644
+index b21bdcd..d59e61c 100644
 --- a/kyavservice/src/lib.rs
 +++ b/kyavservice/src/lib.rs
-@@ -20,6 +20,7 @@
- 
+@@ -26,6 +26,7 @@
  mod avconv;
  mod config;
+ mod error;
 +mod hdr;
  mod kybernow;
+ #[cfg(feature = "txproto")]
  mod txproto;
- 
 diff --git a/kyavservice/src/txproto/rtp.rs b/kyavservice/src/txproto/rtp.rs
 index 300fbde..45b0d23 100644
 --- a/kyavservice/src/txproto/rtp.rs
@@ -465,7 +465,7 @@ index 3dc2884..f2d33e7 100644
                  watermark: config.watermark.clone(),
                  #[cfg(target_os = "linux")]
 diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
-index c13e300..5356592 100644
+index 0e135ad..d92907c 100644
 --- a/kyavservice/src/txproto/video.rs
 +++ b/kyavservice/src/txproto/video.rs
 @@ -28,6 +28,7 @@ use txproto_rs::{Dictionary, DictionaryEntry, DictionaryValue, Txproto};
@@ -486,7 +486,7 @@ index c13e300..5356592 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<config::WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -191,6 +195,10 @@ fn create_nvenc(
+@@ -196,6 +200,10 @@ fn create_nvenc(
              }
          }
      }
@@ -497,7 +497,7 @@ index c13e300..5356592 100644
  
      if let Some(encoder_config) = &config.encoder_config {
          options.extend(encoder_config_to_dict(encoder_config));
-@@ -208,7 +216,7 @@ fn create_nvenc(
+@@ -213,7 +221,7 @@ fn create_nvenc(
          VideoCodec::AV1 => "av1_nvenc",
      };
  
@@ -506,7 +506,7 @@ index c13e300..5356592 100644
      let config = txproto_rs::EncoderConfig {
          enc_name,
          options: Some(options),
-@@ -218,7 +226,7 @@ fn create_nvenc(
+@@ -223,7 +231,7 @@ fn create_nvenc(
  
      info!("Create encoder {enc_name}");
      let encoder = ctx.create_encoder(config)?;
@@ -515,7 +515,7 @@ index c13e300..5356592 100644
  
      Ok(encoder)
  }
-@@ -228,6 +236,7 @@ fn create_nvenc(
+@@ -233,6 +241,7 @@ fn create_nvenc(
  fn link_d3d11(
      ctx: &Txproto,
      scale: Option<VideoScale>,
@@ -523,7 +523,7 @@ index c13e300..5356592 100644
      video_source: &txproto_rs::Handle,
      encoder: &txproto_rs::Handle,
  ) -> Result<()> {
-@@ -239,7 +248,12 @@ fn link_d3d11(
+@@ -244,7 +253,12 @@ fn link_d3d11(
      // No device for txproto to attach: it would open a new D3D11 device,
      // while scale_d3d11 works on the device of its input frames (the
      // capture's), the one NVENC and AMF encode on.
@@ -537,7 +537,7 @@ index c13e300..5356592 100644
      info!("Scale the image down: {graph}");
      let options = Dictionary::from_entries(&[("dump_graph", false).into()])?;
      let filter = ctx.create_filtergraph(&graph, txproto_rs::HWDeviceType::NONE, Some(options))?;
-@@ -322,21 +336,27 @@ fn create_vaapi(
+@@ -327,21 +341,27 @@ fn create_vaapi(
  
  /// KyberNow (0020): with `scale` (a guest's own image), scale_qsv also
  /// scales the image down.
@@ -570,7 +570,7 @@ index c13e300..5356592 100644
          txproto_rs::HWDeviceType::QSV,
          Some(options),
      )?;
-@@ -383,6 +403,10 @@ fn create_qsv(
+@@ -388,6 +408,10 @@ fn create_qsv(
          }
          VideoCodec::AV1 => {}
      }
@@ -581,7 +581,7 @@ index c13e300..5356592 100644
  
      if let Some(encoder_config) = &config.encoder_config {
          options.extend(encoder_config_to_dict(encoder_config));
-@@ -394,7 +418,7 @@ fn create_qsv(
+@@ -399,7 +423,7 @@ fn create_qsv(
      // Encoder
      let (enc_name, filter) = match config.codec {
          VideoCodec::H264 => {
@@ -590,7 +590,7 @@ index c13e300..5356592 100644
  
              ("h264_qsv", Some(filter))
          }
-@@ -402,13 +426,13 @@ fn create_qsv(
+@@ -407,13 +431,13 @@ fn create_qsv(
              let filter = if config.yuv444 {
                  None
              } else {
@@ -606,7 +606,7 @@ index c13e300..5356592 100644
  
              ("av1_qsv", Some(filter))
          }
-@@ -461,6 +485,10 @@ fn create_amf(
+@@ -466,6 +490,10 @@ fn create_amf(
              options.push(("usage", "lowlatency").into());
          }
      };
@@ -617,7 +617,7 @@ index c13e300..5356592 100644
  
      if let Some(encoder_config) = &config.encoder_config {
          options.extend(encoder_config_to_dict(encoder_config));
-@@ -478,7 +506,7 @@ fn create_amf(
+@@ -483,7 +511,7 @@ fn create_amf(
  
      let init_opts = Dictionary::from_entries(&[("fifo_size", 1).into()])?;
  
@@ -626,7 +626,7 @@ index c13e300..5356592 100644
      let config = txproto_rs::EncoderConfig {
          enc_name,
          options: Some(options),
-@@ -489,7 +517,7 @@ fn create_amf(
+@@ -494,7 +522,7 @@ fn create_amf(
      info!("Creating encoder {enc_name}");
      let encoder = ctx.create_encoder(config)?;
  
@@ -635,7 +635,7 @@ index c13e300..5356592 100644
  
      Ok(encoder)
  }
-@@ -669,6 +697,10 @@ pub(crate) fn configure(
+@@ -675,6 +703,10 @@ pub(crate) fn configure(
          if let Some(max_fps) = video_config.max_fps {
              options.push(("max_framerate", i64::from(max_fps)).into());
          }
@@ -646,7 +646,7 @@ index c13e300..5356592 100644
          Some(Dictionary::from_entries(&options)?)
      };
  
-@@ -748,14 +780,27 @@ mod tests {
+@@ -754,14 +786,27 @@ mod tests {
          height: 720,
      };
  

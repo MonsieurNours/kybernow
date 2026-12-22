@@ -36,10 +36,10 @@ index 3c86ed3..27ead49 100644
      fn encoder_options() {
          let options = options(
 diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
-index 805d402..0863e5a 100644
+index 6181265..7a90a39 100644
 --- a/kyavservice/src/txproto/video.rs
 +++ b/kyavservice/src/txproto/video.rs
-@@ -823,6 +823,16 @@ pub(crate) fn configure(
+@@ -829,6 +829,16 @@ pub(crate) fn configure(
          if video_config.hdr != HdrMode::Off {
              options.push(("hdr", video_config.hdr.capture_option()).into());
          }

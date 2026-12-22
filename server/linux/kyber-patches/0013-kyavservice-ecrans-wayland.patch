@@ -1,5 +1,5 @@
 diff --git a/kyavservice/src/avconv/mod.rs b/kyavservice/src/avconv/mod.rs
-index b7bfdac..59bdb0b 100644
+index faf68fb..06b2c7e 100644
 --- a/kyavservice/src/avconv/mod.rs
 +++ b/kyavservice/src/avconv/mod.rs
 @@ -190,9 +190,16 @@ fn video_config(
@@ -32,7 +32,7 @@ index b7bfdac..59bdb0b 100644
      };
  
      Ok(VideoConfig {
-@@ -240,9 +247,15 @@ fn video_config(
+@@ -241,9 +248,15 @@ fn video_config(
          #[cfg(feature = "watermark")]
          watermark: None,
          #[cfg(target_os = "linux")]
@@ -49,7 +49,7 @@ index b7bfdac..59bdb0b 100644
      })
  }
  
-@@ -574,6 +587,34 @@ mode = "{mode}"
+@@ -575,6 +588,34 @@ mode = "{mode}"
          crate::config::from_table(&table).unwrap()
      }
  
@@ -85,10 +85,10 @@ index b7bfdac..59bdb0b 100644
      fn sdp_probe_follows_gstreamer_raw_source() {
          let config = gstreamer_config("raw", "");
 diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
-index 53d15d3..287da45 100644
+index cb6b405..9883146 100644
 --- a/kyavservice/src/avconv/video.rs
 +++ b/kyavservice/src/avconv/video.rs
-@@ -76,6 +76,10 @@ pub(crate) struct VideoConfig {
+@@ -79,6 +79,10 @@ pub(crate) struct VideoConfig {
      pub(crate) grab_backend: config::GrabBackend,
      #[cfg(target_os = "linux")]
      pub(crate) gstreamer_pipeline: Option<String>,
@@ -99,7 +99,7 @@ index 53d15d3..287da45 100644
  }
  
  impl VideoConfig {
-@@ -226,13 +230,35 @@ fn create_grab_source(
+@@ -242,13 +246,35 @@ fn create_grab_source(
  
      let sources = grab_ctx.sources(payloads, src_types)?;
  
@@ -142,7 +142,7 @@ index 53d15d3..287da45 100644
          .or_else(|| {
              warn!(
                  "Display {} not found on the capture adapter, using another one",
-@@ -280,6 +306,17 @@ fn create_grab_source(
+@@ -296,6 +322,17 @@ fn create_grab_source(
          &video_config.gpu_priority.capture_option().to_string(),
      )?;
  
@@ -160,7 +160,7 @@ index 53d15d3..287da45 100644
      let video_hook = video_hook_closure(metrics.cloned());
      // Encoded Linux sources feed the muxer directly, with no capture-side hook.
      #[cfg(target_os = "linux")]
-@@ -508,11 +545,10 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
+@@ -522,11 +559,10 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
                  "hwdownload,format=bgra,{}format={pix_fmt}",
                  kybernow::software_scale(config.scale)
              );
@@ -175,7 +175,7 @@ index 53d15d3..287da45 100644
                  format!("hwdownload,format=bgr0|bgra,format={pix_fmt}")
              } else {
                  format!("format={pix_fmt}")
-@@ -983,6 +1019,8 @@ mod tests {
+@@ -1021,6 +1057,8 @@ mod tests {
              grab_backend: config::GrabBackend::Gstreamer,
              #[cfg(target_os = "linux")]
              gstreamer_pipeline: None,
@@ -185,10 +185,10 @@ index 53d15d3..287da45 100644
      }
  
 diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
-index dd93131..37278a1 100644
+index bde27ef..abe084c 100644
 --- a/kyavservice/src/config.rs
 +++ b/kyavservice/src/config.rs
-@@ -182,6 +182,14 @@ impl GstreamerVideoSource {
+@@ -216,6 +216,14 @@ impl GstreamerVideoSource {
          )
      }
  
@@ -200,9 +200,9 @@ index dd93131..37278a1 100644
 +        self.source.trim().strip_prefix("wayland:").map(str::trim).filter(|s| !s.is_empty())
 +    }
 +
+     #[cfg(feature = "libavconv")]
      pub(crate) fn pipeline(&self) -> Result<String> {
          let pipeline = match self.mode {
-             VideoSourceMode::Raw => format!(
 diff --git a/subprojects/libavconv/libavgrab/wayland_wlr_screencopy.c b/subprojects/libavconv/libavgrab/wayland_wlr_screencopy.c
 index 02238bf381..a5495f3196 100644
 --- a/subprojects/libavconv/libavgrab/wayland_wlr_screencopy.c

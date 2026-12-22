@@ -17,7 +17,7 @@
 # Prérequis (docs/build-notes.md) : third_party/ en place, les correctifs
 # client appliqués par ce script ; pour x64, third_party/rootfs-win64 (FFmpeg,
 # libopus) produit par server/kyber-patches/build.sh et la SDL2.dll de Kyber
-# 0.29 (third_party/payload) ; pour ARM64, third_party/rootfs-winarm64 (FFmpeg,
+# 0.30 (third_party/payload) ; pour ARM64, third_party/rootfs-winarm64 (FFmpeg,
 # libopus, SDL2) produit par scripts/build-arm64-deps.sh (llvm-mingw). VLC
 # n'est pas lié : l'app décode elle-même, ses fonctions sont remplacées par des
 # fonctions vides (comme sur l'Apple TV).
@@ -61,7 +61,7 @@ case "$ARCH" in
         ROOTFS="$THIRD_PARTY/rootfs-win64"
         # pkg-config : rien d'autre à lire dans le rootfs du serveur.
         ROOTFS_PC=""
-        SDL2_DLL="$THIRD_PARTY/payload/kyber-0.29.0/SDL2.dll"
+        SDL2_DLL="$THIRD_PARTY/payload/kyber-0.30.0/SDL2.dll"
         # Lien vers SDL2 : l'éditeur de liens de MinGW lie la DLL elle-même.
         SDL2_LINK="$SDL2_DLL"
         CC="$TRIPLE-gcc"; AR="$TRIPLE-ar"; OBJDUMP="$TRIPLE-objdump"; STRIP="$TRIPLE-strip"

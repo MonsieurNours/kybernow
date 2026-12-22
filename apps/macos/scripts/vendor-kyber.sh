@@ -1,5 +1,5 @@
 #!/bin/bash
-# Récupère le SDK client de Kyber 0.29 compilé pour macOS (voir docs/build-notes.md) :
+# Récupère le SDK client de Kyber 0.30 compilé pour macOS (voir docs/build-notes.md) :
 # en-têtes C, bibliothèques (libkyclient, libkynput, VLC…) et plugins VLC.
 #
 # Source : third_party/kyber-desktop (build-macos.sh -p, qui corrige déjà les

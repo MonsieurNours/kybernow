@@ -1,5 +1,5 @@
 diff --git a/subprojects/libavconv/libavconv/enc.c b/subprojects/libavconv/libavconv/enc.c
-index 957bd19..b6e6183 100644
+index cd4d399cc1..55ba9d0ea7 100644
 --- a/subprojects/libavconv/libavconv/enc.c
 +++ b/subprojects/libavconv/libavconv/enc.c
 @@ -31,6 +31,10 @@
@@ -12,8 +12,8 @@ index 957bd19..b6e6183 100644
 +#include "../../txproto/src/kn_hdr_meta.h"
  
  typedef struct EncoderPriv {
-     AVConvEncoder       e;
-@@ -548,6 +552,13 @@ static int frame_encode_av(EncoderPriv *ep, AVFrame *frame,
+     AVConvEncoder               e;
+@@ -562,6 +566,13 @@ static int frame_encode_av(EncoderPriv *ep, AVFrame *frame,
  
          pkt->flags |= AV_PKT_FLAG_TRUSTED;
  
@@ -28,7 +28,7 @@ index 957bd19..b6e6183 100644
                 "pkt_pts:%s pkt_pts_time:%s pkt_dts:%s pkt_dts_time:%s "
                 "duration:%s duration_time:%s\n",
 diff --git a/subprojects/libavconv/libavgrab/avgrab.c b/subprojects/libavconv/libavgrab/avgrab.c
-index 546e185..0b1d6fe 100644
+index 546e1851f0..0b1d6fec1d 100644
 --- a/subprojects/libavconv/libavgrab/avgrab.c
 +++ b/subprojects/libavconv/libavgrab/avgrab.c
 @@ -830,6 +830,9 @@ static const AVOption grab_capture_options[] = {
@@ -42,7 +42,7 @@ index 546e185..0b1d6fe 100644
  };
  #undef OFFSET
 diff --git a/subprojects/libavconv/libavgrab/avgrab.h b/subprojects/libavconv/libavgrab/avgrab.h
-index 90545f1..b7fe2b9 100644
+index 90545f1a5b..b7fe2b9268 100644
 --- a/subprojects/libavconv/libavgrab/avgrab.h
 +++ b/subprojects/libavconv/libavgrab/avgrab.h
 @@ -932,6 +932,14 @@ typedef struct AVGrabCaptureParams {
@@ -61,7 +61,7 @@ index 90545f1..b7fe2b9 100644
  
  /**
 diff --git a/subprojects/libavconv/libavgrab/dxgi.c b/subprojects/libavconv/libavgrab/dxgi.c
-index e7ac76c..aa0d583 100644
+index e7ac76c417..aa0d583cf5 100644
 --- a/subprojects/libavconv/libavgrab/dxgi.c
 +++ b/subprojects/libavconv/libavgrab/dxgi.c
 @@ -79,6 +79,9 @@

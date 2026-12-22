@@ -1,18 +1,20 @@
 diff --git a/subprojects/ffmpeg.wrap b/subprojects/ffmpeg.wrap
+index ff11a92..367f16f 100644
 --- a/subprojects/ffmpeg.wrap
 +++ b/subprojects/ffmpeg.wrap
-@@ -45,7 +45,8 @@ diff_files =
-   ffmpeg/patches/0018-avcodec-videotoolboxenc-set-expected-framerate.patch,
-   ffmpeg/patches/0019-avcodec-videotoolboxenc-make-VT-blocking.patch,
-   ffmpeg/patches/0020-avutil-hwcontext-fix-bogus-unmap-detection-in-av_hw.patch,
+@@ -54,7 +54,8 @@ diff_files =
+   ffmpeg/patches/0030-avutil-hwcontext_vulkan-export-packed-formats-to-CUDA.patch,
+   ffmpeg/patches/0031-meson-check-mfxConfigInterface-with-has_type.patch,
+   ffmpeg/patches/0032-meson-build-h265_profile_level-for-DXVA-HEVC-hwaccels.patch,
 -  ffmpeg/patches/0021-avcodec-pyrowave-d3d11-encoder.patch
 +  ffmpeg/patches/0021-avcodec-pyrowave-d3d11-encoder.patch,
 +  ffmpeg/patches/0023-avcodec-debit-en-direct.patch
  
  [provide]
- dependency_names = ffmpeg, libavcodec, libavformat, libavutil, libswresample, libswscale, libavfilter, libavdevice
+ dependency_names = libavcodec, libavformat, libavutil, libswresample, libswscale, libavfilter, libavdevice
 diff --git a/subprojects/packagefiles/ffmpeg/patches/0023-avcodec-debit-en-direct.patch b/subprojects/packagefiles/ffmpeg/patches/0023-avcodec-debit-en-direct.patch
 new file mode 100644
+index 0000000..689b42c
 --- /dev/null
 +++ b/subprojects/packagefiles/ffmpeg/patches/0023-avcodec-debit-en-direct.patch
 @@ -0,0 +1,272 @@

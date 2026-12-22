@@ -1,85 +1,8 @@
-diff --git a/kyavservice/src/lib.rs b/kyavservice/src/lib.rs
---- a/kyavservice/src/lib.rs
-+++ b/kyavservice/src/lib.rs
-@@ -23,6 +23,7 @@
- mod hdr;
- mod kybernow;
- mod pyrowave;
-+mod rate_control;
- mod txproto;
- 
- use kyavservice_types::IpcApi;
-diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
---- a/kyavservice/src/txproto/video.rs
-+++ b/kyavservice/src/txproto/video.rs
-@@ -30,6 +30,7 @@
- use crate::config::VideoEncoder;
- use crate::hdr::{self, HdrMode};
- use crate::kybernow;
-+use crate::rate_control::{self, Encoder as RateControl};
- use crate::txproto::{Event, Result};
- 
- pub(crate) struct VideoConfig {
-@@ -93,6 +94,15 @@
-     }
- }
- 
-+/// KyberNow (0030): the rate control options of the encoder
-+/// (rate_control.rs), before a custom encoder configuration, which wins.
-+fn rate_control_options(encoder: RateControl, codec: &VideoCodec) -> Vec<DictionaryEntry> {
-+    rate_control::options(encoder, codec)
-+        .into_iter()
-+        .map(|(key, value)| (key, value.as_str()).into())
-+        .collect()
-+}
-+
- fn encoder_config_to_dict(encoder_config: &config::EncoderConfig) -> Vec<DictionaryEntry> {
-     warn!("Using custom video encoder configuration");
- 
-@@ -202,6 +212,7 @@
-     if let Some(profile) = hdr::hevc_profile(config.hdr, &config.codec) {
-         options.push(("profile", profile).into());
-     }
-+    options.extend(rate_control_options(RateControl::Nvenc, &config.codec));
- 
-     if let Some(encoder_config) = &config.encoder_config {
-         options.extend(encoder_config_to_dict(encoder_config));
-@@ -327,6 +338,7 @@
-         }
-         VideoCodec::HEVC | VideoCodec::AV1 | VideoCodec::PyroWave => {}
-     };
-+    options.extend(rate_control_options(RateControl::Vaapi, &config.codec));
- 
-     if let Some(encoder_config) = &config.encoder_config {
-         options.extend(encoder_config_to_dict(encoder_config));
-@@ -449,6 +461,7 @@
-     if let Some(profile) = hdr::hevc_profile(config.hdr, &config.codec) {
-         options.push(("profile", profile).into());
-     }
-+    options.extend(rate_control_options(RateControl::Qsv, &config.codec));
- 
-     if let Some(encoder_config) = &config.encoder_config {
-         options.extend(encoder_config_to_dict(encoder_config));
-@@ -531,6 +544,7 @@
-     if let Some(profile) = hdr::hevc_profile(config.hdr, &config.codec) {
-         options.push(("profile", profile).into());
-     }
-+    options.extend(rate_control_options(RateControl::Amf, &config.codec));
- 
-     if let Some(encoder_config) = &config.encoder_config {
-         options.extend(encoder_config_to_dict(encoder_config));
-@@ -599,6 +613,7 @@
-     if config.yuv444 {
-         options.push(("profile", "high444").into());
-     }
-+    options.extend(rate_control_options(RateControl::X264, &config.codec));
- 
-     if let Some(encoder_config) = &config.encoder_config {
-         options.extend(encoder_config_to_dict(encoder_config));
 diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
+index 2a70e9a..cb6b405 100644
 --- a/kyavservice/src/avconv/video.rs
 +++ b/kyavservice/src/avconv/video.rs
-@@ -657,6 +657,11 @@
+@@ -675,6 +675,11 @@ fn configure_nvenc(config: &VideoConfig) -> Vec<(&'static str, String)> {
          options.push(("profile", profile.to_string()));
      }
  
@@ -91,7 +14,7 @@ diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
      options
  }
  
-@@ -685,6 +690,11 @@
+@@ -703,6 +708,11 @@ fn configure_amf(config: &VideoConfig) -> Vec<(&'static str, String)> {
          options.push(("profile", profile.to_string()));
      }
  
@@ -103,7 +26,7 @@ diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
      options
  }
  
-@@ -693,6 +703,11 @@
+@@ -711,6 +721,11 @@ fn configure_vaapi(config: &VideoConfig) -> Vec<(&'static str, String)> {
      if let VideoCodec::H264 = config.codec {
          options.push(("profile", "high".to_string()));
      }
@@ -115,7 +38,7 @@ diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
      options
  }
  
-@@ -718,6 +733,11 @@
+@@ -736,6 +751,11 @@ fn configure_qsv(config: &VideoConfig) -> Vec<(&'static str, String)> {
          options.push(("profile", profile.to_string()));
      }
  
@@ -127,7 +50,7 @@ diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
      options
  }
  
-@@ -729,6 +749,11 @@
+@@ -748,6 +768,11 @@ fn configure_x264(config: &VideoConfig) -> Vec<(&'static str, String)> {
      if config.yuv444 {
          options.push(("profile", "high444".to_string()));
      }
@@ -139,8 +62,21 @@ diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
      options
  }
  
+diff --git a/kyavservice/src/lib.rs b/kyavservice/src/lib.rs
+index 1a4500c..bf97188 100644
+--- a/kyavservice/src/lib.rs
++++ b/kyavservice/src/lib.rs
+@@ -29,6 +29,7 @@ mod error;
+ mod hdr;
+ mod kybernow;
+ mod pyrowave;
++mod rate_control;
+ #[cfg(feature = "txproto")]
+ mod txproto;
+ 
 diff --git a/kyavservice/src/rate_control.rs b/kyavservice/src/rate_control.rs
 new file mode 100644
+index 0000000..00f5613
 --- /dev/null
 +++ b/kyavservice/src/rate_control.rs
 @@ -0,0 +1,126 @@
@@ -270,3 +206,71 @@ new file mode 100644
 +        assert_eq!(get(&vt, "maxrate"), None);
 +    }
 +}
+diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
+index 0ab2b14..0d65712 100644
+--- a/kyavservice/src/txproto/video.rs
++++ b/kyavservice/src/txproto/video.rs
+@@ -30,6 +30,7 @@ use crate::config;
+ use crate::config::VideoEncoder;
+ use crate::hdr::{self, HdrMode};
+ use crate::kybernow;
++use crate::rate_control::{self, Encoder as RateControl};
+ use crate::txproto::{Event, Result};
+ 
+ pub(crate) struct VideoConfig {
+@@ -96,6 +97,15 @@ fn print_options(encoder: &str, options: &[DictionaryEntry]) {
+     }
+ }
+ 
++/// KyberNow (0030): the rate control options of the encoder
++/// (rate_control.rs), before a custom encoder configuration, which wins.
++fn rate_control_options(encoder: RateControl, codec: &VideoCodec) -> Vec<DictionaryEntry> {
++    rate_control::options(encoder, codec)
++        .into_iter()
++        .map(|(key, value)| (key, value.as_str()).into())
++        .collect()
++}
++
+ fn encoder_config_to_dict(encoder_config: &config::EncoderConfig) -> Vec<DictionaryEntry> {
+     warn!("Using custom video encoder configuration");
+ 
+@@ -210,6 +220,7 @@ fn create_nvenc(
+     if let Some(profile) = hdr::hevc_profile(config.hdr, &config.codec) {
+         options.push(("profile", profile).into());
+     }
++    options.extend(rate_control_options(RateControl::Nvenc, &config.codec));
+ 
+     if let Some(encoder_config) = &config.encoder_config {
+         options.extend(encoder_config_to_dict(encoder_config));
+@@ -338,6 +349,7 @@ fn create_vaapi(
+         }
+         VideoCodec::HEVC | VideoCodec::AV1 | VideoCodec::PyroWave => {}
+     };
++    options.extend(rate_control_options(RateControl::Vaapi, &config.codec));
+ 
+     if let Some(encoder_config) = &config.encoder_config {
+         options.extend(encoder_config_to_dict(encoder_config));
+@@ -460,6 +472,7 @@ fn create_qsv(
+     if let Some(profile) = hdr::hevc_profile(config.hdr, &config.codec) {
+         options.push(("profile", profile).into());
+     }
++    options.extend(rate_control_options(RateControl::Qsv, &config.codec));
+ 
+     if let Some(encoder_config) = &config.encoder_config {
+         options.extend(encoder_config_to_dict(encoder_config));
+@@ -542,6 +555,7 @@ fn create_amf(
+     if let Some(profile) = hdr::hevc_profile(config.hdr, &config.codec) {
+         options.push(("profile", profile).into());
+     }
++    options.extend(rate_control_options(RateControl::Amf, &config.codec));
+ 
+     if let Some(encoder_config) = &config.encoder_config {
+         options.extend(encoder_config_to_dict(encoder_config));
+@@ -611,6 +625,7 @@ fn create_x264(
+     if config.yuv444 {
+         options.push(("profile", "high444").into());
+     }
++    options.extend(rate_control_options(RateControl::X264, &config.codec));
+ 
+     if let Some(encoder_config) = &config.encoder_config {
+         options.extend(encoder_config_to_dict(encoder_config));

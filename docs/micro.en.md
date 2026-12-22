@@ -13,7 +13,7 @@ The author's choices (26/11/2026):
 - every app with a microphone: Mac, iPhone and iPad, Android, Windows, Linux (desktop, Steam Deck, Raspberry Pi with a USB microphone), web client; neither the Apple TV (its microphone is Siri's) nor LG TVs;
 - a « Micro » setting in the App settings (the system's or a chosen microphone) and an indicator in the session bar while it is sent.
 
-Kyber 0.29 has no upstream sound at all: only a “microphone” type exists in the Station's capture (txproto), unused.
+Kyber 0.30 has no upstream sound at all: only a “microphone” type exists in the Station's capture (txproto), unused.
 
 ## The sound
 

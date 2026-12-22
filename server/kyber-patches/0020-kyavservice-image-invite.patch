@@ -32,7 +32,7 @@ index ee0c8c6..b5b28f5 100644
  pub enum Response {
      None,
 diff --git a/kyavservice/src/avconv/mod.rs b/kyavservice/src/avconv/mod.rs
-index 4fbd011..f7700b4 100644
+index 741e7e8..7015ae3 100644
 --- a/kyavservice/src/avconv/mod.rs
 +++ b/kyavservice/src/avconv/mod.rs
 @@ -43,13 +43,14 @@ use log::{debug, error, info, trace, warn};
@@ -97,7 +97,7 @@ index 4fbd011..f7700b4 100644
      )?;
  
      #[cfg(target_os = "linux")]
-@@ -344,6 +350,7 @@ async fn handle_command(
+@@ -340,6 +346,7 @@ async fn handle_command(
                  VideoCodec::H264,
                  yuv444,
                  intra_refresh,
@@ -105,7 +105,7 @@ index 4fbd011..f7700b4 100644
              )?;
  
              let ret = rtp::start_video(video_config, ip, port, sender.clone());
-@@ -376,14 +383,30 @@ async fn handle_command(
+@@ -372,14 +379,30 @@ async fn handle_command(
              yuv444,
              intra_refresh,
              metrics_uri,
@@ -140,7 +140,7 @@ index 4fbd011..f7700b4 100644
              {
                  video_config.watermark = config.watermark.clone();
 diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
-index 8220eb3..6f7ac5f 100644
+index 70027e9..8fa3b09 100644
 --- a/kyavservice/src/avconv/video.rs
 +++ b/kyavservice/src/avconv/video.rs
 @@ -22,7 +22,7 @@ use std::sync::Arc;
@@ -170,7 +170,7 @@ index 8220eb3..6f7ac5f 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<config::WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -402,6 +406,14 @@ fn add_output_scale(config: &VideoConfig, filter: String) -> String {
+@@ -415,6 +419,14 @@ fn add_output_scale(config: &VideoConfig, filter: String) -> String {
      filter
  }
  
@@ -185,7 +185,7 @@ index 8220eb3..6f7ac5f 100644
  fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
      let (enc, filter): (&'static str, String) = match config.encoder {
          VideoEncoder::NVENC => {
-@@ -410,7 +422,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
+@@ -423,7 +435,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
                  VideoCodec::HEVC => "hevc_nvenc",
                  VideoCodec::AV1 => "av1_nvenc",
              };
@@ -194,7 +194,7 @@ index 8220eb3..6f7ac5f 100644
          }
          VideoEncoder::AMF => {
              let enc = match config.codec {
-@@ -418,7 +430,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
+@@ -431,7 +443,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
                  VideoCodec::HEVC => "hevc_amf",
                  VideoCodec::AV1 => "av1_amf",
              };
@@ -203,17 +203,19 @@ index 8220eb3..6f7ac5f 100644
          }
          VideoEncoder::VAAPI => {
              let enc = match config.codec {
-@@ -447,15 +459,24 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
+@@ -460,17 +472,24 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
                      format!("{map},scale_vaapi=format=nv12,hwmap=derive_device=qsv,format=qsv")
                  }
                  (Some(map), true) => format!("{map},hwmap=derive_device=qsv,format=qsv"),
--                (None, false) => "hwmap,format=qsv,scale_qsv=format=nv12".to_string(),
+-                (None, false) => {
+-                    "hwmap=derive_device=qsv,format=qsv,scale_qsv=format=nv12".to_string()
+-                }
 +                // KyberNow (0020): scale_qsv also scales a guest's own image down.
 +                (None, false) => format!(
-+                    "hwmap,format=qsv,scale_qsv={}format=nv12",
++                    "hwmap=derive_device=qsv,format=qsv,scale_qsv={}format=nv12",
 +                    kybernow::qsv_size(config.scale)
 +                ),
-                 (None, true) => "hwmap,format=qsv".to_string(),
+                 (None, true) => "hwmap=derive_device=qsv,format=qsv".to_string(),
              };
              (enc, filter)
          }
@@ -230,7 +232,7 @@ index 8220eb3..6f7ac5f 100644
              #[cfg(target_os = "linux")]
              let filter = if matches!(
                  config.grab_backend,
-@@ -873,6 +894,7 @@ mod tests {
+@@ -910,6 +929,7 @@ mod tests {
              encoder_config: None,
              clock_type: config::ClockType::ZeroedOrigin,
              cursor_move_rate: config::DEFAULT_CURSOR_MOVE_RATE,
@@ -238,7 +240,7 @@ index 8220eb3..6f7ac5f 100644
              #[cfg(feature = "watermark")]
              watermark: None,
              #[cfg(target_os = "linux")]
-@@ -919,4 +941,58 @@ mod tests {
+@@ -956,4 +976,58 @@ mod tests {
              assert_eq!(filter, "null");
          }
      }
@@ -493,17 +495,17 @@ index 0000000..7ef6d6b
 +    }
 +}
 diff --git a/kyavservice/src/lib.rs b/kyavservice/src/lib.rs
-index 6df58c8..319f0ec 100644
+index 19a51cb..b21bdcd 100644
 --- a/kyavservice/src/lib.rs
 +++ b/kyavservice/src/lib.rs
-@@ -20,6 +20,7 @@
- 
+@@ -26,6 +26,7 @@
  mod avconv;
  mod config;
+ mod error;
 +mod kybernow;
+ #[cfg(feature = "txproto")]
  mod txproto;
  
- use kyavservice_types::IpcApi;
 diff --git a/kyavservice/src/txproto/rtp.rs b/kyavservice/src/txproto/rtp.rs
 index 56c4dd0..300fbde 100644
 --- a/kyavservice/src/txproto/rtp.rs
@@ -604,7 +606,7 @@ index e3d6598..3dc2884 100644
                  watermark: config.watermark.clone(),
                  #[cfg(target_os = "linux")]
 diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
-index 3e29388..c13e300 100644
+index 599cd42..0e135ad 100644
 --- a/kyavservice/src/txproto/video.rs
 +++ b/kyavservice/src/txproto/video.rs
 @@ -21,13 +21,14 @@
@@ -636,7 +638,7 @@ index 3e29388..c13e300 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<config::WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -201,6 +208,7 @@ fn create_nvenc(
+@@ -206,6 +213,7 @@ fn create_nvenc(
          VideoCodec::AV1 => "av1_nvenc",
      };
  
@@ -644,7 +646,7 @@ index 3e29388..c13e300 100644
      let config = txproto_rs::EncoderConfig {
          enc_name,
          options: Some(options),
-@@ -210,11 +218,40 @@ fn create_nvenc(
+@@ -215,11 +223,40 @@ fn create_nvenc(
  
      info!("Create encoder {enc_name}");
      let encoder = ctx.create_encoder(config)?;
@@ -686,7 +688,7 @@ index 3e29388..c13e300 100644
  fn create_vaapi(
      ctx: &Txproto,
      config: &VideoConfig,
-@@ -283,14 +320,23 @@ fn create_vaapi(
+@@ -288,14 +325,23 @@ fn create_vaapi(
      Ok(encoder)
  }
  
@@ -712,7 +714,7 @@ index 3e29388..c13e300 100644
          txproto_rs::HWDeviceType::QSV,
          Some(options),
      )?;
-@@ -348,7 +394,7 @@ fn create_qsv(
+@@ -353,7 +399,7 @@ fn create_qsv(
      // Encoder
      let (enc_name, filter) = match config.codec {
          VideoCodec::H264 => {
@@ -721,7 +723,7 @@ index 3e29388..c13e300 100644
  
              ("h264_qsv", Some(filter))
          }
-@@ -356,13 +402,13 @@ fn create_qsv(
+@@ -361,13 +407,13 @@ fn create_qsv(
              let filter = if config.yuv444 {
                  None
              } else {
@@ -737,7 +739,7 @@ index 3e29388..c13e300 100644
  
              ("av1_qsv", Some(filter))
          }
-@@ -432,6 +478,7 @@ fn create_amf(
+@@ -437,6 +483,7 @@ fn create_amf(
  
      let init_opts = Dictionary::from_entries(&[("fifo_size", 1).into()])?;
  
@@ -745,7 +747,7 @@ index 3e29388..c13e300 100644
      let config = txproto_rs::EncoderConfig {
          enc_name,
          options: Some(options),
-@@ -442,11 +489,23 @@ fn create_amf(
+@@ -447,11 +494,23 @@ fn create_amf(
      info!("Creating encoder {enc_name}");
      let encoder = ctx.create_encoder(config)?;
  
@@ -770,7 +772,7 @@ index 3e29388..c13e300 100644
  fn create_x264(
      ctx: &Txproto,
      config: &VideoConfig,
-@@ -455,11 +514,7 @@ fn create_x264(
+@@ -460,11 +519,7 @@ fn create_x264(
      let options = Dictionary::from_entries(&[("dump_graph", false).into()])?;
  
      let pix_fmt = if config.yuv444 { "yuv444p" } else { "nv12" };
@@ -783,7 +785,7 @@ index 3e29388..c13e300 100644
  
      let filter =
          ctx.create_filtergraph(&filter_desc, txproto_rs::HWDeviceType::NONE, Some(options))?;
-@@ -607,11 +662,15 @@ pub(crate) fn configure(
+@@ -613,11 +668,15 @@ pub(crate) fn configure(
      let grab_options = Some(grab_backend_to_dict(video_config.grab_backend)?);
  
      #[cfg(target_os = "windows")]
@@ -804,7 +806,7 @@ index 3e29388..c13e300 100644
  
      #[cfg(not(any(target_os = "linux", target_os = "windows")))]
      let grab_options = None;
-@@ -679,3 +738,42 @@ pub(crate) fn configure(
+@@ -685,3 +744,42 @@ pub(crate) fn configure(
          events,
      })
  }

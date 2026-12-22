@@ -1,6 +1,8 @@
+diff --git a/kynputservice/src/pipeline_state.rs b/kynputservice/src/pipeline_state.rs
+index a0afbe2..0d8bc7e 100644
 --- a/kynputservice/src/pipeline_state.rs
 +++ b/kynputservice/src/pipeline_state.rs
-@@ -39,6 +39,14 @@
+@@ -42,6 +42,14 @@ const KEY_L: u16 = 0x0026;
  const CTRL: [u16; 2] = [0x001d, 0xe01d];
  const ALT: [u16; 2] = [0x0038, 0xe038];
  const WIN: [u16; 2] = [0xe05b, 0xe05c];
@@ -15,7 +17,7 @@
  
  pub struct State {
      keys: HashSet<u16>,
-@@ -91,9 +99,12 @@
+@@ -140,9 +148,12 @@ impl State {
      /// with the keys the client holds (the modifiers kynput checks).
      fn is_system_shortcut(&self, key: &kynput_rs::KeyboardKey) -> bool {
          let holds = |keys: &[u16]| keys.iter().any(|key| self.keys.contains(key));
@@ -30,7 +32,7 @@
      }
  
      /// KyberNow: keeps the client's Plug packets (forgotten on Unplug).
-@@ -668,6 +679,7 @@
+@@ -867,6 +878,7 @@ mod tests {
      }
  
      #[test]
@@ -38,7 +40,7 @@
      fn system_shortcuts_are_the_hosts() {
          let guest = ServerPipelineState::new(KEYBOARD);
          // Ctrl+Alt+Del (either Ctrl, either Alt): the Del press stops, its
-@@ -706,6 +718,35 @@
+@@ -905,6 +917,35 @@ mod tests {
          assert!(passes(&host, &key(KEY_L, true)));
      }
  

@@ -1,8 +1,8 @@
-diff --git a/kynput/src/types/clipboard.rs b/kynput/src/types/clipboard.rs
-index 71ad7a2..779aa81 100644
---- a/kynput/src/types/clipboard.rs
-+++ b/kynput/src/types/clipboard.rs
-@@ -41,7 +41,9 @@ impl ClipboardFormat {
+diff --git a/kynput-types/src/types/clipboard.rs b/kynput-types/src/types/clipboard.rs
+index 2293e35..d6b9b57 100644
+--- a/kynput-types/src/types/clipboard.rs
++++ b/kynput-types/src/types/clipboard.rs
+@@ -40,7 +40,9 @@ impl ClipboardFormat {
      const ID_HTML: u8 = 1;
  
      fn deserialize(buf: &mut impl Buf) -> Result<Self> {
@@ -13,7 +13,7 @@ index 71ad7a2..779aa81 100644
              Self::ID_TEXT => Ok(Self::Text),
              Self::ID_HTML => Ok(Self::Html),
              _ => Err(Error::InvalidType),
-@@ -98,26 +100,20 @@ impl ClipboardData {
+@@ -96,26 +98,20 @@ impl ClipboardData {
      }
  
      fn deserialize(buf: &mut impl Buf) -> Result<Self> {
@@ -53,7 +53,7 @@ index 71ad7a2..779aa81 100644
      }
  
      fn serialize_to(&self, out: &mut BytesMut) {
-@@ -185,10 +181,10 @@ impl ClipboardEvent {
+@@ -182,10 +178,10 @@ impl ClipboardEvent {
      pub const FILTERABLE: bool = false;
  
      pub fn deserialize(mut buf: impl Buf) -> Result<Self> {
@@ -66,7 +66,7 @@ index 71ad7a2..779aa81 100644
                  let formats = (0..num_formats)
                      .map(|_| ClipboardFormat::deserialize(&mut buf))
                      .collect::<Result<Vec<_>>>()?;
-@@ -220,6 +216,19 @@ impl ClipboardEvent {
+@@ -217,6 +213,19 @@ impl ClipboardEvent {
  mod tests {
      use super::*;
  
@@ -86,10 +86,10 @@ index 71ad7a2..779aa81 100644
      #[test]
      fn serialize_deserialize_change() {
          let evt = ClipboardEvent::Change {
-diff --git a/kynput/src/types/control_event.rs b/kynput/src/types/control_event.rs
+diff --git a/kynput-types/src/types/control_event.rs b/kynput-types/src/types/control_event.rs
 index ebc8fb1..974d280 100644
---- a/kynput/src/types/control_event.rs
-+++ b/kynput/src/types/control_event.rs
+--- a/kynput-types/src/types/control_event.rs
++++ b/kynput-types/src/types/control_event.rs
 @@ -49,7 +49,9 @@ impl ControlEvent {
  
      pub fn deserialize(raw_data: &[u8]) -> Result<Self> {

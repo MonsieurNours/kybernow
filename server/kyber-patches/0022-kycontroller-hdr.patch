@@ -91,10 +91,10 @@ index c2deb57..b5a5940 100644
          )
          .await
 diff --git a/kycontroller/src/avservices_manager.rs b/kycontroller/src/avservices_manager.rs
-index 4a304e2..a35eed9 100644
+index 645d561..06d5a04 100644
 --- a/kycontroller/src/avservices_manager.rs
 +++ b/kycontroller/src/avservices_manager.rs
-@@ -521,6 +521,11 @@ pub(crate) struct VideoStreamConfig {
+@@ -535,6 +535,11 @@ pub(crate) struct VideoStreamConfig {
      /// KyberNow: pixels per second of the display ([`pixel_rate`]), 0 when
      /// unknown. Its weight when `/set_bitrate` splits the bitrate again.
      pub(crate) pixel_rate: u64,
@@ -106,7 +106,7 @@ index 4a304e2..a35eed9 100644
  }
  
  /// KyberNow: tells the share supervisor when the guest image `key` sent no
-@@ -554,6 +559,8 @@ impl VideoStreamConfig {
+@@ -568,6 +573,8 @@ impl VideoStreamConfig {
          self.codec == other.codec
              && self.yuv444 == other.yuv444
              && self.intra_refresh == other.intra_refresh
@@ -115,7 +115,7 @@ index 4a304e2..a35eed9 100644
      }
  }
  
-@@ -1024,6 +1031,8 @@ impl AVServicesManager {
+@@ -1042,6 +1049,8 @@ impl AVServicesManager {
              config.intra_refresh,
              scale,
              max_fps,
@@ -124,7 +124,7 @@ index 4a304e2..a35eed9 100644
          )
          .await?;
  
-@@ -1294,6 +1303,7 @@ impl AVServicesManager {
+@@ -1319,6 +1328,7 @@ impl AVServicesManager {
              mode: screen,
              codec: ImageCodec::from(&stream.config.codec),
              yuv444: stream.config.yuv444,
@@ -132,7 +132,7 @@ index 4a304e2..a35eed9 100644
              bitrate: stream.config.bitrate,
          })
      }
-@@ -1747,6 +1757,8 @@ mod tests {
+@@ -1773,6 +1783,8 @@ mod tests {
              yuv444: false,
              intra_refresh: None,
              pixel_rate: 0,
@@ -141,7 +141,7 @@ index 4a304e2..a35eed9 100644
          }
      }
  
-@@ -2054,6 +2066,8 @@ mod tests {
+@@ -2082,6 +2094,8 @@ mod tests {
                  height,
                  fps,
                  codec: ImageCodec::H264,
@@ -150,7 +150,7 @@ index 4a304e2..a35eed9 100644
              },
              screen: SCREEN,
          }
-@@ -2118,6 +2132,14 @@ mod tests {
+@@ -2146,6 +2160,14 @@ mod tests {
              ..video_config()
          };
          assert_eq!(manager.host_start(1, &yuv444), HostStart::New);
@@ -659,32 +659,18 @@ index bfa79bc..7b38fb6 100644
      }
  
 diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
-index bd72cf3..00c4f3f 100644
+index fc41b05..d7a9ff9 100644
 --- a/kycontroller/src/kymux_controller/mod.rs
 +++ b/kycontroller/src/kymux_controller/mod.rs
-@@ -318,6 +318,7 @@ async fn start_kymux(
+@@ -417,6 +417,7 @@ fn start_ws(ctrl: web::Data<Controller>, session_id: uuid::Uuid) -> Result<()> {
  async fn start_video(
      ctrl: &Controller,
      request: &requests::StartRequest,
 +    hdr: &[bool],
-     transport: &KyTransport,
+     transport: KyTransport<'_>,
      session_id: uuid::Uuid,
      av_services_manager: &mut crate::avservices_manager::AVServicesManager,
-@@ -354,8 +355,11 @@ async fn start_video(
- 
-     let mut video_streams = vec![];
- 
--    for ((stream_request, bitrate), pixel_rate) in
--        video_request.iter().zip(bitrates).zip(pixel_rates)
-+    for (index, ((stream_request, bitrate), pixel_rate)) in video_request
-+        .iter()
-+        .zip(bitrates)
-+        .zip(pixel_rates)
-+        .enumerate()
-     {
-         let (endpoint_id, client_endpoint, connection_tx, intra_refresh) = match &transport {
-             KyTransport::KyProto(connection) => {
-@@ -394,12 +398,24 @@ async fn start_video(
+@@ -495,12 +496,24 @@ async fn start_video(
          };
          let display_id = stream_request.display_id;
  
@@ -692,7 +678,7 @@ index bd72cf3..00c4f3f 100644
 +        // KyberNow (0022): HDR of this display, not with H.264 nor 4:4:4.
 +        let hdr = crate::hdr::accepted(
 +            display_id,
-+            hdr.get(index).copied().unwrap_or(false),
++            hdr.get(stream_index).copied().unwrap_or(false),
 +            &codec,
 +            stream_request.yuv444,
 +        );
@@ -710,7 +696,7 @@ index bd72cf3..00c4f3f 100644
          };
  
          // Build the topology. In Mono mode we consume `client_endpoint`
-@@ -414,6 +430,7 @@ async fn start_video(
+@@ -515,6 +528,7 @@ async fn start_video(
                  let guest_request = crate::kybernow::GuestRequest {
                      codec: crate::guest_image::ImageCodec::from(&config.codec),
                      yuv444: config.yuv444,
@@ -718,28 +704,28 @@ index bd72cf3..00c4f3f 100644
                      bitrate: config.bitrate,
                      intra_refresh: config.intra_refresh,
                  };
-@@ -772,6 +789,8 @@ async fn start_session(
+@@ -989,6 +1003,8 @@ async fn start_session(
      ctrl: &Controller,
      session_id: uuid::Uuid,
      request: requests::StartRequest,
 +    // KyberNow (0022): `hdr` of each `request.video` entry.
 +    hdr: Vec<bool>,
  ) -> Result<StartSessionResponse> {
-     let transport = if let KymuxConfig::KyProto(_) = &request.kymux_config {
-         // Get the pending connection receiver (was created in start_mux)
-@@ -824,6 +843,7 @@ async fn start_session(
+     let connection_cell;
+ 
+@@ -1049,6 +1065,7 @@ async fn start_session(
      let mut video = start_video(
          ctrl,
          &request,
 +        &hdr,
-         &transport,
+         transport,
          session_id,
          av_services_manager,
 diff --git a/kycontroller/src/kymux_controller/requests.rs b/kycontroller/src/kymux_controller/requests.rs
-index f69df02..6330bfd 100644
+index ca1ca7c..12b9b2d 100644
 --- a/kycontroller/src/kymux_controller/requests.rs
 +++ b/kycontroller/src/kymux_controller/requests.rs
-@@ -63,8 +63,18 @@ pub(crate) async fn start_mux(
+@@ -87,8 +87,18 @@ pub(crate) async fn start_ws(user: Identity, ctrl: web::Data<Controller>) -> Htt
  pub(crate) async fn start_session(
      user: Identity,
      ctrl: web::Data<Controller>,
@@ -759,7 +745,7 @@ index f69df02..6330bfd 100644
      let session_id = match user.uid() {
          Ok(uid) => uid,
          Err(_) => {
-@@ -112,7 +122,7 @@ pub(crate) async fn start_session(
+@@ -136,7 +146,7 @@ pub(crate) async fn start_session(
      };
  
      // Start session
@@ -769,7 +755,7 @@ index f69df02..6330bfd 100644
          Ok(response) => {
              let numeric_session_id = generate_session_id();
 diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
-index f757a80..a72b735 100644
+index bda1b81..46e7d05 100644
 --- a/kycontroller/src/main.rs
 +++ b/kycontroller/src/main.rs
 @@ -46,6 +46,7 @@ mod config;
@@ -778,5 +764,5 @@ index f757a80..a72b735 100644
  mod guest_image;
 +mod hdr;
  mod host_events;
+ mod input_backend;
  mod inputservice;
- #[cfg(feature = "kyhub")]

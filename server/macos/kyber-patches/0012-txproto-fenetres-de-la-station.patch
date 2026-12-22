@@ -1,7 +1,8 @@
 diff --git a/subprojects/txproto/src/iosys_screencapturekit.m b/subprojects/txproto/src/iosys_screencapturekit.m
+index d0d9724..e840ff2 100644
 --- a/subprojects/txproto/src/iosys_screencapturekit.m
 +++ b/subprojects/txproto/src/iosys_screencapturekit.m
-@@ -940,19 +940,12 @@
+@@ -998,19 +998,12 @@ static int sck_stopCapture(IOSysEntry *entry)
          return nil;
      }
  

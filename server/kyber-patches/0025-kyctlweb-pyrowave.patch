@@ -1,21 +1,21 @@
 diff --git a/kyclient/src/kymux_backend/host_service.rs b/kyclient/src/kymux_backend/host_service.rs
-index 855a7ab..7d4a417 100644
+index 89f8fe8..c665406 100644
 --- a/kyclient/src/kymux_backend/host_service.rs
 +++ b/kyclient/src/kymux_backend/host_service.rs
-@@ -74,6 +74,8 @@ pub(crate) async fn start_stream(
-                     codec: config.codec.into(),
-                     yuv444: config.yuv444,
-                     intra_refresh: config.intra_refresh,
-+                    fallback_codec: config.fallback_codec.map(Into::into),
-+                    pyrowave_header: crate::pyrowave_header(&config.codec),
-                 })
-                 .collect(),
-         )
+@@ -87,6 +87,8 @@ pub(crate) async fn start_stream(
+                 codec: config.codec.into(),
+                 yuv444: config.yuv444,
+                 intra_refresh: config.intra_refresh,
++                fallback_codec: config.fallback_codec.map(Into::into),
++                pyrowave_header: crate::pyrowave_header(&config.codec),
+             })
+             .collect();
+         Some((backend_config.streaming_config.video_protocol, videos))
 diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
-index e808c4f..0d1c3c3 100644
+index acb391f..3ca52a9 100644
 --- a/kyclient/src/lib.rs
 +++ b/kyclient/src/lib.rs
-@@ -836,6 +836,29 @@ pub enum VideoCodec {
+@@ -1031,6 +1031,29 @@ pub enum VideoCodec {
      H264,
      HEVC,
      AV1,
@@ -45,7 +45,7 @@ index e808c4f..0d1c3c3 100644
  }
  
  impl From<VideoCodec> for kyctl_common::enums::VideoCodec {
-@@ -844,6 +867,7 @@ impl From<VideoCodec> for kyctl_common::enums::VideoCodec {
+@@ -1039,6 +1062,7 @@ impl From<VideoCodec> for kyctl_common::enums::VideoCodec {
              VideoCodec::H264 => Self::H264,
              VideoCodec::HEVC => Self::HEVC,
              VideoCodec::AV1 => Self::AV1,
@@ -53,7 +53,7 @@ index e808c4f..0d1c3c3 100644
          }
      }
  }
-@@ -869,6 +893,9 @@ pub struct VideoSessionConfig {
+@@ -1064,6 +1088,9 @@ pub struct VideoSessionConfig {
      pub codec: VideoCodec,
      pub yuv444: bool,
      pub intra_refresh: Option<bool>,
@@ -63,7 +63,7 @@ index e808c4f..0d1c3c3 100644
      pub player: VideoPlayerConfig,
  }
  
-@@ -935,6 +962,9 @@ impl StreamingSessionConfig {
+@@ -1115,6 +1142,9 @@ impl StreamingSessionConfig {
                  info!("\t\tcodec: {:?}", config.codec);
                  info!("\t\tyuv444: {}", config.yuv444);
                  info!("\t\tintra_refresh: {:?}", config.intra_refresh);
@@ -100,10 +100,10 @@ index f3ca6c0..4e0f8cd 100644
  
  #[derive(Clone, Debug, Deserialize, Serialize)]
 diff --git a/kyctl-common/src/kymux.rs b/kyctl-common/src/kymux.rs
-index 657785c..39f1b59 100644
+index f90afac..eb4fa59 100644
 --- a/kyctl-common/src/kymux.rs
 +++ b/kyctl-common/src/kymux.rs
-@@ -87,6 +87,17 @@ pub struct StartRequestVideo {
+@@ -59,6 +59,17 @@ pub struct StartRequestVideo {
      pub yuv444: bool,
      #[serde(skip_serializing_if = "Option::is_none")]
      pub intra_refresh: Option<bool>,
@@ -135,7 +135,7 @@ index d32616d..1795183 100644
  pub const CODEC_OPUS: u32 = 0x6F707573;
  
 diff --git a/kywebplayer/src/video/decoder.rs b/kywebplayer/src/video/decoder.rs
-index 9b03b13..387d903 100644
+index c68deb5..3697ead 100644
 --- a/kywebplayer/src/video/decoder.rs
 +++ b/kywebplayer/src/video/decoder.rs
 @@ -46,7 +46,9 @@ pub struct VideoDecoder {
@@ -294,7 +294,7 @@ index 9b03b13..387d903 100644
              self.configured = true;
              let data = packet.data.to_vec();
              self.pending_config = Some(data.clone());
-@@ -295,7 +366,7 @@ impl VideoDecoder {
+@@ -298,7 +369,7 @@ impl VideoDecoder {
                  self.listener.on_event(metric);
              }
  
@@ -303,7 +303,7 @@ index 9b03b13..387d903 100644
              if let Err(err) = &ret {
                  error!("decode() error: {err:?}");
                  // A decoder that refuses a frame is closed, or will refuse
-@@ -310,7 +381,7 @@ impl VideoDecoder {
+@@ -313,7 +384,7 @@ impl VideoDecoder {
  
      #[allow(dead_code)]
      pub async fn flush(&self) -> Result<(), JsValue> {
@@ -312,7 +312,7 @@ index 9b03b13..387d903 100644
          JsFuture::from(promise).await?;
          Ok(())
      }
-@@ -320,8 +391,17 @@ impl Drop for VideoDecoder {
+@@ -323,8 +394,17 @@ impl Drop for VideoDecoder {
      fn drop(&mut self) {
          info!("Close video decoder");
  

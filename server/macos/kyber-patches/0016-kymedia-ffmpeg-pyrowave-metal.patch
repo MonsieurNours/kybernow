@@ -1,59 +1,38 @@
+diff --git a/meson.build b/meson.build
+index 59a2555..a9c96bc 100644
+--- a/meson.build
++++ b/meson.build
+@@ -299,6 +299,10 @@ elif host_machine.system() in ['darwin', 'ios', 'tvos', 'visionos']
+       'coreimage_filter'          : 'disabled',
+       'coreimagesrc_filter'       : 'disabled',
+       'yadif_videotoolbox_filter' : 'disabled',
++      # KyberNow: PyroWave encoder of VideoToolbox frames (docs/pyrowave.md),
++      # libpyrowave_metal built into the rootfs before this build
++      # (server/macos/pyrowave, kn-pyrowave-metal.pc).
++      'libpyrowave_metal'         : 'enabled',
+     }
+   endif
+ elif host_machine.system() == 'android'
 diff --git a/subprojects/ffmpeg.wrap b/subprojects/ffmpeg.wrap
-index 44c1480..0203e71 100644
+index 6a482ea..15604cd 100644
 --- a/subprojects/ffmpeg.wrap
 +++ b/subprojects/ffmpeg.wrap
-@@ -47,6 +47,7 @@ diff_files =
-   ffmpeg/patches/0019-avcodec-videotoolboxenc-make-VT-blocking.patch,
-   ffmpeg/patches/0020-avutil-hwcontext-fix-bogus-unmap-detection-in-av_hw.patch,
+@@ -55,6 +55,7 @@ diff_files =
+   ffmpeg/patches/0031-meson-check-mfxConfigInterface-with-has_type.patch,
+   ffmpeg/patches/0032-meson-build-h265_profile_level-for-DXVA-HEVC-hwaccels.patch,
    ffmpeg/patches/0021-avcodec-pyrowave-d3d11-encoder.patch,
 +  ffmpeg/patches/0022-avcodec-pyrowave-metal-encoder.patch,
    ffmpeg/patches/0023-avcodec-debit-en-direct.patch,
    ffmpeg/patches/0030-avcodec-kybernow-vbv.patch,
-   ffmpeg/patches/0031-avcodec-videotoolboxenc-hdr10-metadata.patch
-diff --git a/subprojects/packagefiles/ffmpeg/meson.build b/subprojects/packagefiles/ffmpeg/meson.build
-index af406ee..88ba14b 100644
---- a/subprojects/packagefiles/ffmpeg/meson.build
-+++ b/subprojects/packagefiles/ffmpeg/meson.build
-@@ -100,6 +100,12 @@ elif host_machine.system() in ['darwin', 'ios', 'tvos', 'visionos']
-     _ext_deps += _iconv_dep
-   endif
-   _ext_deps += _c.find_library('m', required : false)
-+  if host_machine.system() == 'darwin'
-+    # KyberNow: PyroWave encoder of the Mac Station (libpyrowave_metal,
-+    # static library built into the rootfs before this build:
-+    # server/macos/pyrowave). Metal, IOSurface and the C++ runtime with it.
-+    _ext_deps += dependency('kn-pyrowave-metal', static : true)
-+  endif
- elif host_machine.system() == 'android'
-   _ext_deps += declare_dependency(link_args : [
-     '-lm', '-lc',
-@@ -276,6 +282,8 @@ elif host_machine.system() == 'darwin'
-     '--disable-filter=coreimage',
-     '--disable-filter=coreimagesrc',
-     '--disable-filter=yadif_videotoolbox',
-+    # KyberNow: PyroWave encoder of VideoToolbox frames (docs/pyrowave.md).
-+    '--enable-libpyrowave-metal',
-   ]
-   if meson.is_cross_build()
-     # macOS cross-arch (e.g. arm64 runner building x86_64): tell FFmpeg configure
+   ffmpeg/patches/0031-avcodec-videotoolboxenc-hdr10-metadata.patch,
 diff --git a/subprojects/packagefiles/ffmpeg/patches/0022-avcodec-pyrowave-metal-encoder.patch b/subprojects/packagefiles/ffmpeg/patches/0022-avcodec-pyrowave-metal-encoder.patch
 new file mode 100644
-index 0000000..e281d20
+index 0000000..22aab25
 --- /dev/null
 +++ b/subprojects/packagefiles/ffmpeg/patches/0022-avcodec-pyrowave-metal-encoder.patch
-@@ -0,0 +1,291 @@
-+From: KyberNow
-+Subject: [PATCH] avcodec: PyroWave encoder for VideoToolbox frames (Metal)
-+
-+The Mac counterpart of libpyrowave (D3D11): libpyrowave_metal takes the
-+VideoToolbox frames of a ScreenCaptureKit capture (IOSurface) without any
-+CPU copy, through kn-pyrowave-metal (KyberNow, server/macos/pyrowave: RGB
-+to YCbCr on the GPU, Metal port of PyroWave). Options, configuration
-+packet and frame budget come from libavcodec/pyrowave_common.h (0021).
-+KyberNow, docs/pyrowave.md.
-+---
+@@ -0,0 +1,346 @@
 +diff --git a/configure b/configure
-+index 5b10300..347902e 100755
++index 64af0ea..c2d6421 100755
 +--- a/configure
 ++++ b/configure
 +@@ -266,6 +266,7 @@ External library support:
@@ -88,8 +67,20 @@ index 0000000..e281d20
 + 
 + # Funny iconv installations are not unusual, so check it after all flags have been set
 + if enabled libc_iconv; then
++diff --git a/depgraph.py b/depgraph.py
++index b5af4f7..145f436 100644
++--- a/depgraph.py
+++++ b/depgraph.py
++@@ -730,6 +730,7 @@ GRAPH = {'aac_adtstoasc_bsf': {'select': ['adts_header', 'mpeg4audio']},
++  'libopus_decoder': {'deps': ['libopus']},
++  'libopus_encoder': {'deps': ['libopus'], 'select': ['audio_frame_queue']},
++  'libpyrowave_encoder': {'deps': ['libpyrowave', 'd3d11va']},
+++ 'libpyrowave_metal_encoder': {'deps': ['libpyrowave_metal', 'videotoolbox']},
++  'libplacebo_filter': {'deps': ['libplacebo', 'vulkan']},
++  'librav1e_encoder': {'deps': ['librav1e']},
++  'librist_protocol': {'deps': ['librist'], 'select': ['network']},
 +diff --git a/libavcodec/Makefile b/libavcodec/Makefile
-+index a96b44a..84da130 100644
++index 3a6a2e8..c819da5 100644
 +--- a/libavcodec/Makefile
 ++++ b/libavcodec/Makefile
 +@@ -1203,6 +1203,7 @@ OBJS-$(CONFIG_LIBOPUS_DECODER)            += libopusdec.o libopus.o     \
@@ -333,3 +324,56 @@ index 0000000..e281d20
 ++    .defaults       = pwm_defaults,
 ++    .caps_internal  = FF_CODEC_CAP_INIT_CLEANUP,
 ++};
++diff --git a/libavcodec/meson.build b/libavcodec/meson.build
++index 8586d35..2f0bf3b 100644
++--- a/libavcodec/meson.build
+++++ b/libavcodec/meson.build
++@@ -602,6 +602,7 @@ libavcodec_optional_sources = {
++   'libopus_decoder' : files('libopusdec.c','libopus.c','vorbis_data.c'),
++   'libopus_encoder' : files('libopusenc.c','libopus.c','vorbis_data.c'),
++   'libpyrowave_encoder' : files('libpyrowave_enc.c'),
+++  'libpyrowave_metal_encoder' : files('libpyrowave_metal_enc.c'),
++   'librav1e_encoder' : files('librav1e.c'),
++   'librsvg_decoder' : files('librsvgdec.c'),
++   'libshine_encoder' : files('libshine.c'),
++diff --git a/meson.build b/meson.build
++index 88f6b15..8c2372e 100644
++--- a/meson.build
+++++ b/meson.build
++@@ -992,6 +992,7 @@ check_pkg_config = [
++   ['libplacebo', ['libplacebo/vulkan.h'], ['pl_vulkan_create'], {'pkg': 'libplacebo', 'version': '>= 5.229.0'}],
++   ['libpulse', ['pulse/pulseaudio.h'], ['pa_context_new'], {}],
++   ['libpyrowave', ['vulkan/vulkan.h', 'pyrowave.h'], ['pyrowave_get_api_version'], {'pkg': 'pyrowave-shared'}],
+++  ['libpyrowave_metal', ['kn_pyrowave_metal.h'], ['kn_pw_supported'], {'pkg': 'kn-pyrowave-metal'}],
++   ['libqrencode', ['qrencode.h'], ['QRcode_encodeString'], {}],
++   ['libquirc', ['quirc.h'], ['quirc_decode'], {}],
++   ['librabbitmq', ['amqp.h'], ['amqp_new_connection'], {'pkg': 'librabbitmq', 'version': '>= 0.7.1'}],
++@@ -1574,6 +1575,7 @@ external_library_list = library_gpl_list + library_nonfree_list + library_versio
++   'libopus',
++   'libplacebo',
++   'libpyrowave',
+++  'libpyrowave_metal',
++   'libpulse',
++   'libqrencode',
++   'libquirc',
++diff --git a/meson_options.txt b/meson_options.txt
++index dfcbb0b..88bb905 100644
++--- a/meson_options.txt
+++++ b/meson_options.txt
++@@ -46,6 +46,8 @@ option('libopus', type: 'feature', value: 'disabled')
++ option('libplacebo', type: 'feature', value: 'disabled')
++ # KyberNow: PyroWave encoding of D3D11 frames via libpyrowave (docs/pyrowave.md).
++ option('libpyrowave', type: 'feature', value: 'disabled')
+++# KyberNow: PyroWave encoding of VideoToolbox frames via the Metal port (docs/pyrowave.md).
+++option('libpyrowave_metal', type: 'feature', value: 'disabled')
++ option('libpulse', type: 'feature', value: 'disabled')
++ option('librabbitmq', type: 'feature', value: 'disabled')
++ option('librav1e', type: 'feature', value: 'disabled')
++@@ -953,6 +955,7 @@ option('libopencore_amrnb_encoder', type: 'feature', value: 'auto')
++ option('libopenjpeg_encoder', type: 'feature', value: 'auto')
++ option('libopus_encoder', type: 'feature', value: 'auto')
++ option('libpyrowave_encoder', type: 'feature', value: 'auto')
+++option('libpyrowave_metal_encoder', type: 'feature', value: 'auto')
++ option('librav1e_encoder', type: 'feature', value: 'auto')
++ option('libshine_encoder', type: 'feature', value: 'auto')
++ option('libspeex_encoder', type: 'feature', value: 'auto')

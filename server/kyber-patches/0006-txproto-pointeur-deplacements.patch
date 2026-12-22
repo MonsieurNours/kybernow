@@ -1,8 +1,8 @@
 diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
-index 34baee0..2b4c37e 100644
+index 2385f71..39842bc 100644
 --- a/kyavservice/src/config.rs
 +++ b/kyavservice/src/config.rs
-@@ -231,6 +231,11 @@ struct GstreamerConfig {
+@@ -266,6 +266,11 @@ struct GstreamerConfig {
      video_sources: Vec<GstreamerVideoSource>,
  }
  
@@ -14,7 +14,7 @@ index 34baee0..2b4c37e 100644
  #[derive(Debug, Default, Deserialize)]
  pub struct Config {
      #[serde(default)]
-@@ -242,6 +247,7 @@ pub struct Config {
+@@ -277,6 +282,7 @@ pub struct Config {
      audio_bitrate: Option<u32>,
      pub(crate) video_encoder_config: Option<EncoderConfig>,
      clock_type: Option<ClockType>,
@@ -22,7 +22,7 @@ index 34baee0..2b4c37e 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -271,6 +277,15 @@ impl Config {
+@@ -326,6 +332,15 @@ impl Config {
          *self.clock_type.as_ref().unwrap_or(&ClockType::ZeroedOrigin)
      }
  
@@ -71,7 +71,7 @@ index 64a0aa1..e3d6598 100644
                  watermark: config.watermark.clone(),
                  #[cfg(target_os = "linux")]
 diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
-index ad0605c..3e29388 100644
+index 5fc3509..599cd42 100644
 --- a/kyavservice/src/txproto/video.rs
 +++ b/kyavservice/src/txproto/video.rs
 @@ -39,6 +39,8 @@ pub(crate) struct VideoConfig {
@@ -83,7 +83,7 @@ index ad0605c..3e29388 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<config::WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -604,7 +606,14 @@ pub(crate) fn configure(
+@@ -610,7 +612,14 @@ pub(crate) fn configure(
      #[cfg(target_os = "linux")]
      let grab_options = Some(grab_backend_to_dict(video_config.grab_backend)?);
  

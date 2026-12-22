@@ -739,7 +739,7 @@ impl AppState {
 }
 
 impl AppState {
-    /// Dossiers de journaux : Kyber 0.29 écrit dans `%ProgramData%\\Kyber\\logs`
+    /// Dossiers de journaux : Kyber 0.30 écrit dans `%ProgramData%\\Kyber\\logs`
     /// (les versions précédentes à côté de l'exécutable), la console dans son
     /// dossier de données.
     pub fn log_sources(&self) -> Vec<logs::Source> {

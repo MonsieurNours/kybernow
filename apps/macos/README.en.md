@@ -2,7 +2,7 @@
 
 English · [Français](README.md)
 
-KyberNow Link, KyberNow's streaming client: you get your computer (KyberNow Station: Kyber 0.29 server + KyberNow Admin) in full screen on the Mac, with image, sound, keyboard, mouse and gamepads. v2 identity ([guidelines](../../brand/v2/README.en.md)); mock-ups: [Claude Design](https://claude.ai/artifact/YGA7unwqztvuA26CMtdbv8) (home, first contact, transition, session). The video and audio code and the capability detection do not use AppKit: the Apple TV and iPhone/iPad apps ([apps/tvos](../tvos/README.en.md), [apps/ios](../ios/README.en.md)) reuse them as they are, along with the model (`Model.swift`) and Bonjour discovery (`Discovery.swift`). The few differences are behind `#if os(...)`; after a change to KyberKit, build the Apple TV and iPhone/iPad apps too.
+KyberNow Link, KyberNow's streaming client: you get your computer (KyberNow Station: Kyber 0.30 server + KyberNow Admin) in full screen on the Mac, with image, sound, keyboard, mouse and gamepads. v2 identity ([guidelines](../../brand/v2/README.en.md)); mock-ups: [Claude Design](https://claude.ai/artifact/YGA7unwqztvuA26CMtdbv8) (home, first contact, transition, session). The video and audio code and the capability detection do not use AppKit: the Apple TV and iPhone/iPad apps ([apps/tvos](../tvos/README.en.md), [apps/ios](../ios/README.en.md)) reuse them as they are, along with the model (`Model.swift`) and Bonjour discovery (`Discovery.swift`). The few differences are behind `#if os(...)`; after a change to KyberKit, build the Apple TV and iPhone/iPad apps too.
 
 ## What the app does
 
@@ -399,7 +399,7 @@ On Mac, inputs go through the Rust core's input module (`apps/core/src/input`, s
 
 ## Building
 
-Prerequisites: Xcode 27, XcodeGen, Rust 1.89 + `cargo-c`, the Kyber 0.29 client built in `third_party/kyber-desktop` (see [docs/build-notes.en.md](../../docs/build-notes.en.md)). The app targets macOS 14 and later, on Apple silicon (arm64).
+Prerequisites: Xcode 27, XcodeGen, Rust 1.89 + `cargo-c`, the Kyber 0.30 client built in `third_party/kyber-desktop` (see [docs/build-notes.en.md](../../docs/build-notes.en.md)). The app targets macOS 14 and later, on Apple silicon (arm64).
 
 ```bash
 apps/macos/scripts/vendor-kyber.sh      # Kyber SDK (headers, libraries, VLC plugins) → Vendor/

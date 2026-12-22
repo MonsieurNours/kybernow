@@ -1,8 +1,8 @@
 diff --git a/kyclient/src/capi.rs b/kyclient/src/capi.rs
-index b2f875a..d866c4b 100644
+index 529b4b1..f862a83 100644
 --- a/kyclient/src/capi.rs
 +++ b/kyclient/src/capi.rs
-@@ -811,6 +811,7 @@ pub unsafe extern "C" fn kyclient_video_player_config_default(
+@@ -853,6 +853,7 @@ pub unsafe extern "C" fn kyclient_video_player_config_default(
              window_handle: window_handle.handle,
              software_decode: false,
              video_buffer: 0,
@@ -10,7 +10,7 @@ index b2f875a..d866c4b 100644
          };
  
          *out_config = Box::into_raw(Box::new(VideoPlayerConfig { config }));
-@@ -918,7 +919,10 @@ pub unsafe extern "C" fn kyclient_audio_session_config_default(
+@@ -934,7 +935,10 @@ pub unsafe extern "C" fn kyclient_audio_session_config_default(
      out_config: *mut *mut AudioSessionConfig,
  ) -> c_int {
      unsafe {
@@ -23,10 +23,10 @@ index b2f875a..d866c4b 100644
          0
      }
 diff --git a/kyclient/src/enums.rs b/kyclient/src/enums.rs
-index 38b3c57..4f9715a 100644
+index 6d0ca9b..34f94e4 100644
 --- a/kyclient/src/enums.rs
 +++ b/kyclient/src/enums.rs
-@@ -121,6 +121,8 @@ pub(crate) enum Message {
+@@ -130,6 +130,8 @@ pub(crate) enum Message {
          state: crate::player::AudioResumeState,
      },
  
@@ -60,7 +60,7 @@ index c214ec2..bf28881 100644
      let url = format!("{base_url}/set_bitrate", base_url = http_client.base_url());
  
 diff --git a/kyclient/src/kymux_backend/desktop.rs b/kyclient/src/kymux_backend/desktop.rs
-index c33eb83..72b35d2 100644
+index 8d05e58..4d2e9ec 100644
 --- a/kyclient/src/kymux_backend/desktop.rs
 +++ b/kyclient/src/kymux_backend/desktop.rs
 @@ -19,7 +19,7 @@
@@ -72,7 +72,7 @@ index c33eb83..72b35d2 100644
  
  use kymux::{kycom, types};
  
-@@ -27,6 +27,9 @@ use super::{KymuxBackendConfig, PlatformEndpoints};
+@@ -27,6 +27,9 @@ use super::{KymuxBackendConfig, StreamingEndpoints};
  use crate::metrics::MetricsProducer;
  use crate::platform::message::MessageForwarder;
  use crate::platform::player;
@@ -80,9 +80,9 @@ index c33eb83..72b35d2 100644
 +use crate::platform::{MediaPacket, MediaPacketKind, PacketSink};
 +use crate::runtime::Task;
  use crate::platform::{InputClient, InputPipeline};
- use crate::{BackendDriver, MessageSender};
- use crate::{Error, Result};
-@@ -43,10 +46,91 @@ impl Player {
+ use crate::{Error, MessageSender, Result, StreamingDriver};
+ 
+@@ -42,10 +45,91 @@ impl Player {
      }
  }
  
@@ -174,20 +174,20 @@ index c33eb83..72b35d2 100644
  ) -> Result<Option<Vec<player::VideoConfig>>> {
      if endpoints.is_empty() {
          return Ok(None);
-@@ -66,7 +150,11 @@ fn create_video_config(
+@@ -65,7 +149,11 @@ fn create_video_config(
  
      let mut player_config_list = vec![];
  
--    for (config, endpoint) in video_config.iter().zip(endpoints.into_iter()) {
-+    for (index, (config, endpoint)) in video_config.iter().zip(endpoints.into_iter()).enumerate() {
+-    for (config, endpoint) in video_config.iter().zip(endpoints) {
++    for (index, (config, endpoint)) in video_config.iter().zip(endpoints).enumerate() {
 +        if let Some(sink) = media_sinks.video.get_mut(index).and_then(Option::take) {
 +            sinks.push(Task::spawn(packet_sink_task(config.display_id, endpoint, sink)));
 +            continue;
 +        }
-         let uri = kycom.register_and_forward(endpoint)?.url();
- 
-         let player_config = player::VideoConfig {
-@@ -80,6 +168,9 @@ fn create_video_config(
+         // The forwarder lifetime is bound to kycom
+         let (addr, _) = kycom.register_and_forward(endpoint)?;
+         let uri = addr.url();
+@@ -81,6 +169,9 @@ fn create_video_config(
          player_config_list.push(player_config);
      }
  
@@ -197,7 +197,7 @@ index c33eb83..72b35d2 100644
      Ok(Some(player_config_list))
  }
  
-@@ -87,6 +178,8 @@ fn create_audio_config(
+@@ -88,6 +179,8 @@ fn create_audio_config(
      kycom: &mut kycom::KyCom,
      backend_config: &KymuxBackendConfig<'_>,
      endpoint: Option<types::AudioClientEndpoint>,
@@ -206,7 +206,7 @@ index c33eb83..72b35d2 100644
  ) -> Result<Option<player::AudioConfig>> {
      let Some(endpoint) = endpoint else {
          return Ok(None);
-@@ -98,6 +191,11 @@ fn create_audio_config(
+@@ -99,6 +192,11 @@ fn create_audio_config(
          .as_ref()
          .expect("called without audio config");
  
@@ -215,10 +215,10 @@ index c33eb83..72b35d2 100644
 +        return Ok(None);
 +    }
 +
-     let uri = kycom.register_and_forward(endpoint)?.url();
-     let player_config = player::AudioConfig {
-         uri,
-@@ -113,10 +211,13 @@ fn create_player(
+     // The forwarder lifetime is bound to kycom
+     let (addr, _) = kycom.register_and_forward(endpoint)?;
+     let uri = addr.url();
+@@ -116,10 +214,13 @@ fn create_player(
      metrics: Option<&MetricsProducer>,
      video_endpoints: Vec<types::VideoClientEndpoint>,
      audio_endpoint: Option<types::AudioClientEndpoint>,
@@ -234,18 +234,18 @@ index c33eb83..72b35d2 100644
  
      let player = if video_config.is_some() || audio_config.is_some() {
          let audio_buffer = audio_config.as_ref().map(|config| config.audio_buffer);
-@@ -190,6 +291,7 @@ struct InputService {
+@@ -195,6 +296,7 @@ struct InputService {
  
  pub(super) struct KymuxDesktop {
      _kycom: kycom::KyCom,
 +    packet_sinks: Vec<Task>,
      player: Option<Player>,
      input_service: Option<InputService>,
- }
-@@ -199,17 +301,21 @@ impl KymuxDesktop {
-         backend_config: &KymuxBackendConfig<'_>,
-         endpoints: PlatformEndpoints,
+ 
+@@ -210,17 +312,21 @@ impl KymuxDesktop {
          metrics: Option<MetricsProducer>,
+         metrics_tasks: Vec<crate::runtime::Task>,
+         #[cfg(feature = "kyrota")] kyrota: Option<super::kyrota::KyrotaTransport>,
 +        mut media_sinks: MediaSinks,
      ) -> Result<Self> {
          const IPC_PORTS: std::ops::Range<u16> = 9090..9100;
@@ -264,92 +264,105 @@ index c33eb83..72b35d2 100644
          )?;
  
          // Start input
-@@ -222,6 +328,7 @@ impl KymuxDesktop {
+@@ -233,6 +339,7 @@ impl KymuxDesktop {
  
          Ok(Self {
              _kycom: kycom,
 +            packet_sinks,
              player,
              input_service,
-         })
-@@ -268,6 +375,9 @@ impl BackendDriver for KymuxDesktop {
+             metrics_tasks,
+@@ -286,11 +393,13 @@ impl StreamingDriver for KymuxDesktop {
      }
  
      async fn stop(&mut self) -> Result<()> {
 +        for sink in self.packet_sinks.drain(..) {
 +            sink.abort();
 +        }
+         #[cfg(feature = "kyrota")]
+         if let Some(kyrota) = self.kyrota.take() {
+             kyrota.stop().await;
+         }
+-
          if let Some(player) = self.player.take() {
              player.stop().await?;
          }
 diff --git a/kyclient/src/kymux_backend/mod.rs b/kyclient/src/kymux_backend/mod.rs
-index 244d72d..4c22152 100644
+index 2b08681..24d7e78 100644
 --- a/kyclient/src/kymux_backend/mod.rs
 +++ b/kyclient/src/kymux_backend/mod.rs
-@@ -62,8 +62,10 @@ async fn new_platform_backend(
-     backend_config: &KymuxBackendConfig<'_>,
-     endpoints: PlatformEndpoints,
+@@ -72,6 +72,7 @@ async fn new_platform_backend(
      metrics: Option<MetricsProducer>,
+     metrics_tasks: Vec<crate::runtime::Task>,
+     #[cfg(feature = "kyrota")] kyrota: Option<kyrota::KyrotaTransport>,
 +    media_sinks: crate::media_sink::MediaSinks,
- ) -> Result<Box<dyn BackendDriver>> {
--    let backend = desktop::KymuxDesktop::new(backend_config, endpoints, metrics).await?;
-+    let backend =
-+        desktop::KymuxDesktop::new(backend_config, endpoints, metrics, media_sinks).await?;
+ ) -> Result<Box<dyn StreamingDriver>> {
+     let backend = desktop::KymuxDesktop::new(
+         backend_config,
+@@ -80,6 +81,7 @@ async fn new_platform_backend(
+         metrics_tasks,
+         #[cfg(feature = "kyrota")]
+         kyrota,
++        media_sinks,
+     )
+     .await?;
      Ok(Box::new(backend))
- }
- 
-@@ -72,6 +74,8 @@ async fn new_platform_backend(
-     backend_config: &KymuxBackendConfig<'_>,
-     endpoints: PlatformEndpoints,
+@@ -92,6 +94,8 @@ async fn new_platform_backend(
      metrics: Option<MetricsProducer>,
+     metrics_tasks: Vec<crate::runtime::Task>,
+     #[cfg(feature = "kyrota")] kyrota: Option<kyrota::KyrotaTransport>,
 +    // KyberNow (KYB-25): the web player has no sink; dropped (`Closed`).
 +    _media_sinks: crate::media_sink::MediaSinks,
- ) -> Result<Box<dyn BackendDriver>> {
-     let backend = web::KymuxWeb::new(backend_config, endpoints, metrics).await?;
-     Ok(Box::new(backend))
-@@ -107,9 +111,13 @@ pub(crate) struct KymuxBackend {
- 
- impl KymuxBackend {
-     pub(crate) async fn new(
--        backend_config: KymuxBackendConfig<'_>,
-+        mut backend_config: KymuxBackendConfig<'_>,
-         metrics: Option<&MetricsProducer>,
-     ) -> Result<Self> {
-+        // KyberNow (KYB-25): the application's sinks, out of the
-+        // configuration now: on any failure below, those not given to a
-+        // stream send `Closed` (the application frees what they hold).
-+        let media_sinks = crate::media_sink::MediaSinks::take(&mut backend_config.streaming_config);
-         let (transport, endpoints) = match &backend_config.kymux_config {
-             KymuxConfig::KyProto(_) => {
-                 let (transport, endpoint) =
-@@ -135,7 +143,8 @@ impl KymuxBackend {
+ ) -> Result<Box<dyn StreamingDriver>> {
+     let backend = web::KymuxWeb::new(
+         backend_config,
+@@ -159,6 +163,7 @@ impl KymuxBackend {
              }
          };
  
--        let platform = new_platform_backend(&backend_config, endpoints, metrics.cloned()).await?;
-+        let platform =
-+            new_platform_backend(&backend_config, endpoints, metrics.cloned(), media_sinks).await?;
- 
++
          Ok(Self {
-             platform,
+             transport,
+             msg_sender: config.msg_sender,
+@@ -176,6 +181,7 @@ impl crate::DataPlaneDriver for KymuxBackend {
+         http_client: &HttpClient,
+         streaming_config: &StreamingSessionConfig,
+         metrics: Option<&MetricsProducer>,
++        media_sinks: crate::media_sink::MediaSinks,
+     ) -> Result<Box<dyn StreamingDriver>> {
+         let kymux_config = match self.transport {
+             KyTransport::KyProto(_) => KymuxConfig::KyProto,
+@@ -249,6 +255,7 @@ impl crate::DataPlaneDriver for KymuxBackend {
+             metrics_tasks,
+             #[cfg(feature = "kyrota")]
+             kyrota,
++            media_sinks,
+         )
+         .await
+     }
 diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
-index 3258d78..9c75658 100644
+index 83a7471..b4f6fb3 100644
 --- a/kyclient/src/lib.rs
 +++ b/kyclient/src/lib.rs
-@@ -28,6 +28,7 @@ mod message_bus;
- pub mod metrics;
+@@ -32,6 +32,7 @@ pub mod metrics;
  pub(crate) mod runtime;
+ pub mod streams;
  mod util;
 +pub mod media_sink;
  
  #[cfg_attr(not(target_family = "wasm"), path = "./platform/desktop/mod.rs")]
  #[cfg_attr(target_family = "wasm", path = "./platform/web/mod.rs")]
-@@ -201,10 +202,12 @@ enum ConnectOutcome {
+@@ -131,6 +132,9 @@ trait DataPlaneDriver: KySend {
+         http_client: &HttpClient,
+         streaming_config: &StreamingSessionConfig,
+         metrics: Option<&MetricsProducer>,
++        // KyberNow (KYB-25): the application's packet sinks, out of
++        // `streaming_config`; those not given to a stream send `Closed`.
++        media_sinks: media_sink::MediaSinks,
+     ) -> Result<Box<dyn StreamingDriver>>;
  
- struct Handler {
-     conn_params: ConnectionParams,
--    http_client: HttpClient,
-+    http_client: Arc<HttpClient>,
+     fn stop(self: Box<Self>);
+@@ -247,6 +251,8 @@ struct Handler {
      event_manager: EventManager,
      message_sender: MessageSender,
      metrics: Option<MetricsProducer>,
@@ -358,16 +371,7 @@ index 3258d78..9c75658 100644
  
      state: Arc<Mutex<State>>,
      reconnection_state: ReconnectionState,
-@@ -249,7 +252,7 @@ impl Handler {
-     ) -> Result<Self> {
-         let auto_reconnection = connect_config.auto_reconnection;
-         let conn_params = ConnectionParams::new(connect_config)?;
--        let http_client = HttpClient::new(conn_params.clone())?;
-+        let http_client = Arc::new(HttpClient::new(conn_params.clone())?);
- 
-         Ok(Self {
-             conn_params,
-@@ -257,6 +260,7 @@ impl Handler {
+@@ -306,6 +312,7 @@ impl Handler {
              event_manager,
              message_sender,
              metrics,
@@ -375,7 +379,48 @@ index 3258d78..9c75658 100644
              state,
              reconnection_state: ReconnectionState::new(auto_reconnection),
  
-@@ -684,6 +688,34 @@ impl Handler {
+@@ -505,8 +512,13 @@ impl Handler {
+ 
+     async fn start_streaming_session(
+         &mut self,
+-        streaming_config: &StreamingSessionConfig,
++        streaming_config: &mut StreamingSessionConfig,
+     ) -> Result<()> {
++        // KyberNow (KYB-25): the application's sinks, out of the
++        // configuration now: on any failure below, those not given to a
++        // stream send `Closed` (the application frees what they hold).
++        let media_sinks = media_sink::MediaSinks::take(streaming_config);
++        let streaming_config = &*streaming_config;
+         let conn = self.connection.as_mut().ok_or(Error::Rejected)?;
+         let data_plane = conn.data_plane.as_mut().ok_or(Error::Rejected)?;
+ 
+@@ -530,6 +542,7 @@ impl Handler {
+                 &self.http_client,
+                 streaming_config,
+                 self.metrics.as_ref(),
++                media_sinks,
+             )
+             .await?;
+         conn.streaming = Some(streaming);
+@@ -705,7 +718,7 @@ impl Handler {
+                 self.schedule_reconnection();
+             }
+             Message::StartStreamingSession {
+-                config,
++                mut config,
+                 data_plane_config,
+             } => {
+                 if let Some(conn) = &self.connection
+@@ -729,7 +742,7 @@ impl Handler {
+                     _ => return Ok(()),
+                 }
+ 
+-                let ret = self.start_streaming_session(&config).await;
++                let ret = self.start_streaming_session(&mut config).await;
+                 let event = match &ret {
+                     Ok(()) => Event::StreamingStarted,
+                     Err(err) => {
+@@ -821,6 +834,34 @@ impl Handler {
              Message::SetBitrate { bitrate } => {
                  host_service::set_bitrate(&self.http_client, bitrate).await?
              }
@@ -410,7 +455,7 @@ index 3258d78..9c75658 100644
              Message::BitrateChanged { bitrate } => self.bitrate_changed(bitrate)?,
              Message::PlayerStarted => {
                  info!("Player started");
-@@ -879,9 +911,21 @@ pub struct VideoSessionConfig {
+@@ -1032,9 +1073,21 @@ pub struct VideoSessionConfig {
      pub player: VideoPlayerConfig,
  }
  
@@ -433,7 +478,7 @@ index 3258d78..9c75658 100644
  }
  
  impl AudioSessionConfig {
-@@ -1223,6 +1267,13 @@ impl Client {
+@@ -1410,6 +1463,13 @@ impl Client {
          Ok(())
      }
  
@@ -653,3 +698,16 @@ index d4a8d65..18836a9 100644
      }
  }
  
+diff --git a/kyclient/src/rtp_backend/mod.rs b/kyclient/src/rtp_backend/mod.rs
+index ba9dc1b..0b9f1ce 100644
+--- a/kyclient/src/rtp_backend/mod.rs
++++ b/kyclient/src/rtp_backend/mod.rs
+@@ -282,6 +282,8 @@ impl crate::DataPlaneDriver for RtpBackend {
+         http_client: &HttpClient,
+         streaming_config: &StreamingSessionConfig,
+         metrics: Option<&MetricsProducer>,
++        // KyberNow (KYB-25): no sink over RTP; dropped (`Closed`).
++        _media_sinks: crate::media_sink::MediaSinks,
+     ) -> Result<Box<dyn StreamingDriver>> {
+         let streaming = self
+             .start_streaming(streaming_config, http_client, peer_info, metrics.is_some())

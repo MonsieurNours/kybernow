@@ -166,10 +166,10 @@ index 7618b43..9614942 100644
  /// "as the host" alone): what a 4K stream ever needs.
  const GUEST_WITHOUT_HOST_MAX_BITRATE: u32 = 150_000_000;
 diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
-index 2528e7d..06ed3f9 100644
+index bdbeeff..0146409 100644
 --- a/kycontroller/src/main.rs
 +++ b/kycontroller/src/main.rs
-@@ -751,6 +751,9 @@ pub(crate) async fn force_idr(ctrl: web::Data<Controller>, user: Identity) -> Ht
+@@ -756,6 +756,9 @@ pub(crate) async fn force_idr(ctrl: web::Data<Controller>, user: Identity) -> Ht
  enum StreamRequest {
      /// A keyframe (`/force_idr`).
      Keyframe,
@@ -179,7 +179,7 @@ index 2528e7d..06ed3f9 100644
  }
  
  /// KyberNow: `request` to each of a session's video streams: the shared
-@@ -769,6 +772,7 @@ async fn to_video_streams(
+@@ -774,6 +777,7 @@ async fn to_video_streams(
              };
              let sent = match request {
                  StreamRequest::Keyframe => stream.avservice.video_force_idr(),
@@ -187,7 +187,7 @@ index 2528e7d..06ed3f9 100644
              };
              if let Err(err) = sent {
                  warn!("Failed to ask {request:?} of the video stream: {err:?}");
-@@ -778,6 +782,7 @@ async fn to_video_streams(
+@@ -783,6 +787,7 @@ async fn to_video_streams(
          for avserver in &mut services.video {
              let sent = match request {
                  StreamRequest::Keyframe => avserver.video_force_idr().await,
@@ -195,7 +195,7 @@ index 2528e7d..06ed3f9 100644
              };
              if let Err(err) = sent {
                  warn!("Failed to ask {request:?} of the video stream: {err:?}");
-@@ -786,6 +791,67 @@ async fn to_video_streams(
+@@ -791,6 +796,67 @@ async fn to_video_streams(
      }
  }
  
@@ -263,7 +263,7 @@ index 2528e7d..06ed3f9 100644
  fn create_listening_socket(config: &config::Config) -> std::io::Result<std::net::TcpListener> {
      use socket2::{Domain, Protocol, Socket, Type};
      use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-@@ -987,7 +1053,8 @@ async fn real_main(config: config::Config) -> Result<()> {
+@@ -1042,7 +1108,8 @@ async fn real_main(config: config::Config) -> Result<()> {
                  .service(enumerate_displays)
                  .service(stop_streaming)
                  .service(set_bitrate)

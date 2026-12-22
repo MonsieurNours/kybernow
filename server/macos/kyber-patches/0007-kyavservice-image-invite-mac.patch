@@ -67,10 +67,10 @@ index 45cddf6..cadd16b 100644
                  response.send(Err(kyavservice_types::Error(reason)))?;
                  return Ok(());
 diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
-index 7dc94d7..9bb138a 100644
+index 4036110..51a1546 100644
 --- a/kyavservice/src/txproto/video.rs
 +++ b/kyavservice/src/txproto/video.rs
-@@ -663,6 +663,7 @@ fn create_videotoolbox(
+@@ -669,6 +669,7 @@ fn create_videotoolbox(
      config: &VideoConfig,
      video_source: &txproto_rs::Handle,
  ) -> Result<txproto_rs::Handle> {
@@ -78,7 +78,7 @@ index 7dc94d7..9bb138a 100644
      // Configure Codec
      let mut options = vec![
          ("preset", "medium").into(),
-@@ -708,7 +709,21 @@ fn create_videotoolbox(
+@@ -714,7 +715,21 @@ fn create_videotoolbox(
  
      info!("Create encoder {enc_name}");
      let encoder = ctx.create_encoder(config)?;
@@ -101,7 +101,7 @@ index 7dc94d7..9bb138a 100644
  
      Ok(encoder)
  }
-@@ -782,7 +797,19 @@ pub(crate) fn configure(
+@@ -788,7 +803,19 @@ pub(crate) fn configure(
          Some(Dictionary::from_entries(&options)?)
      };
  

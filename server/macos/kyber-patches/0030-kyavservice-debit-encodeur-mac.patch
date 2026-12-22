@@ -1,8 +1,8 @@
 diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
-index a08b1f8..5048a40 100644
+index 7a90a39..7d8e20c 100644
 --- a/kyavservice/src/txproto/video.rs
 +++ b/kyavservice/src/txproto/video.rs
-@@ -669,7 +669,6 @@ fn create_videotoolbox(
+@@ -681,7 +681,6 @@ fn create_videotoolbox(
          ("prio_speed", true).into(),
          ("realtime", true).into(),
          ("power_efficient", 0).into(),
@@ -10,7 +10,7 @@ index a08b1f8..5048a40 100644
          ("bf", 0).into(),
          ("b_ref_mode", 0).into(),
          ("b", config.bitrate as i64).into(),
-@@ -685,6 +684,12 @@ fn create_videotoolbox(
+@@ -697,6 +696,12 @@ fn create_videotoolbox(
          options.push(("colorspace", "bt2020nc").into());
          options.push(("color_range", "tv").into());
      }

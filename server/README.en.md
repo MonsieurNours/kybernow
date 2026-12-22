@@ -2,7 +2,7 @@
 
 English · [Français](README.md)
 
-KyberNow Station, everything that runs on the Windows computer that streams the picture: the Kyber 0.29 server (patched, see [docs/kyber-changes.en.md](../docs/kyber-changes.en.md)), KyberNow Admin (the Station's administration in the browser), the notification area icon and the installer that sets it all up.
+KyberNow Station, everything that runs on the Windows computer that streams the picture: the Kyber 0.30 server (patched, see [docs/kyber-changes.en.md](../docs/kyber-changes.en.md)), KyberNow Admin (the Station's administration in the browser), the notification area icon and the installer that sets it all up.
 
 | Folder | Contents |
 |---|---|

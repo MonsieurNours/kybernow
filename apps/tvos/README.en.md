@@ -2,7 +2,7 @@
 
 English · [Français](README.md)
 
-KyberNow Link, the KyberNow streaming client for the TV: your computer (KyberNow Station: Kyber 0.29 server + KyberNow Admin) full screen, with the Siri Remote or a gamepad, at up to 4K 60 Hz (the Apple TV's limit), with multichannel sound and up to four gamepads. Brand v2 ([guidelines](../../brand/v2/README.en.md)); mockup followed screen by screen: [Claude Design](https://claude.ai/artifact/RfGbfguTyAP1jjwFASVRyK) (home, adding, Top Shelf, passage, session, gamepads, settings).
+KyberNow Link, the KyberNow streaming client for the TV: your computer (KyberNow Station: Kyber 0.30 server + KyberNow Admin) full screen, with the Siri Remote or a gamepad, at up to 4K 60 Hz (the Apple TV's limit), with multichannel sound and up to four gamepads. Brand v2 ([guidelines](../../brand/v2/README.en.md)); mockup followed screen by screen: [Claude Design](https://claude.ai/artifact/RfGbfguTyAP1jjwFASVRyK) (home, adding, Top Shelf, passage, session, gamepads, settings).
 
 **Installing the app without the App Store**: [SIDELOAD.en.md](SIDELOAD.en.md).
 
@@ -82,7 +82,7 @@ xcodegen generate
 open KyberNowTV.xcodeproj
 ```
 
-`scripts/build-kyber-tvos.sh` builds Kyber 0.29's libkynput and libkyclient, with the Mac app's patches (`apps/macos/kyber-patches`), for Apple TV and its simulator (tier 3 Rust targets: `-Zbuild-std`, like Kyber's `build-ios.sh`), plus libopus. VLC is never called (the app decodes image and sound): empty functions satisfy the linker. Everything goes into `Vendor/KyberSDK.xcframework` (arm64 only), the headers into `Vendor/include` (`CKyber` and `COpus` modules); the app only takes libkynput, libopus and those empty functions from it. The script only replaces those two entries of `Vendor/`: the core (`Vendor/KyberNow.xcframework`) stays in place. `apps/apple/scripts/build-apple-mobile.sh tvos` builds the core (`kybernow-core`) and its C bridge (`kybernow-apple`) as static libraries, device and simulator, gathered in `Vendor/KyberNow.xcframework` with the `kybernow.h` header (`CKyberNow` module, `Vendor/KyberNow/include`).
+`scripts/build-kyber-tvos.sh` builds Kyber 0.30's libkynput and libkyclient, with the Mac app's patches (`apps/macos/kyber-patches`), for Apple TV and its simulator (tier 3 Rust targets: `-Zbuild-std`, like Kyber's `build-ios.sh`), plus libopus. VLC is never called (the app decodes image and sound): empty functions satisfy the linker. Everything goes into `Vendor/KyberSDK.xcframework` (arm64 only), the headers into `Vendor/include` (`CKyber` and `COpus` modules); the app only takes libkynput, libopus and those empty functions from it. The script only replaces those two entries of `Vendor/`: the core (`Vendor/KyberNow.xcframework`) stays in place. `apps/apple/scripts/build-apple-mobile.sh tvos` builds the core (`kybernow-core`) and its C bridge (`kybernow-apple`) as static libraries, device and simulator, gathered in `Vendor/KyberNow.xcframework` with the `kybernow.h` header (`CKyberNow` module, `Vendor/KyberNow/include`).
 
 **PyroWave and Kyber** ([docs/pyrowave-client-apple.en.md](../../docs/pyrowave-client-apple.en.md)): the decoder is in KyberKit and the `pyrowave` capability always goes to the core, but the kyclient patch 0025 (`VideoCodec::PyroWave`, `fallback_codec`) and the core's `pyrowave` feature are applied by default since 0.11.1 by `scripts/build-kyber-tvos.sh` then `../apple/scripts/build-apple-mobile.sh tvos` (`kybernow-apple`'s `kyber-pyrowave` feature). `--sans-pyrowave` leaves them out: the core then never asks Kyber for PyroWave.
 

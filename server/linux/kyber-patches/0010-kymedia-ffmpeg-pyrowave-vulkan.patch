@@ -1,50 +1,38 @@
-diff --git a/subprojects/ffmpeg.wrap b/subprojects/ffmpeg.wrap
-index d239137..2a9023d 100644
---- a/subprojects/ffmpeg.wrap
-+++ b/subprojects/ffmpeg.wrap
-@@ -48,6 +48,7 @@ diff_files =
-   ffmpeg/patches/0020-avutil-hwcontext-fix-bogus-unmap-detection-in-av_hw.patch,
-   ffmpeg/patches/0021-avcodec-pyrowave-d3d11-encoder.patch,
-   ffmpeg/patches/0023-avcodec-debit-en-direct.patch,
-+  ffmpeg/patches/0024-avcodec-pyrowave-vulkan-encoder.patch,
-   ffmpeg/patches/0030-avcodec-kybernow-vbv.patch
- 
- [provide]
-diff --git a/subprojects/packagefiles/ffmpeg/meson.build b/subprojects/packagefiles/ffmpeg/meson.build
-index af406ee..0659c71 100644
---- a/subprojects/packagefiles/ffmpeg/meson.build
-+++ b/subprojects/packagefiles/ffmpeg/meson.build
-@@ -205,6 +205,10 @@ elif host_machine.system() == 'linux'
-     '--enable-libvpl',
-     '--enable-libdrm',
-     '--enable-vulkan',
+diff --git a/meson.build b/meson.build
+index 59a2555..66680f9 100644
+--- a/meson.build
++++ b/meson.build
+@@ -252,6 +252,10 @@ if host_machine.system() == 'linux'
+     'vdpau_x11' : 'enabled',
+     'amf'       : 'enabled',
+     'v4l2_m2m'  : 'enabled',
 +    # KyberNow (Station Linux): PyroWave encoder of DMA-BUF frames
 +    # (libpyrowave-shared.so, built into the rootfs before this build by
 +    # server/linux/scripts/pyrowave-linux.sh ; docs/pyrowave.md).
-+    '--enable-libpyrowave-vulkan',
-     # Disable features autodetected from host -dev packages but unused by VLC;
-     # their system libs are not in _ext_deps, so they break the static link.
-     '--disable-sndio',
++    'libpyrowave_vulkan' : 'enabled',
+     'libxcb'        : 'enabled',  # x11grab, autodetected by configure
+     'libxcb_shm'    : 'enabled',
+     'libxcb_shape'  : 'enabled',
+diff --git a/subprojects/ffmpeg.wrap b/subprojects/ffmpeg.wrap
+index 1289c12..7cba1ad 100644
+--- a/subprojects/ffmpeg.wrap
++++ b/subprojects/ffmpeg.wrap
+@@ -56,6 +56,7 @@ diff_files =
+   ffmpeg/patches/0032-meson-build-h265_profile_level-for-DXVA-HEVC-hwaccels.patch,
+   ffmpeg/patches/0021-avcodec-pyrowave-d3d11-encoder.patch,
+   ffmpeg/patches/0023-avcodec-debit-en-direct.patch,
++  ffmpeg/patches/0024-avcodec-pyrowave-vulkan-encoder.patch,
+   ffmpeg/patches/0030-avcodec-kybernow-vbv.patch,
+   ffmpeg/patches/0060-avcodec-reprise-sans-image-cle.patch
+ 
 diff --git a/subprojects/packagefiles/ffmpeg/patches/0024-avcodec-pyrowave-vulkan-encoder.patch b/subprojects/packagefiles/ffmpeg/patches/0024-avcodec-pyrowave-vulkan-encoder.patch
 new file mode 100644
-index 0000000..2a65ce9
+index 0000000..45cb646
 --- /dev/null
 +++ b/subprojects/packagefiles/ffmpeg/patches/0024-avcodec-pyrowave-vulkan-encoder.patch
-@@ -0,0 +1,727 @@
-+From: KyberNow
-+Subject: [PATCH] avcodec: PyroWave encoder for DMA-BUF frames (Vulkan)
-+
-+The Linux counterpart of libpyrowave (D3D11) and libpyrowave_metal:
-+libpyrowave_vulkan imports the DMA-BUF frames of a PipeWire screen capture
-+(DRM PRIME) in a Vulkan device without any copy, waits for the
-+compositor's implicit fence (sync file), and lets PyroWave convert RGB to
-+YCbCr and scale on the GPU. Frames in system memory are converted on the
-+CPU, through tables of source offsets built once per size. Options,
-+configuration packet, frame budget and packetization come from
-+libavcodec/pyrowave_common.h (0021). KyberNow, docs/pyrowave.md.
-+---
+@@ -0,0 +1,802 @@
 +diff --git a/configure b/configure
-+index 5b10300..e4f0f71 100755
++index 64af0ea..e235e0e 100755
 +--- a/configure
 ++++ b/configure
 +@@ -266,6 +266,7 @@ External library support:
@@ -79,8 +67,20 @@ index 0000000..2a65ce9
 + 
 + # Funny iconv installations are not unusual, so check it after all flags have been set
 + if enabled libc_iconv; then
++diff --git a/depgraph.py b/depgraph.py
++index b5af4f7..92b0192 100644
++--- a/depgraph.py
+++++ b/depgraph.py
++@@ -730,6 +730,7 @@ GRAPH = {'aac_adtstoasc_bsf': {'select': ['adts_header', 'mpeg4audio']},
++  'libopus_decoder': {'deps': ['libopus']},
++  'libopus_encoder': {'deps': ['libopus'], 'select': ['audio_frame_queue']},
++  'libpyrowave_encoder': {'deps': ['libpyrowave', 'd3d11va']},
+++ 'libpyrowave_vulkan_encoder': {'deps': ['libpyrowave_vulkan', 'libdrm']},
++  'libplacebo_filter': {'deps': ['libplacebo', 'vulkan']},
++  'librav1e_encoder': {'deps': ['librav1e']},
++  'librist_protocol': {'deps': ['librist'], 'select': ['network']},
 +diff --git a/libavcodec/Makefile b/libavcodec/Makefile
-+index a96b44a..d9a7b92 100644
++index 3a6a2e8..d854dc4 100644
 +--- a/libavcodec/Makefile
 ++++ b/libavcodec/Makefile
 +@@ -1203,6 +1203,7 @@ OBJS-$(CONFIG_LIBOPUS_DECODER)            += libopusdec.o libopus.o     \
@@ -758,3 +758,78 @@ index 0000000..2a65ce9
 ++    .defaults       = pw_defaults,
 ++    .caps_internal  = FF_CODEC_CAP_INIT_CLEANUP,
 ++};
++diff --git a/libavcodec/meson.build b/libavcodec/meson.build
++index 8586d35..15e08d8 100644
++--- a/libavcodec/meson.build
+++++ b/libavcodec/meson.build
++@@ -602,6 +602,7 @@ libavcodec_optional_sources = {
++   'libopus_decoder' : files('libopusdec.c','libopus.c','vorbis_data.c'),
++   'libopus_encoder' : files('libopusenc.c','libopus.c','vorbis_data.c'),
++   'libpyrowave_encoder' : files('libpyrowave_enc.c'),
+++  'libpyrowave_vulkan_encoder' : files('libpyrowave_vulkan_enc.c'),
++   'librav1e_encoder' : files('librav1e.c'),
++   'librsvg_decoder' : files('librsvgdec.c'),
++   'libshine_encoder' : files('libshine.c'),
++diff --git a/meson.build b/meson.build
++index 88f6b15..76b193d 100644
++--- a/meson.build
+++++ b/meson.build
++@@ -1574,6 +1574,7 @@ external_library_list = library_gpl_list + library_nonfree_list + library_versio
++   'libopus',
++   'libplacebo',
++   'libpyrowave',
+++  'libpyrowave_vulkan',
++   'libpulse',
++   'libqrencode',
++   'libquirc',
++@@ -2820,6 +2821,29 @@ elif conf.get('libvpl') == 1
++   conf.set10('struct_mfxConfigInterface'.to_lower(), cc.has_type('struct mfxConfigInterface', prefix: '#include <vpl/mfxdefs.h>\n#include <vpl/mfxvideo.h>', dependencies: _vpl_hdr_deps, args: project_c_args))
++ endif
++ 
+++# KyberNow: libpyrowave_vulkan (docs/pyrowave.md). pyrowave.h needs the Vulkan
+++# 1.4 headers of this build (VkQueueGlobalPriority), those of the vulkan
+++# dependency, not the system ones: checked here, after the vulkan check, with
+++# only its include paths (internal deps can't be handed to compiler checks).
+++_kn_pw_vulkan = false
+++_kn_pw_deps = []
+++if get_option('libpyrowave_vulkan').allowed() and conf.get('vulkan', 0) == 1
+++  _kn_pw_dep = dependency('pyrowave-shared', required : get_option('libpyrowave_vulkan'), static : conf.get('static').is_odd())
+++  if _kn_pw_dep.found()
+++    _kn_pw_hdr = [_kn_pw_dep]
+++    foreach d : get_variable('vulkan_extra_deps', [])
+++      _kn_pw_hdr += d.partial_dependency(includes : true, compile_args : true)
+++    endforeach
+++    _kn_pw_vulkan = cc.has_header('pyrowave.h', dependencies : _kn_pw_hdr, args : project_c_args)
+++    _kn_pw_deps = [_kn_pw_dep]
+++  endif
+++endif
+++if get_option('libpyrowave_vulkan').enabled() and not _kn_pw_vulkan
+++  error('libpyrowave_vulkan: pyrowave-shared, or pyrowave.h with the Vulkan headers of this build, not found')
+++endif
+++conf.set10('libpyrowave_vulkan', _kn_pw_vulkan)
+++set_variable('libpyrowave_vulkan_extra_deps', _kn_pw_vulkan ? _kn_pw_deps : [])
+++
++ # Manual check for libx264
++ if conf.get('libx264') == 1
++   conf.set10('libx264_hdr10', true)
++diff --git a/meson_options.txt b/meson_options.txt
++index dfcbb0b..3025bbf 100644
++--- a/meson_options.txt
+++++ b/meson_options.txt
++@@ -46,6 +46,8 @@ option('libopus', type: 'feature', value: 'disabled')
++ option('libplacebo', type: 'feature', value: 'disabled')
++ # KyberNow: PyroWave encoding of D3D11 frames via libpyrowave (docs/pyrowave.md).
++ option('libpyrowave', type: 'feature', value: 'disabled')
+++# KyberNow: PyroWave encoding of DMA-BUF frames via libpyrowave (Vulkan) (docs/pyrowave.md).
+++option('libpyrowave_vulkan', type: 'feature', value: 'disabled')
++ option('libpulse', type: 'feature', value: 'disabled')
++ option('librabbitmq', type: 'feature', value: 'disabled')
++ option('librav1e', type: 'feature', value: 'disabled')
++@@ -953,6 +955,7 @@ option('libopencore_amrnb_encoder', type: 'feature', value: 'auto')
++ option('libopenjpeg_encoder', type: 'feature', value: 'auto')
++ option('libopus_encoder', type: 'feature', value: 'auto')
++ option('libpyrowave_encoder', type: 'feature', value: 'auto')
+++option('libpyrowave_vulkan_encoder', type: 'feature', value: 'auto')
++ option('librav1e_encoder', type: 'feature', value: 'auto')
++ option('libshine_encoder', type: 'feature', value: 'auto')
++ option('libspeex_encoder', type: 'feature', value: 'auto')

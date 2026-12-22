@@ -1,8 +1,8 @@
 diff --git a/kynput-rs/src/lib.rs b/kynput-rs/src/lib.rs
-index ee44e8d..1208a26 100644
+index 7a293df..1e612c3 100644
 --- a/kynput-rs/src/lib.rs
 +++ b/kynput-rs/src/lib.rs
-@@ -1703,3 +1703,9 @@ pub fn init_logger() {
+@@ -1674,3 +1674,9 @@ pub fn init_logger() {
          )
      };
  }
@@ -13,7 +13,7 @@ index ee44e8d..1208a26 100644
 +    unsafe { sys::kynput_host_pen_available() }
 +}
 diff --git a/kynput/Cargo.toml b/kynput/Cargo.toml
-index 32d05e0..78d1e4f 100644
+index 34882dc..bf236c5 100644
 --- a/kynput/Cargo.toml
 +++ b/kynput/Cargo.toml
 @@ -65,8 +65,10 @@ features = [
@@ -28,10 +28,10 @@ index 32d05e0..78d1e4f 100644
  ]
  
 diff --git a/kynput/src/capi/mod.rs b/kynput/src/capi/mod.rs
-index ca128ee..2f90a21 100644
+index 2afce32..d9979e6 100644
 --- a/kynput/src/capi/mod.rs
 +++ b/kynput/src/capi/mod.rs
-@@ -822,6 +822,16 @@ pub extern "C" fn kynput_mouse_position_y(position: &MousePosition) -> i16 {
+@@ -858,6 +858,16 @@ pub extern "C" fn kynput_mouse_position_y(position: &MousePosition) -> i16 {
      position.y
  }
  
@@ -49,13 +49,13 @@ index ca128ee..2f90a21 100644
  pub extern "C" fn kynput_mouse_wheel_unref(mouse_wheel: Option<Box<MouseWheel>>) {
      drop(mouse_wheel);
 diff --git a/kynput/src/windows/host_keyboard_mouse.rs b/kynput/src/windows/host_keyboard_mouse.rs
-index f392367..2df9153 100644
+index b380ac3..93d7ff0 100644
 --- a/kynput/src/windows/host_keyboard_mouse.rs
 +++ b/kynput/src/windows/host_keyboard_mouse.rs
-@@ -35,10 +35,11 @@ use windows_sys::Win32::{
- use crate::pipeline::{InputConsumerHandle, InputHandler};
+@@ -36,10 +36,11 @@ use crate::pipeline::{InputConsumerHandle, InputHandler};
  use crate::types::UnicodeInput;
  use crate::utils::event_loop::{self, EventLoopConsumer, EventLoopControl};
+ use crate::utils::motion_limiter::{Motion, MotionLimiter};
 +use crate::windows::host_pen::{self, HostPen};
  use crate::windows::utils::{KeyboardRepeatSettings, KeyboardSettingsMonitor};
  use crate::windows::{check_win32_error, last_win32_error, utils::Event};
@@ -64,8 +64,8 @@ index f392367..2df9153 100644
 +    Display, KeyboardKey, MouseButton, MouseButtonType, MouseMove, MousePosition, MouseWheel, Pen,
  };
  use crate::{Error, Result};
- use crate::{HostConfig, InputConsumer, InputPacket, InputType, Modifiers, Payload};
-@@ -146,9 +147,14 @@ struct Backend {
+ use crate::{
+@@ -149,11 +150,16 @@ struct Backend {
      virtualscreen: Display,
      displays: HashMap<u32, Display>,
      desktop: HDESK,
@@ -74,16 +74,18 @@ index f392367..2df9153 100644
      modifiers: Modifiers,
      sas_event: Option<Event>,
      key_repeat: Option<KeyRepeatManager>,
+     mouse_inject_config: MouseInjectConfig,
+     motion_limiter: Option<MotionLimiter>,
 +    /// KyberNow: the synthetic pen, created at the first pen packet.
 +    pen: Option<HostPen>,
 +    pen_failed: bool,
  }
  
- fn get_virtualscreen() -> Display {
-@@ -207,9 +213,57 @@ impl Backend {
-             } else {
-                 None
+ // Windows coalesces pending WM_MOUSEMOVE messages by default, like it does
+@@ -233,9 +239,47 @@ impl Backend {
              },
+             mouse_inject_config,
+             motion_limiter: MotionLimiter::new(mouse_inject_config.rate_limit),
 +            pen: None,
 +            pen_failed: false,
 +            pen_desktop_switch: None,
@@ -125,20 +127,10 @@ index f392367..2df9153 100644
 +        Ok(())
 +    }
 +
-+    /// When something must be done again: a held key's repeat, the pen.
-+    fn next_deadline(&self) -> Option<Duration> {
-+        let keys = self.key_repeat.as_ref().and_then(|kr| kr.next_deadline());
-+        let pen = self.pen.as_ref().and_then(|pen| pen.next_deadline());
-+        match (keys, pen) {
-+            (Some(a), Some(b)) => Some(a.min(b)),
-+            (a, b) => a.or(b),
-+        }
-+    }
-+
      fn send_inputs(&mut self, inputs: &mut [INPUT]) -> Result<()> {
          let count = inputs.len() as u32;
          let mut ret = unsafe {
-@@ -222,9 +276,7 @@ impl Backend {
+@@ -248,9 +292,7 @@ impl Backend {
          if ret == 0 && unsafe { GetLastError() } == ERROR_ACCESS_DENIED {
              // We assume that a desktop switch has occured when
              // ERROR_ACCESS_DENIED is returned by SendInput().
@@ -149,7 +141,24 @@ index f392367..2df9153 100644
  
              ret = unsafe {
                  SendInput(
-@@ -546,6 +598,7 @@ impl Backend {
+@@ -580,11 +622,11 @@ impl Backend {
+             .as_ref()
+             .and_then(|limiter| limiter.next_deadline(Instant::now()));
+ 
+-        // Wake up for the earliest of both
+-        match (key_repeat, motion) {
+-            (Some(key_repeat), Some(motion)) => Some(key_repeat.min(motion)),
+-            (key_repeat, motion) => key_repeat.or(motion),
+-        }
++        // KyberNow: the pen near the surface is injected again (host_pen).
++        let pen = self.pen.as_ref().and_then(|pen| pen.next_deadline());
++
++        // Wake up for the earliest of them
++        [key_repeat, motion, pen].into_iter().flatten().min()
+     }
+ 
+     // Inject a received packet, mouse motion through the MotionLimiter if any
+@@ -624,6 +666,7 @@ impl Backend {
              Payload::MousePosition(ref position) => self.inject_position(position),
              Payload::MouseWheel(ref event) => self.inject_wheel(event),
              Payload::Unicode(ref unicode) => self.inject_unicode(unicode),
@@ -157,7 +166,7 @@ index f392367..2df9153 100644
              _ => {
                  error!("Unexpected packet type {:?}", pkt.get_type());
                  Err(Error::InvalidType)
-@@ -573,6 +626,23 @@ impl Backend {
+@@ -660,6 +703,23 @@ impl Backend {
      }
  
      fn on_timeout(&mut self) -> Result<()> {
@@ -181,17 +190,7 @@ index f392367..2df9153 100644
          // Process key repeats
          if let Some(scancode) = self.key_repeat.as_mut().and_then(|kr| kr.process_repeats()) {
              let key = KeyboardKey::new(scancode, true);
-@@ -636,8 +706,7 @@ impl HostKeyboardMouseHandler {
-         let mut backend = Backend::create(host_config, key_repeat_enabled)?;
- 
-         loop {
--            let event = if let Some(kr) = backend.key_repeat.as_ref() {
--                let timeout = kr.next_deadline().unwrap_or(Duration::MAX);
-+            let event = if let Some(timeout) = backend.next_deadline() {
-                 let Ok(event) = consumer.poll_timeout(timeout) else {
-                     backend.on_timeout()?;
-                     continue;
-@@ -692,6 +761,7 @@ impl InputHandler for HostKeyboardMouseHandler {
+@@ -794,6 +854,7 @@ impl InputHandler for HostKeyboardMouseHandler {
                  InputType::MouseMove,
                  InputType::MouseWheel,
                  InputType::Unicode,

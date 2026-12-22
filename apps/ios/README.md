@@ -2,7 +2,7 @@
 
 [English](README.en.md) · Français
 
-KyberNow Link, le client de streaming de KyberNow sur l'iPhone et l'iPad : on retrouve son ordinateur (KyberNow Station : serveur Kyber 0.29 + KyberNow Admin) en plein écran, au doigt, au clavier et au trackpad de l'iPad, ou à la manette. Identité v2 ([charte](../../brand/v2/README.md)) ; maquettes : [Claude Design](https://claude.ai/artifact/4ef5m4JSRnzuitJcuCFjMX) (accueil, ajout, passage, session iPhone et iPad, mesures, réglages, états d'exception, icône, lancement). Écrans et textes communs à toutes les apps KyberNow Link : [docs/link-ui.md](../../docs/link-ui.md).
+KyberNow Link, le client de streaming de KyberNow sur l'iPhone et l'iPad : on retrouve son ordinateur (KyberNow Station : serveur Kyber 0.30 + KyberNow Admin) en plein écran, au doigt, au clavier et au trackpad de l'iPad, ou à la manette. Identité v2 ([charte](../../brand/v2/README.md)) ; maquettes : [Claude Design](https://claude.ai/artifact/4ef5m4JSRnzuitJcuCFjMX) (accueil, ajout, passage, session iPhone et iPad, mesures, réglages, états d'exception, icône, lancement). Écrans et textes communs à toutes les apps KyberNow Link : [docs/link-ui.md](../../docs/link-ui.md).
 
 iOS et iPadOS 18 au moins. Même identifiant que les apps Mac et Apple TV (`fr.leslignesclaires.kybernow` : Trousseau et iCloud partagés). L'app n'est ni sur l'App Store ni sur TestFlight : **l'installer depuis un Mac** : [SIDELOAD.md](SIDELOAD.md). L'app repose sur le cœur Rust, comme les apps Mac et Apple TV ([docs/coeur-apple.md](../../docs/coeur-apple.md)).
 

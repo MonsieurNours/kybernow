@@ -12,6 +12,8 @@
 # (/usr/lib/kybernow-station/bin → ../runtime/lib).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../../scripts/kyber-toolchain.sh
+. "$HERE/../../scripts/kyber-toolchain.sh"
 TARGET="${1:?cible manquante (windows, macos, linux)}"
 ROOTFS="$(cd "${2:?rootfs manquant}" && pwd -P)"
 OUTPUT="${3:?sortie manquante}"
@@ -24,7 +26,7 @@ case "$TARGET" in
 windows)
     # shellcheck disable=SC2046  # options de pkg-config, mot à mot
     x86_64-w64-mingw32-gcc -O2 -o "$OUTPUT" "$HERE/encoder_check.c" -I"$ROOTFS/include" \
-        $(PKG_CONFIG_LIBDIR="$PC" pkg-config --static --libs libavcodec libavutil) -static-libgcc
+        -static-libgcc $(kyber_win_ffmpeg_libs "$PC" libavcodec libavutil)
     x86_64-w64-mingw32-strip --strip-debug "$OUTPUT"
     ;;
 macos)

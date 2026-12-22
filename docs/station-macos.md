@@ -46,7 +46,7 @@ Reste pour finir le jalon : une image sur un autre appareil (les apps KyberNow p
 | Sujet | Choix |
 |---|---|
 | Mac pris en charge | Puce Apple seulement (M1 et suivantes), macOS 15 Sequoia ou plus récent. Pas de Mac Intel |
-| Moteur | Le serveur macOS de Kyber 0.29 (kycontroller, kyavserver avec txproto, kynputserver), avec nos correctifs. Pas de moteur à nous |
+| Moteur | Le serveur macOS de Kyber 0.30 (kycontroller, kyavserver avec txproto, kynputserver), avec nos correctifs. Pas de moteur à nous |
 | Admin | Le même `kyber-admin`, compilé pour macOS, mêmes routes et même interface ; les parties propres à Windows reçoivent leur équivalent Mac derrière les mêmes modules |
 | Écran virtuel | `CGVirtualDisplay`, API privée d'Apple (celle de BetterDisplay et DeskPad) : définition et fréquence de l'appareil, jusqu'à 4 écrans ; pendant la session, les écrans du Mac sont éteints, comme sous Windows (choix de l'auteur du 03/11/2026, revenu sur la recopie retenue d'abord). Pas d'App Store, et une version de macOS peut la casser : on le surveille à chaque bêta |
 | Son | Périphérique audio virtuel KyberNow dès la première version (plug-in Core Audio, 2 à 8 voies), comme les haut-parleurs virtuels sous Windows |

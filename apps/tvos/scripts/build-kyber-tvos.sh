@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compile le SDK client de Kyber 0.29 pour l'Apple TV (appareil et
+# Compile le SDK client de Kyber 0.30 pour l'Apple TV (appareil et
 # simulateur), avec les correctifs KyberNow de l'app Mac
 # (apps/macos/kyber-patches, appliqués par apps/macos/scripts/build-kyclient.sh
 # ou ici), et range le tout dans Vendor/ (ignoré par git).

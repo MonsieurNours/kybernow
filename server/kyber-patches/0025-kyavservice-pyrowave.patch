@@ -29,7 +29,7 @@ index 66942a6..b5091a1 100644
      KymuxStartAudio {
          uri: String,
 diff --git a/kyavservice/src/avconv/kymux_sink.rs b/kyavservice/src/avconv/kymux_sink.rs
-index 98c72ac..4fcc255 100644
+index 8d95b45..9e84160 100644
 --- a/kyavservice/src/avconv/kymux_sink.rs
 +++ b/kyavservice/src/avconv/kymux_sink.rs
 @@ -48,6 +48,8 @@ const KYMUX_CODEC_H264: u32 = 0x6832_3634;
@@ -41,7 +41,7 @@ index 98c72ac..4fcc255 100644
  
  // AVERROR(errno) = -(errno).  Values are stable on Linux and Windows.
  const AVERROR_EIO: i32 = -5; // -EIO
-@@ -270,11 +272,25 @@ fn codec_id_to_kymux(codec_id: sys::AVCodecID) -> Option<u32> {
+@@ -275,11 +277,25 @@ fn codec_id_to_kymux(codec_id: sys::AVCodecID) -> Option<u32> {
          Some(KYMUX_CODEC_AV1)
      } else if codec_id == sys::AVCodecID_AV_CODEC_ID_OPUS {
          Some(KYMUX_CODEC_OPUS)
@@ -68,7 +68,7 @@ index 98c72ac..4fcc255 100644
  /// AV_NOPTS_VALUE (i64::MIN) to 0 and mask everything else.
  fn clamp_pts(pts_raw: i64) -> u64 {
 diff --git a/kyavservice/src/avconv/mod.rs b/kyavservice/src/avconv/mod.rs
-index 66fb18d..0877462 100644
+index f49cdb3..ea7ca41 100644
 --- a/kyavservice/src/avconv/mod.rs
 +++ b/kyavservice/src/avconv/mod.rs
 @@ -237,6 +237,7 @@ fn video_config(
@@ -79,7 +79,7 @@ index 66fb18d..0877462 100644
          #[cfg(feature = "watermark")]
          watermark: None,
          #[cfg(target_os = "linux")]
-@@ -389,7 +390,21 @@ async fn handle_command(
+@@ -385,7 +386,21 @@ async fn handle_command(
              max_fps,
              hdr,
              hdr_capture,
@@ -101,7 +101,7 @@ index 66fb18d..0877462 100644
              // KyberNow (0022): HDR10, or SDR from the display's HDR
              // capture; HDR refused here (H.264, x264, 4:4:4) goes SDR.
              let (hdr_mode, refused) = crate::hdr::mode(
-@@ -410,7 +425,10 @@ async fn handle_command(
+@@ -406,7 +421,10 @@ async fn handle_command(
              // KyberNow (0020): this engine scales a share guest's own image
              // down but can't cap its rate; refused otherwise, and
              // kycontroller's start fails.
@@ -113,7 +113,7 @@ index 66fb18d..0877462 100644
              kybernow::check(scale, max_fps, scaling, false)
                  .map_err(|reason| Error::ConfigInvalid { reason })?;
  
-@@ -428,6 +446,7 @@ async fn handle_command(
+@@ -424,6 +442,7 @@ async fn handle_command(
                  video_config.watermark = config.watermark.clone();
              }
              video_config.hdr = hdr_mode;
@@ -122,7 +122,7 @@ index 66fb18d..0877462 100644
              let ret =
                  kymux::start_video(video_config, &uri, metrics_uri.as_deref(), sender.clone());
 diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
-index d7a0569..66883b1 100644
+index 8996950..2a70e9a 100644
 --- a/kyavservice/src/avconv/video.rs
 +++ b/kyavservice/src/avconv/video.rs
 @@ -70,6 +70,9 @@ pub(crate) struct VideoConfig {
@@ -135,7 +135,7 @@ index d7a0569..66883b1 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<config::WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -436,12 +439,18 @@ fn d3d11_filter(config: &VideoConfig) -> String {
+@@ -449,12 +452,18 @@ fn d3d11_filter(config: &VideoConfig) -> String {
  }
  
  fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
@@ -155,7 +155,7 @@ index d7a0569..66883b1 100644
              };
              (enc, d3d11_filter(config))
          }
-@@ -449,7 +458,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
+@@ -462,7 +471,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
              let enc = match config.codec {
                  VideoCodec::H264 => "h264_amf",
                  VideoCodec::HEVC => "hevc_amf",
@@ -164,7 +164,7 @@ index d7a0569..66883b1 100644
              };
              (enc, d3d11_filter(config))
          }
-@@ -457,7 +466,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
+@@ -470,7 +479,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
              let enc = match config.codec {
                  VideoCodec::H264 => "h264_vaapi",
                  VideoCodec::HEVC => "hevc_vaapi",
@@ -173,7 +173,7 @@ index d7a0569..66883b1 100644
              };
              if config.yuv444 {
                  warn!("VAAPI encoder doesn't support yuv444, falling back to NV12 (4:2:0)");
-@@ -472,7 +481,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
+@@ -485,7 +494,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
              let enc = match config.codec {
                  VideoCodec::H264 => "h264_qsv",
                  VideoCodec::HEVC => "hevc_qsv",
@@ -182,7 +182,7 @@ index d7a0569..66883b1 100644
              };
              let is_yuv444_hevc = config.codec == VideoCodec::HEVC && config.yuv444;
              let filter = match (vaapi_import(config), is_yuv444_hevc) {
-@@ -520,7 +529,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
+@@ -533,7 +542,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
                  // FFmpeg has no AV1 V4L2 M2M encoder; the unregistered name
                  // makes find_encoder_by_name() fail with a clean NotFound
                  // (same approach as the VideoToolbox arm below).
@@ -191,7 +191,7 @@ index d7a0569..66883b1 100644
              };
              // No format forced: the accepted input formats are driver-specific
              (enc, "null".to_string())
-@@ -533,7 +542,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
+@@ -546,7 +555,7 @@ fn encoder_names(config: &VideoConfig) -> (&'static str, String) {
              let enc = match config.codec {
                  VideoCodec::H264 => "h264_videotoolbox",
                  VideoCodec::HEVC => "hevc_videotoolbox",
@@ -200,7 +200,7 @@ index d7a0569..66883b1 100644
              };
              (enc, "null".to_string())
          }
-@@ -568,6 +577,19 @@ fn print_options(encoder: &str, options: &[(&str, String)]) {
+@@ -581,6 +590,19 @@ fn print_options(encoder: &str, options: &[(&str, String)]) {
  /// encoder and locks out further configuration).
  fn configure_enc_ctx(enc: &EncoderBuilder, config: &VideoConfig) -> Result<()> {
      let (name, default_options) = match config.encoder {
@@ -220,7 +220,7 @@ index d7a0569..66883b1 100644
          VideoEncoder::NVENC => ("nvenc", configure_nvenc(config)),
          VideoEncoder::AMF => ("amf", configure_amf(config)),
          VideoEncoder::VAAPI => ("vaapi", configure_vaapi(config)),
-@@ -629,7 +651,7 @@ fn configure_nvenc(config: &VideoConfig) -> Vec<(&'static str, String)> {
+@@ -642,7 +664,7 @@ fn configure_nvenc(config: &VideoConfig) -> Vec<(&'static str, String)> {
                  options.push(("profile", "high".to_string()));
              }
          }
@@ -229,7 +229,7 @@ index d7a0569..66883b1 100644
              if config.yuv444 {
                  options.push(("rgb_mode", "yuv444".to_string()));
              }
-@@ -659,7 +681,7 @@ fn configure_amf(config: &VideoConfig) -> Vec<(&'static str, String)> {
+@@ -672,7 +694,7 @@ fn configure_amf(config: &VideoConfig) -> Vec<(&'static str, String)> {
          VideoCodec::HEVC => {
              options.push(("usage", "ultralowlatency".to_string()));
          }
@@ -238,7 +238,7 @@ index d7a0569..66883b1 100644
              options.push(("usage", "lowlatency".to_string()));
          }
      }
-@@ -694,7 +716,7 @@ fn configure_qsv(config: &VideoConfig) -> Vec<(&'static str, String)> {
+@@ -707,7 +729,7 @@ fn configure_qsv(config: &VideoConfig) -> Vec<(&'static str, String)> {
                  options.push(("profile", "rext".to_string()));
              }
          }
@@ -247,7 +247,7 @@ index d7a0569..66883b1 100644
      }
      // KyberNow (0022): P010 frames, HEVC Main 10.
      if let Some(profile) = hdr::hevc_profile(config.hdr, &config.codec) {
-@@ -932,6 +954,7 @@ mod tests {
+@@ -967,6 +989,7 @@ mod tests {
              scale: None,
              hdr: HdrMode::Off,
              gpu_priority: config::GpuPriority::default(),
@@ -256,10 +256,10 @@ index d7a0569..66883b1 100644
              watermark: None,
              #[cfg(target_os = "linux")]
 diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
-index de22282..e4de631 100644
+index 2ee5ad7..628bba9 100644
 --- a/kyavservice/src/config.rs
 +++ b/kyavservice/src/config.rs
-@@ -193,7 +193,7 @@ impl GstreamerVideoSource {
+@@ -228,7 +228,7 @@ impl GstreamerVideoSource {
                      "{} ! video/x-h265,width={},height={},framerate={} ! h265parse config-interval=-1 ! video/x-h265,stream-format=byte-stream,alignment=au",
                      self.source, self.width, self.height, self.framerate,
                  ),
@@ -268,7 +268,7 @@ index de22282..e4de631 100644
                      return Err(ConfigError::Invalid(format!(
                          "GStreamer encoded video source '{}' must set codec to H264 or HEVC",
                          self.name
-@@ -250,6 +250,7 @@ pub struct Config {
+@@ -285,6 +285,7 @@ pub struct Config {
      clock_type: Option<ClockType>,
      cursor_move_rate: Option<u32>,
      gpu_priority: Option<String>,
@@ -276,7 +276,7 @@ index de22282..e4de631 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -303,6 +304,13 @@ impl Config {
+@@ -358,6 +359,13 @@ impl Config {
          }
      }
  
@@ -290,7 +290,7 @@ index de22282..e4de631 100644
      pub(crate) fn minimum_bitrate(&self) -> u32 {
          self.minimum_bitrate.unwrap_or(5_000_000)
      }
-@@ -904,6 +912,14 @@ mode = "encoded"
+@@ -1031,6 +1039,14 @@ mode = "encoded"
          }
      }
  
@@ -350,17 +350,17 @@ index d9a2a5d..2b6208d 100644
      fn hdr10_with_hevc_or_av1_on_hardware_encoders() {
          for encoder in [VideoEncoder::NVENC, VideoEncoder::AMF, VideoEncoder::QSV] {
 diff --git a/kyavservice/src/lib.rs b/kyavservice/src/lib.rs
-index 7d3ec51..cc0ef4c 100644
+index d59e61c..1a4500c 100644
 --- a/kyavservice/src/lib.rs
 +++ b/kyavservice/src/lib.rs
-@@ -22,6 +22,7 @@ mod avconv;
- mod config;
+@@ -28,6 +28,7 @@ mod config;
+ mod error;
  mod hdr;
  mod kybernow;
 +mod pyrowave;
+ #[cfg(feature = "txproto")]
  mod txproto;
  
- use kyavservice_types::IpcApi;
 diff --git a/kyavservice/src/pyrowave.rs b/kyavservice/src/pyrowave.rs
 new file mode 100644
 index 0000000..3c86ed3
@@ -607,7 +607,7 @@ index 35709d0..94ec468 100644
                  watermark: config.watermark.clone(),
                  #[cfg(target_os = "linux")]
 diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
-index eaf4252..5ac5a29 100644
+index 71785bc..0ab2b14 100644
 --- a/kyavservice/src/txproto/video.rs
 +++ b/kyavservice/src/txproto/video.rs
 @@ -55,6 +55,9 @@ pub(crate) struct VideoConfig {
@@ -620,7 +620,7 @@ index eaf4252..5ac5a29 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<config::WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -192,7 +195,7 @@ fn create_nvenc(
+@@ -197,7 +200,7 @@ fn create_nvenc(
                  options.push(("rgb_mode", "yuv444").into());
              }
          }
@@ -629,7 +629,7 @@ index eaf4252..5ac5a29 100644
              if config.yuv444 {
                  options.push(("rgb_mode", "yuv444").into());
              }
-@@ -216,7 +219,7 @@ fn create_nvenc(
+@@ -221,7 +224,7 @@ fn create_nvenc(
      let enc_name = match config.codec {
          VideoCodec::H264 => "h264_nvenc",
          VideoCodec::HEVC => "hevc_nvenc",
@@ -638,7 +638,7 @@ index eaf4252..5ac5a29 100644
      };
  
      let (scale, hdr) = (config.scale, config.hdr);
-@@ -269,6 +272,48 @@ fn link_d3d11(
+@@ -274,6 +277,48 @@ fn link_d3d11(
      Ok(())
  }
  
@@ -687,7 +687,7 @@ index eaf4252..5ac5a29 100644
  fn create_vaapi(
      ctx: &Txproto,
      config: &VideoConfig,
-@@ -286,7 +331,7 @@ fn create_vaapi(
+@@ -291,7 +336,7 @@ fn create_vaapi(
          VideoCodec::H264 => {
              options.push(("profile", "high").into());
          }
@@ -696,7 +696,7 @@ index eaf4252..5ac5a29 100644
      };
  
      if let Some(encoder_config) = &config.encoder_config {
-@@ -300,7 +345,7 @@ fn create_vaapi(
+@@ -305,7 +350,7 @@ fn create_vaapi(
      let enc_name = match config.codec {
          VideoCodec::H264 => "h264_vaapi",
          VideoCodec::HEVC => "hevc_vaapi",
@@ -705,7 +705,7 @@ index eaf4252..5ac5a29 100644
      };
  
      #[cfg(target_os = "linux")]
-@@ -404,7 +449,7 @@ fn create_qsv(
+@@ -409,7 +454,7 @@ fn create_qsv(
                  options.push(("profile", "rext").into());
              }
          }
@@ -714,7 +714,7 @@ index eaf4252..5ac5a29 100644
      }
      // KyberNow (0022): P010 frames, HEVC Main 10.
      if let Some(profile) = hdr::hevc_profile(config.hdr, &config.codec) {
-@@ -434,7 +479,7 @@ fn create_qsv(
+@@ -439,7 +484,7 @@ fn create_qsv(
  
              ("hevc_qsv", filter)
          }
@@ -723,7 +723,7 @@ index eaf4252..5ac5a29 100644
              let filter = create_qsv_nv12_filter(ctx, config.scale, config.hdr)?;
  
              ("av1_qsv", Some(filter))
-@@ -484,7 +529,7 @@ fn create_amf(
+@@ -489,7 +534,7 @@ fn create_amf(
          VideoCodec::HEVC => {
              options.push(("usage", "ultralowlatency").into());
          }
@@ -732,7 +732,7 @@ index eaf4252..5ac5a29 100644
              options.push(("usage", "lowlatency").into());
          }
      };
-@@ -504,7 +549,7 @@ fn create_amf(
+@@ -509,7 +554,7 @@ fn create_amf(
      let enc_name = match config.codec {
          VideoCodec::H264 => "h264_amf",
          VideoCodec::HEVC => "hevc_amf",
@@ -741,7 +741,7 @@ index eaf4252..5ac5a29 100644
      };
  
      let init_opts = Dictionary::from_entries(&[("fifo_size", 1).into()])?;
-@@ -623,7 +668,7 @@ fn create_videotoolbox(
+@@ -629,7 +674,7 @@ fn create_videotoolbox(
      let enc_name = match config.codec {
          VideoCodec::H264 => "h264_videotoolbox",
          VideoCodec::HEVC => "hevc_videotoolbox",
@@ -750,7 +750,7 @@ index eaf4252..5ac5a29 100644
      };
  
      let config = txproto_rs::EncoderConfig {
-@@ -740,7 +785,10 @@ pub(crate) fn configure(
+@@ -746,7 +791,10 @@ pub(crate) fn configure(
      };
  
      // Encoder

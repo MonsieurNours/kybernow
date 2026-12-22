@@ -61,7 +61,7 @@
     "video.backend": {
       "label": "Capture engine",
       "help": "The Kyber module that captures the screen and sound, then drives the encoder.",
-      "details": "Kyber is replacing its capture engine. Both coexist in version 0.29: the legacy one is the safest, the new one gets the latest optimisations.",
+      "details": "Kyber is replacing its capture engine. Both coexist in version 0.30: the legacy one is the safest, the new one gets the latest optimisations.",
       "advice": "Keep the legacy engine, unless you want to test the new one because of a capture problem.",
       "options": {
         "txproto": {

@@ -350,7 +350,7 @@ done
 
 # Sources de Kyber et dépendances lues par les arbres (third_party/ partagé).
 for f in third_party/kyber-desktop/kysdk/kyctl third_party/kyber-desktop-macos/kysdk/kyctl third_party/kyber-web/Cargo.toml \
-    third_party/payload/kyber-0.29.0/SDL2.dll third_party/payload/vbcable/VBCABLE_Setup_x64.exe third_party/rootfs-winarm64/lib/libavcodec.a \
+    third_party/payload/kyber-0.30.0/SDL2.dll third_party/payload/vbcable/VBCABLE_Setup_x64.exe third_party/rootfs-winarm64/lib/libavcodec.a \
     "third_party/toolchains/llvm-mingw-$KYBER_LLVM_MINGW-ucrt-macos-universal/bin/aarch64-w64-mingw32-clang"; do
     if [ -e "$f" ]; then ok "${f#third_party/}"
     else problem "$f absent (docs/build-notes.md)"; fi
@@ -770,7 +770,7 @@ construire_surcouche() {
         server/kyber-patches/build.sh
     fi
     [ "$(cat third_party/payload/kyber-overlay.stamp)" = "$want" ]
-    python3 -I "$ROOT/scripts/release-verifie.py" pe "$LLVM_OBJDUMP" third_party/payload/kyber-overlay third_party/payload/kyber-0.29.0
+    python3 -I "$ROOT/scripts/release-verifie.py" pe "$LLVM_OBJDUMP" third_party/payload/kyber-overlay third_party/payload/kyber-0.30.0
     cp third_party/payload/kyber-overlay.stamp "$E/surcouche.stamp"
     note_kyber station-windows
 }

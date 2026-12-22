@@ -1,9 +1,9 @@
 diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
-index b058cb0..b4367c1 100644
+index f781e81..2aa76d9 100644
 --- a/kycontroller/src/kymux_controller/mod.rs
 +++ b/kycontroller/src/kymux_controller/mod.rs
-@@ -774,6 +774,8 @@ pub(crate) struct StartSessionResponse {
-     pub(crate) metrics: Option<StartSessionMetricsResponse>,
+@@ -978,6 +978,8 @@ pub(crate) struct StartSessionResponse {
+     pub(crate) kyrota_error: Option<KyrotaChannelError>,
      /// KyberNow (0052): the feedback channel, for a viewer that asked.
      pub(crate) feedback: Option<kyproto::FeedbackHost>,
 +    /// KyberNow (0085): the upstream endpoints, and their tasks.
@@ -11,18 +11,18 @@ index b058cb0..b4367c1 100644
  }
  
  fn run_clock_sync_task(endpoint: kyproto::ClockSyncServerEndpoint) -> Task {
-@@ -807,6 +809,8 @@ async fn start_session(
+@@ -1026,6 +1028,8 @@ async fn start_session(
      request: requests::StartRequest,
      // KyberNow (0022): `hdr` of each `request.video` entry.
      hdr: Vec<bool>,
 +    // KyberNow (0085): the upstream kinds the app can send.
 +    uplink: Vec<String>,
  ) -> Result<StartSessionResponse> {
-     let transport = if let KymuxConfig::KyProto(_) = &request.kymux_config {
-         // Get the pending connection receiver (was created in start_mux)
-@@ -948,6 +952,20 @@ async fn start_session(
-         None
-     };
+     let connection_cell;
+ 
+@@ -1200,6 +1204,20 @@ async fn start_session(
+     #[cfg(not(feature = "kyrota"))]
+     let kyrota_error = request.kyrota.then_some(KyrotaChannelError::Unsupported);
  
 +    // KyberNow (0085): a data endpoint for each upstream kind (camera,
 +    // microphone) this computer has a sink for; never for a share guest.
@@ -38,22 +38,22 @@ index b058cb0..b4367c1 100644
 +        crate::uplink::Started::default()
 +    };
 +
-     let video_connection_tx = video
+     let video_tx = video
          .as_mut()
          .and_then(|vec| vec.first_mut())
-@@ -989,6 +1007,7 @@ async fn start_session(
-         clock_sync,
-         metrics,
+@@ -1283,6 +1301,7 @@ async fn start_session(
+         kyrota,
+         kyrota_error,
          feedback,
 +        uplink,
      })
  }
  
 diff --git a/kycontroller/src/kymux_controller/requests.rs b/kycontroller/src/kymux_controller/requests.rs
-index 01f4a5c..9bbc09b 100644
+index c1479c7..5738aac 100644
 --- a/kycontroller/src/kymux_controller/requests.rs
 +++ b/kycontroller/src/kymux_controller/requests.rs
-@@ -68,6 +68,8 @@ pub(crate) async fn start_session(
+@@ -92,6 +92,8 @@ pub(crate) async fn start_session(
  ) -> HttpResponse {
      // KyberNow (0022): `hdr` of each display, read beside the request.
      let hdr = crate::hdr::requested(&request);
@@ -62,7 +62,7 @@ index 01f4a5c..9bbc09b 100644
      let request: StartRequest = match serde_json::from_value(request.into_inner()) {
          Ok(request) => request,
          Err(err) => {
-@@ -123,13 +125,16 @@ pub(crate) async fn start_session(
+@@ -147,13 +149,16 @@ pub(crate) async fn start_session(
      };
  
      // Start session
@@ -80,7 +80,7 @@ index 01f4a5c..9bbc09b 100644
  
              let video = response.video.map(|video| {
                  video
-@@ -257,7 +262,8 @@ pub(crate) async fn start_session(
+@@ -293,7 +298,8 @@ pub(crate) async fn start_session(
                  ));
              }
  
@@ -90,8 +90,8 @@ index 01f4a5c..9bbc09b 100644
                  session_id: Some(numeric_session_id),
                  video,
                  audio,
-@@ -266,6 +272,9 @@ pub(crate) async fn start_session(
-                 metrics,
+@@ -304,6 +310,9 @@ pub(crate) async fn start_session(
+                 kyrota_error: response.kyrota_error,
                  feedback,
              })
 +            .unwrap_or_default();
@@ -101,11 +101,11 @@ index 01f4a5c..9bbc09b 100644
          // KyberNow: no image the share guest's device reads.
          Err(crate::error::Error::ShareNoImage) => {
 diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
-index d723e2a..0f09b59 100644
+index 39839f8..9d23d6e 100644
 --- a/kycontroller/src/main.rs
 +++ b/kycontroller/src/main.rs
-@@ -64,6 +64,7 @@ mod session;
- mod statemachine;
+@@ -68,6 +68,7 @@ mod statemachine;
+ mod streams;
  mod tls;
  mod tray;
 +mod uplink;

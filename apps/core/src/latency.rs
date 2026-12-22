@@ -432,6 +432,8 @@ impl LatencyTracker {
             Metric::NetworkLocal(s) => i.network(s, 0),
             Metric::NetworkRemote(s) => i.network(s, 1),
             Metric::Feedback(f) => i.feedback(f),
+            // Canal Kyrota de Kyber 0.30 : pas utilisé par KyberNow.
+            Metric::Kyrota(_) => {}
         }
     }
 

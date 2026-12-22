@@ -1,5 +1,5 @@
 diff --git a/kynet/src/lib.rs b/kynet/src/lib.rs
-index 9bd11d9..c0efcc3 100644
+index 4de3870..dbb85d8 100644
 --- a/kynet/src/lib.rs
 +++ b/kynet/src/lib.rs
 @@ -18,7 +18,8 @@

@@ -2,7 +2,7 @@
 
 English · [Français](README.md)
 
-`KyberNow-Station-Setup.exe`: a single file that installs KyberNow Station: the Kyber 0.29 server, KyberNow Admin (the administration in the browser), the notification area icon, the SudoVDA virtual display driver and the ViGEmBus gamepad driver.
+`KyberNow-Station-Setup.exe`: a single file that installs KyberNow Station: the Kyber 0.30 server, KyberNow Admin (the administration in the browser), the notification area icon, the SudoVDA virtual display driver and the ViGEmBus gamepad driver.
 
 ## Architecture
 
@@ -17,7 +17,7 @@ KyberNow-Station-Setup.exe = [launcher][tar.zst payload][32-byte “KNPAYLD1” 
 ## What the installation does
 
 1. Stops a previous version (its services are created again further on, once the files are written) or removes official Kyber (NSIS uninstaller launched with `_?=` to wait for it).
-2. Extracts the payload into `C:\Program Files\KyberNow\` (`kyber\`, `admin\`, `tray\`, `drivers\`, `licenses\`). In `kyber\`, the Kyber 0.29 files are overlaid by the patched overlay (`kyavserver.exe`, txproto and their runtime, `kycontroller.exe`, the input server `kynput.dll` and `kynputserver.exe`, the web client engine in `webclient\`, see [docs/kyber-changes.en.md](../../docs/kyber-changes.en.md)). Right after: `kybernow.json`, `uninstall.exe` and the entry in “Installed apps” (display name “KyberNow Station”, `DISPLAY_NAME`; key `…\Uninstall\KyberNow`, `PRODUCT`, the folders' name, which does not change: existing installations, Admin and `update.ps1` depend on it), so that an installation interrupted further on can be uninstalled normally.
+2. Extracts the payload into `C:\Program Files\KyberNow\` (`kyber\`, `admin\`, `tray\`, `drivers\`, `licenses\`). In `kyber\`, the Kyber 0.30 files are overlaid by the patched overlay (`kyavserver.exe`, txproto and their runtime, `kycontroller.exe`, the input server `kynput.dll` and `kynputserver.exe`, the web client engine in `webclient\`, see [docs/kyber-changes.en.md](../../docs/kyber-changes.en.md)). Right after: `kybernow.json`, `uninstall.exe` and the entry in “Installed apps” (display name “KyberNow Station”, `DISPLAY_NAME`; key `…\Uninstall\KyberNow`, `PRODUCT`, the folders' name, which does not change: existing installations, Admin and `update.ps1` depend on it), so that an installation interrupted further on can be uninstalled normally.
 3. Generates Kyber's TLS certificate (`cert-gen.exe`).
 4. `kyber-admin init`: port, encoder (see “Choosing the encoder”), single account (Kyber Basic + Admin, recorded as the installation account), random JWT secret instead of Kyber's development key, written to `C:\ProgramData\KyberNow\kyber-jwt.key` (`kyber_config.toml` only carries the path). Just before, and again after: `kyber\kyber_config.toml`, Kyber's certificate and key (`kybertest_cert.pem`, `kybertest_key.pem`) are reserved to SYSTEM and Administrators (`server/admin/src/update/acl.rs`, included through `#[path]`, `secure_file`, descriptor `O:BAD:PAI(A;;FA;;;SY)(A;;FA;;;BA)`), also with “Keep my settings”: Program Files is readable by everyone and these files hold the accounts' password hashes. Admin reapplies these permissions at every start.
 5. Creates the `kyber` service (display name “KyberNow Station - serveur de streaming” or “KyberNow Station - streaming server” depending on the language, quoted path, automatic restart on failure) and opens its start and stop to interactive users (`sc sdset`, see below).

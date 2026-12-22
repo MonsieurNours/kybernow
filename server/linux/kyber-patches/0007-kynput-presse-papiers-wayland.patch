@@ -1,5 +1,5 @@
 diff --git a/kynput/Cargo.toml b/kynput/Cargo.toml
-index 78d1e4f..9bd130e 100644
+index bf236c5..51e45f0 100644
 --- a/kynput/Cargo.toml
 +++ b/kynput/Cargo.toml
 @@ -35,6 +35,11 @@ input-linux-sys = "0.9"

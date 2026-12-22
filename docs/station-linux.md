@@ -21,7 +21,7 @@ Un ordinateur sous Linux devient une Station comme un PC Windows ou un Mac : mê
 | Verrouillage | Comme sur Mac : l'écran verrouillé de la session est diffusé ; après un redémarrage, il faut que la session s'ouvre toute seule (ouverture automatique) |
 | Services | Kyber, Admin et l'icône en services systemd de l'utilisateur, dans sa session graphique ; un service root à part pour appliquer les mises à jour |
 | Son | Une sortie PipeWire « KyberNow » de 2, 6 ou 8 voies, choisie pendant la session, puis la sortie d'origine rendue (comme la sortie KyberNow du Mac) |
-| Moteur | Le serveur Linux de Kyber 0.29 (kycontroller, kyavserver avec le moteur libavconv, kynputserver), avec nos correctifs communs et des correctifs propres à Linux. Pas de moteur à nous |
+| Moteur | Le serveur Linux de Kyber 0.30 (kycontroller, kyavserver avec le moteur libavconv, kynputserver), avec nos correctifs communs et des correctifs propres à Linux. Pas de moteur à nous |
 
 ## Ce qui existe déjà
 

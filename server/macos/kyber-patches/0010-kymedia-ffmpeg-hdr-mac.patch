@@ -1,17 +1,15 @@
 diff --git a/subprojects/ffmpeg.wrap b/subprojects/ffmpeg.wrap
-index d239137..44c1480 100644
+index 1289c12..6a482ea 100644
 --- a/subprojects/ffmpeg.wrap
 +++ b/subprojects/ffmpeg.wrap
-@@ -48,7 +48,8 @@ diff_files =
-   ffmpeg/patches/0020-avutil-hwcontext-fix-bogus-unmap-detection-in-av_hw.patch,
+@@ -57,6 +57,7 @@ diff_files =
    ffmpeg/patches/0021-avcodec-pyrowave-d3d11-encoder.patch,
    ffmpeg/patches/0023-avcodec-debit-en-direct.patch,
--  ffmpeg/patches/0030-avcodec-kybernow-vbv.patch
-+  ffmpeg/patches/0030-avcodec-kybernow-vbv.patch,
-+  ffmpeg/patches/0031-avcodec-videotoolboxenc-hdr10-metadata.patch
+   ffmpeg/patches/0030-avcodec-kybernow-vbv.patch,
++  ffmpeg/patches/0031-avcodec-videotoolboxenc-hdr10-metadata.patch,
+   ffmpeg/patches/0060-avcodec-reprise-sans-image-cle.patch
  
  [provide]
- dependency_names = ffmpeg, libavcodec, libavformat, libavutil, libswresample, libswscale, libavfilter, libavdevice
 diff --git a/subprojects/packagefiles/ffmpeg/patches/0031-avcodec-videotoolboxenc-hdr10-metadata.patch b/subprojects/packagefiles/ffmpeg/patches/0031-avcodec-videotoolboxenc-hdr10-metadata.patch
 new file mode 100644
 index 0000000..f447fe6

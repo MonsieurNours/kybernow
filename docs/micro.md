@@ -13,7 +13,7 @@ Choix de l'auteur (26/11/2026) :
 - toutes les apps qui ont un micro : Mac, iPhone et iPad, Android, Windows, Linux (bureau, Steam Deck, Raspberry Pi avec un micro USB), client web ; ni l'Apple TV (son micro est réservé à Siri) ni les téléviseurs LG ;
 - réglage « Micro » dans les Réglages de l'app (celui du système ou un micro choisi) et indicateur dans la barre de session tant qu'il est envoyé.
 
-Kyber 0.29 n'a aucun son montant : seul un type « micro » existe dans la capture de la Station (txproto), sans usage.
+Kyber 0.30 n'a aucun son montant : seul un type « micro » existe dans la capture de la Station (txproto), sans usage.
 
 ## Le son
 

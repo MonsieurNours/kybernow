@@ -15,11 +15,11 @@ This document gives the decisions in force and the architecture. Planned work is
 | Topic | Choice |
 |---|---|
 | Product | **KyberNow**, developed by Les Lignes Claires (https://www.leslignesclaires.fr). Three products: **KyberNow Station** (the server), **KyberNow Admin** (its administration) and **KyberNow Link** (the apps, the web client and KyberNow Link OS); installers `KyberNow-Station-Setup.exe` and `KyberNow-Link-Setup.exe`, their pre-0.4.0 names published as copies for installations on 0.3.1 and earlier ([docs/releases.en.md](docs/releases.en.md)). Technical identifiers do not follow these names (bundle, `kyber` and `kyber-admin` services, folders, `kybernow://` scheme, Bonjour): nothing moves on existing installations and devices |
-| Foundation | Kyber (server + client SDK), pinned version (0.29.0) |
+| Foundation | Kyber (server + client SDK), pinned version (0.30.0) |
 | Use | Gaming **and** remote desktop → “Game”, “Desktop” and “Max” profiles |
 | Distribution | Public releases on GitHub (AGPL-3.0), one number for all of KyberNow; no LG Content Store. Android (phone, tablet, Android TV): Google Play in preparation since 07/12/2026, a version without updates from GitHub (`apps/android/README.en.md`, “Updates and publishing”); the GitHub APK stays. Apple TV, iPhone and iPad: App Store in preparation, with lending and PlayStation consoles (decision of 23/11/2026, [docs/app-store.en.md](docs/app-store.en.md)); until then, installed from a Mac (sideload). Mac app outside the Mac App Store (Developer ID, Sparkle) |
 | Network | LAN (Bonjour discovery). Away from home: through KyberNow's relay (“Access away from home” in Admin, off by default; see KyberNow Share and relay, below), or through a VPN (Tailscale/WireGuard, documented). No NAT traversal: the Station itself opens the connection to the relay, nothing to open on the router |
-| Windows installer | Our own installer (Rust, WebView2 and Svelte, built from the Mac), which lays down Kyber 0.29's files itself (no call to the official installer) |
+| Windows installer | Our own installer (Rust, WebView2 and Svelte, built from the Mac), which lays down Kyber 0.30's files itself (no call to the official installer) |
 | Password | Asked during installation: same username/password for Kyber (Basic) and kyber-admin |
 | Virtual display | **SudoVDA** driver (MIT/CC0, Apollo's), isolated behind an interface (`server/admin/src/display`) |
 | Trigger | Configurable in Admin: never / our apps only / all clients (default mode for those that do not send their resolution) |
@@ -130,7 +130,7 @@ kybernow/
 - **Pitfall**: Windows with no physical mouse hides its cursor permanently. That is why the Auto mouse follows a full-screen game and not the pointer being hidden.
 
 ### Kyber patches
-- `server/kyber-patches/build.sh` rebuilds for Windows from macOS kyavserver and txproto, kycontroller, `kynput.dll`, `kynputserver.exe` and the `kyclient_wasm` web engine (see [docs/build-notes.en.md](docs/build-notes.en.md)), and assembles `third_party/payload/kyber-overlay/`, laid down by the installer on top of Kyber 0.29. The kyavserver chain (txproto, Lua, SPIRV-Cross, MinGW runtime) is built against UCRT; no other Kyber binary depends on it.
+- `server/kyber-patches/build.sh` rebuilds for Windows from macOS kyavserver and txproto, kycontroller, `kynput.dll`, `kynputserver.exe` and the `kyclient_wasm` web engine (see [docs/build-notes.en.md](docs/build-notes.en.md)), and assembles `third_party/payload/kyber-overlay/`, laid down by the installer on top of Kyber 0.30. The kyavserver chain (txproto, Lua, SPIRV-Cross, MinGW runtime) is built against UCRT; no other Kyber binary depends on it.
 
 ### Installer
 - Kyber at a pinned version (binaries taken from the official release) and its overlay, SudoVDA, ViGEmBus, kyber-admin, the icon, Steam's virtual speakers.

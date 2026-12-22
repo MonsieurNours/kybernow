@@ -1,6 +1,8 @@
+diff --git a/kyavservice/src/txproto/audio.rs b/kyavservice/src/txproto/audio.rs
+index 8f43091..0dab4b8 100644
 --- a/kyavservice/src/txproto/audio.rs
 +++ b/kyavservice/src/txproto/audio.rs
-@@ -29,7 +29,11 @@
+@@ -29,7 +29,11 @@ use txproto_rs::{Dictionary, IOEntryType, IOSysEntry, IOSysType, Txproto};
  use crate::config::{AudioBitrate, opus_bitrate};
  use crate::txproto::{Error, Event, Result};
  
@@ -13,7 +15,7 @@
  
  fn plug_error_listener(
      ctx: &Txproto,
-@@ -113,7 +117,9 @@
+@@ -113,7 +117,9 @@ pub(crate) fn configure(
      info!("Audio: Opus, {channels} channels, {} kbit/s", bitrate / 1000);
      let options = Dictionary::from_entries(&[
          ("b", bitrate).into(),

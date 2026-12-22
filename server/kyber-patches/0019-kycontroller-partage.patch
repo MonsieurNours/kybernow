@@ -217,10 +217,10 @@ index 34cc5ad..4f3aefa 100644
      }
  }
 diff --git a/kycontroller/src/controller.rs b/kycontroller/src/controller.rs
-index ef07f3d..736b1d7 100644
+index efef0ab..34f9f17 100644
 --- a/kycontroller/src/controller.rs
 +++ b/kycontroller/src/controller.rs
-@@ -106,6 +106,9 @@ pub(crate) struct ClientSession {
+@@ -105,6 +105,9 @@ pub(crate) struct ClientSession {
      pub services: Arc<AsyncMutex<StreamingServices>>,
      /// KyberNow: when this session last forced a keyframe (`POST /force_idr`).
      pub(crate) last_force_idr: Option<std::time::Instant>,
@@ -230,7 +230,7 @@ index ef07f3d..736b1d7 100644
  }
  
  impl ClientSession {
-@@ -129,6 +132,8 @@ impl ClientSession {
+@@ -128,6 +131,8 @@ impl ClientSession {
              username,
              sub,
              expiration,
@@ -239,7 +239,7 @@ index ef07f3d..736b1d7 100644
          } = session;
  
          Self {
-@@ -143,6 +148,7 @@ impl ClientSession {
+@@ -142,6 +147,7 @@ impl ClientSession {
              session: None,
              services: Default::default(),
              last_force_idr: None,
@@ -247,7 +247,7 @@ index ef07f3d..736b1d7 100644
          }
      }
  }
-@@ -158,6 +164,8 @@ mod kyhub_user_sub_tests {
+@@ -157,6 +163,8 @@ mod kyhub_user_sub_tests {
                  username: "operator".to_owned(),
                  sub: sub.map(str::to_owned),
                  expiration: None,
@@ -256,20 +256,20 @@ index ef07f3d..736b1d7 100644
              },
          )
      }
-@@ -202,6 +210,9 @@ pub(crate) struct StreamingServices {
-     pub(crate) video_subscriptions: Vec<VideoSubscription>,
-     /// RAII subscription to an [`AVServicesManager`] audio entry. See `video_subscriptions`.
+@@ -203,6 +211,9 @@ pub(crate) struct StreamingServices {
      pub(crate) audio_subscription: Option<AudioSubscription>,
+     #[cfg(feature = "kyrota")]
+     pub(crate) kyrota: Option<crate::kyrotaservice::Attachment>,
 +    /// KyberNow: the rights `input` enforces for a share guest (`None`: the
 +    /// host's, everything).
 +    pub(crate) input_rights: Option<kynputservice_types::InputRights>,
  }
  
  impl StreamingServices {
-@@ -246,6 +257,10 @@ pub struct Controller {
- 
-     // Shared AV services: avservers and duplicators shared across clients
-     pub(crate) av_services_manager: AsyncMutex<AVServicesManager>,
+@@ -261,6 +272,10 @@ pub struct Controller {
+     // connector stuff
+     pub(crate) connector_stream_registry: Arc<streams::Registry>,
+     pub(crate) connector_ipc_service: OnceLock<crate::streams::ConnectorListener>,
 +
 +    /// KyberNow: roles pushed by KyberNow Admin and closed users' bans.
 +    /// Taken after `sessions` when both are held.
@@ -277,15 +277,15 @@ index ef07f3d..736b1d7 100644
  }
  
  impl Controller {
-@@ -270,6 +285,7 @@ impl Controller {
-             kyhub_reporter: Mutex::new(None),
-             kycom,
-             av_services_manager: Default::default(),
+@@ -295,6 +310,7 @@ impl Controller {
+             input_backend,
+             connector_stream_registry,
+             connector_ipc_service: OnceLock::new(),
 +            share_memory: Default::default(),
          });
          let state_machine = statemachine::run(this.clone(), events_rx);
          (this, state_machine)
-@@ -364,9 +380,33 @@ impl Controller {
+@@ -389,9 +405,33 @@ impl Controller {
          self.sessions.lock().unwrap().values_mut().for_each(f);
      }
  
@@ -321,26 +321,45 @@ index ef07f3d..736b1d7 100644
      }
  
      /// Tear down the shared infra once the last session is gone. Sessions are
+diff --git a/kycontroller/src/input_backend.rs b/kycontroller/src/input_backend.rs
+index 5202e87..2ff93a5 100644
+--- a/kycontroller/src/input_backend.rs
++++ b/kycontroller/src/input_backend.rs
+@@ -57,6 +57,14 @@ pub(crate) struct InputStarted {
+ pub(crate) trait InputSession: Send {
+     async fn update_host_config(&mut self, host_config: HostConfig) -> Result<()>;
+ 
++    /// KyberNow: a share guest's new rights (kynputserver only; another
++    /// backend refuses, and the guest keeps the rights it started with).
++    async fn set_rights(&mut self, _rights: kynputservice_types::InputRights) -> Result<()> {
++        Err(Error::InvalidConfig {
++            reason: "this input backend cannot change a guest's rights".to_string(),
++        })
++    }
++
+     async fn stop(self: Box<Self>) -> Result<()>;
+ }
+ 
 diff --git a/kycontroller/src/inputservice.rs b/kycontroller/src/inputservice.rs
-index 799f1e3..0ef2469 100644
+index b95a406..94be8e8 100644
 --- a/kycontroller/src/inputservice.rs
 +++ b/kycontroller/src/inputservice.rs
-@@ -22,7 +22,7 @@ use std::sync::Arc;
- 
+@@ -21,7 +21,7 @@
+ use async_trait::async_trait;
  use log::{debug, warn};
  
--use kynputservice_types::{Command, HostConfig, IpcApi, Response, ServiceConfig};
-+use kynputservice_types::{Command, HostConfig, InputRights, IpcApi, Response, ServiceConfig};
- use libkypc::{
-     Commander,
-     process::{Process, ProcessFactory},
-@@ -94,6 +94,17 @@ impl Handler {
+-use kynputservice_types::{Command, HostConfig, IpcApi, Response};
++use kynputservice_types::{Command, HostConfig, InputRights, IpcApi, Response};
+ use libkypc::{Commander, process::Process};
+ 
+ use crate::Controller;
+@@ -107,6 +107,17 @@ impl InputSession for Handler {
          Ok(())
      }
  
 +    /// KyberNow: a share guest's new rights. Answered once what a withdrawn
 +    /// right held is released.
-+    pub(crate) async fn set_rights(&mut self, rights: InputRights) -> Result<()> {
++    async fn set_rights(&mut self, rights: InputRights) -> Result<()> {
 +        self.commander
 +            .commands
 +            .send(Command::SetRights { rights })
@@ -349,9 +368,9 @@ index 799f1e3..0ef2469 100644
 +        Ok(())
 +    }
 +
-     pub(crate) async fn stop(mut self) -> Result<()> {
+     async fn stop(mut self: Box<Self>) -> Result<()> {
+         drop(self.forwarder.take());
          let ret = self.commander.commands.send(Command::Stop(0)).await;
-         if let Err(err) = ret {
 diff --git a/kycontroller/src/kybernow.rs b/kycontroller/src/kybernow.rs
 new file mode 100644
 index 0000000..d926ddc
@@ -1030,18 +1049,18 @@ index 0000000..d926ddc
 +    }
 +}
 diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
-index ecdf310..211f324 100644
+index 1fffd0e..dbcf70c 100644
 --- a/kycontroller/src/kymux_controller/mod.rs
 +++ b/kycontroller/src/kymux_controller/mod.rs
-@@ -595,6 +595,7 @@ async fn start_input(
+@@ -727,6 +727,7 @@ async fn start_input(
      request: &requests::StartRequest,
-     transport: &KyTransport,
+     transport: KyTransport<'_>,
      host_config: kynputservice_types::HostConfig,
 +    rights: Option<kynputservice_types::InputRights>,
  ) -> Result<Option<StartSessionInputResponse>> {
      let Some(inputs_request) = &request.inputs else {
          warn!("Input server disabled");
-@@ -621,10 +622,14 @@ async fn start_input(
+@@ -751,10 +752,14 @@ async fn start_input(
          info!("Start Inputservice.");
      }
  
@@ -1056,16 +1075,24 @@ index ecdf310..211f324 100644
 +        rights,
      };
  
-     let (inputservice, response) =
-@@ -641,6 +646,7 @@ async fn start_input(
+     let started = ctrl
+@@ -774,6 +779,7 @@ async fn start_input(
          endpoint: endpoint_id,
-         clipboard,
+         clipboard: started.clipboard,
          connection_tx,
 +        rights,
      }))
  }
  
-@@ -671,6 +677,8 @@ pub(crate) struct StartSessionInputResponse {
+@@ -828,6 +834,7 @@ async fn start_kyrota(
+         endpoint,
+         attachment,
+         connection_tx,
++        rights,
+     }))
+ }
+ 
+@@ -860,6 +867,8 @@ pub(crate) struct StartSessionInputResponse {
      endpoint: Option<u16>,
      clipboard: bool,
      connection_tx: Option<oneshot::Sender<io::Result<kywebsocket::Connection>>>,
@@ -1074,7 +1101,7 @@ index ecdf310..211f324 100644
  }
  
  pub(crate) struct StartSessionClockSyncResponse {
-@@ -791,11 +799,20 @@ async fn start_session(
+@@ -1014,11 +1023,20 @@ async fn start_session(
  
      // Input still uses register_and_forward (1:1, not shared via kydup)
      let display_list = ctrl.displays.lock().unwrap().convert();
@@ -1089,17 +1116,17 @@ index ecdf310..211f324 100644
      let mut input = start_input(
          ctrl,
          &request,
-         &transport,
+         transport,
          kynputservice_types::HostConfig { display_list },
 +        rights,
      )
      .await?;
  
 diff --git a/kycontroller/src/kymux_controller/requests.rs b/kycontroller/src/kymux_controller/requests.rs
-index 5abb6d8..a6b1f9a 100644
+index 6e75fd8..78c314d 100644
 --- a/kycontroller/src/kymux_controller/requests.rs
 +++ b/kycontroller/src/kymux_controller/requests.rs
-@@ -83,6 +83,22 @@ pub(crate) async fn start_session(
+@@ -107,6 +107,22 @@ pub(crate) async fn start_session(
          }
      }
  
@@ -1112,7 +1139,7 @@ index 5abb6d8..a6b1f9a 100644
 +
 +    // KyberNow: a share guest only streams its display.
 +    if let Some(display) = crate::kybernow::guest_display(&ctrl, &session_id)
-+        && let Some(video_request) = request.video.as_ref()
++        && let Some((_, video_request)) = request.video.as_ref()
 +        && video_request.iter().any(|v| v.display_id != display)
 +    {
 +        warn!("Share guest restricted to display {display}");
@@ -1122,7 +1149,7 @@ index 5abb6d8..a6b1f9a 100644
      // Start session
      let ret = super::start_session(&ctrl, session_id, request.into_inner()).await;
      match ret {
-@@ -128,6 +144,7 @@ pub(crate) async fn start_session(
+@@ -152,6 +168,7 @@ pub(crate) async fn start_session(
  
              let input = if let Some(input) = response.input {
                  services.input = Some(input.inputservice);
@@ -1130,7 +1157,7 @@ index 5abb6d8..a6b1f9a 100644
  
                  Some(StartSessionInputResponse {
                      endpoint: input.endpoint,
-@@ -164,6 +181,15 @@ pub(crate) async fn start_session(
+@@ -199,6 +216,15 @@ pub(crate) async fn start_session(
                  return HttpResponse::InternalServerError().finish();
              };
              *session_services.lock().await = services;
@@ -1147,18 +1174,18 @@ index 5abb6d8..a6b1f9a 100644
              HttpResponse::Ok().json(StartSessionResponse {
                  session_id: Some(numeric_session_id),
 diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
-index 0bc12f7..3f1b603 100644
+index b8c6394..1ab4195 100644
 --- a/kycontroller/src/main.rs
 +++ b/kycontroller/src/main.rs
-@@ -49,6 +49,7 @@ mod host_events;
+@@ -50,6 +50,7 @@ mod input_backend;
  mod inputservice;
  #[cfg(feature = "kyhub")]
  mod kyber_agent;
 +mod kybernow;
  pub(crate) mod kydup;
  mod kymux_controller;
- mod rtp;
-@@ -177,6 +178,12 @@ async fn login(
+ #[cfg(feature = "kyrota")]
+@@ -181,6 +182,12 @@ async fn login(
          }
      };
  
@@ -1171,7 +1198,7 @@ index 0bc12f7..3f1b603 100644
      if ctrl.config.session_mode() == config::SessionMode::Mono
          && !ctrl.sessions.lock().unwrap().is_empty()
      {
-@@ -195,7 +202,15 @@ async fn login(
+@@ -199,7 +206,15 @@ async fn login(
          websocket: client_session.auth_tokens.websocket.clone(),
      };
  
@@ -1188,7 +1215,7 @@ index 0bc12f7..3f1b603 100644
  
      HttpResponse::Ok().json(body)
  }
-@@ -268,27 +283,66 @@ async fn renew(
+@@ -272,27 +287,66 @@ async fn renew(
          return HttpResponse::Unauthorized().finish();
      };
  
@@ -1269,7 +1296,7 @@ index 0bc12f7..3f1b603 100644
  
      HttpResponse::Ok().finish()
  }
-@@ -313,7 +367,7 @@ fn validate_websocket_token(
+@@ -318,7 +372,7 @@ fn validate_websocket_token(
      ctrl: &web::Data<Controller>,
      token: &str,
  ) -> Option<(uuid::Uuid, Vec<host_events::Display>)> {
@@ -1278,7 +1305,7 @@ index 0bc12f7..3f1b603 100644
  
      let mut sessions = ctrl.sessions.lock().unwrap();
      let (session_id, client_session) = sessions.iter_mut().find(|(_, session)| {
-@@ -322,6 +376,8 @@ fn validate_websocket_token(
+@@ -327,6 +381,8 @@ fn validate_websocket_token(
  
      let session_id = *session_id;
      client_session.auth_tokens.websocket.clear();
@@ -1287,7 +1314,7 @@ index 0bc12f7..3f1b603 100644
      info!(
          "Websocket token validated and consumed for session {}",
          session_id
-@@ -454,9 +510,18 @@ async fn websocket_service(
+@@ -459,9 +515,18 @@ async fn websocket_service(
      http_response
  }
  
@@ -1308,7 +1335,7 @@ index 0bc12f7..3f1b603 100644
  }
  
  #[post("/stop_streaming")]
-@@ -514,6 +579,12 @@ pub(crate) async fn set_bitrate(
+@@ -519,6 +584,12 @@ pub(crate) async fn set_bitrate(
          return HttpResponse::Unauthorized().finish();
      };
  
@@ -1321,7 +1348,7 @@ index 0bc12f7..3f1b603 100644
      // Split the global bitrate evenly across `count` streams and cast to the
      // signed type the encoder expects. `count` is assumed non-zero; the call
      // sites guard against an empty stream set first.
-@@ -872,6 +943,13 @@ async fn real_main(config: config::Config) -> Result<()> {
+@@ -927,6 +998,13 @@ async fn real_main(config: config::Config) -> Result<()> {
                          .service(renew)
                          .service(logout),
                  )
@@ -1336,7 +1363,7 @@ index 0bc12f7..3f1b603 100644
                  .service(websocket_service)
                  .service(enumerate_displays)
 diff --git a/kycontroller/src/rtp/mod.rs b/kycontroller/src/rtp/mod.rs
-index 2859133..e0bcb6e 100644
+index 7aa7784..766d1a3 100644
 --- a/kycontroller/src/rtp/mod.rs
 +++ b/kycontroller/src/rtp/mod.rs
 @@ -99,6 +99,8 @@ pub async fn start(
@@ -1347,11 +1374,11 @@ index 2859133..e0bcb6e 100644
 +            rights: None,
          };
  
-         let (inputservice, _) =
-@@ -129,6 +131,7 @@ pub async fn start(
-         tasks: Vec::new(),
-         video_subscriptions: Vec::new(),
+         let started = ctrl
+@@ -139,6 +141,7 @@ pub async fn start(
          audio_subscription: None,
+         #[cfg(feature = "kyrota")]
+         kyrota: None,
 +        input_rights: None,
      };
  
@@ -1374,10 +1401,10 @@ index 38a578f..8974738 100644
      if let Some(video_request) = request.video.as_ref()
          && !ctrl.display_known(video_request.display_id)
 diff --git a/kycontroller/src/statemachine.rs b/kycontroller/src/statemachine.rs
-index 484dd8e..07fe1ff 100644
+index ce9f91f..938079b 100644
 --- a/kycontroller/src/statemachine.rs
 +++ b/kycontroller/src/statemachine.rs
-@@ -151,9 +151,11 @@ impl StateMachine {
+@@ -152,9 +152,11 @@ impl StateMachine {
                      // Broadcast display list to all sessions
                      ctrl.for_each_session(|session| {
                          if let Some(s) = &session.session {
@@ -1392,7 +1419,7 @@ index 484dd8e..07fe1ff 100644
                          }
                      });
  
-@@ -173,7 +175,13 @@ impl StateMachine {
+@@ -174,7 +176,13 @@ impl StateMachine {
                                  .values()
                                  .map(|session| {
                                      let services = session.services.clone();
@@ -1407,7 +1434,7 @@ index 484dd8e..07fe1ff 100644
  
                                      async move {
                                          let mut services = services.lock().await;
-@@ -193,6 +201,17 @@ impl StateMachine {
+@@ -194,6 +202,17 @@ impl StateMachine {
                          }
                          // Session-specific event: update only that session's inputservice
                          Some(sid) => {

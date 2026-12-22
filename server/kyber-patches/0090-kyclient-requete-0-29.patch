@@ -1,0 +1,241 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 4eeeae6..69bfdef 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2882,6 +2882,7 @@ dependencies = [
+  "libkypc",
+  "log",
+  "serde",
++ "serde_json",
+  "thiserror 2.0.18",
+  "tokio",
+  "uuid",
+diff --git a/kyclient/src/kymux_backend/host_service.rs b/kyclient/src/kymux_backend/host_service.rs
+index 5eddea2..a7544ac 100644
+--- a/kyclient/src/kymux_backend/host_service.rs
++++ b/kyclient/src/kymux_backend/host_service.rs
+@@ -152,7 +152,9 @@ pub(crate) async fn start_stream(
+     };
+ 
+     // KyberNow (0085): `uplink` beside kyctl-common's request and response.
+-    let mut json = serde_json::to_value(&body).map_err(|_| Error::InvalidState)?;
++    // KyberNow (0090): in the form of Kyber 0.29, which a Station of either
++    // version reads.
++    let mut json = serde_json::to_value(body.as_0_29()).map_err(|_| Error::InvalidState)?;
+     crate::uplink::add_to_request(&mut json, &backend_config.uplinks.kinds());
+ 
+     let response = backend_config
+diff --git a/kyctl-common/Cargo.toml b/kyctl-common/Cargo.toml
+index fda9790..aa69964 100644
+--- a/kyctl-common/Cargo.toml
++++ b/kyctl-common/Cargo.toml
+@@ -42,3 +42,6 @@ kymux = []
+ rtp = []
+ websocket = []
+ connector = ["dep:kyconnector-types", "kymux/ipc", "libkypc", "tokio", "uuid"]
++
++[dev-dependencies]
++serde_json = "1"
+diff --git a/kyctl-common/src/kymux.rs b/kyctl-common/src/kymux.rs
+index c4f76ee..483176a 100644
+--- a/kyctl-common/src/kymux.rs
++++ b/kyctl-common/src/kymux.rs
+@@ -37,7 +37,10 @@ pub struct StartKymux {
+     pub public_streamer_port: u16,
+ }
+ 
++/// KyberNow (0090): read in the form of Kyber 0.30 or of Kyber 0.29
++/// ([`StartRequestWire`]), so that apps of either version can start a stream.
+ #[derive(Debug, Deserialize, Serialize)]
++#[serde(from = "StartRequestWire")]
+ pub struct StartRequest {
+     // Global bitrate for the whole Quic connection. Unit: bits/sec
+     pub bitrate: u32,
+@@ -250,3 +253,187 @@ impl From<kyproto::AudioProtocol> for AudioProtocol {
+         }
+     }
+ }
++
++// KyberNow (0090): the start request of Kyber 0.29, which KyberNow apps and
++// Stations of either version must still understand. Kyber 0.30 moved the
++// video and audio protocols out of `kymux_config` (`KyProto` carried them)
++// into `video` and `audio`. A 0.30 Station reads both forms; an app sends the
++// 0.29 form ([`StartRequest::as_0_29`]), which a 0.29 Station reads too.
++
++#[derive(Debug, Default, Deserialize, Serialize)]
++struct KyProtoConfig029 {
++    #[serde(default)]
++    video_protocol: VideoProtocol,
++    #[serde(default)]
++    audio_protocol: AudioProtocol,
++}
++
++#[derive(Debug, Deserialize, Serialize)]
++enum KymuxConfig029 {
++    KyProto(KyProtoConfig029),
++    KyWebSocket,
++}
++
++#[derive(Deserialize)]
++#[serde(untagged)]
++enum KymuxConfigWire {
++    Now(KymuxConfig),
++    Then(KymuxConfig029),
++}
++
++#[derive(Deserialize)]
++#[serde(untagged)]
++enum VideoWire {
++    Now((VideoProtocol, Vec<StartRequestVideo>)),
++    Then(Vec<StartRequestVideo>),
++}
++
++#[derive(Deserialize)]
++#[serde(untagged)]
++enum AudioWire {
++    Then(bool),
++    Now(Option<AudioProtocol>),
++}
++
++impl Default for AudioWire {
++    fn default() -> Self {
++        Self::Now(None)
++    }
++}
++
++/// The start request as either version sends it.
++#[derive(Deserialize)]
++struct StartRequestWire {
++    bitrate: u32,
++    kymux_config: KymuxConfigWire,
++    video: Option<VideoWire>,
++    #[serde(default)]
++    audio: AudioWire,
++    inputs: Option<StartRequestInput>,
++    metrics: bool,
++    #[serde(default)]
++    kyrota: bool,
++    #[serde(default)]
++    feedback: Option<StartRequestFeedback>,
++}
++
++impl From<StartRequestWire> for StartRequest {
++    fn from(wire: StartRequestWire) -> Self {
++        let (kymux_config, protocols) = match wire.kymux_config {
++            KymuxConfigWire::Now(config) => (config, None),
++            KymuxConfigWire::Then(KymuxConfig029::KyProto(config)) => {
++                (KymuxConfig::KyProto, Some(config))
++            }
++            KymuxConfigWire::Then(KymuxConfig029::KyWebSocket) => (KymuxConfig::KyWebSocket, None),
++        };
++        let protocols = protocols.unwrap_or_default();
++        Self {
++            bitrate: wire.bitrate,
++            kymux_config,
++            video: wire.video.map(|video| match video {
++                VideoWire::Now(video) => video,
++                VideoWire::Then(videos) => (protocols.video_protocol, videos),
++            }),
++            audio: match wire.audio {
++                AudioWire::Now(audio) => audio,
++                AudioWire::Then(true) => Some(protocols.audio_protocol),
++                AudioWire::Then(false) => None,
++            },
++            inputs: wire.inputs,
++            metrics: wire.metrics,
++            kyrota: wire.kyrota,
++            feedback: wire.feedback,
++        }
++    }
++}
++
++/// [`StartRequest`] in the form of Kyber 0.29 ([`StartRequest::as_0_29`]).
++#[derive(Serialize)]
++pub struct StartRequest029<'a> {
++    bitrate: u32,
++    kymux_config: KymuxConfig029,
++    video: Option<&'a Vec<StartRequestVideo>>,
++    audio: bool,
++    inputs: Option<&'a StartRequestInput>,
++    metrics: bool,
++    #[serde(skip_serializing_if = "std::ops::Not::not")]
++    kyrota: bool,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    feedback: Option<&'a StartRequestFeedback>,
++}
++
++impl StartRequest {
++    /// KyberNow (0090): the request as a Kyber 0.29 Station reads it (a 0.30
++    /// one reads it too). Over KyWebSocket, the protocols are not sent: a
++    /// 0.29 Station did not read them there either.
++    pub fn as_0_29(&self) -> StartRequest029<'_> {
++        let kymux_config = match self.kymux_config {
++            KymuxConfig::KyProto => KymuxConfig029::KyProto(KyProtoConfig029 {
++                video_protocol: self.video.as_ref().map(|(p, _)| *p).unwrap_or_default(),
++                audio_protocol: self.audio.unwrap_or_default(),
++            }),
++            KymuxConfig::KyWebSocket => KymuxConfig029::KyWebSocket,
++        };
++        StartRequest029 {
++            bitrate: self.bitrate,
++            kymux_config,
++            video: self.video.as_ref().map(|(_, videos)| videos),
++            audio: self.audio.is_some(),
++            inputs: self.inputs.as_ref(),
++            metrics: self.metrics,
++            kyrota: self.kyrota,
++            feedback: self.feedback.as_ref(),
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests_0_29 {
++    use super::*;
++
++    fn request() -> StartRequest {
++        StartRequest {
++            bitrate: 20_000_000,
++            kymux_config: KymuxConfig::KyProto,
++            video: Some((VideoProtocol::UnreliableFec, Vec::new())),
++            audio: Some(AudioProtocol::Unreliable),
++            inputs: None,
++            metrics: true,
++            kyrota: false,
++            feedback: None,
++        }
++    }
++
++    fn json<T: Serialize>(value: &T) -> String {
++        serde_json::to_string(value).unwrap()
++    }
++
++    #[test]
++    fn the_0_29_form_carries_the_protocols_in_kymux_config() {
++        let text = json(&request().as_0_29());
++        assert!(text.contains(r#""kymux_config":{"KyProto":{"video_protocol":"UnreliableFec","audio_protocol":"Unreliable"}}"#), "{text}");
++        assert!(text.contains(r#""video":[]"#), "{text}");
++        assert!(text.contains(r#""audio":true"#), "{text}");
++        assert!(!text.contains("kyrota"), "{text}");
++    }
++
++    #[test]
++    fn both_forms_read_back_the_same() {
++        for text in [json(&request()), json(&request().as_0_29())] {
++            let read: StartRequest = serde_json::from_str(&text).unwrap();
++            assert_eq!(read.kymux_config, KymuxConfig::KyProto, "{text}");
++            assert_eq!(read.video.map(|(p, _)| p), Some(VideoProtocol::UnreliableFec), "{text}");
++            assert_eq!(read.audio, Some(AudioProtocol::Unreliable), "{text}");
++            assert!(read.metrics);
++        }
++    }
++
++    #[test]
++    fn a_0_29_request_without_sound_or_over_websocket() {
++        let text = r#"{"bitrate":1,"kymux_config":"KyWebSocket","video":null,"audio":false,"inputs":null,"metrics":false}"#;
++        let read: StartRequest = serde_json::from_str(text).unwrap();
++        assert_eq!(read.kymux_config, KymuxConfig::KyWebSocket);
++        assert!(read.video.is_none());
++        assert!(read.audio.is_none());
++    }
++}

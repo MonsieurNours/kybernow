@@ -78,12 +78,12 @@ release_kyber() {
 
 release_tp() {
     case "$1" in
-        surcouche) echo "payload/kyber-0.29.0" ;;
-        station) echo "payload/kyber-0.29.0 payload/vbcable kyber-installer" ;;
+        surcouche) echo "payload/kyber-0.30.0" ;;
+        station) echo "payload/kyber-0.30.0 payload/vbcable kyber-installer" ;;
         windows) echo "rootfs-winarm64 toolchains/llvm-mingw-$KYBER_LLVM_MINGW-ucrt-macos-universal" ;;
         android) echo "opus-$KYBER_OPUS" ;;
         webos) echo "webos-toolchain-mac ffmpeg-$KYBER_FFMPEG opus-$KYBER_OPUS" ;;
-        station_mac) echo "payload/kyber-0.29.0" ;;
+        station_mac) echo "payload/kyber-0.30.0" ;;
         *) echo "" ;;
     esac
 }

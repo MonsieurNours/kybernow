@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compile le serveur de Kyber 0.29 pour Linux (KyberNow Station pour Linux,
+# Compile le serveur de Kyber 0.30 pour Linux (KyberNow Station pour Linux,
 # docs/station-linux.md), avec les correctifs KyberNow : kycontroller,
 # kyavserver (moteurs txproto et libavconv, capture GStreamer/PipeWire, X11,
 # DRM), kynputserver et libkynput.

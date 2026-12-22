@@ -15,11 +15,11 @@ Ce document donne les décisions en vigueur et l'architecture. Le prévu est dan
 | Sujet | Choix |
 |---|---|
 | Produit | **KyberNow**, développé par Les Lignes Claires (https://www.leslignesclaires.fr). Trois produits : **KyberNow Station** (le serveur), **KyberNow Admin** (son administration) et **KyberNow Link** (les apps, le client web et KyberNow Link OS) ; installateurs `KyberNow-Station-Setup.exe` et `KyberNow-Link-Setup.exe`, leurs noms d'avant la 0.4.0 publiés en copie pour les installations en 0.3.1 et avant ([docs/releases.md](docs/releases.md)). Les identifiants techniques ne suivent pas ces noms (bundle, services `kyber` et `kyber-admin`, dossiers, schéma `kybernow://`, Bonjour) : rien ne bouge sur les installations et les appareils existants |
-| Fondation | Kyber (serveur + SDK client), version épinglée (0.29.0) |
+| Fondation | Kyber (serveur + SDK client), version épinglée (0.30.0) |
 | Usage | Jeu **et** bureau à distance → profils « Jeu », « Bureau » et « Max » |
 | Distribution | Versions publiques sur GitHub (AGPL-3.0), un numéro pour tout KyberNow ; pas de LG Content Store. Android (téléphone, tablette, Android TV) : Google Play en préparation depuis le 07/12/2026, version sans mise à jour par GitHub (`apps/android/README.md`, « Mises à jour et publication »), l'APK de GitHub reste. Apple TV, iPhone et iPad : App Store en préparation, avec le prêt et les consoles PlayStation (décision du 23/11/2026, [docs/app-store.md](docs/app-store.md)) ; d'ici là, installation depuis un Mac (sideload). App Mac hors du Mac App Store (Developer ID, Sparkle) |
 | Réseau | LAN (découverte Bonjour). Hors de chez soi : par le relais de KyberNow (« Accès hors de chez vous » dans Admin, coupé au départ ; voir KyberNow Share et relais, plus bas), ou par un VPN (Tailscale/WireGuard, documenté). Pas de traversée de NAT : c'est la Station qui ouvre la connexion vers le relais, rien à ouvrir sur la box |
-| Installeur Windows | Notre propre installateur (Rust, WebView2 et Svelte, compilé depuis le Mac), qui pose lui-même les fichiers de Kyber 0.29 (pas d'appel à l'installeur officiel) |
+| Installeur Windows | Notre propre installateur (Rust, WebView2 et Svelte, compilé depuis le Mac), qui pose lui-même les fichiers de Kyber 0.30 (pas d'appel à l'installeur officiel) |
 | Mot de passe | Demandé pendant l'installation : même identifiant/mot de passe pour Kyber (Basic) et kyber-admin |
 | Écran virtuel | Pilote **SudoVDA** (MIT/CC0, celui d'Apollo), isolé derrière une interface (`server/admin/src/display`) |
 | Déclenchement | Réglable dans Admin : jamais / nos apps seulement / tous les clients (mode par défaut pour ceux qui n'envoient pas leur résolution) |
@@ -130,7 +130,7 @@ kybernow/
 - **Piège** : Windows sans souris physique masque son curseur en permanence. C'est pourquoi la souris Auto suit le jeu en plein écran et non le masquage du pointeur.
 
 ### Correctifs de Kyber
-- `server/kyber-patches/build.sh` recompile pour Windows depuis macOS kyavserver et txproto, kycontroller, `kynput.dll`, `kynputserver.exe` et le moteur web `kyclient_wasm` (voir [docs/build-notes.md](docs/build-notes.md)), et assemble `third_party/payload/kyber-overlay/`, posée par l'installateur par-dessus Kyber 0.29. La chaîne kyavserver (txproto, Lua, SPIRV-Cross, runtime MinGW) est compilée en UCRT ; aucun autre binaire de Kyber n'en dépend.
+- `server/kyber-patches/build.sh` recompile pour Windows depuis macOS kyavserver et txproto, kycontroller, `kynput.dll`, `kynputserver.exe` et le moteur web `kyclient_wasm` (voir [docs/build-notes.md](docs/build-notes.md)), et assemble `third_party/payload/kyber-overlay/`, posée par l'installateur par-dessus Kyber 0.30. La chaîne kyavserver (txproto, Lua, SPIRV-Cross, runtime MinGW) est compilée en UCRT ; aucun autre binaire de Kyber n'en dépend.
 
 ### Installeur
 - Kyber à une version épinglée (binaires repris depuis la release officielle) et sa surcouche, SudoVDA, ViGEmBus, kyber-admin, l'icône, les haut-parleurs virtuels de Steam.

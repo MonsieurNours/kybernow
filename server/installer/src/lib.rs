@@ -38,4 +38,4 @@ pub const LEGACY_SHORTCUTS: [&str; 3] = ["KyberNow.lnk", "Console KyberNow.url",
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PUBLISHER: &str = "Les Lignes Claires";
 pub const PUBLISHER_URL: &str = "https://www.leslignesclaires.fr";
-pub const KYBER_VERSION: &str = "0.29.0";
+pub const KYBER_VERSION: &str = "0.30.0";

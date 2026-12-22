@@ -1,8 +1,8 @@
 diff --git a/kyclient/src/enums.rs b/kyclient/src/enums.rs
-index 4f9715a..b97e548 100644
+index 34f94e4..6fa64a2 100644
 --- a/kyclient/src/enums.rs
 +++ b/kyclient/src/enums.rs
-@@ -123,6 +123,11 @@ pub(crate) enum Message {
+@@ -132,6 +132,11 @@ pub(crate) enum Message {
  
      /// KyberNow: ask the host for a keyframe (decoder lost a reference).
      RequestKeyframe,
@@ -45,10 +45,10 @@ index bf28881..ca52b73 100644
      let url = format!("{base_url}/set_bitrate", base_url = http_client.base_url());
  
 diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
-index 3ff5ab7..92c7e0b 100644
+index b4f6fb3..36abb1f 100644
 --- a/kyclient/src/lib.rs
 +++ b/kyclient/src/lib.rs
-@@ -208,6 +208,11 @@ struct Handler {
+@@ -253,6 +253,11 @@ struct Handler {
      metrics: Option<MetricsProducer>,
      /// KyberNow: a keyframe request is being sent (see `Message::RequestKeyframe`).
      keyframe_in_flight: Arc<std::sync::atomic::AtomicBool>,
@@ -60,7 +60,7 @@ index 3ff5ab7..92c7e0b 100644
  
      state: Arc<Mutex<State>>,
      reconnection_state: ReconnectionState,
-@@ -261,6 +266,8 @@ impl Handler {
+@@ -313,6 +318,8 @@ impl Handler {
              message_sender,
              metrics,
              keyframe_in_flight: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -69,7 +69,7 @@ index 3ff5ab7..92c7e0b 100644
              state,
              reconnection_state: ReconnectionState::new(auto_reconnection),
  
-@@ -716,6 +723,43 @@ impl Handler {
+@@ -862,6 +869,43 @@ impl Handler {
                      });
                  }
              }
@@ -113,7 +113,7 @@ index 3ff5ab7..92c7e0b 100644
              Message::BitrateChanged { bitrate } => self.bitrate_changed(bitrate)?,
              Message::PlayerStarted => {
                  info!("Player started");
-@@ -1244,6 +1288,16 @@ impl Client {
+@@ -1470,6 +1514,16 @@ impl Client {
          Ok(())
      }
  

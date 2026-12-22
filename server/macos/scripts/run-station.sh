@@ -94,7 +94,7 @@ EOF
 webclient() {
     local main official engine
     main="$(cd "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
-    official="${KYBER_WEBCLIENT:-$main/third_party/payload/kyber-0.29.0/webclient}"
+    official="${KYBER_WEBCLIENT:-$main/third_party/payload/kyber-0.30.0/webclient}"
     engine="${KYBER_WEB_OUT:-$main/third_party/kyber-web-out}"
     if [ ! -d "$official" ] || [ ! -f "$engine/kyclient_wasm_bg.wasm" ]; then
         echo "    moteur web absent ($official, $engine) : pas d'invité du navigateur" >&2

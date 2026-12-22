@@ -1,16 +1,20 @@
 diff --git a/subprojects/ffmpeg.wrap b/subprojects/ffmpeg.wrap
+index ef597ad..1289c12 100644
 --- a/subprojects/ffmpeg.wrap
 +++ b/subprojects/ffmpeg.wrap
-@@ -42,6 +42,7 @@ diff_files =
-   ffmpeg/patches/0015-h264_early_SAR.patch,
-   ffmpeg/patches/0016-avcodec-videotoolboxenc-switch-to-receive_packet-API.patch,
-   ffmpeg/patches/0017-avcodec-videotoolboxenc-add-signpost-timing.patch,
-+  ffmpeg/patches/0060-avcodec-reprise-sans-image-cle.patch,
-   ffmpeg/patches/0018-avcodec-videotoolboxenc-set-expected-framerate.patch,
-   ffmpeg/patches/0019-avcodec-videotoolboxenc-make-VT-blocking.patch,
-   ffmpeg/patches/0020-avutil-hwcontext-fix-bogus-unmap-detection-in-av_hw.patch,
+@@ -56,7 +56,8 @@ diff_files =
+   ffmpeg/patches/0032-meson-build-h265_profile_level-for-DXVA-HEVC-hwaccels.patch,
+   ffmpeg/patches/0021-avcodec-pyrowave-d3d11-encoder.patch,
+   ffmpeg/patches/0023-avcodec-debit-en-direct.patch,
+-  ffmpeg/patches/0030-avcodec-kybernow-vbv.patch
++  ffmpeg/patches/0030-avcodec-kybernow-vbv.patch,
++  ffmpeg/patches/0060-avcodec-reprise-sans-image-cle.patch
+ 
+ [provide]
+ dependency_names = libavcodec, libavformat, libavutil, libswresample, libswscale, libavfilter, libavdevice
 diff --git a/subprojects/packagefiles/ffmpeg/patches/0060-avcodec-reprise-sans-image-cle.patch b/subprojects/packagefiles/ffmpeg/patches/0060-avcodec-reprise-sans-image-cle.patch
 new file mode 100644
+index 0000000..330a1f9
 --- /dev/null
 +++ b/subprojects/packagefiles/ffmpeg/patches/0060-avcodec-reprise-sans-image-cle.patch
 @@ -0,0 +1,641 @@

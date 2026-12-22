@@ -598,46 +598,41 @@ index a5b4d60..3f3e739 100644
  
      ctx.start()?;
 diff --git a/kyavservice/src/avconv/kymux_sink.rs b/kyavservice/src/avconv/kymux_sink.rs
-index 4115d07..98c72ac 100644
+index 42548bc..8d95b45 100644
 --- a/kyavservice/src/avconv/kymux_sink.rs
 +++ b/kyavservice/src/avconv/kymux_sink.rs
-@@ -69,8 +69,13 @@ pub(crate) enum StreamKind {
+@@ -69,10 +69,12 @@ pub(crate) enum StreamKind {
  
  /// Messages forwarded from the (synchronous) muxer hooks to the async task.
  enum SinkMsg {
--    /// Stream parameters: codec id plus (optional) extradata.
--    Config { codec: u32, extradata: Vec<u8> },
-+    /// Stream parameters: codec id, samples per audio frame, plus (optional)
-+    /// extradata.
-+    Config {
-+        codec: u32,
+-    /// Stream parameters: codec id, display rotation plus (optional) extradata.
++    /// Stream parameters: codec id, display rotation, samples per audio frame,
++    /// plus (optional) extradata.
+     Config {
+         codec: u32,
+         rotation: Rotation,
 +        frame_size: u16,
-+        extradata: Vec<u8>,
-+    },
+         extradata: Vec<u8>,
+     },
      /// Encoded packet payload.
-     Packet {
-         pts_raw: i64,
-@@ -129,13 +134,17 @@ async fn forward_task(
-     let mut packets_sent: u64 = 0;
-     while let Some(msg) = rx.recv().await {
-         match msg {
--            SinkMsg::Config { codec, extradata } => {
-+            SinkMsg::Config {
-+                codec,
+@@ -136,6 +138,7 @@ async fn forward_task(
+             SinkMsg::Config {
+                 codec,
+                 rotation,
 +                frame_size,
-+                extradata,
-+            } => {
+                 extradata,
+             } => {
                  let ed_size = extradata.len() as u32;
-                 send.send(AVPacket::Codec(CodecPacket {
+@@ -143,7 +146,7 @@ async fn forward_task(
                      header: CodecPacketHeader {
                          codec,
-                         rotation: 0,
+                         rotation: rotation.into(),
 -                        frame_size: 0,
 +                        frame_size,
                      },
                  }))
                  .await?;
-@@ -200,13 +209,24 @@ fn send_config(
+@@ -209,6 +212,13 @@ fn send_config(
          return Err(AVERROR_EINVAL);
      };
  
@@ -650,21 +645,17 @@ index 4115d07..98c72ac 100644
 +
      // Extradata may be zero length for AV1/OPUS that embed config in-band.
      let extradata = params.extradata().to_vec();
- 
-     // blocking_send back-presses the draining thread instead of dropping; it
-     // only errors if the async task has gone away (connection failed/closed).
-     if tx
--        .blocking_send(SinkMsg::Config { codec, extradata })
-+        .blocking_send(SinkMsg::Config {
-+            codec,
+     let rotation = Rotation::from_display_angle(params.display_rotation());
+@@ -219,6 +229,7 @@ fn send_config(
+         .blocking_send(SinkMsg::Config {
+             codec,
+             rotation,
 +            frame_size,
-+            extradata,
-+        })
+             extradata,
+         })
          .is_err()
-     {
-         error!("kymux_sink: config enqueue failed (forward task gone)");
 diff --git a/kyavservice/src/avconv/mod.rs b/kyavservice/src/avconv/mod.rs
-index a37c406..4fbd011 100644
+index 3e33d2e..741e7e8 100644
 --- a/kyavservice/src/avconv/mod.rs
 +++ b/kyavservice/src/avconv/mod.rs
 @@ -229,6 +229,7 @@ fn video_config(
@@ -675,7 +666,7 @@ index a37c406..4fbd011 100644
          #[cfg(feature = "watermark")]
          watermark: None,
          #[cfg(target_os = "linux")]
-@@ -354,7 +355,14 @@ async fn handle_command(
+@@ -350,7 +351,14 @@ async fn handle_command(
          Command::RtpStartAudio { ip, port } => {
              info!("Start RTP Audio: {ip}:{port}");
  
@@ -691,7 +682,7 @@ index a37c406..4fbd011 100644
              match ret {
                  Ok(c) => set_ctx(ctx, c),
                  Err(err) => forward_init_error(sender, err, PipelineType::Audio),
-@@ -391,7 +399,13 @@ async fn handle_command(
+@@ -387,7 +395,13 @@ async fn handle_command(
          Command::KymuxStartAudio { uri } => {
              info!("Start Kymux Audio: URI {uri:?}");
  
@@ -707,7 +698,7 @@ index a37c406..4fbd011 100644
                  Ok(c) => set_ctx(ctx, c),
                  Err(err) => forward_init_error(sender, err, PipelineType::Audio),
 diff --git a/kyavservice/src/avconv/rtp.rs b/kyavservice/src/avconv/rtp.rs
-index dcf2047..5d01282 100644
+index a020c4a..1ffefeb 100644
 --- a/kyavservice/src/avconv/rtp.rs
 +++ b/kyavservice/src/avconv/rtp.rs
 @@ -36,7 +36,7 @@ use super::video::VideoConfig;
@@ -719,7 +710,7 @@ index dcf2047..5d01282 100644
  
  const SDP_PROBE_PORT: u16 = 30_000;
  const SDP_POLL_INTERVAL: Duration = Duration::from_millis(50);
-@@ -266,6 +266,7 @@ pub(crate) fn start_audio(
+@@ -269,6 +269,7 @@ pub(crate) fn start_audio(
      port: u16,
      clock_type: ClockType,
      audio_bitrate: AudioBitrate,
@@ -727,7 +718,7 @@ index dcf2047..5d01282 100644
      sender: EventSender<IpcApi>,
  ) -> Result<Context> {
      info!("Start RTP audio (avconv), target {ip}:{port}");
-@@ -279,7 +280,13 @@ pub(crate) fn start_audio(
+@@ -282,7 +283,13 @@ pub(crate) fn start_audio(
          sys::AVMediaType_AVMEDIA_TYPE_AUDIO,
      )?;
  
@@ -743,7 +734,7 @@ index dcf2047..5d01282 100644
      ctx.start()?;
      info!("RTP audio context started");
 diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
-index 088f463..8220eb3 100644
+index 1341931..70027e9 100644
 --- a/kyavservice/src/avconv/video.rs
 +++ b/kyavservice/src/avconv/video.rs
 @@ -57,6 +57,8 @@ pub(crate) struct VideoConfig {
@@ -755,7 +746,7 @@ index 088f463..8220eb3 100644
      #[cfg(feature = "watermark")]
      pub(crate) watermark: Option<config::WatermarkConfig>,
      #[cfg(target_os = "linux")]
-@@ -213,10 +215,20 @@ fn create_grab_source(
+@@ -226,10 +228,20 @@ fn create_grab_source(
  
      let sources = grab_ctx.sources(payloads, src_types)?;
  
@@ -778,7 +769,7 @@ index 088f463..8220eb3 100644
          .or_else(|| sources.iter().next())
          .ok_or(libavconv_rs::Error::NoSource)?;
  
-@@ -255,6 +267,7 @@ fn create_grab_source(
+@@ -268,6 +280,7 @@ fn create_grab_source(
              &mut capture,
              video_config.display_id,
              cursor_capture_idx,
@@ -786,7 +777,7 @@ index 088f463..8220eb3 100644
              video_hook,
          );
      }
-@@ -263,6 +276,7 @@ fn create_grab_source(
+@@ -276,6 +289,7 @@ fn create_grab_source(
          &mut capture,
          video_config.display_id,
          cursor_capture_idx,
@@ -794,7 +785,7 @@ index 088f463..8220eb3 100644
          video_hook,
      );
  
-@@ -323,11 +337,12 @@ fn install_capture_hook(
+@@ -336,11 +350,12 @@ fn install_capture_hook(
      capture: &mut GrabCaptureBuilder,
      display_id: u32,
      cursor_capture_idx: Option<u32>,
@@ -808,7 +799,7 @@ index 088f463..8220eb3 100644
              capture.on_frame(cursor::cursor_hook(sink, display_id, idx, video_hook));
          }
          None => {
-@@ -341,6 +356,7 @@ fn install_capture_hook(
+@@ -354,6 +369,7 @@ fn install_capture_hook(
      capture: &mut GrabCaptureBuilder,
      _display_id: u32,
      _cursor_capture_idx: Option<u32>,
@@ -816,7 +807,7 @@ index 088f463..8220eb3 100644
      video_hook: VideoHook,
  ) {
      capture.on_frame(video_hook);
-@@ -856,6 +872,7 @@ mod tests {
+@@ -893,6 +909,7 @@ mod tests {
              intra_refresh: true,
              encoder_config: None,
              clock_type: config::ClockType::ZeroedOrigin,
@@ -825,10 +816,10 @@ index 088f463..8220eb3 100644
              watermark: None,
              #[cfg(target_os = "linux")]
 diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
-index 2b4c37e..dd2b544 100644
+index 39842bc..8c374b3 100644
 --- a/kyavservice/src/config.rs
 +++ b/kyavservice/src/config.rs
-@@ -245,6 +245,7 @@ pub struct Config {
+@@ -280,6 +280,7 @@ pub struct Config {
      minimum_bitrate: Option<u32>,
      audio_quality: Option<AudioQuality>,
      audio_bitrate: Option<u32>,
@@ -836,7 +827,7 @@ index 2b4c37e..dd2b544 100644
      pub(crate) video_encoder_config: Option<EncoderConfig>,
      clock_type: Option<ClockType>,
      cursor_move_rate: Option<u32>,
-@@ -299,6 +300,12 @@ impl Config {
+@@ -354,6 +355,12 @@ impl Config {
          }
      }
  
@@ -849,7 +840,7 @@ index 2b4c37e..dd2b544 100644
      #[cfg(target_os = "linux")]
      pub(crate) fn grab_backend(&self) -> GrabBackend {
          self.grab_backend.unwrap_or_default()
-@@ -892,3 +899,17 @@ pub(crate) fn opus_bitrate(channels: i32, audio: AudioBitrate) -> i64 {
+@@ -1019,3 +1026,17 @@ pub(crate) fn opus_bitrate(channels: i32, audio: AudioBitrate) -> i64 {
      };
      audio.bitrate.map_or(preset, i64::from).clamp(6_000, max)
  }
@@ -868,7 +859,7 @@ index 2b4c37e..dd2b544 100644
 +    Stereo,
 +}
 diff --git a/libavconv-rs/src/enc.rs b/libavconv-rs/src/enc.rs
-index 3211d25..30429b1 100644
+index fa082a1..31c1e54 100644
 --- a/libavconv-rs/src/enc.rs
 +++ b/libavconv-rs/src/enc.rs
 @@ -43,6 +43,17 @@ impl ChannelLayout {
@@ -890,7 +881,7 @@ index 3211d25..30429b1 100644
  
  /// Set a string option on an `AVCodecContext` from inside an encoder hook
 diff --git a/libavconv-rs/src/grab.rs b/libavconv-rs/src/grab.rs
-index a8d4b37..8a1c637 100644
+index 3410e3d..a1524c7 100644
 --- a/libavconv-rs/src/grab.rs
 +++ b/libavconv-rs/src/grab.rs
 @@ -280,6 +280,12 @@ impl<'a> GrabSource<'a> {
@@ -907,10 +898,10 @@ index a8d4b37..8a1c637 100644
      pub fn width(&self) -> i32 {
          unsafe { (*self.ptr).width }
 diff --git a/libavconv-rs/src/mux.rs b/libavconv-rs/src/mux.rs
-index 6648a70..35847d8 100644
+index c174382..f888081 100644
 --- a/libavconv-rs/src/mux.rs
 +++ b/libavconv-rs/src/mux.rs
-@@ -218,6 +218,13 @@ impl<'a> CodecParams<'a> {
+@@ -219,6 +219,13 @@ impl<'a> CodecParams<'a> {
          unsafe { (*self.raw.codec_par).codec_id }
      }
  

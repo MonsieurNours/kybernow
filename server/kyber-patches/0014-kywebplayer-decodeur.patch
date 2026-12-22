@@ -1,5 +1,5 @@
 diff --git a/kywebplayer/src/video/decoder.rs b/kywebplayer/src/video/decoder.rs
-index b2bd0e1..94e1884 100644
+index 850dac3..9b4f658 100644
 --- a/kywebplayer/src/video/decoder.rs
 +++ b/kywebplayer/src/video/decoder.rs
 @@ -18,7 +18,9 @@
@@ -189,7 +189,7 @@ index b2bd0e1..94e1884 100644
                  // Concat the first keyframe with the config packet
                  data.extend(packet.data.to_vec());
                  js_sys::Uint8Array::from(&data[..])
-@@ -152,10 +248,11 @@ impl VideoDecoder {
+@@ -155,10 +251,11 @@ impl VideoDecoder {
  
              let ret = self.video_decoder.decode(&chunk);
              if let Err(err) = &ret {
@@ -204,7 +204,7 @@ index b2bd0e1..94e1884 100644
  
      #[allow(dead_code)]
 diff --git a/kywebplayer/src/video/player.rs b/kywebplayer/src/video/player.rs
-index c61c51b..3e29dd7 100644
+index e9cd26b..e7045e7 100644
 --- a/kywebplayer/src/video/player.rs
 +++ b/kywebplayer/src/video/player.rs
 @@ -25,7 +25,7 @@ use crate::{PacketSink, VideoPlayerConfig};
@@ -227,13 +227,13 @@ index c61c51b..3e29dd7 100644
              output: Box::new(move |frame| {
                  let now = Instant::now().raw_us() as i64;
                  let rotation = video_rotation_ref.load(Ordering::Relaxed);
-                 let pts = frame.timestamp().unwrap_or(-1.);
+                 let pts = frame.timestamp() as u64;
 -                let recv_date = recv_dates2.borrow_mut().pop_front().unwrap();
 +                let recv_date = recv_dates2.borrow_mut().pop_front().unwrap_or(now);
  
                  if metrics {
-                     if let Some(pts) = frame.timestamp() {
-@@ -149,13 +150,17 @@ impl VideoPlayer {
+                     listener2.on_event(VideoPlayerEvent::Metric {
+@@ -146,13 +147,17 @@ impl VideoPlayer {
  
                  Ok(())
              }),
@@ -253,7 +253,7 @@ index c61c51b..3e29dd7 100644
          };
  
          let player = Self {
-@@ -179,22 +184,20 @@ impl VideoPlayer {
+@@ -176,22 +181,20 @@ impl VideoPlayer {
      fn process_packet(&mut self, packet: Packet) -> Result<(), JsValue> {
          match packet {
              Packet::Media(packet) => {

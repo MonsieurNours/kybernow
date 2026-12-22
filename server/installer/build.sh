@@ -4,7 +4,7 @@
 #
 # Prérequis : node, zstd, mingw-w64, rustup target x86_64-pc-windows-gnu,
 # et les contenus extraits dans third_party/payload/ :
-#   kyber-0.29.0/   (installeur officiel Kyber 0.29.0, extrait avec 7-Zip)
+#   kyber-0.30.0/   (installeur officiel Kyber 0.30.0, extrait avec 7-Zip)
 #   apollo-0.4.6/   (Apollo 0.4.6, pour le pilote SudoVDA et ViGEmBus)
 #   kyber-overlay/  (facultatif : binaires corrigés et moteur web, voir server/kyber-patches)
 #   vbcable/        (facultatif : VBCABLE_Driver_Pack de vb-cable.com extrait, micro virtuel)
@@ -39,14 +39,14 @@ echo "==> Icône de la zone de notification (kybernow-tray.exe)"
 
 echo "==> Contenu à installer"
 rm -rf "$STAGE" && mkdir -p "$STAGE"/{kyber,admin,tray,drivers/sudovda,drivers/vigembus,licenses}
-rsync -a --exclude '$PLUGINSDIR' --exclude '*.bat' --exclude 'INSTALL.md' \
-    "$PAYLOAD_SRC/kyber-0.29.0/" "$STAGE/kyber/"
+rsync -a --exclude '$PLUGINSDIR' --exclude '*.bat' --exclude 'INSTALL.md' --exclude 'uninstall.exe' \
+    "$PAYLOAD_SRC/kyber-0.30.0/" "$STAGE/kyber/"
 # Surcouche corrigée de Kyber (server/kyber-patches/build.sh, docs/kyber-changes.md)
 if [ -d "$PAYLOAD_SRC/kyber-overlay" ]; then
     # -R : la surcouche a des sous-dossiers (webclient/, moteur du client web).
     cp -R "$PAYLOAD_SRC/kyber-overlay/." "$STAGE/kyber/"
 else
-    echo "    (pas de surcouche : Kyber 0.29 d'origine, lancez server/kyber-patches/build.sh)"
+    echo "    (pas de surcouche : Kyber 0.30 d'origine, lancez server/kyber-patches/build.sh)"
 fi
 cp "$ROOT/server/dist/kyber-admin.exe" "$STAGE/admin/"
 cp "$ROOT/server/tray/target/$TARGET/release/kybernow-tray.exe" "$STAGE/tray/"
@@ -66,7 +66,7 @@ else
     echo "    (pas de VB-CABLE dans $PAYLOAD_SRC/vbcable : la Station n'aura pas de micro virtuel)"
 fi
 cp "$ROOT/third_party/kyber-installer/COPYING.AGPLv3" "$STAGE/licenses/AGPL-3.0.txt"
-cp "$PAYLOAD_SRC/kyber-0.29.0/license.txt" "$STAGE/licenses/Kyber.txt"
+cp "$PAYLOAD_SRC/kyber-0.30.0/license.txt" "$STAGE/licenses/Kyber.txt"
 cp "$HERE/resources/THIRD-PARTY.txt" "$STAGE/licenses/"
 
 FILES=$(find "$STAGE" -type f | wc -l | tr -d ' ')

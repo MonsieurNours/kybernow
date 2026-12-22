@@ -1,8 +1,8 @@
 diff --git a/kyavservice-types/src/lib.rs b/kyavservice-types/src/lib.rs
-index 62a69ff..9867a2f 100644
+index b5091a1..2e11ca0 100644
 --- a/kyavservice-types/src/lib.rs
 +++ b/kyavservice-types/src/lib.rs
-@@ -97,6 +97,12 @@ pub enum Command {
+@@ -106,6 +106,12 @@ pub enum Command {
      },
      VideoForceIdr,
      Stop,
@@ -16,10 +16,10 @@ index 62a69ff..9867a2f 100644
  
  /// KyberNow (0020): the size of a scaled-down image (even numbers).
 diff --git a/kyavservice/src/avconv/mod.rs b/kyavservice/src/avconv/mod.rs
-index 1683da5..9975dca 100644
+index ea7ca41..645d013 100644
 --- a/kyavservice/src/avconv/mod.rs
 +++ b/kyavservice/src/avconv/mod.rs
-@@ -466,6 +466,8 @@ async fn handle_command(
+@@ -468,6 +468,8 @@ async fn handle_command(
          }
          Command::VideoSetBitrate { bitrate } => handle_video_set_bitrate(ctx, bitrate)?,
          Command::VideoForceIdr => handle_video_force_idr(ctx)?,
@@ -29,10 +29,10 @@ index 1683da5..9975dca 100644
              *stop = true;
              if let Some(old) = ctx.take() {
 diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
-index e4de631..6040cab 100644
+index 628bba9..fa47b5f 100644
 --- a/kyavservice/src/config.rs
 +++ b/kyavservice/src/config.rs
-@@ -242,6 +242,9 @@ pub struct Config {
+@@ -277,6 +277,9 @@ pub struct Config {
      backend: Backend,
      encoder: Option<VideoEncoder>,
      intra_refresh: Option<bool>,
@@ -42,7 +42,7 @@ index e4de631..6040cab 100644
      minimum_bitrate: Option<u32>,
      audio_quality: Option<AudioQuality>,
      audio_bitrate: Option<u32>,
-@@ -276,6 +279,11 @@ impl Config {
+@@ -331,6 +334,11 @@ impl Config {
          self.intra_refresh.unwrap_or(true)
      }
  
@@ -55,7 +55,7 @@ index e4de631..6040cab 100644
          *self.clock_type.as_ref().unwrap_or(&ClockType::ZeroedOrigin)
      }
 diff --git a/kyavservice/src/txproto/rtp.rs b/kyavservice/src/txproto/rtp.rs
-index 6c6b537..99dec58 100644
+index 1f85461..e2a45b1 100644
 --- a/kyavservice/src/txproto/rtp.rs
 +++ b/kyavservice/src/txproto/rtp.rs
 @@ -94,6 +94,7 @@ pub(crate) async fn generate_sdp(
@@ -67,7 +67,7 @@ index 6c6b537..99dec58 100644
          clock_type: config::ClockType::ZeroedOrigin,
          cursor_move_rate: config::DEFAULT_CURSOR_MOVE_RATE,
 diff --git a/kyavservice/src/txproto/run.rs b/kyavservice/src/txproto/run.rs
-index ce13344..a9002b6 100644
+index 94ec468..45cddf6 100644
 --- a/kyavservice/src/txproto/run.rs
 +++ b/kyavservice/src/txproto/run.rs
 @@ -101,6 +101,32 @@ fn handle_video_force_idr(
@@ -111,7 +111,7 @@ index ce13344..a9002b6 100644
                  encoder_config: config.video_encoder_config.clone(),
                  clock_type: config.clock_type(),
                  cursor_move_rate: config.cursor_move_rate(),
-@@ -277,6 +304,7 @@ async fn handle_command(
+@@ -285,6 +312,7 @@ async fn handle_command(
                  // KyberNow (0020): the scaler outputs NV12 (4:2:0).
                  yuv444: yuv444 && scale.is_none(),
                  intra_refresh: intra_refresh.unwrap_or(config.intra_refresh()),
@@ -119,7 +119,7 @@ index ce13344..a9002b6 100644
                  encoder_config: config.video_encoder_config.clone(),
                  clock_type: config.clock_type(),
                  cursor_move_rate: config.cursor_move_rate(),
-@@ -314,6 +342,7 @@ async fn handle_command(
+@@ -323,6 +351,7 @@ async fn handle_command(
          }
          Command::VideoSetBitrate { bitrate } => handle_video_set_bitrate(ctx, response, bitrate)?,
          Command::VideoForceIdr => handle_video_force_idr(ctx, response)?,
@@ -128,7 +128,7 @@ index ce13344..a9002b6 100644
              response.send(Ok(Response::None))?;
              *stop = true;
 diff --git a/kyavservice/src/txproto/video.rs b/kyavservice/src/txproto/video.rs
-index 413fad3..ab8776d 100644
+index 0d65712..4036110 100644
 --- a/kyavservice/src/txproto/video.rs
 +++ b/kyavservice/src/txproto/video.rs
 @@ -40,6 +40,9 @@ pub(crate) struct VideoConfig {
@@ -141,7 +141,7 @@ index 413fad3..ab8776d 100644
      pub(crate) encoder_config: Option<config::EncoderConfig>,
      pub(crate) clock_type: config::ClockType,
      /// Pointer moves forwarded per second (`[kyavserver] cursor_move_rate`).
-@@ -214,6 +217,11 @@ fn create_nvenc(
+@@ -222,6 +225,11 @@ fn create_nvenc(
      }
      options.extend(rate_control_options(RateControl::Nvenc, &config.codec));
  
@@ -153,7 +153,7 @@ index 413fad3..ab8776d 100644
      if let Some(encoder_config) = &config.encoder_config {
          options.extend(encoder_config_to_dict(encoder_config));
      }
-@@ -664,6 +672,11 @@ fn create_videotoolbox(
+@@ -676,6 +684,11 @@ fn create_videotoolbox(
          ("b", config.bitrate as i64).into(),
      ];
  
@@ -166,7 +166,7 @@ index 413fad3..ab8776d 100644
          options.extend(encoder_config_to_dict(encoder_config));
      }
 diff --git a/txproto-rs/src/lib.rs b/txproto-rs/src/lib.rs
-index 2dfef9a..13c6a5b 100644
+index 1be326a..862e21d 100644
 --- a/txproto-rs/src/lib.rs
 +++ b/txproto-rs/src/lib.rs
 @@ -357,6 +357,17 @@ impl Txproto {

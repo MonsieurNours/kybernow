@@ -1,8 +1,8 @@
 diff --git a/kycontroller/src/kybernow.rs b/kycontroller/src/kybernow.rs
-index 44d95c6..55e9ffc 100644
+index 939f82c..bfa79bc 100644
 --- a/kycontroller/src/kybernow.rs
 +++ b/kycontroller/src/kybernow.rs
-@@ -161,12 +161,14 @@ impl ShareMemory {
+@@ -174,12 +174,14 @@ impl ShareMemory {
  }
  
  /// The input rights of a role: gamepads and keyboard-and-mouse are two
@@ -18,7 +18,7 @@ index 44d95c6..55e9ffc 100644
      }
  }
  
-@@ -1529,6 +1531,7 @@ mod tests {
+@@ -1597,6 +1599,7 @@ mod tests {
                  keyboard_mouse: false,
                  gamepads: true,
                  clipboard: false,
@@ -26,7 +26,7 @@ index 44d95c6..55e9ffc 100644
              }
          );
          assert_eq!(
-@@ -1537,6 +1540,7 @@ mod tests {
+@@ -1605,6 +1608,7 @@ mod tests {
                  keyboard_mouse: true,
                  gamepads: false,
                  clipboard: false,
@@ -34,7 +34,7 @@ index 44d95c6..55e9ffc 100644
              }
          );
          assert_eq!(
-@@ -1545,6 +1549,7 @@ mod tests {
+@@ -1613,6 +1617,7 @@ mod tests {
                  keyboard_mouse: true,
                  gamepads: true,
                  clipboard: false,

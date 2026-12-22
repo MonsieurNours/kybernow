@@ -56,7 +56,7 @@ index 4f04ce8..4d1362d 100644
  }
  
 diff --git a/kynputservice/src/lib.rs b/kynputservice/src/lib.rs
-index 1b7ac4e..2c8b5ed 100644
+index c3039e2..d5542ff 100644
 --- a/kynputservice/src/lib.rs
 +++ b/kynputservice/src/lib.rs
 @@ -28,7 +28,7 @@ use log::{debug, info, warn};
@@ -93,19 +93,19 @@ index 1b7ac4e..2c8b5ed 100644
 +
          let pipeline_config = kynput_rs::Config::default_host(
              host_config.convert(),
-             kynput_rs::ServiceConfig::new(
+             &kynput_rs::ServiceConfig {
 @@ -69,8 +81,8 @@ impl Service {
-                 service_config
+                 gamepad_force_xbox360: service_config
                      .gamepad_force_xbox360
                      .unwrap_or_else(|| config.gamepad_force_xbox360()),
--                service_config.clipboard && config.clipboard_allow_copy(),
--                service_config.clipboard && config.clipboard_allow_paste(),
-+                clipboard && config.clipboard_allow_copy(),
-+                clipboard && config.clipboard_allow_paste(),
-                 config.keyboard_key_repeat(),
-             ),
-         );
-@@ -82,15 +94,31 @@ impl Service {
+-                clipboard_allow_copy: service_config.clipboard && config.clipboard_allow_copy(),
+-                clipboard_allow_paste: service_config.clipboard && config.clipboard_allow_paste(),
++                clipboard_allow_copy: clipboard && config.clipboard_allow_copy(),
++                clipboard_allow_paste: clipboard && config.clipboard_allow_paste(),
+                 keyboard_key_repeat: config.keyboard_key_repeat(),
+                 mouse_inject: config.mouse_inject(),
+             },
+@@ -83,15 +95,31 @@ impl Service {
  
          pipeline.plug_network(&host_network.clone_consumer())?;
  
@@ -139,7 +139,7 @@ index 1b7ac4e..2c8b5ed 100644
      fn start(&self) -> Result<()> {
          // Start pipeline
          self.pipeline.start()?;
-@@ -159,8 +187,19 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+@@ -160,8 +188,19 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
                  };
  
                  info!("Update host configuration");

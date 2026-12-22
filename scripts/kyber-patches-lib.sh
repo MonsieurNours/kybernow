@@ -123,7 +123,11 @@ kyber_wrap_hash() {
     local km=$1 name=$2 f
     {
         cat "$km/subprojects/$name.wrap"
-        find "$km/subprojects/packagefiles/$name" -type f 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do cat "$f"; done
+        # Un wrap sans packagefiles (Opus en Meson natif depuis Kyber 0.30) : le
+        # wrap seul ; sans ce test, find échouait et pipefail arrêtait le build.
+        if [ -d "$km/subprojects/packagefiles/$name" ]; then
+            find "$km/subprojects/packagefiles/$name" -type f | LC_ALL=C sort | while IFS= read -r f; do cat "$f"; done
+        fi
     } | kyber_sha256
 }
 

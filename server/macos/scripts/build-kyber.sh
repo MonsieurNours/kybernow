@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compile le serveur de Kyber 0.29 pour un Mac à puce Apple (KyberNow Station
+# Compile le serveur de Kyber 0.30 pour un Mac à puce Apple (KyberNow Station
 # pour Mac, docs/station-macos.md), avec les correctifs KyberNow : kycontroller,
 # kyavserver et libtxproto (capture ScreenCaptureKit, encodage VideoToolbox),
 # kynputserver et libkynput.
@@ -111,6 +111,11 @@ echo "==> PyroWave Metal"
 kyber_wrap_refresh "$KYMEDIA" ffmpeg builddir-macos || exit 1
 
 echo "==> Compilation (txproto, kyavserver, kynput, kycontroller)"
+# Depuis Kyber 0.30, la cible « server » ne compile plus que kycontroller
+# (« Skip native deps for kycontroller actions on macOS ») : kymedia (txproto,
+# kyavserver, FFmpeg) et kynput le sont ici d'abord, dans le même rootfs.
+(cd "$KYBER_DIR/kysdk/kymedia" && ./build-macos.sh -a arm64 -o "$OUT" build-server)
+(cd "$KYBER_DIR/kysdk/kynput" && ./build-macos.sh -a arm64 -o "$OUT")
 cd "$KYBER_DIR"
 ./build-macos.sh -a arm64 -o "$OUT" server
 kyber_wrap_mark "$KYMEDIA" ffmpeg

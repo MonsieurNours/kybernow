@@ -1,7 +1,7 @@
 # Essais du cœur Rust des apps KyberNow Link (apps/core), à chaque push et
 # pull request vers main qui le touche (COEUR-49, audit du 27/11/2026).
 #
-# Le cœur compile contre les sources de Kyber 0.29, avec les correctifs
+# Le cœur compile contre les sources de Kyber 0.30, avec les correctifs
 # KyberNow des apps : apps/core/scripts/ci-essais.sh les clone depuis
 # gitlab.com/kyber, pose les correctifs, construit libkynput et une libvlc
 # factice (kyvlcplayer lie la libvlc 4 de Kyber, que les essais n'appellent
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: third_party/kyber-desktop
-          key: kyber-desktop-0.29.0-v1
+          key: kyber-desktop-0.30.0-v1
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps
@@ -119,7 +119,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: third_party/kyber-desktop
-          key: kyber-desktop-0.29.0-v1
+          key: kyber-desktop-0.30.0-v1
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps

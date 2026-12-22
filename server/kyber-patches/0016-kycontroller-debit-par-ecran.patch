@@ -1,8 +1,8 @@
 diff --git a/kycontroller/src/avservices_manager.rs b/kycontroller/src/avservices_manager.rs
-index 2feff95..5c33105 100644
+index 8c9f768..a6aae8b 100644
 --- a/kycontroller/src/avservices_manager.rs
 +++ b/kycontroller/src/avservices_manager.rs
-@@ -396,11 +396,112 @@ impl Drop for AudioSubscription {
+@@ -410,11 +410,112 @@ impl Drop for AudioSubscription {
  
  #[derive(Debug, Clone, PartialEq)]
  pub(crate) struct VideoStreamConfig {
@@ -116,7 +116,7 @@ index 2feff95..5c33105 100644
  }
  
  pub(crate) struct AVServicesManager {
-@@ -719,7 +820,7 @@ impl AVServicesManager {
+@@ -737,7 +838,7 @@ impl AVServicesManager {
              display_id,
              kycom_uri,
              metrics_uri,
@@ -125,7 +125,7 @@ index 2feff95..5c33105 100644
              config.codec.clone(),
              config.yuv444,
              config.intra_refresh,
-@@ -1004,10 +1105,40 @@ mod tests {
+@@ -1029,10 +1130,40 @@ mod tests {
              codec: VideoCodec::H264,
              yuv444: false,
              intra_refresh: None,
@@ -168,10 +168,10 @@ index 2feff95..5c33105 100644
          manager.video_streams.insert(
              key,
 diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
-index a2be8f7..ecdf310 100644
+index f7f6734..1fffd0e 100644
 --- a/kycontroller/src/kymux_controller/mod.rs
 +++ b/kycontroller/src/kymux_controller/mod.rs
-@@ -336,9 +336,23 @@ async fn start_video(
+@@ -435,9 +435,26 @@ async fn start_video(
          });
      }
  
@@ -189,14 +189,17 @@ index a2be8f7..ecdf310 100644
 +
      let mut video_streams = vec![];
  
--    for stream_request in video_request {
-+    for ((stream_request, bitrate), pixel_rate) in
-+        video_request.iter().zip(bitrates).zip(pixel_rates)
+-    for (stream_index, stream_request) in video_request.iter().enumerate() {
++    for (stream_index, ((stream_request, bitrate), pixel_rate)) in video_request
++        .iter()
++        .zip(bitrates)
++        .zip(pixel_rates)
++        .enumerate()
 +    {
          let (endpoint_id, client_endpoint, connection_tx, intra_refresh) = match &transport {
              KyTransport::KyProto(connection) => {
-                 let video_protocol = request.kymux_config.kyproto_config().video_protocol;
-@@ -377,11 +391,11 @@ async fn start_video(
+                 let (endpoint_id, endpoint) = connection
+@@ -475,11 +492,11 @@ async fn start_video(
          let display_id = stream_request.display_id;
  
          let config = crate::avservices_manager::VideoStreamConfig {
@@ -211,10 +214,10 @@ index a2be8f7..ecdf310 100644
  
          // Build the topology. In Mono mode we consume `client_endpoint`
 diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
-index f2df705..f5df758 100644
+index afbfeec..b8c6394 100644
 --- a/kycontroller/src/main.rs
 +++ b/kycontroller/src/main.rs
-@@ -538,10 +538,22 @@ pub(crate) async fn set_bitrate(
+@@ -543,10 +543,22 @@ pub(crate) async fn set_bitrate(
      // global; log a warning since the change will affect every other client
      // on the same display (last-writer-wins, temporary).
      if !services.video_subscriptions.is_empty() {
@@ -240,7 +243,7 @@ index f2df705..f5df758 100644
              let key = sub.key();
  
              if matches!(
-@@ -556,7 +568,7 @@ pub(crate) async fn set_bitrate(
+@@ -561,7 +573,7 @@ pub(crate) async fn set_bitrate(
              let Some(stream) = av_services_manager.video_streams.get(key) else {
                  continue;
              };

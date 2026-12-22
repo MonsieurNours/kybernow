@@ -7,7 +7,7 @@
 
   const licenses = $derived([
     ['KyberNow', 'kybernow', 'AGPL-3.0'],
-    ['Kyber 0.29', 'kyber', 'AGPL-3.0'],
+    ['Kyber 0.30', 'kyber', 'AGPL-3.0'],
     ['FFmpeg', 'ffmpeg', 'LGPL-2.1+ / GPL-2.0+'],
     ['Opus', 'opus', 'BSD-3-Clause'],
     ['SDL2', 'sdl', 'Zlib'],

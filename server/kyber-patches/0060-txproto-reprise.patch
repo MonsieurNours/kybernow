@@ -396,10 +396,10 @@ index 23027c6..829eea7 100644
                               const char *out_format, AVDictionary *options,
                               AVDictionary *init_opts);
 diff --git a/subprojects/txproto/src/iosys_dxgi.c b/subprojects/txproto/src/iosys_dxgi.c
-index 4f1ff4c..9ab0925 100644
+index 353b481..97f154e 100644
 --- a/subprojects/txproto/src/iosys_dxgi.c
 +++ b/subprojects/txproto/src/iosys_dxgi.c
-@@ -803,7 +803,9 @@ static int allocate_texture_pool(DxgiCtx *ctx, DxgiCapture *priv,
+@@ -809,7 +809,9 @@ static int allocate_texture_pool(DxgiCtx *ctx, DxgiCapture *priv,
      hw_frames_ctx_cfg->sw_format = priv->hdr == KN_HDR_PQ ? AV_PIX_FMT_P010 : AV_PIX_FMT_BGRA;
      hw_frames_ctx_cfg->width = priv->hdr == KN_HDR_PQ ? FFALIGN(width, 2) : width;
      hw_frames_ctx_cfg->height = priv->hdr == KN_HDR_PQ ? FFALIGN(height, 2) : height;
