@@ -55,3 +55,10 @@ Différence avec `play-store-fiche.md` : la mention de marque se termine par « 
 - **Envoyé pour examen le 07/12** (14 modifications : production, pays, fiches fr-FR et en-US, déclarations). Google annonce en général moins de sept jours.
 - Publication gérée **désactivée** : l'appli sera publiée dès qu'elle sera approuvée, sans clic de plus. Pour garder la main, activer « Publication gérée » dans la vue d'ensemble de la publication.
 - Clé de signature : celle générée par Google (signature d'application Play), définitive dès la publication.
+
+## 17/12, version 0.12.8
+
+- 0.12.2 (1202) en ligne en production depuis le 16/12.
+- Bundle 1208 (0.12.8) construit par `apps/android/scripts/release-apk.sh --play` depuis la v0.12.8, déposé à la main par l'auteur (57 Mo, au-delà de la limite de l'outil d'envoi de Chrome).
+- Version de production « 1208 (0.12.8) », déploiement complet, mêmes pays ; notes FR + EN résumant les changements de l'app depuis la 0.12.2 (« Hors de chez vous » à la maison corrigé, roue crantée, un seul e-mail « nouvel appareil », et ce que la dernière Station corrige : écran éteint, horloge décalée). Même avertissement : symboles de débogage du code natif absents.
+- **Envoyée pour examen le 17/12** à la demande de l'auteur. Publication gérée désactivée : publiée dès l'approbation.
