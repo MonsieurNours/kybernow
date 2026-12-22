@@ -3,6 +3,23 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.13.0</title>
+            <pubDate>Tue, 22 Dec 2026 19:29:38 +0100</pubDate>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>202612221745</sparkle:version>
+            <sparkle:shortVersionString>0.13.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+A beta to try the new engine before everyone else.
+
+- **Kyber 0.30, in beta.** KyberNow moves to the latest version of Kyber, the streaming engine under all its apps and Stations. Among its changes: the picture follows resolution changes and display rotation, Intel and AMD graphics are better used on Linux, and the software encoder loses a frame of delay. Your apps and your Stations keep understanding each other while you update them, in whatever order you like.
+- **Windows: Alt+Tab in immersive mode, continued.** Alt is also recognized when Windows does not report it on the Tab key, and the log now says whether the app sees your shortcuts, and which window was in front when one of them stayed on this PC.
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.13.0/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.13.0/KyberNow-Link-macOS.zip" length="62998840" type="application/octet-stream" sparkle:edSignature="Se20nIcwhaZyq54ENr1Og2WYrDaCkX7CbKC3ahXZYc9jOhMX5DZQMYvCkhLcITY0eekb/LHueA9VJFMdj586BQ=="/>
+        </item>
+        <item>
             <title>0.12.8</title>
             <pubDate>Thu, 17 Dec 2026 11:07:01 +0100</pubDate>
             <sparkle:version>202612171038</sparkle:version>
