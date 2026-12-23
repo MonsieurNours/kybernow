@@ -3,6 +3,23 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.13.2</title>
+            <pubDate>Wed, 23 Dec 2026 14:30:44 +0100</pubDate>
+            <sparkle:version>202612231402</sparkle:version>
+            <sparkle:shortVersionString>0.13.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+First stable version since 0.12.8: it brings together what the 0.13.0 and 0.13.1 betas added.
+
+- **Kyber 0.30.** KyberNow moves to the latest version of Kyber, the streaming engine under all its apps and Stations. The picture follows resolution changes and display rotation, Intel and AMD graphics are better used on Linux, and the software encoder loses a frame of delay. Your apps and your Stations keep understanding each other while you update them, in whatever order you like.
+- **Windows: Alt+Tab and the ⊞ key go to the computer in immersive mode.** A component of the app made Windows deaf to our shortcuts as soon as the session was in front. Updating the app is enough.
+- **Windows Station: the Num Lock key works.** From any device, it did nothing on the computer, and the numeric keypad stayed on arrows. The Pause key toggled Num Lock instead. Updating the Station is enough.
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.13.2/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.13.2/KyberNow-Link-macOS.zip" length="62997262" type="application/octet-stream" sparkle:edSignature="/v2grUuoWPwYK1J/Uc1/cmq0v2yOUYYXxFYk2JsQGikD9H7BLQBXwkYdP0zzlGpUYpG4rTbvQQMgXT8eMo2TAw=="/>
+        </item>
+        <item>
             <title>0.13.1</title>
             <pubDate>Wed, 23 Dec 2026 11:55:58 +0100</pubDate>
             <sparkle:channel>beta</sparkle:channel>
