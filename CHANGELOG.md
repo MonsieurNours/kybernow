@@ -5,7 +5,9 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
-## Prochaine version
+## 0.13.1
+
+Une bêta pour vos claviers, à essayer face à un PC Windows.
 
 - **Windows : Alt+Tab et la touche ⊞ partent enfin à l'ordinateur en mode immersif.** La cause est trouvée : un composant de l'app rendait Windows sourd à nos raccourcis dès que la session était devant. Il suffit de mettre à jour l'app.
 - **Station Windows : la touche Verr. num. marche.** Depuis n'importe quel appareil, elle ne faisait rien sur l'ordinateur, et le pavé numérique restait en flèches. La touche Pause, elle, basculait Verr. num. à sa place. Il suffit de mettre à jour la Station.
