@@ -5140,6 +5140,13 @@ pub fn run(args: Vec<String>) {
             playstation::ps_handoff_receive
     ]);
     let app = tauri::Builder::default()
+        // Sans cela, tao (les fenêtres de Tauri) abonne le processus aux
+        // entrées brutes de tous les claviers, et Windows n'appelle plus un
+        // crochet clavier de ce même processus quand une de ses fenêtres est au
+        // premier plan : Alt+Tab et ⊞ restaient à ce PC en mode immersif
+        // (vérifié sous Windows 11 le 23/12/2026 : 0 touche sur 5 vue avec cet
+        // abonnement, 5 sur 5 sans). L'app ne se sert pas de ces événements.
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .manage(state)
         .register_uri_scheme_protocol(IMAGE_SCHEME, |ctx, request| serve_image(ctx.app_handle(), request.uri().path()))
         // Les commandes de l'interface : une panique d'une commande qui tourne

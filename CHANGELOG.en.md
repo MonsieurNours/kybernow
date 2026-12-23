@@ -4,6 +4,11 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## Next version
+
+- **Windows: Alt+Tab and the ⊞ key finally go to the computer in immersive mode.** The cause is found: a component of the app made Windows deaf to our shortcuts as soon as the session was in front. Updating the app is enough.
+- **Windows Station: the Num Lock key works.** From any device, it did nothing on the computer, and the numeric keypad stayed on arrows. The Pause key toggled Num Lock instead. Updating the Station is enough.
+
 ## 0.13.0
 
 A beta to try the new engine before everyone else.

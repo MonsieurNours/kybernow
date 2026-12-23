@@ -1,0 +1,42 @@
+diff --git a/kynput/src/windows/host_keyboard_mouse.rs b/kynput/src/windows/host_keyboard_mouse.rs
+index 93d7ff0..f0bff5b 100644
+--- a/kynput/src/windows/host_keyboard_mouse.rs
++++ b/kynput/src/windows/host_keyboard_mouse.rs
+@@ -208,6 +208,19 @@ fn create_keyboard_input(flags: u32, scancode: u16) -> INPUT {
+     }
+ }
+ 
++/// KyberNow (0092): the virtual key to inject NumLock and Pause with, `None`
++/// for every other key (injected by scan code). Windows reports NumLock as
++/// E0 45 and Pause as 45, which is what clients send, but reads them the
++/// other way when injected: E0 45 is no key at all (NumLock did nothing) and
++/// 45 is NumLock (Pause toggled it).
++fn lock_or_pause(scancode: u16) -> Option<VIRTUAL_KEY> {
++    match scancode {
++        0xE045 => Some(VK_NUMLOCK),
++        0x0045 => Some(VK_PAUSE),
++        _ => None,
++    }
++}
++
+ // When using SendInput(), a single thread must be used:
+ // SetThreadDesktop() must be set after a desktop switch. Otherwise, only one
+ // thread will be able to inject inputs in the current desktop.
+@@ -451,7 +464,16 @@ impl Backend {
+             flags |= KEYEVENTF_EXTENDEDKEY;
+         }
+ 
+-        let input = create_keyboard_input(flags, key.scancode);
++        let mut input = create_keyboard_input(flags, key.scancode);
++        if let Some(vk) = lock_or_pause(key.scancode) {
++            input.Anonymous.ki = KEYBDINPUT {
++                wVk: vk,
++                wScan: 0x45,
++                dwFlags: flags & !KEYEVENTF_SCANCODE,
++                time: 0,
++                dwExtraInfo: 0,
++            };
++        }
+ 
+         self.send_inputs(&mut [input])
+     }

@@ -174,6 +174,11 @@
 #   0087-txproto-reveil-ecran : sans première image 500 ms après le début
 #         de la duplication (écran éteint par Windows), mouvement de souris
 #         nul pour rallumer les écrans, toutes les 2 s, 5 fois au plus
+#   0090-kyclient-requete-0-29 : apps et Stations de Kyber 0.29 et 0.30 se
+#         comprennent (requête de démarrage du flux lue sous les deux formes)
+#   0091-kyavservice-lien-winpthread : winpthread au lien de kyavserver
+#   0092-kynput-verr-num : Verr. num. et Pause injectées par touche virtuelle
+#         (par scancode, Windows ignorait l'une et prenait l'autre pour elle)
 #
 # Prérequis (Homebrew) : mingw-w64 meson ninja nasm cmake bison lua@5.4
 # binaryen, wasm-bindgen-cli (cargo install), rustup target

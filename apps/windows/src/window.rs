@@ -455,6 +455,31 @@ fn keyboard_hook_rearm() {
     }
 }
 
+/// Le clavier brut (`RegisterRawInputDevices`, usage 6) retiré s'il est abonné
+/// dans ce processus : Windows n'appelle plus notre crochet clavier quand une
+/// de nos fenêtres est au premier plan (retour du 23/12/2026). tao ne le fait
+/// plus (`device_event_filter`, ui.rs) ; ceci garde d'une autre bibliothèque.
+/// La souris brute des sessions ne gêne pas le crochet : elle reste.
+fn drop_raw_keyboard() {
+    let size = std::mem::size_of::<RAWINPUTDEVICE>() as u32;
+    let mut count = 0u32;
+    unsafe {
+        // Sans tampon : le nombre d'abonnements.
+        let _ = GetRegisteredRawInputDevices(None, &mut count, size);
+        if count == 0 {
+            return;
+        }
+        let mut devices = vec![RAWINPUTDEVICE::default(); count as usize];
+        let n = GetRegisteredRawInputDevices(Some(devices.as_mut_ptr()), &mut count, size);
+        if n == u32::MAX || !devices.iter().take(n as usize).any(|d| d.usUsagePage == 0x01 && d.usUsage == 0x06) {
+            return;
+        }
+        let rid = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x06, dwFlags: RIDEV_REMOVE, hwndTarget: HWND(std::ptr::null_mut()) };
+        let removed = RegisterRawInputDevices(&[rid], size).is_ok();
+        log::warn!("mode immersif : clavier brut abonné par une bibliothèque, il rendait le crochet muet : {}", if removed { "retiré" } else { "retrait refusé" });
+    }
+}
+
 fn hook_thread(me: Arc<HookThread>) {
     MY_HOOK.with(|g| g.set(me.generation));
     unsafe {
@@ -470,7 +495,10 @@ fn hook_thread(me: Arc<HookThread>) {
         // ne doit pas attendre son tour. Le rappel ne fait que lire et poster.
         use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-        let install = || GetModuleHandleW(None).ok().and_then(|m| SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard), Some(m.into()), 0).ok());
+        let install = || {
+            drop_raw_keyboard();
+            GetModuleHandleW(None).ok().and_then(|m| SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard), Some(m.into()), 0).ok())
+        };
         let mut hook = install();
         if hook.is_none() {
             log::warn!("raccourcis de Windows : crochet clavier refusé, ils restent à ce PC");
@@ -3299,8 +3327,9 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     edge_cancel(&win);
                     // Partie au premier plan vers une fenêtre d'une autre app, Alt ou
                     // ⊞ tenu, en mode immersif : Windows a pris Alt+Tab ou la touche
-                    // ⊞, donc il a retiré le crochet sans le dire (rappel trop lent,
-                    // PC chargé). Il est reposé pour la suite.
+                    // ⊞, donc le crochet n'a pas vu la touche : retiré sans le dire
+                    // (rappel trop lent, PC chargé), ou rendu muet par un clavier
+                    // brut abonné (`drop_raw_keyboard`). Il est reposé pour la suite.
                     let held = |vk: VIRTUAL_KEY| GetAsyncKeyState(vk.0 as i32) < 0;
                     let to_us = lparam.0 != 0 && app_of(lparam.0).is_some();
                     if immersive_now(&app, &win) && !to_us && (held(VK_MENU) || held(VK_LWIN) || held(VK_RWIN)) {
