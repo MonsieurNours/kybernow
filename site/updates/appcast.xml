@@ -3,6 +3,23 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.13.1</title>
+            <pubDate>Wed, 23 Dec 2026 11:55:58 +0100</pubDate>
+            <sparkle:channel>beta</sparkle:channel>
+            <sparkle:version>202612231124</sparkle:version>
+            <sparkle:shortVersionString>0.13.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+A beta for your keyboards, to try with a Windows PC.
+
+- **Windows: Alt+Tab and the ⊞ key finally go to the computer in immersive mode.** The cause is found: a component of the app made Windows deaf to our shortcuts as soon as the session was in front. Updating the app is enough.
+- **Windows Station: the Num Lock key works.** From any device, it did nothing on the computer, and the numeric keypad stayed on arrows. The Pause key toggled Num Lock instead. Updating the Station is enough.
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.13.1/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.13.1/KyberNow-Link-macOS.zip" length="62995951" type="application/octet-stream" sparkle:edSignature="fmUa8E6FTypuYZ1ryEQwFabfTO/yxKR9/sXTJtWhl0nt6Zt76poZk5RU/MjmPVL5bu/YieVz6NnFD4gGAd33Cg=="/>
+        </item>
+        <item>
             <title>0.13.0</title>
             <pubDate>Tue, 22 Dec 2026 19:29:38 +0100</pubDate>
             <sparkle:channel>beta</sparkle:channel>
