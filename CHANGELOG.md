@@ -5,6 +5,14 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.13.2
+
+Première version stable depuis la 0.12.8 : elle réunit ce que les bêtas 0.13.0 et 0.13.1 ont apporté.
+
+- **Kyber 0.30.** KyberNow passe à la dernière version de Kyber, le moteur de streaming sous toutes ses apps et ses Stations. L'image suit les changements de résolution et la rotation de l'écran, la carte graphique Intel ou AMD sert mieux sous Linux, et l'encodeur logiciel perd une image de retard. Vos apps et vos Stations continuent de se comprendre pendant que vous les mettez à jour, dans l'ordre que vous voulez.
+- **Windows : Alt+Tab et la touche ⊞ partent à l'ordinateur en mode immersif.** Un composant de l'app rendait Windows sourd à nos raccourcis dès que la session était devant. Il suffit de mettre à jour l'app.
+- **Station Windows : la touche Verr. num. marche.** Depuis n'importe quel appareil, elle ne faisait rien sur l'ordinateur, et le pavé numérique restait en flèches. La touche Pause, elle, basculait Verr. num. à sa place. Il suffit de mettre à jour la Station.
+
 ## 0.13.1
 
 Une bêta pour vos claviers, à essayer face à un PC Windows.

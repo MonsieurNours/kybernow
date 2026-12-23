@@ -4,6 +4,14 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.13.2
+
+First stable version since 0.12.8: it brings together what the 0.13.0 and 0.13.1 betas added.
+
+- **Kyber 0.30.** KyberNow moves to the latest version of Kyber, the streaming engine under all its apps and Stations. The picture follows resolution changes and display rotation, Intel and AMD graphics are better used on Linux, and the software encoder loses a frame of delay. Your apps and your Stations keep understanding each other while you update them, in whatever order you like.
+- **Windows: Alt+Tab and the ⊞ key go to the computer in immersive mode.** A component of the app made Windows deaf to our shortcuts as soon as the session was in front. Updating the app is enough.
+- **Windows Station: the Num Lock key works.** From any device, it did nothing on the computer, and the numeric keypad stayed on arrows. The Pause key toggled Num Lock instead. Updating the Station is enough.
+
 ## 0.13.1
 
 A beta for your keyboards, to try with a Windows PC.
