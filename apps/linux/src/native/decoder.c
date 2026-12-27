@@ -1,6 +1,6 @@
 // Décodage de l'image par FFmpeg : un décodeur matériel quand la machine en a
 // un pour le format (VA-API sur PC ; sur le Raspberry Pi, les décodeurs V4L2 de
-// la puce : HEVC par rpivid, API « request », et H.264 par bcm2835-codec, M2M),
+// la puce : HEVC par rpivid ou rpi-hevc-dec, API « request », et H.264 par bcm2835-codec, M2M),
 // sinon le processeur. Une interface C réduite, appelée depuis Rust
 // (src/device/video.rs), pour ne pas dépendre de la disposition des
 // structures de FFmpeg côté Rust.
@@ -403,11 +403,18 @@ int kn_decoder_send(kn_decoder *d, const uint8_t *data, int len, int64_t pts) {
 
 // 1 : une image (la plus récente des images prêtes), 0 : rien, < 0 : erreur.
 int kn_decoder_receive(kn_decoder *d, kn_frame *out) {
-    int got = 0;
+    int got = 0, bad = 0;
     for (;;) {
         int r = avcodec_receive_frame(d->ctx, d->frame);
         if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) break;
         if (r < 0) return r;
+        // Le décodeur HEVC du Pi qui refuse une image ne rend pas d'erreur : FFmpeg donne l'image marquée abîmée.
+        // Elle compte comme une erreur, pour que le processeur prenne la suite s'il les refuse toutes.
+        if (d->frame->format == AV_PIX_FMT_DRM_PRIME && (d->frame->flags & AV_FRAME_FLAG_CORRUPT)) {
+            av_frame_unref(d->frame);
+            bad = 1;
+            continue;
+        }
         // Garder la dernière : celle qu'on montrera. Une image matérielle reste sur la carte : seule la
         // dernière est recopiée en mémoire, après la boucle (les images remplacées ne coûtent plus de
         // transfert, LINAPP-32).
@@ -417,7 +424,7 @@ int kn_decoder_receive(kn_decoder *d, kn_frame *out) {
         got = 1;
         d->frames++;
     }
-    if (!got) return 0;
+    if (!got) return bad ? AVERROR_EXTERNAL : 0;
     if (d->out->format == AV_PIX_FMT_VAAPI || d->out->format == AV_PIX_FMT_DRM_PRIME) {
         AVFrame *hwf = d->out;
         av_frame_unref(d->sw);

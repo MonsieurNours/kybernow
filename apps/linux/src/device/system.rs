@@ -110,6 +110,12 @@ fn v4l2_names() -> Vec<String> {
     v
 }
 
+/// Le décodeur HEVC de la puce : `rpivid` (noyaux d'avant), `rpi-hevc-dec` (le pilote réécrit des noyaux récents de
+/// Raspberry Pi OS).
+fn is_pi_hevc(name: &str) -> bool {
+    name.contains("rpivid") || name.contains("rpi-hevc-dec")
+}
+
 /// Un Raspberry Pi, d'après l'arbre des périphériques ; `None` ailleurs.
 pub fn pi() -> Option<Pi> {
     let model = ["/proc/device-tree/model", "/sys/firmware/devicetree/base/model"].iter().map(|p| read_trim(p)).find(|s| !s.is_empty())?;
@@ -118,11 +124,11 @@ pub fn pi() -> Option<Pi> {
     }
     let compatible = ["/proc/device-tree/compatible", "/sys/firmware/devicetree/base/compatible"].iter().map(|p| read_trim(p)).find(|s| !s.is_empty()).unwrap_or_default();
     let names = v4l2_names();
-    // bcm2835-codec expose plusieurs nœuds (decode, encode, isp…) ; rpivid un seul.
+    // bcm2835-codec expose plusieurs nœuds (decode, encode, isp…) ; le décodeur HEVC un seul.
     // Le nœud de la puce, et le décodeur dans le FFmpeg de cette compilation (un .deb construit sans --rpi n'a
     // pas le HEVC V4L2 request : il n'est alors pas annoncé, Auto et les capacités ne le comptent pas).
     let v4l2_h264 = names.iter().any(|n| n.contains("bcm2835-codec-decode") || n == "bcm2835-codec") && unsafe { kn_v4l2_m2m_built() } != 0;
-    let v4l2_hevc = names.iter().any(|n| n.contains("rpivid")) && unsafe { kn_v4l2_request_built() } != 0;
+    let v4l2_hevc = names.iter().any(|n| is_pi_hevc(n)) && unsafe { kn_v4l2_request_built() } != 0;
     Some(Pi { model: pi_short_model(&model), generation: pi_generation(&compatible), ram_gb: ram_gb(), v4l2_h264, v4l2_hevc })
 }
 
@@ -584,4 +590,20 @@ fn interface_of(ip: std::net::IpAddr) -> Option<String> {
     }
     unsafe { libc::freeifaddrs(list) };
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pi_hevc_decoder_names() {
+        // Noyaux 6.1 à 6.6 et noyaux récents (6.12, 6.18) de Raspberry Pi OS.
+        assert!(is_pi_hevc("rpivid"));
+        assert!(is_pi_hevc("rpi-hevc-dec"));
+        // Les autres nœuds V4L2 d'un Pi : ISP, H.264, webcam.
+        for n in ["pispbe-output", "bcm2835-codec-decode", "rp1-cfe-csi2_ch0", "HD Pro Webcam C920"] {
+            assert!(!is_pi_hevc(n), "{n}");
+        }
+    }
 }

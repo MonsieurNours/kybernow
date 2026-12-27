@@ -1674,7 +1674,7 @@ mod tests {
         for (m, p) in [(&get, "/api/lend/settings"), (&get, "/api/lend/history"), (&get, "/api/lend/friends"), (&get, "/api/lend/friends/x/invite"), (&get, "/api/local/lend"), (&get, "/api/local/lend/console")] {
             assert_eq!(class_of(m, p), Class::Never, "{m} {p}");
         }
-        for p in ["/session/login", "/ws", "/kymux/start_mux", "/websocket/video"] {
+        for p in ["/session/login", "/ws", "/kymux/start_mux", "/kymux/start_ws", "/kymux/start_session", "/websocket/video"] {
             assert_eq!(class_of(&post, p), Class::Kyber, "{p}");
         }
         for (m, p) in [(&get, "/api/stream/info"), (&post, "/api/stream/prepare"), (&post, "/api/stream/heartbeat"), (&get, "/api/share"), (&post, "/api/share/open"), (&post, "/api/share/watch"), (&post, "/api/share/guest/ab12/accept"), (&Method::DELETE, "/api/share"), (&get, "/api/consoles"), (&post, "/api/consoles/beat")] {

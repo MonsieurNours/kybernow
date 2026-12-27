@@ -1,7 +1,7 @@
 //! Relais vers kycontroller pour le client web (`/link`).
 //!
 //! Le moteur web de Kyber (`kyclient_wasm`) parle à kycontroller en HTTPS
-//! (`/session/login`, `/kymux/start_mux`, `/ws`…) sur l'adresse qu'on lui
+//! (`/session/login`, `/kymux/start_mux`, `/kymux/start_ws`, `/ws`…) sur l'adresse qu'on lui
 //! donne, puis ouvre l'image en WebTransport sur le port de Kyber, vérifié par
 //! l'empreinte de son certificat. kycontroller refuse les autres origines et
 //! présente son propre certificat : la page passe donc par la console, sur la
@@ -129,6 +129,9 @@ pub fn is_kyber_path(path: &str) -> bool {
             | "/session/renew"
             | "/session/logout"
             | "/kymux/start_mux"
+            // Kyber 0.30 : l'image en WebSocket (Safari, iPad, Firefox, relais) s'ouvre par là, avant
+            // `start_session`, que Kyber refuse sinon (403 `DataPlaneAlreadyOpened`).
+            | "/kymux/start_ws"
             | "/kymux/start_session"
             | "/ws"
             | "/capabilities"
@@ -139,6 +142,12 @@ pub fn is_kyber_path(path: &str) -> bool {
     ) || path
         .strip_prefix("/websocket/")
         .is_some_and(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+}
+
+/// Un appel du moteur web que cette console ne connaît pas (un moteur plus récent, une route oubliée ici) : à
+/// refuser par un 404, jamais par la page de l'interface, que le moteur prendrait pour une réussite.
+pub fn looks_like_kyber(path: &str) -> bool {
+    ["/kymux/", "/session/", "/websocket/"].iter().any(|p| path.starts_with(p))
 }
 
 /// Ni `..`, ni `%2e` (point encodé), ni barre oblique inverse, ni segment vide.
@@ -673,6 +682,30 @@ mod tests {
     #[test]
     fn known_paths() {
         assert!(is_kyber_path("/session/login"));
+        // Tous les appels du moteur web de Kyber 0.30 (`kyclient`, `kymux_backend`).
+        for p in [
+            "/session/renew",
+            "/session/logout",
+            "/kymux/start_mux",
+            "/kymux/start_ws",
+            "/kymux/start_session",
+            "/ws",
+            "/capabilities",
+            "/enumerate_displays",
+            "/stop_streaming",
+            "/set_bitrate",
+            "/force_idr",
+            "/websocket/clock_sync",
+            "/websocket/metrics_1",
+            "/websocket/audio",
+            "/websocket/inputs",
+            "/websocket/data",
+        ] {
+            assert!(is_kyber_path(p), "{p}");
+        }
+        // Inconnu mais du moteur : 404, pas la page de la console.
+        assert!(!is_kyber_path("/kymux/start_autre") && looks_like_kyber("/kymux/start_autre"));
+        assert!(!looks_like_kyber("/link/") && !looks_like_kyber("/reglages"));
         assert!(is_kyber_path("/websocket/video"));
         assert!(is_kyber_path("/websocket/inputs_2"));
         assert!(!is_kyber_path("/api/status"));

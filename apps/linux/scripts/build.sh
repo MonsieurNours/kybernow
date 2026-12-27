@@ -23,8 +23,8 @@
 #   --media-only FFmpeg et PyroWave seuls, sans le SDK de Kyber (premier module du Flatpak :
 #                ils ne sont plus refaits quand Kyber ou build.sh changent ailleurs, LINAPP-38)
 #   --rpi     Raspberry Pi : le FFmpeg de Raspberry Pi (jc-kynesim/rpi-ffmpeg,
-#             branche dev/7.1.1/rpi_import_1) à la place du 7.1.1 officiel, avec
-#             le hwaccel HEVC V4L2 « request » (rpivid, Pi 4 et 5), les images
+#             branche test/7.1.6/main) à la place du 7.1.1 officiel, avec
+#             le hwaccel HEVC V4L2 « request » (rpivid ou rpi-hevc-dec, Pi 4 et 5), les images
 #             SAND et libudev ; préfixe third_party/linux-<arch>-rpi ; l'app est
 #             compilée avec KYBERNOW_V4L2_REQUEST=1 (build.rs). Le décodeur H.264
 #             V4L2 M2M (bcm2835-codec, Pi 3 et 4) est dans tous les FFmpeg Linux.
@@ -123,9 +123,12 @@ fi # MEDIA_ONLY
 #    (FFMPEG_FEATURES) : un FFmpeg construit autrement est refait (TRANS-19).
 FFMPEG_VERSION=$KYBER_FFMPEG
 FFMPEG_FEATURES=camera-1
-RPI_FFMPEG_BRANCH="dev/7.1.1/rpi_import_1"
+RPI_FFMPEG_BRANCH="test/7.1.6/main"
 # La branche du FFmpeg de Raspberry Pi bouge : figée sur un commit (audit TRANS-21).
-RPI_FFMPEG_COMMIT=6dbf87aefd7f491210abe1e043a1c228fa1439a0
+# Le même code V4L2 que le FFmpeg 7.1.6 de Raspberry Pi OS (Trixie) : le pilote HEVC du noyau 6.18 propose d'abord
+# les formats NV12MT, dont la taille des tranches se compte autrement ; le FFmpeg de mars 2025 l'ignore, et le
+# pilote refuse chaque image (« Decode fail »). Les noyaux d'avant restent lus comme avant.
+RPI_FFMPEG_COMMIT=26846f882a4996031a03f66b275d1d19b61c3b84
 if [ "$RPI" = 1 ]; then FFMPEG_MARK="rpi-$RPI_FFMPEG_COMMIT $FFMPEG_FEATURES"; else FFMPEG_MARK="$FFMPEG_VERSION $FFMPEG_FEATURES"; fi
 [ -f "$PREFIX/lib/libavcodec.a" ] && [ "$(cat "$PREFIX/lib/.kybernow-ffmpeg" 2>/dev/null)" != "$FFMPEG_MARK" ] && rm -f "$PREFIX/lib/libavcodec.a"
 # Des sources téléchargées : l'archive dans un fichier, extraite dans un dossier

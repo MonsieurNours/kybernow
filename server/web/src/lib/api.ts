@@ -819,7 +819,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 /** La version de Kyber livrée avec les Stations (WEB-27 : un seul endroit, en attendant qu'Admin la donne). */
-export const KYBER_VERSION = '0.29'
+export const KYBER_VERSION = '0.30'
 
 export const api = {
   session: () =>

@@ -315,6 +315,7 @@ static struct {
     int (*Free)(void *);
     int (*Flush)(Display *);
     Window (*default_root)(Display *);
+    XErrorHandler (*SetErrorHandler)(XErrorHandler);
     Status (*XIQueryVersion)(Display *, int *, int *);
     XIDeviceInfo *(*XIQueryDevice)(Display *, int, int *);
     void (*XIFreeDeviceInfo)(XIDeviceInfo *);
@@ -368,6 +369,7 @@ static int x_load(void) {
     SYM(x11, Free, "XFree");
     SYM(x11, Flush, "XFlush");
     SYM(x11, default_root, "XDefaultRootWindow");
+    SYM(x11, SetErrorHandler, "XSetErrorHandler");
     SYM(xi, XIQueryVersion, "XIQueryVersion");
     SYM(xi, XIQueryDevice, "XIQueryDevice");
     SYM(xi, XIFreeDeviceInfo, "XIFreeDeviceInfo");
@@ -387,11 +389,41 @@ static int has_word(const char *s, const char *word) {
     return 0;
 }
 
-// Les stylets parmi les appareils d'entrée (à l'ouverture et à chaque
-// changement : tablette branchée ou débranchée).
+// Une tablette débranchée entre sa lecture et l'abonnement (BadDevice), une fenêtre déjà fermée (BadWindow) : sur
+// la connexion du stylet, une erreur s'ignore (Xlib arrêterait l'app). Les autres connexions gardent leur gestion.
+static Display *s_pen_dpy;
+static XErrorHandler s_prev_error;
+static int x_error(Display *dpy, XErrorEvent *e) {
+    if (dpy == s_pen_dpy) return 0;
+    return s_prev_error ? s_prev_error(dpy, e) : 0;
+}
+
+static void x_events(kn_pen *p, unsigned long xwindow, int device, const int *kinds, int n) {
+    unsigned char bits[XIMaskLen(XI_LASTEVENT)];
+    memset(bits, 0, sizeof bits);
+    for (int i = 0; i < n; i++) XISetMask(bits, kinds[i]);
+    XIEventMask mask = { .deviceid = device, .mask_len = sizeof bits, .mask = bits };
+    X.XISelectEvents(p->xdpy, xwindow, &mask, 1);
+}
+
+// Les événements d'une fenêtre, verrou tenu. Mouvements et boutons : ceux des stylets seulement, chacun par son
+// numéro. Demander les boutons de tous les appareils (XIAllDevices) prenait aussi ceux du pointeur maître, et le
+// serveur X ne donne un clic aux clients du protocole de base (SDL2) que si personne ne l'a pris en XInput2 : plus
+// aucun clic de souris n'arrivait à l'interface. L'entrée et la sortie, elles, vont aux deux.
+static void x_select(kn_pen *p, unsigned long xwindow) {
+    static const int leave[] = { XI_Leave };
+    static const int pen[] = { XI_Motion, XI_ButtonPress, XI_ButtonRelease };
+    x_events(p, xwindow, XIAllDevices, leave, 1);
+    for (int i = 0; i < s_nxdev; i++) x_events(p, xwindow, s_xdev[i].id, pen, 3);
+    X.Flush(p->xdpy);
+}
+
+// Les stylets parmi les appareils d'entrée (à l'ouverture et à chaque changement : tablette branchée ou
+// débranchée), puis les fenêtres suivies abonnées à eux. La liste sert aux deux fils : verrou tenu.
 static void x_scan(kn_pen *p) {
     int n = 0;
     XIDeviceInfo *info = X.XIQueryDevice(p->xdpy, XIAllDevices, &n);
+    pthread_mutex_lock(&p->lock);
     s_nxdev = 0;
     for (int i = 0; info && i < n && s_nxdev < KN_X_DEVICES; i++) {
         if (info[i].use != XISlavePointer || !info[i].enabled) continue;
@@ -411,19 +443,10 @@ static void x_scan(kn_pen *p) {
         }
         if (d.pressure >= 0 && d.p_max > d.p_min) s_xdev[s_nxdev++] = d;
     }
+    for (int i = 0; i < p->nwins; i++)
+        if (p->wins[i].xwindow) x_select(p, p->wins[i].xwindow);
+    pthread_mutex_unlock(&p->lock);
     if (info) X.XIFreeDeviceInfo(info);
-}
-
-static void x_select(kn_pen *p, unsigned long xwindow) {
-    unsigned char bits[XIMaskLen(XI_LASTEVENT)];
-    memset(bits, 0, sizeof bits);
-    XISetMask(bits, XI_Motion);
-    XISetMask(bits, XI_ButtonPress);
-    XISetMask(bits, XI_ButtonRelease);
-    XISetMask(bits, XI_Leave);
-    XIEventMask mask = { .deviceid = XIAllDevices, .mask_len = sizeof bits, .mask = bits };
-    X.XISelectEvents(p->xdpy, xwindow, &mask, 1);
-    X.Flush(p->xdpy);
 }
 
 static double now_s(void) {
@@ -489,8 +512,8 @@ static void *x_thread(void *arg) {
             } else {
                 XIDeviceEvent *de = cookie->data;
                 kn_x_device *dev = NULL;
-                // XIAllDevices livre chaque événement deux fois : par l'appareil maître (pointeur virtuel) et par
-                // l'esclave (la tablette). Seul celui de l'esclave compte (deviceid == sourceid).
+                // Seul l'événement de la tablette elle-même compte (deviceid == sourceid), jamais celui du pointeur
+                // maître. La liste n'est écrite que par ce fil (x_scan) : la lire ici se fait sans verrou.
                 if (de->deviceid == de->sourceid)
                     for (int i = 0; i < s_nxdev; i++)
                         if (s_xdev[i].id == de->sourceid) dev = &s_xdev[i];
@@ -555,6 +578,8 @@ static int x_open(kn_pen *p) {
     if (!p->xdpy) return 0;
     int ev, err;
     if (!X.QueryExtension(p->xdpy, "XInputExtension", &p->xi_opcode, &ev, &err)) return 0;
+    s_pen_dpy = p->xdpy;
+    s_prev_error = X.SetErrorHandler(x_error);
     int major = 2, minor = 2;
     if (X.XIQueryVersion(p->xdpy, &major, &minor) != Success) return 0;
     x_scan(p);
@@ -632,11 +657,11 @@ void kn_pen_watch(kn_pen *p, SDL_Window *window, int on) {
 #ifdef KN_PEN_X11
         if (info.subsystem == SDL_SYSWM_X11) w->xwindow = info.info.x11.window;
 #endif
+#ifdef KN_PEN_X11
+        if (p->xdpy && w->xwindow) x_select(p, w->xwindow);
+#endif
     }
     pthread_mutex_unlock(&p->lock);
-#ifdef KN_PEN_X11
-    if (at >= 0 && p->xdpy && info.subsystem == SDL_SYSWM_X11) x_select(p, info.info.x11.window);
-#endif
 }
 
 // L'événement suivant du stylet (1), ou plus rien (0).
@@ -663,6 +688,7 @@ void kn_pen_close(kn_pen *p) {
     if (p->stop_pipe[0] >= 0) close(p->stop_pipe[0]);
     if (p->stop_pipe[1] >= 0) close(p->stop_pipe[1]);
     if (p->xdpy) X.CloseDisplay(p->xdpy);
+    s_pen_dpy = NULL;
 #endif
     if (s_wl_pen == p) s_wl_pen = NULL;
     if (p->tablet_seat) zwp_tablet_seat_v2_destroy(p->tablet_seat);

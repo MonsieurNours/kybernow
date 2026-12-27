@@ -945,6 +945,12 @@ pub(crate) async fn web(state: axum::extract::State<AppState>, req: axum::extrac
     if kyber_proxy::is_kyber_path(path) || kyber_proxy::engine_file(path).is_some() {
         return kyber_proxy::proxy(state, req).await;
     }
+    // Un appel du moteur web que la console ne relaie pas : 404, et une ligne au journal.
+    if kyber_proxy::looks_like_kyber(path) {
+        use axum::response::IntoResponse;
+        tracing::warn!("client web : appel inconnu du moteur, pas relayé à Kyber : {path}");
+        return axum::http::StatusCode::NOT_FOUND.into_response();
+    }
     // Une route d'API inconnue de cette version : 404, jamais la page de
     // l'interface (une app plus récente sait ainsi que l'appel n'existe pas ici).
     if path == "/api" || path.starts_with("/api/") {

@@ -484,7 +484,7 @@ pub struct Pi {
     pub ram_gb: u32,
     /// Décodeur H.264 `bcm2835-codec` (Pi 3 et 4 ; absent du Pi 5).
     pub v4l2_h264: bool,
-    /// Décodeur HEVC `rpivid` (Pi 4 et 5), API V4L2 « request ».
+    /// Décodeur HEVC `rpivid` ou `rpi-hevc-dec` (Pi 4 et 5), API V4L2 « request ».
     pub v4l2_hevc: bool,
 }
 

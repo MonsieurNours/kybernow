@@ -114,7 +114,7 @@ Homepage: https://www.kybernow.app
 Description: KyberNow Link, votre ordinateur sur tous vos appareils
  L'app KyberNow Link affiche l'image de l'ordinateur Windows équipé de
  KyberNow Station (jeu et bureau à distance, basse latence, Kyber/QUIC).
- Sur le Raspberry Pi, le HEVC est décodé par la puce (rpivid, Pi 4 et 5) et
+ Sur le Raspberry Pi, le HEVC est décodé par la puce (Pi 4 et 5) et
  le H.264 par bcm2835-codec (Pi 3 et 4), et PyroWave en Vulkan (Mesa v3dv)
  sur les cartes qui le décodent ; interface Bureau dans une fenêtre, ou Salon
  sur un téléviseur, à la manette.
