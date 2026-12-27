@@ -3,6 +3,26 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.13.3</title>
+            <pubDate>Mon, 28 Dec 2026 00:39:56 +0100</pubDate>
+            <sparkle:version>202612280016</sparkle:version>
+            <sparkle:shortVersionString>0.13.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+Fixes that come from your reports. Thank you to everyone who took the time to detail them.
+
+- **Web client: the picture is back on iPhone, iPad, Safari and Firefox.** Since 0.13.0, the page stayed without a picture in these browsers, and in every other one away from home. Updating the Station is enough.
+- **Raspberry Pi 4 and 5: the HEVC decoder works with recent systems.** With a recent kernel (6.18), the app did not recognise it or showed nothing. And if the decoder fails, the processor now takes over instead of leaving the screen black.
+- **Linux: mouse clicks respond under X11.** The pointer moved, but no button reacted.
+- **Linux: settings keep their back arrow and close button in full screen**, and “Another relay…” is always within reach without an account. Contributed by e4glenight.
+- **Android and Android TV: sound closer to the picture.** The app keeps as little sound as possible in reserve, and only adds some if the device cannot keep up.
+- **Windows Station: installing from a standard account.** When Windows asked for another administrator's password, the installer stopped at “Microsoft Edge can't read and write to its data directory”.
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.13.3/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.13.3/KyberNow-Link-macOS.zip" length="62997883" type="application/octet-stream" sparkle:edSignature="nzszgxRdftA75NgvkIJLA/kRgdJosSl0v8vrJAGp2RKLr0p31zY2Shivbjh4m8TDguFcgTmPUbkjB6UXiWUBBw=="/>
+        </item>
+        <item>
             <title>0.13.2</title>
             <pubDate>Wed, 23 Dec 2026 14:30:44 +0100</pubDate>
             <sparkle:version>202612231402</sparkle:version>
