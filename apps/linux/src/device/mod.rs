@@ -2484,12 +2484,9 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                         }
                     }
                 }
-                // Fermer une fenêtre d'une session, c'est se déconnecter de cet ordinateur seulement.
-                sdl::SDL_WINDOWEVENT_CLOSE => {
-                    if let Some(id) = ws {
-                        actions.push(Action::Disconnect(id));
-                    }
-                }
+                // Fermer une fenêtre d'une session déconnecte cet ordinateur ; fermer la fenêtre
+                // principale de l'app quitte l'app.
+                sdl::SDL_WINDOWEVENT_CLOSE => actions.push(crate::app::window_close_action(ws)),
                 sdl::SDL_WINDOWEVENT_DISPLAY_CHANGED => RESCAN.store(true, Ordering::Relaxed),
                 sdl::SDL_WINDOWEVENT_MAXIMIZED if wi == 0 => app.maximized = true,
                 sdl::SDL_WINDOWEVENT_RESTORED if wi == 0 => app.maximized = false,
