@@ -2712,7 +2712,7 @@ mod tests {
     }
 
     /// Au bureau : « Connexion au compte… » pendant que la page du relais est ouverte, le relais d'abord pour
-    /// « Ajouter un compte » ; tout tient dans la fenêtre la plus étroite.
+    /// « Un autre relais… » ; tout tient dans la fenêtre la plus étroite.
     #[test]
     fn desktop_sign_in_screens() {
         for (w, h) in [(1280.0, 800.0), (960.0, 600.0)] {
@@ -2726,7 +2726,7 @@ mod tests {
             fits(&hits, w, h, "page du relais");
             app.back();
             app.open_settings(true, Screen::Home);
-            app.account_choose(Setting::AccountAdd);
+            app.account_choose(Setting::AccountOtherRelay);
             let hits = ui::draw(&app, &mut cv);
             assert!(hits.iter().any(|(t, _)| *t == Target::AccountRelayDefault) && hits.iter().any(|(t, _)| *t == Target::AccountOtherRelay));
             fits(&hits, w, h, "relais d'abord");

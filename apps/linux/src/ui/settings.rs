@@ -147,7 +147,8 @@ fn subtitle(app: &App, s: Section) -> String {
 fn desktop(app: &App, cv: &mut Canvas, f: &mut Frame) {
     let (w, h) = (cv.w, cv.h);
     cv.clear(INK_BG);
-    let top = if app.fullscreen { 0.0 } else { 40.0 };
+    // Les réglages gardent leur barre de titre même en plein écran : Retour et Fermer restent accessibles.
+    let top = 40.0;
     let nav_w = 232.0;
     let mx = nav_w + 40.0;
     let mw = w - mx - 40.0;

@@ -352,11 +352,12 @@ impl App {
         self.account_start(relay, false)
     }
 
-    /// « Ajouter un compte » (réglages) : au salon, l'écran du code (le relais y est dit, « Un autre relais… » en
-    /// change) ; sur le bureau, le relais d'abord ; sans compte avec un dernier relais, la connexion sur ce relais.
+    /// « Ajouter un compte » (réglages) : sans compte, la connexion sur le relais courant (public ou dernier
+    /// utilisé), « Un autre relais… » à côté pour en choisir un ; avec un compte, le code au salon et le relais
+    /// d'abord sur le bureau.
     pub fn account_add(&mut self) -> Vec<Action> {
         let from = self.screen;
-        if self.sign_in_by_code() || self.last_relay().is_some() {
+        if self.store.accounts.is_empty() || self.sign_in_by_code() {
             return self.account_sign_in(from);
         }
         self.account_relay_choice(from)
@@ -988,11 +989,9 @@ impl App {
             rows.push(row(Setting::Info, tr("Aucun compte.", "No account.").into(), String::new(), RowKind::Info(String::new())));
             let text = self.connect_label();
             rows.push(row(Setting::AccountAdd, text.clone(), sign_in_help(self.sign_in_by_code()).into(), RowKind::Button { text, style: ButtonStyle::Primary }));
-            // Dernier relais, au bureau : un autre relais à portée (au salon, l'écran du code le propose).
-            if self.last_relay().is_some() && !self.sign_in_by_code() {
-                let other = another_relay_label();
-                rows.push(row(Setting::AccountOtherRelay, other.into(), String::new(), RowKind::Button { text: other.into(), style: ButtonStyle::Ghost }));
-            }
+            // Le choix du relais reste toujours à portée, sur le relais public comme sur un relais retenu.
+            let other = another_relay_label();
+            rows.push(row(Setting::AccountOtherRelay, other.into(), String::new(), RowKind::Button { text: other.into(), style: ButtonStyle::Ghost }));
             rows.push(crate::welcome::again_row());
             rows.extend(self.device_code_row());
             return rows;
@@ -1359,6 +1358,11 @@ mod tests {
         crate::i18n::force_english(false);
         let mut app = App::new(Store::default(), Layout::Desktop);
         app.go(Screen::Home);
+        // Dès le relais public, l'accueil propose le choix d'un autre relais.
+        let mut cv = crate::ui::canvas::Canvas::new();
+        cv.resize(1280, 800, 1.0);
+        let hits = crate::ui::draw(&app, &mut cv);
+        assert!(hits.iter().any(|(t, _)| *t == Target::AccountChooseRelay));
         let acts = app.activate(Target::AccountSignIn);
         let attempt = app.accounts.flow.attempt;
         assert_eq!(acts, vec![Action::AccountBrowser { attempt, relay: String::new() }]);
@@ -1367,10 +1371,14 @@ mod tests {
         app.account_signed_in(attempt, Err(SignInFail::Cancelled));
         assert_eq!(app.screen, Screen::Home);
         assert!(app.store.accounts.is_empty());
-        // « Ajouter un compte » : le relais d'abord.
+        // Sans compte, le bouton principal ouvre le relais public ; « Un autre relais… » ouvre le choix.
         app.open_settings(true, Screen::Home);
         let acts = app.account_choose(Setting::AccountAdd).unwrap();
-        assert!(acts.is_empty());
+        let attempt = app.accounts.flow.attempt;
+        assert_eq!(acts, vec![Action::AccountBrowser { attempt, relay: String::new() }]);
+        app.back();
+        assert_eq!(app.screen, Screen::Settings);
+        assert!(app.account_choose(Setting::AccountOtherRelay).unwrap().is_empty());
         assert_eq!((app.screen, app.accounts.flow.step.clone()), (Screen::Account, AccountStep::Relay));
         let acts = app.activate(Target::AccountRelayDefault);
         assert!(matches!(&acts[..], [Action::AccountBrowser { relay, .. }] if relay.is_empty()));
@@ -1401,7 +1409,7 @@ mod tests {
         assert_eq!(app.connect_label(), "Connecter un compte");
         // Connecté par « Un autre relais… » : le relais est retenu (gardé dans le fichier, jamais synchronisé).
         app.open_settings(true, Screen::Home);
-        app.account_choose(Setting::AccountAdd);
+        app.account_choose(Setting::AccountOtherRelay);
         app.activate(Target::AccountOtherRelay);
         let attempt = app.accounts.flow.attempt;
         let acts = app.account_signed_in(attempt, Ok(hugo.clone()));
@@ -1447,11 +1455,11 @@ mod tests {
         assert_eq!(app.store.app.last_relay, "share.kybernow.app");
         app.account_sign_out(&lea().key());
         assert_eq!(app.connect_label(), "Connecter un compte");
-        assert_eq!(app.account_rows().iter().filter(|r| r.setting == Setting::AccountOtherRelay).count(), 0);
+        assert_eq!(app.account_rows().iter().filter(|r| r.setting == Setting::AccountOtherRelay).count(), 1);
     }
 
     /// Dernier relais au salon : le code se demande à ce relais (écran des comptes et écran 2 de l'accueil),
-    /// « Un autre relais… » reste sur l'écran du code ; pas de ligne de plus dans les réglages.
+    /// « Un autre relais… » reste sur l'écran du code et dans les réglages.
     #[test]
     fn last_relay_by_code() {
         let mut app = tv();
@@ -1466,7 +1474,7 @@ mod tests {
         assert_eq!(app.accounts.flow.step, AccountStep::OtherRelay);
         assert!(matches!(&app.back()[..], [Action::AccountCode { relay, .. }] if relay == "relais.exemple.org:9443"));
         app.back();
-        assert!(app.account_rows().iter().all(|r| r.setting != Setting::AccountOtherRelay));
+        assert_eq!(app.account_rows().iter().filter(|r| r.setting == Setting::AccountOtherRelay).count(), 1);
         // L'écran 2 de l'accueil : le code de ce relais.
         app.open_welcome();
         let acts = app.activate(Target::WelcomeNext);
@@ -1527,6 +1535,7 @@ mod tests {
         let rows = app.account_rows();
         assert_eq!(rows[0].label, "Aucun compte.");
         assert_eq!(rows[1].setting, Setting::AccountAdd);
+        assert_eq!(rows[2].setting, Setting::AccountOtherRelay);
         app.store.put_account(lea());
         app.store.put_account(KnAccount { relay: "relais.exemple.org:9443#sha256:abcd".into(), account: KnUser { id: "acc_2".into(), email: "hugo@exemple.org".into(), ..Default::default() }, ..Default::default() });
         let rows = app.account_rows();

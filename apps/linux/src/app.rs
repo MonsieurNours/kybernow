@@ -2654,6 +2654,12 @@ pub enum Action {
     AccountsSync,
 }
 
+/// Fermer une fenêtre de session déconnecte son ordinateur ; sans session, c'est la fenêtre
+/// principale : l'app se ferme.
+pub fn window_close_action(session: Option<SessionId>) -> Action {
+    session.map_or(Action::Quit, Action::Disconnect)
+}
+
 /// Où en est la recherche de mise à jour.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum UpdateState {
@@ -3611,7 +3617,7 @@ impl App {
         if self.layout == Layout::Desktop {
             self.keyboard_focus = false;
         }
-        if let Some((t, _)) = self.hits.iter().rev().find(|(_, r)| r.contains(x, y) && !self.under_settings_title(r))
+        if let Some((t, _)) = self.hits.iter().rev().find(|(t, r)| r.contains(x, y) && !self.under_settings_title(t, r))
             && self.focus != *t
         {
             self.focus = *t;
@@ -3622,7 +3628,7 @@ impl App {
 
     /// Clic : choisit ce qui est dessous.
     pub fn pointer_click(&mut self, x: f32, y: f32) -> Vec<Action> {
-        if let Some((t, _)) = self.hits.iter().rev().find(|(_, r)| r.contains(x, y) && !self.under_settings_title(r)).copied() {
+        if let Some((t, _)) = self.hits.iter().rev().find(|(t, r)| r.contains(x, y) && !self.under_settings_title(t, r)).copied() {
             self.focus = t;
             return self.activate(t);
         }
@@ -3656,12 +3662,14 @@ impl App {
         }
     }
 
-    /// Une ligne de la rubrique passée sous la barre de titre (réglages du bureau), sous l'en-tête ou la légende (à la
-    /// manette) : ni survolée ni cliquée, le clic va à la barre de titre (déplacer la fenêtre), pas à un réglage qu'on ne
-    /// voit pas.
-    fn under_settings_title(&self, r: &Rect) -> bool {
+    /// Un champ de la rubrique passé sous la barre de titre (réglages du bureau), sous l'en-tête ou la légende (à la
+    /// manette) : ni survolé ni cliqué. Les boutons de la barre elle-même (Retour, Fermer…) restent actifs.
+    fn under_settings_title(&self, t: &Target, r: &Rect) -> bool {
         let v = self.settings_view.get();
-        self.screen == Screen::Settings && r.x >= v.left && (r.y < v.top || r.y >= v.bottom)
+        self.screen == Screen::Settings
+            && matches!(*t, Target::Setting(_) | Target::Choice(..))
+            && r.x >= v.left
+            && (r.y < v.top || r.y >= v.bottom)
     }
 
     /// Au clavier et à la manette, la rubrique défile jusqu'à l'élément qui a le focus.
@@ -8951,6 +8959,43 @@ mod tests {
         app.activate(Target::JoinCard);
         assert_eq!(app.join.quality, ShareQuality::P2160_60, "retenu pour la fois suivante");
         assert_eq!(ShareQuality::parse("2160p60"), ShareQuality::P2160_60);
+    }
+
+    #[test]
+    fn window_close_quits_the_app_or_disconnects_its_session() {
+        assert_eq!(window_close_action(None), Action::Quit);
+        assert_eq!(window_close_action(Some(7)), Action::Disconnect(7));
+    }
+
+    /// Les réglages de l'app et d'un ordinateur gardent un Retour et une croix cliquables, en fenêtre
+    /// comme en plein écran ; les champs qui passent sous la barre ne prennent pas leurs clics.
+    #[test]
+    fn settings_back_and_close_stay_clickable() {
+        for global in [true, false] {
+            for fullscreen in [false, true] {
+                let mut store = Store::default();
+                if !global {
+                    store.hosts.push(host());
+                    store.selected = Some("a".into());
+                }
+                let mut app = App::new(store, Layout::Desktop);
+                app.fullscreen = fullscreen;
+                app.open_settings(global, Screen::Home);
+                let mut cv = crate::ui::canvas::Canvas::new();
+                cv.resize(960, 400, 1.0);
+                app.hits = crate::ui::draw(&app, &mut cv);
+                let back = app.hits.iter().find(|(t, _)| *t == Target::Back).map(|(_, r)| *r).expect("Retour visible");
+                let (x, y) = back.center();
+                assert!(app.pointer_click(x, y).is_empty(), "global={global}, fullscreen={fullscreen}");
+                assert_eq!(app.screen, Screen::Home, "global={global}, fullscreen={fullscreen}");
+
+                app.open_settings(global, Screen::Home);
+                app.hits = crate::ui::draw(&app, &mut cv);
+                let close = app.hits.iter().find(|(t, _)| *t == Target::WinClose).map(|(_, r)| *r).expect("Fermer visible");
+                let (x, y) = close.center();
+                assert_eq!(app.pointer_click(x, y), vec![Action::Quit], "global={global}, fullscreen={fullscreen}");
+            }
+        }
     }
 
     /// LINAPP-21 : les réglages du bureau défilent jusqu'à leur fin, pas plus ; au clavier, le focus ne sort pas

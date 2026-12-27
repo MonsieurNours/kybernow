@@ -310,9 +310,9 @@ fn welcome(app: &App, cv: &mut Canvas, f: &mut Frame, x0: f32, y: f32, u: f32, m
         23.0 * u,
     );
     yy += 4.0 * u;
-    // Dernier relais : « Se connecter à {relais} », et au bureau « Un autre relais… » à côté (le choix du relais).
+    // Au bureau, le choix du relais reste accessible à côté du bouton, y compris sur le relais public.
     let bw = primary(cv, f, Target::AccountSignIn, x0, yy, 52.0 * u, &app.connect_label(), false);
-    if app.last_relay().is_some() && !app.sign_in_by_code() {
+    if !app.sign_in_by_code() {
         widgets::ghost(cv, f, Target::AccountChooseRelay, x0 + bw + 18.0 * u, yy + 4.0 * u, 44.0 * u, 15.0 * u, None, crate::accounts::another_relay_label(), MUTED);
     }
     yy += 52.0 * u + 24.0 * u;

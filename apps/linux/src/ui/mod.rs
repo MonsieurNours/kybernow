@@ -296,14 +296,20 @@ pub fn hsl(h: f32, s: f32, l: f32) -> Rgba {
 /// le logo signé, la version, réglages, réduire, agrandir, fermer.
 pub fn title_bar(app: &App, cv: &mut Canvas, f: &mut Frame) -> f32 {
     let h = 40.0;
-    if app.fullscreen {
+    if app.fullscreen && app.screen != Screen::Settings {
         return 0.0;
     }
     cv.rect(0.0, 0.0, cv.w, h, Rgba(5, 7, 10, 153));
     cv.rect(0.0, h - 1.0, cv.w, 1.0, LINE);
     let lw = cv.logo_link(16.0, 9.0, 22.0, 1.0);
     let mut x = cv.w - 10.0;
-    let buttons = if app.is_os() { Vec::new() } else { vec![(Target::WinClose, icons::Icon::Close), (Target::WinMaximize, icons::Icon::Square), (Target::WinMinimize, icons::Icon::Minus)] };
+    let buttons = if app.is_os() {
+        Vec::new()
+    } else if app.fullscreen {
+        vec![(Target::WinClose, icons::Icon::Close)]
+    } else {
+        vec![(Target::WinClose, icons::Icon::Close), (Target::WinMaximize, icons::Icon::Square), (Target::WinMinimize, icons::Icon::Minus)]
+    };
     for (t, icon) in buttons {
         x -= 34.0;
         let r = Rect::new(x, 3.0, 34.0, 34.0);
@@ -314,21 +320,23 @@ pub fn title_bar(app: &App, cv: &mut Canvas, f: &mut Frame) -> f32 {
         cv.icon(&icon, x + 9.0, 12.0, 16.0, 1.4, MUTED);
     }
     if app.screen == Screen::Settings {
-        // Fil d'Ariane (maquette) : logo › ordinateur › Réglages ; l'ordinateur ramène en arrière.
+        // Retour explicite pour les réglages de l'app comme ceux d'un ordinateur, y compris en plein écran.
         let mut cx = 16.0 + lw + 14.0;
+        let back = Rect::new(cx, 3.0, 34.0, 34.0);
+        let (focused, hover) = f.state(Target::Back, back);
+        if hover || focused {
+            cv.rrect(back.x, back.y, back.w, back.h, 6.0, Rgba(227, 237, 240, 22));
+        }
+        cv.icon(&icons::Icon::Back, back.x + 9.0, 12.0, 16.0, 1.4, MUTED);
+        cx += 48.0;
+        // Fil d'Ariane (maquette) : logo › ordinateur › Réglages.
         let sep = Text::new(Font::Regular, 14.0, GHOST);
         let crumb = Text::new(Font::Regular, 14.0, MUTED);
         if !app.settings_global
             && let Some(h) = app.selected()
         {
             cx += cv.text(cx, 25.0, sep, "›") + 14.0;
-            let w = cv.text_width(crumb, &h.name).min(360.0);
-            let r = Rect::new(cx - 6.0, 8.0, w + 12.0, 24.0);
-            let (focused, hover) = f.state(Target::Back, r);
-            if focused {
-                cv.neon(r.x, r.y, r.w, r.h, 6.0, 1.0);
-            }
-            cx += cv.text_fit(cx, 25.0, crumb.color(if hover { FROST } else { MUTED }), &h.name, 360.0) + 14.0;
+            cx += cv.text_fit(cx, 25.0, crumb, &h.name, 360.0) + 14.0;
         }
         cx += cv.text(cx, 25.0, sep, "›") + 14.0;
         cv.text(cx, 25.0, Text::new(Font::Regular, 14.0, FROST), if app.settings_global { crate::i18n::tr("Réglages de l'app", "App settings") } else { crate::i18n::tr("Réglages", "Settings") });
