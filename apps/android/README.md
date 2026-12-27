@@ -139,7 +139,7 @@ Différences de texte : l'aide « Aucune console trouvée… » renvoie à l'ong
 
 ## Son
 
-Opus décodé par le moteur du cœur (`apps/core/src/audio`), tiré directement par le rappel temps réel d'AAudio (`jni/src/audio.rs`), en mode faible latence et exclusif si possible, sans passer par Java. Ordre des voies de Windows (celui d'Android). Auto suit la sortie : 5.1 ou 7.1 sur un ampli HDMI, stéréo ailleurs ; une sortie qui refuse le multicanal reçoit la stéréo mixée par le moteur ; une sortie qui change (casque, HDMI) est rouverte. Le son peut rester sur l'ordinateur. Sur la Shield en Ethernet 100 Mbit/s, en 4K à 60 Hz, le son perd des paquets.
+Opus décodé par le moteur du cœur (`apps/core/src/audio`), tiré directement par le rappel temps réel d'AAudio (`jni/src/audio.rs`), en mode faible latence et exclusif si possible, sans passer par Java. Le tampon de sortie part de deux salves (la taille la plus courte qui tienne) et s'allonge d'une salve à chaque coupure ; le journal donne sa taille et, 5 s après l'ouverture, le retard mesuré de la sortie (« son : retard de la sortie »). Ordre des voies de Windows (celui d'Android). Auto suit la sortie : 5.1 ou 7.1 sur un ampli HDMI, stéréo ailleurs ; une sortie qui refuse le multicanal reçoit la stéréo mixée par le moteur ; une sortie qui change (casque, HDMI) est rouverte. Le son peut rester sur l'ordinateur. Sur la Shield en Ethernet 100 Mbit/s, en 4K à 60 Hz, le son perd des paquets.
 
 ## Micro
 

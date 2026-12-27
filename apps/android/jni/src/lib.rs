@@ -51,6 +51,9 @@ mod relay;
 mod session;
 #[cfg(target_os = "android")]
 mod share;
+/// La taille du tampon de sortie du son, essayée hors d'Android.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod tuner;
 #[cfg(target_os = "android")]
 mod update;
 #[cfg(target_os = "android")]

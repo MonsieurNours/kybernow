@@ -139,7 +139,7 @@ Text differences: the “No console found…” help points to the “Address”
 
 ## Sound
 
-Opus decoded by the core's engine (`apps/core/src/audio`), pulled straight by AAudio's real-time callback (`jni/src/audio.rs`), in low-latency mode and exclusive when possible, never through Java. Windows channel order (Android's). Auto follows the output: 5.1 or 7.1 to an HDMI amplifier, stereo elsewhere; an output that refuses multichannel gets stereo mixed down by the engine; an output that changes (headphones, HDMI) is reopened. Sound can stay on the computer. On the Shield over 100 Mbit/s Ethernet, at 4K and 60 Hz, sound loses packets.
+Opus decoded by the core's engine (`apps/core/src/audio`), pulled straight by AAudio's real-time callback (`jni/src/audio.rs`), in low-latency mode and exclusive when possible, never through Java. The output buffer starts at two bursts (the shortest size that holds) and grows by one burst at each underrun; the log gives its size and, 5 s after opening, the measured output delay (“son : retard de la sortie”). Windows channel order (Android's). Auto follows the output: 5.1 or 7.1 to an HDMI amplifier, stereo elsewhere; an output that refuses multichannel gets stereo mixed down by the engine; an output that changes (headphones, HDMI) is reopened. Sound can stay on the computer. On the Shield over 100 Mbit/s Ethernet, at 4K and 60 Hz, sound loses packets.
 
 ## Microphone
 

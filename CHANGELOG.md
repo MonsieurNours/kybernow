@@ -5,6 +5,17 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.13.3
+
+Des corrections venues de vos retours. Merci à celles et ceux qui les ont détaillés.
+
+- **Client web : l'image revient sur iPhone, iPad, Safari et Firefox.** Depuis la 0.13.0, la page restait sans image dans ces navigateurs, et dans tous les autres hors de chez vous. Il suffit de mettre à jour la Station.
+- **Raspberry Pi 4 et 5 : le décodeur HEVC marche avec les systèmes récents.** Avec un noyau récent (6.18), l'app ne le reconnaissait pas ou n'affichait rien. Et si le décodeur échoue, le processeur prend maintenant le relais au lieu de laisser l'écran noir.
+- **Linux : les clics de la souris répondent sous X11.** Le pointeur bougeait, mais aucun bouton ne réagissait.
+- **Linux : les réglages gardent leur flèche de retour et leur croix en plein écran**, et « Un autre relais… » est toujours à portée sans compte. Une contribution d'e4glenight.
+- **Android et Android TV : un son plus proche de l'image.** L'app garde le moins de son possible en réserve, et n'en ajoute que si l'appareil ne suit pas.
+- **Station Windows : l'installation depuis un compte standard.** Quand Windows demandait le mot de passe d'un autre compte administrateur, l'installateur s'arrêtait sur « Microsoft Edge ne peut pas lire ni écrire dans son répertoire de données ».
+
 ## 0.13.2
 
 Première version stable depuis la 0.12.8 : elle réunit ce que les bêtas 0.13.0 et 0.13.1 ont apporté.

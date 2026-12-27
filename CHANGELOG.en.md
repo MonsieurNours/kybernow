@@ -4,6 +4,17 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.13.3
+
+Fixes that come from your reports. Thank you to everyone who took the time to detail them.
+
+- **Web client: the picture is back on iPhone, iPad, Safari and Firefox.** Since 0.13.0, the page stayed without a picture in these browsers, and in every other one away from home. Updating the Station is enough.
+- **Raspberry Pi 4 and 5: the HEVC decoder works with recent systems.** With a recent kernel (6.18), the app did not recognise it or showed nothing. And if the decoder fails, the processor now takes over instead of leaving the screen black.
+- **Linux: mouse clicks respond under X11.** The pointer moved, but no button reacted.
+- **Linux: settings keep their back arrow and close button in full screen**, and “Another relay…” is always within reach without an account. Contributed by e4glenight.
+- **Android and Android TV: sound closer to the picture.** The app keeps as little sound as possible in reserve, and only adds some if the device cannot keep up.
+- **Windows Station: installing from a standard account.** When Windows asked for another administrator's password, the installer stopped at “Microsoft Edge can't read and write to its data directory”.
+
 ## 0.13.2
 
 First stable version since 0.12.8: it brings together what the 0.13.0 and 0.13.1 betas added.

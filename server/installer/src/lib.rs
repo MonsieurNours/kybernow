@@ -24,6 +24,7 @@ pub mod uninstall;
 #[cfg(windows)]
 #[path = "../../admin/src/winproc.rs"]
 pub mod winproc;
+pub mod webview_data;
 
 /// Nom technique : dossiers (`C:\Program Files\KyberNow`, `C:\ProgramData\KyberNow`),
 /// clé `…\Uninstall\KyberNow`, dossier du menu Démarrer. Ne change pas : les
