@@ -669,6 +669,10 @@ impl InputPipeline {
     fn apply_relative(&self) {
         let on = self.relative_wanted.load(Ordering::Relaxed) && self.kbm_ok();
         self.relative.store(on, Ordering::Relaxed);
+        if on {
+            // Une position refusée d'avant ne suit pas un clic en souris relative.
+            self.packets.forget_position();
+        }
         let _ = self.kynput.set_type_processing_state(InputType::MouseMove, RouterProcessingState::from_boolean(on));
     }
 
@@ -1965,6 +1969,26 @@ mod tests {
         b.pipeline.stop();
         b.pipeline.key(0x1E, true);
         assert_eq!(b.host.received().len(), 3, "arrêté : plus rien ne part");
+    }
+
+    /// File pleine, puis souris relative et clic sans bouger : le pointeur ne
+    /// saute pas à la position restée en route.
+    #[test]
+    fn position_refusee_oubliee_en_souris_relative() {
+        let b = Bench::new();
+        b.host.refuse(1);
+        b.pipeline.mouse(500, 0);
+        b.pipeline.set_relative(true);
+        b.pipeline.mouse_button(MouseButtonType::Left, true);
+        assert_eq!(b.host.received(), ["clic Left appuyé"]);
+        // Au bureau, elle part avec le clic.
+        b.pipeline.mouse_button(MouseButtonType::Left, false);
+        b.pipeline.set_relative(false);
+        b.host.clear();
+        b.host.refuse(1);
+        b.pipeline.mouse(600, 0);
+        b.pipeline.mouse_button(MouseButtonType::Left, true);
+        assert_eq!(b.host.received(), ["position 600", "clic Left appuyé"]);
     }
 
     /// Chaque app face à chaque Station, d'avant (0.13.5) ou d'après l'annonce
