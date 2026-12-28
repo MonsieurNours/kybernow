@@ -1002,7 +1002,7 @@
         "not_allowed": "Il ne peut pas réveiller cet ordinateur : c'est coupé dans ses réglages.",
         "other_network": "Il n'est pas sur le même réseau.",
         "too_old": "Mettez à jour KyberNow Station sur {name} pour qu'il puisse réveiller cet ordinateur.",
-        "not_seen": "Il n'a pas encore été vu sur ce réseau."
+        "not_seen": "Il n'est pas sur ce réseau en ce moment."
       },
       "forget": "Oublier",
       "last": "Dernière demande : {name}, {when}, depuis {by}.",
