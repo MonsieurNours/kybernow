@@ -155,11 +155,11 @@ struct RgAppPage: View {
                         KNButton(rg("app.sortir"), kind: .bare, size: .small) { leaving = a.id }
                     }
                 }
-                .frame(minHeight: 95 * u).padding(.bottom, 1).overlay(alignment: .bottom) { kn.line.frame(height: 1) }
+                .frame(minHeight: 96 * u - 1).padding(.bottom, 1).overlay(alignment: .bottom) { kn.line.frame(height: 1) }
                 .knPiece(settles: true)
             }
         }
-        .overlay(alignment: .top) { kn.line.frame(height: 1) }
+        .padding(.top, 1).overlay(alignment: .top) { kn.line.frame(height: 1) }
         .padding(.bottom, 14 * u)
         HStack(spacing: 8 * u) {
             KNButton(rg("app.ajouter"), icon: .plus) { desk.act(.signIn("")) }.disabled(desk.signingIn)
@@ -176,8 +176,8 @@ struct RgAppPage: View {
             }()
             RgList(rows: rows)
         }
-        .overlay(alignment: .top) { kn.line.frame(height: 1) }
-        .padding(.top, 16 * u)
+        .overlay(alignment: .top) { if !other { kn.line.frame(height: 1) } }
+        .padding(.top, (other ? 0 : 16) * u)
     }
 
     private var relayNow: AppDesk.Relay {
@@ -270,9 +270,12 @@ struct RgAppPage: View {
             r.later = true
             all.append(r)
         }
-        let few = desk.microphones.joined().count < 44 && desk.microphones.count <= 4
-        all.append(row("quelmicro", few ? AnyView(RgChoice(label: rg("setting.quelmicro.label"), titles: desk.microphones, selection: desk.microphone) { desk.set("quelmicro", $0) })
-            : AnyView(RgPicker(label: rg("setting.quelmicro.label"), titles: desk.microphones, selection: desk.microphone) { desk.set("quelmicro", $0) })))
+        // Peu de micros : tous à portée, sur toute la largeur s'il le faut.
+        let few = desk.microphones.joined().count < 60 && desk.microphones.count <= 4, long = few && desk.microphones.joined().count > 30
+        var which = row("quelmicro", few ? AnyView(RgChoice(label: rg("setting.quelmicro.label"), titles: desk.microphones, selection: desk.microphone, wide: long, padding: KN.Size.fieldPadding) { desk.set("quelmicro", $0) })
+            : AnyView(RgPicker(label: rg("setting.quelmicro.label"), titles: desk.microphones, selection: desk.microphone) { desk.set("quelmicro", $0) }))
+        which.stack = long
+        all.append(which)
         all.append(toggle("echo", desk.echo))
         all.append(row("testpad", KNButton(rg("button.testpad.label"), size: .small) { trying.toggle() }.disabled(desk.pad == nil),
                        help: desk.pad.map { rg("setting.testpad.help", ["manette": $0]) } ?? String(localized: "Aucune manette branchée") + ".", below: trying ? AnyView(RgPadTry()) : nil))
@@ -307,14 +310,14 @@ struct RgAppPage: View {
 
     private var playstation: [RgRow] {
         var a = row("psn", VStack(alignment: .leading, spacing: 10 * u) {
-            VStack(spacing: 0) { ForEach(desk.psn) { line($0, .accounts, nil) } }.padding(.top, 4 * u)
+            VStack(spacing: 0) { ForEach(desk.psn) { line($0, .accounts, nil) } }.padding(.top, 8 * u)
             HStack(spacing: 8 * u) {
                 KNButton(rg("app.ajouterPsn"), icon: .plus, size: .small) { desk.act(.addPSN) }
                 KNButton(rg("app.envoyer"), kind: .bare, size: .small) { desk.act(.send) }.disabled(desk.psn.isEmpty)
             }
         })
         a.stack = true
-        var b = row("consoles", VStack(spacing: 0) { ForEach(desk.consoles) { c in line(c, .pad, c.paired) } }.padding(.top, 4 * u).padding(.bottom, 10 * u))
+        var b = row("consoles", VStack(spacing: 0) { ForEach(desk.consoles) { c in line(c, .pad, c.paired) } }.padding(.top, 8 * u).padding(.bottom, 10 * u))
         b.stack = true
         return [a, b]
     }

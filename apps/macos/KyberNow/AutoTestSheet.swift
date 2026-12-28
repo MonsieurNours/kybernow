@@ -1,142 +1,214 @@
-// Le panneau du test du profil Auto sur Mac (docs/link-ui.md, « Profil Auto
-// et débit adaptatif ») : une feuille sur la fenêtre de l'accueil, ouverte
-// par Auto choisi sans test gardé ou par « Refaire le test ». Le modèle et
-// les textes sont communs aux apps Apple (AutoProfile.swift).
+// Le test du profil Auto sur Mac (docs/link-ui.md, « Profil Auto et débit
+// adaptatif ») : une fenêtre posée sur l'accueil ou les réglages, le bloc à
+// gauche dont le trait avance avec les étapes, puis les réglages proposés.
+// Rien ne change avant « Appliquer ». Le modèle et les textes sont communs aux
+// apps Apple (AutoProfile.swift).
 
 import KyberKit
 import SwiftUI
 
-/// Présente le panneau du test par-dessus l'accueil et les réglages.
+/// Présente le test par-dessus l'accueil et les réglages.
 struct AutoTestPresenter: ViewModifier {
     @ObservedObject var model: AutoTestModel
 
     func body(content: Content) -> some View {
-        content.sheet(item: $model.panel) { _ in AutoTestSheet(model: model) }
+        content
+            .disabled(model.panel != nil)
+            .overlay { if model.panel != nil { AutoTestScene(model: model) } }
+            .animation(.linear(duration: 0.2), value: model.panel != nil)
     }
 }
 
-struct AutoTestSheet: View {
+private struct AutoTestScene: View {
     @ObservedObject var model: AutoTestModel
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            HStack(alignment: .top, spacing: 14) {
-                Icon("sparkle", size: 20)
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 40, height: 40)
-                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(AutoText.title).font(Theme.display(26)).foregroundStyle(Theme.text)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(AutoText.subtitle).font(Theme.sans(14)).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            switch model.phase {
-            case let .running(steps):
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(steps) { AutoStepRow(step: $0) }
-                }
-                HStack {
-                    Spacer()
-                    Button(AutoText.cancel) { model.cancel() }
-                        .buttonStyle(GhostButton(height: 44))
-                        .keyboardShortcut(.cancelAction)
-                }
-            case let .done(_, choices):
-                VStack(alignment: .leading, spacing: 12) {
-                    Theme.eyebrow(AutoText.summary, color: Theme.muted)
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(choices.enumerated()), id: \.element.id) { i, c in
-                            if i > 0 { Divider().overlay(Theme.line) }
-                            AutoChoiceRow(choice: c)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .glass(Theme.radiusCard, tint: 0.55)
-                }
-                HStack(spacing: 12) {
-                    Button(AutoText.again) { model.start() }
-                        .buttonStyle(.plain)
-                        .font(Theme.sans(13, .semibold)).foregroundStyle(Theme.accent)
-                    Spacer()
-                    Button(AutoText.cancel) { model.cancel() }
-                        .buttonStyle(GhostButton(height: 44))
-                        .keyboardShortcut(.cancelAction)
-                    Button(AutoText.apply) { model.apply() }
-                        .buttonStyle(PrimaryButton())
-                        .keyboardShortcut(.defaultAction)
-                }
-            case let .failed(text):
-                Notice(kind: .danger, text: text)
-                HStack {
-                    Spacer()
-                    Button(AutoText.cancel) { model.cancel() }
-                        .buttonStyle(GhostButton(height: 44))
-                        .keyboardShortcut(.cancelAction)
-                    Button(AutoText.retry) { model.start() }
-                        .buttonStyle(PrimaryButton())
-                        .keyboardShortcut(.defaultAction)
-                }
-            }
+    private var facts: AutoTestFacts {
+        var f = AutoTestFacts(tint: model.host?.crystal ?? .spectre, name: model.host?.name ?? "")
+        switch model.phase {
+        case let .running(steps): f.steps = steps
+        case let .done(_, choices): f.choices = choices.map { .init(id: $0.key, title: $0.title, value: $0.value, reason: $0.reason) }
+        case let .failed(text): f.failed = text
         }
-        .padding(32)
-        .frame(width: 560)
-        .background(Theme.background)
-        .preferredColorScheme(.dark)
-        .animation(Theme.easeOut, value: model.phase)
+        return f
+    }
+
+    var body: some View {
+        AutoTestView(facts: facts, picture: model.host.flatMap { AppModel.shared.store.imagery.cgImage($0.id) }) { a in
+            switch a { case .cancel: model.cancel(); case .again: model.start(); case .apply: model.apply() }
+        }
+        .knTheme(facts.tint)
     }
 }
 
-/// Une étape : en attente, en cours (une roue), cochée avec sa mesure, ou passée avec sa raison.
-private struct AutoStepRow: View {
-    let step: AutoTestStep
+struct AutoTestFacts {
+    struct Choice: Identifiable { var id: String, title: String, value: String, reason: String }
+    var tint: KN.Tint = .spectre
+    var name = ""
+    var steps: [AutoTestStep] = []
+    var choices: [Choice]?
+    var failed: String?
+}
+
+struct AutoTestView: View {
+    enum Action { case cancel, again, apply }
+    let facts: AutoTestFacts
+    let picture: CGImage?
+    let act: (Action) -> Void
+    @Environment(\.kn) private var kn
+    @Environment(\.knFrozen) private var frozen
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    private var progress: Double {
+        guard facts.choices == nil, !facts.steps.isEmpty else { return 1 }
+        let done = facts.steps.filter { switch $0.state { case .done, .skipped, .running: true; case .waiting: false } }.count
+        return Double(done) / Double(facts.steps.count)
+    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        GeometryReader { geo in
+            let u = min(1.6, max(0.8, min(geo.size.width / 1280, geo.size.height / 800)))
+            let shape = KNCutShape(radius: 18 * u, chamfer: 28 * u)
             ZStack {
-                switch step.state {
-                case .waiting:
-                    Circle().strokeBorder(Theme.line3, lineWidth: 1.5).frame(width: 18, height: 18)
-                case .running:
-                    ProgressView().controlSize(.small)
-                case .done:
-                    Icon("check-circle", size: 20).foregroundStyle(Theme.ok)
-                case .skipped:
-                    Icon("arrow-right", size: 16).foregroundStyle(Theme.faint)
+                KN.Colors.background.color.opacity(0.78).ignoresSafeArea()
+                ZStack(alignment: .topLeading) {
+                    TestBlock(progress: progress, opening: facts.choices == nil ? 0 : 0.4, tint: facts.tint, picture: picture)
+                        .animation(reduce || frozen != nil ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: 0.62), value: progress)
+                        .animation(reduce || frozen != nil ? nil : .timingCurve(0.5, 0.04, 0.36, 1, duration: 0.62), value: facts.choices != nil)
+                        .frame(width: 390 * u, height: 560 * u).clipped().accessibilityHidden(true)
+                    content(u).frame(width: 514 * u, height: 498 * u, alignment: .topLeading).offset(x: 390 * u, y: 34 * u)
                 }
+                .frame(width: 940 * u, height: 560 * u, alignment: .topLeading)
+                .background { shape.fill(KN.Colors.background.color) }
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(kn.lineStrong, lineWidth: 1).allowsHitTesting(false) }
+                .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
             }
-            .frame(width: 22, height: 22)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(step.title).font(Theme.sans(15, .semibold))
-                    .foregroundStyle(step.state == .waiting ? Theme.faint : Theme.text)
-                if let detail = step.detail {
-                    Text(detail).font(Theme.sans(13)).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environment(\.knUnit, u)
         }
+    }
+
+    @ViewBuilder private func content(_ u: CGFloat) -> some View {
+        if let list = facts.choices { proposed(list, u) } else { running(u) }
+    }
+
+    private func running(_ u: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            KNText(rg("test.titre"), .title(30)).accessibilityAddTraits(.isHeader)
+            KNText(rg("test.intro", ["lemoi": rg("thisDeviceInline")]), .custom(16), color: kn.muted).frame(maxWidth: 528 * u, alignment: .leading).padding(.top, 8 * u)
+            if let failed = facts.failed {
+                RgWarn(failed).padding(.top, 20 * u)
+            } else {
+                VStack(spacing: 0) { ForEach(facts.steps) { step($0, u) } }
+                    .padding(.top, 1).overlay(alignment: .top) { kn.line.frame(height: 1) }.padding(.top, 16 * u)
+            }
+            Spacer(minLength: 14 * u)
+            HStack(spacing: 8 * u) {
+                if facts.failed != nil { KNButton(rg("test.refaire"), kind: .primary) { act(.again) }.keyboardShortcut(.defaultAction) }
+                KNButton(rg("test.annuler")) { act(.cancel) }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func step(_ s: AutoTestStep, _ u: CGFloat) -> some View {
+        var words = rg("test.attente"), ink = kn.muted, mono = false
+        var mark = AnyView(RoundedRectangle(cornerRadius: 4 * u, style: .circular).strokeBorder(kn.lineStrong, lineWidth: 1.5 * u))
+        switch s.state {
+        case .waiting: break
+        case .running:
+            (words, ink) = (rg("test.encours"), kn.text)
+            mark = AnyView(RoundedRectangle(cornerRadius: 4 * u, style: .circular).fill(LinearGradient(stops: [.init(color: kn.accent, location: 0.5), .init(color: .clear, location: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)).overlay { RoundedRectangle(cornerRadius: 4 * u, style: .circular).strokeBorder(kn.accent, lineWidth: 1.5 * u) })
+        case let .done(t): (words, ink, mono) = (t, kn.text, true); mark = AnyView(KNIcon(.ok, side: KNIcon.side(for: 14) * u, color: kn.ok))
+        case let .skipped(t): words = t; mark = AnyView(KNIcon(.fleche, side: KNIcon.side(for: 14) * u, color: kn.faint))
+        }
+        return HStack(spacing: 13 * u) {
+            mark.frame(width: 16 * u, height: 16 * u)
+            KNText(s.title, .custom(15.5, weight: 560), color: ink, maxLines: 1).fixedSize()
+            Spacer(minLength: 0)
+            KNText(words, mono ? .custom(13, tracking: -0.02, mono: true) : .custom(14.5), color: ink, maxLines: 2, align: .trailing)
+        }
+        .frame(minHeight: 49 * u).padding(.bottom, 1).overlay(alignment: .bottom) { kn.line.frame(height: 1) }
         .accessibilityElement(children: .combine)
+    }
+
+    private func proposed(_ list: [AutoTestFacts.Choice], _ u: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            KNText(rg("test.propose"), .title(30)).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(list) { c in
+                    HStack(spacing: 16 * u) {
+                        KNText(c.title, .custom(15), color: kn.muted, maxLines: 1).frame(width: 172 * u, alignment: .leading)
+                        HStack(alignment: .firstTextBaseline, spacing: 12 * u) {
+                            KNText(c.value, .custom(16, weight: 620, leading: 1.25), maxLines: 1).fixedSize()
+                            KNText(c.reason, .custom(14.5, leading: 1.25), color: kn.muted, maxLines: 2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.top, 1).frame(minHeight: 54 * u).overlay(alignment: .top) { kn.line.frame(height: 1) }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.top, 12 * u)
+            Spacer(minLength: 14 * u)
+            HStack(spacing: 8 * u) {
+                KNButton(rg("test.appliquer"), kind: .primary, size: .large) { act(.apply) }.keyboardShortcut(.defaultAction)
+                KNButton(rg("test.annuler"), size: .large) { act(.cancel) }.keyboardShortcut(.cancelAction)
+                KNButton(rg("test.refaire"), kind: .bare, size: .small) { act(.again) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
-/// Une ligne du résumé : le réglage, sa valeur, sa raison.
-private struct AutoChoiceRow: View {
-    let choice: AutoTestChoice
+/// Le bloc fixe : ses deux moitiés s'écartent sur la dernière image de
+/// l'ordinateur, le trait avance avec les étapes. Mesures des maquettes
+/// (`moteur.js`, bloc « fixe ») : côté 236, centre 190 × 250.
+private struct TestBlock: View, Animatable {
+    var progress: Double
+    var opening: Double
+    let tint: KN.Tint
+    let picture: CGImage?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { .init(progress, opening) }
+        set { (progress, opening) = (newValue.first, newValue.second) }
+    }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-            Text(choice.title).font(Theme.sans(13)).foregroundStyle(Theme.muted)
-                .frame(width: 150, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(choice.value).font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text)
-                Text(choice.reason).font(Theme.sans(12)).foregroundStyle(Theme.faint)
-                    .fixedSize(horizontal: false, vertical: true)
+        let f = pow(opening, 1.7), k = 1 + 0.45 * f, half = 364.7 * f, long = 236 * 0.659 * k, away = half / 2.squareRoot()
+        let night = kn.dark ? "nuit" : "jour", side = 238 * k * u
+        ZStack {
+            if opening == 0 {
+                KNImage("p-\(tint == .glacier ? "glacier" : "spectre")-\(night)").aspectRatio(contentMode: .fill).frame(width: side * 0.955, height: side * 0.955)
+                    .scaleEffect(y: -1).blur(radius: 7 * u).opacity(0.5)
+                    .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: 0.2)], startPoint: .top, endPoint: .bottom) }
+                    .offset(y: side * 0.96)
             }
-            Spacer(minLength: 0)
+            if let picture, opening > 0 {
+                Image(decorative: picture, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill).frame(width: 390 * u, height: 560 * u)
+                    .mask { Rectangle().frame(width: 2 * long * u, height: 2 * half * u).rotationEffect(.degrees(-45)) }
+                ForEach([-1.0, 1.0], id: \.self) { d in
+                    Rectangle().fill(LinearGradient(colors: [kn.sheath.opacity(0.95), kn.sheath.opacity(0.7), kn.sheath.opacity(0)], startPoint: d < 0 ? .top : .bottom, endPoint: d < 0 ? .bottom : .top))
+                        .frame(width: 2 * long * u, height: 14 * u).offset(y: d * (half - 7) * u).rotationEffect(.degrees(-45))
+                }
+            }
+            if opening == 0 {
+                // La coupe, éteinte : une lueur de la teinte.
+                Rectangle().fill(kn.sheath.opacity(0.55)).frame(width: 318 * u, height: 5 * u).blur(radius: 1.5 * u).rotationEffect(.degrees(-45))
+            }
+            KNImage("g-\(night)").frame(width: side, height: side).offset(x: -away * u, y: -away * u)
+            KNImage("d-\(tint == .glacier ? "glacier" : "spectre")-\(night)").frame(width: side, height: side).offset(x: away * u, y: away * u)
+            if opening == 0, progress > 0 {
+                let reach = 114 * u
+                Path { $0.move(to: CGPoint(x: -reach, y: reach)); $0.addLine(to: CGPoint(x: -reach + 2 * reach * progress, y: reach - 2 * reach * progress)) }
+                    .stroke(kn.beam, style: StrokeStyle(lineWidth: 1.6 * u, lineCap: .round))
+                    .shadow(color: kn.sheath, radius: 2 * u).shadow(color: kn.sheath, radius: 5 * u)
+                    .frame(width: 0, height: 0)
+            }
         }
-        .padding(.vertical, 11)
-        .accessibilityElement(children: .combine)
+        .position(x: 190 * u, y: 250 * u)
     }
 }

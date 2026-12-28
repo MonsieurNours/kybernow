@@ -26,7 +26,7 @@ struct RgPen {
     }
     func fill(_ p: Path, _ color: Color) { c.fill(p, with: .color(color)) }
     func stroke(_ p: Path, _ color: Color, _ w: CGFloat, dash: [CGFloat] = [], phase: CGFloat = 0) { c.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: w, dash: dash, dashPhase: phase)) }
-    func path(_ d: String) -> Path { KN.path(d) }
+    func path(_ d: String) -> Path { RgSVG.path(d) }
 
     /// Un écran posé sur son pied, et ce qu'il montre.
     func screen(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, on: Bool = true, foot: Bool = true, _ inside: (RgPen) -> Void = { _ in }) {
@@ -81,6 +81,11 @@ struct RgPen {
         let l = CTLineCreateWithAttributedString(line), w = CTLineGetTypographicBounds(l, nil, nil, nil)
         c.withCGContext { g in
             g.saveGState()
+            g.setShouldSmoothFonts(false)
+            g.setAllowsFontSubpixelPositioning(true)
+            g.setShouldSubpixelPositionFonts(true)
+            g.setAllowsFontSubpixelQuantization(false)
+            g.setShouldSubpixelQuantizeFonts(false)
             g.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
             g.textPosition = at(align == .center ? x - w / 2 : align == .trailing ? x - w : x, y)
             CTLineDraw(l, g)
@@ -113,6 +118,70 @@ struct RgPen {
 }
 
 private typealias PlatformColor = NSColor
+
+/// Les tracés écrits à la main sur les maquettes : absolus ou relatifs, lignes,
+/// courbes et arcs. Lus une fois, puis gardés.
+enum RgSVG {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var kept: [String: Path] = [:]
+
+    static func path(_ d: String) -> Path {
+        lock.withLock {
+            if let p = kept[d] { return p }
+            let p = read(d)
+            if kept.count > 400 { kept.removeAll() }
+            kept[d] = p
+            return p
+        }
+    }
+
+    private static func read(_ d: String) -> Path {
+        var p = Path(), now = CGPoint.zero, start = CGPoint.zero
+        let s = Array(d.unicodeScalars)
+        var i = 0, command: Unicode.Scalar = "M"
+        func skip() { while i < s.count, s[i] == " " || s[i] == "," { i += 1 } }
+        func number() -> CGFloat? {
+            skip()
+            let from = i
+            if i < s.count, s[i] == "-" || s[i] == "+" { i += 1 }
+            var dot = false
+            while i < s.count, ("0"..."9").contains(s[i]) || s[i] == "." && !dot { if s[i] == "." { dot = true }; i += 1 }
+            var t = String.UnicodeScalarView()
+            t.append(contentsOf: s[from..<i])
+            if let v = Double(String(t)) { return CGFloat(v) }
+            i = from
+            return nil
+        }
+        while true {
+            skip()
+            guard i < s.count else { return p }
+            if s[i].properties.isAlphabetic { command = s[i]; i += 1 }
+            let small = command.properties.isLowercase, o = small ? now : .zero
+            func point() -> CGPoint? { guard let x = number(), let y = number() else { return nil }; return CGPoint(x: o.x + x, y: o.y + y) }
+            switch String(command).uppercased() {
+            case "M": guard let q = point() else { return p }; p.move(to: q); (now, start) = (q, q); command = small ? "l" : "L"
+            case "L": guard let q = point() else { return p }; p.addLine(to: q); now = q
+            case "H": guard let x = number() else { return p }; now.x = o.x + x; p.addLine(to: now)
+            case "V": guard let y = number() else { return p }; now.y = o.y + y; p.addLine(to: now)
+            case "Q": guard let a = point(), let q = point() else { return p }; p.addQuadCurve(to: q, control: a); now = q
+            case "C": guard let a = point(), let b = point(), let q = point() else { return p }; p.addCurve(to: q, control1: a, control2: b); now = q
+            case "A":
+                guard let r = number(), number() != nil, number() != nil, let large = number(), let sweep = number(), let q = point() else { return p }
+                arc(&p, now, q, r, large != 0, sweep != 0)
+                now = q
+            default: p.closeSubpath(); now = start
+            }
+        }
+    }
+
+    private static func arc(_ p: inout Path, _ a: CGPoint, _ b: CGPoint, _ r: CGFloat, _ large: Bool, _ sweep: Bool) {
+        let dx = b.x - a.x, dy = b.y - a.y, d = (dx * dx + dy * dy).squareRoot()
+        guard d > 0, r > 0 else { return }
+        let k = max(r, d / 2), h = max(0, k * k - d * d / 4).squareRoot(), side: CGFloat = large == sweep ? -1 : 1
+        let c = CGPoint(x: (a.x + b.x) / 2 - side * h * dy / d, y: (a.y + b.y) / 2 + side * h * dx / d)
+        p.addArc(center: c, radius: k, startAngle: .radians(atan2(a.y - c.y, a.x - c.x)), endAngle: .radians(atan2(b.y - c.y, b.x - c.x)), clockwise: !sweep)
+    }
+}
 
 /// Le cadre d'un schéma : la plaque claire, la plaque de cristal, la coupe.
 struct RgScene: View {

@@ -143,7 +143,7 @@ struct RgImagePage: View {
         return VStack(alignment: .leading, spacing: 0) {
             RgGlass(picture: c, screen: live.screen, text: text, name: live.name)
             HStack(spacing: 12 * u) {
-                RgChoice(label: rg("comparison.aria"), titles: [rg("comparison.vues.0"), rg("comparison.vues.1")], selection: text ? 1 : 0) { text = $0 == 1 }
+                RgChoice(label: rg("comparison.aria"), titles: [rg("comparison.vues.0"), rg("comparison.vues.1")], selection: text ? 1 : 0, padding: 12) { text = $0 == 1 }
                 KNText(rg("comparison.note"), .custom(13.5, leading: 1.3), color: kn.muted)
             }
             .padding(.top, 8 * u)
@@ -159,7 +159,7 @@ struct RgImagePage: View {
 
     private func effect(_ title: String, _ help: String, first: Bool = false, @ViewBuilder _ mark: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 12 * u) {
-            KNText(title, .custom(15, weight: 600), maxLines: 1).frame(width: 74 * u, alignment: .leading)
+            KNText(title, .custom(15, weight: 600), maxLines: 1).fixedSize().frame(width: 74 * u, alignment: .leading)
             VStack(alignment: .leading, spacing: 6 * u) {
                 mark().padding(.top, 5 * u)
                 KNText(help, .custom(14.5, leading: 1.34), color: kn.textSecond).frame(maxWidth: .infinity, minHeight: 14.5 * 2.68 * u, alignment: .topLeading)
@@ -210,9 +210,9 @@ private struct RgProfiles: View {
                         .overlay(alignment: .bottom) { if free, p == base { kn.accent.frame(height: 3 * u) } }
                 }
             }
-            .background(kn.surface)
+            // Le filet passe sous la plaque du profil choisi.
+            .background { let r = RoundedRectangle(cornerRadius: 14 * u, style: .circular); r.fill(kn.surface).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
             .clipShape(RoundedRectangle(cornerRadius: 14 * u, style: .circular))
-            .overlay { RoundedRectangle(cornerRadius: 14 * u, style: .circular).strokeBorder(kn.line, lineWidth: 1).allowsHitTesting(false) }
             .animation(reduce ? nil : KN.Motion.markerCurve.animation(KN.Motion.markerDuration), value: base)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: rg("profils.titre")))

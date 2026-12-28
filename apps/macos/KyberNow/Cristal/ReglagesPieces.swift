@@ -16,6 +16,10 @@ struct RgRow: Identifiable {
     var later = false
     /// La commande sous le texte, sur toute la largeur.
     var stack = false
+    /// Entre le texte et la commande dessous, et les marges de la ligne ; nil : celles de la liste.
+    var gap: CGFloat?
+    var top: CGFloat?
+    var bottom: CGFloat?
     /// Montré, pas réglable pour l'instant.
     var off = false
     var control: AnyView = AnyView(EmptyView())
@@ -39,6 +43,16 @@ struct RgHelp: View {
     var body: some View {
         KNText(text, .custom(size, leading: 1.38), color: kn.muted).frame(maxWidth: most.map { $0 * u }, alignment: .leading)
     }
+}
+
+/// Un petit mot sous un nom ; sa ligne garde la hauteur du texte courant.
+struct RgSmall: View {
+    let text: String
+    var size: CGFloat = 14.5
+    var line: CGFloat = 23.2
+    @Environment(\.kn) private var kn
+    init(_ text: String, size: CGFloat = 14.5, line: CGFloat = 23.2) { self.text = text; self.size = size; self.line = line }
+    var body: some View { KNText(text, .custom(size, leading: line / size), color: kn.muted, maxLines: 1) }
 }
 
 /// Ce que le choix veut dire, sous la commande.
@@ -79,7 +93,7 @@ struct RgLineView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4 * u) {
             if row.stack {
-                VStack(alignment: .leading, spacing: (tight ? 9 : 4) * u) {
+                VStack(alignment: .leading, spacing: (row.gap ?? (tight ? 9 : 4)) * u) {
                     words
                     control.frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -91,7 +105,7 @@ struct RgLineView: View {
             }
             if let below = row.below { below }
         }
-        .padding(.top, (tight && row.stack ? 15 : 13) * u).padding(.bottom, (tight && row.stack ? 18 : 13) * u)
+        .padding(.top, (row.top ?? (tight && row.stack ? 15 : 13)) * u).padding(.bottom, (row.bottom ?? (tight && row.stack ? 18 : 13)) * u)
         .frame(maxWidth: .infinity, minHeight: 76 * u - (first ? 0 : 1), alignment: .leading)
         .background { if aimed { RgAimed() } }
         .padding(.top, first ? 0 : 1)
@@ -102,7 +116,7 @@ struct RgLineView: View {
     }
 
     private var control: some View {
-        row.control.disabled(row.off).opacity(row.off ? 0.45 : 1)
+        row.control.modifier(RgInert(on: row.off))
     }
 
     private var words: some View {
@@ -148,6 +162,12 @@ extension EnvironmentValues {
     /// Le réglage que la recherche vient de trouver.
     @Entry var rgAim: String?
     @Entry var rgMeasures = false
+}
+
+/// Montré, pas réglable : tout s'éteint à moitié, sans changer de couleur.
+struct RgInert: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View { content.transformEnvironment(\.knInert) { if on { $0 = true } }.disabled(on).opacity(on ? 0.45 : 1) }
 }
 
 /// Un titre de groupe et son filet.
@@ -259,10 +279,11 @@ struct RgChoice: View {
     var order: [Int]?
     /// Serré sur toute la largeur (rubrique Image).
     var wide = false
+    var padding: CGFloat?
     let choose: (Int) -> Void
     var body: some View {
         KNChoice(label: label, options: (order ?? Array(titles.indices)).map { .init(id: $0, title: titles[$0], enabled: !refused.contains($0)) },
-                 selection: selection, padding: wide ? 10 : KN.Size.fieldPadding, strikes: true, choose: choose)
+                 selection: selection, padding: padding ?? (wide ? 10 : KN.Size.fieldPadding), strikes: true, choose: choose)
             .fixedSize(horizontal: !wide, vertical: true)
     }
 }
@@ -362,6 +383,7 @@ struct RgPicker: View {
                 KNText(face ?? selection.flatMap { titles.indices.contains($0) ? titles[$0] : nil } ?? "–", .custom(14.5, weight: 550), maxLines: 1)
                 KNIcon(.bas, side: KNIcon.side(for: 12) * u, color: kn.muted).rotationEffect(.degrees(open ? 180 : 0))
             }
+            .fixedSize()
             .padding(.horizontal, 12 * u).frame(minHeight: 44 * u)
             .background { let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular); r.fill(s.hover ? kn.surface : kn.band).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) } }
         }

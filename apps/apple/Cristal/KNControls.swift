@@ -29,6 +29,11 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// Tout un ensemble hors d'usage, éteint d'un bloc : ses commandes gardent leurs couleurs.
+    @Entry var knInert = false
+}
+
 /// Où en est une commande : survolée, enfoncée, utilisable.
 struct KNPress { var hover = false, pressed = false, enabled = true }
 
@@ -41,7 +46,9 @@ struct KNPressable<Label: View>: View {
     @ViewBuilder let label: (KNPress) -> Label
     @State private var hover = false
     @FocusState private var focused: Bool
-    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isEnabled) private var able
+    @Environment(\.knInert) private var inert
+    private var enabled: Bool { able || inert }
 
     var body: some View {
         Button(action: action) { EmptyView() }
@@ -368,7 +375,7 @@ struct KNField: View {
             .focused($focused)
             .focusEffectDisabled()
             .onSubmit(submit)
-            .background(alignment: .leading) { if text.isEmpty { KNText(prompt, KN.Text.field, color: icon == nil ? kn.faint : kn.muted).accessibilityHidden(true) } }
+            .background(alignment: .leading) { if text.isEmpty { KNText(prompt, mono ? .custom(15, mono: true) : .custom(fontSize), color: icon == nil ? kn.faint : kn.muted).accessibilityHidden(true) } }
             .padding(.leading, (icon == nil ? KN.Size.fieldPadding : 44) * u)
             .padding(.trailing, KN.Size.fieldPadding * u)
             .frame(height: height * u)

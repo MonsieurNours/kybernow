@@ -20,7 +20,8 @@ final class StationDesk: ObservableObject {
     @Published var share = RgJSON()
     @Published var recordings = RgJSON()
     @Published var refused: ConsoleClient.SettingRefused?
-    @Published var loaded = false
+    /// Lue au moins une fois, ou pas lisible : ce que l'on en sait.
+    @Published var failed: String?
     @Published var busy = ""
     @Published var chosen = ""
     @Published var presented: String?
@@ -31,16 +32,15 @@ final class StationDesk: ObservableObject {
         guard let console else { return nil }
         let text = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { String(data: $0, encoding: .utf8) }
         do { return RgJSON(text: try await console.computer(method, path, body: text)) } catch let e as ConsoleClient.SettingRefused {
-            if ["not_trusted", "no_right", "station_too_old", "lent"].contains(e.kind) { refused = e }
+            if ["not_trusted", "no_right", "station_too_old", "lent"].contains(e.kind) { refused = e } else if method == "GET", path.isEmpty { failed = e.message }
             if method != "GET" { AppModel.shared.show(e.message, warning: true) }
-        } catch { if method != "GET" { AppModel.shared.show(error.localizedDescription, warning: true) } }
+        } catch { if method != "GET" { AppModel.shared.show(error.localizedDescription, warning: true) } else if path.isEmpty { failed = error.localizedDescription } }
         return nil
     }
 
     func load(_ console: ConsoleClient?) async {
         guard console != nil else { return }
-        if let j = await call(console, "GET", "") { all = j; refused = nil }
-        loaded = true
+        if let j = await call(console, "GET", "") { all = j; (refused, failed) = (nil, nil) }
     }
 
     /// Ce qu'une rubrique lit en plus.
@@ -206,7 +206,7 @@ struct ComputerSettings: View {
             case "lent": d.lock = .other(title: LentHome.view(of: host.id, in: store).map(LentHome.line) ?? rg("section.pret.title"), text: r.message)
             default: d.lock = .other(title: String(localized: "KyberNow Station est trop ancienne"), text: r.message)
             }
-        } else if !station.loaded || station.all.root.count == 0 { d.lock = .loading }
+        } else if station.all.root.count == 0 { d.lock = station.failed.map { .other(title: String(localized: "\(host.name) ne répond pas"), text: $0) } ?? .loading }
         if !d.alive { d.lock = .offline }
         d.trusted = station.all.bool("access.settings") ?? false
         d.accessWords = rg(d.trusted ? "computerCard.acces" : "computerCard.accesNon")
@@ -455,10 +455,12 @@ struct AppSettings: View {
 
     private var cloudNote: (text: String, warning: Bool)? {
         switch cloud.state {
-        case .off: nil
-        case .unavailable: (String(localized: "Pas disponible dans cette version de l'app."), false)
-        case let .published(n): (String(localized: "\(n) ordinateur(s) synchronisé(s)."), false)
-        case let .failed(m): (m, true)
+        case .off: return nil
+        case .unavailable: return AppSpace.isTrial ? nil : (String(localized: "Cette version de KyberNow Link n'est pas signée pour iCloud : rien n'est publié."), true)
+        case let .failed(m): return (m, true)
+        case let .published(n):
+            if cloud.signedOut { return (String(localized: "Aucun compte iCloud sur ce Mac : la liste partira à la connexion."), true) }
+            return (n == 0 ? String(localized: "Aucun ordinateur à publier pour l'instant.") : n == 1 ? String(localized: "1 ordinateur publié.") : String(localized: "\(n) ordinateurs publiés."), false)
         }
     }
 

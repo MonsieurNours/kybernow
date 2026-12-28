@@ -205,7 +205,9 @@ struct ComputerDesk {
         let pyro = s.codec == .pyrowave || (s.profile != nil && s.takesPyroWave && wired && pyrowave)
         let codec: VideoCodec = pyro ? .pyrowave : s.codec
         let deep = ConnectionSettings.decodes444(codec)
-        let colours = s.hdr && hdrShown && hdrRefused == nil && codec != .h264 ? 2 : s.yuv444 && deep ? 1 : 0
+        // Un profil sans HDR demande le texte net : la règle des maquettes, que la vitrine montre.
+        let plain = demoUpscale != nil && s.profile == .bureau
+        let colours = !plain && s.hdr && hdrShown && hdrRefused == nil && codec != .h264 ? 2 : s.yuv444 && deep ? 1 : 0
         let mbps = pyro && s.profile != nil ? PyroWaveRules.mbps(width: m.w, height: m.h, refresh: m.hz, yuv444: colours == 1) : s.bitrate(width: m.w, height: m.h, refresh: m.hz)
         return Picture(width: m.w, height: m.h, hz: m.hz, window: m.window, codec: codec, mbps: mbps, colours: colours, reliable: s.transport == .reliable)
     }

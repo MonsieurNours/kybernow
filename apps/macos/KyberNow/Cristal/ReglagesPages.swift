@@ -18,7 +18,7 @@ struct RgComputerPage: View {
                 if section.onComputer, lock == nil, desk.alive, desk.trusted, desk.lock == nil { RgTrusted(desk: desk) }
             }
             if let lock { locked(lock) }
-            page.disabled(lock != nil).opacity(lock != nil ? 0.45 : 1)
+            page.modifier(RgInert(on: lock != nil))
         }
     }
 
@@ -69,6 +69,7 @@ struct RgComputerPage: View {
         let s = desk.settings
         var menu = row("menu", RgMenuModes(selection: s.menu == .button ? 1 : 0) { i in desk.edit { $0.menu = i == 1 ? .button : .bar } })
         menu.stack = true
+        (menu.gap, menu.top, menu.bottom) = (12, 15, 20)
         var rows = [menu,
                     choice("souris", MouseChoice.allCases.firstIndex(of: s.mouse)) { i in desk.edit { $0.mouse = MouseChoice.allCases[i] } },
                     choice("stylet", s.pen == .pressure ? 0 : 1) { i in desk.edit { $0.pen = i == 0 ? .pressure : .mouse } }]
@@ -155,7 +156,7 @@ private struct RgTrusted: View {
     var body: some View {
         KNPressable(action: { open.toggle() }, radius: 9 * u) { s in
             HStack(spacing: 9 * u) {
-                KNIcon(.lend, side: KNIcon.side(for: 14.5) * u, color: kn.accent)
+                KNIcon(.lend, side: KNIcon.side(for: 18) * u, color: kn.accent)
                 KNText(rg("trust.badge"), .custom(14.5, weight: 620), color: kn.textSecond, maxLines: 1)
             }
             .padding(.horizontal, 12 * u).frame(minHeight: 44 * u)
@@ -209,12 +210,12 @@ private struct RgMenuMode: View {
                     }
                 }
                 .frame(height: 168 * u)
-                .background { KNImage("exemple-jeu").scaledToFill() }
+                .background { KNImage(kn.tint == .glacier ? "exemple-paysage-pro" : "exemple-paysage").scaledToFill() }
                 .clipShape(RoundedRectangle(cornerRadius: 8 * u, style: .circular))
                 .padding(.horizontal, 6 * u).padding(.top, 6 * u)
                 HStack(spacing: 10 * u) { RgBox(on: on); KNText(rg("value.menu.\(index)"), .custom(17, weight: 620), maxLines: 1) }
                     .padding(.top, 14 * u).padding(.horizontal, 16 * u)
-                KNText(rg("menuT.\(index)"), .custom(15, leading: 1.38), color: kn.muted).padding(EdgeInsets(top: 3 * u, leading: 42 * u, bottom: 14 * u, trailing: 16 * u))
+                KNText(rg("menuT.\(index)"), .custom(15, leading: 1.38), color: kn.muted, wrap: .plain).padding(EdgeInsets(top: 3 * u, leading: 42 * u, bottom: 14 * u, trailing: 16 * u))
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background { frame.fill(kn.surface) }
@@ -421,7 +422,7 @@ private struct RgWakePage: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        let asleep = !desk.alive || desk.waking?.state == .ligne, off = desk.lock != nil
+        let asleep = !desk.alive || desk.waking?.state == .ligne, off = desk.lock == .offline
         VStack(alignment: .leading, spacing: 0) {
             desk.scene(.veille)
             if asleep {
@@ -429,7 +430,7 @@ private struct RgWakePage: View {
                 if let by = helper { RgList(rows: [by]).overlay(alignment: .bottom) { kn.line.frame(height: 1) } }
             }
             if desk.lock == .offline { RgLock(title: desk.t("trust.hors"), text: desk.t("trust.horsT")) {}.padding(.top, -1) }
-            RgList(rows: rows(asleep)).disabled(off).opacity(off ? 0.45 : 1)
+            RgList(rows: rows(asleep)).modifier(RgInert(on: off))
         }
     }
 
@@ -444,7 +445,7 @@ private struct RgWakePage: View {
     private func rows(_ asleep: Bool) -> [RgRow] {
         let j = desk.json
         var all = [desk.row("reveil", HStack(spacing: 10 * u) {
-            RgState(rg(desk.wakeArmed ? "yes" : "no"), dot: desk.wakeArmed ? .on : .off, color: kn.muted)
+            RgState(desk.wakeArmed ? String(localized: "Autorisé") : rg("no"), dot: desk.wakeArmed ? .on : .off, color: kn.muted)
             KNButton(rg("button.reveil.label"), size: .small) { desk.act(.admin) }
         })]
         if !asleep, let by = helper { all.append(by) }
@@ -484,7 +485,7 @@ private struct RgWaking: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(0..<3, id: \.self) { i in
                         KNText(rg("wake.pistes.\(i)"), .custom(15), color: kn.textSecond).padding(.leading, 16 * u).padding(.vertical, 3 * u)
-                            .overlay(alignment: .topLeading) { RgCorner().fill(kn.muted).frame(width: 7 * u, height: 7 * u).offset(y: 13.8 * u) }
+                            .overlay(alignment: .topLeading) { RgCorner().fill(kn.muted).frame(width: 7 * u, height: 7 * u).offset(y: 10.8 * u) }
                     }
                 }
                 .padding(.top, 10 * u).padding(.leading, 26 * u)
@@ -531,7 +532,7 @@ private struct RgAppsPage: View {
                 KNIcon(one.deviceIcon, side: KNIcon.side(for: 24) * u, color: on ? kn.accent : kn.muted)
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(name, .custom(15.5, weight: 620, leading: 1.25), maxLines: 1)
-                    KNText(app, .custom(14.5), color: kn.muted, maxLines: 1)
+                    RgSmall(app)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -548,6 +549,7 @@ private struct RgAppsPage: View {
             ForEach(0..<4, id: \.self) { k in tile(k, on: k == i) }
         })
         r.stack = true
+        r.gap = 10
         return r
     }
 
@@ -622,7 +624,7 @@ private struct RgGuestsPage: View {
             VStack(alignment: .leading, spacing: 12 * u) {
                 RgTitle(rg("guests.code"))
                 KNCodeTiles(Share.formatCode(j.text("share.code") ?? ""), size: 28)
-                KNText(rg("guests.aide"), .custom(15, leading: 1.38), color: kn.muted)
+                KNText(rg("guests.aide"), .custom(15, leading: 1.38), color: kn.muted, wrap: .plain)
                 HStack(spacing: 8 * u) {
                     KNButton(rg(desk.busy == "copie" ? "guests.copie" : "guests.copier"), icon: desk.busy == "copie" ? .ok : nil, size: .small) { desk.act(.shareCopy) }
                     KNButton(rg("guests.nouveau"), kind: .bare, size: .small) { desk.act(.shareCode) }
@@ -635,7 +637,7 @@ private struct RgGuestsPage: View {
                         if g.pending { KNDot(state: .waiting, text: 16 * u) }
                         VStack(alignment: .leading, spacing: 0) {
                             KNText(g.pending ? desk.asks(g.name) : g.name, .custom(16, weight: 620, leading: 1.25))
-                            KNText(g.detail, .custom(14.5), color: kn.muted, maxLines: 1)
+                            RgSmall(g.detail)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         if g.pending {
@@ -671,7 +673,7 @@ private struct RgCall: View {
             KNText(note, .custom(16), color: kn.muted).frame(maxWidth: 544 * u, alignment: .leading)
             Spacer(minLength: 0)
         }
-        .disabled(off).opacity(off ? 0.45 : 1)
+        .modifier(RgInert(on: off))
         .padding(.top, 12 * u).padding(.bottom, 23 * u)
         .overlay(alignment: .bottom) { kn.line.frame(height: 1) }
         .knPiece(settles: true)
@@ -715,7 +717,7 @@ private struct RgLendPage: View {
             desk.scene(.pret)
             RgCall(title: rg(who == nil ? "pret.preter" : "pret.reprendre"), note: who.map { "*" + desk.lentWords($0) + "* " + rg("pret.avis", ["personne": $0.name]) } ?? rg("pret.note"), primary: who == nil, off: !ok) { desk.act(who == nil ? .lend : .takeBack) }
             RgList(rows: rows(j, ok))
-            if !desk.friends.list("friends").isEmpty || Available.everything { RgFriends(desk: desk).disabled(!ok).opacity(ok ? 1 : 0.45).knPiece(settles: true) }
+            if !desk.friends.list("friends").isEmpty || Available.everything { RgFriends(desk: desk).modifier(RgInert(on: !ok)).knPiece(settles: true) }
         }
     }
 
@@ -867,7 +869,7 @@ private struct RgVideosPage: View {
             HStack(spacing: 8 * u) {
                 Group { if let p = f.any("picture") as? String { KNImage(p).scaledToFill() } else { KNIcon(.recordings, side: 26 * u, color: kn.muted) } }
                     .frame(width: 96 * u, height: 54 * u).background(kn.surface).clipShape(RoundedRectangle(cornerRadius: 6 * u, style: .circular)).padding(.trailing, 10 * u)
-                VStack(alignment: .leading, spacing: 0) { KNText(title, .strong(), maxLines: 1); KNText(detail, .custom(14.5), color: kn.muted, maxLines: 1) }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) { KNText(title, .strong(), maxLines: 1); RgSmall(detail) }.frame(maxWidth: .infinity, alignment: .leading)
                 if Available.everything {
                     RgIconButton(icon: .lire, label: rg("videos.lire") + ", " + title) {}
                     RgIconButton(icon: .telecharger, label: rg("videos.telecharger") + ", " + title) {}
@@ -890,7 +892,7 @@ private struct RgCardPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 36 * u) {
-                KNMiniBlock(side: 240 * u, alive: desk.alive).frame(width: 250 * u, alignment: .leading)
+                KNMiniBlock(side: 240 * u, alive: desk.alive).frame(width: 250 * u, height: 246 * u, alignment: .topLeading)
                 VStack(alignment: .leading, spacing: 0) {
                     KNField(title: rg("computerCard.nom"), text: $name) { rename() }.frame(maxWidth: 420 * u).padding(.bottom, 22 * u)
                     RgTitle(rg("computerCard.teinte"))

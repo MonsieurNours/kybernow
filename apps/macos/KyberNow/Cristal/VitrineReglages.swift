@@ -50,7 +50,7 @@ enum VitrineReglages {
         k.recordings = RgJSON(["files": [["name": "0", "shown": fr ? "Hier, 21:14" : "Yesterday, 21:14", "detail": fr ? "42 min · 5,1\u{A0}Go" : "42 min · 5.1\u{A0}GB", "picture": "exemple-jeu"],
                                          ["name": "1", "shown": fr ? "20 décembre, 15:02" : "20 December, 15:02", "detail": fr ? "12 min · 1,4\u{A0}Go" : "12 min · 1.4\u{A0}GB", "picture": "exemple-pro"]]])
         k.shareNote = fr ? "Hors de chez vous, vous acceptez chaque invité avant qu’il entre." : "Away from home, you accept each guest before they come in."
-        k.wakers = [.init(id: "studio", name: d.name("studio"))].filter { _ in key != "studio" }
+        k.wakers = ["main", "studio"].filter { $0 != key }.map { .init(id: $0, name: d.name($0)) }
         k.sleeper = key == "main" || key == "studio" ? .init(id: "attic", name: d.name("attic")) : nil
         k.wake = [.init(id: key, name: k.name)]
         k.canWake = true
@@ -66,6 +66,7 @@ enum VitrineReglages {
 
     private static func computer(_ id: String, _ d: VitrineData) -> VitrineScene? {
         let key = id.hasPrefix("mac.") ? "studio" : id.hasPrefix("studio.") || id.hasPrefix("image.av1") ? "montage" : id.hasPrefix("eteint.") || id.hasPrefix("grenier.") ? "attic" : "main"
+        if id.hasPrefix("test") || id == "grenier.test" { return test(id, d) }
         var k = base(key, d), section = RgSection.image, scroll = RgScroll.by(0), query = ""
         k.settings.hdr = key != "montage"
         let now = { (k: ComputerDesk) in k.picture.mbps }
@@ -117,8 +118,8 @@ enum VitrineReglages {
         case "ecrans.bas": section = .ecrans; scroll = .by(9999)
         case "ecrans.toujours": section = .ecrans; k.json = k.json.setting("screen.trigger", "all")
         case "ecrans.jamais": section = .ecrans; k.json = k.json.setting("screen.trigger", "off")
-        case "eteint.ecrans": section = .ecrans; k.alive = false; k.lock = .offline; k.wake = []
-        case "eteint.veille": section = .veille; k.alive = false; k.lock = .offline
+        case "eteint.ecrans": section = .ecrans; k.alive = false; k.lock = .offline; k.canRestart = false; k.wake = []
+        case "eteint.veille": section = .veille; k.alive = false; k.lock = .offline; k.canRestart = false
         case "veille": section = .veille
         case "veille.bas": section = .veille; scroll = .by(9999)
         case "veille.envoi": section = .veille; k.waking = (.attente, k.name)
@@ -149,13 +150,43 @@ enum VitrineReglages {
         case "maj.finie": section = .maj; k.stationVersion = "0.91"
         case "fiche": section = .fiche
         case "fiche.glacier": section = .fiche; k.tint = .glacier
-        case "fiche.sansdroit": section = .fiche; k.lock = .untrusted; k.accessWords = rg("computerCard.accesNon")
+        case "fiche.sansdroit": section = .fiche; k.lock = .untrusted; k.canRestart = false; k.accessWords = rg("computerCard.accesNon")
         case "recherche": query = "codec"
         case "recherche.rien": query = "zzz"
-        case "sansdroit": section = .ecrans; k.lock = .untrusted
+        case "sansdroit": section = .ecrans; k.lock = .untrusted; k.canRestart = false
         default: return nil
         }
+        // Un clic du banc a parfois fait défiler la page : la même place ici.
+        if let y = places[id] { scroll = .by(y) }
         return VitrineScene(view: AnyView(ShowComputer(desk: k, section: section, scroll: scroll, query: query)), wait: 700)
+    }
+
+    private static let places: [String: CGFloat] = [
+        "commandes.manette": 279, "image.30": 1299, "image.agrandir": 778, "image.cable": 98, "image.fenetre": 679, "image.fiable": 414, "image.relais": 160,
+        "image.standard": 193, "image.sur": 679,
+    ]
+
+    /// Le test du profil Auto, à une étape ou à sa proposition.
+    private static func test(_ id: String, _ d: VitrineData) -> VitrineScene? {
+        let cable = id.contains("cable") || id == "grenier.test", old = id == "grenier.test", key = old ? "attic" : "main"
+        var k = base(key, d)
+        if cable { k.link = .cable }
+        var f = AutoTestFacts(name: k.name)
+        // La page derrière : celle d'« Image », le profil Auto encore à choisir.
+        let step: Int? = ["test": 2, "test.cours": 4, "test.cable.cours": 4][id]
+        let more = fr ? "\u{202F}" : ","
+        let wifi = fr ? ["Wi-Fi", "4,8 ms, gigue 1,9 ms", "480 Mbit/s", "HEVC 4K : 240 images/s"] : ["Wi-Fi", "4.8 ms, jitter 1.9 ms", "480 Mbit/s", "HEVC 4K: 240 frames/s"]
+        let wire = fr ? ["Câble", "1,1 ms, gigue 0,2 ms", "2\(more)350 Mbit/s", "PyroWave 4K : 180 images/s"] : ["Cable", "1.1 ms, jitter 0.2 ms", "2\(more)350 Mbit/s", "PyroWave 4K: 180 frames/s"]
+        if let step {
+            f.steps = (0..<5).map { i in AutoTestStep(key: "\(i)", title: k.t("test.etapes.\(i)"), state: i < step ? .done((cable ? wire : wifi)[i]) : i == step ? .running : .waiting) }
+        } else {
+            let pyro = cable && !old, mbps = pyro ? PyroWaveRules.mbps(width: 2560, height: 1440, refresh: 120, yuv444: false) : cable ? 275 : 185, tient = cable ? "2\(more)350" : "480"
+            f.choices = [("codec", pyro ? "PyroWave" : "HEVC", k.t("test.pourquoi.codec.\(old ? "non" : pyro ? "pyrowave" : "hevc")")), ("def", "2560 × 1440 · 120 Hz", rg("test.pourquoi.def")),
+                         ("debit", RgRate.grouped(mbps) + " Mbit/s", rg("test.pourquoi.debit", ["x": tient])), ("couleurs", "HDR", rg("test.pourquoi.couleurs.0")),
+                         ("transport", rg("value.transport.0"), rg("test.pourquoi.transport.0")), ("adaptatif", rg("yes"), rg("test.pourquoi.adaptatif"))].map { .init(id: $0.0, title: rg("setting.\($0.0).label"), value: $0.1, reason: $0.2) }
+        }
+        let page = ShowComputer(desk: k, section: .image, scroll: .by(cable ? 98 : 0), query: "")
+        return VitrineScene(view: AnyView(ZStack { page; AutoTestView(facts: f, picture: d.picture("main")) { _ in }.knTheme(.spectre) }), wait: 900)
     }
 
     private struct ShowComputer: View {
@@ -180,14 +211,14 @@ enum VitrineReglages {
     private static func app(_ id: String) -> VitrineScene? {
         var k = AppDesk(), section = RgAppSection.comptes, start = RgAppPage.Start(), query = ""
         k.accounts = [.init(id: "camille", name: "Camille", email: fr ? "camille@exemple.org" : "camille@example.org", relay: "share.kybernow.app"),
-                      .init(id: "studio", name: "Studio Méridien", email: (fr ? "camille@studio-meridien.exemple" : "camille@studio-meridien.example") + ", " + rg("app.sso"), relay: "relais.exemple.org", tint: .glacier)]
+                      .init(id: "studio", name: "Studio Méridien", email: (fr ? "camille@meridien.exemple" : "camille@meridien.example") + ", " + rg("app.sso"), relay: "relais.exemple.org", tint: .glacier)]
         k.language = fr ? 0 : 1
         k.chip = "Apple M4 Pro"
         k.screen = "2560 × 1440 · 120 Hz · HDR"
         k.decoders = [.init(id: "HEVC", on: true, detail: rg("app.decodeL.0.1")), .init(id: "H.264", on: true, detail: rg("app.decodeOui")), .init(id: "AV1", on: true, detail: rg("app.decodeL.2.1")), .init(id: "PyroWave", on: true, detail: rg("app.decodeL.3.1"))]
         k.hdr = rg("app.auto")
         k.microphones = (0..<3).map { rg("value.quelmicro.\($0)") }
-        k.pad = fr ? "DualSense branchée" : "DualSense connected"
+        k.pad = fr ? "DualSense, branchée" : "DualSense, connected"
         k.keysLead = rg("app.avecT")
         k.keys = (0..<10).map { (rg("app.touches.\($0).0"), rg("app.touches.\($0).1")) }
         k.psn = [.init(id: "a", name: "Camille_K", detail: fr ? "2 consoles" : "2 consoles", paired: true), .init(id: "b", name: "Leo-du-salon", detail: "1 console", paired: true)]

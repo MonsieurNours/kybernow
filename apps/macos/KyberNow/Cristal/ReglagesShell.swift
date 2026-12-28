@@ -54,7 +54,7 @@ struct RgShell<Head: View, Page: View>: View {
             .environment(\.knUnit, u)
             .coordinateSpace(.named(KNStage.space))
         }
-        .background(kn.background)
+        .background(KN.Colors.background.color)
         .ignoresSafeArea()
     }
 
@@ -123,7 +123,10 @@ struct RgShell<Head: View, Page: View>: View {
             .padding(.leading, 37 * u).padding(.trailing, 10 * u).frame(height: 44 * u)
             .background { let r = RoundedRectangle(cornerRadius: 9 * u, style: .circular); r.fill(kn.band).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
             .overlay(alignment: .leading) { KNIcon(.loupe, side: KNIcon.side(for: 14) * u, color: kn.muted).padding(.leading, 12 * u) }
-            .knFocusRing(searching, radius: 9 * u)
+            .overlay(alignment: .trailing) {
+                if !query.isEmpty { KNPressable(action: { query = "" }) { s in KNIcon(.non, side: KNIcon.side(for: 12) * u, color: s.hover ? kn.text : kn.textSecond).frame(width: 34 * u, height: 44 * u) }.accessibilityLabel(Text(verbatim: rg("effacer"))) }
+            }
+            .knFocusRing(searching || scrolled != nil && !query.isEmpty, radius: 9 * u)
             .accessibilityLabel(Text(verbatim: rg("cherche")))
             .onSubmit { if let h = hits.first { choose(h) } }
             .onKeyPress(.escape) { guard !query.isEmpty else { return .ignored }; query = ""; return .handled }
@@ -142,6 +145,8 @@ struct RgShell<Head: View, Page: View>: View {
                 .padding(.horizontal, 12 * u).frame(minHeight: 32 * u).padding(.top, 4 * u)
                 .accessibilityAddTraits(.isHeader)
             }
+            // Sans titre de lieu, un peu d'air sous le nom.
+            if g.title == nil { Color.clear.frame(height: 10 * u) }
             ForEach(g.items) { item in row(item, u) }
         }
         .animation(reduce ? nil : KN.Motion.markerCurve.animation(KN.Motion.markerDuration), value: selection)
@@ -172,7 +177,7 @@ struct RgShell<Head: View, Page: View>: View {
             KNPressable(action: { choose(h) }, radius: 9 * u, focusGap: -2) { s in
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(h.title, .custom(15.5, weight: 620, leading: 1.25))
-                    KNText(h.place, .custom(14, weight: 450), color: kn.muted, maxLines: 1)
+                    KNText(h.place, .custom(14, weight: 450, leading: 22.5 / 14), color: kn.muted, maxLines: 1)
                 }
                 .padding(.horizontal, 12 * u).padding(.vertical, 7 * u).frame(maxWidth: .infinity, minHeight: 52 * u, alignment: .leading)
                 .background { RoundedRectangle(cornerRadius: 9 * u, style: .circular).fill(s.hover ? kn.surface : .clear) }
@@ -187,7 +192,7 @@ struct RgShell<Head: View, Page: View>: View {
                 KNIcon(.security, side: KNIcon.side(for: 18) * u, color: kn.muted)
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(rg("admin"), .custom(15, weight: 620, leading: 1.2), color: kn.textSecond, maxLines: 1)
-                    KNText(rg("adminT"), .custom(13.5), color: kn.muted, maxLines: 1)
+                    RgSmall(rg("adminT"), size: 13.5)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 KNIcon(.biais, side: KNIcon.side(for: 13) * u, color: kn.faint)
