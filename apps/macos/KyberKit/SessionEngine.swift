@@ -420,6 +420,9 @@ public final class SessionEngine: @unchecked Sendable {
     public var onScreens: (([StreamScreen], [Int]) -> Void)?
     /// Multi-écrans : la première image d'un écran est décodée.
     public var onScreenImage: ((Int) -> Void)?
+    /// La première image décodée de l'écran principal, à chaque flux (l'accueil
+    /// entre dans l'image à ce moment-là, docs/plongee.md).
+    public var onPicture: (() -> Void)?
     /// KyberNow Share, session d'hôte : le partage ouvert et ses invités
     /// quand cela change (signe de vie) ; nil : plus de partage.
     public var onGuests: ((ShareState?) -> Void)?
@@ -516,6 +519,8 @@ public final class SessionEngine: @unchecked Sendable {
     private var pyrowaveFailed = false
     private var vsync = true
     private var topMarker = false
+    private var signals: CGImage?
+    private var signalsTop: CGFloat = 14
     private var volume: Float = 1
     private var ended = false
     /// Par le relais : pourquoi la session a fini faute de joindre l'ordinateur (`on_relay_error`).
@@ -817,6 +822,18 @@ public final class SessionEngine: @unchecked Sendable {
     /// La fenêtre de cette session passe au premier plan : elle devient active.
     public func focusActivate() {
         if let id = focusID { kn_focus_activate(id) }
+    }
+
+    /// « Couper le son ici » : cet appareil se tait, l'ordinateur continue.
+    public var muted: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return volume == 0 }
+        set {
+            lock.lock()
+            volume = newValue ? 0 : 1
+            let players = Array(audios.values), v = volume
+            lock.unlock()
+            players.forEach { $0.volume = v }
+        }
     }
 
     /// « Garder le son » : la session reste audible sans être active.
@@ -1324,6 +1341,18 @@ public final class SessionEngine: @unchecked Sendable {
         renderers.forEach { $0.topMarker = on }
     }
 
+    /// Les témoins de la session (enregistrement, caméra, micro), tracés dans
+    /// l'image en haut à gauche : ils durent, et une couche par-dessus la vidéo
+    /// l'empêcherait d'aller droit à l'écran.
+    public func setSignals(_ image: CGImage?, top: CGFloat = 14) {
+        lock.lock()
+        signals = image
+        signalsTop = top
+        let renderers = videos.values.map(\.renderer)
+        lock.unlock()
+        renderers.forEach { $0.setSignals(image, top: top) }
+    }
+
     /// PyroWave ne s'ouvre pas sur cet appareil : le cœur relance l'image,
     /// pour cette session, dans le format de repli (`kn_session_pyrowave_failed`,
     /// une fois) ; son avis vient par `onPyroWaveFallback`.
@@ -1691,12 +1720,19 @@ public final class SessionEngine: @unchecked Sendable {
         pipeline.renderer.paused = occluded || (primaryScreen != nil && occludedScreens.contains(screen))
         if primaryScreen != nil { pipeline.renderer.label = "écran \(screen)" }
         pipeline.renderer.topMarker = topMarker
+        if signals != nil { pipeline.renderer.setSignals(signals, top: signalsTop) }
         if primary {
             pipeline.renderer.latency = self
             pipeline.renderer.onStats = { [weak self] stats in self?.videoStats(stats) }
         }
-        if primaryScreen != nil {
-            pipeline.onFirstFrame = { [weak self] in DispatchQueue.main.async { self?.onScreenImage?(screen) } }
+        let several = primaryScreen != nil
+        if several || primary {
+            pipeline.onFirstFrame = { [weak self] in
+                DispatchQueue.main.async {
+                    if several { self?.onScreenImage?(screen) }
+                    if primary { self?.onPicture?() }
+                }
+            }
         }
         #if !os(macOS)
         pipeline.renderer.onStuck = { [weak self] in

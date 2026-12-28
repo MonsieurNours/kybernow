@@ -298,7 +298,7 @@ final class WelcomeStore: ObservableObject {
             }
             state = WelcomeCore.done(state)
         }
-        if let host = selected, args.bool(forKey: "demoPairedHint") { pairedBanner = host.id }
+        if let host = selected, args.bool(forKey: "demoPairedHint") { paired(host) }
         if let host = selected, args.bool(forKey: "demoAway") { away = host }
         let n = args.integer(forKey: "demoWelcome")
         if let p = Page(rawValue: n) {

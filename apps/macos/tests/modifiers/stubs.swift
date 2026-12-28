@@ -24,6 +24,7 @@ final class RelativeMouse {
 
 public enum Keymap {
     static func isLock(_ usage: UInt16) -> Bool { usage == 0x39 || usage == 0x53 }
+    static func scancode(usage: UInt16) -> UInt16? { usage }
     /// Le code envoyé est l'usage HID, ⌘ en Ctrl comme dans le cœur.
     static func scancode(hid: UInt16, commandAsControl: Bool, iso: @autoclosure () -> Bool) -> UInt16? {
         switch hid {

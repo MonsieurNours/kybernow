@@ -38,6 +38,44 @@ final class HostImagery: ObservableObject {
         }
     }
 
+    /// L'image d'un ordinateur pour le bloc et les vignettes : la même tant qu'elle ne change pas.
+    func cgImage(_ id: UUID) -> CGImage? {
+        guard let p = pictures[id] else { return nil }
+        if let c = bitmaps[id], c.date == p.date { return c.image }
+        guard let cg = p.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        bitmaps[id] = (p.date, cg)
+        return cg
+    }
+    private var bitmaps: [UUID: (date: Date, image: CGImage)] = [:]
+
+    /// La même, réduite une fois pour toutes : une vignette dessinée depuis une
+    /// image de 1600 points scintille et coûte à chaque passage.
+    func thumbnail(_ id: UUID) -> CGImage? {
+        guard let p = pictures[id] else { return nil }
+        if let t = thumbnails[id], t.date == p.date { return t.image }
+        guard let full = cgImage(id), let small = Self.reduced(full, width: 384) else { return nil }
+        thumbnails[id] = (p.date, small)
+        return small
+    }
+    private var thumbnails: [UUID: (date: Date, image: CGImage)] = [:]
+
+    private static func reduced(_ i: CGImage, width: Int) -> CGImage? {
+        guard i.width > width else { return i }
+        // Par moitiés, puis à la taille : chaque point de départ compte.
+        var image = i
+        while image.width / 2 >= width, let half = scaled(image, image.width / 2) { image = half }
+        return scaled(image, width)
+    }
+
+    private static func scaled(_ i: CGImage, _ w: Int) -> CGImage? {
+        let h = max(1, i.height * w / i.width)
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.interpolationQuality = .high
+        c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return c.makeImage()
+    }
+
     private func url(_ id: UUID, _ source: Source) -> URL {
         folder.appendingPathComponent("\(id.uuidString)-\(source == .lastSession ? "last" : "preview").jpg")
     }
@@ -83,8 +121,11 @@ final class HostImagery: ObservableObject {
     #if DEBUG
     /// Démonstration (`picture:<n>:last|preview`) : une image posée comme une
     /// fin de session ou un aperçu, en mémoire seulement.
-    func demoSet(_ cg: CGImage, for host: Host, source: Source) {
-        pictures[host.id] = Picture(image: NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)), date: Date(), source: source)
+    func demoSet(_ cg: CGImage, for host: Host, source: Source, thumbnail: CGImage? = nil) {
+        let date = Date()
+        pictures[host.id] = Picture(image: NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)), date: date, source: source)
+        bitmaps[host.id] = (date, cg)
+        thumbnails[host.id] = thumbnail.map { (date, $0) }
     }
     #endif
 
