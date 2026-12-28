@@ -337,7 +337,10 @@ fn install(ctx: &Ctx, req: &InstallRequest, info: &SystemInfo, payload: &Path) -
             let _ = run(&nefconc, &["--remove-device-node", "--hardware-id", SUDOVDA_HWID, "--class-guid", DISPLAY_CLASS_GUID]);
             run_ok(&nefconc, &["--create-device-node", "--class-name", "Display", "--class-guid", DISPLAY_CLASS_GUID, "--hardware-id", SUDOVDA_HWID], &[0])?;
             let inf = dir.join("SudoVDA.inf").display().to_string();
-            let out = run_ok(&nefconc, &["--install-driver", "--inf-path", &inf], &[0, 3010])?;
+            let out = run_ok(&nefconc, &["--install-driver", "--inf-path", &inf], &[0, 3010]).inspect_err(|_| {
+                // Pilote refusé : pas de périphérique inconnu laissé dans Windows.
+                let _ = run(&nefconc, &["--remove-device-node", "--hardware-id", SUDOVDA_HWID, "--class-guid", DISPLAY_CLASS_GUID]);
+            })?;
             if out.status.code() == Some(3010) {
                 need_reboot = true;
             }

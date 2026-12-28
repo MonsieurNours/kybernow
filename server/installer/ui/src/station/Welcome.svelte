@@ -29,7 +29,7 @@
   </div>
 {/if}
 <div class="i-act">
-  <Button kind="primary" size="large" onclick={begin}>{tx('installer', 'welcome.button')}</Button>
+  <Button kind="primary" size="large" aria-disabled={app.eager || undefined} onclick={begin}>{tx('installer', 'welcome.button')}</Button>
   <Button kind="bare" icon="reglages" aria-expanded={app.showOptions} onclick={() => (app.showOptions = !app.showOptions)}>{tx('installer', app.showOptions ? 'options.hide' : 'welcome.options')}</Button>
 </div>
 {#if !app.showOptions && !app.detail}<p class="i-note kn-second">{tx('installer', 'welcome.note')}</p>{/if}

@@ -89,6 +89,8 @@ pub fn commit(dir: &Path) -> Result<u64> {
     // Ce qui est encore chargé reste jusqu'au prochain passage.
     let _ = std::fs::remove_dir_all(&old);
     let _ = std::fs::remove_dir_all(&new);
+    // Vide, il ne reste pas derrière.
+    let _ = std::fs::remove_dir(dir.join(".staging"));
     Ok(list.len() as u64)
 }
 
@@ -168,7 +170,7 @@ mod tests {
             assert_eq!(read(&dir, f), "nouveau", "{f}");
         }
         assert_eq!(read(&dir, "kyber/kyber_config.toml"), "réglages");
-        assert!(!staged(&dir).exists() && !before(&dir).exists() && !marker(&dir).exists());
+        assert!(!dir.join(".staging").exists());
         assert_eq!(recover(&dir), 0);
         let _ = std::fs::remove_dir_all(dir);
     }
