@@ -122,7 +122,8 @@ vec3 peint(vec2 px){
 fragment float4 bloc_vivant(Sommet s [[stage_in]],constant float4 *N [[buffer(0)]],
  texture2d<float> im [[texture(0)]],texture2d<float> cx [[texture(1)]],texture2d<float> cy [[texture(2)]],texture2d<float> gc [[texture(3)]],texture2d<float> dc [[texture(4)]],
  texture2d<float> lu [[texture(5)]],texture2d<float> fa [[texture(6)]],texture2d<float> de [[texture(7)]],texture2d<float> so [[texture(8)]]){
- vivant::Programme p{N,im,cx,cy,gc,dc,lu,fa,de,so};return float4(p.peint(s.position.xy),1.);}
+ vivant::Programme p{N,im,cx,cy,gc,dc,lu,fa,de,so};return float4(p.peint(s.position.xy),1.)*N[8].x;}
+// N[8].x : l'opacité de la surface, devant la vidéo.
 namespace images{
 struct Programme{
 constant float4 *N;texture2d<float> im,cx,cy,gc,dc,lu,fa,de,so;
@@ -215,9 +216,9 @@ vec3 blocImages(vec2 px){
  for(int i=0;i<2;i++){bool g=i==0;float n=g?-w:w;vec2 l=(p-vec2(n*R2,n*R2))/(s*k);
   l*=1.+dot(l,PTR*vec2(.10,.08));vec2 u=l+vec2(.5,.5);
   vec2 a=g?vec2(.033,.966):vec2(.038,.970),b=g?vec2(.963,.029):vec2(.966,.034),ab=b-a;
-  // l'épaisseur du bloc, qui paraît le long de la coupe sous le bord fondu de la face
+  // l'épaisseur du bloc, six couches dans la maquette : elle ferme la coupe sous le bord fondu des faces
   {float le=dot(u-a,ab)/dot(ab,ab),tr=(ab.x*(u.y-a.y)-ab.y*(u.x-a.x))/length(ab)*s*k;if(!g)tr=-tr;
-   float m=clamp(.5-tr,0.,1.)*clamp(tr+.018*s*k,0.,1.)*clamp(min(le-.0038,.9962-le)*s*k+.5,0.,1.);
+   float m=clamp((g?1.:1.3)-tr,0.,1.)*clamp(tr+.018*s*k,0.,1.)*clamp(min(le-.0038,.9962-le)*s*k+.5,0.,1.);
    vec3 vive=g?(JOUR>.5?mix(rvb(223.,228.,231.),rvb(180.,190.,196.),u.y):mix(rvb(174.,180.,187.),rvb(111.,118.,126.),u.y)):JOUR>.5?(GLACIER>.5?rvb(91.,185.,214.):rvb(143.,125.,250.)):(GLACIER>.5?rvb(12.,74.,99.):rvb(42.,26.,114.));
    vec3 morte=g?(JOUR>.5?rvb(163.,173.,179.):rvb(51.,55.,60.)):(JOUR>.5?rvb(60.,59.,72.):rvb(11.,10.,18.));
    o=mix(o,mix(morte,vive,VIE),m);}
@@ -292,7 +293,8 @@ vec3 peint(vec2 px){
 fragment float4 bloc_images(Sommet s [[stage_in]],constant float4 *N [[buffer(0)]],
  texture2d<float> im [[texture(0)]],texture2d<float> cx [[texture(1)]],texture2d<float> cy [[texture(2)]],texture2d<float> gc [[texture(3)]],texture2d<float> dc [[texture(4)]],
  texture2d<float> lu [[texture(5)]],texture2d<float> fa [[texture(6)]],texture2d<float> de [[texture(7)]],texture2d<float> so [[texture(8)]]){
- images::Programme p{N,im,cx,cy,gc,dc,lu,fa,de,so};return float4(p.peint(s.position.xy),1.);}
+ images::Programme p{N,im,cx,cy,gc,dc,lu,fa,de,so};return float4(p.peint(s.position.xy),1.)*N[8].x;}
+// N[8].x : l'opacité de la surface, devant la vidéo.
 // L'instantané de l'état d'avant, qui s'efface par-dessus le nouveau.
 fragment float4 bloc_instantane(Sommet s [[stage_in]],constant float4 *N [[buffer(0)]],texture2d<float> avant [[texture(0)]]){
- return float4(avant.sample(lineaire,s.position.xy/N[0].xy,level(0.)).rgb,N[0].z);}
+ return float4(avant.sample(lineaire,s.position.xy/N[0].xy,level(0.)).rgb*N[8].x,N[8].y);}

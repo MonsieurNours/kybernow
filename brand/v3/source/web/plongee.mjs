@@ -55,7 +55,7 @@ export function homeAt(first, ms) {
 export class Block {
   /** @param place { x, y, side } : centre et côté du bloc (hauteur, pour une stèle). */
   constructor({ shape = "block", tint = "spectre", dark = true, place }) {
-    Object.assign(this, { shape, tint, dark, reduced: false, fixed: false, veil: 1, pictures: false, slow: 0, width: 0, height: 0, density: 1,
+    Object.assign(this, { shape, tint, dark, reduced: false, fixed: false, veil: 1, pictures: false, slow: 0, width: 0, height: 0, scale: 1, density: 1,
       color: [...DIVE[tint]], leanNow: [0, 0], leanTo: [0, 0], size: null, stage: null, video: false, phase: "rest", landing: null, beamOffAt: null, launch: false, drawn: false, capture: false, last: null, veiled: false });
     const v = this.v = {};
     for (const [k, x] of Object.entries({ x: place.x, y: place.y, side: place.side, beam: 0, opening: 0, alive: 1, part: 1, behind: 1, fade: 0, cover: 1 })) v[k] = new Value(x);
@@ -63,7 +63,7 @@ export class Block {
   get place() { return { x: this.v.x.now, y: this.v.y.now, side: this.v.side.now }; }
 
   // Décor
-  setSurface(width, height, scale) { Object.assign(this, { width, height, density: Math.min(scale, DENSITY_MAX, WIDTH_MAX / Math.max(width, 1)) }); }
+  setSurface(width, height, scale) { Object.assign(this, { width, height, scale, density: Math.min(scale, DENSITY_MAX, WIDTH_MAX / Math.max(width, 1)) }); }
   setReduced(on) { this.reduced = on; if (on) { this.leanNow = [0, 0]; this.leanTo = [0, 0]; } }
   setDark(dark) { if (dark !== this.dark) { this.dark = dark; this.#dissolve(V.block.crossfade, EASE_OUT); } }
   setLook(shape, tint) {
@@ -178,10 +178,10 @@ export class Block {
     this.#advance();
     const moving = leaning || tinting || this.launch || this.capture || this.beamOffAt !== null || Object.values(v).some((x) => x.moving), capture = this.capture;
     this.last = moving ? now : null; this.drawn = true; this.capture = false;
-    return this.#frame(capture, moving);
+    return this.#frame(capture, moving, this.launch ? this.scale : this.density);
   }
-  #frame(capture, moving) {
-    const v = this.v, w = Math.max(1, Math.round(this.width * this.density)), h = Math.max(1, Math.round(this.height * this.density)), sx = w / Math.max(this.width, 1), sy = h / Math.max(this.height, 1);
+  #frame(capture, moving, d) {
+    const v = this.v, w = Math.max(1, Math.round(this.width * d)), h = Math.max(1, Math.round(this.height * d)), sx = w / Math.max(this.width, 1), sy = h / Math.max(this.height, 1);
     const stele = this.shape === "stele", side = v.side.now * (stele ? 1 : DRAWN) * sy, o = v.opening.now, [iw, ih] = this.size ?? [16, 9];
     let at = fitted(iw / ih, { x: 0, y: 0, width: w, height: h }, true), bands = 0;
     if (this.stage) {

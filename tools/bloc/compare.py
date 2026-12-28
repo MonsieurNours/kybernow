@@ -33,6 +33,7 @@ def main():
     a.add_argument("cas", nargs="*")
     a.add_argument("--planche", type=Path)
     a.add_argument("--seuil", type=float, default=2.0)
+    a.add_argument("--detail", action="store_true", help="une ligne par cas, même dans le seuil")
     o = a.parse_args()
     cas = o.cas or sorted({p.stem for p in o.references.iterdir() if p.suffix in (".png", ".webp") and p.stem != "entree"})
     lignes, mauvais = [], []
@@ -47,7 +48,8 @@ def main():
         z = d[:h, :w].reshape(h // ZONE, ZONE, w // ZONE, ZONE).mean((1, 3))
         zy, zx = np.unravel_index(z.argmax(), z.shape)
         ok = d.mean() <= o.seuil and z.max() <= ZONE_MAX
-        print(f"{n:26} écart {d.mean():5.2f}   au-delà de 12 : {(d > 12).mean() * 100:5.2f} %   pire zone {z.max():5.2f} en ({zx * ZONE}, {zy * ZONE})   {'' if ok else 'TROP LOIN'}")
+        if o.detail or not ok:
+            print(f"{n:26} écart {d.mean():5.2f}   au-delà de 12 : {(d > 12).mean() * 100:5.2f} %   pire zone {z.max():5.2f} en ({zx * ZONE}, {zy * ZONE})   {'' if ok else 'TROP LOIN'}")
         if not ok:
             mauvais.append(n)
         lignes.append((n, r, v, d))
@@ -61,7 +63,9 @@ def main():
             for k, x in enumerate((r, v, Image.fromarray(np.clip(d * 8, 0, 255).astype(np.uint8)).convert("RGB"))):
                 im.paste(x.resize((L, H), Image.LANCZOS), (10 + k * (L + 10), y + 14))
         im.save(o.planche)
-    print("tout est dans le seuil" if not mauvais else f"hors seuil : {', '.join(mauvais)}")
+    if lignes:
+        m = [d.mean() for *_, d in lignes]
+        print(f"{len(lignes)} cas, écart moyen de {min(m):.2f} à {max(m):.2f} : " + ("tout est dans le seuil" if not mauvais else f"hors seuil, {', '.join(mauvais)}"))
     return 1 if mauvais else 0
 
 

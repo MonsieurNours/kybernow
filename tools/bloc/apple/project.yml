@@ -1,0 +1,49 @@
+# L'écran d'essai du bloc sur Mac, iPhone, iPad et Apple TV. Hors des apps
+# livrées ; projet produit par tools/bloc/apple/essai.sh, jamais enregistré.
+name: EssaiBloc
+options:
+  bundleIdPrefix: fr.leslignesclaires.essai
+  deploymentTarget: { macOS: "14.0", iOS: "18.0", tvOS: "18.0" }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    ARCHS: arm64
+    SWIFT_INCLUDE_PATHS: "$(BLOC_RACINE)/apps/block/include"
+    OTHER_LDFLAGS: "-lkybernow_block"
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: YES
+targetTemplates:
+  Essai:
+    type: application
+    platform: ${platform}
+    sources:
+      - path: Essai
+      - path: ../../../apps/apple/Block
+      - path: ../../../brand/v3/produits/swift/BlockProgram.swift
+      - path: ../../../brand/v3/produits/plongee/textures/960
+        excludes: ["*.png"]
+        buildPhase: resources
+      - path: ../../../brand/v3/produits/plongee/images
+        excludes: ["m-*"]
+        buildPhase: resources
+      - path: ../../../brand/v3/produits/stele
+        excludes: ["*.png"]
+        buildPhase: resources
+      - path: ../../../brand/v3/produits/plongee/reference/entree.webp
+        buildPhase: resources
+targets:
+  EssaiMac:
+    templates: [Essai]
+    platform: macOS
+    settings: { LIBRARY_SEARCH_PATHS: "$(BLOC_LIB)/mac" }
+  EssaiIOS:
+    templates: [Essai]
+    platform: iOS
+    settings: { "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": "$(BLOC_LIB)/ios-sim", "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": "$(BLOC_LIB)/ios" }
+  EssaiTV:
+    templates: [Essai]
+    platform: tvOS
+    settings: { "LIBRARY_SEARCH_PATHS[sdk=appletvsimulator*]": "$(BLOC_LIB)/tvos-sim", "LIBRARY_SEARCH_PATHS[sdk=appletvos*]": "$(BLOC_LIB)/tvos" }

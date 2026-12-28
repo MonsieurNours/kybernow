@@ -221,6 +221,7 @@ pub struct Block {
     slow: u32,
     width: f64,
     height: f64,
+    scale: f64,
     density: f64,
     x: Value,
     y: Value,
@@ -266,6 +267,7 @@ impl Block {
             slow: 0,
             width: 0.0,
             height: 0.0,
+            scale: 1.0,
             density: 1.0,
             x: Value::at(place.x),
             y: Value::at(place.y),
@@ -312,10 +314,12 @@ impl Block {
     // MARK: - Décor
 
     /// La surface, en points, et les pixels par point de l'écran. Le rendu ne
-    /// dépasse ni 1,5 pixel par point, ni 1920 pixels de large.
+    /// dépasse ni 1,5 pixel par point, ni 1920 pixels de large, sauf la première
+    /// image d'un démarrage : elle a tous les pixels de celle du système.
     pub fn set_surface(&mut self, width: f64, height: f64, scale: f64) {
         self.width = width;
         self.height = height;
+        self.scale = scale;
         self.density = scale.min(DENSITY_MAX).min(WIDTH_MAX / width.max(1.0));
     }
 
@@ -665,6 +669,7 @@ impl Block {
         let leaning = follow(&mut self.lean, &self.lean_to, 0.002);
         let tinting = follow(&mut self.color, &DIVE[self.tint as usize], 0.004);
         self.advance();
+        let first = self.launch;
         let moving = leaning
             || tinting
             || self.launch
@@ -674,11 +679,11 @@ impl Block {
         self.last = moving.then_some(now);
         self.drawn = true;
         let capture = std::mem::take(&mut self.capture);
-        self.frame(capture, moving)
+        self.frame(capture, moving, if first { self.scale } else { self.density })
     }
 
-    fn frame(&self, capture: bool, moving: bool) -> Frame {
-        let (w, h) = ((self.width * self.density).round().max(1.0), (self.height * self.density).round().max(1.0));
+    fn frame(&self, capture: bool, moving: bool, density: f64) -> Frame {
+        let (w, h) = ((self.width * density).round().max(1.0), (self.height * density).round().max(1.0));
         let (sx, sy) = (w / self.width.max(1.0), h / self.height.max(1.0));
         let stele = self.shape == Shape::Stele;
         let side = self.side.now * if stele { 1.0 } else { DRAWN } * sy;

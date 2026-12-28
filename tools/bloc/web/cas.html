@@ -25,4 +25,14 @@ window.rend = async ({ nom, textures, valeurs: v }, D, refs) => {
   const k = document.createElement("canvas"); k.width = c.width; k.height = c.height; k.getContext("2d").drawImage(c, 0, 0);
   E.destroy(); return k.toDataURL("image/png").slice(22);
 };
+// La première image d'un démarrage, et l'image du système posée sur le même fond : deux PNG.
+window.demarrage = async (image, sombre, L, H, x, y, side, k) => {
+  const c = document.createElement("canvas"), E = new BlockEngine(c), b = new Block({ dark: !!sombre, place: { x, y, side } }), set = {};
+  b.setSurface(L, H, k); b.startup("normal", { x, y, side }, { x, y, side });
+  for (const [u, n] of Object.entries(pictureNames(b))) set[u] = E.texture(await charge(`/brand/v3/produits/plongee/${n}.webp`), true);
+  E.sets.pictures = set; E.draw(b.tick(0));
+  const toile = (f) => { const t = document.createElement("canvas"); t.width = L * k; t.height = H * k; const g = t.getContext("2d"); g.fillStyle = sombre ? "#05070A" : "#F2F5F6"; g.fillRect(0, 0, t.width, t.height); f(g); return t.toDataURL("image/png").slice(22); };
+  const i = await charge(image), r = [toile((g) => g.drawImage(i, (L * k - i.naturalWidth) / 2, (H * k - i.naturalHeight) / 2)), toile((g) => g.drawImage(c, 0, 0))];
+  E.destroy(); return r;
+};
 </script>
