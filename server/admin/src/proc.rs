@@ -67,7 +67,12 @@ fn reader(stream: Option<impl Read + Send + 'static>) -> Option<JoinHandle<Strin
 }
 
 /// Lance `cmd` (entrée fermée, sorties lues) et attend sa fin, `timeout` au plus.
-pub fn run(mut cmd: Command, timeout: Duration) -> Result<Output, Failure> {
+pub fn run(cmd: Command, timeout: Duration) -> Result<Output, Failure> {
+    run_while(cmd, timeout, &|| true)
+}
+
+/// Comme [`run`] ; arrêté aussi, comme au-delà du délai, quand `go` devient faux.
+pub fn run_while(mut cmd: Command, timeout: Duration, go: &dyn Fn() -> bool) -> Result<Output, Failure> {
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     no_window(&mut cmd);
     let mut child = cmd.spawn().map_err(Failure::Spawn)?;
@@ -76,7 +81,7 @@ pub fn run(mut cmd: Command, timeout: Duration) -> Result<Output, Failure> {
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break Some(s),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            Ok(None) if Instant::now() < deadline && go() => std::thread::sleep(Duration::from_millis(20)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -125,5 +130,8 @@ mod tests {
         assert!(matches!(run(Command::new("/nexiste/pas"), Duration::from_secs(1)), Err(Failure::Spawn(_))));
         assert_eq!(code_and_stderr(sh("echo ' prêt ' >&2"), Duration::from_secs(10)), Some((Some(0), "prêt".into())));
         assert_eq!(code_and_stderr(sh("exec sleep 5"), Duration::from_millis(200)), None);
+        let started = Instant::now();
+        assert!(matches!(run_while(sh("exec sleep 30"), Duration::from_secs(20), &|| started.elapsed() < Duration::from_millis(100)), Err(Failure::Timeout { .. })));
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 }

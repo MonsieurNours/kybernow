@@ -482,5 +482,49 @@
     "not_trusted": "To change these settings, make this device a trusted device in Admin.",
     "invited": "This device was added with an invitation: it can connect, but not change the computer's settings.",
     "station_too_old": "Update KyberNow Station to change these settings from here."
+  },
+  "titles": {
+    "note": {
+      "cutOne": "One more title isn’t in this list: favorites and recently played ones come first.",
+      "cut": "{n} more titles aren’t in this list: favorites and recently played ones come first.",
+      "outside": "Some games are on an external drive. Reload the list in Admin to add them: the Mac will ask for access to that drive."
+    },
+    "when": {
+      "morning": "This morning",
+      "afternoon": "This afternoon",
+      "evening": "This evening",
+      "yesterday": "Yesterday",
+      "day0": "Sunday",
+      "day1": "Monday",
+      "day2": "Tuesday",
+      "day3": "Wednesday",
+      "day4": "Thursday",
+      "day5": "Friday",
+      "day6": "Saturday",
+      "lastWeek": "Last week",
+      "weeks": "{n} weeks ago",
+      "months": "{n} months ago",
+      "years": "{n} years ago"
+    },
+    "length": {
+      "short": "less than a minute",
+      "minutes": "{m} min",
+      "hours": "{h} h",
+      "both": "{h} h {m} min"
+    },
+    "state": {
+      "locked": "{computer} is locked: {title} will open once it is unlocked.",
+      "starting": "Opening {title}…",
+      "launcher": "{launcher} is opening, then {title}.",
+      "updating": "{launcher} is updating {title} before opening it.",
+      "updatingAlone": "{title} is updating before it opens.",
+      "front": "{title} was already open.",
+      "late": "{title} was not opened: {computer} stayed locked.",
+      "silent": "{title} isn’t opening: check what {launcher} says.",
+      "silentAlone": "{title} isn’t opening.",
+      "gone": "{title} is no longer installed on {computer}.",
+      "failed": "{title} could not be opened.",
+      "unknown": "{title} can’t be opened from this device."
+    }
   }
 }

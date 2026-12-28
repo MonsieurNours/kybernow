@@ -821,6 +821,41 @@
         "unread": "The rights register can't be read right now. No device is trusted in the meantime. Restart the computer if this lasts.",
         "ok": "Got it"
       }
+    },
+    "titles": {
+      "title": "Games and apps on the home screen",
+      "help": "Your games and apps, under this computer, on the KyberNow Link home screen.",
+      "show": "Show titles on the home screen",
+      "showHelp": "One click opens the session and starts the title, ahead of the app set for the start of the session.",
+      "guests": "Titles that guests see",
+      "guestsHelp": "They see them, but only you can start them. For a loan, these are the apps allowed under Lending.",
+      "guest": {
+        "none": "None",
+        "favourites": "Your favourites",
+        "home": "Those on the home screen"
+      },
+      "found": "Titles found",
+      "reading": "Reading the games and apps…",
+      "count": "{x} on the home screen, {y} found",
+      "search": "Search for a game or an app",
+      "hidden": "Hidden from the home screen",
+      "favourite": "Favourite: {name}",
+      "showOne": "Show on the home screen: {name}",
+      "noMatch": "No title matches “{q}”.",
+      "empty": "No games or apps found. Open the computer's session, then come back here.",
+      "all": "See all {x} titles",
+      "less": "See less",
+      "cut": "{n} more titles aren't in this list: favorites and recently played ones come first.",
+      "cutOne": "One more title isn't in this list: favorites and recently played ones come first.",
+      "outside": "Some games are on an external drive. Reload the list to add them: the Mac will ask for access to that drive.",
+      "refresh": "Reload the list",
+      "sources": {
+        "steam": "Steam",
+        "epic": "Epic Games",
+        "gog": "GOG",
+        "ubisoft": "Ubisoft Connect",
+        "app": "App"
+      }
     }
   },
   "users": {

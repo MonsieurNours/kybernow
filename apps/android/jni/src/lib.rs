@@ -50,6 +50,7 @@ mod pacing;
 mod pyrowave;
 #[cfg(target_os = "android")]
 mod recording;
+mod titles;
 /// Les objets rendus à Kotlin, par numéro (AND-10).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod registry;

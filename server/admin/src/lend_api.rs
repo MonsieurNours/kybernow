@@ -715,6 +715,45 @@ pub async fn status(
     ([(header::CACHE_CONTROL, "no-store")], Json(answer)).into_response()
 }
 
+/// `POST /api/lend/titles` : les apps permises, pour l'accueil de l'ami
+/// (docs/titres.md). La même preuve que `status` ; jamais par une page servie
+/// par le relais.
+pub async fn titles(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    via: Option<axum::Extension<Via>>,
+    Json(body): Json<StatusBody>,
+) -> Response {
+    if via.as_ref().is_some_and(|v| v.0.kind != kybernow_tunnel::StreamKind::AdminTls) {
+        return friend_error(StatusCode::FORBIDDEN, "relay_forbidden");
+    }
+    if let Err(wait) = s.lend.limits.count_try(peer.ip(), Instant::now()) {
+        return too_many(wait);
+    }
+    if let Err(res) = borrower(&s, &headers, via.is_some(), &body.login, &body.password).await {
+        return res;
+    }
+    if !enabled(&s) {
+        return friend_error(StatusCode::SERVICE_UNAVAILABLE, "off");
+    }
+    let settings = settings(&s);
+    let icons = s.launcher.clone();
+    let answer = tokio::task::spawn_blocking(move || {
+        let steam = settings.steam.then(|| ("steam".to_string(), "Steam".to_string(), icons.icon_path(&crate::launch::icon_name("steam-bigpicture"))));
+        let apps = settings.apps.iter().map(|a| (tile_id(a), a.name.clone(), a.icon.as_deref().and_then(|i| icons.icon_path(i))));
+        crate::titles::api::lent(steam.into_iter().chain(apps).collect())
+    })
+    .await
+    .unwrap_or(Value::Null);
+    ([(header::CACHE_CONTROL, "no-store")], Json(answer)).into_response()
+}
+
+/// L'identifiant d'une app permise : sa tuile dans le lanceur du prêt.
+fn tile_id(a: &crate::launch::Launch) -> String {
+    a.icon.clone().unwrap_or_else(|| crate::launch::icon_name(&a.target)).trim_end_matches(".png").to_string()
+}
+
 #[derive(Deserialize)]
 pub struct BorrowBody {
     #[serde(default)]
@@ -731,6 +770,9 @@ pub struct BorrowBody {
     app: String,
     #[serde(default)]
     screen: Option<BorrowScreen>,
+    /// Une app de `/api/lend/titles`, à ouvrir à son arrivée.
+    #[serde(default)]
+    title: Option<String>,
 }
 
 /// HDR voulu par l'ami : les valeurs de son écran (par défaut si absentes), ou `None`.
@@ -766,6 +808,7 @@ pub async fn borrow(
     }
     let mut who = Who::new(&body.name, &body.device, &body.app, via.is_some(), Kind::Code, body.screen.map(|b| b.screen));
     who.hdr = borrow_hdr(body.screen);
+    who.title = body.title.clone().filter(|t| crate::titles::plain(t));
     let (until, steam, from_session);
     let mut slot = false;
     if let Some(code) = body.code.as_deref().map(|c| c.chars().filter(|c| !c.is_whitespace()).collect::<String>()) {
@@ -1383,7 +1426,7 @@ fn console_apps(s: &AppState) -> Vec<Value> {
         apps.push(json!({ "id": "steam", "name": "Steam", "icon": null, "kind": "uri", "target": "steam://open/bigpicture", "exe": null }));
     }
     for a in &settings.apps {
-        let id = a.icon.as_deref().map(|i| i.trim_end_matches(".png").to_string()).unwrap_or_else(|| crate::launch::icon_name(&a.target).trim_end_matches(".png").to_string());
+        let id = tile_id(a);
         apps.push(json!({
             "id": id,
             "name": a.name,
@@ -1419,6 +1462,8 @@ pub async fn console_get(State(s): State<AppState>, ConnectInfo(peer): ConnectIn
         "display": if loan.display.is_some() { display.unwrap_or(Value::Null) } else { Value::Null },
         "apps": console_apps(&s),
         "last": last_tile(&s, &loan).await,
+        // L'app choisie avant d'arriver, si elle est encore permise.
+        "open": loan.who.title.as_ref().filter(|t| console_apps(&s).iter().any(|a| a["id"] == t.as_str())),
         "steam_exe": null,
         "lang": lang,
     })))
@@ -1524,6 +1569,7 @@ pub async fn console_launch(State(s): State<AppState>, ConnectInfo(peer): Connec
             .find(|a| a.icon.as_deref().map(|i| i.trim_end_matches(".png")) == Some(body.id.as_str()) || crate::launch::icon_name(&a.target).trim_end_matches(".png") == body.id)
             .ok_or_else(|| LendError::new(StatusCode::NOT_FOUND, "unknown_app", Msg::new("lend.unknownApp")))?
     };
+    s.lend.chosen_opened(&body.id);
     blocking(move || crate::launch::launch_now(&launch)).await?;
     // La dernière partie : l'app ou le jeu lancé (pas Steam lui-même).
     if let Some(appid) = lend_last::steam_appid(&body.id) {
