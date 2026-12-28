@@ -1,0 +1,677 @@
+{
+  "home": {
+    "settings": "Réglages de l’app",
+    "accountMenu": {
+      "switch": "Changer de compte",
+      "manage": "Gérer le compte",
+      "signOut": "Se déconnecter du compte"
+    },
+    "connectAccount": "Connecter un compte",
+    "states": {
+      "online": "En ligne",
+      "offline": "Hors ligne",
+      "searching": "Recherche…",
+      "away": "Hors de chez vous",
+      "waking": "Réveil de l’ordinateur…",
+      "lent": "Prêté à {personne} jusqu’à {heure}"
+    },
+    "display": "Écran de {definition} à {hz} Hz, à la taille de cet écran",
+    "connect": "Se connecter",
+    "wake": "Réveiller l’ordinateur",
+    "retry": "Réessayer",
+    "showSession": "Afficher la session",
+    "takeBack": "Reprendre l’ordinateur",
+    "computer": "Votre ordinateur",
+    "profileLabel": "Profil",
+    "profiles": {
+      "game": {
+        "name": "Jeu",
+        "text": "Pour jouer avec le moins de délai possible."
+      },
+      "desktop": {
+        "name": "Bureau",
+        "text": "Pour travailler avec un texte bien net."
+      },
+      "max": {
+        "name": "Max",
+        "text": "La meilleure image que cet appareil peut afficher."
+      },
+      "auto": {
+        "name": "Auto",
+        "text": "Des réglages choisis après un test de votre réseau."
+      },
+      "custom": {
+        "name": "Personnalisé",
+        "text": "Vos propres réglages."
+      }
+    },
+    "others": "Vos autres ordinateurs",
+    "nearby": "Sur le réseau",
+    "add": "Ajouter un ordinateur",
+    "join": "Rejoindre avec un code",
+    "update": {
+      "text": "KyberNow Station {version} est disponible pour cet ordinateur. Environ une minute.",
+      "action": "Mettre à jour",
+      "later": "Plus tard"
+    },
+    "empty": {
+      "title": "Ajoutez votre ordinateur",
+      "text": "Installez KyberNow Station sur l’ordinateur à retrouver. Il apparaîtra ici s’il est sur le même réseau.",
+      "account": "Avec un compte KyberNow, vos ordinateurs arrivent ici tout seuls."
+    }
+  },
+  "connection": {
+    "steps": {
+      "display": {
+        "text": "Préparation de l’écran"
+      },
+      "connect": {
+        "text": "Connexion"
+      },
+      "frames": {
+        "text": "Premières images"
+      }
+    },
+    "displays": "Préparation des écrans",
+    "waking": "Réveil de l’ordinateur…",
+    "restarting": "La Station redémarre…",
+    "reconnecting": "Reconnexion…",
+    "slow": "L’ordinateur met plus de temps que d’habitude.",
+    "cancel": "Annuler",
+    "announce": "Connecté · {ordinateur}"
+  },
+  "end": {
+    "title": "Session terminée",
+    "text": "Vos écrans sont revenus sur l’ordinateur.",
+    "again": "Se reconnecter",
+    "home": "Revenir à l’accueil"
+  },
+  "errors": {
+    "silent": {
+      "title": "L’ordinateur ne répond pas",
+      "text": "Vérifiez qu’il est allumé et que KyberNow Station est en marche.",
+      "action": "Réessayer"
+    },
+    "asleep": {
+      "title": "L’ordinateur est éteint ou en veille",
+      "text": "S’il est en veille, vous pouvez le réveiller d’ici.",
+      "action": "Réveiller l’ordinateur"
+    },
+    "noPicture": {
+      "title": "L’image n’arrive pas",
+      "text": "La Station a redémarré, sans succès. Redémarrez l’ordinateur si vous êtes à côté.",
+      "action": "Réessayer"
+    },
+    "password": {
+      "title": "Le mot de passe a changé",
+      "text": "Entrez le nouveau pour vous connecter.",
+      "action": "Entrer le mot de passe"
+    },
+    "reinstalled": {
+      "title": "Cet appareil ne reconnaît plus l’ordinateur",
+      "text": "C’est normal si vous avez réinstallé la Station. Sinon, ne vous connectez pas.",
+      "action": "Ajouter de nouveau"
+    },
+    "revoked": {
+      "title": "Cet appareil n’a plus accès à l’ordinateur",
+      "text": "Son accès a été retiré dans Admin. Vous pouvez le demander de nouveau.",
+      "action": "Demander l’accès"
+    },
+    "remoteOff": {
+      "title": "L’accès hors de chez vous est coupé",
+      "text": "Vous pourrez l’allumer dans Admin, une fois sur le même réseau que l’ordinateur.",
+      "action": "Fermer"
+    },
+    "away": {
+      "title": "L’ordinateur est sur un autre réseau",
+      "text": "Connectez un compte KyberNow pour le joindre d’ici, sans rien régler sur votre box.",
+      "action": "Connecter un compte"
+    },
+    "network": {
+      "title": "Cet appareil n’est relié à aucun réseau",
+      "text": "Activez le Wi-Fi ou branchez un câble.",
+      "action": "Réessayer"
+    }
+  },
+  "titles": {
+    "mixte": "Jeux et apps",
+    "apps": "Apps",
+    "tout": "Tout voir",
+    "reprendre": "Reprendre",
+    "ouvre": "Ouverture de {t}…",
+    "sur": "Sur {n}",
+    "reveiller": "Réveiller",
+    "jamais": "Pas encore ouvert d’ici",
+    "favori": "Favori",
+    "mettre": "Mettre {t} en favori",
+    "retirer": "Retirer {t} des favoris",
+    "mis": "{t} est dans vos favoris",
+    "enleve": "{t} n’est plus dans vos favoris",
+    "maintenir": "Maintenir : favori",
+    "chercher": "Rechercher un jeu ou une app",
+    "source": "Source",
+    "sources": {
+      "tout": "Tout",
+      "steam": "Steam",
+      "epic": "Epic Games",
+      "gog": "GOG",
+      "ubisoft": "Ubisoft Connect",
+      "app": "Apps"
+    },
+    "count": "{x} titres",
+    "countOne": "1 titre",
+    "aucun": "Aucun titre ne correspond à « {q} ».",
+    "effacer": "Effacer la recherche",
+    "vide": {
+      "0": "Aucun jeu ni app pour l’instant",
+      "1": "Ceux que vous installerez sur {n} apparaîtront ici. Vous pouvez aussi choisir des apps.",
+      "2": "Choisir des apps"
+    },
+    "lecture": "Lecture des jeux et des apps de {n}…",
+    "eteint": "Choisissez un titre : il s’ouvrira quand l’ordinateur répondra.",
+    "prevu": "{t} s’ouvrira quand {n} répondra.",
+    "ami": "Prêté par {personne} jusqu’à {heure}",
+    "amiT": "{personne} a choisi ce que vous pouvez ouvrir.",
+    "invite": "Partagé par {personne}",
+    "inviteT": "{personne} vous laisse ouvrir ces deux jeux.",
+    "rendre": "Rendre l’ordinateur",
+    "quitter": "Quitter le partage",
+    "plus": "Ajouter ou rejoindre",
+    "wake": {
+      "etat": "Réveil demandé",
+      "moi": "Demande envoyée par cet appareil.",
+      "par": "Demande envoyée par {p}.",
+      "attente": "Le démarrage peut prendre une minute.",
+      "stop": "Ne plus attendre",
+      "done": "{n} est en ligne",
+      "rien": "Toujours pas de réponse",
+      "rienT": "{p} a envoyé la demande, mais {n} ne répond pas. À vérifier :",
+      "verif": {
+        "0": "Il est branché et relié au réseau.",
+        "1": "Il est en veille : éteint, un ordinateur ne se réveille pas toujours.",
+        "2": "{p} est sur le même réseau que lui."
+      },
+      "encore": "Réessayer",
+      "regler": "Veille et réveil"
+    },
+    "request": {
+      "ecran": "{n} veut utiliser cet écran",
+      "ecranT": "Cet appareil devient un écran de plus, à droite des siens.",
+      "suite": "Continuer la session ici ?",
+      "suiteT": "{n} s’affiche sur {a}. L’image passera sur cet écran.",
+      "par": "Demande envoyée depuis {a}.",
+      "une": "Accepter une fois",
+      "toujours": "Toujours accepter",
+      "non": "Refuser",
+      "toujoursT": "« Toujours » vaut pour {n} seulement. Vous pourrez l’annuler dans les réglages de l’app.",
+      "delai": "Sans réponse, la demande est refusée dans {s} s.",
+      "refus": "Demande refusée",
+      "expire": "La demande a expiré",
+      "acquis": "Les prochaines demandes de {n} seront acceptées"
+    },
+    "useAsDisplay": {
+      "menu": "Utiliser cet appareil comme écran",
+      "court": "Écran",
+      "titre": "Utiliser cet appareil comme écran",
+      "texte": "Il s’ajoute aux écrans d’un ordinateur. Vous y glissez des fenêtres, comme sur un écran branché.",
+      "ordi": "Ordinateur",
+      "place": "Place de cet écran",
+      "cotes": {
+        "0": "À gauche",
+        "1": "À droite"
+      },
+      "add": "Ajouter cet écran",
+      "shown": {
+        "0": "Écran de gauche de {n}",
+        "1": "Écran de droite de {n}"
+      },
+      "stop": "Arrêter",
+      "fin": "Cet appareil n’est plus un écran. Ses fenêtres sont revenues sur {n}.",
+      "annuler": "Annuler",
+      "ici": "Ici",
+      "choisir": "{n} est hors ligne"
+    },
+    "search": {
+      "ouvrir": "Rechercher",
+      "champ": "Un ordinateur, un jeu, un réglage…",
+      "nom": "Rechercher dans KyberNow Link",
+      "groupes": {
+        "recents": "Derniers choix",
+        "ordis": "Ordinateurs et consoles",
+        "titres": "Jeux et apps",
+        "reglages": "Réglages",
+        "actions": "Actions"
+      },
+      "connecter": "Se connecter",
+      "lancer": "Ouvrir",
+      "regler": "Régler",
+      "aller": "Ouvrir",
+      "jouer": "Jouer",
+      "rien": "Rien ne correspond à « {q} ».",
+      "rienT": "Essayez le nom d’un ordinateur, d’un jeu ou d’un réglage.",
+      "touches": {
+        "0": "Choisir",
+        "1": "Valider",
+        "2": "Fermer"
+      },
+      "count": "{x} résultats",
+      "countOne": "1 résultat",
+      "app": "Réglages de l’app",
+      "mots": {
+        "installer": "ajouter nouveau pc mac installer station",
+        "rejoindre": "code partage invité rejoindre prêt",
+        "ecran": "moniteur second écran deuxième tablette étendre",
+        "reglagesapp": "préférences options langue thème",
+        "compte": "changer utilisateur session"
+      }
+    },
+    "arrivee": {
+      "bouton": "Le bouton flottant ouvre le menu.",
+      "tele": "Retour, ou L1 + R1 + Start + Select, ouvre le menu."
+    }
+  },
+  "start": {
+    "common": {
+      "back": "Retour",
+      "cancel": "Annuler",
+      "close": "Fermer",
+      "later": "Plus tard",
+      "backToHome": "Revenir à l’accueil",
+      "tryAgain": "Réessayer",
+      "continue": "Continuer",
+      "connect": "Se connecter",
+      "sendTheLog": "Envoyer le journal",
+      "show": "Afficher",
+      "hide": "Masquer",
+      "delete": "Effacer"
+    },
+    "welcome": {
+      "skip": "Passer",
+      "screenOf3": "Écran {n} sur 3"
+    },
+    "welcomeScreen1": {
+      "yourComputerOnAllYour": "Votre ordinateur, sur tous vos appareils",
+      "playWorkAndGetBack": "Jouez, travaillez et retrouvez votre bureau depuis un autre écran, comme si vous étiez devant."
+    },
+    "welcomeScreen2": {
+      "withAnAccountEverythingFollows": "Avec un compte, tout vous suit",
+      "yourComputersAreWaitingWherever": "Vos ordinateurs vous attendent partout où vous vous connectez.",
+      "awayFromHome": "Hors de chez vous",
+      "reachYourComputerFromAnywhere": "Rejoignez votre ordinateur de n’importe où, sans rien régler sur votre box.",
+      "allYourDevices": "Tous vos appareils",
+      "yourComputersShowUpOn": "Vos ordinateurs y apparaissent tout seuls.",
+      "shareAndLend": "Partager et prêter",
+      "inviteAFriendToPlay": "Invitez un ami à jouer, prêtez votre PC, ouvrez-le à votre équipe.",
+      "yourSettings": "Vos réglages",
+      "profileFormatAndBitrateFollow": "Profil, format et débit vous suivent d’un appareil à l’autre.",
+      "youTypeYourPasswordOn": "Votre mot de passe se tape sur la page de {relais}, jamais dans l’app.",
+      "yourBrowserIsOpeningOnce": "Votre navigateur s’ouvre. Une fois le compte créé, revenez ici et connectez-le."
+    },
+    "welcomeScreen3": {
+      "addYourComputer": "Ajoutez votre ordinateur",
+      "kybernowStationGoesOnThe": "KyberNow Station s’installe sur l’ordinateur à retrouver. Sur le même réseau, il apparaît ici tout seul.",
+      "onThisNetwork": "Sur ce réseau",
+      "didAFriendGiveYou": "Un ami vous a donné un code ?",
+      "enterItToOpenTheir": "Entrez-le pour ouvrir son ordinateur.",
+      "stationNotInstalledYet": "La Station n’est pas encore installée ?",
+      "wwwKybernowAppEnDownload": "www.kybernow.app/telecharger"
+    },
+    "account": {
+      "connectAnAccount": "Connecter un compte",
+      "createAnAccount": "Créer un compte",
+      "continueWithoutAnAccount": "Continuer sans compte",
+      "signingIn": "Connexion au compte…",
+      "kybernowAccount": "Compte KyberNow · {r}",
+      "finishOnTheAccountPage": "Terminez sur la page du compte. Elle se fermera toute seule."
+    },
+    "emptyHome": {
+      "findYourComputers": "Retrouvez vos ordinateurs",
+      "withAKybernowAccountYour": "Avec un compte KyberNow, vos ordinateurs et ceux qu’on vous a ouverts arrivent ici, où que vous soyez.",
+      "orWithoutAnAccount": "Ou sans compte",
+      "addAComputer": "Ajouter un ordinateur",
+      "joinWithACode": "Rejoindre avec un code",
+      "searchingThisNetwork": "Recherche sur ce réseau…",
+      "isNearby": "{n} est tout près",
+      "kybernowStationIsInstalledOn": "KyberNow Station y est installée. Ajoutez-le, et son écran s’ouvrira ici.",
+      "add": "Ajouter {n}"
+    },
+    "accountHint": {
+      "findYourComputersEverywhere": "Retrouvez vos ordinateurs partout",
+      "onAllYourDevicesEven": "Sur tous vos appareils, même hors de chez vous.",
+      "findItAwayFromHome": "Retrouvez-le aussi hors de chez vous",
+      "dontShowAgain": "Ne plus afficher",
+      "findItAwayFromHomeAnd": "Retrouvez-le aussi hors de chez vous et sur vos autres appareils.",
+      "awayFromHome": "Hors de chez vous ?",
+      "isntOnThisNetworkTo": "{n} n’est pas sur ce réseau. Pour le rejoindre d’où vous êtes, connectez un compte KyberNow. Il n’y a rien à régler sur votre box.",
+      "notNow": "Pas maintenant"
+    },
+    "update": {
+      "kybernowStationIsAvailable": "KyberNow Station {v} est disponible",
+      "aboutAMinute": "Environ une minute.",
+      "update": "Mise à jour",
+      "update2": "Mettre à jour",
+      "updatingTheStation": "Mise à jour de la Station…",
+      "willBeBackInAbout": "{n} revient dans une minute environ.",
+      "kybernowStationIsInPlace": "KyberNow Station {v} est en place",
+      "theUpdateDidntGoThrough": "La mise à jour n’a pas abouti",
+      "stillWorksWithThePrevious": "{n} marche toujours avec la version précédente.",
+      "openAdmin": "Ouvrir Admin",
+      "itInstallsOnTheComputer": "Elle s’installe sur l’ordinateur, avec l’installateur.",
+      "itCantBeInstalledWhile": "Hors de chez vous, elle ne peut pas s’installer. Faites-le une fois rentré.",
+      "isConnected": "{appareil} est connecté",
+      "theUpdateWillCutIts": "La mise à jour coupera sa session.",
+      "updateAnyway": "Mettre à jour quand même",
+      "yourStationsHaveAnUpdate": "Vos Stations aussi ont une mise à jour",
+      "kybernowLinkIsNowUpdate": "KyberNow Link est passée en {v}. Mettez aussi vos ordinateurs à jour : environ une minute chacun. Une session en cours sera coupée.",
+      "updateAll": "Tout mettre à jour",
+      "version": "Version {v}",
+      "updating": "Mise à jour…",
+      "upToDate": "À jour",
+      "offlineToDoLater": "Hors ligne, à faire plus tard",
+      "versionAvailable": "Version {v} disponible",
+      "kybernowLinkIsReady": "KyberNow Link {v} est prête",
+      "itInstallsInOneClick": "Elle s’installe en un clic, puis l’app se rouvre.",
+      "addingAComputerTakesA": "L’ajout d’un ordinateur se fait avec un seul code.",
+      "aFailedConnectionSaysWhy": "Un échec de connexion dit pourquoi, et quoi faire.",
+      "theTvConnectsToYour": "La télé se connecte à votre compte avec votre téléphone."
+    },
+    "add": {
+      "addAComputer": "Ajouter un ordinateur",
+      "searchingThisNetwork": "Recherche sur ce réseau…",
+      "alreadyAdded": "Déjà ajouté",
+      "add": "Ajouter",
+      "onThisNetwork": "Sur ce réseau",
+      "notInTheList": "Il n’est pas dans la liste ?",
+      "scanAQrCode": "Scanner un QR code",
+      "theOneInAdminOn": "Celui d’Admin, sur l’ordinateur",
+      "pasteALink": "Coller un lien",
+      "enterAnAddress": "Entrer une adresse",
+      "throughAVpnOrAnother": "Par un VPN, ou un autre réseau",
+      "connectAnAccount": "Connecter un compte",
+      "yourComputersArriveByThemselves": "Vos ordinateurs arrivent tout seuls",
+      "joinWithACode": "Rejoindre avec un code",
+      "someoneIsSharingOrLending": "On vous partage ou vous prête un ordinateur",
+      "addAPlaystationConsole": "Ajouter une console PlayStation",
+      "kybernowStationHasToBe": "KyberNow Station doit être installée sur l’ordinateur à ajouter."
+    },
+    "compareCode": {
+      "compareThisCode": "Comparez ce code",
+      "aRequestIsShowingOn": "Une demande s’affiche sur {n}. Si le code est le même, acceptez-la.",
+      "thisDevicesCode": "Code de cet appareil",
+      "waitingForYouToAccept": "En attente de votre accord sur {n}…",
+      "youOnlyDoThisOnce": "C’est à faire une seule fois.",
+      "imNotAtTheComputer": "Je ne suis pas devant l’ordinateur",
+      "theRequestWasDeclinedOn": "La demande a été refusée sur {n}",
+      "ifThatWasAMistake": "Si c’est une erreur, envoyez-en une autre et vérifiez que les deux codes sont les mêmes.",
+      "askForANewCode": "Demander un nouveau code"
+    },
+    "scan": {
+      "scanTheQrCode": "Scannez le QR code",
+      "onTheComputerOpenAdmin": "Sur l’ordinateur, ouvrez Admin, puis Accès et « Ajouter un appareil ».",
+      "placeTheQrCodeIn": "Placez le QR code dans le cadre",
+      "kybernowLinkCantUseThe": "KyberNow Link n’a pas accès à l’appareil photo. Autorisez-le dans les Réglages, ou entrez l’adresse.",
+      "pasteTheLink": "Collez le lien",
+      "adminLink": "Lien d’Admin",
+      "thisLinkIsntCompleteCopy": "Ce lien n’est pas complet. Copiez-le de nouveau dans Admin.",
+      "paste": "Coller"
+    },
+    "address": {
+      "enterTheComputersAddress": "Entrez l’adresse de l’ordinateur",
+      "itsShownInAdminOn": "Elle est affichée dans Admin, page Réseau. Avec un VPN, prenez celle que le VPN lui donne.",
+      "address": "Adresse",
+      "lookingForTheComputer": "Recherche de l’ordinateur…",
+      "nothingAnswersAtThisAddress": "Rien ne répond à cette adresse. Vérifiez-la, et que l’ordinateur est allumé.",
+      "continue": "Continuer"
+    },
+    "checkComputer": {
+      "isThisReally": "Est-ce bien {n} ?",
+      "lookAtAdminOnThe": "Regardez Admin sur l’ordinateur, page Accès. Ces quatre groupes doivent y être, dans le même ordre.",
+      "onThisDevice": "Sur cet appareil",
+      "inAdmin": "Dans Admin",
+      "theyMatch": "Ce sont les mêmes",
+      "theyreDifferent": "Ils sont différents",
+      "adminCallsThemTheFingerprint": "Admin les appelle l’empreinte. Vous ne les comparez qu’une fois."
+    },
+    "wrongComputer": {
+      "dontGoAnyFurther": "N’allez pas plus loin",
+      "thisIsntTheComputerYou": "Ce n’est pas l’ordinateur que vous vouliez ajouter. N’entrez aucun mot de passe.",
+      "backToTheList": "Revenir à la liste"
+    },
+    "credentials": {
+      "yourAccessTo": "Votre accès à {n}",
+      "theUsernameAndPasswordChosen": "L’identifiant et le mot de passe choisis à l’installation, ou donnés par la personne qui gère l’ordinateur.",
+      "username": "Identifiant",
+      "password": "Mot de passe",
+      "passwordRefusedCheckTheCapital": "Mot de passe refusé. Vérifiez les majuscules, puis réessayez.",
+      "thisDeviceKeepsItIn": "Cet appareil le garde dans son trousseau.",
+      "addTheComputer": "Ajouter l’ordinateur"
+    },
+    "added": {
+      "hasBeenAdded": "{n} est ajouté",
+      "hereIsItsLatestPicture": "Voici sa dernière image. Vous pouvez l’ouvrir tout de suite."
+    },
+    "passwordChanged": {
+      "thePasswordHasChanged": "Le mot de passe a changé",
+      "noLongerAcceptsTheOne": "{n} n’accepte plus celui que cet appareil garde. Entrez le nouveau.",
+      "newPassword": "Nouveau mot de passe",
+      "askForAccessWithA": "Demander l’accès avec un code"
+    },
+    "reinstalled": {
+      "thisDeviceNoLongerRecognises": "Cet appareil ne reconnaît plus {n}",
+      "thatsNormalIfYouReinstalled": "C’est normal si vous avez réinstallé la Station. Sinon, ne vous connectez pas.",
+      "iReinstalledIt": "Je l’ai réinstallée",
+      "dontConnect": "Ne pas me connecter",
+      "compareBeforeAndNow": "Comparer avant et maintenant",
+      "before": "Avant",
+      "now": "Maintenant"
+    },
+    "connecting": {
+      "thePictureWasntComingThrough": "L’image n’arrivait pas. La Station revient dans une minute et demie au plus, et la connexion reprendra seule.",
+      "hasAnsweredItsPictureIs": "{n} a répondu, son image se prépare encore."
+    },
+    "failed": {
+      "thingsToCheck": "À vérifier"
+    },
+    "noAnswer": {
+      "hasntSentAnythingBackFor": "{n} n’a rien renvoyé depuis 10 secondes.",
+      "itsOnAndSignedIn": "Il est allumé, et sa session est ouverte.",
+      "theStationIconIsNext": "L’icône de la Station est près de son horloge.",
+      "thisDeviceAndTheComputer": "Cet appareil et lui sont sur le même réseau."
+    },
+    "asleep": {
+      "wake": "Réveiller"
+    },
+    "noPicture": {
+      "thePictureIsntComingThrough": "L’image n’arrive pas",
+      "theStationRestartedButThat": "La Station a redémarré, sans succès. Son journal dit souvent pourquoi.",
+      "restartTheComputerIfYoure": "Redémarrez l’ordinateur, si vous êtes à côté.",
+      "checkThatItsGraphicsDriver": "Vérifiez que le pilote de sa carte graphique est à jour."
+    },
+    "session": {
+      "youreOn": "Vous êtes sur {n}",
+      "disconnect": "Se déconnecter"
+    },
+    "join": {
+      "joinWithACode": "Rejoindre avec un code",
+      "theCodeOfAShare": "Le code d’un partage, d’un prêt ou d’une invitation.",
+      "sixDigitCode": "Code à six chiffres",
+      "yourName": "Votre prénom",
+      "thePersonSharingWillSee": "La personne qui partage le verra.",
+      "pictureQuality": "Qualité de l’image",
+      "qualities": {
+        "0": "Auto",
+        "1": "Comme l’hôte",
+        "2": "4K",
+        "3": "1080p",
+        "4": "720p"
+      },
+      "join": "Rejoindre",
+      "scanAQrCodeInstead": "Scanner plutôt un QR code",
+      "lookingForTheShare": "Recherche du partage…",
+      "noShareWithThisCode": "Aucun partage avec ce code. Demandez-en un nouveau à la personne qui partage.",
+      "thisShareIsFullFour": "Ce partage est complet : quatre invités au plus.",
+      "askAgain": "Demander de nouveau",
+      "guestOn": "Invité sur {n}"
+    },
+    "joinWaiting": {
+      "yourRequestHasBeenSent": "Votre demande est partie",
+      "thePersonSharingHasTo": "La personne qui partage doit l’accepter. Votre nom s’affiche chez elle : {p}.",
+      "withNoAnswerTheRequest": "Sans réponse, la demande s’arrête dans {s}."
+    },
+    "joinRefused": {
+      "yourRequestWasDeclined": "Votre demande a été refusée",
+      "checkWithThePersonSharing": "Vérifiez avec la personne qui partage, puis demandez de nouveau."
+    },
+    "joinNoAnswer": {
+      "nobodyAnswered": "Personne n’a répondu",
+      "thePersonSharingDidntSee": "La personne qui partage n’a pas vu votre demande. Prévenez-la, puis réessayez."
+    },
+    "shareStopped": {
+      "stoppedSharing": "{personne} a arrêté le partage",
+      "askThemForANew": "Demandez-lui un nouveau code pour revenir."
+    },
+    "removedFromShare": {
+      "removedYouFromTheShare": "{personne} vous a retiré du partage",
+      "theShareGoesOnWithout": "Le partage continue sans vous."
+    },
+    "takenOver": {
+      "theSessionHasMoved": "La session continue ailleurs",
+      "tookOverNothingIsLost": "{appareil} a pris la main sur {n}. Rien n’est perdu sur l’ordinateur.",
+      "takeBackControl": "Reprendre la main"
+    },
+    "sessionStopped": {
+      "theSessionStopped": "La session s’est arrêtée",
+      "hasntAnsweredFor20Seconds": "{n} ne répond plus depuis 20 secondes. Vos jeux et vos fenêtres y sont toujours ouverts.",
+      "resume": "Reprendre"
+    },
+    "tvAccount": {
+      "connectAKybernowAccount": "Connecter un compte KyberNow",
+      "scanTheQrCodeWith": "Scannez le QR code avec votre téléphone.",
+      "checkThatThisCodeAlso": "Vérifiez que ce code s’affiche aussi sur le téléphone :",
+      "tapConnect": "Touchez « Connecter ».",
+      "withoutScanningOpenAndEnter": "Sans scanner : ouvrez {a} et entrez le code.",
+      "waitingForYourPhone": "En attente de votre téléphone…",
+      "theCodeChangesInMin": "Le code change dans {n} min.",
+      "qrCodeToSignIn": "QR code de connexion",
+      "noAccountYetCreateIt": "Pas encore de compte ? Créez-le sur cette page.",
+      "relay": "Relais : {r}",
+      "anotherRelay": "Un autre relais",
+      "signInDeclinedOnThe": "Connexion refusée sur le téléphone",
+      "ifYouDidntMeanTo": "Si ce n’était pas voulu, demandez un nouveau code.",
+      "newCode": "Nouveau code",
+      "sAccountIsConnected": "Compte de {personne} connecté",
+      "yourComputersAreArrivingOn": "Vos ordinateurs arrivent sur cette télé.",
+      "yourComputersAreArrivingOnThis": "Vos ordinateurs arrivent sur cet appareil.",
+      "seeMyComputers": "Voir mes ordinateurs"
+    },
+    "relay": {
+      "anotherRelay": "Un autre relais",
+      "forAnAccountOpenedAt": "Pour un compte ouvert chez vous ou dans votre organisation, et pas sur {relais}.",
+      "relayAddress": "Adresse du relais",
+      "checking": "Vérification…",
+      "relayReachedAccountsOn": "Relais joint, comptes activés",
+      "relayReachedNoAccounts": "Relais joint, sans comptes",
+      "thisRelayHasNoKybernow": "Ce relais n’a pas de comptes KyberNow. Vos ordinateurs s’en servent par leur Station.",
+      "theRelayIsntAnsweringCheck": "Le relais ne répond pas. Vérifiez l’adresse, ou réessayez plus tard.",
+      "continue": "Continuer",
+      "backTo": "Revenir à {relais}",
+      "requestAccess": "Demander l’accès"
+    },
+    "deviceAccess": {
+      "thisRelayChoosesItsDevices": "Ce relais choisit ses appareils",
+      "thePersonWhoManagesHas": "La personne qui gère {r} doit accepter cet appareil avant que vous puissiez connecter un compte.",
+      "requestSent": "Demande envoyée",
+      "giveThisCodeToThe": "Donnez ce code à la personne qui gère le relais. Elle le compare avant d’accepter.",
+      "thisDevicesCode": "Code de cet appareil",
+      "waitingForTheirApproval": "En attente de son accord…",
+      "accessGranted": "Accès accordé",
+      "youCanNowConnectYour": "Vous pouvez maintenant connecter votre compte sur {r}.",
+      "accessWasRefused": "L’accès a été refusé",
+      "thePersonWhoManagesDidnt": "La personne qui gère {r} n’a pas accepté cet appareil. Vérifiez le code avec elle."
+    },
+    "manageAccount": {
+      "manageYourAccount": "Gérer votre compte",
+      "scanThisQrCodeWith": "Scannez ce QR code avec votre téléphone. La page du compte s’y ouvre : mot de passe, appareils, suppression.",
+      "signOut": "Se déconnecter du compte"
+    }
+  },
+  "tv": {
+    "home": {
+      "connect": "Se connecter",
+      "wake": "Réveiller l’ordinateur",
+      "computer": "Votre ordinateur",
+      "controllers": {
+        "none": "Aucune manette",
+        "one": "1 manette",
+        "many": "2 manettes"
+      },
+      "others": "Vos autres ordinateurs",
+      "console": {
+        "action": "Jouer"
+      },
+      "add": "Ajouter un ordinateur",
+      "join": "Rejoindre avec un code",
+      "settings": "Réglages de l’app"
+    },
+    "hints": {
+      "move": "Se déplacer",
+      "select": "Choisir",
+      "back": "Retour"
+    },
+    "account": {
+      "title": "Connecter un compte KyberNow",
+      "text": "Scannez ce QR code avec votre téléphone, ou allez sur {relais}/tv et entrez ce code.",
+      "waiting": "En attente de votre téléphone…",
+      "skip": "Continuer sans compte"
+    },
+    "leave": {
+      "title": "Se déconnecter de l’ordinateur ?",
+      "confirm": "Se déconnecter",
+      "cancel": "Rester"
+    }
+  },
+  "phone": {
+    "home": {
+      "away": "Hors de chez vous",
+      "awayHelp": "La connexion passera par le relais.",
+      "connect": "Se connecter",
+      "wake": "Réveiller l’ordinateur",
+      "computer": "Votre ordinateur",
+      "others": "Autres ordinateurs",
+      "add": "Ajouter un ordinateur",
+      "join": "Rejoindre avec un code",
+      "scan": "Scanner un QR code",
+      "settings": "Réglages de l’app"
+    },
+    "pairing": {
+      "title": "Comparez ce code",
+      "text": "Le même code doit s’afficher sur l’ordinateur. Acceptez-y cet appareil.",
+      "waiting": "En attente de votre accord sur l’ordinateur…",
+      "done": "{ordinateur} est ajouté",
+      "refused": "La demande a été refusée sur l’ordinateur.",
+      "cancel": "Annuler"
+    },
+    "camera": {
+      "denied": "KyberNow Link n’a pas accès à l’appareil photo. Autorisez-le dans les Réglages, ou tapez le code.",
+      "typeCode": "Taper le code"
+    }
+  },
+  "teintes": {
+    "label": "Teinte du cristal",
+    "help": "Pour reconnaître cet ordinateur d’un coup d’œil.",
+    "spectre": "Spectre",
+    "glacier": "Glacier"
+  },
+  "annonce": "Connecté à {n}",
+  "tel": {
+    "add": "Ajouter",
+    "join": "Code",
+    "scan": "Scanner",
+    "swipe": "Changer d’ordinateur",
+    "prev": "Ordinateur précédent",
+    "next": "Ordinateur suivant"
+  },
+  "fin": {
+    "device": "Votre premier appareil est relié"
+  }
+}

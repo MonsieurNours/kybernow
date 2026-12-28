@@ -217,6 +217,24 @@ mod tests {
         assert!(bad.is_empty(), "espace ordinaire avant la ponctuation : {bad:?}");
     }
 
+    /// Les textes des écrans de la 0.90 (`i18n/ecrans`, rangés par
+    /// brand/v3/tools/textes.mjs) : pas encore lus par les apps, donc lus ici
+    /// seulement. Une app les ouvre avec [`Catalog::new`] quand elle reçoit
+    /// son nouvel écran.
+    #[test]
+    fn catalogues_des_ecrans_complets() {
+        macro_rules! ecrans {
+            ($($nom:literal),*) => { [$(($nom, Catalog::new(include_str!(concat!("i18n/ecrans/", $nom, ".fr.json")), include_str!(concat!("i18n/ecrans/", $nom, ".en.json"))))),*] };
+        }
+        for (nom, c) in ecrans!["admin", "games", "guide", "installer", "link", "linkos", "relay", "session", "settings", "system"] {
+            assert_eq!(c.mismatched_keys(), Vec::<String>::new(), "{nom}");
+        }
+        let session = Catalog::new(include_str!("i18n/ecrans/session.fr.json"), include_str!("i18n/ecrans/session.en.json"));
+        assert_eq!(session.tr(Lang::Fr, "group.share", &[]), "Partager");
+        assert_eq!(session.tr(Lang::En, "group.share", &[]), "Share");
+        assert_eq!(session.tr(Lang::Fr, "common.disconnect", &[]), "Se déconnecter");
+    }
+
     #[test]
     fn notes_par_langue() {
         let body = "## 0.3.0\n- Nouveau.\n\n<!-- en -->\n## 0.3.0\n- New.\n";

@@ -1344,6 +1344,71 @@ Le texte d'un refus de l'ordinateur se choisit d'après la raison que donne son 
 
 **Le micro** a sa section (« Micro ») : son entrée « Micro » vient juste avant « Caméra » (barre, menu de l'icône, tuile des menus en tuiles), avec son signe à lui (voir le voyant ci-dessus), son raccourci (V) et ses refus.
 
+## Version 0.90 (Cristal)
+
+La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, validées le 28/12/2026. Chaque app reçoit le sien quand elle passe à la 0.90 ; jusque-là, elle suit les sections ci-dessus. Pour une app passée à la 0.90, cette section l'emporte là où elle dit autre chose ; tout ce qu'elle ne nomme pas vaut encore : comportements, refus, raccourcis, limites, ce que voient un invité et un emprunteur.
+
+### Ce qui ne change pas
+
+- Les principes, le vocabulaire et le ton. Un bouton tient sur une ligne ; « Se connecter » est réservé à un ordinateur.
+- Rien sur l'image quand elle arrive. L'avis des raccourcis reste régi par « Avis à chaque session ».
+- Mêmes écrans, mêmes mots et même ordre dans toutes les apps ; seule la forme suit l'appareil.
+
+### Matière
+
+| Élément | Règle |
+|---|---|
+| Jetons | `brand/v3` : couleurs claires et sombres, teintes, polices, rayons, coin coupé, durées. Une app n'écrit aucune de ces valeurs en dur ([brand/v3/README.md](../brand/v3/README.md)) |
+| Thème | Clair ou sombre, comme le système ou comme choisi. Télé et session : toujours sombre |
+| Teinte | Spectre ou Glacier, choisie pour chaque ordinateur. Elle colore le cristal, le bouton principal, le focus et le trait. Rubis est réservé aux consoles, jamais proposé pour un ordinateur |
+| Bloc | L'ordinateur choisi : plâtre et cristal, avec sa dernière image. Éteint, il perd sa couleur et son trait. L'état est toujours écrit à côté ([plongee.md](plongee.md)) |
+| Console | Une stèle au lieu d'un bloc : même matière, debout, en Rubis ([plongee.md](plongee.md), « La stèle des consoles ») |
+| Démarrage | Le bloc éteint, puis l'accueil en 640 ms ; rien sur ordinateur avant la première image ([mouvement.md](mouvement.md), « Démarrage ») |
+| Légende des boutons | Télé, Link OS et console portable : les signes de la manette tenue, dessinés, sans marque |
+| Bouton principal | Un seul par écran, aplat de la teinte, coin bas droit coupé à 45° |
+| Voyant | Petit carré : plein, en ligne ; à moitié plein, en attente ; vide, éteint. Toujours avec un mot |
+| Pictos | Grille de 24, trait de 1,6, bouts droits ; ils remplacent Phosphor |
+| Lumière | Le trait n'apparaît que là où il se passe quelque chose. Pas de halo sur les commandes au repos, au survol ni au focus |
+| Mouvement | Six gestes, partout les mêmes ([mouvement.md](mouvement.md)). Une valeur qui change ne rejoue pas l'entrée de son panneau |
+
+### Noms et logos
+
+- **Station** : la moitié du haut en cristal. **Link** : celle du bas. **Share** : les deux. **Admin** : aucune, le trait seul. **KyberNow seul** : les deux.
+- Le nom du produit est sur l'étiquette au coin coupé, sous « Now ». Elle ne descend pas sous 9 points.
+- Icône d'app : le symbole sur une tuile d'encre ; sous 32 pixels, deux aplats à la place des facettes.
+
+### Ce qui remplace les sections ci-dessus
+
+| Section | Dans la 0.90 |
+|---|---|
+| Accueil | Le bloc et l'ordinateur choisi ; dessous, ses jeux et ses apps ; les autres ordinateurs par le bloc en petit. Recherche ⌘K ou Ctrl+K sur ordinateur, hors session |
+| Barre de session | **Ordinateur · État ╱ Image · Son · Commandes · Partager · micro · caméra · plein écran · Se déconnecter.** Chaque groupe porte son nom et son état. Le menu « Plus » disparaît : la barre se resserre |
+| Bouton flottant | Une pastille qui se glisse et se range au bord le plus proche ; son menu s'ouvre du côté libre. Le choix « Barre en haut » ou « Bouton flottant » est illustré |
+| Menu de session de l'Apple TV, menus en tuiles | La même barre, en bas de l'image, sur toutes les télés ; L1 + R1 + Start + Select l'ouvre et ramène au jeu depuis n'importe quel niveau, Retour remonte d'un niveau |
+| Téléphone et tablette | Une poignée au bord droit, un tiroir ; une feuille par le bas, téléphone debout |
+| Réglages de l'ordinateur | Rangés par lieu : « Ce Mac » (cet appareil), « {nom} » (l'ordinateur, réservé à un appareil de confiance). « Image » est la première rubrique |
+| Icône près de l'horloge | Une couleur, sept états lisibles sans elle ; un panneau au clic sur Windows et Mac, le menu du système au clic droit et sous Linux |
+
+Le détail est dans `docs/refonte-0.90` : [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (démarrage, Link OS, console portable) et [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Le lot d'une app recopie ici, dans la section concernée, ce qui devient la règle, et retire l'ancienne quand plus aucune app ne la suit.
+
+### États de l'icône près de l'horloge
+
+| État | Signe, dans la moitié libre | English |
+|---|---|---|
+| Au repos | l'autre moitié en contour | Idle |
+| En session | une bande épaisse le long de la coupe | In session |
+| Prêté | une personne | Lent |
+| Enregistrement | un rond plein | Recording |
+| Mise à jour prête | une flèche vers le bas | Update ready |
+| Attention requise | un point d'exclamation | Attention needed |
+| Station arrêtée ; Link sans ordinateur en ligne | un contour seul | Station stopped; no computer online |
+
+Si plusieurs états se cumulent, un seul est montré, dans cet ordre : attention, enregistrement, prêté, session, mise à jour, repos. Au démarrage et à l'arrêt : le contour seul, et l'infobulle le dit.
+
+### Textes de la 0.90
+
+Les textes des nouveaux écrans sont dans `apps/core/src/i18n/ecrans`, en français et en anglais ([i18n.md](i18n.md), « Textes de la 0.90 »). Une app les lit là ou les recopie à l'identique dans son catalogue.
+
 ## Où sont les textes
 
 Chaque app garde ses catalogues ([i18n.md](i18n.md), « Fichiers ») ; les textes ci-dessus y sont recopiés à l'identique. Un texte propre à une plateforme suit les mêmes règles.

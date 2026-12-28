@@ -1,0 +1,16 @@
+/* Produit par brand/v3/tools/generer.mjs depuis brand/v3/source : ne pas retoucher à la main. Les fichiers : brand/v3/fonts/web. */
+@font-face {
+  font-family: 'Archivo';
+  src: url('Archivo-wdth-wght.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Martian Mono';
+  src: url('MartianMono-wdth-wght.woff2') format('woff2');
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  font-display: swap;
+}

@@ -1344,6 +1344,71 @@ The text for a refusal from the computer is picked from the reason its camera he
 
 **The microphone** has its own section (“Microphone”): its « Micro » entry comes just before « Caméra » (bar, icon menu, tile in tile menus), with its own sign (see the indicator above), its shortcut (V) and its refusals.
 
+## Version 0.90 (Crystal)
+
+Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, approved on 28/12/2026. Each app gets it when it moves to 0.90; until then, it follows the sections above. For an app that has moved to 0.90, this section wins wherever it says otherwise; everything it does not name still holds: behaviours, refusals, shortcuts, limits, what a guest and a borrower see.
+
+### What does not change
+
+- The principles, the vocabulary and the tone. A button fits on one line; “Connect” is reserved for a computer.
+- Nothing over the picture when it arrives. The shortcuts notice is still governed by “Notice in each session”.
+- Same screens, same words and same order in every app; only the shape follows the device.
+
+### Material
+
+| Element | Rule |
+|---|---|
+| Tokens | `brand/v3`: light and dark colours, tints, fonts, radii, cut corner, durations. An app hard-codes none of these values ([brand/v3/README.en.md](../brand/v3/README.en.md)) |
+| Theme | Light or dark, as the system or as chosen. TV and session: always dark |
+| Tint | Spectre or Glacier, chosen for each computer. It colours the crystal, the primary button, the focus and the beam. Ruby is for consoles only, never offered for a computer |
+| Block | The chosen computer: plaster and crystal, with its last picture. When off, it loses its colour and its beam. The state is always written next to it ([plongee.en.md](plongee.en.md)) |
+| Console | A stele instead of a block: same material, standing, in Ruby ([plongee.en.md](plongee.en.md), “The stele of consoles”) |
+| Startup | The block switched off, then the home screen within 640 ms; nothing on computers before the first picture ([mouvement.en.md](mouvement.en.md), “Startup”) |
+| Button legend | TV, Link OS and handheld: the signs of the controller being held, drawn, without any brand |
+| Primary button | Only one per screen, filled with the tint, bottom right corner cut at 45° |
+| Status light | A small square: full, online; half full, waiting; empty, off. Always with a word |
+| Icons | Grid of 24, stroke of 1.6, square ends; they replace Phosphor |
+| Light | The beam only appears where something is happening. No halo on controls at rest, hovered or focused |
+| Motion | Six gestures, the same everywhere ([mouvement.en.md](mouvement.en.md)). A value that changes does not replay its panel's entrance |
+
+### Names and logos
+
+- **Station**: the top half in crystal. **Link**: the bottom half. **Share**: both. **Admin**: neither, just the beam. **KyberNow alone**: both.
+- The product name sits on the cut-corner label, under “Now”. It never goes below 9 points.
+- App icon: the symbol on an ink tile; below 32 pixels, two flat colours instead of the facets.
+
+### What replaces the sections above
+
+| Section | In 0.90 |
+|---|---|
+| Home | The block and the chosen computer; below, its games and apps; the other computers as small blocks. Search with ⌘K or Ctrl+K on computers, outside a session |
+| Session bar | **Computer · Status ╱ Picture · Sound · Controls · Share · microphone · camera · full screen · Disconnect.** Each group shows its name and its state. The “More” menu goes away: the bar tightens |
+| Floating button | A button you drag, which settles on the nearest edge; its menu opens on the free side. The choice between “Bar at the top” and “Floating button” is illustrated |
+| Apple TV session menu, tile menus | The same bar, at the bottom of the picture, on every TV; L1 + R1 + Start + Select opens it and goes back to the game from any level, Back goes up one level |
+| Phone and tablet | A handle on the right edge, a drawer; a sheet from the bottom on an upright phone |
+| Computer settings | Arranged by place: “This Mac” (this device), “{name}” (the computer, for a trusted device only). “Picture” is the first section |
+| Icon near the clock | One colour, seven states readable without it; a panel on click on Windows and Mac, the system menu on right click and on Linux |
+
+The details are in `docs/refonte-0.90` (in French): [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (startup, Link OS, handheld) and [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Each app's batch copies here, in the relevant section, what becomes the rule, and removes the old one once no app follows it.
+
+### States of the icon near the clock
+
+| State | Sign, in the free half | Français |
+|---|---|---|
+| Idle | the other half as an outline | Au repos |
+| In session | a thick band along the cut | En session |
+| Lent | a person | Prêté |
+| Recording | a filled circle | Enregistrement |
+| Update ready | an arrow pointing down | Mise à jour prête |
+| Attention needed | an exclamation mark | Attention requise |
+| Station stopped; Link with no computer online | an outline alone | Station arrêtée ; aucun ordinateur en ligne |
+
+If several states add up, only one is shown, in this order: attention, recording, lent, session, update, idle. While starting and stopping: the outline alone, and the tooltip says so.
+
+### Texts of 0.90
+
+The texts of the new screens are in `apps/core/src/i18n/ecrans`, in French and English ([i18n.en.md](i18n.en.md), “Texts of 0.90”). An app reads them there or copies them verbatim into its catalogue.
+
 ## Where the texts live
 
 Each app keeps its catalogues ([i18n.en.md](i18n.en.md), “Files”); the texts above are copied into them verbatim. A platform-specific text follows the same rules.

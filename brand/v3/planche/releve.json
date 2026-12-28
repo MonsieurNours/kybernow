@@ -1,0 +1,236 @@
+{
+ "couleurs": {
+  "cases": 120,
+  "max": 0,
+  "horsSeuil": 0,
+  "moyen": 0,
+  "pires": [
+   [
+    "background spectre dark",
+    0,
+    0,
+    0
+   ],
+   [
+    "band spectre dark",
+    0,
+    0,
+    0
+   ],
+   [
+    "surface spectre dark",
+    0,
+    0,
+    0
+   ]
+  ]
+ },
+ "symboles": {
+  "cases": 16,
+  "max": 19,
+  "horsSeuil": 1.299,
+  "moyen": 0.078,
+  "pires": [
+   [
+    "share spectre dark",
+    19,
+    1.299,
+    0.194
+   ],
+   [
+    "share glacier light",
+    17,
+    1.122,
+    0.159
+   ],
+   [
+    "share glacier dark",
+    16,
+    1.068,
+    0.154
+   ]
+  ]
+ },
+ "logos": {
+  "cases": 32,
+  "max": 239,
+  "horsSeuil": 4.451,
+  "moyen": 2.088,
+  "pires": [
+   [
+    "share spectre dark 40",
+    206,
+    4.451,
+    2.822
+   ],
+   [
+    "share glacier dark 40",
+    206,
+    4.426,
+    2.728
+   ],
+   [
+    "share glacier light 40",
+    207,
+    4.301,
+    2.711
+   ]
+  ]
+ },
+ "icones": {
+  "cases": 12,
+  "max": 166,
+  "horsSeuil": 2.617,
+  "moyen": 0.448,
+  "pires": [
+   [
+    "link 128",
+    152,
+    2.617,
+    1.697
+   ],
+   [
+    "station 128",
+    152,
+    2.304,
+    1.654
+   ],
+   [
+    "link 64",
+    87,
+    0.868,
+    0.402
+   ]
+  ]
+ },
+ "systeme": {
+  "cases": 70,
+  "max": 12,
+  "horsSeuil": 1.313,
+  "moyen": 0.024,
+  "pires": [
+   [
+    "station stopped 32",
+    12,
+    1.313,
+    0.158
+   ],
+   [
+    "link stopped 24",
+    12,
+    1,
+    0.154
+   ],
+   [
+    "station stopped 20",
+    11,
+    0.563,
+    0.087
+   ]
+  ]
+ },
+ "pictos": {
+  "cases": 97,
+  "max": 0,
+  "horsSeuil": 0,
+  "moyen": 0,
+  "pires": [
+   [
+    "displays",
+    0,
+    0,
+    0
+   ],
+   [
+    "ecran",
+    0,
+    0,
+    0
+   ],
+   [
+    "sound",
+    0,
+    0,
+    0
+   ]
+  ]
+ },
+ "stele": {
+  "cases": 4,
+  "max": 61,
+  "horsSeuil": 4.87,
+  "moyen": 1.502,
+  "pires": [
+   [
+    "allumée light",
+    46,
+    4.87,
+    1.933
+   ],
+   [
+    "allumée dark",
+    61,
+    2.893,
+    1.968
+   ],
+   [
+    "éteinte light",
+    38,
+    0.076,
+    0.978
+   ]
+  ]
+ },
+ "demarrage": {
+  "cases": 4,
+  "max": 23,
+  "horsSeuil": 0.052,
+  "moyen": 0.143,
+  "pires": [
+   [
+    "ipad light",
+    16,
+    0.052,
+    0.182
+   ],
+   [
+    "iphone light",
+    23,
+    0.043,
+    0.097
+   ],
+   [
+    "ipad dark",
+    11,
+    0.008,
+    0.192
+   ]
+  ]
+ },
+ "mouvement": {
+  "cases": 12,
+  "max": 0,
+  "horsSeuil": 0,
+  "moyen": 0,
+  "pires": [
+   [
+    "ouvre haut 0.1",
+    0,
+    0,
+    0
+   ],
+   [
+    "ouvre haut 0.25",
+    0,
+    0,
+    0
+   ],
+   [
+    "ouvre haut 0.5",
+    0,
+    0,
+    0
+   ]
+  ]
+ }
+}
