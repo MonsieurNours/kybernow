@@ -68,6 +68,7 @@
 		51CA873CE4808893D6712C72 /* petite-allumee-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1729BDE7011A2E2D8746FC7C /* petite-allumee-nuit.webp */; };
 		52167EFA5C551E4889C291E8 /* SessionRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69057641F945745F4138943F /* SessionRules.swift */; };
 		52E3FB837C4B5EFDA6B7B7B5 /* link.en.json in Resources */ = {isa = PBXBuildFile; fileRef = 4395A76CC296FCD57934C900 /* link.en.json */; };
+		52EE9AA7AF37743769EB7E41 /* Moment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF9253652536F1B7A3D9CF8 /* Moment.swift */; };
 		5518069B204C619DC5508112 /* AppSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD6D0A4E78C5A89FB64E492 /* AppSettingsView.swift */; };
 		560B7580CF30C903EA8529A4 /* TitleRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AB840EE5A0BDB6A64AD5E71 /* TitleRow.swift */; };
 		56796B860E02A0A342712105 /* AppSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0FEA76F9220965962F06304 /* AppSpace.swift */; };
@@ -254,6 +255,7 @@
 		29C9F10405DDD78B5EE78434 /* SessionNotices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionNotices.swift; sourceTree = "<group>"; };
 		2BE1F6777B706BBB524F5FCE /* KNControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNControls.swift; sourceTree = "<group>"; };
 		2C1E6B8D909CA47F939CE230 /* lumiere.webp */ = {isa = PBXFileReference; path = lumiere.webp; sourceTree = "<group>"; };
+		2DF9253652536F1B7A3D9CF8 /* Moment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Moment.swift; sourceTree = "<group>"; };
 		2E22813D3DA93FC1BA25170A /* d-spectre-jour.webp */ = {isa = PBXFileReference; path = "d-spectre-jour.webp"; sourceTree = "<group>"; };
 		2E6ACE0A3AFFD6A6DD55DDCC /* KyberNowApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KyberNowApp.swift; sourceTree = "<group>"; };
 		2F220896BC68A208849B5F68 /* g-jour.webp */ = {isa = PBXFileReference; path = "g-jour.webp"; sourceTree = "<group>"; };
@@ -542,6 +544,7 @@
 				A9C3C8E33B10A3AF4E22E16F /* Localizable.xcstrings */,
 				D483541A3EAA9029B05A3FBD /* MenuBar.swift */,
 				8C0DDB25384557B8B551045E /* Model.swift */,
+				2DF9253652536F1B7A3D9CF8 /* Moment.swift */,
 				376C853A2208FC82714BAC81 /* Notifications.swift */,
 				E407651AF402DB27D895B5B2 /* Passage.swift */,
 				0B24F6100CB4E6124445AC55 /* PlayStation.swift */,
@@ -943,6 +946,7 @@
 				6571954B787635B3287AE649 /* LinkUI.swift in Sources */,
 				50406270A670BB5C2BA37545 /* MenuBar.swift in Sources */,
 				73369CA48A1A5A22C82DFFCD /* Model.swift in Sources */,
+				52EE9AA7AF37743769EB7E41 /* Moment.swift in Sources */,
 				7722544BA349FA3A8CC26F5E /* Notifications.swift in Sources */,
 				09EDBBBAF52A03E69634CFFF /* Passage.swift in Sources */,
 				E0FB2A1B7501B881B3BF7FA2 /* PlayStation.swift in Sources */,

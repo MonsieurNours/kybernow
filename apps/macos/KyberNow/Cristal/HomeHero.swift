@@ -2,7 +2,7 @@
 // peut faire. Une seule description pour les siens, ceux que des amis prêtent
 // et les consoles PlayStation ; la vue (HomeView.swift) ne connaît qu'elle.
 
-import AppKit
+import Foundation
 import KyberKit
 
 struct HomeAction: Identifiable {
@@ -50,7 +50,7 @@ struct HomeHero {
     let id: UUID
     let name: String
     var system: String?
-    let state: String
+    fileprivate(set) var state: String
     let dot: KNDot.State
     var detail: Detail = .none
     var fixProblem: (() -> Void)?
@@ -58,7 +58,16 @@ struct HomeHero {
     /// Profil réglable ici ; nil : pas de profils (réveil, ami, console).
     var profile: ProfileChoice?
     var banner: HomeBanner?
+    /// Une console associée avec plusieurs comptes : celui de la partie.
+    var players: [Player] = []
     let scene: BlockScene
+
+    struct Player: Identifiable {
+        let id: UUID
+        let name: String
+        let chosen: Bool
+        let choose: () -> Void
+    }
 
     struct ProfileChoice {
         /// nil : « Personnalisé ».
@@ -70,6 +79,13 @@ struct HomeHero {
         }
     }
 }
+
+#if DEBUG
+extension HomeHero {
+    /// Vitrine : un autre état écrit.
+    func saying(_ s: String) -> HomeHero { var h = self; h.state = s; return h }
+}
+#endif
 
 @MainActor
 extension HomeHero {

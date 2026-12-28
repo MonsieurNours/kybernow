@@ -403,7 +403,7 @@ public enum Wake {
             DispatchQueue.global(qos: .userInitiated).async {
                 let text = withExtendedLifetime(by) { by.withRaw { Core.take(kn_wake_from(json, name, $0)) } }
                 let reply = text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
-                continuation.resume(returning: Outcome(sent: reply?["sent"] as? Bool ?? false, text: reply?["text"] as? String ?? "", silent: reply?["silent"] as? String ?? ""))
+                continuation.resume(returning: Outcome(sent: reply?["sent"] as? Bool ?? false, by: reply?["by"] as? String, text: reply?["text"] as? String ?? "", silent: reply?["silent"] as? String ?? ""))
             }
         }
     }

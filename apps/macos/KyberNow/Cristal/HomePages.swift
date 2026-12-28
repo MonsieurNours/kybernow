@@ -335,6 +335,7 @@ extension AppModel {
     }
 }
 
+#if os(macOS)
 extension AppModel {
     /// « Réessayer », après un échec : une nouvelle session dès que la fenêtre de l'ancienne s'est fermée.
     func reconnect(_ host: Host, attempt: Int = 0) {
@@ -355,3 +356,4 @@ extension AppModel {
         }
     }
 }
+#endif

@@ -10,10 +10,13 @@
 // montre ses vraies vues. Ni réseau, ni trousseau, ni préférences : rien n'est
 // lu ni gardé.
 
+#if os(macOS)
 import AppKit
+#endif
 import KyberKit
 import SwiftUI
 
+#if os(macOS)
 @MainActor
 enum Vitrine {
     struct Shot: Decodable {
@@ -246,6 +249,7 @@ private struct VitrineStage: View {
         }
     }
 }
+#endif
 
 /// Les données communes à toutes les apps (`vitrine/donnees.json`), posées dans le modèle.
 @MainActor

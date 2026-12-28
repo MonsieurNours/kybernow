@@ -1,0 +1,198 @@
+#if DEBUG
+// La vitrine de l'iPhone et de l'iPad (tests/maquettes/vitrine/CONTRAT.md) :
+// KYBERNOW_VITRINE. L'app affiche un écran des maquettes avec leurs données, ne
+// bouge plus, et le banc photographie le simulateur. Absente des versions
+// livrées : tout le fichier est sous DEBUG.
+//
+//   KYBERNOW_VITRINE=phone.accueil …              un écran
+//   KYBERNOW_VITRINE_SUITE=/tmp/suite.json …      plusieurs, l'un après l'autre
+//
+// La suite évite de relancer l'app à chaque écran : le banc y écrit l'écran
+// voulu et le fichier à créer quand il est prêt, l'app le lit et s'y met.
+//
+// L'app remplit son vrai modèle, puis montre ses vraies vues. Ni réseau, ni
+// trousseau, ni préférences : rien n'est lu ni gardé.
+
+import KyberKit
+import SwiftUI
+
+@MainActor
+enum TouchVitrine {
+    struct Shot: Decodable, Equatable {
+        let ecran: String
+        var theme = "sombre"
+        var instant: Double?
+        var pret: String?
+    }
+
+    nonisolated private static let env = ProcessInfo.processInfo.environment
+    /// La vitrine est demandée : l'app part sur son modèle de démonstration, vide.
+    nonisolated static let on = env["KYBERNOW_VITRINE"] != nil || env["KYBERNOW_VITRINE_SUITE"] != nil
+    private static var data: VitrineData!
+
+    static func run(_ app: AppModel) {
+        guard let d = VitrineData(env["KYBERNOW_VITRINE_DONNEES"], images: env["KYBERNOW_VITRINE_IMAGES"], lang: LanguageChoice.effective) else {
+            fputs("vitrine : données illisibles (KYBERNOW_VITRINE_DONNEES)\n", stderr)
+            exit(2)
+        }
+        data = d
+        Available.everything = true
+        app.launched = true
+        // Rien ne glisse ni ne s'efface pendant une photographie.
+        UIView.setAnimationsEnabled(false)
+        Task {
+            if let id = env["KYBERNOW_VITRINE"] {
+                let shot = Shot(ecran: id, theme: env["KYBERNOW_VITRINE_THEME"] ?? "sombre", instant: env["KYBERNOW_VITRINE_INSTANT"].flatMap(Double.init), pret: env["KYBERNOW_VITRINE_PRET"])
+                if await !show(shot, app) { exit(3) }
+                return
+            }
+            guard let path = env["KYBERNOW_VITRINE_SUITE"] else { return }
+            var done: Shot?
+            while true {
+                if let raw = try? Data(contentsOf: URL(fileURLWithPath: path)), let shot = try? JSONDecoder().decode(Shot.self, from: raw), shot != done {
+                    done = shot
+                    if await !show(shot, app), let p = shot.pret { FileManager.default.createFile(atPath: p + ".inconnu", contents: nil) }
+                }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+        }
+    }
+
+    private static func show(_ s: Shot, _ app: AppModel) async -> Bool {
+        app.appearance = s.theme == "clair" ? .light : .dark
+        app.vitrine = nil
+        app.vitrineBanner = nil
+        app.vitrineState = nil
+        app.menu = nil
+        app.panel = nil
+        app.toast = nil
+        app.homePage = .home
+        app.stage.demo(home: true)
+        app.stage.driver.block.pose(beam: 0, opening: 0)
+        data.fill(app)
+        guard let wait = pose(s.ecran, app: app, data: data) else { return false }
+        app.vitrineInstant = s.instant ?? 100_000
+        await turn(s.ecran)
+        try? await Task.sleep(for: .milliseconds(Double(env["KYBERNOW_VITRINE_ATTENTE"] ?? "") ?? Double(wait)))
+        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: nil) }
+        return true
+    }
+
+    /// L'écran se couche ou se lève comme dans la maquette.
+    private static func turn(_ id: String) async {
+        let lying = [".couche.", ".tab.", "tablette."].contains { id.contains($0) } || id.hasPrefix("session.telephone.")
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        AppDelegate.orientationLock = lying ? .landscapeRight : .portrait
+        guard scene.interfaceOrientation.isLandscape != lying else { return }
+        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: AppDelegate.orientationLock)) { fputs("vitrine : orientation refusée, \($0)\n", stderr) }
+        try? await Task.sleep(for: .milliseconds(900))
+    }
+
+    // MARK: Un écran
+
+    /// Met le modèle dans l'état de l'écran, et rend le temps de le poser ; nil : pas encore dans la vitrine.
+    private static func pose(_ full: String, app: AppModel, data d: VitrineData) -> Int? {
+        var id = full
+        func pick(_ key: String) { app.selected = d.id(key) }
+        func away(_ key: String) { app.store.setDemoStatus(HostStatus(online: true, info: nil, away: true), for: d.id(key)) }
+        pick("main")
+        // Les ordinateurs du téléphone sont, dans la maquette, hors de chez soi.
+        if id.hasPrefix("phone.") { ["main", "studio", "montage"].forEach(away) }
+        // Sans la rangée des titres : ce que l'app montre aujourd'hui.
+        if id.hasPrefix("phone.sans.") {
+            id = "phone." + id.dropFirst("phone.sans.".count)
+            app.titles.forget()
+        }
+        for form in ["tel", "couche", "tabp", "tab"] where id.hasPrefix("bienvenue.\(form).") || id.hasPrefix("ajouter.\(form).") {
+            id = id.replacingOccurrences(of: ".\(form).", with: ".")
+        }
+        /// Une session arrêtée à une étape, ou à un échec.
+        func session(_ page: StagePage, titles: Bool = false, beam: Double = 0) -> Int {
+            app.vitrine = AppModel.VitrinePage(page: page, titles: titles)
+            app.stage.demo(home: false)
+            if beam > 0 { app.stage.driver.block.pose(beam: beam, opening: 0) }
+            return 500
+        }
+        let name = d.name("main"), home = SessionProblem.backHome(true) {}
+        switch id {
+        case "phone.accueil", "bienvenue.h": break
+        case "phone.accueil.bureau": d.profile(.bureau, app)
+        case "phone.accueil.mac": pick("studio")
+        case "phone.vide": app.titles.set(.titles([]), for: d.id("main"))
+        case "phone.lecture": app.titles.set(.reading, for: d.id("main"))
+        case "phone.travail": pick("montage")
+        case "phone.eteint": pick("attic")
+        case "phone.eteint.demande":
+            pick("attic")
+            app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
+        case "phone.muet.rien":
+            pick("attic")
+            app.store.setDemoWake(d.id("attic"), waking: false, unanswered: true, by: d.name("studio"))
+        case "phone.eteint.reussi":
+            pick("attic")
+            away("attic")
+            app.toast(Ecran.link("titles.wake.done", ["n": d.name("attic")]))
+        case "phone.favori":
+            if let t = app.titles.ordered(d.id("main")).first(where: { $0.id == "col" }) {
+                app.titles.toggleFavorite(t, of: d.id("main"))
+                app.toast(Ecran.link("titles.mis", ["t": t.name]), icon: .etoile)
+            }
+        case "phone.compte": app.panel = .account
+        case "phone.tout": app.panel = .titles(d.id("main"))
+        case "phone.connexion": return session(.steps(steps(name, .connecting)), titles: !full.contains(".sans."), beam: 1 / 3)
+        case "phone.connexion.titre":
+            var s = steps("Col de Minuit", .connecting)
+            s.detail = Ecran.link("titles.sur", ["n": name])
+            return session(.steps(s), titles: true, beam: 1 / 3)
+        case "bienvenue.v0":
+            app.store.setDemo([])
+            app.accounts.setDemo(name: "", email: "")
+        case "bienvenue.m1": app.vitrineBanner = banner(.update, "kybernowStationIsAvailable", ["v": "0.91"], "aboutAMinute", go: "home.update.action")
+        case "bienvenue.m2":
+            app.vitrineBanner = banner(.working, "updatingTheStation", [:], "willBeBackInAbout", ["n": name])
+            app.vitrineState = Ecran.link("start.update.updatingTheStation")
+        case "bienvenue.m4": app.vitrineBanner = banner(.failed, "theUpdateDidntGoThrough", [:], nil, go: "home.retry")
+        case "bienvenue.m5": app.vitrineBanner = banner(.update, "kybernowStationIsAvailable", ["v": "0.91"], "itInstallsOnTheComputer")
+        case "bienvenue.m6":
+            app.vitrineBanner = banner(.update, "kybernowStationIsAvailable", ["v": "0.91"], "itCantBeInstalledWhile")
+            app.vitrineState = Ecran.link("home.states.away")
+        case "ajouter.x1": return session(.problem(.silent(name, again: {}, home: home)))
+        case "ajouter.x2": return session(.problem(.asleep(name, wake: {}, home: home)))
+        case "ajouter.x3": return session(.problem(.noPicture(name, again: {}, home: home)))
+        case "ajouter.x5": return session(.problem(.remoteOff(name, home: home)))
+        case "ajouter.f4": return session(.problem(.stopped(name, reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": name]), again: {}, home: home)))
+        case "ajouter.p1": app.homePage = .password(d.id("main"))
+        case "ajouter.p2": app.homePage = .reinstalled(d.id("main"))
+        default: return nil
+        }
+        return 500
+    }
+
+    private static func banner(_ icon: HomeBanner.Icon, _ title: String, _ v: [String: String], _ text: String?, _ w: [String: String] = [:], go: String? = nil) -> HomeBanner {
+        HomeBanner(icon: icon, title: Ecran.link("start.update.\(title)", v), text: text.map { Ecran.link("start.update.\($0)", w) },
+                   primary: go.map { .init(id: "go", title: Ecran.link($0)) {} },
+                   secondary: icon == .working ? nil : .init(id: "later", title: Ecran.link("home.update.later")) {})
+    }
+
+    /// Un instant de la connexion : l'étape installée, la lumière au repos dans sa boucle.
+    private static func steps(_ name: String, _ stage: CrystalSteps.Stage) -> ConnectionSteps {
+        let s = CrystalSteps(.computer), start = 1_600_000.0
+        s.at(stage)
+        for i in 0 ..< 20 { _ = s.moment(at: start + Double(i) * 100) }
+        let last = start + 3 * 1600 + 1450
+        for t in stride(from: start + 4000, to: last, by: 100) { _ = s.moment(at: t) }
+        return ConnectionSteps(title: name, source: .still(s.moment(at: last)), cancel: {})
+    }
+}
+
+extension AppModel {
+    /// La page de connexion ou d'échec d'un écran, sans session derrière.
+    struct VitrinePage {
+        let page: StagePage
+        var titles = false
+    }
+
+    func toast(_ text: String, icon: KN.Icon = .ok) { show(text, warning: false, icon: icon) }
+}
+#endif

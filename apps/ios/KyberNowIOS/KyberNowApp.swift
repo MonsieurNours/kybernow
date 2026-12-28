@@ -37,7 +37,7 @@ struct KyberNowApp: App {
                 .environmentObject(app.cloud)
                 .environmentObject(app.discovery)
                 .environmentObject(GamepadBridge.shared)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(app.appearance.scheme)
                 #if DEBUG && targetEnvironment(simulator)
                 .modifier(DemoWidth())
                 #endif
@@ -110,47 +110,16 @@ struct RootView: View {
     @EnvironmentObject private var app: AppModel
 
     var body: some View {
-        ZStack {
-            Theme.background.ignoresSafeArea()
-            HomeView()
-                .opacity(app.launched ? 1 : 0)
-            if !app.launched {
-                LaunchView { withAnimation(Theme.join) { app.launched = true } }
-                    .transition(.opacity)
-            }
-            if let session = app.session {
-                SessionView(session: session)
-                    .transition(.opacity)
-                    .zIndex(2)
-            }
-            if let session = app.consoleSession {
-                PlayStationSessionView(session: session)
-                    .transition(.opacity)
-                    .zIndex(2)
-            }
-            if let toast = app.toast {
-                VStack {
-                    Spacer()
-                    Text(toast)
-                        .font(Theme.sans(14, .medium))
-                        .foregroundStyle(Theme.text)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 12)
-                        .glass(16)
-                        .padding(.bottom, 24)
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .zIndex(3)
-            }
-        }
+        RootStage(app: app)
         .hdrCalibrationCover(isPresented: $app.calibrating)
         // Le panneau du test du profil Auto, ouvert depuis l'accueil.
         .modifier(AutoTestPresenter(model: app.autoTest, origin: .home))
         // Accueil au premier lancement, « Hors de chez vous ? » (WelcomeViews.swift).
         .modifier(WelcomePresenter(app: app, welcome: app.welcome))
         .sheet(item: $app.sheet) { sheet in
-            switch sheet {
+            Group { switch sheet {
             case let .addHost(candidate): AddHostView(link: candidate)
+            case .scan: AddHostView(link: nil, scan: true)
             case let .join(link): JoinView(link: link)
             case let .settings(id): SettingsView(hostID: id)
             case .appSettings: AppSettingsView()
@@ -159,7 +128,31 @@ struct RootView: View {
                 if let computer = app.borrowed.computer(id) { BorrowPasswordView(computer: computer) }
             case let .consoleSettings(id):
                 if let console = app.playstation.console(id) { ConsoleSettingsView(console: console, store: app.playstation) }
+            } }
+            // Ces écrans attendent leur refonte : ils sont dessinés pour le fond sombre.
+            .preferredColorScheme(.dark)
+        }
+        .confirmationDialog(app.removing?.question ?? "", isPresented: Binding(get: { app.removing != nil }, set: { if !$0 { app.removing = nil } }), titleVisibility: .visible) {
+            Button(StationText.removeConfirm, role: .destructive) { if let r = app.removing { app.remove(r) } }
+            Button(StationText.cancel, role: .cancel) {}
+        }
+        .confirmationDialog(AccountText.signOutQuestion(app.signingOut?.displayName ?? ""), isPresented: Binding(get: { app.signingOut != nil }, set: { if !$0 { app.signingOut = nil } }), titleVisibility: .visible) {
+            Button(AccountText.signOut, role: .destructive) { if let a = app.signingOut { app.accounts.signOut(a) } }
+            Button(StationText.cancel, role: .cancel) {}
+        }
+        // En données mobiles, « Sessions en données mobiles » coupé : on
+        // demande avant d'ouvrir la session (AppModel.connect).
+        .alert(Text("Se connecter en données mobiles ?"),
+               isPresented: Binding(get: { app.mobileDataAsk != nil }, set: { if !$0 { app.mobileDataAsk = nil } }),
+               presenting: app.mobileDataAsk) { id in
+            Button("Se connecter") { app.connect(id, mobileDataOK: true) }
+            Button("Toujours autoriser") {
+                app.prefs.allowCellular = true
+                app.connect(id)
             }
+            Button("Annuler", role: .cancel) {}
+        } message: { _ in
+            Text("Une session peut consommer plusieurs gigaoctets par heure sur votre forfait.")
         }
         // Consoles PlayStation : l'association (compte PSN, puis le code de la console).
         .sheet(item: Binding(get: { app.playstation.pairing }, set: { app.playstation.pairing = $0 })) { target in
@@ -169,7 +162,8 @@ struct RootView: View {
         // (LinkUI.swift), sur l'accueil seulement.
         .modifier(StationNoticePresenter(store: app.store, free: app.launched && app.sheet == nil && !app.inSession))
         .onChange(of: app.inSession, initial: true) { _, inSession in
-            Orientation.lockLandscape(inSession)
+            // Une partie sur console se joue couchée ; un ordinateur, comme on tient l'appareil.
+            Orientation.lockLandscape(app.consoleSession != nil)
             // Mise à jour des Stations : ni bandeau ni vérification en session ; l'avis attend la fin.
             app.store.sessionOpen = inSession
         }

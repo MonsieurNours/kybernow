@@ -109,11 +109,12 @@ struct ProblemColumn: View {
 
 /// « Envoyer le journal » : le lien vers la feuille d'envoi du système.
 struct JournalLink: View {
+    var size: CGFloat = 15.5
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        KNPressable(action: { AppModel.shared.sendJournal() }) { s in
-            KNText(Ecran.link("start.common.sendTheLog"), .custom(15.5, weight: 600), color: kn.accent, maxLines: 1)
+        KNPressable(action: { (AppModel.shared as AppModel?)?.sendJournal() }) { s in
+            KNText(Ecran.link("start.common.sendTheLog"), .custom(size, weight: 600), color: kn.accent, maxLines: 1)
                 .overlay(alignment: .bottom) { if s.hover { Rectangle().fill(kn.accent).frame(height: 1).padding(.bottom, 2 * u) } }
                 .frame(minHeight: 44 * u)
         }
@@ -193,14 +194,18 @@ struct StepsColumn: View {
 }
 
 /// Les trois lignes : la marque, l'étape, et ce que l'on en sait si elle dure.
-private struct StepList: View {
+struct StepList: View {
     let moment: CrystalSteps.Moment
     let steps: ConnectionSteps
+    /// Taille du texte, hauteur d'une ligne et largeur de la liste, en parts du texte.
+    var text: CGFloat = 18
+    var row: CGFloat = 2.85
+    var width: CGFloat = 25
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        let t: CGFloat = 18
+        let t = text
         VStack(alignment: .leading, spacing: 0) {
             ForEach(moment.rows) { row in
                 HStack(alignment: .top, spacing: 0.85 * t * u) {
@@ -211,17 +216,17 @@ private struct StepList: View {
                         KNText(steps.label(row, restarting: moment.restarting && row.id == moment.current),
                                .custom(t, weight: row.state == .now ? 660 : 480, leading: 1.35), color: KNStepMark.ink(row, kn), maxLines: 1)
                         if row.noteAlpha > 0 {
-                            KNText(Ecran.named(row.noteKey), .custom(0.87 * t, leading: 1.3), color: KN.color(kn.dark ? KN.StepMark.doneDark : KN.StepMark.doneLight), maxLines: 1)
+                            KNText(Ecran.named(row.noteKey), .custom(0.87 * t, leading: 1.3), color: KN.color(kn.dark ? KN.StepMark.doneDark : KN.StepMark.doneLight), maxLines: self.row > 3 ? 2 : 1)
                                 .opacity(row.noteAlpha)
                         }
                     }
                 }
-                .frame(height: 2.85 * t * u, alignment: .top)
+                .frame(height: self.row * t * u, alignment: .top)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(row.state == .now ? [.isSelected, .updatesFrequently] : [])
             }
         }
-        .frame(width: 25 * t * u, alignment: .leading)
+        .frame(width: width * t * u, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .background(alignment: .topLeading) { veil(t * u) }
     }
@@ -232,7 +237,7 @@ private struct StepList: View {
         return Ellipse()
             .fill(EllipticalGradient(stops: [.init(color: ground.opacity(0.72), location: 0.3), .init(color: ground.opacity(0), location: 1)],
                                      center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
-            .frame(width: 27 * em, height: (2.85 * CGFloat(moment.rows.count) + 3.9) * em)
+            .frame(width: 27 * em, height: (row * CGFloat(moment.rows.count) + 3.9) * em)
             .blur(radius: 10 * u)
             .offset(x: -6 * em, y: -2.4 * em)
             .allowsHitTesting(false)
@@ -242,6 +247,7 @@ private struct StepList: View {
 
 // MARK: - Dans la fenêtre de session
 
+#if os(macOS)
 /// Ce que dit la fenêtre d'une session tant que l'image n'est pas là, ou plus là.
 struct ConnectionStage: View {
     @ObservedObject var session: SessionController
@@ -259,6 +265,7 @@ struct ConnectionStage: View {
             #endif
     }
 }
+#endif
 
 /// La même, sans session : ce que la vitrine photographie.
 struct StageContent: View {

@@ -977,6 +977,22 @@
         }
       }
     },
+    "aujourd'hui, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "today, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aujourd'hui, %@"
+          }
+        }
+      }
+    },
     "AV1 : cet iPad ne le décode pas en matériel." : {
       "localizations" : {
         "en" : {
@@ -2177,6 +2193,22 @@
         }
       }
     },
+    "à l'instant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "just now"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "à l'instant"
+          }
+        }
+      }
+    },
     "Baisse le débit quand le réseau sature, puis le remonte. Coupé, le débit ne bouge jamais." : {
       "localizations" : {
         "en" : {
@@ -2305,6 +2337,16 @@
         }
       }
     },
+    "Chez vous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At home"
+          }
+        }
+      }
+    },
     "Clavier complet" : {
       "localizations" : {
         "en" : {
@@ -2365,6 +2407,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entrée"
+          }
+        }
+      }
+    },
+    "hier, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yesterday, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hier, %@"
           }
         }
       }

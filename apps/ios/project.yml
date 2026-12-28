@@ -77,7 +77,11 @@ targets:
         # Port Metal de PyroWave : ARC, C++17 (comme son CMakeLists.txt).
         CLANG_ENABLE_OBJC_ARC: YES
         CLANG_CXX_LANGUAGE_STANDARD: c++17
-        OTHER_LDFLAGS: -Wl,-dead_strip
+        # Le bloc de cristal et les étapes (KyberNowBlock) sont dans le cœur, mais
+        # c'est l'app qui les appelle : KyberKit les garde et les exporte. Une
+        # fonction ajoutée à apps/block/include s'ajoute ici.
+        OTHER_LDFLAGS: -Wl,-dead_strip $(KN_BLOCK_EXPORTS)
+        KN_BLOCK_EXPORTS: -Wl,-u,_kn_block_beam -Wl,-u,_kn_block_close -Wl,-u,_kn_block_close_to -Wl,-u,_kn_block_free -Wl,-u,_kn_block_home_at -Wl,-u,_kn_block_lean -Wl,-u,_kn_block_move_to -Wl,-u,_kn_block_new -Wl,-u,_kn_block_open -Wl,-u,_kn_block_phase -Wl,-u,_kn_block_place -Wl,-u,_kn_block_pointer -Wl,-u,_kn_block_pointer_left -Wl,-u,_kn_block_pose -Wl,-u,_kn_block_rendered -Wl,-u,_kn_block_set_alive -Wl,-u,_kn_block_set_dark -Wl,-u,_kn_block_set_fixed -Wl,-u,_kn_block_set_life -Wl,-u,_kn_block_set_look -Wl,-u,_kn_block_set_part -Wl,-u,_kn_block_set_picture -Wl,-u,_kn_block_set_pictures -Wl,-u,_kn_block_set_place -Wl,-u,_kn_block_set_reduced -Wl,-u,_kn_block_set_stage -Wl,-u,_kn_block_set_still -Wl,-u,_kn_block_set_surface -Wl,-u,_kn_block_set_veil -Wl,-u,_kn_block_startup -Wl,-u,_kn_block_step -Wl,-u,_kn_block_still_picture -Wl,-u,_kn_block_tick -Wl,-u,_kn_block_video_ready -Wl,-u,_kn_block_wants -Wl,-u,_kn_steps_at -Wl,-u,_kn_steps_free -Wl,-u,_kn_steps_label_key -Wl,-u,_kn_steps_new -Wl,-u,_kn_steps_note_key -Wl,-u,_kn_steps_picture -Wl,-u,_kn_steps_set_reduced -Wl,-u,_kn_steps_spoken_key -Wl,-u,_kn_steps_tick
   KyberNowIOS:
     type: application
     platform: iOS
@@ -118,6 +122,38 @@ targets:
       - path: ../tvos/KyberNowTV/Backdrops.swift
       - path: ../macos/KyberNow/Fonts
         buildPhase: resources
+      # La 0.90 (docs/link-ui.md, « Version 0.90 ») : composants communs aux apps
+      # Apple, bloc de cristal, jetons et images de brand/v3, textes communs.
+      - path: ../apple/Cristal
+      - path: ../apple/Block
+      - path: ../../brand/v3/produits/swift/KyberNowTokens.swift
+      - path: ../../brand/v3/produits/swift/BlockProgram.swift
+      - path: ../../brand/v3/produits/plongee/textures/960
+        excludes: ["*.png"]
+        buildPhase: resources
+      - path: ../../brand/v3/produits/plongee/images
+        excludes: ["m-*"]
+        buildPhase: resources
+      - path: ../../brand/v3/produits/stele
+        excludes: ["*.png"]
+        buildPhase: resources
+      - path: ../core/src/i18n/ecrans
+        includes: ["link.*", "session.*", "settings.*", "games.*", "system.*"]
+        buildPhase: resources
+      # Les pièces de l'accueil et de la connexion, celles du Mac : une seule
+      # écriture (ce qui n'est qu'au Mac y est sous `#if os(macOS)`).
+      - path: ../macos/KyberNow/HomeView.swift
+      - path: ../macos/KyberNow/Moment.swift
+      - path: ../macos/KyberNow/Cristal/Available.swift
+      - path: ../macos/KyberNow/Cristal/Block.swift
+      - path: ../macos/KyberNow/Cristal/ConnectionStage.swift
+      - path: ../macos/KyberNow/Cristal/HomeHero.swift
+      - path: ../macos/KyberNow/Cristal/HomeLayout.swift
+      - path: ../macos/KyberNow/Cristal/HomePages.swift
+      - path: ../macos/KyberNow/Cristal/HomeParts.swift
+      - path: ../macos/KyberNow/Cristal/TitleRow.swift
+      - path: ../macos/KyberNow/Cristal/Titles.swift
+      - path: ../macos/KyberNow/Cristal/Vitrine.swift
       # Icône « A Tuile » (Icon Composer) : la même que le Mac, déclinée par iOS.
       - path: ../macos/KyberNow/AppIcon.icon
         type: file
@@ -142,7 +178,6 @@ targets:
         NSCameraUsageDescription: "KyberNow Link lit le QR code affiché dans KyberNow Admin, et envoie votre caméra à votre ordinateur quand vous l'allumez en session."
         # Micro de l'appareil vers l'ordinateur (docs/micro.md), demandé au premier allumage.
         NSMicrophoneUsageDescription: "KyberNow Link envoie votre micro à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio."
-        UIUserInterfaceStyle: Dark
         # iPhone ProMotion : sans cette clé, iOS limite l'app à 60 Hz (images
         # Metal comprises) alors que la session est demandée à 120 Hz.
         CADisableMinimumFrameDurationOnPhone: true
@@ -151,7 +186,6 @@ targets:
           UIColorName: LaunchInk
           UIImageName: LaunchMark
           UIImageRespectsSafeAreaInsets: true
-        UIStatusBarStyle: UIStatusBarStyleLightContent
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -185,6 +219,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: fr.leslignesclaires.kybernow
         PRODUCT_NAME: KyberNow
+        # Le bloc de cristal vu de Swift (module KyberNowBlock).
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/../block/include
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
       configs:

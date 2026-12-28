@@ -2,7 +2,6 @@
 // l'ordinateur choisi. Le moteur est celui de `apps/apple/Block`
 // (docs/plongee.md) ; ici, on lui dit seulement ce qui arrive.
 
-import AppKit
 import KyberKit
 import SwiftUI
 
@@ -44,10 +43,12 @@ final class BlockDriver: ObservableObject {
         block = CrystalBlock(place: layout.block)
     }
 
-    /// Le bloc prend l'état de `scene` ; un changement d'ordinateur le fait arriver de plus bas.
-    func show(_ scene: BlockScene, at place: CrystalBlock.Place, animated: Bool = true) {
+    /// Le bloc prend l'état de `scene` ; un changement d'ordinateur le fait arriver de plus bas,
+    /// ou d'`entry`. `glide` : il rejoint sa nouvelle place au lieu d'y sauter.
+    func show(_ scene: BlockScene, at place: CrystalBlock.Place, animated: Bool = true, entry: CrystalBlock.Place? = nil, glide: Bool = false) {
         let old = shown
         let moved = self.place.map { $0.x != place.x || $0.y != place.y || $0.side != place.side } ?? true
+        let first = self.place == nil
         shown = scene
         self.place = place
         if old?.stele != scene.stele || old?.tint != scene.tint { block.setLook(scene.stele ? .stele : .block, scene.tint.block) }
@@ -55,10 +56,10 @@ final class BlockDriver: ObservableObject {
         if old?.picture !== scene.picture || old == nil { block.setPicture(scene.picture) }
         if old?.life != scene.life { block.setLife(scene.life, ms: old == nil ? 0 : 700) }
         if animated, let old, old.id != scene.id, old.id != nil {
-            block.setPlace(.init(x: place.x, y: place.y + 14, side: place.side * 0.9))
-            block.move(to: place, ms: 520)
+            block.setPlace(entry ?? .init(x: place.x, y: place.y + 14, side: place.side * 0.9))
+            block.move(to: place, ms: entry == nil ? 520 : 360)
         } else if moved {
-            block.setPlace(place)
+            if glide, !first { block.move(to: place, ms: 520) } else { block.setPlace(place) }
         }
     }
 }

@@ -42,7 +42,10 @@ class SessionModel: ObservableObject {
     /// La veille (et l'économiseur de l'Apple TV) est retenue tant que la
     /// session vit (`SessionRules.keepsAwake`).
     @Published var phase: Phase = .preparing {
-        didSet { SleepGuard.hold(self, SessionRules.keepsAwake(phase.stage)) }
+        didSet {
+            SleepGuard.hold(self, SessionRules.keepsAwake(phase.stage))
+            stepChanged()
+        }
     }
     @Published var host: Host
     /// Instant où l'image est apparue (le passage s'ouvre).
@@ -50,7 +53,7 @@ class SessionModel: ObservableObject {
     /// Dernier recours du cœur : l'image ne venait pas, il redémarre la
     /// Station et attend son retour (« La Station redémarre… »), jusqu'à
     /// l'état suivant.
-    @Published var stationRestarting = false
+    @Published var stationRestarting = false { didSet { stepChanged() } }
     @Published var route = AudioRoute.current
     /// Par où passe la session (docs/relais.md) : direct sur le réseau, ou par
     /// le relais hors de chez soi (puce « Par le relais », « Chemin » des
@@ -96,6 +99,9 @@ class SessionModel: ObservableObject {
     private var padsUnavailableShown = false
     private var fallbackNoteClose: DispatchWorkItem?
     static let revealDelay: TimeInterval = 0.9
+    /// La première image est vraiment affichée (`SessionEngine.onPicture`) : le
+    /// cœur annonce le flux avant elle, plusieurs secondes parfois.
+    private var pictureSeen = false
 
     // MARK: KyberNow Share
 
@@ -237,6 +243,11 @@ class SessionModel: ObservableObject {
     var tellsAdaptation: Bool { true }
     /// La première image est apparue (après le passage).
     func revealed() {}
+    /// L'étape de la connexion a changé (ou la Station redémarre).
+    func stepChanged() {}
+    /// On entre dans l'image dès qu'elle existe, sans délai ajouté : le bloc de
+    /// cristal couvre ses premiers instants. Sinon, après `revealDelay`.
+    var entersOnPicture: Bool { false }
     /// Les droits de l'invité ont changé : le clavier, la souris, la manette à l'écran suivent.
     func rightsChanged(_ role: ShareRole) {}
     /// L'ordinateur propose la caméra (liste de l'appareil à relire).
@@ -392,6 +403,10 @@ class SessionModel: ObservableObject {
     func wire(_ engine: SessionEngine) {
         engine.onPhase = { [weak self] in self?.phaseChanged($0) }
         engine.onNotice = { [weak self] in self?.notice($0) }
+        engine.onPicture = { [weak self] in
+            self?.pictureSeen = true
+            self?.revealIfReady()
+        }
         engine.onCameraOffer = { [weak self] offered in
             guard let self else { return }
             KyberLog.app.notice("caméra : \(offered ? "proposée" : "plus proposée", privacy: .public) par l'ordinateur")
@@ -499,6 +514,7 @@ class SessionModel: ObservableObject {
                 return
             }
             phase = .starting
+            if entersOnPicture { return revealIfReady() }
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealDelay) { [weak self] in
                 guard let self, self.revealedAt == nil, self.engineStreaming, self.engine != nil else { return }
                 self.reveal()
@@ -527,6 +543,12 @@ class SessionModel: ObservableObject {
             }
             if phase != .ending, phase != .ended { end() }
         }
+    }
+
+    /// La première image et le flux sont là tous les deux, dans un ordre ou dans l'autre.
+    private func revealIfReady() {
+        guard entersOnPicture, pictureSeen, revealedAt == nil, engineStreaming, engine != nil else { return }
+        reveal()
     }
 
     /// La première image : le passage s'ouvre sur elle, et rien d'autre.
@@ -953,9 +975,9 @@ class SessionModel: ObservableObject {
 
     /// Les statistiques de la dernière session d'au moins 3 s (pas pour un
     /// visiteur, qui ne laisse rien sur cet appareil), et sa dernière image.
-    func recordEnd(snapshotWidth: Int, hdr: Bool) {
+    func recordEnd(last: CGImage?, hdr: Bool) {
         guard !isVisitor else { return }
-        if let last = engine?.snapshot(maxWidth: snapshotWidth) { store.imagery.saveLast(last, for: host) }
+        if let last { store.imagery.saveLast(last, for: host) }
         if let revealedAt {
             let m = streamMode
             host.recordSession(start: revealedAt, latency: engine?.sessionLatency, width: m.width, height: m.height, refresh: m.refresh,

@@ -53,9 +53,11 @@ final class AddHostFlow: ObservableObject {
     @Published var method: AddHostMethod?
     @Published var stage: AddHostStage = .pane
 
-    init(link: Candidate?) {
+    init(link: Candidate?, scan: Bool = false) {
         if let link {
             stage = .verify(link)
+        } else if scan {
+            method = .qr
         }
         #if DEBUG
         // Vérification au simulateur : `-addMethod 0…6` (6 : PlayStation), `-addStage account`.
@@ -125,9 +127,9 @@ struct AddHostView: View {
     var link: Candidate?
     @StateObject private var flow: AddHostFlow
 
-    init(link: Candidate?) {
+    init(link: Candidate?, scan: Bool = false) {
         self.link = link
-        _flow = StateObject(wrappedValue: AddHostFlow(link: link))
+        _flow = StateObject(wrappedValue: AddHostFlow(link: link, scan: scan))
     }
 
     var body: some View {

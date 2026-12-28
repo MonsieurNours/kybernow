@@ -82,6 +82,8 @@ struct KNButton: View {
     /// Marge de côté propre à un écran.
     var padding: CGFloat?
     var fontSize: CGFloat?
+    /// Hauteur propre à un écran.
+    var height: CGFloat?
     /// Côté du picto, en part de sa taille d'office.
     var iconScale: CGFloat = 1
     /// Prend toute la largeur proposée.
@@ -91,7 +93,7 @@ struct KNButton: View {
     @Environment(\.knUnit) private var u
 
     init(_ title: String, icon: KN.Icon? = nil, trailing: KN.Icon? = nil, kind: Kind = .outline, size: Size = .regular,
-         key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, action: @escaping () -> Void) {
+         key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, height: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
         self.trailing = trailing
@@ -100,6 +102,7 @@ struct KNButton: View {
         self.key = key
         self.padding = padding
         self.fontSize = fontSize
+        self.height = height
         self.iconScale = iconScale
         self.wide = wide
         self.action = action
@@ -107,7 +110,7 @@ struct KNButton: View {
 
     private var text: CGFloat { fontSize ?? (size == .large ? 17 : size == .small ? 14.5 : 15) }
     private var side: CGFloat { padding ?? (size == .large ? KN.Size.buttonLargePadding : kind == .bare ? (size == .small ? KN.Size.buttonSmallPadding : KN.Size.buttonBarePadding) : size == .small ? KN.Size.buttonSmallPadding : KN.Size.buttonPadding) }
-    private var height: CGFloat { size == .large ? KN.Size.buttonLargeHeight : KN.Size.buttonHeight }
+    private var tall: CGFloat { height ?? (size == .large ? KN.Size.buttonLargeHeight : KN.Size.buttonHeight) }
 
     var body: some View {
         KNPressable(action: action) { s in
@@ -120,7 +123,7 @@ struct KNButton: View {
                 if let trailing { KNIcon(trailing, side: KNIcon.side(for: text * (size == .small ? 0.9 : 1)) * u, color: ink(s)) }
             }
             .padding(.horizontal, side * u)
-            .frame(maxWidth: wide ? .infinity : nil, minHeight: height * u)
+            .frame(maxWidth: wide ? .infinity : nil, minHeight: tall * u)
             .background { ground(s) }
         }
         .accessibilityLabel(Text(verbatim: title))
@@ -382,14 +385,16 @@ struct KNMenuRow: View {
     let icon: KN.Icon?
     let title: String
     var detail: String?
+    var height: CGFloat = 46
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
-    init(_ title: String, icon: KN.Icon?, detail: String? = nil, action: @escaping () -> Void) {
+    init(_ title: String, icon: KN.Icon?, detail: String? = nil, height: CGFloat = 46, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
         self.detail = detail
+        self.height = height
         self.action = action
     }
 
@@ -402,7 +407,7 @@ struct KNMenuRow: View {
                 if let detail { KNText(detail, .body(14.5), color: kn.muted, maxLines: 1) }
             }
             .padding(.horizontal, 14 * u)
-            .frame(minHeight: 46 * u)
+            .frame(minHeight: height * u)
             .background { RoundedRectangle(cornerRadius: KN.Radius.field * u, style: .circular).fill(s.pressed ? kn.text.opacity(KN.Mix.press) : s.hover ? kn.text.opacity(KN.Mix.hover) : .clear) }
         }
         .accessibilityLabel(Text(verbatim: title))
@@ -433,6 +438,7 @@ struct KNNotice: View {
     let text: String
     var icon: KN.Icon = .ok
     var warning = false
+    var size: CGFloat = 16
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -440,7 +446,7 @@ struct KNNotice: View {
         let night = KNPalette(dark: true, tint: kn.tint)
         HStack(spacing: 12 * u) {
             KNIcon(icon, side: KNIcon.side(for: 16) * u, color: warning ? night.warn : night.accent)
-            KNText(text, .body(16, weight: 550), color: night.text)
+            KNText(text, .body(size, weight: 550), color: night.text)
         }
         .padding(EdgeInsets(top: 10 * u, leading: 16 * u, bottom: 10 * u, trailing: 20 * u))
         .frame(minHeight: 48 * u)

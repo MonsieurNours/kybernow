@@ -108,9 +108,13 @@ struct TitleRow: View {
 }
 
 /// Le dernier titre ouvert, en large.
-private struct Resume: View {
+struct Resume: View {
     let title: GameTitle
     let off: Bool
+    var width: CGFloat = 316
+    var height: CGFloat = 180
+    /// Sans la petite jaquette, et le texte plus petit (téléphone couché).
+    var plain = false
     let open: () -> Void
     @Environment(\.knUnit) private var u
 
@@ -118,15 +122,15 @@ private struct Resume: View {
         KNPressable(action: open, radius: 11 * u, focusGap: 4) { s in
             let shape = RoundedRectangle(cornerRadius: 11 * u, style: .circular)
             ZStack(alignment: .bottomLeading) {
-                RemotePicture(url: title.art, dim: off ? (s.hover ? (0.2, 0.86) : (0.75, 0.62)) : nil).frame(width: 316 * u, height: 180 * u)
+                RemotePicture(url: title.art, dim: off ? (s.hover ? (0.2, 0.86) : (0.75, 0.62)) : nil).frame(width: width * u, height: height * u)
                     .scaleEffect(s.hover ? 1.03 : 1)
                 LinearGradient(stops: [.init(color: KN.color(0x05070A, 0), location: 0.34), .init(color: KN.color(0x05070A, 0.86), location: 1)], startPoint: .top, endPoint: .bottom)
                 HStack(alignment: .bottom, spacing: 14 * u) {
-                    Cover(title: title, width: 52, radius: title.isApp ? 12 : 5, off: off, hover: s.hover)
-                        .overlay { RoundedRectangle(cornerRadius: (title.isApp ? 12 : 5) * u + 0.5, style: .circular).inset(by: -0.5).stroke(.white.opacity(0.2), lineWidth: 1) }
+                    if !plain { Cover(title: title, width: 52, radius: title.isApp ? 12 : 5, off: off, hover: s.hover)
+                        .overlay { RoundedRectangle(cornerRadius: (title.isApp ? 12 : 5) * u + 0.5, style: .circular).inset(by: -0.5).stroke(.white.opacity(0.2), lineWidth: 1) } }
                     VStack(alignment: .leading, spacing: 0) {
                         KNText(Ecran.link("titles.reprendre"), .body(14, leading: 1.35), color: KN.color(0xDCE5E9), maxLines: 1)
-                        KNText(title.name, .custom(20, weight: 660, width: 112, leading: 1.15, tracking: -0.015), color: .white, maxLines: 1)
+                        KNText(title.name, .custom(plain ? 17 : 20, weight: 660, width: 112, leading: 1.15, tracking: -0.015), color: .white, maxLines: 1)
                         KNText(title.lastPlayed ?? "", .body(14, leading: 1.35), color: KN.color(0xDCE5E9), maxLines: 1)
                     }
                     .shadow(color: KN.color(0x05070A, 0.6), radius: 4 * u, y: 1 * u)
@@ -137,7 +141,7 @@ private struct Resume: View {
             }
             .clipShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(0.16), lineWidth: 1) }
-            .frame(width: 316 * u, height: 180 * u)
+            .frame(width: width * u, height: height * u)
             .knShadow(shape, KN.color(0x05070A, s.hover ? 0.42 : 0.32), blur: (s.hover ? 28 : 22) * u, y: (s.hover ? 14 : 8) * u)
             .offset(y: s.hover ? -3 * u : 0)
         }
@@ -145,10 +149,11 @@ private struct Resume: View {
     }
 }
 
-private struct CoverTile: View {
+struct CoverTile: View {
     let title: GameTitle
     let favorite: Bool
     let off: Bool
+    var width: CGFloat = 120
     let open: () -> Void
     let star: () -> Void
     @Environment(\.kn) private var kn
@@ -157,11 +162,11 @@ private struct CoverTile: View {
     var body: some View {
         KNPressable(action: open, radius: 11 * u, focusGap: 4) { s in
             VStack(spacing: 10 * u) {
-                Cover(title: title, width: 120, radius: title.isApp ? 0.22 * 120 : 9, off: off, hover: s.hover)
-                    .knShadow(RoundedRectangle(cornerRadius: (title.isApp ? 0.22 * 120 : 9) * u, style: .circular),
+                Cover(title: title, width: width, radius: title.isApp ? 0.22 * width : 9, off: off, hover: s.hover)
+                    .knShadow(RoundedRectangle(cornerRadius: (title.isApp ? 0.22 * width : 9) * u, style: .circular),
                               KN.color(0x05070A, s.hover ? 0.42 : 0.32), blur: (s.hover ? 28 : 22) * u, y: (s.hover ? 14 : 8) * u)
                     .offset(y: s.hover ? -4 * u : 0)
-                if title.isApp { KNText(title.name, .custom(14.5, weight: 600, leading: 1.2), maxLines: 1).frame(width: 120 * u) }
+                if title.isApp { KNText(title.name, .custom(14.5, weight: 600, leading: 1.2), maxLines: 1).frame(width: width * u) }
             }
         }
         .overlay(alignment: title.id == "potager" || title.id == "cita" ? .bottomTrailing : .topTrailing) {
@@ -215,7 +220,7 @@ struct RemotePicture: View {
 }
 
 /// Une place qui attend sa jaquette : elle respire doucement.
-private struct Waiting: ViewModifier {
+struct Waiting: ViewModifier {
     let delay: Double
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.knFrozen) private var frozen
