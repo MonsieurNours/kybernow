@@ -145,13 +145,27 @@ Au toucher, quatre bascules passent devant : clavier, manette, micro, caméra. R
 6. **« Créer un code »** : le partage attend ce clic au lieu de créer le code à l'ouverture.
 7. **Confirmation avant de partir** seulement si un enregistrement ou des invités sont en cours.
 8. **« Le réseau ralentit »** proposé pour tous les formats, pas seulement PyroWave.
-9. **Consoles PlayStation** : pas dessinées. Le même cadre conviendrait, avec « Mettre la console en veille » près de la fin.
+9. **Consoles PlayStation** : dessinées (scène `console`, `jeux.js`) ; la teinte Rubis et la stèle sont à valider.
 
 10. **Session inactive** : un invité part seul, un prêt rend l'ordinateur, un enregistrement repousse la fin. Faut-il qu'un simple mouvement de souris vaille « Rester » ? La maquette attend une réponse.
 11. **Pastille au repos** : effacée à moitié. Plus discrète encore, elle se perd sur une image chargée.
 12. **Fenêtre redimensionnée en jeu** : « Adapter » vaut pour toute la session ; « Garder » laisse revenir la question au geste suivant.
-13. **Fonctions 4 à 7** : dessinées sans promesse, en attente de l'étude technique. Le refus par l'autre appareil n'est pas dessiné, ni le bouton « Clavier » du client web.
+13. **Fonctions 4 à 7** : dessinées sans promesse, en attente de l'étude technique. Le refus par l'autre appareil n'est pas dessiné.
 
-## 7. Brancher ailleurs
+## 7. Situations ajoutées pour les écrans manquants
+
+Rien ne change dans l'aspect d'une session d'ordinateur. Options nouvelles de `Session.monter` : `console: {compte, modele, hdr}` et `web: true` (avec `bloque: true` quand le navigateur retient le son).
+
+| Situation | Ce que l'on voit |
+|---|---|
+| Partie PlayStation | La même barre : console, état, Image, Son, Commandes, prendre la souris, plein écran, mettre en veille, se déconnecter. Ni profils, ni partage, ni écrans. Options + Create + L1 + R1. Teinte Rubis et petite stèle à la place du symbole |
+| La console attend du texte, contenu protégé, jouée ailleurs | Un bandeau en bas, un fond noir avec une phrase, une question au centre |
+| Trois écrans | L'écran principal montre l'étape ; un écran non créé garde son fond et le dit |
+| Quatre ordinateurs ouverts | Les autres n'ont plus de bouton, une phrase dit pourquoi |
+| Micro, caméra, HDR, manettes | La raison dans le panneau ou en avis ; l'interrupteur reste éteint |
+| Face à un Mac | Touches du Mac, et « Ctrl agit comme ⌘ » |
+| Un champ, dans un navigateur | Le clavier ne peut pas s'ouvrir seul : un bouton « Clavier » vient sous le champ |
+
+## 8. Brancher ailleurs
 
 `Session.monter(element, {appareil, teinte, nom, role, quitter})` rend `ouvrir(panneau?)`, `fermer()`, `detruire()`. `role` : `hote`, `invite` ou `ami`. À l'arrivée : `arrivee()` dit où est le menu, selon l'appareil, la pastille et la manette ; elle remplace aussi le premier avis sans icône qu'une scène demande. `champ('texte' | 'pin' | null)` : le champ touché sur l'ordinateur. `taille([l, h, hz])` : la fenêtre a changé. `combinaison()` joue L1 + R1 + Start + Select. En plus : `situation('faible' | 'reprise' | 'autre' | …)`, `teinte()`. L'élément doit avoir une taille ; l'image reste à la scène qui appelle. Le profil de départ est celui choisi pour cet ordinateur (`PARC.prof`), et un changement en session y est retenu.

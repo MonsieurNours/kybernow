@@ -120,6 +120,15 @@ Tout passe par `Mouv` (`cristal/mouvement.js`) ; les anciennes animations d'entr
 | Mises à jour | rechercher, versions reçues |
 | À propos | version, envoyer le journal, logiciels libres |
 
+## À la télé, et le prêt
+
+Scènes [tvset](http://localhost:5220/cristal/#tvset) et [pret](http://localhost:5220/cristal/#pret), fichiers `cristal/suite.js`, `suite.css`, `textes-suite.js`. Les règles, les valeurs et les mots viennent de `computer.js` (`window.REGLES`).
+
+- **Télé** : trois niveaux, rubrique, réglage, décision. L'aperçu garde sa place et montre le choix visé avant qu'on valide. Un interrupteur bascule tout de suite ; le débit et la netteté se règlent à gauche et à droite. Titres, amis et créneaux renvoient à l'ordinateur ou au téléphone.
+- **Propre à la télé** : caler la télé sur la session, audio spatial, son en retard, télécommande en souris, menu par Retour ou L1 + R1 + Start + Select, vibrations, vitesse de la manette en souris, bouton Guide, ordre des joueurs.
+- **Journal** : ce qu'il contient et ce qu'il ne contient jamais, puis le QR code. Rien ne part avant.
+- **Prêt** : 24 moments, vus chez l'hôte, chez l'ami, et sur l'écran du PC. `PRET.ouvre('hote'|'ami',moment,appareil)` ouvre la scène au bon endroit.
+
 ## Ce qui a bougé
 
 - Format, débit, transport et couleurs : réunis sous le profil qui les choisit.

@@ -61,3 +61,11 @@ Demande du 28/12/2026 : dessiner les installateurs de Link, et les menus et icô
 - **Installer Link** (`linkinstall.js`) : la même matière que l'installateur de la Station, en plus court ; il finit sur le premier ordinateur trouvé, pas sur « Terminer ». Chaque système garde son geste normal (fenêtre Windows, image disque du Mac, logithèque ou paquet Linux).
 - **Près de l'horloge** (`barre.js`) : un panneau pour chaque produit. Les icônes suivent les logos : moitié en haut à gauche pour la Station, moitié en bas à droite pour Link. En une couleur, à 16 px, l'état se lit sans la couleur.
 - Fichiers de l'agent : `linkinstall.js`, `barre.js`, `systeme.css`, `textes-systeme.js`.
+
+## 7. Démarrage, KyberNow Link OS et console portable
+
+Demande du 28/12/2026, après validation des quatorze premiers écrans.
+
+- **Démarrage** (`demarrage.js`) : l'image fixe montrée par le système, puis l'arrivée dans l'app, sur téléphone, tablette, télés et ordinateur. La première image fixe est exactement la première image de l'animation, sans saut.
+- **KyberNow Link OS** (`linkos.js`) : préparer la carte, démarrage du Raspberry Pi, premier réglage à la télécommande ou à la manette, puis l'accueil télé ; réglages propres au boîtier.
+- **Console portable** (`deck.js`) : Steam Deck et consoles semblables, en 1280 × 800, tout à la manette.

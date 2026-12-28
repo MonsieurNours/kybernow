@@ -1,13 +1,13 @@
 # Refonte 0.90 : du dessin au code
 
-**Maquettes validées par l'auteur le 28/12/2026.** La session principale pilote, relit et réunit ; chaque lot a sa session, son worktree, sa branche et sa PR.
+**Maquettes validées par l'auteur le 28/12/2026, en deux fois : quatorze écrans, puis les quatorze autres (démarrage, KyberNow Link OS, console portable et `ECRANS-MANQUANTS.md`).** La session principale pilote, relit et réunit ; chaque lot a sa session, son worktree, sa branche et sa PR.
 
 ## 0. Branches et décisions
 
 - Tout le chantier se réunit sur **`refonte-0.90`**. Chaque lot part de cette branche et y revient par une PR. `main` est repris régulièrement dedans.
 - `main` ne reçoit que les correctifs de la version actuelle, puis la refonte entière une fois cohérente et comparée aux maquettes.
 - La référence visuelle est `docs/refonte-0.90/cristal/` telle que validée. Elle ne change plus sans accord de l'auteur ; un défaut trouvé en codant se signale dans la PR.
-- Choix annoncés et validés : connexion directe éteinte d'office et invités toujours par le relais ; barre ou pastille par ordinateur ; inactivité : un invité part seul, un prêt rend l'ordinateur, un enregistrement repousse la fin ; Share tout en cristal ; sur Mac, clic = notre panneau, clic droit = menu ; relais : « Ouvrir quand même » coupe la session en place après confirmation ; sur les télés, L1 + R1 + Start + Select ouvre et ferme le menu.
+- Choix annoncés et validés : connexion directe éteinte d'office et invités toujours par le relais ; barre ou pastille par ordinateur ; inactivité : un invité part seul, un prêt rend l'ordinateur, un enregistrement repousse la fin ; Share tout en cristal ; sur Mac, clic = notre panneau, clic droit = menu ; relais : « Ouvrir quand même » coupe la session en place après confirmation ; sur les télés, L1 + R1 + Start + Select ouvre et ferme le menu ; teinte rose réservée aux consoles ; seul un appareil de confiance peut prêter l'ordinateur ; ouvrir un ordinateur depuis le relais demande la même clé que « Admin à distance » (lot de sécurité à part, relais et Station) ; l'image de démarrage suit le thème du système sur téléphone et tablette, reste sombre sur les télés.
 
 ## 1. Sessions
 

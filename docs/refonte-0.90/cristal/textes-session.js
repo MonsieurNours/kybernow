@@ -398,6 +398,54 @@ au.main|Reprendre la main|Take back control
 au.accueil|Revenir à l’accueil|Back to home
 re.avis|Hors de chez vous : l’image passe par le relais.|Away from home: the picture goes through the relay.
 
+ps.ds|DualSense|DualSense
+ps.cs|Clavier et souris|Keyboard and mouse
+ps.csT|Le clavier et la souris tiennent lieu de manette. Une manette branchée les remplace.|The keyboard and mouse stand in for a controller. A connected controller replaces them.
+ps.veille|Mettre la console en veille|Put the console in rest mode
+ps.veilleC|Mettre en veille|Rest mode
+ps.dodo|La console se met en veille.|The console is going into rest mode.
+ps.prend|Prendre la souris|Capture the mouse
+ps.rend|Rendre la souris|Release the mouse
+ps.pourrendre|Ctrl+Alt+Maj+M pour rendre la souris.|Ctrl+Alt+Shift+M to release the mouse.
+ps.souris|Souris|Mouse
+ps.sourisT|Prise, elle tourne la caméra et ne sort plus de l’image.|Captured, it turns the camera and stays inside the picture.
+ps.touches|Régler les touches|Set up the keys
+ps.usb|Les vibrations HD passent par la manette branchée en USB.|HD haptics go through the controller plugged in over USB.
+ps.apres|À la prochaine partie|From the next game
+ps.264|La PS4 n’envoie que du H.264.|The PS4 only sends H.264.
+ps.recu|Reçu|Received
+ps.demande|Débit demandé|Requested bitrate
+ps.repare|Images réparées|Repaired frames
+ps.clic|Cliquez dans l’image pour jouer au clavier et à la souris.|Click the picture to play with keyboard and mouse.
+ps.tapez|Tapez votre texte. Entrée pour valider, Échap pour annuler.|Type your text. Return to accept, Esc to cancel.
+ps.protege|La console ne peut pas diffuser ce qu’elle affiche.|The console can’t stream what it’s showing.
+ps.fin|La partie s’est arrêtée|The game stopped
+ps.finT|La console est déjà jouée à distance par un autre appareil.|The console is already being played remotely by another device.
+ps.encore|Réessayer|Try again
+web.clique|Cliquer pour le son|Click for sound
+web.touche|Toucher pour le son|Tap for sound
+refus.micro|{n} n’a pas de micro virtuel : voyez Admin › Image et son.|{n} has no virtual microphone: see Admin › Picture and sound.
+refus.cam|La caméra virtuelle n’est pas installée sur {n}. Mettez à jour la Station, ou réinstallez-la.|{n}’s virtual camera isn’t installed. Update the Station, or reinstall it.
+refus.acces|KyberNow Link n’a pas accès au micro. Autorisez-le dans les réglages de cet appareil.|KyberNow Link can’t access the microphone. Allow it in this device’s settings.
+refus.hdr|L’ordinateur n’a pas pu passer en HDR : image en SDR.|The computer couldn’t switch to HDR: picture in SDR.
+pads.non|Manettes indisponibles sur cet ordinateur.|Controllers unavailable on this computer.
+ctrlCmd|Ctrl agit comme ⌘|Ctrl acts as ⌘
+ctrlCmd.aide|Copier, coller et les autres raccourcis du Mac avec Ctrl, comme sur un PC. La touche ⊞ devient ⌃.|Copy, paste and the Mac’s other shortcuts with Ctrl, as on a PC. The ⊞ key becomes ⌃.
+k.m1|⌘ ⇥|⌘ ⇥
+k.m12|changer d’app|switch app
+k.m2|⌘ Espace|⌘ Space
+k.m22|Spotlight|Spotlight
+k.m3|⌃ ⌘ Q|⌃ ⌘ Q
+k.m32|verrouiller|lock
+k.m4|⇧ ⌘ 5|⇧ ⌘ 5
+k.m42|capture|screenshot
+k.m5|⌥ ⌘ Échap|⌥ ⌘ Esc
+k.m52|forcer à quitter|force quit
+or.quatre|Quatre ordinateurs au plus en même temps. Fermez une session pour en ouvrir une autre.|Four computers at most at the same time. Close a session to open another.
+ecr.images|Premières images|First frames
+ecr.non|L’ordinateur n’a pas pu créer cet écran.|The computer could not create this display.
+rc.partie|Partie PlayStation|PlayStation game
+rc.cM|Prendre ou rendre la souris|Capture or release the mouse
 ab.titre|Vous êtes toujours là ?|Are you still there?
 ab.hote|Rien n’a bougé depuis 30 min. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.|Nothing has moved for 30 min. With no answer, the session closes; your windows stay open.
 ab.inv|Rien n’a bougé depuis 30 min. Sans réponse, vous quittez le partage.|Nothing has moved for 30 min. With no answer, you leave the share.
@@ -473,7 +521,10 @@ sc.o.0|La session|The session
 sc.o.1|Le réseau|The network
 sc.o.2|L’image|The picture
 sc.o.3|Vos appareils|Your devices
-sc.o.4|Au toucher|By touch
+sc.o.4|Refus et cas particuliers|Refusals and special cases
+sc.o.5|Au toucher|By touch
+sc.o.6|Partie PlayStation|PlayStation game
+sc.ps|PS5 du salon|Living room PS5
 sc.e.normal|Votre session|Your session
 sc.e.invite|Invité d’un partage|Guest of a share
 sc.e.ami|Ordinateur prêté par un ami|Computer lent by a friend
@@ -493,6 +544,19 @@ sc.e.agrandirNon|Agrandissement coupé tout seul|Upscaling turned itself off
 sc.e.ecran|Ajouter un écran|Add a display
 sc.e.suite|Continuer sur un autre appareil|Continue on another device
 sc.e.manette|Manette vue par les jeux|Controller seen by games
+sc.e.quatre|Quatre ordinateurs ouverts|Four computers open
+sc.e.ecrans|Trois écrans, un refusé|Three displays, one refused
+sc.e.micro|Micro et caméra refusés|Microphone and camera refused
+sc.e.acces|Micro pas autorisé|Microphone not allowed
+sc.e.hdr|HDR impossible|HDR not possible
+sc.e.pads|Manettes indisponibles|Controllers unavailable
+sc.e.mac|Face à un Mac|With a Mac
+sc.e.champweb|Un champ, dans un navigateur|A text field, in a browser
+sc.e.partie|Partie en cours|Game running
+sc.e.partieC|Avec une manette|With a controller
+sc.e.partieT|La console attend du texte|The console expects text
+sc.e.partieM|Contenu protégé|Protected content
+sc.e.partieF|Jouée ailleurs|Played elsewhere
 sc.e.champ|Un champ de texte|A text field
 sc.e.verrou|Code PIN de l’ordinateur|The computer’s PIN
 sc.h.taille|Tirez un bord de la fenêtre|Drag an edge of the window
