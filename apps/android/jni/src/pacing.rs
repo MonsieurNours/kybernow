@@ -8,6 +8,9 @@
 //!   a qu'une d'avance, rien n'est écarté ; si elles attendent au moins deux balayages de trop pendant [`SETTLED`] images
 //!   d'affilée, le retard est installé, et ce qui dépasse une image d'avance est sauté. Des balayages que l'écran rate
 //!   lui-même ne se voient pas d'ici : leur retard reste, comme avant.
+//!   Quand le flux est nettement plus rapide que l'écran (60 images par seconde sur un écran à 50 Hz), il faut en
+//!   sauter sans arrêt : une à une dès qu'elles sont en trop, tant que ça dure ([`CALM`]), et non par paquets, qui
+//!   feraient saccader l'image.
 //! - **La réserve de la puce vidéo**, que rien ne signale : sur une Shield TV (Android 11, 60 images par seconde), elle se
 //!   remplit au démarrage et garde 115 ms de retard jusqu'à la fin. [`RESERVE`] images sautées une fois, l'image
 //!   installée, la ramènent à 45 ms, sans trou à l'écran, et elle ne se remplit plus (tests/latence). Téléviseurs seulement.
@@ -28,6 +31,11 @@ pub struct Vsync {
 
 /// Images d'affilée avec plus d'une image d'avance avant d'en écarter (un tiers de seconde à 60 Hz).
 pub const SETTLED: u32 = 20;
+/// Avec tant de balayages d'avance, le retard ne vient pas de la gigue : [`FAR`] images d'affilée suffisent à le juger
+/// installé. Un écran deux fois plus lent que le flux le montre dès le départ, sans attendre [`SETTLED`].
+pub const FAR: i64 = 4;
+/// Après un rattrapage, une image en trop est sautée tout de suite, jusqu'à tant d'images de suite sans aucune en trop.
+pub const CALM: u32 = 60;
 /// L'image est installée après tant d'images de suite à pleine cadence ; la réserve se vide alors, une fois.
 pub const INSTALLED: u32 = 90;
 /// Images qui vident la réserve de la puce vidéo (mesuré : six suffisent, dix n'y gagnent rien).
@@ -69,11 +77,12 @@ pub enum Show {
 pub struct Pacing {
     /// Le balayage de la dernière image (ns), 0 au départ.
     slot: i64,
-    /// Images d'affilée avec au moins deux balayages d'avance, et la plus petite de ces avances.
+    /// Images d'affilée avec au moins deux balayages d'avance.
     run: u32,
-    least: i64,
-    /// Images à écarter encore.
-    skip: i64,
+    /// Images de suite sans aucune en trop qu'il reste à voir avant d'attendre de nouveau [`SETTLED`] images ; 0 au départ.
+    alert: u32,
+    /// Images à écarter encore pour vider la réserve de la puce vidéo.
+    reserve: i64,
     /// Heure de la dernière image, et images de suite à pleine cadence.
     last: i64,
     steady: u32,
@@ -83,32 +92,36 @@ pub struct Pacing {
 impl Pacing {
     pub fn next(&mut self, now: i64, screen: Option<Vsync>, television: bool) -> Show {
         let Some(v) = screen else {
-            (self.slot, self.run, self.skip, self.steady) = (0, 0, 0, 0);
+            (self.slot, self.run, self.alert, self.reserve, self.steady) = (0, 0, 0, 0, 0);
             return Show::Now;
         };
         self.steady = if now - self.last < FULL_RATE_NS { self.steady.saturating_add(1) } else { 0 };
         self.last = now;
         if television && !self.emptied && self.steady >= INSTALLED {
             self.emptied = true;
-            self.skip = RESERVE;
+            self.reserve = RESERVE;
+        }
+        // Le flux ralentit : la réserve se vide seule, et chaque image compte. Si ce n'était qu'un trou, elle se videra
+        // une fois le flux revenu à pleine cadence.
+        if self.steady == 0 && self.reserve > 0 {
+            (self.reserve, self.emptied) = (0, false);
         }
         let scan = |t: i64| (t - v.at) as f64 / v.period;
         // Prise au prochain balayage, montrée au suivant ; jamais avant celle qui la précède.
         let soonest = scan(now).floor() as i64 + 2;
         let slot = if self.slot == 0 { soonest } else { soonest.max(scan(self.slot).round() as i64 + 1) };
         let ahead = slot - soonest;
-        if ahead >= 2 {
-            self.least = if self.run == 0 { ahead } else { self.least.min(ahead) };
-            self.run += 1;
-        } else {
-            self.run = 0;
+        // Jugé image par image, jamais un nombre d'images fixé d'avance : dès que l'avance a fondu (l'écran a rattrapé, le
+        // flux s'est arrêté ou ralentit), la suivante est montrée.
+        let extra = ahead >= 2;
+        self.run = if extra { self.run + 1 } else { 0 };
+        let settled = self.run >= SETTLED || (ahead >= FAR && i64::from(self.run) >= FAR);
+        self.alert = if extra && (self.alert > 0 || settled) { CALM } else { self.alert.saturating_sub(1) };
+        if self.reserve > 0 {
+            self.reserve -= 1;
+            return Show::Skip;
         }
-        if self.run >= SETTLED {
-            self.skip = self.skip.max(self.least - 1);
-            self.run = 0;
-        }
-        if self.skip > 0 {
-            self.skip -= 1;
+        if extra && self.alert > 0 {
             return Show::Skip;
         }
         self.slot = v.at + (slot as f64 * v.period) as i64;
@@ -195,6 +208,73 @@ mod tests {
         }
     }
 
+    /// Un flux nettement plus rapide que l'écran : le rattrapage du départ passé, les images en trop partent une à une
+    /// (deux de suite par moments, si l'écran n'en montre que la moitié ou moins), et pas plus qu'il n'en faut.
+    #[test]
+    fn un_ecran_plus_lent_saute_sans_paquets() {
+        for (hz, screen, burst) in [(60.0, 50.0, 1), (72.0, 60.0, 1), (60.0, 30.0, 2), (120.0, 60.0, 2), (60.0, 24.0, 2)] {
+            for jitter in [0.0, 2.0] {
+                let v = Some(Vsync { at: 0, period: 1e9 / screen });
+                let (mut p, mut seed, mut run, mut worst, mut skipped) = (Pacing::default(), 7u64, 0, 0, 0);
+                for k in 0..(30.0 * hz) as i64 {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    let shake = ((seed >> 33) as f64 / (1u64 << 31) as f64 * 2.0 - 1.0) * jitter * MS;
+                    let skip = p.next((1e9 + k as f64 * 1e9 / hz + shake) as i64, v, false) == Show::Skip;
+                    run = if skip { run + 1 } else { 0 };
+                    if k as f64 > 2.0 * hz {
+                        (worst, skipped) = (worst.max(run), skipped + skip as i64);
+                    }
+                }
+                assert!(worst <= burst, "{hz} sur {screen}, gigue {jitter} : {worst} de suite");
+                assert!((skipped as f64 - 28.0 * (hz - screen)).abs() < 8.0, "{hz} sur {screen} : {skipped} sautées");
+            }
+        }
+    }
+
+    /// Au départ aussi, sur un écran bien plus lent que le flux : une centaine de millisecondes au plus sans image neuve.
+    #[test]
+    fn un_ecran_plus_lent_part_sans_grand_saut() {
+        for (hz, screen, most) in [(60.0, 50.0, 4), (60.0, 30.0, 6), (60.0, 24.0, 6), (120.0, 60.0, 6), (60.0, 60.0, 0), (60.0, 59.94, 1)] {
+            for jitter in [0.0, 2.0] {
+                let v = Some(Vsync { at: 0, period: 1e9 / screen });
+                let (mut p, mut seed, mut run, mut worst) = (Pacing::default(), 7u64, 0, 0);
+                for k in 0..(10.0 * hz) as i64 {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    let shake = ((seed >> 33) as f64 / (1u64 << 31) as f64 * 2.0 - 1.0) * jitter * MS;
+                    run = if p.next((1e9 + k as f64 * 1e9 / hz + shake) as i64, v, false) == Show::Skip { run + 1 } else { 0 };
+                    worst = worst.max(run);
+                }
+                assert!(worst <= most, "{hz} sur {screen}, gigue {jitter} : {worst} de suite");
+            }
+        }
+    }
+
+    /// Un flux figé dont les images arrivent d'un coup, puis presque immobile : l'image ne reste jamais figée par la règle
+    /// plus longtemps que ce que l'écran avait d'avance, ni pour vider la réserve d'un téléviseur.
+    #[test]
+    fn un_flux_qui_ralentit_garde_ses_images() {
+        for television in [false, true] {
+            for before in [60, 85, 89, 93, 600] {
+                for burst in [0, 6, 15, 25, 30, 60, 120] {
+                    for hz in [60.0, 15.0, 5.0, 1.0] {
+                        let v = Some(Vsync { at: 0, period: 1e9 / 60.0 });
+                        let mut p = Pacing::default();
+                        let resumes = 1e9 + (before + burst) as f64 * 1e9 / 60.0;
+                        for k in 0..before {
+                            p.next((1e9 + k as f64 * 1e9 / 60.0) as i64, v, television);
+                        }
+                        for k in 0..burst {
+                            p.next((resumes + k as f64 * 0.1 * MS) as i64, v, television);
+                        }
+                        let first = (1..=100).map(|k| k as f64 * 1e9 / hz).find(|t| p.next((resumes + 15.0 * MS + t) as i64, v, television) != Show::Skip);
+                        let wait = (first.unwrap() - 1e9 / hz) / MS;
+                        assert!(wait <= 400.0, "télévision {television}, {before} images, {burst} d'un coup, puis {hz} par seconde : {wait} ms");
+                    }
+                }
+            }
+        }
+    }
+
     /// La réserve d'un téléviseur se vide une fois, l'image installée ; ni sur un téléphone, ni sous la cadence de l'écran.
     #[test]
     fn la_reserve_se_vide_une_fois() {
@@ -205,6 +285,18 @@ mod tests {
         assert_eq!(skipped(true, 16_683_333), (90..97).collect::<Vec<i64>>());
         assert!(skipped(false, 16_683_333).is_empty());
         assert!(skipped(true, 33_366_666).is_empty());
+    }
+
+    /// Un trou du flux pendant qu'elle se vide : elle se vide en entier plus tard, une seule fois.
+    #[test]
+    fn un_trou_ne_garde_pas_la_reserve() {
+        for hole in 90..97 {
+            let (mut p, v, period) = (Pacing::default(), Some(Vsync { at: 0, period: 16_683_333.0 }), 16_683_333);
+            let skipped: Vec<i64> = (0..5_000).filter(|k| p.next(1_000_000_000 + k * period + if *k > hole { period } else { 0 }, v, true) == Show::Skip).collect();
+            let after: Vec<i64> = skipped.iter().copied().filter(|k| *k > hole).collect();
+            let whole = if hole < 96 { (hole + 91..hole + 98).collect() } else { Vec::new() };
+            assert_eq!(after, whole, "trou après l'image {hole}");
+        }
     }
 
     /// Sans mesure de l'écran (Android 12 et après, arrière-plan) : tout est montré.
