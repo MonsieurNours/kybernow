@@ -39,6 +39,7 @@ import java.util.Locale
 import kotlin.coroutines.resume
 
 /** Une photographie demandée par le banc : une ligne de KYBERNOW_VITRINE_LISTE. */
+@androidx.compose.runtime.Immutable
 class Shot(val screen: String, val lang: String, val dark: Boolean, val instant: Double?, val width: Int, val height: Int, val out: String) {
     companion object {
         fun list(json: String) = JSONArray(json).let { a ->
@@ -81,6 +82,8 @@ class VitrineActivity : ComponentActivity() {
                     Log.w(TAG, "inconnue ${s.screen}")
                     continue
                 }
+                // La télécommande, pas le doigt : le focus se montre et se garde.
+                if (s.width == 1920) window.decorView.requestFocusFromTouch()
                 VitrineScreens.drawn = 0
                 VitrineScreens.expected = false
                 shown.value = s

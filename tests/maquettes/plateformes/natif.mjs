@@ -51,7 +51,7 @@ export const emulateur=paquet=>async(L,o)=>{const sdk=process.env.ANDROID_HOME||
  const groupes=new Map;for(const q of L){const k=taille(q).join('x')+'@'+JSON.parse(readFileSync(q.json)).densite;groupes.set(k,[...groupes.get(k)||[],q])}let n=0;
  try{const local=join(t,'vitrine');mkdirSync(join(local,'images'),{recursive:true});await lance('cp',[join(BANC,'vitrine/donnees.json'),local]);if(existsSync(IMAGES))await lance('cp',['-R',IMAGES+'/.',join(local,'images')]);
   // les dernières images des ordinateurs : celles des maquettes
-  const img=join(DEPOT,'docs/refonte-0.90/cristal/img');for(const f of['jeu','jeu2','pro','pro2'])await lance('cp',[join(img,f+'.webp'),join(local,'images')]);
+  const img=join(DEPOT,'docs/refonte-0.90/cristal/img');for(const f of['jeu','jeu2','pro','pro2','v-jeu','v-jeu2','v-pro','v-pro2'])await lance('cp',[join(img,f+'.webp'),join(local,'images')]);
   await adb('push',local,'/data/local/tmp/');await dans('rm -rf files/vitrine; mkdir -p files; cp -R /data/local/tmp/vitrine files/');await sh('rm -rf /data/local/tmp/vitrine; for k in window_animation_scale transition_animation_scale; do settings put global $k 0; done');
   for(const[k,Q]of groupes){const[pts,d]=k.split('@'),[l,h]=pts.split('x').map(Number);await sh(`am force-stop ${paquet}; wm size ${Math.round(l*d)}x${Math.round(h*d)}; wm density ${Math.round(160*d)}`);
    const liste=join(t,'liste.json');ecris(liste,JSON.stringify(Q.map(q=>({ecran:q.montre.id,langue:q.langue,theme:q.theme,instant:q.montre.instant,taille:taille(q),sortie:nom(q)}))));await adb('push',liste,'/data/local/tmp/vitrine-liste.json');

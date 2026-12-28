@@ -18,6 +18,7 @@ class VitrineData(private val root: JSONObject, private val images: File) {
 
     fun bitmap(name: String): Bitmap? = bitmaps.getOrPut(name) { File(images, name).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) } }
 
+    @androidx.compose.runtime.Stable
     inner class Lang(val json: JSONObject) {
         val computers = json.getJSONArray("ordinateurs").objects()
         fun computer(id: String) = when (id) {
@@ -29,10 +30,13 @@ class VitrineData(private val root: JSONObject, private val images: File) {
         fun tint(id: String) = if (computer(id).getString("teinte") == "glacier") KnTokens.Tint.Glacier else KnTokens.Tint.Spectre
         fun picture(id: String) = bitmap(computer(id).getString("image"))
 
+        fun thumb(id: String) = bitmap("v-" + computer(id).getString("image"))
+        fun title(id: String) = bitmap(json.getJSONObject("titres").getJSONObject(id).getString("image"))
+
         /** Le dernier titre joué, puis les favoris, puis le reste. */
-        fun titles(id: String): List<Title> {
+        fun titles(id: String, more: String? = null): List<Title> {
             val c = computer(id)
-            val favorites = c.getJSONArray("favoris").strings()
+            val favorites = c.getJSONArray("favoris").strings() + listOfNotNull(more)
             val order = c.getJSONArray("titres").strings()
             val rest = order.drop(1)
             return (order.take(1) + rest.filter { it in favorites } + rest.filter { it !in favorites }).map { k ->

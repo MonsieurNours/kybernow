@@ -31,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import fr.leslignesclaires.kybernow.KyberNowApp
+import fr.leslignesclaires.kybernow.block.CrystalSteps
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.BorrowAsk
 import fr.leslignesclaires.kybernow.core.BorrowReply
@@ -64,6 +65,7 @@ import fr.leslignesclaires.kybernow.model.Hdr
 import fr.leslignesclaires.kybernow.model.HdrScreen
 import fr.leslignesclaires.kybernow.model.HdrState
 import fr.leslignesclaires.kybernow.model.Host
+import fr.leslignesclaires.kybernow.model.Journal
 import fr.leslignesclaires.kybernow.model.KeyboardKeys
 import fr.leslignesclaires.kybernow.model.LastSession
 import fr.leslignesclaires.kybernow.model.PenChoice
@@ -96,6 +98,8 @@ import kotlin.math.roundToInt
  */
 class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActions {
     companion object {
+        /** Volume, alimentation : au système, toujours. */
+        val SYSTEM_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER)
         const val EXTRA_HOST = "host"
         /** Session d'invité (KyberNow Share) : la Station et ses jetons sont remis en mémoire par `KyberNowApp.handOverGuest`. */
         const val EXTRA_GUEST = "guest"
@@ -138,6 +142,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private lateinit var remote: RemoteRouter
     private lateinit var touch: TouchInput
     private lateinit var stylus: StylusInput
+    private lateinit var stage: SessionStage
     private lateinit var haptics: Haptics
     private val main = Handler(Looper.getMainLooper())
 
@@ -250,7 +255,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             host = intent.getStringExtra(EXTRA_HOST)?.let { app.hosts.get(it) } ?: run { finish(); return }
         }
         tv = app.form == FormFactor.TV
-        if (app.form == FormFactor.PHONE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -359,6 +363,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) root.post { state.videoSize.value?.let { (w, h) -> fitSurface(w, h) } }
         }
+        // L'avant et l'après de l'image : les étapes, l'entrée, un échec, le retour (SessionStage).
+        stage = SessionStage(
+            this, root, host.name, if (title == host.name) "" else title, if (loan != null) getString(R.string.lend_preparing) else "", CrystalSteps.Route.Computer,
+            cancel = ::quit, journal = { if (tv) leave(then = Handovers.Then.JOURNAL) else lifecycleScope.launch { Journal.share(this@SessionActivity, getString(R.string.journal_send)) } },
+        )
         haptics = Haptics(overlay).apply { level = host.settings.padHaptics }
         // Affichée : elle prend sa place de joueur avant la première annonce des manettes.
         if (ui.padShown) app.gamepads.setOnScreen(true)
@@ -673,6 +682,23 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 launch { state.videoSize.collect { it?.let { (w, h) -> fitSurface(w, h) } } }
+                launch {
+                    state.phase.combine(state.stationRestarting) { p, r -> p to r }.collect { (p, restarting) ->
+                        if (restarting) problems.restarted = true
+                        when {
+                            p == Phase.STREAMING -> stage.enter {
+                                ui.passageDone = true
+                                // Le téléphone tourne avec la main, verrou de rotation ou pas : une image d'ordinateur se regarde couchée.
+                                if (app.form == FormFactor.PHONE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                                surfaceView.requestFocus()
+                            }
+                            restarting -> stage.at(CrystalSteps.Stage.Restarting)
+                            p == Phase.PREPARING -> stage.at(CrystalSteps.Stage.Preparing)
+                            p == Phase.CONNECTING -> stage.at(CrystalSteps.Stage.Connecting)
+                            p == Phase.FIRST_IMAGES -> stage.at(CrystalSteps.Stage.FirstImages)
+                        }
+                    }
+                }
                 if (ui.micShown) launch { state.mic.collect { onMic(it) } }
                 launch {
                     state.ended.collect { e ->
@@ -682,9 +708,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                         // l'ordinateur. » et « Fermer » sur la carte de fin, plutôt qu'une fermeture sans un mot.
                         if (gaveBack()) {
                             ui.leaving = false
+                            failed(e)
                             return@collect
                         }
-                        if (e.error == null || quitting) finishSession()
+                        if (e.error == null || quitting) leave() else failed(e)
                     }
                 }
                 launch {
@@ -793,7 +820,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     }
 
     /** L'image garde son format, centrée (bandes d'encre). */
-    private fun fitSurface(vw: Int, vh: Int) = SessionSurface.fit(surfaceView, vw, vh)
+    private fun fitSurface(vw: Int, vh: Int) {
+        SessionSurface.fit(surfaceView, vw, vh)?.let { r -> stage.video(r.left, r.top, r.width(), r.height()) }
+    }
 
     // MARK: - Surface
 
@@ -911,6 +940,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         cameraPoll.removeCallbacksAndMessages(null)
         camera.release()
         state.close()
+        if (::stage.isInitialized) stage.release()
         val h = handle
         handle = 0L
         if (h != 0L) Thread({ Native.sessionFree(h) }, "kybernow-fin").start()
@@ -921,7 +951,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     override fun quit() {
         // « Fermer » sur la carte de l'ordinateur rendu (la session a déjà fini).
         if (quitting) {
-            if (state.ended.value != null) finishSession()
+            if (state.ended.value != null) leave()
             return
         }
         quitting = true
@@ -939,38 +969,74 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         pads.capture()
         val h = handle
         if (h == 0L || state.ended.value != null) {
-            finishSession()
+            leave()
             return
         }
         ui.leaving = true
-        // L'ordinateur remet son écran et son son avant de répondre ; au-delà de 6 s, on part
-        // quand même (la session finit en arrière-plan, voir onDestroy).
-        main.postDelayed({ finishSession() }, 6000)
+        // Jamais entré dans l'image : rien à garder ni à attendre.
+        if (state.firstImageAt.get() == 0L) {
+            Native.sessionStop(h)
+            leave()
+            return
+        }
+        saveLast()
         // Un invité (ou un emprunt) ne garde pas d'image : elle n'appartient à aucun ordinateur de l'appareil. Fermer un
         // emprunt ne rend pas l'ordinateur : l'ami peut y revenir pendant 15 min.
-        if (!hostSession) Native.sessionStop(h) else captureLastImage { Native.sessionStop(h) }
+        // L'image se referme aussitôt dans le bloc ; l'ordinateur remet son écran et son son pendant ce temps, et la session
+        // finit en arrière-plan (onDestroy).
+        captureLastImage { b -> Native.sessionStop(h); leave(b) }
+    }
+
+    /** Le retour à l'accueil : la dernière image se referme dans le bloc. [then] : ce que l'accueil fera ensuite. */
+    private fun leave(picture: Bitmap? = null, then: Handovers.Then = Handovers.Then.NOTHING) {
+        if (isFinishing || left) return
+        left = true
+        overlay.visibility = View.GONE
+        Handovers.back(Handovers.Return(host.id, picture.takeIf { hostSession }, then))
+        stage.leave(picture) { finishSession() }
+    }
+    private var left = false
+
+    private val problems = ProblemState()
+
+    /** La session n'a pas abouti, ou s'est arrêtée : la page qui dit quoi faire, affinée par ce que répond l'ordinateur. */
+    private fun failed(e: Ended) {
+        val a = ProblemActions(
+            home = { leave() }, again = { leave(then = Handovers.Then.AGAIN) }, join = { leave(then = Handovers.Then.JOIN) }, password = { leave(then = Handovers.Then.PASSWORD) },
+            compare = { leave(then = Handovers.Then.REINSTALLED) }, wake = { leave(then = Handovers.Then.WAKE) },
+        )
+        ui.closeAll()
+        pads.capture()
+        val last = if (hostSession && state.firstImageAt.get() != 0L) runCatching { android.graphics.BitmapFactory.decodeFile(app.hosts.imageFile(host.id).path) }.getOrNull() else null
+        stage.fail(last) { sessionProblem(ui, e, problems, a) }
+        if (hostSession && state.firstImageAt.get() == 0L && !problems.restarted) lifecycleScope.launch {
+            problems.diagnosis = diagnose(console().use { it.info() }, host.wakeTargets.isNotEmpty())
+        }
     }
 
     /** La dernière image de la session, pour l'accueil et la rangée d'Android TV. */
-    private fun captureLastImage(next: () -> Unit) {
+    private fun captureLastImage(next: (Bitmap?) -> Unit) {
         // Une seule fois : à la copie ou, si elle traîne, au bout de 800 ms.
         val done = java.util.concurrent.atomic.AtomicBoolean(false)
-        val then = { if (!done.getAndSet(true)) next() }
-        main.postDelayed({ then() }, 800)
+        val then = { b: Bitmap? -> if (!done.getAndSet(true)) next(b) }
+        main.postDelayed({ then(null) }, 800)
         val w = surfaceView.width
         val h = surfaceView.height
-        if (w <= 0 || h <= 0 || state.firstImageAt.get() == 0L) { then(); return }
+        if (w <= 0 || h <= 0 || state.firstImageAt.get() == 0L) { then(null); return }
         val bmp = Bitmap.createBitmap(w / 2, h / 2, Bitmap.Config.ARGB_8888)
         val thread = HandlerThread("kybernow-image").apply { start() }
         runCatching {
             PixelCopy.request(surfaceView, bmp, { result ->
-                if (result == PixelCopy.SUCCESS) {
+                val copied = result == PixelCopy.SUCCESS
+                // Le retour n'attend pas l'écriture du fichier.
+                main.post { then(bmp.takeIf { copied }) }
+                // Celle d'un invité ou d'un emprunt ne se garde pas : elle n'appartient à aucun ordinateur de l'appareil.
+                if (copied && hostSession) {
                     runCatching { FileOutputStream(app.hosts.imageFile(host.id)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
                 }
                 thread.quitSafely()
-                main.post(then)
             }, Handler(thread.looper))
-        }.onFailure { thread.quitSafely(); then() }
+        }.onFailure { thread.quitSafely(); then(null) }
     }
 
     /**
@@ -1000,6 +1066,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private fun finishSession() {
         if (isFinishing) return
         finish()
+        noTransition()
     }
 
     // MARK: - Menu et barre
@@ -1686,12 +1753,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val h = handle
         if (h == 0L || state.ended.value != null) {
             Lend.leave(l)
-            finishSession()
+            leave()
             return
         }
         ui.leaving = true
-        // Au-delà de 6 s sans la carte « Vous avez rendu l'ordinateur. », on part quand même.
-        main.postDelayed({ if (!gaveBack()) finishSession() }, 6000)
+        // Au-delà de 6 s sans la page « Vous avez rendu l'ordinateur. », on part quand même.
+        main.postDelayed({ if (!gaveBack()) leave() }, 6000)
         Native.sessionGiveBack(h)
     }
 
@@ -1862,8 +1929,13 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val code = event.keyCode
         // Une touche n'est pas un clic de souris (voir `share`).
         if (down) mouseClick = false
+        // Avant l'image, après elle, sur une page d'échec : rien ne part à l'ordinateur, tout va à la page (les étapes, « Annuler »).
+        if (!stage.done && code !in SYSTEM_KEYS) {
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BUTTON_B) { if (!down) quit(); return true }
+            return super.dispatchKeyEvent(if (code == KeyEvent.KEYCODE_BUTTON_A) KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER) else event)
+        }
         // Volume, alimentation : au système.
-        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE || code == KeyEvent.KEYCODE_POWER) {
+        if (code in SYSTEM_KEYS) {
             return super.dispatchKeyEvent(event)
         }
         // Bouton Retour (ou Suivant) de la souris : Android en fait aussi la touche Retour, qui ouvrait la barre en plus du

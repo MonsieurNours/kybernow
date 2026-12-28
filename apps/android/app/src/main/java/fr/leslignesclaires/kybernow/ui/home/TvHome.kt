@@ -90,7 +90,7 @@ enum class TvFocus { Connect, Computer, Titles, Others, Top, Profile, Cancel, No
  * autres ordinateurs, que la page remonte quand le focus y descend. [solo] : l'ordinateur d'un ami.
  */
 @Composable
-fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, modifier: Modifier = Modifier, solo: Boolean = false, focus: TvFocus = TvFocus.Connect, focusAt: Int = 0) {
+fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, modifier: Modifier = Modifier, solo: Boolean = false, focus: TvFocus = TvFocus.Connect, focusAt: Int = 0, banner: (@Composable () -> Unit)? = null) {
     val item = items[at]
     val t = texts()
     val p = LocalCristal.current
@@ -110,6 +110,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
         // Le bloc se tourne vers le bouton qui va l'ouvrir.
         block?.view?.lean(if (onMain) -13 / 9.0 else 0.0, if (onMain) -2 / 9.0 else 0.0)
     }
+    block?.nameTop = if (roomy) 300f else 190f
     fun mark(want: TvFocus, i: Int = 0) = if (focus == want && focusAt == i) Modifier.focusRequester(target) else Modifier
 
     Box(modifier.fillMaxSize()) {
@@ -136,6 +137,8 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                     PROFILES.forEachIndexed { i, k -> TvButton(t.link("home.profiles.$k.name"), { a.profile(i) }, mark(TvFocus.Profile, i), TvLook.Choice, active = i == item.profile) }
                 }
             }
+            // Sous l'ordinateur choisi, là où les titres commencent.
+            if (banner != null) Box(Modifier.offset(if (roomy) 830.dp else 706.dp, if (roomy) 760.dp else 500.dp).width(900.dp)) { banner() }
             TvShelf(item, a.shelf, onTitle, { onTitle = it }, Modifier.offset(y = 586.dp), if (focus == TvFocus.Titles) focusAt to target else null, solo)
             if (items.size > 1 || solo) Column(Modifier.offset(110.dp, 984.dp).semantics { contentDescription = t.link("tv.home.others") }) {
                 KText(t.link("tv.home.others"), KnStyle(false, 600, 100f, 28f, 1.06f), color = p.textSecond, title = true)
@@ -164,7 +167,7 @@ private fun TvWake(item: StageItem) {
             KText(t.link("titles.wake.rienT", "p" to (w.by ?: item.name), "n" to item.name), KnStyle.body(27f))
             Column(Modifier.padding(top = 6.dp), Arrangement.spacedBy(3.dp)) {
                 for (i in 0..2) Row {
-                    Spacer(Modifier.padding(start = 1.dp, top = 11.3.dp, end = 17.dp).size(14.dp).ground(Color.Transparent, CutShape(2.dp), p.muted, 2.dp))
+                    Spacer(Modifier.padding(start = 1.dp, top = 11.3.dp, end = 13.dp).size(18.dp).ground(Color.Transparent, CutShape(2.dp), p.muted, 2.dp))
                     KText(t.link("titles.wake.verif.$i", "p" to (w.by ?: item.name)), KnStyle.body(27f), color = p.textSecond)
                 }
             }
@@ -179,7 +182,7 @@ private fun TvComputer(x: StageItem, go: () -> Unit, modifier: Modifier, onFocus
     TvPressable(go, modifier, onFocus = onFocus) { f ->
         Column(Modifier.width(260.dp).ground(Color.Transparent, CutShape(20.dp), if (f) p.text else Color.Unspecified, 3.dp).padding(16.dp, 16.dp, 16.dp, 18.dp)) {
             Box(Modifier.size(228.dp, 128.dp)) {
-                Vignette(remember(x.picture) { x.picture?.asImageBitmap() }, x.alive, 14.dp)
+                Vignette(remember(x.picture, x.thumb) { (x.thumb ?: x.picture)?.asImageBitmap() }, x.alive, 14.dp)
                 if (!x.console) MiniBlock(58.dp, Modifier.align(Alignment.BottomEnd).offset(10.dp, 14.dp), x.tint, x.alive)
             }
             KText(x.name, KnStyle(false, 600, 100f, 24f, 1.15f, -0.015f), Modifier.padding(top = 22.dp), maxLines = 1)
@@ -309,7 +312,7 @@ private fun TvResume(x: Title, picture: android.graphics.Bitmap?, go: () -> Unit
                 val w = 1.dp.toPx()
                 drawRoundRect(Color.White.copy(alpha = 0.16f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(14.dp.toPx() - w / 2), Stroke(w))
             }) {
-                Cover(x, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 24.dp).width(82.dp), 8.dp, shaded = false)
+                Cover(x, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 24.dp).width(82.dp).ring(8.dp), 8.dp, shaded = false)
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 128.dp, end = 20.dp, bottom = 22.dp)) {
                     val s = KnStyle.body(24f, 450, 1.35f)
                     KText(t.link("titles.reprendre"), s, color = Color(0xFFDCE5E9))

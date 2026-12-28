@@ -1094,6 +1094,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         setStation(id, StationTask.Failed(StationFailure.NOT_BACK))
     }
 
+    /** [password] est-il accepté maintenant ? Essayé auprès d'Admin, sans rien garder. */
+    suspend fun tryPassword(id: String, password: String): Reply<HostInfo>? {
+        val h = hosts.value.firstOrNull { it.id == id } ?: return null
+        return ConsoleClient(h.address, h.port, h.user, password, h.fingerprint).use { it.info() }
+    }
+
     // MARK: - Empreinte
 
     /**

@@ -1,6 +1,11 @@
 {
  "": "Zones qu'une app ne peut pas reproduire à l'identique. Chacune dit pourquoi ; sans raison, le banc la refuse. sel : sélecteur CSS, cherché dans la maquette ; rect : [x, y, largeur, hauteur] en points logiques.",
  "exclusions": [
+  {"apps": ["androidtv"], "ecrans": "tv.accueil.mac", "rect": [0, 0, 1920, 1080], "raison": "maquette photographiée 202 points trop bas : le navigateur a fait défiler la page pour montrer l'ordinateur choisi. Même écran que tv.accueil, avec d'autres données"},
+  {"apps": ["android", "android-tablette", "androidtv"], "ecrans": "*.connexion,*.c1,*.c2,*.c3", "sel": ".cx-lu", "raison": "lueur dans la coupe, photographiée entre deux passages : la maquette en garde un reste, le moteur du bloc n'en dessine pas"},
+  {"apps": ["android", "android-tablette"], "ecrans": "ajouter.*,bienvenue.*,compte.*,pret.*,session.*,phoneset.*,tvset.*,demarrage.*", "sel": ".p-stat", "raison": "barre d'état du système"},
+  {"apps": ["android", "android-tablette"], "ecrans": "ajouter.*,bienvenue.*,compte.*,pret.*,session.*,phoneset.*,tvset.*,demarrage.*", "sel": ".p-indic", "raison": "trait d'accueil du système"},
+  {"apps": ["android", "android-tablette", "androidtv"], "ecrans": "phone.*,tv.*,bienvenue.*,session.*", "sel": ".jq b", "raison": "lettrage des jaquettes : une vraie jaquette porte déjà son nom, l'app n'écrit rien dessus"},
   {"apps": ["windows", "linux"], "ecrans": "link.*,computer.*,settings.*", "sel": ".fen", "raison": "barre de titre du système : la maquette montre celle du Mac"},
   {"apps": ["mac"], "ecrans": "link.*,computer.*,settings.*", "sel": ".fen .feux", "raison": "feux de la fenêtre, dessinés par macOS"},
   {"apps": ["installateur-link"], "ecrans": "linkinstall.win.*", "sel": ".y-tb", "raison": "barre de titre de Windows"},

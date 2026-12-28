@@ -322,7 +322,13 @@ class SessionUi(
     val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || statsOpen || typing || shareOpen || qualityOpen || watchScreenOpen || lendOpen || giveBackConfirm || shortcutsOpen
 
     /** Quelque chose est à l'écran par-dessus l'image (l'avis des raccourcis compris, qui ne prend rien). */
-    val anything get() = covering || padShown || reminder != null
+    val anything get() = passageDone && !leaving && (covering || padShown || reminder != null)
+
+    /** La session s'arrête : plus un menu ni une feuille. */
+    fun closeAll() {
+        menuOpen = false; barOpen = false; keysOpen = false; keyboardOpen = false; typing = false; shareOpen = false; qualityOpen = false
+        watchScreenOpen = false; lendOpen = false; giveBackConfirm = false; statsOpen = false; shortcuts = null; reminder = null
+    }
 }
 
 /**

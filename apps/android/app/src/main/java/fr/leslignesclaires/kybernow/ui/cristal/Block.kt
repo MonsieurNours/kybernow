@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.cristal
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -64,9 +65,11 @@ fun KnTokens.Tint.block() = when (this) {
     KnTokens.Tint.Rubis -> CrystalBlockView.Tint.Rubis
 }
 
-/** Le bloc vivant, avec ses images dans l'app : textures de 480 pixels sur un téléviseur, de 960 ailleurs. */
-fun liveBlock(context: Context, place: BlockPlace, dark: Boolean, tint: KnTokens.Tint, tv: Boolean): CrystalBlockView {
+/** Le bloc vivant, avec ses images dans l'app : textures de 960 pixels, de 480 sur un appareil à court de mémoire (petites box). */
+fun liveBlock(context: Context, place: BlockPlace, dark: Boolean, tint: KnTokens.Tint): CrystalBlockView {
     val assets = context.applicationContext.assets
-    val read: (String) -> InputStream = if (!tv) { n -> assets.open("bloc/$n.webp") } else { n -> runCatching { assets.open("bloc480/$n.webp") }.getOrElse { assets.open("bloc/$n.webp") } }
-    return CrystalBlockView(context, place, tint = tint.block(), dark = dark, large = !tv, read = read)
+    val memory = context.getSystemService(ActivityManager::class.java)
+    val small = memory.isLowRamDevice || memory.memoryClass < 192
+    val read: (String) -> InputStream = if (!small) { n -> assets.open("bloc/$n.webp") } else { n -> runCatching { assets.open("bloc480/$n.webp") }.getOrElse { assets.open("bloc/$n.webp") } }
+    return CrystalBlockView(context, place, tint = tint.block(), dark = dark, large = !small, read = read)
 }

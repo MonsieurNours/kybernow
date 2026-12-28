@@ -38,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -126,7 +129,7 @@ fun KButton(
     title: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Kind = Kind.Outline, scale: Scale = Scale.Regular, icon: String? = null, trailing: String? = null,
     enabled: Boolean = true, text: Float = scale.text, padding: Dp = if (kind == Kind.Bare && scale == Scale.Regular) Size.buttonBarePadding else scale.padding,
     height: Dp = scale.height, ink: Color = Color.Unspecified, fill: Color = Color.Unspecified, label: String? = null, focus: FocusLook = FocusLook(), chamfer: Dp = if (kind == Kind.Primary) KnTokens.Chamfer.primaryButton else 0.dp,
-    weight: Int = if (kind == Kind.Bare) 550 else 600,
+    weight: Int = if (kind == Kind.Bare) 550 else 600, iconText: Float = text,
 ) {
     val p = LocalCristal.current
     Pressable(onClick, modifier, enabled, label = label, focus = focus) { s ->
@@ -141,7 +144,7 @@ fun KButton(
             Modifier.buttonGround(p, kind, s, fill, chamfer).heightIn(min = height).padding(horizontal = padding),
             horizontalArrangement = Arrangement.spacedBy((text * 0.55f).dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Picto(icon, sideFor(text), color = color)
+            if (icon != null) Picto(icon, sideFor(iconText), color = color)
             KText(title, KnStyle.body(text, weight), color = color, maxLines = 1, modifier = Modifier.weight(1f, fill = false), shaded = kind != Kind.Primary)
             if (trailing != null) Picto(trailing, sideFor(text), color = color)
         }
@@ -154,7 +157,7 @@ private fun Modifier.buttonGround(p: Cristal, kind: Kind, s: Press, fill: Color,
     if (!s.enabled) return ground(Color.Transparent, CutShape(Radius.control), p.line)
     return when (kind) {
         Kind.Primary -> ground(if (fill != Color.Unspecified) fill else if (s.pressed) p.fillPress else if (s.hover) p.fillHover else p.fill, shape)
-        Kind.Outline -> ground(if (p.overPicture) s.wash(p).over(p.background).let { if (s.hover || s.pressed) it.copy(alpha = 0.6f) else p.background.copy(alpha = 0.42f) } else s.wash(p), CutShape(Radius.control), p.lineStrong)
+        Kind.Outline -> ground(if (fill != Color.Unspecified) (if (s.hover || s.pressed) s.wash(p) else fill) else if (p.overPicture) s.wash(p).over(p.background).let { if (s.hover || s.pressed) it.copy(alpha = 0.6f) else p.background.copy(alpha = 0.42f) } else s.wash(p), CutShape(Radius.control), p.lineStrong)
         Kind.Bare -> ground(s.wash(p), CutShape(Radius.control))
     }
 }
@@ -308,6 +311,49 @@ fun KField(
             },
         )
         if (error != null) KText(error, KnStyle.body(16f, 550), Modifier.padding(top = 8.dp), color = p.bad)
+    }
+}
+
+/** Le champ d'une page : plus haut, sa note dessous. [secret] : « Afficher » le découvre. */
+@Composable
+fun JourneyField(
+    title: String, value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier, note: String = "", error: Boolean = false, secret: Boolean = false, mono: Boolean = false, prompt: String = "",
+    keyboard: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, focusFirst: Boolean = false, tv: Boolean = LocalTv.current,
+) {
+    val p = LocalCristal.current
+    val t = texts()
+    var focused by remember { mutableStateOf(false) }
+    var clear by remember { mutableStateOf(false) }
+    val first = remember { FocusRequester() }
+    if (focusFirst) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val text = if (tv) (if (mono) 28f else 31f) else if (mono) 15.5f else 17f
+    val shape = CutShape(if (tv) 14.dp else Radius.field)
+    Column(modifier) {
+        KText(title, KnStyle.body(if (tv) 26f else 14.5f, 600), Modifier.padding(bottom = if (tv) 12.dp else 7.dp), spoken = "")
+        BasicTextField(
+            value, onValue, Modifier.fillMaxWidth().focusRequester(first).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = title; if (error) error(note) },
+            singleLine = true, keyboardOptions = keyboard, keyboardActions = actions, cursorBrush = SolidColor(p.accent),
+            visualTransformation = if (secret && !clear) PasswordVisualTransformation() else VisualTransformation.None,
+            textStyle = TextStyle(color = p.text, fontSize = text.sp, fontFamily = if (mono) FieldFonts.mono else FieldFonts.text, fontFeatureSettings = "'lnum','tnum'"),
+            decorationBox = { inner ->
+                Row(
+                    Modifier.then(if (tv) Modifier.focusRing(focused, p.text, shape.radius, 4.dp, 4.dp) else Modifier.focusRing(focused && keys, p.accent, shape.radius, 1.dp))
+                        .ground(if (p.overPicture) p.band.copy(alpha = 0.82f) else p.band, shape, if (error) p.bad else p.lineStrong, if (error) 1.5.dp else 1.dp)
+                        .heightIn(min = if (tv) 92.dp else 50.dp).padding(start = if (tv) 30.dp else 16.dp, end = if (secret && !tv) 4.dp else 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f), Alignment.CenterStart) {
+                        if (value.isEmpty()) KText(prompt, KnStyle.body(text), color = p.faint, maxLines = 1, spoken = "")
+                        inner()
+                    }
+                    if (secret && !tv) Pressable({ clear = !clear }, focus = FocusLook(8.dp, (-2).dp)) { s ->
+                        Box(Modifier.heightIn(min = 44.dp).ground(s.wash(p), CutShape(8.dp)).padding(horizontal = 14.dp), Alignment.Center) { KText(t.link(if (clear) "start.common.hide" else "start.common.show"), KnStyle.body(14.5f, 600), color = p.textSecond, maxLines = 1) }
+                    }
+                }
+            },
+        )
+        if (note.isNotEmpty()) KText(note, KnStyle.body(if (tv) 25f else 14.5f), Modifier.padding(top = if (tv) 12.dp else 7.dp), if (error) p.bad else p.muted)
     }
 }
 

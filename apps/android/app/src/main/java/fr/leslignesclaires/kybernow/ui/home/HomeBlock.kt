@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.block.CrystalBlockView
+import fr.leslignesclaires.kybernow.session.Handover
 import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
@@ -29,6 +30,23 @@ class HomeBlock internal constructor(val view: CrystalBlockView, private val sca
     private var place: BlockPlace? = null
     private var item: StageItem? = null
     private var shownPicture: Bitmap? = null
+    /** Le haut du nom, sous le bloc, en points : les étapes de la connexion y prennent sa place. */
+    var nameTop = 0f
+
+    /** Ce que la session reprend : le même bloc, au même endroit. */
+    fun handover(): Handover? {
+        val p = place ?: return null
+        val i = item ?: return null
+        return Handover(p.scaled(), i.tint, shownPicture, i.console, nameTop)
+    }
+
+    /** Au retour d'une session : la dernière image est là, le trait s'éteint. */
+    fun back(picture: Bitmap?) {
+        if (picture != null) { shownPicture = picture; view.setPicture(picture) }
+        view.pose(1.0, 0.0)
+        view.close()
+    }
+
     private fun BlockPlace.scaled() = BlockPlace(x * scale, y * scale, side * scale)
 
     /** Où la mise en page met le bloc. */
@@ -71,7 +89,7 @@ fun rememberHomeBlock(): HomeBlock {
     val tv = LocalTv.current
     val block = remember {
         val m = context.resources.displayMetrics
-        HomeBlock(liveBlock(context, BlockPlace(0.0, 0.0, 0.0), p.dark, KnTokens.Tint.Spectre, tv), if (tv) m.widthPixels / m.density / 1920f else 1f)
+        HomeBlock(liveBlock(context, BlockPlace(0.0, 0.0, 0.0), p.dark, KnTokens.Tint.Spectre), if (tv) m.widthPixels / m.density / 1920f else 1f)
     }
     val reduced = LocalReduced.current
     LaunchedEffect(p.dark) { block.view.setDark(p.dark) }

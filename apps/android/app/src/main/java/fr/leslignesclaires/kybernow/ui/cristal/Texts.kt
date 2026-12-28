@@ -29,6 +29,9 @@ class Texts(private val assets: AssetManager, val lang: String) {
     fun games(key: String, vararg values: Pair<String, String>) = text("games", key, values)
     fun start(key: String, vararg values: Pair<String, String>) = text("linkos", key, values)
 
+    /** Une clé donnée par le cœur : « domaine:chemin ». */
+    fun of(key: String, vararg values: Pair<String, String>) = if (key.isEmpty()) "" else text(key.substringBefore(':'), key.substringAfter(':'), values)
+
     private fun text(domain: String, key: String, values: Array<out Pair<String, String>>): String {
         val name = "$domain.$lang"
         var s = (loaded[name] ?: read(name).also { loaded[name] = it })[key] ?: run {

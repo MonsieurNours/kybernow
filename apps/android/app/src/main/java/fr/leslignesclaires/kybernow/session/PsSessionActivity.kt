@@ -1,6 +1,10 @@
 package fr.leslignesclaires.kybernow.session
 
 import android.content.Context
+import fr.leslignesclaires.kybernow.ui.cristal.texts
+import fr.leslignesclaires.kybernow.ui.connection.Problems
+import fr.leslignesclaires.kybernow.model.Journal
+import fr.leslignesclaires.kybernow.block.CrystalSteps
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
@@ -81,6 +85,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     private lateinit var cui: ConsoleUi
     private lateinit var surfaceView: SurfaceView
     private lateinit var overlay: ComposeView
+    private lateinit var stage: SessionStage
     private lateinit var haptics: Haptics
     private lateinit var shortcuts: SessionShortcuts
     private val main = Handler(Looper.getMainLooper())
@@ -122,7 +127,6 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         address = intent.getStringExtra(EXTRA_ADDRESS) ?: console.address
         if (intent.getBooleanExtra(EXTRA_REMOTE, false)) remote = app.takeRemote() ?: run { finish(); return }
         tv = app.form == FormFactor.TV
-        if (app.form == FormFactor.PHONE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -160,6 +164,12 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) root.post { state.videoSize.value?.let { (w, h) -> fitSurface(w, h) } }
         }
+        // L'avant et l'après de l'image, comme face à un ordinateur : une stèle au lieu du bloc.
+        val woken = intent.getBooleanExtra(EXTRA_WOKEN, false)
+        stage = SessionStage(
+            this, root, console.name, "", "", if (woken) CrystalSteps.Route.ConsoleAsleep else CrystalSteps.Route.Console,
+            cancel = ::quit, journal = { if (tv) leave(then = Handovers.Then.JOURNAL) else lifecycleScope.launch { Journal.share(this@PsSessionActivity, getString(R.string.journal_send)) } },
+        )
         haptics = Haptics(overlay)
         if (ui.padShown) app.gamepads.setOnScreen(true)
         // Les raccourcis d'une partie (docs/link-ui.md, « Raccourcis », rubrique « Partie PlayStation »).
@@ -196,9 +206,23 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 launch { state.videoSize.collect { it?.let { (w, h) -> fitSurface(w, h) } } }
                 launch {
+                    state.phase.collect { p ->
+                        when (p) {
+                            Phase.STREAMING -> stage.enter {
+                                ui.passageDone = true
+                                if (app.form == FormFactor.PHONE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                                surfaceView.requestFocus()
+                            }
+                            Phase.CONNECTING -> stage.at(CrystalSteps.Stage.Connecting)
+                            Phase.FIRST_IMAGES -> stage.at(CrystalSteps.Stage.FirstImages)
+                            else -> {}
+                        }
+                    }
+                }
+                launch {
                     state.ended.collect { e ->
                         if (e == null) return@collect
-                        if (e.error == null || quitting) finishSession()
+                        if (e.error == null || quitting) leave() else failed(e)
                     }
                 }
                 launch {
@@ -247,7 +271,9 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         app.gamepads.start()
     }
 
-    private fun fitSurface(vw: Int, vh: Int) = SessionSurface.fit(surfaceView, vw, vh)
+    private fun fitSurface(vw: Int, vh: Int) {
+        SessionSurface.fit(surfaceView, vw, vh)?.let { r -> stage.video(r.left, r.top, r.width(), r.height()) }
+    }
 
     // MARK: - Rappels de la partie (fils du cœur)
 
@@ -378,7 +404,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     override fun quit() {
         if (quitting) {
-            finishSession()
+            leave()
             return
         }
         quitting = true
@@ -388,19 +414,44 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         ui.shortcuts = null
         ui.pad.releaseAll()
         if (handle == 0L || state.ended.value != null) {
-            finishSession()
+            leave()
             return
         }
         ui.leaving = true
         val h = handle
-        // La partie s'arrête sur un autre fil (elle attend la fin de son fil) ; la fin arrive par `onPsState`.
-        Thread({ PsNative.stop(h); main.post { finishSession() } }, "kybernow-fin").start()
+        // La partie s'arrête sur un autre fil (elle attend la fin de son fil) ; l'image se referme pendant ce temps.
+        Thread({ PsNative.stop(h) }, "kybernow-fin").start()
         handle = 0L
+        leave()
+    }
+
+    /** Le retour à l'accueil : l'image se referme dans la stèle. */
+    private fun leave(then: Handovers.Then = Handovers.Then.NOTHING) {
+        if (isFinishing || left) return
+        left = true
+        overlay.visibility = View.GONE
+        Handovers.back(Handovers.Return(console.id, null, then))
+        stage.leave(null) { finishSession() }
+    }
+    private var left = false
+
+    private fun failed(e: Ended) {
+        ui.closeAll()
+        setCaptured(true)
+        stage.fail {
+            val t = texts()
+            val home = { leave() }
+            val again = { leave(Handovers.Then.AGAIN) }
+            val reason = e.error.orEmpty()
+            if (state.firstImageAt.get() != 0L) Problems(t, console.name, home).stopped(reason, again)
+            else Problems(t, console.name, home).failed(getString(R.string.session_failed), reason, again)
+        }
     }
 
     private fun finishSession() {
         if (isFinishing) return
         finish()
+        noTransition()
     }
 
     // MARK: - Barre et menu
@@ -574,8 +625,11 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
         val code = event.keyCode
-        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE || code == KeyEvent.KEYCODE_POWER) {
-            return super.dispatchKeyEvent(event)
+        if (code in SessionActivity.SYSTEM_KEYS) return super.dispatchKeyEvent(event)
+        // Avant l'image, après elle, sur une page d'échec : tout va à la page.
+        if (!stage.done) {
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BUTTON_B) { if (!down) quit(); return true }
+            return super.dispatchKeyEvent(if (code == KeyEvent.KEYCODE_BUTTON_A) KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER) else event)
         }
         // Le clavier de la console est ouvert : les touches écrivent dans son champ (Échap annule).
         if (cui.keyboard != null && !Gamepads.isGamepadEvent(event)) {

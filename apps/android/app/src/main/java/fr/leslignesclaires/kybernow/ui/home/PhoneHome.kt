@@ -133,10 +133,11 @@ fun PhoneHome(items: List<StageItem>, at: Int, a: StageActions, bars: Bars, bloc
         val neighbours = m[1].measure(Constraints.fixed(w, zone))
         val pointsY = zoneY + zone + gapPoints
         val bodyY = pointsY + points.height + gapBody
-        // La rangée des titres garde la distance de la maquette aux boutons.
-        val rowY = actsY - row.height - px(9f)
+        // La rangée des titres suit le nom, à la distance de la maquette ; jamais sous les boutons.
+        val rowY = minOf(bodyY + maxOf(px(108f), body.height - px(8f)), actsY - row.height)
         val k = (zone.toFloat() / zone0).coerceAtMost(1.35f)
         block?.lay(BlockPlace(w / 2.0 / u, (zoneY + zone * (if (roomy) 0.48 else 0.4828)) / u, (if (roomy) 248.0 else 196.0) * k))
+        block?.nameTop = bodyY / u
         layout(w, h) {
             neighbours.place(0, zoneY)
             points.place((w - points.width) / 2, pointsY)
@@ -212,10 +213,10 @@ private fun Body(item: StageItem, modifier: Modifier) {
             }
             is WakeNote.Silent -> Column(Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
                 val s = KnStyle.body(15f, leading = 1.4f)
-                KText(t.link("titles.wake.rienT", "p" to (w.by ?: item.name), "n" to item.name), s, wrap = Wrap.Balance, align = 0)
+                KText(t.link("titles.wake.rienT", "p" to (w.by ?: item.name), "n" to item.name), s, align = 0)
                 Column(Modifier.padding(top = 14.dp).fillMaxWidth().ground(p.background.copy(alpha = 0.52f), CutShape(14.dp), p.line).padding(horizontal = 18.dp, vertical = 16.dp), Arrangement.spacedBy(9.dp)) {
                     for (i in 0..2) Row {
-                        Spacer(Modifier.padding(start = 1.dp, top = 6.3.dp, end = 10.dp).size(9.dp).ground(androidx.compose.ui.graphics.Color.Transparent, CutShape(2.dp), p.muted, 1.5.dp))
+                        Spacer(Modifier.padding(start = 1.dp, top = 6.3.dp, end = 8.dp).size(11.dp).ground(androidx.compose.ui.graphics.Color.Transparent, CutShape(2.dp), p.muted, 1.dp))
                         KText(t.link("titles.wake.verif.$i", "p" to (w.by ?: item.name)), s, color = p.textSecond, wrap = Wrap.Plain)
                     }
                 }
@@ -226,14 +227,15 @@ private fun Body(item: StageItem, modifier: Modifier) {
 
 /** « En ligne · Windows 11 Pro », sur une ligne de base. */
 @Composable
-fun StateLine(item: StageItem, modifier: Modifier = Modifier, text: Float = 16f, gap: Dp = 9.dp) {
+fun StateLine(item: StageItem, modifier: Modifier = Modifier, text: Float = 16f, gap: Dp = 9.dp, second: Dp = 0.dp) {
     val p = LocalCristal.current
     androidx.compose.foundation.layout.FlowRow(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(gap, Alignment.CenterHorizontally)) {
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
             StateDot(item.dot, text, Modifier.alignBy { it.measuredHeight })
             KText(item.state, KnStyle.body(text, 600), Modifier.alignByBaseline())
         }
-        if (item.system.isNotEmpty()) KText(item.system, KnStyle.body(text), color = p.muted)
+        // L'ordinateur d'un ami : sa phrase prend la ligne.
+        if (item.system.isNotEmpty() && !item.friend) KText(item.system, KnStyle.body(text), Modifier.padding(start = second), p.muted)
     }
 }
 

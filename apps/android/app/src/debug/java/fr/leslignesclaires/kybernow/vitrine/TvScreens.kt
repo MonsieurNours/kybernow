@@ -29,7 +29,7 @@ private val ORDER = listOf("main", "studio", "attic", "montage")
 private fun VitrineData.Lang.tv(t: Texts, awake: Set<String> = emptySet(), profile: Int = 0): List<StageItem> {
     val all = items(t, awake = awake, profile = profile).associateBy { it.id }
     val ps = json.getJSONObject("console")
-    return ORDER.map { all.getValue(it) } + StageItem("ps5", ps.getString("name"), dot = Dot.Waiting, state = ps.getString("state"), picture = computer("attic").let { picture("attic") }, console = true, profile = null)
+    return ORDER.map { all.getValue(it) } + StageItem("ps5", ps.getString("name"), dot = Dot.Waiting, state = ps.getString("state"), picture = picture("attic"), thumb = thumb("attic"), console = true, profile = null)
 }
 
 @Composable

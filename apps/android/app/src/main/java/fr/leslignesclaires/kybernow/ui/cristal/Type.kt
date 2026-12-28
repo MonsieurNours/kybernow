@@ -34,6 +34,8 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import fr.leslignesclaires.kybernow.R
@@ -96,7 +98,9 @@ private class Line(val runs: List<Run>, val width: Float, val text: String)
  * Chrome, titres équilibrés, pas de mot seul en fin de paragraphe. Le texte de Compose arrondit chaque ligne au pixel
  * et coupe autrement ; celui-ci se dessine aussi sans reconstruire de paragraphe.
  */
-private class Laid(val text: String, private val bold: BooleanArray?, val style: KnStyle, private val density: Density, private val context: Context, private val boldWeight: Int) {
+private class Laid(val said: String, private val bold: BooleanArray?, val style: KnStyle, private val density: Density, private val context: Context, private val boldWeight: Int) {
+    /** Nos polices n'ont pas l'espace fine insécable : dessinée par une autre, elle emporterait la ponctuation. L'espace fine la remplace, les coupures restent celles du texte. */
+    val text = said.replace('\u202F', '\u2009')
     private val size = with(density) { style.size.sp.toPx() }
     private val dp = density.density
     /** Interligne, en pixels. */
@@ -143,7 +147,7 @@ private class Laid(val text: String, private val bold: BooleanArray?, val style:
 
     private val stops: IntArray by lazy {
         val it = BreakIterator.getLineInstance()
-        it.setText(text)
+        it.setText(said)
         val l = ArrayList<Int>()
         var p = it.next()
         while (p != BreakIterator.DONE) { l += p; p = it.next() }
@@ -293,7 +297,7 @@ fun KText(
     }
     val ink = color.takeOrElse { palette.text }
     val shade = shaded && palette.overPicture && palette.dark
-    val said = spoken ?: state.laid.text
+    val said = spoken ?: state.laid.said
     Layout(
         modifier.drawBehind {
             val l = state.laid
@@ -324,6 +328,14 @@ private const val SHADOW = 0.5f / 0.57735f
 fun textWidth(context: Context, density: Density, text: String, style: KnStyle): Float {
     val (s, marks) = parse(text)
     return Laid(s, marks, style, density, context, 620).lines(1e7f, Wrap.Plain, 1)[0].width / density.density
+}
+
+/** Une largeur en caractères, comme `56ch` : celle du zéro. */
+@Composable
+fun chars(n: Int, size: Float): Dp {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    return remember(size, density) { textWidth(context, density, "0", KnStyle.body(size)) * n }.dp
 }
 
 @Composable

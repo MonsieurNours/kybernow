@@ -83,8 +83,6 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
-    // Les jetons de la 0.90, lus là où le générateur les écrit (brand/v3/README.md) : rien n'est recopié à la main.
-    sourceSets.getByName("main").java.srcDir(repository.resolve("brand/v3/produits/kotlin"))
 }
 
 /** Rassemble des fichiers du dépôt dans un dossier de l'app : textes, bloc, symboles. */

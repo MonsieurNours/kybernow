@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -57,6 +58,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
 import fr.leslignesclaires.kybernow.ui.cristal.Picto
 import fr.leslignesclaires.kybernow.ui.cristal.Pressable
 import fr.leslignesclaires.kybernow.ui.cristal.Wrap
+import fr.leslignesclaires.kybernow.ui.cristal.command
 import fr.leslignesclaires.kybernow.ui.cristal.ground
 import fr.leslignesclaires.kybernow.ui.cristal.shade
 import fr.leslignesclaires.kybernow.ui.cristal.sideFor
@@ -69,12 +71,12 @@ fun Cover(t: Title, modifier: Modifier = Modifier, radius: Dp = 9.dp, off: Boole
     val shape = if (t.app) RoundedCornerShape(22) else RoundedCornerShape(r)
     Box(
         modifier.aspectRatio(if (t.app) 1f else 2f / 3f)
-            .then(if (shaded && !t.app) Modifier.shade(Color(0x5205070A), 22.dp, 8.dp, shape = CutShape(r)) else Modifier)
+            .then(if (shaded) Modifier.shade(Color(0x5205070A), 22.dp, 8.dp, shape = CutShape(r, part = if (t.app) 0.22f else 0f)) else Modifier)
             .drawWithContent {
                 drawContent()
                 val w = 1.dp.toPx()
                 val c = (if (t.app) size.width * 0.22f else r.toPx()) - w / 2
-                drawRoundRect(Color.White.copy(alpha = 0.16f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(c), Stroke(w))
+                drawRoundRect((if (off) Color(0xFF9E9E9E) else Color.White).copy(alpha = 0.16f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(c), Stroke(w))
             }
             .clip(shape).then(Modifier.ground(Color(0xFF10151C), CutShape(0.dp))),
     ) {
@@ -83,8 +85,15 @@ fun Cover(t: Title, modifier: Modifier = Modifier, radius: Dp = 9.dp, off: Boole
     }
 }
 
+/** Un filet clair autour d'une petite jaquette posée sur une image. */
+internal fun Modifier.ring(radius: Dp) = drawWithContent {
+    drawContent()
+    val w = 1.dp.toPx()
+    drawRoundRect(Color.White.copy(alpha = 0.2f), Offset(-w / 2, -w / 2), Size(size.width + w, size.height + w), CornerRadius(radius.toPx() + w / 2), Stroke(w))
+}
+
 /** `grayscale(.75) brightness(.62)` : les titres d'un ordinateur qui dort. */
-private val asleep = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.25f); timesAssign(ColorMatrix().apply { setToScale(0.62f, 0.62f, 0.62f, 1f) }) })
+internal val asleep = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.25f); timesAssign(ColorMatrix().apply { setToScale(0.62f, 0.62f, 0.62f, 1f) }) })
 
 class ShelfActions(val open: (Title) -> Unit = {}, val favorite: (Title) -> Unit = {}, val all: () -> Unit = {})
 
@@ -113,13 +122,15 @@ fun PhoneShelf(item: StageItem, a: ShelfActions, modifier: Modifier = Modifier) 
                 }
             }
         }
-        if (item.second?.icon == null && list.isNotEmpty() && item.profile != null || shelf == Shelf.Reading) Pressable(a.all, enabled = shelf != Shelf.Reading, focus = FocusLook(gap = (-4).dp)) { head(true) } else head(item.profile != null)
+        if (item.friend) head(false) else Pressable(a.all, Modifier.command("tout"), enabled = shelf != Shelf.Reading, focus = FocusLook(gap = (-4).dp)) { head(true) }
         if (shelf == Shelf.Reading) return@Column Reading(t.link("titles.lecture", "n" to item.name))
         val off = !item.alive
+        // Un carré d'app se centre sur les jaquettes, s'il y en a.
+        val drop = if (list.take(8).any { !it.app }) 20.5.dp else 0.dp
         LazyRow(state = rememberLazyListState(), contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             itemsIndexed(list.take(8), key = { _, x -> x.id }) { i, x ->
-                Box(Modifier.width(82.dp).then(if (x.app) Modifier.padding(top = 20.5.dp) else Modifier)) {
-                    Pressable({ a.open(x) }, Modifier.fillMaxWidth(), label = (if (i == 0) t.link("titles.reprendre") + ", " else "") + x.name + if (x.favorite) ", " + t.link("titles.favori") else "", onLongClick = { a.favorite(x) }, focus = FocusLook(11.dp, 4.dp)) {
+                Box(Modifier.width(82.dp).then(if (x.app) Modifier.padding(top = drop) else Modifier)) {
+                    Pressable({ a.open(x) }, Modifier.fillMaxWidth(), label = (if (i == 0) t.link("titles.reprendre") + ", " else "") + x.name + if (x.favorite) ", " + t.link("titles.favori") else "", onLongClick = if (item.friend) null else ({ a.favorite(x) }), focus = FocusLook(11.dp, 4.dp)) {
                         Cover(x, radius = 8.dp, off = off)
                     }
                     val e = if (x.app) (-3).dp else 6.dp
@@ -138,7 +149,7 @@ private fun Reading(said: String) {
     val frozen = LocalFrozen.current
     val still = LocalReduced.current
     val pulse = if (frozen == null && !still) rememberInfiniteTransition(label = "lecture") else null
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 4.dp, bottom = 14.dp).semantics { contentDescription = said; liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 4.dp, bottom = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).semantics { contentDescription = said; liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp)) {
         for (i in 0 until 5) {
             val a = pulse?.animateFloat(1f, 0.42f, infiniteRepeatable(tween(1100), RepeatMode.Reverse, androidx.compose.animation.core.StartOffset(if (i % 3 == 2) 360 else if (i % 2 == 1) 180 else 0)), label = "lecture")
             Box(Modifier.size(82.dp, 123.dp).graphicsLayer { alpha = a?.value ?: LIT[i % LIT.size] }.ground(p.wash(0.09f), CutShape(9.dp), p.line))

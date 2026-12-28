@@ -45,11 +45,15 @@ sealed interface WakeNote {
     val wake: WakeNote? = null,
     /** La dernière image de l'ordinateur. */
     val picture: Bitmap? = null,
+    /** La même en petit, quand elle existe déjà : vignettes. */
+    val thumb: Bitmap? = null,
     /** Le profil pris (rang dans la rangée), ou −1 : « Personnalisé ». `null` : pas de choix (console, prêt). */
     val profile: Int? = 0,
     val primary: StageAct? = null,
     val second: StageAct? = null,
     val shelf: Shelf? = null,
+    /** L'ordinateur d'un ami, prêté ou partagé : ni favoris, ni « Tout voir ». */
+    val friend: Boolean = false,
     /** Une console : une stèle, en Rubis. */
     val console: Boolean = false,
 )

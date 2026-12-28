@@ -92,10 +92,10 @@ fun TvButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 
 /** Une touche de la télécommande dans une légende. */
 @Composable
-fun TvKey(icon: String?, hold: Boolean = false) {
+fun TvKey(icon: String?, side: Dp = 26.4.dp, hold: Boolean = false) {
     val p = LocalCristal.current
     Box(Modifier.size(40.dp).ground(p.relief, CutShape(9.dp), p.lineStrong, 2.dp), Alignment.Center) {
-        if (icon != null) Picto(icon, 26.4.dp, color = p.muted) else Box(Modifier.size(15.dp).drawBehind {
+        if (icon != null) Picto(icon, side, color = p.muted) else Box(Modifier.size(15.dp).drawBehind {
             drawCircle(p.muted)
             // Maintenir : un anneau autour du point.
             if (hold) drawCircle(p.muted, size.width / 2 + 5.dp.toPx(), style = Stroke(2.dp.toPx()))
@@ -115,6 +115,6 @@ fun TvLegend(modifier: Modifier = Modifier, hold: String? = null) {
             KText(t.link("tv.hints.move"), s, color = p.muted, spoken = "")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { TvKey(null); KText(t.link("tv.hints.select"), s, color = p.muted, spoken = "") }
-        if (hold != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { TvKey(null, true); KText(hold, s, color = p.muted, spoken = "") }
+        if (hold != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { TvKey(null, hold = true); KText(hold, s, color = p.muted, spoken = "") }
     }
 }

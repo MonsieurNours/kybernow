@@ -42,12 +42,14 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Rectangle arrondi dont un coin peut être coupé à 45° : en bas à droite d'office, [top] : en haut à gauche (tiroirs). [square] : ce coin est droit, sans coupe. */
+/** Rectangle arrondi dont un coin peut être coupé à 45° : en bas à droite d'office, [top] : en haut à gauche (tiroirs). [square] : ce coin est droit, sans coupe.
+ * [part] : le rayon en part de la largeur, à la place de [radius]. */
 @Immutable
-data class CutShape(val radius: Dp, val chamfer: Dp = 0.dp, val top: Boolean = false, val square: Boolean = false) : Shape {
+data class CutShape(val radius: Dp, val chamfer: Dp = 0.dp, val top: Boolean = false, val square: Boolean = false, val part: Float = 0f) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) { outline(size, radius.toPx(), chamfer.toPx(), 0f) }
 
-    internal fun outline(size: Size, radius: Float, chamfer: Float, inset: Float): Outline {
+    internal fun outline(size: Size, given: Float, chamfer: Float, inset: Float): Outline {
+        val radius = if (part > 0) size.width * part else given
         val r0 = Rect(inset, inset, size.width - inset, size.height - inset)
         val r = max(0f, min(radius - inset, min(r0.width, r0.height) / 2))
         if (square) return Outline.Rounded(RoundRect(r0, CornerRadius(r), CornerRadius(r), CornerRadius.Zero, CornerRadius(r)))
@@ -160,7 +162,7 @@ fun StateDot(state: Dot, text: Float = 16f, modifier: Modifier = Modifier) {
     val color = when (state) { Dot.On -> p.ok; Dot.Waiting -> p.accent; Dot.Off -> p.faint; Dot.Warning -> p.warn }
     Spacer(modifier.size((text * KnTokens.Size.dotScale).dp).drawBehind {
         val r = CornerRadius(KnTokens.Radius.dot.toPx())
-        val w = 1.5.dp.toPx()
+        val w = 1.dp.toPx()
         if (state == Dot.On || state == Dot.Warning) return@drawBehind drawRoundRect(color, cornerRadius = r)
         if (state == Dot.Waiting) {
             val half = Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(0f, size.height); close() }
