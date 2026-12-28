@@ -368,6 +368,6 @@ class Still {
     this.dress(); this.el.style.background = b.dark ? "#05070A" : "#F2F5F6"; this.el.style.opacity = f.cover; this.back.style.opacity = 0.3 * b.veil;
     const k = b.shape === "stele" ? 0.8 : 1; this.box.style.cssText += `;left:${x - (side * k) / 2}px;top:${y - (side * k) / 2}px;width:${side * k}px;height:${side * k}px`;
     this.box.children[0].style.filter = f.n[7] < 0.5 ? `brightness(${b.dark ? 0.42 : 0.8})` : ""; this.box.children[2].style.opacity = f.n[7];
-    this.top.style.transition = "opacity .22s"; this.top.style.opacity = on ? 1 : 0; if (f.moving) v.draw();
+    this.top.style.transition = "opacity .22s"; this.top.style.objectFit = b.stage ? "contain" : "cover"; this.top.style.background = b.stage ? "#000" : ""; this.top.style.opacity = on ? 1 : 0; if (f.moving) v.draw();
   }
 }

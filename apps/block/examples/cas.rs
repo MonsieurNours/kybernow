@@ -41,8 +41,7 @@ fn context() -> impl FnMut(&CStr) -> *const c_void {
 #[cfg(not(target_os = "macos"))]
 fn context() -> impl FnMut(&CStr) -> *const c_void {
     unsafe {
-        let lib = dlopen(c"libEGL.so.1".as_ptr(), 2);
-        assert!(!lib.is_null(), "libEGL.so.1 absente");
+        let lib = [c"libEGL.so.1", c"libEGL.so"].iter().map(|n| dlopen(n.as_ptr(), 2)).find(|l| !l.is_null()).expect("libEGL absente");
         type P = *mut c_void;
         let find: extern "C" fn(*const c_char) -> *const c_void = function(lib, c"eglGetProcAddress");
         let display: extern "C" fn(P) -> P = function(lib, c"eglGetDisplay");

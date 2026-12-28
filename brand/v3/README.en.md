@@ -54,7 +54,7 @@ For all: `svg/symboles` (product, tint, theme), `svg/logos`, `svg/pictos` and `s
 ## Contracts
 
 - The six gestures and the 45° front: [docs/mouvement.en.md](../../docs/mouvement.en.md). Maths: `kybernow_rules::motion`.
-- The block and the dive: [docs/plongee.en.md](../../docs/plongee.en.md).
+- The block and the dive: [docs/plongee.en.md](../../docs/plongee.en.md), instructions included. The drawing program is written once, in `source/plongee/*.glsl`; `generer.mjs` assembles it for each language (`produits/programmes`, `web/plongee.js`, `swift/BlockProgram.swift`). `plongee.frag` stays the mockup's own, for comparison.
 - Screen rules: [docs/link-ui.en.md](../../docs/link-ui.en.md), “Version 0.90”. Texts: [docs/i18n.en.md](../../docs/i18n.en.md), “Texts of 0.90”.
 
 ## Regenerating
