@@ -1165,6 +1165,10 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
     lend_api::supervise(state.clone());
     // Éveillé pendant une session, ou tant que le prêt est activé.
     awake::supervise(state.clone());
+    #[cfg(target_os = "macos")]
+    if mac::is_station() {
+        mac::supervise();
+    }
     // Consoles PlayStation du réseau : cherchées toutes les 30 s (docs/relais.md).
     consoles::supervise(state.clone());
     // Enregistrement : état de Kyber, place libre, prêt, vieux fichiers effacés.

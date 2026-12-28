@@ -1664,7 +1664,7 @@ async fn bloquer_un_compte_demande_les_sessions_une_fois() {
 }
 
 /// Une app qui rejoue son invitation sans s'être servie de l'accès reçu
-/// reprend sa place ; un accès qui a servi garde la sienne.
+/// reprend sa place au bout d'une minute ; un accès qui a servi garde la sienne.
 #[tokio::test]
 async fn une_invitation_rejouee_n_epuise_pas_ses_places() {
     let st = station();
@@ -1682,8 +1682,15 @@ async fn une_invitation_rejouee_n_epuise_pas_ses_places() {
     };
     let places = || s.invites.all()[0].devices.clone();
     let works = |h: HeaderMap| async move { call(s, Path::Tunnel, &Method::GET, "/api/stream/info", &h, "").await.0 == StatusCode::OK };
+    // Donné à l'instant : une seconde demande ne le reprend pas à qui va s'en servir.
+    let fresh = join("ipad", HeaderMap::new()).await.1;
+    s.rights.age(50);
+    let twice = join("ipad", HeaderMap::new()).await.1;
+    assert_eq!(places().len(), 2);
+    assert!(s.kyber.users().unwrap().iter().filter(|u| u.username == fresh["username"] || u.username == twice["username"]).count() == 2);
     let mut last = Value::Null;
     for _ in 0..8 {
+        s.rights.age(61);
         let (status, v) = join("ipad", HeaderMap::new()).await;
         assert_eq!(status, StatusCode::OK, "{v}");
         last = v;
@@ -1693,6 +1700,7 @@ async fn une_invitation_rejouee_n_epuise_pas_ses_places() {
     // Servi : une demande sans preuve entre à part, et rejoue la sienne.
     let (mut other, first) = (Value::Null, last);
     for _ in 0..4 {
+        s.rights.age(61);
         other = join("ipad", HeaderMap::new()).await.1;
     }
     assert_eq!(places().len(), 2);
@@ -1703,6 +1711,7 @@ async fn une_invitation_rejouee_n_epuise_pas_ses_places() {
     assert!(works(own(&first)).await && !works(own(&other)).await && works(own(&again)).await);
     // Le nom d'un autre appareil n'est pas le sien.
     join("ipad-2", HeaderMap::new()).await;
+    s.rights.age(61);
     join("ipad-2", own(&first)).await;
     assert_eq!(places().len(), 3);
     assert!(works(own(&first)).await);

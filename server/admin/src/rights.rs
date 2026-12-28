@@ -54,6 +54,10 @@ pub const FILE: &str = "device-rights.json";
 const BAN_SECONDS: u64 = 130;
 const BAN_AGAIN: Duration = Duration::from_secs(60);
 
+/// Un accès d'invitation jamais utilisé garde sa place ce temps : la réponse
+/// est peut-être encore en route, ou l'appareil sur le point de s'en servir.
+const UNUSED_KEPT: u64 = 60;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(into = "&'static str", from = "String")]
 pub enum Role {
@@ -331,15 +335,17 @@ impl Rights {
         }
     }
 
-    /// Parmi `devices`, ceux de cette invitation, l'appareil `id` dont l'accès
-    /// n'a jamais servi (`id`, ou `id#…` s'il était entré à part).
+    /// Parmi `devices`, ceux de cette invitation, l'appareil `id` dont l'accès,
+    /// donné depuis plus d'une minute, n'a jamais servi (`id`, ou `id#…` s'il
+    /// était entré à part).
     pub fn unused_place(&self, devices: &[String], id: &str) -> Option<String> {
         let stored = self.stored();
+        let given_before = now_secs().saturating_sub(UNUSED_KEPT);
         devices
             .iter()
             .find(|d| {
                 let mut accounts = stored.accounts.values().filter(|e| e.device.as_deref() == Some(d.as_str())).peekable();
-                same_device(d, id) && accounts.peek().is_some() && accounts.all(|e| e.role == Role::Invited && e.unused)
+                same_device(d, id) && accounts.peek().is_some() && accounts.all(|e| e.role == Role::Invited && e.unused && e.since <= given_before)
             })
             .cloned()
     }
@@ -389,6 +395,12 @@ impl Rights {
     /// Les comptes créés pour cet appareil.
     pub fn accounts_of(&self, device_id: &str) -> Vec<String> {
         self.stored().accounts.iter().filter(|(_, e)| e.device.as_deref() == Some(device_id)).map(|(a, _)| a.clone()).collect()
+    }
+
+    /// Les accès donnés jusqu'ici l'ont été `seconds` plus tôt.
+    #[cfg(test)]
+    pub fn age(&self, seconds: u64) {
+        self.stored().accounts.values_mut().for_each(|e| e.since -= seconds);
     }
 
     /// Ce compte est-il tenu à l'écart de Kyber en ce moment ?

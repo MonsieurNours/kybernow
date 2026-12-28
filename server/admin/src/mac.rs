@@ -139,7 +139,7 @@ fn preferred_among(
 }
 
 #[cfg(target_os = "macos")]
-pub use launchd::Launchd;
+pub use launchd::{Launchd, supervise};
 
 #[cfg(target_os = "macos")]
 mod launchd {
@@ -173,6 +173,41 @@ mod launchd {
     /// `pid = …` de `launchctl print` (absent s'il ne tourne pas).
     pub(super) fn parse_pid(print: &str) -> Option<u32> {
         print.lines().map(str::trim).find_map(|l| l.strip_prefix("pid = "))?.parse().ok()
+    }
+
+    /// Kyber est chargé, ne tourne plus, et sa dernière sortie était une erreur
+    /// (« last exit code = 1 », « 78: EX_CONFIG »). Arrêté par Admin, il n'est
+    /// plus chargé ; jamais lancé, il n'a pas de code (« (never exited) »).
+    pub(super) fn failed(print: &str) -> bool {
+        let code = print.lines().map(str::trim).find_map(|l| l.strip_prefix("last exit code = "));
+        let code = code.and_then(|c| c.split(':').next()?.trim().parse::<i32>().ok());
+        parse_state(print) == ServiceState::Stopped && code.is_some_and(|c| c != 0)
+    }
+
+    /// Sans « Démarrer avec l'ordinateur », launchd ne relance Kyber qu'après
+    /// un plantage (`autostart.rs`) : après une sortie en erreur, c'est Admin.
+    /// Vu deux fois de suite, pour laisser passer launchd et un redémarrage de
+    /// la Station.
+    pub fn supervise() {
+        let look = || -> Result<bool> {
+            let out = launchctl(&["print", &format!("{}/{KYBER_LABEL}", domain()?)])?;
+            Ok(out.status.success() && failed(&String::from_utf8_lossy(&out.stdout)))
+        };
+        std::thread::spawn(move || {
+            let mut seen = false;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                let failed = look().unwrap_or(false);
+                if failed && seen {
+                    tracing::warn!("Kyber s'est arrêté sur une erreur : relancé");
+                    // `kickstart` seul : déchargé entre-temps, il reste arrêté.
+                    if let Err(e) = domain().and_then(|d| launchctl(&["kickstart", &format!("{d}/{KYBER_LABEL}")])) {
+                        tracing::warn!("Kyber pas relancé : {e:#}");
+                    }
+                }
+                seen = failed && !seen;
+            }
+        });
     }
 
     impl ServiceControl for Launchd {
@@ -221,7 +256,7 @@ mod launchd {
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
-    use super::launchd::{parse_pid, parse_state};
+    use super::launchd::{failed, parse_pid, parse_state};
     use crate::service::ServiceState;
 
     #[test]
@@ -232,6 +267,15 @@ mod tests {
         assert_eq!(parse_state("\tstate = not running\n"), ServiceState::Stopped);
         assert_eq!(parse_state("\tstate = spawn scheduled\n"), ServiceState::Starting);
         assert_eq!(parse_state(""), ServiceState::Unknown);
+    }
+
+    /// Relancé après une erreur seulement : ni après un arrêt voulu, ni jamais lancé.
+    #[test]
+    fn sorti_en_erreur() {
+        let print = |state: &str, code: &str| format!("gui/501/x = {{\n\tstate = {state}\n\truns = 3\n\tlast exit code = {code}\n}}");
+        assert!(failed(&print("not running", "1")) && failed(&print("not running", "78: EX_CONFIG")));
+        assert!(!failed(&print("not running", "0")) && !failed(&print("not running", "(never exited)")));
+        assert!(!failed(&print("running", "1")) && !failed(&print("spawn scheduled", "1")) && !failed(""));
     }
 }
 
