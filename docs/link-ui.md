@@ -1393,6 +1393,18 @@ Règle, échange et état des apps : [sessions-inactives.md](sessions-inactives.
 - Un lecteur d'écran lit l'avis une fois, pas le décompte.
 - La fin n'est pas une erreur : pas de rouge, pas de « Se reconnecter ».
 
+## Jeux et apps à l'accueil
+
+Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link` et `ecrans/settings`, états dans le catalogue du cœur (`titles.*`).
+
+- **Une rangée sous l'ordinateur choisi** : « Reprendre » (le dernier ouvert, avec sa date et sa durée), les favoris, les récents. « Tout voir » : recherche, filtre par origine quand il y en a deux ou plus.
+- **Un clic ouvre la session et lance le titre**, avant l'app « Au début de la session ». Ordinateur éteint : le réveiller, garder le titre, l'ouvrir quand il répond.
+- **Pas de rangée** : Station d'avant, titres coupés, rien de permis. Le bloc prend la place.
+- **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape, gardé tant que le titre est en route, en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
+- **Un invité voit les titres sans pouvoir les ouvrir** : pas de bouton, pas de favori.
+- Un nom de titre ne va ni dans un journal, ni dans une notification du système.
+- L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
+
 ## Version 0.90 (Cristal)
 
 La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, validées le 28/12/2026. Chaque app reçoit le sien quand elle passe à la 0.90 ; jusque-là, elle suit les sections ci-dessus. Pour une app passée à la 0.90, cette section l'emporte là où elle dit autre chose ; tout ce qu'elle ne nomme pas vaut encore : comportements, refus, raccourcis, limites, ce que voient un invité et un emprunteur.

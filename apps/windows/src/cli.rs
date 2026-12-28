@@ -371,6 +371,7 @@ pub fn main() -> i32 {
         screen_luminance: None,
         capabilities: None,
         account: None,
+        title: None,
     };
     let (tx, rx) = mpsc::channel();
     let _host = SessionHost::start(

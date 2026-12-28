@@ -209,6 +209,10 @@ pub struct BorrowRequest {
     /// Les formats que l'appareil décode (`hevc`, `h264`, `av1`).
     #[serde(default)]
     pub codecs: Vec<String>,
+    /// Une app de [`crate::console::Console::lend_titles`], ouverte à l'arrivée
+    /// de l'ami. Une Station d'avant l'ignore : le lanceur s'ouvre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// Le compte Steam du prêt : celui de l'ami, ou celui de l'hôte.
@@ -1128,7 +1132,7 @@ mod tests {
     #[test]
     fn demande_d_emprunt() {
         let screen = Mode { width: 2560, height: 1440, refresh: 120 }.into();
-        let code = BorrowRequest { credentials: LendCredentials::Code { code: "123456".into() }, name: "Léa".into(), device: "d1".into(), app: "mac".into(), screen, codecs: vec!["hevc".into()] };
+        let code = BorrowRequest { credentials: LendCredentials::Code { code: "123456".into() }, name: "Léa".into(), device: "d1".into(), app: "mac".into(), screen, codecs: vec!["hevc".into()], title: None };
         assert_eq!(
             serde_json::to_value(&code).unwrap(),
             serde_json::json!({ "code": "123456", "name": "Léa", "device": "d1", "app": "mac", "screen": { "width": 2560, "height": 1440, "refresh": 120 }, "codecs": ["hevc"] })
@@ -1344,6 +1348,7 @@ mod essais_par_le_relais {
             app: "mac".into(),
             screen: Mode { width: 2560, height: 1440, refresh: 120 }.into(),
             codecs: vec!["hevc".into()],
+            title: None,
         };
         let Borrowing::Pending(pending) = borrow(&code.target, code.route.as_ref(), &breq).unwrap() else { panic!("en attente de l'hôte") };
         assert_eq!((pending.request.as_str(), pending.host.as_str(), pending.route.as_ref()), ("r1", "Matthieu", Some(&route)));

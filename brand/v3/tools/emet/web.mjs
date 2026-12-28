@@ -21,22 +21,28 @@ const valeurs = () => {
   return V;
 };
 
+const voilee = (k) => J.fixed[k].value + Math.round(J.fixed[k].alpha * 255).toString(16).toUpperCase().padStart(2, "0");
+/** Ce qui dépend du thème de l'endroit sans être une couleur : une image de jour ou de nuit s'écrit
+    `--a: var(--kn-when-light) url(jour); --b: var(--kn-when-dark) url(nuit); background-image: var(--a, var(--b))`. */
+const selon = (nuit) => `  --kn-veil: ${voilee(nuit ? "veilDark" : "veilLight")};\n  --kn-when-light: ${nuit ? "initial" : ""};\n  --kn-when-dark: ${nuit ? "" : "initial"};`;
+
 function css() {
   const L = [`/* ${AVIS}`, "   Jetons de KyberNow 0.90 (direction Cristal). Clair d'office, sombre si le système le demande.", "   data-theme=\"light\" ou \"dark\" impose un thème, à la page ou à une zone ;",
     "   data-tint=\"spectre\" ou \"glacier\" choisit la teinte (\"rubis\" : consoles seulement). Une zone dont le thème diffère de celui", "   de la page porte les deux attributs. */"];
   const px = (g, p) => entrees(J[g]).map(([k, v]) => `  --kn-${p}-${kebab(k)}: ${v.value}px;`);
-  L.push(bloc(":root,\n[data-theme='light']", "  /* Couleurs */", couleurs("light"), teinte("spectre", "light"), "  color-scheme: light;"));
+  L.push(bloc(":root,\n[data-theme='light']", "  /* Couleurs */", couleurs("light"), teinte("spectre", "light"), selon(false), "  color-scheme: light;"));
   L.push(bloc(":root",
     `  --kn-core: ${J.fixed.core.value};`,
     `  --kn-admin-plaster: ${J.fixed.adminPlasterLight.value};`,
     `  --kn-tile: linear-gradient(135deg, ${J.fixed.tileTop.value}, ${J.fixed.tileBottom.value});`,
-    ...["sessionGlass", "sessionLine", "sessionFrontFill"].map((k) => `  --kn-${kebab(k)}: ${J.fixed[k].value}${Math.round(J.fixed[k].alpha * 255).toString(16).toUpperCase().padStart(2, "0")};`),
+    ...["sessionGlass", "sessionLine", "sessionFrontFill"].map((k) => `  --kn-${kebab(k)}: ${voilee(k)};`),
+    `  --kn-menu-shadow: 0 14px 26px ${voilee("menuShadow")};`,
     "  /* Polices */", ...entrees(J.fonts).filter(([, v]) => v.family).map(([k, v]) => `  --kn-font-${k}: ${[v.family, ...v.fallback].map((n) => (/ /.test(n) ? `'${n}'` : n)).join(", ")};`),
     "  /* Rayons, et côté du coin coupé */", ...px("radii", "r"), ...px("chamfers", "cut"),
     "  /* Composants */", ...entrees(J.components).map(([k, v]) => `  --kn-${kebab(k)}: ${v.value}${/Scale$/.test(k) ? "em" : k === "iconStroke" ? "" : "px"};`),
     "  /* Mouvement (les gestes : mouvement.js, docs/mouvement.md) */", ...entrees(J.curves).map(([k, v]) => `  --kn-ease-${kebab(k)}: ${bezier(v.value)};`),
     `  --kn-t-hover: ${J.motion.component.hover}ms;`, `  --kn-t-enter: ${J.motion.component.enter}ms;`));
-  const sombre = "  --kn-admin-plaster: " + J.fixed.adminPlasterDark.value + ";\n  color-scheme: dark;";
+  const sombre = selon(true) + "\n  --kn-admin-plaster: " + J.fixed.adminPlasterDark.value + ";\n  color-scheme: dark;";
   L.push(media(bloc(":root:not([data-theme])", couleurs("dark"), teinte("spectre", "dark"), sombre)));
   L.push(bloc("[data-theme='dark']", couleurs("dark"), teinte("spectre", "dark"), sombre, "  color: var(--kn-text);"));
   for (const t of TOUTES_TEINTES) {
@@ -52,7 +58,7 @@ function css() {
 }
 
 const polices = () => `/* ${AVIS} Les fichiers : brand/v3/fonts/web. */\n` + entrees(J.fonts).filter(([, v]) => v.family).map(([, v]) =>
-  bloc("@font-face", `  font-family: '${v.family}';`, `  src: url('${v.file}.woff2') format('woff2');`, `  font-weight: ${v.axes.wght.join(" ")};`, `  font-stretch: ${v.axes.wdth.map((x) => x + "%").join(" ")};`, "  font-display: swap;")).join("\n\n") + "\n";
+  bloc("@font-face", `  font-family: '${v.family}';`, `  src: url('../../fonts/web/${v.file}.woff2') format('woff2');`, `  font-weight: ${v.axes.wght.join(" ")};`, `  font-stretch: ${v.axes.wdth.map((x) => x + "%").join(" ")};`, "  font-display: block;")).join("\n\n") + "\n";
 
 function symboles() {
   const crist = Object.fromEntries(Object.entries(CRISTAL).map(([p, m]) => [p, m]));
@@ -73,9 +79,9 @@ export function mark(product = "link", tint = "spectre", { size = "1em", label =
   const admin = product === "admin", line = 'fill="none" stroke-linecap="round" d="M${S.coupe[0]} ${S.coupe[1]}L${S.coupe[2]} ${S.coupe[3]}"';
   const halves = Object.keys(HALVES).map((h) => CRYSTAL[product].includes(h)
     ? \`<path d="\${UNDER[h]}" fill="\${FACETS[h][tint][0][1]}"/>\` + FACETS[h][tint].map(([d, c]) => \`<path d="\${d}" fill="\${c}" stroke="\${c}" stroke-width="${S.facetteBord}"/>\`).join("")
-    : \`<path d="\${HALVES[h]}" style="fill:var(--kn-\${admin ? "admin-plaster" : "plaster"})"/>\`).join("");
-  const seam = admin ? \`<path \${line} stroke-width="${J.logo.adminSheath}" style="stroke:var(--kn-accent)"/>\`
-    : \`<path \${line} stroke-width="${S.gaine}" style="stroke:var(--kn-sheath)"/><path \${line} stroke-width="${S.coeur}" stroke="${J.fixed.core.value}"/>\`;
+    : \`<path d="\${HALVES[h]}" fill="var(--kn-\${admin ? "admin-plaster" : "plaster"})"/>\`).join("");
+  const seam = admin ? \`<path \${line} stroke-width="${J.logo.adminSheath}" stroke="var(--kn-accent)"/>\`
+    : \`<path \${line} stroke-width="${S.gaine}" stroke="var(--kn-sheath)"/><path \${line} stroke-width="${S.coeur}" stroke="${J.fixed.core.value}"/>\`;
   return \`<svg viewBox="${S.vue.join(" ")}" width="\${size}" height="\${size}" \${label ? \`role="img" aria-label="\${label}"\` : 'aria-hidden="true"'}>\${halves}\${seam}</svg>\`;
 }
 /** Le nom lu d'un produit. */

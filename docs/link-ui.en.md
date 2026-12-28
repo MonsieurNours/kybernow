@@ -1393,6 +1393,18 @@ Rule, exchange and where the apps stand: [sessions-inactives.en.md](sessions-ina
 - A screen reader reads the notice once, not the countdown.
 - The end isn't an error: no red, no “Reconnect”.
 
+## Games and apps on the home screen
+
+Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` and `ecrans/settings` catalogues, states in the core's catalogue (`titles.*`).
+
+- **One row under the chosen computer**: "Continue" (the last one opened, with its date and length), the favourites, the recent ones. "See all": search, and a filter by source when there are two or more.
+- **One click opens the session and starts the title**, ahead of the "At session start" app. Computer off: wake it, keep the title, open it once it answers.
+- **No row**: older Station, titles turned off, nothing allowed. The block takes the space.
+- **Say where the title is**, without ever holding up the session: a short notice per step, kept while the title is on its way, shown as an error if it won't open. Open: nothing, you can see it.
+- **A guest sees the titles but can't open them**: no button, no favourite.
+- A title's name never goes into a log or a system notification.
+- The Linux app has a first use without the row: the computer's settings, "Games and apps", one button per title.
+
 ## Version 0.90 (Crystal)
 
 Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, approved on 28/12/2026. Each app gets it when it moves to 0.90; until then, it follows the sections above. For an app that has moved to 0.90, this section wins wherever it says otherwise; everything it does not name still holds: behaviours, refusals, shortcuts, limits, what a guest and a borrower see.

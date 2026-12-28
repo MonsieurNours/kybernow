@@ -92,7 +92,7 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 
 | Route | What |
 |---|---|
-| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `idle`, `startup`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
+| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `idle`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb`; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | “Try for 15 s”, in the default mode; `409 session` if someone is using the computer |
 | `POST /api/computer/screen/restore` | “Turn my displays back on”; `409 session`, unless `{"force": true}` |
@@ -105,6 +105,9 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 | `PUT`, `DELETE /api/computer/wake/computers/{id}` | introduce another of one's computers (`{"name"}`, the app does it), “{name} can be woken from here” (`{"allowed"}`); forget it. `409 full` beyond 16 |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalog: `suggestions` and `apps` (`kind`, `target`, `name`, `icon`), without executable paths |
 | `GET /api/computer/apps/icon/{name}` | icon (PNG) |
+| `GET /api/computer/titles` | games and apps on the home screen ([titres.en.md](titres.en.md)): `show`, `guests`, and every title, with `shown` and `favourite` for each |
+| `PUT /api/computer/titles` | `show` ("Show titles on the home screen"), `guests` (`none`, `favourites`, `home`) |
+| `PUT /api/computer/titles/{id}` | `{"favourite", "shown"}`; `404 unknown_title` |
 | `GET /api/computer/apps/devices` | the app at the start of each device's session; `id` is specific to this list |
 | `PUT /api/computer/apps/devices/{id}` | `{"launch": {"kind", "target", "close_at_end", "skip_desktop"}}` or `{"launch": null}`; from the catalog only (`400 unknown_app`) |
 | `GET`, `PUT`, `DELETE /api/computer/share` | `enabled` (“Allow sharing”), `guests_speak` (current share); the share; stop it |
@@ -148,7 +151,6 @@ Drawn in [REGLAGES.md](refonte-0.90/REGLAGES.md), with nothing behind them today
 
 | Setting of the computer | Where |
 |---|---|
-| Titles on the home screen, for guests, for borrowers | titles lot |
 | Direct connection away from home, path in use | feature 4, after its study |
 | Gamepad as seen by games | feature 5, after its study |
 | The picture of each video in “Latest videos” | to be created in the Station: today, the name, date, length and size |

@@ -134,6 +134,7 @@ fn subtitle(app: &App, s: Section) -> String {
         Section::Network => tr("Comment l'image voyage, et ce que fait l'app quand le réseau coupe.", "How the picture travels, and what the app does when the network drops.").into(),
         Section::Statistics => tr("La dernière session sur cet appareil, et ce que la Station dit de l'ordinateur.", "The last session on this device, and what the Station says about the computer.").into(),
         Section::Station => tr("KyberNow Station, sur l'ordinateur : Admin, redémarrage, mise à jour.", "KyberNow Station, on the computer: Admin, restart, update.").into(),
+        Section::Titles => tr("Un titre s'ouvre avec la session, à la place de l'app réglée dans Admin.", "A title opens with the session, instead of the app set in Admin.").to_string() + &app.title_note(),
         Section::App => tr("Langue, interface et mises à jour de l'app sur cet appareil.", "Language, interface and updates of the app on this device.").into(),
         Section::Gamepads => tr("Les manettes que voit cet appareil.", "The controllers this device sees.").into(),
         Section::Accounts => crate::accounts::accounts_help().into(),

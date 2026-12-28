@@ -686,6 +686,16 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionPick
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionOpenTitle(mut env: Env, _: JClass, h: jlong, id: JString) {
+    kybernow_core::ffi_guard!({
+        let id = string(&mut env, &id);
+        if let Some(h) = handle(h) {
+            h.session.open_title(&id);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionRestoreMode(_: Env, _: JClass, h: jlong) {
     kybernow_core::ffi_guard!({
         if let Some(h) = handle(h) {

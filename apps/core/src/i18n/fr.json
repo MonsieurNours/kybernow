@@ -501,5 +501,49 @@
     "not_trusted": "Pour changer ces réglages, faites de cet appareil un appareil de confiance dans Admin.",
     "invited": "Cet appareil a été ajouté par une invitation : il peut se connecter, pas régler l'ordinateur.",
     "station_too_old": "Mettez à jour KyberNow Station pour changer ces réglages d'ici."
+  },
+  "titles": {
+    "note": {
+      "cutOne": "Un autre titre n’est pas dans cette liste : les favoris et les derniers joués passent d’abord.",
+      "cut": "{n} autres titres ne sont pas dans cette liste : les favoris et les derniers joués passent d’abord.",
+      "outside": "Des jeux sont sur un disque externe. Relisez la liste dans Admin pour les ajouter : le Mac demandera l’accès à ce disque."
+    },
+    "when": {
+      "morning": "Ce matin",
+      "afternoon": "Cet après-midi",
+      "evening": "Ce soir",
+      "yesterday": "Hier",
+      "day0": "Dimanche",
+      "day1": "Lundi",
+      "day2": "Mardi",
+      "day3": "Mercredi",
+      "day4": "Jeudi",
+      "day5": "Vendredi",
+      "day6": "Samedi",
+      "lastWeek": "La semaine dernière",
+      "weeks": "Il y a {n} semaines",
+      "months": "Il y a {n} mois",
+      "years": "Il y a {n} ans"
+    },
+    "length": {
+      "short": "moins d’une minute",
+      "minutes": "{m} min",
+      "hours": "{h} h",
+      "both": "{h} h {m}"
+    },
+    "state": {
+      "locked": "{computer} est verrouillé : {title} s’ouvrira au déverrouillage.",
+      "starting": "Ouverture de {title}…",
+      "launcher": "{launcher} s’ouvre, puis {title}.",
+      "updating": "{launcher} met {title} à jour avant de l’ouvrir.",
+      "updatingAlone": "{title} se met à jour avant de s’ouvrir.",
+      "front": "{title} était déjà ouvert.",
+      "late": "{title} n’a pas été ouvert : {computer} est resté verrouillé.",
+      "silent": "{title} ne s’ouvre pas : regardez ce que dit {launcher}.",
+      "silentAlone": "{title} ne s’ouvre pas.",
+      "gone": "{title} n’est plus installé sur {computer}.",
+      "failed": "{title} n’a pas pu être ouvert.",
+      "unknown": "{title} ne s’ouvre pas depuis cet appareil."
+    }
   }
 }

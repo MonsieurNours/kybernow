@@ -41,6 +41,7 @@ pub mod share;
 pub mod shortcuts;
 pub mod station_offer;
 pub mod session;
+pub mod titles;
 pub mod update;
 mod url;
 pub mod wake;

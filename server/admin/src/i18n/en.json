@@ -254,7 +254,14 @@
     "settingChanged": "Setting changed from {name}: {what}",
     "wakeSent": "Wake request sent to {computer}, from {name}",
     "wakeBack": "{computer} is online",
-    "connectOnly": "{name} can only connect"
+    "connectOnly": "{name} can only connect",
+    "titleOpened": "Opening the title chosen by {name}",
+    "titleLocked": "The title chosen by {name} was not opened: the computer's session stayed locked for 2 minutes",
+    "titleFailed": "The title chosen by {name} could not be opened",
+    "titleGone": "The title chosen by {name} is no longer installed",
+    "titleKept": "The chosen title stays open: {next} is taking over with the same one",
+    "titleClosed": "The title chosen by {name} was closed at the end of the session",
+    "titleCloseFailed": "The title chosen by {name} could not be closed"
   },
   "share": {
     "display": "Display {n}",
@@ -442,7 +449,8 @@
       "slots": "A friend's time slots",
       "recordings": "Recordings",
       "recordingDeleted": "Video deleted",
-      "channel": "Versions received"
+      "channel": "Versions received",
+      "titles": "Games and apps on the home screen"
     },
     "localDuringSession": "{name} is in session and isn't a trusted device: use Admin.",
     "localUnknown": "Can't tell who is connected to the computer: use Admin.",
@@ -451,5 +459,10 @@
     "badBody": "Request too long or incomplete.",
     "noKeyFixed": "First open this computer from this device, with an up-to-date app.",
     "keyChanged": "The device's key has changed in the meantime: compare its code again."
+  },
+  "titles": {
+    "unknown": "This game or app is no longer on the computer.",
+    "noImage": "Picture not found.",
+    "noSession": "This device has no open session."
   }
 }

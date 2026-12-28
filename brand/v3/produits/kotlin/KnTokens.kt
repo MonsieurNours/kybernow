@@ -92,6 +92,12 @@ object KnTokens {
         val sessionLine = Color(0x26E3EDF0)
         /** Fond d'un panneau en session pendant qu'un front avance : le flou est coupé */
         val sessionFrontFill = Color(0xF00A0E13)
+        /** Voile sur la page derrière un dialogue, fond clair */
+        val veilLight = Color(0x9405070A)
+        /** Voile sur la page derrière un dialogue, fond sombre */
+        val veilDark = Color(0xA305070A)
+        /** Ombre d'un menu (descente 14, flou 26), posée sur sa couche : le front découpe le menu */
+        val menuShadow = Color(0x4D05070A)
     }
 
     /** Un style : graisse (wght), largeur (wdth), taille en sp (null : celle de l'écran), interlettrage et interligne en part de la taille. */

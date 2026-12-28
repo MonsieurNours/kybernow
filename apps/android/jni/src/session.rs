@@ -428,6 +428,16 @@ impl Platform for AndroidPlatform {
         });
     }
 
+    /// Le titre choisi à l'accueil (docs/titres.md) :
+    /// `SessionListener.onTitle(json)`, à chaque changement.
+    fn on_title(&self, progress: &kybernow_core::titles::Progress) {
+        let json = progress.to_json().to_string();
+        self.0.listener.with(|env, obj| {
+            let j = env.new_string(&json)?;
+            env.call_method(obj, "onTitle", "(Ljava/lang/String;)V", &[JValue::Object(&j)]).map(|_| ())
+        });
+    }
+
     /// Micro de l'appareil (docs/micro.md) : la réponse de l'ordinateur passe
     /// par `MicUi` du cœur, puis `SessionListener.onMicrophone(json, notice)`
     /// (`MicUi::ui_json` : `on`, `state` — Kotlin capte tant qu'il est
