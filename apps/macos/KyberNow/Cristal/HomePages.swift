@@ -68,11 +68,8 @@ struct PasswordPage: View {
     let app: AppModel
     let layout: HomeLayout
     @State private var password = ""
-    @State private var visible = false
     @State private var checking = false
     @State private var refused = false
-    @FocusState private var focused: Bool
-    @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.\(k)", v) }
@@ -82,52 +79,20 @@ struct PasswordPage: View {
             JourneyName(name: host.name)
             ComputerName(t("passwordChanged.thePasswordHasChanged"), size: 44, width: 650, leading: 1.04, tracking: -0.028)
             Lead(t("passwordChanged.noLongerAcceptsTheOne", ["n": host.name]))
-            VStack(alignment: .leading, spacing: 0) {
-                KNText(t("passwordChanged.newPassword"), .custom(14.5, weight: 600)).padding(.bottom, 7 * u).accessibilityHidden(true)
-                field
-                KNText(refused ? t("credentials.passwordRefusedCheckTheCapital") : t("credentials.thisDeviceKeepsItIn"), .body(14.5), color: refused ? kn.bad : kn.muted)
-                    .padding(.top, 7 * u)
-            }
-            .frame(width: 420 * u, alignment: .leading)
-            .padding(.top, 24 * u)
+            JourneyField(t("passwordChanged.newPassword"), text: $password, help: t("credentials.thisDeviceKeepsItIn"), error: refused ? t("credentials.passwordRefusedCheckTheCapital") : nil, secret: true, starts: true, submit: save)
+                .frame(width: 420 * u)
+                .padding(.top, 24 * u)
+                .onChange(of: password) { _, _ in refused = false }
             HStack(spacing: 10 * u) {
                 KNButton(Ecran.link("home.connect"), kind: .primary, size: .large, action: save)
                     .disabled(password.isEmpty || checking)
                     .keyboardShortcut(.defaultAction)
-                KNButton(t("passwordChanged.askForAccessWithA"), size: .large) { app.homePage = .home; app.add(link: Candidate(name: host.name, address: host.address, port: host.consolePort, expected: nil)) }
+                KNButton(t("passwordChanged.askForAccessWithA"), size: .large) { app.homePage = .home; app.add(link: Candidate(name: host.name, address: host.address, port: host.consolePort, expected: host.consoleFingerprint)) }
             }
             .fixedSize()
             .padding(.top, 28 * u)
         }
-        .onAppear { focused = true }
         BackButton { app.homePage = .home }
-    }
-
-    private var field: some View {
-        Group {
-            if visible { TextField("", text: $password) } else { SecureField("", text: $password) }
-        }
-        .textFieldStyle(.plain)
-        .font(Font(KNStyle.body(17).scaled(u).font()))
-        .foregroundStyle(kn.text)
-        .focused($focused)
-        .focusEffectDisabled()
-        .padding(.leading, 16 * u).padding(.trailing, 104 * u)
-        .frame(height: 50 * u)
-        .background {
-            let r = RoundedRectangle(cornerRadius: 10 * u, style: .circular)
-            r.fill(kn.band.opacity(kn.overPicture ? 0.82 : 1)).overlay { r.strokeBorder(refused ? kn.bad : kn.lineStrong, lineWidth: refused ? 1.5 : 1) }
-        }
-        .overlay(alignment: .trailing) {
-            KNPressable(action: { visible.toggle() }, radius: 8 * u) { s in
-                KNText(t(visible ? "common.hide" : "common.show"), .custom(14.5, weight: 600), color: s.hover ? kn.text : kn.textSecond, maxLines: 1)
-                    .padding(.horizontal, 14 * u).frame(height: 44 * u)
-            }
-            .fixedSize()
-            .padding(.trailing, 4 * u)
-        }
-        .knFocusRing(focused && !password.isEmpty, radius: 10 * u, gap: 1)
-        .accessibilityLabel(Text(verbatim: t("passwordChanged.newPassword")))
     }
 
     private func save() {
@@ -211,16 +176,18 @@ struct ReinstalledPage: View {
 struct FingerprintGroups: View {
     let fingerprint: String?
     var size: CGFloat = 24
+    /// En petit, comme dans Admin.
+    var mini = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        HStack(spacing: 7 * u) {
+        HStack(spacing: (mini ? 3 : 7) * u) {
             ForEach(Array((fingerprint.map(Fingerprint.short) ?? "···· ···· ···· ····").split(separator: " ").enumerated()), id: \.offset) { _, group in
                 KNText(String(group), .custom(size, weight: 500, leading: 1, tracking: -0.03, mono: true), maxLines: 1)
-                    .padding(.horizontal, size * 0.5 * u).padding(.vertical, size * 0.52 * u)
+                    .padding(.horizontal, size * 0.5 * u).padding(.vertical, size * (mini ? 0.45 : 0.52) * u)
                     .background {
-                        let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular)
-                        r.fill(kn.relief).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) }
+                        let r = RoundedRectangle(cornerRadius: (mini ? 5 : 8) * u, style: .circular)
+                        r.fill(kn.relief).overlay { r.strokeBorder(mini ? kn.accent : kn.lineStrong, lineWidth: 1) }
                     }
             }
         }

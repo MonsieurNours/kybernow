@@ -186,6 +186,7 @@ enum VitrineScenes {
         case "ajouter.ordi.x3": return stage(.problem(.noPicture(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.p1": app.homePage = .password(d.id("main"))
         case "ajouter.ordi.p2": app.homePage = .reinstalled(d.id("main"))
+        case _ where VitrineParcours.pose(id, app, d): break
         case _ where id.hasPrefix("session.") || id.hasPrefix("mouvement.barre.") || id.hasPrefix("mouvement.panneau"): return VitrineSessions.scene(id, d)
         case "link.session":
             return VitrineSessions.scene(id, d)

@@ -91,6 +91,9 @@ targets:
       - path: ../../brand/v3/produits/plongee/images
         excludes: ["m-*"]
         buildPhase: resources
+      - path: ../../brand/v3/produits/logos-png
+        includes: ["link-*-144.png"]
+        buildPhase: resources
       - path: ../../brand/v3/produits/stele
         excludes: ["*.png"]
         buildPhase: resources

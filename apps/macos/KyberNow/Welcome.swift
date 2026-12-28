@@ -283,6 +283,13 @@ final class WelcomeStore: ObservableObject {
 
     // MARK: Démonstration
 
+    #if DEBUG
+    /// Vitrine : un écran de l'accueil, ou aucun ; la carte du compte ; le bandeau après un ajout.
+    func show(page p: Page) { (page, showing) = (p, true) }
+    func hide() { (showing, demoCard, pairedBanner, pairedPending, away) = (false, false, nil, nil, nil) }
+    func demo(card: Bool = false, paired: UUID? = nil) { (demoCard, pairedBanner) = (card, paired); if card { state = WelcomeCore.done("") } }
+    #endif
+
     /// `-demoWelcome 1|2|3` (l'accueil à cet écran), `-demoAccountCard YES`
     /// (la carte du compte ; `final` : revenue, « Ne plus afficher »),
     /// `-demoPairedHint YES` (le bandeau sous l'ordinateur choisi),

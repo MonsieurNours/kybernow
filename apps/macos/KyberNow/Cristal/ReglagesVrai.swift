@@ -555,17 +555,17 @@ struct AppSettings: View {
         switch a {
         case let .manage(id): if let c = accounts.accounts.first(where: { $0.key == id }), let url = URL(string: c.console) { openURL(url) }
         case let .signOut(id): if let c = accounts.accounts.first(where: { $0.key == id }) { accounts.signOut(c) }
-        case let .signIn(relay): accounts.signIn(relay: relay)
+        case let .signIn(relay): app.route = .home; app.journey.signIn(relay)
         case .welcome: app.route = .home; app.welcome.replay()
         case .calibrate: HDRCalibrationWindow.open(on: NSApp.keyWindow?.screen ?? NSScreen.main)
         case .shortcuts: if sheet == nil, let s = Shortcuts.sheet(.settings(.mac)) { sheet = s; keys = ShortcutsKeyMonitor(swallow: false) { closeShortcuts() } }
         case .update: app.checkForUpdates()
         case .journal: sendJournal()
         case .licences: if let u = URL(string: "https://github.com/MonsieurNours/kybernow/blob/main/LICENSE") { openURL(u) }
-        case .addPSN: app.route = .home; app.add(tab: .playstation)
+        case .addPSN: app.addConsole()
         case let .pair(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { playstation.pairing = PairTarget(console: c, live: playstation.live(c)) }
         case let .console(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.openSettings(c) }
-        case .send: app.route = .home; app.add(tab: .playstation)
+        case .send: app.addConsole()
         case .loginSettings: SMAppService.openSystemSettingsLoginItems()
         }
     }

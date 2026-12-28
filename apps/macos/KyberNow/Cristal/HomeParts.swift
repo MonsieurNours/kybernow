@@ -117,9 +117,11 @@ struct ComputerName: View {
     var width: CGFloat = 640
     var leading: CGFloat = 1
     var tracking: CGFloat = -0.03
+    var lines = 2
     @Environment(\.knUnit) private var u
 
-    init(_ name: String, size: CGFloat, width: CGFloat = 640, leading: CGFloat = 1, tracking: CGFloat = -0.03) {
+    init(_ name: String, size: CGFloat, width: CGFloat = 640, leading: CGFloat = 1, tracking: CGFloat = -0.03, lines: Int = 2) {
+        self.lines = lines
         self.name = name
         self.size = size
         self.width = width
@@ -131,7 +133,7 @@ struct ComputerName: View {
         let style = KNStyle.title(size, leading: leading, tracking: tracking)
         let longest = name.split(separator: " ").map { KNText.width(String($0), style) }.max() ?? 0
         let fitted = longest > width ? KNStyle.title((size * width / longest).rounded(.down), leading: leading, tracking: tracking) : style
-        KNText(name, fitted, wrap: .balance, maxLines: 2)
+        KNText(name, fitted, wrap: .balance, maxLines: lines)
             .padding(.leading, -0.03 * fitted.size * u)
             .accessibilityAddTraits(.isHeader)
     }
@@ -359,11 +361,11 @@ struct Header: View {
 
     var body: some View {
         HStack(spacing: 2 * u) {
-            if let version { KNButton(Ecran.link("start.update.versionAvailable", ["v": version]), icon: .update, kind: .bare) { app.checkForUpdates() } }
+            if let version { KNButton(Ecran.link("start.update.versionAvailable", ["v": version]), icon: .update, kind: .bare) { app.updateReady = true } }
             if Available.palette { KNButton(Ecran.link("titles.search.ouvrir"), icon: .loupe, kind: .bare, key: "⌘K") {} }
             KNButton(Ecran.link("home.settings"), icon: .reglages, kind: .bare, action: openSettings)
             if account {
-                KNButton(name, icon: .accounts, kind: .bare) { accounts.accounts.isEmpty ? accounts.signInMain() : toggle() }
+                KNButton(name, icon: .accounts, kind: .bare) { accounts.accounts.isEmpty ? app.journey.signIn() : toggle() }
                     .disabled(accounts.signingIn)
                     .knCommand("account")
             }
@@ -428,7 +430,7 @@ struct AccountInvite: View {
     var body: some View {
         let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular)
         HStack(spacing: 0) {
-            KNPressable(action: { accounts.signInMain() }, radius: 12 * u) { _ in
+            KNPressable(action: { AppModel.shared.journey.signIn() }, radius: 12 * u) { _ in
                 HStack(spacing: 14 * u) {
                     KNIcon(.accounts, side: KNIcon.side(for: 19) * u, color: kn.accent)
                     VStack(alignment: .leading, spacing: 0) {
@@ -467,13 +469,13 @@ struct EmptyHome: View {
                 }
                 .padding(.top, 28 * u)
                 Separated(text: nil) {
-                    OptionRow(icon: .accounts, title: app.accounts.signInTitle, text: Ecran.link("start.add.yourComputersArriveByThemselves")) { app.accounts.signInMain() }
+                    OptionRow(icon: .accounts, title: app.accounts.signInTitle, text: Ecran.link("start.add.yourComputersArriveByThemselves")) { app.journey.signIn() }
                 }
             } else {
                 ComputerName(Ecran.link("start.emptyHome.findYourComputers"), size: 44, width: 651, leading: 1.04, tracking: -0.028)
                 Lead(Ecran.link("start.emptyHome.withAKybernowAccountYour"), color: kn.textSecond)
                 HStack(spacing: 10 * u) {
-                    KNButton(app.accounts.signInTitle, kind: .primary, size: .large) { app.accounts.signInMain() }.keyboardShortcut(.defaultAction).disabled(app.accounts.signingIn)
+                    KNButton(app.accounts.signInTitle, kind: .primary, size: .large) { app.journey.signIn() }.keyboardShortcut(.defaultAction).disabled(app.accounts.signingIn)
                     KNButton(Ecran.link("start.account.createAnAccount"), size: .large) { app.welcome.createAccount() }
                 }
                 .padding(.top, 28 * u)
@@ -497,7 +499,7 @@ struct JourneyColumn<Content: View>: View {
     var body: some View {
         let p = layout.point(layout.column.x, 64)
         VStack(alignment: .leading, spacing: 0) { content() }
-            .frame(width: 650 * u, alignment: .leading)
+            .frame(width: layout.column.width * u, alignment: .leading)
             .frame(height: (800 - 64 - 24) * u, alignment: .center)
             .padding(.leading, p.x)
             .padding(.top, p.y)
@@ -524,7 +526,7 @@ struct Lead: View {
 }
 
 /// Un trait fin, puis d'autres façons de faire.
-private struct Separated<Content: View>: View {
+struct Separated<Content: View>: View {
     let text: String?
     @ViewBuilder let content: () -> Content
     @Environment(\.kn) private var kn
@@ -545,6 +547,7 @@ struct OptionRow: View {
     let title: String
     let text: String
     var waiting = false
+    var trailing: KN.Icon = .suite
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -561,7 +564,7 @@ struct OptionRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                KNIcon(.suite, side: KNIcon.side(for: 13) * u, color: kn.muted)
+                KNIcon(trailing, side: KNIcon.side(for: 13) * u, color: kn.muted)
             }
             .padding(EdgeInsets(top: 8 * u, leading: 16 * u, bottom: 8 * u, trailing: 18 * u))
             .frame(maxWidth: .infinity, minHeight: 68 * u, maxHeight: .infinity)
@@ -588,12 +591,28 @@ final class FoundComputers: ObservableObject {
         let candidate: Candidate
         let fingerprint: String?
     }
-    @Published private var items: [Item] = []
+    @Published private var resolved: [Item] = []
+    #if DEBUG
+    /// Vitrine : ce qui se trouve sur le réseau.
+    static var demo: [Item]?
+    private var items: [Item] { get { Self.demo ?? resolved } set { resolved = newValue } }
+    #else
+    private var items: [Item] { get { resolved } set { resolved = newValue } }
+    #endif
 
     func resolve(_ found: [Discovery.Found]) async {
         items.removeAll { i in !found.contains { $0.id == i.id } }
         for f in found where !items.contains(where: { $0.id == f.id }) {
             if let c = await Discovery.resolve(f), !Task.isCancelled { items.append(Item(id: f.id, name: f.name, candidate: c, fingerprint: f.fingerprint)) }
+        }
+    }
+
+    var all: [Item] { items }
+    /// Ceux de ce réseau que l'on a déjà.
+    func known(_ store: HostStore) -> [Host] {
+        let new = Set(newcomers(store).map(\.id))
+        return items.filter { !new.contains($0.id) }.compactMap { i in
+            store.hosts.first { Fingerprint.same($0.consoleFingerprint, i.fingerprint) || ($0.address == i.candidate.address && $0.consolePort == i.candidate.port) }
         }
     }
 

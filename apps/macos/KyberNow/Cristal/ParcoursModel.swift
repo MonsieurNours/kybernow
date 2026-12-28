@@ -1,0 +1,415 @@
+// Les premiers pas : ajouter un ordinateur, rejoindre, connecter un compte. Un
+// seul parcours, dans la fenêtre de l'accueil ; ici, où l'on en est et ce qui
+// se passe. Les écrans sont dans Parcours.swift, le code et le réseau dans le cœur.
+//
+// On choisit un ordinateur, et lui seul reçoit la demande : il affiche le code
+// de cet appareil, on l'accepte là-bas. Pas devant lui : l'empreinte de son
+// certificat se compare d'abord, puis l'identifiant.
+
+import Combine
+import KyberKit
+import Network
+import SwiftUI
+
+@MainActor
+final class JourneyModel: ObservableObject {
+    enum Page: Equatable {
+        // Ajouter
+        case list, compare, declined, link, address, check, wrong, credentials, added
+        // Rejoindre
+        case join, joinWaiting, joinDeclined, joinSilent, invitation, friend
+        // Compte
+        case signingIn, connected, relay, askAccess, waitingAccess, accessGranted, accessRefused
+    }
+
+    /// nil : l'accueil.
+    @Published private(set) var page: Page?
+    /// On avance, ou l'on revient.
+    @Published private(set) var forward = true
+
+    // Ajouter
+    @Published private(set) var name = ""
+    /// « 482 913 » : le code de cet appareil, tiré pour cette demande.
+    @Published private(set) var code = ""
+    /// L'empreinte que l'ordinateur présente.
+    @Published private(set) var seen: String?
+    @Published var link = "" { didSet { if link != oldValue { error = nil } } }
+    @Published var address = "" { didSet { if address != oldValue { error = nil } } }
+    @Published var username = ""
+    @Published var password = "" { didSet { if password != oldValue { error = nil } } }
+    @Published private(set) var error: String?
+    @Published private(set) var busy = false
+    @Published private(set) var added: UUID?
+    private(set) var candidate: Candidate?
+
+    // Rejoindre
+    @Published private(set) var share: ShareJoinModel?
+    @Published private(set) var invite: InviteAddModel?
+    @Published private(set) var lent: LendInvite?
+    /// La demande s'arrête à cette heure.
+    @Published private(set) var joinEnds: Date?
+
+    // Compte
+    let relay = AccountRelayModel()
+    /// Le relais où l'on se connecte.
+    @Published private(set) var signingInTo = Accounts.defaultRelay
+
+    weak var app: AppModel?
+    /// La demande à l'hôte, puis au gestionnaire du relais, avance d'elle-même.
+    private var follower: AnyCancellable?
+    private lazy var accessFollower = relay.$access.receive(on: RunLoop.main).sink { [weak self] _ in self?.followAccess() }
+    private var task: Task<Void, Never>?
+    /// Chaque page en change : la réponse d'une page quittée est ignorée.
+    private var turn = 0
+    /// Où l'on revient si la connexion au compte est fermée.
+    private var beforeAccount: Page?
+
+    // MARK: Aller, revenir
+
+    private func go(_ p: Page?, back: Bool = false) {
+        turn += 1
+        task?.cancel()
+        task = nil
+        (busy, error) = (false, nil)
+        forward = !back
+        page = p
+    }
+
+    /// « Retour ».
+    func back() {
+        switch page {
+        case .compare, .declined, .link, .address, .check, .wrong, .credentials: go(.list, back: true)
+        case .joinWaiting, .joinDeclined, .joinSilent, .invitation:
+            share?.cancel()
+            go(share == nil ? nil : .join, back: true)
+        case .askAccess, .waitingAccess, .accessRefused:
+            relay.stopAccess()
+            go(.relay, back: true)
+        case .relay:
+            relay.reset()
+            go(beforeAccount, back: true)
+        case .friend: go(lent == nil ? .list : nil, back: true)
+        default: close()
+        }
+    }
+
+    /// L'accueil.
+    func close() {
+        share?.cancel(); share?.stop()
+        invite?.cancel()
+        (share, invite, lent, joinEnds) = (nil, nil, nil, nil)
+        relay.reset()
+        (link, address, username, password) = ("", "", "", "")
+        go(nil, back: true)
+    }
+
+    // MARK: Ajouter
+
+    func add() { go(.list) }
+    func pasteLink() { link = ""; go(.link) }
+    func enterAddress() { address = ""; go(.address) }
+    func list() { go(.list, back: true) }
+
+    /// Un ordinateur de la liste, ou de la rangée de l'accueil.
+    func choose(_ c: Candidate) {
+        (candidate, name, seen) = (c, c.name, nil)
+        ask()
+    }
+
+    /// Demande à cet ordinateur d'accepter cet appareil.
+    func ask() {
+        guard let c = candidate else { return list() }
+        go(.compare)
+        let digits = String(format: "%06d", Int.random(in: 0 ... 999_999))
+        code = "\(digits.prefix(3)) \(digits.suffix(3))"
+        let mine = turn
+        task = Task {
+            let console = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil)
+            let id: String
+            do { id = try await console.pairRequest(code: digits) } catch ConsoleError.http(404, _) {
+                // Une Station qui ne connaît pas les codes : l'identifiant.
+                if mine == turn { notThere() }
+                return
+            } catch {
+                if mine == turn { app?.show(words("address.nothingAnswersAtThisAddress"), warning: true); list() }
+                return
+            }
+            while mine == turn, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard mine == turn, let state = try? await console.pairStatus(id), mine == turn else { continue }
+                switch state {
+                case .pending: continue
+                case .refused: return go(.declined)
+                case .expired: return ask()
+                case let .accepted(username, password):
+                    // Annoncé avec une autre empreinte que celle qu'il présente : on s'arrête là.
+                    guard c.expected == nil || Fingerprint.same(c.expected, console.fingerprint) else { return go(.wrong) }
+                    return await finish(c, username: username, password: password, fingerprint: console.fingerprint, byCode: true)
+                }
+            }
+        }
+    }
+
+    /// « Je ne suis pas devant l'ordinateur » : son empreinte, puis l'identifiant.
+    func notThere() {
+        guard let c = candidate else { return list() }
+        go(.check)
+        let mine = turn
+        task = Task {
+            let print = await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
+            guard mine == turn else { return }
+            verified(c, print)
+        }
+    }
+
+    /// L'empreinte vue : connue d'avance, on passe ; différente, on arrête ; inconnue, on compare.
+    private func verified(_ c: Candidate, _ print: String?) {
+        guard let print else {
+            app?.show(words("address.nothingAnswersAtThisAddress"), warning: true)
+            return list()
+        }
+        seen = print
+        guard let expected = c.expected else { if page != .check { go(.check) }; return }
+        go(Fingerprint.same(expected, print) ? .credentials : .wrong)
+    }
+
+    func same() { go(.credentials) }
+    func different() { go(.wrong) }
+
+    /// Un lien d'Admin, d'un partage ou d'un prêt.
+    func open(link text: String) {
+        switch LinkKind.parse(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+        case let .computer(c)?: open(c)
+        case let .join(l)?: join(l)
+        case let .borrow(i)?: borrow(i)
+        case .badInvite?: error = LendText.badInvite
+        case nil: error = words("scan.thisLinkIsntCompleteCopy")
+        }
+    }
+
+    /// Un ordinateur donné par un lien : son empreinte est dedans.
+    func open(_ c: Candidate) {
+        (candidate, name, seen) = (c, c.name, nil)
+        if page == nil { go(.list) }
+        busy = true
+        let mine = turn
+        task = Task {
+            let print = await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
+            guard mine == turn else { return }
+            busy = false
+            if print == nil, page == .link { error = words("address.nothingAnswersAtThisAddress") } else { verified(c, print) }
+        }
+    }
+
+    /// « 192.168.1.24 », avec un port s'il n'est pas celui d'Admin. Une console répond aussi à son adresse.
+    func openAddress() {
+        guard !busy, let (host, port) = CoreAddress.parse(address.trimmingCharacters(in: .whitespaces), defaultPort: Int(Host.adminPort)) else {
+            return error = words("address.nothingAnswersAtThisAddress")
+        }
+        error = nil
+        busy = true
+        let mine = turn
+        let c = Candidate(name: host, address: host, port: UInt16(clamping: port), expected: nil)
+        task = Task {
+            async let consoles = IPv4Address(host) == nil ? [] : Task.detached(priority: .userInitiated) { PlayStation.search(direct: [host], wait: 1500) }.value
+            let client = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil)
+            let print = await client.probeFingerprint()
+            guard mine == turn else { return }
+            if let print {
+                (candidate, name, seen) = (c, c.name, print)
+                return go(.check)
+            }
+            let console = await consoles.first { $0.address == host }
+            guard mine == turn else { return }
+            busy = false
+            guard let console, let app else { return error = words("address.nothingAnswersAtThisAddress") }
+            app.playstation.remember(address: host, found: console)
+            close()
+            app.playstation.pairing = app.playstation.console(hostID: console.hostID).map { PairTarget(console: $0, live: console) } ?? PairTarget(found: console)
+        }
+    }
+
+    /// L'identifiant et le mot de passe, vérifiés par la Station (certificat épinglé).
+    func signInToComputer() {
+        guard let c = candidate, !busy, !username.isEmpty, !password.isEmpty else { return }
+        busy = true
+        let mine = turn, (user, secret) = (username, password), print = seen
+        task = Task {
+            do {
+                _ = try await ConsoleClient(host: c.address, port: c.port, username: user, password: secret, fingerprint: print).info()
+            } catch ConsoleError.http(401, _) {
+                guard mine == turn else { return }
+                (busy, error) = (false, words("credentials.passwordRefusedCheckTheCapital"))
+                return
+            } catch ConsoleError.http(404, _) {
+                // Une Station d'avant : le compte n'a pas pu être vérifié, on le garde.
+            } catch {
+                guard mine == turn else { return }
+                (busy, self.error) = (false, ShareText.sentence(error.localizedDescription))
+                return
+            }
+            if mine == turn { await finish(c, username: user, password: secret, fingerprint: print, byCode: false) }
+        }
+    }
+
+    private func finish(_ c: Candidate, username: String, password: String, fingerprint: String?, byCode: Bool) async {
+        let mine = turn
+        let info = try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info()
+        guard let app else { return }
+        var host = Host(name: info?.hostname ?? c.name, address: c.address, consolePort: c.port, username: username)
+        host.consoleFingerprint = fingerprint
+        host.pairedByCode = byCode
+        app.store.add(host, password: password)
+        app.selectedID = host.id
+        app.paired(host)
+        guard mine == turn else { return }
+        (added, name) = (host.id, host.name)
+        (self.username, self.password) = ("", "")
+        go(.added)
+    }
+
+    /// « Se connecter », juste après l'ajout.
+    func connectAdded() {
+        let host = added.flatMap { app?.store.host($0) }
+        close()
+        if let host { app?.connect(host) }
+    }
+
+    // MARK: Rejoindre
+
+    func join(_ link: ShareJoinLink? = nil) {
+        share?.cancel(); share?.stop()
+        let m = ShareJoinModel(link: link) { DisplayInfo.shareScreen(NSApp.keyWindow?.screen) }
+        // Quatre ordinateurs au plus, invités compris : refusé après coup, avec la limite.
+        m.onJoined = { [weak self, weak m] found in
+            guard let self, let app else { return Share.leave(found) }
+            guard !app.sessions.isFull else { Share.leave(found); m?.refuse(LinkText.computersLimit); return follow() }
+            close()
+            app.openGuestSession(found)
+        }
+        m.onLend = { [weak self, weak m] source in
+            guard let self, let app else { return }
+            guard !app.sessions.isFull else { m?.refuse(LinkText.computersLimit); return follow() }
+            close()
+            app.openBorrowSession(source)
+        }
+        m.onInvite = { [weak self] found in self?.invited(found) }
+        share = m
+        follower = m.$state.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.follow() }
+        go(.join)
+        m.start()
+    }
+
+    /// « Rejoindre », ou « Demander de nouveau ».
+    func sendJoin() {
+        guard let share, let app, share.canJoin else { return }
+        if page != .join { go(.join) }
+        share.join(hosts: app.store.hosts)
+    }
+
+    /// La demande avance : la page la suit.
+    func follow() {
+        guard let share, [.join, .joinWaiting].contains(page) else { return }
+        switch share.state {
+        case .waiting where page == .join:
+            joinEnds = Date().addingTimeInterval(120)
+            go(.joinWaiting)
+        case .failed:
+            switch share.failure {
+            case .refused?: go(.joinDeclined)
+            case .expired?: go(.joinSilent)
+            default: if page != .join { go(.join, back: true) }
+            }
+        default: break
+        }
+    }
+
+    /// Le code d'une invitation : son mot de passe, puis l'ordinateur est ajouté.
+    private func invited(_ found: InviteCodeFound) {
+        let m = InviteAddModel(found: found)
+        m.onAdded = { [weak self] host in
+            guard let self, let app else { return }
+            app.selectedID = host.id
+            app.paired(host)
+            (added, name) = (host.id, host.name)
+            go(.added)
+        }
+        invite = m
+        go(.invitation)
+    }
+
+    /// L'ordinateur qu'un ami prête : son lien, ou son compte d'ami.
+    func borrow(_ i: LendInvite?) {
+        lent = i
+        go(.friend)
+    }
+
+    func borrowed(_ c: BorrowedComputer) {
+        close()
+        app?.selectedID = c.id
+    }
+
+    // MARK: Compte
+
+    /// « Connecter un compte » : la page du relais s'ouvre par-dessus. `relay` vide : le dernier, sinon celui de KyberNow.
+    func signIn(_ relay: String? = nil) {
+        guard let app, !app.accounts.signInBusy else { return }
+        if page != .signingIn, page != .relay { beforeAccount = page }
+        let to = relay ?? app.accounts.signInRelay
+        signingInTo = to.isEmpty ? Accounts.defaultRelay : to
+        go(.signingIn)
+        app.accounts.onSignIn = { [weak self] done in
+            guard let self, page == .signingIn else { return }
+            if done { go(.connected) } else { go(beforeAccount, back: true) }
+        }
+        app.accounts.signIn(relay: to)
+    }
+
+    func cancelSignIn() {
+        app?.accounts.cancelSignIn()
+        if page == .signingIn { go(beforeAccount, back: true) }
+    }
+
+    func anotherRelay() {
+        app?.accounts.onSignIn = nil
+        app?.accounts.cancelSignIn()
+        go(.relay)
+    }
+
+    /// « Revenir à share.kybernow.app ».
+    func usualRelay() {
+        relay.reset()
+        go(nil, back: true)
+        page = beforeAccount
+        signIn("")
+    }
+
+    func signInToRelay() { if let p = relay.probe { signIn(p.relay) } }
+    func askAccess() { go(.askAccess) }
+    func requestAccess() {
+        _ = accessFollower
+        relay.requestAccess()
+        go(.waitingAccess)
+    }
+    /// La personne qui gère le relais a répondu.
+    func followAccess() {
+        guard page == .waitingAccess, let a = relay.access else { return }
+        if a.status == .accepted { go(.accessGranted) } else if a.status == .denied { go(.accessRefused) }
+    }
+    /// L'adresse du relais qui demande une approbation.
+    var relayName: String { if case let .reached(p) = relay.check { p.relay } else { relay.text } }
+    /// Accès accordé : on se connecte, sur ce relais.
+    func signInApproved() { let r = relayName; signIn(r) }
+
+    #if DEBUG
+    /// Vitrine : une page, avec ses valeurs.
+    func pose(_ p: Page?, name: String = "", code: String = "", seen: String? = nil, error: String? = nil, busy: Bool = false, added: UUID? = nil, joinEnds: Date? = nil) {
+        go(p)
+        (self.name, self.code, self.seen, self.busy, self.added, self.joinEnds) = (name, code, seen, busy, added, joinEnds)
+        self.error = error
+    }
+    func pose(share: ShareJoinModel?) { self.share = share }
+    #endif
+}
+
+private func words(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.link("start.\(key)", values) }

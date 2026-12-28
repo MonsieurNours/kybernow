@@ -503,7 +503,7 @@ final class KNImages: @unchecked Sendable {
     func image(_ name: String) -> CGImage? {
         lock.withLock {
             if let i = made[name] { return i }
-            guard let url = Bundle.main.url(forResource: name, withExtension: "webp"),
+            guard let url = Bundle.main.url(forResource: name, withExtension: "webp") ?? Bundle.main.url(forResource: name, withExtension: "png"),
                   let s = CGImageSourceCreateWithURL(url as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, nil) else { return nil }
             made[name] = i
             return i

@@ -233,6 +233,13 @@ public struct RelayProbe: Sendable, Equatable {
     /// L'aide d'un relais sans comptes ; nil avec les comptes.
     public let help: String?
 
+    #if DEBUG
+    /// Vitrine : un relais joint.
+    public init(demo relay: String, accounts: Bool, approval: Bool) {
+        (self.relay, version, self.accounts, self.approval, sso, status, help) = (relay, "", accounts, approval, [], "", nil)
+    }
+    #endif
+
     init?(json text: String) {
         guard let j = AccountJSON.object(text), let relay = j["relay"] as? String, !relay.isEmpty else { return nil }
         self.relay = relay
@@ -262,6 +269,11 @@ public struct AccessRequest: Sendable, Equatable {
     public let text: String
     /// Le JSON du cœur, rendu tel quel à `Accounts.accessStatus`.
     let json: String
+
+    #if DEBUG
+    /// Vitrine : une demande à ce point.
+    public init(demo relay: String, code: String, status: Status) { (self.relay, self.code, self.status, text, json) = (relay, code, status, "", "{}") }
+    #endif
 
     init?(json text: String) {
         guard let j = AccountJSON.object(text), let relay = j["relay"] as? String, !relay.isEmpty else { return nil }
