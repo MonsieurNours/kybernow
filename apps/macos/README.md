@@ -344,7 +344,7 @@ Jouer à sa PS5 (ou PS4) sur ce Mac, sans Kyber ni Station (contrat : [docs/play
 
 ## Version 0.90 (Cristal)
 
-L'app passe à la 0.90 étape par étape ([docs/link-ui.md](../../docs/link-ui.md), « Version 0.90 »). Faits : l'accueil, la connexion, les échecs, toute la session (barre, panneaux, bouton flottant, avis, témoins, coupure, raccourcis, invité et ami, manette) et sa fin. Le reste (réglages, bienvenue, ajout, menu de l'horloge, partie PlayStation) garde l'ancien dessin en attendant sa propre étape.
+L'app passe à la 0.90 étape par étape ([docs/link-ui.md](../../docs/link-ui.md), « Version 0.90 »). Faits : l'accueil, la connexion, les échecs, toute la session (barre, panneaux, bouton flottant, avis, témoins, coupure, raccourcis, invité et ami, manette) et sa fin, les réglages de l'ordinateur et de l'app, le test du profil Auto. Le reste (bienvenue, ajout, menu de l'horloge, partie PlayStation) garde l'ancien dessin en attendant sa propre étape.
 
 - **Un bloc du début à la fin** : le bloc de l'accueil (`Cristal/HomeHero`) et celui de la fenêtre de session (`Cristal/DiveScene`) sont à la même place, avec la même image. On entre dans l'image quand la première est vraiment décodée (`SessionEngine.onPicture`), pas quand le cœur annonce le flux ; d'ici là, « Premières images » et « Annuler ».
 - **L'échelle** : tout l'écran suit `HomeLayout.unit`, comme un zoom des maquettes de 1280 × 800. Dans une session, la barre garde sa taille.
@@ -352,9 +352,11 @@ L'app passe à la 0.90 étape par étape ([docs/link-ui.md](../../docs/link-ui.m
 - **Témoins sans retard** : l'enregistrement, la caméra et le micro restent affichés toute la session. Ils sont tracés dans l'image par `VideoRenderer.setSignals`, comme le trait de repère : aucune couche ne se pose sur la vidéo. Le panneau des statistiques, qui reste ouvert, et les chiffres gardés à l'écran n'ont pas de flou.
 - **Manette** : `apps/apple/Cristal/KNDeck.swift`. Chaque commande s'inscrit avec son cadre ; la croix va à la plus proche, dans la couche du dessus.
 - **Ce qui n'est pas encore écrit** (rangée des jeux et des apps, palette, écran en plus…) est dit à un seul endroit, `Cristal/Available.swift` : la vitrine le dessine, l'app ne le montre pas.
+- **Réglages** : `RgShell` (menu, recherche, page) sert les deux portes. Les pages ne connaissent que `ComputerDesk` et `AppDesk` ; `ReglagesVrai.swift` les remplit (préférences de ce Mac, et `/api/computer` de la Station par `StationDesk`), `VitrineReglages.swift` avec les données communes. Les schémas sont tracés (`ReglagesSchemas.swift`). Les vidéos se téléchargent dans Téléchargements, avec reprise par le cœur.
+- **Mises à jour hors de chez soi** : `HostStore.stationAwayIfDue` lit l'annonce de la Station par le relais, une fois par jour, et la garde (`stationAway`).
 - **Vitrine** (`Cristal/Vitrine.swift`, Debug seulement) : l'app se photographie écran par écran avec les données communes, pour le banc ([tests/maquettes](../../tests/maquettes/README.md)). `node banc.mjs essaie mac link.accueil --app=<app Debug>` ; compiler avec `SWIFT_OPTIMIZATION_LEVEL=-O GCC_OPTIMIZATION_LEVEL=2`, sinon les images du bloc mettent plusieurs secondes à se charger.
 - **App d'essai** : `apps/macos/scripts/essai.sh` fabrique `dist/essai-<n>/KyberNow 0.90 essai.app`, signée, sous l'identifiant `fr.leslignesclaires.kybernow.essai`. Ses réglages, son trousseau et son dossier sont à part (`KyberKit/AppSpace.swift`) ; ni iCloud, ni mises à jour. Elle vit à côté de l'app installée. Chaque essai a son numéro, dans « À propos », et son dossier : un essai ouvert n'est jamais remplacé.
-- **Apparence** (Réglages de l'app : Système, Clair, Sombre) : sombre d'office, et l'accueil seul la suit, tant que les réglages et l'ajout d'un ordinateur gardent leur ancien dessin. L'écran d'une console PlayStation reste sombre.
+- **Apparence** (Réglages de l'app : Système, Clair, Sombre) : sombre d'office ; l'accueil et les réglages la suivent, l'ajout d'un ordinateur garde son ancien dessin en attendant son étape. L'écran d'une console PlayStation reste sombre.
 - **Étapes de la connexion** : `CrystalSteps` (`apps/apple/Block`), un objet par connexion, tenu par `SessionController` ; `Cristal/ConnectionStage.swift` dessine les trois lignes.
 - **Essai conduit de l'extérieur** (`Cristal/Trial.swift`, Debug et app d'essai) : ouvrir une session, cliquer ou fermer par une notification locale, sans prendre la souris du Mac.
 
@@ -395,7 +397,7 @@ apps/macos/
 │   ├── Lend               # prêter l'ordinateur côté app : ordinateurs prêtés, emprunt, prêt de l'hôte (partagé avec l'Apple TV, l'iPhone et l'iPad)
 │   ├── LendViews          # « Prêter l'ordinateur… », ajout d'un ordinateur prêté, accueil de l'ami et de l'hôte
 │   ├── Cristal/           # la 0.90 : accueil, bloc, connexion, fin, barre de session, vitrine (Debug), ce qui est disponible
-│   ├── HomeView, HostImagery, AddHostFlow, SettingsView, AppSettingsView
+│   ├── HomeView, HostImagery, AddHostFlow, PlayStationSettings
 │   ├── PlayStation, PlayStationViews, PlayStationSettings, PlayStationSession, PlayStationBar  # consoles PlayStation : consoles gardées, recherche, accueil, association, réglages, fenêtre et barre de la partie
 │   ├── PlayStationSync, PlayStationCloud, PlayStationHandoffModel  # consoles sur plusieurs appareils, communs aux apps Apple (ni AppKit ni UIKit) : format partagé et règles iCloud, synchro iCloud, modèle et textes de l'envoi
 │   ├── PlayStationHandoff  # « Envoyer à un appareil » et « Recevoir d'un autre appareil » dans l'onglet PlayStation (Mac)

@@ -1125,11 +1125,6 @@ extension HostStore {
 /// mise à jour de l'app (docs/link-ui.md, « Mise à jour des Stations ») ; la
 /// suite reprend ceux de la rubrique Station (`StationText`).
 enum StationOfferText {
-    static func available(_ v: String) -> String { String(localized: "KyberNow Station \(v) est disponible pour cet ordinateur. Environ une minute.") }
-    static func setup(_ v: String) -> String { String(localized: "KyberNow Station \(v) est disponible. Elle s'installe sur l'ordinateur, avec l'installateur.") }
-    static func away(_ v: String) -> String {
-        String(localized: "KyberNow Station \(v) est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré.")
-    }
     static var update: String { String(localized: "Mettre à jour") }
     static var later: String { String(localized: "Plus tard") }
     static var retry: String { String(localized: "Réessayer") }
@@ -1154,11 +1149,11 @@ enum StationOfferText {
 /// (`StationOffer.Banner`), puis la suite d'une mise à jour lancée par lui.
 enum StationBanner: Equatable {
     /// « Mettre à jour » (le principal) et « Plus tard ».
-    case update(String)
+    case update(String, String)
     /// Elle s'installe avec l'installateur : « Plus tard » seul.
-    case setup(String)
+    case setup(String, String)
     /// Hors de chez vous : « Plus tard » seul.
-    case away(String)
+    case away(String, String)
     /// « Mise à jour de la Station… », indicateur, sans bouton.
     case updating
     /// L'avis bref « KyberNow Station {v} est en place. », puis le bandeau s'en va.
@@ -1168,9 +1163,7 @@ enum StationBanner: Equatable {
 
     var text: String {
         switch self {
-        case let .update(v): return StationOfferText.available(v)
-        case let .setup(v): return StationOfferText.setup(v)
-        case let .away(v): return StationOfferText.away(v)
+        case let .update(_, text), let .setup(_, text), let .away(_, text): return text
         case .updating: return StationText.updating
         case let .done(text), let .failed(text, _): return text
         }
@@ -1179,7 +1172,7 @@ enum StationBanner: Equatable {
     /// La version que « Plus tard » remet à plus tard.
     var version: String? {
         switch self {
-        case let .update(v), let .setup(v), let .away(v): return v
+        case let .update(v, _), let .setup(v, _), let .away(v, _): return v
         case let .failed(_, v): return v
         case .updating, .done: return nil
         }
@@ -1265,6 +1258,20 @@ extension HostStore {
         return Dictionary(saved.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } }, uniquingKeysWith: { a, _ in a })
     }
 
+    /// Ce qu'une Station a annoncé « Hors de chez vous », et si cet appareil peut l'installer d'ici.
+    struct StationAway: Codable, Equatable { var station: StationInfo, canUpdate: Bool }
+    private static let stationAwayKey = "stationAway"
+
+    static func loadStationAway(_ defaults: UserDefaults) -> [UUID: StationAway] {
+        guard let data = defaults.data(forKey: stationAwayKey), let saved = try? JSONDecoder().decode([String: StationAway].self, from: data) else { return [:] }
+        return Dictionary(saved.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } }, uniquingKeysWith: { a, _ in a })
+    }
+
+    private func saveStationAway() {
+        let saved = Dictionary(stationAway.compactMap { k, v in host(k) != nil ? (k.uuidString, v) : nil }, uniquingKeysWith: { a, _ in a })
+        if let data = try? JSONEncoder().encode(saved) { defaults.set(data, forKey: Self.stationAwayKey) }
+    }
+
     /// « Plus tard » et la dernière vérification, gardés sur l'appareil.
     func setStationMemory(_ memory: StationOffer.Memory, for id: UUID) {
         guard stationMemory[id] != memory else { return }
@@ -1284,9 +1291,9 @@ extension HostStore {
     /// Le calcul du cœur pour cet ordinateur ; `inSession` à part pour l'avis,
     /// qui attend la fin d'une session ouverte au lancement.
     func stationOffer(_ host: Host, inSession: Bool? = nil) -> StationOffer.Result {
-        let s = status[host.id]
-        return StationOffer.evaluate(station: s?.info?.station, mayUpdate: mayUpdateStation(host), online: s?.online == true,
-                                     away: s?.away == true, inSession: inSession ?? sessionOpen, memory: stationMemory[host.id] ?? .init())
+        let s = status[host.id], away = s?.away == true, kept = away ? stationAway[host.id] : nil
+        return StationOffer.evaluate(station: kept?.station ?? s?.info?.station, mayUpdate: mayUpdateStation(host), online: s?.online == true,
+                                     away: away, awayUpdate: kept?.canUpdate == true, inSession: inSession ?? sessionOpen, memory: stationMemory[host.id] ?? .init())
     }
 
     /// « · Mise à jour » après l'état, dans la rangée des autres ordinateurs.
@@ -1304,12 +1311,13 @@ extension HostStore {
             default: break
             }
         }
-        switch stationOffer(host).banner {
+        let offer = stationOffer(host)
+        switch offer.banner {
         case .none: return nil
         case .installing: return .updating
-        case let .update(v): return .update(v)
-        case let .setup(v): return .setup(v)
-        case let .away(v): return .away(v)
+        case let .update(v): return .update(v, offer.text)
+        case let .setup(v): return .setup(v, offer.text)
+        case let .away(v): return .away(v, offer.text)
         }
     }
 
@@ -1375,6 +1383,23 @@ extension HostStore {
             setStationMemory(m, for: host.id)
             if let station { setStation(station, for: host.id) }
             stationChecking.remove(host.id)
+        }
+    }
+
+    /// « Hors de chez vous » : l'annonce de la Station, lue par le relais. Le
+    /// cœur ne la lit qu'une fois par jour ; elle est gardée avec le reste.
+    func stationAwayIfDue(_ host: Host) {
+        guard !demo, !sessionOpen, status[host.id]?.away == true, !stationChecking.contains(host.id), let console = console(for: host, route: .relay) else { return }
+        stationChecking.insert(host.id)
+        Task {
+            let r = await console.stationAway(memory: stationMemory[host.id] ?? .init(), appVersion: StationOffer.appVersion)
+            stationChecking.remove(host.id)
+            guard self.host(host.id) != nil else { return }
+            setStationMemory(r.memory, for: host.id)
+            if let station = r.station {
+                stationAway[host.id] = .init(station: station, canUpdate: r.canUpdate)
+                saveStationAway()
+            }
         }
     }
 

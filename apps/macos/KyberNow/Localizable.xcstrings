@@ -12673,54 +12673,6 @@
         }
       }
     },
-    "KyberNow Station %@ est disponible pour cet ordinateur. Environ une minute." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ is available for this computer. About a minute."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ est disponible pour cet ordinateur. Environ une minute."
-          }
-        }
-      }
-    },
-    "KyberNow Station %@ est disponible. Elle s'installe sur l'ordinateur, avec l'installateur." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ is available. It installs on the computer, with the installer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ est disponible. Elle s'installe sur l'ordinateur, avec l'installateur."
-          }
-        }
-      }
-    },
-    "KyberNow Station %@ est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ is available. Away from home, the app can't update the Station: do it once you're back."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré."
-          }
-        }
-      }
-    },
     "Mise à jour" : {
       "localizations" : {
         "en" : {
@@ -13777,22 +13729,6 @@
         }
       }
     },
-    "Ne plus démarrer" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stop starting it"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ne plus démarrer"
-          }
-        }
-      }
-    },
     "Pas sur ce Mac" : {
       "localizations" : {
         "en" : {
@@ -13857,22 +13793,6 @@
         }
       }
     },
-    "Éteint puis rallumé, l'ordinateur ne sera plus joignable à distance tant que personne n'ouvre KyberNow Station dessus." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Once turned off and on again, the computer can't be reached remotely until someone opens KyberNow Station on it."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Éteint puis rallumé, l'ordinateur ne sera plus joignable à distance tant que personne n'ouvre KyberNow Station dessus."
-          }
-        }
-      }
-    },
     "%@ ne répond pas" : {
       "localizations" : {
         "en" : {
@@ -13885,6 +13805,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ ne répond pas"
+          }
+        }
+      }
+    },
+    "Téléchargement : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargement : %@"
+          }
+        }
+      }
+    },
+    "En attente du réseau…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the network…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente du réseau…"
           }
         }
       }

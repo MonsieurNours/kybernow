@@ -179,14 +179,14 @@ pub(super) fn sign_in(mut cx: Cx<'_>) -> Reply {
         Ok(passkey) => passkey,
         Err(why) => {
             tracing::debug!(raison = ?why, "passkey refusée à la connexion");
-            let page = cx.sign_in_page("", Some(Notice::PasskeyFailed), mail_on, mail_on);
+            let page = pages::passkey_wait(&cx.view(), true);
             return cx.page(200, page);
         }
     };
     acc.limits.lock().unwrap_or_else(|e| e.into_inner()).sign_in_ok(cx.req.ip, &key);
     let account = acc.db().account(passkey.account).ok().flatten();
     let Some(account) = account.filter(|a| a.verified()) else {
-        let page = cx.sign_in_page("", Some(Notice::PasskeyFailed), mail_on, mail_on);
+        let page = pages::passkey_wait(&cx.view(), true);
         return cx.page(200, page);
     };
     if account.suspended() {
@@ -227,7 +227,7 @@ pub(super) fn add(cx: Cx<'_>) -> Reply {
     let key = match result {
         Ok(key) => key,
         Err(why) => {
-            tracing::debug!(raison = ?why, "passkey refusée à l'ajout");
+            tracing::debug!(raison = ?why, "passkey refusée à l’ajout");
             return account_page(cx, Some(Notice::PasskeyFailed));
         }
     };

@@ -36,6 +36,7 @@ pub mod account;
 pub mod audio;
 pub mod autotest;
 pub mod camera;
+pub mod computer;
 pub mod input;
 pub mod invite;
 pub mod journal;
@@ -503,38 +504,6 @@ pub unsafe extern "C" fn kn_console_station_check(c: *const KnConsole, out: *mut
             }
             Ok(None) => KN_OK,
             Err(e) => failure(e, error),
-        }
-    })
-}
-
-/// Un réglage de l'ordinateur (docs/droits.md, « Routes ») : `method`, `path`
-/// après `/api/computer/` (vide : tous les réglages), `body_json` ou nul.
-/// `KN_OK` : `out`, la réponse. Sinon `KN_ERROR`, `out` : `{"kind"}`
-/// (`not_trusted`, `no_right`, `lent`, `in_session`, `elsewhere`, `confirm`,
-/// `invalid`, `too_soon`, `station_too_old`, `other`), et `error`, la phrase à
-/// montrer. Appel bloquant (20 s au plus), hors du fil principal.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn kn_console_computer(
-    c: *const KnConsole,
-    method: *const c_char,
-    path: *const c_char,
-    body_json: *const c_char,
-    out: *mut *mut c_char,
-    error: *mut *mut c_char,
-) -> i32 {
-    kybernow_core::ffi_guard!(crate::KN_ERROR => {
-        let Some(c) = (unsafe { c.as_ref() }) else { return KN_ERROR };
-        let body = optional(body_json).and_then(|b| serde_json::from_str::<serde_json::Value>(&b).ok());
-        match c.0.computer_call(&text(method), &text(path), body.as_ref()) {
-            Ok(v) => {
-                give_to(out, v.to_string());
-                KN_OK
-            }
-            Err(e) => {
-                give_to(out, serde_json::json!({ "kind": e.kind() }).to_string());
-                give_to(error, e.text(kybernow_core::i18n::current()));
-                KN_ERROR
-            }
         }
     })
 }

@@ -8,11 +8,23 @@
   const root = document.getElementById("kj");
   if (!root) return;
   const el = (id) => document.getElementById(id);
+  const title = document.querySelector("h1");
+  // Le titre, puis la phrase dessous : les deux viennent de la page.
+  const say = (heading, lead) => {
+    title.textContent = heading;
+    const p = document.createElement("p");
+    p.className = "i-lead";
+    p.setAttribute("role", "status");
+    p.textContent = lead;
+    title.after(p);
+  };
+  const reveal = (name) => {
+    for (const part of document.querySelectorAll("[data-" + name + "]")) part.hidden = false;
+  };
   const show = (key) => {
-    el("kj-status").hidden = true;
-    const box = el("kj-error");
-    box.textContent = root.dataset[key] || "";
-    box.hidden = false;
+    say(root.dataset[key], root.dataset[key + "Lead"]);
+    document.querySelector(".w-vis .pb").classList.add("eteint");
+    reveal("error");
   };
   const id = location.pathname.split("/").pop() || "";
   const k = new URLSearchParams(location.hash.slice(1)).get("k") || "";
@@ -31,18 +43,16 @@
   if (!key || key.length !== 32 || !/^[A-Za-z0-9_-]{22}$/.test(id)) return show("incomplete");
   if (!window.crypto || !crypto.subtle || typeof DecompressionStream === "undefined") return show("failed");
 
-  // « Pixel 7 · 1,2 Mo · 2026-11-27 12:00 UTC » : l'appareil et la date viennent de l'en-tête du journal.
+  // « 1,2 Mo · 2026-11-27 12:00 UTC » : la date, comme l'appareil du titre, vient de l'en-tête du journal.
+  const pick = (text, re) => ((text.slice(0, 4096).match(re) || [])[1] || "").trim();
   const line = (text, size) => {
-    const head = text.slice(0, 4096);
-    const pick = (re) => (head.match(re) || [])[1] || "";
-    const device = pick(/^(?:Appareil|Device)\s*:\s*(.+)$/m).trim();
-    const date = pick(/^(?:Journal écrit le|Log written on)\s+(.+)$/m).trim();
+    const date = pick(text, /^(?:Journal écrit le|Log written on)\s+(.+)$/m);
     const lang = root.dataset.lang === "fr" ? "fr" : "en";
     const units = lang === "fr" ? ["o", "Ko", "Mo"] : ["B", "KB", "MB"];
     let n = size, u = 0;
     while (n >= 1000 && u < 2) { n /= 1000; u += 1; }
     const amount = new Intl.NumberFormat(lang, { maximumFractionDigits: u ? 1 : 0 }).format(n) + " " + units[u];
-    return [device, amount, date].filter(Boolean).join(" · ");
+    return [amount, date].filter(Boolean).join(" · ");
   };
 
   (async () => {
@@ -67,6 +77,8 @@
       return show("failed");
     }
     const file = new File([text], "kybernow-journal.txt", { type: "text/plain;charset=utf-8" });
+    const device = pick(text, /^(?:Appareil|Device)\s*:\s*(.+)$/m);
+    say(device ? root.dataset.title.replace("{appareil}", () => device) : root.dataset.titleNone, root.dataset.lead);
     el("kj-line").textContent = line(text, file.size);
     el("kj-save").addEventListener("click", () => {
       const a = document.createElement("a");
@@ -84,7 +96,6 @@
         navigator.share({ files: [file], title: file.name }).catch(() => {});
       });
     }
-    el("kj-status").hidden = true;
-    el("kj-ready").hidden = false;
+    reveal("ready");
   })();
 })();

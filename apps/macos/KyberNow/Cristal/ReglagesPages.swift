@@ -439,7 +439,7 @@ private struct RgWakePage: View {
         let names = [rg("value.reveilpar.0")] + desk.wakers.map(\.name)
         return desk.row("reveilpar", RgChoice(label: rg("setting.reveilpar.label"), titles: names, selection: desk.wakers.firstIndex { $0.id == desk.wokenBy }.map { $0 + 1 } ?? 0) { i in
             desk.act(.wokenBy(i == 0 ? nil : desk.wakers[i - 1].id))
-        })
+        }, help: desk.wakerNote)
     }
 
     private func rows(_ asleep: Bool) -> [RgRow] {
@@ -869,11 +869,11 @@ private struct RgVideosPage: View {
             HStack(spacing: 8 * u) {
                 Group { if let p = f.any("picture") as? String { KNImage(p).scaledToFill() } else { KNIcon(.recordings, side: 26 * u, color: kn.muted) } }
                     .frame(width: 96 * u, height: 54 * u).background(kn.surface).clipShape(RoundedRectangle(cornerRadius: 6 * u, style: .circular)).padding(.trailing, 10 * u)
-                VStack(alignment: .leading, spacing: 0) { KNText(title, .strong(), maxLines: 1); RgSmall(detail) }.frame(maxWidth: .infinity, alignment: .leading)
-                if Available.everything {
-                    RgIconButton(icon: .lire, label: rg("videos.lire") + ", " + title) {}
-                    RgIconButton(icon: .telecharger, label: rg("videos.telecharger") + ", " + title) {}
-                } else { RgIconButton(icon: .lire, label: rg("videos.lire") + ", " + title) { desk.act(.recording(name)) } }
+                VStack(alignment: .leading, spacing: 0) { KNText(title, .strong(), maxLines: 1); RgSmall(desk.downloads[name] ?? detail) }.frame(maxWidth: .infinity, alignment: .leading)
+                if desk.downloads[name] != nil { RgIconButton(icon: .non, label: rg("videos.annuler") + ", " + title) { desk.act(.stopDownload(name)) } } else {
+                    RgIconButton(icon: .lire, label: rg("videos.lire") + ", " + title) { desk.act(.play(name)) }
+                    RgIconButton(icon: .telecharger, label: rg("videos.telecharger") + ", " + title) { desk.act(.download(name)) }
+                }
                 RgIconButton(icon: .corbeille, label: rg("videos.supprimer") + ", " + title) { asked = name }
             }
         }

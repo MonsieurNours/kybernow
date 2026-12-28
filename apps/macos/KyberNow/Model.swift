@@ -742,6 +742,8 @@ final class HostStore: ObservableObject {
     /// tard » et la dernière vérification, par ordinateur, gardés dans les
     /// préférences de l'app (`stationOffers`).
     @Published var stationMemory: [UUID: StationOffer.Memory] = [:]
+    /// Leur annonce lue « Hors de chez vous », gardée de même.
+    @Published var stationAway: [UUID: StationAway] = [:]
     /// Mises à jour lancées depuis le bandeau de l'accueil : le bandeau en
     /// montre la suite (pendant, en place, échec).
     @Published var stationBannerFollow: Set<UUID> = []
@@ -817,6 +819,7 @@ final class HostStore: ObservableObject {
             hosts = saved
         }
         stationMemory = Self.loadStationMemory(defaults)
+        stationAway = Self.loadStationAway(defaults)
         if !demo {
             // « Réveillé par » choisi pendant qu'un ordinateur dormait (docs/reveil.md).
             for wake in hosts.compactMap(\.wake) { Wake.remember(wake) }
@@ -1051,6 +1054,7 @@ final class HostStore: ObservableObject {
             let away = await accounts.awayStatus(host, previous: status[host.id])
             guard await near else {
                 setStatus(away, for: host.id)
+                stationAwayIfDue(host)
                 return
             }
         }
@@ -1114,6 +1118,7 @@ final class HostStore: ObservableObject {
             // Un ordinateur du compte joint à une adresse connue qui ne répond plus.
             if host.account != nil { accounts?.lostOnNetwork(host) }
             setStatus(await unreachableOnNetwork(host, explicit: explicit), for: host.id)
+            stationAwayIfDue(host)
         }
     }
 
@@ -1168,7 +1173,8 @@ final class HostStore: ObservableObject {
     /// « Réveiller l'ordinateur » : la demande part d'un autre ordinateur
     /// allumé de son réseau, sinon de cet appareil, puis l'ordinateur est
     /// sondé toutes les 2 s, 2 min au plus, jusqu'à ce qu'il soit en ligne.
-    func wake(_ host: Host) {
+    /// `by` : « Essayer le réveil », la demande part de cet ordinateur-là seulement.
+    func wake(_ host: Host, by helper: Host? = nil) {
         guard !waking.contains(host.id), let targets = self.host(host.id)?.wake, !targets.isEmpty else { return }
         waking.insert(host.id)
         unanswered.remove(host.id)
@@ -1179,9 +1185,10 @@ final class HostStore: ObservableObject {
             if !demo {
                 // Rien de parti : l'ordinateur est attendu quand même (il a pu s'allumer seul).
                 // Hors de chez soi, ses autres ordinateurs ne se joignent que par le relais.
-                let away = hosts.filter { $0.id != host.id && status[$0.id]?.away == true }.compactMap { console(for: $0, route: .relay) }
-                let outcome = await Wake.run(targets, name: host.name, away: away)
-                wakeHelpers[host.id] = outcome.by
+                let from = helper.flatMap { console(for: $0) }
+                let away = helper != nil ? [] : hosts.filter { $0.id != host.id && status[$0.id]?.away == true }.compactMap { console(for: $0, route: .relay) }
+                let outcome = if let from { await Wake.from(from, targets, name: host.name) } else { await Wake.run(targets, name: host.name, away: away) }
+                wakeHelpers[host.id] = outcome.by ?? (outcome.sent ? helper?.name : nil)
                 if !outcome.text.isEmpty { wakeNotes[host.id] = outcome.text }
                 if !outcome.sent { wakeUnsent.insert(host.id) } else { wakeUnsent.remove(host.id) }
                 silent = outcome.sent ? outcome.silent : outcome.text

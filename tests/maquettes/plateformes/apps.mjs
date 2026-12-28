@@ -11,7 +11,7 @@ const adresse=q=>`?vitrine=${encodeURIComponent(q.montre.id)}&langue=${q.langue}
 const viteApp=d=>(L,o)=>captureWeb(L,{...o,serveur:()=>vite(d),adresse});
 const site=(L,o)=>captureWeb(L,{...o,signal:false,pleine:true,serveur:()=>sers(join(DEPOT,'site')),adresse:q=>{const p={'site.jouer':'jeu/','site.travailler':'pro/'}[q.ecran.id];return p?(q.langue==='en'?'en/':'')+p:null},
  prepare:q=>`try{localStorage.setItem('kn-lang','${q.langue}');localStorage.setItem('kn-theme','${q.theme==='sombre'?'dark':'light'}')}catch{}`});
-const relais=(L,o)=>{const d=process.env.BANC_PAGES;if(!d)throw new Souci('donnez le dossier des pages : BANC_PAGES=<dossier> node banc.mjs capture relais. Il se remplit par « KN_PAGES_DIR=<dossier> cargo test ecrire_les_pages -- --ignored », dans server/relay');return captureWeb(L,{...o,signal:false,serveur:()=>sers(d),adresse:q=>`${q.ecran.id}.${q.langue}.html?theme=${q.theme}`})};
+const relais=(L,o)=>{const d=process.env.BANC_PAGES;if(!d)throw new Souci('donnez le dossier des pages : BANC_PAGES=<dossier> node banc.mjs capture relais. Il se remplit par « KN_PAGES_DIR=<dossier> cargo test --lib --features vitrine ecrire_la_vitrine », dans server/relay');return captureWeb(L,{...o,signal:false,serveur:()=>sers(d),adresse:q=>`${q.ecran.id}.${q.langue}.html?theme=${q.theme}`})};
 
 export const APPS={
  'installateur-link':{etat:'marche : vitrine d’exemple, 6 écrans',capture:viteApp('apps/windows/setup/ui'),manque:'les autres écrans dans src/lib/vitrine.ts, et la vraie fenêtre dans la VM Windows avant la livraison'},
@@ -20,7 +20,7 @@ export const APPS={
  'windows-vm':{app:'windows',etat:'commande prête, VM vérifiée',capture:surVm('Windows 11',{exe:'C:\\vitrine\\KyberNow Link.exe'}),manque:'une compilation avec « --features vitrine », copiée dans C:\\vitrine, qui écrit elle-même son image'},
  admin:{etat:'commande prête',capture:viteApp('server/web'),manque:'src/lib/vitrine.ts : réponses d’API tirées de donnees.json, connexion automatique, thème clair'},
  'client-web':{etat:'commande prête',capture:viteApp('server/web'),manque:'la page de session dans la même vitrine qu’Admin (identifiants session.*)'},
- relais:{etat:'commande prête',capture:relais,manque:'un test « ecrire_la_vitrine » qui écrit <écran>.<langue>.html pour chaque identifiant relay.*, pages publiques comprises, et le thème clair'},
+ relais:{etat:'pages publiques, connexion et approbations : ordinateur et téléphone, FR et EN, clair et sombre',capture:relais,manque:'l’espace du compte, la gestion et les e-mails'},
  site:{etat:'marche : pages Jouer et Travailler',capture:site,manque:'les états ouverts (questions, menu) par une ancre ou un paramètre'},
  'site-mobile':{etat:'marche : pages Jouer et Travailler',capture:site,manque:'comme le site'},
  mac:{etat:'marche : l’app Debug se photographie, un lancement par langue',capture:surMac(),manque:'les écrans des étapes suivantes, dans apps/macos/KyberNow/Cristal/Vitrine.swift'},

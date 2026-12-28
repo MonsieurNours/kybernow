@@ -4,7 +4,8 @@
 //! propriétaire choisi (« Moi » ou une organisation gérée) ; « Détacher » aussi
 //! pour les Propriétaires et Administrateurs d'une organisation.
 
-use super::super::pages::{self, ComputerView, Notice, esc};
+use super::super::orgs::Kind;
+use super::super::pages::{self, ComputerView, Notice, OwnerChoice, console, esc};
 use super::super::stations::{Owner, Stations};
 use super::super::store::Store;
 use super::device_pages::sign_in_first;
@@ -41,7 +42,17 @@ pub(super) fn attach(cx: Cx<'_>, post: bool) -> Reply {
             return expired(cx);
         };
         // Lot 5 : « Moi », ou une organisation que ce compte gère.
-        let orgs: Vec<(String, String)> = acc.managed_orgs(&account).into_iter().map(|o| (o.public_id, o.name)).collect();
+        let orgs: Vec<OwnerChoice> = acc
+            .managed_orgs(&account)
+            .into_iter()
+            .map(|o| {
+                let (people, computers) = {
+                    let db = acc.db();
+                    (db.members(o.id).map(|m| m.len()).unwrap_or(0), db.stations_of_org(o.id).map(|s| s.len()).unwrap_or(0))
+                };
+                OwnerChoice { detail: console::org_words(cx.lang, o.kind, people, computers), family: o.kind == Kind::Family, id: o.public_id, name: o.name }
+            })
+            .collect();
         let page = pages::attach(&cx.view(), &code, &pending.name, &account.name, &account.email, &orgs);
         return cx.page(200, page);
     }
@@ -51,7 +62,8 @@ pub(super) fn attach(cx: Cx<'_>, post: bool) -> Reply {
             &cx.view(),
             "/compte/rattacher",
             &cx.tr("Rattachement annulé", "Attaching cancelled"),
-            &cx.tr("L'ordinateur n'est pas rattaché à votre compte.", "The computer isn't attached to your account."),
+            &cx.tr("L’ordinateur n’est pas rattaché à votre compte.", "The computer isn’t attached to your account."),
+            false,
         );
         return cx.page(200, page);
     }
@@ -77,24 +89,24 @@ pub(super) fn attach(cx: Cx<'_>, post: bool) -> Reply {
         let q = cx.q();
         return cx.redirect(format!("/compte/ordinateur{q}&id={}&qui=1", pending.station));
     }
-    let name = if pending.name.is_empty() { cx.tr("L'ordinateur", "The computer") } else { pending.name.clone() };
+    let name = if pending.name.is_empty() { cx.tr("L’ordinateur", "The computer") } else { pending.name.clone() };
     let (to_fr, to_en) = match &owner {
         Owner::Person => ("votre compte".to_string(), "your account".to_string()),
-        Owner::Org { name, .. } => (format!("l'organisation {}", esc(name)), format!("the organization {}", esc(name))),
+        Owner::Org { name, .. } => (format!("l’organisation {}", esc(name)), format!("the organization {}", esc(name))),
     };
     let text = match (cx.lang, delivered) {
-        (Lang::Fr, true) => t(cx.lang, &format!("{} est rattaché à {to_fr} : Admin l'affiche déjà, et il apparaît dans vos apps.", esc(&name)), ""),
+        (Lang::Fr, true) => t(cx.lang, &format!("{} est rattaché à {to_fr} : Admin l’affiche déjà, et il apparaît dans vos apps.", esc(&name)), ""),
         (Lang::En, true) => format!("{} is attached to {to_en}: Admin already shows it, and it appears in your apps.", esc(&name)),
         (Lang::Fr, false) => t(
             cx.lang,
-            &format!("{} est rattaché à {to_fr}. Il n'est pas connecté au relais en ce moment : Admin le saura à sa prochaine connexion.", esc(&name)),
+            &format!("{} est rattaché à {to_fr}. Il n’est pas connecté au relais en ce moment : Admin le saura à sa prochaine connexion.", esc(&name)),
             "",
         ),
         (Lang::En, false) => {
-            format!("{} is attached to {to_en}. It isn't connected to the relay right now: Admin will know at its next connection.", esc(&name))
+            format!("{} is attached to {to_en}. It isn’t connected to the relay right now: Admin will know at its next connection.", esc(&name))
         }
     };
-    let page = pages::done(&cx.view(), "/compte/rattacher", &cx.tr("Ordinateur rattaché", "Computer attached"), &text);
+    let page = pages::done(&cx.view(), "/compte/rattacher", &cx.tr("Ordinateur rattaché", "Computer attached"), &text, true);
     cx.page(200, page)
 }
 

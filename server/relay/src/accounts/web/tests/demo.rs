@@ -69,7 +69,7 @@ fn remise_a_neuf_et_apres_suppression() {
     assert!(w.acc.make_demo(DEMO, "", PASSWORD, "PC-INCONNU").is_err());
     w.acc.db().attach_station("st-2", "PC-DEMO", ana, ana, w.now()).unwrap();
     assert!(w.acc.make_demo(DEMO, "", PASSWORD, "PC-DEMO").is_err());
-    assert!(w.acc.make_demo(DEMO, "", PASSWORD, "st-2").is_ok(), "l'identifiant lève le doute");
+    assert!(w.acc.make_demo(DEMO, "", PASSWORD, "st-2").is_ok(), "l’identifiant lève le doute");
 }
 
 #[test]

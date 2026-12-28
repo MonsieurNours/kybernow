@@ -19,21 +19,25 @@ final class StationDesk: ObservableObject {
     @Published var friends = RgJSON()
     @Published var share = RgJSON()
     @Published var recordings = RgJSON()
-    @Published var refused: ConsoleClient.SettingRefused?
+    @Published var refused: ComputerRefusal?
     /// Lue au moins une fois, ou pas lisible : ce que l'on en sait.
     @Published var failed: String?
     @Published var busy = ""
     @Published var chosen = ""
     @Published var presented: String?
+    /// L'ordinateur dont on essaie le réveil depuis celui-ci.
+    @Published var tried: UUID?
     private var turn = 0
 
     /// Une route, sa réponse ; un refus se retient et se dit.
     private func call(_ console: ConsoleClient?, _ method: String, _ path: String, _ body: [String: Any]? = nil) async -> RgJSON? {
         guard let console else { return nil }
-        let text = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { String(data: $0, encoding: .utf8) }
-        do { return RgJSON(text: try await console.computer(method, path, body: text)) } catch let e as ConsoleClient.SettingRefused {
-            if ["not_trusted", "no_right", "station_too_old", "lent"].contains(e.kind) { refused = e } else if method == "GET", path.isEmpty { failed = e.message }
-            if method != "GET" { AppModel.shared.show(e.message, warning: true) }
+        func send(_ body: [String: Any]?) async throws -> RgJSON { RgJSON(data: try await console.computer(method, path, body: body.flatMap { try? JSONSerialization.data(withJSONObject: $0) })) }
+        do { return try await send(body) } catch let e as ComputerRefusal {
+            // La Station veut un accord : elle dit pourquoi.
+            if e.kind == "confirm" { return confirm(e.text) ? try? await send((body ?? [:]).merging(["confirm": true]) { $1 }) : nil }
+            if e.locked || ["not_trusted", "no_right", "station_too_old", "lent"].contains(e.kind) { refused = e } else if method == "GET", path.isEmpty { failed = e.text }
+            if method != "GET" { AppModel.shared.show(e.text, warning: true) }
         } catch { if method != "GET" { AppModel.shared.show(error.localizedDescription, warning: true) } else if path.isEmpty { failed = error.localizedDescription } }
         return nil
     }
@@ -66,26 +70,70 @@ final class StationDesk: ObservableObject {
         turn += 1
         let mine = turn
         Task {
-            var reply = await call(console, "PUT", path, body)
-            // Couper le démarrage avec l'ordinateur : la Station demande d'abord si l'on en est sûr.
-            if reply == nil, path == "startup", body["with_computer"] as? Bool == false, confirm(startupWords) { reply = await call(console, "PUT", path, ["with_computer": false, "confirm": true]) }
+            let reply = await call(console, "PUT", path, body)
             if reply == nil { all = before } else if path == "share" { share = reply! }
             if mine == turn { await load(console) }
         }
     }
 
-    private var startupWords: String { String(localized: "Éteint puis rallumé, l'ordinateur ne sera plus joignable à distance tant que personne n'ouvre KyberNow Station dessus.") }
     private func confirm(_ words: String) -> Bool {
         let a = NSAlert()
-        a.messageText = rg("setting.demarrer.label")
-        a.informativeText = words
-        a.addButton(withTitle: String(localized: "Ne plus démarrer")); a.addButton(withTitle: String(localized: "Annuler"))
+        a.messageText = words
+        a.addButton(withTitle: String(localized: "Continuer")); a.addButton(withTitle: String(localized: "Annuler"))
         return a.runModal() == .alertFirstButtonReturn
     }
 
     func send(_ console: ConsoleClient?, _ method: String, _ path: String, _ body: [String: Any]? = nil, _ take: @escaping (StationDesk, RgJSON) -> Void) {
         Task { if let j = await call(console, method, path, body) { take(self, j) } }
     }
+
+    // MARK: Les vidéos
+
+    /// Ce qui descend, par nom : la part reçue ; nil, le réseau est coupé.
+    @Published private(set) var downloads: [String: Double?] = [:]
+    private let stops = Stops()
+    /// Lu par le fil du transfert.
+    private final class Stops: @unchecked Sendable {
+        private let lock = NSLock()
+        private var names: Set<String> = []
+        func set(_ n: String, _ on: Bool) { lock.withLock { if on { names.insert(n) } else { names.remove(n) } } }
+        func has(_ n: String) -> Bool { lock.withLock { names.contains(n) } }
+    }
+    private final class Pace: @unchecked Sendable { var bytes: UInt64 = 0, moved = Date(), told = Date.distantPast }
+
+    /// La vidéo, dans Téléchargements : le même appel reprend là où il en était.
+    /// `play` : l'ouvrir ensuite, sinon la montrer dans le Finder.
+    func download(_ console: ConsoleClient?, _ name: String, play: Bool) {
+        guard let console, downloads[name] == nil, let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
+        let to = folder.appending(path: URL(filePath: name).lastPathComponent)
+        // Déjà là, entière : rien à refaire.
+        if FileManager.default.fileExists(atPath: to.path) { return show(to, play) }
+        downloads[name] = .some(0)
+        stops.set(name, false)
+        let stops = stops, pace = Pace()
+        Task {
+            do {
+                let done = try await console.downloadRecording(name, to: to) { got, total in
+                    let now = Date()
+                    if got != pace.bytes { (pace.bytes, pace.moved) = (got, now) }
+                    if now.timeIntervalSince(pace.told) > 0.25 {
+                        pace.told = now
+                        let part: Double? = now.timeIntervalSince(pace.moved) > 3 ? nil : total > 0 ? Double(got) / Double(total) : 0
+                        Task { @MainActor [weak self] in if self?.downloads[name] != nil { self?.downloads[name] = .some(part) } }
+                    }
+                    return !stops.has(name)
+                }
+                downloads[name] = nil
+                if done { show(to, play) }
+            } catch {
+                downloads[name] = nil
+                AppModel.shared.show(error.localizedDescription, warning: true)
+            }
+        }
+    }
+
+    func stopDownload(_ name: String) { stops.set(name, true) }
+    private func show(_ file: URL, _ play: Bool) { if play { NSWorkspace.shared.open(file) } else { NSWorkspace.shared.activateFileViewerSelecting([file]) } }
 
     /// Une action qui dure : le mot du bouton change le temps qu'il faut.
     func during(_ name: String, _ work: @escaping () async -> Void) {
@@ -200,11 +248,12 @@ struct ComputerSettings: View {
         d.hostName = station.all.text("lend.host_name").flatMap { $0.isEmpty ? nil : $0 } ?? station.all.text("lend.host_default") ?? ""
         d.freeSpace = station.recordings.any("free").flatMap { ($0 as? NSNumber)?.int64Value }.map { $0.formatted(.byteCount(style: .file)) }
         d.presented = station.presented.map(Fingerprint.short)
+        d.downloads = station.downloads.mapValues { $0.map { String(localized: "Téléchargement : \($0.formatted(.percent.precision(.fractionLength(0))))") } ?? String(localized: "En attente du réseau…") }
         if let r = station.refused {
             switch r.kind {
             case "not_trusted", "no_right": d.lock = .untrusted
-            case "lent": d.lock = .other(title: LentHome.view(of: host.id, in: store).map(LentHome.line) ?? rg("section.pret.title"), text: r.message)
-            default: d.lock = .other(title: String(localized: "KyberNow Station est trop ancienne"), text: r.message)
+            case "lent": d.lock = .other(title: LentHome.view(of: host.id, in: store).map(LentHome.line) ?? rg("section.pret.title"), text: r.text)
+            default: d.lock = .other(title: String(localized: "KyberNow Station est trop ancienne"), text: r.text)
             }
         } else if station.all.root.count == 0 { d.lock = station.failed.map { .other(title: String(localized: "\(host.name) ne répond pas"), text: $0) } ?? .loading }
         if !d.alive { d.lock = .offline }
@@ -225,14 +274,32 @@ struct ComputerSettings: View {
         d.wakeArmed = info?.wake.contains { $0.armed != false } ?? d.canWake
         d.wakers = station.all.list("waking.computers").filter { $0.bool("wakes_this") == true }.map { .init(id: $0.text("id") ?? "", name: $0.text("name") ?? "") }
         d.wokenBy = station.all.text("waking.by")
+        if !d.alive, let choice = Wake.choice(host.wake ?? [], name: host.name) {
+            d.wokenBy = choice.by
+            d.wakerNote = choice.text
+            // Endormi, il ne dit plus qui il connaît : les autres ordinateurs de ce Mac.
+            if d.wakers.isEmpty { d.wakers = store.hosts.compactMap { h in h.id == host.id ? nil : h.consoleFingerprint.map { .init(id: Self.stationID($0), name: h.name) } } }
+        }
         if store.waking.contains(host.id) { d.waking = (.attente, store.wakeHelpers[host.id]); d.wakeText = store.wakeUnsent.contains(host.id) ? store.wakeNotes[host.id] : nil }
         else if store.unanswered.contains(host.id) { d.waking = (.rien, store.wakeHelpers[host.id]); d.wakeText = store.wakeHelpers[host.id] == nil ? store.wakeNotes[host.id] : nil }
         else if !d.alive, !d.canWake { d.wakeText = rg("wake.aucun") }
+        // Celui-ci est allumé : de quoi essayer d'en réveiller un autre.
+        if d.alive, station.all.has("waking"), let other = station.tried.flatMap(store.host) ?? store.hosts.first(where: { $0.id != host.id && store.status[$0.id]?.online == false && store.canWake($0) }) {
+            d.sleeper = .init(id: other.id.uuidString, name: other.name)
+            if store.waking.contains(other.id) { d.waking = (store.wakeNotes[other.id] == nil ? .envoi : .attente, host.name); d.wakeText = store.wakeNotes[other.id] }
+            else if store.unanswered.contains(other.id) { d.waking = (.rien, host.name); d.wakeText = store.wakeNotes[other.id] }
+            else if station.tried == other.id, store.status[other.id]?.online == true { d.waking = (.ligne, host.name) }
+        }
         // Le prêt et le partage
         if let v = LentHome.view(of: host.id, in: store), let b = v.borrower { d.borrower = (b.name, b.until.map { $0.formatted(date: .omitted, time: .shortened) }) }
         let live = app.sessions.session(for: host.id)?.isLive == true
         d.canShare = live
         d.shareNote = live ? String(localized: "Hors de chez vous, vous acceptez chaque invité avant qu'il entre.") : d.shareNote
+    }
+
+    /// L'empreinte d'une Station telle que les Stations se nomment entre elles.
+    private static func stationID(_ fingerprint: String) -> String {
+        String((fingerprint.lowercased().hasPrefix("sha256:") ? fingerprint.dropFirst(7) : fingerprint[...]).lowercased().filter(\.isHexDigit))
     }
 
     // MARK: Ce que l'on demande
@@ -250,7 +317,7 @@ struct ComputerSettings: View {
         case let .tint(t): if var h = store.host(host.id) { h.tint = t.rawValue; store.update(h) }
         case .wake: store.wake(host)
         case .stopWaking: store.stopWaking(host)
-        case .tryWake: break
+        case let .tryWake(id): if let other = UUID(uuidString: id).flatMap(store.host) { s.tried = other.id; store.wake(other, by: host) }
         case .tryScreen: s.during("essai") { s.send(console, "POST", "screen/try") { _, _ in }; try? await Task.sleep(for: .seconds(15)) }
         case .restoreScreens: s.send(console, "POST", "screen/restore") { _, _ in }
         case .restart: store.restartStation(host)
@@ -270,7 +337,9 @@ struct ComputerSettings: View {
         case .takeBack: Task { if let e = await store.takeBack(host, now: false) { app.show(e, warning: true) } }
         case let .launch(device, l): s.send(console, "PUT", "apps/devices/\(device)", ["launch": l ?? NSNull()]) { $0.devices = $1 }
         case let .friendSlots(id, slots): s.send(console, "PUT", "lend/friends/\(id)", ["slots": slots]) { d, _ in Task { await d.load(.pret, console) } }
-        case .recording: app.openAdmin(host)
+        case let .play(n): s.download(console, n, play: true)
+        case let .download(n): s.download(console, n, play: false)
+        case let .stopDownload(n): s.stopDownload(n)
         case let .deleteRecording(n): s.send(console, "DELETE", "recordings/files/\(n.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? n)") { $0.recordings = $1 }
         case let .folder(f): s.put(console, "recordings", ["folder": f], "recordings.folder", f)
         case let .microphone(on):
@@ -281,7 +350,10 @@ struct ComputerSettings: View {
                 if granted { change(host) { $0.microphone = true } }
             }
         case .accessibility: ImmersiveKeyboard.openSettings()
-        case let .wokenBy(id): s.put(console, "wake/by", ["computer": id ?? NSNull()], "waking.by", id)
+        case let .wokenBy(id):
+            if let console { return s.put(console, "wake/by", ["computer": id ?? NSNull()], "waking.by", id) }
+            // Il dort : ce Mac garde le choix avec ses cartes, et le lui dira à son retour.
+            if var h = store.host(host.id), let cards = Wake.choose(h.wake ?? [], by: id) { h.wake = cards; store.update(h) }
         case let .refresh(section): Task { await s.load(section, console) }
         }
     }

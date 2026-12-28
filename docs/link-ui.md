@@ -147,6 +147,8 @@ Raccourcis : ⌃⌥⌘ + lettre sur Mac, Ctrl+Alt+Maj + lettre sur Windows et Li
 
 **Modificateurs et clics** (toutes les apps et le client web) : Ctrl, Maj ou Alt tenu pendant un clic est toujours chez l'ordinateur **avant** le clic, quelle que soit la façon dont l'image a pris le clavier : touche enfoncée pendant qu'un champ de la barre l'avait, dans une autre fenêtre, sur un autre écran ou dans une autre session. Au clic (et à la molette, hors navigateur), l'app regarde les modificateurs que le système dit tenus et envoie ceux que l'ordinateur n'a pas, ni d'un côté du clavier ni de l'autre (`press_held_modifiers` du cœur ; sur Mac, `StreamView.pressModifiers`, ⌘ compris). AltGr n'est pas pris pour Ctrl. Un modificateur appuyé alors que le clavier n'est pas à la session (session derrière une autre, invité sans le droit) ne compte pas comme tenu. Ctrl + clic reste Ctrl + clic gauche : jamais un clic droit, même depuis un Mac. Au stylet aussi : la Station Windows donne Ctrl et Maj tenus au stylet qu'elle crée (voir [stylet.md](stylet.md), « Station Windows »).
 
+**Molette** (toutes les apps et le client web) : un cran de l'appareil fait un cran sur l'ordinateur, et défiler vers la droite défile vers la droite, quel que soit le système de la Station. L'app donne toujours au cœur `dx` positif vers la droite et `dy` positif vers le bas. L'injecteur de Kyber sous Windows va à l'inverse à l'horizontale : chaque Station annonce donc son sens à l'arrivée des entrées (`HorizontalWheelStraight` sous Linux et sur Mac, `HorizontalWheelReversed` sous Windows) et le cœur le suit (`on_wheel_direction`). Une Station jusqu'à la 0.13.5 n'annonce rien : chaque app y garde le sens qu'elle a toujours eu (à l'envers du protocole pour Windows et Linux, `assume_reversed_wheel`), et une app d'avant ignore l'annonce. Un mélange de versions ne change donc jamais le sens. Le client web, servi par sa Station, se règle sur le système de celle-ci (`wheelSign`).
+
 **Mode immersif** / “Immersive mode” (apps Mac, Windows et Linux) : tout le clavier va à l'ordinateur, raccourcis du système compris : ⌘ ⇥, ⌘ Espace, ⌘ Q, ⌃ ← → et Mission Control sur Mac ; Alt+Tab, la touche ⊞, Ctrl+Échap et Alt+Échap sur Windows et Linux. Seuls restent à l'appareil les raccourcis de l'app (⌃⌥⌘ + lettre sur Mac, Ctrl+Alt+Maj + lettre sur Windows et Linux) et ce que le système ne laisse jamais prendre (Ctrl+Alt+Suppr, ⌥⌘Échap). Réglage de l'ordinateur, rubrique Commandes, gardé pour chaque ordinateur :
 
 | Élément | Français | English |
@@ -756,7 +758,7 @@ Contrat : [relais.md](relais.md). Par le relais, une session ressemble à une se
 | Refus, accès coupé | « {nom} n'est pas joignable hors de chez vous (accès coupé dans Admin). » | “{name} cannot be reached away from home (access turned off in Admin).” |
 | Refus, Station absente du relais | « {nom} n'est pas joignable : l'ordinateur est éteint ou en veille. » | “{name} cannot be reached: the computer is off or asleep.” |
 | Quand dire ces refus | quand on ouvre l'ordinateur hors de chez soi (au lieu de la connexion), avec son nom ; l'accueil dit seulement l'état | |
-| Par le relais, pas d'action lourde | ni redémarrage ni mise à jour de la Station depuis l'app hors de chez soi (Admin les refuse par le relais) ; à la place : « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
+| Par le relais, pas d'action lourde | ni redémarrage ni mise à jour de la Station depuis l'app hors de chez soi (Admin les refuse par le relais, sauf à un compte KyberNow avec le droit « Administrer » : `can_update` le dit) ; à la place : « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
 | Invité en attente, partage arrêté | « Ce partage est arrêté. » | “This share has stopped.” |
 
 **Admin** (rubrique des appareils Link) :
@@ -1082,6 +1084,8 @@ Les apps proposent la mise à jour de la Station là où on la voit, sans attend
 
 **Quand** : ce que la Station annonce (`GET /api/stream/info`, `station.update`), relu comme aujourd'hui. La Station vérifie seule toutes les 6 heures ; l'app lui demande de vérifier tout de suite (`POST /api/stream/station/check`) quand la version de l'app a changé depuis sa dernière demande à cet ordinateur, ou quand la Station est plus ancienne que l'app, au plus une fois par jour et par ordinateur, jamais en session. Une Station qui ne connaît pas cette route (avant la 0.11.3) n'est pas relancée : on se fie à son annonce.
 
+**Hors de chez vous**, l'app ne demande au relais que la présence de ses ordinateurs : elle ne connaît donc pas leur version. `station_offer::look_away` lit leur annonce par le tunnel, une fois par jour et par ordinateur, ou quand la version de l'app a changé, jamais en session. Il demande aussi à la Station de vérifier si l'appareil en a le droit par ce chemin (compte KyberNow avec « Administrer ») ; pour les autres appareils qui peuvent la mettre à jour chez eux, l'annonce suffit. Un appareil ajouté sans confiance, ou par une invitation, ne reçoit rien. Un refus est noté : plus de lecture pendant deux heures. Le bandeau s'affiche ensuite comme ci-dessous (« Bandeau, hors de chez vous »). Dans les apps : lots d'habillage.
+
 | Élément | Français | English |
 |---|---|---|
 | Bandeau de l'accueil, ordinateur choisi | sous la rangée « Se connecter » et profils, sur toute sa largeur ; icône de flèche vers le haut ; « KyberNow Station {v} est disponible pour cet ordinateur. Environ une minute. » ; boutons « Mettre à jour » (le principal) et « Plus tard » | under the “Connect” and profiles row; “KyberNow Station {v} is available for this computer. About a minute.”; “Update”, “Later” |
@@ -1089,7 +1093,7 @@ Les apps proposent la mise à jour de la Station là où on la voit, sans attend
 | Bandeau, un appareil est en session | la confirmation des réglages (« {appareil} est connecté », « La mise à jour coupera sa session. », « Mettre à jour quand même », « Annuler ») | the settings' confirmation |
 | Bandeau, échec | le texte des réglages dans le bandeau (« La mise à jour n'a pas abouti. Ouvrez Admin pour en savoir plus. », « La Station tarde à revenir… », « Trop tôt… »), bouton « Réessayer » et « Plus tard » | the settings' text, “Try again”, “Later” |
 | Bandeau, version qui exige l'installateur | « KyberNow Station {v} est disponible. Elle s'installe sur l'ordinateur, avec l'installateur. » ; seulement « Plus tard » | “KyberNow Station {v} is available. It installs on the computer, with the installer.”; only “Later” |
-| Bandeau, hors de chez vous | « KyberNow Station {v} est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré. » ; seulement « Plus tard » | “KyberNow Station {v} is available. Away from home, the app can't update the Station: do it once you're back.”; only “Later” |
+| Bandeau, hors de chez vous | l'appareil peut l'installer d'ici (compte avec « Administrer ») : comme à la maison, avec « KyberNow Station {v} est disponible pour cet ordinateur. Il sera injoignable quelques minutes, le temps de l'installer. » ; « Mettre à jour », « Plus tard ». Sinon : « KyberNow Station {v} est disponible. Installez-la chez vous depuis un appareil de confiance, ou devant l'ordinateur. » ; seulement « Plus tard ». Textes du cœur (`station_offer::banner_text`) ; les apps actuelles gardent leur phrase d'avant jusqu'à leur lot | “KyberNow Station {v} is available for this computer. It will be unreachable for a few minutes while it installs.”; “Update”, “Later”. Otherwise: “KyberNow Station {v} is available. Install it at home from a trusted device, or at the computer.”; only “Later” |
 | Autres ordinateurs (rangée ou liste) | l'état suivi de « · Mise à jour » : « En ligne · Mise à jour » | “Online · Update” |
 | « Plus tard » | le bandeau de cet ordinateur se cache pour cette version ; il revient au bout de 7 jours, ou tout de suite si une version plus récente sort ; la puce « · Mise à jour » reste | hides it for this version and this computer; back after 7 days or with a newer version |
 | Avis après une mise à jour de l'app, une Station | fenêtre (feuille sur Mac, iPhone et iPad ; plein écran sur les téléviseurs) ; titre « {nom} a aussi une mise à jour » ; texte « KyberNow Link est passée en {app}. Mettez aussi la Station à jour : environ une minute, une session en cours sera coupée. » ; boutons « Mettre à jour la Station » et « Plus tard » | “{name} has an update too”; “KyberNow Link is now {app}. Update the Station too: about a minute, a session in progress will be cut off.”; “Update the Station”, “Later” |
@@ -1471,6 +1475,27 @@ Faite sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `s
 **Manette.** L1 + R1 + Start + Select ouvre la barre. La croix va à la commande la plus proche, dans la barre comme dans un panneau ; A choisit, gauche et droite déplacent un curseur, B remonte d'un niveau. Une fenêtre centrale passe devant tout.
 
 **Raccourcis nouveaux** : B ouvre ou ferme la barre ; O ouvre « Ordinateur » (avant : ordinateur suivant, qui reste dans le menu).
+
+### Les réglages
+
+Faits sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `settings` dans `apps/core/src/i18n/ecrans`.
+
+**Deux portes.** L'engrenage d'un ordinateur ouvre ses réglages ; ceux de l'app sont à part (Mac : ⌘,). Même page des deux côtés : un menu à gauche, une rubrique à droite, une recherche en haut qui connaît aussi les mots des habitués (codec, vsync, Alt+Tab). Un résultat amène à la ligne et la signale.
+
+| Groupe | Rubriques | Pour qui |
+|---|---|---|
+| Cet appareil (« Ce Mac ») | Image ; Son, micro et caméra ; Commandes ; Connexion | gardé ici, pour cet ordinateur |
+| L'ordinateur (« {nom} ») | Écrans et son ; Veille et réveil ; Applications ; Invités ; Prêt ; Enregistrements ; Mise à jour | tous ses appareils ; un appareil de confiance seulement ([droits.md](droits.md)) |
+| Sa fiche, en touchant son nom | nom, teinte, certificat, accès, « Retirer » | cet appareil |
+| App | Comptes ; Général ; Ce Mac ; Raccourcis ; PlayStation ; Mises à jour ; À propos | cet appareil |
+
+- **Une rubrique verrouillée** garde ses lignes, éteintes, et dit pourquoi avec le texte du cœur. « Mise à jour » reste ouverte à qui peut redémarrer ou mettre à jour ; « Veille et réveil » reste ouverte quand l'ordinateur dort, pour le réveiller.
+- **Un changement** se voit tout de suite. Refusé par la Station, il revient, et la raison s'affiche telle quelle. Une Station qui demande un accord le dit avec sa phrase.
+- **Un réglage que cette Station ou ce système n'a pas** n'est pas montré.
+- **Image** : quatre profils, puis « Choisi par le profil » et « Quel que soit le profil ». La vitre montre un exemple simulé, et c'est écrit. « Ce que ça change » donne la netteté, le délai et le débit ; au-delà de ce que le réseau a tenu au test, il le dit.
+- **Test du profil Auto** : une fenêtre avec le bloc, dont le trait avance avec les étapes. Rien ne change avant « Appliquer ».
+- **Enregistrements** : « Télécharger » range la vidéo dans les téléchargements de l'appareil ; « Lire » fait de même, puis l'ouvre. Réseau coupé : « En attente du réseau… » (“Waiting for the network…”), jamais une erreur ; le transfert reprend où il en était.
+- **Essayer le réveil** : seulement si un autre ordinateur connu dort. La demande part de celui dont on règle la veille.
 
 ### États de l'icône près de l'horloge
 

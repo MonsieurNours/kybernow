@@ -50,7 +50,8 @@ enum RgSection: String, CaseIterable {
 struct RgJSON: Equatable {
     var root: NSDictionary = [:]
     init(_ d: [String: Any] = [:]) { root = d as NSDictionary }
-    init(text: String) { root = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? NSDictionary ?? [:] }
+    init(text: String) { self.init(data: Data(text.utf8)) }
+    init(data: Data) { root = (try? JSONSerialization.jsonObject(with: data)) as? NSDictionary ?? [:] }
     func any(_ path: String) -> Any? {
         var v: Any? = root
         for k in path.split(separator: ".") { v = (v as? NSDictionary)?[String(k)] }
@@ -144,6 +145,8 @@ struct ComputerDesk {
     /// Ses autres ordinateurs qui peuvent le réveiller, et celui choisi.
     var wakers: [Helper] = []
     var wokenBy: String?
+    /// Le choix attend le réveil de l'ordinateur : le cœur le dit.
+    var wakerNote: String?
     var wakeArmed = true
     var canWake = false
     /// Ce que le cœur dit du réveil en cours, quand il en sait plus.
@@ -160,6 +163,8 @@ struct ComputerDesk {
     var shareNote = String(localized: "Se partage depuis une session : ouvrez-la, puis « Partager » dans la barre.")
     var hostName = ""
     var freeSpace: String?
+    /// Les vidéos en route vers cet appareil : ce qu'on en dit.
+    var downloads: [String: String] = [:]
     var accessWords = rg("computerCard.accesNon")
     /// L'empreinte qu'un ordinateur réinstallé présente, à comparer.
     var presented: String?
@@ -174,7 +179,7 @@ struct ComputerDesk {
         case tryScreen, restoreScreens, restart, update, check, tryWake(String)
         case shareStart, shareStop, shareCode, shareCopy, guest(String, String), guestRole(String, String), guestOut(String)
         case lend, takeBack, launch(device: String, [String: Any]?), friendSlots(String, [[String: Any]])
-        case recording(String), deleteRecording(String), folder(String), accessibility, wokenBy(String?), refresh(RgSection)
+        case play(String), download(String), stopDownload(String), deleteRecording(String), folder(String), accessibility, wokenBy(String?), refresh(RgSection)
     }
 
     func t(_ key: String, _ more: [String: String] = [:]) -> String {

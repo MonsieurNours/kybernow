@@ -620,6 +620,36 @@ async fn deux_stations_se_taisent_quand_tout_est_dit() {
     assert_eq!(sent(&a.s)[0].mac, pass::parse_mac("32:6E:28:82:90:D7").unwrap());
 }
 
+/// Une carte qui n'avait pas pu être vérifiée l'est de nouveau quand
+/// l'ordinateur revient sur le réseau, une fois par retour.
+#[tokio::test]
+async fn une_carte_pas_verifiee_se_relit_au_retour() {
+    let pair = neighbours().await;
+    let [(a, _), (b, at_b)] = &pair;
+    a.s.wake_others.neighbours.lock().unwrap().clear();
+    talk(&pair, 4).await;
+    assert_eq!(talk(&pair, 5).await, (0, 0));
+    let body = request(&a.s, &b.s, &basic("added")).await;
+    is(ask(&a.s, &basic("added"), &body).await, UNKNOWN);
+    // Toujours là, à la même adresse : ce n'est pas un retour.
+    testing::back(&a.s, &b.s, *at_b);
+    assert_eq!(talk(&pair, 5).await, (0, 0));
+    // Un retour, et la carte ne se lit toujours pas : on se tait de nouveau.
+    testing::unannounced(&a.s);
+    testing::back(&a.s, &b.s, *at_b);
+    let (said, _) = talk(&pair, 4).await;
+    assert!((1..=4).contains(&said), "{said} échanges");
+    assert_eq!(talk(&pair, 5).await, (0, 0));
+    is(ask(&a.s, &basic("added"), &body).await, UNKNOWN);
+    // Un autre retour, et elle se lit.
+    known_at(&a.s, Ipv4Addr::LOCALHOST, &b.s);
+    testing::unannounced(&a.s);
+    testing::back(&a.s, &b.s, *at_b);
+    talk(&pair, 4).await;
+    assert_eq!(talk(&pair, 5).await, (0, 0));
+    is(ask(&a.s, &basic("added"), &body).await, OK);
+}
+
 /// L'autre a perdu ce qu'on lui avait dit (oublié, puis repris) : on lui redit.
 #[tokio::test]
 async fn une_declaration_perdue_se_redit() {

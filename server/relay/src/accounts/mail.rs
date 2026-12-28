@@ -46,6 +46,31 @@ impl Mailer for Outbox {
     }
 }
 
+/// KYBERNOW_VITRINE : les e-mails écrits dans un dossier au lieu de partir, pour jouer les parcours
+/// sur un relais local (`tests/atelier.rs`). Jamais dans une version livrée.
+#[cfg(feature = "vitrine")]
+pub struct Folder {
+    dir: PathBuf,
+    next: std::sync::atomic::AtomicUsize,
+}
+
+#[cfg(feature = "vitrine")]
+impl Folder {
+    pub fn from_env() -> Option<Folder> {
+        std::env::var_os("KYBERNOW_VITRINE_MAILS").map(|dir| Folder { dir: dir.into(), next: Default::default() })
+    }
+}
+
+#[cfg(feature = "vitrine")]
+impl Mailer for Folder {
+    fn send(&self, mail: Mail) {
+        let n = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = format!("{n:03}-{}", mail.to);
+        let _ = std::fs::write(self.dir.join(format!("{name}.html")), &mail.html);
+        let _ = std::fs::write(self.dir.join(format!("{name}.txt")), format!("{}\n\n{}", mail.subject, mail.text));
+    }
+}
+
 #[cfg(test)]
 impl Outbox {
     /// Le dernier e-mail envoyé à cette adresse.
@@ -227,10 +252,10 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
     };
     let hello = tr("Bonjour,", "Hello,");
     let security = tr(
-        "Vous recevez cet e-mail parce qu'il concerne la sécurité de votre compte KyberNow.",
-        "You're receiving this email because it concerns the security of your KyberNow account.",
+        "Vous recevez cet e-mail parce qu’il concerne la sécurité de votre compte KyberNow.",
+        "You’re receiving this email because it concerns the security of your KyberNow account.",
     );
-    let not_you = tr("Ce n'était pas vous ?", "Wasn't you?");
+    let not_you = tr("Ce n’était pas vous ?", "Wasn’t you?");
     match message {
         Message::Verify { name, code, link } => (
             format!("{} {}", tr("Votre code KyberNow :", "Your KyberNow code:"), spaced_code(code)),
@@ -240,16 +265,16 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                 blocks: vec![
                     Block::P(tr("Voici le code pour vérifier votre adresse e-mail :", "Here is the code to verify your email address:")),
                     Block::Code(spaced_code(code)),
-                    Block::P(tr("Ou vérifiez-la d'un clic ; le lien reste valable 24 heures.", "Or verify it in one click; the link stays valid for 24 hours.")),
+                    Block::P(tr("Ou vérifiez-la d’un clic ; le lien reste valable 24 heures.", "Or verify it in one click; the link stays valid for 24 hours.")),
                     Block::Button { label: tr("Vérifier mon adresse", "Verify my address"), url: link.to_string() },
                     Block::Note {
-                        lead: tr("Vous n'avez pas créé de compte KyberNow ?", "You didn't create a KyberNow account?"),
+                        lead: tr("Vous n’avez pas créé de compte KyberNow ?", "You didn’t create a KyberNow account?"),
                         text: tr("Ignorez cet e-mail : sans vérification, le compte ne sert à rien.", "Ignore this email: without verification, the account is of no use."),
                     },
                 ],
                 reason: tr(
-                    "Vous recevez cet e-mail parce qu'un compte KyberNow vient d'être créé avec cette adresse.",
-                    "You're receiving this email because a KyberNow account was just created with this address.",
+                    "Vous recevez cet e-mail parce qu’un compte KyberNow vient d’être créé avec cette adresse.",
+                    "You’re receiving this email because a KyberNow account was just created with this address.",
                 ),
             },
         ),
@@ -265,13 +290,13 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                     )),
                     Block::Button { label: tr("Choisir un mot de passe", "Choose a password"), url: link.to_string() },
                     Block::Note {
-                        lead: tr("Vous n'avez rien demandé ?", "You didn't ask for anything?"),
+                        lead: tr("Vous n’avez rien demandé ?", "You didn’t ask for anything?"),
                         text: tr("Ignorez cet e-mail : votre mot de passe ne change pas.", "Ignore this email: your password stays the same."),
                     },
                 ],
                 reason: tr(
-                    "Vous recevez cet e-mail parce qu'un nouveau mot de passe a été demandé pour votre compte KyberNow.",
-                    "You're receiving this email because a new password was requested for your KyberNow account.",
+                    "Vous recevez cet e-mail parce qu’un nouveau mot de passe a été demandé pour votre compte KyberNow.",
+                    "You’re receiving this email because a new password was requested for your KyberNow account.",
                 ),
             },
         ),
@@ -282,12 +307,12 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                 hello,
                 blocks: vec![
                     Block::P(tr(
-                        "Quelqu'un vient de vouloir créer un compte KyberNow avec cette adresse, qui en a déjà un. C'était vous ? Connectez-vous.",
+                        "Quelqu’un vient de vouloir créer un compte KyberNow avec cette adresse, qui en a déjà un. C’était vous ? Connectez-vous.",
                         "Someone just tried to create a KyberNow account with this address, which already has one. Was it you? Sign in.",
                     )),
                     Block::Button { label: tr("Se connecter", "Sign in"), url: sign_in.to_string() },
                     Block::Link { label: tr("Mot de passe oublié", "Forgot your password"), url: forgot.to_string() },
-                    Block::Note { lead: not_you, text: tr("Rien n'a changé, ignorez cet e-mail.", "Nothing has changed, ignore this email.") },
+                    Block::Note { lead: not_you, text: tr("Rien n’a changé, ignorez cet e-mail.", "Nothing has changed, ignore this email.") },
                 ],
                 reason: security,
             },
@@ -298,7 +323,7 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                     tr("Double authentification activée", "Two-factor authentication turned on"),
                     tr("Double authentification activée", "Two-factor authentication on"),
                     tr(
-                        "La double authentification vient d'être activée sur votre compte KyberNow.",
+                        "La double authentification vient d’être activée sur votre compte KyberNow.",
                         "Two-factor authentication was just turned on for your KyberNow account.",
                     ),
                 )
@@ -307,7 +332,7 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                     tr("Double authentification coupée", "Two-factor authentication turned off"),
                     tr("Double authentification coupée", "Two-factor authentication off"),
                     tr(
-                        "La double authentification vient d'être coupée sur votre compte KyberNow.",
+                        "La double authentification vient d’être coupée sur votre compte KyberNow.",
                         "Two-factor authentication was just turned off for your KyberNow account.",
                     ),
                 )
@@ -324,7 +349,7 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                             lead: not_you,
                             text: tr(
                                 "Changez votre mot de passe et fermez les sessions que vous ne reconnaissez pas, depuis la même page.",
-                                "Change your password and close the sessions you don't recognise, from the same page.",
+                                "Change your password and close the sessions you don’t recognise, from the same page.",
                             ),
                         },
                     ],
@@ -349,33 +374,33 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
             },
         ),
         Message::AdminOpened { by, computer, date, manager } => {
-            let who = if by.is_empty() { tr("Quelqu'un", "Someone") } else { by.to_string() };
+            let who = if by.is_empty() { tr("Quelqu’un", "Someone") } else { by.to_string() };
             (
-                fe(format!("Admin de {computer} ouvert à distance"), format!("{computer}'s Admin opened remotely")),
+                fe(format!("Admin de {computer} ouvert à distance"), format!("{computer}’s Admin opened remotely")),
                 Body {
                     heading: tr("Admin ouvert à distance", "Admin opened remotely"),
                     hello,
                     blocks: vec![
                         Block::P(fe(
                             format!("{who} a ouvert Admin de {computer} le {date}, par KyberNow Share."),
-                            format!("{who} opened {computer}'s Admin on {date}, through KyberNow Share."),
+                            format!("{who} opened {computer}’s Admin on {date}, through KyberNow Share."),
                         )),
                         Block::Detail { label: tr("Ordinateur", "Computer"), main: computer.to_string(), sub: Some(format!("{who} · {date}")) },
                         Block::Note {
-                            lead: tr("Ce n'est pas normal ?", "Not expected?"),
+                            lead: tr("Ce n’est pas normal ?", "Not expected?"),
                             text: tr(
-                                "Coupez « Admin à distance » dans Admin, sur l'ordinateur (Hors de chez vous).",
+                                "Coupez « Admin à distance » dans Admin, sur l’ordinateur (Hors de chez vous).",
                                 "Turn off \u{201c}Remote Admin\u{201d} in Admin, on the computer (Away from home).",
                             ),
                         },
                     ],
                     reason: if manager {
                         tr(
-                            "Vous recevez cet e-mail parce que vous gérez la famille ou l'équipe de cet ordinateur.",
-                            "You're receiving this email because you manage this computer's family or team.",
+                            "Vous recevez cet e-mail parce que vous gérez la famille ou l’équipe de cet ordinateur.",
+                            "You’re receiving this email because you manage this computer’s family or team.",
                         )
                     } else {
-                        tr("Vous recevez cet e-mail parce que vous êtes propriétaire de cet ordinateur.", "You're receiving this email because you own this computer.")
+                        tr("Vous recevez cet e-mail parce que vous êtes propriétaire de cet ordinateur.", "You’re receiving this email because you own this computer.")
                     },
                 },
             )
@@ -384,7 +409,7 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
             let device = if device.is_empty() { tr("Un appareil", "A device") } else { device.to_string() };
             let whose = match person {
                 None => tr("avec votre compte KyberNow", "with your KyberNow account"),
-                Some(p) => fe(format!("avec le compte KyberNow de {p}"), format!("with {p}'s KyberNow account")),
+                Some(p) => fe(format!("avec le compte KyberNow de {p}"), format!("with {p}’s KyberNow account")),
             };
             let note = if person.is_none() {
                 Block::Note {
@@ -398,7 +423,7 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                 Block::Note {
                     lead: tr("Quelque chose ne va pas ?", "Something wrong?"),
                     text: tr(
-                        "Retirez cette personne de l'ordinateur ; dans Admin, « Compte KyberNow » permet aussi de bloquer l'appareil.",
+                        "Retirez cette personne de l’ordinateur ; dans Admin, « Compte KyberNow » permet aussi de bloquer l’appareil.",
                         "Remove this person from the computer; in Admin, \"KyberNow account\" can also block the device.",
                     ),
                 }
@@ -410,16 +435,16 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                     hello,
                     blocks: vec![
                         Block::P(fe(
-                            format!("{device} vient d'ouvrir {computer} pour la première fois, {whose}."),
+                            format!("{device} vient d’ouvrir {computer} pour la première fois, {whose}."),
                             format!("{device} just opened {computer} for the first time, {whose}."),
                         )),
                         Block::Detail { label: tr("Appareil", "Device"), main: device.clone(), sub: Some(computer.to_string()) },
-                        Block::Button { label: tr("Voir l'ordinateur", "View the computer"), url: account.to_string() },
+                        Block::Button { label: tr("Voir l’ordinateur", "View the computer"), url: account.to_string() },
                         note,
                     ],
                     reason: tr(
                         "Vous recevez cet e-mail parce que vous êtes propriétaire de cet ordinateur.",
-                        "You're receiving this email because you own this computer.",
+                        "You’re receiving this email because you own this computer.",
                     ),
                 },
             )
@@ -427,7 +452,7 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
         Message::ComputerShared { by, computer, rights, until, has_account, pending, link } => {
             let until = match until {
                 None => String::new(),
-                Some(d) => fe(format!(", jusqu'au {d}"), format!(", until {d}")),
+                Some(d) => fe(format!(", jusqu’au {d}"), format!(", until {d}")),
             };
             let mut blocks = vec![
                 Block::P(fe(format!("{by} vous ajoute à {computer}, avec ces droits :"), format!("{by} added you to {computer}, with these rights:"))),
@@ -435,28 +460,28 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
             ];
             if has_account && pending {
                 blocks.push(Block::P(tr(
-                    "Acceptez l'invitation dans votre compte KyberNow : rien ne vous est ouvert avant.",
+                    "Acceptez l’invitation dans votre compte KyberNow : rien ne vous est ouvert avant.",
                     "Accept the invitation in your KyberNow account: nothing is opened to you before that.",
                 )));
-                blocks.push(Block::Button { label: tr("Voir l'invitation", "See the invitation"), url: link.to_string() });
+                blocks.push(Block::Button { label: tr("Voir l’invitation", "See the invitation"), url: link.to_string() });
                 blocks.push(Block::Note {
-                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don't know {by}?")),
-                    text: tr("Refusez l'invitation, ou ignorez cet e-mail.", "Decline the invitation, or ignore this email."),
+                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don’t know {by}?")),
+                    text: tr("Refusez l’invitation, ou ignorez cet e-mail.", "Decline the invitation, or ignore this email."),
                 });
             } else if has_account {
                 blocks.push(Block::P(tr(
-                    "L'ordinateur apparaît déjà dans vos apps KyberNow, connectées à votre compte.",
+                    "L’ordinateur apparaît déjà dans vos apps KyberNow, connectées à votre compte.",
                     "The computer already shows up in your KyberNow apps, signed in to your account.",
                 )));
                 blocks.push(Block::Button { label: tr("Voir mes ordinateurs", "See my computers"), url: link.to_string() });
             } else {
                 blocks.push(Block::P(tr(
-                    "Créez votre compte KyberNow avec cette adresse : l'ordinateur y sera dès l'adresse vérifiée.",
+                    "Créez votre compte KyberNow avec cette adresse : l’ordinateur y sera dès l’adresse vérifiée.",
                     "Create your KyberNow account with this address: the computer will be there once the address is verified.",
                 )));
                 blocks.push(Block::Button { label: tr("Créer mon compte", "Create my account"), url: link.to_string() });
                 blocks.push(Block::Note {
-                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don't know {by}?")),
+                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don’t know {by}?")),
                     text: tr("Ignorez cet e-mail : sans compte, rien ne vous est ouvert.", "Ignore this email: without an account, nothing is opened to you."),
                 });
             }
@@ -468,7 +493,7 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                     blocks,
                     reason: fe(
                         format!("Vous recevez cet e-mail parce que {by} a saisi votre adresse dans KyberNow."),
-                        format!("You're receiving this email because {by} entered your address in KyberNow."),
+                        format!("You’re receiving this email because {by} entered your address in KyberNow."),
                     ),
                 },
             )
@@ -481,22 +506,22 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
             if has_account {
                 // Un compte accepte d'abord (REL-11).
                 blocks.push(Block::P(tr(
-                    "Acceptez l'invitation dans votre compte KyberNow : vous ne serez membre qu'après.",
-                    "Accept the invitation in your KyberNow account: you'll only be a member after that.",
+                    "Acceptez l’invitation dans votre compte KyberNow : vous ne serez membre qu’après.",
+                    "Accept the invitation in your KyberNow account: you’ll only be a member after that.",
                 )));
-                blocks.push(Block::Button { label: tr("Voir l'invitation", "See the invitation"), url: link.to_string() });
+                blocks.push(Block::Button { label: tr("Voir l’invitation", "See the invitation"), url: link.to_string() });
                 blocks.push(Block::Note {
-                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don't know {by}?")),
-                    text: tr("Refusez l'invitation, ou ignorez cet e-mail.", "Decline the invitation, or ignore this email."),
+                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don’t know {by}?")),
+                    text: tr("Refusez l’invitation, ou ignorez cet e-mail.", "Decline the invitation, or ignore this email."),
                 });
             } else {
                 blocks.push(Block::P(tr(
-                    "Créez votre compte KyberNow avec cette adresse : vous serez membre dès l'adresse vérifiée.",
-                    "Create your KyberNow account with this address: you'll be a member once the address is verified.",
+                    "Créez votre compte KyberNow avec cette adresse : vous serez membre dès l’adresse vérifiée.",
+                    "Create your KyberNow account with this address: you’ll be a member once the address is verified.",
                 )));
                 blocks.push(Block::Button { label: tr("Créer mon compte", "Create my account"), url: link.to_string() });
                 blocks.push(Block::Note {
-                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don't know {by}?")),
+                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don’t know {by}?")),
                     text: tr("Ignorez cet e-mail : sans compte, rien ne vous est ouvert.", "Ignore this email: without an account, nothing is opened to you."),
                 });
             }
@@ -508,7 +533,7 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                     blocks,
                     reason: fe(
                         format!("Vous recevez cet e-mail parce que {by} a saisi votre adresse dans KyberNow."),
-                        format!("You're receiving this email because {by} entered your address in KyberNow."),
+                        format!("You’re receiving this email because {by} entered your address in KyberNow."),
                     ),
                 },
             )
@@ -520,7 +545,7 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                 hello,
                 blocks: vec![
                     Block::P(tr(
-                        "Une passkey vient d'être ajoutée à votre compte KyberNow. Elle ouvre le compte sans mot de passe.",
+                        "Une passkey vient d’être ajoutée à votre compte KyberNow. Elle ouvre le compte sans mot de passe.",
                         "A passkey was just added to your KyberNow account. It opens the account without a password.",
                     )),
                     Block::Detail { label: tr("Passkey", "Passkey"), main: name.to_string(), sub: None },
@@ -529,7 +554,7 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                         lead: not_you,
                         text: tr(
                             "Retirez cette passkey, changez votre mot de passe et fermez les sessions que vous ne reconnaissez pas, depuis la même page.",
-                            "Remove this passkey, change your password and close the sessions you don't recognise, from the same page.",
+                            "Remove this passkey, change your password and close the sessions you don’t recognise, from the same page.",
                         ),
                     },
                 ],
@@ -543,17 +568,17 @@ fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
                 hello,
                 blocks: vec![
                     Block::P(tr(
-                        "Votre compte KyberNow vient d'être supprimé, avec ses passkeys, ses sessions, ses appareils connectés et son journal ; ses ordinateurs sont détachés.",
+                        "Votre compte KyberNow vient d’être supprimé, avec ses passkeys, ses sessions, ses appareils connectés et son journal ; ses ordinateurs sont détachés.",
                         "Your KyberNow account was just deleted, along with its passkeys, sessions, connected devices and log; its computers are detached.",
                     )),
                     Block::P(tr(
-                        "Les sauvegardes du relais l'oublient sous 30 jours. Les logiciels KyberNow restent utilisables sans compte.",
-                        "The relay's backups forget it within 30 days. The KyberNow software stays usable without an account.",
+                        "Les sauvegardes du relais l’oublient sous 30 jours. Les logiciels KyberNow restent utilisables sans compte.",
+                        "The relay’s backups forget it within 30 days. The KyberNow software stays usable without an account.",
                     )),
                 ],
                 reason: tr(
-                    "Vous recevez cet e-mail parce que votre compte KyberNow vient d'être supprimé.",
-                    "You're receiving this email because your KyberNow account was just deleted.",
+                    "Vous recevez cet e-mail parce que votre compte KyberNow vient d’être supprimé.",
+                    "You’re receiving this email because your KyberNow account was just deleted.",
                 ),
             },
         ),
@@ -694,7 +719,7 @@ mod tests {
             Message::PasskeyAdded { name: "Chrome, Mac", account: "https://share.test/c" },
             Message::AccountDeleted,
             Message::AdminOpened { by: "Camille", computer: "PC du salon", date: "25/11/2026", manager: false },
-            Message::AdminOpened { by: "Camille", computer: "PC de l'atelier", date: "25/11/2026", manager: true },
+            Message::AdminOpened { by: "Camille", computer: "PC de l’atelier", date: "25/11/2026", manager: true },
         ]
     }
 
