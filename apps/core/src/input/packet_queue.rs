@@ -335,6 +335,10 @@ pub(crate) mod tests {
                 let b = MouseButton::from_packet(&p).unwrap();
                 format!("clic {:?} {}", b.button, state(b.pressed, "", ""))
             }
+            InputType::MouseWheel => {
+                let w = kynput_rs::MouseWheel::from_packet(p).unwrap();
+                format!("molette {} {}", w.dx, w.dy)
+            }
             InputType::Unicode => format!("texte {}", Unicode::from_packet(&p).unwrap().character),
             InputType::Pen => {
                 let pen = kynput_rs::Pen::from_packet(&p).unwrap();

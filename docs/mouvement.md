@@ -108,7 +108,9 @@ Deux valeurs, de 0 à 1 : `feu` (le trait traverse la coupe) et `ouv` (les moiti
 
 | Geste | Valeur | Durée | Courbe |
 |---|---|---|---|
-| Connexion, 1 | `feu` → 1 | 360 ms × (1 − feu) | `beam` |
+| Étape d'une connexion | `feu` → étapes franchies / nombre d'étapes | 260 ms (200 ms la première) | `out` |
+| Lueur d'une connexion en cours | un passage dans la coupe | boucle de 1 600 ms, dont 1 310 de passage | `wait` |
+| Connexion, 1 | `feu` → 1 | 360 ms × (1 − feu) ; au bout des étapes, 120 ms | `beam` |
 | Connexion, 2 | `ouv` → 1 | 690 ms × (1 − ouv) | `split` |
 | Fin de session, 1 | `ouv` → 0 | 640 ms × max(0,3 ; ouv) | `join` |
 | Fin de session, 2 | `feu` → 0 | 360 ms | `out` |
@@ -116,6 +118,8 @@ Deux valeurs, de 0 à 1 : `feu` (le trait traverse la coupe) et `ouv` (les moiti
 | Changer d'image derrière le bloc | fondu de l'ancienne | 420 ms | `ease-out` du système |
 
 `feu` part tout de suite. `ouv` part dès que le trait est allumé et qu'il y a une image où entrer : la dernière connue suffit, la première image de la session n'est pas attendue. Sans aucune image, le bloc reste allumé jusqu'à la vidéo, qui vient en fondu. Un nouvel appel reprend les valeurs du moment. Une connexion annulée avant l'ouverture éteint le trait sans attendre.
+
+Les étapes, leurs marques et la lueur : [plongee.md](plongee.md), « Les étapes ». C'est la seule boucle de l'interface ; elle s'arrête avec l'écran de connexion.
 
 La stèle d'une console suit les mêmes étapes, avec ses propres durées : [plongee.md](plongee.md), « La stèle des consoles ».
 

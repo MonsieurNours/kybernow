@@ -158,10 +158,7 @@ fn share_avail(info: &Info) -> ShareAvail {
 
 /// Les cartes réseau pour le réveil, telles qu'Admin les donne.
 fn wake_targets(info: &Info) -> Vec<crate::model::WakeTarget> {
-    info.wake
-        .iter()
-        .map(|t| crate::model::WakeTarget { mac: t.mac.clone(), ipv4: t.ipv4.clone(), broadcast: t.broadcast.clone(), kind: t.kind.clone(), armed: t.armed, name: t.name.clone() })
-        .collect()
+    serde_json::to_value(&info.wake).and_then(serde_json::from_value).unwrap_or_default()
 }
 
 /// La Station du cœur (`StationInfo`) vue par l'interface.
@@ -432,29 +429,37 @@ fn invited_host(code: &invite::InviteCode, i: invite::Invited) -> Host {
     host
 }
 
-/// Réveille un ordinateur (Wake-on-LAN) par le cœur : ses cartes données par
-/// Admin, ou l'adresse MAC écrite à la main ; le message d'erreur sinon.
-pub fn wake(host: &Host) -> Result<(), String> {
-    let mut targets: Vec<WakeTarget> = host
-        .wake
-        .iter()
-        .map(|t| WakeTarget { mac: t.mac.clone(), ipv4: t.ipv4.clone(), broadcast: t.broadcast.clone(), kind: t.kind.clone(), armed: t.armed, name: t.name.clone() })
-        .collect();
-    if targets.is_empty()
-        && let Some(t) = host.mac.as_deref().and_then(|m| WakeTarget::from_mac(m, Some(&host.address)))
-    {
-        targets.push(t);
+/// Au lancement : un « Réveillé par » choisi pendant qu'un ordinateur dormait attend peut-être son retour
+/// (docs/reveil.md).
+pub fn remember_wake(hosts: &[Host]) {
+    for h in hosts {
+        kybernow_core::wake::remember(&kybernow_core::wake::targets_from_json(&serde_json::to_string(&h.wake).unwrap_or_default()));
     }
-    match kybernow_core::wake::send(&targets) {
-        Ok(n) => {
-            log::info!("réveil : {n} paquet(s) envoyé(s) à {}", host.name);
-            Ok(())
-        }
-        Err(e) => {
-            log::warn!("réveil : {} ({e})", host.name);
-            Err(e.to_string())
-        }
-    }
+}
+
+/// Réveille un ordinateur par le cœur (docs/reveil.md) : un autre ordinateur
+/// allumé de son réseau envoie la demande, sinon le téléviseur, vers ses cartes
+/// données par Admin ou l'adresse MAC écrite à la main. La réponse revient en
+/// `Event::Woken` : qui l'a envoyée, ou pourquoi rien n'est parti.
+pub fn wake(host: Host, away: Vec<Host>, tx: Sender<Event>) {
+    std::thread::Builder::new()
+        .name("wake".into())
+        .spawn(move || {
+            let mut targets: Vec<WakeTarget> = kybernow_core::wake::targets_from_json(&serde_json::to_string(&host.wake).unwrap_or_default());
+            if targets.is_empty()
+                && let Some(t) = host.mac.as_deref().and_then(|m| WakeTarget::from_mac(m, Some(&host.address)))
+            {
+                targets.push(t);
+            }
+            let lang = kybernow_core::i18n::current();
+            let away: Vec<_> = away.iter().map(|h| super::accounts::admin(h, true)).collect();
+            let outcome = kybernow_core::wake::run(&targets, &away.iter().collect::<Vec<_>>());
+            let text = outcome.text(lang);
+            log::info!("réveil de {} : {text}", host.name);
+            let result = if outcome.sent() { Ok((text, outcome.silent(lang, &host.name))) } else { Err(text) };
+            let _ = tx.send(Event::Woken { id: host.id.clone(), result });
+        })
+        .ok();
 }
 
 /// Nom du paquet de l'app des téléviseurs LG dans chaque version publiée.

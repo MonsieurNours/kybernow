@@ -88,11 +88,11 @@ fn qui_peut_ouvrir_un_ordinateur_de_la_famille_ou_de_l_equipe() {
     assert_eq!(location(&r), format!("/compte/ordinateur?lang=fr&id={st}&qui=1"));
     let page = txt(&ana.get(location(&r)));
     let sheet = after(&page, "id=\"qui\"").to_string();
-    assert!(page.contains("ka-sheet-wrap is-open\" id=\"qui\""), "ouverte d'emblée");
-    assert!(sheet.contains("Qui peut l'ouvrir ?") && sheet.contains("PC du salon est à Famille Martin. Ses Propriétaires et Administrateurs peuvent toujours l'ouvrir."), "{sheet}");
+    assert!(page.contains("ka-sheet-wrap is-open\" id=\"qui\""), "ouverte d’emblée");
+    assert!(sheet.contains("Qui peut l’ouvrir ?") && sheet.contains("PC du salon est à Famille Martin. Ses Propriétaires et Administrateurs peuvent toujours l’ouvrir."), "{sheet}");
     assert!(sheet.contains(r#"value="tous" checked> Toute la famille"#) && sheet.contains("Seulement les Propriétaires et Administrateurs") && sheet.contains("Choisir des personnes"));
     assert!(sheet.contains(">Valider</button>"));
-    assert_eq!(computers(&w, &lea), json!([]), "Membre : rien tant qu'on ne lui ouvre pas");
+    assert_eq!(computers(&w, &lea), json!([]), "Membre : rien tant qu’on ne lui ouvre pas");
     // « Choisir des personnes » : « Ajouter une personne » ; « Seulement… » : rien de plus.
     assert_eq!(location(&ana.post("/compte/ordinateur/qui?lang=fr", &[("id", &st), ("qui", "choisir")])), format!("/compte/ordinateur?lang=fr&id={st}#ajouter"));
     assert_eq!(location(&ana.post("/compte/ordinateur/qui?lang=fr", &[("id", &st), ("qui", "gestion")])), format!("/compte/ordinateur?lang=fr&id={st}"));
@@ -101,11 +101,11 @@ fn qui_peut_ouvrir_un_ordinateur_de_la_famille_ou_de_l_equipe() {
     // La page de la famille : « Donner l'accès » sous « Propriétaires et Administrateurs seulement ».
     let org_page = txt(&ana.get(&format!("/compte/organisation?id={}&vue=ordinateurs&lang=fr", family.public_id)));
     assert!(org_page.contains("Propriétaires et Administrateurs seulement"), "{org_page}");
-    assert!(org_page.contains(&format!("href=\"/compte/ordinateur?lang=fr&amp;id={st}&amp;qui=1\">Donner l'accès</a>")), "{org_page}");
+    assert!(org_page.contains(&format!("href=\"/compte/ordinateur?lang=fr&amp;id={st}&amp;qui=1\">Donner l’accès</a>")), "{org_page}");
     let mut lea_b = w.browser_at("192.0.2.31");
     lea_b.sign_in("lea@exemple.org", PASSWORD);
     let member_page = txt(&lea_b.get(&format!("/compte/organisation?id={}&vue=ordinateurs&lang=fr", family.public_id)));
-    assert!(!member_page.contains("Donner l'accès"), "un Membre ne gère pas");
+    assert!(!member_page.contains("Donner l’accès"), "un Membre ne gère pas");
     assert_eq!(lea_b.post("/compte/ordinateur/qui?lang=fr", &[("id", &st), ("qui", "tous")]).status, 404);
     // « Toute la famille » : Léa le voit, avec Session.
     let r = ana.post("/compte/ordinateur/qui?lang=fr", &[("id", &st), ("qui", "tous")]);
@@ -116,24 +116,24 @@ fn qui_peut_ouvrir_un_ordinateur_de_la_famille_ou_de_l_equipe() {
     assert!(txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"))).contains(&format!("<option value=\"{}\">Famille Martin (toute la famille)</option>", family.public_id)));
 
     // Déplacé vers une équipe : la question, « Seulement les Propriétaires et Administrateurs » par défaut.
-    let team = new_org(&w, &mut ana, "ana@exemple.org", "L'atelier", "equipe");
+    let team = new_org(&w, &mut ana, "ana@exemple.org", "L’atelier", "equipe");
     let mine = station(62);
     attach(&w, &mut ana, &mine);
     let r = ana.post("/compte/ordinateur/deplacer?lang=fr", &[("id", &mine), ("vers", &team.public_id), ("action", "deplacer")]);
     let page = txt(&r);
-    assert!(page.contains("PC du salon est maintenant à L'atelier.") && page.contains("ka-sheet-wrap is-open\" id=\"qui\""), "{page}");
+    assert!(page.contains("PC du salon est maintenant à L’atelier.") && page.contains("ka-sheet-wrap is-open\" id=\"qui\""), "{page}");
     assert!(after(&page, "id=\"qui\"").contains(r#"value="gestion" checked> Seulement les Propriétaires et Administrateurs"#));
-    assert!(after(&page, "id=\"qui\"").contains("> Toute l'équipe"));
+    assert!(after(&page, "id=\"qui\"").contains("> Toute l’équipe"));
 
     // Jeton d'enrôlement : « Qui peut l'ouvrir ? », « Toute l'équipe ».
     let deploy = txt(&ana.get(&format!("/compte/organisation/deployer?id={}&lang=fr", team.public_id)));
-    assert!(deploy.contains("Qui peut l'ouvrir ?") && deploy.contains(r#"<option value="" selected>Seulement les Propriétaires et Administrateurs</option><option value="org">Toute l'équipe</option>"#), "{deploy}");
+    assert!(deploy.contains("Qui peut l’ouvrir ?") && deploy.contains(r#"<option value="" selected>Seulement les Propriétaires et Administrateurs</option><option value="org">Toute l’équipe</option>"#), "{deploy}");
     let r = ana.post(
         "/compte/organisation/jetons/creer?lang=fr",
         &[("id", &team.public_id), ("nom", "Postes"), ("jours", "7"), ("nombre", "2"), ("groupe", "org"), ("session", "1")],
     );
     let text = txt(&r);
-    assert!(text.contains("toute l'équipe : Ouvrir le bureau"), "{text}");
+    assert!(text.contains("toute l’équipe : Ouvrir le bureau"), "{text}");
     let token = between(&text, "<p class=\"token\">", "<").to_string();
     let enrolled = station(63);
     assert!(matches!(w.acc.enroll(&enrolled, &token, "POSTE-01", 1), Msg::Attached(_)));

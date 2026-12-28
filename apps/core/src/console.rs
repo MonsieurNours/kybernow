@@ -46,6 +46,17 @@ pub enum ConsoleError {
 }
 
 impl ConsoleError {
+    /// Une coupure, qui peut passer : le réseau de l'appareil, le relais (pour le
+    /// tunnel comme pour le jeton d'un compte), l'ordinateur absent ou qui
+    /// redémarre. Personne n'a rien refusé.
+    pub(crate) fn is_cut(&self) -> bool {
+        use crate::{account::AccountError, relay::RelayError};
+        matches!(
+            self,
+            Self::Network(_) | Self::Relay(RelayError::Unreachable(_) | RelayError::StationOffline) | Self::Account(AccountError::Unreachable(_)) | Self::Http { status: 502..=504, .. }
+        )
+    }
+
     /// Le message dans une langue (`Display` : celle de l'app ; les journaux
     /// prennent le français).
     pub fn text(&self, lang: Lang) -> String {
@@ -217,6 +228,10 @@ pub struct Info {
     /// d'abord. Les apps les gardent pour chaque ordinateur : voir [`crate::wake`].
     #[serde(default, deserialize_with = "crate::wake::lenient")]
     pub wake: Vec<WakeTarget>,
+    /// De quoi le faire réveiller par une autre Station (docs/reveil.md) : lu
+    /// par [`Console::info`], qui le range dans la première carte de `wake`.
+    #[serde(default, skip_serializing, deserialize_with = "crate::wake::others::lenient")]
+    pub(crate) wake_pass: crate::wake::others::WakePass,
     /// KyberNow Share (Station 0.8.0 et suivantes) ; `None` avec une Station
     /// antérieure : voir [`crate::share::ShareAvailability`].
     #[serde(default)]
@@ -842,6 +857,40 @@ fn take_note<T>(console: usize, slot: impl FnOnce(&mut CallNotes) -> &mut Option
     })
 }
 
+/// [`Console::again`].
+#[derive(Clone)]
+pub(crate) struct Again {
+    base: String,
+    host: String,
+    authorization: Auth,
+    fingerprint: Option<String>,
+    relay: Option<crate::relay::RelayRoute>,
+}
+
+impl Again {
+    pub fn console(&self) -> Console {
+        let mut c = Console::build(&self.host, 0, self.authorization.clone(), self.fingerprint.clone());
+        c.base = self.base.clone();
+        c.relay = self.relay.clone().map(|route| RelayLink { route, tunnel: Mutex::new(None) });
+        c
+    }
+
+    /// Par le relais, et non à son adresse sur le réseau ?
+    pub fn by_relay(&self) -> bool {
+        self.relay.is_some()
+    }
+
+    #[cfg(test)]
+    pub fn set_fingerprint(&mut self, fp: &str) {
+        self.fingerprint = Some(fp.to_string());
+    }
+
+    /// Le certificat de la Station, exigé de la prochaine connexion.
+    pub fn fingerprint(&self) -> Option<&str> {
+        self.fingerprint.as_deref()
+    }
+}
+
 impl RelayLink {
     fn tunnel(&self) -> std::result::Result<crate::relay::RelayTunnel, crate::relay::RelayError> {
         let mut slot = self.tunnel.lock().unwrap();
@@ -914,6 +963,17 @@ impl Console {
         }
     }
 
+    /// Comme si ce certificat venait d'être vu.
+    #[cfg(test)]
+    pub(crate) fn see(&mut self, fp: &str) {
+        *self.seen.lock().unwrap() = Some(fp.to_string());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_relay(&mut self, route: crate::relay::RelayRoute) {
+        self.relay = Some(RelayLink { route, tunnel: Mutex::new(None) });
+    }
+
     #[cfg(test)]
     pub(crate) fn has_account(&self) -> bool {
         !matches!(self.authorization, Auth::None)
@@ -975,6 +1035,18 @@ impl Console {
         c.base = self.base.clone();
         c.relay = Some(RelayLink { route: link.route.clone(), tunnel: Mutex::new(None) });
         Some(c)
+    }
+
+    /// De quoi refaire plus tard une console vers la même Station : même
+    /// compte, même chemin, et le certificat vu cette fois-ci.
+    pub(crate) fn again(&self) -> Again {
+        Again {
+            base: self.base.clone(),
+            host: self.host.clone(),
+            authorization: self.authorization.clone(),
+            fingerprint: self.fingerprint_seen(),
+            relay: self.relay.as_ref().map(|l| l.route.clone()),
+        }
     }
 
     /// Le tunnel de cette console (ouvert s'il ne l'est pas) : la session y
@@ -1231,6 +1303,10 @@ impl Console {
         self.with_fresh_token(|| {
             let r = self.request("GET", "api/stream/info", timeout).call();
             self.read(r)
+        })
+        .map(|mut info: Info| {
+            crate::wake::others::seen(self, &mut info);
+            info
         })
         .inspect(|_| self.note_accepted())
         .inspect_err(|e| {
@@ -2177,6 +2253,24 @@ pub(crate) mod tests {
         StationAccess::with_http(AccessParams { account, station: "abcdefghijklmnopqrstuvwxyz".into() }, Arc::new(tokens), RENEW_AFTER)
     }
 
+    /// Une console d'un compte dont le jeton est toujours échu : chaque appel en
+    /// demande un au relais, qui répond (vrai) ou non, dans l'ordre ; ensuite, non.
+    pub(crate) fn account_console(port: u16, fp: &str, relay_answers: Vec<bool>) -> Console {
+        struct Relay(Mutex<std::vec::IntoIter<bool>>);
+        impl RelayHttp for Relay {
+            fn call(&self, _: &RelayAddr, _: &str, _: &str, _: Option<&str>, _: Option<&serde_json::Value>) -> std::result::Result<Reply, String> {
+                if !self.0.lock().unwrap().next().unwrap_or(false) {
+                    return Err("pas de réseau".into());
+                }
+                Ok(Reply { status: 200, body: serde_json::json!({ "token": "jeton", "lifetime": 1 }), retry_after: None })
+            }
+        }
+        let account = Account { relay: "share.kybernow.app".into(), token: "session".into(), ..Default::default() };
+        let params = AccessParams { account, station: "abcdefghijklmnopqrstuvwxyz".into() };
+        let access = StationAccess::with_http(params, Arc::new(Relay(Mutex::new(relay_answers.into_iter()))), RENEW_AFTER);
+        Console::account("127.0.0.1", port, access, Some(fp.to_string()))
+    }
+
     /// Un faux Admin en HTTPS : chaque requête (une par connexion) est notée,
     /// ligne de requête et `Authorization`, et reçoit la réponse suivante.
     fn fake_admin(answers: Vec<(u16, &'static str)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>) {
@@ -2193,10 +2287,16 @@ pub(crate) mod tests {
     /// [`fake_admin_with`], qui rend aussi l'empreinte de son certificat
     /// (essais du repli d'adresse locale, `account::lan`).
     pub(crate) fn fake_admin_pinned(answers: Vec<(u16, &'static str, &'static str)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>, String) {
+        fake_admin_saying(|_| answers)
+    }
+
+    /// [`fake_admin_pinned`], dont les réponses dépendent de son empreinte.
+    pub(crate) fn fake_admin_saying(answers: impl FnOnce(&str) -> Vec<(u16, &'static str, &'static str)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>, String) {
         use std::io::{Read, Write};
         let key = rcgen::KeyPair::generate().unwrap();
         let cert = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&key).unwrap();
         let fp = fingerprint(cert.der());
+        let answers = answers(&fp);
         let config = Arc::new(
             rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_safe_default_protocol_versions()
@@ -2241,7 +2341,13 @@ pub(crate) mod tests {
                     }
                     buf.extend_from_slice(&chunk[..n]);
                 }
-                log.lock().unwrap().push((head.lines().next().unwrap_or_default().to_string(), header("authorization")));
+                // La première ligne, puis le corps s'il y en a un.
+                let sent = [head.lines().next().unwrap_or_default(), &String::from_utf8_lossy(&buf[head_end..])].join("\n");
+                log.lock().unwrap().push((sent.trim_end().to_string(), header("authorization")));
+                // Statut 0 : l'ordinateur disparaît sans répondre.
+                if status == 0 {
+                    continue;
+                }
                 let reply = format!("HTTP/1.1 {status} R\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
                 let _ = tls.write_all(reply.as_bytes());
                 tls.conn.send_close_notify();

@@ -42,9 +42,9 @@ export async function chrome(options = []) {
   if (!bin) throw new Error("Google Chrome introuvable (variable CHROME pour un autre chemin)");
   const profil = mkdtempSync(join(tmpdir(), "kybernow-chrome-"));
   const p = spawn(bin, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run", "--no-default-browser-check",
-    "--hide-scrollbars", "--force-color-profile=srgb", "--disable-extensions", "--mute-audio", ...options, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+    "--hide-scrollbars", "--force-color-profile=srgb", "--disable-extensions", "--mute-audio", "--disable-breakpad", "--disable-crash-reporter", ...options, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   // « close » attend aussi les processus enfants, qui partagent la sortie d'erreur ; « exit », le premier seulement.
-  const fini = new Promise((ok) => p.on("close", () => ok(true)));
+  const sorti = new Promise((ok) => p.on("exit", () => ok(true))), fini = new Promise((ok) => p.on("close", () => ok(true)));
   const adresse = await new Promise((ok, ko) => {
     let t = "";
     p.stderr.on("data", (d) => { t += d; const m = t.match(/ws:\/\/\S+/); if (m) ok(m[0]); });
@@ -105,7 +105,9 @@ export async function chrome(options = []) {
     async fermer() {
       // Fin propre d'abord : Chrome arrête lui-même ses processus, qui écrivent encore dans le profil.
       try { ws.send(JSON.stringify({ id: ++n, method: "Browser.close" })); } catch { p.kill(); }
-      if (!(await auPlus(fini, 5000))) { p.kill("SIGKILL"); await auPlus(fini, 5000); }
+      if (!(await auPlus(sorti, 5000))) { p.kill("SIGKILL"); await auPlus(sorti, 5000); }
+      // Un enfant peut survivre à Chrome (son rapporteur de plantage) et tenir la sortie d'erreur : on ne reste pas pour lui.
+      await auPlus(fini, 1000); p.stderr.destroy(); p.unref();
       ws.close();
       // Un ménage raté laisse un dossier temporaire, il ne fait jamais échouer l'outil.
       for (let i = 1; ; i++) {

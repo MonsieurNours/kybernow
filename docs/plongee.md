@@ -157,6 +157,50 @@ Une console PlayStation n'est pas un cube mais une **stèle** : même plâtre, m
 
 Éteinte : plâtre à 42 % de sa clarté en sombre et 80 % en clair, cristal `d-eteint`, trait à l'encre.
 
+## Les étapes
+
+L'écran de connexion montre trois étapes, toujours visibles, et une lumière qui passe : elle dit « ça avance », jamais « à tel pourcentage ». Contrat : [FONCTIONS.md](refonte-0.90/FONCTIONS.md), section 1. Tout est calculé une fois, dans `kybernow_rules::steps` ; l'app dit ce que le cœur annonce et pose ce qu'elle reçoit.
+
+| L'app dit | Quand |
+|---|---|
+| chemin | À la création : ordinateur ; console allumée (deux étapes) ; console en veille (réveil en plus) |
+| `at(étape)` | À chaque `Status` du cœur : `Preparing`, `Connecting`, `FirstImages`, `StationRestarting`. Dans n'importe quel ordre : un retour en arrière se voit aussitôt |
+| `picture()` | Avec `open()` du bloc, quand la première image est là. L'affichage s'arrête où il en est : l'image n'attend jamais |
+| `stop()` | Avec `close()` du bloc, dès que la connexion est annulée ou échoue : l'écran qui part ne rallume plus le bloc. Pages : `stop()` de ce que rend `run` |
+| `tick(heure)` | À chaque image, puis seulement quand `next` le demande : 0, à la prochaine image ; un délai, dans tant de ms ; infini, plus rien à faire |
+
+| Elle reçoit, pour chaque ligne | |
+|---|---|
+| `state`, `label` | À venir, en cours, faite ; la clé du texte. Avec plusieurs écrans ou un ordinateur prêté, l'app écrit le sien à la première ligne ([link-ui.md](link-ui.md), « Connexion ») |
+| `note`, `note_alpha` | La phrase du dessous, 8 s après le début de l'étape, et son fondu. **Garder sa place** quand elle est invisible : « Annuler » ne bouge jamais |
+| `now`, `done` | La couleur du texte, entre `stepMark.todo…`, celle du texte ordinaire et `stepMark.done…` |
+| `plaster_…`, `crystal_…`, `line`, `light`, `from`, `to` | La marque |
+
+- **Un objet par connexion.** Après `picture()` ou `stop()`, il ne sert plus : « Réessayer » après une erreur, ou une nouvelle connexion, en demande un neuf. La reprise que le cœur fait seul (Station qui redémarre) garde le même.
+- **La file.** Une étape franchie d'un coup se voit 180 ms, puis la suivante. Le redémarrage de la Station prend la place de l'étape en cours, sans décompte ni « Plus long que d'habitude » ; à l'annonce suivante, l'affichage va où le cœur le dit, donc à la première étape.
+- **La marque**, sur la grille de 48 du symbole, vue élargie de 2 : les deux moitiés, remplies (opacité `…_fill`) puis cernées de 3,4, chacune entre la couleur du texte et l'accent (`…_accent`) ; la coupe à l'accent, 4,5, opacité `line` ; le morceau de coupe de `from` à `to`, 9,5, bouts ronds, couleur `beam`, opacité `light`, avec deux halos de couleur `sheath` (2 et 6 points). Mesures : `stepMark` dans `jetons.json`. Deux dimensions suffisent, sans le moteur du bloc.
+- **Le grand bloc** : `step(n, sur)`, quand `current` ou `restarting` change. Un tiers du trait par étape **franchie** (260 ms, 200 ms à la première, courbe `out`) et la lueur dans la coupe. `open()` finit le trait et éteint la lueur en 120 ms, où qu'on en soit ; `close()` l'éteint aussi.
+- **Une seule horloge** : la lumière des marques et la lueur du bloc dépendent de l'heure seule (`steps::light`). Donner la même heure aux deux.
+- **Mouvement réduit** : ni lumière, ni lueur, ni fondu ; la marque en cours est à moitié pleine, et rien ne se redessine entre deux étapes. **Vue cachée** : rien ne se dessine.
+- **Lecteur d'écran** : une annonce quand l'étape change (`titles.cx.dit`) ; pour le redémarrage, son texte seul.
+
+| Où | Calcul et horloge | Marque |
+|---|---|---|
+| Mac, iPhone, iPad, Apple TV | `CrystalSteps`, `CrystalStepsReader` (`apps/apple/Block`) | `KNStepMark` (`apps/apple/Block`, avec les couleurs d'`apps/apple/Cristal`) |
+| Android | `CrystalSteps`, `watch()` | `StepMark` |
+| Pages, app Windows | `Steps`, `run` (`produits/web/etapes.js`) | `stepMark`, `paintMark` |
+| Linux, Raspberry Pi, LG | `kybernow_rules::steps::Steps` ; rappeler `tick` selon `next` | à tracer avec `MARK_TOP_LEFT`, `MARK_BOTTOM_RIGHT` et `STEP_MARK_…` de `rust/tokens.rs` |
+
+```swift
+let steps = CrystalSteps(.computer, block: block)      // le trait du grand bloc suit tout seul
+steps.at(.connecting)
+CrystalStepsReader(steps) { m in ForEach(m.rows) { … } }
+steps.picture(); block.open()                          // la première image est là
+steps.stop(); block.close()                            // ou : annulée, en échec
+```
+
+La lueur est dessinée par le programme commun (`attente` de `commun.glsl`), par-dessus le bloc fermé : `N[8]`, sa place le long de la coupe de 0 à 1, puis son opacité. Le niveau fixe n'en a pas.
+
 ## Accessibilité
 
 Le bloc est décoratif : l'état de l'ordinateur est toujours écrit à côté. En mouvement réduit, voir [mouvement.md](mouvement.md), « Mouvement réduit ».
@@ -166,8 +210,9 @@ Le bloc est décoratif : l'état de l'ordinateur est toujours écrit à côté. 
 | Outil | Ce qu'il fait |
 |---|---|
 | `brand/v3/tools/releve-plongee.mjs [dossier]` | Refait les treize références du bloc vivant ; avec un dossier, les mêmes en PNG, sans perte |
-| `tools/bloc/web/releve-images.mjs <dossier>` | Les vingt-trois du bloc en images et de la stèle, prises à la maquette (gardées dans `tools/bloc/references`) |
+| `tools/bloc/web/releve-images.mjs <dossier>` | Les vingt-neuf du bloc en images et de la stèle, lueur comprise, prises à la maquette (gardées dans `tools/bloc/references`) |
 | `tools/bloc/web/rendus.mjs`, `tools/bloc/gl.sh`, `tools/bloc/apple/cas.swift` | Rendent les mêmes cas avec WebGL, OpenGL et Metal |
+| `tools/bloc/web/marques.mjs <dossier>` ; `EssaiMac --marques <image.png>` | Les marques d'étape de la maquette, des pages et du Mac, aux mêmes instants |
 | `tools/bloc/compare.py <références> <rendus>` | L'écart moyen et la pire zone de 32 pixels |
 | `tools/bloc/web/demarrage.mjs <dossier>` | La première image de l'app contre celle du système |
 
@@ -206,7 +251,8 @@ Direct3D n'a pas de moteur : l'accueil de Windows est une page.
 | `look`, `dark`, `alive` | Forme et teinte, thème, en ligne ou éteint |
 | `life(part, ms)` | À demi éteint, pour les pages d'attente et d'échec : 0 éteint, 1 en ligne, même courbe que `alive` |
 | `stage` | **À donner avant d'ouvrir** : la zone où la session montre la vidéo, qui y tient entière. L'image finit exactement là, bandes noires comprises |
-| `beam(part, ms)` | Une étape de la connexion |
+| `step(n, sur)` | L'étape `n` d'une connexion est en cours : « [Les étapes](#les-étapes) » |
+| `beam(part, ms)` | Le trait seul, à vitesse égale, sans lueur |
 | `open` | Entrer. Attend trait allumé s'il n'y a pas encore d'image, ni de vidéo |
 | `videoReady` | La première image de la vidéo est affichée, **sous** la surface. Avant, pendant ou après l'ouverture : c'est retenu jusqu'à `close`, et la surface s'efface quand on est entré |
 | `close(place)` | Fin de session ou annulation. Donner d'abord la nouvelle dernière image : elle remplace l'autre sans fondu |
@@ -231,7 +277,7 @@ ZStack { video; CrystalBlockSurface(block, pointer: true); home }
 block.setPicture(lastImage); block.setStage(videoArea); block.open()
 ```
 
-À faire dans `project.yml` : `apps/apple/Block`, `brand/v3/produits/swift/BlockProgram.swift`, les WebP de `plongee/textures/960`, `plongee/images` et `stele` en ressources, `SWIFT_INCLUDE_PATHS` vers `apps/block/include`. À faire dans `apps/apple` : dépendre de `kybernow-block` avec `capi` et le reprendre (`pub use kybernow_block::capi::*`), pour que ses fonctions soient dans `libkybernow`. Listes et cartes : `CrystalBlockImage`. iPhone à 120 Hz : `CADisableMinimumFrameDurationOnPhone`. Le programme se compile au premier lancement (0,2 à 0,5 s, hors du fil de l'interface), puis le système le garde. `CrystalBlock` s'emploie depuis n'importe quel fil. À « parti », la surface Metal quitte la fenêtre.
+À faire dans `project.yml` : `apps/apple/Block`, `apps/apple/Cristal`, `brand/v3/produits/swift/BlockProgram.swift` et `KyberNowTokens.swift`, les WebP de `plongee/textures/960`, `plongee/images` et `stele` en ressources, `SWIFT_INCLUDE_PATHS` vers `apps/block/include`. À faire dans `apps/apple` : dépendre de `kybernow-block` avec `capi` et le reprendre (`pub use kybernow_block::capi::*`), pour que ses fonctions soient dans `libkybernow`. Listes et cartes : `CrystalBlockImage`. iPhone à 120 Hz : `CADisableMinimumFrameDurationOnPhone`. Le programme se compile au premier lancement (0,2 à 0,5 s, hors du fil de l'interface), puis le système le garde. `CrystalBlock` s'emploie depuis n'importe quel fil. À « parti », la surface Metal quitte la fenêtre.
 
 ### Pages et app Windows
 
@@ -276,7 +322,7 @@ Hors des apps livrées, sans Kyber ni `Vendor` ; `--mesure` écrit la cadence et
 | Mac, iPhone, Apple TV | `tools/bloc/apple/essai.sh mac\|ios\|tvos` ; `joue.sh` avec `--mesure`, `--essais` ou `--latence` sur Mac |
 | Page | servir le dépôt, ouvrir `/tools/bloc/web/` ; `mesure.mjs` pour les chiffres, `essais.mjs` pour les garanties |
 | Linux, Raspberry Pi | `tools/bloc/prepare.py`, puis `tools/bloc/construit.sh <dossier>` et `essai` |
-| Android | `tools/bloc/android/essai.sh` ; `am start` avec `--ez mesure true`, `--es panne images\|moteur\|contexte` ou `--ez petit true` |
+| Android | `tools/bloc/android/essai.sh` ; `am start` avec `--ez mesure true`, `--es panne images\|moteur\|contexte` `--ez petit true` ou `--ez etapes true` |
 
 ### Mesuré le 28/12/2026
 

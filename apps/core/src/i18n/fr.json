@@ -7,10 +7,30 @@
     "invalid": "réponse d'Admin illisible : {error}",
     "no_request_id": "identifiant de demande absent"
   },
+  "station_offer": {
+    "update": "KyberNow Station {version} est disponible pour cet ordinateur. Environ une minute.",
+    "update_away": "KyberNow Station {version} est disponible pour cet ordinateur. Il sera injoignable quelques minutes, le temps de l'installer.",
+    "installing": "Mise à jour de la Station…",
+    "setup": "KyberNow Station {version} est disponible. Elle s'installe sur l'ordinateur, avec l'installateur.",
+    "away": "KyberNow Station {version} est disponible. Installez-la chez vous depuis un appareil de confiance, ou devant l'ordinateur."
+  },
   "station": {
     "unsupported": "cette version de KyberNow Station ne le permet pas : mettez-la à jour depuis Admin"
   },
   "wake": {
+    "pending": "Ce choix sera enregistré au réveil de {name}.",
+    "sent_by": "Demande envoyée par {par}.",
+    "sent_here": "Demande envoyée par cet appareil.",
+    "wait": "Le démarrage peut prendre une minute.",
+    "silent_by": "{par} a envoyé la demande, mais rien ne prouve que {name} l'a reçue.",
+    "check": "Vérifiez qu'il est en veille, relié à la box par un câble, et que le réveil par le réseau y est activé.",
+    "none_on": "Aucun de vos autres ordinateurs n'est allumé pour envoyer la demande depuis son réseau.",
+    "unknown": "Aucun de vos ordinateurs allumés n'est sur son réseau, ou ne le connaît encore.",
+    "no_pass": "Pour qu'un autre ordinateur puisse le réveiller, mettez à jour KyberNow Station sur celui-ci, puis ouvrez l'app une fois sur son réseau.",
+    "chosen_off": "L'ordinateur choisi dans « Réveillé par » n'est pas allumé.",
+    "unknown_to_it": "Cet ordinateur ne sait pas réveiller celui-ci : allumez une fois les deux en même temps, sur le même réseau.",
+    "not_offered": "{par} est allumé, mais ne prend pas les demandes de réveil de cet appareil.",
+    "too_old": "Mettez à jour KyberNow Station sur {par} pour qu'il puisse réveiller vos autres ordinateurs.",
     "no_target": "carte réseau de l'ordinateur inconnue : l'app l'apprend de KyberNow Station (0.5.0 ou plus récente) quand l'ordinateur est allumé",
     "network": "aucun paquet de réveil n'est parti ({error})"
   },
@@ -455,6 +475,8 @@
     }
   },
   "computer": {
+    "video_changed": "Cette vidéo a changé pendant le téléchargement : réessayez.",
+    "file_gone": "Ce fichier n'est plus sur l'ordinateur.",
     "startup_off": "Une fois éteint puis rallumé, l'ordinateur ne sera plus joignable à distance : il faudra y ouvrir la Station.",
     "lent": "L'ordinateur est prêté : ses réglages attendent la fin du prêt.",
     "not_trusted": "Pour changer ces réglages, faites de cet appareil un appareil de confiance dans Admin.",

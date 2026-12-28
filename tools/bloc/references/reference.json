@@ -580,6 +580,162 @@
      0
     ]
    }
+  },
+  {
+   "nom": "bloc-etape",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0.333,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ],
+    "lueur": 0.31777
+   }
+  },
+  {
+   "nom": "bloc-etape-claire",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0.667,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": true,
+    "ptr": [
+     0,
+     0
+    ],
+    "lueur": 0.45023
+   }
+  },
+  {
+   "nom": "bloc-etape-debut",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ],
+    "lueur": 0.12172
+   }
+  },
+  {
+   "nom": "bloc-etape-glacier",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0.333,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "glacier",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ],
+    "lueur": 0.64129
+   }
+  },
+  {
+   "nom": "stele-etape",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.716667,
+    "feu": 0.5,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ],
+    "lueur": 0.3692
+   }
+  },
+  {
+   "nom": "stele-etape-claire",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.716667,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": true,
+    "ptr": [
+     0,
+     0
+    ],
+    "lueur": 0.2693
+   }
   }
  ]
 }

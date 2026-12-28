@@ -18,6 +18,11 @@ use crate::console::{Answer, Console, ConsoleError, Info};
 use crate::i18n::{self, Lang, tr};
 use crate::lend::ProposedDuration;
 
+pub mod bridge;
+mod files;
+
+pub use files::Download;
+
 /// Le rôle de cet appareil sur la Station.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -142,6 +147,68 @@ impl Power {
     }
 }
 
+/// Le réveil entre ordinateurs, dans « Veille et réveil » (docs/reveil.md) :
+/// `waking` de `GET /api/computer`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Waking {
+    /// Cet ordinateur, tel que les autres le désignent.
+    pub id: String,
+    /// « Peut réveiller vos autres ordinateurs ».
+    pub others: bool,
+    /// « Réveillé par… » : un ordinateur de `computers`, ou `None`, Auto.
+    pub by: Option<String>,
+    pub computers: Vec<WakingComputer>,
+    /// « Oublier » : ils ne reviennent que si une personne les reprend
+    /// ([`Console::set_wakes`], vrai).
+    pub forgotten: Vec<ForgottenComputer>,
+    pub last: Option<LastWake>,
+}
+
+/// Un autre ordinateur, présenté à celui-ci.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WakingComputer {
+    pub id: String,
+    pub name: String,
+    /// « {name} peut être réveillé d'ici ».
+    pub allowed: bool,
+    /// Il a dit à cet ordinateur comment le réveiller.
+    pub from_here: bool,
+    /// Il peut réveiller cet ordinateur ; sinon, pourquoi : `not_seen`,
+    /// `unreachable`, `off`, `not_allowed`, `other_network`, `other_chosen`, `card`, `too_old`.
+    pub wakes_this: bool,
+    pub code: Option<String>,
+}
+
+/// Un ordinateur oublié.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ForgottenComputer {
+    pub id: String,
+    pub name: String,
+}
+
+/// La dernière demande envoyée par cet ordinateur.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LastWake {
+    pub id: String,
+    pub name: String,
+    /// L'appareil qui l'a demandée.
+    pub by: String,
+    pub at: u64,
+    /// Revenu en ligne après ce temps (secondes) ; `None` : pas (encore) revenu.
+    pub back_after: Option<u64>,
+}
+
+impl Waking {
+    /// `None` : cette Station ne le connaît pas, l'app ne montre pas ces réglages.
+    pub fn read(computer: &Value) -> Option<Waking> {
+        serde_json::from_value(computer.get("waking")?.clone()).ok().filter(|w: &Waking| !w.id.is_empty())
+    }
+}
+
 /// À montrer avant de couper « Démarrer la Station avec l'ordinateur » :
 /// l'ordinateur ne sera plus joignable à distance une fois éteint puis rallumé.
 pub fn startup_off_warning(lang: Lang) -> String {
@@ -241,6 +308,11 @@ impl SettingsError {
     }
 }
 
+/// Un refus dit par le cœur lui-même.
+fn invalid(key: &str) -> SettingsError {
+    SettingsError::Invalid { message: tr(i18n::current(), key, &[]) }
+}
+
 impl std::fmt::Display for SettingsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.text(i18n::current()))
@@ -271,6 +343,45 @@ impl Console {
     /// refuse ([`SettingsError::Confirm`]).
     pub fn set_start_with_computer(&self, on: bool, confirmed: bool) -> Result<Power, SettingsError> {
         self.computer_call("PUT", "startup", Some(&json!({ "with_computer": on, "confirm": confirmed }))).map(|v| Power::read(&v))
+    }
+
+    /// « Peut réveiller vos autres ordinateurs », sur l'ordinateur allumé.
+    pub fn set_wakes_others(&self, on: bool) -> Result<Option<Waking>, SettingsError> {
+        self.computer_call("PUT", "wake/others", Some(&json!({ "enabled": on }))).map(|v| Waking::read(&v))
+    }
+
+    /// « Réveillé par… », sur l'ordinateur qui dormira, tant qu'il est allumé :
+    /// un de [`Waking::computers`], ou `None`, Auto.
+    pub fn set_woken_by(&self, computer: Option<&str>) -> Result<Option<Waking>, SettingsError> {
+        self.computer_call("PUT", "wake/by", Some(&json!({ "computer": computer }))).map(|v| Waking::read(&v))
+    }
+
+    /// Le même, choisi pendant qu'il dormait : refusé ([`SettingsError::Invalid`])
+    /// si quelqu'un en a changé depuis.
+    pub(crate) fn set_woken_by_since(&self, computer: Option<&str>, changes: u64) -> Result<(), SettingsError> {
+        self.computer_call("PUT", "wake/by", Some(&json!({ "computer": computer, "changes": changes }))).map(|_| ())
+    }
+
+    /// « {n} peut être réveillé d'ici ».
+    pub fn set_wakes(&self, computer: &str, allowed: bool) -> Result<Option<Waking>, SettingsError> {
+        self.wake_computer("PUT", computer, Some(&json!({ "allowed": allowed })))
+    }
+
+    /// Cet ordinateur et `computer` ne se réveillent plus. Un appareil de
+    /// confiance des deux les présentera de nouveau : pour l'empêcher,
+    /// [`Self::set_wakes`].
+    pub fn forget_wake_computer(&self, computer: &str) -> Result<Option<Waking>, SettingsError> {
+        self.wake_computer("DELETE", computer, None)
+    }
+
+    /// Présente un autre de ses ordinateurs à celui-ci (`wake::others`).
+    pub(crate) fn introduce_computer(&self, computer: &str, name: &str) -> Result<Option<Waking>, SettingsError> {
+        self.wake_computer("PUT", computer, Some(&json!({ "name": name })))
+    }
+
+    fn wake_computer(&self, method: &str, computer: &str, body: Option<&Value>) -> Result<Option<Waking>, SettingsError> {
+        let path = format!("wake/computers/{}", crate::console::path_segment(computer));
+        self.computer_call(method, &path, body).map(|v| Waking::read(&v))
     }
 
     /// « Durée proposée » d'un nouveau prêt ; `None` : « Jusqu'à ce que je
@@ -369,6 +480,22 @@ mod tests {
         // La vue du prêt : sans la dire, 2 heures ; `null`, sans limite.
         let view = |v: Value| serde_json::from_value::<crate::lend::LendView>(v).unwrap().proposed_duration.0;
         assert_eq!((view(json!({})), view(json!({ "proposed_duration": null })), view(json!({ "proposed_duration": 3600 }))), (Some(7200), None, Some(3600)));
+    }
+
+    #[test]
+    fn reveil_entre_ordinateurs() {
+        let v = json!({ "waking": { "id": "ab", "others": true, "by": null, "plus_tard": 1,
+            "computers": [{ "id": "cd", "name": "PC du grenier", "allowed": true, "from_here": true, "wakes_this": false, "code": "off" }],
+            "forgotten": [{ "id": "ef", "name": "Vieux PC" }],
+            "last": { "id": "cd", "name": "PC du grenier", "by": "iPad", "at": 5, "back_after": 40 } } });
+        let w = Waking::read(&v).unwrap();
+        assert_eq!(w.forgotten[0].name, "Vieux PC");
+        assert!(w.others && w.by.is_none() && w.computers[0].from_here && !w.computers[0].wakes_this);
+        assert_eq!(w.last.unwrap().back_after, Some(40));
+        // Une Station d'avant, ou sans certificat : rien à montrer.
+        for v in [json!({}), json!({ "waking": null }), json!({ "waking": {} })] {
+            assert_eq!(Waking::read(&v), None);
+        }
     }
 
     #[test]

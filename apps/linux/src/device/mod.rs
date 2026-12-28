@@ -113,7 +113,7 @@ pub enum Event {
     /// Un lien `kybernow://` transmis par une app lancée avec lui (`link::listen`).
     Link(crate::app::LinkUi),
     /// Le réveil est parti (au moins un paquet), ou pourquoi rien n'est parti.
-    Woken { id: String, result: Result<(), String> },
+    Woken { id: String, result: Result<(String, String), String> },
     /// La réponse d'Admin à un redémarrage ou une mise à jour de la Station.
     StationReply { host: String, kind: crate::app::StationKind, result: Result<Option<String>, crate::app::StationRefusal> },
     /// Mise à jour des Stations : la vérification demandée à la Station est faite (`Console::station_check`) ; ce
@@ -947,6 +947,7 @@ pub fn run(args: &[String]) {
     }
 
     let store = Store::load();
+    jobs::remember_wake(&store.hosts);
     let ui_arg = args.iter().position(|a| a == "--ui").and_then(|i| args.get(i + 1)).map(String::as_str);
     let display = unsafe {
         let mut m = sdl::SDL_DisplayMode::default();
@@ -2966,7 +2967,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             if in_game {
                 if let Some(p) = input {
                     p.press_held_modifiers(&sdl::held_modifiers());
-                    p.wheel(-wx, -wy);
+                    p.wheel(wx, -wy);
                 }
                 return;
             }
@@ -3317,14 +3318,15 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             });
             app.autotest_done(attempt, result)
         }
-        Event::Woken { id, result } => {
-            if let Err(e) = result {
+        Event::Woken { id, result } => match result {
+            Ok((text, silent)) => app.wake_note = Some((id, text, silent)),
+            Err(e) => {
                 if app.waking.as_ref().is_some_and(|(w, _)| *w == id) {
                     app.waking = None;
                 }
                 app.toast(e);
             }
-        }
+        },
         Event::Bt(list) => {
             app.setup.bt = list;
         }
@@ -4288,7 +4290,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         Action::Wake(id) => {
             if let Some(h) = app.store.host(&id).cloned() {
-                jobs::wake(h, tx.clone());
+                jobs::wake(h, app.away_hosts(&id), tx.clone());
             }
         }
         Action::AutoTest { host, attempt } => autotest::start(app, &host, attempt, tx.clone()),

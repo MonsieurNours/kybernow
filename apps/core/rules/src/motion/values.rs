@@ -14,6 +14,8 @@ pub const CURVE_BEAM: Curve = Curve { x1: 0.3, y1: 0.0, x2: 0.5, y2: 1.0 };
 pub const CURVE_SPLIT: Curve = Curve { x1: 0.5, y1: 0.04, x2: 0.36, y2: 1.0 };
 /// Les moitiés du bloc se rejoignent.
 pub const CURVE_JOIN: Curve = Curve { x1: 0.35, y1: 0.0, x2: 0.2, y2: 1.0 };
+/// La lumière qui passe dans la coupe pendant une connexion.
+pub const CURVE_WAIT: Curve = Curve { x1: 0.45, y1: 0.0, x2: 0.55, y2: 1.0 };
 
 pub const OPEN_MIN: f64 = 250.0;
 pub const OPEN_PER_POINT: f64 = 0.11;
@@ -65,5 +67,15 @@ pub const BLOCK_REDUCED_OPEN: f64 = 220.0;
 pub const BLOCK_REDUCED_CLOSE: f64 = 200.0;
 pub const BLOCK_WAKE: f64 = 700.0;
 pub const BLOCK_CROSSFADE: f64 = 420.0;
+pub const STEPS_LOOP: f64 = 1600.0;
+pub const STEPS_PASS: f64 = 0.82;
+pub const STEPS_CURVE: Curve = CURVE_WAIT;
+pub const STEPS_NEXT: f64 = 240.0;
+pub const STEPS_BEAM: f64 = 260.0;
+pub const STEPS_FIRST_BEAM: f64 = 200.0;
+pub const STEPS_END: f64 = 120.0;
+pub const STEPS_HOLD: f64 = 180.0;
+pub const STEPS_SLOW: f64 = 8000.0;
+pub const STEPS_NOTE: f64 = 300.0;
 pub const COMPONENT_HOVER: f64 = 200.0;
 pub const COMPONENT_ENTER: f64 = 320.0;

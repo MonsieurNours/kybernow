@@ -106,7 +106,12 @@ data class WakeTarget(
     val kind: String = "",
     val armed: Boolean? = null,
     val name: String = "",
+    /** Le billet pour qu'un autre ordinateur le réveille (docs/reveil.md), gardé tel quel : un secret, lu par le cœur seul. */
+    val pass: String? = null,
 ) {
+    // Jamais dans un journal.
+    override fun toString() = "WakeTarget($mac)"
+
     fun json(): JSONObject = JSONObject()
         .put("mac", mac)
         .put("ipv4", ipv4 ?: JSONObject.NULL)
@@ -114,6 +119,7 @@ data class WakeTarget(
         .put("kind", kind)
         .put("armed", armed ?: JSONObject.NULL)
         .put("name", name)
+        .apply { pass?.let { put("pass", JSONObject(it)) } }
 
     companion object {
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
@@ -127,6 +133,7 @@ data class WakeTarget(
                 kind = o.text("kind") ?: "",
                 armed = if (o.isNull("armed")) null else o.optBoolean("armed"),
                 name = o.text("name") ?: "",
+                pass = o.optJSONObject("pass")?.toString(),
             )
         }
 
@@ -243,6 +250,15 @@ class ConsoleClient private constructor(private var handle: Long) : AutoCloseabl
          * [route] nulle ; sinon [host] vide et la route par le relais. Refus en plus : 70 et suivants ([AccountCode]).
          */
         fun account(host: String, port: Int, pinned: String?, access: String, route: String?) = ConsoleClient(Native.consoleNewAccount(host, port, pinned, access, route))
+
+        /** Réveille un ordinateur ([Native.wake]) ; [away] : ses autres ordinateurs joints par le relais, fermés au retour. */
+        suspend fun wake(targets: List<WakeTarget>, name: String, away: List<ConsoleClient>): JSONObject? = withContext(Dispatchers.IO) {
+            try {
+                Native.wake(WakeTarget.toJson(targets), name, away.map { it.handle }.toLongArray())?.let { runCatching { JSONObject(it) }.getOrNull() }
+            } finally {
+                away.forEach { it.close() }
+            }
+        }
     }
 
     val fingerprintSeen: String? get() = if (handle != 0L) Native.consoleFingerprintSeen(handle) else null
@@ -324,6 +340,31 @@ class ConsoleClient private constructor(private var handle: Long) : AutoCloseabl
      */
     suspend fun stationCheck(): Reply<StationInfo?> = withContext(Dispatchers.IO) {
         parse(Native.consoleStationCheck(handle)) { (it as? JSONObject)?.let(StationInfo::parse) }
+    }
+
+    // L'ordinateur (docs/droits.md) : ses réglages, pour un appareil de confiance ([ComputerRights]).
+
+    /** Un appel de `/api/computer/` : [path] vide et `GET`, tous les réglages d'un coup ; seuls les champs de [body] changent. */
+    suspend fun computer(method: String = "GET", path: String = "", body: JSONObject? = null): ComputerReply = withContext(Dispatchers.IO) {
+        ComputerReply.parse(ComputerNative.call(handle, method, path, body?.toString() ?: ""))
+    }
+
+    /** L'icône (PNG) d'une app du catalogue ([name] : son champ `icon`) ; nulle s'il n'y en a pas. */
+    suspend fun appIcon(name: String): ByteArray? = withContext(Dispatchers.IO) { ComputerNative.appIcon(handle, name).takeIf { it.isNotEmpty() } }
+
+    /** Télécharge la vidéo [name] (`recordings`, `files`) vers [to], qui n'apparaît qu'entier ; `value` : `done` ou `stopped`. */
+    suspend fun downloadRecording(name: String, to: java.io.File, progress: DownloadProgress): ComputerReply = withContext(Dispatchers.IO) {
+        ComputerReply.parse(ComputerNative.downloadRecording(handle, name, to.path, progress))
+    }
+
+    /** Les mises à jour de la Station, par une console du relais : une lecture par jour au plus, jamais en session. */
+    suspend fun stationAway(memory: String, appVersion: String): StationAway = withContext(Dispatchers.IO) {
+        StationAway.parse(ComputerNative.stationAway(handle, memory, appVersion), memory)
+    }
+
+    /** « Essayer le réveil » : cet ordinateur-ci, allumé, envoie la demande pour [targets] ; la réponse de [wake]. */
+    suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject? = withContext(Dispatchers.IO) {
+        ComputerNative.wakeFrom(WakeTarget.toJson(targets), name, handle)?.let { runCatching { JSONObject(it) }.getOrNull() }
     }
 
     // KyberNow Share, côté hôte (compte de l'appareil en session). Refus : le texte d'Admin ou du cœur

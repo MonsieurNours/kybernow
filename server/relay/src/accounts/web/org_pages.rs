@@ -41,7 +41,7 @@ fn not_found(cx: Cx<'_>) -> Reply {
 /// Une ligne au journal de l'organisation.
 fn log(cx: &Cx<'_>, org: &Org, account: &Account, kind: &str, detail: serde_json::Value) {
     if let Err(e) = cx.acc.db().org_log(org.id, Some(account), kind, detail, Some(&cx.ip()), cx.now) {
-        tracing::warn!("journal de l'organisation : {e:#}");
+        tracing::warn!("journal de l’organisation : {e:#}");
     }
 }
 
@@ -181,7 +181,7 @@ pub(super) fn create(cx: Cx<'_>, post: bool) -> Reply {
     let org = match created {
         Ok(o) => o,
         Err(e) => {
-            tracing::warn!("création d'une organisation : {e:#}");
+            tracing::warn!("création d’une organisation : {e:#}");
             return cx.failed();
         }
     };
@@ -275,7 +275,7 @@ pub(super) fn resend(cx: Cx<'_>) -> Reply {
         Ok(Resend::TooSoon) => return show(cx, &account, &org, role, Tab::Members, Some(Notice::ResentTooSoon)),
         Ok(Resend::Missing) => return show(cx, &account, &org, role, Tab::Members, None),
         Err(e) => {
-            tracing::warn!("renvoi d'une invitation : {e:#}");
+            tracing::warn!("renvoi d’une invitation : {e:#}");
             return cx.failed();
         }
     };
@@ -509,11 +509,11 @@ pub(super) fn token_create(cx: Cx<'_>) -> Reply {
     let hint: String = token.chars().take(9).collect();
     let created = acc.db().create_enroll_token(org.id, &name, &token_hash(&token), &hint, count, grp, whole_org, &rights, sgroup, account.id, cx.now, cx.now + days * 86_400);
     if let Err(e) = created {
-        tracing::warn!("jeton d'enrôlement : {e:#}");
+        tracing::warn!("jeton d’enrôlement : {e:#}");
         return cx.failed();
     }
     log(&cx, &org, &account, "jeton_cree", json!({ "token": name }));
-    tracing::info!("jeton d'enrôlement créé ({count} Stations, {days} jours, droits {})", rights.iter().map(Right::as_str).collect::<Vec<_>>().join(","));
+    tracing::info!("jeton d’enrôlement créé ({count} Stations, {days} jours, droits {})", rights.iter().map(Right::as_str).collect::<Vec<_>>().join(","));
     deploy_page(cx, &account, &org, Some(token), None)
 }
 
@@ -621,7 +621,7 @@ pub(super) fn sgroup_open(cx: Cx<'_>) -> Reply {
     };
     let Some((to, to_name)) = found else { return show(cx, &account, &org, role, Tab::Computers, Some(Notice::NotAllowed)) };
     if let Err(e) = acc.db().grant_station_group(id, to, &rights, until, account.id, cx.now) {
-        tracing::warn!("ouvrir un groupe d'ordinateurs : {e:#}");
+        tracing::warn!("ouvrir un groupe d’ordinateurs : {e:#}");
         return cx.failed();
     }
     cx.audit(Some(account.id), "groupe_ordinateurs_ouvert");

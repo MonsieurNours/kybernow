@@ -48,14 +48,16 @@
   };
 
   for (const el of document.querySelectorAll("[data-passkey-none]")) el.hidden = true;
-  for (const el of document.querySelectorAll("[data-passkey-or]")) el.hidden = false;
+  for (const el of document.querySelectorAll("[data-passkey-or], [data-passkey-link]")) el.hidden = false;
   for (const form of document.querySelectorAll("form[data-passkey]")) {
     form.hidden = false;
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const error = form.querySelector(".passkey-error");
-      const button = form.querySelector("button");
+    const button = form.querySelector("button");
+    const ask = async (clicked) => {
+      const error = form.querySelector(".passkey-error") || document.querySelector("[data-passkey-error]");
+      const wait = document.querySelector("[data-passkey-wait]");
+      const began = Date.now();
       if (error) error.hidden = true;
+      if (wait) wait.hidden = false;
       if (button) button.disabled = true;
       try {
         const fields = form.dataset.passkey === "create" ? await create(form.dataset) : await get(form.dataset);
@@ -68,9 +70,19 @@
         }
         form.submit();
       } catch (e) {
-        if (error) error.hidden = false;
         if (button) button.disabled = false;
+        // Une demande lancée sans clic, que le navigateur refuse aussitôt : le bouton suffit.
+        if (!clicked && Date.now() - began < 700) return;
+        if (error) error.hidden = false;
+        if (wait) wait.hidden = true;
+        if (wait && button) button.classList.add("pr");
       }
+    };
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      ask(true);
     });
+    // « Suivez votre appareil » : la demande s'ouvre dès l'arrivée.
+    if ("passkeyStart" in form.dataset) ask(false);
   }
 })();

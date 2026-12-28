@@ -111,7 +111,7 @@ pub(super) fn begin(mut cx: Cx<'_>, n: usize, purpose: Purpose, account: Option<
         crate::pages::Lang::Fr => crate::pages::t(cx.lang, &format!("Vers {}", provider.cfg.name), ""),
         crate::pages::Lang::En => format!("To {}", provider.cfg.name),
     };
-    let help = cx.tr("Connectez-vous chez votre fournisseur d'identité ; vous revenez ici ensuite.", "Sign in at your identity provider; you come back here afterwards.");
+    let help = cx.tr("Connectez-vous chez votre fournisseur d’identité ; vous revenez ici ensuite.", "Sign in at your identity provider; you come back here afterwards.");
     let page = pages::go_to(&cx.view(), "/compte/sso", &title, &help, &url, &cx.tr("Continuer", "Continue"));
     cx.page(200, page)
 }
@@ -139,13 +139,13 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
     };
     let s = |k: &str| flow.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     let Some(provider) = flow.get("p").and_then(Value::as_u64).and_then(|n| acc.sso.providers.get(n as usize)) else {
-        let text = cx.tr("Ce fournisseur n'est plus réglé sur ce relais.", "This provider is no longer set up on this relay.");
+        let text = cx.tr("Ce fournisseur n’est plus réglé sur ce relais.", "This provider is no longer set up on this relay.");
         return refused(cx, None, &text);
     };
     let name = provider.cfg.name.clone();
     if cx.req.query("state") != Some(s("state").as_str()) {
         tracing::warn!(fournisseur = %name, "SSO : retour avec un autre état, écarté");
-        let text = cx.tr("La connexion n'a pas abouti : recommencez.", "Sign-in didn't go through: start again.");
+        let text = cx.tr("La connexion n’a pas abouti : recommencez.", "Sign-in didn’t go through: start again.");
         return refused(cx, Some(&name), &text);
     }
     if let Some(e) = cx.req.query("error") {
@@ -158,7 +158,7 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
         Ok(id) => id,
         Err(e) => {
             tracing::warn!(fournisseur = %name, "SSO : {e:#}");
-            let text = cx.tr("La connexion n'a pas abouti : recommencez.", "Sign-in didn't go through: start again.");
+            let text = cx.tr("La connexion n’a pas abouti : recommencez.", "Sign-in didn’t go through: start again.");
             return refused(cx, Some(&name), &text);
         }
     };
@@ -167,7 +167,7 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
     if purpose == "confirmer" || purpose == "lier" {
         let expected = flow.get("compte").and_then(Value::as_i64);
         let Some((session, account)) = cx.full_session().filter(|(_, a)| Some(a.id) == expected) else {
-            let text = cx.tr("La connexion n'a pas abouti : recommencez.", "Sign-in didn't go through: start again.");
+            let text = cx.tr("La connexion n’a pas abouti : recommencez.", "Sign-in didn’t go through: start again.");
             return refused(cx, Some(&name), &text);
         };
         let owner = acc.db().external_account(&identity.issuer, &identity.subject).ok().flatten().map(|a| a.id);
@@ -189,8 +189,8 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
         if owner != Some(account.id) {
             cx.audit(Some(account.id), "sso_confirmation_refusee");
             let text = match cx.lang {
-                crate::pages::Lang::Fr => crate::pages::t(cx.lang, &format!("Ce n'est pas l'identité {name} liée à votre compte."), ""),
-                crate::pages::Lang::En => format!("This isn't the {name} identity linked to your account."),
+                crate::pages::Lang::Fr => crate::pages::t(cx.lang, &format!("Ce n’est pas l’identité {name} liée à votre compte."), ""),
+                crate::pages::Lang::En => format!("This isn’t the {name} identity linked to your account."),
             };
             return refused(cx, Some(&name), &text);
         }
@@ -198,8 +198,8 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
         if identity.auth_time.is_none_or(|t| t < started - SKEW) {
             tracing::info!(fournisseur = %name, "SSO : confirmation sans nouvelle connexion chez le fournisseur (auth_time)");
             let text = cx.tr(
-                "Le fournisseur n'a pas redemandé la connexion : recommencez, ou confirmez avec une passkey.",
-                "The provider didn't ask you to sign in again: start again, or confirm with a passkey.",
+                "Le fournisseur n’a pas redemandé la connexion : recommencez, ou confirmez avec une passkey.",
+                "The provider didn’t ask you to sign in again: start again, or confirm with a passkey.",
             );
             return refused(cx, Some(&name), &text);
         }
@@ -220,9 +220,9 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
         Err(why) => {
             tracing::info!(fournisseur = %name, "SSO : identité refusée ({why:?})");
             let text = match why {
-                SsoRefusal::Domain => cx.tr("Cette adresse n'est pas acceptée par ce relais.", "This address isn't accepted by this relay."),
-                SsoRefusal::Unverified => cx.tr("Le fournisseur ne dit pas cette adresse vérifiée.", "The provider doesn't report this address as verified."),
-                _ => cx.tr("Le fournisseur ne donne pas d'adresse e-mail.", "The provider doesn't give an email address."),
+                SsoRefusal::Domain => cx.tr("Cette adresse n’est pas acceptée par ce relais.", "This address isn’t accepted by this relay."),
+                SsoRefusal::Unverified => cx.tr("Le fournisseur ne dit pas cette adresse vérifiée.", "The provider doesn’t report this address as verified."),
+                _ => cx.tr("Le fournisseur ne donne pas d’adresse e-mail.", "The provider doesn’t give an email address."),
             };
             return refused(cx, Some(&name), &text);
         }
@@ -288,8 +288,8 @@ fn refused(cx: Cx<'_>, provider: Option<&str>, text: &str) -> Reply {
 
 fn unavailable(cx: Cx<'_>, provider: &str) -> Reply {
     let text = cx.tr(
-        "Le fournisseur d'identité ne répond pas pour le moment : réessayez dans un instant, ou connectez-vous avec votre mot de passe.",
-        "The identity provider isn't answering right now: try again in a moment, or sign in with your password.",
+        "Le fournisseur d’identité ne répond pas pour le moment : réessayez dans un instant, ou connectez-vous avec votre mot de passe.",
+        "The identity provider isn’t answering right now: try again in a moment, or sign in with your password.",
     );
     let mut r = refused(cx, Some(provider), &text);
     r.status = 502;

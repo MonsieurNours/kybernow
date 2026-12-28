@@ -5,7 +5,7 @@
 #   apps/android/tests/latence/run.sh affichage   retard entre l'image prête et l'image montrée (d'après SurfaceFlinger),
 #                                                 images jamais montrées et écarts de plus de 25 ms : « avant » (tout, dans
 #                                                 l'ordre) et « regle » (celle de l'app, jni/src/pacing.rs), avec 3 ms de
-#                                                 gigue, un accroc de 120 ms, un flux 1 % trop rapide. Échoue si
+#                                                 gigue, un accroc de 120 ms, un flux 1 % puis 20 % trop rapide. Échoue si
 #                                                 la règle perd des images d'un flux régulier ou laisse un retard.
 #   apps/android/tests/latence/run.sh manette     attente d'une manette virtuelle (commande `hid`, 125 lectures/s), telle
 #                                                 qu'Android la donne puis lue tout de suite (Android 11 et après)
@@ -66,6 +66,8 @@ case "${1:-}" in
         A regle 60000 14 --accroc 6000 120 --max-retard 60
         A avant 60600 12
         A regle 60600 14 --max-retard 60
+        # Un écran nettement plus lent que le flux (comme 60 images par seconde à 50 Hz) : sautées une à une, sans paquets.
+        A regle 72000 14 --max-retard 70 --max-paquet 8
         exit $bad ;;
     manette)
         python3 "$HERE/manette.py" 125 8 > "$W/m.json"

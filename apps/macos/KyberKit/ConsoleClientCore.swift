@@ -52,11 +52,13 @@ public struct HostInfo: Sendable, Equatable {
     /// PyroWave (`pyrowave` de l'info) : proposé ou la raison ; nil avec une
     /// Station d'avant PyroWave (docs/pyrowave.md).
     public let pyrowave: PyroWaveOffer?
+    /// Ce que cet appareil peut faire sur l'ordinateur (docs/droits.md).
+    public let rights: ComputerRights
 
     public init(hostname: String? = nil, gpu: String? = nil, av1: Bool = false, virtualDisplay: Bool = true, speakers: Bool = true,
                 os: String? = nil, adminVersion: String? = nil, station: StationInfo? = nil, wake: [WakeTarget] = [], ownDevice: Bool = false, maxScreens: Int = 1,
                 share: ShareAvailability = .available, relay: RelayInfo? = nil, lend: LendInfo? = nil, hdr: HDROffer = .none, gamepadsAvailable: Bool = true,
-                pyrowave: PyroWaveOffer? = nil) {
+                pyrowave: PyroWaveOffer? = nil, rights: ComputerRights = .init()) {
         self.hostname = hostname
         self.gpu = gpu
         self.av1 = av1
@@ -74,12 +76,53 @@ public struct HostInfo: Sendable, Equatable {
         self.hdr = hdr
         self.gamepadsAvailable = gamepadsAvailable
         self.pyrowave = pyrowave
+        self.rights = rights
     }
 
     /// Version de la Station : celle de `station`, sinon celle d'Admin.
     public var stationVersion: String? {
         station.map(\.version).flatMap { $0.isEmpty ? nil : $0 } ?? adminVersion
     }
+}
+
+/// Ce que cet appareil peut faire sur l'ordinateur, d'après sa Station : montrer
+/// les rubriques d'après ceci, jamais d'après un rôle.
+public struct ComputerRights: Codable, Sendable, Equatable {
+    /// `open` ; `lent`, à lire seulement ; `not_trusted`, `invited`, `station_too_old`.
+    public var settings = "station_too_old"
+    /// Pourquoi les rubriques sont verrouillées ; vide si elles sont ouvertes.
+    public var text = ""
+    public var restart = false
+    public var update = false
+    public var lend = false
+    /// À lire avant de couper « Démarrer la Station avec l'ordinateur ».
+    public var startupOff = ""
+
+    public init() {}
+
+    enum CodingKeys: String, CodingKey { case settings, text, restart, update, lend, startupOff = "startup_off" }
+
+    /// Les réglages se changent.
+    public var isOpen: Bool { settings == "open" }
+    public var isReadable: Bool { isOpen || settings == "lent" }
+
+    static func read(_ infoJSON: String) -> Self {
+        Core.take(kn_computer_rights(infoJSON)).flatMap { try? JSONDecoder().decode(Self.self, from: Data($0.utf8)) } ?? .init()
+    }
+}
+
+/// Un réglage de l'ordinateur refusé : `text`, à montrer tel quel.
+public struct ComputerRefusal: LocalizedError, Decodable, Sendable, Equatable {
+    /// `confirm` : refaire l'appel avec `confirm` à vrai une fois l'accord
+    /// donné. Les autres : docs/droits.md, « Refus ».
+    public let kind: String
+    public let text: String
+    /// Le droit manque : relire `info`, les rubriques se verrouillent.
+    public let locked: Bool
+    public let device: String?
+    public let seconds: Int?
+
+    public var errorDescription: String? { text }
 }
 
 /// La Station, pour la rubrique « Station » des réglages d'un ordinateur
@@ -134,12 +177,17 @@ public enum StationOffer {
         /// Dernière vérification demandée : la version de l'app d'alors, et quand.
         public var checkedAppVersion: String?
         public var checkedAt: UInt64 = 0
+        /// Dernière lecture « Hors de chez vous » (`ConsoleClient.stationAway`) : de même.
+        public var awayAppVersion: String?
+        public var awayAt: UInt64 = 0
+        public var awayNotBefore: UInt64 = 0
 
         public init() {}
 
         enum CodingKeys: String, CodingKey {
             case snoozedVersion = "snoozed_version", snoozedAt = "snoozed_at"
             case checkedAppVersion = "checked_app_version", checkedAt = "checked_at"
+            case awayAppVersion = "away_app_version", awayAt = "away_at", awayNotBefore = "away_not_before"
         }
 
         public init(from decoder: Decoder) throws {
@@ -148,6 +196,9 @@ public enum StationOffer {
             snoozedAt = (try? c.decodeIfPresent(UInt64.self, forKey: .snoozedAt)) ?? 0
             checkedAppVersion = try? c.decodeIfPresent(String.self, forKey: .checkedAppVersion)
             checkedAt = (try? c.decodeIfPresent(UInt64.self, forKey: .checkedAt)) ?? 0
+            awayAppVersion = try? c.decodeIfPresent(String.self, forKey: .awayAppVersion)
+            awayAt = (try? c.decodeIfPresent(UInt64.self, forKey: .awayAt)) ?? 0
+            awayNotBefore = (try? c.decodeIfPresent(UInt64.self, forKey: .awayNotBefore)) ?? 0
         }
 
         /// « Plus tard » sur le bandeau (ou dans l'avis) pour cette version.
@@ -186,6 +237,8 @@ public enum StationOffer {
     /// Ce que le cœur rend pour un ordinateur.
     public struct Result: Equatable, Sendable {
         public var banner: Banner = .none
+        /// Ce que dit le bandeau, dans la langue de l'app.
+        public var text = ""
         /// « · Mise à jour » après l'état, dans la rangée des autres ordinateurs.
         public var chip = false
         /// L'ordinateur entre dans l'avis après une mise à jour de l'app, pour cette version.
@@ -205,10 +258,11 @@ public enum StationOffer {
     /// Le calcul du cœur pour un ordinateur : `station` d'Admin (nil : Station
     /// trop ancienne, ou pas encore lue), `mayUpdate` (appairé, ou droit
     /// `admin` d'un compte), `online`, `away` (seulement par le relais),
-    /// `inSession` (une session de l'app est ouverte).
-    public static func evaluate(station: StationInfo?, mayUpdate: Bool, online: Bool, away: Bool, inSession: Bool,
+    /// `inSession` (une session de l'app est ouverte) ; `awayUpdate`,
+    /// `canUpdate` de `ConsoleClient.stationAway`, gardé avec l'annonce.
+    public static func evaluate(station: StationInfo?, mayUpdate: Bool, online: Bool, away: Bool, awayUpdate: Bool = false, inSession: Bool,
                                 memory: Memory, now: UInt64 = StationOffer.now, appVersion: String = StationOffer.appVersion) -> Result {
-        var input: [String: Any] = ["may_update": mayUpdate, "online": online, "away": away, "in_session": inSession,
+        var input: [String: Any] = ["may_update": mayUpdate, "online": online, "away": away, "away_update": awayUpdate, "in_session": inSession,
                                     "now": now, "app_version": appVersion]
         if let station { input["station"] = station.coreJSON }
         if let data = try? JSONEncoder().encode(memory), let m = try? JSONSerialization.jsonObject(with: data) { input["memory"] = m }
@@ -225,6 +279,7 @@ public enum StationOffer {
         case let ("away", v?): r.banner = .away(v)
         default: r.banner = .none
         }
+        r.text = json["text"] as? String ?? ""
         r.chip = json["chip"] as? Bool ?? false
         r.noticeVersion = (json["notice_version"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         r.shouldCheck = json["should_check"] as? Bool ?? false
@@ -255,6 +310,21 @@ public struct WakeTarget: Codable, Sendable, Hashable {
     public var armed: Bool?
     /// Nom de la carte, vide s'il est inconnu.
     public var name: String
+    /// Le billet pour qu'un autre ordinateur le réveille (docs/reveil.md),
+    /// gardé et rendu tel quel : un secret, lu par le cœur seul.
+    public var pass: Pass?
+
+    public struct Pass: Codable, Sendable, Hashable, CustomStringConvertible {
+        var id: String
+        var ticket: String
+        var by: String?
+        var changes: UInt64?
+        /// Un choix fait pendant que l'ordinateur dort, enregistré à son retour.
+        var pending: Choice?
+        struct Choice: Codable, Sendable, Hashable { var by: String?; var changes: UInt64? }
+        // Jamais dans un journal.
+        public var description: String { "Pass(\(id.prefix(8)))" }
+    }
 
     public init(mac: String, ipv4: String? = nil, broadcast: String? = nil, kind: String = "", armed: Bool? = nil, name: String = "") {
         self.mac = mac
@@ -265,8 +335,15 @@ public struct WakeTarget: Codable, Sendable, Hashable {
         self.name = name
     }
 
+    /// La même carte, sans le billet : pour ce qui quitte l'appareil.
+    public var withoutPass: WakeTarget {
+        var t = self
+        t.pass = nil
+        return t
+    }
+
     // Lecture tolérante : un champ absent garde sa valeur par défaut.
-    private enum Keys: String, CodingKey { case mac, ipv4, broadcast, kind, armed, name }
+    private enum Keys: String, CodingKey { case mac, ipv4, broadcast, kind, armed, name, pass }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -276,25 +353,71 @@ public struct WakeTarget: Codable, Sendable, Hashable {
         kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? ""
         armed = try? c.decodeIfPresent(Bool.self, forKey: .armed)
         name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        pass = try? c.decodeIfPresent(Pass.self, forKey: .pass)
     }
 }
 
-/// Réveil par le réseau : le cœur envoie le paquet magique vers la diffusion
-/// du sous-réseau de chaque carte, 255.255.255.255 et sa dernière adresse,
-/// en direct. Sur iPhone, iPad et Apple TV, la diffusion peut être refusée
-/// (autorisation multicast d'Apple) : l'envoi direct part quand même.
+/// Réveil par le réseau (docs/reveil.md) : un autre ordinateur allumé du même
+/// réseau envoie le paquet ; sinon cet appareil, en diffusion et en direct.
+/// Sur iPhone, iPad et Apple TV, la diffusion peut être refusée (autorisation
+/// multicast d'Apple) : l'envoi direct part quand même.
 public enum Wake {
-    public enum Result: Sendable { case sent, noTarget, failed }
+    /// Une demande partie n'est pas un ordinateur réveillé : l'app attend de le
+    /// revoir en ligne.
+    public struct Outcome: Sendable {
+        public let sent: Bool
+        /// Qui a envoyé la demande (ou pourquoi rien n'est parti), pendant l'attente.
+        public let text: String
+        /// Ce qu'il faut vérifier si l'ordinateur ne revient pas.
+        public let silent: String
+    }
 
-    public static func send(_ targets: [WakeTarget]) async -> Result {
-        let json = (try? JSONEncoder().encode(targets)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    private static func json(_ targets: [WakeTarget]) -> String {
+        (try? JSONEncoder().encode(targets)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    }
+
+    /// Au lancement, pour chaque ordinateur : un « Réveillé par » choisi
+    /// pendant qu'il dormait attend peut-être son retour.
+    public static func remember(_ targets: [WakeTarget]) { kn_wake_remember(json(targets)) }
+
+    /// « Réveillé par » changé pendant que l'ordinateur dort (nil : Auto) : les
+    /// cartes à garder à la place des anciennes ; nil sans billet.
+    public static func choose(_ targets: [WakeTarget], by: String?) -> [WakeTarget]? {
+        Core.take(kn_wake_choose(json(targets), by)).flatMap { try? JSONDecoder().decode([WakeTarget].self, from: Data($0.utf8)) }
+    }
+
+    /// « Réveillé par » à montrer quand l'ordinateur dort ; `text`, quand le
+    /// choix attend : « enregistré à son réveil ».
+    public struct Choice: Decodable, Sendable { public let by: String?, pending: Bool, text: String? }
+
+    public static func choice(_ targets: [WakeTarget], name: String) -> Choice? {
+        Core.take(kn_wake_choice(json(targets), name)).flatMap { try? JSONDecoder().decode(Choice.self, from: Data($0.utf8)) }
+    }
+
+    /// « Essayer le réveil » : `by`, allumé, envoie la demande, et lui seul.
+    public static func from(_ by: ConsoleClient, _ targets: [WakeTarget], name: String) async -> Outcome {
+        let json = json(targets)
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                switch kn_wake(json) {
-                case KN_OK: continuation.resume(returning: .sent)
-                case KN_WAKE_NO_TARGET: continuation.resume(returning: .noTarget)
-                default: continuation.resume(returning: .failed)
-                }
+                let text = withExtendedLifetime(by) { by.withRaw { Core.take(kn_wake_from(json, name, $0)) } }
+                let reply = text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
+                continuation.resume(returning: Outcome(sent: reply?["sent"] as? Bool ?? false, text: reply?["text"] as? String ?? "", silent: reply?["silent"] as? String ?? ""))
+            }
+        }
+    }
+
+    /// `away` : les autres ordinateurs « Hors de chez vous », par le relais.
+    public static func run(_ targets: [WakeTarget], name: String, away: [ConsoleClient] = []) async -> Outcome {
+        let json = json(targets)
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                var out: UnsafeMutablePointer<CChar>?
+                // Tenues jusqu'au retour de l'appel.
+                let raw: [OpaquePointer?] = away.map { $0.withRaw { $0 } }
+                let sent = withExtendedLifetime(away) { kn_wake(json, name, raw, UInt(raw.count), &out) == KN_OK }
+                defer { kn_string_free(out) }
+                let reply = out.flatMap { try? JSONSerialization.jsonObject(with: Data(String(cString: $0).utf8)) } as? [String: Any]
+                continuation.resume(returning: Outcome(sent: sent, text: reply?["text"] as? String ?? "", silent: reply?["silent"] as? String ?? ""))
             }
         }
     }
@@ -453,7 +576,7 @@ public final class ConsoleClient: @unchecked Sendable {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
     }
 
-    private static func hostInfo(_ json: [String: Any], share: ShareAvailability, gamepads: Bool) -> HostInfo {
+    private static func hostInfo(_ json: [String: Any], share: ShareAvailability, gamepads: Bool, rights: ComputerRights) -> HostInfo {
         let vd = json["virtual_display"] as? [String: Any]
         let audio = json["audio"] as? [String: Any]
         return HostInfo(
@@ -473,7 +596,8 @@ public final class ConsoleClient: @unchecked Sendable {
             lend: LendInfo(json: json["lend"]),
             hdr: HDROffer(json: json["hdr"]),
             gamepadsAvailable: gamepads,
-            pyrowave: PyroWaveOffer.parse(json["pyrowave"])
+            pyrowave: PyroWaveOffer.parse(json["pyrowave"]),
+            rights: rights
         )
     }
 
@@ -501,7 +625,8 @@ public final class ConsoleClient: @unchecked Sendable {
             var error: UnsafeMutablePointer<CChar>?
             try Self.check(kn_console_info(console, &out, &error), error)
             let text = Core.take(out)
-            return Self.hostInfo(Self.json(text), share: Share.availability(infoJSON: text ?? "{}"), gamepads: kn_gamepads_available(text ?? "{}"))
+            return Self.hostInfo(Self.json(text), share: Share.availability(infoJSON: text ?? "{}"), gamepads: kn_gamepads_available(text ?? "{}"),
+                                 rights: ComputerRights.read(text ?? "{}"))
         }
     }
 
@@ -565,6 +690,64 @@ public final class ConsoleClient: @unchecked Sendable {
             let station = Self.json(Core.take(out))
             return station.isEmpty ? nil : Self.stationInfo(station)
         }
+    }
+
+    /// Les mises à jour de la Station « Hors de chez vous », par une console du
+    /// relais : une lecture par jour au plus, jamais en session. `station` nil :
+    /// rien de neuf, garder l'ancienne annonce. `canUpdate` : cet appareil peut
+    /// l'installer d'ici. `memory` : à garder pour cet ordinateur.
+    public func stationAway(memory: StationOffer.Memory, appVersion: String) async -> (station: StationInfo?, canUpdate: Bool, memory: StationOffer.Memory) {
+        let input = (try? JSONEncoder().encode(memory)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        let reply = try? await call { console in Self.json(Core.take(kn_console_station_away(console, input, appVersion))) }
+        let kept = (reply?["memory"]).flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { try? JSONDecoder().decode(StationOffer.Memory.self, from: $0) }
+        return ((reply?["station"] as? [String: Any]).map(Self.stationInfo), reply?["can_update"] as? Bool ?? false, kept ?? memory)
+    }
+
+    // MARK: - L'ordinateur (docs/droits.md)
+
+    /// Un appel de `/api/computer/` pour un appareil de confiance
+    /// (`HostInfo.rights`) : `path` vide et `GET`, tous les réglages d'un coup.
+    /// `body` : seuls les champs donnés changent. Rend la réponse de la route en
+    /// JSON ; un refus : `ComputerRefusal`.
+    public func computer(_ method: String = "GET", _ path: String = "", body: Data? = nil) async throws -> Data {
+        let body = body.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return try await call { console in try Self.computerReply(Core.take(kn_console_computer(console, method, path, body))) }
+    }
+
+    /// L'icône (PNG) d'une app du catalogue : `name`, son champ `icon`.
+    public func appIcon(_ name: String) async -> Data? {
+        try? await call { console in
+            var data: UnsafeMutablePointer<UInt8>?
+            var len: UInt = 0
+            guard kn_console_app_icon(console, name, &data, &len) == KN_OK, let data else { return nil }
+            defer { kn_bytes_free(data, len) }
+            return Data(bytes: data, count: Int(len))
+        }
+    }
+
+    /// Télécharge la vidéo `name` (`recordings`, `files`) vers `to`, qui
+    /// n'apparaît qu'entier. `progress(reçu, total)`, hors du fil principal,
+    /// rend faux pour arrêter ; rend alors faux. Sur un fil à part : les autres
+    /// appels de cette console n'attendent pas.
+    public func downloadRecording(_ name: String, to: URL, progress: @escaping @Sendable (UInt64, UInt64) -> Bool) async throws -> Bool {
+        final class Box { let f: (UInt64, UInt64) -> Bool; init(_ f: @escaping (UInt64, UInt64) -> Bool) { self.f = f } }
+        return try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let box = Unmanaged.passRetained(Box(progress))
+                defer { box.release() }
+                let reply = self.withRaw { console in
+                    Core.take(kn_console_recording_download(console, name, to.path, { Unmanaged<Box>.fromOpaque($0!).takeUnretainedValue().f($1, $2) }, box.toOpaque()))
+                }
+                continuation.resume(with: Result { String(decoding: try Self.computerReply(reply), as: UTF8.self).contains("done") })
+            }
+        }
+    }
+
+    private static func computerReply(_ text: String?) throws -> Data {
+        let data = Data((text ?? "{}").utf8)
+        let reply = json(text)
+        if reply["ok"] as? Bool == true { return try JSONSerialization.data(withJSONObject: reply["value"] ?? NSNull(), options: .fragmentsAllowed) }
+        throw (try? JSONDecoder().decode(ComputerRefusal.self, from: data)) ?? ComputerRefusal(kind: "other", text: "", locked: false, device: nil, seconds: nil)
     }
 
     /// Code d'un appel de la Station : le détail en JSON, ou le refus.

@@ -10,7 +10,8 @@
   "iso": {"dit": "Page à recharger", "etapes": ["situ:g-iso"]},
   "moteur": {"dit": "Ordinateur sans réponse", "etapes": ["situ:g-moteur"]},
   "decode": {"dit": "Image illisible", "etapes": ["situ:g-decode"]},
-  "session": {"dit": "La session s’ouvre, son bloqué", "etapes": ["choisit:[data-a=connecter]"], "repos": 2600},
+  "connexion": {"dit": "Connexion, deuxième étape", "etapes": ["choisit:[data-a=connecter]"], "arrivee": 1900, "repos": 1100},
+  "session": {"dit": "La session s’ouvre, son bloqué", "etapes": ["choisit:[data-a=connecter]"], "repos": 4720},
   "reglages.bas": {"dit": "Réglages du client web, en bas", "depuis": "reglages", "etapes": ["js:for(const e of document.querySelectorAll('.scene.on *'))if(e.clientHeight&&e.scrollHeight-e.clientHeight>8&&/auto|scroll/.test(getComputedStyle(e).overflowY))e.scrollTop=99999"]}
  }
 }

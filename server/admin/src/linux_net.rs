@@ -7,10 +7,10 @@
 //!   de conteneurs, de machines virtuelles ou de VPN (aucune n'a de `device`),
 //!   ni Bluetooth ni modem (`DEVTYPE` de `uevent`). Wi-Fi : un dossier
 //!   `wireless` ou `phy80211`, ou `DEVTYPE=wlan`.
-//! - L'adresse matérielle : `address` si elle est celle de la carte
-//!   (`addr_assign_type` 0) ; sinon (adresse tirée au hasard par
-//!   NetworkManager) l'adresse permanente de `ethtool -P`, la seule qu'un
-//!   paquet de réveil atteint.
+//! - L'adresse matérielle : `address`, celle en service (en veille, la carte
+//!   écoute toujours à cette adresse). Tirée au hasard ou clonée par
+//!   NetworkManager (`addr_assign_type` autre que 0), l'adresse d'usine
+//!   (`ethtool -P`) s'y ajoute pour les apps (`wake::for_apps`).
 //! - Les adresses IPv4 et leur préfixe : `ip -4 -o addr show` ; la carte de
 //!   la route par défaut : `/proc/net/route`.
 //! - `armed` : le réveil par « paquet magique » est allumé sur la carte
@@ -180,8 +180,8 @@ pub fn select(ifaces: &[Iface], extra: &Extra) -> Vec<Card> {
     let mut cards: Vec<Card> = Vec::new();
     for i in usable {
         let Some(kind) = i.kind else { continue };
-        let mac = if i.permanent_address { Some(i.address.clone()) } else { (extra.permanent)(&i.name).or_else(|| Some(i.address.clone())) };
-        let Some(mac) = mac.filter(|m| valid_mac(m)) else { continue };
+        let factory = if i.permanent_address { None } else { (extra.permanent)(&i.name) };
+        let Some(mac) = Some(i.address.clone()).filter(|m| valid_mac(m)).or_else(|| factory.clone()) else { continue };
         if cards.iter().any(|c| c.mac == mac) {
             continue;
         }
@@ -192,6 +192,7 @@ pub fn select(ifaces: &[Iface], extra: &Extra) -> Vec<Card> {
         };
         let model = i.pci.and_then(|(v, d)| (extra.model)(v, d));
         cards.push(Card {
+            factory: factory.filter(|f| *f != mac),
             mac,
             ipv4: ip.map(|(ip, _)| ip.to_string()),
             broadcast: ip.map(|(ip, prefix)| broadcast(ip, prefix).to_string()),
@@ -359,12 +360,13 @@ mod tests {
         let addresses = parse_ip_addr("2: enp3s0 inet 192.168.1.20/24 scope global enp3s0\n3: wlp2s0 inet 192.168.1.21/24 scope global wlp2s0\n4: docker0 inet 172.17.0.1/16 scope global docker0\n");
         let model = |_: u16, _: u16| Some("Ethernet Controller I225-V".to_string());
         let wake_on = |name: &str| (name == "enp3s0").then_some(true);
-        // Le Wi-Fi a une adresse tirée au hasard : l'adresse permanente.
+        // Le Wi-Fi a une adresse tirée au hasard : c'est elle que voit le réseau.
         let permanent = |name: &str| (name == "wlp2s0").then(|| "A4:FC:14:00:11:22".to_string());
         let wifi = |_: &str| Some(866);
         let extra = Extra { addresses: &addresses, default_if: Some("enp3s0"), model: &model, wake_on: &wake_on, permanent: &permanent, wifi_mbps: &wifi };
         let cards = select(&ifaces, &extra);
-        assert_eq!(cards.iter().map(|c| c.mac.as_str()).collect::<Vec<_>>(), ["3C:7C:3F:12:AB:CD", "10:20:30:40:50:60", "A4:FC:14:00:11:22"]);
+        assert_eq!(cards.iter().map(|c| c.mac.as_str()).collect::<Vec<_>>(), ["3C:7C:3F:12:AB:CD", "10:20:30:40:50:60", "AA:BB:CC:00:11:22"]);
+        assert_eq!(cards.iter().map(|c| c.factory.as_deref()).collect::<Vec<_>>(), [None, None, Some("A4:FC:14:00:11:22")]);
         assert_eq!(cards[0].name, "Ethernet Controller I225-V (enp3s0)");
         assert_eq!((cards[0].ipv4.as_deref(), cards[0].broadcast.as_deref(), cards[0].armed, cards[0].link_mbps), (Some("192.168.1.20"), Some("192.168.1.255"), Some(true), Some(1000)));
         // Le noyau interdit le réveil à cette carte, sans adresse : en dernier des Ethernet.

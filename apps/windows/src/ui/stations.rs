@@ -43,6 +43,8 @@ fn context(c: &Computer, l: &Live, in_session: bool, now: u64) -> Context {
         may_update: may_update(c),
         online: l.online == Some(true),
         away: l.away,
+        // `station_offer::look_away` pas encore branché dans cette app.
+        away_update: false,
         in_session,
         now,
     }

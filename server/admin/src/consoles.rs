@@ -291,6 +291,11 @@ fn holder(s: &AppState, headers: &HeaderMap) -> ApiResult<String> {
         return found.map(|g| format!("kn-{}", g.entry)).map_err(|d| ApiError::msg(d.status(), d.msg()));
     }
     let user = crate::api::stream_user(s, headers)?;
+    // Registre des droits abîmé ou illisible : on ne sait plus qui est venu par
+    // une invitation. Personne, jusqu'à la réponse d'Admin.
+    if s.rights.notice().is_some() {
+        return Err(ApiError::msg(StatusCode::SERVICE_UNAVAILABLE, Msg::new("wake.rightsUnsure")));
+    }
     if s.rights.role(s, &user) == Role::Invited {
         return Err(ApiError::msg(StatusCode::FORBIDDEN, Msg::new("rights.invitedConsoles")));
     }

@@ -1632,6 +1632,9 @@ pub struct App {
     /// Réveil envoyé à cet ordinateur : « Réveil de l'ordinateur… » jusqu'à
     /// ce qu'il soit en ligne (`WAKE_WAIT` au plus).
     pub waking: Option<(String, Instant)>,
+    /// La demande de réveil de cet ordinateur : le texte de l'attente, et celui
+    /// d'un ordinateur qui ne revient pas (textes du cœur, docs/reveil.md).
+    pub wake_note: Option<(String, String, String)>,
     /// Regarder : l'ordinateur dont l'entrée est demandée (`Action::Watch`), jusqu'à la réponse.
     pub watch_pending: Option<String>,
     pub pad_selected: usize,
@@ -1724,6 +1727,7 @@ impl App {
             station_origin: Default::default(),
             station_notice: None,
             waking: None,
+            wake_note: None,
             watch_pending: None,
             pad_selected: 0,
             session: None,
@@ -2374,6 +2378,7 @@ impl App {
                     }
                     if self.store.host(&id).is_some_and(Host::can_wake) {
                         self.waking = Some((id.clone(), Instant::now()));
+                        self.wake_note = None;
                         return vec![Action::Wake(id)];
                     }
                     self.live.entry(id.clone()).or_default().online = Online::Unknown;
@@ -4048,6 +4053,18 @@ impl App {
     /// L'ordinateur dont la Station redémarre ou se met à jour : sondé plus souvent.
     pub fn station_waiting(&self) -> Option<&str> {
         self.station.as_ref().filter(|s| matches!(s.phase, StationPhase::Waiting { .. })).map(|s| s.host.as_str())
+    }
+
+    /// Les autres ordinateurs « Hors de chez vous » : le réveil d'un ordinateur se leur demande par le relais.
+    pub fn away_hosts(&self, but: &str) -> Vec<Host> {
+        self.store.hosts.iter().filter(|h| h.id != but && self.live.get(&h.id).is_some_and(|l| l.online == Online::Away)).cloned().collect()
+    }
+
+    /// Hors ligne, après « Réveiller l'ordinateur » : à la place de la phrase du profil.
+    pub fn wake_note(&self, id: &str) -> Option<&str> {
+        let (_, text, silent) = self.wake_note.as_ref().filter(|(h, ..)| h == id)?;
+        let offline = self.live.get(id).is_some_and(|l| l.online == Online::Offline);
+        offline.then_some(if self.waking() == Some(id) { text } else { silent })
     }
 
     /// L'ordinateur qu'on réveille, tant qu'on l'attend (`WAKE_WAIT` au plus).

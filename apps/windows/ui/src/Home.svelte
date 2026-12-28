@@ -515,7 +515,7 @@
       {#if full && !inSession && selected.online !== false}
         <p class="sentence limit" id="four-at-most">{t('common.four_at_most')}</p>
       {/if}
-      {#if !watching?.only}<p class="sentence">{sentence}</p>{/if}
+      {#if !watching?.only}<p class="sentence" aria-live="polite">{selected.wake_note ?? sentence}</p>{/if}
       {#if pairedHint === selected.id && accounts.length === 0 && !stationBannerFor(selected, sessions)}
         <!-- Après l'appairage de cet ordinateur, sans compte : une fois. -->
         <PairedBanner {signingIn} {signInLabel} onsignin={() => onsignin?.()} onlater={() => onpairedlater?.()} />
