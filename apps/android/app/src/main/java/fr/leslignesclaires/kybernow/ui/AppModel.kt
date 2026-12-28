@@ -70,6 +70,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /** Ce qu'on demande à la Station depuis cet appareil (rubrique « Station »). */
 enum class StationAction { RESTART, UPDATE }
