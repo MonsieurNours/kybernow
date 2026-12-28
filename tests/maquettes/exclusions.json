@@ -65,6 +65,21 @@
   {"apps": ["relais"], "ecrans": "relay.sso.essai", "sel": ".r-ch", "raison": "pendant l'essai la personne est chez le fournisseur : cet état ne se voit pas, et son trait qui avance n'est pas animé"},
   {"apps": ["relais"], "ecrans": "relay.accueil.grand*", "sel": ".r-etat p", "raison": "en anglais, les maquettes gardent « 1 session » pour 40 ordinateurs dont trois sont en session ; la page compte juste"},
   {"apps": ["relais"], "ecrans": "relay.compte.recherche", "rect": [530, 200, 690, 170], "raison": "« Aucun ordinateur à ce nom » se coupe dans la colonne de l'image, un défaut des maquettes ; la page l'écrit sur une ligne"},
-  {"apps": ["relais"], "ecrans": "relay.compte.recherche", "rect": [972, 108, 256, 62], "raison": "le champ est au repos : la croix et le contour du clavier sont ceux du navigateur"}
+  {"apps": ["relais"], "ecrans": "relay.compte.recherche", "rect": [972, 108, 256, 62], "raison": "le champ est au repos : la croix et le contour du clavier sont ceux du navigateur"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.*", "sel": ".w-ml .sym", "raison": "une messagerie ne montre pas le SVG : le symbole est une image (PNG au triple de sa taille), au même endroit et à la même taille"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.mdp", "rect": [350, 350, 580, 400], "raison": "défaut des maquettes : le bouton y garde le style du code à six chiffres de l'écran précédent ; l'e-mail montre un bouton ordinaire, et la suite remonte"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.pris", "rect": [350, 376, 580, 374], "raison": "défaut des maquettes : le bouton y garde le style du code et le lien celui du bouton de l'écran précédent ; l'e-mail montre un bouton et un lien ordinaires, et la suite remonte"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.verif,relais2.mail.verif.texte", "sel": "header b", "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.ordi", "rect": [826, 312, 70, 58], "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la ligne se coupe un mot plus loin"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.ordi.texte", "rect": [320, 430, 640, 44], "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la ligne se coupe un mot plus loin"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.admin", "sel": ".w-mn", "raison": "le réglage est dans « Sécurité » en 0.90 et dans « Hors de chez vous » avant : l'e-mail dit « dans Admin, sur l'ordinateur »"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.admin.texte", "rect": [320, 430, 640, 30], "raison": "le même texte, dans la version texte"},
+  {"apps": ["relais"], "ecrans": "relais2.espace.ordiAdd.bas", "rect": [976, 668, 264, 56], "raison": "« La personne verra votre nom et votre adresse e-mail » : décidé après les maquettes, à côté du bouton pour ne rien décaler"},
+  {"apps": ["relais"], "ecrans": "relais2.tel.espace.ordiAdd.bas", "rect": [190, 668, 184, 64], "raison": "« La personne verra votre nom et votre adresse e-mail » : décidé après les maquettes, à côté du bouton pour ne rien décaler"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.secu", "sel": ".w-mn", "raison": "« Mot de passe oublié » est un lien : sans lui, l'alerte ne laisse aucun moyen d'agir à qui n'a plus le bon mot de passe"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "sel": "pre", "raison": "l'adresse de « Mot de passe oublié » est écrite sous la phrase ; la suite descend d'une ligne"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.sup", "rect": [350, 396, 580, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.sup.texte", "rect": [320, 270, 640, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "rect": [320, 536, 640, 40], "raison": "la même ligne de plus, sous le texte de la maquette"}
  ]
 }

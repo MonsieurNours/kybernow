@@ -397,6 +397,23 @@ pub fn clean_text(text: &str, max: usize) -> String {
     spaced.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(max).collect::<String>().trim_end().to_string()
 }
 
+/// Ce nom porte une adresse web : refusé pour un compte, une famille, une équipe, un ordinateur, car
+/// il s'écrit dans les e-mails du relais.
+pub fn has_address(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name.contains("://") || name.contains("www.")
+}
+
+/// Un nom donné sans personne pour le corriger (installation silencieuse, fournisseur d'identité) :
+/// le même, sans ce qui en ferait une adresse.
+pub fn without_address(name: &str) -> String {
+    let mut name = name.replace("://", " ");
+    while let Some(i) = name.to_ascii_lowercase().find("www.") {
+        name.replace_range(i..i + 4, "www ");
+    }
+    clean_text(&name, 80)
+}
+
 impl Accounts {
     /// Le nom de ce relais dans les jetons (`relay`) et le rattachement :
     /// l'hôte de `public_url`, avec son port hors du 443 (`share.kybernow.app`).
@@ -445,8 +462,10 @@ impl Accounts {
                 continue;
             }
             let lang = if owner.lang == "en" { Lang::En } else { Lang::Fr };
-            let date = super::pages::date(lang, now);
-            mailer.send(super::mail::compose(&self.public_url, &owner.email, lang, super::mail::Message::AdminOpened { by: name, computer: &row.name, date: &date, manager: row.account.is_none() }));
+            let when = super::mail::moment(lang, now);
+            let link = format!("{}/compte/ordinateur?id={}&lang={}", self.public_url, row.id, lang.code());
+            let message = super::mail::Message::AdminOpened { by: name, computer: &row.name, when: &when, manager: row.account.is_none(), link: &link };
+            mailer.send(super::mail::compose(&self.public_url, &owner.email, &owner.name, lang, message));
         }
     }
 

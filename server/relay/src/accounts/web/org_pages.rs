@@ -13,9 +13,10 @@ use serde_json::json;
 use super::super::mail::Message;
 use super::super::orgs::{ENROLL_MAX_DAYS, ENROLL_MAX_STATIONS, Kind, Org, Role, clean_org_name, new_enroll_token};
 use super::super::pages::Notice;
-use super::super::pages::console::{self, DeployView, OrgComputer, OrgView, Tab, role_name};
+use super::super::pages::console::{self, DeployView, OrgComputer, OrgView, Tab};
 use super::super::people::{Resend, Subject, rights_text};
 use super::super::station_groups::GroupTarget;
+use super::super::stations::has_address;
 use super::super::store::Account;
 use super::console::{form_rights, parse_until_tz, shell, signed_in, tz_of};
 use super::device_pages::sign_in_first;
@@ -216,6 +217,10 @@ pub(super) fn create(cx: Cx<'_>, post: bool) -> Reply {
         let page = console::create_org(&cx.view(), "", Some(kind), true, &nav, Some(Notice::OrgNameMissing));
         return cx.page(200, page);
     }
+    if has_address(&name) {
+        let page = console::create_org(&cx.view(), &name, Some(kind), true, &nav, Some(Notice::NameAddress));
+        return cx.page(200, page);
+    }
     // Pas d'équipes à la chaîne (REL-13).
     let owned = acc.db().orgs_of(account.id).map(|l| l.iter().filter(|(_, r)| *r == Role::Owner).count()).unwrap_or(0);
     if owned >= super::super::MAX_OWNED_ORGS {
@@ -243,6 +248,9 @@ pub(super) fn rename(cx: Cx<'_>) -> Reply {
     if role != Role::Owner || name.is_empty() {
         let notice = if name.is_empty() { Notice::OrgNameMissing } else { Notice::NotAllowed };
         return show(cx, &account, &org, role, Tab::Members, Some(notice));
+    }
+    if has_address(&name) {
+        return show(cx, &account, &org, role, Tab::Members, Some(Notice::NameAddress));
     }
     if cx.acc.db().rename_org(org.id, &name).is_err() {
         return cx.failed();
@@ -298,8 +306,8 @@ fn send_invite(cx: &Cx<'_>, account: &Account, org: &Org, email: &str, target: O
         None => cx.url(&format!("/compte/inscription?lang={}", lang.code())),
     };
     let by = account.display_name();
-    let role_word = role_name(lang, wanted);
-    cx.mail(email, lang, Message::OrgInvite { by: &by, org: &org.name, role: &role_word, has_account: target.is_some(), link: &link });
+    let name = target.map(|a| a.name.as_str()).unwrap_or_default();
+    cx.mail(email, name, lang, Message::OrgInvite { by: &by, from: &account.email, org: &org.name, kind: org.kind, role: wanted, has_account: target.is_some(), link: &link });
 }
 
 /// `POST /compte/organisation/renvoyer` : « Renvoyer l'invitation » (`invitation`), même expirée ; une fois par heure.

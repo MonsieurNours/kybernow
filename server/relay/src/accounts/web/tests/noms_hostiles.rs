@@ -27,9 +27,10 @@ fn noms_hostiles_echappes_partout() {
     let (code, _, _) = w.acc.attach_request(&st, HOSTILE);
     let page = ana.get(&format!("/compte/rattacher?code={code}&lang=fr"));
     assert_clean(html(&page), "rattacher");
-    ana.post("/compte/rattacher?lang=fr", &[("code", &code), ("action", "rattacher")]);
-    // Une équipe au nom hostile.
-    ana.post("/compte/organisations/creer?lang=fr", &[("nom", HOSTILE)]);
+    // Un nom pareil est refusé aujourd'hui ; ceux d'avant restent, et s'affichent sans danger.
+    let id = w.account_id("ana@exemple.org");
+    w.acc.db().attach_station(&st, HOSTILE, id, id, w.now()).unwrap();
+    w.acc.db().create_org(HOSTILE, crate::accounts::orgs::Kind::Team, id, w.now()).unwrap();
     let org = w.acc.db().orgs_of(1).unwrap()[0].0.public_id.clone();
     let pages = [
         "/compte?lang=fr".to_string(),
