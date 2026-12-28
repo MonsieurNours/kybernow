@@ -76,6 +76,21 @@ macro_rules! html {
     ($f:literal, $($a:expr),+ $(,)?) => { $crate::cristal::dom::Html(::std::format!(::std::concat!("", $f), $($crate::cristal::dom::Put(&$a)),+)) };
 }
 
+/// Un nom de classe ou de balise, réduit à un numéro : les règles se comparent sans relire de texte.
+pub type Name = u32;
+
+thread_local! {
+    static NAMES: std::cell::RefCell<std::collections::HashMap<Box<str>, Name>> = std::cell::RefCell::default();
+}
+
+pub fn name(s: &str) -> Name {
+    NAMES.with_borrow_mut(|m| m.get(s).copied().unwrap_or_else(|| {
+        let n = m.len() as Name + 1;
+        m.insert(s.into(), n);
+        n
+    }))
+}
+
 pub type Id = usize;
 pub const NONE: Id = usize::MAX;
 
@@ -84,7 +99,8 @@ pub const NONE: Id = usize::MAX;
 pub struct Node {
     pub tag: String,
     pub text: String,
-    pub classes: Vec<String>,
+    pub kind: Name,
+    pub classes: Vec<Name>,
     pub attrs: Vec<(String, String)>,
     pub parent: Id,
     pub kids: Vec<Id>,
@@ -95,7 +111,7 @@ impl Node {
         self.attrs.iter().find(|(k, _)| k == n).map(|(_, v)| v.as_str())
     }
     pub fn has_class(&self, c: &str) -> bool {
-        self.classes.iter().any(|x| x == c)
+        self.classes.contains(&name(c))
     }
     pub fn is_text(&self) -> bool {
         self.tag.is_empty()
@@ -184,7 +200,8 @@ impl Dom {
                             }
                         }
                         if k == "class" {
-                            d.nodes[n].classes = v.split_ascii_whitespace().map(String::from).collect();
+                            d.nodes[n].classes = v.split_ascii_whitespace().map(name).collect();
+                            d.nodes[n].attrs.push(("class".into(), v));
                         } else {
                             d.nodes[n].attrs.push((k.to_string(), v));
                         }
@@ -200,7 +217,7 @@ impl Dom {
 
     fn push(&mut self, parent: Id, tag: String) -> Id {
         let n = self.nodes.len();
-        self.nodes.push(Node { tag, text: String::new(), classes: Vec::new(), attrs: Vec::new(), parent, kids: Vec::new() });
+        self.nodes.push(Node { kind: name(&tag), tag, text: String::new(), classes: Vec::new(), attrs: Vec::new(), parent, kids: Vec::new() });
         if parent != NONE {
             self.nodes[parent].kids.push(n);
         }
@@ -260,7 +277,7 @@ mod tests {
     #[test]
     fn balises_seules_et_espaces() {
         let d = Dom::parse("<p class=\"a  b\">x<br>y</p>\n<input data-valeur=\"z\"><svg><path d=\"M0 0\"></path></svg>");
-        assert_eq!(d.nodes[1].classes, ["a", "b"]);
+        assert_eq!(d.nodes[1].classes, [name("a"), name("b")]);
         assert_eq!(d.elements(0).count(), 3);
     }
 }

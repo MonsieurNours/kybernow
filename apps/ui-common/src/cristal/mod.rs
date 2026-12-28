@@ -52,7 +52,7 @@ impl View {
     }
 
     pub fn draw_with(&mut self, dom: Dom, live: &Live, tweak: &dyn peint::Tweak) -> Vec<Frame> {
-        let page = mise::lay(&self.styler, &dom, live, self.screen, &|n| peint::size_of(n).map(|(w, h)| (w as f32, h as f32)));
+        let page = mise::lay(&self.styler, &dom, live, self.screen, &|n| peint::size_of(n).map(|(w, h)| (w as f32, h as f32)), if self.drawn { self.page.as_ref() } else { None });
         let scene = peint::scene(&dom, &page, self.screen, tweak);
         let all = self.surface.frame();
         let cuts = if self.drawn { scene.damage(&self.scene, all) } else { vec![all] };

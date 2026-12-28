@@ -290,12 +290,13 @@ impl Flow {
         })
     }
 
-    /// Pas de mot seul sur la dernière ligne : si elle fait moins du tiers de la largeur, les quatre dernières lignes se
-    /// partagent le texte autrement.
+    /// Pas de mot seul sur la dernière ligne : les quatre dernières se partagent alors le texte autrement. Deux mots courts
+    /// restent où ils sont, comme dans Chrome.
     fn pretty(&self, ends: Vec<usize>, max: f32) -> Vec<usize> {
         let n = ends.len();
         let start = |i: usize| if i == 0 { 0 } else { ends[i - 1] };
-        if self.width_of(start(n - 1), ends[n - 1]) >= max / 3.0 {
+        let alone = !self.units.borrow()[start(n - 1)..ends[n - 1]].iter().any(|u| u.space);
+        if !alone || self.width_of(start(n - 1), ends[n - 1]) >= max / 3.0 {
             return ends;
         }
         let first = n.saturating_sub(4);

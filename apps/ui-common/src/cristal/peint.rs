@@ -194,11 +194,14 @@ struct Walk<'a> {
     tweak: &'a dyn Tweak,
     scene: Scene,
     clip: [f32; 4],
+    /// La zone qui défile : son bord haut, son défilement.
+    scroller: (f32, f32),
+    clipping: bool,
 }
 
 /// L'écran entier en gestes.
 pub fn scene(d: &Dom, p: &Page, screen: Screen, tweak: &dyn Tweak) -> Scene {
-    let mut w = Walk { d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h] };
+    let mut w = Walk { d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false };
     let mut ops = Vec::new();
     w.boxed(0, Transform::identity(), &mut ops);
     w.scene.ops = ops;
@@ -419,6 +422,13 @@ impl Walk<'_> {
         let b = &self.p.tree.boxes[i];
         let s = self.style(i);
         let (x, y, w, h) = (b.x, b.y, b.w(), b.h());
+        let mut t = t;
+        if s.sticky && self.scroller.1 > 0.0 {
+            // Collé au haut de la zone tant que son parent est là.
+            let p = &self.p.tree.boxes[b.holder];
+            let room = (p.y + p.h() - p.layout.padding.bottom - y - h).max(0.0);
+            t = t.pre_translate(0.0, (self.scroller.0 + self.scroller.1 + s.stick_top - y).clamp(0.0, room));
+        }
         let t = self.matrix(&s, x, y, w, h, t);
         let clips = s.lay.overflow.x != Overflow::Visible || s.lay.overflow.y != Overflow::Visible;
         let grouped = s.opacity < 1.0 || !s.filter.is_empty() || s.clip.is_some() || s.mask.is_some() || s.blend != Blend::Normal || s.isolate && self.blends(i);
@@ -445,7 +455,9 @@ impl Walk<'_> {
             if b.node != NONE && (s.lay.overflow.x == Overflow::Scroll || s.lay.overflow.y == Overflow::Scroll) {
                 self.scene.scrolls.push((b.node, seen, b.overflow()));
             }
+            let outer = std::mem::replace(&mut self.scroller, (cy, sy));
             self.content(i, &s, t.pre_translate(-sx, -sy), &mut held);
+            self.scroller = outer;
             // Rien ne dépasse des coins : le découpage ne servirait à rien.
             let edge = Frame { x0: cx as i32, y0: cy as i32, x1: (cx + cw) as i32, y1: (cy + ch) as i32 };
             let straight = t.sx == 1.0 && t.sy == 1.0 && t.kx == 0.0 && t.ky == 0.0 && t.tx.fract() == 0.0 && t.ty.fract() == 0.0;
@@ -568,6 +580,12 @@ impl Walk<'_> {
         if let Kind::Picture(..) = b.kind {
             self.picture(i, s, t, out);
         }
+        if let Kind::Check(on) = b.kind {
+            self.check(on, s, &Round { x, y, w, h, r: [(0.0, 0.0); 4] }, t, out);
+        }
+        if let Kind::Slider(track, thumb) = &b.kind {
+            self.slider(i, track, thumb, t, out);
+        }
         for sh in s.shadow.iter().rev().filter(|v| v.inset) {
             let hole = Round { x: x + bd.left, y: y + bd.top, w: w - bd.left - bd.right, h: h - bd.top - bd.bottom, r: shape.r };
             shadow(out, &hole, sh, t, true);
@@ -575,6 +593,54 @@ impl Walk<'_> {
         if edged {
             self.border(s, &shape, [bd.top, bd.right, bd.bottom, bd.left], t, out);
         }
+    }
+
+    /// Une case à cocher, comme la dessine un navigateur : 13 points, deux de rayon, la coche à la même échelle.
+    fn check(&self, on: bool, s: &Computed, o: &Round, t: Transform, out: &mut Vec<Op>) {
+        let k = o.w.min(o.h) / 13.0;
+        let r = Round { r: [(2.0 * k, 2.0 * k); 4], ..*o };
+        if !on {
+            fill_op(out, ring(&r, &r.grow(-k)), Fill::Color(Rgba::hex(0x767676)), t, true, false);
+            return;
+        }
+        fill_op(out, opt(r.path()), Fill::Color(s.accent), t, false, false);
+        let mut pb = PathBuilder::new();
+        pb.move_to(o.x + 3.2 * k, o.y + 6.9 * k);
+        pb.line_to(o.x + 5.4 * k, o.y + 9.2 * k);
+        pb.line_to(o.x + 9.9 * k, o.y + 3.7 * k);
+        if let Some(p) = opt(pb.finish()) {
+            stroke_op(out, p, Rgba::hex(0xFFFFFF), Stroke { width: 1.9 * k, ..Stroke::default() }, t);
+        }
+    }
+
+    /// Un curseur : sa piste, puis son bouton à la place de sa valeur.
+    fn slider(&self, i: usize, track: &Rc<Computed>, thumb: &Rc<Computed>, t: Transform, out: &mut Vec<Op>) {
+        let b = &self.p.tree.boxes[i];
+        let l = &b.layout;
+        let (x, y, (w, h)) = (b.x + l.border.left + l.padding.left, b.y + l.border.top + l.padding.top, b.content());
+        let n = &self.d.nodes[b.node];
+        let g = |a: &str, d: f32| n.attr(a).and_then(|v| v.parse::<f32>().ok()).unwrap_or(d);
+        let (lo, hi) = (g("min", 0.0), g("max", 100.0));
+        let part = ((g("data-valeur", g("value", lo)) - lo) / (hi - lo).max(1e-6)).clamp(0.0, 1.0);
+        let size = |s: &Computed, d: (f32, f32)| {
+            let v = |v: taffy::Dimension, d: f32| { let v = v.into_raw(); if v.is_auto() { d } else { v.value() } };
+            (v(s.lay.size.width, d.0), v(s.lay.size.height, d.1))
+        };
+        let mut one = |s: &Rc<Computed>, x: f32, y: f32, w: f32, h: f32| {
+            let (x, y, w, h) = snap(x, y, w, h);
+            let o = Round { x, y, w, h, r: self.radii(s, w, h) };
+            s.shadow.iter().rev().filter(|v| !v.inset).for_each(|v| shadow(out, &o, v, t, false));
+            let p = opt(o.path());
+            fill_op(out, p.clone(), Fill::Color(s.background), t, false, o.plain());
+            s.layers.iter().rev().for_each(|l| self.layer(l, &o, &p, t, out));
+            s.shadow.iter().rev().filter(|v| v.inset).for_each(|v| shadow(out, &o, v, t, true));
+        };
+        let (_, th) = size(track, (w, h));
+        let top = y + (h - th) / 2.0;
+        one(track, x, top, w, th);
+        let (bw, bh) = size(thumb, (16.0, 16.0));
+        let m = thumb.lay.margin.top.into_raw();
+        one(thumb, x + (w - bw) * part, if m.is_auto() || m.value() == 0.0 { y + (h - bh) / 2.0 } else { top + m.value() }, bw, bh);
     }
 
     fn border(&self, s: &Computed, o: &Round, bw: [f32; 4], t: Transform, out: &mut Vec<Op>) {
@@ -733,9 +799,22 @@ impl Walk<'_> {
         }
         let x = &self.d.nodes[n];
         let a = |k: &str| x.attr(k).and_then(|v| v.trim_end_matches("px").parse::<f32>().ok()).unwrap_or(0.0);
+        let before = t;
         let mut t = t;
         if let Some(m) = x.attr("transform") {
             t = t.pre_concat(svg_matrix(m));
+        }
+        // Un découpage décrit dans le dessin lui-même.
+        if let Some(id) = x.attr("clip-path").and_then(|v| v.strip_prefix("url(#")).and_then(|v| v.strip_suffix(')')) {
+            let c = self.d.nodes.iter().position(|n| n.attr("id") == Some(id)).and_then(|n| self.d.elements(n).next());
+            let clip = c.and_then(|c| self.d.nodes[c].attr("d")).and_then(trait_svg::path).and_then(|p| p.transform(t)).map(Rc::new);
+            if clip.is_some() && !self.clipping {
+                self.clipping = true;
+                let mut held = Vec::new();
+                self.shape(n, before, &mut held);
+                self.clipping = false;
+                return group_op(out, Group { ops: held, opacity: 1.0, clip, ..Group::default() }, t);
+            }
         }
         let points = |p: &str| { let n: Vec<f32> = p.split([' ', ',', '\n']).filter_map(|v| v.parse().ok()).collect(); n.chunks_exact(2).map(|c| (c[0], c[1])).collect::<Vec<_>>() };
         let poly = |p: Vec<(f32, f32)>, close: bool| {
@@ -777,13 +856,15 @@ impl Walk<'_> {
                 fill_op(&mut own, Some(p.clone()), Fill::Color(c.fade(s.fill_opacity)), t, x.attr("fill-rule") == Some("evenodd"), false);
             }
             if let Ink::Color(c) = s.stroke && s.stroke_width > 0.0 {
-                let mut width = s.stroke_width;
-                if x.attr("vector-effect") == Some("non-scaling-stroke") {
-                    width *= self.screen.k / t.sx.hypot(t.ky).max(1e-3);
-                }
+                let width = s.stroke_width;
                 let dash = if s.dashes.is_empty() { None } else { let mut d = s.dashes.to_vec(); if d.len() % 2 == 1 { d.extend_from_within(..) } StrokeDash::new(dashes(d, x, &p), s.dash_offset * path_scale(x, &p)) };
                 let stroke = Stroke { width, line_cap: if s.round_cap { tiny_skia::LineCap::Round } else { tiny_skia::LineCap::Butt }, line_join: if s.round_join { tiny_skia::LineJoin::Round } else { tiny_skia::LineJoin::Miter }, miter_limit: 4.0, dash };
-                stroke_op(&mut own, p, c, stroke, t);
+                let fixed = s.fixed_stroke || x.attr("vector-effect") == Some("non-scaling-stroke");
+                match if fixed { (*p).clone().transform(t.post_scale(1.0 / self.screen.k, 1.0 / self.screen.k)) } else { None } {
+                    // L'épaisseur et les tirets se comptent à l'écran, pas dans le dessin étiré.
+                    Some(q) => stroke_op(&mut own, Rc::new(q), c, stroke, Transform::from_scale(self.screen.k, self.screen.k)),
+                    None => stroke_op(&mut own, p, c, stroke, t),
+                }
             }
         }
         if x.tag == "text" && s.visible {
@@ -866,11 +947,11 @@ impl Walk<'_> {
                 self.inline_ground(&f.items[o], x0 + x, x0 + end, y0 + line.base, t, out);
             }
         }
-        let mut under = vec![b.style.underline];
+        let mut under = vec![(b.style.underline, b.style.struck)];
         for line in &lines.lines {
             for p in &line.pieces {
                 match &f.items[p.item] {
-                    Item::Open { style, .. } => under.push(style.underline || *under.last().unwrap()),
+                    Item::Open { style, .. } => { let u = *under.last().unwrap(); under.push((style.underline || u.0, style.struck || u.1)) }
                     Item::Close { .. } => { under.pop(); }
                     Item::Text { style, glyphs, node, .. } => {
                         if !style.visible {
@@ -894,10 +975,13 @@ impl Walk<'_> {
                             haze_op(out, style.font, &o, sh, t);
                         }
                         text_op(out, style.font, o, style.color, t);
-                        if *under.last().unwrap() {
-                            let k = self.screen.k;
-                            let (ux, uy, uw, _) = snap(x0 + p.x, y + size * 0.22, p.w, 1.0);
-                            fill_op(out, opt(tiny_skia::Rect::from_xywh(ux, uy, uw, k.round().max(1.0)).map(PathBuilder::from_rect)), Fill::Color(style.color), t, false, true);
+                        let (line, struck) = *under.last().unwrap();
+                        // Souligné : 0,22 cadratin sous la ligne ; barré : à mi-hauteur des minuscules.
+                        for (on, dy, w) in [(line, size * 0.22, self.screen.k), (struck, -lettres::x_height(&style.font) * 0.5 - size * 0.05, (size * 0.1).max(self.screen.k))] {
+                            if on {
+                                let (ux, uy, uw, _) = snap(x0 + p.x, y + dy, p.w, 1.0);
+                                fill_op(out, opt(tiny_skia::Rect::from_xywh(ux, uy, uw, w.round().max(1.0)).map(PathBuilder::from_rect)), Fill::Color(style.color), t, false, true);
+                            }
                         }
                     }
                     _ => {}
@@ -1247,6 +1331,22 @@ pub fn resize(p: &Pixmap, w: u32, h: u32) -> Option<Pixmap> {
     o
 }
 
+/// Une couleur (déjà multipliée par son opacité) par-dessus une suite de pixels. Écrit pour que le compilateur en traite
+/// seize à la fois : c'est le plus gros du travail d'un grand voile.
+fn over(d: &mut [u8], src: [u8; 4]) {
+    let inv = 255 - src[3] as u16;
+    let mut wide = [0u16; 16];
+    wide.iter_mut().enumerate().for_each(|(i, w)| *w = src[i % 4] as u16);
+    let one = |d: u8, s: u16| { let v = d as u16 * inv + 128; (s + ((v + (v >> 8)) >> 8)).min(255) as u8 };
+    let mut c = d.chunks_exact_mut(16);
+    for c in &mut c {
+        for i in 0..16 {
+            c[i] = one(c[i], wide[i]);
+        }
+    }
+    c.into_remainder().iter_mut().enumerate().for_each(|(i, d)| *d = one(*d, wide[i]));
+}
+
 /// Opacité pleine quand une couverture (255) multiplie une opacité (256).
 const FULL: u32 = 255 * 256;
 
@@ -1291,14 +1391,16 @@ impl Surface {
 
     fn op(&mut self, o: &Op) {
         match &o.what {
-            What::Fill { path, ink, even_odd, .. } => self.fill(&aire::flatten(path, o.t), *even_odd, ink, o.t),
+            What::Fill { path, ink, even_odd, sharp } => {
+                self.fill(&if *sharp { aire::flatten(path, o.t) } else { edges(path, o.t) }, *even_odd, ink, o.t);
+            }
             What::Stroke { path, color, stroke } => {
                 // Le trait devient une forme, dans le repère du dessin, assez finement pour l'échelle de l'écran.
                 let k = o.t.sx.hypot(o.t.ky).max(1.0);
                 // Des tirets tous hors du trait : rien à peindre.
                 let p = match &stroke.dash { Some(d) => path.dash(d, k), None => Some((**path).clone()) };
                 if let Some(s) = p.and_then(|p| p.stroke(stroke, k)) {
-                    self.fill(&aire::flatten(&s, o.t), false, &Fill::Color(*color), o.t);
+                    self.fill(&edges(&s, o.t), false, &Fill::Color(*color), o.t);
                 }
             }
             What::Picture { name, dst, shape } => {
@@ -1362,12 +1464,7 @@ impl Surface {
                 d.chunks_exact_mut(4).for_each(|d| d.copy_from_slice(&q));
                 return;
             }
-            let inv = 255 - src[3];
-            for d in d.chunks_exact_mut(4) {
-                for (d, s) in d.iter_mut().zip(src) {
-                    *d = (s + (*d as u32 * inv + 127) / 255).min(255) as u8;
-                }
-            }
+            over(d, src.map(|v| v as u8));
         });
     }
 
@@ -1581,6 +1678,8 @@ impl Surface {
             return;
         }
         let cut = |r: &Round| { exact_mask(&r.path()?, f) };
+        // Le cœur de la boîte reste vide : sur ces lignes, l'ombre ne se parcourt que de part et d'autre.
+        let core = hole.as_ref().map_or(Frame::EMPTY, |h| { let r = h.r.iter().fold(0f32, |m, v| m.max(v.0).max(v.1)) + 1.0; Frame { x0: (h.x + 1.0).ceil() as i32, y0: (h.y + r).ceil() as i32, x1: (h.x + h.w - 1.0).floor() as i32, y1: (h.y + h.h - r).floor() as i32 } }).cut(&f);
         let (hole, inset) = (hole.as_ref().and_then(cut), inset.as_ref().and_then(cut));
         // D'un pixel de l'écran à celui du modèle : les bords tels quels, le milieu pris au centre.
         let pick = |v: i32, from: f32, len: f32, n: i32, c: f32| { let i = v - (from - pad) as i32; let total = (len + 2.0 * pad) as i32; if len <= c { i } else if i < n / 2 { i } else if i >= total - n / 2 { n - (total - i) } else { n / 2 } };
@@ -1593,7 +1692,11 @@ impl Surface {
             let row = (y - f.y0) as usize * n;
             let at = ((y - self.oy) as usize * pw + (f.x0 - self.ox) as usize) * 4;
             let d = &mut self.pix.data_mut()[at..at + n * 4];
+            let skip = if y >= core.y0 && y < core.y1 { (core.x0 - f.x0) as usize..(core.x1 - f.x0) as usize } else { 0..0 };
             for (i, (&mx, d)) in columns.iter().zip(d.chunks_exact_mut(4)).enumerate() {
+                if skip.contains(&i) {
+                    continue;
+                }
                 let mut a = if (0..mw).contains(&mx) && (0..mh).contains(&my) { m.data()[(my * mw + mx) as usize] as u32 } else { 0 };
                 if let Some(c) = &inset { a = (255 - a) * c.data()[row + i] as u32 / 255 }
                 if let Some(c) = &hole { a = a * (255 - c.data()[row + i] as u32) / 255 }
@@ -1609,6 +1712,19 @@ impl Surface {
             }
         }
     }
+}
+
+/// Les bords d'une forme, comme les pose Skia (donc Chrome) : la hauteur de chaque sommet se cale au quart de pixel, sauf
+/// pour un rectangle droit. Sans cela, les traits des pictogrammes diffèrent d'un seizième de teinte.
+fn edges(p: &Path, t: Transform) -> Vec<[f32; 4]> {
+    let b = p.bounds();
+    let mut l = aire::flatten(p, t);
+    let straight = p.points().len() <= 5 && t.kx == 0.0 && t.ky == 0.0 && p.points().iter().all(|q| (q.x == b.left() || q.x == b.right()) && (q.y == b.top() || q.y == b.bottom()));
+    if !straight {
+        let q = |y: f32| (y * 4.0).round() / 4.0;
+        l.iter_mut().for_each(|l| (l[1], l[3]) = (q(l[1]), q(l[3])));
+    }
+    l
 }
 
 /// La couverture d'une forme, pixel par pixel.

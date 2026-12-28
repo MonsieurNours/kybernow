@@ -1,15 +1,15 @@
 //! Lecture des feuilles de style des maquettes : la partie de CSS dont elles se servent, rien de plus. Une règle que ce
 //! lecteur ne comprend pas est signalée par [`Sheet::unknown`], jamais devinée.
 
-use super::dom::{Dom, Id, NONE, Node};
+use super::dom::{Dom, Id, NONE, Name, Node, name};
 use std::collections::HashMap;
 use std::rc::Rc;
 
 /// Une condition sur un élément.
 #[derive(Debug, Clone)]
 pub enum Part {
-    Tag(String),
-    Class(String),
+    Tag(Name),
+    Class(Name),
     /// `#id`, pour les pages.
     Name(String),
     Attr(String, Op, String),
@@ -55,6 +55,24 @@ pub struct Selector {
     pub parts: Vec<(Vec<Part>, Link)>,
     pub weight: u32,
     pub pseudo: Pseudo,
+    /// Classes et balises qu'un ancêtre doit porter : un élément qui ne les a pas au-dessus de lui est écarté d'un coup.
+    above: Trace,
+}
+
+/// Une empreinte de noms : si un nom y est, ses deux bits y sont.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Trace([u64; 4]);
+
+impl Trace {
+    pub fn add(&mut self, n: Name) {
+        let h = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        for b in [h >> 56, h >> 48 & 255] {
+            self.0[b as usize >> 6] |= 1 << (b & 63);
+        }
+    }
+    fn holds(&self, o: &Trace) -> bool {
+        self.0.iter().zip(o.0).all(|(a, b)| a & b == b)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -63,6 +81,8 @@ pub enum Pseudo {
     Before,
     After,
     Placeholder,
+    Track,
+    Thumb,
     Other,
 }
 
@@ -104,8 +124,7 @@ pub struct Sheet {
     pub rules: Vec<Rule>,
     pub keyframes: HashMap<String, Vec<Frame>>,
     pub unknown: Vec<String>,
-    by_class: HashMap<String, Vec<u32>>,
-    by_tag: HashMap<String, Vec<u32>>,
+    by_name: HashMap<Name, Vec<u32>>,
     rest: Vec<u32>,
 }
 
@@ -135,14 +154,13 @@ impl Sheet {
 
     fn index(&mut self) {
         for (i, r) in self.rules.iter().enumerate() {
-            let first = &r.sel.parts[0].0;
-            let i = i as u32;
-            if let Some(Part::Class(c)) = first.iter().find(|p| matches!(p, Part::Class(_))) {
-                self.by_class.entry(c.clone()).or_default().push(i);
-            } else if let Some(Part::Tag(t)) = first.iter().find(|p| matches!(p, Part::Tag(_))) {
-                self.by_tag.entry(t.clone()).or_default().push(i);
+            let mut keys = Vec::new();
+            if keyed(&r.sel, &mut keys) {
+                keys.sort_unstable();
+                keys.dedup();
+                keys.into_iter().for_each(|k| self.by_name.entry(k).or_default().push(i as u32));
             } else {
-                self.rest.push(i);
+                self.rest.push(i as u32);
             }
         }
     }
@@ -206,21 +224,48 @@ impl Sheet {
         }
     }
 
-    /// Les règles d'un élément, de la moins forte à la plus forte.
-    pub fn matching(&self, d: &Dom, n: Id, pseudo: Pseudo, live: &Live, out: &mut Vec<u32>) {
+    /// L'une des règles vise-t-elle cet élément ? (outils, essais)
+    pub fn touches(&self, d: &Dom, n: Id) -> bool {
+        self.rules.iter().any(|r| matches(d, n, &r.sel, 0, &Live::default()))
+    }
+
+    /// Les règles d'un élément, de la moins forte à la plus forte. `above` : l'empreinte de ses ancêtres.
+    pub fn matching(&self, d: &Dom, n: Id, pseudo: Pseudo, live: &Live, above: &Trace, out: &mut Vec<u32>) {
         out.clear();
         let x = &d.nodes[n];
-        let lists = x.classes.iter().filter_map(|c| self.by_class.get(c)).chain(self.by_tag.get(&x.tag)).chain([&self.rest]);
-        for l in lists {
+        for l in x.classes.iter().chain([&x.kind]).filter_map(|c| self.by_name.get(c)).chain([&self.rest]) {
             for &i in l {
                 let r = &self.rules[i as usize];
-                if r.sel.pseudo == pseudo && matches(d, n, &r.sel, 0, live) && !out.contains(&i) {
+                if r.sel.pseudo == pseudo && above.holds(&r.sel.above) && !out.contains(&i) && matches(d, n, &r.sel, 0, live) {
                     out.push(i);
                 }
             }
         }
         out.sort_unstable_by_key(|i| (self.rules[*i as usize].sel.weight, *i));
     }
+}
+
+/// Les noms par lesquels un élément visé peut se reconnaître : une classe, une balise, ou l'un de ceux d'un `:is()`.
+fn keyed(s: &Selector, out: &mut Vec<Name>) -> bool {
+    let first = &s.parts[0].0;
+    if let Some(Part::Class(c)) = first.iter().find(|p| matches!(p, Part::Class(_))) {
+        out.push(*c);
+        return true;
+    }
+    if let Some(Part::Tag(t)) = first.iter().find(|p| matches!(p, Part::Tag(_))) {
+        out.push(*t);
+        return true;
+    }
+    first.iter().any(|p| if let Part::Is(l) = p { let n = out.len(); let ok = l.iter().all(|s| keyed(s, out)); if !ok { out.truncate(n) } ok } else { false })
+}
+
+thread_local! {
+    static HAS: std::cell::RefCell<HashMap<(usize, Id), bool>> = std::cell::RefCell::default();
+}
+
+/// À appeler avant de lire un autre arbre, ou un autre état.
+pub fn forget_answers() {
+    HAS.with_borrow_mut(HashMap::clear);
 }
 
 fn matches(d: &Dom, n: Id, s: &Selector, at: usize, live: &Live) -> bool {
@@ -270,10 +315,10 @@ fn inside(d: &Dom, mut n: Id, up: Id) -> bool {
 fn holds(d: &Dom, n: Id, p: &Part, live: &Live) -> bool {
     let x: &Node = &d.nodes[n];
     match p {
-        Part::Tag(t) => x.tag == *t,
-        Part::Class(c) => x.has_class(c),
+        Part::Tag(t) => x.kind == *t,
+        Part::Class(c) => x.classes.contains(c),
         Part::Name(v) => x.attr("id") == Some(v),
-        Part::Attr(k, op, v) => match (if k == "class" { None } else { x.attr(k) }, op) {
+        Part::Attr(k, op, v) => match (x.attr(k), op) {
             (None, _) => false,
             (Some(_), Op::There) => true,
             (Some(a), Op::Equals) => a == v,
@@ -291,13 +336,22 @@ fn holds(d: &Dom, n: Id, p: &Part, live: &Live) -> bool {
         Part::Empty => x.kids.is_empty(),
         Part::OnlyChild => d.elements(x.parent).count() == 1,
         Part::Nth(a, b, end, of_type) => {
-            let same = |k: &Id| !of_type || d.nodes[*k].tag == x.tag;
+            let same = |k: &Id| !of_type || d.nodes[*k].kind == x.kind;
             let i = 1 + if *end { d.elements(x.parent).rev().take_while(|k| *k != n).filter(same).count() } else { d.elements(x.parent).take_while(|k| *k != n).filter(same).count() } as i32;
             if *a == 0 { i == *b } else { (i - b) % a == 0 && (i - b) / a >= 0 }
         }
         Part::Is(l) => l.iter().any(|s| matches(d, n, s, 0, live)),
         Part::Not(l) => !l.iter().any(|s| matches(d, n, s, 0, live)),
-        Part::Has(l) => l.iter().any(|s| has(d, n, s, live)),
+        Part::Has(l) => {
+            // La même question revient pour chaque élément de l'écran : la réponse se garde le temps d'une mise en page.
+            let k = (l.as_ptr() as usize, n);
+            if let Some(v) = HAS.with_borrow(|m| m.get(&k).copied()) {
+                return v;
+            }
+            let v = l.iter().any(|s| has(d, n, s, live));
+            HAS.with_borrow_mut(|m| m.insert(k, v));
+            v
+        }
         Part::Never => false,
     }
 }
@@ -494,7 +548,14 @@ fn selector(s: &str) -> Option<Selector> {
         chain[i].1 = links[i - 1];
     }
     chain[0].1 = head;
-    Some(Selector { parts: chain, weight, pseudo })
+    let mut above = Trace::default();
+    for i in 1..chain.len() {
+        // Un frère n'est pas un ancêtre ; ses propres ancêtres, si.
+        if matches!(chain[i].1, Link::Inside | Link::Child) {
+            chain[i].0.iter().for_each(|p| if let Part::Class(n) | Part::Tag(n) = p { above.add(*n) });
+        }
+    }
+    Some(Selector { parts: chain, weight, pseudo, above })
 }
 
 fn compound(s: &str, pseudo: &mut Pseudo) -> Option<(Vec<Part>, u32)> {
@@ -506,7 +567,7 @@ fn compound(s: &str, pseudo: &mut Pseudo) -> Option<(Vec<Part>, u32)> {
             '.' | '#' => {
                 let e = ident(&r[1..]) + 1;
                 if c == '.' {
-                    o.push(Part::Class(r[1..e].into()));
+                    o.push(Part::Class(name(&r[1..e])));
                     w += 1 << 10;
                 } else {
                     o.push(Part::Name(r[1..e].into()));
@@ -543,7 +604,7 @@ fn compound(s: &str, pseudo: &mut Pseudo) -> Option<(Vec<Part>, u32)> {
                 };
                 r = after;
                 if double || matches!(name, "before" | "after") {
-                    *pseudo = match name { "before" => Pseudo::Before, "after" => Pseudo::After, "placeholder" => Pseudo::Placeholder, _ => Pseudo::Other };
+                    *pseudo = match name { "before" => Pseudo::Before, "after" => Pseudo::After, "placeholder" => Pseudo::Placeholder, "-webkit-slider-runnable-track" => Pseudo::Track, "-webkit-slider-thumb" => Pseudo::Thumb, _ => Pseudo::Other };
                     w += 1;
                     continue;
                 }
@@ -583,7 +644,7 @@ fn compound(s: &str, pseudo: &mut Pseudo) -> Option<(Vec<Part>, u32)> {
             }
             c if c.is_alphabetic() => {
                 let e = ident(r);
-                o.push(Part::Tag(r[..e].to_ascii_lowercase()));
+                o.push(Part::Tag(name(&r[..e].to_ascii_lowercase())));
                 w += 1;
                 r = &r[e..];
             }
@@ -621,7 +682,14 @@ mod tests {
         let (s, d) = (Sheet::parse(css), Dom::parse(html));
         let n = d.nodes.iter().position(|n| n.has_class(class)).unwrap();
         let mut v = Vec::new();
-        s.matching(&d, n, Pseudo::None, &Live::default(), &mut v);
+        forget_answers();
+        let mut above = Trace::default();
+        let mut p = d.nodes[n].parent;
+        while p != NONE {
+            d.nodes[p].classes.iter().chain([&d.nodes[p].kind]).for_each(|c| above.add(*c));
+            p = d.nodes[p].parent;
+        }
+        s.matching(&d, n, Pseudo::None, &Live::default(), &above, &mut v);
         v.iter().map(|i| s.rules[*i as usize].decls[0].value.to_string()).collect()
     }
 

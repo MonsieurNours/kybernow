@@ -3,7 +3,7 @@
 //!
 //!   cargo run --release -p kybernow-ui --example maquettes -- <liste.json> <sortie> [filtre]
 
-use kybernow_ui::cristal::{Dom, Frame, Live, Screen, Surface, View, set_loader};
+use kybernow_ui::cristal::{css, Dom, Frame, Live, Screen, Surface, View, set_loader};
 use std::path::PathBuf;
 use std::time::Instant;
 use tiny_skia::Pixmap;
@@ -58,7 +58,6 @@ fn main() {
         if let Some(f) = dom.nodes.iter().position(|n| n.attr("data-focus").is_some_and(|_| n.tag != "body")) {
             live = Live { focus: f, ring: dom.nodes[f].attr("data-focus") == Some("visible"), ..live };
         }
-        v.surface.pix.fill(tiny_skia::Color::BLACK);
         let cuts = v.draw(dom, &live);
         let ms = t.elapsed().as_secs_f64() * 1e3;
         total += ms;
@@ -67,7 +66,14 @@ fn main() {
         let (rw, rh) = reference.map_or((w * k, h * k), |p| (p.width() as f32, p.height() as f32));
         let mut c = Surface::new(Frame { x0: 0, y0: 0, x1: rw as i32, y1: rh as i32 }).unwrap();
         c.pix.fill(tiny_skia::Color::BLACK);
-        c.copy(&v.surface, Frame { x0: 0, y0: 0, x1: rw as i32, y1: rh as i32 });
+        // Le cadre photographié par le banc, là où il se trouve dans la page.
+        let sel = css::Sheet::parse(&format!("{}{{a:b}}", s("sel")));
+        let page = v.page.as_ref().unwrap();
+        let at = page.tree.boxes.iter().find(|b| b.pseudo == css::Pseudo::None && b.node != kybernow_ui::cristal::NONE && b.node != 0 && sel.touches(&v.dom, b.node)).map_or((0.0, 0.0), |b| (b.x.round(), b.y.round()));
+        c.ox = at.0 as i32;
+        c.oy = at.1 as i32;
+        let f = c.frame();
+        c.copy(&v.surface, f);
         c.pix.save_png(out.join(format!("{name}.png"))).unwrap();
         // `BOITES=<classe>` : les places calculées sous le premier élément de cette classe.
         if let Ok(c) = std::env::var("BOITES") {
@@ -77,7 +83,7 @@ fn main() {
                 while n != kybernow_ui::cristal::NONE && !v.dom.nodes[n].has_class(&c) { n = v.dom.nodes[n].parent; }
                 if n != kybernow_ui::cristal::NONE {
                     let m = b.layout.margin;
-                    println!("{:7.1} {:7.1} {:7.1} {:7.1}  m {:.1}/{:.1}/{:.1}/{:.1} {}.{} {:?}", b.x, b.y, b.w(), b.h(), m.top, m.right, m.bottom, m.left, v.dom.nodes[b.node].tag, v.dom.nodes[b.node].classes.join("."), b.style.disp);
+                    println!("{:7.1} {:7.1} {:7.1} {:7.1}  m {:.1}/{:.1}/{:.1}/{:.1} {}.{} {:?}", b.x, b.y, b.w(), b.h(), m.top, m.right, m.bottom, m.left, v.dom.nodes[b.node].tag, v.dom.nodes[b.node].attr("class").unwrap_or(""), b.style.disp);
                 }
             }
         }

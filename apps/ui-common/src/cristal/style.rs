@@ -79,7 +79,7 @@ thread_local! {
 }
 
 pub fn calc_value(h: CalcHandle, basis: f32) -> f32 {
-    CALCS.with_borrow(|c| c[(h.to_bits() as usize >> 3) - 1].get(basis))
+    CALCS.with_borrow(|c| grid64(c[(h.to_bits() as usize >> 3) - 1].get(basis)))
 }
 
 fn calc_handle(l: &Len) -> CalcHandle {
@@ -282,6 +282,8 @@ pub type Vars = Rc<HashMap<Rc<str>, Rc<str>>>;
 #[derive(Clone, Debug)]
 pub struct Computed {
     pub id: u32,
+    /// L'empreinte de ce qui compte pour la mise en page : une couleur qui change ne déplace rien.
+    pub shape: u64,
     // hérité
     pub vars: Vars,
     pub color: Rgba,
@@ -304,11 +306,17 @@ pub struct Computed {
     pub dashes: Rc<[f32]>,
     pub dash_offset: f32,
     pub anchor: TextAlign,
+    pub fixed_stroke: bool,
     pub hit: bool,
+    /// La couleur d'une case cochée.
+    pub accent: Rgba,
     // propre à l'élément
     pub disp: Disp,
     pub lay: Style,
     pub positioned: bool,
+    pub sticky: bool,
+    /// Où un élément collant s'arrête.
+    pub stick_top: f32,
     pub background: Rgba,
     pub layers: Rc<[Layer]>,
     pub border: [(Line, Rgba); 4],
@@ -336,6 +344,7 @@ pub struct Computed {
     pub clip_margin: f32,
     pub ellipsis: bool,
     pub underline: bool,
+    pub struck: bool,
     pub valign: Valign,
     pub container: Option<Rc<str>>,
     pub animations: Rc<[Motion]>,
@@ -348,6 +357,7 @@ impl Computed {
     pub fn root(k: f32) -> Computed {
         Computed {
             id: 0,
+            shape: 0,
             vars: Rc::default(),
             color: INK,
             font: FontSpec { mono: false, size: 16.0 * k, weight: 400.0, width: 100.0, slant: 0.0, tabular: false },
@@ -369,6 +379,8 @@ impl Computed {
             dashes: Rc::from([]),
             dash_offset: 0.0,
             anchor: TextAlign::Left,
+            fixed_stroke: false,
+            accent: Rgba::hex(0x6D5BFF),
             hit: true,
             ..Computed::fresh()
         }
@@ -379,6 +391,7 @@ impl Computed {
         let half = || (Len::Pct(0.5), Len::Pct(0.5));
         Computed {
             id: 0,
+            shape: 0,
             vars: Rc::default(),
             color: INK,
             font: FontSpec { mono: false, size: 16.0, weight: 400.0, width: 100.0, slant: 0.0, tabular: false },
@@ -400,11 +413,15 @@ impl Computed {
             dashes: Rc::from([]),
             dash_offset: 0.0,
             anchor: TextAlign::Left,
+            fixed_stroke: false,
+            accent: Rgba::hex(0x6D5BFF),
             hit: true,
             disp: Disp::Inline,
             // Les maquettes posent `*{box-sizing:border-box}` : l'essai du navigateur le dit, la feuille aussi.
             lay: Style { box_sizing: BoxSizing::ContentBox, position: Position::Static, ..Style::DEFAULT },
             positioned: false,
+            sticky: false,
+            stick_top: 0.0,
             background: Rgba::CLEAR,
             layers: Rc::from([]),
             border: [(Line::None, INK); 4],
@@ -431,6 +448,7 @@ impl Computed {
             clip_margin: 0.0,
             ellipsis: false,
             underline: false,
+            struck: false,
             valign: Valign::Baseline,
             container: None,
             animations: Rc::from([]),
@@ -443,9 +461,12 @@ impl Computed {
         let f = Computed::fresh();
         Computed {
             id: 0,
+            shape: 0,
             disp: f.disp,
             lay: f.lay,
             positioned: false,
+            sticky: false,
+            stick_top: 0.0,
             background: f.background,
             layers: f.layers,
             border: [(Line::None, self.color); 4],
@@ -472,12 +493,20 @@ impl Computed {
             clip_margin: 0.0,
             ellipsis: false,
             underline: false,
+            struck: false,
             valign: Valign::Baseline,
             container: None,
             animations: f.animations,
             transitions: f.transitions,
             ..self.clone()
         }
+    }
+
+    pub fn seal(&mut self) {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        format!("{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}", self.lay, self.disp, self.font, self.line_height, self.spacing, self.align, self.wrap, self.space, self.anywhere, self.case, self.ellipsis, self.valign, self.container, self.positioned).hash(&mut h);
+        self.shape = h.finish();
     }
 
     /// Un élément qui a son propre plan de dessin (CSS, « contexte d'empilement »).
@@ -507,7 +536,8 @@ pub struct Units {
     /// Pixels réels par point de maquette.
     pub k: f32,
     pub em: f32,
-    pub mono: bool,
+    /// La largeur du zéro (`ch`).
+    pub ch: f32,
     /// Un centième de la largeur du conteneur (`cqw`), et de la fenêtre.
     pub cqw: f32,
     pub vw: f32,
@@ -556,7 +586,7 @@ fn ratio(v: &str) -> Option<f32> {
     if let Some(p) = v.strip_suffix('%') {
         return Some(number(p)? / 100.0);
     }
-    number(v).or_else(|| match length(v, &Units { k: 1.0, em: 1.0, mono: false, cqw: 0.0, vw: 0.0, vh: 0.0 })? {
+    number(v).or_else(|| match length(v, &Units { k: 1.0, em: 1.0, ch: 0.5, cqw: 0.0, vw: 0.0, vh: 0.0 })? {
         Len::Px(v) => Some(v),
         l => Some(l.get(1.0)),
     })
@@ -589,8 +619,7 @@ pub fn length(v: &str, u: &Units) -> Option<Len> {
         "%" => return Some(Len::Pct(n / 100.0)),
         "em" => n * u.em,
         "rem" => n * 16.0 * u.k,
-        // La largeur du zéro : Archivo 0,585, Martian Mono 0,7 (chasse fixe).
-        "ch" => n * u.em * if u.mono { 0.7 } else { 0.585 },
+        "ch" => n * u.ch,
         "cqw" | "cqi" => n * u.cqw,
         "vw" => n * u.vw,
         "vh" | "dvh" | "svh" => n * u.vh,
@@ -964,9 +993,15 @@ fn sides(v: &str, u: &Units) -> Option<[Len; 4]> {
     })
 }
 
+/// Un navigateur range ses longueurs en 64es de pixel, au-dessous : les sommes tombent justes, et une rangée ne se coupe
+/// jamais pour une poussière.
+fn grid64(v: f32) -> f32 {
+    (v * 64.0).trunc() / 64.0
+}
+
 fn lp(l: &Len) -> LengthPercentage {
     match l {
-        Len::Px(v) => LengthPercentage::length(*v),
+        Len::Px(v) => LengthPercentage::length(grid64(*v)),
         Len::Pct(p) => LengthPercentage::percent(*p),
         l => LengthPercentage::calc(calc_handle(l)),
     }
@@ -975,7 +1010,7 @@ fn lpa(v: &str, u: &Units) -> Option<LengthPercentageAuto> {
     Some(match v {
         "auto" | "none" => LengthPercentageAuto::auto(),
         v => match length(v, u)? {
-            Len::Px(v) => LengthPercentageAuto::length(v),
+            Len::Px(v) => LengthPercentageAuto::length(grid64(v)),
             Len::Pct(p) => LengthPercentageAuto::percent(p),
             l => LengthPercentageAuto::calc(calc_handle(&l)),
         },
@@ -988,7 +1023,7 @@ fn dim(v: &str, u: &Units) -> Option<Dimension> {
         "min-content" => Dimension::min_content(),
         "fit-content" => Dimension::fit_content(),
         v => match length(v, u)? {
-            Len::Px(v) => Dimension::length(v.max(0.0)),
+            Len::Px(v) => Dimension::length(grid64(v.max(0.0))),
             Len::Pct(p) => Dimension::percent(p),
             l => Dimension::calc(calc_handle(&l)),
         },
@@ -1110,7 +1145,7 @@ fn stretch(v: &str) -> Option<f32> {
     if v == "normal" { Some(100.0) } else { v.strip_suffix('%').and_then(number) }
 }
 fn line_height(v: &str, u: &Units) -> Option<LineHeight> {
-    Some(if v == "normal" { LineHeight::Normal } else if let Some(n) = number(v) { LineHeight::Times(n) } else { LineHeight::Px(length(v, u)?.get(u.em)) })
+    Some(if v == "normal" { LineHeight::Normal } else if let Some(n) = number(v) { LineHeight::Times(n) } else { LineHeight::Px(grid64(length(v, u)?.get(u.em))) })
 }
 fn font_size(v: &str, u: &Units, parent: f32) -> Option<f32> {
     match v { "smaller" => Some(parent / 1.2), "inherit" => Some(parent), v => length(v, &Units { em: parent, ..*u }).map(|l| l.get(parent)) }
@@ -1119,7 +1154,14 @@ fn font_size(v: &str, u: &Units, parent: f32) -> Option<f32> {
 /// Applique les déclarations d'un élément, de la plus faible à la plus forte. `none` : ce qui n'a pas été compris.
 pub fn compute(parent: &Computed, tag_defaults: fn(&mut Computed), decls: &[&Decl], mut u: Units, unknown: &mut Vec<String>) -> Computed {
     let mut c = parent.inherit();
-    tag_defaults(&mut c);
+    // `all:unset` efface ce qui le précède, réglages de la balise compris.
+    let decls = match decls.iter().rposition(|d| &*d.prop == "all") {
+        Some(i) => &decls[i + 1..],
+        None => {
+            tag_defaults(&mut c);
+            decls
+        }
+    };
     // 1. les variables
     if decls.iter().any(|d| d.prop.starts_with("--")) {
         let mut vars = (*parent.vars).clone();
@@ -1149,12 +1191,10 @@ pub fn compute(parent: &Computed, tag_defaults: fn(&mut Computed), decls: &[&Dec
                     font(&mut c, &v, &u, parent);
                 }
             },
-            "all" => c = Computed { vars: vars.clone(), ..parent.inherit() },
             _ => {}
         }
     }
     u.em = c.font.size;
-    u.mono = c.font.mono;
     for d in decls.iter().filter(|d| &*d.prop == "color") {
         if let Some(v) = real(d) {
             c.color = if &*v == "inherit" { parent.color } else { color(&v, parent.color).unwrap_or(c.color) };
@@ -1171,9 +1211,24 @@ pub fn compute(parent: &Computed, tag_defaults: fn(&mut Computed), decls: &[&Dec
             unknown.push(format!("{}:{v}", d.prop));
         }
     }
+    // Une largeur en `ch` attend la police définitive de l'élément.
+    let late: Vec<&&Decl> = decls.iter().filter(|d| d.value.contains("ch") && !d.prop.starts_with("--") && d.value.split(|c: char| !c.is_alphanumeric() && c != '.').any(|w| w.strip_suffix("ch").is_some_and(|n| n.parse::<f32>().is_ok()))).collect();
+    if !late.is_empty() {
+        u.ch = super::lettres::shape(&c.font, false, "0").first().map_or(0.5, |g| g.advance) * c.font.size;
+        for d in late {
+            if let Some(v) = real(d) {
+                apply(&mut c, parent, &d.prop, &v, &u);
+            }
+        }
+    }
     // Ce qui bouge ou se filtre sert de repère aux enfants placés, comme un élément placé.
     if c.lay.position == Position::Static && (c.moved() || !c.filter.is_empty() || c.container.is_some()) {
         c.lay.position = Position::Relative;
+    }
+    if c.sticky {
+        let top = c.lay.inset.top.into_raw();
+        c.stick_top = if top.is_auto() { 0.0 } else { top.value() };
+        c.lay.inset = taffy::Rect { left: auto(), right: auto(), top: auto(), bottom: auto() };
     }
     if c.lay.position != Position::Static {
         c.positioned = true;
@@ -1238,7 +1293,7 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "display" => {
             c.disp = match v { "none" => Disp::None, "block" | "list-item" | "table" => Disp::Block, "inline" => Disp::Inline, "inline-block" => Disp::InlineBlock, "flex" => Disp::Flex, "inline-flex" => Disp::InlineFlex, "grid" => Disp::Grid, "inline-grid" => Disp::InlineGrid, "contents" => Disp::Contents, _ => return None }
         }
-        "position" => l.position = match v { "static" => Position::Static, "relative" | "sticky" => Position::Relative, "absolute" => Position::Absolute, "fixed" => Position::Fixed, _ => return None },
+        "position" => { c.sticky = v == "sticky"; l.position = match v { "static" => Position::Static, "relative" | "sticky" => Position::Relative, "absolute" => Position::Absolute, "fixed" => Position::Fixed, _ => return None } }
         "width" => l.size.width = dim(v, u)?,
         "height" => l.size.height = dim(v, u)?,
         "min-width" => l.min_size.width = bound(v, u)?,
@@ -1331,7 +1386,10 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
                 }
             }
         }
-        "border-color" => { let k = color(v, c.color)?; c.border.iter_mut().for_each(|b| b.1 = k) }
+        "border-color" => {
+            let k = words(v).into_iter().map(|w| color(w, c.color)).collect::<Option<Vec<_>>>()?;
+            (0..4).for_each(|i| c.border[i].1 = k[match k.len() { 1 => 0, 2 => i % 2, 3 => [0, 1, 2, 1][i], _ => i }]);
+        }
         "border-top-color" => c.border[0].1 = color(v, c.color)?,
         "border-style" => { let s = line_style(v)?; c.border.iter_mut().for_each(|b| b.0 = s) }
         "border-top-style" => c.border[0].0 = line_style(v)?,
@@ -1389,7 +1447,7 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "content" => c.content = Some(if v == "none" || v == "normal" { return { c.content = None; Some(()) } } else { split(v, ' ').into_iter().map(|w| w.trim_matches(['"', '\''])).collect::<String>().into() }),
         "overflow-clip-margin" => c.clip_margin = px(v)?,
         "text-overflow" => c.ellipsis = v == "ellipsis",
-        "text-decoration" | "text-decoration-line" => c.underline = v.contains("underline"),
+        "text-decoration" | "text-decoration-line" => { c.underline = v.contains("underline"); c.struck = v.contains("line-through") }
         "vertical-align" => c.valign = match v { "baseline" => Valign::Baseline, "middle" => Valign::Middle, "top" | "text-top" => Valign::Top, "bottom" | "text-bottom" => Valign::Bottom, v => Valign::Raise(length(v, u)?.get(0.0)) },
         "font-weight" => c.font.weight = weight(v)?,
         "font-stretch" => c.font.width = stretch(v)?,
@@ -1412,6 +1470,8 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "stroke-linejoin" => c.round_join = v == "round",
         "stroke-dasharray" => c.dashes = if v == "none" { Rc::from([]) } else { v.split([' ', ',']).filter(|x| !x.is_empty()).map(|x| number(x.trim_end_matches("px"))).collect::<Option<Vec<_>>>()?.into() },
         "stroke-dashoffset" => c.dash_offset = number(v.trim_end_matches("px"))?,
+        "accent-color" => c.accent = color(v, c.color)?,
+        "vector-effect" => c.fixed_stroke = v == "non-scaling-stroke",
         "text-anchor" => c.anchor = match v { "middle" => TextAlign::Center, "end" => TextAlign::Right, _ => TextAlign::Left },
         "pointer-events" => c.hit = v != "none",
         "container-type" => c.container = if v == "normal" { None } else { Some(c.container.clone().unwrap_or_default()) },
@@ -1427,7 +1487,7 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "transition" => c.transitions = if v == "none" { Rc::from([]) } else { split(v, ',').into_iter().map(motion).collect() },
         "transition-duration" | "transition-delay" => {}
         // Sans effet sur l'image, ou propre aux pages.
-        "cursor" | "user-select" | "touch-action" | "scrollbar-width" | "scrollbar-color" | "will-change" | "contain" | "list-style" | "caret-color" | "color-scheme" | "resize" | "hyphens" | "backface-visibility" | "transform-style" | "perspective" | "vector-effect" | "overscroll-behavior" | "scroll-behavior" | "scroll-snap-type" | "scroll-snap-align" | "scroll-margin-top" | "scroll-margin" | "text-underline-offset" | "text-decoration-thickness" | "text-decoration-color" | "appearance" | "accent-color" | "counter-reset" | "counter-increment" | "font-feature-settings" | "text-rendering" | "columns" | "break-inside" | "scroll-padding" | "background-attachment" => {}
+        "cursor" | "user-select" | "touch-action" | "scrollbar-width" | "scrollbar-color" | "will-change" | "contain" | "list-style" | "caret-color" | "color-scheme" | "resize" | "hyphens" | "backface-visibility" | "transform-style" | "perspective" | "overscroll-behavior" | "scroll-behavior" | "scroll-snap-type" | "scroll-snap-align" | "scroll-margin-top" | "scroll-margin" | "text-underline-offset" | "text-decoration-thickness" | "text-decoration-color" | "appearance" | "counter-reset" | "counter-increment" | "font-feature-settings" | "text-rendering" | "columns" | "break-inside" | "scroll-padding" | "background-attachment" => {}
         p if p.starts_with("-webkit-") => {}
         _ => return None,
     }
@@ -1438,7 +1498,7 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
 mod tests {
     use super::*;
 
-    const U: Units = Units { k: 2.0, em: 10.0, mono: false, cqw: 3.0, vw: 1.0, vh: 1.0 };
+    const U: Units = Units { k: 2.0, em: 10.0, ch: 5.0, cqw: 3.0, vw: 1.0, vh: 1.0 };
 
     #[test]
     fn longueurs() {

@@ -49,5 +49,5 @@ await parallele(faire,Math.min(TRAVAILLEURS,3),{async ouvre(){const c=await ouvr
  ecris(join(D,p.cle+cl(p)+'.html'),a.h)}catch(e){console.error('✗',p.cle,e.message)}
  if(++n%25===0||n===faire.length)console.log(n+'/'+faire.length)});
 await s.ferme();
-ecris(join(D,(o._[0]||'tout')+'.json'),JSON.stringify(refs.prises.filter(p=>existsSync(p.png)).map(p=>({cle:p.cle,ecran:p.montre.id,langue:p.langue,theme:p.theme,instant:p.montre.instant,html:join(D,p.cle+cl(p)+'.html'),fond:join(D,p.cle+cl(p)+'.fond.png'),png:p.png,json:p.json,cadre:p.appareil.fenetre,densite:p.appareil.densite}))));
+ecris(join(D,(o._[0]||'tout')+'.json'),JSON.stringify(refs.prises.filter(p=>existsSync(p.png)).map(p=>({cle:p.cle,ecran:p.montre.id,langue:p.langue,theme:p.theme,instant:p.montre.instant,html:join(D,p.cle+cl(p)+'.html'),fond:join(D,p.cle+cl(p)+'.fond.png'),png:p.png,json:p.json,cadre:p.appareil.fenetre,sel:p.ecran.cadre||".scene.on .ecran",densite:p.appareil.densite}))));
 console.log(D);

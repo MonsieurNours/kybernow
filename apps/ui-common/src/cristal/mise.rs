@@ -1,8 +1,8 @@
 //! De l'arbre aux places : styles, boîtes, mise en page (flex, grille et blocs par `taffy`, paragraphes par
 //! [`super::lignes`]).
 
-use super::css::{Decl, Live, Pseudo, Sheet, decls};
-use super::dom::{Dom, Id, NONE};
+use super::css::{Decl, Live, Pseudo, Sheet, Trace, decls, forget_answers};
+use super::dom::{Dom, Id, NONE, Name};
 use super::lignes::{AtomSize, Flow, Item, Lines, Raw};
 use super::style::{self, Computed, Disp, Len, Space, Units, calc_value};
 use std::cell::RefCell;
@@ -28,6 +28,10 @@ pub enum Kind {
     Flow(Rc<Flow>),
     /// Une image ou un dessin : sa taille propre, zéro si inconnue.
     Picture(f32, f32),
+    /// Un curseur : les styles de sa piste et de son bouton.
+    Slider(Rc<Computed>, Rc<Computed>),
+    /// Une case, cochée ou non.
+    Check(bool),
 }
 
 pub struct Bx {
@@ -56,7 +60,7 @@ pub struct Tree {
     pub boxes: Vec<Bx>,
 }
 
-type MemoKey = (u32, Vec<u32>, String, u32, Pseudo, String);
+type MemoKey = (u32, Vec<u32>, String, u32, Pseudo, Name);
 
 #[derive(Default)]
 struct Memo {
@@ -65,7 +69,7 @@ struct Memo {
     next: u32,
     screen: Option<Screen>,
     /// Dernière largeur connue d'un conteneur, d'après ses classes : la première passe tombe presque toujours juste.
-    widths: HashMap<String, (f32, f32)>,
+    widths: HashMap<Vec<Name>, (f32, f32)>,
 }
 
 /// La feuille, et les valeurs déjà calculées d'une image à l'autre.
@@ -118,7 +122,7 @@ fn defaults(tag: &str) -> fn(&mut Computed) {
         "button" => button,
         "input" | "textarea" | "select" => input,
         "kbd" | "code" | "samp" => mono,
-        "title" | "defs" | "template" | "head" | "option" => none,
+        "title" | "defs" | "clipPath" | "linearGradient" | "radialGradient" | "template" | "head" | "option" => none,
         _ => inline,
     }
 }
@@ -132,16 +136,26 @@ struct Build<'a> {
     sizes: &'a HashMap<Id, (f32, f32)>,
     styles: Vec<Option<Rc<Computed>>>,
     boxes: Vec<Bx>,
+    above: &'a [Trace],
+    /// L'empreinte de tout ce qui décide des places.
+    print: u64,
     picture: &'a dyn Fn(&str) -> Option<(f32, f32)>,
 }
 
 pub struct Page {
+    print: u64,
     pub tree: Tree,
     pub styles: Vec<Option<Rc<Computed>>>,
 }
 
 /// Met un écran en page. `picture` donne la taille d'une image par son nom.
-pub fn lay(s: &Styler, d: &Dom, live: &Live, screen: Screen, picture: &dyn Fn(&str) -> Option<(f32, f32)>) -> Page {
+pub fn lay(s: &Styler, d: &Dom, live: &Live, screen: Screen, picture: &dyn Fn(&str) -> Option<(f32, f32)>, before: Option<&Page>) -> Page {
+    forget_answers();
+    // Les parents viennent toujours avant leurs enfants.
+    let mut above: Vec<Trace> = Vec::with_capacity(d.nodes.len());
+    for x in &d.nodes {
+        above.push(if x.parent == NONE { Trace::default() } else { let mut t = above[x.parent]; let p = &d.nodes[x.parent]; p.classes.iter().chain([&p.kind]).for_each(|n| t.add(*n)); t });
+    }
     {
         let mut m = s.memo.borrow_mut();
         if m.screen != Some(screen) || m.styles.len() > 6000 {
@@ -149,25 +163,34 @@ pub fn lay(s: &Styler, d: &Dom, live: &Live, screen: Screen, picture: &dyn Fn(&s
             m.screen = Some(screen);
         }
     }
-    let class_key = |n: Id| d.nodes[n].classes.join(" ");
+    let class_key = |n: Id| d.nodes[n].classes.clone();
     let mut sizes: HashMap<Id, (f32, f32)> = HashMap::new();
     {
         let m = s.memo.borrow();
         for (i, n) in d.nodes.iter().enumerate().filter(|(_, n)| !n.classes.is_empty()) {
-            if let Some(w) = m.widths.get(&n.classes.join(" ")) {
+            if let Some(w) = m.widths.get(&n.classes) {
                 sizes.insert(i, *w);
             }
         }
     }
     let mut pass = 0;
     loop {
-        let mut b = Build { s, d, live, screen, sizes: &sizes, styles: vec![None; d.nodes.len()], boxes: Vec::new(), picture };
+        let mut b = Build { s, d, live, screen, sizes: &sizes, styles: vec![None; d.nodes.len()], boxes: Vec::new(), above: &above, print: 0, picture };
         let root = Rc::new(Computed::root(screen.k));
         b.styles[0] = Some(root.clone());
         b.boxes.push(Bx::new(0, Pseudo::None, Rc::new(Computed { disp: Disp::Block, lay: Style { display: Display::Block, position: Position::Relative, size: taffy::Size { width: Dimension::length(screen.w), height: Dimension::length(screen.h) }, ..Style::DEFAULT }, ..(*root).clone() }), Kind::Block, 0));
         b.kids(0, 0);
+        let print = b.print;
         let mut tree = Tree { boxes: b.boxes };
         let styles = b.styles;
+        // Rien n'a bougé depuis l'image d'avant (un survol, une couleur) : les places sont déjà connues.
+        if let Some(p) = before.filter(|p| p.print == print && p.tree.boxes.len() == tree.boxes.len()) {
+            for (x, y) in tree.boxes.iter_mut().zip(&p.tree.boxes) {
+                (x.layout, x.x, x.y, x.lines, x.inset_top, x.holder) = (y.layout, y.x, y.y, y.lines.clone(), y.inset_top, y.holder);
+                x.hoisted.clone_from(&y.hoisted);
+            }
+            return Page { print, tree, styles };
+        }
         compute_root_layout(&mut tree, NodeId::from(0usize), taffy::Size { width: AvailableSpace::Definite(screen.w), height: AvailableSpace::Definite(screen.h) });
         tree.place(0, 0.0, 0.0);
         // Un conteneur n'a pas la taille prévue : tout ce qui s'y rapporte est à refaire.
@@ -182,7 +205,7 @@ pub fn lay(s: &Styler, d: &Dom, live: &Live, screen: Screen, picture: &dyn Fn(&s
         }
         pass += 1;
         if !moved || pass == 4 {
-            return Page { tree, styles };
+            return Page { print, tree, styles };
         }
     }
 }
@@ -225,7 +248,7 @@ impl Build<'_> {
         let x = &self.d.nodes[n];
         let up = if pseudo == Pseudo::None { x.parent } else { n };
         let mut found = Vec::new();
-        self.s.sheet.matching(self.d, n, pseudo, self.live, &mut found);
+        self.s.sheet.matching(self.d, n, pseudo, self.live, &self.above[n], &mut found);
         let k = self.screen.k;
         found.retain(|i| {
             self.s.sheet.rules[*i as usize].when.iter().all(|(who, c)| match who {
@@ -237,6 +260,9 @@ impl Build<'_> {
         let inline = if pseudo == Pseudo::None { x.attr("style").unwrap_or("") } else { "" };
         // Les dessins portent des attributs qui valent des styles.
         let mut own = String::new();
+        if pseudo == Pseudo::None && x.attr("hidden").is_some() {
+            own.push_str("display:none;");
+        }
         if pseudo == Pseudo::None {
             for (a, v) in &x.attrs {
                 if matches!(a.as_str(), "fill" | "stroke" | "stroke-width" | "stroke-linecap" | "stroke-linejoin" | "stroke-dasharray" | "stroke-dashoffset" | "opacity" | "fill-opacity" | "text-anchor") || a.starts_with("font-") {
@@ -244,7 +270,7 @@ impl Build<'_> {
                 }
             }
         }
-        let key: MemoKey = (parent.id, found, format!("{own}\u{1}{inline}"), cq.to_bits(), pseudo, x.tag.clone());
+        let key: MemoKey = (parent.id, found, format!("{own}\u{1}{inline}"), cq.to_bits(), pseudo, x.kind);
         if let Some(c) = self.s.memo.borrow().styles.get(&key) {
             return c.clone();
         }
@@ -252,7 +278,7 @@ impl Build<'_> {
         let (own, inline) = (cached(&own), cached(inline));
         let rules: Vec<&Decl> = key.1.iter().flat_map(|i| self.s.sheet.rules[*i as usize].decls.iter()).collect();
         let all: Vec<&Decl> = own.iter().chain(rules.iter().copied().filter(|d| !d.important)).chain(inline.iter().filter(|d| !d.important)).chain(rules.iter().copied().filter(|d| d.important)).chain(inline.iter().filter(|d| d.important)).collect();
-        let units = Units { k, em: parent.font.size, mono: false, cqw: cq / 100.0, vw: self.screen.w / 100.0, vh: self.screen.h / 100.0 };
+        let units = Units { k, em: parent.font.size, ch: 0.5 * parent.font.size, cqw: cq / 100.0, vw: self.screen.w / 100.0, vh: self.screen.h / 100.0 };
         let mut unknown = Vec::new();
         let mut c = style::compute(parent, if pseudo == Pseudo::None { defaults(&x.tag) } else { |_| {} }, &all, units, &mut unknown);
         if !unknown.is_empty() {
@@ -264,9 +290,12 @@ impl Build<'_> {
         }
         c.lay.display = match c.disp { Disp::None => Display::None, Disp::Flex | Disp::InlineFlex => Display::Flex, Disp::Grid | Disp::InlineGrid => Display::Grid, Disp::InlineBlock => Display::FlowRoot, _ => Display::Block };
         c.lay.item_is_replaced = matches!(x.tag.as_str(), "img" | "svg" | "canvas") && pseudo == Pseudo::None;
+        // `width:100%` d'une image ne pousse pas la colonne qui la contient.
+        c.lay.item_is_compressible_replaced = c.lay.item_is_replaced;
         let mut m = self.s.memo.borrow_mut();
         m.next += 1;
         c.id = m.next;
+        c.seal();
         let c = Rc::new(c);
         m.styles.insert(key, c.clone());
         c
@@ -305,7 +334,18 @@ impl Build<'_> {
         o
     }
 
+    fn mark(&mut self, v: u64) {
+        self.print = (self.print.rotate_left(5) ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+
+    fn mark_text(&mut self, t: &str) {
+        t.as_bytes().chunks(8).for_each(|c| self.mark(c.iter().fold(0, |a, b| a << 8 | *b as u64)));
+        self.mark(t.len() as u64);
+    }
+
     fn add(&mut self, c: &Child, parent: usize) -> usize {
+        self.mark(c.style.shape);
+        self.mark((c.node as u64) << 20 | parent as u64);
         let tag = if c.pseudo == Pseudo::None { self.d.nodes[c.node].tag.as_str() } else { "" };
         let kind = match tag {
             "img" => { let s = (self.picture)(self.d.nodes[c.node].attr("src").unwrap_or("")).unwrap_or((0.0, 0.0)); Kind::Picture(s.0 * self.screen.k, s.1 * self.screen.k) }
@@ -321,13 +361,16 @@ impl Build<'_> {
             "canvas" => Kind::Picture(0.0, 0.0),
             _ => match c.style.disp { Disp::Flex | Disp::InlineFlex => Kind::Flex, Disp::Grid | Disp::InlineGrid => Kind::Grid, _ => Kind::Block },
         };
+        if let Kind::Picture(w, h) = kind {
+            self.mark((w.to_bits() as u64) << 32 | h.to_bits() as u64);
+        }
         let picture = matches!(kind, Kind::Picture(..));
         let mut b = Bx::new(c.node, c.pseudo, c.style.clone(), kind, parent);
         b.center = matches!(tag, "button" | "input" | "select") && matches!(c.style.disp, Disp::Block | Disp::InlineBlock);
         if b.center {
             Rc::make_mut(&mut b.style).lay.align_content = AlignContent::CENTER;
         }
-        if let Kind::Picture(w, h) = b.kind && w > 0.0 && h > 0.0 && c.style.lay.aspect_ratio.is_none() {
+        if let Kind::Picture(w, h) = b.kind && w > 0.0 && h > 0.0 && c.style.lay.aspect_ratio.is_none() && (c.style.lay.size.width.into_raw().is_auto() || c.style.lay.size.height.into_raw().is_auto()) {
             // Une image garde ses proportions, même quand sa largeur est bornée.
             Rc::make_mut(&mut b.style).lay.aspect_ratio = Some(w / h);
         }
@@ -337,6 +380,7 @@ impl Build<'_> {
             self.field(c, i);
         } else if c.pseudo != Pseudo::None {
             let t = c.style.content.as_deref().unwrap_or("");
+            self.mark_text(t);
             if !t.is_empty() {
                 let f = Flow::new(c.style.clone(), vec![Raw::Text(c.style.clone(), t.to_string(), c.node)]);
                 match self.boxes[i].kind {
@@ -365,7 +409,17 @@ impl Build<'_> {
     /// Un champ : sa valeur, sinon son exemple.
     fn field(&mut self, c: &Child, i: usize) {
         let x = &self.d.nodes[c.node];
-        if matches!(x.attr("type"), Some("range" | "checkbox" | "radio")) {
+        if x.attr("type") == Some("range") {
+            // Ni marge intérieure, contrairement à un champ de texte.
+            if !self.s.sheet.rules.is_empty() {
+                let l = &mut Rc::make_mut(&mut self.boxes[i].style).lay;
+                l.padding = taffy::Rect::zero();
+            }
+            self.boxes[i].kind = Kind::Slider(self.style(c.node, &c.style, Pseudo::Track), self.style(c.node, &c.style, Pseudo::Thumb));
+            return;
+        }
+        if matches!(x.attr("type"), Some("checkbox" | "radio")) {
+            self.boxes[i].kind = Kind::Check(x.attr("checked").is_some());
             return;
         }
         let v = x.attr("data-valeur").filter(|v| !v.is_empty());
@@ -373,6 +427,7 @@ impl Build<'_> {
             Some(v) => (if x.attr("type") == Some("password") { "•".repeat(v.chars().count()) } else { v.to_string() }, c.style.clone()),
             None => (x.attr("placeholder").unwrap_or("").to_string(), self.style(c.node, &c.style, Pseudo::Placeholder)),
         };
+        self.mark_text(&text);
         let mut root = (*c.style).clone();
         root.line_height = style::LineHeight::Normal;
         let mut inner = (*style).clone();
@@ -399,6 +454,7 @@ impl Build<'_> {
             for c in &list {
                 if let Some(t) = &c.text {
                     if !blank(c) {
+                        self.mark_text(t);
                         self.anonymous(at, &up, Flow::new(up.clone(), vec![Raw::Text(up.clone(), t.clone(), c.node)]));
                     }
                 } else {
@@ -453,10 +509,12 @@ impl Build<'_> {
         let mut o = Vec::new();
         for c in list {
             if let Some(t) = &c.text {
+                self.mark_text(t);
                 o.push(Raw::Text(c.style.clone(), t.clone(), c.node));
                 continue;
             }
             if self.d.nodes[c.node].tag == "br" && c.pseudo == Pseudo::None {
+                self.mark(7);
                 o.push(Raw::Item(Item::Break));
                 continue;
             }
@@ -464,6 +522,7 @@ impl Build<'_> {
             if c.style.disp == Disp::Inline && !replaced {
                 let inner = if c.pseudo != Pseudo::None { vec![Child { node: c.node, pseudo: Pseudo::None, style: c.style.clone(), text: Some(c.style.content.as_deref().unwrap_or("").to_string()) }] } else { self.list(c.node, &c.style) };
                 if inner.iter().all(|k| k.text.is_some() || matches!(k.style.disp, Disp::Inline | Disp::InlineBlock | Disp::InlineFlex | Disp::InlineGrid) && !matches!(k.style.lay.position, Position::Absolute | Position::Fixed)) && !c.style.moved() {
+                    self.mark(c.style.shape);
                     o.push(Raw::Item(Item::Open { style: c.style.clone(), node: if c.pseudo == Pseudo::None { c.node } else { NONE } }));
                     o.extend(self.inline(&inner, at));
                     o.push(Raw::Item(Item::Close { style: c.style.clone() }));
@@ -528,7 +587,7 @@ impl Tree {
                     })
                 }
                 (_, true) => compute_leaf_layout(inputs, &b.style.lay, calc_value, |_, _| taffy::Size::ZERO),
-                (Kind::Flex, _) => compute_flexbox_layout(t, node, inputs),
+                (Kind::Flex | Kind::Slider(..) | Kind::Check(_), _) => compute_flexbox_layout(t, node, inputs),
                 (Kind::Grid, _) => compute_grid_layout(t, node, inputs),
                 (Kind::Block, _) => { let c = if b.style.lay.display == Display::FlowRoot || b.center { None } else { ctx }; compute_block_layout(t, node, inputs, c) }
             };
