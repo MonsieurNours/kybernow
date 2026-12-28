@@ -5,7 +5,7 @@
 //!
 //!   cargo run --example vitrine --features vitrine -- tests/maquettes/catalogue/barre.json > vues.json
 //!
-//! Sortie : `{"<écran>": {"fr": {"view", "page", "copied", "textes"}, "en": …}}`.
+//! Sortie : `{"<écran>": {"fr": {"input", "view", "page", "copied", "texts"}, "en": …}}`.
 
 use serde_json::{Map, Value, json};
 use station_view::{Lang, panel_texts, view};
@@ -152,10 +152,11 @@ fn main() {
             continue;
         }
         let both = ["fr", "en"].map(|lang| {
-            let shown = view(&input(&o, lang));
+            let asked = input(&o, lang);
+            let shown = view(&asked);
             let texts = panel_texts(if lang == "en" { Lang::En } else { Lang::Fr });
             let copied = steps.iter().any(|s| s.contains("[data-a=lien]"));
-            (lang.to_owned(), json!({ "view": shown, "page": page(&o), "copied": copied, "texts": texts, "poser": o }))
+            (lang.to_owned(), json!({ "view": shown, "page": page(&o), "copied": copied, "texts": texts, "input": asked }))
         });
         out.insert(id.clone(), Value::Object(both.into_iter().collect()));
     }

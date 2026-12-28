@@ -1,1048 +1,564 @@
-//! Icône, panneau, menu et boucle d'événements.
+//! L'icône de KyberNow Station près de l'horloge, sous Windows et sous Linux
+//! (docs/icone-station.md).
 //!
-//! Clic gauche : le panneau (`panel.rs`), dessiné comme le reste de KyberNow.
-//! Clic droit : le menu de Windows, qui sert aussi de secours si WebView2 manque.
-//! Le partage d'un écran du PC (KyberNow Share) part de l'un ou de l'autre :
-//! le choix de l'écran et le partage ouvert vivent dans le panneau. Une demande
-//! pour le rejoindre (un invité venu par le relais) ouvre le panneau sur le partage.
-//! Le prêt de l'ordinateur (`docs/pret.md`) de même : « Prêter l'ordinateur… »
-//! (le code, dans le panneau), les demandes des amis, « Reprendre l'ordinateur ».
-//! Un fil surveille les services et la console toutes les deux secondes ; les
-//! actions longues (démarrage, arrêt, invite UAC) tournent dans leur propre fil.
-//! Le fil principal ne fait qu'afficher : il relit l'état deux fois par seconde.
+//! - Windows : clic, le panneau ; clic droit, le menu de Windows.
+//! - Linux : un clic ouvre le menu (l'extension AppIndicator de GNOME et Plasma
+//!   n'affichent que lui) ; le panneau y est une petite fenêtre, qu'ouvrent les
+//!   entrées du menu et le lancement de KyberNow Station depuis les apps.
+//!
+//! Ce qui s'affiche est calculé par `station_view` ; ce que la Station devient,
+//! suivi par `model`. La boucle dort tant que rien ne change.
 
 use std::collections::HashSet;
-use std::ptr::{null, null_mut};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use serde_json::{Value, json};
-use tao::event::{Event, StartCause, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
-use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Threading::CreateMutexW;
-use windows_sys::Win32::UI::Controls::{
-    TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TDCBF_CANCEL_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION, TaskDialogIndirect,
-};
-use windows_sys::Win32::UI::Shell::ShellExecuteW;
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    IDYES, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW, SW_SHOWNORMAL,
-};
+use tao::event::{Event, StartCause};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+use tray_icon::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+use tray_icon::{TrayIcon, TrayIconBuilder};
+#[cfg(windows)]
+use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent};
 
-use crate::console::{self, Client};
-use crate::i18n::{lang, list, t};
-use crate::wide;
-use crate::icons::Icons;
-use crate::status::{Look, Snapshot, describe};
+use crate::i18n::{lang, t};
+use crate::icons::Look;
+use crate::model::{self, Shared, lock};
 use crate::panel::Panel;
-use crate::services::{self, ADMIN, KYBER, State};
-use crate::lend::host as lend;
-use crate::{password, qr, share, startup};
+use crate::{TITLE, os};
 
-/// Nom affiché : infobulle, boîtes de message, première ligne du menu.
-pub const TITLE: &str = "KyberNow Station";
-
-/// Message d'erreur, depuis n'importe quel fil.
-pub fn alert(text: &str) {
-    let (text, title) = (wide(text), wide(TITLE));
-    unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST) };
-}
-
-fn confirm(text: &str) -> bool {
-    let (text, title) = (wide(text), wide(TITLE));
-    unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND) == IDYES }
-}
-
-fn open_url(url: &str) {
-    let (verb, url) = (wide("open"), wide(url));
-    unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), url.as_ptr(), null(), null(), SW_SHOWNORMAL) };
-}
-
-fn open_console() -> Result<()> {
-    open_console_at("")
-}
-
-/// Une page de la console (« updates »…), la page d'accueil si vide.
-fn open_console_at(page: &str) -> Result<()> {
-    let port = console::port().ok_or_else(|| anyhow::anyhow!(t("tray.consolePortMissing", &[])))?;
-    let url = console::url(port);
-    open_url(&if page.is_empty() { url } else { format!("{url}#/{page}") });
-    Ok(())
-}
-
-fn poll(client: &Client) -> Snapshot {
-    let kyber = services::state(KYBER);
-    let admin = services::state(ADMIN);
-    let console = if admin == State::Running { console::port().and_then(|p| client.local_state(p)) } else { None };
-    Snapshot { kyber, admin, console, start_with_computer: startup::enabled() }
-}
-
-/// Le partage vu du panneau, en plus de ce qu'en dit la console : les écrans
-/// à choisir, une action en cours, le dernier refus d'Admin.
-#[derive(Debug, Clone, Default, PartialEq)]
-struct ShareUi {
-    /// Écrans du PC, lus à l'ouverture du choix (`None` : en lecture).
-    displays: Option<Vec<Value>>,
-    busy: bool,
-    /// Refus d'Admin (partage coupé, appareil en session…), dans sa langue.
-    error: Option<String>,
-}
-
-/// Le prêt vu du panneau, en plus de la vue d'Admin : une action en cours,
-/// le dernier refus d'Admin.
-#[derive(Debug, Clone, Default, PartialEq)]
-struct LendUi {
-    busy: bool,
-    error: Option<String>,
-}
-
-/// L'avertissement du prêt (« Votre ami joue dans votre session Windows… »)
-/// a été montré : noté dans le profil, il ne revient plus.
-fn lend_warned_path() -> Option<std::path::PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join(r"KyberNow\lend\warned"))
-}
-
-/// Ce que donne une action du partage.
-enum ShareChange {
-    Displays(Vec<Value>),
-    /// Le partage après l'action (ouverture, nouveau code, droits, invité retiré).
-    View(Value),
-    Closed,
-}
-
-/// Qui occupe l'ordinateur, pour les confirmations (arrêter, redémarrer, quitter).
-enum Occupied {
-    Free,
-    /// Un appareil est en session (avec ou sans invités).
-    Device,
-    /// Un partage lancé depuis le PC, et les prénoms de ses invités.
-    Guests(Vec<String>),
-}
-
-#[derive(Default)]
-struct Shared {
-    snapshot: Option<Snapshot>,
-    /// Action en cours (clé de `tray.busy`), affichée à la place de l'état du serveur.
-    busy: Option<&'static str>,
-    /// Code d'initialisation après « Réinitialiser le mot de passe de la console ».
-    setup_code: Option<String>,
-    share_ui: ShareUi,
-    lend_ui: LendUi,
-    lend_warned: bool,
-}
-
-/// Le partage a changé (réponse d'une action) : montré sans attendre le prochain relevé.
-fn set_share(s: &mut Shared, view: Option<Value>) {
-    let view = view.filter(|v| v["open"].as_bool() != Some(false));
-    if let Some(console) = s.snapshot.as_mut().and_then(|snap| snap.console.as_mut()) {
-        console.share = view;
-    }
-}
-
-/// Le prêt a changé (réponse d'une action) : montré sans attendre le prochain relevé.
-fn set_lend(s: &mut Shared, view: Value) {
-    if let Some(console) = s.snapshot.as_mut().and_then(|snap| snap.console.as_mut()) {
-        console.lend = Some(view);
-    }
-}
-
-type SharedState = Arc<Mutex<Shared>>;
-
-fn watch(shared: SharedState, wake: Receiver<()>) {
-    let mut client = Client::new();
-    loop {
-        // Certificat de la console régénéré ou noté depuis (kybernow.json) : client refait.
-        if console::fingerprint() != client.fingerprint {
-            client = Client::new();
-        }
-        let snapshot = poll(&client);
-        // Le mot de passe a été choisi : le code ne sert plus.
-        let showing_code = shared.lock().unwrap().setup_code.is_some();
-        let configured = showing_code
-            && snapshot.admin == State::Running
-            && console::port().and_then(|p| client.configured(p)) == Some(true);
-        {
-            let mut s = shared.lock().unwrap();
-            if configured {
-                s.setup_code = None;
-            }
-            s.snapshot = Some(snapshot);
-        }
-        match wake.recv_timeout(Duration::from_secs(2)) {
-            Ok(()) | Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => return,
-        }
-    }
-}
-
-fn state_name(s: State) -> &'static str {
-    match s {
-        State::Running => "running",
-        State::Starting => "starting",
-        State::Stopping => "stopping",
-        State::Stopped => "stopped",
-        State::Missing => "missing",
-        State::Unknown => "unknown",
-    }
-}
-
-/// Le partage tel que le panneau l'affiche, avec le QR code de son lien.
-fn share_for_panel(share: &Value) -> Value {
-    let mut share = share.clone();
-    share["qr"] = share["link"].as_str().and_then(qr::svg).map_or(Value::Null, Value::from);
-    share
-}
-
-/// Le prêt tel que le panneau l'affiche : le QR code du lien du code, et
-/// l'heure de fin déjà écrite (« 18 h »).
-fn lend_for_panel(view: &Value) -> Value {
-    let mut view = view.clone();
-    if let Some(link) = view["code"]["link"].as_str() {
-        view["code"]["qr"] = qr::svg(link).map_or(Value::Null, Value::from);
-    }
-    if view["borrower"].is_object() {
-        view["borrower"]["untilText"] = view["borrower"]["until"].as_i64().and_then(|u| crate::lend::clock_at(lang(), u)).map_or(Value::Null, Value::from);
-    }
-    view
-}
-
-/// L'état tel que le panneau l'affiche.
-fn panel_state(s: &Snapshot, busy: Option<&str>, setup_code: Option<&str>, share_ui: &ShareUi, lend_ui: &LendUi, lend_warned: bool) -> Value {
-    json!({
-        "service": state_name(s.kyber),
-        "adminMissing": s.admin == State::Missing,
-        "busy": busy.map(|key| t(key, &[])),
-        "startWithComputer": s.start_with_computer,
-        "setupCode": setup_code,
-        "version": env!("CARGO_PKG_VERSION"),
-        "console": s.console.as_ref().map(|c| json!({
-            "pairRequests": c.pair_requests,
-            "remoteAdmin": c.remote_admin,
-            "pendingAccess": c.pending_access,
-            "session": c.session,
-            "user": c.user,
-            "update": c.update,
-            "version": c.version,
-            "hostname": c.hostname,
-            "address": c.address,
-            "live": c.live,
-            "last": c.last,
-            "share": c.share.as_ref().map(share_for_panel),
-            "shareEnabled": c.share_enabled,
-            "lend": c.lend.as_ref().map(lend_for_panel),
-            "relay": c.relay,
-        })),
-        "shareUi": {
-            "displays": share_ui.displays,
-            "busy": share_ui.busy,
-            "error": share_ui.error,
-        },
-        "lendUi": {
-            "busy": lend_ui.busy,
-            "error": lend_ui.error,
-            "warned": lend_warned,
-        },
-    })
-}
-
-/// Ce que l'icône a affiché : l'état, l'action en cours, le code
-/// d'initialisation, le partage et le prêt vus du panneau, la ligne de la session.
-type Shown = (Snapshot, Option<&'static str>, Option<String>, ShareUi, LendUi, String);
-
-/// Événements de l'icône, du menu et du panneau, ramenés dans la boucle.
+/// Ce qui réveille la boucle.
 pub enum UserEvent {
+    /// La Station a changé.
+    Changed,
+    #[cfg(windows)]
     Tray(TrayIconEvent),
     Menu(MenuEvent),
-    Panel(String),
+    /// Un message de la page du panneau.
+    Page(String),
+    /// Une demande venue d'ailleurs : notification, seconde ouverture.
+    Order(Value),
     /// Le panneau reprend le focus perdu à son ouverture (`Panel::focus_lost`).
-    PanelRefocus,
+    #[cfg(windows)]
+    Refocus,
 }
 
 struct App {
     tray: TrayIcon,
-    icons: Icons,
-    panel: Option<Panel>,
-    menu: Menu,
-    status: MenuItem,
-    session: MenuItem,
-    /// « Relais joint », « Relais injoignable (…) » sous la session, seulement
-    /// quand le relais compte (`relay_shown` : la ligne est dans le menu).
-    relay: MenuItem,
-    relay_shown: bool,
-    /// « Partager un écran… », ou « Arrêter le partage » quand un partage est ouvert.
-    share: MenuItem,
-    /// « Prêter l'ordinateur… », ou pendant un prêt « Reprendre l'ordinateur »
-    /// (« Reprendre tout de suite » pendant le préavis).
-    lend: MenuItem,
-    open: MenuItem,
-    updates: MenuItem,
-    toggle: MenuItem,
-    restart: MenuItem,
-    start_with_computer: CheckMenuItem,
-    reset: MenuItem,
-    quit: MenuItem,
-    shared: SharedState,
+    panel: Panel,
+    toasts: os::Toasts,
+    shared: Shared,
     wake: Sender<()>,
-    /// Ce qui est affiché ; la dernière chaîne : la ligne du prêt (son décompte
-    /// change chaque seconde sans que rien d'autre ne change).
-    shown: Option<Shown>,
-    look: Option<Look>,
-    /// Demandes d'accès déjà signalées (le panneau s'ouvre pour les nouvelles).
-    seen_requests: HashSet<String>,
-    /// Les personnes déjà vues avec Admin ouvert à distance.
-    seen_remote: HashSet<String>,
-    /// Demandes pour rejoindre le partage déjà signalées (de même).
-    seen_asks: HashSet<String>,
-    /// Demandes d'emprunt (et préavis d'un créneau) déjà signalés (de même).
-    seen_lend: HashSet<String>,
+    /// La dernière vue calculée.
+    view: Value,
+    /// Ce que l'icône montre déjà : on n'y retouche que si cela change.
+    look: Option<(Look, u32, bool)>,
+    tooltip: String,
+    menu: BuiltMenu,
+    /// Les avis en cours, et ceux qu'on ne montre qu'une fois pour toutes.
+    notices: HashSet<String>,
+    once: Once,
     done: bool,
 }
 
 pub fn run() -> Result<()> {
-    // Une seule icône par session ; une seconde ouverture (menu Démarrer) ouvre la console.
-    let name = wide(r"Local\KyberNow.Tray");
-    let mutex = unsafe { CreateMutexW(null(), 1, name.as_ptr()) };
-    if !mutex.is_null() && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        return open_console();
+    if !os::single_instance() {
+        return second_launch();
     }
-
-    // Un prêt mal fini (agent tombé, PC redémarré en plein prêt) : remis en état.
+    os::prepare();
+    // Un prêt mal fini (agent tombé, ordinateur redémarré en plein prêt) : remis en état.
+    #[cfg(windows)]
     std::thread::spawn(crate::lend::agent::repair_at_start);
-
-    let shared: SharedState = Arc::new(Mutex::new(Shared {
-        lend_warned: lend_warned_path().is_some_and(|p| p.exists()),
-        ..Default::default()
-    }));
-    let (wake, wake_rx) = mpsc::channel();
-    {
-        let shared = shared.clone();
-        std::thread::spawn(move || watch(shared, wake_rx));
-    }
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    let shared = Shared::default();
+    let (wake, woken) = mpsc::channel();
     {
-        let proxy = Mutex::new(proxy.clone());
+        let (shared, send) = (shared.clone(), sender(&proxy));
+        std::thread::spawn(move || model::watch(shared, woken, move || send(UserEvent::Changed)));
+    }
+    #[cfg(windows)]
+    {
+        let send = sender(&proxy);
+        // Le survol n'a rien à faire faire : il ne réveille pas la boucle.
         TrayIconEvent::set_event_handler(Some(move |e| {
-            let _ = proxy.lock().unwrap().send_event(UserEvent::Tray(e));
+            if matches!(e, TrayIconEvent::Click { .. }) {
+                send(UserEvent::Tray(e));
+            }
         }));
     }
-    {
-        let proxy = Mutex::new(proxy.clone());
-        MenuEvent::set_event_handler(Some(move |e| {
-            let _ = proxy.lock().unwrap().send_event(UserEvent::Menu(e));
-        }));
-    }
+    let send = sender(&proxy);
+    MenuEvent::set_event_handler(Some(move |e| send(UserEvent::Menu(e))));
+    let send = sender(&proxy);
+    let toasts = os::Toasts::new(move |order| send(UserEvent::Order(order)));
+    #[cfg(target_os = "linux")]
+    os::listen(sender(&proxy));
 
-    // Sans WebView2, pas de panneau : le menu s'ouvre aussi au clic gauche.
-    let panel = match Panel::new(&event_loop, proxy.clone()) {
-        Ok(p) => Some(p),
-        Err(e) => {
-            eprintln!("panneau indisponible : {e:#}");
-            None
-        }
-    };
-
-    let status = MenuItem::new(TITLE, false, None);
-    let session = MenuItem::new(t("tray.session.wait", &[]), false, None);
-    let relay = MenuItem::new("", false, None);
-    let share = MenuItem::new(t("tray.menu.share", &[]), false, None);
-    let lend = MenuItem::new(t("tray.menu.lend", &[]), false, None);
-    let open = MenuItem::new(t("tray.menu.openConsole", &[]), true, None);
-    let updates = MenuItem::new(t("tray.menu.updates", &[]), true, None);
-    let toggle = MenuItem::new(t("tray.menu.stopServer", &[]), false, None);
-    let restart = MenuItem::new(t("tray.menu.restartServer", &[]), false, None);
-    let start_with_computer = CheckMenuItem::new(t("tray.menu.startWithComputer", &[]), false, false, None);
-    let reset = MenuItem::new(t("tray.menu.resetPassword", &[]), true, None);
-    let quit = MenuItem::new(t("tray.menu.quit", &[]), true, None);
-    let menu = Menu::new();
-    menu.append_items(&[
-        &status,
-        &session,
-        &PredefinedMenuItem::separator(),
-        &share,
-        &lend,
-        &PredefinedMenuItem::separator(),
-        &open,
-        &updates,
-        &PredefinedMenuItem::separator(),
-        &toggle,
-        &restart,
-        &PredefinedMenuItem::separator(),
-        &start_with_computer,
-        &reset,
-        &PredefinedMenuItem::separator(),
-        &quit,
-    ])?;
-
-    let icons = Icons::load()?;
-    let tray = TrayIconBuilder::new()
-        .with_menu(Box::new(menu.clone()))
-        .with_menu_on_left_click(panel.is_none())
-        .with_tooltip(TITLE)
-        .with_icon(icons.get(Look::Stopped)?)
-        .build()?;
-
+    let panel = Panel::new(&event_loop, proxy)?;
     let mut app = App {
-        tray,
-        icons,
+        tray: tray(&panel)?,
         panel,
-        menu,
-        status,
-        session,
-        relay,
-        relay_shown: false,
-        share,
-        lend,
-        open,
-        updates,
-        toggle,
-        restart,
-        start_with_computer,
-        reset,
-        quit,
+        toasts,
         shared,
         wake,
-        shown: None,
+        view: Value::Null,
         look: None,
-        seen_requests: Default::default(),
-        seen_remote: Default::default(),
-        seen_asks: Default::default(),
-        seen_lend: Default::default(),
+        tooltip: String::new(),
+        menu: BuiltMenu::default(),
+        notices: HashSet::new(),
+        once: Once::load(),
         done: false,
     };
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).as_deref() != Some(crate::BACKGROUND_ARG) {
+        app.order(&os::first_page());
+    }
 
     event_loop.run(move |event, _, control_flow| {
         match event {
-            Event::NewEvents(StartCause::Init) | Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
-                app.refresh();
-                *control_flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(500));
-            }
+            Event::NewEvents(StartCause::ResumeTimeReached { .. }) => app.refresh(),
+            Event::UserEvent(UserEvent::Changed) => app.refresh(),
+            #[cfg(windows)]
             Event::UserEvent(UserEvent::Tray(e)) => app.on_tray(e),
-            Event::UserEvent(UserEvent::Menu(e)) => app.on_menu(e),
-            Event::UserEvent(UserEvent::Panel(json)) => app.on_panel(&json),
-            Event::UserEvent(UserEvent::PanelRefocus) => {
-                if let Some(p) = app.panel.as_mut() {
-                    p.refocus();
+            Event::UserEvent(UserEvent::Menu(e)) => {
+                if let Some(cmd) = app.menu.commands.iter().find(|(id, _)| *id == *e.id()).map(|(_, c)| c.clone()) {
+                    app.order(&cmd);
                 }
             }
-            Event::WindowEvent { window_id, event: WindowEvent::Focused(false), .. }
-                if app.panel.as_ref().is_some_and(|p| p.id() == window_id) =>
-            {
-                if let Some(p) = app.panel.as_mut() {
-                    p.focus_lost();
-                }
-            }
+            Event::UserEvent(UserEvent::Page(text)) => app.on_page(&text),
+            Event::UserEvent(UserEvent::Order(order)) => app.order(&order),
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::Refocus) => app.panel.refocus(),
+            Event::WindowEvent { window_id, event, .. } if app.panel.id() == window_id => app.panel.on_window(&event),
             _ => {}
         }
-        if app.done {
-            *control_flow = ControlFlow::Exit;
-        }
+        *control_flow = match (app.done, app.next_wake()) {
+            (true, _) => ControlFlow::Exit,
+            (_, Some(at)) => ControlFlow::WaitUntil(at),
+            _ => ControlFlow::Wait,
+        };
     });
+}
+
+/// Une copie partageable de l'entrée de la boucle.
+fn sender(proxy: &EventLoopProxy<UserEvent>) -> impl Fn(UserEvent) + Send + Sync + Clone + 'static {
+    let proxy = Arc::new(Mutex::new(proxy.clone()));
+    move |event| {
+        let _ = proxy.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(event);
+    }
+}
+
+/// KyberNow Station ouverte une seconde fois : Admin sous Windows (menu
+/// Démarrer) ; sous Linux, la fenêtre de l'icône déjà là.
+fn second_launch() -> Result<()> {
+    #[cfg(target_os = "linux")]
+    return os::ask_first(std::env::args().nth(1).as_deref());
+    #[cfg(windows)]
+    model::open_page("")
+}
+
+fn tray(panel: &Panel) -> Result<TrayIcon> {
+    let _ = panel;
+    let tray = TrayIconBuilder::new().with_id("kybernow-station").with_tooltip(TITLE);
+    // Linux : le menu fait l'icône ; il se remplit au premier relevé.
+    #[cfg(target_os = "linux")]
+    let tray = tray.with_menu(Box::new(Menu::new())).with_title(TITLE);
+    Ok(tray.build()?)
 }
 
 impl App {
-    fn snapshot(&self) -> (Option<Snapshot>, Option<&'static str>, Option<String>, ShareUi) {
-        let s = self.shared.lock().unwrap();
-        (s.snapshot.clone(), s.busy, s.setup_code.clone(), s.share_ui.clone())
-    }
-
-    fn lend_ui(&self) -> (LendUi, bool) {
-        let s = self.shared.lock().unwrap();
-        (s.lend_ui.clone(), s.lend_warned)
+    /// La boucle se réveille d'elle-même pour un décompte, et pour rendre la
+    /// mémoire du panneau quelque temps après sa fermeture.
+    fn next_wake(&mut self) -> Option<Instant> {
+        let second = (self.view["ticking"] == true && !self.panel.is_visible()).then(|| Instant::now() + Duration::from_secs(1));
+        [second, self.panel.expiry()].into_iter().flatten().min()
     }
 
     fn refresh(&mut self) {
-        if let Some(p) = self.panel.as_mut() {
-            p.tick();
+        self.panel.expire();
+        let input = {
+            let m = lock(&self.shared);
+            if !m.known() {
+                return;
+            }
+            m.input()
+        };
+        // Panneau fermé : ni pages ni QR codes à préparer.
+        self.view = if self.panel.is_visible() { station_view::view(&input) } else { station_view::summary(&input) };
+        self.show_icon();
+        self.show_notices();
+        #[cfg(target_os = "linux")]
+        self.menu.show(&self.tray, &self.view["menu"]);
+        self.panel.push(&self.view["panel"]);
+    }
+
+    fn show_icon(&mut self) {
+        let look = Look::from_name(self.view["icon"].as_str().unwrap_or_default());
+        #[cfg(windows)]
+        {
+            let (size, dark) = (self.panel.icon_size(), os::light_bar());
+            if self.look != Some((look, size, dark)) && crate::icons::icon(look, size, dark).is_ok_and(|i| self.tray.set_icon(Some(i)).is_ok()) {
+                self.look = Some((look, size, dark));
+            }
         }
-        let (Some(snap), busy, code, share_ui) = self.snapshot() else { return };
-        let (lend_ui, lend_warned) = self.lend_ui();
-        let (status, session, look) = describe(&snap, busy);
-        if self.shown.as_ref().is_some_and(|(s, b, c, u, l, line)| *s == snap && *b == busy && *c == code && *u == share_ui && *l == lend_ui && *line == session) {
+        #[cfg(target_os = "linux")]
+        if self.look != Some((look, 0, false)) {
+            os::set_icon(&self.tray, look);
+            self.look = Some((look, 0, false));
+        }
+        let tooltip = self.view["tooltip"].as_str().unwrap_or(TITLE);
+        if self.tooltip != tooltip {
+            // Linux : pas d'infobulle, mais un titre que Plasma montre au survol.
+            #[cfg(target_os = "linux")]
+            os::set_title(&self.tray, &tooltip.replace('\n', " · "));
+            #[cfg(windows)]
+            let _ = self.tray.set_tooltip(Some(clip(tooltip)));
+            self.tooltip = tooltip.to_owned();
+        }
+    }
+
+    /// Un avis nouveau, une fois chacun ; retiré quand il n'a plus lieu d'être.
+    fn show_notices(&mut self) {
+        // Admin muet un instant : ses avis reviendraient comme neufs.
+        if lock(&self.shared).state().is_null() {
             return;
         }
-        let idle = busy.is_none();
-        self.status.set_text(&status);
-        self.session.set_text(&session);
-        self.toggle.set_text(t(if snap.kyber.is_up() { "tray.menu.stopServer" } else { "tray.menu.startServer" }, &[]));
-        self.toggle.set_enabled(idle && matches!(snap.kyber, State::Running | State::Stopped));
-        self.restart.set_enabled(idle && matches!(snap.kyber, State::Running | State::Stopped));
-        self.start_with_computer.set_checked(snap.start_with_computer == Some(true));
-        self.start_with_computer.set_enabled(idle && snap.start_with_computer.is_some());
-        self.reset.set_enabled(idle && snap.admin != State::Missing);
-        self.open.set_enabled(snap.admin != State::Missing);
-        let update = snap.console.as_ref().and_then(|c| c.update.clone());
-        self.updates.set_text(match &update {
-            Some(v) => t("tray.menu.installVersion", &[("version", v)]),
-            None => t("tray.menu.updates", &[]),
-        });
-        self.updates.set_enabled(snap.admin == State::Running);
-        // Partager un écran du PC : pas pendant la session d'un appareil (c'est lui
-        // qui partage), ni quand le partage est coupé ; un partage ouvert s'arrête d'ici.
-        let console = snap.console.as_ref().filter(|_| snap.kyber == State::Running);
-        let share_open = console.is_some_and(|c| c.share.is_some());
-        self.share.set_text(t(if share_open { "tray.menu.stopShare" } else { "tray.menu.share" }, &[]));
-        self.share.set_enabled(
-            idle && !share_ui.busy && console.is_some_and(|c| c.share.is_some() || (c.share_enabled && !c.device_session())),
-        );
-        // Prêter l'ordinateur : quand le prêt est activé dans Admin ; pendant un
-        // prêt, le reprendre d'ici (tout de suite pendant le préavis).
-        let lend_view = console.and_then(|c| c.lend.as_ref());
-        let lent = lend_view.is_some_and(lend::active);
-        let notice = lend_view.and_then(lend::notice_end).is_some();
-        self.lend.set_text(t(
-            match (lent, notice) {
-                (true, true) => "tray.menu.takeBackNow",
-                (true, false) => "tray.menu.takeBack",
-                _ => "tray.menu.lend",
-            },
-            &[],
-        ));
-        self.lend.set_enabled(idle && !lend_ui.busy && lend_view.is_some_and(|l| lent || l["enabled"] == true));
-        // L'état du relais, sous la session, quand il compte : joint, ou injoignable.
-        let relay = console.and_then(|c| c.relay.as_ref()).and_then(|r| share::relay_line(lang(), r));
-        if let Some(text) = &relay {
-            self.relay.set_text(text);
+        let all = self.view["notices"].as_array().cloned().unwrap_or_default();
+        let ids: HashSet<String> = all.iter().filter_map(|n| n["id"].as_str().map(str::to_owned)).collect();
+        for gone in self.notices.difference(&ids) {
+            self.toasts.hide(gone);
         }
-        if relay.is_some() != self.relay_shown {
-            let changed = if relay.is_some() { self.menu.insert(&self.relay, 2) } else { self.menu.remove(&self.relay) };
-            self.relay_shown = if changed.is_ok() { relay.is_some() } else { self.relay_shown };
-        }
-        let _ = self.tray.set_tooltip(Some(format!("{TITLE}\n{status}\n{session}")));
-        if self.look != Some(look) {
-            if let Ok(icon) = self.icons.get(look) {
-                let _ = self.tray.set_icon(Some(icon));
-                self.look = Some(look);
+        let known = std::mem::replace(&mut self.notices, ids);
+        for notice in all {
+            let id = notice["id"].as_str().unwrap_or_default();
+            if known.contains(id) || (notice["once"] == true && !self.once.first(id)) || self.panel.is_visible() {
+                continue;
             }
-        }
-        // Une demande nouvelle, une fois chacune : le panneau s'ouvre de lui-même
-        // pour que la personne devant l'ordinateur la voie. Un appareil demande
-        // l'accès : l'accueil ; un invité venu par le relais demande à rejoindre
-        // le partage lancé depuis le PC : la page du partage.
-        let requests: HashSet<String> = snap
-            .console
-            .as_ref()
-            .map(|c| c.pair_requests.iter().filter_map(|r| r["id"].as_str().map(str::to_owned)).collect())
-            .unwrap_or_default();
-        let asks: HashSet<String> =
-            console.and_then(|c| c.share.as_ref()).map(|s| share::local_request_ids(s).into_iter().collect()).unwrap_or_default();
-        // Un ami veut emprunter l'ordinateur, ou son créneau commence : la page du prêt.
-        let lend_asks: HashSet<String> = lend_view.map(|l| lend::request_ids(l).into_iter().chain(lend::slot_start(l)).collect()).unwrap_or_default();
-        // Admin ouvert à distance (« Admin depuis KyberNow Share ») : le panneau s'ouvre, une fois par personne.
-        let remote: HashSet<String> = snap.console.as_ref().map(|c| c.remote_admin.iter().cloned().collect()).unwrap_or_default();
-        let fresh_remote = remote.iter().any(|n| !self.seen_remote.contains(n));
-        self.seen_remote = remote;
-        let fresh = fresh_remote || requests.iter().any(|id| !self.seen_requests.contains(id));
-        let fresh_ask = asks.iter().any(|id| !self.seen_asks.contains(id));
-        let fresh_lend = lend_asks.iter().any(|id| !self.seen_lend.contains(id));
-        self.seen_requests = requests;
-        self.seen_asks = asks;
-        self.seen_lend = lend_asks;
-        if fresh || fresh_ask || fresh_lend {
-            self.reveal_panel();
-        }
-        // Panneau ouvert (et à l'instant pour une demande) : l'état à jour, puis la page.
-        if let Some(panel) = self.panel.as_mut() {
-            panel.push(&panel_state(&snap, busy, code.as_deref(), &share_ui, &lend_ui, lend_warned).to_string());
-            if fresh_lend {
-                panel.show_page("lend");
-            } else if fresh_ask {
-                panel.show_page("share");
-            }
-        }
-        self.shown = Some((snap, busy, code, share_ui, lend_ui, session));
-    }
-
-    /// Ouvre le panneau contre l'icône s'il est fermé.
-    fn reveal_panel(&mut self) {
-        if let (Some(panel), Some(rect)) = (self.panel.as_mut(), self.tray.rect())
-            && !panel.is_visible()
-        {
-            panel.toggle(rect.position, (rect.size.width, rect.size.height));
-        }
-    }
-
-    /// Lance une action longue dans son propre fil (`label` : clé de `tray.busy`).
-    fn act(&mut self, label: &'static str, job: impl FnOnce(&SharedState) -> Result<()> + Send + 'static) {
-        {
-            let mut s = self.shared.lock().unwrap();
-            if s.busy.is_some() {
-                return;
-            }
-            s.busy = Some(label);
-        }
-        let (shared, wake) = (self.shared.clone(), self.wake.clone());
-        std::thread::spawn(move || {
-            let result = job(&shared);
-            shared.lock().unwrap().busy = None;
-            let _ = wake.send(());
-            if let Err(e) = result {
-                alert(&format!("{e:#}"));
-            }
-        });
-        self.refresh();
-    }
-
-    /// Une action du partage dans son propre fil, sans bloquer l'icône : le
-    /// panneau montre l'attente, puis le partage à jour, ou le refus d'Admin
-    /// (dans le panneau s'il est ouvert, sinon dans une boîte de message).
-    fn share_act(&mut self, job: impl FnOnce(&Client, u16) -> Result<ShareChange> + Send + 'static) {
-        {
-            let mut s = self.shared.lock().unwrap();
-            if s.share_ui.busy {
-                return;
-            }
-            s.share_ui.busy = true;
-            s.share_ui.error = None;
-        }
-        let inline = self.panel.as_ref().is_some_and(Panel::is_visible);
-        let (shared, wake) = (self.shared.clone(), self.wake.clone());
-        std::thread::spawn(move || {
-            let result = console::port()
-                .ok_or_else(|| anyhow::anyhow!(t("tray.consolePortMissingShort", &[])))
-                .and_then(|port| job(&Client::new(), port));
-            let mut failure = None;
-            {
-                let mut s = shared.lock().unwrap();
-                s.share_ui.busy = false;
-                match result {
-                    Ok(ShareChange::Displays(list)) => s.share_ui.displays = Some(list),
-                    Ok(ShareChange::View(view)) => set_share(&mut s, Some(view)),
-                    Ok(ShareChange::Closed) => set_share(&mut s, None),
-                    Err(e) if inline => s.share_ui.error = Some(format!("{e:#}")),
-                    Err(e) => failure = Some(format!("{e:#}")),
-                }
-            }
-            let _ = wake.send(());
-            if let Some(text) = failure {
-                alert(&text);
-            }
-        });
-        self.refresh();
-    }
-
-    /// Une action du prêt dans son propre fil, comme [`App::share_act`] ; la
-    /// vue du prêt qu'elle rend est montrée aussitôt. `warned` : l'action vaut
-    /// lecture de l'avertissement (un code créé, une demande acceptée).
-    fn lend_act(&mut self, warned: bool, job: impl FnOnce(&Client, u16) -> Result<Value> + Send + 'static) {
-        {
-            let mut s = self.shared.lock().unwrap();
-            if s.lend_ui.busy {
-                return;
-            }
-            s.lend_ui.busy = true;
-            s.lend_ui.error = None;
-        }
-        let inline = self.panel.as_ref().is_some_and(Panel::is_visible);
-        let (shared, wake) = (self.shared.clone(), self.wake.clone());
-        std::thread::spawn(move || {
-            let result = console::port()
-                .ok_or_else(|| anyhow::anyhow!(t("tray.consolePortMissingShort", &[])))
-                .and_then(|port| job(&Client::new(), port));
-            let mut failure = None;
-            {
-                let mut s = shared.lock().unwrap();
-                s.lend_ui.busy = false;
-                match result {
-                    Ok(view) => {
-                        set_lend(&mut s, view);
-                        if warned && !s.lend_warned {
-                            s.lend_warned = true;
-                            if let Some(path) = lend_warned_path() {
-                                let _ = path.parent().map(std::fs::create_dir_all);
-                                let _ = std::fs::write(path, b"");
-                            }
-                        }
-                    }
-                    Err(e) if inline => s.lend_ui.error = Some(format!("{e:#}")),
-                    Err(e) => failure = Some(format!("{e:#}")),
-                }
-            }
-            let _ = wake.send(());
-            if let Some(text) = failure {
-                alert(&text);
-            }
-        });
-        self.refresh();
-    }
-
-    /// « Partager un écran… » du menu : le panneau s'ouvre sur le choix de
-    /// l'écran (sans panneau, l'accueil d'Admin, qui a le même choix).
-    fn open_share_choice(&mut self) {
-        self.open_page("choose", "ensemble");
-    }
-
-    /// Une page du panneau, ouvert s'il est fermé ; sans panneau, la page
-    /// d'Admin qui fait la même chose.
-    fn open_page(&mut self, page: &'static str, console_page: &str) {
-        match (self.panel.as_mut(), self.tray.rect()) {
-            (Some(panel), Some(rect)) => {
-                if !panel.is_visible() && panel.toggle(rect.position, (rect.size.width, rect.size.height)) {
-                    self.shown = None;
-                    let _ = self.wake.send(());
-                }
-                panel.show_page(page);
-                self.refresh();
-            }
-            _ => {
-                if let Err(e) = open_console_at(console_page) {
-                    alert(&format!("{e:#}"));
-                }
+            // Windows ouvre le panneau pour ce qui se lit tout de suite (un code à
+            // comparer), ou quand ses notifications sont coupées.
+            let panel = cfg!(windows) && notice["reveal"] == true;
+            if (panel || !self.toasts.show(&notice)) && cfg!(windows) && notice["once"] != true {
+                self.reveal(notice["open"]["page"].as_str().unwrap_or("home"));
             }
         }
     }
 
-    fn lend_view(&self) -> Option<Value> {
-        let (snap, _, _, _) = self.snapshot();
-        snap.and_then(|s| s.console).and_then(|c| c.lend)
+    /// Le panneau, sur une page.
+    fn reveal(&mut self, page: &str) {
+        let input = lock(&self.shared).input();
+        self.view = station_view::view(&input);
+        #[cfg(windows)]
+        self.panel.show(self.tray.rect(), page, &self.view["panel"]);
+        #[cfg(target_os = "linux")]
+        self.panel.show(page, &self.view["panel"]);
+        let _ = self.wake.send(());
     }
 
-    fn share_open(&self) -> bool {
-        let (snap, _, _, _) = self.snapshot();
-        snap.and_then(|s| s.console).is_some_and(|c| c.share.is_some())
-    }
-
-    fn occupied(&self) -> Occupied {
-        let (snap, _, _, _) = self.snapshot();
-        match snap.and_then(|s| s.console) {
-            Some(c) if c.device_session() => Occupied::Device,
-            Some(c) if c.guests() > 0 => Occupied::Guests(c.guest_names()),
-            _ => Occupied::Free,
-        }
-    }
-
-    fn hide_panel(&mut self) {
-        if let Some(p) = self.panel.as_mut() {
-            p.hide();
-        }
-    }
-
+    #[cfg(windows)]
     fn on_tray(&mut self, event: TrayIconEvent) {
-        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event {
-            if let Some(p) = self.panel.as_mut() {
-                if p.toggle(rect.position, (rect.size.width, rect.size.height)) {
-                    // État à jour dès l'ouverture.
-                    self.shown = None;
-                    let _ = self.wake.send(());
-                    self.refresh();
+        match event {
+            TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
+                if self.panel.is_visible() {
+                    self.panel.close();
+                } else if !self.panel.just_closed() {
+                    if self.panel.works() { self.reveal("home") } else { self.open_menu(None) }
                 }
             }
+            TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, rect, .. } => self.open_menu(Some(rect)),
+            _ => {}
         }
     }
 
-    fn on_menu(&mut self, event: MenuEvent) {
-        let id = event.id;
-        if id == *self.share.id() {
-            if self.share_open() {
-                self.share_act(|c, port| c.share_stop(port).map(|()| ShareChange::Closed));
-            } else {
-                self.open_share_choice();
+    /// Le menu de Windows, fait au moment de l'ouvrir.
+    #[cfg(windows)]
+    fn open_menu(&mut self, rect: Option<tray_icon::Rect>) {
+        let input = lock(&self.shared).input();
+        self.view = station_view::summary(&input);
+        let menu = self.menu.build(&self.view["menu"]);
+        self.panel.close();
+        self.panel.popup(&menu, rect);
+    }
+
+    fn on_page(&mut self, text: &str) {
+        let Ok(message) = serde_json::from_str::<Value>(text) else { return };
+        match message["cmd"].as_str() {
+            Some("ready") => {
+                let texts = json!({ "texts": station_view::panel_texts(lang()), "os": os::NAME, "lang": lang().code(), "theme": os::theme() });
+                self.panel.ready(&texts);
             }
-        } else if id == *self.lend.id() {
-            // Pendant un prêt : le reprendre (tout de suite pendant le préavis) ;
-            // sinon, le panneau du code.
-            match self.lend_view().filter(lend::active) {
-                Some(l) => {
-                    let now = lend::notice_end(&l).is_some();
-                    self.lend_act(false, move |c, port| c.lend_take_back(port, now));
-                }
-                None => self.open_page("lend", "pret"),
+            Some("size") => self.panel.resize(message["height"].as_f64().unwrap_or_default()),
+            Some("hide") => {
+                self.panel.hide();
+                lock(&self.shared).clear_error();
             }
-        } else if id == *self.updates.id() {
-            self.open_updates();
-        } else if id == *self.open.id() {
-            self.open_console();
-        } else if id == *self.toggle.id() {
-            self.toggle_server();
-        } else if id == *self.restart.id() {
-            self.restart_server();
-        } else if id == *self.start_with_computer.id() {
-            // Le menu a déjà coché ou décoché la case : on la remet selon l'état réel.
-            self.shown = None;
-            self.switch_start_with_computer();
-        } else if id == *self.reset.id() {
-            self.reset_password();
-        } else if id == *self.quit.id() {
-            self.quit();
+            _ => self.order(&message),
         }
     }
 
-    fn on_panel(&mut self, json: &str) {
-        let Ok(message) = serde_json::from_str::<Value>(json) else { return };
-        match message["cmd"].as_str().unwrap_or_default() {
-            "ready" => {
-                if let Some(p) = self.panel.as_mut() {
-                    p.mark_ready();
+    /// Une demande de la personne : du panneau, du menu ou d'une notification.
+    fn order(&mut self, message: &Value) {
+        if let (Some(page), None) = (message["page"].as_str(), message["cmd"].as_str()) {
+            let page = page.to_owned();
+            if self.panel.works() { self.reveal(&page) } else { self.without_panel(&page) }
+            return;
+        }
+        let order = station_view::command(message);
+        let visible = self.panel.is_visible();
+        let (shared, wake) = (&self.shared, &self.wake);
+        if order["admin"].is_object() {
+            return model::ask_admin(shared, wake, visible, &order);
+        }
+        match order["system"].as_str().unwrap_or_default() {
+            "start" => model::start(shared, wake, visible),
+            "stop" => model::stop(shared, wake, visible),
+            "restart" => model::restart(shared, wake, visible),
+            "update" => model::update(shared, wake, visible),
+            "startup" => model::set_startup(shared, wake, visible, order["on"] == true),
+            "resetPassword" => model::reset_password(shared, wake, visible),
+            "openAdmin" => {
+                let page = order["page"].as_str().unwrap_or_default().to_owned();
+                model::open_admin(shared, wake, visible, page);
+                self.panel.close();
+            }
+            "whatsNew" => {
+                model::open_admin(shared, wake, visible, "systeme".into());
+                self.panel.close();
+            }
+            "openWeb" => {
+                if let Some(url) = self.view["panel"]["web"]["url"].as_str() {
+                    os::open(url);
                 }
-                self.shown = None;
-                self.refresh();
+                self.panel.close();
             }
-            "size" => {
-                if let (Some(p), Some(h)) = (self.panel.as_mut(), message["height"].as_f64()) {
-                    p.resize(h);
+            "openVideos" => self.open_video(false),
+            "openVideo" => self.open_video(true),
+            "copy" => self.panel.copy(order["text"].as_str().unwrap_or_default()),
+            "quit" => self.done = true,
+            "stopAndQuit" => {
+                if let Err(e) = os::stop_server() {
+                    os::alert(&format!("{e:#}"));
                 }
-            }
-            "hide" => self.hide_panel(),
-            "openConsole" => {
-                self.hide_panel();
-                self.open_console();
-            }
-            "openUpdates" => {
-                self.hide_panel();
-                self.open_updates();
-            }
-            // Le code d'appairage ne passe pas par l'icône : il se compare dans la console.
-            "openPairing" => {
-                self.hide_panel();
-                if let Err(e) = open_console_at("appareils") {
-                    alert(&format!("{e:#}"));
-                }
-            }
-            "endSession" => self.end_session(),
-            "pairAnswer" => {
-                if let Some(id) = message["id"].as_str() {
-                    self.pair_answer(id.to_string(), message["accept"].as_bool().unwrap_or(false));
-                }
-            }
-            // Partage d'un écran du PC (KyberNow Share).
-            "shareChoose" => {
-                self.shared.lock().unwrap().share_ui.displays = None;
-                self.share_act(|c, port| c.displays(port).map(ShareChange::Displays));
-            }
-            // L'écran choisi, par sa place dans la liste lue pour le choix (son
-            // identifiant passe tel quel, sans détour par un nombre JavaScript).
-            "shareOpen" => {
-                let display = message["index"].as_u64().and_then(|i| {
-                    let s = self.shared.lock().unwrap();
-                    s.share_ui.displays.as_ref()?.get(i as usize).map(|d| d["id"].clone())
-                });
-                if let Some(display) = display {
-                    self.share_act(move |c, port| c.share_open(port, display).map(ShareChange::View));
-                }
-            }
-            "shareCode" => self.share_act(|c, port| c.share_code(port).map(ShareChange::View)),
-            "shareRole" => {
-                if let (Some(id), Some(role)) = (message["id"].as_str(), message["role"].as_str()) {
-                    let (id, role) = (id.to_string(), role.to_string());
-                    self.share_act(move |c, port| c.share_role(port, &id, &role).map(ShareChange::View));
-                }
-            }
-            "shareRemove" => {
-                if let Some(id) = message["id"].as_str() {
-                    let id = id.to_string();
-                    self.share_act(move |c, port| c.share_remove(port, &id).map(ShareChange::View));
-                }
-            }
-            // Une demande (un invité venu par le relais) : accepter ou refuser.
-            "shareAnswer" => {
-                if let Some(id) = message["id"].as_str() {
-                    let (id, accept) = (id.to_string(), message["accept"].as_bool() == Some(true));
-                    self.share_act(move |c, port| c.share_answer(port, &id, accept).map(ShareChange::View));
-                }
-            }
-            "shareStop" => self.share_act(|c, port| c.share_stop(port).map(|()| ShareChange::Closed)),
-            "shareDismiss" => {
-                self.shared.lock().unwrap().share_ui.error = None;
-                self.refresh();
-            }
-            // Prêt de l'ordinateur : le code, les demandes, la reprise.
-            "lendCode" => {
-                if let Some(duration) = lend::duration(&message["duration"]) {
-                    let steam = lend::steam(&message["steam"]);
-                    self.lend_act(true, move |c, port| c.lend_code(port, duration, steam));
-                }
-            }
-            "lendCancel" => self.lend_act(false, |c, port| c.lend_cancel_code(port)),
-            "lendAnswer" => {
-                if let Some(id) = message["id"].as_str() {
-                    let (id, accept, steam) = (id.to_string(), message["accept"].as_bool() == Some(true), lend::steam(&message["steam"]));
-                    self.lend_act(accept, move |c, port| c.lend_answer(port, &id, accept, steam));
-                }
-            }
-            "lendTakeBack" => {
-                let now = message["now"].as_bool() == Some(true);
-                self.lend_act(false, move |c, port| c.lend_take_back(port, now));
-            }
-            "lendDismiss" => {
-                self.shared.lock().unwrap().lend_ui.error = None;
-                self.refresh();
-            }
-            "restart" => self.restart_server(),
-            "toggleServer" => self.toggle_server(),
-            "startWithComputer" => self.switch_start_with_computer(),
-            "resetPassword" => self.reset_password(),
-            "quit" => {
-                self.hide_panel();
-                self.quit();
+                self.done = true;
             }
             _ => {}
         }
     }
 
-    fn open_console(&mut self) {
-        let (Some(snap), _, _, _) = self.snapshot() else { return };
-        if snap.admin == State::Running {
-            if let Err(e) = open_console() {
-                alert(&format!("{e:#}"));
+    /// Le dossier des vidéos, ou la dernière : rien d'autre ne s'ouvre d'ici.
+    fn open_video(&mut self, last: bool) {
+        let recording = lock(&self.shared).state()["recording"].clone();
+        let Some(folder) = recording["folder"].as_str().map(PathBuf::from) else { return };
+        let file = recording["last"]["file"].as_str().filter(|_| last).map(PathBuf::from).and_then(|f| Some(folder.join(f.file_name()?)));
+        match file.filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4")) && f.is_file()) {
+            Some(file) => os::open_file(&file),
+            None if folder.is_dir() => os::open_file(&folder),
+            // Rien d'enregistré encore : le dossier n'existe pas.
+            None => os::alert(&t("tray.errors.noVideos", &[("path", &folder.display())])),
+        }
+        self.panel.close();
+    }
+
+    /// Sans vue web : la question dans un message, et Admin pour le reste.
+    fn without_panel(&mut self, page: &str) {
+        let input = lock(&self.shared).input();
+        let ask = station_view::view(&input)["panel"]["asks"][page].clone();
+        if ask.is_object() {
+            if os::confirm(&format!("{}\n\n{}", ask["title"].as_str().unwrap_or_default(), ask["text"].as_str().unwrap_or_default())) {
+                self.order(&ask["cmd"]);
             }
-        } else {
-            self.act("tray.busy.startingConsole", |_| {
-                services::start(ADMIN)?;
-                services::wait(ADMIN, State::Running, Duration::from_secs(30))?;
-                std::thread::sleep(Duration::from_secs(1));
-                open_console()
-            });
-        }
-    }
-
-    fn open_updates(&mut self) {
-        if let Err(e) = open_console_at("systeme") {
-            alert(&format!("{e:#}"));
-        }
-    }
-
-    fn pair_answer(&mut self, id: String, accept: bool) {
-        self.act(if accept { "tray.busy.granting" } else { "tray.busy.refusing" }, move |_| {
-            let port = console::port().ok_or_else(|| anyhow::anyhow!(t("tray.consolePortMissingShort", &[])))?;
-            Client::new().pair_answer(port, &id, accept)
-        });
-    }
-
-    fn end_session(&mut self) {
-        if !confirm(&t("tray.confirm.endSession", &[])) {
             return;
         }
-        self.act("tray.busy.endingSession", |_| {
-            let port = console::port().ok_or_else(|| anyhow::anyhow!(t("tray.consolePortMissingShort", &[])))?;
-            Client::new().end_session(port)
-        });
-    }
-
-    fn toggle_server(&mut self) {
-        let (Some(snap), _, _, _) = self.snapshot() else { return };
-        if snap.kyber.is_up() {
-            let sure = match self.occupied() {
-                Occupied::Free => true,
-                Occupied::Device => confirm(&t("tray.confirm.stopInSession", &[])),
-                Occupied::Guests(names) => confirm(&t("tray.confirm.stopSharing", &[("names", &list(&names))])),
-            };
-            if !sure {
-                return;
-            }
-            self.act("tray.busy.stopping", |_| services::stop_server());
-        } else {
-            self.act("tray.busy.starting", |_| services::start_server());
-        }
-    }
-
-    fn restart_server(&mut self) {
-        let sure = match self.occupied() {
-            Occupied::Free => true,
-            Occupied::Device => confirm(&t("tray.confirm.restartInSession", &[])),
-            Occupied::Guests(names) => confirm(&t("tray.confirm.restartSharing", &[("names", &list(&names))])),
+        let page = match page {
+            "lend" => "pret",
+            "station" => "systeme",
+            _ => "",
         };
-        if !sure {
-            return;
+        model::open_admin(&self.shared, &self.wake, false, page.into());
+    }
+}
+
+/// Windows coupe une infobulle à 127 signes : mieux vaut finir par « … ».
+#[cfg(windows)]
+fn clip(text: &str) -> String {
+    if text.encode_utf16().count() <= 127 {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    for c in text.chars() {
+        if out.encode_utf16().count() >= 125 {
+            break;
         }
-        self.act("tray.busy.restarting", |_| services::restart_server());
+        out.push(c);
+    }
+    out + "…"
+}
+
+// ---------------------------------------------------------------------------
+// Menu du système
+
+/// Le menu tel qu'il est affiché, et ce que demande chacune de ses entrées.
+#[derive(Default)]
+struct BuiltMenu {
+    commands: Vec<(tray_icon::menu::MenuId, Value)>,
+    /// Linux garde un menu en place : ce qu'il contient, pour ne changer que
+    /// les textes tant que ses entrées restent les mêmes.
+    #[cfg(target_os = "linux")]
+    shape: String,
+    #[cfg(target_os = "linux")]
+    items: Vec<Text>,
+}
+
+/// Une entrée dont le texte peut changer sans refaire le menu.
+#[cfg(target_os = "linux")]
+enum Text {
+    Item(MenuItem),
+    Check(CheckMenuItem),
+    Sub(Submenu),
+}
+
+impl BuiltMenu {
+    fn build(&mut self, entries: &Value) -> Menu {
+        self.commands.clear();
+        #[cfg(target_os = "linux")]
+        self.items.clear();
+        let menu = Menu::new();
+        self.fill(entries, &|item| menu.append(item));
+        menu
     }
 
-    fn switch_start_with_computer(&mut self) {
-        let (Some(snap), _, _, _) = self.snapshot() else { return };
-        let on = snap.start_with_computer != Some(true);
-        self.act("tray.busy.startup", move |_| startup::set(on).map(|_| ()));
-    }
-
-    /// Efface le mot de passe de la console (invite UAC), montre le code et ouvre la console.
-    fn reset_password(&mut self) {
-        if !confirm(&t("tray.confirm.resetPassword", &[])) {
-            return;
-        }
-        self.act("tray.busy.resetting", |shared| {
-            if let Some(code) = password::reset()? {
-                shared.lock().unwrap().setup_code = Some(code);
-                open_console()?;
+    fn fill(&mut self, entries: &Value, append: &dyn Fn(&dyn IsMenuItem) -> tray_icon::menu::Result<()>) {
+        for e in entries.as_array().into_iter().flatten() {
+            if e["separator"] == true {
+                let _ = append(&PredefinedMenuItem::separator());
+                continue;
             }
-            Ok(())
-        });
+            let (text, enabled) = (label(e), e["disabled"] != true);
+            if e["items"].is_array() {
+                let sub = Submenu::new(&text, enabled);
+                self.fill(&e["items"], &|item| sub.append(item));
+                let _ = append(&sub);
+                #[cfg(target_os = "linux")]
+                self.items.push(Text::Sub(sub));
+            } else if let Some(on) = e["checked"].as_bool() {
+                let item = CheckMenuItem::new(&text, enabled, on, None);
+                self.commands.push((item.id().clone(), e["cmd"].clone()));
+                let _ = append(&item);
+                #[cfg(target_os = "linux")]
+                self.items.push(Text::Check(item));
+            } else {
+                let item = MenuItem::new(&text, enabled, None);
+                self.commands.push((item.id().clone(), e["cmd"].clone()));
+                let _ = append(&item);
+                #[cfg(target_os = "linux")]
+                self.items.push(Text::Item(item));
+            }
+        }
     }
 
-    fn quit(&mut self) {
-        let (Some(snap), _, _, _) = self.snapshot() else {
-            self.done = true;
-            return;
-        };
-        if !snap.kyber.is_up() {
-            self.done = true;
+    /// Linux : le menu en place suit la vue. Le refaire fermerait celui que la
+    /// personne a ouvert ; quand seuls des textes changent, on les change sur place.
+    #[cfg(target_os = "linux")]
+    fn show(&mut self, tray: &TrayIcon, entries: &Value) {
+        let mut texts = vec![];
+        let shape = shape(entries, &mut texts);
+        if shape != self.shape {
+            let menu = self.build(entries);
+            tray.set_menu(Some(Box::new(menu)));
+            self.shape = shape;
             return;
         }
-        match ask_quit(self.occupied()) {
-            QuitChoice::KeepServer => self.done = true,
-            QuitChoice::StopServer => {
-                if let Err(e) = services::stop(KYBER) {
-                    alert(&format!("{e:#}"));
-                }
-                self.done = true;
+        for (item, text) in self.items.iter().zip(texts) {
+            match item {
+                Text::Item(i) if i.text() != text => i.set_text(text),
+                Text::Check(i) if i.text() != text => i.set_text(text),
+                Text::Sub(i) if i.text() != text => i.set_text(text),
+                _ => {}
             }
-            QuitChoice::Cancel => {}
         }
     }
 }
 
-enum QuitChoice {
-    KeepServer,
-    StopServer,
-    Cancel,
+/// « Autorisations… (2 sur 3) » : la valeur suit le texte.
+fn label(entry: &Value) -> String {
+    let text = entry["text"].as_str().unwrap_or_default();
+    // « & » souligne la lettre suivante dans un menu : un nom peut en contenir.
+    let text = text.replace('&', "&&");
+    match entry["value"].as_str() {
+        Some(value) => format!("{text} ({value})"),
+        None => text,
+    }
 }
 
-const KEEP: i32 = 100;
-const STOP: i32 = 101;
-
-fn ask_quit(occupied: Occupied) -> QuitChoice {
-    let title = wide(TITLE);
-    let instruction = wide(&t("tray.quit.instruction", &[]));
-    let content = wide(&match occupied {
-        Occupied::Free => t("tray.quit.idle", &[]),
-        Occupied::Device => t("tray.quit.inSession", &[]),
-        Occupied::Guests(names) => t("tray.quit.sharing", &[("names", &list(&names))]),
-    });
-    let keep = wide(&t("tray.quit.keep", &[]));
-    let stop = wide(&t("tray.quit.stop", &[]));
-    let buttons = [
-        TASKDIALOG_BUTTON { nButtonID: KEEP, pszButtonText: keep.as_ptr() },
-        TASKDIALOG_BUTTON { nButtonID: STOP, pszButtonText: stop.as_ptr() },
-    ];
-    let mut config: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
-    config.cbSize = size_of::<TASKDIALOGCONFIG>() as u32;
-    config.hInstance = unsafe { GetModuleHandleW(null()) };
-    config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
-    config.dwCommonButtons = TDCBF_CANCEL_BUTTON;
-    config.pszWindowTitle = title.as_ptr();
-    config.Anonymous1.pszMainIcon = 1 as *const u16; // icône de l'exécutable (ressource 1)
-    config.pszMainInstruction = instruction.as_ptr();
-    config.pszContent = content.as_ptr();
-    config.cButtons = buttons.len() as u32;
-    config.pButtons = buttons.as_ptr();
-    config.nDefaultButton = KEEP;
-    let mut pressed = 0i32;
-    let hr = unsafe { TaskDialogIndirect(&config, &mut pressed, null_mut(), null_mut()) };
-    if hr < 0 {
-        // Sans boîte de dialogue moderne : la question simple.
-        return if confirm(&t("tray.quit.fallback", &[])) {
-            QuitChoice::StopServer
-        } else {
-            QuitChoice::KeepServer
-        };
+/// Le menu sans ses textes ; `texts` les reçoit dans l'ordre où
+/// [`BuiltMenu::fill`] range ses entrées (un sous-menu après son contenu).
+#[cfg(target_os = "linux")]
+fn shape(entries: &Value, texts: &mut Vec<String>) -> String {
+    let mut out = String::new();
+    for e in entries.as_array().into_iter().flatten() {
+        if e["separator"] == true {
+            out.push('-');
+            continue;
+        }
+        if e["items"].is_array() {
+            out.push_str(&format!("[{}]", shape(&e["items"], texts)));
+        }
+        out.push_str(&format!("{}{}{};", e["cmd"], e["disabled"] == true, e["checked"]));
+        texts.push(label(e));
     }
-    match pressed {
-        KEEP => QuitChoice::KeepServer,
-        STOP => QuitChoice::StopServer,
-        _ => QuitChoice::Cancel,
+    out
+}
+
+// ---------------------------------------------------------------------------
+
+/// Les avis montrés une fois pour toutes (une version prête) : gardés dans le profil.
+struct Once {
+    path: PathBuf,
+    seen: Vec<String>,
+}
+
+impl Once {
+    fn load() -> Self {
+        let path = os::profile().join("avis.json");
+        let seen = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        Once { path, seen }
+    }
+
+    fn first(&mut self, id: &str) -> bool {
+        if self.seen.iter().any(|s| s == id) {
+            return false;
+        }
+        self.seen.push(id.to_owned());
+        // Les plus anciens ne reviendront pas.
+        let extra = self.seen.len().saturating_sub(20);
+        self.seen.drain(..extra);
+        let _ = self.path.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(&self.path, json!(self.seen).to_string());
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_nom_ne_souligne_rien() {
+        assert_eq!(label(&json!({ "text": "PC de Léa & Max" })), "PC de Léa && Max");
+        assert_eq!(label(&json!({ "text": "Autorisations…", "value": "2 sur 3" })), "Autorisations… (2 sur 3)");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn un_texte_qui_change_ne_refait_pas_le_menu() {
+        let menu = |text: &str, off: bool| json!([{ "text": text, "cmd": { "cmd": "stopRecording" } }, { "separator": true }, { "text": "Station", "items": [{ "text": "Arrêter", "disabled": off }] }]);
+        let (mut a, mut b, mut c) = (vec![], vec![], vec![]);
+        let first = shape(&menu("Arrêter (02:14)", false), &mut a);
+        assert_eq!(first, shape(&menu("Arrêter (02:16)", false), &mut b));
+        assert_ne!(first, shape(&menu("Arrêter (02:16)", true), &mut c));
+        assert_eq!(b, ["Arrêter (02:16)", "Arrêter", "Station"]);
     }
 }

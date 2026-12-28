@@ -1,8 +1,7 @@
 //! Console d'administration : son adresse, et l'état qu'elle donne à l'ordinateur
-//! local (`GET /api/local/state` : serveur, session en cours, demandes d'accès,
-//! partage, prêt), le partage d'un écran du PC (`/api/local/displays`,
-//! `/api/local/share…`, voir `docs/kybernow-share.md`) et le prêt de
-//! l'ordinateur (`/api/local/lend…`, voir `docs/pret.md`).
+//! local (`GET /api/local/state`) et ce que l'icône lui demande (partage,
+//! prêt, demandes, enregistrement, mise à jour : `/api/local/…`, voir
+//! `server/tray/view/src/command.rs`).
 //!
 //! Les routes `/api/local/*` exigent, en plus de l'adresse locale, le jeton
 //! que la console tire à son démarrage et à chaque ouverture de session, et
@@ -15,7 +14,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::i18n::t;
-use crate::{http, share};
+use crate::http;
 
 fn env_dir(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(fallback))
@@ -54,7 +53,7 @@ fn record_path() -> Option<std::path::PathBuf> {
     // Station Linux : `~/.local/share/kybernow/station/kybernow.json`
     // (posé par kybernow-station-setup, empreinte notée par Admin).
     #[cfg(target_os = "linux")]
-    let json = crate::linux::station_dir()?.join("kybernow.json");
+    let json = crate::os::station_dir()?.join("kybernow.json");
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let json = env_dir("ProgramFiles", r"C:\Program Files").join(r"KyberNow\kybernow.json");
     Some(json)
@@ -88,7 +87,7 @@ pub fn local_token_path() -> Option<PathBuf> {
     }
     // Station Linux : de même, dans les données d'Admin.
     #[cfg(target_os = "linux")]
-    return crate::linux::station_dir().map(|d| d.join("admin").join("local-token"));
+    return crate::os::station_dir().map(|d| d.join("admin").join("local-token"));
     #[cfg_attr(target_os = "linux", allow(unreachable_code))]
     std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(r"KyberNow\local-token"))
 }
@@ -97,65 +96,6 @@ pub fn local_token_path() -> Option<PathBuf> {
 /// session et à chaque démarrage (un 403 veut dire qu'il a changé).
 fn local_token() -> String {
     local_token_path().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| t.trim().to_string()).unwrap_or_default()
-}
-
-/// Ce que la console dit de la session en cours.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LocalState {
-    pub session: bool,
-    pub user: Option<String>,
-    /// Version plus récente publiée sur GitHub, si la console en a vu une.
-    pub update: Option<String>,
-    pub version: Option<String>,
-    pub hostname: Option<String>,
-    pub address: Option<String>,
-    /// Session d'une app KyberNow en cours (nom de l'appareil, début, latence).
-    pub live: Option<Value>,
-    /// Dernière session terminée.
-    pub last: Option<Value>,
-    /// Appareils qui demandent l'accès par code (id, nom, type ; jamais le
-    /// code, qui se compare dans la console).
-    pub pair_requests: Vec<Value>,
-    /// Accès d'appareils que Kyber ne connaît pas encore : il redémarre de
-    /// lui-même dès la fin de la session en cours (compte, appareil, donné ou retiré).
-    pub pending_access: Vec<Value>,
-    /// Les personnes qui ont Admin ouvert à distance, par KyberNow Share (docs/comptes.md).
-    pub remote_admin: Vec<String>,
-    /// Partage ouvert (KyberNow Share), depuis un appareil ou depuis le PC :
-    /// origine, code, liens, écran, invités.
-    pub share: Option<Value>,
-    /// Faux si le partage est coupé (`multi_client` de Kyber), ou si la
-    /// console ne le connaît pas (avant la 0.8.0).
-    pub share_enabled: bool,
-    /// Relais de KyberNow (`server`, `remote_access`, `state`, `reason`),
-    /// `None` pour une console qui ne le connaît pas.
-    pub relay: Option<Value>,
-    /// Vue du prêt de l'ordinateur (`docs/pret.md`), `None` pour une Station
-    /// d'avant la 0.9.0.
-    pub lend: Option<Value>,
-}
-
-impl LocalState {
-    /// Nombre d'invités du partage ouvert (les demandes n'en sont pas).
-    pub fn guests(&self) -> usize {
-        self.share.as_ref().map_or(0, |s| share::guests(s).count())
-    }
-
-    /// Nombre de demandes en attente dans le partage ouvert.
-    pub fn requests(&self) -> usize {
-        self.share.as_ref().map_or(0, |s| share::requests(s).count())
-    }
-
-    /// Prénoms des invités du partage ouvert.
-    pub fn guest_names(&self) -> Vec<String> {
-        let open = self.share.as_ref();
-        open.into_iter().flat_map(share::guests).filter_map(|g| g["name"].as_str().map(str::to_owned)).collect()
-    }
-
-    /// Un appareil est en session (le partage d'un écran du PC attend sa fin).
-    pub fn device_session(&self) -> bool {
-        self.session || self.live.is_some()
-    }
 }
 
 /// Client épinglé sur le certificat de la console. Sans empreinte connue,
@@ -183,14 +123,6 @@ impl Client {
         self.http.as_ref()?.call("GET", port, path, headers, Duration::from_secs(3)).ok()
     }
 
-    fn post(&self, port: u16, path: &str, timeout: Duration) -> anyhow::Result<http::Reply> {
-        let Some(http) = self.http.as_ref() else {
-            anyhow::bail!(t("tray.errors.certificateUnknown", &[]));
-        };
-        let token = local_token();
-        http.call("POST", port, path, &[("x-kyber-admin", "1"), (LOCAL_HEADER, &token)], timeout)
-    }
-
     /// La console a-t-elle un mot de passe ? (`GET /api/session`, sans compte)
     pub fn configured(&self, port: u16) -> Option<bool> {
         let reply = self.get(port, "/api/session", &[])?;
@@ -198,32 +130,12 @@ impl Client {
         body["configured"].as_bool()
     }
 
-    pub fn local_state(&self, port: u16) -> Option<LocalState> {
+    /// L'état de l'ordinateur, tel quel (`GET /api/local/state`) : `station_view`
+    /// en tire tout ce que l'icône montre.
+    pub fn state(&self, port: u16) -> Option<Value> {
         let token = local_token();
         let reply = self.get(port, "/api/local/state", &[(LOCAL_HEADER, &token)])?;
-        if reply.status != 200 {
-            return None;
-        }
-        let body: Value = serde_json::from_slice(&reply.body).ok()?;
-        let text = |key: &str| body[key].as_str().map(str::to_owned);
-        let some = |v: &Value| (!v.is_null()).then(|| v.clone());
-        Some(LocalState {
-            session: body["session"].as_bool().unwrap_or(false),
-            user: text("user"),
-            update: text("update_available"),
-            version: text("version"),
-            hostname: text("hostname"),
-            address: text("address"),
-            live: some(&body["activity"]["live"]),
-            last: some(&body["activity"]["last"]),
-            pair_requests: body["pair_requests"].as_array().cloned().unwrap_or_default(),
-            pending_access: body["pending_access"].as_array().cloned().unwrap_or_default(),
-            remote_admin: body["remote_admin_sessions"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default(),
-            share: some(&body["share"]).filter(|s| s["open"].as_bool() != Some(false)),
-            share_enabled: body["share_enabled"].as_bool().unwrap_or(false),
-            relay: some(&body["relay"]),
-            lend: some(&body["lend"]),
-        })
+        serde_json::from_slice(&reply.body).ok().filter(|_| reply.status == 200)
     }
 
     /// Une route locale avec le jeton local : la réponse telle quelle (code
@@ -237,22 +149,13 @@ impl Client {
         http.send(method, port, path, &[("x-kyber-admin", "1"), (LOCAL_HEADER, &token)], body.as_deref().map(str::as_bytes), timeout)
     }
 
-    /// Une route locale du partage, avec le jeton local ; la réponse en JSON.
-    /// Un refus d'Admin (partage coupé, appareil en session…) donne son
-    /// message, déjà dans la langue de l'icône.
-    fn share_call(&self, method: &str, port: u16, path: &str, body: Option<Value>) -> anyhow::Result<Value> {
-        self.json_call(method, port, path, body, "tray.errors.shareFailed")
-    }
-
-    /// [`Client::share_call`] pour le prêt.
-    fn lend_call(&self, method: &str, port: u16, path: &str, body: Option<Value>) -> anyhow::Result<Value> {
-        self.json_call(method, port, path, body, "tray.errors.lendFailed")
-    }
-
-    /// Une route locale en JSON ; `failed` : la clé du message d'échec.
-    fn json_call(&self, method: &str, port: u16, path: &str, body: Option<Value>, failed: &str) -> anyhow::Result<Value> {
-        let failed = |error: &dyn std::fmt::Display| anyhow::anyhow!(t(failed, &[("error", error)]));
-        let reply = self.local(method, port, path, body.as_ref(), Duration::from_secs(15)).map_err(|e| failed(&format!("{e:#}")))?;
+    /// Une demande à Admin (`station_view::command`), la réponse en JSON. Un
+    /// refus (partage coupé, appareil en session…) donne son message, déjà
+    /// dans la langue de l'icône.
+    pub fn ask(&self, method: &str, port: u16, path: &str, body: Option<&Value>) -> anyhow::Result<Value> {
+        let failed = |error: &dyn std::fmt::Display| anyhow::anyhow!(t("tray.errors.askFailed", &[("error", error)]));
+        // Chercher une version peut attendre GitHub.
+        let reply = self.local(method, port, path, body, Duration::from_secs(30)).map_err(|e| failed(&format!("{e:#}")))?;
         let value = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
         if reply.status >= 400 {
             return Err(match value["error"].as_str() {
@@ -261,67 +164,6 @@ impl Client {
             });
         }
         Ok(value)
-    }
-
-    /// Écrans du PC, l'écran principal d'abord (`id`, `label` traduit, définition).
-    pub fn displays(&self, port: u16) -> anyhow::Result<Vec<Value>> {
-        Ok(self.share_call("GET", port, "/api/local/displays", None)?.as_array().cloned().unwrap_or_default())
-    }
-
-    /// Ouvre le partage d'un écran du PC ; la vue du partage.
-    pub fn share_open(&self, port: u16, display: Value) -> anyhow::Result<Value> {
-        self.share_call("POST", port, "/api/local/share/open", Some(serde_json::json!({ "display": display })))
-    }
-
-    /// Nouveau code (les invités déjà là restent).
-    pub fn share_code(&self, port: u16) -> anyhow::Result<Value> {
-        self.share_call("POST", port, "/api/local/share/code", None)
-    }
-
-    /// Droits d'un invité : `spectator`, `player` (manettes), `kbm` (clavier et
-    /// souris) ou `player_kbm` (les deux).
-    pub fn share_role(&self, port: u16, guest: &str, role: &str) -> anyhow::Result<Value> {
-        self.share_call("POST", port, &format!("/api/local/share/guest/{}", path_part(guest)), Some(serde_json::json!({ "role": role })))
-    }
-
-    /// Accepte ou refuse une demande (un invité venu par le relais) ; la vue
-    /// du partage. Corps `{}` : rien à dire de plus que l'identifiant.
-    pub fn share_answer(&self, port: u16, guest: &str, accept: bool) -> anyhow::Result<Value> {
-        let action = if accept { "accept" } else { "refuse" };
-        let path = format!("/api/local/share/guest/{}/{action}", path_part(guest));
-        self.share_call("POST", port, &path, Some(serde_json::json!({})))
-    }
-
-    /// Retire un invité du partage.
-    pub fn share_remove(&self, port: u16, guest: &str) -> anyhow::Result<Value> {
-        self.share_call("DELETE", port, &format!("/api/local/share/guest/{}", path_part(guest)), None)
-    }
-
-    /// Arrête le partage : tout le monde sort.
-    pub fn share_stop(&self, port: u16) -> anyhow::Result<()> {
-        self.share_call("DELETE", port, "/api/local/share", None).map(|_| ())
-    }
-
-    /// Un code pour une séance : `duration` en secondes (`None` : jusqu'à ce
-    /// que l'hôte reprenne), `steam` : `friend` ou `host` ; la vue du prêt.
-    pub fn lend_code(&self, port: u16, duration: Option<u64>, steam: &str) -> anyhow::Result<Value> {
-        self.lend_call("POST", port, "/api/local/lend/code", Some(serde_json::json!({ "duration": duration, "steam": steam })))
-    }
-
-    /// « Annuler le code ».
-    pub fn lend_cancel_code(&self, port: u16) -> anyhow::Result<Value> {
-        self.lend_call("DELETE", port, "/api/local/lend/code", None)
-    }
-
-    /// Accepte ou refuse la demande d'un ami (avec le compte Steam choisi).
-    pub fn lend_answer(&self, port: u16, id: &str, accept: bool, steam: &str) -> anyhow::Result<Value> {
-        let path = format!("/api/local/lend/requests/{}", path_part(id));
-        self.lend_call("POST", port, &path, Some(serde_json::json!({ "accept": accept, "steam": steam })))
-    }
-
-    /// « Reprendre l'ordinateur » (préavis de 2 min), ou tout de suite.
-    pub fn lend_take_back(&self, port: u16, now: bool) -> anyhow::Result<Value> {
-        self.lend_call("POST", port, "/api/local/lend/take-back", Some(serde_json::json!({ "now": now })))
     }
 
     /// « Redémarrer la Station » par Admin (`POST /api/local/station/restart`,
@@ -342,34 +184,6 @@ impl Client {
             }
         }
     }
-
-    /// Met fin à la session en cours (route réservée à l'ordinateur lui-même).
-    pub fn end_session(&self, port: u16) -> anyhow::Result<()> {
-        let reply = self.post(port, "/api/local/end", Duration::from_secs(10)).map_err(|e| anyhow::anyhow!(t("tray.errors.endSessionFailed", &[("error", &format!("{e:#}"))])))?;
-        if reply.status >= 400 {
-            anyhow::bail!(t("tray.errors.endSessionFailed", &[("error", &describe(&reply))]));
-        }
-        Ok(())
-    }
-
-    /// Accepte ou refuse une demande d'accès par code (route réservée à l'ordinateur lui-même).
-    pub fn pair_answer(&self, port: u16, id: &str, accept: bool) -> anyhow::Result<()> {
-        let action = if accept { "accept" } else { "refuse" };
-        let reply = self.post(port, &format!("/api/local/pair/{}/{action}", path_part(id)), Duration::from_secs(15)).map_err(|e| anyhow::anyhow!(t("tray.errors.pairFailed", &[("error", &format!("{e:#}"))])))?;
-        match reply.status {
-            s if s < 400 => Ok(()),
-            410 => anyhow::bail!(t("tray.errors.pairExpired", &[])),
-            _ => anyhow::bail!(t("tray.errors.pairFailed", &[("error", &describe(&reply))])),
-        }
-    }
-}
-
-/// Identifiant d'invité dans un chemin : lettres, chiffres, `-` et `_` tels
-/// quels, le reste encodé.
-fn path_part(id: &str) -> String {
-    id.bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' { (b as char).to_string() } else { format!("%{b:02X}") })
-        .collect()
 }
 
 /// « 403 : jeton local absent ou périmé », d'après le JSON d'erreur de la console.

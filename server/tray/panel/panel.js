@@ -156,11 +156,23 @@ function render() {
   const old = surface.querySelector(':scope > .page')
   old ? morph(old, box.firstChild) : surface.prepend(box.firstChild)
   tick()
+  follow()
   size()
 }
 
 let told = 0
 let shrink = 0
+let swapped = -1e9
+/** Un texte qui se coupe autrement, une police qui arrive : la hauteur change sans que l'état change. */
+const watcher = new ResizeObserver(() => size(performance.now() - swapped < 300))
+let watchedPage = null
+function follow() {
+  const el = surface.querySelector(':scope > .page')
+  if (el === watchedPage) return
+  watcher.disconnect()
+  watchedPage = el
+  if (el) watcher.observe(el)
+}
 /** La fenêtre suit la surface : plus grande tout de suite, plus petite une fois l'animation finie. */
 function size(animated = false) {
   const height = Math.ceil(surface.querySelector(':scope > .page')?.getBoundingClientRect().height ?? 0)
@@ -196,6 +208,8 @@ function go(next, direction = 1) {
     tick()
   }, { direction, items: ITEMS })
   surface.scrollTop = 0
+  swapped = performance.now()
+  follow()
   size(true)
   // Au clavier, on arrive sur la première commande ; au retour, sur la ligne d'où l'on venait.
   if (keyboard) {

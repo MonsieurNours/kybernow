@@ -19,7 +19,9 @@
 #   /usr/lib/udev/rules.d/               60-kybernow-uinput.rules (uinput, uhid, hidraw des DualSense)
 #   /usr/lib/modules-load.d/             kybernow-station.conf (uinput, uhid au démarrage)
 #   /usr/lib/sysusers.d/                 kybernow-station.conf (groupe qui a le droit de demander une mise à jour)
-#   /usr/share/applications/             fr.leslignesclaires.kybernow.station.display.desktop (KDE)
+#   /usr/share/applications/             fr.leslignesclaires.kybernow.station.desktop (la Station parmi les apps)
+#                                        et fr.leslignesclaires.kybernow.station.display.desktop (KDE)
+#   /usr/share/icons/hicolor/            icônes de la Station
 #
 # Sortie : server/linux/dist/kybernow-station_<version>_<arch>.deb,
 # kybernow-station-<version>.<arch>.rpm si rpmbuild est là, et l'archive des
@@ -104,6 +106,10 @@ install -m 644 "$ROOT/server/linux/packaging/kybernow-station.firewalld.xml" "$T
 install -m 644 "$ROOT/server/linux/packaging/kybernow-station.ufw" "$TREE/etc/ufw/applications.d/kybernow-station"
 # KDE Plasma : le droit de l'agent au protocole d'écrans de KWin.
 install -m 644 "$ROOT/server/linux/packaging/fr.leslignesclaires.kybernow.station.display.desktop" "$TREE/usr/share/applications/"
+# KyberNow Station parmi les apps (sa fenêtre, et ses actions au clic droit),
+# avec ses icônes, celles de l'état près de l'horloge comprises.
+install -m 644 "$ROOT/server/linux/packaging/fr.leslignesclaires.kybernow.station.desktop" "$TREE/usr/share/applications/"
+(cd "$ROOT/brand/v3/produits/linux/icons" && find hicolor -name 'fr.leslignesclaires.kybernow.station*' -type f -exec install -D -m 644 {} "$TREE/usr/share/icons/{}" \;)
 # Licence (AGPL-3.0, à la racine du dépôt) : toujours dans les paquets.
 install -m 644 "$ROOT/LICENSE" "$TREE/usr/share/doc/kybernow-station/copyright"
 SIZE_KB=$(du -sk "$TREE" | cut -f1)
@@ -216,7 +222,7 @@ RPM_REQUIRES="pipewire, pipewire-utils, wireplumber, pipewire-pulseaudio, pulsea
 # (essai du 26/11 : tout GNOME et GDM arrivaient sur une Fedora KDE). Le .rpm
 # les pose sous condition ; Debian n'a pas de condition, le .deb les suggère
 # (Plasma a déjà kscreen-doctor, Ubuntu déjà l'extension).
-DEB_RECOMMENDS="zenity | kdialog, libnotify-bin, iw, x11-utils, librsvg2-bin"
+DEB_RECOMMENDS="zenity | kdialog, libnotify-bin, libglib2.0-bin, iw, x11-utils, librsvg2-bin"
 DEB_SUGGESTS="libkf6screen-bin | libkf5screen-bin, gnome-shell-extension-appindicator, v4l2loopback-dkms"
 RPM_RECOMMENDS="(libkscreen if plasma-workspace), (gnome-shell-extension-appindicator if gnome-shell), (zenity or kdialog), libnotify, iw, xprop, librsvg2-tools"
 
@@ -310,6 +316,8 @@ $(printf '%s' "$POSTRM" | sed 1d)
 /usr/lib/modprobe.d/kybernow-camera.conf
 /usr/lib/udev/rules.d/70-kybernow-camera.rules
 /usr/share/applications/fr.leslignesclaires.kybernow.station.display.desktop
+/usr/share/applications/fr.leslignesclaires.kybernow.station.desktop
+/usr/share/icons/hicolor/*/*/fr.leslignesclaires.kybernow.station*
 /usr/lib/firewalld/services/kybernow-station.xml
 %config(noreplace) /etc/ufw/applications.d/kybernow-station
 /usr/share/doc/kybernow-station

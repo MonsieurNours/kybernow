@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use serde_json::{Value, json};
 
 #[path = "../../../admin/src/i18n/common.rs"]
-mod common;
+pub mod common;
 pub use common::{Lang, session_lang};
 
 const SCREENS: [&str; 2] = [

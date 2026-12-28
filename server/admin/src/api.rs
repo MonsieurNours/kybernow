@@ -46,6 +46,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/local/state", get(local_state))
         .route("/api/local/end", post(local_end))
         .route("/api/local/recording/stop", post(local_recording_stop))
+        .route("/api/local/startup", post(local_startup))
         .route("/api/local/pair/{id}/{action}", post(local_pair_answer))
         .route("/api/local/update", get(local_update))
         .route("/api/local/update/check", post(local_update_check))
@@ -531,6 +532,27 @@ async fn local_end(
 ) -> ApiResult<Json<Value>> {
     local_only(&s, peer, &headers)?;
     end_session(State(s)).await
+}
+
+#[derive(Deserialize)]
+struct StartupBody {
+    on: bool,
+}
+
+/// « Démarrer avec l'ordinateur », depuis l'icône (Station Linux : Admin tient
+/// ce réglage ; sous Windows et sur Mac, l'icône le change elle-même).
+async fn local_startup(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<StartupBody>,
+) -> ApiResult<Json<Value>> {
+    local_at_the_desk(&s, peer, &headers, rights::Doubt::Allow).await?;
+    blocking(move || {
+        s.autostart.set(body.on)?;
+        Ok(Json(json!({ "with_computer": s.autostart.state() })))
+    })
+    .await
 }
 
 /// « Arrêter l'enregistrement », depuis l'icône : la personne devant l'écran
