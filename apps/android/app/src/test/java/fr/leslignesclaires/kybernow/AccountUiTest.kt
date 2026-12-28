@@ -147,6 +147,18 @@ class AccountUiTest {
         rule.onAllNodesWithText("Appairé").assertCountEquals(0)
     }
 
+    @Test
+    fun emptyHome_lastRelay_signInToIt() {
+        var signIn = 0
+        show(FormFactor.PHONE) {
+            androidx.compose.runtime.CompositionLocalProvider(fr.leslignesclaires.kybernow.ui.account.LocalLastRelay provides "relais.exemple.org:9443") {
+                HomeContent(HomeState(emptyList(), null, emptyMap(), emptyMap(), emptyList(), screen, decoders), actions { signIn++ })
+            }
+        }
+        rule.onNodeWithText("Se connecter à relais.exemple.org:9443").performClick()
+        assertEquals(1, signIn)
+    }
+
     // MARK: - Le code (Android TV)
 
     private val code = TvCode("share.kybernow.app", "KQ7M-4XPA", "share.kybernow.app/tv", "https://share.kybernow.app/compte/appareil?code=KQ7M-4XPA", 5, "{}")

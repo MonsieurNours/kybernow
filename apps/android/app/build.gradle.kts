@@ -65,6 +65,17 @@ android {
             matchingFallbacks += "release"
             buildConfigField("boolean", "SELF_UPDATE", "false")
         }
+        // APK d'essai de la 0.90 (./gradlew :app:assembleEssai) : la publication, sous un autre identifiant et un autre nom
+        // (src/essai/), pour s'installer à côté de l'app. Jamais publié ; signé par la clé de débogage.
+        create("essai") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".essai"
+            versionNameSuffix = "-essai-0.90"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        }
     }
 
     compileOptions {

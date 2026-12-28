@@ -23,6 +23,7 @@ import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.StationAction
 import fr.leslignesclaires.kybernow.ui.StationTask
+import fr.leslignesclaires.kybernow.ui.account.signInLabel
 import fr.leslignesclaires.kybernow.ui.cristal.Dot
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.ui.cristal.texts
@@ -194,7 +195,7 @@ private fun banner(h: Host, state: HomeState, a: HomeActions, t: Texts): Banner?
     if (state.pairedBanner != h.id && !state.accountCard) return null
     val paired = state.pairedBanner == h.id
     return Banner(
-        Banner.Look.Account, t.link("start.accountHint.findItAwayFromHome"), t.link("start.account.connectAnAccount"), whole = { if (paired) a.dismissPairedBanner(); a.signIn() },
+        Banner.Look.Account, t.link("start.accountHint.findItAwayFromHome"), signInLabel(), whole = { if (paired) a.dismissPairedBanner(); a.signIn() },
         close = StageAct(t.link(if (state.accountCardFinal && !paired) "start.accountHint.dontShowAgain" else "home.update.later")) { if (paired) a.dismissPairedBanner() else a.closeAccountCard() },
         wide = if (paired) t.link("start.accountHint.findItAwayFromHomeAnd") to "" else t.link("start.accountHint.findYourComputersEverywhere") to t.link("start.accountHint.onAllYourDevicesEven"),
     )

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.layout
 import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.ui.account.signInLabel
 import fr.leslignesclaires.kybernow.ui.cristal.ChoiceRow
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.FocusLook
@@ -150,7 +151,7 @@ fun WideHome(items: List<StageItem>, at: Int, a: StageActions, form: Form, bars:
         Row(Modifier.align(Alignment.TopEnd).padding(top = maxOf(g.headTop, bars.top + 4.dp), end = maxOf(g.headEnd, end + 8.dp)), Arrangement.spacedBy(2.dp)) {
             val s = if (land) Scale.Small else Scale.Regular
             KButton(t.link("home.settings"), a.settings, Modifier.command("reglages"), Kind.Bare, s, Icons.reglages, padding = if (land) 10.dp else 12.dp)
-            KButton(account.ifEmpty { t.link("home.connectAccount") }, a.account, Modifier.command("compte"), Kind.Bare, s, Icons.accounts, padding = if (land) 10.dp else 12.dp)
+            KButton(account.ifEmpty { signInLabel() }, a.account, Modifier.command("compte"), Kind.Bare, s, Icons.accounts, padding = if (land) 10.dp else 12.dp)
         }
         if (titles) WideShelf(item, a.shelf, g, form, Modifier.offset(y = g.shelf))
         if (!land || !titles) Others(items, at, a, more, solo, g.centered, Modifier.align(Alignment.BottomStart).padding(start = maxOf(g.side, start + 8.dp), end = maxOf(g.headEnd, end + 8.dp), bottom = maxOf(g.bottom, bars.bottom + 6.dp)))

@@ -28,6 +28,7 @@ import fr.leslignesclaires.kybernow.model.BorrowedComputer
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.StationAction
 import fr.leslignesclaires.kybernow.ui.StationTask
+import fr.leslignesclaires.kybernow.ui.account.signInLabel
 import fr.leslignesclaires.kybernow.ui.cristal.ActionMenu
 import fr.leslignesclaires.kybernow.ui.cristal.Dialog
 import fr.leslignesclaires.kybernow.ui.cristal.Form
@@ -65,7 +66,7 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
             Tinted(LocalCristal.current.copy(overPicture = false)) {
                 Journey(
                     form, t.link("home.empty.title"), lead = t.link("home.empty.text"), top = bars.top, bottom = bars.bottom, start = start, end = end, width = maxWidth,
-                    acts = listOf(JourneyAct(t.link("start.account.connectAnAccount"), Kind.Primary, enabled = !state.signingIn, go = actions.signIn), JourneyAct(t.link("home.add"), go = actions.add), JourneyAct(t.link("home.join"), go = actions.join)),
+                    acts = listOf(JourneyAct(signInLabel(), Kind.Primary, enabled = !state.signingIn, go = actions.signIn), JourneyAct(t.link("home.add"), go = actions.add), JourneyAct(t.link("home.join"), go = actions.join)),
                     foot = t.link("home.settings") to actions.appSettings,
                 )
             }

@@ -87,14 +87,6 @@ class CrystalBlockView(
     private var last = 0L
     private var phase = Phase.Rest
 
-    init {
-        isOpaque = true
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        surfaceTextureListener = this
-        // Mouvement réduit : « Supprimer les animations » d'Android met cette durée à zéro.
-        setReduced(Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f)
-    }
-
     // Appels, depuis n'importe quel fil
 
     private fun change(body: () -> Unit) {
@@ -282,6 +274,15 @@ class CrystalBlockView(
             if (System.nanoTime() - last > 100_000_000L && NativeBlock.busy(h)) step(System.nanoTime(), false)
             if (ticking) thread.postDelayed(this, 50)
         }
+    }
+
+    // Après tout ce que le fil du bloc lit : le premier appel part d'ici, et ce fil n'attend pas la fin de la construction.
+    init {
+        isOpaque = true
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        surfaceTextureListener = this
+        // Mouvement réduit : « Supprimer les animations » d'Android met cette durée à zéro.
+        setReduced(Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f)
     }
 
     private fun wake() {
