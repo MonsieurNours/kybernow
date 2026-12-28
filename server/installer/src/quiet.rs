@@ -128,12 +128,13 @@ pub fn run_windows(args: &QuietArgs, payload: &Path) -> i32 {
         password: if keep { String::new() } else { random_password() },
         stream_port,
         console_port,
-        virtual_display: true,
-        gamepads: true,
+        // Réinstallation : les choix de la Station en place.
+        virtual_display: !keep || info.existing.as_ref().is_none_or(|e| e.options.virtual_display),
+        gamepads: !keep || info.existing.as_ref().is_none_or(|e| e.options.gamepads),
         virtual_audio: info.steam_speakers_inf.is_some(),
         microphone: true,
         max_performance: info.power_needs_tuning,
-        start_with_windows: true,
+        start_with_windows: !keep || info.existing.as_ref().is_none_or(|e| e.options.start_with_windows),
         keep_settings: keep,
     };
     let mut info = info;
