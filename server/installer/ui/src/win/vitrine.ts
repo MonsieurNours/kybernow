@@ -123,6 +123,7 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
   // admin2 pose la fenêtre de 1000 sur 680 sur un bureau de 1440 sur 900.
   if (id.startsWith('admin2.')) document.head.append(Object.assign(document.createElement('style'), { textContent: DESKTOP }))
   return async () => {
+    if (id === 'installer.fini') await new Promise((r) => Object.assign(new Image(), { onload: r, onerror: r, src: app.picture }))
     await document.fonts.ready
     // Au clavier, l'app pose le focus dans le champ ; la maquette aussi, dans ces écrans.
     if (id.startsWith('installer.acces.local')) document.querySelector<HTMLInputElement>('.password input')?.focus()

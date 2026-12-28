@@ -24,7 +24,18 @@
 
   // Le bloc s'allume avec la copie : une part pour les fichiers, une pour l'accès, une pour l'appareil.
   const HOME = { x: 246, y: 326, side: 318 }
-  const opened = $derived(app.screen === 'done' && !!app.device)
+  /** La copie seule (réglages gardés) : à la place du bloc des écrans hors parcours. */
+  const SIDE = { x: 209, y: 341, side: 290 }
+  const alone = $derived(app.screen === 'progress')
+  /** Sans fond d'écran (un aplat de couleur), le bloc reste fermé, allumé. */
+  let picture = $state('')
+  $effect(() => {
+    if (app.screen !== 'done' || !app.device || picture) return
+    const image = new Image()
+    image.onload = () => (picture = image.src)
+    image.src = app.picture
+  })
+  const opened = $derived(app.screen === 'done' && !!app.device && !!picture)
   const part = $derived(
     app.screen === 'done' ? 1 : Math.min(1, app.percent * 0.0064 + (app.access === 'done' || app.account === 'ok' ? 0.17 : 0) + (app.request ? 0.08 : 0)),
   )
@@ -60,9 +71,10 @@
   const showProgress = $derived(app.started && ((step > 0 && step < 3 && !app.finished) || step === 1))
 
   // Un nouvel écran : son titre reçoit le focus, le lecteur d'écran le lit.
+  const face = $derived(app.screen + (app.screen === 'device' ? (app.device ? ' ok' : app.request ? ' ask' : '') : ''))
   let first = true
   $effect(() => {
-    void app.screen
+    void face
     if (first || frozen) {
       first = false
       return
@@ -74,8 +86,8 @@
 <div class="kn window" data-tint="spectre">
   <TitleBar />
   <main class="stage" bind:this={scene}>
-    <div class="scene" class:gone={!main}>
-      <Block place={HOME} tint="spectre" dark={theme.now === 'dark'} life={app.started ? 1 : 0} picture={opened ? app.picture : null} follow={scene} onready={(v) => { v.block.setFixed(true); v.block.setVeil(0); v.block.setPart(0, 0); view = v }} />
+    <div class="scene" class:gone={!main && !alone}>
+      <Block place={alone ? SIDE : HOME} at={alone ? 'alone' : 'home'} tint="spectre" dark={theme.now === 'dark'} life={app.started ? 1 : 0} picture={opened ? picture : null} follow={scene} onready={(v) => { v.block.setFixed(true); v.block.setVeil(0); v.block.setPart(0, 0); view = v }} />
     </div>
     {#if main}
       <div class="under" class:shown={showProgress} aria-live="polite">
@@ -92,15 +104,15 @@
           </li>
         {/each}
       </ol>
-      {#key app.screen + (app.screen === 'device' ? (app.device ? 'ok' : app.request ? 'ask' : '') : '')}
+      {#key face}
         <div class="body kn-rise" class:last={step === 3}>
           {#if step === 0}<Welcome />{:else if step === 1}<Access />{:else if step === 2}<Device />{:else}<Done />{/if}
         </div>
       {/key}
     {:else}
       <div class="logo aside"><Logo product="station" /></div>
-      <div class="thumb"><BlockThumb off /></div>
-      {#key app.screen}<Aside />{/key}
+      {#if !alone}<div class="thumb"><BlockThumb off /></div>{/if}
+      {#key face}<Aside />{/key}
     {/if}
   </main>
 </div>
@@ -213,6 +225,9 @@
     margin-left: -0.03em;
     font-size: 40px;
     letter-spacing: -0.028em;
+    outline: none;
+  }
+  .stage :global(h1:focus-visible) {
     outline: none;
   }
   .last :global(h1) {
