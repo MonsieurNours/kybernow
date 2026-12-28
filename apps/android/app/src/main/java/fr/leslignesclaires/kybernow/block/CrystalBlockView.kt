@@ -14,6 +14,7 @@ import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.Choreographer
@@ -250,16 +251,22 @@ class CrystalBlockView(
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        // Au retour, après le premier dessin de la vue : voir `stale`.
-        if (isVisible) post { thread.post { seen = true; if (h != 0L) wake() } } else thread.post { seen = false }
+        afterDrawing { seen = isVisible; if (isVisible && h != 0L) wake() }
     }
+
+    /**
+     * Sur le fil du bloc, une fois passé le dessin de la vue en cours (voir [stale]). Montrer et cacher prennent ce même
+     * chemin : un aller-retour rapide garde son ordre. Pas `View.post`, qui retient l'appel d'une vue détachée.
+     */
+    private fun afterDrawing(body: () -> Unit) { main.post { thread.post(body) } }
+    private val main = Handler(Looper.getMainLooper())
 
     /** L'app revient au premier plan : Android a refait la couche de la vue, et rendu à la surface la taille de la vue. La nôtre est à redonner. */
     private var stale = false
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == View.VISIBLE) post { thread.post { stale = true } }
+        if (visibility == View.VISIBLE) afterDrawing { stale = true }
     }
 
     private val tick = Choreographer.FrameCallback { step(it, true) }
