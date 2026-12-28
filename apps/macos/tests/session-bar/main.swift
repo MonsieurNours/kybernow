@@ -1,7 +1,7 @@
 // Essai de la barre de session (SessionChrome, PlayStationBar), hors écran :
 // avec tout ce qu'elle peut montrer à la fois et pour chaque rôle, elle tient
-// dans la fenêtre à toute largeur, et le panneau des statistiques dans une
-// fenêtre basse. Rien ne s'ouvre à l'écran (ni fenêtre, ni Dock).
+// dans la fenêtre à toute largeur ; chaque panneau et chaque avis aussi, même
+// dans une fenêtre étroite ou basse. Rien ne s'ouvre à l'écran (ni fenêtre, ni Dock).
 
 import AppKit
 import KyberKit
@@ -91,35 +91,51 @@ import SwiftUI
         friend.demoPath(relay)
         friend.demoEverything(recording: false, banner: "pyrowave")
         await bar("ami", friend)
-        // La colonne du bouton flottant (docs/link-ui.md, « Bouton flottant », « Clic ») : à droite du
-        // bouton dans la moitié gauche, à gauche dans la droite, à 8 points de lui, 220 à 320 points de
-        // large, dans l'image (elle défile dans une fenêtre basse).
+        // La colonne du bouton flottant (docs/link-ui.md, « Bouton flottant ») : à côté de la
+        // pastille contre un bord, dans l'image ; elle défile dans une fenêtre basse.
         for (size, button, right) in [
-            (CGSize(width: 1280, height: 900), CGRect(x: 16, y: 16, width: 36, height: 36), true),
-            (CGSize(width: 1280, height: 900), CGRect(x: 1100, y: 700, width: 36, height: 36), false),
-            (CGSize(width: 1000, height: 420), CGRect(x: 300, y: 200, width: 36, height: 36), true),
+            (CGSize(width: 1280, height: 900), CGRect(x: 12, y: 12, width: 48, height: 48), true),
+            (CGSize(width: 1280, height: 900), CGRect(x: 1220, y: 700, width: 48, height: 48), false),
+            (CGSize(width: 1000, height: 300), CGRect(x: 12, y: 200, width: 48, height: 48), true),
         ] {
             let s = await host(app, recording: true, banner: nil)
-            s.demoFloatingBar(at: button)
+            s.demoFloatingBar(at: button, spot: CGPoint(x: right ? 0 : 1, y: button.minY / size.height))
             await show(s, size, snapshot: "colonne-\(Int(size.width))x\(Int(size.height))-\(right ? "droite" : "gauche")")
             let r = s.barRect
             let name = "colonne, fenêtre de \(Int(size.width)) × \(Int(size.height)), bouton en \(Int(button.minX)),\(Int(button.minY))"
-            expect(r.width >= 220 && r.width <= 320, "\(name) : largeur \(Int(r.width))")
+            expect(abs(r.width - 300) < 1, "\(name) : largeur \(Int(r.width))")
             expect(right ? abs(r.minX - (button.maxX + 8)) < 1 : abs(r.maxX - (button.minX - 8)) < 1,
                    "\(name) : \(right ? "à droite" : "à gauche") du bouton (de \(Int(r.minX)) à \(Int(r.maxX)))")
             expect(r.minY >= 0 && r.maxY <= size.height, "\(name) : dans l'image (de \(Int(r.minY)) à \(Int(r.maxY)))")
         }
-        // Le panneau des statistiques : sa croix à l'écran, aussi dans une fenêtre basse.
-        let stats = await host(app, recording: true, banner: "pyrowave")
-        stats.setBar(false)
-        stats.toggleStatsPanel()
-        for height in [900.0, 620, 420] {
-            await show(stats, CGSize(width: 1000, height: height))
-            let r = stats.statsCloseRect
-            expect(r.width > 0 && r.minY >= 0 && r.maxY <= height, "statistiques, fenêtre haute de \(Int(height)) : croix de \(Int(r.minY)) à \(Int(r.maxY))")
+        // Chaque panneau tient dans la fenêtre, large, étroite et basse.
+        let desk = await host(app, recording: true, banner: nil)
+        for part in [SessionBarPart.computer, .state, .picture, .sound, .controls, .share, .end] {
+            for size in [CGSize(width: 1512, height: 900), CGSize(width: 960, height: 620), CGSize(width: 640, height: 420)] {
+                desk.openPanel(part)
+                await show(desk, size, snapshot: "panneau-\(part.rawValue)-\(Int(size.width))")
+                let r = desk.panelRect
+                expect(r.width > 0 && r.minX >= 0 && r.maxX <= size.width && r.minY >= 0 && r.maxY <= size.height,
+                       "panneau \(part.rawValue), fenêtre de \(Int(size.width)) × \(Int(size.height)) : \(Int(r.minX))…\(Int(r.maxX)), \(Int(r.minY))…\(Int(r.maxY))")
+                desk.closePanel()
+            }
         }
+        // Un avis à boutons reste dans une fenêtre étroite.
+        for width in [1280.0, 860, 640, 480] {
+            let s = await host(app, recording: false, banner: nil)
+            s.setBar(false)
+            s.trial("faible")
+            await show(s, CGSize(width: width, height: 420), snapshot: "avis-\(Int(width))")
+            let r = s.hintRect
+            expect(r.width > 0 && r.minX >= 0 && r.maxX <= width, "avis du réseau, fenêtre de \(Int(width)) : de \(Int(r.minX)) à \(Int(r.maxX))")
+        }
+        // La pastille rejoint le bord le plus proche, un coin s'il est à moins de 84 points.
+        let room = CGSize(width: 1000, height: 600)
+        expect(FloatingMenuButton.settled(CGPoint(x: 40, y: 300), in: room) == CGPoint(x: 0, y: 0.5), "pastille : au bord gauche")
+        expect(FloatingMenuButton.settled(CGPoint(x: 950, y: 560), in: room) == CGPoint(x: 1, y: 1), "pastille : au coin en bas à droite")
+        expect(FloatingMenuButton.settled(CGPoint(x: 500, y: 20), in: room) == CGPoint(x: 0.5, y: 0), "pastille : au bord haut")
         // Jamais de séparateur de milliers dans une définition (docs/link-ui.md).
-        expect(stats.modeRestoreOffer?.contains("2560 × 1440") == true, "définition à remettre : \(stats.modeRestoreOffer ?? "—")")
+        expect(desk.modeRestoreOffer?.contains("2560 × 1440") == true, "définition à remettre : \(desk.modeRestoreOffer ?? "—")")
         print(failures == 0 ? "Barre de session : tout tient." : "Barre de session : \(failures) échec(s).")
         exit(failures == 0 ? 0 : 1)
     }

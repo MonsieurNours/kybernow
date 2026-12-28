@@ -19,7 +19,7 @@ export default async function({navigateur,mail,dit,base,dodo,etat}){
  await N.va('/journal/AAAAAAAAAAAAAAAAAAAAAA');await dodo(300);await N.voit('|/journal/','page d’un journal');
  await N.va('/confidentialite');await N.va('/conditions');await N.va('/rien-ici');await N.texte('Cette page n’existe pas');
  // la gestion
- await N.va('/gestion');await N.ecris('input[name=password]','pas le bon');await N.clique('Continuer','button');await N.texte('Mot de passe incorrect.');await N.ecris('input[name=password]','cheval agrafe pile');await N.clique('Continuer','button');await N.voit('Comptes du relais','gestion : les comptes');await N.texte('leo@exemple.org');
+ await N.va('/gestion');await N.ecris('input[name=password]','pas le bon');await N.clique('Ouvrir la gestion','button');await N.texte('Ce n’est pas le bon mot de passe.');await N.ecris('input[name=password]','cheval agrafe pile');await N.clique('Ouvrir la gestion','button');await N.voit('Le relais fonctionne','gestion, par le mot de passe');await N.clique('Comptes','nav a');await N.voit('Comptes');await N.texte('leo@exemple.org');
  // au clavier : chaque arrêt se voit
  await N.va('/compte/connexion?motdepasse=1');await N.d('Network.clearBrowserCookies');await N.va('/compte/connexion');
  const vus=[];for(let i=0;i<9;i++){for(const type of ['keyDown','keyUp'])await N.d('Input.dispatchKeyEvent',{type,key:'Tab',code:'Tab',windowsVirtualKeyCode:9});vus.push(await N.js(`(()=>{const e=document.activeElement,s=getComputedStyle(e);return (e===document.body?'':e.textContent.trim()||e.name||'x')+'|'+(s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>=2)})()`))}

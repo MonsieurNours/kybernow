@@ -302,6 +302,32 @@ final class VideoRenderer {
             lock.unlock()
         }
     }
+    /// Les témoins de la session, à 14 points du bord gauche et `top` du haut ; posés
+    /// en texture ici, tracés avec chaque image. Un changement redessine l'image.
+    func setSignals(_ image: CGImage?, top: CGFloat) {
+        let texture = image.flatMap(signalsTexture)
+        lock.lock()
+        let changed = signalsShown != nil || texture != nil
+        signalsShown = texture.map { ($0, Double(top)) }
+        lock.unlock()
+        if changed { renderQueue.async { [weak self] in self?.redrawInPlace() } }
+    }
+    private var signalsShown: (MTLTexture, Double)?
+
+    private func signalsTexture(_ image: CGImage) -> MTLTexture? {
+        let w = image.width, h = image.height
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+        desc.usage = .shaderRead
+        guard w > 0, h > 0, let texture = device.makeTexture(descriptor: desc),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let bytes = context.data else { return nil }
+        texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: bytes, bytesPerRow: w * 4)
+        return texture
+    }
+
     private var markerOn = false
     private var markerPixelsPerPoint: CGFloat = 1
 
@@ -313,6 +339,8 @@ final class VideoRenderer {
     /// Trait de repère : absent si son shader n'a pas compilé (la session continue sans).
     private let markerPipeline: MTLRenderPipelineState?
     private let hdrMarkerPipeline: MTLRenderPipelineState?
+    private let signalsPipeline: MTLRenderPipelineState?
+    private let hdrSignalsPipeline: MTLRenderPipelineState?
     private var cache: CVMetalTextureCache?
     /// Matrice de couleur du format en cours, relue au plus une fois par seconde
     /// (fil de rendu) : `CVBufferCopyAttachment` à chaque image coûtait pour rien.
@@ -401,7 +429,7 @@ final class VideoRenderer {
 
     /// Pipeline du trait de repère, compilé à part : un échec est au journal et
     /// n'empêche ni l'image ni la session.
-    private static let markerCore: (sdr: MTLRenderPipelineState, hdr: MTLRenderPipelineState)? = {
+    private static let markerCore: (sdr: MTLRenderPipelineState, hdr: MTLRenderPipelineState, signals: MTLRenderPipelineState, hdrSignals: MTLRenderPipelineState)? = {
         guard let device = core?.device else { return nil }
         do {
             let library = try device.makeLibrary(source: markerShader, options: nil)
@@ -419,7 +447,11 @@ final class VideoRenderer {
             color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             let sdr = try device.makeRenderPipelineState(descriptor: desc)
             color.pixelFormat = hdrPixelFormat
-            return (sdr, try device.makeRenderPipelineState(descriptor: desc))
+            let hdr = try device.makeRenderPipelineState(descriptor: desc)
+            desc.fragmentFunction = library.makeFunction(name: "kn_signals_fragment")
+            let hdrSignals = try device.makeRenderPipelineState(descriptor: desc)
+            color.pixelFormat = sdrPixelFormat
+            return (sdr, hdr, try device.makeRenderPipelineState(descriptor: desc), hdrSignals)
         } catch {
             KyberLog.video.error("trait de repère : \(error.localizedDescription, privacy: .public) ; la session continue sans lui")
             return nil
@@ -443,6 +475,8 @@ final class VideoRenderer {
         hdrPipeline = core.hdrPipeline
         markerPipeline = Self.markerCore?.sdr
         hdrMarkerPipeline = Self.markerCore?.hdr
+        signalsPipeline = Self.markerCore?.signals
+        hdrSignalsPipeline = Self.markerCore?.hdrSignals
         CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &cache)
         layer = CAMetalLayer()
         configure(layer)
@@ -677,7 +711,7 @@ final class VideoRenderer {
             return
         }
         guard let drawable, let commands = queue.makeCommandBuffer(),
-              draw(buffer, layout: layout, into: drawable.texture, commands: commands, color: routed(conversion(buffer, layout: layout), for: drawable.texture), marker: currentMarkerScale(), upscaling: true)
+              draw(buffer, layout: layout, into: drawable.texture, commands: commands, color: routed(conversion(buffer, layout: layout), for: drawable.texture), marker: currentMarkerScale(), signals: currentSignals(), upscaling: true)
         else {
             latency?.skipped(pts: frame.pts)
             return
@@ -768,6 +802,12 @@ final class VideoRenderer {
         return markerOn ? Double(markerPixelsPerPoint) : nil
     }
 
+    private func currentSignals() -> (image: MTLTexture, top: Double, scale: Double)? {
+        lock.lock()
+        defer { lock.unlock() }
+        return signalsShown.map { ($0.0, $0.1, Double(markerPixelsPerPoint)) }
+    }
+
     /// Le trait de repère change : l'image affichée est redessinée telle
     /// quelle, avec ou sans le trait (fil de rendu). Une image déjà en attente
     /// le portera de toute façon ; fenêtre occultée, rien n'est rendu.
@@ -787,7 +827,7 @@ final class VideoRenderer {
         #endif
         guard let drawable = layer.nextDrawable(), let commands = queue.makeCommandBuffer(),
               draw(last.buffer, layout: last.layout, into: drawable.texture, commands: commands,
-                   color: routed(conversion(last.buffer, layout: last.layout), for: drawable.texture), marker: currentMarkerScale(), upscaling: true)
+                   color: routed(conversion(last.buffer, layout: last.layout), for: drawable.texture), marker: currentMarkerScale(), signals: currentSignals(), upscaling: true)
         else { return }
         #if !targetEnvironment(simulator)
         // Le simulateur ne dit pas quand l'image est montrée.
@@ -849,7 +889,7 @@ final class VideoRenderer {
     /// sur l'image). `marker` : pixels par point du trait de repère, à tracer
     /// par-dessus (nil : pas de trait, comme pour les photographies).
     func draw(_ buffer: CVPixelBuffer, layout: Layout, into target: MTLTexture, commands: MTLCommandBuffer,
-              color known: ColorConversion? = nil, marker: Double? = nil, upscaling: Bool = false) -> Bool {
+              color known: ColorConversion? = nil, marker: Double? = nil, signals: (image: MTLTexture, top: Double, scale: Double)? = nil, upscaling: Bool = false) -> Bool {
         guard let cache,
               let luma = texture(buffer, plane: 0, format: layout.deep ? .r16Unorm : .r8Unorm, cache: cache),
               let chroma = texture(buffer, plane: 1, format: layout.deep ? .rg16Unorm : .rg8Unorm, cache: cache)
@@ -905,6 +945,18 @@ final class VideoRenderer {
             encoder.setRenderPipelineState(markerPipeline)
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<MarkerUniforms>.stride, index: 0)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<MarkerUniforms>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
+        if let (image, top, scale) = signals, let pipeline = hdrTarget ? hdrSignalsPipeline : signalsPipeline {
+            let at = (14 * scale).rounded(), y = (top * scale).rounded()
+            // Le blanc dit la chaîne : 1 en SDR (valeurs telles quelles), 2 en linéaire, 3 en PQ.
+            var uniforms = MarkerUniforms(rect: SIMD4(Float(at), Float(y), Float(at) + Float(image.width), Float(y) + Float(image.height)),
+                                          target: SIMD2(Float(targetW), Float(targetH)), opacity: 1, white: !hdrTarget ? 1 : Self.hdrLayer == .linear ? 2 : 3)
+            encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: targetW, height: targetH, znear: 0, zfar: 1))
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<MarkerUniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<MarkerUniforms>.stride, index: 0)
+            encoder.setFragmentTexture(image, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
         encoder.endEncoding()
@@ -1345,6 +1397,24 @@ final class VideoRenderer {
         float2 q = abs(in.local) - float2(halfSize.x - r, 0.0);
         float d = length(max(q, 0.0)) - r;
         return float4(float3(u.white), u.opacity * saturate(0.5 - d));
+    }
+
+    // Les témoins : une image prémultipliée, lue pixel à pixel. En HDR, ses
+    // couleurs passent en lumière (blanc à 203 nits), puis en PQ si la chaîne l'est.
+    fragment float4 kn_signals_fragment(MarkerOut in [[stage_in]], constant MarkerU &u [[buffer(0)]], texture2d<float> image [[texture(0)]]) {
+        float2 p = in.position.xy - u.rect.xy;
+        if (any(p < 0.0) || p.x >= image.get_width() || p.y >= image.get_height()) return float4(0.0);
+        float4 c = image.read(uint2(p));
+        if (c.a <= 0.0) return float4(0.0);
+        float3 rgb = c.rgb / c.a;
+        if (u.white > 1.5) {
+            rgb = select(pow((rgb + 0.055) / 1.055, 2.4), rgb / 12.92, rgb <= 0.04045);
+            if (u.white > 2.5) {
+                float3 m = pow(rgb * 0.0203, 0.1593017578);
+                rgb = pow((0.8359375 + 18.8515625 * m) / (1.0 + 18.6875 * m), 78.84375);
+            }
+        }
+        return float4(rgb, c.a);
     }
     """
 
