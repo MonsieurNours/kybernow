@@ -6,6 +6,7 @@ use super::lot45::person;
 use super::sso_comptes::connect_app;
 use super::*;
 use crate::accounts::orgs::{Kind, Role};
+use crate::accounts::reach::Reach;
 use kybernow_tunnel::access::{Right, Rights};
 
 fn txt(r: &Reply) -> String {
@@ -157,6 +158,10 @@ fn ce_qui_reste_apres_un_retrait() {
     // Son rôle ouvre aussi : dit avec les membres.
     w.acc.db().set_member(org.id, lea, Role::Admin, w.now()).unwrap();
     w.acc.db().grant_person(&st, lea, &session, None, 1, w.now()).unwrap();
+    // Sans double authentification, ce rôle n'ouvre rien.
+    assert!(!txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"))).contains("par son rôle"));
+    w.acc.db().set_pending_totp(lea, b"secret").unwrap();
+    w.acc.db().activate_totp(lea, 1, w.now()).unwrap();
     let page = txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr")));
     assert!(page.contains("Rendu, par son rôle dans Atelier.") && page.contains(&format!("vue=membres#membre-{lea}")), "{page}");
 }
@@ -197,7 +202,9 @@ fn chaque_retrait_dit_ce_qu_il_fait() {
     let page = txt(&ana.get(&format!("/compte/organisation/deployer?id={}&lang=fr", org.public_id)));
     assert!(page.contains("Il ne pourra plus rattacher d’ordinateur.") && page.contains("href=\"#jeton-"), "{page}");
     // Ce qui est annoncé est ce qui arrive.
-    assert_eq!(w.acc.db().delegated_by(&st, lea, w.now()).unwrap().len(), 1);
+    let rows = w.acc.db().station(&st).unwrap().unwrap();
+    let reach = Reach::load(&w.acc.db(), std::slice::from_ref(&rows), w.now()).unwrap();
+    assert_eq!(reach.delegated(&rows, lea).len(), 1);
     ana.post("/compte/ordinateur/retirer?lang=fr", &[("id", &st), ("acces", &grant.to_string())]);
     assert!(!w.acc.db().grants_of(&st).unwrap().iter().any(|g| matches!(&g.subject, crate::accounts::people::Subject::Person { account, .. } if *account == hugo)));
 }
@@ -246,4 +253,240 @@ fn petits_points_du_compte_et_de_l_equipe() {
     // « Voir vos appareils » mène à une partie de la page qui existe.
     connect_app(&w, &mut ana);
     assert!(txt(&ana.get("/compte?lang=fr")).contains("id=\"appareils\""));
+}
+
+/// Celui qui n'est pas d'une équipe n'apprend ni son nom, ni qui en est ; d'une invitation qui attend,
+/// rien n'est dit de plus que l'adresse.
+#[test]
+fn une_equipe_d_autrui_n_est_pas_nommee() {
+    use crate::accounts::station_groups::GroupTarget;
+    let w = world(true);
+    let _link = linked(&w);
+    let mut zoe = person(&w, "zoe@exemple.org", "Zoé", "192.0.2.12");
+    let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
+    super::lot45::with_totp(&w, &mut zoe, "zoe@exemple.org");
+    let _ = person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
+    let _ = person(&w, "hugo@exemple.org", "Hugo Secret", "192.0.2.13");
+    let (z, a, lea, hugo) = (w.account_id("zoe@exemple.org"), w.account_id("ana@exemple.org"), w.account_id("lea@exemple.org"), w.account_id("hugo@exemple.org"));
+    let st = station(78);
+    let session = Rights::new([Right::Session]);
+    let org = {
+        let db = w.acc.db();
+        let org = db.create_org("Atelier Nord", Kind::Team, z, w.now()).unwrap();
+        for m in [lea, hugo] {
+            db.set_member(org.id, m, Role::Member, w.now()).unwrap();
+        }
+        db.attach_station_to_org(&st, "Rendu", org.id, Some(z), None, w.now()).unwrap();
+        let sg = db.create_station_group(org.id, "Postes", w.now()).unwrap().unwrap();
+        db.set_station_group_member(org.id, sg, &st, true).unwrap();
+        db.grant_station_group(sg, GroupTarget::Org(org.id), &session, None, z, w.now()).unwrap();
+        // Ana administre cet ordinateur sans être de l'équipe ; elle a ouvert à Léa, et invité Hugo.
+        db.grant_person(&st, a, &Rights::new([Right::Session, Right::Admin]), None, z, w.now()).unwrap();
+        db.grant_person(&st, lea, &session, None, a, w.now()).unwrap();
+        db.grant_invite(&st, "hugo@exemple.org", &session, None, a, w.now()).unwrap();
+        org
+    };
+    let page = txt(&ana.get("/compte/personnes?lang=fr"));
+    assert!(page.contains("Rendu, par un accès donné à une équipe.") && !page.contains("Atelier Nord") && !page.contains("Postes"), "{page}");
+    assert!(page.contains("hugo@exemple.org") && !page.contains("Hugo Secret") && page.matches("ouvre encore").count() == 1, "{page}");
+    let key = format!("compte:{lea}");
+    let r = txt(&ana.post("/compte/personnes/retirer?lang=fr", &[("qui", &key)]));
+    assert!(r.contains("Accès direct retiré.") && r.contains("par un accès donné à une équipe") && !r.contains("Atelier Nord"), "{r}");
+    let r = txt(&ana.post("/compte/personnes/retirer?lang=fr", &[("qui", "adresse:hugo@exemple.org")]));
+    assert!(r.contains("Accès retiré.") && !r.contains("ouvre encore") && !r.contains("Hugo Secret"), "{r}");
+    // Zoé, qui est de l'équipe, lit son nom.
+    w.acc.db().grant_person(&st, lea, &session, None, z, w.now()).unwrap();
+    assert!(txt(&zoe.get(&format!("/compte/ordinateur?id={st}&lang=fr"))).contains("par le groupe d’ordinateurs Postes de Atelier Nord"));
+    let _ = org;
+}
+
+/// Ce qui est annoncé avant un retrait est ce qui arrive après : des situations tirées au sort,
+/// comparées aux droits que le relais donne vraiment.
+#[test]
+fn l_annonce_d_un_retrait_dit_vrai() {
+    use crate::accounts::people::Subject;
+    use crate::accounts::station_groups::GroupTarget;
+
+    struct Dice(u64);
+    impl Dice {
+        fn roll(&mut self, n: u64) -> u64 {
+            self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (self.0 >> 33) % n
+        }
+        fn rights(&mut self) -> Rights {
+            let sets: [&[Right]; 4] = [&[Right::Session], &[Right::Admin], &[Right::Session, Right::Admin], &[Right::View]];
+            Rights::new(sets[self.roll(4) as usize].iter().copied())
+        }
+        fn end(&mut self, now: i64) -> Option<i64> {
+            [None, None, Some(now + 500), Some(now - 5)][self.roll(4) as usize]
+        }
+    }
+    let scene = |seed: u64| {
+        let mut d = Dice(seed);
+        let w = world(false);
+        let now = w.now();
+        let mut people = Vec::new();
+        {
+            let db = w.acc.db();
+            for n in 0..5 {
+                let id = db.create_account(&format!("p{n}@exemple.org"), &format!("P{n}"), "h", "fr", Some(0), T0).unwrap().unwrap();
+                if d.roll(2) == 0 {
+                    db.set_pending_totp(id, b"secret").unwrap();
+                    db.activate_totp(id, 1, now).unwrap();
+                }
+                people.push(id);
+            }
+            let orgs: Vec<_> = (0..2).map(|n| db.create_org(&format!("Org {n}"), Kind::Team, people[4], now).unwrap().id).collect();
+            let mut groups = Vec::new();
+            for org in &orgs {
+                for p in &people[..4] {
+                    if d.roll(2) == 0 {
+                        db.set_member(*org, *p, [Role::Member, Role::Member, Role::Admin][d.roll(3) as usize], now).unwrap();
+                    }
+                }
+                let grp = db.create_group(*org, "G", now).unwrap().unwrap();
+                for p in &people[..4] {
+                    if d.roll(2) == 0 {
+                        let _ = db.set_group_member(*org, grp, *p, true);
+                    }
+                }
+                groups.push(grp);
+            }
+            for (n, owner) in [None, Some(orgs[0])].into_iter().enumerate() {
+                let st = station(90 + n as u8);
+                match owner {
+                    None => db.attach_station(&st, "PC", people[4], people[4], now).unwrap(),
+                    Some(o) => {
+                        db.attach_station_to_org(&st, "PC", o, Some(people[4]), None, now).unwrap();
+                        let sg = db.create_station_group(o, "S", now).unwrap().unwrap();
+                        db.set_station_group_member(o, sg, &st, true).unwrap();
+                        let to = [GroupTarget::Org(o), GroupTarget::People(groups[0]), GroupTarget::Member(people[d.roll(4) as usize])][d.roll(3) as usize];
+                        if d.roll(3) == 0 {
+                            db.grant_station_group(sg, to, &d.rights(), d.end(now), people[4], now).unwrap();
+                        }
+                    }
+                }
+                for p in 0..4 {
+                    if d.roll(3) > 0 {
+                        let by = people[d.roll(5) as usize];
+                        db.grant_person(&st, people[p], &d.rights(), d.end(now), by, now).unwrap();
+                    }
+                }
+                if d.roll(2) == 0 {
+                    db.grant_org(&st, orgs[d.roll(2) as usize], &d.rights(), people[d.roll(5) as usize], now).unwrap();
+                }
+                if d.roll(2) == 0 {
+                    db.grant_group(&st, groups[d.roll(2) as usize], &d.rights(), people[d.roll(5) as usize], now).unwrap();
+                }
+            }
+        }
+        (w, people)
+    };
+    let (mut open, mut closed, mut lost) = (0, 0, 0);
+    for seed in 1..=60 {
+        for n in 0..2u8 {
+            for p in 0..4usize {
+                let (w, people) = scene(seed);
+                let db = w.acc.db();
+                let st = db.station(&station(90 + n)).unwrap().unwrap();
+                let subject = Subject::Person { account: people[p], name: String::new(), email: String::new() };
+                let Some(grant) = db.grants_of(&st.id).unwrap().into_iter().find(|g| matches!(g.subject, Subject::Person { account, .. } if account == people[p])) else { continue };
+                let reach = Reach::load(&db, std::slice::from_ref(&st), w.now()).unwrap();
+                let (ways, others) = (reach.ways(&subject, &st), reach.delegated(&st, people[p]).iter().map(|g| g.id).collect::<Vec<_>>());
+                let live = |db: &Store| db.grants_of(&st.id).unwrap().into_iter().filter(|g| !g.expired(w.now()) && g.id != grant.id).map(|g| g.id).collect::<Vec<_>>();
+                let before = live(&db);
+                db.delete_grant(&st.id, grant.id).unwrap();
+                db.drop_delegated(&st.id, people[p], w.now()).unwrap();
+                let after = live(&db);
+                assert_eq!(others, before.into_iter().filter(|id| !after.contains(id)).collect::<Vec<_>>(), "tirage {seed}, {n}, {p}");
+                let account = db.account_at_rest(people[p]).unwrap().unwrap();
+                drop(db);
+                let really = w.acc.standing(&account, &st).is_some();
+                assert_eq!(!ways.is_empty(), really, "tirage {seed}, ordinateur {n}, personne {p} : {ways:?}");
+                *(if really { &mut open } else { &mut closed }) += 1;
+                lost += usize::from(!others.is_empty());
+            }
+        }
+    }
+    // Les trois cas sont bien là.
+    assert!(open > 30 && closed > 30 && lost > 30, "{open} {closed} {lost}");
+}
+
+/// « Personnes » lit les droits, les équipes et les groupes une fois, pas une fois par ordinateur.
+#[test]
+fn personnes_ne_relit_pas_par_ordinateur() {
+    use std::cell::Cell;
+    thread_local!(static READS: Cell<usize> = const { Cell::new(0) });
+    fn read(_: rusqlite::trace::TraceEvent<'_>) {
+        READS.with(|r| r.set(r.get() + 1));
+    }
+    let count = |stations: usize, people: usize| {
+        let w = world(false);
+        let id = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+        let mut ana = w.browser();
+        ana.sign_in("ana@exemple.org", PASSWORD);
+        {
+            let db = w.acc.db();
+            let org = db.create_org("Atelier", Kind::Team, id, w.now()).unwrap();
+            let accounts: Vec<i64> = (0..people).map(|n| db.create_account(&format!("p{n}@exemple.org"), &format!("P{n}"), "h", "fr", Some(0), T0).unwrap().unwrap()).collect();
+            for a in &accounts {
+                db.set_member(org.id, *a, Role::Member, w.now()).unwrap();
+            }
+            for n in 0..stations {
+                let st = format!("st{n}");
+                db.attach_station(&st, "PC", id, id, w.now()).unwrap();
+                db.grant_org(&st, org.id, &Rights::new([Right::Session]), id, w.now()).unwrap();
+                for a in &accounts {
+                    db.grant_person(&st, *a, &Rights::new([Right::Session]), None, id, w.now()).unwrap();
+                }
+            }
+            db.conn.trace_v2(rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT, Some(read));
+        }
+        READS.with(|r| r.set(0));
+        let page = txt(&ana.get("/compte/personnes?lang=fr"));
+        assert!(page.matches("ouvre encore").count() == people, "{page}");
+        let page_reads = READS.with(Cell::take);
+        let all = w.acc.db().stations_of(id).unwrap();
+        READS.with(|r| r.set(0));
+        Reach::load(&w.acc.db(), &all, w.now()).unwrap();
+        (page_reads, READS.with(Cell::take))
+    };
+    let ((few, a), (many, b), (crowd, _)) = (count(5, 2), count(100, 2), count(100, 12));
+    assert_eq!((a, b), (7, 7), "le calcul ne lit pas plus avec cent ordinateurs");
+    // La page demande encore, par ordinateur, s'il est géré : rien de plus, et rien par personne.
+    assert!(many - few <= 95 * 4, "{few} lectures pour 5 ordinateurs, {many} pour 100");
+    assert_eq!(crowd, many, "douze personnes ne coûtent pas plus que deux");
+}
+
+/// Décocher Administrer retire aussi les accès que cette personne a donnés : dit, puis confirmé.
+#[test]
+fn retirer_administrer_se_confirme() {
+    let w = world(true);
+    let link = linked(&w);
+    let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let _ = person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
+    let _ = person(&w, "hugo@exemple.org", "Hugo", "192.0.2.13");
+    let st = station(79);
+    link.online.lock().unwrap().insert(st.clone());
+    attach(&w, &mut ana, &st);
+    let (lea, hugo) = (w.account_id("lea@exemple.org"), w.account_id("hugo@exemple.org"));
+    let admin = Rights::new([Right::Session, Right::Admin]);
+    w.acc.db().grant_person(&st, lea, &admin, None, 1, w.now()).unwrap();
+    w.acc.db().grant_person(&st, hugo, &Rights::new([Right::Session]), None, lea, w.now()).unwrap();
+    let rights = |a: i64| w.acc.db().granted_rights(a, &st, w.now()).unwrap();
+    let page = txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr")));
+    assert!(page.contains("Sans Administrer : Hugo perd aussi l’accès que Léa lui a donné."), "{page}");
+    let form = [("id", st.as_str()), ("email", "lea@exemple.org"), ("session", "1"), ("fin", "2030-01-31")];
+    let page = txt(&ana.post("/compte/ordinateur/ajouter?lang=fr", &form));
+    assert!(page.contains("class=\"w-pan ouvert\" id=\"sans-administrer\"") && page.contains("Hugo perd aussi l’accès que Léa lui a donné."), "{page}");
+    assert!(page.contains("name=\"confirme\" value=\"1\"") && page.contains("name=\"fin\" value=\"2030-01-31\"") && page.contains("name=\"session\" value=\"1\""));
+    assert!(rights(lea) == admin && !rights(hugo).is_empty(), "rien n'a changé avant la confirmation");
+    let mut sure = form.to_vec();
+    sure.push(("confirme", "1"));
+    assert!(txt(&ana.post("/compte/ordinateur/ajouter?lang=fr", &sure)).contains("ses droits sont mis à jour"));
+    assert!(rights(lea) == Rights::new([Right::Session]) && rights(hugo).is_empty());
+    // Sans accès donné à d'autres : aussitôt.
+    w.acc.db().grant_person(&st, lea, &admin, None, 1, w.now()).unwrap();
+    assert!(txt(&ana.post("/compte/ordinateur/ajouter?lang=fr", &form)).contains("ses droits sont mis à jour"));
 }

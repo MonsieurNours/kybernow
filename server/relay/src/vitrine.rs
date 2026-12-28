@@ -412,6 +412,7 @@ fn space(s: &mut Sheet) {
         revoked_at: None,
     };
     let computer = PeopleView {
+        confirm: None,
         id: "st".into(),
         name: pc.into(),
         online: true,
