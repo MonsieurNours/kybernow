@@ -1032,6 +1032,19 @@ Le redémarrage et la mise à jour passent par Admin (`POST /api/stream/station/
 
 Le réveil par le réseau : Admin donne dans `GET /api/stream/info` les cartes réseau de l'ordinateur (adresse MAC, adresse IPv4, adresse de diffusion) ; l'app les garde pour chaque ordinateur et le cœur envoie le paquet de réveil. Sur iPhone, iPad et Apple TV, l'envoi en diffusion demande une autorisation d'Apple : l'app envoie aussi le paquet directement à la dernière adresse connue, qui ne réveille pas toujours.
 
+### Réveil par un autre ordinateur
+
+Règle, droits et routes : [reveil.md](reveil.md). « Réveiller l'ordinateur » ne change pas : l'app demande d'abord à un autre de vos ordinateurs, allumé sur le même réseau, y compris hors de chez vous ; sinon elle envoie elle-même. Hors ligne, un texte du cœur prend la place de la phrase du profil (Admin répond lui-même quand il refuse) :
+
+| Quand | Français | English |
+|---|---|---|
+| Demande partie d'un autre ordinateur | « Demande envoyée par {ordinateur}. Le démarrage peut prendre une minute. » | “Request sent by {computer}. Starting up can take a minute.” |
+| Demande partie de l'appareil | « Demande envoyée par cet appareil. Le démarrage peut prendre une minute. » | “Request sent by this device. Starting up can take a minute.” |
+| Pas revenu au bout de 2 min | « {ordinateur} a envoyé la demande, mais rien ne prouve que {nom} l'a reçue. Vérifiez qu'il est en veille, relié à la box par un câble, et que le réveil par le réseau y est activé. » ; envoyée par l'appareil : pourquoi aucun autre ordinateur n'a pu, puis la même vérification | “{computer} sent the request, but nothing proves that {name} received it. Check that it is asleep, connected to the router by cable, and has wake over the network turned on.” |
+| Station allumée trop ancienne | « Mettez à jour KyberNow Station sur {ordinateur} pour qu'il puisse réveiller vos autres ordinateurs. » | “Update KyberNow Station on {computer} so that it can wake your other computers.” |
+
+**Jamais « réveillé »** : « {nom} est en ligne » vient de l'ordinateur lui-même, une fois revenu.
+
 ## Mise à jour des Stations
 
 Les apps proposent la mise à jour de la Station là où on la voit, sans attendre qu'on ouvre les Réglages : un bandeau sur l'accueil et, au premier lancement après une mise à jour de l'app, un avis qui reprend toutes les Stations à mettre à jour. La rubrique « Station » des réglages reste la même. Toutes les apps Link sauf le client web (`/link`, qui n'appaire pas d'ordinateur).
@@ -1131,7 +1144,7 @@ Des notifications du système, seulement quand l'app n'est pas au premier plan (
 |---|---|---|---|
 | Une version de la Station est prête (une fois par version et par ordinateur) | « Mise à jour de la Station de {nom} » / “Station update for {name}” | « La version {v} est prête. Environ une minute ; une session en cours sera coupée. » / “Version {v} is ready. About a minute; a session in progress will be cut off.” ; version qui exige l'installateur : « La version {v} s'installe sur l'ordinateur, avec KyberNow-Station-Setup.exe. » | « Mettre à jour » / “Update” (aucun pour l'installateur) |
 | L'ordinateur revient après « Réveiller l'ordinateur » | « {nom} est en ligne » / “{name} is online” | « Vous pouvez vous connecter. » / “You can connect now.” | « Se connecter » / “Connect” |
-| Toujours rien au bout de 2 min de réveil | « {nom} ne répond toujours pas » / “{name} is still not responding” | « Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système). » / “Check that it is plugged into the network and that waking is allowed on the computer (Admin › System).” | |
+| Toujours rien au bout de 2 min de réveil | « {nom} ne répond toujours pas » / “{name} is still not responding” | le texte ci-dessus (« Réveil par un autre ordinateur »), à défaut « Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système). » / “Check that it is plugged into the network and that waking is allowed on the computer (Admin › System).” | |
 | Une session s'arrête sans « Se déconnecter » : un autre appareil ou Admin | « La session sur {nom} est terminée » / “The session on {name} has ended” | « Un autre appareil a pris la main, ou Admin y a mis fin. » / “Another device took over, or Admin ended it.” | « Reprendre la main » / “Take back control” |
 | … une erreur | « La session sur {nom} s'est arrêtée » / “The session on {name} stopped” | la raison, en une phrase | « Reprendre » / “Resume” |
 | Fin d'un redémarrage ou d'une mise à jour lancés depuis le menu, ou refus | le nom de l'ordinateur | les textes de la rubrique Station (« La Station a redémarré. », « KyberNow Station {v} est en place. », « La Station tarde à revenir… », « La mise à jour n'a pas abouti… », « La Station vient de redémarrer… », Station trop ancienne) | |

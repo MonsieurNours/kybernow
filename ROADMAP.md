@@ -32,6 +32,15 @@ Ce qui est prévu ou à essayer, et seulement ici : les autres documents décriv
 - **Pilote audio signé KyberNow** (certificat EV + Partner Center), si les haut-parleurs de Steam ne suffisent plus.
 - **Pilote d'écran virtuel attesté** (EV + Partner Center), pour ne plus ajouter le certificat de SudoVDA aux autorités racines.
 - **Signature Authenticode** de l'installateur, de l'app Windows et du paquet de mise à jour manuelle (SignPath visé ; préalable : binaires Windows construits en CI).
+- **Réveil d'un ordinateur par un autre** ([docs/reveil.md](docs/reveil.md)), écrit, à essayer sur de vrais ordinateurs :
+  - deux ordinateurs de la maison à jour, allumés, et un appareil de confiance des deux : chacun apparaît dans Admin de l'autre (Système) en moins d'une minute, avec « peut réveiller cet ordinateur » ;
+  - hors de chez soi (4G), l'un en veille : « Réveiller l'ordinateur », « Demande envoyée par… », puis « En ligne » ; pareil chez soi depuis un iPhone ;
+  - Windows, Mac et Linux dans les deux rôles ; en veille, en veille prolongée, éteint ; par câble et en Wi-Fi ;
+  - l'ordinateur endormi débranché : au bout de deux minutes, le texte qui dit quoi vérifier ;
+  - « Peut réveiller vos autres ordinateurs » coupé, « Réveillé par » sur un autre ordinateur, « Oublier » ;
+  - deux ordinateurs sur deux réseaux (invités de la box, ou un VPN) : refus, rien ne part ;
+  - KDE : pendant une session, l'ordinateur ne se met plus en veille de lui-même, et « Mettre en veille » marche toujours ;
+  - Mac, « Démarrer avec l'ordinateur » coupé : Kyber sorti en erreur revient en une dizaine de secondes.
 - **Réveil par le réseau sur iPhone, iPad et Apple TV** : demander à Apple l'autorisation multicast (`com.apple.developer.networking.multicast`), pour envoyer le paquet en diffusion et pas seulement en direct.
 - **API du contrôleur** : inventorier ce que `kycontroller` expose en HTTP (état de session, métriques).
 
