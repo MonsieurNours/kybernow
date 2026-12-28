@@ -587,7 +587,8 @@ done
 libelle() { release_libelle "$1"; }
 deps_de() {
     case "$1" in
-        station | windows | station_mac) echo surcouche ;;
+        # Les Stations Mac et Linux : le moteur du client web compilé avec elle.
+        station | windows | station_mac | station_linux) echo surcouche ;;
         notarisation) echo app_mac ;;
         link_os) echo deb_pi ;;
         # Le Flatpak x86_64 (Rosetta) après pi-gen : pendant pi-gen, rustc

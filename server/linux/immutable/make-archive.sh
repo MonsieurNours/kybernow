@@ -15,7 +15,7 @@
 #     VERSION, BUILD             version ; architecture et glibc de la machine qui a compilé
 #     bin/                       kyber-admin, kybernow-display, kybernow-station-setup,
 #                                kybernow-station-home (installation, mise à jour, retrait)
-#     runtime/                   Kyber
+#     runtime/                   Kyber, avec son client web (webclient/)
 #     share/systemd-user/        services de l'utilisateur du paquet (chemins /usr réécrits à l'installation)
 #     share/applications/        fichier .desktop de KWin (KDE Plasma)
 #     share/udev/                règle udev (posée avec sudo seulement si /dev/uinput est fermé)
@@ -52,6 +52,10 @@ fi
 [ "$ARCH" = arm64 ] && ARCH=aarch64
 LIB="$TREE/usr/lib/kybernow-station"
 [ -x "$LIB/bin/kyber-admin" ] || { echo "$SRC : kyber-admin absent (usr/lib/kybernow-station/bin)" >&2; exit 1; }
+# Sans le client web, ni /link/ ni invité par navigateur (paquets d'avant la 0.13.5).
+# shellcheck source=../scripts/webclient.sh
+. "$HERE/../scripts/webclient.sh"
+kyber_linux_webclient_complet "$LIB/runtime/webclient" || exit 1
 VERSION="${VERSION:-$(awk -F'"' '/^version/ {print $2; exit}' "$ROOT/server/admin/Cargo.toml")}"
 
 OUT="$WORK/kybernow-station-$VERSION-$ARCH"

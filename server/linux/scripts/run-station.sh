@@ -19,7 +19,7 @@
 # Dossier : $STATION_DIR (défaut : ~/.local/share/kybernow/station-essai)
 #   admin/   données d'Admin (réglages, certificat, comptes)
 #   kyber/   kyber_config.toml, certificat de Kyber, journaux
-#   runtime/ copie de Kyber (programmes et bibliothèques)
+#   runtime/ copie de Kyber (programmes, bibliothèques, client web)
 #   bin/     kyber-admin et kybernow-display (une recompilation ne gêne pas
 #            la Station en marche)
 # Mot de passe (Admin et compte Kyber « kybernow ») : $KYBERNOW_PASSWORD au
@@ -55,6 +55,9 @@ build() {
     # shellcheck source=kyber-stamp.sh
     . "$HERE/kyber-stamp.sh"
     kyber_linux_check_stamp "$ROOT" "$RT_SRC" || exit 1
+    # shellcheck source=webclient.sh
+    . "$HERE/webclient.sh"
+    kyber_linux_webclient_sources "$ROOT" || exit 1
     echo "==> kyber-admin"
     (cd "$ROOT/server/admin" && touch src/assets.rs && CARGO_TARGET_DIR="$TARGET" cargo build --release --quiet)
     echo "==> Agent des écrans (kybernow-display)"
@@ -66,6 +69,7 @@ build() {
     # Fedora range les bibliothèques dans lib64, Debian et Ubuntu dans lib/<triplet>.
     cp -a "$RT_SRC/bin" "$RT_SRC/lib" "$RT/"
     [ -d "$RT_SRC/lib64" ] && cp -a "$RT_SRC/lib64" "$RT/"
+    kyber_linux_webclient "$ROOT" "$RT/webclient"
 }
 
 # Première fois : la même initialisation que le paquet

@@ -21,6 +21,10 @@
 # Sources de Kyber sur chaque machine : KYBERNOW_STATION_KYBER_DIR (défaut
 # ~/kn-station/kyber-desktop).
 #
+# Client web de Kyber (webclient.sh) : lu dans third_party/ de cet arbre, où il
+# est compilé sur le Mac ; un PC x86_64 à part doit avoir les mêmes dossiers
+# (payload/kyber-0.30.0/webclient et kyber-web-out), comme server/web/dist.
+#
 #   server/linux/scripts/release-station.sh [--check] [DOSSIER]
 #
 # → server/linux/dist/release/KyberNow-Station-Linux-*, copiés dans DOSSIER
@@ -76,6 +80,12 @@ else
     X86_WHERE="$X86_HOST"
 fi
 [ "$CHECK" = 1 ] && { echo "Station Linux : arm64 sur $ARM_HOST, x86_64 sur $X86_WHERE"; exit 0; }
+
+# Le moteur du client web, avant des heures de compilation (pas dans --check :
+# release.sh le compile après ses vérifications, étape « surcouche »).
+# shellcheck source=webclient.sh
+. "$ROOT/server/linux/scripts/webclient.sh"
+kyber_linux_webclient_sources "$ROOT" || exit 1
 
 # Interface d'Admin, commune aux deux architectures : construite ici, sur le
 # Mac, comme pour la Station Mac (build-station-app.sh) ; les machines la

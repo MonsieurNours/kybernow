@@ -62,7 +62,7 @@ arbre_possedes() {
 arbre_liens_arbres() {
     case "$1" in
         windows-app) echo "rootfs-win64:station-windows payload:station-windows" ;;
-        station-mac) echo "kyber-web-out:station-windows" ;;
+        station-mac | linux) echo "kyber-web-out:station-windows" ;;
         *) echo "" ;;
     esac
 }

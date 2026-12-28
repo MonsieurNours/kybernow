@@ -5,6 +5,10 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.13.5
+
+- **Station Linux : l'ordinateur s'ouvre dans un navigateur.** « Ouvrir dans le navigateur » répondait que le serveur de l'ordinateur ne répondait pas, et vos invités ne pouvaient pas vous rejoindre depuis leur navigateur : il manquait un composant dans les paquets. Il suffit de mettre à jour la Station.
+
 ## 0.13.4
 
 - **Client web : les clics et le clavier répondent sur iPhone et iPad.** L'image arrivait et le pointeur bougeait, mais aucun clic ni aucune touche ne partait, au doigt comme avec une souris. Il suffit de mettre à jour la Station.

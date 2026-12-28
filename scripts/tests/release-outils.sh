@@ -389,6 +389,21 @@ done
 printf 'essai\nessai\tapps/core\n' > "$T/inconnue.tsv"
 MSG="étape sans recette construire_<id> : signalée" faux couvertes_muet "$T/inconnue.tsv"
 
+echo "== client web de la Station Linux (server/linux/scripts/webclient.sh)"
+. "$ROOT/server/linux/scripts/webclient.sh"
+W="$T/web/third_party"
+mkdir -p "$W/payload/kyber-0.30.0/webclient/theme" "$W/kyber-web-out"
+for f in audio_worklet.js spinlock.js kyclient_wasm.js kyclient_wasm_bg.wasm theme/a.css; do echo officiel > "$W/payload/kyber-0.30.0/webclient/$f"; done
+MSG="moteur corrigé absent : refusé" faux kyber_linux_webclient "$T/web" "$T/webclient" 2> /dev/null
+for f in kyclient_wasm.js kyclient_wasm_bg.wasm; do echo corrige > "$W/kyber-web-out/$f"; done
+MSG="base et moteur là : assemblé" vrai kyber_linux_webclient "$T/web" "$T/webclient"
+MSG="… le moteur corrigé par-dessus la base" vrai grep -qx corrige "$T/webclient/kyclient_wasm_bg.wasm"
+MSG="… les fichiers que lui n'a pas viennent de la base" vrai grep -qx officiel "$T/webclient/spinlock.js"
+rm "$T/webclient/audio_worklet.js"
+MSG="fichier absent du paquet : refusé" faux kyber_linux_webclient_complet "$T/webclient" 2> /dev/null
+MSG="l'arbre linux prend le moteur de station-windows" vrai grep -q "kyber-web-out:station-windows" <<< "$(arbre_liens_arbres linux)"
+MSG="l'empreinte de la Station Linux compte celle de la surcouche" vrai grep -qx surcouche <<< "$(release_empreintes station_linux)"
+
 echo "== fichiers publiés : une seule liste"
 MSG="liste lue depuis un autre dossier (SHA256SUMS se calcule après un cd)" vrai test "$(cd "$T" && release_fichiers flux | tr '\n' ' ')" = "appcast.xml fr.leslignesclaires.kybernow.manifest.json "
 LISTE_SH="$(release_fichiers construit copie flux station-linux | sort)"

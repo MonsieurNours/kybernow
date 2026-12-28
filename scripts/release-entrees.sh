@@ -83,14 +83,14 @@ release_tp() {
         windows) echo "rootfs-winarm64 toolchains/llvm-mingw-$KYBER_LLVM_MINGW-ucrt-macos-universal" ;;
         android) echo "opus-$KYBER_OPUS" ;;
         webos) echo "webos-toolchain-mac ffmpeg-$KYBER_FFMPEG opus-$KYBER_OPUS" ;;
-        station_mac) echo "payload/kyber-0.30.0" ;;
+        station_mac | station_linux) echo "payload/kyber-0.30.0" ;;
         *) echo "" ;;
     esac
 }
 
 release_empreintes() {
     case "$1" in
-        station | windows | station_mac) echo surcouche ;;
+        station | windows | station_mac | station_linux) echo surcouche ;;
         notarisation) echo app_mac ;;
         link_os) echo deb_pi ;;
         *) echo "" ;;

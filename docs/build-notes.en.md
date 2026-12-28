@@ -66,7 +66,7 @@ Kyber's patches are applied **inside** its sources: the Windows Station (`server
 | `webos` | webOS package (webOS patches on top) | `kyber-desktop`, `sdl-webos`, `sdl-webos-dist` |
 | `apple` | Mac app, SDKs and Apple TV and iPhone/iPad apps | `kyber-desktop` |
 | `station-mac` | Kyber for Mac, app, `.dmg` and package of the Mac Station | `kyber-desktop-macos`; `kyber-web-out` is `station-windows`'s |
-| `linux` | Flatpaks, Raspberry Pi `.deb`, KyberNow Link OS (in the VM) | `kyber-desktop`, `linux-aarch64`, `linux-aarch64-rpi`, `pyrowave` |
+| `linux` | Flatpaks, Raspberry Pi `.deb`, KyberNow Link OS, Linux Station packages (in the VM) | `kyber-desktop`, `linux-aarch64`, `linux-aarch64-rpi`, `pyrowave`; `kyber-web-out` is `station-windows`'s |
 | `versions` | version alignment and the "KyberNow X.Y.Z" commit | — |
 
 - **A tree** is a detached git worktree at the built commit (`git checkout --detach --force` then `git clean -fd`: ignored files, cargo, Xcode and Gradle caches, stay). Its `third_party/` is its own: the entries the variant writes are **APFS clones** (`cp -c`, ~13 s for `kyber-desktop` and its 107,000 files, taking no space until they change) made once from the shared `third_party/`, without their build folders (`target`, `builddir-*`, PyroWave's `build-*`: they point at the original paths, and ninja would rebuild the original sources) nor their fingerprints (`.kybernow-kynput`, `.kybernow-patches`, `kyber-overlay.stamp`: the tree's first build redoes everything); the paths in `.pc`, `.la` and CMake files are rewritten to the clone (Mac and VM forms). The other entries are **relative links** to the shared `third_party/`, only read (relative: the VM follows them too).

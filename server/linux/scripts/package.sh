@@ -11,7 +11,7 @@
 #
 # Contenu :
 #   /usr/lib/kybernow-station/bin/       kyber-admin, kybernow-display, kybernow-tray, kybernow-station-setup
-#   /usr/lib/kybernow-station/runtime/   Kyber (bin, lib, share/kyber_config.toml)
+#   /usr/lib/kybernow-station/runtime/   Kyber (bin, lib, share/kyber_config.toml, webclient : client web, webclient.sh)
 #   /usr/lib/systemd/user/               kybernow-admin.service, kybernow-kyber.service, kybernow-tray.service
 #   /usr/lib/systemd/system/             kybernow-station-update.socket et kybernow-station-update@.service,
 #                                        kybernow-station-input.socket et kybernow-station-input@.service
@@ -44,6 +44,9 @@ export PATH="$HOME/.cargo/bin:$PATH"
 # shellcheck source=kyber-stamp.sh
 . "$HERE/kyber-stamp.sh"
 kyber_linux_check_stamp "$ROOT" "$RT_SRC" || exit 1
+# shellcheck source=webclient.sh
+. "$HERE/webclient.sh"
+kyber_linux_webclient_sources "$ROOT" || exit 1
 [ -f "$ROOT/LICENSE" ] || { echo "LICENSE absent à la racine du dépôt : les paquets doivent porter la licence" >&2; exit 1; }
 [ -f "$ROOT/server/web/dist/index.html" ] || { echo "Interface d'Admin absente : server/web, npm ci && npm run build" >&2; exit 1; }
 
@@ -77,6 +80,9 @@ RT_LIBS=("$LIB/runtime/lib")
 find "${RT_LIBS[@]}" \( -name '*.a' -o -name '*.la' -o -name pkgconfig -o -name cmake \) -prune -exec rm -rf {} +
 rm -rf "$LIB/runtime/include"
 install -m 644 "$KYBER_DIR/kyber_config.toml" "$LIB/runtime/share/kyber_config.toml"
+# Client web (/link/ d'Admin, invités par navigateur) : kycontroller le cherche
+# à côté de son dossier bin.
+kyber_linux_webclient "$ROOT" "$LIB/runtime/webclient"
 install -m 644 "$ROOT/server/linux/packaging/kybernow-admin.service" "$ROOT/server/linux/packaging/kybernow-kyber.service" \
     "$ROOT/server/linux/packaging/kybernow-tray.service" "$TREE/usr/lib/systemd/user/"
 install -m 644 "$ROOT/server/linux/packaging/kybernow-station-update.socket" "$ROOT/server/linux/packaging/kybernow-station-update@.service" \
