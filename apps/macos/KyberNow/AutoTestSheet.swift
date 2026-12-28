@@ -192,7 +192,7 @@ private struct TestBlock: View, Animatable {
                     .mask { Rectangle().frame(width: 2 * long * u, height: 2 * half * u).rotationEffect(.degrees(-45)) }
                 ForEach([-1.0, 1.0], id: \.self) { d in
                     Rectangle().fill(LinearGradient(colors: [kn.sheath.opacity(0.95), kn.sheath.opacity(0.7), kn.sheath.opacity(0)], startPoint: d < 0 ? .top : .bottom, endPoint: d < 0 ? .bottom : .top))
-                        .frame(width: 2 * long * u, height: 14 * u).offset(y: d * (half - 7) * u).rotationEffect(.degrees(-45))
+                        .frame(width: 2 * long * u, height: 14 * u).offset(y: d * (half - 3) * u).rotationEffect(.degrees(-45))
                 }
             }
             if opening == 0 {
@@ -202,11 +202,11 @@ private struct TestBlock: View, Animatable {
             KNImage("g-\(night)").frame(width: side, height: side).offset(x: -away * u, y: -away * u)
             KNImage("d-\(tint == .glacier ? "glacier" : "spectre")-\(night)").frame(width: side, height: side).offset(x: away * u, y: away * u)
             if opening == 0, progress > 0 {
-                let reach = 114 * u
-                Path { $0.move(to: CGPoint(x: -reach, y: reach)); $0.addLine(to: CGPoint(x: -reach + 2 * reach * progress, y: reach - 2 * reach * progress)) }
+                let reach = 228 * u
+                Path { $0.move(to: CGPoint(x: 0, y: reach)); $0.addLine(to: CGPoint(x: reach * progress, y: reach * (1 - progress))) }
                     .stroke(kn.beam, style: StrokeStyle(lineWidth: 1.6 * u, lineCap: .round))
                     .shadow(color: kn.sheath, radius: 2 * u).shadow(color: kn.sheath, radius: 5 * u)
-                    .frame(width: 0, height: 0)
+                    .frame(width: reach, height: reach)
             }
         }
         .position(x: 190 * u, y: 250 * u)

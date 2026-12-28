@@ -66,7 +66,7 @@ enum VitrineReglages {
 
     private static func computer(_ id: String, _ d: VitrineData) -> VitrineScene? {
         let key = id.hasPrefix("mac.") ? "studio" : id.hasPrefix("studio.") || id.hasPrefix("image.av1") ? "montage" : id.hasPrefix("eteint.") || id.hasPrefix("grenier.") ? "attic" : "main"
-        if id.hasPrefix("test") || id == "grenier.test" { return test(id, d) }
+        if id.hasPrefix("test") && id != "test.applique" || id == "grenier.test" { return test(id, d) }
         var k = base(key, d), section = RgSection.image, scroll = RgScroll.by(0), query = ""
         k.settings.hdr = key != "montage"
         let now = { (k: ComputerDesk) in k.picture.mbps }
@@ -102,6 +102,13 @@ enum VitrineReglages {
         case "image.cable": k.link = .cable; k.settings.apply(.max)
         case "image.30": k.settings.display = .custom; (k.settings.customWidth, k.settings.customHeight, k.settings.customRefresh) = (2560, 1440, 30)
         case "image.av1", "image.av1.2": let r = now(k); hand(&k) { $0.codec = .av1; $0.yuv444 = false; $0.bitrateMbps = r }; if id.hasSuffix("2") { scroll = .row("couleurs") }
+        case "test.applique", "image.limite", "image.net":
+            // Le profil Auto, son test gardé.
+            k.settings.autoResult = #"{"at":1798000000,"network":"maison","codec":"hevc","yuv444":false,"width":2560,"height":1440,"refresh":120,"mbps":202,"mode_mbps":185,"reliable":false}"#
+            (k.settings.profile, k.settings.codec, k.settings.bitrateMbps) = (.auto, .hevc, 202)
+            (k.limit, k.limitDate) = (480, fr ? "28 décembre" : "28 December")
+            if id == "image.limite" { scroll = .row("debit") }
+            if id == "image.net" { hand(&k) { $0.bitrateMbps = rate(990, 500) } }
         case "son": section = .son
         case "son.camera": section = .son; k.settings.microphone = true
         case "commandes": section = .commandes
@@ -173,7 +180,7 @@ enum VitrineReglages {
         if cable { k.link = .cable }
         var f = AutoTestFacts(name: k.name)
         // La page derrière : celle d'« Image », le profil Auto encore à choisir.
-        let step: Int? = ["test": 2, "test.cours": 4, "test.cable.cours": 4][id]
+        let step: Int? = ["test": 2, "test.cable.cours": 4][id]
         let more = fr ? "\u{202F}" : ","
         let wifi = fr ? ["Wi-Fi", "4,8 ms, gigue 1,9 ms", "480 Mbit/s", "HEVC 4K : 240 images/s"] : ["Wi-Fi", "4.8 ms, jitter 1.9 ms", "480 Mbit/s", "HEVC 4K: 240 frames/s"]
         let wire = fr ? ["Câble", "1,1 ms, gigue 0,2 ms", "2\(more)350 Mbit/s", "PyroWave 4K : 180 images/s"] : ["Cable", "1.1 ms, jitter 0.2 ms", "2\(more)350 Mbit/s", "PyroWave 4K: 180 frames/s"]
