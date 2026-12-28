@@ -1830,6 +1830,8 @@ pub struct AddState {
 /// Une ligne de réglage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setting {
+    /// Ouvre un titre de l'ordinateur choisi (`crate::titles`).
+    Title(u16),
     Profile,
     /// Profil Auto : « Refaire le test » (son aide : « Choisi par le test du {date} ({réseau}). »).
     AutoRetest,
@@ -1969,6 +1971,8 @@ pub enum Section {
     Accounts,
     /// Réglages de l'app (et de l'appareil sur KyberNow Link OS) › Raccourcis (docs/link-ui.md, « Raccourcis »).
     Shortcuts,
+    /// Les jeux et les apps de l'ordinateur (docs/titres.md, `crate::titles`).
+    Titles,
 }
 
 impl Section {
@@ -1995,6 +1999,7 @@ impl Section {
             Section::PsControls => tr("Commandes", "Controls"),
             Section::Accounts => tr("Comptes", "Accounts"),
             Section::Shortcuts => crate::shortcuts::entry_label(),
+            Section::Titles => tr("Jeux et apps", "Games and apps"),
         }
     }
 }
@@ -2785,6 +2790,12 @@ pub struct App {
     /// « Raccourcis » ouverts depuis les réglages (« Voir les raccourcis ») : la liste par-dessus, centrée sur la
     /// fenêtre ; son défilement (depuis les réglages comme en session) et ce que son dessin en a mesuré.
     pub shortcuts_settings: bool,
+    /// Les titres de chaque ordinateur (docs/titres.md).
+    pub titles: HashMap<String, Vec<crate::titles::TitleRow>>,
+    /// Ce que cette liste ne montre pas (trop de titres), par ordinateur.
+    pub title_notes: HashMap<String, String>,
+    /// Le titre à ouvrir avec la prochaine session de cet ordinateur.
+    pub title_wanted: Option<(String, crate::titles::TitleRow)>,
     pub shortcuts_scroll: f32,
     pub shortcuts_view: std::cell::RefCell<crate::shortcuts::ShortcutsView>,
     /// Un clavier a servi (au salon, sur le Deck, sur KyberNow Link OS) : la liste montre aussi ses raccourcis.
@@ -3055,6 +3066,9 @@ impl App {
             journal_preparing: false,
             journal_id: 0,
             shortcuts_settings: false,
+            titles: HashMap::new(),
+            title_notes: HashMap::new(),
+            title_wanted: None,
             shortcuts_scroll: 0.0,
             shortcuts_view: Default::default(),
             keyboard_used: false,
@@ -3195,7 +3209,13 @@ impl App {
         if !self.settings_global && self.selected_console().is_some() {
             return self.ps_sections();
         }
-        if self.settings_global { &APP_SECTIONS } else { &HOST_SECTIONS }
+        if self.settings_global {
+            &APP_SECTIONS
+        } else if self.selected_titles().is_empty() {
+            &HOST_SECTIONS
+        } else {
+            &crate::titles::SECTIONS
+        }
     }
 
     pub fn current_section(&self) -> Section {
@@ -6762,6 +6782,7 @@ impl App {
                     tag: None,
                 },
             ],
+            Section::Titles => self.title_rows(),
             Section::Statistics => {
                 let dash = || "—".to_string();
                 vec![
@@ -7120,6 +7141,7 @@ impl App {
                 let Some(h) = self.store.host(&id) else { return Vec::new() };
                 return vec![Action::OpenUrl(admin_url(&h.address, h.port))];
             }
+            Setting::Title(i) => return self.open_title(i as usize),
             Setting::StationRestart => {
                 self.station_origin = crate::station_offer::Origin::Settings;
                 return if self.station_ready(&id) { self.start_station(id, StationKind::Restart, false) } else { Vec::new() };
@@ -7718,7 +7740,7 @@ fn cycle(i: usize, n: usize, dir: i32) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -7750,7 +7772,7 @@ mod tests {
         assert_eq!(app.focus, Target::AddCard);
     }
 
-    fn host() -> Host {
+    pub(crate) fn host() -> Host {
         Host {
             id: "a".into(),
             name: "A".into(),

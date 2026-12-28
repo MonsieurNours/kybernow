@@ -649,7 +649,7 @@ pub fn borrow_request(credentials: lend::LendCredentials, name: String, device: 
     if av1 {
         codecs.push("av1".into());
     }
-    lend::BorrowRequest { credentials, name, device, app: "webos".into(), screen: lend::BorrowScreen::from(Mode { width: screen.0, height: screen.1, refresh: screen.2 }).with_hdr(hdr.0, Some(super::session::core_luminance(hdr.1))), codecs }
+    lend::BorrowRequest { credentials, name, device, app: "webos".into(), screen: lend::BorrowScreen::from(Mode { width: screen.0, height: screen.1, refresh: screen.2 }).with_hdr(hdr.0, Some(super::session::core_luminance(hdr.1))), codecs, title: None }
 }
 
 /// Emprunter (`lend::borrow`, 30 s au plus) : le prêt démarre (`Event::Borrowed`), ou l'hôte doit accepter

@@ -243,6 +243,11 @@ pub fn launch_as_user_with(exe: &Path, args: &[String]) -> Result<()> {
 /// (`AppData\Local\KyberNow\agent`) : le dossier de données d'Admin lui est
 /// fermé.
 pub fn run_as_user(args: &[String], timeout_ms: u32) -> Result<Value> {
+    run_as_user_while(args, timeout_ms, &|| true)
+}
+
+/// Comme [`run_as_user`] ; l'agent est arrêté quand `go` devient faux.
+pub fn run_as_user_while(args: &[String], timeout_ms: u32, go: &dyn Fn() -> bool) -> Result<Value> {
     use windows_sys::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
     let exe = std::env::current_exe()?;
     let user = ConsoleUser::open()?;
@@ -257,7 +262,7 @@ pub fn run_as_user(args: &[String], timeout_ms: u32) -> Result<Value> {
         let mut env: *mut std::ffi::c_void = null_mut();
         CreateEnvironmentBlock(&mut env, user.token, 0);
         let result =
-            spawn_with_token(user.token, env, &cmdline, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, Some(timeout_ms), "l'agent utilisateur");
+            spawn_with_token(user.token, env, &cmdline, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, Some((timeout_ms, go)), "l'agent utilisateur");
         if !env.is_null() {
             DestroyEnvironmentBlock(env);
         }
@@ -337,12 +342,13 @@ fn start_in_console_session(exe: &Path, args: &[String], wait: Option<u32>) -> R
             CloseHandle(token);
             bail!("rattachement à la session {session} : {}", std::io::Error::last_os_error());
         }
+        let always = || true;
         let result = spawn_with_token(
             token,
             null_mut(),
             &command_line(exe, args),
             CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
-            wait,
+            wait.map(|ms| (ms, &always as &dyn Fn() -> bool)),
             "l'agent d'affichage",
         );
         CloseHandle(token);
@@ -352,14 +358,14 @@ fn start_in_console_session(exe: &Path, args: &[String], wait: Option<u32>) -> R
 
 /// Crée le processus `cmdline` avec `token` (et le bloc d'environnement
 /// `env`, ou celui du service), sur le bureau de la session du jeton. Avec
-/// `wait`, l'attend au plus ce délai (ms) et rend son code de sortie ; sinon
-/// rend 0 aussitôt.
+/// `wait`, l'attend au plus ce délai (ms), tant que la condition est vraie, et
+/// rend son code de sortie ; sinon rend 0 aussitôt.
 unsafe fn spawn_with_token(
     token: HANDLE,
     env: *mut std::ffi::c_void,
     cmdline: &str,
     flags: u32,
-    wait: Option<u32>,
+    wait: Option<(u32, &dyn Fn() -> bool)>,
     what: &str,
 ) -> Result<u32> {
     unsafe {
@@ -373,12 +379,19 @@ unsafe fn spawn_with_token(
         if ok == 0 {
             bail!("lancement de {what} : {}", std::io::Error::last_os_error());
         }
-        let Some(timeout_ms) = wait else {
+        let Some((timeout_ms, go)) = wait else {
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
             return Ok(0);
         };
-        let waited = WaitForSingleObject(pi.hProcess, timeout_ms);
+        let started = std::time::Instant::now();
+        let waited = loop {
+            let left = timeout_ms.saturating_sub(started.elapsed().as_millis() as u32);
+            let waited = WaitForSingleObject(pi.hProcess, left.min(100));
+            if waited != WAIT_TIMEOUT || left <= 100 || !go() {
+                break waited;
+            }
+        };
         if waited == WAIT_TIMEOUT {
             // Un agent qui traîne (session en transition, écran verrouillé) ne
             // doit pas finir plus tard, hors de tout contrôle, et changer les écrans.

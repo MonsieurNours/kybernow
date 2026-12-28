@@ -276,6 +276,10 @@ public final class SessionEngine: @unchecked Sendable {
         /// « Ouvrir le clavier tout seul » (docs/clavier-automatique.md) :
         /// iPhone et iPad ; le Mac et l'Apple TV n'ouvrent rien d'eux-mêmes.
         public var autoKeyboard = false
+        /// Le titre choisi à l'accueil (docs/titres.md, `HomeTitle.id`) : il
+        /// s'ouvre à la place de l'app du début de session. Ordinateurs de
+        /// l'app seulement ; pour un prêt, il part avec la demande.
+        public var title: String?
 
         /// Session d'invité : la Station trouvée par `Share.join`, ce que
         /// l'appareil décode (le format de l'image est celui de l'hôte) et les
@@ -456,6 +460,8 @@ public final class SessionEngine: @unchecked Sendable {
     /// invité, quand il change ; l'avis bref de link-ui à montrer (nil :
     /// rien à dire). Une Station qui n'enregistre pas ne l'appelle jamais.
     public var onRecording: ((RecordingState, String?) -> Void)?
+    /// Ce que devient le titre choisi (docs/titres.md), à chaque changement.
+    public var onTitle: ((TitleProgress) -> Void)?
     /// Le micro de l'appareil (docs/micro.md) : à chaque changement d'état,
     /// sur le fil principal ; la capture suit déjà (captée tant que `capturing`).
     public var onMicrophone: ((MicState) -> Void)?
@@ -586,6 +592,7 @@ public final class SessionEngine: @unchecked Sendable {
                 json.removeValue(forKey: "relay")
             }
         }
+        if let title = p.title, p.guest == nil, p.borrower == nil { json["title"] = title }
         if let screens = p.screens { json["screens"] = screens.json }
         if let luminance = p.screenLuminance { json["screen_luminance"] = luminance.json }
         // HDR au départ : ce que l'app dit au cœur (le cœur décide avec la Station).
@@ -714,6 +721,12 @@ public final class SessionEngine: @unchecked Sendable {
             let text = notice.map { String(cString: $0) }
             let me = SessionEngine.from(ud)
             DispatchQueue.main.async { me.onRecording?(state, text) }
+        }
+        platform.on_title = { ud, json in
+            guard let json else { return }
+            let progress = TitleProgress(json: String(cString: json))
+            let me = SessionEngine.from(ud)
+            DispatchQueue.main.async { me.onTitle?(progress) }
         }
         platform.on_hdr = { ud, list, count in
             let screens = (0..<Int(count)).map { list![$0] }
@@ -1283,6 +1296,11 @@ public final class SessionEngine: @unchecked Sendable {
     /// Sans écran virtuel : afficher un autre écran de l'ordinateur.
     public func pickDisplay(_ id: UInt32) {
         if let s = live { kn_session_pick_display(s, id) }
+    }
+
+    /// Un titre de l'accueil, la session déjà ouverte ; la suite : `onTitle`.
+    public func openTitle(_ id: String) {
+        if let s = live { kn_session_open_title(s, id) }
     }
 
     /// L'écran de ce Mac a changé de mode : la console refait l'écran virtuel.

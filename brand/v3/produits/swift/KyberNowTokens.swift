@@ -152,6 +152,12 @@ enum KN {
         static let sessionLine: UInt32 = 0xE3EDF0
         /// Fond d'un panneau en session pendant qu'un front avance : le flou est coupé ; opacité 0.94
         static let sessionFrontFill: UInt32 = 0x0A0E13
+        /// Voile sur la page derrière un dialogue, fond clair ; opacité 0.58
+        static let veilLight: UInt32 = 0x05070A
+        /// Voile sur la page derrière un dialogue, fond sombre ; opacité 0.64
+        static let veilDark: UInt32 = 0x05070A
+        /// Ombre d'un menu (descente 14, flou 26), posée sur sa couche : le front découpe le menu ; opacité 0.3
+        static let menuShadow: UInt32 = 0x05070A
     }
 
     /// Un style de texte. `size` : nil quand la taille vient de l'écran.
