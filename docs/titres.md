@@ -18,8 +18,8 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link. Code 
 | Origine | `source` | Windows | Mac | Linux |
 |---|---|---|---|---|
 | Steam | `steam` | oui | oui | oui (paquet, Flatpak) |
-| Epic Games | `epic` | oui | oui | par Heroic : Epic n'a pas de lanceur pour Linux |
-| GOG | `gog` | oui | jeux installés dans Applications | par Heroic : pas de Galaxy pour Linux |
+| Epic Games | `epic` | oui, ancien et nouveau lanceur | oui, ancien lanceur | par Heroic ; le nouveau lanceur, en préversion, n'y a pas encore d'adresse pour ouvrir un jeu |
+| GOG | `gog` | oui, avec ou sans Galaxy | jeux installés dans Applications | par Heroic : pas de Galaxy pour Linux |
 | Ubisoft Connect | `ubisoft` | oui | non : Ubisoft n'a pas de lanceur pour Mac | non : pas de lanceur pour Linux |
 | Apps et lanceurs | `app` | menu Démarrer | dossiers Applications | fichiers `.desktop` |
 
@@ -31,14 +31,14 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link. Code 
 
 ### Images
 
-Une jaquette déjà présente sur l'ordinateur (caches de Steam, de GOG Galaxy, d'Ubisoft Connect et de Heroic), sinon l'icône du programme, sinon une jaquette que l'app dessine avec le nom. Chaque image est décodée, réduite (400 × 600 pour une jaquette, 256 × 256 pour une icône) et réécrite par la Station : l'original n'est jamais servi. Son nom vient de son contenu ; une image changée a un autre nom.
+Une jaquette en portrait déjà présente sur l'ordinateur (celle choisie dans Steam, puis les caches de Steam, de GOG Galaxy, d'Ubisoft Connect et de Heroic), sinon l'icône du programme, sinon une jaquette que l'app dessine avec le nom. Chaque image est décodée, réduite (400 × 600 pour une jaquette, 256 × 256 pour une icône) et réécrite par la Station : l'original n'est jamais servi. Son nom vient de son contenu ; une image changée a un autre nom.
 
 ## Qui voit quoi
 
 | Qui | Voit | Lance |
 |---|---|---|
-| Appareil de confiance, « comme avant », Admin | les titres de l'accueil | oui |
-| Appareil ajouté | les titres de l'accueil, ses propres dernières parties | oui |
+| Appareil de confiance, Admin | les titres de l'accueil, toutes les dernières parties | oui |
+| Appareil ajouté, ou « comme avant » | les titres de l'accueil, ses propres dernières parties | oui |
 | Appareil ajouté par une invitation, invité d'un partage, compte qui a seulement « Regarder » | selon « Titres que voient les invités » : **Aucun** (d'office), Vos favoris, Ceux de l'accueil | non |
 | L'ami d'un prêt | les apps permises dans Prêt, et rien d'autre | celles-là |
 
@@ -52,7 +52,7 @@ Une jaquette déjà présente sur l'ordinateur (caches de Steam, de GOG Galaxy, 
 
 L'app envoie **l'identifiant du titre**, jamais un chemin ni une adresse. La Station le cherche dans ce que cet appareil a le droit de voir, puis relit la bibliothèque du lanceur avec le compte de l'utilisateur avant de lancer.
 
-`POST /api/stream/prepare` prend `title` (facultatif). Il ne sert qu'au début de la session : une reprise après coupure ne relance rien. La réponse, puis chaque signe de vie, portent :
+`POST /api/stream/prepare` prend `title` (facultatif), au début de la session. Quand elle reprend après une coupure, l'app envoie `title_opened: true` à la place : ni le titre ni l'app du début ne se rouvrent. La réponse, puis chaque signe de vie, portent :
 
 ```json
 "title": { "id": "steam-570", "state": "launcher", "launcher": "Steam" }
@@ -83,14 +83,14 @@ La **durée de la dernière partie** court du moment où le jeu est ouvert à ce
 | `GET /api/titles` | la liste pour cet appareil ; `ETag`, et `304` avec `If-None-Match` |
 | `GET /api/titles/image/{name}` | une image de cette liste |
 | `POST /api/share/titles` | `{"guest", "image"?}`, secret de l'invité en en-tête |
-| `POST /api/lend/titles` | `{"login", "password"}` ou jeton de compte : les apps permises, icône comprise (`data`) |
+| `POST /api/lend/titles` | `{"login", "password"}` ou jeton de compte : les apps permises, icône comprise (`data`). L'`id` de l'une d'elles, dans `title` de `/api/lend/borrow`, l'ouvre à l'arrivée de l'ami |
 | `GET`, `PUT /api/computer/titles` | réglages : `show`, `guests` (`none`, `favourites`, `home`), et tous les titres |
 | `PUT /api/computer/titles/{id}` | `favourite`, `shown` |
 
-`info` porte `titles: {"show", "version"}` : absent d'une Station d'avant, `null` pour qui ne voit rien. L'app redemande la liste quand `version` change.
+`resume` : le titre à reprendre, en tête de liste. `info` porte `titles: {"show", "version"}` : absent d'une Station d'avant, `null` pour qui ne voit rien. L'app redemande la liste quand `version` change.
 
 ```json
-{ "version": "9f2c…", "show": true, "reading": false, "can_launch": true, "can_change": true,
+{ "version": "9f2c…", "show": true, "reading": false, "can_launch": true, "can_change": true, "resume": "steam-570",
   "titles": [ { "id": "steam-570", "name": "…", "kind": "game", "source": "steam",
                 "image": "3b1f….jpg", "favourite": true, "opened": { "at": 1766900000, "seconds": 4800 } } ] }
 ```
@@ -99,11 +99,20 @@ La **durée de la dernière partie** court du moment où le jeu est ouvert à ce
 
 | | Station d'avant | Station avec les titres |
 |---|---|---|
-| **App d'avant** | rien ne change | elle n'envoie pas `title` ; « Au début de la session » s'applique |
+| **App d'avant** | rien ne change | elle n'envoie pas `title` : « Au début de la session » s'applique |
 | **App neuve** | pas de `titles` dans `info` : pas de rangée | tout |
 
 Origine, état ou valeur inconnus : l'app montre une app sans origine, ne dit rien d'un état inconnu, et la Station prend « Aucun » pour une valeur de `guests` qu'elle ne connaît pas.
 
 ## Dans le cœur
 
-`titles.rs` : `Console::titles`, `title_image`, `Shelf` (la rangée : reprendre, favoris, récents), `search`, `sources`, `opened_text` (« Hier, 1 h 20 »), `state_text`, `drawn` (la jaquette dessinée). `Store` garde la liste et les images par ordinateur sur l'appareil, 40 Mio au plus chacun, et les efface avec lui (`forget`) ou quand la Station ne les montre plus.
+`titles.rs`. Une app en Rust :
+
+1. `Store::new(dossier privé)` au lancement, puis `keep_only` avec ses ordinateurs ;
+2. `Store::sync` après chaque `info`, hors du fil de l'interface : la liste si sa version a changé, puis les images qui manquent. Une Station qui ne montre plus de titres à cet appareil fait tout effacer ;
+3. `shelf(Store::load)` pour la rangée, `Titles::search` et `sources` pour « Tout voir », `opened_text` (« Hier, 1 h 20 »), `drawn` pour une jaquette sans image ;
+4. `SessionParams::title` pour ouvrir un titre ; `Platform::on_title` dit ce qu'il devient, `Progress::text` l'écrit ;
+5. `Store::set_favourite` : sur l'ordinateur depuis un appareil de confiance, chez lui sinon ;
+6. `Store::forget` quand l'ordinateur est retiré. 40 Mio d'images au plus par ordinateur.
+
+Swift (`Titles`, `HomeTitles`, `ConsoleClient.syncTitles`) et Kotlin (`Titles`, `HomeTitles`, `ConsoleClient.syncTitles`) passent par un seul appel en JSON, `titles::call_json`, dont la table est dans le code.

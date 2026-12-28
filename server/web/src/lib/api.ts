@@ -351,6 +351,30 @@ export interface LendSettings {
   duration?: LendDuration
 }
 
+/** « Titres que voient les invités ». */
+export type TitlesGuests = 'none' | 'favourites' | 'home'
+
+/** Un jeu ou une app de l'ordinateur (docs/titres.md) ; `image` : `/api/titles/image/<nom>`. */
+export interface HomeTitle {
+  id: string
+  name: string
+  kind: 'game' | 'app'
+  source: string
+  image: string | null
+  favourite: boolean
+  shown: boolean
+}
+
+/** Jeux et apps à l'accueil (`/api/computer/titles`) ; `reading` : la Station lit ses bibliothèques pour la première fois. */
+export interface TitlesSettings {
+  show: boolean
+  guests: TitlesGuests
+  found: number
+  shown: number
+  reading: boolean
+  titles: HomeTitle[]
+}
+
 /** Réglages de l'ordinateur que Link règle aussi (`GET /api/computer`, docs/droits.md) : ceux de la page « Système ». */
 export interface ComputerSettings {
   /** « Rester éveillé pendant une session ». */
@@ -1002,6 +1026,11 @@ export const api = {
   invitePassword: (id: string) => request<InviteShown>('POST', `/api/invites/${encodeURIComponent(id)}/password`),
 
   computer: () => request<ComputerSettings>('GET', '/api/computer'),
+  titles: () => request<TitlesSettings>('GET', '/api/computer/titles'),
+  setTitles: (changes: { show?: boolean; guests?: TitlesGuests }) => request<TitlesSettings>('PUT', '/api/computer/titles', changes),
+  setTitle: (id: string, changes: { favourite?: boolean; shown?: boolean }) =>
+    request<TitlesSettings>('PUT', `/api/computer/titles/${encodeURIComponent(id)}`, changes),
+  titleImageUrl: (name: string) => `/api/titles/image/${encodeURIComponent(name)}`,
   setAwake: (session: boolean) => request<Pick<ComputerSettings, 'awake'>>('PUT', '/api/computer/awake', { session }),
   /** Couper demande `confirm` : l'ordinateur ne sera plus joignable à distance une fois éteint puis rallumé. */
   setStartup: (with_computer: boolean, confirm: boolean) => request<Pick<ComputerSettings, 'startup'>>('PUT', '/api/computer/startup', { with_computer, confirm }),

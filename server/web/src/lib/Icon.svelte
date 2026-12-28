@@ -56,6 +56,7 @@
     bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
     sliders: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
     clipboard: 'M9 4h6v3H9zM9 5.5H7A1.5 1.5 0 0 0 5.5 7v12A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V7A1.5 1.5 0 0 0 17 5.5h-2',
+    star: 'M12 3.5l2.6 5.5 6 .8-4.4 4.2 1.1 6L12 17.1 6.7 20l1.1-6L3.4 9.8l6-.8z',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     // Enregistrement : le rond plein dans son cercle (navigation), la caméra (un fichier).
     record: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',

@@ -17,6 +17,7 @@
   import Qr from '../lib/Qr.svelte'
   import RemoteKeys from '../lib/RemoteKeys.svelte'
   import RightsCard from '../lib/RightsCard.svelte'
+  import TitlesCard from '../lib/TitlesCard.svelte'
   import SharePanel from '../lib/SharePanel.svelte'
   import Switch from '../lib/Switch.svelte'
   import { untrack } from 'svelte'
@@ -500,6 +501,8 @@
   </section>
 
   <!-- Ce que chaque appareil peut faire -->
+  <TitlesCard />
+
   {#if rights}<RightsCard {rights} onchange={rightsChanged} />{/if}
 
   <!-- Invitations : ajouter un appareil de loin, avec un code et un mot de passe -->

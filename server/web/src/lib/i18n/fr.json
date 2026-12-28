@@ -821,6 +821,37 @@
         "unread": "Le registre des droits ne se lit pas pour l'instant. Aucun appareil n'est de confiance en attendant. Redémarrez l'ordinateur si cela dure.",
         "ok": "J'ai compris"
       }
+    },
+    "titles": {
+      "title": "Jeux et apps à l'accueil",
+      "help": "Vos jeux et vos apps, sous cet ordinateur, à l'accueil de KyberNow Link.",
+      "show": "Montrer les titres sur l'accueil",
+      "showHelp": "Un clic ouvre la session et lance le titre, avant l'app réglée au début de la session.",
+      "guests": "Titres que voient les invités",
+      "guestsHelp": "Ils les voient, mais vous seul pouvez les lancer. Pour un prêt, ce sont les apps permises dans Prêt.",
+      "guest": {
+        "none": "Aucun",
+        "favourites": "Vos favoris",
+        "home": "Ceux de l'accueil"
+      },
+      "found": "Titres trouvés",
+      "reading": "Lecture des jeux et des apps…",
+      "count": "{x} sur l'accueil, {y} trouvés",
+      "search": "Rechercher un jeu ou une app",
+      "hidden": "Caché de l'accueil",
+      "favourite": "Favori : {name}",
+      "showOne": "Montrer sur l'accueil : {name}",
+      "noMatch": "Aucun titre ne correspond à « {q} ».",
+      "empty": "Aucun jeu ni app trouvé. Ouvrez la session de l'ordinateur, puis revenez ici.",
+      "all": "Voir les {x} titres",
+      "less": "En voir moins",
+      "sources": {
+        "steam": "Steam",
+        "epic": "Epic Games",
+        "gog": "GOG",
+        "ubisoft": "Ubisoft Connect",
+        "app": "App"
+      }
     }
   },
   "users": {
