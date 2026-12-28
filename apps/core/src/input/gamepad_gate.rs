@@ -191,12 +191,15 @@ impl RouterHook for GateHook {
         RouterHookPacketResult { process_event: f.pass }
     }
 
-    /// Annonces de l'ordinateur : il reçoit les stylets.
+    /// Annonces de l'ordinateur : il reçoit les stylets, le sens de sa molette horizontale.
     fn on_control_event(&self, msg: &ControlEvent) -> RouterHookControlResult {
-        if *msg == ControlEvent::PenAvailable
-            && let Some(p) = self.pipeline.upgrade()
-        {
-            p.on_pen_available();
+        if let Some(p) = self.pipeline.upgrade() {
+            match msg {
+                ControlEvent::PenAvailable => p.on_pen_available(),
+                ControlEvent::HorizontalWheelStraight => p.on_wheel_direction(false),
+                ControlEvent::HorizontalWheelReversed => p.on_wheel_direction(true),
+                _ => {}
+            }
         }
         RouterHookControlResult { generated_events: None }
     }
