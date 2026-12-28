@@ -87,7 +87,7 @@ struct SessionChrome: View {
         .animation(Theme.easeOut, value: session.shortcutsReminder)
         .coordinateSpace(.named("kn.session"))
         .environment(\.kn, KNPalette(dark: true, tint: session.host.crystal))
-        .environment(\.knDeck, session.padMode ? session.deck : nil)
+        .environment(\.knDeck, session.padMode || session.keyMode ? session.deck : nil)
         .preferredColorScheme(.dark)
     }
 }

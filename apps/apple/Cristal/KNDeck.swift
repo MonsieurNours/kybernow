@@ -36,11 +36,13 @@ final class KNDeck: ObservableObject {
     func clear() {
         targets = [:]
         kept = [:]
+        away = false
         current = nil
     }
 
     /// Toujours une commande choisie, dans la couche du dessus.
     private func settle() {
+        if away { return }
         let layer = top
         if let c = current, targets[c]?.layer == layer { return }
         let here = targets.filter { $0.value.layer == layer }
@@ -67,6 +69,55 @@ final class KNDeck: ObservableObject {
         guard let best else { return }
         current = best.0
         kept[from.layer] = best.0
+    }
+
+    /// Tab : la commande suivante (`by` 1) ou précédente (-1), dans l'ordre de
+    /// lecture. Faux : on était au bout, et l'on ne fait pas le tour.
+    func step(_ by: Int, wraps: Bool) -> Bool {
+        let order = reading
+        guard !order.isEmpty else { return false }
+        guard let c = current, let i = order.firstIndex(of: c) else { enter(last: by < 0); return true }
+        guard wraps || order.indices.contains(i + by) else { return false }
+        choose(order[(i + by + order.count) % order.count])
+        return true
+    }
+
+    /// La première commande de la couche du dessus, ou la dernière.
+    func enter(last: Bool) { if let id = last ? reading.last : reading.first { choose(id) } }
+    /// Plus rien de choisi : le choix est ailleurs, jusqu'à `enter`.
+    func leave() { away = true; current = nil }
+    private var away = false
+
+    private func choose(_ id: UUID) {
+        away = false
+        current = id
+        if let layer = targets[id]?.layer { kept[layer] = id }
+    }
+
+    /// Colonne par colonne, puis de haut en bas et de gauche à droite.
+    private var reading: [UUID] {
+        let layer = top
+        return Self.columns(targets.filter { $0.value.layer == layer }.map { ($0.key, $0.value.frame) }).flatMap(Self.lines)
+    }
+
+    /// Une même ligne à dix points près.
+    private static func lines(_ l: [(id: UUID, frame: CGRect)]) -> [UUID] {
+        l.sorted { a, b in abs(a.frame.midY - b.frame.midY) > 10 ? a.frame.midY < b.frame.midY : a.frame.minX < b.frame.minX }.map(\.id)
+    }
+
+    /// Deux colonnes : un vide de haut en bas, et plusieurs lignes de chaque côté (une rangée n'en est pas une).
+    private static func columns(_ l: [(id: UUID, frame: CGRect)]) -> [[(id: UUID, frame: CGRect)]] {
+        let order = l.sorted { $0.frame.minX < $1.frame.minX }
+        func tall(_ part: ArraySlice<(id: UUID, frame: CGRect)>) -> Bool {
+            let y = part.map(\.frame.midY)
+            return (y.max() ?? 0) - (y.min() ?? 0) > 40
+        }
+        var edge = -CGFloat.infinity
+        for (i, t) in order.enumerated() {
+            if i > 0, t.frame.minX - edge > 16, tall(order[..<i]), tall(order[i...]) { return [Array(order[..<i])] + columns(Array(order[i...])) }
+            edge = max(edge, t.frame.maxX)
+        }
+        return [order]
     }
 
     func press() { if let c = current { targets[c]?.press() } }

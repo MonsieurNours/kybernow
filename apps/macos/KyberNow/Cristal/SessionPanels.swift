@@ -178,7 +178,7 @@ struct PicturePanel: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PanelEffect(icon: .vite, text: t("effet.appliesRightAway"))
+            PanelEffect(icon: .vite, text: t("effet.appliesRightAway"), above: narrow ? 5.4 : 0)
             PanelDial(name: t("common.bitrate"), help: narrow ? nil : facts.bitrate.help, ruled: false, auto: (facts.bitrate.auto, t("debit.auto"), { act(.bitrateAuto) }),
                       spoken: facts.bitrate.spoken, value: facts.bitrate.value, step: 0.02) { act(.bitrate($0, done: $1)) }
             PanelRow(name: t("common.adaptiveBitrate"), help: facts.adaptive.help) {
@@ -192,7 +192,7 @@ struct PicturePanel: View {
                     PanelDial(name: t("common.sharpness"), spoken: sharp.spoken, value: sharp.value) { act(.sharpness($0, done: $1)) }
                 }
             }
-            PanelEffect(icon: .update, text: t("effet.restartsThePictureBriefly"), ruled: facts.sharpness == nil || facts.upscale?.on != true)
+            PanelEffect(icon: .update, text: t("effet.restartsThePictureBriefly"), ruled: facts.sharpness == nil || facts.upscale?.on != true, above: narrow ? 5.4 : 0)
             PanelStack(name: t("common.videoFormat"), help: facts.format.help, warns: facts.format.warns, ruled: false) {
                 PanelChoice(label: t("common.videoFormat"), options: facts.format.options, selection: facts.format.selection, wide: true) { act(.format($0)) }
             }
@@ -262,7 +262,8 @@ struct ReceivedBox: View {
 // MARK: - Son
 
 struct SoundFacts {
-    var channels: PictureFacts.Pick<Int>
+    /// nil : un invité ou un ami, le son de l'hôte ne se règle pas d'ici.
+    var channels: PictureFacts.Pick<Int>?
     var muted: Bool
     var keeps: Bool?
     var microphone: PictureFacts.Toggle?
@@ -283,10 +284,12 @@ struct SoundPanel: View {
     var body: some View {
         SessionPanel(title: t("panel.soundMicrophoneAndCamera"), maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
-                PanelStack(name: t("common.sound"), help: facts.channels.help, ruled: false) {
-                    PanelChoice(label: t("common.sound"), options: facts.channels.options, selection: facts.channels.selection, wide: true) { act(.channels($0)) }
+                if let channels = facts.channels {
+                    PanelStack(name: t("common.sound"), help: channels.help, ruled: false) {
+                        PanelChoice(label: t("common.sound"), options: channels.options, selection: channels.selection, wide: true) { act(.channels($0)) }
+                    }
                 }
-                PanelRow(name: t("common.muteHere"), help: t("muted.soundKeepsPlayingOnThe")) {
+                PanelRow(name: t("common.muteHere"), help: t("muted.soundKeepsPlayingOnThe"), ruled: facts.channels != nil) {
                     PanelSwitch(label: t("common.muteHere"), on: facts.muted) { act(.mute($0)) }
                 }
                 if let keeps = facts.keeps {
@@ -350,7 +353,8 @@ struct ControlsFacts {
     var pen: PictureFacts.Pick<Int>?
     /// Face à un Mac : « Ctrl agit comme ⌘ ».
     var controlIsCommand: Bool?
-    var immersive: PictureFacts.Pick<Int>
+    /// nil : un invité ou un ami.
+    var immersive: PictureFacts.Pick<Int>?
     /// 0 : barre en haut, 1 : bouton flottant.
     var menu: Int?
     var clipboard: Bool?
@@ -429,8 +433,10 @@ struct ControlsPanel: View {
             if let c = facts.controlIsCommand {
                 PanelRow(name: t("common.ctrlActsAs"), help: t("ctrlCmd.copyPasteAndTheMacs")) { PanelSwitch(label: t("common.ctrlActsAs"), on: c) { act(.controlIsCommand($0)) } }
             }
-            PanelStack(name: t("common.immersiveMode"), help: facts.immersive.help, warns: facts.immersive.warns) {
-                PanelChoice(label: t("common.immersiveMode"), options: facts.immersive.options, selection: facts.immersive.selection, wide: true) { act(.immersive($0)) }
+            if let full = facts.immersive {
+                PanelStack(name: t("common.immersiveMode"), help: full.help, warns: full.warns) {
+                    PanelChoice(label: t("common.immersiveMode"), options: full.options, selection: full.selection, wide: true) { act(.immersive($0)) }
+                }
             }
             if let menu = facts.menu {
                 PanelStack(name: t("common.sessionMenu")) {

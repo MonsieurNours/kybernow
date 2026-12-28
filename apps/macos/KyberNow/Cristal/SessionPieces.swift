@@ -247,12 +247,14 @@ struct PanelEffect: View {
     let icon: KN.Icon
     let text: String
     var ruled = false
+    /// Un peu d'air en plus, dans un panneau étroit.
+    var above: CGFloat = 0
     var body: some View {
         HStack(spacing: 6.75) {
             KNIcon(icon, side: 17.19, color: SessionInk.quiet)
             KNText(text, .custom(13.5, weight: 560, width: 112, leading: 1.06), color: SessionInk.quiet)
         }
-        .padding(.top, ruled ? 14.5 : 1.35).padding(.bottom, 4.725)
+        .padding(.top, ruled ? 14.5 : 1.35 + above).padding(.bottom, 4.725)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.line) } }
         .padding(.top, ruled ? 12.15 : 0)
@@ -358,6 +360,7 @@ struct PanelButton: View {
     /// Retour la choisit : l'anneau du clavier est déjà sur elle.
     var ringed = false
     let action: () -> Void
+    @Environment(\.knDeck) private var deck
     @Environment(\.kn) private var kn
 
     var body: some View {
@@ -379,7 +382,7 @@ struct PanelButton: View {
                 case .bare: RoundedRectangle(cornerRadius: 6).fill(s.hover ? SessionInk.soft : .clear)
                 }
             }
-            .overlay { if ringed { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 2).padding(1).allowsHitTesting(false) } }
+            .overlay { if ringed, deck == nil { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 2).padding(1).allowsHitTesting(false) } }
             .clipShape(KNCutShape(radius: 6, chamfer: kind == .primary ? 9 : 0))
             .opacity(enabled ? 1 : 0.45)
         }

@@ -1472,7 +1472,13 @@ Faite sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `s
 
 **Bouton flottant.** 48 points, coin coupé, à 12 points des bords. Lâché, il rejoint le bord le plus proche, ou un coin à moins de 84 points. Il s'efface à demi après 2,8 s sans qu'on l'approche. Son menu fait 300 points de large.
 
-**Manette.** L1 + R1 + Start + Select ouvre la barre. La croix va à la commande la plus proche, dans la barre comme dans un panneau ; A choisit, gauche et droite déplacent un curseur, B remonte d'un niveau. Une fenêtre centrale passe devant tout.
+**Manette.** L1 + R1 + Start + Select ouvre la barre. La croix va à la commande la plus proche, dans la barre comme dans un panneau ; A choisit, gauche et droite déplacent un curseur, B remonte d'un niveau. Une fenêtre centrale passe devant tout. Devant « La connexion est coupée » et « Reprendre la main », la manette conduit la fenêtre toute seule, en partant du bouton principal ; rien d'elle ne part à l'ordinateur.
+
+**Clavier.** La barre ouverte par ⌃⌥⌘B ou ⌃⌥⌘O prend le clavier : Tab et Maj + Tab passent d'une commande à l'autre, les flèches vont à la plus proche, Retour ou Espace choisit. Échap ferme le panneau, puis la barre, et rend le clavier à l'ordinateur. Avec le bouton flottant, Tab passe aussi par la pastille : les flèches la mènent d'une place à l'autre le long des bords, et le lecteur d'écran dit laquelle. Ouverte à la souris, la barre laisse le clavier à l'ordinateur.
+
+**Attendre l'hôte.** Pendant « En attente de {hôte}… », on attend une personne : jamais « Plus long que d'habitude ». Son accord donné, les étapes repartent de zéro.
+
+**Invité, ami.** Un réglage de l'hôte n'est pas montré : ni voies du son, ni mode immersif, ni menu de session, ni presse-papiers, ni manette vue par les jeux.
 
 **Raccourcis nouveaux** : B ouvre ou ferme la barre ; O ouvre « Ordinateur » (avant : ordinateur suivant, qui reste dans le menu).
 

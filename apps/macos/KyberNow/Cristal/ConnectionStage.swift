@@ -138,6 +138,8 @@ struct ConnectionSteps {
     let source: Source
     /// Les mots de la première étape, avec plusieurs écrans ou un ordinateur prêté.
     var first: String?
+    /// On attend une personne : jamais « Plus long que d'habitude ».
+    var patient = false
     let cancel: () -> Void
 
     func label(_ row: CrystalSteps.Row, restarting: Bool) -> String {
@@ -210,7 +212,7 @@ private struct StepList: View {
                     VStack(alignment: .leading, spacing: 0) {
                         KNText(steps.label(row, restarting: moment.restarting && row.id == moment.current),
                                .custom(t, weight: row.state == .now ? 660 : 480, leading: 1.35), color: KNStepMark.ink(row, kn), maxLines: 1)
-                        if row.noteAlpha > 0 {
+                        if row.noteAlpha > 0, !steps.patient {
                             KNText(Ecran.named(row.noteKey), .custom(0.87 * t, leading: 1.3), color: KN.color(kn.dark ? KN.StepMark.doneDark : KN.StepMark.doneLight), maxLines: 1)
                                 .opacity(row.noteAlpha)
                         }
