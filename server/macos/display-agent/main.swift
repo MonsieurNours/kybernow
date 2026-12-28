@@ -650,7 +650,7 @@ func oneShot(_ command: String, _ rest: [String]) throws -> [String: Any]? {
 func selfTest() throws -> [String: Any] {
     // Commandes lancées par Admin (`lend_sys.rs`, `audio/mod.rs`, `launch.rs`) :
     // chacune doit être reconnue (une erreur de ses arguments est une réponse).
-    for command in ["apps", "launch", "close", "locked", "lock"] where !isAppsCommand(command) {
+    for command in ["apps", "launch", "close", "locked", "lock", "icon", "front"] where !isAppsCommand(command) {
         throw Failure(message: "commande « \(command) » inconnue de l'agent")
     }
     try audioSelfTest()

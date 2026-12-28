@@ -304,7 +304,7 @@ pub fn rules(apps: &[String], steam: Option<PathBuf>, kyber_dir: &Path) -> Rules
     let libraries = if steam.is_empty() {
         Vec::new()
     } else {
-        crate::lend_last::libraries(Path::new(steam.trim_end_matches('\\'))).iter().map(|l| dir_key(&l.join("steamapps"))).collect()
+        crate::titles::steam::libraries(Path::new(steam.trim_end_matches('\\'))).iter().map(|l| dir_key(&l.join("steamapps"))).collect()
     };
     Rules { apps: apps.iter().map(|a| a.to_ascii_lowercase().replace('/', "\\")).collect(), dirs, system, steam, libraries }
 }

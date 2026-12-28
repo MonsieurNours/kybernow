@@ -32,6 +32,7 @@ use crate::i18n::Msg;
 use crate::launch::{Launch, LaunchKind};
 use crate::relay::Via;
 use crate::rights::{self, Caller, Who};
+use crate::titles::api as titles;
 use crate::{lend, lend_api, recording, share, share_api};
 
 /// « Essayer 15 s ».
@@ -62,6 +63,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/computer/apps", get(apps))
         .route("/api/computer/apps/refresh", post(refresh_apps))
         .route("/api/computer/apps/icon/{name}", get(app_icon))
+        .route("/api/computer/titles", get(titles::get_settings).put(titles::put_settings))
+        .route("/api/computer/titles/{id}", put(titles::put_title))
         .route("/api/computer/apps/devices", get(launches))
         .route("/api/computer/apps/devices/{id}", put(put_launch))
         .route("/api/computer/share", get(get_share).put(put_share).delete(close_share))
@@ -200,6 +203,7 @@ async fn overview(State(s): State<AppState>, Extension(me): Extension<Caller>, v
         "wake": crate::wake::cards(),
         "awake": awake_view(&s),
         "startup": startup_view(&s).await,
+        "titles": titles::settings(&s),
         "share": { "enabled": share_api::enabled(&s), "open": s.share.is_open() },
         "lend": lend_view(&s).await,
         "recordings": recordings_settings(&s).await,

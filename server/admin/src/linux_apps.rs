@@ -42,6 +42,8 @@ pub struct DesktopEntry {
     pub terminal: bool,
     pub only_show_in: Vec<String>,
     pub not_show_in: Vec<String>,
+    /// Rangée parmi les jeux (`Categories=Game;…`).
+    pub game: bool,
 }
 
 impl DesktopEntry {
@@ -136,6 +138,7 @@ pub fn parse_desktop(text: &str, locales: &[String]) -> Option<DesktopEntry> {
         terminal: yes("Terminal"),
         only_show_in: get("OnlyShowIn").map(|v| list(&v)).unwrap_or_default(),
         not_show_in: get("NotShowIn").map(|v| list(&v)).unwrap_or_default(),
+        game: get("Categories").is_some_and(|v| list(&v).iter().any(|c| c == "Game")),
     })
 }
 
@@ -359,6 +362,8 @@ mod station {
 
     use super::*;
     use crate::launch::{AgentCatalogue, AppEntry, Launch, LaunchKind, Root, Suggestion, icon_name};
+    use crate::titles::open::{self, Opened, Shell};
+    use crate::titles::{Open, Places};
 
     fn env(name: &str) -> Option<String> {
         std::env::var(name).ok().filter(|v| !v.is_empty())
@@ -421,7 +426,8 @@ mod station {
             .unwrap_or_else(|| format!("{}/{fallback}", env("HOME").unwrap_or_default()))
     }
 
-    pub fn read_catalogue() -> Result<AgentCatalogue> {
+    /// `work` : le dossier d'Admin où sont gardées les images des jeux.
+    pub fn read_catalogue(work: &Path) -> Result<AgentCatalogue> {
         // Dossier propre au compte ($XDG_RUNTIME_DIR, 0700), jamais un nom
         // prévisible dans /tmp, qu'un autre compte pourrait créer avant Admin
         // (ou remplacer par un lien) pour fournir ses icônes.
@@ -445,6 +451,9 @@ mod station {
                 name: e.name.clone(),
                 icon: e.icon.as_deref().and_then(|i| write_icon(i, &dirs, &out_dir, id)),
                 exe: exec_argv(&e.exec, &e.name, e.icon.as_deref(), path).as_deref().and_then(program),
+                // Un lanceur est rangé parmi les jeux lui aussi : il reste une app.
+                game: e.game && !LAUNCHERS.iter().any(|l| id.to_lowercase().contains(l)),
+                gog: None,
             })
             .collect();
         apps.sort_by_key(|a| a.name.to_lowercase());
@@ -473,7 +482,34 @@ mod station {
             Root { id: "desktop".into(), path: user_dir("DESKTOP", "Desktop") },
             Root { id: "programs".into(), path: "/opt".into() },
         ];
-        Ok(AgentCatalogue { user: env("USER"), apps, suggestions, roots, icons_dir: out_dir.display().to_string() })
+        let library = crate::launch::read_library(&Places::here(), &work.join("faites"), &|p| crate::titles::files::read(p, 4 << 20));
+        Ok(AgentCatalogue { user: env("USER"), apps, suggestions, roots, icons_dir: out_dir.display().to_string(), library })
+    }
+
+    /// Rangés parmi les jeux par leur fichier `.desktop`, mais lanceurs.
+    const LAUNCHERS: [&str; 6] = ["steam", "lutris", "heroic", "bottles", "minigalaxy", "itch"];
+
+    struct Desktop;
+
+    impl Shell for Desktop {
+        fn running_in(&self, dir: &Path) -> Option<u32> {
+            crate::titles::procs::running_in(dir)
+        }
+        /// Wayland ne laisse pas ramener une fenêtre devant : on le dit seulement.
+        fn front(&self, _pid: u32, _dir: &Path) {}
+        fn any_named(&self, names: &[&str]) -> bool {
+            crate::titles::procs::any_named(names)
+        }
+        fn open(&self, id: &str, open: &Open) -> Result<()> {
+            match open {
+                Open::Uri(uri) => open_uri(&unit_name(id), uri),
+                Open::Program { .. } => bail!("pas sous Linux"),
+            }
+        }
+    }
+
+    pub fn open_title(id: &str) -> Result<Opened> {
+        open::open(&Places::here(), id, &Desktop)
     }
 
     fn systemctl(args: &[&str]) -> Result<std::process::Output> {

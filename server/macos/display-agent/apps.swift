@@ -3,12 +3,16 @@
 // ponctuelles, une réponse JSON sur la sortie.
 //
 //   kybernow-display apps --icons <dossier>
-//       → {"apps": [{"id": "<identifiant du paquet>", "name", "path", "icon": "<fichier>"}],
+//       → {"apps": [{"id": "<identifiant du paquet>", "name", "path", "icon": "<fichier>", "category"}],
 //          "steam": "<chemin de Steam.app>" | null, "user": "<compte>"}
 //   kybernow-display launch --kind app|uri|path --target <…>
 //       → {"front": vrai si l'app était déjà ouverte, "pid": n | null}
 //   kybernow-display close [--uri <adresse>] [--pid n] [--exe <identifiant ou chemin>]
 //       → {"closed": n}
+//   kybernow-display icon --path <app> --out <fichier>
+//       → l'icône de l'app, en PNG de 256 × 256
+//   kybernow-display front --dir <dossier d'un jeu>
+//       → {"front": vrai si un programme de ce dossier est passé devant}
 //   kybernow-display locked → {"locked": bool}
 //
 // Les apps : celles des dossiers Applications (du Mac, d'Utilitaires, du
@@ -56,6 +60,7 @@ private func listApps(icons: String) -> [String: Any] {
                 ?? (bundle.infoDictionary?["CFBundleDisplayName"] as? String)
                 ?? FileManager.default.displayName(atPath: path).replacingOccurrences(of: ".app", with: "")
             var entry: [String: Any] = ["id": id, "name": display, "path": path]
+            if let category = bundle.infoDictionary?["LSApplicationCategoryType"] as? String { entry["category"] = category }
             let file = "\(apps.count).png"
             if let png = pngIcon(for: path), (try? png.write(to: URL(fileURLWithPath: icons + "/" + file))) != nil {
                 entry["icon"] = file
@@ -68,6 +73,14 @@ private func listApps(icons: String) -> [String: Any] {
 
 private func running(_ exe: String) -> [NSRunningApplication] {
     NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == exe || $0.bundleURL?.path == exe }
+}
+
+/// Met devant l'app qui tourne depuis ce dossier.
+private func front(_ dir: String) -> Bool {
+    let root = URL(fileURLWithPath: dir).standardizedFileURL.path.lowercased() + "/"
+    let inside: (URL?) -> Bool = { ($0?.standardizedFileURL.path.lowercased()).map { $0.hasPrefix(root) } ?? false }
+    let app = NSWorkspace.shared.runningApplications.first { $0.activationPolicy == .regular && (inside($0.bundleURL) || inside($0.executableURL)) }
+    return app?.activate(options: [.activateAllWindows]) ?? false
 }
 
 private func openApp(_ url: URL) throws -> NSRunningApplication? {
@@ -142,7 +155,7 @@ private func screenLocked() -> Bool {
 }
 
 /// Commandes ponctuelles des apps (celles d'`appsCommand`).
-let appsCommands: Set<String> = ["apps", "launch", "close", "locked", "lock"]
+let appsCommands: Set<String> = ["apps", "launch", "close", "locked", "lock", "icon", "front"]
 
 func isAppsCommand(_ command: String) -> Bool { appsCommands.contains(command) }
 
@@ -156,6 +169,14 @@ func appsCommand(_ command: String, _ args: [String]) throws -> [String: Any]? {
     case "launch": return try launch(args)
     case "close": return try close(args)
     case "locked": return ["locked": screenLocked()]
+    case "icon":
+        guard let path = option(args, "--path"), let out = option(args, "--out") else { throw Failure(message: "--path ou --out manquant") }
+        guard let png = pngIcon(for: path, size: 256) else { throw Failure(message: "icône illisible") }
+        try png.write(to: URL(fileURLWithPath: out))
+        return [:]
+    case "front":
+        guard let dir = option(args, "--dir"), !dir.isEmpty else { throw Failure(message: "--dir manquant") }
+        return ["front": front(dir)]
     case "lock":
         try lockScreen()
         return ["locked": true]

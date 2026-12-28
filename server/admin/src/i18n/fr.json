@@ -249,7 +249,11 @@
     "trustGivenBy": "{name} est maintenant un appareil de confiance (ajouté depuis {by})",
     "trustRemoved": "{name} n'est plus un appareil de confiance",
     "settingChanged": "Réglage changé depuis {name} : {what}",
-    "connectOnly": "{name} peut seulement se connecter"
+    "connectOnly": "{name} peut seulement se connecter",
+    "titleOpened": "Le titre choisi par {name} s'ouvre",
+    "titleLocked": "Le titre choisi par {name} n'a pas été ouvert : la session de l'ordinateur est restée verrouillée pendant 2 minutes",
+    "titleFailed": "Le titre choisi par {name} n'a pas pu être ouvert",
+    "titleGone": "Le titre choisi par {name} n'est plus installé"
   },
   "share": {
     "display": "Écran {n}",
@@ -419,7 +423,8 @@
       "slots": "Créneaux d'un ami",
       "recordings": "Enregistrements",
       "recordingDeleted": "Vidéo supprimée",
-      "channel": "Versions reçues"
+      "channel": "Versions reçues",
+      "titles": "Jeux et apps à l'accueil"
     },
     "localDuringSession": "{name} est en session sans être un appareil de confiance : passez par Admin.",
     "localUnknown": "Impossible de savoir qui est connecté à l'ordinateur : passez par Admin.",
@@ -428,5 +433,9 @@
     "badBody": "Demande trop longue ou incomplète.",
     "noKeyFixed": "Ouvrez d'abord cet ordinateur depuis cet appareil, avec une app à jour.",
     "keyChanged": "L'appareil a changé de clé entre-temps : comparez de nouveau son code."
+  },
+  "titles": {
+    "unknown": "Ce jeu ou cette app n'est plus sur l'ordinateur.",
+    "noImage": "Image introuvable."
   }
 }

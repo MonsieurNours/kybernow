@@ -46,6 +46,7 @@ urlencoding = "2.1.3"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 minisign-verify = "0.3.0"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 
 # Station Linux : le service root des mises à jour lit qui le sollicite (SO_PEERCRED).
 # Mac et Linux : la place libre du dossier des enregistrements (statvfs).

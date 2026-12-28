@@ -39,8 +39,11 @@ use serde_json::{Value, json};
 use crate::activity::Activity;
 use crate::display::now_secs;
 use crate::i18n::Msg;
+use crate::titles::{self, book::Book, open::{Asked, Opened}, pictures};
 
 const DIR: &str = "apps";
+/// Une icône telle que le système la donne.
+const MAX_ICON: u64 = 4 * 1024 * 1024;
 const CATALOGUE_FILE: &str = "catalogue.json";
 const ICONS_DIR: &str = "icons";
 /// Temps laissé à la session Windows pour être déverrouillée avant de renoncer.
@@ -50,6 +53,11 @@ const KEEP_WINDOW: Duration = Duration::from_secs(60);
 /// Temps laissé aux agents (catalogue, lancement, fermeture).
 #[cfg_attr(not(windows), allow(dead_code))]
 const AGENT_TIMEOUT_MS: u32 = 30_000;
+/// Temps passé au plus à faire des images, par lecture.
+const PICTURES_WITHIN: Duration = Duration::from_secs(12);
+/// Entre deux regards sur les dossiers des jeux, puis entre deux lectures.
+const LOOK_EVERY: Duration = Duration::from_secs(60);
+const READ_EVERY: Duration = Duration::from_secs(120);
 /// Tour de veille : une app encore ouverte pour un appareil qui n'est plus en session.
 const TICK: Duration = Duration::from_secs(2);
 
@@ -105,6 +113,12 @@ pub struct AppEntry {
     pub icon: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exe: Option<String>,
+    /// Rangée parmi les jeux par le système (Mac, Linux).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub game: bool,
+    /// Mac : un jeu de GOG, son identifiant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gog: Option<String>,
 }
 
 /// Un lanceur connu, détecté sur l'ordinateur.
@@ -146,6 +160,18 @@ pub struct Catalogue {
     /// Pourquoi la dernière lecture a échoué (personne de connecté…).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Les titres de l'accueil de Link (docs/titres.md) : les jeux des
+    /// lanceurs, puis les apps. `None` : catalogue d'une version d'avant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub titles: Option<Vec<titles::Title>>,
+    /// Dossiers dont la date dit qu'il faut relire, et leur empreinte.
+    #[serde(default)]
+    pub watched: Vec<String>,
+    #[serde(default)]
+    pub signature: String,
+    /// Des images restent à faire.
+    #[serde(default)]
+    pub unfinished: bool,
 }
 
 /// Ce que l'agent `apps` renvoie (écrit avec le compte de l'utilisateur).
@@ -157,6 +183,30 @@ pub struct AgentCatalogue {
     pub roots: Vec<Root>,
     /// Dossier où l'agent a écrit les icônes (dans le profil de l'utilisateur).
     pub icons_dir: String,
+    /// Les jeux des lanceurs.
+    #[serde(default)]
+    pub library: Library,
+}
+
+/// Les jeux des lanceurs, tels que l'agent les rend.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Library {
+    pub games: Vec<titles::Game>,
+    /// Dossier où l'agent a fait leurs images.
+    pub pictures_dir: String,
+    pub unfinished: bool,
+    pub watched: Vec<String>,
+    pub signature: String,
+}
+
+/// Lit les bibliothèques des lanceurs, et fait leurs images dans `pictures`.
+#[cfg_attr(not(any(windows, target_os = "macos", target_os = "linux")), allow(dead_code))]
+pub fn read_library(places: &titles::Places, pictures: &Path, program_icon: &dyn Fn(&Path) -> Option<Vec<u8>>) -> Library {
+    let watched = places.watched();
+    // L'empreinte d'abord : un jeu installé pendant la lecture fera relire.
+    let signature = titles::signature(&watched);
+    let (games, complete) = pictures::export(places.scan(), pictures, Instant::now() + PICTURES_WITHIN, program_icon);
+    Library { games, pictures_dir: pictures.display().to_string(), unfinished: !complete, watched, signature }
 }
 
 /// L'app ouverte en ce moment par Admin, et pour qui.
@@ -168,8 +218,138 @@ struct Running {
     pid: Option<u32>,
 }
 
+/// Où en est le titre choisi à l'accueil (docs/titres.md, « Lancement »).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TitleState {
+    Locked,
+    Starting,
+    Launcher,
+    Updating,
+    Open,
+    Front,
+    Late,
+    Silent,
+    Gone,
+    Failed,
+    Unknown,
+}
+
+impl From<Asked> for TitleState {
+    fn from(a: Asked) -> Self {
+        match a {
+            Asked::Starting => TitleState::Starting,
+            Asked::Launcher => TitleState::Launcher,
+            Asked::Updating => TitleState::Updating,
+            Asked::Front => TitleState::Front,
+            Asked::Gone => TitleState::Gone,
+        }
+    }
+}
+
+/// Le titre de la session en cours.
+#[derive(Debug, Clone)]
+struct Current {
+    /// Le numéro de cette demande : une plus récente arrête celle-ci.
+    turn: u64,
+    id: String,
+    device_id: String,
+    /// Le compte de l'appareil, opaque, pour ses dernières parties.
+    who: String,
+    state: TitleState,
+    launcher: Option<String>,
+    /// Quand il a été demandé (secondes Unix), et vu ouvert.
+    at: Option<u64>,
+    open_since: Option<Instant>,
+}
+
+/// Un titre à ouvrir au début de la session d'un appareil.
+#[derive(Debug, Clone)]
+pub struct Wanted {
+    pub title: titles::Title,
+    /// Ce que l'on ouvre ; pour un jeu, seul son identifiant compte.
+    pub launch: Launch,
+    pub who: String,
+}
+
+impl Wanted {
+    /// `begin` : l'app « Au début de la session » de l'appareil. Si c'est
+    /// elle que l'on a choisie, elle se ferme à la fin comme d'habitude ; un
+    /// autre titre reste ouvert.
+    pub fn new(title: titles::Title, begin: Option<&Launch>, who: String) -> Wanted {
+        let mut launch = title.launch.clone().unwrap_or_else(|| Launch {
+            kind: LaunchKind::Uri,
+            target: title.id.clone(),
+            name: title.name.clone(),
+            icon: None,
+            exe: None,
+            close: None,
+            close_at_end: false,
+            skip_desktop: false,
+        });
+        launch.close_at_end = begin.is_some_and(|b| b.kind == launch.kind && b.target == launch.target && b.close_at_end);
+        Wanted { title, launch, who }
+    }
+}
+
+/// Ce que le lanceur demande à l'ordinateur (simulé dans les essais).
+pub trait Computer: Send + Sync {
+    fn read(&self, work: &Path) -> Result<AgentCatalogue>;
+    fn locked(&self) -> bool;
+    fn launch(&self, launch: &Launch) -> Result<Value>;
+    fn close(&self, launch: &Launch, pid: Option<u32>) -> Result<Value>;
+    /// Ouvre un jeu par son identifiant, relu dans sa bibliothèque.
+    fn open_title(&self, id: &str) -> Result<Opened>;
+    fn runs_in(&self, dir: &Path) -> bool;
+}
+
+struct ThisComputer;
+
+impl Computer for ThisComputer {
+    fn read(&self, work: &Path) -> Result<AgentCatalogue> {
+        platform::read_catalogue(work)
+    }
+    fn locked(&self) -> bool {
+        platform::session_locked()
+    }
+    fn launch(&self, launch: &Launch) -> Result<Value> {
+        platform::launch(launch)
+    }
+    fn close(&self, launch: &Launch, pid: Option<u32>) -> Result<Value> {
+        platform::close(launch, pid)
+    }
+    fn open_title(&self, id: &str) -> Result<Opened> {
+        platform::open_title(id)
+    }
+    fn runs_in(&self, dir: &Path) -> bool {
+        titles::procs::running_in(dir).is_some()
+    }
+}
+
+/// Les attentes d'un titre.
+#[derive(Debug, Clone, Copy)]
+struct Pace {
+    unlock: Duration,
+    /// Entre deux regards, puis au-delà duquel on dit qu'on ne le voit pas, puis qu'on renonce.
+    look: Duration,
+    seen_within: Duration,
+    give_up: Duration,
+    /// Un jeu ouvert : tourne-t-il encore ?
+    still: Duration,
+}
+
+const PACE: Pace = Pace {
+    unlock: UNLOCK_WAIT,
+    look: Duration::from_secs(3),
+    seen_within: Duration::from_secs(180),
+    give_up: Duration::from_secs(3600),
+    still: Duration::from_secs(20),
+};
+
 #[derive(Default)]
 struct State {
+    title: Option<Current>,
+    turns: u64,
     running: Option<Running>,
     /// Reprise de main : l'app visée par l'appareil qui arrive, avec son nom.
     keep: Option<(String, String, Instant)>,
@@ -184,16 +364,33 @@ pub struct Launcher {
     /// Une lecture du catalogue à la fois.
     refresh_lock: Mutex<()>,
     events: Mutex<Option<EventSink>>,
+    /// Favoris, cachés, dernières parties (`titles.json`).
+    pub book: Arc<Book>,
+    computer: Box<dyn Computer>,
+    pace: Pace,
+    /// Dernier regard sur les dossiers des jeux, dernière lecture essayée.
+    looked: Mutex<(Option<Instant>, Option<Instant>)>,
+    /// Un titre a disparu : relire, même si rien d'autre ne le dit.
+    stale: std::sync::atomic::AtomicBool,
 }
 
 impl Launcher {
     pub fn new(data_dir: &Path) -> Arc<Self> {
+        Self::on(data_dir, Box::new(ThisComputer), PACE)
+    }
+
+    fn on(data_dir: &Path, computer: Box<dyn Computer>, pace: Pace) -> Arc<Self> {
         Arc::new(Self {
             dir: data_dir.join(DIR),
             state: Mutex::new(State::default()),
             catalogue: Mutex::new(None),
             refresh_lock: Mutex::new(()),
             events: Mutex::new(None),
+            book: Arc::new(Book::load(data_dir)),
+            computer,
+            pace,
+            looked: Mutex::new((None, None)),
+            stale: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -236,7 +433,9 @@ impl Launcher {
     pub fn refresh(&self) -> Catalogue {
         let _one = self.refresh_lock.lock().unwrap();
         let mut previous = self.catalogue();
-        match platform::read_catalogue() {
+        self.looked.lock().unwrap().1 = Some(Instant::now());
+        self.stale.store(false, std::sync::atomic::Ordering::SeqCst);
+        match self.computer.read(&self.dir) {
             Ok(agent) => {
                 let icons = self.icons_dir();
                 let _ = std::fs::create_dir_all(&icons);
@@ -245,8 +444,10 @@ impl Launcher {
                     if !icon_name_ok(icon) {
                         continue;
                     }
+                    // Décodée et réécrite : l'image vient d'un autre programme.
                     let from = Path::new(&agent.icons_dir).join(icon);
-                    if from != icons.join(icon) && std::fs::copy(&from, icons.join(icon)).is_err() {
+                    let Some(bytes) = titles::files::read(&from, MAX_ICON).and_then(|b| pictures::icon(&b)) else { continue };
+                    if std::fs::write(icons.join(icon), bytes).is_err() {
                         continue;
                     }
                     kept.push(icon.to_string());
@@ -260,7 +461,8 @@ impl Launcher {
                         }
                     }
                 }
-                let catalogue = Catalogue {
+                let library = agent.library;
+                let mut catalogue = Catalogue {
                     refreshed_at: now_secs(),
                     user: agent.user,
                     apps: agent
@@ -281,15 +483,28 @@ impl Launcher {
                         .collect(),
                     roots: agent.roots,
                     error: None,
+                    titles: None,
+                    watched: library.watched,
+                    signature: library.signature,
+                    unfinished: library.unfinished,
                 };
+                let pictures_dir = self.pictures_dir();
+                let _ = std::fs::create_dir_all(&pictures_dir);
+                let titles = titles::assemble(&catalogue, library.games, &mut |name, game| {
+                    let source = if game { pictures::made(&library.pictures_dir, name)? } else { icons.join(name) };
+                    pictures::keep(&source, &pictures_dir)
+                });
+                pictures::clean(&pictures_dir, &titles.iter().filter_map(|t| t.image.clone()).collect::<Vec<_>>());
+                catalogue.titles = Some(titles);
                 let _ = std::fs::create_dir_all(&self.dir);
                 if let Ok(bytes) = serde_json::to_vec_pretty(&catalogue) {
                     let _ = std::fs::write(self.dir.join(CATALOGUE_FILE), bytes);
                 }
                 tracing::info!(
-                    "catalogue des apps relu : {} apps, {} suggestions ({})",
+                    "catalogue des apps relu : {} apps, {} suggestions, {} titres ({})",
                     catalogue.apps.len(),
                     catalogue.suggestions.len(),
+                    catalogue.titles.as_ref().map_or(0, Vec::len),
                     catalogue.user.as_deref().unwrap_or("?")
                 );
                 *self.catalogue.lock().unwrap() = Some(catalogue.clone());
@@ -311,6 +526,46 @@ impl Launcher {
         }
         let path = self.icons_dir().join(name);
         path.is_file().then_some(path)
+    }
+
+    // --- Titres de l'accueil (docs/titres.md) ----------------------------------
+
+    fn pictures_dir(&self) -> PathBuf {
+        self.dir.join("titles")
+    }
+
+    /// Les titres trouvés ; `None` : jamais lus.
+    pub fn titles(&self) -> Option<Vec<titles::Title>> {
+        self.catalogue().titles
+    }
+
+    /// L'image d'un titre (`pictures::is_name`).
+    pub fn picture_path(&self, name: &str) -> Option<PathBuf> {
+        let path = self.pictures_dir().join(pictures::is_name(name).then_some(name)?);
+        path.is_file().then_some(path)
+    }
+
+    /// Un appareil regarde l'accueil : si un jeu ou une app est arrivé ou
+    /// parti, la liste est relue en fond. Rien tant que l'ordinateur sert.
+    pub fn look(self: &Arc<Self>, busy: bool) {
+        {
+            let mut looked = self.looked.lock().unwrap();
+            if busy || looked.0.is_some_and(|at| at.elapsed() < LOOK_EVERY) {
+                return;
+            }
+            looked.0 = Some(Instant::now());
+        }
+        let me = self.clone();
+        tokio::task::spawn_blocking(move || {
+            if me.looked.lock().unwrap().1.is_some_and(|at| at.elapsed() < READ_EVERY) {
+                return;
+            }
+            let c = me.catalogue();
+            let changed = c.titles.is_none() || c.unfinished || me.stale.load(std::sync::atomic::Ordering::SeqCst) || titles::signature(&c.watched) != c.signature;
+            if changed {
+                me.refresh();
+            }
+        });
     }
 
     // --- Explorateur « Autre… » ----------------------------------------------
@@ -419,8 +674,8 @@ impl Launcher {
         tokio::task::spawn_blocking(move || me.start_blocking(&device_id, &device_name, launch));
     }
 
-    fn start_blocking(&self, device_id: &str, device_name: &str, launch: Launch) {
-        // Une autre app ouverte par Admin (autre appareil, autre réglage) : fermée d'abord.
+    /// Une autre app ouverte par Admin (autre appareil, autre réglage) : fermée d'abord.
+    fn close_other(&self, launch: &Launch) {
         let previous = {
             let mut s = self.state.lock().unwrap();
             s.keep = None;
@@ -432,10 +687,14 @@ impl Launcher {
         if let Some(r) = previous {
             self.close_blocking(&r);
         }
+    }
+
+    fn start_blocking(&self, device_id: &str, device_name: &str, launch: Launch) {
+        self.close_other(&launch);
 
         let started = Instant::now();
         let mut waited = false;
-        while platform::session_locked() {
+        while self.computer.locked() {
             if started.elapsed() >= UNLOCK_WAIT {
                 self.event("warn", Msg::new("events.launchLocked").with("app", launch.name.as_str()).with("name", device_name));
                 return;
@@ -444,7 +703,7 @@ impl Launcher {
             std::thread::sleep(Duration::from_secs(1));
         }
 
-        match platform::launch(&launch) {
+        match self.computer.launch(&launch) {
             Ok(v) => {
                 let front = v["front"].as_bool().unwrap_or(false);
                 let pid = v["pid"].as_u64().map(|p| p as u32);
@@ -467,6 +726,168 @@ impl Launcher {
         }
     }
 
+    /// Un appareil ouvre une session en choisissant un titre : il s'ouvre en
+    /// fond, à la place de l'app du début. Rend ce que l'app lit tout de suite.
+    pub fn title_started(self: &Arc<Self>, device_id: String, device_name: String, wanted: Wanted) -> Value {
+        let turn = self.begin_title(&device_id, &wanted, TitleState::Starting);
+        let answer = self.title_for(&device_id);
+        let me = self.clone();
+        let run = move || me.run_title(turn, &device_id, &device_name, &wanted);
+        if let Err(e) = std::thread::Builder::new().name("titre".into()).spawn(run) {
+            tracing::error!("titre : pas de fil pour l'ouvrir : {e}");
+            self.tell(turn, |t| t.state = TitleState::Failed);
+        }
+        answer.unwrap_or(Value::Null)
+    }
+
+    fn begin_title(&self, device_id: &str, wanted: &Wanted, state: TitleState) -> u64 {
+        let (turn, ended) = {
+            let mut s = self.state.lock().unwrap();
+            s.turns += 1;
+            let turn = s.turns;
+            (turn, s.title.replace(Current { turn, id: wanted.title.id.clone(), device_id: device_id.into(), who: wanted.who.clone(), state, launcher: None, at: None, open_since: None }))
+        };
+        self.note_length(ended);
+        turn
+    }
+
+    /// Où en est le titre de la session de cet appareil, s'il en a un.
+    pub fn title_for(&self, device_id: &str) -> Option<Value> {
+        let s = self.state.lock().unwrap();
+        let t = s.title.as_ref().filter(|t| t.device_id == device_id)?;
+        Some(json!({ "id": t.id, "state": t.state, "launcher": t.launcher }))
+    }
+
+    /// Change le titre en cours ; faux si la session est finie, ou s'il a été remplacé.
+    fn tell(&self, turn: u64, f: impl FnOnce(&mut Current)) -> bool {
+        let mut s = self.state.lock().unwrap();
+        match s.title.as_mut().filter(|t| t.turn == turn) {
+            Some(t) => {
+                f(t);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Ouvre le titre et suit ce qu'il devient, jusqu'à ce qu'il se ferme ou
+    /// que la session finisse. Le nom du titre ne va ni au fil ni au journal.
+    fn run_title(&self, turn: u64, device_id: &str, device_name: &str, wanted: &Wanted) {
+        self.close_other(&wanted.launch);
+        let started = Instant::now();
+        while self.computer.locked() {
+            let late = started.elapsed() >= self.pace.unlock;
+            let here = self.tell(turn, |t| t.state = if late { TitleState::Late } else { TitleState::Locked });
+            if late && here {
+                self.event("warn", Msg::new("events.titleLocked").with("name", device_name));
+            }
+            if late || !here {
+                return;
+            }
+            std::thread::sleep(self.pace.look.min(Duration::from_secs(1)));
+        }
+        // La session a pu finir pendant l'attente : rien ne s'ouvre.
+        if !self.tell(turn, |t| t.state = TitleState::Starting) {
+            return;
+        }
+        let mut pid = None;
+        let opened = if wanted.title.launch.is_some() {
+            self.computer.launch(&wanted.launch).map(|v| {
+                pid = v["pid"].as_u64().map(|p| p as u32);
+                let asked = if v["front"].as_bool().unwrap_or(false) { Asked::Front } else { Asked::Starting };
+                Opened { asked, dir: None, launcher: None }
+            })
+        } else {
+            self.computer.open_title(&wanted.title.id)
+        };
+        let opened = match opened {
+            Ok(o) => o,
+            Err(_) => {
+                self.tell(turn, |t| t.state = TitleState::Failed);
+                self.event("warn", Msg::new("events.titleFailed").with("name", device_name));
+                return;
+            }
+        };
+        if opened.asked == Asked::Gone {
+            self.stale.store(true, std::sync::atomic::Ordering::SeqCst);
+            self.tell(turn, |t| t.state = TitleState::Gone);
+            self.event("warn", Msg::new("events.titleGone").with("name", device_name));
+            return;
+        }
+        let at = now_secs();
+        let dir = opened.dir.map(PathBuf::from);
+        let here = {
+            let mut s = self.state.lock().unwrap();
+            let here = s.title.as_mut().filter(|t| t.turn == turn).map(|t| {
+                // Une app est ouverte dès qu'elle est lancée ; un jeu, quand on le voit.
+                t.state = if dir.is_none() && opened.asked == Asked::Starting { TitleState::Open } else { opened.asked.into() };
+                t.launcher = opened.launcher.clone();
+                t.at = Some(at);
+                t.open_since = (opened.asked == Asked::Front && dir.is_some()).then(Instant::now);
+            });
+            if here.is_some() {
+                s.running = Some(Running { device_id: device_id.into(), device_name: device_name.into(), launch: wanted.launch.clone(), pid });
+            }
+            here.is_some()
+        };
+        self.event("info", Msg::new("events.titleOpened").with("name", device_name));
+        self.book.played(&wanted.title.id, &wanted.who, at);
+        if let (true, Some(dir)) = (here, dir) {
+            self.follow(turn, &dir, opened.asked);
+        }
+    }
+
+    /// Un jeu demandé : le voir ouvert, puis le voir se fermer. Un relevé des
+    /// processus toutes les 3 s jusqu'à ce qu'il s'ouvre, toutes les 20 s ensuite.
+    fn follow(&self, turn: u64, dir: &Path, asked: Asked) {
+        let started = Instant::now();
+        while !self.computer.runs_in(dir) {
+            // Une mise à jour peut durer : on ne dit pas « pas vu » pendant ce temps.
+            let silent = asked != Asked::Updating && started.elapsed() >= self.pace.seen_within;
+            if !self.tell(turn, |t| if silent { t.state = TitleState::Silent }) || started.elapsed() >= self.pace.give_up {
+                return;
+            }
+            std::thread::sleep(if silent { self.pace.look * 5 } else { self.pace.look });
+        }
+        let opened = self.tell(turn, |t| {
+            if t.state != TitleState::Front {
+                t.state = TitleState::Open;
+            }
+            t.open_since.get_or_insert_with(Instant::now);
+        });
+        if !opened {
+            return;
+        }
+        loop {
+            std::thread::sleep(self.pace.still);
+            if !self.tell(turn, |_| {}) {
+                return;
+            }
+            // Un programme de démarrage peut laisser la place au jeu : on regarde deux fois.
+            if !self.computer.runs_in(dir) {
+                std::thread::sleep(self.pace.look);
+                if !self.computer.runs_in(dir) {
+                    break;
+                }
+            }
+        }
+        let ended = self.state.lock().unwrap().title.as_mut().filter(|t| t.turn == turn).map(|t| {
+            let was = t.clone();
+            t.open_since = None;
+            was
+        });
+        self.note_length(ended);
+    }
+
+    /// La partie est finie : sa durée, si on l'a vue ouverte.
+    fn note_length(&self, ended: Option<Current>) {
+        if let Some(t) = ended
+            && let (Some(at), Some(since)) = (t.at, t.open_since)
+        {
+            self.book.lasted(&t.id, &t.who, at, since.elapsed().as_secs());
+        }
+    }
+
     /// Un appareil prend la main : si l'arrivant veut la même app que celui
     /// qui part, elle reste ouverte au lieu d'être fermée puis rouverte.
     pub fn expect_takeover(&self, next_name: &str, next: Option<&Launch>) {
@@ -476,6 +897,8 @@ impl Launcher {
 
     /// Fin de la session d'un appareil : son app est fermée si elle le demande.
     pub fn session_ended(&self, device_id: &str) {
+        let ended = self.state.lock().unwrap().title.take_if(|t| t.device_id == device_id);
+        self.note_length(ended);
         let (running, keep) = {
             let mut s = self.state.lock().unwrap();
             let Some(r) = s.running.as_ref().filter(|r| r.device_id == device_id).cloned() else { return };
@@ -496,7 +919,7 @@ impl Launcher {
             return;
         }
         let app = running.launch.name.as_str();
-        match platform::close(&running.launch, running.pid) {
+        match self.computer.close(&running.launch, running.pid) {
             Ok(_) => self.event("info", Msg::new("events.launchClosed").with("app", app).with("name", running.device_name.as_str())),
             Err(e) => self.event("warn", Msg::new("events.launchCloseFailed").with("app", app).with("error", format!("{e:#}"))),
         }
@@ -506,9 +929,12 @@ impl Launcher {
     /// plus en session est fermée (fin sans prévenir, reprise de main sans
     /// la même app).
     fn tick(&self, activity: &Activity) {
-        let owner = { self.state.lock().unwrap().running.as_ref().map(|r| r.device_id.clone()) };
-        let Some(owner) = owner else { return };
-        if activity.live_device_id().as_deref() != Some(owner.as_str()) {
+        let owners = {
+            let s = self.state.lock().unwrap();
+            [s.running.as_ref().map(|r| r.device_id.clone()), s.title.as_ref().map(|t| t.device_id.clone())]
+        };
+        let live = activity.live_device_id();
+        for owner in owners.into_iter().flatten().filter(|o| live.as_ref() != Some(o)) {
             self.session_ended(&owner);
         }
     }
@@ -519,8 +945,11 @@ impl Launcher {
             loop {
                 interval.tick().await;
                 // Rien d'ouvert par Admin : pas de tour sur le fil bloquant.
-                if self.state.lock().unwrap().running.is_none() {
-                    continue;
+                {
+                    let s = self.state.lock().unwrap();
+                    if s.running.is_none() && s.title.is_none() {
+                        continue;
+                    }
                 }
                 let (me, a) = (self.clone(), activity.clone());
                 let _ = tokio::task::spawn_blocking(move || me.tick(&a)).await;
@@ -530,7 +959,11 @@ impl Launcher {
 
     /// Arrêt d'Admin : l'app ouverte est fermée si l'appareil le voulait.
     pub fn shutdown(&self) {
-        let running = self.state.lock().unwrap().running.take();
+        let (running, title) = {
+            let mut s = self.state.lock().unwrap();
+            (s.running.take(), s.title.take())
+        };
+        self.note_length(title);
         if let Some(r) = running {
             self.close_blocking(&r);
         }
@@ -646,6 +1079,14 @@ pub fn agent_apps(icons: &Path) -> Result<Value> {
     Ok(serde_json::to_value(catalogue)?)
 }
 
+/// `display-agent title --id …` : ouvre un jeu, relu dans sa bibliothèque.
+pub fn agent_title(id: &str) -> Result<Value> {
+    if !titles::is_id(id) {
+        bail!("identifiant de titre refusé");
+    }
+    Ok(serde_json::to_value(platform::agent_title(id)?)?)
+}
+
 /// `display-agent launch …` : ouvre l'app (ou la ramène au premier plan).
 /// Ouvre une app maintenant, dans la session de l'utilisateur (le lanceur du prêt).
 pub fn launch_now(launch: &Launch) -> Result<Value> {
@@ -662,6 +1103,12 @@ pub fn agent_close(uri: Option<&str>, pid: Option<u32>, exe: Option<&str>) -> Re
 }
 
 
+/// Le dossier de Steam du compte de l'agent.
+#[cfg(windows)]
+pub fn own_steam_dir() -> Option<PathBuf> {
+    platform::own_steam_dir()
+}
+
 /// La session de l'utilisateur est-elle verrouillée ? (Prêt de l'ordinateur sur Mac.)
 #[cfg_attr(any(not(target_os = "macos"), test), allow(dead_code))]
 pub fn platform_session_locked() -> bool {
@@ -676,7 +1123,7 @@ mod platform {
     use crate::display::agent;
 
     /// Lit le catalogue par l'agent, dans la session de l'utilisateur.
-    pub fn read_catalogue() -> Result<AgentCatalogue> {
+    pub fn read_catalogue(_work: &Path) -> Result<AgentCatalogue> {
         let icons = agent::user_local_app_data()?.join("KyberNow").join(DIR).join(ICONS_DIR);
         let args = vec!["apps".to_string(), "--icons".into(), icons.display().to_string()];
         let value = agent::run_as_user(&args, AGENT_TIMEOUT_MS)?;
@@ -695,6 +1142,12 @@ mod platform {
             args.push(exe.clone());
         }
         agent::run_as_user(&args, AGENT_TIMEOUT_MS)
+    }
+
+    /// L'agent relit la bibliothèque avec le compte de l'utilisateur.
+    pub fn open_title(id: &str) -> Result<Opened> {
+        let args = ["title".to_string(), "--id".into(), id.into()];
+        Ok(serde_json::from_value(agent::run_as_user(&args, AGENT_TIMEOUT_MS)?)?)
     }
 
     pub fn close(launch: &Launch, pid: Option<u32>) -> Result<Value> {
@@ -847,7 +1300,68 @@ mod platform {
         }
         let exe = string_prop(&item2, &PKEY_Link_TargetParsingPath).filter(|p| p.to_lowercase().ends_with(".exe"));
         let icon = save_icon(item, icons, &id);
-        Some(AppEntry { id, name, icon, exe })
+        Some(AppEntry { id, name, icon, exe, ..Default::default() })
+    }
+
+    /// L'icône d'un programme, en PNG.
+    fn program_icon(path: &Path) -> Option<Vec<u8>> {
+        let item: IShellItem = unsafe { SHCreateItemFromParsingName(PCWSTR(wide(&path.display().to_string()).as_ptr()), None) }.ok()?;
+        let factory: IShellItemImageFactory = item.cast().ok()?;
+        let bitmap = unsafe { factory.GetImage(SIZE { cx: 256, cy: 256 }, SIIGBF(SIIGBF_ICONONLY.0 | SIIGBF_BIGGERSIZEOK.0)) }.ok()?;
+        let (w, h, rgba) = bitmap_rgba(bitmap.0)?;
+        Some(encode_png(w, h, &rgba))
+    }
+
+    /// Le dossier de Steam de ce compte.
+    pub fn own_steam_dir() -> Option<PathBuf> {
+        let dir = reg_string(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath")
+            .or_else(|| reg_string(HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"))?;
+        titles::files::local(&dir).filter(|d| d.join("steamapps").is_dir())
+    }
+
+    /// Lire passe après ce que fait la personne.
+    fn step_back() {
+        use windows_sys::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess, SetPriorityClass};
+        unsafe { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS) };
+    }
+
+    struct Desktop;
+
+    impl titles::open::Shell for Desktop {
+        fn running_in(&self, dir: &Path) -> Option<u32> {
+            // Celui qui a une fenêtre, sinon n'importe lequel.
+            let pids: Vec<u32> = crate::winproc::processes()
+                .into_iter()
+                .map(|p| p.pid)
+                .filter(|pid| crate::winproc::image_path(*pid).is_some_and(|p| titles::files::inside(&p, dir)))
+                .collect();
+            pids.iter().copied().find(|pid| !top_windows(*pid).is_empty()).or_else(|| pids.first().copied())
+        }
+
+        fn front(&self, pid: u32, _dir: &Path) {
+            bring_to_front(pid);
+        }
+
+        fn any_named(&self, names: &[&str]) -> bool {
+            titles::procs::any_named(names)
+        }
+
+        fn open(&self, _id: &str, open: &titles::Open) -> Result<()> {
+            match open {
+                titles::Open::Uri(uri) => shell_execute(uri, None, None),
+                titles::Open::Program { path, args, dir } => {
+                    shell_execute(&path.display().to_string(), args.as_deref(), dir.as_ref().map(|d| d.display().to_string()).as_deref())
+                }
+            }
+            .map(|_| ())
+        }
+    }
+
+    pub fn agent_title(id: &str) -> Result<Opened> {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
+        titles::open::open(&titles::Places::here(), id, &Desktop)
     }
 
     /// Le menu Démarrer du compte qui lance l'agent (`shell:AppsFolder`).
@@ -856,6 +1370,7 @@ mod platform {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         }
+        step_back();
         let mut apps: Vec<AppEntry> = Vec::new();
         unsafe {
             let folder: IShellItem =
@@ -884,6 +1399,7 @@ mod platform {
             suggestions,
             roots: roots(),
             icons_dir: icons.display().to_string(),
+            library: read_library(&titles::Places::here(), &icons.with_file_name("titles"), &program_icon),
         })
     }
 
@@ -1001,8 +1517,9 @@ mod platform {
     }
 
     /// `ShellExecuteEx` d'un fichier, d'une adresse ou d'un `shell:AppsFolder\…`.
-    fn shell_execute(file: &str, directory: Option<&str>) -> Result<Option<u32>> {
+    fn shell_execute(file: &str, args: Option<&str>, directory: Option<&str>) -> Result<Option<u32>> {
         let (verb, file) = (wide("open"), wide(file));
+        let args = args.map(wide);
         let dir = directory.map(wide);
         unsafe {
             let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
@@ -1010,6 +1527,7 @@ mod platform {
             info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
             info.lpVerb = verb.as_ptr();
             info.lpFile = file.as_ptr();
+            info.lpParameters = args.as_ref().map_or(std::ptr::null(), |a| a.as_ptr());
             info.lpDirectory = dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr());
             info.nShow = SW_SHOWNORMAL;
             if ShellExecuteExW(&mut info) == 0 {
@@ -1087,7 +1605,7 @@ mod platform {
             LaunchKind::Uri => (target.to_string(), None),
             LaunchKind::Path => (target.to_string(), Path::new(target).parent().map(|p| p.display().to_string())),
         };
-        let pid = shell_execute(&file, dir.as_deref())?;
+        let pid = shell_execute(&file, None, dir.as_deref())?;
         Ok(json!({ "front": false, "pid": pid }))
     }
 
@@ -1096,7 +1614,7 @@ mod platform {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         }
         if let Some(uri) = uri {
-            shell_execute(uri, None)?;
+            shell_execute(uri, None, None)?;
             return Ok(json!({ "closed": "uri" }));
         }
         let mut pids: Vec<u32> = pid.into_iter().collect();
@@ -1143,9 +1661,48 @@ mod mac {
         Ok(v)
     }
 
+    /// `public.app-category.games`, `public.app-category.puzzle-games`…
+    fn is_games(category: &str) -> bool {
+        category.strip_prefix("public.app-category.").is_some_and(|c| c == "games" || c.ends_with("-games"))
+    }
+
+    /// L'icône d'un programme : celle de l'app qui le contient.
+    fn program_icon(agent: &Path, program: &Path) -> Option<Vec<u8>> {
+        let app = program.ancestors().find(|p| p.extension().is_some_and(|x| x == "app"))?;
+        let out = std::env::temp_dir().join(format!("kybernow-icone-{}.png", hex::encode(rand::random::<[u8; 8]>())));
+        let made = run(agent, &["icon", "--path", &app.display().to_string(), "--out", &out.display().to_string()]).is_ok();
+        let bytes = made.then(|| titles::files::read(&out, MAX_ICON)).flatten();
+        let _ = std::fs::remove_file(out);
+        bytes
+    }
+
+    struct Desktop<'a>(&'a Path);
+
+    impl titles::open::Shell for Desktop<'_> {
+        fn running_in(&self, dir: &Path) -> Option<u32> {
+            titles::procs::running_in(dir)
+        }
+        fn front(&self, _pid: u32, dir: &Path) {
+            let _ = run(self.0, &["front", "--dir", &dir.display().to_string()]);
+        }
+        fn any_named(&self, names: &[&str]) -> bool {
+            titles::procs::any_named(names)
+        }
+        fn open(&self, _id: &str, open: &titles::Open) -> Result<()> {
+            match open {
+                titles::Open::Uri(uri) => run(self.0, &["launch", "--kind", "uri", "--target", uri]).map(|_| ()),
+                titles::Open::Program { .. } => bail!("pas sur Mac"),
+            }
+        }
+    }
+
+    pub fn open_title(agent: &Path, id: &str) -> Result<Opened> {
+        titles::open::open(&titles::Places::here(), id, &Desktop(agent))
+    }
+
     /// Les apps du Mac, leurs icônes renommées comme Admin les garde
     /// (`icon_name` de l'identifiant), Steam Big Picture si Steam est là.
-    pub fn read_catalogue(agent: &Path) -> Result<AgentCatalogue> {
+    pub fn read_catalogue(agent: &Path, work: &Path) -> Result<AgentCatalogue> {
         let dir = std::env::temp_dir().join("kybernow-apps-mac");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir)?;
@@ -1163,7 +1720,14 @@ mod mac {
             if id == "com.valvesoftware.steam" {
                 steam_icon = rename(a["icon"].as_str(), "steam-bigpicture");
             }
-            apps.push(AppEntry { id: id.into(), name: name.into(), icon, exe: Some(id.into()) });
+            apps.push(AppEntry {
+                id: id.into(),
+                name: name.into(),
+                icon,
+                exe: Some(id.into()),
+                gog: a["path"].as_str().and_then(|p| titles::gog_of_mac_app(Path::new(p))),
+                game: a["category"].as_str().is_some_and(is_games),
+            });
         }
         apps.sort_by_key(|a| a.name.to_lowercase());
         let mut suggestions = Vec::new();
@@ -1184,7 +1748,8 @@ mod mac {
             Root { id: "userPrograms".into(), path: format!("{home}/Applications") },
             Root { id: "desktop".into(), path: format!("{home}/Desktop") },
         ];
-        Ok(AgentCatalogue { user: v["user"].as_str().map(str::to_string), apps, suggestions, roots, icons_dir: dir.display().to_string() })
+        let library = read_library(&titles::Places::here(), &work.join("faites"), &|p| program_icon(agent, p));
+        Ok(AgentCatalogue { user: v["user"].as_str().map(str::to_string), apps, suggestions, roots, icons_dir: dir.display().to_string(), library })
     }
 
     pub fn launch(agent: &Path, launch: &Launch) -> Result<Value> {
@@ -1263,14 +1828,14 @@ mod platform {
         ]
     }
 
-    pub fn read_catalogue() -> Result<AgentCatalogue> {
+    pub fn read_catalogue(_work: &Path) -> Result<AgentCatalogue> {
         #[cfg(target_os = "macos")]
         if let Some(agent) = super::mac::agent() {
-            return super::mac::read_catalogue(&agent);
+            return super::mac::read_catalogue(&agent, _work);
         }
         #[cfg(target_os = "linux")]
         if crate::linux::is_station() {
-            return crate::linux_apps::read_catalogue();
+            return crate::linux_apps::read_catalogue(_work);
         }
         let dir = std::env::temp_dir().join("kybernow-apps-sim");
         let icons = dir.join("icons");
@@ -1280,6 +1845,7 @@ mod platform {
             name: name.into(),
             icon: sim_icon(&icons, id, rgb),
             exe: exe.map(str::to_string),
+            ..Default::default()
         };
         let xbox_id = "Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.App";
         let apps = vec![
@@ -1321,7 +1887,51 @@ mod platform {
                 icon: sim_icon(&icons, "xbox", [16, 124, 16]),
             },
         ];
-        Ok(AgentCatalogue { user: Some("dev".into()), apps, suggestions, roots: sim_tree(&dir), icons_dir: icons.display().to_string() })
+        Ok(AgentCatalogue { user: Some("dev".into()), apps, suggestions, roots: sim_tree(&dir), icons_dir: icons.display().to_string(), library: sim_library(&dir) })
+    }
+
+    /// Une bibliothèque de démonstration, aux titres inventés.
+    fn sim_library(dir: &Path) -> Library {
+        use titles::Source::{Epic, Gog, Steam, Ubisoft};
+        let pictures = dir.join("titles");
+        let _ = std::fs::create_dir_all(&pictures);
+        let game = |id: &str, source, name: &str, played, [r, g, b]: [u8; 3]| {
+            let (w, h) = (200u32, 300u32);
+            let rgba: Vec<u8> = (0..h).flat_map(|y| (0..w).flat_map(move |x| if x + y > 260 { [r, g, b, 255] } else { [r / 3, g / 3, b / 3, 255] })).collect();
+            let image = pictures::cover(&encode_png(w, h, &rgba)).and_then(|jpeg| {
+                let name = pictures::accept(&jpeg)?;
+                std::fs::write(pictures.join(&name), jpeg).ok().map(|()| name)
+            });
+            titles::Game { id: id.into(), source, name: name.into(), image, played }
+        };
+        let mut games = vec![
+            game("steam-101", Steam, "Valrouge", Some(1_766_800_000), [200, 60, 50]),
+            game("steam-102", Steam, "Cap Mistral", Some(1_766_500_000), [40, 120, 200]),
+            game("epic-ColMinuit", Epic, "Col de Minuit", None, [90, 70, 190]),
+            game("gog-1207", Gog, "La Veilleuse", None, [220, 170, 70]),
+            game("ubisoft-635", Ubisoft, "Rue Cobalt", None, [30, 90, 140]),
+        ];
+        // Une jaquette absente : l'app la dessine.
+        games.push(titles::Game { id: "steam-103".into(), source: Steam, name: "Quinconce".into(), image: None, played: None });
+        Library { games, pictures_dir: pictures.display().to_string(), ..Default::default() }
+    }
+
+    pub fn open_title(id: &str) -> Result<Opened> {
+        #[cfg(target_os = "macos")]
+        if let Some(agent) = super::mac::agent() {
+            return super::mac::open_title(&agent, id);
+        }
+        #[cfg(target_os = "linux")]
+        if crate::linux::is_station() {
+            return crate::linux_apps::open_title(id);
+        }
+        tracing::info!("(simulé) un titre s'ouvre");
+        let _ = id;
+        Ok(Opened { asked: Asked::Launcher, dir: None, launcher: Some("Steam".into()) })
+    }
+
+    pub fn agent_title(_id: &str) -> Result<Opened> {
+        bail!("réservé à Windows")
     }
 
     pub fn launch(launch: &Launch) -> Result<Value> {
@@ -1363,7 +1973,7 @@ mod platform {
     }
 
     pub fn enumerate(_icons: &Path) -> Result<AgentCatalogue> {
-        read_catalogue()
+        bail!("réservé à Windows")
     }
 
     pub fn agent_launch(_kind: LaunchKind, _target: &str, _exe: Option<&str>) -> Result<Value> {
@@ -1447,5 +2057,205 @@ mod tests {
         // Fin sans suite : fermée.
         l.session_ended("mac");
         assert!(l.state.lock().unwrap().running.is_none());
+    }
+
+    // --- Titres -------------------------------------------------------------------
+
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// Un ordinateur simulé, que l'essai change en cours de route.
+    #[derive(Default)]
+    struct Fake {
+        locked: AtomicBool,
+        runs: AtomicBool,
+        gone: AtomicBool,
+        refuses: AtomicBool,
+        updating: AtomicBool,
+        done: Mutex<Vec<String>>,
+    }
+
+    struct FakeComputer(Arc<Fake>);
+
+    impl Computer for FakeComputer {
+        fn read(&self, _: &Path) -> Result<AgentCatalogue> {
+            self.0.done.lock().unwrap().push("lecture".into());
+            Ok(AgentCatalogue { library: Library { signature: titles::signature(&[]), ..Default::default() }, ..Default::default() })
+        }
+        fn locked(&self) -> bool {
+            self.0.locked.load(Ordering::SeqCst)
+        }
+        fn launch(&self, launch: &Launch) -> Result<Value> {
+            self.0.done.lock().unwrap().push(format!("app {}", launch.target));
+            Ok(json!({ "front": false, "pid": null }))
+        }
+        fn close(&self, launch: &Launch, _: Option<u32>) -> Result<Value> {
+            self.0.done.lock().unwrap().push(format!("ferme {}", launch.target));
+            Ok(json!({}))
+        }
+        fn open_title(&self, id: &str) -> Result<Opened> {
+            if self.0.refuses.load(Ordering::SeqCst) {
+                bail!("refusé");
+            }
+            self.0.done.lock().unwrap().push(format!("jeu {id}"));
+            let asked = match () {
+                _ if self.0.gone.load(Ordering::SeqCst) => Asked::Gone,
+                _ if self.0.runs.load(Ordering::SeqCst) => Asked::Front,
+                _ if self.0.updating.load(Ordering::SeqCst) => Asked::Updating,
+                _ => Asked::Launcher,
+            };
+            Ok(Opened { asked, dir: Some("/jeux/x".into()), launcher: Some("Steam".into()) })
+        }
+        fn runs_in(&self, _: &Path) -> bool {
+            self.0.runs.load(Ordering::SeqCst)
+        }
+    }
+
+    const FAST: Pace = Pace {
+        unlock: Duration::from_millis(400),
+        look: Duration::from_millis(10),
+        seen_within: Duration::from_millis(150),
+        give_up: Duration::from_secs(5),
+        still: Duration::from_millis(20),
+    };
+
+    fn fake() -> (Arc<Launcher>, Arc<Fake>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("kn-launch-{}", rand::random::<u64>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = Arc::new(Fake::default());
+        (Launcher::on(&dir, Box::new(FakeComputer(f.clone())), FAST), f, dir)
+    }
+
+    fn game(id: &str) -> Wanted {
+        let title = titles::Title { id: id.into(), name: "Valrouge".into(), kind: titles::Kind::Game, source: titles::Source::Steam, image: None, minor: false, played: None, launch: None };
+        Wanted::new(title, None, "mac".into())
+    }
+
+    fn state(l: &Launcher) -> String {
+        l.title_for("mac").map(|t| t["state"].as_str().unwrap().to_string()).unwrap_or_default()
+    }
+
+    fn until(what: &str, ok: impl Fn() -> bool) {
+        let at = Instant::now();
+        while !ok() {
+            assert!(at.elapsed() < Duration::from_secs(5), "jamais : {what}");
+            std::thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    fn start(l: &Arc<Launcher>, w: Wanted) {
+        assert_eq!(l.title_started("mac".into(), "Mac".into(), w)["state"], "starting");
+    }
+
+    #[test]
+    fn un_jeu_du_lanceur_ferme_jusqu_a_sa_fin() {
+        let (l, f, dir) = fake();
+        start(&l, game("steam-101"));
+        until("lanceur", || state(&l) == "launcher");
+        f.runs.store(true, Ordering::SeqCst);
+        until("ouvert", || state(&l) == "open");
+        std::thread::sleep(Duration::from_millis(1100));
+        f.runs.store(false, Ordering::SeqCst);
+        let seconds = || {
+            let v: Value = serde_json::from_slice(&std::fs::read(dir.join("titles.json")).unwrap_or_default()).unwrap_or_default();
+            v["plays"]["steam-101"][0]["seconds"].as_u64()
+        };
+        until("durée", || seconds().is_some());
+        assert_eq!(seconds(), Some(1));
+        // Rien n'est fermé à la fin de la session.
+        l.session_ended("mac");
+        assert_eq!((state(&l).as_str(), f.done.lock().unwrap().join(" | ").as_str()), ("", "jeu steam-101"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn verrouille_puis_ouvert_ou_abandonne() {
+        let (l, f, _) = fake();
+        f.locked.store(true, Ordering::SeqCst);
+        start(&l, game("steam-101"));
+        until("verrouillé", || state(&l) == "locked");
+        f.locked.store(false, Ordering::SeqCst);
+        until("lanceur", || state(&l) == "launcher");
+        // Toujours verrouillé : on renonce, sans rien lancer.
+        f.locked.store(true, Ordering::SeqCst);
+        start(&l, game("steam-102"));
+        until("trop tard", || state(&l) == "late");
+        // Session finie pendant l'attente : rien ne s'ouvre au déverrouillage.
+        start(&l, game("steam-103"));
+        until("verrouillé", || state(&l) == "locked");
+        l.session_ended("mac");
+        f.locked.store(false, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(f.done.lock().unwrap().join(" | "), "jeu steam-101");
+    }
+
+    #[test]
+    fn dire_ce_qui_ne_va_pas() {
+        let (l, f, _) = fake();
+        start(&l, game("steam-101"));
+        until("pas vu", || state(&l) == "silent");
+        // Il finit par s'ouvrir : on le dit aussi.
+        f.runs.store(true, Ordering::SeqCst);
+        until("ouvert", || state(&l) == "open");
+        start(&l, game("steam-101"));
+        until("devant", || state(&l) == "front");
+        f.runs.store(false, Ordering::SeqCst);
+        f.updating.store(true, Ordering::SeqCst);
+        start(&l, game("steam-101"));
+        until("mise à jour", || state(&l) == "updating");
+        std::thread::sleep(FAST.seen_within * 2);
+        assert_eq!(state(&l), "updating", "une mise à jour peut durer");
+        f.refuses.store(true, Ordering::SeqCst);
+        start(&l, game("steam-101"));
+        until("refusé", || state(&l) == "failed");
+        f.refuses.store(false, Ordering::SeqCst);
+        f.gone.store(true, Ordering::SeqCst);
+        start(&l, game("steam-101"));
+        until("parti", || state(&l) == "gone");
+        assert!(l.stale.load(Ordering::SeqCst), "la liste sera relue");
+    }
+
+    #[test]
+    fn une_app_choisie_a_l_accueil() {
+        let (l, f, _) = fake();
+        let notes = Launch { kind: LaunchKind::App, target: "notes".into(), name: "Bloc-notes".into(), icon: None, exe: Some("notes".into()), close: None, close_at_end: false, skip_desktop: false };
+        let title = titles::Title { id: "app-0123456789abcdef".into(), name: "Bloc-notes".into(), kind: titles::Kind::App, source: titles::Source::App, image: None, minor: false, played: None, launch: Some(notes.clone()) };
+        start(&l, Wanted::new(title.clone(), None, "mac".into()));
+        until("ouvert", || state(&l) == "open");
+        l.session_ended("mac");
+        // La même que l'app du début, qui se ferme à la fin : elle se ferme.
+        start(&l, Wanted::new(title, Some(&Launch { close_at_end: true, ..notes }), "mac".into()));
+        until("ouvert", || state(&l) == "open");
+        l.session_ended("mac");
+        assert_eq!(f.done.lock().unwrap().join(" | "), "app notes | app notes | ferme notes");
+    }
+
+    /// Un jeu installé fait relire ; jamais pendant une session.
+    #[tokio::test]
+    async fn la_liste_est_relue_quand_il_le_faut() {
+        let (l, f, dir) = fake();
+        let reads = || f.done.lock().unwrap().len();
+        l.look(true);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(reads(), 0);
+        l.look(false);
+        for _ in 0..100 {
+            if l.titles().is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!((reads(), l.titles()), (1, Some(vec![])));
+        // Rien n'a changé, ou trop tôt : rien n'est relu.
+        *l.looked.lock().unwrap() = (None, None);
+        l.look(false);
+        l.look(false);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(reads(), 1);
+        *l.looked.lock().unwrap() = (None, None);
+        l.stale.store(true, Ordering::SeqCst);
+        l.look(false);
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        assert_eq!(reads(), 2);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

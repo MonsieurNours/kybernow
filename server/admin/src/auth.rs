@@ -399,6 +399,9 @@ fn is_public(path: &str) -> bool {
         // Les consoles du réseau : le compte de l'appareil (`consoles`, docs/playstation.md).
         || matches!(path, "/api/consoles" | "/api/consoles/beat")
         || path.starts_with("/api/computer/")
+        // Les titres de l'accueil : le compte de l'appareil (`titles::api`, docs/titres.md).
+        || path == "/api/titles"
+        || path.strip_prefix("/api/titles/image/").is_some_and(|n| !n.is_empty() && !n.contains('/'))
         || is_lend_public(path)
         || is_pair_request(path)
 }
@@ -409,7 +412,7 @@ fn is_public(path: &str) -> bool {
 fn is_lend_public(path: &str) -> bool {
     matches!(
         path,
-        "/api/lend" | "/api/lend/status" | "/api/lend/borrow" | "/api/lend/wait" | "/api/lend/beat" | "/api/lend/leave" | "/api/lend/code" | "/api/lend/take-back"
+        "/api/lend" | "/api/lend/status" | "/api/lend/borrow" | "/api/lend/wait" | "/api/lend/beat" | "/api/lend/leave" | "/api/lend/code" | "/api/lend/take-back" | "/api/lend/titles"
     ) || path.strip_prefix("/api/lend/requests/").is_some_and(|id| !id.is_empty() && !id.contains('/'))
 }
 
@@ -440,10 +443,10 @@ mod tests {
         for path in ["/api/share", "/api/share/join", "/api/share/beat", "/api/share/leave", "/api/share/open", "/api/share/guest/abc", "/api/local/displays", "/api/local/share/open", "/api/consoles", "/api/consoles/beat"] {
             assert!(is_public(path), "{path}");
         }
-        for path in ["/api/lend/borrow", "/api/lend", "/api/lend/requests/ab12", "/api/lend/take-back"] {
+        for path in ["/api/titles", "/api/titles/image/x", "/api/lend/titles", "/api/lend/borrow", "/api/lend", "/api/lend/requests/ab12", "/api/lend/take-back"] {
             assert!(is_public(path), "{path}");
         }
-        for path in ["/api/status", "/api/consoles/autre", "/api/shares", "/api/sharex/join", "/api/devices", "/api/events", "/api/lend/settings", "/api/lend/history", "/api/lend/friends", "/api/lend/friends/x/invite", "/api/lend/requests/a/b"] {
+        for path in ["/api/titlesx", "/api/titles/x", "/api/titles/image/", "/api/titles/image/a/b", "/api/status", "/api/consoles/autre", "/api/shares", "/api/sharex/join", "/api/devices", "/api/events", "/api/lend/settings", "/api/lend/history", "/api/lend/friends", "/api/lend/friends/x/invite", "/api/lend/requests/a/b"] {
             assert!(!is_public(path), "{path}");
         }
     }

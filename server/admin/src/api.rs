@@ -20,7 +20,7 @@ use crate::display::{HdrSetting, HdrWish, Mode, Origin, PolicyChoice, Screen, Tr
 use crate::access::PendingAccess;
 use crate::activity::{self, DeviceInfo, ModeInfo};
 use crate::i18n::{self, Msg};
-use crate::launch::Launch;
+use crate::launch::{Launch, TitleState, Wanted};
 use crate::pairing::{self, RequestError};
 use crate::rights::{self, PairedFrom, Role};
 use kybernow_tunnel::access::{Right, Use};
@@ -192,6 +192,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/share/watch", post(share_api::watch))
         .route("/api/share/watch/display", post(share_api::watch_display))
         // Prêt de l'ordinateur (docs/pret.md) : l'ami, l'hôte, les réglages.
+        .route("/api/titles", get(crate::titles::api::titles))
+        .route("/api/titles/image/{name}", get(crate::titles::api::image))
+        .route("/api/share/titles", post(crate::titles::api::guest))
+        .route("/api/lend/titles", post(lend_api::titles))
         .route("/api/lend/status", post(lend_api::status))
         .route("/api/lend/borrow", post(lend_api::borrow))
         .route("/api/lend/wait", post(lend_api::wait))
@@ -1051,6 +1055,13 @@ struct PrepareBody {
     /// absentes : celles par défaut.
     #[serde(default)]
     luminance: Option<ScreenLuminance>,
+    /// Titre choisi à l'accueil (docs/titres.md) : son identifiant, au début
+    /// d'une session seulement. Il s'ouvre à la place de l'app du début.
+    #[serde(default)]
+    title: Option<String>,
+    /// Reprise d'une session commencée par un titre : rien ne s'ouvre.
+    #[serde(default)]
+    title_opened: bool,
 }
 
 /// Un écran de `screens` de `prepare`, avec son HDR et ses valeurs.
@@ -1152,6 +1163,9 @@ async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<
         "pyrowave": pyrowave,
         // L'encodeur se laisse essayer (`/api/stream/encoder`, docs/profil-auto.md).
         "encoder_check": crate::encoder::available(&s.kyber_dir),
+        // Jeux et apps à l'accueil (docs/titres.md) : `null` pour qui n'en voit
+        // pas, absent d'une Station d'avant. La liste : `/api/titles`.
+        "titles": crate::titles::api::info(&s, &headers, via.as_ref().map(|v| &v.0)),
     })))
 }
 
@@ -1648,10 +1662,16 @@ async fn stream_prepare(
     // et attend qu'il ait rendu la main avant de préparer l'écran du nouveau.
     // L'app ouverte au début de ses sessions (réglée dans Admin), s'il en a une.
     let launch = s.activity.launch_of(&device_id).or_else(|| s.activity.launch_of(claimed.as_deref()?)).map(|(l, _)| l);
+    // Un titre choisi à l'accueil passe avant elle.
+    let title = body.title.as_deref().filter(|_| !body.title_opened).map(|id| {
+        crate::titles::api::wanted(&s, &headers, relay_session.as_ref().map(|r| &r.0), id).map(|(title, who)| Wanted::new(title, launch.as_ref(), who))
+    });
+    let launch = if title.is_some() || body.title_opened { None } else { launch };
     if let activity::Claim::Waiting { previous } = s.activity.claim(&device_id, &user, &device_name) {
         tracing::info!("{device_name} prend la main : on attend que {previous} se déconnecte");
         // Si l'arrivant veut la même app que le partant, elle reste ouverte.
-        s.launcher.expect_takeover(&device_name, launch.as_ref());
+        let next = title.as_ref().and_then(|t| t.as_ref().ok()).map(|w| &w.launch).or(launch.as_ref());
+        s.launcher.expect_takeover(&device_name, next);
         let deadline = tokio::time::Instant::now() + TAKEOVER_WAIT;
         loop {
             match s.activity.live_device_id() {
@@ -1695,14 +1715,13 @@ async fn stream_prepare(
             _ => vec![false],
         };
         s.activity.begin(body.device.clone(), &user, Some(mode_info), body.profile.clone());
-        if let Some(l) = launch {
-            s.launcher.session_started(device_id, device_name, l, body.profile.clone());
-        }
+        let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
         relay_ready(&s);
         let mut answer = json!({
             "virtual_display": false, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
             "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
             "launch": launch_name,
+            "title": title,
             "hdr": hdr,
         });
         account_kyber_token(&s, &headers, &user, &mut answer);
@@ -1768,14 +1787,14 @@ async fn stream_prepare(
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend
     // le déverrouillage de Windows s'il le faut).
-    if let Some(l) = launch {
-        s.launcher.session_started(device_id, device_name, l, body.profile.clone());
-    }
+    let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
     relay_ready(&s);
     let mut answer = json!({
         "virtual_display": true, "applied": applied, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
         "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
         "launch": launch_name,
+        // Où en est le titre choisi ; la suite vient avec le signe de vie.
+        "title": title,
         // HDR obtenu pour chaque écran, dans l'ordre de `screens`.
         "hdr": hdr,
     });
@@ -1784,6 +1803,21 @@ async fn stream_prepare(
     }
     account_kyber_token(&s, &headers, &user, &mut answer);
     Ok(Json(answer))
+}
+
+/// Au début d'une session : le titre choisi à l'accueil, sinon l'app de
+/// l'appareil. Rend `title` de la réponse.
+fn start(s: &AppState, device_id: String, device_name: String, title: Option<Result<Wanted, ()>>, launch: Option<Launch>, profile: Option<String>) -> Value {
+    match (title, launch) {
+        (Some(Ok(wanted)), _) => s.launcher.title_started(device_id, device_name, wanted),
+        // Caché, refusé ou inconnu : la même réponse ; la session s'ouvre.
+        (Some(Err(())), _) => json!({ "id": null, "state": TitleState::Unknown, "launcher": null }),
+        (None, Some(l)) => {
+            s.launcher.session_started(device_id, device_name, l, profile);
+            Value::Null
+        }
+        (None, None) => Value::Null,
+    }
 }
 
 /// Un compte KyberNow n'a pas de compte dans la configuration de Kyber : la
@@ -1899,6 +1933,10 @@ async fn stream_heartbeat(
     // dire, ou pour un appareil qui ne fait pas l'hôte du prêt.
     if let Some(lend) = lend_api::for_host(&s).filter(|_| rights::caller(&s, &headers).is_ok_and(|c| c.may.lend)) {
         answer["lend"] = lend;
+    }
+    // Le titre choisi à l'accueil : ce qu'il devient, absent sans titre.
+    if let Some(title) = device.and_then(|d| s.launcher.title_for(d)) {
+        answer["title"] = title;
     }
     // L'enregistrement (docs/enregistrement.md) : toujours là, pour le bouton.
     answer["recording"] = crate::recording::for_session(&s);

@@ -90,7 +90,7 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 
 | Route | Quoi |
 |---|---|
-| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `awake`, `startup`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
+| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `awake`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb` ; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | « Essayer 15 s », au mode par défaut ; `409 session` si quelqu'un s'en sert |
 | `POST /api/computer/screen/restore` | « Rallumer mes écrans » ; `409 session`, sauf `{"force": true}` |
@@ -99,6 +99,9 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 | `PUT /api/computer/startup` | `{"with_computer": bool}` : « Démarrer la Station avec l'ordinateur », le vrai réglage du système (celui de l'icône et de l'installateur) ; `null` dans `GET /api/computer` s'il ne se lit pas. Couper demande `"confirm": true`, sinon `409 confirm` : une fois éteint puis rallumé, l'ordinateur ne sera plus joignable à distance |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalogue : `suggestions` et `apps` (`kind`, `target`, `name`, `icon`), sans chemin d'exécutable |
 | `GET /api/computer/apps/icon/{name}` | icône (PNG) |
+| `GET /api/computer/titles` | jeux et apps à l'accueil ([titres.md](titres.md)) : `show`, `guests`, et tous les titres, `shown` et `favourite` pour chacun |
+| `PUT /api/computer/titles` | `show` (« Montrer les titres sur l'accueil »), `guests` (`none`, `favourites`, `home`) |
+| `PUT /api/computer/titles/{id}` | `{"favourite", "shown"}` ; `404 unknown_title` |
 | `GET /api/computer/apps/devices` | l'app au début de la session de chaque appareil ; `id` propre à cette liste |
 | `PUT /api/computer/apps/devices/{id}` | `{"launch": {"kind", "target", "close_at_end", "skip_desktop"}}` ou `{"launch": null}` ; du catalogue seulement (`400 unknown_app`) |
 | `GET`, `PUT`, `DELETE /api/computer/share` | `enabled` (« Autoriser le partage »), `guests_speak` (partage en cours) ; le partage ; l'arrêter |
@@ -138,7 +141,7 @@ Le fil d'Admin dit qui a changé quoi (« Réglage changé depuis {appareil} : �
 
 ### Pas encore là
 
-Dans [REGLAGES.md](refonte-0.90/REGLAGES.md) mais sans réglage dans Admin aujourd'hui : réveil par un autre ordinateur, titres de l'accueil. Leur lot ajoute le réglage, sa route ici et sa ligne dans `routes.rs`.
+Dans [REGLAGES.md](refonte-0.90/REGLAGES.md) mais sans réglage dans Admin aujourd'hui : réveil par un autre ordinateur. Son lot ajoute le réglage, sa route ici et sa ligne dans `routes.rs`.
 
 ### Dans Admin seulement
 
