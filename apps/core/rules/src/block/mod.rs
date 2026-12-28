@@ -452,11 +452,17 @@ impl Block {
 
     /// L'ordinateur est en ligne, ou éteint.
     pub fn set_alive(&mut self, on: bool) {
-        let to = if on { 1.0 } else { 0.0 };
+        self.set_life(if on { 1.0 } else { 0.0 }, BLOCK_WAKE);
+    }
+
+    /// À demi éteint, pour les pages d'attente et d'échec : de 0, éteint, à 1,
+    /// en ligne, en `ms` et par la courbe de [`Block::set_alive`].
+    pub fn set_life(&mut self, life: f64, ms: f64) {
+        let to = life.clamp(0.0, 1.0);
         if !self.drawn {
             self.alive.set(to);
         } else if self.alive.to != to {
-            self.alive.go(to, if self.calm() { 0.0 } else { BLOCK_WAKE }, CURVE_OUT);
+            self.alive.go(to, if self.calm() { 0.0 } else { ms }, CURVE_OUT);
         }
     }
 

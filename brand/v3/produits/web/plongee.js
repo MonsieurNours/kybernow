@@ -99,7 +99,9 @@ export class Block {
   // Au repos
   setPlace(p) { for (const k of ["x", "y", "side"]) this.v[k].set(p[k]); }
   moveTo(p, ms) { for (const k of ["x", "y", "side"]) this.v[k].go(p[k], this.#calm ? 0 : ms, OUT); }
-  setAlive(on) { const a = this.v.alive, to = on ? 1 : 0; if (!this.drawn) a.set(to); else if (a.to !== to) a.go(to, this.#calm ? 0 : V.block.wake, OUT); }
+  setAlive(on) { this.setLife(on ? 1 : 0, V.block.wake); }
+  /** À demi éteint (pages d'attente et d'échec) : de 0, éteint, à 1, en ligne, en `ms`, par la courbe de setAlive. */
+  setLife(life, ms) { const a = this.v.alive, to = clamp(life, 0, 1); if (!this.drawn) a.set(to); else if (a.to !== to) a.go(to, this.#calm ? 0 : ms, OUT); }
   setPart(part, ms) { this.v.part.go(clamp(part, 0, 1), this.#calm ? 0 : ms, OUT); }
   /** Le pointeur sur la surface, ou null s'il en est sorti. Jamais au toucher. */
   pointer(x, y) {

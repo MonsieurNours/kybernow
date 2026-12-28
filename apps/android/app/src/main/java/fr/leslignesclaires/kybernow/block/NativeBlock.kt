@@ -55,6 +55,7 @@ internal object NativeBlock {
     external fun stage(h: Long, x: Double, y: Double, width: Double, height: Double)
     external fun place(h: Long, x: Double, y: Double, side: Double, ms: Double)
     external fun alive(h: Long, on: Boolean)
+    external fun life(h: Long, life: Double, ms: Double)
     external fun part(h: Long, part: Double, ms: Double)
 
     /** Faux, pour les deux : rien ne change, inutile de redessiner. */

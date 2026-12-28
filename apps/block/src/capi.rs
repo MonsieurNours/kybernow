@@ -59,6 +59,7 @@ calls! {
     kn_block_set_place(p: Place) => |b, p| b.set_place(p);
     kn_block_move_to(p: Place, ms: f64) => |b, p, ms| b.move_to(p, ms);
     kn_block_set_alive(v: bool) => |b, v| b.set_alive(v);
+    kn_block_set_life(life: f64, ms: f64) => |b, l, ms| b.set_life(l, ms);
     kn_block_set_part(part: f64, ms: f64) => |b, p, ms| b.set_part(p, ms);
     kn_block_beam(share: f64, ms: f64) => |b, s, ms| b.beam(s, ms);
     kn_block_open() => |b| b.open();

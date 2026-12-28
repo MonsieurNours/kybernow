@@ -175,6 +175,7 @@ native! {
         if ms > 0.0 { view(h).block.move_to(p, ms) } else { view(h).block.set_place(p) }
     };
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_alive(env, h: i64, on: u8) = view(h).block.set_alive(on != 0);
+    Java_fr_leslignesclaires_kybernow_block_NativeBlock_life(env, h: i64, life: f64, ms: f64) = view(h).block.set_life(life, ms);
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_part(env, h: i64, part: f64, ms: f64) = view(h).block.set_part(part, ms);
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_lean(env, h: i64, x: f64, y: f64, now: u8) -> u8 = view(h).block.lean_to(x, y, now != 0).into();
     // NaN : le pointeur est sorti.

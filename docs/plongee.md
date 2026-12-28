@@ -204,6 +204,7 @@ Direct3D n'a pas de moteur : l'accueil de Windows est une page.
 |---|---|
 | `picture` | La dernière image de l'ordinateur, ou aucune |
 | `look`, `dark`, `alive` | Forme et teinte, thème, en ligne ou éteint |
+| `life(part, ms)` | À demi éteint, pour les pages d'attente et d'échec : 0 éteint, 1 en ligne, même courbe que `alive` |
 | `stage` | **À donner avant d'ouvrir** : la zone où la session montre la vidéo, qui y tient entière. L'image finit exactement là, bandes noires comprises |
 | `beam(part, ms)` | Une étape de la connexion |
 | `open` | Entrer. Attend trait allumé s'il n'y a pas encore d'image, ni de vidéo |

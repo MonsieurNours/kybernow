@@ -25,7 +25,7 @@ test("les scénarios du cœur", () => {
     } else if (signe === "-") ({
       tick: () => { while (clock + 50 < v[0]) b.tick((clock += 50)); f = b.tick((clock = v[0])); }, jump: () => { f = b.tick((clock = v[0])); },
       picture: () => b.setPicture(taille(w)), stage: () => b.setStage({ x: v[0], y: v[1], width: v[2], height: v[3] }), surface: () => b.setSurface(...v), reduced: () => b.setReduced(true), fixed: () => b.setFixed(true),
-      dark: () => b.setDark(w[0] === "on"), look: () => b.setLook(w[0], w[1]), alive: () => b.setAlive(w[0] === "on"), part: () => b.setPart(...v), move: () => b.moveTo(place(v), v[3]), pointer: () => (w[0] === "none" ? b.pointer(null) : b.pointer(...v)),
+      dark: () => b.setDark(w[0] === "on"), look: () => b.setLook(w[0], w[1]), alive: () => b.setAlive(w[0] === "on"), life: () => b.setLife(...v), part: () => b.setPart(...v), move: () => b.moveTo(place(v), v[3]), pointer: () => (w[0] === "none" ? b.pointer(null) : b.pointer(...v)),
       beam: () => b.beam(...v), open: () => b.open(), video: () => b.videoReady(), close: () => b.close(v.length ? place(v) : undefined), startup: () => b.startup(w[0], place(v.slice(1)), place(v.slice(4))), still: () => b.setStill(w[0] === "on"), slow: () => { for (let k = 0; k < 8; k++) b.rendered(v[0]); },
     })[quoi]();
   });

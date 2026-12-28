@@ -59,6 +59,7 @@ fn play(text: &str) -> String {
             "dark" => b.set_dark(w[2] == "on"),
             "look" => b.set_look(shape(w[2]), tint(w[3])),
             "alive" => b.set_alive(w[2] == "on"),
+            "life" => b.set_life(v[2], v[3]),
             "part" => b.set_part(v[2], v[3]),
             "move" => b.move_to(at(2), v[5]),
             "pointer" => { b.pointer((w[2] != "none").then(|| (v[2], v[3]))); }

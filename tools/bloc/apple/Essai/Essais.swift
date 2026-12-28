@@ -123,6 +123,33 @@ struct EssaisView: View {
         let relues = await lit { plusieurs[0].engine?.library.textures.count ?? -1 }
         dit("textures rendues, puis relues", apres == 0 && relues == 6, "\(apres), \(relues)")
 
+        #if canImport(AppKit)
+        // Deux fenêtres, dont l'une n'obtient plus de surface, comme cachée au mauvais moment : ses trois surfaces sont
+        // confisquées, chaque demande attend une seconde. L'autre ne le sent pas.
+        blocks = []
+        let autre = CrystalBlock(place: .init(x: 200, y: 150, side: 200)), fenetre = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        fenetre.isReleasedWhenClosed = false
+        fenetre.contentView = CrystalBlockView(autre)
+        fenetre.level = .floating
+        fenetre.orderFrontRegardless()
+        autre.setPicture(Self.entree)
+        b = neuf()
+        b.setPicture(Self.entree)
+        await dort(600)
+        var instants: [Double] = []
+        b.onFrame = { _ in instants.append(CACurrentMediaTime()) }
+        let bouge = Task { @MainActor in for i in 0 ..< 400 { autre.lean(x: sin(Double(i) / 5), y: 0, now: true); try? await Task.sleep(for: .milliseconds(5)) } }
+        b.open()
+        await dort(150)
+        let prises = await Task.detached { (0 ..< 3).compactMap { _ in (autre.layer.sublayers?.first as? CAMetalLayer)?.nextDrawable() } }.value
+        _ = await attend(.inside)
+        let pire = zip(instants.dropFirst(), instants).map { ($0 - $1) * 1000 }.max() ?? 999
+        dit("une fenêtre cachée ne retient pas les autres blocs", pire < 60 && !prises.isEmpty, String(format: "%d images, écart au plus %.0f ms, %d surfaces prises", instants.count, pire, prises.count))
+        bouge.cancel()
+        fenetre.close()
+        b.onFrame = nil
+        #endif
+
         // 10. Mouvement réduit, au retour d'une session.
         blocks = []
         b = neuf()

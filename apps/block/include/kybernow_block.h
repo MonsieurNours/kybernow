@@ -47,6 +47,8 @@ void kn_block_set_picture(KnBlock *b, double width, double height);
 void kn_block_set_place(KnBlock *b, KnBlockPlace place);
 void kn_block_move_to(KnBlock *b, KnBlockPlace place, double ms);
 void kn_block_set_alive(KnBlock *b, bool on);
+/* À demi éteint : de 0, éteint, à 1, en ligne. */
+void kn_block_set_life(KnBlock *b, double life, double ms);
 void kn_block_set_part(KnBlock *b, double part, double ms);
 /* Faux, pour les trois : rien ne change, inutile de redessiner. */
 bool kn_block_pointer(KnBlock *b, double x, double y);

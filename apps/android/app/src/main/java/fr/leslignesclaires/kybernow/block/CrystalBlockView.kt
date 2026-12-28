@@ -116,6 +116,8 @@ class CrystalBlockView(
     }
     fun setPlace(p: BlockPlace, ms: Double = 0.0) = change { where = p; NativeBlock.place(h, p.x, p.y, p.side, ms) }
     fun setAlive(on: Boolean) = change { NativeBlock.alive(h, on) }
+    /** À demi éteint, pour les pages d'attente et d'échec : de 0, éteint, à 1, en ligne ; même courbe que [setAlive]. */
+    fun setLife(life: Double, ms: Double = 700.0) = change { NativeBlock.life(h, life, ms) }
     fun setPart(part: Double, ms: Double = 420.0) = change { NativeBlock.part(h, part, ms) }
 
     /** Penche le bloc : télécommande, doigt qui glisse ([now]). 1 vaut neuf degrés. */
@@ -408,13 +410,18 @@ private class Egl(private val display: EGLDisplay, private val config: EGLConfig
 
         fun current() = surface != EGL14.EGL_NO_SURFACE && EGL14.eglMakeCurrent(display, surface, surface, context)
 
+        // L'envoi n'attend jamais : celui d'une vue cachée retiendrait le fil, et les autres blocs avec. Choreographer donne la cadence.
+        private fun unbound() { EGL14.eglSwapInterval(display, 0) }
+
+        init { if (current()) unbound() }
+
         fun resize(w: Int, h: Int) {
             if (size == w to h) return
             size = w to h
             texture.setDefaultBufferSize(w, h)
             destroy()
             surface = make()
-            current()
+            if (current()) unbound()
         }
 
         /** Faux : le contexte est perdu. */

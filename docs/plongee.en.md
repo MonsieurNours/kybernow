@@ -204,6 +204,7 @@ Direct3D has no engine: the Windows home screen is a page.
 |---|---|
 | `picture` | The computer's last picture, or none |
 | `look`, `dark`, `alive` | Shape and tint, theme, online or off |
+| `life(share, ms)` | Half off, for waiting and failure pages: 0 off, 1 online, same curve as `alive` |
 | `stage` | **To give before opening**: the area where the session shows the video, which fits entirely inside it. The picture ends exactly there, black bars included |
 | `beam(share, ms)` | One step of the connection |
 | `open` | Go in. Waits with the beam lit if there is no picture yet, and no video |

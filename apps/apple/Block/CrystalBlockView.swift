@@ -46,6 +46,7 @@ final class CrystalBlockView: CrystalBlockPlatformView {
         accessibilityElementsHidden = true
         block.setReduced(UIAccessibility.isReduceMotionEnabled)
         NotificationCenter.default.addObserver(self, selector: #selector(calm), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(shown), name: UIApplication.didBecomeActiveNotification, object: nil)
         #endif
     }
 
@@ -78,7 +79,12 @@ final class CrystalBlockView: CrystalBlockPlatformView {
     /// L'horloge de la vue suit son écran, et s'arrête quand la fenêtre est cachée.
     private func clock() {
         block.attach(window == nil ? nil : { self.displayLink(target: $0, selector: $1) })
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        if let window { NotificationCenter.default.addObserver(self, selector: #selector(shown), name: NSWindow.didChangeOcclusionStateNotification, object: window) }
     }
+
+    /// Une image demandée pendant que la fenêtre était cachée n'est jamais arrivée : on la redemande.
+    @objc private func shown() { if window?.occlusionState.contains(.visible) == true { block.refresh() } }
 
     /// Le bloc suit le pointeur sur cette vue.
     var followsPointer = false { didSet { updateTrackingAreas() } }
@@ -98,6 +104,8 @@ final class CrystalBlockView: CrystalBlockPlatformView {
     override func mouseExited(with event: NSEvent) { block.pointer(nil) }
     #else
     @objc private func calm() { block.setReduced(UIAccessibility.isReduceMotionEnabled) }
+    /// L'app revient au premier plan : ce qui n'a pu être dessiné l'est.
+    @objc private func shown() { block.refresh() }
 
     private var density: CGFloat { traitCollection.displayScale }
 

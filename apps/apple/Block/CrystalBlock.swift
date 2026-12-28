@@ -57,6 +57,10 @@ final class CrystalBlock: @unchecked Sendable {
     /// Une seconde horloge, lente : quand celle de l'écran s'arrête (fenêtre cachée, vue pas encore posée), l'état avance quand même.
     private var spare: CFRunLoopTimer?
     private var beat = 0.0
+    /// Demander une surface peut retenir une seconde quand la fenêtre est cachée : sur une file à ce bloc, jamais sur le fil partagé.
+    private let surfaces = DispatchQueue(label: "KyberNow bloc, surface", qos: .userInteractive)
+    private var asking = false
+    private var latest: KnBlockFrame?
     private var dirty = false
 
     /// `assets` : où lire les images des produits. D'office, celles de l'app, à plat dans ses ressources.
@@ -140,6 +144,8 @@ final class CrystalBlock: @unchecked Sendable {
         change { kn_block_set_stage($0.state, a); $0.still?.stage = r }
     }
     func setAlive(_ on: Bool) { change { kn_block_set_alive($0.state, on) } }
+    /// À demi éteint, pour les pages d'attente et d'échec : de 0, éteint, à 1, en ligne ; même courbe que `setAlive`.
+    func setLife(_ life: Double, ms: Double = 700) { change { kn_block_set_life($0.state, life, ms) } }
     func setPart(_ part: Double, ms: Double = 420) { change { kn_block_set_part($0.state, part, ms) } }
     func setPlace(_ p: Place) { change { kn_block_set_place($0.state, p) } }
     func move(to p: Place, ms: Double) { change { kn_block_move_to($0.state, p, ms) } }
@@ -238,25 +244,24 @@ final class CrystalBlock: @unchecked Sendable {
         kn_block_tick(state, time * 1000, &f)
         dirty = false
         let now = Phase(rawValue: f.phase) ?? .rest
-        var missed = false
         if let still {
             still.show(f, look, kn_block_place(state), size, veil: 0.3, gone: now == .gone)
         } else if now == .gone {
             leave()
         } else if draws, size.width > 0 {
-            do { missed = try !paint(f, now) } catch { NSLog("bloc : %@", String(describing: error)); fall(); missed = true }
+            do { try paint(f, now) } catch { NSLog("bloc : %@", String(describing: error)); fall(); dirty = true }
         }
         onFrame?(f)
         if now != phase {
             phase = now
             DispatchQueue.main.async { [weak self] in self?.onPhase?(now) }
         }
-        if !f.moving, !missed, !dirty { sleep() }
+        if !f.moving, !dirty { sleep() }
     }
 
-    /// Vrai : l'image est partie à l'écran.
-    private func paint(_ f: KnBlockFrame, _ now: Phase) throws -> Bool {
-        guard let engine else { return true }
+    /// Prépare l'image et demande une surface ; `got` l'y dessine.
+    private func paint(_ f: KnBlockFrame, _ now: Phase) throws {
+        guard let engine else { return }
         let surface = metal ?? enter(engine.library.device)
         if f.capture { try engine.capture() }
         if !laid { engine.setPicture(picture); laid = true }
@@ -270,15 +275,41 @@ final class CrystalBlock: @unchecked Sendable {
                 surface.frame = CGRect(origin: .zero, size: size)
             }
         }
+        latest = f
+        guard !asking else { return }
         if surface.drawableSize != s { surface.drawableSize = s }
-        guard let d = surface.nextDrawable() else { return false }
-        try engine.draw(f, look, to: d.texture, present: d) { [weak self] ms in
-            self?.onRender?(ms)
-            guard f.moving else { return }
-            CrystalBlockClock.shared.perform { if let self { _ = kn_block_rendered(self.state, ms) } }
+        asking = true
+        surfaces.async { [weak self] in
+            let d = surface.nextDrawable()
+            CrystalBlockClock.shared.perform { self?.got(d, surface) }
         }
-        return true
     }
+
+    /// La surface demandée est là : elle reçoit l'image la plus récente. Rien : la fenêtre est cachée, `refresh` y reviendra.
+    private func got(_ d: CAMetalDrawable?, _ surface: CAMetalLayer) {
+        asking = false
+        guard surface === metal, let engine, let f = latest else { return }
+        guard let d, d.texture.width == Int(f.width), d.texture.height == Int(f.height) else {
+            if d != nil { dirty = true; wake() }
+            return
+        }
+        latest = nil
+        do {
+            try engine.draw(f, look, to: d.texture, present: d) { [weak self] ms in
+                self?.onRender?(ms)
+                guard f.moving else { return }
+                CrystalBlockClock.shared.perform { if let self { _ = kn_block_rendered(self.state, ms) } }
+            }
+        } catch {
+            NSLog("bloc : %@", String(describing: error))
+            fall()
+            dirty = true
+            wake()
+        }
+    }
+
+    /// La fenêtre se voit de nouveau.
+    func refresh() { change { _ in } }
 
     /// Une surface neuve : au premier dessin, et au retour d'une session.
     private func enter(_ device: MTLDevice) -> CAMetalLayer {
@@ -307,6 +338,7 @@ final class CrystalBlock: @unchecked Sendable {
             m.removeFromSuperlayer()
         }
         metal = nil
+        latest = nil
         engine?.rest()
         laid = false
         covered = true
