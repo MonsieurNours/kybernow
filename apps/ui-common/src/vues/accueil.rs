@@ -128,6 +128,8 @@ pub struct Home {
     pub legend: String,
     /// Télé : la rangée des autres ordinateurs est remontée.
     pub low: bool,
+    /// L'accueil vient d'arriver : l'ordinateur entre ligne après ligne.
+    pub fresh: bool,
     /// Sous l'en-tête (mises à jour, compte).
     pub banner: Option<Html>,
 }
@@ -287,9 +289,10 @@ pub fn desk(h: &Home) -> Html {
     }).collect::<Vec<_>>();
     let lists: Vec<&str> = h.lists.iter().map(String::as_str).collect();
     html!(
-        "<div class=\"l-ui {}\" data-mode=\"accueil\">{}<div class=\"l-col\"><p class=\"l-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"l-act\">{}{}</div>{}{}</div>{}<div class=\"l-bas\">{}<div class=\"l-autres\">{}</div>{}</div><div class=\"l-haut\"><button class=\"bt nu l-rech\" data-a=\"palette\">{}<span>{}</span><kbd>{}</kbd></button>{}<button class=\"bt nu\" data-a=\"menu\" aria-expanded=\"{}\">{}<span>{}</span></button></div></div>",
+        "<div class=\"l-ui {}\" data-mode=\"accueil\">{}<div class=\"l-col {}\"><p class=\"l-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"l-act\">{}{}</div>{}{}</div>{}<div class=\"l-bas\">{}<div class=\"l-autres\">{}</div>{}</div><div class=\"l-haut\"><button class=\"bt nu l-rech\" data-a=\"palette\">{}<span>{}</span><kbd>{}</kbd></button>{}<button class=\"bt nu\" data-a=\"menu\" aria-expanded=\"{}\">{}<span>{}</span></button></div></div>",
         if matches!(h.shelf, Shelf::Hidden) { "sans-ti" } else { "" },
         window_bar(),
+        if h.fresh { "neuf" } else { "" },
         voyant(c.state.dot()),
         if h.role == Role::Host { c.state.text() } else { c.display.clone() },
         c.os,
@@ -764,5 +767,5 @@ pub fn connecting(name: &str, title: Option<&str>, s: &Steps, names: &[(&str, &s
 
 /// La session est finie (au bureau ; la télé revient d'elle-même à l'accueil).
 pub fn ended(wide: bool) -> Html {
-    html!("<div class=\"l-ui {}\" data-mode=\"fin\">{}<div class=\"l-col fin\"><h1>{}</h1><p class=\"d2\">{}</p><div class=\"l-act\">{}{}</div></div></div>", if wide { "sans-ti" } else { "" }, window_bar(), tx("link.end.title"), tx("link.end.text"), btv(tx("link.end.again"), "connecter", "", "pr gr", ""), bt(tx("link.end.home"), "accueil", "gr", ""))
+    html!("<div class=\"l-ui {}\" data-mode=\"fin\">{}<div class=\"l-col fin neuf\"><h1>{}</h1><p class=\"d2\">{}</p><div class=\"l-act\">{}{}</div></div></div>", if wide { "sans-ti" } else { "" }, window_bar(), tx("link.end.title"), tx("link.end.text"), btv(tx("link.end.again"), "connecter", "", "pr gr", ""), bt(tx("link.end.home"), "accueil", "gr", ""))
 }

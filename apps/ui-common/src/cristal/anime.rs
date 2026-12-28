@@ -297,8 +297,37 @@ impl Anim {
                             c.clip = Some(Rc::new(Clip::Inset([r(y), r(sw - x - w), r(sh - y - h), r(x)], r(12.0))));
                             c.scale = (1.0 + 0.04 * e, 1.0 + 0.04 * e);
                             // L'opacité a son palier au milieu ; la courbe vaut pour tout le geste.
+                            c.filter = Rc::from([Filter::Blur(10.0 * e * k), Filter::Brightness(1.0 - 0.5 * e)]);
                             c.opacity = if e < 0.55 { 1.0 - 0.1 * e / 0.55 } else { 0.9 * (1.0 - e) / 0.45 };
                         });
+                    }
+                }
+                (_, "envol") => {
+                    // De la jaquette au triangle du cristal : les quatre coins glissent, celui du haut gauche rejoint la coupe.
+                    let num = |a: &str| -> Vec<f32> { d.nodes[i].attr(a).unwrap_or("").split(' ').filter_map(|v| v.parse().ok()).collect() };
+                    let Some(b) = p.tree.boxes.iter().find(|b| b.node == i) else { self.gestures.insert(keys[i], g); continue };
+                    let (l, t, s) = (b.x / k, b.y / k, b.w() / k);
+                    let dropped = num("data-fin").first().map(|v| now - *v as f64);
+                    let e = Curve { x1: 0.4, y1: 0.0, x2: 0.1, y2: 1.0 }.at((ms - dropped.unwrap_or(0.0)) / 430.0) as f32;
+                    let a = match dropped { Some(d) => 1.0 - d / 120.0, None => 1.0 - (ms - 430.0).max(0.0) / 220.0 }.clamp(0.0, 1.0) as f32;
+                    self.moving |= a > 0.0;
+                    if let [x, y, w, h] = num("data-de")[..] {
+                        let (zx, zy) = (num2(w / s, 1.0, e), num2(h / s, 1.0, e));
+                        const A: [(f32, f32); 5] = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.99), (0.99, 1.0), (0.0, 1.0)];
+                        const B: [(f32, f32); 5] = [(0.5, 0.5), (0.97, 0.04), (0.97, 0.87), (0.87, 0.97), (0.04, 0.97)];
+                        let clip = (0..5).map(|j| (Len::Pct(num2(A[j].0, B[j].0, e)), Len::Pct(num2(A[j].1, B[j].1, e)))).collect();
+                        self.put(p, i, Pseudo::None, |c| {
+                            c.opacity = a;
+                            c.origin = (Len::ZERO, Len::ZERO);
+                            c.transform = Rc::from([Transform::Move(Len::Px((x - l) * (1.0 - e) * k), Len::Px((y - t) * (1.0 - e) * k)), Transform::Scale(zx, zy)]);
+                            c.clip = Some(Rc::new(Clip::Polygon(clip)));
+                        });
+                        // L'image garde ses proportions pendant que la boîte change de forme.
+                        if let Some(im) = d.elements(i).next() {
+                            let r = d.nodes[im].attr("src").and_then(super::peint::size_of).map_or(1.0, |(w, h)| w as f32 / h.max(1) as f32);
+                            let f = zx / zy;
+                            self.put(p, im, Pseudo::None, |c| c.transform = Rc::from([Transform::Scale((r / f).max(1.0), (f / r).max(1.0))]));
+                        }
                     }
                 }
                 (_, "voile") => if ms < 180.0 { self.moving = true; self.put(p, i, Pseudo::None, |c| c.opacity *= (ms / 180.0).max(0.0) as f32) },
@@ -393,6 +422,9 @@ fn differs(a: &Computed, b: &Computed, name: &str) -> bool {
         || g("border-color") && a.border != b.border
 }
 
+fn num2(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
 fn num(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }

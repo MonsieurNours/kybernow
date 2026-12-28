@@ -102,17 +102,16 @@ pub struct Stage<'a> {
     pub place: Place,
     pub dark: bool,
     pub tint: Tint,
-    /// Le bloc est là : l'accueil se lit sur la dernière image.
-    pub block: bool,
+    /// Le bloc est là : l'accueil se lit sur la dernière image. `Some(true)` : il s'ouvre, l'interface s'efface.
+    pub block: Option<bool>,
     pub scene: &'a str,
     pub body: Html,
 }
 
 pub fn stage(s: Stage) -> Html {
     let dark = s.dark || s.place != Place::Desk;
-    let block = html!("<div class=\"bloc vif\"></div>");
     let class = match (s.place, dark) { (Place::Desk, _) => "ecran", _ => "ecran nuit" };
-    let inner = html!("<div class=\"{}\" data-teinte=\"{}\">{}{}</div>", class, s.tint.name(), when(s.block, || block), s.body);
+    let inner = html!("<div class=\"{}\" data-teinte=\"{}\">{}{}</div>", class, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
     let inner = if s.place == Place::Deck { html!("<div class=\"dk-w\" data-scene=\"tv\">{}</div>", inner) } else { inner };
     html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\">{}</section></body></html>", if dark { "sombre" } else { "" }, s.scene, inner)
 }

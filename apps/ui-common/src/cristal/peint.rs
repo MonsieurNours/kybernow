@@ -1175,6 +1175,15 @@ fn shadow(out: &mut Vec<Op>, o: &Round, s: &Shadow, t: Transform, inset: bool) {
     out.push(Op { frame, sig: sg, t, what: What::Shadow { shape: m, blur: s.blur, color: s.color, hole: (!inset).then_some(*o), inset: inset.then_some(*o) } });
 }
 
+thread_local! {
+    static QUICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Une image d'un mouvement : quelques calculs se font au pixel près. L'image d'arrivée est toujours exacte.
+pub fn set_quick(on: bool) {
+    QUICK.set(on);
+}
+
 /// Les images connues, et celles déjà mises à leur taille.
 #[derive(Default)]
 struct Pictures {
@@ -1336,6 +1345,38 @@ pub fn resize(p: &Pixmap, w: u32, h: u32) -> Option<Pixmap> {
     o
 }
 
+/// Des pixels par-dessus d'autres, à l'opacité `k` (sur 255). Écrit pour que le compilateur en traite quatre à la fois.
+fn blend_row(d: &mut [u8], s: &[u8], k: u32) {
+    if k == 0 {
+        return;
+    }
+    let part = |v: u16| (v + 128 + ((v + 128) >> 8)) >> 8;
+    let mut dc = d.chunks_exact_mut(16);
+    let mut sc = s.chunks_exact(16);
+    let four = |d: &mut [u8], s: &[u8]| {
+        let mut t = [0u8; 16];
+        t[..s.len()].copy_from_slice(s);
+        let whole = u128::from_le_bytes(t);
+        const A: u128 = 0xFF00_0000_FF00_0000_FF00_0000_FF00_0000;
+        if whole == 0 {
+            return;
+        }
+        if k == 255 && whole & A == A && s.len() == 16 {
+            d.copy_from_slice(s);
+            return;
+        }
+        let k = k as u16;
+        let mut q = [0u16; 16];
+        for i in 0..16 { q[i] = if k == 255 { t[i] as u16 } else { part(t[i] as u16 * k) } }
+        let mut inv = [0u16; 16];
+        for i in 0..16 { inv[i] = 255 - q[i | 3] }
+        for (i, d) in d.iter_mut().enumerate() { *d = (q[i] + part(*d as u16 * inv[i])).min(255) as u8 }
+    };
+    for (d, s) in (&mut dc).zip(&mut sc) { four(d, s) }
+    let (d, s) = (dc.into_remainder(), sc.remainder());
+    if !d.is_empty() { four(d, s) }
+}
+
 /// Une couleur (déjà multipliée par son opacité) par-dessus une suite de pixels. Écrit pour que le compilateur en traite
 /// seize à la fois : c'est le plus gros du travail d'un grand voile.
 fn over(d: &mut [u8], src: [u8; 4]) {
@@ -1409,6 +1450,17 @@ impl Surface {
                 }
             }
             What::Picture { name, dst, shape } => {
+                let straight = o.t.kx == 0.0 && o.t.ky == 0.0 && (o.t.tx.fract() != 0.0 || o.t.ty.fract() != 0.0);
+                if QUICK.get() && straight {
+                    // En plein mouvement, l'image déjà réduite est posée au pixel près ; à l'arrivée, elle se recalcule.
+                    let still = Transform { tx: o.t.tx.round(), ty: o.t.ty.round(), ..o.t };
+                    let b = Frame { x0: (dst[0] * still.sx).floor() as i32, y0: (dst[1] * still.sy).floor() as i32, x1: ((dst[0] + dst[2]) * still.sx).ceil() as i32, y1: ((dst[1] + dst[3]) * still.sy).ceil() as i32 };
+                    let sig = Sig::new(9).s(name).f(dst).f(&[still.sx, still.sy]).0;
+                    let Some(p) = layer(sig, b, || sample(name, dst, Transform { tx: 0.0, ty: 0.0, ..still }, b)) else { return };
+                    let at = Frame { x0: b.x0 + still.tx as i32, y0: b.y0 + still.ty as i32, x1: b.x1 + still.tx as i32, y1: b.y1 + still.ty as i32 };
+                    self.lay(&p, at, at.cut(&o.frame).cut(&self.frame()), &aire::flatten(shape, still), false);
+                    return;
+                }
                 let Some(p) = layer(o.sig, o.frame, || sample(name, dst, o.t, o.frame)) else { return };
                 let f = o.frame.cut(&self.frame());
                 self.lay(&p, o.frame, f, &aire::flatten(shape, o.t), false);
@@ -1475,26 +1527,33 @@ impl Surface {
 
     /// Pose une image, découpée par une forme.
     fn lay(&mut self, s: &Pixmap, at: Frame, clip: Frame, lines: &[[f32; 4]], even_odd: bool) {
+        self.lay_faded(s, at, clip, lines, even_odd, 255);
+    }
+
+    fn lay_faded(&mut self, s: &Pixmap, at: Frame, clip: Frame, lines: &[[f32; 4]], even_odd: bool, opacity: u32) {
         let (ox, oy, w, sw) = (self.ox, self.oy, self.pix.width() as usize, s.width() as usize);
         let (data, src) = (self.pix.data_mut(), s.data());
         aire::spans(lines, even_odd, &clip, |y, x0, x1, cov| {
             let (a, b) = ((y - oy) as usize * w, (y - at.y0) as usize * sw);
             let d = &mut data[(a + (x0 - ox) as usize) * 4..(a + (x1 - ox) as usize) * 4];
             let q = &src[(b + (x0 - at.x0) as usize) * 4..(b + (x1 - at.x0) as usize) * 4];
-            for (d, q) in d.chunks_exact_mut(4).zip(q.chunks_exact(4)) {
-                if cov == 255 && q[3] == 255 {
-                    d.copy_from_slice(q);
-                    continue;
-                }
-                let inv = 255 * 255 - q[3] as u32 * cov as u32;
-                for k in 0..4 {
-                    d[k] = ((q[k] as u32 * cov as u32 * 255 + d[k] as u32 * inv + 32512) / 65025) as u8;
-                }
-            }
+            blend_row(d, q, (cov as u32 * opacity + 127) / 255);
         });
     }
 
     fn put(&mut self, p: &Pixmap, f: Frame, opacity: f32, blend: BlendMode) {
+        if blend == BlendMode::SourceOver {
+            let c = f.cut(&self.frame());
+            if c.is_empty() { return }
+            let (w, sw, n) = (self.pix.width() as usize, p.width() as usize, c.w() as usize * 4);
+            let k = (opacity.clamp(0.0, 1.0) * 255.0).round() as u32;
+            for y in c.y0..c.y1 {
+                let a = ((y - self.oy) as usize * w + (c.x0 - self.ox) as usize) * 4;
+                let b = ((y - f.y0) as usize * sw + (c.x0 - f.x0) as usize) * 4;
+                blend_row(&mut self.pix.data_mut()[a..a + n], &p.data()[b..b + n], k);
+            }
+            return;
+        }
         self.pix.draw_pixmap(f.x0 - self.ox, f.y0 - self.oy, p.as_ref(), &PixmapPaint { opacity, blend_mode: blend, quality: FilterQuality::Nearest }, Transform::identity(), None);
     }
 
@@ -1521,6 +1580,13 @@ impl Surface {
             return;
         }
         let blurry = !g.filters.is_empty();
+        if let (false, Some(p), None, false, false) = (blurry, &g.clip, &g.mask, g.blend, g.multiply) {
+            // Découpé, sans filtre : seul ce qui reste dans la découpe est calculé et posé.
+            let Some(mut s) = Surface::new(f) else { return };
+            s.draw(&g.ops);
+            self.lay_faded(&s.pix, f, f, &aire::flatten(p, Transform::identity()), false, (g.opacity.clamp(0.0, 1.0) * 255.0).round() as u32);
+            return;
+        }
         // Un groupe filtré se calcule entier, une fois.
         let whole = if blurry { o.frame } else { f };
         let make = || {
@@ -1627,10 +1693,57 @@ impl Surface {
         }
     }
 
+    /// La lueur d'un trait dont les bouts sont hors du cadre (le front de lumière) : elle ne dépend que de la distance au
+    /// trait. Faux : le trait est trop court, il faut la calculer en entier.
+    fn line_shadow(&mut self, o: &Round, sigma: f32, color: Rgba, hole: Option<&Round>, t: Transform) -> bool {
+        let k = t.sx.hypot(t.ky);
+        let f = self.frame();
+        let mut c = tiny_skia::Point::from_xy(o.x + o.w / 2.0, o.y + o.h / 2.0);
+        t.map_point(&mut c);
+        // Le long du trait (u), et en travers (v).
+        let (ux, uy) = (t.sx / k, t.ky / k);
+        let (half, thick) = (o.w * k / 2.0, o.h * k / 2.0);
+        let empty = hole.map_or(-1.0, |h| h.h * k / 2.0);
+        let reach = sigma * 3.0 + thick;
+        let across = |x: f32, y: f32| (y - c.y) * ux - (x - c.x) * uy;
+        let along = |x: f32, y: f32| (x - c.x) * ux + (y - c.y) * uy;
+        let (x0, y0, x1, y1) = (f.x0 as f32, f.y0 as f32, f.x1 as f32, f.y1 as f32);
+        if [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].iter().any(|(x, y)| along(*x, *y).abs() > half - 3.0 * sigma) || uy.abs() < 0.05 {
+            return false;
+        }
+        // Le profil d'une bande floutée, au huitième de pixel.
+        const N: f32 = 8.0;
+        let step = |d: f32| { let z = d / (sigma.max(0.05) * std::f32::consts::SQRT_2); let a = z.abs(); let u = 1.0 / (1.0 + 0.3275911 * a); let e = 1.0 - (((((1.061_405_4 * u - 1.453_152) * u) + 1.421_413_7) * u - 0.284_496_74) * u + 0.254_829_6) * u * (-a * a).exp(); 0.5 * (1.0 + e.copysign(z)) };
+        let alpha = color.a * 255.0;
+        let ramp: Vec<u32> = (0..=(reach * N) as usize + 1).map(|i| { let d = i as f32 / N; let out = (d - empty + 0.5).clamp(0.0, 1.0); ((step(d + thick) - step(d - thick)) * out * alpha * 257.0 + 0.5) as u32 }).collect();
+        let [r, g, b, _] = color.bytes();
+        let (pw, ox, oy) = (self.pix.width() as usize, self.ox, self.oy);
+        let data = self.pix.data_mut();
+        for y in f.y0..f.y1 {
+            // Où cette ligne croise la bande.
+            let yc = y as f32 + 0.5;
+            let mid = c.x + (yc - c.y) * ux / uy;
+            let w = reach / uy.abs();
+            let (a, z) = (((mid - w).floor() as i32).max(f.x0), ((mid + w).ceil() as i32).min(f.x1));
+            for x in a..z {
+                let d = across(x as f32 + 0.5, yc).abs() * N;
+                let Some(&a) = ramp.get(d as usize) else { continue };
+                if a == 0 { continue }
+                let i = ((y - oy) as usize * pw + (x - ox) as usize) * 4;
+                let inv = 65535 - a;
+                for (d, c) in data[i..i + 4].iter_mut().zip([r, g, b, 255]) { *d = ((c as u32 * a + *d as u32 * inv + 32767) / 65535) as u8 }
+            }
+        }
+        true
+    }
+
     /// L'ombre d'une boîte tournée : sa forme entière, floutée.
     fn turned_shadow(&mut self, o: &Round, sigma: f32, color: Rgba, hole: Option<&Round>, inset: Option<&Round>, t: Transform) {
         let pad = (sigma * 3.0).ceil() as i32 + 1;
         let Some(p) = o.path() else { return };
+        if inset.is_none() && o.plain() && self.line_shadow(o, sigma, color, hole, t) {
+            return;
+        }
         let f = frame_of(&p, t, 0.0).grow(pad).cut(&self.frame().grow(pad));
         let mask = |r: &Round| r.path().and_then(|p| p.transform(t)).and_then(|p| exact_mask(&p, f));
         let Some(mut m) = mask(o) else { return };
@@ -1815,7 +1928,22 @@ fn blur_plane(d: &mut [u8], w: usize, h: usize, ch: usize, sigma: f32) {
             }
         };
         for y in 0..h { for c in 0..ch { pass(d, w, ch, y * w * ch + c) } }
-        for x in 0..w { for c in 0..ch { pass(d, h, w * ch, x * ch + c) } }
+        // De haut en bas, des lignes entières à la fois : la mémoire se lit dans l'ordre.
+        let n = w * ch;
+        let mut src = vec![0u8; d.len()];
+        let mut sum = vec![0u32; n];
+        for (before, after) in boxes {
+            src.copy_from_slice(d);
+            let size = (before + after + 1) as u32;
+            let inv = (1u64 << 32).div_ceil(size as u64);
+            sum.fill(0);
+            for y in 0..h.min(after) { sum.iter_mut().zip(&src[y * n..][..n]).for_each(|(s, v)| *s += *v as u32) }
+            for y in 0..h {
+                if y + after < h { sum.iter_mut().zip(&src[(y + after) * n..][..n]).for_each(|(s, v)| *s += *v as u32) }
+                if y > before { sum.iter_mut().zip(&src[(y - before - 1) * n..][..n]).for_each(|(s, v)| *s -= *v as u32) }
+                d[y * n..][..n].iter_mut().zip(&sum).for_each(|(d, s)| *d = (((s + size / 2) as u64 * inv) >> 32) as u8);
+            }
+        }
         return;
     }
     let k = kernel(sigma);

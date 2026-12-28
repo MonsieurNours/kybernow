@@ -70,6 +70,8 @@ pub struct Offscreen {
 pub struct Slab {
     view: View,
     picture: Option<String>,
+    /// L'image d'avant : elle n'est dessinée que s'il faut en garder un instantané.
+    last: Option<(kybernow_rules::block::Frame, Look)>,
 }
 
 macro_rules! gl { ($s:expr, $n:literal, $t:ty) => { std::mem::transmute::<*const c_void, $t>(($s.find)($n)) }; }
@@ -82,7 +84,7 @@ impl Offscreen {
     }
 
     pub fn slab(&self) -> Slab {
-        Slab { view: View::new(&self.engine), picture: None }
+        Slab { view: View::new(&self.engine), picture: None, last: None }
     }
 
     fn resize(&mut self, w: u32, h: u32) {
@@ -106,11 +108,10 @@ impl Offscreen {
 
     /// Avance le bloc jusqu'à `now` et le dessine s'il y a lieu ; rend l'image quand `keep`.
     pub fn draw(&mut self, slab: &mut Slab, block: &mut Block, backdrop: Option<&str>, now: f64, keep: bool) -> Option<(Pixmap, f32)> {
-        if slab.picture.as_deref() != backdrop {
+        let fresh = (slab.picture.as_deref() != backdrop).then(|| backdrop.and_then(load_picture));
+        if let Some(p) = &fresh {
             slab.picture = backdrop.map(String::from);
-            let p = backdrop.and_then(load_picture);
             block.set_picture(p.as_ref().map(|p| (p.width() as f64, p.height() as f64)));
-            unsafe { slab.view.set_picture(p.as_ref().map(|p| (p.width(), p.height(), p.data()))) }.expect("image du bloc");
         }
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../brand/v3/produits");
         for n in self.engine.missing_for(block, true) {
@@ -122,18 +123,24 @@ impl Offscreen {
         let f = block.tick(now);
         self.resize(f.width.max(1), f.height.max(1));
         if f.capture {
-            unsafe { slab.view.capture() };
+            // L'état d'avant, avec l'image d'avant.
+            unsafe {
+                gl!(self, c"glBindFramebuffer", unsafe extern "system" fn(u32, u32))(0x8D40, self.target.1);
+                if let Some((f, l)) = &slab.last { slab.view.draw(f, *l, [0, 0, self.size.0 as i32, self.size.1 as i32]) }
+                slab.view.capture()
+            };
         }
-        if !(keep || f.capture || f.fade > 0.0) {
+        if let Some(p) = fresh {
+            unsafe { slab.view.set_picture(p.as_ref().map(|p| (p.width(), p.height(), p.data()))) }.expect("image du bloc");
+        }
+        slab.last = Some((f, Look::of(block, true)));
+        if !keep {
             return None;
         }
         let (w, h) = self.size;
         unsafe {
             gl!(self, c"glBindFramebuffer", unsafe extern "system" fn(u32, u32))(0x8D40, self.target.1);
             slab.view.draw(&f, Look::of(block, true), [0, 0, w as i32, h as i32]);
-        }
-        if !keep {
-            return None;
         }
         let mut px = vec![0u8; (w * h * 4) as usize];
         unsafe { gl!(self, c"glReadPixels", unsafe extern "system" fn(i32, i32, i32, i32, u32, u32, *mut u8))(0, 0, w as i32, h as i32, 0x1908, 0x1401, px.as_mut_ptr()) };

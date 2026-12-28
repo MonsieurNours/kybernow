@@ -104,6 +104,64 @@ fn webp(p: &Path) -> Option<Pixmap> {
     Some(o)
 }
 
+/// Ce que coûte chaque image de l'interface, sans le bloc : `KYBERNOW_VITRINE_DONNEES` et `_IMAGES` comme pour le banc.
+pub fn measure() {
+    let data = PathBuf::from(std::env::var("KYBERNOW_VITRINE_DONNEES").expect("KYBERNOW_VITRINE_DONNEES"));
+    let images = PathBuf::from(std::env::var("KYBERNOW_VITRINE_IMAGES").expect("KYBERNOW_VITRINE_IMAGES"));
+    crate::images::install(move |n| Pixmap::load_png(images.join(n.trim_start_matches("img/"))).ok());
+    let data: Value = serde_json::from_slice(&std::fs::read(data).expect("données")).expect("JSON");
+    crate::i18n::force_english(false);
+    // Le temps du processeur, pas celui de la montre : le Mac est partagé.
+    let clock = || {
+        let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+        t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
+    };
+    let ms = |t: f64| clock() - t;
+    for (name, place, w, h) in [("ordinateur, 1280 × 800", Place::Desk, 1280.0, 800.0), ("télé, 1920 × 1080", Place::Tv, 1920.0, 1080.0)] {
+        let t = clock();
+        let mut win = Window::new(SHEET, Screen { w, h, k: 1.0, reduced: false });
+        let sheet = ms(t);
+        let mut ui = Ui::new(place, (w, h), world(&data["fr"], false, place));
+        let mut now = 0.0;
+        let t = clock();
+        ui.frame(&mut win, now);
+        println!("{name} : feuille de style {sheet:.1} ms, premier écran {:.1} ms", ms(t));
+        let mut run = |ui: &mut Ui, win: &mut Window, what: &str, e: Option<Event>, frames: usize| {
+            if let Some(e) = e { ui.event(e, win, now) }
+            let (mut l, mut area) = (Vec::new(), 0);
+            for _ in 0..frames {
+                let t = clock();
+                let cuts = ui.frame(win, now);
+                ui.block.tick(now);
+                l.push(ms(t));
+                area += cuts.iter().map(|c| c.area()).sum::<i64>();
+                now += 1000.0 / 60.0;
+            }
+            l.sort_by(f64::total_cmp);
+            println!("  {what:28} {:5.1} ms en général, {:5.1} au plus, {:4} milliers de pixels par image", l[l.len() / 2], l[l.len() - 1], area / 1000 / frames as i64);
+        };
+        run(&mut ui, &mut win, "rien ne change", None, 30);
+        if place == Place::Desk {
+            let r = win.rect(win.find("[data-a=reglages]")).unwrap();
+            run(&mut ui, &mut win, "un bouton survolé", Some(Event::Move(r[0] + 20.0, r[1] + 20.0)), 14);
+            run(&mut ui, &mut win, "un menu s'ouvre", Some(Event::Choose("[data-a=menu]".into())), 20);
+            run(&mut ui, &mut win, "il se ferme", Some(Event::Key { key: Key::Escape, ctrl: false, shift: false, repeat: false }), 12);
+            run(&mut ui, &mut win, "« Tout voir » s'ouvre", Some(Event::Choose("[data-a=tout]".into())), 26);
+            if std::env::var("BOUCLE").is_ok() {
+                for _ in 0..8 {
+                    run(&mut ui, &mut win, "il se ferme", Some(Event::Key { key: Key::Escape, ctrl: false, shift: false, repeat: false }), 14);
+                    run(&mut ui, &mut win, "il s'ouvre", Some(Event::Choose("[data-a=tout]".into())), 26);
+                }
+            }
+        } else {
+            for (what, k) in [("le foyer descend", Key::Down), ("il atteint les titres", Key::Down), ("il va à droite", Key::Right), ("la page descend", Key::Down)] {
+                run(&mut ui, &mut win, what, Some(Event::Key { key: k, ctrl: false, shift: false, repeat: false }), 24);
+            }
+        }
+    }
+}
+
 /// Un écran du catalogue : ses gestes, depuis ceux de l'écran dont il part.
 struct Script {
     steps: Vec<String>,
@@ -150,6 +208,8 @@ struct Show<'a> {
     now: f64,
     replies: Vec<(f64, Reply)>,
     deaf: bool,
+    /// La connexion ouvre un titre.
+    titled: bool,
     lost: Option<&'static str>,
     data: &'a Value,
     place: Place,
@@ -174,12 +234,14 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     }
     let win = &mut views.iter_mut().find(|v| v.0 == screen).unwrap().1;
     win.reset();
+    // Le banc compare aussi les images d'un mouvement.
+    win.exact = crate::cristal::Exact::Always;
     let mut ui = Ui::new(place, t.size, world(data, t.english, place));
     ui.dark = t.dark || place != Place::Desk;
     ui.block.set_dark(ui.dark);
     ui.block.set_surface(t.size.0 as f64, t.size.1 as f64, t.k as f64);
     let slab = gl.slab();
-    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, lost: None, data, place };
+    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, titled: false, lost: None, data, place };
     p.frame(false);
     p.advance(s.arrival);
     let mut before = "attend".to_string();
@@ -202,15 +264,16 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
 }
 
 impl Show<'_> {
-    /// Le temps passe : les réponses arrivent, l'app dessine ce qui change.
+    /// Le temps passe : les réponses arrivent, l'app dessine ce qui change. Par images de 1/60 s, comme le banc, dès que
+    /// quelque chose bouge ; un repos se passe à plus grands pas.
     fn advance(&mut self, ms: f64) {
+        const FRAME: f64 = 1000.0 / 60.0;
         let end = self.now + ms;
         while self.now < end - 1e-6 {
-            let due = self.replies.iter().map(|r| r.0).fold(f64::INFINITY, f64::min);
-            // Le bloc ne rattrape pas plus de 100 ms d'un coup : des pas plus courts gardent son heure.
-            let next = [end, due, self.now + self.ui.next().max(1.0), self.now + 50.0].into_iter().fold(f64::INFINITY, f64::min);
-            self.now = next.max(self.now + 1.0).min(end);
-            let (now, l) = (self.now, std::mem::take(&mut self.replies));
+            let busy = !self.replies.is_empty() || self.win.moving() || self.ui.mode != Mode::Home;
+            let soon = self.ui.next() < 3.0 * FRAME;
+            self.now = (self.now + if busy || soon { FRAME } else { 3.0 * FRAME }).min(end);
+            let (now, l) = (self.now + 1e-6, std::mem::take(&mut self.replies));
             let (due, wait): (Vec<_>, Vec<_>) = l.into_iter().partition(|r| r.0 <= now);
             self.replies = wait;
             for r in due { self.reply(r.1) }
@@ -220,8 +283,14 @@ impl Show<'_> {
 
     fn reply(&mut self, r: Reply) {
         self.ui.at(self.now);
+        let t = self.now;
         match r {
-            Reply::Stage(s) => self.ui.stage(s),
+            Reply::Stage(s) => {
+                // La maquette finit son trait, puis ouvre à l'image d'après : trente millisecondes de plus, et encore une
+                // image quand une jaquette a rejoint le bloc.
+                self.replies.push(if s == Stage::Connecting { (t + 560.0, Reply::Stage(Stage::FirstImages)) } else { (t + if self.titled { 727.0 } else { 710.0 }, Reply::Image) });
+                self.ui.stage(s)
+            }
             Reply::Image => self.ui.first_image(),
             Reply::Awake(on) => {
                 if on {
@@ -248,14 +317,15 @@ impl Show<'_> {
         self.gl.draw(&mut self.slab, &mut self.ui.block, back.as_deref(), self.now, keep)
     }
 
-    /// Ce que ferait la couche appareil.
+    /// Ce que ferait la couche appareil, aux délais des maquettes.
     fn obey(&mut self, o: Order) {
         let t = self.now;
         match o {
             Order::Connect { .. } | Order::BecomeDisplay { .. } => {
+                self.titled = matches!(&o, Order::Connect { title: Some(_), .. });
                 // Le second écran d'un ordinateur : une autre image que la sienne.
                 if matches!(o, Order::BecomeDisplay { .. }) { self.ui.backdrop = Some("img/pro2.webp".into()) }
-                self.replies = vec![(t + 760.0, Reply::Stage(Stage::Connecting)), (t + 1320.0, Reply::Stage(Stage::FirstImages)), (t + 2000.0, Reply::Image)]
+                self.replies = vec![(t + 760.0, Reply::Stage(Stage::Connecting))]
             }
             Order::Cancel | Order::StopWaking => self.replies.clear(),
             Order::Wake { .. } => self.replies = vec![(t + if self.deaf { 3400.0 } else { 2800.0 }, Reply::Awake(!self.deaf))],
@@ -350,7 +420,7 @@ impl Show<'_> {
                 let who = self.data["gens"]["friend"].as_str().unwrap_or("");
                 m.role = if k == "ami" { Role::Friend } else { Role::Guest };
                 m.note = lent["affichage"].as_str().unwrap_or("").into();
-                m.display = if k == "ami" { txv("link.titles.ami", &[("personne", who), ("heure", if crate::i18n::english() { "6 pm" } else { "18 h" })]) } else { txv("link.titles.invite", &[("personne", who)]) };
+                m.display = if k == "ami" { txv("link.titles.ami", &[("personne", who), ("heure", if crate::i18n::english() { "18:00" } else { "18 h" })]) } else { txv("link.titles.invite", &[("personne", who)]) };
                 w.machines.push(m);
                 show = w.machines.len() - 1;
             }

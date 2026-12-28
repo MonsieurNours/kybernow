@@ -33,3 +33,7 @@ vitrine = ["dep:kybernow-block", "dep:image-webp"]
 [[example]]
 name = "vitrine"
 required-features = ["vitrine"]
+
+[[example]]
+name = "cout"
+required-features = ["vitrine"]

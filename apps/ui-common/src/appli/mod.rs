@@ -222,7 +222,23 @@ enum Later {
     Launch(String),
     Say(&'static str, String),
     Countdown,
+    Backdrop(String),
 }
+
+/// La jaquette d'un titre, en vol vers le cristal.
+#[derive(Clone, Debug)]
+struct Flight {
+    cover: String,
+    from: [f32; 4],
+    /// Centre et côté.
+    to: [f32; 3],
+    since: f64,
+    /// Annulée en plein vol, elle s'efface où elle est.
+    dropped: Option<f64>,
+}
+
+const FLIGHT: f64 = 430.0;
+const LANDED: f64 = 220.0;
 
 /// Une demande arrive sans prévenir : un appui déjà parti ne l'accepte pas.
 const ASK_GUARD: f64 = 700.0;
@@ -269,6 +285,9 @@ pub struct Ui {
     /// L'image derrière le bloc : l'app la charge quand ce nom change.
     pub backdrop: Option<String>,
     grown: Option<([f32; 4], String, f64)>,
+    /// Où était la jaquette que l'on vient de choisir.
+    taken: Option<[f32; 4]>,
+    flight: Option<Flight>,
     timers: Vec<(f64, Later)>,
     /// Le contenu d'avant, qui s'efface.
     ghost: Option<(Html, f64)>,
@@ -288,6 +307,11 @@ pub struct Ui {
     low: bool,
     held: Option<(String, f64)>,
     now: f64,
+}
+
+/// Où est la jaquette d'un titre à l'écran.
+fn cover_of(win: &Window, n: Id) -> Option<[f32; 4]> {
+    win.all(".jq", n).first().and_then(|j| win.rect(*j))
 }
 
 impl Ui {
@@ -325,6 +349,8 @@ impl Ui {
             block: bloc::new(place, size),
             backdrop: None,
             grown: None,
+            taken: None,
+            flight: None,
             timers: Vec::new(),
             ghost: None,
             entered: None,
@@ -415,6 +441,9 @@ impl Ui {
             return;
         }
         self.steps.picture();
+        if let Some(i) = self.timers.iter().position(|t| matches!(t.1, Later::Backdrop(_))) && let Later::Backdrop(b) = self.timers.remove(i).1 {
+            self.backdrop = Some(b);
+        }
         self.block.open();
         self.block.video_ready();
     }
@@ -435,7 +464,6 @@ impl Ui {
         // Au bureau, une page dit que c'est fini ; la télé revient à l'accueil.
         self.mode = if self.desk() { Mode::Ended } else { Mode::Home };
         (self.focus, self.low, self.shift) = ("connect".into(), false, 0.0);
-        self.entered = Some(self.now);
         self.settle();
         self.want = Some(self.main().into());
     }
@@ -508,7 +536,12 @@ impl Ui {
         self.mode = Mode::Home;
         self.entered = Some(self.now);
         (self.focus, self.in_row, self.shift, self.low) = ("connect".into(), None, 0.0, false);
+        let before = self.backdrop.take();
         self.settle();
+        if !self.reduced && before.is_some() {
+            // L'image d'avant s'efface à la nouvelle place du bloc : la neuve attend l'image d'après.
+            if let Some(b) = std::mem::replace(&mut self.backdrop, before) { self.later(1.0, Later::Backdrop(b)) }
+        }
         let home = bloc::home(self.place, self.size, self.wide());
         if !self.reduced {
             let dy = if self.desk() { 14.0 } else { 18.0 };
@@ -530,8 +563,20 @@ impl Ui {
         if let Some(b) = big.or_else(|| m.picture.clone()) {
             self.backdrop = Some(b);
         }
+        // La jaquette s'envole et devient la moitié de cristal ; le décor change quand elle y est.
+        let cover = title.as_ref().and_then(|t| self.machine().entries().iter().find(|e| e.title.id == *t)).and_then(|e| e.title.cover.clone());
+        let from = self.taken.take();
         self.title = title.clone();
         self.start_steps();
+        self.ghost = (!self.reduced).then(|| (self.body.clone(), self.now));
+        if let (Some(r), Some(c), false) = (from, cover, self.reduced) {
+            let p = self.block.place();
+            self.flight = Some(Flight { cover: c, from: r, to: [p.x as f32, p.y as f32, p.side as f32 * 0.9], since: self.now, dropped: None });
+            if let Some(b) = self.backdrop.take() {
+                self.backdrop = self.machine().picture.clone();
+                self.later(FLIGHT, Later::Backdrop(b));
+            }
+        }
         self.orders.push(Order::Connect { machine: id, title });
     }
 
@@ -539,8 +584,6 @@ impl Ui {
         self.close_all();
         self.toast = None;
         self.mode = Mode::Connecting;
-        self.ghost = (!self.reduced).then(|| (self.body.clone(), self.now));
-        self.entered = Some(self.now);
         self.steps = Steps::new(Route::Computer, self.reduced);
         self.steps.tick(self.now);
         (self.step, self.slow, self.restarting) = (0, false, false);
@@ -556,9 +599,10 @@ impl Ui {
             return;
         }
         self.orders.push(Order::Cancel);
+        self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
+        if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
         self.mode = Mode::Home;
         (self.title, self.screen_of) = (None, None);
-        self.entered = Some(self.now);
         self.settle();
         self.block.close(Some(bloc::home(self.place, self.size, self.wide())));
         self.want = Some(self.main().into());
@@ -706,11 +750,11 @@ impl Ui {
             "connecter" => self.connect(None),
             "annuler" => self.cancel(),
             "accueil" => { self.mode = Mode::Home; self.entered = Some(self.now); self.settle() }
-            "titre" => self.connect(Some(value.into())),
+            "titre" => { self.taken = cover_of(win, on); self.connect(Some(value.into())) }
             "favori" => self.favourite(value),
             "tout" => self.open_all(),
             "palette" => self.search(),
-            "palva" => { self.pal.on = value.parse().unwrap_or(0); self.found() }
+            "palva" => { self.pal.on = value.parse().unwrap_or(0); self.taken = cover_of(win, on); self.found() }
             "menu" => self.toggle(Kind::Account, "a=menu"),
             "plus" => self.toggle(Kind::Add, "a=plus"),
             "sfFerme" => if let Some(k) = self.top() { self.close(k) },
@@ -771,6 +815,7 @@ impl Ui {
         }
         if let Some(t) = id.strip_prefix("ti-") {
             if self.top().is_none() { self.focus = id.into(); self.in_row = Some(id.into()) }
+            self.taken = cover_of(win, on);
             self.connect(Some(t.into()));
             return;
         }
@@ -910,7 +955,7 @@ impl Ui {
             match k {
                 Key::Down if n > 0 => self.pal.on = (self.pal.on + 1) % n,
                 Key::Up if n > 0 => self.pal.on = (self.pal.on + n - 1) % n,
-                Key::Enter => self.found(),
+                Key::Enter => { let n = win.find(".pal [aria-selected=true]"); self.taken = if n == NONE { None } else { cover_of(win, n) }; self.found() }
                 Key::Back => self.erase(),
                 _ => {}
             }
@@ -1081,6 +1126,7 @@ impl Ui {
                 Later::ToastEnds => if let Some(t) = &mut self.toast { t.closing = Some(now) },
                 Later::Launch(t) => if self.mode == Mode::Home { self.connect(Some(t)) },
                 Later::Say(i, t) => self.say(i, t),
+                Later::Backdrop(b) => self.backdrop = Some(b),
                 Later::Countdown => {
                     self.ask_left = self.ask_left.saturating_sub(1);
                     if self.ask_left == 0 {
@@ -1097,7 +1143,8 @@ impl Ui {
         self.layers.retain(|l| l.closing.is_none_or(|t| now - t < ended));
         if self.toast.as_ref().is_some_and(|t| t.closing.is_some_and(|c| now - c >= ended)) { self.toast = None }
         if self.ghost.as_ref().is_some_and(|g| now - g.1 >= 90.0) { self.ghost = None }
-        if self.entered.is_some_and(|t| now - t > 600.0) { self.entered = None }
+        if self.entered.is_some_and(|t| now - t > 500.0) { self.entered = None }
+        if self.flight.as_ref().is_some_and(|f| now - f.since >= FLIGHT + LANDED || f.dropped.is_some_and(|d| now - d >= 120.0)) { self.flight = None }
         if self.grown.as_ref().is_some_and(|g| now - g.2 >= 560.0) { self.grown = None }
         if let Some((id, t)) = self.held.clone() && now - t >= HOLD {
             self.held = None;
@@ -1164,6 +1211,7 @@ impl Ui {
             shift: self.shift,
             legend,
             low: self.low,
+            fresh: self.entered.is_some(),
             banner: None,
         }
     }
@@ -1223,19 +1271,20 @@ impl Ui {
             body += &ghost.0;
             body += "</div>";
         }
-        if let Some(t) = self.entered {
-            body = body.replacen("<div ", &format!("<div data-mouv=\"passe\" data-t=\"{t}\" "), 1);
-        }
         let layers: Vec<vue::Shown> = self.layers.iter().map(|l| vue::Shown { layer: self.layer(l.kind), since: l.closing.unwrap_or(l.since), closing: l.closing.is_some(), from: l.from }).collect();
         let grown = self.grown.as_ref().map(|(r, p, t)| html!("<img class=\"grandit\" src=\"{}\" data-mouv=\"grandit\" data-t=\"{}\" data-de=\"{} {} {} {}\"></img>", p, t, r[0], r[1], r[2], r[3]));
         let toast = self.toast.as_ref().map(|t| vue::toast(t.icon, &t.text, t.closing.unwrap_or(t.since), t.closing.is_some()));
-        html!("{}{}{}{}", Html(body), grown, vue::layers(layers), toast)
+        let flight = self.flight.as_ref().map(|f| {
+            let (s, x, y) = (f.to[2], f.to[0] - f.to[2] / 2.0, f.to[1] - f.to[2] / 2.0);
+            html!("<div class=\"envol\" style=\"left:{}px;top:{}px;width:{}px;height:{}px\" data-mouv=\"envol\" data-t=\"{}\" data-fin=\"{}\" data-de=\"{} {} {} {}\"><img src=\"{}\"></img></div>", x, y, s, s, f.since, f.dropped.map_or(String::new(), |d| d.to_string()), f.from[0], f.from[1], f.from[2], f.from[3], f.cover)
+        });
+        html!("{}{}{}{}{}", Html(body), grown, flight, vue::layers(layers), toast)
     }
 
     /// Le gabarit de l'écran, à cette heure.
     pub fn html(&mut self) -> Html {
         let body = self.screen();
-        vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: true, scene: if self.desk() { "link" } else { "tv" }, body })
+        vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(self.block.beam_and_opening().1 > 0.0), scene: if self.desk() { "link" } else { "tv" }, body })
     }
 
     /// Met l'écran à jour et le dessine ; rend les cadres redessinés.

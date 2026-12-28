@@ -18,7 +18,7 @@ pub mod style;
 pub mod trait_svg;
 
 pub use css::Live;
-pub use fenetre::Window;
+pub use fenetre::{Exact, Window};
 pub use dom::{Dom, Html, Id, NONE};
 pub use mise::{Screen, Styler};
 pub use peint::{Frame, Scene, Surface, set_loader, set_picture};

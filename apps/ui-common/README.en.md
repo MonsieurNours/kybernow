@@ -19,4 +19,22 @@ What stays in each app: what concerns its screen, focus and actions (`App`, `Tar
 
 Rules without text come from `kybernow-rules` (`apps/core/rules`); the device layer's functions that only depend on the core are in the core (`share::join_relays`, `relay::session_end_text`, `input::keymap::scancode_of_usage`).
 
+## The 0.90 screens
+
+Both apps show the mock-ups of `docs/refonte-0.90/cristal` **from their own style sheets**: nothing is measured again by hand. Three layers, without SDL or the core:
+
+| Module | Contents |
+|---|---|
+| `cristal` | The visual base, in pure Rust: a subset of CSS (`css`, `style`), layout (`mise`: flex, grid, blocks, with `taffy`), the letters of the brand's variable fonts (`lettres`, `lignes`, with `rustybuzz`), pixel drawing the way Chrome does it (`peint`, `aire`, with `tiny-skia`), motion (`anime`, computed by `kybernow_rules::motion`), and `fenetre`: focus, pointer, scrolling, frames to redraw. The rules found in Chrome are commented where they apply |
+| `vues` | The screens: pure functions, from what is read to a template (`html!`, which always escapes) made of the mock-ups' elements and classes. `dispo` is **the only place** that says which features are available: when `false`, the showcase shows them, the app never does |
+| `appli` | The app on screen: `World` (what the app knows), `Ui` (what is shown, every gesture, the surfaces, the block and the dive through `kybernow_rules::block`), `Order` (what is asked of the device layer). Mouse, keyboard, remote and controller all go through `Event` |
+| `textes` | The texts, read from `apps/core/src/i18n/ecrans`: `tx("link.home.connect")` |
+| `vitrine` | `vitrine` feature, never shipped: the bench catalogue's gestures played on the real screens, on a simulated clock, with the block drawn off screen |
+
+- **An up-to-date sheet**: `styles/cristal.css` is taken from the mock-ups, `node apps/ui-common/outils/feuille.mjs` (`--verifie` in CI). Our few additions are in `styles/app.css`.
+- **One more screen**: a function in `vues`, its state in `appli`, then `node tests/maquettes/banc.mjs essaie linux '<screen>'`. `cargo run --release -p kybernow-ui --features vitrine --example vitrine -- <list.json>` is faster while working.
+- **The engine itself** is checked without an app: `outils/dom.mjs` takes each mock-up's tree out of Chrome, `--example maquettes` draws it again, `--example loupe` compares closely. `--example cout` measures every frame of a gesture.
+- **Cost**: at rest, nothing is computed; only the frames that change are redrawn. A device that cannot keep up (over 45 ms per frame, four times in a row) goes without motion, and the final screen comes at once. The block is drawn by the graphics card (`apps/block`).
+- **Pictures**: the brand's are in the binary (`images`); everything else goes by name, with `images::install` at startup and `cristal::set_picture`.
+
 Tests: `cargo test -p kybernow-ui` (and `--features core`).
