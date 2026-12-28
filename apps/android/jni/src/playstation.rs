@@ -29,6 +29,7 @@ use ndk::native_window::NativeWindow;
 use serde_json::json;
 
 use kybernow_core::audio::AudioEngine;
+use kybernow_core::decoder::{Ability, Ladder};
 use kybernow_core::gamepads::{self, AppFeedback};
 use kybernow_core::input::pipeline::GamepadRumble;
 use kybernow_core::input::{PadAxis, PadButton, PadId, PadKey};
@@ -336,6 +337,7 @@ struct Host {
     play: OnceLock<Weak<Mutex<Option<Play>>>>,
     engine: Mutex<Option<Arc<AudioEngine>>>,
     muted: std::sync::atomic::AtomicBool,
+    ladder: Mutex<Ladder>,
 }
 
 impl Host {
@@ -379,6 +381,10 @@ impl MediaHost for Host {
 
     fn hdr(&self) -> bool {
         self.hdr
+    }
+
+    fn ladder(&self) -> &Mutex<Ladder> {
+        &self.ladder
     }
 
     // La console répète la demande d'image clé toutes les 500 ms jusqu'à ce
@@ -474,6 +480,8 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_start(
             play: OnceLock::new(),
             engine: Mutex::new(None),
             muted: std::sync::atomic::AtomicBool::new(false),
+            // La console fixe le format et la définition au départ.
+            ladder: Mutex::new(Ladder::new(0, Ability::default(), crate::decoders::memory())),
         });
         let video: Arc<dyn PacketHandler> = VideoSink::new(host.clone() as Arc<dyn MediaHost>);
         let audio: Arc<dyn PacketHandler> = AudioSink::new(host.clone() as Arc<dyn MediaHost>);

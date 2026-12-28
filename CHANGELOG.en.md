@@ -4,6 +4,11 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.13.6
+
+- **Android TV: the picture reaches more boxes.** On some operators' boxes (Bbox 4K, Freebox Player), the sound came through but never the picture, and the session ended up stopping. When the box's decoder stays silent, the app now tries other ways of opening it, then H.264, then decoding with the processor, and remembers what works. These boxes are still to be tried: tell us what you see.
+- **Android and Android TV: a clear reason when the picture doesn't come.** If nothing works, the app says which format to try, and the Station is no longer restarted for nothing.
+
 ## 0.13.5
 
 - **Linux Station: the computer opens in a browser.** “Open in the browser” said that the computer's server was not responding, and your guests could not join you from their browser: a component was missing from the packages. Updating the Station is enough.

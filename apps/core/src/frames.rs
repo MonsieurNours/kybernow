@@ -86,6 +86,12 @@ impl FrameFlow {
         self.fourcc
     }
 
+    /// Les paramètres du flux (SPS, PPS…), bout à bout ; vide s'ils ne sont
+    /// venus que dans les images.
+    pub fn parameters(&self) -> &[u8] {
+        &self.config
+    }
+
     /// La session demande un autre format (profil changé) : si Kyber ne
     /// l'annonce pas, la prochaine image l'ouvre d'office.
     pub fn set_wanted(&mut self, fourcc: u32) {

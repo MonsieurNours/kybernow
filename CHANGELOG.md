@@ -5,6 +5,11 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.13.6
+
+- **Android TV : l'image arrive sur plus de boîtiers.** Sur certains boîtiers d'opérateur (Bbox 4K, Freebox Player), le son arrivait sans jamais d'image, puis la session finissait par s'arrêter. Quand le décodeur du boîtier reste muet, l'app essaie maintenant d'autres façons de l'ouvrir, puis le H.264, puis le décodage par le processeur, et retient ce qui marche. Ces boîtiers restent à essayer : dites-nous ce que vous voyez.
+- **Android et Android TV : une raison claire quand l'image ne vient pas.** Si rien ne marche, l'app dit quel format essayer, et la Station n'est plus redémarrée pour rien.
+
 ## 0.13.5
 
 - **Station Linux : l'ordinateur s'ouvre dans un navigateur.** « Ouvrir dans le navigateur » répondait que le serveur de l'ordinateur ne répondait pas, et vos invités ne pouvaient pas vous rejoindre depuis leur navigateur : il manquait un composant dans les paquets. Il suffit de mettre à jour la Station.
