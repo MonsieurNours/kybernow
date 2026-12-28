@@ -36,14 +36,18 @@ fn place(s: &AppState, ip: [u8; 4], router: [u8; 6], mac: &str) {
 /// présentés l'un à l'autre par un appareil de confiance des deux.
 async fn home() -> (Station, Station) {
     let (on, asleep) = (at([10, 0, 0, 2], BOX, "02:4B:4E:00:00:02"), at([10, 0, 0, 9], BOX, MAC));
-    for (s, other) in [(&on.s, &asleep.s), (&asleep.s, &on.s)] {
+    introduce(&on.s, &asleep.s).await;
+    let (status, v) = say(&asleep.s, &on.s, true).await;
+    assert_eq!((status, v["can"].as_bool()), (StatusCode::OK, Some(true)), "{v}");
+    (on, asleep)
+}
+
+async fn introduce(a: &AppState, b: &AppState) {
+    for (s, other) in [(a, b), (b, a)] {
         let uri = format!("/api/computer/wake/computers/{}", own_id(other).unwrap());
         let (status, v) = call(s, Path::Tunnel, &Method::PUT, &uri, &basic("trusted"), r#"{"name":"PC du grenier"}"#).await;
         assert_eq!(status, StatusCode::OK, "{v}");
     }
-    let (status, v) = say(&asleep.s, &on.s, true).await;
-    assert_eq!((status, v["can"].as_bool()), (StatusCode::OK, Some(true)), "{v}");
-    (on, asleep)
 }
 
 /// `from` se présente à `to`, depuis son adresse.
@@ -102,13 +106,49 @@ async fn un_ordinateur_en_reveille_un_autre() {
         assert_eq!((p.from, Some(p.mac)), (Ipv4Addr::new(10, 0, 0, 2), pass::parse_mac(MAC)));
         assert!([Ipv4Addr::new(10, 0, 0, 255), Ipv4Addr::BROADCAST].contains(&p.to), "{p:?}");
     }
-    // Admin garde la demande ; le retour vient de l'ordinateur lui-même.
-    let last = |v: Value| v["waking"]["last"].clone();
-    let view = || async { last(call(&on.s, Path::Lan, &Method::GET, "/api/computer", &basic("trusted"), "").await.1) };
-    let l = view().await;
+    // Admin garde la demande : partie, pas revenue.
+    let l = view(&on.s).await["last"].clone();
     assert_eq!((l["by"].as_str(), l["back_after"].is_null()), (Some("added"), true), "{l}");
-    say(&asleep.s, &on.s, true).await;
-    assert!(view().await["back_after"].is_u64());
+}
+
+/// Ce que lit un appareil de confiance (`waking`).
+async fn view(s: &AppState) -> Value {
+    call(s, Path::Lan, &Method::GET, "/api/computer", &basic("trusted"), "").await.1["waking"].clone()
+}
+
+/// « Réveiller » dans Admin : l'ordinateur endormi l'a accepté d'avance, ou
+/// rien. Les mêmes réglages, les mêmes limites, et le fil le dit.
+#[tokio::test]
+async fn reveiller_depuis_admin() {
+    let (on, asleep) = home().await;
+    let uri = format!("/api/wake/computers/{}", own_id(&asleep.s).unwrap());
+    let go = |path: Path, h: HeaderMap| {
+        let (s, uri) = (on.s.clone(), uri.clone());
+        async move {
+            let (status, v) = call(&s, path, &Method::POST, &uri, &h, "").await;
+            (status, v["code"].as_str().unwrap_or_default().to_string())
+        }
+    };
+    // Admin seulement, et sur place (ou « Admin à distance », sa propre session).
+    assert_eq!(go(Path::Lan, basic("trusted")).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(go(Path::Tunnel, admin_cookie(&on.s)).await.0, StatusCode::FORBIDDEN);
+    assert!(sent(&on.s).is_empty());
+    is(go(Path::Lan, admin_cookie(&on.s)).await, OK);
+    assert_eq!(sent(&on.s).len(), 6);
+    assert_eq!(view(&on.s).await["last"]["by"], "Admin");
+    let events = on.s.activity.events(5, crate::i18n::Lang::Fr);
+    assert!(events.iter().any(|e| serde_json::to_string(e).unwrap().contains("Demande de réveil envoyée")));
+    is(go(Path::Lan, admin_cookie(&on.s)).await, (StatusCode::TOO_MANY_REQUESTS, "too_soon"));
+    // L'ordinateur a choisi d'être réveillé par un autre : plus d'ici.
+    on.s.wake_others.forget_limits();
+    say(&asleep.s, &on.s, false).await;
+    is(go(Path::Lan, admin_cookie(&on.s)).await, UNKNOWN);
+    // Présenté, mais il n'a encore rien dit.
+    let third = at([10, 0, 0, 3], BOX, "02:4B:4E:00:00:03");
+    let id = own_id(&third.s).unwrap();
+    call(&on.s, Path::Lan, &Method::PUT, &format!("/api/computer/wake/computers/{id}"), &basic("trusted"), "{}").await;
+    assert_eq!(call(&on.s, Path::Lan, &Method::POST, &format!("/api/wake/computers/{id}"), &admin_cookie(&on.s), "").await.0, StatusCode::NOT_FOUND);
+    assert!(sent(&on.s).is_empty());
 }
 
 /// Chaque rôle, des deux côtés : il faut un compte ici et un compte là-bas, et
@@ -362,35 +402,63 @@ async fn presenter_un_ordinateur() {
 /// présente le certificat attendu.
 #[tokio::test]
 async fn d_une_station_a_l_autre() {
-    let (on, asleep) = home().await;
-    for (st, last) in [(&on, 2), (&asleep, 9)] {
-        place(&st.s, [127, 0, 0, last], BOX, MAC);
-    }
+    let (on, asleep) = (at([127, 0, 0, 2], BOX, "02:4B:4E:00:00:02"), at([127, 0, 0, 9], BOX, MAC));
+    introduce(&on.s, &asleep.s).await;
     let serve = |st: &Station| {
         let (cert, key) = crate::tls::ensure_certificate(&st.dir).unwrap();
         let app = axum::Router::new().merge(crate::api::router(st.s.clone())).with_state(st.s.clone());
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let SocketAddr::V4(addr) = listener.local_addr().unwrap() else { unreachable!() };
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             let tls = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await.unwrap();
             axum_server::from_tcp_rustls(listener, tls).unwrap().serve(app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
         });
-        addr
+        (addr, task)
     };
     let _ = rustls::crypto::ring::default_provider().install_default();
-    let addr = serve(&on);
-    let code = |v: Value| (v["waking"]["computers"][0]["wakes_this"].as_bool().unwrap(), v["waking"]["computers"][0]["code"].as_str().map(str::to_owned));
-    let view = || async { code(call(&asleep.s, Path::Lan, &Method::GET, "/api/computer", &basic("trusted"), "").await.1) };
-    assert_eq!(view().await, (false, Some("not_seen".into())));
+    let offers = || async {
+        let c = view(&asleep.s).await["computers"][0].clone();
+        (c["wakes_this"].as_bool().unwrap(), c["code"].as_str().map(str::to_owned))
+    };
+    let refused = |code: &str| (false, Some(code.to_string()));
+    assert_eq!(offers().await, refused("not_seen"));
     // Un autre ordinateur a pris son adresse : rien ne lui est dit.
     let stranger = at([127, 0, 0, 66], BOX, "02:4B:4E:00:00:66");
-    testing::round(&asleep.s, &[(&on.s, serve(&stranger))]).await;
-    assert_eq!(view().await, (false, Some("unreachable".into())));
-    // La vraie, au passage suivant (l'échec se retente après une minute).
+    testing::round(&asleep.s, &[(&on.s, serve(&stranger).0)]).await;
+    assert_eq!(offers().await, refused("unreachable"));
+    // La vraie.
+    let (addr, task) = serve(&on);
     asleep.s.wake_others.retry_now();
     testing::round(&asleep.s, &[(&on.s, addr)]).await;
-    assert_eq!(view().await, (true, None));
+    assert_eq!(offers().await, (true, None));
+    // Rien de nouveau : pas une connexion de plus, qui réveillerait un Mac endormi.
+    task.abort();
+    let _ = task.await;
+    testing::round(&asleep.s, &[(&on.s, addr)]).await;
+    assert_eq!(asleep.s.wake_others.failed(), 0);
+    // Du nouveau, et personne au bout : un essai, puis une pause.
+    asleep.s.kyber.upsert_user("neuf", PASSWORD).unwrap();
+    for _ in 0..3 {
+        testing::round(&asleep.s, &[(&on.s, addr)]).await;
+    }
+    assert_eq!(asleep.s.wake_others.failed(), 1);
+    // Un réglage coupé là-bas se dit de lui-même.
+    let (back, _task) = serve(&asleep);
+    crate::wake_others::set_others(&on.s, false).ok().unwrap();
+    testing::round(&on.s, &[(&asleep.s, back)]).await;
+    assert_eq!(offers().await, refused("off"));
+    crate::wake_others::set_others(&on.s, true).ok().unwrap();
+    testing::round(&on.s, &[(&asleep.s, back)]).await;
+    assert_eq!(offers().await, (true, None));
+    // Réveillé : c'est sa Station qui répond, avec son certificat.
     let body = request(&on.s, &asleep.s, &basic("added")).await;
     is(ask(&on.s, &basic("added"), &body).await, OK);
+    for _ in 0..50 {
+        if view(&on.s).await["last"]["back_after"].is_u64() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("retour pas vu");
 }

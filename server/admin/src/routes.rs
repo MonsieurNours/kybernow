@@ -189,6 +189,7 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/consoles/beat", Consoles, Class::Device),
     r(Method::POST, "/api/wake", Wake, Class::Settings),
     r(Method::POST, "/api/wake/station", Open, Class::Never),
+    r(Method::POST, "/api/wake/computers/{id}", Admin, Class::Never),
     r(Method::GET, "/api/share", Connect, Class::Device),
     r(Method::DELETE, "/api/share", Connect, Class::Device),
     r(Method::POST, "/api/share/open", Connect, Class::Device),

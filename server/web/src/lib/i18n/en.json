@@ -1001,9 +1001,13 @@
         "off": "It doesn't wake the others: this is off in its settings.",
         "not_allowed": "It can't wake this computer: this is off in its settings.",
         "other_network": "It is not on the same network.",
+        "other_chosen": "Another computer is chosen in “Woken by”.",
         "too_old": "Update KyberNow Station on {name} so that it can wake this computer.",
         "not_seen": "It is not on this network right now."
       },
+      "wake": "Wake",
+      "sent": "Request sent",
+      "waiting": "Starting up can take a minute.",
       "forget": "Forget",
       "last": "Last request: {name}, {when}, from {by}.",
       "back": "It was online {seconds} s later.",

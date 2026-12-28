@@ -320,16 +320,40 @@
   // Réveil entre ordinateurs (docs/reveil.md)
 
   const waking = $derived(computer?.waking ?? null)
-  const WAKE_CODES = ['off', 'not_allowed', 'other_network', 'too_old']
+  const WAKE_CODES = ['off', 'not_allowed', 'other_network', 'other_chosen', 'too_old']
   /** Ce que l'autre ordinateur peut pour celui-ci. */
   const wakesThis = (c: WakingComputer) =>
     t(c.wakes_this ? 'system.waking.canWakeThis' : `system.waking.code.${c.code && WAKE_CODES.includes(c.code) ? c.code : 'not_seen'}`, { name: c.name })
+  // « Réveiller » : envoyé n'est pas réveillé. On relit l'ordinateur jusqu'à son retour, 3 min au plus.
+  const WAKE_WAIT = 185_000
+  let wakeBusy = $state<string | null>(null)
+  let wakeTimer: ReturnType<typeof setTimeout> | undefined
+  $effect(() => () => clearTimeout(wakeTimer))
+
+  async function wakeComputer(id: string) {
+    clearTimeout(wakeTimer)
+    wakeBusy = id
+    try {
+      await api.wakeComputer(id)
+      followWake(Date.now())
+    } catch (e) {
+      wakeBusy = null
+      notify('error', errorText(e))
+    }
+  }
+
+  async function followWake(since: number) {
+    computer = await api.computer().catch(() => computer)
+    if (computer?.waking?.last?.back_after != null || Date.now() - since > WAKE_WAIT) wakeBusy = null
+    else wakeTimer = setTimeout(() => followWake(since), 3000)
+  }
+
   const lastWake = $derived.by(() => {
     const l = waking?.last
     if (!l) return null
     const when = new Date(l.at * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
     const sent = t('system.waking.last', { name: l.name, when, by: l.by })
-    return `${sent} ${l.back_after == null ? t('system.waking.notBack') : t('system.waking.back', { seconds: l.back_after })}`
+    return `${sent} ${l.back_after == null ? t(wakeBusy === l.id ? 'system.waking.waiting' : 'system.waking.notBack') : t('system.waking.back', { seconds: l.back_after })}`
   })
 
   // Journaux
@@ -677,7 +701,7 @@
         <div>
           <h3>{t('system.waking.others')}</h3>
           <p>{t(waking.others ? 'system.waking.othersHelp' : 'system.waking.othersOff')}</p>
-          {#if lastWake}<p>{lastWake}</p>{/if}
+          {#if lastWake}<p role="status">{lastWake}</p>{/if}
         </div>
         <Switch label={t('system.waking.others')} checked={waking.others} disabled={computerBusy} onchange={(v) => changeComputer(() => api.setWakesOthers(v))} />
       </div>
@@ -695,6 +719,9 @@
           <div class="set">
             <div><h3>{t('system.waking.allow', { name: c.name })}</h3><p>{c.from_here ? '' : `${t('system.waking.notYet', { name: c.name })} `}{wakesThis(c)}</p></div>
             <span class="wake-one">
+              {#if c.from_here}
+                <button type="button" class="ghost" disabled={wakeBusy !== null || !c.allowed || !waking.others} onclick={() => wakeComputer(c.id)}>{t(wakeBusy === c.id ? 'system.waking.sent' : 'system.waking.wake')}</button>
+              {/if}
               <button type="button" class="ghost" disabled={computerBusy} onclick={() => changeComputer(() => api.forgetWakeComputer(c.id))}>{t('system.waking.forget')}</button>
               <Switch label={t('system.waking.allow', { name: c.name })} checked={c.allowed} disabled={computerBusy || !waking.others} onchange={(v) => changeComputer(() => api.setWakes(c.id, v))} />
             </span>
@@ -1023,6 +1050,12 @@
     display: flex;
     align-items: center;
     gap: 14px;
+  }
+
+  @media (max-width: 560px) {
+    .wake-one {
+      flex-wrap: wrap;
+    }
   }
 
   .buttons {

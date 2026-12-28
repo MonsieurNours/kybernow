@@ -177,6 +177,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         // PlayStation ») : la liste, et le signe de vie par le relais.
         .route("/api/wake", post(crate::wake_others::ask))
         .route("/api/wake/station", post(crate::wake_others::hear))
+        .route("/api/wake/computers/{id}", post(crate::wake_others::ask_from_admin))
         .route("/api/consoles", get(crate::consoles::get))
         .route("/api/consoles/beat", post(crate::consoles::beat))
         // KyberNow Share (docs/kybernow-share.md) : l'hôte (compte de

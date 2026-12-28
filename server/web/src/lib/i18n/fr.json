@@ -1001,9 +1001,13 @@
         "off": "Il ne réveille pas les autres : c'est coupé dans ses réglages.",
         "not_allowed": "Il ne peut pas réveiller cet ordinateur : c'est coupé dans ses réglages.",
         "other_network": "Il n'est pas sur le même réseau.",
+        "other_chosen": "Un autre ordinateur est choisi dans « Réveillé par ».",
         "too_old": "Mettez à jour KyberNow Station sur {name} pour qu'il puisse réveiller cet ordinateur.",
         "not_seen": "Il n'est pas sur ce réseau en ce moment."
       },
+      "wake": "Réveiller",
+      "sent": "Demande envoyée",
+      "waiting": "Le démarrage peut prendre une minute.",
       "forget": "Oublier",
       "last": "Dernière demande : {name}, {when}, depuis {by}.",
       "back": "Il était en ligne {seconds} s après.",

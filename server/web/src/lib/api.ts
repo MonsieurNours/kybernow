@@ -370,7 +370,7 @@ export interface Waking {
   by: string | null
   computers: WakingComputer[]
   /** La dernière demande partie d'ici ; `back_after` : revenu en ligne après ce temps (secondes). */
-  last: { name: string; by: string; at: number; back_after: number | null } | null
+  last: { id: string; name: string; by: string; at: number; back_after: number | null } | null
 }
 
 /** Réglages de l'ordinateur que Link règle aussi (`GET /api/computer`, docs/droits.md) : ceux de la page « Système ». */
@@ -1030,6 +1030,8 @@ export const api = {
   /** Couper demande `confirm` : l'ordinateur ne sera plus joignable à distance une fois éteint puis rallumé. */
   setStartup: (with_computer: boolean, confirm: boolean) => request<Pick<ComputerSettings, 'startup'>>('PUT', '/api/computer/startup', { with_computer, confirm }),
 
+  /** « Réveiller » : la demande part de cet ordinateur ; son retour se lit dans `waking.last`. */
+  wakeComputer: (id: string) => request<{ sent: boolean }>('POST', `/api/wake/computers/${id}`),
   setWakesOthers: (enabled: boolean) => request<Pick<ComputerSettings, 'waking'>>('PUT', '/api/computer/wake/others', { enabled }),
   setWokenBy: (computer: string | null) => request<Pick<ComputerSettings, 'waking'>>('PUT', '/api/computer/wake/by', { computer }),
   setWakes: (id: string, allowed: boolean) => request<Pick<ComputerSettings, 'waking'>>('PUT', `/api/computer/wake/computers/${id}`, { allowed }),
