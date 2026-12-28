@@ -278,6 +278,8 @@ pub struct Block {
     told: bool,
     /// Une connexion est en cours ([`Block::step`]) : la lumière passe dans la coupe.
     connecting: bool,
+    /// La connexion en cours a déjà redonné sa chance au bloc vivant.
+    retried: bool,
     /// Ce qu'on voit de cette lumière.
     glow: Value,
     /// Une étape annoncée pendant une fermeture : elle commence dès que les moitiés sont jointes.
@@ -335,6 +337,7 @@ impl Block {
             dropping: false,
             told: false,
             connecting: false,
+            retried: false,
             glow: Value::at(0.0),
             asked: None,
             beam_off_at: None,
@@ -588,10 +591,11 @@ impl Block {
     }
 
     /// Une connexion commence : le démarrage de l'app ne lui éteint plus son
-    /// trait, et le bloc vivant a une nouvelle chance.
+    /// trait, et le bloc vivant a une nouvelle chance ; une seule jusqu'à
+    /// [`Block::close`], quel que soit le nombre d'étapes.
     fn retry(&mut self) {
         self.beam_off_at = None;
-        if self.tired && self.tired_runs < TIRED_MAX {
+        if !std::mem::replace(&mut self.retried, true) && self.tired && self.tired_runs < TIRED_MAX {
             self.dissolve(BLOCK_CROSSFADE, EASE_OUT);
             self.tired = false;
         }
@@ -610,9 +614,12 @@ impl Block {
         self.beam_off_at = None;
         self.video = false;
         self.connecting = false;
+        self.retried = false;
         self.asked = None;
         if matches!(self.phase, Phase::Rest | Phase::Closing | Phase::Dimming) && self.beam.now == 0.0 && self.opening.now == 0.0 {
             self.phase = Phase::Rest;
+            // Annulée avant sa première image : le trait allait partir.
+            self.beam.set(0.0);
             if let Some(p) = to {
                 self.move_to(p, BLOCK_BEAM_OFF);
             }

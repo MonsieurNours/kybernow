@@ -223,6 +223,11 @@ fn repli_et_nouvelle_chance() {
         assert!(fell);
         assert_eq!(b.program(), Program::Pictures);
         while b.tick(b.last.map_or(1e6, |l| l + 16.0)).moving {}
+        // Les étapes suivantes de la même connexion n'insistent pas.
+        b.beam(0.4, 0.0);
+        b.step(2, 3);
+        assert_eq!(b.program(), Program::Pictures, "connexion {run}, étape suivante");
+        b.close(None);
     }
     b.beam(0.4, 0.0);
     assert_eq!(b.program(), Program::Pictures, "trop de fois : on n'insiste plus");

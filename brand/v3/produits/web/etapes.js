@@ -7,7 +7,8 @@
 //   const jeu = run(etapes, (v) => …)      dessine quand il le faut, jamais plus
 //   etapes.at("connecting"); jeu.wake();   ce que le cœur annonce
 //   etapes.picture(); jeu.wake();          l'image est là : elle n'attend pas
-//   jeu.stop()                             l'écran se ferme
+//   jeu.stop()                             l'écran se ferme ; annulée ou en échec : avec `bloc.close()`
+// Un objet `Steps` par connexion : « Réessayer » en demande un neuf.
 //
 // Dans `dessine` : le texte (`labelKey`, `noteKey`), `paintMark` pour la marque,
 // et `bloc.step(v.current + 1, v.count)` quand l'étape change.

@@ -166,6 +166,7 @@ The connection screen shows three steps, always visible, and a passing light: it
 | route | On creation: computer; console that is on (two steps); sleeping console (waking added) |
 | `at(step)` | On every `Status` of the core: `Preparing`, `Connecting`, `FirstImages`, `StationRestarting`. In any order: a step back shows at once |
 | `picture()` | With the block's `open()`, when the first picture is there. The display stops where it is: the picture never waits |
+| `stop()` | With the block's `close()`, as soon as the connection is cancelled or fails: the leaving screen no longer lights the block. Pages: `stop()` on what `run` returns |
 | `tick(time)` | On every frame, then only when `next` asks for it: 0, on the next frame; a delay, in that many ms; infinite, nothing left to do |
 
 | It gets, for each line | |
@@ -175,6 +176,7 @@ The connection screen shows three steps, always visible, and a passing light: it
 | `now`, `done` | The colour of the text, between `stepMark.todo…`, that of ordinary text and `stepMark.done…` |
 | `plaster_…`, `crystal_…`, `line`, `light`, `from`, `to` | The mark |
 
+- **One object per connection.** After `picture()` or `stop()` it is spent: "Try again" after an error, or a new connection, needs a new one. The retry the core makes by itself (Station restarting) keeps the same one.
 - **The queue.** A step passed in a flash shows for 180 ms, then the next one. The Station restarting takes the place of the step under way, with no countdown and no "Longer than usual"; at the next announcement the display goes where the core says, that is to the first step.
 - **The mark**, on the symbol's 48 grid, view widened by 2: the two halves, filled (opacity `…_fill`) then outlined at 3.4, each between the colour of the text and the accent (`…_accent`); the cut in the accent, 4.5, opacity `line`; the piece of cut from `from` to `to`, 9.5, round ends, colour `beam`, opacity `light`, with two halos in `sheath` (2 and 6 points). Measures: `stepMark` in `jetons.json`. Two dimensions are enough, without the block's engine.
 - **The large block**: `step(n, of)`, when `current` or `restarting` changes. A third of the beam per step **passed** (260 ms, 200 ms for the first, curve `out`) and the glow in the cut. `open()` finishes the beam and puts the glow out in 120 ms, wherever it stands; `close()` puts it out too.
@@ -194,6 +196,7 @@ let steps = CrystalSteps(.computer, block: block)      // the large block's beam
 steps.at(.connecting)
 CrystalStepsReader(steps) { m in ForEach(m.rows) { … } }
 steps.picture(); block.open()                          // the first picture is there
+steps.stop(); block.close()                            // or: cancelled, failed
 ```
 
 The glow is drawn by the common program (`attente` in `commun.glsl`), over the closed block: `N[8]`, its place along the cut from 0 to 1, then its opacity. The still level has none.

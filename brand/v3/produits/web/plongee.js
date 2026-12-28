@@ -67,7 +67,7 @@ export class Block {
   /** @param place { x, y, side } : centre et côté du bloc (hauteur, pour une stèle). */
   constructor({ shape = "block", tint = "spectre", dark = true, place }) {
     Object.assign(this, { shape, tint, dark, reduced: false, fixed: false, veil: 1, pictures: false, still: false, thumbnail: place.side <= THUMBNAIL, tired: false, tiredRuns: 0, slow: 0, warm: WARM_UP, dropping: false, told: false, width: 0, height: 0, scale: 1, density: 1,
-      color: [...DIVE[tint]], leanNow: [0, 0], leanTo: [0, 0], size: null, stage: null, video: false, phase: "rest", landing: null, beamOffAt: null, connecting: false, asked: null, launch: false, drawn: false, capture: false, last: null, stalled: false, veiled: false });
+      color: [...DIVE[tint]], leanNow: [0, 0], leanTo: [0, 0], size: null, stage: null, video: false, phase: "rest", landing: null, beamOffAt: null, connecting: false, retried: false, asked: null, launch: false, drawn: false, capture: false, last: null, stalled: false, veiled: false });
     const v = this.v = {};
     for (const [k, x] of Object.entries({ x: place.x, y: place.y, side: place.side, beam: 0, opening: 0, alive: 1, part: 1, behind: 1, fade: 0, cover: 1, glow: 0 })) v[k] = new Value(x);
   }
@@ -137,12 +137,12 @@ export class Block {
     opening.set(opening.now); this.#advance();
   }
   /** Une connexion commence : le démarrage ne lui éteint plus son trait, et le bloc vivant a une nouvelle chance. */
-  #retry() { this.beamOffAt = null; if (this.tired && this.tiredRuns < TIRED_MAX) { this.#dissolve(V.block.crossfade, EASE_OUT); this.tired = false; } }
+  #retry() { this.beamOffAt = null; const again = this.retried; this.retried = true; if (!again && this.tired && this.tiredRuns < TIRED_MAX) { this.#dissolve(V.block.crossfade, EASE_OUT); this.tired = false; } }
   /** La vidéo est à l'écran, sous la surface : avant, pendant ou après l'ouverture, retenu jusqu'à close(). */
   videoReady() { this.video = true; this.#advance(); }
   close(to) {
-    const v = this.v; this.beamOffAt = null; this.video = false; this.connecting = false; this.asked = null;
-    if (["rest", "closing", "dimming"].includes(this.phase) && v.beam.now === 0 && v.opening.now === 0) { this.phase = "rest"; if (to) this.moveTo(to, V.block.beamOff); return; }
+    const v = this.v; this.beamOffAt = null; this.video = false; this.connecting = false; this.retried = false; this.asked = null;
+    if (["rest", "closing", "dimming"].includes(this.phase) && v.beam.now === 0 && v.opening.now === 0) { this.phase = "rest"; v.beam.set(0); if (to) this.moveTo(to, V.block.beamOff); return; }
     const back = this.phase === "gone";
     if (this.phase === "handing") v.cover.go(1, V.reduced.close, LINEAR); else v.cover.set(1);
     this.veiled = false; v.behind.set(1); this.landing = to ?? null; v.beam.set(v.beam.now); this.phase = "closing";
@@ -455,7 +455,8 @@ export class BlockView {
     }
     if (f.phase !== this.phase) { this.phase = f.phase; this.onphase?.(f.phase); }
     this.onframe?.(f);
-    if (f.moving) this.draw();
+    // Hors de vue et sans geste en cours (une lueur qui passe) : rien à calculer ; le retour à la vue redemande une image.
+    if (f.moving && (f.phase !== "rest" || (this.visible && !document.hidden))) this.draw();
   }
   destroy() {
     this.dead = true; this.off.abort(); this.resize.disconnect(); this.seen.disconnect(); cancelAnimationFrame(this.frame); clearTimeout(this.timer); clearTimeout(this.late); this.fixed?.el.remove(); this.canvas.remove();

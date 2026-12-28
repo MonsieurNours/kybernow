@@ -133,6 +133,13 @@ class EssaiActivity : ComponentActivity() {
         fun a(ms: Long, f: () -> Unit) = main.postDelayed(f, ms)
         a(2000) { suit().at(CrystalSteps.Stage.Preparing) }
         a(4000) { suit().at(CrystalSteps.Stage.Connecting) }
+        // `--ez annule true` : annulée entre deux étapes, l'écran encore là ; plus une image ensuite.
+        if (intent.getBooleanExtra("annule", false)) {
+            a(6000) { suit().let { it.at(CrystalSteps.Stage.FirstImages); it.stop() }; bloc.close() }
+            for (s in 7L..10L) a(s * 1000) { Log.i("ESSAI", "annulée, seconde $s : ${synchronized(temps) { temps.size }} images"); vide() }
+            a(10100) { Log.i("ESSAI", "fin") }
+            return
+        }
         a(20000) { suit().at(CrystalSteps.Stage.FirstImages) }
         a(22000) { etapes?.picture(); bloc.open(); bloc.videoReady() }
         a(25000) { Log.i("ESSAI", "fin") }

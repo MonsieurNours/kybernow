@@ -8,6 +8,7 @@
 //         ForEach(view.rows) { Ligne($0) }    // KNStepMark($0, …) pour la marque
 //     }
 //     steps.picture(); block.open()           // l'image est là : elle n'attend pas
+//     steps.stop(); block.close()             // annulée, ou en échec ; une nouvelle connexion : un nouvel objet
 
 import KyberNowBlock
 import QuartzCore
@@ -66,10 +67,24 @@ final class CrystalSteps: ObservableObject {
     deinit { kn_steps_free(state) }
 
     /// Le cœur annonce une étape ; dans n'importe quel ordre.
-    func at(_ stage: Stage) { kn_steps_at(state, stage.rawValue); moving = true }
+    func at(_ stage: Stage) { kn_steps_at(state, stage.rawValue); wake() }
     /// L'image est là. À appeler avec `CrystalBlock.open`.
-    func picture() { kn_steps_picture(state); moving = true }
-    func setReduced(_ on: Bool) { kn_steps_set_reduced(state, on); moving = true }
+    func picture() { stop() }
+    /// La connexion est annulée ou a échoué. À appeler avec `CrystalBlock.close`, avant ou après : l'écran peut encore
+    /// se dessiner en partant, il ne rallume plus le bloc. Une nouvelle connexion demande un nouvel objet.
+    func stop() {
+        block = nil
+        onStep = nil
+        kn_steps_picture(state)
+        wake()
+    }
+    func setReduced(_ on: Bool) { kn_steps_set_reduced(state, on); wake() }
+
+    /// Redessiner dès maintenant : ce qu'avait prévu la dernière image ne compte plus.
+    private func wake() {
+        alarm += 1
+        if !moving { moving = true }
+    }
 
     /// Ce qu'il faut montrer maintenant. `CrystalStepsReader` l'appelle ; `now` : pour une capture.
     func moment(at now: Double = CACurrentMediaTime() * 1000) -> Moment {
@@ -87,9 +102,9 @@ final class CrystalSteps: ObservableObject {
             DispatchQueue.main.async { [weak self] in self?.onStep?(m) }
         }
         if v.next > 0 {
-            DispatchQueue.main.async { [weak self] in if let self, self.alarm == turn { self.moving = false } }
+            DispatchQueue.main.async { [weak self] in if let self, self.alarm == turn, self.moving { self.moving = false } }
             if v.next.isFinite {
-                DispatchQueue.main.asyncAfter(deadline: .now() + v.next / 1000) { [weak self] in if let self, self.alarm == turn { self.moving = true } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + v.next / 1000) { [weak self] in if let self, self.alarm == turn, !self.moving { self.moving = true } }
             }
         }
         return m

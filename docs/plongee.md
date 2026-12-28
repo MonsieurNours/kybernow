@@ -166,6 +166,7 @@ L'écran de connexion montre trois étapes, toujours visibles, et une lumière q
 | chemin | À la création : ordinateur ; console allumée (deux étapes) ; console en veille (réveil en plus) |
 | `at(étape)` | À chaque `Status` du cœur : `Preparing`, `Connecting`, `FirstImages`, `StationRestarting`. Dans n'importe quel ordre : un retour en arrière se voit aussitôt |
 | `picture()` | Avec `open()` du bloc, quand la première image est là. L'affichage s'arrête où il en est : l'image n'attend jamais |
+| `stop()` | Avec `close()` du bloc, dès que la connexion est annulée ou échoue : l'écran qui part ne rallume plus le bloc. Pages : `stop()` de ce que rend `run` |
 | `tick(heure)` | À chaque image, puis seulement quand `next` le demande : 0, à la prochaine image ; un délai, dans tant de ms ; infini, plus rien à faire |
 
 | Elle reçoit, pour chaque ligne | |
@@ -175,6 +176,7 @@ L'écran de connexion montre trois étapes, toujours visibles, et une lumière q
 | `now`, `done` | La couleur du texte, entre `stepMark.todo…`, celle du texte ordinaire et `stepMark.done…` |
 | `plaster_…`, `crystal_…`, `line`, `light`, `from`, `to` | La marque |
 
+- **Un objet par connexion.** Après `picture()` ou `stop()`, il ne sert plus : « Réessayer » après une erreur, ou une nouvelle connexion, en demande un neuf. La reprise que le cœur fait seul (Station qui redémarre) garde le même.
 - **La file.** Une étape franchie d'un coup se voit 180 ms, puis la suivante. Le redémarrage de la Station prend la place de l'étape en cours, sans décompte ni « Plus long que d'habitude » ; à l'annonce suivante, l'affichage va où le cœur le dit, donc à la première étape.
 - **La marque**, sur la grille de 48 du symbole, vue élargie de 2 : les deux moitiés, remplies (opacité `…_fill`) puis cernées de 3,4, chacune entre la couleur du texte et l'accent (`…_accent`) ; la coupe à l'accent, 4,5, opacité `line` ; le morceau de coupe de `from` à `to`, 9,5, bouts ronds, couleur `beam`, opacité `light`, avec deux halos de couleur `sheath` (2 et 6 points). Mesures : `stepMark` dans `jetons.json`. Deux dimensions suffisent, sans le moteur du bloc.
 - **Le grand bloc** : `step(n, sur)`, quand `current` ou `restarting` change. Un tiers du trait par étape **franchie** (260 ms, 200 ms à la première, courbe `out`) et la lueur dans la coupe. `open()` finit le trait et éteint la lueur en 120 ms, où qu'on en soit ; `close()` l'éteint aussi.
@@ -194,6 +196,7 @@ let steps = CrystalSteps(.computer, block: block)      // le trait du grand bloc
 steps.at(.connecting)
 CrystalStepsReader(steps) { m in ForEach(m.rows) { … } }
 steps.picture(); block.open()                          // la première image est là
+steps.stop(); block.close()                            // ou : annulée, en échec
 ```
 
 La lueur est dessinée par le programme commun (`attente` de `commun.glsl`), par-dessus le bloc fermé : `N[8]`, sa place le long de la coupe de 0 à 1, puis son opacité. Le niveau fixe n'en a pas.

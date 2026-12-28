@@ -197,6 +197,44 @@ struct EssaisView: View {
         dit("l'image coupe court aux étapes", ouvert && attendu < 220, String(format: "ouverture après %.0f ms", attendu))
         _ = await attend(.gone)
         dit("la session n'a plus ni lueur ni étape à dessiner", lueur == 0 && !etapes.moving)
+        // Neuf secondes sur la même étape : la phrase vient, la lumière passe toujours, et rien ne s'emballe.
+        b.close()
+        _ = await attend(.rest)
+        let lente = CrystalSteps(.computer, block: b)
+        var marques = 0, eclaires = 0, phrase = 0.0
+        suivi.rootView = CrystalStepsReader(lente) { m in
+            marques += 1
+            if m.rows[0].light.to > m.rows[0].light.from { eclaires += 1 }
+            phrase = m.rows[0].noteAlpha
+            return EtapesListe(moment: m, corps: 18)
+        }
+        await dort(7000)
+        let avantPhrase = phrase
+        eclaires = 0
+        await dort(2000)
+        dit("neuf secondes : la phrase vient, sans emballement", avantPhrase == 0 && phrase == 1 && eclaires > 20 && marques < 9 * 130, "\(marques) dessins, \(eclaires) éclairés les deux dernières secondes")
+        // Annuler pendant que l'écran se dessine encore : la lueur s'éteint et ne revient pas.
+        lente.at(.firstImages)
+        lente.stop()
+        b.close()
+        await dort(1500)
+        dessins = 0
+        marques = 0
+        await dort(1000)
+        dit("annuler éteint la lueur pour de bon", lueur == 0 && trait == 0 && dessins == 0 && marques == 0, "\(dessins) images du bloc, \(marques) des marques")
+        // Mouvement réduit : quelques dessins, puis le silence jusqu'à la phrase.
+        let calme = CrystalSteps(.computer, reduced: true)
+        marques = 0
+        suivi.rootView = CrystalStepsReader(calme) { m in
+            marques += 1
+            return EtapesListe(moment: m, corps: 18)
+        }
+        await dort(400)
+        calme.setReduced(true)   // la vue a suivi le réglage du Mac ; l'essai l'impose
+        await dort(400)
+        marques = 0
+        await dort(2000)
+        dit("mouvement réduit : pas de boucle", marques == 0, "\(marques) dessins en deux secondes")
         carte.close()
         b.onFrame = nil
 

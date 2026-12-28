@@ -51,11 +51,12 @@ internal object NativeSteps {
  *     steps.at(CrystalSteps.Stage.Connecting)      // Status du cœur
  *     val moment by steps.watch()                  // dans l'écran Compose ; StepMark pour la marque
  *     steps.picture(); block.open()                // l'image est là : elle n'attend pas
- *     steps.release()                              // l'écran se ferme
+ *     steps.stop(); block.close()                  // annulée, ou en échec ; une nouvelle connexion : un nouvel objet
+ *     steps.release()                              // l'écran est parti
  *
  * Tout sur le fil de l'interface.
  */
-class CrystalSteps(route: Route, private val block: CrystalBlockView? = null, reduced: Boolean = false) {
+class CrystalSteps(route: Route, private var block: CrystalBlockView? = null, reduced: Boolean = false) {
     enum class Route { Computer, Console, ConsoleAsleep }
     enum class Stage { Preparing, Connecting, FirstImages, Restarting }
     enum class RowState { Todo, Now, Done }
@@ -90,7 +91,19 @@ class CrystalSteps(route: Route, private val block: CrystalBlockView? = null, re
 
     /** Le cœur annonce une étape ; dans n'importe quel ordre. */
     fun at(stage: Stage) = change { NativeSteps.at(h, stage.ordinal) }
-    fun picture() = change { NativeSteps.picture(h) }
+    /** L'image est là. À appeler avec [CrystalBlockView.open]. */
+    fun picture() = stop()
+
+    /**
+     * La connexion est annulée ou a échoué. À appeler avec [CrystalBlockView.close], avant ou après : l'écran peut encore se
+     * dessiner en partant, il ne rallume plus le bloc. Une nouvelle connexion demande un nouvel objet.
+     */
+    fun stop() {
+        block = null
+        onStep = null
+        change { NativeSteps.picture(h) }
+    }
+
     fun setReduced(on: Boolean) = change { NativeSteps.reduced(h, on) }
 
     fun release() {
