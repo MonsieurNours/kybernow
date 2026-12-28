@@ -1,0 +1,584 @@
+{
+  "barre": "Barre de session",
+  "ouvrir": "Ouvrir la barre de session",
+  "fermerBarre": "Fermer la barre de session",
+  "fermer": "Fermer",
+  "retour": "Retour",
+  "bouton": "Menu de session. Glissez-le, ou déplacez-le avec les flèches",
+  "bo": {
+    "hg": "En haut à gauche",
+    "h": "En haut",
+    "hd": "En haut à droite",
+    "g": "À gauche",
+    "d": "À droite",
+    "bg": "En bas à gauche",
+    "b": "En bas",
+    "bd": "En bas à droite"
+  },
+  "reprendre": "Reprendre",
+  "reprendreAide": "La manette repart vers le jeu",
+  "g": {
+    "image": "Image",
+    "son": "Son",
+    "commandes": "Commandes",
+    "partage": "Partager",
+    "ordi": "Ordinateur",
+    "stats": "Statistiques"
+  },
+  "t": {
+    "image": "Image et qualité",
+    "son": "Son, micro et caméra",
+    "sonTele": "Son et caméra"
+  },
+  "etat": {
+    "ok": "Fluide",
+    "faible": "Réseau faible",
+    "coupe": "Reconnexion…"
+  },
+  "direct": "Connexion directe",
+  "directe": "Directe",
+  "relais": "Par le relais",
+  "ms": "{n} ms",
+  "profil": "Profil",
+  "p": {
+    "jeu": "Jeu",
+    "bureau": "Bureau",
+    "max": "Max",
+    "auto": "Auto",
+    "perso": "Personnalisé"
+  },
+  "pa": {
+    "jeu": "Pour jouer avec le moins de délai possible.",
+    "bureau": "Pour travailler avec un texte bien net.",
+    "max": "La meilleure image que cet appareil peut afficher.",
+    "auto": "Les meilleurs réglages pour ce réseau et cet appareil."
+  },
+  "recu": "Vous recevez",
+  "ips": "{n} i/s",
+  "effet": {
+    "relance": "Relance l’image un instant",
+    "vite": "S’applique tout de suite"
+  },
+  "def": {
+    "_": "Définition",
+    "fen": "Comme la fenêtre"
+  },
+  "ecrans": "Écrans",
+  "freq": "Images par seconde",
+  "format": {
+    "_": "Format vidéo",
+    "auto": "Auto"
+  },
+  "fp": {
+    "av1": "Cet ordinateur n’encode pas l’AV1 : il faut une carte RTX 40 ou plus récente."
+  },
+  "hdr": {
+    "_": "HDR",
+    "aide": "Couleurs plus riches et lumières plus vives, sur cet écran HDR."
+  },
+  "debit": {
+    "_": "Débit",
+    "auto": "Auto",
+    "moins": "Baisser le débit",
+    "plus": "Monter le débit"
+  },
+  "mbit": "{n} Mbit/s",
+  "adapt": {
+    "_": "Débit adaptatif",
+    "aide": "Baisse le débit quand le réseau sature, puis le remonte. Coupé, le débit ne bouge jamais.",
+    "pyro": "En PyroWave, il est en pause : la définition baisse à la place."
+  },
+  "relance": {
+    "_": "L’image se relance…",
+    "fin": "Nouveaux réglages en place."
+  },
+  "agr": {
+    "_": "Agrandir l’image à la taille de l’écran",
+    "non": "Affine l’image quand elle est plus petite que cet écran.",
+    "oui": "De {n} aux {m} de cet écran.",
+    "egal": "L’image a déjà la taille de cet écran.",
+    "coupe": "Coupé tout seul : cet appareil n’allait pas assez vite.",
+    "avis": "L’agrandissement s’est coupé : cet appareil n’allait pas assez vite."
+  },
+  "voir": "Voir",
+  "nette": "Netteté",
+  "pct": "{n} %",
+  "taille": {
+    "avis": "Adapter l’écran à cette fenêtre ?",
+    "jeu": "Le jeu change de définition : il peut clignoter un instant.",
+    "non": "Garder",
+    "oui": "Adapter",
+    "echec": "L’ordinateur n’a pas pu prendre cette taille. L’image reste en {n}."
+  },
+  "tousReglages": "Tous les réglages",
+  "autoFin": "Le test se fera à la fin de la session.",
+  "qualite": {
+    "_": "Qualité de l’image",
+    "aide": "L’hôte passe toujours en premier : votre choix ne change que votre image."
+  },
+  "q": {
+    "auto": "Auto",
+    "hote": "Comme l’hôte",
+    "k4": "4K · 60 Hz",
+    "hd": "1080p · 60 Hz",
+    "l": "720p · 30 Hz"
+  },
+  "voies": "Son",
+  "v": {
+    "51": "5.1",
+    "71": "7.1",
+    "auto": "Auto",
+    "st": "Stéréo",
+    "ordi": "Sur l’ordinateur"
+  },
+  "muet": {
+    "_": "Couper le son ici",
+    "aide": "Le son continue sur l’ordinateur."
+  },
+  "sonCoupe": "Son coupé",
+  "garder": {
+    "_": "Garder le son",
+    "aide": "Cette session reste audible quand une autre passe devant."
+  },
+  "micro": {
+    "_": "Micro",
+    "oui": "Envoyé",
+    "non": "Coupé",
+    "aide": "Envoie le micro de cet appareil à l’ordinateur, pour parler dans un jeu, un appel ou une visio.",
+    "avis": "Micro envoyé à {n}.",
+    "on": "Micro : envoyé à l’ordinateur",
+    "off": "Micro coupé"
+  },
+  "cam": {
+    "_": "Caméra",
+    "on": "Éteindre la caméra",
+    "off": "Allumer la caméra",
+    "aide": "Éteinte au début de chaque session. L’ordinateur la voit sous le nom « KyberNow Camera ».",
+    "src": "Caméra à envoyer",
+    "a": "Caméra avant",
+    "b": "Caméra arrière",
+    "c": "Caméra intégrée",
+    "d": "Logitech C920",
+    "tele": "Choisir un iPhone ou un iPad…"
+  },
+  "touches": {
+    "_": "Touches",
+    "aide": "Envoyées à l’ordinateur, même celles que cet appareil garde pour lui."
+  },
+  "k": {
+    "cad": "Ctrl + Alt + Suppr",
+    "cad2": "verrouiller, changer",
+    "win": "⊞ seule",
+    "win2": "menu Démarrer",
+    "tab": "Alt + Tab",
+    "tab2": "changer d’app",
+    "imp": "Impr. écran",
+    "imp2": "capture",
+    "d": "⊞ + D",
+    "d2": "bureau",
+    "l": "⊞ + L",
+    "l2": "verrouiller",
+    "f4": "Alt + F4",
+    "f42": "fermer la fenêtre",
+    "esc": "Échap",
+    "esc2": "annuler",
+    "gest": "Ctrl + Maj + Échap",
+    "gest2": "Gestionnaire des tâches",
+    "f11": "F11",
+    "f112": "plein écran"
+  },
+  "envoye": "{n} envoyé.",
+  "souris": {
+    "_": "Souris",
+    "aide": "Auto passe en souris des jeux quand un jeu est en plein écran sur l’ordinateur."
+  },
+  "s": {
+    "auto": "Auto",
+    "bureau": "Souris du bureau",
+    "jeu": "Souris des jeux"
+  },
+  "sm": {
+    "auto": "Auto",
+    "bureau": "Du bureau",
+    "jeu": "Des jeux"
+  },
+  "stylet": "Stylet",
+  "st": {
+    "p": "Pression",
+    "s": "Souris",
+    "titre": "Statistiques",
+    "sous": "de la capture à votre écran",
+    "trajet": "Trajet d’une image",
+    "une": "1 image",
+    "ordi": "Sur l’ordinateur",
+    "reseau": "Réseau",
+    "ici": "Sur cet appareil",
+    "latence": "Latence",
+    "debit": "Débit",
+    "trente": "30 dernières secondes",
+    "vise": "Débit visé",
+    "va": "{n} Mbit/s · Auto",
+    "vm": "{n} Mbit/s · réglé à la main",
+    "vf": "{n} Mbit/s · fixe",
+    "vp": "{n} Mbit/s · PyroWave, Auto en pause",
+    "vb": "{n} / {m} Mbit/s · baissé, réseau saturé",
+    "pertes": "Pertes · 30 s",
+    "ip": "Images perdues",
+    "pp": "Paquets perdus",
+    "ic": "Images clés",
+    "chemin": "Connexion",
+    "ar": "aller-retour {n} ms",
+    "mes": "Mesures",
+    "mesv": "98 % des images",
+    "sonv": "tampon 20 ms · sortie 12 ms",
+    "epingle": "Garder à l’écran",
+    "il": "il y a {n} s"
+  },
+  "immersif": {
+    "_": "Mode immersif",
+    "aide": "Alt+Tab, la touche ⊞ et les autres raccourcis du système vont à l’ordinateur."
+  },
+  "im": {
+    "plein": "En plein écran",
+    "toujours": "Toujours",
+    "jamais": "Jamais"
+  },
+  "menu": "Menu de session",
+  "me": {
+    "barre": "Barre en haut",
+    "bouton": "Bouton flottant"
+  },
+  "presse": "Presse-papiers partagé",
+  "manettes": {
+    "_": "Manettes",
+    "n": "{n} manettes"
+  },
+  "manette1": "DualSense de Camille",
+  "manette2": "Manette Xbox",
+  "joueur": "Joueur {n}",
+  "mv": {
+    "_": "Manette vue par les jeux",
+    "vu": "Vue par les jeux",
+    "auto": "Auto",
+    "ds": "DualSense",
+    "xbox": "Xbox",
+    "change": "La manette se reconnecte un instant.",
+    "x": "Les jeux la voient comme une manette Xbox, avec toutes ses touches."
+  },
+  "manVue": "Manette vue par les jeux",
+  "mva": {
+    "auto": "La DualSense pour les jeux qui la connaissent, une manette Xbox pour les autres.",
+    "ds": "Les jeux affichent les touches de la DualSense. Les plus anciens peuvent ne pas la reconnaître.",
+    "xbox": "Pour les jeux qui ne connaissent que les manettes Xbox."
+  },
+  "mf": {
+    "gyro": "Gyroscope",
+    "pave": "Pavé tactile",
+    "gach": "Gâchettes adaptatives",
+    "vib": "Vibrations",
+    "hd": "Vibrations HD",
+    "usb": "en USB",
+    "pas": "pas en Xbox"
+  },
+  "vib": "Vibrations",
+  "haptique": "Retour haptique",
+  "toucher": {
+    "_": "Toucher",
+    "aide": "Pavé tactile : tout l’écran déplace le pointeur. Toucher direct : le pointeur va là où le doigt touche."
+  },
+  "to": {
+    "pave": "Pavé tactile",
+    "direct": "Toucher direct"
+  },
+  "clavier": {
+    "_": "Clavier",
+    "cache": "Replier le clavier"
+  },
+  "kbAuto": {
+    "_": "Ouvrir le clavier tout seul",
+    "aide": "Il s’ouvre quand vous touchez un champ de texte, et se referme quand vous le quittez."
+  },
+  "pin": {
+    "abc": "Clavier complet",
+    "eff": "Effacer",
+    "ok": "Valider"
+  },
+  "pad": {
+    "_": "Manette à l’écran",
+    "complete": "Complète",
+    "simple": "Simple",
+    "versS": "Manette simple",
+    "versC": "Manette complète"
+  },
+  "padc": "Manette",
+  "tele": {
+    "tel": "Télécommande en souris",
+    "man": "Manette en souris",
+    "man2": "Stick gauche : pointeur. A : clic. X : clic droit.",
+    "texte": "Taper du texte"
+  },
+  "raccourcis": {
+    "_": "Raccourcis",
+    "tous": "Tous les raccourcis",
+    "fermer": "Fermer les raccourcis"
+  },
+  "plein": {
+    "_": "Plein écran",
+    "non": "Quitter le plein écran"
+  },
+  "pg": {
+    "partager": "Partager",
+    "preter": "Prêter",
+    "enreg": "Enregistrer",
+    "sous": "Avec un code"
+  },
+  "sh": {
+    "titre": "Partager {n}",
+    "intro": "Quelqu’un regarde ou joue avec vous, depuis son appareil. Vous gardez la main.",
+    "creer": "Créer un code",
+    "code": "Code",
+    "qr": "QR code du partage",
+    "lien": "Copier le lien",
+    "copie": "Lien copié.",
+    "nouveau": "Nouveau code",
+    "aide": "« Rejoindre avec un code » dans KyberNow Link, ou ce lien dans un navigateur. Hors de chez vous, vous acceptez chaque invité.",
+    "demande": "{n} demande à rejoindre",
+    "demandeAvis": "{n} demande à rejoindre.",
+    "via": "iPhone ou iPad · hors de chez vous",
+    "via2": "Navigateur · depuis 3 min",
+    "via3": "iPhone ou iPad · hors de chez vous · moins d’une minute",
+    "invites": "Invités",
+    "personne": "Personne pour l’instant.",
+    "manettes": "Manettes",
+    "clavier": "Clavier et souris",
+    "retirer": "Retirer",
+    "parler": "Laisser les invités parler",
+    "arreter": "Arrêter le partage",
+    "arrete": "Partage arrêté."
+  },
+  "accepter": "Accepter",
+  "refuser": "Refuser",
+  "n": {
+    "inv1": "1 invité",
+    "inv": "{n} invités",
+    "dem1": "1 demande"
+  },
+  "r": {
+    "spectateur": "Spectateur",
+    "joueur": "Joueur",
+    "clavier": "Clavier et souris",
+    "tout": "Joueur, clavier et souris"
+  },
+  "pr": {
+    "titre": "Prêter {n}",
+    "intro": "Votre ami joue seul sur l’ordinateur. Votre session se fermera quand votre ami arrivera.",
+    "duree": "Durée",
+    "d1": "1 heure",
+    "d2": "2 heures",
+    "d4": "4 heures",
+    "d0": "Jusqu’à ce que je reprenne",
+    "steam": "Compte Steam",
+    "s1": "Son compte Steam",
+    "s2": "Votre compte Steam",
+    "avert": "Votre ami ne voit ni votre bureau ni vos fenêtres, mais un jeu peut lire vos fichiers : prêtez à des amis de confiance.",
+    "valable": "Pour une séance, valable 24 h.",
+    "annuler": "Annuler le code"
+  },
+  "en": {
+    "titre": "Enregistrer la session",
+    "intro": "L’image et le son vont dans un fichier, sur l’ordinateur. Tout le monde dans la session le voit.",
+    "go": "Enregistrer",
+    "stop": "Arrêter l’enregistrement",
+    "en": "Enregistrement",
+    "avis": "Enregistrement lancé sur l’ordinateur.",
+    "fin": "Enregistrement terminé : retrouvez-le dans Admin › Enregistrements.",
+    "pyro": "PyroWave et AV1 ne s’enregistrent pas : passez en HEVC ou H.264.",
+    "hote": "{n} enregistre la session."
+  },
+  "or": {
+    "ecran": "Écran affiché",
+    "e": "Écran {n}",
+    "adapter": "À la taille de cet écran",
+    "remettre": "Remettre {n}",
+    "plus": "Ajouter un écran",
+    "retirer": "Retirer",
+    "retire": "{n} n’est plus un écran. Ses fenêtres sont revenues sur l’écran 1.",
+    "ajoute": "{n} est maintenant un écran de votre ordinateur.",
+    "autres": "Vos autres ordinateurs",
+    "ouvrir": "Ouvrir",
+    "afficher": "Afficher",
+    "reveil": "Réveiller",
+    "reveille": "Réveil de l’ordinateur…",
+    "ligne": "En ligne",
+    "hors": "Hors ligne",
+    "session": "En session",
+    "ouvert": "{n} s’ouvre dans une autre fenêtre.",
+    "regler": "Votre ordinateur"
+  },
+  "cote": {
+    "_": "Sa place",
+    "g": "À gauche",
+    "d": "À droite"
+  },
+  "ec": {
+    "intro": "Un autre appareil devient un écran de {n}. Vous y glissez vos fenêtres.",
+    "sur": "Sur quel appareil ?",
+    "att": "Demande envoyée à {n}",
+    "attT": "Acceptez-la sur cet appareil. Il ne la posera que la première fois.",
+    "annule": "Annuler"
+  },
+  "su": {
+    "titre": "Continuer sur…",
+    "aide": "Votre session, ou une seule fenêtre, passe sur un autre appareil.",
+    "choisir": "Choisir",
+    "fini": "La session continue sur {n}",
+    "finiT": "Tout est resté ouvert. Vous pouvez la reprendre ici quand vous voulez.",
+    "ici": "Reprendre ici",
+    "fen": "« {n} » continue sur {m}.",
+    "sur": "Sur {n}",
+    "rev": "« {n} » est revenue ici."
+  },
+  "quoi": {
+    "_": "Ce qui change d’appareil",
+    "tout": "Toute la session",
+    "fen": "Une fenêtre"
+  },
+  "fen": {
+    "0": "Tournage du 14 janvier",
+    "1": "Budget",
+    "_": "Fenêtre"
+  },
+  "e": {
+    "capture": "Capture",
+    "encodage": "Encodage",
+    "envoi": "Envoi",
+    "reseau": "Réseau",
+    "decodage": "Décodage",
+    "affichage": "Affichage"
+  },
+  "ea": {
+    "capture": "De la capture de l’image au début de son encodage",
+    "encodage": "Compression de l’image par la carte graphique de l’ordinateur",
+    "envoi": "Mise en paquets et départ sur le réseau",
+    "reseau": "Du départ de l’ordinateur à l’image complète reçue ici",
+    "decodage": "Décompression de l’image par cet appareil",
+    "affichage": "Rendu et attente du prochain rafraîchissement de l’écran"
+  },
+  "ch": {
+    "aide": "Souvent plus rapide que le relais. Votre adresse IP devient visible par l’ordinateur.",
+    "non": "Ce réseau ne la permet pas : la session reste sur le relais.",
+    "inv": "Un invité passe toujours par le relais.",
+    "oui": "Connexion directe : l’image arrive {n} ms plus tôt.",
+    "rel": "La session passe par le relais, sans coupure."
+  },
+  "fin": {
+    "_": "Se déconnecter",
+    "invite": "Quitter le partage",
+    "ami": "Rendre l’ordinateur",
+    "t": "Se déconnecter de {n} ?",
+    "enreg": "L’enregistrement s’arrête, et le fichier reste sur l’ordinateur.",
+    "part": "Le partage s’arrête : {n}.",
+    "rester": "Rester",
+    "amiT": "Rendre l’ordinateur à {n} ?",
+    "ami1": "Vous déconnecter ferme la session : vous pouvez revenir pendant 15 min.",
+    "ami2": "Rendre l’ordinateur termine le prêt."
+  },
+  "inv": {
+    "sur": "Invité sur {n}",
+    "arrive": "Vous regardez l’écran de {n}.",
+    "peut": "Vous pouvez jouer à la manette."
+  },
+  "ami": {
+    "par": "Prêté par {n}",
+    "reste": "Encore 1 h 20"
+  },
+  "fa": {
+    "titre": "Le réseau ralentit",
+    "texte": "Le débit est passé de {n} à 24 Mbit/s pour que l’image reste fluide.",
+    "alleger": "Alléger l’image",
+    "pourquoi": "Voir pourquoi",
+    "fait": "Image en 1920 × 1080 à 60 Hz, pour cette session."
+  },
+  "co": {
+    "titre": "La connexion est coupée",
+    "texte": "Votre ordinateur continue de tourner. L’image reprendra où elle en était.",
+    "essai": "Nouvel essai dans {n} s",
+    "cours": "Reconnexion…",
+    "maintenant": "Réessayer",
+    "reprise": "C’est reparti, après {n} s d’interruption."
+  },
+  "au": {
+    "titre": "La session sur {n} est terminée",
+    "texte": "Un autre appareil a pris la main, ou Admin y a mis fin.",
+    "main": "Reprendre la main",
+    "accueil": "Revenir à l’accueil"
+  },
+  "re": {
+    "avis": "Hors de chez vous : l’image passe par le relais."
+  },
+  "ab": {
+    "titre": "Vous êtes toujours là ?",
+    "hote": "Rien n’a bougé depuis 30 min. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
+    "inv": "Rien n’a bougé depuis 30 min. Sans réponse, vous quittez le partage.",
+    "ami": "Rien n’a bougé depuis 30 min. Sans réponse, l’ordinateur est rendu à {n}.",
+    "rec": "Rien n’a bougé depuis 30 min. La session reste ouverte tant que l’enregistrement tourne, et se fermera ensuite.",
+    "rester": "Rester",
+    "stop": "Arrêter l’enregistrement",
+    "reste": "Il reste {n}"
+  },
+  "ar": {
+    "barre": "Le menu est en haut de l’écran : approchez le pointeur du bord.",
+    "bouton": "Le menu est dans ce bouton. Glissez-le où il ne gêne pas.",
+    "tact": "Le menu se tire depuis le bord droit de l’écran.",
+    "tele": "Retour ou {c} : menu et raccourcis",
+    "manette": "{c} : barre et raccourcis",
+    "manetteM": "{c} : menu et raccourcis"
+  },
+  "rc": {
+    "clavier": "Clavier",
+    "reste": "Ces touches restent à l’app, même en mode immersif.",
+    "prefixe": "Ctrl+Alt+Maj+",
+    "B": "Ouvrir ou fermer la barre",
+    "C": "Caméra : allumer ou éteindre",
+    "D": "Se déconnecter",
+    "F": "Plein écran",
+    "M": "Souris des jeux ou du bureau",
+    "O": "Écrans et autres ordinateurs",
+    "P": "Stylet : pression ou souris",
+    "R": "Enregistrer ou arrêter",
+    "S": "Statistiques",
+    "V": "Micro : envoyé ou coupé",
+    "/": "Tous les raccourcis",
+    "immersif": "Mode immersif",
+    "im0": "En plein écran : tout le clavier va à l’ordinateur, raccourcis du système compris.",
+    "im1": "Alt+Tab, ⊞, Ctrl+Échap",
+    "im1t": "Vont à l’ordinateur",
+    "im2": "Ctrl+Alt+Suppr",
+    "im2t": "Reste à ce PC. Pour l’ordinateur : Commandes › Touches",
+    "manette": "Manette",
+    "ma1": "L1 + R1 + Start + Select",
+    "ma1t": "Ouvrir ou fermer le menu",
+    "ma1b": "Ouvrir ou fermer la barre",
+    "ma2": "Croix, A, B",
+    "ma2t": "Dans la barre ou le menu : aller, choisir, fermer",
+    "souris": "Manette en souris",
+    "so1": "Stick gauche",
+    "so1t": "Pointeur",
+    "so2": "Stick droit",
+    "so2t": "Molette",
+    "so3": "A, X, B",
+    "so3t": "Clic, clic droit, clic du milieu",
+    "so4": "L1, R1",
+    "so4t": "Fenêtre précédente, suivante",
+    "tele": "Télécommande",
+    "te1": "Retour",
+    "te1t": "Menu",
+    "te2": "Croix, OK, Lecture",
+    "te2t": "Flèches, Entrée, Espace"
+  },
+  "tv": {
+    "aide": "Retour ou {c} : fermer le menu",
+    "aideP": "Retour : niveau précédent. {c} : retour au jeu",
+    "aide2": "Pendant le menu, les manettes pilotent KyberNow Link ; le jeu ne reçoit rien."
+  }
+}

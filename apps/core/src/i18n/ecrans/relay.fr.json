@@ -1,0 +1,128 @@
+{
+  "public": {
+    "metaTitle": "Rejoindre un ordinateur · KyberNow Share",
+    "title": "Rejoindre un ordinateur",
+    "text": "Entrez le code qu’on vous a donné, pour un partage ou un prêt.",
+    "codeLabel": "Code à six chiffres",
+    "join": "Rejoindre avec un code",
+    "accountTitle": "Vous avez un compte KyberNow",
+    "accountText": "Retrouvez vos ordinateurs et les personnes à qui vous les ouvrez.",
+    "signIn": "Se connecter à votre compte",
+    "create": "Créer un compte",
+    "sso": "Se connecter avec Studio Méridien",
+    "app": "Le code marche aussi dans KyberNow Link, avec « Rejoindre avec un code ».",
+    "privacyNote": "Ce relais fait passer la connexion entre les appareils. Il voit leurs adresses, les débits et les codes de partage.",
+    "privacy": "Confidentialité",
+    "about": "Découvrir KyberNow",
+    "errors": {
+      "short": "Le code a six chiffres.",
+      "unknown": "Aucun partage avec ce code. Demandez à la personne de vous le relire.",
+      "tooMany": "Trop d’essais. Réessayez dans une minute.",
+      "offline": "L’ordinateur est éteint ou en veille.",
+      "full": "Ce partage a déjà ses quatre invités."
+    }
+  },
+  "admin": {
+    "title": "Votre relais",
+    "nav": {
+      "home": "Accueil",
+      "devices": "Appareils",
+      "accounts": "Comptes",
+      "teams": "Équipes",
+      "sso": "SSO",
+      "version": "Version"
+    },
+    "status": {
+      "good": {
+        "label": "Le relais fonctionne",
+        "text": "3 ordinateurs reliés, 1 session en cours."
+      },
+      "watch": {
+        "label": "Un point à voir",
+        "text": "Votre fichier docker-compose.yml est plus ancien que le relais. Certains réglages ne sont pas pris en compte.",
+        "action": "Voir comment le remplacer"
+      },
+      "problem": {
+        "label": "Un problème à régler",
+        "text": "La base des comptes ne répond pas. Personne ne peut se connecter à son compte.",
+        "action": "Voir le journal"
+      }
+    },
+    "devices": {
+      "title": "Appareils à accepter",
+      "help": "Comparez le code avec celui qui s’affiche sur l’appareil.",
+      "empty": "Aucune demande.",
+      "accept": "Accepter",
+      "refuse": "Refuser",
+      "accepted": "Appareils acceptés",
+      "remove": "Retirer",
+      "removeHelp": "L’appareil devra redemander l’accès."
+    },
+    "accounts": {
+      "title": "Comptes",
+      "text": "Les personnes qui se connectent à ce relais.",
+      "suspend": "Suspendre",
+      "resume": "Réactiver",
+      "suspendHelp": "Ferme ses sessions et refuse ses connexions. Ses ordinateurs et ses droits sont gardés.",
+      "delete": "Supprimer le compte",
+      "deleteConfirm": "Supprimer le compte de Léo ? Ses données seront effacées et ses ordinateurs détachés, sans retour possible."
+    },
+    "teams": {
+      "title": "Équipes",
+      "text": "Les personnes et les ordinateurs, par équipe.",
+      "item": "Studio Méridien",
+      "detail": "6 personnes, 3 ordinateurs",
+      "create": "Créer une équipe"
+    },
+    "sso": {
+      "title": "Connexion d’entreprise (SSO)",
+      "text": "Vos équipes se connectent avec leur compte habituel, par OpenID Connect.",
+      "on": "Reliée à Studio Méridien",
+      "off": "Pas encore reliée",
+      "test": "Essayer la connexion",
+      "help": "Le fournisseur se déclare dans le fichier .env du relais.",
+      "fournisseur": "Fournisseur",
+      "adresse": "Adresse de retour",
+      "regle": "Connexion par mot de passe",
+      "regleV": "Permise pour les comptes invités",
+      "dernier": "Dernier essai",
+      "dernierV": "Aujourd’hui à 9 h 12, sans erreur",
+      "etapes": {
+        "0": "Le relais ouvre la page de votre entreprise.",
+        "1": "La personne s’y connecte comme d’habitude.",
+        "2": "Elle revient ici, avec les ordinateurs de son équipe."
+      },
+      "essai": "Essai en cours…",
+      "reussi": "La connexion marche"
+    },
+    "version": {
+      "title": "Version",
+      "current": "Relais 0.90",
+      "ok": "À jour",
+      "available": "Une nouvelle version est disponible",
+      "action": "Voir comment mettre à jour",
+      "nouveau": "Dans cette version",
+      "etat": "Ce qui tourne"
+    },
+    "carte": "Ordinateurs reliés",
+    "taille": "Nombre d’ordinateurs",
+    "passe": "La connexion passe par ce relais",
+    "libre": "Relié, sans session",
+    "hors": "Hors ligne",
+    "plus": "et {n} autres",
+    "sessions": "En ce moment",
+    "col": {
+      "nom": "Nom",
+      "app": "App",
+      "vu": "État",
+      "equipe": "Équipe",
+      "acces": "Connexion"
+    },
+    "suspendu": "Suspendu",
+    "personnes": "{n} personnes",
+    "ordinateurs": "{n} ordinateurs",
+    "une": "1 personne",
+    "un": "1 ordinateur",
+    "ouvre": "Ouvre"
+  }
+}

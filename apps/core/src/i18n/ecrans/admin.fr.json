@@ -1,0 +1,306 @@
+{
+  "title": "KyberNow Admin",
+  "signOut": "Se déconnecter d’Admin",
+  "nav": {
+    "home": "Accueil",
+    "access": "Accès",
+    "network": "Réseau",
+    "security": "Sécurité",
+    "help": "Dépannage"
+  },
+  "home": {
+    "status": {
+      "good": {
+        "label": "Tout va bien",
+        "text": "La Station est à jour et vos appareils peuvent se connecter.",
+        "checked": "Vérifié il y a 2 min"
+      },
+      "watch": {
+        "label": "Un point à voir",
+        "text": "Le relais ne répond pas. Pour le moment, vos appareils ne se connectent que chez vous.",
+        "action": "Voir le réseau"
+      },
+      "problem": {
+        "label": "Un problème à régler",
+        "text": "L’horloge de cet ordinateur retarde de 7 minutes. Hors de chez vous, vos appareils sont refusés.",
+        "action": "Voir comment la régler"
+      }
+    },
+    "session": {
+      "title": "En ce moment",
+      "none": "Personne n’est connecté.",
+      "active": "Télé du salon · depuis 25 min",
+      "end": "Mettre fin à la session"
+    },
+    "access": {
+      "title": "Qui a accès",
+      "devices": "4 appareils",
+      "accounts": "2 comptes",
+      "guests": "Aucun invité",
+      "action": "Gérer les accès"
+    },
+    "away": {
+      "title": "Hors de chez vous",
+      "on": "Accès activé",
+      "off": "Accès coupé",
+      "relay": "Par share.kybernow.app",
+      "action": "Régler le réseau"
+    },
+    "security": {
+      "title": "Sécurité",
+      "password": "Mot de passe d’Admin défini",
+      "attempts": "Aucun accès bloqué",
+      "remote": "Admin à distance coupé",
+      "action": "Voir la sécurité"
+    },
+    "events": {
+      "title": "Événements récents",
+      "action": "Voir tous les événements",
+      "empty": "Les connexions et les changements s’afficheront ici."
+    },
+    "daily": {
+      "text": "Les écrans, le son et le prêt se règlent dans Link, sur un appareil de confiance.",
+      "action": "Ouvrir Link"
+    }
+  },
+  "request": {
+    "title": "Tablette de la cuisine demande l’accès",
+    "code": "Code affiché sur l’appareil",
+    "help": "Acceptez seulement si les deux codes sont identiques.",
+    "accept": "Accepter cet appareil",
+    "refuse": "Refuser"
+  },
+  "access": {
+    "title": "Accès",
+    "text": "Les appareils et les personnes qui peuvent ouvrir cet ordinateur.",
+    "add": "Ajouter un appareil",
+    "invite": "Inviter à distance",
+    "devices": {
+      "title": "Appareils"
+    },
+    "accounts": {
+      "title": "Comptes"
+    },
+    "guests": {
+      "title": "Invités",
+      "empty": "Aucun invité en ce moment.",
+      "help": "Un invité perd son accès à la fin du partage."
+    },
+    "trust": {
+      "label": "Appareil de confiance",
+      "help": "Il peut changer les réglages de l’ordinateur, le redémarrer et le mettre à jour.",
+      "give": "Faire confiance à cet appareil",
+      "remove": "Retirer ce droit",
+      "confirm": "Faire confiance à Tablette de la cuisine ? Toute personne qui s’en sert pourra changer les réglages de l’ordinateur."
+    },
+    "remove": "Retirer l’accès",
+    "removeConfirm": "Retirer l’accès de Tablette de la cuisine ? Il faudra comparer un nouveau code pour l’ajouter."
+  },
+  "network": {
+    "title": "Réseau",
+    "text": "Comment vos appareils joignent cet ordinateur.",
+    "local": {
+      "label": "Sur votre réseau",
+      "value": "Relié par câble"
+    },
+    "away": {
+      "label": "Accès hors de chez vous",
+      "help": "Vos appareils passent par le relais quand ils sont sur un autre réseau."
+    },
+    "relay": {
+      "label": "Relais",
+      "help": "Laissez vide pour ne pas en utiliser.",
+      "ok": "Relais joint",
+      "down": "Relais injoignable"
+    },
+    "ports": {
+      "label": "Ports réseau",
+      "help": "Si vous changez le port de l’image, il faudra ajouter de nouveau l’ordinateur sur vos appareils."
+    }
+  },
+  "security": {
+    "title": "Sécurité",
+    "text": "Ce qui protège cet ordinateur.",
+    "password": {
+      "label": "Mot de passe d’Admin",
+      "help": "Le changer ferme les autres sessions d’Admin.",
+      "action": "Changer le mot de passe"
+    },
+    "remote": {
+      "label": "Admin à distance",
+      "help": "Pour ouvrir Admin hors de chez vous, avec une clé gardée par votre téléphone."
+    },
+    "accounts": {
+      "label": "Accepter les comptes KyberNow",
+      "help": "Coupé, seuls vos appareils ajoutés par code et les personnes que vous invitez peuvent entrer."
+    },
+    "blocked": {
+      "label": "Accès bloqués",
+      "none": "Aucun",
+      "help": "Après dix essais faux, une adresse est bloquée pendant 10 minutes."
+    }
+  },
+  "help": {
+    "title": "Dépannage",
+    "text": "Pour comprendre ce qui ne marche pas.",
+    "restart": {
+      "label": "Redémarrer la Station",
+      "help": "Environ 30 secondes. La session en cours sera coupée."
+    },
+    "displays": {
+      "label": "Rallumer les écrans",
+      "help": "Si les écrans de l’ordinateur restent noirs après une session."
+    },
+    "rollback": {
+      "label": "Revenir à la version précédente",
+      "help": "La Station redémarre. Comptez une minute environ."
+    },
+    "log": {
+      "label": "Journal",
+      "help": "À joindre à votre message si vous nous demandez de l’aide.",
+      "action": "Télécharger le journal"
+    }
+  },
+  "events": {
+    "session": {
+      "time": "20:41",
+      "text": "Télé du salon s’est connectée"
+    },
+    "loanEnd": {
+      "time": "18:00",
+      "text": "Sam a rendu l’ordinateur"
+    },
+    "loan": {
+      "time": "14:03",
+      "text": "Ordinateur prêté à Sam"
+    },
+    "recording": {
+      "time": "Hier, 21:56",
+      "text": "Enregistrement terminé, 42 min"
+    },
+    "paired": {
+      "time": "Dimanche, 10:12",
+      "text": "Tablette de la cuisine a reçu son accès"
+    },
+    "blocked": {
+      "time": "Samedi, 03:27",
+      "text": "Accès hors de chez vous bloqué 10 min après trop d’essais"
+    }
+  },
+  "features": {
+    "web": {
+      "ouvre": "Ouvrir dans le navigateur",
+      "onglet": "{n}, dans un nouvel onglet",
+      "libre": "KyberNow Link s’ouvre dans un nouvel onglet.",
+      "pris": "{n} est en session. Ouvrir ici y mettra fin.",
+      "ouvert": "Ouvert dans un autre onglet.",
+      "ici": "Navigateur · à l’instant",
+      "link": "Ouvrir l’app KyberNow Link"
+    },
+    "inactif": {
+      "titre": "Sessions inactives",
+      "aide": "Pour qu’une session oubliée ne garde pas l’ordinateur occupé.",
+      "choix": {
+        "0": "Jamais",
+        "1": "15 min",
+        "2": "30 min",
+        "3": "60 min"
+      },
+      "jamais": "Une session dure jusqu’à ce que quelqu’un y mette fin.",
+      "geste": "Dernier geste",
+      "avis": "« Vous êtes toujours là ? »",
+      "fin": "Fin",
+      "min": "{n} min",
+      "ligne": "Après {a} min sans geste, un avis s’affiche. La session s’arrête à {b} min.",
+      "compte": "Comptent comme un geste : le clavier, la souris, la manette, le toucher et le stylet. Un film qui joue ne compte pas.",
+      "cas": {
+        "0": "Un invité inactif part seul. Les autres restent.",
+        "1": "Un prêt inactif rend l’ordinateur.",
+        "2": "Un enregistrement en cours repousse la fin."
+      }
+    },
+    "reveil": {
+      "titre": "Réveil des autres ordinateurs",
+      "droit": "Cet ordinateur peut les réveiller",
+      "aide": "Tant qu’il est allumé, il peut en réveiller un autre du même réseau, même quand vous êtes loin.",
+      "coupe": "Coupé, un ordinateur éteint se rallume sur place.",
+      "qui": "Lesquels",
+      "autorise": "{n} peut être réveillé d’ici",
+      "reveiller": "Réveiller",
+      "envoye": "Demande envoyée par {n}",
+      "ligne": "{n} est en ligne",
+      "rien": "Toujours pas de réponse",
+      "encore": "Réessayer",
+      "derniere": "Dernière demande",
+      "hier": "Hier à 21:12, depuis iPhone de Camille. {n} était en ligne 18 s après.",
+      "now": "À l’instant, depuis Admin.",
+      "enligne": "En ligne",
+      "horsligne": "Hors ligne"
+    },
+    "direct": {
+      "titre": "Connexion directe",
+      "aide": "Plus rapide quand elle est possible, sans port à ouvrir. L’autre appareil voit votre adresse IP.",
+      "coupe": "Coupée : hors de chez vous, tout passe par le relais.",
+      "avant": "Allumez d’abord l’accès hors de chez vous.",
+      "invites": "Vos invités",
+      "invitesA": "Ils passent toujours par le relais. Ils ne voient pas votre adresse IP.",
+      "chemin": "Directe",
+      "relais": "Par le relais"
+    },
+    "pads": {
+      "titre": "Manettes",
+      "neuf": "Pilote DualSense installé",
+      "vieux": "Ancien pilote en service",
+      "cours": "Installation du pilote…",
+      "neufA": "Les jeux reconnaissent votre DualSense comme si elle était branchée à l’ordinateur.",
+      "vieuxA": "Les jeux voient une manette Xbox ou PS4, sans les gâchettes adaptatives de la DualSense.",
+      "marche": {
+        "0": "Gyroscope",
+        "1": "Pavé tactile",
+        "2": "Gâchettes adaptatives"
+      },
+      "revenir": "Revenir à l’ancien pilote",
+      "installer": "Installer le pilote DualSense",
+      "demande": "Revenir à l’ancien pilote ? Vos manettes se déconnecteront quelques secondes et les gâchettes adaptatives ne marcheront plus.",
+      "oui": "Revenir à l’ancien",
+      "triche": "Jeux en ligne",
+      "tricheA": "Certains anti-triches refusent les manettes virtuelles. Si un jeu ne démarre plus ou ignore votre manette, revenez à l’ancien pilote."
+    },
+    "cpt": {
+      "titre": "Vos ordinateurs",
+      "relais": "Votre relais",
+      "sortir": "Se déconnecter du compte",
+      "qui": "Camille",
+      "retour": "Vos ordinateurs",
+      "dernier": "Ouvert hier, pendant 1 h 12",
+      "admin": "Ouvrir Admin",
+      "adminC": "Admin",
+      "adminDe": "Ouvrir Admin de {n}",
+      "note": "« Ouvrir dans le navigateur » affiche l’écran de l’ordinateur. « Ouvrir Admin » mène à ses réglages.",
+      "cherche": "Chercher un ordinateur",
+      "rien": "Aucun ordinateur à ce nom.",
+      "quand": "Ouvrir quand même",
+      "confirme": "La session de {n} s’arrêtera tout de suite. Prévenez avant d’ouvrir.",
+      "annuler": "Annuler",
+      "fermer": "Fermer"
+    },
+    "etat": {
+      "libre": "En ligne",
+      "ouvert": "Ouvert dans un autre onglet",
+      "pris": "{p} s’en sert depuis 12 min",
+      "prete": "Prêté à {p} jusqu’à 18 h",
+      "preteA": "Vous pourrez l’ouvrir ensuite.",
+      "eteint": "Hors ligne",
+      "peut": "{r} peut le réveiller.",
+      "peutPas": "Aucun ordinateur allumé de son réseau ne peut le réveiller.",
+      "droit": "Vous n’y avez pas accès",
+      "droitA": "{p} le gère et peut vous l’ouvrir."
+    },
+    "aide": {
+      "restart": "Redémarrer",
+      "displays": "Rallumer",
+      "rollback": "Revenir",
+      "log": "Télécharger"
+    }
+  }
+}

@@ -309,6 +309,8 @@ git add site/updates/appcast.xml && git commit -m "Flux des mises à jour : reco
 | Relais | Linux | `cargo test --locked --workspace` de `server/relay` et de son tunnel |
 | Banc de mesure | Linux | `cargo build --locked` de `tools/banc`, qui recompile `apps/core/src/adaptive.rs` |
 
+`.github/workflows/identite.yml`, à chaque push et pull request vers `main` ou `refonte-0.90` qui touche `brand/v3`, `docs/refonte-0.90`, `apps/core/rules` ou les textes de la 0.90 : la source de `brand/v3` égale aux maquettes, ses produits, images et catalogues à jour, et le calcul du mouvement (`kybernow-rules`) contre les relevés de la maquette. Quelques secondes, sans navigateur.
+
 `.github/workflows/relay-image.yml` repasse les essais du relais avant de construire l'image Docker : une régression ne part pas vers les relais, qui se mettent à jour d'eux-mêmes chaque nuit. Sa version (lancement à la main) passe par l'environnement du script, jamais dans son texte.
 
 Ce qu'elle ne couvre pas :

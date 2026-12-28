@@ -1,0 +1,1198 @@
+{
+  "moi": "Ce Mac",
+  "moiTel": "Cet iPhone",
+  "lemoi": "ce Mac",
+  "lemoiTel": "cet iPhone",
+  "cherche": "Rechercher un réglage",
+  "chercheC": "Rechercher",
+  "vide": "Aucun réglage ne correspond à « {q} ».",
+  "trouves": "{x} réglages trouvés",
+  "trouve1": "1 réglage trouvé",
+  "effacer": "Effacer la recherche",
+  "vautMoi": "Vos autres appareils gardent leurs réglages.",
+  "vautPc": "Vaut pour tous les appareils qui s’y connectent.",
+  "vautApp": "Pour tous vos ordinateurs",
+  "seulMoi": "Pour {lemoi} seulement",
+  "tousApp": "Pour tous vos appareils",
+  "admin": "Ouvrir Admin",
+  "adminT": "Accès, sécurité et réseau",
+  "fiche": "Nom, teinte et informations",
+  "retour": "Accueil",
+  "rubriques": "Rubriques",
+  "saved": "Enregistré",
+  "oui": "Activé",
+  "non": "Désactivé",
+  "prochaine": "À partir de la prochaine connexion",
+  "rub": {
+    "image": {
+      "0": "Image",
+      "1": "Ce que cet écran reçoit de l’ordinateur."
+    },
+    "son": {
+      "0": "Son, micro et caméra",
+      "1": "Ce que vous entendez ici, et ce que l’ordinateur entend et voit de vous."
+    },
+    "commandes": {
+      "0": "Commandes",
+      "1": "Ce que votre clavier, votre souris, votre stylet et votre manette font sur l’ordinateur."
+    },
+    "connexion": {
+      "0": "Connexion",
+      "1": "Le chemin entre l’ordinateur et vous, et le délai de la dernière session."
+    },
+    "ecrans": {
+      "0": "Écrans et son",
+      "1": "Ce que l’ordinateur fait de ses écrans et de ses haut-parleurs pendant une session."
+    },
+    "veille": {
+      "0": "Veille et réveil",
+      "1": "Pour qu’il soit prêt quand vous en avez besoin."
+    },
+    "apps": {
+      "0": "Applications",
+      "1": "Ce qui s’ouvre quand un appareil se connecte, et les titres que vous lancez depuis l’accueil."
+    },
+    "invites": {
+      "0": "Invités",
+      "1": "Jusqu’à quatre personnes regardent votre écran ou jouent avec vous."
+    },
+    "pret": {
+      "0": "Prêt",
+      "1": "Une personne utilise l’ordinateur à votre place, avec les apps que vous choisissez."
+    },
+    "videos": {
+      "0": "Enregistrements",
+      "1": "Vos sessions en vidéo, gardées sur l’ordinateur."
+    },
+    "maj": {
+      "0": "Mise à jour",
+      "1": "La Station cherche les nouvelles versions toutes les six heures."
+    },
+    "fiche": {
+      "0": "{n}",
+      "1": "Comment vous le reconnaissez, et ce que l’on sait de lui."
+    },
+    "comptes": {
+      "0": "Comptes",
+      "1": "Vos ordinateurs vous suivent d’un appareil à l’autre."
+    },
+    "general": {
+      "0": "Général",
+      "1": "La langue, l’apparence et le démarrage de KyberNow Link."
+    },
+    "appareil": {
+      "0": "Ce Mac",
+      "1": "Ce qu’il sait faire, et ce que vous y avez branché."
+    },
+    "raccourcis": {
+      "0": "Raccourcis",
+      "1": "Ces touches restent à l’app, même quand tout le clavier va à l’ordinateur."
+    },
+    "playstation": {
+      "0": "PlayStation",
+      "1": "Vos comptes PlayStation Network et les consoles de votre réseau."
+    },
+    "majapp": {
+      "0": "Mises à jour",
+      "1": "KyberNow Link cherche au lancement, puis toutes les six heures."
+    },
+    "apropos": {
+      "0": "À propos",
+      "1": "La version, et de quoi nous aider si quelque chose ne va pas."
+    }
+  },
+  "r": {
+    "codec": {
+      "0": "Format vidéo",
+      "1": "La façon de compresser l’image pour le réseau."
+    },
+    "debit": {
+      "0": "Débit",
+      "1": "Plus de débit, plus de détails dans les scènes chargées."
+    },
+    "couleurs": {
+      "0": "Couleurs",
+      "1": "Le texte net et le HDR ne vont pas ensemble : choisissez ce qui compte ici."
+    },
+    "transport": {
+      "0": "Quand une image se perd",
+      "1": "Ce que fait l’app si le réseau en laisse tomber une."
+    },
+    "adaptatif": {
+      "0": "Débit adaptatif",
+      "1": "Baisse le débit quand le réseau sature, puis le remonte. Coupé, il ne bouge jamais."
+    },
+    "def": {
+      "0": "Définition",
+      "1": "Comme cet écran : {l} × {h}, sans agrandir ni réduire l’image."
+    },
+    "agrandir": {
+      "0": "Agrandir l’image à la taille de l’écran",
+      "1": "Quand l’image arrive plus petite que votre écran, la puce graphique de l’appareil l’agrandit à ses pixels. Coupé de lui-même si {lemoi} est trop lent."
+    },
+    "nettete": {
+      "0": "Netteté",
+      "1": "Pour l’image agrandie. Trop poussée, elle dessine un liseré autour des formes."
+    },
+    "hz": {
+      "0": "Images par seconde",
+      "1": "Votre écran en affiche {hz}. Moins d’images, c’est moins de débit et de batterie, mais des gestes moins fluides."
+    },
+    "vus": {
+      "0": "Écrans affichés",
+      "1": "Auto : tous vos écrans en Bureau et Max, un seul en Jeu. Chacun montre un écran de l’ordinateur."
+    },
+    "sync": {
+      "0": "Affichage des images",
+      "1": "Synchronisé évite les déchirures. Immédiat gagne une fraction de milliseconde ; un écran à fréquence variable (VRR) les évite aussi."
+    },
+    "garder": {
+      "0": "Garder la dernière image",
+      "1": "Elle sert de fond à cet ordinateur sur l’accueil, et reste sur cet appareil."
+    },
+    "voies": {
+      "0": "Son",
+      "1": "Auto prend autant de voies que vos enceintes ou votre casque."
+    },
+    "micro": {
+      "0": "Micro",
+      "1": "Pour parler dans un jeu, un appel ou une visio. Ce choix est retenu pour {n}."
+    },
+    "camera": {
+      "0": "Définition de la caméra",
+      "1": "La caméra est éteinte au début de chaque session ; ⌃⌥⌘C l’allume. En 1080p, elle demande environ 4 Mbit/s vers l’ordinateur."
+    },
+    "souris": {
+      "0": "Souris",
+      "1": "Auto passe à la souris des jeux quand un jeu en plein écran cache le pointeur. ⌃⌥⌘M pour changer en session."
+    },
+    "stylet": {
+      "0": "Stylet",
+      "1": "Pression : un vrai stylet, pour dessiner. Souris : il pointe et clique, rien de plus."
+    },
+    "immersif": {
+      "0": "Mode immersif",
+      "1": "⌘ Tab, ⌘ Espace et les autres raccourcis du Mac vont à l’ordinateur."
+    },
+    "cmd": {
+      "0": "⌘ envoyée comme Ctrl",
+      "1": "⌘C et ⌘V copient et collent sur le PC, comme sur votre Mac."
+    },
+    "clavauto": {
+      "0": "Ouvrir le clavier tout seul",
+      "1": "Touchez un champ de texte de l’ordinateur : le clavier s’ouvre. Il se referme quand vous quittez le champ, sauf si vous l’avez ouvert vous-même."
+    },
+    "manette": {
+      "0": "Manette vue par les jeux",
+      "1": "Auto garde votre DualSense si {n} le permet, et la présente sinon comme une manette Xbox."
+    },
+    "menu": {
+      "0": "Menu de session",
+      "1": "Ce qui ouvre les réglages pendant une session."
+    },
+    "presse": {
+      "0": "Presse-papiers partagé",
+      "1": "Le texte copié d’un côté se colle de l’autre."
+    },
+    "chemin": {
+      "0": "Chemin utilisé aujourd’hui",
+      "1": "Ce que prend l’image entre {n} et {lemoi}."
+    },
+    "directe": {
+      "0": "Connexion directe hors de chez vous",
+      "1": "L’image prend le chemin le plus court, sans passer par le relais. En échange, votre adresse IP devient visible par l’autre appareil."
+    },
+    "invrelais": {
+      "0": "Vos invités",
+      "1": "Ils passent toujours par le relais. Ils ne voient pas votre adresse IP."
+    },
+    "reconnexion": {
+      "0": "Se reconnecter après une coupure",
+      "1": "La session reprend où elle en était."
+    },
+    "virtuel": {
+      "0": "Écran à la taille de l’appareil",
+      "1": "L’ordinateur crée un écran pour la session. Les siens s’éteignent et reviennent à la fin."
+    },
+    "jeudef": {
+      "0": "Si un jeu change la définition",
+      "1": "L’image suit le jeu, ou reprend la taille de votre écran."
+    },
+    "hdrpc": {
+      "0": "Permettre le HDR",
+      "1": "Ses écrans passent en HDR si l’appareil connecté le demande."
+    },
+    "gamma": {
+      "0": "Contraste du bureau en HDR",
+      "1": "Doux garde les noirs d’un écran ordinaire. Celui de Windows les éclaircit."
+    },
+    "sonpc": {
+      "0": "Envoyer le son aux appareils",
+      "1": "L’ordinateur reste muet pendant la session."
+    },
+    "qualite": {
+      "0": "Qualité du son",
+      "1": "HD suffit : on ne l’entend plus de l’original. Studio demande un peu plus de débit."
+    },
+    "essai": {
+      "0": "Un doute sur les écrans ?",
+      "1": "L’essai crée l’écran pendant 15 s, puis rend les vôtres. Rallumer les rend tout de suite."
+    },
+    "reveil": {
+      "0": "Réveil depuis vos appareils",
+      "1": "Marche quand l’ordinateur est en veille. Le câble est plus sûr que le Wi-Fi."
+    },
+    "reveilpar": {
+      "0": "Réveillé par",
+      "1": "Il faut un ordinateur allumé sur le même réseau. Auto en choisit un parmi les vôtres."
+    },
+    "reveille": {
+      "0": "Peut réveiller vos autres ordinateurs",
+      "1": "Tant que {n} est allumé, il peut envoyer le signal de réveil aux ordinateurs de son réseau."
+    },
+    "essaireveil": {
+      "0": "Essayer le réveil",
+      "1": "{c} est hors ligne en ce moment. Envoyez-lui le signal depuis {n}."
+    },
+    "eveille": {
+      "0": "Rester éveillé pendant une session",
+      "1": "L’ordinateur ne se met pas en veille tant qu’un appareil est connecté."
+    },
+    "demarrer": {
+      "0": "Démarrer la Station avec l’ordinateur",
+      "1": "Vos appareils le trouvent dès qu’il est allumé."
+    },
+    "titres": {
+      "0": "Montrer les titres sur l’accueil",
+      "1": "Vos jeux et vos apps s’affichent sous l’ordinateur. Un clic ouvre la session et lance le titre."
+    },
+    "catalogue": {
+      "0": "Titres trouvés",
+      "1": "Dans Steam, Epic, GOG, Ubisoft et les apps installées. Vos favoris viennent en premier."
+    },
+    "titresinv": {
+      "0": "Titres que voient les invités",
+      "1": "Ils les voient, mais vous seul pouvez les lancer."
+    },
+    "titrespret": {
+      "0": "Titres que voient les emprunteurs",
+      "1": "Les apps permises dans Prêt, et rien d’autre : {a}."
+    },
+    "ouvrir": {
+      "0": "Au début de la session",
+      "1": "Un titre choisi sur l’accueil passe avant cette app."
+    },
+    "fermer": {
+      "0": "Fermer l’app à la fin",
+      "1": "Pour Steam Big Picture et les apps qui savent se fermer proprement."
+    },
+    "saufbureau": {
+      "0": "Ne rien ouvrir en profil Bureau",
+      "1": "Vous arrivez alors sur le bureau, tel que vous l’avez laissé."
+    },
+    "partage": {
+      "0": "Autoriser le partage",
+      "1": "Désactivé, plus personne ne peut entrer avec un code de partage."
+    },
+    "parler": {
+      "0": "Laisser les invités parler",
+      "1": "L’ordinateur reçoit leur micro. À réactiver à chaque partage."
+    },
+    "pretok": {
+      "0": "Autoriser le prêt",
+      "1": "L’ordinateur ne se met plus en veille tout seul tant que le prêt est autorisé."
+    },
+    "duree": {
+      "0": "Durée proposée",
+      "1": "Vous pouvez la changer à chaque prêt."
+    },
+    "steam": {
+      "0": "Compte Steam",
+      "1": "Avec le vôtre, la personne joue à vos jeux et sur vos sauvegardes."
+    },
+    "permises": {
+      "0": "Apps permises",
+      "1": "Les autres restent bloquées pendant le prêt."
+    },
+    "prenom": {
+      "0": "Votre prénom",
+      "1": "La personne lit « Camille vous prête son ordinateur »."
+    },
+    "enreg": {
+      "0": "Permettre l’enregistrement",
+      "1": "Tout le monde dans la session voit qu’elle est enregistrée. ⌃⌥⌘R pour commencer."
+    },
+    "gardervid": {
+      "0": "Garder les vidéos",
+      "1": "Les plus anciennes sont ensuite effacées."
+    },
+    "dossier": {
+      "0": "Dossier",
+      "1": "Vidéos › KyberNow. 412 Go libres sur ce disque."
+    },
+    "version": {
+      "0": "KyberNow Station 0.90",
+      "1": "Environ une minute. Une session en cours sera coupée."
+    },
+    "canal": {
+      "0": "Versions reçues",
+      "1": "Les versions bêta arrivent plus tôt et peuvent avoir des défauts."
+    },
+    "relance": {
+      "0": "Redémarrer la Station",
+      "1": "Environ 30 secondes. Une session en cours sera coupée."
+    },
+    "icloud": {
+      "0": "Synchroniser avec iCloud",
+      "1": "Vos ordinateurs et vos consoles arrivent sur vos autres appareils Apple."
+    },
+    "langue": {
+      "0": "Langue",
+      "1": "L’app change tout de suite."
+    },
+    "apparence": {
+      "0": "Apparence",
+      "1": "Une session garde toujours un fond sombre autour de l’image."
+    },
+    "sons": {
+      "0": "Sons de l’interface",
+      "1": "Le passage de l’image, une demande d’accès, une erreur."
+    },
+    "ouverture": {
+      "0": "Ouvrir avec votre session",
+      "1": "KyberNow Link démarre sans fenêtre : vos ordinateurs vous attendent dans la barre des menus."
+    },
+    "accueil": {
+      "0": "Revoir l’accueil",
+      "1": "Les premiers écrans, pour ajouter un ordinateur ou un compte."
+    },
+    "hdrcal": {
+      "0": "Réglage du HDR",
+      "1": "Quatre étapes pour que les jeux connaissent les vraies lumières de cet écran."
+    },
+    "quelmicro": {
+      "0": "Micro utilisé",
+      "1": "Débranché, il laisse la place à celui du système, puis revient."
+    },
+    "echo": {
+      "0": "Réduire l’écho et le bruit",
+      "1": "Retire le son de l’ordinateur et le bruit autour de vous. À couper pour un micro de studio."
+    },
+    "batterie": {
+      "0": "Sur batterie",
+      "1": "Alléger limite les sessions à 30 images par seconde ; le débit suit."
+    },
+    "testpad": {
+      "0": "Essayer une manette",
+      "1": "DualSense, branchée. Chaque bouton s’allume quand vous appuyez."
+    },
+    "rappel": {
+      "0": "Rappel à chaque session",
+      "1": "Un avis bref en bas de l’image dit comment ouvrir cette liste."
+    },
+    "psn": {
+      "0": "Comptes PlayStation Network",
+      "1": "Chaque compte garde ses consoles."
+    },
+    "consoles": {
+      "0": "Consoles sur ce réseau",
+      "1": "L’image, les touches et la DualSense se règlent dans les réglages de chaque console."
+    },
+    "versionapp": {
+      "0": "KyberNow Link 0.90",
+      "1": "Chaque version est vérifiée avant de s’installer."
+    },
+    "canalapp": {
+      "0": "Versions reçues",
+      "1": "Repasser aux versions stables n’installe pas une version plus ancienne."
+    },
+    "journal": {
+      "0": "Envoyer le journal",
+      "1": "Un fichier texte qui raconte ce qui s’est passé. Vous choisissez à qui l’envoyer."
+    },
+    "licences": {
+      "0": "Logiciels libres",
+      "1": "KyberNow utilise Kyber, VLC et d’autres logiciels libres."
+    }
+  },
+  "v": {
+    "couleurs": {
+      "0": "Standard",
+      "1": "Texte net",
+      "2": "HDR"
+    },
+    "transport": {
+      "0": "Rapide",
+      "1": "Fiable"
+    },
+    "def": {
+      "0": "Comme cet écran",
+      "1": "Au plus 4K",
+      "2": "Sur mesure",
+      "3": "Comme la fenêtre"
+    },
+    "hz": {
+      "0": "Comme cet écran",
+      "1": "60",
+      "2": "30"
+    },
+    "vus": {
+      "0": "Auto",
+      "1": "Cet écran",
+      "2": "Tous les écrans"
+    },
+    "sync": {
+      "0": "Synchronisé",
+      "1": "Immédiat"
+    },
+    "voies": {
+      "0": "Auto",
+      "1": "Stéréo",
+      "2": "5.1",
+      "3": "7.1",
+      "4": "Sur l’ordinateur"
+    },
+    "camera": {
+      "0": "720p",
+      "1": "1080p"
+    },
+    "souris": {
+      "0": "Auto",
+      "1": "Du bureau",
+      "2": "Des jeux"
+    },
+    "stylet": {
+      "0": "Pression",
+      "1": "Souris"
+    },
+    "immersif": {
+      "0": "En plein écran",
+      "1": "Toujours",
+      "2": "Jamais"
+    },
+    "manette": {
+      "0": "Auto",
+      "1": "DualSense",
+      "2": "Xbox"
+    },
+    "titresinv": {
+      "0": "Aucun",
+      "1": "Vos favoris",
+      "2": "Ceux de l’accueil"
+    },
+    "reveilpar": {
+      "0": "Auto"
+    },
+    "menu": {
+      "0": "Barre en haut",
+      "1": "Bouton flottant"
+    },
+    "virtuel": {
+      "0": "Avec les apps",
+      "1": "Toujours",
+      "2": "Jamais"
+    },
+    "jeudef": {
+      "0": "Suivre le jeu",
+      "1": "Garder la taille"
+    },
+    "gamma": {
+      "0": "Doux",
+      "1": "Celui de Windows"
+    },
+    "sonpc": {
+      "0": "Avec les apps",
+      "1": "Toujours",
+      "2": "Jamais"
+    },
+    "qualite": {
+      "0": "Standard",
+      "1": "HD",
+      "2": "Studio"
+    },
+    "duree": {
+      "0": "1 h",
+      "1": "2 h",
+      "2": "4 h",
+      "3": "Sans limite"
+    },
+    "steam": {
+      "0": "Le sien",
+      "1": "Le vôtre"
+    },
+    "gardervid": {
+      "0": "7 jours",
+      "1": "30 jours",
+      "2": "90 jours",
+      "3": "Toujours"
+    },
+    "canal": {
+      "0": "Stables",
+      "1": "Bêta"
+    },
+    "canalapp": {
+      "0": "Stables",
+      "1": "Bêta"
+    },
+    "langue": {
+      "0": "Français",
+      "1": "English"
+    },
+    "apparence": {
+      "0": "Clair",
+      "1": "Sombre"
+    },
+    "quelmicro": {
+      "0": "Celui du système",
+      "1": "MacBook Pro",
+      "2": "Shure MV7"
+    },
+    "batterie": {
+      "0": "Alléger",
+      "1": "Garder"
+    }
+  },
+  "b": {
+    "essaireveil": {
+      "0": "Réveiller {c}"
+    },
+    "titrespret": {
+      "0": "Ouvrir Prêt"
+    },
+    "essai": {
+      "0": "Essayer 15 s",
+      "1": "Rallumer mes écrans"
+    },
+    "essaiEn": {
+      "0": "Essai en cours…",
+      "1": "Essai en cours…"
+    },
+    "dossier": {
+      "0": "Modifier"
+    },
+    "relance": {
+      "0": "Redémarrer"
+    },
+    "accueil": {
+      "0": "Revoir"
+    },
+    "hdrcal": {
+      "0": "Régler"
+    },
+    "testpad": {
+      "0": "Essayer"
+    },
+    "journal": {
+      "0": "Envoyer"
+    },
+    "licences": {
+      "0": "Voir la liste"
+    },
+    "reveil": {
+      "0": "Régler dans Admin"
+    },
+    "versionapp": {
+      "0": "Rechercher"
+    },
+    "prenom": {
+      "0": "Modifier"
+    },
+    "version": {
+      "0": "Rechercher",
+      "1": "Mettre à jour"
+    }
+  },
+  "k": {
+    "codec": "codec encodeur h264 h.264 h265 hevc av1 pyrowave compression",
+    "debit": "bitrate mbps mbit bande passante qualité vitesse",
+    "couleurs": "4:4:4 444 4:2:0 chroma hdr texte flou luminosité",
+    "transport": "transport udp quic tcp fec perte paquets rapide fiable réseau",
+    "adaptatif": "bitrate auto saccade",
+    "def": "résolution 4k 1440p 1080p taille fenêtre redimensionner",
+    "hz": "fps fréquence hertz 120 60 144 rafraîchissement batterie",
+    "vus": "multi écrans moniteurs",
+    "sync": "vsync vrr g-sync freesync déchirure tearing latence délai",
+    "garder": "fond capture",
+    "voies": "audio surround 5.1 7.1 stéréo haut-parleurs casque",
+    "micro": "voix discord teams appel",
+    "camera": "webcam visio teams zoom",
+    "souris": "pointeur relative fps capture",
+    "stylet": "wacom pencil tablette dessin windows ink",
+    "immersif": "alt tab raccourcis windows clavier",
+    "cmd": "commande contrôle copier coller clavier",
+    "manette": "pad dualsense xbox 360 controller gyroscope pavé tactile gâchettes adaptatives vibrations anti-triche anticheat pilote ps5",
+    "menu": "barre du haut parsec bouton flottant pastille bulle overlay",
+    "clavauto": "clavier tactile virtuel automatique saisie code pin pavé chiffres",
+    "agrandir": "upscaling upscale agrandissement super résolution metalfx fsr dlss pixels flou",
+    "nettete": "sharpness piqué accentuation agrandissement upscaling",
+    "chemin": "relais direct p2p pair à pair route",
+    "directe": "p2p pair à pair peer nat adresse ip relais vpn",
+    "invrelais": "invités adresse ip relais direct partage",
+    "reveilpar": "wake on lan wol réveiller allumer distance station relais",
+    "reveille": "wake on lan wol réveiller allumer distance station",
+    "essaireveil": "wake on lan wol test réveiller",
+    "titres": "jeux bibliothèque jaquettes accueil lanceur",
+    "catalogue": "jeux bibliothèque steam epic gog ubisoft favoris cacher masquer étoile",
+    "titresinv": "jeux invités droits voir",
+    "titrespret": "jeux prêt emprunteur ami droits voir",
+    "presse": "copier coller clipboard",
+    "reconnexion": "coupure réseau wifi",
+    "virtuel": "écran virtuel moniteur éteindre",
+    "jeudef": "résolution jeu",
+    "hdrpc": "hdr",
+    "gamma": "hdr noirs srgb",
+    "sonpc": "audio muet haut-parleurs",
+    "qualite": "opus audio kbit",
+    "essai": "écran noir secours rallumer",
+    "reveil": "wake on lan wol mac veille",
+    "eveille": "veille dormir",
+    "demarrer": "démarrage",
+    "ouvrir": "steam big picture playnite lancer priorité",
+    "partage": "code invité share ami",
+    "parler": "micro invités",
+    "pretok": "prêter ami",
+    "duree": "heures",
+    "steam": "jeux sauvegardes",
+    "permises": "autoriser apps",
+    "prenom": "nom",
+    "enreg": "vidéo capture record",
+    "gardervid": "effacer durée",
+    "dossier": "disque espace",
+    "version": "update station",
+    "canal": "bêta stable",
+    "relance": "reboot redémarrer",
+    "icloud": "sync apple",
+    "langue": "english français language",
+    "apparence": "sombre clair thème",
+    "sons": "bruit",
+    "ouverture": "démarrage login",
+    "hdrcal": "nits luminosité étalonnage",
+    "quelmicro": "entrée audio",
+    "echo": "bruit voix",
+    "batterie": "autonomie 30",
+    "testpad": "manette",
+    "rappel": "touches",
+    "journal": "log bug aide support",
+    "canalapp": "bêta stable"
+  },
+  "profils": {
+    "titre": "Profil",
+    "noms": {
+      "0": "Jeu",
+      "1": "Bureau",
+      "2": "Max",
+      "3": "Auto"
+    },
+    "phrases": {
+      "0": "Pour jouer avec le moins de délai possible.",
+      "1": "Pour travailler avec un texte bien net.",
+      "2": "La meilleure image que cet écran peut afficher.",
+      "3": "Des réglages choisis après un test de votre réseau."
+    },
+    "aTester": "Test de 10 s environ",
+    "perso": "Personnalisé",
+    "depuis": "à partir de {p}",
+    "revenir": "Revenir à {p}",
+    "ecart": "{x} réglages changés",
+    "ecart1": "1 réglage changé"
+  },
+  "groupes": {
+    "0": "Choisi par le profil",
+    "1": "Quel que soit le profil"
+  },
+  "formats": {
+    "auto": "Auto",
+    "autoT": {
+      "0": "HEVC avec ce profil.",
+      "1": "HEVC. PyroWave demande un câble.",
+      "2": "PyroWave, car vous êtes relié par câble."
+    },
+    "hevc": "Plus net que H.264 à débit égal.",
+    "h264": "Le plus compatible, mais demande plus de débit.",
+    "av1": "Le plus économe en débit. Sans texte net.",
+    "pyrowave": "Presque sans délai, mais 5 à 10 fois plus de débit.",
+    "av1Non": "L’ordinateur n’a pas de carte RTX 40 ou plus récente.",
+    "av1Mac": "{n} n’encode pas l’AV1.",
+    "pyroNon": "{n} ne propose pas PyroWave.",
+    "wifi": "En Wi-Fi, PyroWave peut saccader : il lui faut environ 300 Mbit/s en 1080p.",
+    "relais": "Hors de chez vous, PyroWave passe par votre connexion Internet : l’image risque de saccader.",
+    "video": "Pas d’enregistrement en PyroWave ni en AV1."
+  },
+  "debit": {
+    "choisi": "Choisi par {p}",
+    "pour": "Conseillé pour {p}",
+    "main": "Réglé à la main",
+    "reprendre": "Reprendre {x} Mbit/s",
+    "limite": "Ce réseau tient environ {x} Mbit/s",
+    "limiteD": "Mesuré le 28 décembre · exemple",
+    "jamais": "Ce que ce réseau peut tenir n’a pas encore été mesuré.",
+    "tester": "Tester",
+    "refaire": "Refaire le test",
+    "trop": "Au-dessus de ce que ce réseau a tenu. L’image risque de saccader.",
+    "pause": "En PyroWave, il est en pause : la définition baisse à la place.",
+    "exces": "Au-delà de 300 Mbit/s, un réseau Wi-Fi décroche souvent."
+  },
+  "couleursT": {
+    "0": "Les petits textes colorés perdent un peu en netteté.",
+    "1": "Couleurs complètes (4:4:4) : le texte reste net, pour un peu plus de débit.",
+    "2": "Des couleurs plus riches et des lumières plus vives, sur cet écran HDR."
+  },
+  "couleursNon": {
+    "h264": "Le texte net et le HDR demandent HEVC.",
+    "av1": "Le texte net demande HEVC ou PyroWave."
+  },
+  "transportT": {
+    "0": "L’image suivante arrive tout de suite. Pour jouer, et sur un bon réseau.",
+    "1": "Elle est renvoyée. Pour travailler, au prix d’un peu de délai."
+  },
+  "sur": {
+    "l": "Largeur",
+    "h": "Hauteur",
+    "aide": "L’image est mise à l’échelle de votre écran. Une définition sur mesure prend un seul écran."
+  },
+  "vitre": {
+    "ici": "Ici",
+    "aria": "Comparer l’image de l’ordinateur et la vôtre",
+    "vues": {
+      "0": "Jeu",
+      "1": "Texte"
+    },
+    "vue": "Exemple affiché",
+    "note": "Exemple simulé et agrandi, pour voir la différence."
+  },
+  "effets": {
+    "titre": "Ce que ça change",
+    "net": "Netteté",
+    "delai": "Délai",
+    "debit": "Débit",
+    "netT": {
+      "0": "L’image se brouille dès que ça bouge.",
+      "1": "Des détails se perdent dans les scènes chargées.",
+      "2": "Nette. Les petits textes colorés un peu moins.",
+      "3": "Très nette, même quand ça bouge.",
+      "4": "Au plus près de l’original, texte compris."
+    },
+    "delaiT": {
+      "0": "Le plus court possible.",
+      "1": "Très court.",
+      "2": "Court.",
+      "3": "Un peu plus long : ce qui se perd est renvoyé.",
+      "4": "Long : le réseau ne suit pas.",
+      "5": "Un peu plus long : moins d’images par seconde."
+    },
+    "debitT": {
+      "0": "Tient partout, même loin de la box.",
+      "1": "À l’aise sur un bon Wi-Fi.",
+      "2": "Demande un très bon Wi-Fi, ou un câble.",
+      "3": "Demande un câble."
+    },
+    "rang": "{a} sur 5"
+  },
+  "reseau": {
+    "label": "{moi} est relié par",
+    "wifi": "Wi-Fi",
+    "cable": "Câble",
+    "relais": "Relais"
+  },
+  "test": {
+    "titre": "Profil Auto",
+    "intro": "KyberNow mesure votre réseau et {lemoi}, puis propose des réglages. Rien ne change avant votre accord.",
+    "etapes": {
+      "0": "Liaison",
+      "1": "Latence au repos",
+      "2": "Débit vers {lemoi}",
+      "3": "Décodage de {lemoi}",
+      "4": "Encodeur de {n}"
+    },
+    "propose": "Réglages proposés",
+    "appliquer": "Appliquer",
+    "annuler": "Annuler",
+    "refaire": "Refaire le test",
+    "exemple": "Mesures d’exemple",
+    "attente": "En attente",
+    "encours": "En cours…",
+    "pourquoi": {
+      "codec": {
+        "hevc": "PyroWave demande un câble",
+        "pyrowave": "relié par câble, et le réseau le porte",
+        "non": "{n} ne propose pas PyroWave"
+      },
+      "def": "comme cet écran",
+      "couleurs": {
+        "0": "cet écran est HDR",
+        "1": "le réseau et le décodage le permettent"
+      },
+      "debit": "{x} Mbit/s mesurés, avec une marge",
+      "transport": {
+        "0": "réseau stable",
+        "1": "réseau irrégulier"
+      },
+      "adaptatif": "suit le réseau pendant la session"
+    },
+    "fait": "Choisi par le test du 28 décembre ({r})."
+  },
+  "scene": {
+    "muet": "Muet",
+    "son": "Son",
+    "micro": "Micro",
+    "micOff": "Micro coupé",
+    "camera": "Caméra",
+    "camEt": "éteinte au départ",
+    "recoit": "Ce que {n} reçoit",
+    "recus": {
+      "souris": {
+        "0": "Pointeur, ou mouvements en jeu",
+        "1": "Pointeur du bureau",
+        "2": "Mouvements, pour jouer"
+      },
+      "stylet": {
+        "0": "Stylet avec pression",
+        "1": "Pointeur simple"
+      },
+      "immersif": {
+        "0": "Tout le clavier en plein écran",
+        "1": "Tout le clavier",
+        "2": "Le clavier, sauf ⌘ Tab"
+      },
+      "manette": {
+        "0": "Votre DualSense, si possible",
+        "1": "Manette DualSense",
+        "2": "Manette Xbox"
+      }
+    },
+    "vous": {
+      "souris": "Souris",
+      "stylet": "Stylet",
+      "immersif": "Clavier",
+      "manette": "Manette"
+    },
+    "etapes": {
+      "0": "Capture",
+      "1": "Encodage",
+      "2": "Envoi",
+      "3": "Réseau",
+      "4": "Décodage",
+      "5": "Affichage"
+    },
+    "mediane": "médiane",
+    "sous": "95 % des images sous 14,2 ms",
+    "eteints": "Ses écrans s’éteignent",
+    "cree": "Écran de la session",
+    "rien": "Le bureau",
+    "veille": "En veille",
+    "reveil": "Réveiller",
+    "ensemble": "Station et Link ont la même version"
+  },
+  "dernier": {
+    "0": "Dernière session",
+    "1": "Sous un repère, l’image arrive avant la suivante à cette fréquence."
+  },
+  "apps": {
+    "liste": {
+      "0": "Aucune app",
+      "1": "Steam Big Picture",
+      "2": "Playnite",
+      "3": "Choisir une app…"
+    },
+    "ceci": "cet appareil",
+    "pour": "Quand cet appareil se connecte"
+  },
+  "inv": {
+    "partager": "Partager l’ordinateur",
+    "arreter": "Arrêter le partage",
+    "code": "Code du partage",
+    "copier": "Copier le lien",
+    "copie": "Lien copié",
+    "nouveau": "Nouveau code",
+    "aide": "À entrer dans KyberNow Link avec « Rejoindre avec un code ». Le lien s’ouvre dans un navigateur.",
+    "accepter": "Accepter",
+    "refuser": "Refuser",
+    "retirer": "Retirer",
+    "roles": {
+      "0": "Regarde",
+      "1": "Manette",
+      "2": "Clavier et souris"
+    },
+    "role": "Ce que {p} peut faire",
+    "personne": "Personne pour l’instant."
+  },
+  "pret": {
+    "preter": "Prêter l’ordinateur",
+    "reprendre": "Reprendre l’ordinateur",
+    "libre": "Personne ne l’emprunte en ce moment.",
+    "note": "Un jeu peut lire vos fichiers. Prêtez l’ordinateur à des personnes de confiance.",
+    "enPret": "Prêté à Sam jusqu’à 18 h",
+    "avis": "Si vous le reprenez, Sam a 2 minutes pour sauvegarder.",
+    "semaine": "Amis et créneaux",
+    "semaineT": "Pour les habitués. L’ordinateur leur est prêté tout seul à ces heures.",
+    "jours": {
+      "0": "lun",
+      "1": "mar",
+      "2": "mer",
+      "3": "jeu",
+      "4": "ven",
+      "5": "sam",
+      "6": "dim"
+    },
+    "ami": "Ajouter un ami",
+    "app": "Ajouter une app",
+    "retireApp": "Retirer {a}",
+    "creneau": "Sam, {d}"
+  },
+  "vid": {
+    "titre": "Dernières vidéos",
+    "lire": "Lire",
+    "telecharger": "Télécharger",
+    "supprimer": "Supprimer",
+    "confirme": "Supprimer cette vidéo ? Vous ne pourrez pas la récupérer.",
+    "annuler": "Annuler",
+    "vide": "Aucune vidéo.",
+    "format": "Le format choisi pour {lemoi} ne s’enregistre pas. Passez en HEVC ou H.264."
+  },
+  "maj": {
+    "ajour": "À jour",
+    "cherche": "Recherche…",
+    "cours": "Mise à jour…",
+    "redemarre": "La Station redémarre…",
+    "dispo": "Version 0.91 disponible"
+  },
+  "fic": {
+    "nom": "Nom",
+    "teinte": "Teinte du cristal",
+    "teinteT": "Pour le reconnaître d’un coup d’œil.",
+    "infos": "Informations",
+    "lignes": {
+      "0": "Système",
+      "1": "Carte graphique",
+      "2": "Adresse",
+      "3": "Empreinte",
+      "4": "Votre accès"
+    },
+    "acces": "Appareil de confiance",
+    "accesNon": "Appareil ajouté",
+    "retirer": "Retirer cet ordinateur",
+    "retirerT": "Il quitte {lemoi}. Vous pourrez l’ajouter à nouveau.",
+    "confirme": "Retirer {n} ?",
+    "oui": "Retirer",
+    "non": "Annuler"
+  },
+  "droit": {
+    "badge": "Appareil de confiance",
+    "titre": "Cet appareil peut changer les réglages de l’ordinateur",
+    "texte": "Vous lui avez donné ce droit à l’installation. Vous pouvez le retirer dans Admin, à la rubrique Accès.",
+    "sans": "Voir l’écran sans ce droit",
+    "avec": "Revenir à l’écran avec ce droit",
+    "manque": "Ces réglages demandent un appareil de confiance",
+    "manqueT": "Vous pouvez vous connecter d’ici et choisir votre image et votre son. Pour régler aussi l’ordinateur, donnez ce droit à {lemoi} dans Admin, à la rubrique Accès.",
+    "hors": "{n} est hors ligne",
+    "horsT": "Ses réglages reviendront quand il sera allumé. Ceux de {lemoi} se changent déjà."
+  },
+  "app": {
+    "titre": "Réglages de l’app",
+    "gerer": "Gérer le compte",
+    "sortir": "Se déconnecter",
+    "sortirQ": "Ses ordinateurs quittent {lemoi}.",
+    "annuler": "Annuler",
+    "ajouter": "Ajouter un compte",
+    "relais": "Un autre relais",
+    "relaisT": "L’adresse du relais de votre compte, si ce n’est pas share.kybernow.app.",
+    "relaisE": "relais.exemple.org",
+    "continuer": "Continuer",
+    "relaisV": "Ce relais répond et a des comptes.",
+    "relaisF": "Écrivez une adresse, par exemple relais.exemple.org.",
+    "sso": "compte d’entreprise",
+    "decode": "Ce que {lemoi} décode",
+    "decodeT": "Vérifié au lancement, en décodant une image de chaque format. Les profils s’y adaptent.",
+    "puce": "Apple M4 Pro",
+    "decodeL": {
+      "0": {
+        "0": "HEVC",
+        "1": "avec texte net"
+      },
+      "1": {
+        "0": "H.264"
+      },
+      "2": {
+        "0": "AV1",
+        "1": "sans texte net"
+      },
+      "3": {
+        "0": "PyroWave",
+        "1": "par la carte graphique"
+      }
+    },
+    "decodeOui": "Oui",
+    "ecran": "Écran",
+    "ecranV": "2560 × 1440 · 120 Hz · HDR",
+    "sortie": "Son",
+    "sortieV": "Stéréo",
+    "auto": "Automatique",
+    "touches": {
+      "0": {
+        "0": "/",
+        "1": "Tous les raccourcis"
+      },
+      "1": {
+        "0": "D",
+        "1": "Se déconnecter"
+      },
+      "2": {
+        "0": "F",
+        "1": "Plein écran"
+      },
+      "3": {
+        "0": "O",
+        "1": "Ordinateur suivant"
+      },
+      "4": {
+        "0": "M",
+        "1": "Souris des jeux ou du bureau"
+      },
+      "5": {
+        "0": "P",
+        "1": "Stylet : pression ou souris"
+      },
+      "6": {
+        "0": "V",
+        "1": "Micro"
+      },
+      "7": {
+        "0": "C",
+        "1": "Caméra"
+      },
+      "8": {
+        "0": "R",
+        "1": "Enregistrer ou arrêter"
+      },
+      "9": {
+        "0": "S",
+        "1": "Statistiques"
+      }
+    },
+    "avecT": "Tenez ⌃ ⌥ ⌘, puis :",
+    "psn": {
+      "0": {
+        "0": "Camille_K",
+        "1": "2 consoles"
+      },
+      "1": {
+        "0": "Leo-du-salon",
+        "1": "1 console"
+      }
+    },
+    "cons": {
+      "0": {
+        "0": "PS5 du salon",
+        "1": "PS5 · En veille",
+        "2": "Associée"
+      },
+      "1": {
+        "0": "PS4 de la chambre",
+        "1": "PS4 · Allumée",
+        "2": "Associer"
+      }
+    },
+    "associer": "Associer",
+    "associee": "Associée",
+    "ajouterPsn": "Ajouter un compte",
+    "envoyer": "Envoyer à un appareil",
+    "derniere": "Vous avez la dernière version."
+  },
+  "menuT": {
+    "0": "Montez la souris en haut de l’image : la barre descend, puis s’efface.",
+    "1": "Posez-le où vous voulez. Il se range contre le bord le plus proche et s’efface quand vous n’en avez pas besoin."
+  },
+  "fen": {
+    "0": {
+      "0": "Sur le bureau",
+      "1": "Quand vous lâchez le bord de la fenêtre, {n} prend sa taille. La dernière image reste affichée le temps du changement."
+    },
+    "1": {
+      "0": "En jeu",
+      "1": "L’app vous demande d’abord : changer de définition peut interrompre un jeu."
+    },
+    "2": {
+      "0": "En plein écran",
+      "1": "Rien ne bouge : l’image a la taille de l’écran."
+    }
+  },
+  "fenN": "Si {n} refuse une taille, la précédente revient et un message vous le dit.",
+  "agr": {
+    "avant": "Étirée",
+    "apres": "Agrandie",
+    "aria": "Comparer l’image étirée et l’image agrandie",
+    "etat": "Vous recevez {a}, agrandi en {b}.",
+    "coupe": "Vous recevez {a}, simplement étiré en {b}.",
+    "rien": "L’image arrive déjà à la taille de votre écran : rien à agrandir pour l’instant. Exemple avec du 1080p.",
+    "fen": "L’image arrive à la taille de la fenêtre : rien à agrandir pour l’instant. Exemple avec du 1080p."
+  },
+  "clv": {
+    "champ": "Rechercher",
+    "pin": "Code PIN",
+    "pinT": "Pour le code PIN de Windows, vous avez un pavé de chiffres.",
+    "main": "Le bouton Clavier de la session l’ouvre toujours à la main."
+  },
+  "che": {
+    "local": "Directe, sur votre réseau",
+    "localT": "Vous êtes chez vous : l’image ne passe pas par Internet.",
+    "loin": "Directe, par Internet",
+    "loinT": "Si ce chemin se ferme, la session passe par le relais sans se couper.",
+    "relais": "Par le relais",
+    "relaisT": "Vous n’êtes pas chez vous : l’image passe par share.kybernow.app.",
+    "relaisA": "Hors de chez vous, elle passe par le relais.",
+    "adm": "Admin ne l’autorise pas pour {n}.",
+    "toujours": "Toujours par le relais",
+    "noeud": "Relais"
+  },
+  "man": {
+    "titre": "Ce que vos jeux peuvent utiliser",
+    "l": {
+      "0": "Boutons et sticks",
+      "1": "Vibrations",
+      "2": "Gyroscope",
+      "3": "Pavé tactile",
+      "4": "Gâchettes adaptatives",
+      "5": "Son et vibrations fines"
+    },
+    "oui": "Oui",
+    "non": "Non",
+    "pas": "Pas encore",
+    "triche": "Certains jeux avec anti-triche refusent les manettes créées par un logiciel. Essayez Xbox, ou branchez la vôtre directement sur l’ordinateur.",
+    "pilote": "Le pilote de manette n’est pas installé sur {n} : vos jeux voient une manette Xbox. Il s’installe depuis Admin."
+  },
+  "rev": {
+    "repos": "{c} est en veille ou éteint",
+    "reposT": "{par} peut lui envoyer le signal de réveil.",
+    "aucun": "Aucun de vos ordinateurs allumés n’est sur son réseau.",
+    "bouton": "Réveiller",
+    "envoi": "Envoi de la demande…",
+    "attente": "Demande envoyée par {par}",
+    "attenteT": "On attend maintenant que {c} se connecte. Le démarrage prend souvent une minute.",
+    "rien": "Toujours pas de réponse",
+    "rienT": "{par} a bien envoyé la demande, mais rien ne prouve que {c} l’a reçue.",
+    "pistes": {
+      "0": "Est-il en veille, et non débranché ?",
+      "1": "Est-il relié à la box par un câble ?",
+      "2": "Le réveil par le réseau est-il activé dans ses réglages ?"
+    },
+    "ligne": "{c} est en ligne",
+    "ligneT": "Le réveil fonctionne depuis {par}.",
+    "encore": "Réessayer"
+  },
+  "tit": {
+    "tous": "Tous",
+    "filtre": "Origine des titres",
+    "compte": "{x} sur l’accueil, {y} trouvés",
+    "app": "App",
+    "apps": "Apps",
+    "fav": "Favori : {a}",
+    "montre": "Montrer sur l’accueil : {a}",
+    "cache": "Caché de l’accueil",
+    "tout": "Voir les {x} titres",
+    "moins": "En voir moins"
+  },
+  "tel": {
+    "retour": "Retour",
+    "rub": "Réglages de {n}"
+  }
+}

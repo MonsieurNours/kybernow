@@ -1,0 +1,55 @@
+# Socle visuel de la 0.90 (brand/v3) : la source est restée égale aux
+# maquettes validées, tout ce qui en est produit est à jour (jetons, tracés,
+# images, catalogues), et le calcul du mouvement suit les relevés de la
+# maquette, en JavaScript comme en Rust. Ni navigateur, ni paquet, ni sources
+# de Kyber : quelques secondes. Tourne aussi sur la branche du chantier.
+name: Identité
+
+on:
+  push:
+    branches: [main, refonte-0.90]
+    paths:
+      - brand/v3/**
+      - docs/refonte-0.90/**
+      - apps/core/rules/**
+      - apps/core/src/i18n/ecrans/**
+      - .github/workflows/identite.yml
+  pull_request:
+    branches: [main, refonte-0.90]
+    paths:
+      - brand/v3/**
+      - docs/refonte-0.90/**
+      - apps/core/rules/**
+      - apps/core/src/i18n/ecrans/**
+      - .github/workflows/identite.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: identite-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  socle:
+    name: Source, produits et mouvement
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Source, produits, images, catalogues
+        run: node --test "brand/v3/tests/*.test.mjs"
+      - uses: dtolnay/rust-toolchain@1.89.0
+      # La caisse des règles seule : son espace de travail (apps/) demande les
+      # sources de Kyber, absentes ici.
+      - name: Mouvement, jetons et icônes en Rust
+        run: |
+          set -euo pipefail
+          for f in apps/core/rules/src/lib.rs brand/v3/produits/rust/tokens.rs brand/v3/produits/icones-systeme/rust/tray_icons.rs; do
+            rustc --edition 2024 --test "$f" -o "$RUNNER_TEMP/essai"
+            "$RUNNER_TEMP/essai"
+          done

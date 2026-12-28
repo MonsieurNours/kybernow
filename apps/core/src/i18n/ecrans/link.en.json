@@ -1,0 +1,352 @@
+{
+  "home": {
+    "settings": "App settings",
+    "accountMenu": {
+      "switch": "Switch account",
+      "manage": "Manage account",
+      "signOut": "Sign out"
+    },
+    "connectAccount": "Connect an account",
+    "states": {
+      "online": "Online",
+      "offline": "Offline",
+      "searching": "Searching…",
+      "away": "Away from home",
+      "waking": "Waking the computer…",
+      "lent": "Lent to Sam until 18:00"
+    },
+    "display": "2560 × 1440 display at 120 Hz, sized for this screen",
+    "connect": "Connect",
+    "wake": "Wake the computer",
+    "retry": "Try again",
+    "showSession": "Show session",
+    "takeBack": "Take back the computer",
+    "computer": "Your computer",
+    "profileLabel": "Profile",
+    "profiles": {
+      "game": {
+        "name": "Game",
+        "text": "For playing with as little delay as possible."
+      },
+      "desktop": {
+        "name": "Desktop",
+        "text": "For working with sharp text."
+      },
+      "max": {
+        "name": "Max",
+        "text": "The best picture this device can show."
+      },
+      "auto": {
+        "name": "Auto",
+        "text": "Settings chosen after testing your network."
+      },
+      "custom": {
+        "name": "Custom",
+        "text": "Your own settings."
+      }
+    },
+    "others": "Your other computers",
+    "nearby": "On your network",
+    "add": "Add a computer",
+    "join": "Join with a code",
+    "update": {
+      "text": "KyberNow Station 0.90 is available for this computer. About a minute.",
+      "action": "Update",
+      "later": "Later"
+    },
+    "empty": {
+      "title": "Add your computer",
+      "text": "Install KyberNow Station on the computer you want to reach. It will appear here if it’s on the same network.",
+      "account": "With a KyberNow account, your computers show up here by themselves."
+    }
+  },
+  "connection": {
+    "steps": {
+      "display": {
+        "text": "Preparing the display"
+      },
+      "connect": {
+        "text": "Connecting"
+      },
+      "frames": {
+        "text": "First images"
+      }
+    },
+    "displays": "Preparing the displays",
+    "waking": "Waking the computer…",
+    "restarting": "The Station is restarting…",
+    "reconnecting": "Reconnecting…",
+    "slow": "The computer is taking longer than usual.",
+    "cancel": "Cancel",
+    "announce": "Connected · Study PC"
+  },
+  "end": {
+    "title": "Session ended",
+    "text": "Your computer’s own displays are back on.",
+    "again": "Reconnect",
+    "home": "Back to home"
+  },
+  "errors": {
+    "silent": {
+      "title": "The computer isn’t answering",
+      "text": "Check that it’s switched on and that KyberNow Station is running.",
+      "action": "Try again"
+    },
+    "asleep": {
+      "title": "The computer is off or asleep",
+      "text": "If it’s asleep, you can wake it from here.",
+      "action": "Wake the computer"
+    },
+    "noPicture": {
+      "title": "The picture isn’t coming through",
+      "text": "The Station restarted, but that didn’t help. Restart the computer if you’re near it.",
+      "action": "Try again"
+    },
+    "password": {
+      "title": "The password has changed",
+      "text": "Enter the new one to connect.",
+      "action": "Enter the password"
+    },
+    "reinstalled": {
+      "title": "This device no longer recognises the computer",
+      "text": "That’s normal if you have reinstalled the Station. Otherwise, don’t connect.",
+      "action": "Add it again"
+    },
+    "revoked": {
+      "title": "This device no longer has access to the computer",
+      "text": "Its access was removed in Admin. You can ask for it again.",
+      "action": "Ask for access"
+    },
+    "remoteOff": {
+      "title": "Access away from home is off",
+      "text": "You can turn it on in Admin once you’re on the same network as the computer.",
+      "action": "Close"
+    },
+    "away": {
+      "title": "The computer is on another network",
+      "text": "Connect a KyberNow account to reach it from here, with nothing to change on your router.",
+      "action": "Connect an account"
+    },
+    "network": {
+      "title": "This device isn’t connected to a network",
+      "text": "Turn on Wi-Fi or plug in a cable.",
+      "action": "Try again"
+    }
+  },
+  "titres": {
+    "mixte": "Games and apps",
+    "apps": "Apps",
+    "tout": "See all",
+    "reprendre": "Continue",
+    "ouvre": "Opening {t}…",
+    "sur": "On {n}",
+    "reveiller": "Wake",
+    "jamais": "Not opened from here yet",
+    "favori": "Favourite",
+    "mettre": "Add {t} to favourites",
+    "retirer": "Remove {t} from favourites",
+    "mis": "{t} is in your favourites",
+    "enleve": "{t} is no longer in your favourites",
+    "maintenir": "Hold: favourite",
+    "chercher": "Search for a game or an app",
+    "source": "Source",
+    "sources": {
+      "tout": "All",
+      "steam": "Steam",
+      "epic": "Epic Games",
+      "gog": "GOG",
+      "ubisoft": "Ubisoft Connect",
+      "app": "Apps"
+    },
+    "nombre": "{x} titles",
+    "un": "1 title",
+    "aucun": "No title matches “{q}”.",
+    "effacer": "Clear the search",
+    "vide": {
+      "0": "No games or apps yet",
+      "1": "The ones you install on {n} will appear here. You can also choose apps yourself.",
+      "2": "Choose apps"
+    },
+    "lecture": "Reading the games and apps on {n}…",
+    "eteint": "Choose a title: it will open once the computer answers.",
+    "prevu": "{t} will open once {n} answers.",
+    "ami": "Lent by Sam until 18:00",
+    "amiT": "Sam chose what you can open.",
+    "invite": "Shared by Sam",
+    "inviteT": "Sam lets you open these two games.",
+    "rendre": "Give back the computer",
+    "quitter": "Leave the share",
+    "plus": "Add or join",
+    "reveil": {
+      "etat": "Wake-up requested",
+      "moi": "Request sent by this device.",
+      "par": "Request sent by {p}.",
+      "attente": "Starting up can take a minute.",
+      "stop": "Stop waiting",
+      "ok": "{n} is online",
+      "rien": "Still no answer",
+      "rienT": "{p} sent the request, but {n} isn’t answering. Check that:",
+      "verif": {
+        "0": "It is plugged in and connected to the network.",
+        "1": "It is asleep: a computer that is switched off can’t always be woken.",
+        "2": "{p} is on the same network."
+      },
+      "encore": "Try again",
+      "regler": "Sleep and wake"
+    },
+    "dem": {
+      "ecran": "{n} wants to use this screen",
+      "ecranT": "This device becomes an extra display, to the right of its own.",
+      "suite": "Continue the session here?",
+      "suiteT": "{n} is showing on {a}. The picture will move to this screen.",
+      "par": "Request sent from {a}.",
+      "une": "Accept once",
+      "toujours": "Always accept",
+      "non": "Decline",
+      "toujoursT": "“Always” is for {n} only. You can undo it in the app settings.",
+      "delai": "With no answer, the request is declined in {s} s.",
+      "refus": "Request declined",
+      "expire": "The request has expired",
+      "acquis": "Future requests from {n} will be accepted"
+    },
+    "ecr": {
+      "menu": "Use this device as a display",
+      "court": "Display",
+      "titre": "Use this device as a display",
+      "texte": "It joins the displays of a computer. You drag windows onto it, as with a display you plug in.",
+      "ordi": "Computer",
+      "place": "Position of this display",
+      "cotes": {
+        "0": "On the left",
+        "1": "On the right"
+      },
+      "go": "Add this display",
+      "la": {
+        "0": "Left display of {n}",
+        "1": "Right display of {n}"
+      },
+      "stop": "Stop",
+      "fin": "This device is no longer a display. Its windows are back on {n}.",
+      "annuler": "Cancel",
+      "ici": "Here",
+      "choisir": "{n} is offline"
+    },
+    "pal": {
+      "ouvrir": "Search",
+      "champ": "A computer, a game, a setting…",
+      "nom": "Search in KyberNow Link",
+      "groupes": {
+        "recents": "Latest choices",
+        "ordis": "Computers and consoles",
+        "titres": "Games and apps",
+        "reglages": "Settings",
+        "actions": "Actions"
+      },
+      "connecter": "Connect",
+      "lancer": "Open",
+      "regler": "Adjust",
+      "aller": "Open",
+      "jouer": "Play",
+      "rien": "Nothing matches “{q}”.",
+      "rienT": "Try the name of a computer, a game or a setting.",
+      "touches": {
+        "0": "Choose",
+        "1": "Confirm",
+        "2": "Close"
+      },
+      "nb": "{x} results",
+      "nb1": "1 result",
+      "app": "App settings",
+      "mots": {
+        "installer": "add new pc mac install station",
+        "rejoindre": "code share guest join loan",
+        "ecran": "monitor second screen extend tablet",
+        "reglagesapp": "preferences options language theme",
+        "compte": "switch user"
+      }
+    },
+    "arrivee": {
+      "bouton": "The floating button opens the menu.",
+      "tele": "Back, or L1 + R1 + Start + Select, opens the menu."
+    }
+  },
+  "tv": {
+    "home": {
+      "connect": "Connect",
+      "wake": "Wake the computer",
+      "computer": "Your computer",
+      "controllers": {
+        "none": "No controller",
+        "one": "1 controller",
+        "many": "2 controllers"
+      },
+      "others": "Your other computers",
+      "console": {
+        "action": "Play"
+      },
+      "add": "Add a computer",
+      "join": "Join with a code",
+      "settings": "App settings"
+    },
+    "hints": {
+      "move": "Move",
+      "select": "Select",
+      "back": "Back"
+    },
+    "account": {
+      "title": "Connect a KyberNow account",
+      "text": "Scan this QR code with your phone, or go to share.kybernow.app/tv and enter this code.",
+      "waiting": "Waiting for your phone…",
+      "skip": "Continue without an account"
+    },
+    "leave": {
+      "title": "Disconnect from the computer?",
+      "confirm": "Disconnect",
+      "cancel": "Stay"
+    }
+  },
+  "phone": {
+    "home": {
+      "away": "Away from home",
+      "awayHelp": "The connection will go through the relay.",
+      "connect": "Connect",
+      "wake": "Wake the computer",
+      "computer": "Your computer",
+      "others": "Other computers",
+      "add": "Add a computer",
+      "join": "Join with a code",
+      "scan": "Scan a QR code",
+      "settings": "App settings"
+    },
+    "pairing": {
+      "title": "Compare this code",
+      "text": "The computer should be showing the same code. Accept this device there.",
+      "waiting": "Waiting for you to accept on the computer…",
+      "done": "Study PC has been added",
+      "refused": "The request was declined on the computer.",
+      "cancel": "Cancel"
+    },
+    "camera": {
+      "denied": "KyberNow Link can’t access the camera. Allow it in Settings, or type the code.",
+      "typeCode": "Type the code"
+    }
+  },
+  "teintes": {
+    "label": "Crystal colour",
+    "help": "To spot this computer at a glance.",
+    "spectre": "Spectre",
+    "glacier": "Glacier"
+  },
+  "annonce": "Connected to {n}",
+  "tel": {
+    "add": "Add",
+    "join": "Code",
+    "scan": "Scan",
+    "swipe": "Change computer",
+    "prev": "Previous computer",
+    "next": "Next computer"
+  },
+  "fin": {
+    "device": "Your first device is linked"
+  }
+}

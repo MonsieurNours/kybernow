@@ -1,0 +1,84 @@
+{
+ "$comment": "Clés dont le texte porte encore une valeur de démonstration des maquettes (un nom, une heure, une version) : la remplacer par une variable entre accolades, dans les deux langues, en branchant le texte.",
+ "link": [
+  "connection.announce",
+  "home.states.lent",
+  "home.update.text",
+  "phone.pairing.done",
+  "titres.ami",
+  "titres.amiT",
+  "titres.invite",
+  "titres.inviteT",
+  "tv.account.text"
+ ],
+ "session": [
+  "manette1"
+ ],
+ "settings": [
+  "app.psn.0.0",
+  "app.psn.1.0",
+  "app.relaisT",
+  "che.relaisT",
+  "maj.dispo",
+  "pret.avis",
+  "pret.creneau",
+  "pret.enPret",
+  "r.prenom.1",
+  "r.version.0",
+  "r.versionapp.0"
+ ],
+ "system": [
+  "a.aide",
+  "a.ok",
+  "av.distance",
+  "da.emprunt",
+  "da.empruntT",
+  "h.maj",
+  "h.pret",
+  "h.recT",
+  "h.reposT",
+  "h.repriseT",
+  "h.session",
+  "lk.ami",
+  "lk.compte",
+  "lk.demP",
+  "lk.demT",
+  "lk.invite",
+  "lk.maj",
+  "lk.prete",
+  "lk.smaj",
+  "nt.emprunt",
+  "nt.empruntT",
+  "nt.invite",
+  "nt.lmajT",
+  "nt.maj",
+  "q.lredem.x",
+  "q.repr.x"
+ ],
+ "installer": [
+  "access.account.done",
+  "access.account.help",
+  "device.accepted",
+  "device.code",
+  "device.found",
+  "done.text"
+ ],
+ "admin": [
+  "events.loan.text",
+  "events.loanEnd.text",
+  "events.loanEnd.time",
+  "events.session.text",
+  "features.cpt.qui",
+  "features.etat.prete",
+  "features.reveil.hier",
+  "home.away.relay",
+  "home.session.active"
+ ],
+ "relay": [
+  "admin.accounts.deleteConfirm",
+  "admin.sso.on",
+  "admin.teams.item",
+  "admin.version.current",
+  "public.sso"
+ ]
+}

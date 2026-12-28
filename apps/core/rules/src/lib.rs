@@ -4,7 +4,8 @@
 //! pour le JSON de l'état de l'accueil) : le cœur (`kybernow-core`) les
 //! reprend et les expose aux ponts (C, JNI, Tauri), et les interfaces qui se
 //! compilent sans le cœur (Linux et LG, pour leurs captures) en dépendent
-//! directement. Chaque module ne nomme que `super::` et std.
+//! directement. Chaque module ne nomme que `super::` et std. [`motion`] : le
+//! mouvement de l'interface 0.90 (docs/mouvement.md).
 
 pub mod address;
 pub mod fingerprint;
@@ -12,6 +13,7 @@ pub mod format;
 pub mod hdr;
 pub mod limits;
 pub mod links;
+pub mod motion;
 pub mod nal;
 pub mod relay;
 pub mod shortcuts;

@@ -1,0 +1,306 @@
+{
+  "title": "KyberNow Admin",
+  "signOut": "Sign out of Admin",
+  "nav": {
+    "home": "Home",
+    "access": "Access",
+    "network": "Network",
+    "security": "Security",
+    "help": "Troubleshooting"
+  },
+  "home": {
+    "status": {
+      "good": {
+        "label": "All is well",
+        "text": "The Station is up to date and your devices can connect.",
+        "checked": "Checked 2 min ago"
+      },
+      "watch": {
+        "label": "One thing to check",
+        "text": "The relay isn’t answering. For now, your devices can only connect at home.",
+        "action": "View the network"
+      },
+      "problem": {
+        "label": "A problem to fix",
+        "text": "This computer’s clock is 7 minutes slow. Away from home, your devices are being refused.",
+        "action": "See how to set it"
+      }
+    },
+    "session": {
+      "title": "Right now",
+      "none": "Nobody is connected.",
+      "active": "Living-room TV · for 25 min",
+      "end": "End the session"
+    },
+    "access": {
+      "title": "Who has access",
+      "devices": "4 devices",
+      "accounts": "2 accounts",
+      "guests": "No guests",
+      "action": "Manage access"
+    },
+    "away": {
+      "title": "Away from home",
+      "on": "Access on",
+      "off": "Access off",
+      "relay": "Via share.kybernow.app",
+      "action": "Set up the network"
+    },
+    "security": {
+      "title": "Security",
+      "password": "Admin password set",
+      "attempts": "No blocked addresses",
+      "remote": "Remote Admin off",
+      "action": "View security"
+    },
+    "events": {
+      "title": "Recent events",
+      "action": "View all events",
+      "empty": "Connections and changes will appear here."
+    },
+    "daily": {
+      "text": "Displays, sound and lending are set in Link, on a trusted device.",
+      "action": "Open Link"
+    }
+  },
+  "request": {
+    "title": "Kitchen tablet is asking for access",
+    "code": "Code shown on the device",
+    "help": "Accept only if the two codes are the same.",
+    "accept": "Accept this device",
+    "refuse": "Decline"
+  },
+  "access": {
+    "title": "Access",
+    "text": "The devices and people that can open this computer.",
+    "add": "Add a device",
+    "invite": "Invite remotely",
+    "devices": {
+      "title": "Devices"
+    },
+    "accounts": {
+      "title": "Accounts"
+    },
+    "guests": {
+      "title": "Guests",
+      "empty": "No guests right now.",
+      "help": "A guest loses access when the share ends."
+    },
+    "trust": {
+      "label": "Trusted device",
+      "help": "It can change the computer’s settings, restart it and update it.",
+      "give": "Trust this device",
+      "remove": "Remove this right",
+      "confirm": "Trust Kitchen tablet? Anyone who uses it will be able to change the computer’s settings."
+    },
+    "remove": "Remove access",
+    "removeConfirm": "Remove access for Kitchen tablet? You’ll have to compare a new code to add it again."
+  },
+  "network": {
+    "title": "Network",
+    "text": "How your devices reach this computer.",
+    "local": {
+      "label": "On your network",
+      "value": "Connected by cable"
+    },
+    "away": {
+      "label": "Access away from home",
+      "help": "Your devices go through the relay when they’re on another network."
+    },
+    "relay": {
+      "label": "Relay",
+      "help": "Leave empty to go without one.",
+      "ok": "Relay reached",
+      "down": "Relay unreachable"
+    },
+    "ports": {
+      "label": "Network ports",
+      "help": "If you change the picture port, you’ll have to add the computer again on your devices."
+    }
+  },
+  "security": {
+    "title": "Security",
+    "text": "What protects this computer.",
+    "password": {
+      "label": "Admin password",
+      "help": "Changing it closes the other Admin sessions.",
+      "action": "Change the password"
+    },
+    "remote": {
+      "label": "Remote Admin",
+      "help": "To open Admin away from home, with a key kept by your phone."
+    },
+    "accounts": {
+      "label": "Accept KyberNow accounts",
+      "help": "When this is off, only devices you added with a code and people you invite can come in."
+    },
+    "blocked": {
+      "label": "Blocked addresses",
+      "none": "None",
+      "help": "After ten wrong tries, an address is blocked for 10 minutes."
+    }
+  },
+  "help": {
+    "title": "Troubleshooting",
+    "text": "To find out what isn’t working.",
+    "restart": {
+      "label": "Restart the Station",
+      "help": "About 30 seconds. The session in progress will be cut off."
+    },
+    "displays": {
+      "label": "Turn the displays back on",
+      "help": "If the computer’s displays stay black after a session."
+    },
+    "rollback": {
+      "label": "Go back to the previous version",
+      "help": "The Station restarts. Allow about a minute."
+    },
+    "log": {
+      "label": "Log",
+      "help": "Attach it to your message if you ask us for help.",
+      "action": "Download the log"
+    }
+  },
+  "events": {
+    "session": {
+      "time": "20:41",
+      "text": "Living-room TV connected"
+    },
+    "loanEnd": {
+      "time": "18:00",
+      "text": "Sam gave back the computer"
+    },
+    "loan": {
+      "time": "14:03",
+      "text": "Computer lent to Sam"
+    },
+    "recording": {
+      "time": "Yesterday, 21:56",
+      "text": "Recording saved, 42 min"
+    },
+    "paired": {
+      "time": "Sunday, 10:12",
+      "text": "Kitchen tablet was given access"
+    },
+    "blocked": {
+      "time": "Saturday, 03:27",
+      "text": "Access away from home blocked for 10 min after too many tries"
+    }
+  },
+  "features": {
+    "web": {
+      "ouvre": "Open in the browser",
+      "onglet": "{n}, in a new tab",
+      "libre": "KyberNow Link opens in a new tab.",
+      "pris": "{n} is in a session. Opening here will end it.",
+      "ouvert": "Open in another tab.",
+      "ici": "Browser · just now",
+      "link": "Open the KyberNow Link app"
+    },
+    "inactif": {
+      "titre": "Idle sessions",
+      "aide": "So that a forgotten session doesn’t keep the computer busy.",
+      "choix": {
+        "0": "Never",
+        "1": "15 min",
+        "2": "30 min",
+        "3": "60 min"
+      },
+      "jamais": "A session lasts until somebody ends it.",
+      "geste": "Last input",
+      "avis": "“Are you still there?”",
+      "fin": "End",
+      "min": "{n} min",
+      "ligne": "After {a} min without any input, a notice appears. The session ends at {b} min.",
+      "compte": "Keyboard, mouse, controller, touch and pen all count as input. A film that is playing doesn’t.",
+      "cas": {
+        "0": "An idle guest leaves alone. The others stay.",
+        "1": "An idle loan gives the computer back.",
+        "2": "A recording in progress postpones the end."
+      }
+    },
+    "reveil": {
+      "titre": "Waking other computers",
+      "droit": "This computer can wake them",
+      "aide": "While it is on, it can wake another one on the same network, even when you are away.",
+      "coupe": "When this is off, a sleeping computer has to be turned on in person.",
+      "qui": "Which ones",
+      "autorise": "{n} can be woken from here",
+      "reveiller": "Wake",
+      "envoye": "Request sent by {n}",
+      "ligne": "{n} is online",
+      "rien": "Still no answer",
+      "encore": "Try again",
+      "derniere": "Last request",
+      "hier": "Yesterday at 21:12, from Camille’s iPhone. {n} was online 18 s later.",
+      "now": "Just now, from Admin.",
+      "enligne": "Online",
+      "horsligne": "Offline"
+    },
+    "direct": {
+      "titre": "Direct connection",
+      "aide": "Faster when it is possible, with no port to open. The other device sees your IP address.",
+      "coupe": "Off: away from home, everything goes through the relay.",
+      "avant": "Turn on access away from home first.",
+      "invites": "Your guests",
+      "invitesA": "They always go through the relay. They can’t see your IP address.",
+      "chemin": "Direct",
+      "relais": "Through the relay"
+    },
+    "pads": {
+      "titre": "Controllers",
+      "neuf": "DualSense driver installed",
+      "vieux": "Previous driver in use",
+      "cours": "Installing the driver…",
+      "neufA": "Games recognise your DualSense as if it were plugged into the computer.",
+      "vieuxA": "Games see an Xbox or PS4 controller, without the adaptive triggers of the DualSense.",
+      "marche": {
+        "0": "Gyroscope",
+        "1": "Touchpad",
+        "2": "Adaptive triggers"
+      },
+      "revenir": "Go back to the previous driver",
+      "installer": "Install the DualSense driver",
+      "demande": "Go back to the previous driver? Your controllers will disconnect for a few seconds, and the adaptive triggers will stop working.",
+      "oui": "Go back",
+      "triche": "Online games",
+      "tricheA": "Some anti-cheat systems refuse virtual controllers. If a game no longer starts or ignores your controller, go back to the previous driver."
+    },
+    "cpt": {
+      "titre": "Your computers",
+      "relais": "Your relay",
+      "sortir": "Sign out",
+      "qui": "Camille",
+      "retour": "Your computers",
+      "dernier": "Opened yesterday, for 1 h 12",
+      "admin": "Open Admin",
+      "adminC": "Admin",
+      "adminDe": "Open Admin on {n}",
+      "note": "“Open in the browser” shows the computer’s screen. “Open Admin” takes you to its settings.",
+      "cherche": "Find a computer",
+      "rien": "No computer by that name.",
+      "quand": "Open anyway",
+      "confirme": "{n}’s session will end straight away. Let them know before you open it.",
+      "annuler": "Cancel",
+      "fermer": "Close"
+    },
+    "etat": {
+      "libre": "Online",
+      "ouvert": "Open in another tab",
+      "pris": "{p} has been using it for 12 min",
+      "prete": "Lent to {p} until 18:00",
+      "preteA": "You can open it after that.",
+      "eteint": "Offline",
+      "peut": "{r} can wake it.",
+      "peutPas": "No computer that is on in its network can wake it.",
+      "droit": "You don’t have access",
+      "droitA": "{p} manages it and can open it to you."
+    },
+    "aide": {
+      "restart": "Restart",
+      "displays": "Turn on",
+      "rollback": "Go back",
+      "log": "Download"
+    }
+  }
+}

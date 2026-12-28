@@ -1,0 +1,128 @@
+{
+  "public": {
+    "metaTitle": "Join a computer · KyberNow Share",
+    "title": "Join a computer",
+    "text": "Enter the code you were given, for a share or a loan.",
+    "codeLabel": "Six-digit code",
+    "join": "Join with a code",
+    "accountTitle": "You have a KyberNow account",
+    "accountText": "Find your computers and the people you have opened them to.",
+    "signIn": "Sign in to your account",
+    "create": "Create an account",
+    "sso": "Sign in with Studio Meridien",
+    "app": "The code also works in KyberNow Link, under “Join with a code”.",
+    "privacyNote": "This relay carries the connection between devices. It sees their addresses, the bitrates and the share codes.",
+    "privacy": "Privacy",
+    "about": "Discover KyberNow",
+    "errors": {
+      "short": "The code has six digits.",
+      "unknown": "No share with this code. Ask the person to read it to you again.",
+      "tooMany": "Too many tries. Try again in a minute.",
+      "offline": "The computer is off or asleep.",
+      "full": "This share already has its four guests."
+    }
+  },
+  "admin": {
+    "title": "Your relay",
+    "nav": {
+      "home": "Home",
+      "devices": "Devices",
+      "accounts": "Accounts",
+      "teams": "Teams",
+      "sso": "SSO",
+      "version": "Version"
+    },
+    "status": {
+      "good": {
+        "label": "The relay is working",
+        "text": "3 computers connected, 1 session in progress."
+      },
+      "watch": {
+        "label": "One thing to check",
+        "text": "Your docker-compose.yml file is older than the relay. Some settings are being ignored.",
+        "action": "See how to replace it"
+      },
+      "problem": {
+        "label": "A problem to fix",
+        "text": "The accounts database isn’t answering. Nobody can sign in to their account.",
+        "action": "View the log"
+      }
+    },
+    "devices": {
+      "title": "Devices to accept",
+      "help": "Compare the code with the one shown on the device.",
+      "empty": "No requests.",
+      "accept": "Accept",
+      "refuse": "Decline",
+      "accepted": "Accepted devices",
+      "remove": "Remove",
+      "removeHelp": "The device will have to ask for access again."
+    },
+    "accounts": {
+      "title": "Accounts",
+      "text": "The people who sign in to this relay.",
+      "suspend": "Suspend",
+      "resume": "Reactivate",
+      "suspendHelp": "Closes their sessions and refuses their sign-ins. Their computers and rights are kept.",
+      "delete": "Delete account",
+      "deleteConfirm": "Delete Léo’s account? Their data will be erased and their computers detached. This can’t be undone."
+    },
+    "teams": {
+      "title": "Teams",
+      "text": "People and computers, by team.",
+      "item": "Studio Meridien",
+      "detail": "6 people, 3 computers",
+      "create": "Create a team"
+    },
+    "sso": {
+      "title": "Company sign-in (SSO)",
+      "text": "Your teams sign in with their usual account, through OpenID Connect.",
+      "on": "Linked to Studio Meridien",
+      "off": "Not linked yet",
+      "test": "Test sign-in",
+      "help": "The provider is set in the relay’s .env file.",
+      "fournisseur": "Provider",
+      "adresse": "Return address",
+      "regle": "Password sign-in",
+      "regleV": "Allowed for guest accounts",
+      "dernier": "Last test",
+      "dernierV": "Today at 9:12, no error",
+      "etapes": {
+        "0": "The relay opens your company’s page.",
+        "1": "The person signs in there as usual.",
+        "2": "They come back here, with their team’s computers."
+      },
+      "essai": "Testing…",
+      "reussi": "Sign-in works"
+    },
+    "version": {
+      "title": "Version",
+      "current": "Relay 0.90",
+      "ok": "Up to date",
+      "available": "A new version is available",
+      "action": "See how to update",
+      "nouveau": "In this version",
+      "etat": "What is running"
+    },
+    "carte": "Linked computers",
+    "taille": "Number of computers",
+    "passe": "The connection goes through this relay",
+    "libre": "Linked, no session",
+    "hors": "Offline",
+    "plus": "and {n} more",
+    "sessions": "Right now",
+    "col": {
+      "nom": "Name",
+      "app": "App",
+      "vu": "Status",
+      "equipe": "Team",
+      "acces": "Sign-in"
+    },
+    "suspendu": "Suspended",
+    "personnes": "{n} people",
+    "ordinateurs": "{n} computers",
+    "une": "1 person",
+    "un": "1 computer",
+    "ouvre": "Opens"
+  }
+}

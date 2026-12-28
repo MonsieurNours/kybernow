@@ -1,0 +1,1198 @@
+{
+  "moi": "This Mac",
+  "moiTel": "This iPhone",
+  "lemoi": "this Mac",
+  "lemoiTel": "this iPhone",
+  "cherche": "Search settings",
+  "chercheC": "Search",
+  "vide": "No setting matches “{q}”.",
+  "trouves": "{x} settings found",
+  "trouve1": "1 setting found",
+  "effacer": "Clear search",
+  "vautMoi": "Your other devices keep their own settings.",
+  "vautPc": "Applies to every device that connects to it.",
+  "vautApp": "For all your computers",
+  "seulMoi": "For {lemoi} only",
+  "tousApp": "For all your devices",
+  "admin": "Open Admin",
+  "adminT": "Access and network",
+  "fiche": "Name, colour and details",
+  "retour": "Home",
+  "rubriques": "Sections",
+  "saved": "Saved",
+  "oui": "On",
+  "non": "Off",
+  "prochaine": "From the next connection",
+  "rub": {
+    "image": {
+      "0": "Picture",
+      "1": "What this screen receives from the computer."
+    },
+    "son": {
+      "0": "Sound, mic and camera",
+      "1": "What you hear here, and what the computer hears and sees of you."
+    },
+    "commandes": {
+      "0": "Controls",
+      "1": "What your keyboard, mouse, pen and controller do on the computer."
+    },
+    "connexion": {
+      "0": "Connection",
+      "1": "The path between the computer and you, and the delay of the last session."
+    },
+    "ecrans": {
+      "0": "Displays and sound",
+      "1": "What the computer does with its displays and speakers during a session."
+    },
+    "veille": {
+      "0": "Sleep and wake",
+      "1": "So that it’s ready when you need it."
+    },
+    "apps": {
+      "0": "Apps",
+      "1": "What opens when a device connects, and the titles you start from the home screen."
+    },
+    "invites": {
+      "0": "Guests",
+      "1": "Up to four people watch your screen or play with you."
+    },
+    "pret": {
+      "0": "Lending",
+      "1": "Someone uses the computer in your place, with the apps you choose."
+    },
+    "videos": {
+      "0": "Recordings",
+      "1": "Videos of your sessions, kept on the computer."
+    },
+    "maj": {
+      "0": "Updates",
+      "1": "The Station looks for new versions every six hours."
+    },
+    "fiche": {
+      "0": "{n}",
+      "1": "How you recognise it, and what we know about it."
+    },
+    "comptes": {
+      "0": "Accounts",
+      "1": "Your computers follow you from one device to the next."
+    },
+    "general": {
+      "0": "General",
+      "1": "Language, appearance and how KyberNow Link starts."
+    },
+    "appareil": {
+      "0": "This Mac",
+      "1": "What it can do, and what you have plugged into it."
+    },
+    "raccourcis": {
+      "0": "Shortcuts",
+      "1": "These keys stay with the app, even when the whole keyboard goes to the computer."
+    },
+    "playstation": {
+      "0": "PlayStation",
+      "1": "Your PlayStation Network accounts and the consoles on your network."
+    },
+    "majapp": {
+      "0": "Updates",
+      "1": "KyberNow Link checks when it opens, then every six hours."
+    },
+    "apropos": {
+      "0": "About",
+      "1": "The version, and how to help us when something goes wrong."
+    }
+  },
+  "r": {
+    "codec": {
+      "0": "Video format",
+      "1": "How the picture is compressed for the network."
+    },
+    "debit": {
+      "0": "Bitrate",
+      "1": "More bitrate, more detail in busy scenes."
+    },
+    "couleurs": {
+      "0": "Colours",
+      "1": "Sharp text and HDR don’t go together: pick what matters here."
+    },
+    "transport": {
+      "0": "When a frame is lost",
+      "1": "What the app does if the network drops one."
+    },
+    "adaptatif": {
+      "0": "Adaptive bitrate",
+      "1": "Lowers the bitrate when the network is saturated, then raises it again. Off, it never moves."
+    },
+    "def": {
+      "0": "Resolution",
+      "1": "Match this screen: {l} × {h}, with no scaling up or down."
+    },
+    "agrandir": {
+      "0": "Upscale the picture to the screen size",
+      "1": "When the picture arrives smaller than your screen, the device’s graphics chip upscales it to your screen’s pixels. Turns itself off if {lemoi} is too slow."
+    },
+    "nettete": {
+      "0": "Sharpness",
+      "1": "For the upscaled picture. Pushed too far, it draws a halo around shapes."
+    },
+    "hz": {
+      "0": "Frames per second",
+      "1": "Your screen shows {hz}. Fewer frames save bitrate and battery, but movement is less smooth."
+    },
+    "vus": {
+      "0": "Displays shown",
+      "1": "Auto: all your screens in Desktop and Max, one in Game. Each one shows a display from the computer."
+    },
+    "sync": {
+      "0": "Frame display",
+      "1": "Synced avoids tearing. Immediate saves a fraction of a millisecond; a variable refresh (VRR) screen avoids tearing too."
+    },
+    "garder": {
+      "0": "Keep the last image",
+      "1": "It becomes this computer’s background on the home screen, and stays on this device."
+    },
+    "voies": {
+      "0": "Sound",
+      "1": "Auto uses as many channels as your speakers or headphones."
+    },
+    "micro": {
+      "0": "Microphone",
+      "1": "To talk in a game, a call or a meeting. Remembered for {n}."
+    },
+    "camera": {
+      "0": "Camera resolution",
+      "1": "The camera is off at the start of each session; ⌃⌥⌘C turns it on. In 1080p it needs about 4 Mbit/s towards the computer."
+    },
+    "souris": {
+      "0": "Mouse",
+      "1": "Auto switches to the game mouse when a full-screen game hides the pointer. ⌃⌥⌘M to change during a session."
+    },
+    "stylet": {
+      "0": "Pen",
+      "1": "Pressure: a real pen, for drawing. Mouse: it points and clicks, nothing more."
+    },
+    "immersif": {
+      "0": "Immersive mode",
+      "1": "⌘ Tab, ⌘ Space and the Mac’s other shortcuts go to the computer."
+    },
+    "cmd": {
+      "0": "Send ⌘ as Ctrl",
+      "1": "⌘C and ⌘V copy and paste on the PC, as on your Mac."
+    },
+    "clavauto": {
+      "0": "Open the keyboard automatically",
+      "1": "Tap a text field on the computer and the keyboard opens. It closes when you leave the field, unless you opened it yourself."
+    },
+    "manette": {
+      "0": "Controller seen by games",
+      "1": "Auto keeps your DualSense if {n} allows it, and otherwise presents it as an Xbox controller."
+    },
+    "menu": {
+      "0": "Session menu",
+      "1": "What opens the settings during a session."
+    },
+    "presse": {
+      "0": "Shared clipboard",
+      "1": "Text copied on one side pastes on the other."
+    },
+    "chemin": {
+      "0": "Path in use today",
+      "1": "The way the picture travels between {n} and {lemoi}."
+    },
+    "directe": {
+      "0": "Direct connection away from home",
+      "1": "The picture takes the shortest path, without going through the relay. In return, the other device can see your IP address."
+    },
+    "invrelais": {
+      "0": "Your guests",
+      "1": "They always go through the relay. They can’t see your IP address."
+    },
+    "reconnexion": {
+      "0": "Reconnect after a dropout",
+      "1": "The session picks up where it left off."
+    },
+    "virtuel": {
+      "0": "Display sized for the device",
+      "1": "The computer creates a display for the session. Its own switch off, then come back at the end."
+    },
+    "jeudef": {
+      "0": "If a game changes the resolution",
+      "1": "The picture follows the game, or goes back to the size of your screen."
+    },
+    "hdrpc": {
+      "0": "Allow HDR",
+      "1": "Its displays switch to HDR if the connected device asks for it."
+    },
+    "gamma": {
+      "0": "Desktop contrast in HDR",
+      "1": "Soft keeps the blacks of an ordinary screen. The Windows one lifts them."
+    },
+    "sonpc": {
+      "0": "Send sound to devices",
+      "1": "The computer stays silent during the session."
+    },
+    "qualite": {
+      "0": "Sound quality",
+      "1": "HD is enough: you can’t tell it from the original. Studio takes a little more bitrate."
+    },
+    "essai": {
+      "0": "Not sure about the displays?",
+      "1": "The trial creates the display for 15 s, then gives yours back. Turn back on returns them at once."
+    },
+    "reveil": {
+      "0": "Wake from your devices",
+      "1": "Works when the computer is asleep. A cable is more reliable than Wi-Fi."
+    },
+    "reveilpar": {
+      "0": "Woken by",
+      "1": "It takes a computer that’s switched on, on the same network. Auto picks one of yours."
+    },
+    "reveille": {
+      "0": "Can wake your other computers",
+      "1": "While {n} is on, it can send the wake signal to the computers on its network."
+    },
+    "essaireveil": {
+      "0": "Try waking a computer",
+      "1": "{c} is offline right now. Send it the signal from {n}."
+    },
+    "eveille": {
+      "0": "Stay awake during a session",
+      "1": "The computer doesn’t go to sleep while a device is connected."
+    },
+    "demarrer": {
+      "0": "Start the Station with the computer",
+      "1": "Your devices find it as soon as it’s switched on."
+    },
+    "titres": {
+      "0": "Show titles on the home screen",
+      "1": "Your games and apps appear under the computer. One click opens the session and starts the title."
+    },
+    "catalogue": {
+      "0": "Titles found",
+      "1": "In Steam, Epic, GOG, Ubisoft and the installed apps. Your favourites come first."
+    },
+    "titresinv": {
+      "0": "Titles guests can see",
+      "1": "They can see them, but only you can start them."
+    },
+    "titrespret": {
+      "0": "Titles borrowers can see",
+      "1": "The apps allowed in Lending, and nothing else: {a}."
+    },
+    "ouvrir": {
+      "0": "At the start of the session",
+      "1": "A title chosen on the home screen takes priority over this app."
+    },
+    "fermer": {
+      "0": "Close the app at the end",
+      "1": "For Steam Big Picture and apps that can close cleanly."
+    },
+    "saufbureau": {
+      "0": "Open nothing in the Desktop profile",
+      "1": "You then arrive on the desktop as you left it."
+    },
+    "partage": {
+      "0": "Allow sharing",
+      "1": "When this is off, nobody can come in with a share code."
+    },
+    "parler": {
+      "0": "Let guests speak",
+      "1": "The computer gets their microphone. Turn it back on for each share."
+    },
+    "pretok": {
+      "0": "Allow lending",
+      "1": "The computer no longer goes to sleep by itself while lending is allowed."
+    },
+    "duree": {
+      "0": "Suggested duration",
+      "1": "You can change it for each loan."
+    },
+    "steam": {
+      "0": "Steam account",
+      "1": "With yours, the person plays your games and uses your saves."
+    },
+    "permises": {
+      "0": "Allowed apps",
+      "1": "The others stay blocked during the loan."
+    },
+    "prenom": {
+      "0": "Your first name",
+      "1": "The person reads “Camille is lending you their computer”."
+    },
+    "enreg": {
+      "0": "Allow recording",
+      "1": "Everyone in the session can see that it’s being recorded. ⌃⌥⌘R to start."
+    },
+    "gardervid": {
+      "0": "Keep videos",
+      "1": "Older ones are then deleted."
+    },
+    "dossier": {
+      "0": "Folder",
+      "1": "Videos › KyberNow. 412 GB free on this disk."
+    },
+    "version": {
+      "0": "KyberNow Station 0.90",
+      "1": "About a minute. A session in progress will be cut off."
+    },
+    "canal": {
+      "0": "Versions you receive",
+      "1": "Beta versions arrive earlier and may have faults."
+    },
+    "relance": {
+      "0": "Restart the Station",
+      "1": "About 30 seconds. A session in progress will be cut off."
+    },
+    "icloud": {
+      "0": "Sync with iCloud",
+      "1": "Your computers and consoles arrive on your other Apple devices."
+    },
+    "langue": {
+      "0": "Language",
+      "1": "The app changes right away."
+    },
+    "apparence": {
+      "0": "Appearance",
+      "1": "A session always keeps a dark surround."
+    },
+    "sons": {
+      "0": "Interface sounds",
+      "1": "The picture crossing over, an access request, an error."
+    },
+    "ouverture": {
+      "0": "Open at login",
+      "1": "KyberNow Link starts without a window: your computers wait for you in the menu bar."
+    },
+    "accueil": {
+      "0": "See the welcome again",
+      "1": "The first screens, to add a computer or an account."
+    },
+    "hdrcal": {
+      "0": "HDR calibration",
+      "1": "Four steps so games know this screen’s real brightness."
+    },
+    "quelmicro": {
+      "0": "Microphone used",
+      "1": "If you unplug it, the system one takes over until it’s back."
+    },
+    "echo": {
+      "0": "Reduce echo and noise",
+      "1": "Removes the computer’s sound and the noise around you. Turn it off for a studio microphone."
+    },
+    "batterie": {
+      "0": "On battery",
+      "1": "Lighten limits sessions to 30 frames per second; the bitrate follows."
+    },
+    "testpad": {
+      "0": "Try a controller",
+      "1": "DualSense, plugged in. Each button lights up when you press it."
+    },
+    "rappel": {
+      "0": "Reminder in each session",
+      "1": "A short notice at the bottom of the picture says how to open this list."
+    },
+    "psn": {
+      "0": "PlayStation Network accounts",
+      "1": "Each account keeps its own consoles."
+    },
+    "consoles": {
+      "0": "Consoles on this network",
+      "1": "Picture, keys and the DualSense are set in each console’s settings."
+    },
+    "versionapp": {
+      "0": "KyberNow Link 0.90",
+      "1": "Every version is checked before it installs."
+    },
+    "canalapp": {
+      "0": "Versions you receive",
+      "1": "Going back to stable versions doesn’t install an older one."
+    },
+    "journal": {
+      "0": "Send the log",
+      "1": "A text file that tells what happened. You choose who to send it to."
+    },
+    "licences": {
+      "0": "Open-source software",
+      "1": "KyberNow uses Kyber, VLC and other open-source software."
+    }
+  },
+  "v": {
+    "couleurs": {
+      "0": "Standard",
+      "1": "Sharp text",
+      "2": "HDR"
+    },
+    "transport": {
+      "0": "Fast",
+      "1": "Reliable"
+    },
+    "def": {
+      "0": "Match this screen",
+      "1": "4K at most",
+      "2": "Custom",
+      "3": "Match the window"
+    },
+    "hz": {
+      "0": "Match this screen",
+      "1": "60",
+      "2": "30"
+    },
+    "vus": {
+      "0": "Auto",
+      "1": "This screen",
+      "2": "All screens"
+    },
+    "sync": {
+      "0": "Synced",
+      "1": "Immediate"
+    },
+    "voies": {
+      "0": "Auto",
+      "1": "Stereo",
+      "2": "5.1",
+      "3": "7.1",
+      "4": "On the computer"
+    },
+    "camera": {
+      "0": "720p",
+      "1": "1080p"
+    },
+    "souris": {
+      "0": "Auto",
+      "1": "Desktop",
+      "2": "Game"
+    },
+    "stylet": {
+      "0": "Pressure",
+      "1": "Mouse"
+    },
+    "immersif": {
+      "0": "In full screen",
+      "1": "Always",
+      "2": "Never"
+    },
+    "manette": {
+      "0": "Auto",
+      "1": "DualSense",
+      "2": "Xbox"
+    },
+    "titresinv": {
+      "0": "None",
+      "1": "Your favourites",
+      "2": "Those on the home screen"
+    },
+    "reveilpar": {
+      "0": "Auto"
+    },
+    "menu": {
+      "0": "Top bar",
+      "1": "Floating button"
+    },
+    "virtuel": {
+      "0": "With the apps",
+      "1": "Always",
+      "2": "Never"
+    },
+    "jeudef": {
+      "0": "Follow the game",
+      "1": "Keep the size"
+    },
+    "gamma": {
+      "0": "Soft",
+      "1": "Windows"
+    },
+    "sonpc": {
+      "0": "With the apps",
+      "1": "Always",
+      "2": "Never"
+    },
+    "qualite": {
+      "0": "Standard",
+      "1": "HD",
+      "2": "Studio"
+    },
+    "duree": {
+      "0": "1 h",
+      "1": "2 h",
+      "2": "4 h",
+      "3": "No limit"
+    },
+    "steam": {
+      "0": "Theirs",
+      "1": "Yours"
+    },
+    "gardervid": {
+      "0": "7 days",
+      "1": "30 days",
+      "2": "90 days",
+      "3": "Forever"
+    },
+    "canal": {
+      "0": "Stable",
+      "1": "Beta"
+    },
+    "canalapp": {
+      "0": "Stable",
+      "1": "Beta"
+    },
+    "langue": {
+      "0": "Français",
+      "1": "English"
+    },
+    "apparence": {
+      "0": "Light",
+      "1": "Dark"
+    },
+    "quelmicro": {
+      "0": "System default",
+      "1": "MacBook Pro",
+      "2": "Shure MV7"
+    },
+    "batterie": {
+      "0": "Lighten",
+      "1": "Keep"
+    }
+  },
+  "b": {
+    "essaireveil": {
+      "0": "Wake {c}"
+    },
+    "titrespret": {
+      "0": "Open Lending"
+    },
+    "essai": {
+      "0": "Try for 15 s",
+      "1": "Turn my displays back on"
+    },
+    "essaiEn": {
+      "0": "Trial running…",
+      "1": "Trial running…"
+    },
+    "dossier": {
+      "0": "Change"
+    },
+    "relance": {
+      "0": "Restart"
+    },
+    "accueil": {
+      "0": "Show"
+    },
+    "hdrcal": {
+      "0": "Calibrate"
+    },
+    "testpad": {
+      "0": "Try"
+    },
+    "journal": {
+      "0": "Send"
+    },
+    "licences": {
+      "0": "See the list"
+    },
+    "reveil": {
+      "0": "Set up in Admin"
+    },
+    "versionapp": {
+      "0": "Check"
+    },
+    "prenom": {
+      "0": "Change"
+    },
+    "version": {
+      "0": "Check",
+      "1": "Update"
+    }
+  },
+  "k": {
+    "codec": "codec encoder h264 h.264 h265 hevc av1 pyrowave compression",
+    "debit": "bitrate mbps mbit bandwidth quality speed",
+    "couleurs": "color 4:4:4 444 4:2:0 chroma hdr text blurry brightness",
+    "transport": "transport udp quic tcp fec loss packets fast reliable network",
+    "adaptatif": "auto stutter",
+    "def": "4k 1440p 1080p size window resize",
+    "hz": "fps refresh rate hertz 120 60 144 battery",
+    "vus": "monitors multi displays",
+    "sync": "vsync vrr g-sync freesync tearing latency lag delay",
+    "garder": "background",
+    "voies": "audio surround speakers headphones",
+    "micro": "voice discord teams call mic",
+    "camera": "webcam zoom teams",
+    "souris": "pointer relative capture fps",
+    "stylet": "wacom pencil tablet draw windows ink",
+    "immersif": "alt tab shortcuts windows keyboard",
+    "cmd": "command control copy paste keyboard",
+    "manette": "pad dualsense xbox 360 gamepad gyro gyroscope touchpad adaptive triggers rumble anti-cheat anticheat driver ps5",
+    "menu": "top bar parsec floating button bubble overlay",
+    "clavauto": "touch virtual onscreen automatic typing pin code number pad",
+    "agrandir": "upscaling super resolution metalfx fsr dlss pixels blurry enlarge",
+    "nettete": "sharpening upscaling",
+    "chemin": "relay direct p2p peer route",
+    "directe": "p2p peer to peer nat ip address relay vpn",
+    "invrelais": "guests ip address relay direct share",
+    "reveilpar": "wake on lan wol wake up remote station relay",
+    "reveille": "wake on lan wol wake up remote station",
+    "essaireveil": "wake on lan wol test",
+    "titres": "games library covers launcher",
+    "catalogue": "games library steam epic gog ubisoft favorites favourites hide star",
+    "titresinv": "games guests rights see",
+    "titrespret": "games lending borrower friend rights see",
+    "presse": "copy paste",
+    "reconnexion": "drop wifi",
+    "virtuel": "virtual display monitor off",
+    "jeudef": "game",
+    "hdrpc": "hdr",
+    "gamma": "hdr blacks srgb",
+    "sonpc": "audio mute speakers",
+    "qualite": "opus kbit audio",
+    "essai": "black screen rescue",
+    "reveil": "wake on lan wol mac sleep",
+    "eveille": "sleep",
+    "demarrer": "startup boot",
+    "ouvrir": "steam big picture playnite launch priority",
+    "partage": "code guest share friend",
+    "parler": "microphone",
+    "pretok": "friend lend",
+    "duree": "hours",
+    "steam": "games saves",
+    "permises": "allow",
+    "prenom": "name",
+    "enreg": "video record capture",
+    "gardervid": "delete",
+    "dossier": "disk space",
+    "version": "update station",
+    "canal": "beta stable",
+    "relance": "reboot",
+    "icloud": "sync apple",
+    "langue": "french français",
+    "apparence": "dark light theme",
+    "sons": "noise",
+    "ouverture": "startup login",
+    "hdrcal": "nits brightness",
+    "quelmicro": "input audio mic",
+    "echo": "noise voice",
+    "batterie": "power 30",
+    "testpad": "gamepad",
+    "rappel": "keys",
+    "journal": "bug help support",
+    "canalapp": "beta stable"
+  },
+  "profils": {
+    "titre": "Profile",
+    "noms": {
+      "0": "Game",
+      "1": "Desktop",
+      "2": "Max",
+      "3": "Auto"
+    },
+    "phrases": {
+      "0": "For playing with as little delay as possible.",
+      "1": "For working with sharp text.",
+      "2": "The best picture this screen can show.",
+      "3": "Settings chosen after testing your network."
+    },
+    "aTester": "Test takes about 10 s",
+    "perso": "Custom",
+    "depuis": "based on {p}",
+    "revenir": "Back to {p}",
+    "ecart": "{x} settings changed",
+    "ecart1": "1 setting changed"
+  },
+  "groupes": {
+    "0": "Chosen by the profile",
+    "1": "Whatever the profile"
+  },
+  "formats": {
+    "auto": "Auto",
+    "autoT": {
+      "0": "HEVC with this profile.",
+      "1": "HEVC. PyroWave needs a cable.",
+      "2": "PyroWave, because you’re connected by cable."
+    },
+    "hevc": "Sharper than H.264 at the same bitrate.",
+    "h264": "The most compatible, but needs more bitrate.",
+    "av1": "The thriftiest with bitrate. No sharp text.",
+    "pyrowave": "Almost no delay, but 5 to 10 times the bitrate.",
+    "av1Non": "The computer has no RTX 40 card or later.",
+    "av1Mac": "{n} can’t encode AV1.",
+    "pyroNon": "{n} doesn’t offer PyroWave.",
+    "wifi": "On Wi-Fi, PyroWave may stutter: it needs about 300 Mbit/s at 1080p.",
+    "relais": "Away from home, PyroWave goes through your internet connection: the picture may stutter.",
+    "video": "PyroWave and AV1 can’t be recorded."
+  },
+  "debit": {
+    "choisi": "Chosen by {p}",
+    "pour": "Suggested for {p}",
+    "main": "Set by hand",
+    "reprendre": "Back to {x} Mbit/s",
+    "limite": "This network holds about {x} Mbit/s",
+    "limiteD": "Measured on 28 December · example",
+    "jamais": "What this network can hold hasn’t been measured yet.",
+    "tester": "Test",
+    "refaire": "Run the test again",
+    "trop": "Above what this network held. The picture may stutter.",
+    "pause": "With PyroWave it pauses: the resolution goes down instead.",
+    "exces": "Above 300 Mbit/s, a Wi-Fi network often drops out."
+  },
+  "couleursT": {
+    "0": "Small coloured text loses a little sharpness.",
+    "1": "Full colour (4:4:4): text stays sharp, for a little more bitrate.",
+    "2": "Richer colours and brighter highlights, on this HDR screen."
+  },
+  "couleursNon": {
+    "h264": "Sharp text and HDR need HEVC.",
+    "av1": "Sharp text needs HEVC or PyroWave."
+  },
+  "transportT": {
+    "0": "The next frame comes right away. For games, and on a good network.",
+    "1": "It’s sent again. For work, at the cost of a little delay."
+  },
+  "sur": {
+    "l": "Width",
+    "h": "Height",
+    "aide": "The picture is scaled to your screen. A custom resolution takes a single display."
+  },
+  "vitre": {
+    "ici": "Here",
+    "aria": "Compare the computer’s picture with yours",
+    "vues": {
+      "0": "Game",
+      "1": "Text"
+    },
+    "vue": "Example shown",
+    "note": "Simulated and enlarged example, to show the difference."
+  },
+  "effets": {
+    "titre": "What this changes",
+    "net": "Sharpness",
+    "delai": "Delay",
+    "debit": "Bitrate",
+    "netT": {
+      "0": "The picture blurs as soon as things move.",
+      "1": "Details get lost in busy scenes.",
+      "2": "Sharp. Small coloured text a little less so.",
+      "3": "Very sharp, even when things move.",
+      "4": "As close to the original as it gets, text included."
+    },
+    "delaiT": {
+      "0": "As short as possible.",
+      "1": "Very short.",
+      "2": "Short.",
+      "3": "A little longer: what gets lost is sent again.",
+      "4": "Long: the network can’t keep up.",
+      "5": "A little longer: fewer frames per second."
+    },
+    "debitT": {
+      "0": "Holds anywhere, even far from the router.",
+      "1": "Comfortable on good Wi-Fi.",
+      "2": "Needs very good Wi-Fi, or a cable.",
+      "3": "Needs a cable."
+    },
+    "rang": "{a} out of 5"
+  },
+  "reseau": {
+    "label": "{moi} is connected by",
+    "wifi": "Wi-Fi",
+    "cable": "Cable",
+    "relais": "Relay"
+  },
+  "test": {
+    "titre": "Auto profile",
+    "intro": "KyberNow measures your network and {lemoi}, then suggests settings. Nothing changes until you agree.",
+    "etapes": {
+      "0": "Connection",
+      "1": "Latency at rest",
+      "2": "Bitrate to {lemoi}",
+      "3": "Decoding on {lemoi}",
+      "4": "Encoder of {n}"
+    },
+    "propose": "Suggested settings",
+    "appliquer": "Apply",
+    "annuler": "Cancel",
+    "refaire": "Run the test again",
+    "exemple": "Example measurements",
+    "attente": "Waiting",
+    "encours": "Running…",
+    "pourquoi": {
+      "codec": {
+        "hevc": "PyroWave needs a cable",
+        "pyrowave": "connected by cable, and the network can carry it",
+        "non": "{n} doesn’t offer PyroWave"
+      },
+      "def": "matches this screen",
+      "couleurs": {
+        "0": "this screen is HDR",
+        "1": "the network and decoding allow it"
+      },
+      "debit": "{x} Mbit/s measured, with a margin",
+      "transport": {
+        "0": "steady network",
+        "1": "uneven network"
+      },
+      "adaptatif": "follows the network during the session"
+    },
+    "fait": "Chosen by the test of 28 December ({r})."
+  },
+  "scene": {
+    "muet": "Silent",
+    "son": "Sound",
+    "micro": "Microphone",
+    "micOff": "Microphone off",
+    "camera": "Camera",
+    "camEt": "off at the start",
+    "recoit": "What {n} receives",
+    "recus": {
+      "souris": {
+        "0": "Pointer, or movement in games",
+        "1": "Desktop pointer",
+        "2": "Movement, for games"
+      },
+      "stylet": {
+        "0": "Pen with pressure",
+        "1": "Simple pointer"
+      },
+      "immersif": {
+        "0": "The whole keyboard in full screen",
+        "1": "The whole keyboard",
+        "2": "The keyboard, except ⌘ Tab"
+      },
+      "manette": {
+        "0": "Your DualSense, if possible",
+        "1": "DualSense controller",
+        "2": "Xbox controller"
+      }
+    },
+    "vous": {
+      "souris": "Mouse",
+      "stylet": "Pen",
+      "immersif": "Keyboard",
+      "manette": "Controller"
+    },
+    "etapes": {
+      "0": "Capture",
+      "1": "Encoding",
+      "2": "Sending",
+      "3": "Network",
+      "4": "Decoding",
+      "5": "Display"
+    },
+    "mediane": "median",
+    "sous": "95% of frames under 14.2 ms",
+    "eteints": "Its displays switch off",
+    "cree": "Session display",
+    "rien": "The desktop",
+    "veille": "Asleep",
+    "reveil": "Wake",
+    "ensemble": "Station and Link have the same version"
+  },
+  "dernier": {
+    "0": "Last session",
+    "1": "Below a mark, the picture arrives before the next frame at that rate."
+  },
+  "apps": {
+    "liste": {
+      "0": "No app",
+      "1": "Steam Big Picture",
+      "2": "Playnite",
+      "3": "Choose an app…"
+    },
+    "ceci": "this device",
+    "pour": "When this device connects"
+  },
+  "inv": {
+    "partager": "Share the computer",
+    "arreter": "Stop sharing",
+    "code": "Share code",
+    "copier": "Copy link",
+    "copie": "Link copied",
+    "nouveau": "New code",
+    "aide": "To enter in KyberNow Link with “Join with a code”. The link opens in a browser.",
+    "accepter": "Accept",
+    "refuser": "Decline",
+    "retirer": "Remove",
+    "roles": {
+      "0": "Watches",
+      "1": "Controller",
+      "2": "Keyboard and mouse"
+    },
+    "role": "What {p} can do",
+    "personne": "Nobody yet."
+  },
+  "pret": {
+    "preter": "Lend the computer",
+    "reprendre": "Take back the computer",
+    "libre": "Nobody is borrowing it right now.",
+    "note": "A game can read your files. Lend the computer to people you trust.",
+    "enPret": "Lent to Sam until 18:00",
+    "avis": "If you take it back, Sam has 2 minutes to save.",
+    "semaine": "Friends and time slots",
+    "semaineT": "For regulars. The computer is lent to them by itself at these times.",
+    "jours": {
+      "0": "Mon",
+      "1": "Tue",
+      "2": "Wed",
+      "3": "Thu",
+      "4": "Fri",
+      "5": "Sat",
+      "6": "Sun"
+    },
+    "ami": "Add a friend",
+    "app": "Add an app",
+    "retireApp": "Remove {a}",
+    "creneau": "Sam, {d}"
+  },
+  "vid": {
+    "titre": "Latest videos",
+    "lire": "Play",
+    "telecharger": "Download",
+    "supprimer": "Delete",
+    "confirme": "Delete this video? You won’t be able to recover it.",
+    "annuler": "Cancel",
+    "vide": "No videos.",
+    "format": "The format chosen for {lemoi} can’t be recorded. Switch to HEVC or H.264."
+  },
+  "maj": {
+    "ajour": "Up to date",
+    "cherche": "Checking…",
+    "cours": "Updating…",
+    "redemarre": "The Station is restarting…",
+    "dispo": "Version 0.91 available"
+  },
+  "fic": {
+    "nom": "Name",
+    "teinte": "Crystal colour",
+    "teinteT": "To spot it at a glance.",
+    "infos": "Details",
+    "lignes": {
+      "0": "System",
+      "1": "Graphics card",
+      "2": "Address",
+      "3": "Fingerprint",
+      "4": "Your access"
+    },
+    "acces": "Trusted device",
+    "accesNon": "Added device",
+    "retirer": "Remove this computer",
+    "retirerT": "It leaves {lemoi}. You can add it again later.",
+    "confirme": "Remove {n}?",
+    "oui": "Remove",
+    "non": "Cancel"
+  },
+  "droit": {
+    "badge": "Trusted device",
+    "titre": "This device can change the computer’s settings",
+    "texte": "You gave it this right during installation. You can take it away in Admin, under Access.",
+    "sans": "See the screen without this right",
+    "avec": "Back to the screen with this right",
+    "manque": "These settings need a trusted device",
+    "manqueT": "You can connect from here and choose your picture and sound. To set up the computer as well, give {lemoi} this right in Admin, under Access.",
+    "hors": "{n} is offline",
+    "horsT": "Its settings will be back once it’s switched on. You can already change the ones for {lemoi}."
+  },
+  "app": {
+    "titre": "App settings",
+    "gerer": "Manage account",
+    "sortir": "Sign out",
+    "sortirQ": "Its computers leave {lemoi}.",
+    "annuler": "Cancel",
+    "ajouter": "Add an account",
+    "relais": "Another relay",
+    "relaisT": "The address of your account’s relay, if it isn’t share.kybernow.app.",
+    "relaisE": "relais.exemple.org",
+    "continuer": "Continue",
+    "relaisV": "This relay answers and has accounts.",
+    "relaisF": "Type an address, for example relais.exemple.org.",
+    "sso": "company account",
+    "decode": "What {lemoi} decodes",
+    "decodeT": "Checked at launch by decoding a frame of each format. Profiles adapt to it.",
+    "puce": "Apple M4 Pro",
+    "decodeL": {
+      "0": {
+        "0": "HEVC",
+        "1": "with sharp text"
+      },
+      "1": {
+        "0": "H.264"
+      },
+      "2": {
+        "0": "AV1",
+        "1": "no sharp text"
+      },
+      "3": {
+        "0": "PyroWave",
+        "1": "by the graphics card"
+      }
+    },
+    "decodeOui": "Yes",
+    "ecran": "Screen",
+    "ecranV": "2560 × 1440 · 120 Hz · HDR",
+    "sortie": "Sound",
+    "sortieV": "Stereo",
+    "auto": "Automatic",
+    "touches": {
+      "0": {
+        "0": "/",
+        "1": "All shortcuts"
+      },
+      "1": {
+        "0": "D",
+        "1": "Disconnect"
+      },
+      "2": {
+        "0": "F",
+        "1": "Full screen"
+      },
+      "3": {
+        "0": "O",
+        "1": "Next computer"
+      },
+      "4": {
+        "0": "M",
+        "1": "Game or desktop mouse"
+      },
+      "5": {
+        "0": "P",
+        "1": "Pen: pressure or mouse"
+      },
+      "6": {
+        "0": "V",
+        "1": "Microphone"
+      },
+      "7": {
+        "0": "C",
+        "1": "Camera"
+      },
+      "8": {
+        "0": "R",
+        "1": "Record or stop"
+      },
+      "9": {
+        "0": "S",
+        "1": "Statistics"
+      }
+    },
+    "avecT": "Hold ⌃ ⌥ ⌘, then:",
+    "psn": {
+      "0": {
+        "0": "Camille_K",
+        "1": "2 consoles"
+      },
+      "1": {
+        "0": "Leo-du-salon",
+        "1": "1 console"
+      }
+    },
+    "cons": {
+      "0": {
+        "0": "Living room PS5",
+        "1": "PS5 · In rest mode",
+        "2": "Paired"
+      },
+      "1": {
+        "0": "Bedroom PS4",
+        "1": "PS4 · On",
+        "2": "Pair"
+      }
+    },
+    "associer": "Pair",
+    "associee": "Paired",
+    "ajouterPsn": "Add an account",
+    "envoyer": "Send to a device",
+    "derniere": "You have the latest version."
+  },
+  "menuT": {
+    "0": "Move the mouse to the top of the picture: the bar comes down, then goes away.",
+    "1": "Put it wherever you like. It settles against the nearest edge and fades when you don’t need it."
+  },
+  "fen": {
+    "0": {
+      "0": "On the desktop",
+      "1": "When you let go of the window’s edge, {n} takes its size. The last frame stays on screen during the change."
+    },
+    "1": {
+      "0": "In a game",
+      "1": "The app asks first: changing the resolution can interrupt a game."
+    },
+    "2": {
+      "0": "In full screen",
+      "1": "Nothing moves: the picture is the size of the screen."
+    }
+  },
+  "fenN": "If {n} refuses a size, the previous one comes back and a message tells you.",
+  "agr": {
+    "avant": "Stretched",
+    "apres": "Upscaled",
+    "aria": "Compare the stretched picture with the upscaled one",
+    "etat": "You receive {a}, upscaled to {b}.",
+    "coupe": "You receive {a}, simply stretched to {b}.",
+    "rien": "The picture already arrives at the size of your screen: nothing to upscale for now. Example with 1080p.",
+    "fen": "The picture arrives at the size of the window: nothing to upscale for now. Example with 1080p."
+  },
+  "clv": {
+    "champ": "Search",
+    "pin": "PIN",
+    "pinT": "For the Windows PIN, you get a number pad.",
+    "main": "The Keyboard button in the session always opens it by hand."
+  },
+  "che": {
+    "local": "Direct, on your network",
+    "localT": "You’re at home: the picture doesn’t go through the internet.",
+    "loin": "Direct, over the internet",
+    "loinT": "If this path closes, the session moves to the relay without dropping.",
+    "relais": "Through the relay",
+    "relaisT": "You’re away from home: the picture goes through share.kybernow.app.",
+    "relaisA": "Away from home, it goes through the relay.",
+    "adm": "Admin doesn’t allow it for {n}.",
+    "toujours": "Always through the relay",
+    "noeud": "Relay"
+  },
+  "man": {
+    "titre": "What your games can use",
+    "l": {
+      "0": "Buttons and sticks",
+      "1": "Rumble",
+      "2": "Gyroscope",
+      "3": "Touchpad",
+      "4": "Adaptive triggers",
+      "5": "Sound and fine vibration"
+    },
+    "oui": "Yes",
+    "non": "No",
+    "pas": "Not yet",
+    "triche": "Some games with anti-cheat refuse controllers created by software. Try Xbox, or plug yours straight into the computer.",
+    "pilote": "The controller driver isn’t installed on {n}: your games see an Xbox controller. It can be installed from Admin."
+  },
+  "rev": {
+    "repos": "{c} is asleep or switched off",
+    "reposT": "{par} can send it the wake signal.",
+    "aucun": "None of the computers you have switched on is on its network.",
+    "bouton": "Wake",
+    "envoi": "Sending the request…",
+    "attente": "Request sent by {par}",
+    "attenteT": "Now waiting for {c} to connect. Starting up often takes a minute.",
+    "rien": "Still no answer",
+    "rienT": "{par} did send the request, but nothing proves that {c} received it.",
+    "pistes": {
+      "0": "Is it asleep, and still plugged in?",
+      "1": "Is it connected to the router by a cable?",
+      "2": "Is wake over the network turned on in its settings?"
+    },
+    "ligne": "{c} is online",
+    "ligneT": "Waking it from {par} works.",
+    "encore": "Try again"
+  },
+  "tit": {
+    "tous": "All",
+    "filtre": "Where titles come from",
+    "compte": "{x} on the home screen, {y} found",
+    "app": "App",
+    "apps": "Apps",
+    "fav": "Favourite: {a}",
+    "montre": "Show on the home screen: {a}",
+    "cache": "Hidden from the home screen",
+    "tout": "See all {x} titles",
+    "moins": "See fewer"
+  },
+  "tel": {
+    "retour": "Back",
+    "rub": "Settings for {n}"
+  }
+}

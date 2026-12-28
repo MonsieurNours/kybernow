@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<!-- Produit par brand/v3/tools/generer.mjs depuis brand/v3/source : ne pas retoucher à la main. -->
+<symbol id="displays" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 4.5h18v11.5H3zM9 20h6M12 16v4M14.5 7.5l-5 5.5"/></symbol>
+<symbol id="ecran" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 4.5h18v11.5H3zM9 20h6M12 16v4"/></symbol>
+<symbol id="sound" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+<symbol id="power" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M19.5 14A8 8 0 1 1 10 4.5a6.3 6.3 0 0 0 9.5 9.5z"/></symbol>
+<symbol id="apps" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 4h7v7H4zM13.5 4h6.5v7h-6.5zM4 13.5h7V20H4zM20 13.5L13.5 20"/></symbol>
+<symbol id="guests" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M9 11.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM3.5 19.5v-1.5a4 4 0 0 1 4-4h3a4 4 0 0 1 4 4v1.5M15.5 5.4a3.2 3.2 0 0 1 0 5.9M17.5 14.3a4 4 0 0 1 3 3.9v1.3"/></symbol>
+<symbol id="lend" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M8 15.8a3.9 3.9 0 1 0 0-7.8 3.9 3.9 0 0 0 0 7.8zM11.9 12H21v4M17 12v3"/></symbol>
+<symbol id="recordings" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 6.5h12.5v11H3zM15.5 10.5L21 7.5v9l-5.5-3"/></symbol>
+<symbol id="update" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 3.5v4h-4"/></symbol>
+<symbol id="home" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3.5 11L16 4.5 20.5 8v12h-17zM9 20v-6h5v6"/></symbol>
+<symbol id="access" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M8 15.8a3.9 3.9 0 1 0 0-7.8 3.9 3.9 0 0 0 0 7.8zM11.9 12H21v4M17 12v3"/></symbol>
+<symbol id="network" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 4h6v5H4zM14 15h6v5h-6zM4 15h6v5H4zM7 9v6M10 17.5h4"/></symbol>
+<symbol id="security" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 3.5l7.5 2.8v5.2c0 4.3-3 7.3-7.5 9-4.5-1.7-7.5-4.7-7.5-9V6.3zM15.5 8.5l-7 7"/></symbol>
+<symbol id="help" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M14.5 4.2a4.8 4.8 0 0 0-5 6.6L3.8 16.5l3.7 3.7 5.7-5.7a4.8 4.8 0 0 0 6.6-5l-3 3-3-.7-.7-3z"/></symbol>
+<symbol id="devices" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 5h13v9H3zM6.5 18H12M18 9h3.5v10H18z"/></symbol>
+<symbol id="accounts" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 11.5a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4zM5 20v-1.5a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4V20"/></symbol>
+<symbol id="teams" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 20V9.5L12 4l8 5.5V20zM9 20v-4h6v4M9 11.5h1M14 11.5h1"/></symbol>
+<symbol id="sso" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 12h11M11.5 8.5L15 12l-3.5 3.5M13 4h7v16h-7"/></symbol>
+<symbol id="version" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 8.5L12 4l8 4.5v7L12 20l-8-4.5zM4 8.5l8 4.5 8-4.5M12 13v7"/></symbol>
+<symbol id="tv" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M2.5 5h19v11.5h-19zM7 20l2-3.5M17 20l-2-3.5"/></symbol>
+<symbol id="tablet" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 5h16v14H4zM18 11.5v1"/></symbol>
+<symbol id="phone" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M7.5 3h9v18h-9zM11 18.5h2"/></symbol>
+<symbol id="laptop" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M5 5.5h14v10H5zM2.5 19h19l-2.5-3.5H5z"/></symbol>
+<symbol id="pad" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M7.5 7h9a5 5 0 0 1 4.5 6l-1 4a2 2 0 0 1-3.5.7L14.5 15h-5l-2 2.7A2 2 0 0 1 4 17l-1-4a5 5 0 0 1 4.5-6zM8.5 9.5v3M7 11h3M15.5 11h.5"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 5v14M5 12h14"/></symbol>
+<symbol id="code" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 6h4.5v5H4zM15.5 6H20v5h-4.5zM4 13.5h4.5v5H4zM9.7 6h4.5v5H9.7zM9.7 13.5h4.5v5H9.7zM15.5 13.5H20v5h-4.5z"/></symbol>
+<symbol id="reglages" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 7.5h9M17 7.5h3M15 5.5v4M4 16.5h3M11 16.5h9M9 14.5v4"/></symbol>
+<symbol id="ok" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M5 12.5l4.5 4.5L19 7"/></symbol>
+<symbol id="non" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="suite" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M9.5 5.5L16 12l-6.5 6.5"/></symbol>
+<symbol id="bas" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M5.5 9.5L12 16l6.5-6.5"/></symbol>
+<symbol id="retour" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M14.5 5.5L8 12l6.5 6.5"/></symbol>
+<symbol id="fleche" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M5 12h13.5M12.5 6l6 6-6 6"/></symbol>
+<symbol id="biais" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M6 18L18 6M9 6h9v9"/></symbol>
+<symbol id="lire" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M8 5.5v13l10.5-6.5z"/></symbol>
+<symbol id="scan" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 8.5V4h4.5M15.5 4H20v4.5M20 15.5V20h-4.5M8.5 20H4v-4.5M7.5 12h9"/></symbol>
+<symbol id="route" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 18.5c5 0 4-6 9-6s4-6 9-6M3 21h18"/></symbol>
+<symbol id="horloge" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 7.5V12l3 2.5"/></symbol>
+<symbol id="telecharger" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/></symbol>
+<symbol id="corbeille" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4.5 7h15M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></symbol>
+<symbol id="stylet" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4.5 19.5l1.2-4.7L16 4.5l3.5 3.5L9.2 18.3zM13.5 7l3.5 3.5"/></symbol>
+<symbol id="micro" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M9.5 4h5v9h-5zM6 11v1a6 6 0 0 0 12 0v-1M12 18v3"/></symbol>
+<symbol id="texte" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4.5 6.5V5h12v1.5M10.5 5v13M8.5 18h4M15 12.5v-1.5h6v1.5M18 11v7M16.7 18h2.6"/></symbol>
+<symbol id="cadenas" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M5.5 10.5h13V20h-13zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14v2.5"/></symbol>
+<symbol id="menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 7.5h16M4 16.5h16"/></symbol>
+<symbol id="pi" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 7h16v10H4zM8 10h4v4H8zM15.5 10h1.5M15.5 13.5h1.5M7 7V5M10 7V5M13 7V5"/></symbol>
+<symbol id="navigateur" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 5h18v14H3zM3 9h18M6 7h.5M8.5 7h.5"/></symbol>
+<symbol id="disque" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 6h16v12H4zM7.5 14.5h4M16 14.5h.5"/></symbol>
+<symbol id="carnet" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M6 4h13v16H6zM9.5 8.5h6M9.5 12h6"/></symbol>
+<symbol id="etoile" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 3.5l2.6 5.5 6 .8-4.4 4.2 1.1 6L12 17.1 6.7 20l1.1-6L3.4 9.8l6-.8z"/></symbol>
+<symbol id="oeil" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M2.5 12C5 7.5 8.3 5.5 12 5.5s7 2 9.5 6.5c-2.5 4.5-5.8 6.5-9.5 6.5S5 16.5 2.5 12zM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6z"/></symbol>
+<symbol id="oeilnon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M2.5 12C5 7.8 8.3 6 12 6s7 1.8 9.5 6c-2.5 4.2-5.8 6-9.5 6s-7-1.8-9.5-6zM5 19L19 5"/></symbol>
+<symbol id="clavier" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M2.5 6.5h19v11h-19zM6 10h1.5M10 10h1.5M14 10h1.5M17.5 10H18M7.5 14h9"/></symbol>
+<symbol id="curseur" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M6 3.5l12.5 10H12l-3.5 6z"/></symbol>
+<symbol id="loupe" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.3 15.3L20.5 20.5"/></symbol>
+<symbol id="image" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 5h18v14H3zM3 19L14.5 7.5M14.5 5v3"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM12 11v5.5M12 7.3v1.7"/></symbol>
+<symbol id="nuage" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M7 18.5h10.5a3.7 3.7 0 0 0 .6-7.3 6 6 0 0 0-11.7-1A4.2 4.2 0 0 0 7 18.5z"/></symbol>
+<symbol id="ecranplus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 5.5h11v9H3zM5.5 18.5h6M8.5 14.5v4M17 5.5h4v13h-4M17 9l4-3.5"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M6.5 6.5h11v11h-11z"/></symbol>
+<symbol id="rec" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 18.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z"/></symbol>
+<symbol id="partage" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M14.5 6.5L8.5 10.5M8.5 13.5l6 4M17 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM17 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></symbol>
+<symbol id="stats" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 20V12M9.5 20V5M15 20v-9M20 20V8"/></symbol>
+<symbol id="menuClavier" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 6.5h18v11H3zM6.5 10h1M10 10h1M13.5 10h1M17 10h.5M7.5 14h9"/></symbol>
+<symbol id="fin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 4v8M7.5 6.5a7 7 0 1 0 9 0"/></symbol>
+<symbol id="grille" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"/></symbol>
+<symbol id="plein" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+<symbol id="muet" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
+<symbol id="microno" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M9.5 4h5v9h-5zM6 11v1a6 6 0 0 0 12 0v-1M12 18v3M4.5 20L19.5 4"/></symbol>
+<symbol id="cam" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 7h12v10H3zM15 10.5L21 7.5v9l-6-3"/></symbol>
+<symbol id="camno" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 7h12v10H3zM15 10.5L21 7.5v9l-6-3M4.5 20.5L18.5 3.5"/></symbol>
+<symbol id="commandes" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M6 3.5l12.5 8.5-5.5 1-3 5.5z"/></symbol>
+<symbol id="sessionPartage" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M6 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM17.5 8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM17.5 20.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8.2 10.9l7.1-3.7M8.2 13.1l7.1 3.7"/></symbol>
+<symbol id="sessionClavier" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M2.5 6h19v12h-19zM6 9.5h1M9.7 9.5h1M13.3 9.5h1M17 9.5h1M6 12.5h1M9.7 12.5h1M13.3 12.5h1M17 12.5h1M8 15.5h8"/></symbol>
+<symbol id="sessionFin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 3.5v8M7 6.5a7.5 7.5 0 1 0 10 0"/></symbol>
+<symbol id="max" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M13 3L5.5 13.5H12L11 21l7.5-10.5H12z"/></symbol>
+<symbol id="auto" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 20L15 9M17.5 3v5M15 5.5h5M19 12v3M17.5 13.5h3M9 3.5v3M7.5 5h3"/></symbol>
+<symbol id="globe" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/></symbol>
+<symbol id="sessionStats" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 12h4l2.5-6 4 12 2.5-6h5"/></symbol>
+<symbol id="aide" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM9.8 9.8a2.3 2.3 0 1 1 3.3 2.1c-.8.4-1.1 1-1.1 1.8M12 16v.8"/></symbol>
+<symbol id="vite" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 12h12M11 6.5l5.5 5.5-5.5 5.5M20 5v14"/></symbol>
+<symbol id="sessionOeil" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M2.5 12c5-7 14-7 19 0-5 7-14 7-19 0zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></symbol>
+<symbol id="rond" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M12 17.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11z"/></symbol>
+<symbol id="haut" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M5.5 14.5L12 8l6.5 6.5"/></symbol>
+<symbol id="sessionTv" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M3 5h18v11.5H3zM8.5 20h7"/></symbol>
+<symbol id="sessionTablet" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M5 3.5h14v17H5zM10.5 17.5h3"/></symbol>
+<symbol id="sessionPhone" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M7.5 3h9v18h-9zM11 18h2"/></symbol>
+<symbol id="effacer" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M9 6h12v12H9l-6-6zM12.5 9.5l5 5M17.5 9.5l-5 5"/></symbol>
+<symbol id="envoi" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" d="M4 12h13M12 6.5l5.5 5.5-5.5 5.5"/></symbol>
+</svg>

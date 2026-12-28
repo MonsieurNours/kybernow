@@ -1,0 +1,321 @@
+/* Produit par brand/v3/tools/generer.mjs depuis brand/v3/source : ne pas retoucher à la main.
+
+   Jetons de KyberNow 0.90 (direction Cristal). Clair d'office, sombre si le système le demande.
+
+   data-theme="light" ou "dark" impose un thème, à la page ou à une zone ;
+
+   data-tint="spectre" ou "glacier" choisit la teinte. Une zone dont le thème diffère de celui
+
+   de la page porte les deux attributs. */
+
+:root,
+[data-theme='light'] {
+  /* Couleurs */
+  --kn-background: #F2F5F6;
+  --kn-band: #E8EDEF;
+  --kn-surface: #FFFFFF;
+  --kn-relief: #F6F8F9;
+  --kn-line: #D8E0E4;
+  --kn-line-strong: #C3CED4;
+  --kn-text: #0B1117;
+  --kn-text-second: #2F3B45;
+  --kn-muted: #55636E;
+  --kn-faint: #74828D;
+  --kn-ok: #138A4E;
+  --kn-warn: #A86A00;
+  --kn-bad: #C93A3A;
+  --kn-plaster: #B9C4CA;
+  --kn-accent: #5340E6;
+  --kn-fill: #5340E6;
+  --kn-fill-hover: #4331CC;
+  --kn-on-fill: #FFFFFF;
+  --kn-sheath: #5340E6;
+  --kn-beam: #5340E6;
+  color-scheme: light;
+}
+
+:root {
+  --kn-core: #F4F1FF;
+  --kn-admin-plaster: #9AA8B1;
+  --kn-tile: linear-gradient(135deg, #1A222B, #05070A);
+  --kn-session-glass: #090D12E0;
+  --kn-session-line: #E3EDF026;
+  --kn-session-front-fill: #0A0E13F0;
+  /* Polices */
+  --kn-font-text: Archivo, 'Helvetica Neue', Arial, sans-serif;
+  --kn-font-mono: 'Martian Mono', ui-monospace, Menlo, monospace;
+  /* Rayons, et côté du coin coupé */
+  --kn-r-knob: 4px;
+  --kn-r-control: 6px;
+  --kn-r-toggle: 7px;
+  --kn-r-row: 8px;
+  --kn-r-group: 9px;
+  --kn-r-field: 10px;
+  --kn-r-window: 12px;
+  --kn-r-panel: 14px;
+  --kn-r-card: 16px;
+  --kn-r-dot: 2px;
+  --kn-cut-primary-button: 9.9px;
+  --kn-cut-notice: 12px;
+  --kn-cut-session-button: 13px;
+  --kn-cut-session: 16px;
+  --kn-cut-session-card: 22px;
+  --kn-cut-touch-drawer: 26px;
+  --kn-cut-sheet: 28px;
+  --kn-cut-tv-session: 30px;
+  --kn-cut-tv-panel: 34px;
+  --kn-cut-tv-card: 40px;
+  /* Composants */
+  --kn-button-height: 44px;
+  --kn-button-padding: 18px;
+  --kn-button-small-padding: 14px;
+  --kn-button-large-height: 54px;
+  --kn-button-large-padding: 28px;
+  --kn-button-bare-padding: 12px;
+  --kn-choice-padding: 3px;
+  --kn-field-height: 46px;
+  --kn-field-padding: 14px;
+  --kn-toggle-width: 46px;
+  --kn-toggle-height: 26px;
+  --kn-toggle-knob: 18px;
+  --kn-toggle-travel: 20px;
+  --kn-focus-width: 2px;
+  --kn-focus-gap: 3px;
+  --kn-icon-stroke: 1.6;
+  --kn-icon-scale: 1.32em;
+  --kn-dot-scale: 0.62em;
+  /* Mouvement (les gestes : mouvement.js, docs/mouvement.md) */
+  --kn-ease-out: cubic-bezier(0.2, 0.9, 0.1, 1);
+  --kn-ease-sym: cubic-bezier(0.6, 0, 0.2, 1);
+  --kn-ease-beam: cubic-bezier(0.3, 0, 0.5, 1);
+  --kn-ease-split: cubic-bezier(0.5, 0.04, 0.36, 1);
+  --kn-ease-join: cubic-bezier(0.35, 0, 0.2, 1);
+  --kn-t-hover: 200ms;
+  --kn-t-enter: 320ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --kn-background: #05070A;
+    --kn-band: #090D12;
+    --kn-surface: #0E141A;
+    --kn-relief: #141B23;
+    --kn-line: #1E2832;
+    --kn-line-strong: #2B3742;
+    --kn-text: #E3EDF0;
+    --kn-text-second: #B4C2C9;
+    --kn-muted: #8A99A3;
+    --kn-faint: #65737E;
+    --kn-ok: #4CD68A;
+    --kn-warn: #F5B841;
+    --kn-bad: #FF6B6B;
+    --kn-plaster: #E3EDF0;
+    --kn-accent: #9A8CFF;
+    --kn-fill: #6D5BFF;
+    --kn-fill-hover: #7E6EFF;
+    --kn-on-fill: #FFFFFF;
+    --kn-sheath: #6D5BFF;
+    --kn-beam: #F4F1FF;
+    --kn-admin-plaster: #3A4652;
+    color-scheme: dark;
+  }
+}
+
+[data-theme='dark'] {
+  --kn-background: #05070A;
+  --kn-band: #090D12;
+  --kn-surface: #0E141A;
+  --kn-relief: #141B23;
+  --kn-line: #1E2832;
+  --kn-line-strong: #2B3742;
+  --kn-text: #E3EDF0;
+  --kn-text-second: #B4C2C9;
+  --kn-muted: #8A99A3;
+  --kn-faint: #65737E;
+  --kn-ok: #4CD68A;
+  --kn-warn: #F5B841;
+  --kn-bad: #FF6B6B;
+  --kn-plaster: #E3EDF0;
+  --kn-accent: #9A8CFF;
+  --kn-fill: #6D5BFF;
+  --kn-fill-hover: #7E6EFF;
+  --kn-on-fill: #FFFFFF;
+  --kn-sheath: #6D5BFF;
+  --kn-beam: #F4F1FF;
+  --kn-admin-plaster: #3A4652;
+  color-scheme: dark;
+  color: var(--kn-text);
+}
+
+[data-tint='spectre'] {
+  --kn-accent: #5340E6;
+  --kn-fill: #5340E6;
+  --kn-fill-hover: #4331CC;
+  --kn-on-fill: #FFFFFF;
+  --kn-sheath: #5340E6;
+  --kn-beam: #5340E6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme])[data-tint='spectre'],
+  :root:not([data-theme]) [data-tint='spectre']:not([data-theme]) {
+    --kn-accent: #9A8CFF;
+    --kn-fill: #6D5BFF;
+    --kn-fill-hover: #7E6EFF;
+    --kn-on-fill: #FFFFFF;
+    --kn-sheath: #6D5BFF;
+    --kn-beam: #F4F1FF;
+  }
+}
+
+[data-theme='dark'][data-tint='spectre'],
+[data-theme='dark'] [data-tint='spectre']:not([data-theme]) {
+  --kn-accent: #9A8CFF;
+  --kn-fill: #6D5BFF;
+  --kn-fill-hover: #7E6EFF;
+  --kn-on-fill: #FFFFFF;
+  --kn-sheath: #6D5BFF;
+  --kn-beam: #F4F1FF;
+}
+
+[data-tint='glacier'] {
+  --kn-accent: #08779E;
+  --kn-fill: #08779E;
+  --kn-fill-hover: #066385;
+  --kn-on-fill: #FFFFFF;
+  --kn-sheath: #08779E;
+  --kn-beam: #08779E;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme])[data-tint='glacier'],
+  :root:not([data-theme]) [data-tint='glacier']:not([data-theme]) {
+    --kn-accent: #5CC8E8;
+    --kn-fill: #5CC8E8;
+    --kn-fill-hover: #7DD6F0;
+    --kn-on-fill: #05070A;
+    --kn-sheath: #1F9CC4;
+    --kn-beam: #F1FBFF;
+  }
+}
+
+[data-theme='dark'][data-tint='glacier'],
+[data-theme='dark'] [data-tint='glacier']:not([data-theme]) {
+  --kn-accent: #5CC8E8;
+  --kn-fill: #5CC8E8;
+  --kn-fill-hover: #7DD6F0;
+  --kn-on-fill: #05070A;
+  --kn-sheath: #1F9CC4;
+  --kn-beam: #F1FBFF;
+}
+
+/* Styles de texte */
+
+.kn-title {
+  font-family: var(--kn-font-text);
+  font-weight: 640;
+  font-stretch: 125%;
+  letter-spacing: -0.018em;
+  line-height: 1.06;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-body {
+  font-family: var(--kn-font-text);
+  font-weight: 400;
+  font-stretch: 100%;
+  font-size: 16px;
+  letter-spacing: 0;
+  line-height: 1.45;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-strong {
+  font-family: var(--kn-font-text);
+  font-weight: 620;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-button {
+  font-family: var(--kn-font-text);
+  font-weight: 600;
+  font-stretch: 100%;
+  font-size: 15px;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-button-small {
+  font-family: var(--kn-font-text);
+  font-weight: 600;
+  font-stretch: 100%;
+  font-size: 14.5px;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-button-large {
+  font-family: var(--kn-font-text);
+  font-weight: 600;
+  font-stretch: 100%;
+  font-size: 17px;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-button-bare {
+  font-family: var(--kn-font-text);
+  font-weight: 550;
+  font-stretch: 100%;
+  font-size: 15px;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-choice {
+  font-family: var(--kn-font-text);
+  font-weight: 550;
+  font-stretch: 100%;
+  font-size: 14.5px;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-field {
+  font-family: var(--kn-font-text);
+  font-weight: 400;
+  font-stretch: 100%;
+  font-size: 16px;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-field-label {
+  font-family: var(--kn-font-text);
+  font-weight: 600;
+  font-stretch: 100%;
+  font-size: 14px;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-code {
+  font-family: var(--kn-font-mono);
+  font-weight: 500;
+  font-stretch: 100%;
+  font-size: 26px;
+  letter-spacing: 0;
+  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.kn-measure {
+  font-family: var(--kn-font-mono);
+  font-weight: 400;
+  font-stretch: 100%;
+  font-size: 0.86em;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
