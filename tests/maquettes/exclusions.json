@@ -40,6 +40,7 @@
   {"apps": ["relais"], "ecrans": "relais2.mail.secu", "sel": ".w-mn", "raison": "« Mot de passe oublié » est un lien : sans lui, l'alerte ne laisse aucun moyen d'agir à qui n'a plus le bon mot de passe"},
   {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "sel": "pre", "raison": "l'adresse de « Mot de passe oublié » est écrite sous la phrase ; la suite descend d'une ligne"},
   {"apps": ["relais"], "ecrans": "relais2.mail.sup", "rect": [350, 396, 580, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"},
-  {"apps": ["relais"], "ecrans": "relais2.mail.sup.texte", "rect": [320, 270, 640, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"}
+  {"apps": ["relais"], "ecrans": "relais2.mail.sup.texte", "rect": [320, 270, 640, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "rect": [320, 536, 640, 40], "raison": "la même ligne de plus, sous le texte de la maquette"}
  ]
 }
