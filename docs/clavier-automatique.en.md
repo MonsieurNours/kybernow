@@ -82,9 +82,9 @@ The rule is written once, `kybernow_rules::keyboard` (`apps/core/rules/src/keybo
 
 Tried on 2026-12-28:
 
-- **iPhone (simulator) with a Linux Station (GNOME 46)**, full session: a field nobody aimed at opens nothing; text, password and number open the right keys, which follow from one field to the next; a button closes it; folded by hand, it stays folded; tapping the same field again reopens it; locked screen: opened by a tap, closed on unlock.
-- **Android (emulator, Android 17) with the same Station**: text, password and number, from one field to the next, a button closes it, the Back gesture folds it; with a physical keyboard, nothing opens.
-- **Web client (Chrome as a touch phone) with the same Station**: the "Keyboard" button shows up, opens the keyboard, and leaves with the field.
+- **iPhone (simulator) with a Linux Station (GNOME 46)**, full session: a field nobody aimed at opens nothing; text, password and number open the right keys, which follow from one field to the next; a button closes it, and the next field reopens it; folded by hand, it stays folded; locked screen: opened by a tap, closed on unlock.
+- **Android (emulator, Android 17) with the same Station**: text, password and number, from one field to the next, a button closes it, the Back gesture folds it; with a physical keyboard, nothing opens. Done before the Station said whether the click is in the field; since then, compiled and automated tests.
+- **Web client (Chrome as a touch phone) with the same Station**: the "Keyboard" button shows up, opens the keyboard, whose keys follow from one field to the next; a button closes it, and the next field offers it again; an empty field that already had the keyboard offers nothing (see the limits).
 - **Reading on Windows 11** (the Station's code run on its own, as SYSTEM, without a session or an app): fields of a Windows window and of a page in Edge (text, password, number, search, editor, read-only, button), lock screen of an account with a password. Sixteen clicks out of sixteen said in the right place; a link, then a field that takes the keyboard by itself: `clicked` false. Forty passages from one desktop to another: no handle lost.
 - **On Mac**, without a session: what Terminal and TextEdit answer to accessibility (Terminal's text cannot be “edited”: it is recognised by its name).
 - Automated tests: the rule's 28 scenarios in the core and in the web client; the Station's tests on Mac and Linux, and those of the Linux display agent; exchanges between different versions.
