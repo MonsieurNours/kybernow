@@ -161,6 +161,45 @@ struct EssaisView: View {
         bouge.cancel()
         fenetre.close()
         b.onFrame = nil
+
+        // Une connexion : les étapes mènent le trait et la lueur ; l'image n'attend pas l'affichage.
+        b = neuf()
+        b.setPicture(Self.entree)
+        await dort(500)
+        let etapes = CrystalSteps(.computer, block: b)
+        var trait: Float = 0, lueur: Float = 0, dessins = 0, annonces: [Int] = []
+        b.onFrame = { trait = $0.n.5; lueur = $0.n.33; dessins += 1 }
+        etapes.onStep = { annonces.append($0.current) }
+        let suivi = NSHostingController(rootView: CrystalStepsReader(etapes) { m in EtapesListe(moment: m, corps: 18) })
+        let carte = NSWindow(contentViewController: suivi)
+        carte.isReleasedWhenClosed = false
+        carte.level = .floating
+        carte.orderFrontRegardless()
+        etapes.at(.firstImages)
+        await dort(1200)
+        dit("les étapes mènent le trait et la lueur", annonces == [0, 1, 2] && abs(trait - 2.0 / 3) < 0.001 && lueur == 1, "\(annonces), trait \(trait), lueur \(lueur)")
+        // Fenêtre cachée : plus rien ne se dessine, ni le bloc ni les marques.
+        let fenetreDuBloc = NSApp.windows.first { $0 !== carte && $0.isVisible }
+        fenetreDuBloc?.orderOut(nil)
+        await dort(400)
+        dessins = 0
+        await dort(1000)
+        let caches = dessins
+        fenetreDuBloc?.orderFrontRegardless()
+        await dort(600)
+        dit("fenêtre cachée : la lueur ne se dessine pas", caches == 0 && dessins > 5, "\(caches) images cachée, \(dessins) au retour")
+        b.videoReady()
+        etapes.picture()
+        b.open()
+        let debut = CACurrentMediaTime()
+        let ouvert = await attend(.opening)
+        let attendu = (CACurrentMediaTime() - debut) * 1000
+        dit("l'image coupe court aux étapes", ouvert && attendu < 220, String(format: "ouverture après %.0f ms", attendu))
+        _ = await attend(.gone)
+        dit("la session n'a plus ni lueur ni étape à dessiner", lueur == 0 && !etapes.moving)
+        carte.close()
+        b.onFrame = nil
+
         #endif
 
         // 10. Mouvement réduit, au retour d'une session.

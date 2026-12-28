@@ -3,6 +3,7 @@
 //
 // `--mesure` joue une suite de gestes et écrit ses chiffres dans la sortie.
 // `--essais` vérifie ce que le moteur garantit (Essais.swift).
+// `--marques <fichier.png>` photographie les marques d'étape, à des instants donnés (Etapes.swift).
 // `--latence` mesure ce que le bloc coûte à une vidéo sous lui (Latence.swift, Mac).
 
 import KyberNowBlock
@@ -12,7 +13,7 @@ import SwiftUI
 struct EssaiApp: App {
     var body: some Scene {
         WindowGroup {
-            if CommandLine.arguments.contains("--essais") { EssaisView() } else if CommandLine.arguments.contains("--latence") { LatenceView() } else { Essai() }
+            if CommandLine.arguments.contains("--essais") { EssaisView() } else if CommandLine.arguments.contains("--latence") { LatenceView() } else if CommandLine.arguments.contains("--marques") { MarquesView() } else { Essai() }
         }
     }
 }
@@ -61,6 +62,8 @@ struct Essai: View {
     @State private var bandes = false
     @State private var video = false
     @State private var taille = CGSize.zero
+    @State private var etapes: CrystalSteps?
+    @State private var pas = 0
 
     private var place: CrystalBlock.Place {
         let k = min(taille.width / 1280, taille.height / 800)
@@ -77,6 +80,7 @@ struct Essai: View {
                 Color.black
                 if video, let i = Self.entree { Image(decorative: i, scale: 1).resizable().aspectRatio(contentMode: .fit).hueRotation(.degrees(video && bandes ? 40 : 0)) }
                 if let block { CrystalBlockSurface(block, pointer: !CommandLine.arguments.contains("--mesure")) }
+                if let etapes { EtapesView(steps: etapes, dark: sombre, tint: stele ? .rubis : glacier ? .glacier : .spectre).position(x: place.x + place.side * 1.3, y: place.y) }
                 commandes.padding(12).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(.white).padding()
             }
             .ignoresSafeArea()
@@ -98,10 +102,10 @@ struct Essai: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("\(String(describing: phase)) — \(compteur.texte)").font(.caption.monospacedDigit())
             HStack {
-                Button("Étape") { block?.beam(0.5, ms: 150) }
-                Button("Ouvrir") { compteur.vide(); block?.open(); note() }
+                Button("Étape") { etape() }
+                Button("Ouvrir") { compteur.vide(); etapes?.picture(); etapes = nil; pas = 0; block?.open(); note() }
                 Button("Vidéo prête") { video = true; block?.videoReady() }
-                Button("Fermer") { compteur.vide(); block?.close(); note() }
+                Button("Fermer") { compteur.vide(); etapes = nil; pas = 0; block?.close(); note() }
                 Button("Démarrage") { block?.startup(.normal, from: .init(x: taille.width / 2, y: taille.height / 2, side: 217), to: place) }
             }
             HStack {
@@ -125,6 +129,12 @@ struct Essai: View {
 
     private func bascule(_ nom: String, _ v: Binding<Bool>, _ fait: @escaping (Bool) -> Void) -> some View {
         Button("\(v.wrappedValue ? "●" : "○") \(nom)") { v.wrappedValue.toggle(); fait(v.wrappedValue) }
+    }
+
+    /// À chaque appui, l'étape suivante ; après la dernière, la Station redémarre, puis tout reprend.
+    private func etape() {
+        if etapes == nil { etapes = CrystalSteps(stele ? .consoleAsleep : .computer, block: block) } else { pas = (pas + 1) % 4 }
+        etapes?.at(CrystalSteps.Stage(rawValue: UInt8(pas))!)
     }
 
     private func apparence() { block?.setLook(stele ? .stele : .block, stele ? .rubis : glacier ? .glacier : .spectre) }
