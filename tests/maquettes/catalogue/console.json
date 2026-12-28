@@ -21,6 +21,8 @@
   "image": {"dit": "Réglages : image", "etapes": ["situ:g-image"]},
   "touches": {"dit": "Réglages : touches", "etapes": ["situ:g-touches"]},
   "manette": {"dit": "Réglages : manette", "etapes": ["situ:g-manette"]},
+  "connexion": {"dit": "Connexion à une console allumée, deuxième étape", "etapes": ["choisit:[data-a=jouer]"], "arrivee": 1900, "repos": 1100},
+  "connexion.veille": {"dit": "Connexion à une console en veille, réveil", "etapes": ["situ:g-veille", "choisit:[data-a=jouer]"], "arrivee": 1400, "repos": 1100},
   "partie": {"dit": "Partie en cours", "etapes": ["situ:g-partie"]},
   "tele": {"dit": "À la télé", "etapes": ["situ:g-tele"], "themes": ["sombre"]},
   "telerecevoir": {"dit": "À la télé : recevoir", "etapes": ["situ:g-telerecevoir"], "themes": ["sombre"]},

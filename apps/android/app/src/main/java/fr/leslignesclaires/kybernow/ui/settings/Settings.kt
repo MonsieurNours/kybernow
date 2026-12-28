@@ -502,6 +502,8 @@ private fun PictureRubric(state: HostSettingsState, actions: HostSettingsActions
         disabled = if (pw.usable) emptySet() else setOf("pyrowave"),
         below = if (pyroChosen && pw.link != PyroWaveLink.CABLE) ({ PyroWarning(pw.link) }) else null,
     ) { v ->
+        // Un choix à la main : ce que l'appareil avait retenu de ses décodeurs ne s'impose plus.
+        if (v != set.codec) runCatching { fr.leslignesclaires.kybernow.core.Native.decoderForget() }
         // PyroWave quitté : un débit réglé à la main pour lui ramené à celui de HEVC (`limits::mbps_after_pyrowave`).
         actions.update {
             val leaving = it.codec == "pyrowave" && v != "pyrowave" && it.mbps > 0
@@ -646,6 +648,9 @@ private fun ControlsRubric(state: HostSettingsState, actions: HostSettingsAction
             stringResource(R.string.settings_touch), null,
             listOf(false to stringResource(R.string.touch_trackpad), true to stringResource(R.string.touch_direct)), set.directTouch,
         ) { v -> actions.update { it.copy(directTouch = v) } }
+        SwitchRow(stringResource(R.string.settings_auto_keyboard), stringResource(R.string.settings_auto_keyboard_help), set.autoKeyboard) { v ->
+            actions.update { it.copy(autoKeyboard = v) }
+        }
         // Le presse-papiers ne passe pas au téléviseur (SessionActivity.start).
         SwitchRow(stringResource(R.string.settings_clipboard), stringResource(R.string.settings_clipboard_help), set.clipboard) { v -> actions.update { it.copy(clipboard = v) } }
         // La caméra de l'appareil (docs/webcam.md) : une fois que l'ordinateur l'a proposée.
@@ -1296,7 +1301,8 @@ fun AppSettingsContent(state: AppSettingsState, actions: AppSettingsActions) {
         }
 
         Section(stringResource(R.string.app_settings_about))
-        InfoRow("KyberNow Link", state.version, stringResource(R.string.app_settings_about_body))
+        // « 0.13.5 · essai … » pour un APK d'essai (scripts/release-apk.sh --essai).
+        InfoRow("KyberNow Link", fr.leslignesclaires.kybernow.model.Journal.versionLabel(state.version), stringResource(R.string.app_settings_about_body))
         ActionRow(
             stringResource(if (state.journalPreparing) R.string.journal_preparing else R.string.journal_send),
             stringResource(if (tv) R.string.journal_send_help_tv else R.string.journal_send_help), enabled = !state.journalPreparing, onClick = actions.sendJournal,

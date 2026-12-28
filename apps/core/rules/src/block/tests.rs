@@ -11,7 +11,7 @@ use super::*;
 
 fn describe(f: &Frame) -> String {
     let n = &f.n;
-    let v = [n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[11], n[12], n[13], n[14], n[16], n[24], n[25], n[26], n[27], n[29], f.fade, f.cover];
+    let v = [n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[11], n[12], n[13], n[14], n[16], n[24], n[25], n[26], n[27], n[29], if n[33] > 0.0 { n[32] } else { 0.0 }, n[33], f.fade, f.cover];
     let numbers: Vec<String> = v.iter().map(|v| format!("{:.3}", if v.abs() < 0.0005 { 0.0 } else { *v })).collect();
     format!("= {} {} {:?} {:?} {} {}", numbers.join(" "), f.width, f.program, f.phase, u8::from(f.capture), u8::from(f.moving)).to_lowercase()
 }
@@ -64,6 +64,7 @@ fn play(text: &str) -> String {
             "move" => b.move_to(at(2), v[5]),
             "pointer" => { b.pointer((w[2] != "none").then(|| (v[2], v[3]))); }
             "beam" => b.beam(v[2], v[3]),
+            "step" => b.step(v[2] as u32, v[3] as u32),
             "open" => b.open(),
             "video" => b.video_ready(),
             "close" => b.close((w.len() > 2).then(|| at(2))),
@@ -175,6 +176,29 @@ fn vignettes_fixes() {
     }
 }
 
+/// Créé trop petit, ou à zéro avant la mise en page : vivant dès qu'il grandit, et pour de bon.
+#[test]
+fn une_vignette_qui_grandit() {
+    for first in [0.0, 42.0, 96.0] {
+        for act in [|b: &mut Block, p| b.set_place(p), |b: &mut Block, p| b.move_to(p, 300.0), |b: &mut Block, p| b.startup(Startup::First, Place { side: 40.0, ..p }, p)] {
+            let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { side: first, ..Default::default() });
+            b.set_surface(1280.0, 800.0, 1.0);
+            assert!(b.program() == Program::Still && !b.wants_live() && !b.wants_pictures());
+            b.tick(0.0);
+            act(&mut b, Place { x: 300.0, y: 300.0, side: 318.0 });
+            assert!(b.wants_live(), "depuis {first}");
+            b.tick(16.0);
+            while b.tick(b.last.map_or(1e4, |l| l + 16.0)).moving {}
+            assert_eq!((b.program(), b.place().side), (Program::Live, 318.0));
+            b.move_to(Place { x: 0.0, y: 0.0, side: 60.0 }, 100.0);
+            assert_eq!(b.program(), Program::Live, "rapetisser n'est qu'un geste");
+            // Une panne, elle, l'emporte toujours.
+            b.set_still(true);
+            assert_eq!(b.program(), Program::Still);
+        }
+    }
+}
+
 /// Le repli : ni les premiers rendus, ni une lenteur passagère ; et une nouvelle chance à chaque connexion.
 #[test]
 fn repli_et_nouvelle_chance() {
@@ -199,6 +223,11 @@ fn repli_et_nouvelle_chance() {
         assert!(fell);
         assert_eq!(b.program(), Program::Pictures);
         while b.tick(b.last.map_or(1e6, |l| l + 16.0)).moving {}
+        // Les étapes suivantes de la même connexion n'insistent pas.
+        b.beam(0.4, 0.0);
+        b.step(2, 3);
+        assert_eq!(b.program(), Program::Pictures, "connexion {run}, étape suivante");
+        b.close(None);
     }
     b.beam(0.4, 0.0);
     assert_eq!(b.program(), Program::Pictures, "trop de fois : on n'insiste plus");

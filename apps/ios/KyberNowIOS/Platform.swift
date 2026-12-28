@@ -81,6 +81,8 @@ final class Preferences: AppPreferences {
     }
     /// Pavé tactile virtuel (le doigt déplace le pointeur) ou toucher direct (le doigt est le pointeur).
     @Published var directTouch: Bool { didSet { d.set(directTouch, forKey: "directTouch") } }
+    /// « Ouvrir le clavier tout seul » sur un champ de texte de l'ordinateur (docs/clavier-automatique.md).
+    @Published var autoKeyboard: Bool { didSet { d.set(autoKeyboard, forKey: "autoKeyboard") } }
     /// « Sessions en données mobiles » (Réglages de l'app) : coupé, l'accueil
     /// demande avant d'ouvrir une session en données mobiles (`AppModel.connect`).
     @Published var allowCellular: Bool { didSet { d.set(allowCellular, forKey: "allowCellular") } }
@@ -91,6 +93,7 @@ final class Preferences: AppPreferences {
         let layout = UserDefaults.standard.string(forKey: "keyboardLayout").flatMap(KeyboardLayout.init(rawValue:)) ?? .auto
         keyboardLayout = layout
         directTouch = Self.flag("directTouch", false)
+        autoKeyboard = Self.flag("autoKeyboard", true)
         allowCellular = Self.flag("allowCellular", false)
         pointerSpeed = UserDefaults.standard.object(forKey: "pointerSpeed") as? Double ?? 1.4
         super.init()

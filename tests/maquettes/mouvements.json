@@ -1,10 +1,10 @@
 {
  "": "Chaque animation part d'un écran du catalogue, joue un geste, et se compare à ces instants (en millisecondes après le geste). duree : au bout, l'écran d'arrivée est au repos.",
  "mouvements": {
-  "plongee": {"dit": "La connexion : le trait s'allume, le bloc s'ouvre, l'image prend l'écran", "depuis": "link.accueil", "geste": "clic:[data-a=connecter]", "instants": [200, 450, 650, 850, 1000, 1150], "duree": 3400},
-  "plongee.tele": {"dit": "La connexion, à la télé", "depuis": "tv.accueil", "geste": "choisit:[data-id=connect]", "instants": [200, 450, 650, 850, 1000, 1150], "duree": 3400},
-  "plongee.telephone": {"dit": "La connexion, au téléphone", "depuis": "phone.accueil", "geste": "clic:[data-a=connecter]", "instants": [200, 450, 650, 850, 1000, 1150], "duree": 3400},
-  "jaquette": {"dit": "Un titre lancé : sa jaquette rejoint le bloc", "depuis": "link.accueil", "geste": "clic:.l-tr [data-a=titre][data-v=col]", "instants": [80, 200, 360, 700, 1600], "duree": 3400},
+  "plongee": {"dit": "La connexion : les étapes et la lueur, le bloc s'ouvre, l'image prend l'écran", "depuis": "link.accueil", "geste": "clic:[data-a=connecter]", "instants": [200, 900, 2260, 2460, 2610, 2760], "duree": 5010},
+  "plongee.tele": {"dit": "La connexion, à la télé", "depuis": "tv.accueil", "geste": "choisit:[data-id=connect]", "instants": [200, 900, 2260, 2460, 2610, 2760], "duree": 5010},
+  "plongee.telephone": {"dit": "La connexion, au téléphone", "depuis": "phone.accueil", "geste": "clic:[data-a=connecter]", "instants": [200, 900, 2260, 2460, 2610, 2760], "duree": 5010},
+  "jaquette": {"dit": "Un titre lancé : sa jaquette rejoint le bloc", "depuis": "link.accueil", "geste": "clic:.l-tr [data-a=titre][data-v=col]", "instants": [80, 200, 360, 700, 1600, 2500], "duree": 5010},
   "ordinateur": {"dit": "Changer d'ordinateur", "depuis": "link.accueil", "geste": "clic:.l-autres [data-a=pc]", "instants": [60, 140, 260, 420], "duree": 700},
   "ordinateur.telephone": {"dit": "Changer d'ordinateur, au téléphone", "depuis": "phone.accueil", "geste": "clic:.p-voisin.d", "instants": [60, 140, 260, 420], "duree": 700},
   "menu.ouvre": {"dit": "Un menu naît de sa commande", "depuis": "link.accueil", "geste": "clic:[data-a=menu]", "instants": [40, 100, 180, 280], "duree": 450},

@@ -64,6 +64,7 @@ import fr.leslignesclaires.kybernow.model.Hdr
 import fr.leslignesclaires.kybernow.model.HdrScreen
 import fr.leslignesclaires.kybernow.model.HdrState
 import fr.leslignesclaires.kybernow.model.Host
+import fr.leslignesclaires.kybernow.model.KeyboardKeys
 import fr.leslignesclaires.kybernow.model.LastSession
 import fr.leslignesclaires.kybernow.model.PenChoice
 import fr.leslignesclaires.kybernow.model.PenMode
@@ -205,6 +206,23 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private val padDowns = mutableSetOf<Int>()
     private var quitting = false
     private val wifi by lazy { LowLatencyWifi(this) }
+    private val vsync by lazy { VsyncClock(app.form == fr.leslignesclaires.kybernow.core.FormFactor.TV) { screenDisplay } }
+    private var trial = PadTrial.start(fr.leslignesclaires.kybernow.BuildConfig.TRIAL)
+
+    private fun applyTrial(t: PadTrial) {
+        // Ce que donnait le réglage quitté, avant de repartir de zéro.
+        state.padTimes.last()?.let { android.util.Log.i("KyberNow", "manette : ${padLine(it)}${state.padContext()}") }
+        trial = t
+        wifi.allowed = t.wifiLock
+        app.gamepads.rumbleOn = t.rumble
+        state.padTimes.clear()
+        state.trial.value = t
+        android.util.Log.i("KyberNow", "manette : essai $t (vibrations ${if (t.rumble) "permises" else "coupées"}, Wi-Fi faible latence ${if (t.wifiLock) "permis" else "coupé"})")
+    }
+
+    override fun nextTrial() {
+        trial?.let { applyTrial(it.next()) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -241,6 +259,17 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
 
         state = SessionState(this, app.gamepads)
+        app.gamepads.onRumbleWritten = state.padTimes::rumbleWritten
+        app.gamepads.onScreenRumble = { o -> if (ui.padShown) haptics.rumble(o) }
+        trial?.let(::applyTrial)
+        state.statsShown = { ::ui.isInitialized && ui.statsOpen }
+        state.padContext = {
+            val pad = app.gamepads.pads.value.firstOrNull { it.slot >= 0 && !it.onScreen }
+            state.padLink.value = pad?.link
+            val pads = app.gamepads.pads.value.count { it.slot >= 0 && !it.onScreen }
+            ", ${pad?.link?.name ?: "aucune"} (${pad?.motors ?: 0} vibreur(s), $pads manette(s)), boîtier : ${PadTimes.network(this)}, " +
+                "verrou Wi-Fi ${if (wifi.held) "tenu" else "non"}, app ${PadTimes.load()} % d'un cœur" + (trial?.let { ", essai $it" } ?: "")
+        }
         // Les refus du relais disent l'ordinateur par son nom (pour un invité, l'ordinateur du partage).
         state.computerName = host.name
         guest?.let {
@@ -293,10 +322,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             pad.onSwitch = { setPadLayout(!pad.simple) }
             // Un toucher hors des commandes replie le clavier, comme sur l'image sans manette.
             pad.onTapOutside = { if (keyboardOpen) openKeyboard(false) }
+            autoKeyboard = !tv && host.settings.autoKeyboard
         }
         touch = TouchInput(PointerOut.native { handle }, ::viewToHost, ::hostPerViewPixel).apply {
             direct = host.settings.directTouch
-            keyboardOpen = { ui.keyboardOpen }
+            // Ouvert par l'ordinateur : le toucher lui revient, il dira s'il a quitté le champ (docs/clavier-automatique.md).
+            keyboardOpen = { ui.keyboardOpen && !(ui.keyboardAuto && Native.sessionKeyboardTapGoesThrough(handle)) }
             onFold = { openKeyboard(false) }
         }
         stylus = StylusInput(PenOut.native { handle }, PointerOut.native { handle }, ::viewToHost)
@@ -329,8 +360,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             if (r - l != or - ol || b - t != ob - ot) root.post { state.videoSize.value?.let { (w, h) -> fitSurface(w, h) } }
         }
         haptics = Haptics(overlay).apply { level = host.settings.padHaptics }
-        // Les vibrations du jeu qui visent la manette à l'écran : l'appareil vibre, tant qu'elle est affichée.
-        state.onScreenRumble = { large, small, ms -> if (ui.padShown) haptics.rumble(large, small, ms) }
         // Affichée : elle prend sa place de joueur avant la première annonce des manettes.
         if (ui.padShown) app.gamepads.setOnScreen(true)
 
@@ -338,6 +367,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         pads.mouse.onCombo = { if (host.settings.combo) toggleMenu(fromPad = true) }
         shortcuts = SessionShortcuts(this, ui, ::shortcutContext).apply { start() }
         state.onInputConnected = { pads.reconnected() }
+        state.onKeyboard = ::autoKeyboard
         // L'image refusée par l'encodeur de l'ordinateur : son plafond, gardé avec lui (docs/profil-auto.md).
         state.onEncoderCeiling = { mbps -> saveSettings { it.copy(encoderMax = mbps) } }
         start()
@@ -544,6 +574,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             .put("control_as_command", Native.controlAsCommand(host.settings.ctrlCommandCode, host.os ?: ""))
             // La caméra de l'appareil (docs/webcam.md) : demandée à l'ordinateur si l'appareil en a une (pas un téléviseur).
             .put("sends_camera", !tv && CameraSender.available(this))
+            // Le clavier de l'écran sur un champ de texte de l'ordinateur (docs/clavier-automatique.md) : pas au téléviseur.
+            .put("opens_keyboard", ui.autoKeyboard)
             // Micro (`MicUi` du cœur) : le choix retenu au départ (sans avis à l'arrivée), le nom de l'ordinateur de l'avis
             // « Micro envoyé à {nom}. » et le raccourci de l'infobulle.
             .put("microphone", ui.micChoice)
@@ -563,6 +595,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
         handle = Native.sessionStart(params.toString(), null, state, refresh)
         if (handle != 0L) watchLink()
+        // Un clavier physique : rien à ouvrir, tant qu'il est là.
+        if (handle != 0L && ui.autoKeyboard) lifecycleScope.launch {
+            snapshotFlow { ui.keyboardPlugged }.collect { Native.sessionSetAutoKeyboard(handle, !it) }
+        }
         // La caméra proposée : son réglage apparaît dans les réglages de l'ordinateur (pas pour un emprunt ni un invité).
         if (handle != 0L && hostSession) lifecycleScope.launch { state.cameraOffered.collect { if (it) cameraSeen() } }
         if (handle == 0L) {
@@ -765,6 +801,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val s = holder.surface
         SessionSurface.frameRate(s, refresh)
         Native.sessionSetSurface(handle, s, refresh)
+        PadTimes.readAtOnce(surfaceView, mouse = relative)
         surfaceView.requestFocus()
     }
 
@@ -787,6 +824,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Les relâchements qui suivent ne nous parviendraient pas : tout est relâché.
         ui.pad.releaseAll()
         haptics.stop()
+        state.rumbleGate.close()
+        vsync.stop()
         if (handle != 0L) Native.sessionSetBackground(handle, true)
         pads.mouse.stop()
         wifi.release()
@@ -807,12 +846,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!hasFocus) {
             ui.pad.releaseAll()
             haptics.stop()
+            state.rumbleGate.close()
             touch.cancel()
             stylus.cancel()
             pads.mouse.stop()
             if (handle != 0L) Native.inputReleaseAll(handle)
             pointerCaptureLost()
         } else {
+            state.rumbleGate.open()
             surfaceView.requestFocus()
             updateMouseMode()
         }
@@ -838,7 +879,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             state.cameraState.value = 2
         }
         if (handle != 0L) Native.sessionSetBackground(handle, false)
-        if (::state.isInitialized) wifi.acquire()
+        if (!::state.isInitialized) return
+        wifi.acquire()
+        vsync.start()
+        if (hasWindowFocus()) state.rumbleGate.open()
     }
 
     override fun onDestroy() {
@@ -858,6 +902,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         linkWatch = null
         // La manette à l'écran n'existe qu'en session : sa place se libère.
         app.gamepads.setOnScreen(false)
+        state.rumbleGate.close()
+        vsync.stop()
+        app.gamepads.rumbleOn = true
+        app.gamepads.onRumbleWritten = {}
+        app.gamepads.onScreenRumble = null
         app.gamepads.stop()
         cameraPoll.removeCallbacksAndMessages(null)
         camera.release()
@@ -1262,7 +1311,48 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun pickDisplay(id: Int) = Native.sessionPickDisplay(handle, id)
 
+    /** Un clavier demandé pendant l'arrivée de l'image : il attend qu'elle soit là. */
+    private val keyboardLater = Runnable { keyboardWanted?.let(::autoKeyboard) }
+    private var keyboardWanted: KeyboardKeys? = null
+
+    /**
+     * L'ordinateur a un champ de texte que la personne vient de toucher, ou l'a quitté ([keys] nul) : le clavier de
+     * l'écran suit (docs/clavier-automatique.md). Pas par-dessus la manette à l'écran, un menu ou un panneau, ni sans
+     * le droit de taper.
+     */
+    private fun autoKeyboard(keys: KeyboardKeys?) {
+        main.removeCallbacks(keyboardLater)
+        keyboardWanted = keys
+        if (keys == null) {
+            if (ui.keyboardOpen && ui.keyboardAuto) showKeyboard(false)
+            return
+        }
+        if (!ui.passageDone && !ui.leaving) {
+            main.postDelayed(keyboardLater, 200)
+            return
+        }
+        if (!ui.keyboardOpen && (ui.covering || ui.padShown || !ui.keyboardMouseAllowed())) {
+            Native.sessionKeyboardByHand(handle, false)
+            return
+        }
+        ui.keyboardKeys = keys
+        ui.keyboardAuto = true
+        if (!ui.keyboardOpen) showKeyboard(true)
+    }
+
+    override fun keyboardLetters() {
+        if (Native.sessionKeyboardLetters(handle)) ui.keyboardKeys = KeyboardKeys.PASSWORD
+    }
+
     override fun openKeyboard(open: Boolean) {
+        main.removeCallbacks(keyboardLater)
+        ui.keyboardAuto = false
+        ui.keyboardKeys = KeyboardKeys.TEXT
+        Native.sessionKeyboardByHand(handle, open)
+        showKeyboard(open)
+    }
+
+    private fun showKeyboard(open: Boolean) {
         ui.keyboardOpen = open
         if (open) ui.barOpen = false
         if (!open) {
@@ -1689,7 +1779,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (want) {
             surfaceView.requestPointerCapture()
             // Chaque déplacement brut tout de suite, sans attendre l'image suivante d'Android (Android 11 et après).
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) surfaceView.requestUnbufferedDispatch(InputDevice.SOURCE_MOUSE_RELATIVE)
+            PadTimes.readAtOnce(surfaceView, mouse = true)
         } else surfaceView.releasePointerCapture()
         surfaceView.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)
     }
@@ -1804,7 +1894,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 if (!down && menuKey && event.repeatCount == 0) toggleMenu(fromPad = true)
                 return true
             }
-            if (pads.key(event)) return true
+            if (state.padTimes.measure(event.eventTime) { pads.key(event) }) return true
             return super.dispatchKeyEvent(event)
         }
         // Retour (télécommande, geste du téléphone) : menu ou barre.
@@ -1892,7 +1982,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            if (!pads.captured && !ui.anythingModal() && padsRouted() && pads.motion(event)) return true
+            if (!pads.captured) state.padTimes.read(event)
+            if (!pads.captured && !ui.anythingModal() && padsRouted() && state.padTimes.measure(PadTimes.eventTime(event)) { pads.motion(event) }) return true
             return super.dispatchGenericMotionEvent(event)
         }
         // Survol du stylet (tout près de l'écran, sans le toucher) : sur l'image seulement, pas sous la barre ou un menu.

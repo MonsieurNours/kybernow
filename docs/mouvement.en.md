@@ -108,7 +108,9 @@ Two values, from 0 to 1: `feu` (the beam crosses the cut) and `ouv` (the halves 
 
 | Gesture | Value | Duration | Curve |
 |---|---|---|---|
-| Connecting, 1 | `feu` → 1 | 360 ms × (1 − feu) | `beam` |
+| A connection step | `feu` → steps passed / number of steps | 260 ms (200 ms for the first) | `out` |
+| Glow of a connection under way | one pass along the cut | 1,600 ms loop, 1,310 of them passing | `wait` |
+| Connecting, 1 | `feu` → 1 | 360 ms × (1 − feu); after the steps, 120 ms | `beam` |
 | Connecting, 2 | `ouv` → 1 | 690 ms × (1 − ouv) | `split` |
 | End of session, 1 | `ouv` → 0 | 640 ms × max(0.3, ouv) | `join` |
 | End of session, 2 | `feu` → 0 | 360 ms | `out` |
@@ -116,6 +118,8 @@ Two values, from 0 to 1: `feu` (the beam crosses the cut) and `ouv` (the halves 
 | Changing the picture behind the block | fade of the old one | 420 ms | the system's ease-out |
 
 `feu` starts at once. `ouv` starts as soon as the beam is lit and there is a picture to enter: the last known one is enough, the session's first picture is not awaited. With no picture at all, the block stays lit until the video, which fades in. A new call picks up the current values. A connection cancelled before the opening puts the beam out without waiting.
+
+The steps, their marks and the glow: [plongee.en.md](plongee.en.md), “The steps”. It is the only loop in the interface; it stops with the connection screen.
 
 The stele of a console follows the same steps, with its own durations: [plongee.en.md](plongee.en.md), “The stele of consoles”.
 

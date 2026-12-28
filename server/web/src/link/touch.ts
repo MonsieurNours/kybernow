@@ -102,7 +102,11 @@ export class TouchInput {
     el?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, deltaY: dy, deltaMode: 0 }))
   }
 
+  /** Un clic simple vient de partir, à cet endroit de la page. */
+  onClick: ((p: Point) => void) | null = null
+
   private click(p: Point, button = 0) {
+    if (button === 0) this.onClick?.(p)
     this.mouse('mousemove', p)
     this.mouse('mousedown', p, button)
     this.mouse('mouseup', p, button)

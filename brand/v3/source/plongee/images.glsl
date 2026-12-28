@@ -7,9 +7,6 @@ vec3 rvb(float r,float v,float b){return vec3(r,v,b)/255.;}
 vec3 ecran(vec3 a,vec3 b){return a+b-a*b;}
 // Une barre de la page : du haut `a`, haute de `h`, sur des pixels entiers comme les pose Chrome ; rend (milieu, demi-épaisseur).
 vec2 calee(float a,float h){float x=floor(a+.5),y=max(x+1.,floor(a+h+.5));return vec2(x+y,y-x)*.5;}
-// Une intégrale de Gauss (erf), à un millième : les ombres et lueurs de la page.
-float gauss(float x){float a=abs(x),t=1.+a*(.278393+a*(.230389+a*(.000972+a*.078108)));float v=1.-1./(t*t*t*t);return x<0.?-v:v;}
-float bande(float p,float a,float b,float sigma){float q=1./(max(sigma,.01)*1.41421356);return .5*(gauss((p-a)*q)-gauss((p-b)*q));}
 // La lueur d'une barre de longueur l et de demi-épaisseur h, floue de `flou` (box-shadow).
 float lueur(vec2 p,float l,float h,float flou){return bande(p.x,0.,l,flou*.5)*bande(p.y,-h,h,flou*.5);}
 float barre(vec2 p,float l,float h){return clamp(min(p.x,l-p.x)+.5,0.,1.)*clamp(h-abs(p.y)+.5,0.,min(1.,2.*h));}
@@ -122,5 +119,5 @@ vec3 steleImages(vec2 px){
  return o;}
 vec3 peint(vec2 px){
  if(OUV>=1.)return mix(image(px,1.,0.),vec3(0.,0.,0.),dehors(px));
- vec3 o=STELE>.5?steleImages(px):blocImages(px);
+ vec3 o=attente(px,STELE>.5?steleImages(px):blocImages(px));
  float gr=fract(sin(dot(px,vec2(12.9898,78.233)))*43758.5453)-.5;return o+gr/255.;}

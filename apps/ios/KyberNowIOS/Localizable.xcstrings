@@ -2305,6 +2305,22 @@
         }
       }
     },
+    "Clavier complet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full keyboard"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clavier complet"
+          }
+        }
+      }
+    },
     "Code de cet appareil : %@" : {
       "localizations" : {
         "en" : {
@@ -2333,6 +2349,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Demander l'accès"
+          }
+        }
+      }
+    },
+    "Entrée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrée"
+          }
+        }
+      }
+    },
+    "Ouvrir le clavier tout seul" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the keyboard automatically"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le clavier tout seul"
           }
         }
       }
@@ -11565,6 +11613,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Touches"
+          }
+        }
+      }
+    },
+    "Touchez un champ de texte de l'ordinateur : le clavier s'ouvre. Il se referme quand vous quittez le champ, sauf si vous l'avez ouvert vous-même." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a text field on the computer and the keyboard opens. It closes when you leave the field, unless you opened it yourself."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez un champ de texte de l'ordinateur : le clavier s'ouvre. Il se referme quand vous quittez le champ, sauf si vous l'avez ouvert vous-même."
           }
         }
       }

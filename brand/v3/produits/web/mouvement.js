@@ -108,6 +108,18 @@ export const V = {
    "beamOff": [0.2, 0.9, 0.1, 1]
   }
  },
+ "steps": {
+  "loop": 1600,
+  "pass": 0.82,
+  "curve": [0.45, 0, 0.55, 1],
+  "next": 240,
+  "beam": 260,
+  "firstBeam": 200,
+  "end": 120,
+  "hold": 180,
+  "slow": 8000,
+  "note": 300
+ },
  "component": {
   "hover": 200,
   "enter": 320

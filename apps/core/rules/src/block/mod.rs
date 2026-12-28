@@ -16,6 +16,7 @@ pub mod values;
 
 use super::motion::Curve;
 use super::motion::values::*;
+use super::steps::light;
 use values::*;
 
 /// Côté du bloc à l'image, pour un côté de 1 dans les maquettes.
@@ -134,8 +135,8 @@ pub struct Rect {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Frame {
-    /// L'entrée `N` du programme : huit vecteurs de quatre (`commun.glsl`).
-    pub n: [f32; 32],
+    /// L'entrée `N` du programme : neuf vecteurs de quatre (`commun.glsl`).
+    pub n: [f32; 36],
     /// Taille du rendu, en pixels.
     pub width: u32,
     pub height: u32,
@@ -238,6 +239,8 @@ pub struct Block {
     pictures: bool,
     /// Rien ne peut être dessiné, ou vignette : l'état avance, l'app montre des images fixes.
     still: bool,
+    /// Encore trop petit pour être dessiné par la carte ([`Block::grow`]).
+    thumbnail: bool,
     /// La carte n'a pas suivi : en images jusqu'à la prochaine connexion.
     tired: bool,
     tired_runs: u32,
@@ -273,6 +276,14 @@ pub struct Block {
     dropping: bool,
     /// La phase « dedans » a été annoncée par une image.
     told: bool,
+    /// Une connexion est en cours ([`Block::step`]) : la lumière passe dans la coupe.
+    connecting: bool,
+    /// La connexion en cours a déjà redonné sa chance au bloc vivant.
+    retried: bool,
+    /// Ce qu'on voit de cette lumière.
+    glow: Value,
+    /// Une étape annoncée pendant une fermeture : elle commence dès que les moitiés sont jointes.
+    asked: Option<(u32, u32)>,
     /// Démarrage : le temps avant que le trait s'éteigne.
     beam_off_at: Option<f64>,
     /// La toute première image, celle du système, est encore à montrer.
@@ -294,7 +305,8 @@ impl Block {
             fixed: false,
             veil: 1.0,
             pictures: false,
-            still: place.side <= THUMBNAIL,
+            still: false,
+            thumbnail: place.side <= THUMBNAIL,
             tired: false,
             tired_runs: 0,
             slow: 0,
@@ -324,6 +336,10 @@ impl Block {
             landing: None,
             dropping: false,
             told: false,
+            connecting: false,
+            retried: false,
+            glow: Value::at(0.0),
+            asked: None,
             beam_off_at: None,
             launch: false,
             drawn: false,
@@ -413,12 +429,27 @@ impl Block {
     /// perdu) : les gestes deviennent des fondus et les phases avancent quand
     /// même, une connexion n'attend jamais le dessin. L'app montre des images fixes.
     pub fn set_still(&mut self, on: bool) {
-        self.still = on || self.side.now <= THUMBNAIL;
+        self.still = on;
+    }
+
+    /// Le niveau fixe, imposé ou parce que le bloc est une vignette.
+    fn is_still(&self) -> bool {
+        self.still || self.thumbnail
+    }
+
+    /// Un bloc créé en vignette, ou à zéro avant la mise en page, devient
+    /// vivant dès qu'on lui donne une vraie taille ; l'app crée alors son moteur
+    /// ([`Block::wants_live`] change). Il le reste ensuite : rapetisser n'est
+    /// qu'un geste, la surface existe déjà.
+    fn grow(&mut self, side: f64) {
+        if side > THUMBNAIL {
+            self.thumbnail = false;
+        }
     }
 
     /// Des fondus à la place des gestes.
     fn calm(&self) -> bool {
-        self.reduced || self.still
+        self.reduced || self.is_still()
     }
 
     /// Où la session montre la vidéo : elle y tient entière, bandes noires
@@ -441,6 +472,7 @@ impl Block {
     // MARK: - Au repos
 
     pub fn set_place(&mut self, p: Place) {
+        self.grow(p.side);
         self.x.set(p.x);
         self.y.set(p.y);
         self.side.set(p.side);
@@ -448,6 +480,7 @@ impl Block {
 
     /// Glisse vers une place, courbe `out` (340 à 560 ms dans les maquettes).
     pub fn move_to(&mut self, p: Place, ms: f64) {
+        self.grow(p.side);
         let ms = if self.calm() { 0.0 } else { ms };
         for (v, to) in [(&mut self.x, p.x), (&mut self.y, p.y), (&mut self.side, p.side)] {
             v.go(to, ms, CURVE_OUT);
@@ -503,10 +536,30 @@ impl Block {
 
     // MARK: - La plongée
 
-    /// Une étape de la connexion : le trait avance jusque-là, à vitesse égale.
+    /// L'étape `n` sur `of` d'une connexion est en cours, à partir de 1 : le
+    /// trait s'allume d'une part par étape **franchie**, et une lueur lente
+    /// parcourt la coupe, à la même heure que les marques
+    /// ([`super::steps::light`]). Jusqu'à [`Block::open`], qui finit le trait en
+    /// 120 ms, ou [`Block::close`]. Un numéro plus petit fait reculer le trait.
+    pub fn step(&mut self, n: u32, of: u32) {
+        match self.phase {
+            Phase::Closing => self.asked = Some((n, of)),
+            Phase::Rest | Phase::Dimming => {
+                self.retry();
+                self.phase = Phase::Rest;
+                let ms = if self.calm() { 0.0 } else if self.connecting { STEPS_BEAM } else { STEPS_FIRST_BEAM };
+                self.connecting = true;
+                self.beam.go((f64::from(n.max(1) - 1) / f64::from(of.max(1))).min(1.0), ms, CURVE_OUT);
+            }
+            _ => {}
+        }
+    }
+
+    /// Le trait avance jusqu'à une part de la coupe, à vitesse égale, sans lueur.
     pub fn beam(&mut self, share: f64, ms: f64) {
         if matches!(self.phase, Phase::Rest | Phase::Dimming) {
-            self.connecting();
+            self.retry();
+            self.connecting = false;
             self.phase = Phase::Rest;
             self.beam.go(share.clamp(0.0, 1.0), if self.calm() { 0.0 } else { ms }, Curve::LINEAR);
         }
@@ -518,20 +571,31 @@ impl Block {
         if !matches!(self.phase, Phase::Rest | Phase::Closing | Phase::Dimming) {
             return;
         }
-        self.connecting();
+        self.retry();
         self.lean_to = [0.0; 2];
         self.phase = Phase::Lighting;
-        let ms = if self.calm() { BLOCK_REDUCED_BEAM } else { self.beam_ms() };
-        self.beam.go(1.0, ms * (1.0 - self.beam.now), CURVE_BEAM);
+        let left = 1.0 - self.beam.now;
+        let ms = if self.calm() {
+            BLOCK_REDUCED_BEAM * left
+        } else if std::mem::take(&mut self.connecting) || self.asked.is_some() {
+            // L'image est là : ce qui reste du trait n'attend pas.
+            STEPS_END
+        } else {
+            self.beam_ms() * left
+        };
+        self.connecting = false;
+        self.asked = None;
+        self.beam.go(1.0, ms, CURVE_BEAM);
         self.opening.set(self.opening.now);
         self.advance();
     }
 
     /// Une connexion commence : le démarrage de l'app ne lui éteint plus son
-    /// trait, et le bloc vivant a une nouvelle chance.
-    fn connecting(&mut self) {
+    /// trait, et le bloc vivant a une nouvelle chance ; une seule jusqu'à
+    /// [`Block::close`], quel que soit le nombre d'étapes.
+    fn retry(&mut self) {
         self.beam_off_at = None;
-        if self.tired && self.tired_runs < TIRED_MAX {
+        if !std::mem::replace(&mut self.retried, true) && self.tired && self.tired_runs < TIRED_MAX {
             self.dissolve(BLOCK_CROSSFADE, EASE_OUT);
             self.tired = false;
         }
@@ -549,8 +613,13 @@ impl Block {
     pub fn close(&mut self, to: Option<Place>) {
         self.beam_off_at = None;
         self.video = false;
+        self.connecting = false;
+        self.retried = false;
+        self.asked = None;
         if matches!(self.phase, Phase::Rest | Phase::Closing | Phase::Dimming) && self.beam.now == 0.0 && self.opening.now == 0.0 {
             self.phase = Phase::Rest;
+            // Annulée avant sa première image : le trait allait partir.
+            self.beam.set(0.0);
             if let Some(p) = to {
                 self.move_to(p, BLOCK_BEAM_OFF);
             }
@@ -619,6 +688,11 @@ impl Block {
                 self.told = false;
             }
             self.phase = next;
+            if next == Phase::Dimming
+                && let Some((n, of)) = self.asked.take()
+            {
+                self.step(n, of);
+            }
         }
     }
 
@@ -646,6 +720,7 @@ impl Block {
     /// Le démarrage de l'app. La première image est celle que montrait le
     /// système : le bloc éteint, en images, à `from`.
     pub fn startup(&mut self, kind: Startup, from: Place, to: Place) {
+        self.grow(to.side);
         self.set_place(from);
         self.alive.set(0.0);
         self.beam.set(0.0);
@@ -695,7 +770,7 @@ impl Block {
 
     /// Le programme du moment.
     pub fn program(&self) -> Program {
-        if self.still {
+        if self.is_still() {
             Program::Still
         } else if self.pictures || self.tired || self.fixed || self.launch || self.shape == Shape::Stele {
             Program::Pictures
@@ -737,7 +812,7 @@ impl Block {
 
     /// Le bloc vivant peut servir : lire ses textures avant la première image.
     pub fn wants_live(&self) -> bool {
-        self.shape == Shape::Block && !self.still && !self.pictures && !self.fixed && (!self.tired || self.tired_runs < TIRED_MAX)
+        self.shape == Shape::Block && !self.is_still() && !self.pictures && !self.fixed && (!self.tired || self.tired_runs < TIRED_MAX)
     }
 
     /// Avance jusqu'à l'heure `now` et rend l'image à dessiner.
@@ -762,7 +837,14 @@ impl Block {
                 self.dissolve(STARTUP_NORMAL_WAKE.1 - STARTUP_NORMAL_WAKE.0, CURVE_OUT);
             }
         }
-        for v in [&mut self.x, &mut self.y, &mut self.side, &mut self.beam, &mut self.opening, &mut self.alive, &mut self.part, &mut self.behind, &mut self.cover] {
+        // La lueur vient et s'en va avec la connexion ; jamais en mouvement réduit.
+        let glow = if self.connecting && !self.calm() { 1.0 } else { 0.0 };
+        if self.calm() {
+            self.glow.set(0.0);
+        } else if self.glow.to != glow {
+            self.glow.go(glow, STEPS_END, Curve::LINEAR);
+        }
+        for v in [&mut self.x, &mut self.y, &mut self.side, &mut self.beam, &mut self.opening, &mut self.alive, &mut self.part, &mut self.behind, &mut self.cover, &mut self.glow] {
             v.tick(dt);
         }
         if !self.capture {
@@ -798,15 +880,17 @@ impl Block {
             || self.dropping
             || self.phase == Phase::Inside && self.video
             || self.beam_off_at.is_some()
+            || self.glow.to > 0.0
+            || self.glow.moving()
             || [&self.x, &self.y, &self.side, &self.beam, &self.opening, &self.alive, &self.part, &self.behind, &self.cover, &self.fade].iter().any(|v| v.moving());
         self.told = true;
         self.last = moving.then_some(now);
         self.drawn = true;
         let capture = std::mem::take(&mut self.capture);
-        self.frame(capture, moving, if first { self.scale } else { self.density })
+        self.frame(now, capture, moving, if first { self.scale } else { self.density })
     }
 
-    fn frame(&self, capture: bool, moving: bool, density: f64) -> Frame {
+    fn frame(&self, now: f64, capture: bool, moving: bool, density: f64) -> Frame {
         let (w, h) = ((self.width * density).round().max(1.0), (self.height * density).round().max(1.0));
         let (sx, sy) = (w / self.width.max(1.0), h / self.height.max(1.0));
         let stele = self.shape == Shape::Stele;
@@ -834,8 +918,9 @@ impl Block {
             [ground[0], ground[1], ground[2], sy],
             [at.x, at.y, at.width, at.height],
             [iw, bands, 0.0, flag(self.tint == Tint::Glacier)],
+            [light(now), self.glow.now, 0.0, 0.0],
         ];
-        let mut flat = [0.0f32; 32];
+        let mut flat = [0.0f32; 36];
         for (i, v) in n.iter().flatten().enumerate() {
             flat[i] = *v as f32;
         }

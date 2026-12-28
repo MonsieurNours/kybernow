@@ -85,6 +85,8 @@ pub struct GamepadRumble {
 pub trait InputPlatform: Send + Sync {
     /// Vibration des manettes produites par l'app (kynput ne les joue pas
     /// lui-même). Sur le fil réseau de kynput.
+    /// Ne bloque jamais : appelé sous le verrou du routeur de kynput, que chaque
+    /// commande prend pour partir (`un_rappel_lent_retient_les_commandes`).
     fn rumble(&self, _rumble: GamepadRumble) {}
     /// Combinaison L1 + R1 + Start + Select formée pour cette manette (sur le
     /// fil qui appelle `poll`). La suite est au contrôleur de session :
@@ -210,6 +212,8 @@ pub struct InputPipeline {
     switch: Mutex<()>,
     /// La chaîne tient le fil SDL du cœur (à rendre à l'arrêt).
     sdl_held: AtomicBool,
+    /// Les clics visent un champ de texte (docs/clavier-automatique.md).
+    keyboard: OnceLock<Arc<crate::keyboard::KeyboardLink>>,
     /// « Ctrl agit comme ⌘ » (face à une Station Mac) : Ctrl et ⊞ échangés
     /// dans [`Self::outgoing_scancode`].
     control_as_command: AtomicBool,
@@ -338,6 +342,7 @@ impl InputPipeline {
                 label,
                 switch: Mutex::new(()),
                 sdl_held: AtomicBool::new(core_pads),
+                keyboard: OnceLock::new(),
                 rumbling: Mutex::new(HashSet::new()),
                 control_as_command: AtomicBool::new(false),
                 kbm_allowed: AtomicBool::new(true),
@@ -1079,6 +1084,9 @@ impl InputPipeline {
         let display_id = screen.and_then(|s| self.screen_display_id(s)).unwrap_or(self.display_id);
         let packet = OwnedPacket::from_packet(pen.to_kynput(display_id, x, y).to_packet(InputTarget::Host));
         *self.pen_last.lock().unwrap() = (display_id, x, y);
+        if contact && !was {
+            self.aims();
+        }
         self.pen_contact.store(contact, Ordering::SeqCst);
         self.pen_in_range.store(pen.in_range, Ordering::SeqCst);
         if contact != was || !pen.in_range {
@@ -1099,10 +1107,24 @@ impl InputPipeline {
         }
     }
 
+    /// La session donne à la chaîne ce qui suit les clics.
+    pub(crate) fn attach_keyboard(&self, keyboard: Arc<crate::keyboard::KeyboardLink>) {
+        let _ = self.keyboard.set(keyboard);
+    }
+
+    fn aims(&self) {
+        if let Some(keyboard) = self.keyboard.get() {
+            keyboard.aimed();
+        }
+    }
+
     pub fn mouse_button(&self, button: MouseButtonType, pressed: bool) {
         let _switch = self.switch.lock().unwrap();
         if pressed && !self.kbm_ok() {
             return;
+        }
+        if pressed && button == MouseButtonType::Left {
+            self.aims();
         }
         self.held.lock().unwrap().mouse_button(button, pressed);
         self.reliably(OwnedPacket::from_packet(MouseButton { button, pressed }.to_packet(InputTarget::Host)), "clic");
@@ -1579,6 +1601,44 @@ mod tests {
 
     struct Quiet;
     impl InputPlatform for Quiet {}
+
+    /// Pourquoi une vibration ne se joue pas sur place : tant que kynput livre
+    /// un paquet reçu, une commande de l'appareil ne part pas (Android, manettes
+    /// Bluetooth : l'écriture y est lente).
+    #[test]
+    fn un_rappel_lent_retient_les_commandes() {
+        const SLOW: Duration = Duration::from_millis(150);
+        struct Slow(std::sync::mpsc::SyncSender<()>);
+        impl HandlerInterface for Slow {
+            fn start(&self) {}
+            fn stop(&self) {}
+        }
+        impl ConsumerInterface for Slow {
+            fn consume(&self, _: Packet) {
+                let _ = self.0.send(());
+                std::thread::sleep(SLOW);
+            }
+        }
+        impl HandlerConsumerInterface for Slow {
+            fn handled_types(&self) -> Vec<InputType> {
+                vec![InputType::GamepadEvent]
+            }
+        }
+        let button = |target| {
+            let b = sys::kynput_GamepadEventButton { id: 0, type_: PadButton::A.to_u32(), pressed: true };
+            unsafe { OwnedPacket::from_raw(sys::kynput_gamepad_button_to_packet(target, &b)) }.unwrap()
+        };
+        let kynput = Pipeline::new(Config::default_client());
+        let (tx, entered) = std::sync::mpsc::sync_channel(1);
+        let _ = kynput.plug_handler(kynput_rs::create_handler_consumer_instance(Arc::new(Slow(tx))));
+        let sink = Arc::new(KynputSink::of(&kynput));
+        let received = { let s = sink.clone(); let p = button(sys::kynput_InputTarget_KYNPUT_INPUT_TARGET_CLIENT); std::thread::spawn(move || s.consume(p)) };
+        entered.recv_timeout(Duration::from_secs(2)).expect("paquet reçu livré");
+        let t = std::time::Instant::now();
+        sink.consume(button(HOST));
+        assert!(t.elapsed() > SLOW / 2, "{:?}", t.elapsed());
+        received.join().unwrap();
+    }
 
     struct Bench {
         host: Arc<Host>,

@@ -1,0 +1,83 @@
+diff --git a/src/event_sink.rs b/src/event_sink.rs
+--- a/src/event_sink.rs
++++ b/src/event_sink.rs
+@@ -275,6 +275,18 @@
+                 self.observer
+                     .call2(&JsValue::null(), &JsValue::from("bitrate_changed"), &obj)?;
+             }
++            // KyberNow (0093): `kind` (unknown, elsewhere, text, password,
++            // number, search, pin), `locked`, `clicks` and `clicked`.
++            kyclient::Event::TextField(field) => {
++                let obj = js_sys::Object::new();
++                reflect::set(&obj, "kind", field.kind.as_str().into())?;
++                reflect::set(&obj, "locked", field.locked.into())?;
++                reflect::set(&obj, "clicks", field.clicks.into())?;
++                reflect::set(&obj, "clicked", field.clicked.into())?;
++
++                self.observer
++                    .call2(&JsValue::null(), &JsValue::from("text_field"), &obj)?;
++            }
+             kyclient::Event::CanvasResized {
+                 width,
+                 height,
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -101,6 +101,8 @@
+     pub video_buffer: u32,         // ms
+     pub notify_video_frame_decoded: bool,
+     pub clipboard: bool,
++    /// KyberNow (0093): ask for the event `text_field`.
++    pub text_field: bool,
+     gamepad_blocklist: Option<Vec<kynput::wasm::GamepadInfo>>,
+ }
+ 
+@@ -127,6 +129,7 @@
+             video_buffer: self.video_buffer,
+             notify_video_frame_decoded: self.notify_video_frame_decoded,
+             clipboard: self.clipboard,
++            text_field: self.text_field,
+             gamepad_blocklist: self.gamepad_blocklist.clone(),
+         }
+     }
+@@ -221,6 +224,8 @@
+     pub video_buffer: u32,
+     pub notify_video_frame_decoded: bool,
+     pub clipboard: bool,
++    /// KyberNow (0093): ask for the event `text_field`.
++    pub text_field: bool,
+     gamepad_blocklist: Option<Vec<kynput::wasm::GamepadInfo>>,
+ }
+ 
+@@ -247,6 +252,7 @@
+             video_buffer: 0,
+             notify_video_frame_decoded: false,
+             clipboard: true,
++            text_field: false,
+             gamepad_blocklist: None,
+         }
+     }
+@@ -319,6 +325,7 @@
+             video_buffer: self.video_buffer,
+             notify_video_frame_decoded: self.notify_video_frame_decoded,
+             clipboard: self.clipboard,
++            text_field: self.text_field,
+             gamepad_blocklist: self.gamepad_blocklist.clone(),
+         }
+     }
+@@ -353,6 +360,7 @@
+             video_buffer: self.video_buffer,
+             notify_video_frame_decoded: self.notify_video_frame_decoded,
+             clipboard: self.clipboard,
++            text_field: self.text_field,
+             gamepad_blocklist: self.gamepad_blocklist.clone(),
+         };
+         Ok(config)
+@@ -700,6 +708,7 @@
+                 pipeline: input_context.pipeline.clone(),
+                 gamepad_force_xbox360: config.gamepad_force_xbox360,
+                 clipboard: config.clipboard,
++                text_field: config.text_field,
+             };
+ 
+             (Some(input_context), Some(input_session_config))

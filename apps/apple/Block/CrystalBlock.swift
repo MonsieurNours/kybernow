@@ -4,7 +4,7 @@
 //     let block = CrystalBlock(place: .init(x: 232, y: 250, side: 318), tint: .spectre, dark: true)
 //     CrystalBlockSurface(block)              // derrière l'accueil, plein cadre
 //     block.setPicture(lastImage)             // la dernière image de l'ordinateur
-//     block.beam(0.5, ms: 150)                // une étape de la connexion
+//     block.step(2, of: 3)                    // l'étape 2 d'une connexion est en cours (CrystalSteps le fait seul)
 //     block.open()                            // entrer
 //     block.videoReady()                      // la vidéo est affichée, sous le bloc
 //     block.close()                           // sortir ; repart de là où il en est
@@ -45,6 +45,8 @@ final class CrystalBlock: @unchecked Sendable {
     private(set) var engine: CrystalBlockEngine?
     private var metal: CAMetalLayer?
     private var still: CrystalBlockStill?
+    /// Le dessin est en panne : l'image fixe est là pour de bon, pas seulement le temps que la vignette grandisse.
+    private var failed = false
     private var size = CGSize.zero
     private var scale: CGFloat = 1
     /// L'image de l'ordinateur, et sa version pour la carte.
@@ -86,12 +88,19 @@ final class CrystalBlock: @unchecked Sendable {
     private func load() {
         let wants = kn_block_wants(state)
         // Une vignette ne demande rien : l'image fixe, sans moteur.
-        guard wants != 0 else { return fall() }
+        guard wants != 0 else { return fix() }
         do {
             let library = try CrystalBlockLibrary.shared(assets)
             if wants & 1 != 0 { try library.prepare(look, live: true) }
             if wants & 2 != 0 { try library.prepare(look, live: false) }
             engine = CrystalBlockEngine(library)
+            picture = image.flatMap { library.makePicture($0) }
+            laid = false
+            if let s = still {
+                // La vignette a grandi : le dessin prend la place de l'image fixe.
+                still = nil
+                CrystalBlockStill.quietly { s.layer.removeFromSuperlayer(); layer.isHidden = false }
+            }
         } catch {
             NSLog("bloc : %@", String(describing: error))
             fall()
@@ -100,9 +109,17 @@ final class CrystalBlock: @unchecked Sendable {
 
     /// Rien ne peut être dessiné : les images fixes, et des fondus à la place des gestes.
     private func fall() {
+        failed = true
+        kn_block_set_still(state, true)
+        fix()
+    }
+
+    /// Les images fixes prennent la place du dessin : une panne, ou une vignette.
+    private func fix() {
         engine = nil
         picture = nil
-        kn_block_set_still(state, true)
+        latest = nil
+        guard still == nil else { return }
         let s = CrystalBlockStill(assets)
         s.setPicture(image)
         still = s
@@ -119,6 +136,8 @@ final class CrystalBlock: @unchecked Sendable {
     private func call(_ body: @escaping (CrystalBlock) -> Bool) {
         CrystalBlockClock.shared.perform { [weak self] in
             guard let self, body(self) else { return }
+            // Créé en vignette, ou à zéro avant la mise en page, et agrandi depuis.
+            if self.still != nil, !self.failed, kn_block_wants(self.state) != 0 { self.load() }
             self.dirty = true
             self.wake()
         }
@@ -154,6 +173,10 @@ final class CrystalBlock: @unchecked Sendable {
     /// Penche le bloc sans pointeur : télécommande, doigt qui glisse (`now`). 1 vaut neuf degrés.
     func lean(x: Double, y: Double, now: Bool = false) { call { kn_block_lean($0.state, x, y, now) } }
 
+    /// L'étape `n` d'une connexion est en cours, à partir de 1 : le trait s'allume par parts et une lueur parcourt la coupe,
+    /// jusqu'à `open` (fin du trait en 120 ms) ou `close`.
+    func step(_ n: Int, of count: Int) { change { kn_block_step($0.state, UInt32(max(1, n)), UInt32(max(1, count))) } }
+    /// Le trait seul, jusqu'à une part de la coupe, à vitesse égale.
     func beam(_ share: Double, ms: Double) { change { kn_block_beam($0.state, share, ms) } }
     func open() { change { kn_block_open($0.state) } }
     /// Avant, pendant ou après l'ouverture : retenu jusqu'à `close`.
@@ -278,6 +301,12 @@ final class CrystalBlock: @unchecked Sendable {
         latest = f
         guard !asking else { return }
         if surface.drawableSize != s { surface.drawableSize = s }
+        #if os(macOS)
+        // Pendant le fondu devant la vidéo, une surface synchronisée à l'écran retarde celle du dessous (mesuré : 18 à 25 ms au
+        // lieu de 9 à 10). L'horloge de l'écran donne déjà la cadence, et le compositeur réunit les deux : rien ne se déchire.
+        let alone = f.cover >= 1 && now != .handing
+        if surface.displaySyncEnabled != alone { surface.displaySyncEnabled = alone }
+        #endif
         asking = true
         surfaces.async { [weak self] in
             let d = surface.nextDrawable()

@@ -17,6 +17,27 @@ Module commun : `cristal/mouvement.js` (`Mouv`). Un menu naît de la commande qu
 
 Règles : une seule animation par geste ; ce qui se ferme va plus vite que ce qui s'ouvre ; un menu rouvert pendant sa fermeture repart d'où il est ; rien n'est bloqué pendant l'animation (le clic et le clavier répondent tout de suite) ; un simple changement de valeur ne rejoue jamais l'entrée du panneau ; mouvement réduit = fondu de 120 ms. Les anciennes animations d'entrée de menus sont remplacées, pas ajoutées.
 
+### La connexion : trois étapes et une lumière
+
+L'écran de connexion est le seul à avoir une boucle : elle dit « ça avance », jamais « à tel pourcentage ». Code de la maquette : `link.js` (`etapesH`, `cxVa`, `cxFile`, `lueur`, `relie`), style : fin de `titres.css`.
+
+| Quoi | Durée | Courbe | Instants |
+|---|---|---|---|
+| Lumière dans la petite marque en cours | boucle de 1 600 ms | (0,45, 0, 0,55, 1) | traverse la coupe de 0 à 1 300 ms, repos jusqu'à 1 600 ms |
+| Lueur sur la coupe du grand bloc | la même, à la même horloge | la même | la même |
+| Étape suivante : marque pleine, texte, tiers du trait | 240 ms, 260 ms pour le trait | sortie (0,2, 0,9, 0,1, 1) | au changement d'état du cœur ; aucun rebond |
+| Étape franchie d'un coup | visible 180 ms au moins | | l'image coupe court : elle n'attend jamais l'affichage |
+| « Plus long que d'habitude » | fondu de 300 ms | linéaire | 8 s après le début de l'étape |
+| L'image arrive | fin du trait, puis l'ouverture existante | | la lueur s'efface en 120 ms |
+
+- **Étapes** : celles que le cœur annonce (`Preparing`, `Connecting`, `FirstImages`), avec les mots de link-ui. Pour une console PlayStation : réveil s'il le faut, connexion, premières images. Un état qui revient en arrière fait revenir l'affichage.
+- **Trait du bloc** : un tiers par étape **franchie**. Au début il est éteint et seule la lueur passe.
+- **Station qui redémarre** (`StationRestarting`) : sa ligne prend la place de l'étape en cours, sans décompte. Au retour, le cœur recommence, donc les étapes repartent de la première.
+- **Rien ne se déplace** : chaque ligne réserve la place de sa précision. « Annuler » reste au même endroit, à toute étape.
+- **Lisible** : un voile doux derrière la liste. Contraste d'au moins 4,5 pour l'étape à venir, sur toutes les images.
+- **Mouvement réduit** : pas de boucle ni de lueur ; la marque en cours est à moitié pleine. **Lecteur d'écran** : une annonce par étape (« Étape 2 sur 3 : Connexion »).
+- La boucle s'arrête dès que l'écran de connexion se ferme ou que la fenêtre est cachée.
+
 ## 2. Pastille flottante
 
 Elle existe dans l'app actuelle (« Menu de session » : barre ou bouton, par ordinateur, sur Mac, Windows, Linux et client web) et dans la maquette, mais trop cachée. À faire : choix illustré (deux petits aperçus) dans les réglages de l'ordinateur et dans le menu de session ; valeur partagée par `CHOIX.lis('menu','barre')` / `CHOIX.pose('menu','bouton')`, pour qu'une session ouverte depuis Link l'applique. La pastille se déplace, se range contre le bord le plus proche, s'efface quand on ne s'en sert pas, montre l'essentiel (enregistrement, micro ouvert, connexion faible) et son menu naît d'elle, du côté où il y a la place.

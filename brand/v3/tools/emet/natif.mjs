@@ -10,8 +10,9 @@ const doc = (v) => (v.role ? v.role : "");
 const picto = Object.entries(T.pictos.traces).map(([k, d]) => [k, trace(d, 1, 0, 0, 3)]);
 const bouton = Object.entries(T.boutons.traces).map(([k, d]) => [k, trace(d)]);
 const demarrage = () => aPlat(J.startup).filter(({ nom }) => !nom.startsWith("images"));
+const marque = () => entrees(J.stepMark);
 /** Le mouvement à plat : [nom, valeur ou courbe]. */
-const PREFIXE = { open: "open", close: "close", swap: "swap", expand: "expand", marker: "marker", cascade: "cascade", reduced: "reduced", front: "front", block: "block", component: "component" };
+const PREFIXE = { open: "open", close: "close", swap: "swap", expand: "expand", marker: "marker", cascade: "cascade", reduced: "reduced", front: "front", block: "block", steps: "steps", component: "component" };
 const mouvement = () => entrees(J.motion).flatMap(([g, o]) => Object.entries(o).flatMap(([k, v]) => {
   if (k === "items") return Object.entries(v).map(([a, b]) => ["items" + maj1(a), b]);
   if (k === "glow") return [];
@@ -124,6 +125,11 @@ ${O("Curves", entrees(J.curves).map(([k, v]) => `        /// ${doc(v)}\n        
 ${O("Motion", mouvement().map(([k, v]) => (typeof v === "string" ? `        static let ${k} = Curves.${v}` : `        static let ${k}: Double = ${v}`)), "Durées en millisecondes, distances en points (docs/mouvement.md).")}
 
 ${O("Stele", aPlat(J.stele).map(({ nom, valeur }) => (typeof valeur === "string" ? `        static let ${nom}: UInt32 = ${hexa(valeur)}` : `        static let ${nom}: CGFloat = ${valeur}`)), "La stèle d'une console (docs/plongee.md), en part de sa hauteur ; durées en millisecondes.")}
+
+    /// La marque d'une étape de connexion (docs/plongee.md, « Les étapes ») : les moitiés de \`Mark\`, sur la même grille. L'état du moment vient de kybernow_rules::steps.
+    enum StepMark {
+${marque().map(([k, v]) => `        static let ${k}${Array.isArray(v) ? `: [CGFloat] = [${v.join(", ")}]` : typeof v === "string" ? `: UInt32 = ${hexa(v)}` : `: CGFloat = ${v}`}`).join("\n")}
+    }
 
 ${O("Startup", demarrage().map(({ nom, valeur }) => (Array.isArray(valeur) ? `        static let ${nom}: ClosedRange<Double> = ${valeur.join("...")}` : `        static let ${nom}: Double = ${valeur}`)), "Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md).")}
 
@@ -264,6 +270,13 @@ ${mouvement().map(([k, v]) => (typeof v === "string" ? `        val ${k} = Curve
 ${aPlat(J.stele).map(({ nom, valeur }) => (typeof valeur === "string" ? `        val ${nom} = Color(${argb(valeur)})` : `        const val ${nom} = ${valeur}f`)).join("\n")}
     }
 
+    /** La marque d'une étape de connexion (docs/plongee.md, « Les étapes ») : les moitiés du symbole et leur coupe, sur une grille de 48. L'état du moment vient de kybernow_rules::steps. */
+    object StepMark {
+        const val plaster = ${JSON.stringify(trace(S.hautGauche))}
+        const val crystal = ${JSON.stringify(trace(S.basDroite))}
+${marque().map(([k, v]) => (Array.isArray(v) ? `        val ${k} = floatArrayOf(${v.map((x) => x + "f").join(", ")})` : typeof v === "string" ? `        val ${k} = Color(${argb(v)})` : `        const val ${k} = ${v}f`)).join("\n")}
+    }
+
     /** Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md). */
     object Startup {
 ${demarrage().map(({ nom, valeur }) => (Array.isArray(valeur) ? `        val ${nom} = ${valeur.join("..")}` : `        const val ${nom} = ${valeur}`)).join("\n")}
@@ -367,6 +380,9 @@ ${picto.map(([k, d]) => `pub const ICON_${majuscules(k)}: &str = ${JSON.stringif
 
 /// La stèle d'une console (docs/plongee.md), en part de sa hauteur ; durées en millisecondes.
 ${aPlat(J.stele).map(({ nom, valeur }) => (typeof valeur === "string" ? `pub const STELE_${majuscules(nom)}: u32 = ${hexa(valeur)};` : `pub const STELE_${majuscules(nom)}: f32 = ${reel(valeur)};`)).join("\n")}
+
+/// La marque d'une étape de connexion (docs/plongee.md, « Les étapes ») : les moitiés MARK_TOP_LEFT et MARK_BOTTOM_RIGHT, sur la même grille. L'état du moment vient de kybernow_rules::steps.
+${marque().map(([k, v]) => (Array.isArray(v) ? `pub const STEP_MARK_${majuscules(k)}: [f32; ${v.length}] = [${v.map(reel).join(", ")}];` : typeof v === "string" ? `pub const STEP_MARK_${majuscules(k)}: u32 = ${hexa(v)};` : `pub const STEP_MARK_${majuscules(k)}: f32 = ${reel(v)};`)).join("\n")}
 
 /// Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md).
 ${demarrage().map(({ nom, valeur }) => (Array.isArray(valeur) ? `pub const STARTUP_${majuscules(nom)}: (f32, f32) = (${valeur.map(reel).join(", ")});` : `pub const STARTUP_${majuscules(nom)}: f32 = ${reel(valeur)};`)).join("\n")}
@@ -523,6 +539,14 @@ function valeursBloc() {
   return L.join("\n") + "\n";
 }
 
+/** Ce que le calcul des étapes prend à la marque (apps/core/rules/src/steps). */
+function valeursEtapes() {
+  const m = J.stepMark, [x1, y1, x2, y2] = m.cut;
+  return [`// ${AVIS}`, "//", "// La marque d'une étape (`stepMark` de jetons.json), en unités de sa grille ; ses durées sont dans motion::values.", "",
+    `pub const CUT_LENGTH: f64 = ${reel(+Math.hypot(x2 - x1, y2 - y1).toFixed(6))};`,
+    ...["lightLength", "lightFrom", "lightTo", "wash", "lineAlpha", "reducedLineAlpha"].map((k) => `pub const ${majuscules(k)}: f64 = ${reel(m[k])};`)].join("\n") + "\n";
+}
+
 /** Les programmes de dessin, assemblés pour chaque langage depuis la même source. */
 export function programmes() {
   const lis = (f) => readFileSync(join(V3, "source/plongee", f), "utf8"), commun = lis("commun.glsl"), corps = { bloc: lis("bloc.glsl"), images: lis("images.glsl") };
@@ -621,6 +645,6 @@ export const natif = () => ({
   "swift/KyberNowTokens.swift": swift(), "kotlin/KnTokens.kt": kotlin(), "rust/tokens.rs": rust(), "icones-systeme/rust/tray_icons.rs": rustIcones(),
   "programmes/bloc.es300.frag": programmes().bloc, "programmes/images.es300.frag": programmes().images, "programmes/images.es100.frag": programmes().imagesEs2, "programmes/Bloc.metal": programmes().metal,
   "swift/BlockProgram.swift": `// ${AVIS}\n\n/// Le programme du bloc et de la plongée (docs/plongee.md), compilé par Metal au premier lancement, puis gardé par le système.\npublic enum BlockProgram {\n    public static let source = #\"\"\"\n${programmes().metal}\"\"\"#\n}\n`,
-  "rust/block/values.rs": valeursBloc(),
+  "rust/block/values.rs": valeursBloc(), "rust/steps/values.rs": valeursEtapes(),
   "rust/motion/values.rs": valeursCoeur(), "rust/motion/vectors.rs": vecteursCoeur(),
 });

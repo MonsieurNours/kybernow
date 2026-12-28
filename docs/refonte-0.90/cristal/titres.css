@@ -110,3 +110,31 @@
 /* Le choix des situations : dans la barre des maquettes, pas dans l'app */
 #situ{flex:none;min-height:36px;padding:0 8px;border:0;border-radius:8px;background:#34343a;color:inherit;font:inherit;max-width:250px}#situ:focus-visible{outline:2px solid #fff;outline-offset:-3px}#situ[hidden],#situ[hidden]+i{display:none}
 @media (prefers-reduced-motion:reduce){.ti:is(:hover,:focus-visible) :is(.jq,img),.t-it.vu{transform:none!important}}
+
+/* ---- La connexion : trois étapes, une lumière. Chaque ligne garde sa hauteur, avec ou sans précision : « Annuler » ne bouge jamais. ---- */
+.cx{--t:18px;--h:2.85;--non:#4D5963;--fait:#2F3B45;position:relative;display:grid;margin:20px 0 16px;font-size:var(--t);font-weight:400;font-stretch:100%;letter-spacing:0;text-align:left}
+.sombre .cx,.nuit .cx{--non:#A5B3BC;--fait:#D3DEE3}
+/* un voile doux, sans bord : le texte reste lisible sur n'importe quelle dernière image */
+.cx{isolation:isolate;width:25em;max-width:100%}.cx::before{content:'';position:absolute;z-index:-1;top:-2.4em;bottom:-1.5em;left:-6em;width:27em;background:radial-gradient(closest-side,color-mix(in srgb,var(--e0) 72%,transparent) 30%,transparent);border-radius:50%/50%;filter:blur(10px)}
+.cx li{display:grid;grid-template-columns:1.3em 1fr;column-gap:.85em;align-content:start;height:calc(var(--t)*var(--h));color:var(--non);transition:color .24s var(--sortie)}
+.cx.cx b{display:block;font-size:1em;line-height:1.35;font-weight:480;font-stretch:100%;letter-spacing:0;color:inherit}
+.cx.cx small{display:block;margin:0;min-height:0;font-size:.87em;line-height:1.3;color:var(--fait);opacity:0;transition:opacity .3s}.cx.cx small.la{opacity:1}
+.cx .fait{color:var(--fait)}.cx .la{color:var(--g)}.cx .la .cx-a{stroke:var(--s)}.cx.cx .la b{font-weight:660}
+.cx-m{width:1.24em;height:1.24em;margin-top:.06em;overflow:visible;fill:none}
+.cx-a{fill:currentColor;fill-opacity:0;stroke:currentColor;stroke-width:3.4;transition:fill-opacity .24s var(--sortie),stroke .24s}
+.cx .fait .cx-a{fill-opacity:1}.cx .fait .cx-b{fill:var(--s);stroke:var(--s)}
+.cx-r,.cx-t{opacity:0;stroke:var(--trait);stroke-width:4.500;stroke-linecap:round;transition:opacity .2s}
+.cx .la .cx-a{fill-opacity:.13;fill:var(--s)}.cx .la .cx-r{opacity:.4;stroke:var(--s)}.cx .la .cx-t{opacity:1;stroke-width:9.500;stroke-dasharray:20 140;stroke-dashoffset:26;filter:drop-shadow(0 0 2px var(--gaine)) drop-shadow(0 0 6px var(--gaine));animation:cx-m 1.6s var(--ph,0s) infinite}
+/* 1,6 s : la lumière traverse en 1,3 s, puis repose */
+@keyframes cx-m{0%{stroke-dashoffset:26;animation-timing-function:cubic-bezier(.45,0,.55,1)}82%,100%{stroke-dashoffset:-62}}
+.cx-lu{position:absolute;left:0;top:0;z-index:1;overflow:hidden;border-radius:9px;pointer-events:none;-webkit-mask:linear-gradient(90deg,transparent,#000 9% 91%,transparent);mask:linear-gradient(90deg,transparent,#000 9% 91%,transparent)}
+/* une comète : le halo, puis le cœur clair */
+.cx-lu i{position:absolute;inset:0 auto 0 0;width:44%;background:radial-gradient(11% 42% at 78% 50%,#fff,rgb(255 255 255/.55) 40%,transparent),radial-gradient(closest-side,color-mix(in srgb,var(--gaine) 92%,transparent),color-mix(in srgb,var(--gaine) 34%,transparent) 46%,transparent);transform:translateX(-78%);animation:cx-lu 1.6s var(--ph,0s) infinite}
+.cx-lu i::after{content:'';position:absolute;left:8%;right:4%;top:50%;height:9%;min-height:3px;translate:0 -50%;border-radius:9px;background:linear-gradient(90deg,transparent,#fff 62%,#fff 86%,transparent);box-shadow:0 0 10px var(--gaine)}
+@keyframes cx-lu{0%{transform:translateX(-78%);animation-timing-function:cubic-bezier(.45,0,.55,1)}82%,100%{transform:translateX(226%)}}
+.etapes>small{margin-top:4px}.etapes.l-col{top:132px}.sans-ti .etapes.l-col{top:214px}.etapes.g-wc{top:150px!important}.etapes.g-et{top:206px!important}
+.t-col .cx,.t-ui .cx{--t:30px}.t-col.etapes{top:190px}.sans-ti .t-col.etapes{top:300px}.t-col.etapes .cx{margin:34px 0 26px}
+.p-ui .cx{--t:17px;--h:3.9;width:300px;max-width:100%;margin:20px auto 12px}
+.dm-t .cx{--t:calc(15.500px*var(--u));--h:2;width:max-content;margin:0 auto}
+.q-corps:has(.cx){margin-top:20px}.q-corps:has(.cx)+.q-act{margin-top:12px}.q-corps .cx{margin:0}[data-dev=tel] .q-corps .cx{margin:0 auto}[data-dev=couche] .cx{--t:15.500px;--h:2.7;width:auto}[data-dev=tab] .cx,[data-dev=tabp] .cx{--t:19px}
+@media (prefers-reduced-motion:reduce){.cx-lu{display:none}.cx .la .cx-t{opacity:0;animation:none}.cx .la .cx-r{opacity:.6}.cx .la .cx-b{fill-opacity:1;fill:var(--s);stroke:var(--s)}.cx li,.cx-a,.cx small{transition:none!important}}

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { CRISTAL, lis, scripts } from "../tools/maquette.mjs";
 import { aPlat, J, V3, VECTEURS, entrees } from "../tools/source.mjs";
 
-const F = Object.fromEntries(["style.css", "session.css", "titres.css", "systeme.css", "mouvement.js", "moteur.js", "session.js", "computer.js"].map((f) => [f, lis(f)]));
+const F = Object.fromEntries(["style.css", "session.css", "titres.css", "systeme.css", "mouvement.js", "moteur.js", "session.js", "computer.js", "link.js"].map((f) => [f, lis(f)]));
 /** Comme les maquettes écrivent un nombre : « .45 », et « 14.500 » pour certains demis. */
 const c = (v) => String(v).replace(/^(-?)0\./, "$1.");
 const S = "style.css", SE = "session.css", M = "mouvement.js", MO = "moteur.js";
@@ -82,6 +82,8 @@ groupe("motion", plat, {
   frontGlow2Blur: [M, (v) => `,0 0 ${v}px 4px color-mix`], frontGlow2Spread: [M, (v) => `,0 0 34px ${v}px color-mix`], frontGlow2Alpha: [M, (v) => `var(--gaine,#6D5BFF) ${v * 100}%`], frontFadeFrom: [M, (v) => (v === 0.5 ? "{opacity:[1,1,0]}" : "?")],
   blockBeam: [MO, (v) => `{feu=${v},ouv=690}`], blockOpen: [MO, (v) => `ouv=${v}}={}){if(src)`], blockClose: [MO, (v) => `{ouv=${v}}={}`], blockCloseMinShare: [MO, (v) => `ouv*Math.max(${c(v)},this.v.ouv)`], blockBeamOff: [MO, (v) => `{feu:0,...but},${v},E_SORT`], blockReducedBeam: [MO, (v) => (v === 0 ? "if(CALME.matches){this.set({feu:1})" : "?")],
   blockReducedOpen: [MO, (v) => `this.vers({ouv:1},${v})`], blockReducedClose: [MO, (v) => `CALME.matches?${v}:ouv`], blockWake: [MO, (v) => `CALME.matches?1:${v})`], blockCrossfade: [MO, (v) => `fondu(ms=${v})`],
+  stepsLoop: ["link.js", (v) => `CX={boucle:${v},`], stepsPass: ["titres.css", (v) => `${v * 100}%,100%{stroke-dashoffset`], stepsCurve: ["titres.css", (v) => `cubic-bezier(${J.curves[v].value.map(c).join()})}82%`], stepsNext: ["titres.css", (v) => `transition:color ${c(v / 1000)}s var(--sortie)`],
+  stepsBeam: ["link.js", (v) => `i?${v}:pos.s?460`], stepsFirstBeam: ["link.js", (v) => `460:${v},E_SORT`], stepsEnd: ["link.js", (v) => `CALME.matches?0:${v},E_TRAIT`], stepsHold: ["link.js", (v) => `mini:${v},`], stepsSlow: ["link.js", (v) => `long:${v},`], stepsNote: ["titres.css", (v) => `opacity:0;transition:opacity ${c(v / 1000)}s}`],
   componentHover: [S, (v) => `transition:background ${c(v / 1000)}s,box-shadow ${c(v / 1000)}s,color`], componentEnter: [S, (v) => `.monte{animation:monte ${c(v / 1000)}s var(--sortie)`],
 });
 

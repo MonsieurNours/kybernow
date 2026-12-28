@@ -28,16 +28,16 @@
   "scan": {"dit": "Scanner, caméra refusée", "etapes": ["clic:[data-a=scan]"]},
   "ecran": {"dit": "Utiliser ce téléphone comme écran", "etapes": ["clic:.p-bas [data-a=ecran]"]},
   "ecran.gauche": {"dit": "Comme écran, à gauche", "depuis": "ecran", "etapes": ["clic:[data-a=ecCote][data-v=\"0\"]"]},
-  "ecran.actif": {"dit": "Ce téléphone est un écran", "depuis": "ecran", "etapes": ["clic:[data-a=ecGo]"], "repos": 2600},
+  "ecran.actif": {"dit": "Ce téléphone est un écran", "depuis": "ecran", "etapes": ["clic:[data-a=ecGo]"], "repos": 4210},
   "demande.ecran": {"dit": "Demande reçue : servir d’écran", "etapes": ["situ:ecran", "attend:600"]},
   "demande.suite": {"dit": "Demande reçue : continuer la session ici", "etapes": ["situ:suite", "attend:600"]},
   "demande.refus": {"dit": "Demande refusée, avis", "depuis": "demande.suite", "etapes": ["clic:[data-a=demNon]"]},
-  "connexion": {"dit": "Connexion en cours", "etapes": ["clic:[data-a=connecter]"], "repos": 300},
-  "connexion.titre": {"dit": "Connexion, lancement d’un titre", "etapes": ["clic:.p-tr [data-v=col]"], "repos": 600},
+  "connexion": {"dit": "Connexion, deuxième étape", "etapes": ["clic:[data-a=connecter]"], "arrivee": 1900, "repos": 1100},
+  "connexion.titre": {"dit": "Connexion, lancement d’un titre", "etapes": ["clic:.p-tr [data-v=col]"], "arrivee": 1900, "repos": 1100},
   "accueil.titres.bout": {"dit": "Accueil, bout de la rangée des titres", "depuis": "accueil", "etapes": ["js:document.querySelector('.scene.on .p-tr').scrollLeft=9999"]},
   "tout.bas": {"dit": "Tout voir, tout en bas", "depuis": "tout", "etapes": ["defile:.tv-g=9999"]},
   "tout.origines": {"dit": "Tout voir, dernières origines", "depuis": "tout", "etapes": ["js:document.querySelector('.scene.on .p-srcs').scrollLeft=9999"]},
   "eteint.bout": {"dit": "Ordinateur éteint, bout de la rangée", "depuis": "eteint", "etapes": ["js:document.querySelector('.scene.on .p-tr').scrollLeft=9999"]},
-  "session": {"dit": "La session vient de s’ouvrir", "etapes": ["clic:[data-a=connecter]"], "repos": 3600}
+  "session": {"dit": "La session vient de s’ouvrir", "etapes": ["clic:[data-a=connecter]"], "repos": 5210}
  }
 }

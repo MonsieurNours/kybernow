@@ -20,10 +20,22 @@ object Native {
     @JvmStatic external fun init(language: String, journalDir: String)
 
     /**
+     * Ce que l'appareil a retenu de ses décodeurs (`decoder::Memory` du cœur), dans le fichier [path] ; [key] dit le
+     * système et l'installation de l'app : sous une autre, tout est oublié. Au lancement, avant toute session.
+     */
+    @JvmStatic external fun decoderMemory(path: String, key: String)
+
+    /** « Format vidéo » choisi à la main : ce que l'appareil avait retenu de ses décodeurs est oublié. */
+    @JvmStatic external fun decoderForget()
+
+    /**
      * PyroWave (docs/pyrowave-client-android.md) : la sonde du lancement, hors du fil principal (device Vulkan,
      * décodeur, image de test décodée et relue). `{"available": bool, "report": "GPU, chemin" ou la raison}`.
      */
     @JvmStatic external fun pyrowaveProbe(): String
+
+    /** Un balayage de l'écran ([atNs], horloge de `System.nanoTime`) et leur période en ns ; 0 : plus mesuré. */
+    @JvmStatic external fun screenVsync(atNs: Long, periodNs: Double, television: Boolean)
 
     // Profil Auto (docs/profil-auto.md ; apps/android/jni/src/autotest.rs).
     /**
@@ -418,6 +430,16 @@ object Native {
     /** Les [n] premiers échantillons de [samples] (flottants mono, [rate] Hz), depuis le fil de capture ; ne bloque pas. */
     @JvmStatic external fun sessionPushMicrophone(handle: Long, samples: FloatArray, n: Int, rate: Int)
 
+    // Clavier de l'appareil, ouvert tout seul (docs/clavier-automatique.md).
+    /** L'ouverture automatique en cours de session : faux quand un clavier physique est branché. */
+    @JvmStatic external fun sessionSetAutoKeyboard(handle: Long, on: Boolean)
+    /** La personne a ouvert ou replié le clavier ; faux aussi pour un clavier demandé que l'app n'ouvre pas. */
+    @JvmStatic external fun sessionKeyboardByHand(handle: Long, open: Boolean)
+    /** Clavier ouvert, un toucher sur l'image va à l'ordinateur (vrai) ou replie le clavier (faux). */
+    @JvmStatic external fun sessionKeyboardTapGoesThrough(handle: Long): Boolean
+    /** « ABC » sur le pavé du code PIN : vrai, passer aux touches [KeyboardKeys.PASSWORD]. */
+    @JvmStatic external fun sessionKeyboardLetters(handle: Long): Boolean
+
     // Stylet (docs/link-ui.md, « Stylet » ; docs/stylet.md).
     /**
      * « Stylet : Pression / Souris » de l'ordinateur (`pressure`, `mouse` ; une autre clé : « Pression ») : juste après
@@ -557,6 +579,11 @@ interface SessionListener {
          * à redonner aux sessions suivantes (`encoder_max`). Rien à l'écran.
          */
         const val NOTICE_ENCODER_CEILING = 11
+        /**
+         * Avis `onNotice` : le décodeur de l'appareil n'affichait rien, l'image est revenue dans un format ou une
+         * définition qu'il suit (`error` : le texte du cœur), pour cette session.
+         */
+        const val NOTICE_DECODER_FALLBACK = 12
     }
 
     /** 0 préparation, 1 connexion, 2 premières images, 3 image, 4 reconnexion, 5 fin, 6 terminée. */
@@ -614,6 +641,8 @@ interface SessionListener {
     fun onRoute(json: String) {}
     /** Caméra de l'appareil : l'ordinateur la propose pour cette image, ou plus (docs/webcam.md). */
     fun onCameraOffer(offered: Boolean) {}
+    /** Clavier de l'appareil à ouvrir avec ces touches ([KeyboardKeys]), ou à refermer ([keys] vide) ; docs/clavier-automatique.md. */
+    fun onKeyboard(keys: String) {}
     /**
      * Par le relais, la session finit faute de joindre l'ordinateur, juste avant la fin : `code` 32 accès coupé dans
      * Admin, 31 éteint ou en veille, 30 relais muet ; `text` : la raison de la fin (link-ui). Choisir l'état de

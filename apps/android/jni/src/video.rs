@@ -16,6 +16,13 @@
 //! format jamais annoncé ouvert d'office. Ici : les étapes exécutées sur
 //! MediaCodec et sur PyroWave.
 //!
+//! Un décodeur qui refuse, qui accepte tout sans rien rendre ou qui lâche en
+//! route est refait autrement, palier par palier (`decoder::Ladder` du cœur,
+//! gardé par la session ; docs/link-ui.md, « Image qui ne démarre pas ») : les
+//! deux fils disent ce qu'ils voient, `act` exécute. Le journal donne le nom
+//! du décodeur, les clés posées, le palier et le délai de la première image,
+//! ou son absence.
+//!
 //! PyroWave (`pwv1`, docs/pyrowave-client-android.md) passe à côté de
 //! MediaCodec : décodé par Vulkan et présenté sur la même surface par une
 //! swapchain (`crate::pyrowave`), sur ce même fil. Chaque image est une image
@@ -23,22 +30,26 @@
 //! plusieurs attendent, seule la plus récente est décodée.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use jni::objects::JValue;
 use ndk::media::media_codec::{DequeuedInputBufferResult, DequeuedOutputBufferInfoResult, MediaCodec, MediaCodecDirection};
 use ndk::media::media_format::MediaFormat;
 
+use kybernow_core::decoder::{format_label, Action, Ladder, Rung, Stream, Trouble};
 use kybernow_core::frames::{FrameFlow, Step};
 use kybernow_core::latency;
 use kybernow_core::media::{Packet, PacketHandler, FOURCC_AV1, FOURCC_HEVC, FOURCC_PYROWAVE};
+use kybernow_core::profile::HdrLuminance;
 use kybernow_core::pyrowave::Config;
+use kybernow_core::rules::sps;
 
 use crate::media::MediaHost;
+use crate::pacing::{self, Pacing, Show};
 use crate::pyrowave::{PwSession, Shown};
 
 const BUFFER_FLAG_KEY_FRAME: u32 = 1;
@@ -67,6 +78,8 @@ pub struct VideoSink {
     queued: Arc<AtomicUsize>,
     overflowing: AtomicBool,
     thread: Mutex<Option<JoinHandle<()>>>,
+    /// Le fil n'a pas fini à temps : il ne touche plus à rien de partagé.
+    abandoned: Arc<AtomicBool>,
     host: Arc<dyn MediaHost>,
 }
 
@@ -77,11 +90,13 @@ impl VideoSink {
         let h = host.clone();
         let queued = Arc::new(AtomicUsize::new(0));
         let q = queued.clone();
+        let abandoned = Arc::new(AtomicBool::new(false));
+        let a = abandoned.clone();
         let thread = std::thread::Builder::new()
             .name("kybernow-image".into())
-            .spawn(move || DecodeLoop::new(h, q).run(rx))
+            .spawn(move || DecodeLoop::new(h, q, a).run(rx))
             .ok();
-        Arc::new(Self { tx: Mutex::new(tx), queued, overflowing: AtomicBool::new(false), thread: Mutex::new(thread), host })
+        Arc::new(Self { tx: Mutex::new(tx), queued, overflowing: AtomicBool::new(false), thread: Mutex::new(thread), abandoned, host })
     }
 
     fn send(&self, m: Msg) {
@@ -117,13 +132,33 @@ impl PacketHandler for VideoSink {
 }
 
 impl Drop for VideoSink {
+    /// Sur le fil réseau de Kyber : un décodeur qui ne se ferme pas (service
+    /// des médias bloqué) ne doit pas retenir la fin de la session. Au bout de
+    /// [`CLOSE_WITHIN`], son fil est laissé finir seul.
     fn drop(&mut self) {
         self.send(Msg::Stop);
-        if let Some(t) = self.thread.lock().unwrap().take() {
-            let _ = t.join();
+        let Some(t) = self.thread.lock().unwrap().take() else { return };
+        let asked = Instant::now();
+        while !t.is_finished() {
+            if asked.elapsed() >= CLOSE_WITHIN {
+                // Sous le verrou des paliers : à son réveil, ce fil le voit
+                // avant d'y toucher (`DecodeLoop::ladder`).
+                let _ladder = self.host.ladder().lock().unwrap_or_else(|e| e.into_inner());
+                self.abandoned.store(true, Ordering::Release);
+                log::error!("image : le décodeur ne se ferme pas, laissé après {} s", CLOSE_WITHIN.as_secs());
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(2));
         }
+        let _ = t.join();
     }
 }
+
+/// Ouvrir ou fermer un décodeur plus lentement que cela se note au journal.
+const SLOW: Duration = Duration::from_millis(500);
+
+/// Attente au plus de la fermeture d'un décodeur à la fin d'un flux.
+const CLOSE_WITHIN: Duration = Duration::from_secs(2);
 
 /// Le codec, partagé entre le fil d'entrée et celui de sortie (MediaCodec
 /// le permet : une file d'entrée et une file de sortie indépendantes).
@@ -135,15 +170,70 @@ struct Decoder {
     codec: Arc<Codec>,
     stop: Arc<AtomicBool>,
     output: Option<JoinHandle<()>>,
+    signs: Arc<Signs>,
+    /// Pour le journal : l'ouverture, les images données et refusées, et le
+    /// nombre de bilans déjà écrits.
+    opened: Instant,
+    given: u32,
+    full: u32,
+    reports: usize,
+}
+
+/// Bilans du décodeur au journal, en secondes après son ouverture.
+const REPORTS: [u64; 4] = [1, 3, 10, 60];
+
+/// Ce que le fil de sortie voit du décodeur, lu par celui d'entrée.
+#[derive(Default)]
+struct Signs {
+    /// Images rendues et montrées.
+    shown: AtomicU64,
+    /// Images rendues, puis écartées pour rattraper un retard de l'écran
+    /// (`pacing.rs`) : le décodeur a fait son travail.
+    paced: AtomicU64,
+    /// La sortie ne rend plus que des erreurs : son fil s'est arrêté.
+    broken: AtomicBool,
+    /// Images décodées, montrées ou non.
+    decoded: AtomicU64,
+    /// La première image donnée au décodeur.
+    first_in: OnceLock<Instant>,
+    /// Essais : ce décodeur-ci fait semblant d'être en panne.
+    #[cfg(test)]
+    fault: tests::Fault,
+}
+
+impl Signs {
+    /// Ce qui prouve que le décodeur rend ses images, pour les paliers : une
+    /// image écartée par la cadence compte autant qu'une image montrée, une
+    /// image refusée par la surface ne compte pas.
+    fn outputs(&self) -> u64 {
+        self.shown.load(Ordering::Acquire) + self.paced.load(Ordering::Acquire)
+    }
+}
+
+impl Decoder {
+    fn tally(&self, queued: &AtomicUsize) -> String {
+        let [decoded, shown, paced] = [&self.signs.decoded, &self.signs.shown, &self.signs.paced].map(|n| n.load(Ordering::Acquire));
+        format!(
+            "{} données, {} refusées, {decoded} décodées, {shown} montrées, {paced} sautées pour rattraper l'écran, {} en attente",
+            self.given,
+            self.full,
+            queued.load(Ordering::Acquire)
+        )
+    }
 }
 
 impl Drop for Decoder {
     fn drop(&mut self) {
+        let at = Instant::now();
         self.stop.store(true, Ordering::Release);
         if let Some(t) = self.output.take() {
             let _ = t.join();
         }
+        let joined = at.elapsed();
         let _ = self.codec.0.stop();
+        if at.elapsed() > SLOW {
+            log::warn!("image : décodeur fermé en {} ms (dont {} ms pour sa sortie)", at.elapsed().as_millis(), joined.as_millis());
+        }
     }
 }
 
@@ -181,10 +271,17 @@ struct DecodeLoop {
     surface_gen: u64,
     /// Images en file (`VideoSink::queued`).
     queued: Arc<AtomicUsize>,
+    /// L'image va repartir autrement (format, définition), ou plus rien ne
+    /// décode : ce flux est ignoré jusqu'à sa fin.
+    halted: bool,
+    /// Des images arrivent sans surface où les montrer : dit une fois.
+    blind: bool,
+    /// Voir `VideoSink::abandoned`.
+    abandoned: Arc<AtomicBool>,
 }
 
 impl DecodeLoop {
-    fn new(host: Arc<dyn MediaHost>, queued: Arc<AtomicUsize>) -> Self {
+    fn new(host: Arc<dyn MediaHost>, queued: Arc<AtomicUsize>, abandoned: Arc<AtomicBool>) -> Self {
         let flow = FrameFlow::new(host.wanted());
         Self {
             host,
@@ -198,6 +295,9 @@ impl DecodeLoop {
             pw_fallback: false,
             surface_gen: 0,
             queued,
+            halted: false,
+            blind: false,
+            abandoned,
         }
     }
 
@@ -208,12 +308,17 @@ impl DecodeLoop {
     fn run(mut self, rx: Receiver<Msg>) {
         let mut pending: VecDeque<Msg> = VecDeque::new();
         self.surface_gen = self.host.surface_gate().generation();
-        loop {
+        // Abandonné pendant un appel bloqué : plus rien à faire ici.
+        while !self.abandoned() {
             let m = match pending.pop_front() {
                 Some(m) => m,
                 None => match rx.recv_timeout(IDLE) {
                     Ok(m) => self.took(m),
                     Err(RecvTimeoutError::Timeout) => {
+                        self.watch();
+                        if self.halted {
+                            continue;
+                        }
                         let steps = self.flow.idle(Instant::now());
                         self.apply(steps, None);
                         continue;
@@ -225,10 +330,18 @@ impl DecodeLoop {
             // lâche, et le fil principal qui attend dans `surfaceDestroyed` le
             // sait (AND-04). `Msg::Surface` ne sert qu'à réveiller ce fil.
             let g = self.host.surface_gate().generation();
-            if g != self.surface_gen {
+            if g != self.surface_gen && !self.abandoned() {
                 self.surface_gen = g;
                 self.surface_changed();
                 self.host.surface_gate().released(g);
+            }
+            if self.halted {
+                match m {
+                    Msg::Stop => break,
+                    // Un flux neuf sur ce même fil : on reprend.
+                    Msg::Codec(_) => self.halted = false,
+                    _ => continue,
+                }
             }
             // PyroWave : seule la plus récente des images en attente est
             // décodée (les autres comptent parmi les images perdues).
@@ -273,16 +386,40 @@ impl DecodeLoop {
                     self.apply(steps, None);
                 }
                 Msg::Dropped => {
+                    self.ladder_note(false);
                     let steps = self.flow.dropped();
                     self.apply(steps, None);
                 }
                 Msg::Surface => {}
                 Msg::Stop => break,
             }
+            self.watch();
         }
         self.decoder = None;
         self.pw = None;
-        self.host.surface_gate().released(self.host.surface_gate().generation());
+        // Tout est lâché. Un fil abandonné ne répond que de la surface qu'il
+        // connaissait : la suivante est peut-être celle d'un autre.
+        let g = if self.abandoned() { self.surface_gen } else { self.host.surface_gate().generation() };
+        self.host.surface_gate().released(g);
+    }
+
+    fn abandoned(&self) -> bool {
+        self.abandoned.load(Ordering::Acquire)
+    }
+
+    /// Les paliers de la session, que ce fil partage avec les suivants ;
+    /// `None` s'il a été abandonné : il s'arrête là.
+    fn ladder<R>(&mut self, f: impl FnOnce(&mut Ladder) -> R) -> Option<R> {
+        let r = {
+            let mut l = self.host.ladder().lock().unwrap_or_else(|e| e.into_inner());
+            (!self.abandoned()).then(|| {
+                let r = f(&mut l);
+                crate::decoders::save(l.memory());
+                r
+            })
+        };
+        self.halted |= r.is_none();
+        r
     }
 
     /// Un message sorti de la file : une image de moins en attente.
@@ -297,13 +434,16 @@ impl DecodeLoop {
     fn apply(&mut self, steps: Vec<Step>, media: Option<Media>) {
         let mut media = media;
         for step in steps {
+            if self.halted {
+                return;
+            }
             match step {
                 Step::Open(fourcc) if fourcc == FOURCC_PYROWAVE => {
                     // La session d'affichage s'ouvre à la première image (il lui faut la surface).
                     self.pw = None;
                     self.pw_failed = false;
                 }
-                Step::Open(_) => self.open_decoder(),
+                Step::Open(_) => self.open_decoder(media.as_ref().map_or(&[], |m| &m.data)),
                 Step::Configure(c) => self.pw_config = Some(c),
                 Step::Decode { head, .. } => {
                     let Some(m) = media.take() else { continue };
@@ -338,18 +478,145 @@ impl DecodeLoop {
     }
 
     /// Le décodeur MediaCodec du format annoncé. Sans surface (arrière-plan),
-    /// il se rouvrira sur l'image clé que la surface revenue redemandera ; un
-    /// format que l'appareil ne décode pas est écarté jusqu'au suivant.
-    fn open_decoder(&mut self) {
+    /// il se rouvrira sur l'image clé que la surface revenue redemandera.
+    /// Refusé (il est peut-être encore pris ailleurs), il est réessayé un peu
+    /// plus tard, sur une prochaine image clé. `data` : l'image clé en main.
+    fn open_decoder(&mut self, data: &[u8]) {
         self.decoder = None;
         if self.host.window().is_none() {
+            if !std::mem::replace(&mut self.blind, true) {
+                log::warn!("image : des images arrivent, mais il n'y a pas de surface où les montrer");
+            }
             let steps = self.flow.reset(Instant::now());
             self.apply(steps, None);
             return;
         }
-        match self.open() {
-            Some(d) => self.decoder = Some(d),
-            None => self.flow.unavailable(),
+        let now = Instant::now();
+        let (width, height) = self.host.video_size();
+        let stream = Stream { format: self.flow.fourcc(), hdr: self.host.hdr(), width, height };
+        match self.ladder(|l| l.ready(now)) {
+            Some(true) => {}
+            Some(false) => return self.flow.postpone(),
+            None => return,
+        }
+        let Some(action) = self.ladder(|l| l.stream(stream)) else { return };
+        self.act(action);
+        if self.halted {
+            return;
+        }
+        let Some(action) = self.ladder(|l| l.opening()) else { return };
+        self.act(action);
+        if self.halted {
+            return;
+        }
+        log::info!(
+            "image : flux {} {width} × {height}{}, {} octets de paramètres, image clé de {} octets",
+            format_label(stream.format),
+            if stream.hdr { " HDR" } else { "" },
+            self.flow.parameters().len(),
+            data.len()
+        );
+        match self.open(data) {
+            // Abandonné pendant l'ouverture : le décodeur est refermé là.
+            Some(d) => self.decoder = self.ladder(|l| l.opened()).map(|()| d),
+            // La surface vient d'être retirée : elle redemandera l'image.
+            None if self.host.window().is_none() => {
+                self.ladder(|l| l.surface_gone());
+                self.flow.postpone();
+            }
+            None => {
+                let Some(action) = self.ladder(|l| l.refused(Instant::now())) else { return };
+                self.act(action);
+                if !self.halted {
+                    self.flow.postpone();
+                }
+            }
+        }
+    }
+
+    /// Une image donnée au décodeur, prise ou non : dit aux paliers.
+    fn ladder_note(&mut self, accepted: bool) {
+        let Some(d) = &mut self.decoder else { return };
+        let now = Instant::now();
+        d.signs.first_in.get_or_init(|| now);
+        d.given += accepted as u32;
+        d.full += !accepted as u32;
+        self.ladder(|l| l.offered(accepted, now));
+    }
+
+    /// Ce que le décodeur a rendu jusqu'ici, et ce qu'il faut en faire. Sans
+    /// rien à redire (toujours, sur un appareil qui marche) : deux lectures.
+    fn watch(&mut self) {
+        let Some(d) = &mut self.decoder else { return };
+        let (outputs, broken) = (d.signs.outputs(), d.signs.broken.load(Ordering::Acquire));
+        if REPORTS.get(d.reports).is_some_and(|s| d.opened.elapsed().as_secs() >= *s) {
+            log::info!("image : {} s après l'ouverture, {}", REPORTS[d.reports], d.tally(&self.queued));
+            d.reports += 1;
+        }
+        let now = Instant::now();
+        let Some(action) = self.ladder(|l| if broken { l.broke(now) } else { l.check(outputs, now) }) else { return };
+        if action != Action::Keep {
+            self.act(action);
+            if !self.halted {
+                let steps = self.flow.reset(now);
+                self.apply(steps, None);
+            }
+        }
+    }
+
+    /// Le décodeur a rendu une erreur : refait au même palier, ou au suivant.
+    fn broke(&mut self) {
+        let Some(action) = self.ladder(|l| l.broke(Instant::now())) else { return };
+        self.act(action);
+        self.decoder = None;
+        if !self.halted {
+            let steps = self.flow.reset(Instant::now());
+            self.apply(steps, None);
+        }
+    }
+
+    /// Exécute la décision des paliers : décodeur fermé, et la session
+    /// prévenue de ce qui change.
+    fn act(&mut self, action: Action) {
+        if action == Action::Keep {
+            return;
+        }
+        let Some((trouble, rung, fallback, known)) = self.ladder(|l| (l.take_trouble(), l.rung(), l.fallback(), l.decoded_before())) else { return };
+        let format = format_label(self.flow.fourcc());
+        match trouble {
+            Some(Trouble::Mute { frames, after }) => {
+                log::warn!("image : aucune image rendue en {} ms ({frames} prises, {format})", after.as_millis())
+            }
+            Some(Trouble::Refused) => log::warn!("image : décodeur refusé ({format})"),
+            Some(Trouble::Stuck) => log::warn!("image : décodeur bloqué à l'ouverture ({format})"),
+            Some(Trouble::Failed) => log::warn!("image : décodeur en erreur avant sa première image ({format})"),
+            Some(Trouble::Unstable) => log::warn!("image : décodeur refait trop souvent ({format})"),
+            Some(Trouble::Late) => log::warn!("image : le décodeur logiciel ne suit pas ({format})"),
+            None => {}
+        }
+        // Fermé avant tout autre : la surface n'accepte qu'un décodeur.
+        if let Some(d) = self.decoder.take() {
+            log::info!("image : décodeur fermé, {}", d.tally(&self.queued));
+        }
+        match action {
+            Action::Keep => {}
+            Action::Reopen => {
+                log::info!("image : décodeur à rouvrir, palier « {} »", rung.label());
+                self.host.decoder_retrying(known);
+                if rung == Rung::Software && fallback.level.is_some() {
+                    self.host.decoder_fallback(fallback);
+                }
+            }
+            Action::Restart => {
+                log::info!("image : flux à relancer, palier « {} », {fallback:?}", rung.label());
+                self.halted = true;
+                self.host.decoder_fallback(fallback);
+            }
+            Action::GiveUp => {
+                log::error!("image : aucun décodeur de cet appareil n'affiche l'image");
+                self.halted = true;
+                self.host.decoder_failed(known);
+            }
         }
     }
 
@@ -388,14 +655,9 @@ impl DecodeLoop {
             self.pw_announced = Some(config);
             let name = pw.describe();
             log::info!("image : décodeur {name} ({} × {})", config.width, config.height);
-            self.host.listener().with(|env, obj| {
-                let n = env.new_string(&name)?;
-                env.call_method(obj, "onDecoder", "(Ljava/lang/String;)V", &[JValue::Object(&n)]).map(|_| ())
-            });
+            self.host.decoder_opened(&name);
             self.host.decoded_size(config.width, config.height);
-            self.host
-                .listener()
-                .void("onVideoSize", "(II)V", &[JValue::Int(config.width as i32), JValue::Int(config.height as i32)]);
+            self.host.video_sized(config.width, config.height);
         }
         match pw.frame(&m.data) {
             Shown::Shown => {
@@ -432,21 +694,30 @@ impl DecodeLoop {
         let codec = d.codec.clone();
         match codec.0.dequeue_input_buffer(Duration::from_millis(40)) {
             Ok(DequeuedInputBufferResult::Buffer(mut buf)) => {
-                let dst = buf.buffer_mut();
+                // Un décodeur mort entre-temps n'a plus de tampon : le NDK panique.
+                let room = catch_unwind(AssertUnwindSafe(|| {
+                    let b = buf.buffer_mut();
+                    (b.as_mut_ptr() as *mut u8, b.len())
+                }));
+                let Ok((dst, room)) = room else {
+                    log::warn!("image : tampon du décodeur perdu");
+                    self.broke();
+                    return;
+                };
                 let n = head.len() + m.data.len();
-                if n > dst.len() {
-                    log::warn!("image : {n} octets pour un tampon de {}", dst.len());
+                if n > room {
+                    log::warn!("image : {n} octets pour un tampon de {room}");
                     // Le tampon est rendu au codec, vide : sinon il serait perdu pour la session.
                     let _ = codec.0.queue_input_buffer(buf, 0, 0, m.pts, 0);
+                    self.ladder_note(false);
                     let steps = self.flow.dropped();
                     self.apply(steps, None);
                     return;
                 }
                 // Copie directe dans le tampon du codec (non initialisé, assez grand : vérifié plus haut).
                 unsafe {
-                    let p = dst.as_mut_ptr() as *mut u8;
-                    std::ptr::copy_nonoverlapping(head.as_ptr(), p, head.len());
-                    std::ptr::copy_nonoverlapping(m.data.as_ptr(), p.add(head.len()), m.data.len());
+                    std::ptr::copy_nonoverlapping(head.as_ptr(), dst, head.len());
+                    std::ptr::copy_nonoverlapping(m.data.as_ptr(), dst.add(head.len()), m.data.len());
                 }
                 {
                     let mut r = self.received.lock().unwrap();
@@ -458,109 +729,252 @@ impl DecodeLoop {
                 let flags = if m.key { BUFFER_FLAG_KEY_FRAME } else { 0 };
                 if let Err(e) = codec.0.queue_input_buffer(buf, 0, n, m.pts, flags) {
                     log::warn!("image : envoi au décodeur refusé ({e:?})");
+                    self.ladder_note(false);
                     let steps = self.flow.failed(Instant::now());
                     self.apply(steps, None);
                     return;
                 }
                 self.flow.fed(m.pts);
+                self.ladder_note(true);
             }
             Ok(DequeuedInputBufferResult::TryAgainLater) => {
                 log::warn!("image : décodeur saturé, image écartée");
+                self.ladder_note(false);
                 let steps = self.flow.dropped();
                 self.apply(steps, None);
             }
             Err(e) => {
                 log::warn!("image : décodeur en erreur ({e:?}), refait à la prochaine image clé");
-                self.decoder = None;
-                let steps = self.flow.reset(Instant::now());
-                self.apply(steps, None);
+                self.broke();
             }
         }
     }
 
-    fn open(&mut self) -> Option<Decoder> {
+    /// Ouvre le décodeur du flux au palier en cours. `data` : l'image clé qui
+    /// l'ouvre, où chercher les paramètres s'ils ne sont pas venus à part.
+    fn open(&mut self, data: &[u8]) -> Option<Decoder> {
         let window = self.host.window()?;
-        let mime = match self.flow.fourcc() {
-            FOURCC_HEVC => "video/hevc",
-            FOURCC_AV1 => "video/av01",
-            _ => "video/avc",
-        };
-        let (w, h) = self.host.video_size();
+        let rung = self.ladder(|l| l.rung())?;
         let hdr = self.host.hdr();
-        let luminance = if hdr { self.host.hdr_luminance() } else { None };
-        let codec = MediaCodec::from_decoder_type(mime)?;
-        let configured = codec
-            .configure(&format(mime, w, h, hdr, luminance, true), Some(&window), MediaCodecDirection::Decoder)
-            .or_else(|_| codec.configure(&format(mime, w, h, hdr, luminance, false), Some(&window), MediaCodecDirection::Decoder));
-        if let Err(e) = configured {
-            log::error!("image : décodeur {mime} impossible à configurer ({e:?})");
+        let o = Opening {
+            fourcc: self.flow.fourcc(),
+            size: self.host.video_size(),
+            hdr,
+            luminance: if hdr { self.host.hdr_luminance() } else { None },
+            rung,
+            config: self.flow.parameters(),
+            key: data,
+        };
+        #[cfg(test)]
+        tests::before_open(o.fourcc, rung);
+        let (codec, name) = open_codec(&o, &window)?;
+        if self.abandoned() {
             return None;
         }
-        if let Err(e) = codec.start() {
-            log::error!("image : décodeur {mime} impossible à démarrer ({e:?})");
-            return None;
-        }
-        let name = codec.name().unwrap_or_default();
-        log::info!("image : décodeur {name} ({mime}, {w} × {h}{})", if hdr { ", HDR10" } else { "" });
-        self.host.listener().with(|env, obj| {
-            let n = env.new_string(&name)?;
-            env.call_method(obj, "onDecoder", "(Ljava/lang/String;)V", &[JValue::Object(&n)]).map(|_| ())
-        });
+        self.host.decoder_opened(&name);
         let codec = Arc::new(Codec(codec));
         let stop = Arc::new(AtomicBool::new(false));
-        let (c, st, sh, rec) = (codec.clone(), stop.clone(), self.host.clone(), self.received.clone());
-        let output = std::thread::Builder::new().name("kybernow-affichage".into()).spawn(move || drain(c, st, sh, rec)).ok();
-        Some(Decoder { codec, stop, output })
+        let signs = Arc::new(Signs {
+            #[cfg(test)]
+            fault: tests::fault(o.fourcc, rung),
+            ..Signs::default()
+        });
+        let (c, st, sh, rec, si) = (codec.clone(), stop.clone(), self.host.clone(), self.received.clone(), signs.clone());
+        let left = self.abandoned.clone();
+        let output = std::thread::Builder::new()
+            .name("kybernow-affichage".into())
+            .spawn(move || {
+                // Une panique (le NDK, sur un décodeur mort) est une erreur du décodeur, pas un fil perdu.
+                if catch_unwind(AssertUnwindSafe(|| drain(c, &|| st.load(Ordering::Acquire) || left.load(Ordering::Acquire), sh, rec, &si))).is_err() {
+                    si.broken.store(true, Ordering::Release);
+                }
+            })
+            .ok()?;
+        Some(Decoder { codec, stop, output: Some(output), signs, opened: Instant::now(), given: 0, full: 0, reports: 0 })
     }
 }
 
-/// Format du décodeur : faible latence (Android 11), priorité temps réel, et
-/// les clés des fabricants connues pour couper la remise en ordre des images
-/// (Qualcomm, Samsung Exynos, Amlogic). Refusé avec elles : on réessaie sans.
+/// Ce qu'il faut pour ouvrir un décodeur MediaCodec.
+pub(crate) struct Opening<'a> {
+    pub fourcc: u32,
+    /// Taille de la session.
+    pub size: (u32, u32),
+    pub hdr: bool,
+    pub luminance: Option<HdrLuminance>,
+    pub rung: Rung,
+    /// Les paramètres du flux venus à part, et l'image clé qui ouvre.
+    pub config: &'a [u8],
+    pub key: &'a [u8],
+}
+
+/// Les décodeurs logiciels d'Android, dans l'ordre (Codec2, puis OMX).
+fn software_names(fourcc: u32) -> &'static [&'static str] {
+    match fourcc {
+        FOURCC_HEVC => &["c2.android.hevc.decoder", "OMX.google.hevc.decoder"],
+        FOURCC_AV1 => &["c2.android.av1-dav1d.decoder", "c2.android.av1.decoder", "c2.android.gav1.decoder"],
+        _ => &["c2.android.avc.decoder", "OMX.google.h264.decoder"],
+    }
+}
+
+/// Android 11 : la clé `low-latency` n'existe pas avant.
+fn has_low_latency() -> bool {
+    unsafe extern "C" {
+        fn android_get_device_api_level() -> std::ffi::c_int;
+    }
+    unsafe { android_get_device_api_level() >= 30 }
+}
+
+/// Crée, configure et démarre le décodeur ; rend aussi son nom. `None`, noté
+/// au journal, si l'appareil refuse.
+pub(crate) fn open_codec(o: &Opening, window: &ndk::native_window::NativeWindow) -> Option<(MediaCodec, String)> {
+    let mime = match o.fourcc {
+        FOURCC_HEVC => "video/hevc",
+        FOURCC_AV1 => "video/av01",
+        _ => "video/avc",
+    };
+    let palier = o.rung.label();
+    let at = Instant::now();
+    let codec = if o.rung == Rung::Software {
+        software_names(o.fourcc).iter().find_map(|n| MediaCodec::from_codec_name(n))
+    } else {
+        MediaCodec::from_decoder_type(mime)
+    };
+    let Some(codec) = codec else {
+        log::error!("image : pas de décodeur {mime} (palier « {palier} »)");
+        return None;
+    };
+    let created = at.elapsed();
+    let name = codec.name().unwrap_or_default();
+    let configure = |vendor: bool| {
+        let (f, keys) = format(o, mime, vendor);
+        codec.configure(&f, Some(window), MediaCodecDirection::Decoder).map(|()| keys)
+    };
+    let keys = match o.rung {
+        Rung::Full => configure(true).or_else(|_| configure(false)),
+        _ => configure(false),
+    };
+    let keys = match keys {
+        Ok(k) => k,
+        Err(e) => {
+            log::error!("image : décodeur {name} ({mime}, palier « {palier} ») impossible à configurer ({e:?})");
+            return None;
+        }
+    };
+    let configured = at.elapsed();
+    if let Err(e) = codec.start() {
+        log::error!("image : décodeur {name} ({mime}, palier « {palier} ») impossible à démarrer ({e:?})");
+        return None;
+    }
+    log::info!("image : décodeur {name} ({mime}, {keys}), palier « {palier} », ouvert en {} ms", at.elapsed().as_millis());
+    if at.elapsed() > SLOW {
+        log::warn!("image : ouverture lente (créé en {} ms, configuré à {} ms)", created.as_millis(), configured.as_millis());
+    }
+    Some((codec, name))
+}
+
+/// Format du décodeur, et ce qui y est posé (pour le journal). Au palier
+/// habituel : faible latence (Android 11), priorité temps réel, et, avec
+/// `vendor`, les clés des fabricants connues pour couper la remise en ordre
+/// des images (Qualcomm, Samsung Exynos, Amlogic). Aux suivants, rien de tout
+/// cela ; à partir de « taille exacte », ni taille maximale ni priorité, et
+/// les paramètres du flux donnés d'avance (`csd-0`, `csd-1`).
 /// En HDR10 (HEVC Main 10 ou AV1 10 bits) : profil HDR10, BT.2020 et PQ
 /// annoncés (le flux les porte aussi dans son VUI ou son en-tête de
 /// séquence), pour que la surface soit étiquetée HDR10 et que l'écran passe
 /// en HDR ; sur un écran qui ne l'est plus, Android ramène l'image au SDR.
 /// `luminance` : les métadonnées HDR10 de secours (`hdr-static-info`), que le
 /// décodeur ne prend que si le flux n'a pas les siennes.
-pub(crate) fn format(mime: &str, w: u32, h: u32, hdr: bool, luminance: Option<kybernow_core::profile::HdrLuminance>, vendor: bool) -> MediaFormat {
+fn format(o: &Opening, mime: &str, vendor: bool) -> (MediaFormat, String) {
     let mut f = MediaFormat::new();
+    let exact = o.rung >= Rung::Exact;
+    let hevc = o.fourcc == FOURCC_HEVC;
+    // L'AV1 a ses paramètres dans le flux, sous une autre forme.
+    let sets = if exact && o.fourcc != FOURCC_AV1 {
+        let sets = sps::parameter_sets(o.config, hevc);
+        if sps::size(&sets, hevc).is_some() { sets } else { sps::parameter_sets(o.key, hevc) }
+    } else {
+        Vec::new()
+    };
+    let (w, h) = sps::size(&sets, hevc).unwrap_or(o.size);
+    let mut keys = format!("{w} × {h}");
     f.set_str("mime", mime);
     f.set_i32("width", w as i32);
     f.set_i32("height", h as i32);
-    f.set_i32("max-width", w.max(3840) as i32);
-    f.set_i32("max-height", h.max(2160) as i32);
-    f.set_i32("low-latency", 1);
-    f.set_i32("priority", 0);
-    if hdr && (mime == "video/hevc" || mime == "video/av01") {
+    if exact {
+        // Assez pour une image clé presque pas compressée.
+        f.set_i32("max-input-size", (w * h * 3 / 4).clamp(1 << 20, 16 << 20) as i32);
+        if !sets.is_empty() {
+            if hevc {
+                f.set_buffer("csd-0", &sps::annex_b(&sets));
+            } else {
+                let of = |kind: u8| sets.iter().copied().filter(|u| u[0] & 0x1f == kind).collect::<Vec<_>>();
+                f.set_buffer("csd-0", &sps::annex_b(&of(7)));
+                f.set_buffer("csd-1", &sps::annex_b(&of(8)));
+            }
+            keys.push_str(", paramètres du flux");
+        }
+    } else {
+        f.set_i32("max-width", w.max(3840) as i32);
+        f.set_i32("max-height", h.max(2160) as i32);
+        f.set_i32("priority", 0);
+        keys.push_str(", taille maximale, temps réel");
+    }
+    if o.rung == Rung::Full && has_low_latency() {
+        f.set_i32("low-latency", 1);
+        keys.push_str(", faible latence");
+    }
+    if o.hdr && (hevc || o.fourcc == FOURCC_AV1) {
         // MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 et AV1ProfileMain10HDR10 (0x1000 tous deux) ;
         // MediaFormat.COLOR_STANDARD_BT2020, COLOR_TRANSFER_ST2084, COLOR_RANGE_LIMITED.
         f.set_i32("profile", 0x1000);
         f.set_i32("color-standard", 6);
         f.set_i32("color-transfer", 6);
         f.set_i32("color-range", 2);
-        if let Some(l) = luminance {
+        if let Some(l) = o.luminance {
             f.set_buffer("hdr-static-info", &crate::hdr::static_info(l));
         }
+        keys.push_str(", HDR10");
     }
     if vendor {
         f.set_i32("vendor.qti-ext-dec-picture-order.enable", 1);
         f.set_i32("vendor.qti-ext-dec-low-latency.enable", 1);
         f.set_i32("vendor.rtc-ext-dec-low-latency.enable", 1);
         f.set_i32("vendor.low-latency.enable", 1);
+        keys.push_str(", clés des fabricants");
     }
-    f
+    (f, keys)
 }
 
-/// Fil de sortie : montre la plus récente des images décodées.
-fn drain(codec: Arc<Codec>, stop: Arc<AtomicBool>, host: Arc<dyn MediaHost>, received: Received) {
+/// La sortie rend tant d'erreurs de suite (5 ms entre elles) : le décodeur est
+/// perdu, il est refait.
+const OUTPUT_ERRORS: u32 = 10;
+
+/// Fil de sortie : montre la plus récente des images décodées. S'arrête quand
+/// le décodeur ne rend plus que des erreurs (`Signs::broken`).
+fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, received: Received, signs: &Signs) {
     let c = &codec.0;
-    while !stop.load(Ordering::Acquire) {
+    let mut pace = Pacing::default();
+    let mut errors = 0;
+    // Le décodeur rend les horodatages reçus (sinon : voir plus bas).
+    let mut exact = false;
+    let mut warned = false;
+    while !stop() {
         let mut latest = None;
         let mut timeout = Duration::from_millis(20);
         loop {
             match c.dequeue_output_buffer(timeout) {
                 Ok(DequeuedOutputBufferInfoResult::Buffer(b)) => {
+                    errors = 0;
+                    signs.decoded.fetch_add(1, Ordering::AcqRel);
+                    #[cfg(test)]
+                    match signs.fault {
+                        tests::Fault::Mute => {
+                            let _ = c.release_output_buffer(b, false);
+                            continue;
+                        }
+                        tests::Fault::BreaksAfter(n) if signs.shown.load(Ordering::Acquire) >= n => panic!("décodeur mort (essai)"),
+                        _ => {}
+                    }
                     if let Some(old) = latest.replace(b) {
                         let pts = old.info().presentation_time_us() as u64;
                         let _ = c.release_output_buffer(old, false);
@@ -574,16 +988,29 @@ fn drain(codec: Arc<Codec>, stop: Arc<AtomicBool>, host: Arc<dyn MediaHost>, rec
                         Some((l, t, r, b)) => ((r - l + 1).max(0) as u32, (b - t + 1).max(0) as u32),
                         None => (f.i32("width").unwrap_or(0) as u32, f.i32("height").unwrap_or(0) as u32),
                     };
+                    log::info!(
+                        "image : sortie {w} × {h} (tampon {} × {}, couleur {:#x})",
+                        f.i32("stride").or(f.i32("width")).unwrap_or(0),
+                        f.i32("slice-height").or(f.i32("height")).unwrap_or(0),
+                        f.i32("color-format").unwrap_or(0)
+                    );
                     if w > 0 && h > 0 {
                         host.decoded_size(w, h);
-                        host.listener().void("onVideoSize", "(II)V", &[JValue::Int(w as i32), JValue::Int(h as i32)]);
+                        host.video_sized(w, h);
                     }
                 }
                 Ok(DequeuedOutputBufferInfoResult::OutputBuffersChanged) => {}
                 Ok(DequeuedOutputBufferInfoResult::TryAgainLater) => break,
                 Err(e) => {
-                    if !stop.load(Ordering::Acquire) {
-                        log::warn!("image : sortie du décodeur en erreur ({e:?})");
+                    if !stop() {
+                        if errors == 0 {
+                            log::warn!("image : sortie du décodeur en erreur ({e:?})");
+                        }
+                        errors += 1;
+                        if errors >= OUTPUT_ERRORS {
+                            signs.broken.store(true, Ordering::Release);
+                            return;
+                        }
                         std::thread::sleep(Duration::from_millis(5));
                     }
                     break;
@@ -593,20 +1020,487 @@ fn drain(codec: Arc<Codec>, stop: Arc<AtomicBool>, host: Arc<dyn MediaHost>, rec
         let Some(b) = latest else { continue };
         let pts = b.info().presentation_time_us() as u64;
         let decoded = latency::now_micros();
-        let rx = {
-            let mut r = received.lock().unwrap();
-            let at = r.iter().position(|(p, _)| *p == pts);
-            at.map(|i| {
-                let v = r[i].1;
-                r.drain(..=i);
-                v
-            })
-        };
-        if c.release_output_buffer(b, true).is_ok()
-            && let Some(rx) = rx
-        {
-            // Rendu demandé maintenant : l'écran le montre au balayage suivant.
-            host.frame_displayed(pts, rx, decoded, latency::now_micros() + host.frame_period_micros());
+        let found = matching(&mut received.lock().unwrap(), pts, &mut exact);
+        if found.is_some_and(|(p, _)| p != pts) && !std::mem::replace(&mut warned, true) {
+            log::warn!("image : ce décodeur ne rend pas les horodatages reçus");
         }
+        // Android 11 et avant : montrée, ou écartée quand un retard est installé (`pacing.rs`).
+        let now = latency::now_micros() * 1000;
+        let show = pace.next(now, pacing::screen(now), pacing::television());
+        #[cfg(test)]
+        let show = if signs.fault == tests::Fault::Paced { Show::Skip } else { show };
+        let shown = match show {
+            // Rendu demandé maintenant : l'écran le montre au balayage suivant.
+            Show::Now => now / 1000 + host.frame_period_micros(),
+            Show::At(shown) => shown / 1000,
+            Show::Skip => {
+                let _ = c.release_output_buffer(b, false);
+                signs.paced.fetch_add(1, Ordering::AcqRel);
+                host.skipped(found.map_or(pts, |(p, _)| p));
+                continue;
+            }
+        };
+        if let Err(e) = c.release_output_buffer(b, true) {
+            log::warn!("image : image décodée refusée par la surface ({e:?})");
+            continue;
+        }
+        if signs.shown.fetch_add(1, Ordering::AcqRel) == 0 {
+            let ms = signs.first_in.get().map_or(0, |t| t.elapsed().as_millis());
+            log::info!("image : première image {ms} ms après la première reçue");
+        }
+        if let Some((pts, rx)) = found {
+            host.frame_displayed(pts, rx, decoded, shown);
+        }
+    }
+}
+
+/// L'image donnée au décodeur qu'il rend à `pts`, retirée avec celles d'avant.
+/// `exact` : il a déjà rendu un horodatage reçu. S'il ne l'a jamais fait, il
+/// les change (arrondis, repartis de zéro) : l'image est la plus proche, à
+/// défaut la plus ancienne. Sans cela, la session la croirait jamais montrée
+/// et relancerait le flux.
+fn matching(given: &mut VecDeque<(u64, i64)>, pts: u64, exact: &mut bool) -> Option<(u64, i64)> {
+    let mut at = given.iter().position(|(p, _)| *p == pts);
+    *exact |= at.is_some();
+    if at.is_none() && !*exact {
+        let near = given.iter().enumerate().map(|(i, (p, _))| (i, p.abs_diff(pts))).min_by_key(|(_, d)| *d);
+        at = near.map(|(i, d)| if d < 1_000_000 { i } else { 0 });
+    }
+    let i = at?;
+    let found = given[i];
+    given.drain(..=i);
+    Some(found)
+}
+
+/// Sur un appareil ou un émulateur, avec le vrai MediaCodec et sans Station
+/// (apps/android/tests/decodeur/run.sh) : le flux d'un fichier donné comme
+/// Kyber le livre, et des décodeurs en panne à certains paliers.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kybernow_core::decoder::{Ability, Fallback, Known, Memory};
+    use kybernow_core::media::FOURCC_H264;
+    use kybernow_core::nal;
+    use ndk::hardware_buffer::HardwareBufferUsage;
+    use ndk::media::image_reader::{ImageFormat, ImageReader};
+    use ndk::native_window::NativeWindow;
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    pub enum Fault {
+        #[default]
+        None,
+        /// Il décode, mais rien n'en sort.
+        Mute,
+        /// Son fil de sortie meurt après tant d'images.
+        BreaksAfter(u64),
+        /// Son ouverture ne rend la main qu'après tant de millisecondes.
+        Hangs(u64),
+        /// La cadence de l'écran écarte toutes ses images.
+        Paced,
+    }
+
+    /// Avant chaque ouverture : celles qui bloquent.
+    pub fn before_open(fourcc: u32, rung: Rung) {
+        if let Fault::Hangs(ms) = fault(fourcc, rung) {
+            std::thread::sleep(Duration::from_millis(ms));
+        }
+    }
+
+    /// Un décodeur H.264 branché sur `window` pendant `ms` : MediaCodec
+    /// refuse alors d'y en brancher un autre.
+    fn hold(window: &NativeWindow, ms: u64) {
+        let (window, (tx, rx)) = (window.clone(), channel());
+        std::thread::spawn(move || {
+            let o = Opening { fourcc: FOURCC_H264, size: (1280, 720), hdr: false, luminance: None, rung: Rung::Plain, config: &[], key: &[] };
+            let held = open_codec(&o, &window).expect("premier décodeur sur la surface");
+            tx.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(ms));
+            let _ = held.0.stop();
+        });
+        rx.recv().unwrap();
+    }
+
+    type Faults = fn(u32, Rung) -> Fault;
+    static FAULTS: Mutex<Faults> = Mutex::new(|_, _| Fault::None);
+
+    pub fn fault(fourcc: u32, rung: Rung) -> Fault {
+        (FAULTS.lock().unwrap())(fourcc, rung)
+    }
+
+    struct Host {
+        window: NativeWindow,
+        gate: crate::gate::SurfaceGate,
+        ladder: Mutex<Ladder>,
+        wanted: u32,
+        size: (u32, u32),
+        shown: AtomicUsize,
+        first: OnceLock<Instant>,
+        decoders: Mutex<Vec<String>>,
+        sizes: Mutex<Vec<(u32, u32)>>,
+        retries: AtomicUsize,
+        fallbacks: Mutex<Vec<Fallback>>,
+        failed: AtomicUsize,
+        skipped: AtomicUsize,
+        key: AtomicBool,
+    }
+
+    impl MediaHost for Host {
+        fn listener(&self) -> &crate::jvm::Listener {
+            unreachable!("pas de JVM dans ces essais")
+        }
+        fn decoder_opened(&self, name: &str) {
+            self.decoders.lock().unwrap().push(name.to_owned());
+        }
+        fn video_sized(&self, w: u32, h: u32) {
+            self.sizes.lock().unwrap().push((w, h));
+        }
+        fn window(&self) -> Option<NativeWindow> {
+            Some(self.window.clone())
+        }
+        fn video_size(&self) -> (u32, u32) {
+            self.size
+        }
+        fn frame_period_micros(&self) -> i64 {
+            16_667
+        }
+        fn set_video_tx(&self, _: Sender<Msg>) {}
+        fn surface_gate(&self) -> &crate::gate::SurfaceGate {
+            &self.gate
+        }
+        fn wanted(&self) -> u32 {
+            self.wanted
+        }
+        fn request_keyframe(&self) {
+            self.key.store(true, Ordering::Release);
+        }
+        fn keyframe_lost(&self) {
+            self.key.store(true, Ordering::Release);
+        }
+        fn keyframe_recovered(&self) {}
+        fn skipped(&self, _: u64) {
+            self.skipped.fetch_add(1, Ordering::AcqRel);
+        }
+        fn frame_displayed(&self, _: u64, _: i64, _: i64, _: i64) {
+            self.first.get_or_init(Instant::now);
+            self.shown.fetch_add(1, Ordering::AcqRel);
+        }
+        fn ladder(&self) -> &Mutex<Ladder> {
+            &self.ladder
+        }
+        fn decoder_retrying(&self, _: bool) {
+            self.retries.fetch_add(1, Ordering::AcqRel);
+        }
+        fn decoder_fallback(&self, f: Fallback) {
+            self.fallbacks.lock().unwrap().push(f);
+        }
+        fn decoder_failed(&self, _: bool) {
+            self.failed.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
+    /// Les images d'un fichier (une tranche par image) : paramètres, puis
+    /// (image clé, données).
+    fn stream(name: &str, hevc: bool) -> (Vec<u8>, Vec<(bool, Vec<u8>)>) {
+        let dir = std::env::var("KN_FLUX").expect("KN_FLUX : le dossier des flux d'essai");
+        let data = std::fs::read(format!("{dir}/{name}")).unwrap();
+        let config = sps::annex_b(&sps::parameter_sets(&data, hevc));
+        let frames = nal::units(&data)
+            .filter_map(|u| {
+                let (slice, key) = if hevc {
+                    let k = nal::hevc_type(u)?;
+                    (k < 32, (16..=21).contains(&k))
+                } else {
+                    let k = nal::h264_type(u)?;
+                    ((1..=5).contains(&k), k == 5)
+                };
+                slice.then(|| (key, sps::annex_b(&[u])))
+            })
+            .collect();
+        (config, frames)
+    }
+
+    struct Run {
+        host: Arc<Host>,
+        /// Délai de la première image, et durée de la fermeture.
+        first: Option<Duration>,
+        closed: Duration,
+    }
+
+    /// Un hôte d'essai, sur la surface d'un lecteur d'images.
+    fn host(fourcc: u32, ability: Ability, memory: Memory) -> (Arc<Host>, ImageReader) {
+        binder_threads();
+        let _ = log::set_logger(&Stderr).map(|()| log::set_max_level(log::LevelFilter::Info));
+        let reader = ImageReader::new_with_usage(1920, 1080, ImageFormat::PRIVATE, HardwareBufferUsage::GPU_SAMPLED_IMAGE, 4).unwrap();
+        let host = Arc::new(Host {
+            window: reader.window().unwrap(),
+            gate: Default::default(),
+            ladder: Mutex::new(Ladder::new(flux(fourcc), ability, memory)),
+            wanted: fourcc,
+            size: (1920, 1080),
+            shown: AtomicUsize::new(0),
+            first: OnceLock::new(),
+            decoders: Mutex::default(),
+            sizes: Mutex::default(),
+            retries: AtomicUsize::new(0),
+            fallbacks: Mutex::default(),
+            failed: AtomicUsize::new(0),
+            skipped: AtomicUsize::new(0),
+            key: AtomicBool::new(false),
+        });
+        (host, reader)
+    }
+
+    fn flux(format: u32) -> Stream {
+        Stream { format, hdr: false, width: 1920, height: 1080 }
+    }
+
+    /// Joue `secs` de flux à 60 images par seconde ; une image clé demandée
+    /// arrive aussitôt.
+    fn play(fourcc: u32, ability: Ability, memory: Memory, faults: Faults, secs: f32) -> Run {
+        *FAULTS.lock().unwrap() = faults;
+        let (host, reader) = host(fourcc, ability, memory);
+        let r = play_on(&host, &reader, fourcc, secs);
+        *FAULTS.lock().unwrap() = |_, _| Fault::None;
+        r
+    }
+
+    fn play_on(host: &Arc<Host>, reader: &ImageReader, fourcc: u32, secs: f32) -> Run {
+        let hevc = fourcc == FOURCC_HEVC;
+        let (config, frames) = stream(if hevc { "essai.h265" } else { "essai.h264" }, hevc);
+        let sink = VideoSink::new(host.clone());
+        sink.packet(Packet::Codec { codec: fourcc });
+        sink.packet(Packet::Media { is_config: true, is_key: false, pts: 0, data: &config, resume: None });
+        let start = Instant::now();
+        // Des horodatages comme ceux de Kyber : grands, en microsecondes.
+        let (mut at, mut n) = (0, 0u64);
+        while start.elapsed().as_secs_f32() < secs {
+            if host.key.swap(false, Ordering::AcqRel) {
+                at = 0;
+            }
+            let (key, data) = &frames[at % frames.len()];
+            sink.packet(Packet::Media { is_config: false, is_key: *key, pts: 1_700_000_000_000_000 + n * 16_667, data, resume: None });
+            (at, n) = (at + 1, n + 1);
+            drop(reader.acquire_latest_image());
+            std::thread::sleep(Duration::from_micros(16_667));
+        }
+        let closing = Instant::now();
+        drop(sink);
+        Run { first: host.first.get().map(|f| f.duration_since(start)), closed: closing.elapsed(), host: host.clone() }
+    }
+
+    /// Une app a des fils pour les réponses du service des médias ; ce
+    /// binaire non, et MediaCodec attendrait sans fin.
+    fn binder_threads() {
+        use std::ffi::{c_char, c_int, c_void};
+        unsafe extern "C" {
+            fn dlopen(name: *const c_char, flags: c_int) -> *mut c_void;
+            fn dlsym(lib: *mut c_void, name: *const c_char) -> *mut c_void;
+        }
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| unsafe {
+            let lib = dlopen(c"libbinder_ndk.so".as_ptr(), 2);
+            let start = dlsym(lib, c"ABinderProcess_startThreadPool".as_ptr());
+            assert!(!start.is_null(), "ABinderProcess_startThreadPool absente");
+            std::mem::transmute::<*mut c_void, extern "C" fn()>(start)();
+        });
+    }
+
+    struct Stderr;
+    impl log::Log for Stderr {
+        fn enabled(&self, _: &log::Metadata) -> bool {
+            true
+        }
+        fn log(&self, r: &log::Record) {
+            eprintln!("    {:5} {}", r.level(), r.args());
+        }
+        fn flush(&self) {}
+    }
+
+    const HOST: Ability = Ability { h264: true, level: true };
+
+    impl Run {
+        #[track_caller]
+        fn check(&self, openings: usize, shown: bool) {
+            let (n, opened) = (self.host.shown.load(Ordering::Acquire), self.host.decoders.lock().unwrap().clone());
+            eprintln!("    → {n} images montrées, la première à {:?}, décodeurs {opened:?}, fermé en {:?}", self.first, self.closed);
+            assert_eq!(opened.len(), openings, "ouvertures");
+            assert_eq!(n > 0, shown);
+            assert!(self.closed < CLOSE_WITHIN);
+        }
+        fn rung(&self) -> Rung {
+            self.host.ladder.lock().unwrap().rung()
+        }
+        fn known(&self, fourcc: u32) -> Option<Known> {
+            self.host.ladder.lock().unwrap().memory().get(&flux(fourcc))
+        }
+    }
+
+    #[test]
+    fn un_decodeur_qui_marche() {
+        for fourcc in [FOURCC_H264, FOURCC_HEVC] {
+            let r = play(fourcc, HOST, Memory::default(), |_, _| Fault::None, 6.0);
+            r.check(1, true);
+            assert_eq!(r.rung(), Rung::Full);
+            assert_eq!(r.known(fourcc).map(|k| k.rung()), Some(Rung::Full), "retenu");
+            assert_eq!(r.host.retries.load(Ordering::Acquire), 0, "la session n'entend parler de rien");
+            assert_eq!(r.host.sizes.lock().unwrap().last(), Some(&(1920, 1080)));
+        }
+    }
+
+    #[test]
+    fn muet_puis_chaque_palier() {
+        let r = play(FOURCC_HEVC, HOST, Memory::default(), |_, r| if r == Rung::Full { Fault::Mute } else { Fault::None }, 4.0);
+        r.check(2, true);
+        assert_eq!(r.rung(), Rung::Plain);
+        assert!(r.first.unwrap() < Duration::from_millis(3000));
+        // La taille exacte et les paramètres du flux conviennent au vrai décodeur.
+        for fourcc in [FOURCC_H264, FOURCC_HEVC] {
+            let r = play(fourcc, HOST, Memory::default(), |_, r| if r < Rung::Exact { Fault::Mute } else { Fault::None }, 5.5);
+            r.check(3, true);
+            assert_eq!(r.rung(), Rung::Exact);
+        }
+        // Le décodeur logiciel, trouvé par son nom ; sans H.264 (invité), dans le même format.
+        for fourcc in [FOURCC_H264, FOURCC_HEVC] {
+            let r = play(fourcc, Ability::default(), Memory::default(), |_, r| if r < Rung::Software { Fault::Mute } else { Fault::None }, 7.0);
+            r.check(4, true);
+            assert_eq!(r.rung(), Rung::Software);
+        }
+    }
+
+    #[test]
+    fn muet_partout() {
+        // Hôte : trois essais en HEVC, puis la session est priée de passer en H.264.
+        let r = play(FOURCC_HEVC, HOST, Memory::default(), |_, _| Fault::Mute, 7.0);
+        r.check(3, false);
+        assert_eq!(*r.host.fallbacks.lock().unwrap(), [Fallback { h264: true, level: None }]);
+        // Invité : quatre essais, puis la fin, dite une fois.
+        let r = play(FOURCC_HEVC, Ability::default(), Memory::default(), |_, _| Fault::Mute, 9.0);
+        r.check(4, false);
+        assert_eq!(r.host.failed.load(Ordering::Acquire), 1);
+        assert!(r.host.fallbacks.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn mort_en_cours_de_route() {
+        // Le fil de sortie meurt : refait au même palier, puis au suivant.
+        let r = play(FOURCC_H264, HOST, Memory::default(), |_, r| if r == Rung::Full { Fault::BreaksAfter(30) } else { Fault::None }, 6.0);
+        r.check(4, true);
+        assert_eq!(r.rung(), Rung::Plain);
+        assert!(r.host.shown.load(Ordering::Acquire) > 150);
+    }
+
+    /// Relecture de la PR 17, point 1 : la surface tenue 600 ms par un autre
+    /// décodeur faisait tomber tous les paliers d'un coup.
+    #[test]
+    fn surface_tenue_un_instant() {
+        for ability in [HOST, Ability::default()] {
+            let (host, reader) = host(FOURCC_HEVC, ability, Memory::default());
+            hold(&host.window, 600);
+            let r = play_on(&host, &reader, FOURCC_HEVC, 7.5);
+            r.check(1, true);
+            assert_eq!((r.rung(), r.host.failed.load(Ordering::Acquire)), (Rung::Full, 0));
+            assert!(r.first.unwrap() < Duration::from_millis(1300), "{:?}", r.first);
+            assert!(r.host.fallbacks.lock().unwrap().is_empty());
+            assert_eq!(r.known(FOURCC_HEVC).map(|k| k.rung()), Some(Rung::Full));
+        }
+    }
+
+    /// Point 7 : un fil laissé après 2 s dans une ouverture bloquée ne touche
+    /// plus aux paliers ni à la surface du flux suivant quand il se réveille.
+    #[test]
+    fn fil_abandonne() {
+        let (host, reader) = host(FOURCC_HEVC, Ability::default(), Memory::default());
+        *FAULTS.lock().unwrap() = |_, r| if r == Rung::Full { Fault::Hangs(4500) } else { Fault::None };
+        let r = play_on(&host, &reader, FOURCC_HEVC, 0.5);
+        assert!(r.closed >= CLOSE_WITHIN && r.closed < CLOSE_WITHIN * 2, "{:?}", r.closed);
+        // Une surface neuve, puis l'ouverture rend enfin la main (à 4,5 s) :
+        // le fil abandonné ne la rend pas pour un autre.
+        let g = host.gate.bump();
+        std::thread::sleep(Duration::from_millis(2600));
+        assert!(!host.gate.wait_released(g, Duration::ZERO), "surface rendue par un fil abandonné");
+        assert!(host.decoders.lock().unwrap().is_empty(), "décodeur annoncé par un fil abandonné");
+        // Il n'a pas non plus dit aux paliers que l'ouverture avait fini :
+        // le flux suivant sait qu'elle a bloqué.
+        let r = play_on(&host, &reader, FOURCC_HEVC, 2.5);
+        *FAULTS.lock().unwrap() = |_, _| Fault::None;
+        r.check(1, true);
+        assert_eq!(r.rung(), Rung::Plain);
+        assert_eq!(r.host.failed.load(Ordering::Acquire), 0);
+    }
+
+    /// Assez d'images pour juger un décodeur muet (`MUTE_FRAMES` du cœur), même
+    /// sur un émulateur chargé, qui en décode peu.
+    const MANY: usize = 20;
+
+    /// Une image écartée par la cadence de l'écran (`pacing.rs`) prouve que le
+    /// décodeur marche : il ne passe jamais pour muet ni pour bloqué, même si
+    /// elles le sont toutes, plus longtemps que chacun de ces délais.
+    #[test]
+    fn ecartees_par_la_cadence() {
+        for fourcc in [FOURCC_H264, FOURCC_HEVC] {
+            let r = play(fourcc, HOST, Memory::default(), |_, _| Fault::Paced, 6.0);
+            r.check(1, false);
+            assert!(r.host.skipped.load(Ordering::Acquire) > MANY);
+            assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire), r.host.failed.load(Ordering::Acquire)), (Rung::Full, 0, 0));
+            assert!(r.host.fallbacks.lock().unwrap().is_empty());
+        }
+    }
+
+    /// Pendant `f`, un écran de téléviseur à 10 Hz, six fois plus lent que le flux,
+    /// mesuré chaque seconde comme par `VsyncClock` : la vraie règle écarte
+    /// beaucoup d'images.
+    fn on_slow_screen<R>(f: impl FnOnce() -> R) -> R {
+        let stop = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !stop.load(Ordering::Acquire) {
+                    pacing::set_screen(latency::now_micros() * 1000, 100e6, true);
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                pacing::set_screen(0, 0.0, false);
+            });
+            let r = catch_unwind(AssertUnwindSafe(f));
+            stop.store(true, Ordering::Release);
+            r.unwrap()
+        })
+    }
+
+    #[test]
+    fn ecran_plus_lent_que_le_flux() {
+        let r = on_slow_screen(|| play(FOURCC_HEVC, HOST, Memory::default(), |_, _| Fault::None, 8.0));
+        r.check(1, true);
+        let skipped = r.host.skipped.load(Ordering::Acquire);
+        eprintln!("    → {skipped} images écartées");
+        assert!(skipped > MANY);
+        assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire)), (Rung::Full, 0));
+        assert_eq!(r.known(FOURCC_HEVC).map(|k| k.rung()), Some(Rung::Full));
+    }
+
+    /// À l'inverse, la cadence ne cache pas un décodeur muet : il est reconnu
+    /// aussi vite, et le palier suivant montre l'image.
+    #[test]
+    fn muet_reconnu_malgre_la_cadence() {
+        for fourcc in [FOURCC_H264, FOURCC_HEVC] {
+            let r = on_slow_screen(|| play(fourcc, HOST, Memory::default(), |_, r| if r == Rung::Full { Fault::Mute } else { Fault::None }, 6.0));
+            r.check(2, true);
+            assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire)), (Rung::Plain, 1));
+            assert!(r.first.unwrap() < Duration::from_millis(3000), "{:?}", r.first);
+        }
+    }
+
+    #[test]
+    fn horodatages_changes() {
+        let given = || VecDeque::from([(1_700_000_000_000_000u64, 1i64), (1_700_000_000_016_667, 2), (1_700_000_000_033_334, 3)]);
+        // Rendus tels quels : l'image exacte ; un inconnu ensuite : personne.
+        let (mut g, mut exact) = (given(), false);
+        assert_eq!(matching(&mut g, 1_700_000_000_016_667, &mut exact), Some((1_700_000_000_016_667, 2)));
+        assert_eq!((g.len(), exact), (1, true));
+        assert_eq!(matching(&mut g, 7, &mut exact), None);
+        // Arrondis à la milliseconde : la plus proche ; repartis de zéro : la plus ancienne.
+        let (mut g, mut exact) = (given(), false);
+        assert_eq!(matching(&mut g, 1_700_000_000_017_000, &mut exact).map(|f| f.1), Some(2));
+        let mut g = given();
+        assert_eq!(matching(&mut g, 0, &mut exact).map(|f| f.1), Some(1));
+        assert_eq!((matching(&mut VecDeque::new(), 0, &mut exact), exact), (None, false));
     }
 }

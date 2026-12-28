@@ -1,6 +1,5 @@
 package fr.leslignesclaires.essaibloc
 
-import android.app.Activity
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Bundle
@@ -18,17 +17,37 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.block.CrystalBlockView
 import fr.leslignesclaires.kybernow.block.CrystalBlockView.Shape
 import fr.leslignesclaires.kybernow.block.CrystalBlockView.Startup
 import fr.leslignesclaires.kybernow.block.CrystalBlockView.Tint
+import fr.leslignesclaires.kybernow.block.CrystalSteps
+import fr.leslignesclaires.kybernow.block.StepMark
+import fr.leslignesclaires.kybernow.ui.KnTokens
 
 /**
  * L'écran d'essai du bloc. `--ez mesure true` joue une suite de gestes et écrit ses chiffres dans le journal (MESURE),
- * démarrage compris ; `--ez panne true` : aucune image ne se lit, les phases doivent avancer quand même.
+ * démarrage compris. `--es panne images|moteur|contexte` : les images ne se lisent pas, OpenGL ES manque, ou le
+ * contexte est perdu en pleine ouverture ; les phases doivent avancer quand même. `--ez petit true` : le bloc naît à zéro,
+ * puis grandit. `--ez etapes true` : une connexion, étape par étape, et le nombre d'images dessinées chaque seconde (rien
+ * quand l'app est cachée).
  */
-class EssaiActivity : Activity() {
+class EssaiActivity : ComponentActivity() {
     companion object { init { System.loadLibrary("kybernow_block") } }
 
     private val main = Handler(Looper.getMainLooper())
@@ -38,6 +57,8 @@ class EssaiActivity : Activity() {
     private val temps = ArrayList<Long>()
     private var stele = false
     private var glacier = false
+    private var etapes: CrystalSteps? = null
+    private var pas = 0
 
     private val dp get() = resources.displayMetrics.density
     private fun place(): BlockPlace {
@@ -51,9 +72,12 @@ class EssaiActivity : Activity() {
         super.onCreate(b)
         val image = assets.open("bloc/entree.webp").use(BitmapFactory::decodeStream)
         val mesure = intent.getBooleanExtra("mesure", false)
-        val panne = intent.getBooleanExtra("panne", false)
-        bloc = CrystalBlockView(this, place()) { if (panne) error("panne demandée") else assets.open("bloc/$it.webp") }
-        if (mesure || panne) place().let { bloc.startup(Startup.Normal, BlockPlace(it.x, it.y + 80, 132.0), it) }
+        val panne = intent.getStringExtra("panne")
+        val petit = intent.getBooleanExtra("petit", false)
+        if (panne == "moteur") CrystalBlockView.breakEngine()
+        bloc = CrystalBlockView(this, if (petit) BlockPlace(0.0, 0.0, 0.0) else place()) { if (panne == "images") error("panne demandée") else assets.open("bloc/$it.webp") }
+        if (petit) main.postDelayed({ bloc.setPlace(place(), 300.0) }, 1000)
+        if ((mesure || panne != null) && !petit) place().let { bloc.startup(Startup.Normal, BlockPlace(it.x, it.y + 80, 132.0), it) }
         bloc.setPicture(image)
         bloc.onFrame = { synchronized(temps) { temps.add(System.nanoTime()) } }
         bloc.onPhase = { Log.i("ESSAI", "phase $it"); if (it == CrystalBlockView.Phase.Rest) video.visibility = View.INVISIBLE }
@@ -62,10 +86,14 @@ class EssaiActivity : Activity() {
         val rang = LinearLayout(this)
         fun bouton(nom: String, f: () -> Unit) = rang.addView(Button(this).apply { text = nom; setOnClickListener { f() } })
         fun bascule(nom: String, depart: Boolean, f: (Boolean) -> Unit) { var v = depart; bouton(nom) { v = !v; f(v) } }
-        bouton("Étape") { bloc.beam(0.5, 150.0) }
-        bouton("Ouvrir") { note(); bloc.open() }
+        bouton("Étape") {
+            // À chaque appui, l'étape suivante ; après la dernière, la Station redémarre, puis tout reprend.
+            if (etapes != null) pas = (pas + 1) % 4
+            suit().at(CrystalSteps.Stage.entries[pas])
+        }
+        bouton("Ouvrir") { note(); etapes?.picture(); bloc.open() }
         bouton("Vidéo prête") { video.visibility = View.VISIBLE; bloc.videoReady() }
-        bouton("Fermer") { note(); bloc.close() }
+        bouton("Fermer") { note(); oublie(); bloc.close() }
         bouton("Démarrage") { val p = place(); bloc.startup(Startup.Normal, BlockPlace(p.x, p.y + 80, 132.0), p) }
         bascule("Sombre", true) { bloc.setDark(it) }
         bascule("Glacier", false) { glacier = it; allure() }
@@ -79,9 +107,58 @@ class EssaiActivity : Activity() {
         setContentView(FrameLayout(this).apply {
             addView(video, MATCH_PARENT, MATCH_PARENT)
             addView(bloc, MATCH_PARENT, MATCH_PARENT)
+            addView(liste, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
             addView(bas, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         })
-        if (mesure || panne) mesure()
+        if (mesure || panne != null || petit) mesure(panne)
+        if (intent.getBooleanExtra("etapes", false)) connexion()
+    }
+
+    private val liste by lazy { ComposeView(this) }
+
+    private fun suit() = etapes ?: CrystalSteps(if (stele) CrystalSteps.Route.ConsoleAsleep else CrystalSteps.Route.Computer, bloc).also { s ->
+        etapes = s
+        s.onStep = { Log.i("ESSAI", "étape ${it.current + 1} sur ${it.rows.size}${if (it.restarting) ", la Station redémarre" else ""}") }
+        liste.setContent { Etapes(s, KnTokens.palette(true, if (stele) KnTokens.Tint.Rubis else if (glacier) KnTokens.Tint.Glacier else KnTokens.Tint.Spectre)) }
+    }
+
+    private fun oublie() {
+        liste.setContent {}
+        etapes?.release()
+        etapes = null
+        pas = 0
+    }
+
+    private fun connexion() {
+        fun a(ms: Long, f: () -> Unit) = main.postDelayed(f, ms)
+        a(2000) { suit().at(CrystalSteps.Stage.Preparing) }
+        a(4000) { suit().at(CrystalSteps.Stage.Connecting) }
+        // `--ez annule true` : annulée entre deux étapes, l'écran encore là ; plus une image ensuite.
+        if (intent.getBooleanExtra("annule", false)) {
+            a(6000) { suit().let { it.at(CrystalSteps.Stage.FirstImages); it.stop() }; bloc.close() }
+            for (s in 7L..10L) a(s * 1000) { Log.i("ESSAI", "annulée, seconde $s : ${synchronized(temps) { temps.size }} images"); vide() }
+            a(10100) { Log.i("ESSAI", "fin") }
+            return
+        }
+        a(20000) { suit().at(CrystalSteps.Stage.FirstImages) }
+        a(22000) { etapes?.picture(); bloc.open(); bloc.videoReady() }
+        a(25000) { Log.i("ESSAI", "fin") }
+        for (s in 2L..24L) a(s * 1000) { Log.i("ESSAI", "seconde $s : ${synchronized(temps) { temps.size }} images"); vide() }
+    }
+
+    @Composable
+    private fun Etapes(s: CrystalSteps, p: KnTokens.Palette) {
+        val m by s.watch()
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            for (r in m?.rows.orEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                StepMark(r, 40.dp, p, true)
+                // La clé suffit ici ; une app écrit son texte.
+                Column {
+                    BasicText(r.labelKey.substringAfterLast(':'), style = TextStyle(CrystalSteps.ink(r, true, p.text), 15.sp))
+                    BasicText(r.noteKey.substringAfterLast(':'), Modifier.graphicsLayer { alpha = r.noteAlpha }, TextStyle(p.textSecond, 13.sp))
+                }
+            }
+        }
     }
 
     private fun bandes() = bloc.setStage(0.0, 0.0, bloc.width / dp.toDouble(), bloc.height / dp.toDouble())
@@ -94,7 +171,7 @@ class EssaiActivity : Activity() {
         "%d images, %.0f/s ; écart médian %.1f ms, 99 %% sous %.1f, au plus %.1f".format(temps.size, 1000 / e[e.size / 2], e[e.size / 2], e[minOf(e.size - 1, e.size * 99 / 100)], e.last())
     }
 
-    private fun mesure() {
+    private fun mesure(panne: String?) {
         var quand = 2500L
         main.postDelayed({ Log.i("MESURE", "démarrage : ${lit()}") }, 2300)
         fun etape(nom: String, ms: Long, geste: () -> Unit = {}) {
@@ -104,7 +181,10 @@ class EssaiActivity : Activity() {
             main.postDelayed({ Log.i("MESURE", "$nom : ${lit()} ; processeur ${(Process.getElapsedCpuTime() - c) * 100 / ms} %") }, quand - 5)
         }
         etape("repos", 3000) { bandes() }
-        etape("ouverture", 1400) { bloc.open() }
+        etape("ouverture", 1400) {
+            bloc.open()
+            if (panne == "contexte") main.postDelayed({ CrystalBlockView.lost = true }, 700)
+        }
         etape("dans l'image", 1500)
         etape("passage à la vidéo", 800) { video.visibility = View.VISIBLE; bloc.videoReady() }
         etape("pendant la session", 2000)

@@ -78,6 +78,24 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_init(mut en
     })
 }
 
+/// Ce que l'appareil a retenu de ses décodeurs (`decoders.rs`) : `path`, le
+/// fichier de l'app ; `key`, le système et l'installation de l'app (sous une
+/// autre, tout est oublié). Au lancement, avant toute session.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_decoderMemory(mut env: Env, _: JClass, path: JString, key: JString) {
+    kybernow_core::ffi_guard!({
+        let (path, key) = (string(&mut env, &path), string(&mut env, &key));
+        crate::decoders::install(path.into(), &key);
+    })
+}
+
+/// « Format vidéo » choisi à la main dans les réglages d'un ordinateur : ce
+/// que l'appareil avait retenu de ses décodeurs est oublié.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_decoderForget(_: Env, _: JClass) {
+    kybernow_core::ffi_guard!({ crate::decoders::forget() })
+}
+
 /// PyroWave (docs/pyrowave-client-android.md) : la sonde du lancement, hors
 /// du fil principal (device Vulkan, décodeur, image de test décodée et
 /// relue). JSON `{"available": bool, "report": "GPU, chemin" ou la raison}`.
@@ -88,6 +106,12 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_pyrowavePro
         log::info!("PyroWave : {} ({report})", if available { "disponible" } else { "indisponible" });
         give(&mut env, &serde_json::json!({ "available": available, "report": report }).to_string())
     })
+}
+
+/// Les balayages de l'écran, mesurés par `VsyncClock` (Android 11 et avant).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_screenVsync(_: Env, _: JClass, at: jlong, period: jdouble, television: jboolean) {
+    crate::pacing::set_screen(at, period, television != JNI_FALSE);
 }
 
 // MARK: - Admin
@@ -664,6 +688,43 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetM
             h.session.set_microphone(on != 0);
         }
     })
+}
+
+// MARK: - Clavier de l'appareil (docs/clavier-automatique.md)
+
+/// L'ouverture automatique, en cours de session : clavier physique branché
+/// (faux) ou débranché.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetAutoKeyboard(_: Env, _: JClass, h: jlong, on: jboolean) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.session.set_auto_keyboard(on != 0);
+        }
+    })
+}
+
+/// La personne a ouvert ou replié le clavier elle-même ; aussi un clavier
+/// demandé par `onKeyboard` que l'app n'ouvre pas (faux).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionKeyboardByHand(_: Env, _: JClass, h: jlong, open: jboolean) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.session.keyboard_by_hand(open != 0);
+        }
+    })
+}
+
+/// Clavier ouvert, un toucher sur l'image va à l'ordinateur (vrai) ou replie
+/// le clavier (faux).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionKeyboardTapGoesThrough(_: Env, _: JClass, h: jlong) -> jboolean {
+    kybernow_core::ffi_guard!({ jbool(handle(h).is_some_and(|h| h.session.keyboard_tap_goes_through())) })
+}
+
+/// « ABC » sur le pavé du code PIN : vrai, passer aux touches `password`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionKeyboardLetters(_: Env, _: JClass, h: jlong) -> jboolean {
+    kybernow_core::ffi_guard!({ jbool(handle(h).is_some_and(|h| h.session.keyboard_letters().is_some())) })
 }
 
 /// Les échantillons du micro, depuis le fil de capture : `n` flottants mono

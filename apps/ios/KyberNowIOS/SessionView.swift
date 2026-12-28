@@ -126,7 +126,7 @@ struct SessionView: View {
             keyboardRow = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            session.keyboardHidden()
+            session.keyboardHiding()
         }
     }
 
@@ -1632,8 +1632,14 @@ private struct KeyboardRowView: View {
                 Text("\(stickyNames) tenue · la prochaine touche part avec elle")
                     .font(Theme.sans(11)).foregroundStyle(Theme.accentLight)
             }
+            HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
+                    if session.keyboardPin {
+                        key("ABC") { session.keyboardLetters() }.accessibilityLabel(Text("Clavier complet"))
+                        // Le pavé de chiffres d'iOS n'a pas de touche Entrée.
+                        key("⏎") { session.tap(HID.enter) }.accessibilityLabel(Text("Entrée"))
+                    }
                     key(String(localized: "Échap")) { session.tap(HID.escape) }
                     key("Tab") { session.tap(HID.tab) }
                     ForEach(modifiers, id: \.0) { m in sticky(m.1, m.0) }
@@ -1652,6 +1658,15 @@ private struct KeyboardRowView: View {
                     key(String(localized: "Touches")) { session.keysMenu = true }
                 }
                 .padding(.horizontal, 8)
+            }
+                // Ouvert par l'ordinateur, un toucher sur l'image ne le replie plus.
+                Button { session.toggleKeyboard() } label: {
+                    Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                        .frame(width: 44, height: 34)
+                }
+                .accessibilityLabel(Text("Fermer le clavier"))
             }
         }
         .frame(height: session.sticky.isEmpty ? 44 : 60)

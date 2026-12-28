@@ -4,7 +4,7 @@
 //   const vue = new BlockView(element, { place: { x, y, side }, tint, dark, url: (nom) => adresse });
 //   await vue.ready;
 //   vue.picture(image)            la dernière image de l'ordinateur (adresse, <img>, ImageBitmap, <video>, ou null)
-//   vue.block.beam(0.5, 150)      une étape de la connexion
+//   vue.block.step(2, 3)          l'étape 2 sur 3 d'une connexion est en cours (etapes.js dit laquelle)
 //   vue.block.open()              entrer ; repart de là où en est le bloc
 //   vue.block.videoReady()        la vidéo est à l'écran, sous la surface
 //   vue.block.close(place)        sortir, ou annuler
@@ -16,6 +16,7 @@
 // les plateformes ; rien ne tourne quand rien ne bouge.
 import { V, STELE, STARTUP, DIVE, GROUND, PROGRAMS } from "./valeurs.mjs";
 import { curve } from "./mouvement.mjs";
+import { light } from "./etapes.mjs";
 
 // ── Calcul ──────────────────────────────────────────────────────────────────
 
@@ -58,10 +59,10 @@ export function homeAt(first, ms) {
 export class Block {
   /** @param place { x, y, side } : centre et côté du bloc (hauteur, pour une stèle). */
   constructor({ shape = "block", tint = "spectre", dark = true, place }) {
-    Object.assign(this, { shape, tint, dark, reduced: false, fixed: false, veil: 1, pictures: false, still: place.side <= THUMBNAIL, tired: false, tiredRuns: 0, slow: 0, warm: WARM_UP, dropping: false, told: false, width: 0, height: 0, scale: 1, density: 1,
-      color: [...DIVE[tint]], leanNow: [0, 0], leanTo: [0, 0], size: null, stage: null, video: false, phase: "rest", landing: null, beamOffAt: null, launch: false, drawn: false, capture: false, last: null, stalled: false, veiled: false });
+    Object.assign(this, { shape, tint, dark, reduced: false, fixed: false, veil: 1, pictures: false, still: false, thumbnail: place.side <= THUMBNAIL, tired: false, tiredRuns: 0, slow: 0, warm: WARM_UP, dropping: false, told: false, width: 0, height: 0, scale: 1, density: 1,
+      color: [...DIVE[tint]], leanNow: [0, 0], leanTo: [0, 0], size: null, stage: null, video: false, phase: "rest", landing: null, beamOffAt: null, connecting: false, retried: false, asked: null, launch: false, drawn: false, capture: false, last: null, stalled: false, veiled: false });
     const v = this.v = {};
-    for (const [k, x] of Object.entries({ x: place.x, y: place.y, side: place.side, beam: 0, opening: 0, alive: 1, part: 1, behind: 1, fade: 0, cover: 1 })) v[k] = new Value(x);
+    for (const [k, x] of Object.entries({ x: place.x, y: place.y, side: place.side, beam: 0, opening: 0, alive: 1, part: 1, behind: 1, fade: 0, cover: 1, glow: 0 })) v[k] = new Value(x);
   }
   get place() { return { x: this.v.x.now, y: this.v.y.now, side: this.v.side.now }; }
 
@@ -79,8 +80,10 @@ export class Block {
   setFixed(on) { this.fixed = on; }
   setPictures(on) { if (on !== this.pictures) { this.#dissolve(V.block.crossfade, EASE_OUT); this.pictures = on; } }
   /** Rien ne peut être dessiné : les gestes deviennent des fondus, les phases avancent quand même. */
-  setStill(on) { this.still = on || this.v.side.now <= THUMBNAIL; }
-  get #calm() { return this.reduced || this.still; }
+  setStill(on) { this.still = on; }
+  get #calm() { return this.reduced || this.still || this.thumbnail; }
+  /** Créé en vignette, ou à zéro avant la mise en page : vivant dès qu'on lui donne une vraie taille, et pour de bon. */
+  #grow(side) { if (side > THUMBNAIL) this.thumbnail = false; }
   /** Où la session montre la vidéo, qui y tient entière : l'image de la plongée finit exactement là. */
   setStage(area) { this.stage = area ?? null; }
   /** Taille en pixels de l'image de l'ordinateur, [largeur, hauteur], ou null. */
@@ -90,8 +93,8 @@ export class Block {
   }
 
   // Au repos
-  setPlace(p) { for (const k of ["x", "y", "side"]) this.v[k].set(p[k]); }
-  moveTo(p, ms) { for (const k of ["x", "y", "side"]) this.v[k].go(p[k], this.#calm ? 0 : ms, OUT); }
+  setPlace(p) { this.#grow(p.side); for (const k of ["x", "y", "side"]) this.v[k].set(p[k]); }
+  moveTo(p, ms) { this.#grow(p.side); for (const k of ["x", "y", "side"]) this.v[k].go(p[k], this.#calm ? 0 : ms, OUT); }
   setAlive(on) { this.setLife(on ? 1 : 0, V.block.wake); }
   /** À demi éteint (pages d'attente et d'échec) : de 0, éteint, à 1, en ligne, en `ms`, par la courbe de setAlive. */
   setLife(life, ms) { const a = this.v.alive, to = clamp(life, 0, 1); if (!this.drawn) a.set(to); else if (a.to !== to) a.go(to, this.#calm ? 0 : ms, OUT); }
@@ -105,21 +108,34 @@ export class Block {
   lean(x, y, now = false) { if (this.#calm || this.v.opening.now > 0 || (!now && this.leanTo[0] === x && this.leanTo[1] === y)) return false; this.leanTo = [x, y]; if (now) this.leanNow = [x, y]; return true; }
 
   // La plongée
-  beam(share, ms) { if (this.phase === "rest" || this.phase === "dimming") { this.#connecting(); this.phase = "rest"; this.v.beam.go(clamp(share, 0, 1), this.#calm ? 0 : ms, LINEAR); } }
+  /**
+   * L'étape `n` sur `of` d'une connexion est en cours, à partir de 1 : le trait s'allume d'une part par étape franchie, et une
+   * lueur lente parcourt la coupe, à la même heure que les marques. Jusqu'à open(), qui finit le trait en 120 ms, ou close().
+   */
+  step(n, of) {
+    if (this.phase === "closing") this.asked = [n, of];
+    else if (this.phase === "rest" || this.phase === "dimming") {
+      this.#retry(); this.phase = "rest";
+      this.v.beam.go(Math.min(1, (Math.max(1, n) - 1) / Math.max(1, of)), this.#calm ? 0 : this.connecting ? V.steps.beam : V.steps.firstBeam, OUT); this.connecting = true;
+    }
+  }
+  /** Le trait avance jusqu'à une part de la coupe, à vitesse égale, sans lueur. */
+  beam(share, ms) { if (this.phase === "rest" || this.phase === "dimming") { this.#retry(); this.connecting = false; this.phase = "rest"; this.v.beam.go(clamp(share, 0, 1), this.#calm ? 0 : ms, LINEAR); } }
   open() {
     if (!["rest", "closing", "dimming"].includes(this.phase)) return;
-    const { beam, opening } = this.v;
-    this.#connecting(); this.leanTo = [0, 0]; this.phase = "lighting";
-    beam.go(1, (this.#calm ? V.block.reducedBeam : this.#time("beam")) * (1 - beam.now), BEAM);
+    const { beam, opening } = this.v, left = 1 - beam.now;
+    this.#retry(); this.leanTo = [0, 0]; this.phase = "lighting";
+    // Au bout des étapes, l'image est là : ce qui reste du trait n'attend pas.
+    beam.go(1, this.#calm ? V.block.reducedBeam * left : this.connecting || this.asked ? V.steps.end : this.#time("beam") * left, BEAM); this.connecting = false; this.asked = null;
     opening.set(opening.now); this.#advance();
   }
   /** Une connexion commence : le démarrage ne lui éteint plus son trait, et le bloc vivant a une nouvelle chance. */
-  #connecting() { this.beamOffAt = null; if (this.tired && this.tiredRuns < TIRED_MAX) { this.#dissolve(V.block.crossfade, EASE_OUT); this.tired = false; } }
+  #retry() { this.beamOffAt = null; const again = this.retried; this.retried = true; if (!again && this.tired && this.tiredRuns < TIRED_MAX) { this.#dissolve(V.block.crossfade, EASE_OUT); this.tired = false; } }
   /** La vidéo est à l'écran, sous la surface : avant, pendant ou après l'ouverture, retenu jusqu'à close(). */
   videoReady() { this.video = true; this.#advance(); }
   close(to) {
-    const v = this.v; this.beamOffAt = null; this.video = false;
-    if (["rest", "closing", "dimming"].includes(this.phase) && v.beam.now === 0 && v.opening.now === 0) { this.phase = "rest"; if (to) this.moveTo(to, V.block.beamOff); return; }
+    const v = this.v; this.beamOffAt = null; this.video = false; this.connecting = false; this.retried = false; this.asked = null;
+    if (["rest", "closing", "dimming"].includes(this.phase) && v.beam.now === 0 && v.opening.now === 0) { this.phase = "rest"; v.beam.set(0); if (to) this.moveTo(to, V.block.beamOff); return; }
     const back = this.phase === "gone";
     if (this.phase === "handing") v.cover.go(1, V.reduced.close, LINEAR); else v.cover.set(1);
     this.veiled = false; v.behind.set(1); this.landing = to ?? null; v.beam.set(v.beam.now); this.phase = "closing";
@@ -134,7 +150,7 @@ export class Block {
   /** Le démarrage : "normal", "first" ou "title". La première image est celle du système, à `from`. */
   startup(kind, from, to) {
     const v = this.v, S = STARTUP[kind];
-    this.setPlace(from); v.alive.set(0); v.beam.set(0); this.veiled = kind === "title"; v.fade.set(0); this.capture = false;
+    this.#grow(to.side); this.setPlace(from); v.alive.set(0); v.beam.set(0); this.veiled = kind === "title"; v.fade.set(0); this.capture = false;
     if (this.#calm) { this.setPlace(to); v.alive.set(kind === "first" ? 0 : 1); v.behind.set(1); return; }
     this.launch = true; v.behind.set(kind === "normal" ? 0 : 1);
     const step = (k, [a, b], x, c = OUT) => v[k].go(x, b - a, c, a), slide = () => { for (const k of ["x", "y", "side"]) step(k, S.move, to[k]); };
@@ -165,12 +181,13 @@ export class Block {
       else return;
       if (next === "inside") this.told = false;
       this.phase = next;
+      if (next === "dimming" && this.asked) { const a = this.asked; this.asked = null; this.step(...a); }
     }
   }
   #dissolve(ms, c) { if (!this.drawn || (this.#calm && ms === V.block.crossfade)) return; this.capture = true; this.v.fade.set(1); this.v.fade.go(0, ms, c); }
 
   // Rendu
-  get program() { return this.still ? "still" : this.pictures || this.tired || this.fixed || this.launch || this.shape === "stele" ? "pictures" : "live"; }
+  get program() { return this.still || this.thumbnail ? "still" : this.pictures || this.tired || this.fixed || this.launch || this.shape === "stele" ? "pictures" : "live"; }
   /** La durée d'un rendu sur la carte, jamais l'écart entre deux images. Trois de suite au-dessus de 16 ms : le bloc passe aux images jusqu'à la prochaine connexion ; vrai quand il vient de le faire. */
   rendered(ms) {
     if (this.warm > 0) { this.warm--; return false; }
@@ -181,7 +198,7 @@ export class Block {
   /** Les programmes qui serviront sous peu : leurs textures se lisent d'avance. */
   get wanted() {
     const l = this.program === "still" ? [] : [this.program];
-    if (this.shape === "block" && !this.still && !this.pictures && !this.fixed && (!this.tired || this.tiredRuns < TIRED_MAX)) l.push("live");
+    if (this.shape === "block" && l.length && !this.pictures && !this.fixed && (!this.tired || this.tiredRuns < TIRED_MAX)) l.push("live");
     if (this.launch || this.slow > 0) l.push("pictures");
     return [...new Set(l)];
   }
@@ -192,6 +209,8 @@ export class Block {
     if (this.last === null) { this.warm = WARM_UP; this.slow = 0; }
     if (this.dropping && dt > 0) { this.dropping = false; this.#dissolve(V.block.reducedClose, JOIN); v.opening.set(0); }
     if (this.launch && dt > 0) { this.launch = false; if (this.program === "live") this.#dissolve(STARTUP.normal.wake[1] - STARTUP.normal.wake[0], OUT); }
+    // La lueur vient et s'en va avec la connexion ; jamais en mouvement réduit.
+    const glow = +(this.connecting && !this.#calm); if (this.#calm) v.glow.set(0); else if (v.glow.to !== glow) v.glow.go(glow, V.steps.end, LINEAR);
     for (const k in v) if (k !== "fade" || !this.capture) v[k].tick(dt);
     if (this.beamOffAt !== null) {
       const left = this.beamOffAt - dt;
@@ -206,12 +225,12 @@ export class Block {
     };
     const leaning = follow(this.leanNow, this.leanTo, 0.002), tinting = follow(this.color, DIVE[this.tint], 0.004);
     this.#advance();
-    const moving = leaning || tinting || this.launch || this.capture || this.dropping || (this.phase === "inside" && this.video) || this.beamOffAt !== null || Object.values(v).some((x) => x.moving), capture = this.capture;
+    const moving = leaning || tinting || this.launch || this.capture || this.dropping || (this.phase === "inside" && this.video) || this.beamOffAt !== null || v.glow.to > 0 || Object.values(v).some((x) => x.moving), capture = this.capture;
     this.told = true;   // « dedans » est annoncé au moins une image, même si la vidéo est déjà là
     this.last = moving ? now : null; this.drawn = true; this.capture = false;
-    return this.#frame(capture, moving, this.launch ? this.scale : this.density);
+    return this.#frame(now, capture, moving, this.launch ? this.scale : this.density);
   }
-  #frame(capture, moving, d) {
+  #frame(now, capture, moving, d) {
     const v = this.v, w = Math.max(1, Math.round(this.width * d)), h = Math.max(1, Math.round(this.height * d)), sx = w / Math.max(this.width, 1), sy = h / Math.max(this.height, 1);
     const stele = this.shape === "stele", side = v.side.now * (stele ? 1 : DRAWN) * sy, o = v.opening.now, [iw, ih] = this.size ?? [16, 9];
     let at = fitted(iw / ih, { x: 0, y: 0, width: w, height: h }, true), bands = 0;
@@ -220,7 +239,7 @@ export class Block {
       bands = smooth(0.15, 1, o); at = Object.fromEntries(Object.keys(a).map((k) => [k, mix(a[k], b[k], bands)]));
     }
     const n = [w, h, v.x.now * sx, v.y.now * sy, side, v.beam.now, o, v.alive.now, this.size && !this.veiled ? v.behind.now : 0, this.veil, +!this.dark, Math.hypot(w, h) / Math.max(side, 1) * 1.25,
-      this.leanNow[0] * (1 - o), this.leanNow[1] * (1 - o), v.part.now, +this.fixed, ...this.color, +stele, ...GROUND[this.dark ? "dark" : "light"], sy, at.x, at.y, at.width, at.height, iw, bands, 0, +(this.tint === "glacier")];
+      this.leanNow[0] * (1 - o), this.leanNow[1] * (1 - o), v.part.now, +this.fixed, ...this.color, +stele, ...GROUND[this.dark ? "dark" : "light"], sy, at.x, at.y, at.width, at.height, iw, bands, 0, +(this.tint === "glacier"), light(now), v.glow.now, 0, 0];
     return { n: new Float32Array(n), width: w, height: h, fade: v.fade.now, cover: v.cover.now, program: this.program, phase: this.phase, capture, moving };
   }
 }
@@ -354,7 +373,7 @@ export class BlockView {
     this.el = el; this.url = o.url; this.raw = new Block(o); this.raw.setVeil(o.veil ?? 1); this.raw.setFixed(!!o.fixed);
     this.off = new AbortController(); this.source = null; this.pending = undefined; this.visible = true; this.queue = null; this.born = performance.now(); this.phase = "rest"; this.failed = !!o.still;
     const c = this.canvas = document.createElement("canvas"), b = this.raw; c.setAttribute("aria-hidden", "true"); c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"; this.to = c.getContext("2d", { alpha: false }); el.prepend(c);
-    if (!this.failed && b.program !== "still") try { shared ??= new BlockEngine(); shared.views.add(this); this.screen = new BlockScreen(shared); } catch (e) { console.warn(e); this.failed = true; }
+    this.#engine();
     // Chaque appel redemande une image ; derrière une image de l'ordinateur en cours de lecture, il attend son tour.
     this.block = new Proxy(b, { get: (t, k) => { const f = Reflect.get(t, k, t); return typeof f !== "function" || k === "tick" ? (typeof f === "function" ? f.bind(t) : f) : (...a) => this.#call(k, a); }, set: (t, k, x) => { t[k] = x; this.draw(); return true; } });
     const calm = matchMedia("(prefers-reduced-motion: reduce)"), on = { signal: this.off.signal };
@@ -362,16 +381,23 @@ export class BlockView {
     document.addEventListener("visibilitychange", () => this.draw(), on);
     this.resize = new ResizeObserver(() => this.measure()); this.resize.observe(el);
     this.seen = new IntersectionObserver((e) => { this.visible = e.at(-1).isIntersecting; this.draw(); }); this.seen.observe(el);
-    if (!this.screen) this.#still(true);
+    this.#still(this.failed);
     this.measure(); this.ready = this.#assets().then(() => this.draw());
   }
-  #call(k, a) { if (this.queue) { this.queue.push(() => this.#call(k, a)); return true; } const r = this.raw[k](...a); if (r !== false) this.draw(); return r; }
+  #call(k, a) { if (this.queue) { this.queue.push(() => this.#call(k, a)); return true; } const r = this.raw[k](...a); if (this.fixed && !this.failed && !this.rising && this.raw.program !== "still") this.#rise(); if (r !== false) this.draw(); return r; }
+  /** La vignette a grandi : son moteur, ses textures, puis le dessin prend la place de l'image fixe, qui reste jusque-là. */
+  #rise() { this.rising = true; this.#engine(); this.#assets().then(() => { if (this.dead || this.failed) return; this.pending = this.source; this.#still(false); }); }
   measure() { const w = this.el.clientWidth, h = this.el.clientHeight; if (w && h) { this.raw.setSurface(w, h, devicePixelRatio || 1); this.draw(); } }
 
-  // Le niveau fixe prend la place du dessin, et la lui rend si le contexte revient.
+  /** Le moteur de la page, au premier bloc qui n'est pas une vignette. */
+  #engine() {
+    if (this.failed || this.screen || this.raw.program === "still") return;
+    try { shared ??= new BlockEngine(); shared.views.add(this); this.screen = new BlockScreen(shared); } catch (e) { console.warn(e); this.failed = true; this.raw.setStill(true); }
+  }
+  // Le niveau fixe prend la place du dessin, et la lui rend si le contexte revient ou si la vignette grandit.
   #still(on) {
-    this.failed = on; this.raw.setStill(on); this.canvas.style.display = on ? "none" : "";
-    if (on) { this.fixed ??= new Still(this); this.fixed.picture(this.source); } else { this.fixed?.el.remove(); this.fixed = null; }
+    this.failed = on; this.raw.setStill(on); const fixed = this.raw.program === "still"; this.canvas.style.display = fixed ? "none" : "";
+    if (fixed) { this.fixed ??= new Still(this); this.fixed.picture(this.source); } else { this.fixed?.el.remove(); this.fixed = null; }
     this.draw();
   }
   lost() { this.#still(true); }
@@ -408,11 +434,11 @@ export class BlockView {
   }
   #paint(t) {
     const b = this.raw, S = this.screen; if (this.dead) return;
-    const need = this.failed ? [] : [...new Set([b.program, ...b.wanted])], all = !this.failed && need.every((p) => S.engine.has(textureNames(p, b)));
+    const fixed = !!this.fixed, need = fixed ? [] : [...new Set([b.program, ...b.wanted])], all = !fixed && need.every((p) => S.engine.has(textureNames(p, b)));
     // Les textures arrivent : la première image les attend un peu, une connexion jamais longtemps.
-    if (!this.failed && !all) { this.#assets().then(() => this.draw()); const left = PATIENCE - (performance.now() - this.born); if (!S.before && (left > 0 || b.phase === "rest")) { b.last = null; this.late ??= setTimeout(() => this.draw(), Math.max(left, 0)); return; } }
+    if (!fixed && !all) { this.#assets().then(() => this.draw()); const left = PATIENCE - (performance.now() - this.born); if (!S.before && (left > 0 || b.phase === "rest")) { b.last = null; this.late ??= setTimeout(() => this.draw(), Math.max(left, 0)); return; } }
     const f = b.tick(t);
-    if (this.failed) this.fixed.paint(f);
+    if (fixed) this.fixed.paint(f);
     else if (f.phase === "gone") { if (S.before) { S.rest(); this.pending = this.source; } this.canvas.style.display = "none"; }
     else if (S.engine.has(textureNames(f.program, b)) && b.width && this.visible && !document.hidden) {
       if (f.capture) S.capture();
@@ -422,7 +448,8 @@ export class BlockView {
     }
     if (f.phase !== this.phase) { this.phase = f.phase; this.onphase?.(f.phase); }
     this.onframe?.(f);
-    if (f.moving) this.draw();
+    // Hors de vue et sans geste en cours (une lueur qui passe) : rien à calculer ; le retour à la vue redemande une image.
+    if (f.moving && (f.phase !== "rest" || (this.visible && !document.hidden))) this.draw();
   }
   destroy() {
     this.dead = true; this.off.abort(); this.resize.disconnect(); this.seen.disconnect(); cancelAnimationFrame(this.frame); clearTimeout(this.timer); clearTimeout(this.late); this.fixed?.el.remove(); this.canvas.remove();

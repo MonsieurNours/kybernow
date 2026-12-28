@@ -44,6 +44,7 @@ The core depends on no system: nothing in it calls AppKit, UIKit, Win32 or Core 
 | `src/micro.rs` | The device's microphone, sent to the computer ([docs/micro.en.md](../../docs/micro.en.md)): resampling to 48 kHz, 10 ms frames, Opus voice (32 kbit/s, error correction), state for the apps (below) |
 | `rules/` | The `kybernow-rules` crate (`kybernow_core::rules`): the pure rules shared by the apps, with no dependency at all (below, “Rules shared by the apps”) |
 | `src/discovery.rs` | Stations found on the network: one way to read Admin's Bonjour announcement (below); the name shown is the announcement's `name`, never the instance name (“PC-DE-MATTHIEU · 3f9a”): without `name`, `instance_label` (the instance without the fingerprint or a conflict's “(2)”) |
+| `src/decoder.rs` | The decoder that stays silent, hangs or gives up: what to try next, and what the device remembers (`Ladder`, `Memory`; Android for now) |
 | `src/frames.rs` | The picture stream as the app's decoder sees it: what to do with each packet (below, “Rules shared by the apps”) |
 | `src/plan.rs` | A session's plan: settings and mode asked of the computer from the user's choices, and the shared values for the interfaces (below) |
 | `build.rs` | libopus through pkg-config when it knows it; otherwise the executable links it itself |
@@ -478,6 +479,10 @@ Creation: `InputPipeline::new(Options { display_id, host_size, clipboard, gamepa
 ## Pen: Pressure / Mouse (`src/input/pen.rs`, `src/input/pipeline.rs`, `src/session.rs`)
 
 Rule and texts: [docs/link-ui.en.md](../../docs/link-ui.en.md), “Pen”. `PenMode` (`Pressure` by default, `Mouse`; keys `pressure` and `mouse`, `toggled`, `label`, `notice`: the Ctrl+Alt+Shift+P / ⌃⌥⌘P shortcut's brief notice), kept by the app for each computer and given to the session (`Session::set_pen_mode`, at the start and at every change); the session applies it to each input chain (`InputPipeline::set_pen_mode`: in “Mouse”, `pen_on` returns `false` and the app sends the pen as an absolute mouse; chosen while the pen hovers, it is lifted first). The “Pen” line of the “Mouse” menu and the tile: `Session::pen_choice(device_has_pen)` → `PenChoice` (`shown`: a pen was used, `pen_seen`, or the device has one, and the computer takes the pen, `pen_offered`; `ui_json(lang)`: `shown`, `mode`, `title`, `label`, `choices`, `help`). Synced with the computer's settings (key `pen`, `SyncedValues::with_pen`, `pen_mode`). Catalogue texts `pen.*`. Tests: `stylet_pression_ou_souris`, `stylet_en_souris`.
+
+## Automatic keyboard (`rules/src/keyboard.rs`, `src/keyboard.rs`, `src/session.rs`)
+
+Rule, protocol and limits: [docs/clavier-automatique.en.md](../../docs/clavier-automatique.en.md). A touch app returns `true` from `Platform::opens_keyboard` (setting “Open the keyboard automatically” on); the core then asks the computer for the kind of the text field that has the keyboard, follows the clicks of the input chain, and calls `Platform::on_keyboard` (`Order::Open(Keys)`, `Order::Close`). The app says what the person does: `Session::keyboard_by_hand` (opened or folded by hand, or not opened), `set_auto_keyboard` (physical keyboard connected or not), `keyboard_tap_goes_through` (a tap on the picture goes to the computer instead of folding), `keyboard_letters` (“ABC” of a PIN). Bridges: `on_keyboard`, `opens_keyboard` and `kn_session_*keyboard*` (Apple); `onKeyboard`, `opens_keyboard` and `Native.sessionKeyboard*` (Android). The scenarios of `rules/src/keyboard.json` are replayed here and by the web client.
 
 ## The device's microphone (`src/micro.rs`)
 

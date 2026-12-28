@@ -220,6 +220,8 @@ object KnTokens {
         val split = CubicBezierEasing(0.5f, 0.04f, 0.36f, 1f)
         /** Les moitiés du bloc se rejoignent */
         val join = CubicBezierEasing(0.35f, 0f, 0.2f, 1f)
+        /** La lumière qui passe dans la coupe pendant une connexion */
+        val wait = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
     }
 
     /** Durées en millisecondes, distances en dp (docs/mouvement.md). */
@@ -274,6 +276,16 @@ object KnTokens {
         const val blockReducedClose = 200.0
         const val blockWake = 700.0
         const val blockCrossfade = 420.0
+        const val stepsLoop = 1600.0
+        const val stepsPass = 0.82
+        val stepsCurve = Curves.wait
+        const val stepsNext = 240.0
+        const val stepsBeam = 260.0
+        const val stepsFirstBeam = 200.0
+        const val stepsEnd = 120.0
+        const val stepsHold = 180.0
+        const val stepsSlow = 8000.0
+        const val stepsNote = 300.0
         const val componentHover = 200.0
         const val componentEnter = 320.0
     }
@@ -314,6 +326,29 @@ object KnTokens {
         const val motionGrow = 1.7f
     }
 
+    /** La marque d'une étape de connexion (docs/plongee.md, « Les étapes ») : les moitiés du symbole et leur coupe, sur une grille de 48. L'état du moment vient de kybernow_rules::steps. */
+    object StepMark {
+        const val plaster = "M7 0L42.275 0C42.76 0 43.198 0.293 43.384 0.741C43.569 1.19 43.466 1.706 43.123 2.049L2.049 43.123C1.706 43.466 1.19 43.569 0.741 43.384C0.293 43.198 0 42.76 0 42.275L0 7C0 3.134 3.134 0 7 0Z"
+        const val crystal = "M48 5.725L48 41C48 44.866 44.866 48 41 48L5.725 48C5.24 48 4.802 47.707 4.616 47.259C4.431 46.81 4.534 46.294 4.877 45.951L45.951 4.877C46.294 4.534 46.81 4.431 47.259 4.616C47.707 4.802 48 5.24 48 5.725Z"
+        const val size = 1.24f
+        const val margin = 2f
+        const val outline = 3.4f
+        val cut = floatArrayOf(4.5f, 43.5f, 43.5f, 4.5f)
+        const val line = 4.5f
+        const val light = 9.5f
+        val glow = floatArrayOf(2f, 6f)
+        const val lightLength = 20f
+        const val lightFrom = -26f
+        const val lightTo = 62f
+        const val wash = 0.13f
+        const val lineAlpha = 0.4f
+        const val reducedLineAlpha = 0.6f
+        val todoLight = Color(0xFF4D5963)
+        val todoDark = Color(0xFFA5B3BC)
+        val doneLight = Color(0xFF2F3B45)
+        val doneDark = Color(0xFFD3DEE3)
+    }
+
     /** Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md). */
     object Startup {
         val normalWake = 0..200
@@ -325,7 +360,6 @@ object KnTokens {
         val firstMove = 60..420
         val firstHome = 200..560
         val titleWake = 0..200
-        const val titleBeamFrom = 90
         val titleText = 180..380
         const val titleReducedFade = 200
         const val slowSay = 2000
