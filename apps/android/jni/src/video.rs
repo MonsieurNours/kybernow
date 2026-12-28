@@ -203,10 +203,15 @@ struct Signs {
 
 impl Signs {
     /// Ce qui prouve que le décodeur rend ses images, pour les paliers : une
-    /// image écartée par la cadence compte autant qu'une image montrée, une
-    /// image refusée par la surface ne compte pas.
+    /// image écartée par la cadence compte autant qu'une image montrée, mais
+    /// seulement après une première image montrée. Une image refusée par la
+    /// surface ne compte pas : si elle les refuse toutes, celles que la
+    /// cadence écarte entre-temps ne prouvent rien.
     fn outputs(&self) -> u64 {
-        self.shown.load(Ordering::Acquire) + self.paced.load(Ordering::Acquire)
+        match self.shown.load(Ordering::Acquire) {
+            0 => 0,
+            shown => shown + self.paced.load(Ordering::Acquire),
+        }
     }
 }
 
@@ -1028,7 +1033,7 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
         let now = latency::now_micros() * 1000;
         let show = pace.next(now, pacing::screen(now), pacing::television());
         #[cfg(test)]
-        let show = if signs.fault == tests::Fault::Paced { Show::Skip } else { show };
+        let show = if signs.fault == tests::Fault::Paced && signs.shown.load(Ordering::Acquire) > 0 { Show::Skip } else { show };
         let shown = match show {
             // Rendu demandé maintenant : l'écran le montre au balayage suivant.
             Show::Now => now / 1000 + host.frame_period_micros(),
@@ -1040,6 +1045,11 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
                 continue;
             }
         };
+        #[cfg(test)]
+        if signs.fault == tests::Fault::Refused {
+            let _ = c.release_output_buffer(b, false);
+            continue;
+        }
         if let Err(e) = c.release_output_buffer(b, true) {
             log::warn!("image : image décodée refusée par la surface ({e:?})");
             continue;
@@ -1095,8 +1105,10 @@ mod tests {
         BreaksAfter(u64),
         /// Son ouverture ne rend la main qu'après tant de millisecondes.
         Hangs(u64),
-        /// La cadence de l'écran écarte toutes ses images.
+        /// La cadence de l'écran écarte toutes ses images après la première.
         Paced,
+        /// La surface refuse toutes ses images.
+        Refused,
     }
 
     /// Avant chaque ouverture : celles qui bloquent.
@@ -1433,13 +1445,14 @@ mod tests {
     const MANY: usize = 20;
 
     /// Une image écartée par la cadence de l'écran (`pacing.rs`) prouve que le
-    /// décodeur marche : il ne passe jamais pour muet ni pour bloqué, même si
-    /// elles le sont toutes, plus longtemps que chacun de ces délais.
+    /// décodeur marche, une première montrée : il ne passe jamais pour muet ni pour
+    /// bloqué, même si toutes les suivantes le sont, plus longtemps que chacun
+    /// de ces délais.
     #[test]
     fn ecartees_par_la_cadence() {
         for fourcc in [FOURCC_H264, FOURCC_HEVC] {
             let r = play(fourcc, HOST, Memory::default(), |_, _| Fault::Paced, 6.0);
-            r.check(1, false);
+            r.check(1, true);
             assert!(r.host.skipped.load(Ordering::Acquire) > MANY);
             assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire), r.host.failed.load(Ordering::Acquire)), (Rung::Full, 0, 0));
             assert!(r.host.fallbacks.lock().unwrap().is_empty());
@@ -1486,6 +1499,17 @@ mod tests {
             assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire)), (Rung::Plain, 1));
             assert!(r.first.unwrap() < Duration::from_millis(3000), "{:?}", r.first);
         }
+    }
+
+    /// Une surface qui refuse toutes les images, sur un écran plus lent que le
+    /// flux : celles que la cadence écarte ne font pas passer le décodeur pour
+    /// sain, et le palier suivant montre l'image.
+    #[test]
+    fn surface_qui_refuse_malgre_la_cadence() {
+        let r = on_slow_screen(|| play(FOURCC_HEVC, HOST, Memory::default(), |_, r| if r == Rung::Full { Fault::Refused } else { Fault::None }, 6.0));
+        r.check(2, true);
+        assert!(r.host.skipped.load(Ordering::Acquire) > 0);
+        assert_eq!(r.rung(), Rung::Plain);
     }
 
     #[test]

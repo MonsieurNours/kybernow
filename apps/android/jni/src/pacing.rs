@@ -31,6 +31,9 @@ pub struct Vsync {
 
 /// Images d'affilée avec plus d'une image d'avance avant d'en écarter (un tiers de seconde à 60 Hz).
 pub const SETTLED: u32 = 20;
+/// Avec tant de balayages d'avance, le retard ne vient pas de la gigue : [`FAR`] images d'affilée suffisent à le juger
+/// installé. Un écran deux fois plus lent que le flux le montre dès le départ, sans attendre [`SETTLED`].
+pub const FAR: i64 = 4;
 /// Après un rattrapage, une image en trop est sautée tout de suite, jusqu'à tant d'images de suite sans aucune en trop.
 pub const CALM: u32 = 60;
 /// L'image est installée après tant d'images de suite à pleine cadence ; la réserve se vide alors, une fois.
@@ -111,7 +114,8 @@ impl Pacing {
         // flux s'est arrêté ou ralentit), la suivante est montrée.
         let extra = ahead >= 2;
         self.run = if extra { self.run + 1 } else { 0 };
-        self.alert = if extra && (self.alert > 0 || self.run >= SETTLED) { CALM } else { self.alert.saturating_sub(1) };
+        let settled = self.run >= SETTLED || (ahead >= FAR && i64::from(self.run) >= FAR);
+        self.alert = if extra && (self.alert > 0 || settled) { CALM } else { self.alert.saturating_sub(1) };
         if self.reserve > 0 {
             self.reserve -= 1;
             return Show::Skip;
@@ -222,6 +226,24 @@ mod tests {
                 }
                 assert!(worst <= burst, "{hz} sur {screen}, gigue {jitter} : {worst} de suite");
                 assert!((skipped as f64 - 28.0 * (hz - screen)).abs() < 8.0, "{hz} sur {screen} : {skipped} sautées");
+            }
+        }
+    }
+
+    /// Au départ aussi, sur un écran bien plus lent que le flux : une centaine de millisecondes au plus sans image neuve.
+    #[test]
+    fn un_ecran_plus_lent_part_sans_grand_saut() {
+        for (hz, screen, most) in [(60.0, 50.0, 4), (60.0, 30.0, 6), (60.0, 24.0, 6), (120.0, 60.0, 6), (60.0, 60.0, 0), (60.0, 59.94, 1)] {
+            for jitter in [0.0, 2.0] {
+                let v = Some(Vsync { at: 0, period: 1e9 / screen });
+                let (mut p, mut seed, mut run, mut worst) = (Pacing::default(), 7u64, 0, 0);
+                for k in 0..(10.0 * hz) as i64 {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    let shake = ((seed >> 33) as f64 / (1u64 << 31) as f64 * 2.0 - 1.0) * jitter * MS;
+                    run = if p.next((1e9 + k as f64 * 1e9 / hz + shake) as i64, v, false) == Show::Skip { run + 1 } else { 0 };
+                    worst = worst.max(run);
+                }
+                assert!(worst <= most, "{hz} sur {screen}, gigue {jitter} : {worst} de suite");
             }
         }
     }
