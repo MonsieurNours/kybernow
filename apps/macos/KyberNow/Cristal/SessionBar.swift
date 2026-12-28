@@ -120,6 +120,7 @@ struct SessionCutEdge: View {
 }
 
 /// Ce qu'une commande de la barre sait de son menu.
+extension EnvironmentValues { @Entry var sessionBarSide = false }
 private struct BarOpenKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     var sessionBarOpen: Bool {
@@ -132,6 +133,7 @@ extension EnvironmentValues {
 private struct BarGround: ViewModifier {
     var on = false
     @Environment(\.sessionBarOpen) private var open
+    @Environment(\.sessionBarSide) private var side
     @Environment(\.isEnabled) private var enabled
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -139,7 +141,7 @@ private struct BarGround: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(open || on ? SessionInk.medium : hover && enabled ? SessionInk.soft : .clear)
-            .overlay(alignment: .bottom) { if open { kn.accent.frame(height: 2 * u) } }
+            .overlay(alignment: side ? .leading : .bottom) { if open { kn.accent.frame(width: side ? 2 * u : nil, height: side ? nil : 2 * u) } }
             .contentShape(Rectangle())
             .onHover { hover = $0 }
             .animation(.linear(duration: 0.15), value: hover)
@@ -155,10 +157,14 @@ struct SessionBarView<Slot: View>: View {
     @ViewBuilder let slot: (SessionBarPart, AnyView) -> Slot
     /// La commande dont le panneau est ouvert.
     var open: SessionBarPart?
+    /// En colonne, à côté de la pastille.
+    var column = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
-    var body: some View {
+    var body: some View { if column { stack } else { across } }
+
+    private var across: some View {
         ViewThatFits(in: .horizontal) {
             row(.full)
             row(.bareEnd)
@@ -177,6 +183,113 @@ struct SessionBarView<Slot: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: Ecran.session("common.sessionBar")))
     }
+
+    // MARK: En colonne
+
+    private var stack: some View {
+        let shape = KNCutShape(radius: 10 * u, chamfer: KN.Chamfer.session * u)
+        return ViewThatFits(in: .vertical) {
+            rows
+            ScrollView(.vertical, showsIndicators: false) { rows }
+        }
+        .frame(width: 300 * u)
+        .background { SessionGlass(shape: shape, density: 0.9) }
+        .overlay { shape.strokeBorder(SessionInk.line, lineWidth: u).allowsHitTesting(false) }
+        .overlay { SessionCutEdge(chamfer: KN.Chamfer.session * u) }
+        .clipShape(shape)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: Ecran.session("common.sessionBar")))
+    }
+
+    private var rows: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                part(.computer, AnyView(columnComputer))
+                part(.state, AnyView(columnState))
+            }
+            .background(SessionInk.soft)
+            SessionInk.line.frame(height: u)
+            part(.picture, AnyView(line(.displays, Ecran.session("group.picture"), facts.picture)))
+            part(.sound, AnyView(line(facts.muted ? .muet : .sound, Ecran.session("group.sound"), facts.sound)))
+            if let c = facts.controls { part(.controls, AnyView(line(.commandes, Ecran.session("group.controls"), c))) }
+            if let s = facts.share { part(.share, AnyView(line(.sessionPartage, Ecran.session("group.share"), s, calls: facts.shareCalls))) }
+            SessionInk.line.frame(height: u)
+            HStack(spacing: 0) {
+                if let time = facts.recording { part(.recording, AnyView(record(time, .full).fixedSize().padding(.vertical, 2 * u))) }
+                if let m = facts.microphone { part(.microphone, AnyView(cell(m.on ? .micro : .microno, m))) }
+                if let c = facts.camera { part(.camera, AnyView(cell(c.on ? .cam : .camno, c, tint: SessionInk.live))) }
+                if let f = facts.fullScreen { part(.fullScreen, AnyView(cell(.plein, .init(on: false, help: f)))) }
+            }
+            .frame(height: 48 * u)
+            SessionInk.line.frame(height: u)
+            part(.end, AnyView(columnEnd))
+        }
+        .environment(\.sessionBarSide, true)
+    }
+
+    private var columnComputer: some View {
+        HStack(spacing: 9.3 * u) {
+            KNMark(product: .link, side: 26.25 * u)
+            VStack(alignment: .leading, spacing: 0) {
+                KNText(facts.name, .custom(15, weight: 600, leading: 1.22), wrap: .balance, maxLines: 2)
+                KNText(facts.place, .custom(13.05, leading: 1.22), color: SessionInk.quiet, maxLines: 1)
+            }
+        }
+        .padding(.leading, 14.25 * u).padding(.trailing, 3 * u)
+        .frame(maxWidth: .infinity, minHeight: 60 * u, alignment: .leading)
+        .modifier(BarGround())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(facts.name), \(facts.place)"))
+    }
+
+    private var columnState: some View {
+        HStack(spacing: 9.3 * u) {
+            light
+            two(facts.state, facts.latency, mono: true)
+        }
+        .padding(.leading, 7.5 * u).padding(.trailing, 13.5 * u)
+        .frame(minHeight: 60 * u, maxHeight: .infinity)
+        .fixedSize(horizontal: true, vertical: false)
+        .modifier(BarGround())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(Ecran.session("group.statistics")), \(facts.state), \(facts.latency)"))
+    }
+
+    private func line(_ icon: KN.Icon, _ title: String, _ detail: String, calls: Bool = false) -> some View {
+        HStack(spacing: 9.3 * u) {
+            KNIcon(icon, side: 21.306 * u, color: SessionInk.quiet)
+            two(title, detail, calls: calls)
+        }
+        .padding(.horizontal, 14.25 * u)
+        .frame(maxWidth: .infinity, minHeight: 54 * u, alignment: .leading)
+        .modifier(BarGround())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(title), \(detail)"))
+    }
+
+    private func cell(_ icon: KN.Icon, _ s: SessionBarFacts.Switch, tint: Color? = nil) -> some View {
+        KNIcon(icon, side: 20.1 * u, color: s.on ? tint ?? kn.text : kn.textSecond)
+            .opacity(s.enabled ? 1 : 0.45)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(BarGround(on: s.on))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: s.help))
+            .accessibilityAddTraits(s.on ? .isSelected : [])
+    }
+
+    private var columnEnd: some View {
+        HStack(spacing: 9.3 * u) {
+            KNIcon(.sessionFin, side: 21.306 * u, color: SessionInk.end)
+            KNText(facts.end, .custom(15, weight: 620, leading: 1.35), color: SessionInk.end, maxLines: 1)
+        }
+        .padding(.horizontal, 14.25 * u)
+        .frame(maxWidth: .infinity, minHeight: 53 * u, alignment: .leading)
+        .modifier(BarGround())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: facts.end))
+    }
+
+    // MARK: En travers
 
     private func row(_ fit: SessionBarFit) -> some View {
         HStack(spacing: 0) {
@@ -238,14 +351,7 @@ struct SessionBarView<Slot: View>: View {
 
     private func state(_ fit: SessionBarFit) -> some View {
         HStack(spacing: 9.3 * u) {
-            Group {
-                switch facts.link {
-                case .ok: RoundedRectangle(cornerRadius: 2 * u).fill(kn.ok)
-                case .weak: RoundedRectangle(cornerRadius: 2 * u).fill(kn.warn)
-                case .lost: RoundedRectangle(cornerRadius: 2 * u).strokeBorder(kn.bad, lineWidth: 1.5 * u)
-                }
-            }
-            .frame(width: 9.3 * u, height: 9.3 * u)
+            light
             two(facts.state, facts.latency, mono: true, least: 64.5)
         }
         .padding(.horizontal, pad(fit))
@@ -253,6 +359,17 @@ struct SessionBarView<Slot: View>: View {
         .modifier(BarGround())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(Ecran.session("group.statistics")), \(facts.state), \(facts.latency)"))
+    }
+
+    private var light: some View {
+        Group {
+            switch facts.link {
+            case .ok: RoundedRectangle(cornerRadius: 2 * u).fill(kn.ok)
+            case .weak: RoundedRectangle(cornerRadius: 2 * u).fill(kn.warn)
+            case .lost: RoundedRectangle(cornerRadius: 2 * u).strokeBorder(kn.bad, lineWidth: 1.5 * u)
+            }
+        }
+        .frame(width: 9.3 * u, height: 9.3 * u)
     }
 
     /// La couture : le trait de la marque, de l'état vers les commandes ; pointillé quand le réseau faiblit.
@@ -305,7 +422,7 @@ struct SessionBarView<Slot: View>: View {
 
     private func record(_ time: String, _ fit: SessionBarFit) -> some View {
         HStack(spacing: 6.75 * u) {
-            Circle().fill(kn.bad).frame(width: 8.3 * u, height: 8.3 * u).frame(width: 18.09 * u, height: 18.09 * u)
+            RecordingDot().frame(width: 18.09 * u, height: 18.09 * u)
             if fit != .tight { KNText(time, .custom(12.6, leading: 1.35, tracking: -0.035, mono: true), color: SessionInk.recording, maxLines: 1).fixedSize() }
         }
         .padding(.horizontal, fit == .tight ? 0 : 12 * u)
@@ -338,6 +455,20 @@ struct SessionBarView<Slot: View>: View {
         .modifier(BarGround())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: facts.end))
+    }
+}
+
+/// Le point de l'enregistrement, qui bat doucement tant que la barre est ouverte.
+private struct RecordingDot: View {
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var dim = false
+    var body: some View {
+        Circle().fill(kn.bad).frame(width: 8.3 * u, height: 8.3 * u)
+            .opacity(dim ? 0.45 : 1)
+            .animation(reduce ? nil : .easeInOut(duration: 1).repeatForever(autoreverses: true), value: dim)
+            .onAppear { if !reduce { dim = true } }
     }
 }
 

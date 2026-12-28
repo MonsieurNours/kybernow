@@ -834,10 +834,15 @@ struct KyberNowApp: App {
                 }
                     .keyboardShortcut("c", modifiers: [.control, .option, .command])
                     .disabled(target?.cameraOffered != true)
-                // Plusieurs ordinateurs : la fenêtre de l'ordinateur suivant, dans l'ordre d'ouverture.
-                Button("Ordinateur suivant") { app.sessions.showNext() }
+                Button(Ecran.session("shortcuts.openOrCloseTheBar")) { app.sessions.commandTarget?.toggleBar() }
+                    .keyboardShortcut("b", modifiers: [.control, .option, .command])
+                    .disabled(target?.isLive != true || app.playstation.keySession != nil)
+                // Un seul ordinateur ouvert ou plusieurs : le panneau dit où aller.
+                Button(Ecran.session("shortcuts.displaysAndOtherComputers")) { app.sessions.commandTarget?.togglePanel(.computer) }
                     .keyboardShortcut("o", modifiers: [.control, .option, .command])
-                    .disabled(app.sessions.count < 2)
+                    .disabled(target?.isLive != true || target?.isVisitor == true || app.playstation.keySession != nil)
+                // Plusieurs ordinateurs : la fenêtre de l'ordinateur suivant, dans l'ordre d'ouverture.
+                Button("Ordinateur suivant") { app.sessions.showNext() }.disabled(app.sessions.count < 2)
             }
         }
         // Réglages de l'app (⌘,) ; ceux de connexion vont par ordinateur.

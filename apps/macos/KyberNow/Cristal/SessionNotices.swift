@@ -109,7 +109,7 @@ struct SessionNotices: View {
                 .id(n.id)
             }
         }
-        .padding(.top, session.barVisible ? 72 : 14)
+        .padding(.top, session.barVisible && session.barAnchor == nil ? 72 : 14)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: panel ? .bottom : .top) }
         .allowsHitTesting(!(now?.actions.isEmpty ?? true) || now?.close != nil)
@@ -136,7 +136,7 @@ struct SessionDialogs: View {
                     Image(decorative: last, scale: 1).resizable().aspectRatio(contentMode: .fit).frame(maxWidth: .infinity, maxHeight: .infinity).background(.black)
                 }
                 SessionCut()
-                KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: KN.Chamfer.session) { dialog }.id(moment)
+                KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: KN.Chamfer.session) { dialog }.environment(\.knDeckLayer, 2).id(moment)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

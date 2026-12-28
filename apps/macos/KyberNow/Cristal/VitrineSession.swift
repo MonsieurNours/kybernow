@@ -22,11 +22,19 @@ enum VitrineSessions {
         let work = id.hasSuffix(".travail")
         if work { s.picture = d.picture("montage"); s.tint = .glacier }
         s.facts = bar(work ? d.name("montage") : name, desktop: work)
+        if id.hasPrefix("session.fenetre.") { s.size = CGSize(width: 853, height: 533) }
+        func ms(_ a: String, _ b: String) -> String { t("common.ms", ["n": a + String(Ecran.comma) + b]) }
         func panel(_ part: SessionBarPart, _ view: some View) { s.open = part; s.panel = AnyView(view) }
         let end = id.hasSuffix(".bas")
         if let state = moment(id, name, d) { return VitrineScene(view: AnyView(state)) }
+        if id.hasPrefix("session.pastille.") { return pastille(String(id.dropFirst(17)), name, d).map { VitrineScene(view: AnyView($0)) } }
         switch id.replacingOccurrences(of: ".bas", with: "") {
         case "session.bureau.ouvert", "session.bureau.ouvert.travail": break
+        case "session.bureau.etat.faible.ouvert": s.facts = weakBar(name)
+        case "session.bureau.etat.invite.ouvert": s.facts = guest(name)
+        case "session.bureau.etat.ami.ouvert": s.facts = friend(name)
+        case "session.bureau.etat.relais.ouvert": s.facts?.place = t("common.viaTheRelay"); s.facts?.latency = t("common.ms", ["n": "17\(Ecran.comma)2"])
+        case "session.bureau.etat.enregistrement.ouvert": s.facts?.recording = "02:14"; s.facts?.latency = t("common.ms", ["n": "8\(Ecran.comma)8"])
         case "session.bureau.pan.ordi": panel(.computer, ComputerPanel(facts: computer(d), close: {}) { _ in })
         case "session.bureau.pan.stats": panel(.state, FiguresPanel(facts: figures(), close: {}) { _ in })
         case "session.bureau.pan.image": panel(.picture, PicturePanel(facts: picture(), close: {}) { _ in })
@@ -47,6 +55,87 @@ enum VitrineSessions {
             s.foot = AnyView(SessionNotice(icon: .rec, text: t("recording.recordingStartedOnTheComputer")))
             var f = SharingFacts(name: name, tab: .record); f.recording = "00:00"; s.facts?.recording = "00:00"
             panel(.share, SharingPanel(facts: f, close: {}) { _ in })
+        case "session.bureau.pan.image.perso": s.facts?.picture = t("profile.custom") + " · H.264"; s.facts?.latency = ms("8", "8"); panel(.picture, PicturePanel(facts: custom("h264"), close: {}) { _ in })
+        case "session.bureau.pan.image.relance":
+            var f = custom("h264"); f.restarting = true
+            s.facts?.picture = t("profile.custom") + " · H.264"
+            s.cut = false
+            panel(.picture, PicturePanel(facts: f, close: {}) { _ in })
+        case "session.bureau.etat.relance.fin":
+            s.facts?.picture = t("profile.custom") + " · H.264"; s.facts?.latency = ms("8", "8")
+            s.foot = AnyView(SessionNotice(icon: .ok, text: t("relance.newSettingsAreOn")))
+            panel(.picture, PicturePanel(facts: custom("h264"), close: {}) { _ in })
+        case "session.bureau.pan.image.pyrowave": s.facts?.picture = t("profile.custom") + " · PyroWave"; s.facts?.latency = ms("6", "7"); panel(.picture, PicturePanel(facts: custom("pyrowave"), close: {}) { _ in })
+        case "session.bureau.pan.stats.debit": s.facts?.picture = t("profile.custom") + " · HEVC"; panel(.state, FiguresPanel(facts: figures(target: t("statistics.mbitSSetByHand", ["n": "80"])), close: {}) { _ in })
+        case "session.bureau.pan.stats.fixe": panel(.state, FiguresPanel(facts: figures(target: t("statistics.mbitSFixed", ["n": "55"])), close: {}) { _ in })
+        case "session.bureau.pan.stats.pyrowave":
+            s.facts?.picture = t("profile.custom") + " · PyroWave"; s.facts?.latency = ms("6", "7")
+            panel(.state, FiguresPanel(facts: figures(.pyrowave, again: true, target: t("statistics.mbitSPyrowaveAutoPaused", ["n": "732"])), close: {}) { _ in })
+        case "session.bureau.etat.faible.stats", "session.bureau.pan.stats.points":
+            s.facts = weakBar(name)
+            panel(.state, FiguresPanel(facts: figures(.weak, again: true, target: t("statistics.mbitSLoweredNetworkSaturated", ["n": "24", "m": "55"])), close: {}) { _ in })
+        case "session.bureau.pan.son.camera":
+            var f = sound(); f.camera?.on = true; s.facts?.camera?.on = true
+            panel(.sound, SoundPanel(facts: f, close: {}) { _ in })
+        case "session.bureau.pan.son.coupe":
+            var f = sound(); f.muted = true; s.facts?.muted = true; s.facts?.sound = t("common.soundOff")
+            panel(.sound, SoundPanel(facts: f, close: {}) { _ in })
+        case "session.bureau.etat.micro":
+            var f = sound()
+            f.microphone = .init(on: false, help: t("refus.hasNoVirtualMicrophoneSee", ["n": name]), enabled: false, warns: true)
+            f.camera = .init(on: false, help: t("refus.sVirtualCameraIsntInstalled", ["n": name]), enabled: false, warns: true)
+            s.facts?.microphone?.enabled = false; s.facts?.camera?.enabled = false
+            panel(.sound, SoundPanel(facts: f, close: {}) { _ in })
+        case "session.bureau.etat.invite.image": s.facts = guest(name); panel(.picture, VisitorPicturePanel(facts: visitorPicture(guest: true), close: {}) { _ in })
+        case "session.bureau.etat.invite.stats":
+            s.facts = guest(name)
+            var f = figures(again: true); f.rows[3].value = ["2560 × 1440", t("common.fps", ["n": "120"]), "HEVC"].joined(separator: " · ")
+            panel(.state, FiguresPanel(facts: f, close: {}) { _ in })
+        case "session.bureau.etat.ami.image": s.facts = friend(name); panel(.picture, VisitorPicturePanel(facts: visitorPicture(guest: false), close: {}) { _ in })
+        case "session.bureau.etat.ami.fin":
+            s.facts = friend(name)
+            panel(.end, LeavePanel(facts: LeaveFacts(title: t("leave.giveTheComputerBackTo", ["n": "Camille"]), lines: [t("leave.disconnectingClosesTheSessionYou") + " " + t("leave.givingItBackEndsThe")],
+                                                     first: (t("leave.giveBackTheComputer"), .lend), leave: t("common.disconnect")), close: {}) { _ in })
+        case "session.bureau.etat.enregistrement.fin":
+            s.facts?.recording = "02:14"; s.facts?.latency = ms("8", "8")
+            panel(.end, LeavePanel(facts: LeaveFacts(title: t("leave.disconnectFrom", ["n": name]), lines: [t("recording.recording") + " 02:14. " + t("leave.recordingStopsAndTheFile")],
+                                                     first: (t("leave.stay"), nil), leave: t("common.disconnect")), close: {}) { _ in })
+        case "session.bureau.etat.invites.fin":
+            s.facts?.share = t("count.n1Guest")
+            panel(.end, LeavePanel(facts: LeaveFacts(title: t("leave.disconnectFrom", ["n": name]), lines: [t("leave.sharingStops", ["n": t("count.n1Guest")])], first: (t("leave.stay"), nil), leave: t("common.disconnect")), close: {}) { _ in })
+        case "session.bureau.pan.partage.demande", "session.bureau.pan.partage.copie":
+            let asks = id.hasSuffix("demande")
+            var f = SharingFacts(name: name)
+            f.code = "305 718"; f.link = "https://share.kybernow.app/rejoindre#305718"; f.speak = false
+            if asks { f.asks = [.init(id: "1", title: t("share.wantsToJoin", ["n": "Nadia"]), detail: t("share.iphoneOrIpadAwayFrom"))] } else { s.foot = AnyView(SessionNotice(icon: .ok, text: t("share.linkCopied"))) }
+            s.facts?.share = asks ? t("count.n1Request") : "305 718"; s.facts?.shareCalls = asks
+            if asks { s.facts?.latency = ms("9", "1") }
+            panel(.share, SharingPanel(facts: f, close: {}) { _ in })
+        case "session.bureau.pan.partage.arrete":
+            s.foot = AnyView(SessionNotice(icon: .sessionPartage, text: t("share.sharingStopped")))
+            panel(.share, SharingPanel(facts: SharingFacts(name: name), close: {}) { _ in })
+        case "session.bureau.pan.preter.code":
+            var f = SharingFacts(name: name, tab: .lend); f.lendCode = "864 207"; f.lendLink = "https://share.kybernow.app/pret#864207"
+            panel(.share, SharingPanel(facts: f, close: {}) { _ in })
+        case "session.bureau.pan.enreg.fini", "session.bureau.pan.enreg.non":
+            let done = id.hasSuffix("fini")
+            s.foot = AnyView(SessionNotice(icon: done ? .ok : .rec, text: t(done ? "recording.recordingSavedFindItIn" : "recording.pyrowaveAndAv1CantBe")))
+            if !done { s.facts?.picture = t("profile.custom") + " · PyroWave" }
+            panel(.share, SharingPanel(facts: SharingFacts(name: name, tab: .record), close: {}) { _ in })
+        case "session.bureau.etat.manette", "session.bureau.etat.manette.ds", "session.bureau.etat.manette.xbox":
+            var f = controls()
+            let kind = id.hasSuffix("ds") ? 1 : id.hasSuffix("xbox") ? 2 : 0, words = ["auto", "dualsense", "xbox"][kind]
+            f.pads[0].detail = "\(t("common.player", ["n": "1"])) · \(t("gamepadView.seenByGames"))\(french ? "\u{A0}: " : ": ")\(t("gamepadView.\(words)"))"
+            f.pads[0].seen = .init(options: ["auto", "dualsense", "xbox"].map { .init(id: $0, title: t("gamepadView.\($0)")) }, selection: words, help: t("gamepadViewHelp." + ["theDualsenseForGamesThat", "gamesShowTheDualsenseButtons", "forGamesThatOnlyKnow"][kind]) + " " + t("gamepadView.theControllerReconnectsForA"))
+            if kind > 0 { s.foot = AnyView(SessionNotice(icon: .pad, text: t("gamepadView.theControllerReconnectsForA"))) }
+            panel(.controls, ControlsPanel(facts: f, close: {}) { _ in })
+        case "session.bureau.plein": s.noticeTop = 72; s.facts?.fullScreen = t("plein.exitFullScreen"); s.notice = AnyView(SessionNotice(icon: .plein, text: t("common.fullScreen")))
+        case "session.fenetre.ouvert": break
+        case "session.fenetre.pan.ordi": panel(.computer, ComputerPanel(facts: computer(d), maxHeight: 455, close: {}) { _ in })
+        case "session.fenetre.pan.image": panel(.picture, PicturePanel(facts: picture(), narrow: true, maxHeight: 455, close: {}) { _ in })
+        case "session.fenetre.pan.son": panel(.sound, SoundPanel(facts: sound(), maxHeight: 455, close: {}) { _ in })
+        case "session.fenetre.pan.commandes": panel(.controls, ControlsPanel(facts: controls(), narrow: true, maxHeight: 455, close: {}) { _ in })
+        case "session.fenetre.pan.partage": panel(.share, SharingPanel(facts: SharingFacts(name: name), maxHeight: 455, close: {}) { _ in })
         default: return nil
         }
         s.atEnd = end
@@ -64,6 +153,12 @@ enum VitrineSessions {
         let camille = "Camille"
         switch id {
         case "session.bureau.image": break
+        case "session.fenetre.image": s.size = CGSize(width: 853, height: 533)
+        case "session.bureau.souris": notice(.commandes, t("mouse.gameMouse"))
+        case "session.bureau.etat.invite.peut": s.signals = SignalFacts(recording: "02:14"); notice(.pad, t("guest.youCanPlayWithA"))
+        case "session.bureau.etat.invite.arrive": s.signals = SignalFacts(recording: "02:14"); notice(.oeil, t("recording.isRecordingTheSession", ["n": camille]))
+        case "session.bureau.etat.directe.passe": notice(.vite, t("path.directConnectionThePictureArrives", ["n": "6"]))
+        case "session.bureau.etat.directe.relais": notice(.globe, t("path.theSessionGoesThroughThe"))
         case "session.bureau.arrivee": notice(nil, t("arrival.theMenuIsAtThe"))
         case "session.bureau.raccourcis.manette": s.notice = AnyView(SessionNotice(icon: .pad, combo: "L1 + R1 + Start + Select", text: french ? "\u{A0}: barre et raccourcis" : ": bar and shortcuts"))
         case "session.bureau.micro": open(); s.facts?.microphone?.on = true; notice(.micro, t("micro.microphoneSentTo", ["n": name]))
@@ -98,6 +193,61 @@ enum VitrineSessions {
         default: return nil
         }
         return s
+    }
+
+    /// Le menu de session en bouton flottant.
+    private static func pastille(_ id: String, _ name: String, _ d: VitrineData) -> VitrineSession? {
+        var s = VitrineSession(picture: d.picture("main"))
+        let end = id.hasSuffix(".bas")
+        s.button = SessionButtonFace()
+        s.atEnd = end
+        let rec = SessionSign(id: "rec", icon: .rond, tone: .live, label: ""), weak = SessionSign(id: "weak", icon: .sessionStats, tone: .warn, label: "")
+        func open(_ part: SessionBarPart? = nil, _ view: some View = EmptyView()) {
+            s.button = SessionButtonFace(open: true)
+            s.facts = s.facts ?? bar(name)
+            s.open = part
+            if part != nil { s.panel = AnyView(view) }
+        }
+        switch end ? String(id.dropLast(4)) : id {
+        case "image": break
+        case "arrivee": s.notice = AnyView(SessionNotice(text: t("arrival.theMenuIsInThis")))
+        case "ouvert": open()
+        case "pan.ordi": open(.computer, ComputerPanel(facts: computer(d), close: {}) { _ in })
+        case "pan.image": open(.picture, PicturePanel(facts: picture(), close: {}) { _ in })
+        case "pan.son": open(.sound, SoundPanel(facts: sound(), close: {}) { _ in })
+        case "pan.commandes": var c = controls(); c.menu = 1; open(.controls, ControlsPanel(facts: c, close: {}) { _ in })
+        case "pan.partage": open(.share, SharingPanel(facts: SharingFacts(name: name), close: {}) { _ in })
+        case "etat.enregistrement": s.signs = [rec]
+        case "etat.enregistrement.ouvert": s.facts = bar(name); s.facts?.recording = "02:14"; s.facts?.latency = t("common.ms", ["n": "8\(Ecran.comma)8"]); open()
+        case "etat.invite": s.signs = [rec]; s.notice = AnyView(SessionNotice(icon: .oeil, text: t("recording.isRecordingTheSession", ["n": "Camille"])))
+        case "etat.invite.ouvert": s.facts = guest(name); open()
+        case "etat.faible.ouvert": s.facts = weakBar(name); open()
+        case "etat.faible":
+            s.signs = [weak]
+            s.notice = AnyView(SessionNotice(icon: .sessionStats, tint: KNPalette(dark: true, tint: .spectre).warn, title: t("weakNetwork.theNetworkIsSlowingDown"), text: t("weakNetwork.theBitrateWentFromTo", ["n": "55", "m": "24"]),
+                                             actions: [NoticeAction("why", t("weakNetwork.seeWhy")) {}, NoticeAction("light", t("weakNetwork.lightenThePicture"), primary: true) {}]))
+        default: return nil
+        }
+        return s
+    }
+
+    static func weakBar(_ name: String) -> SessionBarFacts {
+        var f = bar(name)
+        f.link = .weak; f.state = t("state.weakNetwork"); f.latency = t("common.ms", ["n": "28\(Ecran.comma)0"])
+        return f
+    }
+
+    static func guest(_ name: String) -> SessionBarFacts {
+        var f = bar(name)
+        f.name = t("guest.guestOn", ["n": name]); f.place = t("role.spectator"); f.latency = t("common.ms", ["n": "8\(Ecran.comma)8"])
+        f.picture = t("guestQuality.auto"); f.controls = nil; f.share = nil; f.recording = "02:14"; f.microphone = nil; f.camera = nil; f.end = t("leave.leave")
+        return f
+    }
+
+    static func friend(_ name: String) -> SessionBarFacts {
+        var f = bar(name)
+        f.name = t("borrower.lentBy", ["n": "Camille"]); f.place = t("borrower.left", ["duree": "1 h 24"]); f.share = nil
+        return f
     }
 
     static func bar(_ name: String, desktop: Bool = false) -> SessionBarFacts {
@@ -149,32 +299,71 @@ enum VitrineSessions {
     private struct Dice {
         var g = 7
         mutating func roll() -> Double { g = g * 16807 % 2147483647; return Double(g) / 2147483647 }
-        mutating func chain() -> [Double] { [0.9, 2.4, 0.5, 1.2, 1.5, 2.3].map { $0 * (0.92 + roll() * 0.16) } }
+        mutating func chain(_ b: [Double]) -> [Double] { b.map { $0 * (0.92 + roll() * 0.16) } }
     }
 
-    static func figures() -> FigureFacts {
-        var dice = Dice(); _ = dice.chain()
-        var latency = (0..<31).map { _ in dice.chain().reduce(0, +) }
-        let rate = (0..<31).map { _ in 55 * (0.82 + dice.roll() * 0.15) }
-        let now = dice.chain()
-        latency[30] = now.reduce(0, +)
+    enum Net { case usual, weak, relay, pyrowave }
+
+    /// `again` : les maquettes retirent leurs mesures quand l'état change.
+    static func figures(_ net: Net = .usual, again: Bool = false, target: String? = nil) -> FigureFacts {
+        let usual = [0.9, 2.4, 0.5, 1.2, 1.5, 2.3]
+        let base = net == .weak ? [0.9, 2.4, 0.5, 21, 1.5, 2.3] : net == .relay ? [0.9, 2.4, 0.5, 9.5, 1.5, 2.3] : net == .pyrowave ? [0.9, 0.8, 0.5, 1.2, 0.9, 2.3] : usual
+        let goal: Double = net == .weak ? 24 : net == .pyrowave ? 732 : 55
+        var dice = Dice()
+        _ = dice.chain(usual)
+        func run(_ b: [Double], _ rates: (Int, Double) -> Double) -> ([Double], [Double], [Double]) {
+            let l = (0..<31).map { _ in dice.chain(b).reduce(0, +) }
+            let r = (0..<31).map { rates($0, dice.roll()) }
+            let now = dice.chain(b)
+            return (l.dropLast() + [now.reduce(0, +)], r, now)
+        }
+        let plain: (Int, Double) -> Double = { 55 * (0.82 + $1 * 0.15) }
+        if again { _ = run(usual, plain) }
+        let (latency, rate, now) = run(again ? base : usual, net == .weak ? { ($0 < 14 ? 55 : $0 < 17 ? 42 : $0 < 20 ? 31 : 24) * (0.86 + $1 * 0.12) } : { goal * (0.82 + $1 * 0.15) })
         let n = { (v: Double) in FiguresPanel.number(v) }
         let places: [FigureFacts.Place] = [.computer, .computer, .computer, .network, .here, .here]
+        let trip = net == .weak ? "38\(Ecran.comma)0" : net == .relay ? "17\(Ecran.comma)2" : "2\(Ecran.comma)1", weak = net == .weak
         return FigureFacts(latency: latency[30], frame: 1000 / 120,
                            steps: ["capture", "encoding", "sending", "network", "decoding", "display"].enumerated().map { .init(place: places[$0], name: t("step.\($1)"), ms: now[$0]) },
                            curves: [.init(name: t("statistics.latency"), values: latency, guide: 1000 / 120, guideName: t("statistics.n1Frame")) { t("common.ms", ["n": n($0)]) },
-                                    .init(name: t("statistics.bitrate"), values: rate, guide: 55, guideName: t("statistics.targetBitrate")) { t("common.mbitS", ["n": "\(Int($0.rounded()))"]) }],
-                           rows: [(t("statistics.targetBitrate"), t("statistics.mbitSAuto", ["n": "55"])), (t("statistics.connection"), t("common.direct")),
-                                  (t("statistics.network"), t("statistics.roundTripMs", ["n": "2\(Ecran.comma)1"])),
-                                  (t("group.picture"), ["2560 × 1440", t("common.fps", ["n": "120"]), "HEVC", "HDR"].joined(separator: " · ")),
+                                    .init(name: t("statistics.bitrate"), values: rate, guide: goal, guideName: t("statistics.targetBitrate")) { t("common.mbitS", ["n": "\(Int($0.rounded()))"]) }],
+                           rows: [(t("statistics.targetBitrate"), target ?? t("statistics.mbitSAuto", ["n": "55"])), (t("statistics.connection"), t(net == .relay ? "common.viaTheRelay" : "common.direct")),
+                                  (t("statistics.network"), t("statistics.roundTripMs", ["n": trip])),
+                                  (t("group.picture"), ["2560 × 1440", t("common.fps", ["n": "120"]), net == .pyrowave ? "PyroWave" : "HEVC", "HDR"].joined(separator: " · ")),
                                   (t("group.sound"), french ? "tampon 20 ms · sortie 12 ms" : "buffer 20 ms · output 12 ms"),
-                                  (t("statistics.lostFrames"), "0"), (t("statistics.lostPackets"), "0"), (t("statistics.keyframes"), "0")], pinned: false)
+                                  (t("statistics.lostFrames"), weak ? "14" : "0"), (t("statistics.lostPackets"), weak ? "312" : "0"), (t("statistics.keyframes"), weak ? "3" : "0")], pinned: false)
+    }
+
+    /// Un format choisi à la main : « Personnalisé, à partir de Jeu, 1 réglage changé ».
+    static func custom(_ format: String) -> PictureFacts {
+        var f = picture()
+        let pyro = format == "pyrowave"
+        f.changed = 1; f.name = ""
+        f.received = ["2560 × 1440", t("common.fps", ["n": "120"]), pyro ? "PyroWave" : "H.264"] + (pyro ? ["HDR"] : []) + [t("common.mbitS", ["n": pyro ? "732" : "55"])]
+        f.format.selection = format
+        f.format.help = r("formats.\(format)") + (pyro ? " " + r("formats.wifi") : "")
+        f.format.warns = pyro
+        if pyro { f.adaptive.help = r("debit.pause"); f.bitrate.spoken = t("common.mbitS", ["n": "732"]); f.bitrate.value = 0.8 } else {
+            f.colours.selection = 0
+            f.colours.help = r("couleursT.0") + " " + r("couleursNon.h264")
+            f.colours.options = (0..<3).map { .init(id: $0, title: r("value.couleurs.\($0)"), refused: $0 == 0 ? nil : "") }
+        }
+        return f
+    }
+
+    static func visitorPicture(guest: Bool) -> VisitorPictureFacts {
+        var f = VisitorPictureFacts(received: ["2560 × 1440", t("common.fps", ["n": "120"]), "HEVC"] + (guest ? [] : ["HDR"]) + [t("common.mbitS", ["n": "55"])])
+        if guest {
+            f.quality = .init(options: ["auto", "sameAsHost", "n4k60Hz", "n1080p60Hz", "n720p30Hz"].enumerated().map { .init(id: $0, title: t("guestQuality.\($1)")) }, selection: 0, help: t("qualite.theHostAlwaysComesFirst"))
+        } else { f.hdr = .init(on: true, help: t("hdr.richerColoursAndBrighterHighlights")) }
+        return f
     }
 }
 
 /// Une session ouverte : l'image de l'ordinateur, la barre, un panneau, un avis.
 struct VitrineSession: View {
     var picture: CGImage?
+    var size = CGSize(width: 1280, height: 800)
     var tint: KN.Tint = .spectre
     var facts: SessionBarFacts?
     var open: SessionBarPart?
@@ -186,17 +375,29 @@ struct VitrineSession: View {
     /// L'image assombrie ; vrai : fendue.
     var cut: Bool?
     var dialog: AnyView?
+    var button: SessionButtonFace?
+    var signs: [SessionSign] = []
     var atEnd = false
     @State private var frames: [SessionBarPart: CGRect] = [:]
+    @State private var column = CGRect.zero
+    private static let spot = CGRect(x: 12, y: 12, width: 48, height: 48)
 
     var body: some View {
         ZStack(alignment: .top) {
-            if let picture { Image(decorative: picture, scale: 2).resizable().aspectRatio(contentMode: .fill).frame(width: 1280, height: 800).clipped() }
+            if let picture { Image(decorative: picture, scale: 2).resizable().aspectRatio(contentMode: .fill).frame(width: size.width, height: size.height).clipped() }
             if let signals { SessionSignals(facts: signals).padding(14).frame(maxWidth: .infinity, alignment: .leading) }
             if let cut { SessionCut(split: cut, still: true) }
             if let dialog { dialog.frame(maxHeight: .infinity) }
-            if let facts { SessionBarView(facts: facts, slot: { _, label in label }, open: open) }
-            if let panel, let open, let from = frames[open] { SessionPanelPlace(from: from, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) { panel } }
+            if let button {
+                HStack(spacing: 5) { button; if !signs.isEmpty { SessionSigns(signs: signs) } }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if let facts {
+                    SessionColumnPlace(button: Self.spot, spot: .zero) {
+                        SessionBarView(facts: facts, slot: { _, label in label }, open: open, column: true)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SessionBoardSpace.name)) } action: { column = $0 }
+                    }
+                }
+            } else if let facts { SessionBarView(facts: facts, slot: { _, label in label }, open: open) }
+            if let panel, let open, let from = frames[open] { SessionPanelPlace(from: from, column: button == nil ? nil : column, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) { panel } }
             if let notice { notice.padding(.top, noticeTop) }
             if let foot { foot.padding(.bottom, 16).frame(maxHeight: .infinity, alignment: .bottom) }
         }

@@ -47,7 +47,7 @@ struct SessionPanel<Extra: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                if let back { PanelIcon(icon: .retour, label: Ecran.session("common.back"), action: back) }
+                if let back { PanelIcon(icon: .retour, label: Ecran.session("common.back"), action: back).environment(\.knDeckAside, true) }
                 VStack(alignment: .leading, spacing: 1.8) {
                     KNText(title, .panel, maxLines: 1).accessibilityAddTraits(.isHeader)
                     if let under { KNText(under, .custom(12, weight: 450, width: 84, leading: 1.3), maxLines: 1) }
@@ -55,7 +55,7 @@ struct SessionPanel<Extra: View, Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
                 extra
-                PanelIcon(icon: .non, label: Ecran.session("common.close"), ringed: ringed, action: close)
+                PanelIcon(icon: .non, label: Ecran.session("common.close"), ringed: ringed, action: close).environment(\.knDeckAside, true)
             }
             .padding(.leading, back == nil ? 20.25 : 6)
             .padding(.trailing, 6)
@@ -409,6 +409,7 @@ struct PanelSlider: View {
         .focused($focused)
         .focusEffectDisabled()
         .knFocusRing(focused, radius: 7, gap: -3)
+        .knDeckTarget(radius: 7, gap: -3, slide: { change(min(1, max(0, value + $0 * step)), true) }, press: {})
         .onMoveCommand { d in
             if d == .left || d == .down { change(max(0, value - step), true) } else { change(min(1, value + step), true) }
         }

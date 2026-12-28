@@ -49,6 +49,7 @@ struct KNPressable<Label: View>: View {
             .focused($focused)
             .focusEffectDisabled()
             .knFocusRing(focused, radius: radius, gap: focusGap)
+            .knDeckTarget(radius: radius, gap: focusGap, press: action)
             #if !os(tvOS)
             .onHover { hover = $0 }
             #endif

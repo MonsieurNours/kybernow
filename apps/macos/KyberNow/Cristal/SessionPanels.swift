@@ -117,7 +117,7 @@ struct PicturePanel: View {
                         KNIcon(p.icon, side: 20.1, color: on ? .white : SessionInk.quiet).padding(.top, 0.3)
                         VStack(alignment: .leading, spacing: 0) {
                             KNText(t("profile.\(p.name)"), .custom(15, weight: 600, leading: 1.35), maxLines: 1)
-                            KNText(r("profils.phrases.\(i)"), .custom(13.2, leading: 1.28), color: SessionInk.quiet)
+                            KNText(r("profils.phrases.\(i)"), .custom(13.2, leading: 1.28), color: SessionInk.quiet, wrap: .plain)
                         }
                         Spacer(minLength: 0)
                     }
@@ -339,7 +339,7 @@ struct ControlsFacts {
     struct Pad: Identifiable {
         let id: String
         let name: String
-        let detail: String
+        var detail: String
         /// « Manette vue par les jeux » ; nil : elle est déjà ce qu'elle semble (une Xbox).
         var seen: PictureFacts.Pick<String>?
         var features: [(name: String, note: String?, works: Bool)] = []

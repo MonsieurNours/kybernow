@@ -51,18 +51,8 @@ final class SessionController: NSObject, ObservableObject {
     @Published private(set) var barVisible = false
     /// La manette pilote la barre (L1 + R1 + START + SELECT).
     @Published private(set) var padMode = false
-    /// Élément de la barre qui a le focus en mode manette.
-    @Published private(set) var padFocus = 0
-    /// Éléments de la barre en mode manette : profil, souris, plein écran
-    /// (absent avec plusieurs écrans), déconnexion.
-    /// Un invité n'a que la qualité de l'image, le plein écran (absent avec
-    /// plusieurs écrans) et « Quitter le partage ».
-    /// Un ami qui emprunte : la souris, le plein écran et « Rendre l'ordinateur ».
-    var padItems: Int {
-        // Un ami : souris, plein écran, « Se déconnecter », « Rendre l'ordinateur ».
-        if isBorrower { return canToggleFullScreen ? 4 : 3 }
-        return isVisitor ? (canToggleFullScreen ? 3 : 2) : (canToggleFullScreen ? 4 : 3)
-    }
+    /// Les commandes à l'écran, quand la manette conduit.
+    let deck = KNDeck()
     @Published private(set) var closing = Closing()
     @Published private(set) var host: Host
     @Published private(set) var modeLabel = ""
@@ -81,17 +71,12 @@ final class SessionController: NSObject, ObservableObject {
     @Published private(set) var statsHistory: [VideoStats] = []
     /// Pertes depuis le début de la session.
     @Published private(set) var sessionLosses = (frames: 0, packets: 0)
-    /// Panneau des mesures détaillées, en bas à droite (⌃⌥⌘S).
-    @Published private(set) var statsPanel = false
     /// La liste des raccourcis, ouverte sur l'image (⌃⌥⌘/, bouton de la
     /// barre, menus) : elle garde le clavier et la manette tant qu'elle l'est.
     @Published private(set) var shortcuts: ShortcutSheet?
     /// L'avis « ⌃⌥⌘/ : tous les raccourcis », en bas de l'image, à l'arrivée
     /// de la première image (5 s ; « Rappel à chaque session »).
     @Published private(set) var shortcutsReminder: ShortcutReminder?
-    /// Bouton de fermeture du panneau, dans le repère de la vue de session :
-    /// seul endroit du panneau qui prend les clics.
-    var statsCloseRect: CGRect = .zero
     /// Souris en mode jeu en ce moment.
     @Published private(set) var mouseCaptured = false
     /// L'app est au premier plan (le trait de repère de la barre n'a de sens
@@ -151,13 +136,6 @@ final class SessionController: NSObject, ObservableObject {
     /// Le bandeau de PyroWave (« Passer en HEVC », croix), dans le repère de
     /// la vue de session : il prend les clics.
     var pyrowaveBannerRect: CGRect = .zero
-    /// Le panneau du partage a été demandé (l'avis d'une demande choisi) : la barre
-    /// s'ouvre et son bouton « Partager » ouvre le panneau (`ShareBarButton`).
-    @Published private(set) var sharePanelRequests = 0
-    private var sharePanelAskedAt = Date.distantPast
-    /// Le panneau « Prêter l'ordinateur… » a été demandé (l'avis d'une demande d'emprunt choisi).
-    @Published private(set) var lendPanelRequests = 0
-    private var lendPanelAskedAt = Date.distantPast
     private var screenObservers: [NSObjectProtocol] = []
     private var activeObservers: [NSObjectProtocol] = []
     private var screenCheck: Task<Void, Never>?
@@ -646,13 +624,19 @@ final class SessionController: NSObject, ObservableObject {
     var mode: (width: Int, height: Int, refresh: Int) { streamMode }
 
     func openPanel(_ part: SessionBarPart) {
-        guard cristalBar, part.hasPanel else { return }
+        guard part.hasPanel else { return }
         if !barVisible { setBar(true) }
         copied = nil
         if part == .controls { refreshPen() }
         if part == .computer { Task { await store.refreshAll() } }
         if part == .share, sharingTab == .lend { Task { await lend.load() } }
         panel = part
+    }
+
+    /// ⌃⌥⌘B : la barre s'ouvre et reste, ou se ferme.
+    func toggleBar() {
+        guard phase == .streaming else { return }
+        setBar(!barVisible)
     }
 
     func togglePanel(_ part: SessionBarPart) { panel == part ? closePanel() : openPanel(part) }
@@ -888,7 +872,7 @@ final class SessionController: NSObject, ObservableObject {
         container.addSubview(chrome)
         self.chrome = chrome
         // Le bouton flottant, au-dessus de tout, caché tant qu'il n'a pas lieu d'être.
-        let button = FloatingMenuButton(hostID: host.id)
+        let button = FloatingMenuButton(hostID: host.id, tint: host.crystal)
         button.onClick = { [weak self] in self?.floatingButtonClicked() }
         button.isHidden = true
         container.addSubview(button)
@@ -985,9 +969,21 @@ final class SessionController: NSObject, ObservableObject {
 
     /// Ce qui part de cet appareil ou s'enregistre, montré barre fermée.
     var signals: SignalFacts {
-        guard phase == .streaming, !barVisible else { return SignalFacts() }
+        guard phase == .streaming, !barVisible, !menuButton else { return SignalFacts() }
         return SignalFacts(recording: recordingShown.flatMap { $0.active ? $0.clock() : nil }, camera: cameraState == .sending, microphone: micShown && micOn && mic.reason == nil)
     }
+    /// Les mêmes, accolés à la pastille quand le menu est en bouton flottant.
+    private var signs: [SessionSign] {
+        guard phase == .streaming else { return [] }
+        var out: [SessionSign] = []
+        if recordingShown?.active == true { out.append(.init(id: "rec", icon: .rond, tone: .live, label: Ecran.session("recording.recording"))) }
+        if networkWeak { out.append(.init(id: "weak", icon: .sessionStats, tone: .warn, label: Ecran.session("state.weakNetwork"))) }
+        if micShown, micOn, mic.reason == nil { out.append(.init(id: "mic", icon: .micro, label: Ecran.session("micro.microphoneSentToTheComputer"))) }
+        if cameraState == .sending { out.append(.init(id: "cam", icon: .cam, tone: .live, label: Ecran.session("common.camera"))) }
+        return out
+    }
+    /// Où est la pastille entre les bords, de 0 à 1.
+    var buttonSpot: CGPoint { floatingButton?.spot ?? .zero }
     private var drawnSignals = SignalFacts()
     private var signalsTop: CGFloat = 14
     private var signalsClock: Timer?
@@ -1025,7 +1021,7 @@ final class SessionController: NSObject, ObservableObject {
         // Les témoins (enregistrement, caméra, micro) restent toute la session :
         // ils sont tracés dans l'image (`setSignals`), pas dans cette couche.
         refreshSignals()
-        let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned || padMode || hint != nil || statsPanel || screenOfferShown
+        let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned || padMode || hint != nil || screenOfferShown
             || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil
         if chrome?.isHidden == needed { chrome?.isHidden = !needed }
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
@@ -1044,6 +1040,7 @@ final class SessionController: NSObject, ObservableObject {
         if let floatingButton {
             if floatingButton.isHidden == button { floatingButton.isHidden = !button }
             floatingButton.active = button && barVisible
+            floatingButton.signs = button ? signs : []
         }
         if streaming {
             // Le bloc le dit lui-même quand on est entré ; au plus tard deux
@@ -1651,8 +1648,7 @@ final class SessionController: NSObject, ObservableObject {
     /// Bouton flottant, barre ouverte : Échap la referme (sans partir à l'ordinateur).
     private func escapeWithBar() -> Bool {
         if panel != nil { closePanel(); return true }
-        if cristalBar, barVisible { setBar(false); return true }
-        guard menuButton, barVisible, !padMode, !barMenuOpen else { return false }
+        guard barVisible else { return false }
         setBar(false)
         return true
     }
@@ -1664,12 +1660,17 @@ final class SessionController: NSObject, ObservableObject {
     /// (connexion, reconnexion), rien : la manette reste à l'ordinateur.
     private func gamepadCombo() {
         // Seule la session active a la manette (plusieurs ordinateurs).
-        guard phase == .streaming, focusActive else { return }
+        #if DEBUG
+        let ours = focusActive || engine == nil
+        #else
+        let ours = focusActive
+        #endif
+        guard phase == .streaming, ours else { return }
         if shortcuts != nil { return closeShortcuts() }
         if padMode {
             setBar(false)
         } else {
-            padFocus = 0
+            deck.clear()
             withAnimation(.easeOut(duration: 0.2)) { padMode = true }
             engine?.setGamepadCaptured(true)
             setBar(true)
@@ -1684,56 +1685,12 @@ final class SessionController: NSObject, ObservableObject {
         }
         guard padMode else { return }
         switch key {
-        case .left: padFocus = (padFocus + padItems - 1) % padItems
-        case .right: padFocus = (padFocus + 1) % padItems
-        case .back: setBar(false)
-        case .accept: activatePadFocus()
-        case .up, .down: break
-        }
-    }
-
-    private func activatePadFocus() {
-        if isBorrower {
-            // Souris suivante, plein écran, « Se déconnecter », « Rendre l'ordinateur ».
-            if padFocus == 0 {
-                let all = MouseChoice.allCases
-                setMouse(all[((all.firstIndex(of: host.settings.mouse) ?? 0) + 1) % all.count])
-            } else if padFocus == 1, canToggleFullScreen {
-                toggleFullScreen()
-            } else if padFocus == padItems - 2 {
-                end()
-            } else {
-                askGiveBack()
-            }
-            return
-        }
-        if isGuest {
-            // Qualité de l'image (suivante : Auto → Comme l'hôte → 4K → 1080p → 720p), plein écran, quitter.
-            if padFocus == 0 {
-                let all = ShareQuality.allCases
-                setShareQuality(all[((all.firstIndex(of: shareQuality) ?? 0) + 1) % all.count])
-            } else if padFocus == 1, canToggleFullScreen {
-                toggleFullScreen()
-            } else {
-                end()
-            }
-            return
-        }
-        switch padFocus {
-        case 0:
-            // Profil suivant (Jeu → Bureau → Max → Auto, Auto seulement avec un test gardé).
-            let all = Profile.allCases.filter { $0 != .auto || host.settings.auto != nil }
-            let next = host.settings.profile.flatMap { all.firstIndex(of: $0) }.map { all[($0 + 1) % all.count] } ?? .jeu
-            select(next)
-        case 1:
-            // Souris suivante (Auto → Bureau → Jeu).
-            let all = MouseChoice.allCases
-            let i = all.firstIndex(of: host.settings.mouse) ?? 0
-            setMouse(all[(i + 1) % all.count])
-        case 2 where canToggleFullScreen:
-            toggleFullScreen()
-        default:
-            end()
+        case .left: deck.move(-1, 0)
+        case .right: deck.move(1, 0)
+        case .up: deck.move(0, -1)
+        case .down: deck.move(0, 1)
+        case .accept: deck.press()
+        case .back: if panel != nil { closePanel() } else { setBar(false) }
         }
     }
 
@@ -2569,8 +2526,6 @@ final class SessionController: NSObject, ObservableObject {
         engine?.stop()
         stats = nil
         audioStats = nil
-        statsPanel = false
-        statsCloseRect = .zero
         clearShortcuts()
         #if DEBUG
         // Démonstration, sans cœur derrière : le bilan d'Admin un instant après.
@@ -2621,17 +2576,8 @@ final class SessionController: NSObject, ObservableObject {
         guard !isVisitor, phase == .streaming else { return }
         withAnimation(.easeIn(duration: 0.2)) { hint = nil }
         hintRect = .zero
-        if cristalBar { sharingTab = .share; return openPanel(.share) }
-        setBar(true)
-        sharePanelAskedAt = Date()
-        sharePanelRequests += 1
-    }
-
-    /// La barre, une fois ouverte, ouvre le panneau du partage si l'avis d'une
-    /// demande vient d'être choisi (vrai une seule fois, dans les deux secondes).
-    func takeSharePanelRequest() -> Bool {
-        defer { sharePanelAskedAt = .distantPast }
-        return Date().timeIntervalSince(sharePanelAskedAt) < 2
+        sharingTab = .share
+        openPanel(.share)
     }
 
     /// Une demande vient d'arriver pendant la session : l'avis bref « {prénom}
@@ -2764,9 +2710,7 @@ final class SessionController: NSObject, ObservableObject {
 
     /// ⌃⌥⌘S : panneau des mesures détaillées.
     func toggleStatsPanel() {
-        if cristalBar { return togglePanel(.state) }
-        withAnimation(Theme.easeOut) { statsPanel.toggle() }
-        if !statsPanel { statsCloseRect = .zero }
+        togglePanel(.state)
     }
 
     // MARK: - Raccourcis (docs/link-ui.md, « Raccourcis »)
@@ -2986,17 +2930,8 @@ final class SessionController: NSObject, ObservableObject {
         guard !isVisitor, phase == .streaming else { return }
         withAnimation(.easeIn(duration: 0.2)) { hint = nil }
         hintRect = .zero
-        if cristalBar { sharingTab = .lend; return openPanel(.share) }
-        setBar(true)
-        lendPanelAskedAt = Date()
-        lendPanelRequests += 1
-    }
-
-    /// La barre, une fois ouverte, ouvre le panneau du prêt si l'avis d'une
-    /// demande vient d'être choisi (vrai une seule fois, dans les deux secondes).
-    func takeLendPanelRequest() -> Bool {
-        defer { lendPanelAskedAt = .distantPast }
-        return Date().timeIntervalSince(lendPanelAskedAt) < 2
+        sharingTab = .lend
+        openPanel(.share)
     }
 
     /// Une demande d'emprunt pendant la session : « {prénom} veut emprunter
@@ -3095,9 +3030,8 @@ final class SessionController: NSObject, ObservableObject {
     /// « Rendre l'ordinateur » : la confirmation (« Rendre l'ordinateur à {hôte} ? »), puis le prêt finit.
     func askGiveBack() {
         guard isBorrower, isLive, phase != .ending else { return }
-        // La barre de la 0.90 pose la question dans son panneau.
-        if cristalBar { return openPanel(.end) }
-        giveBackNow(asking: true)
+        // La barre pose la question dans son panneau.
+        openPanel(.end)
     }
 
     /// Rendre l'ordinateur : le prêt finit.
@@ -3148,8 +3082,6 @@ final class SessionController: NSObject, ObservableObject {
         engine?.stop()
         stats = nil
         audioStats = nil
-        statsPanel = false
-        statsCloseRect = .zero
         clearShortcuts()
         setBar(false)
         // L'échec se lit sur l'écran principal ; les autres fenêtres se ferment.
@@ -3429,6 +3361,19 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// Démonstration : la manette (combo, gauche, droite, haut, bas, a, b).
+    func trialPad(_ key: String) {
+        switch key {
+        case "combo": gamepadCombo()
+        case "gauche": gamepadNavigate(.left)
+        case "droite": gamepadNavigate(.right)
+        case "haut": gamepadNavigate(.up)
+        case "bas": gamepadNavigate(.down)
+        case "a": gamepadNavigate(.accept)
+        default: gamepadNavigate(.back)
+        }
     }
 
     /// Démonstration : un état de la session, demandé de l'extérieur (Trial.swift).

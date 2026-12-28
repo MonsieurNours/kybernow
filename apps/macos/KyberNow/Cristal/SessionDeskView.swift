@@ -90,7 +90,7 @@ struct LeavePanel: View {
             VStack(alignment: .leading, spacing: 10.5) {
                 ForEach(facts.lines, id: \.self) { KNText($0, .panelText, color: SessionInk.quiet) }
                 HStack(spacing: 7.5) {
-                    PanelButton(title: facts.first.title, icon: facts.first.icon) { act(false) }
+                    PanelButton(title: facts.first.title, icon: facts.first.icon, ringed: true) { act(false) }
                     PanelButton(title: facts.leave, kind: .primary) { act(true) }
                 }
             }
@@ -108,6 +108,7 @@ struct SessionDeskView: View {
     @State private var frames: [SessionBarPart: CGRect] = [:]
     /// Le panneau montré : gardé pendant qu'il se referme.
     @State private var shown: SessionBarPart?
+    @State private var column = CGRect.zero
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
@@ -115,11 +116,19 @@ struct SessionDeskView: View {
             let narrow = g.size.width < 1060, high = g.size.height - 78
             ZStack(alignment: .top) {
                 Color.clear
-                KNSurface(shown: session.barVisible, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar }.frame(maxWidth: .infinity)
+                if let button = session.barAnchor {
+                    SessionColumnPlace(button: button, spot: session.buttonSpot) {
+                        KNSurface(shown: session.barVisible, from: button, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar(column: true) }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SessionBoardSpace.name)) } action: { column = $0 }
+                    }
+                } else {
+                    KNSurface(shown: session.barVisible, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar(column: false) }.frame(maxWidth: .infinity)
+                }
                 if let part = session.panel ?? shown, let from = frames[part] {
-                    SessionPanelPlace(from: from, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) {
+                    SessionPanelPlace(from: from, column: session.barAnchor == nil ? nil : column, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) {
                         KNSurface(shown: session.panel != nil, from: from, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session, gone: { shown = nil }) {
                             panel(part, narrow, high)
+                                .environment(\.knDeckLayer, 1)
                                 .background(GeometryReader { p in
                                     Color.clear.onChange(of: p.frame(in: .global), initial: true) { _, r in if session.panel != nil { session.panelRect = r } }
                                 })
@@ -140,14 +149,14 @@ struct SessionDeskView: View {
 
     // MARK: La barre
 
-    private var bar: some View {
+    private func bar(column: Bool) -> some View {
         TimelineView(.animation(minimumInterval: 1, paused: session.recordingShown?.active != true && !session.isBorrower)) { time in
             SessionBarView(facts: session.barFacts(at: time.date), slot: { part, label in
-                Button { press(part) } label: { label }.buttonStyle(.plain).disabled(!usable(part)).help(help(part))
-            }, open: session.panel)
+                Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.disabled(!usable(part)).help(help(part))
+            }, open: session.panel, column: column)
         }
         .background(GeometryReader { g in Color.clear.preference(key: SessionBarRectKey.self, value: g.frame(in: SessionChrome.space)) })
-        .padding(.horizontal, 8)
+        .padding(.horizontal, column ? 0 : 8)
     }
 
     private func usable(_ p: SessionBarPart) -> Bool {

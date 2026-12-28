@@ -76,6 +76,7 @@
 		56ADD2F99CFE6C7BA14A69EA /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09097EF9FD0A52E596CF313E /* Language.swift */; };
 		588BE066FF669E8DF9D3E008 /* settings.fr.json in Resources */ = {isa = PBXBuildFile; fileRef = 4B82B8ED109D98FC7BCB23E4 /* settings.fr.json */; };
 		594E8E2E5640D463E694F858 /* HomeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 364EA2A3151DBC1A31CD50D6 /* HomeLayout.swift */; };
+		59DE57A31FC32779F688EF6A /* KNDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 126153E6325BE9CAAAF3F001 /* KNDeck.swift */; };
 		5A4903BA6EDAE4288A5C79A4 /* PlayStationSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6B90BA7CD90EBC558307D36 /* PlayStationSettings.swift */; };
 		5D63E57F9269D22558FDD478 /* CrystalBlockEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D125B24AE768CDEA9B207859 /* CrystalBlockEngine.swift */; };
 		60CC537266B24B6AEA4DD532 /* SessionStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = C685DD942CAC0178A5999A54 /* SessionStates.swift */; };
@@ -179,6 +180,7 @@
 		EBCF34A08AF989BE132E8052 /* Accounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37C6A76299D9E197C2FE1162 /* Accounts.swift */; };
 		EC7BE0F92DE4BE9C45C6E280 /* CloudPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99198F43007755A8AA639EA3 /* CloudPublisher.swift */; };
 		ECCCC6218EE98A37B32E4ED2 /* d-glacier-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = 73BDB826A93D7273E89FA8F1 /* d-glacier-nuit.webp */; };
+		EEC60D4FCE3E0E0FDE07AF41 /* SessionButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ACEB78B058124F2154BA6E2 /* SessionButton.swift */; };
 		EF3A238235E625C782A326F0 /* InputCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940774B27B5F893F6D351931 /* InputCore.swift */; };
 		F09CDB5E3D53DE0FCBC081D4 /* MicUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C1E162A6B7ECA42BAB04CAE /* MicUI.swift */; };
 		F1874911524DC52F57C85630 /* sol-glacier.webp in Resources */ = {isa = PBXBuildFile; fileRef = DDC8CF6E7FF728FC53455081 /* sol-glacier.webp */; };
@@ -232,6 +234,7 @@
 		0FEC696793E4303CFE253150 /* p-eteint-nuit.webp */ = {isa = PBXFileReference; path = "p-eteint-nuit.webp"; sourceTree = "<group>"; };
 		1001E0DA721843547E94E1BA /* Block.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Block.swift; sourceTree = "<group>"; };
 		10248976469A360397DAF8B2 /* HomeParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeParts.swift; sourceTree = "<group>"; };
+		126153E6325BE9CAAAF3F001 /* KNDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNDeck.swift; sourceTree = "<group>"; };
 		12E23FB2EC046A6F93E8D8AA /* WelcomeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeViews.swift; sourceTree = "<group>"; };
 		13248073F9AED7D7E812E4C8 /* AccountCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountCore.swift; sourceTree = "<group>"; };
 		158698A45499ED85877056C8 /* LendViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LendViews.swift; sourceTree = "<group>"; };
@@ -280,6 +283,7 @@
 		524D5AD0DB9D09B73DB0F902 /* p-spectre-jour.webp */ = {isa = PBXFileReference; path = "p-spectre-jour.webp"; sourceTree = "<group>"; };
 		5894FA6B7B20AA3B540B6E37 /* SessionChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionChrome.swift; sourceTree = "<group>"; };
 		59175CEA836F6D1D12160DAB /* PlayStationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationViews.swift; sourceTree = "<group>"; };
+		5ACEB78B058124F2154BA6E2 /* SessionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionButton.swift; sourceTree = "<group>"; };
 		5DE4BC6A6E5DD14B49C73BD5 /* SessionDeskView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDeskView.swift; sourceTree = "<group>"; };
 		5DF4EB6B53960D68B69DE19D /* StreamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamView.swift; sourceTree = "<group>"; };
 		5F171DDB5AF0AA06726DE8CD /* RecordingCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingCore.swift; sourceTree = "<group>"; };
@@ -416,6 +420,7 @@
 			isa = PBXGroup;
 			children = (
 				2BE1F6777B706BBB524F5FCE /* KNControls.swift */,
+				126153E6325BE9CAAAF3F001 /* KNDeck.swift */,
 				8506B1A673D35ECDE48E4AED /* KNMotion.swift */,
 				F08B45E52C9C6DE64472D9D6 /* KNPalette.swift */,
 				DDD754056D4CCD04E16936CF /* KNPicture.swift */,
@@ -658,6 +663,7 @@
 				10248976469A360397DAF8B2 /* HomeParts.swift */,
 				C153B177D51015E1CA6E5CCA /* SessionBar.swift */,
 				1DD1115C9BE228BDFB2A0C08 /* SessionBoard.swift */,
+				5ACEB78B058124F2154BA6E2 /* SessionButton.swift */,
 				454C4ED5BB70B6C457C56660 /* SessionDesk.swift */,
 				5DE4BC6A6E5DD14B49C73BD5 /* SessionDeskView.swift */,
 				51DD77C8BD2DCA5EBFDA2AEC /* SessionFigures.swift */,
@@ -918,6 +924,7 @@
 				3BA2E40FFEADC133A529652D /* Immersive.swift in Sources */,
 				0D7DB35F67816B86E07B4330 /* JoinFlow.swift in Sources */,
 				28634D199D8C3BC86C3CAF24 /* KNControls.swift in Sources */,
+				59DE57A31FC32779F688EF6A /* KNDeck.swift in Sources */,
 				FC764171544E2DFE2B534BBB /* KNMotion.swift in Sources */,
 				F89BB0422C4B9CB481ADCB3E /* KNPalette.swift in Sources */,
 				97E12C1F3347C2FC01D7FC3E /* KNPicture.swift in Sources */,
@@ -944,6 +951,7 @@
 				01C72D414F47D44DBE853ADD /* PlayStationViews.swift in Sources */,
 				6437E5BFE8C034F62F0B1B56 /* SessionBar.swift in Sources */,
 				00E037B1F5B01F7A40559D6A /* SessionBoard.swift in Sources */,
+				EEC60D4FCE3E0E0FDE07AF41 /* SessionButton.swift in Sources */,
 				6568003A1DE3783D41253FE9 /* SessionChrome.swift in Sources */,
 				16C0354618A9B5E7CD26DE58 /* SessionController.swift in Sources */,
 				807606250725E40DF48394A6 /* SessionDesk.swift in Sources */,
