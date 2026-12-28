@@ -739,23 +739,39 @@ pub async fn at_the_desk(s: &AppState, doubt: Doubt) -> Result<(), Msg> {
 /// de partage. `None` : Kyber ne le dit pas.
 pub async fn kyber_sessions(s: &AppState) -> Option<Vec<(String, Value)>> {
     match who_is_there(s).await {
-        There::Sessions(list) => Some(list),
+        There::Sessions(list) => Some(list.into_iter().map(|x| (x.user, x.role)).collect()),
         There::Nobody | There::Unknown => None,
     }
 }
 
 /// Ce que Kyber dit de ses sessions.
 pub enum There {
-    Sessions(Vec<(String, Value)>),
+    Sessions(Vec<Session>),
     /// Rien n'écoute sur son port : il ne sert personne.
     Nobody,
     Unknown,
 }
 
+pub struct Session {
+    pub user: String,
+    role: Value,
+    /// L'image ou les commandes passent. Une connexion jamais allée jusque-là
+    /// (app partie entre-temps) reste dans la liste de Kyber sans servir à personne.
+    pub active: bool,
+}
+
 pub async fn who_is_there(s: &AppState) -> There {
     match crate::kyber_proxy::kyber_call(s, axum::http::Method::GET, "/kybernow/sessions", None).await {
         Ok((status, v)) => match v["sessions"].as_array().filter(|_| status.is_success()) {
-            Some(list) => There::Sessions(list.iter().map(|x| (x["user"].as_str().unwrap_or_default().to_string(), x["role"].clone())).collect()),
+            Some(list) => {
+                let session = |x: &Value| Session {
+                    user: x["user"].as_str().unwrap_or_default().to_string(),
+                    role: x["role"].clone(),
+                    // Un Kyber qui ne le dirait pas : dans le doute, elle sert.
+                    active: x["streaming"] != false || x["inputs"] != false,
+                };
+                There::Sessions(list.iter().map(session).collect())
+            }
             None => There::Unknown,
         },
         Err(e) if e.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused) => There::Nobody,

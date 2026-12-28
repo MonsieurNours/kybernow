@@ -1497,7 +1497,8 @@ async fn un_retrait_en_attente_ne_coupe_pas_une_session_qu_admin_a_oubliee() {
     // La session est la sienne : elle ne se gêne pas elle-même.
     assert!(!crate::api::kyber_busy(s, Some("id-trusted")).await);
     assert!(crate::api::kyber_busy(s, Some("id-legacy")).await);
-    kyber.sessions.lock().unwrap().clear();
+    // Une connexion restée dans la liste, sans image ni commandes, ne sert à personne.
+    *kyber.sessions.lock().unwrap() = vec![json!({ "user": "legacy", "role": null, "streaming": false, "inputs": false })];
     assert!(crate::api::apply_pending_access(s, None, None).await);
     assert_eq!(s.service.run_id().as_deref(), Some("simulé-2"));
     assert!(!s.pending_access.waiting());

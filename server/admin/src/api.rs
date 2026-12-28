@@ -2206,7 +2206,7 @@ pub(crate) async fn kyber_busy(s: &AppState, except: Option<&str>) -> bool {
     let silent = match rights::who_is_there(s).await {
         rights::There::Sessions(list) => {
             let own = |user: &str| except.is_some_and(|id| s.rights.device_of(user).as_deref() == Some(id) || s.activity.live().is_some_and(|l| l.device_id == id && l.user == user));
-            if list.iter().any(|(user, _)| !own(user)) {
+            if list.iter().any(|x| x.active && !own(&x.user)) {
                 return true;
             }
             false
