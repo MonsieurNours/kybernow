@@ -66,7 +66,7 @@ export class Block {
   /** @param place { x, y, side } : centre et côté du bloc (hauteur, pour une stèle). */
   constructor({ shape = "block", tint = "spectre", dark = true, place }) {
     Object.assign(this, { shape, tint, dark, reduced: false, fixed: false, veil: 1, pictures: false, still: place.side <= THUMBNAIL, tired: false, tiredRuns: 0, slow: 0, warm: WARM_UP, dropping: false, told: false, width: 0, height: 0, scale: 1, density: 1,
-      color: [...DIVE[tint]], leanNow: [0, 0], leanTo: [0, 0], size: null, stage: null, video: false, phase: "rest", landing: null, beamOffAt: null, launch: false, drawn: false, capture: false, last: null, veiled: false });
+      color: [...DIVE[tint]], leanNow: [0, 0], leanTo: [0, 0], size: null, stage: null, video: false, phase: "rest", landing: null, beamOffAt: null, launch: false, drawn: false, capture: false, last: null, stalled: false, veiled: false });
     const v = this.v = {};
     for (const [k, x] of Object.entries({ x: place.x, y: place.y, side: place.side, beam: 0, opening: 0, alive: 1, part: 1, behind: 1, fade: 0, cover: 1 })) v[k] = new Value(x);
   }
@@ -194,7 +194,8 @@ export class Block {
   }
   /** Avance jusqu'à `now` ; rend l'image à dessiner. */
   tick(now) {
-    const v = this.v, dt = this.last === null ? 0 : clamp(now - this.last, 0, STEP_MAX);
+    // Un figement isolé ne fait pas sauter le geste ; deux de suite, c'est un appareil lent, et le geste suit l'heure.
+    const v = this.v, gap = this.last === null ? 0 : Math.max(0, now - this.last), dt = this.stalled ? gap : Math.min(gap, STEP_MAX); this.stalled = gap > STEP_MAX;
     if (this.last === null) { this.warm = WARM_UP; this.slow = 0; }
     if (this.dropping && dt > 0) { this.dropping = false; this.#dissolve(V.block.reducedClose, JOIN); v.opening.set(0); }
     if (this.launch && dt > 0) { this.launch = false; if (this.program === "live") this.#dissolve(STARTUP.normal.wake[1] - STARTUP.normal.wake[0], OUT); }

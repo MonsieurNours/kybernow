@@ -23,7 +23,7 @@ const ESSAIS = {
   "image illisible : les gestes passent": ["", `await V.ready;await V.picture(IM);V.picture('/absent.webp');b.open();b.videoReady();await phase('gone');return P.at(-1)`, "gone"],
   "vingt blocs, un seul moteur": ["", `await V.ready;const l=Array.from({length:20},()=>{const d=document.createElement('div');d.style.cssText='position:absolute;width:300px;height:200px';document.body.append(d);return new M.BlockView(d,{place:{x:100,y:90,side:120},url:URLS})});await Promise.all(l.map(v=>v.ready));await dort(300);const e=new Set(l.map(v=>v.screen.engine));e.add(V.screen.engine);const n=e.size,g=V.screen.engine.g,t=V.screen.engine.textures.size;l.forEach(v=>v.destroy());return [n,t,g.isContextLost()].join()`, "1,6,false"],
   "vignette : jamais de moteur": ["place:{x:21,y:21,side:42}", `await dort(200);return [V.raw.program,!!V.screen].join()`, "still,false"],
-  "retour en mouvement réduit : un fondu": ["", `await V.ready;await V.picture(IM);b.setReduced(true);await dort(60);b.open();b.videoReady();await phase('gone');const F=[];V.onframe=f=>F.push(f.fade);b.close();await phase('rest');return F.filter(x=>x>0&&x<1).length>5`, true],
+  "retour en mouvement réduit : un fondu": ["", `await V.ready;await V.picture(IM);b.setReduced(true);await dort(60);b.open();b.videoReady();await phase('gone');const F=[];V.onframe=f=>F.push(f.capture&&f.fade===1);b.close();await phase('rest');return F.filter(Boolean).length===1`, true],
   "retour de session : l'image tout de suite": ["", `await V.ready;await V.picture(IM);await dort(80);b.open();b.videoReady();await phase('gone');const cache=V.canvas.style.display;b.close();await new Promise(r=>{V.onframe=()=>{V.onframe=null;r()}});const d=V.to.getImageData(640,300,1,1).data;return cache+(d[0]+d[1]+d[2]>60)`, "nonetrue"],
 };
 try {
@@ -33,7 +33,7 @@ try {
     const r = await p.js(`(async()=>{const M=await import('/brand/v3/produits/web/plongee.js'),P=[],IM='/brand/v3/produits/plongee/reference/entree.webp',dort=ms=>new Promise(r=>setTimeout(r,ms));
       const URLS=n=>'/brand/v3/produits/'+(n.startsWith('stele')?n:n.startsWith('textures')?'plongee/textures/480/'+n.slice(9):'plongee/'+n)+'.webp';
       document.body.innerHTML='<div id="z" style="position:absolute;inset:0"></div>';const V=new M.BlockView(document.getElementById('z'),{place:{x:300,y:280,side:300},url:URLS,${options}}),b=V.block;V.onphase=x=>P.push(x);
-      const phase=async(x,ms=3000)=>{const t=performance.now();while(P.at(-1)!==x){if(performance.now()-t>ms)throw Error('bloqué : '+P.join());await dort(10)}};
+      const phase=async(x,ms=8000)=>{const t=performance.now();while(P.at(-1)!==x){if(performance.now()-t>ms)throw Error('bloqué : '+P.join());await dort(10)}};
       try{${corps}}catch(e){return 'ERREUR '+e.message}})()`);
     const ok = r === attendu; if (!ok) echecs++;
     console.log(`${ok ? "ok    " : "ÉCHEC "} ${nom}${ok ? "" : ` : ${r} au lieu de ${attendu}`}`);

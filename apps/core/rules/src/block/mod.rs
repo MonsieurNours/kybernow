@@ -25,8 +25,9 @@ const DENSITY_MAX: f64 = 1.5;
 const WIDTH_MAX: f64 = 1920.0;
 /// Part du chemin faite en une image à 60 Hz, vers le pointeur et la teinte.
 const FOLLOW: f64 = 0.12;
-/// Au-delà, le temps perdu ne compte pas : une app figée un instant (décodeur
-/// qui démarre) ne fait pas sauter le geste.
+/// Au-delà, le temps perdu ne compte pas, une fois : une app figée un instant
+/// (décodeur qui démarre) ne fait pas sauter le geste. Deux de suite, c'est un
+/// appareil lent : le geste suit l'heure, il ne dure pas plus longtemps pour lui.
 const STEP_MAX: f64 = 100.0;
 /// Un rendu trop long, et combien de suite avant de passer aux images. Les
 /// premiers rendus d'un geste ne comptent pas : programme pas encore chaud,
@@ -279,6 +280,8 @@ pub struct Block {
     drawn: bool,
     capture: bool,
     last: Option<f64>,
+    /// L'image d'avant s'est fait attendre.
+    stalled: bool,
 }
 
 impl Block {
@@ -326,6 +329,7 @@ impl Block {
             drawn: false,
             capture: false,
             last: None,
+            stalled: false,
         }
     }
 
@@ -738,7 +742,9 @@ impl Block {
 
     /// Avance jusqu'à l'heure `now` et rend l'image à dessiner.
     pub fn tick(&mut self, now: f64) -> Frame {
-        let dt = self.last.map_or(0.0, |l| (now - l).clamp(0.0, STEP_MAX));
+        let gap = self.last.map_or(0.0, |l| (now - l).max(0.0));
+        let dt = if self.stalled { gap } else { gap.min(STEP_MAX) };
+        self.stalled = gap > STEP_MAX;
         if self.last.is_none() {
             // Un geste commence après un repos.
             self.warm = WARM_UP;

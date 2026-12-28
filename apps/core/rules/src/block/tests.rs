@@ -204,6 +204,28 @@ fn repli_et_nouvelle_chance() {
     assert_eq!(b.program(), Program::Pictures, "trop de fois : on n'insiste plus");
 }
 
+/// Trois images par seconde : la connexion dure à peine plus que les gestes. Un seul figement, lui, est pardonné.
+#[test]
+fn appareil_tres_lent() {
+    let run = |steps: &mut dyn FnMut() -> f64| {
+        let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { x: 232.0, y: 250.0, side: 318.0 });
+        b.set_surface(1280.0, 800.0, 1.0);
+        b.set_picture(Some((1920.0, 1080.0)));
+        b.tick(0.0);
+        b.open();
+        let mut now = 0.0;
+        while b.tick(now).phase != Phase::Inside {
+            now += steps();
+        }
+        now
+    };
+    let slow = run(&mut || 330.0);
+    assert!(slow <= 1050.0 + 3.0 * 330.0, "{slow} ms");
+    let mut n = 0;
+    let once = run(&mut || { n += 1; if n == 30 { 500.0 } else { 16.0 } });
+    assert!((once - 1050.0 - 400.0).abs() < 40.0, "{once} ms");
+}
+
 /// Durée des gestes de docs/mouvement.md, à une image près.
 #[test]
 fn durees() {
