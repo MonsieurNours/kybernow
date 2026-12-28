@@ -76,10 +76,12 @@ Les VM et simulateurs ne montrent ni la vraie latence, ni le HDR, ni les manette
 
 | Sujet | Où il en est | Quand |
 |---|---|---|
-| Latence sur Shield ([ticket 14](https://github.com/MonsieurNours/kybernow/issues/14)) | L'utilisateur a promis ses journaux. Puis mesurer sur une Shield, étape par étape (capture, encodage, réseau, décodage, affichage, son) | dès que ses journaux arrivent, pas avant |
+| Latence sur Shield ([ticket 14](https://github.com/MonsieurNours/kybernow/issues/14)) | Image, son et manettes corrigés (PR 28), essayés par l'auteur sur sa Shield ; à confirmer par la personne du ticket, puis sur Bbox et Freebox | APK d'essai ; sort avec la 0.90 |
 | Client web absent du paquet Fedora ([ticket 21](https://github.com/MonsieurNours/kybernow/issues/21)) | Le `.rpm` de la 0.13.5 le contient ; pas encore installé sur Fedora | attend une confirmation |
 | Images d'un iPad dans Safari ([ticket 15](https://github.com/MonsieurNours/kybernow/issues/15)) | Corrigé en 0.13.4, à confirmer sur un vrai iPad | attend une confirmation |
 | Raspberry Pi ([tickets 4 et 5](https://github.com/MonsieurNours/kybernow/issues/4)) | Corrigés en 0.13.3, à confirmer | avec le lot Raspberry Pi |
+
+**À garder dans l'app Android refaite** (PR 28, [docs/latence-manettes.md](../latence-manettes.md)) : l'app déclarée comme un jeu jusqu'à Android 11 (`isGame`, sans quoi le son de la Shield prend un tiers de seconde de retard) ; correctif Kyber 0094 (sans lui, statistiques vides) ; vibrations toujours par `RumbleWriter`, jamais dans le rappel de kynput, et fermées en arrière-plan ; `PadTimes.readAtOnce` et `VsyncClock` dans toute activité de session ; ligne « Manette » des statistiques. « Essai » reste réservé aux versions d'essai.
 
 ## 6. Consignes des fonctions
 
