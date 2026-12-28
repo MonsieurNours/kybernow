@@ -32,6 +32,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.block.CrystalSteps
+import fr.leslignesclaires.kybernow.session.bar.HandleView
+import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.BorrowAsk
 import fr.leslignesclaires.kybernow.core.BorrowReply
@@ -143,6 +145,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private lateinit var touch: TouchInput
     private lateinit var stylus: StylusInput
     private lateinit var stage: SessionStage
+    private lateinit var grip: HandleView
     private lateinit var haptics: Haptics
     private val main = Handler(Looper.getMainLooper())
 
@@ -327,6 +330,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             // Un toucher hors des commandes replie le clavier, comme sur l'image sans manette.
             pad.onTapOutside = { if (keyboardOpen) openKeyboard(false) }
             autoKeyboard = !tv && host.settings.autoKeyboard
+            settings = host.settings.takeIf { hostSession }
+            pyroOffered = hostSession && fr.leslignesclaires.kybernow.model.PyroWaveChoice.of(host, PyroWave.decodes, PyroWave.wired(this@SessionActivity), false).usable
+            av1Offered = host.av1
         }
         touch = TouchInput(PointerOut.native { handle }, ::viewToHost, ::hostPerViewPixel).apply {
             direct = host.settings.directTouch
@@ -355,13 +361,22 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         root.addView(surfaceView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         pointerView = PointerView(this, if (tv) 2f else 1f)
         root.addView(pointerView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        overlay = ComposeView(this).apply { visibility = View.GONE; setContent { KnTheme(app.form) { SessionOverlay(ui) } } }
+        overlay = ComposeView(this).apply { visibility = View.GONE; setContent { KnTheme(app.form) { SessionOverlay(ui) { grip.takeIf { it.isShown || ui.barOpen }?.frame() } } } }
         root.addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        // La poignée (téléphone, tablette) : sa petite vue à elle, au-dessus de l'interface pour rester sous le doigt avec la
+        // manette à l'écran. Rien d'autre ne reste sur l'image quand tout est fermé.
+        val t = Texts.of(this)
+        grip = HandleView(this, t.session("common.openTheSessionBar"), t.session("common.keyboard"), t.session("common.onScreenController")).apply {
+            visibility = View.GONE
+            onMenu = { ui.barOpen = true }
+            onLower = { if (ui.padShown) setOnScreenPad(false) else openKeyboard(!ui.keyboardOpen) }
+        }
+        root.addView(grip, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
         setContentView(root)
         // Rotation d'une tablette, fenêtre redimensionnée (ni l'un ni l'autre ne recrée l'activité) : l'image reprend sa place
         // dans le nouveau cadre ; `fitSurface` ne tournait qu'à l'arrivée d'une nouvelle taille d'image.
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-            if (r - l != or - ol || b - t != ob - ot) root.post { state.videoSize.value?.let { (w, h) -> fitSurface(w, h) } }
+            if (r - l != or - ol || b - t != ob - ot) root.post { state.videoSize.value?.let { (w, h) -> fitSurface(w, h) }; grip.place(ui.padShown || ui.keyboardOpen) }
         }
         // L'avant et l'après de l'image : les étapes, l'entrée, un échec, le retour (SessionStage).
         stage = SessionStage(
@@ -703,6 +718,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                         }
                     }
                 }
+                if (!tv) launch { grip.follow(ui) }
                 if (ui.micShown) launch { state.mic.collect { onMic(it) } }
                 launch {
                     state.ended.collect { e ->
@@ -778,7 +794,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 launch {
                     // Hôte : ce que « Partager » et « Prêter l'ordinateur… » peuvent faire avec cet ordinateur, relu à chaque
                     // ouverture de la barre ou du menu.
-                    snapshotFlow { ui.barOpen || ui.menuOpen }.collect { open -> if (open && hostSession) refreshShareAvailability() }
+                    snapshotFlow { ui.barOpen || ui.menuOpen }.collect { open -> if (open && hostSession) refreshShareAvailability(); if (open) ui.mousePlugged = !tv && InputDevice.getDeviceIds().any { InputDevice.getDevice(it)?.let { d -> !d.isVirtual && d.supportsSource(InputDevice.SOURCE_MOUSE) } == true } }
                 }
                 launch {
                     // La tuile « Stylet » : relue à chaque ouverture de la barre ou du menu (un stylet a pu servir depuis).
@@ -960,7 +976,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         quitting = true
         ui.menuOpen = false
         ui.barOpen = false
-        ui.keysOpen = false
         ui.shortcuts = null
         ui.shareOpen = false
         ui.lendOpen = false
@@ -1141,12 +1156,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private fun closeTop(): Boolean = when {
         ui.shortcutsOpen -> { ui.shortcuts = null; true }
         ui.typing -> { ui.typing = false; true }
-        ui.keysOpen -> { ui.keysOpen = false; true }
-        ui.qualityOpen -> { ui.qualityOpen = false; true }
-        ui.shareOpen -> { ui.shareOpen = false; true }
-        ui.lendOpen -> { ui.lendOpen = false; true }
+        ui.leaveAsk -> { ui.leaveAsk = false; true }
         ui.giveBackConfirm -> { ui.giveBackConfirm = false; true }
-        ui.statsOpen && !ui.menuOpen -> { ui.statsOpen = false; true }
+        // Un niveau à la fois : du panneau à la barre, puis de la barre à l'image.
+        ui.panel != null -> { ui.panel = null; if (tv) ui.recenter++; true }
         ui.keyboardOpen -> { openKeyboard(false); true }
         ui.menuOpen -> { resume(); true }
         ui.barOpen -> { ui.barOpen = false; true }
@@ -1155,7 +1168,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun resume() {
         ui.menuOpen = false
-        ui.keysOpen = false
         ui.shortcuts = null
         ui.shareOpen = false
         ui.lendOpen = false
@@ -1212,6 +1224,19 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** « Passer en HEVC » du bandeau PyroWave : l'image repart en HEVC, pour cette session seulement. */
     private var hevcInstead = false
+
+    override fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {
+        if (!hostSession) return
+        val was = host.settings
+        saveSettings(f)
+        val now = host.settings
+        ui.settings = now
+        // Un format pris à la main : ce que l'appareil avait retenu de ses décodeurs ne s'impose plus.
+        if (now.codec != was.codec) { runCatching { Native.decoderForget() }; hevcInstead = false; ui.pyroChosen = now.codec == "pyrowave" }
+        if (now.autoKeyboard != was.autoKeyboard) Native.sessionSetAutoKeyboard(handle, now.autoKeyboard)
+        // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
+        if (now.codec != was.codec || now.mbps != was.mbps || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
+    }
 
     override fun switchToHevc() {
         if (hevcInstead) return
@@ -1477,7 +1502,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!role.keyboardMouse) {
             // Le clavier de l'écran se replie aussi côté Android (sinon le clavier logiciel reste affiché sans champ).
             if (ui.keyboardOpen) openKeyboard(false)
-            ui.keysOpen = false
             ui.typing = false
             ui.sticky = emptySet()
             if (ui.padMouse) { ui.padMouse = false; pads.asMouse = false }
@@ -2017,7 +2041,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     KeyEvent.KEYCODE_C -> { toggleCamera(); return true }
                     KeyEvent.KEYCODE_D -> { quit(); return true }
                     KeyEvent.KEYCODE_R -> { record(); return true }
-                    KeyEvent.KEYCODE_S -> { ui.statsOpen = !ui.statsOpen; return true }
+                    KeyEvent.KEYCODE_S -> { if (ui.statsOpen) { ui.menuOpen = false; ui.barOpen = false } else ui.statsOpen = true; return true }
                 }
             }
             // Un invité sans le clavier : ses touches ne partent pas.
@@ -2051,7 +2075,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
      * Ce qui prend les touches (clavier, manette). La barre pilotée à la manette passe par `pads.captured`. La souris, elle,
      * s'arrête dès que quelque chose recouvre l'image (`SessionUi.covering`).
      */
-    private fun SessionUi.anythingModal() = menuOpen || keysOpen || typing || shareOpen || qualityOpen || lendOpen || giveBackConfirm || shortcutsOpen
+    private fun SessionUi.anythingModal() = menuOpen || panel != null || typing || leaveAsk || giveBackConfirm || shortcutsOpen
 
     /**
      * Une touche d'un vrai clavier : un clavier alphabétique qui donne le code matériel de la touche. Un appareil virtuel

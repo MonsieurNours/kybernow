@@ -187,7 +187,8 @@ fun Surface45(
         val box = coords[0]?.takeIf { it.isAttached }?.boundsInRootUnclipped()
         val c = source()?.let { r -> box?.let { b -> Area((r.left - b.left) / u, (r.top - b.top) / u, r.width / u, r.height / u) } }
         val here = front?.resume(clock.ms)
-        val co = shape.chamfer.value.toDouble()
+        // Un coin coupé en haut à gauche est déjà dans la surface : le front, lui, finit dans l'angle.
+        val co = if (shape.top) 0.0 else shape.chamfer.value.toDouble()
         val f = if (shown) Front.open(size.width / u, size.height / u, co, c, here) else Front.close(size.width / u, size.height / u, co, c, here)
         clock.ms = frozen ?: 0.0
         // Une reprise ne rejoue pas l'arrivée des éléments.

@@ -56,6 +56,9 @@ class Texts(private val assets: AssetManager, val lang: String) {
     }
 
     companion object {
+        /** Hors d'un écran de Compose : une vue, une activité. */
+        fun of(context: android.content.Context) = Texts(context.applicationContext.assets, if (context.resources.configuration.locales[0].language == "fr") "fr" else "en")
+
         private val loaded = ConcurrentHashMap<String, Map<String, String>>()
 
         /** Le nom commence par une voyelle, accentuée ou non, ou par un h. */

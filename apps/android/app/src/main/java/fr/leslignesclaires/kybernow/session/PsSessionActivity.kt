@@ -5,6 +5,8 @@ import fr.leslignesclaires.kybernow.ui.cristal.texts
 import fr.leslignesclaires.kybernow.ui.connection.Problems
 import fr.leslignesclaires.kybernow.model.Journal
 import fr.leslignesclaires.kybernow.block.CrystalSteps
+import fr.leslignesclaires.kybernow.session.bar.HandleView
+import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
@@ -86,6 +88,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     private lateinit var surfaceView: SurfaceView
     private lateinit var overlay: ComposeView
     private lateinit var stage: SessionStage
+    private lateinit var grip: HandleView
     private lateinit var haptics: Haptics
     private lateinit var shortcuts: SessionShortcuts
     private val main = Handler(Looper.getMainLooper())
@@ -158,8 +161,15 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
             setOnCapturedPointerListener { _, e -> touchpad.motion(e) || capturedMouse(e) }
         }
         root.addView(surfaceView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-        overlay = ComposeView(this).apply { visibility = View.GONE; setContent { KnTheme(app.form) { SessionOverlay(ui) } } }
+        overlay = ComposeView(this).apply { visibility = View.GONE; setContent { KnTheme(app.form) { SessionOverlay(ui) { grip.frame() } } } }
         root.addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val t = Texts.of(this)
+        grip = HandleView(this, t.session("common.openTheSessionBar"), t.session("common.keyboard"), t.session("common.onScreenController")).apply {
+            visibility = View.GONE
+            onMenu = { ui.barOpen = true }
+            onLower = { setOnScreenPad(!ui.padShown) }
+        }
+        root.addView(grip, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
         setContentView(root)
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) root.post { state.videoSize.value?.let { (w, h) -> fitSurface(w, h) } }
@@ -208,6 +218,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 launch { state.videoSize.collect { it?.let { (w, h) -> fitSurface(w, h) } } }
+                if (!tv) launch { grip.follow(ui) }
                 launch {
                     state.phase.collect { p ->
                         when (p) {
@@ -499,7 +510,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     private fun closeTop(): Boolean = when {
         ui.shortcutsOpen -> { ui.shortcuts = null; true }
-        ui.statsOpen && !ui.menuOpen -> { ui.statsOpen = false; true }
+        ui.panel != null -> { ui.panel = null; if (tv) ui.recenter++; true }
         ui.menuOpen -> { resume(); true }
         ui.barOpen -> { ui.barOpen = false; true }
         else -> false
