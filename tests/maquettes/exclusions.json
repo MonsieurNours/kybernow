@@ -16,6 +16,13 @@
   {"apps": ["relais"], "ecrans": "relais2.tel.appr.tvcode*,relais2.tel.pages.journalE*", "sel": ".i-lead", "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la ligne se coupe un mot plus loin"},
   {"apps": ["relais"], "ecrans": "relais2.tel.espace.sup*", "sel": ".w-puce li:nth-child(3)", "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la ligne se coupe un mot plus loin"},
   {"apps": ["relais"], "ecrans": "relais2.appr.*.bas,relais2.form.*.bas", "rect": [584, 0, 72, 30], "raison": "lien vers l'autre langue, page défilée"},
-  {"apps": ["relais"], "ecrans": "relais2.*form.*.erreur*,relais2.*pages.gestE*", "sel": "input[type=password]", "raison": "la page ne renvoie jamais un mot de passe : le champ revient vide"}
+  {"apps": ["relais"], "ecrans": "relais2.*form.*.erreur*,relais2.*pages.gestE*", "sel": "input[type=password]", "raison": "la page ne renvoie jamais un mot de passe : le champ revient vide"},
+  {"apps": ["relais"], "ecrans": "relais2.espace.eqO", "rect": [40, 640, 680, 110], "raison": "les groupes d'ordinateurs existent aujourd'hui et ne sont pas dessinés : ils suivent la liste"},
+  {"apps": ["relais"], "ecrans": "relais2.espace.eq", "rect": [40, 700, 680, 50], "raison": "« Réglages » (changer le nom, votre rôle, quitter) existe aujourd'hui et n'est pas dessiné : il suit les rôles"},
+  {"apps": ["relais"], "ecrans": "relais2.tel.espace.eq.bas", "rect": [10, 726, 370, 34], "raison": "« Réglages » (changer le nom, votre rôle, quitter) existe aujourd'hui et n'est pas dessiné : il suit les rôles"},
+  {"apps": ["relais"], "ecrans": "relais2.*espace.pers", "sel": ".w-liste li:nth-child(2) small", "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine"},
+  {"apps": ["relais"], "ecrans": "relais2.*espace.ordiAdd.bas", "sel": "input[placeholder='Sans fin'],input[placeholder='No end']", "raison": "un vrai champ de date, avec le calendrier du navigateur, au lieu d'un texte « Sans fin »"},
+  {"apps": ["relais"], "ecrans": "relay.compte.recherche", "rect": [530, 200, 690, 170], "raison": "« Aucun ordinateur à ce nom » se coupe dans la colonne de l'image, un défaut des maquettes ; la page l'écrit sur une ligne"},
+  {"apps": ["relais"], "ecrans": "relay.compte.recherche", "rect": [972, 108, 256, 62], "raison": "le champ est au repos : la croix et le contour du clavier sont ceux du navigateur"}
  ]
 }

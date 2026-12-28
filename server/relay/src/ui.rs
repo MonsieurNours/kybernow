@@ -141,11 +141,12 @@ pub struct Field<'a> {
     /// Un champ court, pour un code.
     pub short: bool,
     pub focus: bool,
+    pub optional: bool,
 }
 
 impl Default for Field<'_> {
     fn default() -> Self {
-        Field { id: "", name: "", label: "", kind: "text", autocomplete: "off", attrs: "", value: "", placeholder: "", error: None, help: "", short: false, focus: false }
+        Field { id: "", name: "", label: "", kind: "text", autocomplete: "off", attrs: "", value: "", placeholder: "", error: None, help: "", short: false, focus: false, optional: false }
     }
 }
 
@@ -161,7 +162,7 @@ pub fn field(f: &Field<'_>) -> String {
     }
     let described = if described.is_empty() { String::new() } else { format!(" aria-describedby=\"{}\"", described.join(" ")) };
     format!(
-        "<div class=\"champ w-champ{faux}{court}\"><label for=\"{id}\">{label}</label><input id=\"{id}\" name=\"{name}\" type=\"{kind}\" autocomplete=\"{auto}\"{attrs}{value}{placeholder}{described}{invalid} required{focus}>{error}{help}</div>",
+        "<div class=\"champ w-champ{faux}{court}\"><label for=\"{id}\">{label}</label><input id=\"{id}\" name=\"{name}\" type=\"{kind}\" autocomplete=\"{auto}\"{attrs}{value}{placeholder}{described}{invalid}{required}{focus}>{error}{help}</div>",
         faux = if f.error.is_some() { " faux" } else { "" },
         court = if f.short { " court" } else { "" },
         id = f.id,
@@ -173,6 +174,7 @@ pub fn field(f: &Field<'_>) -> String {
         value = if f.value.is_empty() { String::new() } else { format!(" value=\"{}\"", esc(f.value)) },
         placeholder = if f.placeholder.is_empty() { String::new() } else { format!(" placeholder=\"{}\"", esc(f.placeholder)) },
         invalid = if f.error.is_some() { " aria-invalid=\"true\"" } else { "" },
+        required = if f.optional { "" } else { " required" },
         focus = if f.focus { " autofocus" } else { "" },
         error = f.error.map(|e| error(e, &err_id)).unwrap_or_default(),
         help = if f.help.is_empty() { String::new() } else { format!("<p class=\"w-aide\" id=\"{help_id}\">{}</p>", f.help) },

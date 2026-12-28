@@ -619,7 +619,9 @@ impl Accounts {
             // Lot 4 : la console, les personnes et leurs droits.
             ("/compte/ordinateurs", false) => console::computers(cx, None),
             ("/compte/invitations", _) => console::invitations(cx, post),
-            ("/compte/personnes", false) => console::all_people(cx),
+            ("/compte/personnes", false) => console::all_people(cx, None),
+            ("/compte/personnes/retirer", true) => console::remove_everywhere(cx),
+            ("/compte/nom", true) => rename(cx),
             ("/compte/familles", false) => console::families(cx),
             ("/compte/bienvenue", false) => console::welcome(cx),
             ("/compte/bienvenue", true) => console::welcome_done(cx),
@@ -718,11 +720,9 @@ fn account_page(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
             totp_on,
             recovery_left: db.recovery_codes_left(account.id).unwrap_or(0),
             sessions,
-            computers: attach_pages::computers(&db, &cx.acc.stations, account.id),
             devices: device_pages::devices(&db, account.id, cx.now),
             passkeys: Vec::new(),
             register: None,
-            orgs: db.orgs_of(account.id).unwrap_or_default().into_iter().map(|(o, _)| (o.public_id, o.name)).collect(),
             now: cx.now,
             sso: {
                 let linked = db.external_identities(account.id).unwrap_or_default();
@@ -739,12 +739,28 @@ fn account_page(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
                     .collect()
             },
             sso_session: account.sso_session,
+            has_password: !account.password.starts_with('!') && cx.acc.sso.password_forbidden(&account.email).is_none(),
+            password_changed: db.password_changed(account.id).ok().flatten(),
         }
     };
     let view = AccountView { passkeys: passkeys::views(&cx, account.id), register: cx.registration(&account), ..view };
     let shell = console::shell(&cx, &account);
     let page = pages::account(&cx.view(), &view, &shell, notice);
     cx.page(200, page)
+}
+
+/// `POST /compte/nom` : le nom que les autres voient.
+fn rename(cx: Cx<'_>) -> Reply {
+    let Some((_, account)) = cx.full_session() else { return to_sign_in(cx) };
+    let name = super::stations::clean_text(cx.req.form("nom"), 80);
+    if name.is_empty() {
+        return account_page(cx, Some(Notice::NameMissing));
+    }
+    if let Err(e) = cx.acc.db().set_name(account.id, &name) {
+        tracing::warn!("nom du compte : {e:#}");
+        return cx.failed();
+    }
+    account_page(cx, Some(Notice::Renamed))
 }
 
 // --- Connexion ----------------------------------------------------------------
