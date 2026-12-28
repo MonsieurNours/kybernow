@@ -721,7 +721,7 @@ impl AppState {
             lend_history: lend::History::load(&data_dir),
             recording: recording::Recorder::new(),
             local_token: local_token::LocalToken::new(&data_dir),
-            updater: Arc::new(update::Updater::new(&data_dir)),
+            updater: Arc::new(update::Updater::new(&data_dir).checked_for_tests()),
             // L'assistant n'est jamais lancé : un redémarrage accepté est seulement noté.
             station: station::Restarter::with_launcher(&data_dir, Box::new(|_| Ok(None))),
             service,

@@ -400,6 +400,13 @@ impl Updater {
         true
     }
 
+    /// Les essais n'interrogent jamais le vrai flux.
+    #[cfg(test)]
+    pub fn checked_for_tests(self) -> Self {
+        self.state.lock().unwrap().checked = Some(Instant::now());
+        self
+    }
+
     /// Vérification de fond, toutes les 6 heures.
     pub fn supervise(self: std::sync::Arc<Self>) {
         std::thread::spawn(move || {

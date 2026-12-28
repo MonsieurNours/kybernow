@@ -1064,7 +1064,7 @@ Règles :
 - « Plus tard » est gardé sur l'appareil, par ordinateur : la version et la date.
 - Téléviseurs et salon : le bandeau prend le focus après « Se connecter » (flèche bas) ; l'avis met le focus sur le bouton principal.
 
-Contrat d'Admin : `POST /api/stream/station/check` (même compte que `GET /api/stream/info`) demande au flux des mises à jour la dernière version tout de suite, au plus une fois par 10 minutes (sinon le résultat gardé), et répond `{"ok": true, "station": …}` (le même objet que `station` d'`info`). Cœur : `Console::station_check`, et le module `station_offer` (bandeau, avis, quand demander la vérification).
+Contrat d'Admin : `POST /api/stream/station/check` (même droit que « Mettre à jour », sur le réseau comme par le relais : [droits.md](droits.md)) demande au flux des mises à jour la dernière version tout de suite, au plus une fois par 10 minutes (sinon le résultat gardé), et répond `{"ok": true, "station": …}` (le même objet que `station` d'`info`). Cœur : `Console::station_check`, et le module `station_offer` (bandeau, avis, quand demander la vérification).
 
 ## Icône près de l'horloge (Mac, Windows)
 

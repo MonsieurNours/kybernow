@@ -1359,13 +1359,13 @@ enum Caller {
 /// appareil de confiance, ou ajouté avant les rôles ; un compte KyberNow, avec
 /// le droit Administrer (y compris par le relais) que l'administrateur ne lui
 /// a pas retiré ici, et un jeton qui ne sert qu'à cela.
-async fn station_caller(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> Result<Caller, Refusal> {
+async fn station_caller(s: &AppState, peer: SocketAddr, headers: &HeaderMap, use_: Use) -> Result<Caller, Refusal> {
     if let Some(wait) = s.auth.locked_for(peer.ip()) {
         let seconds = wait.as_secs().max(1);
         return Err(Refusal::new(StatusCode::TOO_MANY_REQUESTS, "locked", Msg::new("api.tooManyTries").with("seconds", seconds)).retry_after(seconds));
     }
-    // Un compte KyberNow : le droit Administrer, et un jeton qui ne sert qu'une fois.
-    if let Some(found) = crate::accounts::authorize(s, headers, Some(Right::Admin), Use::Once, false) {
+    // Un compte KyberNow : le droit Administrer, et pour agir un jeton qui ne sert qu'une fois.
+    if let Some(found) = crate::accounts::authorize(s, headers, Some(Right::Admin), use_, false) {
         return match found {
             Ok(grant) => {
                 let who = rights::kybernow_caller(s, &grant);
@@ -1463,7 +1463,7 @@ async fn stream_station_restart(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Refusal> {
-    let caller = station_caller(&s, peer, &headers).await?;
+    let caller = station_caller(&s, peer, &headers, Use::Once).await?;
     let body = station_body(&body)?;
     let keys = ["events.stationRestarted", "events.stationRestartedAccount", "events.stationRestartedAdmin"];
     let event = station_event(&s, &caller, body.device_id.as_deref(), keys, "events.stationRestartedNamed");
@@ -1505,13 +1505,9 @@ async fn admin_station_restart(State(s): State<AppState>, body: Bytes) -> Result
 /// à jour de l'app, ou quand la Station est plus ancienne qu'elle. Le flux
 /// est interrogé au plus une fois par 10 minutes (sinon le résultat gardé) ;
 /// rend `{"ok": true, "station": …}`, l'objet `station` d'`info`.
-async fn stream_station_check(State(s): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
-    match crate::accounts::authorize(&s, &headers, None, Use::Reusable, false) {
-        Some(Ok(g)) if g.claims.rights.has(Right::View) || g.claims.rights.has(Right::Session) => {}
-        _ => {
-            stream_user(&s, &headers)?;
-        }
-    }
+/// Même droit que « Mettre à jour » : qui ne peut pas installer n'a rien à vérifier.
+async fn stream_station_check(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap) -> Result<Json<Value>, Refusal> {
+    station_caller(&s, peer, &headers, Use::Reusable).await?;
     let updater = s.updater.clone();
     blocking(move || Ok(updater.check_unless_fresh(STATION_CHECK_FRESH))).await?;
     Ok(Json(json!({ "ok": true, "station": station_info(&s) })))
@@ -1533,7 +1529,7 @@ async fn stream_station_update(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Refusal> {
-    let caller = station_caller(&s, peer, &headers).await?;
+    let caller = station_caller(&s, peer, &headers, Use::Once).await?;
     let body = station_body(&body)?;
     let brief = s.updater.brief();
     station_busy(&s, brief.installing)?;
@@ -2871,12 +2867,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn station_check_needs_the_same_account_as_info() {
+    async fn station_check_needs_the_right_to_update() {
         let c = console_with_account();
-        let refused = stream_station_check(State(c.s.clone()), basic("mac", "faux")).await;
-        assert_eq!(refused.err().map(|e| e.0), Some(StatusCode::UNAUTHORIZED));
-        let refused = stream_station_check(State(c.s.clone()), HeaderMap::new()).await;
-        assert_eq!(refused.err().map(|e| e.0), Some(StatusCode::UNAUTHORIZED));
+        for headers in [basic("mac", "faux"), HeaderMap::new()] {
+            let refused = stream_station_check(State(c.s.clone()), peer(), headers).await;
+            assert_eq!(refused.err().map(|e| e.status), Some(StatusCode::UNAUTHORIZED));
+        }
+        c.s.rights.put(&c.s, "mac", Role::Added, "Mac", None, "admin").unwrap();
+        let refused = stream_station_check(State(c.s.clone()), peer(), basic("mac", "mot-de-passe-mac")).await;
+        assert_eq!(refused.err().map(|e| e.code), Some("not_trusted"));
     }
 
     async fn info_hdr(c: &Console) -> Value {

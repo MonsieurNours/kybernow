@@ -289,15 +289,18 @@ async fn admin_et_l_ordinateur_restent_fermes_aux_appareils() {
     }
 }
 
-/// Se connecter reste ouvert à tous les rôles : la carte de l'ordinateur, sans
-/// compte rien.
+/// Se connecter reste ouvert à tous les rôles : la carte de l'ordinateur, et
+/// les consoles de son réseau ; sans compte rien.
 #[tokio::test]
 async fn se_connecter_reste_ouvert() {
     let (st, k) = station_with_accounts();
-    let info = ROUTES.iter().find(|r| r.path == "/api/stream/info").unwrap();
-    for who in WHO.into_iter().filter(|w| *w != Who::Borrower) {
-        for path in [Path::Lan, Path::Tunnel] {
-            check(&st.s, &k, who, info, path, Need::Connect).await;
+    let routes: Vec<&Route> = ROUTES.iter().filter(|r| ["/api/stream/info", "/api/consoles", "/api/consoles/beat"].contains(&r.path)).collect();
+    assert_eq!(routes.len(), 3);
+    for route in routes {
+        for who in WHO.into_iter().filter(|w| *w != Who::Borrower) {
+            for path in [Path::Lan, Path::Tunnel] {
+                check(&st.s, &k, who, route, path, Need::Connect).await;
+            }
         }
     }
 }

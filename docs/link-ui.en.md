@@ -1064,7 +1064,7 @@ Rules:
 - “Later” is kept on the device, per computer: the version and the date.
 - TVs and living room: the banner takes focus after “Connect” (down arrow); the notice puts focus on the primary button.
 
-Admin contract: `POST /api/stream/station/check` (same account as `GET /api/stream/info`) asks the update feed for the latest version right away, at most once every 10 minutes (otherwise the kept result), and answers `{"ok": true, "station": …}` (the same object as `info`'s `station`). Core: `Console::station_check`, and the `station_offer` module (banner, notice, when to ask for a check).
+Admin contract: `POST /api/stream/station/check` (same right as “Update”, on the network as through the relay: [droits.en.md](droits.en.md)) asks the update feed for the latest version right away, at most once every 10 minutes (otherwise the kept result), and answers `{"ok": true, "station": …}` (the same object as `info`'s `station`). Core: `Console::station_check`, and the `station_offer` module (banner, notice, when to ask for a check).
 
 ## Icon next to the clock (Mac, Windows)
 

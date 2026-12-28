@@ -1343,10 +1343,10 @@ pub fn class_of(method: &Method, path: &str) -> Class {
     if path == "/api/lend" || path == "/api/lend/code" || path == "/api/lend/take-back" || path.starts_with("/api/lend/requests/") {
         return Class::Device;
     }
-    // Ni redémarrage ni mise à jour de la Station hors de chez soi avec un
-    // compte Kyber : une action lourde, qu'on fait sur place ou dans Admin ;
-    // seul un compte KyberNow qui a le droit Administrer le peut.
-    if path == "/api/stream/station/restart" || path == "/api/stream/station/update" {
+    // Ni redémarrage ni mise à jour de la Station (ni sa vérification) hors de
+    // chez soi avec un compte Kyber : une action lourde, qu'on fait sur place ou
+    // dans Admin ; seul un compte KyberNow qui a le droit Administrer le peut.
+    if matches!(path, "/api/stream/station/restart" | "/api/stream/station/update" | "/api/stream/station/check") {
         return Class::StationAdmin;
     }
     if path.starts_with("/api/stream/station/") {
@@ -1715,7 +1715,7 @@ mod tests {
             assert_eq!(class_of(m, p), Class::RemoteKey, "{m} {p}");
         }
         // Redémarrer et mettre à jour : un compte KyberNow qui a le droit Administrer.
-        for p in ["/api/stream/station/restart", "/api/stream/station/update"] {
+        for p in ["/api/stream/station/restart", "/api/stream/station/update", "/api/stream/station/check"] {
             assert_eq!(class_of(&post, p), Class::StationAdmin, "{p}");
         }
     }

@@ -65,7 +65,7 @@ Admin then asks which ones to keep as trusted: a notice on every page, and the l
 | Field | Meaning |
 |---|---|
 | `settings` | read and change the computer's settings |
-| `restart`, `update` | `POST /api/stream/station/restart`, `/update` |
+| `restart`, `update` | `POST /api/stream/station/restart`, `/update`; with `update`, asking for the check: `/check` |
 | `lend` | act as the lending host (`/api/lend`, `/code`, `/requests/{id}`, `/take-back`) |
 | `trust` | make another device trusted |
 | `locked` | `"lent"` during a loan: settings can be read, not changed |

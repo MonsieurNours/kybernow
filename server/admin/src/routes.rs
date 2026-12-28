@@ -23,7 +23,7 @@ pub enum Need {
     Installer,
     /// Se connecter : tout appareil ajouté, par invitation compris.
     Connect,
-    /// Redémarrer, mettre à jour : un appareil de confiance.
+    /// Redémarrer, vérifier les mises à jour, mettre à jour : un appareil de confiance.
     Station,
     /// Faire l'hôte du prêt : un appareil de confiance.
     Lend,
@@ -179,9 +179,9 @@ pub const ROUTES: &[Route] = &[
     r(Method::DELETE, "/api/recording/files/{name}", Admin, Class::Never),
     r(Method::POST, "/api/stream/station/restart", Station, Class::StationAdmin),
     r(Method::POST, "/api/stream/station/update", Station, Class::StationAdmin),
-    r(Method::POST, "/api/stream/station/check", Connect, Class::Never),
-    r(Method::GET, "/api/consoles", Admin, Class::Device),
-    r(Method::POST, "/api/consoles/beat", Admin, Class::Device),
+    r(Method::POST, "/api/stream/station/check", Station, Class::StationAdmin),
+    r(Method::GET, "/api/consoles", Connect, Class::Device),
+    r(Method::POST, "/api/consoles/beat", Connect, Class::Device),
     r(Method::GET, "/api/share", Connect, Class::Device),
     r(Method::DELETE, "/api/share", Connect, Class::Device),
     r(Method::POST, "/api/share/open", Connect, Class::Device),

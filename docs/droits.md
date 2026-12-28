@@ -65,7 +65,7 @@ Admin demande alors lesquels garder de confiance : un avis sur chaque page, et l
 | Champ | Sens |
 |---|---|
 | `settings` | lire et changer les réglages de l'ordinateur |
-| `restart`, `update` | `POST /api/stream/station/restart`, `/update` |
+| `restart`, `update` | `POST /api/stream/station/restart`, `/update` ; avec `update`, demander la vérification : `/check` |
 | `lend` | faire l'hôte du prêt (`/api/lend`, `/code`, `/requests/{id}`, `/take-back`) |
 | `trust` | rendre un autre appareil de confiance |
 | `locked` | `"lent"` pendant un prêt : réglages lisibles, pas modifiables |
