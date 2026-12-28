@@ -62,6 +62,8 @@ pub struct Shared {
     /// Caméra de l'appareil (docs/webcam.md) : l'appareil en a une (`sends_camera`
     /// des paramètres) ; le cœur la demande alors à l'ordinateur.
     sends_camera: bool,
+    /// Le clavier de l'appareil s'ouvre tout seul (docs/clavier-automatique.md).
+    opens_keyboard: bool,
     /// « Micro » tel que l'interface le montre (`micro::MicUi` du cœur) : le
     /// choix de l'utilisateur et la réponse de l'ordinateur.
     mic: Mutex<MicUi>,
@@ -538,6 +540,23 @@ impl Platform for AndroidPlatform {
         self.0.sends_camera
     }
 
+    fn opens_keyboard(&self) -> bool {
+        self.0.opens_keyboard
+    }
+
+    /// Le clavier de l'appareil : `SessionListener.onKeyboard(keys)`, vide
+    /// pour le refermer.
+    fn on_keyboard(&self, order: kybernow_core::rules::keyboard::Order) {
+        let keys = match order {
+            kybernow_core::rules::keyboard::Order::Open(keys) => keys.code(),
+            kybernow_core::rules::keyboard::Order::Close => "",
+        };
+        self.0.listener.with(|env, obj| {
+            let keys = env.new_string(keys)?;
+            env.call_method(obj, "onKeyboard", "(Ljava/lang/String;)V", &[JValue::Object(&keys)]).map(|_| ())
+        });
+    }
+
     /// Caméra de l'appareil : `SessionListener.onCameraOffer(offered)`.
     fn on_camera_offer(&self, offered: bool) {
         self.0.listener.void("onCameraOffer", "(Z)V", &[JValue::Bool(offered as u8)]);
@@ -729,6 +748,9 @@ struct AndroidJson {
     /// L'appareil a une caméra et l'app a le droit de la demander (docs/webcam.md).
     #[serde(default)]
     sends_camera: bool,
+    /// Téléphone ou tablette, réglage « Ouvrir le clavier tout seul » allumé.
+    #[serde(default)]
+    opens_keyboard: bool,
     /// Le nom de l'ordinateur (avis du micro).
     #[serde(default)]
     computer_name: String,
@@ -775,6 +797,7 @@ pub fn start(params_json: &str, listener: Listener, window: Option<NativeWindow>
         hdr: AtomicBool::new(false),
         luminance: Mutex::new(luminance),
         sends_camera: android.sends_camera,
+        opens_keyboard: android.opens_keyboard,
         mic: Mutex::new(MicUi::default()),
         computer: android.computer_name,
         mic_shortcut: android.mic_shortcut,

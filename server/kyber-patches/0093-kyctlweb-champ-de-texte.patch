@@ -1,0 +1,312 @@
+diff --git a/kyclient/src/capi.rs b/kyclient/src/capi.rs
+index 529b4b1..d155a62 100644
+--- a/kyclient/src/capi.rs
++++ b/kyclient/src/capi.rs
+@@ -961,6 +961,7 @@ pub unsafe extern "C" fn kyclient_input_session_config_default(
+             pipeline,
+             gamepad_force_xbox360: None,
+             clipboard: true,
++            text_field: false,
+         };
+ 
+         *out_config = Box::into_raw(Box::new(InputSessionConfig { config }));
+@@ -1393,6 +1394,8 @@ pub enum EventType {
+     KyrotaChannelUnavailable,
+     StreamRegistered,
+     StreamUnregistered,
++    /// KyberNow (0093): no accessor, the C API never asks for it.
++    TextField,
+ }
+ 
+ #[cfg(feature = "kyrota")]
+@@ -1443,6 +1446,7 @@ pub extern "C" fn kyclient_event_get_type(event: &Event) -> EventType {
+         Event::AudioVolumeChanged { .. } => EventType::AudioVolumeChanged,
+         Event::AudioMuteChanged { .. } => EventType::AudioMuteChanged,
+         Event::BitrateChanged { .. } => EventType::BitrateChanged,
++        Event::TextField(_) => EventType::TextField,
+         #[cfg(feature = "kyrota")]
+         Event::KyrotaChannelReady => EventType::KyrotaChannelReady,
+         #[cfg(feature = "kyrota")]
+diff --git a/kyclient/src/enums.rs b/kyclient/src/enums.rs
+index 480612a..c12b1df 100644
+--- a/kyclient/src/enums.rs
++++ b/kyclient/src/enums.rs
+@@ -138,6 +138,8 @@ pub(crate) enum Message {
+     BitrateChanged {
+         bitrate: u32,
+     },
++    /// KyberNow (0093)
++    TextField(kyctl_common::text_field::TextField),
+ 
+     PlayerStarted,
+     PlayerStopped,
+@@ -312,6 +314,10 @@ pub enum Event {
+     BitrateChanged {
+         bitrate: u32,
+     },
++    /// KyberNow (0093): what the computer's keyboard focus asks to type, for
++    /// an app that asked (`InputSessionConfig::text_field`): when it changes,
++    /// and again at each click in the field.
++    TextField(kyctl_common::text_field::TextField),
+     #[cfg(target_family = "wasm")]
+     CanvasResized {
+         width: i32,
+diff --git a/kyclient/src/host_events.rs b/kyclient/src/host_events.rs
+index ce2ff00..a598252 100644
+--- a/kyclient/src/host_events.rs
++++ b/kyclient/src/host_events.rs
+@@ -64,6 +64,7 @@ impl HostEventSink {
+             HostEvent::StreamerPipelineEvent(event) => Message::StreamerPipelineEvent(event),
+             HostEvent::BitrateChanged { bitrate } => Message::BitrateChanged { bitrate },
+             HostEvent::StreamEvent(event) => Message::StreamEvent(event),
++            HostEvent::TextField(field) => Message::TextField(field),
+         }
+     }
+ 
+diff --git a/kyclient/src/kymux_backend/host_service.rs b/kyclient/src/kymux_backend/host_service.rs
+index c665406..55ef7a8 100644
+--- a/kyclient/src/kymux_backend/host_service.rs
++++ b/kyclient/src/kymux_backend/host_service.rs
+@@ -69,6 +69,12 @@ pub(crate) async fn start_ws(client: &HttpClient) -> Result<()> {
+     Ok(())
+ }
+ 
++/// KyberNow (0093): the app wants the kind of the computer's focused field.
++fn wants_text_field(config: &KymuxBackendConfig<'_>) -> bool {
++    let input = config.streaming_config.input.as_ref();
++    input.is_some_and(|input| input.text_field)
++}
++
+ pub(crate) async fn start_stream(
+     backend_config: &KymuxBackendConfig<'_>,
+     metrics: bool,
+@@ -142,10 +148,16 @@ pub(crate) async fn start_stream(
+         kyrota,
+     };
+ 
++    // KyberNow (0093): `text_field` beside kyctl-common's request.
++    let mut json = serde_json::to_value(&body).expect("Malformed JSON");
++    if wants_text_field(backend_config) {
++        json["text_field"] = 1.into();
++    }
++
+     let response = backend_config
+         .http_client
+         .post(&url)
+-        .json(&body)
++        .json(&json)
+         .send()
+         .await?
+         .error_for_status()
+diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
+index 3ca52a9..55193ae 100644
+--- a/kyclient/src/lib.rs
++++ b/kyclient/src/lib.rs
+@@ -74,6 +74,7 @@ pub use host_events::{StreamerPipelineEventType, StreamerPipelineStage, Streamer
+ use http::HttpClient;
+ pub use kyclient_common::{auth::AuthCredentials, metrics::Metric};
+ pub use kyctl_common::streams::StreamEvent;
++pub use kyctl_common::text_field::{TextField, TextFieldKind};
+ #[cfg(feature = "kyrota")]
+ pub use kyrota::config::KyrotaClientConfig;
+ pub(crate) use message_bus::{MessageReceiver, MessageSender};
+@@ -854,6 +855,8 @@ impl Handler {
+                 }
+             }
+             Message::BitrateChanged { bitrate } => self.bitrate_changed(bitrate)?,
++            // KyberNow (0093)
++            Message::TextField(field) => self.event_manager.send_event(Event::TextField(field)),
+             Message::PlayerStarted => {
+                 info!("Player started");
+             }
+@@ -1113,6 +1116,9 @@ pub struct InputSessionConfig {
+     pub pipeline: InputPipeline,
+     pub gamepad_force_xbox360: Option<bool>,
+     pub clipboard: bool,
++    /// KyberNow (0093): ask the computer what its keyboard focus wants typed
++    /// (`Event::TextField`), for a device without a keyboard.
++    pub text_field: bool,
+ }
+ 
+ #[derive(Clone)]
+diff --git a/kyctl-common/src/host_events.rs b/kyctl-common/src/host_events.rs
+index f63fb62..851de0a 100644
+--- a/kyctl-common/src/host_events.rs
++++ b/kyctl-common/src/host_events.rs
+@@ -72,6 +72,10 @@ pub enum HostEvent {
+     StreamerPipelineEvent(StreamerPipelineEvent),
+     BitrateChanged { bitrate: u32 },
+     StreamEvent(crate::streams::StreamEvent),
++    /// KyberNow (0093): what the computer's keyboard focus asks to type, only
++    /// for an app that asked (`text_field` of the start request). An app that
++    /// does not know it logs it and goes on.
++    TextField(crate::text_field::TextField),
+ }
+ 
+ #[derive(Debug, Deserialize, Serialize)]
+diff --git a/kyctl-common/src/lib.rs b/kyctl-common/src/lib.rs
+index 9c6fb82..5dceaa2 100644
+--- a/kyctl-common/src/lib.rs
++++ b/kyctl-common/src/lib.rs
+@@ -30,6 +30,7 @@ pub mod rtp;
+ pub mod session;
+ pub mod set_bitrate;
+ pub mod streams;
++pub mod text_field;
+ 
+ use serde::{Deserialize, Serialize};
+ 
+diff --git a/kyctl-common/src/text_field.rs b/kyctl-common/src/text_field.rs
+new file mode 100644
+index 0000000..2cac300
+--- /dev/null
++++ b/kyctl-common/src/text_field.rs
+@@ -0,0 +1,148 @@
++// KyberNow (0093): what the computer's keyboard focus asks to type, so that a
++// phone or a tablet opens its own keyboard on a text field and closes it when
++// the focus leaves (docs/clavier-automatique.md).
++//
++// Only the kind of field ever travels: never its text, its name, its place,
++// nor the application it belongs to.
++
++use serde::{Deserialize, Serialize};
++
++/// What the focused element takes.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
++#[serde(rename_all = "snake_case")]
++pub enum TextFieldKind {
++    /// Something else than text: a button, a list, the desktop.
++    Elsewhere,
++    Text,
++    Password,
++    Number,
++    Search,
++    /// The Windows Hello PIN of the lock screen.
++    Pin,
++    /// The computer cannot tell (a game, an application that says nothing).
++    /// Also a kind a later Station would add.
++    #[default]
++    #[serde(other)]
++    Unknown,
++}
++
++impl TextFieldKind {
++    /// The word used by the applications' core and the web client.
++    pub fn as_str(self) -> &'static str {
++        match self {
++            Self::Unknown => "unknown",
++            Self::Elsewhere => "elsewhere",
++            Self::Text => "text",
++            Self::Password => "password",
++            Self::Number => "number",
++            Self::Search => "search",
++            Self::Pin => "pin",
++        }
++    }
++
++    pub fn parse(word: &str) -> Option<Self> {
++        Some(match word {
++            "unknown" => Self::Unknown,
++            "elsewhere" => Self::Elsewhere,
++            "text" => Self::Text,
++            "password" => Self::Password,
++            "number" => Self::Number,
++            "search" => Self::Search,
++            "pin" => Self::Pin,
++            _ => return None,
++        })
++    }
++
++    /// Something can be typed there.
++    pub fn is_field(self) -> bool {
++        !matches!(self, Self::Unknown | Self::Elsewhere)
++    }
++}
++
++/// Sent when it changes, and again when the person clicks in the field that
++/// already has the focus.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
++pub struct TextField {
++    #[serde(default)]
++    pub kind: TextFieldKind,
++    /// The lock or sign-in screen shows.
++    #[serde(default)]
++    pub locked: bool,
++    /// The computer sees the clicks: `clicked` can be relied upon, and the
++    /// field is said again for a click in it. Linux does not.
++    #[serde(default)]
++    pub clicks: bool,
++    /// The last click, a moment ago, is in this field: the person aimed at it.
++    #[serde(default)]
++    pub clicked: bool,
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const ALL: [TextFieldKind; 7] = [
++        TextFieldKind::Unknown,
++        TextFieldKind::Elsewhere,
++        TextFieldKind::Text,
++        TextFieldKind::Password,
++        TextFieldKind::Number,
++        TextFieldKind::Search,
++        TextFieldKind::Pin,
++    ];
++
++    #[test]
++    fn words_and_json_agree() {
++        for kind in ALL {
++            assert_eq!(TextFieldKind::parse(kind.as_str()), Some(kind));
++            assert_eq!(
++                serde_json::to_string(&kind).unwrap(),
++                format!("\"{}\"", kind.as_str())
++            );
++        }
++        assert_eq!(TextFieldKind::parse("field"), None);
++    }
++
++    #[test]
++    fn what_a_later_station_adds_is_read() {
++        let later: TextField =
++            serde_json::from_str(r#"{"kind":"date","locked":false,"more":1}"#).unwrap();
++        assert_eq!(later, TextField::default());
++        let bare: TextField = serde_json::from_str("{}").unwrap();
++        assert_eq!(bare, TextField::default());
++    }
++
++    #[test]
++    fn an_app_that_does_not_know_the_event_only_fails_to_read_it() {
++        // The frames of an older app: the event is an error it logs, the
++        // pings around it are read as before.
++        #[derive(Debug, Deserialize)]
++        enum OldEvent {
++            BitrateChanged {
++                #[allow(dead_code)]
++                bitrate: u32,
++            },
++        }
++        #[derive(Debug, Deserialize)]
++        #[allow(dead_code)]
++        enum OldFrame {
++            Ping { id: u64 },
++            Event { event: OldEvent },
++        }
++        let frame = serde_json::to_string(&crate::host_events::HostEventFrame::Event {
++            event: crate::host_events::HostEvent::TextField(TextField {
++                kind: TextFieldKind::Pin,
++                locked: true,
++                clicks: true,
++                clicked: true,
++            }),
++        })
++        .unwrap();
++        assert_eq!(
++            frame,
++            r#"{"Event":{"event":{"TextField":{"kind":"pin","locked":true,"clicks":true,"clicked":true}}}}"#
++        );
++        assert!(serde_json::from_str::<OldFrame>(&frame).is_err());
++        assert!(serde_json::from_str::<OldFrame>(r#"{"Ping":{"id":1}}"#).is_ok());
++    }
++}

@@ -17,6 +17,9 @@
 //   hdr        {"id"} → {"supported", "active"}
 //   ping
 //
+// `kybernow-display text-field` : autre processus, lancé par kycontroller
+// (`text_field.rs`).
+//
 // Trois familles de bureaux, choisies au démarrage
 // (`KYBERNOW_DESKTOP=gnome|kde|sway|hyprland` pour forcer) : GNOME, par Mutter
 // (`gnome.rs`), KDE Plasma, par KWin (`kde.rs`), et les bureaux wlroots,
@@ -42,6 +45,7 @@
 
 mod gnome;
 mod kde;
+mod text_field;
 mod wlroots;
 
 use std::io::{BufRead, Write};
@@ -882,6 +886,15 @@ fn wait_stop_signal(set: &libc::sigset_t) -> i32 {
 }
 
 fn main() {
+    // Le type du champ qui a le clavier, pour kycontroller : un processus à
+    // part, sans écrans.
+    if std::env::args().nth(1).as_deref() == Some("text-field") {
+        if let Err(e) = text_field::run() {
+            log(&format!("champ de texte : {e}"));
+            std::process::exit(1);
+        }
+        return;
+    }
     let stop_signals = block_stop_signals();
     let mut agent = match Agent::new() {
         Ok(a) => a,

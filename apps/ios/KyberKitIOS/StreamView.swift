@@ -423,7 +423,7 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     private var lastTap: (view: CGPoint, host: CGPoint, at: CFTimeInterval)?
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
-        switch TouchRules.tap(keyboardShown: isFirstResponder, barOpen: touchesSuspended, touchAsMouse: touchAsMouse) {
+        switch TouchRules.tap(keyboardShown: isFirstResponder, goesThrough: tapGoesThroughKeyboard?() == true, barOpen: touchesSuspended, touchAsMouse: touchAsMouse) {
         case .foldKeyboard:
             hideKeyboard()
             return
@@ -660,6 +660,29 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     public var smartDashesType: UITextSmartDashesType { get { .no } set {} }
     public var spellCheckingType: UITextSpellCheckingType { get { .no } set {} }
     public var keyboardAppearance: UIKeyboardAppearance { get { .dark } set {} }
+    public var keyboardType: UIKeyboardType {
+        get {
+            switch keys {
+            case .text, .search: return .default
+            case .password: return .asciiCapable
+            case .number: return .numbersAndPunctuation
+            case .pin: return .numberPad
+            }
+        }
+        set {}
+    }
+    public var returnKeyType: UIReturnKeyType { get { keys == .search ? .search : .default } set {} }
+
+    /// Les touches du clavier, selon le champ de l'ordinateur
+    /// (docs/clavier-automatique.md) ; un clavier déjà sorti change aussitôt.
+    /// Pas de `isSecureTextEntry` : le clavier ne propose ni ne retient déjà
+    /// rien (ci-dessus), et iOS y ajouterait ses mots de passe enregistrés,
+    /// ceux de l'appareil et non de l'ordinateur.
+    public var keys: KeyboardKeys = .text {
+        didSet { if keys != oldValue, isFirstResponder { reloadInputViews() } }
+    }
+    /// Clavier sorti, le toucher va à l'ordinateur au lieu de le replier.
+    public var tapGoesThroughKeyboard: (() -> Bool)?
 
     public func showKeyboard() { becomeFirstResponder() }
     public func hideKeyboard() { resignFirstResponder() }

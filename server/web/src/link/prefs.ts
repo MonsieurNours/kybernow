@@ -18,6 +18,8 @@ export interface Prefs {
   transport: Transport
   codec: Codec
   touch: TouchMode
+  /** « Ouvrir le clavier tout seul » : le bouton « Clavier » près d'un champ de texte touché. */
+  autoKeyboard: boolean
   /** Souris : capturée en mode jeu (déplacements bruts), libre en mode bureau. */
   mouse: MouseMode
   /** « Ctrl agit comme ⌘ », face à une Station Mac seulement (allumé tant qu'on ne l'a pas éteint). */
@@ -50,6 +52,7 @@ export const defaults: Prefs = {
   transport: 'auto',
   codec: 'auto',
   touch: 'trackpad',
+  autoKeyboard: true,
   mouse: 'auto',
   controlAsCommand: true,
   touchGuideSeen: false,

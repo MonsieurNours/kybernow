@@ -13,6 +13,7 @@ pub mod block;
 pub mod fingerprint;
 pub mod format;
 pub mod hdr;
+pub mod keyboard;
 pub mod limits;
 pub mod links;
 pub mod motion;
