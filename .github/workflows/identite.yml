@@ -13,6 +13,8 @@ on:
       - docs/refonte-0.90/**
       - apps/core/rules/**
       - apps/core/src/i18n/ecrans/**
+      - apps/block/**
+      - tools/bloc/**
       - .github/workflows/identite.yml
   pull_request:
     branches: [main, refonte-0.90]
@@ -21,6 +23,8 @@ on:
       - docs/refonte-0.90/**
       - apps/core/rules/**
       - apps/core/src/i18n/ecrans/**
+      - apps/block/**
+      - tools/bloc/**
       - .github/workflows/identite.yml
   workflow_dispatch:
 
@@ -53,3 +57,35 @@ jobs:
             rustc --edition 2024 --test "$f" -o "$RUNNER_TEMP/essai"
             "$RUNNER_TEMP/essai"
           done
+
+  # Le bloc et la plongée (docs/plongee.md) : le moteur OpenGL ES d'Android, de
+  # Linux et de LG contre les images de la maquette, dessiné par le processeur
+  # (Mesa). Le même programme sert WebGL et Metal.
+  bloc:
+    name: Bloc et plongée (OpenGL ES)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89.0
+      - name: Paquets du système
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri python3-pil python3-numpy
+      - name: Pont C du calcul
+        run: |
+          set -euo pipefail
+          rustc --edition 2024 --crate-type rlib --crate-name kybernow_rules apps/core/rules/src/lib.rs --out-dir "$RUNNER_TEMP"
+          rustc --edition 2024 --test --cfg 'feature="capi"' apps/block/src/lib.rs --extern kybernow_rules="$RUNNER_TEMP/libkybernow_rules.rlib" -o "$RUNNER_TEMP/essai"
+          "$RUNNER_TEMP/essai"
+      - name: Rendus contre les références
+        run: tools/bloc/gl.sh "$RUNNER_TEMP/bloc"
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bloc-planches
+          path: ${{ runner.temp }}/bloc/*/planche.png
+          if-no-files-found: ignore

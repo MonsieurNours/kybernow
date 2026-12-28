@@ -1,0 +1,20 @@
+# Le moteur OpenGL ES du bloc de cristal et de la plongée (docs/plongee.md),
+# pour Linux, le Raspberry Pi, les téléviseurs LG et Android ; et le calcul
+# commun par un pont C, pour les apps Apple. Aucune dépendance hors des règles :
+# il se compile seul, avec rustc (tools/bloc).
+[package]
+name = "kybernow-block"
+description = "Le bloc de cristal et la plongée des apps KyberNow Link : moteur OpenGL ES 3 et ponts C et JNI du calcul commun"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kybernow-rules = { path = "../core/rules" }
+
+[features]
+# Le pont C du calcul (include/kybernow_block.h), pour Swift.
+capi = []
+# Le pont JNI du moteur, pour Android.
+android = []

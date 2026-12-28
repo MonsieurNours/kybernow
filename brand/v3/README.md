@@ -54,7 +54,7 @@ Pour tous : `svg/symboles` (produit, teinte, thème), `svg/logos`, `svg/pictos` 
 ## Contrats
 
 - Les six gestes et le front à 45° : [docs/mouvement.md](../../docs/mouvement.md). Calcul : `kybernow_rules::motion`.
-- Le bloc et la plongée : [docs/plongee.md](../../docs/plongee.md).
+- Le bloc et la plongée : [docs/plongee.md](../../docs/plongee.md), mode d'emploi compris. Le programme de dessin est écrit une fois, dans `source/plongee/*.glsl` ; `generer.mjs` l'assemble pour chaque langage (`produits/programmes`, `web/plongee.js`, `swift/BlockProgram.swift`). `plongee.frag` reste celui de la maquette, pour comparer.
 - Règles d'écran : [docs/link-ui.md](../../docs/link-ui.md), « Version 0.90 ». Textes : [docs/i18n.md](../../docs/i18n.md), « Textes de la 0.90 ».
 
 ## Régénérer

@@ -1,6 +1,7 @@
 // CSS et modules pour les pages : Admin, client web, app Windows, installateurs, relais, site.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { programmes } from "./natif.mjs";
 import { AVIS, CRISTAL, J, NOMS, S, T, TEINTES, TOUTES_TEINTES, V3, dessous, entrees, kebab } from "../source.mjs";
 
 const bezier = (c) => `cubic-bezier(${c.join(", ")})`;
@@ -138,9 +139,66 @@ export const BUTTON_SIGNS: Record<string, string>
 export const BUTTON_LEGEND: Record<string, Record<string, string>>
 `;
 
+const typesPlongee = () => `// ${AVIS}
+export type Place = { x: number; y: number; side: number }
+export type Rect = { x: number; y: number; width: number; height: number }
+export type Shape = 'block' | 'stele'
+export type Tint = 'spectre' | 'glacier' | 'rubis'
+export type Phase = 'rest' | 'lighting' | 'waiting' | 'opening' | 'inside' | 'handing' | 'gone' | 'closing' | 'dimming'
+export type Look = { shape?: Shape; tint?: Tint; dark?: boolean; place: Place }
+export type Frame = { n: Float32Array; width: number; height: number; fade: number; cover: number; program: 'live' | 'pictures'; phase: Phase; capture: boolean; moving: boolean }
+export function homeAt(first: boolean, ms: number): { opacity: number; shift: number }
+export function pictureNames(look: { shape: Shape; tint: Tint; dark: boolean }): Record<'gc' | 'dc' | 'de' | 'so', string>
+export class Block {
+  constructor(look: Look)
+  readonly phase: Phase
+  readonly place: Place
+  readonly program: 'live' | 'pictures'
+  setSurface(width: number, height: number, scale: number): void
+  setReduced(on: boolean): void
+  setDark(dark: boolean): void
+  setLook(shape: Shape, tint: Tint): void
+  setVeil(veil: number): void
+  setFixed(on: boolean): void
+  setPictures(on: boolean): void
+  setStage(area: Rect | null): void
+  setPicture(size: [number, number] | null): void
+  setPlace(place: Place): void
+  moveTo(place: Place, ms: number): void
+  setAlive(on: boolean): void
+  setPart(part: number, ms: number): void
+  pointer(x: number | null, y?: number): boolean
+  lean(x: number, y: number, now?: boolean): boolean
+  beam(share: number, ms: number): void
+  open(): void
+  videoReady(): void
+  close(to?: Place): void
+  pose(beam: number, opening: number): void
+  startup(kind: 'normal' | 'first' | 'title', from: Place, to: Place): void
+  rendered(ms: number): boolean
+  tick(now: number): Frame
+}
+export class BlockView {
+  constructor(el: HTMLElement, options: Look & { url: (name: string) => string; veil?: number; fixed?: boolean; still?: boolean })
+  readonly block: Block
+  readonly canvas: HTMLCanvasElement
+  readonly ready: Promise<void>
+  onframe?: (frame: Frame) => void
+  picture(source: string | HTMLImageElement | HTMLVideoElement | ImageBitmap | null): Promise<void>
+  follow(el?: HTMLElement): this
+  draw(): void
+  destroy(): void
+}
+`;
+
 export function web() {
   const ligne = 'import { V } from "./valeurs.mjs";\n', source = readFileSync(join(V3, "source/web/mouvement.mjs"), "utf8");
   if (!source.includes(ligne)) throw new Error("source/web/mouvement.mjs : import des valeurs introuvable");
   const mouvement = `// ${AVIS} (source/web/mouvement.mjs)\n` + source.replace(ligne, `\n/** Durées, distances et courbes (source/jetons.json, « motion »). */\nexport const V = ${JSON.stringify(valeurs(), null, 1).replace(/\[\s+(-?[\d.]+(?:,\s+-?[\d.]+)*)\s+\]/g, (_, x) => "[" + x.replace(/\s+/g, " ") + "]")};\n`);
-  return { "web/kybernow.css": css(), "web/polices.css": polices(), "web/mouvement.js": mouvement, "web/mouvement.d.ts": typesMouvement(), "web/bloc.js": blocWeb(), "web/bloc.d.ts": typesBloc(), "web/symboles.js": symboles(), "web/symboles.d.ts": typesSymboles() };
+  // La plongée : son calcul prend ses valeurs ici, ses programmes de brand/v3/source/plongee, ses courbes de mouvement.js.
+  const lignes = ['import { V, STELE, STARTUP, DIVE, GROUND, PROGRAMS } from "./valeurs.mjs";\n', 'import { curve } from "./mouvement.mjs";\n'], dive = readFileSync(join(V3, "source/web/plongee.mjs"), "utf8"), P = programmes();
+  for (const l of lignes) if (!dive.includes(l)) throw new Error("source/web/plongee.mjs : import des valeurs introuvable");
+  const fond = Object.fromEntries(["light", "dark"].map((t) => [t, [1, 3, 5].map((i) => +(parseInt(J.colors.background[t].slice(i, i + 2), 16) / 255).toFixed(6))]));
+  const plongee = `// ${AVIS} (source/web/plongee.mjs)\n` + dive.replace(lignes[0], () => `import { STARTUP, STELE } from "./bloc.js";\nimport { V, curve } from "./mouvement.js";\n\n/** La teinte dans le cristal ; celle des consoles n'est jamais vivante. */\nconst DIVE = ${JSON.stringify(Object.fromEntries(TOUTES_TEINTES.map((t) => [t, J.tints[t].dive ?? [0, 0, 0]])))};\nconst GROUND = ${JSON.stringify(fond)};\n/** Les programmes de dessin, communs à toutes les plateformes (source/plongee). */\nconst PROGRAMS = { live: ${JSON.stringify(P.bloc)}, pictures: ${JSON.stringify(P.images)} };\n`).replace(lignes[1], "");
+  return { "web/plongee.js": plongee, "web/plongee.d.ts": typesPlongee(), "web/kybernow.css": css(), "web/polices.css": polices(), "web/mouvement.js": mouvement, "web/mouvement.d.ts": typesMouvement(), "web/bloc.js": blocWeb(), "web/bloc.d.ts": typesBloc(), "web/symboles.js": symboles(), "web/symboles.d.ts": typesSymboles() };
 }
