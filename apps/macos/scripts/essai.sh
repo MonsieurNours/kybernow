@@ -4,42 +4,26 @@
 # trousseau et son dossier sont à elle (KyberKit/AppSpace.swift) ; ni iCloud,
 # ni mises à jour, ni lien kybernow://.
 #
-#     apps/macos/scripts/essai.sh [nom affiché]        → dist/<nom>.app et .zip
-#     apps/macos/scripts/essai.sh --poser [nom]        met en place celle qui attend
+#     apps/macos/scripts/essai.sh [nom affiché]   → dist/essai-<n>/<nom>.app et .zip
 #
-# Chaque essai porte un numéro, un de plus que le précédent (« À propos » le
-# dit ; KYBERNOW_ESSAI_NUMERO l'impose). Si l'app d'essai est ouverte, elle
-# n'est pas touchée : la nouvelle attend dans dist/suivant/.
+# Chaque essai a son numéro, un de plus que le précédent (« À propos » le dit ;
+# KYBERNOW_ESSAI_NUMERO l'impose), et son dossier : un essai ouvert n'est jamais
+# remplacé. Même identifiant d'un essai à l'autre : réglages et ordinateurs restent.
 #
 # KYBERNOW_ESSAI_SIGN choisit l'identité (« Developer ID Application… » par
 # défaut). Rien n'est notarisé ni publié.
 set -euo pipefail
 MAC="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$MAC/../.." && pwd)"
-POSER=0
-[ "${1:-}" != --poser ] || { POSER=1; shift; }
 NAME="${1:-KyberNow 0.90 essai}"
-PLACE="$ROOT/dist/$NAME.app"
-NEXT="$ROOT/dist/suivant/$NAME.app"
-number() { /usr/libexec/PlistBuddy -c "Print :KNTrial" "$1/Contents/Info.plist" 2>/dev/null || true; }
-# Remplacer une app ouverte la ferait planter.
-opened() { pgrep -f "^$PLACE/Contents/MacOS/" >/dev/null; }
-settle() {
-    [ -d "$NEXT" ] || { echo "Rien à mettre en place." >&2; return 1; }
-    if opened; then
-        echo "L'app d'essai est ouverte : l'essai $(number "$NEXT") attend dans dist/suivant/. Quittez-la, puis : apps/macos/scripts/essai.sh --poser" >&2
-        echo "$NEXT"
-        return 0
-    fi
-    rm -rf "$PLACE"
-    mv "$NEXT" "$PLACE"
-    rmdir "$ROOT/dist/suivant" 2>/dev/null || true
-    echo "$PLACE (essai $(number "$PLACE"))"
-}
-[ "$POSER" = 0 ] || { settle; exit; }
-LAST="$(number "$NEXT")"
-[ -n "$LAST" ] || LAST="$(number "$PLACE")"
-NUMBER="${KYBERNOW_ESSAI_NUMERO:-$(( ${LAST:-1} + 1 ))}"
+last=1
+for d in "$ROOT"/dist/essai-*/; do
+    n="${d%/}"; n="${n##*-}"
+    case "$n" in *[!0-9]* | "") ;; *) [ "$n" -le "$last" ] || last="$n" ;; esac
+done
+NUMBER="${KYBERNOW_ESSAI_NUMERO:-$((last + 1))}"
+PLACE="$ROOT/dist/essai-$NUMBER"
+[ ! -e "$PLACE" ] || { echo "L'essai $NUMBER existe déjà : $PLACE" >&2; exit 1; }
 ID="fr.leslignesclaires.kybernow.essai"
 SIGN="${KYBERNOW_ESSAI_SIGN:-Developer ID Application}"
 DD="$MAC/build/essai"
@@ -54,9 +38,8 @@ if ! xcodebuild -project KyberNow.xcodeproj -scheme KyberNow -configuration Rele
     grep -E "error:" "$LOG" | sort -u >&2 || tail -20 "$LOG" >&2
     exit 1
 fi
-APP="$NEXT"
-rm -rf "$APP"
-mkdir -p "$ROOT/dist/suivant"
+APP="$PLACE/$NAME.app"
+mkdir -p "$PLACE"
 ditto "$DD/Build/Products/Release/$NAME.app" "$APP"
 
 # Le nom sous l'icône et dans la barre des menus vient des textes traduits.
@@ -84,6 +67,5 @@ done
 codesign --force --options runtime --timestamp=none --entitlements "$RIGHTS" -s "$SIGN" "$APP"
 codesign --verify --deep --strict "$APP"
 [ -z "$(find "$APP" -iname '*vitrine*')" ] || { echo "La vitrine est dans l'app." >&2; exit 1; }
-rm -f "$ROOT/dist/$NAME.zip"
-ditto -c -k --keepParent "$APP" "$ROOT/dist/$NAME.zip"
-settle
+ditto -c -k --keepParent "$APP" "$PLACE/$NAME.zip"
+echo "$APP (essai $NUMBER)"
