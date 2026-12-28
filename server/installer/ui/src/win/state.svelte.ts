@@ -27,6 +27,8 @@ export const app = $state({
   /** Banc d'essai : la version des maquettes. */
   version: '',
   // Bienvenue
+  /** « Installer » cliqué avant la fin de l'analyse : la copie part dès qu'elle est finie, si rien ne s'y oppose. */
+  eager: false,
   checks: {} as Record<string, { status: CheckStatus; value: string }>,
   checked: false,
   detail: false,
@@ -102,7 +104,11 @@ export function handle(e: Event) {
         app.screen = 'access'
       } else if (app.blocked) app.screen = 'blocked'
       else if (e.existing?.settings) app.screen = 'existing'
-      else app.screen = 'welcome'
+      else {
+        app.screen = 'welcome'
+        if (app.eager) begin()
+      }
+      app.eager = false
       break
     }
     case 'portsValidated':
@@ -212,6 +218,11 @@ function secret() {
 }
 
 export function begin() {
+  // Les ports, le pilote, une Station en place : rien ne part sans les connaître.
+  if (!app.checked) {
+    app.eager = true
+    return
+  }
   app.asIs = app.keep && !!app.existing?.settings
   install()
   app.screen = app.asIs ? 'progress' : 'access'
