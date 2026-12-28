@@ -52,7 +52,7 @@ enum VitrineReglages {
         k.shareNote = fr ? "Hors de chez vous, vous acceptez chaque invité avant qu’il entre." : "Away from home, you accept each guest before they come in."
         k.wakers = ["main", "studio"].filter { $0 != key }.map { .init(id: $0, name: d.name($0)) }
         let stars = d.favourites(key)
-        k.titles = RgTitles(show: true, guests: 0, list: d.gameTitles(key).map { .init(title: $0, initials: String($0.name.prefix(1)), favourite: stars.contains($0.id), shown: true) })
+        k.titles = RgTitles(show: true, guests: 0, list: d.gameTitles(key).map { var g = $0; g.source = RgTitles.stores[g.origin] ?? g.source; return .init(title: g, initials: String($0.name.prefix(1)), favourite: stars.contains($0.id), shown: true) })
         k.sleeper = key == "main" || key == "studio" ? .init(id: "attic", name: d.name("attic")) : nil
         k.wake = [.init(id: key, name: k.name)]
         k.canWake = true
@@ -111,10 +111,10 @@ enum VitrineReglages {
             (k.limit, k.limitDate) = (480, fr ? "28 décembre" : "28 December")
             if id == "image.limite" { scroll = .row("debit") }
             if id == "image.net" { hand(&k) { $0.bitrateMbps = rate(990, 500) } }
-        case "apps.2": section = .apps; scroll = .by(300)
+        case "apps.2": section = .apps; scroll = .by(500)
         case "apps.bas", "apps.toutes.bas": section = .apps; scroll = .by(9999); k.titles?.opened = id.contains("toutes")
-        case "apps.toutes": section = .apps; scroll = .by(230); k.titles?.opened = true
-        case "apps.cache": section = .apps; scroll = .by(120); k.titles?.list[0].shown = false
+        case "apps.toutes": section = .apps; scroll = .by(407); k.titles?.opened = true
+        case "apps.cache": section = .apps; scroll = .by(167); k.titles?.list[0].shown = false
         case "son": section = .son
         case "son.camera": section = .son; k.settings.microphone = true
         case "commandes": section = .commandes

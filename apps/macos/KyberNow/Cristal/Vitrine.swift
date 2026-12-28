@@ -190,8 +190,8 @@ enum VitrineScenes {
         case "ajouter.ordi.x6": return stage(.problem(.away(d.name("main"), signIn: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.x7": return stage(.problem(.offline(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.f1", "ajouter.ordi.f2":
-            let sam = d.name("sam"), end: SessionProblem = id.hasSuffix("f1") ? .shareStopped(sam, sentence: Ecran.link("start.shareStopped.stoppedSharing", ["personne": "Sam"]), join: {}, home: SessionProblem.backHome(true) {}) : .shareRemoved(sam, sentence: Ecran.link("start.removedFromShare.removedYouFromTheShare", ["personne": "Sam"]), home: SessionProblem.backHome(true) {})
-            return stage(.problem(end), d, picture: "sam")
+            let sam = d.lent("nom"), end: SessionProblem = id.hasSuffix("f1") ? .shareStopped(sam, sentence: Ecran.link("start.shareStopped.stoppedSharing", ["personne": "Sam"]), join: {}, home: SessionProblem.backHome(true) {}) : .shareRemoved(sam, sentence: Ecran.link("start.removedFromShare.removedYouFromTheShare", ["personne": "Sam"]), home: SessionProblem.backHome(true) {})
+            return stage(.problem(end), d, picture: d.lent("image"))
         case "ajouter.ordi.f3":
             let tv = LanguageChoice.effective == "fr" ? "Télé du salon" : "Living room TV"
             return stage(.problem(.elsewhere(d.name("main"), device: tv, back: {}, home: SessionProblem.backHome(true) {})), d)
@@ -231,11 +231,11 @@ extension VitrineScenes {
         stage(.steps(s), kind: kind, beam: beam, alive: true, d)
     }
 
-    private static func stage(_ page: StagePage, _ d: VitrineData, picture: String = "main") -> VitrineScene { stage(page, kind: .journey, beam: 0, alive: true, d, picture: picture) }
+    private static func stage(_ page: StagePage, _ d: VitrineData, picture: String? = nil) -> VitrineScene { stage(page, kind: .journey, beam: 0, alive: true, d, picture: picture) }
 
     /// La fenêtre d'une session avant l'image : les vues de l'app, et son bloc.
-    private static func stage(_ page: StagePage, kind: HomeLayout.Kind, beam: Double, alive: Bool, _ d: VitrineData, picture: String = "main") -> VitrineScene {
-        VitrineScene(view: AnyView(VitrineStage(page: page, kind: kind, beam: beam, alive: alive, faded: { if case .problem = page { true } else { false } }(), picture: d.picture(picture))))
+    private static func stage(_ page: StagePage, kind: HomeLayout.Kind, beam: Double, alive: Bool, _ d: VitrineData, picture: String? = nil) -> VitrineScene {
+        VitrineScene(view: AnyView(VitrineStage(page: page, kind: kind, beam: beam, alive: alive, faded: { if case .problem = page { true } else { false } }(), picture: picture.flatMap { d.image($0) } ?? d.picture("main"))))
     }
 }
 
@@ -288,7 +288,7 @@ final class VitrineData {
     }
     func name(_ key: String) -> String { computers.first { $0["id"] as? String == key }?["nom"] as? String ?? key }
 
-    private func image(_ file: String?) -> CGImage? {
+    func image(_ file: String?) -> CGImage? {
         guard let file, let images else { return nil }
         // Les dernières images sont celles des maquettes ; les jaquettes, celles du banc.
         for url in [images.appendingPathComponent(file), pictures.appendingPathComponent(file)] {
@@ -305,6 +305,8 @@ final class VitrineData {
     var guests: [String] { ((tree["gens"] as? [String: Any])?["guests"] as? [String]) ?? ["Nadia", "Léo"] }
     func picture(_ key: String) -> CGImage? { image(computers.first { $0["id"] as? String == key }?["image"] as? String) }
 
+    /// L'ordinateur de Sam, prêté.
+    func lent(_ key: String) -> String { (tree["pret"] as? [String: Any])?[key] as? String ?? "" }
     func gameTitles(_ key: String) -> [GameTitle] { computers.first { $0["id"] as? String == key }.map(titles) ?? [] }
     func favourites(_ key: String) -> [String] { computers.first { $0["id"] as? String == key }?["favoris"] as? [String] ?? [] }
 

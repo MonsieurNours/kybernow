@@ -1494,6 +1494,41 @@ Faite sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `s
 
 **Raccourcis nouveaux** : B ouvre ou ferme la barre ; O ouvre « Ordinateur » (avant : ordinateur suivant, qui reste dans le menu).
 
+### Les premiers pas
+
+Faits sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `link.start` dans `apps/core/src/i18n/ecrans`.
+
+**Une seule fenêtre.** Bienvenue, ajouter, rejoindre et compte se suivent dans la fenêtre de l'accueil : le bloc à gauche, une colonne à droite (un titre, une phrase, un geste). « Retour » en haut à gauche, Échap fait de même. Le bloc est éteint et sans image tant qu'on ne connaît pas l'ordinateur ; le trait de sa coupe avance avec les étapes ; il prend la dernière image dès que l'ordinateur est ajouté.
+
+| Parcours | Écrans |
+|---|---|
+| Bienvenue | l'app en une phrase ; ce qu'apporte un compte ; ajouter son ordinateur. « Passer » à tout moment |
+| Ajouter | la liste ; « Comparez ce code » ; ou un lien, une adresse, un compte, un code ; « {nom} est ajouté » |
+| Rejoindre | le code et le prénom ; « Votre demande est partie », et son compte à rebours ; refusée ; sans réponse |
+| Compte | « Connexion au compte… » pendant la page du relais ; connecté ; « Un autre relais » ; l'accès d'un relais qui choisit ses appareils |
+
+- **Un code ne part que vers l'ordinateur choisi.** Rien n'est demandé aux autres ordinateurs trouvés.
+- **L'empreinte** n'est comparée à l'œil que si ni le lien ni l'annonce ne la donnent : quatre groupes, les mêmes que dans Admin. « Ils sont différents » arrête tout.
+- **Un ordinateur déjà ajouté** reste visible dans la liste, sans rien à faire.
+- **Le mot de passe d'un compte** se tape sur la page du relais, jamais dans l'app.
+
+**Quand ça ne marche pas**, l'écran dit ce qui se passe et le seul geste utile :
+
+| Cas | Geste |
+|---|---|
+| L'ordinateur ne répond pas ; l'image n'arrive pas | Réessayer, avec ce qu'il faut vérifier |
+| Éteint ou en veille | Réveiller |
+| Sur un autre réseau, sans compte | Connecter un compte |
+| Cet appareil n'est relié à aucun réseau | Réessayer |
+| Le mot de passe a changé | Entrer le nouveau, ou demander l'accès avec un code |
+| L'accès hors de chez vous est coupé | Revenir à l'accueil |
+| L'hôte a arrêté le partage | Rejoindre avec un code |
+| L'hôte vous a retiré du partage | Revenir à l'accueil |
+
+**Fenêtres posées sur l'accueil** : « Hors de chez vous ? », « Vos Stations aussi ont une mise à jour » (un ordinateur éteint y est dit « Hors ligne, à faire plus tard »), « KyberNow Link {v} est prête ».
+
+**Titres, dans les réglages de l'ordinateur** (« Applications ») : montrer ou non les titres à l'accueil ; la liste par magasin, un favori, un titre caché ; ce que voient les invités. Tout est dans la Station, pour tous les appareils. Une Station qui ne les connaît pas n'a pas ces lignes.
+
 ### Les réglages
 
 Faits sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `settings` dans `apps/core/src/i18n/ecrans`.

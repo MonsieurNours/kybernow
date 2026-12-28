@@ -43,6 +43,7 @@ final class AppModel: ObservableObject {
     @Published var toast: String?
     /// Le dernier avis : il garde ses mots pendant qu'il se referme.
     private(set) var lastToast = ""
+    private(set) var toastIcon = KN.Icon.ok
     /// Ce que montre la fenêtre de l'accueil (HomeView.swift).
     @Published var homePage: HomePage = .home
     /// Jeux et apps des ordinateurs (Titles.swift).
@@ -131,7 +132,7 @@ final class AppModel: ObservableObject {
         accounts.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
         accounts.onNotice = { [weak self] in self?.show($0) }
         welcome.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
-        welcome.onNotice = { [weak self] in self?.show($0) }
+        welcome.onNotice = { [weak self] _ in self?.show(Ecran.link("start.welcomeScreen2.yourBrowserIsOpeningOnce"), icon: .navigateur) }
         discovery.$found
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.accounts.noteNetwork($0) }
@@ -467,7 +468,8 @@ final class AppModel: ObservableObject {
     @Published var toastWarning = false
     private var toastCount = 0
 
-    func show(_ text: String, warning: Bool = false) {
+    func show(_ text: String, warning: Bool = false, icon: KN.Icon = .ok) {
+        toastIcon = icon
         toastWarning = warning
         lastToast = text
         toast = text

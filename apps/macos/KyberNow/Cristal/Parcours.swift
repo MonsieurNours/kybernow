@@ -26,7 +26,7 @@ extension JourneyModel.Page {
     }
     var back: Bool {
         switch self {
-        case .added, .joinWaiting, .joinDeclined, .joinSilent, .signingIn, .connected, .waitingAccess, .accessGranted, .accessRefused: false
+        case .joinWaiting, .joinDeclined, .joinSilent, .signingIn, .connected, .waitingAccess, .accessGranted, .accessRefused: false
         default: true
         }
     }
@@ -190,18 +190,19 @@ private struct ComputerList: View {
                 }
                 .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: t("add.onThisNetwork")))
             }
-            KNText(t("add.notInTheList"), .body(16, weight: 600), color: kn.textSecond).padding(.top, 22 * u).padding(.bottom, 8 * u).accessibilityAddTraits(.isHeader)
-            Grid(horizontalSpacing: 8 * u, verticalSpacing: 8 * u) {
-                GridRow {
+            KNText(t("add.notInTheList"), .body(16, weight: 600, leading: 1.06), color: kn.textSecond).padding(.top, 22 * u).padding(.bottom, 8 * u).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 8 * u) {
+                HStack(spacing: 8 * u) {
                     OptionRow(icon: .biais, paired: true, title: t("add.pasteALink"), text: t("add.theOneInAdminOn")) { model.pasteLink() }
                     OptionRow(icon: .network, paired: true, title: t("add.enterAnAddress"), text: t("add.throughAVpnOrAnother")) { model.enterAddress() }
                 }
-                GridRow {
+                .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8 * u) {
                     OptionRow(icon: .accounts, paired: true, title: t("add.connectAnAccount"), text: t("add.yourComputersArriveByThemselves")) { model.signIn() }
                     OptionRow(icon: .code, paired: true, title: t("add.joinWithACode"), text: t("add.someoneIsSharingOrLending")) { model.join() }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 24 * u)
         HStack(spacing: 26 * u) {
@@ -551,7 +552,7 @@ struct WelcomePage: View {
     var body: some View {
         let page = welcome.page
         KNPage(id: page, back: false) { p in JourneyColumn(layout: layout) { content(p) } }
-        KNLogo(height: 36).padding(.leading, 48 * u).padding(.top, 60 * u).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        KNLogo().padding(.leading, 48 * u).padding(.top, 60 * u).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         KNButton(t(page == .computer ? "common.later" : "welcome.skip"), kind: .bare) { welcome.finish() }.keyboardShortcut(.cancelAction).fixedSize()
             .padding(.top, 48 * u).padding(.trailing, 28 * u).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         HStack(spacing: 8 * u) { ForEach(1...3, id: \.self) { i in RoundedRectangle(cornerRadius: 2 * u).fill(i <= page.rawValue ? kn.text : kn.lineStrong).frame(width: 44 * u, height: 4 * u) } }
@@ -581,7 +582,7 @@ struct WelcomePage: View {
             JourneyHead(t("welcomeScreen3.addYourComputer"), t("welcomeScreen3.kybernowStationGoesOnThe"))
             VStack(alignment: .leading, spacing: 8 * u) {
                 let news = found.newcomers(app.store)
-                if news.isEmpty { JourneyWait(t("add.searchingThisNetwork")) }
+                if news.isEmpty { JourneyWait(t("add.searchingThisNetwork")).padding(.bottom, -8 * u) }
                 ForEach(news) { n in FoundRow(name: n.name, detail: t("welcomeScreen3.onThisNetwork")) { welcome.finish(); app.add(link: n.candidate) } }
                 OptionRow(icon: .code, title: t("welcomeScreen3.didAFriendGiveYou"), text: t("welcomeScreen3.enterItToOpenTheir")) { welcome.finish(); app.join() }.fixedSize(horizontal: false, vertical: true)
                 OptionRow(icon: .telecharger, title: t("welcomeScreen3.stationNotInstalledYet"), text: t("welcomeScreen3.wwwKybernowAppEnDownload"), trailing: .biais) { welcome.openStationDownload() }.fixedSize(horizontal: false, vertical: true)
@@ -604,14 +605,36 @@ struct WelcomePage: View {
     }
 }
 
-/// Le logo de KyberNow Link, en une image.
+/// Le logo de KyberNow Link : le symbole, le nom, et « Link » sur sa cale.
 struct KNLogo: View {
-    let height: CGFloat
+    /// Corps du nom, en points de la maquette.
+    var size: CGFloat = 25
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        KNImage("link-spectre-\(kn.dark ? "dark" : "light")-144").aspectRatio(contentMode: .fit).frame(height: height * u)
-            .accessibilityElement().accessibilityLabel(Text(verbatim: "KyberNow Link"))
+        let tag = max(0.26 * size, 9)
+        HStack(alignment: .top, spacing: 0.34 * size * u) {
+            KNMark(product: .link, side: 1.042 * size * u).padding(.top, -0.02 * size * u).padding(.leading, -0.02 * size * u)
+            VStack(alignment: .trailing, spacing: 0) {
+                HStack(spacing: 0) {
+                    KNText("Kyber", .custom(size, weight: 480, width: 125, leading: 1), maxLines: 1).fixedSize()
+                    KNText("Now", .custom(size, weight: 720, width: 125, leading: 1), maxLines: 1).fixedSize()
+                }
+                KNText("LINK", .custom(tag, weight: 500, leading: 1.42, tracking: 0.02, mono: true), color: kn.textSecond, maxLines: 1).fixedSize()
+                    .padding(.leading, 1.55 * tag * u).padding(.trailing, 0.38 * tag * u)
+                    .background { LogoWedge(cut: 1.42 * tag * u).fill(kn.line) }
+                    .padding(.top, -0.02 * tag * u).padding(.trailing, 0.2 * tag * u)
+            }
+        }
+        .fixedSize()
+        .accessibilityElement().accessibilityLabel(Text(verbatim: "KyberNow Link"))
+    }
+}
+
+private struct LogoWedge: Shape {
+    let cut: CGFloat
+    func path(in r: CGRect) -> Path {
+        Path { $0.addLines([CGPoint(x: r.minX + cut, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]); $0.closeSubpath() }
     }
 }
 

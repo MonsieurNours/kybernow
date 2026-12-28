@@ -93,12 +93,15 @@ struct KNButton: View {
     var iconScale: CGFloat = 1
     /// Prend toute la largeur proposée.
     var wide = false
+    /// Son texte, en couleur : une nouvelle à voir.
+    var tint: Color?
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     init(_ title: String, icon: KN.Icon? = nil, trailing: KN.Icon? = nil, kind: Kind = .outline, size: Size = .regular,
-         key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, action: @escaping () -> Void) {
+         key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, tint: Color? = nil, action: @escaping () -> Void) {
+        self.tint = tint
         self.title = title
         self.icon = icon
         self.trailing = trailing
@@ -135,6 +138,7 @@ struct KNButton: View {
 
     private func ink(_ s: KNPress) -> Color {
         if !s.enabled { return kn.faint }
+        if let tint { return tint }
         switch kind {
         case .primary: return kn.onFill
         case .outline: return kn.text

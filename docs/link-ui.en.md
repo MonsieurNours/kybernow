@@ -1494,6 +1494,41 @@ Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts
 
 **New shortcuts**: B opens or closes the bar; O opens “Computer” (it used to be next computer, which stays in the menu).
 
+### First steps
+
+Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `link.start` in `apps/core/src/i18n/ecrans`.
+
+**A single window.** Welcome, add, join and account follow one another in the home window: the block on the left, a column on the right (a title, a sentence, one action). “Back” at the top left, Esc does the same. The block is dark and has no picture as long as the computer is unknown; the line of its cut moves on with the steps; it takes the last picture as soon as the computer is added.
+
+| Path | Screens |
+|---|---|
+| Welcome | the app in one sentence; what an account brings; add your computer. “Skip” at any time |
+| Add | the list; “Compare this code”; or a link, an address, an account, a code; “{name} has been added” |
+| Join | the code and the first name; “Your request has been sent”, with its countdown; declined; no answer |
+| Account | “Signing in…” while the relay's page is open; connected; “Another relay”; access to a relay that chooses its devices |
+
+- **A code only goes to the chosen computer.** Nothing is asked of the other computers found.
+- **The fingerprint** is compared by eye only if neither the link nor the announcement gives it: four groups, the same as in Admin. “They're different” stops everything.
+- **A computer already added** stays visible in the list, with nothing to do.
+- **An account's password** is typed on the relay's page, never in the app.
+
+**When it doesn't work**, the screen says what is happening and the one useful action:
+
+| Case | Action |
+|---|---|
+| The computer doesn't answer; the picture isn't coming | Try again, with what to check |
+| Off or asleep | Wake |
+| On another network, without an account | Connect an account |
+| This device is on no network | Try again |
+| The password has changed | Enter the new one, or ask for access with a code |
+| Access away from home is off | Back to home |
+| The host stopped sharing | Join with a code |
+| The host removed you from the share | Back to home |
+
+**Windows over the home screen**: “Away from home?”, “Your Stations have an update too” (a computer that is off reads “Offline, to do later”), “KyberNow Link {v} is ready”.
+
+**Titles, in the computer's settings** (“Apps”): show titles on the home screen or not; the list by store, a favourite, a hidden title; what guests see. Everything is kept by the Station, for all devices. A Station that doesn't know them doesn't have these lines.
+
 ### The settings
 
 Done on Mac on 28/12/2026; the other apps follow with their own lot. Texts: `settings` in `apps/core/src/i18n/ecrans`.

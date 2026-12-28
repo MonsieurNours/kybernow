@@ -18,9 +18,11 @@ struct RgTitles: Equatable {
 }
 
 extension RgTitles {
+    /// Le nom court d'un magasin, assez pour le reconnaître ici.
+    static let stores = ["steam": "Steam", "epic": "Epic", "gog": "GOG", "ubisoft": "Ubisoft"]
     init(_ s: TitlesSettings) {
         self.init(show: s.show, guests: TitlesGuests.allCases.firstIndex(of: s.guests) ?? 0, list: s.titles.map { t in
-            Item(title: GameTitle(id: t.id, name: t.name, origin: t.source, source: t.sourceText, isApp: !t.game, cover: t.image, art: nil), initials: t.initials, favourite: t.favourite, shown: t.shown)
+            Item(title: GameTitle(id: t.id, name: t.name, origin: t.source, source: Self.stores[t.source] ?? t.sourceText, isApp: !t.game, cover: t.image, art: nil), initials: t.initials, favourite: t.favourite, shown: t.shown)
         }, notes: s.notes)
     }
 }

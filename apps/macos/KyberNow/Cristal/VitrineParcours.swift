@@ -86,7 +86,7 @@ enum VitrineParcours {
         case "bienvenue.ordi.b1", "bienvenue.ordi.b2", "bienvenue.ordi.b3", "bienvenue.ordi.b2.creer":
             nobody()
             app.welcome.show(page: id.hasSuffix("b1") ? .intro : id.hasSuffix("b3") ? .computer : .account)
-            if id.hasSuffix("creer") { app.show(WelcomeText.createdNotice) }
+            if id.hasSuffix("creer") { app.welcome.onNotice?("") }
         case "bienvenue.ordi.v1":
             store.setDemo([])
             nobody()
@@ -107,7 +107,9 @@ enum VitrineParcours {
         case "bienvenue.ordi.m7":
             station("main"); station("studio")
             store.stationNotice = StationNotice(lines: ["main", "studio"].map { .init(hostID: d.id($0), name: d.name($0), version: "0.91") }, app: "0.91")
-        case "bienvenue.ordi.m8": UpdateChannels.shared.available = "0.91"
+        case "bienvenue.ordi.m8":
+            station("studio")
+            UpdateChannels.shared.available = "0.91"
             UpdateChannels.shared.news = ["addingAComputerTakesA", "aFailedConnectionSaysWhy", "theTvConnectsToYour"].map { Ecran.link("start.update.\($0)") }
             app.updateReady = true
         default: return false

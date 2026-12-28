@@ -331,7 +331,7 @@ private struct HomeStage: View {
                 .fixedSize()
             }
             HStack(spacing: 26 * u) {
-                TileStrip(tiles: tiles)
+                TileStrip(tiles: tiles).padding(.leading, lists.count > 1 ? 0 : -8 * u)
                 if app.welcome.cardVisible, featured != nil { AccountInvite(welcome: app.welcome, accounts: app.accounts).fixedSize() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -381,7 +381,7 @@ private struct HomeStage: View {
 
     private func notice(_ u: CGFloat) -> some View {
         KNSurface(shown: app.toast != nil, radius: KN.Radius.window) {
-            KNNotice(text: app.toast ?? app.lastToast, icon: app.toastWarning ? .aide : .ok, warning: app.toastWarning)
+            KNNotice(text: app.toast ?? app.lastToast, icon: app.toastWarning ? .aide : app.toastIcon, warning: app.toastWarning)
         }
         .padding(.horizontal, 20 * u)
         .padding(.bottom, 104 * u)

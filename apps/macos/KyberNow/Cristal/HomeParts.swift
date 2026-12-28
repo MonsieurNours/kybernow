@@ -357,11 +357,12 @@ struct Header: View {
     /// Sans ordinateur, le compte est déjà le premier bouton de la page.
     var account = true
     let toggle: () -> Void
+    @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
         HStack(spacing: 2 * u) {
-            if let version { KNButton(Ecran.link("start.update.versionAvailable", ["v": version]), icon: .update, kind: .bare) { app.updateReady = true } }
+            if let version { KNButton(Ecran.link("start.update.versionAvailable", ["v": version]), icon: .update, kind: .bare, tint: kn.accent) { app.updateReady = true } }
             if Available.palette { KNButton(Ecran.link("titles.search.ouvrir"), icon: .loupe, kind: .bare, key: "⌘K") {} }
             KNButton(Ecran.link("home.settings"), icon: .reglages, kind: .bare, action: openSettings)
             if account {

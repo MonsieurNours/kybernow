@@ -138,66 +138,6 @@ extension HomeScreen {
 
 let cardSize = CGSize(width: 244, height: 164)
 
-/// La pastille d'origine d'un ordinateur (docs/link-ui.md, « Comptes
-/// KyberNow ») : « Compte », « Compte · {relais} », l'organisation, « Ouvert
-/// par {prénom} », « Appairé ». Le texte vient du cœur.
-struct OriginBadge: View {
-    let text: String
-    var size: CGFloat = 12
-
-    var body: some View {
-        Text(verbatim: text)
-            .font(Theme.sans(size, .medium))
-            .foregroundStyle(Theme.text2)
-            .lineLimit(1)
-            .padding(.horizontal, size * 0.7).padding(.vertical, size * 0.3)
-            .background(Capsule().fill(Theme.background.opacity(0.72)))
-            .overlay(Capsule().strokeBorder(Theme.line2))
-    }
-}
-
-/// Ordinateur annoncé sur le réseau : il s'allume en apparaissant, puis reste en veille.
-/// Aussi sur l'écran 3 de l'accueil (« Ordinateurs à portée »), avec son propre « Ajouter ».
-struct FoundCard: View {
-    @EnvironmentObject var app: AppModel
-    let found: Discovery.Found
-    let candidate: Candidate
-    var onAdd: (() -> Void)? = nil
-    @State private var ignite = 0
-    @State private var breathe = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 7) {
-                    Icon("wifi-high", size: 14)
-                    Theme.eyebrow(String(localized: "Sur le réseau"), color: Theme.accentLight)
-                }
-                .foregroundStyle(Theme.accentLight)
-                Text(found.name).font(Theme.display(22, .semibold)).tracking(-0.4).foregroundStyle(Theme.text).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Button("Ajouter") { if let onAdd { onAdd() } else { app.add(link: candidate) } }
-            .buttonStyle(SignalButton(height: 32))
-        }
-        .padding(16)
-        .frame(width: cardSize.width, height: cardSize.height, alignment: .topLeading)
-        .background(Theme.accentFill.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.accent.opacity(breathe ? 0.5 : 0.75)))
-        .shadow(color: Theme.accentFill.opacity(breathe ? 0.2 : 0.35), radius: breathe ? 10 : 18)
-        .neonIgnition(trigger: ignite, delay: 0.6)
-        .task {
-            ignite += 1
-            if !reduceMotion {
-                try? await Task.sleep(for: .seconds(1.8))
-                Theme.breathe { breathe = $0 }
-            }
-        }
-    }
-}
-
 // MARK: - Outils
 
 /// Arrivée en cascade : opacité et petite montée, une fois.
@@ -250,22 +190,6 @@ enum Moment {
         var text = value >= 100 ? String(Int(value.rounded())) : String(format: "%.1f", value)
         if french { text = text.replacingOccurrences(of: ".", with: ",") }
         return unit ? "\(text) ms" : text
-    }
-}
-
-struct Toast: View {
-    let text: String
-    var warning = false
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Icon(warning ? "warning" : "check", size: 14, bold: true)
-                .foregroundStyle(warning ? Theme.warn : Theme.ok)
-            Text(text).font(Theme.sans(13)).foregroundStyle(Theme.text)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 13)
-        .glass(12, tint: 0.6)
-        .shadow(color: .black.opacity(0.45), radius: 20, y: 10)
     }
 }
 

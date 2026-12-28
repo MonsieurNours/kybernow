@@ -34,7 +34,7 @@ struct HomeDialogs: View {
     private var away: some View {
         KNDialog(shown: welcome.away != nil, width: 640, cancel: { welcome.away = nil }) {
             HStack(spacing: 14 * u) {
-                KNIcon(.laptop, side: 62 * u)
+                KNIcon(.laptop, side: 62 * u, weight: 1.1)
                 Path { $0.move(to: CGPoint(x: 0, y: 1)); $0.addLine(to: CGPoint(x: 70 * u, y: 1)) }.stroke(kn.faint, style: StrokeStyle(lineWidth: 2, dash: [6, 4])).frame(width: 70 * u, height: 2)
                 KNMiniBlock(side: 72 * u, alive: false)
             }
@@ -42,10 +42,10 @@ struct HomeDialogs: View {
             title(t("accountHint.awayFromHome"))
             words(t("accountHint.isntOnThisNetworkTo", ["n": awayName]))
             HStack(spacing: 10 * u) {
-                KNButton(app.accounts.signInTitle, kind: .primary, size: .large) { welcome.away = nil; app.journey.signIn() }.keyboardShortcut(.defaultAction)
-                KNButton(t("account.createAnAccount"), size: .large) { welcome.away = nil; welcome.createAccount() }
+                KNButton(app.accounts.signInTitle, kind: .primary, size: .large) { welcome.away = nil; app.journey.signIn() }.keyboardShortcut(.defaultAction).fixedSize()
+                KNButton(t("account.createAnAccount"), size: .large) { welcome.away = nil; welcome.createAccount() }.fixedSize()
                 Spacer(minLength: 0)
-                KNButton(t("accountHint.notNow"), kind: .bare) { welcome.away = nil }.keyboardShortcut(.cancelAction)
+                KNButton(t("accountHint.notNow"), kind: .bare) { welcome.away = nil }.keyboardShortcut(.cancelAction).fixedSize()
             }
             .padding(.top, 26 * u).knItem()
         }
@@ -89,17 +89,19 @@ struct HomeDialogs: View {
 
     private var ready: some View {
         KNDialog(shown: app.updateReady, cancel: { app.updateReady = false }) {
-            RoundedRectangle(cornerRadius: 14 * u, style: .continuous).fill(KN.color(0x0B1117)).frame(width: 64 * u, height: 64 * u)
-                .overlay { KNMark(product: .link, side: 44 * u) }.padding(.bottom, 18 * u).accessibilityHidden(true).knItem()
+            let tile = RoundedRectangle(cornerRadius: 14.4 * u, style: .circular)
+            tile.fill(LinearGradient(colors: [KN.color(0x1A222B), KN.color(0x05070A)], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 64 * u, height: 64 * u)
+                .overlay { tile.strokeBorder(.white.opacity(0.12), lineWidth: 1) }.overlay { KNMark(product: .link, side: 39.7 * u) }.padding(.bottom, 18 * u).accessibilityHidden(true).knItem()
             title(t("update.kybernowLinkIsReady", ["v": updates.available ?? ""]))
             words(t("update.itInstallsInOneClick"))
             if !updates.news.isEmpty {
-                VStack(alignment: .leading, spacing: 9 * u) {
+                VStack(alignment: .leading, spacing: 8 * u) {
                     ForEach(updates.news, id: \.self) { line in
-                        HStack(alignment: .firstTextBaseline, spacing: 12 * u) {
+                        HStack(alignment: .firstTextBaseline, spacing: 11 * u) {
                             RoundedRectangle(cornerRadius: 2 * u).fill(kn.accent).frame(width: 8 * u, height: 8 * u).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 * u }
                             KNText(line, .body(16), color: kn.textSecond)
                         }
+                        .padding(.leading, 1 * u)
                     }
                 }
                 .padding(.top, 16 * u).knItem()

@@ -953,8 +953,10 @@ final class AccountStore: ObservableObject {
         signIn(relay: signInRelay)
     }
 
+    #if os(iOS) || os(macOS)
     /// « Annuler », dans l'app : la fenêtre du système se ferme.
     func cancelSignIn() { web?.cancel() }
+    #endif
 
     /// Une connexion est en cours (fenêtre du système ouverte, ou retour en échange).
     var signInBusy: Bool { signingIn || web != nil }
