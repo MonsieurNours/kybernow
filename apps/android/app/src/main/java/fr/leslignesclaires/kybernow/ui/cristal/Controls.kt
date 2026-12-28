@@ -1,7 +1,8 @@
 package fr.leslignesclaires.kybernow.ui.cristal
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -29,15 +30,20 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -136,7 +142,7 @@ fun KButton(
             horizontalArrangement = Arrangement.spacedBy((text * 0.55f).dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) Picto(icon, sideFor(text), color = color)
-            KText(title, KnStyle.body(text, weight), color = color, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            KText(title, KnStyle.body(text, weight), color = color, maxLines = 1, modifier = Modifier.weight(1f, fill = false), shaded = kind != Kind.Primary)
             if (trailing != null) Picto(trailing, sideFor(text), color = color)
         }
     }
@@ -178,14 +184,17 @@ fun <T> ChoiceRow(
     val p = LocalCristal.current
     val still = LocalReduced.current || LocalFrozen.current != null
     val at = options.indexOfFirst { it.first == selected }
-    // Où est chaque choix : le repère le lit au moment de se poser, sans recomposer la rangée.
-    var frames by remember(options.size) { mutableStateOf<List<IntArray>>(emptyList()) }
-    val spec = if (still || frames.isEmpty()) snap<Int>() else tween(Motion.markerDuration.toInt(), easing = Motion.markerCurve)
-    val x by animateIntAsState(frames.getOrNull(at)?.get(0) ?: 0, spec, label = "repere")
-    val w by animateIntAsState(frames.getOrNull(at)?.get(1) ?: 0, spec, label = "repere")
+    // Où est chaque choix, en pixels : le repère le lit au moment de se dessiner, sans recomposer ni remesurer la rangée.
+    val frames = remember(options.size) { mutableStateOf<List<IntArray>>(emptyList()) }
+    val marker = remember(options.size) { Animatable(Offset.Zero, Offset.VectorConverter) }
+    LaunchedEffect(at, frames.value) {
+        val to = frames.value.getOrNull(at)?.let { Offset(it[0].toFloat(), it[1].toFloat()) } ?: return@LaunchedEffect
+        // Première pose, ou la rangée a changé de taille : sans animation.
+        if (still || marker.value.y == 0f || frames.value.none { it[0].toFloat() == marker.targetValue.x }) marker.snapTo(to)
+        else marker.animateTo(to, tween(Motion.markerDuration.toInt(), easing = Motion.markerCurve))
+    }
     Layout(
         content = {
-            Spacer(if (at >= 0) Modifier.ground(p.choiceActive, CutShape(Radius.control), p.lineStrong) else Modifier)
             for ((value, name) in options) {
                 val on = value == selected
                 val able = enabled(value)
@@ -196,11 +205,21 @@ fun <T> ChoiceRow(
                 }
             }
         },
-        modifier = modifier.ground(p.band, CutShape(Radius.group), p.line).selectableGroup().semantics { contentDescription = label },
+        modifier = modifier.ground(p.band, CutShape(Radius.group), p.line).drawBehind {
+            // Avant la première pose, la place du choix pris, lue dans la mesure de cette même image.
+            val m = if (still || marker.value.y == 0f) frames.value.getOrNull(at)?.let { Offset(it[0].toFloat(), it[1].toFloat()) } ?: return@drawBehind else marker.value
+            if (at < 0) return@drawBehind
+            val e = Size.choicePadding.toPx()
+            val s = androidx.compose.ui.geometry.Size(m.y, size.height - 2 * e)
+            val r = CornerRadius(Radius.control.toPx())
+            val w = 1.dp.toPx()
+            drawRoundRect(p.choiceActive, Offset(m.x, e), s, r)
+            drawRoundRect(p.lineStrong, Offset(m.x + w / 2, e + w / 2), androidx.compose.ui.geometry.Size(s.width - w, s.height - w), CornerRadius(r.x - w / 2), Stroke(w))
+        }.selectableGroup().semantics { contentDescription = label },
     ) { all, c ->
         val e = Size.choicePadding.roundToPx()
         val h = height.roundToPx()
-        val items = all.drop(1)
+        val items = all
         val natural = items.map { it.maxIntrinsicWidth(h) }
         val sum = natural.sum() + 2 * e
         val width = if (stretch && c.hasBoundedWidth) c.maxWidth else sum.coerceIn(c.minWidth, c.maxWidth)
@@ -210,9 +229,8 @@ fun <T> ChoiceRow(
         var left = e.toFloat()
         val next = sizes.map { s -> intArrayOf(left.roundToInt(), (left + s).roundToInt() - left.roundToInt()).also { left += s } }
         val placed = items.mapIndexed { i, m -> m.measure(Constraints.fixed(next[i][1].coerceAtLeast(0), h)) }
-        if (frames.size != next.size || frames.indices.any { !frames[it].contentEquals(next[it]) }) frames = next
+        frames.value.let { f -> if (f.size != next.size || f.indices.any { !f[it].contentEquals(next[it]) }) frames.value = next }
         layout(width, h + 2 * e) {
-            if (at >= 0) all[0].measure(Constraints.fixed(w, h)).place(x, e)
             placed.forEachIndexed { i, q -> q.place(next[i][0], e) }
         }
     }

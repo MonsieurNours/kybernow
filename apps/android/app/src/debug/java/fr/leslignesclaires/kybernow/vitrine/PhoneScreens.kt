@@ -56,7 +56,7 @@ internal val PHONE = Bars(47.dp, 0.dp)
 private fun Phone(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = false, over: @Composable () -> Unit = {}) {
     CristalTheme(items[at].tint, s.appearance, overPicture = true) {
         val block = rememberHomeBlock()
-        LaunchedEffect(Unit) { block.show(items[at]); block.view.pose(0.0, 0.0) }
+        LaunchedEffect(Unit) { VitrineScreens.follow(block.view); block.show(items[at]); block.view.pose(0.0, 0.0) }
         Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) {
             HomeBlockSurface(block)
             PhoneHome(items, at, StageActions(), PHONE, block, solo = solo)

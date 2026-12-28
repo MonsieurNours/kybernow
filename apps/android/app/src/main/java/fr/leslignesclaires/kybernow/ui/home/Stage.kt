@@ -12,7 +12,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.Dot
  */
 
 /** Un jeu ou une app d'un ordinateur (fonction 3, pas encore livrée : `Available.titles`). */
-@Immutable data class Title(val id: String, val name: String, val app: Boolean, val cover: ImageBitmap?, val source: String, val sourceName: String, val favorite: Boolean = false, val played: String = "")
+@Immutable data class Title(val id: String, val name: String, val app: Boolean, val cover: ImageBitmap?, val source: String, val sourceName: String, val favorite: Boolean = false, val played: String = "", val wide: ImageBitmap? = null)
 
 /** La rangée des titres. */
 sealed interface Shelf {

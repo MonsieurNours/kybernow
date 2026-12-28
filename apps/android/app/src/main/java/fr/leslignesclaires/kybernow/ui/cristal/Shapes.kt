@@ -42,7 +42,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Rectangle arrondi dont un coin peut être coupé à 45° : en bas à droite d'office, [top] : en haut à gauche (tiroirs). */
+/** Rectangle arrondi dont un coin peut être coupé à 45° : en bas à droite d'office, [top] : en haut à gauche (tiroirs). [square] : ce coin est droit, sans coupe. */
 @Immutable
 data class CutShape(val radius: Dp, val chamfer: Dp = 0.dp, val top: Boolean = false, val square: Boolean = false) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) { outline(size, radius.toPx(), chamfer.toPx(), 0f) }
@@ -50,6 +50,7 @@ data class CutShape(val radius: Dp, val chamfer: Dp = 0.dp, val top: Boolean = f
     internal fun outline(size: Size, radius: Float, chamfer: Float, inset: Float): Outline {
         val r0 = Rect(inset, inset, size.width - inset, size.height - inset)
         val r = max(0f, min(radius - inset, min(r0.width, r0.height) / 2))
+        if (square) return Outline.Rounded(RoundRect(r0, CornerRadius(r), CornerRadius(r), CornerRadius.Zero, CornerRadius(r)))
         if (chamfer <= 0f) return Outline.Rounded(RoundRect(r0, CornerRadius(r)))
         // Un trait posé en retrait suit la coupe à la même distance.
         val c = max(0f, chamfer - inset * (2 - sqrt(2f)))

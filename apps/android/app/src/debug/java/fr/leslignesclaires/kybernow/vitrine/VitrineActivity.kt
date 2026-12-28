@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -72,15 +74,20 @@ class VitrineActivity : ComponentActivity() {
             val s = shown.value ?: return@setContent
             key(s) { VitrineFrame(s) { VitrineScreens.Show(s, data.of(s.lang)) } }
         }
-        lifecycleScope.launch {
+        lifecycleScope.launch(AndroidUiDispatcher.Main) {
             delay(300)
             for (s in shots) {
                 if (!VitrineScreens.knows(s.screen)) {
                     Log.w(TAG, "inconnue ${s.screen}")
                     continue
                 }
+                VitrineScreens.drawn = 0
+                VitrineScreens.expected = false
                 shown.value = s
+                // Quelques images réellement affichées : la composition, la mise en page, les effets.
+                repeat(4) { withFrameNanos { } }
                 delay(VitrineScreens.wait(s.screen))
+                for (i in 0 until 160) if (VitrineScreens.settled()) break else delay(50)
                 val b = shot() ?: continue
                 File(out, s.out).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 b.recycle()

@@ -123,7 +123,7 @@ fun PhoneShelf(item: StageItem, a: ShelfActions, modifier: Modifier = Modifier) 
                         Cover(x, radius = 8.dp, off = off)
                     }
                     val e = if (x.app) (-3).dp else 6.dp
-                    if (i == 0) Box(Modifier.offset(e, e).size(28.dp).ground(p.fill, CutShape(6.dp, 7.dp)), Alignment.Center) { Picto(KnTokens.Icons.lire, sideFor(13f), color = p.onFill, filled = true) }
+                    if (i == 0) Box(Modifier.offset(e, e).size(28.dp).ground(p.fill, CutShape(6.dp, square = true)), Alignment.Center) { Picto(KnTokens.Icons.lire, sideFor(13f), color = p.onFill, filled = true) }
                     if (x.favorite) Box(Modifier.align(Alignment.TopEnd).offset(-e, e).size(24.dp).ground(Color(0x9E05070A), CutShape(6.dp)), Alignment.Center) { Picto(KnTokens.Icons.etoile, sideFor(12f), color = Color.White, filled = true) }
                 }
             }

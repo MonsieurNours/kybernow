@@ -276,13 +276,13 @@ private class TextState(val laid: Laid, val wrap: Wrap, val max: Int, val align:
 }
 
 /**
- * Un texte de la 0.90. `*mot*` : en gras. [color] : celle du thème d'office. [shade] : l'ombre des textes posés sur
+ * Un texte de la 0.90. `*mot*` : en gras. [color] : celle du thème d'office. [shaded] : l'ombre des textes posés sur
  * l'image de l'ordinateur, en sombre. [spoken] : ce que dit le lecteur d'écran, si ce n'est pas le texte ; vide : rien.
  */
 @Composable
 fun KText(
     text: String, style: KnStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified, wrap: Wrap = Wrap.Pretty, maxLines: Int = Int.MAX_VALUE,
-    align: Int = -1, bold: Int = 620, title: Boolean = false, spoken: String? = null,
+    align: Int = -1, bold: Int = 620, title: Boolean = false, spoken: String? = null, shaded: Boolean = true,
 ) {
     val palette = LocalCristal.current
     val context = LocalContext.current
@@ -292,7 +292,7 @@ fun KText(
         TextState(Laid(s, marks, style, density, context, bold), wrap, maxLines, align)
     }
     val ink = color.takeOrElse { palette.text }
-    val shade = palette.overPicture && palette.dark
+    val shade = shaded && palette.overPicture && palette.dark
     val said = spoken ?: state.laid.text
     Layout(
         modifier.drawBehind {
