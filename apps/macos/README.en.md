@@ -339,6 +339,17 @@ Playing your PS5 (or PS4) on this Mac, without Kyber or a Station (contract: [do
 
 **Checked** (03/11/2026, Debug, PS5 Pro system 14.22, XG32UQ screen): the PS5 found on the home screen (“On your network”), Sony's page loaded in WKWebView (desktop Safari user agent) and the sign-in done by the author, pairing with the code, the paired console's home (“On”, “Play”, HDR chip), play in HDR: first picture 2.6 s after “Play”, hardware HEVC decoder in 4:2:0 10-bit (x420), PQ BT.2020, FP16 HDR chain on EDR with HDR10 metadata; sound and HDR picture confirmed by the author. Controller (DualSense): buttons, sticks, triggers, rumble and adaptive triggers confirmed by the author in a game (2026-11-03). Keyboard and mouse (`PlayStationInputView`, KyberKit): keys by their place (kVK → HID), click the picture to capture the mouse (`RelativeMouse`), ⌃⌥⌘M or a window losing the keyboard releases it and everything held, hints at the bottom of the picture; tried by the author, mouse tuned in three tries until “smooth” (2026-11-03). Not yet: text typed into the console's keyboard. Console settings (resolution, bitrate, format, full screen, layout and mouse): written and built, **not tried** (neither the screen nor their effect on play). **Not checked**: SDR play from the app, waking from the app, rest mode, the ends and their texts, “Remove”. **Several accounts** (2026-11-03, Debug): built, catalogues complete; taking over an earlier version's account done on the author's Mac (one account, the PS5 Pro's pairing taken over, the console still in the home screen's row; “Play” not tried); drawn in demo mode (`-demoPlayStation`): the “PlayStation” tab (French and English), “On this network” with the consoles, “By address”, “Which account?” and the account chip on the home screen. Tried by the author (2026-11-03): “Remove” the taken-over account (its confirmation; the PS5 Pro's pairing erased with it, as planned), then “Add an account” through the Sony sign-in. **Not tried yet**: pairing a second account (the author has only one), entering by hand with a name, “This account is already here.”, playing and waking with the chosen account, a console found by its address (VPN), “Rename”, erasing a single pairing at the end of a game.
 
+## Version 0.90 (Cristal)
+
+The app moves to 0.90 one step at a time ([docs/link-ui.en.md](../../docs/link-ui.en.md), "Version 0.90"). Done: the home screen, connecting, failures, the host's session bar and the end of a session. Everything else (the bar's panels, the floating button, the bar of a guest and of a friend, settings, welcome, adding a computer, the menu bar panel) keeps its former look until its own step.
+
+- **One block from start to finish**: the block on the home screen (`Cristal/HomeHero`) and the one in the session window (`Cristal/DiveScene`) sit in the same place, with the same picture. We enter the picture once the first one has really been decoded (`SessionEngine.onPicture`), not when the core announces the stream; until then, "First pictures" and "Cancel".
+- **Scale**: the whole screen follows `HomeLayout.unit`, like zooming the 1280 × 800 mockups. In a session, the bar keeps its size.
+- **What is not written yet** (the row of games and apps, waking through another Station, the palette, an extra display…) is stated in one place, `Cristal/Available.swift`: the showcase draws it, the app does not show it.
+- **Showcase** (`Cristal/Vitrine.swift`, Debug only): the app photographs itself screen by screen with the shared data, for the bench ([tests/maquettes](../../tests/maquettes/README.en.md)). `node banc.mjs essaie mac link.accueil --app=<Debug app>`; build with `SWIFT_OPTIMIZATION_LEVEL=-O GCC_OPTIMIZATION_LEVEL=2`, otherwise the block's images take several seconds to load.
+- **Trial app**: `apps/macos/scripts/essai.sh` builds `dist/KyberNow 0.90 essai.app`, signed, with the identifier `fr.leslignesclaires.kybernow.essai`. Its settings, keychain and folder are its own (`KyberKit/AppSpace.swift`); no iCloud, no updates. It lives next to the installed app.
+- **Driving a trial from outside** (`Cristal/Trial.swift`, Debug and trial app): open a session, click or end it with a local notification, without taking over the Mac's mouse.
+
 ## Code layout
 
 ```
@@ -375,6 +386,7 @@ apps/macos/
 │   ├── SharePanel, JoinFlow  # “Share” in the bar and its panel; the “Join with a code” sheet
 │   ├── Lend               # lending the computer app side: lent computers, borrowing, the host's loan (shared with Apple TV, iPhone and iPad)
 │   ├── LendViews          # “Lend the computer…”, adding a lent computer, friend and host home screens
+│   ├── Cristal/           # 0.90: home screen, block, connecting, end, session bar, showcase (Debug), what is available
 │   ├── HomeView, HostImagery, AddHostFlow, SettingsView, AppSettingsView
 │   ├── PlayStation, PlayStationViews, PlayStationSettings, PlayStationSession, PlayStationBar  # PlayStation consoles: kept consoles, search, home, pairing, settings, play window and game bar
 │   ├── PlayStationSync, PlayStationCloud, PlayStationHandoffModel  # consoles on several devices, shared by the Apple apps (neither AppKit nor UIKit): shared format and iCloud rules, iCloud sync, sending model and texts
@@ -385,8 +397,9 @@ apps/macos/
 │   └── Theme, DisplayInfo, Fonts/ (Archivo, Martian Mono, OFL)
 ├── kyber-patches/         # KyberNow patches to libkyclient and libkynput
 ├── PyroWave/              # PyroWave's Metal port (upstream/, pinned COMMIT, CPyroWave module), compiled into KyberKit
-├── scripts/               # vendor-kyber.sh, vendor-pyrowave.sh, build-kyclient.sh, embed-kyber.sh, sign-release.sh, check-strings.py, app-icon.py, phosphor-icons.mjs
+├── scripts/               # vendor-kyber.sh, vendor-pyrowave.sh, build-kyclient.sh, embed-kyber.sh, sign-release.sh, check-strings.py, app-icon.py, phosphor-icons.mjs, essai.sh (trial app)
 ├── tests/                 # offline tests (video, PyroWave, screen)
+# Also compiled into the app: apps/apple/Cristal (palette, texts, shapes, motion, controls, shared by the Apple apps), apps/apple/Block (the block), brand/v3 (tokens, images)
 └── Vendor/                # built Kyber SDK, and the Rust core (libkybernow, CKyberNow); ignored by git
 ```
 

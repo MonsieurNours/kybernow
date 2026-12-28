@@ -98,6 +98,7 @@
 		AAA56A471D38C873853CFD6E /* StatsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7531C686A3D883AC1D448499 /* StatsCard.swift */; };
 		AAC484EFDD2EEB99880D90D8 /* HDRPatternView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B4A9A85088DD118E664359 /* HDRPatternView.swift */; };
 		B155FDF44F97218547919B63 /* AutoProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CD1BD29DC0FE276610E4B1 /* AutoProfile.swift */; };
+		B919089FA82FE2DAD0A3D3FC /* AppSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD716E0D8309DCB1AA4E9C8B /* AppSpace.swift */; };
 		B96BE33574AF78B3735C1016 /* libiconv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 35E2162DA9EA9189EFA5F4A1 /* libiconv.tbd */; };
 		BA2E2F4A7D80F8CB7FA3E17A /* pyrowave_decoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8620FA11AE8DFDA78C261DBA /* pyrowave_decoder.mm */; };
 		BC4ECC7D0BFB0206E7EDC270 /* AccountCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250EA933B889CC56DE287CE4 /* AccountCore.swift */; };
@@ -107,6 +108,7 @@
 		C39856C0DCC07469150B71DD /* HDRCalibration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FDFD6E30E1ED9E7739C22A4 /* HDRCalibration.swift */; };
 		C3E62956C630251A7B89D7B7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5781CC43CFB55F18BB4B91 /* SettingsView.swift */; };
 		C72E746BD8CCA468381A43BC /* SessionRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7667A73A54B33668D79FFC5 /* SessionRules.swift */; };
+		CB38A8D03002E45E77403280 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 659E830200461B70C0BE6C89 /* Motion.swift */; };
 		CF1E220035C7C3FE22C05461 /* RecordingCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3860E7BC575C8A285DB18440 /* RecordingCore.swift */; };
 		D13262077E649595A39D82B3 /* Lend.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCB0A07752E4AD009B4519E9 /* Lend.swift */; };
 		D24A3C91B9B88E1FD9AED229 /* HDRShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5DDFEE3126E3594F63BA6C6 /* HDRShader.swift */; };
@@ -226,6 +228,7 @@
 		609D971655FAFD446DC66236 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		6100CB2C0EE74A2D7DC9633E /* JournalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalViews.swift; sourceTree = "<group>"; };
 		62FE3E9D1E34B31C3A9DD531 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		659E830200461B70C0BE6C89 /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		6675C151312EAB3B4ED15048 /* HDRDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRDemo.swift; sourceTree = "<group>"; };
 		6868865EAC1D2E55F4CB9836 /* ShareViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViews.swift; sourceTree = "<group>"; };
 		68E5FAAE774C0DD788031289 /* KyberLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KyberLog.swift; sourceTree = "<group>"; };
@@ -283,6 +286,7 @@
 		DA5781CC43CFB55F18BB4B91 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		DA7901BDFE4CBFF1D57453F2 /* PlayStationScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationScreens.swift; sourceTree = "<group>"; };
 		DCB0A07752E4AD009B4519E9 /* Lend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lend.swift; sourceTree = "<group>"; };
+		DD716E0D8309DCB1AA4E9C8B /* AppSpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSpace.swift; sourceTree = "<group>"; };
 		E0E4AFD0C75F8B87AA9B1CE5 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		E0F2BA8BAEB89A64A30ECB9F /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
 		E21C4D60AA32188AAD952FAB /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
@@ -474,6 +478,7 @@
 			children = (
 				250EA933B889CC56DE287CE4 /* AccountCore.swift */,
 				0C0F2DCD030A6BFB9B79CE22 /* AppJournal.swift */,
+				DD716E0D8309DCB1AA4E9C8B /* AppSpace.swift */,
 				97688B68F968EDC6090177A0 /* AudioPlayerCore.swift */,
 				F1D3AB7D624C345D7CB5ED10 /* AutoTestBench.swift */,
 				E8E65510FEFF17583E72ED75 /* AutoTestCore.swift */,
@@ -498,6 +503,7 @@
 				6CEED8A4C56BC77F0552A37A /* LendCore.swift */,
 				F065E6E2F15BE6A4F620DA44 /* Localizable.xcstrings */,
 				2FD599A97DE35104E2E00B30 /* MicUI.swift */,
+				659E830200461B70C0BE6C89 /* Motion.swift */,
 				919B515E219980860679A380 /* PlayStationCore.swift */,
 				4A49865F43B57DAC9ADDEA2F /* PlayStationPart.swift */,
 				6095E916254A254C29B6C0B2 /* PyroWaveConfig.swift */,
@@ -804,6 +810,7 @@
 				A6DE0CF31474618CD510D114 /* AV1.swift in Sources */,
 				BC4ECC7D0BFB0206E7EDC270 /* AccountCore.swift in Sources */,
 				843693E34E3D37A122AEC207 /* AppJournal.swift in Sources */,
+				B919089FA82FE2DAD0A3D3FC /* AppSpace.swift in Sources */,
 				02646086A5CA49D6860CA49F /* AudioPlayerCore.swift in Sources */,
 				04A35027F26693487E8DA01B /* AutoTestBench.swift in Sources */,
 				F7D9EAC6E5D20253D0746D21 /* AutoTestCore.swift in Sources */,
@@ -831,6 +838,7 @@
 				02486C1D72AE2D6AF1FCDCB0 /* LendCore.swift in Sources */,
 				00722BFAA10040A920BCD6D1 /* MetalSurface.swift in Sources */,
 				EED3E920F231B71EDC66827C /* MicUI.swift in Sources */,
+				CB38A8D03002E45E77403280 /* Motion.swift in Sources */,
 				3CE9B57C5767BD6DFC105230 /* PlayStationCore.swift in Sources */,
 				E1F9855C1A43A620CB6CE31A /* PlayStationPart.swift in Sources */,
 				0FBBBDD54F9DA62037A2AA30 /* PyroWaveConfig.swift in Sources */,

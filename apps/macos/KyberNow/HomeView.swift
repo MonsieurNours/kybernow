@@ -24,6 +24,8 @@ struct SessionEnd: Equatable {
     var name: String
     /// Ce qu'Admin a vérifié : nil tant qu'il n'a pas répondu.
     var restored: Bool?
+    /// Elle s'est arrêtée sans qu'on le demande : pourquoi.
+    var reason: String?
 }
 
 struct HomeView: View {

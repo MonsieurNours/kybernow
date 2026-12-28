@@ -1351,7 +1351,8 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 ### Ce qui ne change pas
 
 - Les principes, le vocabulaire et le ton. Un bouton tient sur une ligne ; « Se connecter » est réservé à un ordinateur.
-- Rien sur l'image quand elle arrive. L'avis des raccourcis reste régi par « Avis à chaque session ».
+- Rien sur l'image quand elle arrive, sauf un court avis en haut qui dit où est le menu (« Le menu est en haut de l'écran : approchez le pointeur du bord. »). Une app passée à la 0.90 le montre à la place de « Avis à chaque session » ; la liste des raccourcis est dans « Commandes ».
+- On entre dans l'image à la première image vraiment décodée ; d'ici là, « Premières images » et « Annuler ». Le texte de fin attend que l'image soit rentrée dans le bloc. Une session arrêtée toute seule dit « La session s'est arrêtée » et pourquoi, à la place de « Session terminée ».
 - Mêmes écrans, mêmes mots et même ordre dans toutes les apps ; seule la forme suit l'appareil.
 
 ### Matière
@@ -1382,7 +1383,7 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 | Section | Dans la 0.90 |
 |---|---|
 | Accueil | Le bloc et l'ordinateur choisi ; dessous, ses jeux et ses apps ; les autres ordinateurs par le bloc en petit. Recherche ⌘K ou Ctrl+K sur ordinateur, hors session |
-| Barre de session | **Ordinateur · État ╱ Image · Son · Commandes · Partager · micro · caméra · plein écran · Se déconnecter.** Chaque groupe porte son nom et son état. Le menu « Plus » disparaît : la barre se resserre |
+| Barre de session | **Ordinateur · État ╱ Image · Son · Commandes · Partager · micro · caméra · plein écran · Se déconnecter.** Chaque groupe porte son nom et son état. Le menu « Plus » disparaît. La barre se resserre dans cet ordre : le texte de « Se déconnecter », puis les états et noms de Son, Commandes et Partager, puis l'état d'Image ; en dernier recours elle défile |
 | Bouton flottant | Une pastille qui se glisse et se range au bord le plus proche ; son menu s'ouvre du côté libre. Le choix « Barre en haut » ou « Bouton flottant » est illustré |
 | Menu de session de l'Apple TV, menus en tuiles | La même barre, en bas de l'image, sur toutes les télés ; L1 + R1 + Start + Select l'ouvre et ramène au jeu depuis n'importe quel niveau, Retour remonte d'un niveau |
 | Téléphone et tablette | Une poignée au bord droit, un tiroir ; une feuille par le bas, téléphone debout |

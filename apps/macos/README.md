@@ -339,6 +339,17 @@ Jouer à sa PS5 (ou PS4) sur ce Mac, sans Kyber ni Station (contrat : [docs/play
 
 **Vérifié** (03/11/2026, Debug, PS5 Pro système 14.22, écran XG32UQ) : la PS5 trouvée à l'accueil (« Sur le réseau »), la page de Sony chargée dans WKWebView (agent de Safari de bureau) et la connexion faite par l'auteur, l'association par le code, l'accueil de la console associée (« Allumée », « Jouer », puce HDR), la partie en HDR : première image 2,6 s après « Jouer », décodeur HEVC matériel en 4:2:0 10 bits (x420), PQ BT.2020, chaîne HDR FP16 en EDR avec métadonnées HDR10 ; le son et l'image HDR confirmés par l'auteur. Manette (DualSense) : boutons, sticks, gâchettes, vibrations et gâchettes adaptatives confirmés par l'auteur dans un jeu (03/11/2026). Clavier et souris (`PlayStationInputView`, KyberKit) : touches par leur place (kVK → HID), clic dans l'image pour capturer la souris (`RelativeMouse`), ⌃⌥⌘M ou fenêtre qui perd le clavier pour la rendre et tout relâcher, aides en bas de l'image ; essayés par l'auteur, souris réglée en trois essais jusqu'à « fluide » (03/11/2026). Pas encore : le texte tapé dans le clavier de la console. Réglages de la console (définition, débit, format, plein écran, disposition et souris) : écrits et compilés, **pas essayés** (ni l'écran, ni leur effet sur la partie). **Pas vérifié** : la partie en SDR depuis l'app, le réveil depuis l'app, la mise en veille, les fins et leurs textes, « Retirer ». **Plusieurs comptes** (03/11/2026, Debug) : construits, catalogues complets ; la reprise du compte d'une version précédente faite sur le Mac de l'auteur (un compte, l'association de la PS5 Pro reprise, la console toujours dans la rangée de l'accueil ; « Jouer » pas essayé) ; dessinés en démonstration (`-demoPlayStation`) : l'onglet « PlayStation » (français et anglais), « Sur ce réseau » avec les consoles, « Par adresse », « Avec quel compte ? » et la puce du compte à l'accueil. Essayé par l'auteur (03/11/2026) : « Retirer » le compte repris (sa confirmation ; l'association de la PS5 Pro effacée avec lui, comme prévu), puis « Ajouter un compte » par la connexion Sony. **Pas encore essayés** : associer un deuxième compte (l'auteur n'en a qu'un), la saisie à la main avec un nom, « Ce compte est déjà là. », jouer et réveiller avec le compte choisi, une console trouvée par son adresse (VPN), « Renommer », l'effacement d'une seule association en fin de partie.
 
+## Version 0.90 (Cristal)
+
+L'app passe à la 0.90 étape par étape ([docs/link-ui.md](../../docs/link-ui.md), « Version 0.90 »). Faits : l'accueil, la connexion, les échecs, la barre de session de l'hôte et la fin de session. Le reste (panneaux de la barre, bouton flottant, barre d'un invité et d'un ami, réglages, bienvenue, ajout, menu de l'horloge) garde l'ancien dessin en attendant sa propre étape.
+
+- **Un bloc du début à la fin** : le bloc de l'accueil (`Cristal/HomeHero`) et celui de la fenêtre de session (`Cristal/DiveScene`) sont à la même place, avec la même image. On entre dans l'image quand la première est vraiment décodée (`SessionEngine.onPicture`), pas quand le cœur annonce le flux ; d'ici là, « Premières images » et « Annuler ».
+- **L'échelle** : tout l'écran suit `HomeLayout.unit`, comme un zoom des maquettes de 1280 × 800. Dans une session, la barre garde sa taille.
+- **Ce qui n'est pas encore écrit** (rangée des jeux et des apps, réveil par une autre Station, palette, écran en plus…) est dit à un seul endroit, `Cristal/Available.swift` : la vitrine le dessine, l'app ne le montre pas.
+- **Vitrine** (`Cristal/Vitrine.swift`, Debug seulement) : l'app se photographie écran par écran avec les données communes, pour le banc ([tests/maquettes](../../tests/maquettes/README.md)). `node banc.mjs essaie mac link.accueil --app=<app Debug>` ; compiler avec `SWIFT_OPTIMIZATION_LEVEL=-O GCC_OPTIMIZATION_LEVEL=2`, sinon les images du bloc mettent plusieurs secondes à se charger.
+- **App d'essai** : `apps/macos/scripts/essai.sh` fabrique `dist/KyberNow 0.90 essai.app`, signée, sous l'identifiant `fr.leslignesclaires.kybernow.essai`. Ses réglages, son trousseau et son dossier sont à part (`KyberKit/AppSpace.swift`) ; ni iCloud, ni mises à jour. Elle vit à côté de l'app installée.
+- **Essai conduit de l'extérieur** (`Cristal/Trial.swift`, Debug et app d'essai) : ouvrir une session, cliquer ou fermer par une notification locale, sans prendre la souris du Mac.
+
 ## Organisation du code
 
 ```
@@ -375,6 +386,7 @@ apps/macos/
 │   ├── SharePanel, JoinFlow  # « Partager » dans la barre et son panneau ; la feuille « Rejoindre avec un code »
 │   ├── Lend               # prêter l'ordinateur côté app : ordinateurs prêtés, emprunt, prêt de l'hôte (partagé avec l'Apple TV, l'iPhone et l'iPad)
 │   ├── LendViews          # « Prêter l'ordinateur… », ajout d'un ordinateur prêté, accueil de l'ami et de l'hôte
+│   ├── Cristal/           # la 0.90 : accueil, bloc, connexion, fin, barre de session, vitrine (Debug), ce qui est disponible
 │   ├── HomeView, HostImagery, AddHostFlow, SettingsView, AppSettingsView
 │   ├── PlayStation, PlayStationViews, PlayStationSettings, PlayStationSession, PlayStationBar  # consoles PlayStation : consoles gardées, recherche, accueil, association, réglages, fenêtre et barre de la partie
 │   ├── PlayStationSync, PlayStationCloud, PlayStationHandoffModel  # consoles sur plusieurs appareils, communs aux apps Apple (ni AppKit ni UIKit) : format partagé et règles iCloud, synchro iCloud, modèle et textes de l'envoi
@@ -385,8 +397,9 @@ apps/macos/
 │   └── Theme, DisplayInfo, Fonts/ (Archivo, Martian Mono, OFL)
 ├── kyber-patches/         # correctifs KyberNow sur libkyclient et libkynput
 ├── PyroWave/              # port Metal de PyroWave (upstream/, COMMIT épinglé, module CPyroWave), compilé dans KyberKit
-├── scripts/               # vendor-kyber.sh, vendor-pyrowave.sh, build-kyclient.sh, embed-kyber.sh, sign-release.sh, check-strings.py, app-icon.py, phosphor-icons.mjs
+├── scripts/               # vendor-kyber.sh, vendor-pyrowave.sh, build-kyclient.sh, embed-kyber.sh, sign-release.sh, check-strings.py, app-icon.py, phosphor-icons.mjs, essai.sh (app d'essai)
 ├── tests/                 # tests hors ligne (vidéo, PyroWave, écran)
+# Aussi compilés dans l'app : apps/apple/Cristal (palette, textes, formes, mouvement, commandes, communs aux apps Apple), apps/apple/Block (le bloc), brand/v3 (jetons, images)
 └── Vendor/                # SDK Kyber compilé, et le cœur Rust (libkybernow, CKyberNow) ; ignoré par git
 ```
 

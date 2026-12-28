@@ -213,6 +213,10 @@ enum DeviceKey {
     /// fermé (avant le premier déverrouillage) ne donne pas lieu à une
     /// nouvelle graine : l'appareil garderait sinon deux codes.
     private static func seed() -> String? {
+        #if DEBUG
+        // Démonstration et essais sans écran : une clé d'un instant, jamais le Trousseau.
+        if UserDefaults.standard.bool(forKey: "demo") { return Accounts.newDeviceSeed() }
+        #endif
         var q = query
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne

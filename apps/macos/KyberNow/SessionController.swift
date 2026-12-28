@@ -2140,6 +2140,7 @@ final class SessionController: NSObject, ObservableObject {
             closing.audioRestored = report?.audioRestored ?? false
             closing.error = error ?? report?.error
             closing.done = true
+            if let stopReason { onStopped?(host, stopReason) }
             // Le bilan d'Admin seulement : sans lui (Admin injoignable, session
             // jamais préparée), rien à dire des écrans ni du son sur l'accueil.
             if report != nil { onReport?(host, closing) }
@@ -2913,6 +2914,13 @@ final class SessionController: NSObject, ObservableObject {
 
     /// La session finit après l'image : l'accueil prépare « Session terminée ».
     var onEnding: ((SessionController) -> Void)?
+    /// Elle s'est arrêtée d'elle-même : la raison, dite à la place de « Session terminée ».
+    var onStopped: ((Host, String) -> Void)?
+    var stopReason: String? {
+        guard endedByComputer, let endError, !endError.isEmpty, !isVisitor else { return nil }
+        let text = ShareText.sentence(endError)
+        return text
+    }
 
     /// On entre dans l'image quand elle existe vraiment (`onPicture`) et que
     /// le flux s'est calé (`revealDelay`) : le cœur annonce le flux avant sa

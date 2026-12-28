@@ -382,6 +382,11 @@ final class AppModel: ObservableObject {
             self.route = .home
             self.homePage = .ended(SessionEnd(host: host.id, name: s.host.name))
         }
+        session.onStopped = { [weak self] host, reason in
+            guard case var .ended(end)? = self?.homePage, end.host == host.id else { return }
+            end.reason = reason
+            self?.homePage = .ended(end)
+        }
         // La console confirme la remise en état après la fin de la session.
         session.onReport = { [weak self] host, closing in
             let elide = French.elides(host.name)

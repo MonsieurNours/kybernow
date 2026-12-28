@@ -1351,7 +1351,8 @@ Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, app
 ### What does not change
 
 - The principles, the vocabulary and the tone. A button fits on one line; “Connect” is reserved for a computer.
-- Nothing over the picture when it arrives. The shortcuts notice is still governed by “Notice in each session”.
+- Nothing over the picture when it arrives, except a short notice at the top saying where the menu is (“The menu is at the top of the screen…”). An app that has moved to 0.90 shows it instead of “Notice in each session”; the list of shortcuts is under “Controls”.
+- We enter the picture on the first one that has really been decoded; until then, “First pictures” and “Cancel”. The closing text waits until the picture is back inside the block. A session that stopped on its own says “The session stopped” and why, instead of “Session ended”.
 - Same screens, same words and same order in every app; only the shape follows the device.
 
 ### Material
@@ -1382,7 +1383,7 @@ Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, app
 | Section | In 0.90 |
 |---|---|
 | Home | The block and the chosen computer; below, its games and apps; the other computers as small blocks. Search with ⌘K or Ctrl+K on computers, outside a session |
-| Session bar | **Computer · Status ╱ Picture · Sound · Controls · Share · microphone · camera · full screen · Disconnect.** Each group shows its name and its state. The “More” menu goes away: the bar tightens |
+| Session bar | **Computer · Status ╱ Picture · Sound · Controls · Share · microphone · camera · full screen · Disconnect.** Each group shows its name and its state. The “More” menu goes away. The bar tightens in this order: the text of “Disconnect”, then the names and states of Sound, Controls and Share, then the state of Picture; as a last resort it scrolls |
 | Floating button | A button you drag, which settles on the nearest edge; its menu opens on the free side. The choice between “Bar at the top” and “Floating button” is illustrated |
 | Apple TV session menu, tile menus | The same bar, at the bottom of the picture, on every TV; L1 + R1 + Start + Select opens it and goes back to the game from any level, Back goes up one level |
 | Phone and tablet | A handle on the right edge, a drawer; a sheet from the bottom on an upright phone |

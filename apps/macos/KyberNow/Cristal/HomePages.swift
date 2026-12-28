@@ -16,12 +16,13 @@ struct EndColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ComputerName(Ecran.link("end.title"), size: 58).padding(.top, 10 * u).padding(.bottom, 12 * u)
+            ComputerName(end.reason == nil ? Ecran.link("end.title") : Ecran.link("start.sessionStopped.theSessionStopped"), size: 58).padding(.top, 10 * u).padding(.bottom, 12 * u)
             // Dit seulement une fois vérifié par la Station ; la place est gardée.
-            KNText(end.restored == true ? Ecran.link("end.text") : " ", .body(), color: kn.muted)
-                .opacity(end.restored == true ? 1 : 0)
+            let said = end.reason ?? (end.restored == true ? Ecran.link("end.text") : nil)
+            KNText(said ?? " ", .body(), color: kn.muted)
+                .opacity(said == nil ? 0 : 1)
                 .animation(.easeOut(duration: 0.2), value: end.restored)
-                .accessibilityHidden(end.restored != true)
+                .accessibilityHidden(said == nil)
             HStack(spacing: 10 * u) {
                 KNButton(Ecran.link("end.again"), kind: .primary, size: .large, action: again).keyboardShortcut(.defaultAction)
                 KNButton(Ecran.link("end.home"), size: .large, action: home)

@@ -223,7 +223,7 @@ struct ConnectionStage: View {
     var body: some View {
         StageContent(page: session.stagePage, kind: session.stageKind, tint: session.host.crystal, overPicture: session.stageHasPicture,
                      title: session.isFirst && !session.isFullScreen,
-                     end: SessionEnd(host: session.host.id, name: session.host.name, restored: session.closing.displayRestored))
+                     end: SessionEnd(host: session.host.id, name: session.host.name, restored: session.closing.displayRestored, reason: session.stopReason))
             // Le thème de l'accueil : la connexion en est la suite. La barre et les
             // panneaux posés sur l'image, eux, restent sombres.
             .environment(\.colorScheme, session.stageDark ? .dark : .light)
