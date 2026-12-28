@@ -1374,6 +1374,25 @@ The text for a refusal from the computer is picked from the reason its camera he
 
 **The microphone** has its own section (“Microphone”): its « Micro » entry comes just before « Caméra » (bar, icon menu, tile in tile menus), with its own sign (see the indicator above), its shortcut (V) and its refusals.
 
+## Inactive sessions
+
+Rule, exchange and where the apps stand: [sessions-inactives.en.md](sessions-inactives.en.md). The texts come from the core (`idle`); the web client has the same ones.
+
+| Element | French | English |
+|---|---|---|
+| Notice, in the middle of the picture, bar and menus closed | « Vous êtes toujours là ? » | “Are you still there?” |
+| The host's session | « Rien n'a bougé depuis 28 minutes. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes. » | “Nothing has moved for 28 minutes. With no answer, the session closes; your windows stay open.” |
+| Guest; someone watching | « … Sans réponse, vous quittez le partage. » ; « … vous arrêtez de regarder. » | “… With no answer, you leave the share.”; “… you stop watching.” |
+| Borrower | « … Sans réponse, l'ordinateur est rendu à {hôte}. » | “… With no answer, the computer goes back to {host}.” |
+| A video is being recorded, no countdown | « … La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite. » | “… The session stays open while the computer is recording, and closes afterwards.” |
+| Button; time left, every second | « Rester » ; « Il reste 1:45 » | “Stay”; “1:45 left” |
+| End card | « Session fermée après 30 minutes sans activité. » ; « Vous avez quitté le partage après 30 minutes sans activité. » ; « L'ordinateur a été rendu à {hôte} après 30 minutes sans activité. » | “Session closed after 30 minutes without activity.”; “You left the share after 30 minutes without activity.”; “The computer went back to {host} after 30 minutes without activity.” |
+| The card's button | « Revenir » ; emprunteur : « Fermer » ; invité du client web : « Rejoindre » | “Come back”; borrower: “Close”; web client guest: “Join” |
+
+- The notice goes away on the first real action, which also goes to the computer; “Stay” has the focus on a TV.
+- A screen reader reads the notice once, not the countdown.
+- The end isn't an error: no red, no “Reconnect”.
+
 ## Version 0.90 (Crystal)
 
 Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, approved on 28/12/2026. Each app gets it when it moves to 0.90; until then, it follows the sections above. For an app that has moved to 0.90, this section wins wherever it says otherwise; everything it does not name still holds: behaviours, refusals, shortcuts, limits, what a guest and a borrower see.

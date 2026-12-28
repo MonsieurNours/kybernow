@@ -1124,6 +1124,18 @@ pub struct KnPlatform {
     /// `kn_session_keyboard_by_hand(s, false)`. Jamais appelé sans
     /// `opens_keyboard`. Ajouté après `on_pyrowave_fallback`.
     pub on_keyboard: Option<unsafe extern "C" fn(userdata: *mut c_void, keys: *const c_char)>,
+    /// Sessions inactives (docs/sessions-inactives.md) : « Vous êtes toujours
+    /// là ? » à montrer (`{id, who, ends_in, title, text, stay, left}`, textes
+    /// dans la langue de l'app ; `ends_in` nul : pas de décompte), redit à
+    /// chaque signe de vie, ou à enlever (nul). « Rester » appelle
+    /// `kn_session_stay`. Avec `on_idle_end`, dit que l'app sait prévenir ;
+    /// sans l'un des deux, l'ordinateur ne ferme jamais la session. Ajouté
+    /// après `on_keyboard`.
+    pub on_idle: Option<unsafe extern "C" fn(userdata: *mut c_void, notice_json: *const c_char)>,
+    /// La session se ferme faute d'activité, juste avant `on_share_end`,
+    /// `on_lend_end` et `KN_STATUS_ENDING` : `{who, minutes, text, come_back}`,
+    /// `come_back` le bouton « Revenir », ou nul (ordinateur rendu).
+    pub on_idle_end: Option<unsafe extern "C" fn(userdata: *mut c_void, end_json: *const c_char)>,
 }
 
 struct ApplePlatform {
@@ -1361,6 +1373,22 @@ impl Platform for ApplePlatform {
             kybernow_core::rules::keyboard::Order::Close => None,
         };
         unsafe { f(self.cb.userdata, keys.as_ref().map_or(std::ptr::null(), |k| k.as_ptr())) };
+    }
+
+    fn warns_idle(&self) -> bool {
+        self.cb.on_idle.is_some() && self.cb.on_idle_end.is_some()
+    }
+
+    fn on_idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
+        let Some(f) = self.cb.on_idle else { return };
+        let json = notice.map(|n| CString::new(n.ui_json(kybernow_core::i18n::current()).to_string()).unwrap_or_default());
+        unsafe { f(self.cb.userdata, json.as_ref().map_or(std::ptr::null(), |j| j.as_ptr())) };
+    }
+
+    fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
+        let Some(f) = self.cb.on_idle_end else { return };
+        let json = CString::new(end.ui_json(kybernow_core::i18n::current()).to_string()).unwrap_or_default();
+        unsafe { f(self.cb.userdata, json.as_ptr()) };
     }
 
     fn on_camera_offer(&self, offered: bool) {
@@ -2040,6 +2068,16 @@ pub unsafe extern "C" fn kn_session_set_pen_mode(s: *const KnSession, mode: *con
     kybernow_core::ffi_guard!({
         let mode = pen_mode(mode);
         with(s, |s| s.set_pen_mode(mode));
+    })
+}
+
+/// « Rester », et toute action de la personne qui ne passe pas par la chaîne
+/// d'entrées : barre et menus de la session ; touches, clics et touchers de
+/// qui regarde sans jouer (docs/sessions-inactives.md). Ne bloque pas.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_stay(s: *const KnSession) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.stay());
     })
 }
 
