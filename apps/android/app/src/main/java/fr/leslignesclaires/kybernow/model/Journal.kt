@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
+import fr.leslignesclaires.kybernow.BuildConfig
 import java.io.File
 import java.io.InputStream
 import java.io.PrintWriter
@@ -43,6 +44,7 @@ object Journal {
 
     /** Les exceptions Kotlin non rattrapées, notées avant que le gestionnaire d'origine n'arrête l'app. */
     fun install(context: Context) {
+        Log.i(TAG, "KyberNow Link ${versionLabel(BuildConfig.VERSION_NAME)}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
         val dir = dir(context)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
@@ -166,10 +168,13 @@ object Journal {
     fun stamp(millis: Long): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS 'UTC'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(millis))
 
+    /** La version, et le nom d'un APK d'essai : « 0.13.5 · essai 2026-12-28 ». */
+    fun versionLabel(version: String, trial: String = BuildConfig.TRIAL): String = if (trial.isBlank()) version else "$version · essai $trial"
+
     /** L'en-tête : version, appareil, Android, ce qui ne se devine pas du reste. */
     fun header(version: String, versionCode: Long, now: Long): String = buildString {
-        append("KyberNow Link $version ($versionCode)\n")
-        append("Appareil : ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})\n")
+        append("KyberNow Link ${versionLabel(version)} ($versionCode)\n")
+        append("Appareil : ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}, puce ${Build.HARDWARE} ${Build.BOARD})\n")
         append("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.SUPPORTED_ABIS.joinToString()}\n")
         append("Journal écrit le ${stamp(now)}\n")
     }
@@ -185,6 +190,7 @@ object Journal {
         val out = File(dir, "kybernow-journal.txt")
         out.bufferedWriter().use { w ->
             w.write(header(info?.versionName ?: "?", info?.longVersionCode ?: 0L, System.currentTimeMillis()))
+            w.write(runCatching { picture(context) }.getOrElse { "Décodeurs illisibles : $it\n" })
             for (name in listOf("fins.log", "java.log", "natif.log.1", "natif.log")) {
                 val f = File(dir, name)
                 w.write("\n===== $name =====\n")
@@ -200,6 +206,18 @@ object Journal {
             if (logcat.isFailure) w.write("(logcat illisible : ${logcat.exceptionOrNull()?.message})\n")
         }
         return out
+    }
+
+    /**
+     * Ce qui décide de l'image, dans l'en-tête : l'écran, la mémoire, et chaque décodeur H.264, HEVC et AV1 de
+     * l'appareil (matériel ou non, définition la plus haute, fonctions, profils). Rien de personnel.
+     */
+    fun picture(context: Context): String = buildString {
+        val screen = runCatching { Screen.of(context) }.getOrNull()
+        if (screen != null) append("Écran : ${screen.current.run { "$width × $height à $refresh Hz" }}, modes ${screen.modes.joinToString { "${it.width}×${it.height}@${it.refresh}" }}\n")
+        val memory = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
+        append("Mémoire : ${memory.totalMem / 1_048_576} Mo\n")
+        Decoders.report().forEach { append("Décodeur : $it\n") }
     }
 
     /** La section qui suit l'en-tête et les fins précédentes dans [build]. */

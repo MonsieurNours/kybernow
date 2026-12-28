@@ -20,6 +20,7 @@ pub mod motion;
 pub mod nal;
 pub mod relay;
 pub mod shortcuts;
+pub mod sps;
 pub mod station;
 pub mod steps;
 pub mod welcome;

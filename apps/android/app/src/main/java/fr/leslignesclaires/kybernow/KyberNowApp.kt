@@ -127,6 +127,9 @@ class KyberNowApp : Application() {
         device = DeviceIdentity.of(this)
         form = DeviceIdentity.formFactor(this)
         Native.init(language(), fr.leslignesclaires.kybernow.model.Journal.dir(this).path)
+        // Ce qui a marché pour les décodeurs de cet appareil, oublié après une mise à jour du système ou de l'app.
+        val installed = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }.getOrDefault(0)
+        Native.decoderMemory(java.io.File(filesDir, "decodeurs.json").path, "${android.os.Build.FINGERPRINT}|$installed")
         // La raison de la fin précédente (plantage, ANR…), écrite dans le journal et dans logcat.
         Thread({ runCatching { fr.leslignesclaires.kybernow.model.Journal.recordExits(this) } }, "kybernow-journal").start()
         // Micro (docs/micro.md) : téléphone et tablette qui en ont un ; jamais le téléviseur (rien n'en parle).

@@ -86,6 +86,12 @@ impl FrameFlow {
         self.fourcc
     }
 
+    /// Les paramètres du flux (SPS, PPS…), bout à bout ; vide s'ils ne sont
+    /// venus que dans les images.
+    pub fn parameters(&self) -> &[u8] {
+        &self.config
+    }
+
     /// La session demande un autre format (profil changé) : si Kyber ne
     /// l'annonce pas, la prochaine image l'ouvre d'office.
     pub fn set_wanted(&mut self, fourcc: u32) {
@@ -248,6 +254,16 @@ impl FrameFlow {
         self.loaded = None;
     }
 
+    /// Le décodeur ne s'ouvre pas pour l'instant (refusé, réessayé un peu
+    /// plus tard) : il s'ouvrira sur une prochaine image clé, redemandée au
+    /// repos et à son rythme, sans en presser l'ordinateur.
+    pub fn postpone(&mut self) {
+        self.loaded = None;
+        self.unavailable = false;
+        self.gate.reset();
+        self.waiting_key = true;
+    }
+
     /// Le décodeur est perdu ou refait par l'app (carte graphique perdue,
     /// passage au décodage par le processeur) : il se rouvre sur la
     /// prochaine image clé, demandée tout de suite.
@@ -392,6 +408,12 @@ mod tests {
         f.frame(true, b"I", None, t);
         f.fed(1);
         assert_eq!(f.reset(t), [Step::Keyframe]);
+        // Refusé à l'ouverture : la suivante se fait sur une image clé redemandée 300 ms après.
+        assert_eq!(f.frame(true, b"I", None, t), [Step::Open(FOURCC_HEVC), decode(b"P", true)]);
+        f.postpone();
+        assert_eq!(f.idle(t + Duration::from_millis(200)), []);
+        assert_eq!(f.idle(t + KEYFRAME_EVERY), [Step::Keyframe]);
+        assert_eq!(f.frame(false, b"p", None, t + KEYFRAME_EVERY), [Step::Skip]);
         assert_eq!(f.frame(false, b"p", None, t + Duration::from_millis(10)), [Step::Skip]);
         assert_eq!(f.frame(true, b"I", None, t), [Step::Open(FOURCC_HEVC), decode(b"P", true)]);
     }

@@ -27,6 +27,9 @@ export const isAppleDevice = /Macintosh|iPhone|iPad/.test(navigator.userAgent)
 /** Firefox : image par WebSocket et en H.264 par défaut (`plan.ts`). */
 export const isFirefox = /Firefox\//.test(navigator.userAgent)
 
+/** Chrome, Edge et les autres Chromium sous Windows : 100 px par cran de molette (`wheel.ts`). */
+export const isWindowsChromium = /Windows NT.*Chrome\//.test(navigator.userAgent)
+
 export const isIsolated = (globalThis as any).crossOriginIsolated === true
 export const hasKeyboardLock = typeof (navigator as any).keyboard?.lock === 'function'
 export const canFullscreen = typeof document.documentElement.requestFullscreen === 'function'
