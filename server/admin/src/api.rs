@@ -2398,7 +2398,7 @@ pub(crate) async fn apply_pending_access(s: &AppState, except: Option<&str>, con
 /// redémarrage : tout de suite (en arrière-plan) si personne n'est connecté,
 /// sinon dès que Kyber redevient libre (`supervise_access`), ou à la première
 /// connexion de l'appareil (`stream_prepare`). Vrai si Kyber redémarre maintenant.
-async fn apply_accounts(s: &AppState, account: &str, device: &str, grant: bool) -> bool {
+pub(crate) async fn apply_accounts(s: &AppState, account: &str, device: &str, grant: bool) -> bool {
     s.pending_access.add(account, device, grant, s.service.run_id());
     let running = s.service.state().ok() == Some(service::ServiceState::Running);
     if running && kyber_busy(s, None).await {
