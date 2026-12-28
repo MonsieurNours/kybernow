@@ -9,6 +9,9 @@
 //! pleine, ou tant que le réseau n'est pas relié : on compte les refus, et
 //! les paquets qui ne se rattrapent pas sont réessayés depuis une petite
 //! file de secours, toutes les 3 ms, dans l'ordre, jusqu'à succès ou 200 ms.
+//! Une position refusée est gardée (la dernière) : si un clic suit avant une
+//! nouvelle position, elle part juste avant lui, sinon il tomberait à
+//! l'ancienne place du pointeur.
 //!
 //! Les réessais sont faits par [`PacketQueue::poll`], à appeler quand
 //! [`PacketQueue::next_deadline`] est passée (le fil des entrées de
@@ -64,6 +67,8 @@ struct Inner {
     final_burst: usize,
     /// Caractères de texte dans la file de secours.
     text_pending: usize,
+    /// La dernière position refusée, tant qu'aucune plus récente n'est partie.
+    position: Option<OwnedPacket>,
 }
 
 pub struct PacketQueue {
@@ -87,6 +92,7 @@ impl PacketQueue {
                 progress_at: Duration::ZERO,
                 final_burst: 0,
                 text_pending: 0,
+                position: None,
             }),
             hooks: Mutex::new(Hooks {
                 on_first: None,
@@ -106,6 +112,7 @@ impl PacketQueue {
         inner.stopped = true;
         inner.backlog.clear();
         inner.text_pending = 0;
+        inner.position = None;
         inner.retry_at = None;
         inner.dropped
     }
@@ -131,20 +138,50 @@ impl PacketQueue {
     /// il doublerait ce qui attend (le retour au repos d'un axe, puis sa
     /// nouvelle valeur). `false` : perdu. Appelable de tout fil.
     pub fn send(&self, packet: OwnedPacket, kind: &'static str) -> bool {
-        let mut inner = self.inner.lock().unwrap();
+        self.send_locked(&mut self.inner.lock().unwrap(), packet, kind)
+    }
+
+    fn send_locked(&self, inner: &mut Inner, packet: OwnedPacket, kind: &'static str) -> bool {
         if inner.stopped || !inner.backlog.is_empty() {
             drop(packet);
             if !inner.stopped {
-                self.count_dropped(&mut inner, kind, false);
+                self.count_dropped(inner, kind, false);
             }
             return false;
         }
         let sent = self.sink.consume(packet);
-        self.log_first(&mut inner, kind, sent);
+        self.log_first(inner, kind, sent);
         if !sent {
-            self.count_dropped(&mut inner, kind, false);
+            self.count_dropped(inner, kind, false);
         }
         sent
+    }
+
+    /// Position absolue du pointeur : comme [`Self::send`], mais gardée si elle
+    /// est refusée, pour le clic qui suivrait ([`Self::send_click`]).
+    pub fn send_position(&self, packet: OwnedPacket) -> bool {
+        let mut inner = self.inner.lock().unwrap();
+        let held = packet.clone_ref();
+        let sent = self.send_locked(&mut inner, packet, "position");
+        inner.position = (!sent && !inner.stopped).then_some(held);
+        sent
+    }
+
+    /// La position gardée ne vaut plus : la souris est relative, ou le stylet
+    /// a pris le pointeur.
+    pub fn forget_position(&self) {
+        self.inner.lock().unwrap().position = None;
+    }
+
+    /// Clic ou relâchement : comme [`Self::send_reliably`], précédé de la
+    /// dernière position si elle avait été refusée. Rien n'attend de plus :
+    /// elle prend la place juste devant lui.
+    pub fn send_click(&self, packet: OwnedPacket) {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(position) = inner.position.take() {
+            self.enqueue(&mut inner, position, "position", false);
+        }
+        self.enqueue(&mut inner, packet, "clic", false);
     }
 
     /// Paquet qui ne se rattrape pas (touche, clic, bouton, branchement,
@@ -152,7 +189,7 @@ impl PacketQueue {
     /// l'ordre, jusqu'à succès ou 200 ms. Tant que la file de secours n'est
     /// pas vide, tout y passe : un relâchement ne doit pas doubler son appui.
     pub fn send_reliably(&self, packet: OwnedPacket, kind: &'static str) {
-        self.enqueue(packet, kind, false);
+        self.enqueue(&mut self.inner.lock().unwrap(), packet, kind, false);
     }
 
     /// Un caractère de texte tapé ou collé : comme [`Self::send_reliably`],
@@ -160,21 +197,20 @@ impl PacketQueue {
     /// au bout de 200 ms (un long collage dépasse de loin les 64 places de
     /// kynput). Au-delà de [`TEXT_BACKLOG_MAX`] caractères en attente, perdu.
     pub fn send_text(&self, packet: OwnedPacket, kind: &'static str) {
-        self.enqueue(packet, kind, true);
+        self.enqueue(&mut self.inner.lock().unwrap(), packet, kind, true);
     }
 
-    fn enqueue(&self, packet: OwnedPacket, kind: &'static str, patient: bool) {
-        let mut inner = self.inner.lock().unwrap();
+    fn enqueue(&self, inner: &mut Inner, packet: OwnedPacket, kind: &'static str, patient: bool) {
         if inner.stopped {
             return;
         }
         if patient && inner.text_pending >= TEXT_BACKLOG_MAX {
-            self.count_dropped(&mut inner, kind, true);
+            self.count_dropped(inner, kind, true);
             return;
         }
         if inner.backlog.is_empty() {
             let sent = self.sink.consume(packet.clone_ref());
-            self.log_first(&mut inner, kind, sent);
+            self.log_first(inner, kind, sent);
             if sent {
                 inner.final_burst = 0;
                 return;
@@ -193,7 +229,7 @@ impl PacketQueue {
             deadline: now + RETRY_WINDOW,
             patient,
         });
-        self.schedule_retry(&mut inner);
+        self.schedule_retry(inner);
     }
 
     /// Réessaie ce qui attend, dans l'ordre, jusqu'au premier refus.
@@ -435,6 +471,51 @@ pub(crate) mod tests {
         assert_eq!(*b.firsts.lock().unwrap(), ["touche", "position"], "premier envoi de chaque sorte journalisé une fois");
         b.queue.send_reliably(key(0x1E, false), "touche");
         assert_eq!(b.firsts.lock().unwrap().len(), 2);
+    }
+
+    fn click(pressed: bool) -> OwnedPacket {
+        use kynput_rs::{MouseButton, MouseButtonType};
+        OwnedPacket::from_packet(MouseButton { button: MouseButtonType::Left, pressed }.to_packet(InputTarget::Host)).unwrap()
+    }
+
+    /// File de kynput pleine : la position est refusée, le clic réessayé. Il
+    /// ne part pas à l'ancienne place.
+    #[test]
+    fn la_derniere_position_refusee_part_avec_le_clic() {
+        let b = Bench::new();
+        b.host.refuse_all(true);
+        assert!(!b.queue.send_position(position(10)));
+        assert!(!b.queue.send_position(position(20)));
+        b.queue.send_click(click(true));
+        // Derrière ce qui attend, la suite du glisser ne part pas non plus.
+        assert!(!b.queue.send_position(position(30)));
+        b.queue.send_click(click(false));
+        b.host.refuse_all(false);
+        b.elapse(3);
+        assert_eq!(b.host.received(), ["position 20", "clic Left appuyé", "position 30", "clic Left relâché"]);
+        // Rien à rattraper : le clic part seul, tout de suite.
+        b.host.clear();
+        assert!(b.queue.send_position(position(40)));
+        b.queue.send_click(click(true));
+        assert_eq!(b.host.received(), ["position 40", "clic Left appuyé"]);
+    }
+
+    #[test]
+    fn une_position_perimee_ne_part_pas() {
+        let b = Bench::new();
+        // Une plus récente est partie.
+        b.host.refuse(1);
+        b.queue.send_position(position(10));
+        b.queue.send_position(position(20));
+        b.queue.send_click(click(true));
+        assert_eq!(b.host.received(), ["position 20", "clic Left appuyé"]);
+        // La souris est devenue relative, ou le stylet a pris le pointeur.
+        b.host.clear();
+        b.host.refuse(1);
+        b.queue.send_position(position(30));
+        b.queue.forget_position();
+        b.queue.send_click(click(false));
+        assert_eq!(b.host.received(), ["clic Left relâché"]);
     }
 
     #[test]

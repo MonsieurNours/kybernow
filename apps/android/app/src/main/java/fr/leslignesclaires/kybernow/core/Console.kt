@@ -273,6 +273,9 @@ class ConsoleClient private constructor(private var handle: Long) : AutoCloseabl
         return Reply.Failed(code, o.optString("error"), device, seconds)
     }
 
+    /** Un appel du cœur qui répond comme les autres (`{code, value}` ou `{code, error}`), défini dans un autre fichier ([syncTitles]…). */
+    internal fun <T> read(call: (Long) -> String?, value: (Any?) -> T): Reply<T> = parse(call(handle), value)
+
     suspend fun info(): Reply<HostInfo> = withContext(Dispatchers.IO) {
         parse(Native.consoleInfo(handle)) { HostInfo.parse(it as JSONObject) }
     }

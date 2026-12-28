@@ -25,9 +25,9 @@ mod wake;
 
 const PASSWORD: &str = "mot-de-passe-long";
 
-struct Station {
-    s: AppState,
-    dir: std::path::PathBuf,
+pub(crate) struct Station {
+    pub s: AppState,
+    pub dir: std::path::PathBuf,
 }
 
 impl Drop for Station {
@@ -53,7 +53,7 @@ fn info(id: &str, name: &str) -> DeviceInfo {
 }
 
 /// Un compte Kyber par rôle, chacun celui d'un appareil.
-fn station() -> Station {
+pub(crate) fn station() -> Station {
     let st = empty_station();
     rights::at_start(&st.s);
     for role in [Role::Invited, Role::Added, Role::Legacy, Role::Trusted] {
@@ -65,7 +65,7 @@ fn station() -> Station {
     st
 }
 
-fn basic(user: &str) -> HeaderMap {
+pub(crate) fn basic(user: &str) -> HeaderMap {
     let mut h = HeaderMap::new();
     let token = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{PASSWORD}"));
     h.insert(header::AUTHORIZATION, format!("Basic {token}").parse().unwrap());
@@ -80,7 +80,7 @@ fn admin_cookie(s: &AppState) -> HeaderMap {
 
 /// Par où la requête arrive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Path {
+pub(crate) enum Path {
     Lan,
     /// L'app, par le tunnel du relais.
     Tunnel,
@@ -90,7 +90,7 @@ enum Path {
 
 static NEXT_IP: AtomicU32 = AtomicU32::new(1);
 
-async fn call(s: &AppState, path: Path, method: &Method, uri: &str, headers: &HeaderMap, body: &str) -> (StatusCode, Value) {
+pub(crate) async fn call(s: &AppState, path: Path, method: &Method, uri: &str, headers: &HeaderMap, body: &str) -> (StatusCode, Value) {
     // Une adresse par requête : le blocage après cinq refus a ses propres essais.
     let n = NEXT_IP.fetch_add(1, Ordering::SeqCst).to_be_bytes();
     let ip = match path {
@@ -116,7 +116,7 @@ async fn call(s: &AppState, path: Path, method: &Method, uri: &str, headers: &He
 
 /// Qui appelle, dans la table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Who {
+pub(crate) enum Who {
     Nobody,
     Invited,
     Added,
@@ -151,7 +151,7 @@ const WHO: [Who; 11] = [
 ];
 
 /// Un jeton de compte, avec la preuve de la clé de cet appareil (la même à chaque fois).
-fn account(s: &AppState, k: &Signer, device: &str, rights: &[Right]) -> HeaderMap {
+pub(crate) fn account(s: &AppState, k: &Signer, device: &str, rights: &[Right]) -> HeaderMap {
     let mut seed = [7u8; 32];
     for (i, b) in device.bytes().enumerate() {
         seed[i % 32] ^= b.wrapping_add(i as u8);
@@ -165,7 +165,7 @@ fn proven(mut h: HeaderMap, key: &DeviceKey) -> HeaderMap {
     h
 }
 
-fn credentials(s: &AppState, k: &Signer, who: Who) -> HeaderMap {
+pub(crate) fn credentials(s: &AppState, k: &Signer, who: Who) -> HeaderMap {
     let account = |device: &str, rights: &[Right]| account(s, k, device, rights);
     let full = [Right::Session, Right::Admin];
     match who {
@@ -190,7 +190,7 @@ fn credentials(s: &AppState, k: &Signer, who: Who) -> HeaderMap {
 }
 
 /// La Station rattachée, avec une décision d'Admin par appareil de compte.
-fn station_with_accounts() -> (Station, Signer) {
+pub(crate) fn station_with_accounts() -> (Station, Signer) {
     let st = station();
     let k = crate::accounts::attach_for_tests(&st.s);
     for (device, role) in [("dev-trusted", Role::Trusted), ("dev-removed", Role::Added), ("dev-norights", Role::Trusted)] {
@@ -336,7 +336,7 @@ async fn les_consoles_d_un_appareil_retire() {
     assert!(!s.relay.console_authorized("c1"), "bloqué");
 }
 
-fn lend_to(s: &AppState, name: &str) {
+pub(crate) fn lend_to(s: &AppState, name: &str) {
     let who = crate::lend::Who::new(name, "ipad", "ios", false, crate::lend::Kind::Code, None);
     s.lend.begin(who, None, crate::lend::Steam::default(), None).unwrap();
 }

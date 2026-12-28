@@ -92,7 +92,7 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 
 | Route | Quoi |
 |---|---|
-| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
+| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb` ; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | « Essayer 15 s », au mode par défaut ; `409 session` si quelqu'un s'en sert |
 | `POST /api/computer/screen/restore` | « Rallumer mes écrans » ; `409 session`, sauf `{"force": true}` |
@@ -104,6 +104,9 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 | `PUT`, `DELETE /api/computer/wake/computers/{id}` | présenter un autre de ses ordinateurs (`{"name"}`, l'app s'en charge), « {nom} peut être réveillé d'ici » (`{"allowed"}`) ; l'oublier. `409 full` au-delà de 16 |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalogue : `suggestions` et `apps` (`kind`, `target`, `name`, `icon`), sans chemin d'exécutable |
 | `GET /api/computer/apps/icon/{name}` | icône (PNG) |
+| `GET /api/computer/titles` | jeux et apps à l'accueil ([titres.md](titres.md)) : `show`, `guests`, et tous les titres, `shown` et `favourite` pour chacun |
+| `PUT /api/computer/titles` | `show` (« Montrer les titres sur l'accueil »), `guests` (`none`, `favourites`, `home`) |
+| `PUT /api/computer/titles/{id}` | `{"favourite", "shown"}` ; `404 unknown_title` |
 | `GET /api/computer/apps/devices` | l'app au début de la session de chaque appareil ; `id` propre à cette liste |
 | `PUT /api/computer/apps/devices/{id}` | `{"launch": {"kind", "target", "close_at_end", "skip_desktop"}}` ou `{"launch": null}` ; du catalogue seulement (`400 unknown_app`) |
 | `GET`, `PUT`, `DELETE /api/computer/share` | `enabled` (« Autoriser le partage »), `guests_speak` (partage en cours) ; le partage ; l'arrêter |
@@ -147,7 +150,6 @@ Dessinés dans [REGLAGES.md](refonte-0.90/REGLAGES.md), sans rien derrière aujo
 
 | Réglage de l'ordinateur | Où |
 |---|---|
-| Titres de l'accueil, des invités, des emprunteurs | lot des titres |
 | Connexion directe hors de chez vous, chemin utilisé | fonction 4, après son étude |
 | Manette vue par les jeux | fonction 5, après son étude |
 | L'image de chaque vidéo dans « Dernières vidéos » | à créer dans la Station : aujourd'hui, le nom, la date, la durée et la taille |
