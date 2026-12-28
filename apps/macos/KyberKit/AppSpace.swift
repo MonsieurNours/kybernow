@@ -9,9 +9,12 @@ public enum AppSpace {
     /// Une app d'essai, jamais livrée.
     public static let isTrial = Bundle.main.bundleIdentifier?.hasSuffix(".essai") == true
     /// La racine des services du trousseau.
-    public static let service = isTrial ? "fr.leslignesclaires.kybernow.essai" : "fr.leslignesclaires.kybernow"
+    /// Une app d'essai a la sienne, d'après son identifiant : deux apps
+    /// signées autrement ne se partagent jamais un élément (le système
+    /// demanderait le mot de passe du trousseau).
+    public static let service = isTrial ? Bundle.main.bundleIdentifier ?? "fr.leslignesclaires.kybernow.essai" : "fr.leslignesclaires.kybernow"
     /// Le dossier dans Application Support.
-    public static let folder = isTrial ? "KyberNow essai" : "KyberNow"
+    public static let folder = isTrial ? service : "KyberNow"
 }
 
 #if DEBUG
