@@ -4,6 +4,11 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.13.4
+
+- **Web client: clicks and the keyboard respond on iPhone and iPad.** The picture came through and the pointer moved, but no click or key press went out, by touch or with a mouse. Updating the Station is enough.
+- **Android and Android TV: the app installs from Android 10.** It needed Android 11 until now.
+
 ## 0.13.3
 
 Fixes that come from your reports. Thank you to everyone who took the time to detail them.

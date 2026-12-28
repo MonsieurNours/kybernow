@@ -5,6 +5,11 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.13.4
+
+- **Client web : les clics et le clavier répondent sur iPhone et iPad.** L'image arrivait et le pointeur bougeait, mais aucun clic ni aucune touche ne partait, au doigt comme avec une souris. Il suffit de mettre à jour la Station.
+- **Android et Android TV : l'app s'installe à partir d'Android 10.** Il fallait Android 11 jusqu'ici.
+
 ## 0.13.3
 
 Des corrections venues de vos retours. Merci à celles et ceux qui les ont détaillés.

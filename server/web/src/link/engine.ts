@@ -122,10 +122,9 @@ let fixed = false
  * qu'il importe du navigateur : `InputEvent.inputType` et
  * `Element.hasAttribute`, lues par son écouteur `beforeinput` (absentes du
  * moteur d'origine). Moteur pas encore chargé, ou illisible : d'origine. */
-function detectFixed(m: Wasm): boolean {
+export function detectFixed(mod: WebAssembly.Module | null): boolean {
+  if (!mod) return false
   try {
-    const mod = m.default?.__wbindgen_wasm_module
-    if (!(mod instanceof WebAssembly.Module)) return false
     const names = WebAssembly.Module.imports(mod).map((i) => i.name)
     const has = (prefix: string) => names.some((n) => n.startsWith(prefix))
     return has('__wbg_inputType_') && has('__wbg_hasAttribute_')
@@ -158,14 +157,40 @@ export function engineSendsMicrophone(): boolean {
  * prend), `refused` et sa raison. */
 export type EngineMicState = { state: 'idle' | 'waiting' | 'open' } | { state: 'refused'; reason: 'not_allowed' | 'no_device' | 'unsupported' | 'old_station' }
 
+/** Le module WebAssembly du moteur, compilé par la page : depuis Kyber 0.30, le fichier JS du moteur
+ * ne le donne plus (`__wbindgen_wasm_module` n'existe plus), et `detectFixed` a besoin de ses
+ * importations. `null` s'il ne se charge pas ici : le moteur le charge alors lui-même. */
+async function compileEngine(url: string): Promise<WebAssembly.Module | null> {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return null
+    return await WebAssembly.compile(await res.arrayBuffer())
+  } catch {
+    return null
+  }
+}
+
+/** Safari sur iPhone et iPad n'a pas la capture du pointeur (Pointer Lock). Le moteur appelle
+ * pourtant `document.exitPointerLock()` à chaque clic, à chaque touche et à chaque changement du
+ * curseur ; l'exception traverse son WebAssembly pendant qu'il tient le verrou de ses entrées, et
+ * plus aucune ne part (ticket 15). Sans capture possible, il n'y a rien à rendre : une fonction
+ * vide suffit, posée avant de charger le moteur. */
+export function ensureExitPointerLock(doc: { exitPointerLock?: unknown }) {
+  if (typeof doc.exitPointerLock !== 'function') doc.exitPointerLock = () => {}
+}
+
 /** Charge le moteur une fois (fichier JS + WebAssembly). */
 function loadEngine(): Promise<Wasm> {
   if (!modulePromise) {
     hookConsole()
-    const url = new URL('kyclient_wasm.js', new URL('/link/', location.origin)).href
+    ensureExitPointerLock(document)
+    const base = new URL('/link/', location.origin)
+    const url = new URL('kyclient_wasm.js', base).href
+    const compiled = compileEngine(new URL('kyclient_wasm_bg.wasm', base).href)
     modulePromise = import(/* @vite-ignore */ url).then(async (m) => {
-      await m.default()
-      fixed = detectFixed(m)
+      const mod = await compiled
+      await (mod ? m.default({ module_or_path: mod }) : m.default())
+      fixed = detectFixed(mod)
       try {
         pyrowaveEngine = !!Object.getOwnPropertyDescriptor(m.StreamingConfigBuilder?.prototype ?? {}, 'fallback_codec')?.set
       } catch {
