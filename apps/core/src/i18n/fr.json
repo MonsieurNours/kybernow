@@ -449,6 +449,7 @@
     }
   },
   "computer": {
+    "startup_off": "Une fois éteint puis rallumé, l'ordinateur ne sera plus joignable à distance : il faudra y ouvrir la Station.",
     "lent": "L'ordinateur est prêté : ses réglages attendent la fin du prêt.",
     "not_trusted": "Pour changer ces réglages, faites de cet appareil un appareil de confiance dans Admin.",
     "invited": "Cet appareil a été ajouté par une invitation : il peut se connecter, pas régler l'ordinateur.",

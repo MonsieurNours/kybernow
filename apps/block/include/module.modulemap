@@ -1,0 +1,4 @@
+module KyberNowBlock {
+    header "kybernow_block.h"
+    export *
+}

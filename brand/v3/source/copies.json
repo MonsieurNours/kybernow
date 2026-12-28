@@ -1,6 +1,7 @@
 {
   "$comment": "Produits recopiés hors de brand/v3, là où une construction ne peut pas les lire (image Docker du relais, site statique) ou les attend à côté du code. generer.mjs les écrit et les essais les comparent : un lot qui a besoin d'une copie ajoute une ligne ici, il ne copie rien à la main. `de` part de brand/v3 ; `vers`, de la racine du dépôt.",
   "copies": [
+    { "de": "produits/rust/block/values.rs", "vers": "apps/core/rules/src/block/values.rs" },
     { "de": "produits/rust/motion/values.rs", "vers": "apps/core/rules/src/motion/values.rs" },
     { "de": "produits/rust/motion/vectors.rs", "vers": "apps/core/rules/src/motion/vectors.rs" }
   ]

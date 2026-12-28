@@ -1,6 +1,8 @@
 // Jetons, courbes, durées, symbole et pictos en Swift, Kotlin et Rust.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { chemin, ETATS, ETATS_EN, TAILLES } from "../icones-systeme.mjs";
-import { AVIS, CRISTAL, J, S, T, TEINTES, TOUTES_TEINTES, VECTEURS, aPlat, dessous, entrees, hexa, maj1, majuscules, reel, trace } from "../source.mjs";
+import { AVIS, CRISTAL, J, S, T, TEINTES, TOUTES_TEINTES, V3, VECTEURS, aPlat, dessous, entrees, hexa, maj1, majuscules, reel, trace } from "../source.mjs";
 
 const teinteCles = Object.keys(J.tints.spectre).filter((k) => J.tints.spectre[k].css);
 const argb = (c, a = 1) => "0x" + Math.round(a * 255).toString(16).toUpperCase().padStart(2, "0") + c.slice(1).toUpperCase();
@@ -504,6 +506,31 @@ function valeursCoeur() {
   return L.join("\n") + "\n";
 }
 
+// ── Le bloc et la plongée (apps/core/rules/src/block, brand/v3/source/plongee) ──
+
+/** Le fond du thème, de 0 à 1. */
+const clarte = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+
+function valeursBloc() {
+  const m = J.stele.motion, d = J.startup, a = (l) => `[${l.map((x) => reel(+x.toFixed(6))).join(", ")}]`, paire = ([x, y]) => `(${reel(x)}, ${reel(y)})`;
+  const L = [`// ${AVIS}`, "//", "// Couleurs, durées de la stèle et temps du démarrage (`tints`, `stele` et `startup` de jetons.json).", "",
+    "/// La teinte dans le cristal : Spectre, Glacier, Rubis (jamais vivante).", `pub const DIVE: [[f64; 3]; 3] = [${["spectre", "glacier", "rubis"].map((t) => a(J.tints[t].dive ?? [0, 0, 0])).join(", ")}];`,
+    `pub const GROUND_LIGHT: [f64; 3] = ${a(clarte(J.colors.background.light))};`, `pub const GROUND_DARK: [f64; 3] = ${a(clarte(J.colors.background.dark))};`, "",
+    ...["beam", "open", "close", "beamOff"].map((k) => `pub const STELE_${majuscules(k)}: f64 = ${reel(m[k])};`), "",
+    "// Début et fin, en millisecondes depuis la première image de l'app.",
+    ...Object.entries({ normal: ["wake", "beam", "move", "picture", "home"], first: ["move", "home"], title: ["wake"] }).flatMap(([g, l]) => l.map((k) => `pub const STARTUP_${majuscules(g)}_${majuscules(k)}: (f64, f64) = ${paire(d[g][k])};`)),
+    `pub const STARTUP_NORMAL_HOME_SHIFT: f64 = ${reel(d.normal.homeShift)};`];
+  return L.join("\n") + "\n";
+}
+
+/** Les programmes de dessin, assemblés pour chaque langage depuis la même source. */
+export function programmes() {
+  const lis = (f) => readFileSync(join(V3, "source/plongee", f), "utf8"), commun = lis("commun.glsl"), corps = { bloc: lis("bloc.glsl"), images: lis("images.glsl") };
+  const glsl = (v, n) => { const [une, ...reste] = lis(`prelude-es${v}.glsl`).split("\n"); return `${une}\n// ${AVIS}\n${reste.join("\n")}${commun}${corps[n]}${lis(`fin-es${v}.glsl`)}`; };
+  const metal = `// ${AVIS}\n` + lis("prelude.metal") + Object.entries({ vivant: "bloc", images: "images" }).map(([nom, n]) => lis("programme.metal").replace("CORPS_", () => commun + corps[n]).replaceAll("NOM_", nom)).join("") + lis("voile.metal");
+  return { bloc: glsl(300, "bloc"), images: glsl(300, "images"), imagesEs2: glsl(100, "images"), metal };
+}
+
 function vecteursCoeur() {
   const V = VECTEURS, a = (l) => `[${l.map(reel).join(", ")}]`, cmd = (c) => (c ? `Some(${a(c)})` : "None");
   const front = (v, fade) => `    FrontVector { size: ${a(v.taille)}, chamfer: ${reel(v.coin)}, command: ${cmd(v.commande)}, from_end: ${v.bas}, duration: ${reel(v.duree)},\n        samples: &[${v.instants.map((i) => a([i.ms, i.d, i[fade]])).join(", ")}],\n        clip_at: ${reel(v.coupe?.d ?? 0)}, clip: &[${(v.coupe?.points ?? []).map(a).join(", ")}],\n        items: &[${(v.elements ?? []).map((e) => `(${a(e.rect)}, ${a([e.retard, e.duree, ...e.decalage])})`).join(", ")}] },`;
@@ -592,5 +619,8 @@ pub const MARKER: MarkerVector = MarkerVector { from: ${a(V.repere.de)}, to: ${a
 
 export const natif = () => ({
   "swift/KyberNowTokens.swift": swift(), "kotlin/KnTokens.kt": kotlin(), "rust/tokens.rs": rust(), "icones-systeme/rust/tray_icons.rs": rustIcones(),
+  "programmes/bloc.es300.frag": programmes().bloc, "programmes/images.es300.frag": programmes().images, "programmes/images.es100.frag": programmes().imagesEs2, "programmes/Bloc.metal": programmes().metal,
+  "swift/BlockProgram.swift": `// ${AVIS}\n\n/// Le programme du bloc et de la plongée (docs/plongee.md), compilé par Metal au premier lancement, puis gardé par le système.\npublic enum BlockProgram {\n    public static let source = #\"\"\"\n${programmes().metal}\"\"\"#\n}\n`,
+  "rust/block/values.rs": valeursBloc(),
   "rust/motion/values.rs": valeursCoeur(), "rust/motion/vectors.rs": vecteursCoeur(),
 });

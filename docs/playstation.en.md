@@ -54,6 +54,7 @@ Connecting through Sony's servers (`holepunch`, `rudp`, `stun` in chiaki-ng, the
 **Away from home**: a Station running on the console's network (Windows or Mac: the same Admin) forwards the session's packets inside the relay tunnel, without decoding the picture. Over a VPN, the app reaches the console directly (“By address”). Details: [relais.en.md](relais.en.md#playstation-consoles).
 
 - **Which Station**: the one that sees the console. Each Admin looks for the consoles on its network and lists them (`GET /api/consoles`); the app keeps by itself, for each console, the Stations that see it (by the console's ID), with no setting. Several: the first that answers.
+- **Who**: any device added to the Station, except by an invitation (`403`), and never a Share guest nor a loan's friend. Device removed or account blocked: the game through the Station stops right away ([droits.en.md](droits.en.md)).
 - **When**: the console doesn't answer directly (neither on the network nor at its kept address) and a Station that sees it can be reached through the relay, with “Access away from home” on. Waking, state and play then go through the Station.
 - **Packets**: through the relay, the app asks the console for packets of at most 1,200 bytes (Takion MTU given in BIG), what a tunnel datagram carries; on the network, 1,454 as before.
 - **Texts**: those of a computer through the relay: “Away from home” state on the home screen, “Via the relay” chip in the bar, “Path” line in the statistics.

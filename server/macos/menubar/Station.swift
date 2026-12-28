@@ -77,20 +77,35 @@ func restartService(_ label: String) {
     }
 }
 
-/// « Démarrer avec le Mac » : `RunAtLoad` des trois services.
+/// « Démarrer avec le Mac » : `RunAtLoad` des trois services, et leur
+/// `KeepAlive` (`SuccessfulExit` les fait démarrer à lui seul, quoi que dise
+/// `RunAtLoad`), comme Admin (`autostart.rs`).
 func startsWithMac() -> Bool {
     guard let data = try? Data(contentsOf: Paths.plist(Labels.kyber)),
           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return false }
-    return plist["RunAtLoad"] as? Bool ?? false
+    return startsAtLoad(plist)
+}
+
+func startsAtLoad(_ plist: [String: Any]) -> Bool {
+    if plist["RunAtLoad"] as? Bool ?? false { return true }
+    if let keep = plist["KeepAlive"] as? [String: Any] { return keep["SuccessfulExit"] != nil }
+    return plist["KeepAlive"] as? Bool ?? false
+}
+
+/// Coupé : relancé après un plantage seulement, jamais lancé à l'ouverture de session.
+func startingAtLoad(_ plist: [String: Any], _ on: Bool) -> [String: Any] {
+    var plist = plist
+    plist["RunAtLoad"] = on
+    if plist["KeepAlive"] != nil { plist["KeepAlive"] = on ? ["SuccessfulExit": false] : ["Crashed": true] }
+    return plist
 }
 
 func setStartsWithMac(_ on: Bool) {
     for label in Labels.all {
         let url = Paths.plist(label)
         guard let data = try? Data(contentsOf: url),
-              var plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { continue }
-        plist["RunAtLoad"] = on
-        if let out = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { continue }
+        if let out = try? PropertyListSerialization.data(fromPropertyList: startingAtLoad(plist, on), format: .xml, options: 0) {
             try? out.write(to: url, options: .atomic)
         }
     }

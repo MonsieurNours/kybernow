@@ -13,6 +13,8 @@ on:
       - docs/refonte-0.90/**
       - apps/core/rules/**
       - apps/core/src/i18n/ecrans/**
+      - apps/block/**
+      - tools/bloc/**
       - .github/workflows/identite.yml
   pull_request:
     branches: [main, refonte-0.90]
@@ -21,6 +23,8 @@ on:
       - docs/refonte-0.90/**
       - apps/core/rules/**
       - apps/core/src/i18n/ecrans/**
+      - apps/block/**
+      - tools/bloc/**
       - .github/workflows/identite.yml
   workflow_dispatch:
 
@@ -53,3 +57,63 @@ jobs:
             rustc --edition 2024 --test "$f" -o "$RUNNER_TEMP/essai"
             "$RUNNER_TEMP/essai"
           done
+
+  # Le bloc et la plongée (docs/plongee.md) : le moteur OpenGL ES d'Android, de
+  # Linux et de LG, et celui des pages, contre les images de la maquette,
+  # dessinés par le processeur (Mesa, SwiftShader). Le même programme sert Metal.
+  bloc:
+    name: Bloc et plongée
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89.0
+      - name: Paquets du système
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri python3-pil python3-numpy
+      - name: Pont C du calcul
+        run: |
+          set -euo pipefail
+          rustc --edition 2024 --crate-type rlib --crate-name kybernow_rules apps/core/rules/src/lib.rs --out-dir "$RUNNER_TEMP"
+          rustc --edition 2024 --test --cfg 'feature="capi"' apps/block/src/lib.rs --extern kybernow_rules="$RUNNER_TEMP/libkybernow_rules.rlib" -o "$RUNNER_TEMP/essai"
+          "$RUNNER_TEMP/essai"
+      # La télé LG et les Android 32 bits : la caisse se vérifie sans l'éditeur de liens de ces systèmes.
+      - name: Compilation en 32 bits
+        run: |
+          set -euo pipefail
+          for t in armv7-unknown-linux-gnueabi armv7-linux-androideabi; do
+            rustup target add "$t"
+            mkdir -p "$RUNNER_TEMP/$t"
+            rustc --edition 2024 --target "$t" --crate-type rlib --crate-name kybernow_rules apps/core/rules/src/lib.rs --out-dir "$RUNNER_TEMP/$t"
+            a=(); [ "$t" = armv7-linux-androideabi ] && a=(--cfg 'feature="android"')
+            rustc --edition 2024 --target "$t" --crate-type rlib --crate-name kybernow_block ${a[@]+"${a[@]}"} apps/block/src/lib.rs --extern kybernow_rules="$RUNNER_TEMP/$t/libkybernow_rules.rlib" --out-dir "$RUNNER_TEMP/$t"
+          done
+      - name: OpenGL ES contre les références
+        run: tools/bloc/gl.sh "$RUNNER_TEMP/bloc"
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bloc-planches
+          path: ${{ runner.temp }}/bloc/*/planche.png
+          if-no-files-found: ignore
+
+  pages:
+    name: Bloc et plongée (pages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Paquets du système
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends python3-pil python3-numpy
+      # Le Chrome de la machine, sans carte graphique : WebGL 2 par le processeur.
+      - name: WebGL contre les références
+        run: tools/bloc/web/verifie.sh "$RUNNER_TEMP/pages" --use-angle=swiftshader --enable-unsafe-swiftshader --no-sandbox
+      - name: Ce que la vue garantit
+        run: node tools/bloc/web/essais.mjs --use-angle=swiftshader --enable-unsafe-swiftshader --no-sandbox

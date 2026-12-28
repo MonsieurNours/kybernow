@@ -201,11 +201,13 @@ impl Console {
 
 /// Ajoute l'ordinateur de ce code d'invitation avec son mot de passe, par
 /// le même chemin que « Rejoindre » (le réseau, ou le relais de bout en
-/// bout, Admin épinglé). Bloquant (15 s au plus).
+/// bout, Admin épinglé). Bloquant (15 s au plus). Un ordinateur déjà ajouté
+/// sur cet appareil : la demande porte aussi son accès actuel, que la Station
+/// remplace alors sans prendre une place de plus.
 pub fn redeem(code: &InviteCode, password: &str, device: &DeviceInfo) -> Result<Invited, InviteError> {
     let console = match &code.route {
-        Some(route) => crate::share::relay_console(route),
-        None => Console::guest(&code.target.host, code.target.port, code.target.fingerprint.clone()),
+        Some(route) => crate::share::relay_console(route).proving_access(Some(&route.admin_fp)),
+        None => Console::guest(&code.target.host, code.target.port, code.target.fingerprint.clone()).proving_access(code.target.fingerprint.as_deref()),
     };
     log::info!("invitation : mot de passe envoyé{}", if code.route.is_some() { " par le relais" } else { "" });
     let v = console.pair_invite(&code.code, password, device)?;
@@ -264,6 +266,34 @@ mod tests {
             "invite": {"name": "App Review", "expires": 1_800_000_000u64}
         }))
         .unwrap()
+    }
+
+    /// Un ordinateur déjà ajouté sur cet appareil : l'invitation rejouée porte
+    /// son accès, et seulement vers la Station qui l'a accepté.
+    #[test]
+    fn l_invitation_rejouee_prouve_l_acces_en_place() {
+        const JOINED: &str = r#"{"username":"iPad-2","password":"neuf"}"#;
+        let (port, seen, fp) = crate::console::tests::fake_admin_pinned(vec![(200, "", JOINED), (200, "", "{}"), (200, "", JOINED), (401, "", "{}")]);
+        let (elsewhere, seen_elsewhere, other) = crate::console::tests::fake_admin_pinned(vec![(200, "", JOINED)]);
+        let code = |port: u16, fp: &str| InviteCode {
+            code: "123456".into(),
+            target: ShareTarget { host: "127.0.0.1".into(), port, fingerprint: Some(fp.into()) },
+            route: None,
+            computer: String::new(),
+        };
+        let device = DeviceInfo { id: "ipad".into(), name: "iPad".into(), kind: "tablet".into(), os: String::new(), app: String::new() };
+        redeem(&code(port, &fp), "mot", &device).unwrap();
+        // L'app se sert de l'accès reçu.
+        Console::new("127.0.0.1", port, "iPad-1", "secret", Some(fp.clone())).info().unwrap();
+        redeem(&code(port, &fp), "mot", &device).unwrap();
+        redeem(&code(elsewhere, &other), "mot", &device).unwrap();
+        let auth: Vec<String> = seen.lock().unwrap().iter().map(|r| r.1.clone()).collect();
+        assert_eq!(auth[0], "");
+        assert!(auth[1].starts_with("Basic ") && auth[2] == auth[1], "{auth:?}");
+        assert_eq!(seen_elsewhere.lock().unwrap()[0].1, "");
+        // Refusé depuis : il ne prouve plus rien.
+        assert!(Console::new("127.0.0.1", port, "iPad-1", "secret", Some(fp.clone())).info().is_err());
+        assert!(!Console::guest("127.0.0.1", port, Some(fp.clone())).proving_access(Some(&fp)).has_account());
     }
 
     #[test]

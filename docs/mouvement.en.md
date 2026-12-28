@@ -115,7 +115,7 @@ Two values, from 0 to 1: `feu` (the beam crosses the cut) and `ouv` (the halves 
 | A computer goes off or on | `vie` | 700 ms | `out` |
 | Changing the picture behind the block | fade of the old one | 420 ms | the system's ease-out |
 
-Do not wait for the computer's first picture to start `feu`; `ouv` only starts once it is there. A new call picks up the current values.
+`feu` starts at once. `ouv` starts as soon as the beam is lit and there is a picture to enter: the last known one is enough, the session's first picture is not awaited. With no picture at all, the block stays lit until the video, which fades in. A new call picks up the current values. A connection cancelled before the opening puts the beam out without waiting.
 
 The stele of a console follows the same steps, with its own durations: [plongee.en.md](plongee.en.md), “The stele of consoles”.
 
@@ -130,6 +130,7 @@ The system shows a still image, the block switched off, without text. The app's 
 | | the block reaches its place and size | 200 to 560 |
 | | the computer's last picture appears | 240 to 600 |
 | | the home screen appears and rises 10 points | 330 to 640 |
+| | the home screen is there: the beam goes out, curve `out`, unless a connection has started | 640 to 1000 |
 | First opening, 560 ms | the block, off, reaches its place | 60 to 420 |
 | | the welcome screen | 200 to 560 |
 | From a title | the block lights up in place; the beam follows the connection; the picture opens as when connecting | depends on the network |

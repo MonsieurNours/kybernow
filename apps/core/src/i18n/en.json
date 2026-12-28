@@ -449,6 +449,7 @@
     }
   },
   "computer": {
+    "startup_off": "Once shut down and turned back on, the computer can no longer be reached remotely: the Station will have to be opened on it.",
     "lent": "The computer is lent: its settings are on hold until the loan ends.",
     "not_trusted": "To change these settings, make this device a trusted device in Admin.",
     "invited": "This device was added with an invitation: it can connect, but not change the computer's settings.",
