@@ -32,6 +32,8 @@ enum TrialRemote {
         case "touche" where !numbers.isEmpty: key(UInt16(numbers[0]), words.last ?? "")
         case "barre": app.sessions.commandTarget?.setBar(words.last != "non")
         case "fin": app.sessions.commandTarget?.end()
+        case "cache": NSApp.hide(nil)
+        case "montre": NSApp.unhideWithoutActivation()
         case "plein": window?.toggleFullScreen(nil)
         case "taille" where numbers.count == 2: window?.setContentSize(NSSize(width: numbers[0], height: numbers[1]))
         case "devant": NSApp.activate(ignoringOtherApps: true); window?.makeKeyAndOrderFront(nil)
