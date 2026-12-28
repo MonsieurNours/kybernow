@@ -420,15 +420,16 @@ fn count(f: &Frame<'_>, n: usize, one: &str, many: &str) -> String {
 }
 
 pub fn home(f: &Frame<'_>, v: &HomeView) -> String {
+    // La carte montre aussi les ordinateurs hors ligne : ils ne sont pas reliés.
+    let linked = v.machines.iter().filter(|m| m.live != Live::Off).count();
     let words = match f.lang {
         Lang::Fr => format!(
-            "{} ordinateur{s} relié{s}, {} session{t} en cours.",
-            v.machines.len(),
+            "{linked} ordinateur{s} relié{s}, {} session{t} en cours.",
             v.sessions,
-            s = if v.machines.len() > 1 { "s" } else { "" },
+            s = if linked > 1 { "s" } else { "" },
             t = if v.sessions > 1 { "s" } else { "" }
         ),
-        Lang::En => format!("{} computer{} connected, {} session{} in progress.", v.machines.len(), if v.machines.len() == 1 { "" } else { "s" }, v.sessions, if v.sessions == 1 { "" } else { "s" }),
+        Lang::En => format!("{linked} computer{} connected, {} session{} in progress.", if linked == 1 { "" } else { "s" }, v.sessions, if v.sessions == 1 { "" } else { "s" }),
     };
     let status = match &v.health {
         Health::Good => format!("<section class=\"r-etat\"><h1>{}</h1><p>{words}</p></section>", f.k("relay.admin.status.good.label")),
@@ -630,6 +631,8 @@ pub struct AccountsView {
     pub rows: Vec<AccountRow>,
     /// Le compte que l'on supprime, à confirmer.
     pub deleting: String,
+    /// Ce que deviennent ses familles et équipes, en phrases.
+    pub fates: Vec<String>,
     /// Un avis : ses mots, et si c'est une réussite.
     pub notice: Option<(String, bool)>,
 }
@@ -656,8 +659,9 @@ pub fn accounts(f: &Frame<'_>, v: &AccountsView) -> String {
             };
             let ask = if !a.mine && v.deleting == a.email && !v.deleting.is_empty() {
                 format!(
-                    "<div class=\"r-ask\" role=\"cell\"><p>{}</p>{}{}</div>",
+                    "<div class=\"r-ask\" role=\"cell\"><p>{}{}</p>{}{}</div>",
                     h_with(f.lang, "relay.admin.accounts.deleteConfirm", &[("personne", shown)]),
+                    v.fates.iter().map(|w| format!("<br>{}", esc(w))).collect::<String>(),
                     f.form(Tab::Accounts.path(), &[("email", &a.email)], &ui::submit("pt", "", &f.k("relay.admin.accounts.delete"), "supprimer")),
                     ui::link(&base, "pt nu", "", &f.k("admin.common.cancel")),
                 )
@@ -761,7 +765,16 @@ pub fn sso(f: &Frame<'_>, v: &SsoView) -> String {
         trial => format!(
             "{}{}",
             if trial == Trial::Failed { done("alerte", f.tr("L’essai n’a pas abouti", "The test didn’t go through")) } else { String::new() },
-            ui::link(&format!("/gestion/sso/essai{}", f.q()), "pr", "", &f.k("relay.admin.sso.test")),
+            match v.providers.as_slice() {
+                // Chaque fournisseur s'essaie.
+                [_, _, ..] => v
+                    .providers
+                    .iter()
+                    .enumerate()
+                    .map(|(n, name)| ui::link(&format!("/gestion/sso/essai{}&amp;p={n}", f.q()), if n == 0 { "pr" } else { "" }, "", &f.tr(&format!("Essayer {}", esc(name)), &format!("Test {}", esc(name)))))
+                    .collect::<String>(),
+                _ => ui::link(&format!("/gestion/sso/essai{}", f.q()), "pr", "", &f.k("relay.admin.sso.test")),
+            },
         ),
     };
     let steps: String = [ui::logo_symbol(), ui::pic("teams"), ui::block(true).to_string()]

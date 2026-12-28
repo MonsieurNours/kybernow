@@ -316,7 +316,7 @@ fn management(s: &mut Sheet) {
     ];
     // Les maquettes ne donnent que les noms ; la page dit aussi l'adresse.
     let accounts = |rows: Vec<AccountRow>, deleting: &str| {
-        let mut html = gestion::accounts(&frame(Tab90::Accounts, 2), &AccountsView { rows: rows.clone(), deleting: deleting.into(), notice: None });
+        let mut html = gestion::accounts(&frame(Tab90::Accounts, 2), &AccountsView { rows: rows.clone(), deleting: deleting.into(), fates: vec![], notice: None });
         for r in &rows {
             html = html.replace(&format!("<small>{}</small>", r.email), "");
         }
@@ -387,7 +387,7 @@ fn space(s: &mut Sheet) {
         s.both(&format!("espace.{id}"), &console::welcome(&v, i as u8, &w));
     }
     // Un ordinateur.
-    let person = |i: i64, edit, icon, name: &str, detail: String| PersonRow { grant: (i > 0).then_some(i), edit, icon, name: name.into(), detail, rights: Rights::new([Right::Session]), until: None };
+    let person = |i: i64, edit, icon, name: &str, detail: String| PersonRow { grant: (i > 0).then_some(i), edit, icon, name: name.into(), detail, rights: Rights::new([Right::Session]), until: None, loss: Default::default() };
     let until = console::until_words(lang, 1_801_440_000, NOW);
     let (session, lend) = (Rights::new([Right::Session]), Rights::new([Right::Lend]));
     let rows = vec![
@@ -449,7 +449,7 @@ fn space(s: &mut Sheet) {
     }
     // Les personnes.
     let opened = |name: &str, words: String| Opened { id: "st".into(), name: name.into(), words };
-    let granted = |name: &str, computers| Granted { key: "compte:1".into(), name: name.into(), icon: "", detail: String::new(), computers };
+    let granted = |name: &str, computers| Granted { key: "compte:1".into(), name: name.into(), icon: "", detail: String::new(), computers, loss: Default::default() };
     let words = |r| console::rights_phrase(lang, &Rights::new([r]), false);
     let people = AllPeopleView {
         rows: vec![
@@ -475,6 +475,7 @@ fn space(s: &mut Sheet) {
     let midnight = NOW - NOW.rem_euclid(DAY);
     let hm = |h: i64, m: i64| midnight + h * 3600 + m * 60;
     let org = OrgView {
+        member_losses: vec![],
         id: "org_b".into(),
         name: team.into(),
         kind: Kind::Team,
@@ -531,6 +532,7 @@ fn space(s: &mut Sheet) {
     let session = |id, device: &str, seen_at, current| SessionView { id, device: device.into(), created_at: 0, seen_at, current };
     let key = |id, name: &str| PasskeyView { id, name: name.into(), created_at: 0, seen_at: None };
     let account = AccountView {
+        mail: true,
         email: mail(lang).into(),
         name: "Camille".into(),
         totp_on: true,

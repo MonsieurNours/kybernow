@@ -67,7 +67,7 @@ pub fn page_scripts(body: &str) -> String {
     if body.contains("data-passkey=\"") || body.contains(" data-passkey-link") {
         out.push_str(&format!("\n<script src=\"{}\" defer></script>", assets::url("passkey.js")));
     }
-    if body.contains(" data-copy=\"") {
+    if body.contains(" data-copy=\"") || body.contains("class=\"w-pan") {
         out.push_str(&format!("\n<script src=\"{}\" defer></script>", assets::url("compte.js")));
     }
     if body.contains(" data-tz") {
@@ -173,6 +173,8 @@ pub enum Notice {
     InviteSent,
     AccessChanged,
     AccessRemoved,
+    /// Ses accès directs sont retirés, mais d'autres chemins restent : qui, et lesquels.
+    AccessRemains(String, Vec<console::Still>),
     NoRights,
     BadDate,
     /// Le droit Administrer, ou gérer une organisation, demande la double authentification.
@@ -249,6 +251,7 @@ impl Notice {
                 | Notice::InviteSent
                 | Notice::AccessChanged
                 | Notice::AccessRemoved
+                | Notice::AccessRemains(..)
                 | Notice::OrgCreated
                 | Notice::OrgRenamed
                 | Notice::MemberAdded
@@ -332,6 +335,7 @@ impl Notice {
             ),
             Notice::AccessChanged => tr("Accès enregistré.", "Access saved."),
             Notice::AccessRemoved => tr("Accès retiré.", "Access removed."),
+            Notice::AccessRemains(who, still) => format!("{}<br>{}", tr("Accès direct retiré.", "Direct access removed."), console::still_html(lang, who, still)),
             Notice::NoRights => tr("Cochez au moins un droit.", "Tick at least one right."),
             Notice::BadDate => tr("Cette date ne va pas : une date à venir, au format jj/mm/aaaa.", "This date doesn’t work: a date to come, as dd/mm/yyyy."),
             Notice::Suspended => tr(
@@ -465,6 +469,8 @@ pub struct AccountView {
     /// Un mot de passe, et sa dernière modification, si le relais s'en souvient.
     pub has_password: bool,
     pub password_changed: Option<i64>,
+    /// Le relais envoie des e-mails : le lien pour changer de mot de passe peut partir.
+    pub mail: bool,
 }
 
 /// Un fournisseur d'identité du relais, sur la page du compte.
@@ -639,10 +645,11 @@ pub fn account(v: &View<'_>, a: &AccountView, shell: &console::Shell, notice: Op
     // Le mot de passe : un nouveau par e-mail, comme « Mot de passe oublié ».
     let detail = match (a.has_password, a.password_changed) {
         (false, _) => v.tr("Aucun : vous vous connectez autrement", "None: you sign in another way"),
+        (true, _) if !a.mail => v.tr("Ce relais n’envoie pas d’e-mails : son administrateur peut le changer", "This relay doesn’t send email: its administrator can change it"),
         (true, Some(at)) => h_with(v.lang, "relay.space.security.changedOn", &[("date", &console::day_words(v.lang, at, a.now))]),
         (true, None) => v.tr("Un lien pour le changer arrive par e-mail", "A link to change it comes by email"),
     };
-    let act = if a.has_password { ui::link(&format!("/compte/oubli{q}"), "pt", "", &k("relay.space.security.change")) } else { String::new() };
+    let act = if a.has_password && a.mail { ui::link(&format!("/compte/oubli{q}"), "pt", "", &k("relay.space.security.change")) } else { String::new() };
     rows.push_str(&row("cadenas", &k("relay.space.security.password"), &detail, &act));
 
     // Les passkeys.
@@ -699,7 +706,7 @@ pub fn account(v: &View<'_>, a: &AccountView, shell: &console::Shell, notice: Op
     let devices = if devices.is_empty() {
         String::new()
     } else {
-        format!("<h2>{}</h2><p class=\"w-aide\">{}</p><ul class=\"w-liste\">{devices}</ul>", k("relay.space.security.connectedDevices"), k("relay.space.security.theyShowYourComputersA"))
+        format!("<h2 id=\"appareils\">{}</h2><p class=\"w-aide\">{}</p><ul class=\"w-liste\">{devices}</ul>", k("relay.space.security.connectedDevices"), k("relay.space.security.theyShowYourComputersA"))
     };
     let sessions: String = a
         .sessions
@@ -757,7 +764,17 @@ fn passkeys_panel(v: &View<'_>, a: &AccountView, back: &str) -> String {
                 &format!("{id}{field}"),
                 &ui::submit("pt", "", &k("admin.common.save"), ""),
             );
-            let remove = button_form(v, "/compte/passkeys/retirer", &id, &ui::submit("nu pt", "corbeille", &k("admin.common.remove"), ""));
+            // La dernière protection qui part emporte ce qui en demande une.
+            let last = a.passkeys.len() == 1 && !a.totp_on && !a.sso_session;
+            let text = if last {
+                v.tr(
+                    "Elle n’ouvrira plus votre compte. C’est sa seule protection : sans elle, vous ne pourrez plus administrer d’ordinateur ni gérer de famille ou d’équipe.",
+                    "It won’t open your account anymore. It is its only protection: without it, you won’t be able to administer a computer or manage a family or a team.",
+                )
+            } else {
+                v.tr("Elle n’ouvrira plus votre compte. Effacez-la aussi de l’appareil qui la garde.", "It won’t open your account anymore. Delete it from the device that keeps it too.")
+            };
+            let remove = format!("<p class=\"w-aide\">{text}</p>{}", button_form(v, "/compte/passkeys/retirer", &id, &ui::submit("nu pt", "corbeille", &k("admin.common.remove"), "")));
             format!("<li class=\"w-cle1\"><details class=\"w-det\"><summary><span><b>{}</b><small>{when}</small></span>{}</summary><div>{rename}{remove}</div></details></li>", esc(&p.name), ui::pic("bas"))
         })
         .collect();
@@ -1626,6 +1643,7 @@ mod tests {
     fn all(lang: Lang, appareil: Option<&str>) -> Vec<(&'static str, String)> {
         let v = View { lang, csrf: "jeton-csrf", appareil, challenge: "defi" };
         let account_view = AccountView {
+            mail: true,
             email: "ana@exemple.org".into(),
             name: "Ana <b>".into(),
             totp_on: true,
@@ -1744,6 +1762,7 @@ mod tests {
             Notice::TooManyLinks,
             Notice::LinkAccepted,
             Notice::AccessUpdated("Léa <b>".into()),
+            Notice::AccessRemains("Léa <b>".into(), vec![console::Still { id: "st1".into(), computer: "PC <b>".into(), how: "par <b>".into(), href: "/compte/organisation?id=<b>".into() }]),
             Notice::AlreadyMember("Paul".into()),
             Notice::InviteResent("lea@exemple.fr".into()),
             Notice::ResentTooSoon,
@@ -1817,9 +1836,9 @@ mod tests {
                 // Le seul script : celui des passkeys, servi par le relais, là où il y a une passkey.
                 // Et celui du fuseau (REL-29), là où une date de fin l'attend.
                 let tz = format!("<script src=\"{}\" defer></script>", assets::url("tz.js"));
-                // « Copier », à côté d'un secret montré une seule fois.
+                // « Copier », à côté d'un secret montré une seule fois, et les panneaux au clavier.
                 let copy = format!("<script src=\"{}\" defer></script>", assets::url("compte.js"));
-                assert_eq!(page.contains(&copy), page.contains(" data-copy=\""), "{name} : script de copie");
+                assert_eq!(page.contains(&copy), page.contains(" data-copy=\"") || page.contains("class=\"w-pan"), "{name} : script de l’espace");
                 let page_without = page.replace(&script, "").replace(&tz, "").replace(&copy, "");
                 assert_eq!(page.contains(&script), page.contains("data-passkey=\"") || page.contains(" data-passkey-link"), "{name} : script des passkeys");
                 assert_eq!(page.contains(&tz), page.contains(" data-tz"), "{name} : script du fuseau");

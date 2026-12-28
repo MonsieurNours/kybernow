@@ -10,10 +10,10 @@ use serde_json::json;
 
 use super::super::mail::Message;
 use super::super::pages::console::{
-    self, AllPeopleView, ComputerCard, ComputersView, Edit, FamiliesView, Granted, Opened, OrgCard, PeopleView, PersonRow, Shell, Start, Welcome, invite_state, people_word, rights_phrase, rights_words, until_words,
+    self, AllPeopleView, ComputerCard, ComputersView, Edit, FamiliesView, Granted, Loss, Opened, OrgCard, PeopleView, PersonRow, Shell, Still, Start, Welcome, invite_state, people_word, rights_phrase, rights_words, until_words,
 };
 use super::super::pages::{Notice, date, end_date};
-use super::super::people::{Grant, Resend, Subject};
+use super::super::people::{Grant, Resend, Subject, Way};
 use super::super::stations::StationRow;
 use super::super::store::Account;
 use super::device_pages::sign_in_first;
@@ -207,7 +207,7 @@ pub(super) fn people_rows(cx: &Cx<'_>, stations: &[StationRow]) -> Vec<Granted> 
                         row.computers.push(computer);
                     }
                 }
-                None => rows.push(Granted { key, name, icon, detail, computers: vec![computer] }),
+                None => rows.push(Granted { key, name, icon, detail, computers: vec![computer], loss: Loss::default() }),
             }
         }
     }
@@ -218,10 +218,72 @@ pub(super) fn people_rows(cx: &Cx<'_>, stations: &[StationRow]) -> Vec<Granted> 
 pub(super) fn all_people(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
     let account = signed_in!(cx);
     let mine = managed_stations(&cx, &account);
-    let rows = people_rows(&cx, &mine);
+    let mut rows = people_rows(&cx, &mine);
+    for row in &mut rows {
+        for s in mine.iter().filter(|s| row.computers.iter().any(|c| c.id == s.id)) {
+            if let Some(subject) = subject_of(&row.key, &row.name) {
+                let loss = loss(&cx, &account, &subject, s);
+                row.loss.still.extend(loss.still);
+                let others: Vec<String> = loss.others.into_iter().filter(|o| !row.loss.others.contains(o)).collect();
+                row.loss.others.extend(others);
+            }
+        }
+    }
     let view = AllPeopleView { rows, computers: mine.into_iter().map(|s| (s.id, s.name)).collect(), shell: shell(&cx, &account) };
     let page = console::all_people(&cx.view(), &view, notice);
     cx.page(200, page)
+}
+
+/// À qui va une ligne de « Personnes », d'après sa clé ; une invitation n'ouvre rien : `None`.
+fn subject_of(key: &str, name: &str) -> Option<Subject> {
+    let (kind, id) = key.split_once(':')?;
+    let id: i64 = id.parse().ok()?;
+    match kind {
+        "compte" => Some(Subject::Person { account: id, name: name.into(), email: String::new() }),
+        "org" => Some(Subject::Org { org: id, name: name.into() }),
+        "groupe" => Some(Subject::Group { grp: id, name: name.into(), org_name: String::new() }),
+        _ => None,
+    }
+}
+
+/// Par où il ouvre encore cet ordinateur sans accès donné à lui-même, et où le retirer.
+fn still_open(cx: &Cx<'_>, account: &Account, subject: &Subject, station: &StationRow) -> Vec<Still> {
+    let ways = cx.acc.db().other_ways(subject, station, cx.now).unwrap_or_default();
+    let q = cx.q();
+    ways.into_iter()
+        .map(|way| {
+            let (how, org, at) = match way {
+                Way::Manages(org) => {
+                    let how = t(cx.lang, &format!("par son rôle dans {}", org.name), &format!("through their role in {}", org.name));
+                    let at = if let Subject::Person { account, .. } = subject { format!("vue=membres#membre-{account}") } else { "vue=membres".into() };
+                    (how, org, at)
+                }
+                Way::Org(org) => {
+                    let how = t(cx.lang, &format!("ouvert à tous les membres de {}", org.name), &format!("open to every member of {}", org.name));
+                    let at = if let Subject::Person { account, .. } = subject { format!("vue=membres#membre-{account}") } else { "vue=membres".into() };
+                    (how, org, at)
+                }
+                Way::Group { org, grp, name } => (t(cx.lang, &format!("par le groupe {name} de {}", org.name), &format!("through the {name} group of {}", org.name)), org, format!("vue=groupes#groupe-{grp}")),
+                Way::Computers { org, sgroup, name } => {
+                    (t(cx.lang, &format!("par le groupe d’ordinateurs {name} de {}", org.name), &format!("through the {name} computer group of {}", org.name)), org, format!("vue=ordinateurs#ordinateurs-{sgroup}"))
+                }
+            };
+            let href = if cx.acc.org_manager(account, Some(org.id)) { format!("/compte/organisation{q}&id={}&{at}", org.public_id) } else { String::new() };
+            Still { id: station.id.clone(), computer: station.name.clone(), how, href }
+        })
+        .collect()
+}
+
+/// Ce que retirer son accès à cet ordinateur change vraiment.
+fn loss(cx: &Cx<'_>, account: &Account, subject: &Subject, station: &StationRow) -> Loss {
+    let others = match subject {
+        Subject::Person { account, .. } => {
+            let given = cx.acc.db().delegated_by(&station.id, *account, cx.now).unwrap_or_default();
+            given.iter().map(|g| subject_words(cx, &g.subject, g.sent_at).2).collect()
+        }
+        _ => Vec::new(),
+    };
+    Loss { still: still_open(cx, account, subject, station), others }
 }
 
 /// `POST /compte/personnes/retirer` (`qui` : la clé d'une ligne de « Personnes ») : tous ses accès,
@@ -230,16 +292,25 @@ pub(super) fn remove_everywhere(cx: Cx<'_>) -> Reply {
     let account = signed_in!(cx);
     let wanted = cx.req.form("qui").to_string();
     let mut removed = 0;
+    let mut who = String::new();
+    let mut touched = Vec::new();
     for station in managed_stations(&cx, &account) {
         let grants: Vec<Grant> = {
             let db = cx.acc.db();
             db.grants_of(&station.id).unwrap_or_default().into_iter().filter(|g| subject_key(&cx, &db, g).0 == wanted).collect()
         };
-        for grant in grants {
-            removed += usize::from(remove_grant(&cx, &account, &station, &grant));
+        for grant in &grants {
+            who = subject_key(&cx, &cx.acc.db(), grant).2;
+            removed += usize::from(remove_grant(&cx, &account, &station, grant));
+        }
+        if !grants.is_empty() {
+            touched.push(station);
         }
     }
-    all_people(cx, (removed > 0).then_some(Notice::AccessRemoved))
+    // Ce qui vient d'une équipe ou d'un groupe reste ouvert : recalculé, et dit.
+    let still: Vec<Still> = subject_of(&wanted, &who).map(|s| touched.iter().flat_map(|st| still_open(&cx, &account, &s, st)).collect()).unwrap_or_default();
+    let notice = if still.is_empty() { Notice::AccessRemoved } else { Notice::AccessRemains(who, still) };
+    all_people(cx, (removed > 0).then_some(notice))
 }
 
 /// `GET /compte/familles` : ses familles et équipes, et comment ça marche.
@@ -349,11 +420,13 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
     let acc = cx.acc;
     let Some(standing) = acc.standing(account, station) else { return not_found(cx) };
     let mut rows = Vec::new();
+    let grants = acc.db().grants_of(&station.id).unwrap_or_default();
+    let mut losses: Vec<Loss> = grants.iter().map(|g| if standing.manage { loss(&cx, account, &g.subject, station) } else { Loss::default() }).collect();
     // Les organisations dont il est membre : lui seul peut rouvrir l'ordinateur à elles et à leurs groupes.
     let own_orgs: Vec<super::super::orgs::Org> = acc.db().orgs_of(account.id).unwrap_or_default().into_iter().map(|(o, _)| o).collect();
     {
         let db = acc.db();
-        let everything = |name: String, icon: &'static str, detail: String| PersonRow { grant: None, edit: Edit::No, icon, name, detail, rights: Rights::new(Right::ALL), until: None };
+        let everything = |name: String, icon: &'static str, detail: String| PersonRow { grant: None, edit: Edit::No, icon, name, detail, rights: Rights::new(Right::ALL), until: None, loss: Loss::default() };
         match (station.account, station.org) {
             (Some(owner), _) => {
                 let name = if owner == account.id { account.display_name() } else { db.account(owner).ok().flatten().map(|a| a.display_name()).unwrap_or_default() };
@@ -375,7 +448,7 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
             }
             words
         };
-        for g in db.grants_of(&station.id).unwrap_or_default() {
+        for (g, loss) in grants.into_iter().zip(losses.drain(..)) {
             let (_, mut icon, name, state) = subject_words(&cx, &g.subject, g.sent_at);
             let mut detail = if state.is_empty() { detail_of(&g.rights, g.expires_at, g.expired(cx.now)) } else { state };
             let edit = match &g.subject {
@@ -395,7 +468,7 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
                     Edit::Target(org.map(|o| format!("{}:{grp}", o.public_id)).unwrap_or_default())
                 }
             };
-            rows.push(PersonRow { grant: Some(g.id), edit, icon, name, detail, rights: g.rights.clone(), until: g.expires_at });
+            rows.push(PersonRow { grant: Some(g.id), edit, icon, name, detail, rights: g.rights.clone(), until: g.expires_at, loss });
         }
         // Les droits venus d'un groupe d'ordinateurs : ils se changent sur le groupe.
         for g in db.group_grants_on(&station.id).unwrap_or_default() {
@@ -405,7 +478,7 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
                 detail_of(&g.rights, g.expires_at, g.expired(cx.now)),
                 t(cx.lang, &format!("par le groupe {}", g.group_name), &format!("through the {} group", g.group_name)),
             );
-            rows.push(PersonRow { grant: None, edit: Edit::No, icon, name, detail, rights: g.rights.clone(), until: g.expires_at });
+            rows.push(PersonRow { grant: None, edit: Edit::No, icon, name, detail, rights: g.rights.clone(), until: g.expires_at, loss: Loss::default() });
         }
     }
     // Ouvrir à : les organisations dont il est membre, et leurs groupes.
@@ -733,7 +806,10 @@ pub(super) fn remove(cx: Cx<'_>) -> Reply {
     if !remove_grant(&cx, &account, &station, &grant) {
         return people_page(cx, &account, &station, None, Kept::default());
     }
-    people_page(cx, &account, &station, Some(Notice::AccessRemoved), Kept::default())
+    let still = if matches!(grant.subject, Subject::Person { .. }) { still_open(&cx, &account, &grant.subject, &station) } else { Vec::new() };
+    let who = subject_words(&cx, &grant.subject, grant.sent_at).2;
+    let notice = if still.is_empty() { Notice::AccessRemoved } else { Notice::AccessRemains(who, still) };
+    people_page(cx, &account, &station, Some(notice), Kept::default())
 }
 
 /// Retire un accès, ce que cette personne avait donné avec, et le note aux journaux.

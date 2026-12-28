@@ -14,6 +14,7 @@ export default async function({navigateur,mail,totp,dit,base,dodo,etat,attends})
  await attends(()=>N.js(`!document.querySelector('form').hidden`),'le formulaire revient',12000).then(()=>N.texte('L’ordinateur ne s’est pas ouvert. Réessayez.','rien ne s’est ouvert : le formulaire revient, et le dit'),()=>dit(false,'le formulaire revient'));
  await N.d('Fetch.disable');
  await N.va('/');await N.clique('Créer un compte');await N.voit('Créer votre compte');
+ await N.d('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'active'}]});const coche=()=>N.js(`getComputedStyle(document.querySelector('[name=conditions]+i .pic')).visibility`);const vide=await coche();await N.js(`document.querySelector('[name=conditions]').checked=true`);dit(vide==='hidden'&&await coche()==='visible','contraste forcé : la coche ne se voit que cochée');await N.js(`document.querySelector('[name=conditions]').checked=false`);await N.d('Emulation.setEmulatedMedia',{features:[]});
  await N.ecris('#name','Camille');await N.ecris('#email','camille@');await N.ecris('#password','azertyu');await N.clique('Créer le compte');
  await N.voit('Créer votre compte','inscription refusée');for(const t of ['Il manque la fin de l’adresse','Encore 3 caractères.','Cochez cette case'])await N.texte(t);
  dit(await N.js(`document.activeElement.id==='email'&&document.querySelectorAll('[autofocus]').length===1&&!!document.querySelector('#email-e[role=alert]')`),'le curseur va dans le premier champ faux, et l’erreur est annoncée');

@@ -372,7 +372,7 @@ pub struct Accounts {
     /// Les comptes qui gèrent le relais (`[access] managers`, `RELAY_MANAGERS`) : « Votre relais ».
     pub managers: Vec<String>,
     /// Le dernier essai du SSO depuis `/gestion` : quand, et s'il a abouti (en mémoire).
-    pub sso_tested: Mutex<Option<(i64, bool)>>,
+    pub sso_tested: Mutex<Option<(i64, bool, usize)>>,
 }
 
 /// Pourquoi une identité d'un fournisseur n'ouvre pas de compte.

@@ -25,6 +25,7 @@ use kybernow_tunnel::access::{Right, Rights};
 use rusqlite::{OptionalExtension, params};
 
 use super::Accounts;
+use super::orgs::Org;
 use super::station_groups::GROUP_GRANT_FOR;
 use super::stations::StationRow;
 use super::store::{Account, Store};
@@ -168,6 +169,19 @@ pub enum Subject {
     Org { org: i64, name: String },
     /// Un groupe d'une organisation (lot 5).
     Group { grp: i64, name: String, org_name: String },
+}
+
+/// Par où un ordinateur s'ouvre encore, sans accès donné à la personne elle-même.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Way {
+    /// Elle est Propriétaire ou Administrateur de l'organisation propriétaire.
+    Manages(Org),
+    /// Il est ouvert à toute l'organisation.
+    Org(Org),
+    /// Il est ouvert à l'un de ses groupes.
+    Group { org: Org, grp: i64, name: String },
+    /// Il est dans un groupe d'ordinateurs ouvert à elle, à son organisation ou à son groupe.
+    Computers { org: Org, sgroup: i64, name: String },
 }
 
 /// Un droit donné sur une Station.
@@ -364,37 +378,107 @@ impl Store {
         Ok(best)
     }
 
+    /// Cette personne, et de proche en proche celles à qui elle a donné un accès sur cette Station.
+    fn delegates(&self, station: &str, account: i64) -> Result<Vec<i64>> {
+        let owner: Option<i64> = self.conn.query_row("SELECT account FROM stations WHERE id = ?1", [station], |r| r.get(0)).optional()?.flatten();
+        let mut stmt = self.conn.prepare("SELECT account FROM grants WHERE station = ?1 AND invited_by = ?2 AND account IS NOT NULL")?;
+        let mut chain = vec![account];
+        let mut i = 0;
+        while let Some(by) = chain.get(i).copied() {
+            i += 1;
+            if Some(by) == owner {
+                continue;
+            }
+            for next in stmt.query_map(params![station, by], |r| r.get::<_, i64>(0))?.collect::<rusqlite::Result<Vec<_>>>()? {
+                if !chain.contains(&next) {
+                    chain.push(next);
+                }
+            }
+        }
+        chain.retain(|a| Some(*a) != owner);
+        Ok(chain)
+    }
+
+    /// Ce qui partirait avec le droit de cette personne ([`Store::drop_delegated`]), pas échu.
+    pub fn delegated_by(&self, station: &str, account: i64, now: i64) -> Result<Vec<Grant>> {
+        let mut stmt = self.conn.prepare("SELECT id FROM grants WHERE station = ?1 AND invited_by = ?2 AND account IS NOT ?3")?;
+        let mut ids: Vec<i64> = Vec::new();
+        for by in self.delegates(station, account)? {
+            ids.extend(stmt.query_map(params![station, by, account], |r| r.get::<_, i64>(0))?.collect::<rusqlite::Result<Vec<_>>>()?);
+        }
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(self.grants_of(station)?.into_iter().filter(|g| ids.contains(&g.id) && !g.expired(now)).collect())
+    }
+
     /// Ce qu'une personne a donné sur cette Station part avec son droit (REL-02) : les droits
     /// donnés par elle (puis, de proche en proche, par ceux qui les ont reçus), et ses liens
     /// d'accès en attente. Le nombre de droits retirés.
     pub fn drop_delegated(&self, station: &str, account: i64, now: i64) -> Result<usize> {
-        let owner: Option<i64> = self.conn.query_row("SELECT account FROM stations WHERE id = ?1", [station], |r| r.get(0)).optional()?.flatten();
+        let chain = self.delegates(station, account)?;
         let tx = self.conn.unchecked_transaction()?;
-        let mut todo = vec![account];
-        let mut seen = vec![account];
         let mut n = 0;
-        while let Some(by) = todo.pop() {
-            if Some(by) == owner {
-                continue;
-            }
-            let next: Vec<Option<i64>> = {
-                let mut stmt = tx.prepare("SELECT account FROM grants WHERE station = ?1 AND invited_by = ?2")?;
-                stmt.query_map(params![station, by], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
-            };
+        for by in chain {
             n += tx.execute("DELETE FROM grants WHERE station = ?1 AND invited_by = ?2", params![station, by])?;
             tx.execute(
                 "UPDATE access_links SET revoked_at = ?3 WHERE station = ?1 AND created_by = ?2 AND used_at IS NULL AND revoked_at IS NULL",
                 params![station, by, now],
             )?;
-            for a in next.into_iter().flatten() {
-                if !seen.contains(&a) {
-                    seen.push(a);
-                    todo.push(a);
-                }
-            }
         }
         tx.commit()?;
         Ok(n)
+    }
+
+    /// Par où une personne (ou une organisation, un groupe) ouvre encore cette Station sans un accès
+    /// donné à elle-même : son rôle, toute l'organisation, un groupe, un groupe d'ordinateurs.
+    pub fn other_ways(&self, subject: &Subject, station: &StationRow, now: i64) -> Result<Vec<Way>> {
+        let mut ways = Vec::new();
+        let through = |g: &super::station_groups::GroupGrant, org: Org| Way::Computers { org, sgroup: g.sgroup, name: g.group_name.clone() };
+        let owner = |id: Option<i64>| -> Result<Option<Org>> { id.map(|o| self.org(o)).transpose().map(Option::flatten) };
+        let group_grants: Vec<_> = self.group_grants_on(&station.id)?.into_iter().filter(|g| !g.expired(now)).collect();
+        let Subject::Person { account, .. } = subject else {
+            let same = |s: &Subject| match (subject, s) {
+                (Subject::Org { org: a, .. }, Subject::Org { org: b, .. }) => a == b,
+                (Subject::Group { grp: a, .. }, Subject::Group { grp: b, .. }) => a == b,
+                _ => false,
+            };
+            if let Some(org) = owner(station.org)? {
+                ways.extend(group_grants.iter().filter(|g| same(&g.subject)).map(|g| through(g, org.clone())));
+            }
+            return Ok(ways);
+        };
+        // Ses organisations, et ses groupes dans chacune.
+        let mut mine = Vec::new();
+        for (org, role) in self.orgs_of(*account)? {
+            let groups: Vec<i64> = self.groups(org.id)?.into_iter().filter(|g| g.members.iter().any(|(a, _)| a == account)).map(|g| g.id).collect();
+            mine.push((org, role, groups));
+        }
+        if let Some((org, ..)) = mine.iter().find(|(o, role, _)| station.org == Some(o.id) && role.manages()) {
+            ways.push(Way::Manages(org.clone()));
+        }
+        for g in self.grants_of(&station.id)?.into_iter().filter(|g| !g.expired(now)) {
+            match &g.subject {
+                Subject::Org { org, .. } => ways.extend(mine.iter().find(|(o, ..)| o.id == *org).map(|(o, ..)| Way::Org(o.clone()))),
+                Subject::Group { grp, name, .. } => ways.extend(mine.iter().find(|(_, _, l)| l.contains(grp)).map(|(o, ..)| Way::Group { org: o.clone(), grp: *grp, name: name.clone() })),
+                _ => {}
+            }
+        }
+        if let Some(org) = owner(station.org)? {
+            let inside = |s: &Subject| match s {
+                Subject::Person { account: a, .. } => a == account,
+                Subject::Org { org, .. } => mine.iter().any(|(o, ..)| o.id == *org),
+                Subject::Group { grp, .. } => mine.iter().any(|(_, _, l)| l.contains(grp)),
+                Subject::Invite { .. } => false,
+            };
+            for g in group_grants.iter().filter(|g| inside(&g.subject)) {
+                let way = through(g, org.clone());
+                if !ways.contains(&way) {
+                    ways.push(way);
+                }
+            }
+        }
+        Ok(ways)
     }
 
     /// Les Stations qu'un compte peut voir : les siennes, celles des

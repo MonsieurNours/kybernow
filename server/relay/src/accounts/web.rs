@@ -745,6 +745,7 @@ fn account_page(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
             sso_session: account.sso_session,
             has_password: !account.password.starts_with('!') && cx.acc.sso.password_forbidden(&account.email).is_none(),
             password_changed: db.password_changed(account.id).ok().flatten(),
+            mail: cx.acc.mailer.is_some(),
         }
     };
     let view = AccountView { passkeys: passkeys::views(&cx, account.id), register: cx.registration(&account), ..view };
@@ -755,6 +756,8 @@ fn account_page(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
 
 /// « Essayer la connexion » de `/gestion`, et l'adresse de retour à déclarer chez le fournisseur.
 pub use sso_pages::{redirect_uri as sso_callback, trial as sso_trial};
+/// Ce que deviennent les familles et équipes d'un compte effacé, pour `/gestion`.
+pub(crate) use data::org_fates;
 
 /// `POST /compte/nom` : le nom que les autres voient.
 fn rename(cx: Cx<'_>) -> Reply {
