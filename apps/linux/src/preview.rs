@@ -3488,13 +3488,12 @@ mod tests {
         assert_eq!(crate::app::mouse_tooltip(), "Souris : Auto passe en souris des jeux quand un jeu est en plein écran sur l'ordinateur (Ctrl+Alt+Maj+M bascule)");
     }
 
-    /// « Envoyer le journal » (docs/link-ui.md, « Réglages de l'app › À propos ») : par QR code au salon et sur le Deck
-    /// (chaque étape a son bouton, qui tient dans l'écran), par e-mail au bureau (« Préparation du journal… » à la place
-    /// du bouton). `KN_SHOTS=dossier` écrit les captures.
+    /// « Envoyer le journal » (docs/link-ui.md, « Réglages de l'app › À propos ») : par QR code au salon et sur le Deck,
+    /// par e-mail au bureau, avec bouton de téléchargement si aucune messagerie ne répond. `KN_SHOTS=dossier` écrit les captures.
     #[test]
     fn send_the_log() {
         use crate::app::Action;
-        use crate::journal::JournalStep;
+        use crate::journal::{JournalDone, JournalStep};
         let dir = std::env::var_os("KN_SHOTS").map(std::path::PathBuf::from);
         for en in [false, true] {
             crate::i18n::force_english(en);
@@ -3525,15 +3524,37 @@ mod tests {
                 assert_eq!(app.activate(Target::JournalButton), vec![Action::JournalClose]);
                 assert_eq!(app.journal, None);
             }
-            // Au bureau : le bouton, puis « Préparation du journal… » à sa place.
+            // Au bureau : préparation, puis bouton de téléchargement si aucune messagerie n'est trouvée.
             let mut app = demo(en, Layout::Desktop);
+            app.go(Screen::Settings);
             assert!(!app.journal_by_qr());
             let row = app.journal_row();
             assert!(matches!(row.kind, crate::app::RowKind::Button { .. }));
             assert_eq!(app.send_log(), vec![Action::SendLog]);
+            assert_eq!(app.journal, Some(JournalStep::Preparing));
             assert!(matches!(app.journal_row().kind, crate::app::RowKind::Info(ref t) if t == crate::journal::preparing()));
             assert!(app.send_log().is_empty(), "une préparation à la fois");
             assert!(app.rows(crate::app::Section::App).iter().any(|r| r.setting == crate::app::Setting::SendLog), "À propos, dans les Réglages de l'app");
+
+            let path = "/tmp/kybernow-journal-test/kybernow-journal.txt".to_string();
+            app.journal_done(JournalDone::Download(path.clone()));
+            assert_eq!(app.journal, Some(JournalStep::Download { path: path.clone() }));
+            let mut cv = Canvas::new();
+            cv.resize(1280, 800, 1.0);
+            let hits = ui::draw(&app, &mut cv);
+            let b = hits.iter().find(|(t, _)| *t == Target::JournalButton).expect("bouton de téléchargement").1;
+            assert!(b.x >= 0.0 && b.y >= 0.0 && b.x + b.w <= 1280.0 && b.y + b.h <= 800.0, "{b:?}");
+            assert_eq!(hits.len(), 1, "seul le bouton du panneau se choisit");
+            assert_eq!(app.activate(Target::JournalButton), vec![Action::DownloadLog(path.clone())]);
+            assert_eq!(app.journal, Some(JournalStep::Saving { path: path.clone() }));
+            // Un échec ou une annulation garde le fichier et ramène le bouton ; la réussite ferme le panneau.
+            app.journal_done(JournalDone::Failed("enregistrement annulé".into()));
+            assert_eq!(app.journal, Some(JournalStep::Download { path: path.clone() }));
+            let saved = "/home/alice/Downloads/kybernow-journal.txt".to_string();
+            app.journal_done(JournalDone::Saved(saved.clone()));
+            assert_eq!(app.journal, Some(JournalStep::Saved { path: saved }), "le chemin reste affiché jusqu'à « Terminé »");
+            assert_eq!(app.activate(Target::JournalButton), vec![Action::JournalClose]);
+            assert_eq!(app.journal, None);
         }
         crate::i18n::force_english(false);
     }

@@ -1,7 +1,6 @@
-//! Le panneau « Envoyer le journal » par QR code (docs/link-ui.md, « Réglages de l'app › À propos ») : Steam Deck en
-//! mode Jeu, salon, KyberNow Link OS. Par-dessus les réglages : le titre, l'étape (préparation, envoi, QR code et sa
-//! phrase, ouvert sur le téléphone, expiré, relais injoignable, relais d'avant, trop d'envois), sous le QR code la
-//! phrase du chiffrement, et un seul bouton (« Terminé », « Nouveau QR code », « Réessayer »).
+//! Le panneau « Envoyer le journal » (docs/link-ui.md, « Réglages de l'app › À propos ») : QR code sur Steam Deck en
+//! mode Jeu, au salon et sur KyberNow Link OS ; téléchargement au bureau sans messagerie. Par-dessus les réglages :
+//! le titre, l'étape, sous le QR code la phrase du chiffrement, et un seul bouton (télécharger, terminer, recommencer).
 
 use super::canvas::{Canvas, Font, Rgba, Text};
 use super::theme::*;
@@ -26,8 +25,12 @@ pub fn overlay(app: &App, cv: &mut Canvas, f: &mut Frame) {
     let bh = if desktop { 44.0 } else { 52.0 * u };
     let qr_side = (260.0 * u).min(h - 300.0 * u).max(120.0);
     let qr = matches!(step, JournalStep::Qr { .. });
+    let message = match step {
+        JournalStep::Saved { path } => format!("{} {path}", step.text()),
+        _ => step.text().to_string(),
+    };
     // La hauteur d'abord, puis le dessin.
-    let text_h = cv.line_count(text, step.text(), iw) as f32 * 23.0 * u;
+    let text_h = cv.line_count(text, &message, iw) as f32 * 23.0 * u;
     let note_h = if qr { cv.line_count(note, journal::encrypted_note(), iw) as f32 * 19.0 * u + 12.0 * u } else { 0.0 };
     let ch = (pad + 34.0 * u + 18.0 * u + text_h + if qr { 20.0 * u + qr_side + 16.0 * u } else { 0.0 } + note_h + 24.0 * u + bh + pad).min(h - 24.0);
     let (x, y) = ((w - cw) / 2.0, ((h - ch) / 2.0).max(12.0));
@@ -39,10 +42,10 @@ pub fn overlay(app: &App, cv: &mut Canvas, f: &mut Frame) {
     yy += 24.0 * u;
     let color = match step {
         JournalStep::RelayDown | JournalStep::OldRelay | JournalStep::TooMany | JournalStep::Expired => WARN,
-        JournalStep::Opened => OK,
+        JournalStep::Opened | JournalStep::Saved { .. } => OK,
         _ => MUTED,
     };
-    yy += cv.paragraph(ix, yy + 16.0 * u, text.color(color), step.text(), iw, 23.0 * u);
+    yy += cv.paragraph(ix, yy + 16.0 * u, text.color(color), &message, iw, 23.0 * u);
     if let JournalStep::Qr { url } = step {
         yy += 20.0 * u;
         if let Some(side) = widgets::qr_card(cv, url, x + (cw - qr_side) / 2.0, yy, qr_side) {

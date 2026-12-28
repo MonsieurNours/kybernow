@@ -3280,9 +3280,11 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             }
         }
         Event::Journal(journal::JournalEvent::Done(done)) => {
-            app.journal_preparing = false;
-            if let Some(n) = done.notice() {
-                app.toast(n);
+            // Fermé entre-temps (« Terminé ») : ne pas rouvrir le panneau ni afficher un avis tardif.
+            if app.journal.is_some() {
+                app.journal_done(done);
+            } else {
+                app.journal_preparing = false;
             }
         }
         Event::Account(e) => {
@@ -3917,6 +3919,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         },
         // « Envoyer le journal » (Réglages de l'app › À propos) ; « Terminé » retire le dépôt pas encore ouvert.
         Action::SendLog => journal::start(app, tx),
+        Action::DownloadLog(path) => journal::download(path, tx),
         Action::JournalClose => journal::close(),
         Action::CheckUpdate => {
             app.update = crate::app::UpdateState::Checking;
