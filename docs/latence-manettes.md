@@ -38,6 +38,8 @@ Un utilisateur dont le boîtier est relié en Ethernet joue très bien avec sa m
 
 **Écran plus lent que le flux.** Avec 60 images par seconde sur un écran à 50 Hz, courant sur les boîtiers français, il faut en sauter dix par seconde. La première version de la règle les sautait par trois ou quatre d'affilée ; elles partent maintenant une à une, après un seul rattrapage au départ. Établi par calcul (`un_ecran_plus_lent_saute_sans_paquets`), pas mesuré sur un écran à 50 Hz. Sur la Shield, un flux de 72 images par seconde sur 60 Hz garde 45 ms et aucun trou, avant comme après.
 
+**Flux qui se fige ou ralentit.** Chaque image est jugée à son arrivée : dès que l'avance a fondu, la suivante est montrée, et la réserve d'un téléviseur ne se vide que pendant un flux à pleine cadence. Avant, un nombre d'images à sauter était fixé d'avance : après un flux figé puis presque immobile, l'image pouvait rester en place plusieurs secondes (`un_flux_qui_ralentit_garde_ses_images`).
+
 ## Statistiques vides : expliqué
 
 « 0 % des images » venait du calage d'horloge, arrêté dès sa première réponse : la Station marque les identifiants de ses paquets numérotés (canal de retour), et l'app les comparait marque comprise. Corrigé dans Kyber (`0094-kynet-horloge-numerotee.patch`, [kyber-changes.md](kyber-changes.md)).

@@ -38,6 +38,8 @@ A user whose box is on Ethernet plays very well with the controller over USB, an
 
 **Screen slower than the stream.** With 60 frames a second on a 50 Hz screen, common on French boxes, ten must be skipped every second. The first version of the rule skipped them three or four in a row; they now go one at a time, after a single catch-up at the start. Established by calculation (`un_ecran_plus_lent_saute_sans_paquets`), not measured on a 50 Hz screen. On the Shield, a stream of 72 frames a second on 60 Hz keeps 45 ms and no gap, before as after.
 
+**Stream that freezes or slows down.** Each frame is judged as it arrives: as soon as the lead has melted, the next one is shown, and a television's reserve is only emptied during a full-rate stream. Before, a number of frames to skip was fixed in advance: after a stream that froze then barely moved, the picture could stay still for several seconds (`un_flux_qui_ralentit_garde_ses_images`).
+
 ## Empty statistics: explained
 
 “0% of frames” came from the clock sync, stopped at its very first answer: the Station marks the ids of its numbered packets (feedback channel), and the app compared them mark included. Fixed in Kyber (`0094-kynet-horloge-numerotee.patch`, [kyber-changes.en.md](kyber-changes.en.md)).

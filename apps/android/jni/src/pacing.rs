@@ -74,13 +74,12 @@ pub enum Show {
 pub struct Pacing {
     /// Le balayage de la dernière image (ns), 0 au départ.
     slot: i64,
-    /// Images d'affilée avec au moins deux balayages d'avance, et la plus petite de ces avances.
+    /// Images d'affilée avec au moins deux balayages d'avance.
     run: u32,
-    least: i64,
     /// Images de suite sans aucune en trop qu'il reste à voir avant d'attendre de nouveau [`SETTLED`] images ; 0 au départ.
     alert: u32,
-    /// Images à écarter encore.
-    skip: i64,
+    /// Images à écarter encore pour vider la réserve de la puce vidéo.
+    reserve: i64,
     /// Heure de la dernière image, et images de suite à pleine cadence.
     last: i64,
     steady: u32,
@@ -90,36 +89,34 @@ pub struct Pacing {
 impl Pacing {
     pub fn next(&mut self, now: i64, screen: Option<Vsync>, television: bool) -> Show {
         let Some(v) = screen else {
-            (self.slot, self.run, self.alert, self.skip, self.steady) = (0, 0, 0, 0, 0);
+            (self.slot, self.run, self.alert, self.reserve, self.steady) = (0, 0, 0, 0, 0);
             return Show::Now;
         };
         self.steady = if now - self.last < FULL_RATE_NS { self.steady.saturating_add(1) } else { 0 };
         self.last = now;
         if television && !self.emptied && self.steady >= INSTALLED {
             self.emptied = true;
-            self.skip = RESERVE;
+            self.reserve = RESERVE;
+        }
+        // Le flux ralentit : la réserve se vide seule, et chaque image compte.
+        if self.steady == 0 {
+            self.reserve = 0;
         }
         let scan = |t: i64| (t - v.at) as f64 / v.period;
         // Prise au prochain balayage, montrée au suivant ; jamais avant celle qui la précède.
         let soonest = scan(now).floor() as i64 + 2;
         let slot = if self.slot == 0 { soonest } else { soonest.max(scan(self.slot).round() as i64 + 1) };
         let ahead = slot - soonest;
-        if ahead >= 2 {
-            self.least = if self.run == 0 { ahead } else { self.least.min(ahead) };
-            self.run += 1;
-            if self.alert > 0 {
-                (self.alert, self.run, self.skip) = (CALM, 0, self.skip.max(1));
-            }
-        } else {
-            self.run = 0;
-            self.alert = self.alert.saturating_sub(1);
+        // Jugé image par image, jamais un nombre d'images fixé d'avance : dès que l'avance a fondu (l'écran a rattrapé, le
+        // flux s'est arrêté ou ralentit), la suivante est montrée.
+        let extra = ahead >= 2;
+        self.run = if extra { self.run + 1 } else { 0 };
+        self.alert = if extra && (self.alert > 0 || self.run >= SETTLED) { CALM } else { self.alert.saturating_sub(1) };
+        if self.reserve > 0 {
+            self.reserve -= 1;
+            return Show::Skip;
         }
-        if self.run >= SETTLED {
-            self.skip = self.skip.max(self.least - 1);
-            (self.run, self.alert) = (0, CALM);
-        }
-        if self.skip > 0 {
-            self.skip -= 1;
+        if extra && self.alert > 0 {
             return Show::Skip;
         }
         self.slot = v.at + (slot as f64 * v.period) as i64;
@@ -225,6 +222,32 @@ mod tests {
                 }
                 assert!(worst <= burst, "{hz} sur {screen}, gigue {jitter} : {worst} de suite");
                 assert!((skipped as f64 - 28.0 * (hz - screen)).abs() < 8.0, "{hz} sur {screen} : {skipped} sautées");
+            }
+        }
+    }
+
+    /// Un flux figé dont les images arrivent d'un coup, puis presque immobile : l'image ne reste jamais figée par la règle
+    /// plus longtemps que ce que l'écran avait d'avance, ni pour vider la réserve d'un téléviseur.
+    #[test]
+    fn un_flux_qui_ralentit_garde_ses_images() {
+        for television in [false, true] {
+            for before in [60, 85, 89, 93, 600] {
+                for burst in [0, 6, 15, 25, 30, 60, 120] {
+                    for hz in [60.0, 15.0, 5.0, 1.0] {
+                        let v = Some(Vsync { at: 0, period: 1e9 / 60.0 });
+                        let mut p = Pacing::default();
+                        let resumes = 1e9 + (before + burst) as f64 * 1e9 / 60.0;
+                        for k in 0..before {
+                            p.next((1e9 + k as f64 * 1e9 / 60.0) as i64, v, television);
+                        }
+                        for k in 0..burst {
+                            p.next((resumes + k as f64 * 0.1 * MS) as i64, v, television);
+                        }
+                        let first = (1..=100).map(|k| k as f64 * 1e9 / hz).find(|t| p.next((resumes + 15.0 * MS + t) as i64, v, television) != Show::Skip);
+                        let wait = (first.unwrap() - 1e9 / hz) / MS;
+                        assert!(wait <= 400.0, "télévision {television}, {before} images, {burst} d'un coup, puis {hz} par seconde : {wait} ms");
+                    }
+                }
             }
         }
     }
