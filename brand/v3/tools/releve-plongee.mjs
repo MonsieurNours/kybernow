@@ -5,12 +5,14 @@
 // mêmes entrées.
 //
 //   node brand/v3/tools/releve-plongee.mjs     (Google Chrome, WebGL 2)
+//   node brand/v3/tools/releve-plongee.mjs <dossier>     les mêmes en PNG, sans perte, hors de produits :
+//                                              l'écart d'un moteur sans celui de la compression
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chrome, servir } from "./chrome.mjs";
 import { CRISTAL, RACINE } from "./maquette.mjs";
 
-const OUT = join(RACINE, "brand/v3/produits/plongee/reference"), L = 960, H = 600;
+const SANS_PERTE = process.argv[2], OUT = SANS_PERTE ?? join(RACINE, "brand/v3/produits/plongee/reference"), L = 960, H = 600;
 const base = { x: 0.5, y: 0.45, s: 0.5, feu: 0, ouv: 0, vie: 1, fond: 1, voile: 1, teinte: "spectre", jour: false, ptr: [0, 0], textures: 960 };
 const CAS = {
   "veille": {}, "veille-480": { textures: 480 }, "glacier": { teinte: "glacier" }, "clair": { jour: true }, "eteint": { vie: 0 }, "sans-image": { fond: 0 }, "pointeur": { ptr: [0.8, -0.6] },
@@ -29,12 +31,12 @@ try {
     const u = await p.js(`(async()=>{const V=${JSON.stringify(v)};const P=new Plongee(document.getElementById('d'),{image:V.fond?'/brand/v3/produits/plongee/reference/entree.webp':null,base:'/brand/v3/produits/plongee/textures/'+V.textures+'/',teinte:V.teinte,jour:V.jour,muet:true});
       if(P.sans)throw Error('WebGL 2 absent');await P.pret;Object.assign(P.v,{x:V.x,y:V.y,s:V.s,feu:V.feu,ouv:V.ouv,vie:V.vie,fond:V.fond,voile:V.voile});P.pv=V.ptr;
       const U={},f=P.g.uniform1f.bind(P.g);for(const k of['uniform1f','uniform2f','uniform3f','uniform4f']){const o=P.g[k].bind(P.g);P.g[k]=(l,...a)=>{for(const n in P._u)if(P._u[n]===l)U[n]=a.length>1?a:a[0];o(l,...a)}}
-      P.dessine();const k=document.createElement('canvas');k.width=P.c.width;k.height=P.c.height;k.getContext('2d').drawImage(P.c,0,0);window.B=k.toDataURL('image/webp',.92).slice(23);P.g.getExtension('WEBGL_lose_context')?.loseContext();P.detruire();return U})()`);
+      P.dessine();const k=document.createElement('canvas');k.width=P.c.width;k.height=P.c.height;k.getContext('2d').drawImage(P.c,0,0);window.B=k.toDataURL(${SANS_PERTE ? "'image/png'" : "'image/webp',.92"}).split(',')[1];P.g.getExtension('WEBGL_lose_context')?.loseContext();P.detruire();return U})()`);
     const n = await p.js("B.length");
     let b = "";
     for (let i = 0; i < n; i += 1 << 20) b += await p.js(`B.slice(${i},${i + (1 << 20)})`);
     rendus[nom] = Buffer.from(b, "base64");
-    writeFileSync(join(OUT, nom + ".webp"), rendus[nom]);
+    writeFileSync(join(OUT, nom + (SANS_PERTE ? ".png" : ".webp")), rendus[nom]);
     liste.push({ nom, textures: v.textures, valeurs: { x: v.x, y: v.y, s: v.s, feu: v.feu, ouv: v.ouv, vie: v.vie, fond: v.fond, voile: v.voile, teinte: v.teinte, jour: v.jour, ptr: v.ptr }, uniformes: Object.fromEntries(Object.entries(u).map(([k, x]) => [k, Array.isArray(x) ? x.map((y) => +y.toFixed(5)) : +x.toFixed(5)])) });
   }
   if (p.erreurs.length) throw new Error(p.erreurs.join("\n"));
