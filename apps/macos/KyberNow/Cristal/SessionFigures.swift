@@ -64,12 +64,12 @@ struct FiguresPanel: View {
             VStack(spacing: 0) {
                 if let d = facts.direct {
                     PanelRow(name: Ecran.settings("setting.directe.label"), help: d.help, ruled: false) { PanelSwitch(label: Ecran.settings("setting.directe.label"), on: d.on, enabled: d.enabled) { act(.direct($0)) } }
-                    SessionInk.hair.frame(height: 1)
+                    PanelHair(ink: SessionInk.line).padding(.top, 18)
                 }
                 PanelRow(name: t("statistics.keepOnScreen"), ruled: false) { PanelSwitch(label: t("statistics.keepOnScreen"), on: facts.pinned) { act(.pin($0)) } }
             }
             .padding(.top, 1)
-            .overlay(alignment: .top) { SessionInk.line.frame(height: 1) }
+            .overlay(alignment: .top) { PanelHair(ink: SessionInk.line) }
             .padding(.top, 18)
         }
     }
@@ -192,7 +192,7 @@ private struct FigureCurve: View {
                 }
             }
             .frame(height: 62)
-            .overlay(alignment: .bottom) { SessionInk.line.frame(height: 1) }
+            .overlay(alignment: .bottom) { PanelHair(ink: SessionInk.line) }
             .padding(.trailing, 5.25)
         }
         .accessibilityElement(children: .ignore)

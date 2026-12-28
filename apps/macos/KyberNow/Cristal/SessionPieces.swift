@@ -36,6 +36,7 @@ struct SessionPanel<Extra: View, Content: View>: View {
     var maxHeight: CGFloat = 722
     var density = 0.9
     var ringed = false
+    var chamfer = KN.Chamfer.session
     let close: () -> Void
     @ViewBuilder var extra: Extra
     @ViewBuilder let content: Content
@@ -66,7 +67,7 @@ struct SessionPanel<Extra: View, Content: View>: View {
             }
         }
         .frame(width: width, alignment: .leading)
-        .modifier(PanelGlass(density: density, on: !bare))
+        .modifier(PanelGlass(density: density, chamfer: chamfer, on: !bare))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
     }
@@ -80,22 +81,23 @@ extension EnvironmentValues {
 /// Le verre d'un panneau, son bord et son coin coupé.
 struct PanelGlass: ViewModifier {
     var density = 0.9
+    var chamfer = KN.Chamfer.session
     var on = true
     func body(content: Content) -> some View {
-        let shape = KNCutShape(radius: 10, chamfer: KN.Chamfer.session)
+        let shape = KNCutShape(radius: 10, chamfer: chamfer)
         if on {
             content
                 .background { SessionGlass(shape: shape, density: density) }
                 .overlay { shape.strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
-                .overlay { SessionCutEdge(chamfer: KN.Chamfer.session) }
+                .overlay { SessionCutEdge(chamfer: chamfer) }
                 .clipShape(shape)
         } else { content }
     }
 }
 
 extension SessionPanel where Extra == EmptyView {
-    init(title: String, under: String? = nil, back: (() -> Void)? = nil, width: CGFloat = 420, maxHeight: CGFloat = 722, density: Double = 0.9, ringed: Bool = false, close: @escaping () -> Void, @ViewBuilder content: () -> Content) {
-        self.init(title: title, under: under, back: back, width: width, maxHeight: maxHeight, density: density, ringed: ringed, close: close, extra: { EmptyView() }, content: content)
+    init(title: String, under: String? = nil, back: (() -> Void)? = nil, width: CGFloat = 420, maxHeight: CGFloat = 722, density: Double = 0.9, ringed: Bool = false, chamfer: CGFloat = KN.Chamfer.session, close: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.init(title: title, under: under, back: back, width: width, maxHeight: maxHeight, density: density, ringed: ringed, chamfer: chamfer, close: close, extra: { EmptyView() }, content: content)
     }
 }
 
@@ -161,6 +163,20 @@ struct PanelIcon: View {
     }
 }
 
+/// Un filet d'un point, posé sur un point entier comme dans les maquettes
+/// (SwiftUI le poserait au demi-point sur un écran Retina).
+struct PanelHair: View {
+    let ink: Color
+    @Environment(\.displayScale) private var scale
+    var body: some View {
+        let s = scale
+        ink.frame(height: 1).visualEffect { c, geo in
+            let y = geo.frame(in: .global).minY
+            return c.offset(y: (y - 0.51).rounded(.up) - (y * s).rounded() / s)
+        }
+    }
+}
+
 // MARK: - Les rangées
 
 /// Une rangée : un nom, son aide, sa commande à droite.
@@ -183,7 +199,7 @@ struct PanelRow<Control: View>: View {
         .padding(.vertical, 4.5)
         .frame(minHeight: ruled ? 53 : 52)
         .padding(.top, ruled ? 1 : 0)
-        .overlay(alignment: .top) { if ruled { SessionInk.hair.frame(height: 1) } }
+        .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
         .knPiece()
         .accessibilityElement(children: .contain)
     }
@@ -220,7 +236,7 @@ struct PanelStack<Control: View>: View {
         .padding(.vertical, 7.5)
         .padding(.top, ruled ? 1 : 0)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-        .overlay(alignment: .top) { if ruled { SessionInk.hair.frame(height: 1) } }
+        .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
         .knPiece()
         .accessibilityElement(children: .contain)
     }
@@ -238,7 +254,7 @@ struct PanelEffect: View {
         }
         .padding(.top, ruled ? 14.5 : 1.35).padding(.bottom, 4.725)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { if ruled { SessionInk.line.frame(height: 1) } }
+        .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.line) } }
         .padding(.top, ruled ? 12.15 : 0)
         .knPiece()
         .accessibilityElement(children: .combine)

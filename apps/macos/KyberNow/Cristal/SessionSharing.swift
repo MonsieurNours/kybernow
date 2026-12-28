@@ -98,7 +98,7 @@ struct SharingPanel: View {
             }
             .padding(.top, 13).padding(.bottom, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { SessionInk.line.frame(height: 1) }
+            .overlay(alignment: .top) { PanelHair(ink: SessionInk.line) }
             if let speak = facts.speak {
                 PanelRow(name: t("share.letGuestsSpeak")) { PanelSwitch(label: t("share.letGuestsSpeak"), on: speak, enabled: !facts.busy) { act(.speak($0)) } }
             }

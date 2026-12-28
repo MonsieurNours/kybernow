@@ -451,7 +451,7 @@ struct ControlsPanel: View {
                 }
                 .padding(.top, 13)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) { SessionInk.hair.frame(height: 1) }
+                .overlay(alignment: .top) { PanelHair(ink: SessionInk.hair) }
             }
         }
     }
@@ -615,7 +615,7 @@ struct ComputerPanel: View {
                     if facts.full { KNText(t("displays.fourComputersAtMostAt"), .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 9.24) }
                 }
                 PanelButton(title: t("displays.yourComputer"), icon: .reglages, kind: .bare) { act(.settings) }
-                    .padding(.top, facts.others.isEmpty ? 0 : 4.5).padding(.leading, -12).padding(.bottom, -6)
+                    .padding(.top, facts.full ? 15 : facts.others.isEmpty ? 0 : 4.5).padding(.leading, facts.full ? 0 : -12).padding(.bottom, facts.full ? 0 : -6)
             }
         }
     }
@@ -668,7 +668,7 @@ struct ComputerPanel: View {
             if let a = o.action { PanelButton(title: a) { act(.other(o.id)) } }
         }
         .frame(minHeight: 64)
-        .overlay(alignment: .top) { if ruled { SessionInk.hair.frame(height: 1) } }
+        .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
         .accessibilityElement(children: .contain)
     }
 }

@@ -62,7 +62,7 @@ struct ShortcutsOverlay: View {
         GeometryReader { g in
             ZStack {
                 Color.clear.contentShape(Rectangle()).onTapGesture(perform: close)
-                KNSurface(shown: true, space: "kn.raccourcis", radius: 10, chamfer: KN.Chamfer.session) { ShortcutBoard(facts: ShortcutBoardFacts(sheet), size: g.size, close: close) }
+                KNSurface(shown: true, space: "kn.raccourcis", radius: 10, chamfer: SessionDialog.chamfer) { ShortcutBoard(facts: ShortcutBoardFacts(sheet), size: g.size, close: close) }
             }
             .frame(width: g.size.width, height: g.size.height)
         }

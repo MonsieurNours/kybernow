@@ -277,7 +277,7 @@ struct KNText: View {
         }
         .modifier(KNTextShadow(shadow: shadowOff ? nil : kn.textShadow))
         .accessibilityElement()
-        .accessibilityLabel(Text(verbatim: string.replacingOccurrences(of: "*", with: "")))
+        .accessibilityLabel(Text(verbatim: string.filter { $0 != "*" && $0 != "`" }))
         .accessibilityAddTraits(.isStaticText)
     }
 
@@ -293,7 +293,16 @@ struct KNText: View {
                 NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
             ]
             if style.tracking != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.tracking }
-            out.append(NSAttributedString(string: String(part), attributes: a))
+            // `02:14` : un chiffre dans la phrase, en Martian Mono.
+            for (k, piece) in part.split(separator: "`", omittingEmptySubsequences: false).enumerated() where !piece.isEmpty {
+                var b = a
+                if k % 2 == 1 {
+                    let mono = KNStyle.custom((style.text.size ?? 15) * 0.84, tracking: -0.035, mono: true)
+                    b[NSAttributedString.Key(kCTFontAttributeName as String)] = mono.font(weight: nil)
+                    b[NSAttributedString.Key(kCTKernAttributeName as String)] = mono.tracking
+                }
+                out.append(NSAttributedString(string: String(piece), attributes: b))
+            }
         }
         // « ⊞ » vient d'une police de secours, sans graisse : on l'épaissit avec le reste.
         if (style.text.weight) >= 550, let r = out.string.range(of: "\u{229E}") {
@@ -306,7 +315,8 @@ struct KNText: View {
             var a = out.attributes(at: n.location, effectiveRange: nil)
             let wide = CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: "\u{A0}", attributes: a)), nil, nil, nil))
             #if DEBUG
-            if KNFonts.plainSpaces {
+            // Devant « : » seulement : elles gardent la fine devant « ? ».
+            if KNFonts.plainSpaces, !out.string[r.upperBound...].hasPrefix("?") {
                 out.replaceCharacters(in: n, with: NSAttributedString(string: "\u{A0}", attributes: a))
                 continue
             }

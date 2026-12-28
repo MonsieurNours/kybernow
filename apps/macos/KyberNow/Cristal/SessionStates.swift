@@ -204,7 +204,9 @@ struct SessionDialog: View {
     let actions: [NoticeAction]
     @Environment(\.kn) private var kn
 
-    private static let shape = KNCutShape(radius: 10, chamfer: KN.Chamfer.session)
+    /// Son coin est plus coupé que celui d'un panneau.
+    static let chamfer: CGFloat = 22
+    private static let shape = KNCutShape(radius: 10, chamfer: chamfer)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -225,7 +227,7 @@ struct SessionDialog: View {
         .frame(width: 450)
         .background { SessionGlass(shape: Self.shape, density: 0.97) }
         .overlay { Self.shape.strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
-        .overlay { SessionCutEdge(chamfer: KN.Chamfer.session) }
+        .overlay { SessionCutEdge(chamfer: Self.chamfer) }
         .clipShape(Self.shape)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
@@ -258,7 +260,7 @@ struct ShortcutBoard: View {
 
     var body: some View {
         let two = size.width > 900
-        SessionPanel(title: facts.title, width: min(855, size.width - 24), maxHeight: size.height - 28, density: 0.97, ringed: true, close: close) {
+        SessionPanel(title: facts.title, width: min(855, size.width - 24), maxHeight: size.height - 28, density: 0.97, ringed: true, chamfer: SessionDialog.chamfer, close: close) {
             Group {
                 if two, facts.groups.count > 1 {
                     HStack(alignment: .top, spacing: 36) { column([facts.groups[0]]); column(Array(facts.groups.dropFirst())) }

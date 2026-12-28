@@ -105,7 +105,7 @@ enum VitrineSessions {
                                                      first: (t("leave.giveBackTheComputer"), .lend), leave: t("common.disconnect")), close: {}) { _ in })
         case "session.bureau.etat.enregistrement.fin":
             s.facts?.recording = "02:14"; s.facts?.latency = ms("8", "8")
-            panel(.end, LeavePanel(facts: LeaveFacts(title: t("leave.disconnectFrom", ["n": name]), lines: [t("recording.recording") + " 02:14. " + t("leave.recordingStopsAndTheFile")],
+            panel(.end, LeavePanel(facts: LeaveFacts(title: t("leave.disconnectFrom", ["n": name]), lines: [t("recording.recording") + " `02:14`. " + t("leave.recordingStopsAndTheFile")],
                                                      first: (t("leave.stay"), nil), leave: t("common.disconnect")), close: {}) { _ in })
         case "session.bureau.etat.invites.fin":
             s.facts?.share = t("count.n1Guest")

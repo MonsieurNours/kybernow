@@ -90,7 +90,7 @@ struct LeavePanel: View {
             VStack(alignment: .leading, spacing: 15) {
                 VStack(alignment: .leading, spacing: 9) { ForEach(facts.lines, id: \.self) { KNText($0, .panelText, color: SessionInk.quiet) } }
                 HStack(spacing: 7.5) {
-                    PanelButton(title: facts.first.title, icon: facts.first.icon, ringed: true) { act(false) }
+                    PanelButton(title: facts.first.title, icon: facts.first.icon) { act(false) }
                     PanelButton(title: facts.leave, kind: .primary) { act(true) }
                 }
             }
@@ -295,7 +295,7 @@ extension SessionController {
         }
         guard !isGuest else { return nil }
         var lines: [String] = []
-        if let r = recordingShown, r.active { lines.append("\(t("recording.recording")) \(r.clock()). \(t("leave.recordingStopsAndTheFile"))") }
+        if let r = recordingShown, r.active { lines.append("\(t("recording.recording")) `\(r.clock())`. \(t("leave.recordingStopsAndTheFile"))") }
         if !share.guests.isEmpty { lines.append(t("leave.sharingStops", ["n": share.guests.count == 1 ? t("count.n1Guest") : t("count.guests", ["n": "\(share.guests.count)"])])) }
         guard !lines.isEmpty else { return nil }
         return LeaveFacts(title: t("leave.disconnectFrom", ["n": host.name]), lines: lines, first: (t("leave.stay"), nil), leave: t("common.disconnect"))

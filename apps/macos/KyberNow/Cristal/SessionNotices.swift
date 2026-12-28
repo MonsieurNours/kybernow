@@ -136,7 +136,7 @@ struct SessionDialogs: View {
                     Image(decorative: last, scale: 1).resizable().aspectRatio(contentMode: .fit).frame(maxWidth: .infinity, maxHeight: .infinity).background(.black)
                 }
                 SessionCut()
-                KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: KN.Chamfer.session) { dialog }.environment(\.knDeckLayer, 2).id(moment)
+                KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: SessionDialog.chamfer) { dialog }.environment(\.knDeckLayer, 2).id(moment)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

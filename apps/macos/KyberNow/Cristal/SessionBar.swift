@@ -70,7 +70,8 @@ struct SessionGlass<S: Shape>: View {
     var body: some View {
         let through = (1 - density) / 0.54
         func ink(_ shift: UInt32) -> Double {
-            let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF)
+            // Le matériau du système tire un peu vers le rouge : un niveau de vert, un et demi de bleu.
+            let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? 1 : shift == 0 ? 1.6 : 0)
             return max(0, (density * c - through * 23) / (1 - through)) / 255
         }
         return ZStack {
@@ -208,8 +209,9 @@ struct SessionBarView<Slot: View>: View {
                 part(.computer, AnyView(columnComputer))
                 part(.state, AnyView(columnState))
             }
+            .padding(.bottom, u)
+            .overlay(alignment: .bottom) { SessionInk.line.frame(height: u) }
             .background(SessionInk.soft)
-            SessionInk.line.frame(height: u)
             part(.picture, AnyView(line(.displays, Ecran.session("group.picture"), facts.picture)))
             part(.sound, AnyView(line(facts.muted ? .muet : .sound, Ecran.session("group.sound"), facts.sound)))
             if let c = facts.controls { part(.controls, AnyView(line(.commandes, Ecran.session("group.controls"), c))) }
@@ -318,7 +320,7 @@ struct SessionBarView<Slot: View>: View {
     }
 
     private func part(_ p: SessionBarPart, _ label: AnyView) -> some View {
-        slot(p, label).environment(\.sessionBarOpen, open == p).knPiece(settles: p == .computer).sessionPart(p)
+        slot(p, label).environment(\.sessionBarOpen, open == p && p != .end).knPiece(settles: p == .computer).sessionPart(p)
     }
 
     // MARK: Pièces
