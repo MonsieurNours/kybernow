@@ -1,0 +1,24 @@
+/* iPhone, iPad, Apple TV : le simulateur, dont l'écran doit avoir la taille de la maquette.
+   Le banc n'en crée jamais : s'il en manque un, il donne la commande et s'arrête. */
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {existsSync,mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {BANC,Souci,ecris} from '../moteur/outils.mjs';
+import {IMAGES} from '../moteur/vitrine.mjs';
+import {coupe,ecrisPng,lisPng} from '../moteur/png.mjs';
+const lance=promisify(execFile),simctl=(...a)=>lance('xcrun',['simctl',...a],{maxBuffer:1<<26});
+// tailles d'écran, en points logiques (portrait), des simulateurs utiles
+const POINTS={'iPhone-14':[390,844],'iPhone-15':[393,852],'iPhone-16':[393,852],'iPhone-16e':[390,844],'iPhone-17e':[390,844],'iPhone-16-Pro':[402,874],'iPhone-17':[402,874],'iPhone-17-Pro':[402,874],'iPhone-18-Pro':[402,874],'iPhone-18-Pro-Max':[440,956],'iPad-10th-generation':[820,1180],'iPad-A16':[820,1180],'iPad-Air-11-inch-M2':[820,1180],'iPad-Air-11-inch-M3':[820,1180],'iPad-Air-11-inch-M4':[820,1180],'Apple-TV-1080p':[1920,1080],'Apple-TV-4K-3rd-generation-1080p':[1920,1080]};
+export async function simulateurs(os){const{stdout}=await simctl('list','devices','available','-j');return Object.entries(JSON.parse(stdout).devices).filter(([k])=>k.includes('.'+os+'-')).flatMap(([k,l])=>l.map(d=>({...d,type:d.deviceTypeIdentifier.split('.').pop(),runtime:k.split('.').pop()})))}
+export const simulateur=({os,points,conseil,app})=>async(L,o)=>{const l=await simulateurs(os),bon=d=>{const p=POINTS[d.type];return p&&(p[0]===points[0]&&p[1]===points[1]||p[0]===points[1]&&p[1]===points[0])},d=process.env.BANC_SIMULATEUR?l.find(x=>x.udid===process.env.BANC_SIMULATEUR||x.name===process.env.BANC_SIMULATEUR):l.filter(bon).sort((a,b)=>(b.state==='Booted')-(a.state==='Booted'))[0];
+ if(!d)throw new Souci(`aucun simulateur ${os} de ${points.join(' × ')} points. Présents : ${l.map(x=>x.name).join(', ')||'aucun'}.\nPour en ajouter un : xcrun simctl create "Vitrine ${points.join('x')}" ${conseil}`);
+ const eteint=d.state!=='Booted',soucis=[];if(eteint)await simctl('boot',d.udid);await simctl('bootstatus',d.udid);const t=mkdtempSync(join(tmpdir(),'vitrine-'));let n=0;
+ try{if(o.app)await simctl('install',d.udid,o.app);try{await simctl('get_app_container',d.udid,app)}catch{throw new Souci(`l’app n’est pas installée sur « ${d.name} » : ajoutez --app=<chemin du .app compilé en Debug pour le simulateur>`)}
+  if(os==='iOS')await simctl('status_bar',d.udid,'override','--time','18:24','--batteryState','discharging','--batteryLevel','70','--cellularBars','4','--wifiBars','3');
+  for(const q of L){const pret=join(t,'pret'),f=join(o.sortie,`${q.ecran.id}.${q.langue}.${q.theme}.png`);rmSync(pret,{force:true});const env={...process.env};for(const[k,v]of Object.entries({KYBERNOW_VITRINE:q.montre.id,KYBERNOW_VITRINE_LANGUE:q.langue,KYBERNOW_VITRINE_THEME:q.theme,KYBERNOW_VITRINE_INSTANT:q.montre.instant??'',KYBERNOW_VITRINE_DONNEES:join(BANC,'vitrine/donnees.json'),KYBERNOW_VITRINE_IMAGES:IMAGES,KYBERNOW_VITRINE_PRET:pret,KYBERNOW_VITRINE_TAILLE:JSON.parse(readFileSync(q.json)).taille.join('x')}))env['SIMCTL_CHILD_'+k]=String(v);
+   await simctl('ui',d.udid,'appearance',q.theme==='sombre'?'dark':'light').catch(()=>{});await lance('xcrun',['simctl','launch','--terminate-running-process',d.udid,app,'-AppleLanguages',`(${q.langue})`],{env});
+   for(let i=0;i<160&&!existsSync(pret);i++)await new Promise(r=>setTimeout(r,50));if(!existsSync(pret)){soucis.push({cle:q.cle,erreur:'pas encore dans la vitrine'});o.dit(++n,L.length,q.cle);if(n===1){soucis.push({cle:'arrêt',erreur:'l’app ne connaît pas la vitrine : les autres écrans ne sont pas essayés'});break}continue}
+   const x=join(t,'e.png');await simctl('io',d.udid,'screenshot','--type=png',x);const rel=JSON.parse(readFileSync(q.json)),im=lisPng(x),l2=Math.round(rel.taille[0]*rel.densite),h2=Math.round(rel.taille[1]*rel.densite);ecris(f,ecrisPng(im.l===l2&&im.h===h2?im:coupe(im,0,0,l2,h2)));o.dit(++n,L.length,q.cle)}
+ }finally{if(os==='iOS')await simctl('status_bar',d.udid,'clear').catch(()=>{});await simctl('terminate',d.udid,app).catch(()=>{});if(eteint)await simctl('shutdown',d.udid).catch(()=>{});rmSync(t,{recursive:true,force:true})}return soucis};

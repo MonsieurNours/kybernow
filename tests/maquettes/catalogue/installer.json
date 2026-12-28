@@ -1,0 +1,26 @@
+{
+ "scene": "installer",
+ "ecrans": {
+  "bienvenue.controle": {"dit": "Bienvenue, contrôles en cours", "arrivee": 300, "repos": 300},
+  "bienvenue": {"dit": "Bienvenue, prêt", "etapes": ["attend:1500"]},
+  "bienvenue.detail": {"dit": "Bienvenue, détail des contrôles", "depuis": "bienvenue", "etapes": ["clic:[data-a=det]"]},
+  "bienvenue.options": {"dit": "Bienvenue, options", "depuis": "bienvenue", "etapes": ["clic:[data-a=options]"]},
+  "acces": {"dit": "Protéger l’accès, copie en cours", "depuis": "bienvenue", "etapes": ["clic:[data-a=installer]"]},
+  "acces.compte": {"dit": "Compte, attente du navigateur", "depuis": "acces", "etapes": ["clic:.i-act .pr[data-a=compte]"]},
+  "acces.compte.ok": {"dit": "Compte connecté", "depuis": "acces", "etapes": ["clic:.i-act .pr[data-a=compte]", "attend:1950"], "repos": 400},
+  "acces.local": {"dit": "Mot de passe local", "depuis": "acces", "etapes": ["clic:[data-a=local]"]},
+  "acces.local.court": {"dit": "Mot de passe trop court", "depuis": "acces.local", "etapes": ["clic:#i-mdp", "ecrit:abc"]},
+  "acces.local.moyen": {"dit": "Mot de passe correct", "depuis": "acces.local", "etapes": ["clic:#i-mdp", "ecrit:soleil-bleu"]},
+  "acces.local.bon": {"dit": "Mot de passe bon, montré", "depuis": "acces.local", "etapes": ["clic:#i-mdp", "ecrit:soleil-bleu-14", "clic:[data-a=vu]"]},
+  "acces.local.fort": {"dit": "Mot de passe solide", "depuis": "acces.local", "etapes": ["clic:#i-mdp", "ecrit:soleil-bleu-14-janvier"]},
+  "acces.copie": {"dit": "Protéger l’accès, copie finie", "depuis": "acces", "etapes": ["attend:14000"]},
+  "appareil": {"dit": "Relier un appareil, attente", "depuis": "acces", "etapes": ["clic:.i-act .pr[data-a=compte]", "attend:3300"]},
+  "appareil.demande": {"dit": "Un appareil demande l’accès", "depuis": "appareil", "etapes": ["attend:3600"]},
+  "appareil.ok": {"dit": "Appareil accepté", "depuis": "appareil.demande", "etapes": ["clic:[data-a=accepter]"], "repos": 200},
+  "fini": {"dit": "C’est prêt, le bloc s’ouvre", "depuis": "appareil.demande", "etapes": ["clic:[data-a=accepter]"], "repos": 3200},
+  "fini.sans": {"dit": "C’est prêt, sans appareil", "depuis": "appareil", "etapes": ["clic:[data-a=tard]"], "repos": 1600},
+  "bienvenue.options.bas": {"dit": "Bienvenue, options, en bas", "depuis": "bienvenue.options", "etapes": ["defile:.i-opts ul=9999"]},
+  "acces.copie2": {"dit": "Protéger l’accès, copie du son", "depuis": "acces", "etapes": ["attend:5800"]},
+  "acces.copie3": {"dit": "Protéger l’accès, démarrage de la Station", "depuis": "acces", "etapes": ["attend:9400"]}
+ }
+}

@@ -311,6 +311,8 @@ git add site/updates/appcast.xml && git commit -m "Flux des mises à jour : reco
 
 `.github/workflows/identite.yml`, at every push and pull request to `main` or `refonte-0.90` that touches `brand/v3`, `docs/refonte-0.90`, `apps/core/rules` or the 0.90 texts: the source in `brand/v3` equal to the mockups, its outputs, images and catalogues up to date, and the motion maths (`kybernow-rules`) against the mockup's measurements. A few seconds, no browser.
 
+`.github/workflows/maquettes.yml`, on every push and pull request to `main` or `refonte-0.90` that touches the mockups, a web interface or the bench: the self tests of the comparison bench (`tests/maquettes/README.en.md`), the sample data and fingerprints of the mockups, the absence of the test showcase from shipped interfaces, and the web apps declared finished (`tests/maquettes/ci.json`).
+
 `.github/workflows/relay-image.yml` runs the relay tests again before building the Docker image: a regression does not reach the relays, which update themselves every night. Its version (manual run) goes through the script's environment, never into its text.
 
 What it does not cover:

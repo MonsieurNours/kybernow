@@ -1,0 +1,17 @@
+{
+ "scene": "deck",
+ "ecrans": {
+  "accueil": {"dit": "Accueil de la console portable", "themes": ["sombre"]},
+  "eteint": {"dit": "Éteint, il répondra", "etapes": ["situ:eteint"], "themes": ["sombre"]},
+  "tout": {"dit": "Tout voir", "etapes": ["situ:tout"], "themes": ["sombre"]},
+  "ordi": {"dit": "Votre ordinateur", "etapes": ["situ:ordi"], "themes": ["sombre"]},
+  "boutons": {"dit": "Boutons de la console", "etapes": ["situ:boutons"], "themes": ["sombre"]},
+  "clavier": {"dit": "Clavier à l’écran", "etapes": ["situ:clavier"], "themes": ["sombre"]},
+  "session": {"dit": "Session", "etapes": ["situ:session"], "themes": ["sombre"], "repos": 4200},
+  "menu": {"dit": "Session, menu ouvert", "etapes": ["situ:menu"], "themes": ["sombre"], "repos": 4200},
+  "veille": {"dit": "Veille puis reprise", "etapes": ["situ:veille"], "themes": ["sombre"], "repos": 5600},
+  "coupee": {"dit": "Session coupée en veille", "etapes": ["situ:coupee"], "themes": ["sombre"], "repos": 11000},
+  "dock": {"dit": "Station d’accueil", "etapes": ["situ:dock"], "themes": ["sombre"]},
+  "install": {"dit": "Installation", "etapes": ["situ:install"]}
+ }
+}

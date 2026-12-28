@@ -1,0 +1,4 @@
+{
+ "": "Les apps web finies, que la CI compare à chaque changement. Le lot qui termine une app l'ajoute ici, avec les écrans qui doivent rester conformes : {\"app\": \"admin\", \"ecrans\": \"admin.*\"}.",
+ "apps": []
+}
