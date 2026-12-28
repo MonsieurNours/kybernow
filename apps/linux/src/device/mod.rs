@@ -4564,8 +4564,8 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         None => wins.list[0].screen_hdr(),
     };
     // Le titre choisi, une fois (docs/titres.md) : il s'ouvre avec la session.
-    let title = app.take_title(host).filter(|_| !visitor);
-    let handle = session::start(title, id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), screen_hdr, tx.clone());
+    let chosen = app.take_title(host).filter(|_| !visitor);
+    let handle = session::start(chosen, id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), screen_hdr, tx.clone());
     // Le registre du cœur : quatre au plus, et la session devient active. Refusée (il n'en reste pas de
     // place : l'interface l'aurait déjà grisé), elle s'arrête et sa fenêtre se ferme.
     let focus_id = match focus::register(&handle.session, &h.name) {

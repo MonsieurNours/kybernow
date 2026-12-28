@@ -828,7 +828,9 @@ impl Launcher {
             }
         };
         if opened.asked == Asked::Gone {
+            // La liste sera relue dès la fin de la session.
             self.stale.store(true, std::sync::atomic::Ordering::SeqCst);
+            *self.looked.lock().unwrap() = (None, None);
             self.tell(turn, |t| t.state = TitleState::Gone);
             self.event("warn", Msg::new("events.titleGone").with("name", device_name));
             return;

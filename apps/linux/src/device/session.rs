@@ -170,6 +170,7 @@ impl Shared {
             clipboard: None,
             audio: Mutex::new(None),
             silenced: Arc::new(AtomicBool::new(false)),
+            title: None,
             key_hook: Mutex::new(None),
         })
     }

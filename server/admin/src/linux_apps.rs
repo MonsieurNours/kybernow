@@ -528,8 +528,11 @@ mod station {
     /// Lance `argv` dans son propre service de l'utilisateur.
     fn run_in_unit(unit: &str, argv: &[String]) -> Result<()> {
         let mut cmd = Command::new("systemd-run");
+        // `ExitType=cgroup` : `xdg-open` et les scripts de lancement se
+        // terminent tout de suite ; sans lui, systemd fermerait alors le
+        // lanceur qu'ils viennent d'ouvrir (essayé avec systemd 255).
         // Sans description, le journal du système garderait la commande, donc le titre.
-        cmd.args(["--user", "--collect", "--quiet", "--property=TimeoutStopSec=10", "--description=KyberNow"]).arg(format!("--unit={unit}"));
+        cmd.args(["--user", "--collect", "--quiet", "--property=TimeoutStopSec=10", "--property=ExitType=cgroup", "--description=KyberNow"]).arg(format!("--unit={unit}"));
         // Le bureau a donné ces variables au gestionnaire de l'utilisateur ;
         // passées quand même, au cas où.
         for var in ["DISPLAY", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS"] {
