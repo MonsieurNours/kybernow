@@ -11,6 +11,8 @@
   import { onMount, tick, untrack } from 'svelte'
   import Mark from '../lib/Mark.svelte'
   import { t } from '../lib/i18n/index.svelte'
+  import Icon from '../lib/Icon.svelte'
+  import { applyKeys, AutoKeyboard, STILL_MS, type Field, type Keys } from './autokeyboard'
   import { PointerBar } from './bar.svelte'
   import { buttonCorner, buttonPlace, clampCorner, DRAG_SLOP, placeOf, saveButtonPlace, sessionMenu } from './floatmenu.svelte'
   import type { BorrowStart } from './lend'
@@ -62,6 +64,15 @@
   let fullscreen = $state(!!document.fullscreenElement)
   let touchMode = $state<TouchMode>(untrack(() => prefs.touch))
   let keyboardOpen = $state(false)
+  /** Le clavier de l'appareil d'après le champ de l'ordinateur (docs/clavier-automatique.md), au toucher seulement. */
+  const autoKeyboard = new AutoKeyboard(isTouch && untrack(() => prefs.autoKeyboard))
+  /** Un vrai clavier a servi : plus rien à proposer. */
+  let hardwareKeyboard = false
+  /** Le bouton « Clavier » près du champ touché, et les touches de ce champ. */
+  let keyboardOffer = $state<{ x: number; y: number; keys: Keys } | null>(null)
+  /** Les touches du clavier ouvert. */
+  let keyboardKeys = $state<Keys>('text')
+  let lastTap = { x: 0, y: 0 }
   /** Pointeur du pavé tactile, dessiné par la page. */
   let cursor = $state<{ x: number; y: number } | null>(null)
   /** Touches collantes de la rangée au-dessus du clavier de l'appareil. */
@@ -84,6 +95,7 @@
       fit: () => stage.fit(),
       textInput: () => textInput ?? null,
       firstImage,
+      textField: onTextField,
       closeChrome: () => bar.reset(),
     },
   })
@@ -220,6 +232,7 @@
       releasePointer()
       if (bar.menu === 'keys' || bar.menu === 'mouse') bar.close()
       if (keyboardOpen) closeKeyboard()
+      dropOffer()
     })
   })
 
@@ -281,7 +294,16 @@
     () => (mods = new Set()),
   )
 
-  async function openKeyboard() {
+  /** Le bouton « Clavier » de toujours : ouvert à la main, il reste jusqu'à ce qu'on le ferme. */
+  function openKeyboard() {
+    autoKeyboard.byHand(true)
+    return showKeyboard('text')
+  }
+
+  async function showKeyboard(keys: Keys) {
+    keyboardOffer = null
+    keyboardKeys = keys
+    applyKeys(textInput, keys)
     keyboardOpen = true
     bar.touchOpen = false
     bar.guide = false
@@ -291,6 +313,7 @@
   }
 
   function closeKeyboard() {
+    autoKeyboard.byHand(false)
     keyboardOpen = false
     textInput?.blur()
     tick().then(() => stage.trackViewport(keyboardOpen))
@@ -299,8 +322,61 @@
   /** Clavier fermé par l'appareil (bouton du clavier, autre app) : la rangée de touches part avec lui.
    * Les touches de la rangée gardent le focus. */
   function onTextBlur() {
-    if (keyboardOpen) closeKeyboard()
+    if (keyboardOpen && !swappingKeys) closeKeyboard()
   }
+
+  /** L'ordinateur dit le type du champ qui a le clavier. Le navigateur n'ouvre le sien que pendant un toucher :
+   * un bouton « Clavier » vient près du champ, et s'en va quand on le quitte. */
+  function onTextField(field: Field, locked: boolean, clicks: boolean) {
+    const order = autoKeyboard.hears(field, locked, clicks, performance.now())
+    if (order) followOrder(order)
+    else if (keyboardOffer) {
+      // Le même champ touché de nouveau : le bouton suit. L'ordinateur ne sait plus : il part.
+      if (field === 'unknown') dropOffer()
+      else keyboardOffer = { ...lastTap, keys: keyboardOffer.keys }
+    }
+  }
+
+  function followOrder(order: Keys | 'close') {
+    if (order === 'close') {
+      if (keyboardOpen) closeKeyboard()
+      keyboardOffer = null
+    } else if (keyboardOpen) {
+      // Les touches suivent le champ (sur iPhone et iPad, à la prochaine ouverture).
+      keyboardKeys = order
+      applyKeys(textInput, order)
+    } else if (s.canKbm) {
+      keyboardOffer = { ...lastTap, keys: order }
+    }
+  }
+
+  function dropOffer() {
+    if (!keyboardOffer) return
+    keyboardOffer = null
+    autoKeyboard.byHand(false)
+  }
+
+  /** Un vrai clavier (il donne un `code` à ses touches) : rien à ouvrir. */
+  function watchHardware(e: KeyboardEvent) {
+    if (hardwareKeyboard || !e.isTrusted || !e.code || e.code === 'Unidentified') return
+    hardwareKeyboard = true
+    dropOffer()
+    autoKeyboard.setEnabled(false)
+  }
+
+  /** « ABC » : un code PIN de Windows peut avoir des lettres. Le champ perd puis reprend le focus dans ce
+   * toucher : c'est ce qui fait changer le clavier d'un iPhone. */
+  function keyboardLetters() {
+    if (autoKeyboard.letters() !== 'password') return
+    keyboardKeys = 'password'
+    applyKeys(textInput, 'password')
+    swappingKeys = true
+    textInput.blur()
+    textInput.focus()
+    swappingKeys = false
+  }
+  let swappingKeys = false
+  let stillWatch: ReturnType<typeof setTimeout> | undefined
 
   function setTouchMode(m: TouchMode) {
     touchMode = m
@@ -431,6 +507,7 @@
       [document, 'fullscreenchange', onFullscreenChange],
       [window, 'pointerdown', gesture],
       [window, 'keydown', gesture],
+      [window, 'keydown', watchHardware as EventListener, true],
       [window, 'pagehide', leave],
       [window, 'pointerdown', closeAnchored],
       [window, 'keydown', closeAnchored],
@@ -446,6 +523,16 @@
     if (hasTouchScreen && stage.touchLayer) {
       touch = new TouchInput(stage.touchLayer, canvas, isTouch ? touchMode : 'direct', (p) => (cursor = isTouch && touchMode === 'trackpad' ? p : null))
       if (isTouch && touchMode === 'trackpad') cursor = touch.cursor
+      touch.onClick = (p) => {
+        lastTap = p
+        autoKeyboard.aimed(performance.now())
+        // Un ordinateur qui ne voit pas les clics ne redit pas le champ touché (Linux).
+        clearTimeout(stillWatch)
+        stillWatch = setTimeout(() => {
+          const order = autoKeyboard.still(performance.now())
+          if (order) followOrder(order)
+        }, STILL_MS + 20)
+      }
     }
     const offGpuLost = onGpuLost(() => void s.onGpuLost())
 
@@ -466,6 +553,7 @@
       allowPackets(true)
       setPositionMapper(() => null)
       forgetInputSocket()
+      clearTimeout(stillWatch)
       touch?.destroy()
     }
   })
@@ -560,8 +648,28 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" /></svg>
         </button>
       {/if}
+      {#if keyboardOffer && s.canKbm && !bar.menu}
+        {@const offer = keyboardOffer}
+        <!-- Sous le champ touché ; au-dessus s'il est en bas de l'écran. -->
+        <button
+          type="button"
+          class="kboffer frost"
+          style:left="clamp(12px, {offer.x}px, calc(100% - 150px))"
+          style:top={offer.y + 90 > window.innerHeight ? `${Math.max(12, offer.y - 74)}px` : `${offer.y + 26}px`}
+          onpointerdown={(e) => e.preventDefault()}
+          onclick={() => showKeyboard(offer.keys)}
+        >
+          <Icon name="keyboard" size={18} stroke={1.7} />
+          {t('session.touch.keyboard')}
+        </button>
+      {/if}
     {:else}
       <div class="keys" role="toolbar" aria-label={t('session.touch.specialKeys')}>
+        {#if keyboardKeys === 'pin'}
+          <!-- Le pavé de chiffres d'un iPhone n'a ni lettres ni Entrée. -->
+          <button type="button" class="key" aria-label={t('session.touch.letters')} onpointerdown={(e) => e.preventDefault()} onclick={keyboardLetters}>ABC</button>
+          <button type="button" class="key" aria-label={t('session.touch.enter')} onpointerdown={(e) => e.preventDefault()} onclick={() => sendKey(canvas(), 'Enter', 'Enter', new Set())}>⏎</button>
+        {/if}
         {#each SPECIAL_KEYS as k (k.code)}
           <!-- Face à une Station Mac : « ⌃ », « ⌥ », « ⌘ » au lieu de « Ctrl », « Alt », « ⊞ » (mêmes touches envoyées). -->
           {@const mac = s.stationMac ? MAC_SPECIAL_LABELS[k.code] : undefined}
@@ -922,6 +1030,22 @@
     place-items: center;
     color: var(--text);
     z-index: 5;
+  }
+
+  /* « Clavier », près du champ de texte touché. */
+  .kboffer {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 22px;
+    font: inherit;
+    font-size: 15px;
+    color: var(--text);
+    z-index: 6;
   }
 
   .keys {

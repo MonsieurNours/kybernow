@@ -24,6 +24,10 @@ func polar(_ m: Double, _ degrees: Double) -> (x: Double, y: Double) {
 
 check(TouchRules.tap(keyboardShown: true, barOpen: false, touchAsMouse: true) == .foldKeyboard, "clavier sorti : le toucher le replie")
 check(TouchRules.tap(keyboardShown: true, barOpen: true, touchAsMouse: false) == .foldKeyboard, "clavier sorti, barre ouverte : d'abord le clavier")
+// Clavier ouvert par l'ordinateur sur un champ de texte (docs/clavier-automatique.md).
+check(TouchRules.tap(keyboardShown: true, goesThrough: true, barOpen: false, touchAsMouse: true) == .click, "clavier ouvert par l'ordinateur : le toucher lui revient")
+check(TouchRules.tap(keyboardShown: true, goesThrough: true, barOpen: true, touchAsMouse: true) == .foldKeyboard, "barre ouverte : le clavier se replie quand même")
+check(TouchRules.tap(keyboardShown: true, goesThrough: true, barOpen: false, touchAsMouse: false) == .foldKeyboard, "manette à l'écran : le clavier se replie")
 check(TouchRules.tap(keyboardShown: false, barOpen: true, touchAsMouse: true) == .closeBar, "barre ouverte : le toucher la ferme")
 check(TouchRules.tap(keyboardShown: false, barOpen: false, touchAsMouse: false) == .nothing, "manette affichée : pas de clic")
 check(TouchRules.tap(keyboardShown: false, barOpen: false, touchAsMouse: true) == .click, "sinon : un clic")

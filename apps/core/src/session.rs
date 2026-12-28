@@ -531,6 +531,17 @@ pub trait Platform: Send + Sync {
     /// caméra allumée repart d'elle-même quand le flux revient
     /// ([`crate::camera::CameraLink`]).
     fn on_camera_offer(&self, _offered: bool) {}
+    /// L'appareil n'a pas de clavier physique et sait ouvrir le sien
+    /// (téléphone, tablette ; docs/clavier-automatique.md) : le cœur demande
+    /// à l'ordinateur le type du champ qui a le clavier, à chaque départ de
+    /// l'image. `false` aussi quand le réglage « Ouvrir le clavier tout
+    /// seul » est coupé : l'ordinateur ne lit alors rien.
+    fn opens_keyboard(&self) -> bool {
+        false
+    }
+    /// Le clavier de l'appareil à ouvrir (ou ses touches à changer), ou à
+    /// refermer : un champ de l'ordinateur vient d'être visé, ou quitté.
+    fn on_keyboard(&self, _order: crate::rules::keyboard::Order) {}
     /// L'image vient d'être arrêtée (relance, fin).
     fn on_stream_stopped(&self) {}
     fn on_input_connected(&self) {}
@@ -1407,6 +1418,8 @@ pub struct Session {
     camera: Arc<crate::camera::CameraLink>,
     /// « Stylet : Pression / Souris » de l'ordinateur, partagé avec la session.
     pen: Arc<crate::input::pen::PenSwitch>,
+    /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec la session.
+    keyboard: Arc<crate::keyboard::KeyboardLink>,
 }
 
 impl Session {
@@ -1443,6 +1456,8 @@ impl Session {
         let microphone = worker.microphone.clone();
         let camera = worker.camera.clone();
         let pen = worker.pen.clone();
+        let keyboard = worker.keyboard.clone();
+        keyboard.set_enabled(worker.platform.opens_keyboard());
         let guard_platform = worker.platform.clone();
         let label = focus.label().clone();
         let thread = std::thread::Builder::new()
@@ -1473,7 +1488,36 @@ impl Session {
             microphone,
             camera,
             pen,
+            keyboard,
         })
+    }
+
+    // Le clavier de l'appareil (docs/clavier-automatique.md) : une app qui
+    // rend `true` à [`Platform::opens_keyboard`].
+
+    /// L'ouverture automatique allumée ou coupée en cours de session : le
+    /// réglage, ou un clavier physique branché ou débranché. Un clavier déjà
+    /// ouvert le reste.
+    pub fn set_auto_keyboard(&self, on: bool) {
+        self.keyboard.set_enabled(on);
+    }
+
+    /// La personne a ouvert ou replié le clavier elle-même ; aussi un
+    /// clavier demandé par [`Platform::on_keyboard`] que l'app n'a pas pu
+    /// ouvrir (`false`).
+    pub fn keyboard_by_hand(&self, open: bool) {
+        self.keyboard.by_hand(open);
+    }
+
+    /// Clavier ouvert, un toucher sur l'image : `true`, il va à l'ordinateur
+    /// (qui dira s'il a quitté le champ) ; `false`, il replie le clavier.
+    pub fn keyboard_tap_goes_through(&self) -> bool {
+        self.keyboard.tap_goes_through()
+    }
+
+    /// « ABC » sur le pavé du code PIN : le clavier entier, s'il y a lieu.
+    pub fn keyboard_letters(&self) -> Option<crate::rules::keyboard::Order> {
+        self.keyboard.letters()
     }
 
     /// Micro de l'appareil allumé (`true`) ou coupé (docs/micro.md) : le
@@ -1978,6 +2022,8 @@ struct Worker {
     /// Regarder : l'écran regardé ([`Session::watch_display`]).
     watch_display: Arc<AtomicU32>,
     /// Le micro de l'appareil, partagé avec [`Session`].
+    /// Le clavier de l'appareil (docs/clavier-automatique.md).
+    keyboard: Arc<crate::keyboard::KeyboardLink>,
     microphone: Arc<crate::micro::Microphone>,
     /// PyroWave : la définition ramenée en place (docs/pyrowave.md).
     lowered: Option<crate::pyrowave::Lowered>,
@@ -2217,6 +2263,7 @@ impl Worker {
             link_mbps: Arc::new(AtomicU32::new(0)),
             watch_display: Arc::new(AtomicU32::new(0)),
             microphone: crate::micro::Microphone::new(),
+            keyboard: crate::keyboard::KeyboardLink::new(),
             lowered: None,
             refitting: false,
             hdr_obtained: Vec::new(),
@@ -2560,6 +2607,7 @@ impl Worker {
         next.microphone = self.microphone.clone();
         next.camera = self.camera.clone();
         next.pen = self.pen.clone();
+        next.keyboard = self.keyboard.clone();
         *self = next;
     }
 
@@ -4243,6 +4291,10 @@ impl Worker {
                     return Some(e);
                 }
             }
+            // Le clavier de l'appareil : un champ touché que l'ordinateur ne redit pas (Linux).
+            if let Some(order) = self.keyboard.still() {
+                self.platform.on_keyboard(order);
+            }
             if self.ceiling_pending && self.streaming.is_some() && self.has_image.load(Ordering::Relaxed) {
                 self.ceiling_pending = false;
                 if let Some(mbps) = self.encoder_step {
@@ -4632,6 +4684,12 @@ impl Worker {
                 }
             }
             Event::InputServiceConnected => self.platform.on_input_connected(),
+            // Rien au journal : le type du champ non plus.
+            Event::TextField(field) => {
+                if let Some(order) = self.keyboard.hears(field.kind.as_str(), field.locked, field.clicks) {
+                    self.platform.on_keyboard(order);
+                }
+            }
             _ => {}
         }
         None
@@ -5286,12 +5344,14 @@ impl Worker {
             if let Some(input) = &input {
                 self.focus.attach_input(input);
                 self.pen.attach(input);
+                input.attach_keyboard(self.keyboard.clone());
             }
             self.pipeline = Some(pipeline.clone());
             Some(InputSessionConfig {
                 pipeline,
                 gamepad_force_xbox360: Some(self.params.gamepad_xbox360),
                 clipboard: self.input_clipboard(),
+                text_field: self.platform.opens_keyboard(),
             })
         } else {
             self.pipeline = None;
@@ -5926,9 +5986,18 @@ mod tests {
         recordings: Mutex<Vec<(bool, Option<String>)>>,
         /// PyroWave qui ne s'ouvre pas : le format de repli et l'avis.
         fallbacks: Mutex<Vec<(Codec, String)>>,
+        /// Clavier de l'appareil : demandé ou non, et les ordres reçus.
+        opens_keyboard: AtomicBool,
+        keyboard: Mutex<Vec<crate::rules::keyboard::Order>>,
     }
 
     impl Platform for Recorder {
+        fn opens_keyboard(&self) -> bool {
+            self.opens_keyboard.load(Ordering::Relaxed)
+        }
+        fn on_keyboard(&self, order: crate::rules::keyboard::Order) {
+            self.keyboard.lock().unwrap().push(order);
+        }
         fn on_pyrowave_fallback(&self, codec: Codec, text: &str) {
             self.fallbacks.lock().unwrap().push((codec, text.to_owned()));
         }
@@ -6167,6 +6236,29 @@ mod tests {
         }));
         assert!(r.is_err());
         assert!(!alive.load(Ordering::Relaxed));
+    }
+
+    /// Clavier automatique : un clic, puis le champ dit par l'ordinateur ; le
+    /// lien est le même après le redémarrage de la Station.
+    #[test]
+    fn le_champ_vise_ouvre_le_clavier_de_l_appareil() {
+        use crate::rules::keyboard::{Keys, Order};
+        use kyclient::{TextField, TextFieldKind};
+        let (mut w, recorder) = worker(crate::profile::Profile::Bureau, two_screens(0));
+        let says = |w: &mut Worker, kind, locked| assert!(w.on_event(Event::TextField(TextField { kind, locked, clicks: true })).is_none());
+        // Réglage coupé, ou app qui n'en a pas l'usage : rien.
+        w.keyboard.aimed();
+        says(&mut w, TextFieldKind::Text, false);
+        assert!(recorder.keyboard.lock().unwrap().is_empty());
+        w.keyboard.set_enabled(true);
+        w.keyboard.aimed();
+        says(&mut w, TextFieldKind::Search, false);
+        assert!(w.keyboard.tap_goes_through());
+        let link = w.keyboard.clone();
+        w.renew();
+        assert!(Arc::ptr_eq(&link, &w.keyboard));
+        says(&mut w, TextFieldKind::Elsewhere, false);
+        assert_eq!(*recorder.keyboard.lock().unwrap(), [Order::Open(Keys::Search), Order::Close]);
     }
 
     /// COEUR-04 : après le redémarrage de la Station, la nouvelle tentative

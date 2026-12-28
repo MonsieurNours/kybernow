@@ -5,6 +5,10 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## 0.90.0
+
+- **Le clavier s'ouvre tout seul sur téléphone et tablette.** Touchez un champ de texte de l'ordinateur : le clavier s'ouvre, avec des chiffres pour un nombre et sans suggestion pour un mot de passe. Il se referme quand vous quittez le champ, sauf si vous l'avez ouvert vous-même. Sur l'écran de verrouillage aussi, avec un pavé de chiffres pour le code PIN de Windows. Dans un navigateur, un bouton « Clavier » apparaît près du champ. L'ordinateur ne transmet que le type du champ, jamais ce qu'il contient. À couper dans Réglages › Commandes. Il faut mettre à jour l'app et la Station.
+
 ## 0.13.5
 
 - **Station Linux : l'ordinateur s'ouvre dans un navigateur.** « Ouvrir dans le navigateur » répondait que le serveur de l'ordinateur ne répondait pas, et vos invités ne pouvaient pas vous rejoindre depuis leur navigateur : il manquait un composant dans les paquets. Il suffit de mettre à jour la Station.

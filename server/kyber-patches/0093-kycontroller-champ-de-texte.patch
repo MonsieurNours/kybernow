@@ -1,0 +1,1428 @@
+diff --git a/kycontroller/Cargo.toml b/kycontroller/Cargo.toml
+index a45c166..9d89431 100644
+--- a/kycontroller/Cargo.toml
++++ b/kycontroller/Cargo.toml
+@@ -65,11 +65,22 @@ kyrota = { version = "0.1", default-features = false }
+ windows-sys = { version = "0.61", features = [
+     "Win32_Foundation",
+     "Win32_Security",
++    "Win32_Security_Authorization",
++    "Win32_System_Registry",
++    "Win32_System_RemoteDesktop",
++    "Win32_System_StationsAndDesktops",
+     "Win32_System_Threading",
++    "Win32_UI_Input_KeyboardAndMouse",
+     "Win32_UI_WindowsAndMessaging",
+     "Win32_UI_Shell",
+     "Win32_Graphics_Gdi",
+ ] }
++# KyberNow (0093): the focused field, by UI Automation (COM).
++windows = { version = "0.62", features = [
++    "Win32_Foundation",
++    "Win32_System_Com",
++    "Win32_UI_Accessibility",
++] }
+ # System tray menu (Windows only) - we use Shell_NotifyIconW directly for the icon
+ muda = { version = "0.19", optional = true }
+ # Use png crate for consistency with libkynput
+diff --git a/kycontroller/src/controller.rs b/kycontroller/src/controller.rs
+index d4a9360..591bdbe 100644
+--- a/kycontroller/src/controller.rs
++++ b/kycontroller/src/controller.rs
+@@ -112,6 +112,9 @@ pub(crate) struct ClientSession {
+     /// KyberNow (micro): this session may send the device's microphone (the
+     /// host always, a guest with `kn_mic`); watched by its uplink task.
+     pub(crate) microphone: std::sync::Arc<tokio::sync::watch::Sender<bool>>,
++    /// KyberNow (0093): the app asked for the kind of the focused field, and
++    /// what it was last told.
++    pub(crate) text_field: Option<crate::text_field::Told>,
+ }
+ 
+ impl ClientSession {
+@@ -157,6 +160,7 @@ impl ClientSession {
+             microphone: std::sync::Arc::new(tokio::sync::watch::channel(microphone).0),
+             share,
+             guest_image: Default::default(),
++            text_field: None,
+         }
+     }
+ }
+diff --git a/kycontroller/src/kymux_controller/requests.rs b/kycontroller/src/kymux_controller/requests.rs
+index 5738aac..65d32b2 100644
+--- a/kycontroller/src/kymux_controller/requests.rs
++++ b/kycontroller/src/kymux_controller/requests.rs
+@@ -94,6 +94,8 @@ pub(crate) async fn start_session(
+     let hdr = crate::hdr::requested(&request);
+     // KyberNow (0085): `uplink`, the upstream kinds, beside the request too.
+     let uplink = crate::uplink::requested(&request);
++    // KyberNow (0093): `text_field`, for an app without a keyboard.
++    let text_field = crate::text_field::requested(&request);
+     let request: StartRequest = match serde_json::from_value(request.into_inner()) {
+         Ok(request) => request,
+         Err(err) => {
+@@ -298,6 +300,9 @@ pub(crate) async fn start_session(
+                 ));
+             }
+ 
++            // KyberNow (0093): told from now on, or no longer.
++            crate::text_field::started(&ctrl, &session_id, text_field);
++
+             // KyberNow (0085): `uplink` beside kyctl-common's response.
+             let mut body = serde_json::to_value(StartSessionResponse {
+                 session_id: Some(numeric_session_id),
+diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
+index 9d23d6e..84f49f4 100644
+--- a/kycontroller/src/main.rs
++++ b/kycontroller/src/main.rs
+@@ -66,6 +66,8 @@ mod security;
+ mod session;
+ mod statemachine;
+ mod streams;
++// KyberNow (0093)
++mod text_field;
+ mod tls;
+ mod tray;
+ mod uplink;
+@@ -495,6 +497,10 @@ async fn websocket_service(
+         sender.send(HostEvent::DisplayList { displays });
+ 
+         let ret = ctrl.with_session(&session_id, |session| {
++            // KyberNow (0093): the new control plane hears the field again.
++            if let Some(told) = &mut session.text_field {
++                *told = Default::default();
++            }
+             // A control plane already set means a reconnect.
+             let step = match session
+                 .session
+@@ -1013,6 +1019,8 @@ async fn real_main(config: config::Config) -> Result<()> {
+     }
+ 
+     let _session_exp_task = session::expiration::expiration_task(ctrl.clone());
++    // KyberNow (0093): reads nothing until an app asks.
++    text_field::watch(ctrl.clone());
+ 
+     #[cfg(feature = "kyhub")]
+     let agent_task =
+diff --git a/kycontroller/src/text_field/linux.rs b/kycontroller/src/text_field/linux.rs
+new file mode 100644
+index 0000000..ffa9ee1
+--- /dev/null
++++ b/kycontroller/src/text_field/linux.rs
+@@ -0,0 +1,117 @@
++// KyberNow (0093): the focused field of a Linux computer, said by
++// `kybernow-display text-field` (AT-SPI), a line per change:
++// `<kind> <locked: 0 or 1>`, the same line again for a click in the field.
++
++use std::io::{BufRead, BufReader};
++use std::path::PathBuf;
++use std::process::{Child, Command, Stdio};
++use std::sync::{Arc, Mutex};
++
++use kyctl_common::text_field::{TextField, TextFieldKind};
++use log::{info, warn};
++
++use super::Reading;
++
++/// The Station's display agent: named by the environment, in the package
++/// (`runtime/bin/kycontroller`, `bin/kybernow-display`), or beside.
++fn agent() -> Option<PathBuf> {
++    if let Some(path) = std::env::var_os("KYBERNOW_DISPLAY_AGENT") {
++        return Some(PathBuf::from(path));
++    }
++    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
++    ["../../bin", "."]
++        .iter()
++        .map(|sub| dir.join(sub).join("kybernow-display"))
++        .find(|path| path.is_file())
++}
++
++/// None for a line that says nothing.
++fn parse(line: &str) -> Option<TextField> {
++    let mut words = line.split_whitespace();
++    let kind = TextFieldKind::parse(words.next()?)?;
++    let locked = words.next() == Some("1");
++    Some(TextField {
++        kind,
++        locked,
++        clicks: false,
++    })
++}
++
++pub(super) struct Reader {
++    agent: Option<Child>,
++    said: Arc<Mutex<Reading>>,
++}
++
++impl Reader {
++    pub(super) fn new() -> Self {
++        let said = Arc::new(Mutex::new(Reading::default()));
++        let agent = agent().and_then(|path| {
++            Command::new(path)
++                .arg("text-field")
++                .stdin(Stdio::piped())
++                .stdout(Stdio::piped())
++                .stderr(Stdio::null())
++                .spawn()
++                .inspect_err(|err| warn!("Text field: kybernow-display not started: {err}"))
++                .ok()
++        });
++        let Some(mut agent) = agent else {
++            info!("Text field: this computer cannot tell");
++            return Self { agent: None, said };
++        };
++        if let Some(out) = agent.stdout.take() {
++            let said = Arc::clone(&said);
++            std::thread::spawn(move || {
++                for line in BufReader::new(out).lines().map_while(Result::ok) {
++                    let Some(field) = parse(&line) else { continue };
++                    let mut said = said.lock().unwrap_or_else(|e| e.into_inner());
++                    let clicked = said.field == field;
++                    *said = Reading { field, clicked };
++                }
++                // The agent ended: this computer no longer tells.
++                *said.lock().unwrap_or_else(|e| e.into_inner()) = Reading::default();
++            });
++        }
++        Self {
++            agent: Some(agent),
++            said,
++        }
++    }
++
++    pub(super) fn read(&mut self) -> Option<Reading> {
++        let mut said = self.said.lock().unwrap_or_else(|e| e.into_inner());
++        let reading = *said;
++        said.clicked = false;
++        Some(reading)
++    }
++}
++
++impl Drop for Reader {
++    fn drop(&mut self) {
++        if let Some(mut agent) = self.agent.take() {
++            let _ = agent.kill();
++            let _ = agent.wait();
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn lines() {
++        let field = |kind, locked| {
++            Some(TextField {
++                kind,
++                locked,
++                clicks: false,
++            })
++        };
++        assert_eq!(parse("text 0"), field(TextFieldKind::Text, false));
++        assert_eq!(parse("password 1"), field(TextFieldKind::Password, true));
++        assert_eq!(parse("search"), field(TextFieldKind::Search, false));
++        assert_eq!(parse(""), None);
++        assert_eq!(parse("date 0"), None);
++    }
++}
+diff --git a/kycontroller/src/text_field/macos.rs b/kycontroller/src/text_field/macos.rs
+new file mode 100644
+index 0000000..8ae822f
+--- /dev/null
++++ b/kycontroller/src/text_field/macos.rs
+@@ -0,0 +1,271 @@
++// KyberNow (0093): the focused field of a Mac, by the accessibility API, and
++// its lock screen. Only roles, the place of the field and the pointer are
++// read; the place never leaves this file.
++
++use std::ffi::{CStr, CString, c_char, c_void};
++use std::time::Instant;
++
++use kyctl_common::text_field::{TextField, TextFieldKind};
++
++use super::{Reading, inside};
++
++type CFTypeRef = *const c_void;
++
++const UTF8: u32 = 0x0800_0100;
++const AX_VALUE_POINT: u32 = 1;
++const AX_VALUE_SIZE: u32 = 2;
++const COMBINED_SESSION_STATE: i32 = 0;
++const LEFT_MOUSE_DOWN: u32 = 1;
++
++/// A CGPoint, and a CGSize.
++#[repr(C)]
++#[derive(Clone, Copy, Default)]
++struct Pair {
++    x: f64,
++    y: f64,
++}
++
++#[link(name = "ApplicationServices", kind = "framework")]
++unsafe extern "C" {
++    fn AXIsProcessTrusted() -> u8;
++    fn AXUIElementCreateSystemWide() -> CFTypeRef;
++    fn AXUIElementSetMessagingTimeout(element: CFTypeRef, seconds: f32) -> i32;
++    fn AXUIElementCopyAttributeValue(
++        element: CFTypeRef,
++        attribute: CFTypeRef,
++        value: *mut CFTypeRef,
++    ) -> i32;
++    fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut c_void) -> u8;
++    fn AXValueGetTypeID() -> usize;
++    fn CGSessionCopyCurrentDictionary() -> CFTypeRef;
++    fn CGEventCreate(source: CFTypeRef) -> CFTypeRef;
++    fn CGEventGetLocation(event: CFTypeRef) -> Pair;
++    fn CGEventSourceSecondsSinceLastEventType(state: i32, event: u32) -> f64;
++}
++
++#[link(name = "CoreFoundation", kind = "framework")]
++unsafe extern "C" {
++    fn CFDictionaryGetValue(dict: CFTypeRef, key: CFTypeRef) -> CFTypeRef;
++    fn CFStringCreateWithCString(
++        alloc: CFTypeRef,
++        string: *const c_char,
++        encoding: u32,
++    ) -> CFTypeRef;
++    fn CFStringGetCString(string: CFTypeRef, buffer: *mut c_char, size: isize, encoding: u32)
++    -> u8;
++    fn CFStringGetTypeID() -> usize;
++    fn CFGetTypeID(value: CFTypeRef) -> usize;
++    fn CFBooleanGetTypeID() -> usize;
++    fn CFBooleanGetValue(value: CFTypeRef) -> u8;
++    fn CFRelease(value: CFTypeRef);
++}
++
++/// An object this process owns, released with it. Never null.
++struct Owned(CFTypeRef);
++
++impl Owned {
++    fn new(value: CFTypeRef) -> Option<Self> {
++        (!value.is_null()).then_some(Self(value))
++    }
++
++    fn string(text: &str) -> Option<Self> {
++        let text = CString::new(text).ok()?;
++        // SAFETY: a null-terminated UTF-8 string, copied.
++        Self::new(unsafe { CFStringCreateWithCString(std::ptr::null(), text.as_ptr(), UTF8) })
++    }
++
++    fn attribute(&self, name: &str) -> Option<Self> {
++        let name = Self::string(name)?;
++        let mut value: CFTypeRef = std::ptr::null();
++        // SAFETY: an accessibility element, an attribute's name; the value is
++        // a copy to release.
++        let error = unsafe { AXUIElementCopyAttributeValue(self.0, name.0, &mut value) };
++        if error != 0 {
++            return None;
++        }
++        Self::new(value)
++    }
++
++    /// A role or subrole: short names of the system's.
++    fn role(&self, name: &str) -> Option<String> {
++        let value = self.attribute(name)?;
++        let mut buffer = [0 as c_char; 64];
++        // SAFETY: the type is checked, the buffer's size given; the buffer is
++        // null-terminated when the call succeeds.
++        unsafe {
++            if CFGetTypeID(value.0) != CFStringGetTypeID()
++                || CFStringGetCString(value.0, buffer.as_mut_ptr(), buffer.len() as isize, UTF8)
++                    == 0
++            {
++                return None;
++            }
++            Some(
++                CStr::from_ptr(buffer.as_ptr())
++                    .to_string_lossy()
++                    .into_owned(),
++            )
++        }
++    }
++
++    fn pair(&self, name: &str, kind: u32) -> Option<Pair> {
++        let value = self.attribute(name)?;
++        let mut out = Pair::default();
++        // SAFETY: the type is checked; AXValueGetValue writes the two doubles
++        // of the asked kind, or nothing.
++        let read = unsafe {
++            CFGetTypeID(value.0) == AXValueGetTypeID()
++                && AXValueGetValue(value.0, kind, (&raw mut out).cast()) != 0
++        };
++        read.then_some(out)
++    }
++}
++
++impl Drop for Owned {
++    fn drop(&mut self) {
++        // SAFETY: owned by this value, released once.
++        unsafe { CFRelease(self.0) }
++    }
++}
++
++fn kind_of(role: &str, subrole: Option<&str>) -> TextFieldKind {
++    match (role, subrole) {
++        ("AXSecureTextField", _) | (_, Some("AXSecureTextField")) => TextFieldKind::Password,
++        (_, Some("AXSearchField")) => TextFieldKind::Search,
++        ("AXIncrementor", _) => TextFieldKind::Number,
++        ("AXTextField" | "AXTextArea" | "AXComboBox", _) => TextFieldKind::Text,
++        _ => TextFieldKind::Elsewhere,
++    }
++}
++
++/// A boolean of the session's dictionary; None without it.
++fn boolean(dict: &Owned, key: &str) -> Option<bool> {
++    let key = Owned::string(key)?;
++    // SAFETY: a dictionary and a string; the value belongs to the dictionary
++    // and its type is checked.
++    unsafe {
++        let value = CFDictionaryGetValue(dict.0, key.0);
++        (!value.is_null() && CFGetTypeID(value) == CFBooleanGetTypeID())
++            .then(|| CFBooleanGetValue(value) != 0)
++    }
++}
++
++/// The lock screen, or another account's session or sign-in window.
++fn locked() -> bool {
++    // SAFETY: a copy to release, or null without a graphical session.
++    let Some(dict) = Owned::new(unsafe { CGSessionCopyCurrentDictionary() }) else {
++        return false;
++    };
++    boolean(&dict, "CGSSessionScreenIsLocked") == Some(true)
++        || boolean(&dict, "kCGSSessionOnConsoleKey") == Some(false)
++}
++
++pub(super) struct Reader {
++    system: Option<Owned>,
++    last: Instant,
++}
++
++impl Reader {
++    pub(super) fn new() -> Self {
++        // SAFETY: an object to release.
++        let system = Owned::new(unsafe { AXUIElementCreateSystemWide() });
++        if let Some(system) = &system {
++            // An application that does not answer: unknown, rather than a wait.
++            // SAFETY: the element just made.
++            unsafe { AXUIElementSetMessagingTimeout(system.0, 0.25) };
++        }
++        Self {
++            system,
++            last: Instant::now(),
++        }
++    }
++
++    pub(super) fn read(&mut self) -> Option<Reading> {
++        let since = self.last.elapsed().as_secs_f64();
++        self.last = Instant::now();
++        // SAFETY: no argument to get wrong.
++        let clicked = unsafe {
++            CGEventSourceSecondsSinceLastEventType(COMBINED_SESSION_STATE, LEFT_MOUSE_DOWN)
++        } <= since;
++        if locked() {
++            // Its only field: a click anywhere aims at it.
++            let kind = TextFieldKind::Password;
++            return Some(Reading {
++                field: TextField {
++                    kind,
++                    locked: true,
++                    clicks: true,
++                },
++                clicked,
++            });
++        }
++        let (kind, clicked) = self.focused(clicked).unwrap_or_default();
++        Some(Reading {
++            field: TextField {
++                kind,
++                locked: false,
++                clicks: true,
++            },
++            clicked,
++        })
++    }
++
++    /// None: the Mac does not say (no permission, an application that exposes
++    /// nothing).
++    fn focused(&self, clicked: bool) -> Option<(TextFieldKind, bool)> {
++        // SAFETY: no argument.
++        if unsafe { AXIsProcessTrusted() } == 0 {
++            return None;
++        }
++        let focused = self.system.as_ref()?.attribute("AXFocusedUIElement")?;
++        let role = focused.role("AXRole")?;
++        let kind = kind_of(&role, focused.role("AXSubrole").as_deref());
++        let clicked = clicked && kind.is_field() && pointer_on(&focused).unwrap_or(false);
++        Some((kind, clicked))
++    }
++}
++
++/// The pointer is on the element.
++fn pointer_on(element: &Owned) -> Option<bool> {
++    let origin = element.pair("AXPosition", AX_VALUE_POINT)?;
++    let size = element.pair("AXSize", AX_VALUE_SIZE)?;
++    // SAFETY: an event to release, read for the pointer's position.
++    let pointer = unsafe {
++        let event = Owned::new(CGEventCreate(std::ptr::null()))?;
++        CGEventGetLocation(event.0)
++    };
++    let rect = (origin.x, origin.y, origin.x + size.x, origin.y + size.y);
++    Some(inside((pointer.x, pointer.y), rect))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn roles() {
++        for (role, subrole, kind) in [
++            ("AXTextField", None, TextFieldKind::Text),
++            ("AXTextArea", None, TextFieldKind::Text),
++            ("AXComboBox", None, TextFieldKind::Text),
++            (
++                "AXTextField",
++                Some("AXSecureTextField"),
++                TextFieldKind::Password,
++            ),
++            ("AXSecureTextField", None, TextFieldKind::Password),
++            ("AXTextField", Some("AXSearchField"), TextFieldKind::Search),
++            ("AXIncrementor", None, TextFieldKind::Number),
++            ("AXButton", None, TextFieldKind::Elsewhere),
++            ("AXWebArea", None, TextFieldKind::Elsewhere),
++        ] {
++            assert_eq!(kind_of(role, subrole), kind, "{role} {subrole:?}");
++        }
++    }
++
++    #[test]
++    fn a_reading_never_fails() {
++        // Whatever this computer shows and allows.
++        let mut reader = Reader::new();
++        assert!(reader.read().is_some());
++    }
++}
+diff --git a/kycontroller/src/text_field/mod.rs b/kycontroller/src/text_field/mod.rs
+new file mode 100644
+index 0000000..e903fc7
+--- /dev/null
++++ b/kycontroller/src/text_field/mod.rs
+@@ -0,0 +1,260 @@
++// KyberNow (0093): what the computer's keyboard focus asks to type, told to
++// the apps that have no keyboard of their own (docs/clavier-automatique.md).
++//
++// An app asks with `text_field` (a version, 1) beside kyctl-common's start
++// request, like `uplink`; an older Station ignores it. Nothing is read while
++// no app asked. While one did, a thread of its own reads the system's
++// accessibility every `EVERY`:
++// - Windows: UI Automation, on the desktop that takes the input (this process
++//   runs as SYSTEM: an application run as administrator and the UAC prompt
++//   are read too);
++// - Mac: the accessibility API (the Station already holds the permission);
++// - Linux: AT-SPI, by `kybernow-display text-field`, a line per change.
++//
++// Each such session hears `HostEvent::TextField` when the kind of field
++// changes, and again when the person clicks in the field that already has the
++// focus: the app opens its keyboard only on a field the person just aimed at,
++// and nothing else would tell it so. Linux says so only when the click moves
++// the text cursor (Wayland shows its clicks to nobody): `clicks` is false. A share guest without the keyboard and
++// mouse hears nothing until it is given them.
++//
++// Only the kind of field is read and sent: never its text, its name, its
++// place nor its application. None of it is logged.
++
++#[cfg(target_os = "linux")]
++mod linux;
++#[cfg(target_os = "macos")]
++mod macos;
++#[cfg(windows)]
++mod windows;
++
++#[cfg(target_os = "linux")]
++use linux as platform;
++#[cfg(target_os = "macos")]
++use macos as platform;
++#[cfg(windows)]
++use windows as platform;
++
++use std::sync::OnceLock;
++use std::thread::Thread;
++use std::time::Duration;
++
++use actix_web::web;
++use kyctl_common::host_events::HostEvent;
++use kyctl_common::text_field::TextField;
++use log::{info, warn};
++
++use crate::controller::{ClientSession, Controller};
++
++/// How often the focus is read while an app asks for it.
++const EVERY: Duration = Duration::from_millis(200);
++
++/// The reading thread, parked while no app asks.
++static WATCH: OnceLock<Thread> = OnceLock::new();
++
++/// What a reading gives.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++struct Reading {
++    field: TextField,
++    /// The person clicked, since the last reading, in the field that has the
++    /// focus.
++    clicked: bool,
++}
++
++/// What a session that asked was last told.
++#[derive(Debug, Default)]
++pub(crate) struct Told(Option<TextField>);
++
++impl Told {
++    /// Whether this reading goes to the session.
++    fn hears(&mut self, reading: Reading, may_type: bool) -> bool {
++        if !may_type {
++            // Given the keyboard later, it hears the field of that moment.
++            self.0 = None;
++            return false;
++        }
++        let again = reading.clicked && reading.field.kind.is_field();
++        if self.0 == Some(reading.field) && !again {
++            return false;
++        }
++        self.0 = Some(reading.field);
++        true
++    }
++}
++
++/// `text_field` of a start request: the app wants to know.
++pub(crate) fn requested(request: &serde_json::Value) -> bool {
++    request
++        .get("text_field")
++        .and_then(serde_json::Value::as_u64)
++        .is_some_and(|version| version >= 1)
++}
++
++/// The host, or a share guest given the keyboard and mouse.
++fn may_type(session: &ClientSession) -> bool {
++    crate::kybernow::input_rights(session.share.as_ref()).is_none_or(|r| r.keyboard_mouse)
++}
++
++/// A session's stream started: it hears the present field, then each change
++/// (nothing any more if it did not ask this time).
++pub(crate) fn started(ctrl: &Controller, session: &uuid::Uuid, asked: bool) {
++    let _ = ctrl.with_session(session, |s| {
++        s.text_field = asked.then(Told::default);
++        Ok(())
++    });
++    if asked && let Some(thread) = WATCH.get() {
++        thread.unpark();
++    }
++}
++
++/// Starts the reading thread (parked until an app asks).
++pub(crate) fn watch(ctrl: web::Data<Controller>) {
++    let ctrl = ctrl.into_inner();
++    let spawned = std::thread::Builder::new()
++        .name("kn-text-field".into())
++        .spawn(move || {
++            loop {
++                if wanted(&ctrl) == Wanted::No {
++                    std::thread::park();
++                    continue;
++                }
++                info!("Text field: read for an app without a keyboard");
++                // On a thread of its own: Windows ties a thread to a desktop
++                // for good, and the lock screen is on another one.
++                let ctrl = &ctrl;
++                let ended = std::thread::scope(|scope| scope.spawn(|| read(ctrl)).join());
++                if ended.is_err() {
++                    warn!("Text field: the reading failed, tried again in 5 s");
++                    std::thread::sleep(Duration::from_secs(5));
++                }
++            }
++        });
++    match spawned {
++        Ok(handle) => {
++            let _ = WATCH.set(handle.thread().clone());
++        }
++        Err(err) => warn!("Text field: no thread to read it: {err}"),
++    }
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Wanted {
++    /// No session asked: the thread sleeps.
++    No,
++    /// Sessions asked, but none may type for now (share guests).
++    Later,
++    Now,
++}
++
++fn wanted(ctrl: &Controller) -> Wanted {
++    let mut wanted = Wanted::No;
++    ctrl.for_each_session(|s| {
++        if s.text_field.is_none() || wanted == Wanted::Now {
++            return;
++        }
++        wanted = if may_type(s) {
++            Wanted::Now
++        } else {
++            Wanted::Later
++        };
++    });
++    wanted
++}
++
++/// Reads and tells until no session asks, or the reader has to be made again.
++fn read(ctrl: &Controller) {
++    let mut reader = platform::Reader::new();
++    loop {
++        match wanted(ctrl) {
++            Wanted::No => return,
++            Wanted::Later => {}
++            Wanted::Now => {
++                let Some(reading) = reader.read() else {
++                    return;
++                };
++                tell(ctrl, reading);
++            }
++        }
++        std::thread::sleep(EVERY);
++    }
++}
++
++fn tell(ctrl: &Controller, reading: Reading) {
++    ctrl.for_each_session(|s| {
++        let allowed = may_type(s);
++        let (Some(told), Some(streaming)) = (&mut s.text_field, &s.session) else {
++            return;
++        };
++        if told.hears(reading, allowed) {
++            streaming
++                .host_event_sender
++                .send(HostEvent::TextField(reading.field));
++        }
++    });
++}
++
++/// Whether a point is in a rectangle (left, top, right, bottom).
++#[cfg(any(windows, target_os = "macos", test))]
++fn inside(point: (f64, f64), rect: (f64, f64, f64, f64)) -> bool {
++    point.0 >= rect.0 && point.1 >= rect.1 && point.0 < rect.2 && point.1 < rect.3
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use kyctl_common::text_field::TextFieldKind;
++
++    fn reading(kind: TextFieldKind, clicked: bool) -> Reading {
++        Reading {
++            field: TextField {
++                kind,
++                locked: false,
++                clicks: true,
++            },
++            clicked,
++        }
++    }
++
++    #[test]
++    fn only_an_app_that_asks_is_told() {
++        assert!(requested(&serde_json::json!({ "text_field": 1 })));
++        assert!(requested(&serde_json::json!({ "text_field": 2 })));
++        for other in [
++            serde_json::json!({}),
++            serde_json::json!({ "text_field": 0 }),
++            serde_json::json!({ "text_field": true }),
++            serde_json::json!({ "text_field": null }),
++        ] {
++            assert!(!requested(&other), "{other}");
++        }
++    }
++
++    #[test]
++    fn a_change_is_told_once_and_a_click_in_the_field_again() {
++        let mut told = Told::default();
++        assert!(told.hears(reading(TextFieldKind::Unknown, false), true));
++        assert!(!told.hears(reading(TextFieldKind::Unknown, true), true));
++        assert!(told.hears(reading(TextFieldKind::Text, true), true));
++        assert!(!told.hears(reading(TextFieldKind::Text, false), true));
++        assert!(told.hears(reading(TextFieldKind::Text, true), true));
++        assert!(told.hears(reading(TextFieldKind::Elsewhere, true), true));
++        assert!(!told.hears(reading(TextFieldKind::Elsewhere, true), true));
++    }
++
++    #[test]
++    fn a_guest_hears_once_given_the_keyboard() {
++        let mut told = Told::default();
++        assert!(!told.hears(reading(TextFieldKind::Password, true), false));
++        assert!(told.hears(reading(TextFieldKind::Password, false), true));
++        assert!(!told.hears(reading(TextFieldKind::Password, false), false));
++        assert!(told.hears(reading(TextFieldKind::Password, false), true));
++    }
++
++    #[test]
++    fn the_edges_of_a_field() {
++        let rect = (10.0, 10.0, 20.0, 20.0);
++        assert!(inside((10.0, 10.0), rect));
++        assert!(!inside((20.0, 15.0), rect));
++        assert!(!inside((15.0, 9.9), rect));
++    }
++}
+diff --git a/kycontroller/src/text_field/windows.rs b/kycontroller/src/text_field/windows.rs
+new file mode 100644
+index 0000000..e406bc4
+--- /dev/null
++++ b/kycontroller/src/text_field/windows.rs
+@@ -0,0 +1,473 @@
++// KyberNow (0093): the focused field of a PC, by UI Automation, and its lock
++// screen. Only the kind of control, its flags and its rectangle are read,
++// never its value nor its name; the rectangle never leaves this file.
++//
++// kycontroller runs as SYSTEM in the user's session (kyservice): applications
++// run as administrator answer too.
++
++use std::time::{Duration, Instant};
++
++use kyctl_common::text_field::{TextField, TextFieldKind};
++use log::warn;
++use windows::Win32::System::Com::{
++    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
++};
++use windows::Win32::UI::Accessibility::{
++    CUIAutomation8, IUIAutomation2, IUIAutomationElement, IUIAutomationValuePattern,
++    UIA_CONTROLTYPE_ID, UIA_DocumentControlTypeId, UIA_EditControlTypeId, UIA_SpinnerControlTypeId,
++    UIA_TextEditPatternId, UIA_ValuePatternId,
++};
++use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree, POINT};
++use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
++use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_USER, TokenUser};
++use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
++use windows_sys::Win32::System::RemoteDesktop::{
++    WTS_CURRENT_SERVER_HANDLE, WTS_PROCESS_INFOW, WTSEnumerateProcessesW, WTSFreeMemory,
++    WTSGetActiveConsoleSessionId, WTSINFOEXW, WTSQuerySessionInformationW, WTSQueryUserToken,
++    WTSSessionInfoEx,
++};
++use windows_sys::Win32::System::StationsAndDesktops::{
++    CloseDesktop, GetUserObjectInformationW, HDESK, OpenInputDesktop, SetThreadDesktop, UOI_NAME,
++};
++use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
++use windows_sys::Win32::UI::WindowsAndMessaging::GetPhysicalCursorPos;
++
++use super::{Reading, inside};
++
++/// The Windows Hello PIN's credential provider.
++const PIN_PROVIDER: &str = "{d6886603-9d2f-4eb2-b667-1971041fa96b}";
++const LOGON_UI_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI";
++/// `WTSINFOEX_LEVEL1_W::SessionFlags` of a locked session.
++const WTS_SESSIONSTATE_LOCK: i32 = 0;
++/// How often the lock screen is looked for.
++const LOCK_EVERY: Duration = Duration::from_secs(1);
++/// An application that does not answer: unknown, rather than a wait (ms).
++const ANSWER_WITHIN: u32 = 250;
++/// As kynput: with less, GetAsyncKeyState says nothing of the mouse.
++const GENERIC_ALL: u32 = 0x1000_0000;
++
++/// What UI Automation says of the focused control.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Control {
++    Edit,
++    Document,
++    Spinner,
++    /// Windows Terminal and the console: text, without an edit control.
++    Terminal,
++    /// Something else that lets its text be edited.
++    Editor,
++    Other,
++}
++
++/// `read_only`: None when the control does not say.
++fn kind_of(control: Control, password: bool, read_only: Option<bool>, aria: &str) -> TextFieldKind {
++    if password {
++        return TextFieldKind::Password;
++    }
++    let typed = match control {
++        Control::Spinner => return TextFieldKind::Number,
++        Control::Terminal | Control::Editor => true,
++        Control::Edit => read_only != Some(true),
++        // A web page or a viewer is a read-only document, a letter is not.
++        Control::Document => read_only == Some(false),
++        Control::Other => false,
++    };
++    match (typed, aria) {
++        (false, _) => TextFieldKind::Elsewhere,
++        (true, "searchbox") => TextFieldKind::Search,
++        (true, "spinbutton") => TextFieldKind::Number,
++        (true, _) => TextFieldKind::Text,
++    }
++}
++
++/// The desktop that takes the input, and its name (`Default`, `Winlogon`).
++struct Desktop {
++    handle: HDESK,
++    name: Vec<u16>,
++}
++
++impl Desktop {
++    fn input() -> Option<Self> {
++        let mut name = [0u16; 64];
++        // SAFETY: a handle this value closes; the name's buffer has its size.
++        unsafe {
++            let handle = OpenInputDesktop(0, 0, GENERIC_ALL);
++            if handle.is_null() {
++                return None;
++            }
++            let mut desktop = Self {
++                handle,
++                name: Vec::new(),
++            };
++            if GetUserObjectInformationW(
++                handle,
++                UOI_NAME,
++                name.as_mut_ptr().cast(),
++                size_of_val(&name) as u32,
++                std::ptr::null_mut(),
++            ) == 0
++            {
++                return None;
++            }
++            desktop.name = name.into_iter().take_while(|&c| c != 0).collect();
++            Some(desktop)
++        }
++    }
++}
++
++impl Drop for Desktop {
++    fn drop(&mut self) {
++        // SAFETY: opened by `input`, closed once (refused, without harm,
++        // while the thread is on it).
++        unsafe { CloseDesktop(self.handle) };
++    }
++}
++
++pub(super) struct Reader {
++    automation: Option<IUIAutomation2>,
++    com: bool,
++    /// The desktop this thread is on.
++    desktop: Option<Desktop>,
++    lock: Option<TextFieldKind>,
++    lock_read: Option<Instant>,
++}
++
++impl Reader {
++    pub(super) fn new() -> Self {
++        let desktop = Desktop::input();
++        // SAFETY: a thread without any window yet (it has just started).
++        if let Some(desktop) = &desktop
++            && unsafe { SetThreadDesktop(desktop.handle) } == 0
++        {
++            warn!(
++                "Text field: desktop refused ({})",
++                std::io::Error::last_os_error()
++            );
++        }
++        // SAFETY: this thread's own apartment, left in `drop`.
++        let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
++        // SAFETY: COM is ready on this thread.
++        let automation: Option<IUIAutomation2> =
++            unsafe { CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) }
++                .inspect_err(|err| warn!("Text field: no UI Automation: {err}"))
++                .ok();
++        if let Some(automation) = &automation {
++            // SAFETY: two durations in milliseconds.
++            unsafe {
++                let _ = automation.SetConnectionTimeout(ANSWER_WITHIN);
++                let _ = automation.SetTransactionTimeout(ANSWER_WITHIN);
++            }
++        }
++        Self {
++            automation,
++            com,
++            desktop,
++            lock: None,
++            lock_read: None,
++        }
++    }
++
++    /// None: the input went to another desktop, to read from another thread.
++    pub(super) fn read(&mut self) -> Option<Reading> {
++        let name = |d: &Option<Desktop>| d.as_ref().map(|d| d.name.clone());
++        if name(&Desktop::input()) != name(&self.desktop) {
++            return None;
++        }
++        // Down, or pressed since the last call.
++        // SAFETY: no pointer.
++        let clicked = unsafe { GetAsyncKeyState(VK_LBUTTON.into()) } != 0;
++        if self.lock_read.is_none_or(|at| at.elapsed() >= LOCK_EVERY) {
++            self.lock_read = Some(Instant::now());
++            self.lock = lock_screen();
++        }
++        if let Some(kind) = self.lock {
++            // Its only field: a click anywhere aims at it.
++            return Some(Reading {
++                field: TextField {
++                    kind,
++                    locked: true,
++                    clicks: true,
++                },
++                clicked,
++            });
++        }
++        let (kind, clicked) = self.focused(clicked).unwrap_or_default();
++        Some(Reading {
++            field: TextField {
++                kind,
++                locked: false,
++                clicks: true,
++            },
++            clicked,
++        })
++    }
++
++    /// None: Windows does not say.
++    fn focused(&self, clicked: bool) -> Option<(TextFieldKind, bool)> {
++        // SAFETY: COM calls on objects of this apartment.
++        unsafe {
++            let focused = self.automation.as_ref()?.GetFocusedElement().ok()?;
++            let control = focused.CurrentControlType().ok()?;
++            let password = focused.CurrentIsPassword().is_ok_and(|v| v.as_bool());
++            let control = match control_of(control, || {
++                focused
++                    .CurrentClassName()
++                    .map(|name| name.to_string())
++                    .unwrap_or_default()
++            }) {
++                // A web page's own editor (messages, documents): a group.
++                Control::Other if focused.GetCurrentPattern(UIA_TextEditPatternId).is_ok() => {
++                    Control::Editor
++                }
++                control => control,
++            };
++            let typed = matches!(control, Control::Edit | Control::Document);
++            let read_only = typed.then(|| read_only(&focused)).flatten();
++            let aria = match typed {
++                true => focused.CurrentAriaRole().map(|r| r.to_string()),
++                false => Ok(String::new()),
++            };
++            let kind = kind_of(control, password, read_only, &aria.unwrap_or_default());
++            let clicked = clicked && kind.is_field() && pointer_on(&focused).unwrap_or(false);
++            Some((kind, clicked))
++        }
++    }
++}
++
++impl Drop for Reader {
++    fn drop(&mut self) {
++        self.automation = None;
++        if self.com {
++            // SAFETY: once for the CoInitializeEx of `new`, nothing of COM left.
++            unsafe { CoUninitialize() };
++        }
++    }
++}
++
++fn control_of(control: UIA_CONTROLTYPE_ID, class: impl FnOnce() -> String) -> Control {
++    if control == UIA_EditControlTypeId {
++        return Control::Edit;
++    }
++    if control == UIA_SpinnerControlTypeId {
++        return Control::Spinner;
++    }
++    match class().as_str() {
++        "TermControl" | "ConsoleWindowClass" => Control::Terminal,
++        _ if control == UIA_DocumentControlTypeId => Control::Document,
++        _ => Control::Other,
++    }
++}
++
++/// Whether the text can be changed; None when the control does not say.
++unsafe fn read_only(element: &IUIAutomationElement) -> Option<bool> {
++    // SAFETY: a COM object of this apartment.
++    unsafe {
++        let value: IUIAutomationValuePattern =
++            element.GetCurrentPatternAs(UIA_ValuePatternId).ok()?;
++        value.CurrentIsReadOnly().ok().map(|v| v.as_bool())
++    }
++}
++
++/// The pointer is on the element.
++unsafe fn pointer_on(element: &IUIAutomationElement) -> Option<bool> {
++    let mut at = POINT { x: 0, y: 0 };
++    // SAFETY: a COM object of this apartment; a point to fill.
++    let r = unsafe {
++        if GetPhysicalCursorPos(&mut at) == 0 {
++            return None;
++        }
++        element.CurrentBoundingRectangle().ok()?
++    };
++    Some(inside(
++        (at.x.into(), at.y.into()),
++        (r.left.into(), r.top.into(), r.right.into(), r.bottom.into()),
++    ))
++}
++
++fn wide(text: &str) -> Vec<u16> {
++    text.encode_utf16().chain(std::iter::once(0)).collect()
++}
++
++/// # Safety
++/// `text` is null or a null-terminated string.
++unsafe fn from_wide(text: *const u16) -> String {
++    if text.is_null() {
++        return String::new();
++    }
++    // SAFETY: read up to its null, as promised.
++    unsafe {
++        let len = (0..).take_while(|&i| *text.add(i) != 0).count();
++        String::from_utf16_lossy(std::slice::from_raw_parts(text, len))
++    }
++}
++
++/// What the lock or sign-in screen asks for; None while it does not show.
++/// LogonUI also draws the menu of Ctrl+Alt+Del over an open session.
++fn lock_screen() -> Option<TextFieldKind> {
++    // SAFETY: no argument.
++    let session = unsafe { WTSGetActiveConsoleSessionId() };
++    if session == u32::MAX || !locked_or_signed_out(session) || !logon_ui_runs(session) {
++        return None;
++    }
++    // The provider the account last signed in with: the screen opens on it.
++    let provider = session_sid(session)
++        .and_then(|sid| registry_string(&format!(r"{LOGON_UI_KEY}\UserTile"), &sid))
++        .or_else(|| registry_string(LOGON_UI_KEY, "LastLoggedOnProvider"))
++        .unwrap_or_default();
++    Some(asked_by(&provider))
++}
++
++/// The PIN, or else the whole keyboard (password, face, fingerprint…).
++fn asked_by(provider: &str) -> TextFieldKind {
++    if provider.eq_ignore_ascii_case(PIN_PROVIDER) {
++        TextFieldKind::Pin
++    } else {
++        TextFieldKind::Password
++    }
++}
++
++fn logon_ui_runs(session: u32) -> bool {
++    let mut processes: *mut WTS_PROCESS_INFOW = std::ptr::null_mut();
++    let mut count = 0u32;
++    // SAFETY: Windows gives an array of `count` entries, freed after use.
++    unsafe {
++        if WTSEnumerateProcessesW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &mut processes, &mut count) == 0
++        {
++            return false;
++        }
++        let runs = std::slice::from_raw_parts(processes, count as usize)
++            .iter()
++            .any(|p| {
++                p.SessionId == session
++                    && from_wide(p.pProcessName).eq_ignore_ascii_case("LogonUI.exe")
++            });
++        WTSFreeMemory(processes.cast());
++        runs
++    }
++}
++
++fn locked_or_signed_out(session: u32) -> bool {
++    let mut info: *mut u16 = std::ptr::null_mut();
++    let mut bytes = 0u32;
++    // SAFETY: Windows gives a WTSINFOEXW (its size is checked), freed after use.
++    unsafe {
++        if WTSQuerySessionInformationW(
++            WTS_CURRENT_SERVER_HANDLE,
++            session,
++            WTSSessionInfoEx,
++            &mut info,
++            &mut bytes,
++        ) == 0
++        {
++            return false;
++        }
++        let locked = bytes as usize >= size_of::<WTSINFOEXW>() && {
++            let level = &(*info.cast::<WTSINFOEXW>()).Data.WTSInfoExLevel1;
++            level.UserName[0] == 0 || level.SessionFlags == WTS_SESSIONSTATE_LOCK
++        };
++        WTSFreeMemory(info.cast());
++        locked
++    }
++}
++
++/// The identifier of the session's account, under which Windows keeps its
++/// last provider (kept in this process).
++fn session_sid(session: u32) -> Option<String> {
++    let mut token: HANDLE = std::ptr::null_mut();
++    let mut needed = 0u32;
++    // SAFETY: a token closed after use, a buffer of the size Windows asks
++    // for, aligned for TOKEN_USER; a string freed after its copy.
++    unsafe {
++        if WTSQueryUserToken(session, &mut token) == 0 {
++            return None;
++        }
++        GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed);
++        let mut buffer = vec![0u64; (needed as usize).div_ceil(8).max(1)];
++        let read = GetTokenInformation(
++            token,
++            TokenUser,
++            buffer.as_mut_ptr().cast(),
++            (buffer.len() * 8) as u32,
++            &mut needed,
++        );
++        CloseHandle(token);
++        if read == 0 {
++            return None;
++        }
++        let mut text: *mut u16 = std::ptr::null_mut();
++        if ConvertSidToStringSidW((*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid, &mut text) == 0
++        {
++            return None;
++        }
++        let sid = from_wide(text);
++        LocalFree(text.cast());
++        Some(sid)
++    }
++}
++
++/// A string value under HKLM.
++fn registry_string(key: &str, value: &str) -> Option<String> {
++    let (key, value) = (wide(key), wide(value));
++    let mut buffer = [0u16; 128];
++    let mut size = size_of_val(&buffer) as u32;
++    // SAFETY: two null-terminated strings, a buffer with its size; RegGetValueW
++    // terminates what it writes.
++    unsafe {
++        let status = RegGetValueW(
++            HKEY_LOCAL_MACHINE,
++            key.as_ptr(),
++            value.as_ptr(),
++            RRF_RT_REG_SZ,
++            std::ptr::null_mut(),
++            buffer.as_mut_ptr().cast(),
++            &mut size,
++        );
++        (status == 0).then(|| from_wide(buffer.as_ptr()))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn controls() {
++        use Control::*;
++        for (control, password, read_only, aria, kind) in [
++            (Edit, false, Some(false), "", TextFieldKind::Text),
++            (Edit, false, None, "textbox", TextFieldKind::Text),
++            (Edit, false, Some(true), "", TextFieldKind::Elsewhere),
++            (Edit, true, Some(false), "", TextFieldKind::Password),
++            (Edit, false, Some(false), "searchbox", TextFieldKind::Search),
++            (
++                Edit,
++                false,
++                Some(false),
++                "spinbutton",
++                TextFieldKind::Number,
++            ),
++            (Spinner, false, None, "", TextFieldKind::Number),
++            (Document, false, Some(true), "", TextFieldKind::Elsewhere),
++            (Document, false, None, "", TextFieldKind::Elsewhere),
++            (Document, false, Some(false), "", TextFieldKind::Text),
++            (Terminal, false, None, "", TextFieldKind::Text),
++            (Editor, false, None, "group", TextFieldKind::Text),
++            (Other, false, None, "searchbox", TextFieldKind::Elsewhere),
++        ] {
++            assert_eq!(kind_of(control, password, read_only, aria), kind);
++        }
++    }
++
++    #[test]
++    fn the_pin_asks_for_digits_and_nothing_else_does() {
++        assert_eq!(
++            asked_by("{D6886603-9D2F-4EB2-B667-1971041FA96B}"),
++            TextFieldKind::Pin
++        );
++        assert_eq!(
++            asked_by("{60B78E88-EAD8-445C-9CFD-0B87F74EA6CD}"),
++            TextFieldKind::Password
++        );
++        assert_eq!(asked_by(""), TextFieldKind::Password);
++    }
++}
+diff --git a/kyctl-common/src/host_events.rs b/kyctl-common/src/host_events.rs
+index f63fb62..851de0a 100644
+--- a/kyctl-common/src/host_events.rs
++++ b/kyctl-common/src/host_events.rs
+@@ -72,6 +72,10 @@ pub enum HostEvent {
+     StreamerPipelineEvent(StreamerPipelineEvent),
+     BitrateChanged { bitrate: u32 },
+     StreamEvent(crate::streams::StreamEvent),
++    /// KyberNow (0093): what the computer's keyboard focus asks to type, only
++    /// for an app that asked (`text_field` of the start request). An app that
++    /// does not know it logs it and goes on.
++    TextField(crate::text_field::TextField),
+ }
+ 
+ #[derive(Debug, Deserialize, Serialize)]
+diff --git a/kyctl-common/src/lib.rs b/kyctl-common/src/lib.rs
+index 9c6fb82..5dceaa2 100644
+--- a/kyctl-common/src/lib.rs
++++ b/kyctl-common/src/lib.rs
+@@ -30,6 +30,7 @@ pub mod rtp;
+ pub mod session;
+ pub mod set_bitrate;
+ pub mod streams;
++pub mod text_field;
+ 
+ use serde::{Deserialize, Serialize};
+ 
+diff --git a/kyctl-common/src/text_field.rs b/kyctl-common/src/text_field.rs
+new file mode 100644
+index 0000000..e3e6528
+--- /dev/null
++++ b/kyctl-common/src/text_field.rs
+@@ -0,0 +1,145 @@
++// KyberNow (0093): what the computer's keyboard focus asks to type, so that a
++// phone or a tablet opens its own keyboard on a text field and closes it when
++// the focus leaves (docs/clavier-automatique.md).
++//
++// Only the kind of field ever travels: never its text, its name, its place,
++// nor the application it belongs to.
++
++use serde::{Deserialize, Serialize};
++
++/// What the focused element takes.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
++#[serde(rename_all = "snake_case")]
++pub enum TextFieldKind {
++    /// Something else than text: a button, a list, the desktop.
++    Elsewhere,
++    Text,
++    Password,
++    Number,
++    Search,
++    /// The Windows Hello PIN of the lock screen.
++    Pin,
++    /// The computer cannot tell (a game, an application that says nothing).
++    /// Also a kind a later Station would add.
++    #[default]
++    #[serde(other)]
++    Unknown,
++}
++
++impl TextFieldKind {
++    /// The word used by the applications' core and the web client.
++    pub fn as_str(self) -> &'static str {
++        match self {
++            Self::Unknown => "unknown",
++            Self::Elsewhere => "elsewhere",
++            Self::Text => "text",
++            Self::Password => "password",
++            Self::Number => "number",
++            Self::Search => "search",
++            Self::Pin => "pin",
++        }
++    }
++
++    pub fn parse(word: &str) -> Option<Self> {
++        Some(match word {
++            "unknown" => Self::Unknown,
++            "elsewhere" => Self::Elsewhere,
++            "text" => Self::Text,
++            "password" => Self::Password,
++            "number" => Self::Number,
++            "search" => Self::Search,
++            "pin" => Self::Pin,
++            _ => return None,
++        })
++    }
++
++    /// Something can be typed there.
++    pub fn is_field(self) -> bool {
++        !matches!(self, Self::Unknown | Self::Elsewhere)
++    }
++}
++
++/// Sent when it changes, and again when the person clicks in the field that
++/// already has the focus.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
++pub struct TextField {
++    #[serde(default)]
++    pub kind: TextFieldKind,
++    /// The lock or sign-in screen shows.
++    #[serde(default)]
++    pub locked: bool,
++    /// The computer sees the clicks, and says this field again for one in it.
++    /// Otherwise (Linux) an app takes a tap after which the focus stays in a
++    /// field for a tap in that field.
++    #[serde(default)]
++    pub clicks: bool,
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const ALL: [TextFieldKind; 7] = [
++        TextFieldKind::Unknown,
++        TextFieldKind::Elsewhere,
++        TextFieldKind::Text,
++        TextFieldKind::Password,
++        TextFieldKind::Number,
++        TextFieldKind::Search,
++        TextFieldKind::Pin,
++    ];
++
++    #[test]
++    fn words_and_json_agree() {
++        for kind in ALL {
++            assert_eq!(TextFieldKind::parse(kind.as_str()), Some(kind));
++            assert_eq!(
++                serde_json::to_string(&kind).unwrap(),
++                format!("\"{}\"", kind.as_str())
++            );
++        }
++        assert_eq!(TextFieldKind::parse("field"), None);
++    }
++
++    #[test]
++    fn what_a_later_station_adds_is_read() {
++        let later: TextField =
++            serde_json::from_str(r#"{"kind":"date","locked":false,"more":1}"#).unwrap();
++        assert_eq!(later, TextField::default());
++        let bare: TextField = serde_json::from_str("{}").unwrap();
++        assert_eq!(bare, TextField::default());
++    }
++
++    #[test]
++    fn an_app_that_does_not_know_the_event_only_fails_to_read_it() {
++        // The frames of an older app: the event is an error it logs, the
++        // pings around it are read as before.
++        #[derive(Debug, Deserialize)]
++        enum OldEvent {
++            BitrateChanged {
++                #[allow(dead_code)]
++                bitrate: u32,
++            },
++        }
++        #[derive(Debug, Deserialize)]
++        #[allow(dead_code)]
++        enum OldFrame {
++            Ping { id: u64 },
++            Event { event: OldEvent },
++        }
++        let frame = serde_json::to_string(&crate::host_events::HostEventFrame::Event {
++            event: crate::host_events::HostEvent::TextField(TextField {
++                kind: TextFieldKind::Pin,
++                locked: true,
++                clicks: true,
++            }),
++        })
++        .unwrap();
++        assert_eq!(
++            frame,
++            r#"{"Event":{"event":{"TextField":{"kind":"pin","locked":true,"clicks":true}}}}"#
++        );
++        assert!(serde_json::from_str::<OldFrame>(&frame).is_err());
++        assert!(serde_json::from_str::<OldFrame>(r#"{"Ping":{"id":1}}"#).is_ok());
++    }
++}

@@ -1077,6 +1077,16 @@ pub struct KnPlatform {
     /// l'avis bref de link-ui (« Image en HEVC : PyroWave n'a pas pu démarrer
     /// sur cet appareil. »), à montrer une fois. Ajouté après `release_userdata`.
     pub on_pyrowave_fallback: Option<unsafe extern "C" fn(userdata: *mut c_void, codec: *const c_char, text: *const c_char)>,
+    /// L'appareil n'a pas de clavier physique et ouvre le sien, réglage
+    /// « Ouvrir le clavier tout seul » allumé (docs/clavier-automatique.md) :
+    /// le cœur demande à l'ordinateur le type du champ qui a le clavier.
+    pub opens_keyboard: bool,
+    /// Ouvrir le clavier de l'appareil avec ces touches (`text`, `password`,
+    /// `number`, `search`, `pin`), ou changer celles d'un clavier ouvert ;
+    /// `keys` nul : le refermer. Une app qui ne peut pas l'ouvrir le dit par
+    /// `kn_session_keyboard_by_hand(s, false)`. Jamais appelé sans
+    /// `opens_keyboard`. Ajouté après `on_pyrowave_fallback`.
+    pub on_keyboard: Option<unsafe extern "C" fn(userdata: *mut c_void, keys: *const c_char)>,
 }
 
 struct ApplePlatform {
@@ -1301,6 +1311,19 @@ impl Platform for ApplePlatform {
 
     fn sends_camera(&self) -> bool {
         self.cb.sends_camera
+    }
+
+    fn opens_keyboard(&self) -> bool {
+        self.cb.opens_keyboard
+    }
+
+    fn on_keyboard(&self, order: kybernow_core::rules::keyboard::Order) {
+        let Some(f) = self.cb.on_keyboard else { return };
+        let keys = match order {
+            kybernow_core::rules::keyboard::Order::Open(keys) => Some(CString::new(keys.code()).unwrap_or_default()),
+            kybernow_core::rules::keyboard::Order::Close => None,
+        };
+        unsafe { f(self.cb.userdata, keys.as_ref().map_or(std::ptr::null(), |k| k.as_ptr())) };
     }
 
     fn on_camera_offer(&self, offered: bool) {
@@ -1981,6 +2004,39 @@ pub unsafe extern "C" fn kn_session_set_pen_mode(s: *const KnSession, mode: *con
         let mode = pen_mode(mode);
         with(s, |s| s.set_pen_mode(mode));
     })
+}
+
+// Le clavier de l'appareil (docs/clavier-automatique.md), pour une app qui a
+// donné `opens_keyboard`.
+
+/// L'ouverture automatique, en cours de session : le réglage « Ouvrir le
+/// clavier tout seul », ou un clavier physique branché (`false`) ou débranché.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_set_auto_keyboard(s: *const KnSession, on: bool) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.set_auto_keyboard(on));
+    })
+}
+
+/// La personne a ouvert (`true`) ou replié le clavier elle-même.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_keyboard_by_hand(s: *const KnSession, open: bool) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.keyboard_by_hand(open));
+    })
+}
+
+/// Clavier ouvert, un toucher sur l'image : vrai, il va à l'ordinateur ;
+/// faux, il replie le clavier et rien ne part.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_keyboard_tap_goes_through(s: *const KnSession) -> bool {
+    kybernow_core::ffi_guard!({ with(s, |s| s.keyboard_tap_goes_through()).unwrap_or(false) })
+}
+
+/// « ABC » sur le pavé du code PIN : vrai, l'app passe aux touches `password`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_keyboard_letters(s: *const KnSession) -> bool {
+    kybernow_core::ffi_guard!({ with(s, |s| s.keyboard_letters().is_some()).unwrap_or(false) })
 }
 
 /// La ligne « Stylet » de la barre (et la tuile), dans la langue de l'app :

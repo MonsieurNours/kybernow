@@ -210,6 +210,8 @@ pub struct InputPipeline {
     switch: Mutex<()>,
     /// La chaîne tient le fil SDL du cœur (à rendre à l'arrêt).
     sdl_held: AtomicBool,
+    /// Les clics visent un champ de texte (docs/clavier-automatique.md).
+    keyboard: OnceLock<Arc<crate::keyboard::KeyboardLink>>,
     /// « Ctrl agit comme ⌘ » (face à une Station Mac) : Ctrl et ⊞ échangés
     /// dans [`Self::outgoing_scancode`].
     control_as_command: AtomicBool,
@@ -338,6 +340,7 @@ impl InputPipeline {
                 label,
                 switch: Mutex::new(()),
                 sdl_held: AtomicBool::new(core_pads),
+                keyboard: OnceLock::new(),
                 rumbling: Mutex::new(HashSet::new()),
                 control_as_command: AtomicBool::new(false),
                 kbm_allowed: AtomicBool::new(true),
@@ -1079,6 +1082,9 @@ impl InputPipeline {
         let display_id = screen.and_then(|s| self.screen_display_id(s)).unwrap_or(self.display_id);
         let packet = OwnedPacket::from_packet(pen.to_kynput(display_id, x, y).to_packet(InputTarget::Host));
         *self.pen_last.lock().unwrap() = (display_id, x, y);
+        if contact && !was {
+            self.aims();
+        }
         self.pen_contact.store(contact, Ordering::SeqCst);
         self.pen_in_range.store(pen.in_range, Ordering::SeqCst);
         if contact != was || !pen.in_range {
@@ -1099,10 +1105,24 @@ impl InputPipeline {
         }
     }
 
+    /// La session donne à la chaîne ce qui suit les clics.
+    pub(crate) fn attach_keyboard(&self, keyboard: Arc<crate::keyboard::KeyboardLink>) {
+        let _ = self.keyboard.set(keyboard);
+    }
+
+    fn aims(&self) {
+        if let Some(keyboard) = self.keyboard.get() {
+            keyboard.aimed();
+        }
+    }
+
     pub fn mouse_button(&self, button: MouseButtonType, pressed: bool) {
         let _switch = self.switch.lock().unwrap();
         if pressed && !self.kbm_ok() {
             return;
+        }
+        if pressed && button == MouseButtonType::Left {
+            self.aims();
         }
         self.held.lock().unwrap().mouse_button(button, pressed);
         self.reliably(OwnedPacket::from_packet(MouseButton { button, pressed }.to_packet(InputTarget::Host)), "clic");

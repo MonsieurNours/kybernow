@@ -50,6 +50,12 @@ final class SessionController: SessionModel {
     @Published private(set) var cameras: [CameraChoice] = []
     /// Clavier de l'écran ouvert.
     @Published private(set) var keyboardShown = false
+    /// Ouvert par l'ordinateur, sur un champ de texte (docs/clavier-automatique.md).
+    private var keyboardAuto = false
+    /// Le pavé du code PIN est sorti : « ABC » dans la rangée de touches.
+    @Published private(set) var keyboardPin = false
+    /// Un clavier demandé pendant l'arrivée de l'image.
+    private var keyboardWaiting: Task<Void, Never>?
     /// Manette à l'écran affichée (retenu pour cet ordinateur).
     @Published private(set) var screenPad = false
     /// Ctrl, Alt, ⊞ collants allumés (rangée de touches).
@@ -344,6 +350,10 @@ final class SessionController: SessionModel {
         engine.onGamepadCombo = { [weak self] in self?.gamepadCombo() }
         engine.onHDR = { [weak self] screens in self?.sessionHDR = screens.contains(true) }
         engine.onMicrophone = { [weak self] in self?.microphoneChanged($0) }
+        engine.onKeyboard = { [weak self] in self?.autoKeyboard($0) }
+        streamView.tapGoesThroughKeyboard = { [weak self, weak engine] in
+            self?.keyboardAuto == true && engine?.keyboardTapGoesThrough == true
+        }
 
         // Son : celui de la sortie (AirPods en audio spatial, ampli HDMI), ou resté sur l'ordinateur.
         let channels = settings.audio == .off ? 0 : (settings.audio == .auto ? AudioOutput.channels() : settings.audio.channels)
@@ -366,6 +376,8 @@ final class SessionController: SessionModel {
         refreshMic()
         // « Stylet : Pression / Souris » retenu pour cet ordinateur.
         params.penMode = settings.pen
+        // Le clavier de l'écran, sur un champ de texte de l'ordinateur.
+        params.autoKeyboard = prefs.autoKeyboard
         KyberLog.app.notice("session : \(mode.width)×\(mode.height) à \(mode.refresh) Hz, son \(channels) canaux, \(settings.consoleProfile, privacy: .public)")
         // Joignable par le relais seulement (ou relais forcé pour essayer) : la radio
         // cellulaire s'allume d'abord, par une requête de l'app vers le relais.
@@ -623,6 +635,7 @@ final class SessionController: SessionModel {
                 MainActor.assumeIsolated {
                     let reachable = Self.keyboardPlugged || Self.padPlugged
                     if self?.shortcutsReachable != reachable { self?.shortcutsReachable = reachable }
+                    self?.followPhysicalKeyboard()
                 }
             }
         }
@@ -717,8 +730,12 @@ final class SessionController: SessionModel {
     // MARK: - Clavier et touches
 
     func toggleKeyboard() {
+        keyboardWaiting?.cancel()
         keyboardShown.toggle()
         if keyboardShown {
+            // Ouvert à la main : le clavier de toujours, que l'ordinateur ne referme pas.
+            useKeys(.text, auto: false)
+            engine?.keyboardByHand(true)
             setBar(false)
             streamView.showKeyboard()
         } else {
@@ -726,10 +743,67 @@ final class SessionController: SessionModel {
         }
     }
 
-    /// Le clavier de l'écran s'est replié : les touches collantes (Ctrl, Alt,
-    /// ⊞) ne restent pas enfoncées sur l'ordinateur.
-    func keyboardHidden() {
+    private func useKeys(_ keys: KeyboardKeys, auto: Bool) {
+        keyboardAuto = auto
+        if keyboardPin != (keys == .pin) { keyboardPin = keys == .pin }
+        streamView.keys = keys
+    }
+
+    /// L'ordinateur a un champ de texte que la personne vient de toucher, ou
+    /// l'a quitté (nil) : le clavier de l'écran suit. Pas par-dessus la
+    /// manette à l'écran, la barre ou une feuille, ni sans le droit de taper ;
+    /// pendant l'arrivée de l'image, il attend qu'elle soit là.
+    private func autoKeyboard(_ keys: KeyboardKeys?) {
+        keyboardWaiting?.cancel()
+        guard let keys else {
+            if keyboardShown, keyboardAuto { streamView.hideKeyboard() }
+            return
+        }
+        if [.preparing, .connecting, .starting].contains(phase.stage) {
+            keyboardWaiting = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(200))
+                if !Task.isCancelled { self?.autoKeyboard(keys) }
+            }
+            return
+        }
+        let busy = barOpen || screenPad || shortcuts != nil || shareSheet || lendSheet || streamView.touchesSuspended
+        if !keyboardShown, phase != .streaming || busy || (isGuest && !shareRole.keyboardAndMouse) {
+            engine?.keyboardByHand(false)
+            return
+        }
+        useKeys(keys, auto: true)
+        guard !keyboardShown else { return }
+        keyboardShown = true
+        streamView.showKeyboard()
+    }
+
+    /// « ABC » sur le pavé du code PIN : un code de Windows peut avoir des lettres.
+    func keyboardLetters() {
+        if engine?.keyboardLetters() == true { useKeys(.password, auto: true) }
+    }
+
+    /// Un clavier physique branché : rien à ouvrir, tant qu'il est là.
+    private func followPhysicalKeyboard() {
+        engine?.setAutoKeyboard(prefs.autoKeyboard && !Self.keyboardPlugged)
+    }
+
+    /// iOS annonce que le clavier de l'écran se replie. Il le fait aussi quand
+    /// le clavier change seulement de touches (texte, mot de passe, nombre) :
+    /// replié pour de bon, la vue ne le tient plus un instant après.
+    func keyboardHiding() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.streamView.isFirstResponder || Self.keyboardPlugged else { return }
+            self.keyboardHidden()
+        }
+    }
+
+    /// Le clavier de l'écran s'est replié (par l'app, sa propre touche ou le
+    /// système) : les touches collantes (Ctrl, Alt, ⊞) ne restent pas
+    /// enfoncées sur l'ordinateur.
+    private func keyboardHidden() {
         keyboardShown = false
+        useKeys(.text, auto: false)
+        engine?.keyboardByHand(false)
         streamView.releaseStickyModifiers()
     }
 

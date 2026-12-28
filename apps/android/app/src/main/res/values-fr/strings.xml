@@ -196,6 +196,9 @@
     <string name="settings_touch">Toucher</string>
     <string name="touch_trackpad">Pavé tactile</string>
     <string name="touch_direct">Toucher direct</string>
+    <string name="settings_auto_keyboard">Ouvrir le clavier tout seul</string>
+    <string name="settings_auto_keyboard_help">Touchez un champ de texte de l\'ordinateur : le clavier s\'ouvre. Il se referme quand vous quittez le champ, sauf si vous l\'avez ouvert vous-même.</string>
+    <string name="keyboard_letters">Clavier complet</string>
     <string name="settings_clipboard">Presse-papiers partagé</string>
     <string name="settings_clipboard_help">Le texte copié passe d\'un côté à l\'autre ; celui de l\'appareil n\'est lu que quand l\'ordinateur colle.</string>
     <string name="settings_ctrl_command">Ctrl agit comme ⌘</string>

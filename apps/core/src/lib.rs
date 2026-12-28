@@ -22,6 +22,7 @@ pub mod i18n;
 pub mod input;
 pub mod invite;
 pub mod journal;
+mod keyboard;
 pub mod latency;
 pub mod lend;
 pub mod media;

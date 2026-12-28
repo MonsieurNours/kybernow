@@ -665,6 +665,43 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetM
     })
 }
 
+// MARK: - Clavier de l'appareil (docs/clavier-automatique.md)
+
+/// L'ouverture automatique, en cours de session : clavier physique branché
+/// (faux) ou débranché.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetAutoKeyboard(_: Env, _: JClass, h: jlong, on: jboolean) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.session.set_auto_keyboard(on != 0);
+        }
+    })
+}
+
+/// La personne a ouvert ou replié le clavier elle-même ; aussi un clavier
+/// demandé par `onKeyboard` que l'app n'ouvre pas (faux).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionKeyboardByHand(_: Env, _: JClass, h: jlong, open: jboolean) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.session.keyboard_by_hand(open != 0);
+        }
+    })
+}
+
+/// Clavier ouvert, un toucher sur l'image va à l'ordinateur (vrai) ou replie
+/// le clavier (faux).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionKeyboardTapGoesThrough(_: Env, _: JClass, h: jlong) -> jboolean {
+    kybernow_core::ffi_guard!({ jbool(handle(h).is_some_and(|h| h.session.keyboard_tap_goes_through())) })
+}
+
+/// « ABC » sur le pavé du code PIN : vrai, passer aux touches `password`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionKeyboardLetters(_: Env, _: JClass, h: jlong) -> jboolean {
+    kybernow_core::ffi_guard!({ jbool(handle(h).is_some_and(|h| h.session.keyboard_letters().is_some())) })
+}
+
 /// Les échantillons du micro, depuis le fil de capture : `n` flottants mono
 /// de `samples`, à `rate` Hz (le cœur ramène à 48 kHz). Ne bloque pas.
 #[unsafe(no_mangle)]

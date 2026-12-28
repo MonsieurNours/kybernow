@@ -22,6 +22,7 @@ import fr.leslignesclaires.kybernow.core.ShareImage
 import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.core.ShareRole
 import fr.leslignesclaires.kybernow.core.ShareState
+import fr.leslignesclaires.kybernow.model.KeyboardKeys
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.Mic
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -222,6 +223,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     val pointerShape = MutableStateFlow<Pair<Bitmap, Pair<Int, Int>>?>(null)
     /** La combinaison s'est formée : ouvrir le menu. */
     var onCombo: (() -> Unit)? = null
+    /** Le clavier de l'écran à ouvrir avec ces touches, à refermer (nul), sur le fil principal (docs/clavier-automatique.md). */
+    var onKeyboard: ((KeyboardKeys?) -> Unit)? = null
     /** L'encodeur de l'ordinateur a refusé l'image : le plafond (Mbit/s par écran) à garder, sur le fil principal. */
     var onEncoderCeiling: ((Int) -> Unit)? = null
     /** Les entrées ont rejoint l'ordinateur : rebrancher les manettes. */
@@ -464,6 +467,10 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         // La manette à l'écran : c'est l'appareil qui vibre.
         if (p.onScreen) onScreenRumble?.invoke(large, small, durationMs)
         else gamepads.rumble(p.deviceId, large, small, durationMs)
+    }
+
+    override fun onKeyboard(keys: String) {
+        main.post { onKeyboard?.invoke(KeyboardKeys.parse(keys)) }
     }
 
     override fun onCombo(pad: Int) {

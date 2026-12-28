@@ -4,6 +4,10 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## 0.90.0
+
+- **The keyboard opens by itself on phones and tablets.** Tap a text field on the computer: the keyboard opens, with digits for a number and no suggestions for a password. It closes when you leave the field, unless you opened it yourself. On the lock screen too, with a digit pad for the Windows PIN. In a browser, a “Keyboard” button appears next to the field. The computer only sends the kind of field, never what is in it. You can turn it off in Settings › Controls. Both the app and the Station need the update.
+
 ## 0.13.5
 
 - **Linux Station: the computer opens in a browser.** “Open in the browser” said that the computer's server was not responding, and your guests could not join you from their browser: a component was missing from the packages. Updating the Station is enough.

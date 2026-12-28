@@ -68,6 +68,8 @@ data class HostSettings(
     val mouse: Int = 0,
     /** Au doigt : pavé tactile ou toucher direct. */
     val directTouch: Boolean = false,
+    /** « Ouvrir le clavier tout seul » sur un champ de texte de l'ordinateur (docs/clavier-automatique.md). */
+    val autoKeyboard: Boolean = true,
     val clipboard: Boolean = true,
     /** « Définition de la caméra » (docs/webcam.md) : 1080p, sinon 720p ; hors profil. */
     val camera1080: Boolean = false,
@@ -148,7 +150,7 @@ data class HostSettings(
         .put("profile", profile.id).put("resolution", resolution).put("refresh", refresh).put("virtualDisplay", virtualDisplay)
         .put("codec", codec).put("mbps", mbps).put("audio", audio).put("xbox360", xbox360).put("combo", combo)
         .put("backOpensMenu", backOpensMenu).put("guide", guide).put("matchDisplay", matchDisplay)
-        .put("gameMode", gameMode).put("mouse", mouse).put("directTouch", directTouch)
+        .put("gameMode", gameMode).put("mouse", mouse).put("directTouch", directTouch).put("autoKeyboard", autoKeyboard)
         .put("clipboard", clipboard).put("camera1080", camera1080).put("cameraSeen", cameraSeen).put("ctrlCommand", ctrlCommand ?: JSONObject.NULL).put("reconnect", reconnect).put("transport", transport)
         .put("onScreenPad", onScreenPad).put("padLayout", padLayout).put("padSize", padSize)
         .put("padOpacity", padOpacity).put("padHaptics", padHaptics).put("hdr", hdr)
@@ -179,6 +181,7 @@ data class HostSettings(
                 gameMode = o.optBoolean("gameMode", d.gameMode),
                 mouse = o.optInt("mouse", d.mouse),
                 directTouch = o.optBoolean("directTouch", d.directTouch),
+                autoKeyboard = o.optBoolean("autoKeyboard", d.autoKeyboard),
                 clipboard = o.optBoolean("clipboard", d.clipboard),
                 camera1080 = o.optBoolean("camera1080", d.camera1080),
                 cameraSeen = o.optBoolean("cameraSeen", d.cameraSeen),
