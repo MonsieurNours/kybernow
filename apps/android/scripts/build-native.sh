@@ -22,7 +22,7 @@
 #                               téléviseurs dont Android est en 32 bits
 #   x86_64-linux-android        x86_64 : émulateur
 #
-# Android 11 au moins (API 30, la Shield). NDK r27c (27.2.12479018) :
+# Android 10 au moins (API 29, la Freebox Player Pop). NDK r27c (27.2.12479018) :
 # ANDROID_NDK_HOME, sinon $ANDROID_HOME/ndk/27.2.12479018, sinon le SDK
 # d'Android Studio (~/Library/Android/sdk sur Mac, ~/Android/Sdk sur Linux).
 # Chaque cible a son rootfs third_party/kyber-desktop/rootfs-<cible> (ou
@@ -60,7 +60,7 @@ KYSDK="$KYBER/kysdk"
 OPUS_SRC="$THIRD_PARTY/opus-$KYBER_OPUS"
 JNILIBS="$HERE/app/src/main/jniLibs"
 ROOTFS_BASE="${KYBERNOW_ANDROID_ROOTFS:-$KYBER}"
-API=30
+API=29
 NDK_VERSION=27.2.12479018
 # Dossiers temporaires de la construction : retirés à la sortie, même sur une erreur.
 TEMPS=()

@@ -1,11 +1,13 @@
 package fr.leslignesclaires.kybernow.model
 
+import android.app.Activity
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
+import android.os.Build
 import android.view.Display
 import kotlin.math.roundToInt
 
@@ -53,7 +55,8 @@ data class Decoders(
                     name = c.name,
                     maxWidth = v?.supportedWidths?.upper ?: 0,
                     maxHeight = v?.supportedHeights?.upper ?: 0,
-                    lowLatency = caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency),
+                    // Dit par Android 11 et après ; avant (Freebox Player Pop), le décodeur n'en sait rien.
+                    lowLatency = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency),
                 )
             }
             val hevc = find("video/hevc")
@@ -75,6 +78,15 @@ data class Decoders(
         private const val RANGE_EXTENSIONS = 0x4
     }
 }
+
+/** L'écran où se trouve l'activité (`Context.getDisplay`, Android 11 ; le gestionnaire de fenêtres avant). */
+val Activity.screenDisplay: Display?
+    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        display
+    } else {
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay
+    }
 
 /** Un mode de l'écran de l'appareil. */
 data class ScreenMode(val id: Int, val width: Int, val height: Int, val refresh: Int)
@@ -103,7 +115,8 @@ data class Screen(
             return Screen(
                 current = ScreenMode(cur.modeId, cur.physicalWidth, cur.physicalHeight, cur.refreshRate.roundToInt()),
                 modes = modes,
-                minimalPostProcessing = display.isMinimalPostProcessingSupported,
+                // Android 10 ne sait pas demander le mode jeu : il s'allume sur le téléviseur.
+                minimalPostProcessing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && display.isMinimalPostProcessingSupported,
                 variableRefresh = sameSize.size > 1,
             )
         }

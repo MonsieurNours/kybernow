@@ -27,11 +27,14 @@ object SessionSurface {
         view.layoutParams = lp
     }
 
-    /** La fréquence de la session pour cette surface (l'écran s'y cale quand il le peut). */
+    /**
+     * La fréquence de la session pour cette surface (l'écran s'y cale quand il le peut). Rien en Android 10 : le mode
+     * de l'écran demandé par la fenêtre (`preferredDisplayModeId`) suffit.
+     */
     fun frameRate(s: Surface, refresh: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             s.setFrameRate(refresh.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS)
-        } else {
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             s.setFrameRate(refresh.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
         }
     }

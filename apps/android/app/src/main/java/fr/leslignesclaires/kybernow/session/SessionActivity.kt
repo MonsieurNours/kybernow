@@ -73,6 +73,7 @@ import fr.leslignesclaires.kybernow.model.PyroWaveLink
 import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.model.SessionMode
+import fr.leslignesclaires.kybernow.model.screenDisplay
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -347,7 +348,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Caler l'écran (HDMI) sur la session, et le mode jeu du téléviseur (ALLM). */
     private fun applyDisplay() {
-        val screen = Screen.of(display ?: return)
+        val screen = Screen.of(screenDisplay ?: return)
         val (w, h, r) = sessionMode
         val set = host.settings
         val attrs = window.attributes
@@ -359,7 +360,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (target != null) attrs.preferredDisplayModeId = target.id
         attrs.preferredRefreshRate = r.toFloat()
         window.attributes = attrs
-        if (set.gameMode && screen.minimalPostProcessing) window.setPreferMinimalPostProcessing(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && set.gameMode && screen.minimalPostProcessing) window.setPreferMinimalPostProcessing(true)
         refresh = target?.refresh ?: r
     }
 
@@ -409,7 +410,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
      * fait repasser l'image en SDR, puis en HDR, sans message ; la barre suit.
      */
     private fun watchHdr() {
-        val d = display ?: return
+        val d = screenDisplay ?: return
         hdrWatch?.close()
         hdrWatch = HdrScreen.watch(this, d.displayId, hdrScreen) { now ->
             val was = hdrScreen
@@ -427,7 +428,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
      * surface redonnée au cœur avec sa fréquence (AND-12).
      */
     private fun watchDisplay() {
-        displayId = display?.displayId ?: -1
+        displayId = screenDisplay?.displayId ?: -1
         val dm = getSystemService(android.hardware.display.DisplayManager::class.java) ?: return
         val l = object : android.hardware.display.DisplayManager.DisplayListener {
             override fun onDisplayAdded(id: Int) = checkDisplay()
@@ -445,7 +446,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     private fun checkDisplay() {
         if (!::state.isInitialized || handle == 0L) return
-        val d = display ?: return
+        val d = screenDisplay ?: return
         if (d.displayId == displayId) return
         displayId = d.displayId
         android.util.Log.i("KyberNow", "écran : fenêtre passée sur l'écran ${d.displayId}")
@@ -471,8 +472,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     private fun start() {
         // Sans écran (fenêtre pas encore posée) : pas d'écran noir sans issue, on revient à l'accueil (AND-24).
-        val screen = Screen.of(display ?: run { finishSession(); return })
-        hdrScreen = HdrScreen.of(display)
+        val screen = Screen.of(screenDisplay ?: run { finishSession(); return })
+        hdrScreen = HdrScreen.of(screenDisplay)
         val g = guest
         // Le même calcul que l'accueil (« Écran de … »). Un invité reçoit l'écran du partage, tel que la Station le donne.
         val l = loan
@@ -1687,8 +1688,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         relativeMotion.reset()
         if (want) {
             surfaceView.requestPointerCapture()
-            // Chaque déplacement brut tout de suite, sans attendre l'image suivante d'Android.
-            surfaceView.requestUnbufferedDispatch(InputDevice.SOURCE_MOUSE_RELATIVE)
+            // Chaque déplacement brut tout de suite, sans attendre l'image suivante d'Android (Android 11 et après).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) surfaceView.requestUnbufferedDispatch(InputDevice.SOURCE_MOUSE_RELATIVE)
         } else surfaceView.releasePointerCapture()
         surfaceView.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)
     }

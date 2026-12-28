@@ -64,9 +64,11 @@ object Journal {
 
     /**
      * Les fins du processus survenues depuis le dernier lancement, notées une fois chacune (la dernière vue est gardée
-     * dans les préférences `journal`). Hors du fil principal : la trace d'un ANR se lit sur le disque.
+     * dans les préférences `journal`). Hors du fil principal : la trace d'un ANR se lit sur le disque. Rien en
+     * Android 10, qui ne les garde pas : les exceptions Kotlin et les paniques Rust ont leurs propres fichiers.
      */
     fun recordExits(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val am = context.getSystemService(ActivityManager::class.java) ?: return
         val prefs = context.getSharedPreferences("journal", Context.MODE_PRIVATE)
         val seen = prefs.getLong("last_exit", 0L)

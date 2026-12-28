@@ -39,6 +39,7 @@ import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.PadAxes
 import fr.leslignesclaires.kybernow.model.Profile
+import fr.leslignesclaires.kybernow.model.screenDisplay
 import fr.leslignesclaires.kybernow.playstation.PsConsole
 import fr.leslignesclaires.kybernow.playstation.PsKeys
 import fr.leslignesclaires.kybernow.playstation.PsRemote
@@ -178,7 +179,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     private fun start() {
         val reg = app.ps.store.registered(console) ?: run { finish(); return }
-        refresh = display?.refreshRate?.roundToInt()?.coerceAtLeast(30) ?: 60
+        refresh = screenDisplay?.refreshRate?.roundToInt()?.coerceAtLeast(30) ?: 60
         state.phase.value = Phase.CONNECTING
         handle = PsNative.start(address, reg, settingsJson(), app.decoders.hevc != null, null, listener, refresh)
         if (handle == 0L) {

@@ -9,6 +9,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.annotation.RequiresApi
 import kotlin.math.max
 
 /**
@@ -16,7 +17,7 @@ import kotlin.math.max
  * place de joueur, sur le vibreur de l'appareil.
  *
  * Trois chemins, du plus fin au plus simple, tous rapides (un appel au système, sans attente) :
- * - **primitives de composition** (clic, tic : la plupart des téléphones récents) : l'intensité
+ * - **primitives de composition** (clic, tic : Android 11 et après, la plupart des téléphones récents) : l'intensité
  *   se règle à chaque niveau ;
  * - sans elles, au niveau **Moyen** : les retours du système (`performHapticFeedback`), réglés
  *   par le fabricant ;
@@ -29,7 +30,7 @@ import kotlin.math.max
 class Haptics(private val view: View) {
     private val vibrator: Vibrator? = vibrator(view.context)
     val available = vibrator?.hasVibrator() == true
-    private val primitives = available && runCatching {
+    private val primitives = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && available && runCatching {
         vibrator!!.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK, VibrationEffect.Composition.PRIMITIVE_TICK)
     }.getOrDefault(false)
     private val amplitude = available && vibrator!!.hasAmplitudeControl()
@@ -47,7 +48,7 @@ class Haptics(private val view: View) {
         if (!available || level == 0) return
         runCatching {
             when {
-                primitives -> play(v, effects.getOrPut(f) { composition(f) }, touch = true)
+                primitives && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> play(v, effects.getOrPut(f) { composition(f) }, touch = true)
                 level == 2 -> view.performHapticFeedback(constant(f))
                 else -> predefined(f)?.let { id -> play(v, effects.getOrPut(f) { VibrationEffect.createPredefined(id) }, touch = true) }
             }
@@ -86,6 +87,7 @@ class Haptics(private val view: View) {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun composition(f: Feel): VibrationEffect {
         val click = VibrationEffect.Composition.PRIMITIVE_CLICK
         val tick = VibrationEffect.Composition.PRIMITIVE_TICK
@@ -103,7 +105,7 @@ class Haptics(private val view: View) {
     private fun constant(f: Feel): Int = when (f) {
         Feel.CLICK -> HapticFeedbackConstants.VIRTUAL_KEY
         Feel.TRIGGER_START -> HapticFeedbackConstants.KEYBOARD_TAP
-        Feel.TRIGGER_END -> HapticFeedbackConstants.CONFIRM
+        Feel.TRIGGER_END -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK
         Feel.STICK_LEAVE, Feel.STICK_EDGE -> HapticFeedbackConstants.CLOCK_TICK
         Feel.STICK_SECTOR -> HapticFeedbackConstants.TEXT_HANDLE_MOVE
     }

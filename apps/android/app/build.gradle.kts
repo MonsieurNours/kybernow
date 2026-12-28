@@ -23,7 +23,8 @@ android {
 
     defaultConfig {
         applicationId = "fr.leslignesclaires.kybernow"
-        minSdk = 30
+        // Android 10 : la Freebox Player Pop. Ce qui demande Android 11 est protégé (`Build.VERSION_CODES.R`).
+        minSdk = 29
         targetSdk = 36
         versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
         versionName = kyberNowVersion
