@@ -16,6 +16,7 @@ use super::super::pages::Notice;
 use super::super::pages::console::{self, DeployView, OrgComputer, OrgView, Tab};
 use super::super::people::{Resend, Subject, rights_text};
 use super::super::station_groups::GroupTarget;
+use super::super::stations::has_address;
 use super::super::store::Account;
 use super::console::{form_rights, parse_until_tz, shell, signed_in, tz_of};
 use super::device_pages::sign_in_first;
@@ -64,11 +65,16 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
         let mut grants = db.grants_of_many(&stations.iter().map(|s| s.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
         // Les ordinateurs ouverts à chaque groupe de personnes, pour l'onglet « Groupes ».
         let mut group_opens: Vec<(i64, Vec<String>)> = Vec::new();
+        // Les accès donnés à une personne : `(compte, ordinateur)`.
+        let mut own_grants: Vec<(i64, String)> = Vec::new();
         let computers = stations
             .into_iter()
             .map(|s| {
                 let list = grants.remove(&s.id).unwrap_or_default();
                 for g in list.iter().filter(|g| !g.expired(cx.now)) {
+                    if let Subject::Person { account, .. } = &g.subject {
+                        own_grants.push((*account, s.id.clone()));
+                    }
                     if let Subject::Group { grp, .. } = &g.subject {
                         match group_opens.iter_mut().find(|(id, _)| id == grp) {
                             Some((_, names)) => names.push(s.name.clone()),
@@ -76,10 +82,28 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
                         }
                     }
                 }
-                let access = opened_to(cx.lang, org, &list);
+                let access = opened_to(cx.lang, org, &list, cx.now);
                 OrgComputer { online: acc.stations.online(&s.id), id: s.id, name: s.name, closed: access.is_none(), access: access.unwrap_or_else(|| crate::textes::text(cx.lang, "relay.space.team.ownersAndAdministratorsOnly").to_string()), admin: manage, later_web: false }
             })
             .collect();
+        // Les ordinateurs ouverts à un groupe de personnes par un groupe d'ordinateurs aussi.
+        let station_groups = db.station_groups(org.id).unwrap_or_default();
+        for sg in &station_groups {
+            for g in sg.grants.iter().filter(|g| !g.expired(cx.now)) {
+                if let Subject::Group { grp, .. } = &g.subject {
+                    let at = group_opens.iter().position(|(id, _)| id == grp).unwrap_or_else(|| {
+                        group_opens.push((*grp, Vec::new()));
+                        group_opens.len() - 1
+                    });
+                    for (_, name) in &sg.stations {
+                        if !group_opens[at].1.contains(name) {
+                            group_opens[at].1.push(name.clone());
+                        }
+                    }
+                }
+            }
+        }
+        group_opens.retain(|(_, names)| !names.is_empty());
         let limit = if tab == Tab::Log { 200 } else { 8 };
         let members = db.members(org.id).unwrap_or_default();
         let groups = db.groups(org.id).unwrap_or_default();
@@ -87,6 +111,31 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
         let mut group_targets = vec![("org".to_string(), org.everyone(cx.lang))];
         group_targets.extend(groups.iter().map(|g| (format!("grp:{}", g.id), crate::pages::t(cx.lang, &format!("Groupe {}", g.name), &format!("Group {}", g.name)))));
         group_targets.extend(members.iter().map(|m| (format!("compte:{}", m.account), crate::accounts::store::shown_name(&m.name, &m.email))));
+        // Ce qu'un membre a donné part avec lui (`Store::remove_member`) : qui y perd son accès.
+        let member_losses = if manage && tab == Tab::Members {
+            members
+                .iter()
+                .filter(|m| !m.role.manages())
+                .map(|m| {
+                    let mut names: Vec<String> = Vec::new();
+                    for id in own_grants.iter().filter(|(a, _)| *a == m.account).map(|(_, id)| id) {
+                        for g in db.delegated_by(id, m.account, cx.now).unwrap_or_default() {
+                            let name = match &g.subject {
+                                Subject::Person { name, email, .. } => crate::accounts::store::shown_name(name, email),
+                                Subject::Invite { email } => email.clone(),
+                                Subject::Org { name, .. } | Subject::Group { name, .. } => name.clone(),
+                            };
+                            if !names.contains(&name) {
+                                names.push(name);
+                            }
+                        }
+                    }
+                    (m.account, names)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         // « Inviter un membre » : les personnes connues qui n'en font pas encore partie.
         let known = if manage {
             let inside: Vec<&String> = members.iter().map(|m| &m.email).collect();
@@ -108,7 +157,8 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
             groups,
             group_opens,
             computers,
-            station_groups: db.station_groups(org.id).unwrap_or_default(),
+            station_groups,
+            member_losses,
             group_targets,
             now: cx.now,
             log: if role.manages() || tab == Tab::Log { db.org_log_of(org.id, limit).unwrap_or_default() } else { Vec::new() },
@@ -128,9 +178,11 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
 }
 
 /// À qui un ordinateur est ouvert, en mots : « Ouvert au groupe Image », « Ouvert à toute l'équipe, à Inès ».
-fn opened_to(lang: Lang, org: &Org, grants: &[super::super::people::Grant]) -> Option<String> {
+fn opened_to(lang: Lang, org: &Org, grants: &[super::super::people::Grant], now: i64) -> Option<String> {
     let to: Vec<String> = grants
         .iter()
+        // Un accès terminé n'ouvre plus rien.
+        .filter(|g| !g.expired(now))
         .map(|g| match (&g.subject, lang) {
             (Subject::Group { name, .. }, Lang::Fr) => format!("au groupe {name}"),
             (Subject::Group { name, .. }, Lang::En) => format!("to the {name} group"),
@@ -187,6 +239,10 @@ pub(super) fn create(cx: Cx<'_>, post: bool) -> Reply {
         let page = console::create_org(&cx.view(), "", Some(kind), true, &nav, Some(Notice::OrgNameMissing));
         return cx.page(200, page);
     }
+    if has_address(&name) {
+        let page = console::create_org(&cx.view(), &name, Some(kind), true, &nav, Some(Notice::NameAddress));
+        return cx.page(200, page);
+    }
     // Pas d'équipes à la chaîne (REL-13).
     let owned = acc.db().orgs_of(account.id).map(|l| l.iter().filter(|(_, r)| *r == Role::Owner).count()).unwrap_or(0);
     if owned >= super::super::MAX_OWNED_ORGS {
@@ -214,6 +270,9 @@ pub(super) fn rename(cx: Cx<'_>) -> Reply {
     if role != Role::Owner || name.is_empty() {
         let notice = if name.is_empty() { Notice::OrgNameMissing } else { Notice::NotAllowed };
         return show(cx, &account, &org, role, Tab::Members, Some(notice));
+    }
+    if has_address(&name) {
+        return show(cx, &account, &org, role, Tab::Members, Some(Notice::NameAddress));
     }
     if cx.acc.db().rename_org(org.id, &name).is_err() {
         return cx.failed();

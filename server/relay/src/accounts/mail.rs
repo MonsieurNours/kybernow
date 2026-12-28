@@ -185,9 +185,9 @@ pub enum Message<'a> {
     /// Quelqu'un a voulu créer un compte avec une adresse déjà prise.
     SignupTaken { sign_in: &'a str, forgot: &'a str },
     /// L'application de codes a été allumée (`true`) ou coupée.
-    TotpChanged { on: bool, when: &'a str, from: &'a str, account: &'a str },
+    TotpChanged { on: bool, when: &'a str, from: &'a str, account: &'a str, forgot: &'a str },
     /// Le mot de passe a changé.
-    PasswordChanged { when: &'a str, from: &'a str, account: &'a str },
+    PasswordChanged { when: &'a str, from: &'a str, account: &'a str, forgot: &'a str },
     /// Un appareil ouvre pour la première fois un ordinateur du compte
     /// (garde-fou 4, « Avis à chaque nouvel appareil ») ; `link` : la page des appareils, ou de l'ordinateur.
     /// Lot 4 : `person`, l'appareil d'une personne ajoutée (son nom), pas du propriétaire.
@@ -199,7 +199,7 @@ pub enum Message<'a> {
     /// Lot 5 : invitation dans une famille ou une équipe.
     OrgInvite { by: &'a str, from: &'a str, org: &'a str, kind: Kind, role: Role, has_account: bool, link: &'a str },
     /// Une passkey a été ajoutée (lot 1b).
-    PasskeyAdded { name: &'a str, when: &'a str, account: &'a str },
+    PasskeyAdded { name: &'a str, when: &'a str, account: &'a str, forgot: &'a str },
     /// Le compte a été supprimé (lot 1b).
     AccountDeleted,
     /// Admin d'un ordinateur ouvert à distance (« Admin depuis KyberNow Share »).
@@ -238,6 +238,8 @@ struct Body {
     link: Option<(String, String)>,
     /// La note séparée ; « *Ce n'était pas vous ?* » : en gras.
     note: String,
+    /// L'adresse des mots « Mot de passe oublié » de la note ; en texte, sous elle.
+    note_link: Option<String>,
     /// Pourquoi cet e-mail arrive (pied de l'e-mail).
     reason: String,
 }
@@ -246,9 +248,25 @@ struct Body {
 /// `site` : l'adresse publique du relais (symbole et liens du pied de l'e-mail).
 pub fn compose(site: &str, to: &str, name: &str, lang: Lang, message: Message<'_>) -> Mail {
     let body = content(lang, message);
-    let name = if body.stranger { "" } else { name.trim() };
+    let name = if body.stranger { String::new() } else { unlinked(name.trim()) };
+    let name = name.as_str();
     let hello = if name.is_empty() { text(lang, "relay.mail.computer.hello").to_string() } else { fill(text(lang, "relay.mail.hello"), &[("personne", name)]) };
     Mail { to: to.to_string(), text: text_of(lang, &hello, &body), html: html_of(site, lang, &hello, &body), subject: body.subject }
+}
+
+/// Un nom choisi par quelqu'un, écrit dans un e-mail : une messagerie n'en fait pas un lien. Une espace
+/// sans largeur coupe ce qui ressemble à une adresse ; « PC 2.5 » ne change pas.
+fn unlinked(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 8);
+    let mut chars = name.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        let next = chars.peek().copied();
+        if (c == '.' && next.is_some_and(char::is_alphabetic)) || (matches!(c, ':' | '@') && next.is_some_and(|n| !n.is_whitespace())) {
+            out.push('\u{200B}');
+        }
+    }
+    out
 }
 
 fn content(lang: Lang, message: Message<'_>) -> Body {
@@ -256,7 +274,8 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
     let k = |key: &str| text(lang, key).to_string();
     let kw = |key: &str, vars: &[(&str, &str)]| fill(text(lang, key), vars);
     let to = |url: &str| url.to_string();
-    let from_browser = |from: &str| kw("relay.mail.security.durations.2", &[("navigateur", &from.replacen(", ", &tr(" sur ", " on "), 1))]);
+    // Un navigateur inconnu : pas de ligne.
+    let from_browser = |from: &str| if from.is_empty() { String::new() } else { kw("relay.mail.security.durations.2", &[("navigateur", &from.replacen(", ", &tr(" sur ", " on "), 1))]) };
     let someone = |by: &str| if by.is_empty() { tr("quelqu’un", "someone") } else { by.to_string() };
     match message {
         Message::Verify { code, link } => Body {
@@ -288,17 +307,18 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
             reason: k("relay.mail.alreadyExists.youAreReceivingThisEmail"),
             ..Body::default()
         },
-        Message::PasswordChanged { when, from, account } => Body {
+        Message::PasswordChanged { when, from, account, forgot } => Body {
             subject: k("relay.mail.security.yourAccountPasswordHasChanged"),
             heading: k("relay.mail.security.yourPasswordHasChanged"),
             text: k("relay.mail.security.theOtherSessionsOfYour"),
             detail: Some((k("relay.mail.security.durations.0"), when.to_string(), from_browser(from))),
             button: Some((k("relay.mail.security.viewAccountSecurity"), to(account))),
             note: k("relay.mail.security.itWasntYouChooseAnother"),
+            note_link: Some(to(forgot)),
             reason: k("relay.mail.security.youAreReceivingThisEmail"),
             ..Body::default()
         },
-        Message::TotpChanged { on, when, from, account } => Body {
+        Message::TotpChanged { on, when, from, account, forgot } => Body {
             subject: if on {
                 tr("Une application de codes protège votre compte", "A code app protects your account")
             } else {
@@ -312,28 +332,27 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
             },
             detail: Some((k("relay.mail.security.durations.0"), when.to_string(), from_browser(from))),
             button: Some((k("relay.mail.security.viewAccountSecurity"), to(account))),
-            note: tr(
-                "*Ce n’était pas vous ?* Changez votre mot de passe et déconnectez les navigateurs que vous ne reconnaissez pas, depuis la même page.",
-                "*It wasn’t you?* Change your password and disconnect the browsers you don’t recognise, from the same page.",
-            ),
+            // Un nouveau mot de passe ferme aussi les sessions.
+            note: k("relay.mail.security.itWasntYouChooseAnother"),
+            note_link: Some(to(forgot)),
             reason: k("relay.mail.security.youAreReceivingThisEmail"),
             ..Body::default()
         },
-        Message::PasskeyAdded { name, when, account } => Body {
+        Message::PasskeyAdded { name, when, account, forgot } => Body {
             subject: tr("Une passkey ajoutée à votre compte", "A passkey added to your account"),
             heading: tr("Nouvelle passkey", "New passkey"),
             text: tr("Elle ouvre votre compte sans mot de passe.", "It opens your account without a password."),
             detail: Some((tr("Passkey", "Passkey"), name.to_string(), when.to_string())),
             button: Some((k("relay.mail.security.viewAccountSecurity"), to(account))),
-            note: tr(
-                "*Ce n’était pas vous ?* Retirez cette passkey, puis changez votre mot de passe, depuis la même page.",
-                "*It wasn’t you?* Remove this passkey, then change your password, from the same page.",
-            ),
+            // Un nouveau mot de passe efface aussi les passkeys ajoutées ces derniers jours.
+            note: k("relay.mail.security.itWasntYouChooseAnother"),
+            note_link: Some(to(forgot)),
             reason: k("relay.mail.security.youAreReceivingThisEmail"),
             ..Body::default()
         },
         Message::NewDevice { device, computer, person, when, link } => {
-            let device = if device.is_empty() { tr("Un appareil sans nom", "An unnamed device") } else { device.to_string() };
+            let (computer, person) = (&unlinked(computer), person.map(unlinked));
+            let device = if device.is_empty() { tr("Un appareil sans nom", "An unnamed device") } else { unlinked(device) };
             let body = Body {
                 subject: kw("relay.mail.appareil.aNewDeviceIsOpening", &[("ordinateur", computer)]),
                 heading: kw("relay.mail.appareil.aNewDeviceHasOpened", &[("ordinateur", computer)]),
@@ -358,6 +377,7 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
             }
         }
         Message::ComputerShared { by, from, computer, rights, until, has_account, pending, link } => {
+            let (by, computer) = (&unlinked(by), &unlinked(computer));
             let title = kw("relay.mail.computer.hasGivenYouAccessTo", &[("personne", by), ("ordinateur", computer)]);
             let until = until.map(|d| kw("relay.mail.computer.durations.2", &[("date", d)])).unwrap_or_default();
             let (text, button) = match (has_account, pending) {
@@ -388,6 +408,7 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
             }
         }
         Message::OrgInvite { by, from, org, kind, role, has_account, link } => {
+            let (by, org) = (&unlinked(by), &unlinked(org));
             let title = kw("relay.mail.equipe.isInvitingYouTo", &[("personne", by), ("equipe", org)]);
             let family = kind == Kind::Family;
             let does = match role {
@@ -412,7 +433,9 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
                 ..Body::default()
             }
         }
-        Message::AdminOpened { by, computer, when, manager, link } => Body {
+        Message::AdminOpened { by, computer, when, manager, link } => {
+            let (by, computer) = (&unlinked(by), &unlinked(computer));
+            Body {
             subject: kw("relay.mail.admin.adminOnOpenedRemotely", &[("ordinateur", computer)]),
             heading: k("relay.mail.admin.adminWasOpenedRemotely"),
             text: if manager {
@@ -433,11 +456,18 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
                 k("relay.mail.admin.youAreReceivingThisEmail")
             },
             ..Body::default()
-        },
+        }}
         Message::AccountDeleted => Body {
             subject: k("relay.mail.deleteAccount.yourKybernowAccountHasBeen"),
             heading: k("relay.mail.deleteAccount.yourAccountHasBeenDeleted"),
             text: k("relay.mail.deleteAccount.itsPasskeysSessionsAndDevices"),
+            note: match crate::ui::host() {
+                host if host.is_empty() => tr("*Ce n’était pas vous ?* Écrivez tout de suite à la personne qui tient ce relais.", "*It wasn’t you?* Write straight away to the person who runs this relay."),
+                host => tr(
+                    &format!("*Ce n’était pas vous ?* Écrivez tout de suite à la personne qui tient {host}."),
+                    &format!("*It wasn’t you?* Write straight away to the person who runs {host}."),
+                ),
+            },
             reason: k("relay.mail.deleteAccount.thisIsTheLastEmail"),
             ..Body::default()
         },
@@ -458,7 +488,8 @@ fn text_of(lang: Lang, hello: &str, body: &Body) -> String {
         parts.push(format!("{label}\n{url}"));
     }
     if !body.note.is_empty() {
-        parts.push(body.note.replace('*', ""));
+        let link = body.note_link.as_ref().map(|u| format!("\n{u}")).unwrap_or_default();
+        parts.push(format!("{}{link}", body.note.replace('*', "")));
     }
     // Les messageries reconnaissent « -- » : ce qui suit est un pied.
     parts.push(format!("-- \n{}", body.reason));
@@ -502,7 +533,7 @@ fn html_of(site: &str, lang: Lang, hello: &str, body: &Body) -> String {
     }
     if let Some((label, url)) = &body.button {
         inner.push_str(&format!(
-            "<table {table} style=\"margin:16px 0 0;\"><tr><td class=\"kb\" style=\"border-radius:6px;background:{SIGNAL};\"><a href=\"{}\" style=\"display:inline-block;padding:14px 24px;border-radius:6px;font:700 16px/1.55 {FONT};color:#FFFFFF;text-decoration:none;\">{}</a></td></tr></table>\n",
+            "<table {table} style=\"margin:16px 0 0;\"><tr><td class=\"kb\" bgcolor=\"{SIGNAL}\" style=\"border-radius:6px;background:{SIGNAL};mso-padding-alt:14px 24px;\"><a href=\"{}\" style=\"display:inline-block;padding:14px 24px;border-radius:6px;font:700 16px/1.55 {FONT};color:#FFFFFF;text-decoration:none;\">{}</a></td></tr></table>\n",
             esc(url),
             esc(label)
         ));
@@ -511,7 +542,13 @@ fn html_of(site: &str, lang: Lang, hello: &str, body: &Body) -> String {
         inner.push_str(&p("", "", &format!("<a href=\"{}\" style=\"color:{INK};\">{}</a>", esc(url), esc(label))));
     }
     if !body.note.is_empty() {
-        inner.push_str(&p("kl", &format!("padding-top:16px;border-top:1px solid {LINE};font-size:15px;"), &crate::ui::strong(&esc(&body.note)).replace("<b>", "<b style=\"font-weight:620;\">")));
+        let mut note = crate::ui::strong(&esc(&body.note)).replace("<b>", "<b style=\"font-weight:620;\">");
+        if let Some(url) = &body.note_link {
+            // Les mots du bouton que la personne cherchera, menant là où il est.
+            let words = esc(text(lang, "relay.mail.alreadyExists.forgottenPassword"));
+            note = note.replacen(&words, &format!("<a href=\"{}\" style=\"color:{INK};\">{words}</a>", esc(url)), 1);
+        }
+        inner.push_str(&p("kl", &format!("padding-top:16px;border-top:1px solid {LINE};font-size:15px;"), &note));
     }
     let host = site.trim_start_matches("https://").trim_start_matches("http://");
     let privacy = format!("{site}/confidentialite?lang={}", lang.code());
@@ -529,8 +566,9 @@ fn html_of(site: &str, lang: Lang, hello: &str, body: &Body) -> String {
         "<!doctype html>\n<html lang=\"{code}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>{title}</title>\n<style>:root{{color-scheme:light dark}}{DARK}@media(max-width:480px){{.kc{{padding:24px 20px!important}}}}</style>\n</head>\n\
 <body class=\"kf\" style=\"margin:0;padding:0;background:{PAPER};\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">{preview}</div>\n\
 <table {table} width=\"100%\"><tr><td class=\"kf\" align=\"center\" style=\"padding:26px 10px 50px;background:{PAPER};\">\n\
-<table {table} width=\"100%\" style=\"max-width:560px;text-align:left;\"><tr><td class=\"kc\" style=\"padding:32px 36px 28px;border-radius:8px;background:#FFFFFF;color:{INK};font:400 16px/1.55 {FONT};text-wrap:pretty;\">\n\
-{logo}\n<h1 style=\"margin:25.6px 0 0;font:700 25px/1.2 {FONT};letter-spacing:-.01em;color:{INK};\">{heading}</h1>\n{inner}</td></tr></table>\n</td></tr></table>\n</body>\n</html>\n",
+<!--[if mso]><table {table} width=\"560\" align=\"center\"><tr><td><![endif]-->\n\
+<table {table} width=\"100%\" style=\"max-width:560px;text-align:left;\"><tr><td class=\"kc\" style=\"padding:32px 36px 28px;border-radius:8px;background:#FFFFFF;color:{INK};font:400 16px/1.55 {FONT};text-wrap:pretty;overflow-wrap:anywhere;word-break:break-word;\">\n\
+{logo}\n<h1 style=\"margin:25.6px 0 0;font:700 25px/1.2 {FONT};letter-spacing:-.01em;color:{INK};\">{heading}</h1>\n{inner}</td></tr></table>\n<!--[if mso]></td></tr></table><![endif]-->\n</td></tr></table>\n</body>\n</html>\n",
         code = lang.code(),
         title = esc(&body.subject),
         // La phrase sert d'aperçu dans la liste des e-mails.
@@ -553,9 +591,9 @@ mod tests {
             Message::Verify { code: "123456", link: "https://share.test/compte/verifier?jeton=x&lang=fr" },
             Message::Reset { link: "https://share.test/x" },
             Message::SignupTaken { sign_in: "https://share.test/s", forgot: "https://share.test/f" },
-            Message::TotpChanged { on: true, when, from: "Firefox, Windows", account },
-            Message::TotpChanged { on: false, when, from: "Safari, iPhone", account },
-            Message::PasswordChanged { when, from: "Safari, Mac", account },
+            Message::TotpChanged { on: true, when, from: "Firefox, Windows", account, forgot: "https://share.test/oubli" },
+            Message::TotpChanged { on: false, when, from: "Safari, iPhone", account, forgot: "https://share.test/oubli" },
+            Message::PasswordChanged { when, from: "", account, forgot: "https://share.test/oubli" },
             Message::NewDevice { device: "iPad de Léa", computer: "PC du salon", person: None, when, link: account },
             Message::NewDevice { device: "", computer: "PC <du> salon", person: Some("Léa"), when, link: account },
             shared(true, true),
@@ -565,7 +603,7 @@ mod tests {
             invite(Kind::Family, Role::Member, true),
             invite(Kind::Team, Role::Admin, false),
             invite(Kind::Team, Role::Owner, true),
-            Message::PasskeyAdded { name: "Chrome, Mac", when, account },
+            Message::PasskeyAdded { name: "Chrome, Mac", when, account, forgot: "https://share.test/oubli" },
             Message::AccountDeleted,
             Message::AdminOpened { by: "Camille", computer: "PC du salon", when, manager: false, link: account },
             Message::AdminOpened { by: "", computer: "PC de l’atelier", when, manager: true, link: account },
@@ -604,6 +642,58 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Une alerte de sécurité mène à « Mot de passe oublié » : le bouton, lui, demande le mot de passe.
+    #[test]
+    fn les_alertes_menent_au_mot_de_passe_oublie() {
+        let (when, account, forgot) = ("28 décembre 2026", "https://share.test/compte?lang=fr", "https://share.test/compte/oubli?lang=fr");
+        for m in [
+            Message::PasswordChanged { when, from: "Safari, Mac", account, forgot },
+            Message::TotpChanged { on: true, when, from: "", account, forgot },
+            Message::PasskeyAdded { name: "Clé", when, account, forgot },
+        ] {
+            for lang in [Lang::Fr, Lang::En] {
+                let mail = compose(SITE, "a@exemple.org", "Ana", lang, m);
+                let words = text(lang, "relay.mail.alreadyExists.forgottenPassword");
+                assert!(mail.html.contains(&format!("<a href=\"{forgot}\" style=\"color:{INK};\">{words}</a>")), "{}", mail.html);
+                assert!(mail.text.contains(&format!("\n{forgot}\n")), "{}", mail.text);
+            }
+        }
+        // Un navigateur inconnu ne laisse pas de ligne vide.
+        let mail = compose(SITE, "a@exemple.org", "Ana", Lang::Fr, Message::PasswordChanged { when, from: "", account, forgot });
+        assert!(!mail.text.contains("Depuis") && mail.text.contains("28 décembre 2026\n\n") && !mail.html.contains("Depuis"), "{}", mail.text);
+    }
+
+    /// Un nom choisi par quelqu'un ne devient jamais un lien dans un e-mail.
+    #[test]
+    fn un_nom_ne_devient_pas_un_lien() {
+        assert_eq!(unlinked("PC 2.5 de Léa, 3e étage"), "PC 2.5 de Léa, 3e étage");
+        let name = "Ana https://ailleurs.test www.ailleurs.test";
+        let link = "https://share.test/c";
+        for m in [
+            Message::ComputerShared { by: name, from: "ana@exemple.org", computer: name, rights: "Ouvrir le bureau", until: None, has_account: false, pending: false, link },
+            Message::OrgInvite { by: name, from: "ana@exemple.org", org: name, kind: Kind::Team, role: Role::Member, has_account: true, link },
+            Message::NewDevice { device: name, computer: name, person: Some(name), when: "28 décembre 2026", link },
+            Message::AdminOpened { by: name, computer: name, when: "28 décembre 2026", manager: true, link },
+        ] {
+            let mail = compose(SITE, "a@exemple.org", name, Lang::Fr, m);
+            for part in [&mail.text, &mail.html, &mail.subject] {
+                assert!(!part.contains("ailleurs.test") && !part.contains("://ailleurs") && !part.contains("www.ailleurs"), "{part}");
+            }
+        }
+    }
+
+    #[test]
+    fn compte_supprime_et_outlook() {
+        let mail = compose(SITE, "a@exemple.org", "Ana", Lang::Fr, Message::AccountDeleted);
+        assert!(mail.text.contains("Ce n’était pas vous\u{202F}? Écrivez tout de suite à la personne qui tient"), "{}", mail.text);
+        // Outlook ancien : la largeur et l'espace du bouton viennent des tableaux.
+        let mail = compose(SITE, "a@exemple.org", "Ana", Lang::Fr, Message::Reset { link: "https://share.test/x" });
+        assert!(mail.html.contains("<!--[if mso]><table") && mail.html.contains("width=\"560\" align=\"center\""));
+        assert_eq!(mail.html.matches("<!--[if mso]>").count(), mail.html.matches("<![endif]-->").count());
+        assert!(mail.html.contains("mso-padding-alt:14px 24px") && mail.html.contains("bgcolor=\"#08779E\""));
+        assert!(mail.html.contains("word-break:break-word"));
     }
 
     /// Écrit les e-mails dans `KN_PAGES_DIR` pour les regarder : `KN_PAGES_DIR=… cargo test ecrire_les_e_mails -- --ignored`.

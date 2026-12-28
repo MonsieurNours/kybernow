@@ -122,9 +122,9 @@ fn depart(acc: &Accounts, n: usize, purpose: &Purpose, account: Option<i64>, ask
     Ok((url, set_cookie(SSO_COOKIE, &value, Some(FLOW_SECS))))
 }
 
-/// « Essayer la connexion » de `/gestion` : le vrai chemin, sans ouvrir de session au retour.
-pub fn trial(acc: &Accounts, now: i64) -> anyhow::Result<(String, String)> {
-    depart(acc, 0, &Purpose::Trial, None, Ask { login: false, select_account: true, max_age: None }, now)
+/// « Essayer la connexion » de `/gestion`, chez le fournisseur `n` : le vrai chemin, sans ouvrir de session au retour.
+pub fn trial(acc: &Accounts, n: usize, now: i64) -> anyhow::Result<(String, String)> {
+    depart(acc, n, &Purpose::Trial, None, Ask { login: false, select_account: true, max_age: None }, now)
 }
 
 /// L'échange lu dans son cookie, s'il est signé et pas échu.
@@ -155,7 +155,8 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
     };
     let name = provider.cfg.name.clone();
     // Un essai qui n'arrive pas au bout reste un échec.
-    let tested = |ok: bool| *acc.sso_tested.lock().unwrap_or_else(|e| e.into_inner()) = Some((cx.now, ok));
+    let n = flow.get("p").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let tested = |ok: bool| *acc.sso_tested.lock().unwrap_or_else(|e| e.into_inner()) = Some((cx.now, ok, n));
     let trial = s("pour") == "essai";
     if trial {
         tested(false);

@@ -157,7 +157,7 @@ pub(super) fn nudge(html: &str, href: &str, label: &str) -> String {
 /// `back` : la page sans panneau, où mène « Fermer ».
 pub(super) fn panel(v: &View<'_>, id: &str, title_html: &str, body: &str, open: bool, back: &str) -> String {
     format!(
-        "<aside class=\"w-pan{ouvert}\" id=\"{id}\" role=\"dialog\" aria-labelledby=\"{id}-t\"><header><h2 id=\"{id}-t\">{title_html}</h2><a class=\"o-ic\" href=\"{href}\" aria-label=\"{close}\">{x}</a></header>{body}</aside>",
+        "<aside class=\"w-pan{ouvert}\" id=\"{id}\" role=\"dialog\" tabindex=\"-1\" aria-labelledby=\"{id}-t\"><header><h2 id=\"{id}-t\">{title_html}</h2><a class=\"o-ic\" href=\"{href}\" aria-label=\"{close}\">{x}</a></header>{body}</aside>",
         ouvert = if open { " ouvert" } else { "" },
         href = if open { esc(back) } else { "#".into() },
         close = k(v, "admin.common.close"),
@@ -168,6 +168,73 @@ pub(super) fn panel(v: &View<'_>, id: &str, title_html: &str, body: &str, open: 
 /// Le formulaire d'un panneau ; `fields` : ses champs, `acts` : ses boutons.
 pub(super) fn panel_form(v: &View<'_>, path: &str, fields: &str, acts: &str) -> String {
     format!("<form method=\"post\" action=\"{path}{}\">{}{fields}<div class=\"act\">{acts}</div></form>", v.q(), v.csrf_field())
+}
+
+/// Ce qu'un retrait fait vraiment, dit avant de le faire (et après, dans l'avis).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Loss {
+    /// Les ordinateurs qui restent ouverts, et par où.
+    pub still: Vec<Still>,
+    /// Les autres personnes qui perdent l'accès qu'elle leur avait donné.
+    pub others: Vec<String>,
+}
+
+/// Un ordinateur qui reste ouvert après le retrait.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Still {
+    /// L'identifiant et le nom de l'ordinateur.
+    pub id: String,
+    pub computer: String,
+    /// « par l'équipe Atelier ».
+    pub how: String,
+    /// Où le retirer ; vide : quelqu'un d'autre gère cette famille ou cette équipe.
+    pub href: String,
+}
+
+/// « Léa ouvre encore : PC, par Atelier. Voir », pour un avis ou un panneau.
+pub fn still_html(lang: Lang, who: &str, still: &[Still]) -> String {
+    if still.is_empty() {
+        return String::new();
+    }
+    let see = t(lang, "Le retirer là", "Remove it there");
+    let list: String = still
+        .iter()
+        .map(|s| {
+            let link = if s.href.is_empty() { String::new() } else { format!(" <a href=\"{}\">{see}<span class=\"sr\">\u{202F}: {}</span></a>", esc(&s.href), esc(&s.computer)) };
+            format!("<br>{}, {}.{link}", esc(&s.computer), esc(&s.how))
+        })
+        .collect();
+    let title = match lang {
+        Lang::Fr => t(lang, &format!("{} ouvre encore :", esc(who)), ""),
+        Lang::En => format!("{} can still open:", esc(who)),
+    };
+    format!("<b>{title}</b>{list}")
+}
+
+/// « Inès et Hugo perdent aussi l'accès que Léa leur a donné. »
+fn others_html(lang: Lang, who: &str, others: &[String]) -> String {
+    let names = super::names_html(lang, others);
+    match (lang, others.len()) {
+        (_, 0) => String::new(),
+        (Lang::Fr, 1) => format!("{names} perd aussi l’accès que {} lui a donné.", esc(who)),
+        (Lang::Fr, _) => format!("{names} perdent aussi l’accès que {} leur a donné.", esc(who)),
+        (Lang::En, 1) => format!("{names} also loses the access {} gave them.", esc(who)),
+        (Lang::En, _) => format!("{names} also lose the access {} gave them.", esc(who)),
+    }
+}
+
+/// Un retrait, sous sa phrase. Quand d'autres personnes y perdent un accès (`ask`), le bouton mène
+/// d'abord à un panneau qui le redit ; sinon il agit. `from` : le panneau d'où l'on vient.
+#[allow(clippy::too_many_arguments)]
+fn withdrawal(v: &View<'_>, panels: &mut String, from: &str, title_html: &str, text: &str, ask: bool, path: &str, fields: &str, icon: &str, label: &str, back: &str) -> String {
+    if !ask {
+        return format!("<p class=\"w-aide\">{text}</p>{}", button_form(v, path, fields, &ui::submit("", icon, label, "")));
+    }
+    let id = format!("{from}-retirer");
+    let cancel = ui::link(&format!("#{from}"), "nu", "", &k(v, "admin.common.cancel"));
+    let body = panel_form(v, path, &format!("<p>{text}</p>{fields}"), &format!("{}{cancel}", ui::submit("pr", icon, label, "")));
+    panels.push_str(&panel(v, &id, title_html, &body, false, back));
+    format!("<p class=\"w-aide\">{text}</p>{}", opens(&id, "", icon, label))
 }
 
 /// Le bouton qui ouvre un panneau.
@@ -699,6 +766,8 @@ pub struct PersonRow {
     pub rights: Rights,
     /// La fin de l'accès, pour la garder dans le formulaire.
     pub until: Option<i64>,
+    /// Ce que son retrait change vraiment.
+    pub loss: Loss,
 }
 
 /// La page d'un ordinateur.
@@ -869,7 +938,7 @@ fn links_part(v: &View<'_>, p: &PeopleView, back: &str, panels: &mut String) -> 
 }
 
 /// Le panneau d'un accès : changer les droits, retirer ; renvoyer ou annuler une invitation.
-fn access_panel(v: &View<'_>, p: &PeopleView, r: &PersonRow, grant: i64, back: &str) -> String {
+fn access_panel(v: &View<'_>, p: &PeopleView, r: &PersonRow, grant: i64, back: &str, panels: &mut String) -> String {
     let id = format!("acces-{grant}");
     let fields = format!("{}{}", hidden("id", &p.id), hidden("acces", &grant.to_string()));
     let remove = |class: &str, label: &str| button_form(v, "/compte/ordinateur/retirer", &fields, &ui::submit(class, "", label, ""));
@@ -903,7 +972,21 @@ fn access_panel(v: &View<'_>, p: &PeopleView, r: &PersonRow, grant: i64, back: &
                     &ui::submit("pr", "", &k(v, "admin.common.save"), ""),
                 )
             };
-            format!("{change}<div class=\"w-fin\">{}</div>", remove("", &v.tr("Retirer l’accès", "Remove the access")))
+            let name = esc(&r.name);
+            let whole = matches!(edit, Edit::Target(_));
+            let mut text = match (v.lang, whole, r.loss.still.is_empty()) {
+                (Lang::Fr, true, _) => format!("Les membres de {name} perdent cet accès, sauf ceux qui l’ont aussi autrement."),
+                (Lang::En, true, _) => format!("The members of {name} lose this access, except those who also have it another way."),
+                (Lang::Fr, false, true) => format!("{name} ne pourra plus ouvrir cet ordinateur."),
+                (Lang::En, false, true) => format!("{name} won’t be able to open this computer anymore."),
+                (_, false, false) => still_html(v.lang, &r.name, &r.loss.still),
+            };
+            if !r.loss.others.is_empty() {
+                text.push_str(&format!("<br>{}", others_html(v.lang, &r.name, &r.loss.others)));
+            }
+            let ask = whole || !r.loss.others.is_empty();
+            let end = withdrawal(v, panels, &id, &name, &text, ask, "/compte/ordinateur/retirer", &fields, "", &v.tr("Retirer l’accès", "Remove the access"), back);
+            format!("{change}<div class=\"w-fin\">{end}</div>")
         }
     };
     panel(v, &id, &esc(&r.name), &body, false, back)
@@ -925,7 +1008,8 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
             let lead = if r.icon.is_empty() { ui::initial(&r.name) } else { ui::pic(r.icon) };
             let act = match (p.manage, r.grant) {
                 (true, Some(g)) if r.edit != Edit::No => {
-                    panels.push_str(&access_panel(v, p, r, g, &back));
+                    let own = access_panel(v, p, r, g, &back, &mut panels);
+                    panels.push_str(&own);
                     let label = if matches!(r.edit, Edit::Invite(_)) { k(v, "admin.common.cancel") } else { k(v, "admin.common.edit") };
                     opens(&format!("acces-{g}"), "pt", "", &format!("{label}<span class=\"sr\">\u{202F}: {}</span>", esc(&r.name)))
                 }
@@ -1168,6 +1252,8 @@ pub struct Granted {
     /// Une invitation en attente, en mots.
     pub detail: String,
     pub computers: Vec<Opened>,
+    /// Ce que « Retirer tous ses accès » change vraiment.
+    pub loss: Loss,
 }
 
 /// La page « Personnes ».
@@ -1211,12 +1297,22 @@ pub fn all_people(v: &View<'_>, a: &AllPeopleView, notice: Option<Notice>) -> St
                 lines.push_str(&format!("<small>{}</small>", esc(&g.detail)));
             }
             let id = format!("tout-{i}");
-            let all = k(v, "relay.space.people.removeAllTheirAccess");
-            let names: Vec<String> = g.computers.iter().map(|c| c.name.clone()).collect();
-            let text = match v.lang {
-                Lang::Fr => t(v.lang, &format!("{} ne pourra plus ouvrir {}.", esc(&g.name), super::names_html(v.lang, &names)), ""),
-                Lang::En => format!("{} won’t be able to open {} anymore.", esc(&g.name), super::names_html(v.lang, &names)),
-            };
+            // Ce qui vient d'une équipe ou d'un groupe reste : le bouton ne promet que ce qu'il fait.
+            let all = if g.loss.still.is_empty() { k(v, "relay.space.people.removeAllTheirAccess") } else { v.tr("Retirer ses accès directs", "Remove their direct access") };
+            let names: Vec<String> = g.computers.iter().filter(|c| !g.loss.still.iter().any(|s| s.id == c.id)).map(|c| c.name.clone()).collect();
+            let whole = g.key.starts_with("org:") || g.key.starts_with("groupe:");
+            let (name, list) = (esc(&g.name), super::names_html(v.lang, &names));
+            let mut parts = Vec::new();
+            if !names.is_empty() {
+                parts.push(match (v.lang, whole) {
+                    (Lang::Fr, true) => format!("Les membres de {name} n’ouvriront plus {list}, sauf ceux qui l’ouvrent aussi autrement."),
+                    (Lang::Fr, false) => format!("{name} ne pourra plus ouvrir {list}."),
+                    (Lang::En, true) => format!("The members of {name} won’t open {list} anymore, except those who also open it another way."),
+                    (Lang::En, false) => format!("{name} won’t be able to open {list} anymore."),
+                });
+            }
+            parts.extend([still_html(v.lang, &g.name, &g.loss.still), others_html(v.lang, &g.name, &g.loss.others)].into_iter().filter(|p| !p.is_empty()));
+            let text = parts.join("<br>");
             let form = panel_form(v, "/compte/personnes/retirer", &format!("<p class=\"w-aide\">{text}</p>{}", hidden("qui", &g.key)), &ui::submit("pr", "", &all, ""));
             panels.push_str(&panel(v, &id, &esc(&g.name), &form, false, &back));
             format!("<li>{lead}<div><b>{}</b>{lines}</div>{}</li>", esc(&g.name), opens(&id, "nu pt", "", &format!("{all}<span class=\"sr\">\u{202F}: {}</span>", esc(&g.name))))
@@ -1379,6 +1475,8 @@ pub struct OrgView {
     pub log: Vec<LogLine>,
     /// Les personnes déjà connues, `(nom, adresse)`, proposées dans « Inviter un membre ».
     pub known: Vec<(String, String)>,
+    /// Ceux qui perdraient l'accès donné par un membre, s'il partait : `(compte, noms)`.
+    pub member_losses: Vec<(i64, Vec<String>)>,
     pub now: i64,
     pub shell: Shell,
 }
@@ -1459,7 +1557,17 @@ fn members_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> St
                 Lang::Fr => t(v.lang, &format!("Retirer de {}", kind_the(v.lang, o.kind)), ""),
                 Lang::En => format!("Remove from {}", kind_the(v.lang, o.kind)),
             };
-            let form = format!("{form}<div class=\"w-fin\">{}</div>", button_form(v, "/compte/organisation/retirer", &fields, &ui::submit("", "", &remove, "")));
+            let others = o.member_losses.iter().find(|(a, _)| *a == m.account).map(|(_, l)| l.as_slice()).unwrap_or_default();
+            let mut text = match (v.lang, o.kind) {
+                (Lang::Fr, Kind::Family) => format!("{} perd les accès que la famille lui donne, et quitte ses groupes.", esc(&m.name)),
+                (Lang::Fr, Kind::Team) => format!("{} perd les accès que l’équipe lui donne, et quitte ses groupes.", esc(&m.name)),
+                (Lang::En, _) => format!("{} loses the access {} gives them, and leaves its groups.", esc(&m.name), kind_the(v.lang, o.kind)),
+            };
+            if !others.is_empty() {
+                text.push_str(&format!("<br>{}", others_html(v.lang, &m.name, others)));
+            }
+            let end = withdrawal(v, panels, &id, &name, &text, !others.is_empty(), "/compte/organisation/retirer", &fields, "", &remove, back);
+            let form = format!("{form}<div class=\"w-fin\">{end}</div>");
             panels.push_str(&panel(v, &id, &name, &form, false, back));
             opens(&id, "pt", "", &format!("{}<span class=\"sr\">\u{202F}: {name}</span>", k(v, "relay.space.team.changeRole")))
         } else {
@@ -1569,7 +1677,24 @@ fn groups_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> Str
                         inside_row(v, &ui::initial(&m.name), &esc(&m.name), &esc(&m.email), inside, "/compte/organisation/groupes/membre", &id, &format!("{id_field}{group}{}", hidden("compte", &m.account.to_string())))
                     })
                     .collect();
-                let delete = button_form(v, "/compte/organisation/groupes/supprimer", &format!("{id_field}{group}"), &ui::submit("", "corbeille", &v.tr("Supprimer le groupe", "Delete the group"), ""));
+                let who: Vec<String> = g.members.iter().map(|(_, n)| n.clone()).collect();
+                let loses = !who.is_empty() && !opened.is_empty();
+                let text = match (loses, v.lang) {
+                    (false, _) => v.tr("Personne ne perd d’accès : ce groupe n’en donne aucun.", "Nobody loses access: this group gives none."),
+                    (true, Lang::Fr) => format!(
+                        "{} {} l’accès à {}, sauf si cet accès vient aussi d’ailleurs.",
+                        super::names_html(v.lang, &who),
+                        if who.len() == 1 { "perd" } else { "perdent" },
+                        super::names_html(v.lang, opened)
+                    ),
+                    (true, Lang::En) => format!(
+                        "{} {} access to {}, unless it also comes from elsewhere.",
+                        super::names_html(v.lang, &who),
+                        if who.len() == 1 { "loses" } else { "lose" },
+                        super::names_html(v.lang, opened)
+                    ),
+                };
+                let delete = withdrawal(v, panels, &id, &esc(&g.name), &text, loses, "/compte/organisation/groupes/supprimer", &format!("{id_field}{group}"), "corbeille", &v.tr("Supprimer le groupe", "Delete the group"), back);
                 let body = format!(
                     "<p class=\"w-aide\">{}</p><ul class=\"w-liste\">{members}</ul><p class=\"w-aide\">{}</p><div class=\"w-fin\">{delete}</div>",
                     v.tr("Chacun reçoit aussitôt les accès du groupe, ou les perd.", "Each one gets the group’s access right away, or loses it."),
@@ -1866,7 +1991,15 @@ pub fn deploy(v: &View<'_>, d: &DeployView, notice: Option<Notice>) -> String {
             }
             let more = if more.is_empty() { String::new() } else { format!("<small>{}</small>", esc(&more.join(" · "))) };
             let act = if refusal.is_none() {
-                button_form(v, "/compte/organisation/jetons/revoquer", &format!("{id_field}{}", hidden("jeton", &tk.id.to_string())), &ui::submit("nu pt", "", &format!("{}<span class=\"sr\">\u{202F}: {}</span>", k(v, "relay.space.deploy.cancelTheToken"), esc(&tk.name)), ""))
+                let id = format!("jeton-{}", tk.id);
+                let label = k(v, "relay.space.deploy.cancelTheToken");
+                let text = v.tr(
+                    "Il ne pourra plus rattacher d’ordinateur. Ceux qu’il a déjà rattachés restent dans l’équipe, ouverts comme aujourd’hui.",
+                    "It won’t be able to attach computers anymore. Those it has already attached stay in the team, open as they are today.",
+                );
+                let form = panel_form(v, "/compte/organisation/jetons/revoquer", &format!("<p class=\"w-aide\">{text}</p>{id_field}{}", hidden("jeton", &tk.id.to_string())), &ui::submit("pr", "", &label, ""));
+                panels.push_str(&panel(v, &id, &esc(&tk.name), &form, false, &back));
+                opens(&id, "nu pt", "", &format!("{label}<span class=\"sr\">\u{202F}: {}</span>", esc(&tk.name)))
             } else {
                 String::new()
             };
@@ -2346,7 +2479,7 @@ pub(super) mod tests {
             search: String::new(),
             shell: shell(),
         };
-        let row = |grant, edit, icon, name: &str, detail: String| PersonRow { grant, edit, icon, name: name.into(), detail, rights: Rights::new([Right::Session]), until: Some(1_798_761_600) };
+        let row = |grant, edit, icon, name: &str, detail: String| PersonRow { grant, edit, icon, name: name.into(), detail, rights: Rights::new([Right::Session]), until: Some(1_798_761_600), loss: Loss::default() };
         let people_view = PeopleView {
             id: "st1".into(),
             name: "PC du <salon>".into(),
@@ -2451,6 +2584,7 @@ pub(super) mod tests {
             "ordinateur_deplace",
         ];
         let org_view = |tab: Tab, role: Role, manage: bool| OrgView {
+            member_losses: vec![(3, vec!["Sam <b>".into()])],
             id: "org_abc".into(),
             name: "Les Lignes Claires".into(),
             kind: Kind::Team,
@@ -2534,13 +2668,14 @@ pub(super) mod tests {
         let people_all = AllPeopleView {
             rows: vec![
                 Granted {
+                    loss: Loss { still: vec![Still { id: "st1".into(), computer: "PC du <salon>".into(), how: "par <b>".into(), href: "/compte/organisation?lang=fr&id=org_abc".into() }], others: vec!["Hugo <b>".into()] },
                     key: "compte:2".into(),
                     name: "Léa".into(),
                     icon: "",
                     detail: String::new(),
                     computers: vec![opened("st1", "PC du <salon>"), opened("st2", "Portable")],
                 },
-                Granted { key: "adresse:sam@exemple.fr".into(), name: "sam@exemple.fr".into(), icon: "lettre", detail: invite_state(v.lang, 1_700_000_000, 1_700_100_000), computers: vec![opened("st1", "PC du <salon>")] },
+                Granted { loss: Loss::default(), key: "adresse:sam@exemple.fr".into(), name: "sam@exemple.fr".into(), icon: "lettre", detail: invite_state(v.lang, 1_700_000_000, 1_700_100_000), computers: vec![opened("st1", "PC du <salon>")] },
             ],
             computers: vec![("st1".into(), "PC du <salon>".into()), ("st2".into(), "Portable".into())],
             shell: shell(),

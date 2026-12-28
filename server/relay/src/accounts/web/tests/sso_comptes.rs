@@ -31,7 +31,7 @@ fn refresh_target(r: &Reply) -> String {
 }
 
 /// Connecte une app depuis ce navigateur (fenêtre du système) : son jeton porteur.
-fn connect_app(w: &World, b: &mut Browser) -> String {
+pub(super) fn connect_app(w: &World, b: &mut Browser) -> String {
     let q = "?lang=fr&appareil=Mac";
     let r = b.get(&format!("/compte/connexion{q}&retour=kybernow://compte&etat=e1"));
     assert_eq!(location(&r), format!("/compte/connecter-appareil{q}&etat=e1"));
@@ -428,4 +428,76 @@ fn essai_du_sso_sans_session() {
     assert_eq!(before.get(super::super::SESSION_COOKIE), b.jar.get(super::super::SESSION_COOKIE), "la session ne change pas");
     assert!(w.acc.db().account_by_email("inconnue@ailleurs.fr").unwrap().is_none(), "aucun compte créé");
     assert!(get(&b, "/gestion/sso").html.unwrap().contains("La connexion marche"));
+}
+
+/// La suppression par le gestionnaire dit ce que deviennent les équipes ; une famille n'est pas nommée.
+#[test]
+fn supprimer_dit_ce_que_deviennent_les_equipes() {
+    use crate::accounts::orgs::{Kind, Role};
+    use crate::config::AccessConfig;
+    use crate::gestion::{Gestion, Network, Request as GReq};
+    use crate::hub::Linked;
+
+    let (w, _idp) = world_sso(&[], false, true, Value::Null);
+    w.acc.add_verified("chef@exemple.org", "Chef", PASSWORD).unwrap();
+    let nora = w.acc.add_verified("nora@exemple.org", "Nora", PASSWORD).unwrap();
+    let hugo = w.acc.add_verified("hugo@exemple.org", "Hugo", PASSWORD).unwrap();
+    let (on, off) = (station(64), station(65));
+    {
+        let db = w.acc.db();
+        let family = db.create_org("Famille Secrète", Kind::Family, nora, 0).unwrap();
+        db.attach_station_to_org(&station(66), "PC des enfants", family.id, Some(nora), None, 0).unwrap();
+        let alone = db.create_org("Atelier Nord", Kind::Team, nora, 0).unwrap();
+        db.attach_station_to_org(&on, "Poste 1", alone.id, Some(nora), None, 0).unwrap();
+        db.attach_station_to_org(&off, "Poste 2", alone.id, Some(nora), None, 0).unwrap();
+        let shared = db.create_org("Studio Sud", Kind::Team, nora, 0).unwrap();
+        db.set_member(shared.id, hugo, Role::Member, 0).unwrap();
+    }
+    let mut b = w.browser();
+    b.sign_in("chef@exemple.org", PASSWORD);
+    let cfg = AccessConfig { managers: vec!["chef@exemple.org".into()], ..AccessConfig::default() };
+    let g = Gestion::new();
+    let net = Network { linked: vec![Linked { id: on.clone(), code: String::new(), session: false }], ..Network::default() };
+    let get = |path: &str, query: &[(String, String)]| {
+        let cookies: Vec<(String, String)> = b.jar.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let r = GReq { post: false, path, query, form: &[], cookies: &cookies, ip: "192.0.2.1".parse().unwrap(), lang: Lang::Fr, cross_site: false, now: w.now() };
+        g.handle(&r, &cfg, None, Some(&w.acc), &net).html.unwrap().replace('\u{202F}', " ")
+    };
+    let page = get("/gestion/comptes", &[("supprimer".into(), "nora@exemple.org".into())]);
+    assert!(page.contains("Une famille est effacée aussi, avec son ordinateur : cette personne en est le seul membre."), "{page}");
+    assert!(page.contains("Atelier Nord est effacée aussi, avec ses 2 ordinateurs (Poste 1, Poste 2)") && page.contains("Studio Sud garde ses ordinateurs : Hugo en devient propriétaire."));
+    assert!(!page.contains("Famille Secrète") && !page.contains("PC des enfants"));
+    assert!(!get("/gestion/comptes", &[]).contains("effacée aussi"));
+    // Un ordinateur hors ligne est sur la carte, pas parmi ceux qui sont reliés.
+    let home = get("/gestion", &[]);
+    assert!(home.contains("1 ordinateur relié, 0 session en cours.") && home.contains("Poste 2"), "{home}");
+}
+
+/// Chaque fournisseur s'essaie, et l'essai dit lequel.
+#[test]
+fn essai_de_chaque_fournisseur() {
+    use crate::accounts::sso::{Provider, tests::config};
+    use crate::config::AccessConfig;
+    use crate::gestion::{Gestion, Network, Request as GReq};
+
+    let (mut w, _idp) = world_sso(&[], false, true, Value::Null);
+    let mut second = config(&[], false, true);
+    (second.name, second.client_id) = ("Musée <b>".into(), "autre".into());
+    Arc::get_mut(&mut w.acc).expect("seul").sso.providers.push(Provider::new(second, "secret".into()));
+    w.acc.add_verified("chef@exemple.org", "Chef", PASSWORD).unwrap();
+    let mut b = w.browser();
+    b.sign_in("chef@exemple.org", PASSWORD);
+    let cfg = AccessConfig { managers: vec!["chef@exemple.org".into()], ..AccessConfig::default() };
+    let g = Gestion::new();
+    let get = |path: &str, query: &[(String, String)]| {
+        let cookies: Vec<(String, String)> = b.jar.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let r = GReq { post: false, path, query, form: &[], cookies: &cookies, ip: "192.0.2.1".parse().unwrap(), lang: Lang::Fr, cross_site: false, now: w.now() };
+        g.handle(&r, &cfg, None, Some(&w.acc), &Network::default())
+    };
+    let page = get("/gestion/sso", &[]).html.unwrap();
+    assert!(page.contains("Essayer Hôtel") && page.contains("Essayer Musée &lt;b&gt;") && page.contains("&amp;p=1\""), "{page}");
+    let p = |n: &str| [("p".to_string(), n.to_string())];
+    assert!(get("/gestion/sso/essai", &p("0")).location.unwrap().contains("client_id=kybernow"));
+    assert!(get("/gestion/sso/essai", &p("1")).location.unwrap().contains("client_id=autre"));
+    assert_eq!(get("/gestion/sso/essai", &p("9")).location.as_deref(), Some("/gestion/sso?lang=fr"));
 }
