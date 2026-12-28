@@ -2,7 +2,7 @@
 
 English · [Français](latence-manettes.md)
 
-What delayed a controller command in KyberNow Link for Android and Android TV (ticket 14: Shield Pro 2019, Xbox controller over Bluetooth; Bbox 4K, Freebox Player), what was fixed on 28/12/2026, and how to measure it. **Display and controller reading are measured on a real Shield TV 2019 (Android 11); vibrations on Android 10 and 17 emulators only. No complete session measured.**
+What delayed a controller command in KyberNow Link for Android and Android TV (ticket 14: Shield Pro 2019, Xbox controller over Bluetooth; Bbox 4K, Freebox Player), what was fixed on 28/12/2026, and how to measure it. **Display and controller reading are measured on a real Shield TV 2019 (Android 11); vibrations on Android 10 and 17 emulators only. One complete session measured, on the Shield.**
 
 ## Where the delay comes from
 
@@ -13,7 +13,8 @@ A user whose box is on Ethernet plays very well with the controller over USB, an
 | **Vibrations written on the commands' path** | **Best explanation of the Bluetooth delay.** Mechanism proven; the slowness of the writes is simulated | 60 orders a second, 30 ms per write: a button leaves in 69 ms to 2.9 s depending on the run on Android 10 (5 to 9 ms without vibrations), in 2 to 5 s on Android 17 (1.5 ms) | A thread of its own, the latest order replaces the others, 16 a second at most over wireless, nothing when nothing changes (`model/Rumble.kt`): 13 to 14 ms and 3 ms |
 | **Frames kept ahead by the screen** | **Proven on a real Shield TV** and on Android 10, absent on Android 17. Applies to USB just as much: does not explain the report | Shield, 60 frames a second: 115 ms between the frame ready and the frame shown, from start to end (26 ms at 50 frames a second). Android 10: one 120 ms hiccup leaves 117 ms | Extra frames are skipped (`jni/src/pacing.rs`): 45 ms on the Shield, seven frames skipped once, no gap |
 | **Commands held until the next frame** | **Proven**, over USB too | Shield (Android 11): sticks 12.4 ms (95% under 17.5), buttons 11.1 ms (13.7). Android 17: 7.5 and 7.2 ms. Android 10: 12.4 and 9.6 ms | `requestUnbufferedDispatch` (`PadTimes.readAtOnce`): 2.5 and 6.8 ms on the Shield, 1.0 and 1.4 ms on Android 17. Android 11 and later; Android 10 does not allow it |
-| **Sound buffer that never shrinks** | Likely: 96 ms shown on ticket 14's Shield | Each underrun lengthened the buffer for the whole session | Underruns of the first ten seconds are forgotten after 20 s of calm; a size that cuts later is never used again (`jni/src/tuner.rs`) |
+| **App sound delayed by the Shield** | **Proven on a real Shield TV**: its Dolby processing (“MS12”) applies to any app that is not a game | About 345 ms during a real session; 380 ms on the bench, in stereo as in 7.1 | The app declares itself a game up to Android 11 (`android:isGame`, `values/game.xml`): 30 ms in stereo, 50 ms in 7.1 on the bench |
+| **Sound buffer that never shrinks** | Possible, not measured on a box | Each underrun lengthened the buffer for the whole session | Underruns of the first ten seconds are forgotten after 20 s of calm; a size that cuts later is never used again (`jni/src/tuner.rs`) |
 | **Low-latency Wi-Fi lock** | Ruled out on Ethernet: Android applies it only when connected to an access point. Possible on Wi-Fi, not proven | – | Not taken when the network runs over cable alone, kept on Wi-Fi; “Trial” lets you compare |
 | **Searches during the session** | Ruled out | Computer discovery, multicast and Admin polling stop as soon as the session covers the home screen (multicast lock released, checked on an emulator); no Bluetooth scan | – |
 | **Lights, sensors, battery** | Ruled out, by reading | The app writes no light or sensor; the battery is read only when a controller is plugged in | – |
@@ -33,12 +34,15 @@ A user whose box is on Ethernet plays very well with the controller over USB, an
 
 **Limits.** 45 ms remain on the Shield: two scans and the wait for the next one; skipping more frames gains nothing. Scans missed by the screen itself cannot be seen from the app: their delay stays, as before.
 
-**The comparison.** An open-source client known for its low latency (Moonlight for Android) also asks for controllers to be read at once and dates its frames with the current time, and it keeps Wi-Fi in low latency. Only its behaviour and documentation were used; no code comes from it.
+**The comparison.** An open-source client known for its low latency (Moonlight for Android) also asks for controllers to be read at once and dates its frames with the current time, and it keeps Wi-Fi in low latency. Its manifest also asks the Shield not to hold commands back (`com.nvidia.immediateInput`): tried on the bench on the Shield, that setting gives the same times as our immediate reading, alone or on top of it (sticks 2.4 ms, buttons 6.4 to 7.0 ms), so it was not taken. It declares itself a game too. Only its behaviour and documentation were used; no code comes from it.
 
-## Not explained yet
+## Empty statistics: explained
 
-- **The very late sound**: the buffer is only one part. The rest (Android's 7.1 mixing, TV, soundbar) cannot be seen from here. To compare: Sound set to “Stereo”.
-- **The empty statistics** of ticket 14 (“0% of frames”): the computer was not heard, or its times were rejected. After 10 s the log now says which; meanwhile, the device's own decoding and display still show.
+“0% of frames” came from the clock sync, stopped at its very first answer: the Station marks the ids of its numbered packets (feedback channel), and the app compared them mark included. Fixed in Kyber (`0093-kynet-horloge-numerotee.patch`, [kyber-changes.en.md](kyber-changes.en.md)).
+
+## A real session
+
+Shield TV 2019, 4K HEVC at 60 frames a second, Xbox controller over Bluetooth, box on Ethernet, 28/12/2026, before the sound fix: frame ready to frame shown **28 ms**; the app adds 2.5 ms to a command; a moving stick read every 12 to 22 ms; no vibration written (no vibrator). Felt: picture fine, controller slightly late, sound late.
 
 ## Measuring
 

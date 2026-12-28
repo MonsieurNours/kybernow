@@ -9,7 +9,8 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **Android and Android TV: a Bluetooth controller that responds better when the game makes it vibrate.** Each vibration could hold the buttons back while it was sent to the controller. They now leave on their own, without useless repeats. Measured on an emulator: tell us whether the difference with USB is gone.
 - **Shield and other boxes on Android 11 or earlier: a picture much closer to your commands.** At 60 frames a second, the device kept frames ahead from the start to the end of the game. On a Shield TV, display goes from 115 to 45 ms. The delay left by a hiccup is also caught up.
 - **Android and Android TV: controllers are read as soon as they speak** (Android 11 and later), instead of waiting for the next frame.
-- **Android and Android TV: the sound no longer stays late because of underruns at the start.**
+- **Shield TV: the sound arrives much sooner.** The device delayed the sound of apps that are not games by about a third of a second. KyberNow Link now presents itself as a game: look for it among your games too.
+- **Statistics: the computer's times and the latency show again** when they stayed empty (“0% of frames”).
 - **Android: a “Controller” line in Statistics** shows the time the device adds to your commands.
 - **Linux: “Send the log” without an e-mail app.** The app now offers “Download the log”: you choose where to save it, and the place stays on screen. A log already saved is no longer replaced. A contribution from e4glenight.
 

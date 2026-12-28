@@ -156,10 +156,8 @@ fn open(engine: Arc<AudioEngine>, slot: Arc<Mutex<Option<Stream>>>, closed: Arc<
         return;
     };
     let (burst, capacity, opened_at) = (stream.frames_per_burst(), stream.buffer_capacity_in_frames(), stream.buffer_size_in_frames());
-    if let Some(size) = Tuner::first(burst, capacity)
-        && let Err(e) = stream.set_buffer_size_in_frames(size)
-    {
-        log::warn!("son : tampon de {size} images audio refusé ({e:?})");
+    if let Some(size) = Tuner::first(burst, capacity) {
+        resize(&stream, size);
     }
     if let Err(e) = stream.request_start() {
         log::error!("son : démarrage refusé ({e:?})");
@@ -209,6 +207,13 @@ fn open(engine: Arc<AudioEngine>, slot: Arc<Mutex<Option<Stream>>>, closed: Arc<
     }
 }
 
+/// Demande un tampon de `frames` et rend celui qu'on a. AAudio répond par la taille obtenue, que ndk 0.9 prend pour une
+/// erreur dès qu'elle n'est pas nulle : on la relit.
+fn resize(stream: &AudioStream, frames: i32) -> i32 {
+    let _ = stream.set_buffer_size_in_frames(frames);
+    stream.buffer_size_in_frames()
+}
+
 fn build(
     engine: Arc<AudioEngine>,
     slot: Arc<Mutex<Option<Stream>>>,
@@ -235,9 +240,8 @@ fn build(
             fill.fill(out, frames);
             let size = stream.buffer_size_in_frames();
             if let Some(more) = tuner.next(stream.x_run_count(), size, stream.frames_per_burst(), stream.buffer_capacity_in_frames(), frames as i32, stream.sample_rate())
-                && let Ok(size) = stream.set_buffer_size_in_frames(more)
             {
-                fill.set_output_latency_ms(size as f64 * 1000.0 / stream.sample_rate().max(1) as f64);
+                fill.set_output_latency_ms(resize(stream, more) as f64 * 1000.0 / stream.sample_rate().max(1) as f64);
             }
             AudioCallbackResult::Continue
         }))

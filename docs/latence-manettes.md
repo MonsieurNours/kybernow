@@ -2,7 +2,7 @@
 
 [English](latence-manettes.en.md) · Français
 
-Ce qui retardait une commande de manette dans KyberNow Link pour Android et Android TV (ticket 14 : Shield Pro 2019, manette Xbox en Bluetooth ; Bbox 4K, Freebox Player), ce qui a été corrigé le 28/12/2026, et comment le mesurer. **L'affichage et la lecture des manettes sont mesurés sur une vraie Shield TV 2019 (Android 11) ; les vibrations, sur émulateurs Android 10 et 17 seulement. Aucune session complète mesurée.**
+Ce qui retardait une commande de manette dans KyberNow Link pour Android et Android TV (ticket 14 : Shield Pro 2019, manette Xbox en Bluetooth ; Bbox 4K, Freebox Player), ce qui a été corrigé le 28/12/2026, et comment le mesurer. **L'affichage et la lecture des manettes sont mesurés sur une vraie Shield TV 2019 (Android 11) ; les vibrations, sur émulateurs Android 10 et 17 seulement. Une session complète mesurée, sur la Shield.**
 
 ## D'où vient le retard
 
@@ -13,7 +13,8 @@ Un utilisateur dont le boîtier est relié en Ethernet joue très bien avec sa m
 | **Vibrations écrites sur le chemin des commandes** | **Meilleure explication du retard en Bluetooth.** Mécanisme prouvé ; la lenteur des écritures est simulée | 60 ordres par seconde, 30 ms par écriture : un bouton part en 69 ms à 2,9 s selon l'essai sur Android 10 (5 à 9 ms sans vibrations), en 2 à 5 s sur Android 17 (1,5 ms) | Un fil à part, le dernier ordre remplace les autres, 16 par seconde au plus sans fil, rien si rien ne change (`model/Rumble.kt`) : 13 à 14 ms et 3 ms |
 | **Images gardées d'avance par l'écran** | **Prouvée sur une vraie Shield TV** et sur Android 10, absente sur Android 17. Vaut autant en USB : n'explique pas le témoignage | Shield, 60 images par seconde : 115 ms entre l'image prête et l'image montrée, du démarrage à la fin (26 ms à 50 images par seconde). Android 10 : un à-coup de 120 ms laisse 117 ms | Les images en trop sont sautées (`jni/src/pacing.rs`) : 45 ms sur la Shield, sept images sautées une fois, aucun trou |
 | **Commandes gardées jusqu'à l'image suivante** | **Prouvée**, en USB aussi | Shield (Android 11) : sticks 12,4 ms (95 % sous 17,5), boutons 11,1 ms (13,7). Android 17 : 7,5 et 7,2 ms. Android 10 : 12,4 et 9,6 ms | `requestUnbufferedDispatch` (`PadTimes.readAtOnce`) : 2,5 et 6,8 ms sur la Shield, 1,0 et 1,4 ms sur Android 17. Android 11 et après ; Android 10 ne le permet pas |
-| **Tampon de son qui ne raccourcit jamais** | Probable : 96 ms affichés sur la Shield du ticket 14 | Chaque coupure allongeait le tampon pour toute la session | Les coupures des dix premières secondes sont oubliées après 20 s de calme ; une taille qui coupe ensuite n'est plus reprise (`jni/src/tuner.rs`) |
+| **Son des apps retardé par la Shield** | **Prouvé sur une vraie Shield TV** : son traitement Dolby (« MS12 ») s'applique à toute app qui n'est pas un jeu | Environ 345 ms pendant une vraie session ; 380 ms au banc, en stéréo comme en 7.1 | L'app se déclare comme un jeu jusqu'à Android 11 (`android:isGame`, `values/game.xml`) : 30 ms en stéréo, 50 ms en 7.1 au banc |
+| **Tampon de son qui ne raccourcit jamais** | Possible, pas mesuré sur un boîtier | Chaque coupure allongeait le tampon pour toute la session | Les coupures des dix premières secondes sont oubliées après 20 s de calme ; une taille qui coupe ensuite n'est plus reprise (`jni/src/tuner.rs`) |
 | **Verrou Wi-Fi en faible latence** | Écarté en Ethernet : Android ne l'applique que relié à un point d'accès. Possible en Wi-Fi, pas prouvé | – | Pas pris quand le réseau passe par le câble seul, gardé en Wi-Fi ; « Essai » permet de comparer |
 | **Recherches pendant la session** | Écarté | La recherche d'ordinateurs, la multidiffusion et le sondage d'Admin s'arrêtent dès que la session couvre l'accueil (verrou de multidiffusion rendu, vérifié sur émulateur) ; aucune recherche Bluetooth | – |
 | **Lumières, capteurs, batterie** | Écarté, par lecture | L'app n'écrit ni lumière ni capteur ; la batterie n'est lue qu'au branchement | – |
@@ -33,12 +34,15 @@ Un utilisateur dont le boîtier est relié en Ethernet joue très bien avec sa m
 
 **Limites.** Il reste 45 ms sur la Shield : deux balayages et l'attente du suivant ; sauter plus d'images n'y gagne rien. Des balayages que l'écran rate lui-même ne se voient pas de l'app : leur retard reste, comme avant.
 
-**La comparaison.** Un client libre reconnu pour sa faible latence (Moonlight pour Android) demande lui aussi la lecture immédiate des manettes et date ses images de l'heure courante, et il garde le Wi-Fi en faible latence. Seuls son comportement et sa documentation ont servi ; aucun code n'en vient.
+**La comparaison.** Un client libre reconnu pour sa faible latence (Moonlight pour Android) demande lui aussi la lecture immédiate des manettes et date ses images de l'heure courante, et il garde le Wi-Fi en faible latence. Son manifeste demande en plus à la Shield de ne pas retenir les commandes (`com.nvidia.immediateInput`) : essayé au banc sur la Shield, ce réglage donne les mêmes temps que notre lecture immédiate, seul ou ajouté à elle (sticks 2,4 ms, boutons 6,4 à 7,0 ms) ; il n'est donc pas repris. Il se déclare aussi comme un jeu. Seuls son comportement et sa documentation ont servi ; aucun code n'en vient.
 
-## Pas encore expliqué
+## Statistiques vides : expliqué
 
-- **Le son très en retard** : le tampon n'est qu'une partie. Le reste (mixage en 7.1 d'Android, téléviseur, barre de son) ne se voit pas d'ici. À comparer : Son sur « Stéréo ».
-- **Les statistiques vides** du ticket 14 (« 0 % des images ») : l'ordinateur n'a pas été entendu, ou ses heures ont été écartées. Au bout de 10 s, le journal dit maintenant lequel ; en attendant, décodage et affichage de l'appareil se lisent quand même.
+« 0 % des images » venait du calage d'horloge, arrêté dès sa première réponse : la Station marque les identifiants de ses paquets numérotés (canal de retour), et l'app les comparait marque comprise. Corrigé dans Kyber (`0093-kynet-horloge-numerotee.patch`, [kyber-changes.md](kyber-changes.md)).
+
+## Une vraie session
+
+Shield TV 2019, 4K HEVC à 60 images par seconde, manette Xbox en Bluetooth, boîtier en Ethernet, 28/12/2026, avant la correction du son : image prête à image montrée **28 ms** ; l'app ajoute 2,5 ms à une commande ; stick en mouvement lu toutes les 12 à 22 ms ; aucune vibration écrite (pas de vibreur). Ressenti : image bien, manette légèrement en retard, son en retard.
 
 ## Mesurer
 

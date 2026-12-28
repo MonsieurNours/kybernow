@@ -13,6 +13,8 @@
 #                                                 seconde à une manette dont chaque écriture prend 30 ms (uinput, comme
 #                                                 une liaison Bluetooth chargée) : sans, « avant », « apres » ; jamais sur
 #                                                 un appareil 32 bits, qu'il bloque
+#   apps/android/tests/latence/run.sh son         retard de la sortie du son, en silence, app ordinaire puis app déclarée
+#                                                 comme un jeu
 #   ANDROID_SERIAL=…                              un appareil parmi plusieurs
 #
 # Une minute et demie au plus par essai. Prérequis : ffmpeg (libx264), SDK et NDK d'Android, Rust, JDK d'Android Studio.
@@ -94,5 +96,18 @@ case "${1:-}" in
             sleep 1.5
             adb logcat -d -s BANC:* | sed -n 's/^.*BANC *: \(.*\) FIN$/\1/p'
         done ;;
-    *) echo "usage : run.sh affichage | manette | vibrations" >&2; exit 1 ;;
+    son)
+        for jeu in "" ' android:isGame="true"'; do
+            sed "s/<application /<application$jeu /" "$HERE/AndroidManifest.xml" > "$W/m.xml"
+            "$BT/aapt2" link -o "$W/j.apk" -I "$JAR" --manifest "$W/m.xml" -A "$W/assets"
+            (cd "$W" && zip -q j.apk classes.dex)
+            "$BT/zipalign" -f 4 "$W/j.apk" "$W/ja.apk"
+            "$BT/apksigner" sign --ks "$W/k.jks" --ks-pass pass:android "$W/ja.apk"
+            adb install -r "$W/ja.apk" > /dev/null
+            adb logcat -c
+            adb shell "am start -W -n kn.banc/.Son >/dev/null; sleep 11"
+            echo "${jeu:-app ordinaire}"
+            adb logcat -d -s BANC:* | sed -n 's/^.*BANC *: \(SON [0-9].*\)$/  \1/p'
+        done ;;
+    *) echo "usage : run.sh affichage | manette | vibrations | son" >&2; exit 1 ;;
 esac

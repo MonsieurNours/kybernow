@@ -10,7 +10,8 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 - **Android et Android TV : une manette Bluetooth qui répond mieux quand le jeu la fait vibrer.** Chaque vibration pouvait retenir les boutons le temps d'être envoyée à la manette. Elles partent maintenant à part, sans répétition inutile. Mesuré sur émulateur : dites-nous si la différence avec l'USB a disparu.
 - **Shield et autres boîtiers sous Android 11 ou moins : une image nettement plus proche de vos commandes.** À 60 images par seconde, l'appareil gardait des images d'avance du début à la fin de la partie. Sur une Shield TV, l'affichage passe de 115 à 45 ms. Le retard laissé par un à-coup se rattrape aussi.
 - **Android et Android TV : les manettes sont lues dès qu'elles parlent** (Android 11 et après), au lieu d'attendre l'image suivante.
-- **Android et Android TV : le son ne reste plus en retard à cause des coupures du démarrage.**
+- **Shield TV : le son arrive bien plus tôt.** L'appareil retardait d'environ un tiers de seconde le son des apps qui ne sont pas des jeux. KyberNow Link se présente maintenant comme un jeu : cherchez-la aussi parmi vos jeux.
+- **Statistiques : les temps de l'ordinateur et la latence s'affichent de nouveau** quand ils restaient vides (« 0 % des images »).
 - **Android : une ligne « Manette » dans les Statistiques** montre le temps que l'appareil ajoute à vos commandes.
 - **Linux : « Envoyer le journal » sans app d'e-mail.** L'app propose maintenant « Télécharger le journal » : vous choisissez où l'enregistrer, et l'endroit reste affiché. Un journal déjà enregistré n'est plus remplacé. Une contribution d'e4glenight.
 
