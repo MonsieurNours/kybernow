@@ -19,6 +19,8 @@ mod bundle;
 /// Caméra de l'appareil vers l'ordinateur (docs/webcam.md).
 #[cfg(target_os = "android")]
 mod camera;
+#[cfg(target_os = "android")]
+mod computer;
 /// Ce que l'appareil a retenu de ses décodeurs.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod decoders;
@@ -48,6 +50,7 @@ mod pacing;
 mod pyrowave;
 #[cfg(target_os = "android")]
 mod recording;
+mod titles;
 /// Les objets rendus à Kotlin, par numéro (AND-10).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod registry;

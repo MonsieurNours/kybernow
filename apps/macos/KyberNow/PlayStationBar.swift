@@ -71,6 +71,15 @@ struct PlayStationChrome: View {
     }
 }
 
+/// Bouton de fermeture du panneau des mesures, dans le repère de la vue de la partie.
+struct StatsCloseRectKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next != .zero { value = next }
+    }
+}
+
 private struct PlayStationBar: View {
     @ObservedObject var session: PlayStationSession
 

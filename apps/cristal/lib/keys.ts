@@ -10,20 +10,21 @@ export function step(free: boolean[], from: number, d: number): number {
   return -1
 }
 
-/** Ce qui peut recevoir le focus dans une surface. */
-export const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]),input:not([disabled]),a[href],[tabindex="0"]'
+/** Ce qui peut recevoir le focus dans une surface : jamais ce qu'une page a retiré de la tabulation. */
+export const FOCUSABLE = [':is(button,input,select,textarea):not(:disabled,[type=hidden])', 'a[href]', 'summary', '[tabindex]', '[contenteditable]:not([contenteditable=false])', 'audio[controls]', 'video[controls]']
+  .map((s) => `${s}:not([tabindex^="-"])`)
+  .join()
 
-/** Garde la tabulation dans `el` : du dernier au premier, et l'inverse. */
+export const focusable = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.getClientRects().length > 0 && !x.closest('[inert]'))
+
+/** Garde la tabulation dans `el` : du dernier au premier, et l'inverse ; un focus perdu y revient. */
 export function trap(el: HTMLElement, e: KeyboardEvent) {
   if (e.key !== 'Tab') return
-  const all = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.getClientRects().length > 0)
-  if (!all.length) {
-    e.preventDefault()
-    return
-  }
+  const all = focusable(el)
   const i = all.indexOf(document.activeElement as HTMLElement)
-  if (e.shiftKey ? i <= 0 : i === all.length - 1) {
-    e.preventDefault()
-    all[e.shiftKey ? all.length - 1 : 0].focus()
-  }
+  const inside = el.contains(document.activeElement) && document.activeElement !== el
+  if (all.length && inside && i < 0) return // un élément hors de la tabulation (choix impossible) : le navigateur sait où aller
+  if (all.length && i >= 0 && (e.shiftKey ? i > 0 : i < all.length - 1)) return
+  e.preventDefault()
+  ;(e.shiftKey ? all.at(-1) : all[0])?.focus()
 }

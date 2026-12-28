@@ -1,6 +1,7 @@
 <!-- La dernière image d'un ordinateur, son bloc posé dans le coin. Sans image : l'encre et le bloc. -->
 <script lang="ts">
-  import { BlockThumb, type Tint } from '$cristal'
+  import { type Tint } from '$cristal'
+  import { BlockThumb } from '$cristal/thumb'
 
   let { picture, tint, off }: { picture: string | null; tint: Tint; off: boolean } = $props()
 </script>

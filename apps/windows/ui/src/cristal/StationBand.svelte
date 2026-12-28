@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { tx } from '$cristal'
+  import { tx } from '$cristal/texts'
   import type { Computer, StationOutcome } from '../lib/api'
   import { invoke, listen, stationRefusal, stationRefusalText } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'

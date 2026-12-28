@@ -73,7 +73,9 @@ Admin then asks which ones to keep as trusted: a notice on every page, and the l
 
 Any missing field means no. The app shows its sections from these fields, not from `role`.
 
-In the core: `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, with French and English text), `Info::can_restart()`, `can_update()`, `can_lend()`; `Console::computer()` and `Console::computer_call(method, path, body)`; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (after `startup_off_warning(language)`), `proposed_duration`, `set_proposed_duration`; `SettingsError` (`kind()`, `text(language)`, `is_access()`: read `info` again and lock).
+In the core: `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, with French and English text), `Info::can_restart()`, `can_update()`, `can_lend()`; `Console::computer()` and `Console::computer_call(method, path, body)`; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (after `startup_off_warning(language)`), `proposed_duration`, `set_proposed_duration`; `SettingsError` (`kind()`, `text(language)`, `is_access()`: read `info` again and lock); `app_icon(name)`, `download_recording(name, file, progress)` (in pieces; a cut is retried for one to two minutes, then the call fails and the next one resumes there, unless the video changed or is gone, or the right is missing; the file only appears once whole).
+
+For the bridges, the same JSON answers everywhere (`computer::bridge`): Apple `HostInfo.rights`, `ConsoleClient.computer(_:_:body:)`, `appIcon`, `downloadRecording`; Android `ComputerRights.of(info)`, `ConsoleClient.computer`, `appIcon`, `downloadRecording`. The app shows its sections according to `settings`, never to `role`.
 
 ### Across versions
 
@@ -90,7 +92,7 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 
 | Route | What |
 |---|---|
-| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
+| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb`; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | “Try for 15 s”, in the default mode; `409 session` if someone is using the computer |
 | `POST /api/computer/screen/restore` | “Turn my displays back on”; `409 session`, unless `{"force": true}` |
@@ -102,6 +104,9 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 | `PUT`, `DELETE /api/computer/wake/computers/{id}` | introduce another of one's computers (`{"name"}`, the app does it), “{name} can be woken from here” (`{"allowed"}`); forget it. `409 full` beyond 16 |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalog: `suggestions` and `apps` (`kind`, `target`, `name`, `icon`), without executable paths |
 | `GET /api/computer/apps/icon/{name}` | icon (PNG) |
+| `GET /api/computer/titles` | games and apps on the home screen ([titres.en.md](titres.en.md)): `show`, `guests`, and every title, with `shown` and `favourite` for each |
+| `PUT /api/computer/titles` | `show` ("Show titles on the home screen"), `guests` (`none`, `favourites`, `home`) |
+| `PUT /api/computer/titles/{id}` | `{"favourite", "shown"}`; `404 unknown_title` |
 | `GET /api/computer/apps/devices` | the app at the start of each device's session; `id` is specific to this list |
 | `PUT /api/computer/apps/devices/{id}` | `{"launch": {"kind", "target", "close_at_end", "skip_desktop"}}` or `{"launch": null}`; from the catalog only (`400 unknown_app`) |
 | `GET`, `PUT`, `DELETE /api/computer/share` | `enabled` (“Allow sharing”), `guests_speak` (current share); the share; stop it |
@@ -141,7 +146,24 @@ Admin's activity feed says who changed what (“Setting changed from {device}: D
 
 ### Not there yet
 
-In [REGLAGES.md](refonte-0.90/REGLAGES.md) but without a setting in Admin today: home screen titles. Their batch adds the setting, its route here and its line in `routes.rs`.
+Drawn in [REGLAGES.md](refonte-0.90/REGLAGES.md), with nothing behind them today. On the computer's side, each lot adds its setting, its route here and its line in `routes.rs`.
+
+| Setting of the computer | Where |
+|---|---|
+| Direct connection away from home, path in use | feature 4, after its study |
+| Gamepad as seen by games | feature 5, after its study |
+| The picture of each video in “Latest videos” | to be created in the Station: today, the name, date, length and size |
+| Stopping a recording from the computer's icon | to be created in the icon ([SYSTEME.md](refonte-0.90/SYSTEME.md)) |
+
+On the device's side, no right is involved: these settings are missing from the core or the apps.
+
+| Setting of the device | Where |
+|---|---|
+| Frames per second (like this screen, 60, 30) | to be created in the core: today, the rate follows the resolution |
+| “Like the window” resolution | feature 8 |
+| Enlarging the picture to the screen's size | feature 10 |
+| Sharpness | feature 10, with the enlarging |
+| Interface sounds | sounds lot, listened to by the author before anything is wired |
 
 ### In Admin only
 

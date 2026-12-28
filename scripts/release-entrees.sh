@@ -19,7 +19,7 @@ release_server_sauf() {
 }
 
 # Le cœur et ce que toutes les apps lisent avec lui.
-RELEASE_COEUR=(apps/core apps/Cargo.toml apps/Cargo.lock apps/macos/kyber-patches server/kyber-patches server/relay
+RELEASE_COEUR=(apps/core apps/block apps/Cargo.toml apps/Cargo.lock apps/macos/kyber-patches server/kyber-patches server/relay
     server/admin/src/update/kybernow-release.pub scripts/kyber-client-patches.sh scripts/kyber-patches-lib.sh scripts/verrou.sh
     scripts/kyber-toolchain.sh apps/macos/PyroWave/COMMIT brand)
 # La pose des correctifs de Kyber et la chaîne d'outils, que lit toute construction de Kyber.

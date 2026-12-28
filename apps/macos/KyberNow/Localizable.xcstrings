@@ -11361,6 +11361,22 @@
         }
       }
     },
+    "essai %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "trial %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "essai %@"
+          }
+        }
+      }
+    },
     "ex. 192.168.1.100" : {
       "localizations" : {
         "en" : {

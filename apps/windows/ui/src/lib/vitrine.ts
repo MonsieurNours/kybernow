@@ -2,7 +2,8 @@
 // (tests/maquettes/vitrine/CONTRAT.md). Il remplit le vrai modèle de l'app, puis montre ses vrais écrans.
 // Chargé seulement par Vite en développement (main.ts) : absent des livraisons.
 
-import { load, setAppearance, tx } from '$cristal'
+import { setAppearance } from '$cristal'
+import { load, tx } from '$cristal/texts'
 import { available } from '../cristal/available.svelte'
 
 type Ordi = { id: string; nom: string; systeme: string; enLigne: boolean; affichage: string; teinte: 'spectre' | 'glacier'; liste: string; image: string }
@@ -60,7 +61,14 @@ const ECRANS: Record<string, Ecran | undefined> = {
   'link.sans.eteint.demande': { choisi: 'attic', modele: (m) => void Object.assign(ordi(m, 'attic'), { waking: true, wake_note: `${tx('link', 'titles.wake.par', { p: m.computers[1].name as string })} ${tx('link', 'titles.wake.attente')}` }) },
   'link.sans.compte': { gestes: (g) => g.clic('.account button') },
   'link.sans.plus': { gestes: (g) => g.clic('.plus button') },
-  'link.sans.connexion': { gestes: relie },
+  // Deuxième étape : l'ordinateur a préparé l'écran.
+  'link.sans.connexion': {
+    gestes: async (g) => {
+      await relie(g)
+      await g.attend(400)
+      etape(g, 'connecting')
+    },
+  },
   'link.sans.fin': {
     gestes: async (g) => {
       await ouvre(g)

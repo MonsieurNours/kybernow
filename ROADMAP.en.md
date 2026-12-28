@@ -21,6 +21,7 @@ What is planned or still to try, and only here: the other documents describe wha
 - **KyberNow Station for Linux** (beta): on a real x86_64 machine, with an NVIDIA (NVENC) or Intel/AMD (VA-API) card: an end-to-end session from an app (picture, sound, latency), updating from Admin (apt and dnf, rollback), the tray icon, lending, controllers, the pen, the clipboard under Wayland; Bazzite, Fedora Atomic and SteamOS.
 - **Pen**: a real graphics tablet (Mac, Windows, Linux), an Apple Pencil and an Android stylus, against a Station.
 - **Automatic keyboard** ([docs/clavier-automatique.en.md](docs/clavier-automatique.en.md)): a real iPhone, an iPad and an Android phone against a Windows Station and a Mac Station; the Windows lock screen with a PIN (digits, then “ABC”); the web client in Safari (iPhone, iPad) and Chrome (Android); KDE.
+- **Games and apps on the home screen** ([docs/titres.en.md](docs/titres.en.md)): real Steam, Epic (old and new launcher), GOG (with and without Galaxy) and Ubisoft Connect libraries on Windows; Steam and Epic on Mac; Steam and Heroic on Linux; the GOG and Ubisoft covers, read from public descriptions; a game started, already open, waiting for an update, uninstalled.
 - **Measurements from the 20/10/2026 audit** (procedure: [docs/archives/mesures.en.md](docs/archives/mesures.en.md)): Mac app display latency (the “one frame in flight” guard, full screen presented directly or composited); Windows permissions (`ProgramData` permissions, the tray icon's integrity level); saturated Wi-Fi (deep or short send queue by default); SudoVDA virtual display modes (the “follow / restore” policy).
 
 ## KyberNow Station and Admin
@@ -33,6 +34,7 @@ What is planned or still to try, and only here: the other documents describe wha
 - **KyberNow-signed audio driver** (EV certificate + Partner Center), should Steam's speakers no longer be enough.
 - **Attested virtual display driver** (EV + Partner Center), so SudoVDA's certificate no longer has to be added to the root authorities.
 - **Authenticode signing** of the installer, the Windows app and the manual update package (SignPath targeted; prerequisite: Windows binaries built in CI).
+- **Settings of the computer from an app** ([docs/droits.en.md](docs/droits.en.md)), on real Stations: a real night with “Stay awake” on, then off; the computer switched off and on again with “Start with the computer” off, then on; a long video downloaded through the relay, with the network cut on the way.
 - **One computer waking another** ([docs/reveil.en.md](docs/reveil.en.md)), written, to try on real computers:
   - two up-to-date computers at home, both on, and a device trusted by both: each shows up in the other's Admin (System) within a minute, with “can wake this computer”;
   - Wi-Fi turned off just before, hence on 4G, one of them asleep: “Wake the computer”, “Request sent by…”, then “Online”; the same at home from an iPhone;

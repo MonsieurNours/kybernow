@@ -5,7 +5,8 @@
 -->
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { Button, MenuItem, Surface, tx } from '$cristal'
+  import { Button, MenuItem, Surface } from '$cristal'
+  import { tx } from '$cristal/texts'
   import type { AccountView, Battery, Computer, DisplaysInfo, Found, Friend, PsConsole, PsFound, SessionPlan, Settings, ThisPc, WatchWords, WelcomeView } from '../lib/api'
   import { clock, countdown, friendStateText, invoke, listen, psAccountName, psStatusText, psTarget, slotText, stationBannerFor, values, watchRight } from '../lib/api'
   import { i18n, t } from '../lib/i18n/index.svelte'
@@ -537,7 +538,6 @@
     inset: 0;
     z-index: 20;
     pointer-events: none;
-    filter: drop-shadow(0 14px 26px rgb(5 7 10 / 0.3));
   }
   .menus > :global(*) {
     pointer-events: auto;

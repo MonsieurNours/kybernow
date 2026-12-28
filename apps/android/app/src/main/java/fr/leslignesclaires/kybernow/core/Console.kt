@@ -273,6 +273,9 @@ class ConsoleClient private constructor(private var handle: Long) : AutoCloseabl
         return Reply.Failed(code, o.optString("error"), device, seconds)
     }
 
+    /** Un appel du cœur qui répond comme les autres (`{code, value}` ou `{code, error}`), défini dans un autre fichier ([syncTitles]…). */
+    internal fun <T> read(call: (Long) -> String?, value: (Any?) -> T): Reply<T> = parse(call(handle), value)
+
     suspend fun info(): Reply<HostInfo> = withContext(Dispatchers.IO) {
         parse(Native.consoleInfo(handle)) { HostInfo.parse(it as JSONObject) }
     }
@@ -340,6 +343,31 @@ class ConsoleClient private constructor(private var handle: Long) : AutoCloseabl
      */
     suspend fun stationCheck(): Reply<StationInfo?> = withContext(Dispatchers.IO) {
         parse(Native.consoleStationCheck(handle)) { (it as? JSONObject)?.let(StationInfo::parse) }
+    }
+
+    // L'ordinateur (docs/droits.md) : ses réglages, pour un appareil de confiance ([ComputerRights]).
+
+    /** Un appel de `/api/computer/` : [path] vide et `GET`, tous les réglages d'un coup ; seuls les champs de [body] changent. */
+    suspend fun computer(method: String = "GET", path: String = "", body: JSONObject? = null): ComputerReply = withContext(Dispatchers.IO) {
+        ComputerReply.parse(ComputerNative.call(handle, method, path, body?.toString() ?: ""))
+    }
+
+    /** L'icône (PNG) d'une app du catalogue ([name] : son champ `icon`) ; nulle s'il n'y en a pas. */
+    suspend fun appIcon(name: String): ByteArray? = withContext(Dispatchers.IO) { ComputerNative.appIcon(handle, name).takeIf { it.isNotEmpty() } }
+
+    /** Télécharge la vidéo [name] (`recordings`, `files`) vers [to], qui n'apparaît qu'entier ; `value` : `done` ou `stopped`. */
+    suspend fun downloadRecording(name: String, to: java.io.File, progress: DownloadProgress): ComputerReply = withContext(Dispatchers.IO) {
+        ComputerReply.parse(ComputerNative.downloadRecording(handle, name, to.path, progress))
+    }
+
+    /** Les mises à jour de la Station, par une console du relais : une lecture par jour au plus, jamais en session. */
+    suspend fun stationAway(memory: String, appVersion: String): StationAway = withContext(Dispatchers.IO) {
+        StationAway.parse(ComputerNative.stationAway(handle, memory, appVersion), memory)
+    }
+
+    /** « Essayer le réveil » : cet ordinateur-ci, allumé, envoie la demande pour [targets] ; la réponse de [wake]. */
+    suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject? = withContext(Dispatchers.IO) {
+        ComputerNative.wakeFrom(WakeTarget.toJson(targets), name, handle)?.let { runCatching { JSONObject(it) }.getOrNull() }
     }
 
     // KyberNow Share, côté hôte (compte de l'appareil en session). Refus : le texte d'Admin ou du cœur

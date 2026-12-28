@@ -535,6 +535,17 @@ impl Store {
         Ok(())
     }
 
+    /// La dernière fois que le mot de passe a changé, si le journal du compte s'en souvient.
+    pub fn password_changed(&self, account: i64) -> Result<Option<i64>> {
+        Ok(self.conn.query_row("SELECT MAX(at) FROM audit WHERE account = ?1 AND kind = 'mot_de_passe_change'", [account], |r| r.get(0))?)
+    }
+
+    /// Le nom que les autres voient.
+    pub fn set_name(&self, id: i64, name: &str) -> Result<()> {
+        self.conn.execute("UPDATE accounts SET name = ?2 WHERE id = ?1", params![id, name])?;
+        Ok(())
+    }
+
     /// Un compte de démonstration (`kybernow-relay accounts demo`) : ni double authentification, ni passkey,
     /// ni mot de passe oublié, pour qu'un testeur ne ferme pas la porte au suivant.
     pub fn is_demo(&self, id: i64) -> Result<bool> {

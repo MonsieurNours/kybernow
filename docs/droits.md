@@ -73,7 +73,9 @@ Admin demande alors lesquels garder de confiance : un avis sur chaque page, et l
 
 Tout champ absent vaut non. L'app montre ses rubriques d'après ces champs, pas d'après `role`.
 
-Dans le cœur : `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, avec leur texte FR et EN), `Info::can_restart()`, `can_update()`, `can_lend()` ; `Console::computer()` et `Console::computer_call(méthode, chemin, corps)` ; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (après `startup_off_warning(langue)`), `proposed_duration`, `set_proposed_duration` ; `SettingsError` (`kind()`, `text(langue)`, `is_access()` : relire `info` et verrouiller).
+Dans le cœur : `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, avec leur texte FR et EN), `Info::can_restart()`, `can_update()`, `can_lend()` ; `Console::computer()` et `Console::computer_call(méthode, chemin, corps)` ; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (après `startup_off_warning(langue)`), `proposed_duration`, `set_proposed_duration` ; `SettingsError` (`kind()`, `text(langue)`, `is_access()` : relire `info` et verrouiller) ; `app_icon(nom)`, `download_recording(nom, fichier, avancement)` (par morceaux ; une coupure se retente une à deux minutes, puis l'appel échoue et le suivant reprend là, sauf si la vidéo a changé ou disparu, ou si le droit manque ; le fichier n'apparaît qu'entier).
+
+Pour les ponts, les mêmes réponses en JSON partout (`computer::bridge`) : Apple `HostInfo.rights`, `ConsoleClient.computer(_:_:body:)`, `appIcon`, `downloadRecording` ; Android `ComputerRights.of(info)`, `ConsoleClient.computer`, `appIcon`, `downloadRecording`. L'app montre ses rubriques d'après `settings`, jamais d'après `role`.
 
 ### Entre versions
 
@@ -90,7 +92,7 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 
 | Route | Quoi |
 |---|---|
-| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
+| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb` ; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | « Essayer 15 s », au mode par défaut ; `409 session` si quelqu'un s'en sert |
 | `POST /api/computer/screen/restore` | « Rallumer mes écrans » ; `409 session`, sauf `{"force": true}` |
@@ -102,6 +104,9 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 | `PUT`, `DELETE /api/computer/wake/computers/{id}` | présenter un autre de ses ordinateurs (`{"name"}`, l'app s'en charge), « {nom} peut être réveillé d'ici » (`{"allowed"}`) ; l'oublier. `409 full` au-delà de 16 |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalogue : `suggestions` et `apps` (`kind`, `target`, `name`, `icon`), sans chemin d'exécutable |
 | `GET /api/computer/apps/icon/{name}` | icône (PNG) |
+| `GET /api/computer/titles` | jeux et apps à l'accueil ([titres.md](titres.md)) : `show`, `guests`, et tous les titres, `shown` et `favourite` pour chacun |
+| `PUT /api/computer/titles` | `show` (« Montrer les titres sur l'accueil »), `guests` (`none`, `favourites`, `home`) |
+| `PUT /api/computer/titles/{id}` | `{"favourite", "shown"}` ; `404 unknown_title` |
 | `GET /api/computer/apps/devices` | l'app au début de la session de chaque appareil ; `id` propre à cette liste |
 | `PUT /api/computer/apps/devices/{id}` | `{"launch": {"kind", "target", "close_at_end", "skip_desktop"}}` ou `{"launch": null}` ; du catalogue seulement (`400 unknown_app`) |
 | `GET`, `PUT`, `DELETE /api/computer/share` | `enabled` (« Autoriser le partage »), `guests_speak` (partage en cours) ; le partage ; l'arrêter |
@@ -141,7 +146,24 @@ Le fil d'Admin dit qui a changé quoi (« Réglage changé depuis {appareil} : �
 
 ### Pas encore là
 
-Dans [REGLAGES.md](refonte-0.90/REGLAGES.md) mais sans réglage dans Admin aujourd'hui : titres de l'accueil. Leur lot ajoute le réglage, sa route ici et sa ligne dans `routes.rs`.
+Dessinés dans [REGLAGES.md](refonte-0.90/REGLAGES.md), sans rien derrière aujourd'hui. Côté ordinateur, chaque lot ajoute son réglage, sa route ici et sa ligne dans `routes.rs`.
+
+| Réglage de l'ordinateur | Où |
+|---|---|
+| Connexion directe hors de chez vous, chemin utilisé | fonction 4, après son étude |
+| Manette vue par les jeux | fonction 5, après son étude |
+| L'image de chaque vidéo dans « Dernières vidéos » | à créer dans la Station : aujourd'hui, le nom, la date, la durée et la taille |
+| Arrêter un enregistrement depuis l'icône de l'ordinateur | à créer dans l'icône ([SYSTEME.md](refonte-0.90/SYSTEME.md)) |
+
+Côté appareil, aucun droit en jeu : ces réglages manquent au cœur ou aux apps.
+
+| Réglage de l'appareil | Où |
+|---|---|
+| Images par seconde (comme cet écran, 60, 30) | à créer dans le cœur : aujourd'hui, la fréquence suit la définition |
+| Définition « Comme la fenêtre » | fonction 8 |
+| Agrandir l'image à la taille de l'écran | fonction 10 |
+| Netteté | fonction 10, avec l'agrandissement |
+| Sons de l'interface | lot des sons, écoutés par l'auteur avant tout branchement |
 
 ### Dans Admin seulement
 

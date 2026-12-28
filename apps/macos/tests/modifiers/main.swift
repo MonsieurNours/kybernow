@@ -140,6 +140,23 @@ do {
     check("deux clics avec Ctrl", s.input.sent, ["Ctrl+", "left+", "left-", "left+", "left-"])
 }
 
+// La barre a le clavier : ni l'appui ni le relâchement ne partent, puis tout repart.
+do {
+    func key(_ type: NSEvent.EventType, _ code: UInt16) -> NSEvent {
+        NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                         windowNumber: 0, context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: code)!
+    }
+    let s = Scene()
+    var bar = true
+    s.view.onKeyTaken = { _ in bar }
+    s.view.keyDown(with: key(.keyDown, 48))
+    bar = false
+    s.view.keyUp(with: key(.keyUp, 48))
+    let taken = s.input.sent.count
+    s.view.keyDown(with: key(.keyDown, 0)); s.view.keyUp(with: key(.keyUp, 0))
+    check("touche prise par la barre", ["\(taken)", "\(s.input.sent.count)"], ["0", "2"])
+}
+
 // ⌃⌥⌘/ (liste des raccourcis) : la touche qui écrit « / », pas une autre ;
 // ⌘/ seul n'est pas un raccourci de l'app.
 do {

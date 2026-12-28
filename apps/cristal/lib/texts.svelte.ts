@@ -5,23 +5,22 @@
 //   tx('link', 'home.connect')                 « Se connecter »
 //   tx('link', 'titles.sur', { n: nom })       les variables
 
-import { fill, listAt, lookup, type Params } from './format'
+import { fill, listAt, lookup, type Params, type Tree } from './format'
+import { shelf } from './shelf'
 
 export type Domain = 'link' | 'session' | 'settings' | 'games' | 'system' | 'installer' | 'admin' | 'relay' | 'linkos' | 'guide'
 export type Lang = 'fr' | 'en'
-type Tree = { [key: string]: string | Tree }
 
 const files = import.meta.glob<Tree>('../../core/src/i18n/ecrans/*.json', { import: 'default' })
 
 let current = $state.raw<{ lang: Lang; trees: Partial<Record<Domain, Tree>> }>({ lang: 'fr', trees: {} })
-let asked = 0
 
-export async function load(domains: Domain[], lang: Lang) {
-  const n = ++asked
-  const trees = Object.fromEntries(await Promise.all(domains.map(async (d) => [d, await files[`../../core/src/i18n/ecrans/${d}.${lang}.json`]()] as const)))
-  // Deux changements de langue de suite : le dernier demandé gagne.
-  if (n === asked) current = { lang, trees }
-}
+/** Ajoute des domaines à ceux déjà lus ; un changement de langue les relit tous. */
+export const load = shelf<Domain, Lang, Tree>(
+  (d, l) => files[`../../core/src/i18n/ecrans/${d}.${l}.json`](),
+  () => current,
+  (next) => (current = next),
+)
 
 export const lang = () => current.lang
 

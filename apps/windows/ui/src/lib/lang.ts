@@ -1,5 +1,5 @@
 // La langue de la page : les textes propres à l'app (`i18n`) et ceux des écrans de la 0.90 (`$cristal`), ensemble.
-import { load, type Domain } from '$cristal'
+import { load, type Domain } from '$cristal/texts'
 import { i18n, setLang } from './i18n/index.svelte'
 
 const DOMAINS: Domain[] = ['link', 'games']

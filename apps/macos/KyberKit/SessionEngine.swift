@@ -276,6 +276,10 @@ public final class SessionEngine: @unchecked Sendable {
         /// « Ouvrir le clavier tout seul » (docs/clavier-automatique.md) :
         /// iPhone et iPad ; le Mac et l'Apple TV n'ouvrent rien d'eux-mêmes.
         public var autoKeyboard = false
+        /// Le titre choisi à l'accueil (docs/titres.md, `HomeTitle.id`) : il
+        /// s'ouvre à la place de l'app du début de session. Ordinateurs de
+        /// l'app seulement ; pour un prêt, il part avec la demande.
+        public var title: String?
 
         /// Session d'invité : la Station trouvée par `Share.join`, ce que
         /// l'appareil décode (le format de l'image est celui de l'hôte) et les
@@ -416,6 +420,9 @@ public final class SessionEngine: @unchecked Sendable {
     public var onScreens: (([StreamScreen], [Int]) -> Void)?
     /// Multi-écrans : la première image d'un écran est décodée.
     public var onScreenImage: ((Int) -> Void)?
+    /// La première image décodée de l'écran principal, à chaque flux (l'accueil
+    /// entre dans l'image à ce moment-là, docs/plongee.md).
+    public var onPicture: (() -> Void)?
     /// KyberNow Share, session d'hôte : le partage ouvert et ses invités
     /// quand cela change (signe de vie) ; nil : plus de partage.
     public var onGuests: ((ShareState?) -> Void)?
@@ -453,6 +460,8 @@ public final class SessionEngine: @unchecked Sendable {
     /// invité, quand il change ; l'avis bref de link-ui à montrer (nil :
     /// rien à dire). Une Station qui n'enregistre pas ne l'appelle jamais.
     public var onRecording: ((RecordingState, String?) -> Void)?
+    /// Ce que devient le titre choisi (docs/titres.md), à chaque changement.
+    public var onTitle: ((TitleProgress) -> Void)?
     /// Le micro de l'appareil (docs/micro.md) : à chaque changement d'état,
     /// sur le fil principal ; la capture suit déjà (captée tant que `capturing`).
     public var onMicrophone: ((MicState) -> Void)?
@@ -510,6 +519,8 @@ public final class SessionEngine: @unchecked Sendable {
     private var pyrowaveFailed = false
     private var vsync = true
     private var topMarker = false
+    private var signals: CGImage?
+    private var signalsTop: CGFloat = 14
     private var volume: Float = 1
     private var ended = false
     /// Par le relais : pourquoi la session a fini faute de joindre l'ordinateur (`on_relay_error`).
@@ -581,6 +592,7 @@ public final class SessionEngine: @unchecked Sendable {
                 json.removeValue(forKey: "relay")
             }
         }
+        if let title = p.title, p.guest == nil, p.borrower == nil { json["title"] = title }
         if let screens = p.screens { json["screens"] = screens.json }
         if let luminance = p.screenLuminance { json["screen_luminance"] = luminance.json }
         // HDR au départ : ce que l'app dit au cœur (le cœur décide avec la Station).
@@ -710,6 +722,12 @@ public final class SessionEngine: @unchecked Sendable {
             let me = SessionEngine.from(ud)
             DispatchQueue.main.async { me.onRecording?(state, text) }
         }
+        platform.on_title = { ud, json in
+            guard let json else { return }
+            let progress = TitleProgress(json: String(cString: json))
+            let me = SessionEngine.from(ud)
+            DispatchQueue.main.async { me.onTitle?(progress) }
+        }
         platform.on_hdr = { ud, list, count in
             let screens = (0..<Int(count)).map { list![$0] }
             SessionEngine.from(ud).hdrStarted(screens)
@@ -804,6 +822,18 @@ public final class SessionEngine: @unchecked Sendable {
     /// La fenêtre de cette session passe au premier plan : elle devient active.
     public func focusActivate() {
         if let id = focusID { kn_focus_activate(id) }
+    }
+
+    /// « Couper le son ici » : cet appareil se tait, l'ordinateur continue.
+    public var muted: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return volume == 0 }
+        set {
+            lock.lock()
+            volume = newValue ? 0 : 1
+            let players = Array(audios.values), v = volume
+            lock.unlock()
+            players.forEach { $0.volume = v }
+        }
     }
 
     /// « Garder le son » : la session reste audible sans être active.
@@ -1268,6 +1298,11 @@ public final class SessionEngine: @unchecked Sendable {
         if let s = live { kn_session_pick_display(s, id) }
     }
 
+    /// Un titre de l'accueil, la session déjà ouverte ; la suite : `onTitle`.
+    public func openTitle(_ id: String) {
+        if let s = live { kn_session_open_title(s, id) }
+    }
+
     /// L'écran de ce Mac a changé de mode : la console refait l'écran virtuel.
     public func setMode(_ mode: Mode) {
         if let s = live { kn_session_set_mode(s, KnMode(width: UInt32(mode.width), height: UInt32(mode.height), refresh: UInt32(mode.refresh))) }
@@ -1304,6 +1339,18 @@ public final class SessionEngine: @unchecked Sendable {
         let renderers = videos.values.map(\.renderer)
         lock.unlock()
         renderers.forEach { $0.topMarker = on }
+    }
+
+    /// Les témoins de la session (enregistrement, caméra, micro), tracés dans
+    /// l'image en haut à gauche : ils durent, et une couche par-dessus la vidéo
+    /// l'empêcherait d'aller droit à l'écran.
+    public func setSignals(_ image: CGImage?, top: CGFloat = 14) {
+        lock.lock()
+        signals = image
+        signalsTop = top
+        let renderers = videos.values.map(\.renderer)
+        lock.unlock()
+        renderers.forEach { $0.setSignals(image, top: top) }
     }
 
     /// PyroWave ne s'ouvre pas sur cet appareil : le cœur relance l'image,
@@ -1673,12 +1720,19 @@ public final class SessionEngine: @unchecked Sendable {
         pipeline.renderer.paused = occluded || (primaryScreen != nil && occludedScreens.contains(screen))
         if primaryScreen != nil { pipeline.renderer.label = "écran \(screen)" }
         pipeline.renderer.topMarker = topMarker
+        if signals != nil { pipeline.renderer.setSignals(signals, top: signalsTop) }
         if primary {
             pipeline.renderer.latency = self
             pipeline.renderer.onStats = { [weak self] stats in self?.videoStats(stats) }
         }
-        if primaryScreen != nil {
-            pipeline.onFirstFrame = { [weak self] in DispatchQueue.main.async { self?.onScreenImage?(screen) } }
+        let several = primaryScreen != nil
+        if several || primary {
+            pipeline.onFirstFrame = { [weak self] in
+                DispatchQueue.main.async {
+                    if several { self?.onScreenImage?(screen) }
+                    if primary { self?.onPicture?() }
+                }
+            }
         }
         #if !os(macOS)
         pipeline.renderer.onStuck = { [weak self] in

@@ -1,6 +1,7 @@
 <!-- La session est finie : l'image rentre dans le bloc, deux gestes possibles. -->
 <script lang="ts">
-  import { Button, tx } from '$cristal'
+  import { Button } from '$cristal'
+  import { tx } from '$cristal/texts'
 
   let { text, titles = false, again, home }: { text?: string; titles?: boolean; again?: () => void; home: () => void } = $props()
 </script>

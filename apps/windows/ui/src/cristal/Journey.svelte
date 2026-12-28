@@ -22,7 +22,8 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { Button, Dot, tx } from '$cristal'
+  import { Button, Dot } from '$cristal'
+  import { tx } from '$cristal/texts'
 
   let { page, children }: { page: Page; children?: Snippet } = $props()
 </script>

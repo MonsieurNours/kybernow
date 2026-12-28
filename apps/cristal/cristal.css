@@ -1,21 +1,8 @@
+@import '../../brand/v3/produits/web/polices.css';
+
 /* Cristal pour les pages (Svelte) : la base et les composants des maquettes 0.90
    (docs/refonte-0.90/cristal/style.css), écrits avec les jetons de brand/v3.
    Aucune couleur en dur : `--kn-*` vient de brand/v3/produits/web/kybernow.css. */
-
-@font-face {
-  font-family: 'Archivo';
-  src: url('../../brand/v3/fonts/web/Archivo-wdth-wght.woff2') format('woff2');
-  font-weight: 100 900;
-  font-stretch: 62% 125%;
-  font-display: block;
-}
-@font-face {
-  font-family: 'Martian Mono';
-  src: url('../../brand/v3/fonts/web/MartianMono-wdth-wght.woff2') format('woff2');
-  font-weight: 100 800;
-  font-stretch: 75% 112.5%;
-  font-display: block;
-}
 
 /* `.kn` : la racine d'une page 0.90. Rien ne déborde sur une page qui garde l'ancien dessin. */
 .kn {
@@ -50,7 +37,7 @@
 .kn :where(b) {
   font-weight: 620;
 }
-.kn :where(button, input) {
+.kn :where(button, input, select, textarea) {
   font: inherit;
   font-variant-numeric: inherit;
   color: inherit;
@@ -73,10 +60,10 @@
 .kn :where(small) {
   font-size: 1em;
 }
-.kn :where(button, a, input, [tabindex]):focus {
+.kn :where(button, a, input, select, textarea, summary, [tabindex]):focus {
   outline: none;
 }
-.kn :where(button, a, input, [tabindex]):focus-visible {
+.kn :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: var(--kn-focus-width) solid var(--kn-accent);
   outline-offset: var(--kn-focus-gap);
 }
@@ -110,6 +97,25 @@
 .kn-error {
   color: var(--kn-bad);
   font-weight: 550;
+}
+
+/* La couche où se montre ce qui s'ouvre (lib/layer.ts) : la fenêtre entière, au-dessus de tout. */
+.kn-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: clip;
+  background: none;
+  color: inherit;
+  pointer-events: auto;
 }
 
 /* Une surface posée dans la page. */
@@ -168,27 +174,34 @@
 /* Contrastes élevés de Windows : le système choisit les couleurs. Une forme dessinée par une
    ombre ou un aplat n'existe plus : elle reprend un vrai bord ; un choix actif se lit à son fond. */
 @media (forced-colors: active) {
-  .kn {
-    --kn-background: Canvas;
-    --kn-band: Canvas;
-    --kn-surface: Canvas;
-    --kn-relief: Canvas;
-    --kn-choice-active: Highlight;
-    --kn-line: CanvasText;
-    --kn-line-strong: CanvasText;
-    --kn-text: CanvasText;
-    --kn-text-second: CanvasText;
-    --kn-muted: CanvasText;
-    --kn-faint: GrayText;
-    --kn-ok: CanvasText;
-    --kn-warn: CanvasText;
-    --kn-bad: CanvasText;
-    --kn-accent: Highlight;
-    --kn-fill: Highlight;
-    --kn-fill-hover: Highlight;
-    --kn-on-fill: HighlightText;
-    --kn-sheath: Highlight;
-    --kn-beam: Highlight;
+  /* `!important` : une zone qui porte son thème ou sa teinte ne reprend pas ses couleurs. */
+  .kn,
+  .kn [data-theme],
+  .kn [data-tint] {
+    --kn-background: Canvas !important;
+    --kn-band: Canvas !important;
+    --kn-surface: Canvas !important;
+    --kn-relief: Canvas !important;
+    --kn-choice-active: Highlight !important;
+    --kn-line: CanvasText !important;
+    --kn-line-strong: CanvasText !important;
+    --kn-text: CanvasText !important;
+    --kn-text-second: CanvasText !important;
+    --kn-muted: CanvasText !important;
+    --kn-faint: GrayText !important;
+    --kn-ok: CanvasText !important;
+    --kn-warn: CanvasText !important;
+    --kn-bad: CanvasText !important;
+    --kn-accent: Highlight !important;
+    --kn-fill: Highlight !important;
+    --kn-fill-hover: Highlight !important;
+    --kn-on-fill: HighlightText !important;
+    --kn-sheath: Highlight !important;
+    --kn-beam: Highlight !important;
+    --kn-step-todo: GrayText !important;
+    --kn-step-done: CanvasText !important;
+    --kn-plaster: CanvasText !important;
+    --kn-menu-shadow: 0 0 0 transparent !important;
   }
   .kn-slab,
   .kn-group-card {

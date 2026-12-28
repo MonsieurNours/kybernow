@@ -13,7 +13,9 @@
 -->
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { BlockThumb, theme, tx } from '$cristal'
+  import { theme } from '$cristal'
+  import { tx } from '$cristal/texts'
+  import { BlockThumb } from '$cristal/thumb'
   import { Steps } from '../../../../brand/v3/produits/web/etapes.js'
   import Connecting from './cristal/Connecting.svelte'
   import Journey from './cristal/Journey.svelte'

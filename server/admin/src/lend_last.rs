@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::lend::Who;
+use crate::titles;
 
 pub const FILE: &str = "lend-last.json";
 /// Au plus ce nombre d'amis et d'appareils retenus (les plus anciens partent).
@@ -140,39 +141,10 @@ pub fn steam_image_appid(file: &str) -> Option<u32> {
 
 // --- Les fichiers de Steam ------------------------------------------------------------------
 
-/// Les valeurs d'une clé dans un fichier VDF de Steam (`"clé"  "valeur"`),
-/// sans échappements (`\\` → `\`).
-fn vdf_values(text: &str, key: &str) -> Vec<String> {
-    let quoted = format!("\"{key}\"");
-    text.lines()
-        .filter_map(|line| {
-            let rest = line.trim().strip_prefix(&quoted)?.trim();
-            let value = rest.strip_prefix('"')?.strip_suffix('"')?;
-            Some(value.replace("\\\\", "\\"))
-        })
-        .collect()
-}
-
-/// Les bibliothèques de Steam : son dossier, puis celles de `libraryfolders.vdf`.
-pub(crate) fn libraries(steam: &Path) -> Vec<PathBuf> {
-    let mut libs = vec![steam.to_path_buf()];
-    if let Ok(text) = std::fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf")) {
-        for path in vdf_values(&text, "path") {
-            let path = PathBuf::from(path);
-            if !libs.contains(&path) {
-                libs.push(path);
-            }
-        }
-    }
-    libs
-}
-
 /// Le jeu `appid`, s'il est installé dans une bibliothèque de Steam.
 pub fn steam_game(steam: &Path, appid: u32) -> Option<SteamGame> {
-    let manifest = libraries(steam).into_iter().map(|lib| lib.join("steamapps").join(format!("appmanifest_{appid}.acf"))).find(|p| p.is_file())?;
-    let text = std::fs::read_to_string(manifest).ok()?;
-    let name = vdf_values(&text, "name").into_iter().next().filter(|n| !n.trim().is_empty())?;
-    Some(SteamGame { name, image: steam_image(steam, appid) })
+    let game = titles::steam::installed(steam, appid)?;
+    Some(SteamGame { name: game.name, image: steam_image(steam, appid) })
 }
 
 /// L'image d'un jeu dans le cache de la bibliothèque de Steam : l'image large
@@ -180,15 +152,7 @@ pub fn steam_game(steam: &Path, appid: u32) -> Option<SteamGame> {
 /// Anciens noms (`<appid>_library_hero.jpg`) et nouveaux
 /// (`<appid>/library_hero.jpg`, parfois un dossier plus bas).
 fn steam_image(steam: &Path, appid: u32) -> Option<PathBuf> {
-    const NAMES: [&str; 3] = ["library_hero.jpg", "header.jpg", "library_600x900.jpg"];
-    let cache = steam.join("appcache").join("librarycache");
-    let folder = cache.join(appid.to_string());
-    let below: Vec<PathBuf> = std::fs::read_dir(&folder).map(|d| d.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default();
-    NAMES.iter().find_map(|name| {
-        let old = cache.join(format!("{appid}_{name}"));
-        let new = folder.join(name);
-        [old, new].into_iter().chain(below.iter().map(|d| d.join(name))).find(|p| p.is_file())
-    })
+    titles::steam::cached(steam, appid, &["library_hero.jpg", "header.jpg", "library_600x900.jpg"]).into_iter().next()
 }
 
 /// Le dossier de Steam de l'utilisateur, relu toutes les minutes au plus.

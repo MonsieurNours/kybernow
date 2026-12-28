@@ -1,10 +1,10 @@
 <!--
   Un bouton des maquettes. `primary` : un seul par écran, aplat de la teinte, coin bas droit coupé à 45°.
-  `bare` : sans contour. `small`, `large` : les deux autres hauteurs.
+  `bare` : sans contour. `small`, `large` : les deux autres hauteurs. `href` : un vrai lien, au même dessin.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import type { HTMLButtonAttributes } from 'svelte/elements'
+  import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements'
   import type { IconName } from '../../../brand/v3/produits/web/symboles.js'
   import Icon from './Icon.svelte'
 
@@ -13,6 +13,8 @@
     size = 'normal',
     icon,
     end,
+    href,
+    disabled = false,
     el = $bindable(null),
     class: cls = '',
     children,
@@ -23,14 +25,28 @@
     icon?: IconName
     /** Un picto après le texte. */
     end?: IconName
+    href?: string
+    target?: string
+    rel?: string
+    download?: string | boolean
     el?: HTMLButtonElement | null
     children?: Snippet
   } = $props()
+  let link: HTMLAnchorElement | null = $state(null)
+  // Un seul `el` pour l'appelant : il s'en sert pour le focus et pour l'origine d'une surface.
+  $effect(() => {
+    if (link) el = link as unknown as HTMLButtonElement
+  })
 </script>
 
-<button type="button" bind:this={el} class="kn-bt {kind} {size} {cls}" {...rest}>
-  {#if icon}<Icon name={icon} />{/if}{#if children}<span>{@render children()}</span>{/if}{#if end}<Icon name={end} />{/if}
-</button>
+{#snippet inside()}{#if icon}<Icon name={icon} />{/if}{#if children}<span>{@render children()}</span>{/if}{#if end}<Icon name={end} />{/if}{/snippet}
+
+{#if href !== undefined}
+  <!-- Un lien impossible garde sa place et son nom, sans adresse. -->
+  <a bind:this={link} href={disabled ? undefined : href} role={disabled ? 'link' : undefined} aria-disabled={disabled ? 'true' : undefined} class="kn-bt {kind} {size} {cls}" {...rest as HTMLAnchorAttributes}>{@render inside()}</a>
+{:else}
+  <button type="button" bind:this={el} class="kn-bt {kind} {size} {cls}" {disabled} {...rest}>{@render inside()}</button>
+{/if}
 
 <style>
   .kn-bt {
@@ -39,12 +55,14 @@
     align-items: center;
     justify-content: center;
     gap: 0.55em;
+    max-width: 100%;
     min-height: var(--h);
     padding: 0 var(--kn-button-padding);
     border-radius: var(--kn-r-control);
     font-weight: 600;
     font-size: 15px;
     white-space: nowrap;
+    text-decoration: none;
     color: var(--kn-text);
     background: none;
     box-shadow: inset 0 0 0 1px var(--kn-line-strong);
@@ -92,16 +110,29 @@
     font-size: 17px;
     padding: 0 var(--kn-button-large-padding);
   }
-  .kn-bt[disabled],
-  .kn-bt[disabled]:hover {
+  .kn-bt:is([disabled], [aria-disabled='true']),
+  .kn-bt:is([disabled], [aria-disabled='true']):hover {
     background: none;
     color: var(--kn-faint);
     box-shadow: inset 0 0 0 1px var(--kn-line);
     cursor: default;
   }
-  .bare[disabled],
-  .bare[disabled]:hover {
+  .bare:is([disabled], [aria-disabled='true']),
+  .bare:is([disabled], [aria-disabled='true']):hover {
     box-shadow: none;
+  }
+  /* Un téléphone, une page agrandie : le texte passe à la ligne. */
+  @media (max-width: 600px) {
+    .kn-bt {
+      white-space: normal;
+      text-align: center;
+      line-height: 1.2;
+      padding-block: 6px;
+    }
+    .kn-bt > span {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
   }
   @media (forced-colors: active) {
     .kn-bt {
@@ -112,8 +143,9 @@
       background: Highlight;
       forced-color-adjust: none;
     }
-    .kn-bt[disabled] {
+    .kn-bt:is([disabled], [aria-disabled='true']) {
       border-color: GrayText;
+      color: GrayText;
     }
   }
 </style>

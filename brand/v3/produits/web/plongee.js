@@ -429,7 +429,8 @@ export class BlockView {
   }
   /** Le bloc suit le pointeur sur `el`. */
   follow(el = this.el) {
-    const on = { signal: this.off.signal, passive: true };
+    this.followed?.abort(); this.followed = new AbortController(); this.block.pointer(null);
+    const on = { signal: this.followed.signal, passive: true };
     el.addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; const r = this.el.getBoundingClientRect(), z = r.width / this.el.clientWidth || 1; this.block.pointer((e.clientX - r.left) / z, (e.clientY - r.top) / z); }, on);
     el.addEventListener("pointerleave", () => this.block.pointer(null), on); return this;
   }
@@ -459,7 +460,7 @@ export class BlockView {
     if (f.moving && (f.phase !== "rest" || (this.visible && !document.hidden))) this.draw();
   }
   destroy() {
-    this.dead = true; this.off.abort(); this.resize.disconnect(); this.seen.disconnect(); cancelAnimationFrame(this.frame); clearTimeout(this.timer); clearTimeout(this.late); this.fixed?.el.remove(); this.canvas.remove();
+    this.dead = true; this.off.abort(); this.followed?.abort(); this.resize.disconnect(); this.seen.disconnect(); cancelAnimationFrame(this.frame); clearTimeout(this.timer); clearTimeout(this.late); this.fixed?.el.remove(); this.canvas.remove();
     if (this.screen) { this.screen.rest(); shared?.views.delete(this); if (shared && !shared.views.size) { shared.destroy(); shared = null; } }
   }
 }

@@ -26,7 +26,9 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
-  import { Block, theme, tx, Notice, type NoticeText } from '$cristal'
+  import { theme, Notice, type NoticeText } from '$cristal'
+  import { tx } from '$cristal/texts'
+  import { Block } from '$cristal/block'
   import TitleBar from './TitleBar.svelte'
   import Caption from './cristal/Caption.svelte'
   import Connecting from './cristal/Connecting.svelte'

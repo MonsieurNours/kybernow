@@ -6,7 +6,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { labelKey, noteKey, paintMark, run, SPOKEN_KEY, stepMark, type Label, type Steps, type View } from '../../../../../brand/v3/produits/web/etapes.js'
-  import { tx, type Domain } from '$cristal'
+  import { tx, type Domain } from '$cristal/texts'
 
   let {
     steps,

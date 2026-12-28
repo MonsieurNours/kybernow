@@ -18,7 +18,8 @@
 </script>
 
 <script lang="ts">
-  import { Button, Choice, Dot, Icon, tx } from '$cristal'
+  import { Button, Choice, Dot, Icon } from '$cristal'
+  import { tx } from '$cristal/texts'
   import Thumb from './Thumb.svelte'
 
   let {

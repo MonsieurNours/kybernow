@@ -24,7 +24,8 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { Button, Choice, Dot, tx } from '$cristal'
+  import { Button, Choice, Dot } from '$cristal'
+  import { tx } from '$cristal/texts'
 
   let { facts, titles, fresh, band }: { facts: HeroFacts; titles: boolean; fresh: boolean; band?: Snippet } = $props()
   const why = $derived(facts.actions.find((a) => a.why)?.why)

@@ -1,6 +1,8 @@
 <!-- Tous les composants, dans les deux thèmes et les deux teintes : pour les regarder et les éprouver au clavier. Développement seulement. -->
 <script lang="ts">
-  import { Block, BlockThumb, Button, Choice, CodeTiles, Dot, Expand, Field, Icon, Logo, Mark, MenuItem, Notice, setAppearance, Surface, theme, Toggle, type IconName, type NoticeText, type Tint } from './index'
+  import { Block } from './block'
+  import { BlockThumb } from './thumb'
+  import { Button, Choice, CodeTiles, Dot, Expand, Field, Icon, Logo, Mark, MenuItem, Notice, setAppearance, Surface, theme, Toggle, type IconName, type NoticeText, type Tint } from './index'
   import { ICONS } from '../../brand/v3/produits/web/symboles.js'
 
   let tint = $state<Tint>('spectre')
@@ -25,7 +27,7 @@
 
   <section>
     <h2>Boutons</h2>
-    <p class="row"><Button kind="primary" size="large">Se connecter</Button><Button size="large">Votre ordinateur</Button><Button>Annuler</Button><Button kind="bare" icon="plus">Ajouter</Button><Button size="small" end="suite">Tout voir</Button><Button disabled>Impossible</Button></p>
+    <p class="row"><Button kind="primary" size="large">Se connecter</Button><Button size="large">Votre ordinateur</Button><Button>Annuler</Button><Button kind="bare" icon="plus">Ajouter</Button><Button size="small" end="suite">Tout voir</Button><Button disabled>Impossible</Button><Button href="#haut" end="suite">Un lien</Button></p>
   </section>
 
   <section>
@@ -36,6 +38,7 @@
       <Dot /><Dot state="waiting" /><Dot state="off" /><Dot state="alert" />
     </p>
     <p class="row"><Field label="Nom" placeholder="PC du bureau" bind:value={name} /><Field label="Code" value="42" error="Ce code n’existe pas." /><CodeTiles code="482 913" /></p>
+    <p class="row"><Field label="Écran" options={[{ value: 'a', label: 'Le plus grand' }, { value: 'b', label: 'Tous' }]} value="a" help="Celui de cet appareil." /><Field label="Message" rows={3} /></p>
   </section>
 
   <section>
@@ -51,18 +54,19 @@
   </section>
 
   <section class="stage"><Block place={{ x: 160, y: 150, side: 220 }} {tint} dark={theme.now === 'dark'} life={alive ? 1 : 0} picture={null} /></section>
-  <section class="row thumbs"><BlockThumb {tint} /><BlockThumb off /><Mark {tint} /><Mark product="station" {tint} /><Mark product="share" {tint} /><Mark product="admin" {tint} /></section>
+  <section class="row thumbs"><BlockThumb {tint} /><BlockThumb off /><BlockThumb tint="rubis" /><Mark {tint} /><Mark product="station" {tint} /><Mark product="share" {tint} /><Mark product="admin" {tint} /></section>
   <section class="icons">{#each Object.keys(ICONS) as i (i)}<span title={i}><Icon name={i as IconName} /></span>{/each}</section>
 
-  <Surface open={menu} onclose={() => (menu = false)} role="menu" label="Menu" veil={false} from={() => menuButton} style="left:40px;top:470px;width:300px;padding:6px">
-    <MenuItem icon="plus" label="Ajouter" onpick={() => (menu = false)} /><MenuItem icon="code" label="Rejoindre" onpick={() => (menu = false)} /><MenuItem icon="corbeille" label="Retirer" danger onpick={() => (menu = false)} />
+  <Surface open={menu} onclose={() => (menu = false)} role="menu" label="Menu" veil={false} place="menu" from={() => menuButton} style="width:300px">
+    <MenuItem icon="plus" label="Ajouter" onpick={() => (menu = false)} /><MenuItem icon="code" label="Rejoindre" onpick={() => (menu = false)} /> <MenuItem icon="ecran" label="Plein écran" checked={on} onpick={() => (on = !on)} /><MenuItem icon="corbeille" label="Retirer" danger onpick={() => (menu = false)} />
   </Surface>
-  <Surface open={dialog} onclose={() => (dialog = false)} label="Dialogue" from={() => dialogButton} style="left:50%;top:260px;width:560px;margin-left:-280px;padding:34px 36px 28px">
-    <h2>Une question</h2>
-    <p>Un texte court.</p>
+  <Surface open={dialog} onclose={() => (dialog = false)} labelledby="planche-q" describedby="planche-t" place="dialog" from={() => dialogButton}>
+    <h2 id="planche-q">Une question</h2>
+    <p id="planche-t">Un texte court.</p>
     <p class="row"><Button kind="primary" size="large" onclick={() => (dialog = false)}>D’accord</Button><Button size="large" onclick={() => (dialog = false)}>Annuler</Button></p>
   </Surface>
-  <Notice {notice} onend={() => (notice = null)} />
+  <!-- `?fige` (fidelite.mjs) : l'avis reste, pour être mesuré. -->
+  <Notice {notice} ms={location.search.includes('fige') ? 600_000 : undefined} onend={() => (notice = null)} />
 </main>
 
 <style>

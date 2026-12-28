@@ -744,6 +744,7 @@ impl Platform for WinPlatform {
         );
         input.set_screens(self.app.targets());
         input.set_control_as_command(self.app.control_as_command());
+        input.assume_reversed_wheel();
         if let Err(e) = input.spawn_driver() {
             log::error!("entrées : fil des réessais refusé ({e})");
         }

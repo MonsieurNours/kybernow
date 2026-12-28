@@ -2,6 +2,9 @@
 
 export type Params = Record<string, string | number>
 
+/** Suit une étoile venue d'un nom, invisible : `strong` ne la prend pas pour du gras. */
+const KEEP = '\u2060'
+
 /** Un nom qui commence par une voyelle (accents compris) ou un h : « d’Atelier », « d’Hugo-PC ». */
 export const elides = (name: string) => /^[aeiouyhàâäéèêëîïôöùûüÿæœ]/i.test(name.trim())
 
@@ -9,13 +12,17 @@ export const elides = (name: string) => /^[aeiouyhàâäéèêëîïôöùûüÿ
 export function fill(text: string, params: Params, french: boolean): string {
   if (french)
     text = text.replace(/\b(d|D|qu|Qu)e \{(\w+)\}/g, (all, head: string, name: string) => (name in params && elides(String(params[name])) ? `${head}’{${name}}` : all))
-  return text.replace(/\{(\w+)\}/g, (all, name: string) => (name in params ? String(params[name]) : all))
+  return text.replace(/\{(\w+)\}/g, (all, name: string) => (name in params ? String(params[name]).replaceAll('*', `*${KEEP}`) : all))
 }
 
-/** « Un *mot* en gras » : des morceaux, un sur deux en gras. */
-export const strong = (text: string) => text.split('*').map((part, i) => ({ part, bold: i % 2 === 1 })).filter((x) => x.part !== '')
+/** « Un *mot* en gras » : des morceaux, un sur deux en gras. Une étoile d'un nom reste une étoile. */
+export const strong = (text: string) =>
+  text
+    .split(new RegExp(`\\*(?!${KEEP})`))
+    .map((part, i) => ({ part: part.replaceAll(`*${KEEP}`, '*'), bold: i % 2 === 1 }))
+    .filter((x) => x.part !== '')
 
-type Tree = { [key: string]: string | Tree }
+export type Tree = { [key: string]: string | Tree }
 
 export function lookup(tree: Tree | undefined, key: string): string | undefined {
   let node: string | Tree | undefined = tree

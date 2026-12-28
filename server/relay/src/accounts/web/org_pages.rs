@@ -13,13 +13,14 @@ use serde_json::json;
 use super::super::mail::Message;
 use super::super::orgs::{ENROLL_MAX_DAYS, ENROLL_MAX_STATIONS, Kind, Org, Role, clean_org_name, new_enroll_token};
 use super::super::pages::Notice;
-use super::super::pages::console::{self, DeployView, OrgComputer, OrgView, Tab, rights_words, role_name};
+use super::super::pages::console::{self, DeployView, OrgComputer, OrgView, Tab, role_name};
 use super::super::people::{Resend, Subject, rights_text};
 use super::super::station_groups::GroupTarget;
 use super::super::store::Account;
 use super::console::{form_rights, parse_until_tz, shell, signed_in, tz_of};
 use super::device_pages::sign_in_first;
 use super::{Cx, Reply, lang_of, normalize_email, token_hash};
+use crate::pages::{Lang, t};
 
 /// L'organisation de la requête (`id`), et le rôle de ce compte (membre).
 fn org_of(cx: &Cx<'_>, account: &Account, post: bool) -> Option<(Org, Role)> {
@@ -41,7 +42,7 @@ fn not_found(cx: Cx<'_>) -> Reply {
 /// Une ligne au journal de l'organisation.
 fn log(cx: &Cx<'_>, org: &Org, account: &Account, kind: &str, detail: serde_json::Value) {
     if let Err(e) = cx.acc.db().org_log(org.id, Some(account), kind, detail, Some(&cx.ip()), cx.now) {
-        tracing::warn!("journal de l'organisation : {e:#}");
+        tracing::warn!("journal de l’organisation : {e:#}");
     }
 }
 
@@ -61,30 +62,43 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
         let stations = db.stations_of_org(org.id).unwrap_or_default();
         // Les droits de tous les ordinateurs en une requête (REL-33).
         let mut grants = db.grants_of_many(&stations.iter().map(|s| s.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
+        // Les ordinateurs ouverts à chaque groupe de personnes, pour l'onglet « Groupes ».
+        let mut group_opens: Vec<(i64, Vec<String>)> = Vec::new();
         let computers = stations
-            .into_iter()
+            .iter()
+            .cloned()
             .map(|s| {
-                let access: Vec<String> = grants
-                    .remove(&s.id)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|g| {
-                        let who = match g.subject {
-                            Subject::Person { name, email, .. } => if name.is_empty() { email } else { name },
-                            Subject::Invite { email } => email,
-                            Subject::Org { name, .. } => name,
-                            Subject::Group { name, .. } => match cx.lang {
-                                crate::pages::Lang::Fr => format!("Groupe {name}"),
-                                crate::pages::Lang::En => format!("Group {name}"),
-                            },
-                        };
-                        format!("{who} : {}", rights_words(cx.lang, &g.rights))
-                    })
-                    .collect();
-                let access = if access.is_empty() { cx.tr("Propriétaires et Administrateurs seulement", "Owners and Administrators only") } else { access.join(" · ") };
-                OrgComputer { online: acc.stations.online(&s.id), id: s.id, name: s.name, access: crate::pages::t(cx.lang, &access, &access.replace(" : ", ": ")), admin: manage }
+                let list = grants.remove(&s.id).unwrap_or_default();
+                for g in list.iter().filter(|g| !g.expired(cx.now)) {
+                    if let Subject::Group { grp, .. } = &g.subject {
+                        match group_opens.iter_mut().find(|(id, _)| id == grp) {
+                            Some((_, names)) => names.push(s.name.clone()),
+                            None => group_opens.push((*grp, vec![s.name.clone()])),
+                        }
+                    }
+                }
+                let access = opened_to(cx.lang, org, &list, cx.now);
+                OrgComputer { online: acc.stations.online(&s.id), id: s.id, name: s.name, closed: access.is_none(), access: access.unwrap_or_else(|| crate::textes::text(cx.lang, "relay.space.team.ownersAndAdministratorsOnly").to_string()), admin: manage, later_web: false }
             })
             .collect();
+        // Les ordinateurs ouverts à un groupe de personnes par un groupe d'ordinateurs aussi.
+        let station_groups = db.station_groups(org.id).unwrap_or_default();
+        for sg in &station_groups {
+            for g in sg.grants.iter().filter(|g| !g.expired(cx.now)) {
+                if let Subject::Group { grp, .. } = &g.subject {
+                    let at = group_opens.iter().position(|(id, _)| id == grp).unwrap_or_else(|| {
+                        group_opens.push((*grp, Vec::new()));
+                        group_opens.len() - 1
+                    });
+                    for (_, name) in &sg.stations {
+                        if !group_opens[at].1.contains(name) {
+                            group_opens[at].1.push(name.clone());
+                        }
+                    }
+                }
+            }
+        }
+        group_opens.retain(|(_, names)| !names.is_empty());
         let limit = if tab == Tab::Log { 200 } else { 8 };
         let members = db.members(org.id).unwrap_or_default();
         let groups = db.groups(org.id).unwrap_or_default();
@@ -92,6 +106,13 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
         let mut group_targets = vec![("org".to_string(), org.everyone(cx.lang))];
         group_targets.extend(groups.iter().map(|g| (format!("grp:{}", g.id), crate::pages::t(cx.lang, &format!("Groupe {}", g.name), &format!("Group {}", g.name)))));
         group_targets.extend(members.iter().map(|m| (format!("compte:{}", m.account), crate::accounts::store::shown_name(&m.name, &m.email))));
+        // Ce qu'un membre a donné part avec lui (`Store::remove_member`) : qui y perd son accès.
+        let member_losses = if manage && tab == Tab::Members {
+            let reach = super::super::reach::Reach::load(&db, &stations, cx.now).unwrap_or_default();
+            members.iter().filter(|m| !m.role.manages()).map(|m| (m.account, super::console::lost_with(&cx, &reach, m.account, &stations))).collect()
+        } else {
+            Vec::new()
+        };
         // « Inviter un membre » : les personnes connues qui n'en font pas encore partie.
         let known = if manage {
             let inside: Vec<&String> = members.iter().map(|m| &m.email).collect();
@@ -111,8 +132,10 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
             members,
             invites: db.org_invites(org.id).unwrap_or_default(),
             groups,
+            group_opens,
             computers,
-            station_groups: db.station_groups(org.id).unwrap_or_default(),
+            station_groups,
+            member_losses,
             group_targets,
             now: cx.now,
             log: if role.manages() || tab == Tab::Log { db.org_log_of(org.id, limit).unwrap_or_default() } else { Vec::new() },
@@ -129,6 +152,28 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
     };
     let page = console::org(&cx.view(), &view, notice);
     cx.page(200, page)
+}
+
+/// À qui un ordinateur est ouvert, en mots : « Ouvert au groupe Image », « Ouvert à toute l'équipe, à Inès ».
+fn opened_to(lang: Lang, org: &Org, grants: &[super::super::people::Grant], now: i64) -> Option<String> {
+    let to: Vec<String> = grants
+        .iter()
+        // Un accès terminé n'ouvre plus rien.
+        .filter(|g| !g.expired(now))
+        .map(|g| match (&g.subject, lang) {
+            (Subject::Group { name, .. }, Lang::Fr) => format!("au groupe {name}"),
+            (Subject::Group { name, .. }, Lang::En) => format!("to the {name} group"),
+            (Subject::Org { org: o, .. }, Lang::Fr) if *o == org.id => format!("à {}", if org.kind == Kind::Family { "toute la famille" } else { "toute l’équipe" }),
+            (Subject::Org { org: o, .. }, Lang::En) if *o == org.id => format!("to the whole {}", if org.kind == Kind::Family { "family" } else { "team" }),
+            (Subject::Org { name, .. }, _) => t(lang, &format!("à {name}"), &format!("to {name}")),
+            (Subject::Person { name, email, .. }, _) => {
+                let name = crate::accounts::store::shown_name(name, email);
+                t(lang, &format!("à {name}"), &format!("to {name}"))
+            }
+            (Subject::Invite { email }, _) => t(lang, &format!("à {email}"), &format!("to {email}")),
+        })
+        .collect();
+    (!to.is_empty()).then(|| t(lang, &format!("Ouvert {}", to.join(", ")), &format!("Open {}", to.join(", "))))
 }
 
 /// Un formulaire de gestion : l'organisation, si ce compte la gère ; sinon la page qui le dit.
@@ -181,7 +226,7 @@ pub(super) fn create(cx: Cx<'_>, post: bool) -> Reply {
     let org = match created {
         Ok(o) => o,
         Err(e) => {
-            tracing::warn!("création d'une organisation : {e:#}");
+            tracing::warn!("création d’une organisation : {e:#}");
             return cx.failed();
         }
     };
@@ -275,7 +320,7 @@ pub(super) fn resend(cx: Cx<'_>) -> Reply {
         Ok(Resend::TooSoon) => return show(cx, &account, &org, role, Tab::Members, Some(Notice::ResentTooSoon)),
         Ok(Resend::Missing) => return show(cx, &account, &org, role, Tab::Members, None),
         Err(e) => {
-            tracing::warn!("renvoi d'une invitation : {e:#}");
+            tracing::warn!("renvoi d’une invitation : {e:#}");
             return cx.failed();
         }
     };
@@ -422,7 +467,7 @@ pub(super) fn group_member(cx: Cx<'_>) -> Reply {
 
 // --- Déployer des Stations ---------------------------------------------------------
 
-fn deploy_page(cx: Cx<'_>, account: &Account, org: &Org, new_token: Option<String>, notice: Option<Notice>) -> Reply {
+fn deploy_page(cx: Cx<'_>, account: &Account, org: &Org, new_token: Option<(String, String)>, notice: Option<Notice>) -> Reply {
     let acc = cx.acc;
     let view = {
         let db = acc.db();
@@ -443,7 +488,7 @@ fn deploy_page(cx: Cx<'_>, account: &Account, org: &Org, new_token: Option<Strin
             groups: db.groups(org.id).unwrap_or_default().into_iter().map(|g| (g.id, g.name)).collect(),
             station_groups: db.station_group_names(org.id).unwrap_or_default(),
             new_token,
-            relay: acc.relay_name(),
+            command: format!("KyberNow-Station-Setup.exe /quiet /enroll={{token}} /relay={}", acc.relay_name()),
             now: cx.now,
             shell: Default::default(),
         }
@@ -509,12 +554,14 @@ pub(super) fn token_create(cx: Cx<'_>) -> Reply {
     let hint: String = token.chars().take(9).collect();
     let created = acc.db().create_enroll_token(org.id, &name, &token_hash(&token), &hint, count, grp, whole_org, &rights, sgroup, account.id, cx.now, cx.now + days * 86_400);
     if let Err(e) = created {
-        tracing::warn!("jeton d'enrôlement : {e:#}");
+        tracing::warn!("jeton d’enrôlement : {e:#}");
         return cx.failed();
     }
     log(&cx, &org, &account, "jeton_cree", json!({ "token": name }));
-    tracing::info!("jeton d'enrôlement créé ({count} Stations, {days} jours, droits {})", rights.iter().map(Right::as_str).collect::<Vec<_>>().join(","));
-    deploy_page(cx, &account, &org, Some(token), None)
+    tracing::info!("jeton d’enrôlement créé ({count} Stations, {days} jours, droits {})", rights.iter().map(Right::as_str).collect::<Vec<_>>().join(","));
+    // Qui pourra les ouvrir : relu dans la base, comme la liste des jetons.
+    let who = acc.db().enroll_tokens(org.id).unwrap_or_default().into_iter().find(|t| t.hint == hint).map(|t| console::token_who(cx.lang, &t)).unwrap_or_default();
+    deploy_page(cx, &account, &org, Some((token, who)), None)
 }
 
 /// `POST /compte/organisation/jetons/revoquer`.
@@ -621,7 +668,7 @@ pub(super) fn sgroup_open(cx: Cx<'_>) -> Reply {
     };
     let Some((to, to_name)) = found else { return show(cx, &account, &org, role, Tab::Computers, Some(Notice::NotAllowed)) };
     if let Err(e) = acc.db().grant_station_group(id, to, &rights, until, account.id, cx.now) {
-        tracing::warn!("ouvrir un groupe d'ordinateurs : {e:#}");
+        tracing::warn!("ouvrir un groupe d’ordinateurs : {e:#}");
         return cx.failed();
     }
     cx.audit(Some(account.id), "groupe_ordinateurs_ouvert");

@@ -3770,6 +3770,7 @@ fn connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         screen_luminance,
         capabilities: None,
         account: access,
+        title: None,
     };
     let mouse = match s.mouse.as_str() {
         "jeu" => Some(true),

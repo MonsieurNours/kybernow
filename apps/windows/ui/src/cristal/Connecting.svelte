@@ -1,6 +1,7 @@
 <!-- La connexion à côté du bloc : le nom, les trois étapes, « Annuler ». Tout reste visible tant que l'image n'est pas là (docs/plongee.md, règle 1). -->
 <script lang="ts">
-  import { Button, tx } from '$cristal'
+  import { Button } from '$cristal'
+  import { tx } from '$cristal/texts'
   import type { Steps as StepsModel } from '../../../../../brand/v3/produits/web/etapes.js'
   import Steps from './Steps.svelte'
 

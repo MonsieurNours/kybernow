@@ -27,6 +27,7 @@ mod pyrowave;
 mod splash;
 mod station_offer;
 mod synced;
+mod titles;
 mod ui;
 mod video_rules;
 mod welcome;
