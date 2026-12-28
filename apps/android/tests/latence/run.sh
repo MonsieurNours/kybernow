@@ -11,7 +11,8 @@
 #                                                 qu'Android la donne puis lue tout de suite (Android 11 et après)
 #   apps/android/tests/latence/run.sh vibrations  attente des boutons pendant que l'ordinateur demande 60 vibrations par
 #                                                 seconde à une manette dont chaque écriture prend 30 ms (uinput, comme
-#                                                 une liaison Bluetooth chargée) : sans, « avant », « apres »
+#                                                 une liaison Bluetooth chargée) : sans, « avant », « apres » ; jamais sur
+#                                                 un appareil 32 bits, qu'il bloque
 #   ANDROID_SERIAL=…                              un appareil parmi plusieurs
 #
 # Une minute et demie au plus par essai. Prérequis : ffmpeg (libx264), SDK et NDK d'Android, Rust, JDK d'Android Studio.
@@ -75,10 +76,13 @@ case "${1:-}" in
             adb logcat -d -s BANC:* | sed -n 's/^.*BANC *: \(.*\) FIN$/\1/p'
         done ;;
     vibrations)
+        # Un système 32 bits sur un noyau 64 bits n'accepte pas la réponse du simulateur : l'entrée d'Android se bloque, et la
+        # Shield TV a redémarré.
+        [ "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" != armeabi-v7a ] || { echo "pas sur un appareil 32 bits (Shield TV…) : il redémarrerait" >&2; exit 1; }
         # N'importe quel NDK : un seul fichier C.
         CLANG="$(ls -d "$SDK"/ndk/*/toolchains/llvm/prebuilt/*/bin/clang | sort -V | tail -1)"
         abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
-        case "$abi" in arm64-v8a) t=aarch64-linux-android29 ;; x86_64) t=x86_64-linux-android29 ;; *) t=armv7a-linux-androideabi29 ;; esac
+        case "$abi" in arm64-v8a) t=aarch64-linux-android29 ;; x86_64) t=x86_64-linux-android29 ;; *) echo "$abi ?" >&2; exit 1 ;; esac
         "$CLANG" --target=$t -O2 -o "$W/vibreur" "$HERE/vibreur.c" -lm
         adb push "$W/vibreur" /data/local/tmp/kn_vibreur > /dev/null
         adb shell chmod 755 /data/local/tmp/kn_vibreur
