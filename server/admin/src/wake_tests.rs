@@ -310,6 +310,29 @@ async fn les_demandes_sont_limitees() {
     assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
 }
 
+/// Le secret des billets reste au compte de la Station, copie comprise, et
+/// tout revient après un redémarrage d'Admin.
+#[cfg(unix)]
+#[tokio::test]
+async fn apres_un_redemarrage() {
+    use std::os::unix::fs::PermissionsExt;
+    let (on, asleep) = home().await;
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    for st in [&on, &asleep] {
+        let again = crate::wake_others::WakeOthers::load(&st.dir);
+        drop(again);
+        for file in ["wake-others.json", "wake-others.json.bak"] {
+            let mode = std::fs::metadata(st.dir.join(file)).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "{file}");
+        }
+    }
+    let fp = |st: &Station| crate::tls::fingerprint(&crate::tls::ensure_certificate(&st.dir).unwrap().0).unwrap();
+    let later = AppState::for_tests(on.dir.clone(), Box::new(crate::service::Simulated::default())).with_tls_fingerprint(&fp(&on));
+    *later.settings.lock().unwrap() = on.s.settings.lock().unwrap().clone();
+    place(&later, [10, 0, 0, 2], BOX, "02:4B:4E:00:00:02");
+    is(ask(&later, &basic("added"), &body).await, OK);
+}
+
 /// Présenter : un ordinateur, pas soi-même, et un nombre borné.
 #[tokio::test]
 async fn presenter_un_ordinateur() {

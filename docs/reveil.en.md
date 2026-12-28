@@ -30,7 +30,7 @@ As long as no computer has been introduced, the Station looks for nothing on the
 | by invitation | whatever | no: `403 not_trusted` |
 | whatever | by invitation, removed, blocked, or unknown | no: `404 unknown_computer` |
 
-**The ticket and the pass.** While awake, the computer gives each device a ticket, a secret of that device's own (`wake_pass` in `info`). From it, the app derives a pass for one Station only, the one whose certificate it has just verified. The Station recognizes the pass without being able to make it or use it elsewhere. The app keeps the ticket with the computer's cards, like its password.
+**The ticket and the pass.** While awake, the computer gives each device a ticket, a secret of that device's own (`wake_pass` in `info`). From it, the app derives a pass for one Station only, the one whose certificate it has just verified. The Station recognizes the pass without being able to make it or use it elsewhere. The app keeps the ticket with the computer's cards. On its own it opens nothing: it also takes an account on the Station that is on.
 
 - The ticket changes with the account's password. Removing the device, blocking it or changing the password applies as soon as the computer has said so again. **If it is already asleep, the device can still wake it, but not connect to it.**
 - A KyberNow account that has not come back for 90 days no longer wakes: the Station cannot tell whether it kept its right.

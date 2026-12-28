@@ -185,8 +185,16 @@ pub struct WakeOthers {
 impl WakeOthers {
     pub fn load(data_dir: &Path) -> Self {
         let path = data_dir.join(FILE);
+        let stored = crate::store::load_json(&path);
+        // La copie que garde la lecture porte aussi le secret des billets.
+        let backup = crate::store::backup_of(&path);
+        if backup.is_file()
+            && let Err(e) = crate::update::acl::secure_file(&backup)
+        {
+            tracing::warn!("réveil : droits de {} pas posés : {e:#}", backup.display());
+        }
         WakeOthers {
-            stored: Mutex::new(crate::store::load_json(&path)),
+            stored: Mutex::new(stored),
             path,
             told: Mutex::default(),
             seen: Mutex::default(),

@@ -66,9 +66,8 @@ pub struct WakeTarget {
     #[serde(default)]
     pub name: String,
     /// Le billet que l'ordinateur a donné à cet appareil, pour qu'une autre
-    /// Station le réveille ([`others`]) ; sur la première carte seulement. Un
-    /// secret : l'app le garde avec le compte de l'ordinateur, jamais dans un
-    /// journal.
+    /// Station le réveille ([`others`]) ; sur la première carte seulement. L'app
+    /// le garde tel quel, jamais dans un journal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pass: Option<Pass>,
 }

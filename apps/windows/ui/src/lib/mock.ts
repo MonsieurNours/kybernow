@@ -226,6 +226,7 @@ let computers = [
     preview: null,
     preview_source: null,
     waking: false,
+    wake_note: null as Computer['wake_note'],
     station_pending: null as Computer['station_pending'],
   },
   {
@@ -246,6 +247,7 @@ let computers = [
     preview: null,
     preview_source: null,
     waking: false,
+    wake_note: null as Computer['wake_note'],
     station_pending: null as Computer['station_pending'],
   },
   {
@@ -275,6 +277,7 @@ let computers = [
     preview: null,
     preview_source: null,
     waking: false,
+    wake_note: null as Computer['wake_note'],
     station_pending: null as Computer['station_pending'],
   },
   {
@@ -304,6 +307,7 @@ let computers = [
     preview: null,
     preview_source: null,
     waking: false,
+    wake_note: null as Computer['wake_note'],
     station_pending: null as Computer['station_pending'],
   },
 ]
@@ -569,6 +573,7 @@ function accountEntry(a: AccountView, id: string, name: string, away: boolean): 
     preview: null,
     preview_source: null,
     waking: false,
+    wake_note: null as Computer['wake_note'],
     station_pending: null as Computer['station_pending'],
   }
   return Object.assign(c, { account: ac, away, via_relay: away })

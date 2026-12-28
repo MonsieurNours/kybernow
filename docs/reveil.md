@@ -30,7 +30,7 @@ Tant qu'aucun ordinateur n'a été présenté, la Station ne cherche rien sur le
 | par invitation | peu importe | non : `403 not_trusted` |
 | peu importe | par invitation, retiré, bloqué, ou inconnu | non : `404 unknown_computer` |
 
-**Le billet et le laissez-passer.** L'ordinateur éveillé donne à chaque appareil un billet, un secret propre à cet appareil (`wake_pass` d'`info`). L'app en tire un laissez-passer pour une seule Station, celle dont elle vient de vérifier le certificat. La Station le reconnaît sans pouvoir le refaire ni s'en servir ailleurs. L'app garde le billet avec les cartes de l'ordinateur, comme son mot de passe.
+**Le billet et le laissez-passer.** L'ordinateur éveillé donne à chaque appareil un billet, un secret propre à cet appareil (`wake_pass` d'`info`). L'app en tire un laissez-passer pour une seule Station, celle dont elle vient de vérifier le certificat. La Station le reconnaît sans pouvoir le refaire ni s'en servir ailleurs. L'app garde le billet avec les cartes de l'ordinateur. Seul, il n'ouvre rien : il faut aussi un compte sur la Station allumée.
 
 - Le billet change avec le mot de passe du compte. Retirer l'appareil, le bloquer ou changer le mot de passe vaut dès que l'ordinateur l'a redit. **S'il dort déjà, l'appareil peut encore le réveiller, sans pouvoir s'y connecter.**
 - Un compte KyberNow pas revenu depuis 90 jours ne réveille plus : la Station ne sait plus s'il a gardé son droit.
