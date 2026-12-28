@@ -30,8 +30,6 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
 
 use kybernow_core::console::{self, Console, Info, PairStatus, StationError};
 use kybernow_core::relay::RouteInfo;
@@ -98,6 +96,8 @@ mod pen;
 // l'avis de la première image, « Rappel à chaque session » (docs/link-ui.md
 // « Raccourcis »).
 mod shortcuts;
+#[path = "ui/desk.rs"]
+mod desk;
 
 #[derive(Debug, Clone, Default)]
 struct Live {
@@ -287,6 +287,8 @@ struct Running {
     /// la tenir pour finie quand elle ne finit pas après une fin demandée
     /// (`watch_end`).
     events: Arc<UiEvents>,
+    /// Les réglages qu'elle garde jusqu'à sa fin (son, presse-papiers, manette).
+    started: desk::Started,
 }
 
 /// La connexion d'une session ouverte pendant qu'une autre tourne (plusieurs
@@ -392,6 +394,8 @@ struct Replan {
 pub struct UiState {
     /// La session qui finit : sa fenêtre garde la dernière image jusqu'à `session_dismiss`.
     leaving: Mutex<Option<Arc<window::App>>>,
+    /// Une session finie d'ailleurs, dont la question attend sur la dernière image : son ordinateur et son bilan.
+    held: Mutex<Option<(String, Summary)>>,
     store: Mutex<Option<Store>>,
     live: Mutex<HashMap<String, Live>>,
     discovery: OnceLock<Arc<Discovery>>,
@@ -1002,6 +1006,15 @@ fn handle_args(app: &AppHandle, args: Vec<String>) {
 /// se montre dans sa propre fenêtre (plusieurs ordinateurs) ; un ordinateur
 /// déjà en session montre sa fenêtre.
 fn show_action(app: &AppHandle, action: Action) {
+    // Une question attend sur la dernière image d'une session finie d'ailleurs : la demande y répond.
+    let held = app.state::<UiState>().held.locked().as_ref().map(|(id, _)| id.clone());
+    if let Some(held) = held {
+        let again = matches!(&action, Action::Connect { id } if *id == held);
+        desk::answer_elsewhere(app, again);
+        if again {
+            return;
+        }
+    }
     if let Action::Connect { id } = &action {
         let state = app.state::<UiState>();
         let busy = !state.sessions.locked().is_empty() || !state.launching.locked().is_empty();
@@ -1831,6 +1844,7 @@ fn add(app: &AppHandle, candidate: &Candidate, user: &str, password: &str, by_co
             camera_offered: false,
             station_offer: Default::default(),
             button_at: None,
+            arrivals: 0,
             relay: info.relay.clone(),
             account: None,
             auto: None,
@@ -2115,6 +2129,9 @@ fn save_settings(app: AppHandle, id: String, settings: Settings) -> Result<(), S
     state.with_session(&id, |r| r.host.set_immersive(&immersive));
     // « Menu de session » (barre en haut ou bouton flottant) : tout de suite aussi.
     state.with_session(&id, |r| r.host.set_menu(&menu));
+    if menu != before.menu {
+        desk::again(&app, &id);
+    }
     // « Débit adaptatif » : tout de suite aussi (le reste de l'image ne bouge pas).
     if adaptive != before.adaptive {
         let changed = state.with_session(&id, |r| {
@@ -2224,160 +2241,50 @@ struct RouteEvent {
     route: relais::RouteView,
 }
 
-/// `bar-shown` : la barre se montre pour la session `id` (une seule barre,
-/// elle sert la session de la fenêtre où elle s'ouvre) ; `pinned` : demandée
-/// par « Statistiques » (menu de l'icône), elle ne repart pas d'elle-même
-/// tant que le pointeur n'y est pas passé ; `multi` : plusieurs écrans (pas
-/// de « Plein écran ») ; `keep_sound` : « Garder le son » de cette session.
+/// `bar-shown` : la page de la barre s'ouvre pour la session `id` (une seule page : elle sert la session de la
+/// fenêtre où elle s'ouvre). Sans `panel` ni `notice`, la barre seule.
 #[derive(Clone, Serialize)]
 struct BarShown {
     id: String,
     #[serde(flatten)]
     label: BarLabel,
-    /// Le nom de l'ordinateur à côté du symbole (« Invité sur {nom} » pour un invité).
+    /// Le nom de l'ordinateur (« Invité sur {nom} » pour un invité).
     title: String,
-    /// Le réglage « Souris » de l'ordinateur (`auto`, `bureau`, `jeu`) : le menu Souris le coche.
+    /// Le réglage « Souris » de l'ordinateur (`auto`, `bureau`, `jeu`).
     mouse: String,
-    /// Presse-papiers partagé (réglage de l'ordinateur) : la pastille, estompée sinon.
-    clipboard: bool,
-    /// L'ordinateur est une Station Mac : le menu Touches propose ses touches
-    /// (« ⌘ ⇥ », « ⌘ Espace »…). Faux pour un invité ou un ami, qui ne
-    /// connaissent pas son système.
-    mac: bool,
-    /// L'avertissement du prêt selon le système de la Station (`os` de son
-    /// `info`, `lend::warning` du cœur) : « votre session Windows », « du
-    /// Mac », ou « votre session ».
-    lend_warning: String,
-    /// La largeur de la zone cliente de la session, en points (bornée par la
-    /// fenêtre de la barre) : au-delà, la barre se fait étroite.
-    room: f64,
-    /// Ouverte par « Statistiques » (menu de l'icône, Ctrl+Alt+Maj+S) : son panneau est ouvert.
-    stats: bool,
-    /// Ouverte par « Raccourcis » (menu de l'icône, Ctrl+Alt+Maj+/) : la liste est ouverte.
-    shortcuts: bool,
-    pinned: bool,
     multi: bool,
     keep_sound: bool,
-    /// Sessions ouvertes : « Garder le son » à partir de deux (ensuite,
-    /// l'événement `sessions`).
+    /// Sessions ouvertes : « Garder le son » à partir de deux (ensuite, l'événement `sessions`).
     sessions: usize,
-    /// Session d'invité (KyberNow Share) : la barre est réduite (rôle,
-    /// « Quitter le partage »), sans profil ni « Ordinateurs ».
+    /// Session d'invité (KyberNow Share), session d'hôte (partage, prêt), session d'emprunt.
     guest: Option<GuestBar>,
-    /// Session d'hôte : « Partager » et le panneau (partage ouvert, invités).
     share: Option<crate::sharing::ShareView>,
-    /// Session d'hôte : « Prêter l'ordinateur… » et son panneau (code, demandes).
     lend: Option<crate::lending::LendPanel>,
-    /// Enregistrement de la session : l'état et les textes du cœur
-    /// (`RecordingState::ui_json`) ; absent : Station qui n'enregistre pas.
-    recording: Option<serde_json::Value>,
-    /// Session d'emprunt : la barre est réduite (« Prêté par {hôte} », temps
-    /// restant, « Rendre l'ordinateur »).
     borrow: Option<crate::lending::BorrowBar>,
-    /// Un avis bref (changement de rôle d'un invité) que la barre montre
-    /// quelques secondes, sans prendre le clavier à la session.
+    /// Enregistrement de la session (`RecordingState::ui_json`) ; absent : Station qui n'enregistre pas.
+    recording: Option<serde_json::Value>,
+    /// Un avis bref, seul ; `notice_kind` : ce qu'il propose (`share`, `lend`, `camera_settings`, `pyrowave_wifi`,
+    /// `pyrowave_relay`, `pyrowave_strained`, `auto_network`, `arrival`, `reminder`), `notice_icon` : son icône.
     notice: Option<String>,
-    /// L'avis est celui d'une demande à rejoindre : le choisir ouvre le panneau de
-    /// « Partager ».
-    notice_opens_share: bool,
-    /// L'avis est celui d'une demande d'emprunt : le choisir ouvre le panneau de
-    /// « Prêter l'ordinateur… ».
-    notice_opens_lend: bool,
-    /// L'avis est celui de la caméra refusée par Windows : le choisir ouvre
-    /// ses paramètres de confidentialité (« Ouvrir les Réglages »).
-    notice_opens_settings: bool,
-    /// L'icône de l'avis dans sa capsule (`gamepad` : « Manettes indisponibles sur
-    /// cet ordinateur. ») ; absente : celle d'un écran.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    notice_icon: Option<&'static str>,
-    /// Par où passe la session (puce « Par le relais ») ; absent tant que le cœur
-    /// ne l'a pas dit.
-    route: Option<relais::RouteView>,
-    /// La puce « HDR » (écran HDR seulement, jamais pour un invité).
-    hdr: Option<BarHdr>,
-    /// La puce « Micro » (docs/link-ui.md « Micro ») : `MicUi::ui_json` du cœur ;
-    /// absente sans micro sur ce PC.
-    mic: Option<serde_json::Value>,
-    /// La ligne « Stylet » du menu « Souris » (docs/link-ui.md « Stylet ») :
-    /// `PenChoice::ui_json` du cœur ; absente tant qu'elle ne se montre pas
-    /// (aucun stylet, ou ordinateur qui ne le reçoit pas).
-    pen: Option<serde_json::Value>,
-    /// PyroWave (docs/link-ui.md) : ce PC rejoint l'ordinateur par câble ;
-    /// la barre en tire la puce ambre « PyroWave en Wi-Fi » quand l'image est
-    /// en PyroWave (format des mesures) sans câble.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    wired: Option<bool>,
-    /// L'avis est le bandeau de PyroWave (`pyrowave_wifi`, `pyrowave_relay`,
-    /// `pyrowave_strained` : le réseau sature) : titre, « Passer en HEVC » et
-    /// croix, 8 s.
-    #[serde(skip_serializing_if = "Option::is_none")]
     notice_kind: Option<&'static str>,
-    /// Une partie sur console PlayStation : la barre de la partie (son, souris,
-    /// réglages, plein écran, veille, « Se déconnecter »).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    notice_icon: Option<&'static str>,
+    /// Par où passe la session ; absent tant que le cœur ne l'a pas dit.
+    route: Option<relais::RouteView>,
+    hdr: Option<BarHdr>,
+    /// `MicUi::ui_json` du cœur ; absent sans micro sur ce PC.
+    mic: Option<serde_json::Value>,
+    /// `PenChoice::ui_json` du cœur ; absent tant que la ligne « Stylet » ne se montre pas.
+    pen: Option<serde_json::Value>,
+    /// Ce PC rejoint l'ordinateur par câble.
+    wired: Option<bool>,
+    /// Une partie sur console PlayStation.
     console: Option<playstation::BarView>,
-    /// Ouverte par le « Bouton flottant » : la barre en colonne, de ce côté
-    /// du bouton (docs/link-ui.md, « Bouton flottant », « Clic »).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    column: Option<ColumnView>,
-}
-
-/// `bar-shown` : la barre en colonne, à droite du bouton (`right`) ou à
-/// gauche ; ses menus s'ouvrent du même côté.
-#[derive(Debug, Clone, Copy, Serialize)]
-struct ColumnView {
-    right: bool,
-}
-
-/// `bar-column-at` : où est la colonne dans la fenêtre de la barre, et sa
-/// hauteur visible (points) : la fenêtre la serre sans menu et couvre l'image
-/// le temps d'un menu (il s'ouvre à côté de sa ligne).
-#[derive(Debug, Clone, Copy, Serialize)]
-struct ColumnAt {
-    x: f64,
-    y: f64,
-    height: f64,
-}
-
-/// `bar-shown` pour une partie sur console : la même barre, réduite à ce qui
-/// a du sens pour une console.
-fn console_bar_shown(id: &str, name: &str, pinned: bool, shortcuts: bool, sessions: usize, route: Option<relais::RouteView>, console: playstation::BarView) -> BarShown {
-    BarShown {
-        id: id.to_string(),
-        label: BarLabel { label: name.to_string(), profile: String::new(), custom: false },
-        // La barre d'une console a ses propres boutons (son, souris, réglages…) :
-        // pas de menu Souris, de presse-papiers ni de touches du Mac.
-        title: name.to_string(),
-        mouse: "auto".to_string(),
-        clipboard: false,
-        mac: false,
-        lend_warning: String::new(),
-        room: BAR_WINDOW_WIDTH,
-        stats: false,
-        shortcuts,
-        pinned,
-        multi: false,
-        keep_sound: false,
-        sessions,
-        guest: None,
-        share: None,
-        lend: None,
-        borrow: None,
-        recording: None,
-        notice: None,
-        notice_opens_share: false,
-        notice_opens_lend: false,
-        notice_opens_settings: false,
-        notice_icon: None,
-        route,
-        hdr: None,
-        mic: None,
-        pen: None,
-        wired: None,
-        notice_kind: None,
-        console: Some(console),
-        column: None,
-    }
+    /// Le « Bouton flottant », en points dans l'image : la barre s'ouvre en colonne à côté de lui.
+    handle: Option<window::ButtonSpot>,
+    /// Ce qui s'ouvre avec elle : `stats`, `shortcuts`, `share`, `lend`, `computer`, ou `cut` (liaison coupée).
+    panel: Option<&'static str>,
+    /// La largeur que la page aura, en points : cachée, elle est toute petite, et elle attend de l'avoir retrouvée.
+    view: Option<f64>,
 }
 
 /// `share-request` : une demande à rejoindre arrive pendant que la barre est déjà
@@ -2477,6 +2384,17 @@ impl HostEvents for UiEvents {
             view.restarting = matches!(s, Status::StationRestarting);
         }
         let _ = self.app.emit("session-status", Phase { id: self.id.clone(), phase, detail });
+        // La liaison décroche en session : la question au centre de l'image, qui reste figée.
+        if matches!(s, Status::Reconnecting { .. }) && self.spot.locked().shown {
+            let (app, id) = (self.app.clone(), self.id.clone());
+            let _ = self.app.run_on_main_thread(move || {
+                if desk::is_open(&app, &id) {
+                    return;
+                }
+                let hwnd = app.state::<UiState>().with_session(&id, |r| r.host.bar_window()).unwrap_or(0);
+                desk::open(&app, &id, hwnd, desk::Open::Cut);
+            });
+        }
         if matches!(s, Status::StationRestarting) {
             // Dernier recours de la connexion : « La Station redémarre… »
             // jusqu'au prochain `session-status` (voir ui/src/lib/api.ts).
@@ -2519,6 +2437,10 @@ impl HostEvents for UiEvents {
         self.first && !self.app.state::<UiState>().quitting.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    fn unanswered(&self) {
+        desk::answer_elsewhere(&self.app, false);
+    }
+
     fn gone(&self) {
         *self.app.state::<UiState>().leaving.locked() = None;
         // La dernière session fermée ramène l'accueil au premier plan.
@@ -2537,6 +2459,8 @@ impl HostEvents for UiEvents {
             log::info!("session hors du premier plan : {}", if self.first { "accueil caché quand même" } else { "elle attend dans la barre des tâches" });
         }
         self.spot.locked().shown = true;
+        desk::again(&self.app, &self.id);
+        desk::arrival(&self.app, &self.id, self.guest.is_none() && self.borrow.is_none());
         // Le passage s'ouvre à la première image montrée, pas à la connexion.
         let _ = self.app.emit("session-shown", &self.id);
         if !self.first {
@@ -2632,23 +2556,20 @@ impl HostEvents for UiEvents {
         let app = self.app.clone();
         let id = self.id.clone();
         // Sur le fil de Tauri : la fenêtre de la session ne doit pas attendre.
-        let _ = self.app.run_on_main_thread(move || show_bar(&app, &id, hwnd, false));
+        let _ = self.app.run_on_main_thread(move || desk::open(&app, &id, hwnd, desk::Open::Bar));
     }
 
-    fn menu_button(&self, hwnd: isize, button: crate::floating::Rect, image: crate::floating::Rect) {
-        log::info!("[{}] menu_button reçu (fenêtre {hwnd})", self.id);
+    fn menu_button(&self, hwnd: isize, _button: crate::floating::Rect, _image: crate::floating::Rect) {
         let app = self.app.clone();
         let id = self.id.clone();
-        // Sur le fil de Tauri, comme `top_edge`. La barre déjà ouverte sur cette session (la
-        // pastille est alors inversée) : le clic la referme, comme Échap (docs/link-ui.md, « Le bouton »).
+        // Sur le fil de Tauri, comme `top_edge`. La barre déjà ouverte sur cette session (le bouton est alors
+        // éclairé) : le clic la referme, comme Échap (docs/link-ui.md, « Le bouton »).
         let _ = self.app.run_on_main_thread(move || {
-            let shown = app.get_webview_window("bar").and_then(|b| b.is_visible().ok()).unwrap_or(false);
-            if shown && app.state::<UiState>().bar_session.locked().as_deref() == Some(id.as_str()) {
-                log::info!("[{id}] bouton flottant : barre ouverte, le clic la referme");
-                bar_hide(app.clone(), Some(id), None);
-                return;
+            if desk::is_open(&app, &id) {
+                let _ = app.emit_to("bar", "bar-close", &id);
+            } else {
+                desk::open(&app, &id, hwnd, desk::Open::Bar);
             }
-            show_bar_at_button(&app, &id, hwnd, button, image)
         });
     }
 
@@ -2669,7 +2590,25 @@ impl HostEvents for UiEvents {
     }
 
     fn dismiss_bar(&self) {
-        self.hide_bar_if_mine();
+        let _ = self.app.emit_to("bar", "bar-close", &self.id);
+    }
+
+    fn toggle_bar(&self, hwnd: isize) {
+        let (app, id) = (self.app.clone(), self.id.clone());
+        let _ = self.app.run_on_main_thread(move || show_bar_notice(&app, &id, hwnd, None, Some("bar"), None));
+    }
+
+    fn computers(&self, hwnd: isize) {
+        let (app, id) = (self.app.clone(), self.id.clone());
+        let _ = self.app.run_on_main_thread(move || show_bar_notice(&app, &id, hwnd, None, Some("computer"), None));
+    }
+
+    fn rescaled(&self) {
+        desk::again(&self.app, &self.id);
+    }
+
+    fn moved(&self, hwnd: isize) {
+        desk::follow(&self.app, hwnd);
     }
 
     fn statistics(&self, hwnd: isize) {
@@ -2921,8 +2860,11 @@ impl HostEvents for UiEvents {
             }
             served
         };
-        if served && let Some(bar) = self.app.get_webview_window("bar") {
-            let _ = bar.hide();
+        if served {
+            if let Some(bar) = self.app.get_webview_window("bar") {
+                desk::away(&bar);
+            }
+            window::set_bar_session(None);
         }
         let (before, replan) = {
             let mut spot = self.spot.locked();
@@ -2978,7 +2920,13 @@ impl HostEvents for UiEvents {
         // devant, la session active reprend la place — sauf quand le message
         // de son échec reste dans sa fenêtre de connexion : c'est elle qui
         // reste devant.
-        if remaining == 0 {
+        // Un autre appareil a pris la main, ou Admin y a mis fin : la dernière image reste, avec la question
+        // (docs/link-ui.md, « Session finie d'ailleurs »). Un invité et un ami gardent leur propre fin.
+        let own = self.guest.is_none() && self.borrow.is_none();
+        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
+        if elsewhere {
+            // L'accueil attend la réponse (`session_elsewhere`).
+        } else if remaining == 0 {
             // L'accueil revient d'abord derrière la fenêtre de la session, qui garde sa dernière image : il la montre
             // à son tour, puis elle part (`session_dismiss`, `gone`).
             if self.first
@@ -3050,7 +2998,9 @@ impl HostEvents for UiEvents {
         }
         // La nouvelle dernière image d'abord : l'accueil la montre en recevant la fin.
         emit_computers(&self.app);
-        let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end });
+        if !elsewhere {
+            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end });
+        }
         emit_sessions(&self.app);
         // L'app se fermait : la console est prévenue, on peut partir quand la
         // dernière session est finie et qu'aucune connexion ne se lance.
@@ -3147,8 +3097,9 @@ impl UiEvents {
         let app = self.app.clone();
         let _ = self.app.run_on_main_thread(move || {
             window::set_bar_session(None);
+            window::set_glass(0, Vec::new(), 0.0);
             if let Some(bar) = app.get_webview_window("bar") {
-                let _ = bar.hide();
+                desk::away(&bar);
             }
         });
     }
@@ -3878,7 +3829,6 @@ fn connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             button_at: c.button_at,
             microphone: s.microphone,
             pen: s.pen_mode(),
-            reminder: shortcuts::session_reminder(&state),
         },
         events.clone(),
     ) {
@@ -3890,7 +3840,7 @@ fn connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         }
     };
     let screens = plan.as_ref().map_or(1, |p| p.len());
-    running.push(Running { id: id.clone(), name: c.name.clone(), host, bar, sent, stats, guest: None, borrow: None, share: share_state, lend: lend_state, route, events });
+    running.push(Running { id: id.clone(), name: c.name.clone(), host, bar, sent, stats, guest: None, borrow: None, share: share_state, lend: lend_state, route, events, started: desk::Started { audio: s.audio.clone(), clipboard: s.clipboard, gamepad: s.gamepad.clone() } });
     let cancelled = take_cancelled_launch(&state, &id);
     drop(running);
     drop(_launching);
@@ -4196,408 +4146,15 @@ fn set_profile(app: AppHandle, id: String, profile: String) -> Result<autotest::
     Ok(autotest::Chosen::Applied)
 }
 
-/// Largeur de la fenêtre de la barre de session à sa création, en points ;
-/// ensuite, celle de la barre (`bar_width`), bornée par la session.
-const BAR_WINDOW_WIDTH: f64 = 1240.0;
-
-/// La fenêtre de la barre n'est jamais plus étroite (ses menus et panneaux,
-/// 400 points au plus, s'ouvrent sous leur bouton), en points.
-const BAR_WINDOW_MIN: f64 = 720.0;
-
-/// Où la fenêtre de la barre se pose : le milieu et le haut de la session, les
-/// bords de son écran (pixels), l'échelle de l'écran et la taille de la
-/// fenêtre (points).
-#[derive(Clone, Copy)]
-struct BarPlace {
-    center: i32,
-    top: i32,
-    left: i32,
-    right: i32,
-    /// Le bas de l'écran (pixels) : la fenêtre agrandie pour un menu remonte
-    /// plutôt que d'en sortir (barre ouverte au-dessus du « Bouton flottant »,
-    /// dans le bas de l'image).
-    bottom: i32,
-    scale: f64,
-    width: f64,
-    height: f64,
-    /// La fenêtre de la session où la barre est posée.
-    hwnd: isize,
-    /// La liste des raccourcis couvre l'image : la largeur de la barre à
-    /// reprendre quand elle se ferme (`bar_cover`).
-    uncovered: Option<f64>,
-    /// Ouverte par le « Bouton flottant » : la barre en colonne à côté de lui.
-    column: Option<ColumnPlace>,
-}
-
-/// La barre en colonne (docs/link-ui.md, « Bouton flottant », « Clic ») : le
-/// bouton et l'image (pixels de l'écran), la taille de la colonne que
-/// l'interface mesure (`bar_column`, points), un menu ouvert.
-#[derive(Debug, Clone, Copy)]
-struct ColumnPlace {
-    button: crate::floating::Rect,
-    image: crate::floating::Rect,
-    width: f64,
-    height: f64,
-    menu: bool,
-}
-
-static BAR_PLACE: Mutex<Option<BarPlace>> = Mutex::new(None);
-
-/// La liste des raccourcis est ouverte dans la barre (sa fenêtre couvre l'image).
-static BAR_COVERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// La liste des raccourcis est ouverte dans la barre.
-pub(crate) fn bar_covered() -> bool {
-    BAR_COVERED.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// La liste des raccourcis s'ouvre (`open`) ou se ferme dans la barre
-/// (docs/link-ui.md, « Raccourcis ») : ouverte, la fenêtre de la barre,
-/// transparente, couvre toute l'image de la fenêtre de session où elle est
-/// posée, et la liste s'y centre (un clic à côté, sur l'image, la ferme) ;
-/// fermée, la fenêtre reprend la largeur de la barre, à sa taille sans menu.
-#[tauri::command(async)]
-fn bar_cover(app: AppHandle, open: bool) {
-    let Some(bar) = app.get_webview_window("bar") else { return };
-    BAR_COVERED.store(open, std::sync::atomic::Ordering::Relaxed);
-    let placed = BAR_PLACE.locked().as_mut().is_some_and(|p| {
-        if open {
-            let (width, height) = match window::client_rect(p.hwnd) {
-                Some((left, top, right, bottom)) => ((right - left) as f64 / p.scale, (bottom - top.max(p.top)) as f64 / p.scale),
-                // Session réduite ou sans fenêtre : la largeur de son écran.
-                None => ((p.right - p.left) as f64 / p.scale, 720.0),
-            };
-            p.uncovered.get_or_insert(p.width);
-            p.width = width;
-            p.height = height.max(76.0);
-        } else {
-            if let Some(w) = p.uncovered.take() {
-                p.width = w;
-            }
-            p.height = 76.0;
-        }
-        true
-    });
-    if placed {
-        place_bar(&bar);
-    }
-}
-
-/// La fenêtre de la barre à sa place : centrée sur la session, sans sortir de
-/// son écran.
-fn place_bar(bar: &tauri::WebviewWindow) {
-    let Some(p) = *BAR_PLACE.locked() else { return };
-    if let Some(c) = p.column {
-        return place_column(bar, &p, c);
-    }
-    let w = (p.width * p.scale).round() as i32;
-    let h = (p.height * p.scale).round() as i32;
-    let x = (p.center - w / 2).max(p.left).min(p.right - w);
-    // Au bas de l'écran, la fenêtre remonte le temps d'un menu (jamais au-dessus de sa place).
-    let y = p.top.min(p.bottom - h);
-    let _ = bar.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(w as u32, h as u32)));
-    let _ = bar.set_position(tauri::PhysicalPosition::new(x, y));
-}
-
-/// La barre en colonne (docs/link-ui.md, « Bouton flottant », « Clic ») : la
-/// colonne à côté du bouton (`floating::column_rect`). Sans menu, la fenêtre
-/// la serre (avec la marge de son ombre) : le reste de l'image reste à la
-/// session. Un menu ouvert ou la liste des raccourcis : la fenêtre couvre
-/// l'image, la colonne y reste à sa place et le menu s'ouvre à côté de sa
-/// ligne ; un clic à côté le referme. L'interface apprend où est la colonne
-/// (`bar-column-at`) avant que la fenêtre grandisse et après qu'elle a
-/// rétréci : entre les deux, la colonne est un instant hors de la fenêtre
-/// plutôt qu'au mauvais endroit.
-fn place_column(bar: &tauri::WebviewWindow, p: &BarPlace, c: ColumnPlace) {
-    use crate::floating::{self, Rect};
-    let (col, _) = floating::column_rect(c.button, c.image, p.scale, c.width, c.height);
-    let full = c.menu || bar_covered();
-    let pad = (floating::COLUMN_PAD_POINTS * p.scale).round() as i32;
-    let win = if full {
-        c.image
-    } else {
-        Rect { left: col.left - pad, top: col.top - pad, right: col.right + pad, bottom: col.bottom + pad }
+/// Un avis bref, ou un panneau, pour la session `id` sur la fenêtre `hwnd`. `panel` : sans `notice`, le panneau à
+/// ouvrir ; avec, ce que l'avis propose.
+pub(crate) fn show_bar_notice(app: &AppHandle, id: &str, hwnd: isize, notice: Option<String>, panel: Option<&'static str>, icon: Option<&'static str>) {
+    let what = match (&notice, panel) {
+        (Some(text), kind) => desk::Open::Notice { text, kind: kind.unwrap_or(""), icon },
+        (None, Some(p)) => desk::Open::Panel(p),
+        (None, None) => desk::Open::Bar,
     };
-    let at = ColumnAt {
-        x: f64::from(col.left - win.left) / p.scale,
-        y: f64::from(col.top - win.top) / p.scale,
-        height: f64::from(col.height()) / p.scale,
-    };
-    let resize = || {
-        let _ = bar.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(win.width().max(1) as u32, win.height().max(1) as u32)));
-        let _ = bar.set_position(tauri::PhysicalPosition::new(win.left, win.top));
-    };
-    if full {
-        let _ = bar.emit_to("bar", "bar-column-at", at);
-        resize();
-    } else {
-        resize();
-        let _ = bar.emit_to("bar", "bar-column-at", at);
-    }
-}
-
-/// La colonne ouverte par le « Bouton flottant » dit sa taille (points :
-/// sa plus longue ligne, de 220 à 320 de large, et toute sa hauteur) : la
-/// fenêtre de la barre la suit.
-#[tauri::command(async)]
-fn bar_column(app: AppHandle, width: f64, height: f64) {
-    if !width.is_finite() || !height.is_finite() || width < 1.0 || height < 1.0 {
-        return;
-    }
-    let changed = BAR_PLACE.locked().as_mut().and_then(|p| p.column.as_mut()).is_some_and(|c| {
-        let changed = (c.width - width).abs() >= 1.0 || (c.height - height).abs() >= 1.0;
-        c.width = width;
-        c.height = height;
-        changed
-    });
-    if changed && let Some(bar) = app.get_webview_window("bar") {
-        place_bar(&bar);
-    }
-}
-
-/// Pose la fenêtre de la barre sur la session de la fenêtre `hwnd`, comme
-/// [`show_bar_notice`] : centrée, à la largeur de la session (sans dépasser
-/// son écran), à sa taille sans menu. Pour la barre d'une partie sur console.
-pub(crate) fn place_bar_for(bar: &tauri::WebviewWindow, hwnd: isize) {
-    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-    unsafe {
-        let m = MonitorFromWindow(HWND(hwnd as *mut _), MONITOR_DEFAULTTONEAREST);
-        let _ = GetMonitorInfoW(m, &mut mi);
-    }
-    let r = mi.rcMonitor;
-    let (center, top, scale, client) = window::bar_anchor(hwnd).unwrap_or((
-        (r.left + r.right) / 2,
-        r.top,
-        bar.scale_factor().unwrap_or(1.0) as f32,
-        r.right - r.left,
-    ));
-    let scale = scale as f64;
-    let room = (client.min(r.right - r.left) as f64 / scale).floor();
-    *BAR_PLACE.locked() = Some(BarPlace {
-        center,
-        top: top.max(r.top),
-        left: r.left,
-        right: r.right,
-        bottom: r.bottom,
-        scale,
-        width: room.max(BAR_WINDOW_MIN.min((r.right - r.left) as f64 / scale)),
-        height: 76.0,
-        hwnd,
-        uncovered: None,
-        column: None,
-    });
-    BAR_COVERED.store(false, std::sync::atomic::Ordering::Relaxed);
-    place_bar(bar);
-}
-
-/// La barre de session au bord haut de la zone cliente de la session (en
-/// plein écran, le haut de l'écran), centrée sur elle : là où le trait la
-/// signale et où le pointeur l'ouvre. À sa taille sans menu. Une seule barre :
-/// elle sert la session de l'ordinateur `id`, celle de la fenêtre `hwnd`.
-fn show_bar(app: &AppHandle, id: &str, hwnd: isize, pinned: bool) {
-    show_bar_with(app, id, hwnd, pinned, None);
-}
-
-/// [`show_bar`] ; `notice` : un avis bref à montrer (changement de rôle d'un
-/// invité). La barre se montre alors sans prendre le clavier à la session (une
-/// manette ou une touche en cours ne s'interrompt pas) et repart d'elle-même.
-fn show_bar_with(app: &AppHandle, id: &str, hwnd: isize, pinned: bool, notice: Option<String>) {
-    show_bar_notice(app, id, hwnd, pinned, notice, None, None);
-}
-
-/// [`show_bar_with`] ; `panel` : l'avis est celui d'une demande (à rejoindre :
-/// `share`, à emprunter : `lend`), que la barre rend choisissable (il ouvre le
-/// panneau de « Partager » ou de « Prêter l'ordinateur… ») ; `icon` : celle de
-/// l'avis dans sa capsule (`BarShown::notice_icon`).
-pub(crate) fn show_bar_notice(app: &AppHandle, id: &str, hwnd: isize, pinned: bool, notice: Option<String>, panel: Option<&str>, icon: Option<&'static str>) {
-    show_bar_placed(app, id, hwnd, pinned, notice, panel, icon, None);
-}
-
-/// Un clic sur le « Bouton flottant » (docs/link-ui.md, « Clic ») : la barre
-/// s'ouvre en colonne à côté de lui, à droite dans la moitié gauche de
-/// l'image, à gauche sinon, sans sortir de l'image (`button`, `image` : pixels
-/// de l'écran ; [`place_column`]). Elle reste jusqu'à ce que le pointeur y soit passé puis l'ait
-/// quittée (il est encore sur le bouton), un clic sur l'image ou Échap.
-fn show_bar_at_button(app: &AppHandle, id: &str, hwnd: isize, button: crate::floating::Rect, image: crate::floating::Rect) {
-    // La fenêtre du bouton est déjà la fenêtre active (`window.rs`), comme au bord haut.
-    show_bar_placed(app, id, hwnd, true, None, None, None, Some((button, image)));
-}
-
-/// [`show_bar_notice`] ; `at` : ouverte par le « Bouton flottant » (le
-/// bouton et l'image), sinon en haut de la session.
-#[allow(clippy::too_many_arguments)]
-fn show_bar_placed(
-    app: &AppHandle,
-    id: &str,
-    hwnd: isize,
-    pinned: bool,
-    notice: Option<String>,
-    panel: Option<&str>,
-    icon: Option<&'static str>,
-    at: Option<(crate::floating::Rect, crate::floating::Rect)>,
-) {
-    let state = app.state::<UiState>();
-    // La liste des raccourcis est ouverte sur cette session : un avis ne la
-    // referme pas (la barre ouverte et tenue ne montre pas de capsule).
-    if notice.is_some() && bar_covered() && state.bar_session.locked().as_deref() == Some(id) {
-        return;
-    }
-    let Some((title, label, multi, keep_sound, session, guest, share, route, borrow, lend_view)) = state.with_session(id, |r| {
-        (
-            r.name.clone(),
-            r.bar.locked().clone(),
-            r.host.stream_count() > 1,
-            r.host.keep_sound(),
-            r.host.id(),
-            r.guest.clone(),
-            r.share.locked().clone(),
-            r.route.locked().clone(),
-            r.borrow.clone(),
-            r.lend.locked().clone(),
-        )
-    }) else {
-        log::warn!("barre : session {id} introuvable, rien montré");
-        return;
-    };
-    // KyberNow Share : l'invité (rôle, hôte) ou, pour une session d'hôte, « Partager ».
-    let guest = guest.map(|g| GuestBar {
-        role: g.role.locked().as_str(),
-        host: g.host.clone(),
-        quality: g.quality.locked().as_str(),
-        image: g.image.locked().clone(),
-        watch: g.watch.clone(),
-    });
-    // Prêt de l'ordinateur : l'ami qui emprunte (barre réduite) ou, pour l'hôte, « Prêter l'ordinateur… ».
-    let host_session = guest.is_none() && borrow.is_none();
-    let share = host_session.then(|| share::view(app, id, share.as_ref()));
-    let lend = host_session.then(|| lend::panel(app, id, lend_view.as_ref()));
-    let borrow = borrow.map(|b| b.bar());
-    // La souris et le presse-papiers de l'ordinateur (un invité : Auto, et le presse-papiers n'est pas partagé).
-    let (mouse, clipboard) = match &guest {
-        Some(_) => ("auto".to_string(), false),
-        None => state
-            .with_store(|s| s.get(id).map(|c| (c.settings.mouse.clone(), c.settings.clipboard)))
-            .unwrap_or_else(|| ("auto".to_string(), false)),
-    };
-    let os = computer_os(&state, id);
-    let mac = host_session && kybernow_core::input::keymap::station_is_mac(&os);
-    let lend_warning = kybernow_core::lend::warning(&os, i18n::lang());
-    let before = state.bar_session.locked().replace(id.to_string());
-    // La barre servait une partie sur console : la console reçoit de nouveau la manette.
-    if let Some(prev) = before.filter(|p| p != id && crate::consoles::host_of(p).is_some()) {
-        playstation::bar_hidden(app, &prev, false);
-    }
-    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-    unsafe {
-        let m = MonitorFromWindow(HWND(hwnd as *mut _), MONITOR_DEFAULTTONEAREST);
-        let _ = GetMonitorInfoW(m, &mut mi);
-    }
-    let r = mi.rcMonitor;
-    let Some(bar) = app.get_webview_window("bar") else {
-        log::warn!("barre : fenêtre « bar » introuvable, rien montré (session {id})");
-        return;
-    };
-    // Session réduite ou sans fenêtre : le haut de l'écran.
-    let (center, top, scale, client) = window::bar_anchor(hwnd).unwrap_or((
-        (r.left + r.right) / 2,
-        r.top,
-        bar.scale_factor().unwrap_or(1.0) as f32,
-        r.right - r.left,
-    ));
-    // La place de la barre : la largeur de la session (sans dépasser son écran), à
-    // l'échelle de l'écran où elle va. La fenêtre prend d'abord toute cette place, puis
-    // la largeur de la barre (`bar_width`) ; toujours à sa taille sans menu en se montrant.
-    let scale = scale as f64;
-    let room = (client.min(r.right - r.left) as f64 / scale).floor();
-    // Ouverte par le « Bouton flottant » : en colonne à côté de lui, dans l'image
-    // (sa taille, d'abord la plus grande, suit ce que l'interface mesure : `bar_column`).
-    let (center, top, left, right) = match at {
-        Some((button, image)) => {
-            let (center, top) = crate::floating::bar_spot(button, image, scale);
-            (center, top, image.left.max(r.left), image.right.min(r.right))
-        }
-        None => (center, top, r.left, r.right),
-    };
-    let column = at.map(|(button, image)| ColumnPlace {
-        button,
-        image,
-        width: crate::floating::COLUMN_MAX_POINTS,
-        height: 480.0,
-        menu: false,
-    });
-    let column_view = column.map(|c| ColumnView { right: crate::floating::column_rect(c.button, c.image, scale, c.width, c.height).1 });
-    *BAR_PLACE.locked() = Some(BarPlace {
-        center,
-        top: top.max(r.top),
-        left,
-        right,
-        bottom: r.bottom,
-        scale,
-        width: room.max(BAR_WINDOW_MIN.min((r.right - r.left) as f64 / scale)),
-        height: 76.0,
-        hwnd,
-        uncovered: None,
-        column,
-    });
-    BAR_COVERED.store(false, std::sync::atomic::Ordering::Relaxed);
-    place_bar(&bar);
-    let _ = bar.set_always_on_top(true);
-    if notice.is_some() {
-        share::show_without_focus(&bar);
-    } else {
-        let shown = bar.show();
-        // Reposée après le show : une taille/position posée sur une fenêtre
-        // cachée peut être perdue à l'affichage.
-        place_bar(&bar);
-        let _ = bar.set_always_on_top(true);
-        log::info!(
-            "barre : montrée pour {id} (en colonne : {}) : show={shown:?}, visible={:?}, position={:?}, taille={:?}",
-            at.is_some(),
-            bar.is_visible(),
-            bar.outer_position(),
-            bar.outer_size()
-        );
-    }
-    // La capsule d'un avis seule ne prend pas le clavier : le mode immersif continue.
-    window::set_bar_shown(Some(session), notice.is_none());
-    let sessions = state.sessions.locked().len();
-    let route = route.map(|r| relais::RouteView::new(&r, i18n::lang()));
-    let shown = BarShown {
-        id: id.to_string(),
-        label,
-        title,
-        mouse,
-        clipboard,
-        mac,
-        lend_warning,
-        room,
-        stats: panel == Some("stats"),
-        shortcuts: panel == Some("shortcuts"),
-        pinned,
-        multi,
-        keep_sound,
-        sessions,
-        guest,
-        share,
-        lend,
-        borrow,
-        recording: recording::bar_view(app, id),
-        notice,
-        notice_opens_share: panel == Some("share"),
-        notice_opens_lend: panel == Some("lend"),
-        notice_opens_settings: panel == Some("camera_settings"),
-        notice_icon: icon,
-        route,
-        hdr: bar_hdr(&state, id),
-        mic: state.with_session(id, |r| r.events.bar_mic()).flatten(),
-        pen: pen::bar_view(app, id),
-        wired: state.with_session(id, |r| r.sent.locked().settings.wired),
-        notice_kind: panel.and_then(|p| ["pyrowave_wifi", "pyrowave_relay", "pyrowave_strained", "auto_network"].into_iter().find(|k| *k == p)),
-        console: None,
-        column: column_view,
-    };
-    let _ = app.emit_to("bar", "bar-shown", shown);
-    let _ = app.emit_to("bar", "bar-computers", bar_computer_list(app));
+    desk::open(app, id, hwnd, what);
 }
 
 /// « Statistiques » du menu de l'icône : la barre et ses mesures en direct
@@ -4612,111 +4169,31 @@ fn toggle_stats(app: &AppHandle, id: &str) {
     toggle_stats_on(app, id, hwnd);
 }
 
-/// [`toggle_stats`] sur la fenêtre `hwnd` (Ctrl+Alt+Maj+S : celle qui a le clavier).
+/// [`toggle_stats`] sur la fenêtre `hwnd` (Ctrl+Alt+Maj+S : celle qui a le clavier). Déjà ouvertes, la page les referme.
 fn toggle_stats_on(app: &AppHandle, id: &str, hwnd: isize) {
     let (a, id) = (app.clone(), id.to_string());
-    let _ = app.run_on_main_thread(move || {
-        let shown = a.get_webview_window("bar").and_then(|b| b.is_visible().ok()).unwrap_or(false);
-        let same = a.state::<UiState>().bar_session.locked().as_deref() == Some(id.as_str());
-        if shown && same {
-            bar_hide(a.clone(), Some(id), None);
-            return;
-        }
-        // La barre et son panneau « Statistiques ».
-        show_bar_notice(&a, &id, hwnd, true, None, Some("stats"), None);
-        // La fenêtre où la barre s'ouvre devient la fenêtre active.
-        a.state::<UiState>().with_session(&id, |r| r.host.focus(hwnd));
-    });
+    let _ = app.run_on_main_thread(move || show_bar_notice(&a, &id, hwnd, None, Some("stats"), None));
 }
 
-/// Un menu de la barre s'ouvre : la fenêtre grandit vers le bas le temps du
-/// menu (transparente, elle ne doit pas cacher la session le reste du temps),
-/// de `height` points quand le menu le dit (« Ordinateurs », selon leur nombre).
-#[tauri::command(async)]
-fn bar_menu(app: AppHandle, open: bool, height: Option<f64>) {
-    if let Some(bar) = app.get_webview_window("bar") {
-        let scale = bar.scale_factor().unwrap_or(1.0);
-        // Pas plus bas que l'écran où la barre est posée (le panneau de partage, haut,
-        // défile alors dans la fenêtre).
-        let room = match (bar.current_monitor(), bar.outer_position()) {
-            (Ok(Some(m)), Ok(p)) => f64::from(m.position().y + m.size().height as i32 - p.y) / scale,
-            _ => 900.0,
-        };
-        let top = 900.0f64.min(room.max(300.0));
-        let h = if open { height.filter(|h| h.is_finite()).unwrap_or(300.0).clamp(300.0, top) } else { 76.0 };
-        if !open {
-            // Sans menu, la liste des raccourcis aussi est fermée.
-            BAR_COVERED.store(false, std::sync::atomic::Ordering::Relaxed);
-        }
-        // En colonne : la fenêtre couvre l'image le temps du menu, puis serre la colonne.
-        let column = BAR_PLACE.locked().as_mut().and_then(|p| p.column.as_mut()).map(|c| c.menu = open).is_some();
-        if column {
-            place_bar(&bar);
-            return;
-        }
-        let placed = BAR_PLACE
-            .locked()
-            .as_mut()
-            .map(|p| {
-                p.height = h;
-                if !open && let Some(w) = p.uncovered.take() {
-                    p.width = w;
-                }
-            })
-            .is_some();
-        if placed {
-            place_bar(&bar);
-        } else {
-            let _ = bar.set_size(tauri::Size::Physical(tauri::PhysicalSize::new((BAR_WINDOW_WIDTH * scale) as u32, (h * scale) as u32)));
-        }
-    }
-}
-
-/// La barre dit sa largeur en points (le texte des mesures et la langue la
-/// font varier) : le pointeur l'ouvre dans une zone du bord haut centrée de
-/// cette largeur, et la fenêtre de la barre la suit (la session n'est cachée
-/// que là où est la barre).
-#[tauri::command]
-fn bar_width(app: AppHandle, width: f64) {
-    window::set_bar_width(width);
-    if !width.is_finite() || width < 1.0 {
-        return;
-    }
-    let changed = BAR_PLACE.locked().as_mut().is_some_and(|p| {
-        // En colonne, la taille vient de `bar_column`.
-        if p.column.is_some() {
-            return false;
-        }
-        let screen = (p.right - p.left) as f64 / p.scale;
-        let w = (width + 24.0).max(BAR_WINDOW_MIN).min(screen);
-        // La liste des raccourcis couvre l'image : la largeur attend sa fermeture.
-        if let Some(kept) = p.uncovered.as_mut() {
-            *kept = w;
-            return false;
-        }
-        let changed = (w - p.width).abs() >= 1.0;
-        p.width = w;
-        changed
-    });
-    if changed && let Some(bar) = app.get_webview_window("bar") {
-        place_bar(&bar);
-    }
-}
-
-/// La barre se cache : le clavier revient à la session qu'elle servait
-/// (`id`, sinon celle qu'elle sert pour l'app), sauf `focus: false` (une
-/// session de plus ouverte depuis la barre : sa fenêtre de connexion le garde).
+/// Plus rien à montrer : la page se cache, le verre s'efface de l'image et le clavier revient à la session qu'elle
+/// servait (`id`, sinon celle qu'elle sert pour l'app), sauf `focus: false`.
 #[tauri::command(async)]
 fn bar_hide(app: AppHandle, id: Option<String>, focus: Option<bool>) {
-    log::info!("barre : bar_hide (id={id:?}, focus={focus:?})");
+    let state = app.state::<UiState>();
+    let served = {
+        let mut served = state.bar_session.locked();
+        // La page finit son geste pour une session, une autre l'a déjà prise : rien à cacher.
+        if id.is_some() && served.is_some() && *served != id {
+            return;
+        }
+        served.take()
+    };
+    log::info!("barre : cachée (session {served:?}, clavier rendu : {})", focus != Some(false));
     if let Some(bar) = app.get_webview_window("bar") {
-        let _ = bar.hide();
+        desk::away(&bar);
     }
     window::set_bar_session(None);
-    // Un menu ouvert laissait la fenêtre agrandie pour la fois suivante.
-    bar_menu(app.clone(), false, None);
-    let state = app.state::<UiState>();
-    let served = state.bar_session.locked().take();
+    window::set_glass(0, Vec::new(), 0.0);
     show_pending_strained(&app);
     // Une partie sur console : la console reçoit de nouveau la manette.
     if let Some(ps) = served.as_deref().or(id.as_deref()).filter(|i| crate::consoles::host_of(i).is_some()) {
@@ -5100,9 +4577,6 @@ pub fn run(args: Vec<String>) {
             session_mouse,
             session_keep_sound,
             bar_hide,
-            bar_menu,
-            bar_width,
-            bar_column,
             bar_computers,
             connexion_state,
             connexion_close,
@@ -5125,7 +4599,19 @@ pub fn run(args: Vec<String>) {
             shortcuts::shortcuts_reminder,
             shortcuts::shortcuts_list_key,
             shortcuts::set_shortcuts_reminder,
-            bar_cover,
+            desk::bar_ready,
+            desk::bar_shape,
+            desk::bar_signs,
+            desk::bar_scale,
+            desk::bar_button,
+            desk::bar_closed,
+            desk::bar_info,
+            desk::bar_settings,
+            desk::session_settings,
+            desk::session_lighten,
+            desk::session_mute,
+            desk::session_display,
+            desk::session_elsewhere,
             synced::set_sync_settings,
             autotest::autotest_run,
             autotest::autotest_cancel,
@@ -5265,10 +4751,10 @@ pub fn run(args: Vec<String>) {
                 system::set_home_window(hwnd.0 as isize);
                 crate::pages::follow(&home);
             }
-            WebviewWindowBuilder::new(app, "bar", WebviewUrl::App("bar.html".into()))
+            let bar = WebviewWindowBuilder::new(app, "bar", WebviewUrl::App("bar.html".into()))
                 .initialization_script(&lang_script)
                 .title(t("app.bar_title", &[]))
-                .inner_size(BAR_WINDOW_WIDTH, 76.0)
+                .inner_size(1280.0, 800.0)
                 .decorations(false)
                 .transparent(true)
                 .always_on_top(true)
@@ -5278,7 +4764,7 @@ pub fn run(args: Vec<String>) {
                 .focused(false)
                 .visible(false)
                 .build()?;
-
+            desk::bare(&bar);
             log::info!("app : fenêtres créées{}", if background { " (ouverture de session : accueil caché)" } else { "" });
             let _ = handle.state::<UiState>().fonds.set(Fonds::new(handle.clone()));
             // La session active ou « Garder le son » change (plusieurs

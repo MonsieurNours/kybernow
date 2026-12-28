@@ -97,6 +97,9 @@ mod mouse;
 mod sync;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod notice;
+// Ce que l'app trace dans l'image d'une session : verre, témoins (se teste sur le Mac).
+#[cfg_attr(not(windows), allow(dead_code))]
+mod overlay;
 #[cfg(windows)]
 mod pages;
 #[cfg(windows)]

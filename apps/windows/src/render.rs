@@ -39,13 +39,15 @@ use crate::decoder::ff::*;
 use crate::decoder::{frame_hdr, is_hw_frame};
 use crate::gpu::{ContextLock, Gpu};
 use crate::hdr::{self, FrameHdr, Output, ScreenHdr};
+use crate::overlay::{Glass, Layer, Slot};
 
 const SHADER: &str = include_str!("render.hlsl");
 
-/// Trait du bord haut, en points : 220 × 3, comme sur Mac (capsule blanche à
-/// 35 % d'opacité, dans le shader).
-const HINT_WIDTH: f32 = 220.0;
-const HINT_HEIGHT: f32 = 3.0;
+/// Trait du bord haut, en points : 220 × 3, cerné d'un filet sombre d'un point (dans le shader).
+const HINT_WIDTH: f32 = 222.0;
+const HINT_HEIGHT: f32 = 4.0;
+/// Le verre floute une image réduite : à cette finesse, son écart type (26 points) y fait 6,5.
+const GLASS_STEP: f32 = 6.5;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -64,6 +66,9 @@ struct Params {
     hint_level: f32,
     dst_lo_pq: f32,
     pad2: f32,
+    /// Verre : sa place et la taille de la fenêtre, puis ses rayons (`ps_glass`).
+    area: [f32; 4],
+    corners: [f32; 4],
 }
 
 impl Params {
@@ -188,6 +193,52 @@ fn compile(entry: PCSTR, target: PCSTR) -> windows::core::Result<ID3DBlob> {
     Ok(code.unwrap())
 }
 
+/// Ce qui trace les surfaces de l'app dans l'image (`overlay.rs`) : témoins, chiffres épinglés, verre.
+struct OverlayGpu {
+    layer: ID3D11PixelShader,
+    blur: ID3D11PixelShader,
+    glass: ID3D11PixelShader,
+    blend: ID3D11BlendState,
+}
+
+impl OverlayGpu {
+    fn new(device: &ID3D11Device) -> windows::core::Result<Self> {
+        let shader = |entry| unsafe {
+            let code = compile(entry, s!("ps_4_0"))?;
+            let mut ps = None;
+            device.CreatePixelShader(blob(&code), None, Some(&mut ps))?;
+            Ok::<_, windows::core::Error>(ps.unwrap())
+        };
+        let mut desc = D3D11_BLEND_DESC::default();
+        desc.RenderTarget[0] = D3D11_RENDER_TARGET_BLEND_DESC {
+            BlendEnable: BOOL(1),
+            SrcBlend: D3D11_BLEND_ONE,
+            DestBlend: D3D11_BLEND_INV_SRC_ALPHA,
+            BlendOp: D3D11_BLEND_OP_ADD,
+            SrcBlendAlpha: D3D11_BLEND_ONE,
+            DestBlendAlpha: D3D11_BLEND_ZERO,
+            BlendOpAlpha: D3D11_BLEND_OP_ADD,
+            RenderTargetWriteMask: D3D11_COLOR_WRITE_ENABLE_ALL.0 as u8,
+        };
+        let mut blend = None;
+        unsafe { device.CreateBlendState(&desc, Some(&mut blend))? };
+        Ok(Self { layer: shader(s!("ps_layer"))?, blur: shader(s!("ps_blur"))?, glass: shader(s!("ps_glass"))?, blend: blend.unwrap() })
+    }
+}
+
+/// Une image de l'app, gardée sur la carte tant qu'elle ne change pas.
+struct LayerGpu {
+    layer: Arc<Layer>,
+    view: ID3D11ShaderResourceView,
+}
+
+/// Les deux images réduites du flou : chacune se trace et se lit.
+struct Blurred {
+    size: (u32, u32),
+    hdr: bool,
+    targets: [(ID3D11RenderTargetView, ID3D11ShaderResourceView); 2],
+}
+
 /// Shader et mélange du trait du bord haut (couleur au prorata de son
 /// opacité, image dessous pour le reste).
 fn hint_pipeline(device: &ID3D11Device) -> windows::core::Result<(ID3D11PixelShader, ID3D11BlendState)> {
@@ -250,6 +301,14 @@ pub struct Renderer {
     hint_gpu: Option<(ID3D11PixelShader, ID3D11BlendState)>,
     /// Échelle (en centièmes) du trait en place sur le dernier tracé ; 0 : aucun.
     hint: u32,
+    /// Ce que l'app trace dans l'image (`overlay.rs`), l'état du dernier tracé, et de quoi le tracer : créé
+    /// à la première surface, jamais pour une session qui n'en montre pas.
+    overlay: Arc<Slot>,
+    overlay_turn: u64,
+    overlay_gpu: Option<OverlayGpu>,
+    overlay_failed: bool,
+    layers: Vec<LayerGpu>,
+    blurred: Option<Blurred>,
     sampler: ID3D11SamplerState,
     cbuf: ID3D11Buffer,
     planes: Option<Planes>,
@@ -413,6 +472,12 @@ impl Renderer {
                 ps: ps.unwrap(),
                 hint_gpu,
                 hint: 0,
+                overlay: Arc::default(),
+                overlay_turn: 0,
+                overlay_gpu: None,
+                overlay_failed: false,
+                layers: Vec::new(),
+                blurred: None,
                 sampler: sampler.unwrap(),
                 cbuf: cbuf.unwrap(),
                 planes: None,
@@ -837,7 +902,7 @@ impl Renderer {
     /// Le trait du bord haut a changé alors qu'aucune image ne vient (écran
     /// fixe) : l'image en place est redessinée, avec ou sans le trait.
     pub fn repaint(&mut self, hint: u32) {
-        if hint != self.hint {
+        if hint != self.hint || self.overlay.turn() != self.overlay_turn {
             self.redraw(hint);
         }
     }
@@ -891,10 +956,11 @@ impl Renderer {
             let Some(rtv) = self.rtv.clone() else { return false };
             self.ctx.UpdateSubresource(&self.cbuf, 0, None, &self.params as *const _ as *const c_void, 0, 0);
             self.ctx.ClearRenderTargetView(&rtv, &[0.0, 0.0, 0.0, 1.0]);
-            self.ctx.OMSetRenderTargets(Some(&[Some(rtv)]), None);
+            self.ctx.OMSetRenderTargets(Some(&[Some(rtv.clone())]), None);
             self.ctx.RSSetViewports(Some(&[viewport]));
             self.bind_image(planes);
             self.ctx.Draw(3, 0);
+            self.draw_overlay(&rtv, viewport);
             if let (true, Some((hint_ps, hint_blend))) = (hint > 0, &self.hint_gpu) {
                 self.draw_hint(hint_ps, hint_blend, hint, sw);
             }
@@ -947,8 +1013,127 @@ impl Renderer {
         }
     }
 
-    /// Le trait du bord haut : capsule de 220 × 3 points (`hint` : échelle de
-    /// l'écran en centièmes), centrée en haut de la fenêtre, posée sur l'image
+    /// Suit ce que l'app trace dans cette image.
+    pub fn follow(&mut self, overlay: Arc<Slot>) {
+        self.overlay = overlay;
+        self.overlay_turn = u64::MAX;
+    }
+
+    /// Les surfaces de l'app, posées sur l'image déjà tracée : le verre, puis les témoins. Sans surface, rien
+    /// ne se fait et rien n'est gardé sur la carte. L'état du contexte est remis comme l'image le laisse.
+    fn draw_overlay(&mut self, rtv: &ID3D11RenderTargetView, image: D3D11_VIEWPORT) {
+        let turn = self.overlay.turn();
+        let now = self.overlay.get();
+        if now.is_empty() {
+            (self.overlay_turn, self.blurred) = (turn, None);
+            self.layers.clear();
+            return;
+        }
+        if self.overlay_gpu.is_none() && !self.overlay_failed {
+            self.overlay_gpu = OverlayGpu::new(&self.device).inspect_err(|e| log::warn!("surfaces de l'app dans l'image : {e}")).ok();
+            self.overlay_failed = self.overlay_gpu.is_none();
+        }
+        if self.overlay_failed {
+            self.overlay_turn = turn;
+            return;
+        }
+        if turn != self.overlay_turn {
+            self.overlay_turn = turn;
+            let kept = std::mem::take(&mut self.layers);
+            for layer in now.layers() {
+                let view = match kept.iter().find(|k| Arc::ptr_eq(&k.layer, layer)) {
+                    Some(k) => Ok(k.view.clone()),
+                    None => self.upload_layer(layer),
+                };
+                match view {
+                    Ok(view) => self.layers.push(LayerGpu { layer: layer.clone(), view }),
+                    Err(e) => log::warn!("témoins : {e}"),
+                }
+            }
+        }
+        if now.glass.is_empty() {
+            self.blurred = None;
+        } else if let Err(e) = self.draw_glass(rtv, image, &now.glass, now.blur) {
+            log::warn!("verre des commandes : {e}");
+        }
+        let Some(gpu) = &self.overlay_gpu else { return };
+        unsafe {
+            self.ctx.OMSetBlendState(&gpu.blend, None, 0xFFFF_FFFF);
+            self.ctx.PSSetShader(&gpu.layer, None);
+            self.ctx.UpdateSubresource(&self.cbuf, 0, None, &self.params as *const _ as *const c_void, 0, 0);
+            for l in &self.layers {
+                let Some((x, y)) = l.layer.place(self.size) else { continue };
+                self.ctx.PSSetShaderResources(0, Some(&[Some(l.view.clone())]));
+                self.ctx.RSSetViewports(Some(&[viewport_at(x as f32, y as f32, l.layer.width as f32, l.layer.height as f32)]));
+                self.ctx.Draw(3, 0);
+            }
+            self.ctx.PSSetShader(&self.ps, None);
+            self.ctx.OMSetBlendState(None, None, 0xFFFF_FFFF);
+        }
+    }
+
+    fn upload_layer(&self, l: &Layer) -> windows::core::Result<ID3D11ShaderResourceView> {
+        let t = self.texture(l.width, l.height, DXGI_FORMAT_R8G8B8A8_UNORM)?;
+        unsafe { self.ctx.UpdateSubresource(&t, 0, None, l.pixels.as_ptr() as *const c_void, l.width * 4, 0) };
+        self.view(&t, DXGI_FORMAT_R8G8B8A8_UNORM)
+    }
+
+    /// Le verre : l'image de l'ordinateur retracée en petit, floutée dans un sens puis dans l'autre, posée à la
+    /// forme de chaque surface. Quelques tracés de plus par image, seulement barre ouverte.
+    fn draw_glass(&mut self, rtv: &ID3D11RenderTargetView, image: D3D11_VIEWPORT, glass: &[Glass], blur: f32) -> windows::core::Result<()> {
+        let step = (blur / GLASS_STEP).round().max(2.0);
+        let size = ((self.size.0 as f32 / step).ceil() as u32, (self.size.1 as f32 / step).ceil() as u32);
+        if self.blurred.as_ref().is_none_or(|b| b.size != size || b.hdr != self.hdr_chain) {
+            let format = if self.hdr_chain { DXGI_FORMAT_R10G10B10A2_UNORM } else { DXGI_FORMAT_B8G8R8A8_UNORM };
+            let target = || {
+                let t = self.texture_with(size.0, size.1, format, (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32)?;
+                let mut rtv = None;
+                unsafe { self.device.CreateRenderTargetView(&t, None, Some(&mut rtv))? };
+                Ok::<_, windows::core::Error>((rtv.unwrap(), self.view(&t, format)?))
+            };
+            self.blurred = Some(Blurred { size, hdr: self.hdr_chain, targets: [target()?, target()?] });
+        }
+        let (Some(b), Some(gpu), Some(planes)) = (&self.blurred, &self.overlay_gpu, &self.planes) else { return Ok(()) };
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let put = |p: &Params| unsafe { self.ctx.UpdateSubresource(&self.cbuf, 0, None, p as *const _ as *const c_void, 0, 0) };
+        let none: [Option<ID3D11ShaderResourceView>; 3] = [None, None, None];
+        unsafe {
+            // L'image, en petit, à la même place.
+            self.ctx.ClearRenderTargetView(&b.targets[0].0, &[0.0, 0.0, 0.0, 1.0]);
+            self.ctx.OMSetRenderTargets(Some(&[Some(b.targets[0].0.clone())]), None);
+            self.ctx.RSSetViewports(Some(&[viewport_at(image.TopLeftX / step, image.TopLeftY / step, image.Width / step, image.Height / step)]));
+            self.bind_image(planes);
+            self.ctx.Draw(3, 0);
+            // Le flou, dans un sens puis dans l'autre.
+            self.ctx.PSSetShader(&gpu.blur, None);
+            self.ctx.RSSetViewports(Some(&[viewport_at(0.0, 0.0, w, h)]));
+            for (from, to, dir) in [(0, 1, [1.0 / w, 0.0]), (1, 0, [0.0, 1.0 / h])] {
+                put(&Params { hint_px: dir, ..self.params });
+                self.ctx.PSSetShaderResources(0, Some(&none));
+                self.ctx.OMSetRenderTargets(Some(&[Some(b.targets[to].0.clone())]), None);
+                self.ctx.PSSetShaderResources(0, Some(&[Some(b.targets[from].1.clone())]));
+                self.ctx.Draw(3, 0);
+            }
+            // Chaque surface, à sa forme.
+            self.ctx.PSSetShaderResources(0, Some(&none));
+            self.ctx.OMSetRenderTargets(Some(&[Some(rtv.clone())]), None);
+            self.ctx.OMSetBlendState(&gpu.blend, None, 0xFFFF_FFFF);
+            self.ctx.PSSetShader(&gpu.glass, None);
+            self.ctx.PSSetShaderResources(0, Some(&[Some(b.targets[0].1.clone())]));
+            for g in glass {
+                put(&Params { hint_px: [g.width, g.height], pad: g.cut, area: [g.x, g.y, w * step, h * step], corners: g.radii, ..self.params });
+                self.ctx.RSSetViewports(Some(&[viewport_at(g.x, g.y, g.width, g.height)]));
+                self.ctx.Draw(3, 0);
+            }
+            self.ctx.PSSetShaderResources(0, Some(&none));
+            self.ctx.PSSetShader(&self.ps, None);
+            self.ctx.OMSetBlendState(None, None, 0xFFFF_FFFF);
+        }
+        Ok(())
+    }
+
+    /// Le trait du bord haut : 220 × 3 points et leur filet (`hint` : échelle de
+    /// l'écran en centièmes), centré en haut de la fenêtre, posée sur l'image
     /// déjà tracée. L'état du contexte est remis comme l'image le laisse (le
     /// tracé de l'aperçu, qui suit, en part).
     unsafe fn draw_hint(&self, hint_ps: &ID3D11PixelShader, hint_blend: &ID3D11BlendState, hint: u32, width: f32) {
@@ -962,7 +1147,7 @@ impl Renderer {
             MinDepth: 0.0,
             MaxDepth: 1.0,
         };
-        let params = Params { hint_px: [w, h], ..self.params };
+        let params = Params { hint_px: [w, h], pad: k.round().max(1.0), ..self.params };
         unsafe {
             self.ctx.UpdateSubresource(&self.cbuf, 0, None, &params as *const _ as *const c_void, 0, 0);
             self.ctx.OMSetBlendState(hint_blend, None, 0xFFFF_FFFF);
@@ -1052,6 +1237,10 @@ impl Renderer {
             Some((out, w, h))
         }
     }
+}
+
+fn viewport_at(x: f32, y: f32, width: f32, height: f32) -> D3D11_VIEWPORT {
+    D3D11_VIEWPORT { TopLeftX: x, TopLeftY: y, Width: width, Height: height, MinDepth: 0.0, MaxDepth: 1.0 }
 }
 
 /// Rectangle occupé par l'image dans la fenêtre (mêmes proportions que le

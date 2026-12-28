@@ -247,6 +247,9 @@ pub struct Computer {
     /// Absente : en haut à gauche, à 16 points des bords.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub button_at: Option<[f32; 2]>,
+    /// Sessions de cet ordinateur où ce PC a déjà dit où est le menu (trois au plus). Jamais synchronisé.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub arrivals: u8,
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
@@ -329,6 +332,7 @@ impl Store {
             c.station_notified = old.station_notified.take();
             c.station_offer = std::mem::take(&mut old.station_offer);
             c.button_at = old.button_at.take();
+            c.arrivals = old.arrivals;
             // Une Station qui ne dit pas son relais (ajout par une adresse que le
             // relais ne connaît pas encore) garde celui qu'on connaît.
             if c.relay.is_none() {

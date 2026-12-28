@@ -407,7 +407,7 @@
         passage.opening = true
         dive.entered()
       }),
-      listen<{ id: string; summary: Summary; lend?: LendEnd | null }>('session-ended', ({ id, summary, lend }) => {
+      listen<{ id: string; summary: Summary; lend?: LendEnd | null; resume?: boolean }>('session-ended', ({ id, summary, lend, resume }) => {
         // Une session d'emprunt : sa carte de fin (texte du prêt, ou « Revenir » pendant 15 min) ;
         // l'ordinateur rendu : l'avis « Vous avez rendu l'ordinateur. », sans carte.
         if (lend?.left) notice = lend.text
@@ -418,7 +418,8 @@
         const shown = passage.opening
         const guest = !!(passage.guest || passage.borrow)
         // Un invité ou un ami : la raison du partage ou du prêt, telle quelle (« Léa a arrêté le partage. »).
-        if (lend) finish(id, shown, { quiet: true })
+        if (resume) finish(id, shown, { quiet: true }).then(() => connect(id))
+        else if (lend) finish(id, shown, { quiet: true })
         else if (!summary.error) finish(id, shown, { again: !guest })
         else if (guest) finish(id, shown, { page: { name: passageFor?.name, title: shown ? tx('link', 'end.title') : tx('link', 'errors.silent.title'), lead: summary.error, actions: [{ ...back(), main: true }] } })
         else finish(id, shown, { page: failure(id, summary.error, shown) })

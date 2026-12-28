@@ -613,3 +613,13 @@ pub fn probe_only() -> Result<(), String> {
     println!("Système    : {}", os_version());
     Ok(())
 }
+
+/// « Animations réduites » est demandé à Windows (Paramètres › Accessibilité › Effets visuels).
+pub fn calm() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
+    let mut on = windows::core::BOOL(1);
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+    }
+    !on.as_bool()
+}
