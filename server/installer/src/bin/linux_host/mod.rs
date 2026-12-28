@@ -21,16 +21,25 @@ enum UserEvent {
     Close,
 }
 
+/// WebKitGTK rend parfois du vide quand une toile ordinaire copie une toile
+/// WebGL (vu dans la VM Ubuntu 24.04, le 29/12/2026) : le bloc du moteur commun
+/// serait invisible. La page l'essaie d'abord ; si la copie échoue, elle dit
+/// qu'elle n'a pas WebGL 2, et le moteur prend ses images fixes.
+const BLOCK: &str = "(() => { const get = HTMLCanvasElement.prototype.getContext, canvas = () => Object.assign(document.createElement('canvas'), { width: 4, height: 4 }); let ok = false; try { const a = canvas(), g = get.call(a, 'webgl2', { alpha: false }); if (g) { g.clearColor(1, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); const c = get.call(canvas(), '2d'); c.drawImage(a, 0, 0); ok = c.getImageData(1, 1, 1, 1).data[0] > 200; g.getExtension('WEBGL_lose_context')?.loseContext() } } catch {} if (!ok) HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === 'webgl2' ? null : get.call(this, kind, ...rest) } })();";
+
 const TRACE: &str = "for (const k of ['warn', 'error']) { const f = console[k]; console[k] = (...a) => { window.ipc.postMessage(JSON.stringify({ cmd: 'trace', text: a.map((x) => x?.stack ?? String(x)).join(' ') })); f(...a) } } addEventListener('error', (e) => console.error('page', e.message)); addEventListener('unhandledrejection', (e) => console.error('promesse', e.reason));";
 
 pub fn main() -> wry::Result<()> {
+    // Le nom que le bureau rapproche de `StartupWMClass` : l'icône de la Station dans le dock.
+    gtk::glib::set_prgname(Some("kybernow-tray"));
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     // La barre de titre est celle du bureau : la page ne garde pas la place de la sienne.
     let (width, height) = (super::WIDTH, super::HEIGHT - 40.0);
-    let fit = event_loop.primary_monitor().map_or(1.0, |m| {
+    let fit = event_loop.primary_monitor().or_else(|| event_loop.available_monitors().next()).map_or(1.0, |m| {
         let size = m.size().to_logical::<f64>(m.scale_factor());
-        super::fitted(size.width, size.height)
+        // Le dock et les barres du bureau, en plus de la marge commune.
+        super::fitted(size.width - 76.0, size.height - 28.0)
     });
     let window = WindowBuilder::new()
         .with_title(kybernow::DISPLAY_NAME)
@@ -49,6 +58,7 @@ pub fn main() -> wry::Result<()> {
     let webview = WebViewBuilder::new()
         .with_custom_protocol("kn".into(), |_id, request| super::serve(request))
         .with_initialization_script(format!("window.__knLang = {:?}; window.__knPlatform = 'linux'; window.__knMode = 'first';", i18n::lang().code()))
+        .with_initialization_script(BLOCK)
         // En essai, les messages de la page se lisent dans le terminal.
         .with_initialization_script(if std::env::var_os("KYBERNOW_ESSAI").is_some() { TRACE } else { "" })
         .with_ipc_handler(move |request: Request<String>| {
