@@ -11,9 +11,9 @@ name: Outillage et relais
 
 on:
   push:
-    branches: [main]
+    branches: [main, refonte-0.90]
   pull_request:
-    branches: [main]
+    branches: [main, refonte-0.90]
   workflow_dispatch:
 
 permissions:

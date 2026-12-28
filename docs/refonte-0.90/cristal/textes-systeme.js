@@ -254,7 +254,7 @@ no.ferme|Première fermeture de Link|First time Link is closed
 
 pc|PC du bureau|Study PC
 mac|Mac de l'atelier|Workshop Mac
-grenier|PC du grenier|Attic PC
+grenier|PC du grenier|Loft PC
 tel|iPhone de Camille|Camille's iPhone
 tab|iPad de Nadia|Nadia's iPad
 
