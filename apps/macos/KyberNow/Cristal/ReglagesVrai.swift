@@ -104,7 +104,7 @@ final class StationDesk: ObservableObject {
     /// La vidéo, dans Téléchargements : le même appel reprend là où il en était.
     /// `play` : l'ouvrir ensuite, sinon la montrer dans le Finder.
     func download(_ console: ConsoleClient?, _ name: String, play: Bool) {
-        guard let console, downloads[name] == nil, let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
+        guard let console, downloads[name] == nil, let folder = AppModel.demo ? FileManager.default.temporaryDirectory : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
         let to = folder.appending(path: URL(filePath: name).lastPathComponent)
         // Déjà là, entière : rien à refaire.
         if FileManager.default.fileExists(atPath: to.path) { return show(to, play) }
@@ -133,7 +133,7 @@ final class StationDesk: ObservableObject {
     }
 
     func stopDownload(_ name: String) { stops.set(name, true) }
-    private func show(_ file: URL, _ play: Bool) { if play { NSWorkspace.shared.open(file) } else { NSWorkspace.shared.activateFileViewerSelecting([file]) } }
+    private func show(_ file: URL, _ play: Bool) { if AppModel.demo { AppModel.shared.show(file.lastPathComponent) } else if play { NSWorkspace.shared.open(file) } else { NSWorkspace.shared.activateFileViewerSelecting([file]) } }
 
     /// Une action qui dure : le mot du bouton change le temps qu'il faut.
     func during(_ name: String, _ work: @escaping () async -> Void) {

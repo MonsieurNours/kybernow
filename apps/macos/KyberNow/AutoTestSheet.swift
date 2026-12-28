@@ -25,8 +25,22 @@ private struct AutoTestScene: View {
     private var facts: AutoTestFacts {
         var f = AutoTestFacts(tint: model.host?.crystal ?? .spectre, name: model.host?.name ?? "")
         switch model.phase {
-        case let .running(steps): f.steps = steps
-        case let .done(_, choices): f.choices = choices.map { .init(id: $0.key, title: $0.title, value: $0.value, reason: $0.reason) }
+        case let .running(steps):
+            // Les étapes du cœur, avec les noms de cet appareil et de l'ordinateur.
+            let named = ["n": f.name, "lemoi": rg("thisDeviceInline")]
+            f.steps = steps.count == 5 ? steps.enumerated().map { i, s in AutoTestStep(key: s.key, title: rg("test.etapes.\(i)", named), state: s.state) } : steps
+        case let .done(r, choices):
+            // Les choix du cœur, dits comme les réglages d'« Image ».
+            f.choices = choices.map { c in
+                let on = r.yuv444, id = ["mode": "def", "yuv444": "couleurs", "bitrate": "debit", "transport": "transport", "adaptive": "adaptatif", "codec": "codec"][c.key]
+                let value = switch c.key {
+                case "mode": "\(r.width) × \(r.height) · \(r.refresh) Hz"
+                case "yuv444": rg("value.couleurs.\(on ? 1 : 0)")
+                case "adaptive": rg("yes")
+                default: c.value
+                }
+                return .init(id: c.key, title: id.map { rg("setting.\($0).label") } ?? c.title, value: value, reason: c.reason)
+            }
         case let .failed(text): f.failed = text
         }
         return f
@@ -119,7 +133,7 @@ struct AutoTestView: View {
         case .running:
             (words, ink) = (rg("test.encours"), kn.text)
             mark = AnyView(RoundedRectangle(cornerRadius: 4 * u, style: .circular).fill(LinearGradient(stops: [.init(color: kn.accent, location: 0.5), .init(color: .clear, location: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)).overlay { RoundedRectangle(cornerRadius: 4 * u, style: .circular).strokeBorder(kn.accent, lineWidth: 1.5 * u) })
-        case let .done(t): (words, ink, mono) = (t, kn.text, true); mark = AnyView(KNIcon(.ok, side: KNIcon.side(for: 14) * u, color: kn.ok))
+        case let .done(t): (words, ink, mono) = (t.replacingOccurrences(of: " :", with: "\u{202F}:"), kn.text, true); mark = AnyView(KNIcon(.ok, side: KNIcon.side(for: 14) * u, color: kn.ok))
         case let .skipped(t): words = t; mark = AnyView(KNIcon(.fleche, side: KNIcon.side(for: 14) * u, color: kn.faint))
         }
         return HStack(spacing: 13 * u) {
@@ -187,8 +201,10 @@ private struct TestBlock: View, Animatable {
                     .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: 0.2)], startPoint: .top, endPoint: .bottom) }
                     .offset(y: side * 0.96)
             }
-            if let picture, opening > 0 {
-                Image(decorative: picture, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill).frame(width: 390 * u, height: 560 * u)
+            if opening > 0 {
+                // Pas encore d'image de cet ordinateur : la lumière de sa teinte.
+                Group { if let picture { Image(decorative: picture, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) } else { LinearGradient(colors: [kn.sheath.opacity(0.12), kn.sheath.opacity(0.4), kn.sheath.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing) } }
+                    .frame(width: 390 * u, height: 560 * u)
                     .mask { Rectangle().frame(width: 2 * long * u, height: 2 * half * u).rotationEffect(.degrees(-45)) }
                 ForEach([-1.0, 1.0], id: \.self) { d in
                     Rectangle().fill(LinearGradient(colors: [kn.sheath.opacity(0.95), kn.sheath.opacity(0.7), kn.sheath.opacity(0)], startPoint: d < 0 ? .top : .bottom, endPoint: d < 0 ? .bottom : .top))

@@ -790,6 +790,8 @@ final class HostStore: ObservableObject {
     let demo: Bool
     let defaults: UserDefaults
     private var demoPasswords: [UUID: String] = [:]
+    /// En démonstration, le seul ordinateur vraiment joint (`KN_ESSAI_STATION`, Debug).
+    private(set) var trialHost: UUID?
     /// Appelé après chaque ajout, modification ou retrait : l'app Mac publie
     /// ses ordinateurs dans iCloud pour l'Apple TV (CloudPublisher).
     var didSave: (([Host]) -> Void)?
@@ -826,6 +828,22 @@ final class HostStore: ObservableObject {
             startPolling()
         }
     }
+
+    #if DEBUG
+    /// Une vraie Station d'essai dans la démonstration : l'adresse, le compte et
+    /// le mot de passe viennent de l'environnement et restent en mémoire, sans
+    /// trousseau. `KN_ESSAI_STATION=hôte:port`, `KN_ESSAI_COMPTE`, `KN_ESSAI_MDP`.
+    func joinTrialStation() {
+        let e = ProcessInfo.processInfo.environment
+        guard let (address, port) = e["KN_ESSAI_STATION"].flatMap({ CoreAddress.parse($0, defaultPort: Int(Host.adminPort)) }), let user = e["KN_ESSAI_COMPTE"], let password = e["KN_ESSAI_MDP"] else { return }
+        var host = Host(name: "Station d'essai", address: address, consolePort: UInt16(port), username: user)
+        host.lastSession = Date()
+        trialHost = host.id
+        demoPasswords[host.id] = password
+        hosts.insert(host, at: 0)
+        Task { while !Task.isCancelled { await refresh(host); try? await Task.sleep(for: .seconds(5)) } }
+    }
+    #endif
 
     /// Le plus récemment utilisé d'abord.
     var ordered: [Host] {
@@ -1032,7 +1050,7 @@ final class HostStore: ObservableObject {
             let viaRelay = route == .relay || (route == .auto && status[host.id]?.away == true)
             return accounts?.console(for: current, viaRelay: viaRelay)
         }
-        guard !demo, let password = password(for: host) else { return nil }
+        guard !demo || host.id == trialHost, let password = password(for: host) else { return nil }
         let viaRelay = route == .relay || (route == .auto && status[host.id]?.away == true)
         return ConsoleClient(host: current.address, port: current.consolePort, username: current.username, password: password,
                              fingerprint: current.consoleFingerprint, relay: viaRelay ? current.relayRoute : nil)

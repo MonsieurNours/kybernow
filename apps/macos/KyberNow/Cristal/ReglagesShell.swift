@@ -73,7 +73,7 @@ struct RgShell<Head: View, Page: View>: View {
                     .modifier(RgScrolled(to: scrolled, high: high))
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView { content }
+                    ScrollView { content.id("rg.top") }
                         .coordinateSpace(.named(RgSticky.space))
                         .onChange(of: selection) { _, _ in if aimed == nil { proxy.scrollTo("rg.top", anchor: .top) } }
                         .onChange(of: aimed) { _, id in
@@ -253,7 +253,6 @@ struct RgHeader<Trailing: View>: View {
             KNText(help, .custom(16), color: kn.muted)
         }
         .padding(.bottom, 18 * u)
-        .id("rg.top")
         .knPiece(settles: true)
     }
 }

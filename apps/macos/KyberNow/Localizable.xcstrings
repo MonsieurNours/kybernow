@@ -13840,6 +13840,22 @@
           }
         }
       }
+    },
+    "Vos appareils s'affichent ici après leur première session." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your devices appear here after their first session."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos appareils s'affichent ici après leur première session."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

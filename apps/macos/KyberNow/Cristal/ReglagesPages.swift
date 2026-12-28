@@ -512,14 +512,14 @@ private struct RgAppsPage: View {
         let list = desk.devices.list("devices"), i = desk.launchIndex, none = i == 0
         VStack(alignment: .leading, spacing: 0) {
             desk.scene(.apps)
-            HStack(alignment: .top, spacing: 36 * u) {
+            if list.isEmpty { KNText(String(localized: "Vos appareils s'affichent ici après leur première session."), .custom(16), color: kn.muted).frame(minHeight: 78 * u) } else { HStack(alignment: .top, spacing: 36 * u) {
                 VStack(spacing: 0) {
                     ForEach(Array(list.enumerated()), id: \.offset) { _, d in device(d, on: d.text("id") == desk.launchDevice?.text("id")) }
                 }
                 .frame(width: 300 * u).accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: rg("apps.pour")))
                 RgList(rows: [open(i), sub("fermer", "close_at_end", none), sub("saufbureau", "skip_desktop", none)])
             }
-            .knPiece(settles: true)
+            .knPiece(settles: true) }
         }
     }
 
@@ -840,12 +840,12 @@ private struct RgVideosPage: View {
     }
 
     private func place(_ j: RgJSON) -> RgRow {
-        let now = j.text("recordings.folder") ?? "", words = now.isEmpty ? String(localized: "Vidéos › KyberNow") : now
+        let now = j.bool("recordings.custom_folder") == false ? "" : j.text("recordings.folder") ?? "", words = now.isEmpty ? String(localized: "Vidéos › KyberNow") : now
         let free = desk.freeSpace.map { rg("setting.dossier.help", ["place": $0]) }
         return desk.row("dossier", HStack(spacing: 10 * u) {
             if folder != nil { KNField(prompt: String(localized: "Vidéos › KyberNow"), text: Binding(get: { folder ?? "" }, set: { folder = $0 }), height: 44) { save() }.frame(width: 340 * u) }
             KNButton(rg("button.dossier.label"), size: .small) { if folder == nil { folder = now } else { save() } }
-        }, help: now.isEmpty ? free ?? words + "." : words)
+        }, help: now.isEmpty ? free ?? words + "." : words + (desk.freeSpace.map { " · \($0)" } ?? ""))
     }
     private func save() { if let f = folder { desk.act(.folder(f)) }; folder = nil }
     private func title(_ f: RgJSON) -> String {

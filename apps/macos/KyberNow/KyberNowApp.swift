@@ -548,6 +548,8 @@ final class AppModel: ObservableObject {
         if let lent = args.string(forKey: "demoLent"), let tour = ordered.first {
             store.setDemoLend(LendDemo.lentView(notice: lent == "notice"), for: tour.id)
         }
+        store.joinTrialStation()
+        if let id = store.trialHost { selectedID = id }
         if let raw = args.string(forKey: "section"), let s = RgSection(rawValue: raw) { section = s }
         if args.string(forKey: "screen") == "settings", let id = selectedID ?? ordered.first?.id { route = .settings(id) }
         if let v = args.string(forKey: "demoUpdate") { UpdateChannels.shared.available = v }
