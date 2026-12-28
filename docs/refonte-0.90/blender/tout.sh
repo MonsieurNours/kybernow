@@ -1,6 +1,6 @@
 #!/bin/bash
 # Rend toutes les images du bloc dans rendus/ (environ dix minutes sur un M4 Max)
-cd "$(dirname "$0")"; B=/Applications/Blender.app/Contents/MacOS/Blender; O=rendus; mkdir -p $O
+cd "$(dirname "$0")"; B=/Applications/Blender.app/Contents/MacOS/Blender; O=rendus; mkdir -p $O || exit 1
 r(){ $B -b -P bloc.py -- --graine 7 "$@" 2>&1 | grep -iE "^Error|Traceback|Error:" ; }
 A="--fond aucun --taille 1200 1200 --cadre 5.4 --ech 96"
 for t in spectre glacier; do
