@@ -261,11 +261,15 @@ impl Gestion {
             // Une vraie connexion chez le fournisseur ; au retour, aucune session n'est ouverte.
             ("/gestion/sso/essai", false) if accounts.is_some_and(|a| !a.sso.providers.is_empty()) => {
                 let accounts = accounts.expect("vérifié");
-                match crate::accounts::web::sso_trial(accounts, req.now) {
+                let n = query("p").parse::<usize>().unwrap_or(0);
+                if n >= accounts.sso.providers.len() {
+                    return redirect("/gestion/sso", Vec::new());
+                }
+                match crate::accounts::web::sso_trial(accounts, n, req.now) {
                     Ok((url, cookie)) => Reply { status: 303, location: Some(url), cookies: vec![cookie], ..Reply::default() },
                     Err(e) => {
                         tracing::warn!("essai du SSO : {e:#}");
-                        *accounts.sso_tested.lock().unwrap_or_else(|e| e.into_inner()) = Some((req.now, false));
+                        *accounts.sso_tested.lock().unwrap_or_else(|e| e.into_inner()) = Some((req.now, false, n));
                         redirect("/gestion/sso", Vec::new())
                     }
                 }
@@ -514,7 +518,39 @@ impl Ctx<'_> {
                 }
             })
             .collect();
-        Ok(AccountsView { rows, deleting: deleting.to_string(), notice: None })
+        let fates = db.account_by_email(deleting).ok().flatten().filter(|_| !deleting.is_empty()).map(|a| self.fates(&crate::accounts::web::org_fates(&db, a.id))).unwrap_or_default();
+        Ok(AccountsView { rows, deleting: deleting.to_string(), fates, notice: None })
+    }
+
+    /// Ce que deviennent ses familles et équipes. Une famille n'est jamais nommée ici, ni ceux qui en
+    /// font partie, ni ses ordinateurs.
+    fn fates(&self, list: &[(crate::accounts::orgs::Org, crate::accounts::pages::OrgFate)]) -> Vec<String> {
+        use crate::accounts::pages::OrgFate;
+        let computers = |n: usize| match n {
+            1 => self.tr("son ordinateur", "its computer"),
+            n => self.tr(&format!("ses {n} ordinateurs"), &format!("its {n} computers")),
+        };
+        list.iter()
+            .filter_map(|(org, fate)| {
+                let name = &org.name;
+                Some(match (org.kind == OrgKind::Family, fate) {
+                    (true, OrgFate::Kept(_)) => return None,
+                    (true, OrgFate::Passed(_)) => self.tr("Une famille passe à un autre de ses membres.", "A family goes to another of its members."),
+                    (true, OrgFate::Erased(l)) if l.is_empty() => self.tr("Une famille est effacée aussi : cette personne en est le seul membre.", "A family is erased too: this person is its only member."),
+                    (true, OrgFate::Erased(l)) => self.tr(
+                        &format!("Une famille est effacée aussi, avec {} : cette personne en est le seul membre.", computers(l.len())),
+                        &format!("A family is erased too, along with {}: this person is its only member.", computers(l.len())),
+                    ),
+                    (false, OrgFate::Kept(other)) => self.tr(&format!("{name} garde ses ordinateurs : {other} en est aussi propriétaire."), &format!("{name} keeps its computers: {other} is also an owner.")),
+                    (false, OrgFate::Passed(heir)) => self.tr(&format!("{name} garde ses ordinateurs : {heir} en devient propriétaire."), &format!("{name} keeps its computers: {heir} becomes its owner.")),
+                    (false, OrgFate::Erased(l)) if l.is_empty() => self.tr(&format!("{name} est effacée aussi : cette personne en est le seul membre."), &format!("{name} is erased too: this person is its only member.")),
+                    (false, OrgFate::Erased(l)) => self.tr(
+                        &format!("{name} est effacée aussi, avec {} ({}) : cette personne en est le seul membre.", computers(l.len()), l.join(", ")),
+                        &format!("{name} is erased too, along with {} ({}): this person is its only member.", computers(l.len()), l.join(", ")),
+                    ),
+                })
+            })
+            .collect()
     }
 
     fn teams(&self) -> Vec<TeamCard> {
@@ -537,6 +573,8 @@ impl Ctx<'_> {
     fn sso(&self) -> SsoView {
         let accounts = self.accounts.expect("vérifié");
         let tested = *accounts.sso_tested.lock().unwrap_or_else(|e| e.into_inner());
+        // Avec plusieurs fournisseurs, dire lequel a été essayé.
+        let which = tested.and_then(|(_, _, n)| accounts.sso.providers.get(n)).filter(|_| accounts.sso.providers.len() > 1).map(|p| format!("{} · ", p.cfg.name)).unwrap_or_default();
         let only: Vec<String> = accounts.sso.providers.iter().filter(|p| p.cfg.only).flat_map(|p| p.cfg.domains.clone()).collect();
         SsoView {
             providers: accounts.sso.names(),
@@ -549,14 +587,14 @@ impl Ctx<'_> {
             },
             trial: match tested {
                 // Un essai récent se montre en haut ; ensuite, il redevient une ligne.
-                Some((at, true)) if self.now - at < 120 => Trial::Passed,
-                Some((_, false)) => Trial::Failed,
+                Some((at, true, _)) if self.now - at < 120 => Trial::Passed,
+                Some((_, false, _)) => Trial::Failed,
                 _ => Trial::None,
             },
-            last: match tested {
-                Some((at, true)) if self.now - at < 60 => self.ago(at),
-                Some((at, true)) => fill(text(self.lang, "relay.admin.sso.dernierV"), &[("quand", &self.ago(at))]),
-                Some((at, false)) => self.tr(&format!("{}, sans résultat", self.ago(at)), &format!("{}, with no result", self.ago(at))),
+            last: which.clone() + &match tested {
+                Some((at, true, _)) if self.now - at < 60 => self.ago(at),
+                Some((at, true, _)) => fill(text(self.lang, "relay.admin.sso.dernierV"), &[("quand", &self.ago(at))]),
+                Some((at, false, _)) => self.tr(&format!("{}, sans résultat", self.ago(at)), &format!("{}, with no result", self.ago(at))),
                 None => self.tr("Aucun depuis que le relais tourne", "None since the relay started"),
             },
         }

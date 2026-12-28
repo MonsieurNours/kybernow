@@ -36,6 +36,10 @@
   {"apps": ["relais"], "ecrans": "relais2.mail.ordi.texte", "rect": [320, 430, 640, 44], "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la ligne se coupe un mot plus loin"},
   {"apps": ["relais"], "ecrans": "relais2.appr.adminloc*,relais2.tel.appr.adminloc*", "sel": ".i-lead", "raison": "le réglage est dans « Sécurité » en 0.90 et dans « Hors de chez vous » avant : la page dit « dans Admin, sur l'ordinateur »"},
   {"apps": ["relais"], "ecrans": "relais2.mail.admin", "sel": ".w-mn", "raison": "le réglage est dans « Sécurité » en 0.90 et dans « Hors de chez vous » avant : l'e-mail dit « dans Admin, sur l'ordinateur »"},
-  {"apps": ["relais"], "ecrans": "relais2.mail.admin.texte", "rect": [320, 430, 640, 30], "raison": "le même texte, dans la version texte"}
+  {"apps": ["relais"], "ecrans": "relais2.mail.admin.texte", "rect": [320, 430, 640, 30], "raison": "le même texte, dans la version texte"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.secu", "sel": ".w-mn", "raison": "« Mot de passe oublié » est un lien : sans lui, l'alerte ne laisse aucun moyen d'agir à qui n'a plus le bon mot de passe"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "sel": "pre", "raison": "l'adresse de « Mot de passe oublié » est écrite sous la phrase ; la suite descend d'une ligne"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.sup", "rect": [350, 396, 580, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.sup.texte", "rect": [320, 270, 640, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"}
  ]
 }

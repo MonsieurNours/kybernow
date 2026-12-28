@@ -372,7 +372,7 @@ pub struct Accounts {
     /// Les comptes qui gèrent le relais (`[access] managers`, `RELAY_MANAGERS`) : « Votre relais ».
     pub managers: Vec<String>,
     /// Le dernier essai du SSO depuis `/gestion` : quand, et s'il a abouti (en mémoire).
-    pub sso_tested: Mutex<Option<(i64, bool)>>,
+    pub sso_tested: Mutex<Option<(i64, bool, usize)>>,
 }
 
 /// Pourquoi une identité d'un fournisseur n'ouvre pas de compte.
@@ -515,7 +515,8 @@ impl Accounts {
                 a.id
             }
             None => {
-                let name = if id.name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { id.name.clone() };
+                let name = stations::without_address(&id.name);
+                let name = if name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { name };
                 // Pas de mot de passe : une empreinte qui ne se lit pas ne laisse entrer personne.
                 let id = db.create_account(&email, &name, "!sso", lang, Some(now), now).map_err(SsoRefusal::Failed)?.ok_or(SsoRefusal::NoEmail)?;
                 db.claim_invitations(id, now).map_err(SsoRefusal::Failed)?;
