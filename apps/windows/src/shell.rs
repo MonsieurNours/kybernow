@@ -31,11 +31,11 @@ use windows::core::{HSTRING, Interface, PCWSTR};
 /// Identité des notifications (inscrite dans HKCU\Software\Classes\AppUserModelId).
 /// Ne pas la changer : c'est celle déjà inscrite sur les PC où l'app est
 /// installée ; le nom montré est [`DISPLAY_NAME`].
-pub const AUMID: &str = "LesLignesClaires.KyberNow";
+pub const AUMID: &str = crate::space::apart!("LesLignesClaires.KyberNow", "LesLignesClaires.KyberNow.Essai");
 /// Nom affiché de l'app : notifications, lien `kybernow://`, raccourcis.
-pub const DISPLAY_NAME: &str = "KyberNow Link";
+pub const DISPLAY_NAME: &str = crate::space::apart!("KyberNow Link", "KyberNow Link essai");
 /// Raccourcis du menu Démarrer et du Bureau.
-const SHORTCUT: &str = "KyberNow Link.lnk";
+const SHORTCUT: &str = crate::space::apart!("KyberNow Link.lnk", "KyberNow Link essai.lnk");
 /// Nom des raccourcis posés par les versions 0.3.1 et avant : retiré quand les
 /// nouveaux sont posés.
 const OLD_SHORTCUT: &str = "KyberNow.lnk";
@@ -76,7 +76,8 @@ pub fn register() -> bool {
     let exe = exe();
     let exe_s = exe.display().to_string();
     let base = r"Software\Classes\kybernow";
-    let ok = set_string(HKEY_CURRENT_USER, base, None, &format!("URL:{DISPLAY_NAME}"))
+    // Les liens restent à l'app installée.
+    let ok = crate::space::TRIAL || set_string(HKEY_CURRENT_USER, base, None, &format!("URL:{DISPLAY_NAME}"))
         && set_string(HKEY_CURRENT_USER, base, Some("URL Protocol"), "")
         && set_string(HKEY_CURRENT_USER, &format!(r"{base}\DefaultIcon"), None, &format!("\"{exe_s}\",0"))
         && set_string(HKEY_CURRENT_USER, &format!(r"{base}\shell\open\command"), None, &format!("\"{exe_s}\" \"%1\""));

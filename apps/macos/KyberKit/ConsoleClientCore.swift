@@ -366,6 +366,8 @@ public enum Wake {
     /// revoir en ligne.
     public struct Outcome: Sendable {
         public let sent: Bool
+        /// L'autre ordinateur qui a envoyé la demande ; nil : cet appareil, ou rien n'est parti.
+        public let by: String?
         /// Qui a envoyé la demande (ou pourquoi rien n'est parti), pendant l'attente.
         public let text: String
         /// Ce qu'il faut vérifier si l'ordinateur ne revient pas.
@@ -417,7 +419,7 @@ public enum Wake {
                 let sent = withExtendedLifetime(away) { kn_wake(json, name, raw, UInt(raw.count), &out) == KN_OK }
                 defer { kn_string_free(out) }
                 let reply = out.flatMap { try? JSONSerialization.jsonObject(with: Data(String(cString: $0).utf8)) } as? [String: Any]
-                continuation.resume(returning: Outcome(sent: sent, text: reply?["text"] as? String ?? "", silent: reply?["silent"] as? String ?? ""))
+                continuation.resume(returning: Outcome(sent: sent, by: reply?["by"] as? String, text: reply?["text"] as? String ?? "", silent: reply?["silent"] as? String ?? ""))
             }
         }
     }

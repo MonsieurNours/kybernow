@@ -70,7 +70,6 @@ use crate::displays::{Layout, Monitor};
 use crate::floating::{self, win::FloatingButton};
 use crate::focus;
 use crate::gpu::SessionGpu;
-use crate::hint::{Hint, Look, MIC_ICON, Place};
 use crate::host::{HostEvents, Role, ScreenSet, ScreenState};
 use crate::i18n::t;
 use crate::render::{Renderer, video_rect};
@@ -101,24 +100,25 @@ const WM_APP_DISPLAYS: u32 = WM_APP + 7;
 const WM_APP_HOOK_KEY: u32 = WM_APP + 8;
 /// Au fil du crochet clavier : le reposer (message du fil, sans fenêtre).
 const WM_APP_HOOK_REARM: u32 = WM_APP + 9;
-/// Les signes de la session barre fermée (capsule « ● Caméra », icône du
-/// micro) et le « Bouton flottant » à remettre à jour, sur le fil des fenêtres.
+/// Le « Bouton flottant » à remettre à jour, sur le fil des fenêtres.
 const WM_APP_SIGNS: u32 = WM_APP + 9;
-/// L'avis des raccourcis s'arrête (la liste s'ouvre), sur le fil des fenêtres.
-const WM_APP_REMINDER_END: u32 = WM_APP + 10;
 
 /// Minuterie (fenêtre de contrôle) du recontrôle du mode de la souris
 /// (pointeur remontré en jeu).
 const TIMER_MOUSE: usize = 1;
 /// Minuterie d'une fenêtre d'écran : le pointeur reste contre le bord haut.
 const TIMER_EDGE: usize = 2;
+/// Minuterie d'une fenêtre d'écran : le pointeur ne bouge plus, le trait du bord haut s'efface.
+const TIMER_HINT: usize = 6;
+/// Le trait reste ce temps après le dernier mouvement du pointeur.
+const HINT_MS: u32 = 1600;
 /// Minuterie (fenêtre de contrôle) : les écrans de ce PC changent par rafales
 /// (un écran qu'on branche en change plusieurs fois), on relève une fois posé.
 const TIMER_DISPLAYS: usize = 3;
-/// Minuterie (fenêtre de contrôle) : la fin de l'avis des raccourcis.
-const TIMER_REMINDER: usize = 4;
-/// L'avis des raccourcis reste ce temps en bas de l'image.
-const REMINDER_MS: u32 = 5000;
+/// La session voilée se dévoile d'elle-même si l'accueil ne répond pas (`App::reveal`).
+const TIMER_REVEAL: usize = 5;
+/// L'accueil entre dans l'image en 810 ms au plus ; au-delà, elle n'attend plus.
+const REVEAL_MS: u32 = 1400;
 const DISPLAYS_SETTLE_MS: u32 = 800;
 /// Le pointeur reste ce temps contre le bord haut avant que la barre s'ouvre
 /// (un passage rapide ne l'ouvre pas).
@@ -168,35 +168,6 @@ pub fn set_bar_shown(id: Option<u64>, open: bool) {
     }
 }
 
-/// La caméra ou le micro de ce PC part vers l'ordinateur de la session `id`
-/// (`SessionHost::id`), ou plus : ses signes barre fermée suivent
-/// ([`App::set_signs`]) ; rien si la session n'a pas encore ses fenêtres.
-pub fn set_signs(id: u64, camera: Option<bool>, mic: Option<bool>) {
-    if let Some(a) = apps().into_iter().find(|a| a.id == id) {
-        a.set_signs(camera, mic);
-    }
-}
-
-/// Où se place la barre de session : le haut de la zone cliente de la session,
-/// en pixels de l'écran (son milieu, son bord haut), l'échelle de son écran et
-/// la largeur de la zone cliente (pixels : la barre se fait étroite quand elle
-/// n'y tient pas). Rien si la fenêtre n'existe pas ou est réduite.
-pub fn bar_anchor(hwnd: isize) -> Option<(i32, i32, f32, i32)> {
-    let hwnd = HWND(hwnd as *mut _);
-    unsafe {
-        if hwnd.0.is_null() || IsIconic(hwnd).as_bool() {
-            return None;
-        }
-        let mut client = RECT::default();
-        GetClientRect(hwnd, &mut client).ok()?;
-        let mut tl = POINT { x: client.left, y: client.top };
-        let mut br = POINT { x: client.right, y: client.bottom };
-        let _ = ClientToScreen(hwnd, &mut tl);
-        let _ = ClientToScreen(hwnd, &mut br);
-        Some(((tl.x + br.x) / 2, tl.y, dpi_scale(hwnd), br.x - tl.x))
-    }
-}
-
 /// La zone cliente d'une fenêtre de session en pixels du bureau (gauche,
 /// haut, droite, bas) : l'image que la liste des raccourcis couvre. Rien si
 /// la fenêtre n'existe pas ou est réduite.
@@ -214,6 +185,69 @@ pub fn client_rect(hwnd: isize) -> Option<(i32, i32, i32, i32)> {
         let _ = ClientToScreen(hwnd, &mut br);
         Some((tl.x, tl.y, br.x, br.y))
     }
+}
+
+/// L'échelle de l'écran où est cette fenêtre (1,5 : 150 %).
+pub fn scale_of(hwnd: isize) -> f64 {
+    f64::from(dpi_scale(HWND(hwnd as *mut _)))
+}
+
+/// L'image de la fenêtre `hwnd` (session ou partie) : ce que l'app y trace, et de quoi la redessiner.
+fn picture_of(hwnd: isize) -> Option<(Arc<crate::overlay::Slot>, Arc<VideoHandler>)> {
+    app_of(hwnd).map(|(_, w)| (w.shared.overlay.clone(), w.video.clone())).or_else(|| crate::ps_session::picture_of(hwnd))
+}
+
+/// Le verre des commandes : l'image floutée sous ces surfaces (pixels), dans cette fenêtre seulement.
+pub fn set_glass(hwnd: isize, glass: Vec<crate::overlay::Glass>, blur: f32) {
+    for a in apps() {
+        for w in a.windows().iter().filter(|w| w.hwnd != hwnd) {
+            if w.shared.overlay.set_glass(Vec::new(), 0.0) {
+                w.video.resized();
+            }
+        }
+    }
+    if let Some((slot, video)) = picture_of(hwnd)
+        && slot.set_glass(glass, blur)
+    {
+        video.resized();
+    }
+}
+
+/// Les témoins et les chiffres épinglés, tracés dans l'image de cette fenêtre.
+pub fn set_layers(hwnd: isize, signs: Option<Arc<crate::overlay::Layer>>, pinned: Option<Arc<crate::overlay::Layer>>) {
+    if let Some((slot, video)) = picture_of(hwnd)
+        && slot.set_layers(signs, pinned)
+    {
+        video.resized();
+    }
+}
+
+/// Le « Bouton flottant » de la session de cette fenêtre, en points dans sa zone cliente ; rien si le menu est la barre.
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub struct ButtonSpot {
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+}
+
+/// La session de cette fenêtre a le « Bouton flottant ».
+pub fn has_button(hwnd: isize) -> bool {
+    app_of(hwnd).is_some_and(|(a, _)| a.menu_button.load(Ordering::Relaxed))
+}
+
+pub fn button_spot(hwnd: isize) -> Option<ButtonSpot> {
+    let (app, win) = app_of(hwnd)?;
+    if !app.menu_button.load(Ordering::Relaxed) {
+        return None;
+    }
+    let image = image_rect(&win)?;
+    let (left, top, ..) = client_rect(hwnd)?;
+    let scale = dpi_scale(win.hwnd());
+    let size = floating::size_px(scale);
+    let (x, y) = floating::position(image, size, scale, *app.button_at.locked());
+    let points = |v: i32| f64::from(v) / f64::from(scale);
+    Some(ButtonSpot { left: points(x - left), top: points(y - top), width: points(size), height: points(size) })
 }
 
 /// Le cadre extérieur d'une fenêtre (pixels du bureau) et la taille de sa
@@ -276,6 +310,8 @@ pub enum Command {
     /// demandée avant le départ du cœur, ou une session que l'app abandonne
     /// parce qu'elle ne finit pas.
     Close = 14,
+    /// L'accueil est entré dans la dernière image : la fenêtre voilée se montre.
+    Reveal = 26,
 }
 
 /// Codes de touche (jeu 1, `0xE000` : touche étendue).
@@ -790,6 +826,8 @@ pub struct ScreenWin {
     active: AtomicBool,
     /// Le pointeur est dans la zone du bord haut et la minuterie court.
     edge_armed: AtomicBool,
+    /// Le pointeur vient de bouger (ms depuis le démarrage de Windows ; 0 : le trait est effacé).
+    pointer_moved: AtomicU64,
     /// Un clic au bord haut (un onglet de l'ordinateur) : la barre ne s'ouvre
     /// plus avant que le pointeur ait quitté la zone.
     edge_spent: AtomicBool,
@@ -806,6 +844,11 @@ pub struct ScreenWin {
 impl ScreenWin {
     fn hwnd(&self) -> HWND {
         HWND(self.hwnd as *mut _)
+    }
+
+    /// L'écran de l'ordinateur montré ici (0 : pas encore connu).
+    pub fn display(&self) -> u32 {
+        self.display_id.load(Ordering::Relaxed)
     }
 
     pub fn index(&self) -> usize {
@@ -847,6 +890,8 @@ pub struct App {
     /// Fenêtre de contrôle (invisible).
     control: AtomicIsize,
     pub host_name: String,
+    /// Les écrans de l'ordinateur : identifiant, largeur, hauteur.
+    host_displays: Mutex<Vec<(u32, u32, u32)>>,
     /// Chaîne d'entrées de l'image en cours (cœur) ; aucune entre deux images.
     input: Mutex<Option<Arc<InputPipeline>>>,
     pub clock: Arc<dyn Clock>,
@@ -887,6 +932,12 @@ pub struct App {
     fullscreen: bool,
     /// Mesures dans le titre (ligne de commande) ; sinon le nom seul.
     title_stats: bool,
+    /// La fenêtre de l'écran principal est prête, voilée derrière l'accueil.
+    veiled: AtomicBool,
+    /// L'accueil a peint la dernière image : la fenêtre gardée à la fin peut partir.
+    dismissed: AtomicBool,
+    /// Finie d'ailleurs : la fenêtre garde sa dernière image, sous une question, jusqu'à la réponse ([`App::hold`]).
+    held: AtomicBool,
     /// La barre de session est affichée pour cette session (une seule barre).
     bar_visible: AtomicBool,
     /// … et c'est la barre elle-même, pas la capsule d'un avis seule
@@ -898,18 +949,8 @@ pub struct App {
     /// Place gardée de la pastille (fractions de l'image, `floating::fraction`) ;
     /// `None` : en haut à gauche.
     button_at: Mutex<Option<[f32; 2]>>,
-    /// La caméra de ce PC part vers l'ordinateur (voyant) : barre fermée, la
-    /// capsule « ● Caméra » en haut à gauche de l'image (`apply_signs`).
-    camera_sign: AtomicBool,
-    /// Le micro de ce PC part vers l'ordinateur : barre fermée, son icône
-    /// près du trait du bord haut.
-    mic_sign: AtomicBool,
-    /// L'avis des raccourcis (icône et texte, `shortcuts::reminder_capsule`)
-    /// à montrer à la première image ; `None` : « Rappel à chaque session »
-    /// éteint, ou la ligne de commande.
-    reminder: Mutex<Option<String>>,
-    /// L'avis des raccourcis est en bas de l'image (cinq secondes).
-    reminding: AtomicBool,
+    /// Ses pièces, dessinées par la page de la barre ; vides : pas encore.
+    face: Mutex<Arc<floating::Face>>,
     /// Dernière fenêtre active (le clavier y revient quand la barre se cache).
     last_active: AtomicIsize,
     /// Toutes ses fenêtres sont réduites : session en arrière-plan (`Session::set_background`).
@@ -1035,6 +1076,7 @@ impl App {
             focus: OnceLock::new(),
             control: AtomicIsize::new(0),
             host_name,
+            host_displays: Mutex::new(Vec::new()),
             input: Mutex::new(None),
             clock,
             relative: AtomicBool::new(false),
@@ -1055,14 +1097,14 @@ impl App {
             events,
             fullscreen,
             title_stats,
+            veiled: AtomicBool::new(false),
+            dismissed: AtomicBool::new(false),
+            held: AtomicBool::new(false),
             bar_visible: AtomicBool::new(false),
             bar_open: AtomicBool::new(false),
             menu_button: AtomicBool::new(false),
             button_at: Mutex::new(None),
-            camera_sign: AtomicBool::new(false),
-            mic_sign: AtomicBool::new(false),
-            reminder: Mutex::new(None),
-            reminding: AtomicBool::new(false),
+            face: Mutex::default(),
             last_active: AtomicIsize::new(0),
             hidden_cap: AtomicBool::new(false),
             grabbed: Mutex::new(Vec::new()),
@@ -1135,11 +1177,6 @@ impl App {
     }
 
     /// « Mode immersif » : `fullscreen`, `always`, `never` (docs/link-ui.md).
-    /// L'avis des raccourcis de cette session (`None` : pas d'avis).
-    pub fn set_reminder(&self, capsule: Option<String>) {
-        *self.reminder.locked() = capsule;
-    }
-
     /// Le réglage « Mode immersif » de la session : `fullscreen`, `always`, `never`.
     pub fn immersive(&self) -> &'static str {
         match self.immersive.load(Ordering::Relaxed) {
@@ -1149,13 +1186,6 @@ impl App {
         }
     }
 
-    /// La liste des raccourcis s'ouvre : l'avis s'arrête tout de suite (sur
-    /// le fil des fenêtres).
-    pub fn end_reminder(&self) {
-        if self.reminding.load(Ordering::Relaxed) {
-            self.post(WM_APP_REMINDER_END);
-        }
-    }
 
     pub fn set_immersive(&self, mode: &str) {
         self.immersive.store(
@@ -1180,6 +1210,12 @@ impl App {
         if self.control_hwnd() != 0 {
             self.post(WM_APP_SIGNS);
         }
+    }
+
+    /// Le « Bouton flottant » et ses signes, tels que la page les a dessinés.
+    pub fn set_face(&self, face: floating::Face) {
+        *self.face.locked() = Arc::new(face);
+        self.post(WM_APP_SIGNS);
     }
 
     /// La place gardée du « Bouton flottant » (au départ de la session).
@@ -1247,6 +1283,22 @@ impl App {
     }
 
     /// La session du cœur (changement de profil).
+    /// Les écrans de l'ordinateur, tels que le cœur les annonce.
+    pub fn set_host_displays(&self, displays: Vec<(u32, u32, u32)>) {
+        *self.host_displays.locked() = displays;
+    }
+
+    pub fn host_displays(&self) -> Vec<(u32, u32, u32)> {
+        self.host_displays.locked().clone()
+    }
+
+    /// « Écrans » ou la définition ont changé en session : les écrans de ce PC, vus avec ces choix.
+    pub fn set_spec(&self, spec: crate::displays::Spec) -> kybernow_core::screens::Screens {
+        let mut layout = self.layout.locked();
+        layout.spec = spec;
+        layout.screens()
+    }
+
     pub fn current_session(&self) -> Option<Arc<Session>> {
         self.session.get().cloned()
     }
@@ -1264,22 +1316,6 @@ impl App {
     }
 
     /// Un message à la fenêtre de contrôle (tout fil).
-    /// La caméra (`camera`) ou le micro (`mic`) de ce PC part, ou plus : les
-    /// signes de la session barre fermée suivent (docs/link-ui.md, « Caméra
-    /// de l'appareil » : chacun à sa place, jamais une capsule commune).
-    pub fn set_signs(&self, camera: Option<bool>, mic: Option<bool>) {
-        let mut changed = false;
-        if let Some(c) = camera {
-            changed |= self.camera_sign.swap(c, Ordering::Relaxed) != c;
-        }
-        if let Some(m) = mic {
-            changed |= self.mic_sign.swap(m, Ordering::Relaxed) != m;
-        }
-        if changed {
-            self.post(WM_APP_SIGNS);
-        }
-    }
-
     pub fn post(&self, msg: u32) {
         unsafe {
             let _ = PostMessageW(Some(self.control()), msg, WPARAM(0), LPARAM(0));
@@ -1352,7 +1388,7 @@ impl App {
     fn refresh_hints(&self) {
         let ready = self.edge_ready() && self.windows().iter().any(|w| w.active.load(Ordering::Relaxed));
         for w in self.windows() {
-            let on = ready && w.shown.load(Ordering::Relaxed);
+            let on = ready && w.shown.load(Ordering::Relaxed) && w.pointer_moved.load(Ordering::Relaxed) != 0;
             let scale = if on { (dpi_scale(w.hwnd()) * 100.0).round() as u32 } else { 0 };
             w.shared.edge_hint.store(scale, Ordering::Relaxed);
         }
@@ -1767,6 +1803,7 @@ pub fn create_screen(app: &Arc<App>, key: &str, primary: bool, at: Option<(i32, 
         shown: AtomicBool::new(false),
         active: AtomicBool::new(false),
         edge_armed: AtomicBool::new(false),
+        pointer_moved: AtomicU64::new(0),
         edge_spent: AtomicBool::new(false),
         pen_hover: Mutex::new(None),
         pen_quiet: AtomicBool::new(false),
@@ -2205,16 +2242,6 @@ pub fn user_close(app: &Arc<App>, why: &str) {
     request_close(app);
 }
 
-/// Ctrl+Alt+Maj+O, « Ordinateur suivant » : la session ouverte après
-/// l'active (le registre du cœur le dit) ; sa fenêtre passe devant, même en
-/// plein écran, et l'y active en passant au premier plan.
-fn next_computer(app: &Arc<App>) {
-    let Some(next) = focus::next().filter(|n| Some(*n) != app.focus_id()) else { return };
-    if let Some(target) = apps().into_iter().find(|a| a.focus_id() == Some(next)) {
-        target.post_command(Command::Focus, 0);
-    }
-}
-
 /// Fin de session demandée (n'importe quelle fenêtre, la barre, l'icône ; de
 /// n'importe quel fil) : le cœur la reçoit tout de suite (`Session::stop`, un
 /// message sur son canal, lu même pendant la mise en route) ; sa fin ferme
@@ -2222,6 +2249,9 @@ fn next_computer(app: &Arc<App>) {
 /// (`Command::Close`), et `App::session_ready` transmet la fin au cœur.
 fn request_close(app: &Arc<App>) {
     if app.closing.swap(true, Ordering::SeqCst) {
+        if app.held.swap(false, Ordering::AcqRel) {
+            app.events.unanswered();
+        }
         log::info!("[{}] fin déjà en cours", app.host_name);
         return;
     }
@@ -2235,6 +2265,49 @@ fn request_close(app: &Arc<App>) {
 }
 
 impl App {
+    /// La session s'est montrée, et n'est plus voilée.
+    fn shown_once(&self) -> bool {
+        self.ever_shown.load(Ordering::Relaxed)
+    }
+
+    /// L'accueil a peint la dernière image (n'importe quel fil).
+    pub fn dismiss(&self) {
+        self.dismissed.store(true, Ordering::Release);
+    }
+
+    /// Une question attend sur la dernière image (`true`), ou sa réponse est là : l'accueil a de nouveau 700 ms.
+    pub fn hold(&self, on: bool) {
+        self.held.store(on, Ordering::Release);
+    }
+
+    /// À la toute fin, sur le fil des fenêtres : la fenêtre gardée part dès que l'accueil est prêt, au plus tard
+    /// après 700 ms. Ses messages passent pendant ce temps.
+    pub fn let_go(&self) {
+        let Some(win) = self.primary_window().filter(|_| self.shown_once() && self.events.keeps_image()) else { return };
+        let limit = Duration::from_millis(700);
+        let mut until = std::time::Instant::now() + limit;
+        while !self.dismissed.load(Ordering::Acquire) && std::time::Instant::now() < until {
+            let held = self.held.load(Ordering::Acquire);
+            if held {
+                until = std::time::Instant::now() + limit;
+                // Réduite depuis la barre des tâches : plus de question à l'écran, l'accueil prend la suite.
+                if unsafe { IsIconic(win.hwnd()) }.as_bool() {
+                    self.held.store(false, Ordering::Release);
+                    self.events.unanswered();
+                }
+            }
+            let mut msg = MSG::default();
+            unsafe {
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&msg);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(if held { 16 } else { 4 }));
+        }
+        close_window(&win);
+        *win.shared.chain.locked() = None;
+    }
+
     /// La session du cœur vient d'être donnée (`host::run`) : une fin demandée
     /// avant lui est transmise maintenant ; `asked` : l'app l'avait demandée
     /// avant que les fenêtres de la session existent (`SessionHost::end`).
@@ -2265,13 +2338,20 @@ fn quit(app: &Arc<App>, why: &str) {
     }
     // Comme `remove_window`, mais les fenêtres restent au registre de la
     // session : `stop_video` y prend encore la dernière image.
+    // L'écran principal reste avec sa dernière image, le temps que l'accueil la montre à son tour
+    // (`App::let_go`) : ni bureau ni noir entre les deux.
+    let keep = app.shown_once() && app.events.keeps_image();
     for w in app.windows() {
-        close_window(&w);
+        if keep && w.is_primary() {
+            edge_cancel(&w);
+        } else {
+            close_window(&w);
+        }
     }
     unsafe {
+        let _ = KillTimer(Some(app.control()), TIMER_REVEAL);
         let _ = KillTimer(Some(app.control()), TIMER_MOUSE);
         let _ = KillTimer(Some(app.control()), TIMER_DISPLAYS);
-        let _ = KillTimer(Some(app.control()), TIMER_REMINDER);
         PostQuitMessage(0);
     }
 }
@@ -2326,6 +2406,7 @@ fn edge_cancel(win: &ScreenWin) {
 /// c'est la minuterie qui décide (`edge_fired`). Après un clic au bord
 /// ([`edge_click`]), rien jusqu'à ce que le pointeur ait quitté la zone.
 fn edge_pointer(app: &App, win: &ScreenWin, wparam: WPARAM, lparam: LPARAM) {
+    hint_moved(app, win);
     let x = (lparam.0 & 0xFFFF) as i16 as i32;
     let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
     let in_zone = in_edge_zone(win, x, y);
@@ -2341,6 +2422,46 @@ fn edge_pointer(app: &App, win: &ScreenWin, wparam: WPARAM, lparam: LPARAM) {
             SetTimer(Some(win.hwnd()), TIMER_EDGE, EDGE_DWELL_MS, None);
         }
     }
+}
+
+/// Le pointeur bouge : le trait du bord haut se montre, le temps du geste.
+fn hint_moved(app: &App, win: &ScreenWin) {
+    if app.menu_button.load(Ordering::Relaxed) {
+        let mut p = POINT::default();
+        if unsafe { GetCursorPos(&mut p) }.is_ok() {
+            BUTTONS.with(|all| {
+                if let Some(b) = all.borrow().get(&app.id) {
+                    b.approach(p);
+                }
+            });
+        }
+        return;
+    }
+    let now = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() }.max(1);
+    if win.pointer_moved.swap(now, Ordering::Relaxed) == 0 {
+        app.refresh_hints();
+        // Un écran fixe : le trait n'attend pas l'image suivante.
+        win.video.resized();
+        unsafe {
+            SetTimer(Some(win.hwnd()), TIMER_HINT, HINT_MS, None);
+        }
+    }
+}
+
+/// Le pointeur s'est posé : le trait s'efface ; il a bougé entre-temps : le temps qui reste.
+fn hint_rest(app: &App, win: &ScreenWin) {
+    let now = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() };
+    let still = now.saturating_sub(win.pointer_moved.load(Ordering::Relaxed));
+    unsafe {
+        if still < u64::from(HINT_MS) {
+            SetTimer(Some(win.hwnd()), TIMER_HINT, HINT_MS - still as u32, None);
+            return;
+        }
+        let _ = KillTimer(Some(win.hwnd()), TIMER_HINT);
+    }
+    win.pointer_moved.store(0, Ordering::Relaxed);
+    app.refresh_hints();
+    win.video.resized();
 }
 
 /// Un bouton de la souris est tenu (une fenêtre de l'ordinateur glissée contre
@@ -2954,19 +3075,10 @@ unsafe fn control_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 }
                 LRESULT(0)
             }
-            WM_TIMER if wparam.0 == TIMER_REMINDER => {
-                let _ = KillTimer(Some(hwnd), TIMER_REMINDER);
+            WM_TIMER if wparam.0 == TIMER_REVEAL => {
                 if let Some(a) = app() {
-                    a.reminding.store(false, Ordering::Relaxed);
-                    apply_signs(&a);
-                }
-                LRESULT(0)
-            }
-            WM_APP_REMINDER_END => {
-                let _ = KillTimer(Some(hwnd), TIMER_REMINDER);
-                if let Some(a) = app() {
-                    a.reminding.store(false, Ordering::Relaxed);
-                    apply_signs(&a);
+                    log::warn!("[{}] l'accueil n'a pas répondu : la session se montre", a.host_name);
+                    reveal(&a);
                 }
                 LRESULT(0)
             }
@@ -2997,7 +3109,6 @@ unsafe fn control_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
             }
             WM_APP_SIGNS => {
                 if let Some(a) = app() {
-                    apply_signs(&a);
                     apply_button(&a);
                 }
                 LRESULT(0)
@@ -3021,6 +3132,7 @@ fn command(app: &Arc<App>, c: usize, arg: isize) {
             }
             quit(app, "fermeture demandée par l'app");
         }
+        x if x == Command::Reveal as usize => reveal(app),
         x if x == Command::Fullscreen as usize => toggle_fullscreen(app),
         x if x == Command::MouseToggle as usize => toggle_mouse(app),
         x if x == Command::MouseAuto as usize => set_mouse(app, MouseMode::Auto),
@@ -3073,32 +3185,24 @@ fn first_image(app: &Arc<App>, win: &Arc<ScreenWin>) {
     if !win.shown.swap(true, Ordering::Relaxed) {
         let multi = app.streams.load(Ordering::Relaxed) > 1;
         let primary = win.is_primary();
+        // La première image de la session : l'accueil entre dans la dernière image de l'ordinateur pendant
+        // que cette fenêtre se prépare, voilée (elle dessine, Windows ne la montre pas) ; elle prend ensuite
+        // la place d'un coup, déjà à sa taille et avec son image, sans noir entre les deux.
+        let veil = primary && !app.ever_shown.load(Ordering::Relaxed) && app.events.picture() && cloak(hwnd, true);
         unsafe {
-            let _ = ShowWindow(hwnd, if primary { SW_SHOW } else { SW_SHOWNA });
+            let _ = ShowWindow(hwnd, if primary && !veil { SW_SHOW } else { SW_SHOWNA });
         }
         if app.fullscreen || multi {
-            set_fullscreen(win, true, primary);
+            set_fullscreen(win, true, primary && !veil);
         }
         update_client_size(app, win);
-        if primary {
-            let first = !app.ever_shown.swap(true, Ordering::Relaxed);
-            let front = bring_to_front(hwnd);
-            if !front {
-                log::warn!("Windows refuse le premier plan à la session : elle attend dans la barre des tâches");
+        if veil {
+            app.veiled.store(true, Ordering::Relaxed);
+            unsafe {
+                SetTimer(Some(app.control()), TIMER_REVEAL, REVEAL_MS, None);
             }
-            app.refresh_hints();
-            // La première image de la session (pas après une reprise ni un
-            // changement d'écran) : l'avis des raccourcis, en bas, cinq secondes.
-            if first && !app.title_stats && app.reminder.locked().is_some() {
-                app.reminding.store(true, Ordering::Relaxed);
-                apply_signs(app);
-                unsafe {
-                    SetTimer(Some(app.control()), TIMER_REMINDER, REMINDER_MS, None);
-                }
-            }
-            // L'accueil se cache dans tous les cas : laissé devant, il
-            // montrait le passage ouvert sur du noir.
-            app.events.visible(front);
+        } else if primary {
+            enter(app, win);
         } else {
             unsafe {
                 let _ = SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -3107,6 +3211,45 @@ fn first_image(app: &Arc<App>, win: &Arc<ScreenWin>) {
         }
     }
     app.events.screen_visible(&win.key);
+}
+
+/// Windows compose la fenêtre sans la montrer (`DWMWA_CLOAK`) : elle reçoit ses images comme une autre. Faux si
+/// Windows refuse : elle se montre alors tout de suite.
+fn cloak(hwnd: HWND, on: bool) -> bool {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    let on = windows::core::BOOL::from(on);
+    let set = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, (&raw const on).cast(), size_of_val(&on) as u32) };
+    if let Err(e) = &set {
+        log::warn!("voile de la fenêtre refusé : {e}");
+    }
+    set.is_ok()
+}
+
+/// L'accueil est entré dans l'image, ou n'a pas répondu à temps.
+fn reveal(app: &Arc<App>) {
+    unsafe {
+        let _ = KillTimer(Some(app.control()), TIMER_REVEAL);
+    }
+    if !app.veiled.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    let Some(win) = app.primary_window() else { return };
+    cloak(win.hwnd(), false);
+    enter(app, &win);
+}
+
+/// L'écran principal prend la place : premier plan, repères, avis des raccourcis.
+fn enter(app: &Arc<App>, win: &Arc<ScreenWin>) {
+    let hwnd = win.hwnd();
+    app.ever_shown.store(true, Ordering::Relaxed);
+    let front = bring_to_front(hwnd);
+    if !front {
+        log::warn!("Windows refuse le premier plan à la session : elle attend dans la barre des tâches");
+    }
+    app.refresh_hints();
+    // L'accueil se cache dans tous les cas : laissé devant, il
+    // montrait le passage ouvert sur du noir.
+    app.events.visible(front);
 }
 
 /// Rappel de Windows ou de FFmpeg : une panique ne le traverse pas (rattrapée
@@ -3152,13 +3295,17 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 if windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi(&mut r, style, false, ex, dpi).is_ok() {
                     let _ = SetWindowPos(hwnd, None, suggested.left, suggested.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
+                app.events.rescaled();
                 LRESULT(0)
             }
             // HDR : la fenêtre a pu passer sur un autre écran (glissée, Win+Maj+flèche).
             WM_WINDOWPOSCHANGED => {
                 follow_monitor(&app, &win, false);
-                // Les signes barre fermée suivent la fenêtre (déplacée, montrée, cachée).
+                // Les signes barre fermée suivent la fenêtre (déplacée, montrée, cachée), la barre aussi.
                 app.post(WM_APP_SIGNS);
+                if app.bar_visible.load(Ordering::Relaxed) {
+                    app.events.moved(win.hwnd);
+                }
                 DefWindowProcW(hwnd, msg, wparam, lparam)
             }
             WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP => {
@@ -3169,7 +3316,6 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 // la voit pas, l'ordinateur non plus.
                 if pressed && shortcut_held() && shortcuts::is_list_key(wparam.0 as u16) {
                     if !repeat {
-                        app.end_reminder();
                         app.events.shortcuts(win.hwnd);
                     }
                     return LRESULT(0);
@@ -3180,9 +3326,16 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                             user_close(&app, "Ctrl+Alt+Maj+D");
                             true
                         }
+                        // Écrans et autres ordinateurs ; la barre, ouverte ou fermée.
                         b'O' => {
                             if !repeat {
-                                next_computer(&app);
+                                app.events.computers(win.hwnd);
+                            }
+                            true
+                        }
+                        b'B' => {
+                            if !repeat {
+                                app.events.toggle_bar(win.hwnd);
                             }
                             true
                         }
@@ -3442,6 +3595,10 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 update_cursor(&app, &win);
                 LRESULT(0)
             }
+            WM_TIMER if wparam.0 == TIMER_HINT => {
+                hint_rest(&app, &win);
+                LRESULT(0)
+            }
             WM_TIMER if wparam.0 == TIMER_EDGE => {
                 edge_fired(&app, &win);
                 LRESULT(0)
@@ -3462,83 +3619,12 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 if win.edge_armed.load(Ordering::Relaxed) {
                     edge_cancel(&win);
                 }
-                drop_signs(hwnd);
                 drop_button(hwnd);
                 LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         }
     }
-}
-
-thread_local! {
-    /// Les signes de chaque session (`App::id` : capsule de la caméra, icône
-    /// du micro, barre fermée ; avis des raccourcis), sur le fil de ses fenêtres.
-    static SIGNS: RefCell<std::collections::HashMap<u64, [Option<Hint>; 3]>> = RefCell::new(std::collections::HashMap::new());
-}
-
-/// Barre fermée, la caméra envoyée se signale par la capsule « ● Caméra » en
-/// haut à gauche de l'image, le micro envoyé par son icône près du trait du
-/// bord haut ; les deux à la fois, chacun à sa place (docs/link-ui.md,
-/// « Caméra de l'appareil » et « Micro »). Sur l'écran principal de la
-/// session ; rien barre ouverte (elle a ses puces), ni pour la ligne de
-/// commande, ni une session en fin. L'avis des raccourcis (docs/link-ui.md,
-/// « Raccourcis ») : en bas de l'image principale, barre ouverte ou non (elle
-/// est en haut), le temps de l'avis.
-fn apply_signs(app: &App) {
-    let windows = app.windows();
-    let owner = windows.iter().find(|w| w.primary.load(Ordering::Relaxed)).or_else(|| windows.first()).cloned();
-    let shown = !app.title_stats && !app.closing.load(Ordering::Relaxed) && owner.as_ref().is_some_and(|w| w.shown.load(Ordering::Relaxed));
-    let ready = shown && !app.bar_visible.load(Ordering::Relaxed);
-    let wanted = [
-        (ready && app.camera_sign.load(Ordering::Relaxed)).then(|| t("camera.capsule", &[])),
-        (ready && app.mic_sign.load(Ordering::Relaxed)).then(|| MIC_ICON.to_string()),
-        if shown && app.reminding.load(Ordering::Relaxed) { app.reminder.locked().clone() } else { None },
-    ];
-    let looks = [(Place::TopLeft, Look::Text), (Place::BesideEdge, Look::Icon), (Place::Bottom, Look::IconText)];
-    SIGNS.with(|all| {
-        let mut all = all.borrow_mut();
-        let slots = all.entry(app.id).or_default();
-        for ((slot, text), (place, look)) in slots.iter_mut().zip(wanted).zip(looks) {
-            match (&owner, text) {
-                (Some(w), Some(text)) => {
-                    let hwnd = w.hwnd();
-                    if slot.as_ref().is_none_or(|h| !h.alive() || h.owner() != hwnd) {
-                        if let Some(old) = slot.take() {
-                            old.destroy();
-                        }
-                        *slot = Some(Hint::new(hwnd, place, look));
-                    }
-                    if let Some(h) = slot.as_mut() {
-                        h.show(Some(&text));
-                    }
-                }
-                _ => {
-                    if let Some(h) = slot.as_mut() {
-                        h.show(None);
-                    }
-                }
-            }
-        }
-    });
-}
-
-/// Une fenêtre de session s'en va : ses signes avec elle (Windows les détruit
-/// aussi, leur texte gardé part ici).
-fn drop_signs(hwnd: HWND) {
-    SIGNS.with(|all| {
-        let mut all = all.borrow_mut();
-        for slots in all.values_mut() {
-            for slot in slots.iter_mut() {
-                if slot.as_ref().is_some_and(|h| h.owner() == hwnd) {
-                    if let Some(h) = slot.take() {
-                        h.destroy();
-                    }
-                }
-            }
-        }
-        all.retain(|_, slots| slots.iter().any(Option::is_some));
-    });
 }
 
 thread_local! {
@@ -3597,11 +3683,11 @@ fn apply_button(app: &App) {
                     button.destroy();
                     *button = FloatingButton::new(hwnd, &t("session.menu_button_tip", &[]));
                 }
-                button.show(Some(image), at, dpi_scale(hwnd), active);
+                button.show(Some(image), at, &app.face.locked().clone(), active);
             }
             _ => {
                 if let Some(b) = all.get_mut(&app.id) {
-                    b.show(None, None, 1.0, false);
+                    b.show(None, None, &Arc::default(), false);
                 }
             }
         }
@@ -3612,7 +3698,7 @@ fn apply_button(app: &App) {
 /// centrée sur lui, et cette fenêtre devient la fenêtre active) ou glissé (sa
 /// place est gardée). Rien de tout cela ne part à l'ordinateur.
 fn floating_button(app: &App, win: &ScreenWin, what: usize) {
-    let found = BUTTONS.with(|all| all.borrow().get(&app.id).filter(|b| b.owner() == win.hwnd()).map(|b| (b.rect(), b.fraction())));
+    let found = BUTTONS.with(|all| all.borrow().get(&app.id).filter(|b| b.owner() == win.hwnd()).map(|b| (b.rect(), b.at())));
     let Some((rect, fraction)) = found else {
         if what == floating::win::CLICKED {
             log::warn!("[{}] bouton flottant : clic reçu mais pastille introuvable pour cette fenêtre", app.host_name);

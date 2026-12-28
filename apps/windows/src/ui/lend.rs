@@ -649,7 +649,6 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             // « Pression » au départ, choix gardé le temps de la session.
             pen: Default::default(),
             // L'avis des raccourcis à la première image, comme pour l'hôte.
-            reminder: shortcuts::session_reminder(&state),
             layout,
         },
         events.clone(),
@@ -661,7 +660,7 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             return Err(t("errors.session_thread", &[("error", &e.to_string())]));
         }
     };
-    running.push(Running { id: id.clone(), name: title, host, bar, sent, stats, guest: None, borrow: Some(borrow), share, lend: lend_view, route, events });
+    running.push(Running { id: id.clone(), name: title, host, bar, sent, stats, guest: None, borrow: Some(borrow), share, lend: lend_view, route, events, started: Default::default() });
     let cancelled = take_cancelled_launch(&state, &id);
     drop(running);
     drop(_launching);

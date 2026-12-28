@@ -656,7 +656,7 @@ export type ConnexionView = {
 export type HdrState = { shown: boolean; available: boolean; reason: string | null; kind: string | null }
 
 /** `hdr_on` : le HDR sera demandé (allumé et possible, sur un écran HDR) : « …, en HDR », 4:4:4 inactif. */
-export type DisplaysInfo = { enabled: boolean; shown: Settings['displays']; count: number; virtual_display: boolean; hdr: HdrState; hdr_on: boolean; plan: SessionPlan }
+export type DisplaysInfo = { enabled: boolean; shown: Settings['displays']; count: number; virtual_display: boolean; hdr: HdrState; hdr_on: boolean; plan: SessionPlan; line?: string | null }
 
 /**
  * Ce que la session demandera, calculé par le cœur (`plan::plan`, WINAPP-52) : `custom` (« Personnalisé »),

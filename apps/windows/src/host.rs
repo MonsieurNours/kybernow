@@ -160,6 +160,19 @@ pub trait HostEvents: Send + Sync {
     /// La fenêtre de session de l'écran principal vient de se montrer
     /// (première image) ; `foreground` : elle a obtenu le premier plan.
     fn visible(&self, _foreground: bool) {}
+    /// La première image de l'écran principal est prête. Vrai : l'accueil entre d'abord dans la dernière image, la
+    /// fenêtre attend voilée (`Command::Reveal`, ou 1,4 s).
+    fn picture(&self) -> bool {
+        false
+    }
+    /// À la fin, l'accueil reprend la dernière image : la fenêtre de l'écran principal l'attend (`App::dismiss`).
+    fn keeps_image(&self) -> bool {
+        false
+    }
+    /// La fenêtre gardée sous une question (`App::hold`) a été fermée ou réduite : l'accueil revient.
+    fn unanswered(&self) {}
+    /// Toutes les fenêtres de la session sont parties.
+    fn gone(&self) {}
     /// Les écrans de la session : à chaque démarrage de l'image (fenêtres
     /// ouvertes, fermées, écrans que l'ordinateur n'a pas pu créer).
     fn screens(&self, _set: &ScreenSet) {}
@@ -182,6 +195,13 @@ pub trait HostEvents: Send + Sync {
     /// Un clic sur l'image pendant que la barre ouverte par le « Bouton
     /// flottant » est là : elle se referme.
     fn dismiss_bar(&self) {}
+    /// Ctrl+Alt+Maj+B : la barre s'ouvre ou se ferme ; Ctrl+Alt+Maj+O : ses écrans et les autres ordinateurs.
+    fn toggle_bar(&self, _hwnd: isize) {}
+    fn computers(&self, _hwnd: isize) {}
+    /// L'écran de la session a changé d'échelle : ses témoins et son bouton se redessinent.
+    fn rescaled(&self) {}
+    /// La fenêtre `_hwnd` a bougé ou changé de taille : la page de la barre la suit.
+    fn moved(&self, _hwnd: isize) {}
     /// Ctrl+Alt+Maj+S sur une fenêtre de la session : la barre et son panneau
     /// « Statistiques » s'ouvrent sur cet écran, ou se referment.
     fn statistics(&self, _hwnd: isize) {}
@@ -295,10 +315,6 @@ pub struct HostOptions {
     /// « Stylet » au départ (choix retenu pour l'ordinateur, « Pression » par
     /// défaut) ; ensuite [`SessionHost::set_pen_mode`].
     pub pen: PenMode,
-    /// L'avis des raccourcis à la première image (icône et texte,
-    /// `shortcuts::reminder_capsule`) ; `None` : « Rappel à chaque session »
-    /// éteint, ou la ligne de commande.
-    pub reminder: Option<String>,
 }
 
 pub struct SessionHost {
@@ -358,6 +374,11 @@ impl SessionHost {
         }
     }
 
+    /// De quoi laisser partir la dernière fenêtre, même une fois la session retirée de l'app.
+    pub fn window_app(&self) -> Option<Arc<App>> {
+        self.app().cloned()
+    }
+
     pub fn command(&self, c: Command) {
         match c {
             Command::Disconnect => self.end("ordre de l'app"),
@@ -405,13 +426,6 @@ impl SessionHost {
         self.app().map(|a| a.immersive())
     }
 
-    /// La liste des raccourcis s'ouvre : l'avis de la première image s'arrête.
-    pub fn end_reminder(&self) {
-        if let Some(a) = self.app() {
-            a.end_reminder();
-        }
-    }
-
     /// La fenêtre de son écran principal (0 avant sa création).
     pub fn primary_window(&self) -> isize {
         self.app().map_or(0, |a| a.primary_hwnd() as isize)
@@ -438,6 +452,45 @@ impl SessionHost {
             }
             None => false,
         }
+    }
+
+    fn session(&self) -> Option<Arc<Session>> {
+        self.app().and_then(|a| a.current_session())
+    }
+
+    /// Définition, images par seconde ou « Écrans » changés en session : l'ordinateur refait son écran.
+    pub fn set_shape(&self, spec: crate::displays::Spec, mode: kybernow_core::console::Mode) -> bool {
+        let (Some(app), Some(s)) = (self.app(), self.session()) else { return false };
+        s.set_screens(app.set_spec(spec));
+        s.set_mode(mode);
+        true
+    }
+
+    /// Le mode demandé à l'ordinateur, pour cette session.
+    pub fn set_mode(&self, mode: kybernow_core::console::Mode) -> bool {
+        self.session().map(|s| s.set_mode(mode)).is_some()
+    }
+
+    /// « Couper le son ici ».
+    pub fn silence(&self, on: bool) -> bool {
+        self.session().map(|s| s.set_silent(on)).is_some()
+    }
+
+    pub fn silenced(&self) -> bool {
+        self.session().is_some_and(|s| s.is_silent())
+    }
+
+    /// Les écrans de l'ordinateur (identifiant, largeur, hauteur), et celui montré.
+    pub fn displays(&self) -> Vec<(u32, u32, u32)> {
+        self.app().map(|a| a.host_displays()).unwrap_or_default()
+    }
+
+    pub fn display(&self) -> Option<u32> {
+        self.app().and_then(|a| a.primary_window()).map(|w| w.display()).filter(|id| *id != 0)
+    }
+
+    pub fn pick_display(&self, id: u32) -> bool {
+        self.session().map(|s| s.pick_display(id)).is_some()
     }
 
     /// La caméra de ce PC vers l'ordinateur de la session (docs/webcam.md) ;
@@ -772,6 +825,10 @@ impl Platform for WinPlatform {
         // écrans par `on_screens`, juste après.
         self.app.set_primary_display(display.id, size);
     }
+    fn on_displays(&self, displays: &[Display]) {
+        self.app.set_host_displays(displays.iter().map(|d| (d.id, d.width as u32, d.height as u32)).collect());
+    }
+
     fn on_second(&self, second: &Second) {
         let ms = second.latency_ms;
         let primary = self.app.primary_window();
@@ -969,7 +1026,6 @@ fn run(
     log::info!("[{host_name}] mode immersif : {} (plein écran au départ : {})", opts.immersive, opts.fullscreen);
     app.set_button_at(opts.button_at);
     app.set_menu(&opts.menu);
-    app.set_reminder(opts.reminder.clone());
     app.set_mouse_mode(match opts.mouse {
         None => MouseMode::Auto,
         Some(true) => MouseMode::Game,
@@ -1115,4 +1171,6 @@ fn run(
         was_front,
         hdr: session.hdr_used(),
     });
+    app.let_go();
+    events.gone();
 }

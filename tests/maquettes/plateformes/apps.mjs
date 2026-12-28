@@ -23,7 +23,7 @@ export const APPS={
  relais:{etat:'toutes les pages, gestion comprise : FR et EN, clair et sombre',capture:relais,manque:'les e-mails'},
  site:{etat:'marche : pages Jouer et Travailler',capture:site,manque:'les états ouverts (questions, menu) par une ancre ou un paramètre'},
  'site-mobile':{etat:'marche : pages Jouer et Travailler',capture:site,manque:'comme le site'},
- mac:{etat:'commande prête',capture:surMac('KyberNow Link'),manque:'une app Debug qui lit KYBERNOW_VITRINE et écrit son image par ScreenCaptureKit (cacheDisplay ne rend ni Metal ni les flous) ; Vendor/ compilé'},
+ mac:{etat:'marche : l’app Debug se photographie, un lancement par langue',capture:surMac(),manque:'les écrans des étapes suivantes, dans apps/macos/KyberNow/Cristal/Vitrine.swift'},
  iphone:{etat:'commande prête',capture:simulateur({os:'iOS',points:[390,844],conseil:'iPhone-16e',app:'fr.leslignesclaires.kybernow'}),manque:'lire KYBERNOW_VITRINE dans la version Debug, thème clair'},
  ipad:{etat:'commande prête',capture:simulateur({os:'iOS',points:[1180,820],conseil:'iPad-A16',app:'fr.leslignesclaires.kybernow'}),manque:'comme l’iPhone. L’accueil et les réglages de l’iPad ne sont pas dessinés'},
  appletv:{etat:'commande prête',capture:simulateur({os:'tvOS',points:[1920,1080],conseil:'Apple-TV-1080p',app:'fr.leslignesclaires.kybernow'}),manque:'lire KYBERNOW_VITRINE dans la version Debug, focus choisi par l’écran'},

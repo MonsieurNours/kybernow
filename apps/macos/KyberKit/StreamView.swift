@@ -87,6 +87,9 @@ public final class StreamView: NSView {
     /// Échap : vrai si l'app la prend (même barre) ; ni l'appui ni le
     /// relâchement ne partent à l'ordinateur.
     public var onEscapeTaken: (() -> Bool)?
+    /// Une touche prise par la barre (vrai) ; son relâchement ne part pas non plus.
+    public var onKeyTaken: ((NSEvent) -> Bool)?
+    private var keysTaken: Set<UInt16> = []
     /// Boutons dont l'appui a été pris par l'app : leur relâchement reste ici.
     private var takenButtons: Set<Int> = []
     /// Échap prise par l'app : son relâchement reste ici.
@@ -671,6 +674,19 @@ public final class StreamView: NSView {
     /// Échap (code de touche du Mac).
     private static let escapeKeyCode: UInt16 = 53
 
+    /// Un raccourci du panneau « Commandes » (usages HID, page 7) : les touches
+    /// tenues, la touche, puis tout relâché.
+    public func chord(_ held: [UInt16], _ usage: UInt16) {
+        func press(_ u: UInt16, _ down: Bool) {
+            guard let input, let code = Keymap.scancode(usage: u) else { return }
+            input.key(scancode: code, pressed: down)
+        }
+        held.forEach { press($0, true) }
+        press(usage, true)
+        press(usage, false)
+        held.reversed().forEach { press($0, false) }
+    }
+
     private func send(keyCode: UInt16, pressed: Bool, keyboardType: Int64? = nil) {
         if immersive != sentImmersive {
             // ⌘ change de touche (Ctrl ↔ ⊞) : ce qui est tenu se relâche tel
@@ -693,6 +709,7 @@ public final class StreamView: NSView {
     }
 
     public override func keyDown(with event: NSEvent) {
+        if onKeyTaken?(event) == true { keysTaken.insert(event.keyCode); return }
         if event.isARepeat { return } // l'ordinateur répète lui-même
         if event.keyCode == Self.escapeKeyCode {
             escapeTaken = onEscapeTaken?() == true
@@ -702,6 +719,7 @@ public final class StreamView: NSView {
     }
 
     public override func keyUp(with event: NSEvent) {
+        if keysTaken.remove(event.keyCode) != nil { return }
         if event.keyCode == Self.escapeKeyCode, escapeTaken {
             escapeTaken = false
             return

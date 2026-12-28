@@ -1330,6 +1330,8 @@ fn wanted_plan(screens: &Screens, params: &SessionParams, excluded: &[usize]) ->
 pub(crate) struct FocusState {
     active: AtomicBool,
     muted: AtomicBool,
+    /// « Couper le son ici » : demandé par la personne, à part de la session en arrière-plan.
+    silent: AtomicBool,
     /// KyberNow Share : ce que les chaînes d'entrées laissent partir (tout
     /// pour un hôte).
     rights: Mutex<InputRights>,
@@ -1343,6 +1345,7 @@ impl FocusState {
         Arc::new(Self {
             active: AtomicBool::new(true),
             muted: AtomicBool::new(false),
+            silent: AtomicBool::new(false),
             rights: Mutex::new(InputRights::ALL),
             label: Label::new(),
             input: Mutex::new(Weak::new()),
@@ -1367,14 +1370,31 @@ impl FocusState {
     }
 
     pub(crate) fn set_muted(&self, muted: bool) {
+        self.sound(&self.muted, muted, "son");
+    }
+
+    pub(crate) fn set_silent(&self, silent: bool) {
+        self.sound(&self.silent, silent, "son demandé");
+    }
+
+    /// Une raison de couper le son change : il se tait tant qu'il en reste une.
+    fn sound(&self, why: &AtomicBool, off: bool, what: &str) {
         let mut audio = self.audio.lock().unwrap();
-        if self.muted.swap(muted, Ordering::SeqCst) != muted {
-            log::info!("{}son {}", self.label.prefix(), if muted { "coupé" } else { "rendu" });
+        if why.swap(off, Ordering::SeqCst) != off {
+            log::info!("{}{what} {}", self.label.prefix(), if off { "coupé" } else { "rendu" });
         }
         audio.retain(|w| w.strong_count() > 0);
         for engine in audio.iter().filter_map(Weak::upgrade) {
-            engine.set_muted(muted);
+            engine.set_muted(self.quiet());
         }
+    }
+
+    fn quiet(&self) -> bool {
+        self.is_muted() || self.is_silent()
+    }
+
+    pub(crate) fn is_silent(&self) -> bool {
+        self.silent.load(Ordering::SeqCst)
     }
 
     pub(crate) fn is_muted(&self) -> bool {
@@ -1418,7 +1438,7 @@ impl FocusState {
     /// Un moteur de son de la session : il prend l'état « son coupé ».
     pub(crate) fn attach_audio(&self, engine: &Arc<AudioEngine>) {
         let mut audio = self.audio.lock().unwrap();
-        engine.set_muted(self.is_muted());
+        engine.set_muted(self.quiet());
         audio.retain(|w| w.strong_count() > 0);
         if !audio.iter().any(|w| w.as_ptr() == Arc::as_ptr(engine)) {
             audio.push(Arc::downgrade(engine));
@@ -1627,6 +1647,16 @@ impl Session {
 
     pub fn is_muted(&self) -> bool {
         self.focus.is_muted()
+    }
+
+    /// « Couper le son ici » : cet appareil se tait pour cette session, l'ordinateur continue de jouer. À part
+    /// de [`Self::set_muted`], que le registre des sessions change quand une autre passe devant.
+    pub fn set_silent(&self, silent: bool) {
+        self.focus.set_silent(silent);
+    }
+
+    pub fn is_silent(&self) -> bool {
+        self.focus.is_silent()
     }
 
     /// Un moteur de son de la session que le cœur ne voit pas passer (le pont
