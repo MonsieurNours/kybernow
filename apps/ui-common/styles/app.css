@@ -1,0 +1,16 @@
+/* Ce que les apps qui se dessinent elles-mêmes ajoutent aux maquettes, et rien d'autre. */
+*{box-sizing:border-box}
+html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;background:none!important}
+.ecran{position:absolute;inset:0;overflow:hidden;background:none}
+.dk-w{position:absolute;inset:0}
+.bloc{display:none}
+/* le repère d'un choix ou d'une ligne : posé par la feuille, il glisse d'un élément à l'autre */
+.glisse{position:relative;isolation:isolate}
+.pal [role=option]{position:relative}
+.pal [role=option][aria-selected=true]::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:10px;background:color-mix(in srgb,var(--s) 13%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--s) 46%,transparent)}
+.pal [role=listbox]{isolation:isolate}
+/* la touche Entrée, absente de la police */
+.entree{width:.84em;height:1em;fill:none;stroke:currentColor;stroke-width:1.2;display:inline-block;vertical-align:middle}
+/* une jaquette absente : ses initiales */
+.jq-i{position:absolute;inset:0;display:grid;place-items:center;font:640 30cqw/1 var(--f);font-stretch:112%;letter-spacing:-.02em;color:#fff}
+.jq-i.t0{background:#5B3FD6}.jq-i.t1{background:#1D7FA8}.jq-i.t2{background:#1F8A66}.jq-i.t3{background:#A8541F}.jq-i.t4{background:#A83A6B}.jq-i.t5{background:#5E6C7A}.jq-i.t6{background:#7A4FC2}.jq-i.t7{background:#2F6E9E}

@@ -1,0 +1,125 @@
+//! Les écrans de la 0.90, communs aux apps Linux et LG. Chacun est une fonction pure : ce qui se lit, donné par l'app dans
+//! une structure, devient un gabarit ([`Html`]) avec les éléments des maquettes. Ce qui se demande est un nom et une valeur
+//! (`data-a`, `data-v`), que l'app reçoit ([`Act`]).
+
+pub mod accueil;
+pub mod dispo;
+
+use crate::cristal::Html;
+use crate::html;
+use crate::textes::{tx, txv};
+use serde_json::Value;
+use std::sync::OnceLock;
+
+/// Ce qu'un appui demande.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Act {
+    pub name: String,
+    pub value: String,
+}
+
+/// L'appareil sur lequel un écran se montre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// Un ordinateur : pointeur et clavier.
+    Desk,
+    /// Une télé, un salon, un Raspberry Pi : télécommande et manette, 1920 × 1080.
+    Tv,
+    /// Une console portable : la télé, en 1728 × 1080 réduits.
+    Deck,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Tint {
+    #[default]
+    Spectre,
+    Glacier,
+    /// Réservée aux consoles.
+    Rubis,
+}
+
+impl Tint {
+    pub fn name(self) -> &'static str {
+        match self {
+            Tint::Spectre => "spectre",
+            Tint::Glacier => "glacier",
+            Tint::Rubis => "rubis",
+        }
+    }
+}
+
+fn traces() -> &'static Value {
+    static T: OnceLock<Value> = OnceLock::new();
+    T.get_or_init(|| serde_json::from_str(include_str!("../../../../brand/v3/source/traces.json")).unwrap())
+}
+
+/// Un pictogramme de la charte.
+pub fn picto(name: &str) -> Html {
+    picto_c(name, "")
+}
+pub fn picto_c(name: &str, class: &str) -> Html {
+    let p = &traces()["pictos"]["traces"];
+    let d = p[name].as_str().unwrap_or_else(|| p["plus"].as_str().unwrap());
+    html!("<svg class=\"pic {}\" viewBox=\"0 0 24 24\"><path d=\"{}\"></path></svg>", class, d)
+}
+
+/// Un bouton. `class` : `pr` principal, `gr` grand, `nu` sans contour, `pt` petit.
+pub fn bt(text: &str, act: &str, class: &str, icon: &str) -> Html {
+    btv(text, act, "", class, icon)
+}
+pub fn btv(text: &str, act: &str, value: &str, class: &str, icon: &str) -> Html {
+    html!("<button class=\"bt {}\" data-a=\"{}\" data-v=\"{}\">{}<span>{}</span></button>", class, act, value, (!icon.is_empty()).then(|| picto(icon)), text)
+}
+
+/// L'état, en couleur et en forme : `""` en ligne, `veille`, `eteint`, `alerte`.
+pub fn voyant(state: &str) -> Html {
+    html!("<i class=\"voyant {}\"></i>", state)
+}
+
+/// Le bloc d'un ordinateur, en petit.
+pub fn petit(t: Tint, on: bool) -> Html {
+    html!("<i class=\"pb {}\"></i>", if on { t.name() } else { "eteint" })
+}
+
+/// Un choix parmi quelques-uns : `None` quand aucun ne convient (réglages personnalisés).
+pub fn choix(name: &str, values: &[&str], on: Option<usize>, act: &str, class: &str) -> Html {
+    let b: Vec<Html> = values.iter().enumerate().map(|(i, v)| html!("<button role=\"radio\" aria-checked=\"{}\" data-a=\"{}\" data-v=\"{}\">{}</button>", Some(i) == on, act, i, v)).collect();
+    html!("<div class=\"choix {}\" role=\"radiogroup\" aria-label=\"{}\">{}</div>", class, name, b)
+}
+
+/// Une condition de gabarit.
+pub fn when(on: bool, h: impl FnOnce() -> Html) -> Option<Html> {
+    on.then(h)
+}
+
+/// La page autour d'un écran : le thème, la scène, la teinte. Les feuilles de style s'appuient sur ces éléments.
+pub struct Stage<'a> {
+    pub place: Place,
+    pub dark: bool,
+    pub tint: Tint,
+    /// Le bloc est là : l'accueil se lit sur la dernière image.
+    pub block: bool,
+    pub scene: &'a str,
+    pub body: Html,
+}
+
+pub fn stage(s: Stage) -> Html {
+    let dark = s.dark || s.place != Place::Desk;
+    let block = html!("<div class=\"bloc vif\"></div>");
+    let class = match (s.place, dark) { (Place::Desk, _) => "ecran", _ => "ecran nuit" };
+    let inner = html!("<div class=\"{}\" data-teinte=\"{}\">{}{}</div>", class, s.tint.name(), when(s.block, || block), s.body);
+    let inner = if s.place == Place::Deck { html!("<div class=\"dk-w\" data-scene=\"tv\">{}</div>", inner) } else { inner };
+    html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\">{}</section></body></html>", if dark { "sombre" } else { "" }, s.scene, inner)
+}
+
+/// La feuille de style de tous les écrans.
+pub const SHEET: &str = concat!(include_str!("../../styles/cristal.css"), include_str!("../../styles/app.css"));
+
+/// « Prêté par Sam jusqu'à 18 h » : un texte dont une variable peut manquer s'écrit d'une seule traite.
+pub fn named(key: &str, n: &str) -> String {
+    txv(key, &[("n", n)])
+}
+
+pub fn title_of(key: &str) -> &'static str {
+    tx(key)
+}
