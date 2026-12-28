@@ -5,7 +5,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { tx } from '$cristal/texts'
-  import { SessionDeck, SessionSigns } from '$cristal/session'
+  import { SessionDeck, SessionGrip, SessionSigns } from '$cristal/session'
   import css from '../../../../../docs/refonte-0.90/cristal/session.css?raw'
   import source from '../../../../../docs/refonte-0.90/cristal/session.js?raw'
   import type { Demo } from './demo.svelte'
@@ -19,6 +19,7 @@
   const scene = `<style>${css.split('/* ---- La scène de la maquette ---- */')[1]}</style>`
 
   let deck: SessionDeck
+  let grip: HTMLElement | null = $state(null)
   const button = $derived(demo.menu === 'button' ? { left: 12, top: 12, right: false, far: false } : undefined)
   let open = $state(false)
 
@@ -44,7 +45,8 @@
 {@html scene}
 
 {#snippet session()}
-  <SessionSigns signs={demo.signs} pinned={demo.panel === 'stats' ? undefined : demo.pinnedLines} tint={demo.tint} {button} {open} wall={demo.wall ? tx('session', 'playstation.theConsoleCantStreamWhat') : undefined} />
+  <SessionSigns signs={demo.signs} pinned={demo.panel === 'stats' ? undefined : demo.pinnedLines} tint={demo.tint} {button} open={open && !demo.touch} touch={!!demo.touch} wall={demo.wall ? tx('session', 'playstation.theConsoleCantStreamWhat') : undefined} />
+  {#if demo.touch}<SessionGrip tint="spectre" keyboard={demo.role === 'guest' && demo.right === 'spectator' ? undefined : demo.keyboard} hidden={open} bind:el={grip} onopen={() => demo.hooks.open()} onkeyboard={() => {}} />{/if}
   <SessionDeck
     bind:this={deck}
     facts={demo.facts}
@@ -54,11 +56,12 @@
     onshortcuts={demo.toggleShortcuts}
     dim={demo.dim}
     held={[]}
-    handle={button ? { left: button.left, top: button.top, width: 48, height: 48 } : null}
+    touch={!!demo.touch}
+    handle={grip ? grip.getBoundingClientRect() : button ? { left: button.left, top: button.top, width: 48, height: 48 } : null}
   />
 {/snippet}
 
-<div class="sc-app" data-d={demo.narrow ? 'etroit' : 'bureau'} class:fini={demo.ended}>
+<div class="sc-app" data-d={demo.touch ? (innerWidth < 600 ? 'debout' : 'telephone') : demo.narrow ? 'etroit' : 'bureau'} class:fini={demo.ended}>
   <div class="sc-vue">{#if bright}{@html html}{:else}<img src={picture} alt="" />{/if}</div>
   {#if !alone}{@render session()}{/if}
 </div>

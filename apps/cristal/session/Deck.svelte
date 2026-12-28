@@ -8,7 +8,7 @@
   appelle `openBar` avec leur place (`from`).
 -->
 <script lang="ts">
-  import { flushSync, onMount, tick, untrack } from 'svelte'
+  import { flushSync, onMount, setContext, tick, untrack } from 'svelte'
   import { close as shut, isCalm, open as front, swap } from '../../../brand/v3/produits/web/mouvement.js'
   import { trap } from '../lib/keys'
   import { lang, tx } from '../lib/texts.svelte'
@@ -20,6 +20,7 @@
   import { PANELS, type Asks, type CardFacts, type NoticeFacts, type Panel, type SessionFacts, type ShortcutFacts, type SubPage } from './facts'
   import Ic from './Ic.svelte'
   import Leave from './Leave.svelte'
+  import Menu from './Menu.svelte'
   import Picture from './Picture.svelte'
   import PictureOther from './PictureOther.svelte'
   import Share from './Share.svelte'
@@ -41,6 +42,7 @@
     onshape,
     onidle,
     glass = 'css',
+    touch = false,
   }: {
     facts: SessionFacts
     ask: Asks
@@ -61,11 +63,16 @@
     onidle?: () => void
     /** `native` : l'app floute elle-même l'image sous le verre. */
     glass?: 'css' | 'native'
+    /** Au toucher : un tiroir au bord droit (en bas, téléphone debout), dont chaque panneau est une page. `handle` : la poignée. */
+    touch?: boolean
   } = $props()
 
-  const FRONT = 16
+  // Une page garde sa forme du début à la fin : au toucher ou au pointeur.
+  if (untrack(() => touch)) setContext('ks-drawer', { close: () => closeBar() })
+
+  const FRONT = untrack(() => (touch ? 0 : 16))
   const CARD = 22
-  const ITEMS = '.ks-tete>*,.ks-corps:not(.deux)>*,.ks-corps.deux>*>*,.ks-g>*,.ks-d>*,.ks-couture,.ks-t1>*,&>.ks-b,.ks-t3>*'
+  const ITEMS = '.ks-tete>*,.ks-corps:not(.deux)>*,.ks-corps.deux>*>*,.ks-g>*,.ks-d>*,.ks-couture,.ks-t1>*,.ks-t2>*,.ks-t4>*,.ks-t5>*,&>.ks-b,.ks-t3>*'
   const items = (el: HTMLElement) => ITEMS.replace('&>', el === bar ? ':scope>' : '.none>')
 
   let root: HTMLElement
@@ -82,15 +89,15 @@
   let drawn: Panel | null = $state(null)
   let drawnSub: SubPage | null = $state(null)
   let width = $state(1280)
-  const column = $derived(facts.menu === 'button')
-  const narrow = $derived(width < 1060)
+  const column = $derived(!touch && facts.menu === 'button')
+  const narrow = $derived(touch || width < 1060)
   const wide = $derived(drawn === 'stats' || drawn === 'controls' ? facts.bar.role !== 'console' : drawn === 'picture' && facts.bar.role === 'host' && !narrow)
 
   let turns = { bar: 0, pan: 0, note: 0, card: 0 }
   const still = () => tick().then(() => onshape && shape())
   const rect = (r: Spot) => DOMRect.fromRect({ x: r.left, y: r.top, width: r.width, height: r.height })
   /** D'où naît la barre : le trait du bord haut, ou le bouton flottant. */
-  const source = () => rect(column && handle ? handle : { left: width / 2 - 110, top: 0, width: 220, height: 14 })
+  const source = () => rect((column || touch) && handle ? handle : { left: width / 2 - 110, top: 0, width: 220, height: 14 })
   const command = (p: Panel | null) => (p ? bar?.querySelector<HTMLElement>(`[data-pan=${p}]`) : null)
 
   // ── La barre ──────────────────────────────────────────────────────────────
@@ -100,6 +107,7 @@
       const fresh = !barThere
       open = barThere = true
       panel = sub = null
+      if (touch) drawn = drawnSub = null
       flushSync()
       turns.bar++
       bar.inert = false
@@ -114,7 +122,8 @@
   export function closeBar() {
     if (!open) return
     const had = root.contains(document.activeElement) && !centre?.contains(document.activeElement)
-    if (panel) leavePanel()
+    if (touch) panel = sub = null
+    else if (panel) leavePanel()
     open = false
     const n = ++turns.bar
     bar.inert = true
@@ -122,6 +131,7 @@
     void shut(bar, { to: source(), chamfer: FRONT }).then(() => {
       if (n !== turns.bar) return
       barThere = false
+      if (touch) drawn = drawnSub = null
       rest()
     })
     still()
@@ -131,7 +141,7 @@
 
   /** Fenêtre étroite : les états se retirent d'abord, jamais les commandes. */
   function fit() {
-    if (!bar || column) return
+    if (!bar || column || touch) return
     const c = bar.classList
     c.remove('serre1', 'serre', 'serre2')
     bar.style.maxWidth = 'none'
@@ -218,6 +228,7 @@
     panel = to
     sub = page
     if (was === to && wasSub === page) return
+    if (touch) return turnDrawer(to, page, was === to ? direction : 1)
     if (!was) {
       drawn = to
       drawnSub = page
@@ -229,6 +240,22 @@
       if (note?.classList.contains('la')) note.classList.add('pied')
     } else turnPage(to, page, direction)
     if (enter) first(pan)
+    still()
+  }
+  /** Le tiroir garde sa place : seule la page change. */
+  function turnDrawer(to: Panel | null, page: SubPage | null, direction: 1 | -1) {
+    swap(
+      bar,
+      () => {
+        bar.getAnimations().forEach((a) => a.cancel())
+        flushSync(() => {
+          drawn = to
+          drawnSub = page
+        })
+      },
+      { direction, items: items(bar) },
+    )
+    if (direction > 0) bar.querySelector<HTMLElement>('.ks-x')?.focus({ preventScroll: true })
     still()
   }
   /** Une page remplace l'autre : la surface glisse et change de taille, la neuve entre du bon côté. */
@@ -277,11 +304,14 @@
     if (sub) {
       const from = sub
       show(panel, null, false)
-      pan.querySelector<HTMLElement>(`[data-to=${from}]`)?.focus({ preventScroll: true })
+      ;(touch ? bar : pan).querySelector<HTMLElement>(`[data-to=${from}]`)?.focus({ preventScroll: true })
       return
     }
     const p = panel
-    leavePanel()
+    if (touch) {
+      panel = null
+      turnDrawer(null, null, -1)
+    } else leavePanel()
     command(p)?.focus({ preventScroll: true })
     still()
   }
@@ -291,7 +321,7 @@
   let notice: NoticeFacts | null = $state.raw(null)
   let queue: NoticeFacts[] = []
   let noticeTimer = 0
-  const noticePlace = () => (notice?.low || (open && panel) ? 'pied' : open && !column ? 'sous' : column && handle && handle.top < 24 && Math.abs(handle.left - width / 2) < width * 0.42 ? 'pied' : '')
+  const noticePlace = () => (touch ? (notice?.low ? 'pied' : '') : notice?.low || (open && panel) ? 'pied' : open && !column ? 'sous' : column && handle && handle.top < 24 && Math.abs(handle.left - width / 2) < width * 0.42 ? 'pied' : '')
   let where = $state('')
 
   /** Un avis bref, un seul à la fois ; `after` : à la suite de celui qui se lit. */
@@ -372,7 +402,7 @@
     if (!barThere && !drawn && !notice && !middle) onidle?.()
   }
   /** Un panneau, la colonne ou une fenêtre au centre : un clic à côté leur revient, la page prend toute l'image. */
-  const covers = $derived(open && (!!panel || column))
+  const covers = $derived(open && (touch || !!panel || column))
   function shape() {
     const parts = [barThere && bar, drawn && pan, notice && note].filter((x): x is HTMLElement => !!x).map((x) => x.getBoundingClientRect())
     onshape?.({ full: covers || !!middle || dim || !!drawn, parts })
@@ -440,14 +470,33 @@
     const all = [...bar.querySelectorAll<HTMLElement>('button:not([aria-disabled=true])')]
     all[(all.indexOf(a) + d + all.length) % all.length]?.focus({ preventScroll: true })
   }
+  // Le tiroir se repousse vers la droite.
+  let swipe: [number, number] | null = null
+  const swiping = (e: PointerEvent) => (swipe = touch && !(e.target as Element).closest('input') ? [e.clientX, e.clientY] : null)
+  function swiped(e: PointerEvent) {
+    if (swipe && e.clientX - swipe[0] > 70 && Math.abs(e.clientY - swipe[1]) < 50) closeBar()
+    swipe = null
+  }
   const shortcutsAsked = () => onshortcuts(true)
 </script>
+
+{#snippet page()}
+  {#if drawn === 'picture'}
+    {#if facts.picture}<Picture facts={facts.picture} {narrow} {ask} {refuse} onclose={closePanel} />{:else}<PictureOther guest={facts.guestPicture} friend={facts.friendPicture} game={facts.consolePicture} {narrow} {ask} {refuse} onclose={closePanel} />{/if}
+  {:else if drawn === 'sound' && facts.sound}<Sound facts={facts.sound} {ask} {refuse} onclose={closePanel} />
+  {:else if drawn === 'controls'}<Controls facts={facts.controls} game={facts.consoleControls} {ask} {refuse} onclose={closePanel} onshortcuts={shortcutsAsked} />
+  {:else if drawn === 'computer' && facts.computer}<Computer name={facts.bar.name} facts={facts.computer} sub={drawnSub} onsub={(p) => show('computer', p)} {ask} onclose={() => (sub = null, closePanel())} />
+  {:else if drawn === 'stats' && facts.stats}<Stats facts={facts.stats} game={facts.bar.role === 'console'} {ask} onclose={closePanel} />
+  {:else if drawn === 'share' && facts.share}<Share name={facts.bar.name} facts={facts.share} {ask} onclose={closePanel} />
+  {:else if drawn === 'leave' && facts.leave}<Leave name={facts.bar.name} label={facts.bar.leave} facts={facts.leave} {ask} onclose={closePanel} />{/if}
+{/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <div
   class="ks"
   class:relance={dim}
   class:natif={glass === 'native'}
+  data-app={touch ? 'tactile' : undefined}
   data-theme="dark"
   data-tint={facts.bar.tint}
   data-link={facts.bar.link}
@@ -465,21 +514,13 @@
     </div>
   {/if}
   {#if barThere}
-    <div class="ks-barre" class:col={column} role="toolbar" aria-label={tx('session', 'common.sessionBar')} tabindex="-1" bind:this={bar}>
-      <Bar facts={facts.bar} {column} {panel} onpanel={choose} {ask} {refuse} />
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div class="ks-barre" class:col={column} class:dedans={touch && !!drawn} role={touch ? 'dialog' : 'toolbar'} aria-label={tx('session', 'common.sessionBar')} tabindex="-1" bind:this={bar} onpointerdown={swiping} onpointerup={swiped}>
+      {#if !touch}<Bar facts={facts.bar} {column} {panel} onpanel={choose} {ask} {refuse} />{:else if drawn}{@render page()}{:else}<Menu facts={facts.bar} onpanel={show} onclose={closeBar} {ask} {refuse} />{/if}
     </div>
   {/if}
-  {#if drawn}
-    <section class="ks-pan" class:large={wide} aria-label={tx('session', 'common.sessionBar')} data-p={drawn} bind:this={pan}>
-      {#if drawn === 'picture'}
-        {#if facts.picture}<Picture facts={facts.picture} {narrow} {ask} {refuse} onclose={closePanel} />{:else}<PictureOther guest={facts.guestPicture} friend={facts.friendPicture} game={facts.consolePicture} {narrow} {ask} {refuse} onclose={closePanel} />{/if}
-      {:else if drawn === 'sound' && facts.sound}<Sound facts={facts.sound} {ask} {refuse} onclose={closePanel} />
-      {:else if drawn === 'controls'}<Controls facts={facts.controls} game={facts.consoleControls} {ask} {refuse} onclose={closePanel} onshortcuts={shortcutsAsked} />
-      {:else if drawn === 'computer' && facts.computer}<Computer name={facts.bar.name} facts={facts.computer} sub={drawnSub} onsub={(p) => show('computer', p)} {ask} onclose={() => (sub = null, closePanel())} />
-      {:else if drawn === 'stats' && facts.stats}<Stats facts={facts.stats} game={facts.bar.role === 'console'} {ask} onclose={closePanel} />
-      {:else if drawn === 'share' && facts.share}<Share name={facts.bar.name} facts={facts.share} {ask} onclose={closePanel} />
-      {:else if drawn === 'leave' && facts.leave}<Leave name={facts.bar.name} label={facts.bar.leave} facts={facts.leave} {ask} onclose={closePanel} />{/if}
-    </section>
+  {#if drawn && !touch}
+    <section class="ks-pan" class:large={wide} aria-label={tx('session', 'common.sessionBar')} data-p={drawn} bind:this={pan}>{@render page()}</section>
   {/if}
   {#if middle}
     {@const m = middle}

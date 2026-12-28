@@ -126,7 +126,10 @@
       "less": "Moins de réglages",
       "softwareText": "Le processeur s’en charge : plus de délai, et l’appareil chauffe davantage.",
       "camera": "Caméra vers l’ordinateur",
-      "onMac": "{browser} sur ce Mac"
+      "onMac": "{browser} sur ce Mac",
+      "cannotRead": "Ce navigateur ne lit pas ce format.",
+      "newerStation": "Demande une Station plus récente : mettez-la à jour dans Admin.",
+      "shortcutsHint": "{keys} : tous les raccourcis"
     }
   },
   "common": {

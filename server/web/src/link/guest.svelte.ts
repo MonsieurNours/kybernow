@@ -118,7 +118,7 @@ export class GuestSession {
     if (key === this.imageNoticeKey) return
     this.imageNoticeKey = key
     // Pas d'avis pour une image demandée, ni deux fois (l'image décodée a déjà rapetissé).
-    if (!text || this.s.notice === text) return
+    if (!text || this.s.isSaying(text)) return
     if (this.s.phase === 'live' && !this.switching) this.s.showNotice(text)
     else this.s.pendingNotice = text
   }

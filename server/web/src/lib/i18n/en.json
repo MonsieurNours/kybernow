@@ -126,7 +126,10 @@
       "less": "Fewer settings",
       "softwareText": "The processor does the work: more delay, and the device runs hotter.",
       "camera": "Camera to the computer",
-      "onMac": "{browser} on this Mac"
+      "onMac": "{browser} on this Mac",
+      "cannotRead": "This browser can’t read this format.",
+      "newerStation": "Needs a newer Station: update it in Admin.",
+      "shortcutsHint": "{keys}: all shortcuts"
     }
   },
   "common": {
