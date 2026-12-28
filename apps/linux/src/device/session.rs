@@ -420,6 +420,7 @@ impl Platform for LinuxPlatform {
         pipeline.combo().set_enabled(self.0.combo_enabled.load(Ordering::Relaxed));
         pipeline.set_relative(self.0.relative.load(Ordering::Relaxed));
         pipeline.set_control_as_command(self.0.control_as_command.load(Ordering::Relaxed));
+        pipeline.assume_reversed_wheel();
         // Multi-écrans : les écrans de la session (reçus par `on_screens`, juste avant).
         let targets = self.0.targets();
         if !targets.is_empty() {
