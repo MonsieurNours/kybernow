@@ -2315,6 +2315,10 @@ pub(crate) mod tests {
                 // La première ligne, puis le corps s'il y en a un.
                 let sent = [head.lines().next().unwrap_or_default(), &String::from_utf8_lossy(&buf[head_end..])].join("\n");
                 log.lock().unwrap().push((sent.trim_end().to_string(), header("authorization")));
+                // Statut 0 : l'ordinateur disparaît sans répondre.
+                if status == 0 {
+                    continue;
+                }
                 let reply = format!("HTTP/1.1 {status} R\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
                 let _ = tls.write_all(reply.as_bytes());
                 tls.conn.send_close_notify();

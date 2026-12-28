@@ -7,6 +7,13 @@
     "invalid": "réponse d'Admin illisible : {error}",
     "no_request_id": "identifiant de demande absent"
   },
+  "station_offer": {
+    "update": "KyberNow Station {version} est disponible pour cet ordinateur. Environ une minute.",
+    "update_away": "KyberNow Station {version} est disponible pour cet ordinateur. Il sera injoignable quelques minutes, le temps de l'installer.",
+    "installing": "Mise à jour de la Station…",
+    "setup": "KyberNow Station {version} est disponible. Elle s'installe sur l'ordinateur, avec l'installateur.",
+    "away": "KyberNow Station {version} est disponible. Installez-la chez vous depuis un appareil de confiance, ou devant l'ordinateur."
+  },
   "station": {
     "unsupported": "cette version de KyberNow Station ne le permet pas : mettez-la à jour depuis Admin"
   },

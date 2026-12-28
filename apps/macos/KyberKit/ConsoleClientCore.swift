@@ -180,13 +180,14 @@ public enum StationOffer {
         /// Dernière lecture « Hors de chez vous » (`ConsoleClient.stationAway`) : de même.
         public var awayAppVersion: String?
         public var awayAt: UInt64 = 0
+        public var awayNotBefore: UInt64 = 0
 
         public init() {}
 
         enum CodingKeys: String, CodingKey {
             case snoozedVersion = "snoozed_version", snoozedAt = "snoozed_at"
             case checkedAppVersion = "checked_app_version", checkedAt = "checked_at"
-            case awayAppVersion = "away_app_version", awayAt = "away_at"
+            case awayAppVersion = "away_app_version", awayAt = "away_at", awayNotBefore = "away_not_before"
         }
 
         public init(from decoder: Decoder) throws {
@@ -197,6 +198,7 @@ public enum StationOffer {
             checkedAt = (try? c.decodeIfPresent(UInt64.self, forKey: .checkedAt)) ?? 0
             awayAppVersion = try? c.decodeIfPresent(String.self, forKey: .awayAppVersion)
             awayAt = (try? c.decodeIfPresent(UInt64.self, forKey: .awayAt)) ?? 0
+            awayNotBefore = (try? c.decodeIfPresent(UInt64.self, forKey: .awayNotBefore)) ?? 0
         }
 
         /// « Plus tard » sur le bandeau (ou dans l'avis) pour cette version.
@@ -235,6 +237,8 @@ public enum StationOffer {
     /// Ce que le cœur rend pour un ordinateur.
     public struct Result: Equatable, Sendable {
         public var banner: Banner = .none
+        /// Ce que dit le bandeau, dans la langue de l'app.
+        public var text = ""
         /// « · Mise à jour » après l'état, dans la rangée des autres ordinateurs.
         public var chip = false
         /// L'ordinateur entre dans l'avis après une mise à jour de l'app, pour cette version.
@@ -254,10 +258,11 @@ public enum StationOffer {
     /// Le calcul du cœur pour un ordinateur : `station` d'Admin (nil : Station
     /// trop ancienne, ou pas encore lue), `mayUpdate` (appairé, ou droit
     /// `admin` d'un compte), `online`, `away` (seulement par le relais),
-    /// `inSession` (une session de l'app est ouverte).
-    public static func evaluate(station: StationInfo?, mayUpdate: Bool, online: Bool, away: Bool, inSession: Bool,
+    /// `inSession` (une session de l'app est ouverte) ; `awayUpdate`,
+    /// `canUpdate` de `ConsoleClient.stationAway`, gardé avec l'annonce.
+    public static func evaluate(station: StationInfo?, mayUpdate: Bool, online: Bool, away: Bool, awayUpdate: Bool = false, inSession: Bool,
                                 memory: Memory, now: UInt64 = StationOffer.now, appVersion: String = StationOffer.appVersion) -> Result {
-        var input: [String: Any] = ["may_update": mayUpdate, "online": online, "away": away, "in_session": inSession,
+        var input: [String: Any] = ["may_update": mayUpdate, "online": online, "away": away, "away_update": awayUpdate, "in_session": inSession,
                                     "now": now, "app_version": appVersion]
         if let station { input["station"] = station.coreJSON }
         if let data = try? JSONEncoder().encode(memory), let m = try? JSONSerialization.jsonObject(with: data) { input["memory"] = m }
@@ -274,6 +279,7 @@ public enum StationOffer {
         case let ("away", v?): r.banner = .away(v)
         default: r.banner = .none
         }
+        r.text = json["text"] as? String ?? ""
         r.chip = json["chip"] as? Bool ?? false
         r.noticeVersion = (json["notice_version"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         r.shouldCheck = json["should_check"] as? Bool ?? false

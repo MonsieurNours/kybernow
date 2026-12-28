@@ -13,7 +13,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::computer::Role;
-use crate::console::{Console, StationInfo};
+use crate::console::{Console, ConsoleError, StationInfo};
+use crate::i18n::{self, Lang, tr};
+use crate::relay::RelayError;
 use crate::update::newer;
 
 /// « Plus tard » : le bandeau revient au bout de 7 jours (ou avec une
@@ -21,6 +23,9 @@ use crate::update::newer;
 pub const SNOOZE_SECS: u64 = 7 * 24 * 3600;
 /// Au plus une demande de vérification par jour et par ordinateur.
 pub const CHECK_EVERY_SECS: u64 = 24 * 3600;
+/// Après un refus par le relais (compte, droit, accès coupé) : pas de nouvelle
+/// lecture avant ce temps.
+pub const REFUSED_WAIT_SECS: u64 = 2 * 3600;
 /// L'avis après une mise à jour de l'app attend au plus ce temps les
 /// vérifications des ordinateurs en ligne.
 pub use kybernow_rules::limits::STATION_NOTICE_WAIT_SECS as NOTICE_WAIT_SECS;
@@ -43,6 +48,9 @@ pub struct Memory {
     pub away_app_version: Option<String>,
     #[serde(default)]
     pub away_at: u64,
+    /// Refusée : pas avant cet instant ([`REFUSED_WAIT_SECS`]).
+    #[serde(default)]
+    pub away_not_before: u64,
 }
 
 impl Memory {
@@ -78,10 +86,13 @@ pub struct Context {
     /// Joignable : sur le réseau, ou par le relais (`away`).
     #[serde(default)]
     pub online: bool,
-    /// Joignable seulement par le relais (« Hors de chez vous ») : Admin
-    /// refuse la mise à jour par là.
+    /// Joignable seulement par le relais (« Hors de chez vous »).
     #[serde(default)]
     pub away: bool,
+    /// Et cet appareil peut la mettre à jour par là : [`Away::can_update`],
+    /// gardé avec l'annonce.
+    #[serde(default)]
+    pub away_update: bool,
     /// Une session de cet appareil est ouverte (avec cet ordinateur ou un autre).
     #[serde(default)]
     pub in_session: bool,
@@ -103,7 +114,7 @@ pub enum Banner {
     Installing,
     /// La version exige l'installateur, sur l'ordinateur ; « Plus tard » seul.
     Setup { version: String },
-    /// Hors de chez vous : l'app ne peut pas la mettre à jour ; « Plus tard » seul.
+    /// Hors de chez vous, et pas depuis cet appareil ; « Plus tard » seul.
     Away { version: String },
 }
 
@@ -111,7 +122,7 @@ pub enum Banner {
 fn offered(ctx: &Context) -> Option<&StationInfo> {
     let station = ctx.station.as_ref()?;
     let u = &station.update;
-    (ctx.may_update && ctx.online && (u.available || u.installing) && !station.restarting).then_some(station)
+    ((ctx.may_update || (ctx.away && ctx.away_update)) && ctx.online && (u.available || u.installing) && !station.restarting).then_some(station)
 }
 
 /// Le bandeau de l'ordinateur choisi (jamais en session, jamais hors ligne).
@@ -133,11 +144,26 @@ pub fn banner(ctx: &Context, memory: &Memory) -> Banner {
     } else if !u.installable {
         // Paquet refusé : la rubrique Station des réglages le dit.
         Banner::None
-    } else if ctx.away {
+    } else if ctx.away && !ctx.away_update {
         Banner::Away { version }
     } else {
         Banner::Update { version }
     }
+}
+
+/// Ce que dit le bandeau ; vide pour [`Banner::None`]. Hors de chez soi, la mise à
+/// jour se propose comme à la maison à qui en a le droit, en disant que
+/// l'ordinateur ne répondra plus pendant ce temps : personne n'est devant.
+pub fn banner_text(ctx: &Context, banner: &Banner, lang: Lang) -> String {
+    let (key, version) = match banner {
+        Banner::None => return String::new(),
+        Banner::Installing => ("installing", ""),
+        Banner::Update { version } if ctx.away => ("update_away", version.as_str()),
+        Banner::Update { version } => ("update", version.as_str()),
+        Banner::Setup { version } => ("setup", version.as_str()),
+        Banner::Away { version } => ("away", version.as_str()),
+    };
+    tr(lang, &format!("station_offer.{key}"), &[("version", version)])
 }
 
 /// La puce « · Mise à jour » d'un ordinateur dans la rangée des autres
@@ -197,6 +223,12 @@ pub struct Away {
 /// Lire l'annonce d'une Station « Hors de chez vous » : une fois par jour et
 /// par ordinateur, ou quand la version de l'app a changé.
 pub fn away_due(memory: &Memory, app_version: &str, now: u64) -> bool {
+    // Un refus ne se redemande pas à chaque passage : la Station compte les
+    // refus d'une même adresse, et toute la maison en souffrirait. (Horloge
+    // reculée depuis : l'attente ne s'allonge pas.)
+    if now < memory.away_not_before && memory.away_not_before - now <= REFUSED_WAIT_SECS {
+        return false;
+    }
     memory.away_app_version.as_deref() != Some(app_version) || now >= memory.away_at.saturating_add(CHECK_EVERY_SECS)
 }
 
@@ -217,18 +249,23 @@ pub fn look_away(console: &Console, memory: &Memory, app_version: &str, now: u64
         Ok(info) => info,
         Err(e) => {
             log::info!("mise à jour de la Station : {} pas lu par le relais ({e})", console.host());
+            // Pas joint : au prochain passage. Le reste est un refus.
+            if !matches!(e, ConsoleError::Network(_) | ConsoleError::Relay(RelayError::Unreachable(_) | RelayError::StationOffline)) {
+                out.memory.away_not_before = now + REFUSED_WAIT_SECS;
+            }
             return out;
         }
     };
     out.memory.away_app_version = Some(app_version.to_string());
     out.memory.away_at = now;
+    out.memory.away_not_before = 0;
     // Chez lui, cet appareil pourrait-il la mettre à jour ? Ajouté sans
     // confiance, ou par une invitation : rien à lui dire.
     let at_home = info.access.as_ref().is_none_or(|a| a.update || matches!(a.role, Role::Trusted | Role::Legacy));
     let Some(station) = info.station.clone().filter(|_| at_home) else { return out };
     // Une Station d'avant les rôles ne dit pas ce qu'elle laisse faire par ici.
     out.can_update = info.access.as_ref().is_some_and(|a| a.update);
-    let ctx = Context { station: Some(station.clone()), may_update: out.can_update, online: true, away: true, in_session: false, now };
+    let ctx = Context { station: Some(station.clone()), may_update: out.can_update, online: true, away: true, away_update: out.can_update, in_session: false, now };
     let checked = should_check(&ctx, memory, app_version).then(|| console.station_check());
     out.station = Some(match checked {
         Some(Ok(answer)) => {
@@ -280,6 +317,8 @@ pub struct Input {
 #[derive(Debug, Clone, Serialize)]
 pub struct Output {
     pub banner: Banner,
+    /// [`banner_text`], dans la langue de l'app.
+    pub text: String,
     pub chip: bool,
     pub notice_version: Option<String>,
     pub should_check: bool,
@@ -287,8 +326,10 @@ pub struct Output {
 
 /// Tout le calcul pour un ordinateur, en une fois (interfaces C et JNI).
 pub fn evaluate(input: &Input) -> Output {
+    let banner = banner(&input.context, &input.memory);
     Output {
-        banner: banner(&input.context, &input.memory),
+        text: banner_text(&input.context, &banner, i18n::current()),
+        banner,
         chip: chip(&input.context),
         notice_version: notice_version(&input.context),
         should_check: should_check(&input.context, &input.memory, &input.app_version),
@@ -314,6 +355,7 @@ mod tests {
             may_update: true,
             online: true,
             away: false,
+            away_update: false,
             in_session: false,
             now: NOW,
         }
@@ -377,6 +419,20 @@ mod tests {
         assert_eq!(banner(&c, &Memory::default()), Banner::Away { version: "0.11.3".into() });
         assert_eq!(notice_version(&c), None);
 
+        // Un appareil qui le peut d'ici la propose comme à la maison, et prévient.
+        c.away_update = true;
+        let b = banner(&c, &Memory::default());
+        assert_eq!(b, Banner::Update { version: "0.11.3".into() });
+        for (lang, home, warned) in [(Lang::Fr, "une minute", "injoignable quelques minutes"), (Lang::En, "a minute", "unreachable for a few minutes")] {
+            assert!(banner_text(&c, &b, lang).contains(warned));
+            let at_home = Context { away: false, ..c.clone() };
+            assert!(banner_text(&at_home, &b, lang).contains(home) && !banner_text(&at_home, &b, lang).contains(warned));
+            for b in [Banner::Installing, Banner::Setup { version: "1".into() }, Banner::Away { version: "1".into() }] {
+                assert!(!banner_text(&c, &b, lang).starts_with("station_offer."), "{b:?}");
+            }
+        }
+        assert!(banner_text(&c, &Banner::Away { version: "0.11.3".into() }, Lang::Fr).contains("appareil de confiance"));
+
         let mut u = available("0.11.3");
         u.installing = true;
         assert_eq!(banner(&ctx("0.11.2", u), &Memory::default()), Banner::Installing);
@@ -418,6 +474,16 @@ mod tests {
             let (a, lines) = look(access, &m);
             assert_eq!((lines.len(), a.station), (1, None), "{access}");
         }
+        // Refusé : noté, et plus rien pendant au moins une heure, même si l'app change de version.
+        let (port, seen, fp) = fake_admin_pinned(vec![(401, "", r#"{"error":"non"}"#); 4]);
+        let console = Console::new("127.0.0.1", port, "mac", "x", Some(fp));
+        let mut kept = look_away(&console, &m, "0.90.1", NOW).memory;
+        let once = seen.lock().unwrap().len();
+        for later in [1, 60, 3600] {
+            kept = look_away(&console, &kept, "0.90.2", NOW + later).memory;
+        }
+        assert_eq!((once, seen.lock().unwrap().len()), (1, 1));
+        assert!(away_due(&kept, "0.90.1", NOW + REFUSED_WAIT_SECS) && away_due(&kept, "0.90.1", NOW - 30 * 24 * 3600));
         // Pas joint : nouvel essai la prochaine fois.
         let off = look_away(&Console::new("127.0.0.1", 1, "mac", "x", None), &m, "0.90.1", NOW);
         assert_eq!(off, Away::default());

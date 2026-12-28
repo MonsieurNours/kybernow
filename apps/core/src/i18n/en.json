@@ -7,6 +7,13 @@
     "invalid": "unreadable response from Admin: {error}",
     "no_request_id": "request ID missing"
   },
+  "station_offer": {
+    "update": "KyberNow Station {version} is available for this computer. About a minute.",
+    "update_away": "KyberNow Station {version} is available for this computer. It will be unreachable for a few minutes while it installs.",
+    "installing": "Updating the Station…",
+    "setup": "KyberNow Station {version} is available. It installs on the computer, with the installer.",
+    "away": "KyberNow Station {version} is available. Install it at home from a trusted device, or at the computer."
+  },
   "station": {
     "unsupported": "this version of KyberNow Station can’t do this: update it from Admin"
   },
