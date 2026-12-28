@@ -12,7 +12,7 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JString};
+use jni::objects::{JByteArray, JClass, JFloatArray, JLongArray, JObject, JString};
 use jni::sys::{jboolean, jdouble, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use ndk::native_window::NativeWindow;
@@ -496,25 +496,54 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wakeParseMa
     })
 }
 
-/// Réveille un ordinateur (Wake-on-LAN) : `targets_json`, les cartes gardées
-/// par l'app pour cet ordinateur (`wake` de `consoleInfo`, une liste ; une
-/// cible seule, par exemple `{"mac": "…", "ipv4": "…"}` d'une adresse saisie,
-/// passe aussi). Le paquet magique part vers la diffusion du sous-réseau de
-/// chaque carte, vers 255.255.255.255 et vers sa dernière adresse IPv4, en
-/// direct. Rend 0 dès qu'un paquet est parti, 20 sans cible lisible, 1 si
-/// aucun n'est parti. Rapide, mais hors du fil principal.
+/// Réveille un ordinateur (docs/reveil.md) : `targets_json`, les cartes gardées
+/// par l'app pour cet ordinateur (`wake` de `consoleInfo`, billet compris ; ou
+/// une adresse saisie), son nom, et les consoles de ses autres ordinateurs
+/// « Hors de chez vous » (par le relais, tenues jusqu'au retour). Un autre ordinateur allumé de son réseau
+/// envoie le paquet, sinon cet appareil. Rend `{"sent", "by", "why",
+/// "no_target", "text", "silent"}` : `text` pendant l'attente, `silent` si
+/// l'ordinateur ne revient pas. De 8 à 24 secondes au plus, hors du fil principal.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wake(mut env: Env, _: JClass, targets_json: JString) -> jint {
-    kybernow_core::ffi_guard!(1 => {
-        let json = string(&mut env, &targets_json);
-        match wake::send(&wake::targets_from_json(&json)) {
-            Ok(_) => 0,
-            Err(wake::WakeError::NoTarget) => 20,
-            Err(e) => {
-                log::warn!("réveil : {e}");
-                1
-            }
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wake(mut env: Env, _: JClass, targets_json: JString, name: JString, away: JLongArray) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let (json, name) = (string(&mut env, &targets_json), string(&mut env, &name));
+        let mut handles = vec![0; env.get_array_length(&away).unwrap_or(0) as usize];
+        if env.get_long_array_region(&away, 0, &mut handles).is_err() {
+            handles.clear();
         }
+        let away: Vec<&Console> = handles.into_iter().filter_map(console).collect();
+        let outcome = wake::run(&wake::targets_from_json(&json), &away);
+        give(&mut env, &outcome.to_json(kybernow_core::i18n::current(), &name).to_string())
+    })
+}
+
+/// Au lancement, pour chaque ordinateur gardé : un « Réveillé par… » choisi
+/// pendant qu'il dormait attend peut-être son retour (docs/reveil.md).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wakeRemember(mut env: Env, _: JClass, targets_json: JString) {
+    kybernow_core::ffi_guard!({ wake::remember(&wake::targets_from_json(&string(&mut env, &targets_json))) })
+}
+
+/// « Réveillé par… » changé pendant que l'ordinateur dort : `by`, une Station,
+/// ou vide, Auto. Rend les cartes à garder à la place des anciennes ; nul sans billet.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wakeChoose(mut env: Env, _: JClass, targets_json: JString, by: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let mut targets = wake::targets_from_json(&string(&mut env, &targets_json));
+        let by = string(&mut env, &by);
+        if !wake::choose(&mut targets, Some(by.as_str()).filter(|b| !b.is_empty())) {
+            return std::ptr::null_mut();
+        }
+        give(&mut env, &serde_json::to_string(&targets).unwrap_or_default())
+    })
+}
+
+/// « Réveillé par… » à montrer quand l'ordinateur dort : `{"by", "pending", "text"}`, ou `null`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wakeChoice(mut env: Env, _: JClass, targets_json: JString, name: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let (json, name) = (string(&mut env, &targets_json), string(&mut env, &name));
+        give(&mut env, &wake::choice_json(&wake::targets_from_json(&json), kybernow_core::i18n::current(), &name).to_string())
     })
 }
 

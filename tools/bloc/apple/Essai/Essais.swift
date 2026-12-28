@@ -161,6 +161,83 @@ struct EssaisView: View {
         bouge.cancel()
         fenetre.close()
         b.onFrame = nil
+
+        // Une connexion : les étapes mènent le trait et la lueur ; l'image n'attend pas l'affichage.
+        b = neuf()
+        b.setPicture(Self.entree)
+        await dort(500)
+        let etapes = CrystalSteps(.computer, block: b)
+        var trait: Float = 0, lueur: Float = 0, dessins = 0, annonces: [Int] = []
+        b.onFrame = { trait = $0.n.5; lueur = $0.n.33; dessins += 1 }
+        etapes.onStep = { annonces.append($0.current) }
+        let suivi = NSHostingController(rootView: CrystalStepsReader(etapes) { m in EtapesListe(moment: m, corps: 18) })
+        let carte = NSWindow(contentViewController: suivi)
+        carte.isReleasedWhenClosed = false
+        carte.level = .floating
+        carte.orderFrontRegardless()
+        etapes.at(.firstImages)
+        await dort(1200)
+        dit("les étapes mènent le trait et la lueur", annonces == [0, 1, 2] && abs(trait - 2.0 / 3) < 0.001 && lueur == 1, "\(annonces), trait \(trait), lueur \(lueur)")
+        // Fenêtre cachée : plus rien ne se dessine, ni le bloc ni les marques.
+        let fenetreDuBloc = NSApp.windows.first { $0 !== carte && $0.isVisible }
+        fenetreDuBloc?.orderOut(nil)
+        await dort(400)
+        dessins = 0
+        await dort(1000)
+        let caches = dessins
+        fenetreDuBloc?.orderFrontRegardless()
+        await dort(600)
+        dit("fenêtre cachée : la lueur ne se dessine pas", caches == 0 && dessins > 5, "\(caches) images cachée, \(dessins) au retour")
+        b.videoReady()
+        etapes.picture()
+        b.open()
+        let debut = CACurrentMediaTime()
+        let ouvert = await attend(.opening)
+        let attendu = (CACurrentMediaTime() - debut) * 1000
+        dit("l'image coupe court aux étapes", ouvert && attendu < 220, String(format: "ouverture après %.0f ms", attendu))
+        _ = await attend(.gone)
+        dit("la session n'a plus ni lueur ni étape à dessiner", lueur == 0 && !etapes.moving)
+        // Neuf secondes sur la même étape : la phrase vient, la lumière passe toujours, et rien ne s'emballe.
+        b.close()
+        _ = await attend(.rest)
+        let lente = CrystalSteps(.computer, block: b)
+        var marques = 0, eclaires = 0, phrase = 0.0
+        suivi.rootView = CrystalStepsReader(lente) { m in
+            marques += 1
+            if m.rows[0].light.to > m.rows[0].light.from { eclaires += 1 }
+            phrase = m.rows[0].noteAlpha
+            return EtapesListe(moment: m, corps: 18)
+        }
+        await dort(7000)
+        let avantPhrase = phrase
+        eclaires = 0
+        await dort(2000)
+        dit("neuf secondes : la phrase vient, sans emballement", avantPhrase == 0 && phrase == 1 && eclaires > 20 && marques < 9 * 130, "\(marques) dessins, \(eclaires) éclairés les deux dernières secondes")
+        // Annuler pendant que l'écran se dessine encore : la lueur s'éteint et ne revient pas.
+        lente.at(.firstImages)
+        lente.stop()
+        b.close()
+        await dort(1500)
+        dessins = 0
+        marques = 0
+        await dort(1000)
+        dit("annuler éteint la lueur pour de bon", lueur == 0 && trait == 0 && dessins == 0 && marques == 0, "\(dessins) images du bloc, \(marques) des marques")
+        // Mouvement réduit : quelques dessins, puis le silence jusqu'à la phrase.
+        let calme = CrystalSteps(.computer, reduced: true)
+        marques = 0
+        suivi.rootView = CrystalStepsReader(calme) { m in
+            marques += 1
+            return EtapesListe(moment: m, corps: 18)
+        }
+        await dort(400)
+        calme.setReduced(true)   // la vue a suivi le réglage du Mac ; l'essai l'impose
+        await dort(400)
+        marques = 0
+        await dort(2000)
+        dit("mouvement réduit : pas de boucle", marques == 0, "\(marques) dessins en deux secondes")
+        carte.close()
+        b.onFrame = nil
+
         #endif
 
         // 10. Mouvement réduit, au retour d'une session.

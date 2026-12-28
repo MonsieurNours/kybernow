@@ -61,6 +61,7 @@ internal object NativeBlock {
     /** Faux, pour les deux : rien ne change, inutile de redessiner. */
     external fun lean(h: Long, x: Double, y: Double, now: Boolean): Boolean
     external fun pointer(h: Long, x: Double, y: Double): Boolean
+    external fun step(h: Long, n: Int, of: Int)
     external fun beam(h: Long, share: Double, ms: Double)
     external fun open(h: Long)
     external fun videoReady(h: Long)

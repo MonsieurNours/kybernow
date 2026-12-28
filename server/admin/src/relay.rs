@@ -1369,6 +1369,11 @@ pub fn class_of(method: &Method, path: &str) -> Class {
     if path == "/api/computer" || path.starts_with("/api/computer/") || path == "/api/titles" || path.starts_with("/api/titles/") {
         return Class::Settings;
     }
+    // Réveiller un autre ordinateur (docs/reveil.md) : le laissez-passer ne passe
+    // que par le tunnel des apps.
+    if path == "/api/wake" {
+        return Class::Settings;
+    }
     // Consoles PlayStation du réseau (docs/relais.md) : un appareil appairé.
     if path == "/api/consoles" || path == "/api/consoles/beat" {
         return Class::Device;

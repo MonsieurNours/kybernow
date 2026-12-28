@@ -33,7 +33,7 @@ use crate::launch::{Launch, LaunchKind};
 use crate::relay::Via;
 use crate::rights::{self, Caller, Who};
 use crate::titles::api as titles;
-use crate::{lend, lend_api, recording, share, share_api};
+use crate::{lend, lend_api, recording, share, share_api, wake_others};
 
 /// « Essayer 15 s ».
 const TRY_FOR: Duration = Duration::from_secs(15);
@@ -60,6 +60,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/computer/sound", put(put_sound))
         .route("/api/computer/awake", put(put_awake))
         .route("/api/computer/startup", put(put_startup))
+        .route("/api/computer/wake/others", put(put_wake_others))
+        .route("/api/computer/wake/by", put(put_wake_by))
+        .route("/api/computer/wake/computers/{id}", put(put_wake_computer).delete(forget_wake_computer))
         .route("/api/computer/apps", get(apps))
         .route("/api/computer/apps/refresh", post(refresh_apps))
         .route("/api/computer/apps/icon/{name}", get(app_icon))
@@ -201,6 +204,7 @@ async fn overview(State(s): State<AppState>, Extension(me): Extension<Caller>, v
         "screen": screen_view(&s),
         "sound": sound_view(&s),
         "wake": crate::wake::cards(),
+        "waking": wake_others::view(&s),
         "awake": awake_view(&s),
         "startup": startup_view(&s).await,
         "titles": titles::settings(&s),
@@ -386,6 +390,67 @@ async fn put_startup(State(s): State<AppState>, Extension(me): Extension<Caller>
     blocking(move || st.autostart.set(b.with_computer)).await?;
     changed(&s, &me, if b.with_computer { "startupOn" } else { "startupOff" });
     Ok(Json(json!({ "startup": startup_view(&s).await })))
+}
+
+// --- Réveil entre ordinateurs (docs/reveil.md) ------------------------------------------------------
+
+fn waking(s: &AppState) -> Answer {
+    Ok(Json(json!({ "waking": wake_others::view(s) })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WakeOthersBody {
+    /// « Peut réveiller vos autres ordinateurs ».
+    enabled: bool,
+}
+
+async fn put_wake_others(State(s): State<AppState>, Extension(me): Extension<Caller>, bytes: axum::body::Bytes) -> Answer {
+    let b: WakeOthersBody = body(&bytes)?;
+    wake_others::set_others(&s, b.enabled)?;
+    changed(&s, &me, "wakeOthers");
+    waking(&s)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WakeByBody {
+    /// L'ordinateur choisi, ou `null` : Auto.
+    computer: Option<String>,
+    /// `wake_pass.changes`, quand ce choix a été fait pendant que l'ordinateur dormait.
+    changes: Option<u64>,
+}
+
+async fn put_wake_by(State(s): State<AppState>, Extension(me): Extension<Caller>, bytes: axum::body::Bytes) -> Answer {
+    let b: WakeByBody = body(&bytes)?;
+    wake_others::set_by(&s, b.computer.as_deref(), b.changes)?;
+    changed(&s, &me, "wakeBy");
+    waking(&s)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WakeComputerBody {
+    name: Option<String>,
+    /// « {n} peut être réveillé d'ici ».
+    allowed: Option<bool>,
+}
+
+/// `PUT /api/computer/wake/computers/{id}` : un appareil de confiance présente
+/// un autre de ses ordinateurs. L'app n'en donne que l'identité : la suite se
+/// dit entre les deux Stations.
+async fn put_wake_computer(State(s): State<AppState>, Extension(me): Extension<Caller>, Path(id): Path<String>, bytes: axum::body::Bytes) -> Answer {
+    let b: WakeComputerBody = body(&bytes)?;
+    if wake_others::introduce(&s, &me, &id, b.name.as_deref(), b.allowed)? || b.allowed.is_some() {
+        changed(&s, &me, "wakeComputers");
+    }
+    waking(&s)
+}
+
+async fn forget_wake_computer(State(s): State<AppState>, Extension(me): Extension<Caller>, Path(id): Path<String>) -> Answer {
+    wake_others::forget(&s, &id).await?;
+    changed(&s, &me, "wakeComputers");
+    waking(&s)
 }
 
 // --- Applications --------------------------------------------------------------------------------

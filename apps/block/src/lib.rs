@@ -2,7 +2,7 @@
 //!
 //! - [`gl`] : le moteur OpenGL ES 3 (ou OpenGL 3), dessiné dans le contexte
 //!   courant de l'app : le rendu de SDL sous Linux et sur LG, une vue d'Android.
-//! - [`capi`] : l'état commun ([`kybernow_rules::block`]) par un pont C, pour le
+//! - [`capi`] : l'état commun ([`kybernow_rules::block`], et [`steps`]) par un pont C, pour le
 //!   moteur Metal des apps Apple (apps/apple/Block).
 //! - [`android`] : les deux, par JNI, pour `BlockView.kt`.
 //!
@@ -16,3 +16,5 @@ pub mod android;
 pub mod capi;
 
 pub use kybernow_rules::block::*;
+/// Les étapes d'une connexion.
+pub use kybernow_rules::steps;

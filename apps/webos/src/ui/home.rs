@@ -165,7 +165,15 @@ pub fn draw(app: &App, cv: &mut Canvas, assets: &Assets, f: &mut Frame) {
                 _ if custom => tr("Vos propres réglages.", "Your own settings."),
                 _ => profile_phrase(h.settings.profile),
             };
-            cv.text_fit(chips_x + 4.0, by + 84.0 + 44.0, Text::new(Font::Regular, 22.0, FROST_3), phrase, W - chips_x - 200.0);
+            match app.wake_note(&h.id).filter(|_| f.focus != Target::HdrChip) {
+                // Sous toute la rangée, jusqu'à deux lignes : hors ligne, aucun bandeau ne vient dessous.
+                Some(note) => {
+                    cv.paragraph(100.0, by + 84.0 + 44.0, Text::new(Font::Regular, 22.0, FROST_2), note, W - 300.0, 32.0);
+                }
+                None => {
+                    cv.text_fit(chips_x + 4.0, by + 84.0 + 44.0, Text::new(Font::Regular, 22.0, FROST_3), phrase, W - chips_x - 200.0);
+                }
+            }
             // La mise à jour de la Station, sous la rangée (docs/link-ui.md, « Mise à jour des Stations »).
             if paired {
                 super::welcome::paired_banner(app, cv, f, by + 84.0 + 70.0);

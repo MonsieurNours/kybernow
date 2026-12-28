@@ -20,7 +20,7 @@ window.rend = async ({ nom, textures, valeurs: v }, D, refs) => {
   const I = E.g.getExtension("WEBGL_debug_renderer_info"); window.carte = E.g.getParameter(I ? I.UNMASKED_RENDERER_WEBGL : E.g.RENDERER);
   await E.load(noms, (n) => fichier(n, textures));
   if (v.fond || v.image) { const i = await charge(refs + D.entree); S.setImage(i); b.setPicture([i.naturalWidth, i.naturalHeight]); }
-  const k = document.createElement("canvas"), f = b.tick(0); if (!v.fond) f.n[8] = 0; f.fade = 0; S.draw(f, noms, k.getContext("2d", { alpha: false }));
+  const k = document.createElement("canvas"), f = b.tick(0); if (!v.fond) f.n[8] = 0; f.fade = 0; if (v.lueur) f.n.set([v.lueur, 1], 32); S.draw(f, noms, k.getContext("2d", { alpha: false }));
   E.destroy(); return k.toDataURL("image/png").slice(22);
 };
 // La première image d'un démarrage, et l'image du système posée sur le même fond : deux PNG.

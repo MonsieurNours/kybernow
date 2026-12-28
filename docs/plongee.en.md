@@ -157,6 +157,50 @@ A PlayStation console is not a cube but a **stele**: same plaster, same crystal,
 
 Off: plaster at 42% of its brightness when dark and 80% when light, crystal `d-eteint`, beam in ink.
 
+## The steps
+
+The connection screen shows three steps, always visible, and a passing light: it says "this is moving", never "this far along". Contract: [FONCTIONS.md](refonte-0.90/FONCTIONS.md), section 1 (in French). Everything is computed once, in `kybernow_rules::steps`; the app says what the core announces and lays out what it gets.
+
+| The app says | When |
+|---|---|
+| route | On creation: computer; console that is on (two steps); sleeping console (waking added) |
+| `at(step)` | On every `Status` of the core: `Preparing`, `Connecting`, `FirstImages`, `StationRestarting`. In any order: a step back shows at once |
+| `picture()` | With the block's `open()`, when the first picture is there. The display stops where it is: the picture never waits |
+| `stop()` | With the block's `close()`, as soon as the connection is cancelled or fails: the leaving screen no longer lights the block. Pages: `stop()` on what `run` returns |
+| `tick(time)` | On every frame, then only when `next` asks for it: 0, on the next frame; a delay, in that many ms; infinite, nothing left to do |
+
+| It gets, for each line | |
+|---|---|
+| `state`, `label` | To come, under way, done; the key of the text. With several displays or a lent computer, the app writes its own on the first line ([link-ui.md](link-ui.md), "Connexion") |
+| `note`, `note_alpha` | The sentence below, 8 s after the step began, and its fade. **Keep its room** while it is invisible: "Cancel" never moves |
+| `now`, `done` | The colour of the text, between `stepMark.todo…`, that of ordinary text and `stepMark.done…` |
+| `plaster_…`, `crystal_…`, `line`, `light`, `from`, `to` | The mark |
+
+- **One object per connection.** After `picture()` or `stop()` it is spent: "Try again" after an error, or a new connection, needs a new one. The retry the core makes by itself (Station restarting) keeps the same one.
+- **The queue.** A step passed in a flash shows for 180 ms, then the next one. The Station restarting takes the place of the step under way, with no countdown and no "Longer than usual"; at the next announcement the display goes where the core says, that is to the first step.
+- **The mark**, on the symbol's 48 grid, view widened by 2: the two halves, filled (opacity `…_fill`) then outlined at 3.4, each between the colour of the text and the accent (`…_accent`); the cut in the accent, 4.5, opacity `line`; the piece of cut from `from` to `to`, 9.5, round ends, colour `beam`, opacity `light`, with two halos in `sheath` (2 and 6 points). Measures: `stepMark` in `jetons.json`. Two dimensions are enough, without the block's engine.
+- **The large block**: `step(n, of)`, when `current` or `restarting` changes. A third of the beam per step **passed** (260 ms, 200 ms for the first, curve `out`) and the glow in the cut. `open()` finishes the beam and puts the glow out in 120 ms, wherever it stands; `close()` puts it out too.
+- **A single clock**: the light of the marks and the glow of the block depend on the time alone (`steps::light`). Give both the same time.
+- **Reduced motion**: no light, no glow, no fade; the mark under way is half full, and nothing is redrawn between two steps. **Hidden view**: nothing is drawn.
+- **Screen reader**: one announcement when the step changes (`titles.cx.dit`); for the restart, its text alone.
+
+| Where | Computation and clock | Mark |
+|---|---|---|
+| Mac, iPhone, iPad, Apple TV | `CrystalSteps`, `CrystalStepsReader` (`apps/apple/Block`) | `KNStepMark` (`apps/apple/Block`, with the colours of `apps/apple/Cristal`) |
+| Android | `CrystalSteps`, `watch()` | `StepMark` |
+| Pages, Windows app | `Steps`, `run` (`produits/web/etapes.js`) | `stepMark`, `paintMark` |
+| Linux, Raspberry Pi, LG | `kybernow_rules::steps::Steps`; call `tick` again as `next` says | to draw with `MARK_TOP_LEFT`, `MARK_BOTTOM_RIGHT` and `STEP_MARK_…` from `rust/tokens.rs` |
+
+```swift
+let steps = CrystalSteps(.computer, block: block)      // the large block's beam follows by itself
+steps.at(.connecting)
+CrystalStepsReader(steps) { m in ForEach(m.rows) { … } }
+steps.picture(); block.open()                          // the first picture is there
+steps.stop(); block.close()                            // or: cancelled, failed
+```
+
+The glow is drawn by the common program (`attente` in `commun.glsl`), over the closed block: `N[8]`, its place along the cut from 0 to 1, then its opacity. The still level has none.
+
 ## Accessibility
 
 The block is decorative: the computer's state is always written next to it. For reduced motion, see [mouvement.en.md](mouvement.en.md), “Reduced motion”.
@@ -166,8 +210,9 @@ The block is decorative: the computer's state is always written next to it. For 
 | Tool | What it does |
 |---|---|
 | `brand/v3/tools/releve-plongee.mjs [folder]` | Remakes the thirteen references of the live block; with a folder, the same ones as lossless PNG |
-| `tools/bloc/web/releve-images.mjs <folder>` | The twenty-three of the block in pictures and of the stele, taken from the mockup (kept in `tools/bloc/references`) |
+| `tools/bloc/web/releve-images.mjs <folder>` | The twenty-nine of the block in pictures and of the stele, glow included, taken from the mockup (kept in `tools/bloc/references`) |
 | `tools/bloc/web/rendus.mjs`, `tools/bloc/gl.sh`, `tools/bloc/apple/cas.swift` | Render the same cases with WebGL, OpenGL and Metal |
+| `tools/bloc/web/marques.mjs <folder>`; `EssaiMac --marques <image.png>` | The step marks of the mockup, the pages and the Mac, at the same instants |
 | `tools/bloc/compare.py <references> <renders>` | The mean difference and the worst 32-pixel area |
 | `tools/bloc/web/demarrage.mjs <folder>` | The app's first frame against the system's |
 
@@ -206,7 +251,8 @@ Direct3D has no engine: the Windows home screen is a page.
 | `look`, `dark`, `alive` | Shape and tint, theme, online or off |
 | `life(share, ms)` | Half off, for waiting and failure pages: 0 off, 1 online, same curve as `alive` |
 | `stage` | **To give before opening**: the area where the session shows the video, which fits entirely inside it. The picture ends exactly there, black bars included |
-| `beam(share, ms)` | One step of the connection |
+| `step(n, of)` | Step `n` of a connection is under way: "[The steps](#the-steps)" |
+| `beam(share, ms)` | The beam alone, at a steady pace, without the glow |
 | `open` | Go in. Waits with the beam lit if there is no picture yet, and no video |
 | `videoReady` | The video's first frame is on screen, **under** the surface. Before, during or after the opening: it is remembered until `close`, and the surface fades once we are in |
 | `close(place)` | End of session or cancel. Give the new last picture first: it replaces the other one without a fade |
@@ -231,7 +277,7 @@ ZStack { video; CrystalBlockSurface(block, pointer: true); home }
 block.setPicture(lastImage); block.setStage(videoArea); block.open()
 ```
 
-In `project.yml`: `apps/apple/Block`, `brand/v3/produits/swift/BlockProgram.swift`, the WebP files of `plongee/textures/960`, `plongee/images` and `stele` as resources, `SWIFT_INCLUDE_PATHS` to `apps/block/include`. In `apps/apple`: depend on `kybernow-block` with `capi` and re-export it (`pub use kybernow_block::capi::*`), so that its functions are in `libkybernow`. Lists and cards: `CrystalBlockImage`. iPhone at 120 Hz: `CADisableMinimumFrameDurationOnPhone`. The program is compiled at first launch (0.2 to 0.5 s, off the interface thread), then the system keeps it. `CrystalBlock` can be used from any thread. In the "gone" phase, the Metal surface leaves the window.
+In `project.yml`: `apps/apple/Block`, `apps/apple/Cristal`, `brand/v3/produits/swift/BlockProgram.swift` and `KyberNowTokens.swift`, the WebP files of `plongee/textures/960`, `plongee/images` and `stele` as resources, `SWIFT_INCLUDE_PATHS` to `apps/block/include`. In `apps/apple`: depend on `kybernow-block` with `capi` and re-export it (`pub use kybernow_block::capi::*`), so that its functions are in `libkybernow`. Lists and cards: `CrystalBlockImage`. iPhone at 120 Hz: `CADisableMinimumFrameDurationOnPhone`. The program is compiled at first launch (0.2 to 0.5 s, off the interface thread), then the system keeps it. `CrystalBlock` can be used from any thread. In the "gone" phase, the Metal surface leaves the window.
 
 ### Pages and the Windows app
 
@@ -276,7 +322,7 @@ Outside the shipped apps, without Kyber or `Vendor`; `--mesure` writes the frame
 | Mac, iPhone, Apple TV | `tools/bloc/apple/essai.sh mac\|ios\|tvos`; `joue.sh` with `--mesure`, `--essais` or `--latence` on the Mac |
 | Page | serve the repository, open `/tools/bloc/web/`; `mesure.mjs` for the figures, `essais.mjs` for the guarantees |
 | Linux, Raspberry Pi | `tools/bloc/prepare.py`, then `tools/bloc/construit.sh <folder>` and `essai` |
-| Android | `tools/bloc/android/essai.sh`; `am start` with `--ez mesure true`, `--es panne images\|moteur\|contexte` or `--ez petit true` |
+| Android | `tools/bloc/android/essai.sh`; `am start` with `--ez mesure true`, `--es panne images\|moteur\|contexte` `--ez petit true` or `--ez etapes true` |
 
 ### Measured on 28 December 2026
 

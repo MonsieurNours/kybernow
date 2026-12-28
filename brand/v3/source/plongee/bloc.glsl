@@ -64,4 +64,5 @@ vec3 peint(vec2 px){
  float vu=adouci(tete+.02,tete-.10,al)*la,veille=.34*VIE*(1.-FEU)*adouci(pt+.10,pt,al);
  c+=trait(OUV>0.?abs(dn)-e:dn,w*(1.+2.*f))*ep*adouci(1.,.35,OUV)*max(vu,veille)*(JOUR>.5?.85:1.);
  c+=(TEINTE+.5)*exp(-length(vec2(dn,(al-tete)*S))/(S*.045))*.9*la*step(FEU,.999);
+ c=attente(px,c);
  float gr=fract(sin(dot(px,vec2(12.9898,78.233)))*43758.5453)-.5;return c+gr/255.*1.5;}

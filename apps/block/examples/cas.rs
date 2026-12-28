@@ -99,7 +99,7 @@ fn main() {
     };
     let picture = raw("entree");
     let mut times = Vec::new();
-    // nom vivant grand forme teinte jour x y s feu ouv vie part fixe fond image voile px py
+    // nom vivant grand forme teinte jour x y s feu ouv vie part fixe fond image voile px py lueur
     for line in std::fs::read_to_string(dir.join("cas.txt")).unwrap().lines() {
         let c: Vec<&str> = line.split(' ').collect();
         let v = |i: usize| c[i].parse::<f64>().unwrap();
@@ -129,6 +129,9 @@ fn main() {
         f.fade = 0.0;
         if !on(14) {
             f.n[8] = 0.0;
+        }
+        if v(19) > 0.0 {
+            (f.n[32], f.n[33]) = (v(19) as f32, 1.0);
         }
         let mut out = vec![0u8; (w * h * 4) as usize];
         unsafe {

@@ -2810,6 +2810,9 @@ pub struct App {
     /// Le réveil envoyé à un ordinateur, et quand : l'accueil dit « Réveil de
     /// l'ordinateur… » et l'app le sonde toutes les 2 s, 2 min au plus.
     pub waking: Option<(String, Instant)>,
+    /// La demande de réveil de cet ordinateur : le texte de l'attente, et celui
+    /// d'un ordinateur qui ne revient pas (textes du cœur, docs/reveil.md).
+    pub wake_note: Option<(String, String, String)>,
     /// Regarder : l'ordinateur dont l'entrée est demandée (`Action::Watch`), jusqu'à la réponse.
     pub watch_pending: Option<String>,
     /// Multi-écrans : ce que la session prendra pour l'ordinateur choisi
@@ -3073,6 +3076,7 @@ impl App {
             station_origin: Default::default(),
             station_notice: None,
             waking: None,
+            wake_note: None,
             watch_pending: None,
             screens_plan: ScreensPlan::default(),
             join: JoinState::new(),
@@ -4713,6 +4717,7 @@ impl App {
             Target::Wake => {
                 let Some(id) = self.selected().filter(|h| h.can_wake()).map(|h| h.id.clone()) else { return Vec::new() };
                 self.waking = Some((id.clone(), Instant::now()));
+                self.wake_note = None;
                 vec![Action::Wake(id)]
             }
             Target::HostSettings => {
@@ -5079,6 +5084,7 @@ impl App {
                 return vec![Action::Poll];
             }
             self.waking = Some((id.clone(), Instant::now()));
+            self.wake_note = None;
             return vec![Action::Wake(id)];
         }
         vec![Action::Connect { host: id, profile }]
@@ -5698,6 +5704,18 @@ impl App {
     /// Un réveil est en cours pour cet ordinateur (2 min au plus).
     pub fn is_waking(&self, id: &str) -> bool {
         self.waking.as_ref().is_some_and(|(h, t)| h == id && t.elapsed().as_secs() < 120)
+    }
+
+    /// Les autres ordinateurs « Hors de chez vous » : le réveil d'un ordinateur se leur demande par le relais.
+    pub fn away_hosts(&self, but: &str) -> Vec<Host> {
+        self.store.hosts.iter().filter(|h| h.id != but && self.live.get(&h.id).is_some_and(|l| l.online == Online::Away)).cloned().collect()
+    }
+
+    /// Hors ligne, après « Réveiller l'ordinateur » : à la place de la phrase du profil.
+    pub fn wake_note(&self, id: &str) -> Option<&str> {
+        let (_, text, silent) = self.wake_note.as_ref().filter(|(h, ..)| h == id)?;
+        let offline = self.live.get(id).is_some_and(|l| l.online == Online::Offline);
+        offline.then_some(if self.is_waking(id) { text } else { silent })
     }
 
     /// L'ordinateur qu'on réveille, sondé toutes les 2 s.

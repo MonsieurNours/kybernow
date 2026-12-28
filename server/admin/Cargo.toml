@@ -12,6 +12,7 @@ argon2 = "0.5"
 axum = "0.8"
 bytes = "1"
 http-body = "1"
+http-body-util = "0.1"
 axum-server = { version = "0.8.0", features = ["tls-rustls-no-provider"] }
 # Navigateur chiffré de bout en bout (docs/relais.md) : client ACME (JWS ES256, base64url).
 base64 = "0.22"
@@ -45,6 +46,8 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 urlencoding = "2.1.3"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 minisign-verify = "0.3.0"
+# La signature d'une autre Station (`wake_others.rs`) : la version de rustls.
+webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = ["ring", "std"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 
@@ -52,6 +55,10 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # Mac et Linux : la place libre du dossier des enregistrements (statvfs).
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# Veille automatique de KDE (`awake.rs`) : la version de l'agent des écrans.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 
 [target."cfg(windows)".dependencies]
 jpeg-encoder = "0.7.1"
@@ -64,4 +71,3 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Devices
 # Relais simulé (connexion de contrôle) pour les essais de l'enrôlement.
 kybernow-tunnel = { path = "../relay/tunnel", default-features = false, features = ["station", "test-relay", "test-webauthn"] }
 minisign = "0.10.0"
-http-body-util = "0.1"

@@ -225,7 +225,7 @@ fn les_favoris_de_l_ordinateur_ou_de_l_appareil() {
     let (port, seen) = fake_admin_replies(vec![ok(&wire())]);
     let c = Console::new("127.0.0.1", port, "mac", "secret", None);
     assert!(store.set_favourite(&c, "mac", "app-1", true).unwrap().unwrap().find("app-1").unwrap().favourite);
-    assert_eq!(seen.lock().unwrap()[0].0, "PUT /api/computer/titles/app-1 HTTP/1.1");
+    assert_eq!(seen.lock().unwrap()[0].0, "PUT /api/computer/titles/app-1 HTTP/1.1\n{\"favourite\":true}");
     // Un ordinateur retiré de l'app, ou oublié entre-temps.
     store.forget("mac");
     assert!(store.load("mac").is_none() && store.load("pc").is_some());
@@ -261,7 +261,7 @@ fn ce_que_lisent_les_ponts() {
     assert_eq!((&refused["kind"], &refused["error"]), (&json!("not_trusted"), &json!("non")));
     let guest = call(Some(&c), json!({ "call": "guest", "guest": "g1", "secret": "s" }));
     assert_eq!(guest["value"]["titles"][0]["data"], "/9j/4AECAw==");
-    assert_eq!(seen.lock().unwrap()[1].0, "PUT /api/computer/titles/a-1 HTTP/1.1");
+    assert_eq!(seen.lock().unwrap()[1].0, "PUT /api/computer/titles/a-1 HTTP/1.1\n{\"favourite\":true}");
     for bad in [json!({ "call": "settings" }), json!({ "call": "autre" }), json!({ "call": "view" }), json!(null)] {
         assert_eq!(call(None, bad.clone())["code"], 1, "{bad}");
     }

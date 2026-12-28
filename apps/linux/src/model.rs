@@ -377,6 +377,10 @@ pub struct WakeCard {
     pub kind: String,
     pub armed: Option<bool>,
     pub name: String,
+    /// Le billet pour qu'un autre ordinateur le réveille (docs/reveil.md) :
+    /// gardé et rendu tel quel au cœur, un secret.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pass: Option<serde_json::Value>,
 }
 
 impl Host {

@@ -175,6 +175,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/stream/station/check", post(stream_station_check))
         // Consoles PlayStation du réseau (docs/relais.md, « Consoles
         // PlayStation ») : la liste, et le signe de vie par le relais.
+        .route("/api/wake", post(crate::wake_others::ask))
+        .route("/api/wake/station", post(crate::wake_others::hear))
+        .route("/api/wake/computers/{id}", post(crate::wake_others::ask_from_admin))
         .route("/api/consoles", get(crate::consoles::get))
         .route("/api/consoles/beat", post(crate::consoles::beat))
         // KyberNow Share (docs/kybernow-share.md) : l'hôte (compte de
@@ -1150,7 +1153,9 @@ async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<
         "station": station_info(&s),
         // Cartes Ethernet et Wi-Fi pour le réveil par le réseau (`wake.rs`),
         // lues en mémoire ; les apps les gardent pour réveiller l'ordinateur.
-        "wake": crate::wake::cards(),
+        "wake": crate::wake::for_apps(crate::wake::cards()),
+        // Le billet de cet appareil pour le jour où l'ordinateur dormira (docs/reveil.md).
+        "wake_pass": crate::wake_others::for_info(&s, &headers, via.as_ref().map(|v| &v.0)),
         // Le relais réglé (docs/relais.md, « info ») : absent sans relais.
         "relay": s.relay.info(&s),
         // Prêt de l'ordinateur (docs/pret.md).

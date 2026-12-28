@@ -40,7 +40,7 @@ def main():
         cote = v["s"] * H / (1 if forme == "stele" else 0.965)
         lignes.append(" ".join(str(x) for x in (
             c["nom"], int(not v.get("images", 0)), int(c["textures"] == 960), forme, v["teinte"], int(v["jour"]), v["x"] * W, v["y"] * H, cote,
-            v["feu"], v["ouv"], int(v["vie"]), v.get("part", 1), int(v.get("fixe", 0)), int(v["fond"]), int(v.get("image", v["fond"])), v["voile"], *v["ptr"])))
+            v["feu"], v["ouv"], int(v["vie"]), v.get("part", 1), int(v.get("fixe", 0)), int(v["fond"]), int(v.get("image", v["fond"])), v["voile"], *v["ptr"], v.get("lueur", 0))))
     (d / "cas.txt").write_text("\n".join(lignes) + "\n")
     brute(PRODUITS / "plongee/reference/entree.webp", d / "textures/entree.rvba")
     # Le nom du fichier : son chemin dans produits, « / » devenu « _ ». Les PNG, ceux que ces apps lisent.

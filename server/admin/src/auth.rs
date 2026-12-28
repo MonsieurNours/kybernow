@@ -398,6 +398,9 @@ fn is_public(path: &str) -> bool {
         || path == "/api/computer"
         // Les consoles du réseau : le compte de l'appareil (`consoles`, docs/playstation.md).
         || matches!(path, "/api/consoles" | "/api/consoles/beat")
+        // Le réveil d'un autre ordinateur (`wake_others`, docs/reveil.md) : le compte de
+        // l'appareil et son laissez-passer ; entre Stations, une signature.
+        || matches!(path, "/api/wake" | "/api/wake/station")
         || path.starts_with("/api/computer/")
         // Les titres de l'accueil : le compte de l'appareil (`titles::api`, docs/titres.md).
         || path == "/api/titles"

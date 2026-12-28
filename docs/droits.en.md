@@ -15,7 +15,7 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 | **As before** (migration only) | `legacy` | yes | no | yes | yes |
 | **Trusted device** | `trusted` | yes | yes | yes | yes |
 
-- **Connect** covers everything a device's own session needs: display, sound, microphone, camera, recording its session, sharing its session's display. On top of that, the network's **PlayStation consoles** ([playstation.en.md](playstation.en.md)), except for a device added by an invitation (`403`): it has its session, not the rest of the home.
+- **Connect** covers everything a device's own session needs: display, sound, microphone, camera, recording its session, sharing its session's display. On top of that, the network's **PlayStation consoles** ([playstation.en.md](playstation.en.md)), except for a device added by an invitation (`403`): it has its session, not the rest of the home. The same goes for **waking another computer** on the network, which also takes a right on that one ([reveil.en.md](reveil.en.md)).
 - The role follows the **Kyber account** that authenticates, never the identifier the device announces (`device.id`), which it chooses freely. It is also tied to that account's password: an account deleted and created again under the same name inherits nothing.
 - An account typed by hand (the one from setup, or from Users) may serve several devices: its role applies to all of them, and Admin names them.
 - In Admin's list, each has its own line: an account created for a device stays that device, and an identifier already taken by another account isn't shared.
@@ -90,13 +90,16 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 
 | Route | What |
 |---|---|
-| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `awake`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
+| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb`; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | “Try for 15 s”, in the default mode; `409 session` if someone is using the computer |
 | `POST /api/computer/screen/restore` | “Turn my displays back on”; `409 session`, unless `{"force": true}` |
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
 | `PUT /api/computer/awake` | `{"session": bool}`: “Stay awake during a session”, right away: no automatic sleep; putting the computer to sleep and closing the lid remain possible. When off, the screen still stays on during the session on Windows. When lending is on, the computer stays awake regardless |
 | `PUT /api/computer/startup` | `{"with_computer": bool}`: “Start the Station with the computer”, the system's real setting (the icon's and the installer's); `null` in `GET /api/computer` when it can't be read. Turning it off requires `"confirm": true`, otherwise `409 confirm`: once shut down and turned back on, the computer can no longer be reached remotely |
+| `PUT /api/computer/wake/others` | `{"enabled": bool}`: “Can wake your other computers” ([reveil.en.md](reveil.en.md)) |
+| `PUT /api/computer/wake/by` | `{"computer": id}`, or `null` (Auto): “Woken by”; `404 unknown_computer` if it is not in `waking.computers` |
+| `PUT`, `DELETE /api/computer/wake/computers/{id}` | introduce another of one's computers (`{"name"}`, the app does it), “{name} can be woken from here” (`{"allowed"}`); forget it. `409 full` beyond 16 |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalog: `suggestions` and `apps` (`kind`, `target`, `name`, `icon`), without executable paths |
 | `GET /api/computer/apps/icon/{name}` | icon (PNG) |
 | `GET /api/computer/titles` | games and apps on the home screen ([titres.en.md](titres.en.md)): `show`, `guests`, and every title, with `shown` and `favourite` for each |
@@ -138,10 +141,6 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 | `429 locked` | too many attempts (`retry_after`) |
 
 Admin's activity feed says who changed what (“Setting changed from {device}: Displays”).
-
-### Not there yet
-
-In [REGLAGES.md](refonte-0.90/REGLAGES.md) but without a setting in Admin today: waking through another computer. Its batch adds the setting, its route here and its line in `routes.rs`.
 
 ### In Admin only
 

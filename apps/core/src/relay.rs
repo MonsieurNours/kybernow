@@ -1073,10 +1073,17 @@ pub(crate) mod essai {
             });
             // Faux relais : QUIC sur UDP P, HTTPS sur TCP P.
             let qsc = quinn::crypto::rustls::QuicServerConfig::try_from(server_config(&relay_cert, &[ALPN_CTL, ALPN_MEDIA])).unwrap();
-            let endpoint = quinn::Endpoint::server(quinn::ServerConfig::with_crypto(Arc::new(qsc)), "127.0.0.1:0".parse().unwrap()).unwrap();
-            let port = endpoint.local_addr().unwrap().port();
-            let tcp = TcpListener::bind(("127.0.0.1", port)).await.expect("TCP sur le port du relais");
-            (endpoint, tcp, admin_port)
+            // Libre en UDP ne veut pas dire libre en TCP : on tire un autre port
+            // tant que les deux ne sont pas à nous.
+            let config = quinn::ServerConfig::with_crypto(Arc::new(qsc));
+            for _ in 0..50 {
+                let endpoint = quinn::Endpoint::server(config.clone(), "127.0.0.1:0".parse().unwrap()).unwrap();
+                let port = endpoint.local_addr().unwrap().port();
+                if let Ok(tcp) = TcpListener::bind(("127.0.0.1", port)).await {
+                    return (endpoint, tcp, admin_port);
+                }
+            }
+            panic!("aucun port libre à la fois en UDP et en TCP")
         });
         let port = endpoint.local_addr().unwrap().port();
         let web_acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_config(&relay_cert, &[b"http/1.1"])));

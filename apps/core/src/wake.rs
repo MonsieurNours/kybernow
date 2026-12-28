@@ -12,6 +12,11 @@
 //! réveiller une fois éteint ; elles remplacent les cibles gardées par celles
 //! d'un `info` réussi quand la liste n'est pas vide.
 //!
+//! **Par une autre Station** ([`others`]) : l'app demande en même temps à ses
+//! autres ordinateurs, allumés sur le même réseau, d'envoyer le paquet. C'est
+//! le seul moyen hors de chez soi, et le plus sûr depuis un iPhone. Les apps
+//! appellent [`run`], qui fait les deux et dit qui a envoyé la demande.
+//!
 //! **iPhone, iPad et Apple TV** : envoyer vers une adresse de diffusion
 //! demande l'autorisation `com.apple.developer.networking.multicast`,
 //! qu'Apple accorde sur demande. Sans elle, l'envoi en diffusion échoue
@@ -29,12 +34,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::i18n::{self, Lang, tr};
 
-/// Ports du paquet magique : 9 (discard), l'usage, et 7 (echo), que
-/// certaines cartes et certains routeurs attendent.
-pub const PORTS: [u16; 2] = [9, 7];
+pub mod others;
 
-/// Longueur du paquet magique : 6 octets `FF` et 16 fois l'adresse MAC.
-pub const PACKET_LEN: usize = 6 + 16 * 6;
+pub use others::{Outcome, choice_json, choose, remember, run};
+pub use kybernow_tunnel::wake::{PACKET_LEN, PORTS, format_mac, magic_packet, parse_mac};
 
 /// Une carte réseau de l'ordinateur à réveiller, telle qu'Admin la donne et
 /// que les apps la gardent. Tous les champs sauf `mac` sont facultatifs : une
@@ -62,6 +65,47 @@ pub struct WakeTarget {
     /// est inconnu.
     #[serde(default)]
     pub name: String,
+    /// Le billet que l'ordinateur a donné à cet appareil, pour qu'une autre
+    /// Station le réveille ([`others`]) ; sur la première carte seulement. L'app
+    /// le garde tel quel, jamais dans un journal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pass: Option<Pass>,
+}
+
+/// `wake_pass` de `GET /api/stream/info` (docs/reveil.md).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pass {
+    /// L'ordinateur (empreinte du certificat de sa Station).
+    pub id: String,
+    pub ticket: String,
+    /// « Réveillé par… » : une seule Station, ou `None`, Auto. Ce que
+    /// l'ordinateur en a dit, quand il était allumé.
+    #[serde(default)]
+    pub by: Option<String>,
+    /// Combien de fois l'ordinateur a changé de choix, quand il l'a dit.
+    #[serde(default)]
+    pub changes: u64,
+    /// Un autre choix, fait pendant qu'il dort : enregistré à son retour
+    /// ([`others::choose`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<Choice>,
+}
+
+/// « Réveillé par… » : une Station, ou `None`, Auto.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Choice {
+    #[serde(default)]
+    pub by: Option<String>,
+    /// [`Pass::changes`] quand il a été fait : s'il a changé depuis, un choix
+    /// plus récent a été fait ailleurs, et celui-ci ne vaut plus.
+    #[serde(default)]
+    pub changes: u64,
+}
+
+impl std::fmt::Debug for Pass {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Pass({})", self.id.get(..8).unwrap_or_default())
+    }
 }
 
 impl WakeTarget {
@@ -105,39 +149,6 @@ fn from_value(value: serde_json::Value) -> Vec<WakeTarget> {
 /// d'`info` entière ; vide si rien n'est lisible.
 pub fn targets_from_json(text: &str) -> Vec<WakeTarget> {
     serde_json::from_str(text).map(from_value).unwrap_or_default()
-}
-
-/// L'adresse MAC d'un texte : 12 chiffres hexadécimaux, séparés ou non par
-/// `:`, `-`, `.` ou des espaces. `None` pour une adresse nulle ou de groupe
-/// (premier octet impair, comme `FF:FF:FF:FF:FF:FF`) : aucune carte ne la porte.
-pub fn parse_mac(text: &str) -> Option<[u8; 6]> {
-    let digits: Vec<u8> = text
-        .chars()
-        .filter(|c| !matches!(c, ':' | '-' | '.') && !c.is_whitespace())
-        .map(|c| c.to_digit(16).map(|d| d as u8))
-        .collect::<Option<_>>()?;
-    if digits.len() != 12 {
-        return None;
-    }
-    let mut mac = [0u8; 6];
-    for (i, pair) in digits.chunks(2).enumerate() {
-        mac[i] = pair[0] << 4 | pair[1];
-    }
-    (mac != [0; 6] && mac[0] & 1 == 0).then_some(mac)
-}
-
-/// `AA:BB:CC:DD:EE:FF`.
-pub fn format_mac(mac: [u8; 6]) -> String {
-    mac.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":")
-}
-
-/// Le paquet magique d'une carte.
-pub fn magic_packet(mac: [u8; 6]) -> [u8; PACKET_LEN] {
-    let mut packet = [0xFFu8; PACKET_LEN];
-    for chunk in packet[6..].chunks_exact_mut(6) {
-        chunk.copy_from_slice(&mac);
-    }
-    packet
 }
 
 /// Adresse de diffusion du sous-réseau de `ip` de longueur de préfixe
@@ -358,6 +369,7 @@ mod tests {
             kind: "ethernet".into(),
             armed: Some(true),
             name: "Intel(R) Ethernet Connection I219-V".into(),
+            pass: None,
         };
         let json = serde_json::to_value(&t).unwrap();
         assert_eq!(
