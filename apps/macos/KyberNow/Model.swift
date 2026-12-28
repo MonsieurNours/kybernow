@@ -747,6 +747,9 @@ final class HostStore: ObservableObject {
     var pendingStationNotice: StationNotice?
     /// Réveil par le réseau en cours (« Réveil de l'ordinateur… »), par ordinateur.
     @Published private(set) var waking: Set<UUID> = []
+    /// Qui a envoyé la demande de réveil, puis ce qu'il faut vérifier si
+    /// l'ordinateur ne revient pas (textes du cœur, docs/reveil.md).
+    @Published private(set) var wakeNotes: [UUID: String] = [:]
     /// Prêter l'ordinateur : la vue du prêt de chaque ordinateur dont la
     /// Station le connaît (« Prêté à {prénom} » sur l'accueil), relue avec le
     /// sondage ; absente sans prêt possible.
@@ -795,7 +798,11 @@ final class HostStore: ObservableObject {
             hosts = saved
         }
         stationMemory = Self.loadStationMemory(defaults)
-        if !demo { startPolling() }
+        if !demo {
+            // « Réveillé par » choisi pendant qu'un ordinateur dormait (docs/reveil.md).
+            for wake in hosts.compactMap(\.wake) { Wake.remember(wake) }
+            startPolling()
+        }
     }
 
     /// Le plus récemment utilisé d'abord.
@@ -1138,15 +1145,27 @@ final class HostStore: ObservableObject {
         !(self.host(host.id)?.wake ?? host.wake ?? []).isEmpty
     }
 
-    /// « Réveiller l'ordinateur » : le paquet part, puis l'ordinateur est
+    /// À la place de la phrase du profil, tant que l'ordinateur est hors ligne.
+    func wakeNote(_ host: Host) -> String? {
+        status[host.id]?.online == false ? wakeNotes[host.id] : nil
+    }
+
+    /// « Réveiller l'ordinateur » : la demande part d'un autre ordinateur
+    /// allumé de son réseau, sinon de cet appareil, puis l'ordinateur est
     /// sondé toutes les 2 s, 2 min au plus, jusqu'à ce qu'il soit en ligne.
     func wake(_ host: Host) {
         guard !waking.contains(host.id), let targets = self.host(host.id)?.wake, !targets.isEmpty else { return }
         waking.insert(host.id)
+        wakeNotes[host.id] = nil
         Task {
+            var silent: String?
             if !demo {
-                // Un envoi parti suffit (la diffusion peut être refusée sur iPhone, iPad, Apple TV).
-                _ = await Wake.send(targets)
+                // Rien de parti : l'ordinateur est attendu quand même (il a pu s'allumer seul).
+                // Hors de chez soi, ses autres ordinateurs ne se joignent que par le relais.
+                let away = hosts.filter { $0.id != host.id && status[$0.id]?.away == true }.compactMap { console(for: $0, route: .relay) }
+                let outcome = await Wake.run(targets, name: host.name, away: away)
+                if !outcome.text.isEmpty { wakeNotes[host.id] = outcome.text }
+                silent = outcome.sent ? outcome.silent : outcome.text
             }
             let start = Date()
             while Date().timeIntervalSince(start) < 120, self.host(host.id) != nil {
@@ -1159,6 +1178,7 @@ final class HostStore: ObservableObject {
                 await refresh(host)
                 if status[host.id]?.online == true { break }
             }
+            wakeNotes[host.id] = status[host.id]?.online == true ? nil : silent
             waking.remove(host.id)
         }
     }

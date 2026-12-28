@@ -255,6 +255,21 @@ public struct WakeTarget: Codable, Sendable, Hashable {
     public var armed: Bool?
     /// Nom de la carte, vide s'il est inconnu.
     public var name: String
+    /// Le billet pour qu'un autre ordinateur le réveille (docs/reveil.md),
+    /// gardé et rendu tel quel : un secret, lu par le cœur seul.
+    public var pass: Pass?
+
+    public struct Pass: Codable, Sendable, Hashable, CustomStringConvertible {
+        var id: String
+        var ticket: String
+        var by: String?
+        var changes: UInt64?
+        /// Un choix fait pendant que l'ordinateur dort, enregistré à son retour.
+        var pending: Choice?
+        struct Choice: Codable, Sendable, Hashable { var by: String?; var changes: UInt64? }
+        // Jamais dans un journal.
+        public var description: String { "Pass(\(id.prefix(8)))" }
+    }
 
     public init(mac: String, ipv4: String? = nil, broadcast: String? = nil, kind: String = "", armed: Bool? = nil, name: String = "") {
         self.mac = mac
@@ -265,8 +280,15 @@ public struct WakeTarget: Codable, Sendable, Hashable {
         self.name = name
     }
 
+    /// La même carte, sans le billet : pour ce qui quitte l'appareil.
+    public var withoutPass: WakeTarget {
+        var t = self
+        t.pass = nil
+        return t
+    }
+
     // Lecture tolérante : un champ absent garde sa valeur par défaut.
-    private enum Keys: String, CodingKey { case mac, ipv4, broadcast, kind, armed, name }
+    private enum Keys: String, CodingKey { case mac, ipv4, broadcast, kind, armed, name, pass }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -276,25 +298,59 @@ public struct WakeTarget: Codable, Sendable, Hashable {
         kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? ""
         armed = try? c.decodeIfPresent(Bool.self, forKey: .armed)
         name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        pass = try? c.decodeIfPresent(Pass.self, forKey: .pass)
     }
 }
 
-/// Réveil par le réseau : le cœur envoie le paquet magique vers la diffusion
-/// du sous-réseau de chaque carte, 255.255.255.255 et sa dernière adresse,
-/// en direct. Sur iPhone, iPad et Apple TV, la diffusion peut être refusée
-/// (autorisation multicast d'Apple) : l'envoi direct part quand même.
+/// Réveil par le réseau (docs/reveil.md) : un autre ordinateur allumé du même
+/// réseau envoie le paquet ; sinon cet appareil, en diffusion et en direct.
+/// Sur iPhone, iPad et Apple TV, la diffusion peut être refusée (autorisation
+/// multicast d'Apple) : l'envoi direct part quand même.
 public enum Wake {
-    public enum Result: Sendable { case sent, noTarget, failed }
+    /// Une demande partie n'est pas un ordinateur réveillé : l'app attend de le
+    /// revoir en ligne.
+    public struct Outcome: Sendable {
+        public let sent: Bool
+        /// Qui a envoyé la demande (ou pourquoi rien n'est parti), pendant l'attente.
+        public let text: String
+        /// Ce qu'il faut vérifier si l'ordinateur ne revient pas.
+        public let silent: String
+    }
 
-    public static func send(_ targets: [WakeTarget]) async -> Result {
-        let json = (try? JSONEncoder().encode(targets)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    private static func json(_ targets: [WakeTarget]) -> String {
+        (try? JSONEncoder().encode(targets)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    }
+
+    /// Au lancement, pour chaque ordinateur : un « Réveillé par » choisi
+    /// pendant qu'il dormait attend peut-être son retour.
+    public static func remember(_ targets: [WakeTarget]) { kn_wake_remember(json(targets)) }
+
+    /// « Réveillé par » changé pendant que l'ordinateur dort (nil : Auto) : les
+    /// cartes à garder à la place des anciennes ; nil sans billet.
+    public static func choose(_ targets: [WakeTarget], by: String?) -> [WakeTarget]? {
+        Core.take(kn_wake_choose(json(targets), by)).flatMap { try? JSONDecoder().decode([WakeTarget].self, from: Data($0.utf8)) }
+    }
+
+    /// « Réveillé par » à montrer quand l'ordinateur dort ; `text`, quand le
+    /// choix attend : « enregistré à son réveil ».
+    public struct Choice: Decodable, Sendable { public let by: String?, pending: Bool, text: String? }
+
+    public static func choice(_ targets: [WakeTarget], name: String) -> Choice? {
+        Core.take(kn_wake_choice(json(targets), name)).flatMap { try? JSONDecoder().decode(Choice.self, from: Data($0.utf8)) }
+    }
+
+    /// `away` : les autres ordinateurs « Hors de chez vous », par le relais.
+    public static func run(_ targets: [WakeTarget], name: String, away: [ConsoleClient] = []) async -> Outcome {
+        let json = json(targets)
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                switch kn_wake(json) {
-                case KN_OK: continuation.resume(returning: .sent)
-                case KN_WAKE_NO_TARGET: continuation.resume(returning: .noTarget)
-                default: continuation.resume(returning: .failed)
-                }
+                var out: UnsafeMutablePointer<CChar>?
+                // Tenues jusqu'au retour de l'appel.
+                let raw: [OpaquePointer?] = away.map { $0.withRaw { $0 } }
+                let sent = withExtendedLifetime(away) { kn_wake(json, name, raw, UInt(raw.count), &out) == KN_OK }
+                defer { kn_string_free(out) }
+                let reply = out.flatMap { try? JSONSerialization.jsonObject(with: Data(String(cString: $0).utf8)) } as? [String: Any]
+                continuation.resume(returning: Outcome(sent: sent, text: reply?["text"] as? String ?? "", silent: reply?["silent"] as? String ?? ""))
             }
         }
     }

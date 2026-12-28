@@ -33,6 +33,17 @@ What is planned or still to try, and only here: the other documents describe wha
 - **KyberNow-signed audio driver** (EV certificate + Partner Center), should Steam's speakers no longer be enough.
 - **Attested virtual display driver** (EV + Partner Center), so SudoVDA's certificate no longer has to be added to the root authorities.
 - **Authenticode signing** of the installer, the Windows app and the manual update package (SignPath targeted; prerequisite: Windows binaries built in CI).
+- **One computer waking another** ([docs/reveil.en.md](docs/reveil.en.md)), written, to try on real computers:
+  - two up-to-date computers at home, both on, and a device trusted by both: each shows up in the other's Admin (System) within a minute, with “can wake this computer”;
+  - Wi-Fi turned off just before, hence on 4G, one of them asleep: “Wake the computer”, “Request sent by…”, then “Online”; the same at home from an iPhone;
+  - Windows, Mac and Linux in both roles; asleep, hibernating, switched off; on cable and Wi-Fi;
+  - the sleeping computer unplugged: after two minutes, the text that says what to check;
+  - “Wake” in Admin, then “It was online … s later”; a sleeping Mac does not wake up by itself during a night next to a Station that is on;
+  - “Can wake your other computers” off, “Woken by” set to another computer, “Forget” then “Bring back”;
+  - a computer on Wi-Fi with a private address, or behind a repeater: the other's Admin says “can wake”, or “could not check the card”; likewise on Windows with “Random hardware addresses”, on Linux with a cloned address;
+  - two computers on two networks (the router's guest network, or a VPN): refused, nothing is sent;
+  - KDE: during a session, the computer no longer goes to sleep by itself, and “Sleep” still works;
+  - Mac, “Start with the computer” off: Kyber comes back about ten seconds after exiting with an error, then more and more slowly if it stops again.
 - **Wake on LAN on iPhone, iPad and Apple TV**: ask Apple for the multicast entitlement (`com.apple.developer.networking.multicast`), so the packet goes out by broadcast and not only directly.
 - **Controller API**: list what `kycontroller` exposes over HTTP (session state, metrics).
 

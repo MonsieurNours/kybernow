@@ -57,7 +57,7 @@ The web client is served by the computer itself: an invitation code there only s
 
 ### Account
 
-The device gets its own Kyber account, as after an accepted pairing (`Pairing`: the device's name and four characters, 128-bit secret); Kyber restarts as soon as it serves nobody to pick it up. A device coming back through the same invitation only replaces its old account if it proves it (that account's `Authorization: Basic`); otherwise it enters separately and takes one more place. The apps' core sends that proof by itself when the computer has already answered the app since it was launched, to that Station only (pinned fingerprint). An access that was given but never used (lost answer, an earlier app replaying its invitation) gives its place back to the same device's next request. The invitation keeps the list of its devices (`devices`).
+The device gets its own Kyber account, as after an accepted pairing (`Pairing`: the device's name and four characters, 128-bit secret); Kyber restarts as soon as it serves nobody to pick it up. A device coming back through the same invitation only replaces its old account if it proves it (that account's `Authorization: Basic`); otherwise it enters separately and takes one more place. The apps' core sends that proof by itself when the computer has already answered the app since it was launched, to that Station only (pinned fingerprint). An access that was given but never used (lost answer, an earlier app replaying its invitation) gives its place back after a minute: to the same device's next request, or to another device when the invitation is full. Until then, the device does not take a second one: `429 too_many`, with `retry_after`. The invitation keeps the list of its devices (`devices`).
 
 ### Feed
 

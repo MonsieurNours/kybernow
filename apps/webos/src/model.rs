@@ -360,6 +360,10 @@ pub struct WakeTarget {
     pub armed: Option<bool>,
     #[serde(default)]
     pub name: String,
+    /// Le billet pour qu'un autre ordinateur le réveille (docs/reveil.md) :
+    /// gardé et rendu tel quel au cœur, un secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pass: Option<serde_json::Value>,
 }
 
 /// Réglages de l'app.

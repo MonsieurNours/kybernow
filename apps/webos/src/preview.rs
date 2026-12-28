@@ -124,7 +124,7 @@ fn host(id: &str, name: &str, addr: &str) -> Host {
 
 /// Une carte Ethernet de démonstration, comme Admin la donne.
 fn wake_target(mac: &str, ipv4: &str) -> WakeTarget {
-    WakeTarget { mac: mac.into(), ipv4: Some(ipv4.into()), broadcast: Some("192.168.1.255".into()), kind: "ethernet".into(), armed: Some(true), name: "Intel(R) Ethernet Connection I219-V".into() }
+    WakeTarget { mac: mac.into(), ipv4: Some(ipv4.into()), broadcast: Some("192.168.1.255".into()), kind: "ethernet".into(), armed: Some(true), name: "Intel(R) Ethernet Connection I219-V".into(), pass: None }
 }
 
 /// La Station de démonstration : 0.5.0, à jour.
@@ -657,8 +657,12 @@ pub fn run(dir: &Path, lang: &str) {
     shot(&mut app, &mut cv, &assets, None, dir, "1d-accueil-reveil-erreur");
     app.live.get_mut("b").unwrap().problem = None;
     let _ = app.activate(Target::Connect);
+    // Par un autre ordinateur (textes du cœur, français dans les deux langues ici), puis il ne revient pas.
+    app.wake_note = Some(("b".into(), "Demande envoyée par Mac de l'atelier. Le démarrage peut prendre une minute.".into(), "Mac de l'atelier a envoyé la demande, mais rien ne prouve que PC du grenier l'a reçue. Vérifiez qu'il est en veille, relié à la box par un câble, et que le réveil par le réseau y est activé.".into()));
     shot(&mut app, &mut cv, &assets, None, dir, "1g-accueil-reveil-en-cours");
     app.waking = None;
+    shot(&mut app, &mut cv, &assets, None, dir, "1g2-accueil-reveil-sans-reponse");
+    app.wake_note = None;
     app.store.host_mut("b").unwrap().wake.clear();
     app.store.selected = Some("a".into());
 

@@ -990,6 +990,36 @@
       "card": "{kind} card · {name}",
       "cardKind": "{kind} card"
     },
+    "waking": {
+      "others": "Can wake your other computers",
+      "othersHelp": "While this computer is on, it can wake another one on the same network, even when you are away.",
+      "othersOff": "Off: this computer sends no wake signal to the others.",
+      "none": "No other computer yet. Open KyberNow Link on a device trusted by two of your computers, both on and on the same network: they recognize each other on their own.",
+      "by": "Woken by",
+      "byHelp": "The computer that is on and can wake this one. Auto picks one of yours.",
+      "auto": "Auto",
+      "allow": "{name} can be woken from here",
+      "notYet": "This computer is waiting for {name} to be on at the same time.",
+      "canWakeThis": "{name} can wake this computer.",
+      "code": {
+        "off": "It doesn't wake the others: this is off in its settings.",
+        "not_allowed": "It can't wake this computer: this is off in its settings.",
+        "other_network": "It is not on the same network.",
+        "other_chosen": "Another computer is chosen in “Woken by”.",
+        "too_old": "Update KyberNow Station on {name} so that it can wake this computer.",
+        "card": "It could not check this computer's network card.",
+        "not_seen": "It is not on this network right now."
+      },
+      "wake": "Wake",
+      "sent": "Request sent",
+      "waiting": "Starting up can take a minute.",
+      "forget": "Forget",
+      "forgotten": "{name} is forgotten: your devices no longer introduce it to this computer.",
+      "restore": "Bring back",
+      "last": "Last request: {name}, {when}, from {by}.",
+      "back": "It was online {seconds} s later.",
+      "notBack": "It was not seen online in the 3 minutes that followed."
+    },
     "logs": {
       "title": "Logs",
       "log": "Log",
