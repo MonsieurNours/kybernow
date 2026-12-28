@@ -17,19 +17,25 @@ Trois sessions de code en même temps au plus, jamais deux sur les mêmes fichie
 
 | Vague | Lot | Modèle | Effort | Attend |
 |---|---|---|---|---|
-| 0 | Socle : jetons, polices, symboles, icônes, sons et mouvement générés pour toutes les plateformes ; règles dans `docs/link-ui.md` ; catalogues FR et EN | fort | élevé | validation |
+| 0 | Socle : jetons, polices, symboles, icônes et mouvement générés pour toutes les plateformes ; règles dans `docs/link-ui.md` ; catalogues FR et EN. **Fusionné** (PR 19) | fort | élevé | validation |
 | 0 | Banc de comparaison avec les maquettes (section 2) | fort | élevé | validation |
 | 0 | Droits : appareil de confiance, Station et relais | fort | très élevé | validation |
 | 1 | Bloc et plongée : Metal, Direct3D ou WebGL, OpenGL ES, et repli | fort | élevé | socle |
+| 1 | Sons de l'interface : peu nombreux, courts, coupés d'office ; l'auteur les écoute avant tout branchement | fort | moyen | socle |
 | 1 | Fonctions 1, 2, 3 (Station et cœur), une par une | fort | élevé | aucune maquette, droits pour les réglages |
+| 1 | Réglages dessinés sans rien derrière : rester éveillé pendant une session (le prêt sait déjà le faire), démarrer la Station avec l'ordinateur, durée proposée du prêt | fort | moyen | droits |
+| 1 | Reprises de la version actuelle : consoles PlayStation refusées aux apps par Admin ; vérification des mises à jour de la Station par le relais | fort | moyen | droits |
+| 1 | PR 20 (journal de l'app Linux, contribution) : relire et fusionner **avant** la refonte de l'app Linux | fort | moyen | relecture |
 | 2 | Link Mac, puis iPhone et iPad, puis Apple TV | fort | élevé | socle, plongée |
 | 2 | Link Windows et son installateur ; icône près de l'horloge | fort | élevé | socle, plongée |
-| 2 | Link Android et Android TV | fort | moyen | socle, plongée |
+| 2 | Link Android et Android TV | fort | moyen | socle, plongée, **PR 17 reprise d'abord** : elle partage 21 fichiers avec la fonction 1 |
 | 2 | Link Linux, Deck, Raspberry Pi, puis LG | fort | élevé | socle, plongée |
-| 2 | Admin et client web | fort | moyen | socle, droits |
+| 2 | Admin et client web, dont le défilement à deux doigts et PyroWave dans le navigateur (ticket 21) | fort | moyen | socle, droits |
+| 2 | KyberNow Share dans toutes les apps : inviter, rejoindre, regarder, prêter et emprunter, lanceur de l'emprunteur, écran du PC couvert | fort | élevé | droits, apps de la vague 2 |
 | 3 | Fonctions 12, 11, 9, puis 8, 10 | fort | élevé | apps de la vague 2 |
 | 3 | Installateurs et icônes de la Station, trois systèmes | fort | élevé | socle |
-| 3 | Relais | fort | moyen | socle, droits |
+| 3 | Relais : pages publiques, comptes, équipes, administration, e-mails | fort | moyen | socle, droits |
+| 3 | « Ouvrir dans le navigateur » depuis le relais : lot de sécurité, relais et Station, relu deux fois | fort | très élevé | droits, relais, client web |
 | 3 | Site | fort | moyen | captures des apps finies |
 | 4 | Fiches des boutiques, captures, guide, notes de version | courant | moyen | apps finies |
 | 4 | Études et prototypes 4, 5, 6, 7 | fort | très élevé | présentés à l'auteur avant tout développement |
@@ -66,7 +72,22 @@ Les VM et simulateurs ne montrent ni la vraie latence, ni le HDR, ni les manette
 - Une PR est fusionnée par la session principale quand la CI est verte, la comparaison avec les maquettes passée et la relecture croisée faite. `main` doit rester publiable à tout moment : ce qui n'est pas fini reste éteint ou sur sa branche.
 - Avec accord : publication d'une version, déploiement du relais, envoi aux boutiques, pilote ou certificat, réglage système, dépense, et développement des fonctions 4 à 7 après leur étude.
 
-## 5. Correctif à part : boîtiers télé sans image (signalé le 28/12/2026)
+## 5. Retours en cours
+
+| Sujet | Où il en est | Quand |
+|---|---|---|
+| Latence sur Shield ([ticket 14](https://github.com/MonsieurNours/kybernow/issues/14)) | L'utilisateur a promis ses journaux. À mesurer aussi sur une Shield, étape par étape (capture, encodage, réseau, décodage, affichage, son) | dès les journaux ; au plus tard avec le lot Android |
+| Client web absent du paquet Fedora ([ticket 21](https://github.com/MonsieurNours/kybernow/issues/21)) | Le `.rpm` de la 0.13.5 le contient ; pas encore installé sur Fedora | attend une confirmation |
+| Images d'un iPad dans Safari ([ticket 15](https://github.com/MonsieurNours/kybernow/issues/15)) | Corrigé en 0.13.4, à confirmer sur un vrai iPad | attend une confirmation |
+| Raspberry Pi ([tickets 4 et 5](https://github.com/MonsieurNours/kybernow/issues/4)) | Corrigés en 0.13.3, à confirmer | avec le lot Raspberry Pi |
+
+## 6. Consignes des fonctions
+
+`FONCTIONS.md` en est un résumé. Chaque session reçoit de la session principale les consignes entières de son lot, règles de sécurité comprises. Toute fonction vérifie d'abord que le défaut ou le manque existe, mesure avant et après quand elle touche à l'image ou à la latence, et part du code existant sans second système.
+
+Le clavier automatique (fonction 1) ne couvre que les écrans tactiles : sur les télés, « Texte » reste dans le menu.
+
+## 7. Correctif à part : boîtiers télé sans image (signalé le 28/12/2026)
 
 **Symptôme** : sur Bbox 4K et Freebox Player, le son est là, l'image ne démarre pas, puis tout plante. Ne dépend pas de la refonte : à traiter dès la vague 0, pour pouvoir sortir en correctif de la version actuelle.
 
