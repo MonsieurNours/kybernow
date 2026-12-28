@@ -46,6 +46,17 @@ pub enum ConsoleError {
 }
 
 impl ConsoleError {
+    /// Une coupure, qui peut passer : le réseau de l'appareil, le relais (pour le
+    /// tunnel comme pour le jeton d'un compte), l'ordinateur absent ou qui
+    /// redémarre. Personne n'a rien refusé.
+    pub(crate) fn is_cut(&self) -> bool {
+        use crate::{account::AccountError, relay::RelayError};
+        matches!(
+            self,
+            Self::Network(_) | Self::Relay(RelayError::Unreachable(_) | RelayError::StationOffline) | Self::Account(AccountError::Unreachable(_)) | Self::Http { status: 502..=504, .. }
+        )
+    }
+
     /// Le message dans une langue (`Display` : celle de l'app ; les journaux
     /// prennent le français).
     pub fn text(&self, lang: Lang) -> String {
@@ -2240,6 +2251,24 @@ pub(crate) mod tests {
     fn access(tokens: Tokens) -> Arc<StationAccess> {
         let account = Account { relay: "share.kybernow.app".into(), token: "session".into(), ..Default::default() };
         StationAccess::with_http(AccessParams { account, station: "abcdefghijklmnopqrstuvwxyz".into() }, Arc::new(tokens), RENEW_AFTER)
+    }
+
+    /// Une console d'un compte dont le jeton est toujours échu : chaque appel en
+    /// demande un au relais, qui répond (vrai) ou non, dans l'ordre ; ensuite, non.
+    pub(crate) fn account_console(port: u16, fp: &str, relay_answers: Vec<bool>) -> Console {
+        struct Relay(Mutex<std::vec::IntoIter<bool>>);
+        impl RelayHttp for Relay {
+            fn call(&self, _: &RelayAddr, _: &str, _: &str, _: Option<&str>, _: Option<&serde_json::Value>) -> std::result::Result<Reply, String> {
+                if !self.0.lock().unwrap().next().unwrap_or(false) {
+                    return Err("pas de réseau".into());
+                }
+                Ok(Reply { status: 200, body: serde_json::json!({ "token": "jeton", "lifetime": 1 }), retry_after: None })
+            }
+        }
+        let account = Account { relay: "share.kybernow.app".into(), token: "session".into(), ..Default::default() };
+        let params = AccessParams { account, station: "abcdefghijklmnopqrstuvwxyz".into() };
+        let access = StationAccess::with_http(params, Arc::new(Relay(Mutex::new(relay_answers.into_iter()))), RENEW_AFTER);
+        Console::account("127.0.0.1", port, access, Some(fp.to_string()))
     }
 
     /// Un faux Admin en HTTPS : chaque requête (une par connexion) est notée,

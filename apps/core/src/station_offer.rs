@@ -13,9 +13,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::computer::Role;
-use crate::console::{Console, ConsoleError, StationInfo};
+use crate::console::{Console, StationInfo};
 use crate::i18n::{self, Lang, tr};
-use crate::relay::RelayError;
 use crate::update::newer;
 
 /// « Plus tard » : le bandeau revient au bout de 7 jours (ou avec une
@@ -250,7 +249,7 @@ pub fn look_away(console: &Console, memory: &Memory, app_version: &str, now: u64
         Err(e) => {
             log::info!("mise à jour de la Station : {} pas lu par le relais ({e})", console.host());
             // Pas joint : au prochain passage. Le reste est un refus.
-            if !matches!(e, ConsoleError::Network(_) | ConsoleError::Relay(RelayError::Unreachable(_) | RelayError::StationOffline)) {
+            if !e.is_cut() {
                 out.memory.away_not_before = now + REFUSED_WAIT_SECS;
             }
             return out;
@@ -484,6 +483,10 @@ mod tests {
         }
         assert_eq!((once, seen.lock().unwrap().len()), (1, 1));
         assert!(away_due(&kept, "0.90.1", NOW + REFUSED_WAIT_SECS) && away_due(&kept, "0.90.1", NOW - 30 * 24 * 3600));
+        // Un compte sans réseau, son jeton échu : rien n'est refusé, nouvel essai la prochaine fois.
+        let (port, seen, fp) = fake_admin_pinned(vec![(200, "", CHECKED)]);
+        let off = look_away(&crate::console::tests::account_console(port, &fp, vec![]), &m, "0.90.1", NOW);
+        assert_eq!((off, seen.lock().unwrap().len()), (Away::default(), 0));
         // Pas joint : nouvel essai la prochaine fois.
         let off = look_away(&Console::new("127.0.0.1", 1, "mac", "x", None), &m, "0.90.1", NOW);
         assert_eq!(off, Away::default());

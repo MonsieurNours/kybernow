@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::{SettingsError, invalid};
+use crate::account::AccountError;
 use crate::console::{Answer, Console, ConsoleError};
 use crate::relay::RelayError;
 
@@ -47,12 +48,58 @@ pub enum Download {
     Stopped,
 }
 
-/// Une coupure, qui peut passer ; le reste est une réponse, et ne se redemande pas.
+/// Une coupure ([`ConsoleError::is_cut`]), ou un relais trop chargé : le même
+/// morceau se redemande.
 fn cut(e: &SettingsError) -> bool {
-    matches!(
-        e,
-        SettingsError::Other(ConsoleError::Network(_) | ConsoleError::Relay(RelayError::Unreachable(_) | RelayError::StationOffline | RelayError::Refused(_) | RelayError::TooMany { .. }))
-    )
+    let SettingsError::Other(e) = e else { return false };
+    e.is_cut() || matches!(e, ConsoleError::Relay(RelayError::Refused(_) | RelayError::TooMany { .. }) | ConsoleError::Account(AccountError::TooMany { .. }))
+}
+
+/// Pourquoi un transfert s'arrête avant la fin.
+enum Halt {
+    /// Le disque de cet appareil.
+    Disk(std::io::Error),
+    Refused(SettingsError),
+}
+
+impl From<std::io::Error> for Halt {
+    fn from(e: std::io::Error) -> Self {
+        Halt::Disk(e)
+    }
+}
+
+impl From<SettingsError> for Halt {
+    fn from(e: SettingsError) -> Self {
+        Halt::Refused(e)
+    }
+}
+
+impl Halt {
+    /// Ce qui est reçu ne servira plus : la vidéo a changé ou disparu
+    /// (`Invalid`), ou cet appareil n'y a plus droit. Tout le reste peut passer
+    /// (réseau, Station occupée ou qui redémarre, disque plein) : on garde.
+    fn lost(&self) -> bool {
+        matches!(
+            self,
+            Halt::Refused(
+                SettingsError::Invalid { .. }
+                    | SettingsError::NotTrusted { .. }
+                    | SettingsError::NoRight { .. }
+                    | SettingsError::Other(
+                        ConsoleError::Http { status: 401 | 403, .. }
+                            | ConsoleError::Account(AccountError::SignedOut | AccountError::UnknownComputer)
+                            | ConsoleError::Relay(RelayError::AccessOff | RelayError::ApprovalDenied(_))
+                    )
+            )
+        )
+    }
+
+    fn error(self) -> SettingsError {
+        match self {
+            Halt::Disk(e) => SettingsError::Invalid { message: e.to_string() },
+            Halt::Refused(e) => e,
+        }
+    }
 }
 
 /// Ce qui est déjà reçu, à côté du fichier voulu. Sa taille attendue est dans son nom.
@@ -125,37 +172,34 @@ impl Console {
     ///
     /// Une coupure fait refaire le même morceau pendant une à deux minutes. Au-delà,
     /// l'appel échoue, mais ce qui est reçu reste à côté de `to`
-    /// (`<nom>.<taille>.partie`) : le même appel, plus tard, reprend là.
+    /// (`<nom>.<taille>.partie`) : le même appel, plus tard, reprend là. Il n'est
+    /// effacé que si la vidéo a changé ou disparu, si le droit manque, ou si la
+    /// personne arrête.
     pub fn download_recording(&self, name: &str, to: &Path, mut progress: impl FnMut(u64, u64) -> bool) -> Result<Download, SettingsError> {
         let path = format!("recordings/files/{}", encoded(name));
         let mut part = Part::find(to);
         let r = self.pieces(&path, to, &mut part, &mut progress);
-        match (r, part) {
-            (Ok(Download::Done), Some(p)) => {
-                let kept = p.path.clone();
-                p.file.sync_all().and_then(|()| std::fs::rename(&kept, to)).map(|()| Download::Done).map_err(|e| {
-                    let _ = std::fs::remove_file(&kept);
-                    disk(e)
-                })
+        let done = matches!(r, Ok(Download::Done));
+        let r = r.and_then(|d| {
+            if let Some(p) = part.as_ref().filter(|_| done) {
+                p.file.sync_all()?;
+                std::fs::rename(&p.path, to)?;
             }
-            // Le réseau n'est pas revenu : la suite, au prochain appel.
-            (Err(e), _) if cut(&e) => Err(e),
-            (r, p) => {
-                if let Some(p) = p {
-                    let _ = std::fs::remove_file(p.path);
-                }
-                r
-            }
+            Ok(d)
+        });
+        if let Some(p) = part.filter(|_| r.as_ref().map_or_else(Halt::lost, |_| !done)) {
+            let _ = std::fs::remove_file(p.path);
         }
+        r.map_err(Halt::error)
     }
 
-    fn pieces(&self, path: &str, to: &Path, part: &mut Option<Part>, progress: &mut impl FnMut(u64, u64) -> bool) -> Result<Download, SettingsError> {
+    fn pieces(&self, path: &str, to: &Path, part: &mut Option<Part>, progress: &mut impl FnMut(u64, u64) -> bool) -> Result<Download, Halt> {
         // Repris d'un appel d'avant : la fin de ce qui est gardé doit être celle
         // de la vidéo d'aujourd'hui, sinon tout recommence.
         if let Some(p) = part {
             let from = p.got.saturating_sub(OVERLAP);
             let Some((piece, size)) = self.piece_again(path, from, p.got, p.total, progress)? else { return Ok(Download::Stopped) };
-            if size != p.total || !p.continues(from, &piece).map_err(disk)? {
+            if size != p.total || !p.continues(from, &piece)? {
                 let _ = std::fs::remove_file(&p.path);
                 *part = None;
             } else if !progress(p.got, size) {
@@ -170,13 +214,13 @@ impl Console {
             let Some((piece, size)) = self.piece_again(path, got, got, total, progress)? else { return Ok(Download::Stopped) };
             // Effacée puis remplacée, ou encore en cours d'enregistrement : pas deux moitiés différentes.
             if (part.is_some() && total != size) || (piece.is_empty() && got < size) {
-                return Err(invalid("computer.video_changed"));
+                return Err(invalid("computer.video_changed").into());
             }
             if part.is_none() {
-                *part = Some(Part::create(to, size).map_err(disk)?);
+                *part = Some(Part::create(to, size)?);
             }
             let p = part.as_mut().expect("créé juste avant");
-            p.file.write_all(&piece).map_err(disk)?;
+            p.file.write_all(&piece)?;
             p.got += piece.len() as u64;
             if !progress(p.got, size) {
                 return Ok(Download::Stopped);
@@ -246,15 +290,10 @@ fn network(e: std::io::Error) -> SettingsError {
     SettingsError::Other(ConsoleError::Network(e.to_string()))
 }
 
-/// Le disque de cet appareil (plein, dossier refusé).
-fn disk(e: std::io::Error) -> SettingsError {
-    SettingsError::Invalid { message: e.to_string() }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::console::tests::fake_admin_pinned;
+    use crate::console::tests::{account_console, fake_admin_pinned};
 
     fn place() -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("kn-video-{}-{:?}", std::process::id(), std::thread::current().id()));
@@ -334,6 +373,52 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// Un compte sans réseau, son jeton échu : c'est une coupure, pas un refus.
+    #[test]
+    fn un_compte_sans_reseau() {
+        let dir = place();
+        let to = dir.join("v.mp4");
+        let first = (206, "Content-Range: bytes 0-3/6\r\n", "0123");
+        let last = (206, "Content-Range: bytes 4-5/6\r\n", "45");
+        // Le réseau revient après deux essais.
+        let (port, _, fp) = fake_admin_pinned(vec![first, last]);
+        let c = account_console(port, &fp, vec![true, false, false, true]);
+        assert_eq!(c.download_recording("v.mp4", &to, |_, _| true).unwrap(), Download::Done);
+        std::fs::remove_file(&to).unwrap();
+        // Il ne revient pas : ce qui est reçu reste.
+        let (port, _, fp) = fake_admin_pinned(vec![first, last]);
+        let c = account_console(port, &fp, vec![true]);
+        let e = c.download_recording("v.mp4", &to, |_, _| true).unwrap_err();
+        assert!(matches!(e, SettingsError::Other(ConsoleError::Account(AccountError::Unreachable(_)))), "{e}");
+        assert_eq!(std::fs::read(dir.join("v.mp4.6.partie")).unwrap(), b"0123");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Une réponse passagère garde ce qui est reçu ; une vidéo disparue ou un
+    /// droit qui manque l'effacent.
+    #[test]
+    fn garde_ou_efface() {
+        let dir = place();
+        let to = dir.join("v.mp4");
+        let first = (206, "Content-Range: bytes 0-3/6\r\n", "0123");
+        let left = |status: u16, body: &'static str| {
+            let _ = std::fs::remove_file(dir.join("v.mp4.6.partie"));
+            let (c, _) = console([vec![first], vec![(status, "", body); 9]].concat());
+            c.download_recording("v.mp4", &to, |_, _| true).unwrap_err();
+            std::fs::read_dir(&dir).unwrap().count()
+        };
+        for (status, body) in [(429, r#"{"error":"non","code":"locked"}"#), (502, ""), (503, r#"{"error":"non"}"#), (500, ""), (409, r#"{"error":"non","code":"lent"}"#)] {
+            assert_eq!(left(status, body), 1, "{status} : gardé");
+        }
+        for (status, body) in [(404, ""), (401, ""), (403, r#"{"error":"non","code":"not_trusted"}"#), (403, r#"{"error":"non","code":"no_right"}"#)] {
+            assert_eq!(left(status, body), 0, "{status} : effacé");
+        }
+        // Passagère, puis revenue : le même appel continue.
+        let (c, _) = console(vec![first, (503, "", ""), (502, "", ""), (206, "Content-Range: bytes 4-5/6\r\n", "45")]);
+        assert_eq!(c.download_recording("v.mp4", &to, |_, _| true).unwrap(), Download::Done);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     /// Par le relais aussi, une coupure se retente ; un refus, jamais.
     #[test]
     fn ce_qui_se_retente() {
@@ -341,7 +426,7 @@ mod tests {
         for e in [relay(RelayError::StationOffline), relay(RelayError::Unreachable("x".into())), relay(RelayError::TooMany { seconds: None }), SettingsError::Other(ConsoleError::Network("x".into()))] {
             assert!(cut(&e), "{e}");
         }
-        for e in [relay(RelayError::AccessOff), relay(RelayError::ApprovalDenied("x".into())), SettingsError::Other(ConsoleError::Http { status: 401, message: "x".into() }), SettingsError::StationTooOld] {
+        for e in [relay(RelayError::AccessOff), relay(RelayError::ApprovalDenied("x".into())), SettingsError::Other(ConsoleError::Http { status: 401, message: "x".into() }), SettingsError::Other(ConsoleError::Account(AccountError::SignedOut)), SettingsError::StationTooOld] {
             assert!(!cut(&e), "{e}");
         }
     }
