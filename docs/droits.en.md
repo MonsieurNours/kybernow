@@ -15,7 +15,7 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 | **As before** (migration only) | `legacy` | yes | no | yes | yes |
 | **Trusted device** | `trusted` | yes | yes | yes | yes |
 
-- **Connect** covers everything a device's own session needs: display, sound, microphone, camera, recording its session, sharing its session's display, PlayStation consoles. None of that changes.
+- **Connect** covers everything a device's own session needs: display, sound, microphone, camera, recording its session, sharing its session's display. On top of that, the network's **PlayStation consoles** ([playstation.en.md](playstation.en.md)), except for a device added by an invitation (`403`): it has its session, not the rest of the home.
 - The role follows the **Kyber account** that authenticates, never the identifier the device announces (`device.id`), which it chooses freely. It is also tied to that account's password: an account deleted and created again under the same name inherits nothing.
 - An account typed by hand (the one from setup, or from Users) may serve several devices: its role applies to all of them, and Admin names them.
 - In Admin's list, each has its own line: an account created for a device stays that device, and an identifier already taken by another account isn't shared.
@@ -95,7 +95,7 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 | `POST /api/computer/screen/try` | “Try for 15 s”, in the default mode; `409 session` if someone is using the computer |
 | `POST /api/computer/screen/restore` | “Turn my displays back on”; `409 session`, unless `{"force": true}` |
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
-| `PUT /api/computer/awake` | `{"session": bool}`: “Stay awake during a session”, right away. When lending is on, the computer stays awake regardless |
+| `PUT /api/computer/awake` | `{"session": bool}`: “Stay awake during a session”, right away: no automatic sleep; putting the computer to sleep and closing the lid remain possible. When off, the screen still stays on during the session on Windows. When lending is on, the computer stays awake regardless |
 | `PUT /api/computer/startup` | `{"with_computer": bool}`: “Start the Station with the computer”, the system's real setting (the icon's and the installer's); `null` in `GET /api/computer` when it can't be read. Turning it off requires `"confirm": true`, otherwise `409 confirm`: once shut down and turned back on, the computer can no longer be reached remotely |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalog: `suggestions` and `apps` (`kind`, `target`, `name`, `icon`), without executable paths |
 | `GET /api/computer/apps/icon/{name}` | icon (PNG) |
@@ -165,14 +165,14 @@ N: local network. T: the app's tunnel through the relay, with “Away-from-home 
 
 **During a loan**: the borrower can reach nothing here. A trusted device reads the settings, doesn't change them, and can take the computer back. Admin stays open.
 
-**From the computer's tray icon**, accepting a device, lending, sharing a display, restarting and updating the Station require that nobody else is at the keyboard remotely without this right: neither an added or invited device, nor a share guest who plays, nor a loan's friend. Otherwise, use Admin. Kyber says who is connected. If it doesn't answer, nobody gets in through the icon; restarting and updating remain possible. Kyber knows the KyberNow account, not the device: all of that account's devices must have the right.
+**From the computer's tray icon**, accepting a device, lending, sharing a display, restarting and updating the Station require that nobody else is at the keyboard remotely without this right: neither an added or invited device, nor a share guest who plays, nor a loan's friend. Otherwise, use Admin. Kyber says who is connected. If it doesn't answer, nobody gets in through the icon; restarting and updating remain possible. A connection given up before the picture doesn't count. Kyber knows the KyberNow account, not the device: all of that account's devices must have the right.
 
 “Accept” and “Lend” stay in the tray icon, and the host manages guests there even when one of them has the keyboard: the icon relies on the sessions in progress when asked.
 
 ## Withdrawal
 
 - **A right**: every request reads the role again. The next one is refused, current token included.
-- **A device, an account, an expired invitation**: its account is deleted, its session is closed in Kyber, which refuses it until it has read its accounts again (the order is renewed until then, even after Admin restarts: `pending-access.json`); it no longer reaches Kyber through the relay. Displays and sound come back within 20 seconds.
+- **A device, an account, an expired invitation**: its account is deleted, its session is closed in Kyber, which refuses it until it has read its accounts again (the order is renewed until then, even after Admin restarts: `pending-access.json`); it no longer reaches Kyber or the network's consoles through the relay. Displays and sound come back within 20 seconds.
 - **Kyber reads its accounts again** by restarting, as soon as it serves nobody: Admin asks it first (`GET /kybernow/sessions`), because after a restart of Admin alone, only Kyber knows about the session in progress. If it stays silent, it is restarted after a minute. Started again in the meantime (computer restarted), it has already read everything: nothing more. Unreadable waiting list with no copy: it reads everything again.
 - **An account deleted then created again under the same name** is no longer a removed account: it waits for its access, and Kyber refuses the old password until then.
 - **A blocked KyberNow account**, accounts turned off or the Station detached: the session ends, and so do its place in a share and its loan. The same account's other devices may have to wait two minutes before reconnecting.

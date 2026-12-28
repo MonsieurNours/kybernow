@@ -15,7 +15,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 | **Comme avant** (migration seulement) | `legacy` | oui | non | oui | oui |
 | **Appareil de confiance** | `trusted` | oui | oui | oui | oui |
 
-- **Se connecter** comprend tout ce qui sert à sa propre session : écran, son, micro, caméra, enregistrer sa session, partager l'écran de sa session, consoles PlayStation. Rien n'y change.
+- **Se connecter** comprend tout ce qui sert à sa propre session : écran, son, micro, caméra, enregistrer sa session, partager l'écran de sa session. S'y ajoutent les **consoles PlayStation** du réseau ([playstation.md](playstation.md)), sauf pour un appareil ajouté par une invitation (`403`) : il a sa session, pas le reste de la maison.
 - Le rôle suit le **compte Kyber** qui s'authentifie, jamais l'identifiant que l'appareil annonce (`device.id`), qu'il choisit librement. Il est aussi lié au mot de passe de ce compte : un compte supprimé puis recréé sous le même nom n'hérite de rien.
 - Un compte tapé à la main (celui de l'installation, ou d'Utilisateurs) peut servir à plusieurs appareils : son rôle vaut pour tous, et Admin les nomme.
 - Dans la liste d'Admin, chacun a sa ligne : un compte créé pour un appareil reste cet appareil, et un identifiant déjà pris par un autre compte ne se partage pas.
@@ -95,7 +95,7 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 | `POST /api/computer/screen/try` | « Essayer 15 s », au mode par défaut ; `409 session` si quelqu'un s'en sert |
 | `POST /api/computer/screen/restore` | « Rallumer mes écrans » ; `409 session`, sauf `{"force": true}` |
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
-| `PUT /api/computer/awake` | `{"session": bool}` : « Rester éveillé pendant une session », tout de suite. Le prêt activé garde l'ordinateur éveillé quoi qu'il en soit |
+| `PUT /api/computer/awake` | `{"session": bool}` : « Rester éveillé pendant une session », tout de suite : pas de veille automatique ; mettre en veille et fermer le rabat restent possibles. Coupé, l'écran reste quand même allumé pendant la session sous Windows. Le prêt activé garde l'ordinateur éveillé quoi qu'il en soit |
 | `PUT /api/computer/startup` | `{"with_computer": bool}` : « Démarrer la Station avec l'ordinateur », le vrai réglage du système (celui de l'icône et de l'installateur) ; `null` dans `GET /api/computer` s'il ne se lit pas. Couper demande `"confirm": true`, sinon `409 confirm` : une fois éteint puis rallumé, l'ordinateur ne sera plus joignable à distance |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalogue : `suggestions` et `apps` (`kind`, `target`, `name`, `icon`), sans chemin d'exécutable |
 | `GET /api/computer/apps/icon/{name}` | icône (PNG) |
@@ -165,14 +165,14 @@ R : réseau local. T : tunnel de l'app par le relais, « Accès hors de chez vou
 
 **Pendant un prêt** : l'emprunteur n'a accès à rien d'ici. Un appareil de confiance lit les réglages, ne les change pas, et peut reprendre l'ordinateur. Admin reste ouvert.
 
-**Depuis l'icône de l'ordinateur**, accepter un appareil, prêter, partager un écran, redémarrer et mettre à jour la Station demandent que personne d'autre ne tienne le clavier à distance sans ce droit : ni un appareil ajouté ou venu par une invitation, ni un invité de partage qui joue, ni l'ami d'un prêt. Sinon, cela se fait dans Admin. C'est Kyber qui dit qui est connecté. S'il ne répond pas, personne n'entre par l'icône ; redémarrer et mettre à jour restent possibles. Kyber connaît le compte KyberNow, pas l'appareil : tous les appareils de ce compte doivent avoir le droit.
+**Depuis l'icône de l'ordinateur**, accepter un appareil, prêter, partager un écran, redémarrer et mettre à jour la Station demandent que personne d'autre ne tienne le clavier à distance sans ce droit : ni un appareil ajouté ou venu par une invitation, ni un invité de partage qui joue, ni l'ami d'un prêt. Sinon, cela se fait dans Admin. C'est Kyber qui dit qui est connecté. S'il ne répond pas, personne n'entre par l'icône ; redémarrer et mettre à jour restent possibles. Une connexion abandonnée avant l'image ne compte pas. Kyber connaît le compte KyberNow, pas l'appareil : tous les appareils de ce compte doivent avoir le droit.
 
 « Accepter » et « Prêter » restent dans l'icône, et l'hôte y gère ses invités même quand l'un d'eux a le clavier : l'icône se fie aux sessions en cours au moment de la demande.
 
 ## Retrait
 
 - **Un droit** : chaque requête relit le rôle. Le refus vient à la suivante, jeton en cours compris.
-- **Un appareil, un compte, une invitation échue** : son compte est supprimé, sa session est fermée dans Kyber, qui le refuse jusqu'à ce qu'il ait relu ses comptes (l'ordre est renouvelé d'ici là, même après un redémarrage d'Admin : `pending-access.json`) ; il ne joint plus Kyber par le relais. Les écrans et le son reviennent dans les 20 secondes.
+- **Un appareil, un compte, une invitation échue** : son compte est supprimé, sa session est fermée dans Kyber, qui le refuse jusqu'à ce qu'il ait relu ses comptes (l'ordre est renouvelé d'ici là, même après un redémarrage d'Admin : `pending-access.json`) ; il ne joint plus Kyber ni les consoles du réseau par le relais. Les écrans et le son reviennent dans les 20 secondes.
 - **Kyber relit ses comptes** en redémarrant, dès qu'il ne sert personne : Admin le lui demande avant (`GET /kybernow/sessions`), car après un redémarrage d'Admin seul, lui seul connaît la session en cours. Muet, il est redémarré au bout d'une minute. Relancé entre-temps (ordinateur redémarré), il a déjà tout lu : rien de plus. Liste d'attente illisible et sans copie : il relit tout.
 - **Un compte supprimé puis recréé sous le même nom** n'est plus un compte retiré : il attend son accès, et Kyber refuse l'ancien mot de passe d'ici là.
 - **Un compte KyberNow bloqué**, les comptes coupés ou la Station détachée : la session finit, comme sa place dans un partage et son prêt. Les autres appareils du même compte peuvent attendre deux minutes avant de se reconnecter.

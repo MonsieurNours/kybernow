@@ -404,6 +404,7 @@
     "unknownApp": "Cette app n'est pas dans le catalogue de l'ordinateur.",
     "badFolder": "Choisissez un dossier de votre dossier personnel sur l'ordinateur. Pour un autre disque, passez par Admin.",
     "startupOff": "Une fois éteint puis rallumé, cet ordinateur ne sera plus joignable à distance : il faudra y ouvrir la Station.",
+    "invitedConsoles": "Cet appareil a été ajouté par une invitation : il n'a pas accès aux consoles du réseau.",
     "what": {
       "screen": "Écrans",
       "screenTry": "Essai de l'écran",

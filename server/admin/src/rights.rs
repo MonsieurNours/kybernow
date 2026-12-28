@@ -715,17 +715,18 @@ pub async fn at_the_desk(s: &AppState, doubt: Doubt) -> Result<(), Msg> {
     if let Some(guest) = s.share.guests().into_iter().find(|g| g.role != crate::share::Role::Spectator) {
         return refuse(guest.name);
     }
-    let Some(sessions) = kyber_sessions(s).await else {
+    let There::Sessions(sessions) = who_is_there(s).await else {
         // Kyber arrêté : personne n'est connecté.
         let st = s.clone();
         let state = tokio::task::spawn_blocking(move || st.service.state().ok()).await.ok().flatten();
         let stopped = matches!(state, Some(ServiceState::Stopped | ServiceState::NotInstalled));
         return if stopped || doubt == Doubt::Allow { Ok(()) } else { Err(Msg::new("rights.localUnknown")) };
     };
-    for (user, role) in &sessions {
+    for Session { user, role, active } in &sessions {
         // Un invité de partage : seulement s'il regarde.
         let ok = match role {
-            Value::Null => may_at_the_desk(s, user),
+            // Une connexion abandonnée avant l'image : personne n'y tient rien.
+            Value::Null => !active || may_at_the_desk(s, user),
             role => role == "spectator",
         };
         if !ok {
@@ -1143,6 +1144,7 @@ pub async fn cut(s: &AppState, user: &str, persist: bool) {
 
 /// Ce qu'Admin lui-même tient ouvert pour ce compte.
 async fn end_here(s: &AppState, user: &str) {
+    s.relay.revoke_consoles_of(|holder| holder == user);
     if let Some(live) = s.activity.live().filter(|l| l.user == user) {
         s.relay.revoke_device(&live.device_id);
         if s.share.hosted_by(&live.device_id) {

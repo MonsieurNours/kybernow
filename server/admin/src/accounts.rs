@@ -1444,6 +1444,7 @@ pub fn note_session(s: &AppState, headers: &HeaderMap, device_id: &str) {
 async fn cut_entry(s: &AppState, e: &Entry, sessions: Option<usize>) {
     let id = format!("kn-{}", e.id);
     s.relay.revoke_device(&id);
+    s.relay.revoke_consoles_of(|holder| holder == id);
     let user = kyber_user(&e.account);
     // Kyber connaît le compte, pas l'appareil. Une seule session, que l'on sait
     // être celle d'un autre appareil du compte : elle reste. Sinon, tout se
@@ -1461,6 +1462,7 @@ async fn cut_entry(s: &AppState, e: &Entry, sessions: Option<usize>) {
 /// Les comptes KyberNow ne sont plus acceptés : la session, les places et le
 /// prêt de l'un d'eux finissent.
 fn cut_sessions(s: &AppState) {
+    s.relay.revoke_consoles_of(|holder| holder.starts_with("kn-"));
     let s = s.clone();
     let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
     runtime.spawn(async move {

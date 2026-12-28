@@ -214,6 +214,7 @@ fn allowed(who: Who, need: Need, path: Path) -> bool {
         },
         Need::Lend => matches!(who, Trusted | Legacy | AccountTrusted | AccountAdmin),
         Need::Connect => !matches!(who, Nobody | Borrower),
+        Need::Consoles => !matches!(who, Nobody | Borrower | Invited),
         Need::Admin | Need::Local | Need::Installer => false,
         Need::Open => true,
     }
@@ -289,8 +290,9 @@ async fn admin_et_l_ordinateur_restent_fermes_aux_appareils() {
     }
 }
 
-/// Se connecter reste ouvert à tous les rôles : la carte de l'ordinateur, et
-/// les consoles de son réseau ; sans compte rien.
+/// Se connecter reste ouvert à tous les rôles : la carte de l'ordinateur ; les
+/// consoles de son réseau, sauf à un appareil venu par une invitation ; sans
+/// compte rien.
 #[tokio::test]
 async fn se_connecter_reste_ouvert() {
     let (st, k) = station_with_accounts();
@@ -299,10 +301,34 @@ async fn se_connecter_reste_ouvert() {
     for route in routes {
         for who in WHO.into_iter().filter(|w| *w != Who::Borrower) {
             for path in [Path::Lan, Path::Tunnel] {
-                check(&st.s, &k, who, route, path, Need::Connect).await;
+                check(&st.s, &k, who, route, path, route.need).await;
             }
         }
     }
+}
+
+/// Les consoles viennent du réseau simulé, jamais de celui de la machine qui
+/// fait les essais ; et l'appareil retiré ne les joint plus, tout de suite.
+#[tokio::test]
+async fn les_consoles_d_un_appareil_retire() {
+    let (st, k) = station_with_accounts();
+    let s = &st.s;
+    let addr = std::net::Ipv4Addr::new(192, 0, 2, 7);
+    let found = crate::consoles::Found { host_id: "ESSAI".into(), name: "PS5 simulée".into(), model: crate::consoles::Model::Ps5, ready: true, standby: false, addr };
+    *s.consoles.network.lock().unwrap() = vec![found];
+    let beat = |h: HeaderMap| async move { call(s, Path::Tunnel, &Method::POST, "/api/consoles/beat", &h, "{}").await };
+    let (status, v) = beat(basic("added")).await;
+    let names: Vec<&str> = v["consoles"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!((status, names), (StatusCode::OK, vec!["PS5 simulée"]));
+    assert!(s.relay.console_authorized("c1"));
+    crate::api::revoke_device(s, "id-added").await.ok().unwrap();
+    assert!(!s.relay.console_authorized("c1"), "retiré");
+    // Un compte KyberNow bloqué de même.
+    assert_eq!(beat(credentials(s, &k, Who::AccountTrusted)).await.0, StatusCode::OK);
+    assert!(s.relay.console_authorized("c1"));
+    let uri = format!("/api/account/access/{}/block", crate::accounts::entry_id("acc_lea", "dev-trusted"));
+    call(s, Path::Lan, &Method::POST, &uri, &admin_cookie(s), r#"{"blocked":true}"#).await;
+    assert!(!s.relay.console_authorized("c1"), "bloqué");
 }
 
 fn lend_to(s: &AppState, name: &str) {
@@ -1198,6 +1224,12 @@ async fn l_icone_selon_qui_tient_le_clavier() {
         // À côté d'un appareil qui a ce droit, de même.
         kyber.connect("trusted", None);
         assert_eq!(rights::at_the_desk(s, rights::Doubt::Refuse).await.is_ok(), open, "{user} {role:?} et un autre");
+    }
+    // Une connexion abandonnée avant l'image reste dans la liste de Kyber : elle
+    // ne tient rien. Dès que les commandes ou l'image passent, si.
+    for (streaming, inputs, open) in [(false, false, true), (false, true, false), (true, false, false)] {
+        *kyber.sessions.lock().unwrap() = vec![json!({ "user": "added", "role": null, "streaming": streaming, "inputs": inputs })];
+        assert_eq!(icon(s).await, [open; 5], "image {streaming}, commandes {inputs}");
     }
     // Admin, lui, accepte toujours.
     accept(s, &ask(s, "tv").await, "").await;

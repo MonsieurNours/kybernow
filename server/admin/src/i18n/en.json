@@ -404,6 +404,7 @@
     "unknownApp": "This app isn't in the computer's catalog.",
     "badFolder": "Choose a folder inside your home folder on the computer. For another drive, use Admin.",
     "startupOff": "Once shut down and turned back on, this computer can no longer be reached remotely: the Station will have to be opened on it.",
+    "invitedConsoles": "This device was added by an invitation: it has no access to the network's consoles.",
     "what": {
       "screen": "Displays",
       "screenTry": "Display trial",

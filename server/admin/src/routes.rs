@@ -23,6 +23,8 @@ pub enum Need {
     Installer,
     /// Se connecter : tout appareil ajouté, par invitation compris.
     Connect,
+    /// Les consoles du réseau : tout appareil ajouté, sauf par une invitation.
+    Consoles,
     /// Redémarrer, vérifier les mises à jour, mettre à jour : un appareil de confiance.
     Station,
     /// Faire l'hôte du prêt : un appareil de confiance.
@@ -46,7 +48,7 @@ const fn r(method: Method, path: &'static str, need: Need, relay: Class) -> Rout
     Route { method, path, need, relay }
 }
 
-use Need::{Admin, Connect, Installer, Lend, Local, Open, Settings, Station};
+use Need::{Admin, Connect, Consoles, Installer, Lend, Local, Open, Settings, Station};
 
 #[rustfmt::skip]
 pub const ROUTES: &[Route] = &[
@@ -180,8 +182,8 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/stream/station/restart", Station, Class::StationAdmin),
     r(Method::POST, "/api/stream/station/update", Station, Class::StationAdmin),
     r(Method::POST, "/api/stream/station/check", Station, Class::StationAdmin),
-    r(Method::GET, "/api/consoles", Connect, Class::Device),
-    r(Method::POST, "/api/consoles/beat", Connect, Class::Device),
+    r(Method::GET, "/api/consoles", Consoles, Class::Device),
+    r(Method::POST, "/api/consoles/beat", Consoles, Class::Device),
     r(Method::GET, "/api/share", Connect, Class::Device),
     r(Method::DELETE, "/api/share", Connect, Class::Device),
     r(Method::POST, "/api/share/open", Connect, Class::Device),
