@@ -1,0 +1,16 @@
+{
+ "scene": "web",
+ "cadre": ".scene.on .g-wb",
+ "ecrans": {
+  "accueil": {"dit": "Accueil du client web"},
+  "mdp": {"dit": "Mot de passe", "etapes": ["situ:g-mdp"]},
+  "faux": {"dit": "Mot de passe refusé", "etapes": ["situ:g-faux"]},
+  "reglages": {"dit": "Réglages", "etapes": ["situ:g-reglages"]},
+  "nav": {"dit": "Ce que sait ce navigateur", "etapes": ["situ:g-nav"]},
+  "iso": {"dit": "Page à recharger", "etapes": ["situ:g-iso"]},
+  "moteur": {"dit": "Ordinateur sans réponse", "etapes": ["situ:g-moteur"]},
+  "decode": {"dit": "Image illisible", "etapes": ["situ:g-decode"]},
+  "session": {"dit": "La session s’ouvre, son bloqué", "etapes": ["choisit:[data-a=connecter]"], "repos": 2600},
+  "reglages.bas": {"dit": "Réglages du client web, en bas", "depuis": "reglages", "etapes": ["js:for(const e of document.querySelectorAll('.scene.on *'))if(e.clientHeight&&e.scrollHeight-e.clientHeight>8&&/auto|scroll/.test(getComputedStyle(e).overflowY))e.scrollTop=99999"]}
+ }
+}

@@ -1,0 +1,1157 @@
+{
+ "": "Données d’essai communes à toutes les apps, tirées des maquettes par « node banc.mjs vitrine ». Ne pas modifier à la main.",
+ "maquettes": "fd0d7727e4287712",
+ "heure": {
+  "telephone": "18:24",
+  "bureau": "14:32",
+  "date": "2026-12-28"
+ },
+ "fr": {
+  "personne": "Camille",
+  "courriel": "camille@exemple.org",
+  "listes": {
+   "maison": "Chez vous",
+   "studio": "Studio Méridien"
+  },
+  "ordinateurs": [
+   {
+    "id": "main",
+    "nom": "PC du bureau",
+    "systeme": "Windows 11 Pro",
+    "enLigne": true,
+    "etat": "En ligne",
+    "affichage": "Écran de 2560 × 1440 à 120 Hz, à la taille de cet écran",
+    "teinte": "spectre",
+    "liste": "maison",
+    "image": "jeu.webp",
+    "titres": [
+     "valrouge",
+     "cap",
+     "col",
+     "quin",
+     "potager",
+     "rue",
+     "cita",
+     "prof",
+     "veilleuse",
+     "navigateur",
+     "fichiers"
+    ],
+    "favoris": [
+     "cap",
+     "quin"
+    ],
+    "quand": {
+     "valrouge": "Hier, 1 h 20",
+     "cap": "Dimanche, 45 min",
+     "col": "Il y a 3 jours",
+     "quin": "La semaine dernière",
+     "potager": "Hier, 3 h 10",
+     "rue": "Ce matin, 2 h",
+     "cita": "Pas encore ouvert d’ici",
+     "prof": "Pas encore ouvert d’ici",
+     "veilleuse": "Pas encore ouvert d’ici",
+     "navigateur": "Pas encore ouvert d’ici",
+     "fichiers": "Pas encore ouvert d’ici"
+    }
+   },
+   {
+    "id": "studio",
+    "nom": "Mac de l’atelier",
+    "systeme": "macOS 26",
+    "enLigne": true,
+    "etat": "En ligne",
+    "affichage": "Écran de 2560 × 1440 à 120 Hz, à la taille de cet écran",
+    "teinte": "spectre",
+    "liste": "maison",
+    "image": "pro.webp",
+    "titres": [
+     "maquette",
+     "croquis",
+     "son",
+     "navigateur",
+     "quin",
+     "fichiers"
+    ],
+    "favoris": [
+     "croquis"
+    ],
+    "quand": {
+     "maquette": "Hier, 1 h 20",
+     "croquis": "Dimanche, 45 min",
+     "son": "Il y a 3 jours",
+     "navigateur": "La semaine dernière",
+     "quin": "Hier, 3 h 10",
+     "fichiers": "Ce matin, 2 h"
+    }
+   },
+   {
+    "id": "attic",
+    "nom": "PC du grenier",
+    "systeme": "Ubuntu 24.04",
+    "enLigne": false,
+    "etat": "Hors ligne",
+    "affichage": "Vu hier à 23 h 10",
+    "teinte": "spectre",
+    "liste": "maison",
+    "image": "jeu2.webp",
+    "titres": [
+     "veilleuse",
+     "prof",
+     "potager",
+     "cita",
+     "fichiers"
+    ],
+    "favoris": [
+     "veilleuse"
+    ],
+    "quand": {
+     "veilleuse": "Hier, 1 h 20",
+     "prof": "Dimanche, 45 min",
+     "potager": "Il y a 3 jours",
+     "cita": "La semaine dernière",
+     "fichiers": "Hier, 3 h 10"
+    }
+   },
+   {
+    "id": "montage",
+    "nom": "Poste de montage",
+    "systeme": "Windows 11 Pro",
+    "enLigne": true,
+    "etat": "En ligne",
+    "affichage": "2 écrans de 2560 × 1440, comme sur votre bureau",
+    "teinte": "glacier",
+    "liste": "studio",
+    "image": "pro2.webp",
+    "titres": [
+     "montage",
+     "son",
+     "croquis",
+     "fichiers",
+     "navigateur",
+     "messages",
+     "tableur"
+    ],
+    "favoris": [
+     "son"
+    ],
+    "quand": {
+     "montage": "Hier, 1 h 20",
+     "son": "Dimanche, 45 min",
+     "croquis": "Il y a 3 jours",
+     "fichiers": "La semaine dernière",
+     "navigateur": "Hier, 3 h 10",
+     "messages": "Ce matin, 2 h",
+     "tableur": "Pas encore ouvert d’ici"
+    }
+   },
+   {
+    "id": "station",
+    "nom": "Station 3D",
+    "systeme": "Ubuntu 24.04",
+    "enLigne": true,
+    "etat": "En ligne",
+    "affichage": "Écran de 2560 × 1440 à 120 Hz, à la taille de cet écran",
+    "teinte": "glacier",
+    "liste": "studio",
+    "image": "pro.webp",
+    "titres": [
+     "maquette",
+     "terminal",
+     "fichiers",
+     "navigateur"
+    ],
+    "favoris": [],
+    "quand": {
+     "maquette": "Hier, 1 h 20",
+     "terminal": "Dimanche, 45 min",
+     "fichiers": "Il y a 3 jours",
+     "navigateur": "La semaine dernière"
+    }
+   },
+   {
+    "id": "accueil",
+    "nom": "PC de l’accueil",
+    "systeme": "Windows 11 Pro",
+    "enLigne": false,
+    "etat": "Hors ligne",
+    "affichage": "Vu hier à 18 h 32",
+    "teinte": "glacier",
+    "liste": "studio",
+    "image": "pro2.webp",
+    "titres": [
+     "tableur",
+     "messages",
+     "navigateur",
+     "fichiers"
+    ],
+    "favoris": [],
+    "quand": {
+     "tableur": "Hier, 1 h 20",
+     "messages": "Dimanche, 45 min",
+     "navigateur": "Il y a 3 jours",
+     "fichiers": "La semaine dernière"
+    }
+   }
+  ],
+  "console": {
+   "name": "PS5 du salon",
+   "state": "En veille",
+   "action": "Jouer"
+  },
+  "pret": {
+   "id": "sam",
+   "nom": "PC de Sam",
+   "systeme": "Windows 11 Pro",
+   "enLigne": true,
+   "etat": "En ligne",
+   "affichage": "Sam a choisi ce que vous pouvez ouvrir.",
+   "teinte": "spectre",
+   "liste": "sam",
+   "image": "jeu2.webp",
+   "titres": [
+    "veilleuse",
+    "rue",
+    "col"
+   ],
+   "favoris": [],
+   "quand": {
+    "veilleuse": "Hier, 1 h 20",
+    "rue": "Dimanche, 45 min",
+    "col": "Il y a 3 jours"
+   }
+  },
+  "invite": {
+   "id": "sam2",
+   "nom": "PC de Sam",
+   "systeme": "Windows 11 Pro",
+   "enLigne": true,
+   "etat": "En ligne",
+   "affichage": "Sam vous laisse ouvrir ces deux jeux.",
+   "teinte": "spectre",
+   "liste": "sam",
+   "image": "jeu2.webp",
+   "titres": [
+    "veilleuse",
+    "rue"
+   ],
+   "favoris": [],
+   "quand": {
+    "veilleuse": "Hier, 1 h 20",
+    "rue": "Dimanche, 45 min"
+   }
+  },
+  "titres": {
+   "valrouge": {
+    "nom": "Valrouge",
+    "origine": "steam",
+    "origineNom": "Steam",
+    "app": false,
+    "jaquette": "jaquette-valrouge.png",
+    "image": "titre-valrouge.png"
+   },
+   "cap": {
+    "nom": "Cap Mistral",
+    "origine": "steam",
+    "origineNom": "Steam",
+    "app": false,
+    "jaquette": "jaquette-cap.png",
+    "image": "titre-cap.png"
+   },
+   "col": {
+    "nom": "Col de Minuit",
+    "origine": "epic",
+    "origineNom": "Epic Games",
+    "app": false,
+    "jaquette": "jaquette-col.png",
+    "image": "titre-col.png"
+   },
+   "quin": {
+    "nom": "Quinconce",
+    "origine": "steam",
+    "origineNom": "Steam",
+    "app": false,
+    "jaquette": "jaquette-quin.png",
+    "image": "titre-quin.png"
+   },
+   "potager": {
+    "nom": "Potager & Cie",
+    "origine": "epic",
+    "origineNom": "Epic Games",
+    "app": false,
+    "jaquette": "jaquette-potager.png",
+    "image": "titre-potager.png"
+   },
+   "rue": {
+    "nom": "Rue Cobalt",
+    "origine": "ubisoft",
+    "origineNom": "Ubisoft Connect",
+    "app": false,
+    "jaquette": "jaquette-rue.png",
+    "image": "titre-rue.png"
+   },
+   "cita": {
+    "nom": "Petite Citadelle",
+    "origine": "ubisoft",
+    "origineNom": "Ubisoft Connect",
+    "app": false,
+    "jaquette": "jaquette-cita.png",
+    "image": "titre-cita.png"
+   },
+   "prof": {
+    "nom": "Profondeur 300",
+    "origine": "gog",
+    "origineNom": "GOG",
+    "app": false,
+    "jaquette": "jaquette-prof.png",
+    "image": "titre-prof.png"
+   },
+   "veilleuse": {
+    "nom": "La Veilleuse",
+    "origine": "gog",
+    "origineNom": "GOG",
+    "app": false,
+    "jaquette": "jaquette-veilleuse.png",
+    "image": "titre-veilleuse.png"
+   },
+   "navigateur": {
+    "nom": "Navigateur",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-navigateur.png",
+    "image": "titre-navigateur.png"
+   },
+   "fichiers": {
+    "nom": "Fichiers",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-fichiers.png",
+    "image": "titre-fichiers.png"
+   },
+   "maquette": {
+    "nom": "Maquette 3D",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-maquette.png",
+    "image": "titre-maquette.png"
+   },
+   "croquis": {
+    "nom": "Croquis",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-croquis.png",
+    "image": "titre-croquis.png"
+   },
+   "son": {
+    "nom": "Studio son",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-son.png",
+    "image": "titre-son.png"
+   },
+   "montage": {
+    "nom": "Montage",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-montage.png",
+    "image": "titre-montage.png"
+   },
+   "messages": {
+    "nom": "Messages",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-messages.png",
+    "image": "titre-messages.png"
+   },
+   "tableur": {
+    "nom": "Tableur",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-tableur.png",
+    "image": "titre-tableur.png"
+   },
+   "terminal": {
+    "nom": "Terminal",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-terminal.png",
+    "image": "titre-terminal.png"
+   }
+  },
+  "profils": [
+   {
+    "nom": "Jeu",
+    "texte": "Pour jouer avec le moins de délai possible."
+   },
+   {
+    "nom": "Bureau",
+    "texte": "Pour travailler avec un texte bien net."
+   },
+   {
+    "nom": "Max",
+    "texte": "La meilleure image que cet appareil peut afficher."
+   },
+   {
+    "nom": "Auto",
+    "texte": "Des réglages choisis après un test de votre réseau."
+   }
+  ],
+  "appareils": [
+   {
+    "id": "tv",
+    "name": "Télé du salon",
+    "kind": "Apple TV"
+   },
+   {
+    "id": "tablet",
+    "name": "Tablette de la cuisine",
+    "kind": "iPad"
+   },
+   {
+    "id": "phone",
+    "name": "iPhone de Camille",
+    "kind": "iPhone"
+   },
+   {
+    "id": "laptop",
+    "name": "Portable",
+    "kind": "Mac"
+   }
+  ],
+  "gens": {
+   "owner": "Camille",
+   "friend": "Sam",
+   "guests": [
+    "Nadia",
+    "Léo"
+   ]
+  },
+  "equipe": "Studio Méridien",
+  "relais": "relais.exemple.org",
+  "codes": {
+   "appairage": "482 913",
+   "partage": "305 718"
+  },
+  "version": "0.90",
+  "installee": "0.13.5",
+  "session": {
+   "base": {
+    "adapt": true,
+    "agr": true,
+    "agrCoupe": false,
+    "ailleurs": null,
+    "ajout": null,
+    "bloque": false,
+    "cam": false,
+    "camSrc": 0,
+    "cdef": 0,
+    "cfmt": 0,
+    "cgach": 100,
+    "chz": 0,
+    "clavier": false,
+    "code": "",
+    "codePret": "",
+    "cote": "d",
+    "coul": null,
+    "ctrlCmd": true,
+    "cvib": 100,
+    "debit": 0,
+    "def": 0,
+    "dehors": false,
+    "demande": false,
+    "dim": null,
+    "directOk": true,
+    "directe": true,
+    "droit": "spectateur",
+    "duree": 1,
+    "ecran": 1,
+    "envoi": null,
+    "epingle": false,
+    "fen": 0,
+    "format": null,
+    "garder": false,
+    "hz": 0,
+    "immersif": "plein",
+    "invites": [],
+    "kbAuto": true,
+    "kbPin": false,
+    "kbSeul": false,
+    "leger": false,
+    "lien": "ok",
+    "mac": false,
+    "manOuv": 0,
+    "manSouris": false,
+    "manVue": "auto",
+    "manette": false,
+    "menu": "barre",
+    "micro": false,
+    "muet": false,
+    "nette": 40,
+    "onglet": "partager",
+    "ouvert": false,
+    "ouverts": [],
+    "pad": false,
+    "padMode": "complete",
+    "pads": true,
+    "pan": null,
+    "parc": null,
+    "parler": false,
+    "presse": true,
+    "prof": 0,
+    "qualite": "auto",
+    "quoi": "tout",
+    "rec": -1,
+    "refus": {},
+    "relais": false,
+    "relance": 0,
+    "reveil": "",
+    "role": "hote",
+    "souPrise": false,
+    "souris": "auto",
+    "sous": null,
+    "steam": 0,
+    "stylet": "p",
+    "sur": 2,
+    "teleSouris": false,
+    "toucher": "pave",
+    "vib": true,
+    "voies": "auto",
+    "vus": 0
+   },
+   "etats": {
+    "invite": {
+     "rec": 134,
+     "role": "invite"
+    },
+    "ami": {
+     "role": "ami"
+    },
+    "enregistrement": {
+     "rec": 134
+    },
+    "faible": {
+     "lien": "faible"
+    },
+    "reprise": {
+     "lien": "coupe"
+    },
+    "directe": {
+     "dehors": true
+    },
+    "relais": {
+     "dehors": true,
+     "directOk": false,
+     "relais": true
+    },
+    "autre": {
+     "lien": "coupe"
+    },
+    "absent": {},
+    "agrandir": {
+     "def": 2,
+     "ouvert": true,
+     "pan": "image"
+    },
+    "ecran": {
+     "ouvert": true,
+     "pan": "ordi",
+     "sous": "ecran"
+    },
+    "suite": {
+     "ouvert": true,
+     "pan": "ordi",
+     "sous": "suite"
+    },
+    "manette": {
+     "manOuv": 1,
+     "manette": true,
+     "ouvert": true,
+     "pan": "commandes"
+    }
+   }
+  }
+ },
+ "en": {
+  "personne": "Camille",
+  "courriel": "camille@exemple.org",
+  "listes": {
+   "maison": "At home",
+   "studio": "Studio Méridien"
+  },
+  "ordinateurs": [
+   {
+    "id": "main",
+    "nom": "Study PC",
+    "systeme": "Windows 11 Pro",
+    "enLigne": true,
+    "etat": "Online",
+    "affichage": "2560 × 1440 display at 120 Hz, sized for this screen",
+    "teinte": "spectre",
+    "liste": "maison",
+    "image": "jeu.webp",
+    "titres": [
+     "valrouge",
+     "cap",
+     "col",
+     "quin",
+     "potager",
+     "rue",
+     "cita",
+     "prof",
+     "veilleuse",
+     "navigateur",
+     "fichiers"
+    ],
+    "favoris": [
+     "cap",
+     "quin"
+    ],
+    "quand": {
+     "valrouge": "Yesterday, 1 h 20 min",
+     "cap": "Sunday, 45 min",
+     "col": "3 days ago",
+     "quin": "Last week",
+     "potager": "Yesterday, 3 h 10 min",
+     "rue": "This morning, 2 h",
+     "cita": "Not opened from here yet",
+     "prof": "Not opened from here yet",
+     "veilleuse": "Not opened from here yet",
+     "navigateur": "Not opened from here yet",
+     "fichiers": "Not opened from here yet"
+    }
+   },
+   {
+    "id": "studio",
+    "nom": "Workshop Mac",
+    "systeme": "macOS 26",
+    "enLigne": true,
+    "etat": "Online",
+    "affichage": "2560 × 1440 display at 120 Hz, sized for this screen",
+    "teinte": "spectre",
+    "liste": "maison",
+    "image": "pro.webp",
+    "titres": [
+     "maquette",
+     "croquis",
+     "son",
+     "navigateur",
+     "quin",
+     "fichiers"
+    ],
+    "favoris": [
+     "croquis"
+    ],
+    "quand": {
+     "maquette": "Yesterday, 1 h 20 min",
+     "croquis": "Sunday, 45 min",
+     "son": "3 days ago",
+     "navigateur": "Last week",
+     "quin": "Yesterday, 3 h 10 min",
+     "fichiers": "This morning, 2 h"
+    }
+   },
+   {
+    "id": "attic",
+    "nom": "Loft PC",
+    "systeme": "Ubuntu 24.04",
+    "enLigne": false,
+    "etat": "Offline",
+    "affichage": "Seen yesterday at 23:10",
+    "teinte": "spectre",
+    "liste": "maison",
+    "image": "jeu2.webp",
+    "titres": [
+     "veilleuse",
+     "prof",
+     "potager",
+     "cita",
+     "fichiers"
+    ],
+    "favoris": [
+     "veilleuse"
+    ],
+    "quand": {
+     "veilleuse": "Yesterday, 1 h 20 min",
+     "prof": "Sunday, 45 min",
+     "potager": "3 days ago",
+     "cita": "Last week",
+     "fichiers": "Yesterday, 3 h 10 min"
+    }
+   },
+   {
+    "id": "montage",
+    "nom": "Editing workstation",
+    "systeme": "Windows 11 Pro",
+    "enLigne": true,
+    "etat": "Online",
+    "affichage": "2 displays at 2560 × 1440, as on your desk",
+    "teinte": "glacier",
+    "liste": "studio",
+    "image": "pro2.webp",
+    "titres": [
+     "montage",
+     "son",
+     "croquis",
+     "fichiers",
+     "navigateur",
+     "messages",
+     "tableur"
+    ],
+    "favoris": [
+     "son"
+    ],
+    "quand": {
+     "montage": "Yesterday, 1 h 20 min",
+     "son": "Sunday, 45 min",
+     "croquis": "3 days ago",
+     "fichiers": "Last week",
+     "navigateur": "Yesterday, 3 h 10 min",
+     "messages": "This morning, 2 h",
+     "tableur": "Not opened from here yet"
+    }
+   },
+   {
+    "id": "station",
+    "nom": "3D workstation",
+    "systeme": "Ubuntu 24.04",
+    "enLigne": true,
+    "etat": "Online",
+    "affichage": "2560 × 1440 display at 120 Hz, sized for this screen",
+    "teinte": "glacier",
+    "liste": "studio",
+    "image": "pro.webp",
+    "titres": [
+     "maquette",
+     "terminal",
+     "fichiers",
+     "navigateur"
+    ],
+    "favoris": [],
+    "quand": {
+     "maquette": "Yesterday, 1 h 20 min",
+     "terminal": "Sunday, 45 min",
+     "fichiers": "3 days ago",
+     "navigateur": "Last week"
+    }
+   },
+   {
+    "id": "accueil",
+    "nom": "Front desk PC",
+    "systeme": "Windows 11 Pro",
+    "enLigne": false,
+    "etat": "Offline",
+    "affichage": "Seen yesterday at 18:32",
+    "teinte": "glacier",
+    "liste": "studio",
+    "image": "pro2.webp",
+    "titres": [
+     "tableur",
+     "messages",
+     "navigateur",
+     "fichiers"
+    ],
+    "favoris": [],
+    "quand": {
+     "tableur": "Yesterday, 1 h 20 min",
+     "messages": "Sunday, 45 min",
+     "navigateur": "3 days ago",
+     "fichiers": "Last week"
+    }
+   }
+  ],
+  "console": {
+   "name": "Living-room PS5",
+   "state": "In rest mode",
+   "action": "Play"
+  },
+  "pret": {
+   "id": "sam",
+   "nom": "Sam’s PC",
+   "systeme": "Windows 11 Pro",
+   "enLigne": true,
+   "etat": "Online",
+   "affichage": "Sam chose what you can open.",
+   "teinte": "spectre",
+   "liste": "sam",
+   "image": "jeu2.webp",
+   "titres": [
+    "veilleuse",
+    "rue",
+    "col"
+   ],
+   "favoris": [],
+   "quand": {
+    "veilleuse": "Yesterday, 1 h 20 min",
+    "rue": "Sunday, 45 min",
+    "col": "3 days ago"
+   }
+  },
+  "invite": {
+   "id": "sam2",
+   "nom": "Sam’s PC",
+   "systeme": "Windows 11 Pro",
+   "enLigne": true,
+   "etat": "Online",
+   "affichage": "Sam lets you open these two games.",
+   "teinte": "spectre",
+   "liste": "sam",
+   "image": "jeu2.webp",
+   "titres": [
+    "veilleuse",
+    "rue"
+   ],
+   "favoris": [],
+   "quand": {
+    "veilleuse": "Yesterday, 1 h 20 min",
+    "rue": "Sunday, 45 min"
+   }
+  },
+  "titres": {
+   "valrouge": {
+    "nom": "Valrouge",
+    "origine": "steam",
+    "origineNom": "Steam",
+    "app": false,
+    "jaquette": "jaquette-valrouge.png",
+    "image": "titre-valrouge.png"
+   },
+   "cap": {
+    "nom": "Cap Mistral",
+    "origine": "steam",
+    "origineNom": "Steam",
+    "app": false,
+    "jaquette": "jaquette-cap.png",
+    "image": "titre-cap.png"
+   },
+   "col": {
+    "nom": "Col de Minuit",
+    "origine": "epic",
+    "origineNom": "Epic Games",
+    "app": false,
+    "jaquette": "jaquette-col.png",
+    "image": "titre-col.png"
+   },
+   "quin": {
+    "nom": "Quinconce",
+    "origine": "steam",
+    "origineNom": "Steam",
+    "app": false,
+    "jaquette": "jaquette-quin.png",
+    "image": "titre-quin.png"
+   },
+   "potager": {
+    "nom": "Potager & Cie",
+    "origine": "epic",
+    "origineNom": "Epic Games",
+    "app": false,
+    "jaquette": "jaquette-potager.png",
+    "image": "titre-potager.png"
+   },
+   "rue": {
+    "nom": "Rue Cobalt",
+    "origine": "ubisoft",
+    "origineNom": "Ubisoft Connect",
+    "app": false,
+    "jaquette": "jaquette-rue.png",
+    "image": "titre-rue.png"
+   },
+   "cita": {
+    "nom": "Petite Citadelle",
+    "origine": "ubisoft",
+    "origineNom": "Ubisoft Connect",
+    "app": false,
+    "jaquette": "jaquette-cita.png",
+    "image": "titre-cita.png"
+   },
+   "prof": {
+    "nom": "Profondeur 300",
+    "origine": "gog",
+    "origineNom": "GOG",
+    "app": false,
+    "jaquette": "jaquette-prof.png",
+    "image": "titre-prof.png"
+   },
+   "veilleuse": {
+    "nom": "La Veilleuse",
+    "origine": "gog",
+    "origineNom": "GOG",
+    "app": false,
+    "jaquette": "jaquette-veilleuse.png",
+    "image": "titre-veilleuse.png"
+   },
+   "navigateur": {
+    "nom": "Browser",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-navigateur.png",
+    "image": "titre-navigateur.png"
+   },
+   "fichiers": {
+    "nom": "Files",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-fichiers.png",
+    "image": "titre-fichiers.png"
+   },
+   "maquette": {
+    "nom": "3D model",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-maquette.png",
+    "image": "titre-maquette.png"
+   },
+   "croquis": {
+    "nom": "Sketch",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-croquis.png",
+    "image": "titre-croquis.png"
+   },
+   "son": {
+    "nom": "Sound studio",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-son.png",
+    "image": "titre-son.png"
+   },
+   "montage": {
+    "nom": "Editing",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-montage.png",
+    "image": "titre-montage.png"
+   },
+   "messages": {
+    "nom": "Messages",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-messages.png",
+    "image": "titre-messages.png"
+   },
+   "tableur": {
+    "nom": "Spreadsheet",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-tableur.png",
+    "image": "titre-tableur.png"
+   },
+   "terminal": {
+    "nom": "Terminal",
+    "origine": "app",
+    "origineNom": "Apps",
+    "app": true,
+    "jaquette": "jaquette-terminal.png",
+    "image": "titre-terminal.png"
+   }
+  },
+  "profils": [
+   {
+    "nom": "Game",
+    "texte": "For playing with as little delay as possible."
+   },
+   {
+    "nom": "Desktop",
+    "texte": "For working with sharp text."
+   },
+   {
+    "nom": "Max",
+    "texte": "The best picture this device can show."
+   },
+   {
+    "nom": "Auto",
+    "texte": "Settings chosen after testing your network."
+   }
+  ],
+  "appareils": [
+   {
+    "id": "tv",
+    "name": "Living-room TV",
+    "kind": "Apple TV"
+   },
+   {
+    "id": "tablet",
+    "name": "Kitchen tablet",
+    "kind": "iPad"
+   },
+   {
+    "id": "phone",
+    "name": "Camille’s iPhone",
+    "kind": "iPhone"
+   },
+   {
+    "id": "laptop",
+    "name": "Laptop",
+    "kind": "Mac"
+   }
+  ],
+  "gens": {
+   "owner": "Camille",
+   "friend": "Sam",
+   "guests": [
+    "Nadia",
+    "Léo"
+   ]
+  },
+  "equipe": "Studio Meridien",
+  "relais": "relay.example.org",
+  "codes": {
+   "appairage": "482 913",
+   "partage": "305 718"
+  },
+  "version": "0.90",
+  "installee": "0.13.5",
+  "session": {
+   "base": {
+    "adapt": true,
+    "agr": true,
+    "agrCoupe": false,
+    "ailleurs": null,
+    "ajout": null,
+    "bloque": false,
+    "cam": false,
+    "camSrc": 0,
+    "cdef": 0,
+    "cfmt": 0,
+    "cgach": 100,
+    "chz": 0,
+    "clavier": false,
+    "code": "",
+    "codePret": "",
+    "cote": "d",
+    "coul": null,
+    "ctrlCmd": true,
+    "cvib": 100,
+    "debit": 0,
+    "def": 0,
+    "dehors": false,
+    "demande": false,
+    "dim": null,
+    "directOk": true,
+    "directe": true,
+    "droit": "spectateur",
+    "duree": 1,
+    "ecran": 1,
+    "envoi": null,
+    "epingle": false,
+    "fen": 0,
+    "format": null,
+    "garder": false,
+    "hz": 0,
+    "immersif": "plein",
+    "invites": [],
+    "kbAuto": true,
+    "kbPin": false,
+    "kbSeul": false,
+    "leger": false,
+    "lien": "ok",
+    "mac": false,
+    "manOuv": 0,
+    "manSouris": false,
+    "manVue": "auto",
+    "manette": false,
+    "menu": "barre",
+    "micro": false,
+    "muet": false,
+    "nette": 40,
+    "onglet": "partager",
+    "ouvert": false,
+    "ouverts": [],
+    "pad": false,
+    "padMode": "complete",
+    "pads": true,
+    "pan": null,
+    "parc": null,
+    "parler": false,
+    "presse": true,
+    "prof": 0,
+    "qualite": "auto",
+    "quoi": "tout",
+    "rec": -1,
+    "refus": {},
+    "relais": false,
+    "relance": 0,
+    "reveil": "",
+    "role": "hote",
+    "souPrise": false,
+    "souris": "auto",
+    "sous": null,
+    "steam": 0,
+    "stylet": "p",
+    "sur": 2,
+    "teleSouris": false,
+    "toucher": "pave",
+    "vib": true,
+    "voies": "auto",
+    "vus": 0
+   },
+   "etats": {
+    "invite": {
+     "rec": 134,
+     "role": "invite"
+    },
+    "ami": {
+     "role": "ami"
+    },
+    "enregistrement": {
+     "rec": 134
+    },
+    "faible": {
+     "lien": "faible"
+    },
+    "reprise": {
+     "lien": "coupe"
+    },
+    "directe": {
+     "dehors": true
+    },
+    "relais": {
+     "dehors": true,
+     "directOk": false,
+     "relais": true
+    },
+    "autre": {
+     "lien": "coupe"
+    },
+    "absent": {},
+    "agrandir": {
+     "def": 2,
+     "ouvert": true,
+     "pan": "image"
+    },
+    "ecran": {
+     "ouvert": true,
+     "pan": "ordi",
+     "sous": "ecran"
+    },
+    "suite": {
+     "ouvert": true,
+     "pan": "ordi",
+     "sous": "suite"
+    },
+    "manette": {
+     "manOuv": 1,
+     "manette": true,
+     "ouvert": true,
+     "pan": "commandes"
+    }
+   }
+  }
+ }
+}

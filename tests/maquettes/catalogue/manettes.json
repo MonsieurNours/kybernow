@@ -1,0 +1,20 @@
+{
+ "scene": "manettes",
+ "themes": ["sombre"],
+ "ecrans": {
+  "liste": {"dit": "Les manettes"},
+  "quatre": {"dit": "Quatre joueurs, un en attente", "etapes": ["situ:g-quatre"]},
+  "xbox": {"dit": "Manette Xbox", "etapes": ["situ:g-xbox"]},
+  "essai": {"dit": "Essai complet", "etapes": ["situ:g-essai"]},
+  "usee": {"dit": "Stick usé", "etapes": ["situ:g-usee"]},
+  "aucune": {"dit": "Aucune manette", "etapes": ["situ:g-aucune"]},
+  "h1": {"dit": "HDR 1 : lumières vives", "etapes": ["situ:g-h1"]},
+  "h2": {"dit": "HDR 2 : plein écran", "etapes": ["situ:g-h2"]},
+  "h3": {"dit": "HDR 3 : noir", "etapes": ["situ:g-h3"]},
+  "h4": {"dit": "HDR 4 : fenêtres", "etapes": ["situ:g-h4"]},
+  "hf": {"dit": "HDR : terminé", "etapes": ["situ:g-hf"]},
+  "auto": {"dit": "Test Auto", "etapes": ["situ:g-auto"]},
+  "autos": {"dit": "Test Auto, étapes passées", "etapes": ["situ:g-autos"], "repos": 5200},
+  "autoe": {"dit": "Test Auto, échec", "etapes": ["situ:g-autoe"]}
+ }
+}

@@ -1,0 +1,58 @@
+# Fidélité aux maquettes de la 0.90 (tests/maquettes/README.md) :
+#   - les essais du banc : des défauts semés exprès doivent être trouvés, des rendus sains doivent passer ;
+#   - les maquettes et les données d'essai sont celles qui ont été validées ;
+#   - la vitrine d'essai n'entre dans aucune interface livrée ;
+#   - les apps web déclarées finies (tests/maquettes/ci.json) restent conformes.
+# Les apps natives se comparent sur le Mac : simulateurs et VM ne tiennent pas dans un temps raisonnable ici.
+name: Maquettes
+
+on:
+  push:
+    branches: [main, refonte-0.90]
+    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', '.github/workflows/maquettes.yml']
+  pull_request:
+    branches: [main, refonte-0.90]
+    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', '.github/workflows/maquettes.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maquettes-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BANC_GPU: '0'
+
+jobs:
+  banc:
+    name: Banc et apps web
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Essais du banc
+        run: node --test tests/maquettes/essais/*.test.mjs
+      - name: Références de contrôle
+        run: node tests/maquettes/banc.mjs empreintes link.accueil,tv.accueil,phone.accueil,session.bureau.pan.image,computer.image,admin.accueil,relay.accueil,installer.bienvenue --verifie --seul
+      - name: La vitrine n'est dans aucune interface livrée
+        run: |
+          for d in apps/windows/setup/ui apps/windows/ui server/web server/installer/ui; do
+            npm ci --prefix "$d" --no-audit --no-fund
+            npm run build --prefix "$d"
+          done
+          node tests/maquettes/banc.mjs livraison apps/windows/setup/ui/dist apps/windows/ui/dist server/web/dist server/installer/ui/dist
+      - name: Apps déclarées finies
+        run: node tests/maquettes/banc.mjs ci
+      - name: Rapports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-maquettes
+          path: tests/maquettes/.sortie/rapports
+          include-hidden-files: true
+          if-no-files-found: ignore

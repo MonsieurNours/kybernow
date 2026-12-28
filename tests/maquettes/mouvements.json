@@ -1,0 +1,27 @@
+{
+ "": "Chaque animation part d'un écran du catalogue, joue un geste, et se compare à ces instants (en millisecondes après le geste). duree : au bout, l'écran d'arrivée est au repos.",
+ "mouvements": {
+  "plongee": {"dit": "La connexion : le trait s'allume, le bloc s'ouvre, l'image prend l'écran", "depuis": "link.accueil", "geste": "clic:[data-a=connecter]", "instants": [200, 450, 650, 850, 1000, 1150], "duree": 3400},
+  "plongee.tele": {"dit": "La connexion, à la télé", "depuis": "tv.accueil", "geste": "choisit:[data-id=connect]", "instants": [200, 450, 650, 850, 1000, 1150], "duree": 3400},
+  "plongee.telephone": {"dit": "La connexion, au téléphone", "depuis": "phone.accueil", "geste": "clic:[data-a=connecter]", "instants": [200, 450, 650, 850, 1000, 1150], "duree": 3400},
+  "jaquette": {"dit": "Un titre lancé : sa jaquette rejoint le bloc", "depuis": "link.accueil", "geste": "clic:.l-tr [data-a=titre][data-v=col]", "instants": [80, 200, 360, 700, 1600], "duree": 3400},
+  "ordinateur": {"dit": "Changer d'ordinateur", "depuis": "link.accueil", "geste": "clic:.l-autres [data-a=pc]", "instants": [60, 140, 260, 420], "duree": 700},
+  "ordinateur.telephone": {"dit": "Changer d'ordinateur, au téléphone", "depuis": "phone.accueil", "geste": "clic:.p-voisin.d", "instants": [60, 140, 260, 420], "duree": 700},
+  "menu.ouvre": {"dit": "Un menu naît de sa commande", "depuis": "link.accueil", "geste": "clic:[data-a=menu]", "instants": [40, 100, 180, 280], "duree": 450},
+  "menu.ferme": {"dit": "Le même menu se referme", "depuis": "link.compte", "geste": "touche:Escape", "instants": [30, 70, 110, 150], "duree": 300},
+  "dialogue": {"dit": "Tout voir s'ouvre", "depuis": "link.accueil", "geste": "clic:[data-a=tout]", "instants": [40, 120, 220, 340], "duree": 600},
+  "feuille": {"dit": "Une feuille monte, au téléphone", "depuis": "phone.accueil", "geste": "clic:[data-a=joindre]", "instants": [40, 120, 220, 340], "duree": 600},
+  "rubrique": {"dit": "Changer de rubrique dans les réglages", "depuis": "computer.image", "geste": "clic:[data-a=rub][data-v=commandes]", "instants": [40, 90, 160, 260], "duree": 500},
+  "deplie": {"dit": "Un détail se déplie", "depuis": "computer.image", "geste": "clic:[data-a=val][data-v=\"def|2\"]", "instants": [40, 100, 180, 260], "duree": 500},
+  "barre.ouvre": {"dit": "La barre de session descend", "depuis": "session.bureau.image", "geste": "js:Session.active.ouvrir()", "instants": [40, 100, 180, 300], "duree": 500},
+  "barre.ferme": {"dit": "La barre de session remonte", "depuis": "session.bureau.ouvert", "geste": "js:Session.active.fermer()", "instants": [30, 70, 110, 150], "duree": 400},
+  "panneau": {"dit": "Un panneau de session s'ouvre", "depuis": "session.bureau.ouvert", "geste": "clic:.ks-barre [data-a=pan][data-v=image]", "instants": [40, 120, 220, 340], "duree": 600},
+  "panneau.change": {"dit": "D'un panneau de session à l'autre", "depuis": "session.bureau.pan.image", "geste": "clic:.ks-barre [data-a=pan][data-v=son]", "instants": [40, 100, 180, 280], "duree": 500},
+  "tiroir": {"dit": "Le tiroir de session s'ouvre, sur tablette", "depuis": "session.tablette.image", "geste": "js:Session.active.ouvrir()", "instants": [40, 120, 220, 340], "duree": 600},
+  "barre.tele": {"dit": "La barre de session monte, à la télé", "depuis": "session.tele.image", "geste": "js:Session.active.ouvrir()", "instants": [40, 120, 220, 340], "duree": 600},
+  "admin.page": {"dit": "Changer de page dans Admin", "depuis": "admin.accueil", "geste": "clic:nav [data-a=page][data-v=network]", "instants": [40, 90, 160, 260], "duree": 500},
+  "relais.fiche": {"dit": "La fiche d'un ordinateur naît de son bloc", "depuis": "relay.accueil", "geste": "clic:.r-nd", "instants": [40, 100, 180, 280], "duree": 500},
+  "installateur": {"dit": "L'installateur de la Station passe à l'étape suivante", "depuis": "installer.bienvenue", "geste": "clic:[data-a=installer]", "instants": [60, 160, 300, 500], "duree": 900},
+  "horloge": {"dit": "Le panneau naît de l'icône, près de l'horloge", "depuis": "barre.win.station.repos", "geste": "js:yBar.poser({sys:'win',prod:'station',etat:'repos'})", "instants": [220, 300, 380, 480], "duree": 800}
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "scene": "linkos",
+ "ecrans": {
+  "carte": {"dit": "Préparer la carte"},
+  "petite": {"dit": "Carte trop petite", "etapes": ["situ:petite"]},
+  "boot": {"dit": "Démarrage du boîtier", "etapes": ["situ:boot"], "themes": ["sombre"], "repos": 1800},
+  "manette": {"dit": "1. Manette", "etapes": ["situ:manette"], "themes": ["sombre"]},
+  "langue": {"dit": "2. Langue", "etapes": ["situ:langue"], "themes": ["sombre"]},
+  "cable": {"dit": "3. Réseau, par câble", "etapes": ["situ:cable"], "themes": ["sombre"]},
+  "wifi": {"dit": "3. Réseau, en Wi-Fi", "etapes": ["situ:wifi"], "themes": ["sombre"]},
+  "mdp": {"dit": "3. Mot de passe", "etapes": ["situ:mdp"], "themes": ["sombre"]},
+  "sansreseau": {"dit": "3. Pas de réseau", "etapes": ["situ:sansreseau"], "themes": ["sombre"]},
+  "boitier": {"dit": "4. Boîtier", "etapes": ["situ:boitier"], "themes": ["sombre"]},
+  "ordinateur": {"dit": "5. Ordinateur", "etapes": ["situ:ordinateur"], "themes": ["sombre"]},
+  "accueil": {"dit": "Accueil du boîtier", "etapes": ["situ:accueil"], "themes": ["sombre"]},
+  "reglages": {"dit": "Réglages du boîtier", "etapes": ["situ:reglages"], "themes": ["sombre"]},
+  "maj": {"dit": "Mise à jour prête", "etapes": ["situ:maj"], "themes": ["sombre"]},
+  "majok": {"dit": "Mise à jour réussie", "etapes": ["situ:majok"], "themes": ["sombre"], "repos": 8000},
+  "majrate": {"dit": "Mise à jour ratée", "etapes": ["situ:majrate"], "themes": ["sombre"], "repos": 3200},
+  "carte.pi4": {"dit": "Préparer la carte, Pi 4", "etapes": ["choisit:[data-a=pi][data-v=\"1\"]"]},
+  "carte.pi3": {"dit": "Préparer la carte, Pi 3", "etapes": ["choisit:[data-a=pi][data-v=\"2\"]"]},
+  "carte.copie": {"dit": "Préparer la carte, adresse copiée", "etapes": ["choisit:[data-a=copier]"]},
+  "manette.fin": {"dit": "Première manette, reconnue", "etapes": ["situ:manette"], "themes": ["sombre"], "repos": 5200},
+  "majrate.fin": {"dit": "Mise à jour ratée, retour à la version d’avant", "etapes": ["situ:majrate"], "themes": ["sombre"], "repos": 11000}
+ }
+}
