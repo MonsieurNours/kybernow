@@ -6,6 +6,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { light } from "../../../brand/v3/produits/web/etapes.js";
 import { chrome, servir } from "../../../brand/v3/tools/chrome.mjs";
 
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "../../.."), OUT = resolve(process.argv[2]), L = 960, H = 600;
@@ -14,6 +15,8 @@ const CAS = {
   "bloc-veille": bloc, "bloc-allume": { ...bloc, feu: 1 }, "bloc-trait-moitie": { ...bloc, feu: 0.5 }, "bloc-eteint": { ...bloc, vie: 0 }, "bloc-ouvert-25": { ...bloc, feu: 1, ouv: 0.25 }, "bloc-ouvert-60": { ...bloc, feu: 1, ouv: 0.6 },
   "bloc-installation": { ...bloc, part: 0.55, fixe: 1 }, "bloc-entrouvert": { ...bloc, feu: 1, ouv: 0.27, fixe: 1 },
   "bloc-clair": { ...bloc, jour: true }, "bloc-clair-allume": { ...bloc, jour: true, feu: 1 }, "bloc-clair-eteint": { ...bloc, jour: true, vie: 0 }, "bloc-glacier": { ...bloc, teinte: "glacier", feu: 1 }, "bloc-glacier-clair": { ...bloc, teinte: "glacier", jour: true }, "bloc-glacier-ouvert": { ...bloc, teinte: "glacier", feu: 1, ouv: 0.25 },
+  // Une connexion en cours : la lueur (`lueur` de link.js), arrêtée à tant de ms de sa boucle.
+  "bloc-etape": { ...bloc, feu: 0.333, lueur: 520 }, "bloc-etape-debut": { ...bloc, lueur: 330 }, "bloc-etape-claire": { ...bloc, jour: true, feu: 0.667, lueur: 620 }, "bloc-etape-glacier": { ...bloc, teinte: "glacier", feu: 0.333, lueur: 760 }, "stele-etape": { ...stele, feu: 0.5, lueur: 560 }, "stele-etape-claire": { ...stele, jour: true, lueur: 480 },
   "stele-veille": stele, "stele-allumee": { ...stele, feu: 1 }, "stele-trait-moitie": { ...stele, feu: 0.5 }, "stele-eteinte": { ...stele, vie: 0 }, "stele-claire": { ...stele, jour: true }, "stele-claire-eteinte": { ...stele, jour: true, vie: 0 }, "stele-ouverte-10": { ...stele, feu: 1, ouv: 0.1 }, "stele-ouverte-25": { ...stele, feu: 1, ouv: 0.25 }, "stele-ouverte-60": { ...stele, feu: 1, ouv: 0.6 },
 };
 mkdirSync(OUT, { recursive: true });
@@ -30,13 +33,13 @@ try {
   for (let x; (x = file.shift());) {
     const [nom, v] = x;
     const st = v.forme === "stele";
-    await p.js(`(async()=>{const V=${JSON.stringify(v)},z=document.getElementById('z');z.innerHTML='';z.className=V.jour?'':'nuit';z.style.background=V.jour?'#F2F5F6':'#05070A';document.documentElement.classList.toggle('sombre',!V.jour);
+    await p.js(`(async()=>{const V=${JSON.stringify(v)},z=document.getElementById('z');z.innerHTML='';z.className=V.jour?'':'nuit';z.style.background=V.jour?'#F2F5F6':'#05070A';document.documentElement.classList.toggle('sombre',!V.jour);window.sombre=()=>!V.jour;
       let B;${st ? `B=new Stele(z,{x:V.x,y:V.y,h:V.s});B.image('img/jeu.webp');B.mode(!!V.vie);`
         : `B=new Bloc(z,{nuit:!V.jour,teinte:V.teinte,fixe:!!V.fixe,etat:V.vie?'pret':'eteint',v:{x:V.x,y:V.y,s:V.s,part:V.part}});if(V.part<1)B.el.classList.add('partiel');B.image('img/jeu.webp');B.taille();`}
-      await Promise.all([...z.querySelectorAll('img')].filter(i=>i.getAttribute('src')).map(i=>i.decode()));B.set({feu:V.feu,ouv:V.ouv});await new Promise(r=>setTimeout(r,120));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return 1})()`);
+      await Promise.all([...z.querySelectorAll('img')].filter(i=>i.getAttribute('src')).map(i=>i.decode()));B.set({feu:V.feu,ouv:V.ouv});if(V.lueur){z.dataset.teinte=V.forme?"rubis":V.teinte;lueur(B,()=>B.el.isConnected);const a=B._lu.firstChild.getAnimations()[0];a.pause();a.currentTime=V.lueur+1600+a.effect.getComputedTiming().delay;}await new Promise(r=>setTimeout(r,120));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return 1})()`);
     writeFileSync(join(OUT, nom + ".png"), await p.photo({ x: 0, y: 0, width: L, height: H }));
     // La stèle a toujours l'image derrière elle ; le bloc de la maquette, seulement dans son ouverture.
-    cas.push({ nom, textures: 960, valeurs: { x: v.x / L, y: v.y / H, s: (v.s * (st ? 1 : 0.965)) / H, feu: v.feu, ouv: v.ouv, vie: v.vie, part: v.part, fixe: v.fixe ?? 0, fond: st ? 1 : 0, image: 1, voile: 1, images: 1, forme: v.forme ?? "bloc", teinte: st ? "rubis" : v.teinte, jour: v.jour, ptr: [0, 0] } });
+    cas.push({ nom, textures: 960, valeurs: { x: v.x / L, y: v.y / H, s: (v.s * (st ? 1 : 0.965)) / H, feu: v.feu, ouv: v.ouv, vie: v.vie, part: v.part, fixe: v.fixe ?? 0, fond: st ? 1 : 0, image: 1, voile: 1, images: 1, forme: v.forme ?? "bloc", teinte: st ? "rubis" : v.teinte, jour: v.jour, ptr: [0, 0], ...(v.lueur ? { lueur: +light(v.lueur).toFixed(5) } : {}) } });
   }
   if (p.erreurs.length) throw new Error(p.erreurs.join("\n"));
   }));

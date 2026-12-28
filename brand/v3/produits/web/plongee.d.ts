@@ -32,6 +32,7 @@ export class Block {
   setPart(part: number, ms: number): void
   pointer(x: number | null, y?: number): boolean
   lean(x: number, y: number, now?: boolean): boolean
+  step(n: number, of: number): void
   beam(share: number, ms: number): void
   open(): void
   videoReady(): void

@@ -26,15 +26,15 @@
   "favori": {"dit": "Titre mis en favori, avis", "etapes": ["clicdroit:[data-id=ti-col]"]},
   "ecran": {"dit": "Utiliser cette télé comme écran", "etapes": ["choisit:[data-id=\"ecran\"]"]},
   "ecran.gauche": {"dit": "Comme écran, à gauche", "depuis": "ecran", "etapes": ["choisit:[data-id=\"ep-0\"]"]},
-  "ecran.actif": {"dit": "Cette télé est un écran", "depuis": "ecran", "etapes": ["choisit:[data-id=\"ecGo\"]"], "repos": 2600},
+  "ecran.actif": {"dit": "Cette télé est un écran", "depuis": "ecran", "etapes": ["choisit:[data-id=\"ecGo\"]"], "repos": 4210},
   "ecran.fini": {"dit": "Cette télé n’est plus un écran, avis", "depuis": "ecran.actif", "etapes": ["attend:2600", "choisit:.sf-ecran [data-id=stop]"]},
   "demande.ecran": {"dit": "Demande reçue : servir d’écran", "etapes": ["situ:ecran", "attend:600"]},
   "demande.suite": {"dit": "Demande reçue : continuer la session ici", "etapes": ["situ:suite", "attend:600"]},
   "demande.refus": {"dit": "Demande refusée, avis", "depuis": "demande.suite", "etapes": ["attend:700", "choisit:[data-id=\"demNon\"]"]},
-  "connexion": {"dit": "Connexion en cours", "etapes": ["choisit:[data-id=\"connect\"]"], "repos": 300},
-  "connexion.titre": {"dit": "Connexion, lancement d’un titre", "etapes": ["choisit:[data-id=\"ti-cap\"]"], "repos": 600},
+  "connexion": {"dit": "Connexion, deuxième étape", "etapes": ["choisit:[data-id=\"connect\"]"], "arrivee": 1900, "repos": 1100},
+  "connexion.titre": {"dit": "Connexion, lancement d’un titre", "etapes": ["choisit:[data-id=\"ti-cap\"]"], "arrivee": 1900, "repos": 1100},
   "console": {"dit": "Connexion à une console", "etapes": ["choisit:[data-id=\"ps5\"]"], "repos": 600},
   "tout.bas": {"dit": "Tout voir, dernière rangée", "depuis": "tout", "etapes": ["touche:ArrowDown"]},
-  "session": {"dit": "La session vient de s’ouvrir", "etapes": ["choisit:[data-id=connect]"], "repos": 3600}
+  "session": {"dit": "La session vient de s’ouvrir", "etapes": ["choisit:[data-id=connect]"], "repos": 5210}
  }
 }

@@ -1,5 +1,5 @@
-/* Le bloc de cristal et la plongée (docs/plongee.md) : l'état commun à toutes
- * les plateformes, kybernow_rules::block. Écrit à la main ; un essai de
+/* Le bloc de cristal, la plongée et les étapes d'une connexion (docs/plongee.md) :
+ * l'état commun à toutes les plateformes, kybernow_rules::block et ::steps. Écrit à la main ; un essai de
  * apps/block/src/capi.rs le compare au code. Longueurs en points, temps en
  * millisecondes. Un objet appartient à un seul fil. */
 #ifndef KYBERNOW_BLOCK_H
@@ -18,7 +18,7 @@ typedef struct { double x, y, side; } KnBlockPlace;
 typedef struct { double x, y, width, height; } KnBlockRect;
 /* Une image à dessiner. */
 typedef struct {
-    float n[32];            /* l'entrée N du programme */
+    float n[36];            /* l'entrée N du programme */
     uint32_t width, height; /* taille du rendu, en pixels */
     float fade;             /* opacité de l'instantané, par-dessus */
     float cover;            /* opacité de la surface, devant la vidéo */
@@ -54,6 +54,10 @@ void kn_block_set_part(KnBlock *b, double part, double ms);
 bool kn_block_pointer(KnBlock *b, double x, double y);
 bool kn_block_pointer_left(KnBlock *b);
 bool kn_block_lean(KnBlock *b, double x, double y, bool now);
+/* L'étape n sur of d'une connexion est en cours, à partir de 1 : trait par parts, et lueur
+ * qui passe, jusqu'à kn_block_open ou kn_block_close. */
+void kn_block_step(KnBlock *b, uint32_t n, uint32_t of);
+/* Le trait seul, à vitesse égale. */
 void kn_block_beam(KnBlock *b, double share, double ms);
 void kn_block_open(KnBlock *b);
 /* Avant, pendant ou après l'ouverture : retenu jusqu'à kn_block_close. */
@@ -74,6 +78,39 @@ uint8_t kn_block_phase(KnBlock *b);
 KnBlockPlace kn_block_place(KnBlock *b);
 bool kn_block_tick(KnBlock *b, double now, KnBlockFrame *out);
 void kn_block_home_at(bool first, double ms, double *opacity, double *shift);
+
+/* Les étapes d'une connexion : ce que montre l'écran. Tout va de 0 à 1. */
+typedef struct KnSteps KnSteps;
+typedef struct {
+    float now, done;                      /* couleur du texte : à venir, en cours, faite */
+    float plaster_accent, plaster_fill;   /* moitié de plâtre : du texte à l'accent, opacité du remplissage */
+    float crystal_accent, crystal_fill;
+    float line;                           /* la coupe, à l'accent */
+    float light, from, to;                /* la lumière : opacité, morceau éclairé de la coupe */
+    float note_alpha;                     /* la phrase ; sa place reste réservée */
+    uint8_t state;                        /* 0 à venir, 1 en cours, 2 faite */
+    uint8_t label, note;                  /* kn_steps_label_key(label), kn_steps_note_key(note) */
+} KnStepRow;
+typedef struct {
+    double next;                          /* ms avant de rappeler kn_steps_tick : 0, à la prochaine image ; infini, jamais */
+    KnStepRow rows[3];
+    uint8_t count, current;               /* current part de 0 : kn_block_step(b, current + 1, count) */
+    bool restarting;
+} KnStepsView;
+/* route : 0 ordinateur, 1 console allumée, 2 console en veille. */
+KnSteps *kn_steps_new(uint8_t route, bool reduced);
+void kn_steps_free(KnSteps *s);
+void kn_steps_set_reduced(KnSteps *s, bool on);
+/* stage : 0 préparation, 1 connexion, 2 premières images, 3 la Station redémarre. */
+void kn_steps_at(KnSteps *s, uint8_t stage);
+/* L'image est là : elle n'attend pas l'affichage. */
+void kn_steps_picture(KnSteps *s);
+/* now : la même horloge que kn_block_tick. */
+bool kn_steps_tick(KnSteps *s, double now, KnStepsView *out);
+/* Clés de apps/core/src/i18n/ecrans, « domaine:chemin » ; à ne pas libérer. */
+const char *kn_steps_label_key(uint8_t label);
+const char *kn_steps_note_key(uint8_t note);
+const char *kn_steps_spoken_key(void);
 
 #ifdef __cplusplus
 }

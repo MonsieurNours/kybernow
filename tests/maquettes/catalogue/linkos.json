@@ -13,6 +13,7 @@
   "boitier": {"dit": "4. Boîtier", "etapes": ["situ:boitier"], "themes": ["sombre"]},
   "ordinateur": {"dit": "5. Ordinateur", "etapes": ["situ:ordinateur"], "themes": ["sombre"]},
   "accueil": {"dit": "Accueil du boîtier", "etapes": ["situ:accueil"], "themes": ["sombre"]},
+  "connexion": {"dit": "Connexion, deuxième étape", "etapes": ["situ:accueil", "choisit:[data-id=connect]"], "themes": ["sombre"], "arrivee": 1400, "repos": 1100},
   "reglages": {"dit": "Réglages du boîtier", "etapes": ["situ:reglages"], "themes": ["sombre"]},
   "maj": {"dit": "Mise à jour prête", "etapes": ["situ:maj"], "themes": ["sombre"]},
   "majok": {"dit": "Mise à jour réussie", "etapes": ["situ:majok"], "themes": ["sombre"], "repos": 8000},

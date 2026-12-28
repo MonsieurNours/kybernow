@@ -11,7 +11,7 @@ use super::*;
 
 fn describe(f: &Frame) -> String {
     let n = &f.n;
-    let v = [n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[11], n[12], n[13], n[14], n[16], n[24], n[25], n[26], n[27], n[29], f.fade, f.cover];
+    let v = [n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[11], n[12], n[13], n[14], n[16], n[24], n[25], n[26], n[27], n[29], if n[33] > 0.0 { n[32] } else { 0.0 }, n[33], f.fade, f.cover];
     let numbers: Vec<String> = v.iter().map(|v| format!("{:.3}", if v.abs() < 0.0005 { 0.0 } else { *v })).collect();
     format!("= {} {} {:?} {:?} {} {}", numbers.join(" "), f.width, f.program, f.phase, u8::from(f.capture), u8::from(f.moving)).to_lowercase()
 }
@@ -64,6 +64,7 @@ fn play(text: &str) -> String {
             "move" => b.move_to(at(2), v[5]),
             "pointer" => { b.pointer((w[2] != "none").then(|| (v[2], v[3]))); }
             "beam" => b.beam(v[2], v[3]),
+            "step" => b.step(v[2] as u32, v[3] as u32),
             "open" => b.open(),
             "video" => b.video_ready(),
             "close" => b.close((w.len() > 2).then(|| at(2))),
@@ -222,6 +223,11 @@ fn repli_et_nouvelle_chance() {
         assert!(fell);
         assert_eq!(b.program(), Program::Pictures);
         while b.tick(b.last.map_or(1e6, |l| l + 16.0)).moving {}
+        // Les étapes suivantes de la même connexion n'insistent pas.
+        b.beam(0.4, 0.0);
+        b.step(2, 3);
+        assert_eq!(b.program(), Program::Pictures, "connexion {run}, étape suivante");
+        b.close(None);
     }
     b.beam(0.4, 0.0);
     assert_eq!(b.program(), Program::Pictures, "trop de fois : on n'insiste plus");

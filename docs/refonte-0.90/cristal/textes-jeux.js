@@ -20,8 +20,8 @@ horsT|{m} fait le lien avec elle, par le relais.|{m} connects you to it, through
 reseauT|KyberNow l'a trouvée chez vous. Associez-la une fois pour y jouer d'ici.|KyberNow found it at home. Pair it once to play from here.
 jouer|Jouer|Play
 reveiller|Réveiller et jouer|Wake and play
-reveil|Réveil de la console…|Waking the console…
-connexion|Connexion à la console…|Connecting to the console…
+reveil|Réveil de la console|Waking the console
+connexion|Connexion à la console|Connecting to the console
 images|Premières images|First frames
 associer|Associer|Pair
 reessayer|Réessayer|Try again
