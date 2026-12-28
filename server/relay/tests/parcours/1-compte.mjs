@@ -20,7 +20,7 @@ export default async function({navigateur,mail,totp,dit,base,dodo,etat}){
  const cle=await N.js(`document.querySelector('.w-cle').textContent`);
  await N.ecris('#code','000000');await N.clique('Activer');await N.texte('Vérifiez que l’heure du téléphone','code de l’application refusé');
  await N.ecris('#code',totp(cle));await N.clique('Activer');await N.voit('Gardez ces codes de secours');
- const secours=await N.js(`document.querySelector('.w-codes li').textContent`);await N.clique('J’ai gardé mes codes');
+ const [secours,autre]=await N.js(`[...document.querySelectorAll('.w-codes li')].map(e=>e.textContent)`);await N.clique('J’ai gardé mes codes');
  // sortir, revenir par la passkey
  const sors=async()=>{await N.d('Network.clearBrowserCookies')};
  await sors();await N.va('/compte');await N.voit('Se connecter à votre compte');
@@ -45,6 +45,5 @@ export default async function({navigateur,mail,totp,dit,base,dodo,etat}){
  // deux personnes : l'une rattache ses ordinateurs, connecte une télé, donne un lien
  await N.va('/compte/connexion');await N.ecris('#email','camille@exemple.org');await N.ecris('#password',NEUF);await N.clique('Se connecter à votre compte','button');await N.voit('Encore une étape');await N.ecris('#code',totp(cle,1));await N.clique('Continuer');await N.voit('|/compte/');
  for(const [i,nom] of [[0,'PC du bureau'],[1,'Station 3D']]){await N.va(etat.rattacher[i]);await N.voit('Rattacher '+nom);await N.clique('Rattacher','button');await dodo(400);await N.texte(nom,'rattaché : '+nom)}
- const api=async(chemin,corps)=>N.js(`fetch(${JSON.stringify(chemin)},{method:'POST',headers:{'content-type':'application/json'},body:${JSON.stringify(JSON.stringify(corps))}}).then(r=>r.json())`);
- return {N,api}
+ etat.secours=autre;
 }

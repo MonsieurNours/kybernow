@@ -81,7 +81,7 @@ fn invitation_d_un_ordinateur_expiree_puis_renvoyee() {
     ana.post("/compte/ordinateur/ajouter?lang=fr", &[("id", &st), ("email", "sam@exemple.org"), ("lend", "1")]);
     // Sous l'adresse : envoyée le, expire le ; le bouton « Renvoyer l'invitation ».
     let page = ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"));
-    assert!(txt(&page).contains(&"Invitation envoyée aujourd’hui"), "{}", txt(&page));
+    assert!(txt(&page).contains("Invitation envoyée aujourd’hui"), "{}", txt(&page));
     assert!(txt(&page).contains("/compte/ordinateur/renvoyer?lang=fr") && txt(&page).contains("Renvoyer l’invitation"));
     // 31 jours après : expirée ; Sam s'inscrit, l'ordinateur ne passe pas, l'invitation reste listée.
     w.advance(31 * 86_400);

@@ -238,7 +238,8 @@ pub fn document(lang: Lang, doc: Doc<'_>, inner: &str) -> String {
         lang = lang.code(),
         icon = assets::url("share-glacier.svg"),
         font = assets::url("archivo.woff2"),
-        css = assets::url("relais.css"),
+        // L'espace du compte et la gestion ont leur barre, ou le tour d'accueil ; les autres pages s'en passent.
+        css = assets::url(if inner.contains("w-barre") || inner.contains("w-tour") { "espace.css" } else { "relais.css" }),
         title = title_text(doc.title),
         head = doc.head,
         scripts = crate::accounts::pages::page_scripts(inner),

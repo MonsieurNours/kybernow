@@ -399,14 +399,16 @@ impl Ctx<'_> {
         for l in &self.net.linked {
             let row = rows.iter().find(|r| r.id == l.id);
             let team = row.and_then(|r| r.org).and_then(|o| teams.iter().find(|t| t.id == o));
-            let (name, group) = match (team, row) {
-                (Some(team), Some(r)) => (r.name.clone(), team.name.clone()),
-                (_, Some(_)) => (self.numbered(self.tr("Ordinateur personnel", "Personal computer"), &l.code), self.tr("Aucune", "None")),
-                _ => (self.numbered(self.tr("Ordinateur", "Computer"), &l.code), self.tr("Aucune", "None")),
-            };
             let admin = match (&me, row, self.accounts) {
                 (Some(me), Some(r), Some(a)) => a.standing(me, r).is_some_and(|s| s.rights.has(kybernow_tunnel::access::Right::Admin)),
                 _ => false,
+            };
+            let (name, group) = match (team, row) {
+                (Some(team), Some(r)) => (r.name.clone(), team.name.clone()),
+                // Le sien, ou celui dont on lui a donné la charge : il en voit déjà le nom dans son espace.
+                (None, Some(r)) if admin => (r.name.clone(), self.tr("Aucune", "None")),
+                (_, Some(_)) => (self.numbered(self.tr("Ordinateur personnel", "Personal computer"), &l.code), self.tr("Aucune", "None")),
+                _ => (self.numbered(self.tr("Ordinateur", "Computer"), &l.code), self.tr("Aucune", "None")),
             };
             let words = if l.session { self.tr("Une session passe par ce relais", "A session goes through this relay") } else { text(self.lang, "admin.features.etat.libre").to_string() };
             list.push(Machine {

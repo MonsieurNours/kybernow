@@ -1032,6 +1032,8 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
             ),
             &ui::submit("pr", "", &k(v, "relay.space.addPerson.sendTheInvitation"), ""),
         );
+        // Le relais dit lui-même ce qui ne va pas, dans la langue de la page.
+        let form = form.replacen("<form ", "<form novalidate ", 1);
         panels.push_str(&panel(v, "ajouter", &k(v, "relay.space.addPerson.addAPerson"), &form, open_panel, &back));
         if let Some((org, kind)) = &p.ask_who {
             panels.push_str(&who_panel(v, p, org, *kind, &back));
@@ -1527,6 +1529,7 @@ fn members_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> St
 }
 
 /// « Dans le groupe » et « Retirer », ou « Ajouter » : une ligne d'un panneau de groupe.
+#[allow(clippy::too_many_arguments)]
 fn inside_row(v: &View<'_>, lead: &str, name: &str, detail: &str, inside: bool, path: &str, anchor: &str, fields: &str) -> String {
     let fields = format!("{fields}{}", hidden("action", if inside { "retirer" } else { "ajouter" }));
     let label = if inside { k(v, "admin.common.remove") } else { k(v, "admin.common.add") };
