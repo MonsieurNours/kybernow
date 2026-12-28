@@ -26,8 +26,8 @@ export class Block {
   moveTo(place: Place, ms: number): void
   setAlive(on: boolean): void
   setPart(part: number, ms: number): void
-  pointer(x: number | null, y?: number): void
-  lean(x: number, y: number, now?: boolean): void
+  pointer(x: number | null, y?: number): boolean
+  lean(x: number, y: number, now?: boolean): boolean
   beam(share: number, ms: number): void
   open(): void
   videoReady(): void

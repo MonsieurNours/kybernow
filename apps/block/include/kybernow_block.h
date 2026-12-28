@@ -46,9 +46,10 @@ void kn_block_set_place(KnBlock *b, KnBlockPlace place);
 void kn_block_move_to(KnBlock *b, KnBlockPlace place, double ms);
 void kn_block_set_alive(KnBlock *b, bool on);
 void kn_block_set_part(KnBlock *b, double part, double ms);
-void kn_block_pointer(KnBlock *b, double x, double y);
-void kn_block_pointer_left(KnBlock *b);
-void kn_block_lean(KnBlock *b, double x, double y, bool now);
+/* Faux, pour les trois : rien ne change, inutile de redessiner. */
+bool kn_block_pointer(KnBlock *b, double x, double y);
+bool kn_block_pointer_left(KnBlock *b);
+bool kn_block_lean(KnBlock *b, double x, double y, bool now);
 void kn_block_beam(KnBlock *b, double share, double ms);
 void kn_block_open(KnBlock *b);
 void kn_block_video_ready(KnBlock *b);

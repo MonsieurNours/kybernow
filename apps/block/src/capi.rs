@@ -59,9 +59,6 @@ calls! {
     kn_block_move_to(p: Place, ms: f64) => |b, p, ms| b.move_to(p, ms);
     kn_block_set_alive(v: bool) => |b, v| b.set_alive(v);
     kn_block_set_part(part: f64, ms: f64) => |b, p, ms| b.set_part(p, ms);
-    kn_block_pointer(x: f64, y: f64) => |b, x, y| b.pointer(Some((x, y)));
-    kn_block_pointer_left() => |b| b.pointer(None);
-    kn_block_lean(x: f64, y: f64, now: bool) => |b, x, y, now| b.lean_to(x, y, now);
     kn_block_beam(share: f64, ms: f64) => |b, s, ms| b.beam(s, ms);
     kn_block_open() => |b| b.open();
     kn_block_video_ready() => |b| b.video_ready();
@@ -75,6 +72,22 @@ calls! {
 #[unsafe(no_mangle)]
 pub extern "C" fn kn_block_rendered(b: *mut Block, ms: f64) -> bool {
     on(b, |b| b.rendered(ms)).unwrap_or(false)
+}
+
+/// Faux, pour les trois : rien ne change, inutile de redessiner.
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_block_pointer(b: *mut Block, x: f64, y: f64) -> bool {
+    on(b, |b| b.pointer(Some((x, y)))).unwrap_or(false)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_block_pointer_left(b: *mut Block) -> bool {
+    on(b, |b| b.pointer(None)).unwrap_or(false)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_block_lean(b: *mut Block, x: f64, y: f64, now: bool) -> bool {
+    on(b, |b| b.lean_to(x, y, now)).unwrap_or(false)
 }
 
 #[unsafe(no_mangle)]
@@ -116,9 +129,9 @@ mod tests {
         assert_eq!([offset_of!(Frame, width), offset_of!(Frame, height), offset_of!(Frame, fade), offset_of!(Frame, cover)], [128, 132, 136, 140]);
         assert_eq!([offset_of!(Frame, program), offset_of!(Frame, phase), offset_of!(Frame, capture), offset_of!(Frame, moving)], [144, 145, 146, 147]);
         let h = include_str!("../include/kybernow_block.h");
-        for l in include_str!("capi.rs").lines().filter_map(|l| l.trim().strip_prefix("kn_block_")) {
+        for l in include_str!("capi.rs").lines().filter_map(|l| l.trim().trim_start_matches("pub ").trim_start_matches("unsafe ").trim_start_matches("extern \"C\" fn ").strip_prefix("kn_block_")) {
             if let Some((name, _)) = l.split_once('(') {
-                assert!(h.contains(&format!(" kn_block_{name}(")), "{name} absente de l'en-tête");
+                assert!(h.contains(&format!("kn_block_{name}(")), "{name} absente de l'en-tête");
             }
         }
     }

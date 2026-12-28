@@ -271,7 +271,7 @@ Outside the shipped apps, without Kyber or `Vendor`; `--mesure` writes the frame
 
 | Where | Opening | At rest, inside and during the session |
 |---|---|---|
-| Mac M4 Max, screen at 120 frames/s | 125 frames/s, gap at most 9.2 ms; one render 0.3 ms; interface frozen for 400 ms: nothing shows | 0 frames, 0% processor |
+| Mac M4 Max, 120 then 160 frames/s | 125 and 160 frames/s, 99% of gaps under 9.2 and 12.5 ms; one render 0.3 ms; interface frozen for 400 ms: nothing shows | 0 frames, 0% processor |
 | iPhone and Apple TV simulators | 60 frames/s; a few stutters on the first gesture | 0 frames |
 | Headless Chrome | 60 frames/s, gap at most 17.4 ms | 0 frames |
 | Pixel emulator | 60 frames/s, gap at most 18.6 ms | 0 frames |

@@ -132,7 +132,7 @@ fn main() {
                 match int(0) {
                     0x100 => quit = true,
                     0x300 if bytes[13] == 0 => key = char::from_u32(int(20) as u32).unwrap_or(' ').to_string(),
-                    0x400 => { b.pointer(Some((int(20) as f64, int(24) as f64))); dirty = true }
+                    0x400 => dirty |= b.pointer(Some((int(20) as f64, int(24) as f64))),
                     0x200 => dirty = true,
                     _ => {}
                 }

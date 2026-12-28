@@ -129,9 +129,9 @@ native! {
     };
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_alive(env, h: i64, on: u8) = view(h).block.set_alive(on != 0);
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_part(env, h: i64, part: f64, ms: f64) = view(h).block.set_part(part, ms);
-    Java_fr_leslignesclaires_kybernow_block_NativeBlock_lean(env, h: i64, x: f64, y: f64, now: u8) = view(h).block.lean_to(x, y, now != 0);
+    Java_fr_leslignesclaires_kybernow_block_NativeBlock_lean(env, h: i64, x: f64, y: f64, now: u8) -> u8 = view(h).block.lean_to(x, y, now != 0).into();
     // NaN : le pointeur est sorti.
-    Java_fr_leslignesclaires_kybernow_block_NativeBlock_pointer(env, h: i64, x: f64, y: f64) = view(h).block.pointer((!x.is_nan()).then_some((x, y)));
+    Java_fr_leslignesclaires_kybernow_block_NativeBlock_pointer(env, h: i64, x: f64, y: f64) -> u8 = view(h).block.pointer((!x.is_nan()).then_some((x, y))).into();
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_beam(env, h: i64, share: f64, ms: f64) = view(h).block.beam(share, ms);
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_open(env, h: i64) = view(h).block.open();
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_videoReady(env, h: i64) = view(h).block.video_ready();

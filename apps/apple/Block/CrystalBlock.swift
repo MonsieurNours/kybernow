@@ -87,6 +87,12 @@ final class CrystalBlock: @unchecked Sendable {
         wake()
     }
 
+    /// La même, si l'appel a changé quelque chose : une souris qui passe ne réveille pas un bloc ouvert.
+    private func maybe(_ body: () -> Bool) {
+        let changed = lock.withLock { let c = body(); if c { dirty = true }; return c }
+        if changed { wake() }
+    }
+
     func setDark(_ on: Bool) { change { look.dark = on; kn_block_set_dark(state, on) } }
     func setLook(_ shape: Shape, _ tint: Tint) {
         change {
@@ -107,9 +113,9 @@ final class CrystalBlock: @unchecked Sendable {
     func setPlace(_ p: Place) { change { kn_block_set_place(state, p) } }
     func move(to p: Place, ms: Double) { change { kn_block_move_to(state, p, ms) } }
     /// Le pointeur sur la surface, origine en haut ; `nil` : sorti.
-    func pointer(_ p: CGPoint?) { change { if let p { kn_block_pointer(state, p.x, p.y) } else { kn_block_pointer_left(state) } } }
+    func pointer(_ p: CGPoint?) { maybe { p.map { kn_block_pointer(state, $0.x, $0.y) } ?? kn_block_pointer_left(state) } }
     /// Penche le bloc sans pointeur : télécommande, doigt qui glisse (`now`). 1 vaut neuf degrés.
-    func lean(x: Double, y: Double, now: Bool = false) { change { kn_block_lean(state, x, y, now) } }
+    func lean(x: Double, y: Double, now: Bool = false) { maybe { kn_block_lean(state, x, y, now) } }
 
     func beam(_ share: Double, ms: Double) { change { kn_block_beam(state, share, ms) } }
     func open() { change { kn_block_open(state) } }

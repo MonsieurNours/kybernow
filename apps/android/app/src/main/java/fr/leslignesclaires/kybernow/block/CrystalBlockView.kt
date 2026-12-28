@@ -92,6 +92,11 @@ class CrystalBlockView(
         }
     }
 
+    /** Redessine seulement si l'appel a changé quelque chose. */
+    private fun maybe(body: () -> Boolean) {
+        handler.post { if (h != 0L && body()) wake() }
+    }
+
     fun setReduced(on: Boolean) = change { NativeBlock.reduced(h, on) }
     fun setDark(on: Boolean) = change { dark = on; NativeBlock.dark(h, on) }
     fun setLook(s: Shape, t: Tint) = change { shape = s; tint = t; NativeBlock.look(h, s.ordinal, t.ordinal) }
@@ -106,10 +111,10 @@ class CrystalBlockView(
     fun setPart(part: Double, ms: Double = 420.0) = change { NativeBlock.part(h, part, ms) }
 
     /** Penche le bloc : télécommande, doigt qui glisse ([now]). 1 vaut neuf degrés. */
-    fun lean(x: Double, y: Double, now: Boolean = false) = change { NativeBlock.lean(h, x, y, now) }
+    fun lean(x: Double, y: Double, now: Boolean = false) = maybe { NativeBlock.lean(h, x, y, now) }
 
     /** Une souris au-dessus de la vue, en dp ; `null` : sortie. Jamais au toucher. */
-    fun pointer(at: Pair<Double, Double>?) = change { NativeBlock.pointer(h, at?.first ?: Double.NaN, at?.second ?: Double.NaN) }
+    fun pointer(at: Pair<Double, Double>?) = maybe { NativeBlock.pointer(h, at?.first ?: Double.NaN, at?.second ?: Double.NaN) }
     fun beam(share: Double, ms: Double) = change { NativeBlock.beam(h, share, ms) }
     fun open() = change { NativeBlock.open(h) }
     fun videoReady() = change { NativeBlock.videoReady(h) }

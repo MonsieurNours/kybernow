@@ -420,8 +420,9 @@ impl Block {
         self.part.go(part.clamp(0.0, 1.0), if self.reduced { 0.0 } else { ms }, CURVE_OUT);
     }
 
-    /// Le pointeur sur la surface ; `None` : sorti. Jamais au toucher.
-    pub fn pointer(&mut self, at: Option<(f64, f64)>) {
+    /// Le pointeur sur la surface ; `None` : sorti. Jamais au toucher. Faux :
+    /// rien ne change (mouvement réduit, bloc ouvert), inutile de redessiner.
+    pub fn pointer(&mut self, at: Option<(f64, f64)>) -> bool {
         let to = match at {
             Some((px, py)) if self.width > 0.0 && self.height > 0.0 => {
                 let c = |v: f64| (v * 1.5).clamp(-1.0, 1.0);
@@ -429,19 +430,20 @@ impl Block {
             }
             _ => [0.0; 2],
         };
-        self.lean_to(to[0], to[1], false);
+        self.lean_to(to[0], to[1], false)
     }
 
     /// Penche le bloc sans pointeur : télécommande, glissement du doigt
-    /// (`now` : tout de suite). 1 vaut neuf degrés.
-    pub fn lean_to(&mut self, x: f64, y: f64, now: bool) {
-        if self.reduced || self.opening.now > 0.0 {
-            return;
+    /// (`now` : tout de suite). 1 vaut neuf degrés. Faux : rien ne change.
+    pub fn lean_to(&mut self, x: f64, y: f64, now: bool) -> bool {
+        if self.reduced || self.opening.now > 0.0 || self.lean_to == [x, y] && !now {
+            return false;
         }
         self.lean_to = [x, y];
         if now {
             self.lean = self.lean_to;
         }
+        true
     }
 
     // MARK: - La plongée

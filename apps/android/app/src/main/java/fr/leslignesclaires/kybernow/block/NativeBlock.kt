@@ -30,8 +30,10 @@ internal object NativeBlock {
     external fun place(h: Long, x: Double, y: Double, side: Double, ms: Double)
     external fun alive(h: Long, on: Boolean)
     external fun part(h: Long, part: Double, ms: Double)
-    external fun lean(h: Long, x: Double, y: Double, now: Boolean)
-    external fun pointer(h: Long, x: Double, y: Double)
+
+    /** Faux, pour les deux : rien ne change, inutile de redessiner. */
+    external fun lean(h: Long, x: Double, y: Double, now: Boolean): Boolean
+    external fun pointer(h: Long, x: Double, y: Double): Boolean
     external fun beam(h: Long, share: Double, ms: Double)
     external fun open(h: Long)
     external fun videoReady(h: Long)

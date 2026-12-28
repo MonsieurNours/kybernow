@@ -91,9 +91,10 @@ export class Block {
   /** Le pointeur sur la surface, ou null s'il en est sorti. Jamais au toucher. */
   pointer(x, y) {
     const c = (v) => clamp(v * 1.5, -1, 1), on = x != null && this.width > 0 && this.height > 0;
-    this.lean(on ? c((x - this.v.x.now) / this.width) : 0, on ? 0.7 * c((y - this.v.y.now) / this.height) : 0);
+    return this.lean(on ? c((x - this.v.x.now) / this.width) : 0, on ? 0.7 * c((y - this.v.y.now) / this.height) : 0);
   }
-  lean(x, y, now = false) { if (this.reduced || this.v.opening.now > 0) return; this.leanTo = [x, y]; if (now) this.leanNow = [x, y]; }
+  /** Faux : rien ne change, inutile de redessiner. */
+  lean(x, y, now = false) { if (this.reduced || this.v.opening.now > 0 || (!now && this.leanTo[0] === x && this.leanTo[1] === y)) return false; this.leanTo = [x, y]; if (now) this.leanNow = [x, y]; return true; }
 
   // La plongée
   beam(share, ms) { if (this.phase === "rest" || this.phase === "dimming") { this.phase = "rest"; this.v.beam.go(clamp(share, 0, 1), this.reduced ? 0 : ms, LINEAR); } }
@@ -293,7 +294,7 @@ export class BlockView {
     try { if (o.still) throw 0; this.engine = new BlockEngine(c); } catch (e) { if (e) console.warn(e); this.engine = null; this.still = new Still(this); c.remove(); }
     // Chaque méthode du bloc redemande une image.
     const b = this.block, draw = () => this.draw();
-    this.block = new Proxy(b, { get(t, k) { const f = Reflect.get(t, k, t); return typeof f !== "function" ? f : (...a) => { const r = f.apply(t, a); if (k !== "tick") draw(); return r; }; }, set(t, k, x) { t[k] = x; draw(); return true; } }); this.raw = b;
+    this.block = new Proxy(b, { get(t, k) { const f = Reflect.get(t, k, t); return typeof f !== "function" ? f : (...a) => { const r = f.apply(t, a); if (k !== "tick" && r !== false) draw(); return r; }; }, set(t, k, x) { t[k] = x; draw(); return true; } }); this.raw = b;
     const calm = matchMedia("(prefers-reduced-motion: reduce)"), on = { signal: this.off.signal };
     b.setReduced(calm.matches); calm.addEventListener("change", () => this.block.setReduced(calm.matches), on);
     c.addEventListener("webglcontextlost", (e) => e.preventDefault(), on);

@@ -61,7 +61,7 @@ fn play(text: &str) -> String {
             "alive" => b.set_alive(w[2] == "on"),
             "part" => b.set_part(v[2], v[3]),
             "move" => b.move_to(at(2), v[5]),
-            "pointer" => b.pointer((w[2] != "none").then(|| (v[2], v[3]))),
+            "pointer" => { b.pointer((w[2] != "none").then(|| (v[2], v[3]))); }
             "beam" => b.beam(v[2], v[3]),
             "open" => b.open(),
             "video" => b.video_ready(),

@@ -63,7 +63,7 @@ struct Essai: View {
                 // La « vidéo » : la même image, dans la zone où la session la montrerait.
                 Color.black
                 if video, let i = Self.entree { Image(decorative: i, scale: 1).resizable().aspectRatio(contentMode: .fit).hueRotation(.degrees(video && bandes ? 40 : 0)) }
-                if let block { CrystalBlockSurface(block, pointer: true) }
+                if let block { CrystalBlockSurface(block, pointer: !CommandLine.arguments.contains("--mesure")) }
                 commandes.padding(12).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(.white).padding()
             }
             .ignoresSafeArea()

@@ -271,7 +271,7 @@ Hors des apps livrées, sans Kyber ni `Vendor` ; `--mesure` écrit la cadence et
 
 | Où | Ouverture | Au repos, dedans et pendant la session |
 |---|---|---|
-| Mac M4 Max, écran à 120 images/s | 125 images/s, écart au plus 9,2 ms ; un rendu 0,3 ms ; interface figée 400 ms : rien ne se voit | 0 image, 0 % de processeur |
+| Mac M4 Max, 120 puis 160 images/s | 125 et 160 images/s, 99 % des écarts sous 9,2 et 12,5 ms ; un rendu 0,3 ms ; interface figée 400 ms : rien ne se voit | 0 image, 0 % de processeur |
 | Simulateurs iPhone et Apple TV | 60 images/s ; quelques à-coups au premier geste | 0 image |
 | Chrome sans fenêtre | 60 images/s, écart au plus 17,4 ms | 0 image |
 | Émulateur Pixel | 60 images/s, écart au plus 18,6 ms | 0 image |
