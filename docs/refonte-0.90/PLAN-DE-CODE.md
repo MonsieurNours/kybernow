@@ -8,6 +8,8 @@
 - `main` ne reçoit que les correctifs de la version actuelle, puis la refonte entière une fois cohérente et comparée aux maquettes.
 - La référence visuelle est `docs/refonte-0.90/cristal/` telle que validée. Elle ne change plus sans accord de l'auteur ; un défaut trouvé en codant se signale dans la PR.
 - Choix annoncés et validés : connexion directe éteinte d'office et invités toujours par le relais ; barre ou pastille par ordinateur ; inactivité : un invité part seul, un prêt rend l'ordinateur, un enregistrement repousse la fin ; Share tout en cristal ; sur Mac, clic = notre panneau, clic droit = menu ; relais : « Ouvrir quand même » coupe la session en place après confirmation ; sur les télés, L1 + R1 + Start + Select ouvre et ferme le menu ; teinte rose réservée aux consoles ; seul un appareil de confiance peut prêter l'ordinateur ; ouvrir un ordinateur depuis le relais demande la même clé que « Admin à distance » (lot de sécurité à part, relais et Station) ; l'image de démarrage suit le thème du système sur téléphone et tablette, reste sombre sur les télés.
+- Site : l'App Store est en examen (28/12/2026), la mention reste, à reconfirmer juste avant la mise en ligne ; les 9,4 ms restent, telles que dans la maquette.
+- Boîtiers télé : version d'essai d'abord ; le correctif sort quand un vrai boîtier affiche l'image.
 
 ## 1. Sessions
 
