@@ -1,0 +1,78 @@
+diff --git a/kynput-rs/src/lib.rs b/kynput-rs/src/lib.rs
+index f722b26..2af0444 100644
+--- a/kynput-rs/src/lib.rs
++++ b/kynput-rs/src/lib.rs
+@@ -689,6 +689,10 @@ pub enum ControlEvent {
+     FlushKeys,
+     /// KyberNow: the host injects pens ([`Pen`]); sent to each client.
+     PenAvailable,
++    /// KyberNow: a positive [`MouseWheel::dx`] scrolls right on this host.
++    HorizontalWheelStraight,
++    /// KyberNow: a positive [`MouseWheel::dx`] scrolls left on this host.
++    HorizontalWheelReversed,
+ }
+ 
+ impl ControlEvent {
+@@ -700,6 +704,12 @@ impl ControlEvent {
+             }
+             Self::FlushKeys => sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_FLUSH_KEYS,
+             Self::PenAvailable => sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_PEN_AVAILABLE,
++            Self::HorizontalWheelStraight => {
++                sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_HORIZONTAL_WHEEL_STRAIGHT
++            }
++            Self::HorizontalWheelReversed => {
++                sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_HORIZONTAL_WHEEL_REVERSED
++            }
+         }
+     }
+ 
+@@ -713,6 +723,12 @@ impl ControlEvent {
+             }
+             sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_FLUSH_KEYS => Some(Self::FlushKeys),
+             sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_PEN_AVAILABLE => Some(Self::PenAvailable),
++            sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_HORIZONTAL_WHEEL_STRAIGHT => {
++                Some(Self::HorizontalWheelStraight)
++            }
++            sys::kynput_ControlEvent_KYNPUT_CONTROL_EVENT_HORIZONTAL_WHEEL_REVERSED => {
++                Some(Self::HorizontalWheelReversed)
++            }
+             _ => None,
+         }
+     }
+diff --git a/kynput-types/src/types/control_event.rs b/kynput-types/src/types/control_event.rs
+index c1cfd17..9655e4d 100644
+--- a/kynput-types/src/types/control_event.rs
++++ b/kynput-types/src/types/control_event.rs
+@@ -37,6 +37,14 @@ pub enum ControlEvent {
+     /// client that connects. Older clients drop it (unknown value); a client
+     /// that never gets it sends a pen as an absolute mouse.
+     PenAvailable,
++    /// KyberNow: sent by a host to each client that connects: its horizontal
++    /// wheel follows the protocol, a positive [`crate::MouseWheel::dx`]
++    /// scrolls right (Linux, macOS). Older clients drop it.
++    HorizontalWheelStraight,
++    /// KyberNow: same, for a host that scrolls left on a positive `dx`
++    /// (Windows: Kyber's injector reverses it, and older clients rely on it).
++    /// A client that gets neither keeps the direction it always sent.
++    HorizontalWheelReversed,
+ }
+ 
+ impl ControlEvent {
+@@ -48,6 +56,8 @@ impl ControlEvent {
+             1 => Some(ControlEvent::ClientDisconnected),
+             2 => Some(ControlEvent::FlushKeys),
+             3 => Some(ControlEvent::PenAvailable),
++            4 => Some(ControlEvent::HorizontalWheelStraight),
++            5 => Some(ControlEvent::HorizontalWheelReversed),
+             _ => None,
+         }
+     }
+@@ -84,6 +94,8 @@ mod tests {
+             ControlEvent::ClientDisconnected,
+             ControlEvent::FlushKeys,
+             ControlEvent::PenAvailable,
++            ControlEvent::HorizontalWheelStraight,
++            ControlEvent::HorizontalWheelReversed,
+         ];
+ 
+         for e in event_list {
