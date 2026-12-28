@@ -1,0 +1,321 @@
+// Le texte de la 0.90, posé au point près comme dans les maquettes : même
+// interligne, même ligne de base, mêmes coupures (équilibrées pour un titre,
+// sans mot seul en fin de paragraphe pour un texte). `Text` de SwiftUI ne sait
+// ni serrer un interligne sous la hauteur de la police, ni équilibrer des lignes.
+//
+//     KNText("Se connecter", .button)
+//     KNText("*Demande envoyée* par Mac de l'atelier", .body)      // *gras*
+
+import CoreText
+import SwiftUI
+
+/// Un style et sa mesure : la police des jetons, une taille, un interligne.
+struct KNStyle {
+    var text: KN.TextStyle
+    var size: CGFloat
+    /// Interligne en points (CSS `line-height` × taille).
+    var line: CGFloat
+    var tracking: CGFloat
+    /// Penché (jaquettes) : degrés.
+    var slant: CGFloat = 0
+
+    init(_ text: KN.TextStyle, size: CGFloat? = nil, leading: CGFloat? = nil, tracking: CGFloat? = nil, slant: CGFloat = 0) {
+        self.text = text
+        self.size = size ?? text.size ?? 16
+        line = (leading ?? text.leading ?? 1.45) * self.size
+        self.tracking = (tracking ?? text.tracking) * self.size
+        self.slant = slant
+    }
+
+    /// Une graisse et une largeur hors des styles nommés.
+    static func custom(_ size: CGFloat, weight: CGFloat = 400, width: CGFloat = 100, leading: CGFloat = 1.45, tracking: CGFloat = 0, mono: Bool = false, slant: CGFloat = 0) -> KNStyle {
+        KNStyle(KN.TextStyle(mono: mono, weight: weight, width: width, size: size, relativeSize: nil, tracking: tracking, leading: leading), slant: slant)
+    }
+
+    static func body(_ size: CGFloat = 16, weight: CGFloat = 400, leading: CGFloat = 1.45) -> KNStyle { .custom(size, weight: weight, leading: leading) }
+    static func title(_ size: CGFloat, leading: CGFloat? = nil, tracking: CGFloat? = nil) -> KNStyle { KNStyle(KN.Text.title, size: size, leading: leading, tracking: tracking) }
+    static func strong(_ size: CGFloat = 16) -> KNStyle { .custom(size, weight: 620) }
+
+    func scaled(_ k: CGFloat) -> KNStyle {
+        guard k != 1 else { return self }
+        var s = self
+        s.size *= k
+        s.line *= k
+        s.tracking *= k
+        return s
+    }
+
+    func font(weight: CGFloat? = nil) -> CTFont {
+        KNFonts.shared.font(mono: text.mono, weight: weight ?? text.weight, width: text.width, size: size, slant: slant)
+    }
+}
+
+/// Les polices déjà faites : une fonte variable coûte une milliseconde à instancier.
+final class KNFonts: @unchecked Sendable {
+    static let shared = KNFonts()
+    private struct Key: Hashable { let mono: Bool, weight, width, size, slant: CGFloat }
+    private var made: [Key: CTFont] = [:]
+    private let lock = NSLock()
+
+    func font(mono: Bool, weight: CGFloat, width: CGFloat, size: CGFloat, slant: CGFloat) -> CTFont {
+        let key = Key(mono: mono, weight: weight, width: width, size: size, slant: slant)
+        return lock.withLock {
+            if let f = made[key] { return f }
+            var f = KN.TextStyle(mono: mono, weight: weight, width: width, size: size, relativeSize: nil, tracking: 0, leading: nil).font(size)
+            if slant != 0 {
+                var m = CGAffineTransform(a: 1, b: 0, c: tan(slant * .pi / 180), d: 1, tx: 0, ty: 0)
+                f = CTFontCreateCopyWithAttributes(f, size, &m, nil)
+            }
+            made[key] = f
+            return f
+        }
+    }
+}
+
+/// Un texte mis en lignes.
+struct KNTextLayout {
+    enum Wrap { case none, plain, balance, pretty }
+
+    struct Line {
+        let ct: CTLine
+        let width: CGFloat
+    }
+
+    let lines: [Line]
+    let size: CGSize
+    let lineHeight: CGFloat
+    /// De la tête de la ligne à sa ligne de base.
+    let baseline: CGFloat
+
+    init(_ string: NSAttributedString, style: KNStyle, width available: CGFloat?, wrap: Wrap, maxLines: Int?) {
+        lineHeight = style.line
+        // Comme Chrome : montée et descente arrondies au point, demi-interligne arrondi vers le bas.
+        let f = style.font()
+        let up = CTFontGetAscent(f).rounded(), down = CTFontGetDescent(f).rounded()
+        baseline = ((style.line - up - down) / 2).rounded(.down) + up
+
+        let whole = CTLineCreateWithAttributedString(string)
+        let full = CTLineGetTypographicBounds(whole, nil, nil, nil)
+        var out: [Line] = []
+        let hasBreak = string.string.contains("\n")
+        if wrap == .none || available == nil || (!hasBreak && full <= available! + 0.5) {
+            if wrap == .none, let w = available, full > w + 0.5, let cut = Self.truncated(whole, string, w) {
+                out = [Line(ct: cut, width: CTLineGetTypographicBounds(cut, nil, nil, nil))]
+            } else if hasBreak {
+                out = Self.breaks(string, width: 1e6).map { Self.line(string, $0) }
+            } else {
+                out = [Line(ct: whole, width: full)]
+            }
+        } else {
+            let w = available!
+            var ranges = Self.breaks(string, width: w)
+            if ranges.count > 1, !hasBreak {
+                switch wrap {
+                case .balance where ranges.count <= 6: ranges = Self.balanced(string, ranges, w)
+                case .pretty: ranges = Self.pretty(string, ranges, w)
+                default: break
+                }
+            }
+            if let m = maxLines, ranges.count > m {
+                let kept = ranges.prefix(m - 1).map { Self.line(string, $0) }
+                let start = ranges[m - 1].location
+                let rest = string.attributedSubstring(from: NSRange(location: start, length: string.length - start))
+                let l = CTLineCreateWithAttributedString(rest)
+                let cut = Self.truncated(l, rest, w) ?? l
+                out = kept + [Line(ct: cut, width: CTLineGetTypographicBounds(cut, nil, nil, nil))]
+            } else {
+                out = ranges.map { Self.line(string, $0) }
+            }
+        }
+        lines = out
+        size = CGSize(width: out.map(\.width).max() ?? 0, height: CGFloat(out.count) * style.line)
+    }
+
+    private static func line(_ s: NSAttributedString, _ r: NSRange) -> Line {
+        var r = r
+        // L'espace où la ligne se coupe ne compte pas dans sa largeur.
+        let text = s.string as NSString
+        while r.length > 0, let u = Unicode.Scalar(text.character(at: r.location + r.length - 1)), u == " " || u == "\n" { r.length -= 1 }
+        let l = CTLineCreateWithAttributedString(s.attributedSubstring(from: r))
+        return Line(ct: l, width: CTLineGetTypographicBounds(l, nil, nil, nil))
+    }
+
+    private static func truncated(_ l: CTLine, _ s: NSAttributedString, _ w: CGFloat) -> CTLine? {
+        guard CTLineGetTypographicBounds(l, nil, nil, nil) > w, s.length > 0 else { return nil }
+        let token = NSAttributedString(string: "…", attributes: s.attributes(at: 0, effectiveRange: nil))
+        return CTLineCreateTruncatedLine(l, w, .end, CTLineCreateWithAttributedString(token))
+    }
+
+    private static func breaks(_ s: NSAttributedString, width: CGFloat) -> [NSRange] {
+        let setter = CTTypesetterCreateWithAttributedString(s)
+        var out: [NSRange] = [], start = 0
+        while start < s.length {
+            let n = max(1, CTTypesetterSuggestLineBreak(setter, start, Double(width) + 0.01))
+            out.append(NSRange(location: start, length: n))
+            start += n
+        }
+        return out
+    }
+
+    /// `text-wrap: balance` : la plus petite largeur qui garde le même nombre de lignes.
+    private static func balanced(_ s: NSAttributedString, _ greedy: [NSRange], _ w: CGFloat) -> [NSRange] {
+        var lo: CGFloat = 0, hi = w
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if breaks(s, width: mid).count > greedy.count { lo = mid } else { hi = mid }
+        }
+        let b = breaks(s, width: hi)
+        return b.count == greedy.count ? b : greedy
+    }
+
+    /// `text-wrap: pretty` : seulement si la dernière ligne tient dans moins d'un tiers de la largeur.
+    private static func pretty(_ s: NSAttributedString, _ greedy: [NSRange], _ w: CGFloat) -> [NSRange] {
+        guard let last = greedy.last, line(s, last).width < w / 3 else { return greedy }
+        // Les quatre dernières lignes sont recoupées : la somme des carrés des vides la plus petite.
+        let head = Array(greedy.dropLast(4)), from = greedy.suffix(4).first!.location, count = min(4, greedy.count)
+        let tail = s.attributedSubstring(from: NSRange(location: from, length: s.length - from))
+        var lo: CGFloat = 0, hi = w
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if breaks(tail, width: mid).count > count { lo = mid } else { hi = mid }
+        }
+        // Entre la coupe d'office et la plus serrée : la première dont la fin atteint le tiers.
+        var best = breaks(tail, width: w), width = w
+        while width >= hi {
+            let b = breaks(tail, width: width)
+            guard b.count == count else { break }
+            best = b
+            if line(tail, b.last!).width >= w / 3 { break }
+            width -= 2
+        }
+        return head + best.map { NSRange(location: $0.location + from, length: $0.length) }
+    }
+
+    func draw(in cg: CGContext, bounds: CGRect, align: TextAlignment, color: CGColor, scale: CGFloat) {
+        cg.saveGState()
+        cg.setShouldSmoothFonts(false)
+        cg.setShouldAntialias(true)
+        cg.setAllowsFontSubpixelPositioning(true)
+        cg.setShouldSubpixelPositionFonts(true)
+        cg.setAllowsFontSubpixelQuantization(false)
+        cg.setShouldSubpixelQuantizeFonts(false)
+        cg.setFillColor(color)
+        cg.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        for (i, l) in lines.enumerated() {
+            let x: CGFloat = switch align {
+            case .leading: 0
+            case .center: (bounds.width - l.width) / 2
+            case .trailing: bounds.width - l.width
+            }
+            // La ligne de base tombe sur un pixel entier.
+            let y = ((CGFloat(i) * lineHeight + baseline) * scale).rounded() / scale
+            cg.textPosition = CGPoint(x: bounds.minX + x, y: bounds.minY + y)
+            CTLineDraw(l.ct, cg)
+        }
+        cg.restoreGState()
+    }
+}
+
+struct KNText: View {
+    private let string: String
+    private let style: KNStyle
+    private var color: Color?
+    private var wrap: KNTextLayout.Wrap
+    private var maxLines: Int?
+    private var align: TextAlignment = .leading
+    private var bold: CGFloat = 620
+    @Environment(\.kn) private var kn
+    @Environment(\.knTextScale) private var textScale
+    @Environment(\.displayScale) private var displayScale
+
+    init(_ string: String, _ style: KNStyle = .body(), color: Color? = nil, wrap: KNTextLayout.Wrap = .pretty, maxLines: Int? = nil, align: TextAlignment = .leading, bold: CGFloat = 620) {
+        self.string = string
+        self.style = style
+        self.color = color
+        self.wrap = maxLines == 1 ? .none : wrap
+        self.maxLines = maxLines
+        self.align = align
+        self.bold = bold
+    }
+
+    init(_ string: String, _ style: KN.TextStyle, color: Color? = nil, maxLines: Int? = 1) {
+        self.init(string, KNStyle(style), color: color, maxLines: maxLines)
+    }
+
+    var body: some View {
+        let s = style.scaled(textScale)
+        let text = Self.attributed(string, s, bold: bold)
+        KNTextSizing(string: text, style: s, wrap: wrap, maxLines: maxLines) {
+            Canvas(opaque: false, rendersAsynchronously: false) { ctx, size in
+                let l = KNTextLayout(text, style: s, width: size.width - 2 * KNTextSizing.bleed + 0.5, wrap: wrap, maxLines: maxLines)
+                let c = (color ?? kn.text).resolve(in: ctx.environment).cgColor
+                ctx.withCGContext { cg in
+                    // La toile déborde d'une marge : une lettre penchée ou un jambage n'est pas coupé.
+                    l.draw(in: cg, bounds: CGRect(origin: .zero, size: size).insetBy(dx: KNTextSizing.bleed, dy: KNTextSizing.bleed),
+                           align: align, color: c, scale: displayScale)
+                }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: string.replacingOccurrences(of: "*", with: "")))
+        .accessibilityAddTraits(.isStaticText)
+    }
+
+    /// `*mot*` : en gras ; la couleur vient du contexte de dessin.
+    static func attributed(_ s: String, _ style: KNStyle, bold: CGFloat) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        for (i, part) in s.split(separator: "*", omittingEmptySubsequences: false).enumerated() where !part.isEmpty {
+            var a: [NSAttributedString.Key: Any] = [
+                NSAttributedString.Key(kCTFontAttributeName as String): style.font(weight: i % 2 == 1 ? bold : nil),
+                NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+            ]
+            if style.tracking != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.tracking }
+            out.append(NSAttributedString(string: String(part), attributes: a))
+        }
+        return out
+    }
+
+    /// La largeur d'une ligne, pour une mise en page qui en a besoin d'avance.
+    static func width(_ s: String, _ style: KNStyle) -> CGFloat {
+        CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attributed(s, style, bold: 620)), nil, nil, nil))
+    }
+}
+
+/// Donne au dessin la taille de ses lignes, et une marge autour qui ne compte pas dans la mise en page.
+private struct KNTextSizing: Layout {
+    static let bleed: CGFloat = 6
+    let string: NSAttributedString
+    let style: KNStyle
+    let wrap: KNTextLayout.Wrap
+    let maxLines: Int?
+
+    struct Cache { var made: [CGFloat: CGSize] = [:]; var string: NSAttributedString }
+    func makeCache(subviews: Subviews) -> Cache { Cache(string: string) }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        if !cache.string.isEqual(to: string) { cache = Cache(string: string) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let w = proposal.width.map { $0.isFinite ? max(0, $0) : 1e6 } ?? 1e6
+        if let s = cache.made[w] { return s }
+        let s = KNTextLayout(string, style: style, width: w, wrap: wrap, maxLines: maxLines).size
+        cache.made[w] = s
+        return s
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let b = Self.bleed
+        subviews.first?.place(at: CGPoint(x: bounds.minX - b, y: bounds.minY - b),
+                              proposal: ProposedViewSize(width: bounds.width + 2 * b, height: bounds.height + 2 * b))
+    }
+
+    /// La ligne de base, pour les alignements `firstTextBaseline`.
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGFloat? {
+        let f = style.font()
+        let up = CTFontGetAscent(f).rounded(), down = CTFontGetDescent(f).rounded()
+        let first = bounds.minY + ((style.line - up - down) / 2).rounded(.down) + up
+        if guide == .firstTextBaseline { return first }
+        if guide == .lastTextBaseline { return first + bounds.height - style.line }
+        return nil
+    }
+}

@@ -25,7 +25,7 @@ final class HostImagery: ObservableObject {
 
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        folder = base.appendingPathComponent("KyberNow/Images", isDirectory: true)
+        folder = base.appendingPathComponent("\(AppSpace.folder)/Images", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         // La dernière image passe avant l'aperçu.
