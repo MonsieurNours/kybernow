@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.session
 
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.Manifest
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -333,6 +334,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             settings = host.settings.takeIf { hostSession }
             pyroOffered = hostSession && fr.leslignesclaires.kybernow.model.PyroWaveChoice.of(host, PyroWave.decodes, PyroWave.wired(this@SessionActivity), false).usable
             av1Offered = host.av1
+            hevc = app.decoders.hevc != null
+            av1 = app.decoders.av1 != null
         }
         touch = TouchInput(PointerOut.native { handle }, ::viewToHost, ::hostPerViewPixel).apply {
             direct = host.settings.directTouch
@@ -797,6 +800,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     snapshotFlow { ui.barOpen || ui.menuOpen }.collect { open -> if (open && hostSession) refreshShareAvailability(); if (open) ui.mousePlugged = !tv && InputDevice.getDeviceIds().any { InputDevice.getDevice(it)?.let { d -> !d.isVirtual && d.supportsSource(InputDevice.SOURCE_MOUSE) } == true } }
                 }
                 launch {
+                    // « Partager » ouvert : ce qui est en cours sur l'ordinateur, relu (un partage ou un code créé ailleurs).
+                    snapshotFlow { ui.panel == Panel.SHARE }.collect { open -> if (open && hostSession) { if (ui.shareUsable) refreshShare(); if (ui.lendUsable) refreshLend() } }
+                }
+                launch {
                     // La tuile « Stylet » : relue à chaque ouverture de la barre ou du menu (un stylet a pu servir depuis).
                     snapshotFlow { ui.barOpen || ui.menuOpen }.collect { open -> if (open) refreshPen() }
                 }
@@ -1159,7 +1166,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         ui.leaveAsk -> { ui.leaveAsk = false; true }
         ui.giveBackConfirm -> { ui.giveBackConfirm = false; true }
         // Un niveau à la fois : du panneau à la barre, puis de la barre à l'image.
-        ui.panel != null -> { ui.panel = null; if (tv) ui.recenter++; true }
+        // À la télé, le panneau suit le focus de la barre : le quitter, c'est revenir à son groupe.
+        tv && ui.inPanel -> { ui.recenter++; true }
+        !tv && ui.panel != null -> { ui.panel = null; true }
         ui.keyboardOpen -> { openKeyboard(false); true }
         ui.menuOpen -> { resume(); true }
         ui.barOpen -> { ui.barOpen = false; true }

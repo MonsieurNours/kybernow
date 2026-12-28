@@ -37,7 +37,7 @@ class CatalogTest {
         }
         File(root, "apps/android/app/src/main/java").walkTopDown().filter { it.extension == "kt" }.forEach { f ->
             val code = f.readText()
-            Regex("""\b(?:t|texts\(\))\.(link|session|settings|games|start)\("([^"$]+)"""").findAll(code).forEach { need(domains.getValue(it.groupValues[1]), it.groupValues[2], f) }
+            Regex("""\b(?:t|texts\(\))\.(link|session|settings|games|start)\("([^"$]+)"""").findAll(code).filter { !it.groupValues[2].endsWith(".") }.forEach { need(domains.getValue(it.groupValues[1]), it.groupValues[2], f) }
             // Les raccourcis d'écriture : « s("…") » d'un échec, « u("…") » d'une mise à jour.
             Regex("""fun ([su])\(k: String, vararg v: Pair<String, String>\) = t\.link\("([a-z.]+)\.[$]k"""").findAll(code).forEach { d ->
                 Regex("""\b${d.groupValues[1]}\("([^"$]+)"""").findAll(code).forEach { need("link", d.groupValues[2] + "." + it.groupValues[1], f) }

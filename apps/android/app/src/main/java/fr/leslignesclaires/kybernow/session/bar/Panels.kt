@@ -26,7 +26,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.core.ShareQuality
@@ -82,15 +81,14 @@ internal fun receivedLine(ui: SessionUi): String {
 internal fun PicturePanel(ui: SessionUi) {
     val t = texts()
     if (ui.guest) return GuestQuality(ui)
-    val set = ui.settings ?: return Column { Hdr(ui, true) }
+    val set = ui.settings ?: return Column { Hdr(ui, true); Restore(ui) }
     Column {
         Profiles(ui, set)
         Effect(Signs.now, t.session("effet.appliesRightAway"), first = true)
         Bitrate(ui, set)
         Switch(t.session("common.adaptiveBitrate"), set.adaptive, if (LocalTv.current) t.session("adapt.lowersTheBitrateWhenThe") else "") { on -> ui.actions.change { it.copy(adaptive = on) } }
         Effect(Icons.update, t.session("effet.restartsThePictureBriefly"))
-        val d = KyberNowApp.instance.decoders
-        val formats = listOfNotNull("auto", "hevc".takeIf { d.hevc != null }, "h264", "av1".takeIf { d.av1 != null }, "pyrowave".takeIf { ui.pyroOffered })
+        val formats = listOfNotNull("auto", "hevc".takeIf { ui.hevc }, "h264", "av1".takeIf { ui.av1 }, "pyrowave".takeIf { ui.pyroOffered })
         Line(t.session("common.videoFormat"), if (set.codec == "auto") if (received(ui) == "HEVC") t.settings("formats.autoT.0") else "" else if (set.codec == "av1" && !ui.av1Offered) t.session("formatRefused.thisComputerCannotEncodeAv1") else "", under = true, first = true) {
             Segments(t.session("common.videoFormat"), formats.map { it to t.codec(it) }, set.codec, off = { it == "av1" && !ui.av1Offered }) { c ->
                 ui.actions.change {
@@ -101,9 +99,15 @@ internal fun PicturePanel(ui: SessionUi) {
             }
         }
         Hdr(ui, false)
-        val offer by ui.state.restoreOffer.collectAsState()
-        offer?.let { (w, h) -> Gap(0.4f); Act(t.session("displays.backTo", "n" to "$w × $h"), { ui.actions.restoreMode() }) }
+        Restore(ui)
     }
+}
+
+/** La définition a changé sur l'ordinateur : revenir à celle d'avant. */
+@Composable
+private fun Restore(ui: SessionUi) {
+    val offer by ui.state.restoreOffer.collectAsState()
+    offer?.let { (w, h) -> Gap(0.4f); Act(texts().session("displays.backTo", "n" to "$w × $h"), { ui.actions.restoreMode() }) }
 }
 
 @Composable
@@ -137,7 +141,7 @@ private fun Profiles(ui: SessionUi, set: HostSettings) {
                 }
                 Row(line.heightIn(min = if (tv) 64.dp else 44.dp), Arrangement.spacedBy(0.37f.em, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                     Sign(PROFILE_SIGNS[v.ordinal], 1.23f, if (on) Color.White else Glass.soft)
-                    KText(t.session("profile." + profileKey(v)), KnStyle.body(e * 0.92f, 600), color = ink(Glass.text), maxLines = 1, shaded = false)
+                    KText(t.session("profile." + profileKey(v)), KnStyle.body(e * 0.92f, 600), color = ink(Glass.text), maxLines = 1, shaded = false, fit = true)
                 }
             }
         }
@@ -251,7 +255,7 @@ internal fun ControlsPanel(ui: SessionUi) {
             }
             FlowRow(Modifier.padding(top = 1f.em), Arrangement.spacedBy(0.5f.em), Arrangement.spacedBy(0.5f.em)) {
                 if (tv && allowed && ui.console == null) Act(t.session("tvMouse.typeText"), { ui.typing = true }, icon = Icons.texte)
-                if (ui.shortcutTexts != null) Act(t.session("common.shortcuts"), { ui.actions.openShortcuts() }, icon = Signs.help)
+                if (ui.shortcutTexts != null && (tv || ui.keyboardPlugged || ui.padPlugged)) Act(t.session("common.shortcuts"), { ui.actions.openShortcuts() }, icon = Signs.help)
             }
         }
     }
@@ -263,7 +267,7 @@ internal fun ControlsPanel(ui: SessionUi) {
 @Composable
 private fun Pads(ui: SessionUi) {
     val t = texts()
-    val pads by KyberNowApp.instance.gamepads.pads.collectAsState()
+    val pads by ui.state.pads.collectAsState()
     val list = pads.filter { !it.onScreen }
     if (list.isEmpty() || ui.guest && !ui.state.shareRole.value.pads) return
     val e = LocalEm.current
@@ -272,7 +276,7 @@ private fun Pads(ui: SessionUi) {
         list.forEach { p ->
             Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 78.dp else 52.dp), Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
                 Sign(Icons.pad, 1.34f)
-                Column { KText(p.name, KnStyle.body(e, 560, 1.35f), color = Glass.text, maxLines = 1, shaded = false); Note(t.session("common.player", "n" to "${p.slot + 1}"), size = 0.88f) }
+                Column { KText(p.name, KnStyle.body(e, 560, 1.35f), color = Glass.text, maxLines = 1, shaded = false, fit = true); Note(t.session("common.player", "n" to "${p.slot + 1}"), size = 0.88f) }
             }
         }
     }
@@ -295,7 +299,7 @@ private fun Keys(ui: SessionUi) {
                         val (name, help) = keyTexts(k)
                         Command({ ui.actions.shortcut(k) }, Modifier.weight(1f), 0.dp, Glass.slab) {
                             Column(Modifier.fillMaxWidth().heightIn(min = if (tv) 78.dp else 54.dp).padding(horizontal = 0.85f.em, vertical = 0.35f.em), Arrangement.Center) {
-                                KText(t.session("keys.$name"), KnStyle.body(e * 0.96f, 600, 1.22f), color = ink(Glass.text), maxLines = 1, shaded = false)
+                                KText(t.session("keys.$name"), KnStyle.body(e * 0.96f, 600, 1.22f), color = ink(Glass.text), maxLines = 1, shaded = false, fit = true)
                                 KText(t.session("keys.$help"), KnStyle.body(e * 0.87f, leading = 1.22f), color = ink(Glass.soft), wrap = Wrap.Plain, shaded = false)
                             }
                         }
@@ -336,7 +340,7 @@ internal fun ComputerPanel(ui: SessionUi) {
     val current by ui.state.display.collectAsState()
     val watched by ui.state.watchDisplay.collectAsState()
     val watch = ui.watch
-    val list = if (watch != null) watch.screens.map { Triple(it.first, it.second, "") } else displays.mapIndexed { i, d -> Triple(d.id, t.session("displays.display", "n" to "${i + 1}"), if (d.width > 0) "${d.width} × ${d.height}" else "") }
+    val list = if (watch != null) watch.screens.map { Triple(it.first, it.second.substringBefore(" — "), it.second.substringAfter(" — ", "")) } else displays.mapIndexed { i, d -> Triple(d.id, t.session("displays.display", "n" to "${i + 1}"), if (d.width > 0) "${d.width} × ${d.height}" else "") }
     val on = if (watch != null) watched else current?.id
     Column {
         if (list.isNotEmpty()) {
@@ -346,15 +350,14 @@ internal fun ComputerPanel(ui: SessionUi) {
                     val here = id == on || list.size == 1
                     Command({ if (watch != null) ui.actions.watchScreen(id) else ui.actions.pickDisplay(id) }, Modifier.weight(if (i == 0) 1.3f else 1f), 6.dp, if (here) Glass.marker else Color(0x4D000000), line = if (here) Color.Unspecified else Color(0x52E3EDF0), selected = here) {
                         Column(Modifier.then(if (here) Modifier.ground(Color.Transparent, CutShape(6.dp), p.accent, 2.dp) else Modifier).heightIn(min = ((if (i == 0) 6f else 4.8f)).em).padding(horizontal = 0.5f.em), Arrangement.Center, Alignment.CenterHorizontally) {
-                            KText(name, KnStyle.body(e, 600, 1.2f), color = ink(Glass.text), align = 0, maxLines = 1, shaded = false)
-                            if (size.isNotEmpty()) KText(size, KnStyle.mono(e * 0.84f, tracking = -0.035f), color = ink(Glass.soft), align = 0, maxLines = 1, shaded = false)
+                            KText(name, KnStyle.body(e, 600, 1.2f), color = ink(Glass.text), align = 0, maxLines = 1, shaded = false, fit = true)
+                            if (size.isNotEmpty()) KText(size, KnStyle.mono(e * 0.84f, tracking = -0.035f), color = ink(Glass.soft), align = 0, maxLines = 1, shaded = false, fit = true)
                         }
                     }
                 }
             }
         }
-        val offer by ui.state.restoreOffer.collectAsState()
-        offer?.let { (w, h) -> Act(t.session("displays.backTo", "n" to "$w × $h"), { ui.actions.restoreMode() }) }
+        Restore(ui)
     }
 }
 

@@ -510,7 +510,8 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     private fun closeTop(): Boolean = when {
         ui.shortcutsOpen -> { ui.shortcuts = null; true }
-        ui.panel != null -> { ui.panel = null; if (tv) ui.recenter++; true }
+        tv && ui.inPanel -> { ui.recenter++; true }
+        !tv && ui.panel != null -> { ui.panel = null; true }
         ui.menuOpen -> { resume(); true }
         ui.barOpen -> { ui.barOpen = false; true }
         else -> false

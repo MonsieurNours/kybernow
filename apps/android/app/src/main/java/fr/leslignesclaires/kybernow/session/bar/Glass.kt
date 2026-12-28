@@ -130,11 +130,11 @@ internal fun Command(
 
 /** « Image » et ce qu'il vaut, sur deux lignes. */
 @Composable
-internal fun Two(title: String, state: String, modifier: Modifier = Modifier, mono: Boolean = false, live: Boolean = false, balance: Boolean = false) {
+internal fun Two(title: String, state: String, modifier: Modifier = Modifier, mono: Boolean = false, live: Boolean = false, balance: Boolean = false, names: Boolean = false) {
     val e = LocalEm.current
     Column(modifier) {
-        KText(title, KnStyle.body(e, 600, if (balance) 1.1f else 1.22f), color = ink(Glass.text), wrap = if (balance) Wrap.Balance else Wrap.Plain, maxLines = if (balance) 2 else 1, shaded = false)
-        if (state.isNotEmpty()) KText(state, if (mono) KnStyle.mono(e * 0.8f, leading = 1.22f, tracking = -0.035f) else KnStyle.body(e * 0.87f, if (live) 600 else 400, 1.22f), color = ink(if (live) Glass.text else Glass.soft), maxLines = 1, shaded = false)
+        KText(title, KnStyle.body(e, 600, if (balance) 1.1f else 1.22f), color = ink(Glass.text), wrap = if (balance || names) Wrap.Balance else Wrap.Plain, maxLines = if (balance || names) Int.MAX_VALUE else 1, shaded = false, fit = !balance && !names)
+        if (state.isNotEmpty()) KText(state, if (mono) KnStyle.mono(e * 0.8f, leading = 1.22f, tracking = -0.035f) else KnStyle.body(e * 0.87f, if (live) 600 else 400, 1.22f), color = ink(if (live) Glass.text else Glass.soft), wrap = if (mono) Wrap.Plain else Wrap.Balance, maxLines = if (mono) 1 else 2, shaded = false, fit = true)
     }
 }
 
@@ -197,7 +197,7 @@ internal fun <T> Segments(label: String, options: List<Pair<T, String>>, chosen:
             val no = off(v)
             Command({ if (!no) choose(v) }, radius = if (tv) 9.dp else 7.dp, fill = if (on) Glass.marker else Color.Transparent, selected = on, role = Role.RadioButton) {
                 Box(Modifier.padding(horizontal = if (tv) 0.82f.em else 0.4f.em), Alignment.Center) {
-                    KText(name, KnStyle.body(e * 0.94f, 550, 1.35f), Modifier.drawBehind { if (no) drawRect(Color(0xFF7C8A94), Offset(0f, size.height / 2), Size(size.width, 1.dp.toPx())) }, ink(if (no) Color(0xFF7C8A94) else if (on) Color.White else Glass.soft), maxLines = 1, shaded = false)
+                    KText(name, KnStyle.body(e * 0.94f, 550, 1.35f), Modifier.drawBehind { if (no) drawRect(Color(0xFF7C8A94), Offset(0f, size.height / 2), Size(size.width, 1.dp.toPx())) }, ink(if (no) Color(0xFF7C8A94) else if (on) Color.White else Glass.soft), maxLines = 1, shaded = false, fit = true)
                 }
                 if (on) Box(Modifier.drawBehind {
                     val pad = (0.82f * e).dp.toPx()

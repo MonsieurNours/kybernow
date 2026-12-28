@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -116,19 +118,28 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
     val c by ui.state.capsule.collectAsState()
     val tv = ui.tv
     val low = !tv && ui.barOpen && ui.panel != null
-    Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp), if (low) Alignment.BottomCenter else Alignment.TopCenter) {
+    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+        // Un avis à boutons ne se pose jamais sur le tiroir : à côté s'il y a la place, sinon il attend qu'il se ferme. À la
+        // télé, un panneau ouvert le cache de même.
+        val beside = maxWidth > 600.dp && maxWidth - 416.dp >= 300.dp
+        val quiet = if (tv) ui.menuOpen && ui.panel != null else ui.barOpen && !beside
+        val aside = if (!tv && ui.barOpen && beside) 416.dp else 0.dp
         val pyro = pyroNotice(ui)
         val network = otherNetwork(ui)
         val weak = weakNetwork(ui, t)
         val capsule = c?.takeUnless { it is Capsule.Reconnecting || it is Capsule.ResolutionLowered && pyro != null }
-        when {
+        val asks = capsule is Capsule.ShareRequest || capsule is Capsule.LendRequest || capsule == null
+        val answers = asks && !quiet && (capsule != null || pyro != null || network != null || weak != null)
+        if (tv) SideEffect { ui.noticeAsks = answers }
+        if (asks && quiet) return@BoxWithConstraints
+        Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp).padding(end = if (asks) aside else 0.dp).then(if (tv && answers) Modifier.focusRequester(ui.notice).focusGroup() else Modifier), if (low && !asks) Alignment.BottomCenter else Alignment.TopCenter) { when {
             capsule is Capsule.ShareRequest -> NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.capsule.value = null } }) { ui.shareOpen = true })
             capsule is Capsule.LendRequest -> NoticeCard(capsuleText(capsule), icon = Icons.lend, offers = listOf(Offer(t.session("common.show"), true) { ui.actions.lend() }))
             capsule != null -> NoticeCard(capsuleText(capsule), icon = icon(capsule))
             pyro != null -> Pyro(ui, pyro)
             network != null -> NoticeCard(network.title, icon = Icons.network, detail = network.text, warn = true, offers = listOf(Offer(network.action, true) { network.go() }, Offer(t.session("common.close")) { network.close() }))
             weak != null -> NoticeCard(t.session("weakNetwork.theNetworkIsSlowingDown"), icon = Signs.pulse, detail = weak, warn = true, offers = listOf(Offer(t.session("weakNetwork.seeWhy"), true) { ui.weakShown = false; ui.statsOpen = true }))
-        }
+        } }
     }
 }
 
@@ -233,6 +244,13 @@ internal fun Question(title: String, text: String, offers: List<Offer>, split: B
             }
         }
     }
+}
+
+/** Une question est posée : le menu et les avis s'effacent dessous. */
+@Composable
+internal fun asked(ui: SessionUi): Boolean {
+    val c by ui.state.capsule.collectAsState()
+    return c is Capsule.Reconnecting && ui.passageDone || ui.leaveAsk || ui.giveBackConfirm && ui.borrower || ui.typing
 }
 
 /** Partir pendant un enregistrement ou un partage, rendre l'ordinateur, taper du texte, une coupure. */

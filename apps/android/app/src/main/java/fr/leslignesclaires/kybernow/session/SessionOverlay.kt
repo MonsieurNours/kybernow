@@ -223,6 +223,9 @@ class SessionUi(
     var settings by mutableStateOf<fr.leslignesclaires.kybernow.model.HostSettings?>(null)
     /** L'ordinateur propose PyroWave, encode l'AV1. */
     var pyroOffered by mutableStateOf(false)
+    /** Ce que cet appareil décode, au-delà du H.264. */
+    var hevc = true
+    var av1 = false
     var av1Offered by mutableStateOf(false)
     /** Le son changé en session : il vaut à la prochaine connexion, et le dit. */
     var audioChanged by mutableStateOf(false)
@@ -236,6 +239,11 @@ class SessionUi(
     var weakShown by mutableStateOf(false)
     /** À la télé, Retour depuis un panneau : le focus revient sur « Reprendre ». */
     var recenter by mutableStateOf(0)
+    /** À la télé : le focus est dans le panneau, pas sur la barre. */
+    var inPanel by mutableStateOf(false)
+    /** À la télé : l'avis à boutons affiché, que la flèche du haut atteint depuis la barre. */
+    val notice = androidx.compose.ui.focus.FocusRequester()
+    var noticeAsks by mutableStateOf(false)
     fun leave() { if (!guest && !borrower && (state.recording.value?.active == true || state.share.value?.guests?.isNotEmpty() == true)) leaveAsk = true else actions.quit() }
     var keyboardOpen by mutableStateOf(false)
     /** Ouvert par l'ordinateur sur un champ de texte (docs/clavier-automatique.md), et les touches de ce champ. */
@@ -507,6 +515,7 @@ data class ComeBack(val step: Step, val message: String? = null) {
 fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rect? = { null }) {
     val ended by ui.state.ended.collectAsState()
     val role by ui.state.shareRole.collectAsState()
+    val covered = fr.leslignesclaires.kybernow.session.bar.asked(ui)
     AppFrame(if (ui.tv) fr.leslignesclaires.kybernow.core.FormFactor.TV else fr.leslignesclaires.kybernow.core.FormFactor.PHONE, Appearance.DARK, alwaysDark = true) {
         Box(Modifier.fillMaxSize()) {
             // Sous la liste des raccourcis ouverte, rien ne s'atteint (lecteur d'écran compris) : elle garde la main.
@@ -517,9 +526,9 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
                 if (ui.pinned) Pinned(ui, Modifier.align(Alignment.BottomEnd))
                 if (ui.tv) TvBoard(ui) else {
                     if (ui.keyboardOpen) KeyRow(ui, Modifier.align(Alignment.BottomCenter).imePadding())
-                    Drawer(ui, handle)
+                    Drawer(ui, handle, hidden = covered)
                 }
-                Notices(ui, Modifier.align(Alignment.TopCenter))
+                if (!covered) Notices(ui, Modifier.align(Alignment.TopCenter))
                 ui.console?.let { c ->
                     if (ui.passageDone && ended == null) ConsoleCantDisplay(c, Modifier.align(Alignment.Center))
                     if (ended == null) ConsoleKeyboard(c, !ui.tv, Modifier.align(Alignment.BottomCenter).imePadding())

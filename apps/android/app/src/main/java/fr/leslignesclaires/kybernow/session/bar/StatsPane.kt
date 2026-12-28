@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -90,7 +91,7 @@ private fun Path(chain: DoubleArray?, frame: Double?, n: (Double?) -> String) {
             drawLine(Color(0x6BE3EDF0), Offset(x, (1.25f * e).dp.toPx()), Offset(x, size.height), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
         })
         Column(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(1.3f.em)) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 1.3f.em)) {
                 if (frame != null) KText(t.session("statistics.n1Frame"), KnStyle.body(e * 0.84f), Modifier.layout { m, c -> val q = m.measure(c.copy(minWidth = 0)); val from = (label * 0.92f * e).dp.toPx(); val to = c.maxWidth - (value * 0.92f * e).dp.toPx(); layout(c.maxWidth, q.height) { q.place((from + (frame / scale).toFloat() * (to - from) - q.width / 2f).roundToInt(), 0) } }, Glass.soft, shaded = false)
             }
             var at = 0.0
@@ -105,8 +106,8 @@ private fun Path(chain: DoubleArray?, frame: Double?, n: (Double?) -> String) {
                     val from = at
                     val d = v[i] ?: 0.0
                     at += d
-                    Row(Modifier.fillMaxWidth().height(1.61f.em).semantics { contentDescription = t.session("step." + STEPS[i]) + " : " + n(v[i]) + " ms" }, verticalAlignment = Alignment.CenterVertically) {
-                        KText(t.session("step." + STEPS[i]), KnStyle.body(e * 0.92f, if (alone) 600 else 400), Modifier.width((label * 0.92f).em), if (alone) Glass.text else Glass.soft, maxLines = 1, spoken = "", shaded = false)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 1.61f.em).semantics { contentDescription = t.session("step." + STEPS[i]) + " : " + n(v[i]) + " ms" }, verticalAlignment = Alignment.CenterVertically) {
+                        KText(t.session("step." + STEPS[i]), KnStyle.body(e * 0.92f, if (alone) 600 else 400), Modifier.width((label * 0.92f).em), if (alone) Glass.text else Glass.soft, maxLines = 1, spoken = "", shaded = false, fit = true)
                         Box(Modifier.weight(1f).height(if (tv) 16.dp else 10.dp).drawBehind {
                             if (d > 0) drawRoundRect(color, Offset((from / scale).toFloat() * size.width, 0f), Size(max((d / scale).toFloat() * size.width, 3.dp.toPx()), size.height), CornerRadius(2.dp.toPx()))
                         })
@@ -139,11 +140,9 @@ private fun Curves(ui: SessionUi, frame: Double?, n: (Double?) -> String) {
         Gap(1f)
         val rows = buildList {
             target?.let {
-                val now = it.mbps.roundToInt().toString()
-                val full = (it.profile / 1_000_000.0).roundToInt().toString()
-                add(t.session("statistics.targetBitrate") to if (now != full) t.session("statistics.mbitSLoweredNetworkSaturated", "n" to now, "m" to full) else t.session("statistics.mbitSAuto", "n" to now))
+                add(t.session("statistics.targetBitrate") to fr.leslignesclaires.kybernow.session.targetBitrateText(it))
             }
-            route?.let { add(t.session("statistics.connection") to if (it.viaRelay) t.session("common.viaTheRelay") else t.session("common.direct")) }
+            route?.let { add(t.session("statistics.connection") to Core.routeLabel(it.transport)) }
             add(t.session("statistics.network") to (sec.rttMs?.let { t.session("statistics.roundTripMs", "n" to n(it)) } ?: "—"))
             receivedLine(ui).takeIf { it.isNotEmpty() }?.let { add(t.session("group.picture") to it) }
             audio?.let { (_, buffer) -> add(t.session("group.sound") to stringResource(R.string.stats_sound_buffer, buffer)) }
@@ -151,7 +150,7 @@ private fun Curves(ui: SessionUi, frame: Double?, n: (Double?) -> String) {
                 val by = when (link) { PadLink.USB -> stringResource(R.string.stats_pad_usb); PadLink.WIRELESS -> stringResource(R.string.stats_pad_wireless); else -> null }
                 add(stringResource(R.string.stats_row_pad) to listOfNotNull(stringResource(R.string.stats_pad_times, p.total, p.totalP95), by).joinToString(" · "))
             }
-            add(t.session("statistics.lostFrames") to "${history.sumOf { it.lostFrames }}")
+            add(t.session("statistics.lostFrames") to if (fr.leslignesclaires.kybernow.session.pyroActive(ui)) pyroLost(sec) else "${history.sumOf { it.lostFrames }}")
             add(t.session("statistics.lostPackets") to "${history.sumOf { it.lostPackets }}")
             add(t.session("statistics.keyframes") to "${history.sumOf { it.keyframes }}")
             if (sec.fps > 0) add(t.session("statistics.measurements") to stringResource(R.string.stats_measured, (100 * sec.measured / sec.fps).coerceIn(0, 100)))
@@ -162,8 +161,16 @@ private fun Curves(ui: SessionUi, frame: Double?, n: (Double?) -> String) {
             KText(k, KnStyle.body(e * 0.92f, leading = 1.35f), color = Glass.soft, shaded = false)
             KText(v, KnStyle.body(e * 0.92f, leading = 1.35f), Modifier.weight(1f), Glass.text, align = 1, shaded = false)
         }
+        sec.lowered?.let { l -> Note(Core.pyrowaveLowered(l.width, l.height, l.refresh, l.mbps), Modifier.padding(top = 0.4f.em), color = LocalCristal.current.warn) }
         Note(stringResource(R.string.stats_session_losses, totals.first, totals.second), Modifier.padding(top = 0.4f.em), 0.84f)
     }
+}
+
+/** En PyroWave : les images envoyées et jamais montrées, en part de la seconde. */
+@Composable
+private fun pyroLost(s: fr.leslignesclaires.kybernow.session.Second): String {
+    val all = s.fps + s.lostFrames
+    return String.format(LocalConfiguration.current.locales[0], "%.1f %%", if (all > 0) 100.0 * s.lostFrames / all else 0.0)
 }
 
 /** Trente secondes, la plus récente à droite ; [mark] : le repère en pointillé. */
@@ -176,7 +183,7 @@ private fun Curve(title: String, now: String, points: List<Double?>, mark: Doubl
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(0.5f.em)) {
             KText(title, KnStyle.body(e, 600), Modifier.alignByBaseline(), Glass.text, shaded = false)
-            KText(t.session("statistics.last30Seconds"), KnStyle.body(e * 0.87f), Modifier.alignByBaseline().weight(1f), Glass.soft, maxLines = 1, shaded = false)
+            KText(t.session("statistics.last30Seconds"), KnStyle.body(e * 0.87f), Modifier.alignByBaseline().weight(1f), Glass.soft, maxLines = 1, shaded = false, fit = true)
             KText(now, KnStyle.mono(e * 0.84f, tracking = -0.035f), Modifier.alignByBaseline(), Glass.text, shaded = false)
         }
         Box(Modifier.fillMaxWidth().padding(top = 0.35f.em).height(if (LocalTv.current) 100.dp else 62.dp).semantics { contentDescription = "$title : $now" }.drawBehind {

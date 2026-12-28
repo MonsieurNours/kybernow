@@ -204,7 +204,9 @@ class PyroWaveUiTest {
         val ui = session({ statsOpen = true }, Actions())
         ui.state.second.value = Second(4.1, 1.0, 119, 1, 0, 0, 290.0, null)
         show(FormFactor.TABLET) { SessionOverlay(ui) }
-        rule.onNodeWithText("Images perdues ", substring = true).assertExists()
+        rule.onNodeWithText("Images perdues").assertExists()
+        // En PyroWave, en part des images envoyées.
+        rule.onNodeWithText("0,8 %").assertExists()
     }
 
     @Test

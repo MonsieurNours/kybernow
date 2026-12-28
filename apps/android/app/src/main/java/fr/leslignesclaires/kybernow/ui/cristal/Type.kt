@@ -206,6 +206,9 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
         return ends.map { e -> lineOf(from, e).also { from = e } }
     }
 
+    /** Ce texte serait-il abrégé ? */
+    fun shortened(width: Float, wrap: Wrap, max: Int) = lines(width, wrap, max).last().let { it.text !== text }
+
     /** « … » au bout d'une ligne trop longue. */
     private fun cut(from: Int, width: Float): Line {
         val whole = lineOf(from, text.length)
@@ -261,11 +264,24 @@ private fun parse(s: String): Pair<String, BooleanArray?> {
 data class Drawn(val lines: Int, val width: Float, val height: Float, val cut: Boolean)
 val DrawnText = androidx.compose.ui.semantics.SemanticsPropertyKey<() -> Drawn>("DrawnText")
 
-private class TextState(val laid: Laid, val wrap: Wrap, val max: Int, val align: Int) : MeasurePolicy {
+private class TextState(given: Laid, val wrap: Wrap, val max: Int, val align: Int, private val smaller: ((Float) -> Laid)? = null) : MeasurePolicy {
+    /** Le texte posé ; rapetissé s'il ne tenait pas ([smaller]). */
+    var laid = given
+        private set
+    private val full = given
     var lines: List<Line> = emptyList()
     private var at = -1
 
     private fun lay(width: Int) {
+        if (width != at && smaller != null && width != Constraints.Infinity) {
+            // Les largeurs d'une police ne suivent pas exactement sa taille : on réessaie jusqu'à ce que rien ne soit abrégé.
+            var k = 1f
+            laid = full
+            // Deux lignes permises : il se resserre d'abord un peu pour tenir sur une.
+            val alone = if (max == 1) 1f else width / full.lines(1e7f, Wrap.Plain, 1)[0].width
+            if (alone < 1f && alone > 0.84f) laid = smaller.invoke(alone * 0.985f)
+            while (k > LEAST && laid.shortened(width + 0.5f, wrap, max)) { k = (if (max == 1) k * (width / laid.lines(1e7f, Wrap.Plain, 1)[0].width).coerceAtMost(1f) * 0.99f else k * 0.93f).coerceAtLeast(LEAST); laid = smaller.invoke(k) }
+        }
         if (width != at) { lines = laid.lines(if (width == Constraints.Infinity) 1e7f else width.toFloat() + 0.5f, wrap, max); at = width }
     }
 
@@ -289,19 +305,19 @@ private class TextState(val laid: Laid, val wrap: Wrap, val max: Int, val align:
 
 /**
  * Un texte de la 0.90. `*mot*` : en gras. [color] : celle du thème d'office. [shaded] : l'ombre des textes posés sur
- * l'image de l'ordinateur, en sombre. [spoken] : ce que dit le lecteur d'écran, si ce n'est pas le texte ; vide : rien.
+ * l'image de l'ordinateur, en sombre. [fit] : trop long pour sa place, il rapetisse avant d'être abrégé. [spoken] : ce que dit le lecteur d'écran, si ce n'est pas le texte ; vide : rien.
  */
 @Composable
 fun KText(
     text: String, style: KnStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified, wrap: Wrap = Wrap.Pretty, maxLines: Int = Int.MAX_VALUE,
-    align: Int = -1, bold: Int = 620, title: Boolean = false, spoken: String? = null, shaded: Boolean = true,
+    align: Int = -1, bold: Int = 620, title: Boolean = false, spoken: String? = null, shaded: Boolean = true, fit: Boolean = false,
 ) {
     val palette = LocalCristal.current
     val context = LocalContext.current
     val density = LocalDensity.current
-    val state = remember(text, style, wrap, maxLines, align, bold, density) {
+    val state = remember(text, style, wrap, maxLines, align, bold, density, fit) {
         val (s, marks) = parse(text)
-        TextState(Laid(s, marks, style, density, context, bold), wrap, maxLines, align)
+        TextState(Laid(s, marks, style, density, context, bold), wrap, maxLines, align, if (fit) { k -> Laid(s, marks, style.copy(size = style.size * k), density, context, bold) } else null)
     }
     val ink = color.takeOrElse { palette.text }
     val shade = shaded && palette.overPicture && palette.dark
@@ -328,6 +344,8 @@ fun KText(
     )
 }
 
+/** Ce qu'un texte peut perdre de sa taille avant de se couper. */
+private const val LEAST = 0.62f
 private const val SHADE = 0x7305070A
 /** Flou d'Android pour un flou de CSS : l'écart type vaut la moitié du second, et 0,577 fois le premier. */
 private const val SHADOW = 0.5f / 0.57735f

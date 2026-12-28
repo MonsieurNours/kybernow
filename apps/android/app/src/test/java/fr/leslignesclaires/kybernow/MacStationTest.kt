@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -136,17 +137,17 @@ class MacStationTest {
 
     @Test
     fun withAMac_theKeysMenu_offersTheMacsKeysInstead() {
-        show(FormFactor.PHONE) { SessionOverlay(ui(mac = true) { keysOpen = true }) }
+        show(FormFactor.PHONE) { SessionOverlay(ui(mac = true) { if (tv) menuOpen = true else barOpen = true; panel = Panel.CONTROLS }) }
         for (label in listOf("⌘ ⇥", "⌘ Espace", "⌃ ⌘ Q", "⇧ ⌘ 5", "⌥ ⌘ Échap")) rule.onNodeWithText(label).assertExists()
         rule.onNodeWithText("Ctrl + Alt + Suppr").assertDoesNotExist()
         rule.onNodeWithText("Alt + Tab").assertDoesNotExist()
-        rule.onNodeWithText("⌃ ⌘ Q").performClick()
+        rule.onNodeWithText("⌃ ⌘ Q").performScrollTo().performClick()
         assertEquals(listOf(Shortcut.MAC_LOCK), actions.sent)
     }
 
     @Test
     fun withAPc_theKeysMenu_staysThePcs() {
-        show(FormFactor.PHONE) { SessionOverlay(ui(mac = false) { keysOpen = true }) }
+        show(FormFactor.PHONE) { SessionOverlay(ui(mac = false) { if (tv) menuOpen = true else barOpen = true; panel = Panel.CONTROLS }) }
         rule.onNodeWithText("Ctrl + Alt + Suppr").assertExists()
         rule.onNodeWithText("Alt + Tab").assertExists()
         rule.onNodeWithText("⌘ ⇥").assertDoesNotExist()
@@ -164,9 +165,9 @@ class MacStationTest {
 
     @Test
     fun withAMac_theTvKeysTile_saysTheForceQuit() {
-        show(FormFactor.TV) { SessionOverlay(ui(mac = true, tv = true) { menuOpen = true }) }
+        show(FormFactor.TV) { SessionOverlay(ui(mac = true, tv = true) { menuOpen = true; panel = Panel.CONTROLS }) }
         rule.onNodeWithText("⌥ ⌘ Échap").assertExists()
-        rule.onNodeWithText("Ctrl+Alt+Suppr").assertDoesNotExist()
+        rule.onNodeWithText("Ctrl + Alt + Suppr").assertDoesNotExist()
     }
 
     // MARK: - « Ctrl agit comme ⌘ »

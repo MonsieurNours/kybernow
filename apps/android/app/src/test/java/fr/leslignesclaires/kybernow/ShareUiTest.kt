@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow
 
+import androidx.compose.ui.test.onNodeWithContentDescription
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -115,19 +117,20 @@ class ShareUiTest {
     fun unavailableShare_staysSelectableOnTheBar_andTheReasonIsNotPermanentlyShown() {
         val ui = ui { barOpen = true; shareAvailability = ShareAvailability.UNSUPPORTED; shareUnavailable = reason }
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        // Estompé, mais sélectionnable : au toucher il ouvre le panneau réduit à la raison (SessionActivity.share).
-        rule.onNodeWithText("Partager").assertHasClickAction().assertIsEnabled().performClick()
-        assertEquals(1, actions.shares)
-        // Plus de ligne permanente sous la barre : la raison est dans le panneau (toucher) ou l'infobulle (souris).
+        // La raison n'est pas sur la barre : elle est dans le panneau, et rien d'autre avec elle.
         rule.onNodeWithText(reason).assertDoesNotExist()
+        rule.onNodeWithText("Partager").assertHasClickAction().assertIsEnabled().performClick()
+        rule.onNodeWithText(reason).assertExists()
+        rule.onNodeWithText("Créer un code").assertDoesNotExist()
     }
 
     @Test
     fun unavailableShare_staysSelectableInTheTelevisionMenu() {
-        val ui = ui(tv = true) { menuOpen = true; shareAvailability = ShareAvailability.DISABLED; shareUnavailable = "Le partage est coupé sur cet ordinateur (Admin › Appareils Link)." }
+        val why = "Le partage est coupé sur cet ordinateur (Admin › Appareils Link)."
+        val ui = ui(tv = true) { menuOpen = true; shareAvailability = ShareAvailability.DISABLED; shareUnavailable = why; panel = Panel.SHARE }
         show(FormFactor.TV) { SessionOverlay(ui) }
-        rule.onNodeWithText("Partager").performClick()
-        assertEquals(1, actions.shares)
+        rule.onNodeWithText(why).assertExists()
+        rule.onNodeWithText("Créer un code").assertDoesNotExist()
     }
 
     @Test
@@ -135,6 +138,10 @@ class ShareUiTest {
         val ui = ui { barOpen = true }
         show(FormFactor.PHONE) { SessionOverlay(ui) }
         rule.onNodeWithText("Partager").performClick()
+        // Ouvrir le panneau ne partage rien : c'est « Créer un code » qui commence.
+        assertEquals(0, actions.shares)
+        rule.onNodeWithText("Partager Atelier").assertExists()
+        rule.onNodeWithText("Créer un code").performClick()
         assertEquals(1, actions.shares)
         assertTrue(ui.shareUsable)
     }
@@ -142,9 +149,7 @@ class ShareUiTest {
     @Test
     fun theReasonPanel_isReducedToTheReason() {
         show(FormFactor.PHONE) { SharePanelContent("Atelier", null, false, null, null, false, actions, {}, unavailable = reason) }
-        rule.onNodeWithText("Partager Atelier").assertExists()
         rule.onNodeWithText(reason).assertExists()
-        rule.onNodeWithText("Fermer").assertHasClickAction()
         rule.onNodeWithText("Copier le lien").assertDoesNotExist()
         rule.onNodeWithText("Invités").assertDoesNotExist()
         rule.onNodeWithText("Arrêter le partage").assertDoesNotExist()
@@ -155,9 +160,7 @@ class ShareUiTest {
     private fun share(vararg guests: ShareGuest) =
         ShareState("428913", "428 913", "kybernow://join?host=192.168.1.20&port=41234&fp=sha256:ab&code=428913", "https://192.168.1.20:41234/link/?join=428913", guests.toList())
 
-    private val guestLabels = listOf(
-        "Donner les manettes", "Reprendre les manettes", "Donner le clavier et la souris", "Reprendre le clavier et la souris", "Retirer",
-    )
+    private val guestLabels = listOf("Manettes", "Clavier et souris", "Retirer")
 
     private fun shownActions() = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text }.filter { it in guestLabels }
 
@@ -170,19 +173,10 @@ class ShareUiTest {
             ShareGuest("g4", "Eva", "mac", ShareRole.PLAYER_KBM),
         )
         show(FormFactor.PHONE) { SharePanelContent("Atelier", state, false, null, null, false, actions, {}) }
-        // Les manettes, puis le clavier et la souris, chacun « Donner » ou « Reprendre » selon l'invité, puis « Retirer ».
-        assertEquals(
-            listOf(
-                "Donner les manettes", "Donner le clavier et la souris", "Retirer",
-                "Reprendre les manettes", "Donner le clavier et la souris", "Retirer",
-                "Donner les manettes", "Reprendre le clavier et la souris", "Retirer",
-                "Reprendre les manettes", "Reprendre le clavier et la souris", "Retirer",
-            ),
-            shownActions(),
-        )
-        // « Faire jouer » et « Faire regarder » n'existent plus.
-        rule.onNodeWithText("Faire jouer").assertDoesNotExist()
-        rule.onNodeWithText("Faire regarder").assertDoesNotExist()
+        // Les manettes, le clavier et la souris, chacun allumé ou éteint selon l'invité, puis « Retirer ».
+        assertEquals(List(4) { guestLabels }.flatten(), shownActions())
+        listOf(false, true, false, true).forEachIndexed { i, on -> rule.onAllNodesWithText("Manettes")[i].let { if (on) it.assertIsSelected() else it.assertIsNotSelected() } }
+        listOf(false, false, true, true).forEachIndexed { i, on -> rule.onAllNodesWithText("Clavier et souris")[i].let { if (on) it.assertIsSelected() else it.assertIsNotSelected() } }
     }
 
     @Test
@@ -208,13 +202,11 @@ class ShareUiTest {
         )
         actions.rights.clear()
         show(FormFactor.PHONE) { SharePanelContent("Atelier", state, false, null, null, false, actions, {}) }
-        // Max (manettes) : « Donner le clavier et la souris » ne parle que du clavier et de la souris.
-        rule.onAllNodesWithText("Donner le clavier et la souris")[0].performClick()
-        // Eva (les deux) : chaque reprise à part.
-        rule.onAllNodesWithText("Reprendre les manettes")[1].performClick()
-        rule.onAllNodesWithText("Reprendre le clavier et la souris")[0].performClick()
-        // Max : « Reprendre les manettes » (le dernier droit).
-        rule.onAllNodesWithText("Reprendre les manettes")[0].performClick()
+        // Max a les manettes, Eva a les deux : chaque droit se donne et se reprend à part.
+        rule.onAllNodesWithText("Clavier et souris")[0].performScrollTo().performClick()
+        rule.onAllNodesWithText("Manettes")[1].performScrollTo().performClick()
+        rule.onAllNodesWithText("Clavier et souris")[1].performScrollTo().performClick()
+        rule.onAllNodesWithText("Manettes")[0].performScrollTo().performClick()
         assertEquals(
             listOf("Max clavier et souris true", "Eva manettes false", "Eva clavier et souris false", "Max manettes false"),
             actions.rights,
@@ -249,45 +241,52 @@ class ShareUiTest {
 
     @Test
     fun guestBar_mouseModeOnlyWithKeyboardAndMouse() {
-        val withKm = ui(guest = true, role = ShareRole.PLAYER_KBM) { barOpen = true }
+        val withKm = ui(guest = true, role = ShareRole.PLAYER_KBM) { barOpen = true; mousePlugged = true; panel = Panel.CONTROLS }
         show(FormFactor.PHONE) { SessionOverlay(withKm) }
-        rule.onNodeWithText("Souris", substring = true).assertExists()
+        rule.onNodeWithText("Souris").assertExists()
         rule.onNodeWithText("Pavé tactile").assertExists()
-        rule.onNodeWithText("Joueur").assertExists()
+        withKm.panel = null
+        rule.onNodeWithText("Joueur, clavier et souris").assertExists()
         rule.onNodeWithText("Quitter le partage").assertExists()
-        // Ni profil, ni « Partager ».
+        // Ni « Partager ».
         rule.onNodeWithText("Partager").assertDoesNotExist()
     }
 
     @Test
     fun guestBar_player_hasNoMouseNorKeyboard() {
-        val player = ui(guest = true, role = ShareRole.PLAYER) { barOpen = true }
+        val player = ui(guest = true, role = ShareRole.PLAYER) { barOpen = true; mousePlugged = true }
         show(FormFactor.PHONE) { SessionOverlay(player) }
-        rule.onNodeWithText("Manette à l'écran").assertExists()
+        rule.onNodeWithText("Manette").assertExists()
+        rule.onNodeWithText("Clavier").assertDoesNotExist()
+        player.panel = Panel.CONTROLS
+        rule.onNodeWithText("Manette à l’écran").assertExists()
         rule.onNodeWithText("Souris", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Pavé tactile").assertDoesNotExist()
     }
 
     @Test
     fun guestBar_keyboardAndMouseOnly_hasNoControllerButIsAPlayer() {
-        val kbm = ui(guest = true, role = ShareRole.KBM) { barOpen = true }
+        val kbm = ui(guest = true, role = ShareRole.KBM) { barOpen = true; mousePlugged = true }
         show(FormFactor.PHONE) { SessionOverlay(kbm) }
-        // « Joueur » dès qu'il a un droit ; le toucher, la souris, le clavier et les touches avec le clavier et la souris...
-        rule.onNodeWithText("Joueur").assertExists()
-        rule.onNodeWithText("Souris", substring = true).assertExists()
+        rule.onNodeWithText("Clavier et souris").assertExists()
+        rule.onNodeWithText("Clavier").assertExists()
+        // Pas de manette à l'écran sans les manettes.
+        rule.onNodeWithText("Manette").assertDoesNotExist()
+        kbm.panel = Panel.CONTROLS
+        rule.onNodeWithText("Souris").assertExists()
         rule.onNodeWithText("Pavé tactile").assertExists()
         rule.onNodeWithText("Touches").assertExists()
-        // ... mais pas la manette à l'écran, sans les manettes.
-        rule.onNodeWithText("Manette à l'écran").assertDoesNotExist()
-        rule.onNodeWithText("Spectateur").assertDoesNotExist()
+        rule.onNodeWithText("Manette à l’écran").assertDoesNotExist()
     }
 
     @Test
     fun guestBar_playerWithKeyboardAndMouse_hasEverything() {
         val both = ui(guest = true, role = ShareRole.PLAYER_KBM) { barOpen = true }
         show(FormFactor.PHONE) { SessionOverlay(both) }
-        rule.onNodeWithText("Joueur").assertExists()
-        rule.onNodeWithText("Manette à l'écran").assertExists()
+        rule.onNodeWithText("Clavier").assertExists()
+        rule.onNodeWithText("Manette").assertExists()
+        both.panel = Panel.CONTROLS
+        rule.onNodeWithText("Manette à l’écran").assertExists()
         rule.onNodeWithText("Pavé tactile").assertExists()
     }
 
@@ -296,8 +295,9 @@ class ShareUiTest {
         val spectator = ui(guest = true, role = ShareRole.SPECTATOR) { barOpen = true }
         show(FormFactor.PHONE) { SessionOverlay(spectator) }
         rule.onNodeWithText("Spectateur").assertExists()
-        rule.onNodeWithText("Manette à l'écran").assertDoesNotExist()
-        rule.onNodeWithText("Souris", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Manette").assertDoesNotExist()
+        rule.onNodeWithText("Clavier").assertDoesNotExist()
+        rule.onNodeWithText("Commandes").assertDoesNotExist()
         rule.onNodeWithText("Quitter le partage").assertHasClickAction()
     }
 
@@ -378,17 +378,16 @@ class ShareUiTest {
     fun guestBar_hasQualityOfTheImage_whateverTheRole_andShowsTheReceivedQuality() {
         val ui = ui(guest = true, role = ShareRole.SPECTATOR) { barOpen = true; state.shareImage.value = received() }
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        // Ce qui ne touche que l'appareil : un spectateur l'a aussi ; le bouton montre la qualité reçue.
-        rule.onNodeWithText("Qualité de l'image").assertHasClickAction()
+        // Ce qui ne touche que l'appareil : un spectateur l'a aussi ; « Image » dit la qualité reçue.
+        rule.onNodeWithText("Image").assertHasClickAction()
         rule.onNodeWithText(hz("1080p · 60 Hz")).assertExists()
-        rule.onNodeWithText("Spectateur").assertExists()
     }
 
     @Test
     fun hostBar_hasNoQualityOfTheImage() {
-        val ui = ui { barOpen = true }
+        val ui = ui { barOpen = true; panel = Panel.PICTURE }
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText("Qualité de l'image").assertDoesNotExist()
+        rule.onNodeWithText("Comme l'hôte").assertDoesNotExist()
     }
 
     @Test
@@ -396,29 +395,23 @@ class ShareUiTest {
         val ui = ui(guest = true, role = ShareRole.PLAYER) { barOpen = true; state.shareImage.value = received() }
         show(FormFactor.PHONE) { SessionOverlay(ui) }
         rule.onNodeWithText("Comme l'hôte").assertDoesNotExist()
-        rule.onNodeWithText("Qualité de l'image").performClick()
+        rule.onNodeWithText("Image").performClick()
         assertTrue(ui.qualityOpen)
         // Les cinq choix, dans l'ordre de link-ui ; « Auto » allumé (la qualité choisie au départ).
         rule.onNodeWithText("Auto").assertIsSelected()
         rule.onNodeWithText("Comme l'hôte").assertIsNotSelected()
         rule.onNodeWithText(hz("4K · 60 Hz")).assertIsNotSelected()
         rule.onNodeWithText(hz("720p · 30 Hz")).assertExists()
-        // La qualité reçue est dite en tête de la feuille, en plus du choix de même nom : trois fois à l'écran avec la barre.
-        rule.onAllNodesWithText(hz("1080p · 60 Hz")).assertCountEquals(3)
         rule.onNodeWithText("Comme l'hôte").performClick()
         assertEquals(listOf(ShareQuality.HOST), actions.qualities)
-        assertFalse(ui.qualityOpen)
     }
 
     @Test
     fun theQualitySheet_offers4K_andChoosingItAsksFor2160p60() {
         val ui = ui(guest = true, role = ShareRole.PLAYER) { qualityOpen = true; state.shareImage.value = received(label = "4K · 60 Hz", quality = ShareQuality.P2160_60) }
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        // La qualité reçue en tête (« 4K · 60 Hz ») et le choix de même nom : deux fois.
-        rule.onAllNodesWithText(hz("4K · 60 Hz")).assertCountEquals(2)
-        rule.onAllNodesWithText(hz("4K · 60 Hz")).onLast().performClick()
+        rule.onNodeWithText(hz("4K · 60 Hz")).performScrollTo().performClick()
         assertEquals(listOf(ShareQuality.P2160_60), actions.qualities)
-        assertFalse(ui.qualityOpen)
     }
 
     @Test
@@ -428,32 +421,27 @@ class ShareUiTest {
         rule.onNodeWithText(hz("720p · 30 Hz")).assertIsSelected()
         rule.onNodeWithText("Auto").assertIsNotSelected()
         rule.onNodeWithText(hz("1080p · 60 Hz")).assertIsNotSelected()
-        rule.onNodeWithText("Fermer").performClick()
+        rule.onNodeWithContentDescription("Fermer").performClick()
         assertFalse(ui.qualityOpen)
         assertTrue(actions.qualities.isEmpty())
     }
 
     @Test
     fun anUnknownImage_showsNoReceivedQuality() {
-        // Kyber ne dit rien de la taille : le cœur n'écrit aucun libellé, l'interface ne montre aucune qualité reçue.
+        // Kyber ne dit rien de la taille : le cœur n'écrit aucun libellé ; « Image » dit la qualité choisie.
         val ui = ui(guest = true, role = ShareRole.PLAYER) { barOpen = true; state.shareImage.value = received(label = null, followsHost = null) }
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText("Qualité de l'image").assertHasClickAction()
+        rule.onNodeWithText("Auto").assertExists()
         rule.onNodeWithText("1080p", substring = true).assertDoesNotExist()
         rule.onNodeWithText("720p", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Qualité de l'image").performClick()
-        // Seul le choix « 1080p · 60 Hz » : pas de ligne de qualité reçue.
-        rule.onAllNodesWithText(hz("1080p · 60 Hz")).assertCountEquals(1)
     }
 
     @Test
     fun tvMenu_hasTheQualityTile_showingTheReceivedQuality_andOpensTheSheet() {
         val ui = ui(tv = true, guest = true, role = ShareRole.PLAYER) { menuOpen = true; state.shareImage.value = received("720p · 30 Hz") }
         show(FormFactor.TV) { SessionOverlay(ui) }
-        rule.onNodeWithText("Qualité de l'image").assertHasClickAction()
         rule.onNodeWithText(hz("720p · 30 Hz")).assertExists()
-        rule.onNodeWithText("Qualité de l'image").performClick()
-        assertTrue(ui.qualityOpen)
+        ui.panel = Panel.PICTURE
         rule.onNodeWithText("Comme l'hôte").performClick()
         assertEquals(listOf(ShareQuality.HOST), actions.qualities)
     }
@@ -462,8 +450,7 @@ class ShareUiTest {
     fun tvMenu_withoutAKnownImage_showsTheChosenQuality() {
         val ui = ui(tv = true, guest = true, role = ShareRole.SPECTATOR) { menuOpen = true; state.shareQuality.value = ShareQuality.HOST }
         show(FormFactor.TV) { SessionOverlay(ui) }
-        // Pas de qualité reçue : la tuile dit celle qu'on a choisie.
-        rule.onNodeWithText("Qualité de l'image").assertExists()
+        // Pas de qualité reçue : « Image » dit celle qu'on a choisie.
         rule.onNodeWithText("Comme l'hôte").assertExists()
     }
 

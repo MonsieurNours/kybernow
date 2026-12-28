@@ -52,7 +52,9 @@ import kotlinx.coroutines.delay
 internal fun SharingPanel(ui: SessionUi) {
     val t = texts()
     Column {
-        val tabs = listOf(0 to t.session("sharePages.share"), 1 to t.session("sharePages.lend"), 2 to t.session("sharePages.record"))
+        // Une Station qui n'enregistre pas (trop ancienne) : pas d'onglet.
+        val record by ui.state.recording.collectAsState()
+        val tabs = listOfNotNull(0 to t.session("sharePages.share"), 1 to t.session("sharePages.lend"), (2 to t.session("sharePages.record")).takeIf { record != null })
         Segments(t.session("group.share"), tabs, ui.shareTab) { ui.shareTab = it; if (it == 1) ui.actions.lend() }
         Gap(1.1f)
         when (ui.shareTab) { 1 -> Lend(ui); 2 -> Record(ui); else -> Share(ui) }
@@ -77,9 +79,9 @@ private fun Share(ui: SessionUi) {
     val relay = relayPhase(s.code, s.relay, RelayWait.shared)
     Column {
         s.requests.forEach { r ->
-            Request(r.name, listOfNotNull(appLabel(r.app), stringResource(R.string.share_away)).joinToString(" · "), t.session("share.wantsToJoin", "n" to r.name), s.full || ui.shareBusy, { ui.actions.shareAccept(r) }) { ui.actions.shareRefuse(r) }
+            Request(r.name, listOfNotNull(appLabel(r.app), stringResource(R.string.share_away)).joinToString(" · "), t.session("share.wantsToJoin", "n" to r.name), s.full || ui.shareBusy, { ui.actions.shareAccept(r) }, ui.shareBusy) { ui.actions.shareRefuse(r) }
         }
-        CodeBlock(s.codeText, s.link, s.web, stringResource(if (relay == RelayPhase.JOINED) R.string.share_help_relay else R.string.share_help), relay, ui.shareCopy, { ui.actions.shareCopyLink() }) {
+        CodeBlock(s.codeText, s.link, s.web, stringResource(if (relay == RelayPhase.JOINED) R.string.share_help_relay else R.string.share_help), relay, ui.shareCopy, t.session("share.qrCodeForTheShare"), { ui.actions.shareCopyLink() }) {
             Act(t.session("share.newCode"), { ui.actions.shareNewCode() }, bare = true, enabled = !ui.shareBusy)
         }
         Column(Modifier.fillMaxWidth().drawBehind { drawRect(Glass.line, size = Size(size.width, 1.dp.toPx())) }.padding(top = 0.8f.em, bottom = 0.6f.em)) {
@@ -95,17 +97,20 @@ private fun Share(ui: SessionUi) {
     }
 }
 
+/** À copier au doigt ou à la souris ; à la télé, rien à sélectionner, et le focus ne s'y arrête pas. */
+@Composable private fun Selectable(content: @Composable () -> Unit) = if (LocalTv.current) content() else SelectionContainer(content = content)
+
 /** Le code en grand, son QR code, ce qu'on en fait. Le lien du relais en préparation : le QR code et la copie l'attendent. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CodeBlock(code: String, link: String, web: String, help: String, relay: RelayPhase?, copy: ShareCopy?, onCopy: () -> Unit, more: @Composable () -> Unit) {
+private fun CodeBlock(code: String, link: String, web: String, help: String, relay: RelayPhase?, copy: ShareCopy?, qr: String, onCopy: () -> Unit, more: @Composable () -> Unit) {
     val t = texts()
     val e = LocalEm.current
     val waiting = relay == RelayPhase.WAITING
     Row(Modifier.fillMaxWidth().padding(bottom = 0.9f.em), Arrangement.spacedBy(1.2f.em)) {
-        Box(Modifier.size(7.6f.em).ground(Color.White, CutShape(8.dp)), Alignment.Center) { if (!waiting) QrCode(link, 7.6f * e - 14, t.session("share.qrCodeForTheShare")) }
+        Box(Modifier.size(7.6f.em).ground(Color.White, CutShape(8.dp)), Alignment.Center) { if (!waiting) QrCode(link, 7.6f * e - 14, qr) }
         Column(Modifier.weight(1f)) {
-            SelectionContainer { KText(code, KnStyle.mono(e * 1.75f, 500, 1f, -0.04f), Modifier.padding(top = 0.1f.em, bottom = 0.35f.em), Color.White, maxLines = 1, shaded = false) }
+            Selectable { KText(code, KnStyle.mono(e * 1.75f, 500, 1f, -0.04f), Modifier.padding(top = 0.1f.em, bottom = 0.35f.em), Color.White, maxLines = 1, shaded = false, fit = true) }
             Note(help, size = 0.88f)
             when (relay) {
                 RelayPhase.WAITING -> Note(stringResource(R.string.share_relay_preparing), size = 0.88f)
@@ -113,7 +118,7 @@ private fun CodeBlock(code: String, link: String, web: String, help: String, rel
                 else -> {}
             }
             if (copy == ShareCopy.COPIED) Note(t.session("share.linkCopied"), size = 0.88f, color = Glass.text)
-            if (copy == ShareCopy.FAILED) SelectionContainer { KText(web.ifBlank { link }, KnStyle.mono(e * 0.75f), color = Glass.text, shaded = false) }
+            if (copy == ShareCopy.FAILED) Selectable { KText(web.ifBlank { link }, KnStyle.mono(e * 0.75f), color = Glass.text, shaded = false) }
             FlowRow(Modifier.padding(top = 0.7f.em), Arrangement.spacedBy(0.5f.em), Arrangement.spacedBy(0.3f.em)) {
                 if (!LocalTv.current) Act(t.session("share.copyLink"), onCopy, enabled = !waiting, small = true)
                 more()
@@ -125,7 +130,7 @@ private fun CodeBlock(code: String, link: String, web: String, help: String, rel
 /** Quelqu'un attend une réponse : elle se donne ici. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Request(name: String, detail: String, title: String, busy: Boolean, accept: () -> Unit, refuse: (() -> Unit)?) {
+private fun Request(name: String, detail: String, title: String, busy: Boolean, accept: () -> Unit, waiting: Boolean = busy, refuse: (() -> Unit)?) {
     val t = texts()
     val p = LocalCristal.current
     Column(Modifier.fillMaxWidth().padding(bottom = 0.9f.em).ground(Color(0x1FE3EDF0), CutShape(8.dp)).drawBehind { drawRect(p.accent, size = Size(2.dp.toPx(), size.height)) }.padding(horizontal = 0.8f.em, vertical = 0.7f.em)) {
@@ -133,7 +138,7 @@ private fun Request(name: String, detail: String, title: String, busy: Boolean, 
         if (detail.isNotEmpty()) Note(detail, size = 0.87f)
         FlowRow(Modifier.padding(top = 0.5f.em), Arrangement.spacedBy(0.4f.em)) {
             Act(t.session("common.accept"), accept, primary = true, enabled = !busy, small = true)
-            if (refuse != null) Act(t.session("common.decline"), refuse, small = true)
+            if (refuse != null) Act(t.session("common.decline"), refuse, enabled = !waiting, small = true)
         }
     }
 }
@@ -158,7 +163,7 @@ private fun Guest(ui: SessionUi, g: ShareGuest) {
 /** Un droit, donné ou repris d'un toucher. */
 @Composable
 internal fun Pill(title: String, on: Boolean, enabled: Boolean = true, go: () -> Unit) = Command(go, radius = 7.dp, fill = if (on) Glass.marker else Color.Transparent, line = if (on) Color.Unspecified else Glass.line, enabled = enabled, selected = on) {
-    Box(Modifier.padding(horizontal = 0.85f.em, vertical = if (LocalTv.current) 14.dp else 11.dp), Alignment.Center) { KText(title, KnStyle.body(LocalEm.current * 0.92f, 560), color = ink(if (on) Color.White else Glass.soft), maxLines = 1, shaded = false) }
+    Box(Modifier.padding(horizontal = 0.85f.em, vertical = if (LocalTv.current) 14.dp else 11.dp), Alignment.Center) { KText(title, KnStyle.body(LocalEm.current * 0.92f, 560), color = ink(if (on) Color.White else Glass.soft), maxLines = 1, shaded = false, fit = true) }
 }
 
 @Composable
@@ -169,7 +174,7 @@ private fun Lend(ui: SessionUi) {
     val code = view?.code
     Column {
         view?.requests.orEmpty().forEach { r ->
-            Request(r.name, listOfNotNull(appLabel(r.app), if (r.away) stringResource(R.string.share_away) else null, stringResource(R.string.lend_accept_closes)).joinToString(" · "), stringResource(if (r.slot) R.string.lend_slot_start else R.string.lend_request_wants, r.name), ui.lendBusy, { ui.actions.lendAnswer(r, true) }, if (r.slot) null else ({ ui.actions.lendAnswer(r, false) }))
+            Request(r.name, listOfNotNull(appLabel(r.app), if (r.away) stringResource(R.string.share_away) else null, stringResource(R.string.lend_accept_closes)).joinToString(" · "), stringResource(if (r.slot) R.string.lend_slot_start else R.string.lend_request_wants, r.name), ui.lendBusy, { ui.actions.lendAnswer(r, true) }, refuse = if (r.slot) null else ({ ui.actions.lendAnswer(r, false) }))
         }
         if (code == null) {
             Note(t.session("lend.yourFriendPlaysAloneOn"), Modifier.padding(bottom = 0.7f.em), 1f)
@@ -178,7 +183,7 @@ private fun Lend(ui: SessionUi) {
             if (ui.lendWarning && ui.lendWarningText.isNotEmpty()) Note(ui.lendWarningText, Modifier.padding(vertical = 0.5f.em), 0.88f)
             Act(t.session("share.createACode"), { ui.actions.lendCreateCode() }, primary = true, enabled = !ui.lendBusy)
         } else {
-            CodeBlock(code.codeText, code.link, code.web, t.session("lend.forOneSessionValidFor"), relayPhase(code.code, code.relay, RelayWait.lend), ui.lendCopy, { ui.actions.lendCopyLink() }) {
+            CodeBlock(code.codeText, code.link, code.web, t.session("lend.forOneSessionValidFor"), relayPhase(code.code, code.relay, RelayWait.lend), ui.lendCopy, stringResource(R.string.lend_qr_label), { ui.actions.lendCopyLink() }) {
                 Act(t.session("lend.cancelCode"), { ui.actions.lendCancelCode() }, bare = true, enabled = !ui.lendBusy)
             }
             Note(t.session("lend.yourFriendPlaysAloneOn"), size = 1f)
