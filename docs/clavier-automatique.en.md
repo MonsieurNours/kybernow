@@ -32,7 +32,7 @@ The **kind** of field, and nothing else: not its content, its name, its place, n
 | `clicks` | the computer sees the clicks: `clicked` can be relied upon, and it says again the field that gets one (Windows, Mac) |
 | `clicked` | the last click, less than 3 s ago, is in this field |
 
-The event is sent when it changes, when an app arrives or comes back, and **again when the person clicks in the field that already has the keyboard**: otherwise, tapping a field already chosen would open nothing. A field is said to be left only after two readings in a row: between two fields, the computer's keyboard is often nowhere for a moment. Nothing is sent before the first answer: “I don't know yet” is not “I don't know”.
+The event is sent when it changes, when an app arrives or comes back, and **again when the person clicks in the field that already has the keyboard**: otherwise, tapping a field already chosen would open nothing. A field is said to be left only after two readings in a row: between two fields, the computer's keyboard is often nowhere for a moment. While nobody has clicked, the Station (Windows, Mac) says `unknown` from the start: a lock that comes later is thus not taken for the one a session starts on. Linux's says nothing before its agent's first answer.
 
 **Different versions.** Recent app, earlier Station: the request is ignored, no event comes, the keyboard works as before. Earlier app, recent Station: it asks for nothing and receives nothing. A kind that a later version would add reads as `unknown`; an extra field is ignored.
 
@@ -49,7 +49,7 @@ The event is sent when it changes, when an app arrives or comes back, and **agai
 
 ## What it costs
 
-Reading the field means asking the app that has the keyboard. The Station does so only **after a click, then while the keyboard is in a field**; before the first click, no app is asked anything. Nor does it read anything while Admin sees **a full-screen game** (`foreground/state.json`, the state the game mouse already uses): the keyboard is then opened by hand, as with any game.
+Reading the field means asking the app that has the keyboard. The Station does so only **after a click, then while the keyboard is in a field**; before the first click, no app is asked anything. On Windows and Mac, nor does it read anything during **a full-screen game**: what Admin takes for a game (`foreground/state.json`, the state the game mouse already uses), in exclusive full screen or with the pointer hidden or held. The keyboard is then opened by hand. A word processor in full screen, which Admin may take for a game, keeps its pointer: the keyboard opens there.
 
 Measured on 2026-12-28 in Windows 11 (virtual machine), over thirty seconds: 0.1% of a core without a click, about 1% when clicking without a pause from one field to the next in Edge.
 
@@ -58,7 +58,10 @@ Measured on 2026-12-28 in Windows 11 (virtual machine), over thirty seconds: 0.1
 Known limits:
 
 - **Chrome and Electron apps on Mac and Linux** say nothing until an accessibility tool is turned on: the computer cannot tell, the keyboard opens by hand. KyberNow does not turn it on for them.
-- **Linux does not see the clicks** (Wayland shows them to nobody): the Station cannot say whether the tap is in the field. The app keeps to the most careful rule: the keyboard opens only if a field takes the keyboard **within the second** after a tap, or if the text cursor moves in it. An empty field that already had the keyboard therefore does not open it: the keyboard button is still there. A page that takes the keyboard within that second still opens it. A search field reads as text there.
+- **Linux does not see where one taps.** The system (Wayland) tells no app. The Station only knows that a field has just taken the keyboard. So:
+  - a field that takes the keyboard within the second after a tap opens it, even if the page chose that field;
+  - an empty field that already had the keyboard does not open it when tapped: the keyboard button is still there;
+  - a search opens the text keyboard.
 - **Linux, at the start of a session**: an empty field chosen before the app arrived is known only at the first change.
 - **Linux: never ask for an app's accessibility tree** (`Cache.GetItems`, which libatspi does). GNOME Shell 46 crashed on it during the trials, with a diagnostic tool. The agent only questions the element that just took the keyboard.
 - **PIN**: Windows opens its screen on the way last used; if the person picks another one there, “ABC” or the keyboard button gives the letters.

@@ -117,10 +117,10 @@ index 9d23d6e..84f49f4 100644
      let agent_task =
 diff --git a/kycontroller/src/text_field/linux.rs b/kycontroller/src/text_field/linux.rs
 new file mode 100644
-index 0000000..3b5a6e4
+index 0000000..9ff9ebf
 --- /dev/null
 +++ b/kycontroller/src/text_field/linux.rs
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,172 @@
 +// KyberNow (0093): the focused field of a Linux computer, said by
 +// `kybernow-display text-field` (AT-SPI), a line per change:
 +// `<kind> <locked: 0 or 1>`, the same line again for a click in the field.
@@ -137,6 +137,12 @@ index 0000000..3b5a6e4
 +
 +/// Linux has no other.
 +pub(super) struct Desktop;
++
++/// Not known on Wayland. Reading costs nothing there: the applications speak
++/// first.
++pub(super) fn pointer_held() -> bool {
++    false
++}
 +
 +impl Desktop {
 +    pub(super) fn input() -> Option<Self> {
@@ -289,10 +295,10 @@ index 0000000..3b5a6e4
 +}
 diff --git a/kycontroller/src/text_field/macos.rs b/kycontroller/src/text_field/macos.rs
 new file mode 100644
-index 0000000..0d1027f
+index 0000000..4d5f99b
 --- /dev/null
 +++ b/kycontroller/src/text_field/macos.rs
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,349 @@
 +// KyberNow (0093): the focused field of a Mac, by the accessibility API, and
 +// its lock screen. Only roles, the place of the field and the pointer are
 +// read; the place never leaves this file.
@@ -302,7 +308,7 @@ index 0000000..0d1027f
 +
 +use kyctl_common::text_field::TextFieldKind;
 +
-+use super::{Clicks, Look, Reading};
++use super::{Clicks, Look, seen};
 +
 +/// A Mac has no other.
 +pub(super) struct Desktop;
@@ -354,6 +360,7 @@ index 0000000..0d1027f
 +    fn CGSessionCopyCurrentDictionary() -> CFTypeRef;
 +    fn CGEventCreate(source: CFTypeRef) -> CFTypeRef;
 +    fn CGEventGetLocation(event: CFTypeRef) -> Pair;
++    fn CGCursorIsVisible() -> u32;
 +    fn CGEventSourceSecondsSinceLastEventType(state: i32, event: u32) -> f64;
 +}
 +
@@ -551,27 +558,15 @@ index 0000000..0d1027f
 +        if self.locked {
 +            self.kind = None;
 +            // Its only field: a click anywhere aims at it.
-+            return Look::At(Reading {
-+                kind: TextFieldKind::Password,
-+                locked: true,
-+                clicks: true,
-+                click: self.clicks.anywhere(),
-+            });
++            let kind = Some(TextFieldKind::Password);
++            return Look::At(seen(kind, None, self.clicks.anywhere()));
 +        }
 +        let mut click = None;
 +        if self.clicks.waits() || self.kind.is_some_and(TextFieldKind::is_field) {
 +            let (kind, on) = self.focused().unwrap_or_default();
 +            (self.kind, click) = (Some(kind), on);
 +        }
-+        // Nobody clicked yet: no application has been asked anything.
-+        self.kind.map_or(Look::Quiet, |kind| {
-+            Look::At(Reading {
-+                kind,
-+                locked: false,
-+                clicks: true,
-+                click,
-+            })
-+        })
++        Look::At(seen(None, self.kind, click))
 +    }
 +
 +    /// None: the Mac does not say (no permission, an application that exposes
@@ -591,6 +586,12 @@ index 0000000..0d1027f
 +            .flatten();
 +        Some((kind, click))
 +    }
++}
++
++/// A game holds the pointer: hidden.
++pub(super) fn pointer_held() -> bool {
++    // SAFETY: no argument.
++    unsafe { CGCursorIsVisible() == 0 }
 +}
 +
 +/// Where the pointer is.
@@ -649,10 +650,10 @@ index 0000000..0d1027f
 +}
 diff --git a/kycontroller/src/text_field/mod.rs b/kycontroller/src/text_field/mod.rs
 new file mode 100644
-index 0000000..1d9f28c
+index 0000000..8ce9cef
 --- /dev/null
 +++ b/kycontroller/src/text_field/mod.rs
-@@ -0,0 +1,537 @@
+@@ -0,0 +1,594 @@
 +// KyberNow (0093): what the computer's keyboard focus asks to type, told to
 +// the apps that have no keyboard of their own (docs/clavier-automatique.md).
 +//
@@ -678,7 +679,7 @@ index 0000000..1d9f28c
 +// Reading costs a call to the application that has the focus, and the first one
 +// makes Chromium (Chrome, Edge, Electron) build its accessibility tree until
 +// it is closed: nothing is read before a click, then only after a click and
-+// while the focus is in a field, never while KyberNow Admin sees a game in
++// while the focus is in a field, never during a game in
 +// full screen.
 +//
 +// Only the kind of field is read and sent: never its text, its name, its
@@ -737,11 +738,26 @@ index 0000000..1d9f28c
 +    click: Option<u32>,
 +}
 +
++/// What a computer that sees its clicks says: `lock`, what its lock screen asks
++/// for; `kind`, None while nothing has been read. Nobody clicked yet: it cannot
++/// tell, and says so, for the app to know that a lock screen that comes later
++/// is not the one its session started on.
++#[cfg(any(windows, target_os = "macos", test))]
++fn seen(lock: Option<TextFieldKind>, kind: Option<TextFieldKind>, click: Option<u32>) -> Reading {
++    Reading {
++        kind: lock.or(kind).unwrap_or_default(),
++        locked: lock.is_some(),
++        clicks: true,
++        click,
++    }
++}
++
 +/// The answer of a reader.
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 +enum Look {
 +    At(Reading),
-+    /// Nothing to tell yet.
++    /// The agent has not answered yet (Linux).
++    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 +    Quiet,
 +    /// The input went to another desktop: to read from another thread.
 +    #[cfg_attr(not(windows), allow(dead_code))]
@@ -819,19 +835,6 @@ index 0000000..1d9f28c
 +        };
 +        Some(reading)
 +    }
-+
-+    /// The reader has nothing to say; it may be a new one, on the desktop
-+    /// behind the lock screen: the app is told that this screen has gone.
-+    fn quiet(&mut self) -> Option<Reading> {
-+        if !self.told.locked {
-+            return None;
-+        }
-+        self.settle(Reading {
-+            kind: TextFieldKind::Elsewhere,
-+            locked: false,
-+            ..self.told
-+        })
-+    }
 +}
 +
 +/// What a session that asked was last told.
@@ -866,13 +869,23 @@ index 0000000..1d9f28c
 +    }
 +}
 +
-+/// Whether KyberNow Admin sees a game in full screen: it writes so in
-+/// `foreground/state.json` during a session, for the game mouse. Without the
-+/// file, no game.
++/// A game in full screen. KyberNow Admin writes what is in full screen in
++/// `foreground/state.json` during a session, for the game mouse; it calls game
++/// whatever it does not know as something else (a text editor too), hence a
++/// second sign: exclusive full screen, or the pointer held.
 +struct Game {
 +    file: Option<PathBuf>,
 +    looked: Option<Instant>,
-+    plays: bool,
++    seen: Seen,
++}
++
++/// What Admin says of it.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++enum Seen {
++    #[default]
++    No,
++    Maybe,
++    Surely,
 +}
 +
 +impl Game {
@@ -892,19 +905,23 @@ index 0000000..1d9f28c
 +        Self {
 +            file: admin.map(|dir| dir.join("foreground").join("state.json")),
 +            looked: None,
-+            plays: false,
++            seen: Seen::No,
 +        }
 +    }
 +
-+    fn plays(&mut self) -> bool {
++    fn plays(&mut self, pointer_held: impl FnOnce() -> bool) -> bool {
 +        if self.looked.is_none_or(|at| at.elapsed() >= Self::EVERY) {
 +            self.looked = Some(Instant::now());
-+            self.plays = self.read().unwrap_or(false);
++            self.seen = self.read().unwrap_or_default();
 +        }
-+        self.plays
++        match self.seen {
++            Seen::No => false,
++            Seen::Maybe => pointer_held(),
++            Seen::Surely => true,
++        }
 +    }
 +
-+    fn read(&self) -> Option<bool> {
++    fn read(&self) -> Option<Seen> {
 +        let file = self.file.as_ref()?;
 +        let written = file.metadata().ok()?.modified().ok()?;
 +        if SystemTime::now()
@@ -914,7 +931,12 @@ index 0000000..1d9f28c
 +            return None;
 +        }
 +        let state: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
-+        state.get("game")?.as_bool()
++        let says = |what: &str| state.get(what).and_then(serde_json::Value::as_bool) == Some(true);
++        Some(match (says("game"), says("d3d")) {
++            (true, true) => Seen::Surely,
++            (true, false) => Seen::Maybe,
++            (false, _) => Seen::No,
++        })
 +    }
 +}
 +
@@ -1012,19 +1034,18 @@ index 0000000..1d9f28c
 +        match wanted(ctrl) {
 +            Wanted::No => return,
 +            Wanted::Later => {}
-+            // As for any game: the computer cannot tell.
-+            Wanted::Now if game.plays() => tell(ctrl, Reading::default()),
++            // As for any game: the computer cannot tell. Typing hides the
++            // pointer too: not while the focus is in a field.
++            Wanted::Now if !settled.told.kind.is_field() && game.plays(platform::pointer_held) => {
++                tell(ctrl, Reading::default());
++            }
 +            Wanted::Now => match reader.read() {
 +                Look::At(reading) => {
 +                    if let Some(reading) = settled.settle(reading) {
 +                        tell(ctrl, reading);
 +                    }
 +                }
-+                Look::Quiet => {
-+                    if let Some(reading) = settled.quiet() {
-+                        tell(ctrl, reading);
-+                    }
-+                }
++                Look::Quiet => {}
 +                Look::Moved => return,
 +            },
 +        }
@@ -1153,11 +1174,41 @@ index 0000000..1d9f28c
 +        locked.locked = true;
 +        assert!(settled.settle(locked).is_some());
 +        assert!(settled.settle(reading(Elsewhere, None)).is_some());
-+        // Unlocked, then nothing read before the next click.
-+        assert_eq!(settled.quiet(), None);
-+        assert!(settled.settle(locked).is_some());
-+        assert_eq!(settled.quiet(), Some(reading(Elsewhere, None)));
-+        assert_eq!(settled.quiet(), None);
++    }
++
++    /// What the app hears, as it is sent.
++    fn sent(readings: &[Reading]) -> String {
++        let (mut settled, mut told) = (Settled::default(), Told::default());
++        let sent = readings.iter().filter_map(|reading| {
++            let field = told.hears(settled.settle(*reading)?, true)?;
++            Some(serde_json::to_string(&field).unwrap())
++        });
++        sent.collect::<Vec<_>>().join("\n")
++    }
++
++    /// The applications' core replays these very lines through its rule
++    /// (`locked_later_without_a_click`, `apps/core/src/keyboard.rs`).
++    #[test]
++    fn locked_later_without_a_click() {
++        let password = Some(TextFieldKind::Password);
++        assert_eq!(
++            sent(&[
++                seen(None, None, None),
++                seen(None, None, None),
++                seen(password, None, None),
++                seen(password, None, Some(1)),
++                seen(None, None, None),
++            ]),
++            r#"{"kind":"unknown","locked":false,"clicks":true,"clicked":false}
++{"kind":"password","locked":true,"clicks":true,"clicked":false}
++{"kind":"password","locked":true,"clicks":true,"clicked":true}
++{"kind":"unknown","locked":false,"clicks":true,"clicked":false}"#
++        );
++        // Locked when the session starts: its first word.
++        assert_eq!(
++            sent(&[seen(password, None, None)]),
++            r#"{"kind":"password","locked":true,"clicks":true,"clicked":false}"#
++        );
 +    }
 +
 +    #[test]
@@ -1168,17 +1219,24 @@ index 0000000..1d9f28c
 +        let mut game = Game {
 +            file: Some(file.clone()),
 +            looked: None,
-+            plays: false,
++            seen: Seen::No,
 +        };
-+        assert!(!game.plays());
-+        std::fs::write(&file, r#"{"fullscreen":true,"game":true,"exe":"a.exe"}"#).unwrap();
-+        // Looked at every second at most.
-+        assert!(!game.plays());
++        let mut plays = |state: &str, held| {
++            std::fs::write(&file, state).unwrap();
++            game.looked = None;
++            game.plays(|| held)
++        };
++        let word = r#"{"fullscreen":true,"game":true,"exe":"winword.exe","d3d":false}"#;
++        assert!(!plays(word, false));
++        assert!(plays(word, true));
++        assert!(plays(
++            r#"{"fullscreen":true,"game":true,"d3d":true}"#,
++            false
++        ));
++        assert!(!plays(r#"{"fullscreen":true,"game":false}"#, true));
++        std::fs::remove_file(&file).unwrap();
 +        game.looked = None;
-+        assert!(game.plays());
-+        std::fs::write(&file, r#"{"fullscreen":true,"game":false}"#).unwrap();
-+        game.looked = None;
-+        assert!(!game.plays());
++        assert!(!game.plays(|| true));
 +        std::fs::remove_dir_all(&dir).unwrap();
 +    }
 +
@@ -1192,10 +1250,10 @@ index 0000000..1d9f28c
 +}
 diff --git a/kycontroller/src/text_field/windows.rs b/kycontroller/src/text_field/windows.rs
 new file mode 100644
-index 0000000..da734da
+index 0000000..9feaca6
 --- /dev/null
 +++ b/kycontroller/src/text_field/windows.rs
-@@ -0,0 +1,497 @@
+@@ -0,0 +1,503 @@
 +// KyberNow (0093): the focused field of a PC, by UI Automation, and its lock
 +// screen. Only the kind of control, its flags and its rectangle are read,
 +// never its value nor its name; the rectangle never leaves this file.
@@ -1215,7 +1273,7 @@ index 0000000..da734da
 +    UIA_CONTROLTYPE_ID, UIA_DocumentControlTypeId, UIA_EditControlTypeId, UIA_SpinnerControlTypeId,
 +    UIA_TextEditPatternId, UIA_ValuePatternId,
 +};
-+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree, POINT};
++use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree, POINT, RECT};
 +use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
 +use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_USER, TokenUser};
 +use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
@@ -1228,9 +1286,12 @@ index 0000000..da734da
 +    CloseDesktop, GetUserObjectInformationW, HDESK, OpenInputDesktop, SetThreadDesktop, UOI_NAME,
 +};
 +use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
-+use windows_sys::Win32::UI::WindowsAndMessaging::GetPhysicalCursorPos;
++use windows_sys::Win32::UI::WindowsAndMessaging::{
++    CURSORINFO, GetClipCursor, GetCursorInfo, GetPhysicalCursorPos, GetSystemMetrics,
++    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
++};
 +
-+use super::{Clicks, Look, Reading};
++use super::{Clicks, Look, seen};
 +
 +/// The Windows Hello PIN's credential provider.
 +const PIN_PROVIDER: &str = "{d6886603-9d2f-4eb2-b667-1971041fa96b}";
@@ -1401,27 +1462,14 @@ index 0000000..da734da
 +        if let Some(kind) = self.lock {
 +            self.kind = None;
 +            // Its only field: a click anywhere aims at it.
-+            return Look::At(Reading {
-+                kind,
-+                locked: true,
-+                clicks: true,
-+                click: self.clicks.anywhere(),
-+            });
++            return Look::At(seen(Some(kind), None, self.clicks.anywhere()));
 +        }
 +        let mut click = None;
 +        if self.clicks.waits() || self.kind.is_some_and(TextFieldKind::is_field) {
 +            let (kind, on) = self.focused().unwrap_or_default();
 +            (self.kind, click) = (Some(kind), on);
 +        }
-+        // Nobody clicked yet: no application has been asked anything.
-+        self.kind.map_or(Look::Quiet, |kind| {
-+            Look::At(Reading {
-+                kind,
-+                locked: false,
-+                clicks: true,
-+                click,
-+            })
-+        })
++        Look::At(seen(None, self.kind, click))
 +    }
 +
 +    /// None: Windows does not say.
@@ -1489,6 +1537,22 @@ index 0000000..da734da
 +        let value: IUIAutomationValuePattern =
 +            element.GetCurrentPatternAs(UIA_ValuePatternId).ok()?;
 +        value.CurrentIsReadOnly().ok().map(|v| v.as_bool())
++    }
++}
++
++/// A game holds the pointer: hidden, or kept in a part of the screens. (Hidden
++/// by a touch, it is said to be suppressed.)
++pub(super) fn pointer_held() -> bool {
++    // SAFETY: two structures to fill, the first with its size.
++    unsafe {
++        let mut cursor: CURSORINFO = std::mem::zeroed();
++        cursor.cbSize = size_of::<CURSORINFO>() as u32;
++        let hidden = GetCursorInfo(&mut cursor) != 0 && cursor.flags == 0;
++        let mut kept: RECT = std::mem::zeroed();
++        let kept = GetClipCursor(&mut kept) != 0
++            && (kept.right - kept.left < GetSystemMetrics(SM_CXVIRTUALSCREEN)
++                || kept.bottom - kept.top < GetSystemMetrics(SM_CYVIRTUALSCREEN));
++        hidden || kept
 +    }
 +}
 +

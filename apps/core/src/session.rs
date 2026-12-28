@@ -4682,13 +4682,7 @@ impl Worker {
             Event::InputServiceConnected => self.platform.on_input_connected(),
             // Rien au journal : le type du champ non plus.
             Event::TextField(field) => {
-                let said = crate::rules::keyboard::Said {
-                    field: crate::rules::keyboard::Field::parse(field.kind.as_str()),
-                    locked: field.locked,
-                    clicks: field.clicks,
-                    clicked: field.clicked,
-                };
-                if let Some(order) = self.keyboard.hears(said) {
+                if let Some(order) = self.keyboard.hears(crate::keyboard::said(&field)) {
                     self.platform.on_keyboard(order);
                 }
             }

@@ -32,7 +32,7 @@ Le **type** du champ, et rien d'autre : ni son contenu, ni son nom, ni sa place,
 | `clicks` | l'ordinateur voit les clics : `clicked` fait foi, et il redit le champ qui en reçoit un (Windows, Mac) |
 | `clicked` | le dernier clic, depuis moins de 3 s, est dans ce champ |
 
-L'événement part quand il change, à l'arrivée ou au retour d'une app, et **de nouveau quand la personne clique dans le champ qui a déjà le clavier** : sans cela, toucher un champ déjà choisi n'ouvrirait rien. Un champ n'est dit quitté qu'après deux relevés de suite : en passant d'un champ à l'autre, le clavier de l'ordinateur n'est souvent nulle part un instant. Rien ne part avant la première réponse : « je ne sais pas encore » n'est pas « je ne sais pas ».
+L'événement part quand il change, à l'arrivée ou au retour d'une app, et **de nouveau quand la personne clique dans le champ qui a déjà le clavier** : sans cela, toucher un champ déjà choisi n'ouvrirait rien. Un champ n'est dit quitté qu'après deux relevés de suite : en passant d'un champ à l'autre, le clavier de l'ordinateur n'est souvent nulle part un instant. Tant que personne n'a cliqué, la Station (Windows, Mac) dit `unknown` dès le début : un verrouillage qui arrive plus tard n'est ainsi pas pris pour celui d'un début de session. Celle de Linux ne dit rien avant la première réponse de son agent.
 
 **Versions différentes.** App récente, Station d'avant : la demande est ignorée, aucun événement ne vient, le clavier marche comme avant. App d'avant, Station récente : elle ne demande rien et ne reçoit rien. Un type qu'une version plus récente ajouterait se lit `unknown`, un champ en plus est ignoré.
 
@@ -49,7 +49,7 @@ L'événement part quand il change, à l'arrivée ou au retour d'une app, et **d
 
 ## Ce que cela coûte
 
-Lire le champ, c'est interroger l'app qui a le clavier. La Station ne le fait **qu'après un clic, puis tant que le clavier est dans un champ** ; avant le premier clic, aucune app n'est interrogée. Elle ne lit rien non plus quand Admin voit **un jeu en plein écran** (`foreground/state.json`, l'état dont se sert déjà la souris de jeu) : le clavier s'ouvre alors à la main, comme face à tout jeu.
+Lire le champ, c'est interroger l'app qui a le clavier. La Station ne le fait **qu'après un clic, puis tant que le clavier est dans un champ** ; avant le premier clic, aucune app n'est interrogée. Sur Windows et sur Mac, elle ne lit rien non plus pendant **un jeu en plein écran** : ce qu'Admin prend pour un jeu (`foreground/state.json`, l'état dont se sert déjà la souris de jeu), en plein écran exclusif ou avec le pointeur caché ou retenu. Le clavier s'ouvre alors à la main. Un traitement de texte en plein écran, qu'Admin peut prendre pour un jeu, garde son pointeur : le clavier s'y ouvre.
 
 Mesuré le 28/12/2026 dans Windows 11 (machine virtuelle), sur trente secondes : 0,1 % d'un cœur sans clic, environ 1 % en cliquant sans arrêt d'un champ à l'autre dans Edge.
 
@@ -58,7 +58,10 @@ Mesuré le 28/12/2026 dans Windows 11 (machine virtuelle), sur trente secondes :
 Limites connues :
 
 - **Chrome et les apps Electron sur Mac et sous Linux** ne disent rien tant qu'aucun outil d'accessibilité n'est allumé : l'ordinateur ne sait pas, le clavier s'ouvre à la main. KyberNow ne l'allume pas pour eux.
-- **Linux ne voit pas les clics** (Wayland ne les montre à personne) : la Station ne peut pas dire si le toucher est dans le champ. L'app s'en tient au plus prudent : le clavier ne s'ouvre que si un champ prend le clavier **dans la seconde** qui suit un toucher, ou si le curseur du texte y bouge. Un champ vide qui avait déjà le clavier ne l'ouvre donc pas : le bouton du clavier reste là. Une page qui prend le clavier dans la seconde l'ouvre encore. Une recherche s'y lit comme du texte.
+- **Linux ne voit pas où l'on touche.** Le système (Wayland) ne le dit à aucune app. La Station sait seulement qu'un champ vient de prendre le clavier. Donc :
+  - un champ qui prend le clavier dans la seconde après un toucher ouvre le clavier, même si c'est la page qui l'a choisi ;
+  - un champ vide qui avait déjà le clavier ne l'ouvre pas quand on le touche : le bouton du clavier reste là ;
+  - une recherche ouvre le clavier de texte.
 - **Linux, au début de la session** : un champ vide choisi avant l'arrivée de l'app n'est connu qu'au premier changement.
 - **Linux : ne jamais demander l'arbre d'accessibilité d'une app** (`Cache.GetItems`, ce que fait libatspi). GNOME Shell 46 en a planté pendant les essais, avec un outil de diagnostic. L'agent ne questionne que l'élément qui vient de prendre le clavier.
 - **Code PIN** : Windows ouvre son écran sur le dernier moyen utilisé ; si la personne en choisit un autre sur place, « ABC » ou le bouton du clavier donnent les lettres.
