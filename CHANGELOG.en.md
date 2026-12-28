@@ -7,6 +7,8 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 ## Next version
 
 - **The keyboard opens by itself on phones and tablets.** Tap a text field on the computer: the keyboard opens, with digits for a number and no suggestions for a password. It closes when you leave the field, unless you opened it yourself. On the lock screen too, with a digit pad for the Windows PIN. In a browser, a “Keyboard” button appears next to the field. The computer only sends the kind of field, never what is in it. You can turn it off in Settings › Controls. Both the app and the Station need the update.
+- **Linux Station: the mouse wheel and two-finger scrolling respond.** On recent systems, Fedora 45 first among them, nothing scrolled, from any device. The touchpad now scrolls smoothly instead of jumping notch by notch. Updating the Station is enough.
+- **Web client: one wheel notch makes a real notch.** In Chrome and Edge on Windows, it took six to make five on the computer.
 - **Linux: “Send the log” without an e-mail app.** The app now offers “Download the log”: you choose where to save it, and the place stays on screen. A log already saved is no longer replaced. A contribution from e4glenight.
 
 ## 0.13.5
