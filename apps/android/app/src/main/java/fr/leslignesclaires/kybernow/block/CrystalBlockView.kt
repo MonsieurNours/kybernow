@@ -221,7 +221,12 @@ class CrystalBlockView(
         val moving = bits and 1 != 0
         val now = Phase.entries[bits shr 4 and 15]
         dress(bits shr 1 and 1)
-        if (hasPending) {
+        // Retour de session : l'image rendue pendant la vidéo reprend sa place avant le premier dessin.
+        if (phase == Phase.Gone && now != Phase.Gone && !hasPending) {
+            pending = picture
+            hasPending = true
+        }
+        if (hasPending && now != Phase.Gone) {
             val b = pending
             NativeBlock.picture(h, b?.width ?: 0, b?.height ?: 0, b?.let(::pixels))
             pending = null
@@ -235,10 +240,7 @@ class CrystalBlockView(
         } else if (phase != Phase.Gone) {
             // La vidéo a pris la place : l'image est rendue, les textures du bloc restent pour revenir sans attendre.
             NativeBlock.picture(h, 0, 0, null)
-            pending = picture
-            hasPending = false
         }
-        if (phase == Phase.Gone && now != Phase.Gone) hasPending = true
         val cover = (bits shr 8 and 255) / 255f
         val turned = now != phase
         phase = now
@@ -249,7 +251,7 @@ class CrystalBlockView(
             }
         }
         onFrame?.invoke()
-        if (moving || hasPending) Choreographer.getInstance().postFrameCallback(tick) else ticking = false
+        if (moving) Choreographer.getInstance().postFrameCallback(tick) else ticking = false
     }
 
     /** Les textures que demande l'image, si elles ont changé. Ordre : im, cx, cy, gc, dc, lu, fa, de, so. */
