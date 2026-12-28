@@ -13,9 +13,10 @@ use super::super::links::{AccessLink, LINK_DAYS, LinkState};
 use super::super::moves::MovePlan;
 use super::super::orgs::{EnrollToken, Group, Invite, Kind, LogLine, Member, Role};
 use super::super::station_groups::StationGroup;
-use super::{Notice, Registration, View, date, end_date, esc, field, notice_html, passkey_create_form_with, passkey_get_form_with, passkey_unsupported, pct};
+use super::{Notice, Registration, View, button_form, date, end_date, esc, field, notice_html, page90, page90_head, passkey_button, passkey_create_form_with, passkey_failed, passkey_missing, passkey_unsupported, pct, who};
 use crate::assets;
 use crate::pages::{Lang, t};
+use crate::ui::{self, h, h_with};
 
 // --- La coquille -----------------------------------------------------------------------
 
@@ -125,7 +126,7 @@ pub fn kind_name(lang: Lang, kind: Kind) -> String {
 fn kind_the(lang: Lang, kind: Kind) -> String {
     match kind {
         Kind::Family => t(lang, "la famille", "the family"),
-        Kind::Team => t(lang, "l'équipe", "the team"),
+        Kind::Team => t(lang, "l’équipe", "the team"),
     }
 }
 
@@ -152,6 +153,16 @@ fn count_word(lang: Lang, n: usize, fr_one: &str, fr_many: &str, en_one: &str, e
         Lang::Fr => format!("{n} {}", if n > 1 { fr_many } else { fr_one }),
         Lang::En => format!("{n} {}", if n == 1 { en_one } else { en_many }),
     }
+}
+
+/// « Équipe · 6 personnes · 3 ordinateurs ».
+pub fn org_words(lang: Lang, kind: Kind, people: usize, computers: usize) -> String {
+    format!(
+        "{} · {} · {}",
+        kind_name(lang, kind),
+        count_word(lang, people, "personne", "personnes", "person", "people"),
+        count_word(lang, computers, "ordinateur", "ordinateurs", "computer", "computers"),
+    )
 }
 
 /// Le menu latéral (et la barre d'onglets du téléphone).
@@ -323,9 +334,9 @@ fn right_icon(r: Right) -> &'static str {
 
 fn right_help(v: &View<'_>, r: Right) -> String {
     match r {
-        Right::View => v.tr("Voir l'écran de l'ordinateur, sans clavier, souris ni manette.", "See the computer's screen, with no keyboard, mouse or controller."),
-        Right::Session => v.tr("Se connecter à l'ordinateur et l'utiliser comme vous, de n'importe où.", "Connect to the computer and use it like you, from anywhere."),
-        Right::Lend => v.tr("Jouer aux apps que vous avez permises dans Admin, quand l'ordinateur est libre.", "Play the apps you allowed in Admin, when the computer is free."),
+        Right::View => v.tr("Voir l’écran de l’ordinateur, sans clavier, souris ni manette.", "See the computer’s screen, with no keyboard, mouse or controller."),
+        Right::Session => v.tr("Se connecter à l’ordinateur et l’utiliser comme vous, de n’importe où.", "Connect to the computer and use it like you, from anywhere."),
+        Right::Lend => v.tr("Jouer aux apps que vous avez permises dans Admin, quand l’ordinateur est libre.", "Play the apps you allowed in Admin, when the computer is free."),
         Right::Share => v.tr("Entrer dans un partage que vous ouvrez, sans taper de code.", "Join a share you open, without typing a code."),
         Right::Admin => v.tr(
             "Gérer les accès, redémarrer et mettre à jour la Station. Double authentification exigée.",
@@ -340,7 +351,7 @@ fn right_example(v: &View<'_>, r: Right) -> String {
         Right::Session => v.tr("Votre conjoint qui reprend ses fichiers depuis le portable.", "Your partner picking up their files from the laptop."),
         Right::Lend => v.tr("Votre neveu qui joue le mercredi après-midi.", "Your nephew playing on Wednesday afternoons."),
         Right::Share => v.tr("Un ami qui vous rejoint pour une partie à deux.", "A friend joining you for a two-player game."),
-        Right::Admin => v.tr("La personne qui s'occupe des ordinateurs de l'atelier.", "The person who looks after the studio's computers."),
+        Right::Admin => v.tr("La personne qui s’occupe des ordinateurs de l’atelier.", "The person who looks after the studio’s computers."),
     }
 }
 
@@ -419,7 +430,7 @@ fn start_card(v: &View<'_>, start: &Start) -> String {
         },
         s1 = item(start.attached, 1, v.tr("Rattacher votre ordinateur", "Attach your computer"), format!("/compte/ordinateurs{q}#rattacher")),
         s2 = item(start.protected, 2, v.tr("Protéger votre compte", "Protect your account"), format!("/compte{q}#securite")),
-        s3 = item(start.opened, 3, v.tr("Ouvrir votre ordinateur à quelqu'un", "Open your computer to someone"), format!("/compte/personnes{q}")),
+        s3 = item(start.opened, 3, v.tr("Ouvrir votre ordinateur à quelqu’un", "Open your computer to someone"), format!("/compte/personnes{q}")),
         s4 = item(start.grouped, 4, v.tr("Créer votre famille ou votre équipe", "Create your family or team"), format!("/compte/familles{q}")),
     )
 }
@@ -480,9 +491,9 @@ fn pc_card(v: &View<'_>, c: &ComputerCard) -> String {
 fn attach_steps(v: &View<'_>) -> String {
     format!(
         "<ol class=\"ka-points\">\n<li><span class=\"ka-n\">1</span><div>{s1}</div></li>\n<li><span class=\"ka-n\">2</span><div>{s2}</div></li>\n<li><span class=\"ka-n\">3</span><div>{s3}</div></li>\n</ol>\n",
-        s1 = v.tr("Sur l'ordinateur, ouvrez <b>Admin</b> : l'icône KyberNow près de l'horloge.", "On the computer, open <b>Admin</b>: the KyberNow icon near the clock."),
+        s1 = v.tr("Sur l’ordinateur, ouvrez <b>Admin</b> : l’icône KyberNow près de l’horloge.", "On the computer, open <b>Admin</b>: the KyberNow icon near the clock."),
         s2 = v.tr("Allez dans <b>Compte KyberNow</b>, puis <b>Se connecter</b>.", "Go to <b>KyberNow account</b>, then <b>Sign in</b>."),
-        s3 = v.tr("Connectez-vous avec ce compte et confirmez. L'ordinateur apparaît ici aussitôt.", "Sign in with this account and confirm. The computer shows up here right away."),
+        s3 = v.tr("Connectez-vous avec ce compte et confirmez. L’ordinateur apparaît ici aussitôt.", "Sign in with this account and confirm. The computer shows up here right away."),
     )
 }
 
@@ -493,7 +504,7 @@ pub fn computers(v: &View<'_>, c: &ComputersView, notice: Option<Notice>) -> Str
         "<a class=\"ka-pc-add\" href=\"#rattacher\"><span class=\"ka-plus\">{plus}</span><b>{attach}</b><small>{from}</small></a>\n",
         plus = ic("plus"),
         attach = v.tr("Rattacher un ordinateur", "Attach a computer"),
-        from = v.tr("Depuis Admin, sur l'ordinateur", "From Admin, on the computer"),
+        from = v.tr("Depuis Admin, sur l’ordinateur", "From Admin, on the computer"),
     );
     let mine: String = c.mine.iter().map(|p| pc_card(v, p)).collect();
     let mut body = format!(
@@ -505,7 +516,7 @@ pub fn computers(v: &View<'_>, c: &ComputersView, notice: Option<Notice>) -> Str
         help_box(
             "info",
             &v.tr(
-                "Quand quelqu'un vous ouvre son ordinateur, il apparaît ici, avec ce que vous pouvez y faire. <b>Pour l'instant, personne ne vous en a ouvert.</b>",
+                "Quand quelqu’un vous ouvre son ordinateur, il apparaît ici, avec ce que vous pouvez y faire. <b>Pour l’instant, personne ne vous en a ouvert.</b>",
                 "When someone opens their computer to you, it shows up here, with what you can do on it. <b>Nobody has opened one to you yet.</b>",
             ),
         )
@@ -516,7 +527,7 @@ pub fn computers(v: &View<'_>, c: &ComputersView, notice: Option<Notice>) -> Str
     for (id, name, kind, list) in &c.orgs {
         let cards: String = list.iter().map(|p| pc_card(v, p)).collect();
         let cards = if cards.is_empty() {
-            format!("<p class=\"ka-muted\">{}</p>\n", v.tr("Aucun ordinateur pour l'instant.", "No computers yet."))
+            format!("<p class=\"ka-muted\">{}</p>\n", v.tr("Aucun ordinateur pour l’instant.", "No computers yet."))
         } else {
             format!("<div class=\"ka-grid\">\n{cards}</div>\n")
         };
@@ -558,7 +569,7 @@ pub fn computers(v: &View<'_>, c: &ComputersView, notice: Option<Notice>) -> Str
             &hello,
             &format!("<strong>{}</strong>", v.tr("Vos ordinateurs", "Your computers")),
             &v.tr(
-                "Ceux qui sont à vous, ceux qu'on vous a ouverts et ceux de vos familles et équipes. Vous les retrouvez dans KyberNow Link, sur tous vos appareils.",
+                "Ceux qui sont à vous, ceux qu’on vous a ouverts et ceux de vos familles et équipes. Vous les retrouvez dans KyberNow Link, sur tous vos appareils.",
                 "Yours, those opened to you and those of your families and teams. You find them in KyberNow Link, on all your devices.",
             ),
             "",
@@ -568,7 +579,7 @@ pub fn computers(v: &View<'_>, c: &ComputersView, notice: Option<Notice>) -> Str
         sheet = sheet(
             v,
             "rattacher",
-            &v.tr("Sur l'ordinateur", "On the computer"),
+            &v.tr("Sur l’ordinateur", "On the computer"),
             &v.tr("Rattacher un ordinateur", "Attach a computer"),
             &format!(
                 "{steps}{help}<div class=\"ka-sheet-actions\"><a class=\"btn kn-primary\" href=\"#\">{ok}</a></div>",
@@ -576,7 +587,7 @@ pub fn computers(v: &View<'_>, c: &ComputersView, notice: Option<Notice>) -> Str
                 help = help_box(
                     "info",
                     &v.tr(
-                        "Vous installez une nouvelle Station ? L'installateur propose l'étape <b>Compte KyberNow</b> : rien d'autre à faire.",
+                        "Vous installez une nouvelle Station ? L’installateur propose l’étape <b>Compte KyberNow</b> : rien d’autre à faire.",
                         "Installing a new Station? The installer offers the <b>KyberNow account</b> step: nothing else to do.",
                     ),
                 ),
@@ -599,7 +610,7 @@ pub fn invitations(v: &View<'_>, shell: &Shell, list: &[super::super::people::Pe
             let what = match (&i.rights, i.role) {
                 (Some((rights, until)), _) => {
                     let until = until.map(|e| match v.lang {
-                        Lang::Fr => t(v.lang, &format!(", jusqu'au {}", end_date(v.lang, e)), ""),
+                        Lang::Fr => t(v.lang, &format!(", jusqu’au {}", end_date(v.lang, e)), ""),
                         Lang::En => format!(", until {}", end_date(v.lang, e)),
                     });
                     format!("{}{}", esc(&rights_words(v.lang, rights)), esc(&until.unwrap_or_default()))
@@ -698,7 +709,7 @@ pub fn known_datalist(id: &str, known: &[(String, String)]) -> String {
 
 /// Le bouton « Renvoyer l'invitation ».
 fn resend_form(v: &View<'_>, path: &str, fields: &str) -> String {
-    v.form(path, "acct-inline", &format!("{fields}\n{}", small_button(&v.tr("Renvoyer l'invitation", "Resend the invitation"))))
+    v.form(path, "acct-inline", &format!("{fields}\n{}", small_button(&v.tr("Renvoyer l’invitation", "Resend the invitation"))))
 }
 
 /// La page d'un ordinateur.
@@ -746,7 +757,7 @@ pub struct PeopleView {
 fn who_sheet(v: &View<'_>, p: &PeopleView, org: &str, kind: Kind) -> String {
     let whole = match kind {
         Kind::Family => v.tr("Toute la famille", "The whole family"),
-        Kind::Team => v.tr("Toute l'équipe", "The whole team"),
+        Kind::Team => v.tr("Toute l’équipe", "The whole team"),
     };
     let choices = [
         ("tous", whole, kind == Kind::Family),
@@ -760,19 +771,19 @@ fn who_sheet(v: &View<'_>, p: &PeopleView, org: &str, kind: Kind) -> String {
     let inner = format!(
         "{id}\n<fieldset class=\"field\">\n<legend class=\"mono-label\">{legend}</legend>\n{radios}</fieldset>\n<div class=\"ka-sheet-actions\"><a class=\"btn btn-ghost\" href=\"#\">{cancel}</a><button class=\"btn kn-primary\" type=\"submit\">{ok}</button></div>",
         id = hidden("id", &p.id),
-        legend = v.tr("Qui peut l'ouvrir ?", "Who can open it?"),
+        legend = v.tr("Qui peut l’ouvrir ?", "Who can open it?"),
         cancel = v.tr("Annuler", "Cancel"),
         ok = v.tr("Valider", "Confirm"),
     );
     let text = match v.lang {
-        Lang::Fr => t(v.lang, &format!("{} est à {}. Ses Propriétaires et Administrateurs peuvent toujours l'ouvrir.", p.name, org), ""),
+        Lang::Fr => t(v.lang, &format!("{} est à {}. Ses Propriétaires et Administrateurs peuvent toujours l’ouvrir.", p.name, org), ""),
         Lang::En => format!("{} belongs to {}. Its Owners and Administrators can always open it.", p.name, org),
     };
     sheet(
         v,
         "qui",
         &p.name,
-        &v.tr("Qui peut l'ouvrir ?", "Who can open it?"),
+        &v.tr("Qui peut l’ouvrir ?", "Who can open it?"),
         &format!("<p class=\"ka-muted\">{}</p>\n{}", esc(&text), v.form("/compte/ordinateur/qui", "", &inner)),
         true,
     )
@@ -781,7 +792,7 @@ fn who_sheet(v: &View<'_>, p: &PeopleView, org: &str, kind: Kind) -> String {
 /// L'état d'un lien d'accès, en mots.
 fn link_state(v: &View<'_>, l: &AccessLink, now: i64) -> String {
     match (l.state(now), v.lang) {
-        (LinkState::Pending, Lang::Fr) => t(v.lang, &format!("En attente · jusqu'au {}", date(v.lang, l.link_expires_at)), ""),
+        (LinkState::Pending, Lang::Fr) => t(v.lang, &format!("En attente · jusqu’au {}", date(v.lang, l.link_expires_at)), ""),
         (LinkState::Pending, Lang::En) => format!("Pending · until {}", date(v.lang, l.link_expires_at)),
         (LinkState::Used, Lang::Fr) => {
             let at = date(v.lang, l.used_at.unwrap_or(0));
@@ -802,7 +813,7 @@ fn links_section(v: &View<'_>, p: &PeopleView, sheets: &mut String) -> String {
         Some(url) => format!(
             "<section class=\"ka-fresh\">\n<h2>{h}</h2>\n<p class=\"ka-muted\">{once}</p>\n<p class=\"mono-label\">{copy}</p>\n<p class=\"token\">{url}</p>\n</section>\n",
             h = v.tr("Nouveau lien", "New link"),
-            once = v.tr("Envoyez-le à une seule personne : il sert une fois et n'est montré qu'ici.", "Send it to one person only: it works once and is only shown here."),
+            once = v.tr("Envoyez-le à une seule personne : il sert une fois et n’est montré qu’ici.", "Send it to one person only: it works once and is only shown here."),
             copy = v.tr("Copier le lien", "Copy the link"),
             url = esc(url),
         ),
@@ -816,7 +827,7 @@ fn links_section(v: &View<'_>, p: &PeopleView, sheets: &mut String) -> String {
             let mut detail = vec![esc(&link_state(v, l, p.now)), rights_words(v.lang, &l.rights)];
             if let Some(end) = l.access_expires_at {
                 detail.push(match v.lang {
-                    Lang::Fr => t(v.lang, &format!("accès jusqu'au {}", end_date(v.lang, end)), ""),
+                    Lang::Fr => t(v.lang, &format!("accès jusqu’au {}", end_date(v.lang, end)), ""),
                     Lang::En => format!("access until {}", end_date(v.lang, end)),
                 });
             }
@@ -826,8 +837,8 @@ fn links_section(v: &View<'_>, p: &PeopleView, sheets: &mut String) -> String {
                     format!(
                         "<p class=\"ka-muted\">{}</p>\n",
                         v.tr(
-                            "Révoquer un lien déjà utilisé ne retire pas l'accès : on le retire dans « Qui y a accès ».",
-                            "Revoking a link that was already used doesn't remove the access: you remove it in “Who has access”.",
+                            "Révoquer un lien déjà utilisé ne retire pas l’accès : on le retire dans « Qui y a accès ».",
+                            "Revoking a link that was already used doesn’t remove the access: you remove it in “Who has access”.",
                         )
                     )
                 } else {
@@ -837,7 +848,7 @@ fn links_section(v: &View<'_>, p: &PeopleView, sheets: &mut String) -> String {
                     v,
                     &frag,
                     &p.name,
-                    &v.tr("Révoquer ce lien ? Il ne servira plus.", "Revoke this link? It won't work anymore."),
+                    &v.tr("Révoquer ce lien ? Il ne servira plus.", "Revoke this link? It won’t work anymore."),
                     &format!(
                         "<p class=\"ka-muted\">{hint}… · {words}</p>\n{used}{form}",
                         hint = esc(&l.hint),
@@ -882,10 +893,10 @@ fn links_section(v: &View<'_>, p: &PeopleView, sheets: &mut String) -> String {
     let inner = format!(
         "{id}\n{rights}\n<div class=\"field\"><label class=\"mono-label\" for=\"jours\">{during}</label>\n<select id=\"jours\" name=\"jours\">{options}</select></div>\n{until}\n<div class=\"ka-sheet-actions\"><a class=\"btn btn-ghost\" href=\"#\">{cancel}</a><button class=\"btn kn-primary\" type=\"submit\">{create}</button></div>",
         id = hidden("id", &p.id),
-        rights = rights_tiles(v, &v.tr("Ce qu'elle pourra faire", "What they'll be able to do"), rights, "lien"),
+        rights = rights_tiles(v, &v.tr("Ce qu’elle pourra faire", "What they’ll be able to do"), rights, "lien"),
         during = v.tr("Le lien sert pendant", "The link works for"),
         until = field(
-            &v.tr("Accès jusqu'au (facultatif)", "Access until (optional)"),
+            &v.tr("Accès jusqu’au (facultatif)", "Access until (optional)"),
             &format!(r#"<input id="lien-fin" name="fin" type="date" value="{}" placeholder="{}">{}"#, esc(until), v.tr("jj/mm/aaaa", "dd/mm/yyyy"), super::tz_field()),
         ),
         cancel = v.tr("Annuler", "Cancel"),
@@ -895,12 +906,12 @@ fn links_section(v: &View<'_>, p: &PeopleView, sheets: &mut String) -> String {
         v,
         "lien",
         &p.name,
-        &v.tr("Créer un lien d'accès", "Create an access link"),
+        &v.tr("Créer un lien d’accès", "Create an access link"),
         &format!(
             "<p class=\"ka-muted\">{}</p>\n{}",
             v.tr(
-                "Pour ouvrir l'ordinateur à quelqu'un dont vous n'avez pas l'adresse. La personne ouvre le lien, se connecte (ou crée son compte) et accepte : il ne sert qu'une fois.",
-                "To open the computer to someone whose address you don't have. They open the link, sign in (or create their account) and accept: it only works once.",
+                "Pour ouvrir l’ordinateur à quelqu’un dont vous n’avez pas l’adresse. La personne ouvre le lien, se connecte (ou crée son compte) et accepte : il ne sert qu’une fois.",
+                "To open the computer to someone whose address you don’t have. They open the link, sign in (or create their account) and accept: it only works once.",
             ),
             v.form("/compte/ordinateur/liens/creer", "", &inner)
         ),
@@ -908,12 +919,12 @@ fn links_section(v: &View<'_>, p: &PeopleView, sheets: &mut String) -> String {
     ));
     format!(
         "<section class=\"ka-section\" id=\"liens\">\n<div class=\"ka-section-head\"><h2>{h}</h2><a class=\"btn btn-ghost btn-sm\" href=\"#lien\">{plus}{create}</a></div>\n{fresh}{list}<p class=\"ka-muted ka-after\">{help}</p>\n</section>\n",
-        h = v.tr("Liens d'accès", "Access links"),
+        h = v.tr("Liens d’accès", "Access links"),
         plus = ic("plus"),
         create = v.tr("Créer un lien", "Create a link"),
         help = v.tr(
-            "Un lien d'accès sert une seule fois. Révoquer un lien déjà utilisé ne retire pas l'accès : on le retire dans « Qui y a accès ».",
-            "An access link works only once. Revoking a link that was already used doesn't remove the access: you remove it in “Who has access”.",
+            "Un lien d’accès sert une seule fois. Révoquer un lien déjà utilisé ne retire pas l’accès : on le retire dans « Qui y a accès ».",
+            "An access link works only once. Revoking a link that was already used doesn’t remove the access: you remove it in “Who has access”.",
         ),
     )
 }
@@ -969,10 +980,10 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
         body.push_str(&format!(
             "<p class=\"notice\" role=\"status\">{} <a href=\"/compte/double-authentification{q}\">{}</a></p>\n",
             v.tr(
-                "Le droit Administrer vous est donné, mais il ne compte qu'avec la double authentification.",
+                "Le droit Administrer vous est donné, mais il ne compte qu’avec la double authentification.",
                 "The Administer right is given to you, but it only counts with two-factor authentication.",
             ),
-            v.tr("L'activer", "Turn it on"),
+            v.tr("L’activer", "Turn it on"),
         ));
     }
     body.push_str(&format!(
@@ -985,7 +996,7 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
         on_pc.push_str(&row(
             &ic("home"),
             &v.tr("Ouvrir à une famille ou une équipe", "Open to a family or team"),
-            &v.tr("Toute la famille ou l'équipe, ou l'un de ses groupes.", "The whole family or team, or one of its groups."),
+            &v.tr("Toute la famille ou l’équipe, ou l’un de ses groupes.", "The whole family or team, or one of its groups."),
             &format!("<a class=\"btn btn-ghost btn-sm\" href=\"#ouvrir\">{}</a>", v.tr("Ouvrir", "Open")),
         ));
     }
@@ -1032,7 +1043,7 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
             &ic("close"),
             &v.tr("Détacher de votre compte", "Detach from your account"),
             &v.tr(
-                "Les personnes ajoutées perdent leur accès. Le réseau local et l'appairage restent.",
+                "Les personnes ajoutées perdent leur accès. Le réseau local et l’appairage restent.",
                 "The people added lose their access. The local network and pairing stay.",
             ),
             &v.form(
@@ -1059,13 +1070,13 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
                     known_datalist("connus", &p.known),
                 ),
             ),
-            rights = rights_tiles(v, &v.tr("Ce qu'elle peut faire", "What they can do"), rights, "ajout"),
+            rights = rights_tiles(v, &v.tr("Ce qu’elle peut faire", "What they can do"), rights, "ajout"),
             until = field(
-                &v.tr("Jusqu'au (facultatif)", "Until (optional)"),
+                &v.tr("Jusqu’au (facultatif)", "Until (optional)"),
                 &format!(r#"<input id="fin" name="fin" type="date" value="{}" placeholder="{}">{}"#, esc(until), v.tr("jj/mm/aaaa", "dd/mm/yyyy"), super::tz_field()),
             ),
             cancel = v.tr("Annuler", "Cancel"),
-            send = v.tr("Envoyer l'invitation", "Send the invitation"),
+            send = v.tr("Envoyer l’invitation", "Send the invitation"),
         );
         let failed = !email.is_empty() && notice.as_ref().is_some_and(|n| !n.is_ok());
         sheets.push_str(&sheet(
@@ -1076,7 +1087,7 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
             &format!(
                 "<p class=\"ka-muted\">{}</p>\n{}",
                 v.tr(
-                    "Avec un compte KyberNow, l'ordinateur apparaît tout de suite chez elle. Sinon, l'e-mail lui propose d'en créer un. Ajouter la même adresse change ses droits.",
+                    "Avec un compte KyberNow, l’ordinateur apparaît tout de suite chez elle. Sinon, l’e-mail lui propose d’en créer un. Ajouter la même adresse change ses droits.",
                     "With a KyberNow account, the computer shows up for them right away. Otherwise, the email offers to create one. Adding the same address changes their rights.",
                 ),
                 v.form("/compte/ordinateur/ajouter", "", &inner)
@@ -1092,7 +1103,7 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
                 "{id}\n<div class=\"field\"><label class=\"mono-label\" for=\"a\">{to}</label>\n<select id=\"a\" name=\"a\" required>{options}</select></div>\n{rights}\n<div class=\"ka-sheet-actions\"><a class=\"btn btn-ghost\" href=\"#\">{cancel}</a><button class=\"btn kn-primary\" type=\"submit\">{open}</button></div>",
                 id = hidden("id", &p.id),
                 to = v.tr("À qui", "To whom"),
-                rights = rights_tiles(v, &v.tr("Ce qu'ils peuvent faire", "What they can do"), &Rights::new([Right::Session]), "ouvrir"),
+                rights = rights_tiles(v, &v.tr("Ce qu’ils peuvent faire", "What they can do"), &Rights::new([Right::Session]), "ouvrir"),
                 cancel = v.tr("Annuler", "Cancel"),
                 open = v.tr("Ouvrir", "Open"),
             );
@@ -1163,14 +1174,14 @@ pub fn move_preview(v: &View<'_>, m: &MoveView) -> String {
     if !plan.losing.is_empty() {
         let list = names_list(v.lang, &plan.losing);
         items.push_str(&item("close", match v.lang {
-            Lang::Fr => fr(format!("Perdent l'accès : {list}")),
+            Lang::Fr => fr(format!("Perdent l’accès : {list}")),
             Lang::En => format!("Lose access: {list}"),
         }));
     }
     if !plan.station_groups.is_empty() {
         let list = names_list(v.lang, &plan.station_groups);
         items.push_str(&item("out", match v.lang {
-            Lang::Fr => fr(format!("Quitte les groupes d'ordinateurs : {list}")),
+            Lang::Fr => fr(format!("Quitte les groupes d’ordinateurs : {list}")),
             Lang::En => format!("Leaves the computer groups: {list}"),
         }));
     }
@@ -1182,7 +1193,7 @@ pub fn move_preview(v: &View<'_>, m: &MoveView) -> String {
         }));
     }
     if items.is_empty() {
-        items.push_str(&item("check", v.tr("Personne d'autre ne perd l'accès.", "No one else loses access.")));
+        items.push_str(&item("check", v.tr("Personne d’autre ne perd l’accès.", "No one else loses access.")));
     }
     let keep = if plan.people.is_empty() {
         hidden("garder", "1")
@@ -1201,7 +1212,7 @@ pub fn move_preview(v: &View<'_>, m: &MoveView) -> String {
         Lang::En => format!("Move {}", esc(&m.name)),
     };
     let to = match v.lang {
-        Lang::Fr => fr(format!("Vers {}. La Station l'apprend comme un rattachement : Admin montre le nouveau propriétaire.", esc(&m.dest_name))),
+        Lang::Fr => fr(format!("Vers {}. La Station l’apprend comme un rattachement : Admin montre le nouveau propriétaire.", esc(&m.dest_name))),
         Lang::En => format!("To {}. The Station learns it like an attachment: Admin shows the new owner.", esc(&m.dest_name)),
     };
     let q_id = format!("{q}&amp;id={}", esc(&m.id));
@@ -1259,7 +1270,7 @@ pub fn all_people(v: &View<'_>, a: &AllPeopleView) -> String {
         help_box(
             "monitor",
             &v.tr(
-                "Pour ouvrir un ordinateur à quelqu'un, <b>rattachez-le d'abord</b> à votre compte, ou à une famille ou une équipe que vous gérez.",
+                "Pour ouvrir un ordinateur à quelqu’un, <b>rattachez-le d’abord</b> à votre compte, ou à une famille ou une équipe que vous gérez.",
                 "To open a computer to someone, <b>attach it first</b> to your account, or to a family or team you manage.",
             ),
         )
@@ -1267,7 +1278,7 @@ pub fn all_people(v: &View<'_>, a: &AllPeopleView) -> String {
         help_box(
             "people",
             &v.tr(
-                "Personne d'autre que vous n'a accès à vos ordinateurs. <b>Ajoutez une personne</b> par son adresse e-mail et choisissez ce qu'elle peut faire.",
+                "Personne d’autre que vous n’a accès à vos ordinateurs. <b>Ajoutez une personne</b> par son adresse e-mail et choisissez ce qu’elle peut faire.",
                 "Nobody but you has access to your computers. <b>Add a person</b> by their email address and choose what they can do.",
             ),
         )
@@ -1314,8 +1325,8 @@ pub fn all_people(v: &View<'_>, a: &AllPeopleView) -> String {
         help = help_box(
             "info",
             &v.tr(
-                "La personne reçoit un e-mail. <b>Si elle a déjà un compte KyberNow</b>, l'ordinateur apparaît tout de suite dans son app. Sinon, le lien de l'e-mail lui propose d'en créer un. Vous pouvez retirer un accès à tout moment, depuis la page de l'ordinateur.",
-                "They get an email. <b>If they already have a KyberNow account</b>, the computer shows up in their app right away. Otherwise, the link in the email offers to create one. You can remove an access at any time, from the computer's page.",
+                "La personne reçoit un e-mail. <b>Si elle a déjà un compte KyberNow</b>, l’ordinateur apparaît tout de suite dans son app. Sinon, le lien de l’e-mail lui propose d’en créer un. Vous pouvez retirer un accès à tout moment, depuis la page de l’ordinateur.",
+                "They get an email. <b>If they already have a KyberNow account</b>, the computer shows up in their app right away. Otherwise, the link in the email offers to create one. You can remove an access at any time, from the computer’s page.",
             ),
         ),
     );
@@ -1379,8 +1390,8 @@ pub fn families(v: &View<'_>, f: &FamiliesView) -> String {
         pc = v.tr("PC du salon", "Living room PC"),
         lend = v.tr("Emprunter pour jouer", "Borrow to play"),
         text = v.tr(
-            "Ajoutez Léa au groupe, et elle peut emprunter le PC du salon. Retirez-la, et l'accès disparaît. Un groupe n'est pas obligatoire : vous pouvez aussi ouvrir un ordinateur à toute la famille ou à toute l'équipe.",
-            "Add Léa to the group, and she can borrow the living room PC. Remove her, and the access is gone. A group isn't required: you can also open a computer to the whole family or team.",
+            "Ajoutez Léa au groupe, et elle peut emprunter le PC du salon. Retirez-la, et l’accès disparaît. Un groupe n’est pas obligatoire : vous pouvez aussi ouvrir un ordinateur à toute la famille ou à toute l’équipe.",
+            "Add Léa to the group, and she can borrow the living room PC. Remove her, and the access is gone. A group isn’t required: you can also open a computer to the whole family or team.",
         ),
     );
     let mine = if f.orgs.is_empty() {
@@ -1414,7 +1425,7 @@ pub fn families(v: &View<'_>, f: &FamiliesView) -> String {
             "",
             &format!("<strong>{title}</strong>"),
             &v.tr(
-                "Réunissez des personnes pour leur ouvrir vos ordinateurs d'un seul coup, au lieu de les ajouter une par une.",
+                "Réunissez des personnes pour leur ouvrir vos ordinateurs d’un seul coup, au lieu de les ajouter une par une.",
                 "Gather people to open your computers to them in one go, instead of adding them one by one.",
             ),
             "",
@@ -1448,22 +1459,22 @@ pub fn create_org(v: &View<'_>, name: &str, kind: Option<Kind>, two_factor: bool
             "{genre}\n{name}\n<div class=\"ka-form-actions\"><a class=\"btn btn-ghost\" href=\"/compte/familles{q}\">{cancel}</a><button class=\"btn kn-primary\" type=\"submit\">{create}</button></div>",
             genre = hidden("genre", if family { "famille" } else { "equipe" }),
             name = field(
-                &if family { v.tr("Nom de la famille", "Family name") } else { v.tr("Nom de l'équipe", "Team name") },
+                &if family { v.tr("Nom de la famille", "Family name") } else { v.tr("Nom de l’équipe", "Team name") },
                 &format!(
                     r#"<input id="nom" name="nom" maxlength="64" placeholder="{}" value="{}" required>"#,
-                    if family { v.tr("Famille Martin", "The Martins") } else { v.tr("L'atelier", "The studio") },
+                    if family { v.tr("Famille Martin", "The Martins") } else { v.tr("L’atelier", "The studio") },
                     esc(name)
                 ),
             ),
             cancel = v.tr("Annuler", "Cancel"),
-            create = if family { v.tr("Créer la famille", "Create the family") } else { v.tr("Créer l'équipe", "Create the team") },
+            create = if family { v.tr("Créer la famille", "Create the family") } else { v.tr("Créer l’équipe", "Create the team") },
         );
         v.form("/compte/organisations/creer", "ka-form", &inner)
     } else {
         format!(
             "<p class=\"notice\" role=\"status\">{} <a href=\"/compte{q}#securite\">{}</a></p>",
             v.tr(
-                "Pour gérer une famille ou une équipe, protégez d'abord votre compte : une passkey, ou la double authentification.",
+                "Pour gérer une famille ou une équipe, protégez d’abord votre compte : une passkey, ou la double authentification.",
                 "To manage a family or team, protect your account first: a passkey, or two-factor authentication.",
             ),
             v.tr("Protéger mon compte", "Protect my account"),
@@ -1480,7 +1491,7 @@ pub fn create_org(v: &View<'_>, name: &str, kind: Option<Kind>, two_factor: bool
             &if family {
                 v.tr("Ajoutez ensuite vos proches, puis ouvrez-leur vos ordinateurs en une fois.", "Then add your loved ones, and open your computers to them in one go.")
             } else {
-                v.tr("Invitez ensuite vos collègues, créez des groupes et rattachez les ordinateurs de l'équipe.", "Then invite your colleagues, create groups and attach the team's computers.")
+                v.tr("Invitez ensuite vos collègues, créez des groupes et rattachez les ordinateurs de l’équipe.", "Then invite your colleagues, create groups and attach the team’s computers.")
             },
             "",
         ),
@@ -1579,7 +1590,7 @@ fn group_grant_who(v: &View<'_>, subject: &super::super::people::Subject, kind: 
     match subject {
         Subject::Org { .. } => match kind {
             Kind::Family => v.tr("Toute la famille", "The whole family"),
-            Kind::Team => v.tr("Toute l'équipe", "The whole team"),
+            Kind::Team => v.tr("Toute l’équipe", "The whole team"),
         },
         Subject::Group { name, .. } => match v.lang {
             Lang::Fr => t(v.lang, &format!("Groupe {name}"), ""),
@@ -1602,7 +1613,7 @@ fn station_groups_section(v: &View<'_>, o: &OrgView, sheets: &mut String) -> Str
         .map(|g| {
             let frag = format!("ordinateurs-{}", g.id);
             let chips = if g.stations.is_empty() {
-                format!("<p class=\"ka-muted ka-group-empty\">{}</p>", v.tr("Aucun ordinateur pour l'instant.", "No computers yet."))
+                format!("<p class=\"ka-muted ka-group-empty\">{}</p>", v.tr("Aucun ordinateur pour l’instant.", "No computers yet."))
             } else {
                 let chips: String = g.stations.iter().map(|(_, name)| format!("<span class=\"ka-chip\">{}{}</span>", ic("monitor"), esc(name))).collect();
                 format!("<div class=\"ka-chips\">{chips}</div>")
@@ -1614,7 +1625,7 @@ fn station_groups_section(v: &View<'_>, o: &OrgView, sheets: &mut String) -> Str
                     let mut line = format!("{} : {}", esc(&group_grant_who(v, &gr.subject, o.kind)), rights_words(v.lang, &gr.rights));
                     if let Some(end) = gr.expires_at {
                         line.push_str(&match v.lang {
-                            Lang::Fr => format!(" · jusqu'au {}", end_date(v.lang, end)),
+                            Lang::Fr => format!(" · jusqu’au {}", end_date(v.lang, end)),
                             Lang::En => format!(" · until {}", end_date(v.lang, end)),
                         });
                     }
@@ -1625,7 +1636,7 @@ fn station_groups_section(v: &View<'_>, o: &OrgView, sheets: &mut String) -> Str
                 })
                 .collect();
             let opened = if opened.is_empty() {
-                format!("<p class=\"ka-muted\">{}</p>", v.tr("Ouvert à personne pour l'instant.", "Not opened to anyone yet."))
+                format!("<p class=\"ka-muted\">{}</p>", v.tr("Ouvert à personne pour l’instant.", "Not opened to anyone yet."))
             } else {
                 format!("<p class=\"ka-muted\">{}</p>", opened.join("<br>"))
             };
@@ -1658,7 +1669,7 @@ fn station_groups_section(v: &View<'_>, o: &OrgView, sheets: &mut String) -> Str
                         row(&ic("monitor"), &esc(&c.name), "", &format!("{state}{form}"))
                     })
                     .collect();
-                let rows = if rows.is_empty() { format!("<p class=\"ka-muted\">{}</p>\n", v.tr("Aucun ordinateur pour l'instant.", "No computers yet.")) } else { format!("<div class=\"ka-list\">\n{rows}</div>\n") };
+                let rows = if rows.is_empty() { format!("<p class=\"ka-muted\">{}</p>\n", v.tr("Aucun ordinateur pour l’instant.", "No computers yet.")) } else { format!("<div class=\"ka-list\">\n{rows}</div>\n") };
                 let grants: String = g
                     .grants
                     .iter()
@@ -1666,7 +1677,7 @@ fn station_groups_section(v: &View<'_>, o: &OrgView, sheets: &mut String) -> Str
                         let mut detail = vec![rights_words(v.lang, &gr.rights)];
                         if let Some(end) = gr.expires_at {
                             detail.push(match v.lang {
-                                Lang::Fr => t(v.lang, &format!("jusqu'au {}", end_date(v.lang, end)), ""),
+                                Lang::Fr => t(v.lang, &format!("jusqu’au {}", end_date(v.lang, end)), ""),
                                 Lang::En => format!("until {}", end_date(v.lang, end)),
                             });
                         }
@@ -1693,9 +1704,9 @@ fn station_groups_section(v: &View<'_>, o: &OrgView, sheets: &mut String) -> Str
                         grp = hidden("groupe", &g.id.to_string()),
                         gid = g.id,
                         to = v.tr("À qui", "To whom"),
-                        rights = rights_tiles(v, &v.tr("Ce qu'ils peuvent faire", "What they can do"), &Rights::new([Right::Session]), &format!("groupe-{}", g.id)),
+                        rights = rights_tiles(v, &v.tr("Ce qu’ils peuvent faire", "What they can do"), &Rights::new([Right::Session]), &format!("groupe-{}", g.id)),
                         until = field(
-                            &v.tr("Jusqu'au (facultatif)", "Until (optional)"),
+                            &v.tr("Jusqu’au (facultatif)", "Until (optional)"),
                             &format!(r#"<input id="fin-{}" name="fin" type="date" placeholder="{}">{}"#, g.id, v.tr("jj/mm/aaaa", "dd/mm/yyyy"), super::tz_field()),
                         ),
                         go = v.tr("Ouvrir le groupe", "Open the group"),
@@ -1761,7 +1772,7 @@ fn station_groups_section(v: &View<'_>, o: &OrgView, sheets: &mut String) -> Str
     let create = if o.manage {
         let inner = format!(
             "{id_field}\n{}\n<div class=\"ka-sheet-actions\"><a class=\"btn btn-ghost\" href=\"#\">{}</a><button class=\"btn kn-primary\" type=\"submit\">{}</button></div>",
-            field(&v.tr("Nom", "Name"), &format!(r#"<input id="nom-groupe-ordinateurs" name="nom" maxlength="64" placeholder="{}" required>"#, v.tr("Postes de l'atelier", "Studio workstations"))),
+            field(&v.tr("Nom", "Name"), &format!(r#"<input id="nom-groupe-ordinateurs" name="nom" maxlength="64" placeholder="{}" required>"#, v.tr("Postes de l’atelier", "Studio workstations"))),
             v.tr("Annuler", "Cancel"),
             v.tr("Créer le groupe", "Create the group"),
         );
@@ -1769,23 +1780,23 @@ fn station_groups_section(v: &View<'_>, o: &OrgView, sheets: &mut String) -> Str
             v,
             "groupe-ordinateurs",
             &o.name,
-            &v.tr("Créer un groupe d'ordinateurs", "Create a computer group"),
+            &v.tr("Créer un groupe d’ordinateurs", "Create a computer group"),
             &format!(
                 "<p class=\"ka-muted\">{}</p>\n{}",
-                v.tr("Vous y ajouterez ensuite des ordinateurs, puis vous l'ouvrirez à qui vous voulez.", "You'll then add computers to it, and open it to whoever you want."),
+                v.tr("Vous y ajouterez ensuite des ordinateurs, puis vous l’ouvrirez à qui vous voulez.", "You’ll then add computers to it, and open it to whoever you want."),
                 v.form("/compte/organisation/groupes-ordinateurs/creer", "", &inner)
             ),
             false,
         ));
-        format!("<a class=\"ka-pc-add ka-group-add\" href=\"#groupe-ordinateurs\"><span class=\"ka-plus\">{}</span><b>{}</b></a>\n", ic("plus"), v.tr("Créer un groupe d'ordinateurs", "Create a computer group"))
+        format!("<a class=\"ka-pc-add ka-group-add\" href=\"#groupe-ordinateurs\"><span class=\"ka-plus\">{}</span><b>{}</b></a>\n", ic("plus"), v.tr("Créer un groupe d’ordinateurs", "Create a computer group"))
     } else {
         String::new()
     };
     format!(
         "<section class=\"ka-section\" id=\"groupes-ordinateurs\">\n<div class=\"ka-section-head\"><h2>{h}</h2></div>\n<p class=\"ka-muted\">{help}</p>\n<div class=\"ka-groups ka-after\">\n{cards}{create}</div>\n</section>\n",
-        h = v.tr("Groupes d'ordinateurs", "Computer groups"),
+        h = v.tr("Groupes d’ordinateurs", "Computer groups"),
         help = v.tr(
-            "Une liste d'ordinateurs choisis à la main. Ouvrez le groupe : ses droits valent pour chacun de ses ordinateurs, présents et à venir.",
+            "Une liste d’ordinateurs choisis à la main. Ouvrez le groupe : ses droits valent pour chacun de ses ordinateurs, présents et à venir.",
             "A list of computers picked by hand. Open the group: its rights apply to each of its computers, present and future.",
         ),
     )
@@ -1921,14 +1932,14 @@ pub fn org(v: &View<'_>, o: &OrgView, notice: Option<Notice>) -> String {
                     role_l = v.tr("Son rôle", "Their role"),
                     role = role_select(v, "role", Role::Member, o.role == Role::Owner).replacen("<select ", "<select id=\"role\" ", 1),
                     cancel = v.tr("Annuler", "Cancel"),
-                    send = v.tr("Envoyer l'invitation", "Send the invitation"),
+                    send = v.tr("Envoyer l’invitation", "Send the invitation"),
                 );
                 sheets.push_str(&sheet(v, "inviter", &o.name, &v.tr("Inviter un membre", "Invite a member"), &v.form("/compte/organisation/inviter", "", &inner), false));
             }
             let roles = help_box(
                 "info",
                 &v.tr(
-                    "<b>Propriétaire</b> : tout, y compris nommer d'autres propriétaires. <b>Administrateur</b> : gère les membres, les groupes et les ordinateurs. <b>Membre</b> : utilise ce qu'on lui ouvre.",
+                    "<b>Propriétaire</b> : tout, y compris nommer d’autres propriétaires. <b>Administrateur</b> : gère les membres, les groupes et les ordinateurs. <b>Membre</b> : utilise ce qu’on lui ouvre.",
                     "<b>Owner</b>: everything, including naming other owners. <b>Administrator</b>: manages members, groups and computers. <b>Member</b>: uses what is opened to them.",
                 ),
             );
@@ -1949,7 +1960,7 @@ pub fn org(v: &View<'_>, o: &OrgView, notice: Option<Notice>) -> String {
                     Lang::Fr => t(v.lang, &format!("Quitter {the}"), ""),
                     Lang::En => format!("Leave {the}"),
                 },
-                &v.tr("Vous perdez les accès qu'elle vous donne.", "You lose the access it gives you."),
+                &v.tr("Vous perdez les accès qu’elle vous donne.", "You lose the access it gives you."),
                 &v.form("/compte/organisation/quitter", "acct-inline", &format!("{id_field}\n<button class=\"btn btn-danger btn-sm\" type=\"submit\">{}</button>", v.tr("Quitter", "Leave"))),
             );
             format!(
@@ -1984,7 +1995,7 @@ pub fn org(v: &View<'_>, o: &OrgView, notice: Option<Notice>) -> String {
                 .map(|g| {
                     let frag = format!("groupe-{}", g.id);
                     let members = if g.members.is_empty() {
-                        format!("<p class=\"ka-muted ka-group-empty\">{}</p>", v.tr("Personne pour l'instant.", "Nobody yet."))
+                        format!("<p class=\"ka-muted ka-group-empty\">{}</p>", v.tr("Personne pour l’instant.", "Nobody yet."))
                     } else {
                         let chips: String = g.members.iter().map(|(_, name)| format!("<span class=\"ka-chip\">{}{}</span>", avatar(name), esc(name))).collect();
                         format!("<div class=\"ka-chips\">{chips}</div>")
@@ -2029,7 +2040,7 @@ pub fn org(v: &View<'_>, o: &OrgView, notice: Option<Notice>) -> String {
                                     "Ajoutez ou retirez des membres : chacun reçoit aussitôt les accès ouverts au groupe, ou les perd.",
                                     "Add or remove members: each one gets the access opened to the group right away, or loses it.",
                                 ),
-                                invite = v.tr("Quelqu'un manque ? Invitez-le d'abord, dans l'onglet Membres.", "Someone missing? Invite them first, in the Members tab."),
+                                invite = v.tr("Quelqu’un manque ? Invitez-le d’abord, dans l’onglet Membres.", "Someone missing? Invite them first, in the Members tab."),
                                 done = v.tr("Terminé", "Done"),
                             ),
                             false,
@@ -2060,7 +2071,7 @@ pub fn org(v: &View<'_>, o: &OrgView, notice: Option<Notice>) -> String {
                     &v.tr("Créer un groupe", "Create a group"),
                     &format!(
                         "<p class=\"ka-muted\">{}</p>\n{}",
-                        v.tr("Vous y ajouterez ensuite des membres.", "You'll then add members to it."),
+                        v.tr("Vous y ajouterez ensuite des membres.", "You’ll then add members to it."),
                         v.form("/compte/organisation/groupes/creer", "", &inner)
                     ),
                     false,
@@ -2069,14 +2080,14 @@ pub fn org(v: &View<'_>, o: &OrgView, notice: Option<Notice>) -> String {
             } else {
                 String::new()
             };
-            let empty = if o.groups.is_empty() && !o.manage { format!("<p class=\"ka-muted\">{}</p>\n", v.tr("Aucun groupe pour l'instant.", "No groups yet.")) } else { String::new() };
+            let empty = if o.groups.is_empty() && !o.manage { format!("<p class=\"ka-muted\">{}</p>\n", v.tr("Aucun groupe pour l’instant.", "No groups yet.")) } else { String::new() };
             format!(
                 "{help}{empty}<div class=\"ka-groups ka-after\">\n{cards}{create}</div>\n",
                 help = help_box(
                     "info",
                     &v.tr(
-                        "<b>Un groupe réunit des membres qui ont les mêmes besoins.</b> Créez-le, ajoutez-y des membres, puis ouvrez-lui un ordinateur : sur la page de l'ordinateur, « Réglages » › « Ouvrir à une famille ou une équipe ». Chaque membre ajouté ensuite y a accès sans rien régler de plus.",
-                        "<b>A group gathers members with the same needs.</b> Create it, add members, then open a computer to it: on the computer's page, “Settings” › “Open to a family or team”. Each member added later gets access without anything else to set.",
+                        "<b>Un groupe réunit des membres qui ont les mêmes besoins.</b> Créez-le, ajoutez-y des membres, puis ouvrez-lui un ordinateur : sur la page de l’ordinateur, « Réglages » › « Ouvrir à une famille ou une équipe ». Chaque membre ajouté ensuite y a accès sans rien régler de plus.",
+                        "<b>A group gathers members with the same needs.</b> Create it, add members, then open a computer to it: on the computer’s page, “Settings” › “Open to a family or team”. Each member added later gets access without anything else to set.",
                     ),
                 ),
             )
@@ -2093,7 +2104,7 @@ pub fn org(v: &View<'_>, o: &OrgView, notice: Option<Notice>) -> String {
                             "</small><small class=\"ka-give\"><a class=\"btn btn-ghost btn-sm\" href=\"/compte/ordinateur{}&amp;id={}&amp;qui=1\">{}</a>",
                             v.q(),
                             pct(&c.id),
-                            v.tr("Donner l'accès", "Give access")
+                            v.tr("Donner l’accès", "Give access")
                         )
                     } else {
                         String::new()
@@ -2111,7 +2122,7 @@ pub fn org(v: &View<'_>, o: &OrgView, notice: Option<Notice>) -> String {
                 })
                 .collect();
             let list = if o.computers.is_empty() {
-                format!("<p class=\"ka-muted\">{}</p>\n", v.tr("Aucun ordinateur pour l'instant.", "No computers yet."))
+                format!("<p class=\"ka-muted\">{}</p>\n", v.tr("Aucun ordinateur pour l’instant.", "No computers yet."))
             } else {
                 format!("<div class=\"ka-list\">\n{rows}</div>\n")
             };
@@ -2123,7 +2134,7 @@ pub fn org(v: &View<'_>, o: &OrgView, notice: Option<Notice>) -> String {
                     &match v.lang {
                         Lang::Fr => t(
                             v.lang,
-                            &format!("Un ordinateur de {the} lui appartient : il reste là quand quelqu'un part. Pour en rattacher un : Admin › Compte KyberNow › « Se connecter », puis choisissez {the} comme propriétaire."),
+                            &format!("Un ordinateur de {the} lui appartient : il reste là quand quelqu’un part. Pour en rattacher un : Admin › Compte KyberNow › « Se connecter », puis choisissez {the} comme propriétaire."),
                             "",
                         ),
                         Lang::En => format!("A computer of {the} belongs to it: it stays when someone leaves. To attach one: Admin › KyberNow account › \"Sign in\", then choose {the} as the owner."),
@@ -2186,7 +2197,7 @@ pub fn deploy(v: &View<'_>, d: &DeployView, notice: Option<Notice>) -> String {
         .iter()
         .map(|(tk, stations)| {
             let until = match v.lang {
-                Lang::Fr => format!("jusqu'au {}", date(v.lang, tk.expires_at - 1)),
+                Lang::Fr => format!("jusqu’au {}", date(v.lang, tk.expires_at - 1)),
                 Lang::En => format!("until {}", date(v.lang, tk.expires_at - 1)),
             };
             let mut parts = vec![format!("{} / {} Stations", tk.used, tk.max_stations), until];
@@ -2199,7 +2210,7 @@ pub fn deploy(v: &View<'_>, d: &DeployView, notice: Option<Notice>) -> String {
                 });
             } else if tk.whole_org && !tk.rights.is_empty() {
                 parts.push(match v.lang {
-                    Lang::Fr => t(v.lang, &format!("toute l'équipe : {}", rights_words(v.lang, &tk.rights)), ""),
+                    Lang::Fr => t(v.lang, &format!("toute l’équipe : {}", rights_words(v.lang, &tk.rights)), ""),
                     Lang::En => format!("the whole team: {}", rights_words(v.lang, &tk.rights)),
                 });
             }
@@ -2241,7 +2252,7 @@ pub fn deploy(v: &View<'_>, d: &DeployView, notice: Option<Notice>) -> String {
     // « Qui peut l'ouvrir ? » (docs/comptes.md, « Qui peut ouvrir un ordinateur de la famille ou de l'équipe »).
     let groups: String = [
         format!("<option value=\"\" selected>{}</option>", v.tr("Seulement les Propriétaires et Administrateurs", "Only Owners and Administrators")),
-        format!("<option value=\"org\">{}</option>", v.tr("Toute l'équipe", "The whole team")),
+        format!("<option value=\"org\">{}</option>", v.tr("Toute l’équipe", "The whole team")),
     ]
     .into_iter()
     .chain(d.groups.iter().map(|(id, name)| match v.lang {
@@ -2257,9 +2268,9 @@ pub fn deploy(v: &View<'_>, d: &DeployView, notice: Option<Notice>) -> String {
         name = field(&v.tr("Nom", "Name"), r#"<input id="nom" name="nom" maxlength="64" placeholder="Postes graphistes" required>"#),
         days = field(&v.tr("Durée (jours)", "Duration (days)"), r#"<input id="jours" name="jours" type="number" min="1" max="365" value="30" required>"#),
         count = field(&v.tr("Nombre de Stations", "Number of Stations"), r#"<input id="nombre" name="nombre" type="number" min="1" max="10000" value="10" required>"#),
-        group_l = v.tr("Qui peut l'ouvrir ?", "Who can open it?"),
+        group_l = v.tr("Qui peut l’ouvrir ?", "Who can open it?"),
         sgroup_l = v.tr("Ranger dans le groupe", "File in the group"),
-        rights = rights_tiles(v, &v.tr("Ce qu'ils peuvent faire", "What they can do"), &Rights::new([Right::Session]), "jeton"),
+        rights = rights_tiles(v, &v.tr("Ce qu’ils peuvent faire", "What they can do"), &Rights::new([Right::Session]), "jeton"),
         cancel = v.tr("Annuler", "Cancel"),
         create = v.tr("Créer le jeton", "Create the token"),
     );
@@ -2271,15 +2282,15 @@ pub fn deploy(v: &View<'_>, d: &DeployView, notice: Option<Notice>) -> String {
         help = help_box(
             "rocket",
             &v.tr(
-                "<b>Pour installer plusieurs Stations d'un coup.</b> Créez un jeton, puis lancez l'installateur avec lui : chaque Station se rattache à l'équipe toute seule, sans écran.",
+                "<b>Pour installer plusieurs Stations d’un coup.</b> Créez un jeton, puis lancez l’installateur avec lui : chaque Station se rattache à l’équipe toute seule, sans écran.",
                 "<b>To install several Stations at once.</b> Create a token, then run the installer with it: each Station attaches itself to the team, with no screen.",
             ),
         ),
         revoke_help = v.tr(
-            "Révoquer un jeton empêche de nouveaux enrôlements ; les Stations déjà rattachées restent à l'équipe.",
+            "Révoquer un jeton empêche de nouveaux enrôlements ; les Stations déjà rattachées restent à l’équipe.",
             "Revoking a token prevents new enrollments; the Stations already attached stay with the team.",
         ),
-        sheet = sheet(v, "jeton", &d.name, &v.tr("Nouveau jeton d'enrôlement", "New enrollment token"), &v.form("/compte/organisation/jetons/creer", "", &inner), false),
+        sheet = sheet(v, "jeton", &d.name, &v.tr("Nouveau jeton d’enrôlement", "New enrollment token"), &v.form("/compte/organisation/jetons/creer", "", &inner), false),
     );
     frame(v, &d.shell, Here::Org(d.id.clone()), &title, "/compte/organisation/deployer", &page)
 }
@@ -2356,12 +2367,12 @@ pub fn welcome(v: &View<'_>, step: u8, w: &Welcome) -> String {
                 format!(
                     "<p>{text}</p>\n{state}{none}<p class=\"ka-muted\">{totp}</p>",
                     text = v.tr(
-                        "Votre compte ouvre vos ordinateurs : il mérite mieux qu'un mot de passe. Une passkey utilise Touch ID, Face ID ou Windows Hello, et personne ne peut vous la voler par e-mail.",
+                        "Votre compte ouvre vos ordinateurs : il mérite mieux qu’un mot de passe. Une passkey utilise Touch ID, Face ID ou Windows Hello, et personne ne peut vous la voler par e-mail.",
                         "Your account opens your computers: it deserves better than a password. A passkey uses Touch ID, Face ID or Windows Hello, and nobody can steal it from you by email.",
                     ),
                     none = if w.protected { String::new() } else { passkey_unsupported(v) },
                     totp = match v.lang {
-                        Lang::Fr => t(v.lang, &format!("Vous préférez une application d'authentification ? <a href=\"/compte/double-authentification{q}\">Activer la double authentification</a>"), ""),
+                        Lang::Fr => t(v.lang, &format!("Vous préférez une application d’authentification ? <a href=\"/compte/double-authentification{q}\">Activer la double authentification</a>"), ""),
                         Lang::En => format!("Prefer an authenticator app? <a href=\"/compte/double-authentification{q}\">Turn on two-factor authentication</a>"),
                     },
                 ),
@@ -2398,7 +2409,7 @@ pub fn welcome(v: &View<'_>, step: u8, w: &Welcome) -> String {
             format!(
                 "<p>{text}</p>\n<div class=\"ka-kinds ka-kinds-tour\">\n{family}\n{team}\n</div>",
                 text = v.tr(
-                    "Ajoutez une personne par son e-mail et choisissez ce qu'elle peut faire. Pour plusieurs personnes à la fois, réunissez-les :",
+                    "Ajoutez une personne par son e-mail et choisissez ce qu’elle peut faire. Pour plusieurs personnes à la fois, réunissez-les :",
                     "Add a person by their email and choose what they can do. For several people at once, gather them:",
                 ),
                 family = v.form(
@@ -2444,11 +2455,8 @@ pub fn welcome(v: &View<'_>, step: u8, w: &Welcome) -> String {
     super::document(v.lang, &v.tr("Bienvenue", "Welcome"), refresh, "kt-page", &inner)
 }
 
-// --- Admin sur le réseau ---------------------------------------------------------------
+// --- Ouvrir Admin ------------------------------------------------------------------------
 
-/// « Ouvrir Admin de {ordinateur} ? » : Admin s'ouvrira à `host`, sur le réseau ; `remote` : de n'importe
-/// où, par le relais, confirmé par une passkey (`Some(passkeys du compte)`, vide : il n'en a pas).
-/// `station_key` : l'ordinateur demandera ensuite sa clé d'Admin à distance (de bout en bout, Station 0.11.8).
 /// Admin à distance : de quoi confirmer l'ouverture (docs/comptes.md, « Admin depuis KyberNow Share »).
 pub struct RemoteConfirm<'a> {
     /// Les passkeys du compte (base64url).
@@ -2459,64 +2467,40 @@ pub struct RemoteConfirm<'a> {
     pub sso_done: bool,
 }
 
-pub fn open_admin(v: &View<'_>, computer: &str, host: &str, fields: &[(&str, &str)], remote: Option<&RemoteConfirm<'_>>, station_key: bool) -> String {
-    let title = match v.lang {
-        Lang::Fr => t(v.lang, &format!("Ouvrir Admin de {} ?", esc(computer)), ""),
-        Lang::En => format!("Open {}'s Admin?", esc(computer)),
-    };
-    let hidden_fields: String = fields.iter().map(|(k, val)| hidden(k, val)).collect::<Vec<_>>().join("\n");
-    let cancel = v.form(
-        "/compte/ouvrir-admin",
-        "acct-inline",
-        &format!("{hidden_fields}\n<button class=\"btn btn-ghost\" type=\"submit\" name=\"action\" value=\"annuler\">{}</button>", v.tr("Annuler", "Cancel")),
-    );
-    let (where_, form) = match remote {
-        None => (
-            v.tr(
-                "Avec le droit Administrer, votre compte ouvre Admin de cet ordinateur, sur son réseau, à cette adresse :",
-                "With the Administer right, your account opens this computer's Admin, on its network, at this address:",
-            ),
-            v.form(
-                "/compte/ouvrir-admin",
-                "",
-                &format!(
-                    "{hidden_fields}\n<button class=\"btn kn-primary\" type=\"submit\" name=\"action\" value=\"ouvrir\">{open}</button>\n<button class=\"btn btn-ghost\" type=\"submit\" name=\"action\" value=\"annuler\">{cancel}</button>",
-                    open = v.tr("Ouvrir Admin", "Open Admin"),
-                    cancel = v.tr("Annuler", "Cancel"),
-                ),
-            ),
-        ),
-        Some(RemoteConfirm { sso: Some(p), sso_done: true, .. }) => (
-            v.tr("De n'importe où, par KyberNow Share, à cette adresse :", "From anywhere, through KyberNow Share, at this address:"),
-            format!(
-                "<p class=\"notice ok\" role=\"status\">{done}</p>\n{form}",
-                done = match v.lang {
-                    Lang::Fr => t(v.lang, &format!("Connexion confirmée avec {}.", esc(p)), ""),
-                    Lang::En => format!("Sign-in confirmed with {}.", esc(p)),
-                },
-                form = v.form(
-                    "/compte/ouvrir-admin",
-                    "",
-                    &format!(
-                        "{hidden_fields}\n<button class=\"btn kn-primary\" type=\"submit\" name=\"action\" value=\"ouvrir\">{open}</button>\n<button class=\"btn btn-ghost\" type=\"submit\" name=\"action\" value=\"annuler\">{cancel}</button>",
-                        open = v.tr("Ouvrir Admin", "Open Admin"),
-                        cancel = v.tr("Annuler", "Cancel"),
-                    ),
-                ),
-            ),
-        ),
-        Some(RemoteConfirm { passkeys: [], sso: None, .. }) => (
-            v.tr("De n'importe où, par KyberNow Share, à cette adresse :", "From anywhere, through KyberNow Share, at this address:"),
-            format!(
-                "<p class=\"notice\" role=\"status\">{} <a href=\"/compte{}#securite\">{}</a></p>\n{cancel}",
-                v.tr(
-                    "Ajoutez d'abord une passkey à votre compte : elle protège l'ouverture d'Admin à distance.",
-                    "Add a passkey to your account first: it protects opening Admin remotely.",
-                ),
-                v.q(),
-                v.tr("Ajouter une passkey", "Add a passkey"),
-            ),
-        ),
+/// « Ouvrir Admin de {ordinateur} ? » : Admin s'ouvrira à `host`, sur le réseau ; `remote` : de n'importe
+/// où, par le relais, confirmé par une passkey (`Some(passkeys du compte)`, vide : il n'en a pas).
+/// `station_key` : l'ordinateur demandera ensuite sa clé d'Admin à distance (de bout en bout, Station 0.11.8).
+#[allow(clippy::too_many_arguments)]
+pub fn open_admin(v: &View<'_>, computer: &str, account: (&str, &str), host: &str, fields: &[(&str, &str)], remote: Option<&RemoteConfirm<'_>>, station_key: bool) -> String {
+    let k = |key: &str| h(v.lang, key);
+    let path = "/compte/ouvrir-admin";
+    let hidden_fields: String = fields.iter().map(|(name, value)| hidden(name, value)).collect();
+    // Rien à confirmer avec : une passkey d'abord.
+    if let Some(RemoteConfirm { passkeys: [], sso: None, .. }) = remote {
+        let body = format!(
+            "<div class=\"act\">{}{}</div>",
+            ui::link(&format!("/compte{}#securite", v.q()), "pr gr", "passkey", &k("relay.approve.adminpk.addAPasskey")),
+            ui::link(&format!("/compte/ordinateurs{}", v.q()), "gr", "", &v.tr("Annuler", "Cancel")),
+        );
+        return page90(v, path, &k("relay.approve.adminpk.addAPasskeyFirst"), &k("relay.approve.adminpk.itProtectsOpeningAdminRemotely"), false, &body);
+    }
+    let mut facts = ui::fact("", &v.tr("Compte KyberNow", "KyberNow account"), &who(account.0, account.1));
+    facts.push_str(&ui::fact("", &k("relay.approve.fromWhere"), &format!("{}<span>{}</span>", ui::dot(""), k("relay.approve.theBrowserOnThisDevice"))));
+    // Sur le réseau, l'adresse vient de la demande : elle se montre. À distance, c'est toujours celle de cet ordinateur.
+    if remote.is_none() {
+        facts.push_str(&ui::fact("", &v.tr("Adresse", "Address"), &format!("<span class=\"mono\">{}</span>", esc(host))));
+    }
+    let cancel = button_form(v, path, &hidden_fields, &ui::submit("gr", "", &v.tr("Annuler", "Cancel"), "annuler"));
+    let open = |label: &str| button_form(v, path, &hidden_fields, &ui::submit("pr gr", "", label, "ouvrir"));
+    let (top, buttons, missing) = match remote {
+        None => (String::new(), open(&v.tr("Ouvrir Admin", "Open Admin")), String::new()),
+        Some(RemoteConfirm { sso: Some(p), sso_done: true, .. }) => {
+            let done = match v.lang {
+                Lang::Fr => t(v.lang, &format!("Connexion confirmée avec {}.", esc(p)), ""),
+                Lang::En => format!("Sign-in confirmed with {}.", esc(p)),
+            };
+            (crate::pages::notice_line(&done, true), open(&v.tr("Ouvrir Admin", "Open Admin")), String::new())
+        }
         Some(confirm) => {
             // Le fournisseur d'identité du compte d'abord : une connexion refaite chez lui vaut la passkey.
             let sso = confirm
@@ -2526,148 +2510,150 @@ pub fn open_admin(v: &View<'_>, computer: &str, host: &str, fields: &[(&str, &st
                         Lang::Fr => t(v.lang, &format!("Confirmer avec {}", esc(p)), ""),
                         Lang::En => format!("Confirm with {}", esc(p)),
                     };
-                    v.form(
-                        "/compte/ouvrir-admin",
-                        "",
-                        &format!("{hidden_fields}\n<button class=\"btn kn-primary\" type=\"submit\" name=\"action\" value=\"sso\">{label}</button>"),
-                    )
+                    button_form(v, path, &hidden_fields, &ui::submit("pr gr", "", &label, "sso"))
                 })
                 .unwrap_or_default();
-            let passkey = if confirm.passkeys.is_empty() {
-                String::new()
+            if confirm.passkeys.is_empty() {
+                (String::new(), sso, String::new())
             } else {
-                format!(
-                    "{}\n{}",
-                    passkey_get_form_with(
-                        v,
-                        "/compte/ouvrir-admin",
-                        confirm.passkeys,
-                        &v.tr("Confirmer avec une passkey", "Confirm with a passkey"),
-                        &format!("{hidden_fields}\n{}\n", hidden("action", "ouvrir"))
-                    ),
-                    passkey_unsupported(v),
-                )
-            };
-            (v.tr("De n'importe où, par KyberNow Share, à cette adresse :", "From anywhere, through KyberNow Share, at this address:"), format!("{sso}\n{passkey}{cancel}"))
+                let class = if sso.is_empty() { "pr gr" } else { "gr" };
+                let button = ui::submit(class, "passkey", &k("relay.approve.admin.confirmWithAPasskey"), "");
+                let passkey = passkey_button(v, path, confirm.passkeys, &format!("{hidden_fields}{}", hidden("action", "ouvrir")), "", &button);
+                (String::new(), format!("{sso}{passkey}"), format!("{}{}", passkey_failed(&k("relay.forms.passkey.thePasskeyDidntGoThrough")), passkey_missing(v)))
+            }
         }
     };
-    let then = if station_key {
-        format!(
-            "<p class=\"hint\">{}</p>\n",
-            v.tr(
-                "Ensuite, l'ordinateur vous demandera sa clé d'Admin à distance, ajoutée sur place : le relais ne peut pas ouvrir Admin à votre place.",
-                "Then the computer will ask for its remote Admin key, added on site: the relay can't open Admin in your place.",
-            )
-        )
+    let lead = if station_key {
+        k("relay.approve.admin.adminChangesTheComputersSettings")
     } else {
-        String::new()
+        v.tr("Admin change les réglages de l’ordinateur.", "Admin changes the computer’s settings.")
     };
-    let card = format!(
-        "<h1>{title}</h1>\n<p class=\"help\">{where_}</p>\n<p class=\"help\"><b>{host}</b></p>\n{then}<p class=\"hint\">{check}</p>\n{form}",
-        host = esc(host),
-        check = v.tr("Vous n'avez pas demandé à ouvrir Admin à l'instant ? Annulez.", "You didn't just ask to open Admin? Cancel."),
-    );
-    super::page_with(v, &title, "/compte/ouvrir-admin", "", &card)
+    let body = format!("{top}<dl class=\"w-fiche\">{facts}</dl><div class=\"act\">{buttons}{cancel}</div>{missing}<p class=\"w-aide\">{}</p>", k("relay.approve.admin.youDidntJustAskTo"));
+    page90(v, path, &h_with(v.lang, "relay.approve.admin.openAdminOn", &[("ordinateur", computer)]), &lead, false, &body)
+}
+
+/// Sans nommer la page du réglage : « Sécurité » en 0.90, « Hors de chez vous » avant.
+fn remote_admin_off(v: &View<'_>, computer: &str) -> String {
+    let computer = esc(computer);
+    match v.lang {
+        Lang::Fr => t(
+            v.lang,
+            &format!("Admin à distance est coupé sur {computer}. Le lien marche si vous êtes sur le même réseau. Pour l’ouvrir d’ailleurs, allumez-le dans Admin, sur l’ordinateur."),
+            "",
+        ),
+        Lang::En => format!("Remote Admin is off on {computer}. The link works if you are on the same network. To open it from elsewhere, turn it on in Admin, on the computer."),
+    }
 }
 
 /// Admin à distance est coupé : le lien ne vaut que sur le réseau de l'ordinateur.
 pub fn admin_lan_only(v: &View<'_>, computer: &str, lan: Option<&str>) -> String {
-    let title = v.tr("Admin sur le réseau seulement", "Admin on the network only");
     let open = match lan {
-        Some(url) => format!("<a class=\"btn kn-primary\" href=\"{}\">{}</a>", esc(url), v.tr("Ouvrir sur le réseau", "Open on the network")),
+        Some(url) => ui::link(&esc(url), "pr gr", "network", &h(v.lang, "relay.approve.adminloc.openOnTheNetwork")),
         None => String::new(),
     };
-    let card = format!(
-        "<h1>{title}</h1>\n<p class=\"help\">{text}</p>\n{open}\n<p class=\"acct-links\"><a href=\"/compte/ordinateurs{q}\">{back}</a></p>",
-        text = match v.lang {
-            Lang::Fr => t(
-                v.lang,
-                &format!("Admin à distance est coupé sur {} : ce lien ne marche que chez vous, sur le même réseau. Allumez-le dans Admin › Hors de chez vous.", esc(computer)),
-                "",
-            ),
-            Lang::En => format!("Remote Admin is off on {}: this link only works at home, on the same network. Turn it on in Admin › Away from home.", esc(computer)),
-        },
-        q = v.q(),
-        back = v.tr("Vos ordinateurs", "Your computers"),
-    );
-    super::page_with(v, &title, "/compte/admin", "", &card)
+    let body = format!("<div class=\"act\">{open}{}</div>", ui::link(&format!("/compte/ordinateurs{}", v.q()), "gr", "", &h(v.lang, "admin.common.back")));
+    page90(
+        v,
+        "/compte/admin",
+        &h(v.lang, "relay.approve.adminloc.adminOpensOnlyAtHome"),
+        &remote_admin_off(v, computer),
+        false,
+        &body,
+    )
 }
 
 /// Vers Admin, avec le jeton (lien, et rafraîchissement sans script).
 pub fn open_admin_go(v: &View<'_>, target: &str) -> String {
-    let title = v.tr("Ouverture d'Admin", "Opening Admin");
-    let card = format!(
-        "<h1>{title}</h1>\n<p class=\"help\">{help}</p>\n<a class=\"btn kn-primary\" href=\"{target}\">{open}</a>",
-        help = v.tr("Admin s'ouvre ; sinon, ce bouton (le lien vaut 2 minutes).", "Admin is opening; otherwise, this button (the link is valid for 2 minutes)."),
-        target = esc(target),
-        open = v.tr("Ouvrir Admin", "Open Admin"),
-    );
-    super::page_with_head(v, &title, "/compte/ouvrir-admin", "", &card, &super::refresh_to(target))
+    page90_head(
+        v,
+        "/compte/ouvrir-admin",
+        &v.tr("Admin s’ouvre", "Opening Admin"),
+        &v.tr("Rien ne se passe ? Ce bouton l’ouvre pendant deux minutes.", "Nothing happening? This button opens it for two minutes."),
+        true,
+        &ui::link(&esc(target), "pr gr", "", &v.tr("Ouvrir Admin", "Open Admin")),
+        &super::refresh_to(target),
+    )
 }
 
 // --- Un lien d'accès ------------------------------------------------------------------
 
-/// « {nom} vous ouvre {ordinateur} ».
+/// « {nom} vous ouvre {ordinateur} », échappé.
 pub fn link_title(lang: Lang, by: &str, computer: &str) -> String {
-    match lang {
-        Lang::Fr => t(lang, &format!("{by} vous ouvre {computer}"), ""),
-        Lang::En => format!("{by} opens {computer} to you"),
-    }
+    h_with(lang, "relay.approve.lien.hasGivenYouAccessTo", &[("personne", by), ("ordinateur", computer)])
 }
 
 /// Un lien d'accès, sans être connecté : se connecter ou créer un compte, puis revenir au lien.
 pub fn link_sign_in(v: &View<'_>, here: &str, by: &str, computer: &str) -> String {
-    let title = link_title(v.lang, &esc(by), &esc(computer));
-    let card = format!(
-        "<h1>{title}</h1>\n<p class=\"help\">{help}</p>\n<div class=\"acct-actions\">\n<a class=\"btn kn-primary\" href=\"/compte/connexion{q}\">{sign_in}</a>\n<a class=\"btn btn-ghost\" href=\"/compte/inscription{q}\">{sign_up}</a>\n</div>",
-        help = v.tr(
-            "Connectez-vous à votre compte KyberNow, ou créez-en un : vous reviendrez ici pour accepter.",
-            "Sign in to your KyberNow account, or create one: you'll come back here to accept.",
-        ),
-        q = v.q(),
-        sign_in = v.tr("Se connecter", "Sign in"),
-        sign_up = v.tr("Créer un compte", "Create an account"),
+    let q = v.q();
+    let body = format!(
+        "<div class=\"act\">{}{}</div>",
+        ui::link(&format!("/compte/connexion{q}"), "pr gr", "", &h(v.lang, "relay.forms.connexion.signInToYourAccount")),
+        ui::link(&format!("/compte/inscription{q}"), "gr", "", &h(v.lang, "relay.public.create")),
     );
-    super::page(v, &title, here, false, &card)
+    let lead = v.tr(
+        "Connectez-vous, ou créez votre compte : vous reviendrez ici pour accepter.",
+        "Sign in, or create your account: you’ll come back here to accept.",
+    );
+    page90(v, here, &link_title(v.lang, by, computer), &lead, false, &body)
+}
+
+/// Ce qu'un droit permet, dit à la personne qui le reçoit : `(picto, titre, texte)`.
+fn right_received(v: &View<'_>, r: Right, by: &str) -> (&'static str, String, String) {
+    let k = |key: &str| h(v.lang, key);
+    match r {
+        Right::View => ("oeil", k("relay.space.watch"), v.tr("Voir l’écran, sans rien toucher.", "See the screen, without touching anything.")),
+        Right::Session => ("ecran", k("relay.approve.lien.openTheDesktop"), k("relay.approve.lien.useTheComputerAsIf")),
+        Right::Share => ("guests", k("relay.approve.lien.joinShares"), h_with(v.lang, "relay.approve.lien.comeInWithoutACode", &[("personne", by)])),
+        Right::Lend => ("pad", k("relay.space.borrowToPlay"), v.tr("Jouer aux jeux permis, quand l’ordinateur est libre.", "Play the allowed games, when the computer is free.")),
+        Right::Admin => ("reglages", k("relay.space.administer"), k("relay.space.changeItsSettingsInAdmin")),
+    }
 }
 
 /// Un lien d'accès, connecté : les droits en mots, l'échéance éventuelle, « Accepter ».
+#[allow(clippy::too_many_arguments)]
 pub fn link_accept(v: &View<'_>, here: &str, by: &str, computer: &str, rights: &Rights, until: Option<i64>, needs_2fa: bool) -> String {
-    let title = link_title(v.lang, &esc(by), &esc(computer));
-    let until = match until {
-        Some(end) => format!(
-            "<p class=\"help\">{}</p>\n",
-            match v.lang {
-                Lang::Fr => t(v.lang, &format!("Jusqu'au {}.", end_date(v.lang, end)), ""),
-                Lang::En => format!("Until {}.", end_date(v.lang, end)),
-            }
-        ),
-        None => String::new(),
+    let lead = match until {
+        Some(end) => h_with(v.lang, "relay.approve.lien.hereIsWhatYouWill", &[("date", &crate::pages::long_date(v.lang, end - 43_200))]),
+        None => v.tr("Voici ce que vous pourrez y faire.", "Here is what you will be able to do on it."),
     };
-    let admin = if needs_2fa {
+    let list: String = rights
+        .iter()
+        .map(|r| {
+            let (icon, title, text) = right_received(v, r, by);
+            ui::row(&ui::pic(icon), &title, &text, "")
+        })
+        .collect();
+    let warn = if needs_2fa {
         format!(
-            "<p class=\"hint\">{}</p>\n",
+            "<p class=\"w-note\">{}</p>",
             v.tr(
-                "Le droit Administrer ne comptera qu'avec la double authentification (ou une passkey) sur votre compte.",
-                "The Administer right will only count with two-factor authentication (or a passkey) on your account.",
+                "Administrer ne comptera qu’avec un compte protégé : une passkey, ou une application de codes.",
+                "Administer will only count with a protected account: a passkey, or a code app.",
             )
         )
     } else {
         String::new()
     };
-    let inner = format!(
-        "<div class=\"acct-actions\">\n<button class=\"btn kn-primary\" type=\"submit\">{accept}</button>\n<a class=\"btn btn-ghost\" href=\"/compte/ordinateurs{q}\">{later}</a>\n</div>",
-        accept = v.tr("Accepter", "Accept"),
-        later = v.tr("Pas maintenant", "Not now"),
-        q = v.q(),
+    let body = format!(
+        "<ul class=\"w-liste\">{list}</ul>{warn}<div class=\"act\">{}{}</div>",
+        button_form(v, here, "", &ui::submit("pr gr", "", &h(v.lang, "relay.approve.lien.accept"), "")),
+        ui::link(&format!("/compte/ordinateurs{}", v.q()), "gr", "", &h(v.lang, "relay.approve.lien.notNow")),
     );
-    let card = format!(
-        "<h1>{title}</h1>\n<p class=\"help\">{what}</p>\n<ul class=\"acct-rights\">{list}</ul>\n{until}{admin}{form}",
-        what = v.tr("Ce que vous pourrez y faire :", "What you'll be able to do on it:"),
-        list = rights.iter().map(|r| format!("<li><b>{}</b> · {}</li>", right_name(v.lang, r), right_help(v, r))).collect::<String>(),
-        form = v.form(here, "", &inner),
-    );
-    super::page(v, &title, here, false, &card)
+    page90(v, here, &link_title(v.lang, by, computer), &lead, false, &body)
+}
+
+/// Un lien qui ne sert plus : utilisé, échu, annulé, illisible ; `by` : la personne qui l'a créé, si on la connaît.
+pub fn link_dead(v: &View<'_>, here: &str, by: Option<&str>, expired: bool) -> String {
+    let lead = match by {
+        Some(by) if !expired => h_with(v.lang, "relay.approve.lienmort.itHasAlreadyBeenUsed", &[("personne", by)]),
+        Some(by) => match v.lang {
+            Lang::Fr => t(v.lang, &format!("Il n’est plus valable. Demandez un nouveau lien à {}.", esc(by)), ""),
+            Lang::En => format!("It is no longer valid. Ask {} for a new link.", esc(by)),
+        },
+        None => v.tr("Il est incomplet, ou il n’existe plus. Demandez-en un nouveau à la personne qui vous l’a envoyé.", "It is incomplete, or no longer exists. Ask the person who sent it to you for a new one."),
+    };
+    let body = ui::link(&format!("/compte/ordinateurs{}", v.q()), "gr", "", &h(v.lang, "relay.space.tour.viewYourComputers"));
+    page90(v, here, &h(v.lang, "relay.approve.lienmort.thisLinkNoLongerWorks"), &lead, false, &body)
 }
 
 // --- Le journal ------------------------------------------------------------------------
@@ -2675,14 +2661,14 @@ pub fn link_accept(v: &View<'_>, here: &str, by: &str, computer: &str, rights: &
 /// Une ligne du journal en mots.
 pub fn log_text(lang: Lang, l: &LogLine) -> String {
     let d = |k: &str| l.detail.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let who = if l.actor_name.is_empty() { t(lang, "Quelqu'un", "Someone") } else { l.actor_name.clone() };
+    let who = if l.actor_name.is_empty() { t(lang, "Quelqu’un", "Someone") } else { l.actor_name.clone() };
     let role = |k: &str| Role::parse(&d(k)).map(|r| role_name(lang, r)).unwrap_or_default();
     let rights = || rights_words(lang, &super::super::people::parse_rights(&d("rights")));
     let fr = |s: String| t(lang, &s, "");
     match (l.kind.as_str(), lang) {
-        ("organisation_creee", Lang::Fr) => fr(format!("{who} a créé l'organisation")),
+        ("organisation_creee", Lang::Fr) => fr(format!("{who} a créé l’organisation")),
         ("organisation_creee", Lang::En) => format!("{who} created the organization"),
-        ("organisation_renommee", Lang::Fr) => fr(format!("{who} a renommé l'organisation en {}", d("name"))),
+        ("organisation_renommee", Lang::Fr) => fr(format!("{who} a renommé l’organisation en {}", d("name"))),
         ("organisation_renommee", Lang::En) => format!("{who} renamed the organization to {}", d("name")),
         ("membre_invite", Lang::Fr) => fr(format!("{} invité comme {} par {who}", d("email"), role("role"))),
         ("membre_invite", Lang::En) => format!("{} invited as {} by {who}", d("email"), role("role")),
@@ -2692,13 +2678,13 @@ pub fn log_text(lang: Lang, l: &LogLine) -> String {
         ("role_change", Lang::En) => format!("{who} made {} {}", d("member"), role("role")),
         ("membre_retire", Lang::Fr) => fr(format!("{who} a retiré {}", d("member"))),
         ("membre_retire", Lang::En) => format!("{who} removed {}", d("member")),
-        ("membre_parti", Lang::Fr) => fr(format!("{who} a quitté l'organisation")),
+        ("membre_parti", Lang::Fr) => fr(format!("{who} a quitté l’organisation")),
         ("membre_parti", Lang::En) => format!("{who} left the organization"),
-        ("invitation_annulee", Lang::Fr) => fr(format!("{who} a annulé l'invitation de {}", d("email"))),
+        ("invitation_annulee", Lang::Fr) => fr(format!("{who} a annulé l’invitation de {}", d("email"))),
         ("invitation_annulee", Lang::En) => format!("{who} cancelled the invitation of {}", d("email")),
-        ("invitation_renvoyee", Lang::Fr) if !d("station").is_empty() => fr(format!("{who} a renvoyé l'invitation de {} à {}", d("to"), d("station"))),
-        ("invitation_renvoyee", Lang::En) if !d("station").is_empty() => format!("{who} resent {}'s invitation to {}", d("to"), d("station")),
-        ("invitation_renvoyee", Lang::Fr) => fr(format!("{who} a renvoyé l'invitation de {}", d("email"))),
+        ("invitation_renvoyee", Lang::Fr) if !d("station").is_empty() => fr(format!("{who} a renvoyé l’invitation de {} à {}", d("to"), d("station"))),
+        ("invitation_renvoyee", Lang::En) if !d("station").is_empty() => format!("{who} resent {}’s invitation to {}", d("to"), d("station")),
+        ("invitation_renvoyee", Lang::Fr) => fr(format!("{who} a renvoyé l’invitation de {}", d("email"))),
         ("invitation_renvoyee", Lang::En) => format!("{who} resent the invitation of {}", d("email")),
         ("groupe_cree", Lang::Fr) => fr(format!("{who} a créé le groupe {}", d("group"))),
         ("groupe_cree", Lang::En) => format!("{who} created the group {}", d("group")),
@@ -2710,8 +2696,8 @@ pub fn log_text(lang: Lang, l: &LogLine) -> String {
         ("groupe_membre_retire", Lang::En) => format!("{who} took {} out of the group {}", d("member"), d("group")),
         ("droits_donnes", Lang::Fr) => fr(format!("{who} a donné {} à {} sur {}", rights(), d("to"), d("station"))),
         ("droits_donnes", Lang::En) => format!("{who} gave {} to {} on {}", rights(), d("to"), d("station")),
-        ("droits_retires", Lang::Fr) => fr(format!("{who} a retiré l'accès de {} à {}", d("to"), d("station"))),
-        ("droits_retires", Lang::En) => format!("{who} removed {}'s access to {}", d("to"), d("station")),
+        ("droits_retires", Lang::Fr) => fr(format!("{who} a retiré l’accès de {} à {}", d("to"), d("station"))),
+        ("droits_retires", Lang::En) => format!("{who} removed {}’s access to {}", d("to"), d("station")),
         ("station_rattachee", Lang::Fr) => fr(format!("{who} a rattaché {}", d("station"))),
         ("station_rattachee", Lang::En) => format!("{who} attached {}", d("station")),
         ("station_detachee", Lang::Fr) => fr(format!("{who} a détaché {}", d("station"))),
@@ -2722,34 +2708,34 @@ pub fn log_text(lang: Lang, l: &LogLine) -> String {
         ("station_enrolee", Lang::En) if !d("group").is_empty() => format!("{} enrolled with the token {}, filed in {}", d("station"), d("token"), d("group")),
         ("station_enrolee", Lang::Fr) => fr(format!("{} enrôlée par le jeton {}", d("station"), d("token"))),
         ("station_enrolee", Lang::En) => format!("{} enrolled with the token {}", d("station"), d("token")),
-        ("jeton_cree", Lang::Fr) => fr(format!("{who} a créé le jeton d'enrôlement {}", d("token"))),
+        ("jeton_cree", Lang::Fr) => fr(format!("{who} a créé le jeton d’enrôlement {}", d("token"))),
         ("jeton_cree", Lang::En) => format!("{who} created the enrollment token {}", d("token")),
-        ("jeton_revoque", Lang::Fr) => fr(format!("{who} a révoqué le jeton d'enrôlement {}", d("token"))),
+        ("jeton_revoque", Lang::Fr) => fr(format!("{who} a révoqué le jeton d’enrôlement {}", d("token"))),
         ("jeton_revoque", Lang::En) => format!("{who} revoked the enrollment token {}", d("token")),
         ("admin_distance", Lang::Fr) => fr(format!("{} a ouvert Admin de {} à distance", if d("who").is_empty() { who.clone() } else { d("who") }, d("station"))),
-        ("admin_distance", Lang::En) => format!("{} opened {}'s Admin remotely", if d("who").is_empty() { who.clone() } else { d("who") }, d("station")),
+        ("admin_distance", Lang::En) => format!("{} opened {}’s Admin remotely", if d("who").is_empty() { who.clone() } else { d("who") }, d("station")),
         ("acces", Lang::Fr) => fr(format!("{who} a ouvert {} ({})", d("station"), d("device"))),
         ("acces", Lang::En) => format!("{who} opened {} ({})", d("station"), d("device")),
         ("nouvel_appareil", Lang::Fr) => fr(format!("Nouvel appareil pour {} : {} sur {} · e-mail envoyé aux Administrateurs", d("who"), d("device"), d("station"))),
         ("nouvel_appareil", Lang::En) => format!("New device for {}: {} on {} · email sent to the Administrators", d("who"), d("device"), d("station")),
-        ("lien_cree", Lang::Fr) => fr(format!("{who} a créé un lien d'accès à {} ({})", d("station"), rights())),
+        ("lien_cree", Lang::Fr) => fr(format!("{who} a créé un lien d’accès à {} ({})", d("station"), rights())),
         ("lien_cree", Lang::En) => format!("{who} created an access link to {} ({})", d("station"), rights()),
-        ("lien_utilise", Lang::Fr) => fr(format!("{who} a utilisé un lien d'accès à {} ({})", d("station"), rights())),
+        ("lien_utilise", Lang::Fr) => fr(format!("{who} a utilisé un lien d’accès à {} ({})", d("station"), rights())),
         ("lien_utilise", Lang::En) => format!("{who} used an access link to {} ({})", d("station"), rights()),
-        ("lien_revoque", Lang::Fr) => fr(format!("{who} a révoqué un lien d'accès à {}", d("station"))),
+        ("lien_revoque", Lang::Fr) => fr(format!("{who} a révoqué un lien d’accès à {}", d("station"))),
         ("lien_revoque", Lang::En) => format!("{who} revoked an access link to {}", d("station")),
-        ("groupe_ordinateurs_cree", Lang::Fr) => fr(format!("{who} a créé le groupe d'ordinateurs {}", d("group"))),
+        ("groupe_ordinateurs_cree", Lang::Fr) => fr(format!("{who} a créé le groupe d’ordinateurs {}", d("group"))),
         ("groupe_ordinateurs_cree", Lang::En) => format!("{who} created the computer group {}", d("group")),
-        ("groupe_ordinateurs_supprime", Lang::Fr) => fr(format!("{who} a supprimé le groupe d'ordinateurs {}", d("group"))),
+        ("groupe_ordinateurs_supprime", Lang::Fr) => fr(format!("{who} a supprimé le groupe d’ordinateurs {}", d("group"))),
         ("groupe_ordinateurs_supprime", Lang::En) => format!("{who} deleted the computer group {}", d("group")),
-        ("groupe_ordinateurs_ajoute", Lang::Fr) => fr(format!("{who} a mis {} dans le groupe d'ordinateurs {}", d("station"), d("group"))),
+        ("groupe_ordinateurs_ajoute", Lang::Fr) => fr(format!("{who} a mis {} dans le groupe d’ordinateurs {}", d("station"), d("group"))),
         ("groupe_ordinateurs_ajoute", Lang::En) => format!("{who} put {} in the computer group {}", d("station"), d("group")),
-        ("groupe_ordinateurs_retire", Lang::Fr) => fr(format!("{who} a retiré {} du groupe d'ordinateurs {}", d("station"), d("group"))),
+        ("groupe_ordinateurs_retire", Lang::Fr) => fr(format!("{who} a retiré {} du groupe d’ordinateurs {}", d("station"), d("group"))),
         ("groupe_ordinateurs_retire", Lang::En) => format!("{who} took {} out of the computer group {}", d("station"), d("group")),
-        ("groupe_ordinateurs_ouvert", Lang::Fr) => fr(format!("{who} a donné {} à {} sur le groupe d'ordinateurs {}", rights(), d("to"), d("group"))),
+        ("groupe_ordinateurs_ouvert", Lang::Fr) => fr(format!("{who} a donné {} à {} sur le groupe d’ordinateurs {}", rights(), d("to"), d("group"))),
         ("groupe_ordinateurs_ouvert", Lang::En) => format!("{who} gave {} to {} on the computer group {}", rights(), d("to"), d("group")),
-        ("groupe_ordinateurs_ferme", Lang::Fr) => fr(format!("{who} a retiré l'accès de {} au groupe d'ordinateurs {}", d("to"), d("group"))),
-        ("groupe_ordinateurs_ferme", Lang::En) => format!("{who} removed {}'s access to the computer group {}", d("to"), d("group")),
+        ("groupe_ordinateurs_ferme", Lang::Fr) => fr(format!("{who} a retiré l’accès de {} au groupe d’ordinateurs {}", d("to"), d("group"))),
+        ("groupe_ordinateurs_ferme", Lang::En) => format!("{who} removed {}’s access to the computer group {}", d("to"), d("group")),
         ("ordinateur_deplace", Lang::Fr) => fr(format!("{who} a déplacé {} de {} vers {}", d("station"), d("from"), d("to"))),
         ("ordinateur_deplace", Lang::En) => format!("{who} moved {} from {} to {}", d("station"), d("from"), d("to")),
         (kind, _) => kind.to_string(),
@@ -2768,8 +2754,8 @@ fn when(lang: Lang, unix: i64) -> String {
 pub fn log_line(lang: Lang, l: &LogLine, kind: Kind) -> String {
     let text = log_text(lang, l);
     match (lang, kind) {
-        (Lang::Fr, Kind::Family) => text.replace("l'organisation", "la famille"),
-        (Lang::Fr, Kind::Team) => text.replace("l'organisation", "l'équipe"),
+        (Lang::Fr, Kind::Family) => text.replace("l’organisation", "la famille"),
+        (Lang::Fr, Kind::Team) => text.replace("l’organisation", "l’équipe"),
         (Lang::En, Kind::Family) => text.replace("the organization", "the family"),
         (Lang::En, Kind::Team) => text.replace("the organization", "the team"),
     }
@@ -2838,7 +2824,7 @@ pub(super) mod tests {
             online: true,
             rows: vec![
                 PersonRow { grant: None, group: None, name: "Ana (vous)".into(), detail: "Propriétaire".into(), rights: Rights::new(Right::ALL), resend: false },
-                PersonRow { grant: Some(4), group: None, name: "Léa".into(), detail: "lea@exemple.fr · jusqu'au 31/12/2026".into(), rights: Rights::new([Right::Session]), resend: false },
+                PersonRow { grant: Some(4), group: None, name: "Léa".into(), detail: "lea@exemple.fr · jusqu’au 31/12/2026".into(), rights: Rights::new([Right::Session]), resend: false },
                 PersonRow {
                     grant: Some(5),
                     group: None,
@@ -2861,7 +2847,7 @@ pub(super) mod tests {
             can_detach: true,
             my_rights: Rights::new(Right::ALL),
             admin_needs_2fa: false,
-            targets: vec![("org_abc".into(), "Les Lignes Claires (toute l'organisation)".into()), ("org_abc:3".into(), "Les Lignes Claires › Graphistes".into())],
+            targets: vec![("org_abc".into(), "Les Lignes Claires (toute l’organisation)".into()), ("org_abc:3".into(), "Les Lignes Claires › Graphistes".into())],
             form: ("sam@exemple.fr".into(), Rights::new([Right::Session]), "2026-12-31".into()),
             admin: true,
             links: vec![
@@ -2886,7 +2872,7 @@ pub(super) mod tests {
             dest_name: "Les Lignes Claires".into(),
             plan: MovePlan {
                 losing: vec!["Famille Martin".into(), "Les Lignes Claires › Graphistes".into()],
-                station_groups: vec!["Postes de l'atelier".into()],
+                station_groups: vec!["Postes de l’atelier".into()],
                 pending_links: 2,
                 people: vec!["Léa".into(), "sam@exemple.fr".into()],
             },
@@ -2966,13 +2952,13 @@ pub(super) mod tests {
             station_groups: vec![
                 StationGroup {
                     id: 5,
-                    name: "Postes de l'atelier".into(),
+                    name: "Postes de l’atelier".into(),
                     stations: vec![("st3".into(), "Station de rendu".into())],
                     grants: vec![
                         super::super::super::station_groups::GroupGrant {
                             id: 8,
                             sgroup: 5,
-                            group_name: "Postes de l'atelier".into(),
+                            group_name: "Postes de l’atelier".into(),
                             subject: super::super::super::people::Subject::Org { org: 1, name: "Les Lignes Claires".into() },
                             rights: Rights::new([Right::View]),
                             expires_at: None,
@@ -2980,7 +2966,7 @@ pub(super) mod tests {
                         super::super::super::station_groups::GroupGrant {
                             id: 9,
                             sgroup: 5,
-                            group_name: "Postes de l'atelier".into(),
+                            group_name: "Postes de l’atelier".into(),
                             subject: super::super::super::people::Subject::Group { grp: 3, name: "Graphistes".into(), org_name: "Les Lignes Claires".into() },
                             rights: Rights::new([Right::Session, Right::Lend]),
                             expires_at: Some(1_800_000_000),
@@ -2989,7 +2975,7 @@ pub(super) mod tests {
                 },
                 StationGroup { id: 6, name: "Vide".into(), stations: vec![], grants: vec![] },
             ],
-            group_targets: vec![("org".into(), "Les Lignes Claires (toute l'équipe)".into()), ("grp:3".into(), "Groupe Graphistes".into()), ("compte:3".into(), "Membre 3".into())],
+            group_targets: vec![("org".into(), "Les Lignes Claires (toute l’équipe)".into()), ("grp:3".into(), "Groupe Graphistes".into()), ("compte:3".into(), "Membre 3".into())],
             log: kinds.iter().map(|k| line(k)).collect(),
             known: vec![("Léa Martin".into(), "lea@exemple.fr".into())],
             now: 1_700_000_000,
@@ -3009,7 +2995,7 @@ pub(super) mod tests {
             expires_at: 1_800_000_000,
             revoked_at: None,
             sgroup: Some(5),
-            sgroup_name: Some("Postes de l'atelier".into()),
+            sgroup_name: Some("Postes de l’atelier".into()),
         };
         let deploy_view = DeployView {
             id: "org_abc".into(),
@@ -3017,7 +3003,7 @@ pub(super) mod tests {
             role: Role::Owner,
             tokens: vec![(token.clone(), vec![("GRAPH-01".into(), 1_700_000_000)]), (EnrollToken { revoked_at: Some(1), ..token }, vec![])],
             groups: vec![(3, "Graphistes".into())],
-            station_groups: vec![(5, "Postes de l'atelier".into())],
+            station_groups: vec![(5, "Postes de l’atelier".into())],
             new_token: Some("kne_abcdefghijklmnopqrstuvwxyz234567".into()),
             relay: "share.test".into(),
             now: 1_700_000_000,
@@ -3064,6 +3050,9 @@ pub(super) mod tests {
             ("deplacer/rien", move_preview(v, &MoveView { dest: "moi".into(), dest_name: t(v.lang, "vous", "you"), plan: MovePlan::default(), ..move_view.clone() })),
             ("personnes/lien-cree", people(v, &PeopleView { new_link: Some("https://share.test/compte/lien/kla_abcdefghijklmnopqrstuvwxyz234567".into()), ..people_view.clone() }, None)),
             ("personnes/lien-trop", people(v, &PeopleView { link_open: true, link_form: (Rights::new([Right::View]), 30, "2026-12-31".into()), ..people_view.clone() }, Some(Notice::TooManyLinks))),
+            ("lien/mort", link_dead(v, "/compte/lien/kla_x", Some("Ana <b>"), false)),
+            ("lien/echu", link_dead(v, "/compte/lien/kla_x", Some("Ana <b>"), true)),
+            ("lien/illisible", link_dead(v, "/compte/lien/kla_x", None, false)),
             ("lien/connexion", link_sign_in(v, "/compte/lien/kla_x", "Ana <b>", "PC du <salon>")),
             ("lien/accepter", link_accept(v, "/compte/lien/kla_x", "Ana <b>", "PC du <salon>", &Rights::new([Right::View, Right::Admin]), Some(1_800_000_000), true)),
             ("lien/accepter-sans-fin", link_accept(v, "/compte/lien/kla_x", "Ana", "PC", &Rights::new([Right::Session]), None, false)),
@@ -3093,11 +3082,11 @@ pub(super) mod tests {
             ("bienvenue/2-rattache", welcome(v, 2, &Welcome { computer: Some("PC du <salon>".into()), ..welcome_view.clone() })),
             ("bienvenue/3", welcome(v, 3, &welcome_view)),
             ("deployer", deploy(v, &deploy_view, Some(Notice::TokenRevoked))),
-            ("ouvrir-admin", open_admin(v, "PC du salon", "192.168.1.20:8443", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], None, false)),
-            ("ouvrir-admin/distance", open_admin(v, "PC du salon", "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &["Y3JlZA".to_string()], sso: None, sso_done: false }), true)),
-            ("ouvrir-admin/sans-passkey", open_admin(v, "PC du salon", "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: None, sso_done: false }), false)),
-            ("ouvrir-admin/sso", open_admin(v, "PC du salon", "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: Some("Hôtel"), sso_done: false }), false)),
-            ("ouvrir-admin/sso-confirme", open_admin(v, "PC du salon", "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: Some("Hôtel"), sso_done: true }), false)),
+            ("ouvrir-admin", open_admin(v, "PC du salon", ("Ana <b>", "ana@exemple.org"), "192.168.1.20:8443", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], None, false)),
+            ("ouvrir-admin/distance", open_admin(v, "PC du salon", ("Ana <b>", "ana@exemple.org"), "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &["Y3JlZA".to_string()], sso: None, sso_done: false }), true)),
+            ("ouvrir-admin/sans-passkey", open_admin(v, "PC du salon", ("Ana <b>", "ana@exemple.org"), "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: None, sso_done: false }), false)),
+            ("ouvrir-admin/sso", open_admin(v, "PC du salon", ("Ana <b>", "ana@exemple.org"), "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: Some("Hôtel"), sso_done: false }), false)),
+            ("ouvrir-admin/sso-confirme", open_admin(v, "PC du salon", ("Ana <b>", "ana@exemple.org"), "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: Some("Hôtel"), sso_done: true }), false)),
             ("admin-reseau", admin_lan_only(v, "PC du salon", Some("https://192.168.1.20:8443/api/login/kybernow/start"))),
         ]
     }
@@ -3109,7 +3098,7 @@ pub(super) mod tests {
             assert!(text.contains("Claire") && text.contains("Graphistes") && text.contains("Station de rendu"), "{text}");
         }
         let fr = log_text(Lang::Fr, &LogLine { actor_name: String::new(), kind: "acces".into(), detail: json!({ "station": "PC", "device": "iPad" }), ip: None, at: 0 });
-        assert_eq!(fr, "Quelqu'un a ouvert PC (iPad)");
+        assert_eq!(fr, "Quelqu’un a ouvert PC (iPad)");
     }
 }
 

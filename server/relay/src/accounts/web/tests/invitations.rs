@@ -85,7 +85,7 @@ fn invitation_d_un_ordinateur_expiree_puis_renvoyee() {
     let expires = crate::accounts::pages::date(Lang::Fr, sent + INVITE_SECS);
     let sent_day = crate::accounts::pages::date(Lang::Fr, sent);
     assert!(txt(&page).contains(&format!("Invitation envoyée le {sent_day} · expire le {expires}")), "{}", txt(&page));
-    assert!(txt(&page).contains("/compte/ordinateur/renvoyer?lang=fr") && txt(&page).contains("Renvoyer l'invitation"));
+    assert!(txt(&page).contains("/compte/ordinateur/renvoyer?lang=fr") && txt(&page).contains("Renvoyer l’invitation"));
     // 31 jours après : expirée ; Sam s'inscrit, l'ordinateur ne passe pas, l'invitation reste listée.
     w.advance(31 * 86_400);
     ana.sign_in("ana@exemple.org", PASSWORD);
@@ -103,7 +103,7 @@ fn invitation_d_un_ordinateur_expiree_puis_renvoyee() {
     assert!(txt(&r).contains("Invitation renvoyée à sam@exemple.org"), "{}", txt(&r));
     assert_eq!(w.outbox.count_to("sam@exemple.org"), before + 1);
     assert!(w.mail("sam@exemple.org").text.contains("/compte/invitations"));
-    assert_eq!(computers(&w, &sam), json!([]), "rien avant d'accepter");
+    assert_eq!(computers(&w, &sam), json!([]), "rien avant d’accepter");
     assert_eq!(w.accept_invites("sam@exemple.org"), 1);
     assert_eq!(computers(&w, &sam)[0]["rights"], json!(["lend"]));
     assert!(invites(&w, &st).is_empty());
@@ -127,8 +127,8 @@ fn renvoyer_une_fois_par_heure() {
     let count = w.outbox.count_to("zoe@exemple.org");
     w.advance(30 * 60);
     let r = ana.post("/compte/ordinateur/renvoyer?lang=fr", &[("id", &st), ("acces", &id)]);
-    assert!(txt(&r).contains("Invitation déjà renvoyée il y a moins d'une heure."), "{}", txt(&r));
-    assert_eq!(w.outbox.count_to("zoe@exemple.org"), count, "pas d'e-mail");
+    assert!(txt(&r).contains("Invitation déjà renvoyée il y a moins d’une heure."), "{}", txt(&r));
+    assert_eq!(w.outbox.count_to("zoe@exemple.org"), count, "pas d’e-mail");
     let r = ana.post("/compte/ordinateur/renvoyer?lang=en", &[("id", &st), ("acces", &id)]);
     assert!(txt(&r).contains("Invitation already resent less than an hour ago."));
     w.advance(31 * 60);
@@ -186,7 +186,7 @@ fn inviter_un_membre_deja_la_et_renvoyer() {
     let inv = list[0].id.to_string();
     let r = ana.post("/compte/organisation/renvoyer?lang=fr", &[("id", &id), ("invitation", &inv)]);
     assert!(txt(&r).contains("Invitation renvoyée à paul@exemple.org"), "{}", txt(&r));
-    assert_eq!(w.acc.db().org_role(org.id, paul_id).unwrap(), None, "pas avant d'accepter");
+    assert_eq!(w.acc.db().org_role(org.id, paul_id).unwrap(), None, "pas avant d’accepter");
     assert_eq!(w.accept_invites("paul@exemple.org"), 1);
     assert_eq!(w.acc.db().org_role(org.id, paul_id).unwrap(), Some(crate::accounts::orgs::Role::Admin));
     assert!(w.acc.db().org_invites(org.id).unwrap().is_empty());
@@ -197,7 +197,7 @@ fn inviter_un_membre_deja_la_et_renvoyer() {
     let r = ana.post("/compte/organisation/renvoyer?lang=fr", &[("id", &id), ("invitation", &inv)]);
     assert!(txt(&r).contains("Invitation renvoyée à ines@exemple.org"));
     let r = ana.post("/compte/organisation/renvoyer?lang=fr", &[("id", &id), ("invitation", &inv)]);
-    assert!(txt(&r).contains("Invitation déjà renvoyée il y a moins d'une heure."));
+    assert!(txt(&r).contains("Invitation déjà renvoyée il y a moins d’une heure."));
 }
 
 #[test]
@@ -260,7 +260,7 @@ fn personnes_une_fois_chacune() {
     w.accept_invites("lea@exemple.org");
     let page = txt(&ana.get("/compte/personnes?lang=fr"));
     assert_eq!(page.matches("<b>Sam Petit</b>").count(), 1, "{page}");
-    assert!(!page.contains("<b>sam@exemple.org</b>"), "l'invitation va avec le compte");
+    assert!(!page.contains("<b>sam@exemple.org</b>"), "l’invitation va avec le compte");
     assert_eq!(page.matches("<b>Léa</b>").count(), 1);
     // Ajouter Sam par son compte sur le premier remplace l'invitation expirée.
     ana.post("/compte/ordinateur/ajouter?lang=fr", &[("id", &st1), ("email", "sam@exemple.org"), ("lend", "1")]);

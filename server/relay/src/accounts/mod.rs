@@ -406,6 +406,8 @@ impl Accounts {
                 None
             }
         };
+        #[cfg(feature = "vitrine")]
+        let mailer = mail::Folder::from_env().map(|f| Arc::new(f) as Arc<dyn Mailer>).or(mailer);
         let mut accounts = Accounts::with(store, keys, mailer, public_url, Hasher::new(), clock);
         let dir = cfg.secret_key.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
         accounts.stations = stations::Stations::new(stations::SigningKeys::load_or_create(dir)?);

@@ -312,6 +312,28 @@ impl WakeOthers {
         self.stored.lock().unwrap().computers.iter().find(|c| c.id == id).cloned()
     }
 
+    /// Une Station s'annonce à cette adresse. Nouvelle, ou revenue : on peut lui
+    /// parler de nouveau. Si sa carte n'avait pas pu être vérifiée, on lui dit
+    /// n'avoir rien reçu : elle se redira, et sa carte sera relue. Une fois par
+    /// retour, jamais à intervalle régulier.
+    fn announced(&self, id: &str, addr: SocketAddrV4) {
+        if self.seen.lock().unwrap().insert(id.to_string(), addr) == Some(addr) {
+            return;
+        }
+        self.failures.lock().unwrap().remove(id);
+        if self.computer(id).is_some_and(|c| c.target.is_some_and(|t| t.cards.is_empty())) {
+            let again = self.change(|st| {
+                if let Some(c) = st.computers.iter_mut().find(|c| c.id == id) {
+                    (c.told, c.holds) = (None, None);
+                }
+            });
+            if let Err(e) = again {
+                tracing::warn!("réveil : carte à revérifier pas notée : {e:#}");
+            }
+        }
+        self.again.notify_one();
+    }
+
     /// Les cartes et les réseaux de cet ordinateur ; `fresh` : relus maintenant.
     async fn place(&self, fresh: bool) -> (Vec<crate::wake::Card>, Vec<Network>) {
         #[cfg(test)]
@@ -935,10 +957,7 @@ fn watch(s: AppState, daemon: &mdns_sd::ServiceDaemon) -> bool {
                     }
                     names.insert(found.fullname.clone(), id.clone());
                     let addr = SocketAddrV4::new(*ip, found.port);
-                    if s.wake_others.seen.lock().unwrap().insert(id.clone(), addr) != Some(addr) {
-                        s.wake_others.failures.lock().unwrap().remove(&id);
-                        s.wake_others.again.notify_one();
-                    }
+                    s.wake_others.announced(&id, addr);
                 }
                 ServiceEvent::ServiceRemoved(_, fullname) => {
                     if let Some(id) = names.remove(&fullname) {
@@ -1288,6 +1307,11 @@ pub mod testing {
     /// Pas revu depuis ce nombre de jours.
     pub fn last_seen(s: &AppState, id: &str, days: u64) {
         s.wake_others.change(|st| st.computers.iter_mut().filter(|c| c.id == id).for_each(|c| c.seen -= days * DAY)).unwrap();
+    }
+
+    /// `other` s'annonce de nouveau à cette adresse.
+    pub fn back(s: &AppState, other: &AppState, addr: SocketAddrV4) {
+        s.wake_others.announced(&own_id(other).unwrap(), addr);
     }
 
     /// Plus aucune annonce sur le réseau.

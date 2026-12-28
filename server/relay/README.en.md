@@ -9,7 +9,7 @@ The public relay, `share.kybernow.app`, is open to every Station. You can also i
 | File | Contents |
 |---|---|
 | `src/` | The relay server (`kybernow-relay`): QUIC and TCP connections, Stations and clients, codes, web pages (`pages.rs`, `assets.rs`), accounts (`accounts/`), browser proxy, metrics |
-| `assets/` | What the pages embed: stylesheet (`share.css`, written by hand, with the brand tokens `kybernow.css`), Archivo and Martian Mono fonts reduced to Latin, icons, the KyberNow Share logo and favicon |
+| `assets/` | What the pages embed: stylesheet (`relais.css`, written by hand), Archivo and Martian Mono fonts reduced to Latin, and the copies of the 0.90 brand (`brand/v3`): tokens, pictograms, block, logo and page texts (`textes/`) |
 | `tunnel/` | The tunnel crate (`kybernow-tunnel`), shared with Admin and the apps' core |
 | `Dockerfile` | The image: built with Rust 1.89, then the binary alone on distroless, without root |
 | `docker-compose.yml` | The relay, lego, which obtains and renews the certificate (or copies the one you already have), and updater, the nightly update |
@@ -275,15 +275,31 @@ docker compose up -d relay
 - **Health**: `docker compose ps` shows the health check's state (`kybernow-relay --healthcheck`).
 - **Pages**: `https://<name>/` (code entry; `https://<name>:<port>/` other than 443), `/j/<code>`, `/privacy`, `/assets/…`, `/v1/health`, `/journal/<id>` and `/v1/journal…` (logs dropped by TVs and Link OS, encrypted on the device, kept in memory for one hour at most: [docs/relais.en.md](../../docs/relais.en.md#dropping-a-log)); with accounts, `/compte/…`, `/conditions` and `/confidentialite`.
 
-## The home page
+## The pages
 
-`https://<name>/` keeps only the essentials: the KyberNow Share logo, the “Join with a code” field (it sends `/j?code=…`, which redirects to the computer's page or says why not), a “Discover KyberNow” link to the site and the privacy page. The site presents KyberNow; the links lead to `https://www.kybernow.app/`, in French or English depending on the page. The texts follow [docs/ton-du-site.en.md](../../docs/ton-du-site.en.md), with no list of platforms.
+The relay's pages follow the 0.90 mockups (`docs/refonte-0.90/cristal`) to the pixel. The server writes them whole: they work without JavaScript, in light and dark following the system, from 320 points wide to a large screen, with a keyboard and with a screen reader.
 
-- **Language**: French if the browser is set to French, English otherwise (`Accept-Language`); `?lang=en` or `?lang=fr` forces the language (the “EN” or “FR” link of the other pages), with no cookie, and the form keeps it through to `/j`.
-- **Files**: everything comes from the relay, nothing from a third party. `/assets/share.css` (tokens and layout, a single stylesheet), `/assets/archivo.woff2`, `/assets/martian-mono.woff2`, `/assets/kybernow-share-dark.svg`, `/assets/kybernow-favicon.svg` and `/assets/kybernow-share-mail.png` (the account emails' logo, unversioned) are embedded in the binary (`include_bytes!`, about 95 KB more); the icons are written inline in the page. Every address carries the files' version (`?v=`, eight digits of a SHA-256 of their content): the response is kept for a year (`immutable`), and a changed file changes address. An unknown address gives the “not found” page.
-- **Content policy**: `default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`. No script, no cookie, no audience measurement, no request to another site. The pages stay `noindex`. The only exception outside accounts: a log's page (`/journal/<id>`), which adds `script-src 'self'; connect-src 'self'` for its script `/assets/journal.js` (decrypt and decompress in the browser; a single request, to this relay).
+`https://<name>/` keeps only the essentials: the “Join with a code” field (it sends `/j?code=…`, which redirects to the computer's page or says why not), the way into the account when the relay has them, what KyberNow is and the privacy page. The links to the site lead to `https://www.kybernow.app/`, in French or English depending on the page. The texts follow [docs/ton-du-site.en.md](../../docs/ton-du-site.en.md), with no list of platforms.
+
+- **Code**: `src/ui.rs` (the components: button, field, checkbox, list, summary, form page, reading page; it escapes everything it is given as text), `src/textes.rs` (the texts, by key), `src/pages.rs` (home, privacy, log, errors), `src/accounts/pages.rs` and `console_pages.rs` (accounts).
+- **Texts**: the shared catalogues `apps/core/src/i18n/ecrans/relay.*.json` and `admin.*.json`, drawn from the mockups and copied into `assets/textes/`. A text the mockups don't have is written next to the code, in French and English (`t(lang, "…", "…")`).
+- **Language**: French if the browser is set to French, English otherwise (`Accept-Language`); `?lang=en` or `?lang=fr` forces the language (the “English” or “Français” link of every page), with no cookie, and the forms keep it.
+- **Files**: everything comes from the relay, nothing from a third party. `/assets/relais.css` (tokens and layout, a single stylesheet), `/assets/archivo.woff2`, `/assets/martian-mono.woff2`, the block (`.webp`, light and dark), the symbol and `/assets/kybernow-share-mail.png` (the emails' logo, unversioned) are embedded in the binary (`include_bytes!`); the pictograms and the logo are written inline in the page. Every address carries the files' version (`?v=`, eight digits of a SHA-256 of their content): the response is kept for a year (`immutable`), and a changed file changes address. An unknown address gives the “not found” page.
+- **Content policy**: `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`. On the home page, `form-action` also allows this relay's Stations (`https://*.<domain>`, and the end-to-end certificate zone): the code form answers with a redirect to one of them, which the browser checks too. No inline style, no cookie outside accounts, no audience measurement, no request to another site. The pages stay `noindex`. Three exceptions, with the relay's own scripts only (`script-src 'self'`): the home page (`/assets/accueil.js`: the six boxes of the code and the wait; without it, an ordinary field), the accounts (`/assets/passkey.js`, `/assets/tz.js`) and a log's page (`/journal/<id>`), which also adds `connect-src 'self'` for `/assets/journal.js` (decrypt and decompress in the browser; a single request, to this relay).
 - **Ports**: the page never writes the relay's address (relative paths); it is the same on the listening port and on the public port (`https://<name>` without a port at 443).
-- **Rebuilding the files**: `share.css` is written by hand. The others come from the brand files: the logo and favicon by `node brand/v2/tools/generate.mjs`, and the rest (`kybernow.css`, fonts reduced to Latin, icons from `site/assets/icons.svg`, licences) by `scripts/relay-assets.py`, which needs `fonttools` and `brotli` (`python3 -m venv /tmp/fonts && /tmp/fonts/bin/pip install fonttools brotli`). The Docker image only sees this folder: the copies are in the repository.
+- **Rebuilding the files**: `relais.css` is written by hand. The copies of `brand/v3` (tokens, pictograms, block, symbol, texts): `node brand/v3/tools/generer.mjs`; a test says when one is out of date. The fonts reduced to Latin and their licences: `scripts/relay-assets.py`, which needs `fonttools` and `brotli` (`python3 -m venv /tmp/fonts && /tmp/fonts/bin/pip install fonttools brotli`). The Docker image only sees this folder: the copies are in the repository.
+
+### Comparing with the mockups, playing the journeys
+
+The `vitrine` feature (`--features vitrine`) never enters the image: it is only for tests.
+
+```sh
+cd server/relay && KN_PAGES_DIR=/tmp/relais cargo test --lib --features vitrine ecrire_la_vitrine
+cd tests/maquettes && BANC_PAGES=/tmp/relais node banc.mjs essaie relais        # every screen against its mockup
+node server/relay/tests/parcours.mjs                                             # the journeys, in a real Chrome
+```
+
+`parcours.mjs` starts a local relay (`tests/atelier.rs`) with two fake Stations and emails written to a folder, then plays the journeys and looks at every page: overflow from 320 to 1440 points, named fields, a single heading, no console error. Nothing leaves the machine.
 
 ## Development
 

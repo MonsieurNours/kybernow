@@ -9,7 +9,7 @@ Le relais public, `share.kybernow.app`, est ouvert à toutes les Stations. Vous 
 | Fichier | Contenu |
 |---|---|
 | `src/` | Le serveur relais (`kybernow-relay`) : connexions QUIC et TCP, Stations et clients, codes, pages web (`pages.rs`, `assets.rs`), comptes (`accounts/`), mandataire du navigateur, métriques |
-| `assets/` | Ce que les pages embarquent : feuille de styles (`share.css`, écrite à la main, avec les jetons de la charte `kybernow.css`), polices Archivo et Martian Mono réduites au latin, icônes, logo et favicon de KyberNow Share |
+| `assets/` | Ce que les pages embarquent : feuille de styles (`relais.css`, écrite à la main), polices Archivo et Martian Mono réduites au latin, et les copies de la charte 0.90 (`brand/v3`) : jetons, pictos, bloc, logo et textes des pages (`textes/`) |
 | `tunnel/` | Le crate du tunnel (`kybernow-tunnel`), partagé avec Admin et le cœur des apps |
 | `Dockerfile` | L'image : compilée avec Rust 1.89, puis le binaire seul sur distroless, sans root |
 | `docker-compose.yml` | Le relais, lego, qui obtient et renouvelle le certificat (ou recopie celui que vous avez déjà), et updater, la mise à jour de la nuit |
@@ -275,15 +275,31 @@ docker compose up -d relay
 - **Santé** : `docker compose ps` montre l'état du contrôle de santé (`kybernow-relay --healthcheck`).
 - **Pages** : `https://<nom>/` (saisie du code ; `https://<nom>:<port>/` hors du 443), `/j/<code>`, `/privacy`, `/assets/…`, `/v1/health`, `/journal/<id>` et `/v1/journal…` (les journaux déposés par les téléviseurs et Link OS, chiffrés sur l'appareil, gardés en mémoire une heure au plus : [docs/relais.md](../../docs/relais.md#dépôt-dun-journal)) ; avec les comptes, `/compte/…`, `/conditions` et `/confidentialite`.
 
-## La page d'accueil
+## Les pages
 
-`https://<nom>/` ne garde que l'essentiel : le logo de KyberNow Share, le champ « Rejoindre avec un code » (il envoie `/j?code=…`, qui renvoie vers la page de l'ordinateur ou dit pourquoi pas), un lien « Découvrir KyberNow » vers le site et la confidentialité. Le site présente KyberNow ; les liens mènent à `https://www.kybernow.app/`, en français ou en anglais selon la page. Les textes suivent [docs/ton-du-site.md](../../docs/ton-du-site.md), sans liste de plateformes.
+Les pages du relais suivent les maquettes de la 0.90 (`docs/refonte-0.90/cristal`), au pixel près. Le serveur les écrit entières : elles marchent sans JavaScript, en clair et en sombre suivant le système, de 320 points de large à un grand écran, au clavier et au lecteur d'écran.
 
-- **Langue** : français si le navigateur est en français, anglais sinon (`Accept-Language`) ; `?lang=en` ou `?lang=fr` force la langue (le lien « EN » ou « FR » des autres pages), sans cookie, et le formulaire le garde jusqu'à `/j`.
-- **Fichiers** : tout vient du relais, rien d'un tiers. `/assets/share.css` (jetons et mise en page, une seule feuille), `/assets/archivo.woff2`, `/assets/martian-mono.woff2`, `/assets/kybernow-share-dark.svg`, `/assets/kybernow-favicon.svg` et `/assets/kybernow-share-mail.png` (le logo des e-mails des comptes, sans version) sont embarqués dans le binaire (`include_bytes!`, environ 95 Ko de plus) ; les icônes sont écrites en ligne dans la page. Chaque adresse porte la version des fichiers (`?v=`, huit chiffres d'un SHA-256 de leur contenu) : la réponse se garde un an (`immutable`), et un fichier changé change d'adresse. Une adresse inconnue donne la page « introuvable ».
-- **Politique de contenu** : `default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`. Pas de script, pas de cookie, pas de mesure d'audience, aucune requête vers un autre site. Les pages restent en `noindex`. Seule exception hors des comptes : la page d'un journal (`/journal/<id>`), qui ajoute `script-src 'self'; connect-src 'self'` pour son script `/assets/journal.js` (déchiffrer et décompresser dans le navigateur ; une seule requête, vers ce relais).
+`https://<nom>/` ne garde que l'essentiel : le champ « Rejoindre avec un code » (il envoie `/j?code=…`, qui renvoie vers la page de l'ordinateur ou dit pourquoi pas), l'entrée du compte quand le relais en a, ce qu'est KyberNow et la confidentialité. Les liens vers le site mènent à `https://www.kybernow.app/`, en français ou en anglais selon la page. Les textes suivent [docs/ton-du-site.md](../../docs/ton-du-site.md), sans liste de plateformes.
+
+- **Code** : `src/ui.rs` (les composants : bouton, champ, case, liste, fiche, page à formulaire, page à lire ; il échappe tout ce qu'on lui donne en texte), `src/textes.rs` (les textes, par clé), `src/pages.rs` (accueil, confidentialité, journal, erreurs), `src/accounts/pages.rs` et `console_pages.rs` (comptes).
+- **Textes** : les catalogues communs `apps/core/src/i18n/ecrans/relay.*.json` et `admin.*.json`, tirés des maquettes et copiés dans `assets/textes/`. Un texte que les maquettes n'ont pas s'écrit à côté du code, en français et en anglais (`t(lang, "…", "…")`).
+- **Langue** : français si le navigateur est en français, anglais sinon (`Accept-Language`) ; `?lang=en` ou `?lang=fr` force la langue (le lien « English » ou « Français » de chaque page), sans cookie, et les formulaires le gardent.
+- **Fichiers** : tout vient du relais, rien d'un tiers. `/assets/relais.css` (jetons et mise en page, une seule feuille), `/assets/archivo.woff2`, `/assets/martian-mono.woff2`, le bloc (`.webp`, clair et sombre), le symbole et `/assets/kybernow-share-mail.png` (le logo des e-mails, sans version) sont embarqués dans le binaire (`include_bytes!`) ; les pictos et le logo sont écrits en ligne dans la page. Chaque adresse porte la version des fichiers (`?v=`, huit chiffres d'un SHA-256 de leur contenu) : la réponse se garde un an (`immutable`), et un fichier changé change d'adresse. Une adresse inconnue donne la page « introuvable ».
+- **Politique de contenu** : `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`. À l'accueil, `form-action` admet en plus les Stations de ce relais (`https://*.<domaine>`, et la zone des certificats de bout en bout) : le formulaire du code répond par une redirection vers l'une d'elles, que le navigateur vérifie aussi. Pas de style en ligne, pas de cookie hors des comptes, pas de mesure d'audience, aucune requête vers un autre site. Les pages restent en `noindex`. Trois exceptions, avec les scripts du relais seulement (`script-src 'self'`) : l'accueil (`/assets/accueil.js` : les six cases du code et l'attente ; sans lui, un champ ordinaire), les comptes (`/assets/passkey.js`, `/assets/tz.js`) et la page d'un journal (`/journal/<id>`), qui ajoute aussi `connect-src 'self'` pour `/assets/journal.js` (déchiffrer et décompresser dans le navigateur ; une seule requête, vers ce relais).
 - **Ports** : la page ne cite jamais l'adresse du relais (chemins relatifs) ; elle est la même sur le port d'écoute et sur le port public (`https://<nom>` sans port au 443).
-- **Refaire les fichiers** : `share.css` s'écrit à la main. Les autres viennent de la charte : le logo et le favicon par `node brand/v2/tools/generate.mjs`, et le reste (`kybernow.css`, polices réduites au latin, icônes de `site/assets/icons.svg`, licences) par `scripts/relay-assets.py`, qui demande `fonttools` et `brotli` (`python3 -m venv /tmp/fonts && /tmp/fonts/bin/pip install fonttools brotli`). L'image Docker ne voit que ce dossier : les copies sont dans le dépôt.
+- **Refaire les fichiers** : `relais.css` s'écrit à la main. Les copies de `brand/v3` (jetons, pictos, bloc, symbole, textes) : `node brand/v3/tools/generer.mjs` ; un essai dit si l'une est en retard. Les polices réduites au latin et leurs licences : `scripts/relay-assets.py`, qui demande `fonttools` et `brotli` (`python3 -m venv /tmp/fonts && /tmp/fonts/bin/pip install fonttools brotli`). L'image Docker ne voit que ce dossier : les copies sont dans le dépôt.
+
+### Comparer aux maquettes, jouer les parcours
+
+La fonction `vitrine` (`--features vitrine`) n'entre jamais dans l'image : elle ne sert qu'aux essais.
+
+```sh
+cd server/relay && KN_PAGES_DIR=/tmp/relais cargo test --lib --features vitrine ecrire_la_vitrine
+cd tests/maquettes && BANC_PAGES=/tmp/relais node banc.mjs essaie relais        # chaque écran contre sa maquette
+node server/relay/tests/parcours.mjs                                             # les parcours, dans un vrai Chrome
+```
+
+`parcours.mjs` lance un relais local (`tests/atelier.rs`) avec deux fausses Stations et des e-mails écrits dans un dossier, puis joue les parcours et regarde chaque page : débordement de 320 à 1440 points, champs nommés, un seul titre, aucune erreur dans la console. Rien ne sort de la machine.
 
 ## Développement
 

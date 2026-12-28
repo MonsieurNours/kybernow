@@ -34,6 +34,7 @@ Ce qui est prévu ou à essayer, et seulement ici : les autres documents décriv
 - **Pilote audio signé KyberNow** (certificat EV + Partner Center), si les haut-parleurs de Steam ne suffisent plus.
 - **Pilote d'écran virtuel attesté** (EV + Partner Center), pour ne plus ajouter le certificat de SudoVDA aux autorités racines.
 - **Signature Authenticode** de l'installateur, de l'app Windows et du paquet de mise à jour manuelle (SignPath visé ; préalable : binaires Windows construits en CI).
+- **Réglages de l'ordinateur depuis une app** ([docs/droits.md](docs/droits.md)), sur de vraies Stations : une vraie nuit, réglage « Rester éveillé » allumé puis coupé ; l'ordinateur éteint puis rallumé, « Démarrer avec l'ordinateur » coupé puis rallumé ; une longue vidéo téléchargée par le relais, réseau coupé en route.
 - **Réveil d'un ordinateur par un autre** ([docs/reveil.md](docs/reveil.md)), écrit, à essayer sur de vrais ordinateurs :
   - deux ordinateurs de la maison à jour, allumés, et un appareil de confiance des deux : chacun apparaît dans Admin de l'autre (Système) en moins d'une minute, avec « peut réveiller cet ordinateur » ;
   - Wi-Fi coupé juste avant, donc en 4G, l'un en veille : « Réveiller l'ordinateur », « Demande envoyée par… », puis « En ligne » ; pareil chez soi depuis un iPhone ;

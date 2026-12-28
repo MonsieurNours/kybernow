@@ -244,20 +244,19 @@ pub fn read_library(places: &titles::Places, pictures: &Path, program_icon: &dyn
 const STOPPED: &str = "lecture arrêtée : une session commence";
 
 /// Lit à part, après tout le reste, `within` au plus : un disque qui ne répond
-/// pas ne retient que ce fil, et une seule lecture à la fois.
+/// pas ne retient que ce fil, et une seule lecture à la fois (`reading`).
 #[cfg_attr(windows, allow(dead_code))]
-fn apart<T: Send + 'static>(within: Duration, go: Go, read: impl FnOnce(Go) -> Result<T> + Send + 'static) -> Result<T> {
+fn apart<T: Send + 'static>(reading: &Arc<std::sync::atomic::AtomicBool>, within: Duration, go: Go, read: impl FnOnce(Go) -> Result<T> + Send + 'static) -> Result<T> {
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-    static READING: AtomicBool = AtomicBool::new(false);
-    struct Done;
+    struct Done(Arc<AtomicBool>);
     impl Drop for Done {
         fn drop(&mut self) {
-            READING.store(false, SeqCst);
+            self.0.store(false, SeqCst);
         }
     }
     let stop = Arc::new(AtomicBool::new(false));
     let end = Instant::now() + within;
-    while READING.swap(true, SeqCst) {
+    while reading.swap(true, SeqCst) {
         if !go() {
             bail!(STOPPED);
         }
@@ -266,7 +265,7 @@ fn apart<T: Send + 'static>(within: Duration, go: Go, read: impl FnOnce(Go) -> R
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    let done = Done;
+    let done = Done(reading.clone());
     let (tx, rx) = std::sync::mpsc::channel();
     let stopped = stop.clone();
     std::thread::Builder::new().name("lecture".into()).spawn(move || {
@@ -410,7 +409,12 @@ pub trait Computer: Send + Sync {
     fn window(&self, dir: &Path, front: bool) -> Option<u32>;
 }
 
-struct ThisComputer;
+#[derive(Default)]
+struct ThisComputer {
+    /// Une lecture est en cours, ou bloquée sur un disque.
+    #[cfg_attr(windows, allow(dead_code))]
+    reading: Arc<std::sync::atomic::AtomicBool>,
+}
 
 impl Computer for ThisComputer {
     fn read(&self, work: &Path, go: Go) -> Result<AgentCatalogue> {
@@ -419,7 +423,7 @@ impl Computer for ThisComputer {
         #[cfg(not(windows))]
         {
             let work = work.to_path_buf();
-            apart(READ_WITHIN, go, move |go| platform::read_catalogue(&work, go))
+            apart(&self.reading, READ_WITHIN, go, move |go| platform::read_catalogue(&work, go))
         }
     }
     fn locked(&self) -> bool {
@@ -511,7 +515,7 @@ pub struct Launcher {
 
 impl Launcher {
     pub fn new(data_dir: &Path) -> Arc<Self> {
-        Self::on(data_dir, Box::new(ThisComputer), PACE)
+        Self::on(data_dir, Box::new(ThisComputer::default()), PACE)
     }
 
     fn on(data_dir: &Path, computer: Box<dyn Computer>, pace: Pace) -> Arc<Self> {
@@ -1050,8 +1054,24 @@ impl Launcher {
         };
         self.event("info", Msg::new("events.titleOpened").with("name", device_name));
         self.book.played(&wanted.title.id, &wanted.who, at);
-        if let (true, Some(dir)) = (here, dir) {
-            self.follow(turn, &dir, opened.asked, &opened.before);
+        match dir {
+            Some(dir) if here => self.follow(turn, &dir, opened.asked, &opened.before),
+            None if here => self.lose_sight(turn),
+            _ => {}
+        }
+    }
+
+    /// Un jeu dont on ne connaît pas le dossier : on ne le verra pas s'ouvrir.
+    /// Passé le temps d'attente, plus rien n'est dit de lui, et le choisir
+    /// encore le redemande.
+    fn lose_sight(&self, turn: u64) {
+        let started = Instant::now();
+        while self.tell(turn, |_| {}) {
+            if started.elapsed() >= self.pace.seen_within {
+                self.tell(turn, |t| t.state = TitleState::Open);
+                return;
+            }
+            std::thread::sleep(self.pace.look);
         }
     }
 
@@ -2119,7 +2139,7 @@ mod platform {
         if crate::linux::is_station() {
             return crate::linux_apps::read_catalogue(_work, _go);
         }
-        let dir = std::env::temp_dir().join("kybernow-apps-sim");
+        let dir = _work.join("simulation");
         let icons = dir.join("icons");
         let _ = std::fs::create_dir_all(&icons);
         let app = |id: &str, name: &str, exe: Option<&str>, rgb: [u8; 3]| AppEntry {
@@ -2376,6 +2396,8 @@ mod tests {
         /// Un programme du dossier tournait déjà (pid 3) ; il a maintenant une fenêtre.
         tool: AtomicBool,
         window: AtomicBool,
+        /// Le lanceur ne dit pas où est le jeu.
+        unknown: AtomicBool,
         done: Mutex<Vec<String>>,
     }
 
@@ -2415,7 +2437,8 @@ mod tests {
                 _ if self.0.updating.load(Ordering::SeqCst) => Asked::Updating,
                 _ => Asked::Launcher,
             };
-            Ok(Opened { asked, dir: Some("/jeux/x".into()), launcher: Some("Steam".into()), before: vec![3] })
+            let dir = (!self.0.unknown.load(Ordering::SeqCst)).then(|| "/jeux/x".to_string());
+            Ok(Opened { asked, dir, launcher: Some("Steam".into()), before: vec![3] })
         }
         fn runs_in(&self, _: &Path, but: &[u32]) -> Option<u32> {
             assert!(but.is_empty() || but == [3]);
@@ -2627,16 +2650,17 @@ mod tests {
     /// Un disque muet ne retient que la lecture.
     #[test]
     fn une_lecture_trop_longue_est_abandonnee() {
+        let reading = Arc::default();
         let at = Instant::now();
-        let r = apart(Duration::from_millis(150), &|| true, |_| {
+        let r = apart(&reading, Duration::from_millis(150), &|| true, |_| {
             std::thread::sleep(Duration::from_millis(900));
             Ok(())
         });
         assert!(r.is_err() && at.elapsed() < Duration::from_millis(800), "{:?}", at.elapsed());
         // La suivante attend qu'elle ait fini.
-        assert!(apart(Duration::from_millis(50), &|| true, |_| Ok(())).is_err());
-        assert_eq!(apart(Duration::from_secs(5), &|| true, |_| Ok(4)).unwrap(), 4);
-        assert!(apart(Duration::from_secs(5), &|| false, |go| { while go() { std::thread::sleep(Duration::from_millis(5)); } Ok(()) }).unwrap_err().to_string().contains(STOPPED));
+        assert!(apart(&reading, Duration::from_millis(50), &|| true, |_| Ok(())).is_err());
+        assert_eq!(apart(&reading, Duration::from_secs(5), &|| true, |_| Ok(4)).unwrap(), 4);
+        assert!(apart(&reading, Duration::from_secs(5), &|| false, |go| { while go() { std::thread::sleep(Duration::from_millis(5)); } Ok(()) }).unwrap_err().to_string().contains(STOPPED));
     }
 
     /// Le fil d'Admin ne nomme jamais un titre choisi à l'accueil.
@@ -2729,6 +2753,24 @@ mod tests {
         f.window.store(true, Ordering::SeqCst);
         until("ouvert", || state(&l) == "open");
         assert_eq!(titles_asked(&f), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    /// Sans son dossier, on ne le voit pas s'ouvrir : il se redemande au bout
+    /// du délai, pas avant.
+    #[test]
+    fn un_jeu_sans_dossier_ne_reste_pas_en_route() {
+        let (l, f, dir) = fake();
+        f.unknown.store(true, Ordering::SeqCst);
+        start(&l, game("steam-101"));
+        until("lanceur", || state(&l) == "launcher");
+        l.title_started("mac".into(), "Mac".into(), game("steam-101"));
+        assert_eq!(titles_asked(&f), 1);
+        until("oublié", || state(&l) == "open");
+        start(&l, game("steam-101"));
+        until("redemandé", || titles_asked(&f) == 2);
+        // La session finie, plus rien ne l'attend.
+        l.session_ended("mac");
+        assert_eq!(state(&l), "");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

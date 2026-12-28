@@ -73,7 +73,9 @@ Admin then asks which ones to keep as trusted: a notice on every page, and the l
 
 Any missing field means no. The app shows its sections from these fields, not from `role`.
 
-In the core: `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, with French and English text), `Info::can_restart()`, `can_update()`, `can_lend()`; `Console::computer()` and `Console::computer_call(method, path, body)`; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (after `startup_off_warning(language)`), `proposed_duration`, `set_proposed_duration`; `SettingsError` (`kind()`, `text(language)`, `is_access()`: read `info` again and lock).
+In the core: `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, with French and English text), `Info::can_restart()`, `can_update()`, `can_lend()`; `Console::computer()` and `Console::computer_call(method, path, body)`; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (after `startup_off_warning(language)`), `proposed_duration`, `set_proposed_duration`; `SettingsError` (`kind()`, `text(language)`, `is_access()`: read `info` again and lock); `app_icon(name)`, `download_recording(name, file, progress)` (in pieces; a cut is retried for one to two minutes, then the call fails and the next one resumes there, unless the video changed or is gone, or the right is missing; the file only appears once whole).
+
+For the bridges, the same JSON answers everywhere (`computer::bridge`): Apple `HostInfo.rights`, `ConsoleClient.computer(_:_:body:)`, `appIcon`, `downloadRecording`; Android `ComputerRights.of(info)`, `ConsoleClient.computer`, `appIcon`, `downloadRecording`. The app shows its sections according to `settings`, never to `role`.
 
 ### Across versions
 
@@ -141,6 +143,27 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 | `429 locked` | too many attempts (`retry_after`) |
 
 Admin's activity feed says who changed what (“Setting changed from {device}: Displays”).
+
+### Not there yet
+
+Drawn in [REGLAGES.md](refonte-0.90/REGLAGES.md), with nothing behind them today. On the computer's side, each lot adds its setting, its route here and its line in `routes.rs`.
+
+| Setting of the computer | Where |
+|---|---|
+| Direct connection away from home, path in use | feature 4, after its study |
+| Gamepad as seen by games | feature 5, after its study |
+| The picture of each video in “Latest videos” | to be created in the Station: today, the name, date, length and size |
+| Stopping a recording from the computer's icon | to be created in the icon ([SYSTEME.md](refonte-0.90/SYSTEME.md)) |
+
+On the device's side, no right is involved: these settings are missing from the core or the apps.
+
+| Setting of the device | Where |
+|---|---|
+| Frames per second (like this screen, 60, 30) | to be created in the core: today, the rate follows the resolution |
+| “Like the window” resolution | feature 8 |
+| Enlarging the picture to the screen's size | feature 10 |
+| Sharpness | feature 10, with the enlarging |
+| Interface sounds | sounds lot, listened to by the author before anything is wired |
 
 ### In Admin only
 
