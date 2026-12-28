@@ -739,7 +739,7 @@ Contrat : [relais.md](relais.md). Par le relais, une session ressemble à une se
 | Refus, accès coupé | « {nom} n'est pas joignable hors de chez vous (accès coupé dans Admin). » | “{name} cannot be reached away from home (access turned off in Admin).” |
 | Refus, Station absente du relais | « {nom} n'est pas joignable : l'ordinateur est éteint ou en veille. » | “{name} cannot be reached: the computer is off or asleep.” |
 | Quand dire ces refus | quand on ouvre l'ordinateur hors de chez soi (au lieu de la connexion), avec son nom ; l'accueil dit seulement l'état | |
-| Par le relais, pas d'action lourde | ni redémarrage ni mise à jour de la Station depuis l'app hors de chez soi (Admin les refuse par le relais) ; à la place : « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
+| Par le relais, pas d'action lourde | ni redémarrage ni mise à jour de la Station depuis l'app hors de chez soi (Admin les refuse par le relais, sauf à un compte KyberNow avec le droit « Administrer » : `can_update` le dit) ; à la place : « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
 | Invité en attente, partage arrêté | « Ce partage est arrêté. » | “This share has stopped.” |
 
 **Admin** (rubrique des appareils Link) :
@@ -1064,6 +1064,8 @@ Les apps proposent la mise à jour de la Station là où on la voit, sans attend
 **Qui le voit** : les mêmes que « Mettre à jour la Station » des réglages, c'est-à-dire un ordinateur appairé sur cet appareil, ou un ordinateur d'un compte KyberNow avec le droit « Administrer » (`admin`). Jamais un invité du partage, un prêt, ni « Regarder » seul. Le calcul est celui du cœur (`station_offer`), pareil partout.
 
 **Quand** : ce que la Station annonce (`GET /api/stream/info`, `station.update`), relu comme aujourd'hui. La Station vérifie seule toutes les 6 heures ; l'app lui demande de vérifier tout de suite (`POST /api/stream/station/check`) quand la version de l'app a changé depuis sa dernière demande à cet ordinateur, ou quand la Station est plus ancienne que l'app, au plus une fois par jour et par ordinateur, jamais en session. Une Station qui ne connaît pas cette route (avant la 0.11.3) n'est pas relancée : on se fie à son annonce.
+
+**Hors de chez vous**, l'app ne demande au relais que la présence de ses ordinateurs : elle ne connaît donc pas leur version. `station_offer::look_away` lit leur annonce par le tunnel, une fois par jour et par ordinateur, ou quand la version de l'app a changé, jamais en session. Il demande aussi à la Station de vérifier si l'appareil en a le droit par ce chemin (compte KyberNow avec « Administrer ») ; pour les autres appareils qui peuvent la mettre à jour chez eux, l'annonce suffit. Un appareil ajouté sans confiance, ou par une invitation, ne reçoit rien. Le bandeau « Hors de chez vous » s'affiche ensuite comme ci-dessous. Dans les apps : lots d'habillage.
 
 | Élément | Français | English |
 |---|---|---|

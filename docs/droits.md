@@ -73,7 +73,9 @@ Admin demande alors lesquels garder de confiance : un avis sur chaque page, et l
 
 Tout champ absent vaut non. L'app montre ses rubriques d'après ces champs, pas d'après `role`.
 
-Dans le cœur : `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, avec leur texte FR et EN), `Info::can_restart()`, `can_update()`, `can_lend()` ; `Console::computer()` et `Console::computer_call(méthode, chemin, corps)` ; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (après `startup_off_warning(langue)`), `proposed_duration`, `set_proposed_duration` ; `SettingsError` (`kind()`, `text(langue)`, `is_access()` : relire `info` et verrouiller).
+Dans le cœur : `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, avec leur texte FR et EN), `Info::can_restart()`, `can_update()`, `can_lend()` ; `Console::computer()` et `Console::computer_call(méthode, chemin, corps)` ; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (après `startup_off_warning(langue)`), `proposed_duration`, `set_proposed_duration` ; `SettingsError` (`kind()`, `text(langue)`, `is_access()` : relire `info` et verrouiller) ; `app_icon(nom)`, `download_recording(nom, fichier, avancement)` (par morceaux, repris après une coupure ; le fichier n'apparaît qu'entier).
+
+Pour les ponts, les mêmes réponses en JSON partout (`computer::bridge`) : Apple `HostInfo.rights`, `ConsoleClient.computer(_:_:body:)`, `appIcon`, `downloadRecording` ; Android `ComputerRights.of(info)`, `ConsoleClient.computer`, `appIcon`, `downloadRecording`. L'app montre ses rubriques d'après `settings`, jamais d'après `role`.
 
 ### Entre versions
 
@@ -141,7 +143,15 @@ Le fil d'Admin dit qui a changé quoi (« Réglage changé depuis {appareil} : �
 
 ### Pas encore là
 
-Dans [REGLAGES.md](refonte-0.90/REGLAGES.md) mais sans réglage dans Admin aujourd'hui : titres de l'accueil. Leur lot ajoute le réglage, sa route ici et sa ligne dans `routes.rs`.
+Dessinés dans [REGLAGES.md](refonte-0.90/REGLAGES.md), sans rien derrière aujourd'hui. Chaque lot ajoute son réglage, sa route ici et sa ligne dans `routes.rs`.
+
+| Réglage de l'ordinateur | Où |
+|---|---|
+| Titres de l'accueil, des invités, des emprunteurs | lot des titres |
+| Connexion directe hors de chez vous, chemin utilisé | fonction 4, après son étude |
+| Manette vue par les jeux | fonction 5, après son étude |
+| L'image de chaque vidéo dans « Dernières vidéos » | à créer dans la Station : aujourd'hui, le nom, la date, la durée et la taille |
+| Arrêter un enregistrement depuis l'icône de l'ordinateur | à créer dans l'icône ([SYSTEME.md](refonte-0.90/SYSTEME.md)) |
 
 ### Dans Admin seulement
 

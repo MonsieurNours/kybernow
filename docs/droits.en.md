@@ -73,7 +73,9 @@ Admin then asks which ones to keep as trusted: a notice on every page, and the l
 
 Any missing field means no. The app shows its sections from these fields, not from `role`.
 
-In the core: `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, with French and English text), `Info::can_restart()`, `can_update()`, `can_lend()`; `Console::computer()` and `Console::computer_call(method, path, body)`; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (after `startup_off_warning(language)`), `proposed_duration`, `set_proposed_duration`; `SettingsError` (`kind()`, `text(language)`, `is_access()`: read `info` again and lock).
+In the core: `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, with French and English text), `Info::can_restart()`, `can_update()`, `can_lend()`; `Console::computer()` and `Console::computer_call(method, path, body)`; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (after `startup_off_warning(language)`), `proposed_duration`, `set_proposed_duration`; `SettingsError` (`kind()`, `text(language)`, `is_access()`: read `info` again and lock); `app_icon(name)`, `download_recording(name, file, progress)` (in pieces, resumed after a cut; the file only appears once whole).
+
+For the bridges, the same JSON answers everywhere (`computer::bridge`): Apple `HostInfo.rights`, `ConsoleClient.computer(_:_:body:)`, `appIcon`, `downloadRecording`; Android `ComputerRights.of(info)`, `ConsoleClient.computer`, `appIcon`, `downloadRecording`. The app shows its sections according to `settings`, never to `role`.
 
 ### Across versions
 
@@ -141,7 +143,15 @@ Admin's activity feed says who changed what (“Setting changed from {device}: D
 
 ### Not there yet
 
-In [REGLAGES.md](refonte-0.90/REGLAGES.md) but without a setting in Admin today: home screen titles. Their batch adds the setting, its route here and its line in `routes.rs`.
+Drawn in [REGLAGES.md](refonte-0.90/REGLAGES.md), with nothing behind them today. Each lot adds its setting, its route here and its line in `routes.rs`.
+
+| Setting of the computer | Where |
+|---|---|
+| Titles on the home screen, for guests, for borrowers | titles lot |
+| Direct connection away from home, path in use | feature 4, after its study |
+| Gamepad as seen by games | feature 5, after its study |
+| The picture of each video in “Latest videos” | to be created in the Station: today, the name, date, length and size |
+| Stopping a recording from the computer's icon | to be created in the icon ([SYSTEME.md](refonte-0.90/SYSTEME.md)) |
 
 ### In Admin only
 

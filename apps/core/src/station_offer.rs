@@ -12,7 +12,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::console::StationInfo;
+use crate::computer::Role;
+use crate::console::{Console, StationInfo};
 use crate::update::newer;
 
 /// « Plus tard » : le bandeau revient au bout de 7 jours (ou avec une
@@ -37,6 +38,11 @@ pub struct Memory {
     pub checked_app_version: Option<String>,
     #[serde(default)]
     pub checked_at: u64,
+    /// Dernière lecture par le relais ([`look_away`]) : de même.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away_app_version: Option<String>,
+    #[serde(default)]
+    pub away_at: u64,
 }
 
 impl Memory {
@@ -175,6 +181,77 @@ pub fn should_check(ctx: &Context, memory: &Memory, app_version: &str) -> bool {
     (app_changed || behind) && due
 }
 
+/// Ce que [`look_away`] a trouvé.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Away {
+    /// L'annonce de la Station, à montrer (« Hors de chez vous », puis au
+    /// retour) ; `None` : pas joint, pas pour cet appareil, ou pas le moment.
+    pub station: Option<StationInfo>,
+    /// Cet appareil peut la mettre à jour **d'ici** (compte KyberNow avec le
+    /// droit Administrer) ; sinon, une fois rentré.
+    pub can_update: bool,
+    /// À garder à la place de l'ancienne.
+    pub memory: Memory,
+}
+
+/// Lire l'annonce d'une Station « Hors de chez vous » : une fois par jour et
+/// par ordinateur, ou quand la version de l'app a changé.
+pub fn away_due(memory: &Memory, app_version: &str, now: u64) -> bool {
+    memory.away_app_version.as_deref() != Some(app_version) || now >= memory.away_at.saturating_add(CHECK_EVERY_SECS)
+}
+
+/// Les mises à jour de la Station, loin de chez soi. L'app ne demande au relais
+/// que la présence de ses ordinateurs : elle ne sait donc rien de leur version.
+/// Ici, `console` (par le relais) lit `info` quand c'est le moment
+/// ([`away_due`]), et demande à la Station de vérifier si cet appareil en a le
+/// droit **par ce chemin** (`access.update`). Sinon l'annonce suffit : la Station
+/// vérifie d'elle-même toutes les six heures. Le droit est celui du réseau
+/// local, jamais plus. Hors session, hors du fil de l'interface (une demi-minute
+/// au plus).
+pub fn look_away(console: &Console, memory: &Memory, app_version: &str, now: u64) -> Away {
+    let mut out = Away { memory: memory.clone(), ..Away::default() };
+    if !away_due(memory, app_version, now) {
+        return out;
+    }
+    let info = match console.info() {
+        Ok(info) => info,
+        Err(e) => {
+            log::info!("mise à jour de la Station : {} pas lu par le relais ({e})", console.host());
+            return out;
+        }
+    };
+    out.memory.away_app_version = Some(app_version.to_string());
+    out.memory.away_at = now;
+    // Chez lui, cet appareil pourrait-il la mettre à jour ? Ajouté sans
+    // confiance, ou par une invitation : rien à lui dire.
+    let at_home = info.access.as_ref().is_none_or(|a| a.update || matches!(a.role, Role::Trusted | Role::Legacy));
+    let Some(station) = info.station.clone().filter(|_| at_home) else { return out };
+    // Une Station d'avant les rôles ne dit pas ce qu'elle laisse faire par ici.
+    out.can_update = info.access.as_ref().is_some_and(|a| a.update);
+    let ctx = Context { station: Some(station.clone()), may_update: out.can_update, online: true, away: true, in_session: false, now };
+    let checked = should_check(&ctx, memory, app_version).then(|| console.station_check());
+    out.station = Some(match checked {
+        Some(Ok(answer)) => {
+            out.memory.checked(app_version, now);
+            answer.unwrap_or(station)
+        }
+        Some(Err(e)) => {
+            log::info!("mise à jour de la Station : vérification refusée par le relais ({e})");
+            station
+        }
+        None => station,
+    });
+    out
+}
+
+/// [`look_away`] pour un pont : `memory` en JSON (illisible : vide), la réponse
+/// aussi (`station`, `can_update`, `memory`).
+pub fn look_away_json(console: &Console, memory: &str, app_version: &str) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let memory: Memory = serde_json::from_str(memory).unwrap_or_default();
+    serde_json::to_string(&look_away(console, &memory, app_version, now)).unwrap_or_default()
+}
+
 /// Dernière version lancée à passer à [`app_updated`] quand l'app n'en a
 /// pas encore gardé mais connaît déjà au moins un ordinateur : elle vient
 /// d'une version d'avant cet avis (0.11.2 ou plus ancienne), c'est donc une
@@ -307,6 +384,45 @@ mod tests {
         let mut u = available("0.11.3");
         u.installable = false;
         assert_eq!(banner(&ctx("0.11.2", u), &Memory::default()), Banner::None);
+    }
+
+    /// Loin de chez soi : une lecture par jour ; la vérification à qui en a le
+    /// droit par ce chemin ; l'annonce seule à qui l'aura une fois rentré ; rien
+    /// aux autres.
+    #[test]
+    fn loin_de_chez_soi_selon_le_role() {
+        use crate::console::tests::fake_admin_pinned;
+        const CHECKED: &str = r#"{"ok":true,"station":{"version":"0.90.0","update":{"available":true,"version":"0.90.1","installable":true}}}"#;
+        let look = |access: &'static str, m: &Memory| {
+            let info = format!(r#"{{"hostname":"PC","station":{{"version":"0.90.0","update":{{}}}}{access}}}"#);
+            let (port, seen, fp) = fake_admin_pinned(vec![(200, "", Box::leak(info.into_boxed_str())), (200, "", CHECKED)]);
+            let away = look_away(&Console::new("127.0.0.1", port, "mac", "x", Some(fp)), m, "0.90.1", NOW);
+            let lines: Vec<String> = seen.lock().unwrap().iter().map(|(l, _)| l.split(' ').take(2).collect::<Vec<_>>().join(" ")).collect();
+            (away, lines)
+        };
+        let m = Memory::default();
+        // Un compte qui administre : elle vérifie, et l'app peut mettre à jour d'ici.
+        let (a, lines) = look(r#","access":{"role":"trusted","update":true}"#, &m);
+        assert_eq!(lines, ["GET /api/stream/info", "POST /api/stream/station/check"]);
+        assert_eq!((a.station.unwrap().update.version.as_deref(), a.can_update), (Some("0.90.1"), true));
+        // Une fois par jour.
+        let (again, lines) = look(r#","access":{"role":"trusted","update":true}"#, &a.memory);
+        assert!(lines.is_empty() && again.station.is_none() && again.memory == a.memory);
+        assert!(away_due(&a.memory, "0.90.1", NOW + CHECK_EVERY_SECS) && away_due(&a.memory, "0.90.2", NOW + 1));
+        // De confiance, mais pas par le relais ; ou une Station 0.13.5, qui ne dit pas les rôles.
+        for access in [r#","access":{"role":"trusted","update":false}"#, r#","access":{"role":"legacy"}"#, ""] {
+            let (a, lines) = look(access, &m);
+            assert_eq!((lines.len(), a.can_update, a.station.unwrap().version.as_str()), (1, false, "0.90.0"), "{access}");
+        }
+        for access in [r#","access":{"role":"added"}"#, r#","access":{"role":"invited"}"#] {
+            let (a, lines) = look(access, &m);
+            assert_eq!((lines.len(), a.station), (1, None), "{access}");
+        }
+        // Pas joint : nouvel essai la prochaine fois.
+        let off = look_away(&Console::new("127.0.0.1", 1, "mac", "x", None), &m, "0.90.1", NOW);
+        assert_eq!(off, Away::default());
+        let v: serde_json::Value = serde_json::from_str(&look_away_json(&Console::new("127.0.0.1", 1, "mac", "x", None), "illisible", "0.90.1")).unwrap();
+        assert!(v["station"].is_null() && v["memory"]["away_at"] == 0);
     }
 
     #[test]

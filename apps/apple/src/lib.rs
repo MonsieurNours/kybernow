@@ -36,6 +36,7 @@ pub mod account;
 pub mod audio;
 pub mod autotest;
 pub mod camera;
+pub mod computer;
 pub mod input;
 pub mod invite;
 pub mod journal;

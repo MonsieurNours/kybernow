@@ -739,7 +739,7 @@ Contract: [relais.en.md](relais.en.md). Through the relay, a session looks like 
 | Refusal, access off | « {nom} n'est pas joignable hors de chez vous (accès coupé dans Admin). » | “{name} cannot be reached away from home (access turned off in Admin).” |
 | Refusal, Station absent from the relay | « {nom} n'est pas joignable : l'ordinateur est éteint ou en veille. » | “{name} cannot be reached: the computer is off or asleep.” |
 | When to say these refusals | when the computer is opened away from home (instead of the connection), with its name; the home screen only says the state | |
-| Through the relay, no heavy action | no Station restart or update from the app away from home (Admin refuses them through the relay); instead: « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
+| Through the relay, no heavy action | no Station restart or update from the app away from home (Admin refuses them through the relay, except to a KyberNow account with the “Administer” right: `can_update` says so); instead: « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
 | Waiting guest, share stopped | « Ce partage est arrêté. » | “This share has stopped.” |
 
 **Admin** (Link devices section):
@@ -1064,6 +1064,8 @@ The apps offer the Station's update where people see it, without waiting for the
 **Who sees it**: the same as “Update the Station” in the settings, i.e. a computer paired on this device, or a computer from a KyberNow account with the “Administer” right (`admin`). Never a share guest, a loan, or “Watch” alone. The decision is the core's (`station_offer`), the same everywhere.
 
 **When**: what the Station announces (`GET /api/stream/info`, `station.update`), read as today. The Station checks on its own every 6 hours; the app asks it to check right away (`POST /api/stream/station/check`) when the app's version changed since it last asked this computer, or when the Station is older than the app, at most once a day per computer, never during a session. A Station that doesn't know this route (before 0.11.3) isn't asked: its announcement is trusted.
+
+**Away from home**, the app only asks the relay whether its computers are present: it does not know their version. `station_offer::look_away` reads their announcement through the tunnel, once a day per computer, or when the app's version changed, never during a session. It also asks the Station to check if the device has that right by this route (KyberNow account with “Administer”); for the other devices that can update it at home, the announcement is enough. A device added without trust, or by an invitation, gets nothing. The “Away from home” banner then shows as below. In the apps: design lots.
 
 | Element | Français | English |
 |---|---|---|
