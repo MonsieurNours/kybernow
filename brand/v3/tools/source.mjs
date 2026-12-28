@@ -12,7 +12,18 @@ export const C = json("contours.json");
 export const VECTEURS = json("mouvement-vecteurs.json");
 
 export const PRODUITS = ["station", "link", "share", "admin"];
-export const TEINTES = Object.keys(J.tints);
+/** Les teintes d'un ordinateur : elles ont leurs facettes, donc leurs symboles et leurs logos. */
+export const TEINTES = Object.keys(J.tints).filter((t) => !J.tints[t].console);
+/** Toutes, avec celle des consoles (Rubis), qui n'a que des couleurs. */
+export const TOUTES_TEINTES = Object.keys(J.tints);
+/** Un groupe de jetons à plat : { nom, valeur } ; un nombre, une paire de nombres ou une couleur. */
+export function aPlat(o, p = "") {
+  return entrees(o).flatMap(([k, v]) => {
+    const nom = p ? p + maj1(k) : k;
+    if (Array.isArray(v)) return v.every((x) => typeof x === "number") && v.length === 2 ? [{ nom, valeur: v }] : v.map((x, i) => ({ nom: nom + (i + 1), valeur: x }));
+    return v && typeof v === "object" ? aPlat(v, nom) : [{ nom, valeur: v }];
+  });
+}
 export const THEMES = ["light", "dark"];
 
 /** Les entrées d'un groupe, sans son commentaire. */

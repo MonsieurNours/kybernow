@@ -1360,8 +1360,11 @@ Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, app
 |---|---|
 | Tokens | `brand/v3`: light and dark colours, tints, fonts, radii, cut corner, durations. An app hard-codes none of these values ([brand/v3/README.en.md](../brand/v3/README.en.md)) |
 | Theme | Light or dark, as the system or as chosen. TV and session: always dark |
-| Tint | Spectre or Glacier, chosen for each computer. It colours the crystal, the primary button, the focus and the beam |
+| Tint | Spectre or Glacier, chosen for each computer. It colours the crystal, the primary button, the focus and the beam. Ruby is for consoles only, never offered for a computer |
 | Block | The chosen computer: plaster and crystal, with its last picture. When off, it loses its colour and its beam. The state is always written next to it ([plongee.en.md](plongee.en.md)) |
+| Console | A stele instead of a block: same material, standing, in Ruby ([plongee.en.md](plongee.en.md), “The stele of consoles”) |
+| Startup | The block switched off, then the home screen within 640 ms; nothing on computers before the first picture ([mouvement.en.md](mouvement.en.md), “Startup”) |
+| Button legend | TV, Link OS and handheld: the signs of the controller being held, drawn, without any brand |
 | Primary button | Only one per screen, filled with the tint, bottom right corner cut at 45° |
 | Status light | A small square: full, online; half full, waiting; empty, off. Always with a word |
 | Icons | Grid of 24, stroke of 1.6, square ends; they replace Phosphor |
@@ -1386,7 +1389,7 @@ Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, app
 | Computer settings | Arranged by place: “This Mac” (this device), “{name}” (the computer, for a trusted device only). “Picture” is the first section |
 | Icon near the clock | One colour, seven states readable without it; a panel on click on Windows and Mac, the system menu on right click and on Linux |
 
-The details are in `docs/refonte-0.90` (in French): [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md). Each app's batch copies here, in the relevant section, what becomes the rule, and removes the old one once no app follows it.
+The details are in `docs/refonte-0.90` (in French): [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (startup, Link OS, handheld) and [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Each app's batch copies here, in the relevant section, what becomes the rule, and removes the old one once no app follows it.
 
 ### States of the icon near the clock
 

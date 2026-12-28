@@ -13,7 +13,7 @@ Everything is in `brand/v3`; `python3 brand/v3/tools/plongee.py` rebuilds the te
 | `source/plongee/plongee.frag`, `.vert` | The reference program (GLSL ES 3.00), word for word the mockup's | | |
 | `produits/plongee/textures/960` | The six textures, 960 × 960 | 173 KB | 835 KB |
 | `produits/plongee/textures/480` | The same, 480 × 480 | 64 KB | 310 KB |
-| `produits/plongee/images` | The block as pictures: fallback, lists, identity page | 702 KB | |
+| `produits/plongee/images`, `images-png` | The block as pictures: fallback, lists, identity page; in PNG, the halves at 480 | 702 KB | 2.1 MB |
 | `produits/plongee/reference` | Thirteen reference renders, with all their inputs (`reference.json`) | | |
 
 ### Textures
@@ -130,6 +130,26 @@ From back to front:
 Computer off: `d-eteint-<nuit|jour>`, the plaster at 42% of its brightness when dark and 80% when light, no beam, no floor.
 
 **Small sizes** (lists, cards, up to 96 points): `p-<tint|eteint>-<nuit|jour>`, 288 × 286. **Products in volume**: `m-gauche` (Station), `m-droite` (Link), `m-deux` (Share), `m-aucune` (Admin), 480 × 480.
+
+## The stele of consoles
+
+A PlayStation console is not a cube but a **stele**: same plaster, same crystal, same 45° cut, standing, in Ruby. The shape says so before the colour. It has no live version: always pictures, without refraction. Measurements: `stele` in `source/jetons.json`. Files: `produits/stele`.
+
+| File | Use |
+|---|---|
+| `d-rubis-<nuit\|jour>` (960 in WebP, 480 in PNG) | Bottom half of the large stele; the top one is `g-<nuit\|jour>` |
+| `petite-<allumee\|eteinte>-<nuit\|jour>` (300 × 500) | The whole stele, for lists and the session bar, up to 250 points high |
+
+**Large stele**, of height `h`, centred at (x, y): width `w = 0.6 h`, halves of `w` × `S`, with `S = 0.8 h`. Coordinates from the stele's top left corner:
+
+- **Top**: the rectangle (0, 0, w, S), radii 0.075 h at the top left and 0.02 h at the top right, cut from the point (w, S − w) to the point (0, S). A square picture of 1.07 S, placed at (−0.02 w, −0.02 S).
+- **Bottom**: the rectangle (0, h − S, w, S), radii 0.075 h at the bottom right and 0.02 h at the bottom left, cut from the point (w, h − S) to the point (0, h − S + w). A square picture of 1.05 S, going 0.015 w beyond the right and 0.015 S beyond the bottom.
+- **Beam**: in the centre, 1.414 w long, at −45°. At rest 2 points, `#FFF1F8`; lit 4 points, `#FFFAFD`, over the `feu` share, from the bottom left; glows of 5, 14 and 34 points.
+- **Background**: the picture of the game, blurred by 11 points, at 46% of its brightness when dark; when light, at 34% opacity.
+
+**Opening** (`feu` then `ouv`, like the block): 300 ms, curve `beam`, then 720 ms, curve `split`. Closing: 560 ms, `join`, then 300 ms. With `n = 0.92 W × ouv^1.7` (W: width of the surface), the halves go to (−n r, −n r) and (+n r, +n r) and grow by `1 + 1.7 ouv` about their centre; the beam is gone at `ouv` = 1/6. The sharp picture is clipped by the four points `(x + (a B + b n) r, y + (−a B + b n) r)`, a and b being ±1, with `B = 0.71 w + 1.3 W × ouv^1.2`.
+
+Off: plaster at 42% of its brightness when dark and 80% when light, crystal `d-eteint`, beam in ink.
 
 ## Accessibility
 

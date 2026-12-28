@@ -1,11 +1,13 @@
 // Jetons, courbes, durées, symbole et pictos en Swift, Kotlin et Rust.
 import { chemin, ETATS, ETATS_EN, TAILLES } from "../icones-systeme.mjs";
-import { AVIS, CRISTAL, J, S, T, TEINTES, VECTEURS, dessous, entrees, hexa, maj1, majuscules, reel, trace } from "../source.mjs";
+import { AVIS, CRISTAL, J, S, T, TEINTES, TOUTES_TEINTES, VECTEURS, aPlat, dessous, entrees, hexa, maj1, majuscules, reel, trace } from "../source.mjs";
 
 const teinteCles = Object.keys(J.tints.spectre).filter((k) => J.tints.spectre[k].css);
 const argb = (c, a = 1) => "0x" + Math.round(a * 255).toString(16).toUpperCase().padStart(2, "0") + c.slice(1).toUpperCase();
 const doc = (v) => (v.role ? v.role : "");
 const picto = Object.entries(T.pictos.traces).map(([k, d]) => [k, trace(d, 1, 0, 0, 3)]);
+const bouton = Object.entries(T.boutons.traces).map(([k, d]) => [k, trace(d)]);
+const demarrage = () => aPlat(J.startup).filter(({ nom }) => !nom.startsWith("images"));
 /** Le mouvement à plat : [nom, valeur ou courbe]. */
 const PREFIXE = { open: "open", close: "close", swap: "swap", expand: "expand", marker: "marker", cascade: "cascade", reduced: "reduced", front: "front", block: "block", component: "component" };
 const mouvement = () => entrees(J.motion).flatMap(([g, o]) => Object.entries(o).flatMap(([k, v]) => {
@@ -63,12 +65,15 @@ ${O("Colors", entrees(J.colors).map(([k, v]) => `        /// ${doc(v)}\n        
 
     /// La teinte du cristal, choisie pour chaque ordinateur.
     enum Tint: String, CaseIterable, Codable, Sendable {
-        case ${TEINTES.join(", ")}
-${teinteCles.map((k) => `        /// ${doc(J.tints.spectre[k])}\n        var ${k}: Shade {\n            switch self {\n${TEINTES.map((t) => `            case .${t}: ${teinte(J.tints[t][k])}`).join("\n")}\n            }\n        }`).join("\n")}
-        /// La teinte donnée au moteur de la plongée (docs/plongee.md).
-        var dive: (red: Float, green: Float, blue: Float) {
+        case ${TOUTES_TEINTES.join(", ")}
+        /// Celles que l'on propose pour un ordinateur ; les autres sont réservées aux consoles.
+        static let choices: [Tint] = [${TEINTES.map((t) => "." + t).join(", ")}]
+${teinteCles.map((k) => `        /// ${doc(J.tints.spectre[k])}\n        var ${k}: Shade {\n            switch self {\n${TOUTES_TEINTES.map((t) => `            case .${t}: ${teinte(J.tints[t][k])}`).join("\n")}\n            }\n        }`).join("\n")}
+        /// La teinte donnée au moteur de la plongée (docs/plongee.md) ; nil : pas de plongée, une console est une stèle.
+        var dive: (red: Float, green: Float, blue: Float)? {
             switch self {
 ${TEINTES.map((t) => `            case .${t}: (${J.tints[t].dive.join(", ")})`).join("\n")}
+${TOUTES_TEINTES.filter((t) => !TEINTES.includes(t)).map((t) => `            case .${t}: nil`).join("\n")}
             }
         }
     }
@@ -116,6 +121,10 @@ ${O("Curves", entrees(J.curves).map(([k, v]) => `        /// ${doc(v)}\n        
 
 ${O("Motion", mouvement().map(([k, v]) => (typeof v === "string" ? `        static let ${k} = Curves.${v}` : `        static let ${k}: Double = ${v}`)), "Durées en millisecondes, distances en points (docs/mouvement.md).")}
 
+${O("Stele", aPlat(J.stele).map(({ nom, valeur }) => (typeof valeur === "string" ? `        static let ${nom}: UInt32 = ${hexa(valeur)}` : `        static let ${nom}: CGFloat = ${valeur}`)), "La stèle d'une console (docs/plongee.md), en part de sa hauteur ; durées en millisecondes.")}
+
+${O("Startup", demarrage().map(({ nom, valeur }) => (Array.isArray(valeur) ? `        static let ${nom}: ClosedRange<Double> = ${valeur.join("...")}` : `        static let ${nom}: Double = ${valeur}`)), "Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md).")}
+
     /// Le symbole : grille de ${S.grille}, vue de ${S.vue[2]} (une unité de marge). Tracés : M, L, C et Z en absolu (\`KN.path\`).
     enum Mark {
         static let view = CGRect(x: ${S.vue.slice(0, 2).join(", y: ")}, width: ${S.vue[2]}, height: ${S.vue[3]})
@@ -144,6 +153,16 @@ ${picto.map(([k, d]) => `            case .${k}: ${JSON.stringify(d)}`).join("\n
             }
         }
         var path: Path { KN.path(data) }
+    }
+
+    /// Les signes des boutons de manette : grille de 24, trait de ${T.boutons.trait}.
+    enum ButtonSign {
+        static let strokeWidth: CGFloat = ${T.boutons.trait}
+${bouton.map(([k, d]) => `        static let ${k} = ${JSON.stringify(d)}`).join("\n")}
+        /// Ce que montre chaque appareil : un texte, « @nom » pour un signe, « x.nom » pour un texte à traduire.
+        static let legend: [String: [String: String]] = [
+${Object.entries(T.boutons.legende).map(([a, l]) => `            "${a}": [${Object.entries(l).map(([k, v]) => `"${k}": ${JSON.stringify(v)}`).join(", ")}],`).join("\n")}
+        ]
     }
 
     /// Un tracé en M, L, C, Q et Z absolus, comme ceux de ce fichier.
@@ -191,16 +210,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 object KnTokens {
-    enum class Tint { ${TEINTES.map(maj1).join(", ")} }
+    enum class Tint { ${TOUTES_TEINTES.map(maj1).join(", ")} }
+    /** Celles que l'on propose pour un ordinateur ; les autres sont réservées aux consoles. */
+    val tintChoices = listOf(${TEINTES.map((t) => "Tint." + maj1(t)).join(", ")})
 
     /** Toutes les couleurs d'un thème et d'une teinte. */
     data class Palette(
 ${cles.map((k) => `        /** ${doc(J.colors[k] ?? J.tints.spectre[k])} */\n        val ${k}: Color,`).join("\n")}
     )
-${TEINTES.flatMap((t) => [["light", "Light"], ["dark", "Dark"]].map(([th, n]) => `    private val ${t}${n} = ${palette(t, th)}`)).join("\n")}
+${TOUTES_TEINTES.flatMap((t) => [["light", "Light"], ["dark", "Dark"]].map(([th, n]) => `    private val ${t}${n} = ${palette(t, th)}`)).join("\n")}
 
     fun palette(dark: Boolean, tint: Tint = Tint.Spectre): Palette = when (tint) {
-${TEINTES.map((t) => `        Tint.${maj1(t)} -> if (dark) ${t}Dark else ${t}Light`).join("\n")}
+${TOUTES_TEINTES.map((t) => `        Tint.${maj1(t)} -> if (dark) ${t}Dark else ${t}Light`).join("\n")}
     }
 
     /** Couleurs qui ne changent ni avec le thème ni avec la teinte. */
@@ -236,6 +257,26 @@ ${entrees(J.curves).map(([k, v]) => `        /** ${doc(v)} */\n        val ${k} 
 ${mouvement().map(([k, v]) => (typeof v === "string" ? `        val ${k} = Curves.${v}` : `        const val ${k} = ${ENTIERS.has(k) ? v : kd(v)}`)).join("\n")}
     }
 
+    /** La stèle d'une console (docs/plongee.md), en part de sa hauteur ; durées en millisecondes. */
+    object Stele {
+${aPlat(J.stele).map(({ nom, valeur }) => (typeof valeur === "string" ? `        val ${nom} = Color(${argb(valeur)})` : `        const val ${nom} = ${valeur}f`)).join("\n")}
+    }
+
+    /** Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md). */
+    object Startup {
+${demarrage().map(({ nom, valeur }) => (Array.isArray(valeur) ? `        val ${nom} = ${valeur.join("..")}` : `        const val ${nom} = ${valeur}`)).join("\n")}
+    }
+
+    /** Les signes des boutons de manette : grille de 24, trait de ${T.boutons.trait}. */
+    object ButtonSign {
+        const val strokeWidth = ${T.boutons.trait}f
+${bouton.map(([k, d]) => `        const val ${k} = ${JSON.stringify(d)}`).join("\n")}
+        /** Ce que montre chaque appareil : un texte, « @nom » pour un signe, « x.nom » pour un texte à traduire. */
+        val legend: Map<String, Map<String, String>> = mapOf(
+${Object.entries(T.boutons.legende).map(([a, l]) => `            "${a}" to mapOf(${Object.entries(l).map(([k, v]) => `"${k}" to ${JSON.stringify(v)}`).join(", ")}),`).join("\n")}
+        )
+    }
+
     /** Les pictos : grille de ${T.pictos.grille}, trait de ${T.pictos.trait}, bouts droits (\`PathParser().parsePathString(…)\`). */
     object Icons {
 ${picto.map(([k, d]) => `        const val ${k} = ${JSON.stringify(d)}`).join("\n")}
@@ -260,7 +301,9 @@ function rust() {
 // (\`segments\`). Le mouvement est dans kybernow_rules::motion.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Tint { #[default] ${TEINTES.map(maj1).join(", ")} }
+pub enum Tint { #[default] ${TOUTES_TEINTES.map(maj1).join(", ")} }
+/// Celles que l'on propose pour un ordinateur ; les autres sont réservées aux consoles.
+pub const TINT_CHOICES: [Tint; ${TEINTES.length}] = [${TEINTES.map((t) => "Tint::" + maj1(t)).join(", ")}];
 
 /// Toutes les couleurs d'un thème et d'une teinte.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -268,18 +311,19 @@ pub struct Palette {
 ${cles.map((k) => `    /// ${doc(J.colors[k] ?? J.tints.spectre[k])}\n    pub ${snake(k)}: u32,`).join("\n")}
 }
 
-${TEINTES.flatMap((t) => ["light", "dark"].map((th) => `pub const ${t.toUpperCase()}_${th.toUpperCase()}: Palette = ${palette(t, th)};`)).join("\n")}
+${TOUTES_TEINTES.flatMap((t) => ["light", "dark"].map((th) => `pub const ${t.toUpperCase()}_${th.toUpperCase()}: Palette = ${palette(t, th)};`)).join("\n")}
 
 pub const fn palette(dark: bool, tint: Tint) -> Palette {
     match (tint, dark) {
-${TEINTES.map((t) => `        (Tint::${maj1(t)}, false) => ${t.toUpperCase()}_LIGHT,\n        (Tint::${maj1(t)}, true) => ${t.toUpperCase()}_DARK,`).join("\n")}
+${TOUTES_TEINTES.map((t) => `        (Tint::${maj1(t)}, false) => ${t.toUpperCase()}_LIGHT,\n        (Tint::${maj1(t)}, true) => ${t.toUpperCase()}_DARK,`).join("\n")}
     }
 }
 
-/// La teinte donnée au moteur de la plongée (docs/plongee.md).
-pub const fn dive(tint: Tint) -> [f32; 3] {
+/// La teinte donnée au moteur de la plongée (docs/plongee.md) ; \`None\` : pas de plongée, une console est une stèle.
+pub const fn dive(tint: Tint) -> Option<[f32; 3]> {
     match tint {
-${TEINTES.map((t) => `        Tint::${maj1(t)} => [${J.tints[t].dive.map(reel).join(", ")}],`).join("\n")}
+${TEINTES.map((t) => `        Tint::${maj1(t)} => Some([${J.tints[t].dive.map(reel).join(", ")}]),`).join("\n")}
+${TOUTES_TEINTES.filter((t) => !TEINTES.includes(t)).map((t) => `        Tint::${maj1(t)} => None,`).join("\n")}
     }
 }
 
@@ -318,6 +362,20 @@ ${Object.keys(CRISTAL).map((p) => `pub const CRYSTAL_${p.toUpperCase()}: (bool, 
 
 /// Les pictos : grille de ${T.pictos.grille}, trait de ${T.pictos.trait}, bouts droits, angles vifs.
 ${picto.map(([k, d]) => `pub const ICON_${majuscules(k)}: &str = ${JSON.stringify(d)};`).join("\n")}
+
+/// La stèle d'une console (docs/plongee.md), en part de sa hauteur ; durées en millisecondes.
+${aPlat(J.stele).map(({ nom, valeur }) => (typeof valeur === "string" ? `pub const STELE_${majuscules(nom)}: u32 = ${hexa(valeur)};` : `pub const STELE_${majuscules(nom)}: f32 = ${reel(valeur)};`)).join("\n")}
+
+/// Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md).
+${demarrage().map(({ nom, valeur }) => (Array.isArray(valeur) ? `pub const STARTUP_${majuscules(nom)}: (f32, f32) = (${valeur.map(reel).join(", ")});` : `pub const STARTUP_${majuscules(nom)}: f32 = ${reel(valeur)};`)).join("\n")}
+
+/// Les signes des boutons de manette : grille de 24, trait de ${T.boutons.trait}.
+pub const BUTTON_SIGN_STROKE: f32 = ${reel(T.boutons.trait)};
+${bouton.map(([k, d]) => `pub const BUTTON_SIGN_${majuscules(k)}: &str = ${JSON.stringify(d)};`).join("\n")}
+/// Ce que montre chaque appareil pour chaque bouton : un texte, « @nom » pour un signe, « x.nom » pour un texte à traduire.
+pub const BUTTON_LEGEND: &[(&str, &[(&str, &str)])] = &[
+${Object.entries(T.boutons.legende).map(([a, l]) => `    ("${a}", &[${Object.entries(l).map(([k, v]) => `("${k}", ${JSON.stringify(v)})`).join(", ")}]),`).join("\n")}
+];
 
 /// Un morceau de tracé.
 #[derive(Clone, Copy, Debug, PartialEq)]

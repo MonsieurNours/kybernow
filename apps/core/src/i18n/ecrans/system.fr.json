@@ -404,7 +404,11 @@
     "toujours": "Toujours accepter",
     "plein": "Plein écran",
     "souris": "Souris",
-    "souris3": "Auto;Bureau;Jeux",
+    "souris3": {
+      "0": "Auto",
+      "1": "Bureau",
+      "2": "Jeux"
+    },
     "hdr": "HDR",
     "stats": "Statistiques",
     "racc": "Raccourcis",
@@ -412,7 +416,12 @@
     "recstop": "Arrêter l’enregistrement (02:14)",
     "son": "Garder le son",
     "profil": "Profil",
-    "profils": "Jeu;Bureau;Max;Auto",
+    "profils": {
+      "0": "Jeu",
+      "1": "Bureau",
+      "2": "Max",
+      "3": "Auto"
+    },
     "regler": "Réglages de l’ordinateur",
     "admin": "Ouvrir Admin",
     "redem": "Redémarrer la Station",
@@ -461,6 +470,13 @@
     "fermer": "Fermer la notification"
   },
   "mb": {
+    "menus": {
+      "0": "Fichier",
+      "1": "Édition",
+      "2": "Présentation",
+      "3": "Fenêtre",
+      "4": "Aide"
+    },
     "icone": "Icône de KyberNow {n} : {e}",
     "enligne": "{n} — En ligne",
     "horsligne": "{n} — Hors ligne",

@@ -1,5 +1,5 @@
 {
- "outil": "950bbf1fb234c805",
+ "outil": "33d6da3ea290279f",
  "entrees": {
   "plongee/carte-x.webp": "4b424cefa9c4106f",
   "plongee/carte-y.webp": "97e093b1f06088a8",
@@ -80,6 +80,22 @@
   "images/p-spectre-jour.webp": "08d3e9b12a061e85",
   "images/p-spectre-nuit.webp": "1f2bc054cccadf9f",
   "images/sol-glacier.webp": "9342eb102af227f9",
-  "images/sol-spectre.webp": "892e40fac9f2067c"
+  "images/sol-spectre.webp": "892e40fac9f2067c",
+  "images-png/d-eteint-jour.png": "d643688b3ce58ac1",
+  "images-png/d-eteint-nuit.png": "e6c39217ecc09a0d",
+  "images-png/d-glacier-jour.png": "c7b146487505292d",
+  "images-png/d-glacier-nuit.png": "f98f6f485baa5ed8",
+  "images-png/d-spectre-jour.png": "b738ad6f43e07915",
+  "images-png/d-spectre-nuit.png": "81be2463bb303e68",
+  "images-png/g-jour.png": "21c2c2ece8876d28",
+  "images-png/g-nuit.png": "088d5ba71853cf0c",
+  "images-png/p-eteint-jour.png": "bef1ee5c1877415a",
+  "images-png/p-eteint-nuit.png": "2009a464c8183977",
+  "images-png/p-glacier-jour.png": "33ebc4d8a9bda66f",
+  "images-png/p-glacier-nuit.png": "386144137f287064",
+  "images-png/p-spectre-jour.png": "493637db6eb5b0f4",
+  "images-png/p-spectre-nuit.png": "cf15cb443b7c0b92",
+  "images-png/sol-glacier.png": "182be1d56e6a580f",
+  "images-png/sol-spectre.png": "55667e67755a9a38"
  }
 }

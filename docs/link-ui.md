@@ -1360,8 +1360,11 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 |---|---|
 | Jetons | `brand/v3` : couleurs claires et sombres, teintes, polices, rayons, coin coupé, durées. Une app n'écrit aucune de ces valeurs en dur ([brand/v3/README.md](../brand/v3/README.md)) |
 | Thème | Clair ou sombre, comme le système ou comme choisi. Télé et session : toujours sombre |
-| Teinte | Spectre ou Glacier, choisie pour chaque ordinateur. Elle colore le cristal, le bouton principal, le focus et le trait |
+| Teinte | Spectre ou Glacier, choisie pour chaque ordinateur. Elle colore le cristal, le bouton principal, le focus et le trait. Rubis est réservé aux consoles, jamais proposé pour un ordinateur |
 | Bloc | L'ordinateur choisi : plâtre et cristal, avec sa dernière image. Éteint, il perd sa couleur et son trait. L'état est toujours écrit à côté ([plongee.md](plongee.md)) |
+| Console | Une stèle au lieu d'un bloc : même matière, debout, en Rubis ([plongee.md](plongee.md), « La stèle des consoles ») |
+| Démarrage | Le bloc éteint, puis l'accueil en 640 ms ; rien sur ordinateur avant la première image ([mouvement.md](mouvement.md), « Démarrage ») |
+| Légende des boutons | Télé, Link OS et console portable : les signes de la manette tenue, dessinés, sans marque |
 | Bouton principal | Un seul par écran, aplat de la teinte, coin bas droit coupé à 45° |
 | Voyant | Petit carré : plein, en ligne ; à moitié plein, en attente ; vide, éteint. Toujours avec un mot |
 | Pictos | Grille de 24, trait de 1,6, bouts droits ; ils remplacent Phosphor |
@@ -1386,7 +1389,7 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 | Réglages de l'ordinateur | Rangés par lieu : « Ce Mac » (cet appareil), « {nom} » (l'ordinateur, réservé à un appareil de confiance). « Image » est la première rubrique |
 | Icône près de l'horloge | Une couleur, sept états lisibles sans elle ; un panneau au clic sur Windows et Mac, le menu du système au clic droit et sous Linux |
 
-Le détail est dans `docs/refonte-0.90` : [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md). Le lot d'une app recopie ici, dans la section concernée, ce qui devient la règle, et retire l'ancienne quand plus aucune app ne la suit.
+Le détail est dans `docs/refonte-0.90` : [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (démarrage, Link OS, console portable) et [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Le lot d'une app recopie ici, dans la section concernée, ce qui devient la règle, et retire l'ancienne quand plus aucune app ne la suit.
 
 ### États de l'icône près de l'horloge
 

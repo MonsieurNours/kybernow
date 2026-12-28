@@ -33,6 +33,8 @@ Chemins depuis `brand/v3/produits`. Polices : `brand/v3/fonts` (les mêmes fichi
 | Relais | `web/kybernow.css`, `svg/logos/share-*`, par `copies.json` | `svg/favicon/share-*.svg` | | |
 | Site | `web/`, `svg/`, par `copies.json` | `svg/favicon/kybernow-*.svg`, `icones-app/web/apple-touch-icon.png` | | `plongee/textures/960` WebP |
 
+**Démarrage** (`demarrage/`) : `apple/Launch.xcassets` pour l'iPhone et l'iPad (`LaunchBlock`, `LaunchBackground`), `tvos/Launch.xcassets`, `android/res` (icône de 288 dp, clair, sombre et télévision), `webos/splash.png`. Rien sur ordinateur. Link OS : l'image est rendue par l'app. **Consoles** (`stele/`) : la stèle, en WebP et en PNG. **Polices de Linux, Raspberry Pi et LG** (`polices/`) : une par style, axes fixés, chiffres de même largeur, `<famille>-<graisse>-<largeur>.ttf`. **Bloc en images pour ces mêmes apps** : `plongee/images-png`.
+
 Pour tous : `svg/symboles` (produit, teinte, thème), `svg/logos`, `svg/pictos` et `svg/pictos.svg` (un seul fichier à symboles).
 
 ### À savoir
@@ -43,6 +45,8 @@ Pour tous : `svg/symboles` (produit, teinte, thème), `svg/logos`, `svg/pictos` 
 - **Windows** : `barre-sombre` (blanc) et `barre-claire` (noir) selon la barre des tâches.
 - **Linux** : les SVG `-symbolic` se recolorent d'eux-mêmes sous GTK et sous Plasma.
 - **CSS** : thème du système d'office ; `data-theme` l'impose, `data-tint` choisit la teinte. Une zone dont le thème diffère de celui de la page porte les deux attributs.
+- **Rubis** : la teinte des consoles. Elle n'a ni symbole ni logo, et ne se propose pas pour un ordinateur (`Tint.choices`, `tintChoices`, `TINT_CHOICES`).
+- **Signes des boutons** : `ButtonSign`, `BUTTON_LEGEND`, `web/bloc.js` ; la légende dit ce que montre chaque appareil.
 - **Pictos** : quand un nom est dessiné plusieurs fois dans les maquettes, le nom simple est celui de l'accueil et des réglages ; `menu…` et `session…` sont les variantes. La table est dans `source/traces.json` (`pictosMenu`, `pictosSession`).
 
 ## Contrats
@@ -53,7 +57,7 @@ Pour tous : `svg/symboles` (produit, teinte, thème), `svg/logos`, `svg/pictos` 
 
 ## Régénérer
 
-Node 22 ou plus, sans paquet. Google Chrome pour les images, Pillow pour la plongée, macOS pour l'ICNS et les contours.
+Node 22 ou plus, sans paquet. Google Chrome pour les images, Pillow pour la plongée, macOS pour l'ICNS et les contours, fontTools dans un environnement jetable pour les polices.
 
 ```sh
 node brand/v3/tools/generer.mjs            # jetons, SVG, vecteurs Android, copies
@@ -66,7 +70,9 @@ node --test "brand/v3/tests/*.test.mjs"    # tout est à jour et égal aux maque
 | `swift brand/v3/tools/contours.swift` | la police, ou une graisse du logo, change |
 | `python3 brand/v3/tools/plongee.py`, puis `releve-plongee.mjs` | les rendus du bloc changent |
 | `node brand/v3/tools/releve-mouvement.mjs` | un geste des maquettes change ; `--web` vérifie le module des pages |
+| `node brand/v3/tools/rendus.mjs` | le bloc éteint, la stèle ou une taille de démarrage change |
+| `polices.py` (son en-tête dit comment) | un style de texte s'ajoute, ou un texte apporte un caractère nouveau |
 | `node brand/v3/tools/textes.mjs` | un texte des maquettes change |
 | `node brand/v3/tools/planche.mjs` | après un changement visible |
 
-`produits/empreintes.json` et `produits/plongee/empreintes.json` gardent l'empreinte de chaque image : les essais disent sans navigateur si l'une est périmée ou retouchée. Ils tournent dans la CI (`identite.yml`).
+Les fichiers `empreintes.json` de `produits/` gardent l'empreinte de chaque image : les essais disent sans navigateur si l'une est périmée ou retouchée. Ils tournent dans la CI (`identite.yml`).

@@ -1194,5 +1194,458 @@
   "tel": {
     "retour": "Retour",
     "rub": "Réglages de {n}"
+  },
+  "suite": {
+    "tv": {
+      "moi": "Cette télé",
+      "lemoi": "cette télé",
+      "app": "Réglages de l’app",
+      "ordi": "Votre ordinateur",
+      "retour": "Retour",
+      "deplacer": "Se déplacer",
+      "choisir": "Choisir",
+      "regler": "Régler",
+      "valider": "Valider",
+      "pour": "Pour cette télé seulement",
+      "tous": "Pour tous vos appareils",
+      "vaut": "Pour tous vos ordinateurs, sur cette télé",
+      "profil": "Profil",
+      "choisi": "Choisi",
+      "actuel": "En ce moment",
+      "non": "Pas possible ici",
+      "par": "Choisi par {p}",
+      "main": "Réglé à la main",
+      "av1": "Cette télé ne décode pas l’AV1.",
+      "testEn": "Test en cours…",
+      "teste": "Choisi par le test, à l’instant.",
+      "taille": {
+        "0": "1920 × 1080",
+        "1": "2560 × 1440",
+        "2": "3840 × 2160"
+      },
+      "tel": "Se règle sur un ordinateur ou un téléphone",
+      "telT": "Les titres, les amis et les créneaux demandent de lire et d’écrire : ouvrez KyberNow Link sur votre ordinateur ou votre téléphone.",
+      "verrou": "Ces réglages demandent un appareil de confiance",
+      "verrouT": "Vous pouvez choisir votre image et votre son d’ici. Pour régler aussi l’ordinateur, donnez ce droit à cette télé dans Admin, à la rubrique Accès.",
+      "hors": "{n} est hors ligne",
+      "horsT": "Ses réglages reviendront quand il sera allumé.",
+      "reveiller": "Réveiller",
+      "r": {
+        "caler": {
+          "0": "Caler la télé sur la session",
+          "1": "La télé passe à la fréquence de l’image le temps de la session, puis revient."
+        },
+        "spatial": {
+          "0": "Audio spatial dans les AirPods",
+          "1": "Le 5.1 ou le 7.1 du jeu, autour de vous."
+        },
+        "retard": {
+          "0": "Prévenir d’un son en retard",
+          "1": "AirPods, HomePod, AirPlay : un avis au-delà de 40 ms ajoutées."
+        },
+        "telesouris": {
+          "0": "Télécommande en souris",
+          "1": "Le pavé déplace le pointeur, OK clique. Toujours activé en profil Bureau."
+        },
+        "menuretour": {
+          "0": "Menu avec le bouton Retour",
+          "1": "Pendant une session, Retour ouvre le menu. Coupé, il va à l’ordinateur."
+        },
+        "menucombo": {
+          "0": "Menu avec L1 + R1 + Start + Select",
+          "1": "À la manette, quand la télécommande est loin. Tenez les quatre un instant."
+        },
+        "vibrations": {
+          "0": "Vibrations",
+          "1": "Renvoyées par le jeu, sur chaque manette."
+        },
+        "padsouris": {
+          "0": "Vitesse de la manette en souris",
+          "1": "Stick gauche : le pointeur. Stick droit : la molette. A clique, X fait un clic droit."
+        },
+        "guide": {
+          "0": "Bouton Guide",
+          "1": "Le bouton Home de la manette va au jeu, ou Menu et Options tenus un instant."
+        },
+        "ordre": {
+          "0": "Ordre des joueurs",
+          "1": "Fixe : chaque modèle de manette garde sa place."
+        },
+        "journal": {
+          "0": "Envoyer le journal",
+          "1": "Un QR code à scanner avec votre téléphone. On vous dit d’abord ce qu’il contient."
+        },
+        "manettes": {
+          "0": "Tester les manettes",
+          "1": "2 manettes, 1 télécommande."
+        },
+        "vide": {
+          "0": "Rien à régler ici"
+        }
+      },
+      "rub": {
+        "son": {
+          "0": "Son et caméra",
+          "1": "Ce que vous entendez ici, et ce que l’ordinateur voit de vous."
+        },
+        "commandes": {
+          "1": "Ce que votre télécommande, vos manettes et votre clavier font sur l’ordinateur."
+        },
+        "general": {
+          "1": "La langue et les sons de KyberNow Link."
+        },
+        "appareil": {
+          "1": "Ce qu’elle sait faire, et ce que vous y avez branché."
+        },
+        "raccourcis": {
+          "1": "La télécommande et la manette, pendant une session."
+        }
+      },
+      "v": {
+        "padsouris": {
+          "0": "Lente",
+          "1": "Normale",
+          "2": "Rapide"
+        },
+        "guide": {
+          "0": "Au jeu",
+          "1": "Appui long"
+        },
+        "ordre": {
+          "0": "Allumage",
+          "1": "Fixe"
+        }
+      },
+      "b": {
+        "journal": "Voir",
+        "manettes": "Tester",
+        "hdrcal": "Régler",
+        "accueil": "Revoir",
+        "licences": "Voir la liste",
+        "version": "Rechercher",
+        "relance": "Redémarrer",
+        "essai": "Essayer 15 s",
+        "reveil": "Voir Admin",
+        "versionapp": "Rechercher",
+        "essaireveil": "Réveiller {c}"
+      },
+      "faits": {
+        "titre": "Ce que cette télé sait faire",
+        "l": {
+          "0": {
+            "0": "Écran",
+            "1": "3840 × 2160 à 60 Hz, HDR"
+          },
+          "1": {
+            "0": "Décodage",
+            "1": "HEVC, H.264, PyroWave"
+          },
+          "2": {
+            "0": "Texte net (4:4:4)",
+            "1": "décodé"
+          },
+          "3": {
+            "0": "Sortie du son",
+            "1": "Ampli du salon · 5.1"
+          },
+          "4": {
+            "0": "Retard du son",
+            "1": "12 ms"
+          }
+        }
+      },
+      "comptes": {
+        "0": "Vos comptes",
+        "1": "Ajouter un compte : un code s’affiche, vous l’approuvez depuis votre téléphone."
+      },
+      "raccourcis": {
+        "0": {
+          "0": "Menu de session",
+          "1": "Retour, ou L1 + R1 + Start + Select"
+        },
+        "1": {
+          "0": "Remonter d’un niveau",
+          "1": "Retour"
+        },
+        "2": {
+          "0": "Clic",
+          "1": "OK ou A"
+        },
+        "3": {
+          "0": "Clic droit",
+          "1": "Lecture/Pause ou X"
+        },
+        "4": {
+          "0": "Statistiques",
+          "1": "L1 + R1 + Start + Y"
+        }
+      },
+      "cmd": {
+        "0": "Télécommande",
+        "1": "Pointeur et clic",
+        "2": "Menu de session",
+        "3": "Manettes",
+        "4": "Clavier"
+      },
+      "langue": {
+        "0": "Bonsoir",
+        "1": "Vos ordinateurs vous attendent."
+      },
+      "j": {
+        "titre": "Envoyer le journal",
+        "avant": "Ce que contient le journal",
+        "avantT": "Un fichier texte qui raconte ce que l’app a fait. Il sert à comprendre une panne.",
+        "oui": {
+          "0": "Cette télé et son système",
+          "1": "La version de KyberNow Link",
+          "2": "Les dernières fermetures de l’app",
+          "3": "Ses derniers messages"
+        },
+        "nonT": "Jamais dedans",
+        "non": {
+          "0": "Vos mots de passe",
+          "1": "Vos codes et vos accès",
+          "2": "L’image et le son de vos sessions"
+        },
+        "voir": "Afficher le QR code",
+        "annuler": "Annuler",
+        "rien": "Rien n’est parti pour l’instant.",
+        "prep": "Préparation du journal…",
+        "envoi": "Envoi du journal…",
+        "scan": "Scannez ce QR code avec votre téléphone, puis enregistrez ou partagez le journal.",
+        "chiffre": "Chiffré sur cet appareil : seul ce QR code l’ouvre. Il sert une fois, pendant une heure.",
+        "reste": "Encore {m} min",
+        "fini": "Terminé",
+        "ouvert": "Journal ouvert sur le téléphone.",
+        "ouvertT": "Enregistrez-le ou partagez-le depuis le téléphone : le lien ne servira plus.",
+        "expire": "Ce QR code a expiré.",
+        "expireT": "Le journal déposé est effacé.",
+        "nouveau": "Nouveau QR code",
+        "relais": "Le relais ne répond pas",
+        "relaisT": "Vérifiez la connexion à Internet, puis réessayez.",
+        "encore": "Réessayer",
+        "vieux": "Ce relais ne prend pas encore les journaux",
+        "vieuxT": "Il doit être mis à jour par son gestionnaire.",
+        "trop": "Trop d’envois",
+        "tropT": "Réessayez dans une heure.",
+        "qr": "QR code du journal"
+      }
+    },
+    "pr": {
+      "h": "Camille",
+      "a": "Sam",
+      "n": "PC du bureau",
+      "chez": "Chez {x}",
+      "pc": "Sur l’écran du PC",
+      "de": "Ordinateur de {h}",
+      "titre": "Prêter {n}",
+      "heure": "16:40",
+      "fin": "18 h",
+      "m": {
+        "libre": "Rien n’est prêté",
+        "code": "Un code est prêt",
+        "motdepasse": "Mot de passe de l’ami",
+        "demande": "Demande d’emprunt",
+        "refus": "Demande refusée",
+        "muet": "Pas de réponse",
+        "creneau": "Créneau de l’ami",
+        "annule": "Créneau annulé par l’hôte",
+        "arrivee": "Arrivée",
+        "lanceur": "Lanceur",
+        "jeu": "En jeu",
+        "preavis": "Reprise dans 2 min",
+        "fin": "Repris",
+        "rendu": "Rendu par l’ami",
+        "coupure": "Connexion perdue",
+        "occupe": "Ordinateur occupé",
+        "ailleurs": "Prêté à quelqu’un d’autre",
+        "verrou": "Ordinateur verrouillé",
+        "off": "Prêt coupé",
+        "hors": "Ordinateur hors ligne",
+        "lien": "Lien d’invitation reçu",
+        "compte": "Ajouter avec un compte d’ami",
+        "invitation": "Invitation avec mot de passe",
+        "regarder": "Regarder : choisir l’écran",
+        "regarde": "Regarder : en cours"
+      },
+      "g": {
+        "moments": "Le prêt, moment par moment",
+        "cas": "Ce que voit l’ami quand ça coince",
+        "ajout": "Ajouter l’ordinateur",
+        "voir": "Regarder avec un compte"
+      },
+      "enligne": "En ligne",
+      "os": "Windows 11 Pro",
+      "connecter": "Se connecter",
+      "preter": "Prêter l’ordinateur",
+      "prete": "Prêté à {a}",
+      "jusqua": "Jusqu’à {t}",
+      "reprendre": "Reprendre l’ordinateur",
+      "reprendreT": "{a} aura 2 minutes pour sauvegarder.",
+      "repriseT": "{a} sauvegarde sa partie.",
+      "reprise": "Reprise dans {t}",
+      "toutdesuite": "Reprendre tout de suite",
+      "prepare": "Préparation de l’ordinateur pour {a}",
+      "revenu": "L’ordinateur est à vous",
+      "revenuT": "Votre session Windows est restée ouverte, comme vous l’aviez laissée.",
+      "renduT": "{a} a rendu l’ordinateur.",
+      "perdu": "{a} n’est plus connecté",
+      "perduT": "Son prêt reste ouvert 15 minutes, le temps de revenir.",
+      "duree": "Durée",
+      "dureeV": {
+        "0": "1 h",
+        "1": "2 h",
+        "2": "4 h",
+        "3": "Sans limite"
+      },
+      "steam": "Compte Steam",
+      "steamV": {
+        "0": "Le sien",
+        "1": "Le vôtre"
+      },
+      "steamT": {
+        "0": "{a} se connecte avec le sien. Vos comptes sont mis de côté.",
+        "1": "{a} joue avec vos jeux et vos sauvegardes."
+      },
+      "creer": "Créer un code",
+      "codeT": "Pour une séance, valable 24 h.",
+      "copier": "Copier le lien",
+      "copie": "Lien copié",
+      "annulerCode": "Annuler le code",
+      "aide": "Votre ami entre ce code avec « Rejoindre avec un code », ou ouvre le lien dans un navigateur.",
+      "garde": "Un jeu peut lire vos fichiers. Prêtez l’ordinateur à des personnes de confiance.",
+      "annuler": "Annuler",
+      "veut": "{a} veut emprunter l’ordinateur.",
+      "veutT": "Si vous acceptez, votre session se ferme.",
+      "loin": "{d} · hors de chez vous",
+      "accepter": "Accepter",
+      "refuser": "Refuser",
+      "crenA": "Créneau de {a}",
+      "crenT": "L’ordinateur lui est prêté dans {t}.",
+      "crenD": "Votre session se fermera. « Pas cette fois » n’annule que ce créneau.",
+      "compris": "Compris",
+      "pasfois": "Pas cette fois",
+      "annuleS": "Créneau annulé",
+      "annuleH": "{a} est prévenu. Le créneau de samedi prochain reste.",
+      "annule": "{h} garde l’ordinateur cette fois.",
+      "annuleT": "Votre créneau d’aujourd’hui est annulé. Le prochain reste prévu : samedi, de 14 h à 18 h.",
+      "permises": "Apps permises",
+      "steamEt": "Steam et {n} jeux",
+      "appsN": "{n} apps",
+      "steamEtP": "Steam et {n} jeux permis par {h}",
+      "appsNP": "{n} apps permises par {h}",
+      "nombres": {
+        "0": "aucune",
+        "1": "une",
+        "2": "deux",
+        "3": "trois",
+        "4": "quatre",
+        "5": "cinq",
+        "6": "six",
+        "7": "sept",
+        "8": "huit",
+        "9": "neuf"
+      },
+      "refusH": "Vous avez refusé la demande de {a}.",
+      "muetH": "La demande de {a} a expiré.",
+      "couvre": "Ordinateur prêté à {a}",
+      "entree": "Pour reprendre l’ordinateur, appuyez sur Entrée.",
+      "question": "Reprendre l’ordinateur ?",
+      "questionT": "{a} a 2 minutes pour sauvegarder.",
+      "touches": {
+        "0": "Entrée",
+        "1": "reprendre",
+        "2": "Échap",
+        "3": "annuler"
+      },
+      "pcReprise": "Reprise dans {t}",
+      "pcTout": "tout de suite",
+      "dispo": "Disponible",
+      "dispoT": "Votre créneau : samedi, de 14 h à 18 h.",
+      "emprunter": "Emprunter",
+      "occupe": "Occupé",
+      "occupeT": "{h} s’en sert. Vous pouvez demander à l’emprunter.",
+      "demander": "Demander à {h}",
+      "ailleurs": "Prêté à quelqu’un d’autre",
+      "ailleursT": "Revenez un peu plus tard.",
+      "verrou": "Verrouillé",
+      "verrouT": "{h} doit d’abord ouvrir sa session Windows.",
+      "off": "Prêt coupé",
+      "offT": "{h} ne prête pas cet ordinateur en ce moment.",
+      "hors": "Hors ligne",
+      "horsT": "L’ordinateur est éteint ou en veille.",
+      "attente": "En attente de {h}…",
+      "attenteT": "Sans réponse, la demande s’arrête dans {t}.",
+      "refus": "{h} a refusé.",
+      "refusT": "Vous pourrez demander une autre fois.",
+      "muet": "{h} n’a pas répondu.",
+      "muetT": "La demande a duré 2 minutes. Vous pouvez la refaire.",
+      "redemander": "Demander à nouveau",
+      "fermer": "Fermer",
+      "vos": "Vos ordinateurs",
+      "prep": "Préparation de l’ordinateur",
+      "mdp": "Emprunter à {h}",
+      "mdpT": "Avec le compte que {h} vous a donné.",
+      "identifiant": "Identifiant",
+      "motdepasse": "Mot de passe",
+      "retenir": "Retenir le mot de passe",
+      "afficher": "Afficher",
+      "masquer": "Masquer",
+      "mdpFaux": "Identifiant ou mot de passe refusé.",
+      "adresse": "Adresse de l’ordinateur",
+      "codeA": "Rejoindre avec un code",
+      "codeAT": "Les six chiffres que {h} vous a donnés.",
+      "rejoindre": "Rejoindre",
+      "lien": "{h} vous prête son ordinateur.",
+      "lienT": "Il s’ajoute à votre accueil. Vous l’emprunterez avec votre identifiant, « sam ».",
+      "ajouter": "Ajouter",
+      "compteT": "Sur le même réseau que l’ordinateur. Sinon, demandez le lien à {h}.",
+      "compteTi": "Avec un compte d’ami",
+      "ajoute": "{n} est ajouté.",
+      "inv": "Ajouter {n}",
+      "invT": "Cette invitation ajoute l’ordinateur à vos appareils. Entrez le mot de passe donné avec le code.",
+      "invB": "Ajouter l’ordinateur",
+      "invFaux": "Mot de passe refusé.",
+      "arrive": "Préparation de l’ordinateur de {h}",
+      "bonne": "Bonne partie, {a}",
+      "derniere": "Dernière partie",
+      "permise": "App permise",
+      "derniereT": "Reprenez là où vous vous étiez arrêté.",
+      "steamA": "En Big Picture, avec votre compte Steam.",
+      "autre": "Fermez-la pour revenir au lanceur.",
+      "jeuT": "Fermez-le pour revenir au lanceur.",
+      "reprendreJ": "Reprendre {t}",
+      "par": "Prêté par {h}",
+      "reste": "Encore 1 h 20",
+      "rendre": "Rendre l’ordinateur",
+      "rendreQ": "Rendre l’ordinateur à {h} ?",
+      "rendreT": "Vos jeux se ferment. Vous pourrez l’emprunter une autre fois.",
+      "ouvre": "Ouverture de {t}…",
+      "ouvert": "{t} est ouvert. Fermez-le pour revenir au lanceur.",
+      "aides": {
+        "0": "Ouvrir",
+        "1": "Retour",
+        "2": "Se déplacer"
+      },
+      "avis": "{h} reprend l’ordinateur dans {t}",
+      "avisT": "Sauvegardez votre partie.",
+      "avisC": "Sauvegardez",
+      "finiR": "{h} a repris l’ordinateur.",
+      "finiRT": "Vos jeux sont fermés. À bientôt, {a}.",
+      "finiA": "Vous avez rendu l’ordinateur.",
+      "perduA": "La connexion s’est coupée.",
+      "perduAT": "L’ordinateur vous attend encore {t}. Votre jeu est resté ouvert.",
+      "revenir": "Revenir",
+      "regarder": "Regarder {n}",
+      "regarderT": "Vous verrez l’écran de {h}, sans pouvoir le toucher.",
+      "ecran": "Écran {i}",
+      "principal": "principal",
+      "vousR": "Vous regardez {n}",
+      "spectateur": "Spectateur",
+      "changer": "Écran",
+      "arreter": "Arrêter de regarder",
+      "regB": "Regarder",
+      "regQ": "Quel écran ?"
+    }
   }
 }

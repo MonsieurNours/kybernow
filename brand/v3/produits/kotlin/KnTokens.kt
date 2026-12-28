@@ -10,7 +10,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 object KnTokens {
-    enum class Tint { Spectre, Glacier }
+    enum class Tint { Spectre, Glacier, Rubis }
+    /** Celles que l'on propose pour un ordinateur ; les autres sont réservées aux consoles. */
+    val tintChoices = listOf(Tint.Spectre, Tint.Glacier)
 
     /** Toutes les couleurs d'un thème et d'une teinte. */
     data class Palette(
@@ -59,10 +61,13 @@ object KnTokens {
     private val spectreDark = Palette(Color(0xFF05070A), Color(0xFF090D12), Color(0xFF0E141A), Color(0xFF141B23), Color(0xFF1E2832), Color(0xFF2B3742), Color(0xFFE3EDF0), Color(0xFFB4C2C9), Color(0xFF8A99A3), Color(0xFF65737E), Color(0xFF4CD68A), Color(0xFFF5B841), Color(0xFFFF6B6B), Color(0xFFE3EDF0), Color(0xFF9A8CFF), Color(0xFF6D5BFF), Color(0xFF7E6EFF), Color(0xFFFFFFFF), Color(0xFF6D5BFF), Color(0xFFF4F1FF))
     private val glacierLight = Palette(Color(0xFFF2F5F6), Color(0xFFE8EDEF), Color(0xFFFFFFFF), Color(0xFFF6F8F9), Color(0xFFD8E0E4), Color(0xFFC3CED4), Color(0xFF0B1117), Color(0xFF2F3B45), Color(0xFF55636E), Color(0xFF74828D), Color(0xFF138A4E), Color(0xFFA86A00), Color(0xFFC93A3A), Color(0xFFB9C4CA), Color(0xFF08779E), Color(0xFF08779E), Color(0xFF066385), Color(0xFFFFFFFF), Color(0xFF08779E), Color(0xFF08779E))
     private val glacierDark = Palette(Color(0xFF05070A), Color(0xFF090D12), Color(0xFF0E141A), Color(0xFF141B23), Color(0xFF1E2832), Color(0xFF2B3742), Color(0xFFE3EDF0), Color(0xFFB4C2C9), Color(0xFF8A99A3), Color(0xFF65737E), Color(0xFF4CD68A), Color(0xFFF5B841), Color(0xFFFF6B6B), Color(0xFFE3EDF0), Color(0xFF5CC8E8), Color(0xFF5CC8E8), Color(0xFF7DD6F0), Color(0xFF05070A), Color(0xFF1F9CC4), Color(0xFFF1FBFF))
+    private val rubisLight = Palette(Color(0xFFF2F5F6), Color(0xFFE8EDEF), Color(0xFFFFFFFF), Color(0xFFF6F8F9), Color(0xFFD8E0E4), Color(0xFFC3CED4), Color(0xFF0B1117), Color(0xFF2F3B45), Color(0xFF55636E), Color(0xFF74828D), Color(0xFF138A4E), Color(0xFFA86A00), Color(0xFFC93A3A), Color(0xFFB9C4CA), Color(0xFFB3286E), Color(0xFFB3286E), Color(0xFF951D59), Color(0xFFFFFFFF), Color(0xFFB3286E), Color(0xFFB3286E))
+    private val rubisDark = Palette(Color(0xFF05070A), Color(0xFF090D12), Color(0xFF0E141A), Color(0xFF141B23), Color(0xFF1E2832), Color(0xFF2B3742), Color(0xFFE3EDF0), Color(0xFFB4C2C9), Color(0xFF8A99A3), Color(0xFF65737E), Color(0xFF4CD68A), Color(0xFFF5B841), Color(0xFFFF6B6B), Color(0xFFE3EDF0), Color(0xFFFF8FC2), Color(0xFFC93A80), Color(0xFFD9498F), Color(0xFFFFFFFF), Color(0xFFD9498F), Color(0xFFFFF1F8))
 
     fun palette(dark: Boolean, tint: Tint = Tint.Spectre): Palette = when (tint) {
         Tint.Spectre -> if (dark) spectreDark else spectreLight
         Tint.Glacier -> if (dark) glacierDark else glacierLight
+        Tint.Rubis -> if (dark) rubisDark else rubisLight
     }
 
     /** Couleurs qui ne changent ni avec le thème ni avec la teinte. */
@@ -271,6 +276,81 @@ object KnTokens {
         const val componentEnter = 320.0
     }
 
+    /** La stèle d'une console (docs/plongee.md), en part de sa hauteur ; durées en millisecondes. */
+    object Stele {
+        const val width = 0.6f
+        const val half = 0.8f
+        const val radiusLarge = 0.075f
+        const val radiusSmall = 0.02f
+        const val topOffset = -0.02f
+        const val topScale = 1.07f
+        const val bottomOffset = -0.015f
+        const val bottomScale = 1.05f
+        const val hue = 64f
+        const val saturate = 1.12f
+        const val beamRest = 2f
+        const val beamLit = 4f
+        val beamRestColor = Color(0xFFFFF1F8)
+        val beamLitColor = Color(0xFFFFFAFD)
+        val beamGlow1 = Color(0xFFFFF1F8)
+        val beamGlow2 = Color(0xFFFF8FC2)
+        val beamGlow3 = Color(0xFFD9498F)
+        val beamOff = Color(0xFF05070A)
+        const val smallImage = 0.84f
+        const val smallRadiusLarge = 0.09f
+        const val smallRadiusSmall = 0.03f
+        const val smallCutTop = 0.2f
+        const val smallCutBottom = 0.62f
+        const val smallGap = 0.02f
+        const val smallOff = 0.5f
+        const val motionBeam = 300f
+        const val motionOpen = 720f
+        const val motionClose = 560f
+        const val motionBeamOff = 300f
+        const val motionPower = 1.7f
+        const val motionTravel = 0.92f
+        const val motionGrow = 1.7f
+    }
+
+    /** Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md). */
+    object Startup {
+        val normalWake = 0..200
+        val normalBeam = 90..330
+        val normalMove = 200..560
+        val normalPicture = 240..600
+        val normalHome = 330..640
+        const val normalHomeShift = 10
+        val firstMove = 60..420
+        val firstHome = 200..560
+        val titleWake = 0..200
+        const val titleBeamFrom = 90
+        val titleText = 180..380
+        const val titleReducedFade = 200
+        const val slowSay = 2000
+        const val slowOffer = 8000
+    }
+
+    /** Les signes des boutons de manette : grille de 24, trait de 2.2. */
+    object ButtonSign {
+        const val strokeWidth = 2.2f
+        const val croix = "M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5"
+        const val rond = "M12 18.5C15.59 18.5 18.5 15.59 18.5 12C18.5 8.41 15.59 5.5 12 5.5C8.41 5.5 5.5 8.41 5.5 12C5.5 15.59 8.41 18.5 12 18.5Z"
+        const val carre = "M6.5 6.5L17.5 6.5L17.5 17.5L6.5 17.5Z"
+        const val triangle = "M12 5.5L19 17.5L5 17.5Z"
+        const val lignes = "M5 7.5L19 7.5M5 12L19 12M5 16.5L19 16.5"
+        const val cadres = "M4.5 4.5L14.5 4.5L14.5 14.5L4.5 14.5ZM9.5 17.5L9.5 19.5L19.5 19.5L19.5 9.5L17.5 9.5"
+        const val veille = "M12 4L12 11.5M7.5 6.7C5.246 8.592 4.416 11.691 5.422 14.456C6.429 17.222 9.057 19.062 12 19.062C14.943 19.062 17.571 17.222 18.578 14.456C19.584 11.691 18.754 8.592 16.5 6.7"
+        /** Ce que montre chaque appareil : un texte, « @nom » pour un signe, « x.nom » pour un texte à traduire. */
+        val legend: Map<String, Map<String, String>> = mapOf(
+            "deck" to mapOf("A" to "A", "B" to "B", "X" to "X", "Y" to "Y", "L1" to "L1", "R1" to "R1", "start" to "@lignes", "select" to "@cadres", "guide" to "…"),
+            "xbox" to mapOf("A" to "A", "B" to "B", "X" to "X", "Y" to "Y", "L1" to "LB", "R1" to "RB", "start" to "@lignes", "select" to "@cadres", "guide" to "@veille"),
+            "ps" to mapOf("A" to "@croix", "B" to "@rond", "X" to "@carre", "Y" to "@triangle", "L1" to "L1", "R1" to "R1", "start" to "@lignes", "select" to "Create", "guide" to "PS"),
+            "switch" to mapOf("A" to "A", "B" to "B", "X" to "X", "Y" to "Y", "L1" to "L", "R1" to "R", "start" to "+", "select" to "−", "guide" to "@veille"),
+            "tele" to mapOf("A" to "OK", "B" to "@retour", "start" to "@lignes"),
+            "clavier" to mapOf("A" to "↵", "B" to "x.echap", "X" to "X", "Y" to "Y", "L1" to "[", "R1" to "]", "start" to "M", "select" to "C", "guide" to "V"),
+        )
+    }
+
     /** Les pictos : grille de 24, trait de 1.6, bouts droits (`PathParser().parsePathString(…)`). */
     object Icons {
         const val displays = "M3 4.5L21 4.5L21 16L3 16ZM9 20L15 20M12 16L12 20M14.5 7.5L9.5 13"
@@ -316,7 +396,7 @@ object KnTokens {
         const val stylet = "M4.5 19.5L5.7 14.8L16 4.5L19.5 8L9.2 18.3ZM13.5 7L17 10.5"
         const val micro = "M9.5 4L14.5 4L14.5 13L9.5 13ZM6 11L6 12C6 15.314 8.686 18 12 18C15.314 18 18 15.314 18 12L18 11M12 18L12 21"
         const val texte = "M4.5 6.5L4.5 5L16.5 5L16.5 6.5M10.5 5L10.5 18M8.5 18L12.5 18M15 12.5L15 11L21 11L21 12.5M18 11L18 18M16.7 18L19.3 18"
-        const val cadenas = "M5.5 10.5L18.5 10.5L18.5 20L5.5 20ZM8.5 10.5L8.5 8C8.5 6.067 10.067 4.5 12 4.5C13.933 4.5 15.5 6.067 15.5 8L15.5 10.5M12 14L12 16.5"
+        const val cadenas = "M6 11L18 11L18 20L6 20ZM8.5 11L8.5 8C8.5 6.067 10.067 4.5 12 4.5C13.933 4.5 15.5 6.067 15.5 8L15.5 11"
         const val menu = "M4 7.5L20 7.5M4 16.5L20 16.5"
         const val pi = "M4 7L20 7L20 17L4 17ZM8 10L12 10L12 14L8 14ZM15.5 10L17 10M15.5 13.5L17 13.5M7 7L7 5M10 7L10 5M13 7L13 5"
         const val navigateur = "M3 5L21 5L21 19L3 19ZM3 9L21 9M6 7L6.5 7M8.5 7L9 7"
@@ -332,6 +412,15 @@ object KnTokens {
         const val info = "M12 20.5C16.694 20.5 20.5 16.694 20.5 12C20.5 7.306 16.694 3.5 12 3.5C7.306 3.5 3.5 7.306 3.5 12C3.5 16.694 7.306 20.5 12 20.5ZM12 11L12 16.5M12 7.3L12 9"
         const val nuage = "M7 18.5L17.5 18.5C19.337 18.388 20.812 16.944 20.963 15.11C21.113 13.276 19.894 11.61 18.1 11.2C17.754 8.384 15.483 6.195 12.656 5.953C9.829 5.712 7.219 7.483 6.4 10.2C4.347 10.635 2.93 12.519 3.082 14.612C3.233 16.705 4.906 18.365 7 18.5Z"
         const val ecranplus = "M3 5.5L14 5.5L14 14.5L3 14.5ZM5.5 18.5L11.5 18.5M8.5 14.5L8.5 18.5M17 5.5L21 5.5L21 18.5L17 18.5M17 9L21 5.5"
+        const val clavier2 = "M2.5 6L21.5 6L21.5 18L2.5 18ZM6 9.5L7 9.5M9.7 9.5L10.7 9.5M13.3 9.5L14.3 9.5M17 9.5L18 9.5M6 12.5L7 12.5M17 12.5L18 12.5M9 15L15 15"
+        const val souris2 = "M12 3.5C9.239 3.5 7 5.739 7 8.5L7 15.5C7 18.261 9.239 20.5 12 20.5C14.761 20.5 17 18.261 17 15.5L17 8.5C17 5.739 14.761 3.5 12 3.5ZM12 7L12 10.5"
+        const val vibre = "M8 6L16 6L16 18L8 18ZM5 9L5 15M2.5 10.5L2.5 13.5M19 9L19 15M21.5 10.5L21.5 13.5"
+        const val oeil2 = "M2.5 12C7.5 5 16.5 5 21.5 12C16.5 19 7.5 19 2.5 12ZM12 14.5C13.381 14.5 14.5 13.381 14.5 12C14.5 10.619 13.381 9.5 12 9.5C10.619 9.5 9.5 10.619 9.5 12C9.5 13.381 10.619 14.5 12 14.5Z"
+        const val passkey = "M8.5 11C10.433 11 12 9.433 12 7.5C12 5.567 10.433 4 8.5 4C6.567 4 5 5.567 5 7.5C5 9.433 6.567 11 8.5 11ZM3 19.5L3 18.5C3 16.291 4.791 14.5 7 14.5L10 14.5M17 13C18.657 13 20 11.657 20 10C20 8.343 18.657 7 17 7C15.343 7 14 8.343 14 10C14 11.657 15.343 13 17 13ZM17 13L17 20.5M17 16.5L19.5 16.5M17 20L19.5 20"
+        const val lettre = "M3 5.5L21 5.5L21 18.5L3 18.5ZM3.5 6L12 13L20.5 6"
+        const val chercher = "M10.5 17C14.09 17 17 14.09 17 10.5C17 6.91 14.09 4 10.5 4C6.91 4 4 6.91 4 10.5C4 14.09 6.91 17 10.5 17ZM15.5 15.5L20.5 20.5"
+        const val alerte = "M12 4L21 20L3 20ZM12 10L12 15M12 17L12 17.8"
+        const val lien = "M10 14C10.752 14.763 11.779 15.193 12.85 15.193C13.921 15.193 14.948 14.763 15.7 14L18.7 11C20.274 9.426 20.274 6.874 18.7 5.3C17.126 3.726 14.574 3.726 13 5.3L12 6.3M14 10C13.248 9.237 12.221 8.807 11.15 8.807C10.079 8.807 9.052 9.237 8.3 10L5.3 13C3.726 14.574 3.726 17.126 5.3 18.7C6.874 20.274 9.426 20.274 11 18.7L12 17.7"
         const val stop = "M6.5 6.5L17.5 6.5L17.5 17.5L6.5 17.5Z"
         const val rec = "M12 18.5C15.59 18.5 18.5 15.59 18.5 12C18.5 8.41 15.59 5.5 12 5.5C8.41 5.5 5.5 8.41 5.5 12C5.5 15.59 8.41 18.5 12 18.5Z"
         const val partage = "M14.5 6.5L8.5 10.5M8.5 13.5L14.5 17.5M17 8C18.381 8 19.5 6.881 19.5 5.5C19.5 4.119 18.381 3 17 3C15.619 3 14.5 4.119 14.5 5.5C14.5 6.881 15.619 8 17 8ZM6 14.5C7.381 14.5 8.5 13.381 8.5 12C8.5 10.619 7.381 9.5 6 9.5C4.619 9.5 3.5 10.619 3.5 12C3.5 13.381 4.619 14.5 6 14.5ZM17 21C18.381 21 19.5 19.881 19.5 18.5C19.5 17.119 18.381 16 17 16C15.619 16 14.5 17.119 14.5 18.5C14.5 19.881 15.619 21 17 21Z"
@@ -354,7 +443,6 @@ object KnTokens {
         const val sessionStats = "M3 12L7 12L9.5 6L13.5 18L16 12L21 12"
         const val aide = "M12 20C16.418 20 20 16.418 20 12C20 7.582 16.418 4 12 4C7.582 4 4 7.582 4 12C4 16.418 7.582 20 12 20ZM9.8 9.8C9.814 8.666 10.653 7.712 11.775 7.552C12.898 7.392 13.969 8.074 14.3 9.159C14.63 10.243 14.121 11.407 13.1 11.9C12.3 12.3 12 12.9 12 13.7M12 16L12 16.8"
         const val vite = "M4 12L16 12M11 6.5L16.5 12L11 17.5M20 5L20 19"
-        const val sessionOeil = "M2.5 12C7.5 5 16.5 5 21.5 12C16.5 19 7.5 19 2.5 12ZM12 14.5C13.381 14.5 14.5 13.381 14.5 12C14.5 10.619 13.381 9.5 12 9.5C10.619 9.5 9.5 10.619 9.5 12C9.5 13.381 10.619 14.5 12 14.5Z"
         const val rond = "M12 17.5C15.038 17.5 17.5 15.038 17.5 12C17.5 8.962 15.038 6.5 12 6.5C8.962 6.5 6.5 8.962 6.5 12C6.5 15.038 8.962 17.5 12 17.5Z"
         const val haut = "M5.5 14.5L12 8L18.5 14.5"
         const val sessionTv = "M3 5L21 5L21 16.5L3 16.5ZM8.5 20L15.5 20"

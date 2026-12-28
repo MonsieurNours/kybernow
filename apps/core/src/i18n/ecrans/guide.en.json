@@ -1,0 +1,367 @@
+{
+  "gu": {
+    "accueil": "Guide home",
+    "article": "An article",
+    "faq": "Frequently asked questions",
+    "dl": "Download",
+    "tech": "Technology",
+    "share": "Share",
+    "n": {
+      "jouer": "Play",
+      "trav": "Work",
+      "share": "Share",
+      "tech": "Technology",
+      "guide": "Guide",
+      "dl": "Download",
+      "menu": "Open the menu",
+      "ferme": "Close the menu"
+    },
+    "min": "{n} min",
+    "a": {
+      "t": "The KyberNow guide",
+      "a": "From installation to the first session, in the order of the screens.",
+      "ch": "Search the guide",
+      "ex": "Apple TV, code, PS5, HDR…",
+      "rien": "No article matches. Try another word, or ask on Discord.",
+      "p1": "Play on the TV",
+      "p1l": {
+        "0": "Install the Station on the PC",
+        "1": "Install Link on the TV",
+        "2": "Compare the code"
+      },
+      "p2": "Work remotely",
+      "p2l": {
+        "0": "Install the Station at the office",
+        "1": "Turn on access away from home",
+        "2": "Open Link on your laptop"
+      },
+      "p3": "Equip a team",
+      "p3l": {
+        "0": "Create the team and its groups",
+        "1": "Install the Stations with a token",
+        "2": "Open the computers by group"
+      },
+      "com": "Get started",
+      "tous": "All articles",
+      "aide": "Can’t find it?",
+      "aideA": "The frequently asked questions cover the most common problems. On Discord, we answer in French and in English.",
+      "disc": "Join the Discord"
+    },
+    "c1": "Get started",
+    "c1l": "What you need to get started:3",
+    "c2": "Install the Station",
+    "c2l": {
+      "0": "On Windows:5",
+      "1": "On Mac:5",
+      "2": "On Linux:5"
+    },
+    "c3": "Connect a device",
+    "c3l": {
+      "0": "Connect a device to your computer:3",
+      "1": "Apple TV:3",
+      "2": "iPhone and iPad:2",
+      "3": "Android:5",
+      "4": "Mac:2",
+      "5": "Windows PC:2",
+      "6": "Linux and Steam Deck:10",
+      "7": "LG TV:15",
+      "8": "Raspberry Pi:10",
+      "9": "In a browser:2"
+    },
+    "c4": "During the session",
+    "c4l": {
+      "0": "Keyboard, mouse and shortcuts:6",
+      "1": "Profiles, video format, bitrate and HDR:7",
+      "2": "Several displays and several computers:4",
+      "3": "Pen, microphone, camera and recording:6"
+    },
+    "c5": "Consoles",
+    "c5l": "Play your PS5 or PS4:5",
+    "c6": "Share",
+    "c6l": {
+      "0": "Share your screen:4",
+      "1": "Lend your computer:6"
+    },
+    "c7": "Accounts and teams",
+    "c7l": {
+      "0": "Your KyberNow account:10",
+      "1": "Families and teams:15"
+    },
+    "c8": "Away from home",
+    "c8l": {
+      "0": "Find your computer away from home:5",
+      "1": "Install your own relay:45"
+    },
+    "c9": "Upkeep",
+    "c9l": {
+      "0": "Update KyberNow:5",
+      "1": "Uninstall KyberNow:5"
+    },
+    "r": {
+      "1": "Before you start",
+      "2": "Turn on access",
+      "3": "With an account",
+      "4": "Add a device from afar",
+      "5": "What changes along the way",
+      "6": "What the relay sees",
+      "7": "If it doesn’t work",
+      "t": "Find your computer away from home",
+      "a": "At a hotel, at the office or on holiday, your devices find the computer through the KyberNow relay. There is nothing to set up on your router.",
+      "m": "Reviewed on 28 December 2026 · version 0.90",
+      "som": "In this article",
+      "1a": {
+        "0": "The computer stays on and connected to the internet, with KyberNow Station.",
+        "1": "To play, your router must send fast enough. Allow 20 Mbit/s of upload for a good picture in 1080p."
+      },
+      "2a": {
+        "0": "First add the device at home, on your home network.",
+        "1": "In Admin, open Network, then turn on “Access away from home”.",
+        "2": "Wait for “Relay reached”. The computer has found the relay.",
+        "3": "Elsewhere, open KyberNow Link as usual."
+      },
+      "f1": "Admin, Network. Access is off to begin with.",
+      "3a": "This is the simplest way if you have several devices. Link the computer to your KyberNow account: it shows up on every device connected to the same account, and access away from home turns on by itself.",
+      "4a": "Prepare an invitation in Admin before you leave. It gives a code and a password to enter in KyberNow Link, and ends on the date you choose.",
+      "5a": "The relay adds a detour, from 5 to 20 ms in France depending on the distance. The Max profile is meant for home: choose Auto, Game or Desktop.",
+      "5b": "On a mobile plan, one hour at 20 Mbit/s uses about 9 GB.",
+      "f2": "A good mobile connection is enough to play on the train.",
+      "f2alt": "On a train, a woman plays on her phone, attached to a controller.",
+      "6a": "The picture, the sound and your keystrokes cross it encrypted, and it can’t read them. It sees the IP addresses, the time and the amount of data.",
+      "bon": "Don’t open KyberNow’s ports on your router. The relay doesn’t need them, and your computer stays invisible on the internet.",
+      "bonT": "Good to know",
+      "7a": {
+        "0": "“Access is off in Admin”",
+        "1": "Turn on “Access away from home” in Admin, Network."
+      },
+      "7b": {
+        "0": "“The computer is off or asleep”",
+        "1": "Turn it on, or set Windows not to sleep when you leave."
+      },
+      "7c": {
+        "0": "The picture stutters",
+        "1": "Switch to the Game profile, or lower the bitrate. At home, a cable between the computer and the router helps too."
+      },
+      "util": "Did this article help you?",
+      "oui": "Yes",
+      "non": "Not really",
+      "merci": "Thank you, noted.",
+      "merciN": "Tell us what is missing on Discord.",
+      "suite": "Read next"
+    },
+    "f": {
+      "a": "Price, security, devices and the most common problems.",
+      "g": {
+        "0": "Discover",
+        "1": "Account and security",
+        "2": "Troubleshooting"
+      },
+      "1q": "Is KyberNow really free?",
+      "1r": "Yes. It is free software, under the AGPL-3.0 licence, developed by Les Lignes Claires. There is no subscription and no advertising. The public relay and the accounts are free too.",
+      "2q": "Why is KyberNow in beta?",
+      "2r": "It hasn’t reached version 1.0 yet. We use it every day, but settings or screens may change from one version to the next.",
+      "3q": "Is this cloud gaming?",
+      "3r": "No. Cloud gaming rents you a computer. KyberNow uses yours, with your games and software already installed. At home, the picture goes straight from the computer to the device.",
+      "4q": "Do I need an account?",
+      "4r": "No. At home, a six-digit code is enough. The account is for finding your computers on all your devices and opening them to other people.",
+      "5q": "Can somebody see my screen?",
+      "5r": "Only the devices and people you have accepted. The picture, the sound and your keystrokes are encrypted between the computer and the app.",
+      "6q": "My device can’t find the computer",
+      "6r": "Check that they are on the same network: a “guest” Wi-Fi often separates them. Otherwise, in Admin, open Access, “Add a device”, and scan the QR code.",
+      "7q": "The picture is blurred or stutters",
+      "7r": "Connect the computer to the router with a cable. If it goes on, run the Auto profile test in the computer’s settings: it measures your network and chooses the bitrate.",
+      "8q": "The computer’s displays stay black",
+      "8r": "In Admin, open Troubleshooting, then “Turn the displays back on”."
+    },
+    "d": {
+      "t": "Download KyberNow",
+      "a": "The Station goes on the computer you want to reach, Link on the screens where you want to use it.",
+      "vu": "You are on {n}",
+      "win": {
+        "_": "Windows",
+        "t": "KyberNow Station for Windows",
+        "a": "Install it here first, if this is the computer you want to use from elsewhere.",
+        "b": "Download for Windows",
+        "f": "KyberNow-Station-Setup.exe · Windows 10 or 11",
+        "l": "Will this computer be a screen? Get Link for Windows"
+      },
+      "mac": {
+        "_": "Mac",
+        "t": "KyberNow Station for Mac",
+        "b": "Download for Mac",
+        "f": "KyberNow-Station-Mac.dmg · Apple silicon, macOS 15 or later",
+        "l": "Will this Mac be a screen? Get Link for Mac"
+      },
+      "linux": {
+        "_": "Linux",
+        "t": "KyberNow Station for Linux",
+        "b": "Download the .deb package",
+        "f": "Debian, Ubuntu and derivatives · GNOME or KDE, on Wayland",
+        "l": "Do you need the .rpm package, or Link as a Flatpak?"
+      },
+      "ios": {
+        "_": "iPhone",
+        "t": "KyberNow Link for iPhone and iPad",
+        "a": "The app that shows your computer on this iPhone. The Station goes on the computer.",
+        "b": "Install on this iPhone",
+        "f": "iOS and iPadOS 18 or later",
+        "l": "Send me the Station link for later"
+      },
+      "android": {
+        "_": "Android",
+        "t": "KyberNow Link for Android",
+        "a": "The app that shows your computer on this phone. The Station goes on the computer.",
+        "b": "Install on this phone",
+        "f": "Android 10 or later · phone, tablet and Android TV"
+      },
+      "tout": "All downloads",
+      "st": "On the computer you want to reach",
+      "li": "On your screens",
+      "s1": {
+        "0": "Windows",
+        "1": "10 or 11, with any recent graphics card",
+        "2": ".exe"
+      },
+      "s2": {
+        "0": "Mac",
+        "1": "Apple silicon, macOS 15 or later",
+        "2": ".dmg"
+      },
+      "s3": {
+        "0": "Linux",
+        "1": "GNOME or KDE, x86_64 and arm64",
+        "2": ".deb  .rpm"
+      },
+      "l1": {
+        "0": "iPhone and iPad",
+        "1": "iOS and iPadOS 18",
+        "2": "App Store"
+      },
+      "l2": {
+        "0": "Apple TV",
+        "1": "Apple TV 4K from 2021 or later",
+        "2": "App Store"
+      },
+      "l3": {
+        "0": "Android and Android TV",
+        "1": "Android 10 or later",
+        "2": ".apk"
+      },
+      "l4": {
+        "0": "Mac",
+        "1": "Apple silicon, macOS 14 or later",
+        "2": ".dmg"
+      },
+      "l5": {
+        "0": "Windows",
+        "1": "10 22H2 or 11, x64 and ARM64",
+        "2": ".exe"
+      },
+      "l6": {
+        "0": "Linux and Steam Deck",
+        "1": "x86_64 and ARM",
+        "2": "Flatpak"
+      },
+      "l7": {
+        "0": "LG TV",
+        "1": "webOS 5 or later",
+        "2": "Guide"
+      },
+      "l8": {
+        "0": "Raspberry Pi",
+        "1": "Pi 3, 4, 5, 400 and 500",
+        "2": "Image"
+      },
+      "nav": "Nothing to install in a browser: Admin offers “Open in the browser”.",
+      "sur": "Every file is signed, and its fingerprint is published with the version.",
+      "emp": "View the SHA-256 fingerprints",
+      "notes": "Release notes",
+      "ap": "What next",
+      "ap1": {
+        "0": "Open Link on a device",
+        "1": "Your computer shows up by itself, on the same network."
+      },
+      "ap2": {
+        "0": "Compare the code",
+        "1": "It shows on the device and in Admin. Once per device."
+      },
+      "ap3": {
+        "0": "You are ready",
+        "1": "One click on the computer, and you are there."
+      }
+    },
+    "t": {
+      "1": "The journey of a picture",
+      "2": "Four channels on the same connection",
+      "3": "KyberNow, Sunshine and Moonlight",
+      "4": "The Kyber engine",
+      "t": "How KyberNow works",
+      "a": "The journey of a picture, the transport, and a comparison with Sunshine and Moonlight. Each measurement is given with its date and hardware.",
+      "1a": "From capture on the PC to display on the other screen, a picture takes 9.4 ms: less than a hundredth of a second.",
+      "e": {
+        "0": "Compression",
+        "1": "Sending",
+        "2": "Network",
+        "3": "Decompression",
+        "4": "Display"
+      },
+      "ed": {
+        "0": "by the graphics card",
+        "1": "in encrypted packets",
+        "2": "on the local network",
+        "3": "by the device",
+        "4": "as soon as it is ready"
+      },
+      "ev": {
+        "0": "5.19",
+        "1": "0.12",
+        "2": "0.66",
+        "3": "2.50",
+        "4": "0.62"
+      },
+      "mes": "Measured on 19 October 2026 with the Kyber 0.29 engine and its own client, from a PC with an RTX 3080 Ti (4K, H.264) to a MacBook Pro M4 Max, on a local network. Medians over 3,263 pictures; the total, 9.36 ms, is the median of the whole journey. 95% of pictures took less than 17.4 ms.",
+      "2a": "KyberNow sends everything over QUIC, the protocol of the modern web. The picture, the sound, your input and the pointer each have their own channel: a lost picture packet doesn’t delay your keyboard.",
+      "can": {
+        "0": "Picture",
+        "1": "Sound",
+        "2": "Input",
+        "3": "Pointer"
+      },
+      "perdu": "A lost packet",
+      "2b": "Everything is encrypted with TLS 1.3, even at home. If the network drops, the app tries to reconnect ten times, and the computer keeps your session for 20 seconds.",
+      "3a": "Sunshine and Moonlight opened remote play to everyone, and remain excellent software. Here is how they differ from KyberNow.",
+      "c1": {
+        "0": "Transport",
+        "1": "QUIC (RFC 9000)",
+        "2": "GameStream, by NVIDIA"
+      },
+      "c2": {
+        "0": "Picture encryption",
+        "1": "Always",
+        "2": "Optional"
+      },
+      "c3": {
+        "0": "Display at the device’s size",
+        "1": "Included",
+        "2": "To be added"
+      },
+      "c4": {
+        "0": "Away from home",
+        "1": "Relay included",
+        "2": "Ports to open, or VPN"
+      },
+      "c5": {
+        "0": "Guests",
+        "1": "Up to four, with a code",
+        "2": "One session at a time"
+      },
+      "c6": {
+        "0": "In a browser",
+        "1": "Yes",
+        "2": "No official client"
+      },
+      "cn": "Comparison from November 2026, software in its default settings. A mistake? Tell us on Discord.",
+      "4a": "KyberNow is built on Kyber, an open-source engine designed by VLC developers. It captures, compresses and carries the picture and the sound. KyberNow adds the installation, the settings, sharing and the apps for your devices. KyberNow is neither published nor endorsed by the Kyber team.",
+      "src": "View the source code"
+    }
+  }
+}

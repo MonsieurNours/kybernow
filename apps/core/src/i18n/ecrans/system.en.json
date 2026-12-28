@@ -404,7 +404,11 @@
     "toujours": "Always accept",
     "plein": "Full screen",
     "souris": "Mouse",
-    "souris3": "Auto;Desktop;Games",
+    "souris3": {
+      "0": "Auto",
+      "1": "Desktop",
+      "2": "Games"
+    },
     "hdr": "HDR",
     "stats": "Statistics",
     "racc": "Shortcuts",
@@ -412,7 +416,12 @@
     "recstop": "Stop recording (02:14)",
     "son": "Keep sound",
     "profil": "Profile",
-    "profils": "Game;Desktop;Max;Auto",
+    "profils": {
+      "0": "Game",
+      "1": "Desktop",
+      "2": "Max",
+      "3": "Auto"
+    },
     "regler": "Computer settings",
     "admin": "Open Admin",
     "redem": "Restart the Station",
@@ -461,6 +470,13 @@
     "fermer": "Dismiss the notification"
   },
   "mb": {
+    "menus": {
+      "0": "File",
+      "1": "Edit",
+      "2": "View",
+      "3": "Window",
+      "4": "Help"
+    },
     "icone": "KyberNow {n} icon: {e}",
     "enligne": "{n} — Online",
     "horsligne": "{n} — Offline",

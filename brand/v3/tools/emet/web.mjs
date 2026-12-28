@@ -1,7 +1,7 @@
 // CSS et modules pour les pages : Admin, client web, app Windows, installateurs, relais, site.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AVIS, CRISTAL, J, NOMS, S, T, TEINTES, V3, dessous, entrees, kebab } from "../source.mjs";
+import { AVIS, CRISTAL, J, NOMS, S, T, TEINTES, TOUTES_TEINTES, V3, dessous, entrees, kebab } from "../source.mjs";
 
 const bezier = (c) => `cubic-bezier(${c.join(", ")})`;
 const couleurs = (theme) => entrees(J.colors).map(([k, v]) => `  --kn-${kebab(k)}: ${v[theme]};`).join("\n");
@@ -22,7 +22,7 @@ const valeurs = () => {
 
 function css() {
   const L = [`/* ${AVIS}`, "   Jetons de KyberNow 0.90 (direction Cristal). Clair d'office, sombre si le système le demande.", "   data-theme=\"light\" ou \"dark\" impose un thème, à la page ou à une zone ;",
-    "   data-tint=\"spectre\" ou \"glacier\" choisit la teinte. Une zone dont le thème diffère de celui", "   de la page porte les deux attributs. */"];
+    "   data-tint=\"spectre\" ou \"glacier\" choisit la teinte (\"rubis\" : consoles seulement). Une zone dont le thème diffère de celui", "   de la page porte les deux attributs. */"];
   const px = (g, p) => entrees(J[g]).map(([k, v]) => `  --kn-${p}-${kebab(k)}: ${v.value}px;`);
   L.push(bloc(":root,\n[data-theme='light']", "  /* Couleurs */", couleurs("light"), teinte("spectre", "light"), "  color-scheme: light;"));
   L.push(bloc(":root",
@@ -38,7 +38,7 @@ function css() {
   const sombre = "  --kn-admin-plaster: " + J.fixed.adminPlasterDark.value + ";\n  color-scheme: dark;";
   L.push(media(bloc(":root:not([data-theme])", couleurs("dark"), teinte("spectre", "dark"), sombre)));
   L.push(bloc("[data-theme='dark']", couleurs("dark"), teinte("spectre", "dark"), sombre, "  color: var(--kn-text);"));
-  for (const t of TEINTES) {
+  for (const t of TOUTES_TEINTES) {
     L.push(bloc(`[data-tint='${t}']`, teinte(t, "light")));
     L.push(media(bloc(`:root:not([data-theme])[data-tint='${t}'],\n:root:not([data-theme]) [data-tint='${t}']:not([data-theme])`, teinte(t, "dark"))));
     L.push(bloc(`[data-theme='dark'][data-tint='${t}'],\n[data-theme='dark'] [data-tint='${t}']:not([data-theme])`, teinte(t, "dark")));
@@ -121,9 +121,26 @@ export function marker(group: HTMLElement, el: HTMLElement): void
 export function cascade(items: Iterable<Element>, o?: { direction?: Direction; shift?: number; delay?: number }): void
 `;
 
+const blocWeb = () => `// ${AVIS}
+/** La stèle d'une console (docs/plongee.md) : longueurs en part de sa hauteur. */
+export const STELE = ${JSON.stringify(Object.fromEntries(entrees(J.stele)), null, 1)}
+/** Le démarrage (docs/mouvement.md) : temps en millisecondes depuis la première image de l'app. */
+export const STARTUP = ${JSON.stringify(Object.fromEntries(entrees(J.startup).filter(([k]) => k !== "images")), null, 1)}
+/** Les signes des boutons de manette : grille de 24, trait de ${T.boutons.trait}. */
+export const BUTTON_SIGNS = ${JSON.stringify(T.boutons.traces, null, 1)}
+/** Ce que montre chaque appareil pour chaque bouton : un texte, « @nom » pour un signe, « x.nom » pour un texte à traduire. */
+export const BUTTON_LEGEND = ${JSON.stringify(T.boutons.legende, null, 1)}
+`;
+const typesBloc = () => `// ${AVIS}
+export const STELE: any
+export const STARTUP: any
+export const BUTTON_SIGNS: Record<string, string>
+export const BUTTON_LEGEND: Record<string, Record<string, string>>
+`;
+
 export function web() {
   const ligne = 'import { V } from "./valeurs.mjs";\n', source = readFileSync(join(V3, "source/web/mouvement.mjs"), "utf8");
   if (!source.includes(ligne)) throw new Error("source/web/mouvement.mjs : import des valeurs introuvable");
   const mouvement = `// ${AVIS} (source/web/mouvement.mjs)\n` + source.replace(ligne, `\n/** Durées, distances et courbes (source/jetons.json, « motion »). */\nexport const V = ${JSON.stringify(valeurs(), null, 1).replace(/\[\s+(-?[\d.]+(?:,\s+-?[\d.]+)*)\s+\]/g, (_, x) => "[" + x.replace(/\s+/g, " ") + "]")};\n`);
-  return { "web/kybernow.css": css(), "web/polices.css": polices(), "web/mouvement.js": mouvement, "web/mouvement.d.ts": typesMouvement(), "web/symboles.js": symboles(), "web/symboles.d.ts": typesSymboles() };
+  return { "web/kybernow.css": css(), "web/polices.css": polices(), "web/mouvement.js": mouvement, "web/mouvement.d.ts": typesMouvement(), "web/bloc.js": blocWeb(), "web/bloc.d.ts": typesBloc(), "web/symboles.js": symboles(), "web/symboles.d.ts": typesSymboles() };
 }

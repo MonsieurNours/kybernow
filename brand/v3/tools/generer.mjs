@@ -28,8 +28,8 @@ export const empreintes = () => { const f = join(PRODUITS, "empreintes.json"); r
 export function ecarts() {
   const T = textes(), r = [], connus = new Set([...Object.keys(T), ...Object.keys(empreintes().images), "empreintes.json"]);
   for (const [f, t] of Object.entries(T)) { const p = join(PRODUITS, f); if (!existsSync(p)) r.push(`absent : produits/${f}`); else if (readFileSync(p, "utf8") !== t) r.push(`périmé : produits/${f}`); }
-  // produits/plongee appartient à plongee.py et à releve-plongee.mjs, qui ont leurs propres empreintes.
-  for (const p of fichiers(PRODUITS)) { const f = relative(PRODUITS, p); if (!f.startsWith("plongee/") && !connus.has(f) && !f.endsWith(".DS_Store")) r.push(`en trop : produits/${f}`); }
+  // plongee/ (plongee.py, releve-plongee.mjs), demarrage/ et stele/ (rendus.mjs), polices/ (polices.py) ont leurs propres empreintes.
+  for (const p of fichiers(PRODUITS)) { const f = relative(PRODUITS, p); if (!/^(plongee|demarrage|stele|polices)\//.test(f) && !connus.has(f) && !f.endsWith(".DS_Store")) r.push(`en trop : produits/${f}`); }
   for (const { de, vers } of copies()) { const a = join(V3, de), b = join(RACINE, vers); if (!existsSync(b) || !readFileSync(a).equals(readFileSync(b))) r.push(`copie périmée : ${vers}`); }
   return r;
 }

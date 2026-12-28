@@ -185,7 +185,17 @@
     "gest": "Ctrl + Maj + Échap",
     "gest2": "Gestionnaire des tâches",
     "f11": "F11",
-    "f112": "plein écran"
+    "f112": "plein écran",
+    "m1": "⌘ ⇥",
+    "m12": "changer d’app",
+    "m2": "⌘ Espace",
+    "m22": "Spotlight",
+    "m3": "⌃ ⌘ Q",
+    "m32": "verrouiller",
+    "m4": "⇧ ⌘ 5",
+    "m42": "capture",
+    "m5": "⌥ ⌘ Échap",
+    "m52": "forcer à quitter"
   },
   "envoye": "{n} envoyé.",
   "souris": {
@@ -413,7 +423,8 @@
     "hors": "Hors ligne",
     "session": "En session",
     "ouvert": "{n} s’ouvre dans une autre fenêtre.",
-    "regler": "Votre ordinateur"
+    "regler": "Votre ordinateur",
+    "quatre": "Quatre ordinateurs au plus en même temps. Fermez une session pour en ouvrir une autre."
   },
   "cote": {
     "_": "Sa place",
@@ -516,25 +527,56 @@
   "re": {
     "avis": "Hors de chez vous : l’image passe par le relais."
   },
-  "ab": {
-    "titre": "Vous êtes toujours là ?",
-    "hote": "Rien n’a bougé depuis 30 min. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
-    "inv": "Rien n’a bougé depuis 30 min. Sans réponse, vous quittez le partage.",
-    "ami": "Rien n’a bougé depuis 30 min. Sans réponse, l’ordinateur est rendu à {n}.",
-    "rec": "Rien n’a bougé depuis 30 min. La session reste ouverte tant que l’enregistrement tourne, et se fermera ensuite.",
-    "rester": "Rester",
-    "stop": "Arrêter l’enregistrement",
-    "reste": "Il reste {n}"
+  "ps": {
+    "264": "La PS4 n’envoie que du H.264.",
+    "ds": "DualSense",
+    "cs": "Clavier et souris",
+    "csT": "Le clavier et la souris tiennent lieu de manette. Une manette branchée les remplace.",
+    "veille": "Mettre la console en veille",
+    "veilleC": "Mettre en veille",
+    "dodo": "La console se met en veille.",
+    "prend": "Prendre la souris",
+    "rend": "Rendre la souris",
+    "pourrendre": "Ctrl+Alt+Maj+M pour rendre la souris.",
+    "souris": "Souris",
+    "sourisT": "Prise, elle tourne la caméra et ne sort plus de l’image.",
+    "touches": "Régler les touches",
+    "usb": "Les vibrations HD passent par la manette branchée en USB.",
+    "apres": "À la prochaine partie",
+    "recu": "Reçu",
+    "demande": "Débit demandé",
+    "repare": "Images réparées",
+    "clic": "Cliquez dans l’image pour jouer au clavier et à la souris.",
+    "tapez": "Tapez votre texte. Entrée pour valider, Échap pour annuler.",
+    "protege": "La console ne peut pas diffuser ce qu’elle affiche.",
+    "fin": "La partie s’est arrêtée",
+    "finT": "La console est déjà jouée à distance par un autre appareil.",
+    "encore": "Réessayer"
   },
-  "ar": {
-    "barre": "Le menu est en haut de l’écran : approchez le pointeur du bord.",
-    "bouton": "Le menu est dans ce bouton. Glissez-le où il ne gêne pas.",
-    "tact": "Le menu se tire depuis le bord droit de l’écran.",
-    "tele": "Retour ou {c} : menu et raccourcis",
-    "manette": "{c} : barre et raccourcis",
-    "manetteM": "{c} : menu et raccourcis"
+  "web": {
+    "clique": "Cliquer pour le son",
+    "touche": "Toucher pour le son"
+  },
+  "refus": {
+    "micro": "{n} n’a pas de micro virtuel : voyez Admin › Image et son.",
+    "cam": "La caméra virtuelle n’est pas installée sur {n}. Mettez à jour la Station, ou réinstallez-la.",
+    "acces": "KyberNow Link n’a pas accès au micro. Autorisez-le dans les réglages de cet appareil.",
+    "hdr": "L’ordinateur n’a pas pu passer en HDR : image en SDR."
+  },
+  "pads": {
+    "non": "Manettes indisponibles sur cet ordinateur."
+  },
+  "ctrlCmd": {
+    "_": "Ctrl agit comme ⌘",
+    "aide": "Copier, coller et les autres raccourcis du Mac avec Ctrl, comme sur un PC. La touche ⊞ devient ⌃."
+  },
+  "ecr": {
+    "images": "Premières images",
+    "non": "L’ordinateur n’a pas pu créer cet écran."
   },
   "rc": {
+    "partie": "Partie PlayStation",
+    "cM": "Prendre ou rendre la souris",
     "clavier": "Clavier",
     "reste": "Ces touches restent à l’app, même en mode immersif.",
     "prefixe": "Ctrl+Alt+Maj+",
@@ -575,6 +617,24 @@
     "te1t": "Menu",
     "te2": "Croix, OK, Lecture",
     "te2t": "Flèches, Entrée, Espace"
+  },
+  "ab": {
+    "titre": "Vous êtes toujours là ?",
+    "hote": "Rien n’a bougé depuis 30 min. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
+    "inv": "Rien n’a bougé depuis 30 min. Sans réponse, vous quittez le partage.",
+    "ami": "Rien n’a bougé depuis 30 min. Sans réponse, l’ordinateur est rendu à {n}.",
+    "rec": "Rien n’a bougé depuis 30 min. La session reste ouverte tant que l’enregistrement tourne, et se fermera ensuite.",
+    "rester": "Rester",
+    "stop": "Arrêter l’enregistrement",
+    "reste": "Il reste {n}"
+  },
+  "ar": {
+    "barre": "Le menu est en haut de l’écran : approchez le pointeur du bord.",
+    "bouton": "Le menu est dans ce bouton. Glissez-le où il ne gêne pas.",
+    "tact": "Le menu se tire depuis le bord droit de l’écran.",
+    "tele": "Retour ou {c} : menu et raccourcis",
+    "manette": "{c} : barre et raccourcis",
+    "manetteM": "{c} : menu et raccourcis"
   },
   "tv": {
     "aide": "Retour ou {c} : fermer le menu",

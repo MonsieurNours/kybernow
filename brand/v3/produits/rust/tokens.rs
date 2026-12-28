@@ -6,7 +6,9 @@
 // (`segments`). Le mouvement est dans kybernow_rules::motion.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Tint { #[default] Spectre, Glacier }
+pub enum Tint { #[default] Spectre, Glacier, Rubis }
+/// Celles que l'on propose pour un ordinateur ; les autres sont réservées aux consoles.
+pub const TINT_CHOICES: [Tint; 2] = [Tint::Spectre, Tint::Glacier];
 
 /// Toutes les couleurs d'un thème et d'une teinte.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +59,8 @@ pub const SPECTRE_LIGHT: Palette = Palette { background: 0xF2F5F6, band: 0xE8EDE
 pub const SPECTRE_DARK: Palette = Palette { background: 0x05070A, band: 0x090D12, surface: 0x0E141A, relief: 0x141B23, line: 0x1E2832, line_strong: 0x2B3742, text: 0xE3EDF0, text_second: 0xB4C2C9, muted: 0x8A99A3, faint: 0x65737E, ok: 0x4CD68A, warn: 0xF5B841, bad: 0xFF6B6B, plaster: 0xE3EDF0, accent: 0x9A8CFF, fill: 0x6D5BFF, fill_hover: 0x7E6EFF, on_fill: 0xFFFFFF, sheath: 0x6D5BFF, beam: 0xF4F1FF };
 pub const GLACIER_LIGHT: Palette = Palette { background: 0xF2F5F6, band: 0xE8EDEF, surface: 0xFFFFFF, relief: 0xF6F8F9, line: 0xD8E0E4, line_strong: 0xC3CED4, text: 0x0B1117, text_second: 0x2F3B45, muted: 0x55636E, faint: 0x74828D, ok: 0x138A4E, warn: 0xA86A00, bad: 0xC93A3A, plaster: 0xB9C4CA, accent: 0x08779E, fill: 0x08779E, fill_hover: 0x066385, on_fill: 0xFFFFFF, sheath: 0x08779E, beam: 0x08779E };
 pub const GLACIER_DARK: Palette = Palette { background: 0x05070A, band: 0x090D12, surface: 0x0E141A, relief: 0x141B23, line: 0x1E2832, line_strong: 0x2B3742, text: 0xE3EDF0, text_second: 0xB4C2C9, muted: 0x8A99A3, faint: 0x65737E, ok: 0x4CD68A, warn: 0xF5B841, bad: 0xFF6B6B, plaster: 0xE3EDF0, accent: 0x5CC8E8, fill: 0x5CC8E8, fill_hover: 0x7DD6F0, on_fill: 0x05070A, sheath: 0x1F9CC4, beam: 0xF1FBFF };
+pub const RUBIS_LIGHT: Palette = Palette { background: 0xF2F5F6, band: 0xE8EDEF, surface: 0xFFFFFF, relief: 0xF6F8F9, line: 0xD8E0E4, line_strong: 0xC3CED4, text: 0x0B1117, text_second: 0x2F3B45, muted: 0x55636E, faint: 0x74828D, ok: 0x138A4E, warn: 0xA86A00, bad: 0xC93A3A, plaster: 0xB9C4CA, accent: 0xB3286E, fill: 0xB3286E, fill_hover: 0x951D59, on_fill: 0xFFFFFF, sheath: 0xB3286E, beam: 0xB3286E };
+pub const RUBIS_DARK: Palette = Palette { background: 0x05070A, band: 0x090D12, surface: 0x0E141A, relief: 0x141B23, line: 0x1E2832, line_strong: 0x2B3742, text: 0xE3EDF0, text_second: 0xB4C2C9, muted: 0x8A99A3, faint: 0x65737E, ok: 0x4CD68A, warn: 0xF5B841, bad: 0xFF6B6B, plaster: 0xE3EDF0, accent: 0xFF8FC2, fill: 0xC93A80, fill_hover: 0xD9498F, on_fill: 0xFFFFFF, sheath: 0xD9498F, beam: 0xFFF1F8 };
 
 pub const fn palette(dark: bool, tint: Tint) -> Palette {
     match (tint, dark) {
@@ -64,14 +68,17 @@ pub const fn palette(dark: bool, tint: Tint) -> Palette {
         (Tint::Spectre, true) => SPECTRE_DARK,
         (Tint::Glacier, false) => GLACIER_LIGHT,
         (Tint::Glacier, true) => GLACIER_DARK,
+        (Tint::Rubis, false) => RUBIS_LIGHT,
+        (Tint::Rubis, true) => RUBIS_DARK,
     }
 }
 
-/// La teinte donnée au moteur de la plongée (docs/plongee.md).
-pub const fn dive(tint: Tint) -> [f32; 3] {
+/// La teinte donnée au moteur de la plongée (docs/plongee.md) ; `None` : pas de plongée, une console est une stèle.
+pub const fn dive(tint: Tint) -> Option<[f32; 3]> {
     match tint {
-        Tint::Spectre => [0.5, 0.4, 1.0],
-        Tint::Glacier => [0.13, 0.6, 0.86],
+        Tint::Spectre => Some([0.5, 0.4, 1.0]),
+        Tint::Glacier => Some([0.13, 0.6, 0.86]),
+        Tint::Rubis => None,
     }
 }
 
@@ -279,7 +286,7 @@ pub const ICON_CORBEILLE: &str = "M4.5 7L19.5 7M9 7L9 4.5L15 4.5L15 7M6.5 7L7.5 
 pub const ICON_STYLET: &str = "M4.5 19.5L5.7 14.8L16 4.5L19.5 8L9.2 18.3ZM13.5 7L17 10.5";
 pub const ICON_MICRO: &str = "M9.5 4L14.5 4L14.5 13L9.5 13ZM6 11L6 12C6 15.314 8.686 18 12 18C15.314 18 18 15.314 18 12L18 11M12 18L12 21";
 pub const ICON_TEXTE: &str = "M4.5 6.5L4.5 5L16.5 5L16.5 6.5M10.5 5L10.5 18M8.5 18L12.5 18M15 12.5L15 11L21 11L21 12.5M18 11L18 18M16.7 18L19.3 18";
-pub const ICON_CADENAS: &str = "M5.5 10.5L18.5 10.5L18.5 20L5.5 20ZM8.5 10.5L8.5 8C8.5 6.067 10.067 4.5 12 4.5C13.933 4.5 15.5 6.067 15.5 8L15.5 10.5M12 14L12 16.5";
+pub const ICON_CADENAS: &str = "M6 11L18 11L18 20L6 20ZM8.5 11L8.5 8C8.5 6.067 10.067 4.5 12 4.5C13.933 4.5 15.5 6.067 15.5 8L15.5 11";
 pub const ICON_MENU: &str = "M4 7.5L20 7.5M4 16.5L20 16.5";
 pub const ICON_PI: &str = "M4 7L20 7L20 17L4 17ZM8 10L12 10L12 14L8 14ZM15.5 10L17 10M15.5 13.5L17 13.5M7 7L7 5M10 7L10 5M13 7L13 5";
 pub const ICON_NAVIGATEUR: &str = "M3 5L21 5L21 19L3 19ZM3 9L21 9M6 7L6.5 7M8.5 7L9 7";
@@ -295,6 +302,15 @@ pub const ICON_IMAGE: &str = "M3 5L21 5L21 19L3 19ZM3 19L14.5 7.5M14.5 5L14.5 8"
 pub const ICON_INFO: &str = "M12 20.5C16.694 20.5 20.5 16.694 20.5 12C20.5 7.306 16.694 3.5 12 3.5C7.306 3.5 3.5 7.306 3.5 12C3.5 16.694 7.306 20.5 12 20.5ZM12 11L12 16.5M12 7.3L12 9";
 pub const ICON_NUAGE: &str = "M7 18.5L17.5 18.5C19.337 18.388 20.812 16.944 20.963 15.11C21.113 13.276 19.894 11.61 18.1 11.2C17.754 8.384 15.483 6.195 12.656 5.953C9.829 5.712 7.219 7.483 6.4 10.2C4.347 10.635 2.93 12.519 3.082 14.612C3.233 16.705 4.906 18.365 7 18.5Z";
 pub const ICON_ECRANPLUS: &str = "M3 5.5L14 5.5L14 14.5L3 14.5ZM5.5 18.5L11.5 18.5M8.5 14.5L8.5 18.5M17 5.5L21 5.5L21 18.5L17 18.5M17 9L21 5.5";
+pub const ICON_CLAVIER2: &str = "M2.5 6L21.5 6L21.5 18L2.5 18ZM6 9.5L7 9.5M9.7 9.5L10.7 9.5M13.3 9.5L14.3 9.5M17 9.5L18 9.5M6 12.5L7 12.5M17 12.5L18 12.5M9 15L15 15";
+pub const ICON_SOURIS2: &str = "M12 3.5C9.239 3.5 7 5.739 7 8.5L7 15.5C7 18.261 9.239 20.5 12 20.5C14.761 20.5 17 18.261 17 15.5L17 8.5C17 5.739 14.761 3.5 12 3.5ZM12 7L12 10.5";
+pub const ICON_VIBRE: &str = "M8 6L16 6L16 18L8 18ZM5 9L5 15M2.5 10.5L2.5 13.5M19 9L19 15M21.5 10.5L21.5 13.5";
+pub const ICON_OEIL2: &str = "M2.5 12C7.5 5 16.5 5 21.5 12C16.5 19 7.5 19 2.5 12ZM12 14.5C13.381 14.5 14.5 13.381 14.5 12C14.5 10.619 13.381 9.5 12 9.5C10.619 9.5 9.5 10.619 9.5 12C9.5 13.381 10.619 14.5 12 14.5Z";
+pub const ICON_PASSKEY: &str = "M8.5 11C10.433 11 12 9.433 12 7.5C12 5.567 10.433 4 8.5 4C6.567 4 5 5.567 5 7.5C5 9.433 6.567 11 8.5 11ZM3 19.5L3 18.5C3 16.291 4.791 14.5 7 14.5L10 14.5M17 13C18.657 13 20 11.657 20 10C20 8.343 18.657 7 17 7C15.343 7 14 8.343 14 10C14 11.657 15.343 13 17 13ZM17 13L17 20.5M17 16.5L19.5 16.5M17 20L19.5 20";
+pub const ICON_LETTRE: &str = "M3 5.5L21 5.5L21 18.5L3 18.5ZM3.5 6L12 13L20.5 6";
+pub const ICON_CHERCHER: &str = "M10.5 17C14.09 17 17 14.09 17 10.5C17 6.91 14.09 4 10.5 4C6.91 4 4 6.91 4 10.5C4 14.09 6.91 17 10.5 17ZM15.5 15.5L20.5 20.5";
+pub const ICON_ALERTE: &str = "M12 4L21 20L3 20ZM12 10L12 15M12 17L12 17.8";
+pub const ICON_LIEN: &str = "M10 14C10.752 14.763 11.779 15.193 12.85 15.193C13.921 15.193 14.948 14.763 15.7 14L18.7 11C20.274 9.426 20.274 6.874 18.7 5.3C17.126 3.726 14.574 3.726 13 5.3L12 6.3M14 10C13.248 9.237 12.221 8.807 11.15 8.807C10.079 8.807 9.052 9.237 8.3 10L5.3 13C3.726 14.574 3.726 17.126 5.3 18.7C6.874 20.274 9.426 20.274 11 18.7L12 17.7";
 pub const ICON_STOP: &str = "M6.5 6.5L17.5 6.5L17.5 17.5L6.5 17.5Z";
 pub const ICON_REC: &str = "M12 18.5C15.59 18.5 18.5 15.59 18.5 12C18.5 8.41 15.59 5.5 12 5.5C8.41 5.5 5.5 8.41 5.5 12C5.5 15.59 8.41 18.5 12 18.5Z";
 pub const ICON_PARTAGE: &str = "M14.5 6.5L8.5 10.5M8.5 13.5L14.5 17.5M17 8C18.381 8 19.5 6.881 19.5 5.5C19.5 4.119 18.381 3 17 3C15.619 3 14.5 4.119 14.5 5.5C14.5 6.881 15.619 8 17 8ZM6 14.5C7.381 14.5 8.5 13.381 8.5 12C8.5 10.619 7.381 9.5 6 9.5C4.619 9.5 3.5 10.619 3.5 12C3.5 13.381 4.619 14.5 6 14.5ZM17 21C18.381 21 19.5 19.881 19.5 18.5C19.5 17.119 18.381 16 17 16C15.619 16 14.5 17.119 14.5 18.5C14.5 19.881 15.619 21 17 21Z";
@@ -317,7 +333,6 @@ pub const ICON_GLOBE: &str = "M12 20C16.418 20 20 16.418 20 12C20 7.582 16.418 4
 pub const ICON_SESSION_STATS: &str = "M3 12L7 12L9.5 6L13.5 18L16 12L21 12";
 pub const ICON_AIDE: &str = "M12 20C16.418 20 20 16.418 20 12C20 7.582 16.418 4 12 4C7.582 4 4 7.582 4 12C4 16.418 7.582 20 12 20ZM9.8 9.8C9.814 8.666 10.653 7.712 11.775 7.552C12.898 7.392 13.969 8.074 14.3 9.159C14.63 10.243 14.121 11.407 13.1 11.9C12.3 12.3 12 12.9 12 13.7M12 16L12 16.8";
 pub const ICON_VITE: &str = "M4 12L16 12M11 6.5L16.5 12L11 17.5M20 5L20 19";
-pub const ICON_SESSION_OEIL: &str = "M2.5 12C7.5 5 16.5 5 21.5 12C16.5 19 7.5 19 2.5 12ZM12 14.5C13.381 14.5 14.5 13.381 14.5 12C14.5 10.619 13.381 9.5 12 9.5C10.619 9.5 9.5 10.619 9.5 12C9.5 13.381 10.619 14.5 12 14.5Z";
 pub const ICON_ROND: &str = "M12 17.5C15.038 17.5 17.5 15.038 17.5 12C17.5 8.962 15.038 6.5 12 6.5C8.962 6.5 6.5 8.962 6.5 12C6.5 15.038 8.962 17.5 12 17.5Z";
 pub const ICON_HAUT: &str = "M5.5 14.5L12 8L18.5 14.5";
 pub const ICON_SESSION_TV: &str = "M3 5L21 5L21 16.5L3 16.5ZM8.5 20L15.5 20";
@@ -325,6 +340,75 @@ pub const ICON_SESSION_TABLET: &str = "M5 3.5L19 3.5L19 20.5L5 20.5ZM10.5 17.5L1
 pub const ICON_SESSION_PHONE: &str = "M7.5 3L16.5 3L16.5 21L7.5 21ZM11 18L13 18";
 pub const ICON_EFFACER: &str = "M9 6L21 6L21 18L9 18L3 12ZM12.5 9.5L17.5 14.5M17.5 9.5L12.5 14.5";
 pub const ICON_ENVOI: &str = "M4 12L17 12M12 6.5L17.5 12L12 17.5";
+
+/// La stèle d'une console (docs/plongee.md), en part de sa hauteur ; durées en millisecondes.
+pub const STELE_WIDTH: f32 = 0.6;
+pub const STELE_HALF: f32 = 0.8;
+pub const STELE_RADIUS_LARGE: f32 = 0.075;
+pub const STELE_RADIUS_SMALL: f32 = 0.02;
+pub const STELE_TOP_OFFSET: f32 = -0.02;
+pub const STELE_TOP_SCALE: f32 = 1.07;
+pub const STELE_BOTTOM_OFFSET: f32 = -0.015;
+pub const STELE_BOTTOM_SCALE: f32 = 1.05;
+pub const STELE_HUE: f32 = 64.0;
+pub const STELE_SATURATE: f32 = 1.12;
+pub const STELE_BEAM_REST: f32 = 2.0;
+pub const STELE_BEAM_LIT: f32 = 4.0;
+pub const STELE_BEAM_REST_COLOR: u32 = 0xFFF1F8;
+pub const STELE_BEAM_LIT_COLOR: u32 = 0xFFFAFD;
+pub const STELE_BEAM_GLOW1: u32 = 0xFFF1F8;
+pub const STELE_BEAM_GLOW2: u32 = 0xFF8FC2;
+pub const STELE_BEAM_GLOW3: u32 = 0xD9498F;
+pub const STELE_BEAM_OFF: u32 = 0x05070A;
+pub const STELE_SMALL_IMAGE: f32 = 0.84;
+pub const STELE_SMALL_RADIUS_LARGE: f32 = 0.09;
+pub const STELE_SMALL_RADIUS_SMALL: f32 = 0.03;
+pub const STELE_SMALL_CUT_TOP: f32 = 0.2;
+pub const STELE_SMALL_CUT_BOTTOM: f32 = 0.62;
+pub const STELE_SMALL_GAP: f32 = 0.02;
+pub const STELE_SMALL_OFF: f32 = 0.5;
+pub const STELE_MOTION_BEAM: f32 = 300.0;
+pub const STELE_MOTION_OPEN: f32 = 720.0;
+pub const STELE_MOTION_CLOSE: f32 = 560.0;
+pub const STELE_MOTION_BEAM_OFF: f32 = 300.0;
+pub const STELE_MOTION_POWER: f32 = 1.7;
+pub const STELE_MOTION_TRAVEL: f32 = 0.92;
+pub const STELE_MOTION_GROW: f32 = 1.7;
+
+/// Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md).
+pub const STARTUP_NORMAL_WAKE: (f32, f32) = (0.0, 200.0);
+pub const STARTUP_NORMAL_BEAM: (f32, f32) = (90.0, 330.0);
+pub const STARTUP_NORMAL_MOVE: (f32, f32) = (200.0, 560.0);
+pub const STARTUP_NORMAL_PICTURE: (f32, f32) = (240.0, 600.0);
+pub const STARTUP_NORMAL_HOME: (f32, f32) = (330.0, 640.0);
+pub const STARTUP_NORMAL_HOME_SHIFT: f32 = 10.0;
+pub const STARTUP_FIRST_MOVE: (f32, f32) = (60.0, 420.0);
+pub const STARTUP_FIRST_HOME: (f32, f32) = (200.0, 560.0);
+pub const STARTUP_TITLE_WAKE: (f32, f32) = (0.0, 200.0);
+pub const STARTUP_TITLE_BEAM_FROM: f32 = 90.0;
+pub const STARTUP_TITLE_TEXT: (f32, f32) = (180.0, 380.0);
+pub const STARTUP_TITLE_REDUCED_FADE: f32 = 200.0;
+pub const STARTUP_SLOW_SAY: f32 = 2000.0;
+pub const STARTUP_SLOW_OFFER: f32 = 8000.0;
+
+/// Les signes des boutons de manette : grille de 24, trait de 2.2.
+pub const BUTTON_SIGN_STROKE: f32 = 2.2;
+pub const BUTTON_SIGN_CROIX: &str = "M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5";
+pub const BUTTON_SIGN_ROND: &str = "M12 18.5C15.59 18.5 18.5 15.59 18.5 12C18.5 8.41 15.59 5.5 12 5.5C8.41 5.5 5.5 8.41 5.5 12C5.5 15.59 8.41 18.5 12 18.5Z";
+pub const BUTTON_SIGN_CARRE: &str = "M6.5 6.5L17.5 6.5L17.5 17.5L6.5 17.5Z";
+pub const BUTTON_SIGN_TRIANGLE: &str = "M12 5.5L19 17.5L5 17.5Z";
+pub const BUTTON_SIGN_LIGNES: &str = "M5 7.5L19 7.5M5 12L19 12M5 16.5L19 16.5";
+pub const BUTTON_SIGN_CADRES: &str = "M4.5 4.5L14.5 4.5L14.5 14.5L4.5 14.5ZM9.5 17.5L9.5 19.5L19.5 19.5L19.5 9.5L17.5 9.5";
+pub const BUTTON_SIGN_VEILLE: &str = "M12 4L12 11.5M7.5 6.7C5.246 8.592 4.416 11.691 5.422 14.456C6.429 17.222 9.057 19.062 12 19.062C14.943 19.062 17.571 17.222 18.578 14.456C19.584 11.691 18.754 8.592 16.5 6.7";
+/// Ce que montre chaque appareil pour chaque bouton : un texte, « @nom » pour un signe, « x.nom » pour un texte à traduire.
+pub const BUTTON_LEGEND: &[(&str, &[(&str, &str)])] = &[
+    ("deck", &[("A", "A"), ("B", "B"), ("X", "X"), ("Y", "Y"), ("L1", "L1"), ("R1", "R1"), ("start", "@lignes"), ("select", "@cadres"), ("guide", "…")]),
+    ("xbox", &[("A", "A"), ("B", "B"), ("X", "X"), ("Y", "Y"), ("L1", "LB"), ("R1", "RB"), ("start", "@lignes"), ("select", "@cadres"), ("guide", "@veille")]),
+    ("ps", &[("A", "@croix"), ("B", "@rond"), ("X", "@carre"), ("Y", "@triangle"), ("L1", "L1"), ("R1", "R1"), ("start", "@lignes"), ("select", "Create"), ("guide", "PS")]),
+    ("switch", &[("A", "A"), ("B", "B"), ("X", "X"), ("Y", "Y"), ("L1", "L"), ("R1", "R"), ("start", "+"), ("select", "−"), ("guide", "@veille")]),
+    ("tele", &[("A", "OK"), ("B", "@retour"), ("start", "@lignes")]),
+    ("clavier", &[("A", "↵"), ("B", "x.echap"), ("X", "X"), ("Y", "Y"), ("L1", "["), ("R1", "]"), ("start", "M"), ("select", "C"), ("guide", "V")]),
+];
 
 /// Un morceau de tracé.
 #[derive(Clone, Copy, Debug, PartialEq)]

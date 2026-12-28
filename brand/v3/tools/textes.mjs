@@ -21,23 +21,34 @@ import { RACINE, textes } from "./maquette.mjs";
 
 export const DOSSIER = join(RACINE, "apps/core/src/i18n/ecrans");
 
-/** domaine → [groupe des maquettes, préfixe dans le catalogue, clés écartées]. */
+/** domaine → [groupe des maquettes, préfixe dans le catalogue, clés écartées, clés gardées (toutes, d'office)]. */
+const SITUATIONS = /^(o|a2|r2)\.|^\w+\.s\./;
 const DOMAINES = {
-  // Accueil de Link : ordinateurs, connexion, erreurs, titres, recherche, demandes reçues ; télé et téléphone.
-  link: [["link", "", /^(home\.(account|name|os)|connection\.name|windowTitle)$/], ["ti", "titres", /^(quand|noms|situ)\.|^(sam)$|^dem\.(mac|tel)$/], ["tv", "tv", /^home\.(name|os|state|display|launch|profiles\.\d|console\.(name|state))|^account\.code$/],
+  // Link : accueil, connexion, erreurs, titres, recherche, demandes reçues ; premiers pas, ajout, partage ; télé et téléphone.
+  link: [["link", "", /^(home\.(account|name|os)|connection\.name|windowTitle)$/], ["ti", "titres", /^(quand|noms|situ)\.|^(sam)$|^dem\.(mac|tel)$/], ["parcours", "parcours", /^(o|e|n)\.|^g1\.qui$/],
+    ["tv", "tv", /^home\.(name|os|state|display|launch|profiles\.\d|console\.(name|state))|^account\.code$/],
     ["phone", "phone", /^home\.(name|os|state|account|profiles\.\d)|^pairing\.code$/], ["p", "", /^(listes|ordis|relais|id|site)\.|^(eteint)$/]],
   session: [["session", "", /^sc\./]],
-  settings: [["rg", "", /^(exemple|maquette)$|^scene\.(session|libre|jours)|^test\.mes\.|^vid\.liste|^rev\.exemple$|^app\.(camille|studio)\.|^inv\.(demande|demandeD|depuis\.\d)$/]],
+  // Réglages ; sous « suite », ceux de la télé, le prêt et « Regarder ».
+  settings: [["rg", "", /^(exemple|maquette)$|^scene\.(session|libre|jours)|^test\.mes\.|^vid\.liste|^rev\.exemple$|^app\.(camille|studio)\.|^inv\.(demande|demandeD|depuis\.\d)$/], ["su", "suite", /^sel\./]],
+  // Consoles PlayStation, client web, manettes, HDR et test Auto à la télé.
+  games: [["jeux", "", /^(ps4|ps5|c1|c2|jeu)$/]],
+  // Démarrage, KyberNow Link OS, console portable, légende des boutons, clavier à l'écran.
+  linkos: [["demarrage", "", /^(o|f|s|b|fr)\./]],
   // Installateur de Link, icône près de l'horloge, notifications.
   system: [["systeme", "", /^(o|s|hb|vu|no|ca|pi|l|v)\.|^mb\.(menus|date|dateW)$|^(pc|mac|grenier|tel|tab)$|^n\.(q|qT|non|oui)$|^nt\.now$|^h\.(image|suite)$/]],
-  installer: [["installer", "", /^checks\.items\.\w+\.value$/]],
-  // Admin et relais : écrans refaits, accès par le navigateur, part d'Admin des nouvelles fonctions.
-  admin: [["admin", "", /^computer$|\.items\.\w+\.(name|detail|trusted|code)$/], ["acc", "features", /^parc\./]],
-  relay: [["relay", "", /^admin\.address$|\.items\.\w+\.(name|detail|code|trusted)$/], ["p.relais", "admin", /^(appareils|comptes|equipes)\.|^(session|depuis|debit|petit|grand)$|^version\.(dep|notes|lignes)/]],
+  installer: [["installer", "", /^checks\.items\.\w+\.value$/], ["pt", "", SITUATIONS, /^in\./]],
+  // Admin et relais : écrans refaits, accès par le navigateur, part d'Admin des nouvelles fonctions ; suite d'Admin.
+  admin: [["admin", "", /^computer$|\.items\.\w+\.(name|detail|trusted|code)$/], ["acc", "features", /^parc\./], ["pt", "suite", /^\w+\.s\.|^g\.(mail|pc|famille|equipe)$/, /^(g|ea|ck|aj|cp|us|am|av|jo|ev|bn)\./]],
+  relay: [["relay", "", /^admin\.address$|\.items\.\w+\.(name|detail|code|trusted)$/], ["p.relais", "admin", /^(appareils|comptes|equipes)\.|^(session|depuis|debit|petit|grand)$|^version\.(dep|notes|lignes)/],
+    ["pt", "accounts", /^\w+\.s\.|^g\.(mail|pc|famille|equipe)$/, /^(g|fo|es|pa|ma)\./]],
+  // Guide et pages du site.
+  guide: [["pt", "", /^\w+\.s\./, /^gu\./]],
 };
 
 /** Des valeurs de démonstration restées dans une phrase : à remplacer par une variable au moment de brancher le texte. */
-const DEMO = /Camille|Nadia|\bSam\b|\bLéo\b|\bLeo\b|Méridien|PC du bureau|Office PC|office PC|Télé du salon|Living room TV|share\.kybernow\.app|\b0\.9[01]\b|192\.168|482.913|\b18.h\b|\b18:00\b|6\s?pm/;
+const DEMO = new RegExp(["Camille|Nadia|\\bSam\\b|\\bL[ée]o\\b|Inès|Hugo|Famille Martin|Martin family|Méridien", "PC du |PC de l|office PC|living.room|bedroom|Télé du salon|Tablette de la cuisine|kitchen tablet|Station 3D|3D station",
+  "exemple\\.org|example\\.org|share\\.kybernow\\.app|\\b0\\.9[01]\\b|\\b0\\.13\\.5\\b|192\\.168|198\\.51|482.913|730.264", "\\b18.h\\b|\\b18:00\\b|\\b6.?pm\\b|\\d (décembre|janvier|December|January)|(December|January) \\d"].join("|"), "i");
 
 const fine = (s) => s.replace(/[ \u00a0]([:;!?»])/g, "\u202f$1").replace(/«[ \u00a0]/g, "«\u202f");
 const estTexte = (v) => typeof v === "string";
@@ -49,8 +60,8 @@ function plat(v, chemin = "", r = {}) {
   else r[chemin.replace(/^\./, "")] = v;
   return r;
 }
-/** Deux réglages des maquettes tiennent sur une ligne, séparés par des points-virgules : autant de choix. */
-const LISTES = new Set(["systeme.pl.d", "systeme.pl.s"]);
+/** Des listes tiennent sur une ligne, séparées par des points-virgules : autant de textes. En français, le point-virgule d'une phrase a son espace ; l'anglais suit. */
+const enListe = (groupe, v) => ["systeme", "parcours", "pt"].includes(groupe) && /\S;/.test(v) && !/\s;/.test(v);
 
 /** Clés à points → objets imbriqués, un texte qui a aussi des enfants passe sous « _ ». */
 function range(p) {
@@ -69,10 +80,10 @@ export function catalogues() {
   const T = textes(), r = {}, demo = {};
   for (const [d, groupes] of Object.entries(DOMAINES)) for (const lang of ["fr", "en"]) {
     const tout = {};
-    for (const [g, prefixe, hors] of groupes) {
-      const source = g.split(".").reduce((o, k) => o[k], T[lang]);
-      const feuilles = Object.entries(plat(source)).flatMap(([k, v]) => (LISTES.has(`${g}.${k}`) ? v.split(";").map((x, i) => [`${k}.${i}`, x.trim()]) : [[k, v]]));
-      for (const [k, v] of feuilles) if (estTexte(v) && v !== "" && !hors.test(k)) tout[prefixe ? `${prefixe}.${k}` : k] = lang === "fr" ? fine(v) : v;
+    for (const [g, prefixe, hors, garde] of groupes) {
+      const [source, fr] = [lang, "fr"].map((l) => plat(g.split(".").reduce((o, k) => o[k], T[l])));
+      const feuilles = Object.entries(source).flatMap(([k, v]) => (enListe(g, fr[k] ?? "") ? v.split(";").map((x, i) => [`${k}.${i}`, x.trim()]) : [[k, v]]));
+      for (const [k, v] of feuilles) if (estTexte(v) && v !== "" && !hors.test(k) && (!garde || garde.test(k))) tout[prefixe ? `${prefixe}.${k}` : k] = lang === "fr" ? fine(v) : v;
     }
     r[`${d}.${lang}.json`] = JSON.stringify(range(tout), null, 2) + "\n";
     for (const [k, v] of Object.entries(tout)) if (DEMO.test(v)) (demo[d] ??= new Set()).add(k);

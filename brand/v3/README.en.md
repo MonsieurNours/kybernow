@@ -33,6 +33,8 @@ Paths from `brand/v3/produits`. Fonts: `brand/v3/fonts` (the same files as v2, O
 | Relay | `web/kybernow.css`, `svg/logos/share-*`, through `copies.json` | `svg/favicon/share-*.svg` | | |
 | Site | `web/`, `svg/`, through `copies.json` | `svg/favicon/kybernow-*.svg`, `icones-app/web/apple-touch-icon.png` | | `plongee/textures/960` WebP |
 
+**Startup** (`demarrage/`): `apple/Launch.xcassets` for iPhone and iPad (`LaunchBlock`, `LaunchBackground`), `tvos/Launch.xcassets`, `android/res` (288 dp icon, light, dark and television), `webos/splash.png`. Nothing on computers. Link OS: the app renders the image. **Consoles** (`stele/`): the stele, in WebP and PNG. **Fonts for Linux, Raspberry Pi and LG** (`polices/`): one per style, fixed axes, digits of equal width, `<family>-<weight>-<width>.ttf`. **The block as pictures for those same apps**: `plongee/images-png`.
+
 For all: `svg/symboles` (product, tint, theme), `svg/logos`, `svg/pictos` and `svg/pictos.svg` (a single file of symbols).
 
 ### Good to know
@@ -43,6 +45,8 @@ For all: `svg/symboles` (product, tint, theme), `svg/logos`, `svg/pictos` and `s
 - **Windows**: `barre-sombre` (white) and `barre-claire` (black), according to the taskbar.
 - **Linux**: the `-symbolic` SVGs recolour themselves under GTK and Plasma.
 - **CSS**: the system's theme by default; `data-theme` forces it, `data-tint` picks the tint. An area whose theme differs from the page's carries both attributes.
+- **Ruby**: the tint of consoles. It has neither symbol nor logo, and is not offered for a computer (`Tint.choices`, `tintChoices`, `TINT_CHOICES`).
+- **Button signs**: `ButtonSign`, `BUTTON_LEGEND`, `web/bloc.js`; the legend says what each device shows.
 - **Icons**: when a name is drawn several times in the mockups, the plain name is the one of the home screen and settings; `menu…` and `session…` are the variants. The table is in `source/traces.json` (`pictosMenu`, `pictosSession`).
 
 ## Contracts
@@ -53,7 +57,7 @@ For all: `svg/symboles` (product, tint, theme), `svg/logos`, `svg/pictos` and `s
 
 ## Regenerating
 
-Node 22 or later, no packages. Google Chrome for the images, Pillow for the dive, macOS for the ICNS and the outlines.
+Node 22 or later, no packages. Google Chrome for the images, Pillow for the dive, macOS for the ICNS and the outlines, fontTools in a throwaway environment for the fonts.
 
 ```sh
 node brand/v3/tools/generer.mjs            # tokens, SVGs, Android vectors, copies
@@ -66,7 +70,9 @@ node --test "brand/v3/tests/*.test.mjs"    # everything up to date and equal to 
 | `swift brand/v3/tools/contours.swift` | the font, or a weight of the logo, changes |
 | `python3 brand/v3/tools/plongee.py`, then `releve-plongee.mjs` | the renders of the block change |
 | `node brand/v3/tools/releve-mouvement.mjs` | a gesture of the mockups changes; `--web` checks the module for pages |
+| `node brand/v3/tools/rendus.mjs` | the switched-off block, the stele or a startup size changes |
+| `polices.py` (its header says how) | a text style is added, or a text brings a new character |
 | `node brand/v3/tools/textes.mjs` | a text of the mockups changes |
 | `node brand/v3/tools/planche.mjs` | after a visible change |
 
-`produits/empreintes.json` and `produits/plongee/empreintes.json` keep the fingerprint of every image: the tests tell, without a browser, whether one is stale or was edited. They run in CI (`identite.yml`).
+The `empreintes.json` files in `produits/` keep the fingerprint of every image: the tests tell, without a browser, whether one is stale or was edited. They run in CI (`identite.yml`).

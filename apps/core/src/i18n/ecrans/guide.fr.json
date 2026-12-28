@@ -1,0 +1,367 @@
+{
+  "gu": {
+    "accueil": "Accueil du guide",
+    "article": "Un article",
+    "faq": "Questions fréquentes",
+    "dl": "Télécharger",
+    "tech": "Technologie",
+    "share": "Share",
+    "n": {
+      "jouer": "Jouer",
+      "trav": "Travailler",
+      "share": "Partager",
+      "tech": "Technologie",
+      "guide": "Guide",
+      "dl": "Télécharger",
+      "menu": "Ouvrir le menu",
+      "ferme": "Fermer le menu"
+    },
+    "min": "{n} min",
+    "a": {
+      "t": "Le guide de KyberNow",
+      "a": "De l’installation à la première session, dans l’ordre des écrans.",
+      "ch": "Chercher dans le guide",
+      "ex": "Apple TV, code, PS5, HDR…",
+      "rien": "Aucun article ne correspond. Essayez un autre mot, ou posez la question sur Discord.",
+      "p1": "Jouer sur la télé",
+      "p1l": {
+        "0": "Installer la Station sur le PC",
+        "1": "Installer Link sur la télé",
+        "2": "Comparer le code"
+      },
+      "p2": "Travailler à distance",
+      "p2l": {
+        "0": "Installer la Station au bureau",
+        "1": "Allumer l’accès hors de chez vous",
+        "2": "Ouvrir Link sur votre portable"
+      },
+      "p3": "Équiper une équipe",
+      "p3l": {
+        "0": "Créer l’équipe et ses groupes",
+        "1": "Installer les Stations avec un jeton",
+        "2": "Ouvrir les ordinateurs par groupe"
+      },
+      "com": "Commencer",
+      "tous": "Tous les articles",
+      "aide": "Vous ne trouvez pas ?",
+      "aideA": "Les questions fréquentes répondent aux pannes les plus courantes. Sur Discord, on vous répond en français et en anglais.",
+      "disc": "Rejoindre le Discord"
+    },
+    "c1": "Commencer",
+    "c1l": "Ce qu’il vous faut pour commencer:3",
+    "c2": "Installer la Station",
+    "c2l": {
+      "0": "Sur Windows:5",
+      "1": "Sur Mac:5",
+      "2": "Sur Linux:5"
+    },
+    "c3": "Connecter un appareil",
+    "c3l": {
+      "0": "Connecter un appareil à votre ordinateur:3",
+      "1": "Apple TV:3",
+      "2": "iPhone et iPad:2",
+      "3": "Android:5",
+      "4": "Mac:2",
+      "5": "PC Windows:2",
+      "6": "Linux et Steam Deck:10",
+      "7": "Téléviseur LG:15",
+      "8": "Raspberry Pi:10",
+      "9": "Dans un navigateur:2"
+    },
+    "c4": "Pendant la session",
+    "c4l": {
+      "0": "Clavier, souris et raccourcis:6",
+      "1": "Profils, format vidéo, débit et HDR:7",
+      "2": "Plusieurs écrans et plusieurs ordinateurs:4",
+      "3": "Stylet, micro, caméra et enregistrement:6"
+    },
+    "c5": "Consoles",
+    "c5l": "Jouer à votre PS5 ou PS4:5",
+    "c6": "Partager",
+    "c6l": {
+      "0": "Partager votre écran:4",
+      "1": "Prêter votre ordinateur:6"
+    },
+    "c7": "Comptes et équipes",
+    "c7l": {
+      "0": "Votre compte KyberNow:10",
+      "1": "Familles et équipes:15"
+    },
+    "c8": "Hors de chez vous",
+    "c8l": {
+      "0": "Retrouver votre ordinateur hors de chez vous:5",
+      "1": "Installer votre propre relais:45"
+    },
+    "c9": "Entretien",
+    "c9l": {
+      "0": "Mettre à jour KyberNow:5",
+      "1": "Désinstaller KyberNow:5"
+    },
+    "r": {
+      "1": "Avant de commencer",
+      "2": "Allumer l’accès",
+      "3": "Avec un compte",
+      "4": "Ajouter un appareil de loin",
+      "5": "Ce qui change en route",
+      "6": "Ce que voit le relais",
+      "7": "Si ça ne marche pas",
+      "t": "Retrouver votre ordinateur hors de chez vous",
+      "a": "À l’hôtel, au bureau ou en vacances, vos appareils retrouvent l’ordinateur par le relais de KyberNow. Il n’y a rien à régler sur votre box.",
+      "m": "Relu le 28 décembre 2026 · version 0.90",
+      "som": "Dans cet article",
+      "1a": {
+        "0": "L’ordinateur reste allumé et relié à internet, avec KyberNow Station.",
+        "1": "Pour jouer, votre box doit envoyer assez vite. Comptez 20 Mbit/s en montée pour une bonne image en 1080p."
+      },
+      "2a": {
+        "0": "Ajoutez d’abord l’appareil chez vous, sur le réseau de la maison.",
+        "1": "Dans Admin, ouvrez Réseau, puis allumez « Accès hors de chez vous ».",
+        "2": "Attendez « Relais joint ». L’ordinateur a trouvé le relais.",
+        "3": "Ailleurs, ouvrez KyberNow Link comme d’habitude."
+      },
+      "f1": "Admin, Réseau. L’accès est coupé au départ.",
+      "3a": "C’est le plus simple si vous avez plusieurs appareils. Rattachez l’ordinateur à votre compte KyberNow : il apparaît sur chaque appareil connecté au même compte, et l’accès hors de chez vous s’allume tout seul.",
+      "4a": "Préparez une invitation dans Admin, avant de partir. Elle donne un code et un mot de passe à entrer dans KyberNow Link, et s’arrête à la date que vous choisissez.",
+      "5a": "Le relais ajoute un détour, de 5 à 20 ms en France selon la distance. Le profil Max est prévu pour la maison : prenez Auto, Jeu ou Bureau.",
+      "5b": "Sur un forfait mobile, une heure à 20 Mbit/s consomme environ 9 Go.",
+      "f2": "Une bonne connexion mobile suffit pour jouer dans le train.",
+      "f2alt": "Dans un train, une femme joue sur son téléphone fixé à une manette.",
+      "6a": "L’image, le son et vos frappes le traversent chiffrés, et il ne peut pas les lire. Il voit les adresses IP, l’heure et la quantité de données.",
+      "bon": "N’ouvrez pas les ports de KyberNow sur votre box. Le relais n’en a pas besoin, et votre ordinateur reste invisible sur internet.",
+      "bonT": "Bon à savoir",
+      "7a": {
+        "0": "« L’accès est coupé dans Admin »",
+        "1": "Allumez « Accès hors de chez vous » dans Admin, Réseau."
+      },
+      "7b": {
+        "0": "« L’ordinateur est éteint ou en veille »",
+        "1": "Allumez-le, ou réglez Windows pour qu’il ne se mette pas en veille quand vous partez."
+      },
+      "7c": {
+        "0": "L’image saccade",
+        "1": "Passez au profil Jeu, ou baissez le débit. À la maison, un câble entre l’ordinateur et la box aide aussi."
+      },
+      "util": "Cet article vous a aidé ?",
+      "oui": "Oui",
+      "non": "Pas vraiment",
+      "merci": "Merci, c’est noté.",
+      "merciN": "Dites-nous ce qui manque sur Discord.",
+      "suite": "À lire ensuite"
+    },
+    "f": {
+      "a": "Le prix, la sécurité, les appareils et les pannes les plus courantes.",
+      "g": {
+        "0": "Découvrir",
+        "1": "Compte et sécurité",
+        "2": "Dépannage"
+      },
+      "1q": "KyberNow est-il vraiment gratuit ?",
+      "1r": "Oui. C’est un logiciel libre, sous licence AGPL-3.0, développé par Les Lignes Claires. Il n’y a ni abonnement ni publicité. Le relais public et les comptes sont gratuits aussi.",
+      "2q": "Pourquoi KyberNow est-il en bêta ?",
+      "2r": "Il n’a pas encore atteint la version 1.0. Nous l’utilisons tous les jours, mais des réglages ou des écrans peuvent changer d’une version à l’autre.",
+      "3q": "Est-ce du cloud gaming ?",
+      "3r": "Non. Le cloud gaming vous loue un ordinateur. KyberNow se sert du vôtre, avec vos jeux et vos logiciels déjà installés. Chez vous, l’image va directement de l’ordinateur à l’appareil.",
+      "4q": "Faut-il un compte ?",
+      "4r": "Non. Chez vous, un code à six chiffres suffit. Le compte sert à retrouver vos ordinateurs sur tous vos appareils et à les ouvrir à d’autres personnes.",
+      "5q": "Quelqu’un peut-il voir mon écran ?",
+      "5r": "Seulement les appareils et les personnes que vous avez acceptés. L’image, le son et vos frappes sont chiffrés entre l’ordinateur et l’app.",
+      "6q": "Mon appareil ne trouve pas l’ordinateur",
+      "6r": "Vérifiez qu’ils sont sur le même réseau : un Wi-Fi « invité » les sépare souvent. Sinon, dans Admin, ouvrez Accès, « Ajouter un appareil », et scannez le QR code.",
+      "7q": "L’image est floue ou saccade",
+      "7r": "Reliez l’ordinateur à la box par un câble. Si cela continue, lancez le test du profil Auto dans les réglages de l’ordinateur : il mesure votre réseau et choisit le débit.",
+      "8q": "Les écrans de l’ordinateur restent noirs",
+      "8r": "Dans Admin, ouvrez Dépannage, puis « Rallumer les écrans »."
+    },
+    "d": {
+      "t": "Télécharger KyberNow",
+      "a": "La Station s’installe sur l’ordinateur à retrouver, Link sur les écrans où vous voulez l’utiliser.",
+      "vu": "Vous êtes sur {n}",
+      "win": {
+        "_": "Windows",
+        "t": "KyberNow Station pour Windows",
+        "a": "Installez-la d’abord ici, si c’est l’ordinateur que vous voulez retrouver ailleurs.",
+        "b": "Télécharger pour Windows",
+        "f": "KyberNow-Station-Setup.exe · Windows 10 ou 11",
+        "l": "Cet ordinateur servira d’écran ? Prenez Link pour Windows"
+      },
+      "mac": {
+        "_": "Mac",
+        "t": "KyberNow Station pour Mac",
+        "b": "Télécharger pour Mac",
+        "f": "KyberNow-Station-Mac.dmg · puce Apple, macOS 15 ou plus récent",
+        "l": "Ce Mac servira d’écran ? Prenez Link pour Mac"
+      },
+      "linux": {
+        "_": "Linux",
+        "t": "KyberNow Station pour Linux",
+        "b": "Télécharger le paquet .deb",
+        "f": "Debian, Ubuntu et leurs dérivées · GNOME ou KDE, sous Wayland",
+        "l": "Il vous faut le paquet .rpm, ou Link en Flatpak ?"
+      },
+      "ios": {
+        "_": "iPhone",
+        "t": "KyberNow Link pour iPhone et iPad",
+        "a": "L’app qui affiche votre ordinateur sur cet iPhone. La Station, elle, s’installe sur l’ordinateur.",
+        "b": "Installer sur cet iPhone",
+        "f": "iOS et iPadOS 18 ou plus récents",
+        "l": "M’envoyer le lien de la Station pour plus tard"
+      },
+      "android": {
+        "_": "Android",
+        "t": "KyberNow Link pour Android",
+        "a": "L’app qui affiche votre ordinateur sur ce téléphone. La Station, elle, s’installe sur l’ordinateur.",
+        "b": "Installer sur ce téléphone",
+        "f": "Android 10 ou plus récent · téléphone, tablette et Android TV"
+      },
+      "tout": "Tous les téléchargements",
+      "st": "Sur l’ordinateur à retrouver",
+      "li": "Sur vos écrans",
+      "s1": {
+        "0": "Windows",
+        "1": "10 ou 11, avec toute carte graphique récente",
+        "2": ".exe"
+      },
+      "s2": {
+        "0": "Mac",
+        "1": "Puce Apple, macOS 15 ou plus récent",
+        "2": ".dmg"
+      },
+      "s3": {
+        "0": "Linux",
+        "1": "GNOME ou KDE, x86_64 et arm64",
+        "2": ".deb  .rpm"
+      },
+      "l1": {
+        "0": "iPhone et iPad",
+        "1": "iOS et iPadOS 18",
+        "2": "App Store"
+      },
+      "l2": {
+        "0": "Apple TV",
+        "1": "Apple TV 4K de 2021 ou plus récente",
+        "2": "App Store"
+      },
+      "l3": {
+        "0": "Android et Android TV",
+        "1": "Android 10 ou plus récent",
+        "2": ".apk"
+      },
+      "l4": {
+        "0": "Mac",
+        "1": "Puce Apple, macOS 14 ou plus récent",
+        "2": ".dmg"
+      },
+      "l5": {
+        "0": "Windows",
+        "1": "10 22H2 ou 11, x64 et ARM64",
+        "2": ".exe"
+      },
+      "l6": {
+        "0": "Linux et Steam Deck",
+        "1": "x86_64 et ARM",
+        "2": "Flatpak"
+      },
+      "l7": {
+        "0": "Téléviseur LG",
+        "1": "webOS 5 ou plus récent",
+        "2": "Guide"
+      },
+      "l8": {
+        "0": "Raspberry Pi",
+        "1": "Pi 3, 4, 5, 400 et 500",
+        "2": "Image"
+      },
+      "nav": "Rien à installer dans un navigateur : Admin propose « Ouvrir dans le navigateur ».",
+      "sur": "Chaque fichier est signé, et son empreinte est publiée avec la version.",
+      "emp": "Voir les empreintes SHA-256",
+      "notes": "Notes de version",
+      "ap": "Ensuite",
+      "ap1": {
+        "0": "Ouvrez Link sur un appareil",
+        "1": "Votre ordinateur apparaît tout seul, sur le même réseau."
+      },
+      "ap2": {
+        "0": "Comparez le code",
+        "1": "Il s’affiche sur l’appareil et dans Admin. Une seule fois par appareil."
+      },
+      "ap3": {
+        "0": "C’est prêt",
+        "1": "Un clic sur l’ordinateur, et vous y êtes."
+      }
+    },
+    "t": {
+      "1": "Le trajet d’une image",
+      "2": "Quatre canaux sur la même connexion",
+      "3": "KyberNow, Sunshine et Moonlight",
+      "4": "Le moteur Kyber",
+      "t": "Comment fonctionne KyberNow",
+      "a": "Le trajet d’une image, le transport, et une comparaison avec Sunshine et Moonlight. Chaque mesure est donnée avec sa date et son matériel.",
+      "1a": "De la capture sur le PC à l’affichage sur l’autre écran, une image met 9,4 ms : moins d’un centième de seconde.",
+      "e": {
+        "0": "Compression",
+        "1": "Envoi",
+        "2": "Réseau",
+        "3": "Décompression",
+        "4": "Affichage"
+      },
+      "ed": {
+        "0": "par la carte graphique",
+        "1": "en paquets chiffrés",
+        "2": "sur le réseau local",
+        "3": "par l’appareil",
+        "4": "dès qu’elle est prête"
+      },
+      "ev": {
+        "0": "5,19",
+        "1": "0,12",
+        "2": "0,66",
+        "3": "2,50",
+        "4": "0,62"
+      },
+      "mes": "Mesuré le 19 octobre 2026 avec le moteur Kyber 0.29 et son propre client, d’un PC avec une RTX 3080 Ti (4K, H.264) vers un MacBook Pro M4 Max, sur un réseau local. Médianes sur 3 263 images ; le total, 9,36 ms, est la médiane du trajet complet. 95 % des images ont mis moins de 17,4 ms.",
+      "2a": "KyberNow envoie tout par QUIC, le protocole du web récent. L’image, le son, vos commandes et le pointeur ont chacun leur canal : un paquet d’image perdu ne retarde pas votre clavier.",
+      "can": {
+        "0": "Image",
+        "1": "Son",
+        "2": "Commandes",
+        "3": "Pointeur"
+      },
+      "perdu": "Un paquet perdu",
+      "2b": "Tout est chiffré par TLS 1.3, même chez vous. Si le réseau coupe, l’app essaie de se reconnecter dix fois, et l’ordinateur garde votre session 20 secondes.",
+      "3a": "Sunshine et Moonlight ont ouvert le jeu à distance à tout le monde, et restent d’excellents logiciels. Voici ce qui les distingue de KyberNow.",
+      "c1": {
+        "0": "Transport",
+        "1": "QUIC (RFC 9000)",
+        "2": "GameStream, de NVIDIA"
+      },
+      "c2": {
+        "0": "Chiffrement de l’image",
+        "1": "Toujours",
+        "2": "En option"
+      },
+      "c3": {
+        "0": "Écran à la taille de l’appareil",
+        "1": "Inclus",
+        "2": "À ajouter"
+      },
+      "c4": {
+        "0": "Hors de chez soi",
+        "1": "Relais inclus",
+        "2": "Ports à ouvrir, ou VPN"
+      },
+      "c5": {
+        "0": "Invités",
+        "1": "Jusqu’à quatre, avec un code",
+        "2": "Une session à la fois"
+      },
+      "c6": {
+        "0": "Dans un navigateur",
+        "1": "Oui",
+        "2": "Pas de client officiel"
+      },
+      "cn": "Comparaison de novembre 2026, logiciels dans leurs réglages de départ. Une erreur ? Dites-le-nous sur Discord.",
+      "4a": "KyberNow repose sur Kyber, un moteur libre conçu par des développeurs de VLC. Il capture, compresse et transporte l’image et le son. KyberNow y ajoute l’installation, les réglages, le partage et les apps de vos appareils. KyberNow n’est ni édité ni approuvé par l’équipe de Kyber.",
+      "src": "Voir le code source"
+    }
+  }
+}

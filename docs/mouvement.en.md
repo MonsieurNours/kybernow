@@ -117,6 +117,27 @@ Two values, from 0 to 1: `feu` (the beam crosses the cut) and `ouv` (the halves 
 
 Do not wait for the computer's first picture to start `feu`; `ouv` only starts once it is there. A new call picks up the current values.
 
+The stele of a console follows the same steps, with its own durations: [plongee.en.md](plongee.en.md), “The stele of consoles”.
+
+## Startup
+
+The system shows a still image, the block switched off, without text. The app's first picture is the same, in the same place; then (`startup` in `jetons.json`, in milliseconds from that first picture):
+
+| Start | What moves | From … to |
+|---|---|---|
+| Normal, 640 ms | the block lights up | 0 to 200 |
+| | the beam runs through the cut, curve `beam` | 90 to 330 |
+| | the block reaches its place and size | 200 to 560 |
+| | the computer's last picture appears | 240 to 600 |
+| | the home screen appears and rises 10 points | 330 to 640 |
+| First opening, 560 ms | the block, off, reaches its place | 60 to 420 |
+| | the welcome screen | 200 to 560 |
+| From a title | the block lights up in place; the beam follows the connection; the picture opens as when connecting | depends on the network |
+
+Except for the beam, everything follows the `out` curve. The home screen accepts a press as soon as it shows. Slow start: nothing before 2 s, then what the app is doing; after 8 s, “Open without waiting”. Reduced motion: the home screen at once, with a 200 ms fade.
+
+The still images for each system are in `brand/v3/produits/demarrage`. The system's image and the app's first one must overlap to the pixel: an app that can export its own block replaces the image with that export. Reasons and limits: [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (in French).
+
 ## Checking
 
 - `cargo test -p kybernow-rules motion`: the core's maths against the measurements.

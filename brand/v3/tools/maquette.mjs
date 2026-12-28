@@ -34,8 +34,12 @@ export function moteur() {
   const c = bac();
   const m = vm.runInContext(lis("moteur.js") + "\n;({S_MG,S_BD,FACETTES,P,COURBES,SIL_G,SIL_D,symbole,bez})", c);
   // D'autres scènes ajoutent leurs pictos à la même table, dans l'ordre de index.html : le dernier dessin d'un nom est celui
-  // que toutes les scènes montrent (« oeil », « clavier », « etoile » y sont dessinés plusieurs fois).
-  for (const f of ["schemas.js", "link.js", "site.js"]) for (const [, o] of lis(f).matchAll(/Object\.assign\(P,(\{.*?\})\)/gs)) Object.assign(m.P, vm.runInNewContext(`(${o})`));
+  // que toutes les scènes montrent (« oeil », « clavier », « etoile », « cadenas » y sont dessinés plusieurs fois). Les
+  // commandes en session copient la table au passage (`PSession`), avant les scènes chargées après elles.
+  const ajoute = (f) => { for (const [, o] of lis(f).matchAll(/Object\.assign\(P,(\{.*?\})\)/gs)) Object.assign(m.P, vm.runInNewContext(`(${o})`)); };
+  ["schemas.js", "link.js", "site.js"].forEach(ajoute);
+  m.PSession = { ...m.P };
+  ["jeux.js", "portail.js"].forEach(ajoute);
   return m;
 }
 
@@ -49,15 +53,23 @@ export function iconesSysteme() {
 
 /** session.js : les pictos des commandes en session (certains reprennent ceux de moteur.js). */
 export function pictosSession(P) {
-  const m = lis("session.js").match(/const SP=(\{.*?\});/s);
+  const m = lis("session.js").match(/const SP=(\{.*?\});?\nconst ic=/s);
   return vm.runInNewContext(`(${m[1]})`, { P });
 }
 
-/** Les textes, une fois tous les fichiers chargés : { fr, en }, avec ceux de la session sous `session`. */
+/** demarrage.js : les signes des boutons de manette, et ce que chaque appareil montre. */
+export function boutons() {
+  const src = lis("demarrage.js"), t = src.match(/const TRAITS=(\{.*?\});/s)[1], b = src.match(/const BOUTONS=(\{.*?\});/s)[1];
+  const TRAITS = vm.runInNewContext(`(${t})`);
+  // Dans la légende, un signe dessiné est noté « @nom ».
+  return { traits: TRAITS, legende: vm.runInNewContext(`(${b})`, { signe: (n) => "@" + n, signe2: (n) => "@" + n }) };
+}
+
+/** Les textes, une fois tous les fichiers chargés : { fr, en }, avec ceux rangés à part (`session`, `demarrage`, `jeux`) sous leur nom. */
 export function textes() {
   const c = bac({ langue: () => "fr" });
-  for (const f of ["textes", "textes-plus", "textes-site2", "textes-reglages", "textes-session", "textes-titres", "textes-acces", "textes-systeme"])
+  for (const f of ["textes", "textes-plus", "textes-site2", "textes-reglages", "textes-session", "textes-titres", "textes-acces", "textes-systeme", "textes-demarrage", "textes-parcours", "textes-jeux", "textes-suite", "textes-portail"])
     vm.runInContext(lis(f + ".js"), c, { filename: f + ".js" });
-  const T = vm.runInContext("JSON.stringify({fr:{...TEXTES.fr,session:TEXTES_SESSION.fr},en:{...TEXTES.en,session:TEXTES_SESSION.en}})", c);
+  const T = vm.runInContext("JSON.stringify(Object.fromEntries(['fr','en'].map(l=>[l,{...TEXTES[l],session:TEXTES_SESSION[l],demarrage:TEXTES_D[l],jeux:TEXTES_JEUX[l]}])))", c);
   return JSON.parse(T);
 }

@@ -1,12 +1,12 @@
 {
  "entrees": {
-  "source/jetons.json": "36fb0d5349dd31c6",
-  "source/traces.json": "0461c32a1f6fdf98",
+  "source/jetons.json": "456af63090a57038",
+  "source/traces.json": "068dd052a992ad57",
   "source/contours.json": "d446d6c1b4ff449e",
-  "tools/source.mjs": "03eb6712dccaa1f8",
+  "tools/source.mjs": "8d89346e7be43700",
   "tools/icones-systeme.mjs": "0f9d0c2380622c20",
   "tools/emet/svg.mjs": "1853eab78d6029d2",
-  "tools/images.mjs": "4f080950730af7eb"
+  "tools/images.mjs": "a5836443c7b9587e"
  },
  "images": {
   "android/res/drawable-xhdpi/tv_banner.png": "16d4cac6917fa641",
@@ -77,7 +77,6 @@
   "icones-app/web/favicon-station.ico": "d766e959b7f4f7d0",
   "icones-app/webos/icon-large.png": "e99b8f3bd32ab66a",
   "icones-app/webos/icon.png": "067a71b669f7ce97",
-  "icones-app/webos/splash.png": "40128ddfd3c3c45c",
   "icones-app/webos/store-400.png": "0f9321ab934c78a0",
   "icones-app/windows/link.ico": "1dc0ff77ce0f2fb1",
   "icones-app/windows/station.ico": "ba6e510bbcf3e241",

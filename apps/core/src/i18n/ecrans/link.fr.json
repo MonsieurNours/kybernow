@@ -270,6 +270,349 @@
       "tele": "Retour, ou L1 + R1 + Start + Select, ouvre le menu."
     }
   },
+  "parcours": {
+    "g": {
+      "retour": "Retour",
+      "annuler": "Annuler",
+      "fermer": "Fermer",
+      "tard": "Plus tard",
+      "accueil": "Revenir à l’accueil",
+      "reessayer": "Réessayer",
+      "continuer": "Continuer",
+      "connecter": "Se connecter",
+      "journal": "Envoyer le journal",
+      "afficher": "Afficher",
+      "masquer": "Masquer",
+      "effacer": "Effacer"
+    },
+    "fa": {
+      "bienvenue": "Bienvenue",
+      "vide": "Aucun ordinateur",
+      "sans": "Sans compte",
+      "maj": "Mises à jour",
+      "accueil": "Accueil",
+      "ajouter": "Ajouter",
+      "acces": "Accès à refaire",
+      "connexion": "Connexion",
+      "rejoindre": "Rejoindre",
+      "fins": "Fins de session",
+      "code": "Connexion",
+      "relais": "Autre relais",
+      "demande": "Relais privé",
+      "gerer": "Gérer"
+    },
+    "b": {
+      "passer": "Passer",
+      "pas": "Écran {n} sur 3"
+    },
+    "b1": {
+      "t": "Votre ordinateur, sur tous vos appareils",
+      "x": "Jouez, travaillez et retrouvez votre bureau depuis un autre écran, comme si vous étiez devant."
+    },
+    "b2": {
+      "t": "Avec un compte, tout vous suit",
+      "x": "Vos ordinateurs vous attendent partout où vous vous connectez.",
+      "a1": "Hors de chez vous",
+      "a1x": "Rejoignez votre ordinateur de n’importe où, sans rien régler sur votre box.",
+      "a2": "Tous vos appareils",
+      "a2x": "Vos ordinateurs y apparaissent tout seuls.",
+      "a3": "Partager et prêter",
+      "a3x": "Invitez un ami à jouer, prêtez votre PC, ouvrez-le à votre équipe.",
+      "a4": "Vos réglages",
+      "a4x": "Profil, format et débit vous suivent d’un appareil à l’autre.",
+      "aide": "Votre mot de passe se tape sur la page de share.kybernow.app, jamais dans l’app.",
+      "creer": "Votre navigateur s’ouvre. Une fois le compte créé, revenez ici et connectez-le."
+    },
+    "b3": {
+      "t": "Ajoutez votre ordinateur",
+      "x": "KyberNow Station s’installe sur l’ordinateur à retrouver. Sur le même réseau, il apparaît ici tout seul.",
+      "voisin": "Sur ce réseau",
+      "code": "Un ami vous a donné un code ?",
+      "codex": "Entrez-le pour ouvrir son ordinateur.",
+      "pas": "La Station n’est pas encore installée ?",
+      "pasx": "www.kybernow.app/telecharger"
+    },
+    "co": {
+      "connecter": "Connecter un compte",
+      "creer": "Créer un compte",
+      "sans": "Continuer sans compte",
+      "cours": "Connexion au compte…",
+      "fen": "Compte KyberNow · {r}",
+      "fenx": "Terminez sur la page du compte. Elle se fermera toute seule.",
+      "nom": "Camille"
+    },
+    "v": {
+      "t": "Retrouvez vos ordinateurs",
+      "x": "Avec un compte KyberNow, vos ordinateurs et ceux qu’on vous a ouverts arrivent ici, où que vous soyez.",
+      "ou": "Ou sans compte",
+      "ajouter": "Ajouter un ordinateur",
+      "rejoindre": "Rejoindre avec un code",
+      "cherche": "Recherche sur ce réseau…",
+      "pret": "{n} est tout près",
+      "pretx": "KyberNow Station y est installée. Ajoutez-le, et son écran s’ouvrira ici.",
+      "go": "Ajouter {n}"
+    },
+    "s": {
+      "t": "Retrouvez vos ordinateurs partout",
+      "x": "Sur tous vos appareils, même hors de chez vous.",
+      "tel": "Retrouvez-le aussi hors de chez vous",
+      "non": "Ne plus afficher",
+      "apres": "Retrouvez-le aussi hors de chez vous et sur vos autres appareils.",
+      "dt": "Hors de chez vous ?",
+      "dx": "{n} n’est pas sur ce réseau. Pour le rejoindre d’où vous êtes, connectez un compte KyberNow. Il n’y a rien à régler sur votre box.",
+      "pas": "Pas maintenant"
+    },
+    "m": {
+      "t": "KyberNow Station {v} est disponible",
+      "x": "Environ une minute.",
+      "puce": "Mise à jour",
+      "go": "Mettre à jour",
+      "cours": "Mise à jour de la Station…",
+      "coursx": "{n} revient dans une minute environ.",
+      "ok": "KyberNow Station {v} est en place",
+      "non": "La mise à jour n’a pas abouti",
+      "nonx": "{n} marche toujours avec la version précédente.",
+      "admin": "Ouvrir Admin",
+      "inst": "Elle s’installe sur l’ordinateur, avec l’installateur.",
+      "loin": "Hors de chez vous, elle ne peut pas s’installer. Faites-le une fois rentré.",
+      "qt": "iPhone de Camille est connecté",
+      "qx": "La mise à jour coupera sa session.",
+      "qo": "Mettre à jour quand même",
+      "lt": "Vos Stations aussi ont une mise à jour",
+      "lx": "KyberNow Link est passée en {v}. Mettez aussi vos ordinateurs à jour : environ une minute chacun. Une session en cours sera coupée.",
+      "ltout": "Tout mettre à jour",
+      "lv": "Version {v}",
+      "lc": "Mise à jour…",
+      "lo": "À jour",
+      "lh": "Hors ligne, à faire plus tard",
+      "app": "Version {v} disponible",
+      "at": "KyberNow Link {v} est prête",
+      "ax": "Elle s’installe en un clic, puis l’app se rouvre.",
+      "a1": "L’ajout d’un ordinateur se fait avec un seul code.",
+      "a2": "Un échec de connexion dit pourquoi, et quoi faire.",
+      "a3": "La télé se connecte à votre compte avec votre téléphone."
+    },
+    "a": {
+      "t": "Ajouter un ordinateur",
+      "cherche": "Recherche sur ce réseau…",
+      "deja": "Déjà ajouté",
+      "ajouter": "Ajouter",
+      "reseau": "Sur ce réseau",
+      "pas": "Il n’est pas dans la liste ?",
+      "scan": "Scanner un QR code",
+      "scanx": "Celui d’Admin, sur l’ordinateur",
+      "lien": "Coller un lien",
+      "lienx": "Celui d’Admin, sur l’ordinateur",
+      "adr": "Entrer une adresse",
+      "adrx": "Par un VPN, ou un autre réseau",
+      "cpt": "Connecter un compte",
+      "cptx": "Vos ordinateurs arrivent tout seuls",
+      "code": "Rejoindre avec un code",
+      "codex": "On vous partage ou vous prête un ordinateur",
+      "console": "Ajouter une console PlayStation",
+      "station": "KyberNow Station doit être installée sur l’ordinateur à ajouter."
+    },
+    "ac": {
+      "t": "Comparez ce code",
+      "x": "Une demande s’affiche sur {n}. Si le code est le même, acceptez-la.",
+      "l": "Code de cet appareil",
+      "att": "En attente de votre accord sur {n}…",
+      "une": "C’est à faire une seule fois.",
+      "autre": "Je ne suis pas devant l’ordinateur",
+      "non": "La demande a été refusée sur {n}",
+      "nonx": "Si c’est une erreur, envoyez-en une autre et vérifiez que les deux codes sont les mêmes.",
+      "neuf": "Demander un nouveau code"
+    },
+    "al": {
+      "t": "Scannez le QR code",
+      "x": "Sur l’ordinateur, ouvrez Admin, puis Accès et « Ajouter un appareil ».",
+      "v": "Placez le QR code dans le cadre",
+      "refus": "KyberNow Link n’a pas accès à l’appareil photo. Autorisez-le dans les Réglages, ou entrez l’adresse.",
+      "t2": "Collez le lien",
+      "l": "Lien d’Admin",
+      "faux": "Ce lien n’est pas complet. Copiez-le de nouveau dans Admin.",
+      "coller": "Coller"
+    },
+    "ad": {
+      "t": "Entrez l’adresse de l’ordinateur",
+      "x": "Elle est affichée dans Admin, page Réseau. Avec un VPN, prenez celle que le VPN lui donne.",
+      "l": "Adresse",
+      "att": "Recherche de l’ordinateur…",
+      "non": "Rien ne répond à cette adresse. Vérifiez-la, et que l’ordinateur est allumé.",
+      "go": "Continuer"
+    },
+    "ae": {
+      "t": "Est-ce bien {n} ?",
+      "x": "Regardez Admin sur l’ordinateur, page Accès. Ces quatre groupes doivent y être, dans le même ordre.",
+      "ici": "Sur cet appareil",
+      "la": "Dans Admin",
+      "oui": "Ce sont les mêmes",
+      "non": "Ils sont différents",
+      "p": "Admin les appelle l’empreinte. Vous ne les comparez qu’une fois."
+    },
+    "af": {
+      "t": "N’allez pas plus loin",
+      "x": "Ce n’est pas l’ordinateur que vous vouliez ajouter. N’entrez aucun mot de passe.",
+      "go": "Revenir à la liste"
+    },
+    "ai": {
+      "t": "Votre accès à {n}",
+      "x": "L’identifiant et le mot de passe choisis à l’installation, ou donnés par la personne qui gère l’ordinateur.",
+      "u": "Identifiant",
+      "p": "Mot de passe",
+      "faux": "Mot de passe refusé. Vérifiez les majuscules, puis réessayez.",
+      "garde": "Cet appareil le garde dans son trousseau.",
+      "go": "Ajouter l’ordinateur"
+    },
+    "ok": {
+      "t": "{n} est ajouté",
+      "x": "Voici sa dernière image. Vous pouvez l’ouvrir tout de suite."
+    },
+    "p1": {
+      "t": "Le mot de passe a changé",
+      "x": "{n} n’accepte plus celui que cet appareil garde. Entrez le nouveau.",
+      "l": "Nouveau mot de passe",
+      "code": "Demander l’accès avec un code"
+    },
+    "p2": {
+      "t": "Cet appareil ne reconnaît plus {n}",
+      "x": "C’est normal si vous avez réinstallé la Station. Sinon, ne vous connectez pas.",
+      "oui": "Je l’ai réinstallée",
+      "non": "Ne pas me connecter",
+      "det": "Comparer avant et maintenant",
+      "av": "Avant",
+      "ma": "Maintenant"
+    },
+    "c": {
+      "redx": "L’image n’arrivait pas. La Station revient dans une minute et demie au plus, et la connexion reprendra seule.",
+      "lentx": "{n} a répondu, son image se prépare encore."
+    },
+    "x": {
+      "verif": "À vérifier"
+    },
+    "x1": {
+      "x": "{n} n’a rien renvoyé depuis 10 secondes.",
+      "a": "Il est allumé, et sa session est ouverte.",
+      "b": "L’icône de la Station est près de son horloge.",
+      "c": "Cet appareil et lui sont sur le même réseau."
+    },
+    "x2": {
+      "go": "Réveiller"
+    },
+    "x3": {
+      "t": "L’image n’arrive pas",
+      "x": "La Station a redémarré, sans succès. Son journal dit souvent pourquoi.",
+      "a": "Redémarrez l’ordinateur, si vous êtes à côté.",
+      "b": "Vérifiez que le pilote de sa carte graphique est à jour."
+    },
+    "sess": {
+      "la": "Vous êtes sur {n}",
+      "fin": "Se déconnecter"
+    },
+    "j": {
+      "t": "Rejoindre avec un code",
+      "x": "Le code d’un partage, d’un prêt ou d’une invitation.",
+      "l": "Code à six chiffres",
+      "prenom": "Votre prénom",
+      "prenomx": "La personne qui partage le verra.",
+      "q": "Qualité de l’image",
+      "qs": {
+        "0": "Auto",
+        "1": "Comme l’hôte",
+        "2": "4K",
+        "3": "1080p",
+        "4": "720p"
+      },
+      "go": "Rejoindre",
+      "scan": "Scanner plutôt un QR code",
+      "cherche": "Recherche du partage…",
+      "inconnu": "Aucun partage avec ce code. Demandez-en un nouveau à la personne qui partage.",
+      "plein": "Ce partage est complet : quatre invités au plus.",
+      "encore": "Demander de nouveau",
+      "invite": "Invité sur {n}"
+    },
+    "ja": {
+      "t": "Votre demande est partie",
+      "x": "La personne qui partage doit l’accepter. Votre nom s’affiche chez elle : {p}.",
+      "d": "Sans réponse, la demande s’arrête dans {s}."
+    },
+    "jr": {
+      "t": "Votre demande a été refusée",
+      "x": "Vérifiez avec la personne qui partage, puis demandez de nouveau."
+    },
+    "jm": {
+      "t": "Personne n’a répondu",
+      "x": "La personne qui partage n’a pas vu votre demande. Prévenez-la, puis réessayez."
+    },
+    "f1": {
+      "t": "Sam a arrêté le partage",
+      "x": "Demandez-lui un nouveau code pour revenir."
+    },
+    "f2": {
+      "t": "Sam vous a retiré du partage",
+      "x": "Le partage continue sans vous."
+    },
+    "f3": {
+      "t": "La session continue ailleurs",
+      "x": "Télé du salon a pris la main sur {n}. Rien n’est perdu sur l’ordinateur.",
+      "go": "Reprendre la main"
+    },
+    "f4": {
+      "t": "La session s’est arrêtée",
+      "x": "{n} ne répond plus depuis 20 secondes. Vos jeux et vos fenêtres y sont toujours ouverts.",
+      "go": "Reprendre"
+    },
+    "k": {
+      "t": "Connecter un compte KyberNow",
+      "e1": "Scannez le QR code avec votre téléphone.",
+      "e2": "Vérifiez que ce code s’affiche aussi sur le téléphone :",
+      "e3": "Touchez « Connecter ».",
+      "sinon": "Sans scanner : ouvrez {a} et entrez le code.",
+      "att": "En attente de votre téléphone…",
+      "change": "Le code change dans {n} min.",
+      "qr": "QR code de connexion",
+      "pas": "Pas encore de compte ? Créez-le sur cette page.",
+      "relais": "Relais : {r}",
+      "autre": "Un autre relais",
+      "non": "Connexion refusée sur le téléphone",
+      "nonx": "Si ce n’était pas voulu, demandez un nouveau code.",
+      "neuf": "Nouveau code",
+      "ok": "Compte de Camille connecté",
+      "okx": "Vos ordinateurs arrivent sur cette télé.",
+      "okx2": "Vos ordinateurs arrivent sur cet appareil.",
+      "voir": "Voir mes ordinateurs"
+    },
+    "r": {
+      "t": "Un autre relais",
+      "x": "Pour un compte ouvert chez vous ou dans votre organisation, et pas sur share.kybernow.app.",
+      "l": "Adresse du relais",
+      "verif": "Vérification…",
+      "ok": "Relais joint, comptes activés",
+      "sans": "Relais joint, sans comptes",
+      "sansx": "Ce relais n’a pas de comptes KyberNow. Vos ordinateurs s’en servent par leur Station.",
+      "muet": "Le relais ne répond pas. Vérifiez l’adresse, ou réessayez plus tard.",
+      "go": "Continuer",
+      "retour": "Revenir à share.kybernow.app",
+      "dem": "Demander l’accès"
+    },
+    "d": {
+      "t": "Ce relais choisit ses appareils",
+      "x": "La personne qui gère {r} doit accepter cet appareil avant que vous puissiez connecter un compte.",
+      "at": "Demande envoyée",
+      "ax": "Donnez ce code à la personne qui gère le relais. Elle le compare avant d’accepter.",
+      "l": "Code de cet appareil",
+      "att": "En attente de son accord…",
+      "ok": "Accès accordé",
+      "okx": "Vous pouvez maintenant connecter votre compte sur {r}.",
+      "non": "L’accès a été refusé",
+      "nonx": "La personne qui gère {r} n’a pas accepté cet appareil. Vérifiez le code avec elle."
+    },
+    "g1": {
+      "t": "Gérer votre compte",
+      "x": "Scannez ce QR code avec votre téléphone. La page du compte s’y ouvre : mot de passe, appareils, suppression.",
+      "sortir": "Se déconnecter du compte"
+    }
+  },
   "tv": {
     "home": {
       "connect": "Se connecter",

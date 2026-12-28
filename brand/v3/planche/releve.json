@@ -1,6 +1,6 @@
 {
  "couleurs": {
-  "cases": 80,
+  "cases": 120,
   "max": 0,
   "horsSeuil": 0,
   "moyen": 0,
@@ -130,7 +130,7 @@
   ]
  },
  "pictos": {
-  "cases": 89,
+  "cases": 97,
   "max": 0,
   "horsSeuil": 0,
   "moyen": 0,
@@ -152,6 +152,58 @@
     0,
     0,
     0
+   ]
+  ]
+ },
+ "stele": {
+  "cases": 4,
+  "max": 61,
+  "horsSeuil": 4.87,
+  "moyen": 1.502,
+  "pires": [
+   [
+    "allumée light",
+    46,
+    4.87,
+    1.933
+   ],
+   [
+    "allumée dark",
+    61,
+    2.893,
+    1.968
+   ],
+   [
+    "éteinte light",
+    38,
+    0.076,
+    0.978
+   ]
+  ]
+ },
+ "demarrage": {
+  "cases": 4,
+  "max": 23,
+  "horsSeuil": 0.051,
+  "moyen": 0.143,
+  "pires": [
+   [
+    "ipad light",
+    16,
+    0.051,
+    0.182
+   ],
+   [
+    "iphone light",
+    23,
+    0.043,
+    0.097
+   ],
+   [
+    "ipad dark",
+    11,
+    0.008,
+    0.192
    ]
   ]
  },

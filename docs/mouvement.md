@@ -117,6 +117,27 @@ Deux valeurs, de 0 à 1 : `feu` (le trait traverse la coupe) et `ouv` (les moiti
 
 La première image de l'ordinateur ne doit pas être attendue pour lancer `feu` ; `ouv` ne part que si elle est là. Un nouvel appel reprend les valeurs du moment.
 
+La stèle d'une console suit les mêmes étapes, avec ses propres durées : [plongee.md](plongee.md), « La stèle des consoles ».
+
+## Démarrage
+
+Le système montre une image fixe, le bloc éteint, sans texte. La première image de l'app est la même, au même endroit ; puis (`startup` dans `jetons.json`, en millisecondes depuis cette première image) :
+
+| Départ | Ce qui bouge | De … à |
+|---|---|---|
+| Normal, 640 ms | le bloc s'allume | 0 à 200 |
+| | le trait passe dans la coupe, courbe `beam` | 90 à 330 |
+| | le bloc rejoint sa place et sa taille | 200 à 560 |
+| | la dernière image de l'ordinateur paraît | 240 à 600 |
+| | l'accueil paraît et monte de 10 points | 330 à 640 |
+| Première ouverture, 560 ms | le bloc, éteint, rejoint sa place | 60 à 420 |
+| | l'accueil de bienvenue | 200 à 560 |
+| Depuis un titre | le bloc s'allume sur place ; le trait suit la connexion ; l'image s'ouvre comme à une connexion | selon le réseau |
+
+Sauf le trait, tout suit la courbe `out`. L'accueil accepte un appui dès qu'il se voit. Démarrage lent : rien avant 2 s, puis ce que l'app fait ; après 8 s, « Ouvrir sans attendre ». Mouvement réduit : l'accueil tout de suite, en fondu de 200 ms.
+
+Les images fixes par système sont dans `brand/v3/produits/demarrage`. L'image du système et la première de l'app doivent se superposer au pixel : une app qui sait exporter son propre bloc remplace l'image par cette exportation. Raisons et limites : [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md).
+
 ## Vérifier
 
 - `cargo test -p kybernow-rules motion` : le calcul du cœur contre les relevés.

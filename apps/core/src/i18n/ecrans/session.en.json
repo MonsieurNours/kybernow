@@ -185,7 +185,17 @@
     "gest": "Ctrl + Shift + Esc",
     "gest2": "Task Manager",
     "f11": "F11",
-    "f112": "full screen"
+    "f112": "full screen",
+    "m1": "⌘ ⇥",
+    "m12": "switch app",
+    "m2": "⌘ Space",
+    "m22": "Spotlight",
+    "m3": "⌃ ⌘ Q",
+    "m32": "lock",
+    "m4": "⇧ ⌘ 5",
+    "m42": "screenshot",
+    "m5": "⌥ ⌘ Esc",
+    "m52": "force quit"
   },
   "envoye": "{n} sent.",
   "souris": {
@@ -413,7 +423,8 @@
     "hors": "Offline",
     "session": "In session",
     "ouvert": "{n} opens in another window.",
-    "regler": "Your computer"
+    "regler": "Your computer",
+    "quatre": "Four computers at most at the same time. Close a session to open another."
   },
   "cote": {
     "_": "Its place",
@@ -516,25 +527,56 @@
   "re": {
     "avis": "Away from home: the picture goes through the relay."
   },
-  "ab": {
-    "titre": "Are you still there?",
-    "hote": "Nothing has moved for 30 min. With no answer, the session closes; your windows stay open.",
-    "inv": "Nothing has moved for 30 min. With no answer, you leave the share.",
-    "ami": "Nothing has moved for 30 min. With no answer, the computer goes back to {n}.",
-    "rec": "Nothing has moved for 30 min. The session stays open while recording, and closes afterwards.",
-    "rester": "Stay",
-    "stop": "Stop recording",
-    "reste": "{n} left"
+  "ps": {
+    "264": "The PS4 only sends H.264.",
+    "ds": "DualSense",
+    "cs": "Keyboard and mouse",
+    "csT": "The keyboard and mouse stand in for a controller. A connected controller replaces them.",
+    "veille": "Put the console in rest mode",
+    "veilleC": "Rest mode",
+    "dodo": "The console is going into rest mode.",
+    "prend": "Capture the mouse",
+    "rend": "Release the mouse",
+    "pourrendre": "Ctrl+Alt+Shift+M to release the mouse.",
+    "souris": "Mouse",
+    "sourisT": "Captured, it turns the camera and stays inside the picture.",
+    "touches": "Set up the keys",
+    "usb": "HD haptics go through the controller plugged in over USB.",
+    "apres": "From the next game",
+    "recu": "Received",
+    "demande": "Requested bitrate",
+    "repare": "Repaired frames",
+    "clic": "Click the picture to play with keyboard and mouse.",
+    "tapez": "Type your text. Return to accept, Esc to cancel.",
+    "protege": "The console can’t stream what it’s showing.",
+    "fin": "The game stopped",
+    "finT": "The console is already being played remotely by another device.",
+    "encore": "Try again"
   },
-  "ar": {
-    "barre": "The menu is at the top of the screen: move the pointer to the edge.",
-    "bouton": "The menu is in this button. Drag it out of the way.",
-    "tact": "Pull the menu in from the right edge of the screen.",
-    "tele": "Back or {c}: menu and shortcuts",
-    "manette": "{c}: bar and shortcuts",
-    "manetteM": "{c}: menu and shortcuts"
+  "web": {
+    "clique": "Click for sound",
+    "touche": "Tap for sound"
+  },
+  "refus": {
+    "micro": "{n} has no virtual microphone: see Admin › Picture and sound.",
+    "cam": "{n}’s virtual camera isn’t installed. Update the Station, or reinstall it.",
+    "acces": "KyberNow Link can’t access the microphone. Allow it in this device’s settings.",
+    "hdr": "The computer couldn’t switch to HDR: picture in SDR."
+  },
+  "pads": {
+    "non": "Controllers unavailable on this computer."
+  },
+  "ctrlCmd": {
+    "_": "Ctrl acts as ⌘",
+    "aide": "Copy, paste and the Mac’s other shortcuts with Ctrl, as on a PC. The ⊞ key becomes ⌃."
+  },
+  "ecr": {
+    "images": "First frames",
+    "non": "The computer could not create this display."
   },
   "rc": {
+    "partie": "PlayStation game",
+    "cM": "Capture or release the mouse",
     "clavier": "Keyboard",
     "reste": "These keys stay with the app, even in immersive mode.",
     "prefixe": "Ctrl+Alt+Shift+",
@@ -575,6 +617,24 @@
     "te1t": "Menu",
     "te2": "Arrows, OK, Play",
     "te2t": "Arrow keys, Return, Space"
+  },
+  "ab": {
+    "titre": "Are you still there?",
+    "hote": "Nothing has moved for 30 min. With no answer, the session closes; your windows stay open.",
+    "inv": "Nothing has moved for 30 min. With no answer, you leave the share.",
+    "ami": "Nothing has moved for 30 min. With no answer, the computer goes back to {n}.",
+    "rec": "Nothing has moved for 30 min. The session stays open while recording, and closes afterwards.",
+    "rester": "Stay",
+    "stop": "Stop recording",
+    "reste": "{n} left"
+  },
+  "ar": {
+    "barre": "The menu is at the top of the screen: move the pointer to the edge.",
+    "bouton": "The menu is in this button. Drag it out of the way.",
+    "tact": "Pull the menu in from the right edge of the screen.",
+    "tele": "Back or {c}: menu and shortcuts",
+    "manette": "{c}: bar and shortcuts",
+    "manetteM": "{c}: menu and shortcuts"
   },
   "tv": {
     "aide": "Back or {c}: close the menu",

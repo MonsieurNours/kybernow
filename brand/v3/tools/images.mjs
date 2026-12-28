@@ -135,7 +135,6 @@ carre("icones-app/play-store-512.png", iconeApp("link", 512, { pleine: true }), 
 for (const [nom, n] of [["icon", 80], ["icon-large", 130]]) carre(`icones-app/webos/${nom}.png`, iconeApp("link", n, { pleine: true }), n, true, axeTuile(n));
 // LG refuse tout effet de dégradé sur l'icône du magasin : fond uni, sans la tuile.
 carre("icones-app/webos/store-400.png", cadre(400, 400, uni(400, 400) + symbole(400, 400, 248)), 400, true);
-png["icones-app/webos/splash.png"] = { svg: cadre(1920, 1080, fond(1920, 1080) + symbole(1920, 1080, 324)), l: 1920, h: 1080, opaque: true, axe: axeFond(1920, 1080) };
 carre("icones-app/web/apple-touch-icon.png", iconeApp("link", 180, { pleine: true }), 180, true, axeTuile(180));
 for (const p of ["station", "link", "share", "admin"]) ico[`icones-app/web/favicon-${p}.ico`] = [16, 32, 48].map((n) => [iconeApp(p, n), n]);
 

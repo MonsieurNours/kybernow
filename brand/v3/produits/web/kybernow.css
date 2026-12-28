@@ -4,7 +4,7 @@
 
    data-theme="light" ou "dark" impose un thème, à la page ou à une zone ;
 
-   data-tint="spectre" ou "glacier" choisit la teinte. Une zone dont le thème diffère de celui
+   data-tint="spectre" ou "glacier" choisit la teinte ("rubis" : consoles seulement). Une zone dont le thème diffère de celui
 
    de la page porte les deux attributs. */
 
@@ -207,6 +207,37 @@
   --kn-on-fill: #05070A;
   --kn-sheath: #1F9CC4;
   --kn-beam: #F1FBFF;
+}
+
+[data-tint='rubis'] {
+  --kn-accent: #B3286E;
+  --kn-fill: #B3286E;
+  --kn-fill-hover: #951D59;
+  --kn-on-fill: #FFFFFF;
+  --kn-sheath: #B3286E;
+  --kn-beam: #B3286E;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme])[data-tint='rubis'],
+  :root:not([data-theme]) [data-tint='rubis']:not([data-theme]) {
+    --kn-accent: #FF8FC2;
+    --kn-fill: #C93A80;
+    --kn-fill-hover: #D9498F;
+    --kn-on-fill: #FFFFFF;
+    --kn-sheath: #D9498F;
+    --kn-beam: #FFF1F8;
+  }
+}
+
+[data-theme='dark'][data-tint='rubis'],
+[data-theme='dark'] [data-tint='rubis']:not([data-theme]) {
+  --kn-accent: #FF8FC2;
+  --kn-fill: #C93A80;
+  --kn-fill-hover: #D9498F;
+  --kn-on-fill: #FFFFFF;
+  --kn-sheath: #D9498F;
+  --kn-beam: #FFF1F8;
 }
 
 /* Styles de texte */

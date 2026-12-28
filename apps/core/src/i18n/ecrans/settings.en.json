@@ -1194,5 +1194,458 @@
   "tel": {
     "retour": "Back",
     "rub": "Settings for {n}"
+  },
+  "suite": {
+    "tv": {
+      "moi": "This TV",
+      "lemoi": "this TV",
+      "app": "App settings",
+      "ordi": "Your computer",
+      "retour": "Back",
+      "deplacer": "Move",
+      "choisir": "Choose",
+      "regler": "Adjust",
+      "valider": "Confirm",
+      "pour": "For this TV only",
+      "tous": "For all your devices",
+      "vaut": "For all your computers, on this TV",
+      "profil": "Profile",
+      "choisi": "Chosen",
+      "actuel": "Right now",
+      "non": "Not possible here",
+      "par": "Chosen by {p}",
+      "main": "Set by hand",
+      "av1": "This TV can’t decode AV1.",
+      "testEn": "Test running…",
+      "teste": "Chosen by the test, just now.",
+      "taille": {
+        "0": "1920 × 1080",
+        "1": "2560 × 1440",
+        "2": "3840 × 2160"
+      },
+      "tel": "Set this up on a computer or a phone",
+      "telT": "Titles, friends and time slots need reading and typing: open KyberNow Link on your computer or phone.",
+      "verrou": "These settings need a trusted device",
+      "verrouT": "You can choose your picture and sound from here. To set up the computer as well, give this TV the right in Admin, under Access.",
+      "hors": "{n} is offline",
+      "horsT": "Its settings will be back once it’s switched on.",
+      "reveiller": "Wake",
+      "r": {
+        "caler": {
+          "0": "Match the TV to the session",
+          "1": "The TV switches to the picture’s refresh rate for the session, then goes back."
+        },
+        "spatial": {
+          "0": "Spatial audio in AirPods",
+          "1": "The game’s 5.1 or 7.1, all around you."
+        },
+        "retard": {
+          "0": "Warn about late sound",
+          "1": "AirPods, HomePod, AirPlay: a notice above 40 ms of added delay."
+        },
+        "telesouris": {
+          "0": "Remote as a mouse",
+          "1": "The pad moves the pointer, OK clicks. Always on in the Desktop profile."
+        },
+        "menuretour": {
+          "0": "Menu with the Back button",
+          "1": "During a session, Back opens the menu. When off, it goes to the computer."
+        },
+        "menucombo": {
+          "0": "Menu with L1 + R1 + Start + Select",
+          "1": "On the controller, when the remote is out of reach. Hold all four for a moment."
+        },
+        "vibrations": {
+          "0": "Rumble",
+          "1": "Sent back by the game, on each controller."
+        },
+        "padsouris": {
+          "0": "Speed of the controller as a mouse",
+          "1": "Left stick: the pointer. Right stick: the wheel. A clicks, X right-clicks."
+        },
+        "guide": {
+          "0": "Guide button",
+          "1": "The controller’s Home button goes to the game, or Menu and Options held for a moment."
+        },
+        "ordre": {
+          "0": "Player order",
+          "1": "Fixed: each controller model keeps its place."
+        },
+        "journal": {
+          "0": "Send the log",
+          "1": "A QR code to scan with your phone. We first tell you what it contains."
+        },
+        "manettes": {
+          "0": "Test the controllers",
+          "1": "2 controllers, 1 remote."
+        },
+        "vide": {
+          "0": "Nothing to set here"
+        }
+      },
+      "rub": {
+        "son": {
+          "0": "Sound and camera",
+          "1": "What you hear here, and what the computer sees of you."
+        },
+        "commandes": {
+          "1": "What your remote, your controllers and your keyboard do on the computer."
+        },
+        "general": {
+          "1": "KyberNow Link’s language and sounds."
+        },
+        "appareil": {
+          "1": "What it can do, and what you have plugged into it."
+        },
+        "raccourcis": {
+          "1": "The remote and the controller, during a session."
+        }
+      },
+      "v": {
+        "padsouris": {
+          "0": "Slow",
+          "1": "Normal",
+          "2": "Fast"
+        },
+        "guide": {
+          "0": "To the game",
+          "1": "Long press"
+        },
+        "ordre": {
+          "0": "Switched on first",
+          "1": "Fixed"
+        }
+      },
+      "b": {
+        "journal": "See",
+        "manettes": "Test",
+        "hdrcal": "Calibrate",
+        "accueil": "Show",
+        "licences": "See the list",
+        "version": "Check",
+        "relance": "Restart",
+        "essai": "Try for 15 s",
+        "reveil": "See Admin",
+        "versionapp": "Check",
+        "essaireveil": "Wake {c}"
+      },
+      "faits": {
+        "titre": "What this TV can do",
+        "l": {
+          "0": {
+            "0": "Screen",
+            "1": "3840 × 2160 at 60 Hz, HDR"
+          },
+          "1": {
+            "0": "Decoding",
+            "1": "HEVC, H.264, PyroWave"
+          },
+          "2": {
+            "0": "Sharp text (4:4:4)",
+            "1": "decoded"
+          },
+          "3": {
+            "0": "Sound output",
+            "1": "Living room amp · 5.1"
+          },
+          "4": {
+            "0": "Sound delay",
+            "1": "12 ms"
+          }
+        }
+      },
+      "comptes": {
+        "0": "Your accounts",
+        "1": "To add an account, a code appears and you approve it from your phone."
+      },
+      "raccourcis": {
+        "0": {
+          "0": "Session menu",
+          "1": "Back, or L1 + R1 + Start + Select"
+        },
+        "1": {
+          "0": "Up one level",
+          "1": "Back"
+        },
+        "2": {
+          "0": "Click",
+          "1": "OK or A"
+        },
+        "3": {
+          "0": "Right-click",
+          "1": "Play/Pause or X"
+        },
+        "4": {
+          "0": "Statistics",
+          "1": "L1 + R1 + Start + Y"
+        }
+      },
+      "cmd": {
+        "0": "Remote",
+        "1": "Pointer and click",
+        "2": "Session menu",
+        "3": "Controllers",
+        "4": "Keyboard"
+      },
+      "langue": {
+        "0": "Good evening",
+        "1": "Your computers are waiting for you."
+      },
+      "j": {
+        "titre": "Send the log",
+        "avant": "What the log contains",
+        "avantT": "A text file that tells what the app did. It helps to understand a fault.",
+        "oui": {
+          "0": "This TV and its system",
+          "1": "The version of KyberNow Link",
+          "2": "The last times the app closed",
+          "3": "Its latest messages"
+        },
+        "nonT": "Never in it",
+        "non": {
+          "0": "Your passwords",
+          "1": "Your codes and access rights",
+          "2": "The picture and sound of your sessions"
+        },
+        "voir": "Show the QR code",
+        "annuler": "Cancel",
+        "rien": "Nothing has been sent yet.",
+        "prep": "Preparing the log…",
+        "envoi": "Uploading the log…",
+        "scan": "Scan this QR code with your phone, then save or share the log.",
+        "chiffre": "Encrypted on this device: only this QR code opens it. It works once, for one hour.",
+        "reste": "{m} min left",
+        "fini": "Done",
+        "ouvert": "Log opened on the phone.",
+        "ouvertT": "Save it or share it from the phone: the link won’t work again.",
+        "expire": "This QR code has expired.",
+        "expireT": "The uploaded log has been deleted.",
+        "nouveau": "New QR code",
+        "relais": "The relay isn’t answering",
+        "relaisT": "Check the internet connection, then try again.",
+        "encore": "Try again",
+        "vieux": "This relay doesn’t take logs yet",
+        "vieuxT": "Its manager needs to update it.",
+        "trop": "Too many uploads",
+        "tropT": "Try again in an hour.",
+        "qr": "QR code for the log"
+      }
+    },
+    "pr": {
+      "h": "Camille",
+      "a": "Sam",
+      "n": "Study PC",
+      "chez": "At {x}’s",
+      "pc": "On the PC’s own screen",
+      "de": "{h}’s computer",
+      "titre": "Lend {n}",
+      "heure": "16:40",
+      "fin": "18:00",
+      "m": {
+        "libre": "Nothing is lent",
+        "code": "A code is ready",
+        "motdepasse": "The friend’s password",
+        "demande": "Borrow request",
+        "refus": "Request declined",
+        "muet": "No answer",
+        "creneau": "The friend’s time slot",
+        "annule": "Time slot cancelled by the host",
+        "arrivee": "Arrival",
+        "lanceur": "Launcher",
+        "jeu": "In a game",
+        "preavis": "Taking back in 2 min",
+        "fin": "Taken back",
+        "rendu": "Given back by the friend",
+        "coupure": "Connection lost",
+        "occupe": "Computer busy",
+        "ailleurs": "Lent to someone else",
+        "verrou": "Computer locked",
+        "off": "Lending off",
+        "hors": "Computer offline",
+        "lien": "Invitation link received",
+        "compte": "Add with a friend account",
+        "invitation": "Invitation with a password",
+        "regarder": "Watch: choose the screen",
+        "regarde": "Watch: under way"
+      },
+      "g": {
+        "moments": "The loan, moment by moment",
+        "cas": "What the friend sees when it can’t happen",
+        "ajout": "Add the computer",
+        "voir": "Watch with an account"
+      },
+      "enligne": "Online",
+      "os": "Windows 11 Pro",
+      "connecter": "Connect",
+      "preter": "Lend the computer",
+      "prete": "Lent to {a}",
+      "jusqua": "Until {t}",
+      "reprendre": "Take back the computer",
+      "reprendreT": "{a} will have 2 minutes to save.",
+      "repriseT": "{a} is saving their game.",
+      "reprise": "Taking back in {t}",
+      "toutdesuite": "Take back right now",
+      "prepare": "Getting the computer ready for {a}",
+      "revenu": "The computer is yours again",
+      "revenuT": "Your Windows session stayed open, just as you left it.",
+      "renduT": "{a} gave the computer back.",
+      "perdu": "{a} is no longer connected",
+      "perduT": "The loan stays open for 15 minutes, in case they come back.",
+      "duree": "Duration",
+      "dureeV": {
+        "0": "1 h",
+        "1": "2 h",
+        "2": "4 h",
+        "3": "No limit"
+      },
+      "steam": "Steam account",
+      "steamV": {
+        "0": "Theirs",
+        "1": "Yours"
+      },
+      "steamT": {
+        "0": "{a} signs in with their own. Your accounts are set aside.",
+        "1": "{a} plays with your games and your saves."
+      },
+      "creer": "Create a code",
+      "codeT": "For one session, valid for 24 h.",
+      "copier": "Copy link",
+      "copie": "Link copied",
+      "annulerCode": "Cancel the code",
+      "aide": "Your friend enters this code with “Join with a code”, or opens the link in a browser.",
+      "garde": "A game can read your files. Lend the computer to people you trust.",
+      "annuler": "Cancel",
+      "veut": "{a} wants to borrow the computer.",
+      "veutT": "If you accept, your session closes.",
+      "loin": "{d} · away from home",
+      "accepter": "Accept",
+      "refuser": "Decline",
+      "crenA": "{a}’s time slot",
+      "crenT": "The computer is lent to them in {t}.",
+      "crenD": "Your session will close. “Not this time” only cancels this slot.",
+      "compris": "Got it",
+      "pasfois": "Not this time",
+      "annuleS": "Time slot cancelled",
+      "annuleH": "{a} has been told. Next Saturday’s slot stays.",
+      "annule": "{h} is keeping the computer this time.",
+      "annuleT": "Today’s time slot is cancelled. Your next one still stands: Saturday, 14:00 to 18:00.",
+      "permises": "Allowed apps",
+      "steamEt": "Steam and {n} games",
+      "appsN": "{n} apps",
+      "steamEtP": "Steam and {n} games allowed by {h}",
+      "appsNP": "{n} apps allowed by {h}",
+      "nombres": {
+        "0": "no",
+        "1": "one",
+        "2": "two",
+        "3": "three",
+        "4": "four",
+        "5": "five",
+        "6": "six",
+        "7": "seven",
+        "8": "eight",
+        "9": "nine"
+      },
+      "refusH": "You declined {a}’s request.",
+      "muetH": "{a}’s request has expired.",
+      "couvre": "Computer lent to {a}",
+      "entree": "To take back the computer, press Enter.",
+      "question": "Take back the computer?",
+      "questionT": "{a} has 2 minutes to save.",
+      "touches": {
+        "0": "Enter",
+        "1": "take back",
+        "2": "Esc",
+        "3": "cancel"
+      },
+      "pcReprise": "Taking back in {t}",
+      "pcTout": "right now",
+      "dispo": "Available",
+      "dispoT": "Your time slot: Saturday, 14:00 to 18:00.",
+      "emprunter": "Borrow",
+      "occupe": "Busy",
+      "occupeT": "{h} is using it. You can ask to borrow it.",
+      "demander": "Ask {h}",
+      "ailleurs": "Lent to someone else",
+      "ailleursT": "Come back a little later.",
+      "verrou": "Locked",
+      "verrouT": "{h} has to open their Windows session first.",
+      "off": "Lending off",
+      "offT": "{h} isn’t lending this computer at the moment.",
+      "hors": "Offline",
+      "horsT": "The computer is switched off or asleep.",
+      "attente": "Waiting for {h}…",
+      "attenteT": "Without an answer, the request ends in {t}.",
+      "refus": "{h} declined.",
+      "refusT": "You can ask another time.",
+      "muet": "{h} didn’t answer.",
+      "muetT": "The request lasted 2 minutes. You can send it again.",
+      "redemander": "Ask again",
+      "fermer": "Close",
+      "vos": "Your computers",
+      "prep": "Getting the computer ready",
+      "mdp": "Borrow from {h}",
+      "mdpT": "With the account {h} gave you.",
+      "identifiant": "Username",
+      "motdepasse": "Password",
+      "retenir": "Remember the password",
+      "afficher": "Show",
+      "masquer": "Hide",
+      "mdpFaux": "Username or password refused.",
+      "adresse": "Address of the computer",
+      "codeA": "Join with a code",
+      "codeAT": "The six digits {h} gave you.",
+      "rejoindre": "Join",
+      "lien": "{h} is lending you their computer.",
+      "lienT": "It’s added to your home screen. You’ll borrow it with your username, “sam”.",
+      "ajouter": "Add",
+      "compteT": "On the same network as the computer. Otherwise, ask {h} for the link.",
+      "compteTi": "With a friend account",
+      "ajoute": "{n} has been added.",
+      "inv": "Add {n}",
+      "invT": "This invitation adds the computer to your devices. Enter the password given with the code.",
+      "invB": "Add the computer",
+      "invFaux": "Password refused.",
+      "arrive": "Getting {h}’s computer ready",
+      "bonne": "Have a good game, {a}",
+      "derniere": "Last game",
+      "permise": "Allowed app",
+      "derniereT": "Pick up where you left off.",
+      "steamA": "In Big Picture, with your Steam account.",
+      "autre": "Close it to come back to the launcher.",
+      "jeuT": "Close it to come back to the launcher.",
+      "reprendreJ": "Resume {t}",
+      "par": "Lent by {h}",
+      "reste": "1 h 20 left",
+      "rendre": "Give back the computer",
+      "rendreQ": "Give the computer back to {h}?",
+      "rendreT": "Your games will close. You can borrow it another time.",
+      "ouvre": "Opening {t}…",
+      "ouvert": "{t} is open. Close it to come back to the launcher.",
+      "aides": {
+        "0": "Open",
+        "1": "Back",
+        "2": "Move"
+      },
+      "avis": "{h} is taking the computer back in {t}",
+      "avisT": "Save your game.",
+      "avisC": "Save now",
+      "finiR": "{h} took back the computer.",
+      "finiRT": "Your games are closed. See you soon, {a}.",
+      "finiA": "You gave the computer back.",
+      "perduA": "The connection dropped.",
+      "perduAT": "The computer will wait for you for {t}. Your game is still open.",
+      "revenir": "Come back",
+      "regarder": "Watch {n}",
+      "regarderT": "You’ll see {h}’s screen, without being able to touch it.",
+      "ecran": "Screen {i}",
+      "principal": "main",
+      "vousR": "You’re watching {n}",
+      "spectateur": "Spectator",
+      "changer": "Screen",
+      "arreter": "Stop watching",
+      "regB": "Watch",
+      "regQ": "Which screen?"
+    }
   }
 }

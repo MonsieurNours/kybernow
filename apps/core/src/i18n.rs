@@ -226,7 +226,7 @@ mod tests {
         macro_rules! ecrans {
             ($($nom:literal),*) => { [$(($nom, Catalog::new(include_str!(concat!("i18n/ecrans/", $nom, ".fr.json")), include_str!(concat!("i18n/ecrans/", $nom, ".en.json"))))),*] };
         }
-        for (nom, c) in ecrans!["admin", "installer", "link", "relay", "session", "settings", "system"] {
+        for (nom, c) in ecrans!["admin", "games", "guide", "installer", "link", "linkos", "relay", "session", "settings", "system"] {
             assert_eq!(c.mismatched_keys(), Vec::<String>::new(), "{nom}");
         }
         let session = Catalog::new(include_str!("i18n/ecrans/session.fr.json"), include_str!("i18n/ecrans/session.en.json"));

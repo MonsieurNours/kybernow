@@ -124,5 +124,477 @@
     "une": "1 personne",
     "un": "1 ordinateur",
     "ouvre": "Ouvre"
+  },
+  "accounts": {
+    "g": {
+      "annuler": "Annuler",
+      "retirer": "Retirer",
+      "supprimer": "Supprimer",
+      "copier": "Copier le lien",
+      "copie": "Lien copié",
+      "fermer": "Fermer",
+      "terminer": "Terminé",
+      "enregistrer": "Enregistrer",
+      "continuer": "Continuer",
+      "ajouter": "Ajouter",
+      "modifier": "Modifier",
+      "retour": "Retour",
+      "ou": "ou"
+    },
+    "fo": {
+      "mail": "Adresse e-mail",
+      "mdp": "Mot de passe",
+      "nom": "Prénom ou surnom",
+      "nomA": "C’est ce que verront les personnes à qui vous ouvrez un ordinateur.",
+      "connexion": {
+        "t": "Se connecter à votre compte",
+        "a": "Vos ordinateurs vous attendent.",
+        "b": "Se connecter à votre compte",
+        "e": "L’adresse et le mot de passe ne vont pas ensemble.",
+        "pk": "Continuer avec une passkey",
+        "oubli": "Mot de passe oublié ?",
+        "n": "Pas encore de compte ?",
+        "nl": "En créer un"
+      },
+      "inscription": {
+        "t": "Créer votre compte",
+        "a": "Il ouvre vos ordinateurs depuis n’importe quel appareil. Gratuit.",
+        "b": "Créer le compte",
+        "mdpA": "10 caractères au moins. Quelques mots sans rapport entre eux font un bon mot de passe.",
+        "ok": "J’accepte les {c} et la {p}.",
+        "c": "conditions d’utilisation",
+        "p": "politique de confidentialité",
+        "e1": "Il manque la fin de l’adresse, après le @.",
+        "e2": "Encore 3 caractères.",
+        "e3": "Cochez cette case pour créer le compte.",
+        "n": "Déjà un compte ?",
+        "nl": "Se connecter à votre compte"
+      },
+      "verifier": {
+        "t": "Vérifiez votre adresse",
+        "a": "Un code à six chiffres vient de partir à *{m}*. Il reste valable 24 h.",
+        "c": "Code reçu par e-mail",
+        "b": "Vérifier",
+        "e": "Ce code n’est pas le bon. Vérifiez que c’est celui du dernier e-mail.",
+        "r": "Renvoyer l’e-mail",
+        "x": "Changer d’adresse",
+        "n": "Rien reçu ? Regardez dans les indésirables."
+      },
+      "proteger": {
+        "t": "Protégez votre compte",
+        "a": "Il ouvre vos ordinateurs : un mot de passe seul ne suffit pas toujours.",
+        "pk": "Passkey",
+        "pkA": "Votre empreinte, votre visage ou le code de l’appareil remplace le mot de passe. Le plus simple et le plus sûr.",
+        "pkB": "Ajouter une passkey",
+        "ap": "Application de codes",
+        "apA": "En plus du mot de passe, un code à six chiffres qui change toutes les 30 secondes.",
+        "apB": "Utiliser une application",
+        "tard": "Plus tard",
+        "e": "La passkey n’a pas été enregistrée. Réessayez, ou choisissez l’application de codes."
+      },
+      "appli": {
+        "t": "Reliez votre application",
+        "a": "Scannez ce QR code avec votre application de codes, puis entrez le code qu’elle affiche.",
+        "cle": "Ou entrez cette clé à la main",
+        "c": "Code affiché par l’application",
+        "b": "Activer",
+        "e": "Ce code n’est pas le bon. Vérifiez que l’heure du téléphone est réglée automatiquement."
+      },
+      "secours": {
+        "t": "Gardez ces codes de secours",
+        "a": "Si vous perdez votre téléphone, chacun ouvre votre compte une fois. Rangez-les dans un gestionnaire de mots de passe, ou sur papier.",
+        "n": "Ils ne s’afficheront plus.",
+        "b": "J’ai gardé mes codes"
+      },
+      "code": {
+        "t": "Encore une étape",
+        "a": "Entrez le code à six chiffres de votre application.",
+        "c": "Code à six chiffres",
+        "b": "Continuer",
+        "e": "Ce code n’est pas le bon, ou il vient de changer.",
+        "j": "Ne plus demander ici pendant 30 jours",
+        "s": "Utiliser un code de secours"
+      },
+      "codeS": {
+        "a": "Entrez un de vos codes de secours. Chacun sert une seule fois.",
+        "c": "Code de secours",
+        "e": "Ce code a déjà servi, ou contient une erreur.",
+        "s": "Revenir à l’application"
+      },
+      "passkey": {
+        "t": "Suivez votre appareil",
+        "a": "Il vous demande votre empreinte, votre visage ou son code.",
+        "b": "Ouvrir la demande de nouveau",
+        "m": "Utiliser votre mot de passe",
+        "e": "La passkey n’a pas abouti. Réessayez, ou utilisez votre mot de passe."
+      },
+      "oubli": {
+        "t": "Choisir un nouveau mot de passe",
+        "a": "Entrez l’adresse de votre compte. Vous y recevrez un lien.",
+        "b": "Envoyer le lien",
+        "r": "Retour à la connexion"
+      },
+      "oubliOk": {
+        "t": "Regardez vos e-mails",
+        "a": "Si un compte existe à cette adresse, un lien vient d’y partir. Il reste valable une heure.",
+        "n": "Rien reçu ? Regardez dans les indésirables."
+      },
+      "nouveau": {
+        "t": "Votre nouveau mot de passe",
+        "a": "Les autres sessions de votre compte seront fermées.",
+        "c": "Nouveau mot de passe",
+        "b": "Changer le mot de passe",
+        "e": "Ce mot de passe est trop courant. Choisissez-en un autre."
+      }
+    },
+    "es": {
+      "n": {
+        "ordi": "Ordinateurs",
+        "pers": "Personnes",
+        "fam": "Familles et équipes",
+        "secu": "Compte"
+      },
+      "ordi": {
+        "sous": "Windows 11 Pro · en ligne",
+        "qui": "Qui y a accès",
+        "add": "Ajouter une personne",
+        "p1": "Camille",
+        "p1d": "Propriétaire : tout",
+        "p2": "Inès",
+        "p2d": "Ouvrir le bureau, jusqu’au 31 janvier",
+        "p3": "Famille Martin",
+        "p3d": "Emprunter pour jouer · 4 personnes",
+        "p4": "hugo@exemple.org",
+        "p4d": "Invitation envoyée hier",
+        "liens": "Liens d’accès",
+        "liensA": "Pour quelqu’un dont vous n’avez pas l’adresse. Chaque lien sert une seule fois.",
+        "liensB": "Créer un lien",
+        "l1": "Rejoindre vos partages · expire dans 6 jours",
+        "rev": "Annuler le lien",
+        "regl": "Réglages",
+        "r1": "Ouvrir à toute une famille ou une équipe",
+        "r2": "Le donner à une famille ou une équipe",
+        "r3": "Détacher de votre compte"
+      },
+      "add": {
+        "t": "Ajouter une personne",
+        "mail": "Son adresse e-mail",
+        "ph": "prenom@exemple.org",
+        "d": "Ce qu’elle peut faire",
+        "f": "Fin de l’accès, si vous voulez",
+        "fp": "Sans fin",
+        "b": "Envoyer l’invitation",
+        "n": "Si la personne a déjà un compte, l’ordinateur apparaît tout de suite chez elle.",
+        "e": "Il manque la fin de l’adresse, après le @."
+      },
+      "d1": "Regarder",
+      "d1a": "Voir l’écran, sans rien toucher. Votre fils vous montre sa partie.",
+      "d2": "Rejoindre vos partages",
+      "d2a": "Entrer sans code quand vous partagez.",
+      "d3": "Emprunter pour jouer",
+      "d3a": "Les jeux que vous avez permis. Votre neveu, le mercredi après-midi.",
+      "d4": "Ouvrir le bureau",
+      "d4a": "Se servir de tout l’ordinateur, fichiers compris.",
+      "d5": "Administrer",
+      "d5a": "Changer ses réglages dans Admin. Demande un compte protégé.",
+      "pers": {
+        "1": "PC du bureau : ouvrir le bureau",
+        "2": "PC du bureau : emprunter pour jouer, avec Famille Martin",
+        "3": "Station 3D : rejoindre vos partages",
+        "t": "Personnes",
+        "a": "Tous ceux à qui vous avez ouvert un ordinateur.",
+        "tout": "Retirer tous ses accès"
+      },
+      "fam": {
+        "t": "Familles et équipes",
+        "a": "Réunissez des personnes pour leur ouvrir vos ordinateurs en une fois.",
+        "k": "Famille · 4 personnes · 1 ordinateur",
+        "k2": "Équipe · 6 personnes · 3 ordinateurs",
+        "ro": "Vous la gérez",
+        "rm": "Vous en êtes membre",
+        "b": "Créer une famille ou une équipe"
+      },
+      "famN": {
+        "t": "Pour qui est-ce ?",
+        "f": "Une famille",
+        "fa": "Chacun ouvre les ordinateurs de la maison. Vous gérez, les autres s’en servent.",
+        "e": "Une équipe",
+        "ea": "Des rôles, des groupes, un journal des accès, et l’installation de plusieurs postes à la fois.",
+        "n": "Nom",
+        "b": "Créer"
+      },
+      "eq": {
+        "o": {
+          "0": "Membres",
+          "1": "Groupes",
+          "2": "Ordinateurs",
+          "3": "Journal",
+          "4": "Déployer"
+        },
+        "a": "Vous êtes propriétaire",
+        "inv": "Inviter un membre",
+        "m1": "Propriétaire · compte protégé",
+        "m2": "Administrateur · compte protégé",
+        "m3": "Membre · compte pas encore protégé",
+        "roles": "Un propriétaire peut tout faire. Un administrateur gère les membres et les ordinateurs. Un membre ouvre ceux qu’on lui a donnés.",
+        "changer": "Changer de rôle",
+        "g1": "Image · Nadia, Camille, Inès, Hugo",
+        "g1d": "Ouvrent Poste de montage et Station 3D",
+        "g2": "Son · Camille, Sam",
+        "g2d": "Ouvrent Régie",
+        "gb": "Créer un groupe",
+        "ga": "Un groupe réunit des membres qui ont les mêmes besoins. Ajoutez-y quelqu’un, et les ordinateurs du groupe s’ouvrent à lui.",
+        "o1": "Ouvert au groupe Image",
+        "o2": "Ouvert au groupe Son",
+        "o3": "Propriétaires et administrateurs seulement",
+        "donner": "Donner l’accès",
+        "j1": "Nadia a ouvert Station 3D, 1 h 12",
+        "j2": "Camille a ajouté Hugo au groupe Image",
+        "j3": "Sam a ouvert Régie, 34 min",
+        "j4": "Régie a été rattachée à l’équipe"
+      },
+      "dep": {
+        "a": "Pour installer plusieurs ordinateurs d’un coup. L’installateur reçoit un jeton, et chaque Station rejoint l’équipe toute seule.",
+        "b": "Créer un jeton",
+        "h": "Jeton créé. Copiez-le maintenant : il ne sera plus montré.",
+        "cmd": "Installation sans fenêtre, sous Windows",
+        "l": "Jetons",
+        "j1": "Salle de montage · 4 sur 12 utilisés · expire le 15 janvier",
+        "j2": "Accueil · expiré",
+        "rev": "Annuler le jeton",
+        "copier": "Copier",
+        "n": "Qui pourra ouvrir ces ordinateurs ?",
+        "nv": "Le groupe Image"
+      },
+      "secu": {
+        "t": "Compte et sécurité",
+        "vous": "Vous",
+        "mdp": "Mot de passe",
+        "mdpD": "Changé le 3 décembre",
+        "ch": "Changer",
+        "pk": "Passkeys",
+        "pkD": "iPhone de Camille · Portable",
+        "ap": "Application de codes",
+        "apD": "Allumée · 8 codes de secours restants",
+        "couper": "Couper",
+        "apps": "Appareils connectés",
+        "appsA": "Ils montrent vos ordinateurs. Un appareil qui ne sert pas pendant 90 jours est déconnecté.",
+        "a1": "Télé du salon",
+        "a1d": "Utilisée il y a 25 min · connectée par un code",
+        "a2": "Portable",
+        "a2d": "Utilisé hier · connecté par l’app",
+        "dec": "Déconnecter",
+        "nav": "Navigateurs",
+        "n1": "Safari sur Mac",
+        "n1d": "Cette session",
+        "n2": "Firefox sur Windows",
+        "n2d": "Il y a 3 jours, réseau 198.51.100.7",
+        "don": "Vos données",
+        "exp": "Télécharger mes données",
+        "sup": "Supprimer le compte…"
+      },
+      "sup": {
+        "1": "PC du bureau et Station 3D sont détachés. Les appareils ajoutés par code gardent leur accès.",
+        "2": "Inès et Famille Martin ne pourront plus les ouvrir.",
+        "3": "Studio Méridien garde ses ordinateurs : Nadia en est aussi propriétaire.",
+        "t": "Supprimer votre compte ?",
+        "a": "Le compte, ses passkeys et ses sessions sont effacés tout de suite, sans retour possible. Les sauvegardes du relais les oublient sous 30 jours.",
+        "b": "Confirmer avec une passkey",
+        "g": "Garder mon compte",
+        "x": "Télécharger mes données d’abord"
+      },
+      "ac": {
+        "1t": "Votre ordinateur vous suit",
+        "1a": "Connectez-vous une fois dans KyberNow Link : vos ordinateurs apparaissent sur la télé, le téléphone et le portable.",
+        "2t": "Protégez votre compte",
+        "2a": "Une passkey remplace le mot de passe par votre empreinte ou votre visage.",
+        "2b": "Ajouter une passkey",
+        "3t": "Rattachez votre ordinateur",
+        "3a": "Sur l’ordinateur, ouvrez Admin, puis Accès, et choisissez « Rattacher à votre compte ». Cette page avance toute seule.",
+        "3w": "En attente de votre ordinateur",
+        "4t": "Ouvrez-le à vos proches",
+        "4a": "Une famille ou une équipe réunit ceux qui s’en servent. Vous choisissez ce que chacun peut faire.",
+        "4b": "Créer une famille ou une équipe",
+        "passer": "Passer",
+        "suite": "Suivant",
+        "fin": "Voir vos ordinateurs",
+        "pas": "Étape {n} sur 4"
+      }
+    },
+    "ma": {
+      "de": "KyberNow Share",
+      "a": "à {m}",
+      "exp": "ne-pas-repondre",
+      "bonjour": "Bonjour Camille,",
+      "verif": {
+        "s": "Votre code KyberNow : 730 264",
+        "t": "Vérifiez votre adresse",
+        "p": "Entrez ce code dans la page restée ouverte, ou cliquez sur le bouton. Les deux marchent pendant 24 h.",
+        "b": "Vérifier mon adresse",
+        "n": "*Vous n’avez pas créé de compte ?* Ignorez cet e-mail : sans vérification, le compte ne sert à rien.",
+        "r": "Vous recevez cet e-mail parce qu’un compte vient d’être créé avec cette adresse."
+      },
+      "mdp": {
+        "s": "Choisir un nouveau mot de passe",
+        "t": "Choisissez un nouveau mot de passe",
+        "p": "Ce lien reste valable une heure et sert une seule fois.",
+        "b": "Choisir un mot de passe",
+        "n": "*Vous n’avez rien demandé ?* Ignorez cet e-mail, votre mot de passe ne change pas.",
+        "r": "Vous recevez cet e-mail parce qu’un nouveau mot de passe a été demandé pour votre compte."
+      },
+      "pris": {
+        "s": "Vous avez déjà un compte KyberNow",
+        "t": "Vous avez déjà un compte",
+        "p": "Quelqu’un vient d’essayer d’en créer un avec cette adresse. Si c’était vous, connectez-vous.",
+        "b": "Se connecter à votre compte",
+        "l": "Mot de passe oublié",
+        "n": "*Ce n’était pas vous ?* Rien n’a changé, ignorez cet e-mail.",
+        "r": "Vous recevez cet e-mail parce que cette adresse a servi pour une inscription."
+      },
+      "secu": {
+        "s": "Le mot de passe de votre compte a changé",
+        "t": "Votre mot de passe a changé",
+        "p": "Les autres sessions de votre compte ont été fermées.",
+        "d": {
+          "0": "Quand",
+          "1": "28 décembre 2026 à 14:32",
+          "2": "Depuis Safari sur Mac"
+        },
+        "b": "Voir la sécurité du compte",
+        "n": "*Ce n’était pas vous ?* Choisissez tout de suite un autre mot de passe avec « Mot de passe oublié ».",
+        "r": "Vous recevez cet e-mail parce qu’il concerne la sécurité de votre compte."
+      },
+      "appareil": {
+        "s": "Un nouvel appareil ouvre PC du bureau",
+        "t": "Un nouvel appareil a ouvert PC du bureau",
+        "p": "C’est la première fois que votre compte l’ouvre depuis cet appareil.",
+        "d": {
+          "0": "Appareil",
+          "1": "Télé du salon, Apple TV",
+          "2": "28 décembre 2026 à 20:41"
+        },
+        "b": "Voir vos appareils",
+        "n": "*Ce n’était pas vous ?* Déconnectez cet appareil, puis changez votre mot de passe.",
+        "r": "Vous recevez cet e-mail parce que cet ordinateur est rattaché à votre compte."
+      },
+      "ordi": {
+        "s": "Camille vous ouvre Station 3D",
+        "t": "Camille vous ouvre Station 3D",
+        "h": "Bonjour,",
+        "p": "Créez votre compte avec cette adresse : l’ordinateur y sera dès qu’elle sera vérifiée.",
+        "d": {
+          "0": "Vous pourrez",
+          "1": "Ouvrir le bureau",
+          "2": "Jusqu’au 31 janvier 2027"
+        },
+        "b": "Créer mon compte",
+        "n": "*Vous ne connaissez pas Camille ?* Ignorez cet e-mail : rien ne vous est ouvert sans compte.",
+        "r": "Vous recevez cet e-mail parce que camille@exemple.org a entré votre adresse."
+      },
+      "equipe": {
+        "s": "Camille vous invite dans Studio Méridien",
+        "t": "Camille vous invite dans Studio Méridien",
+        "p": "Vous serez membre de l’équipe après avoir accepté.",
+        "d": {
+          "0": "Rôle",
+          "1": "Membre",
+          "2": "Ouvre les ordinateurs que l’équipe vous donne"
+        },
+        "b": "Voir l’invitation",
+        "n": "*Vous ne vous y attendiez pas ?* Refusez l’invitation, ou ignorez cet e-mail.",
+        "r": "Vous recevez cet e-mail parce que camille@exemple.org vous a invité."
+      },
+      "admin": {
+        "s": "Admin de PC du bureau ouvert à distance",
+        "t": "Admin a été ouvert à distance",
+        "p": "Quelqu’un qui a le droit Administrer vient d’ouvrir les réglages de votre ordinateur.",
+        "d": {
+          "0": "Ordinateur",
+          "1": "PC du bureau, par Camille",
+          "2": "28 décembre 2026 à 14:32"
+        },
+        "b": "Voir l’ordinateur",
+        "n": "*Ce n’est pas normal ?* Coupez « Admin à distance » dans Admin, Sécurité, sur l’ordinateur.",
+        "r": "Vous recevez cet e-mail parce que vous êtes propriétaire de cet ordinateur."
+      },
+      "sup": {
+        "s": "Votre compte KyberNow est supprimé",
+        "t": "Votre compte est supprimé",
+        "p": "Ses passkeys, ses sessions et ses appareils ont été effacés avec lui. Les sauvegardes du relais l’oublient sous 30 jours. KyberNow marche toujours sans compte.",
+        "r": "C’est le dernier e-mail que vous recevrez de ce relais."
+      },
+      "conf": "Confidentialité"
+    },
+    "pa": {
+      "gest": {
+        "t": "Votre relais",
+        "a": "Cette entrée est réservée à la personne qui l’héberge. Le mot de passe se trouve dans son fichier .env.",
+        "c": "Mot de passe du gestionnaire",
+        "b": "Ouvrir la gestion",
+        "e": "Ce n’est pas le bon mot de passe.",
+        "n": "Vous cherchez vos ordinateurs ?"
+      },
+      "introuv": {
+        "t": "Cette page n’existe pas",
+        "a": "Le lien est peut-être incomplet. Pour rejoindre quelqu’un, demandez-lui son code à six chiffres.",
+        "b": "Entrer un code"
+      },
+      "horsl": {
+        "t": "Cet ordinateur est éteint",
+        "a": "Il est éteint ou en veille. Le code marchera dès qu’il sera rallumé.",
+        "b": "Réessayer",
+        "l": "Entrer un autre code"
+      },
+      "muet": {
+        "t": "L’ordinateur ne répond pas",
+        "a": "Il est relié au relais, mais il met trop de temps à répondre. Réessayez dans un instant."
+      },
+      "sanscpt": {
+        "t": "Ce relais n’a pas de comptes",
+        "a": "Il fait quand même passer les partages et vos connexions hors de chez vous. Ajoutez vos appareils avec un code, depuis Admin.",
+        "b": "Revenir à KyberNow Link",
+        "n": "Vous l’hébergez ? Les comptes s’allument dans le fichier .env, avec RELAY_ACCOUNTS=on."
+      },
+      "conf": {
+        "t": "Ce que ce relais voit et garde",
+        "d": "Tenu par Studio Méridien · mis à jour le 18 décembre 2026",
+        "h1": "Ce qui passe",
+        "p1": "L’image, le son et vos commandes traversent le relais chiffrés. Dans les apps KyberNow Link, il ne peut pas les lire. Dans un navigateur non plus, si la Station et le relais sont à jour.",
+        "h2": "Ce qu’il voit",
+        "p2": "Les adresses IP des deux appareils, l’heure, la quantité de données et les codes de partage.",
+        "h3": "Ce qu’il garde",
+        "l": {
+          "0": "Adresses IP dans les journaux",
+          "1": "7 jours"
+        },
+        "l2": {
+          "0": "Votre compte, vos droits et vos réglages",
+          "1": "Jusqu’à sa suppression"
+        },
+        "l3": {
+          "0": "Journal des accès",
+          "1": "30 jours"
+        },
+        "l4": {
+          "0": "Codes de partage",
+          "1": "Jusqu’à la fin du partage"
+        },
+        "h4": "Vos droits",
+        "p4": "Vous pouvez télécharger vos données ou supprimer votre compte à tout moment, depuis « Compte et sécurité ». Pour une question, écrivez à relais@exemple.org."
+      },
+      "journal": {
+        "t": "Le journal de Télé du salon",
+        "a": "Il a été déchiffré ici, dans votre navigateur. Le relais n’a pas pu le lire.",
+        "f": "kybernow-journal.txt · 184 Ko",
+        "b": "Enregistrer",
+        "p": "Envoyer à quelqu’un",
+        "n": "Ce lien sert une seule fois : enregistrez le journal avant de fermer la page."
+      },
+      "journalE": {
+        "t": "Ce journal n’est plus là",
+        "a": "Il a déjà été ouvert, ou plus d’une heure a passé. Envoyez-en un nouveau depuis la télé, dans Réglages, Journal.",
+        "b": "Découvrir KyberNow"
+      }
+    }
   }
 }

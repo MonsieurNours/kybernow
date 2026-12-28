@@ -13,7 +13,7 @@ Tout est dans `brand/v3` ; `python3 brand/v3/tools/plongee.py` refait les textur
 | `source/plongee/plongee.frag`, `.vert` | Le programme de référence (GLSL ES 3.00), mot pour mot celui de la maquette | | |
 | `produits/plongee/textures/960` | Les six textures, 960 × 960 | 173 Ko | 835 Ko |
 | `produits/plongee/textures/480` | Les mêmes, 480 × 480 | 64 Ko | 310 Ko |
-| `produits/plongee/images` | Le bloc en images : repli, listes, page d'identité | 702 Ko | |
+| `produits/plongee/images`, `images-png` | Le bloc en images : repli, listes, page d'identité ; en PNG, les moitiés en 480 | 702 Ko | 2,1 Mo |
 | `produits/plongee/reference` | Treize rendus de référence, avec toutes leurs entrées (`reference.json`) | | |
 
 ### Textures
@@ -130,6 +130,26 @@ De l'arrière vers l'avant :
 Ordinateur éteint : `d-eteint-<nuit|jour>`, le plâtre à 42 % de sa clarté en sombre et 80 % en clair, ni trait, ni sol.
 
 **Petites tailles** (listes, cartes, jusqu'à 96 points) : `p-<teinte|eteint>-<nuit|jour>`, 288 × 286. **Produits en volume** : `m-gauche` (Station), `m-droite` (Link), `m-deux` (Share), `m-aucune` (Admin), 480 × 480.
+
+## La stèle des consoles
+
+Une console PlayStation n'est pas un cube mais une **stèle** : même plâtre, même cristal, même coupe à 45°, debout, en Rubis. La forme le dit avant la couleur. Elle n'a pas de version vivante : toujours en images, sans réfraction. Mesures : `stele` dans `source/jetons.json`. Fichiers : `produits/stele`.
+
+| Fichier | Usage |
+|---|---|
+| `d-rubis-<nuit\|jour>` (960 en WebP, 480 en PNG) | Moitié basse de la grande stèle ; la haute est `g-<nuit\|jour>` |
+| `petite-<allumee\|eteinte>-<nuit\|jour>` (300 × 500) | La stèle entière, pour les listes et la barre de session, jusqu'à 250 points de haut |
+
+**Grande stèle**, de hauteur `h`, centrée en (x, y) : largeur `w = 0,6 h`, moitiés de `w` × `S`, avec `S = 0,8 h`. Coordonnées depuis le coin haut gauche de la stèle :
+
+- **Haut** : le rectangle (0, 0, w, S), rayons 0,075 h en haut à gauche et 0,02 h en haut à droite, coupé du point (w, S − w) au point (0, S). Image carrée de 1,07 S, posée en (−0,02 w ; −0,02 S).
+- **Bas** : le rectangle (0, h − S, w, S), rayons 0,075 h en bas à droite et 0,02 h en bas à gauche, coupé du point (w, h − S) au point (0, h − S + w). Image carrée de 1,05 S, débordant de 0,015 w à droite et de 0,015 S en bas.
+- **Trait** : au centre, long de 1,414 w, à −45°. Au repos 2 points, `#FFF1F8` ; allumé 4 points, `#FFFAFD`, sur la part `feu`, depuis le bas gauche ; lueurs 5, 14 et 34 points.
+- **Fond** : l'image de la partie, floutée de 11 points, à 46 % de sa clarté en sombre ; en clair, à 34 % d'opacité.
+
+**Ouverture** (`feu` puis `ouv`, comme le bloc) : 300 ms, courbe `beam`, puis 720 ms, courbe `split`. Fermeture : 560 ms, `join`, puis 300 ms. Avec `n = 0,92 L × ouv^1,7` (L : largeur de la surface), les moitiés partent de (−n r, −n r) et (+n r, +n r) et grandissent de `1 + 1,7 ouv` autour de leur centre ; le trait disparaît à `ouv` = 1/6. L'image nette est découpée par les quatre points `(x + (a B + b n) r, y + (−a B + b n) r)`, a et b valant ±1, avec `B = 0,71 w + 1,3 L × ouv^1,2`.
+
+Éteinte : plâtre à 42 % de sa clarté en sombre et 80 % en clair, cristal `d-eteint`, trait à l'encre.
 
 ## Accessibilité
 

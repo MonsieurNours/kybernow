@@ -13,7 +13,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chrome, servir } from "./chrome.mjs";
 import { ETATS, ETATS_EN, TAILLES } from "./icones-systeme.mjs";
-import { J, RACINE, T, TEINTES, V3, entrees, kebab, logo } from "./source.mjs";
+import { J, RACINE, T, TEINTES, TOUTES_TEINTES, V3, entrees, kebab, logo } from "./source.mjs";
 
 const OUT = join(V3, "planche"), P = "/brand/v3/produits/", THEMES = ["dark", "light"], FOND = J.colors.background;
 const zone = (theme, teinte = "spectre") => ({ m: `class="${theme === "dark" ? "nuit" : ""}" data-teinte="${teinte}"`, p: `data-theme="${theme}" data-tint="${teinte}"` });
@@ -29,9 +29,9 @@ const a = (x, y, contenu, plus = "") => `<div style="position:absolute;left:${x}
 const image = (l, h, x, y, w, H, src) => `<svg style="position:absolute;left:0;top:0" width="${l}" height="${h}"><image href="${P}${src}" x="${x}" y="${y}" width="${w}" height="${H}"/></svg>`;
 
 const GROUPES = {
-  couleurs: { titre: "Couleurs", note: "Chaque variable de la maquette à côté de celle de web/kybernow.css, en sombre puis en clair, Spectre puis Glacier.", densite: 1,
-    ...grille(THEMES.flatMap((th) => TEINTES.flatMap((t) => [...entrees(J.colors), ...entrees(J.tints[t]).filter(([, v]) => v.css)].map(([k, v]) => { const z = zone(th, t); return {
-      nom: `${k} ${t} ${th}`, m: `<div ${z.m} style="${th === "light" ? Object.entries({}).join("") : ""}position:absolute;inset:0"><i style="position:absolute;inset:0;background:var(--${v.css})"></i></div>`, p: `<div ${z.p} style="position:absolute;inset:0"><i style="position:absolute;inset:0;background:var(--kn-${kebab(k)})"></i></div>` }; }))), 20, 46, 46) },
+  couleurs: { titre: "Couleurs", note: "Chaque variable de la maquette à côté de celle de web/kybernow.css, en sombre puis en clair : Spectre, Glacier, Rubis.", densite: 1,
+    ...grille(THEMES.flatMap((th) => TOUTES_TEINTES.flatMap((t) => [...entrees(J.colors), ...entrees(J.tints[t]).filter(([, v]) => v.css)].map(([k, v]) => { const z = zone(th, t); return {
+      nom: `${k} ${t} ${th}`, m: `<div ${z.m} style="position:absolute;inset:0"><i style="position:absolute;inset:0;background:var(--${v.css})"></i></div>`, p: `<div ${z.p} style="position:absolute;inset:0"><i style="position:absolute;inset:0;background:var(--kn-${kebab(k)})"></i></div>` }; }))), 20, 46, 46) },
   symboles: { titre: "Symboles", note: "Station, Link, Share et Admin, à 96 points. Celui d'Admin est comparé dans un logo, où la maquette l'assombrit.", densite: 2,
     ...grille(THEMES.flatMap((th) => TEINTES.flatMap((t) => ["station", "link", "share", "admin"].map((p) => { const z = zone(th, t), c = 96; return { nom: `${p} ${t} ${th}`,
       m: fond(th, a(12, 12, `@{${p === "admin" ? `logo('admin','${t}').replace(/<span aria-hidden[\\s\\S]*$/,'</span>').replace('class="logo','style="font-size:${c / J.logo.mark}px;gap:0" class="logo')` : `symbole('${p}','${t}')`}}`, p === "admin" ? `margin:${-J.logo.markInset * c}px 0 0 ${-J.logo.markInset * c}px` : `font-size:${c}px`), z.m),
@@ -47,6 +47,10 @@ const GROUPES = {
   pictos: { titre: "Pictos", note: "Les pictos des maquettes, y compris ceux du panneau près de l'horloge et de la session, à 24 points.", densite: 2,
     ...grille(Object.keys(T.pictos.traces).map((k) => { const de = (o) => Object.entries(o).find(([, v]) => v === k)?.[0] ?? "", s = de(T.pictosSession), y = de(T.pictosMenu); return { nom: k,
       m: fond("light", a(8, 8, `@{(()=>{const d=P['${k}']||YP_['${y}']||SP_['${s}'];return '<svg class="pic" viewBox="0 0 24 24"><path d="'+d+'"/></svg>'})()}`, `font-size:${24 / 1.32}px;color:#000`)), p: fond("light", a(8, 8, `<img src="${P}svg/pictos/${k}.svg" width="24" height="24">`)) }; }), 20, 40, 40) },
+  stele: { titre: "Stèle des consoles", note: "La petite stèle, allumée puis éteinte, en sombre puis en clair, à 250 points.", densite: 2,
+    ...grille(THEMES.flatMap((th) => [true, false].map((on) => ({ nom: `${on ? "allumée" : "éteinte"} ${th}`, m: fond(th, a(15, 15, `@{stelePetite_(${on})}`, "font-size:250px"), zone(th).m), p: fond(th, a(15, 15, `<img src="${P}stele/petite-${on ? "allumee" : "eteinte"}-${th === "dark" ? "nuit" : "jour"}.webp" width="150" height="250">`)) }))), 4, 180, 280) },
+  demarrage: { titre: "Image fixe du démarrage", note: "Le bloc éteint de la maquette (Bloc) et l'image produite : iPhone en clair et en sombre, iPad en clair et en sombre.", densite: 2, bloc: true,
+    ...grille([["iphone", "light"], ["iphone", "dark"], ["ipad", "light"], ["ipad", "dark"]].map(([d, th]) => { const c = J.startup.images[d].block; return { nom: `${d} ${th}`, m: `<div class="b_ ${th === "dark" ? "nuit" : ""}" data-c="${c}" data-n="${th}" style="position:absolute;inset:0;background:${FOND[th]}"></div>`, p: fond(th, a((240 - c) / 2, (240 - c) / 2, `<img src="${P}demarrage/apple/Launch.xcassets/LaunchBlock.imageset/${d}-${th === "dark" ? "sombre" : "clair"}@2x.png" width="${c}" height="${c}">`)) }; }), 4, 240, 240) },
   mouvement: { titre: "Mouvement", note: "Un panneau de 300 × 200 qui s'ouvre, à 10, 25, 50 et 75 % du temps, depuis une commande au-dessus puis depuis une commande en bas à droite ; puis sa fermeture. La maquette et web/mouvement.js.", densite: 2,
     ...grille([["haut", "ouvre"], ["bas", "ouvre"], ["haut", "ferme"]].flatMap(([de, g]) => [0.1, 0.25, 0.5, 0.75].map((t) => ({ nom: `${g} ${de} ${t}`, geste: { de, g, t } }))), 4, 332, 232) },
 };
@@ -83,7 +87,7 @@ try {
     document.head.append(st);document.documentElement.classList.remove('sombre');document.documentElement.removeAttribute('data-theme');for(const e of document.querySelectorAll('.scene,#coque'))e.style.display='none';
     const l=document.createElement('link');l.rel='stylesheet';l.href='${P}web/kybernow.css';document.head.append(l);await new Promise(r=>l.onload=r);document.documentElement.setAttribute('data-theme','light');
     const src=await(await fetch('/docs/refonte-0.90/cristal/barre.js')).text(),ses=await(await fetch('/docs/refonte-0.90/cristal/session.js')).text();
-    window.YP_=eval('('+src.match(/const YP=(\\{.*?\\});/s)[1]+')');window.SP_=eval('('+ses.match(/const SP=(\\{.*?\\});/s)[1]+')');
+    window.stelePetite_=on=>\`<i class="g-ps \${on?'':'eteint'}" style="font-size:inherit"><i></i><i></i></i>\`;window.YP_=eval('('+src.match(/const YP=(\\{.*?\\});/s)[1]+')');window.SP_=eval('('+ses.match(/const SP=(\\{.*?\\});?\\nconst ic=/s)[1]+')');
     window.N=await import('${P}web/mouvement.js');const z=document.createElement('div');z.id='zone';document.body.append(z);
     for(const f of ['480 40px Archivo','720 40px Archivo','500 10px "Martian Mono"'])await document.fonts.load(f);return 1})()`);
   const releve = {};
@@ -96,7 +100,8 @@ try {
           d.innerHTML=${JSON.stringify(PANNEAU)};d.className='nuit';d.dataset.theme='dark';const e=d.querySelector('.essai'),r=e.getBoundingClientRect(),b=geste.de==='haut'?{left:r.left+40,right:r.left+76,top:r.top-30,bottom:r.top-6}:{left:r.right-30,right:r.right+6,top:r.bottom+4,bottom:r.bottom+30};
           const M=${cote === "m"}?{o:()=>Mouv.ouvre(e,{depuis:b,co:16}),f:()=>Mouv.ferme(e,{vers:b,co:16})}:{o:()=>N.open(e,{from:b,chamfer:16}),f:()=>N.close(e,{to:b,chamfer:16})};
           geste.g==='ouvre'?M.o():M.f();const A=e.getAnimations({subtree:true}),D=A.find(q=>q.effect.target===e).effect.getComputedTiming().duration;A.forEach(q=>{q.pause();q.currentTime=D*geste.t})}
-        await Promise.all([...z.querySelectorAll('img')].map(i=>i.decode()));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return 1})()`);
+        for(const b of z.querySelectorAll('.b_'))new Bloc(b,{nuit:b.dataset.n==='dark',fixe:true,etat:'eteint',v:{x:120,y:120,s:+b.dataset.c,feu:0,ouv:0}}).taille();
+        await Promise.all([...z.querySelectorAll('img')].filter(i=>i.getAttribute('src')).map(i=>i.decode()));if(z.querySelector('.g-ps,.b_'))await new Promise(r=>setTimeout(r,900));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return 1})()`);
       return p.photo({ x: 0, y: 0, width: g.l, height: g.h });
     };
     const m = await vue("m"), q = await vue("p");

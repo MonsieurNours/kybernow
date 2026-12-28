@@ -12,8 +12,9 @@ import { test } from "node:test";
 import { chemin, ETATS, TAILLES } from "../tools/icones-systeme.mjs";
 import { ecarts, empreintes, PRODUITS } from "../tools/generer.mjs";
 import { empreinte, empreintesEntrees } from "../tools/images.mjs";
-import { CRISTAL, iconesSysteme, lis, moteur, pictosSession, variables } from "../tools/maquette.mjs";
+import { boutons, CRISTAL, iconesSysteme, lis, moteur, pictosSession, variables } from "../tools/maquette.mjs";
 import { commandes, C, CRISTAL as MOITIES, J, logo, S, T, TEINTES, V3, VECTEURS, entrees } from "../tools/source.mjs";
+import { empreintesRendus } from "../tools/rendus.mjs";
 import { catalogues, ecartsTextes } from "../tools/textes.mjs";
 
 const css = lis("style.css"), sys = lis("systeme.css"), m = moteur();
@@ -41,6 +42,27 @@ test("teintes égales à style.css et à plongee.js", () => {
     for (const c of Object.values(J.tints[t]).filter((x) => x.css)) { assert.equal(c.light, couleur(clair[c.css]), `${t}, ${c.css}`); assert.equal(c.dark, couleur(sombre[c.css]), `${t}, ${c.css}`); }
     assert.deepEqual(J.tints[t].dive, plongee.match(new RegExp(t + ":\\[([^\\]]*)"))[1].split(",").map(Number));
   }
+  const jeux = lis("jeux.css"), clair = variables(jeux, "[data-teinte=rubis]"), sombre = variables(jeux, ":is(.sombre,.nuit) [data-teinte=rubis],.nuit[data-teinte=rubis]");
+  for (const c of Object.values(J.tints.rubis).filter((x) => x.css)) { assert.equal(c.light, couleur(clair[c.css]), `rubis, ${c.css}`); assert.equal(c.dark, couleur(sombre[c.css]), `rubis, ${c.css}`); }
+});
+
+test("stèle égale à jeux.css et jeux.js", () => {
+  const css2 = lis("jeux.css"), js = lis("jeux.js"), q = J.stele, c = (v) => String(v).replace(/^(-?)0\./, "$1."), pc = (v) => `${String(+(v * 100).toFixed(3)).replace(/^(-?)(\d+\.\d)$/, "$1$200")}%`;
+  for (const s of [`w:h*${c(q.width)}`, `ouv**${q.motion.power}*this.E.offsetWidth*${c(q.motion.travel)},k=1+ouv*${q.motion.grow}`, `{feu:1},${q.motion.beam},E_TRAIT`, `{ouv:1},${q.motion.open},E_OUV`, `{ouv:0},${q.motion.close},E_FERME`, `{feu:0},${q.motion.beamOff})`]) assert.ok(js.includes(s), `jeux.js : ${s}`);
+  const p = q.small, b = q.beam;
+  for (const s of [`hue-rotate(${q.hue}deg) saturate(${q.saturate})`, `calc(var(--h)*${c(q.radiusLarge)}) calc(var(--h)*${c(q.radiusSmall)}) 0 0`, `left:${pc(q.topOffset)};top:${pc(q.topOffset)}`, `calc(var(--S)*${q.topScale})`, `right:${pc(q.bottomOffset)};bottom:${pc(q.bottomOffset)}`, `calc(var(--S)*${q.bottomScale})`,
+    `height:${b.rest}px;top:-1px;background:${b.restColor}`, `height:${b.lit}px;top:-2px;background:${b.litColor}`, `0 0 5px ${b.glow[0]},0 0 14px ${b.glow[1]},0 0 34px ${b.glow[2]}`, `.g-tr::before{background:${b.off}`,
+    `${c(p.image)}em ${c(p.image)}em no-repeat`, `border-radius:${c(p.radiusLarge)}em ${c(p.radiusSmall)}em 0 0`, `100% ${c(p.cutTop)}em,0 .8em`, `100% ${c(p.gap)}em,100% 100%,0 100%,0 ${c(p.cutBottom)}em`, `.g-ps.eteint i:first-child{filter:brightness(${c(p.off)})}`]) assert.ok(css2.includes(s), `jeux.css : ${s}`);
+});
+
+test("démarrage égal à demarrage.js, signes des boutons", () => {
+  const js = lis("demarrage.js"), d = J.startup, n = d.normal, f = d.first, t = d.title;
+  for (const s of [`vie=p(${n.wake});if(!tt)feu=p(${n.beam},E_TRAIT);m=p(${n.move});fo=p(${n.picture});u=p(${n.home})`.replace("vie=p(0,200);", "vie=p(0,200);trait=Math.max(trait,vie);"), `{m=p(${f.move});u=p(${f.home})}`, `vie=trait=p(${t.wake});feu=borne((x-${t.beamFrom})/`, `tt=p(${t.text})`, `(1-u)*${n.homeShift}}px`, `t0>=${d.slow.say}&&`, `t0<${d.slow.offer}?`, `f:{x:195,y:434,s:${d.images.iphone.block}}`, `s:${d.images.appletv.block}}`, `TV={x:${d.images.webos.x},y:${d.images.webos.y},s:${d.images.webos.block}}`]) assert.ok(js.includes(s), `demarrage.js : ${s}`);
+  const tx = lis("textes-demarrage.js");
+  assert.ok(tx.includes(`Bloc de ${d.images.ipad.block} pt, en 2x`) && tx.includes(`Icône de ${d.images.android.icon} dp, bloc de ${d.images.android.block} dp dans le cercle visible de ${d.images.android.visible} dp`));
+  const { traits, legende } = boutons();
+  for (const [k, v] of Object.entries(traits)) memeTrace(T.boutons.traces[k], v, `signe ${k}`);
+  assert.deepEqual(T.boutons.legende, JSON.parse(JSON.stringify(legende)));
 });
 
 test("couleurs fixes, tuile d'app, courbes et mise en page du logo", () => {
@@ -67,7 +89,7 @@ test("symbole, facettes et pictos égaux aux maquettes", () => {
     assert.equal(S.facettes[ici][t].length, m.FACETTES[la][t].length);
     S.facettes[ici][t].forEach(([d, c], i) => { memeTrace(d, m.FACETTES[la][t][i][0], `facette ${ici} ${t} ${i}`); assert.equal(c, couleur(m.FACETTES[la][t][i][1])); });
   }
-  const { YP } = iconesSysteme(), session = pictosSession(m.P);
+  const { YP } = iconesSysteme(), session = pictosSession(m.PSession);
   for (const [k, d] of Object.entries(m.P)) memeTrace(T.pictos.traces[k], d, `picto ${k}`);
   for (const [k, d] of Object.entries(YP)) memeTrace(T.pictos.traces[T.pictosMenu[k]], d, `picto du menu ${k}`);
   for (const [k, d] of Object.entries(session)) memeTrace(T.pictos.traces[T.pictosSession[k]], d, `picto de session ${k}`);
@@ -106,6 +128,18 @@ test("ressources du bloc et de la plongée à jour", () => {
   for (const [f, h] of Object.entries(e.images)) assert.equal(sha(join(d, f)), h, `${f} : ${msg}`);
   const R = JSON.parse(readFileSync(join(d, "reference/reference.json"), "utf8"));
   for (const c of R.cas) assert.ok(existsSync(join(d, "reference", c.nom + ".webp")), c.nom);
+});
+
+test("démarrage, stèle et polices à jour", () => {
+  const lisE = (d) => JSON.parse(readFileSync(join(PRODUITS, d, "empreintes.json"), "utf8")), sha = (f) => createHash("sha256").update(readFileSync(f)).digest("hex").slice(0, 16);
+  const r = lisE("demarrage");
+  assert.deepEqual(r.entrees, empreintesRendus(), "relancer node brand/v3/tools/rendus.mjs");
+  for (const [f, h] of Object.entries(r.images)) assert.equal(sha(join(PRODUITS, f)), h, f);
+  const p = lisE("polices"), msg = "relancer brand/v3/tools/polices.py (son en-tête dit comment)";
+  assert.equal(p.entrees.outil, sha(join(V3, "tools/polices.py")), msg);
+  for (const f of ["Archivo-wdth-wght.ttf", "MartianMono-wdth-wght.ttf"]) assert.equal(p.entrees[f], sha(join(V3, "fonts", f)), msg);
+  for (const [k, s] of entrees(J.styles)) assert.ok(p.images[`${s.font === "mono" ? "martian" : "archivo"}-${s.weight}-${s.width}.ttf`], `${k} : ${msg}`);
+  for (const [f, h] of Object.entries(p.images)) assert.equal(sha(join(PRODUITS, "polices", f)), h, f);
 });
 
 test("catalogues des écrans à jour, mêmes clés et mêmes variables, espaces fines", () => {
