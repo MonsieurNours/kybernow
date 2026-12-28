@@ -32,6 +32,10 @@ export async function servir(racine) {
   return { url: `http://127.0.0.1:${s.address().port}`, fermer: () => s.close() };
 }
 
+const dodo = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/** Attend `quoi`, au plus `ms` ; rend faux si le délai passe. */
+const auPlus = (quoi, ms) => { let t; return Promise.race([quoi, new Promise((ok) => { t = setTimeout(ok, ms, false); })]).finally(() => clearTimeout(t)); };
+
 /** Ouvre Chrome ; rend { page, fermer }. `options` : des options de Chrome en plus. */
 export async function chrome(options = []) {
   const bin = CHROMES.find((c) => existsSync(c));
@@ -39,6 +43,8 @@ export async function chrome(options = []) {
   const profil = mkdtempSync(join(tmpdir(), "kybernow-chrome-"));
   const p = spawn(bin, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run", "--no-default-browser-check",
     "--hide-scrollbars", "--force-color-profile=srgb", "--disable-extensions", "--mute-audio", ...options, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  // « close » attend aussi les processus enfants, qui partagent la sortie d'erreur ; « exit », le premier seulement.
+  const fini = new Promise((ok) => p.on("close", () => ok(true)));
   const adresse = await new Promise((ok, ko) => {
     let t = "";
     p.stderr.on("data", (d) => { t += d; const m = t.match(/ws:\/\/\S+/); if (m) ok(m[0]); });
@@ -51,7 +57,7 @@ export async function chrome(options = []) {
   const attente = new Map(), ecoute = new Set();
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.id) { const a = attente.get(m.id); attente.delete(m.id); m.error ? a.ko(new Error(m.error.message)) : a.ok(m.result); }
+    if (m.id) { const a = attente.get(m.id); attente.delete(m.id); if (!a) return; m.error ? a.ko(new Error(m.error.message)) : a.ok(m.result); }
     else for (const f of ecoute) f(m);
   };
   // Un message de plusieurs mégaoctets se perd sans erreur : lire une grande réponse par tranches.
@@ -97,9 +103,17 @@ export async function chrome(options = []) {
   return {
     page,
     async fermer() {
-      ws.close(); p.kill();
-      await new Promise((ok) => (p.exitCode !== null ? ok() : p.on("exit", ok)));
-      rmSync(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      // Fin propre d'abord : Chrome arrête lui-même ses processus, qui écrivent encore dans le profil.
+      try { ws.send(JSON.stringify({ id: ++n, method: "Browser.close" })); } catch { p.kill(); }
+      if (!(await auPlus(fini, 5000))) { p.kill("SIGKILL"); await auPlus(fini, 5000); }
+      ws.close();
+      // Un ménage raté laisse un dossier temporaire, il ne fait jamais échouer l'outil.
+      for (let i = 1; ; i++) {
+        try { rmSync(profil, { recursive: true, force: true }); break; } catch (e) {
+          if (i === 10) { console.warn(`profil de Chrome laissé dans ${profil} : ${e.message}`); break; }
+          await dodo(200);
+        }
+      }
     },
   };
 }
