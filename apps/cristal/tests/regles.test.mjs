@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { elides, fill, listAt, lookup, strong } from '../lib/format.ts'
 import { step } from '../lib/keys.ts'
+import { beside } from '../lib/layer.ts'
+import { shelf } from '../lib/shelf.ts'
 
 const here = import.meta.dirname
 const lib = join(here, '../lib')
@@ -31,6 +33,46 @@ test('*mot* est en gras, le reste non', () => {
   ])
 })
 
+test('une étoile venue d’un nom n’est pas du gras', () => {
+  const text = fill('Sur *{n}*, {n}', { n: 'A*B' }, true)
+  assert.deepEqual(strong(text), [
+    { part: 'Sur ', bold: false },
+    { part: 'A*B', bold: true },
+    { part: ', A*B', bold: false },
+  ])
+})
+
+test('les textes se cumulent, la dernière langue demandée gagne, un échec ne bloque pas la suite', async () => {
+  let state = { lang: 'fr', trees: {} }
+  const wait = {}
+  const load = shelf(
+    (d, l) => (d === 'x' ? Promise.reject(new Error('illisible')) : new Promise((r) => (wait[d + l] ? setTimeout(r, wait[d + l], `${d}.${l}`) : r(`${d}.${l}`)))),
+    () => state,
+    (s) => (state = s),
+  )
+  wait.afr = 20
+  await Promise.all([load(['a'], 'fr'), load(['b'], 'fr')])
+  await load(['c'], 'fr')
+  assert.deepEqual(state, { lang: 'fr', trees: { a: 'a.fr', b: 'b.fr', c: 'c.fr' } })
+  wait.aen = 20
+  await Promise.all([load([], 'en'), load(['a'], 'fr')])
+  assert.equal(state.lang, 'fr')
+  await load([], 'en')
+  assert.deepEqual(state, { lang: 'en', trees: { a: 'a.en', b: 'b.en', c: 'c.en' } })
+  await assert.rejects(load(['x'], 'en'))
+  await load(['d'], 'en')
+  assert.equal(state.trees.d, 'd.en')
+})
+
+test('un menu se pose sous sa commande, au-dessus s’il manque de place, et ne sort pas de la fenêtre', () => {
+  const window = { width: 1000, height: 800 }
+  const command = (left, top) => ({ left, top, width: 100, height: 44, right: left + 100, bottom: top + 44 })
+  assert.deepEqual(beside(command(40, 100), { width: 300, height: 200 }, window), { x: 40, y: 152, height: 640 })
+  assert.deepEqual(beside(command(880, 100), { width: 300, height: 200 }, window), { x: 680, y: 152, height: 640 })
+  assert.deepEqual(beside(command(40, 700), { width: 300, height: 200 }, window), { x: 40, y: 492, height: 684 })
+  assert.equal(beside(command(40, 100), { width: 300, height: 2000 }, { width: 200, height: 800 }).x, 8)
+})
+
 test('une clé rend un texte, un groupe rend une liste, une clé absente rien', () => {
   const tree = { a: { 0: 'un', 1: 'deux' }, b: 'x' }
   assert.equal(lookup(tree, 'a.1'), 'deux')
@@ -49,11 +91,13 @@ test('les flèches sautent ce qui est impossible et tournent en boucle', () => {
 test('chaque jeton cité existe dans brand/v3', () => {
   const css = readFileSync(join(here, '../../../brand/v3/produits/web/kybernow.css'), 'utf8')
   const known = new Set([...css.matchAll(/(--kn-[\w-]+):/g)].map((m) => m[1]))
+  // Posés par Surface sur sa couche, pas par l'identité.
+  for (const k of 'xyh') known.add(`--kn-place-${k}`)
   for (const [name, text] of [...sources, ['cristal.css', readFileSync(join(here, '../cristal.css'), 'utf8')]])
     for (const [, token] of text.matchAll(/var\((--kn-[\w-]+)/g)) assert.ok(known.has(token), `${name} : ${token} n’existe pas`)
 })
 
-test('chaque composant est donné par index.ts', () => {
-  const index = readFileSync(join(here, '../index.ts'), 'utf8')
+test('chaque composant est donné par une entrée', () => {
+  const index = ['index', 'block', 'thumb', 'texts'].map((f) => readFileSync(join(here, `../${f}.ts`), 'utf8')).join()
   for (const [name] of sources) if (name.endsWith('.svelte')) assert.ok(index.includes(`./lib/${name}`), name)
 })

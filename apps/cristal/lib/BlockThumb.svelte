@@ -1,40 +1,32 @@
-<!-- Le bloc en petit, une image fixe : listes, cartes, coins de vignettes (docs/plongee.md, règle 4). Sa taille : la police. -->
+<!--
+  Le bloc en petit, une image fixe : listes, cartes, coins de vignettes (docs/plongee.md, règle 4). Sa taille :
+  la police. En Rubis, la teinte des consoles : la stèle. Le jour ou la nuit : le thème de l'endroit.
+-->
 <script lang="ts" module>
-  /** Les images du bloc et de la stèle, reliées par Vite : une adresse par nom de docs/plongee.md. */
+  import type { Tint } from '../../../brand/v3/produits/web/symboles.js'
+
   const found = {
-    ...import.meta.glob('../../../brand/v3/produits/plongee/images/*.webp', { eager: true, query: '?url', import: 'default' }),
-    ...import.meta.glob('../../../brand/v3/produits/plongee/textures/960/*.webp', { eager: true, query: '?url', import: 'default' }),
-    ...import.meta.glob('../../../brand/v3/produits/stele/*.webp', { eager: true, query: '?url', import: 'default' }),
+    ...import.meta.glob('../../../brand/v3/produits/plongee/images/p-*.webp', { eager: true, query: '?url', import: 'default' }),
+    ...import.meta.glob('../../../brand/v3/produits/stele/petite-*.webp', { eager: true, query: '?url', import: 'default' }),
   } as Record<string, string>
-  const byName = new Map(
-    Object.entries(found).map(([path, url]) => {
-      const file = path.split('/').pop()!.replace(/\.webp$/, '')
-      const kind = path.includes('/textures/') ? 'textures' : path.includes('/stele/') ? 'stele' : 'images'
-      return [`${kind}/${file}`, url]
-    }),
-  )
-  /** « textures/g-cle », « images/p-spectre-nuit », « stele/d-rubis-nuit » : ce que demande `BlockView`. */
-  export const blockUrl = (name: string): string => byName.get(name) ?? ''
+  const byName = new Map(Object.entries(found).map(([path, url]) => [path.split('/').pop()!.replace(/\.webp$/, ''), url]))
 </script>
 
 <script lang="ts">
-  import type { Tint } from '../../../brand/v3/produits/web/symboles.js'
-
-  let { tint = 'spectre', off = false, class: cls = '' }: { tint?: Tint; off?: boolean; class?: string } = $props()
-  const name = $derived(off ? 'eteint' : tint)
+  let { tint = 'spectre', off = false, class: cls = '' }: { tint?: Tint | 'rubis'; off?: boolean; class?: string } = $props()
+  const name = $derived(tint === 'rubis' ? `petite-${off ? 'eteinte' : 'allumee'}` : `p-${off ? 'eteint' : tint}`)
 </script>
 
-<i class="thumb {cls}" aria-hidden="true" style:--day="url({blockUrl(`images/p-${name}-jour`)})" style:--night="url({blockUrl(`images/p-${name}-nuit`)})"></i>
+<i class="thumb {cls}" aria-hidden="true" style:--day="url({byName.get(`${name}-jour`)})" style:--night="url({byName.get(`${name}-nuit`)})"></i>
 
 <style>
   .thumb {
+    --in-day: var(--kn-when-light) var(--day);
+    --in-night: var(--kn-when-dark) var(--night);
     display: inline-block;
     flex: none;
     width: 1em;
     height: 1em;
-    background: var(--day) center/contain no-repeat;
-  }
-  :global([data-theme='dark']) .thumb {
-    background-image: var(--night);
+    background: var(--in-day, var(--in-night)) center/contain no-repeat;
   }
 </style>

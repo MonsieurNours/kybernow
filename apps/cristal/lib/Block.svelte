@@ -6,27 +6,31 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { BlockView, type Phase, type Place, type Shape, type Tint } from '../../../brand/v3/produits/web/plongee.js'
-  import { blockUrl } from './BlockThumb.svelte'
+  import { blockUrl } from './urls'
 
   let {
     place,
+    at = '',
     shape = 'block',
     tint,
     dark,
-    alive,
+    life,
     picture,
     follow,
     onready,
     onphase,
   }: {
     place: Place
+    /** Le nom de cette place : quand il change, le bloc y glisse ; sinon (fenêtre redimensionnée) il y est tout de suite. */
+    at?: string
     shape?: Shape
     tint: Tint
     dark: boolean
-    alive: boolean
+    /** 1 : en ligne ; 0 : éteint ; entre les deux : une page d'attente ou d'échec. */
+    life: number
     picture: string | null
-    /** Le bloc suit doucement le pointeur sur cet élément. */
-    follow?: HTMLElement
+    /** Le bloc suit doucement le pointeur sur cet élément ; il peut arriver après le bloc (`bind:this` d'un parent). */
+    follow?: HTMLElement | null
     onready?: (view: BlockView) => void
     onphase?: (phase: Phase) => void
   } = $props()
@@ -38,7 +42,6 @@
 
   onMount(() => {
     const v = new BlockView(el, { place, shape, tint, dark, url: blockUrl })
-    if (follow) v.follow(follow)
     v.onphase = (p) => onphase?.(p)
     v.onframe = () => {
       drawn = true
@@ -51,10 +54,20 @@
       v.destroy()
     }
   })
-  $effect(() => view?.block.setPlace({ ...place }))
+  let was = untrack(() => at)
+  $effect(() => {
+    const to = { ...place }
+    if (!view) return
+    if (at !== was) view.block.moveTo(to, 480)
+    else view.block.setPlace(to)
+    was = at
+  })
+  $effect(() => {
+    if (follow) view?.follow(follow)
+  })
   $effect(() => view?.block.setLook(shape, tint))
   $effect(() => view?.block.setDark(dark))
-  $effect(() => view?.block.setAlive(alive))
+  $effect(() => view?.block.setLife(life, 700))
   $effect(() => {
     const p = picture
     const v = view
