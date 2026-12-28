@@ -13,6 +13,8 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 - **Shield TV : le son arrive bien plus tôt.** L'appareil retardait d'environ un tiers de seconde le son des apps qui ne sont pas des jeux. KyberNow Link se présente maintenant comme un jeu : cherchez-la aussi parmi vos jeux.
 - **Statistiques : les temps de l'ordinateur et la latence s'affichent de nouveau** quand ils restaient vides (« 0 % des images »).
 - **Android : une ligne « Manette » dans les Statistiques** montre le temps que l'appareil ajoute à vos commandes.
+- **Station Linux : la molette et le défilement à deux doigts répondent.** Sur les systèmes récents, Fedora 45 en tête, rien ne défilait, depuis aucun appareil. Le pavé tactile défile maintenant en douceur, au lieu de sauter de cran en cran. Il suffit de mettre à jour la Station.
+- **Client web : un cran de molette fait un vrai cran.** Dans Chrome et Edge sous Windows, il en fallait six pour en faire cinq sur l'ordinateur.
 - **Linux : « Envoyer le journal » sans app d'e-mail.** L'app propose maintenant « Télécharger le journal » : vous choisissez où l'enregistrer, et l'endroit reste affiché. Un journal déjà enregistré n'est plus remplacé. Une contribution d'e4glenight.
 
 ## 0.13.5
