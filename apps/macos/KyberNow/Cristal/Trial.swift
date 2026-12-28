@@ -44,6 +44,7 @@ enum TrialRemote {
         case "montre": NSApp.unhideWithoutActivation()
         case "plein": window?.toggleFullScreen(nil)
         case "taille" where numbers.count == 2: window?.setContentSize(NSSize(width: numbers[0], height: numbers[1]))
+        case "dessus": window?.orderFrontRegardless() // visible, sans prendre le clavier
         case "devant": NSApp.activate(ignoringOtherApps: true); window?.makeKeyAndOrderFront(nil)
         default: break
         }

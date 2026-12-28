@@ -168,7 +168,8 @@ struct PicturePanel: View {
     private var custom: some View {
         let base = facts.profile.map { t("profile.\(Self.profiles[$0].name)") } ?? ""
         return Flow(spacing: 8.1, line: 0) {
-            KNText("*\(t("profile.custom"))* \(r("profils.depuis", ["p": base])), \(r(facts.changed > 1 ? "profils.ecart" : "profils.ecart1", ["x": "\(facts.changed)"]))",
+            // Réglé à la main avant la 0.90 : on ne sait pas d'où l'on est parti.
+            KNText(base.isEmpty ? "*\(t("profile.custom"))*" : "*\(t("profile.custom"))* \(r("profils.depuis", ["p": base])), \(r(facts.changed > 1 ? "profils.ecart" : "profils.ecart1", ["x": "\(facts.changed)"]))",
                    .custom(13.5, leading: 1.35), color: SessionInk.quiet, wrap: .balance, bold: 600)
             if facts.profile != nil { PanelButton(title: r("profils.revenir", ["p": base]), icon: .retour, kind: .bare, small: true) { act(.back) } }
         }

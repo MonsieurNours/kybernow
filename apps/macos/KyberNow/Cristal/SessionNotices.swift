@@ -150,9 +150,10 @@ struct SessionDialogs: View {
                 NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { session.connectAgain() },
             ].filter { $0.id != "again" || !session.isVisitor })
         } else {
-            SessionDialog(title: t("openElsewhere.theSessionOnHasEnded", ["n": session.host.name]), text: session.takenOver?.reason ?? t("openElsewhere.anotherDeviceTookOverOr"), actions: [
+            SessionDialog(title: t("openElsewhere.theSessionOnHasEnded", ["n": session.host.name]), text: session.takenOver?.known == false ? "" : session.takenOver?.reason ?? t("openElsewhere.anotherDeviceTookOverOr"), actions: [
                 NoticeAction("home", session.isAlone ? t("openElsewhere.backToHome") : t("common.close")) { session.dismissFailure() },
-                NoticeAction("back", t("openElsewhere.takeBackControl"), primary: true) { session.connectAgain() },
+                // Une panne, pas un autre appareil : on réessaie, il n'y a pas de main à reprendre.
+                NoticeAction("back", t(session.takenOver?.reason == nil ? "openElsewhere.takeBackControl" : "connectionLost.tryAgain"), primary: true) { session.connectAgain() },
             ])
         }
     }

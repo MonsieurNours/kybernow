@@ -259,7 +259,7 @@ extension SessionController {
     }
 
     /// Le réseau tient moins que ce que l'on vise.
-    var networkWeak: Bool { pyrowaveStrained || (stats?.target).map { $0.reason == 1 } ?? false }
+    var networkWeak: Bool { pyrowaveStrained || (stats?.target).map { $0.reason == 1 && Double($0.bitrate) < 0.67 * Double($0.profile) } ?? false }
 
     // MARK: Un invité, un ami
 

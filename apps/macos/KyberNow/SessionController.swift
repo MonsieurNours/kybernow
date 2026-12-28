@@ -2151,8 +2151,14 @@ final class SessionController: NSObject, ObservableObject {
         if case .failed = phase {
             // Échec dit par l'app (registre plein…) : la session du cœur finit
             // quand même ; plus rien à attendre d'elle (fin de l'app).
-            if case .ended = p, !coreEnded {
+            if case let .ended(error, _) = p, !coreEnded {
                 coreEnded = true
+                endError = endError ?? error
+                // Finie d'ailleurs : la raison est sûre maintenant.
+                if takenOver != nil {
+                    if let error, !error.isEmpty { takenOver?.reason = error.prefix(1).uppercased() + error.dropFirst() }
+                    takenOver?.known = true
+                }
                 onEnded?(self)
             }
             return
@@ -2198,6 +2204,8 @@ final class SessionController: NSObject, ObservableObject {
         case let .reconnecting(attempt, _):
             if droppedAt == nil {
                 droppedAt = Date()
+                // Plus tard, le flux coupé n'aurait plus d'image à garder.
+                lastSeen = engine?.snapshot(maxWidth: 1600)
                 setBar(false)
                 clearShortcuts()
                 Self.announce(Ecran.session("connectionLost.theConnectionDropped"))
@@ -2225,17 +2233,14 @@ final class SessionController: NSObject, ObservableObject {
             }
             // Fin demandée par la console, un autre appareil, ou connexion perdue
             // sans reprise : l'image reste, et la personne choisit.
-            if isVisitor { end() } else { showTakenOver() }
+            // Le réseau perdu : la raison suit, l'accueil la dit (« La session s'est arrêtée »).
+            if isVisitor || droppedAt != nil { end() } else { showTakenOver() }
         case let .ended(error, report):
             if phase != .ending, phase != .ended { endedByComputer = true }
             endError = error
             defer {
                 coreEnded = true
                 onEnded?(self)
-            }
-            if takenOver != nil {
-                if let error, !error.isEmpty { takenOver?.reason = error.prefix(1).uppercased() + error.dropFirst() }
-                return
             }
             if let error, phase != .ending, phase != .ended {
                 fail(error)
@@ -2503,7 +2508,7 @@ final class SessionController: NSObject, ObservableObject {
         if let main = mainSurface { moveChrome(to: main) }
         extraSurfaces.forEach(closeSurface)
         // La dernière image : gardée pour l'accueil, et figée sous le passage qui se referme.
-        let last = engine?.snapshot(maxWidth: 1600)
+        let last = engine?.snapshot(maxWidth: 1600) ?? lastSeen
         // Un invité ne laisse rien sur cet appareil : ni dernière image, ni statistiques.
         if let last, !isVisitor { store.imagery.saveLast(last, for: host) }
         recordSession()
@@ -2667,19 +2672,22 @@ final class SessionController: NSObject, ObservableObject {
 
     /// Depuis quand l'image est coupée.
     private var droppedAt: Date?
+    private var lastSeen: CGImage?
 
     /// La session a été finie d'ailleurs : la dernière image, et pourquoi.
     struct TakenOver: Equatable {
         var picture: CGImage?
         /// La raison, si le cœur en donne une ; sinon un autre appareil, ou Admin.
         var reason: String?
+        /// Le cœur a fini : la raison est sûre.
+        var known = false
     }
     @Published private(set) var takenOver: TakenOver?
 
     /// Un autre appareil a pris la main, ou Admin y a mis fin : l'image reste, assombrie,
     /// et la personne choisit (« Reprendre la main », « Revenir à l'accueil »).
     private func showTakenOver() {
-        let last = engine?.snapshot(maxWidth: 1600)
+        let last = engine?.snapshot(maxWidth: 1600) ?? lastSeen
         if let last { store.imagery.saveLast(last, for: host) }
         recordSession()
         clearScreenOffer()
@@ -2690,18 +2698,19 @@ final class SessionController: NSObject, ObservableObject {
         replanning = false
         engineStreaming = false
         streamView.detach()
-        engine?.stop()
+        // Le cœur finit de lui-même ; l'arrêter ici ferait passer la fin pour voulue, sans raison.
         stats = nil
         audioStats = nil
         withAnimation(Theme.easeOut) { hint = nil; pyrowaveBanner = false }
-        takenOver = TakenOver(picture: last, reason: nil)
+        takenOver = TakenOver(picture: last, reason: nil, known: !hasEngine)
         phase = .failed("")
         Self.announce(Ecran.session("openElsewhere.theSessionOnHasEnded", ["n": host.name]))
     }
 
     /// Recommencer tout de suite : « Réessayer » d'une coupure, « Reprendre la main ».
     func connectAgain() {
-        if phase != .failed("") { recordSession(); engine?.stop() }
+        if phase != .failed("") { recordSession() }
+        engine?.stop()
         retry()
     }
 
@@ -3389,7 +3398,11 @@ final class SessionController: NSObject, ObservableObject {
         switch state {
         case "coupe": phaseChanged(.reconnecting(attempt: 1, of: 5))
         case "reprise": phaseChanged(.streaming)
-        case "ailleurs": endedByComputer = true; showTakenOver()
+        case "ailleurs":
+            endedByComputer = true
+            showTakenOver()
+            takenOver?.known = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.phaseChanged(.ended(error: nil, report: nil)) }
         case "faible": showHint(.weak(55, 24), after: 0, for: 14)
         case "demande": showHint(.request(ShareGuest(id: "d", name: "Nadia", app: "ios", role: .spectator, pending: true, viaRelay: true)), after: 0, for: 14)
         case "micro": micUI.set(true); refreshMic(); showHint(.notice(Ecran.session("micro.microphoneSentTo", ["n": host.name]), .micro), after: 0, for: 4)

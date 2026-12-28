@@ -75,7 +75,8 @@ struct SessionGlass<S: Shape>: View {
         }
         return ZStack {
             if flat {
-                shape.fill(KN.color(KN.Fixed.sessionGlass, density))
+                // Sans flou, ce qui est écrit dessous gênerait la lecture.
+                shape.fill(KN.color(KN.Fixed.sessionGlass, max(density, 0.97)))
             } else {
                 shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
                 shape.fill(Color(.sRGB, red: ink(16), green: ink(8), blue: ink(0), opacity: 1 - through))
@@ -175,7 +176,7 @@ struct SessionBarView<Slot: View>: View {
         }
         .frame(height: 60 * u)
         .background {
-            SessionGlass(shape: SessionBarShape(radius: 10 * u, chamfer: KN.Chamfer.session * u), density: 0.9)
+            SessionGlass(shape: SessionBarShape(radius: 10 * u, chamfer: KN.Chamfer.session * u), density: 0.89)
         }
         .overlay { SessionBarShape(radius: 10 * u, chamfer: KN.Chamfer.session * u).strokeBorder(SessionInk.line, lineWidth: u).allowsHitTesting(false) }
         .overlay { SessionCutEdge(chamfer: KN.Chamfer.session * u) }
@@ -317,7 +318,7 @@ struct SessionBarView<Slot: View>: View {
     }
 
     private func part(_ p: SessionBarPart, _ label: AnyView) -> some View {
-        slot(p, label).environment(\.sessionBarOpen, open == p).knPiece().sessionPart(p)
+        slot(p, label).environment(\.sessionBarOpen, open == p).knPiece(settles: p == .computer).sessionPart(p)
     }
 
     // MARK: Pièces

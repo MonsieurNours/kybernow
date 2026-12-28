@@ -38,7 +38,7 @@ struct SessionNotice: View {
     var body: some View {
         NoticeWidth(most: min(690 * u, room - 28, max(room / 2, 480))) {
             HStack(spacing: 9 * u) {
-                if let icon { KNIcon(icon, side: 22.11 * u, color: tint ?? SessionInk.quiet) }
+                if let icon { KNIcon(icon, side: 22.11 * u, color: tint ?? SessionInk.quiet, filled: icon == .rec) }
                 words.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 6 * u)
                 ForEach(actions) { a in PanelButton(title: a.title, kind: a.primary ? .primary : .outline, action: a.run) }
                 if let close { PanelIcon(icon: .non, label: t("common.close"), action: close).padding(.trailing, -12 * u) }

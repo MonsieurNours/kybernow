@@ -336,11 +336,17 @@ private struct KNListItem: ViewModifier {
 /// Un élément d'une surface qui change aussi de page : il paraît au passage du
 /// front, puis, d'une page à l'autre, en cascade de haut en bas.
 private struct KNPiece: ViewModifier {
+    /// Une fois posé, plus rien autour : un dessin calé sur le pixel le reste.
+    let settles: Bool
     @Environment(\.knFront) private var front
     @Environment(\.knPageMoment) private var page
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        if settles, front == nil, page == nil { content } else { moving(content) }
+    }
+
+    private func moving(_ content: Content) -> some View {
         let f = front, p = page
-        content.visualEffect { c, geo in
+        return content.visualEffect { c, geo in
             let r = geo.frame(in: .named(KNFrontMoment.space))
             let a = p.map { MotionArrival.page(Int(max(0, r.minY / 48)), back: $0.back, at: $0.ms) } ?? f.map { $0.front.item(r, at: $0.ms) }
             return c.opacity(a?.opacity ?? 1).offset(a?.offset ?? .zero)
@@ -349,7 +355,7 @@ private struct KNPiece: ViewModifier {
 }
 
 extension View {
-    func knPiece() -> some View { modifier(KNPiece()) }
+    func knPiece(settles: Bool = false) -> some View { modifier(KNPiece(settles: settles)) }
     /// Le `index`-ième bloc d'une `KNPage`.
     func knPageItem(_ index: Int) -> some View { modifier(KNPageItem(index: index)) }
     /// Le `index`-ième élément d'une liste apparue à `since` (nil : déjà là).

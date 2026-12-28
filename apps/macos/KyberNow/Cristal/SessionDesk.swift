@@ -39,7 +39,10 @@ extension SessionController {
         let formats: [(VideoCodec, String, String)] = [(.hevc, "HEVC", "hevc"), (.h264, "H.264", "h264"), (.av1, "AV1", "av1"), (.pyrowave, "PyroWave", "pyrowave")]
         let followed = s.profile != nil
         var formatHelp = followed ? LinkFormat.codec(imageCodec) + "." : r("formats.\(formats.first { $0.0 == codec }?.2 ?? "hevc")")
-        if followed, let p = s.profile { formatHelp = r("formats.autoT.\(imageCodec == .pyrowave ? 2 : p == .max && info?.pyrowave?.available == true && !wired ? 1 : 0)") }
+        if followed, let p = s.profile { formatHelp = r("formats.autoT.\(imageCodec == .pyrowave ? 2 : p == .max && info?.pyrowave?.available == true && !wired ? 1 : 0)")
+            // L'ordinateur n'encode pas toujours en HEVC : on dit ce qui arrive vraiment.
+            if imageCodec != .hevc, imageCodec != .pyrowave { formatHelp = r("formats.autoT.0").replacingOccurrences(of: "HEVC", with: LinkFormat.codec(imageCodec)) }
+        }
         let shaky = codec == .pyrowave && !followed && !wired
 
         let deep = !ConnectionSettings.decodes444(codec)
