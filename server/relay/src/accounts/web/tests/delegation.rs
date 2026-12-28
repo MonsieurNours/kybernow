@@ -38,14 +38,14 @@ fn administrer_delegue_borne_et_retire_en_cascade() {
     assert_eq!(grant_end(&w, &st, "yan@exemple.org"), Some(Some(xav_end)));
     // Un lien Administrer sans fin, accepté par un second compte : jusqu'à l'échéance de Xavier aussi.
     let r = xav.post("/compte/ordinateur/liens/creer?lang=fr", &[("id", &st), ("jours", "7"), ("admin", "1"), ("session", "1")]);
-    let path = between(html(&r), "<p class=\"token\">https://share.test", "<").to_string();
+    let path = between(html(&r), "<pre class=\"w-code\" tabindex=\"0\">https://share.test", "<").to_string();
     let mut zoe = person(&w, "zoe@exemple.org", "Zoé", "192.0.2.22");
     with_totp(&w, &mut zoe, "zoe@exemple.org");
     zoe.post(&format!("{path}?lang=fr"), &[]);
     assert_eq!(grant_end(&w, &st, "zoe@exemple.org"), Some(Some(xav_end)), "le second compte n’a pas Administrer pour toujours");
     // Un deuxième lien, pas encore accepté.
     let r = xav.post("/compte/ordinateur/liens/creer?lang=fr", &[("id", &st), ("jours", "7"), ("session", "1")]);
-    let pending = between(html(&r), "<p class=\"token\">https://share.test", "<").to_string();
+    let pending = between(html(&r), "<pre class=\"w-code\" tabindex=\"0\">https://share.test", "<").to_string();
     // Ana retire Xavier : Yan et Zoé (donnés par lui) partent, son lien en attente ne sert plus.
     let xav_id = w.acc.db().account_by_email("xav@exemple.org").unwrap().unwrap().id;
     let grant = w.acc.db().grants_of(&st).unwrap().into_iter().find(|g| matches!(g.subject, crate::accounts::people::Subject::Person { account, .. } if account == xav_id)).unwrap();

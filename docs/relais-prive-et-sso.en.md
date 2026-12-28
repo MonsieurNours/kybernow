@@ -119,7 +119,7 @@ Feedback from a manager who hosts his relay with an Authentik SSO: an administra
 
 ### The relay's accounts, for its manager
 
-- **`/gestion`, “Accounts” tab**, with the “Devices” tab when the relay has approved devices (otherwise `/gestion` leads straight to accounts; the page exists as soon as the relay has accounts). Same entry as devices: the manager's password (`config/gestion`) or an account from `managers`.
+- **`/gestion`** exists as soon as the relay has accounts or approved devices: the home page (the computers connected, those a session goes through, the pending requests), “Devices”, “Accounts”, “Teams”, “SSO” (“Test sign-in” follows the real path at the provider, without opening a session or creating an account) and “Version”. A personal computer has no name there, only the device code; a family doesn't appear. Same entry everywhere: the manager's password (`config/gestion`) or an account from `managers`.
 - The list: name, address, “SSO” or “Password or passkey”, “Signed in {duration} ago” / “Signed in on {date}” / “Never signed in”, “Suspended”.
 - **Suspend** (reversible): web and device sessions closed, sign-in refused (password, passkey, SSO) with “This account is suspended by this relay's manager. Ask them to turn it back on.”; computers, rights and data kept. **Turn back on** reopens it.
 - **Delete…**: a confirmation page (“Delete this account?”, what goes, “Delete for good”, “Cancel”), then the same effects as the person's own “Delete account”: everything is erased, its computers are detached and told, the “Account deleted” email goes out (if the relay sends emails).
