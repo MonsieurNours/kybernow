@@ -749,6 +749,9 @@ fn account_page(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
     cx.page(200, page)
 }
 
+/// « Essayer la connexion » de `/gestion`, et l'adresse de retour à déclarer chez le fournisseur.
+pub use sso_pages::{redirect_uri as sso_callback, trial as sso_trial};
+
 /// `POST /compte/nom` : le nom que les autres voient.
 fn rename(cx: Cx<'_>) -> Reply {
     let Some((_, account)) = cx.full_session() else { return to_sign_in(cx) };

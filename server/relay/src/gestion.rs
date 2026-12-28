@@ -1,12 +1,10 @@
-//! `/gestion` : la page du gestionnaire du relais. Onglet « Appareils » d'un
-//! relais à appareils approuvés (docs/relais-prive-et-sso.md, 3) : les demandes
-//! en attente, les appareils acceptés et refusés ; « Accepter », « Refuser »,
-//! « Retirer ». Onglet « Comptes » d'un relais à comptes
-//! (docs/relais-prive-et-sso.md, 6) : la liste, « Suspendre », « Reprendre »,
-//! « Supprimer » (confirmé). Entrée par le mot de passe du gestionnaire
+//! `/gestion` : la page du gestionnaire du relais. L'accueil (la carte des ordinateurs reliés, les
+//! demandes en attente), « Appareils » (docs/relais-prive-et-sso.md, 3 : accepter, refuser,
+//! retirer), et avec les comptes « Comptes » (suspendre, reprendre, supprimer), « Équipes » et
+//! « SSO » (essayer la connexion) ; « Version ». Entrée par le mot de passe du gestionnaire
 //! (`[access] password_file`, `config/gestion` par défaut), ou, avec les
 //! comptes, par un compte de `[access] managers` connecté dans ce navigateur.
-//! Sans script ; formulaires du même site, jeton CSRF signé.
+//! Sans script ; formulaires du même site, jeton CSRF signé. Les pages : [`crate::gestion_pages`].
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -16,11 +14,15 @@ use std::time::{Duration, Instant};
 
 use ring::{digest, hmac};
 
-use crate::accounts::Accounts;
-use crate::accounts::pages::esc;
-use crate::approval::{Approvals, Status};
+use crate::accounts::orgs::Kind as OrgKind;
+use crate::accounts::pages::{console, esc};
+use crate::accounts::{Accounts, store};
+use crate::approval::{Approvals, Device, Status};
 use crate::config::AccessConfig;
-use crate::pages::{Lang, simple, t};
+use crate::gestion_pages::{self as view, AccountRow, AccountsView, App, Asking, DevicesView, Frame, Health, HomeView, List, Live, Machine, SsoView, Tab, TeamCard, Trial, VersionView};
+use crate::hub::Linked;
+use crate::pages::{Lang, long_date, t};
+use crate::textes::{fill, text};
 
 pub const COOKIE: &str = "__Host-kn_gestion";
 /// Une session de gestion : 12 heures.
@@ -42,6 +44,18 @@ pub struct Request<'a> {
     pub lang: Lang,
     pub cross_site: bool,
     pub now: i64,
+}
+
+/// Ce que le relais sait de lui-même, pour la carte et « Version ».
+#[derive(Debug, Clone, Default)]
+pub struct Network {
+    pub linked: Vec<Linked>,
+    /// Secondes avant l'expiration du certificat.
+    pub certificate: Option<i64>,
+    /// La commande à taper pour un `docker-compose.yml` plus ancien que le relais.
+    pub old_compose: Option<String>,
+    /// Le relais tourne depuis (secondes).
+    pub uptime: i64,
 }
 
 #[derive(Debug, Default)]
@@ -132,118 +146,448 @@ impl Gestion {
         e.0 += 1;
     }
 
-    /// `approvals` : le relais a les appareils approuvés (onglet « Appareils ») ; `accounts` : il a les
-    /// comptes (onglet « Comptes »).
-    pub fn handle(&self, req: &Request<'_>, cfg: &AccessConfig, approvals: Option<&Approvals>, accounts: Option<&Accounts>) -> Reply {
+    /// `approvals` : le relais a les appareils approuvés ; `accounts` : il a les comptes.
+    pub fn handle(&self, req: &Request<'_>, cfg: &AccessConfig, approvals: Option<&Approvals>, accounts: Option<&Accounts>, net: &Network) -> Reply {
         let lang = req.lang;
         let q = format!("?lang={}", lang.code());
-        let tabs = Tabs { devices: approvals.is_some(), accounts: accounts.is_some() };
-        let home = if tabs.devices { "/gestion" } else { "/gestion/comptes" };
-        let redirect = |cookies: Vec<String>| Reply { status: 303, location: Some(format!("{home}{q}")), cookies, ..Reply::default() };
+        let redirect = |to: &str, cookies: Vec<String>| Reply { status: 303, location: Some(format!("{to}{q}")), cookies, ..Reply::default() };
+        let html = |status: u16, html: String| Reply { status, html: Some(html), ..Reply::default() };
+        let login = |status: u16, error: Option<String>| html(status, view::login(lang, accounts.is_some(), error.as_deref()));
         if req.post && req.cross_site {
-            return page(403, lang, &t(lang, "Formulaire refusé", "Form refused"), "");
+            return html(403, view::refused(lang));
         }
-        match (req.path.trim_end_matches('/'), req.post) {
+        let path = match req.path.trim_end_matches('/') {
+            // Un relais sans demande d'accord gardait ses comptes ici.
+            "" => "/gestion",
+            path => path,
+        };
+        match (path, req.post) {
             ("/gestion/connexion", true) => {
                 if self.limited(req.ip) {
-                    return login(lang, &q, tabs, Some(&t(lang, "Trop d’essais : réessayez dans un quart d’heure.", "Too many attempts: try again in a quarter of an hour.")), 429);
+                    return login(429, Some(t(lang, "Trop d’essais. Réessayez dans un quart d’heure.", "Too many attempts. Try again in a quarter of an hour.")));
                 }
                 let typed = req.form.iter().find(|(k, _)| k == "password").map(|(_, v)| v.as_str()).unwrap_or("");
                 if !self.password_ok(cfg, typed) {
                     self.failed(req.ip);
                     tracing::warn!(ip = %req.ip, "gestion : mot de passe refusé");
-                    return login(lang, &q, tabs, Some(&t(lang, "Mot de passe incorrect.", "Wrong password.")), 200);
+                    return login(200, Some(esc(text(lang, "relay.pages.manager.thatIsntTheRightPassword"))));
                 }
                 let exp = req.now + SESSION_SECS;
                 let value = format!("{exp}.{}", self.sign(&format!("gestion:{exp}")));
                 tracing::info!(ip = %req.ip, "gestion : connexion par mot de passe");
-                redirect(vec![format!("{COOKIE}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECS}")])
+                return redirect("/gestion", vec![format!("{COOKIE}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECS}")]);
             }
-            ("/gestion/deconnexion", true) => redirect(vec![format!("{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")]),
-            ("/gestion/comptes", post) if accounts.is_some() => {
-                let Some(who) = self.who(req, cfg, accounts) else {
-                    return login(lang, &q, tabs, None, 200);
+            ("/gestion/connexion", false) => return redirect("/gestion", Vec::new()),
+            ("/gestion/deconnexion", true) => return redirect("/gestion", vec![format!("{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")]),
+            _ => {}
+        }
+        // Tout le reste demande une entrée.
+        let Some(who) = self.who(req, cfg, accounts) else {
+            return login(200, None);
+        };
+        let by = if who.is_empty() { "mot de passe" } else { who.as_str() };
+        let field = |k: &str| req.form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
+        let query = |k: &str| req.query.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
+        if req.post && !self.csrf_ok(req, field("csrf")) {
+            return html(403, view::refused(lang));
+        }
+        let csrf = self.csrf(req);
+        let devices = approvals.map(Approvals::list).transpose().unwrap_or_else(|e| {
+            tracing::warn!("gestion : {e:#}");
+            None
+        });
+        let devices = devices.unwrap_or_default();
+        let pending = devices.iter().filter(|d| d.status == Status::Pending).count();
+        let frame = |here: Tab| Frame { lang, csrf: &csrf, here, pending, accounts: accounts.is_some(), by_account: !who.is_empty() };
+        let ctx = Ctx { lang, now: req.now, net, devices: &devices, accounts, who: &who, approval: approvals.is_some() };
+        match (path, req.post) {
+            ("/gestion", true) => {
+                let back = if field("vers") == Tab::Devices.path() { Tab::Devices.path() } else { "/gestion" };
+                let (Some(approvals), Some(code)) = (approvals, kybernow_tunnel::device::normalize_code(field("code"))) else { return redirect(back, Vec::new()) };
+                let done = match field("action") {
+                    "accepter" => approvals.decide(&code, Status::Accepted, req.now),
+                    "refuser" => approvals.decide(&code, Status::Denied, req.now),
+                    "retirer" => approvals.remove(&code),
+                    _ => Ok(false),
                 };
+                match done {
+                    Ok(_) => tracing::info!(appareil = %code, action = field("action"), par = by, "gestion"),
+                    Err(e) => tracing::warn!("gestion : {e:#}"),
+                }
+                redirect(back, Vec::new())
+            }
+            ("/gestion", false) => html(200, view::home(&frame(Tab::Home), &ctx.home(query("fiche")))),
+            ("/gestion/appareils", false) => {
+                let list = match query("liste") {
+                    "apps" if approvals.is_some() => List::Apps,
+                    "refuses" if approvals.is_some() => List::Refused,
+                    _ => List::Computers,
+                };
+                let search: String = query("nom").trim().chars().take(64).collect();
+                let v = DevicesView {
+                    asking: ctx.asking(),
+                    approval: approvals.is_some(),
+                    machines: ctx.machines(),
+                    apps: ctx.apps(Status::Accepted),
+                    refused: ctx.apps(Status::Denied),
+                    list,
+                    search,
+                    removing: query("retirer").to_string(),
+                };
+                html(200, view::devices(&frame(Tab::Devices), &v))
+            }
+            ("/gestion/version", false) => html(200, view::version(&frame(Tab::Version), &ctx.version())),
+            ("/gestion/comptes", post) if accounts.is_some() => {
                 let accounts = accounts.expect("vérifié");
-                let field = |k: &str| req.form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
                 if post {
-                    if !self.csrf_ok(req, field("csrf")) {
-                        return page(403, lang, &t(lang, "Formulaire refusé", "Form refused"), "");
+                    let notice = decide_account(accounts, field("action"), field("email"), &who);
+                    if !matches!(notice, "soi" | "erreur") {
+                        tracing::info!(action = field("action"), par = by, "gestion des comptes");
                     }
-                    let email = field("email");
-                    let by = if who.is_empty() { "mot de passe" } else { who.as_str() };
-                    // Un gestionnaire ne se ferme pas la porte : ni suspendre ni supprimer son propre compte ici.
-                    if !who.is_empty() && email.eq_ignore_ascii_case(&who) {
-                        let back = Reply { status: 303, location: Some(format!("/gestion/comptes{q}&avis=soi")), ..Reply::default() };
-                        return back;
-                    }
-                    let done = match field("action") {
-                        "suspendre" => accounts.suspend(email, true).map(|_| "suspendu"),
-                        "reprendre" => accounts.suspend(email, false).map(|_| "repris"),
-                        "supprimer" => accounts.erase_by_email(email).map(|_| "supprime"),
-                        _ => Ok(""),
-                    };
-                    let notice = match done {
-                        Ok(n) => {
-                            tracing::info!(action = field("action"), par = by, "gestion des comptes");
-                            n
-                        }
-                        Err(e) => {
-                            tracing::warn!("gestion des comptes : {e:#}");
-                            "erreur"
-                        }
-                    };
                     return Reply { status: 303, location: Some(format!("/gestion/comptes{q}&avis={notice}")), ..Reply::default() };
                 }
-                let query = |k: &str| req.query.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
-                let list = match accounts.db().all_accounts() {
-                    Ok(list) => list,
+                let notice = account_notice(lang, query("avis"));
+                match ctx.accounts(query("supprimer")) {
+                    Ok(v) => html(200, view::accounts(&frame(Tab::Accounts), &AccountsView { notice, ..v })),
                     Err(e) => {
                         tracing::warn!("gestion : {e:#}");
-                        return page(500, lang, &t(lang, "Comptes", "Accounts"), &format!("<p>{}</p>", t(lang, "La base des comptes ne répond pas.", "The account database isn’t answering.")));
-                    }
-                };
-                // « Supprimer » : une page de confirmation d'abord.
-                if let Some(email) = query("supprimer")
-                    && let Some((a, _)) = list.iter().find(|(a, _)| a.email == email)
-                {
-                    return confirm_delete(lang, &q, tabs, a, &self.csrf(req));
-                }
-                account_list(lang, &q, tabs, &list, &self.csrf(req), &who, query("avis").unwrap_or(""), req.now)
-            }
-            ("/gestion", _) if approvals.is_none() => redirect(Vec::new()),
-            ("/gestion", post) => {
-                let approvals = approvals.expect("vérifié");
-                let Some(who) = self.who(req, cfg, accounts) else {
-                    return login(lang, &q, tabs, None, 200);
-                };
-                if post {
-                    let field = |k: &str| req.form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
-                    if !self.csrf_ok(req, field("csrf")) {
-                        return page(403, lang, &t(lang, "Formulaire refusé", "Form refused"), "");
-                    }
-                    let Some(code) = kybernow_tunnel::device::normalize_code(field("code")) else { return redirect(Vec::new()) };
-                    let done = match field("action") {
-                        "accepter" => approvals.decide(&code, Status::Accepted, req.now),
-                        "refuser" => approvals.decide(&code, Status::Denied, req.now),
-                        "retirer" => approvals.remove(&code),
-                        _ => Ok(false),
-                    };
-                    match done {
-                        Ok(_) => tracing::info!(appareil = %code, action = field("action"), par = if who.is_empty() { "mot de passe" } else { who.as_str() }, "gestion"),
-                        Err(e) => tracing::warn!("gestion : {e:#}"),
-                    }
-                    return redirect(Vec::new());
-                }
-                match approvals.list() {
-                    Ok(list) => listing(lang, &q, tabs, &list, &self.csrf(req), !who.is_empty(), req.now),
-                    Err(e) => {
-                        tracing::warn!("gestion : {e:#}");
-                        page(500, lang, &t(lang, "Appareils", "Devices"), &format!("<p>{}</p>", t(lang, "La base des appareils ne répond pas.", "The device database isn’t answering.")))
+                        let why = t(lang, "La base des comptes ne répond pas.", "The accounts database isn’t answering.");
+                        html(500, view::accounts(&frame(Tab::Accounts), &AccountsView { notice: Some((why, false)), ..AccountsView::default() }))
                     }
                 }
             }
-            _ => Reply { status: 404, html: Some(crate::pages::not_found(lang)), ..Reply::default() },
+            ("/gestion/equipes", false) if accounts.is_some() => html(200, view::teams(&frame(Tab::Teams), &ctx.teams())),
+            ("/gestion/sso", false) if accounts.is_some() => html(200, view::sso(&frame(Tab::Sso), &ctx.sso())),
+            // Une vraie connexion chez le fournisseur ; au retour, aucune session n'est ouverte.
+            ("/gestion/sso/essai", false) if accounts.is_some_and(|a| !a.sso.providers.is_empty()) => {
+                let accounts = accounts.expect("vérifié");
+                match crate::accounts::web::sso_trial(accounts, req.now) {
+                    Ok((url, cookie)) => Reply { status: 303, location: Some(url), cookies: vec![cookie], ..Reply::default() },
+                    Err(e) => {
+                        tracing::warn!("essai du SSO : {e:#}");
+                        *accounts.sso_tested.lock().unwrap_or_else(|e| e.into_inner()) = Some((req.now, false));
+                        redirect("/gestion/sso", Vec::new())
+                    }
+                }
+            }
+            _ => html(404, crate::pages::not_found(lang)),
+        }
+    }
+}
+
+/// Suspendre, reprendre ou supprimer un compte ; ce qu'il s'est passé.
+fn decide_account(accounts: &Accounts, action: &str, email: &str, who: &str) -> &'static str {
+    // Un gestionnaire ne se ferme pas la porte : ni suspendre ni supprimer son propre compte ici.
+    if !who.is_empty() && email.eq_ignore_ascii_case(who) {
+        return "soi";
+    }
+    let done = match action {
+        "suspendre" => accounts.suspend(email, true).map(|_| "suspendu"),
+        "reprendre" => accounts.suspend(email, false).map(|_| "repris"),
+        "supprimer" => accounts.erase_by_email(email).map(|_| "supprime"),
+        _ => Ok(""),
+    };
+    done.unwrap_or_else(|e| {
+        tracing::warn!("gestion des comptes : {e:#}");
+        "erreur"
+    })
+}
+
+fn account_notice(lang: Lang, notice: &str) -> Option<(String, bool)> {
+    let (words, ok) = match notice {
+        "suspendu" => (t(lang, "Compte suspendu : ses sessions sont fermées.", "Account suspended: its sessions are closed."), true),
+        "repris" => (t(lang, "Compte réactivé : il peut se reconnecter.", "Account turned back on: it can sign in again."), true),
+        "supprime" => (t(lang, "Compte supprimé.", "Account deleted."), true),
+        "soi" => (t(lang, "Vous ne pouvez pas suspendre ni supprimer votre propre compte ici.", "You can’t suspend or delete your own account here."), false),
+        "erreur" => (t(lang, "Ce compte n’a pas changé : réessayez.", "This account didn’t change: try again."), false),
+        _ => return None,
+    };
+    Some((words, ok))
+}
+
+/// De quoi remplir les pages.
+struct Ctx<'a> {
+    lang: Lang,
+    now: i64,
+    net: &'a Network,
+    devices: &'a [Device],
+    accounts: Option<&'a Accounts>,
+    /// Le compte de la personne qui gère ; vide : entrée par le mot de passe.
+    who: &'a str,
+    approval: bool,
+}
+
+/// Ce que cette version change, dans ses mots.
+const NOTES: [(&str, &str); 3] = [
+    ("Toutes les pages du relais ont changé d’allure, en clair et en sombre.", "Every page of the relay has a new look, in light and dark."),
+    ("Les demandes d’accès s’affichent dès l’accueil de la gestion.", "Access requests show up right on the management home page."),
+    ("La connexion d’entreprise s’essaie d’ici, sans ouvrir de session.", "The company sign-in can be tested from here, without opening a session."),
+];
+
+impl Ctx<'_> {
+    fn tr(&self, fr: &str, en: &str) -> String {
+        t(self.lang, fr, en)
+    }
+
+    /// « À l'instant », « Il y a 4 min », « Hier », « Le 3 décembre ».
+    fn ago(&self, at: i64) -> String {
+        let ago = (self.now - at).max(0);
+        match (self.lang, ago) {
+            (_, a) if a < 60 => self.tr("À l’instant", "Just now"),
+            (Lang::Fr, a) if a < 3600 => format!("Il y a {} min", a / 60),
+            (Lang::En, a) if a < 3600 => format!("{} min ago", a / 60),
+            (Lang::Fr, a) if a < 12 * 3600 => format!("Il y a {} h", a / 3600),
+            (Lang::En, a) if a < 12 * 3600 => format!("{} h ago", a / 3600),
+            _ => console::upper_first(&console::past_day(self.lang, at, self.now)),
+        }
+    }
+
+    /// « Vu hier », après « Hors ligne ».
+    fn seen(&self, at: i64) -> String {
+        let ago = console::lower_first(&self.ago(at));
+        self.tr(&format!("Vu {ago}"), &format!("Seen {ago}"))
+    }
+
+    fn asking(&self) -> Vec<Asking> {
+        self.devices
+            .iter()
+            .filter(|d| d.status == Status::Pending)
+            .map(|d| {
+                let kind = if d.kind == "station" { "KyberNow Station" } else { "KyberNow Link" };
+                let name = match (d.name.is_empty(), d.kind == "station") {
+                    (false, _) => d.name.clone(),
+                    (true, true) => self.tr("Un ordinateur", "A computer"),
+                    (true, false) => self.tr("Une app", "An app"),
+                };
+                // L'adresse aide à reconnaître un appareil qui ne donne pas son nom.
+                Asking { code: d.code.clone(), name, detail: format!("{kind} · {} · {}", self.ago(d.last_seen), d.ip) }
+            })
+            .collect()
+    }
+
+    fn apps(&self, status: Status) -> Vec<App> {
+        self.devices
+            .iter()
+            .filter(|d| d.status == status && (d.kind != "station" || status == Status::Denied))
+            .map(|d| {
+                let app = if d.kind == "station" { "KyberNow Station" } else { "KyberNow Link" };
+                App {
+                    code: d.code.clone(),
+                    name: if d.name.is_empty() { d.code.clone() } else { d.name.clone() },
+                    app: format!("{app} {}", d.version).trim().to_string(),
+                    on: false,
+                    seen: self.seen(d.last_seen),
+                }
+            })
+            .collect()
+    }
+
+    /// Les ordinateurs du relais : ceux qui sont reliés, ceux des équipes, ceux qu'il a acceptés. Un
+    /// ordinateur personnel n'a pas de nom ici : il n'est montré que par le code de l'appareil.
+    fn machines(&self) -> Vec<Machine> {
+        let (rows, teams) = match self.accounts {
+            Some(a) => {
+                let db = a.db();
+                (db.all_stations().unwrap_or_default(), db.all_teams().unwrap_or_default())
+            }
+            None => Default::default(),
+        };
+        let me = self.accounts.filter(|_| !self.who.is_empty()).and_then(|a| a.db().account_by_email(self.who).ok().flatten());
+        let accepted = |code: &str| self.devices.iter().find(|d| !code.is_empty() && d.code == code && d.status == Status::Accepted);
+        let mut list = Vec::new();
+        let mut known = Vec::new();
+        for l in &self.net.linked {
+            let row = rows.iter().find(|r| r.id == l.id);
+            let team = row.and_then(|r| r.org).and_then(|o| teams.iter().find(|t| t.id == o));
+            let (name, group) = match (team, row) {
+                (Some(team), Some(r)) => (r.name.clone(), team.name.clone()),
+                (_, Some(_)) => (self.numbered(self.tr("Ordinateur personnel", "Personal computer"), &l.code), self.tr("Aucune", "None")),
+                _ => (self.numbered(self.tr("Ordinateur", "Computer"), &l.code), self.tr("Aucune", "None")),
+            };
+            let admin = match (&me, row, self.accounts) {
+                (Some(me), Some(r), Some(a)) => a.standing(me, r).is_some_and(|s| s.rights.has(kybernow_tunnel::access::Right::Admin)),
+                _ => false,
+            };
+            let words = if l.session { self.tr("Une session passe par ce relais", "A session goes through this relay") } else { text(self.lang, "admin.features.etat.libre").to_string() };
+            list.push(Machine {
+                id: l.id.clone(),
+                name,
+                team: group,
+                live: if l.session { Live::Session } else { Live::Linked },
+                words,
+                code: accepted(&l.code).map(|d| d.code.clone()).unwrap_or_default(),
+                admin,
+                ..Machine::default()
+            });
+            known.push(l.code.clone());
+        }
+        let off = text(self.lang, "admin.features.etat.eteint").to_string();
+        for r in rows.iter().filter(|r| !self.net.linked.iter().any(|l| l.id == r.id)) {
+            if let Some(team) = r.org.and_then(|o| teams.iter().find(|t| t.id == o)) {
+                list.push(Machine { id: r.id.clone(), name: r.name.clone(), team: team.name.clone(), words: off.clone(), ..Machine::default() });
+            }
+        }
+        for d in self.devices.iter().filter(|d| d.kind == "station" && d.status == Status::Accepted && !known.contains(&d.code)) {
+            list.push(Machine {
+                id: d.code.clone(),
+                name: self.numbered(self.tr("Ordinateur", "Computer"), &d.code),
+                team: self.tr("Aucune", "None"),
+                words: format!("{off} · {}", self.seen(d.last_seen)),
+                code: d.code.clone(),
+                ..Machine::default()
+            });
+        }
+        list
+    }
+
+    fn numbered(&self, name: String, code: &str) -> String {
+        if code.is_empty() { name } else { format!("{name} {code}") }
+    }
+
+    fn home(&self, open: &str) -> HomeView {
+        let machines = self.machines();
+        let mut foot = Vec::new();
+        let mut health = Health::Good;
+        if let Some(a) = self.accounts {
+            let db = a.db();
+            match db.all_accounts() {
+                Ok(list) => {
+                    let names: Vec<String> = list.iter().map(|(a, _)| store::shown_name(&a.name, &a.email)).collect();
+                    foot.push((Tab::Accounts, self.first(names)));
+                }
+                Err(e) => {
+                    tracing::warn!("gestion : {e:#}");
+                    health = Health::Problem(esc(text(self.lang, "relay.admin.status.problem.text")));
+                }
+            }
+            foot.push((Tab::Teams, self.first(db.all_teams().unwrap_or_default().into_iter().map(|t| t.name).collect())));
+            let sso = a.sso.names();
+            foot.push((Tab::Sso, if sso.is_empty() { text(self.lang, "relay.admin.sso.off").to_string() } else { fill(text(self.lang, "relay.admin.sso.on"), &[("equipe", &sso.join(", "))]) }));
+        }
+        foot.push((Tab::Version, fill(text(self.lang, "relay.admin.version.current"), &[("version", crate::hub::VERSION)])));
+        if matches!(health, Health::Good) {
+            if self.net.old_compose.is_some() {
+                health = Health::Watch(esc(text(self.lang, "relay.admin.status.watch.text")));
+            } else if let Some(left) = self.net.certificate.filter(|s| *s < 10 * 86_400) {
+                let days = (left / 86_400).max(0);
+                health = Health::Watch(self.tr(
+                    &format!("Le certificat du relais ne vaut plus que {days} jours. Il aurait dû se renouveler seul."),
+                    &format!("The relay’s certificate is only valid for {days} more days. It should have renewed by itself."),
+                ));
+            }
+        }
+        HomeView { health, asking: self.asking(), sessions: machines.iter().filter(|m| m.live == Live::Session).count(), machines, open: open.to_string(), foot, later_size: None }
+    }
+
+    /// Les trois premiers noms, et combien il y en a de plus.
+    fn first(&self, names: Vec<String>) -> String {
+        if names.is_empty() {
+            return self.tr("Aucun pour l’instant", "None yet");
+        }
+        let more = names.len().saturating_sub(3);
+        let shown = names.into_iter().take(3).collect::<Vec<_>>().join(", ");
+        if more > 0 { format!("{shown} {}", fill(text(self.lang, "relay.admin.plus"), &[("n", &more.to_string())])) } else { shown }
+    }
+
+    fn accounts(&self, deleting: &str) -> anyhow::Result<AccountsView> {
+        let accounts = self.accounts.expect("vérifié");
+        let db = accounts.db();
+        let list = db.all_accounts()?;
+        let rows = list
+            .into_iter()
+            .map(|(a, sso)| {
+                let teams: Vec<String> = db.orgs_of(a.id).unwrap_or_default().into_iter().filter(|(o, _)| o.kind == OrgKind::Team).map(|(o, _)| o.name).collect();
+                AccountRow {
+                    how: match (sso, a.password.starts_with('!')) {
+                        (true, _) => self.tr("Entreprise (SSO)", "Company (SSO)"),
+                        (false, true) => self.tr("Passkey", "Passkey"),
+                        _ => self.tr("Mot de passe", "Password"),
+                    },
+                    teams: if teams.is_empty() { self.tr("Aucune", "None") } else { teams.join(", ") },
+                    seen: a.signed_in_at.map(|at| self.ago(at)).unwrap_or_else(|| self.tr("Jamais connecté", "Never signed in")),
+                    suspended: a.suspended(),
+                    mine: !self.who.is_empty() && a.email.eq_ignore_ascii_case(self.who),
+                    email: a.email,
+                    name: a.name,
+                }
+            })
+            .collect();
+        Ok(AccountsView { rows, deleting: deleting.to_string(), notice: None })
+    }
+
+    fn teams(&self) -> Vec<TeamCard> {
+        let machines = self.machines();
+        let db = self.accounts.expect("vérifié").db();
+        db.all_teams()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|org| {
+                let stations = db.stations_of_org(org.id).unwrap_or_default();
+                TeamCard {
+                    people: db.members(org.id).unwrap_or_default().into_iter().map(|m| store::shown_name(&m.name, &m.email)).collect(),
+                    machines: stations.iter().filter_map(|s| machines.iter().find(|m| m.id == s.id).cloned()).collect(),
+                    name: org.name,
+                }
+            })
+            .collect()
+    }
+
+    fn sso(&self) -> SsoView {
+        let accounts = self.accounts.expect("vérifié");
+        let tested = *accounts.sso_tested.lock().unwrap_or_else(|e| e.into_inner());
+        let only: Vec<String> = accounts.sso.providers.iter().filter(|p| p.cfg.only).flat_map(|p| p.cfg.domains.clone()).collect();
+        SsoView {
+            providers: accounts.sso.names(),
+            callback: crate::accounts::web::sso_callback(&accounts.public_url),
+            password: if only.is_empty() {
+                self.tr("Permise pour tous les comptes", "Allowed for every account")
+            } else {
+                let list = only.join(", ");
+                self.tr(&format!("Permise, sauf pour {list}"), &format!("Allowed, except for {list}"))
+            },
+            trial: match tested {
+                // Un essai récent se montre en haut ; ensuite, il redevient une ligne.
+                Some((at, true)) if self.now - at < 120 => Trial::Passed,
+                Some((_, false)) => Trial::Failed,
+                _ => Trial::None,
+            },
+            last: match tested {
+                Some((at, true)) if self.now - at < 60 => self.ago(at),
+                Some((at, true)) => fill(text(self.lang, "relay.admin.sso.dernierV"), &[("quand", &self.ago(at))]),
+                Some((at, false)) => self.tr(&format!("{}, sans résultat", self.ago(at)), &format!("{}, with no result", self.ago(at))),
+                None => self.tr("Aucun depuis que le relais tourne", "None since the relay started"),
+            },
+        }
+    }
+
+    fn version(&self) -> VersionView {
+        let ok = self.tr("À jour", "Up to date");
+        let mut running = vec![(self.tr("Relais", "Relay"), "", crate::hub::VERSION.to_string())];
+        running.push(match &self.net.old_compose {
+            Some(_) => (self.tr("Fichier docker-compose", "docker-compose file"), "alerte", self.tr("Plus ancien que le relais", "Older than the relay")),
+            None => (self.tr("Fichier docker-compose", "docker-compose file"), "", ok),
+        });
+        if let Some(left) = self.net.certificate {
+            let until = long_date(self.lang, self.now + left);
+            running.push((self.tr("Certificat", "Certificate"), if left < 10 * 86_400 { "alerte" } else { "" }, self.tr(&format!("Valable jusqu’au {until}"), &format!("Valid until {until}"))));
+        }
+        if let Some(a) = self.accounts {
+            let start = Instant::now();
+            let answered = a.db().version().is_ok();
+            let ms = start.elapsed().as_millis().max(1);
+            running.push(match answered {
+                true => (self.tr("Base des comptes", "Accounts database"), "", self.tr(&format!("Répond en {ms} ms"), &format!("Answers in {ms} ms"))),
+                false => (self.tr("Base des comptes", "Accounts database"), "alerte", self.tr("Ne répond pas", "Not answering")),
+            });
+        }
+        let _ = self.approval;
+        let since = console::past_day(self.lang, self.now - self.net.uptime, self.now);
+        VersionView {
+            version: crate::hub::VERSION.to_string(),
+            state: self.tr(&format!("Il tourne depuis {}", since.trim_start_matches("on ")), &format!("Running since {}", since.trim_start_matches("on "))),
+            notes: NOTES.iter().map(|(fr, en)| self.tr(fr, en)).collect(),
+            running,
+            command: self.net.old_compose.clone(),
         }
     }
 }
@@ -251,238 +595,6 @@ impl Gestion {
 impl Default for Gestion {
     fn default() -> Self {
         Gestion::new()
-    }
-}
-
-/// Les onglets de la page : « Appareils » (appareils approuvés), « Comptes » (comptes du relais).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Tabs {
-    devices: bool,
-    accounts: bool,
-}
-
-impl Tabs {
-    /// La barre des onglets, s'il y en a deux.
-    fn nav(self, lang: Lang, q: &str, here: &str) -> String {
-        if !(self.devices && self.accounts) {
-            return String::new();
-        }
-        let tab = |path: &str, label: String| {
-            let current = if path == here { " aria-current=\"page\"" } else { "" };
-            format!("<a class=\"bt pt\" href=\"{path}{q}\"{current}>{}</a>", esc(&label))
-        };
-        format!(
-            "<nav class=\"act\">{} {}</nav>\n",
-            tab("/gestion", t(lang, "Appareils", "Devices")),
-            tab("/gestion/comptes", t(lang, "Comptes", "Accounts"))
-        )
-    }
-}
-
-fn page(status: u16, lang: Lang, title: &str, body: &str) -> Reply {
-    page_at(status, lang, title, "/gestion", body)
-}
-
-fn page_at(status: u16, lang: Lang, title: &str, here: &str, body: &str) -> Reply {
-    Reply { status, html: Some(simple(lang, title, here, &format!("<h1>{}</h1>\n{body}", esc(title)))), ..Reply::default() }
-}
-
-fn login(lang: Lang, q: &str, tabs: Tabs, notice: Option<&str>, status: u16) -> Reply {
-    let title = if tabs.devices { t(lang, "Appareils du relais", "Relay devices") } else { t(lang, "Comptes du relais", "Relay accounts") };
-    let notice = notice.map(|n| format!("<p class=\"w-note\">{}</p>\n", esc(n))).unwrap_or_default();
-    let body = format!(
-        "<p>{help}</p>\n{notice}<form method=\"post\" action=\"/gestion/connexion{q}\">\n<div class=\"champ w-champ\"><label for=\"mdp\">{label}</label><input id=\"mdp\" type=\"password\" name=\"password\" autocomplete=\"current-password\" required autofocus></div>\n<p><button class=\"bt pr\" type=\"submit\">{go}</button></p>\n</form>",
-        help = if tabs.devices {
-            t(
-                lang,
-                "Ce relais accepte seulement les appareils que son gestionnaire a acceptés. Entrez le mot de passe du gestionnaire.",
-                "This relay only accepts the devices its manager has accepted. Enter the manager’s password.",
-            )
-        } else {
-            t(lang, "Cette page sert au gestionnaire du relais. Entrez le mot de passe du gestionnaire.", "This page is for the relay’s manager. Enter the manager’s password.")
-        },
-        label = t(lang, "Mot de passe du gestionnaire", "Manager’s password"),
-        go = t(lang, "Continuer", "Continue"),
-    );
-    page(status, lang, &title, &body)
-}
-
-fn listing(lang: Lang, q: &str, tabs: Tabs, list: &[crate::approval::Device], csrf: &str, by_account: bool, now: i64) -> Reply {
-    let title = t(lang, "Appareils du relais", "Relay devices");
-    let section = |status: Status, heading: &str, empty: &str, actions: &[(&str, &str)]| {
-        let rows: String = list
-            .iter()
-            .filter(|d| d.status == status)
-            .map(|d| {
-                let kind = if d.kind == "station" { t(lang, "Station", "Station") } else { t(lang, "App", "App") };
-                let name = if d.name.is_empty() { String::new() } else { format!(" · {}", esc(&d.name)) };
-                let version = if d.version.is_empty() { String::new() } else { format!(" · {}", esc(&d.version)) };
-                let buttons: String = actions
-                    .iter()
-                    .map(|(action, label)| {
-                        format!(
-                            "<form method=\"post\" action=\"/gestion{q}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"code\" value=\"{code}\"><button class=\"bt {class}\" type=\"submit\" name=\"action\" value=\"{action}\">{label}</button></form> ",
-                            code = esc(&d.code),
-                            class = if *action == "accepter" { "pr pt" } else { "pt" },
-                            label = esc(label),
-                        )
-                    })
-                    .collect();
-                format!(
-                    "<li><div><b class=\"mono\">{code}</b> — {kind}{name}{version}<small>{seen} · {ip}</small></div><div class=\"act\">{buttons}</div></li>\n",
-                    code = esc(&d.code),
-                    seen = esc(&seen(lang, d.last_seen, now)),
-                    ip = esc(&d.ip),
-                )
-            })
-            .collect();
-        let rows = if rows.is_empty() { format!("<p class=\"w-aide\">{}</p>", esc(empty)) } else { format!("<ul class=\"w-liste\">\n{rows}</ul>") };
-        format!("<h2>{}</h2>\n{rows}\n", esc(heading))
-    };
-    let accept = t(lang, "Accepter", "Accept");
-    let deny = t(lang, "Refuser", "Refuse");
-    let remove = t(lang, "Retirer", "Remove");
-    let body = format!(
-        "{nav}<p>{help}</p>\n{pending}{accepted}{denied}{out}",
-        nav = tabs.nav(lang, q, "/gestion"),
-        help = t(
-            lang,
-            "Chaque app et chaque Station donne son code à sa première connexion (« Code de l’appareil »). Comparez-le avec celui qu’affiche l’appareil avant d’accepter. Retirer un appareil l’oublie : il redemandera.",
-            "Each app and each Station gives its code on its first connection (“Device code”). Compare it with the one the device shows before accepting. Removing a device forgets it: it will ask again.",
-        ),
-        pending = section(Status::Pending, &t(lang, "En attente", "Waiting"), &t(lang, "Aucune demande.", "No request."), &[("accepter", &accept), ("refuser", &deny)]),
-        accepted = section(Status::Accepted, &t(lang, "Acceptés", "Accepted"), &t(lang, "Aucun appareil accepté.", "No accepted device."), &[("refuser", &deny), ("retirer", &remove)]),
-        denied = section(Status::Denied, &t(lang, "Refusés", "Refused"), &t(lang, "Aucun appareil refusé.", "No refused device."), &[("accepter", &accept), ("retirer", &remove)]),
-        out = sign_out(lang, q, by_account),
-    );
-    page(200, lang, &title, &body)
-}
-
-/// « Se déconnecter » de la session par mot de passe (un compte de `managers` se déconnecte dans son espace).
-fn sign_out(lang: Lang, q: &str, by_account: bool) -> String {
-    if by_account {
-        return String::new();
-    }
-    format!(
-        "<form method=\"post\" action=\"/gestion/deconnexion{q}\"><button class=\"bt pt\" type=\"submit\">{}</button></form>",
-        t(lang, "Se déconnecter", "Sign out")
-    )
-}
-
-/// Un formulaire d'une action sur un compte.
-fn account_form(q: &str, csrf: &str, email: &str, action: &str, label: &str, primary: bool) -> String {
-    format!(
-        "<form method=\"post\" action=\"/gestion/comptes{q}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"email\" value=\"{email}\"><button class=\"bt {class}\" type=\"submit\" name=\"action\" value=\"{action}\">{label}</button></form> ",
-        csrf = esc(csrf),
-        email = esc(email),
-        class = if primary { "pr pt" } else { "pt" },
-        label = esc(label),
-    )
-}
-
-/// L'onglet « Comptes » : nom, adresse, SSO ou non, dernière connexion ; « Suspendre », « Reprendre », « Supprimer ».
-#[allow(clippy::too_many_arguments)]
-fn account_list(lang: Lang, q: &str, tabs: Tabs, list: &[(crate::accounts::store::Account, bool)], csrf: &str, who: &str, notice: &str, now: i64) -> Reply {
-    let title = t(lang, "Comptes du relais", "Relay accounts");
-    let notice = match notice {
-        "suspendu" => t(lang, "Compte suspendu : ses sessions sont fermées.", "Account suspended: its sessions are closed."),
-        "repris" => t(lang, "Compte réactivé : il peut se reconnecter.", "Account turned back on: it can sign in again."),
-        "supprime" => t(lang, "Compte supprimé.", "Account deleted."),
-        "soi" => t(lang, "Vous ne pouvez pas suspendre ni supprimer votre propre compte ici.", "You can’t suspend or delete your own account here."),
-        "erreur" => t(lang, "Ce compte n’a pas changé : réessayez.", "This account didn’t change: try again."),
-        _ => String::new(),
-    };
-    let notice = if notice.is_empty() { notice } else { format!("<p class=\"w-note\" role=\"status\">{}</p>\n", esc(&notice)) };
-    let rows: String = list
-        .iter()
-        .map(|(a, sso)| {
-            let name = if a.name.is_empty() { String::new() } else { format!("<b>{}</b> · ", esc(&a.name)) };
-            let how = if *sso { t(lang, "SSO", "SSO") } else { t(lang, "Mot de passe ou passkey", "Password or passkey") };
-            let last = match a.signed_in_at {
-                Some(at) => last_sign_in(lang, at, now),
-                None => t(lang, "Jamais connecté", "Never signed in"),
-            };
-            let state = if a.suspended() { format!(" · <b>{}</b>", t(lang, "Suspendu", "Suspended")) } else { String::new() };
-            let mine = !who.is_empty() && a.email.eq_ignore_ascii_case(who);
-            let actions = if mine {
-                format!("<small>{}</small>", t(lang, "Votre compte", "Your account"))
-            } else {
-                let toggle = if a.suspended() {
-                    account_form(q, csrf, &a.email, "reprendre", &t(lang, "Reprendre", "Turn back on"), true)
-                } else {
-                    account_form(q, csrf, &a.email, "suspendre", &t(lang, "Suspendre", "Suspend"), false)
-                };
-                format!(
-                    "{toggle}<a class=\"bt pt\" href=\"/gestion/comptes{q}&amp;supprimer={email}\">{delete}</a>",
-                    email = esc(&crate::accounts::pages::pct(&a.email)),
-                    delete = t(lang, "Supprimer…", "Delete…"),
-                )
-            };
-            format!(
-                "<li><div>{name}<span class=\"mono\">{email}</span>{state}<small>{how} · {last}</small></div><div class=\"act\">{actions}</div></li>\n",
-                email = esc(&a.email),
-                how = esc(&how),
-                last = esc(&last),
-            )
-        })
-        .collect();
-    let rows = if rows.is_empty() { format!("<p class=\"w-aide\">{}</p>", t(lang, "Aucun compte.", "No account.")) } else { format!("<ul class=\"w-liste\">\n{rows}</ul>") };
-    let body = format!(
-        "{nav}<p>{help}</p>\n{notice}{rows}\n{out}",
-        nav = tabs.nav(lang, q, "/gestion/comptes"),
-        help = esc(&t(
-            lang,
-            "Suspendre un compte ferme ses sessions (navigateurs et apps) et refuse ses connexions ; ses ordinateurs et ses droits restent, « Reprendre » le rouvre. Supprimer efface le compte et ses données, comme « Supprimer le compte » de la personne.",
-            "Suspending an account closes its sessions (browsers and apps) and refuses its sign-ins; its computers and rights stay, “Turn back on” reopens it. Deleting erases the account and its data, like the person’s own “Delete account”.",
-        )),
-        out = sign_out(lang, q, !who.is_empty()),
-    );
-    page_at(200, lang, &title, "/gestion/comptes", &body)
-}
-
-/// « Supprimer le compte {adresse} ? » : ce qui part, puis le bouton.
-fn confirm_delete(lang: Lang, q: &str, tabs: Tabs, a: &crate::accounts::store::Account, csrf: &str) -> Reply {
-    let title = t(lang, "Supprimer ce compte ?", "Delete this account?");
-    let body = format!(
-        "{nav}<p><span class=\"mono\">{email}</span></p>\n<p>{help}</p>\n<div class=\"act\">{delete}<a class=\"bt pt\" href=\"/gestion/comptes{q}\">{cancel}</a></div>",
-        nav = tabs.nav(lang, q, "/gestion/comptes"),
-        email = esc(&a.email),
-        help = esc(&t(
-            lang,
-            "Le compte, ses sessions, ses passkeys, ses appareils connectés et son journal sont effacés ; ses ordinateurs sont détachés. La personne reçoit l’e-mail « Compte supprimé ». On ne revient pas en arrière : pour couper l’accès sans rien effacer, suspendez-le plutôt.",
-            "The account, its sessions, passkeys, connected devices and log are erased; its computers are detached. The person gets the “Account deleted” email. There’s no going back: to cut access without erasing anything, suspend it instead.",
-        )),
-        delete = account_form(q, csrf, &a.email, "supprimer", &t(lang, "Supprimer définitivement", "Delete for good"), true),
-        cancel = t(lang, "Annuler", "Cancel"),
-    );
-    page_at(200, lang, &title, "/gestion/comptes", &body)
-}
-
-/// « Connecté il y a 5 min » / « Connecté le 02/12/2026 ».
-fn last_sign_in(lang: Lang, at: i64, now: i64) -> String {
-    let ago = (now - at).max(0);
-    match (lang, ago) {
-        (Lang::Fr, a) if a < 3600 => format!("Connecté il y a {} min", (a / 60).max(1)),
-        (Lang::En, a) if a < 3600 => format!("Signed in {} min ago", (a / 60).max(1)),
-        (Lang::Fr, a) if a < 86_400 => format!("Connecté il y a {} h", a / 3600),
-        (Lang::En, a) if a < 86_400 => format!("Signed in {} h ago", a / 3600),
-        (Lang::Fr, _) => format!("Connecté le {}", crate::accounts::pages::date(lang, at)),
-        (Lang::En, _) => format!("Signed in on {}", crate::accounts::pages::date(lang, at)),
-    }
-}
-
-/// « Vu il y a 5 min » / « Vu le 02/12/2026 ».
-fn seen(lang: Lang, at: i64, now: i64) -> String {
-    let ago = (now - at).max(0);
-    match (lang, ago) {
-        (Lang::Fr, a) if a < 60 => "Vu à l’instant".into(),
-        (Lang::En, a) if a < 60 => "Seen just now".into(),
-        (Lang::Fr, a) if a < 3600 => format!("Vu il y a {} min", a / 60),
-        (Lang::En, a) if a < 3600 => format!("Seen {} min ago", a / 60),
-        (Lang::Fr, a) if a < 86_400 => format!("Vu il y a {} h", a / 3600),
-        (Lang::En, a) if a < 86_400 => format!("Seen {} h ago", a / 3600),
-        (Lang::Fr, _) => format!("Vu le {}", crate::accounts::pages::date(lang, at)),
-        (Lang::En, _) => format!("Seen on {}", crate::accounts::pages::date(lang, at)),
     }
 }
 
@@ -510,38 +622,38 @@ mod tests {
         a.arrive(&Arrival { code: "KQ7M-4XPA", kind: Kind::App, name: "PC de l’accueil", version: "0.11.11", ip: "192.0.2.9" }, 900).unwrap();
         let g = Gestion::new();
         // Sans session : le formulaire du mot de passe.
-        let r = g.handle(&req(false, "/gestion", &[], &[]), &cfg, Some(&a), None);
+        let r = g.handle(&req(false, "/gestion", &[], &[]), &cfg, Some(&a), None, &Network::default());
         assert!(r.html.unwrap().contains("Mot de passe du gestionnaire"));
         // Faux, puis juste.
-        let r = g.handle(&req(true, "/gestion/connexion", &pairs(&[("password", "non")]), &[]), &cfg, Some(&a), None);
-        assert!(r.html.unwrap().contains("Mot de passe incorrect"));
-        let r = g.handle(&req(true, "/gestion/connexion", &pairs(&[("password", "cheval agrafe")]), &[]), &cfg, Some(&a), None);
+        let r = g.handle(&req(true, "/gestion/connexion", &pairs(&[("password", "non")]), &[]), &cfg, Some(&a), None, &Network::default());
+        assert!(r.html.unwrap().contains("Ce n’est pas le bon mot de passe."));
+        let r = g.handle(&req(true, "/gestion/connexion", &pairs(&[("password", "cheval agrafe")]), &[]), &cfg, Some(&a), None, &Network::default());
         assert_eq!(r.status, 303);
         let value = r.cookies[0].split(';').next().unwrap().split_once('=').unwrap().1.to_string();
         let jar = pairs(&[(COOKIE, &value)]);
-        let page = g.handle(&req(false, "/gestion", &[], &jar), &cfg, Some(&a), None).html.unwrap();
-        assert!(page.contains("KQ7M-4XPA") && page.contains("PC de l’accueil") && page.contains("Vu il y a 1 min"), "{page}");
+        let page = g.handle(&req(false, "/gestion", &[], &jar), &cfg, Some(&a), None, &Network::default()).html.unwrap();
+        assert!(page.contains("KQ7M-4XPA") && page.contains("PC de l’accueil") && page.contains("KyberNow Link · Il y a 1 min"), "{page}");
         let csrf = g.csrf(&req(false, "/gestion", &[], &jar));
         assert!(page.contains(&csrf));
         // Une décision sans jeton : refusée ; avec : faite.
-        let r = g.handle(&req(true, "/gestion", &pairs(&[("code", "KQ7M-4XPA"), ("action", "accepter")]), &jar), &cfg, Some(&a), None);
+        let r = g.handle(&req(true, "/gestion", &pairs(&[("code", "KQ7M-4XPA"), ("action", "accepter")]), &jar), &cfg, Some(&a), None, &Network::default());
         assert_eq!(r.status, 403);
-        let r = g.handle(&req(true, "/gestion", &pairs(&[("code", "kq7m4xpa"), ("action", "accepter"), ("csrf", &csrf)]), &jar), &cfg, Some(&a), None);
+        let r = g.handle(&req(true, "/gestion", &pairs(&[("code", "kq7m4xpa"), ("action", "accepter"), ("csrf", &csrf)]), &jar), &cfg, Some(&a), None, &Network::default());
         assert_eq!(r.status, 303);
         assert_eq!(a.status("KQ7M-4XPA").unwrap(), Some(Status::Accepted));
         // D'un autre site : refusé.
         let mut cross = req(true, "/gestion", &[], &jar);
         cross.cross_site = true;
-        assert_eq!(g.handle(&cross, &cfg, Some(&a), None).status, 403);
+        assert_eq!(g.handle(&cross, &cfg, Some(&a), None, &Network::default()).status, 403);
         // Une session échue ne vaut plus.
         let mut late = req(false, "/gestion", &[], &jar);
         late.now = 1000 + SESSION_SECS + 1;
-        assert!(g.handle(&late, &cfg, Some(&a), None).html.unwrap().contains("Mot de passe du gestionnaire"));
+        assert!(g.handle(&late, &cfg, Some(&a), None, &Network::default()).html.unwrap().contains("Mot de passe du gestionnaire"));
         // Trop d'essais.
         for _ in 0..ATTEMPTS {
-            g.handle(&req(true, "/gestion/connexion", &pairs(&[("password", "non")]), &[]), &cfg, Some(&a), None);
+            g.handle(&req(true, "/gestion/connexion", &pairs(&[("password", "non")]), &[]), &cfg, Some(&a), None, &Network::default());
         }
-        assert_eq!(g.handle(&req(true, "/gestion/connexion", &pairs(&[("password", "cheval agrafe")]), &[]), &cfg, Some(&a), None).status, 429);
+        assert_eq!(g.handle(&req(true, "/gestion/connexion", &pairs(&[("password", "cheval agrafe")]), &[]), &cfg, Some(&a), None, &Network::default()).status, 429);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

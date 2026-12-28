@@ -143,7 +143,7 @@ fn part(title_html: &str, act: &str) -> String {
 /// Un avis au-dessus du contenu.
 pub fn notice_top(lang: Lang, notice: &Option<Notice>) -> String {
     match notice {
-        Some(n) => format!("<div class=\"w-avis\">{}</div>", notice_line(&esc(&n.text(lang)), n.is_ok())),
+        Some(n) => format!("<div class=\"w-avis\">{}</div>", notice_line(&n.text(lang), n.is_ok())),
         None => String::new(),
     }
 }
@@ -301,12 +301,12 @@ pub fn rights_phrase(lang: Lang, rights: &Rights, upper: bool) -> String {
     if upper { upper_first(&words) } else { words }
 }
 
-fn lower_first(s: &str) -> String {
+pub(crate) fn lower_first(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_lowercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-pub(super) fn upper_first(s: &str) -> String {
+pub(crate) fn upper_first(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
@@ -456,7 +456,7 @@ pub const SEARCH_FROM: usize = 8;
 /// « Ouvrir dans le navigateur » : dessiné, pas encore montré par le relais.
 fn web_link(v: &View<'_>, computer: &str, class: &str) -> String {
     format!(
-        "<a class=\"bt web {class}\" href=\"#\">{}<span>{}<span class=\"sr\"> : {}</span></span>{}</a>",
+        "<a class=\"bt web {class}\" href=\"#\">{}<span>{}<span class=\"sr\">\u{202F}: {}</span></span>{}</a>",
         ui::pic("navigateur"),
         k(v, "admin.features.web.ouvre"),
         h_with(v.lang, "admin.features.web.onglet", &[("n", computer)]),
@@ -489,7 +489,7 @@ fn admin_link(v: &View<'_>, c: &ComputerCard, short: bool) -> String {
 
 /// Ce qu'on fait d'un ordinateur ; `class` : `gr pr` pour celui du haut, `pt` dans la liste.
 fn computer_act(v: &View<'_>, c: &ComputerCard, class: &str) -> String {
-    let of = format!("<span class=\"sr\"> : {}</span>", esc(&c.name));
+    let of = format!("<span class=\"sr\">\u{202F}: {}</span>", esc(&c.name));
     if c.later.web {
         web_link(v, &c.name, class)
     } else if let Some(label) = &c.later.button {
@@ -817,6 +817,10 @@ fn links_part(v: &View<'_>, p: &PeopleView, back: &str, panels: &mut String) -> 
                     Lang::En => format!(" · access {}", until_words(v.lang, end, p.now)),
                 });
             }
+            // Plusieurs liens : le début de chacun aide à les distinguer.
+            if p.links.len() > 1 {
+                detail.push_str(&format!(" · {}…", l.hint));
+            }
             let id = format!("lien-{}", l.id);
             let act = if state == LinkState::Pending {
                 let fields = format!(
@@ -916,7 +920,7 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
                 (true, Some(g)) if r.edit != Edit::No => {
                     panels.push_str(&access_panel(v, p, r, g, &back));
                     let label = if matches!(r.edit, Edit::Invite(_)) { k(v, "admin.common.cancel") } else { k(v, "admin.common.edit") };
-                    opens(&format!("acces-{g}"), "pt", "", &format!("{label}<span class=\"sr\"> : {}</span>", esc(&r.name)))
+                    opens(&format!("acces-{g}"), "pt", "", &format!("{label}<span class=\"sr\">\u{202F}: {}</span>", esc(&r.name)))
                 }
                 _ => String::new(),
             };
@@ -1010,8 +1014,8 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
         // Un refus : le panneau reste ouvert, l'erreur sous son champ.
         let error = notice.as_ref().filter(|n| !n.is_ok() && !email.is_empty()).map(|n| match n {
             Notice::BadEmail => ("email", k(v, "relay.space.addPerson.theEndOfTheAddress")),
-            Notice::BadDate => ("fin", esc(&n.text(v.lang))),
-            n => ("", esc(&n.text(v.lang))),
+            Notice::BadDate => ("fin", n.text(v.lang)),
+            n => ("", n.text(v.lang)),
         });
         open_panel = error.is_some();
         let of = |field: &str| error.as_ref().filter(|(f, _)| *f == field).map(|(_, e)| e.as_str());
@@ -1206,7 +1210,7 @@ pub fn all_people(v: &View<'_>, a: &AllPeopleView, notice: Option<Notice>) -> St
             };
             let form = panel_form(v, "/compte/personnes/retirer", &format!("<p class=\"w-aide\">{text}</p>{}", hidden("qui", &g.key)), &ui::submit("pr", "", &all, ""));
             panels.push_str(&panel(v, &id, &esc(&g.name), &form, false, &back));
-            format!("<li>{lead}<div><b>{}</b>{lines}</div>{}</li>", esc(&g.name), opens(&id, "nu pt", "", &format!("{all}<span class=\"sr\"> : {}</span>", esc(&g.name))))
+            format!("<li>{lead}<div><b>{}</b>{lines}</div>{}</li>", esc(&g.name), opens(&id, "nu pt", "", &format!("{all}<span class=\"sr\">\u{202F}: {}</span>", esc(&g.name))))
         })
         .collect();
     let list = if a.computers.is_empty() {
@@ -1448,7 +1452,7 @@ fn members_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> St
             };
             let form = format!("{form}<div class=\"w-fin\">{}</div>", button_form(v, "/compte/organisation/retirer", &fields, &ui::submit("", "", &remove, "")));
             panels.push_str(&panel(v, &id, &name, &form, false, back));
-            opens(&id, "pt", "", &format!("{}<span class=\"sr\"> : {name}</span>", k(v, "relay.space.team.changeRole")))
+            opens(&id, "pt", "", &format!("{}<span class=\"sr\">\u{202F}: {name}</span>", k(v, "relay.space.team.changeRole")))
         } else {
             String::new()
         };
@@ -1465,7 +1469,7 @@ fn members_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> St
                 button_form(v, "/compte/organisation/retirer", &fields, &ui::submit("", "", &v.tr("Annuler l’invitation", "Cancel the invitation"), "")),
             );
             panels.push_str(&panel(v, &id, &v.tr("Une invitation en attente", "A pending invitation"), &body, false, back));
-            opens(&id, "pt", "", &format!("{}<span class=\"sr\"> : {}</span>", k(v, "admin.common.cancel"), esc(&i.email)))
+            opens(&id, "pt", "", &format!("{}<span class=\"sr\">\u{202F}: {}</span>", k(v, "admin.common.cancel"), esc(&i.email)))
         } else {
             String::new()
         };
@@ -1526,7 +1530,7 @@ fn members_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> St
 fn inside_row(v: &View<'_>, lead: &str, name: &str, detail: &str, inside: bool, path: &str, anchor: &str, fields: &str) -> String {
     let fields = format!("{fields}{}", hidden("action", if inside { "retirer" } else { "ajouter" }));
     let label = if inside { k(v, "admin.common.remove") } else { k(v, "admin.common.add") };
-    let button = ui::submit("pt", if inside { "ok" } else { "plus" }, &format!("{label}<span class=\"sr\"> : {name}</span>"), "");
+    let button = ui::submit("pt", if inside { "ok" } else { "plus" }, &format!("{label}<span class=\"sr\">\u{202F}: {name}</span>"), "");
     ui::row(lead, name, detail, &form_at(v, path, anchor, &fields, &button))
 }
 
@@ -1562,7 +1566,7 @@ fn groups_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> Str
                     v.tr("Pour lui ouvrir un ordinateur : la page de l’ordinateur, « Ouvrir à toute une famille ou une équipe ».", "To open a computer to it: the computer’s page, “Open it to a whole family or team”."),
                 );
                 panels.push_str(&panel(v, &id, &esc(&g.name), &body, false, back));
-                opens(&id, "pt", "", &format!("{}<span class=\"sr\"> : {}</span>", k(v, "admin.common.edit"), esc(&g.name)))
+                opens(&id, "pt", "", &format!("{}<span class=\"sr\">\u{202F}: {}</span>", k(v, "admin.common.edit"), esc(&g.name)))
             } else {
                 String::new()
             };
@@ -1669,7 +1673,7 @@ fn station_groups_part(v: &View<'_>, o: &OrgView, back: &str, panels: &mut Strin
                     v.tr("Les droits donnés sur ce groupe partent avec lui.", "The rights given on this group go with it."),
                 );
                 panels.push_str(&panel(v, &id, &esc(&g.name), &body, false, back));
-                opens(&id, "pt", "", &format!("{}<span class=\"sr\"> : {}</span>", k(v, "admin.common.edit"), esc(&g.name)))
+                opens(&id, "pt", "", &format!("{}<span class=\"sr\">\u{202F}: {}</span>", k(v, "admin.common.edit"), esc(&g.name)))
             } else {
                 String::new()
             };
@@ -1707,7 +1711,7 @@ fn computers_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> 
                 act.push_str(&web_link(v, &c.name, "pt"));
             } else {
                 if c.admin && c.online {
-                    act.push_str(&ui::link(&admin_href(v, &c.id), "nu pt", "", &format!("{}<span class=\"sr\"> : {}</span>", k(v, "admin.features.cpt.adminC"), esc(&c.name))));
+                    act.push_str(&ui::link(&admin_href(v, &c.id), "nu pt", "", &format!("{}<span class=\"sr\">\u{202F}: {}</span>", k(v, "admin.features.cpt.adminC"), esc(&c.name))));
                 }
                 if o.manage {
                     let (href, label) = if c.closed {
@@ -1715,9 +1719,9 @@ fn computers_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> 
                     } else {
                         (computer_href(v, &c.id), k(v, "relay.space.computer.whoHasAccess"))
                     };
-                    act.push_str(&ui::link(&href, "pt", "", &format!("{label}<span class=\"sr\"> : {}</span>", esc(&c.name))));
+                    act.push_str(&ui::link(&href, "pt", "", &format!("{label}<span class=\"sr\">\u{202F}: {}</span>", esc(&c.name))));
                 } else {
-                    act.push_str(&ui::link(&computer_href(v, &c.id), "pt", "", &format!("{}<span class=\"sr\"> : {}</span>", v.tr("Voir", "View"), esc(&c.name))));
+                    act.push_str(&ui::link(&computer_href(v, &c.id), "pt", "", &format!("{}<span class=\"sr\">\u{202F}: {}</span>", v.tr("Voir", "View"), esc(&c.name))));
                 }
             }
             let state = format!("<span class=\"sr\"> · {}</span>", k(v, if c.online { "admin.features.etat.libre" } else { "admin.features.etat.eteint" }));
@@ -1852,7 +1856,7 @@ pub fn deploy(v: &View<'_>, d: &DeployView, notice: Option<Notice>) -> String {
             }
             let more = if more.is_empty() { String::new() } else { format!("<small>{}</small>", esc(&more.join(" · "))) };
             let act = if refusal.is_none() {
-                button_form(v, "/compte/organisation/jetons/revoquer", &format!("{id_field}{}", hidden("jeton", &tk.id.to_string())), &ui::submit("nu pt", "", &format!("{}<span class=\"sr\"> : {}</span>", k(v, "relay.space.deploy.cancelTheToken"), esc(&tk.name)), ""))
+                button_form(v, "/compte/organisation/jetons/revoquer", &format!("{id_field}{}", hidden("jeton", &tk.id.to_string())), &ui::submit("nu pt", "", &format!("{}<span class=\"sr\">\u{202F}: {}</span>", k(v, "relay.space.deploy.cancelTheToken"), esc(&tk.name)), ""))
             } else {
                 String::new()
             };
@@ -1932,6 +1936,8 @@ pub fn welcome(v: &View<'_>, step: u8, w: &Welcome) -> String {
                 ),
                 None => String::new(),
             };
+            // Sans passkey possible, une application de codes : le choix est sur « Protégez votre compte ».
+            let more = if w.protected { more } else { format!("{more}<p class=\"w-aide\" data-passkey-none>{}</p>", ui::link(&format!("/compte/double-authentification{q}"), "pt", "code", &h(v.lang, "relay.space.security.codeApp"))) };
             (ui::pic("passkey").replacen("class=\"pic\"", "class=\"pic geant\"", 1), "relay.space.tour.protectYourAccount", "relay.space.tour.aPasskeyReplacesThePassword", more)
         }
         3 => {

@@ -94,6 +94,11 @@ fn symbol() -> &'static str {
     })
 }
 
+/// Le symbole seul.
+pub fn logo_symbol() -> String {
+    symbol().to_string()
+}
+
 pub fn logo() -> String {
     format!("<span class=\"logo\" role=\"img\" aria-label=\"KyberNow Share\">{}<span aria-hidden=\"true\"><b>KyberNow</b><em>share</em></span></span>", symbol())
 }

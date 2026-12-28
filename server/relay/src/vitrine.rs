@@ -12,6 +12,7 @@ use crate::accounts::orgs::{EnrollToken, Group, Kind, LogLine, Member, Role};
 use crate::accounts::pages::console::{self, AllPeopleView, ComputerCard, ComputersView, DeployView, Edit, FamiliesView, Granted, Later, Opened, OrgCard, OrgComputer, OrgView, PeopleView, PersonRow, RemoteConfirm, Shell, Tab, Welcome};
 use crate::accounts::pages::{self as compte, AccountView, AskedFrom, DeviceView, Forgot, Leaving, Notice, OwnerChoice, PasskeyView, Registration, SessionView, SignUp, SignUpErrors, View};
 use crate::accounts::password::Weak;
+use crate::gestion_pages::{self as gestion, AccountRow, AccountsView, App, Asking, DevicesView, Frame, Health, HomeView, List, Live, Machine, SsoView, Tab as Tab90, TeamCard, Trial, VersionView};
 use crate::pages::{self, Home, Lang, LogState};
 use crate::{assets, ui};
 
@@ -212,6 +213,162 @@ fn my_computers(s: &mut Sheet) {
     let empty = format!("<ul><li class=\"vide\"><p class=\"r-vide\">{}</p></li></ul>", crate::textes::text(lang, "admin.features.cpt.rien"));
     let (a, b) = (whole.find("<ul><li>").unwrap(), whole.find("</ul><p class=\"r-note\">").unwrap() + 5);
     s.put("relay.compte.recherche", &format!("{}{empty}{}", &whole[..a], &whole[b..]).replace("name=\"nom\" type=\"search\" value=\"\"", "name=\"nom\" type=\"search\" value=\"zzz\""));
+}
+
+/// `/gestion` : l'accueil et ses cartes, les appareils, les comptes, les équipes, le SSO, la version.
+fn management(s: &mut Sheet) {
+    let lang = s.lang;
+    let txt = |key: &str, vars: &[(&str, &str)]| crate::textes::fill(crate::textes::text(lang, key), vars);
+    let frame = |here, pending| Frame { lang, csrf: "csrf", here, pending, accounts: true, by_account: true };
+    let (control, station, lobby, desk) = (l(lang, "Régie", "Control room"), l(lang, "Station 3D", "3D workstation"), l(lang, "PC de l’accueil", "Front desk PC"), l(lang, "Poste de montage", "Editing workstation"));
+    let teams = [l(lang, "Image", "Picture"), l(lang, "Son", "Sound"), l(lang, "Accueil", "Front desk")];
+    let since = "12 min";
+    let taken = |p: &str| txt("admin.features.etat.pris", &[("p", p), ("duree", since)]);
+    let online = txt("admin.features.etat.libre", &[]);
+    let off = txt("admin.features.etat.eteint", &[]);
+    let anyway = txt("admin.features.cpt.quand", &[]);
+    let wake = txt("admin.features.reveil.reveiller", &[]);
+    let can = txt("admin.features.etat.peut", &[("r", control)]);
+    let machine = |id: &str, name: &str, team: &str, live, words: String| Machine { id: id.into(), name: name.into(), team: team.into(), live, words, code: "7KD2-M9QX".into(), ..Machine::default() };
+    let first = Machine { admin: true, later_web: true, ..machine("regie", control, teams[1], Live::Linked, online.clone()) };
+    let second = Machine { admin: true, later_button: anyway.clone(), ..machine("station", station, teams[0], Live::Session, taken("Nadia")) };
+    let third = Machine { detail: can.clone(), later_button: wake.clone(), ..machine("accueil", lobby, teams[2], Live::Off, format!("{off}{}", l(lang, " · Vu hier", " · Seen yesterday"))) };
+    let few = vec![first.clone(), second.clone(), third.clone()];
+    let mut many = few.clone();
+    many.push(Machine { detail: txt("admin.features.etat.preteA", &[]), ..machine("plateau", l(lang, "Mac du plateau", "Set Mac"), teams[0], Live::Linked, txt("admin.features.etat.prete", &[("p", "Sam"), ("heure", l(lang, "18 h", "18:00"))])) });
+    many.push(Machine { detail: txt("admin.features.etat.peutPas", &[]), ..machine("montage2", l(lang, "Montage 2", "Editing 2"), teams[0], Live::Off, off.clone()) });
+    let foreign = |id: &str, name: &str| Machine { detail: txt("admin.features.etat.droitA", &[("p", "Rose")]), ..machine(id, name, teams[2], Live::Linked, txt("admin.features.etat.droit", &[])) };
+    many.push(foreign("archives", l(lang, "PC des archives", "Archive PC")));
+    for i in 6..40usize {
+        let (id, name) = (format!("pc{i}"), format!("PC {:02}", i + 1));
+        let team = teams[i % 3];
+        let dark = (i * 7) % 5 == 3;
+        many.push(if i % 3 == 2 {
+            Machine { live: if dark { Live::Off } else { Live::Linked }, ..foreign(&id, &name) }
+        } else if dark {
+            Machine { detail: can.clone(), later_button: wake.clone(), ..machine(&id, &name, team, Live::Off, off.clone()) }
+        } else if i == 22 || i == 31 {
+            Machine { later_button: anyway.clone(), ..machine(&id, &name, team, Live::Session, taken(if i == 22 { "Hugo" } else { "Inès" })) }
+        } else {
+            Machine { later_web: true, ..machine(&id, &name, team, Live::Linked, online.clone()) }
+        });
+    }
+    let ask = |name: &str, detail: &str, code: &str| Asking { code: code.into(), name: name.into(), detail: detail.into() };
+    let laptop = l(lang, "Portable de Nadia", "Nadia’s laptop");
+    let asking = vec![
+        ask(laptop, l(lang, "KyberNow Link · Il y a 4 min", "KyberNow Link · 4 min ago"), "7KD2-M9QX"),
+        ask(desk, l(lang, "KyberNow Station · Il y a 1 h", "KyberNow Station · 1 h ago"), "T4RW-82HF"),
+    ];
+    let relay = txt("relay.admin.version.current", &[("version", "0.90")]);
+    let foot = vec![
+        (Tab90::Accounts, "Nadia, Léo, Camille".to_string()),
+        (Tab90::Teams, teams.join(", ")),
+        (Tab90::Sso, txt("relay.admin.sso.on", &[("equipe", l(lang, "Studio Méridien", "Studio Meridien"))])),
+        (Tab90::Version, format!("{relay} · {}", txt("relay.admin.version.ok", &[]))),
+    ];
+    // Un ordinateur que Camille ne peut pas ouvrir : en ligne sur la carte, sans pastille pleine dans les mots.
+    let denied = txt("admin.features.etat.droit", &[]);
+    let lent = txt("admin.features.etat.prete", &[("p", "Sam"), ("heure", l(lang, "18 h", "18:00"))]);
+    let no_access = |html: String| {
+        let dot = |html: String, words: &str, state| html.replace(&format!("{}<span>{words}", ui::dot("")), &format!("{}<span>{words}", ui::dot(state)));
+        dot(dot(html, &denied, "eteint"), &lent, "veille")
+    };
+    let home = |machines: &[Machine], asking: &[Asking], open: &str| {
+        let v = HomeView {
+            health: Health::Good,
+            asking: asking.to_vec(),
+            machines: machines.to_vec(),
+            sessions: machines.iter().filter(|m| m.live == Live::Session).count(),
+            open: open.into(),
+            foot: foot.clone(),
+            later_size: Some(usize::from(machines.len() > 5)),
+        };
+        no_access(gestion::home(&frame(Tab90::Home, asking.len()), &v))
+    };
+    s.put("relay.accueil", &home(&few, &asking, ""));
+    s.put("relay.accueil.fiche", &home(&few, &asking, "regie"));
+    s.put("relay.accueil.grand", &home(&many, &asking, ""));
+    s.put("relay.accueil.grand.fiche", &home(&many, &asking, &many[8].id));
+    let mut accepted = few.clone();
+    accepted.truncate(3);
+    s.put("relay.accueil.accepte", &home(&accepted, &asking[1..], ""));
+    s.put("relay.accueil.vide", &home(&accepted, &[], ""));
+    // Les appareils.
+    let app = |name: &str, seen: &str| App { code: "7KD2-M9QX".into(), name: name.into(), app: "KyberNow Link".into(), on: false, seen: seen.into() };
+    let apps = vec![app(l(lang, "Tablette du plateau", "Set tablet"), l(lang, "Vu il y a 2 h", "Seen 2 h ago")), app(l(lang, "Télé de la salle de réunion", "Meeting room TV"), l(lang, "Vu lundi", "Seen on Monday"))];
+    let devices = |machines: &[Machine], asking: &[Asking], list| {
+        no_access(gestion::devices(&frame(Tab90::Devices, asking.len()), &DevicesView { asking: asking.to_vec(), approval: true, machines: machines.to_vec(), apps: apps.clone(), list, ..DevicesView::default() }))
+    };
+    s.put("relay.ordinateurs", &devices(&few, &asking, List::Computers));
+    s.put("relay.ordinateurs.appareils", &devices(&few, &asking, List::Apps));
+    let big = devices(&many, &asking, List::Computers);
+    s.put("relay.ordinateurs.grand", &big);
+    s.put("relay.ordinateurs.grand.bas", &big.replace("</body>", "<script>{const e=document.querySelector('.r-corps'),b=()=>e.scrollTo(0,1e6);b();addEventListener('load',b);document.fonts.ready.then(b)}</script></body>"));
+    s.put("relay.ordinateurs.vide", &devices(&few, &[], List::Computers));
+    // Les comptes.
+    let company = l(lang, "Entreprise (SSO)", "Company (SSO)");
+    let account = |name: &str, how: &str, teams: &str, seen: &str| AccountRow { email: name.to_lowercase(), name: name.into(), how: how.into(), teams: teams.into(), seen: seen.into(), ..AccountRow::default() };
+    let rows = vec![
+        account("Nadia", company, teams[0], l(lang, "Il y a 2 h", "2 h ago")),
+        account("Léo", l(lang, "Mot de passe", "Password"), l(lang, "Aucune", "None"), l(lang, "Jamais connecté", "Never signed in")),
+        account("Camille", company, &format!("{}, {}", teams[0], teams[1]), l(lang, "À l’instant", "Just now")),
+        account("Sam", company, teams[1], l(lang, "Hier", "Yesterday")),
+    ];
+    // Les maquettes ne donnent que les noms ; la page dit aussi l'adresse.
+    let accounts = |rows: Vec<AccountRow>, deleting: &str| {
+        let mut html = gestion::accounts(&frame(Tab90::Accounts, 2), &AccountsView { rows: rows.clone(), deleting: deleting.into(), notice: None });
+        for r in &rows {
+            html = html.replace(&format!("<small>{}</small>", r.email), "");
+        }
+        html
+    };
+    s.put("relay.comptes", &accounts(rows.clone(), ""));
+    s.put("relay.comptes.supprimer", &accounts(rows.clone(), "nadia"));
+    let mut suspended = rows;
+    suspended[0].suspended = true;
+    s.put("relay.comptes.suspendu", &accounts(suspended, ""));
+    // Les équipes.
+    let card = |name: &str, people: &[&str], machines: Vec<Machine>| TeamCard { name: name.into(), people: people.iter().map(|p| p.to_string()).collect(), machines };
+    let list = [card(teams[0], &["Nadia", "Camille", "Inès", "Hugo"], vec![second]), card(teams[1], &["Camille", "Sam"], vec![first]), card(teams[2], &["Rose"], vec![third])];
+    s.put("relay.equipes", &gestion::teams(&frame(Tab90::Teams, 2), &list));
+    // Le SSO.
+    let sso = |trial, last: &str| {
+        let v = SsoView {
+            providers: vec![l(lang, "Studio Méridien", "Studio Meridien").into()],
+            callback: format!("https://{}/sso/retour", ui::host()),
+            password: txt("relay.admin.sso.regleV", &[]),
+            trial,
+            last: last.into(),
+        };
+        gestion::sso(&frame(Tab90::Sso, 2), &v)
+    };
+    let last = l(lang, "Aujourd’hui à 9 h 12, sans erreur", "Today at 9:12, no error");
+    s.put("relay.sso", &sso(Trial::None, last));
+    s.put("relay.sso.essai", &sso(Trial::Running, last));
+    s.put("relay.sso.reussi", &sso(Trial::Passed, l(lang, "À l’instant", "Just now")));
+    // La version.
+    let line = |a: &str, b: &str| (a.to_string(), "", b.to_string());
+    let version = VersionView {
+        version: "0.90".into(),
+        state: format!("{} · {}", txt("relay.admin.version.ok", &[]), l(lang, "Installé le 18 décembre 2026", "Installed on 18 December 2026")),
+        notes: [
+            l(lang, "Les demandes d’accès s’affichent dès l’accueil.", "Access requests show up on the home page."),
+            l(lang, "Une équipe peut avoir sa propre teinte.", "A team can have its own colour."),
+            l(lang, "Le journal garde trente jours au lieu de sept.", "The log keeps thirty days instead of seven."),
+        ]
+        .map(String::from)
+        .to_vec(),
+        running: vec![
+            line(l(lang, "Relais", "Relay"), "0.90"),
+            line(l(lang, "Fichier docker-compose", "docker-compose file"), l(lang, "À jour", "Up to date")),
+            line(l(lang, "Certificat", "Certificate"), l(lang, "Valable jusqu’au 3 mars 2027", "Valid until 3 March 2027")),
+            line(l(lang, "Base des comptes", "Accounts database"), l(lang, "Répond en 2 ms", "Answers in 2 ms")),
+        ],
+        command: None,
+    };
+    s.put("relay.version", &gestion::version(&frame(Tab90::Version, 2), &version));
+    s.both("pages.gest", &gestion::login(lang, true, None));
+    s.both("pages.gestE", &gestion::login(lang, true, Some(&crate::accounts::pages::esc(crate::textes::text(lang, "relay.pages.manager.thatIsntTheRightPassword")))));
 }
 
 /// L'heure des maquettes : le 28 décembre 2026, à midi.
@@ -430,6 +587,7 @@ pub fn write(dir: &Path) -> Vec<String> {
         forms(&mut s);
         approve(&mut s);
         my_computers(&mut s);
+        management(&mut s);
         space(&mut s);
         others(&mut s);
         all = s.done;

@@ -67,6 +67,9 @@ pub fn page_scripts(body: &str) -> String {
     if body.contains("data-passkey=\"") || body.contains(" data-passkey-link") {
         out.push_str(&format!("\n<script src=\"{}\" defer></script>", assets::url("passkey.js")));
     }
+    if body.contains(" data-copy=\"") {
+        out.push_str(&format!("\n<script src=\"{}\" defer></script>", assets::url("compte.js")));
+    }
     if body.contains(" data-tz") {
         out.push_str(&format!("\n<script src=\"{}\" defer></script>", assets::url("tz.js")));
     }
@@ -303,8 +306,8 @@ impl Notice {
                 "Cette adresse n’est pas vérifiée et ce relais n’envoie pas d’e-mails : demandez à son administrateur.",
                 "This address isn’t verified and this relay doesn’t send email: ask its administrator.",
             ),
-            Notice::TotpOn => tr("Double authentification activée.", "Two-factor authentication is on."),
-            Notice::TotpOff => tr("Double authentification coupée.", "Two-factor authentication is off."),
+            Notice::TotpOn => tr("Application de codes allumée.", "Code app turned on."),
+            Notice::TotpOff => tr("Application de codes coupée.", "Code app turned off."),
             Notice::SessionClosed => tr("Session fermée.", "Session closed."),
             Notice::StationDetached => tr("Ordinateur détaché.", "Computer detached."),
             Notice::DeviceClosed => tr("Appareil déconnecté.", "Device disconnected."),
@@ -360,8 +363,8 @@ impl Notice {
                 "This demo account can’t change its security (two-factor authentication, passkeys, password).",
             ),
             Notice::NeedTwoFactor => tr(
-                "Activez d’abord la double authentification (ou ajoutez une passkey) sur votre compte.",
-                "First turn on two-factor authentication (or add a passkey) on your account.",
+                "Protégez d’abord votre compte, avec une passkey ou une application de codes.",
+                "Protect your account first, with a passkey or a code app.",
             ),
             Notice::NotAllowed => tr("Vous ne pouvez pas faire cela ici.", "You can’t do that here."),
             Notice::OrgCreated => tr("C’est créé : vous en êtes propriétaire. Invitez maintenant ses membres.", "Created: you are its owner. Now invite its members."),
@@ -383,12 +386,12 @@ impl Notice {
             Notice::GroupDeleted => tr("Groupe supprimé.", "Group deleted."),
             Notice::GroupChanged => tr("Groupe changé.", "Group changed."),
             Notice::TokenRevoked => tr(
-                "Jeton révoqué : plus aucune Station ne s’enrôle avec lui ; celles déjà rattachées restent.",
-                "Token revoked: no more Stations enroll with it; those already attached stay.",
+                "Jeton annulé : il n’installe plus rien. Les ordinateurs déjà rattachés restent.",
+                "Token cancelled: it installs nothing more. The computers already attached stay.",
             ),
             Notice::BadNumber => tr("Ce nombre ne va pas.", "This number doesn’t work."),
-            Notice::LinkRevoked => tr("Lien révoqué : il ne servira plus.", "Link revoked: it won’t work anymore."),
-            Notice::TooManyLinks => tr("Révoquez un lien avant d’en créer un autre.", "Revoke a link before creating another one."),
+            Notice::LinkRevoked => tr("Lien annulé : il ne servira plus.", "Link cancelled: it won’t work anymore."),
+            Notice::TooManyLinks => tr("Annulez un lien avant d’en créer un autre.", "Cancel a link before creating another one."),
             Notice::LinkAccepted => tr("C’est fait : l’ordinateur est dans vos ordinateurs.", "Done: the computer is now in your computers."),
             Notice::AccessUpdated(name) => match lang {
                 Lang::Fr => t(lang, &format!("{} avait déjà accès : ses droits sont mis à jour.", esc(name)), ""),
@@ -629,7 +632,7 @@ pub fn account(v: &View<'_>, a: &AccountView, shell: &console::Shell, notice: Op
             (true, _) => (v.tr("Relié à votre compte", "Linked to your account"), "/compte/sso/delier", v.tr("Délier", "Unlink")),
             (false, _) => (v.tr("Pas relié. Même si son adresse est une autre.", "Not linked. Even if its address is a different one."), "/compte/sso/lier", v.tr("Relier", "Link")),
         };
-        let act = button_form(v, path, &hidden_input("p", &p.index.to_string()), &ui::submit("pt", "", &format!("{label}<span class=\"sr\"> : {name}</span>"), ""));
+        let act = button_form(v, path, &hidden_input("p", &p.index.to_string()), &ui::submit("pt", "", &format!("{label}<span class=\"sr\">\u{202F}: {name}</span>"), ""));
         rows.push_str(&row("teams", &name, &text, &act));
     }
 
@@ -676,7 +679,7 @@ pub fn account(v: &View<'_>, a: &AccountView, shell: &console::Shell, notice: Op
 
     // Les appareils (apps, téléviseurs), puis les navigateurs.
     let revoke = |path: &str, id: i64, name: &str| {
-        button_form(v, path, &hidden_input("id", &id.to_string()), &ui::submit("pt", "", &format!("{}<span class=\"sr\"> : {}</span>", k("relay.space.security.disconnect"), esc(name)), ""))
+        button_form(v, path, &hidden_input("id", &id.to_string()), &ui::submit("pt", "", &format!("{}<span class=\"sr\">\u{202F}: {}</span>", k("relay.space.security.disconnect"), esc(name)), ""))
     };
     let devices: String = a
         .devices
@@ -1756,14 +1759,17 @@ mod tests {
     }
 
     #[test]
-    fn rien_qui_charge_du_dehors_et_deux_scripts_au_plus() {
+    fn rien_qui_charge_du_dehors_et_que_les_scripts_du_relais() {
         let script = format!("<script src=\"{}\" defer></script>", assets::url("passkey.js"));
         for lang in [Lang::Fr, Lang::En] {
             for (name, page) in all(lang, None) {
                 // Le seul script : celui des passkeys, servi par le relais, là où il y a une passkey.
                 // Et celui du fuseau (REL-29), là où une date de fin l'attend.
                 let tz = format!("<script src=\"{}\" defer></script>", assets::url("tz.js"));
-                let page_without = page.replace(&script, "").replace(&tz, "");
+                // « Copier », à côté d'un secret montré une seule fois.
+                let copy = format!("<script src=\"{}\" defer></script>", assets::url("compte.js"));
+                assert_eq!(page.contains(&copy), page.contains(" data-copy=\""), "{name} : script de copie");
+                let page_without = page.replace(&script, "").replace(&tz, "").replace(&copy, "");
                 assert_eq!(page.contains(&script), page.contains("data-passkey=\"") || page.contains(" data-passkey-link"), "{name} : script des passkeys");
                 assert_eq!(page.contains(&tz), page.contains(" data-tz"), "{name} : script du fuseau");
                 for bad in ["<script", "<iframe", "style=", "onclick=", "onload=", "analytics", "javascript:"] {
@@ -1775,8 +1781,8 @@ mod tests {
                 // Seule exception : « Ouvrir sur le réseau », vers l'adresse d'Admin sur le réseau de l'ordinateur.
                 // Et le lien d'accès tout juste créé, montré une seule fois pour être copié.
                 assert!(!page.contains("https://") || name == "admin-reseau" || name == "personnes/lien-cree", "{name} : adresse absolue");
-                // Chaque formulaire est en POST, avec son jeton CSRF et la langue (sauf `/tv`, en GET, qui ne change rien).
-                for form in page.split("<form ").skip(1).filter(|f| !f.starts_with("method=\"get\" action=\"/compte/appareil\"")) {
+                // Chaque formulaire est en POST, avec son jeton CSRF et la langue (sauf `/tv` et la recherche, en GET, qui ne changent rien).
+                for form in page.split("<form ").skip(1).filter(|f| !f.starts_with("method=\"get\" action=\"/compte/appareil\"") && !f.contains("role=\"search\"")) {
                     assert!(form[..form.find('>').unwrap()].contains("method=\"post\""), "{name} : formulaire en GET");
                     assert!(form.contains(&format!("?lang={}", lang.code())), "{name} : langue du formulaire");
                     assert!(form.contains(r#"name="csrf" value="jeton-csrf""#), "{name} : jeton CSRF");
@@ -1792,7 +1798,7 @@ mod tests {
         assert!(page.contains("Ana &lt;b&gt;") && !page.contains("Ana <b>"));
         assert!(page.contains("1 code de secours restant<"));
         assert!(page.contains("Cette session") && page.contains(r#"name="id" value="2""#));
-        assert!(!page.contains(r#"name="id" value="1""#), "pas de « Fermer » pour la session en cours");
+        assert!(!page.contains(r#"name="id" value="1""#), "pas de « Déconnecter » pour la session en cours");
         assert_eq!(esc(r#"<a href="x">'&"#), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;");
     }
 
@@ -1830,8 +1836,8 @@ mod tests {
         assert!(account_page.contains(r#"data-passkey="create" data-challenge="defi-ajout" data-user-id="dXNlcg" data-user-name="ana@exemple.org" data-user-display="Ana &quot;&lt;b&gt;" data-rp-name="KyberNow" data-exclude="Y3JlZA" hidden"#));
         assert!(account_page.contains("Chrome, Mac &lt;i&gt;") && account_page.contains("jamais utilisée"));
         assert!(account_page.contains(r#"name="id" value="7""#) && account_page.contains("/compte/passkeys/retirer?lang=fr"));
-        assert!(account_page.contains("Exporter mes données") && account_page.contains("/compte/supprimer?lang=fr"));
-        assert!(!get("compte/sans-2fa").contains("data-passkey"), "maximum atteint : pas d’ajout");
+        assert!(account_page.contains("Télécharger mes données") && account_page.contains("/compte/supprimer?lang=fr"));
+        assert!(!get("compte/sans-2fa").contains("data-passkey="), "maximum atteint : pas d’ajout");
         // Protéger : la passkey conseillée, avant la double authentification ; « Ajoutée » s'il y en a une.
         let protect_page = get("proteger");
         assert!(protect_page.find("Ajouter une passkey").unwrap() < protect_page.find("Utiliser une application").unwrap());
@@ -1863,10 +1869,10 @@ mod tests {
         let computer = get("personnes");
         assert!(computer.contains("action=\"/compte/ordinateurs/detacher?lang=fr\"") && computer.contains(r#"name="id" value="st1""#));
         let page = get("compte");
-        assert!(page.contains("Appareils connectés") && page.contains("connecté par un code le"));
+        assert!(page.contains("Appareils connectés") && page.contains("connectée par un code"));
         // « Utilisé il y a {durée} » et l'aide des 90 jours (docs/comptes.md, « Sessions »).
-        assert!(page.contains("Utilisé il y a 1 heure") && page.contains("Utilisé il y a 6 jours"), "{page}");
-        assert!(page.contains("Un appareil qui ne sert pas pendant 90 jours est déconnecté."));
+        assert!(page.contains("Utilisé il y a 1 heure") && page.contains("Utilisée il y a 6 jours"), "{page}");
+        assert!(page.contains("Ils montrent vos ordinateurs."));
         assert_eq!(duration_words(Lang::Fr, 30), "moins d’une minute");
         assert_eq!(duration_words(Lang::En, 2 * 86_400 + 5), "2 days");
         assert_eq!(duration_words(Lang::Fr, 3 * 60), "3 minutes");

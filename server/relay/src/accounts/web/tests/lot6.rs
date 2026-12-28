@@ -20,8 +20,8 @@ fn new_link(b: &mut Browser, st: &str, form: &[(&str, &str)]) -> String {
     all.extend_from_slice(form);
     let r = b.post("/compte/ordinateur/liens/creer?lang=fr", &all);
     let text = txt(&r).to_string();
-    assert!(text.contains("Nouveau lien") && text.contains("Copier le lien"), "{}", &text[text.len().saturating_sub(800)..]);
-    let path = between(&text, "<p class=\"token\">https://share.test", "<").to_string();
+    assert!(text.contains("Lien créé.") && text.contains("data-copy="), "{}", &text[text.len().saturating_sub(800)..]);
+    let path = between(&text, "<pre class=\"w-code\" tabindex=\"0\">https://share.test", "<").to_string();
     assert!(path.starts_with("/compte/lien/kla_") && path.len() == "/compte/lien/".len() + 36, "{path}");
     path
 }
@@ -48,10 +48,10 @@ fn liens_d_acces_crees_montres_une_fois_et_utilises_une_fois() {
     let page = ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"));
     let text = txt(&page);
     assert!(text.contains("Liens d’accès"));
-    assert!(text.contains("id=\"lien\"") && text.contains("Le lien sert pendant") && text.contains("7 jours (proposé)"));
+    assert!(text.contains("id=\"lien\"") && text.contains("Le lien sert pendant") && text.contains("<option value=\"7\" selected>7 jours</option>"));
     // Refus : sans droit, une durée inconnue, une date passée.
     let r = ana.post("/compte/ordinateur/liens/creer?lang=fr", &[("id", &st), ("jours", "7")]);
-    assert!(txt(&r).contains("Cochez au moins un droit") && txt(&r).contains("ka-sheet-wrap is-open\" id=\"lien\""));
+    assert!(txt(&r).contains("Cochez au moins un droit") && txt(&r).contains("w-pan ouvert\" id=\"lien\""));
     let r = ana.post("/compte/ordinateur/liens/creer?lang=fr", &[("id", &st), ("jours", "3"), ("view", "1")]);
     assert!(txt(&r).contains("Ce nombre ne va pas"));
     let r = ana.post("/compte/ordinateur/liens/creer?lang=fr", &[("id", &st), ("jours", "7"), ("view", "1"), ("fin", "2020-01-01")]);
@@ -62,7 +62,7 @@ fn liens_d_acces_crees_montres_une_fois_et_utilises_une_fois() {
     let token = path.trim_start_matches("/compte/lien/").to_string();
     // Montré une seule fois : la page suivante ne l'a plus, seulement son début.
     let page = txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"))).to_string();
-    assert!(!page.contains(&token) && page.contains(&format!("{}…", &token[..9])) && page.contains("En attente · jusqu’au 30/11/2026"), "{page}");
+    assert!(!page.contains(&token) && page.contains("expire dans 7 jours"), "{page}");
     // Le propriétaire qui ouvre son propre lien : il reste en attente.
     let r = ana.get(&format!("{path}?lang=fr"));
     assert!(txt(&r).contains("C’est votre ordinateur"));
@@ -97,7 +97,7 @@ fn liens_d_acces_crees_montres_une_fois_et_utilises_une_fois() {
     assert_eq!(computers(&w, &device(&w, "bob@exemple.org", "Pixel")), json!([]));
     // La liste d'Ana : « Utilisé par Léa le … ».
     let page = txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"))).to_string();
-    assert!(page.contains("Utilisé par Léa le 23/11/2026"), "{page}");
+    assert!(page.contains("utilisé par Léa aujourd’hui"), "{page}");
 
     // Un second lien pour Léa : Prêt, sans échéance d'accès. Ajouté au reste ; plus d'échéance.
     let path2 = new_link(&mut ana, &st, &[("jours", "1"), ("lend", "1")]);
@@ -112,20 +112,20 @@ fn liens_d_acces_crees_montres_une_fois_et_utilises_une_fois() {
     assert!(txt(&r).contains("Il est incomplet, ou il n’existe plus."));
     // Expiré : un jour, puis deux jours passent.
     let path3 = new_link(&mut ana, &st, &[("jours", "1"), ("share", "1")]);
-    // Révoqué : avec la confirmation (« Révoquer ce lien ? »).
+    // Révoqué : avec la confirmation (« Annuler ce lien ? »).
     let path4 = new_link(&mut ana, &st, &[("jours", "30"), ("share", "1")]);
     let page = txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"))).to_string();
-    assert!(page.contains("Révoquer ce lien\u{202F}? Il ne servira plus."));
+    assert!(page.contains("Annuler ce lien\u{202F}?") && page.contains("Il ne servira plus"));
     let id4 = w.acc.db().access_links(&st, 1).unwrap()[0].id;
     let r = ana.post("/compte/ordinateur/liens/revoquer?lang=fr", &[("id", &st), ("lien", &id4.to_string())]);
-    assert!(txt(&r).contains("Lien révoqué"));
+    assert!(txt(&r).contains("Lien annulé"));
     let r = bob.get(&format!("{path4}?lang=fr"));
     assert!(txt(&r).contains("Ce lien ne sert plus"));
     w.advance(2 * 86_400);
     let r = bob.post(&format!("{path3}?lang=fr"), &[]);
     assert!(txt(&r).contains("Demandez un nouveau lien à Ana"));
     let page = txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"))).to_string();
-    assert!(page.contains("Expiré") && page.contains("Révoqué"));
+    assert!(page.contains("expiré") && page.contains("annulé"));
     // Quelqu'un d'autre ne crée ni ne révoque de lien.
     let r = bob.post("/compte/ordinateur/liens/creer?lang=fr", &[("id", &st), ("jours", "7"), ("view", "1")]);
     assert_eq!(r.status, 404);
@@ -135,7 +135,7 @@ fn liens_d_acces_crees_montres_une_fois_et_utilises_une_fois() {
         new_link(&mut ana, &st, &[("jours", "7"), ("view", "1")]);
     }
     let r = ana.post("/compte/ordinateur/liens/creer?lang=fr", &[("id", &st), ("jours", "7"), ("view", "1")]);
-    assert!(txt(&r).contains("Révoquez un lien avant d’en créer un autre."));
+    assert!(txt(&r).contains("Annulez un lien avant d’en créer un autre."));
 
     // Le journal du compte ; jamais le lien dans les journaux.
     let ana_id = w.acc.db().account_by_email("ana@exemple.org").unwrap().unwrap().id;
@@ -228,9 +228,9 @@ fn groupes_d_ordinateurs_presents_et_a_venir() {
     assert!(txt(&add(&mut ana, &perso, "ajouter")).contains("Vous ne pouvez pas faire cela ici"), "pas un ordinateur de l’équipe");
     // Le panneau du groupe : ses ordinateurs, « Ouvrir le groupe », « Supprimer le groupe » avec confirmation.
     let page = txt(&ana.get(&format!("/compte/organisation?id={id}&vue=ordinateurs&lang=fr"))).to_string();
-    assert!(page.contains(&format!("id=\"ordinateurs-{sg}\"")) && page.contains("Ouvrir le groupe") && page.contains(&format!("href=\"#supprimer-ordinateurs-{sg}\"")));
-    assert!(page.contains("Supprimer le groupe «\u{202F}Postes de l’atelier\u{202F}»\u{202F}?"), "confirmation");
-    assert!(page.contains("/compte/organisation/groupes-ordinateurs/ouvrir?lang=fr#ordinateurs-"));
+    assert!(page.contains(&format!("id=\"ordinateurs-{sg}\"")) && page.contains("Ouvrir le groupe") && page.contains("/compte/organisation/groupes-ordinateurs/supprimer?lang=fr"));
+    assert!(page.contains("Les droits donnés sur ce groupe partent avec lui."), "ce qui part");
+    assert!(page.contains("/compte/organisation/groupes-ordinateurs/ordinateur?lang=fr#ordinateurs-"));
 
     // Ouvrir le groupe aux Graphistes (Session, jusqu'au 30/11/2026) et à toute l'équipe (Regarder).
     let open = |b: &mut Browser, a: &str, rights: &[(&str, &str)], fin: &str| {
@@ -254,7 +254,7 @@ fn groupes_d_ordinateurs_presents_et_a_venir() {
     assert_eq!(on_st2["rights"], json!(["view", "lend"]));
     // « Qui y a accès » sur l'ordinateur : « Par le groupe … », sans « Retirer » pour ces lignes.
     let page = txt(&ana.get(&format!("/compte/ordinateur?id={st2}&lang=fr"))).to_string();
-    assert!(page.contains("Par le groupe Postes de l’atelier"));
+    assert!(page.contains("par le groupe Postes de l’atelier"));
     assert_eq!(page.matches("name=\"acces\"").count(), 1, "seul le droit d’Inès se retire ici");
     // Un membre seul : Hugo, Prêt ; puis retiré.
     open(&mut ana, &format!("compte:{hugo_id}"), &[("lend", "1")], "");
@@ -275,14 +275,14 @@ fn groupes_d_ordinateurs_presents_et_a_venir() {
 
     // Déployer : un jeton qui range ses Stations dans le groupe.
     let page = txt(&ana.get(&format!("/compte/organisation/deployer?id={id}&lang=fr"))).to_string();
-    assert!(page.contains("Ranger dans le groupe") && page.contains(&format!("<option value=\"{sg}\">Postes de l’atelier</option>")));
+    assert!(page.contains("Les ranger dans un groupe") && page.contains(&format!("<option value=\"{sg}\">Postes de l’atelier</option>")));
     let r = ana.post(
         "/compte/organisation/jetons/creer?lang=fr",
         &[("id", &id), ("nom", "Atelier"), ("jours", "30"), ("nombre", "5"), ("groupe", ""), ("groupe_ordinateurs", &sg_s)],
     );
     let text = txt(&r).to_string();
-    let token = between(&text, "<p class=\"token\">", "<").to_string();
-    assert!(text.contains("rangées dans Postes de l’atelier"));
+    let token = between(&text, "<pre class=\"w-code\" tabindex=\"0\">", "<").to_string();
+    assert!(text.contains("rangés dans Postes de l’atelier"));
     let st3 = station(74);
     assert!(matches!(w.acc.enroll(&st3, &token, "POSTE-03", 1), Msg::Attached(_)));
     assert!(computers(&w, &ines).as_array().unwrap().iter().any(|c| c["station"] == json!(st3) && c["rights"] == json!(["view"])));

@@ -16,6 +16,7 @@ pub mod codes;
 pub mod accounts;
 pub mod approval;
 pub mod gestion;
+pub mod gestion_pages;
 pub mod config;
 mod counted;
 pub mod hub;

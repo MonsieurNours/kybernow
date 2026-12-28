@@ -1053,7 +1053,7 @@ async fn comptes_sur_le_relais() {
         let cookies = format!("{csrf_value}; {}", session.split(';').next().unwrap());
         let page = https(&relay, &pki.roots, DOMAIN, "GET", "/compte?lang=fr", &[("cookie", cookies.as_str())]).await.unwrap();
         assert_eq!(page.status, 200);
-        assert!(page.body.contains("ana@exemple.org") && page.body.contains("Sessions ouvertes"));
+        assert!(page.body.contains("ana@exemple.org") && page.body.contains("Cette session"));
         // Lot 1b : le script des passkeys, permis sur ces pages seulement, servi par le relais.
         assert!(page.headers.get("content-security-policy").unwrap().to_str().unwrap().contains("script-src 'self'"));
         let script = page.body.split("<script src=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
