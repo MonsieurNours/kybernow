@@ -1287,7 +1287,7 @@ fn console_flow(s: &AppState, req: FlowRequest) {
 
 /// Les chemins, selon qui peut les atteindre par le relais.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Class {
+pub enum Class {
     /// Un invité, quand un partage est ouvert (le code, le secret ou le
     /// cookie font le reste).
     Guest,
@@ -1300,6 +1300,10 @@ enum Class {
     /// Redémarrer et mettre à jour la Station : un compte KyberNow qui a le
     /// droit Administrer (docs/comptes.md), jamais un compte Kyber.
     StationAdmin,
+    /// Les réglages du quotidien (docs/droits.md) : comme [`Class::Device`],
+    /// par le tunnel des apps seulement (chiffré de bout en bout, jamais une
+    /// page servie par le relais) ; la route vérifie le rôle de l'appareil.
+    Settings,
     /// L'ami d'un prêt (code ou compte d'ami), quand le prêt est activé.
     Lend,
     /// Un appareil invité (code et mot de passe d'une invitation), quand
@@ -1314,7 +1318,7 @@ enum Class {
     Never,
 }
 
-fn class_of(method: &Method, path: &str) -> Class {
+pub fn class_of(method: &Method, path: &str) -> Class {
     let read = method == Method::GET || method == Method::HEAD;
     match path {
         "/api/session" if read => return Class::Guest,
@@ -1350,6 +1354,9 @@ fn class_of(method: &Method, path: &str) -> Class {
     }
     if path == "/api/share" || path.starts_with("/api/share/") || path.starts_with("/api/stream/") {
         return Class::Device;
+    }
+    if path == "/api/computer" || path.starts_with("/api/computer/") {
+        return Class::Settings;
     }
     // Consoles PlayStation du réseau (docs/relais.md) : un appareil appairé.
     if path == "/api/consoles" || path == "/api/consoles/beat" {
@@ -1463,11 +1470,15 @@ pub async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> R
                 return refusal(StatusCode::FORBIDDEN, "relay_forbidden", Msg::new("relay.forbidden"));
             }
         }
-        Class::Device | Class::StationAdmin => {
+        Class::Device | Class::StationAdmin | Class::Settings => {
             if !s.settings.lock().unwrap().relay.remote_access {
                 return refusal(StatusCode::FORBIDDEN, "remote_access_off", Msg::new("relay.accessOff"));
             }
-            let station_admin = class_of(req.method(), &path) == Class::StationAdmin;
+            let class = class_of(req.method(), &path);
+            if class == Class::Settings && kind != Some(StreamKind::AdminTls) {
+                return refusal(StatusCode::FORBIDDEN, "relay_forbidden", Msg::new("relay.forbidden"));
+            }
+            let station_admin = class == Class::StationAdmin;
             // Sans jeton KyberNow, redémarrer et mettre à jour restent fermés par le relais.
             if station_admin && crate::accounts::bearer(req.headers()).is_none() {
                 return refusal(StatusCode::FORBIDDEN, "relay_forbidden", Msg::new("relay.forbidden"));

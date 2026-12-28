@@ -4,8 +4,8 @@
 //!   précédent (`kybernow.log.1` : sa fin, et s'il s'est arrêté normalement), puis le journal de l'app. Ni mot de
 //!   passe, ni jeton, ni code : le journal de l'app n'en écrit pas.
 //! - **Au bureau** : la fenêtre d'un e-mail, le fichier joint (`xdg-email --attach` ; dans le Flatpak, celui du runtime
-//!   passe par le portail e-mail) ; sans app d'e-mail, la fenêtre d'enregistrement (zenity ou kdialog), Téléchargements
-//!   proposé ; sans elle, enregistré dans Téléchargements.
+//!   passe par le portail e-mail) ; sans app d'e-mail, le panneau propose « Télécharger le journal » :
+//!   la fenêtre d'enregistrement (zenity ou kdialog), sinon Téléchargements (`crate::journal`).
 //! - **Par QR code** (Steam Deck en mode Jeu, salon, KyberNow Link OS ; docs/relais.md, « Dépôt d'un journal ») : par
 //!   le cœur (`kybernow_core::journal`) : compressé (gzip, 2 Mio au plus : l'en-tête et la fin du journal, la plus
 //!   récente), chiffré en AES-256-GCM avec une clé tirée pour ce dépôt (`KNJ1`), déposé sur le relais du compte de
@@ -22,14 +22,14 @@ use kybernow_core::journal::{self, DepositError, Remote};
 
 use super::Event;
 use crate::app::App;
-use crate::journal::{JournalDone, JournalStep, FILE_NAME};
+use crate::journal::{JournalDone, JournalStep};
 
-/// Ce que le fil du journal dit à la boucle.
+/// Ce que le fil du journal dit à la boucle, avec le numéro de l'envoi (`App::journal_id`).
 pub enum JournalEvent {
     /// Par QR code : l'étape suivante.
-    Step(JournalStep),
-    /// Au bureau : fait (e-mail, enregistré, échec).
-    Done(JournalDone),
+    Step(u64, JournalStep),
+    /// Au bureau : fait (e-mail, à télécharger, enregistré, annulé, échec).
+    Done(u64, JournalDone),
 }
 
 
@@ -46,6 +46,7 @@ pub fn start(app: &App, tx: &Sender<Event>) {
     let qr = app.journal_by_qr();
     let relay = relay_of(app);
     let version = app.version;
+    let id = app.journal_id;
     let tx = tx.clone();
     let send = move |e: JournalEvent| {
         let _ = tx.send(Event::Journal(e));
@@ -55,9 +56,9 @@ pub fn start(app: &App, tx: &Sender<Event>) {
         .spawn(move || {
             let body = logs();
             if qr {
-                by_qr(&header, &body, &relay, &stop, &send);
+                by_qr(&header, &body, &relay, &stop, &|step| send(JournalEvent::Step(id, step)));
             } else {
-                send(JournalEvent::Done(by_email(&format!("{header}{body}"), &version)));
+                send(JournalEvent::Done(id, crate::journal::by_email(&format!("{header}{body}"), &version)));
             }
         })
         .ok();
@@ -68,6 +69,18 @@ pub fn close() {
     if let Some(s) = CURRENT.lock().unwrap().take() {
         s.store(true, Ordering::Relaxed);
     }
+}
+
+/// « Télécharger le journal » : la fenêtre d'enregistrement et la copie, hors de la boucle de l'interface.
+pub fn download(id: u64, path: String, tx: &Sender<Event>) {
+    let tx = tx.clone();
+    std::thread::Builder::new()
+        .name("kybernow-journal-save".into())
+        .spawn(move || {
+            let done = crate::journal::save_download(&path);
+            let _ = tx.send(Event::Journal(JournalEvent::Done(id, done)));
+        })
+        .ok();
 }
 
 /// L'en-tête du journal (`journal::header` du cœur, les lignes que lit la page du relais) : l'appareil, son système,
@@ -121,17 +134,17 @@ fn step_of(e: &DepositError) -> JournalStep {
 
 /// Par QR code (`journal::deposit` du cœur : compressé, chiffré, déposé) ; puis l'état relu jusqu'à l'ouverture,
 /// l'expiration ou « Terminé ».
-fn by_qr(header: &str, body: &str, relay: &str, stop: &AtomicBool, send: &dyn Fn(JournalEvent)) {
-    send(JournalEvent::Step(JournalStep::Uploading));
+fn by_qr(header: &str, body: &str, relay: &str, stop: &AtomicBool, send: &dyn Fn(JournalStep)) {
+    send(JournalStep::Uploading);
     let deposit = match journal::deposit(relay, header, body) {
         Ok(d) => d,
         Err(e) => {
             log::info!("journal : dépôt impossible ({})", e.detail());
-            send(JournalEvent::Step(step_of(&e)));
+            send(step_of(&e));
             return;
         }
     };
-    send(JournalEvent::Step(JournalStep::Qr { url: deposit.url.clone() }));
+    send(JournalStep::Qr { url: deposit.url.clone() });
     let end = Instant::now() + Duration::from_secs(deposit.expires_in);
     loop {
         // « Terminé » : retiré s'il n'a pas été ouvert (sans effet sinon : le relais l'a déjà effacé).
@@ -140,16 +153,16 @@ fn by_qr(header: &str, body: &str, relay: &str, stop: &AtomicBool, send: &dyn Fn
             return;
         }
         if Instant::now() >= end {
-            send(JournalEvent::Step(JournalStep::Expired));
+            send(JournalStep::Expired);
             return;
         }
         match journal::state(&deposit.relay, &deposit.id, &deposit.owner) {
             Remote::Opened => {
-                send(JournalEvent::Step(JournalStep::Opened));
+                send(JournalStep::Opened);
                 return;
             }
             Remote::Gone => {
-                send(JournalEvent::Step(JournalStep::Expired));
+                send(JournalStep::Expired);
                 return;
             }
             Remote::Waiting | Remote::Unknown => {}
@@ -160,59 +173,6 @@ fn by_qr(header: &str, body: &str, relay: &str, stop: &AtomicBool, send: &dyn Fn
             std::thread::sleep(Duration::from_millis(100));
         }
     }
-}
-
-/// Au bureau : la fenêtre d'un e-mail, le fichier joint ; sinon la fenêtre d'enregistrement, Téléchargements proposé ;
-/// sinon enregistré dans Téléchargements.
-fn by_email(text: &str, version: &str) -> JournalDone {
-    let dir = std::env::temp_dir().join(format!("kybernow-journal-{}", std::process::id()));
-    let path = dir.join(FILE_NAME);
-    if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, text)) {
-        return JournalDone::Failed(e.to_string());
-    }
-    let subject = crate::journal::subject(version);
-    let mailed = std::process::Command::new("xdg-email").arg("--subject").arg(&subject).arg("--attach").arg(&path).status().is_ok_and(|s| s.success());
-    if mailed {
-        log::info!("journal : fenêtre d'e-mail ouverte");
-        return JournalDone::Email;
-    }
-    log::info!("journal : pas d'app d'e-mail, enregistrement");
-    let downloads = downloads_dir();
-    let proposed = downloads.join(FILE_NAME);
-    // La fenêtre d'enregistrement du bureau (GNOME : zenity ; KDE : kdialog) ; annulée : rien n'est enregistré.
-    let chosen = save_dialog("zenity", &["--file-selection", "--save", "--confirm-overwrite", &format!("--filename={}", proposed.display())])
-        .or_else(|| save_dialog("kdialog", &["--getsavefilename", &proposed.display().to_string()]));
-    let target = match chosen {
-        Some(Ok(p)) => p,
-        Some(Err(())) => return JournalDone::Failed(crate::i18n::tr("enregistrement annulé", "save cancelled").into()),
-        None => proposed,
-    };
-    if let Some(parent) = target.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    match std::fs::copy(&path, &target) {
-        Ok(_) => JournalDone::Saved(target.display().to_string()),
-        Err(e) => JournalDone::Failed(e.to_string()),
-    }
-}
-
-/// Une fenêtre d'enregistrement : `None` si l'outil manque, `Err` si elle est annulée.
-fn save_dialog(tool: &str, args: &[&str]) -> Option<Result<std::path::PathBuf, ()>> {
-    let out = std::process::Command::new(tool).args(args).output().ok()?;
-    let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    Some(if out.status.success() && !p.is_empty() { Ok(p.into()) } else { Err(()) })
-}
-
-/// Le dossier Téléchargements (`xdg-user-dir`, sinon `~/Téléchargements` ou `~/Downloads`).
-fn downloads_dir() -> std::path::PathBuf {
-    if let Ok(out) = std::process::Command::new("xdg-user-dir").arg("DOWNLOAD").output() {
-        let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if out.status.success() && !p.is_empty() {
-            return p.into();
-        }
-    }
-    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    [home.join("Téléchargements"), home.join("Downloads")].into_iter().find(|d| d.is_dir()).unwrap_or_else(|| home.join("Downloads"))
 }
 
 #[cfg(test)]

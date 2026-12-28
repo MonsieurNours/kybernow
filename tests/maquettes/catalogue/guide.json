@@ -1,0 +1,23 @@
+{
+ "scene": "guide",
+ "cadre": ".scene.on .w-site",
+ "style": ".w-outils{display:none!important}",
+ "ecrans": {
+  "accueil": {"dit": "Guide, accueil"},
+  "article": {"dit": "Guide, un article", "etapes": ["choisit:.y-outils [data-v=\"p:article\"]"]},
+  "faq": {"dit": "Questions fréquentes", "etapes": ["choisit:.y-outils [data-v=\"p:faq\"]"]},
+  "dl": {"dit": "Télécharger", "etapes": ["choisit:.y-outils [data-v=\"p:dl\"]"]},
+  "tech": {"dit": "Technologie", "etapes": ["choisit:.y-outils [data-v=\"p:tech\"]"]},
+  "share": {"dit": "KyberNow Share", "etapes": ["choisit:.y-outils [data-v=\"p:share\"]"]},
+  "dl.win": {"dit": "Télécharger, visiteur Windows", "depuis": "dl", "etapes": ["choisit:.y-outils [data-v=\"os:win\"]"]},
+  "dl.linux": {"dit": "Télécharger, visiteur Linux", "depuis": "dl", "etapes": ["choisit:.y-outils [data-v=\"os:linux\"]"]},
+  "dl.ios": {"dit": "Télécharger, visiteur iPhone et iPad", "depuis": "dl", "etapes": ["choisit:.y-outils [data-v=\"os:ios\"]"]},
+  "dl.android": {"dit": "Télécharger, visiteur Android", "depuis": "dl", "etapes": ["choisit:.y-outils [data-v=\"os:android\"]"]},
+  "accueil.recherche": {"dit": "Guide, recherche", "etapes": ["choisit:.w-cher", "js:const i=document.querySelector('#w-q');i.value='wifi';i.dispatchEvent(new Event('input',{bubbles:true}))"]},
+  "accueil.rien": {"dit": "Guide, recherche sans résultat", "etapes": ["js:const i=document.querySelector('#w-q');i.value='zzz';i.dispatchEvent(new Event('input',{bubbles:true}))"]},
+  "article.oui": {"dit": "Article, merci", "depuis": "article", "etapes": ["choisit:[data-a=avis][data-v=oui]"]},
+  "article.non": {"dit": "Article, pas utile", "depuis": "article", "etapes": ["choisit:[data-a=avis][data-v=non]"]},
+  "faq.ouverte": {"dit": "Questions, une réponse ouverte", "depuis": "faq", "etapes": ["choisit:.w-faq summary"]},
+  "menu": {"dit": "Menu du téléphone ouvert", "etapes": ["choisit:.w-burger"], "cadre": "fenetre", "appareils": ["mobile"]}
+ }
+}

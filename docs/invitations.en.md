@@ -4,7 +4,7 @@ English · [Français](invitations.md)
 
 An invitation adds a device to the computer **without anyone having to accept it** on site: a six-digit code and a password, valid for a few days. The device can be anywhere: it goes through the relay ([relais.en.md](relais.en.md)). It is the way to give trial access (Apple's App Review, [app-store.en.md](app-store.en.md)) or to add your own phone when you are away from home.
 
-Once added, the device is a paired device like any other: it has its own account, opens the computer's full session (the desktop, not the lending launcher), on the network or away from home. It loses its access when the invitation expires or is deleted.
+Once added, the device connects like any other, nothing more: it doesn't change the computer's settings, restart or update the Station, or lend the computer ([droits.en.md](droits.en.md)). It has its own account, opens the computer's full session (the desktop, not the lending launcher), on the network or away from home. It loses its access when the invitation expires or is deleted.
 
 This document is the shared contract of Admin, the Rust core, every Link app and the web client. The exact texts are in [link-ui.en.md](link-ui.en.md), section “Invitations”.
 
@@ -57,7 +57,7 @@ The web client is served by the computer itself: an invitation code there only s
 
 ### Account
 
-The device gets its own Kyber account, as after an accepted pairing (`Pairing`: the device's name and four characters, 128-bit secret); Kyber restarts as soon as it serves nobody to pick it up. A device coming back through the same invitation replaces its old account. The invitation keeps the list of its devices (`devices`).
+The device gets its own Kyber account, as after an accepted pairing (`Pairing`: the device's name and four characters, 128-bit secret); Kyber restarts as soon as it serves nobody to pick it up. A device coming back through the same invitation only replaces its old account if it proves it (that account's `Authorization: Basic`); otherwise it enters separately and takes one more place. The invitation keeps the list of its devices (`devices`).
 
 ### Feed
 

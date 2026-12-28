@@ -77,6 +77,12 @@ impl From<ApiError> for ShareError {
     }
 }
 
+impl From<ShareError> for crate::api::Refusal {
+    fn from(e: ShareError) -> Self {
+        crate::api::Refusal::said(e.status, e.code, e.error)
+    }
+}
+
 type ShareResult<T> = Result<T, ShareError>;
 
 /// Refus des routes de l'invité, comme le contrat les nomme : `{"error": "<code>"}`.
@@ -327,7 +333,7 @@ pub fn status(s: &AppState) -> Value {
     s.share.snapshot().map_or(Value::Null, |snap| view(s, &snap))
 }
 
-fn current_view(s: &AppState) -> Value {
+pub(crate) fn current_view(s: &AppState) -> Value {
     s.share.snapshot().map_or_else(|| json!({ "open": false }), |snap| view(s, &snap))
 }
 
@@ -556,10 +562,10 @@ fn unknown_guest() -> ShareError {
 /// Corps de `POST …/guest/{id}`.
 #[derive(Deserialize)]
 pub struct RoleBody {
-    role: Role,
+    pub(crate) role: Role,
 }
 
-async fn change_role(s: &AppState, id: &str, role: Role) -> ShareResult<Json<Value>> {
+pub(crate) async fn change_role(s: &AppState, id: &str, role: Role) -> ShareResult<Json<Value>> {
     let change = s.share.set_role(id, role).ok_or_else(unknown_guest)?;
     if change.before != role {
         kyber_role(s, &change.guest).await;
@@ -578,7 +584,7 @@ async fn change_role(s: &AppState, id: &str, role: Role) -> ShareResult<Json<Val
 
 /// « Laisser les invités parler » : pour les invités déjà là tout de suite
 /// (même rôle, une révision de plus), pour les suivants dans leur jeton.
-async fn set_guests_speak(s: &AppState, on: bool) -> ShareResult<Json<Value>> {
+pub(crate) async fn set_guests_speak(s: &AppState, on: bool) -> ShareResult<Json<Value>> {
     let guests = s.share.set_guests_speak(on).ok_or_else(no_share)?;
     for guest in &guests {
         kyber_role(s, guest).await;
@@ -615,7 +621,7 @@ pub async fn local_speak(
     set_guests_speak(&s, body.on).await
 }
 
-async fn remove_guest(s: &AppState, id: &str) -> ShareResult<Json<Value>> {
+pub(crate) async fn remove_guest(s: &AppState, id: &str) -> ShareResult<Json<Value>> {
     let guest = s.share.remove(id).ok_or_else(unknown_guest)?;
     if guest.pending {
         tracing::info!("partage : demande de {} retirée", guest.name);
@@ -650,7 +656,7 @@ async fn refuse_guest(s: &AppState, id: &str) -> ShareResult<Json<Value>> {
 
 /// « Nouveau code ». Relais joint : le relais en réserve un autre (unique
 /// entre toutes les Stations), l'ancien est rendu ; sinon Admin le tire.
-async fn new_code(s: &AppState) -> ShareResult<Json<Value>> {
+pub(crate) async fn new_code(s: &AppState) -> ShareResult<Json<Value>> {
     let old = s.share.snapshot().ok_or_else(no_share)?.code;
     if let Some((agent, code)) = s.relay.reserve_new().await
         && code != old
@@ -692,7 +698,7 @@ fn host_session(s: &AppState, headers: &HeaderMap, device_id: Option<&str>) -> S
     let user = stream_user(s, headers)?;
     s.activity
         .live()
-        .filter(|l| crate::activity::Activity::is_live(l, &user, device_id))
+        .filter(|l| crate::rights::is_live(s, l, &user, device_id))
         .ok_or_else(|| ShareError::new(StatusCode::CONFLICT, "not_in_session", Msg::new("share.notInSession")))
 }
 
@@ -770,7 +776,7 @@ pub async fn host_guest_answer(
     answer_request(&s, &id, &action).await
 }
 
-async fn answer_request(s: &AppState, id: &str, action: &str) -> ShareResult<Json<Value>> {
+pub(crate) async fn answer_request(s: &AppState, id: &str, action: &str) -> ShareResult<Json<Value>> {
     match action {
         "accept" => accept_guest(s, id).await,
         "refuse" => refuse_guest(s, id).await,
@@ -789,10 +795,10 @@ pub async fn host_close(State(s): State<AppState>, headers: HeaderMap, Query(q):
 // --- Le PC lui-même (icône, accueil d'Admin) ------------------------------------------
 
 /// L'icône près de l'horloge (depuis l'ordinateur, avec le jeton local de la
-/// session de l'utilisateur), ou Admin (sa session).
-fn local_or_admin(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> ShareResult<()> {
+/// session de l'utilisateur), ou Admin (sa session) ; vrai pour Admin.
+fn local_or_admin(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> ShareResult<bool> {
     if crate::auth::session_token(headers).is_some_and(|t| s.auth.session_valid(&t)) {
-        return Ok(());
+        return Ok(true);
     }
     if !peer.ip().to_canonical().is_loopback() {
         return Err(ShareError::new(StatusCode::FORBIDDEN, "forbidden", Msg::new("api.localOnly")));
@@ -800,7 +806,7 @@ fn local_or_admin(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> ShareR
     if !s.local_token.accepts(headers) {
         return Err(ShareError::new(StatusCode::FORBIDDEN, "forbidden", Msg::new("api.localToken")));
     }
-    Ok(())
+    Ok(false)
 }
 
 /// `GET /api/local/displays` : les écrans du PC, l'écran principal d'abord.
@@ -861,7 +867,9 @@ pub async fn local_open(
     headers: HeaderMap,
     Json(body): Json<LocalOpenBody>,
 ) -> ShareResult<Json<Value>> {
-    local_or_admin(&s, peer, &headers)?;
+    if !local_or_admin(&s, peer, &headers)? {
+        crate::rights::at_the_desk(&s, crate::rights::Doubt::Refuse).await.map_err(|msg| ShareError::new(StatusCode::FORBIDDEN, "forbidden", msg))?;
+    }
     if !enabled(&s) {
         return Err(ShareError::new(StatusCode::CONFLICT, "disabled", Msg::new("share.disabled")));
     }
@@ -1849,7 +1857,13 @@ mod tests {
         let s = &st.s;
         let (status, v) = body(join(State(s.clone()), peer(1), None, HeaderMap::new(), join_body("123456", "Léa", "ipad", "ios")).await).await;
         assert_eq!((status, v["error"].as_str()), (StatusCode::NOT_FOUND, Some("no_share")));
-        let Json(opened) = local_open(State(s.clone()), local_with_token(s), local_token_headers(s), Json(LocalOpenBody { display: kyber_display_id("\\\\.\\DISPLAY2") })).await.ok().unwrap();
+        // Kyber ne dit pas ici qui est connecté : l'icône ne partage pas, Admin si.
+        let display = kyber_display_id("\\\\.\\DISPLAY2");
+        let refused = local_open(State(s.clone()), local_with_token(s), local_token_headers(s), Json(LocalOpenBody { display })).await.err().unwrap();
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+        let mut admin = HeaderMap::new();
+        admin.insert(header::COOKIE, format!("{}={}", crate::auth::COOKIE, s.auth.open_session()).parse().unwrap());
+        let Json(opened) = local_open(State(s.clone()), local_with_token(s), admin, Json(LocalOpenBody { display })).await.ok().unwrap();
         assert_eq!((opened["origin"].as_str(), opened["display"]["index"].as_u64()), (Some("local"), Some(2)));
         assert_eq!(opened["display"]["label"], "Écran 2");
         let code = opened["code"].as_str().unwrap().to_string();

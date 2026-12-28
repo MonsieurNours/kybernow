@@ -1,0 +1,15 @@
+{
+ "scene": "site",
+ "cadre": ".scene.on",
+ "ecrans": {
+  "jouer": {"dit": "Page Jouer, entière"},
+  "travailler": {"dit": "Page Travailler, entière", "etapes": ["js:document.querySelector('[data-scene=site] [data-a=mode][data-v=\"1\"]').click()"]},
+  "jouer.avance": {"dit": "Page Jouer, l’image s’ouvre", "etapes": ["defile:page=700"], "cadre": "fenetre"},
+  "menu": {"dit": "Menu du téléphone ouvert", "etapes": ["clic:.s-menu"], "cadre": "fenetre", "appareils": ["mobile"]},
+  "jouer.confiance.2": {"dit": "Page Jouer, question de confiance 2", "etapes": ["js:document.querySelectorAll('[data-scene=site] [data-a=item]')[1].click()"]},
+  "jouer.confiance.4": {"dit": "Page Jouer, question de confiance 4", "etapes": ["js:document.querySelectorAll('[data-scene=site] [data-a=item]')[3].click()"]},
+  "jouer.confiance.5": {"dit": "Page Jouer, question de confiance 5", "etapes": ["js:document.querySelectorAll('[data-scene=site] [data-a=item]')[4].click()"]},
+  "jouer.confiance.6": {"dit": "Page Jouer, question de confiance 6", "etapes": ["js:document.querySelectorAll('[data-scene=site] [data-a=item]')[5].click()"]},
+  "jouer.photo": {"dit": "Page Jouer, après l’ouverture", "etapes": ["defile:page=2300"], "cadre": "fenetre"}
+ }
+}

@@ -97,6 +97,18 @@ impl From<ApiError> for LendError {
     }
 }
 
+impl From<crate::api::Refusal> for LendError {
+    fn from(e: crate::api::Refusal) -> Self {
+        LendError { status: e.status, code: e.code, error: e.error }
+    }
+}
+
+impl From<LendError> for crate::api::Refusal {
+    fn from(e: LendError) -> Self {
+        crate::api::Refusal::said(e.status, e.code, e.error)
+    }
+}
+
 impl From<anyhow::Error> for LendError {
     fn from(e: anyhow::Error) -> Self {
         ApiError::from(e).into()
@@ -570,6 +582,14 @@ fn spawn_finish(s: &AppState, id: String, reason: Reason) {
     tokio::spawn(async move { finish(&s, &id, reason).await });
 }
 
+/// Un compte KyberNow bloqué dans Admin : son prêt en cours s'arrête, sa demande part.
+pub(crate) fn drop_borrower(s: &AppState, id: &str) {
+    if let Some(loan) = s.lend.loan().filter(|l| l.who.friend.as_deref() == Some(id)) {
+        spawn_finish(s, loan.id, Reason::Stopped);
+    }
+    s.lend.drop_requests_of(id);
+}
+
 /// Le prêt dont l'agent de console a fini sa remise en état.
 static CONSOLE_ENDED: Mutex<Option<String>> = Mutex::new(None);
 
@@ -974,27 +994,35 @@ pub async fn leave(State(s): State<AppState>, headers: HeaderMap, via: Option<ax
 
 // --- L'hôte -------------------------------------------------------------------------------
 
-/// L'hôte : un appareil appairé (compte Basic), ou la session d'Admin.
+/// L'hôte : un appareil de confiance, ou la session d'Admin.
 fn host(s: &AppState, headers: &HeaderMap) -> LendResult<()> {
-    // Un compte KyberNow fait l'hôte du prêt avec le droit Administrer : le
-    // droit Session (le bureau) ne suffit pas pour prêter l'ordinateur à un
-    // tiers, accepter ses demandes ou le reprendre.
-    if let Some(found) = crate::accounts::authorize(s, headers, Some(kybernow_tunnel::access::Right::Admin), kybernow_tunnel::access::Use::Reusable, false) {
-        return found.map(|_| ()).map_err(|d| LendError::from(crate::api::ApiError::msg(d.status(), d.msg())));
-    }
-    stream_user(s, headers).map(|_| ()).map_err(LendError::from)
+    // Prêter l'ordinateur à un tiers, accepter ses demandes ou le reprendre
+    // demande un appareil de confiance (docs/droits.md), ou d'avant les rôles ;
+    // pour un compte KyberNow, aussi le droit Administrer : le droit Session
+    // (le bureau) ne suffit pas.
+    let caller = crate::rights::caller(s, headers).map_err(LendError::from)?;
+    if caller.may.lend { Ok(()) } else { Err(caller.refusal().into()) }
 }
 
-/// L'icône (boucle locale, jeton local), ou la session d'Admin.
-fn local_or_admin(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> LendResult<()> {
+/// L'icône (boucle locale, jeton local), ou la session d'Admin (vrai pour elle).
+fn local_or_admin(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> LendResult<bool> {
     if crate::auth::session_token(headers).is_some_and(|t| s.auth.session_valid(&t)) {
-        return Ok(());
+        return Ok(true);
     }
     if !peer.ip().to_canonical().is_loopback() {
         return Err(LendError::new(StatusCode::FORBIDDEN, "forbidden", Msg::new("api.localOnly")));
     }
     if !s.local_token.accepts(headers) {
         return Err(LendError::new(StatusCode::FORBIDDEN, "forbidden", Msg::new("api.localToken")));
+    }
+    Ok(false)
+}
+
+/// Prêter l'ordinateur depuis l'icône : la personne qui est devant, pas un
+/// appareil sans ce droit qui en tient le clavier.
+async fn local_host(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> LendResult<()> {
+    if !local_or_admin(s, peer, headers)? {
+        crate::rights::at_the_desk(s, crate::rights::Doubt::Refuse).await.map_err(|msg| LendError::new(StatusCode::FORBIDDEN, "forbidden", msg))?;
     }
     Ok(())
 }
@@ -1020,7 +1048,7 @@ fn create_code(s: &AppState, body: CodeBody, user: Option<&str>) -> LendResult<J
         return Err(LendError::new(StatusCode::BAD_REQUEST, "bad_request", Msg::new("lend.badDuration")));
     }
     // Un code créé par l'appareil en session vaut accord : sa session se fermera.
-    let from_session = s.activity.live().is_some_and(|l| user.is_some_and(|u| crate::activity::Activity::is_live(&l, u, body.device_id.as_deref())));
+    let from_session = s.activity.live().is_some_and(|l| user.is_some_and(|u| crate::rights::is_live(s, &l, u, body.device_id.as_deref())));
     let share_code = s.share.snapshot().map(|snap| snap.code);
     let previous = s.lend.code_value();
     s.lend.create_code(body.duration, body.steam.unwrap_or_default(), from_session, |c| share_code.as_deref() == Some(c) || previous.as_deref() == Some(c));
@@ -1098,8 +1126,9 @@ pub async fn host_code_cancel(State(s): State<AppState>, headers: HeaderMap) -> 
     Ok(cancel_code(&s))
 }
 
-pub async fn host_answer(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<AnswerBody>) -> LendResult<Json<Value>> {
+pub async fn host_answer(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<String>, body: Bytes) -> LendResult<Json<Value>> {
     host(&s, &headers)?;
+    let body = serde_json::from_slice(&body).map_err(|e| LendError::new(StatusCode::BAD_REQUEST, "bad_request", Msg::new("api.unreadableBody").with("error", e.to_string())))?;
     answer_request(&s, &id, body)
 }
 
@@ -1114,7 +1143,7 @@ pub async fn local_get(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo
 }
 
 pub async fn local_code(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, body: Bytes) -> LendResult<Json<Value>> {
-    local_or_admin(&s, peer, &headers)?;
+    local_host(&s, peer, &headers).await?;
     create_code(&s, json_body(&body)?, None)
 }
 
@@ -1130,7 +1159,11 @@ pub async fn local_answer(
     Path(id): Path<String>,
     Json(body): Json<AnswerBody>,
 ) -> LendResult<Json<Value>> {
-    local_or_admin(&s, peer, &headers)?;
+    if body.accept {
+        local_host(&s, peer, &headers).await?;
+    } else {
+        local_or_admin(&s, peer, &headers)?;
+    }
     answer_request(&s, &id, body)
 }
 
@@ -1172,7 +1205,7 @@ pub async fn get_settings(State(s): State<AppState>) -> Json<Value> {
 }
 
 /// Les réglages, hors du fil d'async (Steam et le compte Windows se lisent sur le disque et par un agent).
-async fn settings_async(s: &AppState) -> Value {
+pub(crate) async fn settings_async(s: &AppState) -> Value {
     let s = s.clone();
     tokio::task::spawn_blocking(move || settings_json(&s)).await.unwrap_or(Value::Null)
 }
@@ -1190,22 +1223,32 @@ pub async fn put_settings(State(s): State<AppState>, Json(body): Json<SettingsBo
         }
         None => None,
     };
-    let before = enabled(&s);
+    change_settings(&s, body.enabled, body.steam, apps, body.host_name)?;
+    Ok(Json(settings_async(&s).await))
+}
+
+/// Apps permises choisies depuis un appareil, au plus.
+pub(crate) const MAX_APPS_FROM_DEVICE: usize = 100;
+
+/// Change les réglages donnés (apps déjà validées), pour Admin et pour un
+/// appareil de confiance ([`crate::computer_api`]).
+pub(crate) fn change_settings(s: &AppState, on: Option<bool>, steam: Option<bool>, apps: Option<Vec<crate::launch::Launch>>, host_name: Option<String>) -> LendResult<()> {
+    let before = enabled(s);
     s.update_settings(|settings| {
-        if let Some(on) = body.enabled {
+        if let Some(on) = on {
             settings.lend.enabled = on;
         }
-        if let Some(steam) = body.steam {
+        if let Some(steam) = steam {
             settings.lend.steam = steam;
         }
         if let Some(apps) = apps {
             settings.lend.apps = apps;
         }
-        if let Some(name) = &body.host_name {
+        if let Some(name) = &host_name {
             settings.lend.host_name = lend::clean_name(name);
         }
     })?;
-    let after = enabled(&s);
+    let after = enabled(s);
     if before != after {
         s.activity.event("info", Msg::new(if after { "events.lendOn" } else { "events.lendOff" }));
         if !after {
@@ -1215,12 +1258,12 @@ pub async fn put_settings(State(s): State<AppState>, Json(body): Json<SettingsBo
                 s.lend.answer(&r.id, false, None);
             }
             if let Some(loan) = s.lend.loan() {
-                spawn_finish(&s, loan.id, Reason::Stopped);
+                spawn_finish(s, loan.id, Reason::Stopped);
             }
         }
         s.relay.wake();
     }
-    Ok(Json(settings_async(&s).await))
+    Ok(())
 }
 
 pub async fn friends(State(s): State<AppState>) -> Json<Value> {
@@ -1905,10 +1948,11 @@ mod tests {
         // Un code faux, puis le bon.
         let (status, v) = body(borrow(State(s.clone()), peer(20), HeaderMap::new(), None, borrow_code("000000", "Léa", "ipad")).await).await;
         assert_eq!((status, v["error"].clone()), (StatusCode::NOT_FOUND, json!("no_code")));
+        let asked = now_secs();
         let (status, lent) = body(borrow(State(s.clone()), peer(20), HeaderMap::new(), None, borrow_code(&code, "Léa", "ipad")).await).await;
         assert_eq!(status, StatusCode::OK, "{lent}");
         assert_eq!(lent["steam"], "host");
-        assert!(lent["until"].as_u64().unwrap() >= now_secs() + 7199);
+        assert!(lent["until"].as_u64().unwrap() >= asked + 7200);
         assert_eq!(lent["display"]["width"], 2560);
         assert!(lent["kyber"]["token"].is_string());
         assert_eq!(s.lend.view(true)["state"], "lent");
@@ -1939,12 +1983,12 @@ mod tests {
         assert!(s.activity.events(5, crate::i18n::Lang::Fr).iter().any(|e| e.text == "Image de Léa démarrée en H.264"));
         let res = leave(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: None })).await;
         assert_eq!(res.status(), StatusCode::OK);
-        for _ in 0..50 {
-            if s.lend.loan().is_none() {
-                break;
+        let ended = async {
+            while s.lend.loan().is_some() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        };
+        tokio::time::timeout(Duration::from_secs(10), ended).await.expect("le prêt n'a pas fini en 10 s");
         let (_, b) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id), request: None, error: None, started: None })).await).await;
         assert_eq!(b["end"], "left");
         assert!(s.activity.events(5, crate::i18n::Lang::Fr).iter().any(|e| e.text.contains("Léa")));

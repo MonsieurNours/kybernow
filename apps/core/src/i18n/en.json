@@ -447,5 +447,11 @@
       "remote_mouse": "When Remote as mouse is on",
       "retest": "When the Auto test banner offers it"
     }
+  },
+  "computer": {
+    "lent": "The computer is lent: its settings are on hold until the loan ends.",
+    "not_trusted": "To change these settings, make this device a trusted device in Admin.",
+    "invited": "This device was added with an invitation: it can connect, but not change the computer's settings.",
+    "station_too_old": "Update KyberNow Station to change these settings from here."
   }
 }
