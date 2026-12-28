@@ -99,6 +99,13 @@ class AccountUiTest {
     }
 
 
+    @Test
+    fun theOrigin_isNextToTheSystem_onlyWhenAnAccountIsSignedIn() {
+        val h = Host(id = "a", name = "PC du salon", address = "", port = 0, fingerprint = "sha256:aa", user = "", os = "Windows 11")
+        show(FormFactor.TABLET) { HomeContent(HomeState(listOf(h), "a", mapOf("a" to HostStatus(true, away = true)), emptyMap(), emptyList(), screen, decoders).copy(origins = mapOf("a" to "Compte")), actions()) }
+        rule.onNodeWithText("Windows 11 · Compte").assertExists()
+    }
+
     // MARK: - Le bouton du compte, avec un compte (docs/link-ui.md, « Bouton du compte »)
 
     private val lea = AccountSummary("share.kybernow.app|acc_lea", "Léa Martin", "lea@exemple.fr", "share.kybernow.app", "https://share.kybernow.app/compte")

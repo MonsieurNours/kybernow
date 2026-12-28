@@ -35,7 +35,7 @@ Where the parts of the old home went:
 | Before | Now |
 | --- | --- |
 | "HDR" chip | Computer settings, Picture |
-| "Account" or "Paired" badge | Not placed yet (computer page) |
+| "Account" or "Paired" badge | Next to the system ("Windows 11 Pro · Account") |
 | Number of controllers, "Controllers unavailable" | Controller test; the notice stays in the session |
 | Computers seen on the network | "Add a computer" |
 | "Watch", when connecting is allowed too | Long press on "Your computer" (phone, tablet); not on a TV yet |

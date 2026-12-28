@@ -45,6 +45,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.TvKey
 import fr.leslignesclaires.kybernow.ui.cristal.TvPressable
 import fr.leslignesclaires.kybernow.ui.cristal.Wrap
+import fr.leslignesclaires.kybernow.ui.cristal.focusRing
 import fr.leslignesclaires.kybernow.ui.cristal.ground
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 
@@ -118,8 +119,8 @@ fun ConnectionScreen(c: Connecting, form: Form, cancel: () -> Unit, modifier: Mo
             KText(c.name, KnStyle.title(84f, 1f, -0.032f), Modifier.padding(top = 14.dp).offset(x = (-2.5).dp), wrap = Wrap.Balance, title = true, maxLines = 2)
             if (c.detail.isNotEmpty()) KText(c.detail, KnStyle.body(30f), Modifier.padding(top = 14.dp), p.textSecond, maxLines = 1)
             StepList(c, StepsLook.Tv, Modifier.padding(top = 34.dp, bottom = 24.5.dp))
-            TvPressable(cancel, Modifier.offset(x = (-14).dp).focusRequester(first), label = stop) {
-                Row(Modifier.ground(Color.Transparent, CutShape(12.dp)).heightIn(min = 68.dp).padding(start = 14.dp, end = 24.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            TvPressable(cancel, Modifier.offset(x = (-14).dp).focusRequester(first), label = stop) { f ->
+                Row(Modifier.focusRing(f, p.accent, 12.dp, 3.dp, 2.dp).ground(Color.Transparent, CutShape(12.dp)).heightIn(min = 68.dp).padding(start = 14.dp, end = 24.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     TvKey(Icons.retour)
                     KText(stop, KnStyle.body(26f), color = p.textSecond, spoken = "")
                 }

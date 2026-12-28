@@ -97,7 +97,7 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
         else -> StageAct(t.link("home.connect")) { a.connect(h) }
     }
     return StageItem(
-        h.id, h.name, (st.info?.os ?: h.os).orEmpty(), h.tint(), !off,
+        h.id, h.name, listOfNotNull((st.info?.os ?: h.os)?.ifBlank { null }, state.origins[h.id]).joinToString(" · "), h.tint(), !off,
         dot = when { st.accountRefused || st.certificateChanged || refusal != null || !state.lendErrors[h.id].isNullOrBlank() -> Dot.Warning; lent != null -> Dot.Waiting; waking || updating || st.online == null -> Dot.Waiting; off -> Dot.Off; else -> Dot.On },
         state = stateText, note = note, wake = if (waking) state.wakeNotes[h.id] ?: WakeNote.Asked(null) else silent, picture = state.images[h.id]?.asAndroidBitmap(),
         tag = if (state.offers[h.id]?.chip == true) t.link("start.update.update") else "", more = if (watch == false && !off) listOf(StageAct(state.watchWord) { a.watch(h) }) else emptyList(),

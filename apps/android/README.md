@@ -35,7 +35,7 @@ Où sont passés les éléments de l'ancien accueil :
 | Avant | Maintenant |
 | --- | --- |
 | Puce « HDR » | Réglages de l'ordinateur, Image |
-| Pastille « Compte » ou « Appairé » | Pas encore replacée (fiche de l'ordinateur) |
+| Pastille « Compte » ou « Appairé » | À côté du système (« Windows 11 Pro · Compte ») |
 | Nombre de manettes, « Manettes indisponibles » | Test des manettes ; l'avis reste en session |
 | Ordinateurs vus sur le réseau | « Ajouter un ordinateur » |
 | « Regarder », quand on peut aussi se connecter | Appui long sur « Votre ordinateur » (téléphone, tablette) ; pas encore au téléviseur |
