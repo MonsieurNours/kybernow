@@ -225,6 +225,9 @@ pub struct InputPipeline {
     /// Stylet (docs/link-ui.md, « Stylet ») : l'ordinateur l'a annoncé
     /// (`PenAvailable`, à l'arrivée des entrées) ; sinon il part en souris.
     pen_available: AtomicBool,
+    /// Molette horizontale : ce côté de l'ordinateur est à l'envers du
+    /// protocole ([`Self::on_wheel_direction`]).
+    wheel_reversed: AtomicBool,
     /// La pointe touchait au dernier envoi : ses changements partent sûrement.
     pen_contact: AtomicBool,
     /// Le stylet était près de la surface au dernier envoi : la souris de
@@ -345,6 +348,7 @@ impl InputPipeline {
                 clipboard_allowed: AtomicBool::new(true),
                 connected: AtomicBool::new(false),
                 pen_available: AtomicBool::new(false),
+                wheel_reversed: AtomicBool::new(false),
                 pen_mouse: AtomicBool::new(false),
                 pen_seen: AtomicBool::new(false),
                 pen_last: Mutex::new((0, 0, 0)),
@@ -533,6 +537,21 @@ impl InputPipeline {
         if !self.pen_available.swap(true, Ordering::SeqCst) {
             log::info!("{}stylet : l'ordinateur le reçoit", self.label.prefix());
         }
+    }
+
+    /// Le sens de la molette horizontale de l'ordinateur, annoncé à l'arrivée
+    /// des entrées : `reversed`, un `dx` positif y défile vers la gauche
+    /// (Station Windows). Les Stations jusqu'à la 0.13.5 ne disent rien.
+    pub(crate) fn on_wheel_direction(&self, reversed: bool) {
+        self.wheel_reversed.store(reversed, Ordering::Relaxed);
+    }
+
+    /// Le sens à tenir face à un ordinateur qui n'annonce rien (Station
+    /// jusqu'à la 0.13.5) : les apps Windows et Linux y ont toujours envoyé
+    /// l'horizontale à l'envers, juste face à une Station Windows. À appeler
+    /// à la création de la chaîne ; l'annonce l'emporte.
+    pub fn assume_reversed_wheel(&self) {
+        self.wheel_reversed.store(true, Ordering::Relaxed);
     }
 
     /// Le stylet part en stylet (ordinateur qui l'annonce, souris du
@@ -1108,10 +1127,13 @@ impl InputPipeline {
         self.reliably(OwnedPacket::from_packet(MouseButton { button, pressed }.to_packet(InputTarget::Host)), "clic");
     }
 
+    /// Molette, en crans : `dx` positif vers la droite, `dy` positif vers le
+    /// bas, quel que soit l'ordinateur (docs/link-ui.md, « Molette »).
     pub fn wheel(&self, dx: f32, dy: f32) {
         if !self.kbm_ok() {
             return;
         }
+        let dx = if self.wheel_reversed.load(Ordering::Relaxed) { -dx } else { dx };
         self.once(OwnedPacket::from_packet(MouseWheel { dx, dy }.to_packet(InputTarget::Host)), "molette");
     }
 
@@ -1887,6 +1909,34 @@ mod tests {
         b.pipeline.stop();
         b.pipeline.key(0x1E, true);
         assert_eq!(b.host.received().len(), 3, "arrêté : plus rien ne part");
+    }
+
+    /// Chaque app face à chaque Station, d'avant (0.13.5) ou d'après l'annonce
+    /// du sens : où défile l'ordinateur quand on défile vers la droite.
+    #[test]
+    fn molette_horizontale_par_couple() {
+        // Ce que fait la Station d'un `dx` positif (kynput : `inject_wheel` de chaque système).
+        let injected = |station: &str, dx: i32| if station == "windows" { -dx } else { dx };
+        for reversed_app in [true, false] {
+            for station in ["windows", "mac", "linux"] {
+                for announces in [true, false] {
+                    let b = Bench::new();
+                    if reversed_app {
+                        b.pipeline.assume_reversed_wheel();
+                    }
+                    if announces {
+                        b.pipeline.on_wheel_direction(station == "windows");
+                    }
+                    b.pipeline.wheel(1.0, 2.0);
+                    let sent = b.host.received();
+                    let right = injected(station, if sent == ["molette 1 2"] { 1 } else { -1 });
+                    assert!(sent == ["molette 1 2"] || sent == ["molette -1 2"], "{sent:?}");
+                    // Station d'avant : le sens que cette app y a toujours eu.
+                    let before = injected(station, if reversed_app { -1 } else { 1 });
+                    assert_eq!(right, if announces { 1 } else { before }, "app {reversed_app} {station} {announces}");
+                }
+            }
+        }
     }
 
     #[test]

@@ -9,6 +9,7 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
 - **Station Linux : la molette et le défilement à deux doigts répondent.** Sur les systèmes récents, Fedora 45 en tête, rien ne défilait, depuis aucun appareil. Le pavé tactile défile maintenant en douceur, au lieu de sauter de cran en cran. Il suffit de mettre à jour la Station.
 - **Client web : un cran de molette fait un vrai cran.** Dans Chrome et Edge sous Windows, il en fallait six pour en faire cinq sur l'ordinateur.
+- **Le défilement horizontal va dans le bon sens partout.** Il partait à l'envers depuis les apps Windows et Linux face à une Station Linux ou Mac, et depuis le navigateur, Android, les téléviseurs LG et l'Apple TV face à un PC Windows. Mettez à jour l'app et la Station : tant que l'une des deux est ancienne, rien ne change.
 - **Linux : « Envoyer le journal » sans app d'e-mail.** L'app propose maintenant « Télécharger le journal » : vous choisissez où l'enregistrer, et l'endroit reste affiché. Un journal déjà enregistré n'est plus remplacé. Une contribution d'e4glenight.
 
 ## 0.13.5
