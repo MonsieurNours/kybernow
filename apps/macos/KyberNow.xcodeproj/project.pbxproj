@@ -60,6 +60,7 @@
 		52167EFA5C551E4889C291E8 /* SessionRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69057641F945745F4138943F /* SessionRules.swift */; };
 		52E3FB837C4B5EFDA6B7B7B5 /* link.en.json in Resources */ = {isa = PBXBuildFile; fileRef = 4395A76CC296FCD57934C900 /* link.en.json */; };
 		5518069B204C619DC5508112 /* AppSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD6D0A4E78C5A89FB64E492 /* AppSettingsView.swift */; };
+		56796B860E02A0A342712105 /* AppSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0FEA76F9220965962F06304 /* AppSpace.swift */; };
 		569371D9DBA04EFBDB0791E2 /* p-eteint-jour.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6C45151EB0BB65600569BB75 /* p-eteint-jour.webp */; };
 		56ADD2F99CFE6C7BA14A69EA /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09097EF9FD0A52E596CF313E /* Language.swift */; };
 		588BE066FF669E8DF9D3E008 /* settings.fr.json in Resources */ = {isa = PBXBuildFile; fileRef = 4B82B8ED109D98FC7BCB23E4 /* settings.fr.json */; };
@@ -316,6 +317,7 @@
 		EE2ED0ACFFE0D513A3C9FB53 /* VideoDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDecoder.swift; sourceTree = "<group>"; };
 		F085E5BE7C0D2D4AA3DFA3FF /* SessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionController.swift; sourceTree = "<group>"; };
 		F08B45E52C9C6DE64472D9D6 /* KNPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNPalette.swift; sourceTree = "<group>"; };
+		F0FEA76F9220965962F06304 /* AppSpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSpace.swift; sourceTree = "<group>"; };
 		F30BFFF3EA8F4C6859DC1476 /* ShortcutsList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsList.swift; sourceTree = "<group>"; };
 		F32CBB9EE8F90E5403F9B308 /* RelayCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayCore.swift; sourceTree = "<group>"; };
 		F46D6860BE7B12712A7135A1 /* AddHostFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddHostFlow.swift; sourceTree = "<group>"; };
@@ -491,6 +493,7 @@
 			children = (
 				13248073F9AED7D7E812E4C8 /* AccountCore.swift */,
 				F70D5C8E034699F51D25E7C8 /* AppJournal.swift */,
+				F0FEA76F9220965962F06304 /* AppSpace.swift */,
 				0DA3801F739C720FA111C70C /* AudioPlayerCore.swift */,
 				A90E4E33C6E941BC6A6CE488 /* AutoTestBench.swift */,
 				709E1B34D6D39E4AF68740C7 /* AutoTestCore.swift */,
@@ -808,6 +811,7 @@
 				10B79E68B216819332FE0096 /* AV1.swift in Sources */,
 				D92C2D77DE76B139BBF1324A /* AccountCore.swift in Sources */,
 				8E0AB9ABE2A956F67E65F1DD /* AppJournal.swift in Sources */,
+				56796B860E02A0A342712105 /* AppSpace.swift in Sources */,
 				E7E30A2139A8B73DF65145C7 /* AudioPlayerCore.swift in Sources */,
 				3317CC220B1D8A10541D57ED /* AutoTestBench.swift in Sources */,
 				DE1F27E722CA3C6537882A48 /* AutoTestCore.swift in Sources */,
@@ -969,6 +973,9 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				KN_APP_ID = fr.leslignesclaires.kybernow;
+				KN_APP_NAME = "KyberNow Link";
+				KN_URL_SCHEME = kybernow;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.13.5;
@@ -993,7 +1000,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = KyberNow/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "KyberNow Link";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(KN_APP_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				INFOPLIST_KEY_NSCameraUsageDescription = "KyberNow Link lit le QR code affiché dans KyberNow Admin, et envoie votre caméra à votre ordinateur quand vous l'allumez en session.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Les Lignes Claires · AGPL-3.0";
@@ -1001,9 +1008,9 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "KyberNow Link envoie votre micro à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio.";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/Vendor/Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = fr.leslignesclaires.kybernow;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KN_APP_ID)";
 				PRODUCT_MODULE_NAME = KyberNow;
-				PRODUCT_NAME = "KyberNow Link";
+				PRODUCT_NAME = "$(KN_APP_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = P6DB682S4K.fr.leslignesclaires.kybernow;
 				SDKROOT = macosx;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/include";
@@ -1068,6 +1075,9 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				KN_APP_ID = fr.leslignesclaires.kybernow;
+				KN_APP_NAME = "KyberNow Link";
+				KN_URL_SCHEME = kybernow;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 0.13.5;
@@ -1091,7 +1101,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = KyberNow/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "KyberNow Link";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(KN_APP_NAME)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				INFOPLIST_KEY_NSCameraUsageDescription = "KyberNow Link lit le QR code affiché dans KyberNow Admin, et envoie votre caméra à votre ordinateur quand vous l'allumez en session.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Les Lignes Claires · AGPL-3.0";
@@ -1099,9 +1109,9 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "KyberNow Link envoie votre micro à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio.";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/Vendor/Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = fr.leslignesclaires.kybernow;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KN_APP_ID)";
 				PRODUCT_MODULE_NAME = KyberNow;
-				PRODUCT_NAME = "KyberNow Link";
+				PRODUCT_NAME = "$(KN_APP_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = fr.leslignesclaires.kybernow;
 				SDKROOT = macosx;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Vendor/include";
