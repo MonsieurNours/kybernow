@@ -1,0 +1,324 @@
+diff --git a/kynput/src/linux/abs_pointer.rs b/kynput/src/linux/abs_pointer.rs
+index 2db8fe0..7a25f0e 100644
+--- a/kynput/src/linux/abs_pointer.rs
++++ b/kynput/src/linux/abs_pointer.rs
+@@ -104,6 +104,12 @@ fn device() -> MutexGuard<'static, Option<UInputDevice>> {
+     device
+ }
+ 
++/// Branche l'appareil dès le départ : le compositeur met un instant à l'ouvrir,
++/// et le premier clic, juste après la première position, se perdrait.
++pub(crate) fn plug() {
++    drop(device());
++}
++
+ /// Le pointeur absolu tient le pointeur (dernier mouvement absolu).
+ pub(crate) fn active() -> bool {
+     ACTIVE.load(Ordering::Relaxed)
+diff --git a/kynput/src/linux/host_mouse.rs b/kynput/src/linux/host_mouse.rs
+index cf1cf80..5bb931c 100644
+--- a/kynput/src/linux/host_mouse.rs
++++ b/kynput/src/linux/host_mouse.rs
+@@ -45,7 +45,7 @@ pub struct Backend {
+ }
+ 
+ impl Backend {
+-    fn create(
++    pub(crate) fn create(
+         device_name: &'static str,
+         config: HostMouseConfig,
+     ) -> Result<Box<dyn ThreadedConsumerBackend>> {
+diff --git a/kynput/src/linux/host_mouse_position.rs b/kynput/src/linux/host_mouse_position.rs
+index 1b7b27a..9b35ca2 100644
+--- a/kynput/src/linux/host_mouse_position.rs
++++ b/kynput/src/linux/host_mouse_position.rs
+@@ -38,7 +38,7 @@ fn convert_host_config(host_config: Arc<HostConfig>) -> HashMap<u32, Display> {
+         .collect()
+ }
+ 
+-struct Backend {
++pub(crate) struct Backend {
+     // X11 server-wide variables (None : bureau Wayland, pointeur par uinput,
+     // KyberNow, `abs_pointer`).
+     x11: Option<(xcb::Connection, xcb::x::Window)>,
+@@ -46,9 +46,10 @@ struct Backend {
+ }
+ 
+ impl Backend {
+-    fn create(host_config: Arc<HostConfig>) -> Result<Box<dyn ThreadedConsumerBackend>> {
++    pub(crate) fn create(host_config: Arc<HostConfig>) -> Result<Box<dyn ThreadedConsumerBackend>> {
+         if super::abs_pointer::wanted() {
+             info!("Wayland session: absolute pointer through uinput");
++            super::abs_pointer::plug();
+             return Ok(Box::new(Self {
+                 x11: None,
+                 displays: convert_host_config(host_config),
+diff --git a/kynput/src/linux/host_pointer.rs b/kynput/src/linux/host_pointer.rs
+new file mode 100644
+index 0000000..9313e87
+--- /dev/null
++++ b/kynput/src/linux/host_pointer.rs
+@@ -0,0 +1,215 @@
++// Project Kyber: host_pointer.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (Station Linux) : positions, boutons, molette et mouvements
++//! relatifs dans une seule file et un seul fil, dans l'ordre où ils arrivent.
++//! Avec un fil pour les positions et un autre pour les boutons, un clic
++//! envoyé juste après sa position (un toucher) pouvait passer devant elle et
++//! tomber à l'ancienne place du pointeur. Windows et le Mac n'ont déjà qu'un
++//! fil.
++
++use std::sync::Arc;
++
++use log::error;
++
++use crate::linux::{host_mouse, host_mouse_position};
++use crate::pipeline::{InputConsumerHandle, InputHandler};
++use crate::utils::threaded_consumer::{ThreadedConsumer, ThreadedConsumerBackend};
++use crate::{HostConfig, InputConsumer, InputPacket, InputType, Result};
++
++type Part = Box<dyn ThreadedConsumerBackend>;
++
++/// Les deux moitiés du pointeur. Celle qui échoue s'arrête seule, comme quand
++/// chacune avait son fil : sans serveur X pour les positions, les clics
++/// restent, et l'inverse.
++struct Backend {
++    position: Option<Part>,
++    mouse: Option<Part>,
++}
++
++impl Backend {
++    fn new(position: Result<Part>, mouse: Result<Part>) -> Self {
++        let keep = |name: &str, part: Result<Part>| {
++            part.inspect_err(|err| error!("{name} not available: {err:?}")).ok()
++        };
++        Self {
++            position: keep("Host mouse position", position),
++            mouse: keep("Host mouse", mouse),
++        }
++    }
++
++    fn run(name: &str, part: &mut Option<Part>, f: impl FnOnce(&mut Part) -> Result<()>) {
++        if let Some(Err(err)) = part.as_mut().map(f) {
++            error!("{name} ended with error: {err:?}");
++            *part = None;
++        }
++    }
++}
++
++impl ThreadedConsumerBackend for Backend {
++    fn on_packet(&mut self, pkt: InputPacket) -> Result<()> {
++        match pkt.get_type() {
++            InputType::MousePosition => {
++                Self::run("Host mouse position", &mut self.position, |p| p.on_packet(pkt))
++            }
++            _ => Self::run("Host mouse", &mut self.mouse, |p| p.on_packet(pkt)),
++        }
++        Ok(())
++    }
++
++    fn on_config(&mut self, host_config: Arc<HostConfig>) -> Result<()> {
++        Self::run("Host mouse position", &mut self.position, |p| p.on_config(host_config));
++        Ok(())
++    }
++}
++
++pub struct HostPointerHandler {
++    handler: ThreadedConsumer,
++}
++
++impl HostPointerHandler {
++    pub fn new(host_config: Arc<HostConfig>) -> Result<Self> {
++        let builder = Box::new(move || {
++            let backend = Backend::new(
++                host_mouse_position::Backend::create(host_config),
++                host_mouse::Backend::create(host_mouse::HostMouseHandler::DEVICE_NAME, Default::default()),
++            );
++            Ok(Box::new(backend) as Part)
++        });
++
++        Ok(Self {
++            handler: ThreadedConsumer::new("HostPointerHandler", builder),
++        })
++    }
++}
++
++impl InputConsumer for HostPointerHandler {
++    fn consume(&self, pkt: InputPacket) -> Result<()> {
++        self.handler.consume(pkt)
++    }
++}
++
++impl InputHandler for HostPointerHandler {
++    fn start(self: Arc<Self>) -> Result<()> {
++        Ok(())
++    }
++
++    fn stop(self: Arc<Self>) -> Result<()> {
++        self.handler.stop()
++    }
++
++    fn update_host_config(self: Arc<Self>, host_config: Arc<HostConfig>) -> Result<()> {
++        self.handler.update_host_config(host_config)
++    }
++
++    fn to_consumer(self: Arc<Self>) -> Option<InputConsumerHandle> {
++        Some(InputConsumerHandle {
++            consumer: self,
++            handled_types: vec![
++                InputType::MousePosition,
++                InputType::MouseButton,
++                InputType::MouseWheel,
++                InputType::MouseMove,
++            ],
++        })
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::sync::Mutex;
++    use std::time::Duration;
++
++    use super::*;
++    use crate::{Error, InputTarget, MouseButton, MouseButtonType, MousePosition, Payload};
++
++    /// Note ce qu'il reçoit ; `slow` : prend son temps, comme un fil que le
++    /// système fait attendre ; `broken` : échoue au premier paquet.
++    struct Probe {
++        seen: Arc<Mutex<Vec<InputType>>>,
++        slow: bool,
++        broken: bool,
++    }
++
++    impl ThreadedConsumerBackend for Probe {
++        fn on_packet(&mut self, pkt: InputPacket) -> Result<()> {
++            if self.slow {
++                std::thread::sleep(Duration::from_millis(5));
++            }
++            if self.broken {
++                return Err(Error::Rejected);
++            }
++            self.seen.lock().unwrap().push(pkt.get_type());
++            Ok(())
++        }
++    }
++
++    fn position() -> InputPacket {
++        InputPacket::new(InputTarget::Host, Payload::MousePosition(MousePosition::new(1, 10, 20)))
++    }
++
++    fn click(pressed: bool) -> InputPacket {
++        InputPacket::new(InputTarget::Host, Payload::MouseButton(MouseButton::new(MouseButtonType::Left, pressed)))
++    }
++
++    #[test]
++    fn a_click_never_overtakes_its_position() {
++        let seen = Arc::new(Mutex::new(Vec::new()));
++        let log = seen.clone();
++        let consumer = ThreadedConsumer::new(
++            "test",
++            Box::new(move || {
++                let probe = |slow| Ok(Box::new(Probe { seen: log.clone(), slow, broken: false }) as Part);
++                Ok(Box::new(Backend::new(probe(true), probe(false))) as Part)
++            }),
++        );
++        for pkt in (0..10).flat_map(|_| [position(), click(true), click(false)]) {
++            consumer.consume(pkt).unwrap();
++        }
++        for _ in 0..200 {
++            if seen.lock().unwrap().len() == 30 {
++                break;
++            }
++            std::thread::sleep(Duration::from_millis(10));
++        }
++        let seen = seen.lock().unwrap();
++        assert_eq!(seen.len(), 30);
++        for tap in seen.chunks(3) {
++            assert_eq!(tap, [InputType::MousePosition, InputType::MouseButton, InputType::MouseButton]);
++        }
++    }
++
++    #[test]
++    fn one_half_failing_leaves_the_other() {
++        let seen = Arc::new(Mutex::new(Vec::new()));
++        let probe = |broken| Ok(Box::new(Probe { seen: seen.clone(), slow: false, broken }) as Part);
++        // Positions absentes dès le départ (pas de serveur X).
++        let mut backend = Backend::new(Err(Error::Rejected), probe(false));
++        backend.on_packet(position()).unwrap();
++        backend.on_packet(click(true)).unwrap();
++        assert_eq!(*seen.lock().unwrap(), [InputType::MouseButton]);
++        // Positions perdues en route.
++        let mut backend = Backend::new(probe(true), probe(false));
++        backend.on_packet(position()).unwrap();
++        backend.on_packet(click(false)).unwrap();
++        assert!(backend.position.is_none());
++        assert_eq!(seen.lock().unwrap().len(), 2);
++    }
++}
+diff --git a/kynput/src/linux/mod.rs b/kynput/src/linux/mod.rs
+index e0a2a65..ac148c1 100644
+--- a/kynput/src/linux/mod.rs
++++ b/kynput/src/linux/mod.rs
+@@ -28,6 +28,7 @@ pub mod host_keyboard;
+ pub mod host_mouse;
+ pub mod host_mouse_position;
+ pub mod host_pen;
++pub mod host_pointer;
+ mod pen_tablet;
+ pub mod pipeline_config;
+ mod uhid_gamepad;
+@@ -48,5 +49,6 @@ pub use host_keyboard::{HostKeyboardConfig, HostKeyboardHandler};
+ pub use host_mouse::{HostMouseConfig, HostMouseHandler};
+ pub use host_mouse_position::HostMousePositionHandler;
+ pub use host_pen::HostPenHandler;
++pub use host_pointer::HostPointerHandler;
+ 
+ pub use pipeline_config::PipelineConfigBuilder;
+diff --git a/kynput/src/linux/pipeline_config.rs b/kynput/src/linux/pipeline_config.rs
+index fdcc660..dbbde79 100644
+--- a/kynput/src/linux/pipeline_config.rs
++++ b/kynput/src/linux/pipeline_config.rs
+@@ -24,8 +24,7 @@ use log::info;
+ 
+ use crate::linux::{
+     ClientKeyboardMouseConfig, ClientKeyboardMouseHandler, ClipboardHandler, HostCursorHandler,
+-    HostGamepadHandler, HostKeyboardConfig, HostKeyboardHandler, HostMouseConfig, HostMouseHandler,
+-    HostMousePositionHandler, HostPenHandler,
++    HostGamepadHandler, HostKeyboardConfig, HostKeyboardHandler, HostPenHandler, HostPointerHandler,
+ };
+ #[cfg(feature = "sdl2")]
+ use crate::sdl2::ClientGamepadHandler;
+@@ -53,12 +52,8 @@ impl InputPipelineConfigBuilder for PipelineConfigBuilder {
+                     HostKeyboardConfig::default(),
+                 )?))
+             }),
+-            Box::new(|_router| {
+-                Ok(Arc::new(HostMousePositionHandler::new(
+-                    mouse_handler_host_config,
+-                )?))
+-            }),
+-            Box::new(|_router| Ok(Arc::new(HostMouseHandler::new(HostMouseConfig::default())?))),
++            // KyberNow (correctif Linux 0015) : positions et boutons dans l'ordre, un seul fil.
++            Box::new(|_router| Ok(Arc::new(HostPointerHandler::new(mouse_handler_host_config)?))),
+             // KyberNow (correctif Linux 0006) : le stylet, en tablette uinput.
+             Box::new(move |_router| Ok(Arc::new(HostPenHandler::new(pen_host_config)?))),
+             Box::new(|router| Ok(Arc::new(HostCursorHandler::new(router, host_config)?))),
