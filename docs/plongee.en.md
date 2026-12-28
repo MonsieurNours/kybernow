@@ -221,7 +221,7 @@ Phases: rest, beam, waiting, opening, **inside** (holding the last picture), han
 1. **Until the connection is established, the written state and "Cancel" stay visible, even if we are already inside the last picture.** The dive shows a picture from before: people must know where the real connection stands, and be able to leave it.
 2. A connection never waits for the drawing. Whatever happens (no card, unreadable picture, hidden view), the phases move on; do not add a wait of your own.
 3. Calls take effect in order, even behind a picture that is slow to read: give the new last picture, then `close`.
-4. Lists, cards, thumbnails: the still picture (`CrystalBlockImage`, `thumbnail`), never a view. A block of 96 points or less creates no surface anyway. The other blocks of an app share one engine and its textures.
+4. Lists, cards, thumbnails: the still picture (`CrystalBlockImage`, `thumbnail`), never a view. A block created at 96 points or less, or at zero before layout, creates no surface anyway; it comes alive as soon as it is given a real size. The other blocks of an app share one engine and its textures.
 
 ### Mac, iPhone, iPad, Apple TV
 
@@ -276,7 +276,7 @@ Outside the shipped apps, without Kyber or `Vendor`; `--mesure` writes the frame
 | Mac, iPhone, Apple TV | `tools/bloc/apple/essai.sh mac\|ios\|tvos`; `joue.sh` with `--mesure`, `--essais` or `--latence` on the Mac |
 | Page | serve the repository, open `/tools/bloc/web/`; `mesure.mjs` for the figures, `essais.mjs` for the guarantees |
 | Linux, Raspberry Pi | `tools/bloc/prepare.py`, then `tools/bloc/construit.sh <folder>` and `essai` |
-| Android | `tools/bloc/android/essai.sh` |
+| Android | `tools/bloc/android/essai.sh`; `am start` with `--ez mesure true`, `--es panne images\|moteur\|contexte` or `--ez petit true` |
 
 ### Measured on 28 December 2026
 
@@ -289,6 +289,14 @@ Outside the shipped apps, without Kyber or `Vendor`; `--mesure` writes the frame
 | Linux VM | works; frame rate not meaningful (virtual card) | 0 frames |
 | Processor alone (Mesa), 960 × 600 | 7.6 ms per render | |
 
-**Latency of the video under the block**, Mac, once the session is established (`joue.sh --latence`): 15.9 ms full screen and 19.2 in a window with the block gone, against 16.8 and 19.6 for a plain flat colour removed at the same moment. The block adds nothing. In full screen, macOS takes one to two seconds to return to the direct path after any surface laid over the video, whatever it is: some twenty milliseconds more during that time.
+**Latency of the video under the block.** Measured on this Mac by `joue.sh --latence`: a Metal surface set up like the session's, and the time between sending each frame and its arrival on screen, given by the system. Block at home for three seconds, connection, fade, departure; control, a colour layer with the same fade. Medians in milliseconds:
+
+| | Full screen, block | Full screen, control | Window, block | Window, control |
+|---|---|---|---|---|
+| During the fade | 5 to 8 | 10 to 36 | 41 | 38 |
+| First second after it leaves | 7.1 to 7.4 | 6.9 to 7.2 | 32 | 26 |
+| Afterwards | 6.8 to 7.0 | 6.6 to 7.5 | 20 | 21 |
+
+During a session, the block adds nothing. One caveat: the very first draw of a new block makes the system miss a deadline, and the video then takes 40 ms instead of 8 for one to two seconds. **Never create a block just before or during a session**: create it with the app. Not measured: the real session end to end, the iPhone and the Apple TV.
 
 Cannot be measured here: Apple TV, iPhone, Raspberry Pi, LG TVs, PC graphics cards. The automatic switch to pictures protects them, but its threshold is still to be confirmed on the slowest ones.
