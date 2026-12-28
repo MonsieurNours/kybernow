@@ -516,7 +516,8 @@ impl Accounts {
                 a.id
             }
             None => {
-                let name = if id.name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { id.name.clone() };
+                let name = stations::without_address(&id.name);
+                let name = if name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { name };
                 // Pas de mot de passe : une empreinte qui ne se lit pas ne laisse entrer personne.
                 let id = db.create_account(&email, &name, "!sso", lang, Some(now), now).map_err(SsoRefusal::Failed)?.ok_or(SsoRefusal::NoEmail)?;
                 db.claim_invitations(id, now).map_err(SsoRefusal::Failed)?;
@@ -580,19 +581,17 @@ impl Accounts {
     }
 
     /// Efface un compte et tout ce qui lui appartient (« Supprimer le compte », ou le gestionnaire du
-    /// relais) : ses Stations rattachées, détachées, sont prévenues ; l'e-mail « Compte supprimé » part.
-    /// Faux s'il n'existait plus.
+    /// relais) : ses Stations, et celles d'une famille ou d'une équipe effacée avec lui, sont prévenues ;
+    /// une Station éteinte l'apprend à sa prochaine connexion ([`Accounts::attach_status`]). L'e-mail
+    /// « Compte supprimé » part. Faux s'il n'existait plus.
     pub fn erase_account(&self, account: &store::Account) -> Result<bool> {
-        let stations = self.db().stations_of(account.id)?;
-        if !self.db().delete_account(account.id)? {
-            return Ok(false);
-        }
+        let Some(stations) = self.db().delete_account(account.id)? else { return Ok(false) };
         for station in &stations {
-            self.stations.send(&station.id, kybernow_tunnel::msg::Msg::Detached { req: None });
+            self.stations.send(station, kybernow_tunnel::msg::Msg::Detached { req: None });
         }
         if let Some(mailer) = &self.mailer {
             let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };
-            mailer.send(mail::compose(&self.public_url, &account.email, lang, mail::Message::AccountDeleted));
+            mailer.send(mail::compose(&self.public_url, &account.email, &account.name, lang, mail::Message::AccountDeleted));
         }
         Ok(true)
     }

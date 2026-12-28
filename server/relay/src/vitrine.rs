@@ -371,6 +371,48 @@ fn management(s: &mut Sheet) {
     s.both("pages.gestE", &gestion::login(lang, true, Some(&crate::accounts::pages::esc(crate::textes::text(lang, "relay.pages.manager.thatIsntTheRightPassword")))));
 }
 
+/// Les e-mails, dans la fenêtre de lecture des maquettes : le vrai e-mail au milieu, sans sa feuille
+/// générale (`body`), à la place de son corps ; et la version texte.
+fn mails(s: &mut Sheet) {
+    use crate::accounts::mail::{Message, compose};
+    let lang = s.lang;
+    let address = mail(lang);
+    let (pc, station) = (l(lang, "PC du bureau", "Study PC"), l(lang, "Station 3D", "3D workstation"));
+    let at = |time: &str| format!("{}{}{time}", pages::long_date(lang, NOW), l(lang, " à ", " at "));
+    let (noon, night) = (at("14:32"), at("20:41"));
+    let link = format!("https://{}/compte/…", ui::host());
+    let link = link.as_str();
+    let rights = console::rights_phrase(lang, &Rights::new([Right::Session]), true);
+    let until = pages::long_date(lang, 1_801_396_800);
+    let list = [
+        ("verif", Message::Verify { code: "730264", link }),
+        ("mdp", Message::Reset { link }),
+        ("pris", Message::SignupTaken { sign_in: link, forgot: link }),
+        ("secu", Message::PasswordChanged { when: &noon, from: "Safari, Mac", account: link, forgot: link }),
+        ("appareil", Message::NewDevice { device: l(lang, "Télé du salon, Apple TV", "Living-room TV, Apple TV"), computer: pc, person: None, when: &night, link }),
+        ("ordi", Message::ComputerShared { by: "Camille", from: address, computer: station, rights: &rights, until: Some(&until), has_account: false, pending: false, link }),
+        ("equipe", Message::OrgInvite { by: "Camille", from: address, org: l(lang, "Studio Méridien", "Studio Meridien"), kind: Kind::Team, role: Role::Member, has_account: true, link }),
+        ("admin", Message::AdminOpened { by: "Camille", computer: pc, when: &noon, manager: false, link }),
+        ("sup", Message::AccountDeleted),
+    ];
+    let site = format!("https://{}", ui::host());
+    for (id, message) in list {
+        let m = compose(&site, address, "Camille", lang, message);
+        let dark = &m.html[m.html.find("<style>").unwrap()..m.html.find("</style>").unwrap() + 8];
+        let card = &m.html[m.html.find("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\" style=\"max-width:560px").unwrap()..m.html.rfind("\n</td></tr></table>\n</body>").unwrap()];
+        let card = card.replace(&format!("{site}/assets/"), "assets/");
+        let text = m.text.trim_end();
+        let from = format!("{} &lt;{}@{}&gt;<br>{}", crate::textes::text(lang, "relay.mail.kybernowShare"), crate::textes::text(lang, "relay.mail.noReply"), ui::host(), crate::textes::fill(crate::textes::text(lang, "relay.mail.to"), &[("m", address)]));
+        let page = |body: &str| {
+            let reader = "<style>html,body{height:100%;margin:0;overflow:hidden}.lecteur{height:100%;display:flex;flex-direction:column;background:var(--e1);font:400 16px/1.45 system-ui,sans-serif}.lecteur header{padding:20px 32px 16px;border-bottom:1px solid var(--l1)}.lecteur header b{font-size:20px;font-weight:650}.lecteur header p{margin-top:5px;font-size:14.5px;color:var(--br)}.lecteur .corps{flex:1;min-height:0;overflow:hidden;padding:26px 16px 50px}.lecteur .corps>table{margin:0 auto}.lecteur pre{margin:0 auto;max-width:620px;font:400 14px/1.6 var(--mono);letter-spacing:-.02em;white-space:pre-wrap;overflow-wrap:anywhere}</style>";
+            let inner = format!("<main class=\"lecteur\"><header><b>{}</b><p>{from}</p></header><div class=\"corps\">{body}</div></main>", crate::accounts::pages::esc(&m.subject));
+            ui::document(lang, ui::Doc { title: "mail", description: "", head: &format!("{dark}{reader}") }, &inner)
+        };
+        s.put(&format!("relais2.mail.{id}"), &page(&card));
+        s.put(&format!("relais2.mail.{id}.texte"), &page(&format!("<pre>{}</pre>", crate::accounts::pages::esc(text))));
+    }
+}
+
 /// L'heure des maquettes : le 28 décembre 2026, à midi.
 const NOW: i64 = 1_798_459_200;
 const DAY: i64 = 86_400;
@@ -593,6 +635,7 @@ pub fn write(dir: &Path) -> Vec<String> {
         management(&mut s);
         space(&mut s);
         others(&mut s);
+        mails(&mut s);
         all = s.done;
     }
     all

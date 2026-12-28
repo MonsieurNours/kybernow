@@ -11,9 +11,10 @@ use std::sync::OnceLock;
 
 const ARCHIVO: &[u8] = include_bytes!("../assets/archivo.woff2");
 const MARTIAN_MONO: &[u8] = include_bytes!("../assets/martian-mono.woff2");
-/// Le logo des e-mails (fond clair, 656 × 120, affiché à 164 × 30) : Gmail et Outlook ne montrent pas le SVG.
-/// Rendu de `brand/v2/logo/kybernow-share-light.svg`. Son adresse, sans version, reste celle des e-mails déjà envoyés.
-pub const MAIL_LOGO: &[u8] = include_bytes!("../assets/kybernow-share-mail.png");
+/// Le symbole des e-mails (69 × 69, affiché à 21) : les messageries ne montrent pas le SVG.
+pub const MAIL_SYMBOL: &[u8] = include_bytes!("../assets/share-mail.png");
+/// Le logo des e-mails d'avant la 0.90, encore dans les boîtes : son adresse, sans version, reste servie.
+pub const OLD_MAIL_LOGO: &[u8] = include_bytes!("../assets/kybernow-share-mail.png");
 /// Le seul script des pages : les passkeys des comptes (lot 1b), écrit à la main.
 const PASSKEY_JS: &str = include_str!("../assets/passkey.js");
 /// La page d'un journal déposé : déchiffrer et décompresser dans le navigateur, écrit à la main.
@@ -46,7 +47,7 @@ pub struct Asset {
 }
 
 /// Les noms servis sous `/assets/`.
-pub const NAMES: [&str; 16] = ["relais.css", "espace.css", "accueil.js", "share-glacier.svg", "glacier-jour.webp", "glacier-nuit.webp", "eteint-jour.webp", "eteint-nuit.webp", "cristal.webp", "compte.js", "archivo.woff2", "martian-mono.woff2", "passkey.js", "tz.js", "journal.js", "kybernow-share-mail.png"];
+pub const NAMES: [&str; 17] = ["relais.css", "espace.css", "accueil.js", "share-glacier.svg", "glacier-jour.webp", "glacier-nuit.webp", "eteint-jour.webp", "eteint-nuit.webp", "cristal.webp", "compte.js", "archivo.woff2", "martian-mono.woff2", "passkey.js", "tz.js", "journal.js", "kybernow-share-mail.png", "share-mail.png"];
 
 /// Les huit premiers chiffres hexadécimaux du SHA-256 des fichiers.
 pub fn version() -> &'static str {
@@ -109,7 +110,8 @@ pub fn get(name: &str) -> Option<Asset> {
         "passkey.js" => ("text/javascript; charset=utf-8", PASSKEY_JS.as_bytes()),
         "tz.js" => ("text/javascript; charset=utf-8", TZ_JS.as_bytes()),
         "journal.js" => ("text/javascript; charset=utf-8", JOURNAL_JS.as_bytes()),
-        "kybernow-share-mail.png" => ("image/png", MAIL_LOGO),
+        "kybernow-share-mail.png" => ("image/png", OLD_MAIL_LOGO),
+        "share-mail.png" => ("image/png", MAIL_SYMBOL),
         _ => return None,
     };
     Some(Asset { mime, body })
