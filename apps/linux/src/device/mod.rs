@@ -113,7 +113,7 @@ pub enum Event {
     /// Un lien `kybernow://` transmis par une app lancée avec lui (`link::listen`).
     Link(crate::app::LinkUi),
     /// Le réveil est parti (au moins un paquet), ou pourquoi rien n'est parti.
-    Woken { id: String, result: Result<(), String> },
+    Woken { id: String, result: Result<(String, String), String> },
     /// La réponse d'Admin à un redémarrage ou une mise à jour de la Station.
     StationReply { host: String, kind: crate::app::StationKind, result: Result<Option<String>, crate::app::StationRefusal> },
     /// Mise à jour des Stations : la vérification demandée à la Station est faite (`Console::station_check`) ; ce
@@ -3317,14 +3317,15 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             });
             app.autotest_done(attempt, result)
         }
-        Event::Woken { id, result } => {
-            if let Err(e) = result {
+        Event::Woken { id, result } => match result {
+            Ok((text, silent)) => app.wake_note = Some((id, text, silent)),
+            Err(e) => {
                 if app.waking.as_ref().is_some_and(|(w, _)| *w == id) {
                     app.waking = None;
                 }
                 app.toast(e);
             }
-        }
+        },
         Event::Bt(list) => {
             app.setup.bt = list;
         }

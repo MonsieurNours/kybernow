@@ -211,6 +211,9 @@ pub struct ComputerView {
     preview_source: Option<&'static str>,
     /// Réveil par le réseau envoyé : l'app attend l'ordinateur (2 min au plus).
     waking: bool,
+    /// Hors ligne : qui a envoyé la demande de réveil, puis ce qu'il faut
+    /// vérifier si l'ordinateur ne revient pas (textes du cœur, docs/reveil.md).
+    wake_note: Option<String>,
     /// `restart` ou `update` : la Station redémarre ou s'installe, l'app
     /// attend son retour (`station-outcome` à la fin).
     station_pending: Option<&'static str>,
@@ -410,8 +413,11 @@ pub struct UiState {
     action: Mutex<Option<Action>>,
     prefs: Mutex<Prefs>,
     update: Mutex<Option<Available>>,
-    /// Réveils en cours (paquet envoyé à cet instant), suivis toutes les 2 s.
+    /// Réveils en cours (demande envoyée à cet instant), suivis toutes les 2 s.
     waking: Mutex<HashMap<String, Instant>>,
+    /// Pour chaque ordinateur qu'on a voulu réveiller : le texte de l'attente,
+    /// et celui d'un ordinateur qui ne revient pas.
+    wake_notes: Mutex<HashMap<String, (String, String)>>,
     /// Redémarrages et mises à jour de la Station en attente de son retour.
     following: Mutex<HashMap<String, (follow::Pending, Instant)>>,
     /// Relevé demandé tout de suite (ouverture du menu de l'icône).
@@ -644,6 +650,7 @@ impl UiState {
         // Les pastilles d'origine (comptes KyberNow), hors du verrou des ordinateurs.
         let mut origins = account::origins(&computers, &from_accounts);
         let waking: Vec<String> = self.waking.locked().keys().cloned().collect();
+        let wake_notes = self.wake_notes.locked().clone();
         let pending: HashMap<String, Kind> = self.following.locked().iter().map(|(id, (p, _))| (id.clone(), p.kind)).collect();
         // Les ordinateurs dont une session passe par le relais (lu avant `live` : les deux verrous ne se tiennent jamais ensemble).
         let relayed = self.sessions_via_relay();
@@ -669,6 +676,7 @@ impl UiState {
                     (None, None) => (None, None),
                 };
                 let waking = waking.contains(&c.id);
+                let wake_note = wake_notes.get(&c.id).filter(|_| l.online == Some(false)).map(|(text, silent)| if waking { text } else { silent }.clone());
                 let station_pending = pending.get(&c.id).map(|k| k.code());
                 let via_relay = l.away || relayed.contains(&c.id);
                 let lend = l.lend.as_ref().and_then(crate::lending::HomeLend::of);
@@ -676,7 +684,7 @@ impl UiState {
                 let fingerprint_short = c.fingerprint.as_deref().map(console::short_fingerprint).unwrap_or_default();
                 let relay_label = c.account.as_ref().map(|a| kybernow_core::account::relay_label(&a.relay)).unwrap_or_default();
                 let address = format!("{}:{}", console::host_for_url(&c.host), c.port);
-                ComputerView { computer: c, fingerprint_short, problem: l.problem, address, relay_label, online: l.online, away: l.away, via_relay, info: l.info, preview, preview_source, waking, station_pending, lend, origin, offer }
+                ComputerView { computer: c, fingerprint_short, problem: l.problem, address, relay_label, online: l.online, away: l.away, via_relay, info: l.info, preview, preview_source, waking, wake_note, station_pending, lend, origin, offer }
             })
             .collect()
     }
@@ -1460,6 +1468,7 @@ fn follow_loop(app: AppHandle) {
                 continue;
             }
             state.waking.locked().remove(&id);
+            let silent = if step == follow::Wake::Online { state.wake_notes.locked().remove(&id).map(|n| n.1) } else { state.wake_notes.locked().get(&id).map(|n| n.1.clone()) };
             changed = true;
             log::info!("réveil de {} : {step:?}", c.name);
             if shell::app_in_front() {
@@ -1471,7 +1480,7 @@ fn follow_loop(app: AppHandle) {
                 let button = t("notify.connect", &[]);
                 shell::notify_to(&home, &t("notify.online_title", &[("name", &c.name)]), &t("notify.online_body", &[]), Some((&button, &link)));
             } else {
-                shell::notify_to(&home, &t("notify.no_answer_title", &[("name", &c.name)]), &t("notify.no_answer_body", &[]), None);
+                shell::notify_to(&home, &t("notify.no_answer_title", &[("name", &c.name)]), &silent.unwrap_or_else(|| t("notify.no_answer_body", &[])), None);
             }
         }
         for id in following {
@@ -2019,20 +2028,30 @@ fn open_admin(app: AppHandle, id: String) -> Result<(), String> {
     shell::open_url(&console_of(&app, &id)?.admin_url())
 }
 
-/// « Réveiller l'ordinateur » `id` (hors ligne) : le paquet magique vers ses
-/// cartes réseau gardées (`wake` de `Computer`, voir `kybernow_core::wake`),
-/// en diffusion et en direct. Rend le nombre de paquets partis. Refus, dans
-/// la langue de l'app : aucune carte connue (Station d'avant la 0.5.0, ou
-/// jamais vue allumée depuis), ou aucun paquet parti.
+/// « Réveiller l'ordinateur » `id` (hors ligne) : la demande part d'un autre
+/// ordinateur allumé de son réseau, sinon de celui-ci vers ses cartes gardées
+/// (`wake` de `Computer`, voir `kybernow_core::wake`). Rend qui l'a envoyée, à
+/// montrer. Refus, dans la langue de l'app : rien n'est parti, et pourquoi.
 #[tauri::command(async)]
-fn wake(app: AppHandle, id: String) -> Result<usize, String> {
+fn wake(app: AppHandle, id: String) -> Result<String, String> {
     let c = app.state::<UiState>().with_store(|s| s.get(&id).cloned()).ok_or_else(|| t("errors.unknown_computer", &[]))?;
-    let sent = kybernow_core::wake::send(&c.wake).map_err(|e| e.to_string())?;
-    log::info!("réveil de {} : {sent} paquets envoyés", c.name);
-    // L'app l'attend (2 min au plus), que la fenêtre soit ouverte ou non.
-    app.state::<UiState>().waking.locked().insert(id, Instant::now());
+    // Attendu dès maintenant (2 min au plus), que la fenêtre soit ouverte ou non.
+    let state = app.state::<UiState>();
+    state.wake_notes.locked().remove(&id);
+    state.waking.locked().insert(id.clone(), Instant::now());
     emit_computers(&app);
-    Ok(sent)
+    let lang = kybernow_core::i18n::current();
+    let outcome = kybernow_core::wake::run(&c.wake);
+    let text = outcome.text(lang);
+    if !outcome.sent() {
+        state.waking.locked().remove(&id);
+        emit_computers(&app);
+        return Err(text);
+    }
+    log::info!("réveil de {} : demande envoyée{}", c.name, if outcome.by.is_some() { " par un autre ordinateur" } else { "" });
+    state.wake_notes.locked().insert(id, (text.clone(), outcome.silent(lang, &c.name)));
+    emit_computers(&app);
+    Ok(text)
 }
 
 #[tauri::command(async)]

@@ -813,9 +813,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Ordinateurs qu'on réveille en ce moment (« Réveil de l'ordinateur… »). */
     val waking: StateFlow<Set<String>> = _waking.asStateFlow()
 
+    private val _wakeNotes = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Qui a envoyé la demande, puis ce qu'il faut vérifier si l'ordinateur ne revient pas (textes du cœur). */
+    val wakeNotes: StateFlow<Map<String, String>> = _wakeNotes.asStateFlow()
+
     /**
-     * « Réveiller l'ordinateur » : le paquet de réveil vers ses cartes (le cœur : diffusion du
-     * sous-réseau, 255.255.255.255 et en direct, ports 9 et 7), puis Admin interrogé toutes les
+     * « Réveiller l'ordinateur » : la demande part d'un autre ordinateur allumé de son réseau, sinon
+     * de cet appareil (le cœur, docs/reveil.md), puis Admin interrogé toutes les
      * 2 s, 2 min au plus, jusqu'à ce que l'ordinateur soit en ligne. Sans cible : « Réessayer ».
      */
     fun wake(id: String) {
@@ -825,20 +829,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (id in _waking.value) return
         _waking.value = _waking.value + id
         viewModelScope.launch {
-            val code = withContext(Dispatchers.IO) { Native.wake(WakeTarget.toJson(targets)) }
-            if (code != 0) {
+            _wakeNotes.value = _wakeNotes.value - id
+            val outcome = withContext(Dispatchers.IO) { Native.wake(WakeTarget.toJson(targets), h.name) }?.let { runCatching { JSONObject(it) }.getOrNull() }
+            outcome?.optString("text")?.takeIf { it.isNotEmpty() }?.let { _wakeNotes.value = _wakeNotes.value + (id to it) }
+            if (outcome?.optBoolean("sent") != true) {
                 // Rien n'est parti : pas deux minutes de « Réveil de l'ordinateur… » pour rien, on réessaie tout de suite (AND-21).
-                android.util.Log.w("KyberNow", "réveil : aucun paquet parti ($code)")
+                android.util.Log.w("KyberNow", "réveil : aucune demande partie")
                 _waking.value = _waking.value - id
                 retry(id)
                 return@launch
             }
             val start = System.currentTimeMillis()
-            while (System.currentTimeMillis() - start < 120_000) {
+            var back = false
+            while (!back && System.currentTimeMillis() - start < 120_000) {
                 delay(2000)
                 val current = hosts.value.firstOrNull { it.id == id } ?: break
-                if (check(current).online == true) break
+                back = check(current).online == true
             }
+            _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to outcome.optString("silent"))
             _waking.value = _waking.value - id
         }
     }

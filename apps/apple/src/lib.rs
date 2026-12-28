@@ -250,7 +250,8 @@ fn console_result<T: serde::Serialize>(r: Result<T, ConsoleError>, out: *mut *mu
 /// `kind` (`ethernet`, `wifi`), `armed` (Windows la laisse réveiller
 /// l'ordinateur ; nul : inconnu) et `name`, liste vide avec une Station
 /// d'avant la 0.5.0). L'app garde `wake` pour chaque ordinateur, tel quel,
-/// quand la liste n'est pas vide, et le rend à `kn_wake`.
+/// billet compris (`pass`, un secret), quand la liste n'est pas vide, et le
+/// rend à `kn_wake`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_console_info(c: *const KnConsole, out: *mut *mut c_char, error: *mut *mut c_char) -> i32 {
     kybernow_core::ffi_guard!(crate::KN_ERROR => {
@@ -544,31 +545,24 @@ pub unsafe extern "C" fn kn_console_admin_url(c: *const KnConsole) -> *mut c_cha
 
 // MARK: - Réveil par le réseau
 
-/// Aucune cible lisible dans `kn_wake` (ni adresse MAC) : l'app ne connaît
-/// pas encore la carte réseau de l'ordinateur.
-pub const KN_WAKE_NO_TARGET: i32 = 20;
-
-/// Réveille un ordinateur (Wake-on-LAN) : `targets_json`, les cartes gardées
-/// par l'app pour cet ordinateur (`wake` de `kn_console_info`, une liste ; une
-/// cible seule ou l'info entière passent aussi). Le paquet magique part vers
-/// la diffusion du sous-réseau de chaque carte, vers 255.255.255.255 et vers
-/// sa dernière adresse IPv4, en direct. Rend `KN_OK` dès qu'un paquet est
-/// parti, `KN_WAKE_NO_TARGET` sans cible lisible, `KN_ERROR` si aucun n'est
-/// parti. Sur iPhone, iPad et Apple TV, la diffusion demande l'autorisation
-/// `com.apple.developer.networking.multicast` (sinon refusée, souvent
-/// `EHOSTUNREACH`) : l'envoi direct part quand même, et l'appel réussit.
-/// Rapide, mais hors du fil principal comme tout envoi réseau.
+/// Réveille un ordinateur (docs/reveil.md) : `targets_json`, les cartes gardées
+/// par l'app pour cet ordinateur (`wake` de `kn_console_info`, billet compris :
+/// à garder tel quel) ; `name`, son nom. Un autre ordinateur allumé de son
+/// réseau envoie le paquet ; sinon cet appareil, vers la diffusion du
+/// sous-réseau de chaque carte, 255.255.255.255 et sa dernière adresse. Sur
+/// iPhone, iPad et Apple TV, la diffusion demande l'autorisation
+/// `com.apple.developer.networking.multicast` : l'envoi direct part quand même.
+///
+/// `out` : `{"sent", "by", "why", "no_target", "text", "silent"}`. `text` dit
+/// qui a envoyé la demande, à montrer pendant l'attente ; `silent`, à montrer si
+/// l'ordinateur ne revient pas. `KN_OK` si une demande est partie, sinon
+/// `KN_ERROR`. Quelques secondes au plus, hors du fil principal.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn kn_wake(targets_json: *const c_char) -> i32 {
+pub unsafe extern "C" fn kn_wake(targets_json: *const c_char, name: *const c_char, out: *mut *mut c_char) -> i32 {
     kybernow_core::ffi_guard!(crate::KN_ERROR => {
-        match wake::send(&wake::targets_from_json(&text(targets_json))) {
-            Ok(_) => KN_OK,
-            Err(wake::WakeError::NoTarget) => KN_WAKE_NO_TARGET,
-            Err(e) => {
-                log::warn!("réveil : {e}");
-                KN_ERROR
-            }
-        }
+        let outcome = wake::run(&wake::targets_from_json(&text(targets_json)));
+        give_to(out, outcome.to_json(kybernow_core::i18n::current(), &text(name)).to_string());
+        if outcome.sent() { KN_OK } else { KN_ERROR }
     })
 }
 

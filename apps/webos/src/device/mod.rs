@@ -50,6 +50,9 @@ use crate::ui::{self, canvas::Canvas, Assets};
 /// Ce qui revient à la boucle principale (fils de fond, rappels du cœur).
 pub enum Event {
     Polled { id: String, polled: Polled },
+    /// « Réveiller l'ordinateur » : les textes de l'attente et de l'ordinateur qui ne revient pas, ou pourquoi rien
+    /// n'est parti.
+    Woken { id: String, result: Result<(String, String), String> },
     /// Réponse d'Admin à un redémarrage ou une mise à jour de la Station
     /// (la version visée pour une mise à jour).
     Station { id: String, op: StationOp, result: Result<Option<String>, StationRefusal> },
@@ -929,6 +932,15 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
 #[allow(clippy::too_many_arguments)]
 fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Live>, video: &mut Video, actions: &mut Vec<Action>, pairing: &mut Vec<Arc<AtomicBool>>, tx: &Sender<Event>) {
     match e {
+        Event::Woken { id, result } => match result {
+            Ok((text, silent)) => app.wake_note = Some((id, text, silent)),
+            Err(e) => {
+                if app.waking.as_ref().is_some_and(|(w, _)| *w == id) {
+                    app.waking = None;
+                }
+                app.toast(e);
+            }
+        },
         Event::Polled { id, polled } => {
             if app.polled(&id, polled) {
                 app.store.save();
@@ -1561,14 +1573,11 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
                 jobs::station(h.clone(), op, force, app.store.device_id.clone(), tx.clone());
             }
         }
-        // « Réveil de l'ordinateur… » sur l'accueil (`App::waking`) ; un envoi
-        // impossible le dit, et le bouton revient.
+        // « Réveil de l'ordinateur… » sur l'accueil (`App::waking`), le temps que
+        // la réponse arrive (`Event::Woken`).
         Action::Wake(id) => {
             let Some(h) = app.store.host(&id) else { return };
-            if let Err(e) = jobs::wake(h) {
-                app.waking = None;
-                app.toast(e);
-            }
+            jobs::wake(h.clone(), tx.clone());
         }
         Action::Rumble { pad, low, high, triggers } => pads.test_rumble(pad, low, high, triggers),
     }

@@ -472,25 +472,18 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wakeParseMa
     })
 }
 
-/// Réveille un ordinateur (Wake-on-LAN) : `targets_json`, les cartes gardées
-/// par l'app pour cet ordinateur (`wake` de `consoleInfo`, une liste ; une
-/// cible seule, par exemple `{"mac": "…", "ipv4": "…"}` d'une adresse saisie,
-/// passe aussi). Le paquet magique part vers la diffusion du sous-réseau de
-/// chaque carte, vers 255.255.255.255 et vers sa dernière adresse IPv4, en
-/// direct. Rend 0 dès qu'un paquet est parti, 20 sans cible lisible, 1 si
-/// aucun n'est parti. Rapide, mais hors du fil principal.
+/// Réveille un ordinateur (docs/reveil.md) : `targets_json`, les cartes gardées
+/// par l'app pour cet ordinateur (`wake` de `consoleInfo`, billet compris ; ou
+/// une adresse saisie), et son nom. Un autre ordinateur allumé de son réseau
+/// envoie le paquet, sinon cet appareil. Rend `{"sent", "by", "why",
+/// "no_target", "text", "silent"}` : `text` pendant l'attente, `silent` si
+/// l'ordinateur ne revient pas. Quelques secondes au plus, hors du fil principal.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wake(mut env: Env, _: JClass, targets_json: JString) -> jint {
-    kybernow_core::ffi_guard!(1 => {
-        let json = string(&mut env, &targets_json);
-        match wake::send(&wake::targets_from_json(&json)) {
-            Ok(_) => 0,
-            Err(wake::WakeError::NoTarget) => 20,
-            Err(e) => {
-                log::warn!("réveil : {e}");
-                1
-            }
-        }
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wake(mut env: Env, _: JClass, targets_json: JString, name: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let (json, name) = (string(&mut env, &targets_json), string(&mut env, &name));
+        let outcome = wake::run(&wake::targets_from_json(&json));
+        give(&mut env, &outcome.to_json(kybernow_core::i18n::current(), &name).to_string())
     })
 }
 

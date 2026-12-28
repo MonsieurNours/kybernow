@@ -217,6 +217,10 @@ pub struct Info {
     /// d'abord. Les apps les gardent pour chaque ordinateur : voir [`crate::wake`].
     #[serde(default, deserialize_with = "crate::wake::lenient")]
     pub wake: Vec<WakeTarget>,
+    /// De quoi le faire réveiller par une autre Station (docs/reveil.md) : lu
+    /// par [`Console::info`], qui le range dans la première carte de `wake`.
+    #[serde(default, skip_serializing, deserialize_with = "crate::wake::others::lenient")]
+    pub(crate) wake_pass: Option<crate::wake::others::Offer>,
     /// KyberNow Share (Station 0.8.0 et suivantes) ; `None` avec une Station
     /// antérieure : voir [`crate::share::ShareAvailability`].
     #[serde(default)]
@@ -842,6 +846,35 @@ fn take_note<T>(console: usize, slot: impl FnOnce(&mut CallNotes) -> &mut Option
     })
 }
 
+/// [`Console::again`].
+#[derive(Clone)]
+pub(crate) struct Again {
+    base: String,
+    host: String,
+    authorization: Auth,
+    fingerprint: Option<String>,
+    relay: Option<crate::relay::RelayRoute>,
+}
+
+impl Again {
+    pub fn console(&self) -> Console {
+        let mut c = Console::build(&self.host, 0, self.authorization.clone(), self.fingerprint.clone());
+        c.base = self.base.clone();
+        c.relay = self.relay.clone().map(|route| RelayLink { route, tunnel: Mutex::new(None) });
+        c
+    }
+
+    #[cfg(test)]
+    pub fn set_fingerprint(&mut self, fp: &str) {
+        self.fingerprint = Some(fp.to_string());
+    }
+
+    /// Le certificat de la Station, exigé de la prochaine connexion.
+    pub fn fingerprint(&self) -> Option<&str> {
+        self.fingerprint.as_deref()
+    }
+}
+
 impl RelayLink {
     fn tunnel(&self) -> std::result::Result<crate::relay::RelayTunnel, crate::relay::RelayError> {
         let mut slot = self.tunnel.lock().unwrap();
@@ -914,6 +947,12 @@ impl Console {
         }
     }
 
+    /// Comme si ce certificat venait d'être vu.
+    #[cfg(test)]
+    pub(crate) fn see(&mut self, fp: &str) {
+        *self.seen.lock().unwrap() = Some(fp.to_string());
+    }
+
     #[cfg(test)]
     pub(crate) fn has_account(&self) -> bool {
         !matches!(self.authorization, Auth::None)
@@ -975,6 +1014,18 @@ impl Console {
         c.base = self.base.clone();
         c.relay = Some(RelayLink { route: link.route.clone(), tunnel: Mutex::new(None) });
         Some(c)
+    }
+
+    /// De quoi refaire plus tard une console vers la même Station : même
+    /// compte, même chemin, et le certificat vu cette fois-ci.
+    pub(crate) fn again(&self) -> Again {
+        Again {
+            base: self.base.clone(),
+            host: self.host.clone(),
+            authorization: self.authorization.clone(),
+            fingerprint: self.fingerprint_seen(),
+            relay: self.relay.as_ref().map(|l| l.route.clone()),
+        }
     }
 
     /// Le tunnel de cette console (ouvert s'il ne l'est pas) : la session y
@@ -1231,6 +1282,10 @@ impl Console {
         self.with_fresh_token(|| {
             let r = self.request("GET", "api/stream/info", timeout).call();
             self.read(r)
+        })
+        .map(|mut info: Info| {
+            crate::wake::others::seen(self, &mut info);
+            info
         })
         .inspect(|_| self.note_accepted())
         .inspect_err(|e| {

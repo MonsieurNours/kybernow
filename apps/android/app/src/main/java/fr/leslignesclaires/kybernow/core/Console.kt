@@ -106,7 +106,12 @@ data class WakeTarget(
     val kind: String = "",
     val armed: Boolean? = null,
     val name: String = "",
+    /** Le billet pour qu'un autre ordinateur le réveille (docs/reveil.md), gardé tel quel : un secret, lu par le cœur seul. */
+    val pass: String? = null,
 ) {
+    // Jamais dans un journal.
+    override fun toString() = "WakeTarget($mac)"
+
     fun json(): JSONObject = JSONObject()
         .put("mac", mac)
         .put("ipv4", ipv4 ?: JSONObject.NULL)
@@ -114,6 +119,7 @@ data class WakeTarget(
         .put("kind", kind)
         .put("armed", armed ?: JSONObject.NULL)
         .put("name", name)
+        .apply { pass?.let { put("pass", JSONObject(it)) } }
 
     companion object {
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
@@ -127,6 +133,7 @@ data class WakeTarget(
                 kind = o.text("kind") ?: "",
                 armed = if (o.isNull("armed")) null else o.optBoolean("armed"),
                 name = o.text("name") ?: "",
+                pass = o.optJSONObject("pass")?.toString(),
             )
         }
 

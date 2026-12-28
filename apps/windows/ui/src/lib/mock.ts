@@ -1734,19 +1734,22 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
         ? "the computer's network card is unknown: the app learns it from KyberNow Station (0.5.0 or later) while the computer is on"
         : "carte réseau de l'ordinateur inconnue : l'app l'apprend de KyberNow Station (0.5.0 ou plus récente) quand l'ordinateur est allumé"
     if (!c.online) {
-      change(a.id, (x) => (x.waking = true))
+      const en = i18n.lang === 'en'
+      // Texte du cœur (`wake.sent_by`), par un autre ordinateur allumé.
+      const note = en ? 'Request sent by Studio Mac. Starting up can take a minute.' : 'Demande envoyée par Mac du studio. Le démarrage peut prendre une minute.'
+      change(a.id, (x) => ((x.waking = true), (x.wake_note = note)))
       setTimeout(
         () =>
           change(a.id, (x) => {
             x.waking = false
+            x.wake_note = null
             x.online = true
             x.info = { hostname: x.name.toUpperCase(), os: x.os, gpu: x.gpu, av1: false, admin_version: '0.5.0', virtual_display: { available: true }, station: station('0.5.0'), wake: x.wake }
           }),
         6000,
       )
     }
-    // Diffusion, 255.255.255.255 et adresse directe, ports 9 et 7.
-    return c.wake.length * 6
+    return ''
   },
   open_admin: (a) => {
     const c = computers.find((x) => x.id === a.id)

@@ -120,7 +120,7 @@ final class Notifier: NSObject {
                      body: String(localized: "Vous pouvez vous connecter."))
             } else {
                 post(.wakeTimeout, host: id, title: String(localized: "\(host.name) ne répond toujours pas"),
-                     body: String(localized: "Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système)."))
+                     body: app.store.wakeNotes[id] ?? String(localized: "Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système)."))
             }
         }
     }
