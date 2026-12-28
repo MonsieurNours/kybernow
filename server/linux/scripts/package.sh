@@ -63,6 +63,38 @@ install -m 755 "$TARGET/release/kyber-admin" "$TARGET/release/kybernow-display" 
 # FFmpeg du runtime de Kyber (en-têtes encore là : retirés plus bas).
 "$ROOT/server/encoder-check/build.sh" linux "$RT_SRC" "$LIB/bin/kybernow-encoder-check"
 cp -a "$RT_SRC/bin" "$RT_SRC/lib" "$LIB/runtime/"
+
+echo "==> Moteur web (kyclient_wasm)"
+(
+    export RUSTUP_TOOLCHAIN="$KYBER_RUSTC" LC_ALL=C
+    kyber_toolchain_check rustc wasm-bindgen binaryen
+    KYWEB="${KYBER_WEB_DIR:-$ROOT/third_party/kyber-web}"
+    WEB="$WORK/kyber-web"
+    OUT="$LIB/runtime/webclient"
+    mkdir -p "$WEB/kysdk/kyctl" "$OUT"
+    git -C "$KYWEB" archive HEAD | tar -x -C "$WEB"
+    git -C "$KYBER_DIR/kysdk/kyctl" archive HEAD | tar -x -C "$WEB/kysdk/kyctl"
+    for r in kymedia kymux kynput kyutil; do
+        ln -s "$KYBER_DIR/kysdk/$r" "$WEB/kysdk/$r"
+    done
+    for p in "$ROOT"/server/kyber-patches/*.patch; do
+        case "${p##*/}" in
+            *-kyberweb-*) kyber_patch_put "$p" "$WEB" ;;
+            *-kywebplayer-* | *-kyctlweb-*) kyber_patch_put "$p" "$WEB/kysdk/kyctl" ;;
+        esac
+    done
+    cd "$WEB"
+    RUSTFLAGS=--cfg=web_sys_unstable_apis cargo build --release -p kyclient-wasm \
+        --target wasm32-unknown-unknown --target-dir "$WEB/target"
+    "$(kyber_wasm_bindgen)" --target web --no-typescript --out-dir "$OUT" \
+        target/wasm32-unknown-unknown/release/kyclient_wasm.wasm
+    wasm-opt -Os -g "$OUT/kyclient_wasm_bg.wasm" -o "$OUT/kyclient_wasm_bg.wasm"
+    cp kysdk/kyctl/kywebplayer/js/{audio_worklet,spinlock}.js "$OUT/"
+    for f in kyclient_wasm.js kyclient_wasm_bg.wasm audio_worklet.js spinlock.js; do
+        [ -s "$OUT/$f" ] || { echo "$OUT/$f absent ou vide" >&2; exit 1; }
+    done
+)
+
 # L'aide du micro de l'appareil (docs/micro.md, flux montant du correctif 0085), à côté de
 # kycontroller ; libopus du runtime. Joue par pactl et pacat (pulseaudio-utils).
 "$ROOT/server/micro/build.sh" linux "$RT_SRC" "$LIB/runtime/bin/kybernow-micro"
