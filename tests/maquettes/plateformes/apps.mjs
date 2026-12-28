@@ -20,7 +20,7 @@ const station=cadre=>async(L,o)=>{const systeme=L.filter(q=>q.ecran.comparaison=
  const s=[],V=systeme.length?vues():{};for(const q of systeme){const v=V[q.ecran.id.replace(/^barre\./,'')]?.[q.langue];if(!v){s.push({cle:q.cle,erreur:'pas encore dans la vitrine'});continue}
   const avis=v.view.notices.at(-1),dit=/\.avis\./.test(q.ecran.id)?['KyberNow Station',q.langue==='fr'?'maintenant':'now',avis?.title,avis?.text,...(avis?.buttons||[]).map(b=>b.text)]:v.view.menu.filter(i=>i.text).flatMap(i=>[i.text,i.key]);
   ecris(join(o.sortie,`${q.ecran.id}.${q.langue}.${q.theme}.json`),{taille:[0,0],elements:dit.filter(Boolean).map(texte=>({texte,r:[0,0,0,0]}))})}
- const reste=L.filter(q=>q.ecran.comparaison!=='textes');return reste.length?[...s,...await captureWeb(reste,{...o,cadre,serveur:panneauStation,adresse:q=>`?vitrine=${q.ecran.id}&langue=${q.langue}&theme=${q.theme}`})]:s};
+ const reste=L.filter(q=>q.ecran.comparaison!=='textes');return reste.length?[...s,...await captureWeb(reste,{...o,cadre,serveur:panneauStation,adresse:q=>`?vitrine=${q.montre.id}&langue=${q.langue}&theme=${q.theme}`})]:s};
 
 export const APPS={
  'installateur-link':{etat:'marche : vitrine d’exemple, 6 écrans',capture:viteApp('apps/windows/setup/ui'),manque:'les autres écrans dans src/lib/vitrine.ts, et la vraie fenêtre dans la VM Windows avant la livraison'},

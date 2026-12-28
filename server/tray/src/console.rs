@@ -16,6 +16,7 @@ use serde_json::Value;
 use crate::i18n::t;
 use crate::http;
 
+#[cfg(not(target_os = "linux"))]
 fn env_dir(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(fallback))
 }
@@ -197,12 +198,14 @@ fn describe(reply: &http::Reply) -> String {
 
 /// Code d'initialisation écrit par la console quand son mot de passe a été
 /// effacé (lisible en administrateur seulement).
+#[cfg(windows)]
 pub fn data_setup_code_path() -> PathBuf {
     env_dir("ProgramData", r"C:\ProgramData").join(r"KyberNow\setup-code.txt")
 }
 
 /// Copie du code laissée par la partie élevée de « Réinitialiser le mot de
 /// passe » dans le profil du compte (`%LOCALAPPDATA%\KyberNow\setup-code.txt`).
+#[cfg(windows)]
 pub fn handoff_path() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(r"KyberNow\setup-code.txt"))
 }
@@ -214,6 +217,7 @@ pub fn read_code(path: &std::path::Path) -> Option<String> {
 /// Code d'initialisation pour l'icône ordinaire : la copie laissée par la
 /// partie élevée (lue puis effacée), sinon celui de ProgramData si ce compte
 /// peut le lire.
+#[cfg(windows)]
 pub fn take_setup_code() -> Option<String> {
     if let Some(path) = handoff_path()
         && let Some(code) = read_code(&path)

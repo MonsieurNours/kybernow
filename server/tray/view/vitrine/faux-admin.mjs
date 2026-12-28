@@ -4,6 +4,9 @@
 //   node faux-admin.mjs <dossier> [port]   écrit <dossier>/kybernow.json et <dossier>/admin/local-token, puis écoute
 //   curl -k https://127.0.0.1:<port>/essai/win.station.att?langue=fr   change de situation
 //   curl -k https://127.0.0.1:<port>/essai/demandes                    ce que l'icône a demandé
+//
+// Pour une VM : ECOUTE=<adresse de l'hôte côté VM>, et dans la VM une redirection de 127.0.0.1:<port> vers elle.
+// VUES=<fichier> reprend des vues déjà calculées (examples/vitrine.rs).
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes, X509Certificate } from 'node:crypto'
 import { createServer } from 'node:https'
@@ -68,4 +71,4 @@ createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (q, r) => {
     if (path === 'update') return answer({ current: '0.90.0', installing: false })
     answer({ ok: true })
   })
-}).listen(port, '127.0.0.1', () => console.log(`Admin d'essai : https://127.0.0.1:${port}/, dossier ${dir}`))
+}).listen(port, process.env.ECOUTE ?? '127.0.0.1', () => console.log(`Admin d'essai : https://${process.env.ECOUTE ?? '127.0.0.1'}:${port}/, dossier ${dir}`))

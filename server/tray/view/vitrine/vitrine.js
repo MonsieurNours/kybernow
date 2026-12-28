@@ -2,7 +2,9 @@
 // serveur.mjs ajoute ce script à la page.
 const q = new URLSearchParams(location.search)
 const root = document.documentElement
-const id = (q.get('vitrine') ?? '').replace(/^barre\./, '')
+// « horloge » : le panneau naît de l'icône, un instant après le clic, comme dans la maquette.
+const geste = q.get('vitrine') === 'mouvement.horloge'
+const id = geste ? 'win.station.repos' : (q.get('vitrine') ?? '').replace(/^barre\./, '')
 const vues = await (await fetch('/vues.json')).json()
 const vue = vues[id]?.[q.get('langue') ?? 'fr']
 
@@ -25,7 +27,7 @@ document.head.append(style)
 if (!vue) root.dataset.vitrine = 'inconnue'
 else {
   window.ipc = { postMessage() {} }
-  // L'heure s'arrête : un enregistrement affiche la durée de la maquette.
+  // L'heure de la page s'arrête : un enregistrement affiche la durée de la maquette.
   const t0 = performance.now()
   performance.now = () => t0
   const until = async (ok) => { while (!ok()) await new Promise((r) => setTimeout(r, 5)) }
@@ -41,7 +43,10 @@ else {
   else bureau.append(surface)
   document.body.append(bureau)
   window.kn.state(view.panel)
-  window.kn.open({ page })
+  if (geste) {
+    surface.hidden = false
+    window.kn.state(view.panel)
+  } else window.kn.open({ page })
   if (copied) document.querySelector('[data-copy]').click()
   await document.fonts.ready
   await Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
@@ -53,6 +58,11 @@ else {
     const y = Math.round(r.top)
     bureau.style.top = `${-y}px`
     if (view.panel.os === 'windows' && y % 2) bureau.style.transform = 'translateY(-.3333px)'
+  }
+  if (geste) {
+    surface.hidden = true
+    const b = bureau.getBoundingClientRect()
+    setTimeout(() => window.kn.open({ page, from: { x: b.left + 1103.28, y: b.top + 672.5, width: 32, height: 36 } }), 172)
   }
   root.dataset.vitrine = 'prete'
 }
