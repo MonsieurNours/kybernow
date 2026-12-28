@@ -100,7 +100,7 @@ pub fn home_policy(domain: &str, port: u16, zone: Option<&str>) -> String {
 }
 
 /// La politique des pages des comptes : la même, plus le script des passkeys (`/assets/passkey.js`, lot 1b).
-pub const ACCOUNT_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+pub const ACCOUNT_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// La politique de la page d'un journal (docs/relais.md, « Dépôt d'un journal ») : celle des pages, plus
 /// son script (`/assets/journal.js`) et ses requêtes vers le relais. Rien d'un autre site.
@@ -463,9 +463,15 @@ async fn gestion_page(hub: &Hub, approvals: Option<Arc<crate::approval::Approval
     let cfg = hub.cfg.clone();
     let accounts = hub.accounts.clone();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default();
+    let net = crate::gestion::Network {
+        linked: hub.linked(),
+        certificate: hub.certs.expires_in(),
+        old_compose: crate::config::stale_compose(|k| std::env::var(k).ok()).map(|_| crate::config::COMPOSE_ONCE.to_string()),
+        uptime: hub.started.elapsed().as_secs() as i64,
+    };
     let reply = tokio::task::spawn_blocking(move || {
         let r = crate::gestion::Request { post, path: &path, query: &query, form: &form, cookies: &cookies, ip, lang, cross_site: cross, now };
-        crate::gestion::Gestion::global().handle(&r, &cfg.access, approvals.as_deref(), accounts.as_deref())
+        crate::gestion::Gestion::global().handle(&r, &cfg.access, approvals.as_deref(), accounts.as_deref(), &net)
     })
     .await;
     let Ok(reply) = reply else { return html(StatusCode::INTERNAL_SERVER_ERROR, pages::relay_busy(lang, "/")) };

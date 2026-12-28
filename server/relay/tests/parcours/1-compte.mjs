@@ -14,6 +14,7 @@ export default async function({navigateur,mail,totp,dit,base,dodo,etat,attends})
  await attends(()=>N.js(`!document.querySelector('form').hidden`),'le formulaire revient',12000).then(()=>N.texte('L’ordinateur ne s’est pas ouvert. Réessayez.','rien ne s’est ouvert : le formulaire revient, et le dit'),()=>dit(false,'le formulaire revient'));
  await N.d('Fetch.disable');
  await N.va('/');await N.clique('Créer un compte');await N.voit('Créer votre compte');
+ await N.d('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'active'}]});const coche=()=>N.js(`getComputedStyle(document.querySelector('[name=conditions]+i .pic')).visibility`);const vide=await coche();await N.js(`document.querySelector('[name=conditions]').checked=true`);dit(vide==='hidden'&&await coche()==='visible','contraste forcé : la coche ne se voit que cochée');await N.js(`document.querySelector('[name=conditions]').checked=false`);await N.d('Emulation.setEmulatedMedia',{features:[]});
  await N.ecris('#name','Camille');await N.ecris('#email','camille@');await N.ecris('#password','azertyu');await N.clique('Créer le compte');
  await N.voit('Créer votre compte','inscription refusée');for(const t of ['Il manque la fin de l’adresse','Encore 3 caractères.','Cochez cette case'])await N.texte(t);
  dit(await N.js(`document.activeElement.id==='email'&&document.querySelectorAll('[autofocus]').length===1&&!!document.querySelector('#email-e[role=alert]')`),'le curseur va dans le premier champ faux, et l’erreur est annoncée');
@@ -28,7 +29,7 @@ export default async function({navigateur,mail,totp,dit,base,dodo,etat,attends})
  const cle=await N.js(`document.querySelector('.w-cle').textContent`);
  await N.ecris('#code','000000');await N.clique('Activer');await N.texte('Vérifiez que l’heure du téléphone','code de l’application refusé');
  await N.ecris('#code',totp(cle));await N.clique('Activer');await N.voit('Gardez ces codes de secours');
- const secours=await N.js(`document.querySelector('.w-codes li').textContent`);await N.clique('J’ai gardé mes codes');
+ const [secours,autre]=await N.js(`[...document.querySelectorAll('.w-codes li')].map(e=>e.textContent)`);await N.clique('J’ai gardé mes codes');
  // sortir, revenir par la passkey
  const sors=async()=>{await N.d('Network.clearBrowserCookies')};
  await sors();await N.va('/compte');await N.voit('Se connecter à votre compte');
@@ -53,6 +54,5 @@ export default async function({navigateur,mail,totp,dit,base,dodo,etat,attends})
  // deux personnes : l'une rattache ses ordinateurs, connecte une télé, donne un lien
  await N.va('/compte/connexion');await N.ecris('#email','camille@exemple.org');await N.ecris('#password',NEUF);await N.clique('Se connecter à votre compte','button');await N.voit('Encore une étape');await N.ecris('#code',totp(cle,1));await N.clique('Continuer');await N.voit('|/compte/');
  for(const [i,nom] of [[0,'PC du bureau'],[1,'Station 3D']]){await N.va(etat.rattacher[i]);await N.voit('Rattacher '+nom);await N.clique('Rattacher','button');await dodo(400);await N.texte(nom,'rattaché : '+nom)}
- const api=async(chemin,corps)=>N.js(`fetch(${JSON.stringify(chemin)},{method:'POST',headers:{'content-type':'application/json'},body:${JSON.stringify(JSON.stringify(corps))}}).then(r=>r.json())`);
- return {N,api}
+ etat.secours=autre;
 }

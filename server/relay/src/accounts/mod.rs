@@ -37,6 +37,7 @@ pub mod moves;
 pub mod pages;
 pub mod people;
 pub mod password;
+pub mod reach;
 pub mod settings;
 pub mod sso;
 pub mod station_groups;
@@ -369,6 +370,10 @@ pub struct Accounts {
     /// « Appareils approuvés » du relais (`[access] approval`, `RELAY_APPROVAL`) : la page de
     /// consentement de l'appareil n'est alors qu'une confirmation, passée d'office sinon.
     pub approval_required: bool,
+    /// Les comptes qui gèrent le relais (`[access] managers`, `RELAY_MANAGERS`) : « Votre relais ».
+    pub managers: Vec<String>,
+    /// Le dernier essai du SSO depuis `/gestion` : quand, et s'il a abouti (en mémoire).
+    pub sso_tested: Mutex<Option<(i64, bool, usize)>>,
 }
 
 /// Pourquoi une identité d'un fournisseur n'ouvre pas de compte.
@@ -433,6 +438,8 @@ impl Accounts {
             devices: devices::Devices::default(),
             sso: sso::Sso::none(),
             approval_required: false,
+            managers: Vec::new(),
+            sso_tested: Mutex::new(None),
         }
     }
 
@@ -473,6 +480,11 @@ impl Accounts {
         let s = db.session(&token_hash(token), self.now()).ok()??;
         let a = db.account(s.account).ok()??;
         (s.mfa_done && a.verified() && !a.suspended()).then_some(a.email)
+    }
+
+    /// Cette adresse gère le relais.
+    pub fn manages_relay(&self, email: &str) -> bool {
+        self.managers.iter().any(|m| m.eq_ignore_ascii_case(email))
     }
 
     /// Le compte d'une identité venue d'un fournisseur (SSO, docs/relais-prive-et-sso.md, 2) :

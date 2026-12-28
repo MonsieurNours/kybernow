@@ -48,7 +48,7 @@ En haut : « Réglages de l'app » / “App settings” (Link OS : « Réglages 
 
 ## Connexion
 
-L'écran de connexion montre les étapes, rien d'autre :
+L'écran de connexion montre les étapes, rien d'autre. Depuis la 0.90, les trois restent visibles : les faites sont pleines, celle en cours est traversée par une lumière, celles à venir sont grisées ([refonte-0.90/FONCTIONS.md](refonte-0.90/FONCTIONS.md), « La connexion » ; calcul commun : [plongee.md](plongee.md), « Les étapes »). Au bout de 8 secondes, une phrase sous l'étape dit « Plus long que d'habitude. » et ce que l'on attend ; sa place est déjà gardée, « Annuler » ne bouge jamais.
 
 | Étape | Français | English |
 |---|---|---|
@@ -283,7 +283,9 @@ Les rubriques, dans cet ordre ; une rubrique vide ne se montre pas :
 | F | « Plein écran » (« Sauf avec plusieurs écrans ») | “Full screen” (“Not with several displays”) | Mac, Windows, Linux |
 | M | « Souris des jeux ou du bureau » | “Game or desktop mouse” | Mac, Windows, Linux |
 | M | « Barre de session » ; au téléviseur « Menu » | “Session bar”; on a TV “Menu” | Android |
-| O | « Ordinateur suivant » (« Avec plusieurs sessions ouvertes ») | “Next computer” (“With several sessions open”) | Mac, Windows, Linux |
+| B | « Ouvrir ou fermer la barre » | “Open or close the bar” | Mac (0.90) |
+| O | « Écrans et autres ordinateurs » | “Displays and other computers” | Mac (0.90) |
+| O | « Ordinateur suivant » (« Avec plusieurs sessions ouvertes ») | “Next computer” (“With several sessions open”) | Windows, Linux |
 | P | « Stylet : pression ou souris » | “Pen: pressure or mouse” | Mac, iPad, Windows, Linux, Android |
 | R | « Enregistrer ou arrêter » (« Quand l'ordinateur enregistre ») | “Record or stop” (“When the computer records”) | Mac, Windows, Linux, Android, iPad |
 | S | « Statistiques » | “Statistics” | Mac, Windows, Linux, Android, iPad |
@@ -375,6 +377,21 @@ Face à une Station Mac (session en cours) : la ligne « ⌘ : touche ⊞ » du 
 | Téléphone ou tablette sans clavier ni manette | pas d'avis | |
 
 L'icône : un clavier ; une manette quand l'avis parle de la manette ; une télécommande pour Retour. Cet avis remplace le rappel de l'Apple TV à l'arrivée de l'image d'une partie (« Retour ou Options + Create + L1 + R1 : menu »). Une aide déjà en bas de l'image (partie PlayStation : « Cliquez dans l'image… ») attend la fin de l'avis.
+
+**Les trois premières sessions d'un ordinateur** (0.90, toutes les apps, décision du 28/12/2026), un autre avis prend sa place : où est le menu. Il se montre **en haut** de l'image, cinq secondes. À partir de la quatrième session, le rappel des raccourcis revient, à chaque session. Jamais les deux dans la même session.
+
+| Appareil | Français | English |
+|---|---|---|
+| Barre en haut (Mac, Windows, Linux au bureau) | « Le menu est en haut de l'écran : approchez le pointeur du bord. » | “The menu is at the top of the screen: move the pointer to the edge.” |
+| Bouton flottant | « Le menu est dans ce bouton. Glissez-le où il ne gêne pas. » | “The menu is in this button. Drag it out of the way.” |
+| Téléphone, tablette | « Le menu se tire depuis le bord droit de l'écran. » | “Pull the menu in from the right edge of the screen.” |
+| Télé, manette branchée, ou souris des jeux (l'image a pris le pointeur) | le rappel des raccourcis, dès la première session : il dit déjà comment ouvrir le menu | |
+
+- Le compte est tenu par ordinateur et par appareil, à l'arrivée de la première image. Une reconnexion, un changement d'écran ou une connexion annulée ne comptent pas.
+- Un invité, un ami qui emprunte et une partie sur console gardent le rappel des raccourcis.
+- Cet avis n'en efface aucun : avec « Manettes indisponibles sur cet ordinateur. », les deux se suivent.
+- « Rappel à chaque session » coupé : ni l'un ni l'autre.
+- Textes : `session.arrival` dans `apps/core/src/i18n/ecrans`.
 
 ### Réglages de l'app
 
@@ -1393,7 +1410,8 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 ### Ce qui ne change pas
 
 - Les principes, le vocabulaire et le ton. Un bouton tient sur une ligne ; « Se connecter » est réservé à un ordinateur.
-- Rien sur l'image quand elle arrive. L'avis des raccourcis reste régi par « Avis à chaque session ».
+- Rien sur l'image quand elle arrive, sauf un seul avis bref (« Avis à chaque session »).
+- On entre dans l'image à la première image vraiment décodée ; d'ici là, « Premières images » et « Annuler ». Le texte de fin attend que l'image soit rentrée dans le bloc. Une session arrêtée toute seule dit « La session s'est arrêtée » et pourquoi, à la place de « Session terminée ».
 - Mêmes écrans, mêmes mots et même ordre dans toutes les apps ; seule la forme suit l'appareil.
 
 ### Matière
@@ -1424,7 +1442,7 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 | Section | Dans la 0.90 |
 |---|---|
 | Accueil | Le bloc et l'ordinateur choisi ; dessous, ses jeux et ses apps ; les autres ordinateurs par le bloc en petit. Recherche ⌘K ou Ctrl+K sur ordinateur, hors session |
-| Barre de session | **Ordinateur · État ╱ Image · Son · Commandes · Partager · micro · caméra · plein écran · Se déconnecter.** Chaque groupe porte son nom et son état. Le menu « Plus » disparaît : la barre se resserre |
+| Barre de session | **Ordinateur · État ╱ Image · Son · Commandes · Partager · micro · caméra · plein écran · Se déconnecter.** Chaque groupe porte son nom et son état. Le menu « Plus » disparaît. La barre se resserre dans cet ordre : le texte de « Se déconnecter », puis les états et noms de Son, Commandes et Partager, puis l'état d'Image ; en dernier recours elle défile |
 | Bouton flottant | Une pastille qui se glisse et se range au bord le plus proche ; son menu s'ouvre du côté libre. Le choix « Barre en haut » ou « Bouton flottant » est illustré |
 | Menu de session de l'Apple TV, menus en tuiles | La même barre, en bas de l'image, sur toutes les télés ; L1 + R1 + Start + Select l'ouvre et ramène au jeu depuis n'importe quel niveau, Retour remonte d'un niveau |
 | Téléphone et tablette | Une poignée au bord droit, un tiroir ; une feuille par le bas, téléphone debout |
@@ -1432,6 +1450,49 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 | Icône près de l'horloge | Une couleur, sept états lisibles sans elle ; un panneau au clic sur Windows et Mac, le menu du système au clic droit et sous Linux |
 
 Le détail est dans `docs/refonte-0.90` : [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (démarrage, Link OS, console portable) et [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Le lot d'une app recopie ici, dans la section concernée, ce qui devient la règle, et retire l'ancienne quand plus aucune app ne la suit.
+
+### La session
+
+Faite sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `session` et `settings` dans `apps/core/src/i18n/ecrans`.
+
+**Un panneau par groupe.** Un clic sur un groupe ouvre son panneau, un second le ferme ; un clic sur l'image ou Échap ferme le panneau, puis la barre. Un seul panneau à la fois. La barre ne se referme pas tant qu'un panneau est ouvert.
+
+| Groupe | Dans son panneau |
+|---|---|
+| Ordinateur | l'écran affiché ; adapter ou remettre la définition ; les autres ordinateurs (ouvrir, afficher, réveiller) ; ses réglages |
+| État | « Statistiques » : la latence, le trajet d'une image, les courbes, le débit visé, les pertes ; « Garder à l'écran » laisse trois chiffres en bas à droite, barre fermée |
+| Image | les profils, ce que l'on reçoit, puis deux parties : « S'applique tout de suite » et « Relance l'image un instant » |
+| Son | les voies, « Couper le son ici », « Garder le son », le micro, la caméra |
+| Commandes | les touches à envoyer, la souris, le stylet, le mode immersif, le menu de session, le presse-papiers, les manettes ; « Raccourcis » |
+| Partager | trois onglets : partager, prêter, enregistrer |
+
+- **Un réglage changé à la main** garde le nom du profil de départ : « Personnalisé, à partir de Jeu », et « Revenir à Jeu ».
+- **Un réglage qui ne peut pas changer en session** (voies du son, presse-papiers, manette vue par les jeux) est gardé, et sa ligne dit « À partir de la prochaine connexion ».
+- **Un choix impossible** reste visible, barré, avec sa raison.
+- **« Créer un code »** : ouvrir l'onglet « Partager » ne partage rien ; le code naît d'un clic.
+- **Partir** : la question ne vient que si partir arrête autre chose, un enregistrement ou un partage. Un ami choisit entre se déconnecter et rendre l'ordinateur.
+
+**Avis.** Un seul à la fois, en haut de l'image ; sous la barre ouverte ; en bas quand un panneau est ouvert. Une demande se règle dans l'avis même : « Refuser », « Accepter ».
+
+**« Le réseau ralentit ».** Le débit tombe au-dessous des deux tiers de celui voulu pendant trois secondes : un avis le dit, avec « Voir pourquoi » (les statistiques) et « Alléger l'image » (1920 × 1080 à 60 Hz, pour cette session). Une fois toutes les dix minutes au plus ; jamais à un invité ni à un ami.
+
+**Témoins.** Barre fermée, en haut à gauche : l'enregistrement et son temps, la caméra, le micro. Avec le bouton flottant, ils sont accolés au bouton. Une app les trace dans l'image, ou d'une façon qui n'ajoute pas de retard.
+
+**Image coupée.** L'image se fend et s'assombrit. « La connexion est coupée » dit que l'ordinateur continue, avec « Se déconnecter » et « Réessayer ». Au retour : « C'est reparti, après 6 s d'interruption. »
+
+**Session finie d'ailleurs.** Un autre appareil a pris la main, ou Admin y a mis fin : la dernière image reste, assombrie, avec « Revenir à l'accueil » et « Reprendre la main ». Un invité et un ami gardent leur propre fin.
+
+**Bouton flottant.** 48 points, coin coupé, à 12 points des bords. Lâché, il rejoint le bord le plus proche, ou un coin à moins de 84 points. Il s'efface à demi après 2,8 s sans qu'on l'approche. Son menu fait 300 points de large.
+
+**Manette.** L1 + R1 + Start + Select ouvre la barre. La croix va à la commande la plus proche, dans la barre comme dans un panneau ; A choisit, gauche et droite déplacent un curseur, B remonte d'un niveau. Une fenêtre centrale passe devant tout. Devant « La connexion est coupée » et « Reprendre la main », la manette conduit la fenêtre toute seule, en partant du bouton principal ; rien d'elle ne part à l'ordinateur.
+
+**Clavier.** La barre ouverte par ⌃⌥⌘B ou ⌃⌥⌘O prend le clavier : Tab et Maj + Tab passent d'une commande à l'autre, les flèches vont à la plus proche, Retour ou Espace choisit. Échap ferme le panneau, puis la barre, et rend le clavier à l'ordinateur. Avec le bouton flottant, Tab passe aussi par la pastille : les flèches la mènent d'une place à l'autre le long des bords, et le lecteur d'écran dit laquelle. Ouverte à la souris, la barre laisse le clavier à l'ordinateur.
+
+**Attendre l'hôte.** Pendant « En attente de {hôte}… », on attend une personne : jamais « Plus long que d'habitude ». Son accord donné, les étapes repartent de zéro.
+
+**Invité, ami.** Un réglage de l'hôte n'est pas montré : ni voies du son, ni mode immersif, ni menu de session, ni presse-papiers, ni manette vue par les jeux.
+
+**Raccourcis nouveaux** : B ouvre ou ferme la barre ; O ouvre « Ordinateur » (avant : ordinateur suivant, qui reste dans le menu).
 
 ### États de l'icône près de l'horloge
 
