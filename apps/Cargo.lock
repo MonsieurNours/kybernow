@@ -2532,6 +2532,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kybernow-block"
+version = "0.13.5"
+dependencies = [
+ "kybernow-rules",
+]
+
+[[package]]
 name = "kybernow-core"
 version = "0.13.5"
 dependencies = [

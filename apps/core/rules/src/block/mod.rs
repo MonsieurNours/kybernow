@@ -1,0 +1,728 @@
+//! Le bloc de cristal et la plongée (docs/plongee.md) : l'état commun à toutes
+//! les plateformes. Une app dit ce qui arrive (une image, une connexion, la
+//! vidéo prête, la fin), appelle [`Block::tick`] avec l'heure, et donne les
+//! nombres rendus ([`Frame`]) au programme de dessin, le même partout
+//! (`brand/v3/source/plongee`). Elle ne calcule rien elle-même : ni courbe, ni
+//! durée, ni place de l'image.
+//!
+//! Un geste repart toujours des valeurs du moment. Rien ne bouge : `moving` est
+//! faux, et l'app arrête son horloge jusqu'au prochain appel.
+//!
+//! Longueurs en points, dans le repère de la surface (origine en haut à
+//! gauche) ; temps en millisecondes. `brand/v3/source/web/plongee.mjs` est la
+//! même machine pour les pages : `scenarios.json` éprouve les deux.
+
+pub mod values;
+
+use super::motion::Curve;
+use super::motion::values::*;
+use values::*;
+
+/// Côté du bloc à l'image, pour un côté de 1 dans les maquettes.
+const DRAWN: f64 = 0.965;
+/// Densité de rendu au plus, et largeur en pixels au plus.
+const DENSITY_MAX: f64 = 1.5;
+const WIDTH_MAX: f64 = 1920.0;
+/// Part du chemin faite en une image à 60 Hz, vers le pointeur et la teinte.
+const FOLLOW: f64 = 0.12;
+/// Au-delà, le temps perdu ne compte pas : une app figée un instant (décodeur
+/// qui démarre) ne fait pas sauter le geste.
+const STEP_MAX: f64 = 100.0;
+/// Un rendu trop long, et combien de suite avant de passer aux images.
+const SLOW: f64 = 16.0;
+const SLOW_RUN: u32 = 3;
+/// `ease-out` des navigateurs.
+const EASE_OUT: Curve = Curve { x1: 0.0, y1: 0.0, x2: 0.58, y2: 1.0 };
+
+/// La forme : un ordinateur, ou une console (toujours en images).
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Shape {
+    #[default]
+    Block,
+    Stele,
+}
+
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tint {
+    #[default]
+    Spectre,
+    Glacier,
+    /// Celle des consoles.
+    Rubis,
+}
+
+/// Le programme qui dessine : le bloc vivant, ou ses images (repli,
+/// installateurs, première image d'une app, consoles).
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Program {
+    #[default]
+    Live,
+    Pictures,
+}
+
+/// Où en est la plongée.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Phase {
+    /// Fermé.
+    #[default]
+    Rest,
+    /// Le trait traverse la coupe.
+    Lighting,
+    /// Trait allumé, pas encore d'image où entrer.
+    Waiting,
+    /// Les moitiés s'écartent.
+    Opening,
+    /// On est dans la dernière image connue ; la vidéo n'est pas là.
+    Inside,
+    /// La vidéo est là : la surface s'efface devant elle.
+    Handing,
+    /// La vidéo a pris la place : la surface peut être libérée.
+    Gone,
+    /// Les moitiés se rejoignent.
+    Closing,
+    /// Le trait s'éteint.
+    Dimming,
+}
+
+/// Comment l'app démarre (docs/mouvement.md, « Démarrage »).
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Startup {
+    #[default]
+    Normal,
+    /// Première ouverture : pas d'ordinateur, le bloc reste éteint.
+    First,
+    /// Depuis un titre ou un raccourci : le bloc s'allume sur place, l'app suit
+    /// la connexion ([`Block::beam`]) puis ouvre.
+    Title,
+}
+
+/// Centre et côté du bloc (hauteur, pour une stèle), comme dans les maquettes.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Place {
+    pub x: f64,
+    pub y: f64,
+    pub side: f64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Une image à dessiner.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Frame {
+    /// L'entrée `N` du programme : huit vecteurs de quatre (`commun.glsl`).
+    pub n: [f32; 32],
+    /// Taille du rendu, en pixels.
+    pub width: u32,
+    pub height: u32,
+    /// Opacité de l'instantané d'avant, par-dessus (0 : rien à dessiner).
+    pub fade: f32,
+    /// Opacité de la surface entière, devant la vidéo.
+    pub cover: f32,
+    pub program: Program,
+    pub phase: Phase,
+    /// Avant de dessiner : garder un instantané de l'état d'avant, avec les
+    /// entrées et les textures de l'image précédente.
+    pub capture: bool,
+    /// Redemander une image ; sinon arrêter l'horloge.
+    pub moving: bool,
+}
+
+/// Une valeur qui va quelque part.
+#[derive(Debug, Clone, Copy)]
+struct Value {
+    now: f64,
+    from: f64,
+    to: f64,
+    /// Temps écoulé ; négatif, c'est un retard.
+    clock: f64,
+    duration: f64,
+    curve: Curve,
+}
+
+impl Value {
+    const fn at(v: f64) -> Value {
+        Value { now: v, from: v, to: v, clock: 0.0, duration: 0.0, curve: Curve::LINEAR }
+    }
+    fn set(&mut self, v: f64) {
+        *self = Value::at(v);
+    }
+    fn go(&mut self, to: f64, duration: f64, curve: Curve) {
+        self.after(0.0, to, duration, curve);
+    }
+    fn after(&mut self, delay: f64, to: f64, duration: f64, curve: Curve) {
+        if duration <= 0.0 && delay <= 0.0 || self.now == to {
+            self.set(to);
+        } else {
+            *self = Value { now: self.now, from: self.now, to, clock: -delay, duration, curve };
+        }
+    }
+    fn moving(&self) -> bool {
+        self.now != self.to
+    }
+    fn tick(&mut self, dt: f64) {
+        if !self.moving() {
+            return;
+        }
+        self.clock += dt;
+        if self.clock >= self.duration {
+            self.set(self.to);
+        } else if self.clock > 0.0 {
+            self.now = self.from + (self.to - self.from) * self.curve.at(self.clock / self.duration);
+        }
+    }
+}
+
+/// `smoothstep`, comme dans le programme.
+fn smooth(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Une image de proportions `ratio`, au centre de `area` : elle la remplit
+/// (`fill`), ou y tient entière.
+fn fitted(ratio: f64, area: Rect, fill: bool) -> Rect {
+    let wider = area.width / area.height > ratio;
+    let (width, height) = if wider == fill { (area.width, area.width / ratio) } else { (area.height * ratio, area.height) };
+    Rect { x: area.x + (area.width - width) / 2.0, y: area.y + (area.height - height) / 2.0, width, height }
+}
+
+/// L'opacité de l'accueil et sa descente restante, en points, à `ms` de la
+/// première image de l'app.
+pub fn home_at(first: bool, ms: f64) -> (f64, f64) {
+    let (a, b) = if first { STARTUP_FIRST_HOME } else { STARTUP_NORMAL_HOME };
+    let p = CURVE_OUT.at((ms - a) / (b - a));
+    (p, STARTUP_NORMAL_HOME_SHIFT * (1.0 - p))
+}
+
+#[derive(Debug, Clone)]
+pub struct Block {
+    shape: Shape,
+    tint: Tint,
+    dark: bool,
+    reduced: bool,
+    fixed: bool,
+    veil: f64,
+    /// Passé aux images : carte graphique trop lente, ou choix de l'app.
+    pictures: bool,
+    slow: u32,
+    width: f64,
+    height: f64,
+    density: f64,
+    x: Value,
+    y: Value,
+    side: Value,
+    beam: Value,
+    opening: Value,
+    alive: Value,
+    part: Value,
+    /// L'image derrière le bloc : 0 pendant le démarrage.
+    behind: Value,
+    /// Ouvert depuis un titre : pas d'image derrière le bloc avant d'y être entré.
+    veiled: bool,
+    fade: Value,
+    cover: Value,
+    color: [f64; 3],
+    lean: [f64; 2],
+    lean_to: [f64; 2],
+    picture: Option<(f64, f64)>,
+    stage: Option<Rect>,
+    video: bool,
+    phase: Phase,
+    /// Où se poser à la fin d'une fermeture.
+    landing: Option<Place>,
+    /// Démarrage : le temps avant que le trait s'éteigne.
+    beam_off_at: Option<f64>,
+    /// La toute première image, celle du système, est encore à montrer.
+    launch: bool,
+    drawn: bool,
+    capture: bool,
+    last: Option<f64>,
+}
+
+impl Block {
+    pub fn new(shape: Shape, tint: Tint, dark: bool, place: Place) -> Block {
+        Block {
+            shape,
+            tint,
+            dark,
+            reduced: false,
+            fixed: false,
+            veil: 1.0,
+            pictures: false,
+            slow: 0,
+            width: 0.0,
+            height: 0.0,
+            density: 1.0,
+            x: Value::at(place.x),
+            y: Value::at(place.y),
+            side: Value::at(place.side),
+            beam: Value::at(0.0),
+            opening: Value::at(0.0),
+            alive: Value::at(1.0),
+            part: Value::at(1.0),
+            behind: Value::at(1.0),
+            veiled: false,
+            fade: Value::at(0.0),
+            cover: Value::at(1.0),
+            color: DIVE[tint as usize],
+            lean: [0.0; 2],
+            lean_to: [0.0; 2],
+            picture: None,
+            stage: None,
+            video: false,
+            phase: Phase::Rest,
+            landing: None,
+            beam_off_at: None,
+            launch: false,
+            drawn: false,
+            capture: false,
+            last: None,
+        }
+    }
+
+    // MARK: - Ce que voit l'app
+
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    /// Le trait et l'ouverture du moment.
+    pub fn beam_and_opening(&self) -> (f64, f64) {
+        (self.beam.now, self.opening.now)
+    }
+
+    pub fn place(&self) -> Place {
+        Place { x: self.x.now, y: self.y.now, side: self.side.now }
+    }
+
+    // MARK: - Décor
+
+    /// La surface, en points, et les pixels par point de l'écran. Le rendu ne
+    /// dépasse ni 1,5 pixel par point, ni 1920 pixels de large.
+    pub fn set_surface(&mut self, width: f64, height: f64, scale: f64) {
+        self.width = width;
+        self.height = height;
+        self.density = scale.min(DENSITY_MAX).min(WIDTH_MAX / width.max(1.0));
+    }
+
+    /// Mouvement réduit : les gestes deviennent des fondus, le pointeur est ignoré.
+    pub fn set_reduced(&mut self, on: bool) {
+        self.reduced = on;
+        if on {
+            self.lean = [0.0; 2];
+            self.lean_to = [0.0; 2];
+        }
+    }
+
+    /// Le thème. Celui des télés est toujours sombre.
+    pub fn set_dark(&mut self, dark: bool) {
+        if dark != self.dark {
+            self.dark = dark;
+            self.dissolve(BLOCK_CROSSFADE, EASE_OUT);
+        }
+    }
+
+    /// Un ordinateur ou une console, et sa teinte.
+    pub fn set_look(&mut self, shape: Shape, tint: Tint) {
+        if shape == self.shape && tint == self.tint {
+            return;
+        }
+        // Vivant, la couleur glisse ; en images, ou d'une forme à l'autre, l'ancien bloc s'efface.
+        if shape != self.shape || self.program() == Program::Pictures {
+            self.color = DIVE[tint as usize];
+            self.dissolve(BLOCK_CROSSFADE, EASE_OUT);
+        }
+        self.shape = shape;
+        self.tint = tint;
+    }
+
+    /// Clarté de l'image derrière le bloc : 1 dans Link, 0,85 sur le site.
+    pub fn set_veil(&mut self, veil: f64) {
+        self.veil = veil;
+    }
+
+    /// Installateurs : le bloc reste à sa place en s'entrouvrant, en images.
+    pub fn set_fixed(&mut self, on: bool) {
+        self.fixed = on;
+    }
+
+    /// Le bloc en images plutôt que vivant, si l'app le décide elle-même.
+    pub fn set_pictures(&mut self, on: bool) {
+        if on != self.pictures {
+            self.dissolve(BLOCK_CROSSFADE, EASE_OUT);
+            self.pictures = on;
+        }
+    }
+
+    /// Où la session montre la vidéo : elle y tient entière, bandes noires
+    /// comprises. L'image de la plongée finit exactement là. Sans cet appel,
+    /// elle remplit la surface, comme dans les maquettes.
+    pub fn set_stage(&mut self, area: Option<Rect>) {
+        self.stage = area;
+    }
+
+    /// La dernière image de l'ordinateur, ou la première de la session, par sa
+    /// taille en pixels. `None` : pas d'image.
+    pub fn set_picture(&mut self, size: Option<(f64, f64)>) {
+        // Dans l'image, ou derrière la vidéo, la nouvelle la remplace sans fondu.
+        if !matches!(self.phase, Phase::Inside | Phase::Handing | Phase::Gone) && (size.is_some() || self.picture.is_some()) {
+            self.dissolve(BLOCK_CROSSFADE, EASE_OUT);
+        }
+        self.picture = size;
+    }
+
+    // MARK: - Au repos
+
+    pub fn set_place(&mut self, p: Place) {
+        self.x.set(p.x);
+        self.y.set(p.y);
+        self.side.set(p.side);
+    }
+
+    /// Glisse vers une place, courbe `out` (340 à 560 ms dans les maquettes).
+    pub fn move_to(&mut self, p: Place, ms: f64) {
+        let ms = if self.reduced { 0.0 } else { ms };
+        for (v, to) in [(&mut self.x, p.x), (&mut self.y, p.y), (&mut self.side, p.side)] {
+            v.go(to, ms, CURVE_OUT);
+        }
+    }
+
+    /// L'ordinateur est en ligne, ou éteint.
+    pub fn set_alive(&mut self, on: bool) {
+        let to = if on { 1.0 } else { 0.0 };
+        if !self.drawn {
+            self.alive.set(to);
+        } else if self.alive.to != to {
+            self.alive.go(to, if self.reduced { 0.0 } else { BLOCK_WAKE }, CURVE_OUT);
+        }
+    }
+
+    /// Installateurs : la part allumée du cristal, de 0 à 1.
+    pub fn set_part(&mut self, part: f64, ms: f64) {
+        self.part.go(part.clamp(0.0, 1.0), if self.reduced { 0.0 } else { ms }, CURVE_OUT);
+    }
+
+    /// Le pointeur sur la surface ; `None` : sorti. Jamais au toucher.
+    pub fn pointer(&mut self, at: Option<(f64, f64)>) {
+        let to = match at {
+            Some((px, py)) if self.width > 0.0 && self.height > 0.0 => {
+                let c = |v: f64| (v * 1.5).clamp(-1.0, 1.0);
+                [c((px - self.x.now) / self.width), 0.7 * c((py - self.y.now) / self.height)]
+            }
+            _ => [0.0; 2],
+        };
+        self.lean_to(to[0], to[1], false);
+    }
+
+    /// Penche le bloc sans pointeur : télécommande, glissement du doigt
+    /// (`now` : tout de suite). 1 vaut neuf degrés.
+    pub fn lean_to(&mut self, x: f64, y: f64, now: bool) {
+        if self.reduced || self.opening.now > 0.0 {
+            return;
+        }
+        self.lean_to = [x, y];
+        if now {
+            self.lean = self.lean_to;
+        }
+    }
+
+    // MARK: - La plongée
+
+    /// Une étape de la connexion : le trait avance jusque-là, à vitesse égale.
+    pub fn beam(&mut self, share: f64, ms: f64) {
+        if matches!(self.phase, Phase::Rest | Phase::Dimming) {
+            self.phase = Phase::Rest;
+            self.beam.go(share.clamp(0.0, 1.0), if self.reduced { 0.0 } else { ms }, Curve::LINEAR);
+        }
+    }
+
+    /// Entrer : le trait finit sa course, puis les moitiés s'écartent sur la
+    /// dernière image, dès qu'il y en a une. Pendant une fermeture, repart de là.
+    pub fn open(&mut self) {
+        if !matches!(self.phase, Phase::Rest | Phase::Closing | Phase::Dimming) {
+            return;
+        }
+        self.video = false;
+        self.lean_to = [0.0; 2];
+        self.phase = Phase::Lighting;
+        let ms = if self.reduced { BLOCK_REDUCED_BEAM } else { self.beam_ms() };
+        self.beam.go(1.0, ms * (1.0 - self.beam.now), CURVE_BEAM);
+        self.opening.set(self.opening.now);
+        self.advance();
+    }
+
+    /// La vidéo est à l'écran, sous la surface. Peut venir avant la fin de
+    /// l'ouverture, ou bien après.
+    pub fn video_ready(&mut self) {
+        self.video = true;
+        self.advance();
+    }
+
+    /// Sortir : fin de session, ou connexion annulée. `to` : la place où le
+    /// bloc se pose pendant que le trait s'éteint.
+    pub fn close(&mut self, to: Option<Place>) {
+        if matches!(self.phase, Phase::Rest | Phase::Closing | Phase::Dimming) && self.beam.now == 0.0 && self.opening.now == 0.0 {
+            self.phase = Phase::Rest;
+            if let Some(p) = to {
+                self.move_to(p, BLOCK_BEAM_OFF);
+            }
+            return;
+        }
+        self.video = false;
+        // Sortie de la vidéo : la surface revient d'un coup, sur la même image.
+        if self.phase == Phase::Handing {
+            self.cover.go(1.0, REDUCED_CLOSE, Curve::LINEAR);
+        } else {
+            self.cover.set(1.0);
+        }
+        self.veiled = false;
+        self.behind.set(1.0);
+        self.landing = to;
+        self.beam.set(self.beam.now);
+        self.phase = Phase::Closing;
+        if self.reduced {
+            if self.opening.now > 0.0 {
+                self.dissolve(BLOCK_REDUCED_CLOSE, CURVE_JOIN);
+            }
+            self.opening.set(0.0);
+        } else {
+            let ms = if self.shape == Shape::Stele { STELE_CLOSE } else { BLOCK_CLOSE * self.opening.now.max(BLOCK_CLOSE_MIN_SHARE) };
+            self.opening.go(0.0, ms, CURVE_JOIN);
+        }
+        self.advance();
+    }
+
+    /// La suite d'une étape finie.
+    fn advance(&mut self) {
+        loop {
+            let next = match self.phase {
+                Phase::Lighting if !self.beam.moving() => Phase::Waiting,
+                Phase::Waiting if self.picture.is_some() => {
+                    if self.reduced {
+                        self.dissolve(BLOCK_REDUCED_OPEN, CURVE_SYM);
+                        self.opening.set(1.0);
+                    } else {
+                        self.opening.go(1.0, self.open_ms() * (1.0 - self.opening.now), CURVE_SPLIT);
+                    }
+                    Phase::Opening
+                }
+                // Aucune image à montrer : la vidéo vient en fondu sur le bloc allumé.
+                Phase::Waiting if self.video => self.hand(),
+                Phase::Opening if !self.opening.moving() && !self.fade.moving() => Phase::Inside,
+                Phase::Inside if self.video => self.hand(),
+                Phase::Handing if !self.cover.moving() => Phase::Gone,
+                Phase::Closing if !self.opening.moving() && !self.fade.moving() => {
+                    let ms = if self.reduced { 0.0 } else if self.shape == Shape::Stele { STELE_BEAM_OFF } else { BLOCK_BEAM_OFF };
+                    self.beam.go(0.0, ms, if self.shape == Shape::Stele { CURVE_SYM } else { CURVE_OUT });
+                    if let Some(p) = self.landing.take() {
+                        self.move_to(p, ms);
+                    }
+                    Phase::Dimming
+                }
+                Phase::Dimming if !self.beam.moving() => Phase::Rest,
+                _ => return,
+            };
+            self.phase = next;
+        }
+    }
+
+    fn hand(&mut self) -> Phase {
+        self.cover.go(0.0, if self.reduced { BLOCK_REDUCED_OPEN } else { BLOCK_CROSSFADE }, EASE_OUT);
+        Phase::Handing
+    }
+
+    fn beam_ms(&self) -> f64 {
+        if self.shape == Shape::Stele { STELE_BEAM } else { BLOCK_BEAM }
+    }
+
+    fn open_ms(&self) -> f64 {
+        if self.shape == Shape::Stele { STELE_OPEN } else { BLOCK_OPEN }
+    }
+
+    /// Fige le trait et l'ouverture : essais, vitrine des captures.
+    pub fn pose(&mut self, beam: f64, opening: f64) {
+        self.beam.set(beam);
+        self.opening.set(opening);
+        self.cover.set(1.0);
+        self.phase = if opening >= 1.0 { Phase::Inside } else { Phase::Rest };
+    }
+
+    /// Le démarrage de l'app. La première image est celle que montrait le
+    /// système : le bloc éteint, en images, à `from`.
+    pub fn startup(&mut self, kind: Startup, from: Place, to: Place) {
+        self.set_place(from);
+        self.alive.set(0.0);
+        self.beam.set(0.0);
+        self.veiled = kind == Startup::Title;
+        self.fade.set(0.0);
+        self.capture = false;
+        if self.reduced {
+            self.set_place(to);
+            self.alive.set(if kind == Startup::First { 0.0 } else { 1.0 });
+            self.behind.set(1.0);
+            return;
+        }
+        self.launch = true;
+        self.behind.set(if kind == Startup::Normal { 0.0 } else { 1.0 });
+        let step = |v: &mut Value, (a, b): (f64, f64), to: f64, curve: Curve| v.after(a, to, b - a, curve);
+        let slide = |s: &mut Self, at: (f64, f64)| {
+            for (v, to) in [(&mut s.x, to.x), (&mut s.y, to.y), (&mut s.side, to.side)] {
+                step(v, at, to, CURVE_OUT);
+            }
+        };
+        match kind {
+            Startup::First => slide(self, STARTUP_FIRST_MOVE),
+            Startup::Title => step(&mut self.alive, STARTUP_TITLE_WAKE, 1.0, CURVE_OUT),
+            Startup::Normal => {
+                slide(self, STARTUP_NORMAL_MOVE);
+                step(&mut self.alive, STARTUP_NORMAL_WAKE, 1.0, CURVE_OUT);
+                step(&mut self.beam, STARTUP_NORMAL_BEAM, 1.0, CURVE_BEAM);
+                step(&mut self.behind, STARTUP_NORMAL_PICTURE, 1.0, CURVE_OUT);
+                // L'accueil est là : le trait s'éteint, comme à la fin d'une session.
+                self.beam_off_at = Some(STARTUP_NORMAL_HOME.1);
+            }
+        }
+    }
+
+    // MARK: - Rendu
+
+    /// Garde l'état d'avant et le laisse s'effacer sur le nouveau.
+    fn dissolve(&mut self, ms: f64, curve: Curve) {
+        let calm = self.reduced && ms == BLOCK_CROSSFADE;
+        if !self.drawn || calm {
+            return;
+        }
+        self.capture = true;
+        self.fade.set(1.0);
+        self.fade.go(0.0, ms, curve);
+    }
+
+    /// Le programme du moment.
+    pub fn program(&self) -> Program {
+        if self.pictures || self.fixed || self.launch || self.shape == Shape::Stele { Program::Pictures } else { Program::Live }
+    }
+
+    /// La durée d'un rendu, mesurée par l'app pendant un geste. Trois de suite
+    /// au-dessus de 16 ms : le bloc passe aux images. Vrai quand il vient de le faire.
+    pub fn rendered(&mut self, ms: f64) -> bool {
+        self.slow = if ms > SLOW { self.slow + 1 } else { 0 };
+        if self.slow < SLOW_RUN || self.program() != Program::Live {
+            return false;
+        }
+        self.set_pictures(true);
+        true
+    }
+
+    /// Avance jusqu'à l'heure `now` et rend l'image à dessiner.
+    pub fn tick(&mut self, now: f64) -> Frame {
+        let dt = self.last.map_or(0.0, |l| (now - l).clamp(0.0, STEP_MAX));
+        if self.launch && dt > 0.0 {
+            // Après la première image, le bloc vivant se fond sur celle du système.
+            self.launch = false;
+            if self.program() == Program::Live {
+                self.dissolve(STARTUP_NORMAL_WAKE.1 - STARTUP_NORMAL_WAKE.0, CURVE_OUT);
+            }
+        }
+        for v in [&mut self.x, &mut self.y, &mut self.side, &mut self.beam, &mut self.opening, &mut self.alive, &mut self.part, &mut self.behind, &mut self.cover] {
+            v.tick(dt);
+        }
+        if !self.capture {
+            self.fade.tick(dt);
+        }
+        if let Some(left) = self.beam_off_at {
+            let left = left - dt;
+            self.beam_off_at = (left > 0.0 && self.phase == Phase::Rest).then_some(left);
+            if left <= 0.0 && self.phase == Phase::Rest {
+                self.beam.go(0.0, BLOCK_BEAM_OFF, CURVE_OUT);
+            }
+        }
+        let share = 1.0 - (1.0 - FOLLOW).powf(dt * 0.06);
+        let follow = |v: &mut [f64], to: &[f64], near: f64| {
+            let mut left = 0.0;
+            for (v, to) in v.iter_mut().zip(to) {
+                *v += (to - *v) * share;
+                left += (to - *v).abs();
+            }
+            if left <= near {
+                v.copy_from_slice(to);
+            }
+            left > near
+        };
+        let leaning = follow(&mut self.lean, &self.lean_to, 0.002);
+        let tinting = follow(&mut self.color, &DIVE[self.tint as usize], 0.004);
+        self.advance();
+        let moving = leaning
+            || tinting
+            || self.launch
+            || self.capture
+            || self.beam_off_at.is_some()
+            || [&self.x, &self.y, &self.side, &self.beam, &self.opening, &self.alive, &self.part, &self.behind, &self.cover, &self.fade].iter().any(|v| v.moving());
+        self.last = moving.then_some(now);
+        self.drawn = true;
+        let capture = std::mem::take(&mut self.capture);
+        self.frame(capture, moving)
+    }
+
+    fn frame(&self, capture: bool, moving: bool) -> Frame {
+        let (w, h) = ((self.width * self.density).round().max(1.0), (self.height * self.density).round().max(1.0));
+        let (sx, sy) = (w / self.width.max(1.0), h / self.height.max(1.0));
+        let stele = self.shape == Shape::Stele;
+        let side = self.side.now * if stele { 1.0 } else { DRAWN } * sy;
+        let o = self.opening.now;
+        let (iw, ih) = self.picture.unwrap_or((16.0, 9.0));
+        let whole = Rect { x: 0.0, y: 0.0, width: w, height: h };
+        let cover = fitted(iw / ih, whole, true);
+        let mut at = cover;
+        let mut bands = 0.0;
+        if let Some(s) = self.stage {
+            let to = fitted(iw / ih, Rect { x: s.x * sx, y: s.y * sy, width: s.width * sx, height: s.height * sy }, false);
+            bands = smooth(0.15, 1.0, o);
+            let mix = |a: f64, b: f64| a + (b - a) * bands;
+            at = Rect { x: mix(cover.x, to.x), y: mix(cover.y, to.y), width: mix(cover.width, to.width), height: mix(cover.height, to.height) };
+        }
+        let ground = if self.dark { GROUND_DARK } else { GROUND_LIGHT };
+        let flag = |b: bool| if b { 1.0 } else { 0.0 };
+        let n = [
+            [w, h, self.x.now * sx, self.y.now * sy],
+            [side, self.beam.now, o, self.alive.now],
+            [if self.picture.is_some() && !self.veiled { self.behind.now } else { 0.0 }, self.veil, flag(!self.dark), w.hypot(h) / side.max(1.0) * 1.25],
+            [self.lean[0] * (1.0 - o), self.lean[1] * (1.0 - o), self.part.now, flag(self.fixed)],
+            [self.color[0], self.color[1], self.color[2], flag(stele)],
+            [ground[0], ground[1], ground[2], sy],
+            [at.x, at.y, at.width, at.height],
+            [iw, bands, 0.0, flag(self.tint == Tint::Glacier)],
+        ];
+        let mut flat = [0.0f32; 32];
+        for (i, v) in n.iter().flatten().enumerate() {
+            flat[i] = *v as f32;
+        }
+        Frame {
+            n: flat,
+            width: w as u32,
+            height: h as u32,
+            fade: self.fade.now as f32,
+            cover: self.cover.now as f32,
+            program: self.program(),
+            phase: self.phase,
+            capture,
+            moving,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

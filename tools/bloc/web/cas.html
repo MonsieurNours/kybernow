@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<body style="margin:0">
+<script type="module">
+// Un cas de référence, rendu par le vrai moteur : mêmes entrées, même image.
+import { Block, BlockEngine, pictureNames } from "/brand/v3/produits/web/plongee.js";
+const LIVE = { cx: "carte-x", cy: "carte-y", gc: "g-cle", dc: "d-cle", lu: "lumiere", fa: "facettes" };
+const charge = async (u) => { const i = new Image(); i.src = u; await i.decode(); return i; };
+window.carte = "";
+/** Le bloc d'un cas : `valeurs` comme dans reference.json. */
+window.bloc = (v, [L, H]) => {
+  const b = new Block({ shape: v.forme === "stele" ? "stele" : "block", tint: v.teinte, dark: !v.jour, place: { x: v.x * L, y: v.y * H, side: v.s * H / (v.forme === "stele" ? 1 : 0.965) } });
+  b.setSurface(L, H, 1); b.setVeil(v.voile); b.setPictures(!!v.images); b.setFixed(!!v.fixe); b.setPart(v.part ?? 1, 0); b.setAlive(!!v.vie);
+  b.pose(v.feu, 0); b.lean(...v.ptr, true); b.pose(v.feu, v.ouv);
+  return b;
+};
+window.rend = async ({ nom, textures, valeurs: v }, D, refs) => {
+  const c = document.createElement("canvas"), E = new BlockEngine(c), b = bloc(v, D.taille), P = "/brand/v3/produits/";
+  const I = E.g.getExtension("WEBGL_debug_renderer_info"); window.carte = E.g.getParameter(I ? I.UNMASKED_RENDERER_WEBGL : E.g.RENDERER);
+  const noms = b.program === "live" ? Object.fromEntries(Object.entries(LIVE).map(([k, n]) => [k, `plongee/textures/${textures}/${n}`])) : Object.fromEntries(Object.entries(pictureNames(b)).map(([k, n]) => [k, n.startsWith("stele") ? n : `plongee/${n}`]));
+  const set = {}; for (const [k, n] of Object.entries(noms)) set[k] = E.texture(await charge(`${P}${n}.webp`), !/^c[xy]$/.test(k));
+  E.sets[b.program] = set;
+  if (v.fond || v.image) { const i = await charge(refs + D.entree); E.setImage(i); b.setPicture([i.naturalWidth, i.naturalHeight]); }
+  const f = b.tick(0); if (!v.fond) f.n[8] = 0; f.fade = 0; E.draw(f);
+  const k = document.createElement("canvas"); k.width = c.width; k.height = c.height; k.getContext("2d").drawImage(c, 0, 0);
+  E.destroy(); return k.toDataURL("image/png").slice(22);
+};
+</script>

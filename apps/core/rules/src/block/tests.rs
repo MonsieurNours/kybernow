@@ -1,0 +1,136 @@
+//! Les scénarios de `scenarios.txt`, joués aussi par le calcul des pages
+//! (brand/v3/tests/plongee.test.mjs) : même suite d'appels, mêmes nombres.
+//!
+//! Une ligne `@ nom forme teinte thème x y côté largeur hauteur densité` ouvre
+//! un scénario, `- appel nombres…` le mène, `= …` est ce que rend le
+//! `tick` d'avant. Un `tick` avance par pas de 50 ms au plus, comme une vraie
+//! horloge ; un `jump`, d'un coup. Après un changement voulu : lancer l'essai avec
+//! `SCENARIOS=<chemin de scenarios.txt>`, puis relire la différence.
+
+use super::*;
+
+fn describe(f: &Frame) -> String {
+    let n = &f.n;
+    let v = [n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[11], n[12], n[13], n[14], n[16], n[24], n[25], n[26], n[27], n[29], f.fade, f.cover];
+    let numbers: Vec<String> = v.iter().map(|v| format!("{:.3}", if v.abs() < 0.0005 { 0.0 } else { *v })).collect();
+    format!("= {} {} {:?} {:?} {} {}", numbers.join(" "), f.width, f.program, f.phase, u8::from(f.capture), u8::from(f.moving)).to_lowercase()
+}
+
+fn play(text: &str) -> String {
+    let mut out = String::new();
+    let mut block: Option<Block> = None;
+    let mut clock = 0.0;
+    for line in text.lines() {
+        if line.starts_with('=') {
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+        let w: Vec<&str> = line.split_whitespace().collect();
+        let v: Vec<f64> = w.iter().map(|w| w.parse().unwrap_or(f64::NAN)).collect();
+        let at = |i: usize| Place { x: v[i], y: v[i + 1], side: v[i + 2] };
+        let shape = |s: &str| if s == "stele" { Shape::Stele } else { Shape::Block };
+        let tint = |s: &str| match s { "glacier" => Tint::Glacier, "rubis" => Tint::Rubis, _ => Tint::Spectre };
+        if w.first() == Some(&"@") {
+            let mut b = Block::new(shape(w[2]), tint(w[3]), w[4] == "dark", at(5));
+            b.set_surface(v[8], v[9], v[10]);
+            block = Some(b);
+            clock = 0.0;
+        }
+        if w.first() != Some(&"-") {
+            continue;
+        }
+        let b = block.as_mut().expect("un scénario commence par @");
+        match w[1] {
+            "tick" | "jump" => {
+                while w[1] == "tick" && clock + 50.0 < v[2] {
+                    clock += 50.0;
+                    b.tick(clock);
+                }
+                clock = v[2];
+                out.push_str(&describe(&b.tick(clock)));
+                out.push('\n');
+            }
+            "picture" => b.set_picture((w[2] != "none").then(|| (v[2], v[3]))),
+            "stage" => b.set_stage(Some(Rect { x: v[2], y: v[3], width: v[4], height: v[5] })),
+            "surface" => b.set_surface(v[2], v[3], v[4]),
+            "reduced" => b.set_reduced(true),
+            "fixed" => b.set_fixed(true),
+            "dark" => b.set_dark(w[2] == "on"),
+            "look" => b.set_look(shape(w[2]), tint(w[3])),
+            "alive" => b.set_alive(w[2] == "on"),
+            "part" => b.set_part(v[2], v[3]),
+            "move" => b.move_to(at(2), v[5]),
+            "pointer" => b.pointer((w[2] != "none").then(|| (v[2], v[3]))),
+            "beam" => b.beam(v[2], v[3]),
+            "open" => b.open(),
+            "video" => b.video_ready(),
+            "close" => b.close((w.len() > 2).then(|| at(2))),
+            "startup" => b.startup(match w[2] { "first" => Startup::First, "title" => Startup::Title, _ => Startup::Normal }, at(3), at(6)),
+            "slow" => {
+                for _ in 0..3 {
+                    b.rendered(v[2]);
+                }
+            }
+            other => panic!("appel inconnu : {other}"),
+        }
+    }
+    out
+}
+
+#[test]
+fn scenarios() {
+    let text = include_str!("scenarios.txt");
+    let got = play(text);
+    if let Some(file) = std::env::var_os("SCENARIOS") {
+        std::fs::write(file, &got).unwrap();
+        return;
+    }
+    for (i, (g, w)) in got.lines().zip(text.lines()).enumerate() {
+        assert_eq!(g, w, "scenarios.txt, ligne {}", i + 1);
+    }
+    assert_eq!(got.lines().count(), text.lines().count());
+}
+
+/// Entré, l'image est exactement où la session montrera la vidéo.
+#[test]
+fn finit_a_la_place_de_la_video() {
+    let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { x: 232.0, y: 250.0, side: 318.0 });
+    b.set_surface(1280.0, 800.0, 1.0);
+    b.set_stage(Some(Rect { x: 0.0, y: 0.0, width: 1280.0, height: 800.0 }));
+    b.set_picture(Some((1920.0, 1080.0)));
+    b.open();
+    let mut now = 0.0;
+    while b.tick(now).moving {
+        now += 8.0;
+    }
+    let f = b.tick(now);
+    assert_eq!(f.phase, Phase::Inside);
+    assert_eq!(f.n[24..28], [0.0, 40.0, 1280.0, 720.0]);
+    assert!(!f.moving, "dans l'image, rien ne tourne");
+    b.video_ready();
+    assert_eq!(b.tick(now).cover, 1.0, "la surface part de pleine");
+}
+
+/// Durée des gestes de docs/mouvement.md, à une image près.
+#[test]
+fn durees() {
+    let lasts = |shape, act: &dyn Fn(&mut Block)| {
+        let mut b = Block::new(shape, Tint::Spectre, true, Place { x: 100.0, y: 100.0, side: 100.0 });
+        b.set_surface(400.0, 300.0, 1.0);
+        b.set_picture(Some((16.0, 9.0)));
+        b.tick(0.0);
+        act(&mut b);
+        let mut now = 1.0;
+        while b.tick(now).moving {
+            now += 1.0;
+        }
+        now - 1.0
+    };
+    let near = |got: f64, want: f64| assert!((got - want).abs() <= 3.0, "{got} ms au lieu de {want}");
+    near(lasts(Shape::Block, &|b| b.open()), 360.0 + 690.0);
+    near(lasts(Shape::Stele, &|b| b.open()), 300.0 + 720.0);
+    near(lasts(Shape::Block, &|b| { b.pose(1.0, 1.0); b.close(None) }), 640.0 + 360.0);
+    near(lasts(Shape::Block, &|b| b.set_alive(false)), 700.0);
+    near(lasts(Shape::Block, &|b| { b.set_reduced(true); b.open() }), 220.0);
+}
