@@ -36,7 +36,6 @@ pub enum Need {
 pub struct Route {
     pub method: Method,
     pub path: &'static str,
-    #[cfg_attr(not(test), allow(dead_code))]
     pub need: Need,
     /// Qui passe par le relais (`relay::class_of`).
     #[cfg_attr(not(test), allow(dead_code))]
@@ -254,6 +253,11 @@ pub enum Known {
     /// Le chemin existe, pas avec cette méthode : le routeur répond 405.
     OtherMethod,
     No,
+}
+
+/// Une route de l'ordinateur lui-même (jeton local ou de l'installateur) ?
+pub fn is_local(method: &Method, path: &str) -> bool {
+    ROUTES.iter().any(|r| r.method == *method && r.path == path && matches!(r.need, Need::Local | Need::Installer))
 }
 
 /// `path` : le chemin tel qu'il est écrit dans le routeur (`MatchedPath`).

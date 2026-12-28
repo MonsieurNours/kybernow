@@ -413,6 +413,11 @@
       "recordingDeleted": "Vidéo supprimée",
       "channel": "Versions reçues"
     },
-    "localDuringSession": "{name} est en session sans être un appareil de confiance : passez par Admin."
+    "localDuringSession": "{name} est en session sans être un appareil de confiance : passez par Admin.",
+    "localUnknown": "Impossible de savoir qui est connecté à l'ordinateur : passez par Admin.",
+    "someone": "Un appareil",
+    "unread": "Le registre des droits ne se lit pas pour l'instant : réessayez, ou redémarrez l'ordinateur.",
+    "badBody": "Demande trop longue ou incomplète.",
+    "noKeyFixed": "Ouvrez d'abord cet ordinateur depuis cet appareil, avec une app à jour."
   }
 }

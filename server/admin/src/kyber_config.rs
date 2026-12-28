@@ -524,7 +524,8 @@ fn validate_username(username: &str) -> Result<()> {
     if username.trim().is_empty() {
         bail!(Msg::new("config.emptyUsername"));
     }
-    if username.contains(':') || username.chars().any(char::is_control) {
+    // `kn-…` : les sujets des jetons d'Admin (invités, prêts, comptes KyberNow, page d'Admin).
+    if username.starts_with("kn-") || username.contains(':') || username.chars().any(char::is_control) {
         bail!(Msg::new("config.badUsername"));
     }
     Ok(())

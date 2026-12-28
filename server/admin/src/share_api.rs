@@ -698,7 +698,7 @@ fn host_session(s: &AppState, headers: &HeaderMap, device_id: Option<&str>) -> S
     let user = stream_user(s, headers)?;
     s.activity
         .live()
-        .filter(|l| crate::activity::Activity::is_live(l, &user, device_id))
+        .filter(|l| crate::rights::is_live(s, l, &user, device_id))
         .ok_or_else(|| ShareError::new(StatusCode::CONFLICT, "not_in_session", Msg::new("share.notInSession")))
 }
 
@@ -795,10 +795,10 @@ pub async fn host_close(State(s): State<AppState>, headers: HeaderMap, Query(q):
 // --- Le PC lui-même (icône, accueil d'Admin) ------------------------------------------
 
 /// L'icône près de l'horloge (depuis l'ordinateur, avec le jeton local de la
-/// session de l'utilisateur), ou Admin (sa session).
-fn local_or_admin(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> ShareResult<()> {
+/// session de l'utilisateur), ou Admin (sa session) ; vrai pour Admin.
+fn local_or_admin(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> ShareResult<bool> {
     if crate::auth::session_token(headers).is_some_and(|t| s.auth.session_valid(&t)) {
-        return Ok(());
+        return Ok(true);
     }
     if !peer.ip().to_canonical().is_loopback() {
         return Err(ShareError::new(StatusCode::FORBIDDEN, "forbidden", Msg::new("api.localOnly")));
@@ -806,7 +806,7 @@ fn local_or_admin(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> ShareR
     if !s.local_token.accepts(headers) {
         return Err(ShareError::new(StatusCode::FORBIDDEN, "forbidden", Msg::new("api.localToken")));
     }
-    Ok(())
+    Ok(false)
 }
 
 /// `GET /api/local/displays` : les écrans du PC, l'écran principal d'abord.
@@ -867,7 +867,9 @@ pub async fn local_open(
     headers: HeaderMap,
     Json(body): Json<LocalOpenBody>,
 ) -> ShareResult<Json<Value>> {
-    local_or_admin(&s, peer, &headers)?;
+    if !local_or_admin(&s, peer, &headers)? {
+        crate::rights::at_the_desk(&s, crate::rights::Doubt::Refuse).await.map_err(|msg| ShareError::new(StatusCode::FORBIDDEN, "forbidden", msg))?;
+    }
     if !enabled(&s) {
         return Err(ShareError::new(StatusCode::CONFLICT, "disabled", Msg::new("share.disabled")));
     }
@@ -1855,7 +1857,13 @@ mod tests {
         let s = &st.s;
         let (status, v) = body(join(State(s.clone()), peer(1), None, HeaderMap::new(), join_body("123456", "Léa", "ipad", "ios")).await).await;
         assert_eq!((status, v["error"].as_str()), (StatusCode::NOT_FOUND, Some("no_share")));
-        let Json(opened) = local_open(State(s.clone()), local_with_token(s), local_token_headers(s), Json(LocalOpenBody { display: kyber_display_id("\\\\.\\DISPLAY2") })).await.ok().unwrap();
+        // Kyber ne dit pas ici qui est connecté : l'icône ne partage pas, Admin si.
+        let display = kyber_display_id("\\\\.\\DISPLAY2");
+        let refused = local_open(State(s.clone()), local_with_token(s), local_token_headers(s), Json(LocalOpenBody { display })).await.err().unwrap();
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+        let mut admin = HeaderMap::new();
+        admin.insert(header::COOKIE, format!("{}={}", crate::auth::COOKIE, s.auth.open_session()).parse().unwrap());
+        let Json(opened) = local_open(State(s.clone()), local_with_token(s), admin, Json(LocalOpenBody { display })).await.ok().unwrap();
         assert_eq!((opened["origin"].as_str(), opened["display"]["index"].as_u64()), (Some("local"), Some(2)));
         assert_eq!(opened["display"]["label"], "Écran 2");
         let code = opened["code"].as_str().unwrap().to_string();

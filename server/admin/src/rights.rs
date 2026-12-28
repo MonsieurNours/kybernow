@@ -25,7 +25,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -43,6 +44,7 @@ use crate::display::now_secs;
 use crate::i18n::Msg;
 use crate::invites::Invite;
 use crate::relay::Via;
+use crate::service::ServiceState;
 
 /// Le registre, dans le dossier de données (réservé à SYSTEM et aux Administrateurs).
 pub const FILE: &str = "device-rights.json";
@@ -127,7 +129,8 @@ pub struct Entry {
     /// Qui a décidé : `admin`, `installer`, `pairing`, `invite`, `migration`, `device`.
     #[serde(default)]
     pub by: String,
-    /// Lie le rôle au mot de passe du compte (voir le module).
+    /// Lie le rôle au mot de passe du compte (voir le module) ; pour un compte
+    /// KyberNow, à la clé que l'appareil avait prouvée quand Admin a décidé.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     proof: Option<String>,
 }
@@ -137,6 +140,9 @@ struct Stored {
     /// La migration est faite (ou la Station est neuve).
     #[serde(default)]
     ready: bool,
+    /// Reconstruit après un registre abîmé : au plus bas, jamais « comme avant ».
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lowest: bool,
     /// Station neuve : le premier appareil ajouté depuis l'installateur ou
     /// Admin sera de confiance.
     #[serde(default)]
@@ -151,9 +157,27 @@ struct Stored {
 
 pub struct Rights {
     path: PathBuf,
+    /// Le registre existe mais n'a pas pu être lu : personne n'est de
+    /// confiance, et rien n'est écrit par-dessus tant qu'il ne se lit pas.
+    unread: AtomicBool,
     stored: Mutex<Stored>,
     /// Comptes retirés que Kyber peut encore connaître : dernière coupure.
     cuts: Mutex<HashMap<String, Instant>>,
+}
+
+/// Pourquoi une décision n'est pas prise.
+enum NotDone {
+    Refused(Refusal),
+    NotWritten(anyhow::Error),
+}
+
+impl From<NotDone> for Refusal {
+    fn from(e: NotDone) -> Self {
+        match e {
+            NotDone::Refused(r) => r,
+            NotDone::NotWritten(e) => crate::api::ApiError::from(e).into(),
+        }
+    }
 }
 
 /// D'où vient l'ajout d'un appareil par un code.
@@ -202,22 +226,27 @@ fn kybernow_id(entry: &str) -> String {
 impl Rights {
     pub fn load(data_dir: &Path) -> Rights {
         let path = data_dir.join(FILE);
-        let stored = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-                // Pas de copie reprise, à la différence des autres fichiers : elle
-                // pourrait rendre un droit retiré depuis. Personne n'est de confiance.
-                let aside = path.with_file_name(format!("{FILE}.invalide-{}", now_secs()));
-                let _ = std::fs::rename(&path, &aside);
-                tracing::error!("{} illisible ({e}) : mis de côté, plus aucun appareil n'est de confiance", path.display());
-                Stored { ready: true, ..Stored::default() }
-            }),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Stored::default(),
+        let (stored, unread) = match read(&path) {
+            Ok(stored) => (stored, false),
             Err(e) => {
-                tracing::error!("{} illisible ({e}) : aucun appareil n'est de confiance pour cette fois", path.display());
-                Stored { ready: true, ..Stored::default() }
+                tracing::error!("{} illisible ({e}) : aucun appareil n'est de confiance tant qu'il ne se lit pas", path.display());
+                (Stored { ready: true, ..Stored::default() }, true)
             }
         };
-        Rights { path, stored: Mutex::new(stored), cuts: Mutex::new(HashMap::new()) }
+        Rights { path, unread: AtomicBool::new(unread), stored: Mutex::new(stored), cuts: Mutex::new(HashMap::new()) }
+    }
+
+    /// Le registre ; relu d'abord s'il n'a pas pu l'être jusqu'ici.
+    fn stored(&self) -> MutexGuard<'_, Stored> {
+        let mut stored = self.stored.lock().unwrap();
+        if self.unread.load(Ordering::SeqCst)
+            && let Ok(read) = read(&self.path)
+        {
+            tracing::info!("{} se lit de nouveau", self.path.display());
+            *stored = read;
+            self.unread.store(false, Ordering::SeqCst);
+        }
+        stored
     }
 
     /// Station neuve (`kyber-admin init`) : le compte de l'installation peut
@@ -231,21 +260,33 @@ impl Rights {
             by: "installer".into(),
             proof: login_hash.map(|h| proof(account, h)),
         };
-        let stored = Stored { ready: true, first_device: true, accounts: BTreeMap::from([(account.to_string(), entry)]), kybernow: BTreeMap::new() };
+        let stored = Stored { ready: true, lowest: false, first_device: true, accounts: BTreeMap::from([(account.to_string(), entry)]), kybernow: BTreeMap::new() };
         write(&data_dir.join(FILE), &stored)
     }
 
     /// Change le registre puis l'écrit. Écriture impossible : un retrait vaut
     /// quand même tout de suite (`keep`), un droit donné, non.
     fn change<T>(&self, keep: bool, f: impl FnOnce(&mut Stored) -> T) -> Result<T> {
-        let mut stored = self.stored.lock().unwrap();
+        self.decide(keep, |st| Ok(f(st))).map_err(|e| match e {
+            NotDone::Refused(r) => anyhow::anyhow!(r.error),
+            NotDone::NotWritten(e) => e,
+        })
+    }
+
+    /// Comme [`Self::change`], quand la décision se vérifie sur le registre
+    /// lui-même : `f` le voit sous son verrou, et son refus ne change rien.
+    fn decide<T>(&self, keep: bool, f: impl FnOnce(&mut Stored) -> Result<T, Refusal>) -> Result<T, NotDone> {
+        let mut stored = self.stored();
+        if self.unread.load(Ordering::SeqCst) {
+            return Err(NotDone::NotWritten(anyhow::anyhow!(Msg::new("rights.unread"))));
+        }
         let mut next = stored.clone();
-        let out = f(&mut next);
+        let out = f(&mut next).map_err(NotDone::Refused)?;
         let written = write(&self.path, &next);
         if written.is_ok() || keep {
             *stored = next;
         }
-        written.map(|()| out)
+        written.map(|()| out).map_err(NotDone::NotWritten)
     }
 
     /// Note un compte créé pour un appareil, avec son rôle.
@@ -263,7 +304,7 @@ impl Rights {
 
     /// Le compte n'existe plus : son rôle non plus.
     pub fn forget(&self, account: &str) {
-        if self.stored.lock().unwrap().accounts.contains_key(account)
+        if self.stored().accounts.contains_key(account)
             && let Err(e) = self.change(true, |st| st.accounts.remove(account))
         {
             tracing::warn!("droits : {account} oublié, mais pas sur le disque : {e:#}");
@@ -283,30 +324,29 @@ impl Rights {
 
     /// Le rôle d'un compte Kyber, tel qu'il est maintenant.
     pub fn role(&self, s: &AppState, account: &str) -> Role {
-        let Some(e) = self.stored.lock().unwrap().accounts.get(account).cloned() else { return Role::Added };
-        let same = || s.kyber.login_hash(account).is_some_and(|h| e.proof.as_deref() == Some(proof(account, &h).as_str()));
-        match e.role {
-            Role::Invited => Role::Invited,
-            role if same() => role,
-            _ => Role::Added,
-        }
+        let hash = s.kyber.login_hash(account);
+        self.stored().role(account, hash.as_deref())
     }
 
     /// Le rôle d'un compte KyberNow sur un appareil, d'après son droit
-    /// Administrer (le jeton du relais) et la décision d'Admin. Le relais
-    /// seul n'ouvre jamais les réglages.
-    pub fn kybernow_role(&self, entry: &str, admin: bool) -> Role {
-        match (admin, self.stored.lock().unwrap().kybernow.get(entry).map(|e| e.role)) {
-            (false, _) => Role::Added,
-            // Le droit Administrer vaut ce qu'il valait : redémarrer, mettre à jour, prêter.
-            (true, None) => Role::Legacy,
-            (true, Some(role)) => role,
-        }
+    /// Administrer (le jeton du relais), la décision d'Admin, et la clé que
+    /// l'appareil vient de prouver. Le relais seul n'ouvre jamais les réglages.
+    pub fn kybernow_role(&self, entry: &str, admin: bool, key: Option<&str>) -> Role {
+        self.stored().kybernow_role(entry, admin, key)
+    }
+
+    pub fn kybernow_trusted(&self, entry: &str) -> bool {
+        self.stored().kybernow.get(entry).is_some_and(|e| e.role == Role::Trusted)
+    }
+
+    /// L'appareil pour qui ce compte a été créé.
+    pub fn device_of(&self, account: &str) -> Option<String> {
+        self.stored().accounts.get(account)?.device.clone()
     }
 
     /// Les comptes créés pour cet appareil.
     pub fn accounts_of(&self, device_id: &str) -> Vec<String> {
-        self.stored.lock().unwrap().accounts.iter().filter(|(_, e)| e.device.as_deref() == Some(device_id)).map(|(a, _)| a.clone()).collect()
+        self.stored().accounts.iter().filter(|(_, e)| e.device.as_deref() == Some(device_id)).map(|(a, _)| a.clone()).collect()
     }
 
     /// Ce compte est-il tenu à l'écart de Kyber en ce moment ?
@@ -316,13 +356,13 @@ impl Rights {
     }
 
     fn name_of(&self, account: &str) -> Option<String> {
-        self.stored.lock().unwrap().accounts.get(account).map(|e| e.name.clone()).filter(|n| !n.is_empty())
+        self.stored().accounts.get(account).map(|e| e.name.clone()).filter(|n| !n.is_empty())
     }
 
     /// Le rôle d'un appareil qui vient d'être accepté. Le premier d'une
     /// Station neuve est de confiance, accepté par l'installateur ou Admin.
     pub fn role_for_new(&self, from: PairedFrom) -> Role {
-        let mut stored = self.stored.lock().unwrap();
+        let mut stored = self.stored();
         // Compté une fois, qui que ce soit qui l'accepte.
         let first = std::mem::take(&mut stored.first_device);
         if first && from != PairedFrom::Tray { Role::Trusted } else { Role::Added }
@@ -330,7 +370,7 @@ impl Rights {
 
     /// Détachée de son compte : les décisions prises pour ses appareils partent.
     pub fn clear_kybernow(&self) {
-        if !self.stored.lock().unwrap().kybernow.is_empty()
+        if !self.stored().kybernow.is_empty()
             && let Err(e) = self.change(true, |st| st.kybernow.clear())
         {
             tracing::warn!("droits : appareils du compte oubliés, mais pas sur le disque : {e:#}");
@@ -340,7 +380,7 @@ impl Rights {
     /// Un appareil d'un compte bloqué dans Admin n'est plus de confiance,
     /// même débloqué ensuite.
     pub fn kybernow_blocked(&self, entry: &str) {
-        let trusted = self.stored.lock().unwrap().kybernow.get(entry).is_some_and(|e| e.role == Role::Trusted);
+        let trusted = self.stored().kybernow.get(entry).is_some_and(|e| e.role == Role::Trusted);
         if trusted
             && let Err(e) = self.change(true, |st| {
                 if let Some(e) = st.kybernow.get_mut(entry) {
@@ -354,8 +394,65 @@ impl Rights {
 
     /// Des appareils ajoutés avant les rôles attendent une décision.
     pub fn review(&self) -> usize {
-        self.stored.lock().unwrap().accounts.values().filter(|e| e.role == Role::Legacy).count()
+        self.stored().accounts.values().filter(|e| e.role == Role::Legacy).count()
     }
+}
+
+impl Stored {
+    /// `hash` : l'empreinte actuelle du mot de passe du compte.
+    fn role(&self, account: &str, hash: Option<&str>) -> Role {
+        let Some(e) = self.accounts.get(account) else { return Role::Added };
+        match e.role {
+            Role::Invited => Role::Invited,
+            role if hash.is_some_and(|h| e.proof.as_deref() == Some(proof(account, h).as_str())) => role,
+            _ => Role::Added,
+        }
+    }
+
+    fn kybernow_role(&self, entry: &str, admin: bool, key: Option<&str>) -> Role {
+        match (admin, self.kybernow.get(entry)) {
+            (false, _) => Role::Added,
+            // Le droit Administrer vaut ce qu'il valait : redémarrer, mettre à jour, prêter.
+            (true, None) => Role::Legacy,
+            // De confiance : l'appareil qui l'était quand Admin l'a décidé, pas un autre sous son nom.
+            (true, Some(e)) if e.role == Role::Trusted && (key.is_none() || e.proof.as_deref() != key) => Role::Legacy,
+            (true, Some(e)) => e.role,
+        }
+    }
+}
+
+/// Lit le registre. Absent : à migrer. Abîmé : mis de côté, et remplacé tout
+/// de suite par un registre au plus bas, pour que rien ne revienne au
+/// démarrage suivant. `Err` : il est là, mais ne se lit pas pour l'instant.
+fn read(path: &Path) -> std::io::Result<Stored> {
+    let lowest = || Stored { ready: true, lowest: true, ..Stored::default() };
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // Un registre abîmé a été mis de côté sans pouvoir être remplacé.
+            return Ok(if set_aside(path) { lowest() } else { Stored::default() });
+        }
+        Err(e) => return Err(e),
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(stored) => Ok(stored),
+        Err(e) => {
+            // Pas de copie reprise, à la différence des autres fichiers : elle
+            // pourrait rendre un droit retiré depuis.
+            let aside = path.with_file_name(format!("{FILE}.invalide-{}", now_secs()));
+            let _ = std::fs::rename(path, &aside);
+            tracing::error!("{} abîmé ({e}) : mis de côté, plus aucun appareil n'est de confiance", path.display());
+            if let Err(e) = write(path, &lowest()) {
+                tracing::error!("droits : registre pas réécrit : {e:#}");
+            }
+            Ok(lowest())
+        }
+    }
+}
+
+fn set_aside(path: &Path) -> bool {
+    let start = format!("{FILE}.invalide-");
+    path.parent().and_then(|d| std::fs::read_dir(d).ok()).is_some_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with(&start)))
 }
 
 fn write(path: &Path, stored: &Stored) -> Result<()> {
@@ -404,21 +501,37 @@ pub fn at_start(s: &AppState) {
         tracing::warn!("droits : comptes de Kyber illisibles, rôles inchangés");
         return;
     };
-    let ready = s.rights.stored.lock().unwrap().ready;
-    let result = if ready {
-        let gone = s.rights.stored.lock().unwrap().accounts.keys().any(|a| !accounts.iter().any(|(u, _)| u == a));
+    let (ready, lowest) = {
+        let st = s.rights.stored();
+        (st.ready, st.lowest)
+    };
+    if s.rights.unread.load(Ordering::SeqCst) {
+        return;
+    }
+    let result = if ready && !lowest {
+        let gone = s.rights.stored().accounts.keys().any(|a| !accounts.iter().any(|(u, _)| u == a));
         if !gone || accounts.is_empty() {
             return;
         }
         s.rights.change(true, |st| st.accounts.retain(|a, _| accounts.iter().any(|(u, _)| u == a)))
     } else {
         let install = s.settings.lock().unwrap().install_account.clone();
-        let roles = roles_from_before(&accounts, install.as_deref(), &s.activity.devices(), &s.invites.all());
+        let mut roles = roles_from_before(&accounts, install.as_deref(), &s.activity.devices(), &s.invites.all());
+        if lowest {
+            // Après un registre abîmé : à qui est chaque compte, sans rien rendre.
+            for e in roles.values_mut().filter(|e| e.role == Role::Legacy) {
+                e.role = Role::Added;
+            }
+        }
         let waiting = roles.values().filter(|e| e.role == Role::Legacy).count();
         tracing::info!("droits : {} compte(s) d'avant les rôles, {waiting} à décider dans Admin", roles.len());
         s.rights.change(true, |st| {
             st.ready = true;
-            st.accounts = roles;
+            st.lowest = false;
+            // Ce qui a été décidé depuis tient.
+            for (account, entry) in roles {
+                st.accounts.entry(account).or_insert(entry);
+            }
         })
     };
     if let Err(e) = result {
@@ -435,7 +548,7 @@ pub enum Who {
     /// Un compte Kyber : celui d'un appareil, ou un compte tapé à la main.
     Kyber(String),
     /// Un compte KyberNow sur un appareil.
-    KyberNow { entry: String, label: String, admin: bool },
+    KyberNow { entry: String, label: String, admin: bool, key: Option<String> },
 }
 
 #[derive(Debug, Clone)]
@@ -500,20 +613,113 @@ pub fn kyber_caller(s: &AppState, account: String) -> Caller {
 
 pub fn kybernow_caller(s: &AppState, grant: &crate::accounts::Grant) -> Caller {
     let admin = grant.claims.rights.has(Right::Admin);
-    let role = s.rights.kybernow_role(&grant.entry, admin);
-    Caller { who: Who::KyberNow { entry: grant.entry.clone(), label: grant.label(), admin }, role, may: May::of(role) }
+    let role = s.rights.kybernow_role(&grant.entry, admin, grant.key.as_deref());
+    Caller { who: Who::KyberNow { entry: grant.entry.clone(), label: grant.label(), admin, key: grant.key.clone() }, role, may: May::of(role) }
 }
 
-/// La session en cours est-elle celle d'un appareil qui ne peut ni redémarrer
-/// la Station ni faire entrer personne ? Ces actions se font alors dans
-/// Admin, pas par l'icône.
-pub fn live_without_right(s: &AppState) -> Option<String> {
-    let live = s.activity.live()?;
-    let role = match s.accounts.session_entry(&live.user, &live.device_id) {
-        Some(e) => s.rights.kybernow_role(&e.id, e.rights.has(Right::Admin)),
-        None => s.rights.role(s, &live.user),
+/// Le droit de régler l'ordinateur, tel qu'il est maintenant : relu juste
+/// avant de changer quoi que ce soit, une requête pouvant durer.
+pub fn still_open(s: &AppState, me: &Caller) -> Result<(), Refusal> {
+    let now = match &me.who {
+        Who::Admin => return Ok(()),
+        Who::Kyber(account) => s.rights.role(s, account),
+        Who::KyberNow { entry, admin, key, .. } => s.rights.kybernow_role(entry, *admin, key.as_deref()),
     };
-    (!May::of(role).station).then_some(live.name)
+    if !May::of(now).settings {
+        return Err(Caller { role: now, ..me.clone() }.refusal());
+    }
+    not_lent(s)
+}
+
+/// Pendant un prêt, l'ami joue dans la session de l'hôte : rien ne change
+/// depuis un appareil. Admin, lui, reste ouvert.
+pub fn not_lent(s: &AppState) -> Result<(), Refusal> {
+    match s.lend.borrower() {
+        Some(name) => Err(Refusal::new(StatusCode::CONFLICT, "lent", Msg::new("rights.lent").with("name", name))),
+        None => Ok(()),
+    }
+}
+
+/// Que faire quand Kyber ne dit pas qui est connecté.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doubt {
+    /// Faire entrer quelqu'un : non.
+    Refuse,
+    /// Redémarrer ou réparer la Station, justement quand Kyber ne répond plus.
+    Allow,
+}
+
+/// Les routes de l'ordinateur (icône) qui font entrer quelqu'un ou touchent à
+/// la Station valent pour la personne qui est devant. Tout ce qui tient le
+/// clavier à distance en ce moment doit en avoir le droit lui-même ; sinon,
+/// ces actions se font dans Admin. C'est Kyber qui dit qui est connecté, pas
+/// ce que les appareils annoncent à Admin.
+pub async fn at_the_desk(s: &AppState, doubt: Doubt) -> Result<(), Msg> {
+    if s.lend.loan().is_some() {
+        return Err(Msg::new("api.localDuringLoan"));
+    }
+    let refuse = |name: String| Err(Msg::new("rights.localDuringSession").with("name", name));
+    if let Some(guest) = s.share.guests().into_iter().find(|g| g.role != crate::share::Role::Spectator) {
+        return refuse(guest.name);
+    }
+    let answer = crate::kyber_proxy::kyber_call(s, axum::http::Method::GET, "/kybernow/sessions", None).await;
+    let sessions = match answer {
+        Ok((status, v)) if status.is_success() => v["sessions"].as_array().cloned(),
+        _ => None,
+    };
+    let Some(sessions) = sessions else {
+        // Kyber arrêté : personne n'est connecté.
+        let stopped = matches!(s.service.state(), Ok(ServiceState::Stopped | ServiceState::NotInstalled));
+        return if stopped || doubt == Doubt::Allow { Ok(()) } else { Err(Msg::new("rights.localUnknown")) };
+    };
+    for session in &sessions {
+        let user = session["user"].as_str().unwrap_or_default();
+        // Un invité de partage : seulement s'il regarde.
+        let ok = match &session["role"] {
+            Value::Null => may_at_the_desk(s, user),
+            role => role == "spectator",
+        };
+        if !ok {
+            return refuse(s.rights.name_of(user).unwrap_or_else(|| Msg::new("rights.someone").text()));
+        }
+    }
+    Ok(())
+}
+
+fn may_at_the_desk(s: &AppState, user: &str) -> bool {
+    if user == crate::api::WEB_USER {
+        // La page d'Admin, ouverte avec sa session.
+        return true;
+    }
+    if user.starts_with(crate::accounts::KYBER_USER) {
+        // Kyber connaît le compte, pas l'appareil : il faut qu'ils aient tous ce droit.
+        let entries = s.accounts.entries_of_kyber_user(user);
+        return !entries.is_empty() && entries.iter().all(|e| May::of(s.rights.kybernow_role(&e.id, e.rights.has(Right::Admin), e.key.as_deref())).station);
+    }
+    // L'ami d'un prêt (`kn-lend-…`), un inconnu : un simple appareil ajouté.
+    May::of(s.rights.role(s, user)).station
+}
+
+/// L'identifiant sous lequel Admin range cet appareil. Un compte créé pour un
+/// appareil est toujours celui-là, quoi qu'il annonce ; un identifiant déjà
+/// pris par un autre compte ne se partage pas.
+pub fn device_key(s: &AppState, user: &str, claimed: &str) -> String {
+    if let Some(own) = s.rights.device_of(user) {
+        return own;
+    }
+    let apart = format!("{claimed}#{}", account_id(user));
+    // La session en cours garde le sien jusqu'au bout.
+    if let Some(live) = s.activity.live().filter(|l| l.user == user && (l.device_id == claimed || l.device_id == apart)) {
+        return live.device_id;
+    }
+    let taken = !s.rights.accounts_of(claimed).is_empty() || s.activity.devices().iter().any(|d| d.id == claimed && d.user != user);
+    if taken { apart } else { claimed.to_string() }
+}
+
+/// La session en cours est-elle celle de cet appareil ([`device_key`]) ?
+pub fn is_live(s: &AppState, live: &crate::activity::Live, user: &str, claimed: Option<&str>) -> bool {
+    let key = claimed.map(|id| device_key(s, user, id));
+    crate::activity::Activity::is_live(live, user, key.as_deref())
 }
 
 /// `access` de `GET /api/stream/info` et de `GET /api/computer` : ce que
@@ -551,7 +757,7 @@ pub fn access_of(s: &AppState, c: &Caller, via: Option<&Via>) -> Value {
 }
 
 fn invited_until(s: &AppState, account: &str) -> Option<u64> {
-    let device = s.rights.stored.lock().unwrap().accounts.get(account)?.device.clone()?;
+    let device = s.rights.stored().accounts.get(account)?.device.clone()?;
     s.invites.of_device(&device).map(|i| i.expires)
 }
 
@@ -573,7 +779,7 @@ fn subjects(s: &AppState) -> Vec<Subject> {
     let install = s.settings.lock().unwrap().install_account.clone();
     let mut list: Vec<Subject> = Vec::new();
     for (account, _) in s.kyber.login_hashes().unwrap_or_default() {
-        let entry = s.rights.stored.lock().unwrap().accounts.get(&account).cloned();
+        let entry = s.rights.stored().accounts.get(&account).cloned();
         let role = s.rights.role(s, &account);
         let own = entry.as_ref().and_then(|e| e.device.clone());
         let users: Vec<&Device> = devices.iter().filter(|d| d.user == account).collect();
@@ -609,6 +815,7 @@ fn subjects(s: &AppState) -> Vec<Subject> {
             continue;
         }
         let admin = e.rights.has(Right::Admin);
+        let role = s.rights.kybernow_role(&e.id, admin, e.key.as_deref());
         let name = if e.device_name.is_empty() { e.name.clone() } else { format!("{} · {}", e.name, e.device_name) };
         list.push(Subject {
             id: kybernow_id(&e.id),
@@ -617,10 +824,14 @@ fn subjects(s: &AppState) -> Vec<Subject> {
                 "kind": "kybernow",
                 "name": name,
                 "account": e.email.clone().unwrap_or_else(|| e.name.clone()),
-                "role": s.rights.kybernow_role(&e.id, admin),
+                "role": role,
                 "devices": [e.device_name],
-                // Sans le droit Administrer, seul le relais peut l'ouvrir.
-                "changeable": admin,
+                "admin": admin,
+                // À comparer avec « Code de cet appareil » dans l'app.
+                "code": e.key.as_deref().and_then(kybernow_tunnel::device::code_of),
+                // Sans le droit Administrer, seul le relais peut l'ouvrir ; sans
+                // clé (app d'avant), rien ne lierait le droit à cet appareil.
+                "changeable": admin && e.key.is_some(),
             }),
             target: Target::KyberNow(e.id),
         });
@@ -667,7 +878,11 @@ pub fn set_role(s: &AppState, id: &str, role: Role, by: Option<&Caller>) -> Resu
     }
     let subject = subjects(s).into_iter().find(|x| x.id == id).ok_or_else(unknown)?;
     if subject.json["changeable"] != true {
-        let key = if subject.json["kind"] == "invited" { "rights.invitedFixed" } else { "rights.noRightFixed" };
+        let key = match (&subject.json["kind"], &subject.json["admin"]) {
+            (kind, _) if kind == "invited" => "rights.invitedFixed",
+            (_, admin) if admin == true => "rights.noKeyFixed",
+            _ => "rights.noRightFixed",
+        };
         return Err(Refusal::new(StatusCode::CONFLICT, "fixed", Msg::new(key)));
     }
     if let Some(caller) = by {
@@ -678,11 +893,8 @@ pub fn set_role(s: &AppState, id: &str, role: Role, by: Option<&Caller>) -> Resu
             return Err(Refusal::new(StatusCode::FORBIDDEN, "admin_only", Msg::new("rights.adminOnly")));
         }
     }
-    if subject.json["role"] == json!(role) {
-        // Déjà ce rôle : la décision est quand même gardée pour un compte KyberNow.
-        if matches!(subject.target, Target::Account(_)) {
-            return Ok(());
-        }
+    if subject.json["role"] == json!(role) && matches!(subject.target, Target::Account(_)) {
+        return Ok(());
     }
     let by_name = if by.is_some() { "device" } else { "admin" };
     let name = subject.json["name"].as_str().unwrap_or_default().to_string();
@@ -691,21 +903,50 @@ pub fn set_role(s: &AppState, id: &str, role: Role, by: Option<&Caller>) -> Resu
         Target::Account(a) => s.kyber.login_hash(a),
         Target::KyberNow(_) => None,
     };
-    s.rights
-        .change(withdrawn, |st| match &subject.target {
+    let key = match &subject.target {
+        Target::KyberNow(entry) => s.accounts.entry(entry).and_then(|e| e.key),
+        Target::Account(_) => None,
+    };
+    let caller_hash = match by.map(|c| &c.who) {
+        Some(Who::Kyber(account)) => s.kyber.login_hash(account),
+        _ => None,
+    };
+    // Tout se vérifie de nouveau sous le verrou du registre : un droit retiré
+    // pendant cette requête ne sert plus, à soi-même non plus.
+    s.rights.decide(withdrawn, |st| {
+        if let Some(caller) = by {
+            let now = match &caller.who {
+                Who::Admin => Role::Trusted,
+                Who::Kyber(account) => st.role(account, caller_hash.as_deref()),
+                Who::KyberNow { entry, admin, key, .. } => st.kybernow_role(entry, *admin, key.as_deref()),
+            };
+            if now != Role::Trusted {
+                return Err(Caller { role: now, ..caller.clone() }.refusal());
+            }
+            not_lent(s)?;
+        }
+        match &subject.target {
             Target::Account(account) => {
+                let Some(hash) = &hash else { return Err(unknown()) };
+                match st.accounts.get(account) {
+                    Some(e) if e.role == Role::Invited => return Err(Refusal::new(StatusCode::CONFLICT, "fixed", Msg::new("rights.invitedFixed"))),
+                    // Retiré, ou refait sous le même nom, entre-temps.
+                    e if by.is_some() && role == Role::Trusted && !e.is_some_and(|e| e.device.is_some()) => return Err(unknown()),
+                    _ => {}
+                }
                 let e = st.accounts.entry(account.clone()).or_insert_with(|| Entry { role, name: String::new(), device: None, since: 0, by: String::new(), proof: None });
                 e.role = role;
                 e.since = now_secs();
                 e.by = by_name.into();
-                e.proof = hash.map(|h| proof(account, &h));
+                e.proof = Some(proof(account, hash));
             }
             Target::KyberNow(entry) => {
-                let e = Entry { role, name: name.clone(), device: None, since: now_secs(), by: by_name.into(), proof: None };
+                let e = Entry { role, name: name.clone(), device: None, since: now_secs(), by: by_name.into(), proof: key };
                 st.kybernow.insert(entry.clone(), e);
             }
-        })
-        .map_err(|e| Refusal::from(crate::api::ApiError::from(e)))?;
+        }
+        Ok(())
+    })?;
     tracing::info!("droits : {name} devient {}", role.as_str());
     let who = by.map(|c| c.name(s));
     let msg = match (role, who) {

@@ -36,6 +36,12 @@ use crate::{lend, lend_api, recording, share, share_api};
 
 /// « Essayer 15 s ».
 const TRY_FOR: Duration = Duration::from_secs(15);
+/// Un corps de réglages : petit, et envoyé d'un trait.
+const MAX_BODY: usize = 256 * 1024;
+#[cfg(not(test))]
+const BODY_WITHIN: Duration = Duration::from_secs(10);
+#[cfg(test)]
+const BODY_WITHIN: Duration = Duration::from_millis(600);
 /// Comme les autres routes gardées par un compte : ralentit les essais.
 #[cfg(not(test))]
 const FAILED_TRY_DELAY: Duration = Duration::from_millis(800);
@@ -77,21 +83,27 @@ pub fn router(state: AppState) -> Router<AppState> {
 /// `401 unauthorized`, `403 not_trusted` ou `no_right` (compte KyberNow sans
 /// le droit Administrer), `403 relay_forbidden` (page servie par le relais),
 /// `409 lent` (changement pendant un prêt), `429 locked`.
-async fn gate(State(s): State<AppState>, mut req: Request, next: Next) -> Response {
+async fn gate(State(s): State<AppState>, req: Request, next: Next) -> Response {
     let via = req.extensions().get::<Via>().cloned();
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
+    // Le corps d'abord, entier et vite : ce qui est vérifié ensuite l'est au
+    // moment d'agir, pas au moment où la requête a été ouverte.
+    let (parts, body) = req.into_parts();
+    let bytes = match tokio::time::timeout(BODY_WITHIN, axum::body::to_bytes(body, MAX_BODY)).await {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(_)) => return Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, "bad_request", Msg::new("rights.badBody")).into_response(),
+        Err(_) => return Refusal::new(StatusCode::REQUEST_TIMEOUT, "bad_request", Msg::new("rights.badBody")).into_response(),
+    };
+    let mut req = Request::from_parts(parts, axum::body::Body::from(bytes));
     let caller = match admit(&s, req.headers(), peer, via.as_ref()).await {
         Ok(c) => c,
         Err(refusal) => return refusal.into_response(),
     };
     let write = !matches!(*req.method(), Method::GET | Method::HEAD);
-    // Pendant un prêt, l'ami joue dans la session de l'hôte : rien ne change
-    // depuis un appareil. Admin, lui, reste ouvert.
     if write
-        && !matches!(caller.who, Who::Admin)
-        && let Some(name) = s.lend.borrower()
+        && let Err(refusal) = rights::still_open(&s, &caller)
     {
-        return Refusal::new(StatusCode::CONFLICT, "lent", Msg::new("rights.lent").with("name", name)).into_response();
+        return refusal.into_response();
     }
     req.extensions_mut().insert(caller);
     let mut res = next.run(req).await;
@@ -253,6 +265,7 @@ async fn try_screen(State(s): State<AppState>, Extension(me): Extension<Caller>)
     if blocking(move || Ok(!d.status()["session"].is_null())).await? || s.preparing.load(std::sync::atomic::Ordering::SeqCst) > 0 {
         return Err(Refusal::new(StatusCode::CONFLICT, "session", Msg::new("share.busy")));
     }
+    rights::still_open(&s, &me)?;
     let d = s.display.clone();
     blocking(move || d.start(Origin::Test, mode, None, None, Some(TRY_FOR), None)).await?;
     changed(&s, &me, "screenTry");
@@ -418,6 +431,7 @@ async fn put_launch(State(s): State<AppState>, Extension(me): Extension<Caller>,
         Some(choice) => Some(launch_of(&s, choice).await?),
         None => None,
     };
+    rights::still_open(&s, &me)?;
     s.activity.set_launch(&device.id, launch);
     changed(&s, &me, "apps");
     launches(State(s)).await
@@ -448,6 +462,7 @@ async fn put_share(State(s): State<AppState>, Extension(me): Extension<Caller>, 
         let _ = share_api::set_guests_speak(&s, on).await?;
     }
     if let Some(on) = b.enabled {
+        rights::still_open(&s, &me)?;
         apply_kyber(&s, "network.multi_client", json!(on))?;
         if !on {
             share_api::close_share(&s).await;
@@ -530,6 +545,7 @@ async fn put_lend(State(s): State<AppState>, Extension(me): Extension<Caller>, b
         }
         None => None,
     };
+    rights::still_open(&s, &me)?;
     lend_api::change_settings(&s, b.enabled, b.steam, apps, b.host_name)?;
     changed(&s, &me, "lend");
     Ok(Json(lend_view(&s).await))
@@ -615,6 +631,7 @@ async fn put_recordings(State(s): State<AppState>, Extension(me): Extension<Call
             return Err(Refusal::new(StatusCode::BAD_REQUEST, "bad_folder", Msg::new("rights.badFolder")));
         }
     }
+    rights::still_open(&s, &me)?;
     let view = recording::admin_settings(State(s.clone()), Json(recording::SettingsBody::new(b.allowed, b.folder, b.keep_days))).await?;
     changed(&s, &me, "recordings");
     Ok(view)

@@ -1004,16 +1004,25 @@ fn host(s: &AppState, headers: &HeaderMap) -> LendResult<()> {
     if caller.may.lend { Ok(()) } else { Err(caller.refusal().into()) }
 }
 
-/// L'icône (boucle locale, jeton local), ou la session d'Admin.
-fn local_or_admin(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> LendResult<()> {
+/// L'icône (boucle locale, jeton local), ou la session d'Admin (vrai pour elle).
+fn local_or_admin(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> LendResult<bool> {
     if crate::auth::session_token(headers).is_some_and(|t| s.auth.session_valid(&t)) {
-        return Ok(());
+        return Ok(true);
     }
     if !peer.ip().to_canonical().is_loopback() {
         return Err(LendError::new(StatusCode::FORBIDDEN, "forbidden", Msg::new("api.localOnly")));
     }
     if !s.local_token.accepts(headers) {
         return Err(LendError::new(StatusCode::FORBIDDEN, "forbidden", Msg::new("api.localToken")));
+    }
+    Ok(false)
+}
+
+/// Prêter l'ordinateur depuis l'icône : la personne qui est devant, pas un
+/// appareil sans ce droit qui en tient le clavier.
+async fn local_host(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> LendResult<()> {
+    if !local_or_admin(s, peer, headers)? {
+        crate::rights::at_the_desk(s, crate::rights::Doubt::Refuse).await.map_err(|msg| LendError::new(StatusCode::FORBIDDEN, "forbidden", msg))?;
     }
     Ok(())
 }
@@ -1039,7 +1048,7 @@ fn create_code(s: &AppState, body: CodeBody, user: Option<&str>) -> LendResult<J
         return Err(LendError::new(StatusCode::BAD_REQUEST, "bad_request", Msg::new("lend.badDuration")));
     }
     // Un code créé par l'appareil en session vaut accord : sa session se fermera.
-    let from_session = s.activity.live().is_some_and(|l| user.is_some_and(|u| crate::activity::Activity::is_live(&l, u, body.device_id.as_deref())));
+    let from_session = s.activity.live().is_some_and(|l| user.is_some_and(|u| crate::rights::is_live(s, &l, u, body.device_id.as_deref())));
     let share_code = s.share.snapshot().map(|snap| snap.code);
     let previous = s.lend.code_value();
     s.lend.create_code(body.duration, body.steam.unwrap_or_default(), from_session, |c| share_code.as_deref() == Some(c) || previous.as_deref() == Some(c));
@@ -1134,7 +1143,7 @@ pub async fn local_get(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo
 }
 
 pub async fn local_code(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, body: Bytes) -> LendResult<Json<Value>> {
-    local_or_admin(&s, peer, &headers)?;
+    local_host(&s, peer, &headers).await?;
     create_code(&s, json_body(&body)?, None)
 }
 
@@ -1150,7 +1159,11 @@ pub async fn local_answer(
     Path(id): Path<String>,
     Json(body): Json<AnswerBody>,
 ) -> LendResult<Json<Value>> {
-    local_or_admin(&s, peer, &headers)?;
+    if body.accept {
+        local_host(&s, peer, &headers).await?;
+    } else {
+        local_or_admin(&s, peer, &headers)?;
+    }
     answer_request(&s, &id, body)
 }
 

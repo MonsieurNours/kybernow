@@ -18,19 +18,20 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 - **Se connecter** comprend tout ce qui sert à sa propre session : écran, son, micro, caméra, enregistrer sa session, partager l'écran de sa session, consoles PlayStation. Rien n'y change.
 - Le rôle suit le **compte Kyber** qui s'authentifie, jamais l'identifiant que l'appareil annonce (`device.id`), qu'il choisit librement. Il est aussi lié au mot de passe de ce compte : un compte supprimé puis recréé sous le même nom n'hérite de rien.
 - Un compte tapé à la main (celui de l'installation, ou d'Utilisateurs) peut servir à plusieurs appareils : son rôle vaut pour tous, et Admin les nomme.
-- **Tout ce qui n'est pas connu est un appareil ajouté** : compte absent du registre, rôle d'une version plus récente, registre illisible.
+- Dans la liste d'Admin, chacun a sa ligne : un compte créé pour un appareil reste cet appareil, et un identifiant déjà pris par un autre compte ne se partage pas.
+- **Tout ce qui n'est pas connu est un appareil ajouté** : compte absent du registre, rôle d'une version plus récente. Registre abîmé : mis de côté et remplacé tout de suite, tous les appareils sont de simples appareils ajoutés. Registre qui ne se lit pas pour l'instant : de même, et rien n'est écrit par-dessus ; tout revient quand il se lit.
 
 ### Qui devient de confiance
 
 - Sur une Station neuve, **le premier appareil accepté** par l'installateur (jeton de l'installateur) ou dans Admin. Accepté par l'icône près de l'horloge, il est seulement ajouté, et le suivant n'en profite pas : donner ce droit demande Admin ou l'installateur.
 - Le compte de l'installation est un appareil ajouté au départ.
 - Les suivants : dans Admin (« Appareils Link » › « Appareils de confiance »), ou depuis un appareil de confiance, **sur le réseau de l'ordinateur**. Celui-ci peut aussi renoncer à son propre droit. Retirer le droit d'un autre, ou ouvrir un compte partagé, se fait dans Admin.
-- Un appareil ajouté par une invitation ne peut pas le devenir : on l'ajoute avec un code.
+- Un appareil ajouté par une invitation ne peut pas le devenir : on l'ajoute avec un code, et il ne dépend plus de l'invitation.
 - Un appareil ajouté de nouveau (réinstallé) repart simple appareil ajouté.
 
 ### Avec un compte KyberNow
 
-Il faut **les deux** : le droit Administrer dans le jeton (le relais, [comptes.md](comptes.md)), et la décision d'Admin sur cet appareil (la Station).
+Il faut **les trois** : le droit Administrer dans le jeton (le relais, [comptes.md](comptes.md)), la décision d'Admin sur cet appareil (la Station), et la **clé de cet appareil**.
 
 | Droit du jeton | Décision d'Admin | Rôle |
 |---|---|---|
@@ -38,6 +39,8 @@ Il faut **les deux** : le droit Administrer dans le jeton (le relais, [comptes.m
 | Administrer | aucune | `legacy` : redémarrer, mettre à jour, prêter, comme avant |
 | Administrer | de confiance | `trusted` |
 | Administrer | retirée | `added` |
+
+**La clé** est celle que chaque app a déjà ([relais-prive-et-sso.md](relais-prive-et-sso.md), 3) : l'app signe chaque jeton (en-tête `x-kybernow-device`, `<clé publique>.<signature>` en base64, sur `kn-appareil-station/1`, un retour à la ligne et le jeton ; le cœur s'en charge). Admin montre le code de l'appareil avant de donner le droit : le comparer à « Code de cet appareil » dans l'app (Réglages de l'app › Comptes). Le droit vaut pour cette clé seule : sans elle, ou avec une autre, l'appareil est `legacy`. App réinstallée : retirer le droit, ouvrir l'ordinateur depuis l'appareil, le redonner. App d'avant, sans preuve : elle ne peut pas être de confiance.
 
 Le relais seul n'ouvre donc jamais les réglages. Un appareil bloqué dans Admin n'est plus de confiance, même débloqué ensuite. Détacher la Station efface ces décisions.
 
@@ -104,12 +107,12 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 | `GET /api/computer/lend/friends` | nom, créneaux, dernière partie |
 | `PUT /api/computer/lend/friends/{id}` | `{"slots": […]}` |
 | `GET`, `PUT /api/computer/recordings` | `allowed`, `keep_days` (`7`, `30`, `90`, `0`), `folder` (vide : Vidéos › KyberNow ; sinon dans le dossier personnel, `400 bad_folder`) |
-| `GET`, `DELETE /api/computer/recordings/files/{name}` | lire (`Range`, `?download=1`), supprimer |
+| `GET`, `DELETE /api/computer/recordings/files/{name}` | lire (`Range`, `?download=1`), supprimer. **Tous les `.mp4` du dossier choisi**, pas seulement ceux de la Station : comme dans Admin |
 | `GET`, `PUT /api/computer/update` | `channel` (`stable`, `beta`) ; installer : `/api/stream/station/update` |
 | `GET /api/computer/devices` | nom et rôle de chacun, `you`, `can_trust`, `can_leave` ; jamais un compte ni un identifiant |
 | `PUT /api/computer/devices/{id}` | `{"role": "trusted"}`, ou `"added"` pour soi ; sur le réseau seulement |
 
-**Quand ça vaut.** Écrans et son : à la prochaine connexion ; une session en cours garde les siens. `sound.quality` et `share.enabled` sont lus par Kyber à son démarrage : la réponse dit `restart_pending`. Le reste : tout de suite.
+**Quand ça vaut.** Écrans et son : à la prochaine connexion ; une session en cours garde les siens. `sound.quality` et `share.enabled` sont lus par Kyber à son démarrage : la réponse dit `restart_pending`. Le reste : tout de suite. Le droit et le prêt se vérifient au moment d'agir, une fois la demande entière arrivée.
 
 **Refus** : `{"error": <texte dans la langue de l'app>, "code"}`.
 
@@ -124,6 +127,7 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 | `409 session` | quelqu'un se sert de l'ordinateur (`device`) |
 | `409 fixed` | rôle qui ne se change pas |
 | `400 bad_request`, `unknown_app`, `bad_folder` ; `404 unknown_…` | valeur refusée ; plus là |
+| `408`, `413 bad_request` | corps incomplet après 10 s, ou de plus de 256 Kio |
 | `404` sans `code` | la Station ne connaît pas cette route |
 | `429 locked` | trop d'essais (`retry_after`) |
 
@@ -158,11 +162,12 @@ R : réseau local. T : tunnel de l'app par le relais, « Accès hors de chez vou
 
 **Pendant un prêt** : l'emprunteur n'a accès à rien d'ici. Un appareil de confiance lit les réglages, ne les change pas, et peut reprendre l'ordinateur. Admin reste ouvert.
 
-**Pendant la session d'un appareil sans ce droit**, accepter un appareil, redémarrer et mettre à jour la Station se font dans Admin, pas par l'icône.
+**Depuis l'icône de l'ordinateur**, accepter un appareil, prêter, partager un écran, redémarrer et mettre à jour la Station demandent que personne d'autre ne tienne le clavier à distance sans ce droit : ni un appareil ajouté ou venu par une invitation, ni un invité de partage qui joue, ni l'ami d'un prêt. Sinon, cela se fait dans Admin. C'est Kyber qui dit qui est connecté. S'il ne répond pas, personne n'entre par l'icône ; redémarrer et mettre à jour restent possibles. Kyber connaît le compte KyberNow, pas l'appareil : tous les appareils de ce compte doivent avoir le droit.
 
 ## Retrait
 
 - **Un droit** : chaque requête relit le rôle. Le refus vient à la suivante, jeton en cours compris.
 - **Un appareil, un compte, une invitation échue** : son compte est supprimé, sa session est fermée dans Kyber, qui le refuse jusqu'à ce qu'il ait relu ses comptes (l'ordre est renouvelé d'ici là) ; il ne joint plus Kyber par le relais. Les écrans et le son reviennent dans les 20 secondes.
 - **Un compte KyberNow bloqué**, les comptes coupés ou la Station détachée : la session finit, comme sa place dans un partage et son prêt. Les autres appareils du même compte peuvent attendre deux minutes avant de se reconnecter.
+- **Un appareil ajouté de nouveau** : son ancien accès est coupé de la même façon.
 - Si le disque refuse l'écriture, le retrait vaut quand même, et Admin affiche l'erreur ; un droit donné, lui, n'est pas pris.

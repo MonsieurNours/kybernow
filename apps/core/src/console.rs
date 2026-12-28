@@ -988,13 +988,18 @@ impl Console {
     /// `single_use` : pour un compte KyberNow, un jeton d'accès à part, que
     /// Admin consomme (redémarrer, mettre à jour la Station).
     fn request_with(&self, method: &str, path: &str, timeout: Duration, single_use: bool) -> ureq::Request {
+        // La preuve de cet appareil, avec le jeton d'un compte (docs/droits.md).
+        let mut proof = None;
         let authorization = match &self.authorization {
             Auth::None => None,
             Auth::Fixed(a) => Some(a.clone()),
             Auth::Account(access) => {
                 let token = if single_use { access.single_use() } else { access.token() };
                 match token {
-                    Ok(t) => Some(format!("KyberNow {t}")),
+                    Ok(t) => {
+                        proof = kybernow_tunnel::device::local_station_proof(&t);
+                        Some(format!("KyberNow {t}"))
+                    }
                     Err(e) => {
                         let key = self.key();
                         CALL_NOTES.with(|n| n.borrow_mut().account = Some((key, e)));
@@ -1013,6 +1018,10 @@ impl Console {
             .set("x-kyber-admin", "1")
             // La console répond dans la langue de l'app (messages d'erreur, refus).
             .set("Accept-Language", i18n::current().code());
+        let r = match proof {
+            Some(p) => r.set(kybernow_tunnel::device::STATION_HEADER, &p),
+            None => r,
+        };
         match authorization {
             Some(a) => r.set("Authorization", &a),
             None => r,

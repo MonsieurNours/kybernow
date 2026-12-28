@@ -759,6 +759,9 @@ export interface RightsSubject {
   role: 'invited' | 'added' | 'legacy' | 'trusted'
   devices: string[]
   changeable: boolean
+  /** Compte KyberNow : le droit Administrer, et le code de la clé de l'appareil (absent : app d'avant). */
+  admin?: boolean
+  code?: string | null
   until?: number | null
 }
 

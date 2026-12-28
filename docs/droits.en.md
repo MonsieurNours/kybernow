@@ -18,19 +18,20 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 - **Connect** covers everything a device's own session needs: display, sound, microphone, camera, recording its session, sharing its session's display, PlayStation consoles. None of that changes.
 - The role follows the **Kyber account** that authenticates, never the identifier the device announces (`device.id`), which it chooses freely. It is also tied to that account's password: an account deleted and created again under the same name inherits nothing.
 - An account typed by hand (the one from setup, or from Users) may serve several devices: its role applies to all of them, and Admin names them.
-- **Anything unknown is an added device**: an account missing from the register, a role from a newer version, an unreadable register.
+- In Admin's list, each has its own line: an account created for a device stays that device, and an identifier already taken by another account isn't shared.
+- **Anything unknown is an added device**: an account missing from the register, a role from a newer version. Damaged register: set aside and replaced right away, every device is just an added device. Register that can't be read for now: the same, and nothing is written over it; everything returns once it can be read.
 
 ### Who becomes trusted
 
 - On a new Station, **the first device accepted** by the installer (installer token) or in Admin. Accepted from the tray icon, it is only added, and the next one doesn't benefit: granting this right takes Admin or the installer.
 - The setup account starts as an added device.
 - Later devices: in Admin (“Link devices” › “Trusted devices”), or from a trusted device, **on the computer's network**. That device can also give up its own right. Removing someone else's right, or opening a shared account, is done in Admin.
-- A device added with an invitation can't become trusted: add it with a code.
+- A device added with an invitation can't become trusted: add it with a code, and it no longer depends on the invitation.
 - A device added again (reinstalled) starts over as an added device.
 
 ### With a KyberNow account
 
-**Both** are needed: the Administer right in the token (the relay, [comptes.en.md](comptes.en.md)), and Admin's decision about this device (the Station).
+**All three** are needed: the Administer right in the token (the relay, [comptes.en.md](comptes.en.md)), Admin's decision about this device (the Station), and **this device's key**.
 
 | Token right | Admin's decision | Role |
 |---|---|---|
@@ -38,6 +39,8 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 | Administer | none | `legacy`: restart, update, lend, as before |
 | Administer | trusted | `trusted` |
 | Administer | withdrawn | `added` |
+
+**The key** is the one every app already has ([relais-prive-et-sso.en.md](relais-prive-et-sso.en.md), 3): the app signs each token (`x-kybernow-device` header, `<public key>.<signature>` in base64, over `kn-appareil-station/1`, a line break and the token; the core takes care of it). Admin shows the device's code before granting the right: compare it with “This device's code” in the app (App settings › Accounts). The right applies to that key only: without it, or with another one, the device is `legacy`. Reinstalled app: withdraw the right, open the computer from the device, grant it again. An older app, without a proof, can't be trusted.
 
 So the relay alone never opens the settings. A device blocked in Admin is no longer trusted, even once unblocked. Detaching the Station erases these decisions.
 
@@ -104,12 +107,12 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 | `GET /api/computer/lend/friends` | name, time slots, last game |
 | `PUT /api/computer/lend/friends/{id}` | `{"slots": […]}` |
 | `GET`, `PUT /api/computer/recordings` | `allowed`, `keep_days` (`7`, `30`, `90`, `0`), `folder` (empty: Videos › KyberNow; otherwise inside the home folder, `400 bad_folder`) |
-| `GET`, `DELETE /api/computer/recordings/files/{name}` | play (`Range`, `?download=1`), delete |
+| `GET`, `DELETE /api/computer/recordings/files/{name}` | play (`Range`, `?download=1`), delete. **Every `.mp4` in the chosen folder**, not only the Station's own: as in Admin |
 | `GET`, `PUT /api/computer/update` | `channel` (`stable`, `beta`); install: `/api/stream/station/update` |
 | `GET /api/computer/devices` | each one's name and role, `you`, `can_trust`, `can_leave`; never an account or an identifier |
 | `PUT /api/computer/devices/{id}` | `{"role": "trusted"}`, or `"added"` for itself; on the network only |
 
-**When it applies.** Displays and sound: at the next connection; a session in progress keeps its own. Kyber reads `sound.quality` and `share.enabled` when it starts: the answer says `restart_pending`. Everything else: right away.
+**When it applies.** Displays and sound: at the next connection; a session in progress keeps its own. Kyber reads `sound.quality` and `share.enabled` when it starts: the answer says `restart_pending`. Everything else: right away. The right and the loan are checked when acting, once the whole request has arrived.
 
 **Refusals**: `{"error": <text in the app's language>, "code"}`.
 
@@ -124,6 +127,7 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 | `409 session` | someone is using the computer (`device`) |
 | `409 fixed` | a role that can't be changed |
 | `400 bad_request`, `unknown_app`, `bad_folder`; `404 unknown_…` | value refused; no longer there |
+| `408`, `413 bad_request` | body incomplete after 10 s, or larger than 256 KiB |
 | `404` without `code` | the Station doesn't know this route |
 | `429 locked` | too many attempts (`retry_after`) |
 
@@ -158,11 +162,12 @@ N: local network. T: the app's tunnel through the relay, with “Away-from-home 
 
 **During a loan**: the borrower can reach nothing here. A trusted device reads the settings, doesn't change them, and can take the computer back. Admin stays open.
 
-**During the session of a device without this right**, accepting a device, restarting and updating the Station are done in Admin, not from the tray icon.
+**From the computer's tray icon**, accepting a device, lending, sharing a display, restarting and updating the Station require that nobody else is at the keyboard remotely without this right: neither an added or invited device, nor a share guest who plays, nor a loan's friend. Otherwise, use Admin. Kyber says who is connected. If it doesn't answer, nobody gets in through the icon; restarting and updating remain possible. Kyber knows the KyberNow account, not the device: all of that account's devices must have the right.
 
 ## Withdrawal
 
 - **A right**: every request reads the role again. The next one is refused, current token included.
 - **A device, an account, an expired invitation**: its account is deleted, its session is closed in Kyber, which refuses it until it has read its accounts again (the order is renewed until then); it no longer reaches Kyber through the relay. Displays and sound come back within 20 seconds.
 - **A blocked KyberNow account**, accounts turned off or the Station detached: the session ends, and so do its place in a share and its loan. The same account's other devices may have to wait two minutes before reconnecting.
+- **A device added again**: its previous access is cut the same way.
 - If the disk refuses the write, the withdrawal still applies and Admin shows the error; a right being granted is not.

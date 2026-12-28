@@ -36,7 +36,8 @@
   }
 
   function trust(s: RightsSubject, on: boolean) {
-    if (on && !confirm(t('devices.rights.confirm', { name: s.name }))) return
+    const question = s.code ? t('devices.rights.confirmCode', { name: s.name, code: s.code }) : t('devices.rights.confirm', { name: s.name })
+    if (on && !confirm(question)) return
     run(() => api.setRight(s.id, on ? 'trusted' : 'added'), t(on ? 'devices.rights.given' : 'devices.rights.removed', { name: s.name }))
   }
 
@@ -48,7 +49,10 @@
   /** « Compte KyberNow », « Compte lea, utilisé par Mac et iPad »… */
   function what(s: RightsSubject): string {
     if (s.kind === 'invited') return s.until ? t('devices.rights.invitedUntil', { date: dateAt(s.until) }) : t('devices.rights.invited')
-    if (s.kind === 'kybernow') return t(s.changeable ? 'devices.rights.kybernow' : 'devices.rights.kybernowNoRight', { account: s.account })
+    if (s.kind === 'kybernow') {
+      const key = !s.admin ? 'kybernowNoRight' : s.code ? 'kybernow' : 'kybernowNoKey'
+      return t(`devices.rights.${key}`, { account: s.account, code: s.code ?? '' })
+    }
     if (s.kind === 'device') return t('devices.rights.device')
     const used = s.devices.length ? t('devices.rights.usedBy', { names: s.devices.join(', ') }) : t('devices.rights.unused')
     return `${t(s.kind === 'install' ? 'devices.rights.install' : 'devices.rights.account', { account: s.account })} ${used}`

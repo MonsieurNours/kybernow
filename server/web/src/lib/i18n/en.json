@@ -790,7 +790,7 @@
       "account": "Account {account}.",
       "usedBy": "Applies to all its devices: {names}.",
       "unused": "No device uses it.",
-      "kybernow": "KyberNow account {account}, which manages this computer",
+      "kybernow": "KyberNow account {account}, which manages this computer. Device code: {code}.",
       "kybernowNoRight": "KyberNow account {account}, without the Manage right",
       "invited": "Added with an invitation: it can connect, nothing more.",
       "invitedUntil": "Added with an invitation, until {date}: it can connect, nothing more.",
@@ -802,7 +802,9 @@
         "other": "Keep {n} trusted devices"
       },
       "keepNone": "None of them",
-      "reviewed": "Got it."
+      "reviewed": "Got it.",
+      "kybernowNoKey": "KyberNow account {account}. To make it a trusted device, first open this computer from it, with an up-to-date app.",
+      "confirmCode": "Make “{name}” a trusted device? First check that the app on it shows this code (App settings › Accounts): {code}. It will be able to change the computer's settings, restart it, update it and lend it."
     }
   },
   "users": {

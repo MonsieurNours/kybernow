@@ -146,6 +146,10 @@ pub struct Entry {
     pub last_seen: u64,
     /// Par où le dernier appel est venu : `lan` ou `relay`.
     pub via: String,
+    /// La dernière clé que cet appareil a prouvée (`device::verify_station`) :
+    /// une décision « de confiance » s'y lie (docs/droits.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// Bloqué ici (date), cet appareil seulement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked: Option<u64>,
@@ -171,7 +175,7 @@ pub fn entry_id(account: &str, device: &str) -> String {
 }
 
 /// Début du nom des comptes Kyber des comptes KyberNow ([`kyber_user`]).
-const KYBER_USER: &str = "kn-account-";
+pub const KYBER_USER: &str = "kn-account-";
 
 /// Le compte Kyber sous lequel un compte KyberNow ouvre sa session (jeton de
 /// Kyber, jamais un compte écrit dans la configuration de Kyber).
@@ -308,6 +312,7 @@ impl Accounts {
                     first_seen: now,
                     last_seen: now,
                     via: via.into(),
+                    key: None,
                     blocked: None,
                 });
                 (true, true)
@@ -320,6 +325,24 @@ impl Accounts {
             self.save(&s);
         }
         (id, new)
+    }
+
+    /// L'appareil a prouvé cette clé ; gardée telle quelle si elle ne change pas.
+    fn note_key(&self, id: &str, key: &str) {
+        let mut s = self.stored.lock().unwrap();
+        if let Some(e) = s.entries.iter_mut().find(|e| e.id == id && e.key.as_deref() != Some(key)) {
+            e.key = Some(key.to_string());
+            self.save(&s);
+        }
+    }
+
+    pub fn entry(&self, id: &str) -> Option<Entry> {
+        self.stored.lock().unwrap().entries.iter().find(|e| e.id == id).cloned()
+    }
+
+    /// Les appareils non bloqués du compte de ce compte Kyber ([`kyber_user`]).
+    pub fn entries_of_kyber_user(&self, user: &str) -> Vec<Entry> {
+        self.entries().into_iter().filter(|e| kyber_user(&e.account) == user && !self.is_blocked(&e.account, &e.device)).collect()
     }
 
     /// La garde du relais vient de vérifier un jeton de cette entrée.
@@ -358,15 +381,6 @@ impl Accounts {
     /// Réglages changés (rattachement, détachement) : le vérificateur sera refait.
     fn reset_verifier(&self) {
         *self.verifier.lock().unwrap() = None;
-    }
-
-    /// Le compte et l'appareil de la session de `device_id`, si c'est celle d'un compte KyberNow.
-    pub fn session_entry(&self, user: &str, device_id: &str) -> Option<Entry> {
-        if !user.starts_with(KYBER_USER) {
-            return None;
-        }
-        let id = self.sessions.lock().unwrap().get(device_id).cloned()?;
-        self.entries().into_iter().find(|e| e.id == id && kyber_user(&e.account) == user)
     }
 
     /// Oublie de temps en temps les `jti` échus.
@@ -819,6 +833,8 @@ pub fn test_token(data_dir: &Path, rights: &str, account: &str, device: &str, na
 pub struct Grant {
     pub claims: Claims,
     pub entry: String,
+    /// La clé que l'appareil a prouvée avec ce jeton, s'il l'a fait.
+    pub key: Option<String>,
 }
 
 impl Grant {
@@ -907,7 +923,18 @@ pub fn bearer(headers: &HeaderMap) -> Option<&str> {
 /// chez vous »).
 pub fn authorize(s: &AppState, headers: &HeaderMap, need: Option<Right>, use_: Use, relay_guard: bool) -> Option<Result<Grant, Denied>> {
     let token = bearer(headers)?;
-    Some(check(s, token, need, use_, relay_guard))
+    Some(check(s, token, need, use_, relay_guard).map(|mut grant| {
+        let proof = headers.get(kybernow_tunnel::device::STATION_HEADER).and_then(|v| v.to_str().ok());
+        if let Some(key) = proof.and_then(|p| kybernow_tunnel::device::verify_station(p, token)) {
+            // La clé d'un appareil de confiance ne change pas d'elle-même : Admin
+            // retire le droit, puis le redonne au nouvel appareil.
+            if !s.rights.kybernow_trusted(&grant.entry) {
+                s.accounts.note_key(&grant.entry, &key);
+            }
+            grant.key = Some(key);
+        }
+        grant
+    }))
 }
 
 fn check(s: &AppState, token: &str, need: Option<Right>, use_: Use, relay_guard: bool) -> Result<Grant, Denied> {
@@ -941,7 +968,7 @@ fn check(s: &AppState, token: &str, need: Option<Right>, use_: Use, relay_guard:
     if relay_guard {
         s.accounts.mark_relay(&entry);
     }
-    let grant = Grant { claims, entry };
+    let grant = Grant { claims, entry, key: None };
     if new {
         // Garde-fou 4 : la première venue d'un appareil se voit dans le fil.
         tracing::info!("comptes : nouvel appareil, {}", grant.label());

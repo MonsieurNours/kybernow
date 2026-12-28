@@ -5,7 +5,7 @@
 //! est écrit dans le dossier de données : il faut avoir accès à l'ordinateur pour le lire.
 
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, bail};
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
-use axum::extract::{MatchedPath, Request, State};
+use axum::extract::{ConnectInfo, MatchedPath, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -34,6 +34,12 @@ pub const REMOTE_MAX: Duration = Duration::from_secs(8 * 3600);
 /// peut pas l'ajouter sans requête CORS préalable, que nous n'autorisons pas.
 pub const CSRF_HEADER: &str = "x-kyber-admin";
 const SESSION_TTL: Duration = Duration::from_secs(12 * 3600);
+/// Le corps d'une écriture d'Admin : la limite d'axum, envoyé en 30 s.
+const ADMIN_MAX_BODY: usize = 2 * 1024 * 1024;
+#[cfg(not(test))]
+const ADMIN_BODY_WITHIN: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const ADMIN_BODY_WITHIN: Duration = Duration::from_millis(600);
 pub const SETUP_TOKEN_FILE: &str = "setup-code.txt";
 
 /// Essais manqués avant un premier verrouillage.
@@ -329,7 +335,7 @@ pub fn clear_cookie(secure: bool) -> String {
 }
 
 /// Protège les routes `/api/*` autres que la connexion et l'initialisation.
-pub async fn require_session(State(state): State<AppState>, req: Request, next: Next) -> Response {
+pub async fn require_session(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
     // Une route qui n'est pas dans la table des droits (`routes`) est fermée.
     if let Some(route) = req.extensions().get::<MatchedPath>()
         && crate::routes::known(req.method(), route.as_str()) == crate::routes::Known::No
@@ -344,10 +350,31 @@ pub async fn require_session(State(state): State<AppState>, req: Request, next: 
     if req.method() != Method::GET && !login_form && req.headers().get(CSRF_HEADER).is_none() {
         return (StatusCode::FORBIDDEN, Msg::new("auth.adminHeader").text()).into_response();
     }
+    // Une route de l'ordinateur ne lit rien de ce qui vient d'ailleurs, sauf d'Admin.
+    let elsewhere = !req.extensions().get::<ConnectInfo<SocketAddr>>().is_some_and(|c| c.0.ip().to_canonical().is_loopback());
+    if elsewhere
+        && req.extensions().get::<MatchedPath>().is_some_and(|p| crate::routes::is_local(req.method(), p.as_str()))
+        && !session_token(req.headers()).is_some_and(|t| state.auth.session_valid(&t))
+    {
+        return crate::api::ApiError::msg(StatusCode::FORBIDDEN, Msg::new("api.localOnly")).into_response();
+    }
     if !public {
-        let ok = session_token(req.headers()).is_some_and(|t| state.auth.session_valid(&t));
-        if !ok {
-            return (StatusCode::UNAUTHORIZED, Msg::new("auth.sessionRequired").text()).into_response();
+        let ok = |headers: &HeaderMap| session_token(headers).is_some_and(|t| state.auth.session_valid(&t));
+        let closed = || (StatusCode::UNAUTHORIZED, Msg::new("auth.sessionRequired").text()).into_response();
+        if !ok(req.headers()) {
+            return closed();
+        }
+        if req.method() != Method::GET {
+            // La session vaut au moment d'agir, pas à l'ouverture de la requête :
+            // le corps est lu en entier, puis elle est vérifiée encore.
+            let (parts, body) = req.into_parts();
+            let Ok(Ok(bytes)) = tokio::time::timeout(ADMIN_BODY_WITHIN, axum::body::to_bytes(body, ADMIN_MAX_BODY)).await else {
+                return crate::api::ApiError::msg(StatusCode::BAD_REQUEST, Msg::new("rights.badBody")).into_response();
+            };
+            req = Request::from_parts(parts, axum::body::Body::from(bytes));
+            if !ok(req.headers()) {
+                return closed();
+            }
         }
     }
     next.run(req).await

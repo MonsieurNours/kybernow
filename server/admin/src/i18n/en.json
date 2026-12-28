@@ -413,6 +413,11 @@
       "recordingDeleted": "Video deleted",
       "channel": "Versions received"
     },
-    "localDuringSession": "{name} is in session and isn't a trusted device: use Admin."
+    "localDuringSession": "{name} is in session and isn't a trusted device: use Admin.",
+    "localUnknown": "Can't tell who is connected to the computer: use Admin.",
+    "someone": "A device",
+    "unread": "The rights register can't be read right now: try again, or restart the computer.",
+    "badBody": "Request too long or incomplete.",
+    "noKeyFixed": "First open this computer from this device, with an up-to-date app."
   }
 }

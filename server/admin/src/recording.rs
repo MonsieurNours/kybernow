@@ -572,7 +572,7 @@ pub async fn stream_recording(State(s): State<AppState>, headers: HeaderMap, bod
     let live = s
         .activity
         .live()
-        .filter(|l| crate::activity::Activity::is_live(l, &user, body.device_id.as_deref()))
+        .filter(|l| crate::rights::is_live(&s, l, &user, body.device_id.as_deref()))
         .ok_or_else(|| conflict("not_in_session", "recording.notInSession"))?;
     if body.record {
         Ok(Json(start(&s, Some(live.name)).await?))
