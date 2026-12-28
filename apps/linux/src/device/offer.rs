@@ -136,6 +136,8 @@ fn context(app: &App, id: &str, now: u64, in_session: bool) -> Context {
         may_update: app.may_update_station(id),
         online: matches!(online, Online::Online | Online::Away),
         away: online == Online::Away,
+        // `station_offer::look_away` pas encore branché dans cette app.
+        away_update: false,
         in_session,
         now,
     }

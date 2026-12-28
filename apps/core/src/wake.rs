@@ -36,7 +36,7 @@ use crate::i18n::{self, Lang, tr};
 
 pub mod others;
 
-pub use others::{Outcome, choice_json, choose, remember, run};
+pub use others::{Outcome, choice_json, choose, from, remember, run};
 pub use kybernow_tunnel::wake::{PACKET_LEN, PORTS, format_mac, magic_packet, parse_mac};
 
 /// Une carte réseau de l'ordinateur à réveiller, telle qu'Admin la donne et
@@ -204,6 +204,8 @@ pub enum WakeError {
     NoTarget,
     /// Aucun paquet n'est parti (la dernière erreur du système).
     Network(std::io::Error),
+    /// Demandé à un seul autre ordinateur ([`others::from`]), qui n'a pas pu.
+    NotByIt,
 }
 
 impl WakeError {
@@ -212,6 +214,7 @@ impl WakeError {
         match self {
             Self::NoTarget => tr(lang, "wake.no_target", &[]),
             Self::Network(e) => tr(lang, "wake.network", &[("error", &e.to_string())]),
+            Self::NotByIt => tr(lang, "wake.unknown_to_it", &[]),
         }
     }
 
@@ -220,6 +223,7 @@ impl WakeError {
         match self {
             Self::NoTarget => "no_target",
             Self::Network(_) => "network",
+            Self::NotByIt => "not_by_it",
         }
     }
 }

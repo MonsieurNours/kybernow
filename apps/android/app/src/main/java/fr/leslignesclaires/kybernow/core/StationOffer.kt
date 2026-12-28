@@ -31,18 +31,23 @@ data class StationOffer(
     val chip: Boolean = false,
     val noticeVersion: String? = null,
     val shouldCheck: Boolean = false,
+    /** Ce que dit le bandeau, dans la langue de l'app. */
+    val text: String = "",
 ) {
     companion object {
         fun now(): Long = System.currentTimeMillis() / 1000
 
-        /** Le calcul du cœur pour un ordinateur ; [memory] : son `Memory` gardé (JSON). */
+        /**
+         * Le calcul du cœur pour un ordinateur ; [memory] : son `Memory` gardé (JSON) ; [awayUpdate] : [StationAway.canUpdate],
+         * gardé avec l'annonce.
+         */
         fun evaluate(
             station: StationInfo?, mayUpdate: Boolean, online: Boolean, away: Boolean, inSession: Boolean,
-            memory: String, appVersion: String, now: Long = now(),
+            memory: String, appVersion: String, now: Long = now(), awayUpdate: Boolean = false,
         ): StationOffer {
             val input = JSONObject()
                 .put("station", station?.json() ?: JSONObject.NULL)
-                .put("may_update", mayUpdate).put("online", online).put("away", away).put("in_session", inSession)
+                .put("may_update", mayUpdate).put("online", online).put("away", away).put("away_update", awayUpdate).put("in_session", inSession)
                 .put("now", now).put("app_version", appVersion)
                 .put("memory", runCatching { JSONObject(memory) }.getOrDefault(JSONObject()))
             return parse(Native.stationOfferEvaluate(input.toString()))
@@ -65,6 +70,7 @@ data class StationOffer(
                 chip = o.optBoolean("chip"),
                 noticeVersion = o.optString("notice_version").takeIf { !o.isNull("notice_version") && it.isNotEmpty() },
                 shouldCheck = o.optBoolean("should_check"),
+                text = o.optString("text"),
             )
         }
 
