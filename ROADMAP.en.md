@@ -20,6 +20,7 @@ What is planned or still to try, and only here: the other documents describe wha
 - **PlayStation consoles**: a PS4; a game away from home through the real relay and a real Station (only tried on the Mac's local loop, towards the PS5 Pro); the apps other than the Mac's.
 - **KyberNow Station for Linux** (beta): on a real x86_64 machine, with an NVIDIA (NVENC) or Intel/AMD (VA-API) card: an end-to-end session from an app (picture, sound, latency), updating from Admin (apt and dnf, rollback), the tray icon, lending, controllers, the pen, the clipboard under Wayland; Bazzite, Fedora Atomic and SteamOS.
 - **Pen**: a real graphics tablet (Mac, Windows, Linux), an Apple Pencil and an Android stylus, against a Station.
+- **Automatic keyboard** ([docs/clavier-automatique.en.md](docs/clavier-automatique.en.md)): a real iPhone, an iPad and an Android phone against a Windows Station and a Mac Station; the Windows lock screen with a PIN (digits, then “ABC”); the web client in Safari (iPhone, iPad) and Chrome (Android); KDE.
 - **Measurements from the 20/10/2026 audit** (procedure: [docs/archives/mesures.en.md](docs/archives/mesures.en.md)): Mac app display latency (the “one frame in flight” guard, full screen presented directly or composited); Windows permissions (`ProgramData` permissions, the tray icon's integrity level); saturated Wi-Fi (deep or short send queue by default); SudoVDA virtual display modes (the “follow / restore” policy).
 
 ## KyberNow Station and Admin

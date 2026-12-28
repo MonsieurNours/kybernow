@@ -860,6 +860,9 @@ private struct SettingsPane: View {
         ], prefs.directTouch ? "direct" : "trackpad") { v in
             prefs.directTouch = v == "direct"
         }
+        rows.toggle(String(localized: "Ouvrir le clavier tout seul"),
+                    String(localized: "Touchez un champ de texte de l'ordinateur : le clavier s'ouvre. Il se referme quand vous quittez le champ, sauf si vous l'avez ouvert vous-même."),
+                    prefs.autoKeyboard) { prefs.autoKeyboard.toggle() }
         if !prefs.directTouch {
             rows.choice(String(localized: "Vitesse du pointeur"), String(localized: "Au pavé tactile et à la manette."), [
                 SettingsOption(key: "1.0", label: String(localized: "Lente")),

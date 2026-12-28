@@ -179,6 +179,12 @@
 #   0091-kyavservice-lien-winpthread : winpthread au lien de kyavserver
 #   0092-kynput-verr-num : Verr. num. et Pause injectées par touche virtuelle
 #         (par scancode, Windows ignorait l'une et prenait l'autre pour elle)
+#   0093  champ de texte de l'ordinateur (docs/clavier-automatique.md) :
+#         kycontroller (0093-kycontroller-*, avec kyctl-common) lit le type du
+#         champ qui a le clavier et l'écran de verrouillage pour une app sans
+#         clavier qui le demande (text_field dans la requête de démarrage), et
+#         le lui envoie (HostEvent::TextField) ; 0093-kyclient : le côté des
+#         apps ; 0093-kyctlweb et 0093-kyberweb : celui du moteur web
 #
 # Prérequis (Homebrew) : mingw-w64 meson ninja nasm cmake bison lua@5.4
 # binaryen, wasm-bindgen-cli (cargo install), rustup target

@@ -7,6 +7,7 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
 ## Prochaine version
 
+- **Le clavier s'ouvre tout seul sur téléphone et tablette.** Touchez un champ de texte de l'ordinateur : le clavier s'ouvre, avec des chiffres pour un nombre et sans suggestion pour un mot de passe. Il se referme quand vous quittez le champ, sauf si vous l'avez ouvert vous-même. Sur l'écran de verrouillage aussi, avec un pavé de chiffres pour le code PIN de Windows. Dans un navigateur, un bouton « Clavier » apparaît près du champ. L'ordinateur ne transmet que le type du champ, jamais ce qu'il contient. À couper dans Réglages › Commandes. Il faut mettre à jour l'app et la Station.
 - **Linux : « Envoyer le journal » sans app d'e-mail.** L'app propose maintenant « Télécharger le journal » : vous choisissez où l'enregistrer, et l'endroit reste affiché. Un journal déjà enregistré n'est plus remplacé. Une contribution d'e4glenight.
 
 ## 0.13.5

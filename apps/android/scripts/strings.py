@@ -245,6 +245,9 @@ S = [
 ("settings_touch", "Toucher", "Touch"),
 ("touch_trackpad", "Pavé tactile", "Trackpad"),
 ("touch_direct", "Toucher direct", "Direct touch"),
+("settings_auto_keyboard", "Ouvrir le clavier tout seul", "Open the keyboard automatically"),
+("settings_auto_keyboard_help", "Touchez un champ de texte de l'ordinateur : le clavier s'ouvre. Il se referme quand vous quittez le champ, sauf si vous l'avez ouvert vous-même.", "Tap a text field on the computer and the keyboard opens. It closes when you leave the field, unless you opened it yourself."),
+("keyboard_letters", "Clavier complet", "Full keyboard"),
 ("settings_clipboard", "Presse-papiers partagé", "Shared clipboard"),
 ("settings_clipboard_help", "Le texte copié passe d'un côté à l'autre ; celui de l'appareil n'est lu que quand l'ordinateur colle.", "Copied text goes both ways; this device's is read only when the computer pastes."),
 # Face à une Station Mac (docs/link-ui.md, « Face à une Station Mac »)

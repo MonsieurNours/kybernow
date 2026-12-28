@@ -646,6 +646,9 @@ private fun ControlsRubric(state: HostSettingsState, actions: HostSettingsAction
             stringResource(R.string.settings_touch), null,
             listOf(false to stringResource(R.string.touch_trackpad), true to stringResource(R.string.touch_direct)), set.directTouch,
         ) { v -> actions.update { it.copy(directTouch = v) } }
+        SwitchRow(stringResource(R.string.settings_auto_keyboard), stringResource(R.string.settings_auto_keyboard_help), set.autoKeyboard) { v ->
+            actions.update { it.copy(autoKeyboard = v) }
+        }
         // Le presse-papiers ne passe pas au téléviseur (SessionActivity.start).
         SwitchRow(stringResource(R.string.settings_clipboard), stringResource(R.string.settings_clipboard_help), set.clipboard) { v -> actions.update { it.copy(clipboard = v) } }
         // La caméra de l'appareil (docs/webcam.md) : une fois que l'ordinateur l'a proposée.

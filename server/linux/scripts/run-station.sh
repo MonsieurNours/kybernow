@@ -99,6 +99,7 @@ After=graphical-session.target pipewire.service
 Environment=KYBER_CONFIG=$KYBER/kyber_config.toml
 Environment=PATH=$RT/bin:/usr/local/bin:/usr/bin:/bin
 Environment=LD_LIBRARY_PATH=$libs
+Environment=KYBERNOW_DISPLAY_AGENT=$BIN/kybernow-display
 WorkingDirectory=$KYBER
 ExecStart=$RT/bin/kycontroller
 StandardOutput=append:$KYBER/log/kyber.log

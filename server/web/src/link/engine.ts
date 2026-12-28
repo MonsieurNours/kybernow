@@ -3,6 +3,7 @@
 // On n'en garde que l'essentiel : se connecter avec le jeton de la console,
 // démarrer l'image dans une toile, mesurer, s'arrêter.
 
+import { parseField, type Said } from './autokeyboard'
 import { LatencyWindow } from './latency'
 
 export interface CodecSupport {
@@ -24,6 +25,9 @@ export interface StreamSettings {
   reliable: boolean
   audio: boolean
   clipboard: boolean
+  /** Demander le type du champ de texte de l'ordinateur (docs/clavier-automatique.md) ; un moteur ou une
+   * Station d'avant n'en fait rien. */
+  textField?: boolean
 }
 
 /** Un écran de l'ordinateur, tel que Kyber le décrit. */
@@ -60,6 +64,8 @@ export type EngineEvent =
   | { type: 'displays'; displays: DisplayInfo[] }
   /** Étape de la chaîne de l'ordinateur (capture, encodage) arrêtée ou en erreur. */
   | { type: 'pipeline'; kind: string; stage: string; event: string }
+  /** Le champ qui a le clavier sur l'ordinateur (docs/clavier-automatique.md). */
+  | { type: 'text-field'; said: Said }
   | { type: 'gamepad'; plugged: boolean; index: number; name: string }
   | { type: 'stopped'; reason: string }
   /** `detail` : le message du moteur, avec la raison qu'il a écrite en console quand l'événement ne la porte pas. */
@@ -277,6 +283,7 @@ export class Engine {
     // permet pas ; donner un droit n'a ainsi pas à relancer l'image.
     b.inputs = true
     b.clipboard = s.clipboard
+    b.text_field = !!s.textField
     b.intra_refresh = true
     b.display_index = index
     b.video_buffer = 0
@@ -399,6 +406,12 @@ export class Engine {
           kind: String(event?.type ?? event?.type_ ?? '').toLowerCase(),
           stage: String(event?.stage ?? '').toLowerCase(),
           event: String(event?.event ?? '').toLowerCase(),
+        })
+        break
+      case 'text_field':
+        this.onEvent({
+          type: 'text-field',
+          said: { field: parseField(event?.kind), locked: event?.locked === true, clicks: event?.clicks === true, clicked: event?.clicked === true },
         })
         break
       case 'gamepad_plugged':

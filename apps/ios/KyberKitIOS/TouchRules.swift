@@ -18,8 +18,11 @@ enum TouchRules {
         case click
     }
 
-    static func tap(keyboardShown: Bool, barOpen: Bool, touchAsMouse: Bool) -> Tap {
-        if keyboardShown { return .foldKeyboard }
+    /// `goesThrough` : le clavier a été ouvert par l'ordinateur, sur un champ
+    /// de texte ; le toucher lui revient, et l'ordinateur dira s'il a quitté
+    /// le champ (docs/clavier-automatique.md).
+    static func tap(keyboardShown: Bool, goesThrough: Bool = false, barOpen: Bool, touchAsMouse: Bool) -> Tap {
+        if keyboardShown, !(goesThrough && !barOpen && touchAsMouse) { return .foldKeyboard }
         if barOpen { return .closeBar }
         return touchAsMouse ? .click : .nothing
     }

@@ -196,6 +196,9 @@
     <string name="settings_touch">Touch</string>
     <string name="touch_trackpad">Trackpad</string>
     <string name="touch_direct">Direct touch</string>
+    <string name="settings_auto_keyboard">Open the keyboard automatically</string>
+    <string name="settings_auto_keyboard_help">Tap a text field on the computer and the keyboard opens. It closes when you leave the field, unless you opened it yourself.</string>
+    <string name="keyboard_letters">Full keyboard</string>
     <string name="settings_clipboard">Shared clipboard</string>
     <string name="settings_clipboard_help">Copied text goes both ways; this device\'s is read only when the computer pastes.</string>
     <string name="settings_ctrl_command">Ctrl acts as ⌘</string>

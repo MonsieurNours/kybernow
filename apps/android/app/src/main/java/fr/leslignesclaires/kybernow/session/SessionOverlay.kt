@@ -23,12 +23,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +40,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.TooltipAnchorPosition
@@ -73,6 +77,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
@@ -87,10 +93,14 @@ import fr.leslignesclaires.kybernow.ui.FitTitle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.unit.sp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import kotlinx.coroutines.delay
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.core.LendAvailable
@@ -106,6 +116,7 @@ import fr.leslignesclaires.kybernow.core.ShortcutReminder
 import fr.leslignesclaires.kybernow.core.ShortcutSheet
 import fr.leslignesclaires.kybernow.core.ShortcutTexts
 import fr.leslignesclaires.kybernow.model.Mic
+import fr.leslignesclaires.kybernow.model.KeyboardKeys
 import fr.leslignesclaires.kybernow.model.HdrState
 import fr.leslignesclaires.kybernow.model.PenChoice
 import fr.leslignesclaires.kybernow.model.Profile
@@ -176,6 +187,9 @@ class SessionUi(
     var menuOpen by mutableStateOf(false)
     var barOpen by mutableStateOf(false)
     var keyboardOpen by mutableStateOf(false)
+    /** Ouvert par l'ordinateur sur un champ de texte (docs/clavier-automatique.md), et les touches de ce champ. */
+    var keyboardAuto by mutableStateOf(false)
+    var keyboardKeys by mutableStateOf(KeyboardKeys.TEXT)
     var keysOpen by mutableStateOf(false)
     var statsOpen by mutableStateOf(false)
     /**
@@ -236,6 +250,8 @@ class SessionUi(
     var otherNetworkDone by mutableStateOf(false)
     var mouseMode by mutableStateOf(0)
     var directTouch by mutableStateOf(false)
+    /** « Ouvrir le clavier tout seul » (réglage de l'ordinateur ; jamais au téléviseur). */
+    var autoKeyboard = false
     var remoteMouse by mutableStateOf(false)
     var padMouse by mutableStateOf(false)
     /** Hors téléviseur, la barre ouverte par la combinaison de la manette : la manette la pilote, le jeu ne reçoit rien. */
@@ -342,6 +358,8 @@ interface SessionActions {
     fun restoreMode()
     fun pickDisplay(id: Int)
     fun openKeyboard(open: Boolean)
+    /** « ABC » sur le pavé du code PIN. */
+    fun keyboardLetters() {}
     /** Affiche ou retire la manette à l'écran (retenu pour l'ordinateur). */
     fun setOnScreenPad(on: Boolean)
     /** Disposition de la manette à l'écran : « Simple » ou « Complète » (retenue pour l'ordinateur). */
@@ -1084,7 +1102,9 @@ private fun KeyRow(ui: SessionUi, modifier: Modifier) {
     val keyboard = LocalSoftwareKeyboardController.current
     // Le champ garde toujours un caractère : l'effacement se voit comme une suppression.
     var value by remember { mutableStateOf(TextFieldValue(" ", TextRange(1))) }
-    LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
+    val keys = ui.keyboardKeys
+    LaunchedEffect(keys) { focus.requestFocus(); keyboard?.show() }
+    FoldWithSystemKeyboard(ui)
     Column(modifier.fillMaxWidth()) {
         BasicTextField(
             value,
@@ -1103,11 +1123,20 @@ private fun KeyRow(ui: SessionUi, modifier: Modifier) {
                 if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { ui.actions.key(Sc.ENTER); true } else false
             },
             textStyle = TextStyle(fontSize = 1.sp),
+            keyboardOptions = keyboardOptions(keys),
+            // Une seule ligne : la touche Entrée du clavier dit ce que demande le champ (« Rechercher », « OK »).
+            keyboardActions = KeyboardActions { ui.actions.key(Sc.ENTER) },
+            singleLine = keys != KeyboardKeys.TEXT,
         )
         Row(
             Modifier.fillMaxWidth().background(Kn.panel.copy(alpha = 0.95f)).horizontalScroll(rememberScrollState()).padding(s.dp(6f)),
             horizontalArrangement = Arrangement.spacedBy(s.dp(5f)),
         ) {
+            // Un code PIN de Windows peut avoir des lettres.
+            if (keys == KeyboardKeys.PIN) {
+                val letters = stringResource(R.string.keyboard_letters)
+                KeyCap("ABC", Modifier.semantics { contentDescription = letters }) { ui.actions.keyboardLetters() }
+            }
             KeyCap(stringResource(R.string.keys_escape)) { ui.actions.key(Sc.ESC) }
             KeyCap("Tab") { ui.actions.key(Sc.TAB) }
             for ((code, label) in stickyKeys(ui.mac)) {
@@ -1124,10 +1153,44 @@ private fun KeyRow(ui: SessionUi, modifier: Modifier) {
     }
 }
 
+/** Le clavier d'Android pour ces touches ; [KeyboardKeys.TEXT] : celui d'avant l'ouverture automatique. */
+internal fun keyboardOptions(keys: KeyboardKeys): KeyboardOptions = when (keys) {
+    KeyboardKeys.TEXT -> KeyboardOptions.Default
+    KeyboardKeys.PASSWORD -> KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done)
+    KeyboardKeys.NUMBER -> KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done)
+    KeyboardKeys.SEARCH -> KeyboardOptions(imeAction = ImeAction.Search)
+    KeyboardKeys.PIN -> KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done)
+}
+
+/** Le temps laissé au clavier d'Android pour finir de s'ouvrir avant de le croire replié. */
+private const val FOLD_CONFIRM_MS = 300L
+
+/**
+ * Un clavier ouvert par l'ordinateur et replié par sa propre touche (flèche vers le bas, geste Retour) : la rangée part
+ * avec lui, et un nouveau toucher dans le champ le rouvre. Ouvert à la main, la rangée reste, comme avant.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun KeyCap(label: String, selected: Boolean = false, onClick: () -> Unit) {
+private fun FoldWithSystemKeyboard(ui: SessionUi) {
+    val shown = WindowInsets.isImeVisible
+    val view = LocalView.current
+    var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(shown) {
+        if (shown) {
+            seen = true
+        } else if (seen && ui.keyboardAuto) {
+            // Android l'annonce aussi caché un instant pendant l'animation qui l'ouvre : un repli dure.
+            delay(FOLD_CONFIRM_MS)
+            val still = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            if (!still && ui.keyboardAuto) ui.actions.openKeyboard(false)
+        }
+    }
+}
+
+@Composable
+private fun KeyCap(label: String, modifier: Modifier = Modifier, selected: Boolean = false, onClick: () -> Unit) {
     val s = LocalScale.current
-    FocusCard(onClick, shape = RoundedCornerShape(8.dp)) {
+    FocusCard(onClick, modifier, shape = RoundedCornerShape(8.dp)) {
         Box(Modifier.background(if (selected) Kn.spectre.copy(alpha = 0.3f) else Kn.frost.copy(alpha = 0.08f)).padding(horizontal = s.dp(11f), vertical = s.dp(8f))) {
             Mono(label, size = 12f, color = Kn.frost)
         }

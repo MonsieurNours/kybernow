@@ -19,6 +19,11 @@ internal class SessionShortcuts(private val app: Context, private val ui: Sessio
     private val inputs = app.getSystemService(InputManager::class.java)
     /** Une touche d'un clavier est arrivée (un clavier relayé, comme Samsung DeX, ne se voit pas toujours dans la liste). */
     private var keyboardSeen = false
+    /** Un clavier relayé ne dit pas non plus qu'il est parti : oublié [KEYBOARD_SEEN_MS] après sa dernière touche. */
+    private val forgetKeyboard = Runnable {
+        keyboardSeen = false
+        refresh()
+    }
     private var pads = false
     private var hide: Runnable? = null
     /** L'avis du début de session est passé : pas après une reconnexion ni un changement d'écran. */
@@ -41,6 +46,7 @@ internal class SessionShortcuts(private val app: Context, private val ui: Sessio
     fun stop() {
         runCatching { inputs?.unregisterInputDeviceListener(listener) }
         hide?.let(main::removeCallbacks)
+        main.removeCallbacks(forgetKeyboard)
     }
 
     /** Les manettes branchées ont changé ([plugged] : au moins une, la manette à l'écran à part). */
@@ -52,6 +58,8 @@ internal class SessionShortcuts(private val app: Context, private val ui: Sessio
 
     /** Une touche d'un vrai clavier vient d'arriver. */
     fun keyboardUsed() {
+        main.removeCallbacks(forgetKeyboard)
+        main.postDelayed(forgetKeyboard, KEYBOARD_SEEN_MS)
         if (keyboardSeen) return
         keyboardSeen = true
         refresh()
@@ -89,5 +97,6 @@ internal class SessionShortcuts(private val app: Context, private val ui: Sessio
 
     companion object {
         const val REMINDER_MS = 5000L
+        const val KEYBOARD_SEEN_MS = 60_000L
     }
 }

@@ -11,7 +11,8 @@ import { errorText } from '../lib/store.svelte'
 import { t } from '../lib/i18n/index.svelte'
 import { backend, endOnUnload, heartbeatBody, type Info } from './backend'
 import { Borrowing } from './borrowing.svelte'
-import { deviceKind, deviceName, measureRefresh, screenMode, type Mode } from './device'
+import type { Said } from './autokeyboard'
+import { deviceKind, deviceName, isTouch, measureRefresh, screenMode, type Mode } from './device'
 import { Engine, allStopped, isStartFailure, retire, supportedCodecs, type CodecSupport, type DisplayInfo, type EngineEvent } from './engine'
 import { applyFallbacks, NO_FALLBACK, nextFallback, pyrowaveFallback, take, type Fallbacks, type StartFallback } from './fallback'
 import { GuestSession } from './guest.svelte'
@@ -50,6 +51,8 @@ export interface SessionView {
   textInput(): HTMLTextAreaElement | null
   /** Première image de la session : la toile prend le clavier, le pointeur du pavé tactile part du centre. */
   firstImage(): void
+  /** Le champ qui a le clavier sur l'ordinateur (docs/clavier-automatique.md). */
+  textField(said: Said): void
   /** La session s'arrête : la barre et ses menus se ferment. */
   closeChrome(): void
 }
@@ -338,7 +341,8 @@ export class LiveSession {
     this.controls.capped = false
     this.connectWatch = setTimeout(() => this.noControlPlane(e), 25000)
     const display = this.guest ? this.guest.display.id : this.borrowing?.displayId()
-    await e.connect(location.hostname.replace(/^\[|\]$/g, ''), location.port || '443', this.ticketToken, this.plan, display)
+    const settings = { ...this.plan, textField: isTouch && this.prefs.autoKeyboard }
+    await e.connect(location.hostname.replace(/^\[|\]$/g, ''), location.port || '443', this.ticketToken, settings, display)
   }
 
   /**
@@ -582,6 +586,9 @@ export class LiveSession {
         break
       case 'pipeline':
         this.onPipeline(e.kind, e.stage, e.event)
+        break
+      case 'text-field':
+        this.o.view.textField(e.said)
         break
       case 'gamepad':
         this.gamepads = Math.max(0, this.gamepads + (e.plugged ? 1 : -1))
