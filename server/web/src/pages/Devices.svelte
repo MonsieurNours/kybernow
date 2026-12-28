@@ -8,7 +8,7 @@
   et l'accès par le relais (docs/relais.md). Rien de caché dans un menu.
 -->
 <script lang="ts">
-  import { api, canCloseLaunch, joinedGuests, type Device, type Invite, type InvitesView, type InviteShown, type Launch, type PairRequest, type Pairing, type RelayStatus } from '../lib/api'
+  import { api, canCloseLaunch, joinedGuests, type Device, type Invite, type InvitesView, type InviteShown, type Launch, type PairRequest, type Pairing, type RelayStatus, type RightsView } from '../lib/api'
   import { app, errorText, field, kyber, loadKyber, markRestartPending, notify, refreshStatus, setValues, value } from '../lib/store.svelte'
   import { ago, capital, copyText, dateAt, deviceIcon, duration, mode, ms, when } from '../lib/format'
   import Icon from '../lib/Icon.svelte'
@@ -16,6 +16,7 @@
   import LaunchPicker from '../lib/LaunchPicker.svelte'
   import Qr from '../lib/Qr.svelte'
   import RemoteKeys from '../lib/RemoteKeys.svelte'
+  import RightsCard from '../lib/RightsCard.svelte'
   import SharePanel from '../lib/SharePanel.svelte'
   import Switch from '../lib/Switch.svelte'
   import { untrack } from 'svelte'
@@ -57,6 +58,7 @@
     try {
       const res = await api.pairAccept(r.id)
       devices = res.devices
+      loadDevices()
       if (app.status) {
         app.status.pair_requests = res.pair_requests
         app.status.pending_access = res.pending_access
@@ -93,9 +95,21 @@
     }
   }
 
+  // Ce que chaque appareil peut faire (docs/droits.md), relu avec la liste.
+  let rights = $state<RightsView | null>(null)
+  const rightsReads = new Generation()
+
+  function rightsChanged(r: RightsView) {
+    rightsReads.bump()
+    rights = r
+  }
+
   async function loadDevices() {
+    const at = rightsReads.current()
     try {
-      devices = (await api.devices()).devices
+      const [list, r] = await Promise.all([api.devices(), api.rights()])
+      devices = list.devices
+      if (rightsReads.fresh(at)) rights = r
     } catch {
       // 401 gérée globalement
     }
@@ -291,6 +305,7 @@
     try {
       const res = await api.forgetDevice(d.id)
       devices = res.devices
+      loadDevices()
       if (res.revoked) {
         if (res.restart_pending) markRestartPending()
         if (app.status) app.status.pending_access = res.pending_access
@@ -483,6 +498,9 @@
       </div>
     {/if}
   </section>
+
+  <!-- Ce que chaque appareil peut faire -->
+  {#if rights}<RightsCard {rights} onchange={rightsChanged} />{/if}
 
   <!-- Invitations : ajouter un appareil de loin, avec un code et un mot de passe -->
   {#if invites}

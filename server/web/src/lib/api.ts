@@ -228,6 +228,9 @@ export interface Status {
   activity: { live: LiveSession | null; last: LastSession | null }
   update_available: string | null
   pair_requests: PairRequest[]
+  /** Appareils ajoutés avant les rôles, à décider (page Appareils Link). */
+  rights_review?: number
+  rights_notice?: 'damaged' | 'unread' | null
   /** Cartes réseau pour le réveil par le réseau, Ethernet d'abord (absent avant la 0.5.0). */
   wake?: WakeCard[]
   /** Partage en cours (KyberNow Share), qu'il vienne d'un appareil ou du PC (absent avant la 0.8.0). */
@@ -745,6 +748,37 @@ export interface AccountAccess {
   owner: boolean
 }
 
+/** Un appareil ou un compte et son rôle (`GET /api/rights`, docs/droits.md). */
+export interface RightsSubject {
+  id: string
+  /** `device` (appairé), `invited`, `install` et `account` (comptes tapés, peut-être partagés), `kybernow`. */
+  kind: 'device' | 'invited' | 'install' | 'account' | 'kybernow'
+  name: string
+  device_kind?: string | null
+  account: string
+  /** `legacy` : ajouté avant les rôles, comme avant en attendant une décision. */
+  role: 'invited' | 'added' | 'legacy' | 'trusted'
+  devices: string[]
+  changeable: boolean
+  /** Compte KyberNow : le droit Administrer, et le code de la clé de l'appareil (absent : app d'avant). */
+  admin?: boolean
+  code?: string | null
+  /** La clé de ce code : elle repart avec la décision, qui vaut pour elle seule. */
+  key?: string | null
+  /** De confiance, mais l'appareil a prouvé une autre clé depuis. */
+  key_changed?: boolean
+  can_trust: boolean
+  until?: number | null
+}
+
+export interface RightsView {
+  /** Combien attendent une décision après la mise à jour. */
+  review: number
+  /** Le registre était abîmé (à lire et à fermer), ou ne se lit pas pour l'instant. */
+  notice: 'damaged' | 'unread' | null
+  subjects: RightsSubject[]
+}
+
 /** `GET /api/invites` : les invitations ouvertes, le maximum, les durées et le relais. */
 export interface InvitesView {
   invites: Invite[]
@@ -945,6 +979,10 @@ export const api = {
     request<{ entries: AccountAccess[] }>('POST', `/api/account/access/${encodeURIComponent(id)}/block`, { blocked, account }),
 
   // Invitations (docs/invitations.md) : session d'Admin, jamais par le relais.
+  rights: () => request<RightsView>('GET', '/api/rights'),
+  setRight: (id: string, role: 'added' | 'trusted', key?: string | null) => request<RightsView>('PUT', `/api/rights/${encodeURIComponent(id)}`, { role, key }),
+  /** Réponse à l'avis d'après la mise à jour : les autres qui attendaient deviennent de simples appareils ajoutés. */
+  reviewRights: (trusted: string[]) => request<RightsView>('POST', '/api/rights/review', { trusted }),
   invites: () => request<InvitesView>('GET', '/api/invites'),
   /** Refus `400` : nom vide, durée inconnue, deux invitations déjà. */
   createInvite: (name: string, days: number) => request<InviteShown>('POST', '/api/invites', { name, days }),

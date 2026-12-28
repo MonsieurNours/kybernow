@@ -22,6 +22,7 @@ use crate::activity::{self, DeviceInfo, ModeInfo};
 use crate::i18n::{self, Msg};
 use crate::launch::Launch;
 use crate::pairing::{self, RequestError};
+use crate::rights::{self, PairedFrom, Role};
 use kybernow_tunnel::access::{Right, Use};
 use crate::{AppState, auth, gpu, lend_api, logs, preview, schema, service, share_api, station};
 
@@ -107,6 +108,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/devices", get(devices))
         .route("/api/devices/{id}", axum::routing::delete(forget_device))
         .route("/api/devices/{id}/launch", put(set_launch))
+        // Ce que chaque appareil peut faire (docs/droits.md) : rôles et avis d'après la mise à jour.
+        .route("/api/rights", get(get_rights))
+        .route("/api/rights/review", post(review_rights))
+        .route("/api/rights/{id}", put(put_right))
         // App ouverte au début des sessions : catalogue du menu Démarrer,
         // icônes, explorateur limité aux dossiers autorisés.
         .route("/api/apps", get(apps))
@@ -204,6 +209,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/share/beat", post(share_api::beat))
         .route("/api/share/quality", post(share_api::quality))
         .route("/api/share/leave", post(share_api::leave))
+        // Les réglages du quotidien, pour un appareil de confiance (docs/droits.md) :
+        // une seule porte, `computer_api::gate`.
+        .merge(crate::computer_api::router(state.clone()))
         .layer(axum::middleware::from_fn_with_state(state, auth::require_session))
         // La langue des réponses (`Accept-Language`, français sans en-tête),
         // posée avant tout le reste : les refus de `require_session` aussi.
@@ -421,21 +429,22 @@ async fn status(State(s): State<AppState>) -> ApiResult<Json<Value>> {
         // KyberNow Share : le partage ouvert (ou null), et s'il est possible.
         "share": share_api::status(&s),
         "share_enabled": share_api::enabled(&s),
+        // Appareils ajoutés avant les rôles, à décider (page Appareils Link).
+        "rights_review": s.rights.review(),
+        // Le registre des droits, abîmé (`damaged`) ou illisible pour l'instant (`unread`).
+        "rights_notice": s.rights.notice(),
     })))
 }
 
 /// Les routes `/api/local/*` : depuis l'ordinateur lui-même (loopback, aussi
 /// en IPv4 projeté en IPv6) **et** avec le jeton local de la session de
 /// l'utilisateur (`x-kyber-local`, voir `local_token.rs`).
-/// Comme [`local_only`], mais refusé pendant un prêt : le prêt se fait dans la
-/// session de l'hôte, où l'ami peut lire le jeton local. Accepter un
-/// appareil ou installer une mise à jour reste à l'hôte (Admin).
-fn local_outside_loan(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> ApiResult<()> {
+/// Comme [`local_only`], mais refusé pendant un prêt (il se fait dans la
+/// session de l'hôte) et quand un appareil sans ce droit tient le clavier de
+/// l'ordinateur ([`rights::at_the_desk`]) : ces actions restent à Admin.
+async fn local_at_the_desk(s: &AppState, peer: SocketAddr, headers: &HeaderMap, doubt: rights::Doubt) -> ApiResult<()> {
     local_only(s, peer, headers)?;
-    if s.lend.loan().is_some() {
-        return Err(ApiError::msg(StatusCode::FORBIDDEN, Msg::new("api.localDuringLoan")));
-    }
-    Ok(())
+    rights::at_the_desk(s, doubt).await.map_err(|msg| ApiError::msg(StatusCode::FORBIDDEN, msg))
 }
 
 pub(crate) fn local_only(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> ApiResult<()> {
@@ -542,7 +551,7 @@ async fn local_update_install(
     headers: HeaderMap,
     body: Bytes,
 ) -> ApiResult<Json<Value>> {
-    local_outside_loan(&s, peer, &headers)?;
+    local_at_the_desk(&s, peer, &headers, rights::Doubt::Allow).await?;
     update_install(State(s), body).await
 }
 
@@ -554,9 +563,15 @@ async fn local_pair_answer(
     headers: HeaderMap,
     Path((id, action)): Path<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    local_outside_loan(&s, peer, &headers)?;
+    local_only(&s, peer, &headers)?;
     match action.as_str() {
-        "accept" => pair_accept(State(s), Path(id)).await,
+        "accept" => {
+            let from = if s.local_token.accepts_installer(&headers) { PairedFrom::Installer } else { PairedFrom::Tray };
+            // L'installateur passe avant que Kyber ne réponde.
+            let doubt = if from == PairedFrom::Installer { rights::Doubt::Allow } else { rights::Doubt::Refuse };
+            local_at_the_desk(&s, peer, &headers, doubt).await?;
+            accept_pairing(&s, &id, from, None).await
+        }
         "refuse" => pair_refuse(State(s), Path(id)).await,
         _ => Err(ApiError::msg(StatusCode::NOT_FOUND, Msg::new("api.unknownAction").with("action", action))),
     }
@@ -720,7 +735,14 @@ async fn upsert_user(
     Json(body): Json<UserBody>,
 ) -> ApiResult<Json<Value>> {
     let existed = s.kyber.users()?.iter().any(|u| u.username == username);
+    let role = s.rights.role(&s, &username);
     s.kyber.upsert_user(&username, &body.password)?;
+    // Un compte tapé à la main se connecte, rien de plus ; un nouveau mot de passe ne change pas son rôle.
+    if existed {
+        s.rights.password_changed(&s, &username, role)?;
+    } else {
+        s.rights.put(&s, &username, Role::Added, "", None, "admin")?;
+    }
     s.restart_pending.store(true, Ordering::Relaxed);
     let key = if existed { "events.passwordChanged" } else { "events.accountAdded" };
     s.activity.event("info", Msg::new(key).with("username", username.as_str()));
@@ -731,8 +753,9 @@ async fn delete_user(State(s): State<AppState>, Path(username): Path<String>) ->
     if s.kyber.users()?.len() <= 1 {
         return Err(ApiError::msg(StatusCode::BAD_REQUEST, Msg::new("api.lastUser")));
     }
-    s.kyber.delete_user(&username)?;
-    s.pending_access.forget(&username);
+    rights::drop_account(&s, &username, &username).await?;
+    // Kyber l'oublie à son redémarrage, dès qu'il ne sert personne ; d'ici là, il le refuse.
+    apply_accounts(&s, &username, &username, false).await;
     s.restart_pending.store(true, Ordering::Relaxed);
     s.activity.event("info", Msg::new("events.accountDeleted").with("username", username.as_str()));
     Ok(Json(json!({ "users": users_json(&s)?, "restart_pending": true })))
@@ -740,13 +763,16 @@ async fn delete_user(State(s): State<AppState>, Path(username): Path<String>) ->
 
 async fn service_action(State(s): State<AppState>, Path(action): Path<String>) -> ApiResult<Json<Value>> {
     let taken = s.pending_access.snapshot();
+    let was = s.service.state().ok();
     match action.as_str() {
         "start" => s.service.start()?,
         "stop" => s.service.stop()?,
         "restart" => service::restart(s.service.as_ref()).await?,
         _ => return Err(ApiError::msg(StatusCode::NOT_FOUND, Msg::new("api.unknownAction").with("action", action))),
     }
-    if action != "stop" {
+    // « Démarrer » un Kyber déjà en marche ne lui apprend rien.
+    let read_again = action == "restart" || (action == "start" && matches!(was, Some(service::ServiceState::Stopped)));
+    if read_again {
         // Kyber relit sa configuration en démarrant : comptes compris.
         s.restart_pending.store(false, Ordering::Relaxed);
         s.pending_access.applied(&taken);
@@ -927,7 +953,13 @@ impl BasicFailures {
     }
 }
 
-/// Nom sous lequel le client web se connecte à Kyber : le compte créé à
+/// Le sujet des jetons de Kyber de la page d'Admin (`/link`), à part de tous
+/// les comptes : Kyber distingue ainsi sa session de celle d'un appareil
+/// connecté avec le compte de l'installation. Aucun compte ne porte ce nom
+/// (`kyber_config::validate_username`).
+pub(crate) const WEB_USER: &str = "kn-admin-web";
+
+/// Le compte que montre le client web : celui créé à
 /// l'installation (`install_account`, mémorisé par `init`), jamais le
 /// premier de la liste (qu'un appareil appairé pourrait devenir si
 /// l'administrateur retire ou réordonne les comptes).
@@ -951,7 +983,7 @@ async fn web_ticket(State(s): State<AppState>) -> ApiResult<Response> {
     let secret = s.kyber.jwt_secret().ok_or_else(|| ApiError::msg(StatusCode::CONFLICT, Msg::new("api.noTokenKey")))?;
     let user = web_user(&s);
     let body = json!({
-        "token": crate::kyber_proxy::jwt(&secret, &user, LIFETIME),
+        "token": crate::kyber_proxy::jwt(&secret, WEB_USER, LIFETIME),
         "user": user,
         "expires_in": LIFETIME,
         "kyber_port": s.kyber.port(),
@@ -1054,7 +1086,7 @@ async fn pairing(State(s): State<AppState>) -> ApiResult<Json<Value>> {
 
 /// Ce que l'app affiche d'un ordinateur : nom, système, carte graphique,
 /// possibilités, la Station, et les cartes réseau pour le réveiller.
-async fn stream_info(State(s): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<axum::Extension<crate::relay::Via>>) -> ApiResult<Json<Value>> {
     // Un compte KyberNow qui a seulement le droit « Regarder » lit aussi la
     // carte de l'ordinateur (et `share.watch` : cette Station sait regarder).
     let user = match crate::accounts::authorize(&s, &headers, None, Use::Reusable, false) {
@@ -1096,6 +1128,9 @@ async fn stream_info(State(s): State<AppState>, headers: HeaderMap) -> ApiResult
         // `watch` : « Regarder » (droit `view` d'un compte KyberNow, `POST /api/share/watch`).
         "share": { "available": true, "enabled": share_api::enabled(&s), "watch": true },
         "account": { "own_device": own_account },
+        // Ce que cet appareil peut faire ici, par ce chemin (docs/droits.md) ;
+        // absent d'une Station d'avant les rôles.
+        "access": rights::access(&s, &headers, via.as_ref().map(|v| &v.0)),
         "station": station_info(&s),
         // Cartes Ethernet et Wi-Fi pour le réveil par le réseau (`wake.rs`),
         // lues en mémoire ; les apps les gardent pour réveiller l'ordinateur.
@@ -1208,7 +1243,10 @@ fn station_info(s: &AppState) -> Value {
 
 /// Réponse à un compte refusé sur les routes de la Station, comme à un mot de
 /// passe faux à la connexion d'Admin : ralentit les essais répétés.
+#[cfg(not(test))]
 const FAILED_TRY_DELAY: Duration = Duration::from_millis(800);
+#[cfg(test)]
+const FAILED_TRY_DELAY: Duration = Duration::ZERO;
 
 #[derive(Deserialize, Default)]
 struct StationBody {
@@ -1234,29 +1272,41 @@ fn station_body(body: &Bytes) -> Result<StationBody, Refusal> {
 /// Refus d'une route de la Station : le message (langue de la requête), un
 /// code stable que lisent les apps (`code` : `session`, `installing`,
 /// `restarting`, `up_to_date`, `requires_setup`, `not_installable`,
-/// `too_soon`, `locked`, `unauthorized`, `bad_request`, `failed`) et, selon
+/// `too_soon`, `locked`, `unauthorized`, `not_trusted`, `bad_request`,
+/// `failed` ; ceux des réglages : docs/droits.md) et, selon
 /// le cas, l'appareil en session (`device`) ou le délai d'attente en
 /// secondes (`retry_after`, aussi en en-tête `Retry-After`).
 #[derive(Debug)]
-struct Refusal {
-    status: StatusCode,
-    code: &'static str,
-    error: String,
+pub(crate) struct Refusal {
+    pub(crate) status: StatusCode,
+    pub(crate) code: &'static str,
+    pub(crate) error: String,
     device: Option<String>,
     retry_after: Option<u64>,
 }
 
 impl Refusal {
-    fn new(status: StatusCode, code: &'static str, msg: Msg) -> Self {
-        Refusal { status, code, error: msg.text(), device: None, retry_after: None }
+    /// Un autre mot pour le même refus.
+    pub(crate) fn code(mut self, code: &'static str) -> Self {
+        self.code = code;
+        self
     }
 
-    fn device(mut self, name: &str) -> Self {
+    pub(crate) fn new(status: StatusCode, code: &'static str, msg: Msg) -> Self {
+        Self::said(status, code, msg.text())
+    }
+
+    /// Avec un message déjà écrit.
+    pub(crate) fn said(status: StatusCode, code: &'static str, error: String) -> Self {
+        Refusal { status, code, error, device: None, retry_after: None }
+    }
+
+    pub(crate) fn device(mut self, name: &str) -> Self {
         self.device = Some(name.to_string());
         self
     }
 
-    fn retry_after(mut self, seconds: u64) -> Self {
+    pub(crate) fn retry_after(mut self, seconds: u64) -> Self {
         self.retry_after = Some(seconds);
         self
     }
@@ -1300,9 +1350,10 @@ enum Caller {
 /// connexion d'Admin après des essais ratés (par adresse, même compteur). Un
 /// succès ne remet pas ce compteur à zéro : un compte Kyber ne doit pas
 /// servir à effacer les échecs de la connexion d'Admin depuis la même adresse.
-/// Le droit ne dépend que du compte : tout appareil appairé peut redémarrer
-/// et mettre à jour ; un compte KyberNow, avec le droit Administrer (y
-/// compris par le relais), et un jeton qui ne sert qu'à cela.
+/// Le droit ne dépend que du compte et de son rôle (docs/droits.md) : un
+/// appareil de confiance, ou ajouté avant les rôles ; un compte KyberNow, avec
+/// le droit Administrer (y compris par le relais) que l'administrateur ne lui
+/// a pas retiré ici, et un jeton qui ne sert qu'à cela.
 async fn station_caller(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> Result<Caller, Refusal> {
     if let Some(wait) = s.auth.locked_for(peer.ip()) {
         let seconds = wait.as_secs().max(1);
@@ -1311,7 +1362,10 @@ async fn station_caller(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> 
     // Un compte KyberNow : le droit Administrer, et un jeton qui ne sert qu'une fois.
     if let Some(found) = crate::accounts::authorize(s, headers, Some(Right::Admin), Use::Once, false) {
         return match found {
-            Ok(grant) => Ok(Caller::Account(grant.label())),
+            Ok(grant) => {
+                let who = rights::kybernow_caller(s, &grant);
+                if who.may.station { Ok(Caller::Account(grant.label())) } else { Err(who.refusal()) }
+            }
             Err(denied) => {
                 s.auth.note_failure(peer.ip());
                 tokio::time::sleep(FAILED_TRY_DELAY).await;
@@ -1322,7 +1376,10 @@ async fn station_caller(s: &AppState, peer: SocketAddr, headers: &HeaderMap) -> 
     let admin = !headers.contains_key(header::AUTHORIZATION) && auth::session_token(headers).is_some_and(|t| s.auth.session_valid(&t));
     match stream_user(s, headers) {
         Ok(_) if admin => Ok(Caller::Admin),
-        Ok(user) => Ok(Caller::Device(user)),
+        Ok(user) => {
+            let who = rights::kyber_caller(s, user.clone());
+            if who.may.station { Ok(Caller::Device(user)) } else { Err(who.refusal()) }
+        }
         Err(e) => {
             s.auth.note_failure(peer.ip());
             tokio::time::sleep(FAILED_TRY_DELAY).await;
@@ -1416,7 +1473,8 @@ async fn stream_station_restart(
 /// force un service bloqué en cours d'arrêt). L'icône a déjà demandé
 /// confirmation s'il y a une session ou un partage (`force`).
 async fn local_station_restart(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, body: Bytes) -> Response {
-    if let Err(e) = local_outside_loan(&s, peer, &headers) {
+    // Le secours quand Kyber ne répond plus : dans le doute, elle redémarre.
+    if let Err(e) = local_at_the_desk(&s, peer, &headers, rights::Doubt::Allow).await {
         return e.into_response();
     }
     let started = station_body(&body).and_then(|b| restart_station(&s, b.force, Msg::new("events.stationRestartedTray")));
@@ -1533,9 +1591,14 @@ async fn stream_prepare(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     via: Option<axum::Extension<crate::relay::Via>>,
-    Json(body): Json<PrepareBody>,
+    Json(mut body): Json<PrepareBody>,
 ) -> ApiResult<Json<Value>> {
     let user = stream_user(&s, &headers)?;
+    // L'appareil tel qu'Admin le range, pas tel qu'il s'annonce.
+    let claimed = body.device.as_ref().map(|d| d.id.clone());
+    if let Some(d) = body.device.as_mut().filter(|d| !d.id.trim().is_empty()) {
+        d.id = rights::device_key(&s, &user, &d.id);
+    }
     // Pendant un prêt, pas de session d'un autre appareil (docs/pret.md).
     if let Some(name) = s.lend.borrower() {
         return Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("lend.inUse").with("name", name)));
@@ -1558,6 +1621,7 @@ async fn stream_prepare(
     let _preparing = Preparing::new(&s.preparing);
     let port = s.kyber.port();
     let (device_id, device_name) = activity::identity(body.device.as_ref(), &user);
+    crate::accounts::note_session(&s, &headers, &device_id);
     // Par le relais : ce client joint Kyber, et le fil le dit une fois.
     let relay_session = via.map(|axum::Extension(v)| (v, device_id.clone(), device_name.clone()));
     // Station Mac branchée en Ethernet et en Wi-Fi : l'image par l'Ethernet.
@@ -1582,7 +1646,7 @@ async fn stream_prepare(
     // demande de finir (il l'apprend à son signal de vie suivant, 5 s au plus)
     // et attend qu'il ait rendu la main avant de préparer l'écran du nouveau.
     // L'app ouverte au début de ses sessions (réglée dans Admin), s'il en a une.
-    let launch = s.activity.launch_of(&device_id).map(|(l, _)| l);
+    let launch = s.activity.launch_of(&device_id).or_else(|| s.activity.launch_of(claimed.as_deref()?)).map(|(l, _)| l);
     if let activity::Claim::Waiting { previous } = s.activity.claim(&device_id, &user, &device_name) {
         tracing::info!("{device_name} prend la main : on attend que {previous} se déconnecte");
         // Si l'arrivant veut la même app que le partant, elle reste ouverte.
@@ -1750,8 +1814,9 @@ struct HdrBody {
 /// la barre, ou un écran de l'appareil qui perd ou retrouve le HDR. Pour
 /// l'appareil en session seulement (`409` sinon). Rend le HDR obtenu pour
 /// chaque écran ; l'app relance ensuite l'image des écrans touchés.
-async fn stream_hdr(State(s): State<AppState>, headers: HeaderMap, Json(body): Json<HdrBody>) -> ApiResult<Json<Value>> {
+async fn stream_hdr(State(s): State<AppState>, headers: HeaderMap, Json(mut body): Json<HdrBody>) -> ApiResult<Json<Value>> {
     let user = stream_user(&s, &headers)?;
+    body.device_id = rights::device_key(&s, &user, &body.device_id);
     if !s.activity.live().is_some_and(|l| l.device_id == body.device_id && l.user == user) {
         return Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("api.hdrNotInSession")));
     }
@@ -1803,7 +1868,8 @@ async fn stream_heartbeat(
 ) -> ApiResult<Json<Value>> {
     let user = stream_user(&s, &headers)?;
     // Corps facultatif : les apps d'avant 0.2.1 n'en envoient pas.
-    let body: HeartbeatBody = serde_json::from_slice(&body).unwrap_or_default();
+    let mut body: HeartbeatBody = serde_json::from_slice(&body).unwrap_or_default();
+    body.device_id = body.device_id.map(|id| rights::device_key(&s, &user, &id));
     let device = body.device_id.as_deref();
     // Par le relais : l'appareil en session reste autorisé à joindre Kyber.
     if let Some(axum::Extension(via)) = &via {
@@ -1828,8 +1894,9 @@ async fn stream_heartbeat(
     if let Some(share) = share_api::for_host(&s, device) {
         answer["share"] = share;
     }
-    // Le prêt (code, demandes, prêt en cours), absent quand il n'y a rien à dire.
-    if let Some(lend) = lend_api::for_host(&s) {
+    // Le prêt (code, demandes, prêt en cours), absent quand il n'y a rien à
+    // dire, ou pour un appareil qui ne fait pas l'hôte du prêt.
+    if let Some(lend) = lend_api::for_host(&s).filter(|_| rights::caller(&s, &headers).is_ok_and(|c| c.may.lend)) {
         answer["lend"] = lend;
     }
     // L'enregistrement (docs/enregistrement.md) : toujours là, pour le bouton.
@@ -1897,7 +1964,8 @@ struct EndBody {
 
 async fn stream_end(State(s): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult<Json<Value>> {
     let user = stream_user(&s, &headers)?;
-    let body: EndBody = serde_json::from_slice(&body).unwrap_or_default();
+    let mut body: EndBody = serde_json::from_slice(&body).unwrap_or_default();
+    body.device_id = body.device_id.map(|id| rights::device_key(&s, &user, &id));
     let owned = s.activity.end(&user, body.device_id.as_deref(), body.latency_ms);
     // Un appareil qui a été remplacé par un autre se déconnecte à son tour :
     // il ne doit pas emporter l'écran et le son de celui qui a pris la main.
@@ -1943,7 +2011,17 @@ async fn stream_end(State(s): State<AppState>, headers: HeaderMap, body: Bytes) 
 }
 
 async fn devices(State(s): State<AppState>) -> Json<Value> {
-    Json(json!({ "devices": s.activity.devices() }))
+    Json(json!({ "devices": device_list(&s) }))
+}
+
+/// Les appareils connus. `own_account` d'après le registre des droits : la
+/// liste suit l'identifiant que chacun annonce, un autre a pu le reprendre.
+fn device_list(s: &AppState) -> Vec<activity::Device> {
+    let mut list = s.activity.devices();
+    for d in list.iter_mut().filter(|d| !d.own_account) {
+        d.own_account = !s.rights.accounts_of(&d.id).is_empty();
+    }
+    list
 }
 
 #[derive(Deserialize)]
@@ -1994,7 +2072,7 @@ async fn apps_refresh(State(s): State<AppState>) -> ApiResult<Json<Value>> {
 }
 
 /// L'icône d'une app du catalogue (PNG).
-async fn app_icon(State(s): State<AppState>, Path(name): Path<String>) -> Response {
+pub(crate) async fn app_icon(State(s): State<AppState>, Path(name): Path<String>) -> Response {
     let Some(path) = s.launcher.icon_path(&name) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -2024,7 +2102,7 @@ async fn apps_browse(State(s): State<AppState>, Query(q): Query<BrowseQuery>) ->
 async fn forget_device(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let revoked = revoke_device(&s, &id).await?;
     Ok(Json(json!({
-        "devices": s.activity.devices(),
+        "devices": device_list(&s),
         "revoked": revoked,
         "restart_pending": s.restart_pending.load(Ordering::Relaxed),
         "pending_access": s.pending_access.snapshot(),
@@ -2035,20 +2113,29 @@ async fn forget_device(State(s): State<AppState>, Path(id): Path<String>) -> Api
 /// invitation) est supprimé et sa session, s'il en a une, se termine. Rend
 /// vrai si un compte a été supprimé.
 pub(crate) async fn revoke_device(s: &AppState, id: &str) -> ApiResult<bool> {
-    let live = s.activity.live().is_some_and(|l| l.device_id == id);
-    let device = s.activity.forget(id).ok_or_else(|| ApiError::msg(StatusCode::NOT_FOUND, Msg::new("api.unknownDevice")))?;
+    // Les comptes créés pour lui, d'après le registre : la liste des appareils
+    // se fie à l'identifiant que chacun annonce, elle peut avoir changé de compte.
+    let mut accounts = s.rights.accounts_of(id);
+    let device = s.activity.devices().into_iter().find(|d| d.id == id);
+    if device.is_none() && accounts.is_empty() {
+        return Err(ApiError::msg(StatusCode::NOT_FOUND, Msg::new("api.unknownDevice")));
+    }
     // Sa place dans une invitation se libère.
     s.invites.remove_device(id);
+    if let Some(d) = device.as_ref().filter(|d| d.own_account && !accounts.contains(&d.user)) {
+        accounts.push(d.user.clone());
+    }
+    let known: Vec<String> = s.kyber.users()?.into_iter().map(|u| u.username).collect();
     let mut revoked = false;
-    if device.own_account && s.kyber.users()?.iter().any(|u| u.username == device.user) {
-        s.kyber.delete_user(&device.user)?;
-        if live {
-            s.activity.request_end();
-        }
-        s.activity.event("info", Msg::new("events.accessRevoked").with("name", device.name.as_str()).with("account", device.user.as_str()));
-        apply_accounts(s, &device.user, &device.name, false).await;
+    for account in accounts.into_iter().filter(|a| known.contains(a)) {
+        let name = device.as_ref().map_or_else(|| account.clone(), |d| d.name.clone());
+        rights::drop_account(s, &account, &name).await?;
+        s.activity.event("info", Msg::new("events.accessRevoked").with("name", name.as_str()).with("account", account.as_str()));
+        apply_accounts(s, &account, &name, false).await;
         revoked = true;
     }
+    // En dernier : un accès qui n'a pas pu être supprimé reste dans la liste.
+    s.activity.forget(id);
     Ok(revoked)
 }
 
@@ -2059,19 +2146,34 @@ pub(crate) struct DeviceAccount {
 }
 
 /// Crée le compte propre à cet appareil, que la console et Kyber acceptent
-/// tous les deux ; l'ancien compte propre du même appareil ne sert plus.
-pub(crate) async fn create_device_account(s: &AppState, device: &DeviceInfo) -> ApiResult<DeviceAccount> {
+/// tous les deux, avec son rôle ; l'ancien compte propre du même appareil ne
+/// sert plus, son rôle non plus.
+pub(crate) async fn create_device_account(s: &AppState, device: &DeviceInfo, role: Role, by: &str) -> ApiResult<DeviceAccount> {
     let taken: Vec<String> = s.kyber.users()?.into_iter().map(|u| u.username).collect();
     let username = pairing::account_name(&device.name, &taken);
     let password = pairing::secret();
     s.kyber.upsert_user(&username, &password)?;
-    if let Some(old) = s.activity.paired(device, &username) {
-        if let Err(e) = s.kyber.delete_user(&old) {
+    if let Err(e) = s.rights.put(s, &username, role, &device.name, Some(&device.id), by) {
+        let _ = s.kyber.delete_user(&username);
+        return Err(e.into());
+    }
+    paired_again(s, device, &username).await;
+    apply_accounts(s, &username, &device.name, true).await;
+    Ok(DeviceAccount { username, password })
+}
+
+/// L'appareil apparaît dans la liste avec son nouveau compte ; ceux d'avant ne servent plus.
+async fn paired_again(s: &AppState, device: &DeviceInfo, account: &str) {
+    let mut old = s.rights.accounts_of(&device.id);
+    old.extend(s.activity.paired(device, account));
+    old.sort();
+    old.dedup();
+    for old in old.into_iter().filter(|a| a != account) {
+        // Kyber l'oublie au redémarrage qui lui apprend le nouveau ; d'ici là, il le refuse.
+        if let Err(e) = rights::drop_account(s, &old, &device.name).await {
             tracing::warn!("suppression de l'ancien compte {old} : {e:#}");
         }
     }
-    apply_accounts(s, &username, &device.name, true).await;
-    Ok(DeviceAccount { username, password })
 }
 
 /// Intervalle de la surveillance des comptes en attente.
@@ -2176,6 +2278,7 @@ pub fn supervise_access(s: AppState) {
         loop {
             tick.tick().await;
             if !s.pending_access.is_empty() {
+                rights::hold_cuts(&s).await;
                 apply_pending_access(&s, None, Some("events.contextNobody")).await;
             }
         }
@@ -2255,7 +2358,10 @@ fn delete_orphans(s: &AppState) {
     for user in s.pairing.take_orphans() {
         s.pending_access.forget(&user);
         match s.kyber.delete_user(&user) {
-            Ok(()) => tracing::info!("accès jamais livré, compte {user} supprimé"),
+            Ok(()) => {
+                s.rights.forget(&user);
+                tracing::info!("accès jamais livré, compte {user} supprimé");
+            }
             Err(e) => tracing::warn!("suppression du compte {user} : {e:#}"),
         }
     }
@@ -2310,33 +2416,105 @@ fn request_gone() -> ApiError {
 
 /// La console accepte : l'appareil reçoit un compte Kyber propre à lui, que
 /// la console et Kyber acceptent tous les deux, révocable dans Appareils.
-async fn pair_accept(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
-    let device = s.pairing.device(&id).ok_or_else(request_gone)?;
+async fn pair_accept(State(s): State<AppState>, Path(id): Path<String>, body: Bytes) -> ApiResult<Json<Value>> {
+    // Corps facultatif : `{"trust": true}` pour en faire un appareil de confiance tout de suite.
+    let trust = if body.iter().all(u8::is_ascii_whitespace) {
+        None
+    } else {
+        let body: AcceptBody = serde_json::from_slice(&body)
+            .map_err(|e| ApiError::msg(StatusCode::BAD_REQUEST, Msg::new("api.unreadableBody").with("error", e.to_string())))?;
+        body.trust
+    };
+    accept_pairing(&s, &id, PairedFrom::Admin, trust).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AcceptBody {
+    #[serde(default)]
+    trust: Option<bool>,
+}
+
+async fn accept_pairing(s: &AppState, id: &str, from: PairedFrom, trust: Option<bool>) -> ApiResult<Json<Value>> {
+    let device = s.pairing.device(id).ok_or_else(request_gone)?;
     let taken: Vec<String> = s.kyber.users()?.into_iter().map(|u| u.username).collect();
     let username = pairing::account_name(&device.name, &taken);
     let password = pairing::secret();
     s.kyber.upsert_user(&username, &password)?;
-    if !s.pairing.accept(&id, username.clone(), password) {
+    let undo = || {
+        s.rights.forget(&username);
         let _ = s.kyber.delete_user(&username);
+    };
+    let first = s.rights.role_for_new(from);
+    let role = match trust {
+        Some(true) => Role::Trusted,
+        Some(false) => Role::Added,
+        None => first,
+    };
+    if let Err(e) = s.rights.put(s, &username, role, &device.name, Some(&device.id), "pairing") {
+        undo();
+        return Err(e.into());
+    }
+    if !s.pairing.accept(id, username.clone(), password) {
+        undo();
         return Err(request_gone());
     }
-    if let Some(old) = s.activity.paired(&device, &username) {
-        // Appairé de nouveau : l'accès précédent ne sert plus.
-        if let Err(e) = s.kyber.delete_user(&old) {
-            tracing::warn!("suppression de l'ancien compte {old} : {e:#}");
-        }
+    // Appairé de nouveau : l'accès précédent ne sert plus. Venu d'abord par une
+    // invitation, il n'en dépend plus.
+    paired_again(s, &device, &username).await;
+    s.invites.remove_device(&device.id);
+    if role == Role::Trusted {
+        s.activity.event("info", Msg::new("events.trustGiven").with("name", device.name.as_str()));
     }
     tracing::info!("appairage de « {} » accepté : compte {username}", device.name);
-    let restarted = apply_accounts(&s, &username, &device.name, true).await;
+    let restarted = apply_accounts(s, &username, &device.name, true).await;
     Ok(Json(json!({
         "ok": true,
         "username": username,
+        "role": role,
         "restarted": restarted,
         "restart_pending": s.restart_pending.load(Ordering::Relaxed),
         "pending_access": s.pending_access.snapshot(),
         "pair_requests": s.pairing.pending(),
-        "devices": s.activity.devices(),
+        "devices": device_list(s),
     })))
+}
+
+/// `GET /api/rights` : chaque appareil, son rôle, et combien attendent une décision.
+async fn get_rights(State(s): State<AppState>) -> Json<Value> {
+    Json(rights::view(&s))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct RoleBody {
+    pub(crate) role: Role,
+}
+
+#[derive(Deserialize)]
+struct RightBody {
+    role: Role,
+    /// La clé (`key` de la vue) dont Admin a montré le code, pour donner le
+    /// droit à l'appareil d'un compte KyberNow.
+    #[serde(default)]
+    key: Option<String>,
+}
+
+/// `PUT /api/rights/{id}` `{"role": "trusted"|"added", "key"}` : effet immédiat.
+async fn put_right(State(s): State<AppState>, Path(id): Path<String>, Json(body): Json<RightBody>) -> Result<Json<Value>, Refusal> {
+    rights::set_role(&s, &id, body.role, None, body.key.as_deref())?;
+    Ok(Json(rights::view(&s)))
+}
+
+#[derive(Deserialize)]
+struct ReviewBody {
+    /// Ceux qui restent de confiance ; les autres se connectent, rien de plus.
+    trusted: Vec<String>,
+}
+
+/// `POST /api/rights/review` : réponse à l'avis d'après la mise à jour.
+async fn review_rights(State(s): State<AppState>, Json(body): Json<ReviewBody>) -> Result<Json<Value>, Refusal> {
+    rights::answer_review(&s, &body.trusted)?;
+    Ok(Json(rights::view(&s)))
 }
 
 async fn pair_refuse(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
@@ -2586,6 +2764,7 @@ mod tests {
         let c = console();
         std::fs::write(c.dir.join("kyber_config.toml"), "").unwrap();
         c.s.kyber.upsert_user("mac", "mot-de-passe-mac").unwrap();
+        c.s.rights.put(&c.s, "mac", Role::Trusted, "Mac", None, "admin").unwrap();
         assert!(base64_decode(basic("mac", "mot-de-passe-mac")[header::AUTHORIZATION].to_str().unwrap().strip_prefix("Basic ").unwrap()).as_deref() == Some("mac:mot-de-passe-mac"));
         c
     }
@@ -2667,7 +2846,7 @@ mod tests {
     }
 
     async fn info_hdr(c: &Console) -> Value {
-        let Json(info) = stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac")).await.ok().unwrap();
+        let Json(info) = stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac"), None).await.ok().unwrap();
         info["hdr"].clone()
     }
 
@@ -2769,7 +2948,7 @@ mod tests {
         c.s.kyber.set_jwt_secret("cle-de-test").unwrap();
         let k = crate::accounts::attach_for_tests(&c.s);
         let session = crate::accounts::token_headers(&c.s, &k, "acc_lea", "dev_1", &[Right::Session]);
-        assert!(stream_info(State(c.s.clone()), session.clone()).await.is_ok());
+        assert!(stream_info(State(c.s.clone()), session.clone(), None).await.is_ok());
         let body = json!({ "width": 1920, "height": 1080, "refresh": 60, "virtual_display": false, "device": { "id": "ipad-1", "name": "iPad" } });
         let Json(answer) = stream_prepare(State(c.s.clone()), peer(), session.clone(), None, Json(serde_json::from_value(body).unwrap())).await.ok().unwrap();
         let user = answer["kyber_token"]["user"].as_str().unwrap();
@@ -2784,7 +2963,7 @@ mod tests {
         c.s.activity.end(user, Some("ipad-1"), None);
         // Le droit Partage seul n'ouvre pas de session.
         let share = crate::accounts::token_headers(&c.s, &k, "acc_lea", "dev_2", &[Right::Share]);
-        assert_eq!(stream_info(State(c.s.clone()), share).await.err().unwrap().0, StatusCode::FORBIDDEN);
+        assert_eq!(stream_info(State(c.s.clone()), share, None).await.err().unwrap().0, StatusCode::FORBIDDEN);
         // Redémarrer : pas avec Session seulement.
         let err = restart_from(&c.s, session, "{}").await.unwrap_err();
         assert_eq!((err.status, err.code), (StatusCode::FORBIDDEN, "no_right"));
@@ -2798,8 +2977,8 @@ mod tests {
         // Interrupteur coupé : refusé, les comptes Kyber passent toujours.
         c.s.update_settings(|st| st.account.accept = false).unwrap();
         let session = crate::accounts::token_headers(&c.s, &k, "acc_lea", "dev_1", &[Right::Session]);
-        assert_eq!(stream_info(State(c.s.clone()), session).await.err().unwrap().0, StatusCode::FORBIDDEN);
-        assert!(stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac")).await.is_ok());
+        assert_eq!(stream_info(State(c.s.clone()), session, None).await.err().unwrap().0, StatusCode::FORBIDDEN);
+        assert!(stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac"), None).await.is_ok());
     }
 
     #[tokio::test]
@@ -2817,7 +2996,7 @@ mod tests {
         let pyrowave = |c: &Console| {
             let s = c.s.clone();
             async move {
-                let Json(info) = stream_info(State(s), basic("mac", "mot-de-passe-mac")).await.ok().unwrap();
+                let Json(info) = stream_info(State(s), basic("mac", "mot-de-passe-mac"), None).await.ok().unwrap();
                 info["pyrowave"].clone()
             }
         };
@@ -2843,21 +3022,21 @@ mod tests {
     #[tokio::test]
     async fn info_says_how_many_displays_the_station_can_create() {
         let c = console_with_account();
-        let Json(info) = stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac")).await.ok().unwrap();
+        let Json(info) = stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac"), None).await.ok().unwrap();
         assert_eq!(info["virtual_display"]["max_screens"], 4);
         // Écran virtuel inutilisable : un seul écran annoncé.
         assert_eq!(max_screens(false, Trigger::Apps), 1);
         assert_eq!(max_screens(true, Trigger::Off), 1);
         assert_eq!(max_screens(true, Trigger::All), 4);
         c.s.display.settings.lock().unwrap().trigger = Trigger::Off;
-        let Json(info) = stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac")).await.ok().unwrap();
+        let Json(info) = stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac"), None).await.ok().unwrap();
         assert_eq!(info["virtual_display"]["max_screens"], 1);
     }
 
     #[tokio::test]
     async fn info_gives_the_cards_to_wake_the_computer() {
         let c = console_with_account();
-        let Json(info) = stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac")).await.ok().unwrap();
+        let Json(info) = stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac"), None).await.ok().unwrap();
         // Lu en mémoire : vide tant que la relecture de fond n'a pas tourné (jamais en test).
         assert_eq!(info["wake"], json!(crate::wake::cards()));
         assert!(info["wake"].is_array());
@@ -3015,15 +3194,15 @@ mod tests {
     #[tokio::test]
     async fn the_host_heartbeat_carries_its_share_and_info_announces_it() {
         let c = console_with_account();
-        let Json(info) = stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac")).await.ok().unwrap();
+        let Json(info) = stream_info(State(c.s.clone()), basic("mac", "mot-de-passe-mac"), None).await.ok().unwrap();
         assert_eq!(info["share"], json!({ "available": true, "enabled": true, "watch": true }));
         // Un compte qui n'a que « Regarder » lit aussi la carte ; sans droit utile, non.
         let k = crate::accounts::attach_for_tests(&c.s);
         let view = crate::accounts::token_headers(&c.s, &k, "acc_lea", "dev_1", &[Right::View]);
-        let Json(info) = stream_info(State(c.s.clone()), view).await.ok().unwrap();
+        let Json(info) = stream_info(State(c.s.clone()), view, None).await.ok().unwrap();
         assert_eq!(info["share"]["watch"], true);
         let lend = crate::accounts::token_headers(&c.s, &k, "acc_lea", "dev_1", &[Right::Lend]);
-        assert!(stream_info(State(c.s.clone()), lend).await.is_err());
+        assert!(stream_info(State(c.s.clone()), lend, None).await.is_err());
         c.s.activity.begin(Some(device("mac-1", "Mac")), "mac", None, None);
         let beat = || stream_heartbeat(State(c.s.clone()), basic("mac", "mot-de-passe-mac"), None, Bytes::from(r#"{"device_id":"mac-1"}"#));
         let Json(v) = beat().await.ok().unwrap();

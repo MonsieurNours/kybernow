@@ -15,6 +15,11 @@ use serde::{Deserialize, Serialize};
 const HELLO_CONTEXT: &str = "kn-appareil/1";
 /// Ce que signe l'app pour « Demander l'accès » : ce contexte, l'hôte du relais, l'heure.
 const REQUEST_CONTEXT: &str = "kn-appareil-demande/1";
+/// Ce que signe l'app pour une Station : ce contexte et son jeton d'accès,
+/// qui porte déjà la Station, l'échéance et un identifiant unique.
+const STATION_CONTEXT: &str = "kn-appareil-station/1";
+/// L'en-tête qui porte cette preuve ([`local_station_proof`]).
+pub const STATION_HEADER: &str = "x-kybernow-device";
 /// Une demande d'accès signée vaut 5 minutes autour de l'heure du relais.
 pub const REQUEST_SKEW_SECS: i64 = 300;
 /// Le nom d'un appareil : 64 caractères au plus.
@@ -45,6 +50,12 @@ pub fn local_hello(relay_host: &str, token: &str) -> Option<DeviceProof> {
 /// La preuve d'une demande d'accès de cet appareil, s'il a sa clé.
 pub fn local_request(relay_host: &str, now: i64) -> Option<DeviceProof> {
     LOCAL.read().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(k, name)| k.request_proof(relay_host, now, name))
+}
+
+/// La preuve de cet appareil pour une Station, avec ce jeton d'accès
+/// (en-tête [`STATION_HEADER`]) : le relais qui signe le jeton n'a pas la clé.
+pub fn local_station_proof(token: &str) -> Option<String> {
+    LOCAL.read().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(k, _)| k.station_proof(token))
 }
 
 /// La preuve d'un appareil : sa clé publique, une signature, son nom (« PC de l'accueil »).
@@ -95,6 +106,12 @@ impl DeviceKey {
         self.proof(&hello_message(relay_host, token), name)
     }
 
+    /// La preuve pour une Station : `<clé publique>.<signature>`, en base64.
+    pub fn station_proof(&self, token: &str) -> String {
+        let p = self.proof(&station_message(token), "");
+        format!("{}.{}", p.key, p.sig)
+    }
+
     /// La preuve d'une demande d'accès (`POST /v1/appareils`), à l'heure `now` (secondes Unix).
     pub fn request_proof(&self, relay_host: &str, now: i64, name: &str) -> DeviceProof {
         self.proof(&request_message(relay_host, now), name)
@@ -112,6 +129,26 @@ fn hello_message(relay_host: &str, token: &str) -> Vec<u8> {
 
 fn request_message(relay_host: &str, now: i64) -> Vec<u8> {
     format!("{REQUEST_CONTEXT}\n{}\n{now}", relay_host.to_ascii_lowercase()).into_bytes()
+}
+
+fn station_message(token: &str) -> Vec<u8> {
+    format!("{STATION_CONTEXT}\n{token}").into_bytes()
+}
+
+/// Vérifie la preuve d'un appareil pour une Station : sa clé publique
+/// (base64), ou `None`. La clé entière, pas son code : il est trop court pour
+/// décider d'un droit.
+pub fn verify_station(proof: &str, token: &str) -> Option<String> {
+    let (key, sig) = proof.trim().split_once('.')?;
+    let proof = DeviceProof { key: key.into(), sig: sig.into(), name: String::new() };
+    verify(&proof, &station_message(token))?;
+    // Une seule écriture par clé.
+    Some(STANDARD.encode(STANDARD.decode(key).ok()?))
+}
+
+/// Le code d'une clé publique en base64 ([`verify_station`]).
+pub fn code_of(key: &str) -> Option<String> {
+    STANDARD.decode(key).ok().filter(|k| k.len() == 32).map(|k| code(&k))
 }
 
 /// Le code d'un appareil d'après sa clé publique brute : les 40 premiers bits
@@ -172,5 +209,11 @@ mod tests {
         assert_eq!(verify_request(&r, "relais.exemple.fr", 1000, 1301), None, "trop vieille");
         assert_eq!(verify_request(&r, "relais.exemple.fr", 999, 1000), None, "une autre heure");
         assert!(verify_hello(&r, "relais.exemple.fr", "1000").is_none(), "une demande ne vaut pas un hello");
+        let s = key.station_proof("kn1.jeton.signe");
+        let public = verify_station(&s, "kn1.jeton.signe").unwrap();
+        assert_eq!(code_of(&public), Some(key.code()));
+        assert_eq!(verify_station(&s, "kn1.autre.signe"), None, "un autre jeton");
+        assert_eq!(verify_station(&format!("{}.{}", p.key, p.sig), "jeton"), None, "un hello ne vaut pas pour une Station");
+        assert_eq!(verify_station("rien", "jeton"), None);
     }
 }

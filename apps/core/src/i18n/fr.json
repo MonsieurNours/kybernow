@@ -447,5 +447,11 @@
       "remote_mouse": "Quand Télécommande en souris est allumée",
       "retest": "Quand le bandeau du test Auto le propose"
     }
+  },
+  "computer": {
+    "lent": "L'ordinateur est prêté : ses réglages attendent la fin du prêt.",
+    "not_trusted": "Pour changer ces réglages, faites de cet appareil un appareil de confiance dans Admin.",
+    "invited": "Cet appareil a été ajouté par une invitation : il peut se connecter, pas régler l'ordinateur.",
+    "station_too_old": "Mettez à jour KyberNow Station pour changer ces réglages d'ici."
   }
 }

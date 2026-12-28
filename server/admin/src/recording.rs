@@ -73,6 +73,15 @@ pub fn default_folder() -> PathBuf {
     videos_dir().join("KyberNow")
 }
 
+/// Le dossier personnel de l'utilisateur de l'ordinateur ; `None` si on ne le
+/// trouve pas (Windows : personne n'a ouvert de session).
+pub fn home_folder() -> Option<PathBuf> {
+    #[cfg(windows)]
+    return crate::display::agent::user_profile_dir().ok();
+    #[cfg(not(windows))]
+    return Some(home()).filter(|h| h.is_absolute() && h.parent().is_some());
+}
+
 #[cfg(windows)]
 fn videos_dir() -> PathBuf {
     // Le service tourne sous SYSTEM : le profil est celui de la session ouverte.
@@ -563,7 +572,7 @@ pub async fn stream_recording(State(s): State<AppState>, headers: HeaderMap, bod
     let live = s
         .activity
         .live()
-        .filter(|l| crate::activity::Activity::is_live(l, &user, body.device_id.as_deref()))
+        .filter(|l| crate::rights::is_live(&s, l, &user, body.device_id.as_deref()))
         .ok_or_else(|| conflict("not_in_session", "recording.notInSession"))?;
     if body.record {
         Ok(Json(start(&s, Some(live.name)).await?))
@@ -621,6 +630,12 @@ pub struct SettingsBody {
     /// Chaîne vide : le dossier par défaut.
     folder: Option<String>,
     keep_days: Option<u32>,
+}
+
+impl SettingsBody {
+    pub fn new(allowed: Option<bool>, folder: Option<String>, keep_days: Option<u32>) -> Self {
+        SettingsBody { allowed, folder, keep_days }
+    }
 }
 
 /// `PUT /api/recording/settings`.

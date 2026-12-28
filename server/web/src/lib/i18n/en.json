@@ -465,7 +465,14 @@
     },
     "seeRequest": "View request",
     "remoteAdmin": "Admin opened remotely, through KyberNow Share.",
-    "remoteAdminSignOut": "Sign out"
+    "remoteAdminSignOut": "Sign out",
+    "rightsReview": "Devices added before this version are waiting for your answer: which ones do you trust?",
+    "rightsReviewLink": "Choose",
+    "rightsNotice": {
+      "damaged": "The rights register was damaged: no device is trusted anymore.",
+      "unread": "The rights register can't be read right now: no device is trusted.",
+      "link": "See"
+    }
   },
   "store": {
     "grant": "give access to {names}",
@@ -775,6 +782,41 @@
         "done": "Done"
       },
       "relayExample": "relay.example.org:9443"
+    },
+    "rights": {
+      "title": "Trusted devices",
+      "help": "A trusted device can change the computer's settings, restart it, update it and lend it. Other devices can connect, nothing more.",
+      "switch": "{name}: trusted device",
+      "confirm": "Make “{name}” a trusted device? It will be able to change the computer's settings, restart it, update it and lend it.",
+      "given": "{name} is now a trusted device.",
+      "removed": "{name} is no longer a trusted device.",
+      "device": "This device's own access",
+      "install": "Account {account}, created during setup.",
+      "account": "Account {account}.",
+      "usedBy": "Applies to all its devices: {names}.",
+      "unused": "No device uses it.",
+      "kybernow": "KyberNow account {account}, which manages this computer. Device code: {code}.",
+      "kybernowNoRight": "KyberNow account {account}, without the Manage right",
+      "invited": "Added with an invitation: it can connect, nothing more.",
+      "invitedUntil": "Added with an invitation, until {date}: it can connect, nothing more.",
+      "empty": "No devices yet.",
+      "reviewTitle": "Which ones do you trust?",
+      "reviewText": "These devices were added before this version. Until you answer, they can do what they already could: restart the Station, update it, lend the computer. Check the ones that are yours; the others will only be able to connect.",
+      "keep": {
+        "one": "Keep {n} trusted device",
+        "other": "Keep {n} trusted devices"
+      },
+      "keepNone": "None of them",
+      "reviewed": "Got it.",
+      "kybernowNoKey": "KyberNow account {account}. To make it a trusted device, first open this computer from it, with an up-to-date app.",
+      "confirmCode": "Make “{name}” a trusted device? First check that the app on it shows this “Code of this device” (App settings › Accounts): {code}. It will be able to change the computer's settings, restart it, update it and lend it.",
+      "keyChanged": "KyberNow account {account}. This device's key has changed: reinstalled app, or another device. It no longer changes the computer's settings. New code: {code}.",
+      "connectOnly": "Connect only",
+      "notice": {
+        "damaged": "The rights register was damaged. To be safe, no device is trusted anymore: give the right back to yours.",
+        "unread": "The rights register can't be read right now. No device is trusted in the meantime. Restart the computer if this lasts.",
+        "ok": "Got it"
+      }
     }
   },
   "users": {

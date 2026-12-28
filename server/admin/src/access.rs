@@ -7,14 +7,15 @@
 //! noté ici, et Kyber redémarre dès qu'il redevient libre (voir
 //! `api::supervise_access`).
 
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::i18n::Msg;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     /// Compte Kyber de l'appareil.
     pub account: String,
@@ -24,39 +25,67 @@ pub struct Entry {
     pub grant: bool,
 }
 
+/// Gardés sur le disque : un redémarrage d'Admin seul n'apprend rien à Kyber.
+/// Une entrée ne part qu'une fois Kyber redémarré ([`PendingAccess::applied`]).
+pub const FILE: &str = "pending-access.json";
+
 #[derive(Default)]
-pub struct PendingAccess(Mutex<Vec<Entry>>);
+pub struct PendingAccess {
+    entries: Mutex<Vec<Entry>>,
+    /// Absent dans les essais de ce module.
+    path: Option<PathBuf>,
+}
 
 impl PendingAccess {
+    pub fn load(data_dir: &Path) -> Self {
+        let path = data_dir.join(FILE);
+        PendingAccess { entries: Mutex::new(crate::store::load_json(&path)), path: Some(path) }
+    }
+
+    fn change(&self, f: impl FnOnce(&mut Vec<Entry>)) {
+        let mut entries = self.entries.lock().unwrap();
+        let before = entries.clone();
+        f(&mut entries);
+        if *entries == before {
+            return;
+        }
+        if let Some(path) = &self.path
+            && let Err(e) = serde_json::to_vec_pretty(&*entries).map_err(anyhow::Error::from).and_then(|b| Ok(crate::durable::write(path, b)?))
+        {
+            tracing::error!("accès en attente pas écrits dans {} : {e:#}", path.display());
+        }
+    }
+
     /// Note un accès donné ou retiré (remplace ce qui attendait pour ce compte).
     pub fn add(&self, account: &str, device: &str, grant: bool) {
-        let mut entries = self.0.lock().unwrap();
-        entries.retain(|e| e.account != account);
-        entries.push(Entry { account: account.into(), device: device.into(), grant });
+        self.change(|entries| {
+            entries.retain(|e| e.account != account);
+            entries.push(Entry { account: account.into(), device: device.into(), grant });
+        });
     }
 
     /// Oublie un compte (supprimé avant que Kyber l'ait jamais connu).
     pub fn forget(&self, account: &str) {
-        self.0.lock().unwrap().retain(|e| e.account != account);
+        self.change(|entries| entries.retain(|e| e.account != account));
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.lock().unwrap().is_empty()
+        self.entries.lock().unwrap().is_empty()
     }
 
     /// Ce compte a-t-il reçu un accès que Kyber en marche ne connaît pas encore ?
     pub fn waits_for(&self, account: &str) -> bool {
-        self.0.lock().unwrap().iter().any(|e| e.grant && e.account == account)
+        self.entries.lock().unwrap().iter().any(|e| e.grant && e.account == account)
     }
 
     pub fn snapshot(&self) -> Vec<Entry> {
-        self.0.lock().unwrap().clone()
+        self.entries.lock().unwrap().clone()
     }
 
     /// Kyber a redémarré : il connaît tout ce qui attendait au moment de
     /// `taken` (ce qui est arrivé depuis attend encore).
     pub fn applied(&self, taken: &[Entry]) {
-        self.0.lock().unwrap().retain(|e| !taken.contains(e));
+        self.change(|entries| entries.retain(|e| !taken.contains(e)));
     }
 
     /// « donner l'accès à Apple TV et retirer l'accès de iPad », écrit à
