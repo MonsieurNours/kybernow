@@ -1,8 +1,10 @@
-// Les jeux et les apps d'un ordinateur, à l'accueil (docs/refonte-0.90/
-// FONCTIONS.md, fonction 3). La Station ne les donne pas encore : `Available.titles`
-// garde la rangée invisible, et ce modèle ne reçoit que les données de la vitrine.
+// Les jeux et les apps d'un ordinateur, à l'accueil (docs/titres.md,
+// docs/link-ui.md « Jeux et apps à l'accueil »). La liste vient du cœur, gardée
+// sur l'appareil : la rangée reste là, ordinateur éteint.
+// Mac, iPhone, iPad, Apple TV.
 
 import Foundation
+import KyberKit
 
 struct GameTitle: Identifiable, Equatable {
     let id: String
@@ -11,11 +13,21 @@ struct GameTitle: Identifiable, Equatable {
     let origin: String
     let source: String
     let isApp: Bool
-    /// La jaquette (un carré pour une app), et l'image large d'un jeu.
+    /// La jaquette (un carré pour une app), et l'image large d'un jeu (maquettes).
     let cover: URL?
     let art: URL?
     /// « Hier, 1 h 20 ».
     var lastPlayed: String?
+    /// Sans jaquette, l'app la dessine : ces lettres, une teinte parmi huit.
+    var initials = ""
+    var tint = 0
+}
+
+extension GameTitle {
+    init(_ t: HomeTitle) {
+        self.init(id: t.id, name: t.name, origin: t.source, source: t.sourceText, isApp: !t.game, cover: t.image, art: nil,
+                  lastPlayed: t.when, initials: t.initials, tint: t.tint)
+    }
 }
 
 @MainActor
@@ -26,28 +38,131 @@ final class TitleStore: ObservableObject {
         case titles([GameTitle])
     }
 
+    /// Ce que l'accueil doit savoir en plus de la liste.
+    private struct Extra: Equatable {
+        /// Déjà dans l'ordre de l'accueil (le cœur) : rien à retrier.
+        var sorted = false
+        /// Le premier se reprend (« Reprendre »).
+        var resumes = true
+        /// Un invité voit les titres sans pouvoir les ouvrir.
+        var opens = true
+        /// Des titres laissés de côté, à dire sous « Tout voir ».
+        var note: String?
+    }
+
+    /// Un titre choisi, ordinateur éteint : il s'ouvrira quand celui-ci répondra.
+    struct Planned: Equatable {
+        let host: UUID
+        let title: GameTitle
+    }
+
     @Published private(set) var shelves: [UUID: Shelf] = [:]
     @Published private(set) var favorites: [UUID: Set<String>] = [:]
+    @Published private var extras: [UUID: Extra] = [:]
+    @Published var planned: Planned?
 
+    /// Ce que fait l'app d'un titre choisi, et la réponse d'un ordinateur.
+    var open: (GameTitle, UUID) -> Void = { _, _ in }
+    var starred: (GameTitle, UUID, Bool) -> Void = { _, _, _ in }
+    /// La console d'un ordinateur, pour garder un favori chez lui.
+    var console: (UUID) -> ConsoleClient? = { _ in nil }
+    private var live = false
+    private var syncing: Set<UUID> = []
+
+    // MARK: Le cœur
+
+    /// Au lancement : la copie de l'appareil, à l'écran avant toute réponse.
+    func start(_ hosts: [UUID], directory: URL) {
+        live = true
+        Task {
+            await Task.detached(priority: .userInitiated) {
+                Titles.open(directory: directory)
+                Titles.keepOnly(hosts.map(\.uuidString))
+            }.value
+            for id in hosts { await reload(id) }
+        }
+    }
+
+    /// Un dossier privé de l'app, hors d'iCloud et des sauvegardes.
+    static var directory: URL {
+        #if os(tvOS)
+        let base = FileManager.SearchPathDirectory.cachesDirectory
+        #else
+        let base = FileManager.SearchPathDirectory.applicationSupportDirectory
+        #endif
+        return FileManager.default.urls(for: base, in: .userDomainMask)[0].appendingPathComponent("KyberNow/Titres", isDirectory: true)
+    }
+
+    /// L'ordinateur a répondu : sa liste si elle a changé, puis les images qui manquent.
+    func answered(_ id: UUID, _ console: ConsoleClient) {
+        guard live, syncing.insert(id).inserted else { return }
+        Task {
+            defer { syncing.remove(id) }
+            if (try? await console.syncTitles(computer: id.uuidString)) == true { await reload(id) }
+        }
+    }
+
+    /// L'ordinateur est retiré de l'app : ses titres et leurs images partent.
+    func forget(_ id: UUID) {
+        set(nil, for: id)
+        if planned?.host == id { planned = nil }
+        guard live else { return }
+        Task.detached { Titles.forget(computer: id.uuidString) }
+    }
+
+    private func reload(_ id: UUID) async {
+        show(await Task.detached(priority: .userInitiated) { Titles.view(computer: id.uuidString) }.value, for: id)
+    }
+
+    private func show(_ v: HomeTitles, for id: UUID) {
+        let shelf: Shelf? = switch v.shelf {
+        case .hidden: nil
+        case .reading: .reading
+        case .empty: .titles([])
+        case .ready: .titles(v.titles.map(GameTitle.init))
+        }
+        let extra = Extra(sorted: true, resumes: v.resume != nil && v.titles.first?.id == v.resume, opens: v.canLaunch, note: v.note)
+        let stars = Set(v.titles.filter(\.favourite).map(\.id))
+        if shelves[id] != shelf { shelves[id] = shelf }
+        if favorites[id] != stars { favorites[id] = stars }
+        if extras[id] != extra { extras[id] = extra }
+    }
+
+    // MARK: Les vues
+
+    /// La vitrine et les démonstrations : une liste donnée.
     func set(_ shelf: Shelf?, favorites f: Set<String> = [], for id: UUID) {
         shelves[id] = shelf
         favorites[id] = f
+        extras[id] = nil
     }
 
     #if DEBUG
-    /// Vitrine : aucune rangée de titres, comme dans l'app aujourd'hui.
+    /// Vitrine : aucune rangée de titres, comme face à une Station d'avant.
     func forget() { shelves = [:] }
     #endif
 
     func isFavorite(_ title: GameTitle, of id: UUID) -> Bool { favorites[id]?.contains(title.id) == true }
+    func resumes(_ id: UUID) -> Bool { extras[id]?.resumes ?? true }
+    func opens(_ id: UUID) -> Bool { extras[id]?.opens ?? true }
+    func note(_ id: UUID) -> String? { extras[id]?.note }
 
     func toggleFavorite(_ title: GameTitle, of id: UUID) {
-        if favorites[id]?.remove(title.id) == nil { favorites[id, default: []].insert(title.id) }
+        guard opens(id) else { return }
+        let on = !isFavorite(title, of: id)
+        // Tout de suite à l'écran ; la réponse remet la liste dans son ordre.
+        if on { favorites[id, default: []].insert(title.id) } else { favorites[id]?.remove(title.id) }
+        starred(title, id, on)
+        guard live, let console = console(id) else { return }
+        Task {
+            if let v = try? await console.setFavourite(computer: id.uuidString, title: title.id, on) { show(v, for: id) } else { await reload(id) }
+        }
     }
 
     /// Celui que l'on reprend, puis les favoris, puis les plus récents.
     func ordered(_ id: UUID) -> [GameTitle] {
         guard case let .titles(all)? = shelves[id], let first = all.first else { return [] }
+        if extras[id]?.sorted == true { return all }
         let rest = all.dropFirst()
         return [first] + rest.filter { isFavorite($0, of: id) } + rest.filter { !isFavorite($0, of: id) }
     }

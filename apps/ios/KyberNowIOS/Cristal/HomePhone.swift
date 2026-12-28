@@ -595,10 +595,10 @@ struct PhoneTitles: View {
     private func row(_ all: [GameTitle]) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 10 * u) {
-                ForEach(Array(all.enumerated()), id: \.element.id) { i, t in PhoneCover(title: t, first: i == 0, favorite: titles.isFavorite(t, of: host.id), off: off) {
-                    titles.toggleFavorite(t, of: host.id)
-                    app.show(Ecran.link(titles.isFavorite(t, of: host.id) ? "titles.mis" : "titles.enleve", ["t": t.name]), icon: .etoile)
-                } }
+                ForEach(Array(all.enumerated()), id: \.element.id) { i, t in PhoneCover(title: t, first: i == 0 && titles.resumes(host.id), favorite: titles.isFavorite(t, of: host.id), off: off) {
+                    titles.open(t, host.id)
+                } star: { titles.toggleFavorite(t, of: host.id) }
+                    .modifier(OnlySeen(on: !titles.opens(host.id))) }
             }
             .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: 14 * u, trailing: 20 * u))
         }
@@ -638,12 +638,21 @@ struct PhoneTitles: View {
     }
 }
 
+/// Un invité voit les titres sans pouvoir les ouvrir : ni bouton, ni favori.
+struct OnlySeen: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        content.allowsHitTesting(!on).accessibilityRemoveTraits(on ? .isButton : [])
+    }
+}
+
 /// Une jaquette de la rangée : « Reprendre » sur la première, l'étoile sur un favori.
 struct PhoneCover: View {
     let title: GameTitle
     let first: Bool
     let favorite: Bool
     let off: Bool
+    let open: () -> Void
     let star: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -653,7 +662,7 @@ struct PhoneCover: View {
 
     var body: some View {
         let out: CGFloat = title.isApp ? -3 : 6, radius: CGFloat = title.isApp ? 0.22 * 82 : 8
-        KNPressable(action: {}, radius: 11 * u, focusGap: 4) { _ in
+        KNPressable(action: open, radius: 11 * u, focusGap: 4) { _ in
             Cover(title: title, width: 82, radius: radius, off: off)
                 .knShadow(RoundedRectangle(cornerRadius: radius * u, style: .circular), KN.color(0x05070A, 0.36), blur: 22 * u, y: 8 * u) // 0,32 dans la maquette : le flou du système rend l'ombre un peu plus claire au bord
         }

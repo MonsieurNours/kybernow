@@ -122,7 +122,7 @@ struct Resume: View {
         KNPressable(action: open, radius: 11 * u, focusGap: 4) { s in
             let shape = RoundedRectangle(cornerRadius: 11 * u, style: .circular)
             ZStack(alignment: .bottomLeading) {
-                RemotePicture(url: title.art, dim: off ? (s.hover ? (0.2, 0.86) : (0.75, 0.62)) : nil).frame(width: width * u, height: height * u)
+                RemotePicture(url: title.art ?? (title.isApp ? nil : title.cover), dim: off ? (s.hover ? (0.2, 0.86) : (0.75, 0.62)) : nil).frame(width: width * u, height: height * u)
                     .scaleEffect(s.hover ? 1.03 : 1)
                 LinearGradient(stops: [.init(color: KN.color(0x05070A, 0), location: 0.34), .init(color: KN.color(0x05070A, 0.86), location: 1)], startPoint: .top, endPoint: .bottom)
                 HStack(alignment: .bottom, spacing: 14 * u) {
@@ -193,10 +193,38 @@ struct Cover: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius * u, style: .circular)
-        RemotePicture(url: title.cover, dim: off ? (hover ? (0.2, 0.86) : (0.75, 0.62)) : nil)
+        ZStack {
+            if title.cover == nil, !title.initials.isEmpty {
+                DrawnCover(initials: title.initials, tint: title.tint, size: width * (title.isApp ? 0.4 : 0.34))
+                    .grayscale(off && !hover ? 0.75 : 0).brightness(off && !hover ? -0.12 : 0)
+            } else {
+                RemotePicture(url: title.cover, dim: off ? (hover ? (0.2, 0.86) : (0.75, 0.62)) : nil)
+            }
+        }
             .frame(width: width * u, height: (title.isApp ? width : width * 1.5) * u)
             .clipShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(0.16), lineWidth: 1) }
+    }
+}
+
+/// Une jaquette sans image : ses initiales sur une teinte, la même pour ce
+/// titre sur tous les appareils (docs/link-ui.md, « Jeux et apps à l'accueil »).
+struct DrawnCover: View {
+    let initials: String
+    let tint: Int
+    let size: CGFloat
+    @Environment(\.knUnit) private var u
+
+    /// Huit teintes sombres : le blanc y tient toujours 4,5 pour 1.
+    static let tints: [(UInt32, UInt32)] = [
+        (0x4A3FA8, 0x231C5E), (0x1F6F8B, 0x0D3242), (0x1E7A5A, 0x0C3527), (0x8A5A1B, 0x3D260A),
+        (0x9A3B4F, 0x451824), (0x7A3C94, 0x351842), (0x3E5C8F, 0x1A2842), (0x5F6B2A, 0x292F10),
+    ]
+
+    var body: some View {
+        let t = Self.tints[abs(tint) % Self.tints.count]
+        LinearGradient(colors: [KN.color(t.0), KN.color(t.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay { KNText(initials, .custom(size, weight: 660, width: 112, leading: 1), color: .white, maxLines: 1) }
     }
 }
 

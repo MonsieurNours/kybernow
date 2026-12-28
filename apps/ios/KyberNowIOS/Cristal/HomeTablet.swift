@@ -301,9 +301,11 @@ private struct TabletTitles: View {
             .frame(height: 44 * u)
             ScrollView(.horizontal) {
                 HStack(spacing: (up ? 18 : (1108 - 300 - 6 * 114) / 6) * u) {
-                    if let first = all.first { Resume(title: first, off: off, width: 300, height: 171) {} }
-                    ForEach(all.dropFirst().prefix(up ? 10 : 6)) { t in
-                        CoverTile(title: t, favorite: titles.isFavorite(t, of: host.id), off: off, width: 114) {} star: { titles.toggleFavorite(t, of: host.id) }
+                    let resumes = titles.resumes(host.id)
+                    if resumes, let first = all.first { Resume(title: first, off: off, width: 300, height: 171) { titles.open(first, host.id) }.modifier(OnlySeen(on: !titles.opens(host.id))) }
+                    ForEach(all.dropFirst(resumes ? 1 : 0).prefix(up ? 10 : resumes ? 6 : 8)) { t in
+                        CoverTile(title: t, favorite: titles.isFavorite(t, of: host.id), off: off, width: 114) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
+                        .modifier(OnlySeen(on: !titles.opens(host.id)))
                     }
                 }
                 .padding(.vertical, up ? 0 : 0)
@@ -326,9 +328,11 @@ private struct LyingTitles: View {
         let all = titles.ordered(host.id)
         ScrollView(.horizontal) {
             HStack(spacing: 35.6 * u) {
-                if let first = all.first { Resume(title: first, off: off, width: 212, height: 120, plain: true) {} }
-                ForEach(all.dropFirst().prefix(8)) { t in
-                    CoverTile(title: t, favorite: false, off: off, width: 80) {} star: { titles.toggleFavorite(t, of: host.id) }
+                let resumes = titles.resumes(host.id)
+                if resumes, let first = all.first { Resume(title: first, off: off, width: 212, height: 120, plain: true) { titles.open(first, host.id) }.modifier(OnlySeen(on: !titles.opens(host.id))) }
+                ForEach(all.dropFirst(resumes ? 1 : 0).prefix(8)) { t in
+                    CoverTile(title: t, favorite: false, off: off, width: 80) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
+                        .modifier(OnlySeen(on: !titles.opens(host.id)))
                 }
             }
             .padding(EdgeInsets(top: 6 * u, leading: 0, bottom: 16 * u, trailing: 20 * u))

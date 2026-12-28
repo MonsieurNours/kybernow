@@ -63,6 +63,24 @@ extension SessionProblem {
         return SessionProblem(name: name, title: Ecran.link("errors.remoteOff.title"), lead: Ecran.link("errors.remoteOff.text"), actions: [only])
     }
 
+    /// L'accès de cet appareil a été retiré dans Admin.
+    static func revoked(_ name: String, ask: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        SessionProblem(name: name, title: Ecran.link("errors.revoked.title"), lead: Ecran.link("errors.revoked.text"),
+                       actions: [HomeAction(id: "ask", title: t("passwordChanged.askForAccessWithA"), kind: .primary, run: ask), home])
+    }
+
+    /// Il est sur son réseau, cet appareil sur un autre, et rien ne les relie.
+    static func elsewhere(_ name: String, account: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        SessionProblem(name: name, title: Ecran.link("errors.away.title"), lead: Ecran.link("errors.away.text"),
+                       actions: [HomeAction(id: "account", title: Ecran.link("errors.away.action"), kind: .primary, run: account), home])
+    }
+
+    /// Cet appareil n'a aucun réseau.
+    static func noNetwork(_ name: String, again: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        SessionProblem(name: name, title: Ecran.link("errors.network.title"), lead: Ecran.link("errors.network.text"),
+                       actions: [HomeAction(id: "again", title: Ecran.link("errors.network.action"), kind: .primary, run: again), home])
+    }
+
     /// La session s'est arrêtée après l'image ; `reason` : ce que le cœur en dit.
     static func stopped(_ name: String, reason: String, again: @escaping () -> Void, home: HomeAction) -> SessionProblem {
         SessionProblem(name: name, title: t("sessionStopped.theSessionStopped"), lead: reason,

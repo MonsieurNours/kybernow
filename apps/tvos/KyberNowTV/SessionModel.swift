@@ -64,6 +64,10 @@ class SessionModel: ObservableObject {
     /// Capsule d'information en haut de l'image (mode changé, image relancée…).
     @Published var notice: String?
     @Published var noticeIcon: String?
+    /// Le jeu ou l'app choisi à l'accueil : ouvert au début de la session (docs/titres.md).
+    var openedTitle: GameTitle?
+    /// Le dernier avis du titre : retiré quand il est ouvert.
+    private var titleNotice: String?
     /// La capsule ouvre le panneau du partage (une demande pour rejoindre),
     /// celui du prêt (une demande d'emprunt), ou porte « Ouvrir les Réglages »
     /// (caméra ou micro refusés). Au toucher seulement (pas à la télécommande).
@@ -403,6 +407,7 @@ class SessionModel: ObservableObject {
     func wire(_ engine: SessionEngine) {
         engine.onPhase = { [weak self] in self?.phaseChanged($0) }
         engine.onNotice = { [weak self] in self?.notice($0) }
+        engine.onTitle = { [weak self] in self?.titleProgress($0) }
         engine.onPicture = { [weak self] in
             self?.pictureSeen = true
             self?.revealIfReady()
@@ -491,7 +496,22 @@ class SessionModel: ObservableObject {
         params.computerName = host.name
         params.autoReconnect = settings.autoReconnect
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
+        params.title = openedTitle?.id
         return params
+    }
+
+    /// Où en est le titre choisi : un avis par étape, gardé tant qu'il est en
+    /// route ; ouvert, on le voit, l'avis part.
+    private func titleProgress(_ p: TitleProgress) {
+        guard let title = openedTitle else { return }
+        let said = p.said(title: title.name, computer: host.name)
+        guard !said.text.isEmpty else {
+            if let titleNotice, notice == titleNotice { notice = nil; noticeIcon = nil }
+            titleNotice = nil
+            return
+        }
+        titleNotice = said.text
+        show(notice: said.text, for: said.waiting ? 600 : said.problem ? 8 : 4, icon: said.problem ? "exclamationmark.triangle.fill" : nil)
     }
 
     // MARK: - États du cœur

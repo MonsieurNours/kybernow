@@ -112,6 +112,8 @@ enum TouchVitrine {
             app.store.update(h)
         }
         if id.hasPrefix("phone.") { ["main", "studio", "montage"].forEach(away) }
+        // Le parcours des mises à jour : aucun favori encore.
+        if id.hasPrefix("bienvenue.") { app.titles.set(app.titles.shelves[d.id("main")], for: d.id("main")) }
         // Sans la rangée des titres : ce que l'app montre aujourd'hui.
         if id.hasPrefix("phone.sans.") {
             id = "phone." + id.dropFirst("phone.sans.".count)
@@ -183,6 +185,9 @@ enum TouchVitrine {
         case "bienvenue.m2":
             app.vitrineBanner = banner(.working, "updatingTheStation", [:], "willBeBackInAbout", ["n": name])
             app.vitrineState = Ecran.link("start.update.updatingTheStation")
+        case "bienvenue.m3":
+            app.vitrineBanner = banner(.update, "kybernowStationIsAvailable", ["v": "0.91"], "aboutAMinute", go: "home.update.action")
+            app.store.stationConfirm = StationConfirm(hostID: d.id("main"), kind: .update, device: Ecran.link("home.connect") == "Connect" ? "Camille’s iPhone" : "iPhone de Camille", home: true)
         case "bienvenue.m4": app.vitrineBanner = banner(.failed, "theUpdateDidntGoThrough", [:], nil, go: "home.retry")
         case "bienvenue.m5": app.vitrineBanner = banner(.update, "kybernowStationIsAvailable", ["v": "0.91"], "itInstallsOnTheComputer")
         case "bienvenue.m6":
@@ -191,6 +196,9 @@ enum TouchVitrine {
         case "ajouter.x1": return session(.problem(.silent(name, again: {}, home: home)))
         case "ajouter.x2": return session(.problem(.asleep(name, wake: {}, home: home)))
         case "ajouter.x3": return session(.problem(.noPicture(name, again: {}, home: home)))
+        case "ajouter.x4": return session(.problem(.revoked(name, ask: {}, home: home)))
+        case "ajouter.x6": return session(.problem(.elsewhere(name, account: {}, home: home)))
+        case "ajouter.x7": return session(.problem(.noNetwork(name, again: {}, home: home)))
         case "ajouter.x5": return session(.problem(.remoteOff(name, home: home)))
         case "ajouter.f4": return session(.problem(.stopped(name, reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": name]), again: {}, home: home)))
         case "ajouter.p1": app.homePage = .password(d.id("main"))

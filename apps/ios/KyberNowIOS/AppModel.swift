@@ -93,6 +93,10 @@ final class AppModel: ObservableObject {
     @Published var mobileDataAsk: UUID?
     /// La question des données mobiles posée pour « Regarder » : l'accord regarde.
     private var watchAfterMobileData: UUID?
+    /// Le titre choisi avant cette question : il s'ouvre avec la session.
+    var titleAfterMobileData: GameTitle?
+    /// Un titre choisi attend son ordinateur (Cristal/Modele.swift).
+    var plannedWatch: AnyCancellable?
 
     let store: HostStore
     /// Les comptes KyberNow de cet appareil et leurs ordinateurs (Accounts.swift).
@@ -192,6 +196,7 @@ final class AppModel: ObservableObject {
         // Mise à jour des Stations : la version lancée, et l'avis au premier
         // lancement après une mise à jour de l'app (LinkUI.swift).
         store.stationNoticeAtLaunch()
+        startTitles()
         #if DEBUG && targetEnvironment(simulator)
         // Vérification des écrans sans Station (simulateur) : `-demo YES`, les
         // ordinateurs de démonstration de LinkUI.swift (`-demoState`, `-demoStation`,
@@ -366,11 +371,13 @@ final class AppModel: ObservableObject {
 
     /// `mobileDataOK` : l'accord est donné (alerte de l'accueil), la session
     /// part même en données mobiles.
-    func connect(_ id: UUID, mobileDataOK: Bool = false, synced: Bool = false) {
+    /// `title` : le jeu ou l'app à ouvrir au début de la session.
+    func connect(_ id: UUID, title: GameTitle? = nil, mobileDataOK: Bool = false, synced: Bool = false) {
         // Une session à la fois : pas d'ordinateur pendant une partie sur console.
         guard session == nil, consoleSession == nil, let host = store.host(id) else { return }
         if !mobileDataOK, !prefs.allowCellular, onMobileData {
             watchAfterMobileData = nil
+            titleAfterMobileData = title
             mobileDataAsk = id
             return
         }
@@ -388,7 +395,7 @@ final class AppModel: ObservableObject {
         if !synced, let accounts = store.accounts, accounts.syncsBeforeSession(host) {
             Task {
                 await accounts.beforeSession(host)
-                connect(id, mobileDataOK: true, synced: true)
+                connect(id, title: title, mobileDataOK: true, synced: true)
             }
             return
         }
@@ -397,6 +404,8 @@ final class AppModel: ObservableObject {
         let controller = SessionController(host: host, store: store) { [weak self] _ in
             self?.session = nil
         }
+        controller.openedTitle = title ?? titleAfterMobileData
+        titleAfterMobileData = nil
         session = controller
         controller.start()
     }
@@ -425,6 +434,13 @@ final class AppModel: ObservableObject {
         }
         #endif
         controller.start()
+    }
+
+    /// Aucun réseau, ou le réseau mobile seul : ce qu'un échec doit dire.
+    var offline: Bool { path.currentPath.status == .unsatisfied }
+    var cellularOnly: Bool {
+        let p = path.currentPath
+        return p.status == .satisfied && p.usesInterfaceType(.cellular)
     }
 
     /// Données mobiles, ou partage de connexion d'un iPhone (Wi-Fi « coûteux »

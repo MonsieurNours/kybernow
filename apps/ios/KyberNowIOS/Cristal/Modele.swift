@@ -140,6 +140,57 @@ extension AppModel {
     }
 }
 
+// MARK: - Jeux et apps
+
+extension AppModel {
+    /// La rangée des titres : la copie de l'appareil d'abord, puis chaque réponse.
+    func startTitles() {
+        titles.open = { [weak self] in self?.open($0, on: $1) }
+        titles.starred = { [weak self] t, _, on in self?.show(Ecran.link(on ? "titles.mis" : "titles.enleve", ["t": t.name]), icon: .etoile) }
+        #if DEBUG
+        if store.demo { return }
+        #endif
+        titles.console = { [weak self] id in self.flatMap { app in app.store.host(id).flatMap { app.store.console(for: $0) } } }
+        store.onAnswer = { [weak titles] in titles?.answered($0, $1) }
+        store.onRemoved = { [weak titles] in titles?.forget($0) }
+        // Un titre attend son ordinateur : à chaque réponse, une fois l'état posé.
+        plannedWatch = store.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            if self?.titles.planned != nil { self?.plannedTitle() }
+        }
+        titles.start(store.hosts.map(\.id), directory: TitleStore.directory)
+    }
+
+    /// Un titre choisi : la session s'ouvre et il se lance. Ordinateur éteint :
+    /// réveillé d'abord, le titre gardé jusqu'à sa réponse.
+    func open(_ title: GameTitle, on id: UUID) {
+        guard session == nil, consoleSession == nil, let host = store.host(id), titles.opens(id) else { return }
+        panel = nil
+        guard store.status[id]?.online == false else {
+            titles.planned = nil
+            connect(id, title: title)
+            return
+        }
+        titles.planned = .init(host: id, title: title)
+        if store.canWake(host) { store.wake(host) } else { Task { await retry(host) } }
+    }
+
+    /// L'ordinateur attendu répond, ou ne répondra pas.
+    func plannedTitle() {
+        guard let p = titles.planned else { return }
+        if store.status[p.host]?.online == true {
+            titles.planned = nil
+            // Le temps de lire « en ligne », comme dans la maquette.
+            Task {
+                try? await Task.sleep(for: .milliseconds(900))
+                guard selected == p.host, UIApplication.shared.applicationState == .active else { return }
+                connect(p.host, title: p.title)
+            }
+        } else if !store.waking.contains(p.host), store.host(p.host).map(store.canWake) == true {
+            titles.planned = nil
+        }
+    }
+}
+
 enum HomeRemoval: Identifiable {
     case computer(Host), borrowed(BorrowedComputer), console(PlayStationConsole)
     var id: UUID {

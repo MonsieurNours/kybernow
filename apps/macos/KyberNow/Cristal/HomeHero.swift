@@ -139,7 +139,8 @@ extension HomeHero {
             let by = store.wakeHelpers[host.id]
             // Rien n'est parti : la raison, à la place de « Demande envoyée… ».
             let unsent = store.wakeUnsent.contains(host.id) ? store.wakeNotes[host.id] : nil
-            detail = unsent.map { .silent($0, []) } ?? .asked(by.map { Ecran.link("titles.wake.par", ["p": $0]) } ?? Ecran.link("titles.wake.moi"), Ecran.link("titles.wake.attente"))
+            detail = unsent.map { .silent($0, []) } ?? .asked(by.map { Ecran.link("titles.wake.par", ["p": $0]) } ?? Ecran.link("titles.wake.moi"),
+                                                             app.titles.planned.flatMap { $0.host == host.id ? Ecran.link("titles.prevu", ["t": $0.title.name, "n": host.name]) : nil } ?? Ecran.link("titles.wake.attente"))
         } else if silent {
             // Sans autre ordinateur pour l'envoyer, le cœur dit pourquoi et quoi vérifier.
             if let by = store.wakeHelpers[host.id] {

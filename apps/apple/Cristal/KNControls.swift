@@ -345,6 +345,8 @@ struct KNField: View {
     var secure = false
     /// Le message d'erreur, sous le champ ; le contour devient rouge.
     var error: String?
+    /// Vitrine : le repère du champ choisi, sans ouvrir de clavier.
+    var marked = false
     var submit: () -> Void = {}
     @FocusState private var focused: Bool
     @Environment(\.kn) private var kn
@@ -371,7 +373,7 @@ struct KNField: View {
                 r.fill(kn.band).overlay { r.strokeBorder(error == nil ? kn.lineStrong : kn.bad, lineWidth: error == nil ? 1 : 1.5) }
             }
             .overlay(alignment: .leading) { if let icon { KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.muted).padding(.leading, 14 * u) } }
-            .knFocusRing(focused, radius: KN.Radius.field * u)
+            .knFocusRing(focused || marked, radius: KN.Radius.field * u)
             .accessibilityLabel(Text(verbatim: title ?? prompt))
             if let error { KNText(error, .custom(14.5, weight: 550), color: kn.bad) }
         }
@@ -445,7 +447,7 @@ struct KNNotice: View {
     var body: some View {
         let night = KNPalette(dark: true, tint: kn.tint)
         HStack(spacing: 12 * u) {
-            KNIcon(icon, side: KNIcon.side(for: 16) * u, color: warning ? night.warn : night.accent)
+            KNIcon(icon, side: KNIcon.side(for: size) * u, color: warning ? night.warn : night.accent)
             KNText(text, .body(size, weight: 550), color: night.text)
         }
         .padding(EdgeInsets(top: 10 * u, leading: 16 * u, bottom: 10 * u, trailing: 20 * u))

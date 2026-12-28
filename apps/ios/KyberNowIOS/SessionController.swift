@@ -420,12 +420,22 @@ final class SessionController: SessionModel {
             : restartedStation ? .noPicture(name, again: again, home: home)
             : .failed(name, reason: String(reason), again: again, home: home)
         guard revealedAt == nil, !restartedStation else { return }
+        if AppModel.shared?.offline == true {
+            problem = .noNetwork(name, again: again, home: home)
+            return
+        }
         // Répond-il encore ? Son état dit souvent la vraie raison.
         Task { [weak self] in
             guard let self else { return }
             await self.store.refresh(self.host)
             guard case .failed = self.phase, let s = self.store.status[self.host.id] else { return }
             switch (s.online, s.problem) {
+            // En données mobiles, sans relais : il ne peut être que sur un autre réseau.
+            case (false, _) where self.host.account == nil && self.host.relayRoute == nil && AppModel.shared?.cellularOnly == true:
+                self.problem = .elsewhere(name, account: { [weak self] in
+                    self?.dismissFailure()
+                    AppModel.shared?.accounts.signInMain()
+                }, home: home)
             case (false, _) where self.store.canWake(self.host):
                 self.problem = .asleep(name, wake: { [weak self] in
                     guard let self else { return }

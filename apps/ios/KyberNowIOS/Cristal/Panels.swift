@@ -191,6 +191,13 @@ private struct AllTitles: View {
     @Environment(\.knUnit) private var u
 
     private var all: [GameTitle] { titles.ordered(host.id) }
+    private var marked: Bool {
+        #if DEBUG
+        TouchVitrine.on && !query.isEmpty
+        #else
+        false
+        #endif
+    }
 
     private var shown: [GameTitle] {
         let q = Self.plain(query)
@@ -213,7 +220,7 @@ private struct AllTitles: View {
         #if DEBUG
         .onAppear { if TouchVitrine.on { (query, source) = (TouchVitrineState.query, TouchVitrineState.source) } }
         #endif
-        KNField(prompt: Ecran.link("titles.chercher"), text: $query, icon: .loupe)
+        KNField(prompt: Ecran.link("titles.chercher"), text: $query, icon: .loupe, marked: marked)
             .focused($typing)
             .submitLabel(.search)
             .knItem()
@@ -248,11 +255,16 @@ private struct AllTitles: View {
         return ScrollView(.vertical) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(width * u), spacing: gap * u, alignment: .bottom), count: columns), alignment: .leading, spacing: 18 * u) {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
-                    GridTitle(title: t, width: width, favorite: titles.isFavorite(t, of: host.id)) { titles.toggleFavorite(t, of: host.id) }
+                    GridTitle(title: t, width: width, favorite: titles.isFavorite(t, of: host.id)) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
+                        .modifier(OnlySeen(on: !titles.opens(host.id)))
                         .knListItem(i, since: since)
                 }
             }
-            .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: max(40 * u, layout.insets.bottom), trailing: 20 * u))
+            .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: 0, trailing: 20 * u))
+            if let note = titles.note(host.id) {
+                KNText(note, .body(15), color: kn.muted).frame(maxWidth: .infinity, alignment: .leading).padding(EdgeInsets(top: 24 * u, leading: 20 * u, bottom: 0, trailing: 20 * u))
+            }
+            Color.clear.frame(height: max(38.7 * u, layout.insets.bottom))
         }
         #if DEBUG
         .modifier(VitrineScroll(offset: TouchVitrineState.list, axis: .vertical))
@@ -278,16 +290,17 @@ private struct GridTitle: View {
     let title: GameTitle
     let width: CGFloat
     let favorite: Bool
+    let open: () -> Void
     let star: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
         let radius: CGFloat = title.isApp ? 0.22 * width : 9
-        KNPressable(action: {}, radius: 11 * u, focusGap: 4) { _ in
+        KNPressable(action: open, radius: 11 * u, focusGap: 4) { _ in
             VStack(alignment: .leading, spacing: 0) {
                 Cover(title: title, width: width, radius: radius)
-                    .knShadow(RoundedRectangle(cornerRadius: radius * u, style: .circular), KN.color(0x05070A, 0.32), blur: 22 * u, y: 8 * u)
+                    .knShadow(RoundedRectangle(cornerRadius: radius * u, style: .circular), KN.color(0x05070A, 0.36), blur: 22 * u, y: 8 * u)
                 VStack(alignment: .leading, spacing: 1 * u) {
                     KNText(title.name, .custom(14.5, weight: 600, leading: 1.2), maxLines: 1)
                     KNText(title.source, .body(14), color: kn.muted, maxLines: 1).padding(.trailing, 22 * u)
