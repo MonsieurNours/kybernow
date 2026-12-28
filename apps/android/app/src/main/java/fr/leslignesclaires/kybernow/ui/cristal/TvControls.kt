@@ -73,12 +73,12 @@ fun TvButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
         val ink = when {
             !enabled -> p.faint
             focused -> if (primary) p.onFill else Color(0xFF05070A)
-            look == TvLook.Action -> p.textSecond
+            look == TvLook.Action && !active -> p.textSecond
             look == TvLook.Choice && !active -> p.muted
             else -> p.text
         }
         val fill by animateColorAsState(if (!focused) Color.Transparent else if (primary) p.fill else p.text, if (still) snap() else tween(200), label = "foyer")
-        val outline = !focused && (look == TvLook.Outline || primary || look == TvLook.Choice && active)
+        val outline = !focused && (look == TvLook.Outline || primary || active)
         Row(
             Modifier.ground(fill, CutShape(12.dp, if (primary && focused) 20.2.dp else 0.dp), if (outline) (if (enabled) p.lineStrong else p.line) else Color.Unspecified, 2.dp)
                 .heightIn(min = height).padding(horizontal = padding),

@@ -44,6 +44,10 @@ sealed interface WakeNote {
     /** Une ou deux lignes sous l'état ; `\n` sépare deux phrases qui ne se mêlent pas. */
     val note: String = "",
     val wake: WakeNote? = null,
+    /** Ce qui s'ajoute à l'état dans la rangée des autres : « Mise à jour ». */
+    val tag: String = "",
+    /** Un appui long sur le second bouton : ce que l'ordinateur permet en plus (« Regarder »). */
+    val more: List<StageAct> = emptyList(),
     /** La dernière image de l'ordinateur. */
     val picture: Bitmap? = null,
     /** La même en petit, quand elle existe déjà : vignettes. */
@@ -57,4 +61,7 @@ sealed interface WakeNote {
     val friend: Boolean = false,
     /** Une console : une stèle, en Rubis. */
     val console: Boolean = false,
-)
+) {
+    /** [note] dit plus que l'affichage : à montrer même où la place manque. */
+    val telling get() = note.isNotEmpty() && (friend || console || dot != Dot.On)
+}

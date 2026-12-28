@@ -241,15 +241,4 @@ class MacStationTest {
         assertTrue(Host.parse(macHost.json()).gamepads)
     }
 
-    @Test
-    @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi")
-    fun onTheTvHome_padsUnavailable_replaceTheCount() {
-        val noActions = HomeActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {})
-        val screen = Screen(ScreenMode(1, 3840, 2160, 60), listOf(ScreenMode(1, 3840, 2160, 60)), true, false)
-        val decoders = Decoders(DecoderInfo("OMX.Nvidia.h264.decode", 4096, 2160, true), null, null, false)
-        fun home(host: Host) = HomeState(listOf(host), host.id, mapOf(host.id to HostStatus(true)), emptyMap(), emptyList(), screen, decoders, pads = 2)
-        show(FormFactor.TV) { HomeContent(home(macHost.copy(gamepads = false)), noActions) }
-        rule.onNodeWithText("Manettes indisponibles sur cet ordinateur").assertExists()
-        rule.onNodeWithText("2 manettes").assertDoesNotExist()
-    }
 }

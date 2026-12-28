@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
 /** Ce que l'accueil demande. */
 class StageActions(
     val go: (Int) -> Unit = {}, val profile: (Int) -> Unit = {}, val account: () -> Unit = {}, val settings: () -> Unit = {},
-    val add: () -> Unit = {}, val join: () -> Unit = {}, val scan: () -> Unit = {}, val display: () -> Unit = {}, val shelf: ShelfActions = ShelfActions(),
+    val add: () -> Unit = {}, val join: () -> Unit = {}, val scan: () -> Unit = {}, val display: () -> Unit = {}, val more: () -> Unit = {}, val shelf: ShelfActions = ShelfActions(),
 )
 
 /** Les barres du système, en points : l'accueil passe dessous, ses commandes non. */
@@ -97,7 +97,7 @@ fun PhoneHome(items: List<StageItem>, at: Int, a: StageActions, bars: Bars, bloc
                 if (item.profile != null) ChoiceRow(t.link("home.profileLabel"), profiles(item.profile), item.profile, a.profile)
                 ShareRow {
                     item.primary?.let { KButton(it.title, it.go, Modifier.command("connecter"), if (it.plain) Kind.Outline else Kind.Primary, Scale.Large, it.icon, enabled = it.enabled, text = if (it.plain) 16f else 17f, padding = 14.dp) }
-                    item.second?.let { KButton(it.title, it.go, Modifier.command("ordinateur"), scale = Scale.Large, icon = it.icon, enabled = it.enabled, text = 16f, padding = 14.dp) }
+                    item.second?.let { KButton(it.title, it.go, Modifier.command("ordinateur"), onLong = a.more.takeIf { item.more.isNotEmpty() }, scale = Scale.Large, icon = it.icon, enabled = it.enabled, text = 16f, padding = 14.dp) }
                 }
             }
             Bottom(a)

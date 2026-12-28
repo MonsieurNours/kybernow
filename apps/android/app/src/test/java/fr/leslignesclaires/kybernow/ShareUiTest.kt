@@ -37,6 +37,7 @@ import fr.leslignesclaires.kybernow.session.SessionState
 import fr.leslignesclaires.kybernow.session.SessionUi
 import fr.leslignesclaires.kybernow.session.SharePanelContent
 import fr.leslignesclaires.kybernow.session.Shortcut
+import fr.leslignesclaires.kybernow.ui.home.EndedPage
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.share.JoinContent
 import org.junit.Assert.assertEquals
@@ -322,10 +323,10 @@ class ShareUiTest {
         ui.state.onShareEnd(0, text)
         ui.state.phase.value = Phase.ENDED
         ui.state.ended.value = Ended(text, null, null, null)
-        show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText(text).assertExists()
-        rule.onNodeWithText("IPhone de Léa a arrêté le partage.").assertDoesNotExist()
-        rule.onNodeWithText("Revenir à l'accueil").assertHasClickAction()
+        show(FormFactor.PHONE) { EndedPage(ui) {} }
+        rule.onNodeWithText(text.trimEnd('.')).assertExists()
+        rule.onNodeWithText("IPhone de Léa a arrêté le partage").assertDoesNotExist()
+        rule.onNodeWithText("Revenir à l’accueil").assertHasClickAction()
     }
 
     @Test
@@ -333,8 +334,8 @@ class ShareUiTest {
         val ui = ui()
         ui.state.phase.value = Phase.ENDED
         ui.state.ended.value = Ended("l'ordinateur ne répond plus", null, null, null)
-        show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText("L'ordinateur ne répond plus.").assertExists()
+        show(FormFactor.PHONE) { EndedPage(ui) {} }
+        rule.onNodeWithText("L'ordinateur ne répond plus.", substring = true).assertExists()
     }
 
     @Test

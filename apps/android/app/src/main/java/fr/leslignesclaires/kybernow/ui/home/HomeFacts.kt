@@ -1,6 +1,7 @@
 package fr.leslignesclaires.kybernow.ui.home
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.res.stringResource
@@ -76,6 +77,7 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
         st.certificateChanged -> stringResource(R.string.home_certificate_changed)
         refusal != null -> relayRefusalText(refusal, h.name)
         !state.lendErrors[h.id].isNullOrBlank() -> state.lendErrors.getValue(h.id)
+        lent?.notice != null && lent.takingBack -> stringResource(R.string.lend_taking_back, Lend.countdown(Lend.left(lent.notice.at, seconds())))
         lent != null || off || st.online == null -> ""
         st.away -> t.link("phone.home.away") + ".\n" + t.link("phone.home.awayHelp")
         else -> displayLine(h, state.screen, state.decoders, state.hdr[h.id]?.on(h.settings.hdr) == true)
@@ -95,10 +97,18 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
     }
     return StageItem(
         h.id, h.name, (st.info?.os ?: h.os).orEmpty(), h.tint(), !off,
-        dot = when { st.accountRefused || st.certificateChanged || refusal != null -> Dot.Warning; waking || updating || st.online == null -> Dot.Waiting; off -> Dot.Off; else -> Dot.On },
+        dot = when { st.accountRefused || st.certificateChanged || refusal != null || !state.lendErrors[h.id].isNullOrBlank() -> Dot.Warning; lent != null -> Dot.Waiting; waking || updating || st.online == null -> Dot.Waiting; off -> Dot.Off; else -> Dot.On },
         state = stateText, note = note, wake = if (waking) state.wakeNotes[h.id] ?: WakeNote.Asked(null) else silent, picture = state.images[h.id]?.asAndroidBitmap(),
+        tag = if (state.offers[h.id]?.chip == true) t.link("start.update.update") else "", more = if (watch == false && !off) listOf(StageAct(state.watchWord) { a.watch(h) }) else emptyList(),
         profile = if (lent != null) null else if (h.settings.custom) CUSTOM else h.settings.profile.ordinal, primary = primary, second = computer,
     )
+}
+
+/** L'heure, en secondes, relue chaque seconde : un préavis qui s'écoule. */
+@Composable
+private fun seconds(): Long {
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis() / 1000) { while (true) { kotlinx.coroutines.delay(1000); value = System.currentTimeMillis() / 1000 } }
+    return now
 }
 
 /** Le profil « Personnalisé » : les réglages s'écartent de celui qui est choisi. */
@@ -118,7 +128,7 @@ private fun friend(c: BorrowedComputer, state: HomeState, a: HomeActions, t: Tex
         c.id, stringResource(R.string.lend_card_title, host), s?.computer?.ifBlank { null } ?: c.computer, alive = st?.offline != true,
         dot = when { step != null -> Dot.Waiting; st?.offline == true -> Dot.Off; s?.borrowable == true -> Dot.On; else -> Dot.Waiting },
         state = when (step) { is BorrowStep.Waiting -> stringResource(R.string.lend_waiting, step.host.ifBlank { host }); BorrowStep.Preparing -> stringResource(R.string.lend_preparing); null -> friendStatusLabel(st, known).orEmpty() },
-        note = state.borrowErrors[c.id] ?: st?.refused ?: slotLabel(s?.slot) ?: if (!known) stringResource(R.string.lend_password_needed) else "",
+        note = state.borrowErrors[c.id] ?: st?.refused ?: slotLabel(s?.slot) ?: if (!known) stringResource(R.string.lend_password_needed) else s?.computer?.ifBlank { null } ?: c.computer,
         profile = null, friend = true,
         primary = when {
             step is BorrowStep.Waiting -> StageAct(t.link("connection.cancel"), plain = true) { a.cancelBorrow(c) }
@@ -168,6 +178,7 @@ private fun banner(h: Host, state: HomeState, a: HomeActions, t: Texts): Banner?
     val version = when (b) { is StationBanner.Update -> b.version; is StationBanner.Setup -> b.version; is StationBanner.Away -> b.version; else -> null }
     val later = StageAct(t.link("home.update.later")) { if (version != null) a.stationLater(h, version) else a.stationCancel(h) }
     if (stationBannerVisible(offer, task, mine)) return when {
+        (task as? StationTask.Working)?.action == StationAction.UPDATE -> Banner(Banner.Look.Working, u("updatingTheStation"), u("willBeBackInAbout", "n" to h.name))
         task is StationTask.Failed && mine -> Banner(Banner.Look.Failed, u("theUpdateDidntGoThrough"), stationFailureText(task, version), StageAct(t.link("home.retry")) { a.stationUpdate(h, false) }, later, other = StageAct(u("openAdmin")) { a.admin(h) })
         // La confirmation est une feuille, par-dessus l'accueil ; le bandeau reste celui de la proposition.
         task is StationTask.Confirm && mine -> Banner(Banner.Look.Update, u("kybernowStationIsAvailable", "v" to version.orEmpty()), u("aboutAMinute"), StageAct(u("update2")) { a.stationUpdate(h, false) }, later)

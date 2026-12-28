@@ -129,10 +129,10 @@ fun KButton(
     title: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Kind = Kind.Outline, scale: Scale = Scale.Regular, icon: String? = null, trailing: String? = null,
     enabled: Boolean = true, text: Float = scale.text, padding: Dp = if (kind == Kind.Bare && scale == Scale.Regular) Size.buttonBarePadding else scale.padding,
     height: Dp = scale.height, ink: Color = Color.Unspecified, fill: Color = Color.Unspecified, label: String? = null, focus: FocusLook = FocusLook(), chamfer: Dp = if (kind == Kind.Primary) KnTokens.Chamfer.primaryButton else 0.dp,
-    weight: Int = if (kind == Kind.Bare) 550 else 600, iconText: Float = text,
+    weight: Int = if (kind == Kind.Bare) 550 else 600, iconText: Float = text, onLong: (() -> Unit)? = null,
 ) {
     val p = LocalCristal.current
-    Pressable(onClick, modifier, enabled, label = label, focus = focus) { s ->
+    Pressable(onClick, modifier, enabled, label = label, focus = focus, onLongClick = onLong) { s ->
         val color = when {
             !enabled -> p.faint
             ink != Color.Unspecified -> ink
@@ -202,8 +202,8 @@ fun <T> ChoiceRow(
                 val on = value == selected
                 val able = enabled(value)
                 Pressable({ onChoose(value) }, enabled = able, role = Role.RadioButton, selected = on, focus = focus) { s ->
-                    Box(Modifier.padding(horizontal = padding), Alignment.Center) {
-                        KText(name, KnStyle.body(text, 550), color = if (!able) p.faint else if (on || s.hover) p.text else p.muted, maxLines = 1)
+                    Box(Modifier.padding(horizontal = if (options.size > 4 && stretch) 5.dp else padding), Alignment.Center) {
+                        KText(name, KnStyle(false, 550, if (options.size > 4 && stretch) 86f else 100f, text, KnStyle.body(text).leading), color = if (!able) p.faint else if (on || s.hover) p.text else p.muted, maxLines = 1)
                     }
                 }
             }

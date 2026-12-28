@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +48,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
 import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.cristal.ChoiceRow
@@ -82,6 +85,8 @@ private fun wide(form: Form, w: Dp, h: Dp, titles: Boolean, said: Boolean = fals
     val d = (h - 820.dp).coerceIn((-140).dp, 260.dp) / 2
     val g = when {
         form == Form.PhoneLand && titles -> Wide(BlockPlace(146.0, 132.0, 168.0), 272.dp, 52.dp, 34f, false, 54.dp, 14.dp, 50.dp, 242.dp, 16.dp)
+        // Un petit téléphone couché : tout se serre, le bouton reste à l'écran.
+        form == Form.PhoneLand && h < 390.dp -> Wide(BlockPlace(126.0, h.value * 0.42, 148.0), 230.dp, h * 0.18f, 28f, false, 40.dp, 10.dp, 40.dp, 0.dp, 8.dp)
         form == Form.PhoneLand -> Wide(BlockPlace(166.0, h.value * 0.44, 190.0), 300.dp, h * 0.2f, 34f, false, 54.dp, 14.dp, 50.dp, 0.dp, 14.dp)
         form == Form.TabletPortrait && titles -> Wide(BlockPlace(w.value / 2.0, 262.0, 330.0), 0.dp, 462.dp, 54f, true, 44.dp, 58.dp, 26.dp, 760.dp, 35.dp)
         form == Form.TabletPortrait -> Wide(BlockPlace(w.value / 2.0, h.value * 0.33, 420.0), 0.dp, h * 0.56f, 54f, true, 44.dp, 58.dp, 26.dp, 0.dp, 35.dp)
@@ -112,20 +117,28 @@ fun WideHome(items: List<StageItem>, at: Int, a: StageActions, form: Form, bars:
             detectHorizontalDragGestures({ d = 0f }, { val x = d / density; if (abs(x) > 64) move(if (x < 0) 1 else -1) else block?.settle() }, { block?.settle() }) { c, by -> c.consume(); d += by; block?.drag(d / density * 0.6f) }
         })
         Column(
-            Modifier.then(if (g.centered) Modifier.fillMaxWidth().padding(horizontal = 40.dp) else Modifier.padding(start = maxOf(g.x, start + g.x - 40.dp), end = 24.dp + end)).padding(top = g.y),
+            Modifier.then(if (g.centered) Modifier.fillMaxWidth().padding(horizontal = 40.dp) else Modifier.padding(start = maxOf(g.x, start + g.x - 40.dp), end = 24.dp + end))
+                // Fenêtre basse : le texte remonte jusqu'aux commandes du haut, puis défile ; jamais sous la rangée du bas.
+                .layout { m, c ->
+                    val limit = (if (titles) g.shelf else maxHeight - maxOf(g.bottom, bars.bottom + 6.dp) - 76.dp).roundToPx()
+                    val top = minOf(g.y, maxOf(g.headTop, bars.top) + 46.dp).roundToPx()
+                    val q = m.measure(c.copy(minHeight = 0, maxHeight = (limit - top).coerceAtLeast(60.dp.roundToPx())))
+                    val y = minOf(g.y.roundToPx(), limit - q.height).coerceAtLeast(top)
+                    layout(q.width, y + q.height) { q.place(0, y) }
+                }.verticalScroll(rememberScrollState()),
             horizontalAlignment = if (g.centered) Alignment.CenterHorizontally else Alignment.Start,
         ) {
             StateLine(item, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, gap = 10.dp, second = 4.dp)
-            KText(item.name, KnStyle.title(g.name, 1f, -0.03f), Modifier.padding(top = if (land) 5.dp else 10.dp).offset(x = if (g.centered) 0.dp else (-g.name * 0.03f).dp), wrap = Wrap.Balance, maxLines = 2, align = if (g.centered) 0 else -1, title = true)
-            if (!land || item.wake != null) WideNote(item, g.centered)
+            KText(item.name, KnStyle.title(g.name, 1f, -0.03f), Modifier.padding(top = if (land) 5.dp else 10.dp).offset(x = if (g.centered) 0.dp else (-g.name * 0.03f).dp), wrap = Wrap.Balance, maxLines = 3, align = if (g.centered) 0 else -1, title = true)
+            if (!land || item.wake != null || item.telling) WideNote(item, g.centered)
             FlowRow(Modifier.padding(top = if (land) 14.dp else if (banner == null) 22.dp else if (g.centered) 14.dp else 16.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(8.dp)) {
                 item.primary?.let { b ->
                     if (land) KButton(b.title, b.go, Modifier.command("connecter"), if (b.plain) Kind.Outline else Kind.Primary, icon = b.icon, enabled = b.enabled, text = 16f, padding = 20.dp, height = 46.dp)
                     else KButton(b.title, b.go, Modifier.command("connecter"), if (b.plain) Kind.Outline else Kind.Primary, Scale.Large, b.icon, enabled = b.enabled)
                 }
                 item.second?.let { b ->
-                    if (land) KButton(b.title, b.go, Modifier.command("ordinateur"), icon = b.icon, enabled = b.enabled, text = 16f, padding = 20.dp, height = 46.dp)
-                    else KButton(b.title, b.go, Modifier.command("ordinateur"), scale = Scale.Large, icon = b.icon, enabled = b.enabled)
+                    if (land) KButton(b.title, b.go, Modifier.command("ordinateur"), onLong = a.more.takeIf { item.more.isNotEmpty() }, icon = b.icon, enabled = b.enabled, text = 16f, padding = 20.dp, height = 46.dp)
+                    else KButton(b.title, b.go, Modifier.command("ordinateur"), onLong = a.more.takeIf { item.more.isNotEmpty() }, scale = Scale.Large, icon = b.icon, enabled = b.enabled)
                 }
             }
             if (item.profile != null && item.wake == null && (!land || !titles)) ChoiceRow(
@@ -179,12 +192,12 @@ private fun Others(items: List<StageItem>, at: Int, a: StageActions, more: () ->
                 if (i != at || solo) Pressable({ a.go(i) }, focus = FocusLook(14.dp, (-2).dp)) { s ->
                     Row(Modifier.ground(if (s.hover || s.pressed) p.surface.copy(alpha = 0.7f) else Color.Transparent, CutShape(14.dp)).padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = if (tight) 8.dp else 18.dp), Arrangement.spacedBy(if (tight) 16.dp else 20.dp), Alignment.CenterVertically) {
                         Box(Modifier.size(96.dp, 54.dp)) {
-                            Vignette(remember(x.picture, x.thumb) { (x.thumb ?: x.picture)?.asImageBitmap() }, x.alive, 10.dp)
+                            Vignette(remember(x.picture, x.thumb) { (x.thumb ?: x.picture)?.small() }, x.alive, 10.dp)
                             if (x.console) MiniStele(40.dp, Modifier.align(Alignment.BottomEnd).offset(6.dp, 9.dp), x.alive) else MiniBlock(34.dp, Modifier.align(Alignment.BottomEnd).offset(9.dp, 9.dp), x.tint, x.alive)
                         }
                         Column {
                             KText(x.name, KnStyle.body(16f, 620), maxLines = 1)
-                            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { StateDot(x.dot, 14.5f); KText(x.state, KnStyle.body(14.5f), color = p.muted, maxLines = 1) }
+                            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { StateDot(x.dot, 14.5f); KText(if (x.tag.isEmpty()) x.state else x.state + " · " + x.tag, KnStyle.body(14.5f), color = p.muted, maxLines = 1) }
                         }
                     }
                 }

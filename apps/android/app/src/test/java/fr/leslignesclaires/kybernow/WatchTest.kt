@@ -196,7 +196,7 @@ class WatchTest {
         home(false, watches = watches, connects = connects)
         rule.onNodeWithText("Se connecter").assertExists()
         rule.onAllNodesWithText("Regarder").assertCountEquals(0)
-        // Le menu de l'ordinateur : un appui long sur sa carte.
+        // Le menu de l'ordinateur : un appui long sur « Votre ordinateur ».
         openMenu()
         rule.onNodeWithText("Regarder").performClick()
         assertEquals(listOf("a"), watches)
@@ -211,13 +211,9 @@ class WatchTest {
         rule.onAllNodesWithText("Regarder").assertCountEquals(0)
     }
 
-    /** Un appui long sur la carte de l'ordinateur, dans la rangée : l'image cliquable juste au-dessus de son nom. */
+    /** Un appui long sur « Votre ordinateur » : ce qu'il permet en plus. */
     private fun openMenu() {
-        val name = rule.onAllNodesWithText("PC du salon").fetchSemanticsNodes().maxBy { it.boundsInRoot.top }.boundsInRoot
-        val card = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-            .filter { it.boundsInRoot.bottom <= name.top + 1f && it.boundsInRoot.left <= name.left + 1f && it.boundsInRoot.right > name.left }
-            .maxBy { it.boundsInRoot.bottom }
-        rule.onNode(SemanticsMatcher("la carte") { it.id == card.id }).performTouchInput { longClick() }
+        rule.onNodeWithText("Votre ordinateur").performTouchInput { longClick() }
         rule.waitForIdle()
     }
 

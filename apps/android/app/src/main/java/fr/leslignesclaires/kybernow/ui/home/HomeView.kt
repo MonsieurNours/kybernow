@@ -74,7 +74,7 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                 StageActions(
                     go = { i -> stage.items.getOrNull(i)?.let { actions.select(it.id) } },
                     profile = { i -> state.hosts.firstOrNull { it.id == item.id }?.let { h -> if (i == CUSTOM) actions.hostSettings(h) else actions.setProfile(h.id, HOME_PROFILES[i]) } },
-                    account = { if (state.accounts.isEmpty()) actions.signIn() else menu = "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.add,
+                    account = { if (state.accounts.isEmpty()) actions.signIn() else menu = "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.add, more = { menu = "ordinateur" },
                 )
             }
             val banner: (@Composable () -> Unit)? = stage.banner?.let { b -> { BannerView(b, form) } }
@@ -84,14 +84,14 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                 else -> WideHome(stage.items, stage.at, a, form, bars, block, account = state.accounts.firstOrNull()?.name.orEmpty(), more = { menu = "plus" }, start = start, end = end, banner = banner)
             }
         }
-        Over(state, actions, form, bars, menu, { menu = it }, password, { password = it }, removing, { removing = it })
+        Over(state, actions, item, form, bars, menu, { menu = it }, password, { password = it }, removing, { removing = it })
     }
 }
 
 /** Les surfaces de l'accueil : menus, confirmation d'une mise à jour, mot de passe d'un ami. */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Over(
-    state: HomeState, a: HomeActions, form: Form, bars: Bars, menu: String, setMenu: (String) -> Unit,
+    state: HomeState, a: HomeActions, item: StageItem?, form: Form, bars: Bars, menu: String, setMenu: (String) -> Unit,
     password: BorrowedComputer?, setPassword: (BorrowedComputer?) -> Unit, removing: BorrowedComputer?, setRemoving: (BorrowedComputer?) -> Unit,
 ) {
     val t = texts()
@@ -101,13 +101,18 @@ private fun androidx.compose.foundation.layout.BoxScope.Over(
         if (account == null) emptyList() else listOf(
             MenuEntry(t.link("home.accountMenu.switch"), Icons.accounts) { a.switchAccount(account) },
             MenuEntry(t.link("home.accountMenu.manage"), Icons.reglages) { a.manageAccount(account) },
-            MenuEntry(t.link("home.accountMenu.signOut"), Icons.retour) { a.signOut(account) },
+            MenuEntry(t.link("home.accountMenu.signOut"), Icons.retour) { setMenu("quitter") },
         ),
         form, { setMenu("") }, account?.let { it.name to it.email.orEmpty() }, bottom = bars.bottom,
     )
     ActionMenu(
         menu == "plus", t.link("titles.plus"), "plus",
         listOf(MenuEntry(t.link("home.add"), Icons.plus, go = a.add), MenuEntry(t.link("home.join"), Icons.code, go = a.join)), form, { setMenu("") }, width = 326.dp, bottom = bars.bottom,
+    )
+    ActionMenu(menu == "ordinateur" && item != null, item?.name.orEmpty(), "ordinateur", listOfNotNull(item?.second).plus(item?.more.orEmpty()).map { MenuEntry(it.title, it.icon, go = it.go) }, form, { setMenu("") }, bottom = bars.bottom)
+    Dialog(
+        menu == "quitter" && account != null, t.link("home.accountMenu.signOut"), { setMenu("") }, form, lead = stringResource(R.string.account_sign_out_confirm, account?.displayName.orEmpty()), bottom = bars.bottom,
+        acts = listOf(JourneyAct(stringResource(R.string.account_sign_out), Kind.Primary) { setMenu(""); account?.let(a.signOut) }, JourneyAct(t.link("start.common.cancel")) { setMenu("") }),
     )
     val busy = state.hosts.firstOrNull { (state.stationTasks[it.id] as? StationTask.Confirm)?.action == StationAction.UPDATE && it.id in state.fromOffer }
     val device = (busy?.let { state.stationTasks[it.id] } as? StationTask.Confirm)?.device
@@ -116,11 +121,13 @@ private fun androidx.compose.foundation.layout.BoxScope.Over(
         busy != null, who, { busy?.let(a.stationCancel) }, form, lead = t.link("start.update.theUpdateWillCutIts"), bottom = bars.bottom,
         acts = listOf(JourneyAct(t.link("start.update.updateAnyway"), Kind.Primary) { busy?.let { a.stationUpdate(it, true) } }, JourneyAct(t.link("start.common.cancel")) { busy?.let(a.stationCancel) }),
     )
+    // Le prénom que l'ami se donne maintenant, comme sur sa carte.
+    fun named(b: BorrowedComputer?) = b?.let { state.friends[it.id]?.status?.host?.ifBlank { null } ?: it.host }.orEmpty()
     // Emprunter chez un ami : son mot de passe, quand l'app ne le connaît pas.
     var typed by remember(password?.id) { mutableStateOf("") }
     val send = { password?.let { a.borrow(it, typed) }; setPassword(null) }
     Dialog(
-        password != null, stringResource(R.string.lend_card_title, password?.host.orEmpty()), { setPassword(null) }, form, lead = stringResource(R.string.lend_password_needed), bottom = bars.bottom,
+        password != null, stringResource(R.string.lend_card_title, named(password)), { setPassword(null) }, form, lead = stringResource(R.string.lend_password_needed), bottom = bars.bottom,
         acts = listOf(JourneyAct(stringResource(R.string.lend_borrow), Kind.Primary, enabled = typed.isNotEmpty(), go = send), JourneyAct(t.link("start.common.cancel")) { setPassword(null) }),
     ) {
         JourneyField(
@@ -128,7 +135,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Over(
             keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), actions = KeyboardActions(onGo = { if (typed.isNotEmpty()) send() }),
         )
     }
-    val host = removing?.host.orEmpty()
+    val host = named(removing)
     Dialog(
         removing != null, stringResource(if (elides(host)) R.string.lend_remove_confirm_elided else R.string.lend_remove_confirm, host), { setRemoving(null) }, form, bottom = bars.bottom,
         acts = listOf(JourneyAct(stringResource(R.string.station_remove_yes), Kind.Primary) { removing?.let(a.removeBorrowed); setRemoving(null) }, JourneyAct(t.link("start.common.cancel")) { setRemoving(null) }),

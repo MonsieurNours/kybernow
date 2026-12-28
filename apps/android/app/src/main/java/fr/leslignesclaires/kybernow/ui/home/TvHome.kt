@@ -157,7 +157,7 @@ private fun TvWake(item: StageItem) {
     val t = texts()
     val p = LocalCristal.current
     when (val w = item.wake) {
-        null -> {}
+        null -> if (item.telling) KText(item.note, KnStyle.body(28f), Modifier.padding(top = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }, p.muted)
         is WakeNote.Asked -> Column(Modifier.padding(top = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
             KText("*" + (w.by?.let { t.link("titles.wake.par", "p" to it) } ?: t.link("titles.wake.moi")) + "*", KnStyle.body(28f))
             KText(w.opens ?: t.link("titles.wake.attente"), KnStyle.body(28f), color = p.muted)
@@ -179,9 +179,9 @@ private fun TvWake(item: StageItem) {
 private fun TvComputer(x: StageItem, go: () -> Unit, modifier: Modifier, onFocus: (Boolean) -> Unit) {
     val p = LocalCristal.current
     TvPressable(go, modifier, onFocus = onFocus) { f ->
-        Column(Modifier.width(260.dp).ground(Color.Transparent, CutShape(20.dp), if (f) p.text else Color.Unspecified, 3.dp).padding(16.dp, 16.dp, 16.dp, 18.dp)) {
+        Column(Modifier.width(260.dp).ground(Color.Transparent, CutShape(20.dp), if (f) p.text else Color.Unspecified, 3.dp).padding(16.dp, 20.dp, 16.dp, 18.dp)) {
             Box(Modifier.size(228.dp, 128.dp)) {
-                Vignette(remember(x.picture, x.thumb) { (x.thumb ?: x.picture)?.asImageBitmap() }, x.alive, 14.dp)
+                Vignette(remember(x.picture, x.thumb) { (x.thumb ?: x.picture)?.small() }, x.alive, 14.dp)
                 if (!x.console) MiniBlock(58.dp, Modifier.align(Alignment.BottomEnd).offset(10.dp, 14.dp), x.tint, x.alive)
             }
             KText(x.name, KnStyle(false, 600, 100f, 24f, 1.15f, -0.015f), Modifier.padding(top = 22.dp), maxLines = 1)
@@ -189,6 +189,9 @@ private fun TvComputer(x: StageItem, go: () -> Unit, modifier: Modifier, onFocus
         }
     }
 }
+
+/** Une image montrée bien plus petite qu'elle n'est : ses réductions sont prêtes, elle ne scintille pas. */
+fun android.graphics.Bitmap.small(): ImageBitmap = apply { setHasMipMap(true) }.asImageBitmap()
 
 /** La dernière image d'un ordinateur, en petit ; assombrie quand il dort. */
 @Composable

@@ -257,6 +257,10 @@ private fun parse(s: String): Pair<String, BooleanArray?> {
     return out.toString() to on.toBooleanArray()
 }
 
+/** Un texte posé : [lines], sa largeur et sa hauteur en pixels, [cut] : abrégé par « … ». */
+data class Drawn(val lines: Int, val width: Float, val height: Float, val cut: Boolean)
+val DrawnText = androidx.compose.ui.semantics.SemanticsPropertyKey<() -> Drawn>("DrawnText")
+
 private class TextState(val laid: Laid, val wrap: Wrap, val max: Int, val align: Int) : MeasurePolicy {
     var lines: List<Line> = emptyList()
     private var at = -1
@@ -267,13 +271,17 @@ private class TextState(val laid: Laid, val wrap: Wrap, val max: Int, val align:
 
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         lay(constraints.maxWidth)
-        val w = ceil(lines.maxOf { it.width } - 0.02f).toInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+        // Au point le plus proche : arrondir toujours vers le haut décale une rangée entière sur une télé (un pixel par point).
+        val w = lines.maxOf { it.width }.roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
         val h = (lines.size * laid.line).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
         val first = laid.baseline.roundToInt()
         return layout(w, h, mapOf<AlignmentLine, Int>(FirstBaseline to first, LastBaseline to ((lines.size - 1) * laid.line + laid.baseline).roundToInt())) {}
     }
 
-    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = ceil(laid.lines(1e7f, Wrap.Plain, max).maxOf { it.width } - 0.02f).toInt()
+    /** Ce qui est vraiment à l'écran, pour les essais : lignes, largeur, et si le texte est abrégé. */
+    fun drawn() = Drawn(lines.size, lines.maxOfOrNull { it.width } ?: 0f, lines.size * laid.line, lines.any { it.runs.firstOrNull()?.let { r -> it.text !== laid.text && r.from == 0 } == true })
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = laid.lines(1e7f, Wrap.Plain, max).maxOf { it.width }.roundToInt()
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = if (max == 1) maxIntrinsicWidth(measurables, height) else ceil(laid.longest()).toInt()
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = (laid.lines(if (width == Constraints.Infinity) 1e7f else width + 0.5f, wrap, max).size * laid.line).roundToInt()
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = minIntrinsicHeight(measurables, width)
@@ -315,7 +323,7 @@ fun KText(
                     }
                 }
             }
-        }.then(if (said.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier.semantics { this.text = AnnotatedString(said); if (title) heading() }),
+        }.then(if (said.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier.semantics { this.text = AnnotatedString(said); this[DrawnText] = state::drawn; if (title) heading() }),
         measurePolicy = state,
     )
 }

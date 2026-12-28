@@ -141,12 +141,6 @@ class HomeActions(
     val addAnnounced: (Announced) -> Unit,
     val hostSettings: (Host) -> Unit,
     val appSettings: () -> Unit,
-    /** La page d'Admin de l'ordinateur, dans le navigateur. */
-    val admin: (Host) -> Unit = {},
-    val stopWaking: (Host) -> Unit = {},
-    /** Le mot de passe a changé ; la Station a été réinstallée : leurs pages. */
-    val password: (Host) -> Unit = {},
-    val reinstalled: (Host) -> Unit = {},
     val wake: (Host) -> Unit,
     /** « Rejoindre avec un code » : KyberNow Share, comme invité (rien n'est ajouté aux ordinateurs). */
     val join: () -> Unit = {},
@@ -190,6 +184,13 @@ class HomeActions(
     val manageAccount: (AccountSummary) -> Unit = {},
     /** « Se déconnecter », une fois confirmé. */
     val signOut: (AccountSummary) -> Unit = {},
+    /** La page d'Admin de l'ordinateur, dans le navigateur. */
+    val admin: (Host) -> Unit = {},
+    /** « Ne plus attendre » un réveil. */
+    val stopWaking: (Host) -> Unit = {},
+    /** Le mot de passe a changé ; la Station a été réinstallée : leurs pages. */
+    val password: (Host) -> Unit = {},
+    val reinstalled: (Host) -> Unit = {},
 )
 
 /**

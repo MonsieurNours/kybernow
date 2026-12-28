@@ -83,7 +83,7 @@ fun BannerView(b: Banner, form: Form, modifier: Modifier = Modifier) {
     ) {
         val words = @Composable { m: Modifier ->
             Column(m) {
-                KText(title, KnStyle(false, 620, 100f, z.title, 1.3f), wrap = if (tv) Wrap.Plain else if (phone) Wrap.Balance else Wrap.Pretty, maxLines = if (tv) 1 else Int.MAX_VALUE, shaded = false)
+                KText(title, KnStyle(false, 620, 100f, z.title, 1.3f), wrap = if (phone) Wrap.Balance else Wrap.Pretty, shaded = false)
                 if (detail.isNotEmpty()) KText(detail, KnStyle.body(z.detail, if (whole != null) 600 else 400, if (phone && b.close != null && b.act == null && whole == null) 1.25f else 1.3f), wrap = Wrap.Plain, color = if (whole != null) p.accent else p.muted, shaded = false)
             }
         }
@@ -91,11 +91,11 @@ fun BannerView(b: Banner, form: Form, modifier: Modifier = Modifier) {
             Row(Modifier.heightIn(min = 50.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { Picto(Icons.accounts, sideFor(18f), color = p.accent); words(Modifier.weight(1f)) }
         } else {
             BannerMark(b.look, z.icon, tv)
-            words(if (tv) Modifier.padding(end = 20.dp) else Modifier.weight(1f))
+            words(if (tv) Modifier.weight(1f, fill = false).padding(end = 20.dp) else Modifier.weight(1f))
         }
-        act?.let { a -> if (tv) TvButton(a.title, a.go, look = TvLook.Choice, active = true) else KButton(a.title, a.go, scale = Scale.Small, icon = a.icon, enabled = a.enabled, padding = if (phone) 13.dp else 14.dp, fill = androidx.compose.ui.graphics.Color.Transparent) }
+        act?.let { a -> if (tv) TvButton(a.title, a.go, look = TvLook.Action, active = true) else KButton(a.title, a.go, scale = Scale.Small, icon = a.icon, enabled = a.enabled, padding = if (phone) 13.dp else 14.dp, fill = androidx.compose.ui.graphics.Color.Transparent) }
         (b.other.takeIf { !phone && form != Form.PhoneLand } ?: b.close)?.let { a ->
-            if (tv) TvButton(a.title, a.go, look = TvLook.Choice)
+            if (tv) TvButton(a.title, a.go, look = TvLook.Action)
             else if (phone || whole != null) IconButton(a.icon ?: Icons.non, a.title, a.go, if (phone) Modifier.layout { m, c -> val q = m.measure(c); val l = 6.dp.roundToPx(); layout(q.width - l - 2.dp.roundToPx(), q.height) { q.place(-l, 0) } } else Modifier, text = 14f, radius = 8.dp, color = p.textSecond)
             else KButton(a.title, a.go, kind = Kind.Bare, scale = Scale.Small)
         }

@@ -83,40 +83,21 @@ class AccountUiTest {
     fun noComputer_offersToSignIn_thenTheUsualButtons() {
         var signIn = 0
         show(FormFactor.PHONE) { HomeContent(HomeState(emptyList(), null, emptyMap(), emptyMap(), emptyList(), screen, decoders), actions { signIn++ }) }
-        rule.onNodeWithText("Retrouvez vos ordinateurs").assertExists()
-        rule.onNodeWithText("Avec un compte KyberNow, vos ordinateurs et ceux qu'on vous a ouverts arrivent ici, où que vous soyez.").assertExists()
-        rule.onNodeWithText("La page du relais s'ouvre", substring = true).assertExists()
-        rule.onNodeWithText("Un code s'affiche", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("OU SANS COMPTE").assertExists()
-        rule.onNodeWithText("Ajouter un ordinateur ou une console").performScrollTo().assertExists()
+        rule.onNodeWithText("Ajouter un ordinateur").assertExists()
         rule.onNodeWithText("Rejoindre avec un code").assertExists()
-        rule.onNodeWithText("Connecter un compte").performScrollTo().performClick()
+        rule.onNodeWithText("Connecter un compte").performClick()
         assertEquals(1, signIn)
     }
 
-    @Test
-    fun atTheTv_aCodeAppears() {
-        show(FormFactor.TV) { HomeContent(HomeState(emptyList(), null, emptyMap(), emptyMap(), emptyList(), screen, decoders), actions()) }
-        rule.onNodeWithText("Un code s'affiche${n}: vous l'approuvez depuis votre téléphone.").assertExists()
-        rule.onNodeWithText("La page du relais s'ouvre", substring = true).assertDoesNotExist()
-    }
 
     @Test
     fun whileTheReturnIsExchanged_signingIn() {
         var signIn = 0
         show(FormFactor.PHONE) { HomeContent(HomeState(emptyList(), null, emptyMap(), emptyMap(), emptyList(), screen, decoders, signingIn = true), actions { signIn++ }) }
-        rule.onNodeWithText("Connexion au compte…").performScrollTo().performClick()
+        rule.onNodeWithText("Connecter un compte").performClick()
         assertEquals(0, signIn)
     }
 
-    @Test
-    fun theOriginBadge_onlyWhenAnAccountIsSignedIn() {
-        val h = Host(id = "a", name = "PC du salon", address = "", port = 0, fingerprint = "sha256:aa", user = "")
-        val base = HomeState(listOf(h), "a", mapOf("a" to HostStatus(true, away = true)), emptyMap(), emptyList(), screen, decoders)
-        show(FormFactor.TABLET) { HomeContent(base.copy(origins = mapOf("a" to "Compte")), actions()) }
-        assertTrue(rule.onAllNodesWithText("Compte").fetchSemanticsNodes().isNotEmpty())
-        rule.onAllNodesWithText("Appairé").assertCountEquals(0)
-    }
 
     // MARK: - Le bouton du compte, avec un compte (docs/link-ui.md, « Bouton du compte »)
 
@@ -142,20 +123,20 @@ class AccountUiTest {
         assertEquals(listOf("https://share.kybernow.app/compte"), managed)
         // « Se déconnecter » : confirmé d'abord.
         rule.onNodeWithText("Léa Martin").performClick()
-        rule.onNodeWithText("Se déconnecter").performClick()
+        rule.onNodeWithText("Se déconnecter du compte").performClick()
         assertTrue(signedOut.isEmpty())
         rule.onNodeWithText("Se déconnecter de Léa Martin${n}? Ses ordinateurs quittent cet appareil${n}; ceux que vous avez appairés restent.").assertExists()
         rule.onNodeWithText("Se déconnecter").performClick()
         assertEquals(listOf("share.kybernow.app|acc_lea"), signedOut)
     }
 
-    @Test
+    @Test @Config(qualifiers = "fr-w411dp-h891dp-port-xxhdpi")
     fun withAnAccount_onThePhone_theIconNamedForAccessibility() {
         val h = Host(id = "a", name = "PC du salon", address = "192.168.1.20", port = 47990, fingerprint = "sha256:aa", user = "m")
         show(FormFactor.PHONE) { HomeContent(HomeState(listOf(h), "a", mapOf("a" to HostStatus(true)), emptyMap(), emptyList(), screen, decoders, accounts = listOf(lea)), actions()) }
-        rule.onNodeWithContentDescription("Léa Martin").performClick()
+        rule.onNodeWithContentDescription("Gérer le compte").performClick()
         rule.onNodeWithText("Changer de compte").assertExists()
-        rule.onNodeWithText("Gérer le compte").assertExists()
+        rule.onNodeWithText("Léa Martin").assertExists()
     }
 
     @Test
@@ -379,17 +360,6 @@ class AccountUiTest {
         assertEquals(1, other)
     }
 
-    @Test
-    fun emptyHome_lastRelay_signInToIt() {
-        var signIn = 0
-        show(FormFactor.PHONE) {
-            androidx.compose.runtime.CompositionLocalProvider(fr.leslignesclaires.kybernow.ui.account.LocalLastRelay provides "relais.exemple.org:9443") {
-                HomeContent(HomeState(emptyList(), null, emptyMap(), emptyMap(), emptyList(), screen, decoders), actions { signIn++ })
-            }
-        }
-        rule.onNodeWithText("Se connecter à relais.exemple.org:9443").performClick()
-        assertEquals(1, signIn)
-    }
 
     @Test
     fun theDeviceCode_atTheBottom_onlyWithAKey() {

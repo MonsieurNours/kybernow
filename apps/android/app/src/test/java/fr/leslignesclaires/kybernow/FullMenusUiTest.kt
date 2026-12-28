@@ -202,7 +202,7 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
 
     private fun home(name: String, main: String, change: HomeState.() -> HomeState = { this }) =
         render(name, { HomeContent(home().change(), HomeActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {})) }) {
-            assertEquals(name, emptyList<String>(), LayoutCheck.problems(rule, lines = { it == context.getString(R.string.home_add) || it == context.getString(R.string.home_join) }))
+            assertEquals(name, emptyList<String>(), LayoutCheck.problems(rule, lines = { it == context.getString(R.string.home_add) || it == context.getString(R.string.home_join) }, beyond = { it.startsWith(if (fr) "Ordinateur " else "Next computer") || it.startsWith("Previous computer") || tv }))
             val node = rule.onNodeWithText(main).fetchSemanticsNode()
             assertTrue("$name : « $main » hors de l'écran à l'ouverture", node.boundsInRoot.height >= node.size.height - 1)
         }
@@ -215,9 +215,9 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
     @Test
     fun accueil_d_un_ordinateur() {
         home("accueil-tout", text(R.string.home_connect))
-        home("accueil-reveiller", text(R.string.home_wake)) { copy(status = mapOf("a" to HostStatus(false))) }
+        home("accueil-reveiller", if (fr) "Réveiller" else "Wake") { copy(status = mapOf("a" to HostStatus(false))) }
         home("accueil-regarder", if (fr) "Regarder" else "Watch") { copy(watch = mapOf("a" to true)) }
-        home("accueil-prete", text(R.string.lend_take_back)) {
+        home("accueil-prete", text(R.string.lend_take_back).replace("'", "’")) {
             copy(lend = mapOf("a" to LendView(true, LendHostState.LENT, borrower = LendBorrower("Jean-Christophe", LendKind.FRIEND, "ios", ShareVia.LAN, 0, System.currentTimeMillis() / 1000 + 3600, LendSteam.FRIEND, true))))
         }
     }

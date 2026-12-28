@@ -74,36 +74,28 @@ class HdrUiTest {
         show(FormFactor.TABLET) { HomeContent(state, actions) }
     }
 
-    @Test
-    fun accueil_puce_a_cote_du_profil_et_ligne_ecran_en_hdr() {
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi")
+    fun accueil_ligne_ecran_en_hdr() {
         val toggled = mutableListOf<Boolean>()
         home(on, toggled = toggled)
         rule.onNodeWithText("Écran de 3840${nb}×${nb}2160 à 60${nb}Hz, à la taille de cet écran, en HDR").assertExists()
-        // Avec Auto, la puce passe à la ligne : elle reste à portée en faisant défiler.
-        rule.onNodeWithText("HDR").performScrollTo().assertIsEnabled().performClick()
-        assertEquals(listOf(false), toggled)
+        // Le choix lui-même est dans les réglages d'image de l'ordinateur.
+        rule.onNodeWithText("HDR").assertDoesNotExist()
     }
 
-    @Test
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi")
     fun accueil_hdr_eteint_pour_cet_ordinateur() {
         home(on, set = host.settings.copy(hdr = false))
-        rule.onNodeWithText("HDR").assertExists()
         rule.onNodeWithText("Écran de 3840${nb}×${nb}2160 à 60${nb}Hz, à la taille de cet écran").assertExists()
     }
 
-    @Test
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi")
     fun accueil_rien_sur_un_ecran_sdr() {
         home(HdrState.HIDDEN)
         rule.onNodeWithText("HDR").assertDoesNotExist()
         rule.onNodeWithText("Écran de 3840${nb}×${nb}2160 à 60${nb}Hz, à la taille de cet écran").assertExists()
     }
 
-    @Test
-    fun accueil_puce_inactive() {
-        home(inactive)
-        rule.onNodeWithText("HDR").assertIsNotEnabled()
-        rule.onNodeWithText("Écran de 3840${nb}×${nb}2160 à 60${nb}Hz, à la taille de cet écran").assertExists()
-    }
 
     private fun settings(hdr: HdrState, updates: MutableList<HostSettings> = mutableListOf()) {
         var current = host.settings
