@@ -88,7 +88,7 @@ struct PicturePanel: View {
 
     var body: some View {
         SessionPanel(title: t("panel.pictureAndQuality"), under: narrow ? (facts.restarting ? t("common.thePictureIsRestarting") : facts.received.joined(separator: " · ")) : nil,
-                     width: narrow ? 465 : 855, maxHeight: maxHeight, close: close) {
+                     width: narrow ? 420 : 855, maxHeight: maxHeight, close: close) {
             if narrow {
                 VStack(alignment: .leading, spacing: 0) {
                     chips
@@ -119,8 +119,8 @@ struct PicturePanel: View {
                             KNText(t("profile.\(p.name)"), .custom(15, weight: 600, leading: 1.35), maxLines: 1)
                             KNText(r("profils.phrases.\(i)"), .custom(13.2, leading: 1.28), color: SessionInk.quiet, wrap: .plain)
                         }
-                        Spacer(minLength: 0)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 10.8).padding(.horizontal, 13.5)
                     .background {
                         if on {
@@ -169,7 +169,7 @@ struct PicturePanel: View {
         let base = facts.profile.map { t("profile.\(Self.profiles[$0].name)") } ?? ""
         return Flow(spacing: 8.1, line: 0) {
             KNText("*\(t("profile.custom"))* \(r("profils.depuis", ["p": base])), \(r(facts.changed > 1 ? "profils.ecart" : "profils.ecart1", ["x": "\(facts.changed)"]))",
-                   .custom(13.5, leading: 1.35), color: SessionInk.quiet, bold: 600)
+                   .custom(13.5, leading: 1.35), color: SessionInk.quiet, wrap: .balance, bold: 600)
             if facts.profile != nil { PanelButton(title: r("profils.revenir", ["p": base]), icon: .retour, kind: .bare) { act(.back) } }
         }
         .padding(.vertical, 5.4)
@@ -178,7 +178,7 @@ struct PicturePanel: View {
     private var settings: some View {
         VStack(alignment: .leading, spacing: 0) {
             PanelEffect(icon: .vite, text: t("effet.appliesRightAway"))
-            PanelDial(name: t("common.bitrate"), help: facts.bitrate.help, ruled: false, auto: (facts.bitrate.auto, t("debit.auto"), { act(.bitrateAuto) }),
+            PanelDial(name: t("common.bitrate"), help: narrow ? nil : facts.bitrate.help, ruled: false, auto: (facts.bitrate.auto, t("debit.auto"), { act(.bitrateAuto) }),
                       spoken: facts.bitrate.spoken, value: facts.bitrate.value, step: 0.02) { act(.bitrate($0, done: $1)) }
             PanelRow(name: t("common.adaptiveBitrate"), help: facts.adaptive.help) {
                 PanelSwitch(label: t("common.adaptiveBitrate"), on: facts.adaptive.on, enabled: facts.adaptive.enabled) { act(.adaptive($0)) }
@@ -567,9 +567,9 @@ struct ComputerFacts {
     struct Other: Identifiable {
         let id: UUID
         let name: String
-        let state: String
+        var state: String
         let tint: KN.Tint
-        let alive: Bool
+        var alive: Bool
         /// Ouvrir, Afficher, Réveiller ; nil : rien à faire pour l'instant.
         var action: String?
     }

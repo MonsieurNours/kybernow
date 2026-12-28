@@ -171,9 +171,13 @@ private struct DurationChoice: View {
     private let names = ["n1Hour", "n2Hours", "n4Hours", "untilITakeItBack"]
 
     var body: some View {
-        VStack(spacing: 0) {
-            KNShareRow { ForEach(0..<3, id: \.self) { cell($0) } }
-            cell(3)
+        // Sur une ligne si les quatre y tiennent ; sinon la dernière passe dessous.
+        ViewThatFits(in: .horizontal) {
+            KNShareRow { ForEach(0..<4, id: \.self) { cell($0) } }
+            VStack(spacing: 0) {
+                KNShareRow { ForEach(0..<3, id: \.self) { cell($0) } }
+                cell(3)
+            }
         }
         .background(SessionInk.well, in: RoundedRectangle(cornerRadius: 7))
         .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }

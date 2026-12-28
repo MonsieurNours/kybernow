@@ -983,7 +983,15 @@ final class SessionController: NSObject, ObservableObject {
         return out
     }
     /// Où est la pastille entre les bords, de 0 à 1.
-    var buttonSpot: CGPoint { floatingButton?.spot ?? .zero }
+    var buttonSpot: CGPoint {
+        #if DEBUG
+        if let demoSpot { return demoSpot }
+        #endif
+        return floatingButton?.spot ?? .zero
+    }
+    #if DEBUG
+    private var demoSpot: CGPoint?
+    #endif
     private var drawnSignals = SignalFacts()
     private var signalsTop: CGFloat = 14
     private var signalsClock: Timer?
@@ -3441,7 +3449,8 @@ final class SessionController: NSObject, ObservableObject {
     /// Essai de la colonne du bouton flottant (tests/session-bar) : la barre
     /// ouverte comme par un clic sur un bouton posé là (repère de la vue de
     /// session, origine en haut à gauche).
-    func demoFloatingBar(at button: CGRect) {
+    func demoFloatingBar(at button: CGRect, spot: CGPoint = .zero) {
+        demoSpot = spot
         barVisible = true
         barAnchor = button
     }

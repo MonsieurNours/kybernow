@@ -395,6 +395,8 @@
       "bar": "Session bar",
       "menu": "Menu",
       "game_bar": "Game bar",
+      "bar_toggle": "Open or close the bar",
+      "displays": "Displays and other computers",
       "next_computer": "Next computer",
       "pen": "Pen: pressure or mouse",
       "record": "Record or stop",

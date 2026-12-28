@@ -76,6 +76,7 @@ enum VitrineSessions {
             panel(.state, FiguresPanel(facts: figures(.weak, again: true, target: t("statistics.mbitSLoweredNetworkSaturated", ["n": "24", "m": "55"])), close: {}) { _ in })
         case "session.bureau.pan.son.camera":
             var f = sound(); f.camera?.on = true; s.facts?.camera?.on = true
+            f.sources = .init(options: [.init(id: "a", title: t("camera.builtInCamera")), .init(id: "b", title: "Logitech C920")], selection: "a")
             panel(.sound, SoundPanel(facts: f, close: {}) { _ in })
         case "session.bureau.pan.son.coupe":
             var f = sound(); f.muted = true; s.facts?.muted = true; s.facts?.sound = t("common.soundOff")
@@ -94,7 +95,7 @@ enum VitrineSessions {
         case "session.bureau.etat.ami.image": s.facts = friend(name); panel(.picture, VisitorPicturePanel(facts: visitorPicture(guest: false), close: {}) { _ in })
         case "session.bureau.etat.ami.fin":
             s.facts = friend(name)
-            panel(.end, LeavePanel(facts: LeaveFacts(title: t("leave.giveTheComputerBackTo", ["n": "Camille"]), lines: [t("leave.disconnectingClosesTheSessionYou") + " " + t("leave.givingItBackEndsThe")],
+            panel(.end, LeavePanel(facts: LeaveFacts(title: t("leave.giveTheComputerBackTo", ["n": "Sam"]), lines: [t("leave.disconnectingClosesTheSessionYou") + " " + t("leave.givingItBackEndsThe")],
                                                      first: (t("leave.giveBackTheComputer"), .lend), leave: t("common.disconnect")), close: {}) { _ in })
         case "session.bureau.etat.enregistrement.fin":
             s.facts?.recording = "02:14"; s.facts?.latency = ms("8", "8")
@@ -128,11 +129,33 @@ enum VitrineSessions {
             f.pads[0].detail = "\(t("common.player", ["n": "1"])) · \(t("gamepadView.seenByGames"))\(french ? "\u{A0}: " : ": ")\(t("gamepadView.\(words)"))"
             f.pads[0].seen = .init(options: ["auto", "dualsense", "xbox"].map { .init(id: $0, title: t("gamepadView.\($0)")) }, selection: words, help: t("gamepadViewHelp." + ["theDualsenseForGamesThat", "gamesShowTheDualsenseButtons", "forGamesThatOnlyKnow"][kind]) + " " + t("gamepadView.theControllerReconnectsForA"))
             if kind > 0 { s.foot = AnyView(SessionNotice(icon: .pad, text: t("gamepadView.theControllerReconnectsForA"))) }
-            panel(.controls, ControlsPanel(facts: f, close: {}) { _ in })
+            panel(.controls, ControlsPanel(facts: f, close: {}, act: { _ in }, openPad: "1"))
+        case "session.bureau.etat.relais.stats":
+            s.facts?.place = t("common.viaTheRelay"); s.facts?.latency = ms("16", "8")
+            var f = figures(.relay, again: true); f.direct = .init(on: false, help: t("path.thisNetworkDoesntAllowIt"), enabled: false)
+            panel(.state, FiguresPanel(facts: f, close: {}) { _ in })
+        case "session.bureau.etat.ordi.reveil", "session.bureau.etat.ordi.ouvre", "session.bureau.etat.quatre":
+            var f = computer(d)
+            if id.hasSuffix("reveil") { f.others[2].state = t("displays.wakingTheComputer"); f.others[2].alive = true; f.others[2].action = nil }
+            if id.hasSuffix("ouvre") {
+                f.others[0].state = t("displays.inSession"); f.others[0].action = t("displays.show")
+                s.foot = AnyView(SessionNotice(icon: .laptop, text: t("displays.opensInAnotherWindow", ["n": f.others[0].name])))
+            }
+            if id.hasSuffix("quatre") {
+                f.full = true
+                let more = french ? ["Station 3D", "PC de l’accueil"] : ["3D workstation", "Reception PC"]
+                f.others = [(d.name("studio"), true, KN.Tint.spectre), (d.name("montage"), true, .glacier), (more[0], true, .glacier), (more[1], false, .glacier)].map {
+                    .init(id: UUID(), name: $0.0, state: t($0.1 ? "displays.inSession" : "displays.online"), tint: $0.2, alive: true, action: $0.1 ? t("displays.show") : nil)
+                }
+            }
+            panel(.computer, ComputerPanel(facts: f, close: {}) { _ in })
         case "session.bureau.plein": s.noticeTop = 72; s.facts?.fullScreen = t("plein.exitFullScreen"); s.notice = AnyView(SessionNotice(icon: .plein, text: t("common.fullScreen")))
         case "session.fenetre.ouvert": break
         case "session.fenetre.pan.ordi": panel(.computer, ComputerPanel(facts: computer(d), maxHeight: 455, close: {}) { _ in })
-        case "session.fenetre.pan.image": panel(.picture, PicturePanel(facts: picture(), narrow: true, maxHeight: 455, close: {}) { _ in })
+        case "session.fenetre.pan.image":
+            var f = picture()
+            f.received[0] = "1706 × 1066"; f.received[4] = t("common.mbitS", ["n": "32"]); f.bitrate.spoken = f.received[4]; f.bitrate.value = 0.44
+            panel(.picture, PicturePanel(facts: f, narrow: true, maxHeight: 455, close: {}) { _ in })
         case "session.fenetre.pan.son": panel(.sound, SoundPanel(facts: sound(), maxHeight: 455, close: {}) { _ in })
         case "session.fenetre.pan.commandes": panel(.controls, ControlsPanel(facts: controls(), narrow: true, maxHeight: 455, close: {}) { _ in })
         case "session.fenetre.pan.partage": panel(.share, SharingPanel(facts: SharingFacts(name: name), maxHeight: 455, close: {}) { _ in })
@@ -246,7 +269,7 @@ enum VitrineSessions {
 
     static func friend(_ name: String) -> SessionBarFacts {
         var f = bar(name)
-        f.name = t("borrower.lentBy", ["n": "Camille"]); f.place = t("borrower.left", ["duree": "1 h 24"]); f.share = nil
+        f.name = t("borrower.lentBy", ["n": "Sam"]); f.place = t("borrower.left", ["duree": "1 h 20"]); f.share = nil; f.picture = "HEVC"
         return f
     }
 

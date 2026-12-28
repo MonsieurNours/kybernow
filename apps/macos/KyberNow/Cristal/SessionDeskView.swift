@@ -87,8 +87,8 @@ struct LeavePanel: View {
     let act: (_ leave: Bool) -> Void
     var body: some View {
         SessionPanel(title: facts.title, close: close) {
-            VStack(alignment: .leading, spacing: 10.5) {
-                ForEach(facts.lines, id: \.self) { KNText($0, .panelText, color: SessionInk.quiet) }
+            VStack(alignment: .leading, spacing: 15) {
+                VStack(alignment: .leading, spacing: 9) { ForEach(facts.lines, id: \.self) { KNText($0, .panelText, color: SessionInk.quiet) } }
                 HStack(spacing: 7.5) {
                     PanelButton(title: facts.first.title, icon: facts.first.icon, ringed: true) { act(false) }
                     PanelButton(title: facts.leave, kind: .primary) { act(true) }
@@ -129,6 +129,8 @@ struct SessionDeskView: View {
                         KNSurface(shown: session.panel != nil, from: from, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session, gone: { shown = nil }) {
                             panel(part, narrow, high)
                                 .environment(\.knDeckLayer, 1)
+                                // Il reste ouvert pendant qu'on joue : un flou serait refait à chaque image du flux.
+                                .environment(\.sessionFlat, part == .state)
                                 .background(GeometryReader { p in
                                     Color.clear.onChange(of: p.frame(in: .global), initial: true) { _, r in if session.panel != nil { session.panelRect = r } }
                                 })
@@ -137,7 +139,7 @@ struct SessionDeskView: View {
                     .animation(reduce ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: KN.Motion.swapDuration / 1000), value: part)
                 }
                 if session.figuresPinned, session.panel != .state {
-                    PinnedFigures(items: session.pinnedItems).padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).allowsHitTesting(false)
+                    PinnedFigures(items: session.pinnedItems).environment(\.sessionFlat, true).padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).allowsHitTesting(false)
                 }
             }
         }

@@ -270,7 +270,9 @@ Les rubriques, dans cet ordre ; une rubrique vide ne se montre pas :
 | F | « Plein écran » (« Sauf avec plusieurs écrans ») | “Full screen” (“Not with several displays”) | Mac, Windows, Linux |
 | M | « Souris des jeux ou du bureau » | “Game or desktop mouse” | Mac, Windows, Linux |
 | M | « Barre de session » ; au téléviseur « Menu » | “Session bar”; on a TV “Menu” | Android |
-| O | « Ordinateur suivant » (« Avec plusieurs sessions ouvertes ») | “Next computer” (“With several sessions open”) | Mac, Windows, Linux |
+| B | « Ouvrir ou fermer la barre » | “Open or close the bar” | Mac (0.90) |
+| O | « Écrans et autres ordinateurs » | “Displays and other computers” | Mac (0.90) |
+| O | « Ordinateur suivant » (« Avec plusieurs sessions ouvertes ») | “Next computer” (“With several sessions open”) | Windows, Linux |
 | P | « Stylet : pression ou souris » | “Pen: pressure or mouse” | Mac, iPad, Windows, Linux, Android |
 | R | « Enregistrer ou arrêter » (« Quand l'ordinateur enregistre ») | “Record or stop” (“When the computer records”) | Mac, Windows, Linux, Android, iPad |
 | S | « Statistiques » | “Statistics” | Mac, Windows, Linux, Android, iPad |
@@ -1405,6 +1407,43 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 | Icône près de l'horloge | Une couleur, sept états lisibles sans elle ; un panneau au clic sur Windows et Mac, le menu du système au clic droit et sous Linux |
 
 Le détail est dans `docs/refonte-0.90` : [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (démarrage, Link OS, console portable) et [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Le lot d'une app recopie ici, dans la section concernée, ce qui devient la règle, et retire l'ancienne quand plus aucune app ne la suit.
+
+### La session
+
+Faite sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `session` et `settings` dans `apps/core/src/i18n/ecrans`.
+
+**Un panneau par groupe.** Un clic sur un groupe ouvre son panneau, un second le ferme ; un clic sur l'image ou Échap ferme le panneau, puis la barre. Un seul panneau à la fois. La barre ne se referme pas tant qu'un panneau est ouvert.
+
+| Groupe | Dans son panneau |
+|---|---|
+| Ordinateur | l'écran affiché ; adapter ou remettre la définition ; les autres ordinateurs (ouvrir, afficher, réveiller) ; ses réglages |
+| État | « Statistiques » : la latence, le trajet d'une image, les courbes, le débit visé, les pertes ; « Garder à l'écran » laisse trois chiffres en bas à droite, barre fermée |
+| Image | les profils, ce que l'on reçoit, puis deux parties : « S'applique tout de suite » et « Relance l'image un instant » |
+| Son | les voies, « Couper le son ici », « Garder le son », le micro, la caméra |
+| Commandes | les touches à envoyer, la souris, le stylet, le mode immersif, le menu de session, le presse-papiers, les manettes ; « Raccourcis » |
+| Partager | trois onglets : partager, prêter, enregistrer |
+
+- **Un réglage changé à la main** garde le nom du profil de départ : « Personnalisé, à partir de Jeu », et « Revenir à Jeu ».
+- **Un réglage qui ne peut pas changer en session** (voies du son, presse-papiers, manette vue par les jeux) est gardé, et sa ligne dit « À partir de la prochaine connexion ».
+- **Un choix impossible** reste visible, barré, avec sa raison.
+- **« Créer un code »** : ouvrir l'onglet « Partager » ne partage rien ; le code naît d'un clic.
+- **Partir** : la question ne vient que si partir arrête autre chose, un enregistrement ou un partage. Un ami choisit entre se déconnecter et rendre l'ordinateur.
+
+**Avis.** Un seul à la fois, en haut de l'image ; sous la barre ouverte ; en bas quand un panneau est ouvert. Une demande se règle dans l'avis même : « Refuser », « Accepter ».
+
+**« Le réseau ralentit ».** Le débit tombe au-dessous des deux tiers de celui voulu pendant trois secondes : un avis le dit, avec « Voir pourquoi » (les statistiques) et « Alléger l'image » (1920 × 1080 à 60 Hz, pour cette session). Une fois toutes les dix minutes au plus ; jamais à un invité ni à un ami.
+
+**Témoins.** Barre fermée, en haut à gauche : l'enregistrement et son temps, la caméra, le micro. Avec le bouton flottant, ils sont accolés au bouton. Une app les trace dans l'image, ou d'une façon qui n'ajoute pas de retard.
+
+**Image coupée.** L'image se fend et s'assombrit. « La connexion est coupée » dit que l'ordinateur continue, avec « Se déconnecter » et « Réessayer ». Au retour : « C'est reparti, après 6 s d'interruption. »
+
+**Session finie d'ailleurs.** Un autre appareil a pris la main, ou Admin y a mis fin : la dernière image reste, assombrie, avec « Revenir à l'accueil » et « Reprendre la main ». Un invité et un ami gardent leur propre fin.
+
+**Bouton flottant.** 48 points, coin coupé, à 12 points des bords. Lâché, il rejoint le bord le plus proche, ou un coin à moins de 84 points. Il s'efface à demi après 2,8 s sans qu'on l'approche. Son menu fait 300 points de large.
+
+**Manette.** L1 + R1 + Start + Select ouvre la barre. La croix va à la commande la plus proche, dans la barre comme dans un panneau ; A choisit, gauche et droite déplacent un curseur, B remonte d'un niveau. Une fenêtre centrale passe devant tout.
+
+**Raccourcis nouveaux** : B ouvre ou ferme la barre ; O ouvre « Ordinateur » (avant : ordinateur suivant, qui reste dans le menu).
 
 ### États de l'icône près de l'horloge
 

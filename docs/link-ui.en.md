@@ -270,7 +270,9 @@ The sections, in this order; an empty section isn't shown:
 | F | « Plein écran » (« Sauf avec plusieurs écrans ») | “Full screen” (“Not with several displays”) | Mac, Windows, Linux |
 | M | « Souris des jeux ou du bureau » | “Game or desktop mouse” | Mac, Windows, Linux |
 | M | « Barre de session » ; on a TV « Menu » | “Session bar”; on a TV “Menu” | Android |
-| O | « Ordinateur suivant » (« Avec plusieurs sessions ouvertes ») | “Next computer” (“With several sessions open”) | Mac, Windows, Linux |
+| B | « Ouvrir ou fermer la barre » | “Open or close the bar” | Mac (0.90) |
+| O | « Écrans et autres ordinateurs » | “Displays and other computers” | Mac (0.90) |
+| O | « Ordinateur suivant » (« Avec plusieurs sessions ouvertes ») | “Next computer” (“With several sessions open”) | Windows, Linux |
 | P | « Stylet : pression ou souris » | “Pen: pressure or mouse” | Mac, iPad, Windows, Linux, Android |
 | R | « Enregistrer ou arrêter » (« Quand l'ordinateur enregistre ») | “Record or stop” (“When the computer records”) | Mac, Windows, Linux, Android, iPad |
 | S | « Statistiques » | “Statistics” | Mac, Windows, Linux, Android, iPad |
@@ -1405,6 +1407,43 @@ Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, app
 | Icon near the clock | One colour, seven states readable without it; a panel on click on Windows and Mac, the system menu on right click and on Linux |
 
 The details are in `docs/refonte-0.90` (in French): [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (startup, Link OS, handheld) and [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Each app's batch copies here, in the relevant section, what becomes the rule, and removes the old one once no app follows it.
+
+### The session
+
+Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts: `session` and `settings` in `apps/core/src/i18n/ecrans`.
+
+**One panel per group.** A click on a group opens its panel, a second one closes it; a click on the picture or Esc closes the panel, then the bar. One panel at a time. The bar does not close while a panel is open.
+
+| Group | In its panel |
+|---|---|
+| Computer | the display shown; adapting or restoring the resolution; the other computers (open, show, wake); its settings |
+| State | “Statistics”: latency, the path of a frame, the curves, the target bitrate, losses; “Keep on screen” leaves three figures at the bottom right with the bar closed |
+| Picture | the profiles, what is received, then two parts: what applies at once and what restarts the picture for a moment |
+| Sound | the channels, muting here, “Keep sound”, the microphone, the camera |
+| Controls | the keys to send, the mouse, the pen, immersive mode, the session menu, the clipboard, the controllers; “Shortcuts” |
+| Share | three tabs: share, lend, record |
+
+- **A setting changed by hand** keeps the name of the profile it started from: “Custom”, from Game, and a way back to it.
+- **A setting that cannot change during a session** (sound channels, clipboard, controller seen by games) is kept, and its row says it applies from the next connection.
+- **An impossible choice** stays visible, struck through, with its reason.
+- **“Create a code”**: opening the “Share” tab shares nothing; the code comes from a click.
+- **Leaving**: the question only comes when leaving stops something else, a recording or a share. A friend chooses between disconnecting and giving the computer back.
+
+**Notices.** One at a time, at the top of the picture; under the bar when it is open; at the bottom when a panel is open. A request is settled in the notice itself: “Decline”, “Accept”.
+
+**“The network is slowing down”.** The bitrate falls below two thirds of the wanted one for three seconds: a notice says so, with “See why” (the statistics) and “Lighten the picture” (1920 × 1080 at 60 Hz, for this session). Once every ten minutes at most; never to a guest or a friend.
+
+**Signals.** With the bar closed, at the top left: the recording and its time, the camera, the microphone. With the floating button, they sit beside it. An app draws them in the picture, or in a way that adds no delay.
+
+**Picture cut.** The picture splits and darkens. “The connection dropped” says the computer keeps running, with “Disconnect” and “Try again”. When it comes back, a notice says how long the interruption lasted.
+
+**Session ended elsewhere.** Another device took over, or Admin ended it: the last picture stays, darkened, with “Back to home” and “Take back control”. A guest and a friend keep their own ending.
+
+**Floating button.** 48 points, cut corner, 12 points from the edges. Once released, it joins the nearest edge, or a corner less than 84 points away. It half fades after 2.8 s without being approached. Its menu is 300 points wide.
+
+**Controller.** L1 + R1 + Start + Select opens the bar. The D-pad goes to the nearest control, in the bar as in a panel; A chooses, left and right move a slider, B goes up one level. A central dialog comes before everything else.
+
+**New shortcuts**: B opens or closes the bar; O opens “Computer” (it used to be next computer, which stays in the menu).
 
 ### States of the icon near the clock
 

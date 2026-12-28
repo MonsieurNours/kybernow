@@ -32,7 +32,8 @@ struct SessionColumnPlace: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { proposal.replacingUnspecifiedDimensions() }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let v = subviews.first else { return }
-        let size = v.sizeThatFits(.unspecified), at = Self.at(button: button, spot: spot, column: size, area: b.size)
+        // Plus haute que l'image, elle défile.
+        let size = v.sizeThatFits(ProposedViewSize(width: nil, height: b.height - 24)), at = Self.at(button: button, spot: spot, column: size, area: b.size)
         v.place(at: CGPoint(x: b.minX + at.x, y: b.minY + at.y), proposal: ProposedViewSize(size))
     }
 }
