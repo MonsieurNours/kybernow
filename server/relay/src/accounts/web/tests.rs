@@ -215,7 +215,7 @@ fn inscription_verification_connexion_et_double_authentification() {
     let codes: Vec<String> = page.split("<li>").skip(1).map(|li| li.split('<').next().unwrap().to_string()).collect();
     assert_eq!(codes.len(), RECOVERY_CODES);
     assert!(codes.iter().all(|c| c.len() == 9 && c.as_bytes()[4] == b'-'));
-    assert_eq!(w.mail("ana@exemple.org").subject, "Double authentification activée");
+    assert_eq!(w.mail("ana@exemple.org").subject, "Une application de codes protège votre compte");
     assert!(html(&b.get("/compte?lang=fr")).contains("10 codes de secours restants"));
 
     // Se déconnecter, se reconnecter : le code est demandé.
@@ -272,7 +272,7 @@ fn inscription_verification_connexion_et_double_authentification() {
     assert!(!fresh.contains(&codes[1].as_str()), "les anciens codes ne valent plus");
     let r = b.post("/compte/double-authentification/couper?lang=fr", &[("password", PASSWORD)]);
     assert!(html(&r).contains("Application de codes coupée"));
-    assert_eq!(w.mail("ana@exemple.org").subject, "Double authentification coupée");
+    assert_eq!(w.mail("ana@exemple.org").subject, "L’application de codes de votre compte est coupée");
     b.post("/compte/deconnexion?lang=fr", &[]);
     assert_eq!(location(&b.sign_in("ana@exemple.org", PASSWORD)), "/compte/ordinateurs?lang=fr");
     // Le journal du compte garde les étapes, sans adresse e-mail ni jeton.
@@ -376,7 +376,7 @@ fn reponses_identiques_qu_un_compte_existe_ou_non() {
     let mut d = w.browser_at("198.51.100.10");
     let fresh = d.post("/compte/inscription?lang=fr", &[("name", "Zoé"), ("email", "zoe@exemple.org"), ("password", "un autre mot de passe"), ("conditions", "1")]);
     assert_eq!(location(&taken), location(&fresh));
-    assert_eq!(w.mail("ana@exemple.org").subject, "Votre compte KyberNow existe déjà");
+    assert_eq!(w.mail("ana@exemple.org").subject, "Vous avez déjà un compte KyberNow");
     assert!(html(&c.get("/compte/verifier?lang=fr")).contains("<b>ana@exemple.org</b>"));
     let r = c.post("/compte/verifier?lang=fr", &[("action", "code"), ("code", "123456")]);
     assert!(html(&r).contains("Ce code n’est pas le bon"));
@@ -393,7 +393,7 @@ fn mot_de_passe_oublie_ferme_les_autres_sessions() {
     let mut phone = w.browser_at("198.51.100.7");
     phone.post("/compte/oubli?lang=fr", &[("email", " Ana@Exemple.org ")]);
     let mail = w.mail("ana@exemple.org");
-    assert_eq!(mail.subject, "Nouveau mot de passe KyberNow");
+    assert_eq!(mail.subject, "Choisir un nouveau mot de passe");
     let link = between(&mail.text, "https://share.test", "\n").to_string();
     assert!(link.starts_with("/compte/nouveau-mot-de-passe?jeton="));
     let token = between(&link, "jeton=", "&").to_string();
@@ -403,7 +403,7 @@ fn mot_de_passe_oublie_ferme_les_autres_sessions() {
     assert!(html(&r).contains("10 caractères au moins"));
     let r = phone.post("/compte/nouveau-mot-de-passe?lang=fr", &[("jeton", &token), ("password", "lune verte et sel")]);
     assert!(html(&r).contains("Mot de passe changé"));
-    assert_eq!(w.mail("ana@exemple.org").subject, "Mot de passe KyberNow changé");
+    assert_eq!(w.mail("ana@exemple.org").subject, "Le mot de passe de votre compte a changé");
     // Les autres sessions sont fermées ; l'ancien mot de passe ne vaut plus ; le lien non plus.
     assert_eq!(location(&laptop.get("/compte?lang=fr")), "/compte/connexion?lang=fr");
     assert!(html(&laptop.sign_in("ana@exemple.org", PASSWORD)).contains("ne vont pas ensemble"));
@@ -648,7 +648,7 @@ fn passkeys_ajout_connexion_renommer_retirer() {
     auth.user = user.clone();
     let r = b.add_passkey(&auth);
     assert!(html(&r).contains("Passkey ajoutée") && html(&r).contains("Firefox sur Windows") && html(&r).contains("jamais utilisée"));
-    assert_eq!(w.mail("ana@exemple.org").subject, "Passkey ajoutée à votre compte KyberNow");
+    assert_eq!(w.mail("ana@exemple.org").subject, "Une passkey ajoutée à votre compte");
     // Déjà là : exclue du prochain ajout.
     assert!(html(&b.get("/compte?lang=fr")).contains(&format!(r#"data-exclude="{}""#, b64(&auth.credential))));
     // Un défi d'ajout ne sert qu'une fois, et seulement dans son navigateur.

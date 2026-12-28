@@ -437,10 +437,21 @@ impl<'a> Cx<'a> {
         matches!(self.pending_with_owner(), Some((email, owner)) if email == account.email && owner.is_none_or(|o| o == account.id))
     }
 
-    fn mail(&self, to: &str, lang: Lang, message: Message<'_>) {
+    /// `name` : la personne à saluer (vide : « Bonjour, »).
+    fn mail(&self, to: &str, name: &str, lang: Lang, message: Message<'_>) {
         if let Some(mailer) = &self.acc.mailer {
-            mailer.send(mail::compose(&self.acc.public_url, to, lang, message));
+            mailer.send(mail::compose(&self.acc.public_url, to, name, lang, message));
         }
+    }
+
+    /// « Mot de passe oublié » : le seul chemin de qui n'a plus le bon mot de passe.
+    fn forgot_url(&self, lang: Lang) -> String {
+        self.url(&format!("/compte/oubli?lang={}", lang.code()))
+    }
+
+    /// Le moment et le navigateur, pour les e-mails de sécurité.
+    fn now_from(&self, lang: Lang) -> (String, String) {
+        (mail::moment(lang, self.now), device_name(&self.req.user_agent))
     }
 
     /// Une invitation de plus par ce compte (REL-13) ; sinon l'avis « Trop d'essais ».
@@ -474,7 +485,8 @@ impl<'a> Cx<'a> {
             return;
         }
         let link = self.url(&format!("/compte/verifier?jeton={token}&lang={}", lang_of(account).code()));
-        self.mail(&account.email, lang_of(account), Message::Verify { name: &account.name, code: &code, link: &link });
+        // Pas de nom : il n'est pas encore celui d'une personne vérifiée.
+        self.mail(&account.email, "", lang_of(account), Message::Verify { code: &code, link: &link });
     }
 
     /// Le titulaire d'une adresse déjà prise est prévenu.
@@ -482,10 +494,12 @@ impl<'a> Cx<'a> {
         if !self.may_mail(email) {
             return;
         }
-        let lang = self.acc.db().account_by_email(email).ok().flatten().map(|a| lang_of(&a)).unwrap_or(self.lang);
+        let owner = self.acc.db().account_by_email(email).ok().flatten();
+        let lang = owner.as_ref().map(lang_of).unwrap_or(self.lang);
+        let name = owner.filter(|a| a.verified()).map(|a| a.name).unwrap_or_default();
         let q = format!("?lang={}", lang.code());
         let (sign_in, forgot) = (self.url(&format!("/compte/connexion{q}")), self.url(&format!("/compte/oubli{q}")));
-        self.mail(email, lang, Message::SignupTaken { sign_in: &sign_in, forgot: &forgot });
+        self.mail(email, &name, lang, Message::SignupTaken { sign_in: &sign_in, forgot: &forgot });
     }
 }
 
@@ -766,6 +780,9 @@ fn rename(cx: Cx<'_>) -> Reply {
     if name.is_empty() {
         return account_page(cx, Some(Notice::NameMissing));
     }
+    if super::stations::has_address(&name) {
+        return account_page(cx, Some(Notice::NameAddress));
+    }
     if let Err(e) = cx.acc.db().set_name(account.id, &name) {
         tracing::warn!("nom du compte : {e:#}");
         return cx.failed();
@@ -939,7 +956,7 @@ fn sign_up(mut cx: Cx<'_>, post: bool) -> Reply {
     let email = normalize_email(&typed);
     let weak = password::check_new(&password, email.as_deref().unwrap_or("")).err();
     let errors = SignUpErrors {
-        name: name.is_empty(),
+        name: name.is_empty() || super::stations::has_address(&name),
         email: email.is_none(),
         password: weak,
         missing: password::MIN_CHARS.saturating_sub(password.chars().count()),
@@ -1133,7 +1150,7 @@ fn forgot(cx: Cx<'_>, post: bool) -> Reply {
         if acc.db().replace_email_token(account.id, "reset", &hash, None, cx.now + RESET_SECS).is_ok() {
             let lang = lang_of(&account);
             let link = cx.url(&format!("/compte/nouveau-mot-de-passe?jeton={token}&lang={}", lang.code()));
-            cx.mail(&account.email, lang, Message::Reset { link: &link });
+            cx.mail(&account.email, &account.name, lang, Message::Reset { link: &link });
             cx.audit(Some(account.id), "mot_de_passe_oublie");
         }
     }
@@ -1185,8 +1202,11 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         let _ = db.delete_passkeys_since(account.id, cx.now - RESET_PASSKEY_SECS);
     }
     cx.audit(Some(account.id), "mot_de_passe_change");
-    let forgot_link = cx.url(&format!("/compte/oubli?lang={}", lang_of(&account).code()));
-    cx.mail(&account.email, lang_of(&account), Message::PasswordChanged { forgot: &forgot_link });
+    let lang = lang_of(&account);
+    let link = cx.url(&format!("/compte?lang={}", lang.code()));
+    let forgot = cx.forgot_url(lang);
+    let (when, from) = cx.now_from(lang);
+    cx.mail(&account.email, &account.name, lang, Message::PasswordChanged { when: &when, from: &from, account: &link, forgot: &forgot });
     cx.cookies.push(clear_cookie(SESSION_COOKIE));
     cx.cookies.push(clear_cookie(TRUST_COOKIE));
     let page = cx.sign_in_page(&account.email, Some(Notice::PasswordChanged), true, true);
@@ -1250,7 +1270,8 @@ fn totp_setup(cx: Cx<'_>, post: bool) -> Reply {
     }
     cx.audit(Some(account.id), "double_authentification_activee");
     let link = cx.url(&format!("/compte?lang={}", lang_of(&account).code()));
-    cx.mail(&account.email, lang_of(&account), Message::TotpChanged { on: true, account: &link });
+    let (when, from) = cx.now_from(lang_of(&account));
+    cx.mail(&account.email, &account.name, lang_of(&account), Message::TotpChanged { on: true, when: &when, from: &from, account: &link, forgot: &cx.forgot_url(lang_of(&account)) });
     let page = pages::recovery_codes(&cx.view(), &codes, Some(Notice::TotpOn));
     cx.page(200, page)
 }
@@ -1318,7 +1339,8 @@ fn totp_off(cx: Cx<'_>, codes: bool) -> Reply {
     let _ = acc.db().delete_totp(account.id);
     cx.audit(Some(account.id), "double_authentification_coupee");
     let link = cx.url(&format!("/compte?lang={}", lang_of(&account).code()));
-    cx.mail(&account.email, lang_of(&account), Message::TotpChanged { on: false, account: &link });
+    let (when, from) = cx.now_from(lang_of(&account));
+    cx.mail(&account.email, &account.name, lang_of(&account), Message::TotpChanged { on: false, when: &when, from: &from, account: &link, forgot: &cx.forgot_url(lang_of(&account)) });
     account_page(cx, Some(Notice::TotpOff))
 }
 

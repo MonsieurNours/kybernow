@@ -516,7 +516,8 @@ impl Accounts {
                 a.id
             }
             None => {
-                let name = if id.name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { id.name.clone() };
+                let name = stations::without_address(&id.name);
+                let name = if name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { name };
                 // Pas de mot de passe : une empreinte qui ne se lit pas ne laisse entrer personne.
                 let id = db.create_account(&email, &name, "!sso", lang, Some(now), now).map_err(SsoRefusal::Failed)?.ok_or(SsoRefusal::NoEmail)?;
                 db.claim_invitations(id, now).map_err(SsoRefusal::Failed)?;
@@ -592,7 +593,7 @@ impl Accounts {
         }
         if let Some(mailer) = &self.mailer {
             let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };
-            mailer.send(mail::compose(&self.public_url, &account.email, lang, mail::Message::AccountDeleted));
+            mailer.send(mail::compose(&self.public_url, &account.email, &account.name, lang, mail::Message::AccountDeleted));
         }
         Ok(true)
     }

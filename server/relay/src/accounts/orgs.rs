@@ -30,7 +30,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 use super::people::{INVITE_SECS, RESEND_GAP_SECS, Resend, invite_live, parse_rights, rights_text};
-use super::stations::{Owner, clean_name};
+use super::stations::{Owner, clean_name, without_address};
 use super::store::{Account, Store};
 use super::{Accounts, random, token_hash};
 
@@ -797,7 +797,7 @@ impl Accounts {
         if !token.starts_with(ENROLL_PREFIX) || token.len() > 128 {
             return refused("unknown");
         }
-        let name = clean_name(name);
+        let name = clean_name(&without_address(name));
         let db = self.db();
         let Ok(Some((org, t))) = db.enroll_by_hash(&token_hash(token)) else {
             drop(db);
