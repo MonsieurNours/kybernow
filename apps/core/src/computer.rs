@@ -12,10 +12,11 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::console::{Answer, Console, ConsoleError, Info};
 use crate::i18n::{self, Lang, tr};
+use crate::lend::ProposedDuration;
 
 /// Le rôle de cet appareil sur la Station.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -124,6 +125,34 @@ impl Info {
     }
 }
 
+/// « Veille et réveil », « Général » : ce que dit `GET /api/computer`. `None` :
+/// ce réglage n'existe pas sur cette Station, l'app ne le montre pas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct Power {
+    /// « Rester éveillé pendant une session ».
+    pub stay_awake: Option<bool>,
+    /// « Démarrer la Station avec l'ordinateur ».
+    pub start_with_computer: Option<bool>,
+}
+
+impl Power {
+    /// D'après la réponse de [`Console::computer`], ou d'un changement.
+    pub fn read(computer: &Value) -> Power {
+        Power { stay_awake: computer["awake"]["session"].as_bool(), start_with_computer: computer["startup"]["with_computer"].as_bool() }
+    }
+}
+
+/// À montrer avant de couper « Démarrer la Station avec l'ordinateur » :
+/// l'ordinateur ne sera plus joignable à distance une fois éteint puis rallumé.
+pub fn startup_off_warning(lang: Lang) -> String {
+    tr(lang, "computer.startup_off", &[])
+}
+
+/// « Durée proposée » du prêt, dans la rubrique `lend` de `GET /api/computer`.
+pub fn proposed_duration(computer: &Value) -> Option<ProposedDuration> {
+    serde_json::from_value(computer["lend"].get("duration")?.clone()).ok()
+}
+
 /// Refus d'un réglage de l'ordinateur.
 #[derive(Debug)]
 pub enum SettingsError {
@@ -137,6 +166,8 @@ pub enum SettingsError {
     InSession { device: Option<String>, message: String },
     /// À faire sur le réseau de l'ordinateur, ou dans Admin.
     Elsewhere { message: String },
+    /// À confirmer d'abord : `message` dit ce que cela change.
+    Confirm { message: String },
     /// Valeur refusée, ou chose qui n'existe plus : rien n'a changé.
     Invalid { message: String },
     /// Trop d'essais depuis cette adresse.
@@ -155,6 +186,7 @@ impl SettingsError {
             | Self::Lent { message }
             | Self::InSession { message, .. }
             | Self::Elsewhere { message }
+            | Self::Confirm { message }
             | Self::Invalid { message }
             | Self::TooSoon { message, .. } => message.clone(),
             Self::StationTooOld => SettingsAccess::StationTooOld.text(lang),
@@ -170,6 +202,7 @@ impl SettingsError {
             Self::Lent { .. } => "lent",
             Self::InSession { .. } => "in_session",
             Self::Elsewhere { .. } => "elsewhere",
+            Self::Confirm { .. } => "confirm",
             Self::Invalid { .. } => "invalid",
             Self::TooSoon { .. } => "too_soon",
             Self::StationTooOld => "station_too_old",
@@ -200,6 +233,7 @@ impl SettingsError {
             (403, "network_only" | "admin_only") => Self::Elsewhere { message },
             (409, "lent") => Self::Lent { message },
             (409, "session") => Self::InSession { device: body.get("device").and_then(Value::as_str).map(str::to_owned), message },
+            (409, "confirm") => Self::Confirm { message },
             (400 | 404 | 409, _) => Self::Invalid { message },
             (429, _) => Self::TooSoon { seconds: body.get("retry_after").and_then(Value::as_u64).or(retry_after), message },
             _ => Self::Other(crate::console::http_error(status, Some(body))),
@@ -225,6 +259,24 @@ impl Console {
     /// rubrique absente de la réponse n'existe pas sur cette Station.
     pub fn computer(&self) -> Result<Value, SettingsError> {
         self.computer_call("GET", "", None)
+    }
+
+    /// « Rester éveillé pendant une session » ; vaut tout de suite.
+    pub fn set_stay_awake(&self, on: bool) -> Result<Power, SettingsError> {
+        self.computer_call("PUT", "awake", Some(&json!({ "session": on }))).map(|v| Power::read(&v))
+    }
+
+    /// « Démarrer la Station avec l'ordinateur ». Couper : seulement une fois
+    /// [`startup_off_warning`] montré et accepté (`confirmed`), sinon la Station
+    /// refuse ([`SettingsError::Confirm`]).
+    pub fn set_start_with_computer(&self, on: bool, confirmed: bool) -> Result<Power, SettingsError> {
+        self.computer_call("PUT", "startup", Some(&json!({ "with_computer": on, "confirm": confirmed }))).map(|v| Power::read(&v))
+    }
+
+    /// « Durée proposée » d'un nouveau prêt ; `None` : « Jusqu'à ce que je
+    /// reprenne ». Rend la rubrique `lend`.
+    pub fn set_proposed_duration(&self, seconds: Option<u64>) -> Result<Value, SettingsError> {
+        self.computer_call("PUT", "lend", Some(&json!({ "duration": seconds })))
     }
 
     /// Une route des réglages (docs/droits.md, « Routes ») : `path` après
@@ -256,7 +308,6 @@ impl Console {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn info(v: Value) -> Info {
         serde_json::from_value(v).unwrap()
@@ -307,6 +358,20 @@ mod tests {
     }
 
     #[test]
+    fn veille_demarrage_et_duree_proposee() {
+        let v = json!({ "awake": { "session": true }, "startup": { "with_computer": false }, "lend": { "duration": null } });
+        assert_eq!(Power::read(&v), Power { stay_awake: Some(true), start_with_computer: Some(false) });
+        assert_eq!(proposed_duration(&v), Some(ProposedDuration(None)));
+        // Une Station qui ne les a pas, ou ne sait pas lire le démarrage : rien à montrer.
+        let old = json!({ "startup": null, "lend": { "enabled": true } });
+        assert_eq!((Power::read(&old), proposed_duration(&old)), (Power::default(), None));
+        assert_ne!(startup_off_warning(Lang::Fr), startup_off_warning(Lang::En));
+        // La vue du prêt : sans la dire, 2 heures ; `null`, sans limite.
+        let view = |v: Value| serde_json::from_value::<crate::lend::LendView>(v).unwrap().proposed_duration.0;
+        assert_eq!((view(json!({})), view(json!({ "proposed_duration": null })), view(json!({ "proposed_duration": 3600 }))), (Some(7200), None, Some(3600)));
+    }
+
+    #[test]
     fn refus_de_la_station() {
         let kind = |status, code: &str| SettingsError::from_reply(status, json!({ "error": "texte de la Station", "code": code }), None).kind();
         for (status, code, expected) in [
@@ -317,6 +382,7 @@ mod tests {
             (403, "relay_forbidden", "station_too_old"),
             (409, "lent", "lent"),
             (409, "session", "in_session"),
+            (409, "confirm", "confirm"),
             (409, "fixed", "invalid"),
             (400, "bad_request", "invalid"),
             (404, "unknown_device", "invalid"),

@@ -312,12 +312,15 @@ fn xml(s: &str) -> String {
 
 /// Plist d'un LaunchAgent de la session ; `run_at_load` suit « Démarrer avec le Mac ».
 fn plist(label: &str, app: &Path, run_at_load: bool) -> String {
+    // `SuccessfulExit` fait démarrer le service à lui seul, quoi que dise
+    // `RunAtLoad` : sans démarrage voulu, relancé après un plantage seulement.
+    let keep = if run_at_load { "<key>SuccessfulExit</key><false/>" } else { "<key>Crashed</key><true/>" };
     let logs = super::logs_dir();
     let (program, extra, log): (Vec<String>, String, PathBuf) = match label {
         super::LABEL_KYBER => (
             vec![app_exe(app, "kycontroller").display().to_string()],
             format!(
-                "    <key>EnvironmentVariables</key><dict><key>KYBER_CONFIG</key><string>{}</string></dict>\n    <key>WorkingDirectory</key><string>{}</string>\n    <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>\n    <key>ThrottleInterval</key><integer>5</integer>\n",
+                "    <key>EnvironmentVariables</key><dict><key>KYBER_CONFIG</key><string>{}</string></dict>\n    <key>WorkingDirectory</key><string>{}</string>\n    <key>KeepAlive</key><dict>{keep}</dict>\n    <key>ThrottleInterval</key><integer>5</integer>\n",
                 xml(&super::kyber_dir().join("kyber_config.toml").display().to_string()),
                 xml(&super::kyber_dir().display().to_string())
             ),
@@ -332,7 +335,7 @@ fn plist(label: &str, app: &Path, run_at_load: bool) -> String {
                 super::kyber_dir().display().to_string(),
             ],
             format!(
-                "    <key>EnvironmentVariables</key><dict><key>KYBERNOW_KYBER_PLIST</key><string>{}</string></dict>\n    <key>WorkingDirectory</key><string>{}</string>\n    <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>\n    <key>ThrottleInterval</key><integer>5</integer>\n",
+                "    <key>EnvironmentVariables</key><dict><key>KYBERNOW_KYBER_PLIST</key><string>{}</string></dict>\n    <key>WorkingDirectory</key><string>{}</string>\n    <key>KeepAlive</key><dict>{keep}</dict>\n    <key>ThrottleInterval</key><integer>5</integer>\n",
                 xml(&super::plist_path(super::LABEL_KYBER).display().to_string()),
                 xml(&super::admin_dir().display().to_string())
             ),
@@ -413,7 +416,12 @@ mod tests {
             assert!(p.contains("<key>RunAtLoad</key><true/>"));
             assert!(p.contains(super::super::BUNDLE_ID));
         }
-        assert!(plist(super::super::LABEL_ADMIN, app, false).contains("<key>RunAtLoad</key><false/>"));
+        for label in [super::super::LABEL_ADMIN, super::super::LABEL_KYBER] {
+            assert!(plist(label, app, true).contains("<key>SuccessfulExit</key><false/>"));
+            // Seul, il ferait démarrer le service à chaque ouverture de session.
+            let off = plist(label, app, false);
+            assert!(off.contains("<key>RunAtLoad</key><false/>") && off.contains("<key>Crashed</key><true/>") && !off.contains("SuccessfulExit"), "{off}");
+        }
     }
 
     #[test]

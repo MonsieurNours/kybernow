@@ -515,7 +515,7 @@ Contrat : [pret.md](pret.md). Toutes les apps Link, le client web, Admin et l'ic
 | Élément | Français | English |
 |---|---|---|
 | Titre | « Prêter {nom} » (l'ordinateur) | “Lend {name}” |
-| Durée | « Durée » : « 1 heure », « 2 heures », « 4 heures », « Jusqu'à ce que je reprenne » (proposé : 2 heures) | “Duration”: “1 hour”, “2 hours”, “4 hours”, “Until I take it back” |
+| Durée | « Durée » : « 1 heure », « 2 heures », « 4 heures », « Jusqu'à ce que je reprenne » (proposé : la « Durée proposée » d'Admin › Prêt, 2 heures au départ) | “Duration”: “1 hour”, “2 hours”, “4 hours”, “Until I take it back” |
 | Compte Steam | « Compte Steam » : « Son compte Steam » (proposé), « Votre compte Steam » | “Steam account”: “Their Steam account”, “Your Steam account” |
 | Bouton | « Créer un code » | “Create a code” |
 | Code, lien, QR code | comme le partage (« 123 456 », « Copier le lien », QR code, lien du relais en préparation) ; dessous « Pour une séance, valable 24 h. » | as for sharing; “For one session, valid for 24 h.” |
@@ -1065,7 +1065,7 @@ Règles :
 - « Plus tard » est gardé sur l'appareil, par ordinateur : la version et la date.
 - Téléviseurs et salon : le bandeau prend le focus après « Se connecter » (flèche bas) ; l'avis met le focus sur le bouton principal.
 
-Contrat d'Admin : `POST /api/stream/station/check` (même compte que `GET /api/stream/info`) demande au flux des mises à jour la dernière version tout de suite, au plus une fois par 10 minutes (sinon le résultat gardé), et répond `{"ok": true, "station": …}` (le même objet que `station` d'`info`). Cœur : `Console::station_check`, et le module `station_offer` (bandeau, avis, quand demander la vérification).
+Contrat d'Admin : `POST /api/stream/station/check` (même droit que « Mettre à jour », sur le réseau comme par le relais : [droits.md](droits.md)) demande au flux des mises à jour la dernière version tout de suite, au plus une fois par 10 minutes (sinon le résultat gardé), et répond `{"ok": true, "station": …}` (le même objet que `station` d'`info`). Cœur : `Console::station_check`, et le module `station_offer` (bandeau, avis, quand demander la vérification).
 
 ## Icône près de l'horloge (Mac, Windows)
 

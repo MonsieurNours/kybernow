@@ -183,10 +183,12 @@ fn taken(s: &AppState, device_id: &str) -> bool {
     !s.rights.accounts_of(device_id).is_empty() || s.activity.devices().iter().any(|d| d.id == device_id)
 }
 
-/// La requête porte-t-elle l'accès actuel de cet appareil ?
-fn proves(s: &AppState, headers: &HeaderMap, device_id: &str) -> bool {
-    let basic = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("Basic "));
-    basic && crate::api::stream_user(s, headers).is_ok_and(|user| s.rights.accounts_of(device_id).contains(&user))
+/// La place de cet appareil dans l'invitation, si la requête porte l'accès
+/// qu'elle lui a donné (`Authorization: Basic`, que le cœur des apps envoie).
+fn proven_place(s: &AppState, headers: &HeaderMap, places: &[String], device_id: &str) -> Option<String> {
+    headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).filter(|v| v.starts_with("Basic "))?;
+    let place = s.rights.device_of(&crate::api::stream_user(s, headers).ok()?)?;
+    (places.contains(&place) && crate::rights::same_device(&place, device_id)).then_some(place)
 }
 
 fn refusal(status: StatusCode, code: &str, msg: Msg) -> Response {
@@ -240,11 +242,23 @@ pub async fn redeem(
     if device.id.is_empty() || device.name.is_empty() {
         return refusal(StatusCode::BAD_REQUEST, "bad_request", Msg::new("pairing.deviceIdentity"));
     }
+    let proven = proven_place(&s, &headers, &invite.devices, &device.id);
+    // Un accès donné à cet appareil mais jamais servi (réponse perdue, app qui
+    // rejoue son invitation) : il rend sa place, et le nouveau la prend.
+    while proven.is_none()
+        && let Some(place) = s.invites.get(&invite.id).and_then(|i| s.rights.unused_place(&i.devices, &device.id))
+    {
+        if let Err(e) = crate::api::revoke_device(&s, &place).await {
+            tracing::warn!("invitation « {} » : place jamais servie non rendue ({})", invite.name, e.1);
+            break;
+        }
+    }
     // L'identifiant est choisi par l'appareil. Déjà pris : il ne remplace
-    // l'accès en place que s'il le prouve (`Authorization: Basic` de ce
-    // compte) ; sinon il entre à part, et l'échéance de l'invitation ne retire
-    // que ce qu'elle a ajouté.
-    if taken(&s, &device.id) && !(invite.devices.contains(&device.id) && proves(&s, &headers, &device.id)) {
+    // l'accès en place que s'il le prouve ; sinon il entre à part, et
+    // l'échéance de l'invitation ne retire que ce qu'elle a ajouté.
+    if let Some(place) = proven {
+        device.id = place;
+    } else if taken(&s, &device.id) {
         device.id = format!("{}#{}", device.id, hex::encode(rand::random::<[u8; 6]>()));
     }
     match s.invites.add_device(&invite.id, &device.id) {

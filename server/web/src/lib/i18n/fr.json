@@ -966,6 +966,16 @@
       "restarted": "La Station a redémarré.",
       "timeout": "La Station n'a pas redémarré en 3 minutes : voyez C:\\ProgramData\\KyberNow\\station\\redemarrage.log."
     },
+    "awake": {
+      "title": "Rester éveillé pendant une session",
+      "help": "L'ordinateur ne se met pas en veille de lui-même tant qu'un appareil est connecté. Le prêt activé le garde éveillé tout le temps. L'écran, lui, reste allumé pendant toute la session, quel que soit ce réglage."
+    },
+    "startup": {
+      "title": "Démarrer la Station avec l'ordinateur",
+      "help": "Vos appareils le trouvent dès qu'il est allumé.",
+      "off": "Une fois éteint puis rallumé, cet ordinateur n'est plus joignable à distance : il faut y ouvrir la Station.",
+      "confirmOff": "Ne plus démarrer la Station avec l'ordinateur ? Une fois éteint puis rallumé, il ne sera plus joignable à distance : il faudra y ouvrir la Station."
+    },
     "wake": {
       "title": "Réveil par le réseau",
       "allowed": "Autorisé",
@@ -1529,6 +1539,8 @@
       "settings": {
         "title": "Réglages",
         "hostName": "Votre prénom",
+        "duration": "Durée proposée",
+        "durationHelp": "Celle d'un nouveau prêt. Vous pouvez la changer à chaque fois.",
         "hostNameHelp": "Vos amis lisent « {name} vous prête son ordinateur. »",
         "hostNameSaved": "Prénom enregistré.",
         "steam": "Steam en Big Picture",
@@ -1601,6 +1613,9 @@
       },
       "station": {
         "timeout": "La Station n'a pas redémarré en 3 minutes : voyez ~/Library/Logs/KyberNow/admin.log."
+      },
+      "awake": {
+        "help": "L'ordinateur ne se met pas en veille de lui-même tant qu'un appareil est connecté. Le prêt activé le garde éveillé tout le temps."
       },
       "wake": {
         "allowedHelp": "macOS laisse ce Mac se réveiller par le réseau. Vos appareils peuvent le réveiller depuis l'app KyberNow Link, depuis la veille : un Mac éteint ne se réveille pas.",
@@ -1748,6 +1763,9 @@
       },
       "station": {
         "timeout": "La Station n'a pas redémarré en 3 minutes : voyez le journal (journalctl --user -u kybernow-admin)."
+      },
+      "awake": {
+        "help": "L'ordinateur ne se met pas en veille de lui-même tant qu'un appareil est connecté. Le prêt activé le garde éveillé tout le temps."
       },
       "wake": {
         "allowedHelp": "Cette carte peut allumer l'ordinateur quand il est en veille. Vos appareils peuvent le réveiller depuis l'app KyberNow Link. Après un arrêt complet, cela dépend du BIOS.",

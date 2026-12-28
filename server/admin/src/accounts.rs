@@ -1440,16 +1440,17 @@ pub fn note_session(s: &AppState, headers: &HeaderMap, device_id: &str) {
 
 /// Ce que ce compte a d'ouvert depuis cet appareil finit maintenant : sa
 /// session, sa place dans un partage, son prêt.
-async fn cut_entry(s: &AppState, e: &Entry) {
+/// `sessions` : combien Kyber en compte à ce compte (`None` : il ne le dit pas).
+async fn cut_entry(s: &AppState, e: &Entry, sessions: Option<usize>) {
     let id = format!("kn-{}", e.id);
     s.relay.revoke_device(&id);
+    s.relay.revoke_consoles_of(|holder| holder == id);
     let user = kyber_user(&e.account);
     // Kyber connaît le compte, pas l'appareil. Une seule session, que l'on sait
     // être celle d'un autre appareil du compte : elle reste. Sinon, tout se
     // coupe, et le dernier jeton de l'appareil ne sert plus.
     let other = s.activity.live().filter(|l| l.user == user).is_some_and(|l| s.accounts.sessions.lock().unwrap().get(&l.device_id).is_some_and(|entry| *entry != e.id));
-    let alone = crate::rights::kyber_sessions(s).await.is_some_and(|l| l.iter().filter(|(u, _)| *u == user).count() <= 1);
-    if !(other && alone) {
+    if !(other && sessions.is_some_and(|n| n <= 1)) {
         crate::rights::cut(s, &user, false).await;
     }
     for guest in s.share.guests().into_iter().filter(|g| g.device == id) {
@@ -1461,6 +1462,7 @@ async fn cut_entry(s: &AppState, e: &Entry) {
 /// Les comptes KyberNow ne sont plus acceptés : la session, les places et le
 /// prêt de l'un d'eux finissent.
 fn cut_sessions(s: &AppState) {
+    s.relay.revoke_consoles_of(|holder| holder.starts_with("kn-"));
     let s = s.clone();
     let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
     runtime.spawn(async move {
@@ -1496,9 +1498,12 @@ pub async fn block(State(s): State<AppState>, UrlPath(id): UrlPath<String>, Json
     s.activity.event("info", Msg::new(key).with("name", if body.account { entry.name.clone() } else { label }));
     // Bloqué : ce qu'il a d'ouvert finit maintenant, et il n'est plus de confiance.
     if body.blocked {
+        // Demandé une fois pour tous les appareils : c'est le même compte de Kyber.
+        let user = kyber_user(&entry.account);
+        let sessions = crate::rights::kyber_sessions(&s).await.map(|l| l.iter().filter(|(u, _)| *u == user).count());
         for e in s.accounts.entries().into_iter().filter(|e| if body.account { e.account == entry.account } else { e.id == entry.id }) {
             s.rights.kybernow_blocked(&e.id);
-            cut_entry(&s, &e).await;
+            cut_entry(&s, &e, sessions).await;
         }
     }
     Json(access_view(&s)).into_response()

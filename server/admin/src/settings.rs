@@ -40,6 +40,9 @@ pub struct Settings {
     /// Prêt de l'ordinateur : interrupteur, apps permises.
     #[serde(default)]
     pub lend: crate::lend::LendSettings,
+    /// Veille : « Rester éveillé pendant une session ».
+    #[serde(default)]
+    pub power: crate::awake::PowerSettings,
     /// Compte KyberNow rattaché (docs/comptes.md) : relais, propriétaire,
     /// clé du relais épinglée, « Accepter les comptes KyberNow ».
     #[serde(default)]
