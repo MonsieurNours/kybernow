@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Cristal : les épreuves</title>
+  </head>
+  <body style="margin: 0">
+    <div id="app"></div>
+    <script type="module">
+      import { mount } from 'svelte'
+      import '../../../brand/v3/produits/web/kybernow.css'
+      import '$cristal/cristal.css'
+      import { setAppearance } from '$cristal/index.ts'
+      import Epreuve from '$cristal/tests/Epreuve.svelte'
+
+      setAppearance(new URLSearchParams(location.search).get('theme') ?? 'system')
+      mount(Epreuve, { target: document.getElementById('app') })
+    </script>
+  </body>
+</html>

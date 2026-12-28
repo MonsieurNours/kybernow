@@ -185,12 +185,14 @@ const STYLE = `.kn-front{position:absolute;inset:0;overflow:clip;pointer-events:
 .kn-ghost{position:absolute;inset:0;pointer-events:none;overflow:clip}
 .kn-group{position:relative;isolation:isolate}.kn-marker{position:absolute;z-index:-1;left:0;top:0;pointer-events:none;border-radius:inherit}`;
 
-/** Pose la feuille de styles et la propriété animée, une fois. `nonce` : pour une page dont la CSP l'exige. */
+/** Pose la feuille de styles et la propriété animée, une fois. `nonce` : pour un navigateur sans feuille adoptée, sous une CSP qui l'exige. */
 export function setup(nonce) {
   if (ready) return;
   ready = true;
   calm = matchMedia("(prefers-reduced-motion:reduce)");
   try { CSS.registerProperty({ name: "--kn-d", syntax: "<length>", inherits: true, initialValue: "0px" }); } catch { /* déjà posée */ }
+  // Une feuille adoptée passe une CSP « style-src 'self' » ; un <style> écrit par la page, non.
+  try { const s = new CSSStyleSheet(); s.replaceSync(STYLE); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; return; } catch { /* navigateur sans feuille adoptée */ }
   const s = document.createElement("style");
   if (nonce) s.nonce = nonce;
   s.textContent = STYLE;
