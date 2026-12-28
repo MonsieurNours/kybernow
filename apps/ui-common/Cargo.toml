@@ -14,6 +14,10 @@ kybernow-rules = { path = "../core/rules" }
 serde_json = "1"
 libc = "0.2"
 kybernow-core = { path = "../core", optional = true }
+# Le socle visuel Cristal (src/cristal), en Rust pur : boîtes (flex et grille), lettres des polices variables, formes.
+taffy = { version = "0.17", default-features = false, features = ["std", "flexbox", "grid", "block_layout", "calc", "content_size", "detailed_layout_info"] }
+rustybuzz = "0.20"
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
 
 [features]
 # La couche appareil de Linux et de LG : les conversions depuis les types du cœur.
