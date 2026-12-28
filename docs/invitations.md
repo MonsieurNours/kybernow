@@ -4,7 +4,7 @@
 
 Une invitation ajoute un appareil à l'ordinateur **sans que personne ait à l'accepter** sur place : un code à six chiffres et un mot de passe, valables quelques jours. L'appareil peut être n'importe où : il passe par le relais ([relais.md](relais.md)). C'est le moyen de donner un accès d'essai (l'App Review d'Apple, [app-store.md](app-store.md)) ou d'ajouter son propre téléphone quand on est loin de chez soi.
 
-Une fois ajouté, l'appareil est un appareil appairé comme un autre : il a son compte propre, ouvre la session entière de l'ordinateur (le bureau, pas le lanceur du prêt), sur le réseau ou hors de chez soi. Il perd son accès quand l'invitation échoit ou qu'on la supprime.
+Une fois ajouté, l'appareil se connecte comme un autre, rien de plus : il ne règle pas l'ordinateur, ne redémarre ni ne met à jour la Station, et ne prête pas l'ordinateur ([droits.md](droits.md)). Il a son compte propre, ouvre la session entière de l'ordinateur (le bureau, pas le lanceur du prêt), sur le réseau ou hors de chez soi. Il perd son accès quand l'invitation échoit ou qu'on la supprime.
 
 Ce document est le contrat commun d'Admin, du cœur Rust, de toutes les apps Link et du client web. Les textes exacts sont dans [link-ui.md](link-ui.md), section « Invitations ».
 

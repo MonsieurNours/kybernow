@@ -465,7 +465,9 @@
     },
     "seeRequest": "Voir la demande",
     "remoteAdmin": "Admin ouvert à distance, par KyberNow Share.",
-    "remoteAdminSignOut": "Se déconnecter"
+    "remoteAdminSignOut": "Se déconnecter",
+    "rightsReview": "Des appareils ajoutés avant cette version attendent votre réponse : lesquels sont de confiance ?",
+    "rightsReviewLink": "Choisir"
   },
   "store": {
     "grant": "donner l'accès à {names}",
@@ -775,6 +777,32 @@
         "done": "Terminé"
       },
       "relayExample": "relais.exemple.org:9443"
+    },
+    "rights": {
+      "title": "Appareils de confiance",
+      "help": "Un appareil de confiance change les réglages de l'ordinateur, le redémarre, le met à jour et le prête. Les autres se connectent, rien de plus.",
+      "switch": "{name} : appareil de confiance",
+      "confirm": "Faire de « {name} » un appareil de confiance ? Il pourra changer les réglages de l'ordinateur, le redémarrer, le mettre à jour et le prêter.",
+      "given": "{name} est maintenant un appareil de confiance.",
+      "removed": "{name} n'est plus un appareil de confiance.",
+      "device": "Accès propre à cet appareil",
+      "install": "Compte {account}, créé à l'installation.",
+      "account": "Compte {account}.",
+      "usedBy": "Vaut pour tous ses appareils : {names}.",
+      "unused": "Aucun appareil ne s'en sert.",
+      "kybernow": "Compte KyberNow {account}, qui administre cet ordinateur",
+      "kybernowNoRight": "Compte KyberNow {account}, sans le droit Administrer",
+      "invited": "Ajouté par une invitation : il se connecte, rien de plus.",
+      "invitedUntil": "Ajouté par une invitation, jusqu'au {date} : il se connecte, rien de plus.",
+      "empty": "Aucun appareil pour l'instant.",
+      "reviewTitle": "Lesquels sont de confiance ?",
+      "reviewText": "Ces appareils ont été ajoutés avant cette version. En attendant votre réponse, ils font ce qu'ils faisaient déjà : redémarrer la Station, la mettre à jour, prêter l'ordinateur. Cochez les vôtres ; les autres pourront seulement se connecter.",
+      "keep": {
+        "one": "Garder {n} appareil de confiance",
+        "other": "Garder {n} appareils de confiance"
+      },
+      "keepNone": "Aucun n'est de confiance",
+      "reviewed": "C'est noté."
     }
   },
   "users": {

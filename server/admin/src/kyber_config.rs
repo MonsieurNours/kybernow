@@ -136,6 +136,16 @@ impl KyberConfig {
             .collect())
     }
 
+    /// Les comptes avec l'empreinte de leur mot de passe (`rights` : le rôle
+    /// d'un compte ne survit pas à son mot de passe).
+    pub fn login_hashes(&self) -> Result<Vec<(String, String)>> {
+        self.cached_logins()
+    }
+
+    pub fn login_hash(&self, username: &str) -> Option<String> {
+        self.cached_logins().ok()?.into_iter().find(|(u, _)| u == username).map(|(_, h)| h)
+    }
+
     /// Port du serveur Kyber (TCP et UDP).
     pub fn port(&self) -> Option<u16> {
         let meta = fs::metadata(&self.path).ok()?;

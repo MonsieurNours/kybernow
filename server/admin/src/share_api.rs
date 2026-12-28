@@ -77,6 +77,12 @@ impl From<ApiError> for ShareError {
     }
 }
 
+impl From<ShareError> for crate::api::Refusal {
+    fn from(e: ShareError) -> Self {
+        crate::api::Refusal::said(e.status, e.code, e.error)
+    }
+}
+
 type ShareResult<T> = Result<T, ShareError>;
 
 /// Refus des routes de l'invité, comme le contrat les nomme : `{"error": "<code>"}`.
@@ -327,7 +333,7 @@ pub fn status(s: &AppState) -> Value {
     s.share.snapshot().map_or(Value::Null, |snap| view(s, &snap))
 }
 
-fn current_view(s: &AppState) -> Value {
+pub(crate) fn current_view(s: &AppState) -> Value {
     s.share.snapshot().map_or_else(|| json!({ "open": false }), |snap| view(s, &snap))
 }
 
@@ -556,10 +562,10 @@ fn unknown_guest() -> ShareError {
 /// Corps de `POST …/guest/{id}`.
 #[derive(Deserialize)]
 pub struct RoleBody {
-    role: Role,
+    pub(crate) role: Role,
 }
 
-async fn change_role(s: &AppState, id: &str, role: Role) -> ShareResult<Json<Value>> {
+pub(crate) async fn change_role(s: &AppState, id: &str, role: Role) -> ShareResult<Json<Value>> {
     let change = s.share.set_role(id, role).ok_or_else(unknown_guest)?;
     if change.before != role {
         kyber_role(s, &change.guest).await;
@@ -578,7 +584,7 @@ async fn change_role(s: &AppState, id: &str, role: Role) -> ShareResult<Json<Val
 
 /// « Laisser les invités parler » : pour les invités déjà là tout de suite
 /// (même rôle, une révision de plus), pour les suivants dans leur jeton.
-async fn set_guests_speak(s: &AppState, on: bool) -> ShareResult<Json<Value>> {
+pub(crate) async fn set_guests_speak(s: &AppState, on: bool) -> ShareResult<Json<Value>> {
     let guests = s.share.set_guests_speak(on).ok_or_else(no_share)?;
     for guest in &guests {
         kyber_role(s, guest).await;
@@ -615,7 +621,7 @@ pub async fn local_speak(
     set_guests_speak(&s, body.on).await
 }
 
-async fn remove_guest(s: &AppState, id: &str) -> ShareResult<Json<Value>> {
+pub(crate) async fn remove_guest(s: &AppState, id: &str) -> ShareResult<Json<Value>> {
     let guest = s.share.remove(id).ok_or_else(unknown_guest)?;
     if guest.pending {
         tracing::info!("partage : demande de {} retirée", guest.name);
@@ -650,7 +656,7 @@ async fn refuse_guest(s: &AppState, id: &str) -> ShareResult<Json<Value>> {
 
 /// « Nouveau code ». Relais joint : le relais en réserve un autre (unique
 /// entre toutes les Stations), l'ancien est rendu ; sinon Admin le tire.
-async fn new_code(s: &AppState) -> ShareResult<Json<Value>> {
+pub(crate) async fn new_code(s: &AppState) -> ShareResult<Json<Value>> {
     let old = s.share.snapshot().ok_or_else(no_share)?.code;
     if let Some((agent, code)) = s.relay.reserve_new().await
         && code != old
@@ -770,7 +776,7 @@ pub async fn host_guest_answer(
     answer_request(&s, &id, &action).await
 }
 
-async fn answer_request(s: &AppState, id: &str, action: &str) -> ShareResult<Json<Value>> {
+pub(crate) async fn answer_request(s: &AppState, id: &str, action: &str) -> ShareResult<Json<Value>> {
     match action {
         "accept" => accept_guest(s, id).await,
         "refuse" => refuse_guest(s, id).await,

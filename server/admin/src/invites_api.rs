@@ -178,6 +178,11 @@ pub struct RedeemBody {
     device: DeviceInfo,
 }
 
+/// Cet identifiant a-t-il déjà un accès à lui (appairage, autre invitation) ?
+fn taken_elsewhere(s: &AppState, device_id: &str) -> bool {
+    !s.rights.accounts_of(device_id).is_empty() || s.activity.devices().iter().any(|d| d.id == device_id && d.own_account)
+}
+
 fn refusal(status: StatusCode, code: &str, msg: Msg) -> Response {
     (status, [(header::CACHE_CONTROL, "no-store")], Json(json!({ "error": code, "message": msg.text() }))).into_response()
 }
@@ -228,12 +233,18 @@ pub async fn redeem(
     if device.id.is_empty() || device.name.is_empty() {
         return refusal(StatusCode::BAD_REQUEST, "bad_request", Msg::new("pairing.deviceIdentity"));
     }
+    // L'identifiant est choisi par l'appareil : celui d'un appareil ajouté
+    // autrement ne lui prend ni sa place ni son accès, et l'échéance de
+    // l'invitation ne retire que ce qu'elle a ajouté.
+    if !invite.devices.contains(&device.id) && taken_elsewhere(&s, &device.id) {
+        device.id = format!("{}#{}", device.id, invite.id);
+    }
     match s.invites.add_device(&invite.id, &device.id) {
         Ok(()) => {}
         Err(AddError::Gone) => return refusal(StatusCode::NOT_FOUND, "no_invite", Msg::new("invites.noInvite")),
         Err(AddError::Full) => return refusal(StatusCode::CONFLICT, "full", Msg::new("invites.full").with("max", invites::MAX_DEVICES)),
     }
-    let account = match crate::api::create_device_account(&s, &device).await {
+    let account = match crate::api::create_device_account(&s, &device, crate::rights::Role::Invited, "invite").await {
         Ok(account) => account,
         Err(e) => {
             s.invites.remove_device(&device.id);

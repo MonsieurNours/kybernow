@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, bail};
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
-use axum::extract::{Request, State};
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -330,6 +330,13 @@ pub fn clear_cookie(secure: bool) -> String {
 
 /// Protège les routes `/api/*` autres que la connexion et l'initialisation.
 pub async fn require_session(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    // Une route qui n'est pas dans la table des droits (`routes`) est fermée.
+    if let Some(route) = req.extensions().get::<MatchedPath>()
+        && crate::routes::known(req.method(), route.as_str()) == crate::routes::Known::No
+    {
+        tracing::error!("route sans droit défini, refusée : {} {}", req.method(), route.as_str());
+        return (StatusCode::FORBIDDEN, Msg::new("auth.sessionRequired").text()).into_response();
+    }
     let public = is_public(req.uri().path());
     // Le retour de « Se connecter avec KyberNow » en formulaire : une
     // navigation, sans l'en-tête (jeton à usage unique lié au cookie du navigateur).
@@ -360,6 +367,9 @@ fn is_public(path: &str) -> bool {
         || path.starts_with("/api/local/")
         || path.starts_with("/api/stream/")
         || path.starts_with("/api/share/")
+        // Les réglages du quotidien : le rôle de l'appareil (`computer_api::gate`, docs/droits.md).
+        || path == "/api/computer"
+        || path.starts_with("/api/computer/")
         || is_lend_public(path)
         || is_pair_request(path)
 }

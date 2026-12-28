@@ -241,7 +241,12 @@
     "recordingStarted": "{name} is recording the session",
     "recordingSaved": "Recording saved ({duration})",
     "recordingDiskFull": "Recording stopped: disk full",
-    "recordingCodec": "Recording stopped: PyroWave and AV1 can't be recorded"
+    "recordingCodec": "Recording stopped: PyroWave and AV1 can't be recorded",
+    "trustGiven": "{name} is now a trusted device",
+    "trustGivenBy": "{name} is now a trusted device (added from {by})",
+    "trustRemoved": "{name} is no longer a trusted device",
+    "settingChanged": "Setting changed from {name}: {what}",
+    "connectOnly": "{name} can only connect"
   },
   "share": {
     "display": "Display {n}",
@@ -380,5 +385,34 @@
     "cancelled": "Cancelled. Try again whenever you like.",
     "unsupported": "This browser can't use a passkey.",
     "openAdmin": "Open Admin"
+  },
+  "rights": {
+    "notTrusted": "This device isn't trusted. In Admin, open “Link devices” and turn on “Trusted device”.",
+    "invited": "This device was added with an invitation: it can connect, but not change the computer's settings.",
+    "noRight": "Your KyberNow account isn't allowed to manage this computer.",
+    "lent": "The computer is lent to {name}: its settings are on hold until the loan ends.",
+    "inUse": "{name} is using the computer right now.",
+    "networkOnly": "Do this on the computer's network, or in Admin.",
+    "adminOnly": "Do this in Admin.",
+    "unknown": "This device is no longer in the list.",
+    "badRole": "Unknown role: “added” or “trusted”.",
+    "invitedFixed": "A device added with an invitation can't become trusted. Add it with a code.",
+    "noRightFixed": "Its KyberNow account isn't allowed to manage this computer.",
+    "unknownApp": "This app isn't in the computer's catalog.",
+    "badFolder": "Choose a folder inside your home folder on the computer. For another drive, use Admin.",
+    "what": {
+      "screen": "Displays",
+      "screenTry": "Display trial",
+      "screenRestore": "Displays turned back on",
+      "sound": "Sound",
+      "apps": "App at the start of the session",
+      "share": "Sharing",
+      "lend": "Lending",
+      "slots": "A friend's time slots",
+      "recordings": "Recordings",
+      "recordingDeleted": "Video deleted",
+      "channel": "Versions received"
+    },
+    "localDuringSession": "{name} is in session and isn't a trusted device: use Admin."
   }
 }

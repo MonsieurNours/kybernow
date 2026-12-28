@@ -1,0 +1,337 @@
+//! « L'ordinateur », vu d'un appareil de confiance (docs/droits.md) : ce que
+//! la Station laisse faire à cet appareil ([`Access`], dans [`Info::access`]),
+//! et les réglages du quotidien (`/api/computer/*`).
+//!
+//! La Station décide seule. L'app lit [`Info::settings_access`] pour montrer
+//! ses rubriques ouvertes, ou verrouillées avec la raison ; un refus arrivé
+//! entre-temps (droit retiré, prêt commencé) revient en [`SettingsError`], qui
+//! dit la même chose. Tout ce qui manque vaut non : une Station d'avant les
+//! rôles n'ouvre aucun réglage, et garde ce qu'elle permettait déjà
+//! (redémarrer, mettre à jour).
+
+use std::time::Duration;
+
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+
+use crate::console::{Answer, Console, ConsoleError, Info};
+use crate::i18n::{self, Lang, tr};
+
+/// Le rôle de cet appareil sur la Station.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// Ajouté par une invitation : sa session, jusqu'à l'échéance.
+    Invited,
+    /// Il se connecte. Aussi un rôle que cette app ne connaît pas.
+    #[default]
+    Added,
+    /// Ajouté avant les rôles : comme avant, en attendant une réponse dans Admin.
+    Legacy,
+    Trusted,
+}
+
+impl<'de> Deserialize<'de> for Role {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match Value::deserialize(d)?.as_str() {
+            Some("invited") => Role::Invited,
+            Some("legacy") => Role::Legacy,
+            Some("trusted") => Role::Trusted,
+            _ => Role::Added,
+        })
+    }
+}
+
+/// `access` de `GET /api/stream/info` : ce que cet appareil peut faire
+/// maintenant, par ce chemin (sur le réseau, ou par le relais).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, Default)]
+#[serde(default)]
+pub struct Access {
+    pub role: Role,
+    /// Lire et changer les réglages de l'ordinateur.
+    pub settings: bool,
+    pub restart: bool,
+    pub update: bool,
+    /// Prêter l'ordinateur, le reprendre.
+    pub lend: bool,
+    /// Rendre un autre appareil de confiance (sur le réseau de l'ordinateur).
+    pub trust: bool,
+    /// Réglages lisibles mais figés : `lent` pendant un prêt.
+    pub locked: Option<String>,
+    /// Échéance de l'invitation (secondes Unix).
+    pub until: Option<u64>,
+}
+
+/// Où en sont les réglages de l'ordinateur pour cet appareil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsAccess {
+    Open,
+    /// À lire seulement : l'ordinateur est prêté.
+    Lent,
+    /// Appareil ajouté, ou d'avant les rôles : à rendre de confiance dans Admin.
+    NotTrusted,
+    /// Ajouté par une invitation : il ne peut pas l'être.
+    Invited,
+    /// La Station est plus ancienne que ces réglages.
+    StationTooOld,
+}
+
+impl SettingsAccess {
+    /// Nom stable, pour les ponts des apps.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Lent => "lent",
+            Self::NotTrusted => "not_trusted",
+            Self::Invited => "invited",
+            Self::StationTooOld => "station_too_old",
+        }
+    }
+
+    /// Pourquoi les rubriques sont verrouillées ; vide si elles sont ouvertes.
+    pub fn text(self, lang: Lang) -> String {
+        match self {
+            Self::Open => String::new(),
+            other => tr(lang, &format!("computer.{}", other.kind()), &[]),
+        }
+    }
+}
+
+impl Info {
+    pub fn settings_access(&self) -> SettingsAccess {
+        match &self.access {
+            None => SettingsAccess::StationTooOld,
+            Some(a) if a.settings && a.locked.is_some() => SettingsAccess::Lent,
+            Some(a) if a.settings => SettingsAccess::Open,
+            Some(a) if a.role == Role::Invited => SettingsAccess::Invited,
+            Some(_) => SettingsAccess::NotTrusted,
+        }
+    }
+
+    /// « Redémarrer la Station » : une Station d'avant les rôles le permet à
+    /// tout appareil (elle répond elle-même), si elle connaît la commande.
+    pub fn can_restart(&self) -> bool {
+        self.access.as_ref().map_or(self.station.is_some(), |a| a.restart)
+    }
+
+    pub fn can_update(&self) -> bool {
+        self.access.as_ref().map_or(self.station.is_some(), |a| a.update)
+    }
+
+    /// Prêter l'ordinateur depuis cet appareil.
+    pub fn can_lend(&self) -> bool {
+        self.lend.as_ref().is_some_and(|l| l.available) && self.access.as_ref().is_none_or(|a| a.lend)
+    }
+}
+
+/// Refus d'un réglage de l'ordinateur.
+#[derive(Debug)]
+pub enum SettingsError {
+    /// Cet appareil n'est pas de confiance, ou ne l'est plus : relire `info`.
+    NotTrusted { message: String },
+    /// Le compte KyberNow n'administre pas cet ordinateur.
+    NoRight { message: String },
+    /// L'ordinateur est prêté : rien ne change avant la fin du prêt.
+    Lent { message: String },
+    /// Quelqu'un s'en sert (son nom, si la Station le donne).
+    InSession { device: Option<String>, message: String },
+    /// À faire sur le réseau de l'ordinateur, ou dans Admin.
+    Elsewhere { message: String },
+    /// Valeur refusée, ou chose qui n'existe plus : rien n'a changé.
+    Invalid { message: String },
+    /// Trop d'essais depuis cette adresse.
+    TooSoon { seconds: Option<u64>, message: String },
+    /// La Station ne connaît pas ce réglage.
+    StationTooOld,
+    /// Le reste : Admin injoignable, compte refusé, échec.
+    Other(ConsoleError),
+}
+
+impl SettingsError {
+    pub fn text(&self, lang: Lang) -> String {
+        match self {
+            Self::NotTrusted { message }
+            | Self::NoRight { message }
+            | Self::Lent { message }
+            | Self::InSession { message, .. }
+            | Self::Elsewhere { message }
+            | Self::Invalid { message }
+            | Self::TooSoon { message, .. } => message.clone(),
+            Self::StationTooOld => SettingsAccess::StationTooOld.text(lang),
+            Self::Other(e) => e.text(lang),
+        }
+    }
+
+    /// Nom stable, pour les ponts des apps.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::NotTrusted { .. } => "not_trusted",
+            Self::NoRight { .. } => "no_right",
+            Self::Lent { .. } => "lent",
+            Self::InSession { .. } => "in_session",
+            Self::Elsewhere { .. } => "elsewhere",
+            Self::Invalid { .. } => "invalid",
+            Self::TooSoon { .. } => "too_soon",
+            Self::StationTooOld => "station_too_old",
+            Self::Other(_) => "other",
+        }
+    }
+
+    /// Le droit manque : l'app relit `info` et verrouille ses rubriques.
+    pub fn is_access(&self) -> bool {
+        matches!(self, Self::NotTrusted { .. } | Self::NoRight { .. } | Self::StationTooOld)
+    }
+
+    /// D'après le statut et le corps (`error`, `code`, `device`, `retry_after`).
+    fn from_reply(status: u16, body: Value, retry_after: Option<u64>) -> Self {
+        let code = body.get("code").and_then(Value::as_str).unwrap_or_default();
+        let message = body
+            .get("error")
+            .and_then(Value::as_str)
+            .filter(|m| !m.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| tr(i18n::current(), "console.http_status", &[("status", &status.to_string())]));
+        match (status, code) {
+            // Une Station d'avant : route inconnue sur le réseau (404 sans
+            // code, 405), ou refusée d'office par sa garde du relais.
+            (404, "") | (405, _) | (403, "relay_forbidden") => Self::StationTooOld,
+            (403, "not_trusted") => Self::NotTrusted { message },
+            (403, "no_right") => Self::NoRight { message },
+            (403, "network_only" | "admin_only") => Self::Elsewhere { message },
+            (409, "lent") => Self::Lent { message },
+            (409, "session") => Self::InSession { device: body.get("device").and_then(Value::as_str).map(str::to_owned), message },
+            (400 | 404 | 409, _) => Self::Invalid { message },
+            (429, _) => Self::TooSoon { seconds: body.get("retry_after").and_then(Value::as_u64).or(retry_after), message },
+            _ => Self::Other(crate::console::http_error(status, Some(body))),
+        }
+    }
+}
+
+impl std::fmt::Display for SettingsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text(i18n::current()))
+    }
+}
+
+impl std::error::Error for SettingsError {}
+
+/// Un changement attend la Station au plus ce temps (couper un partage,
+/// chercher une version, relire les apps).
+const CHANGE_WITHIN: Duration = Duration::from_secs(20);
+const READ_WITHIN: Duration = Duration::from_secs(8);
+
+impl Console {
+    /// `GET /api/computer` : tous les réglages que cette Station ouvre. Une
+    /// rubrique absente de la réponse n'existe pas sur cette Station.
+    pub fn computer(&self) -> Result<Value, SettingsError> {
+        self.computer_call("GET", "", None)
+    }
+
+    /// Une route des réglages (docs/droits.md, « Routes ») : `path` après
+    /// `/api/computer/` (`screen`, `lend/friends/ab12`), chaque segment déjà
+    /// écrit par [`crate::console::path_segment`] s'il vient d'ailleurs.
+    pub fn computer_call(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, SettingsError> {
+        let route = if path.is_empty() { "api/computer".to_string() } else { format!("api/computer/{path}") };
+        let within = if method == "GET" { READ_WITHIN } else { CHANGE_WITHIN };
+        let call = || {
+            let request = self.request(method, &route, within);
+            let sent = match body {
+                Some(b) => request.send_json(b),
+                None => request.call(),
+            };
+            match sent {
+                // `refused` note un jeton d'accès échu : l'appel est refait une fois.
+                Err(ureq::Error::Status(401, _)) => Err(SettingsError::Other(self.failure(sent.unwrap_err()))),
+                sent => match self.answer(sent).map_err(SettingsError::Other)? {
+                    // Une Station 0.4.9 ou plus ancienne rend la page d'Admin (200, HTML).
+                    Answer::Ok(resp) => resp.into_json::<Value>().map_err(|_| SettingsError::StationTooOld),
+                    Answer::Refused(r) => Err(SettingsError::from_reply(r.status, r.body, r.retry_after)),
+                },
+            }
+        };
+        self.retry_on_refused_token(call)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn info(v: Value) -> Info {
+        serde_json::from_value(v).unwrap()
+    }
+
+    /// App neuve, Station d'avant les rôles : aucun réglage, et ce qu'elle
+    /// permettait déjà.
+    #[test]
+    fn station_d_avant_les_roles() {
+        let old = info(json!({ "station": { "version": "0.13.5" }, "lend": { "available": true, "enabled": true }, "account": { "own_device": true } }));
+        assert_eq!(old.settings_access(), SettingsAccess::StationTooOld);
+        assert!(old.can_restart() && old.can_update() && old.can_lend());
+        // Plus ancienne encore : elle ne connaît ni l'un ni l'autre.
+        let older = info(json!({}));
+        assert!(!older.can_restart() && !older.can_update() && !older.can_lend());
+        // `null` : la Station n'a pas pu le dire, rien ne s'ouvre.
+        assert_eq!(info(json!({ "access": null })).settings_access(), SettingsAccess::StationTooOld);
+        assert!(!SettingsAccess::StationTooOld.text(Lang::Fr).is_empty());
+        assert_ne!(SettingsAccess::StationTooOld.text(Lang::Fr), SettingsAccess::StationTooOld.text(Lang::En));
+    }
+
+    #[test]
+    fn ce_qui_manque_vaut_non() {
+        // Station plus récente : rôle et champs inconnus.
+        let a = info(json!({ "station": {}, "access": { "role": "gardien", "pouvoirs": ["tout"] } }));
+        assert_eq!(a.access.as_ref().unwrap().role, Role::Added);
+        assert_eq!(a.settings_access(), SettingsAccess::NotTrusted);
+        assert!(!a.can_restart() && !a.can_update());
+        let a = info(json!({ "access": { "role": "trusted" } }));
+        assert_eq!(a.settings_access(), SettingsAccess::NotTrusted, "le rôle seul n'ouvre rien : la Station dit quoi");
+    }
+
+    #[test]
+    fn selon_le_role_et_le_moment() {
+        let at = |access: Value| info(json!({ "station": {}, "access": access })).settings_access();
+        assert_eq!(at(json!({ "role": "trusted", "settings": true, "locked": null })), SettingsAccess::Open);
+        assert_eq!(at(json!({ "role": "trusted", "settings": true, "locked": "lent" })), SettingsAccess::Lent);
+        assert_eq!(at(json!({ "role": "invited", "settings": false, "until": 1 })), SettingsAccess::Invited);
+        let legacy = info(json!({ "station": {}, "access": { "role": "legacy", "settings": false, "restart": true, "update": true, "lend": true } }));
+        assert_eq!((legacy.settings_access(), legacy.can_restart()), (SettingsAccess::NotTrusted, true));
+        // Les raisons, dans les deux langues.
+        for a in [SettingsAccess::Lent, SettingsAccess::NotTrusted, SettingsAccess::Invited] {
+            for lang in [Lang::Fr, Lang::En] {
+                let text = a.text(lang);
+                assert!(!text.is_empty() && !text.starts_with("computer."), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn refus_de_la_station() {
+        let kind = |status, code: &str| SettingsError::from_reply(status, json!({ "error": "texte de la Station", "code": code }), None).kind();
+        for (status, code, expected) in [
+            (403, "not_trusted", "not_trusted"),
+            (403, "no_right", "no_right"),
+            (403, "network_only", "elsewhere"),
+            (403, "admin_only", "elsewhere"),
+            (403, "relay_forbidden", "station_too_old"),
+            (409, "lent", "lent"),
+            (409, "session", "in_session"),
+            (409, "fixed", "invalid"),
+            (400, "bad_request", "invalid"),
+            (404, "unknown_device", "invalid"),
+            (429, "locked", "too_soon"),
+            (401, "unauthorized", "other"),
+            (403, "remote_access_off", "other"),
+            (500, "failed", "other"),
+        ] {
+            assert_eq!(kind(status, code), expected, "{status} {code}");
+        }
+        // Une Station d'avant ne connaît pas la route : son 404 n'a pas de code.
+        assert_eq!(SettingsError::from_reply(404, json!({ "error": "route inconnue" }), None).kind(), "station_too_old");
+        assert_eq!(SettingsError::from_reply(404, Value::Null, None).kind(), "station_too_old");
+        let e = SettingsError::from_reply(409, json!({ "error": "Max", "code": "session", "device": "Mac" }), None);
+        assert!(matches!(e, SettingsError::InSession { device: Some(d), .. } if d == "Mac"));
+        assert!(SettingsError::StationTooOld.is_access() && !SettingsError::Lent { message: String::new() }.is_access());
+    }
+}

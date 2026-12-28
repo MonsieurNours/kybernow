@@ -1,0 +1,168 @@
+# Device rights
+
+English · [Français](droits.md)
+
+Every device added to a Station has a **role**. A **trusted device** changes everyday settings from KyberNow Link, restarts the Station, updates it and lends the computer. The others can connect, nothing more. The Station alone decides and checks: neither the app nor the relay grants a role.
+
+This document is the shared contract of Admin, the Rust core and the Link apps (0.90 redesign, [PROPOSITIONS.md](refonte-0.90/PROPOSITIONS.md), section 2; settings: [REGLAGES.md](refonte-0.90/REGLAGES.md), both in French). Code: `server/admin/src/rights.rs` (register, migration, who is calling), `computer_api.rs` (settings), `routes.rs` (route table); `apps/core/src/computer.rs`.
+
+## Roles
+
+| Role | `role` | Connect | Settings | Restart, update | Lend |
+|---|---|---|---|---|---|
+| **By invitation** ([invitations.en.md](invitations.en.md)) | `invited` | until it expires | no | no | no |
+| **Added device** | `added` | yes | no | no | no |
+| **As before** (migration only) | `legacy` | yes | no | yes | yes |
+| **Trusted device** | `trusted` | yes | yes | yes | yes |
+
+- **Connect** covers everything a device's own session needs: display, sound, microphone, camera, recording its session, sharing its session's display, PlayStation consoles. None of that changes.
+- The role follows the **Kyber account** that authenticates, never the identifier the device announces (`device.id`), which it chooses freely. It is also tied to that account's password: an account deleted and created again under the same name inherits nothing.
+- An account typed by hand (the one from setup, or from Users) may serve several devices: its role applies to all of them, and Admin names them.
+- **Anything unknown is an added device**: an account missing from the register, a role from a newer version, an unreadable register.
+
+### Who becomes trusted
+
+- On a new Station, **the first device accepted** by the installer (installer token) or in Admin. Accepted from the tray icon, it is only added, and the next one doesn't benefit: granting this right takes Admin or the installer.
+- The setup account starts as an added device.
+- Later devices: in Admin (“Link devices” › “Trusted devices”), or from a trusted device, **on the computer's network**. That device can also give up its own right. Removing someone else's right, or opening a shared account, is done in Admin.
+- A device added with an invitation can't become trusted: add it with a code.
+- A device added again (reinstalled) starts over as an added device.
+
+### With a KyberNow account
+
+**Both** are needed: the Administer right in the token (the relay, [comptes.en.md](comptes.en.md)), and Admin's decision about this device (the Station).
+
+| Token right | Admin's decision | Role |
+|---|---|---|
+| without Administer | any | `added` |
+| Administer | none | `legacy`: restart, update, lend, as before |
+| Administer | trusted | `trusted` |
+| Administer | withdrawn | `added` |
+
+So the relay alone never opens the settings. A device blocked in Admin is no longer trusted, even once unblocked. Detaching the Station erases these decisions.
+
+### Migration
+
+The first time this version starts, each existing account gets a role, written to `device-rights.json` (data folder, readable by SYSTEM and Administrators only):
+
+- added with an invitation that is still open: `invited`;
+- the others: `legacy`. They keep what they could do, nothing more;
+- when in doubt (an invitation whose account can't be found, and an account without a device): `added`.
+
+Admin then asks which ones to keep as trusted: a notice on every page, and the list under “Link devices”, with nothing checked. Those left unchecked become added devices.
+
+## What the app reads
+
+`GET /api/stream/info` carries `access`, worked out for this device **and this path** (network or relay):
+
+```json
+"access": { "role": "trusted", "settings": true, "restart": true, "update": true, "lend": true, "trust": true, "locked": null }
+```
+
+| Field | Meaning |
+|---|---|
+| `settings` | read and change the computer's settings |
+| `restart`, `update` | `POST /api/stream/station/restart`, `/update` |
+| `lend` | act as the lending host (`/api/lend`, `/code`, `/requests/{id}`, `/take-back`) |
+| `trust` | make another device trusted |
+| `locked` | `"lent"` during a loan: settings can be read, not changed |
+| `until` | when the invitation expires (Unix seconds), for `invited` |
+
+Any missing field means no. The app shows its sections from these fields, not from `role`.
+
+In the core: `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, with French and English text), `Info::can_restart()`, `can_update()`, `can_lend()`; `Console::computer()` and `Console::computer_call(method, path, body)`; `SettingsError` (`kind()`, `text(language)`, `is_access()`: read `info` again and lock).
+
+### Across versions
+
+| | Station from before roles | Station with roles |
+|---|---|---|
+| **Older app** | nothing changes | it ignores `access`; a refusal arrives as `403` with its sentence, which the app shows |
+| **New app** | no `access`: no settings (“Update KyberNow Station…”), restart and update as before | follows `access` |
+
+Going back to an older version breaks nothing, but it ignores roles: any paired device can restart the Station there. A device added meanwhile is an added device once you return.
+
+## Routes
+
+All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <token>`), and `x-kyber-admin` on writes. A single gate (`computer_api::gate`) checks the role before every route. The settings are Admin's own, with its validation; none is kept separately. A write only gives the fields to change; an unknown field or value makes the whole write fail.
+
+| Route | What |
+|---|---|
+| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
+| `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb`; Windows), `width`, `height`, `refresh` |
+| `POST /api/computer/screen/try` | “Try for 15 s”, in the default mode; `409 session` if someone is using the computer |
+| `POST /api/computer/screen/restore` | “Turn my displays back on”; `409 session`, unless `{"force": true}` |
+| `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
+| `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalog: `suggestions` and `apps` (`kind`, `target`, `name`, `icon`), without executable paths |
+| `GET /api/computer/apps/icon/{name}` | icon (PNG) |
+| `GET /api/computer/apps/devices` | the app at the start of each device's session; `id` is specific to this list |
+| `PUT /api/computer/apps/devices/{id}` | `{"launch": {"kind", "target", "close_at_end", "skip_desktop"}}` or `{"launch": null}`; from the catalog only (`400 unknown_app`) |
+| `GET`, `PUT`, `DELETE /api/computer/share` | `enabled` (“Allow sharing”), `guests_speak` (current share); the share; stop it |
+| `POST /api/computer/share/code` | new code |
+| `POST`, `DELETE /api/computer/share/guest/{id}` | `{"role"}`; remove |
+| `POST /api/computer/share/guest/{id}/{action}` | `accept`, `refuse` |
+| `GET`, `PUT /api/computer/lend` | `enabled`, `steam`, `apps` (from the catalog, or already allowed), `host_name` |
+| `GET /api/computer/lend/friends` | name, time slots, last game |
+| `PUT /api/computer/lend/friends/{id}` | `{"slots": […]}` |
+| `GET`, `PUT /api/computer/recordings` | `allowed`, `keep_days` (`7`, `30`, `90`, `0`), `folder` (empty: Videos › KyberNow; otherwise inside the home folder, `400 bad_folder`) |
+| `GET`, `DELETE /api/computer/recordings/files/{name}` | play (`Range`, `?download=1`), delete |
+| `GET`, `PUT /api/computer/update` | `channel` (`stable`, `beta`); install: `/api/stream/station/update` |
+| `GET /api/computer/devices` | each one's name and role, `you`, `can_trust`, `can_leave`; never an account or an identifier |
+| `PUT /api/computer/devices/{id}` | `{"role": "trusted"}`, or `"added"` for itself; on the network only |
+
+**When it applies.** Displays and sound: at the next connection; a session in progress keeps its own. Kyber reads `sound.quality` and `share.enabled` when it starts: the answer says `restart_pending`. Everything else: right away.
+
+**Refusals**: `{"error": <text in the app's language>, "code"}`.
+
+| | |
+|---|---|
+| `401 unauthorized`, `token_expired`, `bad_token` | account or token refused |
+| `403 not_trusted` | not trusted, or no longer |
+| `403 no_right` | KyberNow account without the Administer right |
+| `403 network_only`, `admin_only` | do it on site, or in Admin |
+| `403 relay_forbidden` | page served by the relay; or an older Station reached through the relay |
+| `409 lent` | change during a loan |
+| `409 session` | someone is using the computer (`device`) |
+| `409 fixed` | a role that can't be changed |
+| `400 bad_request`, `unknown_app`, `bad_folder`; `404 unknown_…` | value refused; no longer there |
+| `404` without `code` | the Station doesn't know this route |
+| `429 locked` | too many attempts (`retry_after`) |
+
+Admin's activity feed says who changed what (“Setting changed from {device}: Displays”).
+
+### Not there yet
+
+In [REGLAGES.md](refonte-0.90/REGLAGES.md) but without a setting in Admin today: waking through another computer, staying awake, starting the Station with the computer, home screen titles, the suggested loan length. Their batch adds the setting, its route here and its line in `routes.rs`.
+
+### In Admin only
+
+Accounts and users, removing a device or a right, invitations, friends' accounts (login, password, adding, suspending, removing), relay and remote Admin, port and addresses, encoder and engine, configuration file, previous version, logs, Admin's password, an app picked by its file, a recording folder on another drive. For Admin: `GET /api/rights`, `PUT /api/rights/{id}` `{"role"}`, `POST /api/rights/review` `{"trusted": [id]}`; `POST /api/pair/accept/{id}` accepts `{"trust": bool}`.
+
+## Rights table
+
+Every Admin route is classified in `server/admin/src/routes.rs`. A route missing from the table is refused, even to Admin, and fails the tests.
+
+| Who | Connect | Settings | Restart, update | Lend | Admin, local routes |
+|---|---|---|---|---|---|
+| Nobody | no | no | no | no | no |
+| By invitation, added device | N T | no | no | no | no |
+| As before | N T | no | N | N T | no |
+| Trusted | N T | N T | N | N T | no |
+| KyberNow account, Session right | N T | no | no | no | no |
+| Account, Administer, no decision | N T | no | N T | N T | no |
+| Account, Administer, trusted | N T | N T | N T | N T | no |
+| Account, Administer, withdrawn in Admin | N T | no | no | no | no |
+| A loan's friend, a share's guest | no | no | no | no | no |
+| Admin's session | N | N | N | N | N |
+
+N: local network. T: the app's tunnel through the relay, with “Away-from-home access” on. **Never the settings through a page served by the relay** (`admin_http`, `browser_tls`), except “Remote Admin”, which has its own session. A Kyber account doesn't restart the Station through the relay, even a trusted one ([relais.en.md](relais.en.md)).
+
+**During a loan**: the borrower can reach nothing here. A trusted device reads the settings, doesn't change them, and can take the computer back. Admin stays open.
+
+**During the session of a device without this right**, accepting a device, restarting and updating the Station are done in Admin, not from the tray icon.
+
+## Withdrawal
+
+- **A right**: every request reads the role again. The next one is refused, current token included.
+- **A device, an account, an expired invitation**: its account is deleted, its session is closed in Kyber, which refuses it until it has read its accounts again (the order is renewed until then); it no longer reaches Kyber through the relay. Displays and sound come back within 20 seconds.
+- **A blocked KyberNow account**, accounts turned off or the Station detached: the session ends, and so do its place in a share and its loan. The same account's other devices may have to wait two minutes before reconnecting.
+- If the disk refuses the write, the withdrawal still applies and Admin shows the error; a right being granted is not.

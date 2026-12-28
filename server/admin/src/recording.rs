@@ -73,6 +73,15 @@ pub fn default_folder() -> PathBuf {
     videos_dir().join("KyberNow")
 }
 
+/// Le dossier personnel de l'utilisateur de l'ordinateur ; `None` si on ne le
+/// trouve pas (Windows : personne n'a ouvert de session).
+pub fn home_folder() -> Option<PathBuf> {
+    #[cfg(windows)]
+    return crate::display::agent::user_profile_dir().ok();
+    #[cfg(not(windows))]
+    return Some(home()).filter(|h| h.is_absolute() && h.parent().is_some());
+}
+
 #[cfg(windows)]
 fn videos_dir() -> PathBuf {
     // Le service tourne sous SYSTEM : le profil est celui de la session ouverte.
@@ -621,6 +630,12 @@ pub struct SettingsBody {
     /// Chaîne vide : le dossier par défaut.
     folder: Option<String>,
     keep_days: Option<u32>,
+}
+
+impl SettingsBody {
+    pub fn new(allowed: Option<bool>, folder: Option<String>, keep_days: Option<u32>) -> Self {
+        SettingsBody { allowed, folder, keep_days }
+    }
 }
 
 /// `PUT /api/recording/settings`.

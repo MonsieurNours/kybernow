@@ -74,7 +74,7 @@ pub type Result<T> = std::result::Result<T, ConsoleError>;
 /// Par le relais, l'accès coupé dans Admin (403 `remote_access_off`) devient
 /// [`crate::relay::RelayError::AccessOff`], pour que les apps ne le
 /// reconnaissent pas à son texte.
-fn http_error(status: u16, body: Option<serde_json::Value>) -> ConsoleError {
+pub(crate) fn http_error(status: u16, body: Option<serde_json::Value>) -> ConsoleError {
     let code = body.as_ref().and_then(|v| v.get("code")).and_then(|c| c.as_str()).unwrap_or_default();
     if status == 403 && code == "remote_access_off" {
         return ConsoleError::Relay(crate::relay::RelayError::AccessOff);
@@ -235,6 +235,11 @@ pub struct Info {
     /// docs/profil-auto.md, « L'encodeur de l'ordinateur ») ; absent : non.
     #[serde(default)]
     pub encoder_check: bool,
+    /// Ce que cet appareil peut faire sur la Station (docs/droits.md) ;
+    /// `None` : une Station d'avant les rôles. Voir [`Info::settings_access`],
+    /// [`Info::can_restart`], [`Info::can_update`], [`Info::can_lend`].
+    #[serde(default)]
+    pub access: Option<crate::computer::Access>,
 }
 
 impl Info {
@@ -424,6 +429,8 @@ pub enum StationError {
     RequiresSetup { message: String },
     /// Une installation ou un redémarrage est déjà en cours.
     Busy { message: String },
+    /// Cet appareil n'est pas de confiance (docs/droits.md) : `message` dit où le régler.
+    NotTrusted { message: String },
     /// Station 0.4.9 ou plus ancienne : elle ne connaît pas l'appel.
     Unsupported,
     /// Le reste : Admin injoignable, certificat changé, compte refusé, échec.
@@ -439,7 +446,8 @@ impl StationError {
             | Self::TooSoon { message, .. }
             | Self::NothingToInstall { message }
             | Self::RequiresSetup { message }
-            | Self::Busy { message } => message.clone(),
+            | Self::Busy { message }
+            | Self::NotTrusted { message } => message.clone(),
             Self::Unsupported => tr(lang, "station.unsupported", &[]),
             Self::Other(e) => e.text(lang),
         }
@@ -447,7 +455,7 @@ impl StationError {
 
     /// Nom stable du refus, pour les ponts des apps : `in_session`,
     /// `too_soon`, `nothing_to_install`, `requires_setup`, `busy`,
-    /// `unsupported`, `other`.
+    /// `not_trusted`, `unsupported`, `other`.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::InSession { .. } => "in_session",
@@ -455,6 +463,7 @@ impl StationError {
             Self::NothingToInstall { .. } => "nothing_to_install",
             Self::RequiresSetup { .. } => "requires_setup",
             Self::Busy { .. } => "busy",
+            Self::NotTrusted { .. } => "not_trusted",
             Self::Unsupported => "unsupported",
             Self::Other(_) => "other",
         }
@@ -494,6 +503,7 @@ fn station_refusal(status: u16, body: &serde_json::Value, retry_after: Option<u6
     Some(match (status, code) {
         // Une Station qui ne connaît pas la route.
         (404 | 405, _) => StationError::Unsupported,
+        (403, "not_trusted" | "no_right") => StationError::NotTrusted { message },
         (429, _) => StationError::TooSoon { seconds: body.get("retry_after").and_then(|s| s.as_u64()).or(retry_after), message },
         (409, "session") => StationError::InSession { device: body.get("device").and_then(|d| d.as_str()).map(str::to_owned), message },
         (409, "up_to_date" | "not_installable") => StationError::NothingToInstall { message },
@@ -1033,7 +1043,7 @@ impl Console {
 
     /// Fait l'appel ; le refait une fois si Admin vient de refuser le jeton
     /// d'accès, pendant cet appel et sur ce fil.
-    fn retry_on_refused_token<T, E>(&self, call: impl Fn() -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+    pub(crate) fn retry_on_refused_token<T, E>(&self, call: impl Fn() -> std::result::Result<T, E>) -> std::result::Result<T, E> {
         self.token_refused_take();
         let r = call();
         if r.is_err() && self.token_refused_take() {
@@ -1311,7 +1321,8 @@ impl Console {
     /// Redémarre la Station entière (le serveur Kyber et Admin, environ 30
     /// secondes ; Admin ne répond plus pendant ce temps). `device_id` : cet
     /// appareil, nommé dans le fil d'Admin ; `force` : même si un appareil
-    /// est en session (elle est coupée). Tout appareil appairé peut le faire.
+    /// est en session (elle est coupée). Il faut un appareil de confiance
+    /// ([`Info::can_restart`]).
     pub fn station_restart(&self, device_id: Option<&str>, force: bool) -> std::result::Result<(), StationError> {
         self.station_call("api/stream/station/restart", device_id, force, Duration::from_secs(15)).map(|_| ())
     }
@@ -1997,6 +2008,9 @@ pub(crate) mod tests {
         }
         assert!(matches!(station_refusal(404, &serde_json::Value::Null, None), Some(StationError::Unsupported)));
         // Le reste reste une erreur ordinaire (compte refusé, échec).
+        let untrusted = serde_json::json!({ "error": "pas de confiance", "code": "not_trusted" });
+        assert!(matches!(station_refusal(403, &untrusted, None), Some(StationError::NotTrusted { message }) if message == "pas de confiance"));
+        assert!(station_refusal(403, &serde_json::json!({ "error": "x", "code": "relay_forbidden" }), None).is_none());
         assert!(station_refusal(401, &serde_json::json!({ "error": "identifiants", "code": "unauthorized" }), None).is_none());
         assert!(station_refusal(500, &serde_json::json!({ "error": "échec", "code": "failed" }), None).is_none());
         assert!(station_refusal(409, &serde_json::json!({ "error": "autre" }), None).is_none());
