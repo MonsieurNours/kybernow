@@ -4800,7 +4800,10 @@ impl Worker {
             }
             // Une réponse partie avant l'action qui vient de lever l'avis : la
             // suivante dira qu'il n'a plus lieu d'être.
-            Some(r) if r.id != 0 && self.presence.idle() >= JUST_ACTED => {
+            //
+            // Sans image (reconnexion), l'avis ne se verrait pas : il n'est pas
+            // confirmé, et la Station attend.
+            Some(r) if r.id != 0 && self.presence.idle() >= JUST_ACTED && self.has_image.load(Ordering::Relaxed) => {
                 let notice = IdleNotice {
                     id: r.id,
                     who: self.idle_who(),
@@ -7240,6 +7243,7 @@ mod tests {
             let _ = tx.send(Msg::Here);
         });
         w.presence.image_shown();
+        w.has_image.store(true, Ordering::Relaxed);
         clock.advance(28 * MIN);
         (w, r, clock)
     }
@@ -7280,6 +7284,12 @@ mod tests {
         w.on_beat(beat(warned(4, 120)));
         w.on_beat(beat(None));
         assert_eq!((r.idle.lock().unwrap().last(), report(&w).shown), (Some(&None), None));
+        // Reconnexion : l'avis s'en va, et la fin attend qu'il se voie de nouveau.
+        w.on_beat(beat(warned(4, 60)));
+        w.has_image.store(false, Ordering::Relaxed);
+        w.on_beat(beat(warned(4, 55)));
+        assert_eq!((r.idle.lock().unwrap().last(), report(&w).shown), (Some(&None), None));
+        w.has_image.store(true, Ordering::Relaxed);
         // Une vidéo s'enregistre : pas de décompte.
         w.on_beat(beat(Some(IdleReply { id: 5, minutes: 30, held: true, ..Default::default() })));
         assert_eq!(r.idle.lock().unwrap().last().unwrap().as_ref().unwrap().ends_in, None);

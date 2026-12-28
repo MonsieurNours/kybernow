@@ -42,7 +42,7 @@ The Station decides, and only on a heartbeat that has just told it the person st
 
 - **The countdown only moves if the app says the notice is on screen.** An app that doesn't show it keeps its session, warned or not.
 - **An earlier app** (0.13.5 and older) says nothing about activity: its session is never closed. Neither are its guests of the same version, and the host then waits for them to leave.
-- **A cut, sleep, a Station restarting**: past 20 seconds without news, the notice comes back with its full two minutes. The connection coming back isn't an action.
+- **A cut, sleep, a Station restarting**: past 20 seconds without news, the notice comes back with its full two minutes. The connection coming back isn't an action. While a picture is reconnecting, the notice couldn't be seen: the countdown waits.
 - **The computer's or device's time** isn't used: only durations, on clocks that never go back.
 - **A long loading time**: nothing counts before the first picture. After that, waiting for a game without touching anything is an absence like any other, with the same notice.
 - **Setting shortened mid-session**: two minutes of notice, even if the new duration has already passed. Lengthened or “Never”: the notice goes away.

@@ -42,7 +42,7 @@ La Station décide, et seulement à un signe de vie qui vient de lui dire que la
 
 - **Le décompte n'avance que si l'app dit que l'avis est à l'écran.** Une app qui ne le montre pas garde sa session, prévenue ou non.
 - **Une app d'avant** (0.13.5 et plus ancienne) ne dit rien de l'activité : sa session n'est jamais fermée. Ses invités de la même version non plus, et l'hôte attend alors leur départ.
-- **Coupure, veille, Station qui redémarre** : au-delà de 20 secondes sans nouvelles, l'avis revient avec ses deux minutes entières. Un retour de la connexion n'est pas une action.
+- **Coupure, veille, Station qui redémarre** : au-delà de 20 secondes sans nouvelles, l'avis revient avec ses deux minutes entières. Un retour de la connexion n'est pas une action. Pendant qu'une image se reconnecte, l'avis ne se verrait pas : le décompte attend.
 - **L'heure de l'ordinateur ou de l'appareil** ne sert pas : des durées seulement, sur des horloges qui ne reculent pas.
 - **Chargement long** : rien ne compte avant la première image. Ensuite, attendre un jeu sans rien toucher est une absence comme une autre, avec le même avis.
 - **Réglage raccourci en pleine session** : deux minutes d'avis, même si la nouvelle durée est déjà passée. Rallongé ou « Jamais » : l'avis s'en va.
