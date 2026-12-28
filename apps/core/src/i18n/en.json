@@ -474,6 +474,11 @@
     "station_too_old": "Update KyberNow Station to change these settings from here."
   },
   "titles": {
+    "note": {
+      "cutOne": "One more title isn’t in this list: favorites and recently played ones come first.",
+      "cut": "{n} more titles aren’t in this list: favorites and recently played ones come first.",
+      "outside": "Some games are on an external drive. Reload the list in Admin to add them: the Mac will ask for access to that drive."
+    },
     "when": {
       "morning": "This morning",
       "afternoon": "This afternoon",

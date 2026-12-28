@@ -12,7 +12,7 @@ import org.json.JSONObject
  * titre choisi. Tout vient du cœur ([Native.titles], `kybernow_core::titles::call_json`) ; ici, sa forme en Kotlin.
  *
  * [Titles.open] une fois au lancement ; [ConsoleClient.syncTitles] après chaque réponse de l'ordinateur ; [Titles.view]
- * pour l'accueil ; `title` dans les paramètres de la session pour ouvrir un titre ; [SessionListener.onTitle] ensuite.
+ * pour l'accueil ; `title` dans les paramètres de la session pour ouvrir un titre, [Native.sessionOpenTitle] si elle est déjà ouverte ; [SessionListener.onTitle] ensuite.
  */
 data class HomeTitle(
     val id: String,
@@ -101,7 +101,14 @@ data class HomeTitles(
 data class TitleProgress(val text: String, val problem: Boolean, val waiting: Boolean)
 
 /** Les réglages des titres, pour un appareil de confiance : tous, cachés compris. [guests] : `none`, `favourites`, `home`. */
-data class TitlesSettings(val show: Boolean, val guests: String, val shown: Int, val titles: List<HomeTitle>)
+data class TitlesSettings(
+    val show: Boolean,
+    val guests: String,
+    val shown: Int,
+    val titles: List<HomeTitle>,
+    /** Ce que la liste ne montre pas, et pourquoi (trop de titres, disque externe). */
+    val notes: List<String>,
+)
 
 object Titles {
     /** [directory] : un dossier privé de l'app, hors des sauvegardes (`noBackupFilesDir`). */
@@ -127,6 +134,14 @@ object Titles {
     /** Au lancement : efface ce qui reste d'ordinateurs que l'app n'a plus. */
     fun keepOnly(computers: List<String>) {
         call(0, "keep_only") { put("computers", JSONArray(computers)) }
+    }
+
+    /**
+     * Aucune liste ni image n'est demandée tant que [on] est vrai. Une session d'un ordinateur le fait seule ; à l'app de
+     * le dire pour le reste (une partie sur une console).
+     */
+    fun pause(on: Boolean) {
+        call(0, "pause") { put("on", on) }
     }
 
     /** [json] : celui de [SessionListener.onTitle]. */
@@ -158,7 +173,7 @@ suspend fun ConsoleClient.titlesSettings(show: Boolean? = null, guests: String? 
     titles("settings", { putOpt("show", show).putOpt("guests", guests).putOpt("id", title).putOpt("shown", shown) }) {
         val o = it as? JSONObject
         val list = o?.optJSONObject("list")
-        TitlesSettings(list?.optBoolean("show") ?: true, o?.optString("guests") ?: "none", o?.optInt("shown") ?: 0, HomeTitle.list(list?.optJSONArray("titles")))
+        TitlesSettings(list?.optBoolean("show") ?: true, o?.optString("guests") ?: "none", o?.optInt("shown") ?: 0, HomeTitle.list(list?.optJSONArray("titles")), (0 until (o?.optJSONArray("notes")?.length() ?: 0)).map { o!!.getJSONArray("notes").optString(it) })
     }
 
 /** Les titres que l'hôte d'un partage laisse voir ([HomeTitles.canLaunch] faux). */

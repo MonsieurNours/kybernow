@@ -458,6 +458,7 @@
   },
   "titles": {
     "unknown": "Ce jeu ou cette app n'est plus sur l'ordinateur.",
-    "noImage": "Image introuvable."
+    "noImage": "Image introuvable.",
+    "noSession": "Aucune session de cet appareil n'est ouverte."
   }
 }

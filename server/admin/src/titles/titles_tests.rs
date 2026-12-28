@@ -242,6 +242,29 @@ async fn un_titre_passe_avant_l_app_du_debut() {
     assert!(feed.contains("s'ouvre") && !feed.contains("Valrouge") && !feed.contains("steam-10"), "{feed}");
 }
 
+/// Choisi pendant la session : les mêmes droits, pour l'appareil en session.
+#[tokio::test]
+async fn un_titre_choisi_pendant_la_session() {
+    let st = with_titles(station());
+    let s = &st.s;
+    let open = |path, who: &'static str, id: &'static str| async move { call(s, path, &Method::POST, &format!("/api/titles/{id}/open"), &basic(who), &json!({ "device_id": format!("id-{who}") }).to_string()).await };
+    assert_eq!(open(Path::Lan, "added", "steam-101").await.0, StatusCode::CONFLICT);
+    call(s, Path::Lan, &Method::POST, "/api/stream/prepare", &basic("added"), &prepare("id-added", "")).await;
+    let (status, v) = open(Path::Tunnel, "added", "steam-101").await;
+    assert_eq!((status, &v["title"]["id"], &v["title"]["state"]), (StatusCode::OK, &json!("steam-101"), &json!("starting")), "{v}");
+    let v = call(s, Path::Lan, &Method::POST, "/api/stream/heartbeat", &basic("added"), r#"{"device_id":"id-added"}"#).await.1;
+    assert_eq!(v["title"]["id"], "steam-101");
+    // Un autre appareil, un titre caché ou inconnu, une page du relais, personne.
+    assert_eq!(open(Path::Lan, "trusted", "steam-101").await.0, StatusCode::CONFLICT);
+    assert_eq!(call(s, Path::Lan, &Method::POST, "/api/titles/steam-101/open", &basic("trusted"), r#"{"device_id":"id-added"}"#).await.0, StatusCode::CONFLICT);
+    put(s, "/api/computer/titles/steam-102", "trusted", json!({ "shown": false })).await;
+    for id in ["steam-102", "steam-999"] {
+        assert_eq!(open(Path::Lan, "added", id).await.1["title"], json!({ "id": null, "state": "unknown", "launcher": null }), "{id}");
+    }
+    assert_eq!(open(Path::Page, "added", "steam-101").await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(s, Path::Lan, &Method::POST, "/api/titles/steam-101/open", &HeaderMap::new(), "{}").await.0, StatusCode::UNAUTHORIZED);
+}
+
 #[tokio::test]
 async fn un_ami_voit_les_apps_permises_et_rien_d_autre() {
     let st = with_titles(station());

@@ -127,7 +127,7 @@ pub struct Shared {
     /// référence (vrai) ou retrouvé une image clé (faux) ; la partie redemande l'image clé à la console.
     pub key_hook: Mutex<Option<Arc<dyn Fn(bool) + Send + Sync>>>,
     /// Le nom du titre choisi et celui de l'ordinateur, pour dire ce qu'il devient.
-    title: Option<(String, String)>,
+    title: Mutex<Option<(String, String)>>,
 }
 
 /// Multi-écrans : ce que la plateforme a reçu de `Platform::on_screens`.
@@ -170,7 +170,7 @@ impl Shared {
             clipboard: None,
             audio: Mutex::new(None),
             silenced: Arc::new(AtomicBool::new(false)),
-            title: None,
+            title: Mutex::new(None),
             key_hook: Mutex::new(None),
         })
     }
@@ -606,8 +606,8 @@ impl Platform for LinuxPlatform {
 
     /// Le titre choisi (docs/titres.md) : l'avis du cœur, à chaque étape.
     fn on_title(&self, progress: &kybernow_core::titles::Progress) {
-        let Some((title, computer)) = self.0.title.as_ref() else { return };
-        let text = progress.text(title, computer, kybernow_core::i18n::current());
+        let Some((title, computer)) = self.0.title.lock().unwrap().clone() else { return };
+        let text = progress.text(&title, &computer, kybernow_core::i18n::current());
         if !text.is_empty() {
             self.0.send(SessionEvent::Title(text));
         }
@@ -741,6 +741,14 @@ impl InputPlatform for InputCallbacks {
 pub struct Handle {
     pub shared: Arc<Shared>,
     pub session: Arc<Session>,
+}
+
+impl Handle {
+    /// Un titre choisi alors que cette session est ouverte ; la suite se dit comme pour celui du début.
+    pub fn open_title(&self, title: crate::titles::TitleRow, computer: String) {
+        *self.shared.title.lock().unwrap() = Some((title.name, computer));
+        self.session.open_title(&title.id);
+    }
 }
 
 pub fn core_profile(p: Profile) -> CoreProfile {
@@ -880,7 +888,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
         audio: Mutex::new(None),
         silenced: Arc::new(AtomicBool::new(false)),
         key_hook: Mutex::new(None),
-        title: title.as_ref().map(|t| (t.name.clone(), host.name.clone())),
+        title: Mutex::new(title.as_ref().map(|t| (t.name.clone(), host.name.clone()))),
     });
     // Le pointeur de l'ordinateur : position et forme, pour la fenêtre.
     let weak = Arc::downgrade(&shared);

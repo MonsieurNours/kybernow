@@ -7,7 +7,9 @@
 //   client.syncTitles(computer: id)      après chaque réponse de l'ordinateur
 //   Titles.view(computer: id)            ce que montre l'accueil
 //   SessionEngine.Params.title = id      ouvrir un titre
+//   SessionEngine.openTitle(id)          la session déjà ouverte
 //   SessionEngine.onTitle                ce qu'il devient
+//   Titles.pause(vrai)                   rien n'est demandé (une partie sur une console)
 
 import Foundation
 @_implementationOnly import CKyberNow
@@ -135,6 +137,12 @@ public enum Titles {
         _ = try? call(nil, "keep_only", ["computers": computers])
     }
 
+    /// Aucune liste ni image n'est demandée tant que c'est vrai. Une session
+    /// d'un ordinateur le fait seule ; à l'app de le dire pour le reste.
+    public static func pause(_ on: Bool) {
+        _ = try? call(nil, "pause", ["on": on])
+    }
+
     static var clock: [String: Any] {
         ["now": Int(Date().timeIntervalSince1970), "utc_offset": TimeZone.current.secondsFromGMT()]
     }
@@ -162,12 +170,15 @@ public struct TitlesSettings: Equatable, Sendable {
     /// Combien sont montrés.
     public let shown: Int
     public let titles: [HomeTitle]
+    /// Ce que la liste ne montre pas, et pourquoi (trop de titres, disque externe).
+    public let notes: [String]
 
     init(_ o: [String: Any]) {
         let list = o["list"] as? [String: Any] ?? [:]
         show = list["show"] as? Bool ?? true
         guests = (o["guests"] as? String).flatMap(TitlesGuests.init) ?? .none
         shown = (o["shown"] as? NSNumber)?.intValue ?? 0
+        notes = o["notes"] as? [String] ?? []
         titles = (list["titles"] as? [[String: Any]] ?? []).compactMap(HomeTitle.init)
     }
 }

@@ -69,7 +69,7 @@ fn une_reponse_abimee_ou_plus_recente() {
     let t = Titles::read(&v);
     assert_eq!(t.titles.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["Une autre boutique", "Un nom"]);
     assert_eq!((t.titles[0].source, t.titles[0].game, &t.titles[0].image, t.titles[0].opened), (Source::App, false, &None, None));
-    let many: Vec<Value> = (0..2000).map(|i| json!({ "id": format!("a-{i}"), "name": "X" })).collect();
+    let many: Vec<Value> = (0..3000).map(|i| json!({ "id": format!("a-{i}"), "name": "X" })).collect();
     assert_eq!(Titles::read(&json!({ "titles": many })).titles.len(), MAX_TITLES);
     assert_eq!(Titles::read(&Value::Null), Titles::default());
 }
@@ -188,10 +188,15 @@ fn inchangee_refusee_ou_interrompue() {
     let root = temp();
     let store = Store::new(&root);
     let html = b"<!doctype html>".to_vec();
-    let (port, _) = fake_admin_replies(vec![ok(&wire()), (304, vec![]), (200, html), (403, b"{}".to_vec())]);
+    let (port, seen) = fake_admin_replies(vec![ok(&wire()), (304, vec![]), (200, html), (403, b"{}".to_vec())]);
     let c = Console::new("127.0.0.1", port, "mac", "secret", None);
-    // Une session s'ouvre : la liste est là, les images attendront.
-    assert_eq!(store.sync(&c, "pc", &info(json!({ "show": true, "version": "v1" })), &|| false).unwrap(), Synced::Changed);
+    let v1 = info(json!({ "show": true, "version": "v1" }));
+    // Pendant une session : rien n'est demandé.
+    assert_eq!(store.sync(&c, "pc", &v1, &|| false).unwrap(), Synced::Same);
+    assert!(seen.lock().unwrap().is_empty());
+    // Une session s'ouvre après la liste : les images attendront.
+    let left = std::cell::Cell::new(1);
+    assert_eq!(store.sync(&c, "pc", &v1, &|| left.replace(0) > 0).unwrap(), Synced::Changed);
     assert!(store.image("pc", &format!("{}.jpg", "a1".repeat(16))).is_none());
     assert_eq!(c.titles(Some("v1")).unwrap(), None);
     // Une page au lieu d'une image n'est pas gardée.
@@ -275,4 +280,114 @@ fn les_reglages() {
     let s = TitlesSettings::read(&json!({ "show": true, "guests": "favourites", "titles": [{ "id": "a-1", "name": "X", "shown": false }, { "id": "a-2", "name": "Y", "shown": true }] }));
     assert_eq!((s.guests, s.shown(), s.list.titles.len(), s.list.can_change), (Guests::Favourites, 1, 2, true));
     assert_eq!(Guests::parse("tout le monde"), Guests::None);
+}
+
+/// L'hôte coupe les titres, puis les rallume : les favoris d'ici reviennent.
+#[test]
+fn des_favoris_gardes_quand_les_titres_sont_coupes() {
+    let root = temp();
+    let store = Store::new(&root);
+    let mut v = wire();
+    v["can_change"] = json!(false);
+    let (port, _) = fake_admin_replies(vec![ok(&v)]);
+    let c = Console::new("127.0.0.1", port, "mac", "secret", None);
+    store.save("pc", &Titles::read(&v));
+    write(&store.dir("pc").join(format!("{}.jpg", "a1".repeat(16))), JPEG);
+    store.set_favourite(&c, "pc", "app-1", true).unwrap();
+    let off = info(json!({ "show": false, "version": "x" }));
+    assert_eq!(store.sync(&c, "pc", &off, &|| true).unwrap(), Synced::Gone);
+    assert_eq!(store.sync(&c, "pc", &off, &|| true).unwrap(), Synced::Same);
+    // Ni liste ni image ; seulement les favoris.
+    assert_eq!(std::fs::read_dir(store.dir("pc")).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>(), [FAVOURITES]);
+    assert_eq!(store.load("pc"), None);
+    let left = std::cell::Cell::new(1);
+    store.sync(&c, "pc", &info(json!({ "show": true, "version": "v1" })), &|| left.replace(0) > 0).unwrap();
+    assert!(store.load("pc").unwrap().find("app-1").unwrap().favourite);
+    store.forget("pc");
+    assert!(!store.dir("pc").exists());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Un ordinateur lent ne bloque ni l'accueil ni l'oubli, et sa réponse tardive
+/// ne fait rien revenir.
+#[test]
+fn aucun_verrou_pendant_le_reseau() {
+    let root = temp();
+    let store = std::sync::Arc::new(Store::new(&root));
+    // Il accepte, puis ne répond qu'au signal.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let slow = std::thread::spawn(move || {
+        let first = listener.accept();
+        let _ = wait.recv_timeout(Duration::from_secs(10));
+        drop(first);
+    });
+    store.save("lent", &Titles::read(&wire()));
+    store.save("autre", &Titles { can_change: false, ..Titles::read(&wire()) });
+    let syncing = {
+        let store = store.clone();
+        std::thread::spawn(move || {
+            let c = Console::new("127.0.0.1", port, "mac", "secret", None);
+            store.sync(&c, "lent", &info(json!({ "show": true, "version": "v2" })), &|| true)
+        })
+    };
+    let at = std::time::Instant::now();
+    while !store.lock().syncing.contains("lent") {
+        assert!(at.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let offline = Console::new("127.0.0.1", 1, "mac", "secret", None);
+    let at = std::time::Instant::now();
+    // Une seule mise à jour de cet ordinateur ; les autres gestes passent.
+    assert_eq!(store.sync(&offline, "lent", &info(json!({ "show": true, "version": "v2" })), &|| true).unwrap(), Synced::Same);
+    assert!(store.set_favourite(&offline, "autre", "app-1", true).unwrap().unwrap().find("app-1").unwrap().favourite);
+    store.forget("lent");
+    assert!(at.elapsed() < Duration::from_secs(1), "{:?}", at.elapsed());
+    go.send(()).unwrap();
+    slow.join().unwrap();
+    let _ = syncing.join().unwrap();
+    assert_eq!((store.load("lent"), store.lock().syncing.len()), (None, 0));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn la_pause_des_ponts() {
+    let v: Value = serde_json::from_str(&call_json(None, r#"{"call":"pause","on":true}"#)).unwrap();
+    assert_eq!((v["code"].as_i64(), free()), (Some(0), false));
+    call_json(None, r#"{"call":"pause","on":false}"#);
+    assert!(!PAUSED.load(Ordering::SeqCst));
+    // Une session du cœur suffit à les retenir.
+    let playing = in_session();
+    assert!(!free());
+    drop(playing);
+}
+
+/// Une liste d'un prêt porte ses icônes.
+#[test]
+fn une_longue_liste_de_pret() {
+    let titles: Vec<Value> = (0..60).map(|i| json!({ "id": format!("a-{i}"), "name": format!("App {i}"), "kind": "app", "source": "app", "data": "A".repeat(80 * 1024) })).collect();
+    let (port, _) = fake_admin_replies(vec![ok(&json!({ "show": true, "titles": titles }))]);
+    let c = Console::new("127.0.0.1", port, "mac", "secret", None);
+    let t = c.lend_titles("lea", "x").unwrap();
+    assert!(t.titles.len() == 60 && t.titles.iter().all(|t| t.data.is_some()));
+}
+
+#[test]
+fn ce_que_la_liste_ne_montre_pas() {
+    let of = |cut: u64, left_out: u64| TitlesSettings::read(&json!({ "show": true, "guests": "none", "cut": cut, "left_out": left_out, "titles": [] }));
+    assert!(of(0, 0).notes(Lang::Fr).is_empty());
+    assert!(of(1, 0).notes(Lang::Fr)[0].starts_with("Un autre titre"));
+    let both = of(812, 1).notes(Lang::En);
+    assert!(both.len() == 2 && both[0].starts_with("812 more titles") && both[1].contains("external drive"));
+}
+
+/// Un titre choisi pendant une session.
+#[test]
+fn ouvrir_un_titre_pendant_la_session() {
+    let (port, seen) = fake_admin_replies(vec![ok(&json!({ "title": { "id": "steam-101", "state": "starting", "launcher": null } })), (404, b"{}".to_vec()), (409, b"{}".to_vec())]);
+    let c = Console::new("127.0.0.1", port, "mac", "secret", None);
+    let ask = || c.open_title("steam-101", "id-mac").unwrap().unwrap().state;
+    assert_eq!((ask(), ask(), ask()), (State::Starting, State::Unknown, State::Unknown));
+    assert_eq!(seen.lock().unwrap()[0].0, "POST /api/titles/steam-101/open HTTP/1.1\n{\"device_id\":\"id-mac\"}");
 }

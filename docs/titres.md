@@ -25,9 +25,10 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link. Code 
 
 - Les jeux viennent des fichiers que chaque lanceur tient sur l'ordinateur. **Aucune requête ne part vers un service**, ni pour la liste, ni pour les images.
 - Un jeu passe avant son raccourci du menu : un nom ne paraît qu'une fois.
-- 400 titres au plus, les jeux d'abord. Les outils de Steam, les désinstalleurs, les notices et les outils d'administration de Windows ne sont pas montrés d'office.
+- 1000 titres au plus. Au-delà, restent d'abord les favoris et les lanceurs, 200 apps, puis les jeux joués le plus récemment ; les réglages disent combien de titres sont laissés de côté. Les outils de Steam, les désinstalleurs, les notices et les outils d'administration de Windows ne sont pas montrés d'office.
 - **Lecture prudente.** Ces fichiers appartiennent à d'autres programmes : tailles, nombre et profondeur bornés, un fichier abîmé est ignoré, un chemin doit être absolu et sur un disque de l'ordinateur.
-- **Quand.** La liste est gardée. Elle est relue avec le compte de l'utilisateur quand un appareil la demande et qu'un dossier de jeux ou d'apps a changé, au plus toutes les deux minutes. **Jamais pendant une session ni un prêt** : rien ne tourne en jeu.
+- **Quand.** La liste est gardée. Elle est relue avec le compte de l'utilisateur quand un appareil la demande et qu'un dossier de jeux ou d'apps a changé, au plus toutes les deux minutes. **Jamais pendant une session ni un prêt** : rien ne tourne en jeu, et une lecture commencée s'arrête quand une session s'ouvre, puis reprend après elle. Elle passe après tout le reste de l'ordinateur.
+- **Disques du Mac.** Un disque du réseau n'est jamais lu. Un disque externe ne l'est qu'après « Relire la liste » dans Admin : macOS demande alors l'accès à la personne, qui sait pourquoi.
 
 ### Images
 
@@ -42,7 +43,7 @@ Une jaquette en portrait déjà présente sur l'ordinateur (celle choisie dans S
 | Appareil ajouté par une invitation, invité d'un partage, compte qui a seulement « Regarder » | selon « Titres que voient les invités » : **Aucun** (d'office), Vos favoris, Ceux de l'accueil | non |
 | L'ami d'un prêt | les apps permises dans Prêt, et rien d'autre | celles-là |
 
-- **Ce qui est caché de l'accueil l'est pour tous**, et ne se lance pas non plus depuis Link. Seuls les réglages d'un appareil de confiance et Admin le montrent.
+- **Ce qui est caché de l'accueil l'est pour tous**, et ne se lance pas non plus depuis Link. Un jeu caché le reste sous son raccourci, sous le même nom chez un autre lanceur, ou quand son disque est débranché. Seuls les réglages d'un appareil de confiance et Admin le montrent.
 - Un identifiant caché, refusé ou inconnu donne la même réponse.
 - La liste et les images ne passent jamais par une page servie par le relais, seulement par le tunnel chiffré des apps ([relais.md](relais.md)).
 - Aucun titre n'est écrit dans un journal, ni dans le fil d'Admin.
@@ -65,12 +66,14 @@ L'app envoie **l'identifiant du titre**, jamais un chemin ni une adresse. La Sta
 | `launcher` | son lanceur était fermé, il s'ouvre d'abord |
 | `updating` | une mise à jour attend : le lanceur l'installe avant de l'ouvrir |
 | `open` | ouvert |
-| `front` | déjà ouvert, ramené devant (sous Linux, seulement signalé : Wayland ne le permet pas) |
+| `front` | déjà ouvert, ramené devant (sous Linux, seulement signalé : Wayland ne le permet pas). Sous Windows et sur Mac, un programme du dossier du jeu sans fenêtre n'est pas le jeu : le titre est demandé quand même |
 | `late` | toujours verrouillée au bout de 2 min : abandonné |
 | `silent` | demandé, mais pas vu au bout de 3 min |
 | `gone` | plus installé |
 | `failed` | le système a refusé |
 | `unknown` | pas un titre pour cet appareil |
+
+**Session déjà ouverte.** `POST /api/titles/{id}/open` `{"device_id"}` ouvre un titre dans la session de cet appareil, avec les mêmes droits et la même réponse `title` ; la suite vient par le signe de vie. `409` : cet appareil n'a pas de session.
 
 La session s'ouvre dans tous les cas. Un titre lancé de l'accueil n'est jamais fermé à la fin de la session (une partie non sauvegardée serait perdue), sauf s'il est aussi l'app du début de session de cet appareil, avec « Fermer l'app à la fin ».
 
@@ -82,9 +85,10 @@ La **durée de la dernière partie** court du moment où le jeu est ouvert à ce
 |---|---|
 | `GET /api/titles` | la liste pour cet appareil ; `ETag`, et `304` avec `If-None-Match` |
 | `GET /api/titles/image/{name}` | une image de cette liste |
+| `POST /api/titles/{id}/open` | ouvrir ce titre dans la session de cet appareil, déjà ouverte |
 | `POST /api/share/titles` | `{"guest", "image"?}`, secret de l'invité en en-tête |
-| `POST /api/lend/titles` | `{"login", "password"}` ou jeton de compte : les apps permises, icône comprise (`data`). L'`id` de l'une d'elles, dans `title` de `/api/lend/borrow`, l'ouvre à l'arrivée de l'ami |
-| `GET`, `PUT /api/computer/titles` | réglages : `show`, `guests` (`none`, `favourites`, `home`), et tous les titres |
+| `POST /api/lend/titles` | `{"login", "password"}` ou jeton de compte : les apps permises, icône de 128 pixels comprise (`data`). L'`id` de l'une d'elles, dans `title` de `/api/lend/borrow`, l'ouvre à l'arrivée de l'ami |
+| `GET`, `PUT /api/computer/titles` | réglages : `show`, `guests` (`none`, `favourites`, `home`), et tous les titres ; `cut`, ceux laissés de côté ; `left_out`, sur Mac, les bibliothèques d'un disque externe pas encore lu |
 | `PUT /api/computer/titles/{id}` | `favourite`, `shown` |
 
 `resume` : le titre à reprendre, en tête de liste. `info` porte `titles: {"show", "version"}` : absent d'une Station d'avant, `null` pour qui ne voit rien. L'app redemande la liste quand `version` change.
@@ -109,9 +113,9 @@ Origine, état ou valeur inconnus : l'app montre une app sans origine, ne dit ri
 `titles.rs`. Une app en Rust :
 
 1. `Store::new(dossier privé)` au lancement, puis `keep_only` avec ses ordinateurs ;
-2. `Store::sync` après chaque `info`, hors du fil de l'interface : la liste si sa version a changé, puis les images qui manquent. Une Station qui ne montre plus de titres à cet appareil fait tout effacer ;
+2. `Store::sync` après chaque `info`, hors du fil de l'interface : la liste si sa version a changé, puis les images qui manquent. Une Station qui ne montre plus de titres à cet appareil fait effacer la liste et les images ; ses favoris (des identifiants) restent jusqu'au retrait de l'ordinateur. `keep_going` : `titles::free`, faux pendant une session ; `titles::pause` pour le reste (une partie sur une console) ;
 3. `shelf(Store::load)` pour la rangée, `Titles::search` et `sources` pour « Tout voir », `opened_text` (« Hier, 1 h 20 »), `drawn` pour une jaquette sans image ;
-4. `SessionParams::title` pour ouvrir un titre ; `Platform::on_title` dit ce qu'il devient, `Progress::text` l'écrit ;
+4. `SessionParams::title` pour ouvrir un titre ; `Platform::on_title` dit ce qu'il devient, `Progress::text` l'écrit ; `Session::open_title` si la session est déjà ouverte ;
 5. `Store::set_favourite` : sur l'ordinateur depuis un appareil de confiance, chez lui sinon ;
 6. `Store::forget` quand l'ordinateur est retiré. 40 Mio d'images au plus par ordinateur.
 

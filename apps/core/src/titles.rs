@@ -7,10 +7,11 @@
 //! envoie un identifiant ([`crate::session::SessionParams::title`]), rien
 //! d'autre. Aucun nom de titre dans le journal.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -21,9 +22,11 @@ use crate::computer::SettingsError;
 use crate::console::{Console, ConsoleError, Info};
 use crate::i18n::{Catalog, Lang, tr};
 
-/// Ce qu'on accepte d'une Station : elle en donne 400 au plus.
-const MAX_TITLES: usize = 500;
-const MAX_LIST: u64 = 2 * 1024 * 1024;
+/// Ce qu'on accepte d'une Station : elle en donne 1000 au plus.
+const MAX_TITLES: usize = 2000;
+const MAX_LIST: u64 = 4 * 1024 * 1024;
+/// Une liste d'un prêt porte ses icônes.
+const MAX_LENT: u64 = 8 * 1024 * 1024;
 const MAX_IMAGE: u64 = 512 * 1024;
 /// Images gardées par ordinateur.
 const MAX_STORED: u64 = 40 * 1024 * 1024;
@@ -478,11 +481,24 @@ impl Guests {
 pub struct TitlesSettings {
     pub guests: Guests,
     pub list: Titles,
+    /// Titres laissés de côté parce qu'il y en a trop.
+    pub cut: u64,
+    /// Station Mac : bibliothèques sur un disque externe, pas lues tant que
+    /// personne n'a demandé de relire la liste.
+    pub left_out: u64,
 }
 
 impl TitlesSettings {
     fn read(v: &Value) -> TitlesSettings {
-        TitlesSettings { guests: Guests::parse(text(v, "guests").unwrap_or_default()), list: Titles { can_change: true, ..Titles::read(v) } }
+        let count = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
+        TitlesSettings { cut: count("cut"), left_out: count("left_out"), guests: Guests::parse(text(v, "guests").unwrap_or_default()), list: Titles { can_change: true, ..Titles::read(v) } }
+    }
+
+    /// Ce que la liste ne montre pas, et pourquoi ; vide : rien à dire.
+    pub fn notes(&self, lang: Lang) -> Vec<String> {
+        let cut = (self.cut > 0).then(|| tr(lang, if self.cut == 1 { "titles.note.cutOne" } else { "titles.note.cut" }, &[("n", &self.cut.to_string())]));
+        let outside = (self.left_out > 0).then(|| tr(lang, "titles.note.outside", &[]));
+        cut.into_iter().chain(outside).collect()
     }
 
     /// Combien sont montrés à l'accueil.
@@ -502,8 +518,8 @@ fn image(resp: ureq::Response) -> Result<Vec<u8>, ConsoleError> {
     Ok(bytes)
 }
 
-fn list(resp: ureq::Response) -> Result<Titles, ConsoleError> {
-    let v: Value = serde_json::from_reader(resp.into_reader().take(MAX_LIST)).map_err(|e| ConsoleError::Invalid(e.to_string()))?;
+fn list(resp: ureq::Response, max: u64) -> Result<Titles, ConsoleError> {
+    let v: Value = serde_json::from_reader(resp.into_reader().take(max)).map_err(|e| ConsoleError::Invalid(e.to_string()))?;
     Ok(Titles::read(&v))
 }
 
@@ -521,10 +537,24 @@ impl Console {
             }
             match r.call() {
                 Ok(resp) if resp.status() == 304 => Ok(None),
-                Ok(resp) => list(resp).map(Some),
+                Ok(resp) => list(resp, MAX_LIST).map(Some),
                 Err(ureq::Error::Status(403 | 404 | 405, _)) => Ok(Some(Titles::default())),
                 Err(e) => Err(self.failure(e)),
             }
+        })
+    }
+
+    /// `POST /api/titles/{id}/open` : ouvrir ce titre pendant la session de cet
+    /// appareil. Refusé, ou Station d'avant : [`State::Unknown`].
+    pub fn open_title(&self, id: &str, device_id: &str) -> Result<Option<Progress>, ConsoleError> {
+        let path = format!("api/titles/{}/open", crate::console::path_segment(id));
+        self.retry_on_refused_token(|| match self.request("POST", &path, WITHIN).send_json(json!({ "device_id": device_id })) {
+            Ok(resp) => {
+                let v: Value = serde_json::from_reader(resp.into_reader().take(64 * 1024)).map_err(|e| ConsoleError::Invalid(e.to_string()))?;
+                Ok(progress(&v["title"]).ok().flatten())
+            }
+            Err(ureq::Error::Status(403..=409, _)) => Ok(Some(Progress { state: State::Unknown, launcher: None })),
+            Err(e) => Err(self.failure(e)),
         })
     }
 
@@ -544,7 +574,7 @@ impl Console {
     /// peut pas les lancer. Refus, ou Station d'avant : rien.
     pub fn guest_titles(&self, guest: &str, secret: &str) -> Result<Titles, ConsoleError> {
         match self.guest_call(secret, json!({ "guest": guest })) {
-            Ok(resp) => list(resp),
+            Ok(resp) => list(resp, MAX_LIST),
             Err(ConsoleError::Http { status: 403..=405, .. }) => Ok(Titles::default()),
             Err(e) => Err(e),
         }
@@ -560,7 +590,7 @@ impl Console {
     /// une fois par ouverture de la carte suffit.
     pub fn lend_titles(&self, login: &str, password: &str) -> Result<Titles, ConsoleError> {
         match self.request("POST", "api/lend/titles", WITHIN).send_json(json!({ "login": login, "password": password })) {
-            Ok(resp) => list(resp),
+            Ok(resp) => list(resp, MAX_LENT),
             Err(ureq::Error::Status(403 | 404 | 405 | 503, _)) => Ok(Titles::default()),
             Err(e) => Err(self.failure(e)),
         }
@@ -599,8 +629,67 @@ impl Console {
 /// sauvegarde en ligne.
 pub struct Store {
     root: PathBuf,
-    /// Une mise à jour à la fois.
-    busy: Mutex<()>,
+    /// Tenu le temps d'écrire sur l'appareil, jamais pendant un appel au réseau.
+    inner: Mutex<Inner>,
+}
+
+/// Les favoris d'un appareil qui n'est pas de confiance.
+const FAVOURITES: &str = "favourites.json";
+
+#[derive(Default)]
+struct Inner {
+    /// Les ordinateurs dont la copie se met à jour.
+    syncing: HashSet<String>,
+    /// Ce qui a changé ici pendant ce temps : la réponse en route ne vaut plus.
+    turns: HashMap<String, u64>,
+}
+
+impl Inner {
+    fn turn(&self, computer: &str) -> u64 {
+        self.turns.get(computer).copied().unwrap_or(0)
+    }
+
+    fn pass(&mut self, computer: &str) {
+        *self.turns.entry(computer.to_string()).or_default() += 1;
+    }
+}
+
+/// Une mise à jour en cours, jusqu'à sa fin.
+struct Syncing<'a>(&'a Store, &'a str);
+
+impl Drop for Syncing<'_> {
+    fn drop(&mut self) {
+        self.0.lock().syncing.remove(self.1);
+    }
+}
+
+/// Sessions ouvertes dans cette app, et pause demandée par elle.
+static SESSIONS: AtomicUsize = AtomicUsize::new(0);
+static PAUSED: AtomicBool = AtomicBool::new(false);
+
+/// Tenu par chaque session ([`crate::session::Session`]) tant qu'elle dure.
+pub(crate) struct InSession(());
+
+pub(crate) fn in_session() -> InSession {
+    SESSIONS.fetch_add(1, Ordering::SeqCst);
+    InSession(())
+}
+
+impl Drop for InSession {
+    fn drop(&mut self) {
+        SESSIONS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// L'app s'occupe d'autre chose (une partie sur une console, un appel
+/// important) : aucune liste, aucune image jusqu'à `false`.
+pub fn pause(on: bool) {
+    PAUSED.store(on, Ordering::SeqCst);
+}
+
+/// `keep_going` de [`Store::sync`] : ni session, ni pause.
+pub fn free() -> bool {
+    SESSIONS.load(Ordering::SeqCst) == 0 && !PAUSED.load(Ordering::SeqCst)
 }
 
 /// Ce que [`Store::sync`] a changé.
@@ -615,7 +704,11 @@ pub enum Synced {
 
 impl Store {
     pub fn new(root: impl Into<PathBuf>) -> Store {
-        Store { root: root.into(), busy: Mutex::new(()) }
+        Store { root: root.into(), inner: Mutex::default() }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// `computer` : l'identifiant que l'app donne à cet ordinateur.
@@ -629,7 +722,7 @@ impl Store {
         let dir = self.dir(computer);
         let mut t = Titles::read(&read_json(&dir.join("list.json"))?);
         if !t.can_change {
-            let mine: BTreeMap<String, bool> = read_json(&dir.join("favourites.json")).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+            let mine: BTreeMap<String, bool> = read_json(&dir.join(FAVOURITES)).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
             for x in &mut t.titles {
                 x.favourite = mine.get(&x.id).copied().unwrap_or(x.favourite);
             }
@@ -646,20 +739,40 @@ impl Store {
 
     /// Après chaque `info` d'un ordinateur, hors du fil de l'interface : la
     /// liste si elle a changé, puis les images qui manquent, celles de la
-    /// rangée d'abord. `keep_going` : faux arrête entre deux images (une
-    /// session s'ouvre, l'app part) ; la suite viendra au prochain appel.
+    /// rangée d'abord. `keep_going` ([`free`]) : faux ne demande rien, ou arrête
+    /// entre deux images (une session s'ouvre) ; la suite viendra au prochain
+    /// appel.
+    /// Aucun verrou n'est tenu pendant un appel au réseau : [`Self::forget`] et
+    /// [`Self::set_favourite`] n'attendent jamais, et ce qu'ils changent n'est
+    /// pas repris par une réponse partie avant eux.
     pub fn sync(&self, console: &Console, computer: &str, info: &Info, keep_going: &dyn Fn() -> bool) -> Result<Synced, ConsoleError> {
-        let _one = self.busy.lock().unwrap_or_else(|e| e.into_inner());
         let Some(now) = info.titles.as_ref().filter(|t| t.show) else {
-            return Ok(if self.erase(computer) { Synced::Gone } else { Synced::Same });
+            let mut s = self.lock();
+            return Ok(if self.withdraw(&mut s, computer) { Synced::Gone } else { Synced::Same });
         };
+        if !keep_going() {
+            return Ok(Synced::Same);
+        }
+        let turn = {
+            let mut s = self.lock();
+            // Une mise à jour à la fois pour cet ordinateur.
+            if !s.syncing.insert(computer.to_string()) {
+                return Ok(Synced::Same);
+            }
+            s.turn(computer)
+        };
+        let _end = Syncing(self, computer);
         let mut known = self.load(computer);
         let mut changed = false;
         if known.as_ref().is_none_or(|k| k.version != now.version || k.reading)
             && let Some(fresh) = console.titles(known.as_ref().map(|k| k.version.as_str()))?
         {
+            let mut s = self.lock();
+            if s.turn(computer) != turn {
+                return Ok(Synced::Same);
+            }
             if !fresh.show {
-                self.erase(computer);
+                self.withdraw(&mut s, computer);
                 return Ok(Synced::Gone);
             }
             changed = known.as_ref().is_none_or(|k| k.version != fresh.version);
@@ -679,6 +792,10 @@ impl Store {
             }
             match console.title_image(name) {
                 Ok(bytes) => {
+                    let s = self.lock();
+                    if s.turn(computer) != turn {
+                        break;
+                    }
                     size += bytes.len() as u64;
                     changed |= write(&dir.join(name), &bytes);
                 }
@@ -699,10 +816,16 @@ impl Store {
     /// le change sur l'ordinateur, pour tous ; un autre, chez lui. Rend la
     /// nouvelle liste.
     pub fn set_favourite(&self, console: &Console, computer: &str, id: &str, on: bool) -> Result<Option<Titles>, SettingsError> {
-        let _one = self.busy.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(mut t) = self.load(computer) else { return Ok(None) };
+        let Some(t) = self.load(computer) else { return Ok(None) };
         if t.can_change {
             console.set_title(id, Some(on), None)?;
+        }
+        let mut s = self.lock();
+        // Oublié pendant l'appel ?
+        let Some(mut t) = self.load(computer) else { return Ok(None) };
+        if t.can_change {
+            // Une liste demandée avant ce changement ne le défait pas.
+            s.pass(computer);
             if let Some(x) = t.titles.iter_mut().find(|x| x.id == id) {
                 x.favourite = on;
             }
@@ -710,7 +833,7 @@ impl Store {
             // La version reste l'ancienne : la liste sera relue au prochain `info`.
             self.save(computer, &t);
         } else {
-            let path = self.dir(computer).join("favourites.json");
+            let path = self.dir(computer).join(FAVOURITES);
             let mut mine: BTreeMap<String, bool> = read_json(&path).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
             mine.insert(id.to_string(), on);
             write(&path, json!(mine).to_string().as_bytes());
@@ -721,13 +844,26 @@ impl Store {
     /// L'ordinateur est retiré de l'app : sa liste, ses images et les favoris
     /// d'ici partent avec lui.
     pub fn forget(&self, computer: &str) {
-        let _one = self.busy.lock().unwrap_or_else(|e| e.into_inner());
-        self.erase(computer);
+        let mut s = self.lock();
+        s.pass(computer);
+        let _ = std::fs::remove_dir_all(self.dir(computer));
     }
 
-    fn erase(&self, computer: &str) -> bool {
+    /// La Station ne montre plus de titres à cet appareil : la liste et les
+    /// images partent. Ses favoris (des identifiants) restent, pour le jour où
+    /// elle les montre de nouveau. Vrai s'il y avait une liste.
+    fn withdraw(&self, s: &mut Inner, computer: &str) -> bool {
         let dir = self.dir(computer);
-        dir.is_dir() && std::fs::remove_dir_all(dir).is_ok()
+        let had = dir.join("list.json").is_file();
+        if had {
+            s.pass(computer);
+        }
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| e.file_name() != FAVOURITES) {
+            let _ = std::fs::remove_file(e.path());
+        }
+        // Reste s'il y a des favoris.
+        let _ = std::fs::remove_dir(dir);
+        had
     }
 
     /// Au démarrage : efface ce qui reste d'ordinateurs que l'app n'a plus.
@@ -826,11 +962,12 @@ pub fn view_json(store: &Store, computer: &str, now: u64, utc_offset: i64, lang:
 /// |---|---|---|
 /// | `open` | `root` : dossier privé de l'app | nul ; une fois, au démarrage |
 /// | `sync` (console) | `computer` ; `info` si l'app vient de le lire | `same`, `changed`, `gone` |
+/// | `pause` | `on` : rien n'est demandé tant qu'il est vrai (une session du cœur le fait seule) | nul |
 /// | `view` | `computer`, `now`, `utc_offset` | [`view_json`] |
 /// | `search` | `computer`, `query`, `source` | identifiants |
 /// | `favourite` (console) | `computer`, `id`, `on`, `now`, `utc_offset` | [`view_json`] |
 /// | `forget`, `keep_only` | `computer` ; `computers` | nul |
-/// | `settings` (console) | rien, `show`, `guests`, ou `id` avec `favourite` ou `shown` | `guests`, `shown`, `list` |
+/// | `settings` (console) | rien, `show`, `guests`, ou `id` avec `favourite` ou `shown` | `guests`, `shown`, `list`, `notes` |
 /// | `guest` (console) | `guest`, `secret` | la liste, images dans `data` |
 /// | `lend` (console) | `login`, `password` | la liste, icônes dans `data` |
 /// | `text` | `progress` (celui de `on_title`), `title`, `computer` | `text`, `problem`, `waiting` |
@@ -869,11 +1006,15 @@ fn answer_call(console: Option<&Console>, v: &Value) -> Result<Value, CallError>
                 Some(i) => serde_json::from_value(i.clone()).map_err(|_| bad("info"))?,
                 None => console()?.info().map_err(console_error)?,
             };
-            match shared()?.sync(console()?, field("computer")?, &info, &|| true).map_err(console_error)? {
+            match shared()?.sync(console()?, field("computer")?, &info, &free).map_err(console_error)? {
                 Synced::Same => json!("same"),
                 Synced::Changed => json!("changed"),
                 Synced::Gone => json!("gone"),
             }
+        }
+        "pause" => {
+            pause(yes(v, "on"));
+            Value::Null
         }
         "view" => view(&*shared()?, field("computer")?),
         "search" => {
@@ -905,7 +1046,7 @@ fn answer_call(console: Option<&Console>, v: &Value) -> Result<Value, CallError>
                 (None, None, None) => c.titles_settings(),
             }
             .map_err(settings_error)?;
-            json!({ "guests": s.guests, "shown": s.shown(), "list": s.list })
+            json!({ "guests": s.guests, "shown": s.shown(), "list": s.list, "notes": s.notes(lang) })
         }
         "guest" => {
             let (c, guest, secret) = (console()?, field("guest")?, field("secret")?);

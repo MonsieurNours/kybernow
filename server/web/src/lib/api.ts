@@ -372,6 +372,10 @@ export interface TitlesSettings {
   found: number
   shown: number
   reading: boolean
+  /** Titres laissés de côté parce qu'il y en a trop. */
+  cut: number
+  /** Station Mac : bibliothèques sur un disque externe, lues seulement après « Relire la liste ». */
+  left_out: number
   titles: HomeTitle[]
 }
 

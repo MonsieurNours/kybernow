@@ -458,6 +458,7 @@
   },
   "titles": {
     "unknown": "This game or app is no longer on the computer.",
-    "noImage": "Picture not found."
+    "noImage": "Picture not found.",
+    "noSession": "This device has no open session."
   }
 }

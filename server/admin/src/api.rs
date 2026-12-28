@@ -197,6 +197,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         // Prêt de l'ordinateur (docs/pret.md) : l'ami, l'hôte, les réglages.
         .route("/api/titles", get(crate::titles::api::titles))
         .route("/api/titles/image/{name}", get(crate::titles::api::image))
+        .route("/api/titles/{id}/open", post(open_title))
         .route("/api/share/titles", post(crate::titles::api::guest))
         .route("/api/lend/titles", post(lend_api::titles))
         .route("/api/lend/status", post(lend_api::status))
@@ -1892,6 +1893,34 @@ struct HeartbeatBody {
     /// Politique du profil choisi en ce moment (voir `PrepareBody`).
     #[serde(default)]
     mode_policy: Option<PolicyChoice>,
+}
+
+#[derive(Deserialize)]
+pub struct OpenTitleBody {
+    /// Identifiant de l'appareil (voir `HeartbeatBody`).
+    #[serde(default)]
+    device_id: Option<String>,
+}
+
+/// `POST /api/titles/{id}/open` : un titre choisi à l'accueil alors que la
+/// session de cet appareil est déjà ouverte (docs/titres.md). La suite vient
+/// avec le signe de vie ; un titre refusé ou inconnu : `unknown`, comme dans
+/// `prepare`.
+pub async fn open_title(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    via: Option<axum::Extension<crate::relay::Via>>,
+    Json(body): Json<OpenTitleBody>,
+) -> ApiResult<Json<Value>> {
+    let user = stream_user(&s, &headers)?;
+    let device = body.device_id.map_or_else(|| activity::identity(None, &user).0, |id| rights::device_key(&s, &user, &id));
+    let Some(live) = s.activity.live().filter(|l| l.device_id == device && l.user == user && !l.end_requested) else {
+        return Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("titles.noSession")));
+    };
+    let begin = s.activity.launch_of(&device).map(|(l, _)| l);
+    let title = crate::titles::api::wanted(&s, &headers, via.as_ref().map(|v| &v.0), &id).map(|(title, who)| Wanted::new(title, begin.as_ref(), who));
+    Ok(Json(json!({ "title": start(&s, device, live.name, Some(title), None, None) })))
 }
 
 /// Signal de vie d'une app, avec sa latence. `end` : la console demande la

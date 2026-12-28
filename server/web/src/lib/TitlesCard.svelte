@@ -52,6 +52,11 @@
     }
   }
 
+  const again = () =>
+    run(async () => {
+      await api.appsRefresh()
+      return api.titles()
+    })
   const star = (x: HomeTitle) => run(() => api.setTitle(x.id, { favourite: !x.favourite }))
   const eye = (x: HomeTitle) => run(() => api.setTitle(x.id, { shown: !x.shown }))
 </script>
@@ -114,6 +119,11 @@
             {#if !settings.reading}<li class="none">{query.trim() ? t('devices.titles.noMatch', { q: query.trim() }) : t('devices.titles.empty')}</li>{/if}
           {/each}
         </ul>
+        {#if settings.cut > 0}<p class="note">{settings.cut === 1 ? t('devices.titles.cutOne') : t('devices.titles.cut', { n: settings.cut })}</p>{/if}
+        {#if settings.left_out > 0}
+          <p class="note">{t('devices.titles.outside')}</p>
+          <button type="button" class="ghost small" disabled={busy} onclick={again}>{t('devices.titles.refresh')}</button>
+        {/if}
         {#if !query.trim() && found.length > FEW}
           <button type="button" class="ghost small" aria-expanded={open} onclick={() => (open = !open)}>{open ? t('devices.titles.less') : t('devices.titles.all', { x: found.length })}</button>
         {/if}
@@ -142,6 +152,11 @@
   .bar h3 {
     font-size: 15px;
     font-weight: 600;
+  }
+
+  .note {
+    font-size: 13.5px;
+    color: var(--faint);
   }
 
   .count {

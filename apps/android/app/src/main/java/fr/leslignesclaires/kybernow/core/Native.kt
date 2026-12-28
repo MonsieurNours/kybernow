@@ -422,6 +422,8 @@ object Native {
     /** L'avis d'un problème de l'appareil (0 refusé, 1 prise, 2 débranchée, 3 pas d'encodeur). */
     @JvmStatic external fun cameraDeviceNotice(which: Int, camera: String): String
     @JvmStatic external fun sessionPickDisplay(handle: Long, id: Int)
+    /** Un titre de l'accueil, la session déjà ouverte ; la suite : [SessionListener.onTitle]. */
+    @JvmStatic external fun sessionOpenTitle(handle: Long, id: String)
     @JvmStatic external fun sessionRestoreMode(handle: Long)
     /** [médiane, p95] en ms, ou nul sans mesure. */
     @JvmStatic external fun sessionLatency(handle: Long): DoubleArray?

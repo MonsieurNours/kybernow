@@ -845,6 +845,10 @@
       "empty": "No games or apps found. Open the computer's session, then come back here.",
       "all": "See all {x} titles",
       "less": "See less",
+      "cut": "{n} more titles aren't in this list: favorites and recently played ones come first.",
+      "cutOne": "One more title isn't in this list: favorites and recently played ones come first.",
+      "outside": "Some games are on an external drive. Reload the list to add them: the Mac will ask for access to that drive.",
+      "refresh": "Reload the list",
       "sources": {
         "steam": "Steam",
         "epic": "Epic Games",

@@ -1676,6 +1676,16 @@ pub unsafe extern "C" fn kn_session_pick_display(s: *const KnSession, id: u32) {
     })
 }
 
+/// Un titre de l'accueil (docs/titres.md) choisi alors que la session est
+/// ouverte ; la suite vient par `on_title`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_open_title(s: *const KnSession, id: *const c_char) {
+    kybernow_core::ffi_guard!({
+        let id = text(id);
+        with(s, |s| s.open_title(&id));
+    })
+}
+
 /// L'écran de l'appareil a changé de mode : la console refait l'écran
 /// virtuel à ce mode, puis l'image repart dessus.
 #[unsafe(no_mangle)]

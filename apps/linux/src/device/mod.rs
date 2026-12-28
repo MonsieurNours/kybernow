@@ -4432,9 +4432,15 @@ fn guest_host(found: &share::Found, title: &str) -> crate::model::Host {
 fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<Event>, host: &str, profile: crate::model::Profile, guest: Option<share::Found>, loan: Option<(lend::Loan, crate::app::BorrowSource)>) {
     // Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, emprunt) : ni réglages, ni écrans de plus.
     let visitor = guest.is_some() || loan.is_some();
+    // Le titre choisi (docs/titres.md), pris dès l'entrée : quoi qu'il arrive ici, il ne s'ouvrira pas une autre fois.
+    let chosen = app.take_title(host).filter(|_| !visitor);
     if !visitor
         && let Some(id) = app.session_of_host(host).map(|s| s.id)
     {
+        // Déjà en session : il s'ouvre dedans, si la Station le permet ; elle le dit sinon.
+        if let (Some(t), Some(l)) = (chosen, lives.get_mut(id)) {
+            l.handle.open_title(t, app.store.host(host).map(|h| h.name.clone()).unwrap_or_default());
+        }
         show_session(app, lives, wins, id);
         return;
     }
@@ -4565,8 +4571,6 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         Some(w) => w.screen_hdr(),
         None => wins.list[0].screen_hdr(),
     };
-    // Le titre choisi, une fois (docs/titres.md) : il s'ouvre avec la session.
-    let chosen = app.take_title(host).filter(|_| !visitor);
     let handle = session::start(chosen, id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), screen_hdr, tx.clone());
     // Le registre du cœur : quatre au plus, et la session devient active. Refusée (il n'en reste pas de
     // place : l'interface l'aurait déjà grisé), elle s'arrête et sa fenêtre se ferme.

@@ -763,6 +763,9 @@ enum Msg {
     NoImage,
     /// Réponse du signal de vie.
     Beat(HeartbeatReply),
+    /// Un titre choisi alors que la session est ouverte, puis la réponse.
+    OpenTitle(String),
+    TitleAsked(Option<crate::titles::Progress>),
     /// Réponse du signe de vie d'un invité.
     ShareBeat(ShareBeat),
     /// La Station ne connaît plus l'invité (partage fermé, invité retiré).
@@ -1489,6 +1492,8 @@ impl Session {
             .spawn(move || {
                 // Les lignes du journal de la session portent le nom de son ordinateur.
                 journal::enter(label);
+                // Les images de l'accueil attendent la fin.
+                let _playing = crate::titles::in_session();
                 // Une panique ne doit pas laisser l'app attendre une fin qui
                 // ne viendrait jamais.
                 if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| worker.run())).is_err() {
@@ -1641,6 +1646,14 @@ impl Session {
 
     fn send(&self, msg: Msg) {
         let _ = self.tx.lock().unwrap_or_else(|e| e.into_inner()).send(msg);
+    }
+
+    /// Ouvre un titre de l'accueil dans cette session, déjà ouverte
+    /// (docs/titres.md) ; la suite vient par [`Platform::on_title`], comme pour
+    /// [`SessionParams::title`]. La Station dit si cet appareil en a le droit ;
+    /// un invité, un emprunt : [`crate::titles::State::Unknown`].
+    pub fn open_title(&self, id: &str) {
+        self.send(Msg::OpenTitle(id.to_string()));
     }
 
     /// Demande la fin de la session (sans attendre).
@@ -2614,6 +2627,8 @@ impl Worker {
                     return true;
                 }
                 Ok(Msg::Settings(s)) => self.params.settings = s,
+                Ok(Msg::OpenTitle(id)) => self.ask_title(id),
+                Ok(Msg::TitleAsked(progress)) => self.title_changed(progress),
                 Ok(Msg::BitrateCap(cap)) => self.bitrate_cap = cap,
                 // L'état que reprend la tentative suivante (`renew` clone
                 // `params` et `screens`) : HDR, écrans, mode (COEUR-14). Un
@@ -2753,7 +2768,7 @@ impl Worker {
             prepared.applied, prepared.audio_channels, prepared.kyber_port
         );
         self.prepared_ok = true;
-        self.title_asked = self.params.title.is_some();
+        self.title_asked |= self.params.title.is_some();
         self.title_changed(prepared.title.clone());
         self.apply_prepared(prepared);
         Ok(())
@@ -4396,6 +4411,8 @@ impl Worker {
                         return Some(e);
                     }
                 }
+                Ok(Msg::OpenTitle(id)) => self.ask_title(id),
+                Ok(Msg::TitleAsked(progress)) => self.title_changed(progress),
                 Ok(Msg::ShareBeat(beat)) => {
                     if let Some(e) = self.on_share_beat(beat) {
                         return Some(e);
@@ -4681,6 +4698,28 @@ impl Worker {
             info!("titre : {}", p.state.key());
             self.platform.on_title(&p);
             self.last_title = Some(p);
+        }
+    }
+
+    /// Un titre choisi pendant la session : demandé à la Station hors de ce fil.
+    fn ask_title(&mut self, id: String) {
+        self.last_title = None;
+        // Le titre du début ne revient pas à la reprise, celui-ci non plus.
+        self.title_asked = true;
+        let Some(console) = self.console.clone().filter(|_| self.host_only(HostOnly::Prepare)) else {
+            self.title_changed(Some(crate::titles::Progress { state: crate::titles::State::Unknown, launcher: None }));
+            return;
+        };
+        let (tx, device) = (self.tx.clone(), self.device_id.clone());
+        let ask = move || {
+            let progress = console.open_title(&id, &device).unwrap_or_else(|e| {
+                warn!("titre pas demandé : {}", e.text(Lang::Fr));
+                Some(crate::titles::Progress { state: crate::titles::State::Failed, launcher: None })
+            });
+            let _ = tx.send(Msg::TitleAsked(progress));
+        };
+        if std::thread::Builder::new().name("kybernow-titre".into()).spawn(ask).is_err() {
+            self.title_changed(Some(crate::titles::Progress { state: crate::titles::State::Failed, launcher: None }));
         }
     }
 
@@ -7103,6 +7142,20 @@ mod tests {
         // Le JSON des ponts, et ce qui part à une Station.
         let v = serde_json::to_value(w.prepare_request(mode, None)).unwrap();
         assert!(v.get("title").is_none() && v["title_opened"] == true);
+    }
+
+    /// Un titre choisi alors que la session est ouverte : sans Station à qui le
+    /// demander, l'app le sait tout de suite ; une reprise ne le rouvre pas.
+    #[test]
+    fn un_titre_choisi_pendant_la_session() {
+        use crate::titles::{Progress, State};
+        let (mut w, recorder) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        w.console = None;
+        w.ask_title("steam-570".into());
+        assert_eq!(*recorder.titles.lock().unwrap(), [State::Unknown]);
+        assert!(w.prepare_request(Mode { width: 1920, height: 1080, refresh: 60 }, None).title_opened);
+        w.title_changed(Some(Progress { state: State::Launcher, launcher: None }));
+        assert_eq!(recorder.titles.lock().unwrap().len(), 2);
     }
 
     #[test]

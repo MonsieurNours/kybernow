@@ -1281,6 +1281,11 @@ public final class SessionEngine: @unchecked Sendable {
         if let s = live { kn_session_pick_display(s, id) }
     }
 
+    /// Un titre de l'accueil, la session déjà ouverte ; la suite : `onTitle`.
+    public func openTitle(_ id: String) {
+        if let s = live { kn_session_open_title(s, id) }
+    }
+
     /// L'écran de ce Mac a changé de mode : la console refait l'écran virtuel.
     public func setMode(_ mode: Mode) {
         if let s = live { kn_session_set_mode(s, KnMode(width: UInt32(mode.width), height: UInt32(mode.height), refresh: UInt32(mode.refresh))) }
