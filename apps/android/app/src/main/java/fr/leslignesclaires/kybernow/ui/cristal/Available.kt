@@ -14,8 +14,6 @@ object Available {
 
     /** Jeux et apps à l'accueil (fonction 3). */
     val titles get() = everything
-    /** Réveil demandé à une autre Station (fonction 2). */
-    val wakeThroughStation get() = everything
     /** Cet appareil comme écran en plus (fonction 6). */
     val extraDisplay get() = everything
     /** Continuer sur un autre appareil (fonction 7). */

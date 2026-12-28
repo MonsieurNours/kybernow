@@ -19,6 +19,35 @@ KyberNow Link sur Android : une seule app pour le téléphone, la tablette, le t
 - **Consoles portables** (Retroid, AYN Odin) et **manettes de téléphone** (Razer Kishi, Backbone) : la manette intégrée est un joueur comme une autre ; l'interface se pilote au focus, comme au téléviseur.
 - **Matériel d'essai** : Shield TV 2019 « tube » (pas de port USB : manettes en Bluetooth seulement), Xiaomi Redmi A5 ; manettes DualSense, Xbox, Shield et Switch Pro. Rien pour essayer une tablette, une console portable, DeX ni ChromeOS.
 
+## Refonte 0.90
+
+L'app passe à l'interface de la 0.90 ([maquettes](../../docs/refonte-0.90/)), écran par écran. Faits : l'accueil, la connexion, les échecs et la fin d'une session. Les autres écrans gardent leur ancien habillage, par-dessus le nouveau fond.
+
+- **Composants** (`ui/cristal/`) : thème clair et sombre (« Apparence » du système, toujours sombre au téléviseur), teinte de l'ordinateur, textes, boutons, feuilles, pages. `KText` dessine lui-même ses lignes, aux cotes des maquettes ; un essai y lit le nombre de lignes et une coupure par `DrawnText`. Au téléviseur, tout se mesure sur 1 920 points de large (`TvUnits`).
+- **Accueil** (`ui/home/`) : `HomeFacts.kt` transforme l'état de l'app en ce qui se voit (`StageItem`), puis `PhoneHome`, `WideHome` (tablette, DeX, téléphone couché) ou `TvHome` le dessine. Un seul bloc pour toute la vie de l'app (`HomeBlock`).
+- **Passage** (`session/SessionStage.kt`) : la session s'ouvre transparente au-dessus de l'accueil, redessine le même bloc au même endroit, puis devient opaque. À la première image, le bloc s'ouvre sur la vidéo et **toutes les vues du passage sont retirées** : il ne reste que la vidéo et le pointeur. Au retour, la dernière image se referme dans le bloc. Android 10 ne sait pas rendre une fenêtre opaque après coup : elle y naît opaque, sans le fondu entre les deux.
+- **Échecs** (`session/SessionProblems.kt`, `ui/connection/`) : quand l'image n'est jamais venue, l'ordinateur est interrogé avant d'afficher la page (2,5 s au plus). Mot de passe changé et Station réinstallée ont leur propre page, d'où la session repart.
+- **Pas encore là** : `ui/cristal/Available.kt` dit, à un seul endroit, quelles fonctions dessinées existent déjà. Les autres ne se voient que dans la vitrine.
+- **Orientation** : au téléphone, la session tourne avec la main, même debout ; elle était tenue couchée avant.
+
+Où sont passés les éléments de l'ancien accueil :
+
+| Avant | Maintenant |
+| --- | --- |
+| Puce « HDR » | Réglages de l'ordinateur, Image |
+| Pastille « Compte » ou « Appairé » | Pas encore replacée (fiche de l'ordinateur) |
+| Nombre de manettes, « Manettes indisponibles » | Test des manettes ; l'avis reste en session |
+| Ordinateurs vus sur le réseau | « Ajouter un ordinateur » |
+| « Regarder », quand on peut aussi se connecter | Appui long sur « Votre ordinateur » (téléphone, tablette) ; pas encore au téléviseur |
+| Carte et bandeau du compte | Un bandeau sous le nom |
+| Compte et HDR d'une console | Réglages de la console |
+
+**Vitrine et banc** : `VitrineActivity` (Debug seulement) montre chaque écran avec les données des maquettes ; [tests/maquettes](../../tests/maquettes/README.md) la photographie et compare (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) joue le passage devant une fausse vidéo et écrit au journal les images en retard et les vues restantes.
+
+**APK d'essai à côté de l'app** : `./gradlew :app:assembleEssai` (autre identifiant, autre nom, sans mise à jour automatique, signé par la clé de débogage).
+
+**État des essais** (28/12/2026) : essais JVM, banc, et émulateurs Android 17, Android 10 et Android TV 14. **Jamais essayé face à une Station, ni sur un appareil.**
+
 ## Ce que fait l'app
 
 - **Accueil** (`ui/home`) : l'ordinateur choisi en plein cadre (sa dernière image, sinon l'aperçu d'Admin ; zoom très lent, désaturée hors ligne), son état (« En ligne », « Hors ligne », « Recherche… », « Hors de chez vous » quand l'ordinateur n'est joignable que par le relais ; sondage d'Admin toutes les 8 s ; mot de passe refusé ou Station réinstallée signalés sous le nom), son nom, son système, l'écran que la session créera (« Écran de 2400 × 1080 à 120 Hz, à la taille de cet écran », par le même calcul que la session, `model/SessionMode.kt` : format, débit, 4:4:4 et définition ramenée de l'H.264 par le plan du cœur, `plan::plan` par `Native.planJson`, l'app ne gardant que les modes de son écran et les tailles de ses décodeurs ; « Les écrans de l'ordinateur, tels quels » sans écran virtuel), « Se connecter », les profils Jeu, Bureau et Max (« Personnalisé » quand les réglages s'en écartent) avec leur phrase, et « Réglages » ; au téléphone et à la tablette en portrait, « Se connecter » sur la largeur, puis les quatre profils en commande segmentée, « Personnalisé » en puce à côté, la puce « HDR » et l'engrenage au bout de la ligne. Aucun libellé de bouton ne passe à la ligne ni n'est rogné (docs/link-ui.md, « Principes ») : quand la place manque, ce sont les rangées qui passent à la ligne (profils, HDR et réglages ; en haut, la mise à jour de l'app, « Connecter un compte » et « Réglages de l'app », alignés à droite sous le logo) ; vérifié par `HomeRowsUiTest` à la place la plus étroite de chaque forme, en anglais et en français. Hors ligne : « Réveiller l'ordinateur » quand l'app connaît ses cartes réseau (apprises d'Admin à chaque interrogation réussie, ou une adresse MAC saisie), puis « Réveil de l'ordinateur… » le temps qu'il revienne (Admin interrogé toutes les 2 s, 2 min au plus) ; sinon « Réessayer ». Le paquet de réveil part par le cœur : diffusion du sous-réseau, 255.255.255.255 et en direct, ports 9 et 7. au téléviseur, les manettes branchées (« 2 manettes »). Puis les autres ordinateurs, leur nom et leur état (appui long : leurs réglages), ceux trouvés sur le réseau (« Sur le réseau ») et « Ajouter un ordinateur ». En haut : la mise à jour de l'app (« Version X disponible ») et les réglages de l'app. Ni carte graphique, ni adresse, ni décodeur, ni latence : les écrans et leurs textes, communs à toutes les apps KyberNow Link, sont décrits dans [docs/link-ui.md](../../docs/link-ui.md).

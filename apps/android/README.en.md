@@ -19,6 +19,35 @@ KyberNow Link on Android: a single app for phone, tablet, TV (Android TV, Google
 - **Handheld consoles** (Retroid, AYN Odin) and **phone controllers** (Razer Kishi, Backbone): the built-in controller is a player like any other; the interface is driven by focus, as on the TV.
 - **Test hardware**: Shield TV 2019 “tube” (no USB port: Bluetooth controllers only), Xiaomi Redmi A5; DualSense, Xbox, Shield and Switch Pro controllers. Nothing to try a tablet, a handheld console, DeX or ChromeOS.
 
+## 0.90 redesign
+
+The app is moving to the 0.90 interface ([mockups](../../docs/refonte-0.90/)), screen by screen. Done: home, connection, failures and the end of a session. The other screens keep their old look, on top of the new background.
+
+- **Components** (`ui/cristal/`): light and dark theme (the system's appearance, always dark on a TV), the computer's tint, text, buttons, sheets, pages. `KText` draws its own lines, at the mockups' measurements; a test reads the number of lines and any truncation through `DrawnText`. On a TV, everything is measured on 1,920 points of width (`TvUnits`).
+- **Home** (`ui/home/`): `HomeFacts.kt` turns the app's state into what is shown (`StageItem`), then `PhoneHome`, `WideHome` (tablet, DeX, phone on its side) or `TvHome` draws it. One block for the whole life of the app (`HomeBlock`).
+- **Transition** (`session/SessionStage.kt`): the session opens transparent above home, redraws the same block in the same place, then becomes opaque. On the first frame, the block opens onto the video and **every view of the transition is removed**: only the video and the pointer remain. On the way back, the last picture closes into the block. Android 10 cannot make a window opaque afterwards: there it starts opaque, without the blend between the two.
+- **Failures** (`session/SessionProblems.kt`, `ui/connection/`): when no picture ever came, the computer is asked before the page appears (2.5 s at most). A changed password and a reinstalled Station have their own page, from which the session starts again.
+- **Not there yet**: `ui/cristal/Available.kt` says, in one place, which of the designed features already exist. The others only show in the showcase.
+- **Orientation**: on a phone, the session turns with the hand, upright included; it used to be held in landscape.
+
+Where the parts of the old home went:
+
+| Before | Now |
+| --- | --- |
+| "HDR" chip | Computer settings, Picture |
+| "Account" or "Paired" badge | Not placed yet (computer page) |
+| Number of controllers, "Controllers unavailable" | Controller test; the notice stays in the session |
+| Computers seen on the network | "Add a computer" |
+| "Watch", when connecting is allowed too | Long press on "Your computer" (phone, tablet); not on a TV yet |
+| Account card and banner | One banner under the name |
+| A console's account and HDR | Console settings |
+
+**Showcase and bench**: `VitrineActivity` (Debug only) shows each screen with the mockups' data; [tests/maquettes](../../tests/maquettes/README.en.md) photographs and compares it (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) plays the transition in front of a fake video and logs late frames and leftover views.
+
+**Trial APK next to the app**: `./gradlew :app:assembleEssai` (another identifier, another name, no self-update, signed with the debug key).
+
+**Test status** (28/12/2026): JVM tests, bench, and Android 17, Android 10 and Android TV 14 emulators. **Never tried with a Station, nor on a device.**
+
 ## What the app does
 
 - **Home** (`ui/home`): the chosen computer full frame (its last image, otherwise Admin's preview; very slow zoom, desaturated when offline), its state (“Online”, “Offline”, “Searching…”, “Away from home” when the computer is reachable only through the relay; Admin polled every 8 s; a refused password or a reinstalled Station shown under the name), its name, its system, the display the session will create (“2400 × 1080 display at 120 Hz, sized for this screen”, through the same computation as the session, `model/SessionMode.kt`: format, bitrate, 4:4:4 and H.264's lowered resolution from the core's plan, `plan::plan` through `Native.planJson`, the app keeping only its screen's modes and its decoders' sizes; “The computer's own displays, as they are” without a virtual display), “Connect”, the Game, Desktop and Max profiles (“Custom” when the settings differ from them) with their sentence, and “Settings”; on phone and tablet in portrait, “Connect” across the width, then the four profiles as a segmented control, “Custom” as a chip beside it, the “HDR” chip and the gear at the end of the row. No button label wraps or is clipped (docs/link-ui.md, “Principes”): when space runs out, the rows wrap instead (profiles, HDR and settings; at the top, the app update, “Connect an account” and “App settings”, right-aligned under the logo); checked by `HomeRowsUiTest` at the narrowest size of each form factor, in English and French. Offline: “Wake the computer” when the app knows its network cards (learnt from Admin at every successful poll, or a MAC address typed in), then “Waking the computer…” while it comes back (Admin polled every 2 s, 2 min at most); otherwise “Try again”. The core sends the wake packet: to the subnet broadcast, 255.255.255.255 and directly, ports 9 and 7. on TV, the controllers plugged in (“2 controllers”). Then the other computers, their name and state (long press: their settings), those found on the network (“On your network”) and “Add a computer”. At the top: the app's update (“Version X available”) and the app settings. No graphics card, address, decoder or latency: the screens and their texts, shared by every KyberNow Link app, are described in [docs/link-ui.en.md](../../docs/link-ui.en.md).
