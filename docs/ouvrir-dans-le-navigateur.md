@@ -39,7 +39,7 @@ Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce co
 - **Une clé par personne** : liée à un compte dès l'ajout. Elle ne vaut pour aucun autre.
 - **Un usage** : « écran seulement », ou « Admin et écran ». Une clé d'écran n'ouvre jamais Admin, même avec un compte qui administre. La même clé sert pour ouvrir, regarder et rejoindre.
 - **L'ajouter** : dans Admin ouvert sur place, pour vous ou pour une personne qui a un droit sur cet ordinateur. Admin redemande son mot de passe, et refuse tant que quelqu'un tient le clavier à distance (la règle de l'icône, [droits.md](droits.md)).
-- **Le lien d'ajout** (ou son QR code) sert une fois et vaut 10 minutes. Il s'ouvre **de partout** pendant ce temps, pour que la personne l'ouvre sur son téléphone. Une clé ajoutée ne sert donc à rien tant que l'hôte ne l'a pas **confirmée** dans Admin, sur place, où il voit pour qui elle est, l'appareil et l'heure.
+- **Le lien d'ajout** (ou son QR code) sert une fois et vaut 10 minutes. Il s'ouvre **de partout** pendant ce temps, pour que la personne l'ouvre sur son téléphone. Une clé ajoutée ne sert donc à rien tant que l'hôte ne l'a pas **confirmée** dans Admin, sur place, où il voit pour qui elle est, l'appareil et l'heure. Jamais confirmée, elle est oubliée après 24 heures.
 - **Clés déjà ajoutées** : elles gardent Admin comme aujourd'hui. Pour l'écran, chacune se lie d'abord à un compte, sur place.
 - **Où elles sont gardées** : les clés d'écran, celles à confirmer et le lien entre une clé et un compte ont leur propre fichier, `relay/screen.json`. Le fichier des clés d'Admin ne change pas de forme. Un lien qui manque se confirme de nouveau sur place : dans le doute, la clé n'ouvre pas l'écran.
 - **Sur le téléphone** : un identifiant par compte et par usage. Deux personnes, ou deux usages, ne se remplacent jamais l'un l'autre.
@@ -70,7 +70,7 @@ Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce co
 
 **La session d'écran** a son cookie, `__Host-kybernow_ecran` : `Secure`, `HttpOnly`, `SameSite=Strict`, en mémoire de la Station seulement. Ses routes ne lisent que ce cookie. La garde du relais ne lui ouvre que la page, ses fichiers, `/api/ecran/*` et le passage vers Kyber. Tout le reste d'Admin répond `403`.
 
-**Ce qui n'est jamais écrit** : ni jeton, ni `nonce`, ni clé dans un journal, dans une adresse envoyée au serveur ou dans un référent (`no-referrer`). Le client web, dans ce mode, ne lit ni n'écrit rien dans le stockage du navigateur.
+**Ce qui n'est jamais écrit** : ni jeton, ni clé, ni cookie dans un journal, dans une adresse envoyée à un serveur ou dans un référent (`no-referrer`). Le `nonce`, lui, passe par l'adresse du relais : il désigne ce départ, et ne sert à rien sans le cookie signé de ce navigateur. Le client web, dans ce mode, ne lit ni n'écrit rien dans le stockage du navigateur.
 
 ## Durées
 
@@ -129,7 +129,7 @@ Elle vit sur `https://<id>.<tls_zone>`, avec le certificat de la Station : une a
 
 Le chiffrement de bout en bout et le certificat de la Station ne changent pas. Le chemin déchiffré par le relais (`<id>.<relais>`) ne sert **jamais** à ces ouvertures.
 
-**Le certificat** est demandé dès que quelqu'un ajoute une clé d'écran, puis tant qu'il y en a une, même avec « Admin à distance » coupé. Un certificat encore bon est toujours repris ; une demande refusée attend, comme aujourd'hui, avant la suivante. Ajouter ou retirer des clés ne relance rien, pour rester dans les limites de l'autorité.
+**Le certificat** est demandé dès que quelqu'un ajoute une clé d'écran, puis tant qu'il y en a une, même avec « Admin à distance » coupé. Un certificat encore bon est toujours repris ; une demande refusée attend, comme aujourd'hui, avant la suivante. Ajouter ou retirer des clés ne relance rien, et un même nom n'a pas plus de trois certificats en sept jours, pour rester dans les limites de l'autorité.
 
 ## Trop d'essais
 
