@@ -53,6 +53,9 @@ const KEEP_WINDOW: Duration = Duration::from_secs(60);
 /// Temps laissé aux agents (catalogue, lancement, fermeture).
 #[cfg_attr(not(windows), allow(dead_code))]
 const AGENT_TIMEOUT_MS: u32 = 30_000;
+/// La lecture des apps et des jeux, en fond et après tout le reste : plus longue sur un ordinateur chargé.
+#[cfg_attr(not(windows), allow(dead_code))]
+const READ_TIMEOUT_MS: u32 = 120_000;
 /// Temps passé au plus à faire des images, par lecture.
 const PICTURES_WITHIN: Duration = Duration::from_secs(12);
 /// Entre deux regards sur les dossiers des jeux, puis entre deux lectures.
@@ -1153,7 +1156,7 @@ mod platform {
     pub fn read_catalogue(_work: &Path) -> Result<AgentCatalogue> {
         let icons = agent::user_local_app_data()?.join("KyberNow").join(DIR).join(ICONS_DIR);
         let args = vec!["apps".to_string(), "--icons".into(), icons.display().to_string()];
-        let value = agent::run_as_user(&args, AGENT_TIMEOUT_MS)?;
+        let value = agent::run_as_user(&args, READ_TIMEOUT_MS)?;
         Ok(serde_json::from_value(value)?)
     }
 
