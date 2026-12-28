@@ -2,13 +2,26 @@
 // main, et la mesure de ce qu'il coûte. Jamais dans une app livrée.
 //
 // `--mesure` joue une suite de gestes et écrit ses chiffres dans la sortie.
+// `--essais` vérifie ce que le moteur garantit (Essais.swift).
+// `--latence` mesure ce que le bloc coûte à une vidéo sous lui (Latence.swift, Mac).
 
 import KyberNowBlock
 import SwiftUI
 
 @main
 struct EssaiApp: App {
-    var body: some Scene { WindowGroup { Essai() } }
+    var body: some Scene {
+        WindowGroup {
+            if CommandLine.arguments.contains("--essais") { EssaisView() } else if CommandLine.arguments.contains("--latence") { LatenceView() } else { Essai() }
+        }
+    }
+}
+
+/// Une fenêtre recouverte est ralentie par le système : au premier plan le temps des mesures.
+@MainActor func devant() {
+    #if canImport(AppKit)
+    for w in NSApp.windows { w.level = .floating; w.orderFrontRegardless() }
+    #endif
 }
 
 /// Le coût du bloc : images par seconde, plus long écart entre deux images, temps de la carte.
@@ -128,6 +141,7 @@ struct Essai: View {
             await dort(s)
             print("MESURE \(nom) : \(compteur.lit()) ; processeur \(String(format: "%.1f", (processeur() - c) / s / 10)) %")
         }
+        devant()
         await dort(2)
         await etape("repos", 5) {}
         await etape("ouverture", 1.2) { b.open() }

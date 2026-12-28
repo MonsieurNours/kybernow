@@ -6,7 +6,7 @@
 //! Contexte : EGL sans surface sous Linux (OpenGL ES 3, ou 2 avec
 //! `KN_GLES=2`) ; OpenGL 4.1 sur Mac, où OpenGL ES n'existe pas.
 
-use kybernow_block::gl::{Engine, files};
+use kybernow_block::gl::{Engine, Look, View};
 use kybernow_block::*;
 use std::ffi::{CStr, c_char, c_void};
 use std::time::Instant;
@@ -70,7 +70,8 @@ fn context() -> impl FnMut(&CStr) -> *const c_void {
 fn main() {
     let dir = std::path::PathBuf::from(std::env::args().nth(1).expect("dossier"));
     let mut find = context();
-    let mut e = Engine::new(&mut find).unwrap();
+    let e = unsafe { Engine::new(&mut find) }.unwrap();
+    let mut screen = View::new(&e);
     println!("{} ; bloc vivant : {}", e.version(), e.live());
     let (w, h) = (960u32, 600u32);
     // La surface de rendu : une texture, lue après chaque cas.
@@ -97,7 +98,6 @@ fn main() {
         (n(0), n(4), b[8..].to_vec())
     };
     let picture = raw("entree");
-    let mut dressed = String::new();
     let mut times = Vec::new();
     // nom vivant grand forme teinte jour x y s feu ouv vie part fixe fond image voile px py
     for line in std::fs::read_to_string(dir.join("cas.txt")).unwrap().lines() {
@@ -118,15 +118,12 @@ fn main() {
         b.set_veil(v(16));
         b.lean_to(v(17), v(18), true);
         b.pose(v(9), v(10));
-        e.set_picture(if on(15) { b.set_picture(Some((picture.0 as f64, picture.1 as f64))); Some((picture.0, picture.1, &picture.2)) } else { None });
-        let names = files(b.program(), shape, tint, !on(5), on(2));
-        let key = format!("{names:?}");
-        if key != dressed {
-            for (slot, name) in names {
-                let (tw, th, px) = raw(&name);
-                e.set_texture(b.program(), slot, tw, th, &px);
-            }
-            dressed = key;
+        b.set_picture(on(15).then_some((picture.0 as f64, picture.1 as f64)));
+        unsafe { screen.set_picture(on(15).then_some((picture.0, picture.1, &picture.2[..]))) }.unwrap();
+        let look = Look::of(&b, on(2));
+        for name in e.missing(b.program(), look) {
+            let (tw, th, px) = raw(&name);
+            unsafe { e.load(&name, tw, th, &px) }.unwrap();
         }
         let mut f = b.tick(0.0);
         f.fade = 0.0;
@@ -135,12 +132,12 @@ fn main() {
         }
         let mut out = vec![0u8; (w * h * 4) as usize];
         unsafe {
-            e.draw(&f, [0, 0, w as i32, h as i32]);
+            screen.draw(&f, look, [0, 0, w as i32, h as i32]);
             finish();
             // Vingt rendus d'affilée : le temps d'un seul, sans celui de l'attente.
             let t = Instant::now();
             for _ in 0..20 {
-                e.draw(&f, [0, 0, w as i32, h as i32]);
+                screen.draw(&f, look, [0, 0, w as i32, h as i32]);
                 finish();
             }
             times.push((c[0].to_string(), t.elapsed().as_secs_f64() * 50.0));

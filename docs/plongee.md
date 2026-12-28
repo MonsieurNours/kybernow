@@ -103,7 +103,7 @@ Ce que fait le programme, dans l'ordre :
 
 ## Repli sans carte graphique
 
-Trois niveaux ; l'app choisit au lancement et peut descendre d'un niveau si un rendu dépasse 16 ms trois fois de suite.
+Trois niveaux ; l'app choisit au lancement et descend d'un niveau si la carte met plus de 16 ms à finir un rendu trois fois de suite. Seul compte ce temps, jamais l'écart entre deux images : un écran à 30 Hz ou une app occupée ne prouvent rien. Les cinq premiers rendus d'un geste sont ignorés, et chaque connexion redonne sa chance au bloc vivant, trois fois au plus.
 
 | Niveau | Quand | Quoi |
 |---|---|---|
@@ -111,7 +111,7 @@ Trois niveaux ; l'app choisit au lancement et peut descendre d'un niveau si un r
 | 2. En images | Pas de carte graphique utilisable, ou trop lente | Les images du bloc, composées en deux dimensions |
 | 3. Fixe | Mouvement réduit, ou dessin par le processeur | L'image du bloc fermé, puis un fondu vers la session |
 
-**Dans les moteurs livrés**, le niveau 2 est un second programme (`images.glsl`), dessiné lui aussi par la carte : moins de lectures, OpenGL ES 2.0 suffit. Il sert aussi aux installateurs, à la première image d'une app et à la stèle. Sans aucune carte graphique, niveau 3 directement.
+**Dans les moteurs livrés**, le niveau 2 est un second programme (`images.glsl`), dessiné lui aussi par la carte : moins de lectures, OpenGL ES 2.0 suffit. Il sert aussi aux installateurs, à la première image d'une app et à la stèle. Sans aucune carte graphique, avec des images illisibles ou un contexte perdu, niveau 3 directement.
 
 **Niveau 2.** Pour un bloc de centre (x, y) et de côté `s` (celui de la maquette, sans 0,965) dans une surface L × H ; `r = 1/√2` :
 
@@ -171,7 +171,7 @@ Le bloc est décoratif : l'état de l'ordinateur est toujours écrit à côté. 
 | `tools/bloc/compare.py <références> <rendus>` | L'écart moyen et la pire zone de 32 pixels |
 | `tools/bloc/web/demarrage.mjs <dossier>` | La première image de l'app contre celle du système |
 
-**Seuils.** Contre des références sans perte : **2 niveaux** sur 255 en moyenne, et 10 dans la pire zone de 32 × 32. La moyenne laisse passer le grain (0,3 à 0,4) et le lissage propre à chaque carte ; la pire zone attrape une forme décalée d'un pixel, que la moyenne cacherait. Contre les références du dépôt, en WebP : **3,5**, car leur compression coûte à elle seule de 0,7 à 2,7 niveaux. La CI (`identite.yml`, « Bloc et plongée ») fait cette comparaison à chaque changement, avec le processeur seul.
+**Seuils.** Contre des références sans perte : **2 niveaux** sur 255 en moyenne, 10 dans la pire zone de 32 × 32, et 26 le long de la coupe (64 pixels). La moyenne laisse passer le grain (0,3 à 0,4) et le lissage propre à chaque carte ; la pire zone attrape une forme décalée d'un pixel, que la moyenne cacherait ; la coupe, un filet d'un pixel qui échappe aux deux. Contre les références du dépôt, en WebP : **3,5** et 34, car leur compression coûte à elle seule de 0,7 à 2,7 niveaux. La CI (`identite.yml`, « Bloc et plongée ») fait cette comparaison pour OpenGL ES et WebGL à chaque changement, avec le processeur seul.
 
 ## Pièges
 
@@ -206,14 +206,21 @@ Direct3D n'a pas de moteur : l'accueil de Windows est une page.
 | `look`, `dark`, `alive` | Forme et teinte, thème, en ligne ou éteint |
 | `stage` | **À donner avant d'ouvrir** : la zone où la session montre la vidéo, qui y tient entière. L'image finit exactement là, bandes noires comprises |
 | `beam(part, ms)` | Une étape de la connexion |
-| `open` | Entrer. Attend trait allumé s'il n'y a pas encore d'image |
-| `videoReady` | La première image de la vidéo est affichée, **sous** la surface. Avant ou après la fin de l'ouverture, peu importe : la surface s'efface quand on est entré |
+| `open` | Entrer. Attend trait allumé s'il n'y a pas encore d'image, ni de vidéo |
+| `videoReady` | La première image de la vidéo est affichée, **sous** la surface. Avant, pendant ou après l'ouverture : c'est retenu jusqu'à `close`, et la surface s'efface quand on est entré |
 | `close(place)` | Fin de session ou annulation. Donner d'abord la nouvelle dernière image : elle remplace l'autre sans fondu |
 | `startup(sorte, de, à)` | Avant la première image de l'app, `de` étant la place du bloc sur l'image du système |
 | `part`, `fixed` | Installateurs |
 | `lean`, `pointer` | Télécommande ou doigt, souris |
 
-Phases : repos, trait, attente, ouverture, **dedans** (on tient la dernière image), passage à la vidéo, **parti** (la surface est rendue), fermeture, trait qui s'éteint. L'accueil se cache à l'ouverture et revient à la fermeture. Rien ne se dessine tant que rien ne bouge.
+Phases : repos, trait, attente, ouverture, **dedans** (on tient la dernière image), passage à la vidéo, **parti** (la surface est rendue), fermeture, trait qui s'éteint. « Dedans » est toujours annoncée quand il y a une image, même si la vidéo est déjà là. L'accueil se cache à l'ouverture et revient à la fermeture. Rien ne se dessine tant que rien ne bouge.
+
+**Quatre règles pour les lots d'apps**
+
+1. **Tant que la connexion n'est pas établie, l'état écrit et « Annuler » restent visibles, même si l'on est déjà entré dans la dernière image.** La plongée montre une image d'avant : la personne doit savoir où en est la vraie connexion, et pouvoir en sortir.
+2. Une connexion n'attend jamais le dessin. Quoi qu'il arrive (pas de carte, image illisible, vue cachée), les phases avancent ; ne pas ajouter d'attente par-dessus.
+3. Les appels prennent effet dans l'ordre, même derrière une image longue à lire : donner la nouvelle dernière image, puis `close`.
+4. Listes, cartes, vignettes : l'image fixe (`CrystalBlockImage`, `thumbnail`), jamais une vue. Un bloc de 96 points ou moins ne crée d'ailleurs aucune surface. Les autres blocs d'une app partagent un seul moteur et ses textures.
 
 ### Mac, iPhone, iPad, Apple TV
 
@@ -223,7 +230,7 @@ ZStack { video; CrystalBlockSurface(block, pointer: true); home }
 block.setPicture(lastImage); block.setStage(videoArea); block.open()
 ```
 
-À faire dans `project.yml` : `apps/apple/Block`, `brand/v3/produits/swift/BlockProgram.swift`, les WebP de `plongee/textures/960`, `plongee/images` et `stele` en ressources, `SWIFT_INCLUDE_PATHS` vers `apps/block/include`. À faire dans `apps/apple` : dépendre de `kybernow-block` avec `capi` et le reprendre (`pub use kybernow_block::capi::*`), pour que ses fonctions soient dans `libkybernow`. Listes et cartes : `CrystalBlockImage`. iPhone à 120 Hz : `CADisableMinimumFrameDurationOnPhone`. Le programme se compile au premier lancement (une demi-seconde, hors du fil de l'interface), puis le système le garde.
+À faire dans `project.yml` : `apps/apple/Block`, `brand/v3/produits/swift/BlockProgram.swift`, les WebP de `plongee/textures/960`, `plongee/images` et `stele` en ressources, `SWIFT_INCLUDE_PATHS` vers `apps/block/include`. À faire dans `apps/apple` : dépendre de `kybernow-block` avec `capi` et le reprendre (`pub use kybernow_block::capi::*`), pour que ses fonctions soient dans `libkybernow`. Listes et cartes : `CrystalBlockImage`. iPhone à 120 Hz : `CADisableMinimumFrameDurationOnPhone`. Le programme se compile au premier lancement (0,2 à 0,5 s, hors du fil de l'interface), puis le système le garde. `CrystalBlock` s'emploie depuis n'importe quel fil. À « parti », la surface Metal quitte la fenêtre.
 
 ### Pages et app Windows
 
@@ -233,19 +240,22 @@ const vue = new BlockView(element, { place: { x: 232, y: 250, side: 318 }, dark:
 vue.picture(image); vue.block.setStage(zone); vue.block.open();
 ```
 
-`url` reçoit « textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit » : à relier aux fichiers par l'outil de construction. `element` doit être positionné ; le canvas en est le premier enfant, la vidéo va donc **avant** `element`. Sans WebGL 2, le repli fixe se met en place seul. Windows : la session est une autre fenêtre ; la montrer à la phase « dedans », avec sa première image, au même endroit.
+`url` reçoit « textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit » : à relier aux fichiers par l'outil de construction. `element` doit être positionné ; le canvas en est le premier enfant, la vidéo va donc **avant** `element`. Sans WebGL 2, le repli fixe se met en place seul. `vue.onphase` suit les phases. Windows : la session est une autre fenêtre ; la montrer à la phase « dedans », avec sa première image, au même endroit.
 
 ### Linux, Raspberry Pi, LG
 
 ```rust
-let mut e = Engine::new(|n| SDL_GL_GetProcAddress(n.as_ptr()))?;      // après SDL_CreateRenderer
+let e = unsafe { Engine::new(|n| SDL_GL_GetProcAddress(n.as_ptr())) }?;  // après SDL_CreateRenderer ; un seul par contexte
+let mut vue = View::new(&e);                                              // une par bloc
+for nom in e.missing_for(&block, true) { e.load(&nom, l, h, &octets)? }   // avant la première image
+vue.warm(&block, true);                                                   // idem : le premier dessin, hors écran
+vue.judge(&mut block);
 let f = block.tick(maintenant_ms);
-if f.capture { e.capture() }                                            // avant de changer une texture
-// textures de files(…) si le programme ou l'apparence a changé, puis :
-SDL_RenderFlush(r); e.draw(&f, [0, 0, largeur, hauteur]);               // puis l'interface, par SDL
+if f.capture { vue.capture() }                                            // avant vue.set_picture(…)
+SDL_RenderFlush(r); vue.draw(&f, Look::of(&block, true), [0, 0, largeur, hauteur]);  // puis l'interface, par SDL
 ```
 
-`e.live()` faux (OpenGL ES 2) : `block.set_pictures(true)`. `f.moving` faux : la boucle se rendort. En phase « parti », ne pas dessiner. Donner la durée des images trop longues à `block.rendered`. Les octets des PNG vont tels quels, alpha non prémultiplié : ne pas passer par `Pixmap` de tiny-skia. Exemple complet : `apps/block/examples/essai.rs`.
+Ces appels sont `unsafe` : le contexte doit être courant. `e.live()` faux (OpenGL ES 2) : `block.set_pictures(true)`. `Engine::new` ou `load` en erreur : `block.set_still(true)`, continuer d'appeler `tick`, et poser par SDL les deux moitiés puis l'image à l'opacité `f.still_picture()`. `f.moving` faux : la boucle se rendort. En phase « parti », `vue.rest()`. Les octets des PNG vont tels quels, alpha non prémultiplié : ne pas passer par `Pixmap` de tiny-skia. Exemple complet : `apps/block/examples/essai.rs`.
 
 ### Android
 
@@ -254,7 +264,7 @@ val bloc = CrystalBlockView(context, BlockPlace(195.0, 200.0, 196.0))   // ou Cr
 bloc.setPicture(image); bloc.setStage(0.0, 0.0, largeur, hauteur); bloc.open()
 ```
 
-À faire dans `apps/android/jni` : dépendre de `kybernow-block` avec `android` et le citer (`pub use kybernow_block::android;`). Dans l'app : les WebP réunis dans `assets/bloc`. La session est une autre activité : l'ouvrir sans animation à la phase « dedans », avec la même image derrière sa vidéo. Appeler `release()` quand la vue ne sert plus.
+À faire dans `apps/android/jni` : dépendre de `kybernow-block` avec `android` et le citer (`pub use kybernow_block::android;`). Dans l'app : les WebP réunis dans `assets/bloc` (`large = false` et ceux de 480 sur un téléviseur), et `CrystalBlockView.trim()` depuis `onTrimMemory`. La session est une autre activité : l'ouvrir sans animation à la phase « dedans », avec la même image derrière sa vidéo. Appeler `release()` quand la vue ne sert plus.
 
 ### Écrans d'essai
 
@@ -262,8 +272,8 @@ Hors des apps livrées, sans Kyber ni `Vendor` ; `--mesure` écrit la cadence et
 
 | Plateforme | Commande |
 |---|---|
-| Mac, iPhone, Apple TV | `tools/bloc/apple/essai.sh mac\|ios\|tvos` |
-| Page | servir le dépôt, ouvrir `/tools/bloc/web/` ; `node tools/bloc/web/mesure.mjs` pour les chiffres |
+| Mac, iPhone, Apple TV | `tools/bloc/apple/essai.sh mac\|ios\|tvos` ; `joue.sh` avec `--mesure`, `--essais` ou `--latence` sur Mac |
+| Page | servir le dépôt, ouvrir `/tools/bloc/web/` ; `mesure.mjs` pour les chiffres, `essais.mjs` pour les garanties |
 | Linux, Raspberry Pi | `tools/bloc/prepare.py`, puis `tools/bloc/construit.sh <dossier>` et `essai` |
 | Android | `tools/bloc/android/essai.sh` |
 
@@ -274,8 +284,10 @@ Hors des apps livrées, sans Kyber ni `Vendor` ; `--mesure` écrit la cadence et
 | Mac M4 Max, 120 puis 160 images/s | 125 et 160 images/s, 99 % des écarts sous 9,2 et 12,5 ms ; un rendu 0,3 ms ; interface figée 400 ms : rien ne se voit | 0 image, 0 % de processeur |
 | Simulateurs iPhone et Apple TV | 60 images/s ; quelques à-coups au premier geste | 0 image |
 | Chrome sans fenêtre | 60 images/s, écart au plus 17,4 ms | 0 image |
-| Émulateur Pixel | 60 images/s, écart au plus 18,6 ms | 0 image |
+| Émulateur Pixel | 60 images/s, écart au plus 24 ms ; démarrage, 27 à 43 ms | 0 image |
 | VM Linux | marche ; cadence sans valeur (carte virtuelle) | 0 image |
 | Processeur seul (Mesa), 960 × 600 | 7,6 ms par rendu | |
+
+**Latence de la vidéo sous le bloc**, Mac, une fois la session établie (`joue.sh --latence`) : 15,9 ms en plein écran et 19,2 en fenêtre avec le bloc parti, contre 16,8 et 19,6 pour un simple aplat de couleur retiré au même moment. Le bloc n'ajoute rien. En plein écran, macOS met une à deux secondes à revenir au chemin direct après toute surface posée sur la vidéo, quelle qu'elle soit : une vingtaine de millisecondes de plus pendant ce temps.
 
 Pas mesurable ici : Apple TV, iPhone, Raspberry Pi, téléviseurs LG, cartes graphiques de PC. Le passage automatique aux images les protège, mais son seuil reste à confirmer sur les plus lents.

@@ -4,23 +4,49 @@ import java.nio.ByteBuffer
 
 /**
  * Le pont JNI du bloc (`apps/block/src/android.rs`), dans la bibliothèque native de l'app. Tous les appels se font
- * sur le fil de dessin de la vue. `h` : ce que rend [create].
+ * sur le fil de dessin, un seul pour tous les blocs. `h` : ce que rend [create].
  */
 internal object NativeBlock {
-    external fun create(shape: Int, tint: Int, dark: Boolean, x: Double, y: Double, side: Double): Long
+    /** Le moteur, une fois le contexte courant. 0 : rien de possible ; 1 : en images seulement ; 2 : vivant. */
+    external fun start(): Int
+
+    /** Le contexte est perdu ou détruit. */
+    external fun lose()
+
+    /** Mémoire comptée : rend les textures du bloc, relues au besoin. */
+    external fun trim()
+    external fun create(shape: Int, tint: Int, dark: Boolean, large: Boolean, x: Double, y: Double, side: Double): Long
     external fun destroy(h: Long)
 
-    /** 0 : rien de possible ; 1 : en images seulement ; 2 : vivant. */
-    external fun start(h: Long): Int
-    external fun texture(h: Long, program: Int, slot: Int, width: Int, height: Int, pixels: ByteBuffer)
+    /** La vue a une surface : elle prend sa place dans le moteur. */
+    external fun attach(h: Long)
+
+    /** Rien ne peut être dessiné : les phases avancent quand même. */
+    external fun still(h: Long, on: Boolean)
+
+    /** Une connexion ou un retour est en cours : même sans rien dessiner, l'état doit avancer. */
+    external fun busy(h: Long): Boolean
+
+    /** Bit 0 : le programme vivant servira ; bit 1 : les images ; 0 : une vignette, jamais dessinée par la carte. */
+    external fun wants(h: Long): Int
+
+    /** Les images à lire avant de dessiner, une par ligne ; vide : tout est là. */
+    external fun missing(h: Long): String
+
+    /** L'image de rang [at] de la dernière liste. Faux : elle n'est pas arrivée. */
+    external fun load(h: Long, at: Int, width: Int, height: Int, pixels: ByteBuffer): Boolean
+    /** Les textures sont là : les programmes font leur premier dessin hors écran. */
+    external fun warm(h: Long)
     external fun picture(h: Long, width: Int, height: Int, pixels: ByteBuffer?)
     external fun setPicture(h: Long, width: Double, height: Double)
 
-    /** Bit 0 : bouge ; bit 1 : en images ; bits 4 à 7 : phase ; bits 8 à 15 : opacité de la surface. */
+    /** Bit 0 : bouge ; bits 1 et 2 : programme ; bits 4 à 7 : phase ; 8 à 15 : opacité de la surface ; 16 à 23 : image au niveau fixe. */
     external fun tick(h: Long, now: Double): Int
     external fun size(h: Long): Int
     external fun draw(h: Long, width: Int, height: Int)
-    external fun rendered(h: Long, ms: Double)
+
+    /** La session couvre l'écran : rend l'image et l'instantané. */
+    external fun rest(h: Long)
     external fun surface(h: Long, width: Double, height: Double, scale: Double)
     external fun reduced(h: Long, on: Boolean)
     external fun dark(h: Long, on: Boolean)

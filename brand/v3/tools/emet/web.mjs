@@ -146,14 +146,16 @@ export type Shape = 'block' | 'stele'
 export type Tint = 'spectre' | 'glacier' | 'rubis'
 export type Phase = 'rest' | 'lighting' | 'waiting' | 'opening' | 'inside' | 'handing' | 'gone' | 'closing' | 'dimming'
 export type Look = { shape?: Shape; tint?: Tint; dark?: boolean; place: Place }
-export type Frame = { n: Float32Array; width: number; height: number; fade: number; cover: number; program: 'live' | 'pictures'; phase: Phase; capture: boolean; moving: boolean }
+export type Frame = { n: Float32Array; width: number; height: number; fade: number; cover: number; program: 'live' | 'pictures' | 'still'; phase: Phase; capture: boolean; moving: boolean }
 export function homeAt(first: boolean, ms: number): { opacity: number; shift: number }
-export function pictureNames(look: { shape: Shape; tint: Tint; dark: boolean }): Record<'gc' | 'dc' | 'de' | 'so', string>
+export const THUMBNAIL: number
+export function textureNames(program: 'live' | 'pictures', look: { shape: Shape; tint: Tint; dark: boolean }): Record<string, string>
+export function thumbnail(url: (name: string) => string, look?: { shape?: Shape; tint?: Tint; dark?: boolean; alive?: boolean }): HTMLImageElement
 export class Block {
   constructor(look: Look)
   readonly phase: Phase
   readonly place: Place
-  readonly program: 'live' | 'pictures'
+  readonly program: 'live' | 'pictures' | 'still'
   setSurface(width: number, height: number, scale: number): void
   setReduced(on: boolean): void
   setDark(dark: boolean): void
@@ -161,6 +163,7 @@ export class Block {
   setVeil(veil: number): void
   setFixed(on: boolean): void
   setPictures(on: boolean): void
+  setStill(on: boolean): void
   setStage(area: Rect | null): void
   setPicture(size: [number, number] | null): void
   setPlace(place: Place): void
@@ -183,6 +186,7 @@ export class BlockView {
   readonly block: Block
   readonly canvas: HTMLCanvasElement
   readonly ready: Promise<void>
+  onphase?: (phase: Phase) => void
   onframe?: (frame: Frame) => void
   picture(source: string | HTMLImageElement | HTMLVideoElement | ImageBitmap | null): Promise<void>
   follow(el?: HTMLElement): this

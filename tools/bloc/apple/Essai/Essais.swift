@@ -1,0 +1,143 @@
+// Ce que le moteur garantit à une app, vérifié sur la vraie vue. Une ligne par
+// garantie ; « ECHEC » si elle ne tient pas.
+
+import KyberNowBlock
+import SwiftUI
+
+struct EssaisView: View {
+    @State private var blocks: [CrystalBlock] = []
+
+    var body: some View {
+        ZStack { Color.black; ForEach(blocks.indices, id: \.self) { CrystalBlockSurface(blocks[$0]) } }
+            .task { await run() }
+    }
+
+    private static let entree: CGImage? = CrystalBlockLibrary.image("entree") { Bundle.main.url(forResource: $0, withExtension: "webp") }
+
+    @MainActor private func run() async {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        var phases: [CrystalBlock.Phase] = []
+        func dit(_ nom: String, _ ok: Bool, _ plus: String = "") { print("ESSAI \(ok ? "ok   " : "ECHEC") \(nom)\(plus.isEmpty ? "" : " : \(plus)")") }
+        func dort(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+        func attend(_ p: CrystalBlock.Phase, _ ms: Int = 3000) async -> Bool {
+            for _ in 0 ..< ms / 10 { if phases.last == p { return true }; await dort(10) }
+            return false
+        }
+        func neuf(_ side: Double = 300, montre: Bool = true, _ assets: CrystalBlockLibrary.Assets? = nil) -> CrystalBlock {
+            phases = []
+            let b = assets.map { CrystalBlock(place: .init(x: 300, y: 300, side: side), assets: $0) } ?? CrystalBlock(place: .init(x: 300, y: 300, side: side))
+            b.onPhase = { phases.append($0) }
+            blocks = montre ? [b] : []
+            return b
+        }
+        /// Attend que le fil du bloc ait tout fait, et y lit une valeur.
+        func lit<T>(_ f: @escaping () -> T) async -> T { await withCheckedContinuation { c in CrystalBlockClock.shared.perform { c.resume(returning: f()) } } }
+
+        devant()
+        await dort(300)
+        // 1. Le tout premier lancement : un programme que le système n'a jamais compilé.
+        CrystalBlockLibrary.source = BlockProgram.source + "\n// \(UUID())\n"
+        var t = CACurrentMediaTime()
+        var b = neuf()
+        let init0 = (CACurrentMediaTime() - t) * 1000
+        t = CACurrentMediaTime()
+        _ = await lit { 0 }
+        dit("créer un bloc ne retient pas l'interface", init0 < 8, String(format: "%.1f ms ; compilation, sur son fil : %.0f ms", init0, (CACurrentMediaTime() - t) * 1000))
+
+        // Une connexion ordinaire, vidéo prête avant l'ouverture.
+        b.setPicture(Self.entree)
+        b.videoReady()
+        b.open()
+        dit("vidéo prête avant l'ouverture", await attend(.gone), "\(phases)")
+        // 6. Pendant la session, plus rien dans l'arbre des couches.
+        dit("la surface a quitté l'écran", await lit { b.layer.isHidden && (b.layer.sublayers ?? []).isEmpty })
+        // 11. Au retour, opaque seulement une fois pleine.
+        var translucide = 0, faux = 0
+        b.onFrame = { f in
+            let o = (b.layer.sublayers?.first as? CAMetalLayer)?.isOpaque ?? true
+            if f.cover < 1 { translucide += 1; if o { faux += 1 } }
+        }
+        b.close()
+        dit("le retour va au repos", await attend(.rest))
+        b.open()
+        _ = await attend(.inside)
+        b.videoReady()
+        _ = await attend(.handing)
+        await dort(120)
+        b.close()
+        _ = await attend(.rest)
+        dit("jamais opaque quand elle est transparente", translucide > 5 && faux == 0, "\(translucide) images transparentes, \(faux) fausses")
+        b.onFrame = nil
+
+        // 5. L'ordre des appels : fermer juste après avoir donné une image.
+        b.open(); b.videoReady()
+        _ = await attend(.gone)
+        var tailles: [Float] = []
+        b.onFrame = { tailles.append($0.n.28) }
+        b.setPicture(CrystalBlockLibrary.image("g-nuit") { Bundle.main.url(forResource: $0, withExtension: "webp") })
+        b.close()
+        _ = await attend(.rest)
+        dit("l'image d'abord, la fermeture ensuite", !tailles.isEmpty && tailles.allSatisfy { $0 == 960 }, "\(Set(tailles))")
+        b.onFrame = nil
+
+        // 2. Les pannes. Une autre bibliothèque : celle de l'app est gardée par le bloc d'avant.
+        // Plus aucun bloc qui garde la bibliothèque d'avant : une vignette n'en a pas.
+        blocks = []
+        b = neuf(42)
+        await dort(300)
+        b = neuf { _ in nil }
+        b.setPicture(Self.entree)
+        b.open(); b.videoReady()
+        var ok = await attend(.gone)
+        b.close()
+        if ok { ok = await attend(.rest) }
+        let sans = await lit { b.engine == nil }
+        dit("textures introuvables : la connexion passe", ok && sans, "\(phases)")
+        blocks = []
+        await dort(100)
+        b = neuf(montre: false)
+        b.open(); b.videoReady()
+        dit("vue jamais posée : la connexion passe", await attend(.gone), "\(phases)")
+
+        // Un démarrage demandé avant que la vue soit posée attend d'être vu : sa première image est celle du système.
+        b = neuf(montre: false)
+        b.startup(.normal, from: .init(x: 400, y: 200, side: 150), to: .init(x: 200, y: 200, side: 300))
+        await dort(500)
+        var premieres: [(UInt8, Float)] = []
+        b.onFrame = { premieres.append(($0.program, $0.n.7)) }
+        blocks = [b]
+        await dort(900)
+        dit("le démarrage attend d'être vu", premieres.first.map { $0.0 == 1 && $0.1 == 0 } ?? false && premieres.count > 40, "\(premieres.count) images")
+
+        // 12. Un moteur pour toute l'app ; des vignettes sans moteur ; la mémoire rendue.
+        let plusieurs = (0 ..< 12).map { CrystalBlock(place: .init(x: 40 + Double($0) * 50, y: 200, side: 120)) }
+        blocks = plusieurs
+        await dort(300)
+        let moteurs = await lit { Set(plusieurs.compactMap { $0.engine.map { ObjectIdentifier($0.library) } }).count }
+        dit("douze blocs, une bibliothèque", moteurs == 1, "\(moteurs)")
+        let vignette = CrystalBlock(place: .init(x: 21, y: 21, side: 42))
+        dit("une vignette n'a pas de moteur", await lit { vignette.engine == nil })
+        let apres = await lit { () -> Int in plusieurs[0].engine?.library.trim(); return plusieurs[0].engine?.library.textures.count ?? -1 }
+        plusieurs[0].setAlive(false)
+        await dort(300)
+        let relues = await lit { plusieurs[0].engine?.library.textures.count ?? -1 }
+        dit("textures rendues, puis relues", apres == 0 && relues == 6, "\(apres), \(relues)")
+
+        // 10. Mouvement réduit, au retour d'une session.
+        blocks = []
+        b = neuf()
+        b.setPicture(Self.entree)
+        await dort(300)
+        b.setReduced(true)
+        b.open(); b.videoReady()
+        _ = await attend(.gone)
+        var fondu: [Float] = []
+        b.onFrame = { fondu.append($0.fade) }
+        b.close()
+        _ = await attend(.rest)
+        let n = fondu.filter { $0 > 0 && $0 < 1 }.count
+        dit("retour en mouvement réduit : un fondu", n > 8, "\(n) images")
+        print("ESSAI fin")
+        exit(0)
+    }
+}

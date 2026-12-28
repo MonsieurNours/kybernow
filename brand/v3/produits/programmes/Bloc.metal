@@ -217,15 +217,16 @@ vec3 blocImages(vec2 px){
   l*=1.+dot(l,PTR*vec2(.10,.08));vec2 u=l+vec2(.5,.5);
   vec2 a=g?vec2(.033,.966):vec2(.038,.970),b=g?vec2(.963,.029):vec2(.966,.034),ab=b-a;
   // l'épaisseur du bloc, six couches dans la maquette : elle ferme la coupe sous le bord fondu des faces
+  float joint=0.;
   {float le=dot(u-a,ab)/dot(ab,ab),tr=(ab.x*(u.y-a.y)-ab.y*(u.x-a.x))/length(ab)*s*k;if(!g)tr=-tr;
-   float m=clamp((g?1.:1.3)-tr,0.,1.)*clamp(tr+.018*s*k,0.,1.)*clamp(min(le-.0038,.9962-le)*s*k+.5,0.,1.);
+   float bouts=clamp(tr+.018*s*k,0.,1.)*clamp(min(le-.0038,.9962-le)*s*k+.5,0.,1.),m=clamp((OUV>0.?.8:g?1.:1.3)-tr,0.,1.)*bouts;joint=clamp(.7-tr,0.,1.)*bouts;
    vec3 vive=g?(JOUR>.5?mix(rvb(223.,228.,231.),rvb(180.,190.,196.),u.y):mix(rvb(174.,180.,187.),rvb(111.,118.,126.),u.y)):JOUR>.5?(GLACIER>.5?rvb(91.,185.,214.):rvb(143.,125.,250.)):(GLACIER>.5?rvb(12.,74.,99.):rvb(42.,26.,114.));
    vec3 morte=g?(JOUR>.5?rvb(163.,173.,179.):rvb(51.,55.,60.)):(JOUR>.5?rvb(60.,59.,72.):rvb(11.,10.,18.));
    o=mix(o,mix(morte,vive,VIE),m);}
   // la tranche de la coupe, sous la face, vers l'intérieur de la bande
   if(OUV>0.){float t=min(w*.42,s*.042)*R2/s;vec2 q=u-(g?vec2(t,t):vec2(-t,-t));
    float le=dot(q-a,ab)/dot(ab,ab),tr=(ab.x*(q.y-a.y)-ab.y*(q.x-a.x))/length(ab)*s*k,ep=2.*t*R2*s*k;if(!g)tr=-tr;
-   float m=clamp(.5-tr,0.,1.)*clamp(tr+ep+.5,0.,1.)*clamp(min(le,1.-le)*s*k+.5,0.,1.),x=(q.x+q.y)*.5;
+   float m=clamp(.5-tr*.6,0.,1.)*clamp((tr+ep)*.6+(g?.5:.4),0.,1.)*clamp(min(le,1.-le)*s*k+.5,0.,1.),x=(q.x+q.y)*.5;
    vec3 c0=GLACIER>.5?rvb(31.,156.,196.):rvb(109.,91.,255.),c1=GLACIER>.5?rvb(165.,230.,250.):rvb(185.,168.,255.),c2=GLACIER>.5?rvb(244.,252.,255.):rvb(244.,241.,255.),c3=GLACIER>.5?rvb(134.,220.,245.):rvb(168.,147.,255.);
    vec3 co=x<.49?mix(c0,c1,clamp((x-.30)/.19,0.,1.)):x<.50?mix(c1,c2,(x-.49)*100.):x<.51?mix(c2,c3,(x-.50)*100.):mix(c3,c0,clamp((x-.51)/.19,0.,1.));
    o=mix(o,co,m);}
@@ -235,11 +236,11 @@ vec3 blocImages(vec2 px){
    if(GLACIER>.5){a=x<.42?mix(0.,.14,clamp((x-.36)/.06,0.,1.)):x<.486?mix(.14,.5,(x-.42)/.066):mix(.5,.86,clamp((x-.486)/.014,0.,1.));lu=x<.486?mix(rvb(40.,180.,225.),rvb(50.,190.,235.),clamp((x-.42)/.066,0.,1.)):mix(rvb(50.,190.,235.),rvb(170.,235.,255.),clamp((x-.486)/.014,0.,1.));}
    else if(JOUR>.5){a=x<.42?mix(0.,.16,clamp((x-.36)/.06,0.,1.)):x<.495?mix(.16,.62,(x-.42)/.075):mix(.62,.95,clamp((x-.495)/.005,0.,1.));lu=x<.495?mix(rvb(122.,88.,255.),rvb(140.,100.,255.),clamp((x-.42)/.075,0.,1.)):mix(rvb(140.,100.,255.),rvb(190.,165.,255.),clamp((x-.495)/.005,0.,1.));}
    else{a=x<.42?mix(0.,.13,clamp((x-.35)/.07,0.,1.)):x<.486?mix(.13,.5,(x-.42)/.066):mix(.5,.86,clamp((x-.486)/.014,0.,1.));lu=x<.486?mix(rvb(128.,92.,255.),rvb(140.,100.,255.),clamp((x-.42)/.066,0.,1.)):mix(rvb(140.,100.,255.),rvb(196.,172.,255.),clamp((x-.486)/.014,0.,1.));}
-   a*=(.12+.88*FEU)*VIE*t.a;o=JOUR>.5?mix(o,o*lu,a):mix(o,lu,a);}
+   a*=(.12+.88*FEU)*VIE*max(t.a,joint);o=JOUR>.5?mix(o,o*lu,a):mix(o,lu,a);}
   else{vec4 t=LIT(de,u,niv);o=mix(o,t.rgb,t.a);
    t=LIT(dc,u,niv);t.a*=VIE*adouciPart(u);o=mix(o,t.rgb,t.a);o=mix(o,ecran(o,t.rgb),t.a*FEU*(JOUR>.5?.30:.42));}}
  // le trait dans la coupe, bloc fermé
- if(OUV<=0.&&VIE>0.){float an=.7899532;vec2 q=p-vec2(-.4635,.4677)*s;q=vec2(q.x*cos(an)-q.y*sin(an),q.x*sin(an)+q.y*cos(an));float l=1.3096*s;
+ if(OUV<=0.&&VIE>0.){float an=.7899532;vec2 q=p+vec2(.5,.5)*s-floor(vec2(.0365,.9677)*s+.5);q=vec2(q.x*cos(an)-q.y*sin(an),q.x*sin(an)+q.y*cos(an));float l=1.3096*s;
   vec3 g1=GLACIER>.5?rvb(92.,200.,232.):rvb(154.,140.,255.),g2=GLACIER>.5?rvb(31.,156.,196.):rvb(109.,91.,255.),co=GLACIER>.5?rvb(241.,251.,255.):rvb(244.,241.,255.);
   vec2 e=calee(-.0021*s,max(1.4*d,.0042*s)),E=calee(-.0047*s,max(2.*d,.0095*s));float h=e.y,H=E.y,lp=l*PART;vec2 a=q-vec2(0.,e.x),b=q-vec2(0.,E.x);
   if(lp>0.){o=mix(o,g1,lueur(a,lp,h,.006*s)*.92*VIE);o=mix(o,co,barre(a,lp,h)*.92*VIE);}
@@ -277,7 +278,7 @@ vec3 steleImages(vec2 px){
   if(g){o=mix(o,rvb(20.,26.,34.),creux(q,t,vec2(-5.,0.)*d,9.*d)*.22*v);o=mix(o,vec3(1.,1.,1.),creux(q,t,vec2(2.,2.)*d,3.*d)*.5*v);}
   else{o=mix(o,rvb(255.,190.,225.),creux(q,t,vec2(-2.,-2.)*d,5.*d)*.3*v);o=mix(o,vec3(1.,1.,1.),creux(q,t,vec2(2.,0.)*d,3.*d)*.34*v);}}
  // le trait
- float vt=OUV>0.?clamp(1.-OUV*6.,0.,1.):1.,l=1.4142*w;vec2 q=dg+vec2(l*.5,0.);
+ float vt=OUV>0.?clamp(1.-OUV*6.,0.,1.):1.,l=1.4142*w;float bord=w*.5-l*.5,pas=floor(bord+.5)-bord;vec2 q=dg-diagonale(vec2(pas,0.))+vec2(l*.5,0.);   // calé comme la page
  if(vt>0.){vec3 g1=rvb(255.,241.,248.),g2=rvb(255.,143.,194.),g3=rvb(217.,73.,143.),y=o;
   y=mix(y,g2,lueur(q,l,d,5.*d)*VIE);y=mix(y,mix(rvb(5.,7.,10.),g1,VIE),barre(q,l,d));
   float lf=l*FEU;if(lf>0.){y=mix(y,g3,lueur(q,lf,2.*d,34.*d));y=mix(y,g2,lueur(q,lf,2.*d,14.*d));y=mix(y,g1,lueur(q,lf,2.*d,5.*d));y=mix(y,rvb(255.,250.,253.),barre(q,lf,2.*d));}

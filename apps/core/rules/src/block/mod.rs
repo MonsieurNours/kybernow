@@ -28,9 +28,16 @@ const FOLLOW: f64 = 0.12;
 /// Au-delà, le temps perdu ne compte pas : une app figée un instant (décodeur
 /// qui démarre) ne fait pas sauter le geste.
 const STEP_MAX: f64 = 100.0;
-/// Un rendu trop long, et combien de suite avant de passer aux images.
+/// Un rendu trop long, et combien de suite avant de passer aux images. Les
+/// premiers rendus d'un geste ne comptent pas : programme pas encore chaud,
+/// carte graphique qui sort de sa veille.
 const SLOW: f64 = 16.0;
 const SLOW_RUN: u32 = 3;
+const WARM_UP: u32 = 5;
+/// Trop lente trois connexions de suite : on ne réessaie plus le bloc vivant.
+const TIRED_MAX: u32 = 3;
+/// Côté des vignettes, en points : jusque-là, toujours l'image fixe.
+pub const THUMBNAIL: f64 = 96.0;
 /// `ease-out` des navigateurs.
 const EASE_OUT: Curve = Curve { x1: 0.0, y1: 0.0, x2: 0.58, y2: 1.0 };
 
@@ -61,6 +68,9 @@ pub enum Program {
     #[default]
     Live,
     Pictures,
+    /// Rien à dessiner par la carte : l'app pose l'image du bloc fermé et fond
+    /// celle de l'ordinateur ([`Frame::still_picture`]).
+    Still,
 }
 
 /// Où en est la plongée.
@@ -141,6 +151,13 @@ pub struct Frame {
     pub moving: bool,
 }
 
+impl Frame {
+    /// Niveau fixe : l'opacité de l'image de l'ordinateur, plein cadre, sur le bloc fermé.
+    pub fn still_picture(&self) -> f32 {
+        if self.n[6] >= 1.0 { 1.0 - self.fade } else { self.fade }
+    }
+}
+
 /// Une valeur qui va quelque part.
 #[derive(Debug, Clone, Copy)]
 struct Value {
@@ -218,7 +235,13 @@ pub struct Block {
     veil: f64,
     /// Passé aux images : carte graphique trop lente, ou choix de l'app.
     pictures: bool,
+    /// Rien ne peut être dessiné, ou vignette : l'état avance, l'app montre des images fixes.
+    still: bool,
+    /// La carte n'a pas suivi : en images jusqu'à la prochaine connexion.
+    tired: bool,
+    tired_runs: u32,
     slow: u32,
+    warm: u32,
     width: f64,
     height: f64,
     scale: f64,
@@ -245,6 +268,10 @@ pub struct Block {
     phase: Phase,
     /// Où se poser à la fin d'une fermeture.
     landing: Option<Place>,
+    /// Mouvement réduit, retour de session : l'image d'abord, une fois, puis son fondu.
+    dropping: bool,
+    /// La phase « dedans » a été annoncée par une image.
+    told: bool,
     /// Démarrage : le temps avant que le trait s'éteigne.
     beam_off_at: Option<f64>,
     /// La toute première image, celle du système, est encore à montrer.
@@ -264,7 +291,11 @@ impl Block {
             fixed: false,
             veil: 1.0,
             pictures: false,
+            still: place.side <= THUMBNAIL,
+            tired: false,
+            tired_runs: 0,
             slow: 0,
+            warm: WARM_UP,
             width: 0.0,
             height: 0.0,
             scale: 1.0,
@@ -288,6 +319,8 @@ impl Block {
             video: false,
             phase: Phase::Rest,
             landing: None,
+            dropping: false,
+            told: false,
             beam_off_at: None,
             launch: false,
             drawn: false,
@@ -372,6 +405,18 @@ impl Block {
         }
     }
 
+    /// Rien ne peut être dessiné (pas de carte, textures illisibles, contexte
+    /// perdu) : les gestes deviennent des fondus et les phases avancent quand
+    /// même, une connexion n'attend jamais le dessin. L'app montre des images fixes.
+    pub fn set_still(&mut self, on: bool) {
+        self.still = on || self.side.now <= THUMBNAIL;
+    }
+
+    /// Des fondus à la place des gestes.
+    fn calm(&self) -> bool {
+        self.reduced || self.still
+    }
+
     /// Où la session montre la vidéo : elle y tient entière, bandes noires
     /// comprises. L'image de la plongée finit exactement là. Sans cet appel,
     /// elle remplit la surface, comme dans les maquettes.
@@ -399,7 +444,7 @@ impl Block {
 
     /// Glisse vers une place, courbe `out` (340 à 560 ms dans les maquettes).
     pub fn move_to(&mut self, p: Place, ms: f64) {
-        let ms = if self.reduced { 0.0 } else { ms };
+        let ms = if self.calm() { 0.0 } else { ms };
         for (v, to) in [(&mut self.x, p.x), (&mut self.y, p.y), (&mut self.side, p.side)] {
             v.go(to, ms, CURVE_OUT);
         }
@@ -411,13 +456,13 @@ impl Block {
         if !self.drawn {
             self.alive.set(to);
         } else if self.alive.to != to {
-            self.alive.go(to, if self.reduced { 0.0 } else { BLOCK_WAKE }, CURVE_OUT);
+            self.alive.go(to, if self.calm() { 0.0 } else { BLOCK_WAKE }, CURVE_OUT);
         }
     }
 
     /// Installateurs : la part allumée du cristal, de 0 à 1.
     pub fn set_part(&mut self, part: f64, ms: f64) {
-        self.part.go(part.clamp(0.0, 1.0), if self.reduced { 0.0 } else { ms }, CURVE_OUT);
+        self.part.go(part.clamp(0.0, 1.0), if self.calm() { 0.0 } else { ms }, CURVE_OUT);
     }
 
     /// Le pointeur sur la surface ; `None` : sorti. Jamais au toucher. Faux :
@@ -436,7 +481,7 @@ impl Block {
     /// Penche le bloc sans pointeur : télécommande, glissement du doigt
     /// (`now` : tout de suite). 1 vaut neuf degrés. Faux : rien ne change.
     pub fn lean_to(&mut self, x: f64, y: f64, now: bool) -> bool {
-        if self.reduced || self.opening.now > 0.0 || self.lean_to == [x, y] && !now {
+        if self.calm() || self.opening.now > 0.0 || self.lean_to == [x, y] && !now {
             return false;
         }
         self.lean_to = [x, y];
@@ -451,8 +496,9 @@ impl Block {
     /// Une étape de la connexion : le trait avance jusque-là, à vitesse égale.
     pub fn beam(&mut self, share: f64, ms: f64) {
         if matches!(self.phase, Phase::Rest | Phase::Dimming) {
+            self.connecting();
             self.phase = Phase::Rest;
-            self.beam.go(share.clamp(0.0, 1.0), if self.reduced { 0.0 } else { ms }, Curve::LINEAR);
+            self.beam.go(share.clamp(0.0, 1.0), if self.calm() { 0.0 } else { ms }, Curve::LINEAR);
         }
     }
 
@@ -462,17 +508,27 @@ impl Block {
         if !matches!(self.phase, Phase::Rest | Phase::Closing | Phase::Dimming) {
             return;
         }
-        self.video = false;
+        self.connecting();
         self.lean_to = [0.0; 2];
         self.phase = Phase::Lighting;
-        let ms = if self.reduced { BLOCK_REDUCED_BEAM } else { self.beam_ms() };
+        let ms = if self.calm() { BLOCK_REDUCED_BEAM } else { self.beam_ms() };
         self.beam.go(1.0, ms * (1.0 - self.beam.now), CURVE_BEAM);
         self.opening.set(self.opening.now);
         self.advance();
     }
 
-    /// La vidéo est à l'écran, sous la surface. Peut venir avant la fin de
-    /// l'ouverture, ou bien après.
+    /// Une connexion commence : le démarrage de l'app ne lui éteint plus son
+    /// trait, et le bloc vivant a une nouvelle chance.
+    fn connecting(&mut self) {
+        self.beam_off_at = None;
+        if self.tired && self.tired_runs < TIRED_MAX {
+            self.dissolve(BLOCK_CROSSFADE, EASE_OUT);
+            self.tired = false;
+        }
+    }
+
+    /// La vidéo est à l'écran, sous la surface. Peut venir avant l'ouverture,
+    /// pendant, ou bien après : c'est retenu jusqu'à [`Block::close`].
     pub fn video_ready(&mut self) {
         self.video = true;
         self.advance();
@@ -481,6 +537,8 @@ impl Block {
     /// Sortir : fin de session, ou connexion annulée. `to` : la place où le
     /// bloc se pose pendant que le trait s'éteint.
     pub fn close(&mut self, to: Option<Place>) {
+        self.beam_off_at = None;
+        self.video = false;
         if matches!(self.phase, Phase::Rest | Phase::Closing | Phase::Dimming) && self.beam.now == 0.0 && self.opening.now == 0.0 {
             self.phase = Phase::Rest;
             if let Some(p) = to {
@@ -488,7 +546,6 @@ impl Block {
             }
             return;
         }
-        self.video = false;
         // Sortie de la vidéo : la surface revient d'un coup, sur la même image.
         if self.phase == Phase::Handing {
             self.cover.go(1.0, REDUCED_CLOSE, Curve::LINEAR);
@@ -499,8 +556,13 @@ impl Block {
         self.behind.set(1.0);
         self.landing = to;
         self.beam.set(self.beam.now);
+        let back = self.phase == Phase::Gone;
         self.phase = Phase::Closing;
-        if self.reduced {
+        if self.calm() && back {
+            // Rien n'est dessiné pendant la session : la dernière image d'abord, puis son fondu vers le bloc.
+            self.opening.set(1.0);
+            self.dropping = true;
+        } else if self.calm() {
             if self.opening.now > 0.0 {
                 self.dissolve(BLOCK_REDUCED_CLOSE, CURVE_JOIN);
             }
@@ -518,7 +580,7 @@ impl Block {
             let next = match self.phase {
                 Phase::Lighting if !self.beam.moving() => Phase::Waiting,
                 Phase::Waiting if self.picture.is_some() => {
-                    if self.reduced {
+                    if self.calm() {
                         self.dissolve(BLOCK_REDUCED_OPEN, CURVE_SYM);
                         self.opening.set(1.0);
                     } else {
@@ -529,10 +591,11 @@ impl Block {
                 // Aucune image à montrer : la vidéo vient en fondu sur le bloc allumé.
                 Phase::Waiting if self.video => self.hand(),
                 Phase::Opening if !self.opening.moving() && !self.fade.moving() => Phase::Inside,
-                Phase::Inside if self.video => self.hand(),
+                // « Dedans » est annoncé au moins une image, même si la vidéo est déjà là : l'app s'y accroche.
+                Phase::Inside if self.video && self.told => self.hand(),
                 Phase::Handing if !self.cover.moving() => Phase::Gone,
-                Phase::Closing if !self.opening.moving() && !self.fade.moving() => {
-                    let ms = if self.reduced { 0.0 } else if self.shape == Shape::Stele { STELE_BEAM_OFF } else { BLOCK_BEAM_OFF };
+                Phase::Closing if !self.dropping && !self.opening.moving() && !self.fade.moving() => {
+                    let ms = if self.calm() { 0.0 } else if self.shape == Shape::Stele { STELE_BEAM_OFF } else { BLOCK_BEAM_OFF };
                     self.beam.go(0.0, ms, if self.shape == Shape::Stele { CURVE_SYM } else { CURVE_OUT });
                     if let Some(p) = self.landing.take() {
                         self.move_to(p, ms);
@@ -542,12 +605,15 @@ impl Block {
                 Phase::Dimming if !self.beam.moving() => Phase::Rest,
                 _ => return,
             };
+            if next == Phase::Inside {
+                self.told = false;
+            }
             self.phase = next;
         }
     }
 
     fn hand(&mut self) -> Phase {
-        self.cover.go(0.0, if self.reduced { BLOCK_REDUCED_OPEN } else { BLOCK_CROSSFADE }, EASE_OUT);
+        self.cover.go(0.0, if self.calm() { BLOCK_REDUCED_OPEN } else { BLOCK_CROSSFADE }, EASE_OUT);
         Phase::Handing
     }
 
@@ -576,7 +642,7 @@ impl Block {
         self.veiled = kind == Startup::Title;
         self.fade.set(0.0);
         self.capture = false;
-        if self.reduced {
+        if self.calm() {
             self.set_place(to);
             self.alive.set(if kind == Startup::First { 0.0 } else { 1.0 });
             self.behind.set(1.0);
@@ -608,7 +674,7 @@ impl Block {
 
     /// Garde l'état d'avant et le laisse s'effacer sur le nouveau.
     fn dissolve(&mut self, ms: f64, curve: Curve) {
-        let calm = self.reduced && ms == BLOCK_CROSSFADE;
+        let calm = self.calm() && ms == BLOCK_CROSSFADE;
         if !self.drawn || calm {
             return;
         }
@@ -619,23 +685,64 @@ impl Block {
 
     /// Le programme du moment.
     pub fn program(&self) -> Program {
-        if self.pictures || self.fixed || self.launch || self.shape == Shape::Stele { Program::Pictures } else { Program::Live }
+        if self.still {
+            Program::Still
+        } else if self.pictures || self.tired || self.fixed || self.launch || self.shape == Shape::Stele {
+            Program::Pictures
+        } else {
+            Program::Live
+        }
     }
 
-    /// La durée d'un rendu, mesurée par l'app pendant un geste. Trois de suite
-    /// au-dessus de 16 ms : le bloc passe aux images. Vrai quand il vient de le faire.
+    /// La durée d'un rendu **sur la carte graphique**, pendant un geste ; jamais
+    /// l'écart entre deux images, qu'un écran à 30 Hz ou une app occupée
+    /// allongent sans que la carte y soit pour rien. Trois de suite au-dessus de
+    /// 16 ms : le bloc passe aux images, jusqu'à la prochaine connexion. Vrai
+    /// quand il vient de le faire.
     pub fn rendered(&mut self, ms: f64) -> bool {
+        if self.warm > 0 {
+            self.warm -= 1;
+            return false;
+        }
         self.slow = if ms > SLOW { self.slow + 1 } else { 0 };
         if self.slow < SLOW_RUN || self.program() != Program::Live {
             return false;
         }
-        self.set_pictures(true);
+        self.dissolve(BLOCK_CROSSFADE, EASE_OUT);
+        self.tired = true;
+        self.tired_runs += 1;
         true
+    }
+
+    /// Ce qui décide des textures.
+    pub fn look(&self) -> (Shape, Tint, bool) {
+        (self.shape, self.tint, self.dark)
+    }
+
+    /// Le programme en images peut servir sous peu (démarrage, carte à la
+    /// peine) : lire ses textures d'avance.
+    pub fn wants_pictures(&self) -> bool {
+        self.launch || self.slow > 0 || self.program() == Program::Pictures
+    }
+
+    /// Le bloc vivant peut servir : lire ses textures avant la première image.
+    pub fn wants_live(&self) -> bool {
+        self.shape == Shape::Block && !self.still && !self.pictures && !self.fixed && (!self.tired || self.tired_runs < TIRED_MAX)
     }
 
     /// Avance jusqu'à l'heure `now` et rend l'image à dessiner.
     pub fn tick(&mut self, now: f64) -> Frame {
         let dt = self.last.map_or(0.0, |l| (now - l).clamp(0.0, STEP_MAX));
+        if self.last.is_none() {
+            // Un geste commence après un repos.
+            self.warm = WARM_UP;
+            self.slow = 0;
+        }
+        if self.dropping && dt > 0.0 {
+            self.dropping = false;
+            self.dissolve(BLOCK_REDUCED_CLOSE, CURVE_JOIN);
+            self.opening.set(0.0);
+        }
         if self.launch && dt > 0.0 {
             // Après la première image, le bloc vivant se fond sur celle du système.
             self.launch = false;
@@ -676,8 +783,11 @@ impl Block {
             || tinting
             || self.launch
             || self.capture
+            || self.dropping
+            || self.phase == Phase::Inside && self.video
             || self.beam_off_at.is_some()
             || [&self.x, &self.y, &self.side, &self.beam, &self.opening, &self.alive, &self.part, &self.behind, &self.cover, &self.fade].iter().any(|v| v.moving());
+        self.told = true;
         self.last = moving.then_some(now);
         self.drawn = true;
         let capture = std::mem::take(&mut self.capture);

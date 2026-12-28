@@ -42,3 +42,7 @@ server/macos/menubar/build/
 server/macos/dist/
 server/linux/dist/
 server/linux/display-agent/target/
+
+# Écran d'essai du bloc (tools/bloc/android) : tout sort ailleurs, sauf les rapports de Gradle.
+tools/bloc/android/build/
+tools/bloc/android/.gradle/

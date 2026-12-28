@@ -22,7 +22,7 @@ typedef struct {
     uint32_t width, height; /* taille du rendu, en pixels */
     float fade;             /* opacité de l'instantané, par-dessus */
     float cover;            /* opacité de la surface, devant la vidéo */
-    uint8_t program;        /* 0 vivant, 1 en images */
+    uint8_t program;        /* 0 vivant, 1 en images, 2 fixe : rien à dessiner par la carte */
     uint8_t phase;          /* 0 repos, 1 trait, 2 attente, 3 ouverture, 4 dedans, 5 passage à la vidéo, 6 parti, 7 fermeture, 8 trait qui s'éteint */
     bool capture;           /* garder d'abord l'image précédente */
     bool moving;            /* redemander une image */
@@ -38,6 +38,8 @@ void kn_block_set_look(KnBlock *b, uint8_t shape, uint8_t tint);
 void kn_block_set_veil(KnBlock *b, double veil);
 void kn_block_set_fixed(KnBlock *b, bool on);
 void kn_block_set_pictures(KnBlock *b, bool on);
+/* Rien ne peut être dessiné : les phases avancent quand même, l'app pose des images fixes. */
+void kn_block_set_still(KnBlock *b, bool on);
 /* Où la session montre la vidéo ; largeur nulle : l'image remplit la surface. */
 void kn_block_set_stage(KnBlock *b, KnBlockRect area);
 /* Taille de l'image de l'ordinateur ; largeur nulle : aucune. */
@@ -52,6 +54,7 @@ bool kn_block_pointer_left(KnBlock *b);
 bool kn_block_lean(KnBlock *b, double x, double y, bool now);
 void kn_block_beam(KnBlock *b, double share, double ms);
 void kn_block_open(KnBlock *b);
+/* Avant, pendant ou après l'ouverture : retenu jusqu'à kn_block_close. */
 void kn_block_video_ready(KnBlock *b);
 void kn_block_close(KnBlock *b);
 void kn_block_close_to(KnBlock *b, KnBlockPlace place);
@@ -59,8 +62,14 @@ void kn_block_close_to(KnBlock *b, KnBlockPlace place);
 void kn_block_pose(KnBlock *b, double beam, double opening);
 /* kind : 0 normal, 1 première ouverture, 2 depuis un titre. */
 void kn_block_startup(KnBlock *b, uint8_t kind, KnBlockPlace from, KnBlockPlace to);
+/* Bit 0 : le programme vivant servira ; bit 1 : les images. À charger avant la première image. */
+uint8_t kn_block_wants(KnBlock *b);
+/* Niveau fixe : l'opacité de l'image de l'ordinateur sur le bloc fermé. */
+float kn_block_still_picture(const KnBlockFrame *f);
+/* Durée d'un rendu sur la carte graphique, jamais l'écart entre deux images. */
 bool kn_block_rendered(KnBlock *b, double ms);
 uint8_t kn_block_phase(KnBlock *b);
+KnBlockPlace kn_block_place(KnBlock *b);
 bool kn_block_tick(KnBlock *b, double now, KnBlockFrame *out);
 void kn_block_home_at(bool first, double ms, double *opacity, double *shift);
 

@@ -52,6 +52,7 @@ calls! {
     kn_block_set_veil(v: f64) => |b, v| b.set_veil(v);
     kn_block_set_fixed(v: bool) => |b, v| b.set_fixed(v);
     kn_block_set_pictures(v: bool) => |b, v| b.set_pictures(v);
+    kn_block_set_still(v: bool) => |b, v| b.set_still(v);
     // Largeur nulle : pas de cadre, pas d'image.
     kn_block_set_stage(r: Rect) => |b, r| b.set_stage((r.width > 0.0).then_some(r));
     kn_block_set_picture(width: f64, height: f64) => |b, w, h| b.set_picture((w > 0.0).then_some((w, h)));
@@ -66,6 +67,21 @@ calls! {
     kn_block_close_to(p: Place) => |b, p| b.close(Some(p));
     kn_block_pose(beam: f64, opening: f64) => |b, f, o| b.pose(f, o);
     kn_block_startup(kind: u8, from: Place, to: Place) => |b, k, from, to| b.startup(match k { 1 => Startup::First, 2 => Startup::Title, _ => Startup::Normal }, from, to);
+}
+
+/// Ce que le bloc peut demander sous peu : bit 0 le programme vivant, bit 1 les images.
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_block_wants(b: *mut Block) -> u8 {
+    on(b, |b| u8::from(b.wants_live()) | u8::from(b.wants_pictures()) << 1).unwrap_or(0)
+}
+
+/// Niveau fixe : l'opacité de l'image de l'ordinateur sur le bloc fermé.
+///
+/// # Safety
+/// `f` désigne une `KnBlockFrame` remplie par `kn_block_tick`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_block_still_picture(f: *const Frame) -> f32 {
+    unsafe { &*f }.still_picture()
 }
 
 /// Vrai quand trois rendus trop longs viennent de faire passer le bloc aux images.
@@ -88,6 +104,12 @@ pub extern "C" fn kn_block_pointer_left(b: *mut Block) -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn kn_block_lean(b: *mut Block, x: f64, y: f64, now: bool) -> bool {
     on(b, |b| b.lean_to(x, y, now)).unwrap_or(false)
+}
+
+/// La place du moment ; zéro sans bloc.
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_block_place(b: *mut Block) -> Place {
+    on(b, |b| b.place()).unwrap_or_default()
 }
 
 #[unsafe(no_mangle)]

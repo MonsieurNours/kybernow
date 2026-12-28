@@ -19,12 +19,12 @@ import { BlockView } from "/brand/v3/produits/web/plongee.js";
 const scene = document.getElementById("scene"), video = document.getElementById("video"), barre = document.getElementById("commandes"), dit = barre.querySelector("output"), P = "/brand/v3/produits/";
 const E = { sombre: true, glacier: false, stele: false, enLigne: true, image: true, images: false, bandes: false, moitie: false }, still = location.search.includes("still");
 const place = () => { const k = Math.min(innerWidth / 1280, innerHeight / 800); return innerWidth < innerHeight ? { x: innerWidth / 2, y: innerHeight * 0.26, side: innerWidth * 0.5 } : { x: 232 * k * 1.2, y: 250 * k * 1.1, side: (E.stele ? 430 : 318) * k }; };
-const vue = window.vue = new BlockView(scene, { place: place(), still, url: (n) => P + (n.startsWith("stele") ? n : n.replace(/^(textures)/, "plongee/$1/960").replace(/^images/, "plongee/images")) + ".webp" }).follow(document.body), b = vue.block;
-scene.append(vue.canvas.isConnected ? vue.canvas : vue.still.el);
+const vue = window.vue = new BlockView(scene, { place: place(), still, url: (n) => P + (location.search.includes("panne") ? "absent/" : "") + (n.startsWith("stele") ? n : n.replace(/^(textures)/, "plongee/$1/960").replace(/^images/, "plongee/images")) + ".webp" }).follow(document.body), b = vue.block;
+for (const e of [vue.canvas, vue.fixed?.el]) if (e) scene.append(e);
 vue.picture(video.src);
 addEventListener("resize", () => b.setPlace(place()));
-let temps = [], rendus = [], phase = "";
-vue.onframe = (f) => { temps.push(performance.now()); if (f.phase !== phase) { phase = f.phase; if (phase === "rest") video.style.visibility = "hidden"; } };
+let temps = [], rendus = [];
+vue.onframe = () => temps.push(performance.now()); window.phases = []; vue.onphase = (p) => { phases.push(p); if (p === "rest") video.style.visibility = "hidden"; };
 const lit = window.lit = () => {
   const e = temps.slice(1).map((x, i) => x - temps[i]).sort((a, c) => a - c), a = (p) => e[Math.min(e.length - 1, Math.floor(e.length * p))] ?? 0;
   return e.length < 2 ? `${temps.length} image(s) dessinée(s)` : `${temps.length} images, ${(1000 / a(0.5)).toFixed(0)}/s ; écart médian ${a(0.5).toFixed(1)} ms, 99 % sous ${a(0.99).toFixed(1)}, au plus ${e.at(-1).toFixed(1)}`;

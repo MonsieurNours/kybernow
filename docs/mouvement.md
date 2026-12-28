@@ -115,7 +115,7 @@ Deux valeurs, de 0 à 1 : `feu` (le trait traverse la coupe) et `ouv` (les moiti
 | Un ordinateur s'éteint ou se rallume | `vie` | 700 ms | `out` |
 | Changer d'image derrière le bloc | fondu de l'ancienne | 420 ms | `ease-out` du système |
 
-La première image de l'ordinateur ne doit pas être attendue pour lancer `feu` ; `ouv` ne part que si elle est là. Un nouvel appel reprend les valeurs du moment.
+`feu` part tout de suite. `ouv` part dès que le trait est allumé et qu'il y a une image où entrer : la dernière connue suffit, la première image de la session n'est pas attendue. Sans aucune image, le bloc reste allumé jusqu'à la vidéo, qui vient en fondu. Un nouvel appel reprend les valeurs du moment. Une connexion annulée avant l'ouverture éteint le trait sans attendre.
 
 La stèle d'une console suit les mêmes étapes, avec ses propres durées : [plongee.md](plongee.md), « La stèle des consoles ».
 
@@ -130,6 +130,7 @@ Le système montre une image fixe, le bloc éteint, sans texte. La première ima
 | | le bloc rejoint sa place et sa taille | 200 à 560 |
 | | la dernière image de l'ordinateur paraît | 240 à 600 |
 | | l'accueil paraît et monte de 10 points | 330 à 640 |
+| | l'accueil est là : le trait s'éteint, courbe `out`, sauf si une connexion a commencé | 640 à 1000 |
 | Première ouverture, 560 ms | le bloc, éteint, rejoint sa place | 60 à 420 |
 | | l'accueil de bienvenue | 200 à 560 |
 | Depuis un titre | le bloc s'allume sur place ; le trait suit la connexion ; l'image s'ouvre comme à une connexion | selon le réseau |

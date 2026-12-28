@@ -41,7 +41,7 @@ if [ "$DEPS" = 1 ]; then
     cp "$HERE/scripts/build.sh" "$DEST/apps/linux/scripts/"
     cp "$HERE/pyrowave/"* "$DEST/apps/linux/pyrowave/"
 else
-    "${R[@]}" "$ROOT/apps/core" "$ROOT/apps/linux" "$ROOT/apps/ui-common" "$DEST/apps/"
+    "${R[@]}" "$ROOT/apps/core" "$ROOT/apps/linux" "$ROOT/apps/ui-common" "$ROOT/apps/block" "$DEST/apps/"
     # Le cœur dépend du tunnel du relais (KyberNow Share), par chemin.
     mkdir -p "$DEST/server/relay"
     "${R[@]}" "$ROOT/server/relay/tunnel" "$DEST/server/relay/"
@@ -62,8 +62,8 @@ for p in "$ROOT"/server/kyber-patches/*.patch; do
     esac
 done
 cp "$ROOT/apps/Cargo.lock" "$DEST/apps/"
-# Espace de travail réduit au cœur, à l'app Linux et à l'interface qu'elle partage avec LG.
-sed -E 's/^members = .*/members = ["core", "linux", "ui-common"]/' "$ROOT/apps/Cargo.toml" > "$DEST/apps/Cargo.toml"
+# Espace de travail réduit au cœur, à l'app Linux, à l'interface qu'elle partage avec LG et au moteur du bloc.
+sed -E 's/^members = .*/members = ["core", "linux", "ui-common", "block"]/' "$ROOT/apps/Cargo.toml" > "$DEST/apps/Cargo.toml"
 if [ "${KYBERNOW_KYBER_HEAD:-0}" = 1 ]; then
     # Le SDK de Kyber tel qu'il est dans ses dépôts git (HEAD de kysdk et de ses
     # sous-modules), sans les correctifs posés dans third_party/ : ceux de cette
@@ -84,6 +84,8 @@ else
 fi
 cp "$ROOT/third_party/kyber-desktop/"COPYING* "$DEST/third_party/kyber-desktop/" 2>/dev/null || true
 "${R[@]}" "$ROOT/brand/v2/app-icon" "$DEST/brand/v2/"
+# Identité 0.90 : les programmes du bloc (include_str! d'apps/block), les jetons, les images et les polices.
+[ "$DEPS" = 1 ] || "${R[@]}" --exclude /planche/ --exclude /tests/ "$ROOT/brand/v3" "$DEST/brand/"
 # Clé publique des versions signées (mises à jour, apps/core/src/update.rs).
 # (mkdir + cp plutôt qu'install -D, absent de macOS : release.sh vérifie cette copie sur le Mac.)
 mkdir -p "$DEST/server/admin/src/update"
