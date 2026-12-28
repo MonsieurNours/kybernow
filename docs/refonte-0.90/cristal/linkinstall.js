@@ -32,12 +32,12 @@ const vues={
  <div class="i-act">${bt(T('b.installer'),'installer','pr gr')}${bt(T(s.opt?'b.masquer':'b.options'),'options','nu','reglages')}</div>${s.opt||s.det?'':`<p class="i-note d2">${ech(T('b.note'))}</p>`}`,
  compte:()=>`${h(T('a.titre'),T('a.texte'))}
  <div class="i-acces y-acces"><section>${s.compte==='attente'?`<p class="i-att">${voyant('veille')} <span>${ech(T('a.attente'))}</span></p>`:s.compte==='ok'?`<p class="i-att ok">${voyant('')} <b>${ech(T('a.ok'))}</b></p>`:`<div class="i-act">${bt(T('a.connecter'),'compte','pr gr')}${bt(T('a.creer'),'compte','nu')}</div>`}
- <small class="d2">${ech(T('a.aide'))}</small><button type="button" class="lien y-pt" data-a="rien"><span>${ech(T('a.relais'))}</span></button></section>
+ <small class="d2">${ech(T('a.aide'))}</small><button type="button" class="lien y-pt" data-a="versRelais"><span>${ech(T('a.relais'))}</span></button></section>
  <section>${autre(T('a.sans'),T('a.sansT'),'sans')}</section></div>`,
  ordis:()=>s.cherche?`${h(T('d.cherche'))}<p class="i-att">${voyant('veille')} <span>${ech(T('p.reseau'))}</span></p>`
- :s.rien?`${h(T('r.titre'),T('r.texte'))}<div class="i-act">${bt(T('r.encore'),'encore','pr gr')}</div><div class="i-acces y-acces y-serre"><section>${autre(T('r.adresse'),T('r.adresseT'),'versLink')}</section><section>${autre(T('r.code'),T('r.codeT'),'versLink')}</section><section>${autre(T('r.station'),T('r.stationT'),'versStation','biais')}</section></div>`
+ :s.rien?`${h(T('r.titre'),T('r.texte'))}<div class="i-act">${bt(T('r.encore'),'encore','pr gr')}</div><div class="i-acces y-acces y-serre"><section>${autre(T('r.adresse'),T('r.adresseT'),'versAdresse')}</section><section>${autre(T('r.code'),T('r.codeT'),'versCode')}</section><section>${autre(T('r.station'),T('r.stationT'),'versStation','biais')}</section></div>`
  :`${h(T(s.compte==='ok'?'d.trois':'d.deux'),T('d.texte'))}<ul class="y-ordis">${ligne('pc','Windows 11 Pro',1)}${ligne('mac','macOS 26',1)}${s.compte==='ok'?ligne('grenier','Ubuntu 24.04',s.reveil===2):''}</ul>
- <div class="i-act y-fin">${bt(T('d.ouvrir'),'versLink','')}${bt(T('d.autre'),'versLink','nu','plus')}</div>${os==='mac'?`<div class="i-conf y-conf"><div><b>${ech(T('op.session'))}</b><small class="d2">${ech(T('op.sessionM'))}</small></div>${inter(T('op.session'),s.session,'session')}</div>`:`<p class="i-note d2">${ech(T(os==='linux'?'d.noteL':'d.note'))}</p>`}`,
+ <div class="i-act y-fin">${bt(T('d.ouvrir'),'versLink','')}${bt(T('d.autre'),'versAjout','nu','plus')}</div>${os==='mac'?`<div class="i-conf y-conf"><div><b>${ech(T('op.session'))}</b><small class="d2">${ech(T('op.sessionM'))}</small></div>${inter(T('op.session'),s.session,'session')}</div>`:`<p class="i-note d2">${ech(T(os==='linux'?'d.noteL':'d.note'))}</p>`}`,
  code:()=>`${h(T('k.titre'),T('k.texte',{n:yt(s.qui)}))}<div class="i-code"><small>${ech(T('k.code'))}</small>${tuiles('482 913')}</div><p class="i-att y-att2">${voyant('veille')} <span><b>${ech(T('k.attente',{n:yt(s.qui)}))}</b><small class="d2">${ech(T('k.une'))}</small></span></p><div class="i-act">${bt(T('k.annuler'),'annuler','gr')}${bt(T('k.compte',{n:yt(s.qui)}),'versCompte','nu')}</div>`,
  maj:()=>`${h(T('m.titre'),T('m.texte',{a:VA,b:VB}))}<div class="i-act">${bt(T('m.bouton'),'majgo','pr gr')}${bt(T('m.nouv'),'rien','nu')}</div>`,
  majcours:()=>`${h(T('m.cours'),T('m.coursT'))}<div class="y-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.pct)}"><i style="scale:${(s.pct/100).toFixed(3)} 1"></i></div><p class="i-note d2 y-tache">${ech(tache())}</p>`,
@@ -112,7 +112,7 @@ actions(E,{rien(){},outil(v){const[k,i]=v.split(':');if(k==='os'){os=i;situ=SITU
  gate(){dialogue(T('v.q'),T('v.qT'),[[T('v.annuler'),'clos'],[T('v.ouvrir'),'premier','fort']])},clos(){clos();$('.y-ob.la',Z)?.focus()},
  async logi(){const j=file;s.logi=1;dessine();await attendre(1900);if(vivant(j)&&s.vue==='logi'){s.logi=2;bruit('key');dessine()}},machine(i){s.machine=+i;s.copieOk='';dessine()},
  async copie(k,b){const j=file;navigator.clipboard?.writeText(b.parentNode.firstChild.textContent).catch(()=>{});s.copieOk=k;dessine();await attendre(1600);if(vivant(j)&&s.copieOk===k){s.copieOk='';dessine()}},
- versLink(){location.hash='link'},versStation(){location.hash='installer'}});
+ versLink(){location.hash='link'},versAdresse(){qPar.ouvre('ajouter','a5')},versCode(){qPar.ouvre('ajouter','j1')},versAjout(){qPar.ouvre('ajouter','a1')},versRelais(){qPar.ouvre('compte','r1')},versStation(){location.hash='installer'}});
 // la recherche attend la fin de la copie : rien ne s'affiche avant d'être vrai
 async function attendsCopie(j){if(os==='win'&&s.copie&&s.pct<100){s.copie=true;s.pct=Math.max(s.pct,82)}while(vivant(j)&&os==='win'&&s.pct<100)await attendre(120);if(vivant(j)&&s.vue==='compte')ordis()}
 E.addEventListener('change',e=>{if(e.target.dataset.k){situ=e.target.value;depart()}});
