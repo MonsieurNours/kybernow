@@ -1260,6 +1260,7 @@ final class HostStore: ObservableObject {
     }
 
     #if DEBUG
+    func forgetDemo(_ id: UUID) { hosts.removeAll { $0.id == id } }
     /// Vitrine : ces ordinateurs, en mémoire seulement.
     func setDemo(_ list: [Host]) {
         hosts = list

@@ -172,6 +172,7 @@
 		CB40242339185A91D8C170BF /* AppLife.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D634CDC1A4458A7960F3E02 /* AppLife.swift */; };
 		CD9C125280E6BF846AEE3C41 /* HDRVideoLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87AD46654DDE4325A528470C /* HDRVideoLayer.swift */; };
 		D7C7376480AFCB3E28A16C26 /* PlayStationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A7A02CAE528231471C900A /* PlayStationSession.swift */; };
+		D8FD4E0C8A8D7E2BE62990F3 /* ReglagesTitres.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3505CED5C5B047ED076543E /* ReglagesTitres.swift */; };
 		D901B3E32BE9153FD9EFCAB5 /* settings.en.json in Resources */ = {isa = PBXBuildFile; fileRef = C94DCEB9D21421444A1DC533 /* settings.en.json */; };
 		D92C2D77DE76B139BBF1324A /* AccountCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13248073F9AED7D7E812E4C8 /* AccountCore.swift */; };
 		D96D907066102091E41B73E4 /* DialogPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99E8179D1B8E0B5A1C34D3C3 /* DialogPad.swift */; };
@@ -192,6 +193,7 @@
 		E7515ECE268FDB927BC3EA89 /* CrystalBlockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98E9A46E4A0E5A7115DA848 /* CrystalBlockView.swift */; };
 		E7E30A2139A8B73DF65145C7 /* AudioPlayerCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DA3801F739C720FA111C70C /* AudioPlayerCore.swift */; };
 		E82E029ED49A069BE9AF5ACD /* lumiere.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2C1E6B8D909CA47F939CE230 /* lumiere.webp */; };
+		E87D651BA045C41721A6F699 /* bienvenue.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6A3AA9B2F9407546A6AE5722 /* bienvenue.webp */; };
 		E8B0162900BEE65D4160B5B3 /* PlayStationSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79B61535CD0B4F817B123936 /* PlayStationSync.swift */; };
 		E918DDDF875BCF67DB6E4B84 /* HDRCalibrationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E04E220C974B33C3998C25 /* HDRCalibrationView.swift */; };
 		EB2EF843C9072BE459877B91 /* carte-y.webp in Resources */ = {isa = PBXBuildFile; fileRef = DECD28F8781A121AF6D838F4 /* carte-y.webp */; };
@@ -330,6 +332,7 @@
 		674470E04DB4CF6BFEAA1375 /* d-cle.webp */ = {isa = PBXFileReference; path = "d-cle.webp"; sourceTree = "<group>"; };
 		69057641F945745F4138943F /* SessionRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRules.swift; sourceTree = "<group>"; };
 		6A16C5153CFA8B9A8EC07CEB /* HDRDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRDemo.swift; sourceTree = "<group>"; };
+		6A3AA9B2F9407546A6AE5722 /* bienvenue.webp */ = {isa = PBXFileReference; path = bienvenue.webp; sourceTree = "<group>"; };
 		6AA6AF86FFE78E5C081EF5C1 /* d-glacier-jour.webp */ = {isa = PBXFileReference; path = "d-glacier-jour.webp"; sourceTree = "<group>"; };
 		6AD538B60E8D4385065CFEE6 /* PlayStationCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationCore.swift; sourceTree = "<group>"; };
 		6C45151EB0BB65600569BB75 /* p-eteint-jour.webp */ = {isa = PBXFileReference; path = "p-eteint-jour.webp"; sourceTree = "<group>"; };
@@ -412,6 +415,7 @@
 		D171932E28609169E868FDC5 /* DecoderCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecoderCapabilities.swift; sourceTree = "<group>"; };
 		D26DCD4497C4380EB633044D /* pyrowave_bitstream.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = pyrowave_bitstream.cpp; sourceTree = "<group>"; };
 		D2CEC5C5F5B9CD1F113D86F9 /* PlayStationBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationBar.swift; sourceTree = "<group>"; };
+		D3505CED5C5B047ED076543E /* ReglagesTitres.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReglagesTitres.swift; sourceTree = "<group>"; };
 		D3ABCA23CDAEC61857280E88 /* ConsoleClientCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleClientCore.swift; sourceTree = "<group>"; };
 		D483541A3EAA9029B05A3FBD /* MenuBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBar.swift; sourceTree = "<group>"; };
 		D5F228B35B613A07B75702B5 /* Vitrine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vitrine.swift; sourceTree = "<group>"; };
@@ -725,6 +729,7 @@
 				87F1840BE911E18919E8B5BD /* ReglagesPieces.swift */,
 				8FF9DBEE66EFA0B5A0212963 /* ReglagesSchemas.swift */,
 				C36BD5BF81DF1F388913CF0F /* ReglagesShell.swift */,
+				D3505CED5C5B047ED076543E /* ReglagesTitres.swift */,
 				AE418452FCFBAC9FFE83E0DA /* ReglagesVrai.swift */,
 				C153B177D51015E1CA6E5CCA /* SessionBar.swift */,
 				1DD1115C9BE228BDFB2A0C08 /* SessionBoard.swift */,
@@ -779,6 +784,7 @@
 		CC1DC47F804DE9812403C26F /* Images */ = {
 			isa = PBXGroup;
 			children = (
+				6A3AA9B2F9407546A6AE5722 /* bienvenue.webp */,
 				C61A0EA1B13FB89403FF3B21 /* exemple-jeu.webp */,
 				7C21374A7174A712A227EB36 /* exemple-paysage-pro.webp */,
 				0AFBCECA377E54056CFAB5C1 /* exemple-paysage.webp */,
@@ -905,6 +911,7 @@
 				3C1112D1427766C796C08621 /* Localizable.xcstrings in Resources */,
 				C1B3C4BCD7D8194F9A0CEB59 /* MartianMono-wdth-wght.ttf in Resources */,
 				9E22CA206C86BC010E6685B1 /* OFL.txt in Resources */,
+				E87D651BA045C41721A6F699 /* bienvenue.webp in Resources */,
 				91C89685ADE2340284EFA7F4 /* carte-x.webp in Resources */,
 				EB2EF843C9072BE459877B91 /* carte-y.webp in Resources */,
 				81F032C7293FC0C7D331CEB7 /* d-cle.webp in Resources */,
@@ -1048,6 +1055,7 @@
 				B532471D8F93F0CA0AACD197 /* ReglagesPieces.swift in Sources */,
 				4A0F415F248D143CD217ACAA /* ReglagesSchemas.swift in Sources */,
 				DA24641D09E979D5E04A1D24 /* ReglagesShell.swift in Sources */,
+				D8FD4E0C8A8D7E2BE62990F3 /* ReglagesTitres.swift in Sources */,
 				4C92136B892F1A948DC07A68 /* ReglagesVrai.swift in Sources */,
 				6437E5BFE8C034F62F0B1B56 /* SessionBar.swift in Sources */,
 				00E037B1F5B01F7A40559D6A /* SessionBoard.swift in Sources */,

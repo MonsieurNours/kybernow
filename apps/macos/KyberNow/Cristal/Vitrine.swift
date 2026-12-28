@@ -160,6 +160,7 @@ enum VitrineScenes {
         func pick(_ key: String) { app.selectedID = d.id(key) }
         func offline() { pick("attic") }
         pick("main")
+        VitrineParcours.rest(app)
         switch id {
         case "link.accueil": break
         case "link.accueil.bureau": d.profile(.bureau, app)
@@ -184,6 +185,17 @@ enum VitrineScenes {
         case "ajouter.ordi.x1": return stage(.problem(.silent(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.x2": return stage(.problem(.asleep(d.name("main"), wake: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.x3": return stage(.problem(.noPicture(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
+        case "ajouter.ordi.x4": return stage(.problem(.revoked(d.name("main"), ask: {}, home: SessionProblem.backHome(true) {})), d)
+        case "ajouter.ordi.x5": return stage(.problem(.remoteOff(d.name("main"), home: SessionProblem.backHome(true) {})), d)
+        case "ajouter.ordi.x6": return stage(.problem(.away(d.name("main"), signIn: {}, home: SessionProblem.backHome(true) {})), d)
+        case "ajouter.ordi.x7": return stage(.problem(.offline(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
+        case "ajouter.ordi.f1", "ajouter.ordi.f2":
+            let sam = d.name("sam"), end: SessionProblem = id.hasSuffix("f1") ? .shareStopped(sam, sentence: Ecran.link("start.shareStopped.stoppedSharing", ["personne": "Sam"]), join: {}, home: SessionProblem.backHome(true) {}) : .shareRemoved(sam, sentence: Ecran.link("start.removedFromShare.removedYouFromTheShare", ["personne": "Sam"]), home: SessionProblem.backHome(true) {})
+            return stage(.problem(end), d, picture: "sam")
+        case "ajouter.ordi.f3":
+            let tv = LanguageChoice.effective == "fr" ? "Télé du salon" : "Living room TV"
+            return stage(.problem(.elsewhere(d.name("main"), device: tv, back: {}, home: SessionProblem.backHome(true) {})), d)
+        case "ajouter.ordi.f4": return stage(.problem(.stopped(d.name("main"), reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": d.name("main")]), again: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.p1": app.homePage = .password(d.id("main"))
         case "ajouter.ordi.p2": app.homePage = .reinstalled(d.id("main"))
         case _ where VitrineParcours.pose(id, app, d): break
@@ -219,11 +231,11 @@ extension VitrineScenes {
         stage(.steps(s), kind: kind, beam: beam, alive: true, d)
     }
 
-    private static func stage(_ page: StagePage, _ d: VitrineData) -> VitrineScene { stage(page, kind: .journey, beam: 0, alive: true, d) }
+    private static func stage(_ page: StagePage, _ d: VitrineData, picture: String = "main") -> VitrineScene { stage(page, kind: .journey, beam: 0, alive: true, d, picture: picture) }
 
     /// La fenêtre d'une session avant l'image : les vues de l'app, et son bloc.
-    private static func stage(_ page: StagePage, kind: HomeLayout.Kind, beam: Double, alive: Bool, _ d: VitrineData) -> VitrineScene {
-        VitrineScene(view: AnyView(VitrineStage(page: page, kind: kind, beam: beam, alive: alive, faded: { if case .problem = page { true } else { false } }(), picture: d.picture("main"))))
+    private static func stage(_ page: StagePage, kind: HomeLayout.Kind, beam: Double, alive: Bool, _ d: VitrineData, picture: String = "main") -> VitrineScene {
+        VitrineScene(view: AnyView(VitrineStage(page: page, kind: kind, beam: beam, alive: alive, faded: { if case .problem = page { true } else { false } }(), picture: d.picture(picture))))
     }
 }
 
@@ -292,6 +304,9 @@ final class VitrineData {
     func device(_ key: String) -> String { (tree["appareils"] as? [[String: Any]] ?? []).first { $0["id"] as? String == key }.flatMap { $0["name"] as? String } ?? key }
     var guests: [String] { ((tree["gens"] as? [String: Any])?["guests"] as? [String]) ?? ["Nadia", "Léo"] }
     func picture(_ key: String) -> CGImage? { image(computers.first { $0["id"] as? String == key }?["image"] as? String) }
+
+    func gameTitles(_ key: String) -> [GameTitle] { computers.first { $0["id"] as? String == key }.map(titles) ?? [] }
+    func favourites(_ key: String) -> [String] { computers.first { $0["id"] as? String == key }?["favoris"] as? [String] ?? [] }
 
     func fill(_ app: AppModel) {
         app.demoMenu = nil

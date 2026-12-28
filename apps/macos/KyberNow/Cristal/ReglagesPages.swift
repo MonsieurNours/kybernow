@@ -520,6 +520,7 @@ private struct RgAppsPage: View {
                 RgList(rows: [open(i), sub("fermer", "close_at_end", none), sub("saufbureau", "skip_desktop", none)])
             }
             .knPiece(settles: true) }
+            if let titles = desk.titles { RgTitlesRows(desk: desk, titles: titles) }
         }
     }
 

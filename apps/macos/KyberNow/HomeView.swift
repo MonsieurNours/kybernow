@@ -166,7 +166,7 @@ private struct HomeStage: View {
     }
 
     /// L'image des tout premiers écrans : aucun ordinateur n'est encore là.
-    private static let first = KNImages.shared.image("exemple-paysage")
+    private static let first = KNImages.shared.image("bienvenue")
 
     private func scene(_ hero: HomeHero?) -> BlockScene {
         if welcome.showing {

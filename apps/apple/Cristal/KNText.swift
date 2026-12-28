@@ -168,8 +168,21 @@ struct KNTextLayout {
             let mid = (lo + hi) / 2
             if breaks(s, width: mid).count > greedy.count { lo = mid } else { hi = mid }
         }
-        let b = breaks(s, width: hi)
-        return b.count == greedy.count ? b : greedy
+        var b = breaks(s, width: hi)
+        guard b.count == greedy.count else { return greedy }
+        // Trois lignes et plus : un mot seul à la fin en prend un à la ligne d'avant.
+        if b.count > 2, let last = b.last {
+            let text = s.string as NSString, before = b[b.count - 2]
+            let lone = !text.substring(with: last).trimmingCharacters(in: .whitespaces).contains(" ")
+            let words = text.substring(with: before) as NSString
+            let cut = words.range(of: " ", options: .backwards, range: NSRange(location: 0, length: max(0, words.length - 1)))
+            if lone, cut.location != NSNotFound {
+                let at = before.location + cut.location + 1
+                let down = NSRange(location: at, length: last.location + last.length - at)
+                if line(s, down).width <= hi { b.replaceSubrange((b.count - 2)..., with: [NSRange(location: before.location, length: at - before.location), down]) }
+            }
+        }
+        return b
     }
 
     /// `text-wrap: pretty` : quand la dernière ligne tient dans moins d'un tiers
@@ -186,7 +199,8 @@ struct KNTextLayout {
         }
         // Entre la coupe d'office et la plus serrée : la première dont la fin a deux mots.
         func alone(_ r: NSRange) -> Bool {
-            !(tail.string as NSString).substring(with: r).trimmingCharacters(in: .whitespaces).contains(" ")
+            // Un trait d'union coupe aussi : « acceptez-la » vaut deux mots.
+            !(tail.string as NSString).substring(with: r).trimmingCharacters(in: .whitespaces).contains { $0 == " " || $0 == "-" }
         }
         var best = breaks(tail, width: w), width = w
         while width >= hi {

@@ -205,6 +205,8 @@ final class SessionController: NSObject, ObservableObject {
     /// La raison de la fin de la session d'invité par le partage (« {hôte} a
     /// arrêté le partage. ») : elle reste à l'écran, jamais « Reprendre la main ».
     @Published private(set) var shareEndText: String?
+    /// Arrêté par l'hôte, ou cet invité retiré ; nil : l'entrée elle-même a échoué.
+    private var shareEndKind: ShareEnd?
     /// Le partage de cette session d'hôte (« Partager » dans la barre) :
     /// propre à chaque session, comme la barre qui le montre.
     let share: ShareHostModel
@@ -2179,7 +2181,10 @@ final class SessionController: NSObject, ObservableObject {
         engine.onGuests = { [weak self] in self?.share.heartbeat($0) }
         share.onRequest = { [weak self] in self?.requestArrived($0) }
         engine.onShareRole = { [weak self] role, previous in self?.shareRoleChanged(role, previous: previous) }
-        engine.onShareEnd = { [weak self] _, text in self?.shareEnded(text) }
+        engine.onShareEnd = { [weak self] kind, text in
+            self?.shareEndKind = kind
+            self?.shareEnded(text)
+        }
         engine.onShareImage = { [weak self] image, _, notice in self?.shareImageChanged(image, notice: notice) }
         // Prêt de l'ordinateur : la vue du prêt (hôte), le préavis et la fin (ami).
         engine.onLend = { [weak self] view in
@@ -3364,11 +3369,15 @@ final class SessionController: NSObject, ObservableObject {
         scene.trouble()
         defer { updateCompositing() }
         if let text = shareEndText {
-            let join = HomeAction(id: "join", title: Ecran.link("home.join"), kind: .primary) { [weak self] in
+            let join: () -> Void = { [weak self] in
                 self?.dismissFailure()
                 AppModel.shared.join()
             }
-            problem = .ended(name, sentence: text, lead: nil, actions: [join, home])
+            switch shareEndKind {
+            case .removed: problem = .shareRemoved(name, sentence: text, home: home)
+            case .stopped: problem = .shareStopped(name, sentence: text, join: join, home: home)
+            default: problem = .ended(name, sentence: text, lead: nil, actions: [HomeAction(id: "join", title: Ecran.link("home.join"), kind: .primary, run: join), home])
+            }
             return
         }
         if isBorrower {
@@ -3389,6 +3398,10 @@ final class SessionController: NSObject, ObservableObject {
             problem = .remoteOff(name, home: home)
             return
         }
+        if !NetworkLink.shared.online {
+            problem = .offline(name, again: again, home: home)
+            return
+        }
         problem = revealedAt != nil ? .stopped(name, reason: String(reason), again: again, home: home)
             : restartedStation ? .noPicture(name, again: again, home: home)
             : .failed(name, reason: String(reason), again: again, home: home)
@@ -3404,6 +3417,12 @@ final class SessionController: NSObject, ObservableObject {
                     guard let self else { return }
                     self.store.wake(self.host)
                     self.dismissFailure()
+                }, home: home)
+            // Même règle que « Hors de chez vous ? » à l'accueil.
+            case (false, _) where AppModel.shared.welcome.offerAway(self.host, status: s, ask: false):
+                self.problem = .away(name, signIn: { [weak self] in
+                    self?.dismissFailure()
+                    AppModel.shared.journey.signIn()
                 }, home: home)
             case (false, _): self.problem = .silent(name, again: again, home: home)
             case (true, .passwordRefused?), (true, .certificateChanged?):

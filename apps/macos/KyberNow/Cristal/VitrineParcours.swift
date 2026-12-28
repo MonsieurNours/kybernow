@@ -11,17 +11,24 @@ enum VitrineParcours {
     private static var salon: String { fr ? "PC du salon" : "Living room PC" }
     private static let print = "sha256:7f3a09c2e41b5d60b21d6e0790afc3487f3a09c2e41b5d60b21d6e0790afc348"
 
-    /// Faux : cet écran n'est pas ici.
-    static func pose(_ id: String, _ app: AppModel, _ d: VitrineData) -> Bool {
+    /// Rien d'ouvert par-dessus l'accueil.
+    static func rest(_ app: AppModel) {
+        Available.searching = true
         let j = app.journey, store = app.store
         FoundComputers.demo = []
         j.close()
         app.welcome.hide()
         app.updateReady = false
         UpdateChannels.shared.available = nil
+        UpdateChannels.shared.news = []
         (app.welcome.away, store.stationNotice, store.stationConfirm) = (nil, nil, nil)
         store.stationTasks = [:]
         store.stationBannerFollow = []
+    }
+
+    /// Faux : cet écran n'est pas ici.
+    static func pose(_ id: String, _ app: AppModel, _ d: VitrineData) -> Bool {
+        let j = app.journey, store = app.store
 
         func nobody() { app.accounts.setDemo(name: "", email: "") }
         func share(_ code: String = "", _ e: ShareJoinError? = nil) {
@@ -40,6 +47,8 @@ enum VitrineParcours {
             store.setDemoStatus(HostStatus(online: true, info: HostInfo(station: s), away: away), for: d.id(key))
         }
 
+        // Ces planches n'ont ni recherche ni second groupe d'ordinateurs à l'accueil.
+        if id.hasPrefix("bienvenue.") { Available.searching = false; app.demoLists.keys.forEach(store.forgetDemo); app.demoLists = [:] }
         switch id {
         // Ajouter
         case "ajouter.ordi.a1": j.pose(.list)
@@ -98,7 +107,9 @@ enum VitrineParcours {
         case "bienvenue.ordi.m7":
             station("main"); station("studio")
             store.stationNotice = StationNotice(lines: ["main", "studio"].map { .init(hostID: d.id($0), name: d.name($0), version: "0.91") }, app: "0.91")
-        case "bienvenue.ordi.m8": UpdateChannels.shared.available = "0.91"; app.updateReady = true
+        case "bienvenue.ordi.m8": UpdateChannels.shared.available = "0.91"
+            UpdateChannels.shared.news = ["addingAComputerTakesA", "aFailedConnectionSaysWhy", "theTvConnectsToYour"].map { Ecran.link("start.update.\($0)") }
+            app.updateReady = true
         default: return false
         }
         return true

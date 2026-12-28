@@ -481,8 +481,8 @@ struct EmptyHome: View {
                 .padding(.top, 28 * u)
                 Separated(text: Ecran.link("start.emptyHome.orWithoutAnAccount")) {
                     HStack(spacing: 8 * u) {
-                        OptionRow(icon: .plus, title: Ecran.link("start.emptyHome.addAComputer"), text: Ecran.link("start.emptyHome.searchingThisNetwork"), waiting: true) { app.add() }
-                        OptionRow(icon: .code, title: Ecran.link("start.emptyHome.joinWithACode"), text: Ecran.link("start.add.someoneIsSharingOrLending")) { app.join() }
+                        OptionRow(icon: .plus, paired: true, title: Ecran.link("start.emptyHome.addAComputer"), text: Ecran.link("start.emptyHome.searchingThisNetwork"), waiting: true) { app.add() }
+                        OptionRow(icon: .code, paired: true, title: Ecran.link("start.emptyHome.joinWithACode"), text: Ecran.link("start.add.someoneIsSharingOrLending")) { app.join() }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -544,6 +544,8 @@ struct Separated<Content: View>: View {
 /// Une ligne à choisir : un picto, un titre, une phrase, une flèche.
 struct OptionRow: View {
     let icon: KN.Icon
+    /// À côté d'une autre : les deux ont la même hauteur.
+    var paired = false
     let title: String
     let text: String
     var waiting = false
@@ -560,14 +562,14 @@ struct OptionRow: View {
                     KNText(title, .custom(16.5, weight: 620, leading: 1.25))
                     HStack(spacing: 8 * u) {
                         if waiting { KNDot(state: .waiting, text: 14.5 * u) }
-                        KNText(text, .body(14.5, leading: 1.3), color: kn.muted)
+                        KNText(text, .body(14.5, leading: 1.3), color: kn.muted, wrap: .plain)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 KNIcon(trailing, side: KNIcon.side(for: 13) * u, color: kn.muted)
             }
             .padding(EdgeInsets(top: 8 * u, leading: 16 * u, bottom: 8 * u, trailing: 18 * u))
-            .frame(maxWidth: .infinity, minHeight: 68 * u, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 68 * u, maxHeight: paired ? .infinity : nil)
             .background {
                 let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular)
                 r.fill(s.hover || s.pressed ? kn.relief : kn.surface.opacity(0.62)).overlay { r.strokeBorder(s.hover ? kn.lineStrong : kn.line, lineWidth: 1) }

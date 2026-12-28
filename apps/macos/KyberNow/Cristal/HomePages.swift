@@ -191,6 +191,7 @@ struct FingerprintGroups: View {
                     }
             }
         }
+        .fixedSize()
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: fingerprint.map(Fingerprint.short) ?? ""))
     }

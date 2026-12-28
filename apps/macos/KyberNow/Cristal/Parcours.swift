@@ -58,7 +58,7 @@ struct JourneyView: View {
             JourneyWait(t("compareCode.waitingForYouToAccept", ["n": model.name]), t("compareCode.youOnlyDoThisOnce")).padding(.top, 24 * u)
             JourneyActions {
                 KNButton(t("common.cancel"), size: .large) { model.list() }.keyboardShortcut(.cancelAction)
-                KNButton(t("compareCode.imNotAtTheComputer"), kind: .bare, size: .large) { model.notThere() }
+                KNButton(t("compareCode.imNotAtTheComputer"), kind: .bare) { model.notThere() }
             }
         case .declined:
             JourneyHead(t("compareCode.theRequestWasDeclinedOn", ["n": model.name]), t("compareCode.ifThatWasAMistake"))
@@ -126,7 +126,7 @@ struct JourneyView: View {
             JourneyWait(t("account.kybernowAccount", ["r": model.signingInTo])).padding(.top, 24 * u)
             JourneyActions {
                 KNButton(t("common.cancel"), size: .large) { model.cancelSignIn() }.keyboardShortcut(.cancelAction)
-                KNButton(t("tvAccount.anotherRelay"), kind: .bare, size: .large) { model.anotherRelay() }
+                KNButton(t("tvAccount.anotherRelay"), kind: .bare) { model.anotherRelay() }
             }
         case .connected: ConnectedPage(model: model, app: app, accounts: accounts)
         case .relay: RelayPage(model: model, relay: model.relay)
@@ -193,12 +193,12 @@ private struct ComputerList: View {
             KNText(t("add.notInTheList"), .body(16, weight: 600), color: kn.textSecond).padding(.top, 22 * u).padding(.bottom, 8 * u).accessibilityAddTraits(.isHeader)
             Grid(horizontalSpacing: 8 * u, verticalSpacing: 8 * u) {
                 GridRow {
-                    OptionRow(icon: .biais, title: t("add.pasteALink"), text: t("add.theOneInAdminOn")) { model.pasteLink() }
-                    OptionRow(icon: .network, title: t("add.enterAnAddress"), text: t("add.throughAVpnOrAnother")) { model.enterAddress() }
+                    OptionRow(icon: .biais, paired: true, title: t("add.pasteALink"), text: t("add.theOneInAdminOn")) { model.pasteLink() }
+                    OptionRow(icon: .network, paired: true, title: t("add.enterAnAddress"), text: t("add.throughAVpnOrAnother")) { model.enterAddress() }
                 }
                 GridRow {
-                    OptionRow(icon: .accounts, title: t("add.connectAnAccount"), text: t("add.yourComputersArriveByThemselves")) { model.signIn() }
-                    OptionRow(icon: .code, title: t("add.joinWithACode"), text: t("add.someoneIsSharingOrLending")) { model.join() }
+                    OptionRow(icon: .accounts, paired: true, title: t("add.connectAnAccount"), text: t("add.yourComputersArriveByThemselves")) { model.signIn() }
+                    OptionRow(icon: .code, paired: true, title: t("add.joinWithACode"), text: t("add.someoneIsSharingOrLending")) { model.join() }
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -514,7 +514,7 @@ private struct RelayPage: View {
             if case .approval = said { KNButton(t("relay.requestAccess"), kind: .primary, size: .large) { model.askAccess() } } else {
                 KNButton(t("relay.continue"), kind: .primary, size: .large) { model.signInToRelay() }.disabled(!relay.canContinue).keyboardShortcut(.defaultAction)
             }
-            KNButton(t("relay.backTo", ["relais": Accounts.defaultRelay]), kind: .bare, size: .large) { model.usualRelay() }
+            KNButton(t("relay.backTo", ["relais": Accounts.defaultRelay]), kind: .bare) { model.usualRelay() }
         }
     }
 
@@ -574,7 +574,7 @@ struct WelcomePage: View {
             JourneyActions(top: 34) {
                 KNButton(accounts.signInTitle, kind: .primary, size: .large) { app.journey.signIn() }.disabled(accounts.signInBusy).keyboardShortcut(.defaultAction)
                 KNButton(t("account.createAnAccount"), size: .large) { welcome.createAccount() }
-                KNButton(t("account.continueWithoutAnAccount"), kind: .bare, size: .large) { welcome.next() }
+                KNButton(t("account.continueWithoutAnAccount"), kind: .bare) { welcome.next() }
             }
             KNText(t("welcomeScreen2.youTypeYourPasswordOn", ["relais": welcome.relayLabel]), .body(15), color: kn.muted).padding(.top, 18 * u)
         case .computer:

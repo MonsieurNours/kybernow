@@ -633,6 +633,8 @@ final class UpdateChannels: NSObject, SPUUpdaterDelegate, ObservableObject {
     /// Version trouvée par la dernière vérification (« Version {v} disponible »
     /// en haut de l'accueil), nil si l'app est à jour.
     @Published var available: String?
+    /// Ses nouveautés, en quelques lignes. Pas encore données par les versions : la vitrine seule les pose.
+    @Published var news: [String] = []
 
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         UserDefaults.standard.bool(forKey: Self.betaKey) ? ["beta"] : []
@@ -703,6 +705,8 @@ struct KyberNowApp: App {
         // fenêtre » et l'app se relançait sans rien montrer. La place de la
         // fenêtre est gardée à part.
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
+        // Le texte tapé dans un champ, aussi fin que le reste : macOS l'épaissit d'office.
+        UserDefaults.standard.set(0, forKey: "AppleFontSmoothing")
         Theme.registerFonts()
         AppModel.shared.checkForUpdates = { [updater] in updater.checkForUpdates(nil) }
         // Décodeurs sondés (PyroWave compris : une image de test décodée par le GPU)

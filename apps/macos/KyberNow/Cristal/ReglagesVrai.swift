@@ -19,6 +19,7 @@ final class StationDesk: ObservableObject {
     @Published var friends = RgJSON()
     @Published var share = RgJSON()
     @Published var recordings = RgJSON()
+    @Published var titles: RgTitles?
     @Published var refused: ComputerRefusal?
     /// Lue au moins une fois, ou pas lisible : ce que l'on en sait.
     @Published var failed: String?
@@ -54,6 +55,8 @@ final class StationDesk: ObservableObject {
         case .apps:
             if let j = await call(console, "GET", "apps/devices") { devices = j }
             if let j = await call(console, "GET", "apps") { apps = j }
+            // Une Station d'avant les titres refuse : leurs lignes ne viennent pas.
+            if let console { titles = (try? await console.titlesSettings()).map(RgTitles.init) }
         case .invites: if let j = await call(console, "GET", "share") { share = j }
         case .pret:
             if let j = await call(console, "GET", "lend/friends") { friends = j }
@@ -134,6 +137,20 @@ final class StationDesk: ObservableObject {
 
     func stopDownload(_ name: String) { stops.set(name, true) }
     private func show(_ file: URL, _ play: Bool) { if AppModel.demo { AppModel.shared.show(file.lastPathComponent) } else if play { NSWorkspace.shared.open(file) } else { NSWorkspace.shared.activateFileViewerSelecting([file]) } }
+
+    // MARK: Les titres
+
+    /// Montré tout de suite, puis ce que répond la Station ; refusé, on revient.
+    func titles(_ change: (inout RgTitles) -> Void, _ send: @escaping () async throws -> TitlesSettings) {
+        let before = titles
+        if var now = titles { change(&now); titles = now }
+        Task {
+            do { titles = RgTitles(try await send()) } catch {
+                titles = before
+                AppModel.shared.show((error as? TitlesError)?.message ?? error.localizedDescription, warning: true)
+            }
+        }
+    }
 
     /// Une action qui dure : le mot du bouton change le temps qu'il faut.
     func during(_ name: String, _ work: @escaping () async -> Void) {
@@ -248,6 +265,7 @@ struct ComputerSettings: View {
         d.hostName = station.all.text("lend.host_name").flatMap { $0.isEmpty ? nil : $0 } ?? station.all.text("lend.host_default") ?? ""
         d.freeSpace = station.recordings.any("free").flatMap { ($0 as? NSNumber)?.int64Value }.map { $0.formatted(.byteCount(style: .file)) }
         d.presented = station.presented.map(Fingerprint.short)
+        d.titles = station.titles
         d.downloads = station.downloads.mapValues { $0.map { String(localized: "Téléchargement : \($0.formatted(.percent.precision(.fractionLength(0))))") } ?? String(localized: "En attente du réseau…") }
         if let r = station.refused {
             switch r.kind {
@@ -354,6 +372,15 @@ struct ComputerSettings: View {
             if let console { return s.put(console, "wake/by", ["computer": id ?? NSNull()], "waking.by", id) }
             // Il dort : ce Mac garde le choix avec ses cartes, et le lui dira à son retour.
             if var h = store.host(host.id), let cards = Wake.choose(h.wake ?? [], by: id) { h.wake = cards; store.update(h) }
+        case let .open(there): section = there; aim = nil
+        case let .titlesShow(on): if let console { s.titles({ $0.show = on }) { try await console.setTitlesShown(on) } }
+        case let .titlesGuests(i): if let console { s.titles({ $0.guests = i }) { try await console.setTitlesGuests(TitlesGuests.allCases[i]) } }
+        case let .titleShown(id, on): if let console { s.titles({ t in if let i = t.list.firstIndex(where: { $0.id == id }) { t.list[i].shown = on } }) { try await console.setTitle(id, shown: on) } }
+        case let .titleFavourite(id, on):
+            if let console { s.titles({ t in if let i = t.list.firstIndex(where: { $0.id == id }) { t.list[i].favourite = on } }) {
+                _ = try await console.setFavourite(computer: host.id.uuidString, title: id, on)
+                return try await console.titlesSettings()
+            } }
         case let .refresh(section): Task { await s.load(section, console) }
         }
     }

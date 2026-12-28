@@ -269,15 +269,16 @@ final class WelcomeStore: ObservableObject {
 
     /// Un ordinateur appairé ne répond pas sur ce réseau et n'a pas de route
     /// par le relais : « Hors de chez vous ? », une fois par jour au plus.
-    /// Vrai si la fenêtre s'ouvre (l'appelant ne fait rien d'autre).
+    /// Vrai si la fenêtre s'ouvre (l'appelant ne fait rien d'autre) ; sans
+    /// `ask`, l'appelant le dit lui-même.
     @discardableResult
-    func offerAway(_ host: Host, status: HostStatus?) -> Bool {
+    func offerAway(_ host: Host, status: HostStatus?, ask: Bool = true) -> Bool {
         guard host.account == nil, status?.online == false, Relay.mode == .off || host.relayRoute == nil else { return false }
         var s = state
         let take = WelcomeCore.takeAwayHint(&s, hasAccount: hasAccount, computer: host.id.uuidString)
         state = s
         save()
-        if take { away = host }
+        if take, ask { away = host }
         return take
     }
 
