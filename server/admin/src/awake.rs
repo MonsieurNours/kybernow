@@ -1,15 +1,22 @@
-//! « Rester éveillé » : l'ordinateur ne se met pas en veille et n'éteint pas
-//! son écran (ce qui verrouillerait la session) tant que quelqu'un s'en sert à
-//! distance, ou que le prêt est activé (docs/pret.md). Une seule décision
-//! ([`wanted`]), un seul mécanisme par système, relu chaque seconde.
+//! Veille : l'ordinateur reste allumé tant que quelqu'un s'en sert à distance,
+//! ou que le prêt est activé (docs/pret.md). Une seule décision ([`wanted`]), un
+//! seul mécanisme par système, relu chaque seconde.
+//!
+//! - **Session** (« Rester éveillé pendant une session ») : ni veille ni écran
+//!   éteint d'eux-mêmes. La personne devant l'ordinateur garde la main : mettre
+//!   en veille et fermer le rabat marchent toujours.
+//! - **Prêt activé** : aussi le rabat et la mise en veille, un ami peut venir.
+//! - **Session, réglage coupé** : l'écran seul, là où il se tient à part
+//!   (Windows, où l'image se fige avec lui). Mac et Linux ne séparent pas les
+//!   deux : tout suit les réglages du système.
 //!
 //! Rendu à coup sûr, même si Admin s'arrête d'un coup :
 //! - Windows : `SetThreadExecutionState` d'un fil d'Admin, que Windows lève
 //!   avec lui ;
 //! - Mac : `caffeinate -w <Admin>`, qui sort avec Admin ;
-//! - Linux : `systemd-inhibit` (veille, rabat, inactivité pour logind et KDE)
-//!   et `gnome-session-inhibit` (GNOME ne lit pas l'inactivité de logind),
-//!   tenus par `cat` au bout d'un tube d'Admin : le tube se ferme avec lui.
+//! - Linux : `systemd-inhibit` (logind et KDE) et `gnome-session-inhibit`
+//!   (GNOME ne lit pas l'inactivité de logind), tenus par `cat` au bout d'un
+//!   tube d'Admin : le tube se ferme avec lui.
 
 use std::time::Duration;
 
@@ -35,14 +42,33 @@ impl Default for PowerSettings {
     }
 }
 
-/// Faut-il garder l'ordinateur éveillé en ce moment ?
-pub fn wanted(s: &AppState) -> bool {
-    let (session, lend) = {
+/// Ce qui est tenu, du moins au plus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold {
+    Nothing,
+    /// L'écran allumé ; l'ordinateur suit ses réglages de veille.
+    Screen,
+    /// Ni veille ni écran éteint par inactivité.
+    Session,
+    /// Aucune veille, même demandée.
+    Lend,
+}
+
+/// Que faut-il tenir en ce moment ?
+pub fn wanted(s: &AppState) -> Hold {
+    let (stay_awake, lend) = {
         let settings = s.settings.lock().unwrap();
         (settings.power.stay_awake, settings.lend.enabled)
     };
     // Le prêt activé attend un ami à tout moment.
-    lend || (session && (s.activity.live().is_some() || s.share.guest_count() > 0 || s.lend.loan().is_some()))
+    if lend || s.lend.loan().is_some() {
+        return Hold::Lend;
+    }
+    match (s.activity.live().is_some() || s.share.guest_count() > 0, stay_awake) {
+        (false, _) => Hold::Nothing,
+        (true, true) => Hold::Session,
+        (true, false) => Hold::Screen,
+    }
 }
 
 /// Chaque seconde ; une session sans nouvelles finit d'elle-même
@@ -57,9 +83,9 @@ pub fn supervise(s: AppState) {
     });
 }
 
-/// Garde l'ordinateur éveillé, ou le rend à son système.
-pub fn hold(on: bool) {
-    platform::hold(on);
+/// Tient ce qu'il faut, ou rend l'ordinateur à son système.
+pub fn hold(what: Hold) {
+    platform::hold(what);
 }
 
 #[cfg(windows)]
@@ -69,28 +95,35 @@ mod platform {
 
     use windows_sys::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
 
-    static AWAKE: Mutex<Option<Sender<()>>> = Mutex::new(None);
+    use super::Hold;
 
-    pub fn hold(on: bool) {
-        let mut awake = AWAKE.lock().unwrap();
-        match (on, awake.is_some()) {
-            (true, false) => {
-                // L'état tient au fil qui le pose.
-                let (tx, rx) = channel::<()>();
-                std::thread::spawn(move || {
-                    unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) };
-                    let _ = rx.recv();
-                    unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
-                });
-                *awake = Some(tx);
-                tracing::info!("veille et extinction de l'écran empêchées");
-            }
-            (false, true) => {
-                *awake = None;
-                tracing::info!("veille rendue à Windows");
-            }
-            _ => {}
+    static HELD: Mutex<Option<(u32, Sender<()>)>> = Mutex::new(None);
+
+    pub fn hold(what: Hold) {
+        let flags = match what {
+            Hold::Nothing => 0,
+            Hold::Screen => ES_DISPLAY_REQUIRED,
+            // Windows n'empêche jamais une veille demandée par la personne.
+            Hold::Session | Hold::Lend => ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED,
+        };
+        let mut held = HELD.lock().unwrap();
+        if held.as_ref().map_or(0, |(f, _)| *f) == flags {
+            return;
         }
+        if flags == 0 {
+            *held = None;
+            tracing::info!("veille rendue à Windows");
+            return;
+        }
+        // L'état tient au fil qui le pose ; l'ancien fil rend le sien.
+        let (tx, rx) = channel::<()>();
+        std::thread::spawn(move || {
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS | flags) };
+            let _ = rx.recv();
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        });
+        *held = Some((flags, tx));
+        tracing::info!("{}", if flags & ES_SYSTEM_REQUIRED != 0 { "veille et extinction de l'écran empêchées" } else { "extinction de l'écran empêchée" });
     }
 }
 
@@ -100,28 +133,39 @@ mod platform {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
+    use super::Hold;
+
     /// Les programmes qui tiennent l'éveil.
-    #[derive(Default)]
     pub struct Held {
+        what: Hold,
         children: Vec<Child>,
         /// Aucun n'a tenu : pas de nouvel essai à chaque seconde.
         retry_at: Option<Instant>,
     }
 
-    static AWAKE: Mutex<Held> = Mutex::new(Held { children: Vec::new(), retry_at: None });
+    static AWAKE: Mutex<Held> = Mutex::new(Held::new());
 
-    pub fn hold(on: bool) {
-        AWAKE.lock().unwrap().set(on, commands);
+    pub fn hold(what: Hold) {
+        AWAKE.lock().unwrap().set(what, |what| if cfg!(target_os = "macos") { mac(what) } else { linux(what) });
     }
 
     impl Held {
-        pub fn set(&mut self, on: bool, commands: impl FnOnce() -> Vec<Command>) {
-            if !on {
-                if !self.children.is_empty() {
-                    tracing::info!("veille rendue à l'ordinateur");
-                }
+        pub const fn new() -> Self {
+            Held { what: Hold::Nothing, children: Vec::new(), retry_at: None }
+        }
+
+        pub fn set(&mut self, what: Hold, commands: impl FnOnce(Hold) -> Vec<Command>) {
+            // L'écran seul ne se tient pas à part de la veille ici.
+            let what = if what == Hold::Screen { Hold::Nothing } else { what };
+            if what != self.what {
                 self.release();
                 self.retry_at = None;
+                self.what = what;
+                if what == Hold::Nothing {
+                    tracing::info!("veille rendue à l'ordinateur");
+                }
+            }
+            if what == Hold::Nothing {
                 return;
             }
             // Un programme sorti de lui-même (arrêté à la main, pas de session GNOME) ne tient plus rien.
@@ -130,7 +174,7 @@ mod platform {
                 return;
             }
             self.retry_at = Some(Instant::now() + Duration::from_secs(60));
-            for mut command in commands() {
+            for mut command in commands(what) {
                 match command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
                     Ok(child) => self.children.push(child),
                     Err(e) => tracing::debug!("éveil : {} : {e}", command.get_program().to_string_lossy()),
@@ -164,21 +208,29 @@ mod platform {
         }
     }
 
-    #[cfg(target_os = "macos")]
-    fn commands() -> Vec<Command> {
+    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+    pub fn mac(what: Hold) -> Vec<Command> {
         let mut c = Command::new("/usr/bin/caffeinate");
-        c.args(["-d", "-i", "-m", "-s", "-w", &std::process::id().to_string()]);
+        // Écran et inactivité ; pour le prêt, aussi le disque et toute veille sur secteur.
+        c.args(["-d", "-i"]);
+        if what == Hold::Lend {
+            c.args(["-m", "-s"]);
+        }
+        c.args(["-w", &std::process::id().to_string()]);
         vec![c]
     }
 
-    #[cfg(not(target_os = "macos"))]
-    fn commands() -> Vec<Command> {
+    #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+    pub fn linux(what: Hold) -> Vec<Command> {
+        // Bloquer `sleep` ou `suspend` interdirait aussi « Mettre en veille » ;
+        // `idle` suffit contre la veille automatique, sous GNOME comme sous KDE.
+        let (logind, gnome) = if what == Hold::Lend { ("--what=sleep:idle:handle-lid-switch", "idle:suspend") } else { ("--what=idle", "idle") };
         let why = crate::i18n::Msg::new("awake.why").text();
-        let mut logind = Command::new("systemd-inhibit");
-        logind.args(["--what=sleep:idle:handle-lid-switch", "--who=KyberNow", &format!("--why={why}"), "--mode=block", "cat"]);
-        let mut gnome = Command::new("gnome-session-inhibit");
-        gnome.args(["--inhibit", "idle:suspend", "--reason", &why, "--app-id", crate::mac::STATION_ID, "cat"]);
-        vec![logind, gnome]
+        let mut a = Command::new("systemd-inhibit");
+        a.args([logind, "--who=KyberNow", &format!("--why={why}"), "--mode=block", "cat"]);
+        let mut b = Command::new("gnome-session-inhibit");
+        b.args(["--inhibit", gnome, "--reason", &why, "--app-id", crate::mac::STATION_ID, "cat"]);
+        vec![a, b]
     }
 }
 
@@ -196,42 +248,63 @@ mod tests {
     }
 
     #[test]
-    fn eveille_pendant_une_session_ou_pret_active() {
+    fn selon_la_session_le_reglage_et_le_pret() {
         let s = state();
-        assert!(!wanted(&s), "personne");
+        let set = |stay: bool, lend: bool| {
+            let mut settings = s.settings.lock().unwrap();
+            (settings.power.stay_awake, settings.lend.enabled) = (stay, lend);
+        };
+        assert_eq!(wanted(&s), Hold::Nothing, "personne");
         let ipad = DeviceInfo { id: "ipad".into(), name: "iPad".into(), kind: None, os: None, app: None };
-        s.activity.begin(Some(ipad.clone()), "ipad", None, None);
-        assert!(wanted(&s));
-        s.settings.lock().unwrap().power.stay_awake = false;
-        assert!(!wanted(&s), "réglage coupé");
+        s.activity.begin(Some(ipad), "ipad", None, None);
+        assert_eq!(wanted(&s), Hold::Session);
+        // Réglage coupé : l'écran reste allumé, sinon l'image se fige.
+        set(false, false);
+        assert_eq!(wanted(&s), Hold::Screen);
         // Le prêt activé garde l'ordinateur prêt pour un ami, réglage ou non.
-        s.settings.lock().unwrap().lend.enabled = true;
-        assert!(wanted(&s));
-        s.settings.lock().unwrap().lend.enabled = false;
-        s.settings.lock().unwrap().power.stay_awake = true;
+        set(false, true);
+        assert_eq!(wanted(&s), Hold::Lend);
+        set(true, false);
         s.activity.end("ipad", Some("ipad"), None);
-        assert!(!wanted(&s), "session finie");
+        assert_eq!(wanted(&s), Hold::Nothing, "session finie");
         let _ = std::fs::remove_dir_all(&s.data_dir);
+    }
+
+    /// Pendant une session, la personne peut toujours mettre l'ordinateur en
+    /// veille et fermer son rabat ; pendant un prêt, non.
+    #[test]
+    fn la_veille_demandee_reste_possible_pendant_une_session() {
+        let args = |c: Vec<Command>| c.iter().flat_map(|c| c.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>()).collect::<Vec<_>>();
+        let has = |a: &[String], x: &str| a.iter().any(|v| v == x);
+        let (session, lend) = (args(platform::linux(Hold::Session)), args(platform::linux(Hold::Lend)));
+        assert!(has(&session, "--what=idle") && has(&session, "idle"), "{session:?}");
+        assert!(!session.iter().any(|a| a.contains("sleep") || a.contains("lid") || a.contains("suspend")), "{session:?}");
+        assert!(has(&lend, "--what=sleep:idle:handle-lid-switch") && has(&lend, "idle:suspend"), "{lend:?}");
+        assert!(!has(&args(platform::mac(Hold::Session)), "-s") && has(&args(platform::mac(Hold::Lend)), "-s"));
     }
 
     #[test]
     fn tenu_repris_s_il_meurt_et_rendu() {
         let alive = |pid: u32| unsafe { libc::kill(pid as i32, 0) } == 0;
-        let cat = || vec![Command::new("cat")];
-        let mut held = platform::Held::default();
-        held.set(true, cat);
+        let cat = |_| vec![Command::new("cat")];
+        let mut held = platform::Held::new();
+        held.set(Hold::Session, cat);
         let pid = held.pids()[0];
-        held.set(true, || panic!("déjà tenu"));
+        held.set(Hold::Session, |_| panic!("déjà tenu"));
         assert!(alive(pid));
-        held.set(false, cat);
+        // Le prêt s'active pendant la session : la forme large prend la place.
+        held.set(Hold::Lend, cat);
+        assert!(!alive(pid) && held.pids().len() == 1);
+        let pid = held.pids()[0];
+        held.set(Hold::Screen, |_| panic!("rien à tenir ici"));
         assert!(held.pids().is_empty() && !alive(pid));
         // Sorti de lui-même : pas relancé à chaque seconde.
-        held.set(true, || vec![Command::new("true")]);
+        held.set(Hold::Session, |_| vec![Command::new("true")]);
         std::thread::sleep(Duration::from_millis(300));
-        held.set(true, || panic!("trop tôt"));
+        held.set(Hold::Session, |_| panic!("trop tôt"));
         assert!(held.pids().is_empty());
-        held.set(false, cat);
-        held.set(true, cat);
+        held.set(Hold::Nothing, cat);
+        held.set(Hold::Session, cat);
         assert_eq!(held.pids().len(), 1);
     }
 }

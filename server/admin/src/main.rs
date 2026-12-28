@@ -797,6 +797,10 @@ fn panic_hook() {
         let thread = std::thread::current().name().unwrap_or("sans nom").to_string();
         tracing::error!("panique dans le fil {thread}{place} : {what} ; KyberNow Admin s'arrête pour être relancé");
         default(info);
+        // Sans « Démarrer avec l'ordinateur », launchd ne relance qu'après un plantage (`autostart`).
+        #[cfg(target_os = "macos")]
+        std::process::abort();
+        #[cfg(not(target_os = "macos"))]
         std::process::exit(101);
     }));
 }
@@ -1193,7 +1197,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         // démarrage (où `recover` les rend).
         let st = on_shutdown.clone();
         let _ = tokio::task::spawn_blocking(move || {
-            awake::hold(false);
+            awake::hold(awake::Hold::Nothing);
             st.foreground.stop();
             st.launcher.shutdown();
             st.display.shutdown();

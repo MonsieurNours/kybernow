@@ -964,7 +964,7 @@
     },
     "awake": {
       "title": "Stay awake during a session",
-      "help": "The computer doesn't go to sleep while a device is connected. When lending is on, it stays awake all the time."
+      "help": "The computer doesn't go to sleep by itself while a device is connected. When lending is on, it stays awake all the time. The screen stays on for the whole session either way."
     },
     "startup": {
       "title": "Start the Station with the computer",
@@ -1610,6 +1610,9 @@
       "station": {
         "timeout": "The Station did not restart within 3 minutes: see ~/Library/Logs/KyberNow/admin.log."
       },
+      "awake": {
+        "help": "The computer doesn't go to sleep by itself while a device is connected. When lending is on, it stays awake all the time."
+      },
       "wake": {
         "allowedHelp": "macOS lets this Mac wake over the network. Your devices can wake it from the KyberNow Link app, from sleep: a Mac that is shut down doesn't wake.",
         "notAllowedHelp": "To let your devices wake this Mac, turn on “Wake for network access” in macOS's Energy settings (Battery › Options on a laptop).",
@@ -1756,6 +1759,9 @@
       },
       "station": {
         "timeout": "The Station did not restart within 3 minutes: see the log (journalctl --user -u kybernow-admin)."
+      },
+      "awake": {
+        "help": "The computer doesn't go to sleep by itself while a device is connected. When lending is on, it stays awake all the time."
       },
       "wake": {
         "allowedHelp": "This card can turn the computer on when it is asleep. Your devices can wake it from the KyberNow Link app. After a full shutdown, it depends on the BIOS.",

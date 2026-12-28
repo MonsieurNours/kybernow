@@ -4,7 +4,9 @@
 //!
 //! - Windows : démarrage automatique des services `kyber` et `kyber-admin`, et
 //!   clé Run de l'icône ;
-//! - Mac : `RunAtLoad` des LaunchAgents de la Station (Kyber, Admin, icône) ;
+//! - Mac : `RunAtLoad` des LaunchAgents de la Station (Kyber, Admin, icône), et
+//!   leur `KeepAlive` : `SuccessfulExit` les fait démarrer à lui seul, quoi que
+//!   dise `RunAtLoad`. Coupé, `Crashed` le remplace (relance après un plantage) ;
 //! - Linux : les services de l'utilisateur voulus par `graphical-session.target`.
 //!   Le paquet les active pour tous les comptes : ce compte-ci les refuse par un
 //!   lien vers `/dev/null` du même nom, que systemd fait passer devant. L'icône,
@@ -164,19 +166,36 @@ mod mac {
         record: Option<PathBuf>,
     }
 
-    fn run_at_load(plist: &Path) -> Option<bool> {
-        let out = Command::new("/usr/bin/plutil").args(["-extract", "RunAtLoad", "raw", "-o", "-"]).arg(plist).output().ok()?;
-        // Sans la clé, launchd ne lance rien.
-        Some(out.status.success() && String::from_utf8_lossy(&out.stdout).trim() == "true")
+    /// La valeur d'une clé (`Dictionnaire.Clé`) ; `None` : absente.
+    fn value(plist: &Path, key: &str) -> Option<String> {
+        let out = Command::new("/usr/bin/plutil").args(["-extract", key, "raw", "-o", "-"]).arg(plist).output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
 
-    fn set_run_at_load(plist: &Path, on: bool) -> Result<()> {
+    /// launchd lance-t-il ce service à l'ouverture de session ?
+    fn starts(plist: &Path) -> bool {
+        value(plist, "RunAtLoad").as_deref() == Some("true")
+            // Une condition sur la sortie suppose un premier lancement : launchd le fait.
+            || value(plist, "KeepAlive.SuccessfulExit").is_some()
+            || value(plist, "KeepAlive").as_deref() == Some("true")
+    }
+
+    fn set_starts(plist: &Path, on: bool) -> Result<()> {
         // Écrit à côté puis renommé : jamais un service à moitié écrit.
         let next = plist.with_extension("plist.kybernow");
-        let out = Command::new("/usr/bin/plutil").args(["-replace", "RunAtLoad", "-bool", if on { "YES" } else { "NO" }, "-o"]).arg(&next).arg(plist).output().context("plutil")?;
-        if !out.status.success() {
+        let replace = |from: &Path, args: [&str; 3]| -> Result<()> {
+            let out = Command::new("/usr/bin/plutil").arg("-replace").args(args).arg("-o").arg(&next).arg(from).output().context("plutil")?;
+            anyhow::ensure!(out.status.success(), "{} : {}{}", plist.display(), String::from_utf8_lossy(&out.stdout).trim(), String::from_utf8_lossy(&out.stderr).trim());
+            Ok(())
+        };
+        let mut done = replace(plist, ["RunAtLoad", "-bool", if on { "YES" } else { "NO" }]);
+        // L'icône n'a pas de relance automatique.
+        if done.is_ok() && value(plist, "KeepAlive").is_some() {
+            done = replace(&next, ["KeepAlive", "-json", if on { r#"{"SuccessfulExit":false}"# } else { r#"{"Crashed":true}"# }]);
+        }
+        if let Err(e) = done {
             let _ = std::fs::remove_file(&next);
-            anyhow::bail!("{} : {}{}", plist.display(), String::from_utf8_lossy(&out.stdout).trim(), String::from_utf8_lossy(&out.stderr).trim());
+            return Err(e);
         }
         std::fs::rename(&next, plist).with_context(|| plist.display().to_string())
     }
@@ -208,7 +227,7 @@ mod mac {
             for label in [KYBER_LABEL, ADMIN_LABEL] {
                 let plist = self.dir.join(format!("{label}.plist"));
                 if plist.is_file() {
-                    all = Some(run_at_load(&plist)? && all.unwrap_or(true));
+                    all = Some(starts(&plist) && all.unwrap_or(true));
                 }
             }
             all
@@ -216,7 +235,7 @@ mod mac {
 
         fn set(&self, on: bool) -> Result<()> {
             for plist in self.plists() {
-                set_run_at_load(&plist, on)?;
+                set_starts(&plist, on)?;
             }
             if let Err(e) = self.note(on) {
                 tracing::warn!("démarrage avec le Mac pas noté pour l'installateur : {e:#}");
@@ -230,16 +249,18 @@ mod mac {
         use super::*;
 
         #[test]
-        fn run_at_load_se_lit_et_se_change() {
+        fn le_demarrage_se_lit_et_se_change() {
             let dir = std::env::temp_dir().join(format!("kn-demarrage-{}", rand::random::<u64>()));
             std::fs::create_dir_all(&dir).unwrap();
             let record = dir.join("kybernow.json");
             std::fs::write(&record, r#"{"console_port":9443,"start_with_mac":true}"#).unwrap();
             let agents = Agents { dir: dir.clone(), record: Some(record.clone()) };
             assert_eq!(agents.state(), None, "pas de Station ici");
+            // Comme les écrit l'installateur ; l'icône n'a pas de `KeepAlive`.
             let write = |label: &str, run: bool| {
+                let keep = if label == MENUBAR_LABEL { "" } else { "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>" };
                 let text = format!(
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>{label}</string><key>RunAtLoad</key><{run}/><key>ThrottleInterval</key><integer>5</integer></dict></plist>\n"
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>{label}</string><key>RunAtLoad</key><{run}/>{keep}<key>ThrottleInterval</key><integer>5</integer></dict></plist>\n"
                 );
                 std::fs::write(dir.join(format!("{label}.plist")), text).unwrap();
             };
@@ -250,14 +271,23 @@ mod mac {
             agents.set(false).unwrap();
             assert_eq!(agents.state(), Some(false));
             for plist in agents.plists() {
-                assert_eq!(run_at_load(&plist), Some(false), "{}", plist.display());
+                assert!(!starts(&plist), "{}", plist.display());
+                let relaunch = value(&plist, "KeepAlive.Crashed");
+                assert_eq!(relaunch.as_deref(), (!plist.to_string_lossy().contains(MENUBAR_LABEL)).then_some("true"), "relancé après un plantage");
                 assert!(std::fs::read_to_string(&plist).unwrap().contains("<integer>5</integer>"), "le reste est gardé");
             }
+            // `RunAtLoad` coupé seul (icône et installateur d'avant) : la Station démarre quand même.
+            write(KYBER_LABEL, false);
+            write(ADMIN_LABEL, false);
+            assert_eq!(agents.state(), Some(true));
+            agents.set(false).unwrap();
+            assert_eq!(agents.state(), Some(false));
             // L'un des deux seulement : l'ordinateur ne se joindrait pas.
             write(KYBER_LABEL, true);
             assert_eq!(agents.state(), Some(false));
             agents.set(true).unwrap();
             assert_eq!(agents.state(), Some(true));
+            assert_eq!(value(&dir.join(format!("{ADMIN_LABEL}.plist")), "KeepAlive.SuccessfulExit").as_deref(), Some("false"));
             assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4, "rien ne traîne");
             agents.set(false).unwrap();
             let noted: serde_json::Value = serde_json::from_slice(&std::fs::read(&record).unwrap()).unwrap();

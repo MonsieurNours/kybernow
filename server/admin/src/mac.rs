@@ -188,12 +188,12 @@ mod launchd {
         fn start(&self) -> Result<()> {
             let domain = domain()?;
             let target = format!("{domain}/{KYBER_LABEL}");
-            // Chargé : on le lance ; sinon on le charge (RunAtLoad le lance).
-            let out = if launchctl(&["print", &target])?.status.success() {
-                launchctl(&["kickstart", &target])?
-            } else {
-                launchctl(&["bootstrap", &domain, &self.plist.to_string_lossy()])?
-            };
+            // Chargé d'abord ; puis lancé, « Démarrer avec l'ordinateur » coupé compris.
+            if !launchctl(&["print", &target])?.status.success() {
+                let out = launchctl(&["bootstrap", &domain, &self.plist.to_string_lossy()])?;
+                anyhow::ensure!(out.status.success(), "launchctl : {}", String::from_utf8_lossy(&out.stderr).trim());
+            }
+            let out = launchctl(&["kickstart", &target])?;
             anyhow::ensure!(out.status.success(), "launchctl : {}", String::from_utf8_lossy(&out.stderr).trim());
             Ok(())
         }

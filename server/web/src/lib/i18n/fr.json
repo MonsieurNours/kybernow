@@ -964,7 +964,7 @@
     },
     "awake": {
       "title": "Rester éveillé pendant une session",
-      "help": "L'ordinateur ne se met pas en veille tant qu'un appareil est connecté. Le prêt activé le garde éveillé tout le temps."
+      "help": "L'ordinateur ne se met pas en veille de lui-même tant qu'un appareil est connecté. Le prêt activé le garde éveillé tout le temps. L'écran, lui, reste allumé pendant toute la session, quel que soit ce réglage."
     },
     "startup": {
       "title": "Démarrer la Station avec l'ordinateur",
@@ -1610,6 +1610,9 @@
       "station": {
         "timeout": "La Station n'a pas redémarré en 3 minutes : voyez ~/Library/Logs/KyberNow/admin.log."
       },
+      "awake": {
+        "help": "L'ordinateur ne se met pas en veille de lui-même tant qu'un appareil est connecté. Le prêt activé le garde éveillé tout le temps."
+      },
       "wake": {
         "allowedHelp": "macOS laisse ce Mac se réveiller par le réseau. Vos appareils peuvent le réveiller depuis l'app KyberNow Link, depuis la veille : un Mac éteint ne se réveille pas.",
         "notAllowedHelp": "Pour que vos appareils puissent réveiller ce Mac, activez « Réveiller pour l'accès au réseau » dans les réglages Énergie de macOS (Batterie › Options sur un portable).",
@@ -1756,6 +1759,9 @@
       },
       "station": {
         "timeout": "La Station n'a pas redémarré en 3 minutes : voyez le journal (journalctl --user -u kybernow-admin)."
+      },
+      "awake": {
+        "help": "L'ordinateur ne se met pas en veille de lui-même tant qu'un appareil est connecté. Le prêt activé le garde éveillé tout le temps."
       },
       "wake": {
         "allowedHelp": "Cette carte peut allumer l'ordinateur quand il est en veille. Vos appareils peuvent le réveiller depuis l'app KyberNow Link. Après un arrêt complet, cela dépend du BIOS.",
