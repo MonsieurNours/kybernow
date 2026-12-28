@@ -50,8 +50,8 @@ pub const TRUST_SECS: i64 = 30 * DAY;
 /// Ajouter une passkey ou activer la double authentification : sans mot de passe dans ce temps
 /// après l'ouverture de la session (REL-06).
 pub const REAUTH_SECS: i64 = 15 * 60;
-/// Un nouveau mot de passe retire les passkeys ajoutées depuis ce temps (REL-06).
-pub const RESET_PASSKEY_SECS: i64 = 7 * DAY;
+/// Un nouveau mot de passe retire les passkeys et l'application de codes ajoutées depuis ce temps (REL-06).
+pub const RESET_RECENT_SECS: i64 = 7 * DAY;
 /// Les codes de secours donnés à l'activation.
 pub const RECOVERY_CODES: usize = 10;
 
@@ -1216,7 +1216,7 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         return cx.page(200, page);
     }
     let hash = acc.hasher.hash(password);
-    {
+    let removed = {
         let db = acc.db();
         let _ = db.set_password(account.id, &hash);
         let _ = db.delete_email_tokens(account.id, "reset");
@@ -1227,18 +1227,24 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         // Les appareils connectés aussi (lot 3).
         let _ = db.revoke_devices(account.id);
         let _ = db.forget_trusted_browsers(account.id);
-        // Les passkeys ajoutées ces derniers jours partent aussi : un cookie volé a pu en ajouter une (REL-06).
-        let _ = db.delete_passkeys_since(account.id, cx.now - RESET_PASSKEY_SECS);
+        // Les protections ajoutées ces derniers jours partent aussi, passkeys et application de codes
+        // (REL-06) : elles ont pu l'être par quelqu'un d'autre, et la personne ne pourrait plus entrer.
+        let since = cx.now - RESET_RECENT_SECS;
+        let passkeys = db.delete_passkeys_since(account.id, since).unwrap_or(0) > 0;
+        db.delete_totp_since(account.id, since).unwrap_or(false) || passkeys
+    };
+    if removed {
+        cx.audit(Some(account.id), "protections_recentes_retirees");
     }
     cx.audit(Some(account.id), "mot_de_passe_change");
     let lang = lang_of(&account);
     let link = cx.url(&format!("/compte?lang={}", lang.code()));
     let forgot = cx.forgot_url(lang);
     let (when, from) = cx.now_from(lang);
-    cx.mail(&account.email, &account.name, lang, Message::PasswordChanged { when: &when, from: &from, account: &link, forgot: &forgot });
+    cx.mail(&account.email, &account.name, lang, Message::PasswordChanged { when: &when, from: &from, account: &link, forgot: &forgot, removed });
     cx.cookies.push(clear_cookie(SESSION_COOKIE));
     cx.cookies.push(clear_cookie(TRUST_COOKIE));
-    let page = cx.sign_in_page(&account.email, Some(Notice::PasswordChanged), true, true);
+    let page = cx.sign_in_page(&account.email, Some(if removed { Notice::PasswordChangedOnly } else { Notice::PasswordChanged }), true, true);
     cx.page(200, page)
 }
 

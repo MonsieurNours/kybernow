@@ -186,8 +186,8 @@ pub enum Message<'a> {
     SignupTaken { sign_in: &'a str, forgot: &'a str },
     /// L'application de codes a été allumée (`true`) ou coupée.
     TotpChanged { on: bool, when: &'a str, from: &'a str, account: &'a str, forgot: &'a str },
-    /// Le mot de passe a changé.
-    PasswordChanged { when: &'a str, from: &'a str, account: &'a str, forgot: &'a str },
+    /// Le mot de passe a changé ; `removed` : les protections ajoutées ces derniers jours sont parties avec.
+    PasswordChanged { when: &'a str, from: &'a str, account: &'a str, forgot: &'a str, removed: bool },
     /// Un appareil ouvre pour la première fois un ordinateur du compte
     /// (garde-fou 4, « Avis à chaque nouvel appareil ») ; `link` : la page des appareils, ou de l'ordinateur.
     /// Lot 4 : `person`, l'appareil d'une personne ajoutée (son nom), pas du propriétaire.
@@ -307,10 +307,18 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
             reason: k("relay.mail.alreadyExists.youAreReceivingThisEmail"),
             ..Body::default()
         },
-        Message::PasswordChanged { when, from, account, forgot } => Body {
+        Message::PasswordChanged { when, from, account, forgot, removed } => Body {
             subject: k("relay.mail.security.yourAccountPasswordHasChanged"),
             heading: k("relay.mail.security.yourPasswordHasChanged"),
-            text: k("relay.mail.security.theOtherSessionsOfYour"),
+            text: if removed {
+                let more = tr(
+                    "Les passkeys et l’application de codes ajoutées ces sept derniers jours sont retirées : ajoutez de nouveau les vôtres.",
+                    "The passkeys and code app added in the last seven days are removed: add yours again.",
+                );
+                format!("{} {more}", k("relay.mail.security.theOtherSessionsOfYour"))
+            } else {
+                k("relay.mail.security.theOtherSessionsOfYour")
+            },
             detail: Some((k("relay.mail.security.durations.0"), when.to_string(), from_browser(from))),
             button: Some((k("relay.mail.security.viewAccountSecurity"), to(account))),
             note: k("relay.mail.security.itWasntYouChooseAnother"),
@@ -593,7 +601,7 @@ mod tests {
             Message::SignupTaken { sign_in: "https://share.test/s", forgot: "https://share.test/f" },
             Message::TotpChanged { on: true, when, from: "Firefox, Windows", account, forgot: "https://share.test/oubli" },
             Message::TotpChanged { on: false, when, from: "Safari, iPhone", account, forgot: "https://share.test/oubli" },
-            Message::PasswordChanged { when, from: "", account, forgot: "https://share.test/oubli" },
+            Message::PasswordChanged { when, from: "", account, forgot: "https://share.test/oubli", removed: true },
             Message::NewDevice { device: "iPad de Léa", computer: "PC du salon", person: None, when, link: account },
             Message::NewDevice { device: "", computer: "PC <du> salon", person: Some("Léa"), when, link: account },
             shared(true, true),
@@ -649,7 +657,7 @@ mod tests {
     fn les_alertes_menent_au_mot_de_passe_oublie() {
         let (when, account, forgot) = ("28 décembre 2026", "https://share.test/compte?lang=fr", "https://share.test/compte/oubli?lang=fr");
         for m in [
-            Message::PasswordChanged { when, from: "Safari, Mac", account, forgot },
+            Message::PasswordChanged { when, from: "Safari, Mac", account, forgot, removed: false },
             Message::TotpChanged { on: true, when, from: "", account, forgot },
             Message::PasskeyAdded { name: "Clé", when, account, forgot },
         ] {
@@ -661,7 +669,7 @@ mod tests {
             }
         }
         // Un navigateur inconnu ne laisse pas de ligne vide.
-        let mail = compose(SITE, "a@exemple.org", "Ana", Lang::Fr, Message::PasswordChanged { when, from: "", account, forgot });
+        let mail = compose(SITE, "a@exemple.org", "Ana", Lang::Fr, Message::PasswordChanged { when, from: "", account, forgot, removed: false });
         assert!(!mail.text.contains("Depuis") && mail.text.contains("28 décembre 2026\n\n") && !mail.html.contains("Depuis"), "{}", mail.text);
     }
 

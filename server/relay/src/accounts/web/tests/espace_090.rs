@@ -559,3 +559,28 @@ fn retirer_administrer_se_confirme() {
     w.acc.db().grant_person(&st, lea, &admin, None, 1, w.now()).unwrap();
     assert!(txt(&ana.post("/compte/ordinateur/ajouter?lang=fr", &form)).contains("ses droits sont mis à jour"));
 }
+
+/// Un nouveau mot de passe retire l'application de codes allumée depuis moins de sept jours, comme les
+/// passkeys, et le dit ; une plus ancienne reste, et garde le compte.
+#[test]
+fn un_nouveau_mot_de_passe_et_l_application_de_codes() {
+    for (days, stays) in [(1, false), (8, true)] {
+        let w = world(true);
+        let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+        super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
+        let id = w.account_id("ana@exemple.org");
+        w.advance(days * 86_400);
+        let mut b = w.browser_at("198.51.100.20");
+        b.post("/compte/oubli?lang=fr", &[("email", "ana@exemple.org")]);
+        let link = between(&w.mail("ana@exemple.org").text, "https://share.test", "\n").to_string();
+        b.get(&link);
+        let token = between(&link, "jeton=", "&").to_string();
+        let page = txt(&b.post("/compte/nouveau-mot-de-passe?lang=fr", &[("jeton", &token), ("password", "lune verte et sel")]));
+        assert_eq!(page.contains("ajoutées ces sept derniers jours sont retirées"), !stays, "{page}");
+        assert_eq!(w.mail("ana@exemple.org").text.contains("ajoutées ces sept derniers jours sont retirées"), !stays);
+        assert_eq!(w.acc.db().two_factor(id).unwrap(), stays);
+        assert_eq!(w.acc.db().recovery_codes_left(id).unwrap() > 0, stays, "ses codes de secours vont avec elle");
+        let next = location(&b.sign_in("ana@exemple.org", "lune verte et sel")).to_string();
+        assert_eq!(next.starts_with("/compte/code"), stays, "{next}");
+    }
+}

@@ -151,6 +151,8 @@ pub enum Notice {
     NameAddress,
     Weak(Weak),
     PasswordChanged,
+    /// De même, et les protections ajoutées ces derniers jours sont retirées.
+    PasswordChangedOnly,
     Verified,
     BadPassword,
     /// Compte pas encore vérifié, et le relais n'envoie pas d'e-mails.
@@ -240,6 +242,7 @@ impl Notice {
             Notice::Resent
                 | Notice::Renamed
                 | Notice::PasswordChanged
+                | Notice::PasswordChangedOnly
                 | Notice::Verified
                 | Notice::TotpOn
                 | Notice::TotpOff
@@ -301,6 +304,10 @@ impl Notice {
             Notice::NameMissing => tr("Entrez votre nom.", "Enter your name."),
             Notice::NameAddress => tr("Un nom ne peut pas contenir d’adresse web (« :// » ou « www. »).", "A name can’t contain a web address (“://” or “www.”)."),
             Notice::Weak(w) => weak_text(lang, *w),
+            Notice::PasswordChangedOnly => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau. Les passkeys et l’application de codes ajoutées ces sept derniers jours sont retirées : ajoutez de nouveau les vôtres.",
+                "Password changed: sign in with the new one. The passkeys and code app added in the last seven days are removed: add yours again.",
+            ),
             Notice::PasswordChanged => tr("Mot de passe changé : connectez-vous avec le nouveau.", "Password changed: sign in with the new one."),
             Notice::Verified => tr("Adresse vérifiée : connectez-vous.", "Address verified: sign in."),
             Notice::BadPassword => tr("Mot de passe incorrect.", "Incorrect password."),
@@ -1725,6 +1732,7 @@ mod tests {
             Notice::NameMissing,
             Notice::NameAddress,
             Notice::PasswordChanged,
+            Notice::PasswordChangedOnly,
             Notice::Verified,
             Notice::BadPassword,
             Notice::UnverifiedNoMail,

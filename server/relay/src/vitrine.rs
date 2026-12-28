@@ -388,7 +388,7 @@ fn mails(s: &mut Sheet) {
         ("verif", Message::Verify { code: "730264", link }),
         ("mdp", Message::Reset { link }),
         ("pris", Message::SignupTaken { sign_in: link, forgot: link }),
-        ("secu", Message::PasswordChanged { when: &noon, from: "Safari, Mac", account: link, forgot: link }),
+        ("secu", Message::PasswordChanged { when: &noon, from: "Safari, Mac", account: link, forgot: link, removed: false }),
         ("appareil", Message::NewDevice { device: l(lang, "Télé du salon, Apple TV", "Living-room TV, Apple TV"), computer: pc, person: None, when: &night, link }),
         ("ordi", Message::ComputerShared { by: "Camille", from: address, computer: station, rights: &rights, until: Some(&until), has_account: false, pending: false, link }),
         ("equipe", Message::OrgInvite { by: "Camille", from: address, org: l(lang, "Studio Méridien", "Studio Meridien"), kind: Kind::Team, role: Role::Member, has_account: true, link }),

@@ -740,6 +740,16 @@ impl Store {
         Ok(())
     }
 
+    /// Coupe une application de codes allumée depuis cette heure ; vrai s'il y en avait une. Une plus
+    /// ancienne reste : le lien d'un e-mail ne suffit pas à l'ôter.
+    pub fn delete_totp_since(&self, account: i64, since: i64) -> Result<bool> {
+        let recent = self.totp(account)?.is_some_and(|t| t.activated_at.is_some_and(|at| at >= since));
+        if recent {
+            self.delete_totp(account)?;
+        }
+        Ok(recent)
+    }
+
     // --- Codes de secours ----------------------------------------------------
 
     pub fn replace_recovery_codes(&mut self, account: i64, hashes: &[Vec<u8>]) -> Result<()> {

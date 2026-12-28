@@ -251,6 +251,8 @@ docker compose exec relay kybernow-relay comptes suspendre ana@exemple.org     #
 docker compose exec relay kybernow-relay comptes supprimer ana@exemple.org --oui
 ```
 
+These commands work on the database, next to the running relay: a connected computer only learns that its account was deleted at its next connection to the relay. Until then, the relay gives no more access with that account, but the computer still thinks it is linked. From the “Accounts” page, it is told right away. To avoid waiting: `docker compose restart relay`.
+
 ## Approved devices (private relay)
 
 With `RELAY_APPROVAL=on`, this relay only lets through the apps and Stations you have accepted ([docs/relais-prive-et-sso.en.md](../../docs/relais-prive-et-sso.en.md), 3). A share's guests always get through, with the code or link an accepted Station gives them. With or without accounts.

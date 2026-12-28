@@ -251,6 +251,8 @@ docker compose exec relay kybernow-relay comptes suspendre ana@exemple.org     #
 docker compose exec relay kybernow-relay comptes supprimer ana@exemple.org --oui
 ```
 
+Ces commandes travaillent sur la base, à côté du relais qui tourne : un ordinateur connecté n'apprend la suppression de son compte qu'à sa prochaine connexion au relais. D'ici là, le relais ne donne plus aucun accès avec ce compte, mais l'ordinateur se croit encore rattaché. Depuis la page « Comptes », il est prévenu aussitôt. Pour ne pas attendre : `docker compose restart relay`.
+
 ## Appareils approuvés (relais privé)
 
 Avec `RELAY_APPROVAL=on`, ce relais ne laisse passer que les apps et les Stations que vous avez acceptées ([docs/relais-prive-et-sso.md](../../docs/relais-prive-et-sso.md), 3). Les invités d'un partage passent toujours, par le code ou le lien que leur donne une Station acceptée. Avec ou sans les comptes.
