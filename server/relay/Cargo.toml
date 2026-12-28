@@ -50,6 +50,8 @@ webpki-roots = "1"
 yamux = "0.13"
 
 [dev-dependencies]
+# Compter les lectures de la base dans les essais.
+rusqlite = { version = "0.37", features = ["bundled", "trace"] }
 kybernow-tunnel = { path = "tunnel", features = ["client", "station", "server", "test-webauthn"] }
 rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
 

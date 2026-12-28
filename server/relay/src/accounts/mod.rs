@@ -37,6 +37,7 @@ pub mod moves;
 pub mod pages;
 pub mod people;
 pub mod password;
+pub mod reach;
 pub mod settings;
 pub mod sso;
 pub mod station_groups;
