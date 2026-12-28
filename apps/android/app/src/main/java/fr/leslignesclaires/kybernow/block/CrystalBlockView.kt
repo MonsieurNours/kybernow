@@ -250,7 +250,16 @@ class CrystalBlockView(
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        thread.post { seen = isVisible; if (isVisible && h != 0L) wake() }
+        // Au retour, après le premier dessin de la vue : voir `stale`.
+        if (isVisible) post { thread.post { seen = true; if (h != 0L) wake() } } else thread.post { seen = false }
+    }
+
+    /** L'app revient au premier plan : Android a refait la couche de la vue, et rendu à la surface la taille de la vue. La nôtre est à redonner. */
+    private var stale = false
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == View.VISIBLE) post { thread.post { stale = true } }
     }
 
     private val tick = Choreographer.FrameCallback { step(it, true) }
@@ -305,6 +314,10 @@ class CrystalBlockView(
                     val b = picture
                     NativeBlock.picture(h, b?.width ?: 0, b?.height ?: 0, b?.let(::pixels))
                     laid = true
+                }
+                if (stale) {
+                    stale = false
+                    e.forget()
                 }
                 val s = NativeBlock.size(h)
                 e.resize(s and 0xFFFF, s ushr 16)
@@ -467,6 +480,9 @@ private class Egl(private val display: EGLDisplay, private val config: EGLConfig
         private fun unbound() { EGL14.eglSwapInterval(display, 0) }
 
         init { if (current()) unbound() }
+
+        /** La prochaine image redonne sa taille à la surface. */
+        fun forget() { size = 0 to 0 }
 
         fun resize(w: Int, h: Int) {
             if (size == w to h) return
