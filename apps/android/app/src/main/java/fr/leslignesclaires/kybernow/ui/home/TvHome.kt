@@ -3,7 +3,6 @@ package fr.leslignesclaires.kybernow.ui.home
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,12 +41,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -60,6 +57,7 @@ import androidx.compose.ui.zIndex
 import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.ui.cristal.Picture
 import fr.leslignesclaires.kybernow.ui.cristal.Available
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.KText
@@ -181,7 +179,7 @@ private fun TvComputer(x: StageItem, go: () -> Unit, modifier: Modifier, onFocus
     TvPressable(go, modifier, onFocus = onFocus) { f ->
         Column(Modifier.width(260.dp).ground(Color.Transparent, CutShape(20.dp), if (f) p.text else Color.Unspecified, 3.dp).padding(16.dp, 20.dp, 16.dp, 18.dp)) {
             Box(Modifier.size(228.dp, 128.dp)) {
-                Vignette(remember(x.picture, x.thumb) { (x.thumb ?: x.picture)?.small() }, x.alive, 14.dp)
+                Vignette(remember(x.picture, x.thumb) { (x.thumb ?: x.picture)?.asImageBitmap() }, x.alive, 14.dp)
                 if (!x.console) MiniBlock(58.dp, Modifier.align(Alignment.BottomEnd).offset(10.dp, 14.dp), x.tint, x.alive)
             }
             KText(x.name, KnStyle(false, 600, 100f, 24f, 1.15f, -0.015f), Modifier.padding(top = 22.dp), maxLines = 1)
@@ -189,9 +187,6 @@ private fun TvComputer(x: StageItem, go: () -> Unit, modifier: Modifier, onFocus
         }
     }
 }
-
-/** Une image montrée bien plus petite qu'elle n'est : ses réductions sont prêtes, elle ne scintille pas. */
-fun android.graphics.Bitmap.small(): ImageBitmap = apply { setHasMipMap(true) }.asImageBitmap()
 
 /** La dernière image d'un ordinateur, en petit ; assombrie quand il dort. */
 @Composable
@@ -202,7 +197,7 @@ fun Vignette(image: ImageBitmap?, alive: Boolean, radius: androidx.compose.ui.un
         val w = 1.dp.toPx()
         drawRoundRect(line, Offset(-w / 2, -w / 2), Size(size.width + w, size.height + w), CornerRadius(radius.toPx() + w / 2), Stroke(w))
     }.clip(RoundedCornerShape(radius)).ground(Color(0xFF05070A), CutShape(0.dp))) {
-        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = if (alive) null else dim, filterQuality = FilterQuality.Medium)
+        if (image != null) Picture(image, filter = if (alive) null else dim)
     }
 }
 
@@ -307,7 +302,7 @@ private fun TvResume(x: Title, picture: android.graphics.Bitmap?, go: () -> Unit
     val wide = remember(x.id, picture) { x.wide ?: picture?.asImageBitmap() ?: x.cover }
     TvPressable(go, modifier, 1.05f, t.link("titles.reprendre") + ", " + x.name, onLong = favorite, onFocus = onFocus) { f ->
         Box(Modifier.size(512.dp, 288.dp).tvHalo(f, p.text, 14.dp).clip(RoundedCornerShape(14.dp)).ground(Color(0xFF10151C), CutShape(0.dp))) {
-            if (wide != null) Image(wide, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = if (off && !f) dimTitle else null, filterQuality = FilterQuality.Medium)
+            if (wide != null) Picture(wide, filter = if (off && !f) dimTitle else null)
             Box(Modifier.fillMaxSize().drawWithContent {
                 drawRect(Brush.verticalGradient(0.34f to Color(0x0005070A), 1f to Color(0xDB05070A)))
                 drawContent()

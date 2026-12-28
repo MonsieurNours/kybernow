@@ -1,6 +1,5 @@
 package fr.leslignesclaires.kybernow.vitrine
 
-import fr.leslignesclaires.kybernow.ui.home.small
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
@@ -48,7 +47,7 @@ class VitrineData(private val root: JSONObject, private val images: File) {
     }
 
     private val covers = HashMap<String, ImageBitmap?>()
-    private fun cover(name: String) = covers.getOrPut(name) { bitmap(name)?.small() }
+    private fun cover(name: String) = covers.getOrPut(name) { bitmap(name)?.asImageBitmap() }
 }
 
 fun JSONArray.objects() = (0 until length()).map(::getJSONObject)

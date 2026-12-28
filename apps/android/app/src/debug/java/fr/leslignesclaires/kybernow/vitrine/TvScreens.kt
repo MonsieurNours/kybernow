@@ -1,5 +1,9 @@
 package fr.leslignesclaires.kybernow.vitrine
 
+import androidx.compose.ui.unit.dp
+import fr.leslignesclaires.kybernow.block.BlockPlace
+import fr.leslignesclaires.kybernow.ui.connection.ConnectionScreen
+import fr.leslignesclaires.kybernow.ui.connection.Connecting
 import fr.leslignesclaires.kybernow.ui.cristal.Form
 import fr.leslignesclaires.kybernow.ui.home.BannerView
 import fr.leslignesclaires.kybernow.ui.home.Banner
@@ -36,14 +40,15 @@ private fun VitrineData.Lang.tv(t: Texts, awake: Set<String> = emptySet(), profi
 }
 
 @Composable
-private fun Tv(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = false, focus: TvFocus = TvFocus.Connect, focusAt: Int = 0, banner: Banner? = null, over: @Composable () -> Unit = {}) {
+private fun Tv(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = false, focus: TvFocus = TvFocus.Connect, focusAt: Int = 0, banner: Banner? = null, connecting: Connecting? = null, over: @Composable () -> Unit = {}) {
     TvUnits(s.width) {
         CristalTheme(items[at].tint, alwaysDark = true, overPicture = true) {
             val block = rememberHomeBlock()
-            LaunchedEffect(Unit) { VitrineScreens.follow(block.view); block.show(items[at]); block.view.pose(0.0, 0.0) }
+            LaunchedEffect(Unit) { VitrineScreens.follow(block.view); block.show(items[at]); block.view.pose(if (connecting == null) 0.0 else 1 / 3.0, 0.0) }
             Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) {
                 HomeBlockSurface(block)
-                TvHome(items, at, StageActions(), block, solo = solo, focus = focus, focusAt = focusAt, banner = banner?.let { b -> { BannerView(b, Form.Tv) } })
+                if (connecting != null) { block.lay(BlockPlace(384.0, 326.0, 440.0)); ConnectionScreen(connecting, Form.Tv, {}, y = 190.dp) } else
+                TvHome(items.map { it.copy(note = "") }, at, StageActions(), block, solo = solo, focus = focus, focusAt = focusAt, banner = banner?.let { b -> { BannerView(b, Form.Tv) } })
                 over()
             }
         }
@@ -51,6 +56,8 @@ private fun Tv(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = fal
 }
 
 internal fun tvScreens() = with(VitrineScreens) {
+    add("tv.connexion") { s, d -> Tv(s, d.items(texts()), connecting = Connecting(d.name("main"), steps(1))) }
+    add("tv.connexion.titre") { s, d -> Tv(s, d.items(texts()).map { it.copy(picture = d.title("col")) }, connecting = Connecting("Col de Minuit", steps(1), texts().link("titles.sur", "n" to d.name("main")))) }
     for (k in listOf("m1", "m2", "m4", "m5", "s1")) add("bienvenue.tele.$k") { s, d -> Tv(s, plain(d.items(texts()), k == "m2", texts()), banner = banners(texts(), d.name("main")).getValue(k)) }
     add("tv.accueil") { s, d -> Tv(s, d.tv(texts())) }
     add("tv.accueil.titres") { s, d -> Tv(s, d.tv(texts()), focus = TvFocus.Titles) }

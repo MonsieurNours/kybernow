@@ -1,6 +1,5 @@
 package fr.leslignesclaires.kybernow.ui.home
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,11 +36,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -52,6 +49,7 @@ import androidx.compose.ui.layout.layout
 import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.account.signInLabel
+import fr.leslignesclaires.kybernow.ui.cristal.Picture
 import fr.leslignesclaires.kybernow.ui.cristal.ChoiceRow
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.FocusLook
@@ -193,7 +191,7 @@ private fun Others(items: List<StageItem>, at: Int, a: StageActions, more: () ->
                 if (i != at || solo) Pressable({ a.go(i) }, focus = FocusLook(14.dp, (-2).dp)) { s ->
                     Row(Modifier.ground(if (s.hover || s.pressed) p.surface.copy(alpha = 0.7f) else Color.Transparent, CutShape(14.dp)).padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = if (tight) 8.dp else 18.dp), Arrangement.spacedBy(if (tight) 16.dp else 20.dp), Alignment.CenterVertically) {
                         Box(Modifier.size(96.dp, 54.dp)) {
-                            Vignette(remember(x.picture, x.thumb) { (x.thumb ?: x.picture)?.small() }, x.alive, 10.dp)
+                            Vignette(remember(x.picture, x.thumb) { (x.thumb ?: x.picture)?.asImageBitmap() }, x.alive, 10.dp)
                             if (x.console) MiniStele(40.dp, Modifier.align(Alignment.BottomEnd).offset(6.dp, 9.dp), x.alive) else MiniBlock(34.dp, Modifier.align(Alignment.BottomEnd).offset(9.dp, 9.dp), x.tint, x.alive)
                         }
                         Column {
@@ -252,7 +250,7 @@ private fun Resume(x: Title, picture: android.graphics.Bitmap?, height: Dp, cove
     val t = texts()
     val image = remember(x.id, picture) { x.wide ?: picture?.asImageBitmap() ?: x.cover }
     Box(Modifier.fillMaxWidth().height(height).shade(Color(0x5205070A), 22.dp, 8.dp, shape = CutShape(11.dp)).clip(RoundedCornerShape(11.dp)).ground(Color(0xFF10151C), CutShape(0.dp))) {
-        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = if (off) asleep else null, filterQuality = FilterQuality.Medium)
+        if (image != null) Picture(image, filter = if (off) asleep else null)
         Box(Modifier.fillMaxSize().drawWithContent {
             drawRect(Brush.verticalGradient(0.34f to Color(0x0005070A), 1f to Color(0xDB05070A)))
             drawContent()

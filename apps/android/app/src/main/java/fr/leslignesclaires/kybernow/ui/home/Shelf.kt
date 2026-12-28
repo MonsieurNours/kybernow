@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,10 +36,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -48,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.ui.KnTokens
+import fr.leslignesclaires.kybernow.ui.cristal.Picture
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.FocusLook
 import fr.leslignesclaires.kybernow.ui.cristal.KText
@@ -80,7 +78,7 @@ fun Cover(t: Title, modifier: Modifier = Modifier, radius: Dp = 9.dp, off: Boole
             }
             .clip(shape).then(Modifier.ground(Color(0xFF10151C), CutShape(0.dp))),
     ) {
-        if (t.cover != null) Image(t.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = if (off) asleep else null, filterQuality = FilterQuality.High)
+        if (t.cover != null) Picture(t.cover, filter = if (off) asleep else null)
         else KText(t.name, KnStyle(false, 700, 112f, 13f, 0.96f, -0.02f), Modifier.align(Alignment.BottomStart).padding(7.dp), Color.White, Wrap.Balance, spoken = "")
     }
 }
