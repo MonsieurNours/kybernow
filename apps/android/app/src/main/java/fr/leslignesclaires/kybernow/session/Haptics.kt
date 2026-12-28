@@ -73,6 +73,9 @@ class Haptics(private val view: View) {
         }
     }
 
+    /** Une vibration du jeu telle que la donne `RumbleWriter` (moteurs de 0 à 255). */
+    fun rumble(o: fr.leslignesclaires.kybernow.model.RumbleOrder) = rumble(o.large * 257, o.small * 257, o.durationMs)
+
     fun stop() {
         runCatching { vibrator?.cancel() }
     }

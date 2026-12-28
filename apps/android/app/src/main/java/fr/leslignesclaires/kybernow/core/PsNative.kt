@@ -94,6 +94,8 @@ object PsNative {
     const val END_NOT_PAIRED = 12
     const val END_UNREACHABLE = 13
     const val END_REMOTE = 14
+    /** Aucun décodeur de l'appareil n'affiche l'image ; la partie tourne encore, à arrêter par [stop]. */
+    const val END_DECODER = 15
 
     // Clavier de la console ([PsListener.onPsKeyboard]).
     const val KEYBOARD_OPEN = 0

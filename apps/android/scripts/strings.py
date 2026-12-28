@@ -517,6 +517,17 @@ S = [
 ("stats_measured", "%1$d %% des images", "%1$d%% of frames"),
 ("stats_row_sound", "Son", "Sound"),
 ("stats_sound_buffer", "tampon %1$.0f ms", "buffer %1$.0f ms"),
+("stats_row_pad", "Manette", "Controller"),
+("stats_pad_times", "%1$.1f ms, 95 %% sous %2$.1f ms", "%1$.1f ms, 95%% under %2$.1f ms"),
+("stats_pad_wireless", "sans fil", "wireless"),
+("stats_pad_usb", "USB", "USB"),
+# APK d'essai seulement.
+("stats_row_trial", "Essai", "Trial"),
+("trial_normal", "Normal", "Normal"),
+("trial_a", "A, sans vibrations", "A, no vibration"),
+("trial_b", "B, sans Wi-Fi rapide", "B, no fast Wi-Fi"),
+("trial_c", "C, sans les deux", "C, without both"),
+("stats_trial_reads", "stick lu toutes les %1$.0f ms, 95 %% sous %2$.0f ms, %3$d trous", "stick read every %1$.0f ms, 95%% under %2$.0f ms, %3$d gaps"),
 # KyberNow Share (docs/link-ui.md, « Partage »). Les refus de « Rejoindre », les fins du partage et les
 # raisons de « Partager » inactif sont écrits par le cœur (catalogue `share.*`), dans la langue de l'app.
 # L'invité
@@ -871,6 +882,7 @@ S = [
 ("ps_end_in_use", "La console est déjà jouée à distance par un autre appareil.", "The console is already being played remotely by another device."),
 ("ps_end_not_paired", "La console ne reconnaît plus cet appareil : associez-la de nouveau.", "The console no longer recognises this device: pair it again."),
 ("ps_end_unreachable", "La console ne répond pas.", "The console isn't answering."),
+("ps_end_decoder", "Cet appareil n'arrive pas à afficher l'image de la console. Essayez un autre format ou une définition plus basse dans ses réglages.", "This device can't show the console's picture. Try another format or a lower resolution in its settings."),
 ("ps_end_remote", "La console a terminé la partie.", "The console ended the session."),
 ("ps_mute", "Couper le son", "Mute"),
 ("ps_unmute", "Rétablir le son", "Unmute"),

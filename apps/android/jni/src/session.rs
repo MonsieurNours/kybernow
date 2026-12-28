@@ -19,10 +19,11 @@ use ndk::native_window::NativeWindow;
 use serde::Deserialize;
 
 use kybernow_core::console::Mode;
+use kybernow_core::decoder::{Ability, Fallback, Ladder, Stream};
 use kybernow_core::input::{Clock, GamepadRumble, InputPipeline, InputPlatform, MonotonicClock, Options, PadId, PadKey, Pasteboard, PointerLayer};
 use kybernow_core::kynput_rs::Pipeline;
 use kybernow_core::latency::Second;
-use kybernow_core::media::PacketHandler;
+use kybernow_core::media::{PacketHandler, FOURCC_H264, FOURCC_PYROWAVE};
 use kybernow_core::micro::{MicState, MicUi};
 use kybernow_core::profile::{HdrLuminance, StreamSettings};
 use kybernow_core::session::{Notice, Platform, Session, SessionParams, Status};
@@ -74,6 +75,13 @@ pub struct Shared {
     /// Le format que la session demande (`Codec::fourcc`) : le décodeur l'ouvre
     /// d'office si Kyber ne l'annonce pas (`frames::FrameFlow::set_wanted`).
     wanted: AtomicU32,
+    /// Les paliers d'ouverture du décodeur (`decoder::Ladder` du cœur).
+    ladder: Mutex<Ladder>,
+    /// Une image a été montrée pendant la session.
+    shown: AtomicBool,
+    /// « Premières images » remis à l'écran le temps d'essayer un autre
+    /// décodeur, jusqu'à la première image.
+    first_images: AtomicBool,
 }
 
 impl Shared {
@@ -145,6 +153,25 @@ impl Shared {
         });
     }
 
+    /// `SessionListener.onStatus` pour une étape sans autre valeur.
+    fn step(&self, kind: i32) {
+        self.listener.with(|env, obj| {
+            let (null, zero, no) = (JObject::null(), JValue::Int(0), JValue::Bool(0));
+            let args = [JValue::Int(kind), zero, zero, JValue::Object(&null), no, no, no, JValue::Object(&null)];
+            env.call_method(obj, "onStatus", "(IIILjava/lang/String;ZZZLjava/lang/String;)V", &args).map(|_| ())
+        });
+    }
+
+    /// `SessionListener.onNotice(kind, …, text)`, sans autre valeur que son texte.
+    fn notice_text(&self, kind: i32, text: Option<&str>) {
+        self.listener.with(|env, obj| {
+            let t = jstring_or_null(env, text)?;
+            let (zero, no) = (JValue::Int(0), JValue::Bool(0));
+            env.call_method(obj, "onNotice", "(IIIZIIZLjava/lang/String;)V", &[JValue::Int(kind), zero, zero, no, zero, zero, no, JValue::Object(&t)])
+                .map(|_| ())
+        });
+    }
+
     /// L'écran de l'appareil a changé de valeurs HDR (`screen_hdr_changed`).
     pub fn set_luminance(&self, luminance: Option<HdrLuminance>) {
         *self.luminance.lock().unwrap() = luminance;
@@ -169,7 +196,12 @@ impl MediaHost for Shared {
     }
 
     fn wanted(&self) -> u32 {
-        self.wanted.load(Ordering::Relaxed)
+        // Repassée en H.264 pour cet appareil : c'est lui que Kyber envoie.
+        match self.wanted.load(Ordering::Relaxed) {
+            FOURCC_PYROWAVE => FOURCC_PYROWAVE,
+            _ if self.ladder.lock().unwrap().fallback().h264 => FOURCC_H264,
+            fourcc => fourcc,
+        }
     }
 
     fn set_video_tx(&self, tx: Sender<Msg>) {
@@ -234,6 +266,10 @@ impl MediaHost for Shared {
         if let Some(s) = self.session() {
             s.frame_displayed(pts, received, decoded, shown);
         }
+        self.shown.store(true, Ordering::Relaxed);
+        if self.first_images.load(Ordering::Relaxed) && self.first_images.swap(false, Ordering::AcqRel) {
+            self.step(STREAMING);
+        }
     }
 
     fn pyrowave_failed(&self) {
@@ -241,15 +277,49 @@ impl MediaHost for Shared {
             s.pyrowave_failed();
         }
     }
+
+    fn ladder(&self) -> &Mutex<Ladder> {
+        &self.ladder
+    }
+
+    fn decoder_retrying(&self, decoded_before: bool) {
+        // Kyber a déjà dit « image démarrée » : sans cela, un écran noir avec le son.
+        if !self.shown.load(Ordering::Relaxed) {
+            self.first_images.store(true, Ordering::Release);
+            self.step(FIRST_IMAGES);
+        }
+        if let Some(s) = self.session() {
+            s.decoder_retrying(decoded_before);
+        }
+    }
+
+    fn decoder_fallback(&self, fallback: Fallback) {
+        if let Some(s) = self.session() {
+            s.decoder_fallback(fallback);
+        }
+    }
+
+    fn decoder_failed(&self, decoded_before: bool) {
+        if let Some(s) = self.session() {
+            s.decoder_failed(decoded_before);
+        }
+    }
 }
 
 struct AndroidPlatform(Arc<Shared>);
+
+/// Étapes de `SessionListener.onStatus` (`Phase` côté Kotlin).
+const FIRST_IMAGES: i32 = 2;
+const STREAMING: i32 = 3;
 
 /// Avis `onNotice` : la Station redémarre en dernier recours pendant la
 /// connexion (`SessionListener.NOTICE_STATION_RESTARTING` côté Kotlin) ;
 /// toujours juste après l'état 1 (connexion), que montre une app qui ne le
 /// connaît pas. Pas de nouvel état : Kotlin prend un état inconnu pour la fin.
 const NOTICE_STATION_RESTARTING: i32 = 7;
+/// Avis `onNotice` : l'image est revenue dans un format ou une définition que
+/// le décodeur de l'appareil suit (`error` : le texte du cœur).
+const NOTICE_DECODER_FALLBACK: i32 = 12;
 
 impl Platform for AndroidPlatform {
     /// KyberNow Share, hôte : `SessionListener.onGuests(json)` (nul sans partage).
@@ -381,6 +451,12 @@ impl Platform for AndroidPlatform {
         });
     }
 
+    /// Le décodeur de l'appareil a demandé un autre format ou une autre
+    /// définition, et l'image est là : avis `NOTICE_DECODER_FALLBACK`.
+    fn on_decoder_fallback(&self, text: &str) {
+        self.0.notice_text(NOTICE_DECODER_FALLBACK, Some(text));
+    }
+
     fn on_share_end(&self, end: &ShareEnd, text: &str) {
         self.0.listener.with(|env, obj| {
             let s = env.new_string(text)?;
@@ -429,8 +505,10 @@ impl Platform for AndroidPlatform {
         let (kind, attempt, max) = match status {
             Status::Preparing => (0, 0, 0),
             Status::Connecting => (1, 0, 0),
-            Status::FirstImages => (2, 0, 0),
-            Status::Streaming => (3, 0, 0),
+            Status::FirstImages => (FIRST_IMAGES, 0, 0),
+            // Le décodeur de l'appareil n'a encore rien montré : `frame_displayed` le dira.
+            Status::Streaming if self.0.first_images.load(Ordering::Acquire) => (FIRST_IMAGES, 0, 0),
+            Status::Streaming => (STREAMING, 0, 0),
             Status::Reconnecting { attempt, max } => (4, *attempt, *max),
             // « Connexion » pour l'app, puis l'avis NOTICE_STATION_RESTARTING (ci-dessous).
             Status::StationRestarting => (1, 0, 0),
@@ -465,21 +543,9 @@ impl Platform for AndroidPlatform {
             .map(|_| ())
         });
         if matches!(status, Status::StationRestarting) {
-            let null = JObject::null();
-            self.0.listener.void(
-                "onNotice",
-                "(IIIZIIZLjava/lang/String;)V",
-                &[
-                    JValue::Int(NOTICE_STATION_RESTARTING),
-                    JValue::Int(0),
-                    JValue::Int(0),
-                    JValue::Bool(0),
-                    JValue::Int(0),
-                    JValue::Int(0),
-                    JValue::Bool(0),
-                    JValue::Object(&null),
-                ],
-            );
+            // La session reprend du début : l'ouverture habituelle aussi.
+            self.0.ladder.lock().unwrap().restart();
+            self.0.notice_text(NOTICE_STATION_RESTARTING, None);
         }
     }
 
@@ -558,7 +624,8 @@ impl Platform for AndroidPlatform {
     }
 
     fn on_second(&self, s: &Second) {
-        let chain = s.chain.map(|c| c.all()).unwrap_or([0.0; 6]);
+        // L'ordinateur n'a pas donné ses heures : restent les deux étapes de l'appareil (−1 : pas mesuré).
+        let chain = s.chain.map(|c| c.all()).or(s.local.map(|(decode, display)| [-1.0, -1.0, -1.0, -1.0, decode, display]));
         let values = [
             s.latency_ms.map_or(-1.0, |v| v),
             s.rtt_ms.map_or(-1.0, |v| v),
@@ -570,13 +637,13 @@ impl Platform for AndroidPlatform {
             s.keyframe_requests as f64,
             s.lost_packets as f64,
             s.bytes as f64,
-            if s.chain.is_some() { 1.0 } else { 0.0 },
-            chain[0],
-            chain[1],
-            chain[2],
-            chain[3],
-            chain[4],
-            chain[5],
+            if chain.is_some() { 1.0 } else { 0.0 },
+            chain.map_or(0.0, |c| c[0]),
+            chain.map_or(0.0, |c| c[1]),
+            chain.map_or(0.0, |c| c[2]),
+            chain.map_or(0.0, |c| c[3]),
+            chain.map_or(0.0, |c| c[4]),
+            chain.map_or(0.0, |c| c[5]),
             if s.hdr { 1.0 } else { 0.0 },
             // PyroWave : définition ramenée (0 sans) : largeur, hauteur, fréquence, plafond (Mbit/s).
             s.lowered.map_or(0.0, |l| l.width as f64),
@@ -751,8 +818,22 @@ pub struct Handle {
 /// d'invité de KyberNow Share), plus `combo` (la combinaison ouvre le menu)
 /// et `control_as_command` (« Ctrl agit comme ⌘ »).
 pub fn start(params_json: &str, listener: Listener, window: Option<NativeWindow>, refresh: u32) -> Result<Handle, String> {
-    let (params, _screens) = SessionParams::from_json(params_json)?;
+    let (mut params, _screens) = SessionParams::from_json(params_json)?;
     let android: AndroidJson = serde_json::from_str(params_json).map_err(|e| e.to_string())?;
+    // Ce qu'il faut au décodeur de l'appareil, s'il l'a retenu d'une session
+    // d'avant. Un invité lit l'image de l'hôte ; seul l'hôte a son écran virtuel.
+    let ability = Ability { h264: !params.is_guest(), level: !params.is_guest() && !params.is_borrower() && params.virtual_display };
+    let wanted = Stream {
+        format: params.settings.codec.fourcc(),
+        hdr: params.settings.hdr && params.screen_hdr,
+        width: params.mode.width,
+        height: params.mode.height,
+    };
+    let ladder = Ladder::new(wanted, ability, crate::decoders::memory());
+    let fallback = ladder.fallback();
+    if let Some(level) = fallback.level {
+        params.mode = kybernow_core::decoder::software_mode(params.mode, level);
+    }
     let mode = params.mode;
     let luminance = params.screen_luminance;
     let clock = Arc::new(MonotonicClock::new());
@@ -780,6 +861,9 @@ pub fn start(params_json: &str, listener: Listener, window: Option<NativeWindow>
         mic_shortcut: android.mic_shortcut,
         guest: params.is_guest(),
         wanted: AtomicU32::new(params.settings.codec.fourcc()),
+        ladder: Mutex::new(ladder),
+        shown: AtomicBool::new(false),
+        first_images: AtomicBool::new(false),
     });
     // « Micro » se montre dès le départ, coupé, avec ses textes.
     shared.mic_changed(&shared.mic_json(&MicUi::default()), None);
@@ -827,5 +911,9 @@ pub fn start(params_json: &str, listener: Listener, window: Option<NativeWindow>
     });
     let session = Session::start(params, Arc::new(AndroidPlatform(shared.clone())));
     let _ = shared.session.set(Arc::downgrade(&session));
+    // Dès le premier flux, sans avis.
+    if fallback != Fallback::default() {
+        session.decoder_fallback(fallback);
+    }
     Ok(Handle { shared, session })
 }

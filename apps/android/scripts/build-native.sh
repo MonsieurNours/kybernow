@@ -10,6 +10,8 @@
 #   apps/android/scripts/build-native.sh --target <cible>     une seule
 #   apps/android/scripts/build-native.sh --check              cargo check seul
 #   apps/android/scripts/build-native.sh --debug              sans optimisation
+#   apps/android/scripts/build-native.sh --essais             les essais du pont, à lancer sur
+#                                                             l'appareil (tests/decodeur/run.sh)
 #   apps/android/scripts/build-native.sh --no-pyrowave        sans le décodeur PyroWave
 #   apps/android/scripts/build-native.sh --sans-pyrowave      sans PyroWave dans Kyber ni le cœur
 #
@@ -77,6 +79,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --target) TARGETS+=("${2:-}"); shift ;;
         --check) COMMAND=check ;;
+        --essais) COMMAND=essais ;;
         --debug) PROFILE=debug ;;
         --no-pyrowave) PYROWAVE=0 ;;
         --kyber-pyrowave) KYBER_PYROWAVE=1 ;;
@@ -285,6 +288,17 @@ build_target() {
     ensure_opus "$target" "$prefix"
     ensure_libvlc_pc "$prefix"
     [ "$PROFILE" = release ] && flags+=(--release)
+    if [ "$COMMAND" = essais ]; then
+        # Le binaire d'essai du pont, sans PyroWave (sa bibliothèque n'est pas sur l'appareil).
+        [ "$KYBER_PYROWAVE" = 1 ] && flags+=(--features kyber-pyrowave)
+        echo "==> essais de kybernow-android ($target, API $API, $PROFILE)"
+        lib="$(cd "$APPS" && cargo test --no-run --message-format=json-render-diagnostics -p kybernow-android --lib "${flags[@]}" --target "$target" \
+            | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)"
+        [ -x "$lib" ] || { echo "binaire d'essai absent" >&2; exit 1; }
+        mkdir -p "${CARGO_TARGET_DIR:-$APPS/target}/essais-android/$(abi_of "$target")"
+        "$LLVM/bin/llvm-strip" --strip-debug -o "${CARGO_TARGET_DIR:-$APPS/target}/essais-android/$(abi_of "$target")/kybernow_essais" "$lib"
+        return 0
+    fi
     if build_pyrowave "$target"; then flags+=(--features pyrowave); fi
     [ "$KYBER_PYROWAVE" = 1 ] && flags+=(--features kyber-pyrowave)
     echo "==> cargo $COMMAND kybernow-android ($target, API $API, $PROFILE)"

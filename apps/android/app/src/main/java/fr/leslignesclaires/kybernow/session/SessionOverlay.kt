@@ -361,6 +361,8 @@ interface SessionActions {
     fun currentCamera(): String? = null
     /** La ligne « Caméra » des statistiques ; nulle éteinte. */
     fun cameraStatsLine(): String? = null
+    /** « Essai » d'un APK d'essai : le réglage suivant ([PadTrial]). */
+    fun nextTrial() {}
     /** Qui regarde : « Écran » choisi (un `id` de [WatchUi.screens]) ; l'image repart sur cet écran. */
     fun watchScreen(id: Int) {}
 
@@ -680,6 +682,7 @@ private fun capsuleText(c: Capsule): String = when (c) {
     is Capsule.RecordingNotice -> c.text
     is Capsule.MicNotice -> c.text
     is Capsule.PyroWaveFallback -> c.text
+    is Capsule.DecoderFallback -> c.text
     is Capsule.PenNotice -> c.text
     Capsule.MicNoAccess -> stringResource(R.string.mic_no_access)
 }
@@ -1257,6 +1260,8 @@ private fun TvTiles(ui: SessionUi, first: FocusRequester, audio: Pair<Int, Doubl
         LendTile(ui)
         RecordingTile(ui)
         Tile(KnIcons.pulse, stringResource(R.string.session_stats), null) { ui.statsOpen = !ui.statsOpen }
+        // APK d'essai seulement (PadTrial).
+        ui.state.trial.collectAsState().value?.let { t -> Tile(KnIcons.pulse, stringResource(R.string.stats_row_trial), stringResource(t.label), selected = t != PadTrial.NORMAL) { ui.actions.nextTrial() } }
         Tile(KnIcons.exit, stringResource(R.string.session_disconnect), null, danger = true) { ui.actions.quit() }
     }
 }

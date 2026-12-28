@@ -7,6 +7,8 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 use kybernow_core::audio::AudioEngine;
+use kybernow_core::decoder::{Fallback, Ladder};
+use jni::objects::JValue;
 use ndk::native_window::NativeWindow;
 
 use crate::gate::{SurfaceGate, RELEASE_TIMEOUT};
@@ -44,6 +46,7 @@ impl SurfaceSlot {
     /// lâchée, pour qu'Android la reprenne sans qu'on y écrive encore (AND-04).
     pub fn set(&self, window: Option<NativeWindow>) {
         let gone = window.is_none();
+        log::info!("image : surface {}", if gone { "retirée" } else { "posée" });
         let generation = {
             let mut w = self.window.lock().unwrap();
             *w = window;
@@ -59,6 +62,17 @@ impl SurfaceSlot {
 pub trait MediaHost: Send + Sync + 'static {
     /// L'objet Kotlin qui reçoit `onDecoder`, `onVideoSize`, `onAudioOutput`.
     fn listener(&self) -> &Listener;
+    /// Un décodeur est ouvert : son nom, pour les Statistiques.
+    fn decoder_opened(&self, name: &str) {
+        self.listener().with(|env, obj| {
+            let n = env.new_string(name)?;
+            env.call_method(obj, "onDecoder", "(Ljava/lang/String;)V", &[JValue::Object(&n)]).map(|_| ())
+        });
+    }
+    /// L'image a cette taille : la `SurfaceView` prend ses proportions.
+    fn video_sized(&self, w: u32, h: u32) {
+        self.listener().void("onVideoSize", "(II)V", &[JValue::Int(w as i32), JValue::Int(h as i32)]);
+    }
     /// La surface de la `SurfaceView` (nulle en arrière-plan).
     fn window(&self) -> Option<NativeWindow>;
     /// Taille du décodeur au départ.
@@ -97,6 +111,18 @@ pub trait MediaHost: Send + Sync + 'static {
     /// dans le format de repli, pour la session (`Session::pyrowave_failed`).
     /// Rien pour une partie sur console (jamais de PyroWave).
     fn pyrowave_failed(&self) {}
+    /// Les paliers d'ouverture du décodeur de cette session (`decoder::Ladder`
+    /// du cœur), gardés d'un flux à l'autre.
+    fn ladder(&self) -> &Mutex<Ladder>;
+    /// Le décodeur n'affiche rien, une autre ouverture est essayée ;
+    /// `decoded_before` : l'appareil a déjà affiché ce format
+    /// (`Ladder::decoded_before`).
+    fn decoder_retrying(&self, _decoded_before: bool) {}
+    /// L'image est à relancer dans ce format ou cette définition. Jamais pour
+    /// une partie sur console (`Ability` vide).
+    fn decoder_fallback(&self, _fallback: Fallback) {}
+    /// Plus aucun décodeur à essayer : la session ou la partie finit.
+    fn decoder_failed(&self, decoded_before: bool);
     /// Taille des images décodées.
     fn decoded_size(&self, _w: u32, _h: u32) {}
     /// Image décodée écartée (une plus récente est montrée).
