@@ -75,7 +75,7 @@ L'app envoie **l'identifiant du titre**, jamais un chemin ni une adresse. La Sta
 
 **Session déjà ouverte.** `POST /api/titles/{id}/open` `{"device_id"}` ouvre un titre dans la session de cet appareil, avec les mêmes droits et la même réponse `title` ; la suite vient par le signe de vie. `409` : cet appareil n'a pas de session. L'app du début de la session reste ouverte ; elle se ferme à la fin, si c'est son réglage.
 
-Le même titre choisi deux fois ne se lance qu'une : encore en route, la réponse dit où il en est ; déjà ouvert, il repasse devant.
+Le même titre choisi deux fois ne se lance qu'une : encore en route, la réponse dit où il en est ; déjà ouvert, il repasse devant. Un jeu dont le lanceur ne dit pas le dossier ne peut pas être vu : passé 3 min, le choisir encore le redemande.
 
 La session s'ouvre dans tous les cas. Un titre lancé de l'accueil n'est jamais fermé à la fin de la session (une partie non sauvegardée serait perdue), sauf s'il est aussi l'app du début de session de cet appareil, avec « Fermer l'app à la fin ».
 

@@ -75,7 +75,7 @@ The app sends **the title's identifier**, never a path or an address. The Statio
 
 **Session already open.** `POST /api/titles/{id}/open` `{"device_id"}` opens a title in this device's session, with the same rights and the same `title` answer; what follows comes with the heartbeat. `409`: this device has no session. The session's start app stays open; it closes at the end, if that is its setting.
 
-The same title chosen twice starts only once: still on its way, the answer says where it stands; already open, it comes back to the front.
+The same title chosen twice starts only once: still on its way, the answer says where it stands; already open, it comes back to the front. A game whose launcher doesn't say its folder can't be seen: after 3 min, choosing it again asks for it again.
 
 The session opens in every case. A title started from the home screen is never closed at the end of the session (an unsaved game would be lost), unless it is also this device's start app, with "Close the app at the end".
 
