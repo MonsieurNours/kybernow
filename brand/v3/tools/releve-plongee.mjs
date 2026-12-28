@@ -26,7 +26,7 @@ try {
   const liste = [], rendus = {};
   for (const [nom, plus] of Object.entries(CAS)) {
     const v = { ...base, ...plus };
-    const u = await p.js(`(async()=>{const V=${JSON.stringify(v)};const P=new Plongee(document.getElementById('d'),{image:'/brand/v3/produits/plongee/reference/entree.webp',base:'/brand/v3/produits/plongee/textures/'+V.textures+'/',teinte:V.teinte,jour:V.jour,muet:true});
+    const u = await p.js(`(async()=>{const V=${JSON.stringify(v)};const P=new Plongee(document.getElementById('d'),{image:V.fond?'/brand/v3/produits/plongee/reference/entree.webp':null,base:'/brand/v3/produits/plongee/textures/'+V.textures+'/',teinte:V.teinte,jour:V.jour,muet:true});
       if(P.sans)throw Error('WebGL 2 absent');await P.pret;Object.assign(P.v,{x:V.x,y:V.y,s:V.s,feu:V.feu,ouv:V.ouv,vie:V.vie,fond:V.fond,voile:V.voile});P.pv=V.ptr;
       const U={},f=P.g.uniform1f.bind(P.g);for(const k of['uniform1f','uniform2f','uniform3f','uniform4f']){const o=P.g[k].bind(P.g);P.g[k]=(l,...a)=>{for(const n in P._u)if(P._u[n]===l)U[n]=a.length>1?a:a[0];o(l,...a)}}
       P.dessine();const k=document.createElement('canvas');k.width=P.c.width;k.height=P.c.height;k.getContext('2d').drawImage(P.c,0,0);window.B=k.toDataURL('image/webp',.92).slice(23);P.g.getExtension('WEBGL_lose_context')?.loseContext();P.detruire();return U})()`);

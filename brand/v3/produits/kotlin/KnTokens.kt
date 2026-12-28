@@ -22,8 +22,10 @@ object KnTokens {
         val band: Color,
         /** Dalle, panneau */
         val surface: Color,
-        /** Choix actif, tuile de code */
+        /** Tuile de code, surface posée sur une autre */
         val relief: Color,
+        /** Choix actif d'un groupe (style.css le force au blanc en clair) */
+        val choiceActive: Color,
         /** Trait fin, bord de dalle, fond d'étiquette de logo */
         val line: Color,
         /** Bord de bouton, de champ */
@@ -57,12 +59,12 @@ object KnTokens {
         /** Trait de lumière d'un front */
         val beam: Color,
     )
-    private val spectreLight = Palette(Color(0xFFF2F5F6), Color(0xFFE8EDEF), Color(0xFFFFFFFF), Color(0xFFF6F8F9), Color(0xFFD8E0E4), Color(0xFFC3CED4), Color(0xFF0B1117), Color(0xFF2F3B45), Color(0xFF55636E), Color(0xFF74828D), Color(0xFF138A4E), Color(0xFFA86A00), Color(0xFFC93A3A), Color(0xFFB9C4CA), Color(0xFF5340E6), Color(0xFF5340E6), Color(0xFF4331CC), Color(0xFFFFFFFF), Color(0xFF5340E6), Color(0xFF5340E6))
-    private val spectreDark = Palette(Color(0xFF05070A), Color(0xFF090D12), Color(0xFF0E141A), Color(0xFF141B23), Color(0xFF1E2832), Color(0xFF2B3742), Color(0xFFE3EDF0), Color(0xFFB4C2C9), Color(0xFF8A99A3), Color(0xFF65737E), Color(0xFF4CD68A), Color(0xFFF5B841), Color(0xFFFF6B6B), Color(0xFFE3EDF0), Color(0xFF9A8CFF), Color(0xFF6D5BFF), Color(0xFF7E6EFF), Color(0xFFFFFFFF), Color(0xFF6D5BFF), Color(0xFFF4F1FF))
-    private val glacierLight = Palette(Color(0xFFF2F5F6), Color(0xFFE8EDEF), Color(0xFFFFFFFF), Color(0xFFF6F8F9), Color(0xFFD8E0E4), Color(0xFFC3CED4), Color(0xFF0B1117), Color(0xFF2F3B45), Color(0xFF55636E), Color(0xFF74828D), Color(0xFF138A4E), Color(0xFFA86A00), Color(0xFFC93A3A), Color(0xFFB9C4CA), Color(0xFF08779E), Color(0xFF08779E), Color(0xFF066385), Color(0xFFFFFFFF), Color(0xFF08779E), Color(0xFF08779E))
-    private val glacierDark = Palette(Color(0xFF05070A), Color(0xFF090D12), Color(0xFF0E141A), Color(0xFF141B23), Color(0xFF1E2832), Color(0xFF2B3742), Color(0xFFE3EDF0), Color(0xFFB4C2C9), Color(0xFF8A99A3), Color(0xFF65737E), Color(0xFF4CD68A), Color(0xFFF5B841), Color(0xFFFF6B6B), Color(0xFFE3EDF0), Color(0xFF5CC8E8), Color(0xFF5CC8E8), Color(0xFF7DD6F0), Color(0xFF05070A), Color(0xFF1F9CC4), Color(0xFFF1FBFF))
-    private val rubisLight = Palette(Color(0xFFF2F5F6), Color(0xFFE8EDEF), Color(0xFFFFFFFF), Color(0xFFF6F8F9), Color(0xFFD8E0E4), Color(0xFFC3CED4), Color(0xFF0B1117), Color(0xFF2F3B45), Color(0xFF55636E), Color(0xFF74828D), Color(0xFF138A4E), Color(0xFFA86A00), Color(0xFFC93A3A), Color(0xFFB9C4CA), Color(0xFFB3286E), Color(0xFFB3286E), Color(0xFF951D59), Color(0xFFFFFFFF), Color(0xFFB3286E), Color(0xFFB3286E))
-    private val rubisDark = Palette(Color(0xFF05070A), Color(0xFF090D12), Color(0xFF0E141A), Color(0xFF141B23), Color(0xFF1E2832), Color(0xFF2B3742), Color(0xFFE3EDF0), Color(0xFFB4C2C9), Color(0xFF8A99A3), Color(0xFF65737E), Color(0xFF4CD68A), Color(0xFFF5B841), Color(0xFFFF6B6B), Color(0xFFE3EDF0), Color(0xFFFF8FC2), Color(0xFFC93A80), Color(0xFFD9498F), Color(0xFFFFFFFF), Color(0xFFD9498F), Color(0xFFFFF1F8))
+    private val spectreLight = Palette(Color(0xFFF2F5F6), Color(0xFFE8EDEF), Color(0xFFFFFFFF), Color(0xFFF6F8F9), Color(0xFFFFFFFF), Color(0xFFD8E0E4), Color(0xFFC3CED4), Color(0xFF0B1117), Color(0xFF2F3B45), Color(0xFF55636E), Color(0xFF74828D), Color(0xFF138A4E), Color(0xFFA86A00), Color(0xFFC93A3A), Color(0xFFB9C4CA), Color(0xFF5340E6), Color(0xFF5340E6), Color(0xFF4331CC), Color(0xFFFFFFFF), Color(0xFF5340E6), Color(0xFF5340E6))
+    private val spectreDark = Palette(Color(0xFF05070A), Color(0xFF090D12), Color(0xFF0E141A), Color(0xFF141B23), Color(0xFF141B23), Color(0xFF1E2832), Color(0xFF2B3742), Color(0xFFE3EDF0), Color(0xFFB4C2C9), Color(0xFF8A99A3), Color(0xFF65737E), Color(0xFF4CD68A), Color(0xFFF5B841), Color(0xFFFF6B6B), Color(0xFFE3EDF0), Color(0xFF9A8CFF), Color(0xFF6D5BFF), Color(0xFF7E6EFF), Color(0xFFFFFFFF), Color(0xFF6D5BFF), Color(0xFFF4F1FF))
+    private val glacierLight = Palette(Color(0xFFF2F5F6), Color(0xFFE8EDEF), Color(0xFFFFFFFF), Color(0xFFF6F8F9), Color(0xFFFFFFFF), Color(0xFFD8E0E4), Color(0xFFC3CED4), Color(0xFF0B1117), Color(0xFF2F3B45), Color(0xFF55636E), Color(0xFF74828D), Color(0xFF138A4E), Color(0xFFA86A00), Color(0xFFC93A3A), Color(0xFFB9C4CA), Color(0xFF08779E), Color(0xFF08779E), Color(0xFF066385), Color(0xFFFFFFFF), Color(0xFF08779E), Color(0xFF08779E))
+    private val glacierDark = Palette(Color(0xFF05070A), Color(0xFF090D12), Color(0xFF0E141A), Color(0xFF141B23), Color(0xFF141B23), Color(0xFF1E2832), Color(0xFF2B3742), Color(0xFFE3EDF0), Color(0xFFB4C2C9), Color(0xFF8A99A3), Color(0xFF65737E), Color(0xFF4CD68A), Color(0xFFF5B841), Color(0xFFFF6B6B), Color(0xFFE3EDF0), Color(0xFF5CC8E8), Color(0xFF5CC8E8), Color(0xFF7DD6F0), Color(0xFF05070A), Color(0xFF1F9CC4), Color(0xFFF1FBFF))
+    private val rubisLight = Palette(Color(0xFFF2F5F6), Color(0xFFE8EDEF), Color(0xFFFFFFFF), Color(0xFFF6F8F9), Color(0xFFFFFFFF), Color(0xFFD8E0E4), Color(0xFFC3CED4), Color(0xFF0B1117), Color(0xFF2F3B45), Color(0xFF55636E), Color(0xFF74828D), Color(0xFF138A4E), Color(0xFFA86A00), Color(0xFFC93A3A), Color(0xFFB9C4CA), Color(0xFFB3286E), Color(0xFFB3286E), Color(0xFF951D59), Color(0xFFFFFFFF), Color(0xFFB3286E), Color(0xFFB3286E))
+    private val rubisDark = Palette(Color(0xFF05070A), Color(0xFF090D12), Color(0xFF0E141A), Color(0xFF141B23), Color(0xFF141B23), Color(0xFF1E2832), Color(0xFF2B3742), Color(0xFFE3EDF0), Color(0xFFB4C2C9), Color(0xFF8A99A3), Color(0xFF65737E), Color(0xFF4CD68A), Color(0xFFF5B841), Color(0xFFFF6B6B), Color(0xFFE3EDF0), Color(0xFFFF8FC2), Color(0xFFC93A80), Color(0xFFD9498F), Color(0xFFFFFFFF), Color(0xFFD9498F), Color(0xFFFFF1F8))
 
     fun palette(dark: Boolean, tint: Tint = Tint.Spectre): Palette = when (tint) {
         Tint.Spectre -> if (dark) spectreDark else spectreLight

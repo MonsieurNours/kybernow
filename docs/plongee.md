@@ -55,7 +55,7 @@ Une surface opaque qui remplit la scène. Un seul triangle plein écran ; tout e
 | `S` | float | Côté du bloc : `0,965 × côté de la maquette × densité` |
 | `ir` | vec2 | Taille de l'image de l'ordinateur, en pixels |
 | `im` | texture | Cette image, avec tous ses niveaux, trilinéaire ; cadrée pour remplir (`cover`) |
-| `ptr` | vec2 | Inclinaison, −1 à 1 par axe, multipliée par `1 − ouv` ; 0 en mouvement réduit et au toucher |
+| `ptr` | vec2 | Inclinaison (« Pointeur », plus bas), multipliée par `1 − ouv` ; 0 en mouvement réduit et au toucher |
 | `feu` | float | Trait allumé d'un bout à l'autre, 0 à 1 |
 | `ouv` | float | Ouverture : 0 fermé, 1 l'image remplit la surface |
 | `fx` | float | `max(0, ouv)` |
@@ -89,14 +89,14 @@ Ce que fait le programme, dans l'ordre :
 
 - **Seulement quand une entrée change** : pas de boucle au repos. Le bloc est immobile sur l'accueil.
 - Densité : au plus 1,5 pixel par point, et 1920 pixels de large.
-- Pointeur : l'inclinaison rejoint sa cible de 12 % par image à 60 Hz ; à recalculer selon le temps écoulé à une autre cadence. Amplitude : 9° dans Link, soit `ptr = 1` au bout.
+- **Pointeur** en (px, py), sur une surface L × H, bloc centré en (Cx, Cy) : la cible est `ptr.x = borne(1,5 × (px − Cx) / L)` et `ptr.y = 0,7 × borne(1,5 × (py − Cy) / H)`, bornes −1 à 1. Pointeur sorti, toucher ou mouvement réduit : (0, 0). L'inclinaison rejoint sa cible de 12 % par image à 60 Hz : à une autre cadence, `1 − 0,88^(60 × durée de l'image en secondes)`. C'est pour Link (9°) ; la page d'identité va jusqu'à 11/9 et le site jusqu'à 8/9.
 - Changer d'image : garder l'ancien rendu et le fondre en 420 ms. Changer de teinte : la couleur rejoint la nouvelle de 12 % par image à 60 Hz.
 - La surface est libérée dès que la session couvre l'écran, une fois la plongée finie.
 
 ## L'image de l'ordinateur
 
 - La dernière image de la session, gardée sur l'appareil, réduite à 1920 pixels de large au plus, en SDR (une image HDR est ramenée en SDR avant).
-- Sans image (premier lancement, réglage « Garder la dernière image » coupé) : `fond = 0`.
+- Sans image (premier lancement, réglage « Garder la dernière image » coupé) : `fond = 0`, une texture noire opaque de 1 × 1 liée à `im`, et `ir = (16, 9)`. Le programme lit quand même `im` pour le cristal, qui montre alors ses seules facettes (`reference/sans-image`). Ne jamais laisser `im` sans texture : seul WebGL garantit du noir.
 - Pendant la connexion, elle peut être remplacée par la première image reçue dès que `ouv` > 0.
 
 ## Repli sans carte graphique
@@ -125,7 +125,9 @@ De l'arrière vers l'avant :
 3. si `ouv` > 0, l'image nette, cadrée pour remplir et grandie de `1 + 0,14 (1 − f)`, découpée par le quadrilatère de sommets P(B, −w), P(B, w), P(−B, w), P(−B, −w), où `P(a, b) = (cx + (a + b) r, cy + (b − a) r)` ; entière à `ouv` = 1 ;
 4. la moitié de plâtre `g-<nuit|jour>`, carré de côté `s` centré en (cx, cy), grandi de `k` autour de son centre et déplacé de (−w r, −w r) ;
 5. la moitié de cristal `d-<teinte>-<nuit|jour>`, pareil, déplacée de (+w r, +w r) ; par-dessus, la même en mode « écran », opacité `0,42 feu` en sombre et `0,3 feu` en clair ;
-6. bloc fermé : le trait, du point (3,65 %, 96,77 %) du carré, long de 130,96 % du côté, à −45,26°, couleur `core` ; épaisseur `max(1,4 ; 0,0042 s)` au repos, puis `max(2 ; 0,0095 s)` sur la part `feu` de sa longueur ; bloc ouvert : un trait de 2,5 points sur chaque bord de la bande, opacité `0,95 × min(1 ; 1,6 (1 − f))`.
+6. la **lueur** du trait sur le plâtre, découpée à la silhouette de `g` : un dégradé à 135° sur le carré, d'opacité `0,12 + 0,88 feu`, qui suit la moitié de plâtre. En sombre, mode normal : transparent à 35 %, `rgb(128 92 255)` à 0,13 à 42 %, `rgb(140 100 255)` à 0,5 à 48,6 %, `rgb(196 172 255)` à 0,86 à 50 %. En clair, mode « produit » : transparent à 36 %, `rgb(122 88 255)` à 0,16 à 42 %, `rgb(140 100 255)` à 0,62 à 49,5 %, `rgb(190 165 255)` à 0,95 à 50 %. En Glacier, mêmes places qu'en sombre à partir de 36 % : `rgb(40 180 225)` à 0,14, `rgb(50 190 235)` à 0,5, `rgb(170 235 255)` à 0,86 ; en clair, elle garde le mode « produit » ;
+7. si `ouv` > 0, les **tranches** de la coupe : sur chaque moitié, une bande le long de la coupe, vers l'intérieur de la bande, large de `t = min(0,42 w ; 0,042 s) × r` en x et en y, dégradé à 135° : `#6D5BFF` à 30 %, `#B9A8FF` à 49 %, `#F4F1FF` à 50 %, `#A893FF` à 51 %, `#6D5BFF` à 70 % (Glacier : `#1F9CC4`, `#A5E6FA`, `#F4FCFF`, `#86DCF5`, `#1F9CC4`). Elles suivent le déplacement et l'échelle de leur moitié, et passent sous sa face ;
+8. bloc fermé : le trait, du point (3,65 %, 96,77 %) du carré, long de 130,96 % du côté, à −45,26°, couleur `core` ; épaisseur `max(1,4 ; 0,0042 s)` au repos, puis `max(2 ; 0,0095 s)` sur la part `feu` de sa longueur ; bloc ouvert : un trait de 2,5 points sur chaque bord de la bande, opacité `0,95 × min(1 ; 1,6 (1 − f))`.
 
 Ordinateur éteint : `d-eteint-<nuit|jour>`, le plâtre à 42 % de sa clarté en sombre et 80 % en clair, ni trait, ni sol.
 
@@ -163,5 +165,8 @@ Le bloc est décoratif : l'état de l'ordinateur est toujours écrit à côté. 
 
 - Le grain utilise `fract(sin(…) × 43758,5453)` : en précision moyenne, il dessine des motifs. Exiger `highp`, ou le remplacer.
 - `textureLod` dans le programme de pixels demande OpenGL ES 3.0. Avec ES 2.0, passer au niveau 2.
+- **`mod` d'un nombre négatif** : le repli en miroir de l'image, `abs(mod(u + 1, 2) − 1)`, lit des valeurs négatives. `mod` de GLSL garde le signe du diviseur ; `fmod` de Metal et de HLSL, celui du dividende. Écrire `x − y × floor(x / y)`.
+- **`smoothstep` à bornes inversées** (`smoothstep(0,98 ; 0,42 ; x)`), employé partout : sans résultat défini en GLSL, Metal et HLSL, même s'il marche sur la plupart des cartes. Écrire la formule : `t = borne((x − a) / (b − a))`, puis `t² (3 − 2t)`.
+- **`texture` après un `continue`** : dans la boucle des deux moitiés, le niveau automatique de `texture(cx, u)` n'est pas défini, car les pixels voisins peuvent avoir quitté la boucle. Cette lecture ne sert pas (canal B) : la supprimer. Toutes les autres donnent leur niveau (`textureLod`, `texelFetch`) : `sample(…, level(l))` en Metal, `SampleLevel` et `Load` en HLSL.
 - Metal et Direct3D ont le y des textures vers le bas, comme le repère du programme : le retournement du programme de sommets est propre à OpenGL.
 - La réfraction a été calculée pour un cristal en bas à droite : le bloc de l'accueil est toujours celui de Link, jamais celui de la Station.

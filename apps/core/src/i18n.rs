@@ -230,9 +230,9 @@ mod tests {
             assert_eq!(c.mismatched_keys(), Vec::<String>::new(), "{nom}");
         }
         let session = Catalog::new(include_str!("i18n/ecrans/session.fr.json"), include_str!("i18n/ecrans/session.en.json"));
-        assert_eq!(session.tr(Lang::Fr, "g.partage", &[]), "Partager");
-        assert_eq!(session.tr(Lang::En, "g.partage", &[]), "Share");
-        assert_eq!(session.tr(Lang::Fr, "fin._", &[]), "Se déconnecter");
+        assert_eq!(session.tr(Lang::Fr, "group.share", &[]), "Partager");
+        assert_eq!(session.tr(Lang::En, "group.share", &[]), "Share");
+        assert_eq!(session.tr(Lang::Fr, "common.disconnect", &[]), "Se déconnecter");
     }
 
     #[test]

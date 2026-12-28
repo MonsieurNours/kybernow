@@ -30,7 +30,7 @@ const image = (l, h, x, y, w, H, src) => `<svg style="position:absolute;left:0;t
 
 const GROUPES = {
   couleurs: { titre: "Couleurs", note: "Chaque variable de la maquette à côté de celle de web/kybernow.css, en sombre puis en clair : Spectre, Glacier, Rubis.", densite: 1,
-    ...grille(THEMES.flatMap((th) => TOUTES_TEINTES.flatMap((t) => [...entrees(J.colors), ...entrees(J.tints[t]).filter(([, v]) => v.css)].map(([k, v]) => { const z = zone(th, t); return {
+    ...grille(THEMES.flatMap((th) => TOUTES_TEINTES.flatMap((t) => [...entrees(J.colors), ...entrees(J.tints[t])].filter(([, v]) => v.css).map(([k, v]) => { const z = zone(th, t); return {
       nom: `${k} ${t} ${th}`, m: `<div ${z.m} style="position:absolute;inset:0"><i style="position:absolute;inset:0;background:var(--${v.css})"></i></div>`, p: `<div ${z.p} style="position:absolute;inset:0"><i style="position:absolute;inset:0;background:var(--kn-${kebab(k)})"></i></div>` }; }))), 20, 46, 46) },
   symboles: { titre: "Symboles", note: "Station, Link, Share et Admin, à 96 points. Celui d'Admin est comparé dans un logo, où la maquette l'assombrit.", densite: 2,
     ...grille(THEMES.flatMap((th) => TEINTES.flatMap((t) => ["station", "link", "share", "admin"].map((p) => { const z = zone(th, t), c = 96; return { nom: `${p} ${t} ${th}`,

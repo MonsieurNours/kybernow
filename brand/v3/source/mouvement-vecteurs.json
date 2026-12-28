@@ -739,5 +739,25 @@
    { "ms": 216, "x": 139.933, "l": 119.969 },
    { "ms": 240, "x": 140, "l": 120 }
   ]
+ },
+ "reduit": {
+  "ouvre": [
+   {
+    "duree": 120,
+    "opacite": [0, 1]
+   }
+  ],
+  "ferme": [
+   {
+    "duree": 90,
+    "opacite": [1, 0]
+   }
+  ],
+  "passe": [],
+  "deplie": [],
+  "deplieVisible": true,
+  "replieVisible": false,
+  "cascade": [],
+  "repere": []
  }
 }

@@ -184,13 +184,13 @@
  "demarrage": {
   "cases": 4,
   "max": 23,
-  "horsSeuil": 0.051,
+  "horsSeuil": 0.052,
   "moyen": 0.143,
   "pires": [
    [
     "ipad light",
     16,
-    0.051,
+    0.052,
     0.182
    ],
    [

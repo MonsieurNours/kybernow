@@ -27,19 +27,21 @@ Paths from `brand/v3/produits`. Fonts: `brand/v3/fonts` (the same files as v2, O
 | Link for Linux, Steam Deck | `rust/tokens.rs` | `linux/icons/hicolor` | `linux/icons/hicolor` (`*-symbolic`) or `icones-systeme/rust` | `plongee/textures/960` PNG |
 | Station for Linux | `rust/tokens.rs` | `linux/icons/hicolor` (`…kybernow.station`) | as above | |
 | Raspberry Pi | `rust/tokens.rs` | `linux/icons/hicolor` | | `plongee/textures/480` PNG |
+| KyberNow Link OS | as Raspberry Pi | | | Startup (Plymouth): the app renders the image at build time (`kybernow --splash`); `demarrage/linkos/splash.png` until then |
 | Android, Android TV | `kotlin/KnTokens.kt`; symbols and logo in `android/res/drawable` | `android/res/mipmap-anydpi-v26`, `ic_launcher_*`; `drawable-xhdpi/tv_banner.png`; `icones-app/play-store-512.png` | | `plongee/textures/960` or `480` WebP |
 | LG TVs | `rust/tokens.rs` | `icones-app/webos` (`store-400.png`: plain background, required by LG) | | `plongee/textures/480` PNG |
 | Admin, web client | `web/kybernow.css`, `mouvement.js`, `symboles.js` and their `.d.ts` | `svg/favicon/admin-*.svg`, `icones-app/web/favicon-admin.ico` | | `plongee/textures/960` WebP |
 | Relay | `web/kybernow.css`, `svg/logos/share-*`, through `copies.json` | `svg/favicon/share-*.svg` | | |
 | Site | `web/`, `svg/`, through `copies.json` | `svg/favicon/kybernow-*.svg`, `icones-app/web/apple-touch-icon.png` | | `plongee/textures/960` WebP |
 
-**Startup** (`demarrage/`): `apple/Launch.xcassets` for iPhone and iPad (`LaunchBlock`, `LaunchBackground`), `tvos/Launch.xcassets`, `android/res` (288 dp icon, light, dark and television), `webos/splash.png`. Nothing on computers. Link OS: the app renders the image. **Consoles** (`stele/`): the stele, in WebP and PNG. **Fonts for Linux, Raspberry Pi and LG** (`polices/`): one per style, fixed axes, digits of equal width, `<family>-<weight>-<width>.ttf`. **The block as pictures for those same apps**: `plongee/images-png`.
+**Startup** (`demarrage/`): `apple/Launch.xcassets` for iPhone and iPad (`LaunchBlock`, `LaunchBackground`), `tvos/Launch.xcassets`, `android/res` (288 dp icon, light, dark and television), `webos/splash.png`. `linkos/splash.png`. Nothing on computers. **Consoles** (`stele/`): the stele, in WebP and PNG. **Fonts for Linux, Raspberry Pi and LG** (`polices/`): one per style, fixed axes, digits of equal width, `<family>-<weight>-<width>.ttf`. **The block as pictures for those same apps**: `plongee/images-png`.
 
 For all: `svg/symboles` (product, tint, theme), `svg/logos`, `svg/pictos` and `svg/pictos.svg` (a single file of symbols).
 
 ### Good to know
 
 - **Logo**: `svg/logos/*.svg` for a name of 35 points and up; `*-petit.svg` for 20 points, where the label stays at 9. In between, the app composes the logo from the symbol, the text and the measurements in `source/jetons.json` (`logo`).
+- **Logo as PNG** for Linux, Raspberry Pi and LG, which do not read SVG: `logos-png/link-<tint>-<dark\|light>-<height>.png`, 48, 72, 96 and 144 pixels high.
 - **Facets**: first lay the whole half, shrunk by 4%, in the colour of the first facet. Without it, the background shows between two anti-aliased facets. The SVGs and the Android vectors already have it.
 - **System icons**: each size has its own drawing, to the pixel. 40, 48 and 64 are exact doubles of 20, 24 and 32. At 28 and 36 pixels (Windows at 175 and 225%), centre the size below rather than stretching it (`drawn_size`).
 - **Windows**: `barre-sombre` (white) and `barre-claire` (black), according to the taskbar.
@@ -72,7 +74,7 @@ node --test "brand/v3/tests/*.test.mjs"    # everything up to date and equal to 
 | `node brand/v3/tools/releve-mouvement.mjs` | a gesture of the mockups changes; `--web` checks the module for pages |
 | `node brand/v3/tools/rendus.mjs` | the switched-off block, the stele or a startup size changes |
 | `polices.py` (its header says how) | a text style is added, or a text brings a new character |
-| `node brand/v3/tools/textes.mjs` | a text of the mockups changes |
+| `node brand/v3/tools/textes.mjs` | a text of the mockups changes; rules in `textes-regles.mjs` |
 | `node brand/v3/tools/planche.mjs` | after a visible change |
 
 The `empreintes.json` files in `produits/` keep the fingerprint of every image: the tests tell, without a browser, whether one is stale or was edited. They run in CI (`identite.yml`).

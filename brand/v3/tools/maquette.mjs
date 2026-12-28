@@ -29,6 +29,17 @@ function bac(plus = {}) {
   return vm.createContext(w);
 }
 
+/** Les scripts des maquettes, dans l'ordre où index.html les charge : les textes, puis le commun et les scènes. */
+const SCENES = ["plongee", "mouvement", "moteur", "schemas", "installer", "linkinstall", "barre", "link", "computer", "admin", "relay", "site", "identite", "session", "parcours", "jeux", "suite", "portail", "demarrage", "linkos", "deck", "coque"];
+export function scripts() {
+  const l = [...lis("index.html").matchAll(/<script src="([\w-]+)\.js"/g)].map((m) => m[1]);
+  const inconnus = l.filter((f) => !/^textes(-|$)/.test(f) && !SCENES.includes(f));
+  // Une scène nouvelle peut apporter des pictos, des signes ou des teintes : on la relit avant de l'ajouter ici.
+  if (inconnus.length) throw new Error(`script inconnu dans index.html : ${inconnus.join(", ")} (à relire, puis à ajouter à SCENES dans maquette.mjs)`);
+  for (const f of SCENES) if (!l.includes(f)) throw new Error(`script absent de index.html : ${f}`);
+  return l;
+}
+
 /** moteur.js : contours, facettes, pictos, courbes, symbole(). */
 export function moteur() {
   const c = bac();
@@ -37,9 +48,7 @@ export function moteur() {
   // que toutes les scènes montrent (« oeil », « clavier », « etoile », « cadenas » y sont dessinés plusieurs fois). Les
   // commandes en session copient la table au passage (`PSession`), avant les scènes chargées après elles.
   const ajoute = (f) => { for (const [, o] of lis(f).matchAll(/Object\.assign\(P,(\{.*?\})\)/gs)) Object.assign(m.P, vm.runInNewContext(`(${o})`)); };
-  ["schemas.js", "link.js", "site.js"].forEach(ajoute);
-  m.PSession = { ...m.P };
-  ["jeux.js", "portail.js"].forEach(ajoute);
+  for (const f of scripts().filter((f) => !/^textes/.test(f) && f !== "moteur")) { if (f === "session") m.PSession = { ...m.P }; ajoute(f + ".js"); }
   return m;
 }
 
@@ -68,8 +77,8 @@ export function boutons() {
 /** Les textes, une fois tous les fichiers chargés : { fr, en }, avec ceux rangés à part (`session`, `demarrage`, `jeux`) sous leur nom. */
 export function textes() {
   const c = bac({ langue: () => "fr" });
-  for (const f of ["textes", "textes-plus", "textes-site2", "textes-reglages", "textes-session", "textes-titres", "textes-acces", "textes-systeme", "textes-demarrage", "textes-parcours", "textes-jeux", "textes-suite", "textes-portail"])
+  for (const f of scripts().filter((f) => /^textes/.test(f)))
     vm.runInContext(lis(f + ".js"), c, { filename: f + ".js" });
-  const T = vm.runInContext("JSON.stringify(Object.fromEntries(['fr','en'].map(l=>[l,{...TEXTES[l],session:TEXTES_SESSION[l],demarrage:TEXTES_D[l],jeux:TEXTES_JEUX[l]}])))", c);
+  const T = vm.runInContext("JSON.stringify(Object.fromEntries(['fr','en'].map(l=>[l,{...TEXTES[l],...Object.fromEntries(Object.keys(window).filter(k=>/^TEXTES_/.test(k)).map(k=>[{TEXTES_SESSION:'session',TEXTES_D:'demarrage',TEXTES_JEUX:'jeux'}[k]??k,window[k][l]]))}])))", c);
   return JSON.parse(T);
 }

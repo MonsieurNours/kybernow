@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { chrome } from "./chrome.mjs";
 import { iconeApp, logoSvg } from "./emet/svg.mjs";
 import { chemin, ETATS, ETATS_EN, TAILLES } from "./icones-systeme.mjs";
-import { J, S, V3, formes, nb, svg, svgFormes } from "./source.mjs";
+import { J, S, TEINTES, V3, formes, nb, svg, svgFormes } from "./source.mjs";
 
 const PRODUITS = join(V3, "produits");
 const sha = (b) => createHash("sha256").update(b).digest("hex").slice(0, 16);
@@ -137,6 +137,12 @@ for (const [nom, n] of [["icon", 80], ["icon-large", 130]]) carre(`icones-app/we
 carre("icones-app/webos/store-400.png", cadre(400, 400, uni(400, 400) + symbole(400, 400, 248)), 400, true);
 carre("icones-app/web/apple-touch-icon.png", iconeApp("link", 180, { pleine: true }), 180, true, axeTuile(180));
 for (const p of ["station", "link", "share", "admin"]) ico[`icones-app/web/favicon-${p}.ico`] = [16, 32, 48].map((n) => [iconeApp(p, n), n]);
+
+// Le logo de Link en PNG, à la hauteur de l'accueil (48 points) et à ses multiples : Linux et LG ne lisent pas le SVG.
+for (const t of TEINTES) for (const th of ["dark", "light"]) {
+  const s = logoSvg("link", t, th, 100), [, , w, H] = s.match(/viewBox="([^"]+)"/)[1].split(" ").map(Number);
+  for (const h of [48, 72, 96, 144]) png[`logos-png/link-${t}-${th}-${h}.png`] = { svg: s.replace("<svg ", `<svg width="${Math.round((w * h) / H)}" height="${h}" `), l: Math.round((w * h) / H), h };
+}
 
 // ── Tracé ───────────────────────────────────────────────────────────────────
 

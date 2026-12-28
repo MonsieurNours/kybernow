@@ -9,7 +9,7 @@
     "accountText": "Find your computers and the people you have opened them to.",
     "signIn": "Sign in to your account",
     "create": "Create an account",
-    "sso": "Sign in with Studio Meridien",
+    "sso": "Sign in with {equipe}",
     "app": "The code also works in KyberNow Link, under “Join with a code”.",
     "privacyNote": "This relay carries the connection between devices. It sees their addresses, the bitrates and the share codes.",
     "privacy": "Privacy",
@@ -35,7 +35,7 @@
     "status": {
       "good": {
         "label": "The relay is working",
-        "text": "3 computers connected, 1 session in progress."
+        "text": "Computers connected: {ordinateurs}. Sessions in progress: {sessions}."
       },
       "watch": {
         "label": "One thing to check",
@@ -65,19 +65,17 @@
       "resume": "Reactivate",
       "suspendHelp": "Closes their sessions and refuses their sign-ins. Their computers and rights are kept.",
       "delete": "Delete account",
-      "deleteConfirm": "Delete Léo’s account? Their data will be erased and their computers detached. This can’t be undone."
+      "deleteConfirm": "Delete {personne}’s account? Their data will be erased and their computers detached. This can’t be undone."
     },
     "teams": {
       "title": "Teams",
       "text": "People and computers, by team.",
-      "item": "Studio Meridien",
-      "detail": "6 people, 3 computers",
       "create": "Create a team"
     },
     "sso": {
       "title": "Company sign-in (SSO)",
       "text": "Your teams sign in with their usual account, through OpenID Connect.",
-      "on": "Linked to Studio Meridien",
+      "on": "Linked to {equipe}",
       "off": "Not linked yet",
       "test": "Test sign-in",
       "help": "The provider is set in the relay’s .env file.",
@@ -86,7 +84,7 @@
       "regle": "Password sign-in",
       "regleV": "Allowed for guest accounts",
       "dernier": "Last test",
-      "dernierV": "Today at 9:12, no error",
+      "dernierV": "{quand}, no error",
       "etapes": {
         "0": "The relay opens your company’s page.",
         "1": "The person signs in there as usual.",
@@ -97,7 +95,7 @@
     },
     "version": {
       "title": "Version",
-      "current": "Relay 0.90",
+      "current": "Relay {version}",
       "ok": "Up to date",
       "available": "A new version is available",
       "action": "See how to update",
@@ -125,476 +123,493 @@
     "un": "1 computer",
     "ouvre": "Opens"
   },
-  "accounts": {
-    "g": {
-      "annuler": "Cancel",
-      "retirer": "Remove",
-      "supprimer": "Delete",
-      "copier": "Copy the link",
-      "copie": "Link copied",
-      "fermer": "Close",
-      "terminer": "Done",
-      "enregistrer": "Save",
-      "continuer": "Continue",
-      "ajouter": "Add",
-      "modifier": "Edit",
-      "retour": "Back",
-      "ou": "or"
+  "forms": {
+    "emailAddress": "Email address",
+    "password": "Password",
+    "firstNameOrNickname": "First name or nickname",
+    "thisIsWhatPeopleYou": "This is what people you open a computer to will see.",
+    "connexion": {
+      "signInToYourAccount": "Sign in to your account",
+      "yourComputersAreWaitingFor": "Your computers are waiting for you.",
+      "theAddressAndThePassword": "The address and the password don’t match.",
+      "continueWithAPasskey": "Continue with a passkey",
+      "forgottenYourPassword": "Forgotten your password?",
+      "noAccountYet": "No account yet?",
+      "createOne": "Create one"
     },
-    "fo": {
-      "mail": "Email address",
-      "mdp": "Password",
-      "nom": "First name or nickname",
-      "nomA": "This is what people you open a computer to will see.",
-      "connexion": {
-        "t": "Sign in to your account",
-        "a": "Your computers are waiting for you.",
-        "b": "Sign in to your account",
-        "e": "The address and the password don’t match.",
-        "pk": "Continue with a passkey",
-        "oubli": "Forgotten your password?",
-        "n": "No account yet?",
-        "nl": "Create one"
-      },
-      "inscription": {
-        "t": "Create your account",
-        "a": "It opens your computers from any device. Free.",
-        "b": "Create the account",
-        "mdpA": "At least 10 characters. A few unrelated words make a good password.",
-        "ok": "I accept the {c} and the {p}.",
-        "c": "terms of use",
-        "p": "privacy policy",
-        "e1": "The end of the address is missing, after the @.",
-        "e2": "3 more characters needed.",
-        "e3": "Tick this box to create the account.",
-        "n": "Already have an account?",
-        "nl": "Sign in to your account"
-      },
-      "verifier": {
-        "t": "Verify your address",
-        "a": "A six-digit code has just been sent to *{m}*. It stays valid for 24 h.",
-        "c": "Code received by email",
-        "b": "Verify",
-        "e": "This isn’t the right code. Check that it comes from the latest email.",
-        "r": "Send the email again",
-        "x": "Change the address",
-        "n": "Nothing received? Look in your spam folder."
-      },
-      "proteger": {
-        "t": "Protect your account",
-        "a": "It opens your computers: a password alone isn’t always enough.",
-        "pk": "Passkey",
-        "pkA": "Your fingerprint, your face or the device’s PIN replaces the password. The simplest and the safest.",
-        "pkB": "Add a passkey",
-        "ap": "Code app",
-        "apA": "On top of the password, a six-digit code that changes every 30 seconds.",
-        "apB": "Use an app",
-        "tard": "Later",
-        "e": "The passkey wasn’t saved. Try again, or choose the code app."
-      },
-      "appli": {
-        "t": "Link your app",
-        "a": "Scan this QR code with your code app, then enter the code it shows.",
-        "cle": "Or enter this key by hand",
-        "c": "Code shown by the app",
-        "b": "Turn on",
-        "e": "This isn’t the right code. Check that the phone’s time is set automatically."
-      },
-      "secours": {
-        "t": "Keep these recovery codes",
-        "a": "If you lose your phone, each one opens your account once. Keep them in a password manager, or on paper.",
-        "n": "They won’t be shown again.",
-        "b": "I have saved my codes"
-      },
-      "code": {
-        "t": "One more step",
-        "a": "Enter the six-digit code from your app.",
-        "c": "Six-digit code",
-        "b": "Continue",
-        "e": "This isn’t the right code, or it has just changed.",
-        "j": "Don’t ask again here for 30 days",
-        "s": "Use a recovery code"
-      },
-      "codeS": {
-        "a": "Enter one of your recovery codes. Each one works only once.",
-        "c": "Recovery code",
-        "e": "This code has already been used, or contains a mistake.",
-        "s": "Go back to the app"
-      },
-      "passkey": {
-        "t": "Follow your device",
-        "a": "It is asking for your fingerprint, your face or its PIN.",
-        "b": "Open the request again",
-        "m": "Use your password",
-        "e": "The passkey didn’t go through. Try again, or use your password."
-      },
-      "oubli": {
-        "t": "Choose a new password",
-        "a": "Enter the address of your account. You will receive a link there.",
-        "b": "Send the link",
-        "r": "Back to sign in"
-      },
-      "oubliOk": {
-        "t": "Check your email",
-        "a": "If an account exists at this address, a link has just been sent there. It stays valid for one hour.",
-        "n": "Nothing received? Look in your spam folder."
-      },
-      "nouveau": {
-        "t": "Your new password",
-        "a": "The other sessions of your account will be closed.",
-        "c": "New password",
-        "b": "Change the password",
-        "e": "This password is too common. Choose another one."
-      }
+    "inscription": {
+      "createYourAccount": "Create your account",
+      "itOpensYourComputersFrom": "It opens your computers from any device. Free.",
+      "createTheAccount": "Create the account",
+      "atLeast10CharactersA": "At least 10 characters. A few unrelated words make a good password.",
+      "iAcceptTheAndThe": "I accept the {c} and the {p}.",
+      "termsOfUse": "terms of use",
+      "privacyPolicy": "privacy policy",
+      "theEndOfTheAddress": "The end of the address is missing, after the @.",
+      "moreCharactersNeeded": "{n} more characters needed.",
+      "tickThisBoxToCreate": "Tick this box to create the account.",
+      "alreadyHaveAnAccount": "Already have an account?",
+      "signInToYourAccount": "Sign in to your account"
     },
-    "es": {
-      "n": {
-        "ordi": "Computers",
-        "pers": "People",
-        "fam": "Families and teams",
-        "secu": "Account"
-      },
-      "ordi": {
-        "sous": "Windows 11 Pro · online",
-        "qui": "Who has access",
-        "add": "Add a person",
-        "p1": "Camille",
-        "p1d": "Owner: everything",
-        "p2": "Inès",
-        "p2d": "Open the desktop, until 31 January",
-        "p3": "Martin family",
-        "p3d": "Borrow to play · 4 people",
-        "p4": "hugo@example.org",
-        "p4d": "Invitation sent yesterday",
-        "liens": "Access links",
-        "liensA": "For somebody whose address you don’t have. Each link works only once.",
-        "liensB": "Create a link",
-        "l1": "Join your shares · expires in 6 days",
-        "rev": "Cancel the link",
-        "regl": "Settings",
-        "r1": "Open it to a whole family or team",
-        "r2": "Give it to a family or team",
-        "r3": "Unlink from your account"
-      },
-      "add": {
-        "t": "Add a person",
-        "mail": "Their email address",
-        "ph": "name@example.org",
-        "d": "What they can do",
-        "f": "End of access, if you like",
-        "fp": "No end",
-        "b": "Send the invitation",
-        "n": "If the person already has an account, the computer shows up for them straight away.",
-        "e": "The end of the address is missing, after the @."
-      },
-      "d1": "Watch",
-      "d1a": "See the screen without touching anything. Your son shows you his game.",
-      "d2": "Join your shares",
-      "d2a": "Come in without a code when you share.",
-      "d3": "Borrow to play",
-      "d3a": "The games you allowed. Your nephew, on Wednesday afternoons.",
-      "d4": "Open the desktop",
-      "d4a": "Use the whole computer, files included.",
-      "d5": "Administer",
-      "d5a": "Change its settings in Admin. Requires a protected account.",
-      "pers": {
-        "1": "Study PC: open the desktop",
-        "2": "Study PC: borrow to play, with Martin family",
-        "3": "3D workstation: join your shares",
-        "t": "People",
-        "a": "Everyone you have opened a computer to.",
-        "tout": "Remove all their access"
-      },
-      "fam": {
-        "t": "Families and teams",
-        "a": "Bring people together to open your computers to them in one go.",
-        "k": "Family · 4 people · 1 computer",
-        "k2": "Team · 6 people · 3 computers",
-        "ro": "You manage it",
-        "rm": "You are a member",
-        "b": "Create a family or a team"
-      },
-      "famN": {
-        "t": "Who is it for?",
-        "f": "A family",
-        "fa": "Everyone opens the computers of the house. You manage, the others use them.",
-        "e": "A team",
-        "ea": "Roles, groups, an access log, and installation on several machines at once.",
-        "n": "Name",
-        "b": "Create"
-      },
-      "eq": {
-        "o": {
-          "0": "Members",
-          "1": "Groups",
-          "2": "Computers",
-          "3": "Log",
-          "4": "Deploy"
-        },
-        "a": "You are an owner",
-        "inv": "Invite a member",
-        "m1": "Owner · protected account",
-        "m2": "Administrator · protected account",
-        "m3": "Member · account not protected yet",
-        "roles": "An owner can do everything. An administrator manages members and computers. A member opens those they were given.",
-        "changer": "Change role",
-        "g1": "Picture · Nadia, Camille, Inès, Hugo",
-        "g1d": "Open Editing workstation and 3D workstation",
-        "g2": "Sound · Camille, Sam",
-        "g2d": "Open Control room",
-        "gb": "Create a group",
-        "ga": "A group brings together members with the same needs. Add somebody to it, and the group’s computers open to them.",
-        "o1": "Open to the Picture group",
-        "o2": "Open to the Sound group",
-        "o3": "Owners and administrators only",
-        "donner": "Give access",
-        "j1": "Nadia opened 3D workstation, 1 h 12",
-        "j2": "Camille added Hugo to the Picture group",
-        "j3": "Sam opened Control room, 34 min",
-        "j4": "Control room was linked to the team"
-      },
-      "dep": {
-        "a": "To install several computers at once. The installer is given a token, and each Station joins the team by itself.",
-        "b": "Create a token",
-        "h": "Token created. Copy it now: it won’t be shown again.",
-        "cmd": "Installation without a window, on Windows",
-        "l": "Tokens",
-        "j1": "Editing room · 4 of 12 used · expires on 15 January",
-        "j2": "Front desk · expired",
-        "rev": "Cancel the token",
-        "copier": "Copy",
-        "n": "Who will be able to open these computers?",
-        "nv": "The Picture group"
-      },
-      "secu": {
-        "t": "Account and security",
-        "vous": "You",
-        "mdp": "Password",
-        "mdpD": "Changed on 3 December",
-        "ch": "Change",
-        "pk": "Passkeys",
-        "pkD": "Camille’s iPhone · Laptop",
-        "ap": "Code app",
-        "apD": "On · 8 recovery codes left",
-        "couper": "Turn off",
-        "apps": "Connected devices",
-        "appsA": "They show your computers. A device that isn’t used for 90 days is disconnected.",
-        "a1": "Living-room TV",
-        "a1d": "Used 25 min ago · connected with a code",
-        "a2": "Laptop",
-        "a2d": "Used yesterday · connected from the app",
-        "dec": "Disconnect",
-        "nav": "Browsers",
-        "n1": "Safari on Mac",
-        "n1d": "This session",
-        "n2": "Firefox on Windows",
-        "n2d": "3 days ago, network 198.51.100.7",
-        "don": "Your data",
-        "exp": "Download my data",
-        "sup": "Delete the account…"
-      },
-      "sup": {
-        "1": "Study PC and 3D workstation are unlinked. Devices added with a code keep their access.",
-        "2": "Inès and Martin family will no longer be able to open them.",
-        "3": "Studio Meridien keeps its computers: Nadia is also an owner.",
-        "t": "Delete your account?",
-        "a": "The account, its passkeys and its sessions are erased straight away and can’t be recovered. The relay’s backups forget them within 30 days.",
-        "b": "Confirm with a passkey",
-        "g": "Keep my account",
-        "x": "Download my data first"
-      },
-      "ac": {
-        "1t": "Your computer goes with you",
-        "1a": "Sign in once in KyberNow Link: your computers show up on the TV, the phone and the laptop.",
-        "2t": "Protect your account",
-        "2a": "A passkey replaces the password with your fingerprint or your face.",
-        "2b": "Add a passkey",
-        "3t": "Link your computer",
-        "3a": "On the computer, open Admin, then Access, and choose “Link to your account”. This page moves on by itself.",
-        "3w": "Waiting for your computer",
-        "4t": "Open it to the people close to you",
-        "4a": "A family or a team brings together the people who use it. You choose what each of them can do.",
-        "4b": "Create a family or a team",
-        "passer": "Skip",
-        "suite": "Next",
-        "fin": "View your computers",
-        "pas": "Step {n} of 4"
-      }
+    "verifier": {
+      "verifyYourAddress": "Verify your address",
+      "aSixDigitCodeHas": "A six-digit code has just been sent to *{m}*. It stays valid for 24 h.",
+      "codeReceivedByEmail": "Code received by email",
+      "verify": "Verify",
+      "thisIsntTheRightCode": "This isn’t the right code. Check that it comes from the latest email.",
+      "sendTheEmailAgain": "Send the email again",
+      "changeTheAddress": "Change the address",
+      "nothingReceivedLookInYour": "Nothing received? Look in your spam folder."
     },
-    "ma": {
-      "de": "KyberNow Share",
-      "a": "to {m}",
-      "exp": "no-reply",
-      "bonjour": "Hello Camille,",
-      "verif": {
-        "s": "Your KyberNow code: 730 264",
-        "t": "Verify your address",
-        "p": "Enter this code in the page you left open, or click the button. Both work for 24 h.",
-        "b": "Verify my address",
-        "n": "*You didn’t create an account?* Ignore this email: without verification, the account does nothing.",
-        "r": "You are receiving this email because an account has just been created with this address."
-      },
-      "mdp": {
-        "s": "Choose a new password",
-        "t": "Choose a new password",
-        "p": "This link stays valid for one hour and works only once.",
-        "b": "Choose a password",
-        "n": "*You didn’t ask for this?* Ignore this email, your password doesn’t change.",
-        "r": "You are receiving this email because a new password was requested for your account."
-      },
-      "pris": {
-        "s": "You already have a KyberNow account",
-        "t": "You already have an account",
-        "p": "Somebody has just tried to create one with this address. If it was you, sign in.",
-        "b": "Sign in to your account",
-        "l": "Forgotten password",
-        "n": "*It wasn’t you?* Nothing has changed, ignore this email.",
-        "r": "You are receiving this email because this address was used to sign up."
-      },
-      "secu": {
-        "s": "Your account password has changed",
-        "t": "Your password has changed",
-        "p": "The other sessions of your account have been closed.",
-        "d": {
-          "0": "When",
-          "1": "28 December 2026 at 14:32",
-          "2": "From Safari on Mac"
-        },
-        "b": "View account security",
-        "n": "*It wasn’t you?* Choose another password straight away with “Forgotten password”.",
-        "r": "You are receiving this email because it concerns the security of your account."
-      },
-      "appareil": {
-        "s": "A new device is opening Study PC",
-        "t": "A new device has opened Study PC",
-        "p": "This is the first time your account has opened it from this device.",
-        "d": {
-          "0": "Device",
-          "1": "Living-room TV, Apple TV",
-          "2": "28 December 2026 at 20:41"
-        },
-        "b": "View your devices",
-        "n": "*It wasn’t you?* Disconnect this device, then change your password.",
-        "r": "You are receiving this email because this computer is linked to your account."
-      },
-      "ordi": {
-        "s": "Camille has given you access to 3D workstation",
-        "t": "Camille has given you access to 3D workstation",
-        "h": "Hello,",
-        "p": "Create your account with this address: the computer will be there as soon as it is verified.",
-        "d": {
-          "0": "You will be able to",
-          "1": "Open the desktop",
-          "2": "Until 31 January 2027"
-        },
-        "b": "Create my account",
-        "n": "*You don’t know Camille?* Ignore this email: nothing is opened to you without an account.",
-        "r": "You are receiving this email because camille@example.org entered your address."
-      },
-      "equipe": {
-        "s": "Camille is inviting you to Studio Meridien",
-        "t": "Camille is inviting you to Studio Meridien",
-        "p": "You will be a member of the team once you have accepted.",
-        "d": {
-          "0": "Role",
-          "1": "Member",
-          "2": "Opens the computers the team gives you"
-        },
-        "b": "View the invitation",
-        "n": "*You weren’t expecting this?* Decline the invitation, or ignore this email.",
-        "r": "You are receiving this email because camille@example.org invited you."
-      },
-      "admin": {
-        "s": "Admin on Study PC opened remotely",
-        "t": "Admin was opened remotely",
-        "p": "Somebody with the Administer right has just opened your computer’s settings.",
-        "d": {
-          "0": "Computer",
-          "1": "Study PC, by Camille",
-          "2": "28 December 2026 at 14:32"
-        },
-        "b": "View the computer",
-        "n": "*That isn’t right?* Turn off “Remote Admin” in Admin, Security, on the computer.",
-        "r": "You are receiving this email because you own this computer."
-      },
-      "sup": {
-        "s": "Your KyberNow account has been deleted",
-        "t": "Your account has been deleted",
-        "p": "Its passkeys, sessions and devices were erased with it. The relay’s backups forget it within 30 days. KyberNow still works without an account.",
-        "r": "This is the last email you will receive from this relay."
-      },
-      "conf": "Privacy"
+    "proteger": {
+      "protectYourAccount": "Protect your account",
+      "itOpensYourComputersA": "It opens your computers: a password alone isn’t always enough.",
+      "passkey": "Passkey",
+      "yourFingerprintYourFaceOr": "Your fingerprint, your face or the device’s PIN replaces the password. The simplest and the safest.",
+      "addAPasskey": "Add a passkey",
+      "codeApp": "Code app",
+      "onTopOfThePassword": "On top of the password, a six-digit code that changes every 30 seconds.",
+      "useAnApp": "Use an app",
+      "later": "Later",
+      "thePasskeyWasntSavedTry": "The passkey wasn’t saved. Try again, or choose the code app."
     },
-    "pa": {
-      "gest": {
-        "t": "Your relay",
-        "a": "This entrance is for the person who hosts it. The password is in its .env file.",
-        "c": "Manager’s password",
-        "b": "Open the management page",
-        "e": "That isn’t the right password.",
-        "n": "Looking for your computers?"
+    "appli": {
+      "linkYourApp": "Link your app",
+      "scanThisQrCodeWith": "Scan this QR code with your code app, then enter the code it shows.",
+      "orEnterThisKeyBy": "Or enter this key by hand",
+      "codeShownByTheApp": "Code shown by the app",
+      "turnOn": "Turn on",
+      "thisIsntTheRightCode": "This isn’t the right code. Check that the phone’s time is set automatically."
+    },
+    "secours": {
+      "keepTheseRecoveryCodes": "Keep these recovery codes",
+      "ifYouLoseYourPhone": "If you lose your phone, each one opens your account once. Keep them in a password manager, or on paper.",
+      "theyWontBeShownAgain": "They won’t be shown again.",
+      "iHaveSavedMyCodes": "I have saved my codes"
+    },
+    "code": {
+      "oneMoreStep": "One more step",
+      "enterTheSixDigitCode": "Enter the six-digit code from your app.",
+      "sixDigitCode": "Six-digit code",
+      "continue": "Continue",
+      "thisIsntTheRightCode": "This isn’t the right code, or it has just changed.",
+      "dontAskAgainHereFor": "Don’t ask again here for 30 days",
+      "useARecoveryCode": "Use a recovery code"
+    },
+    "codeS": {
+      "enterOneOfYourRecovery": "Enter one of your recovery codes. Each one works only once.",
+      "recoveryCode": "Recovery code",
+      "thisCodeHasAlreadyBeen": "This code has already been used, or contains a mistake.",
+      "goBackToTheApp": "Go back to the app"
+    },
+    "passkey": {
+      "followYourDevice": "Follow your device",
+      "itIsAskingForYour": "It is asking for your fingerprint, your face or its PIN.",
+      "openTheRequestAgain": "Open the request again",
+      "useYourPassword": "Use your password",
+      "thePasskeyDidntGoThrough": "The passkey didn’t go through. Try again, or use your password."
+    },
+    "oubli": {
+      "chooseANewPassword": "Choose a new password",
+      "enterTheAddressOfYour": "Enter the address of your account. You will receive a link there.",
+      "sendTheLink": "Send the link",
+      "backToSignIn": "Back to sign in"
+    },
+    "oubliOk": {
+      "checkYourEmail": "Check your email",
+      "ifAnAccountExistsAt": "If an account exists at this address, a link has just been sent there. It stays valid for one hour.",
+      "nothingReceivedLookInYour": "Nothing received? Look in your spam folder."
+    },
+    "nouveau": {
+      "yourNewPassword": "Your new password",
+      "theOtherSessionsOfYour": "The other sessions of your account will be closed.",
+      "newPassword": "New password",
+      "changeThePassword": "Change the password",
+      "thisPasswordIsTooCommon": "This password is too common. Choose another one."
+    }
+  },
+  "approve": {
+    "tvcode": {
+      "connectADevice": "Connect a device",
+      "enterTheCodeShownOn": "Enter the code shown on the device’s screen: a TV, a handheld.",
+      "eightCharacterCode": "Eight-character code",
+      "noDeviceIsWaitingWith": "No device is waiting with this code. It changes every 10 min: check the screen again."
+    },
+    "tv": {
+      "connectToYourAccount": "Connect {appareil} to your account?"
+    },
+    "app": {
+      "connectKybernowLinkToYour": "Connect KyberNow Link to your account?"
+    },
+    "device": "Device",
+    "fromWhere": "From where",
+    "account": "Account",
+    "codeShownOnItsScreen": "Code shown on its screen",
+    "theSameNetworkAsYou": "The same network as you, {duree} ago",
+    "theBrowserOnThisDevice": "The browser on this device, just now",
+    "aDifferentNetworkFromYours": "A different network from yours ({adresseIp}), {duree} ago",
+    "thisDeviceIsntNearYou": "This device isn’t near you. If somebody sent you this code, refuse: they would be able to open your computers.",
+    "itWillBeAbleTo": "It will be able to open your computers. It won’t know your password, and you can disconnect it from your account.",
+    "connectThisDevice": "Connect this device",
+    "itIsntMe": "It isn’t me",
+    "useAnotherAccount": "Use another account",
+    "youAreSignedInWith": "You are signed in with {personne}’s account",
+    "fait": {
+      "allDone": "All done",
+      "nowShowsYourComputersYou": "{appareil} now shows your computers. You can close this page."
+    },
+    "refused": {
+      "theDeviceIsntConnected": "The device isn’t connected",
+      "itsCodeNoLongerWorks": "Its code no longer works. If you didn’t ask for anything, your account hasn’t been affected."
+    },
+    "viewYourDevices": "View your devices",
+    "link": {
+      "link": "Link {ordinateur}",
+      "adminIsAskingForIt": "Admin is asking for it from this computer. It will show up in your apps, at home and elsewhere.",
+      "whoseComputerIsThis": "Whose computer is this?",
+      "mine": "Mine",
+      "accessAwayFromHomeTurns": "Access away from home turns on. Admin lets you turn it off, and unlink the computer.",
+      "link2": "Link"
+    },
+    "admin": {
+      "openAdminOn": "Open Admin on {ordinateur}?",
+      "adminChangesTheComputersSettings": "Admin changes the computer’s settings. You confirm here, then the computer will ask for its own key.",
+      "confirmWithAPasskey": "Confirm with a passkey",
+      "youDidntJustAskTo": "You didn’t just ask to open Admin? Cancel."
+    },
+    "adminloc": {
+      "adminOpensOnlyAtHome": "Admin opens only at home",
+      "remoteAdminIsOffOn": "Remote Admin is off on {ordinateur}. The link works if you are on the same network. To open it from elsewhere, turn it on in Admin, Security.",
+      "openOnTheNetwork": "Open on the network"
+    },
+    "adminpk": {
+      "addAPasskeyFirst": "Add a passkey first",
+      "itProtectsOpeningAdminRemotely": "It protects opening Admin remotely. Adding one takes a few seconds.",
+      "addAPasskey": "Add a passkey"
+    },
+    "lien": {
+      "hasGivenYouAccessTo": "{personne} has given you access to {ordinateur}",
+      "hereIsWhatYouWill": "Here is what you will be able to do, until {date}.",
+      "openTheDesktop": "Open the desktop",
+      "useTheComputerAsIf": "Use the computer as if you were in front of it.",
+      "joinShares": "Join shares",
+      "comeInWithoutACode": "Come in without a code when {personne} shares the screen.",
+      "accept": "Accept",
+      "notNow": "Not now"
+    },
+    "lienmort": {
+      "thisLinkNoLongerWorks": "This link no longer works",
+      "itHasAlreadyBeenUsed": "It has already been used, or {personne} has cancelled it. Ask for a new one."
+    }
+  },
+  "space": {
+    "computers": "Computers",
+    "peopleLabel": "People",
+    "familiesAndTeams": "Families and teams",
+    "account": "Account",
+    "computer": {
+      "whoHasAccess": "Who has access",
+      "addAPerson": "Add a person",
+      "accessLinks": "Access links",
+      "forSomebodyWhoseAddressYou": "For somebody whose address you don’t have. Each link works only once.",
+      "createALink": "Create a link",
+      "cancelTheLink": "Cancel the link",
+      "settings": "Settings",
+      "openItToAWhole": "Open it to a whole family or team",
+      "giveItToAFamily": "Give it to a family or team",
+      "unlinkFromYourAccount": "Unlink from your account"
+    },
+    "addPerson": {
+      "addAPerson": "Add a person",
+      "theirEmailAddress": "Their email address",
+      "nameExampleOrg": "name@example.org",
+      "whatTheyCanDo": "What they can do",
+      "endOfAccessIfYou": "End of access, if you like",
+      "noEnd": "No end",
+      "sendTheInvitation": "Send the invitation",
+      "ifThePersonAlreadyHas": "If the person already has an account, the computer shows up for them straight away.",
+      "theEndOfTheAddress": "The end of the address is missing, after the @."
+    },
+    "watch": "Watch",
+    "seeTheScreenWithoutTouching": "See the screen without touching anything. Your son shows you his game.",
+    "joinYourShares": "Join your shares",
+    "comeInWithoutACode": "Come in without a code when you share.",
+    "borrowToPlay": "Borrow to play",
+    "theGamesYouAllowedYour": "The games you allowed. Your nephew, on Wednesday afternoons.",
+    "openTheDesktop": "Open the desktop",
+    "useTheWholeComputerFiles": "Use the whole computer, files included.",
+    "administer": "Administer",
+    "changeItsSettingsInAdmin": "Change its settings in Admin. Requires a protected account.",
+    "people": {
+      "people": "People",
+      "everyoneYouHaveOpenedA": "Everyone you have opened a computer to.",
+      "removeAllTheirAccess": "Remove all their access"
+    },
+    "family": {
+      "familiesAndTeams": "Families and teams",
+      "bringPeopleTogetherToOpen": "Bring people together to open your computers to them in one go.",
+      "youManageIt": "You manage it",
+      "youAreAMember": "You are a member",
+      "createAFamilyOrA": "Create a family or a team"
+    },
+    "famN": {
+      "whoIsItFor": "Who is it for?",
+      "aFamily": "A family",
+      "everyoneOpensTheComputersOf": "Everyone opens the computers of the house. You manage, the others use them.",
+      "aTeam": "A team",
+      "rolesGroupsAnAccessLog": "Roles, groups, an access log, and installation on several machines at once.",
+      "name": "Name",
+      "create": "Create"
+    },
+    "team": {
+      "tabs": {
+        "0": "Members",
+        "1": "Groups",
+        "2": "Computers",
+        "3": "Log",
+        "4": "Deploy"
       },
-      "introuv": {
-        "t": "This page doesn’t exist",
-        "a": "The link may be incomplete. To join somebody, ask them for their six-digit code.",
-        "b": "Enter a code"
+      "youAreAnOwner": "You are an owner",
+      "inviteAMember": "Invite a member",
+      "ownerProtectedAccount": "Owner · protected account",
+      "administratorProtectedAccount": "Administrator · protected account",
+      "memberAccountNotProtectedYet": "Member · account not protected yet",
+      "anOwnerCanDoEverything": "An owner can do everything. An administrator manages members and computers. A member opens those they were given.",
+      "changeRole": "Change role",
+      "createAGroup": "Create a group",
+      "aGroupBringsTogetherMembers": "A group brings together members with the same needs. Add somebody to it, and the group’s computers open to them.",
+      "openToThePictureGroup": "Open to the Picture group",
+      "openToTheSoundGroup": "Open to the Sound group",
+      "ownersAndAdministratorsOnly": "Owners and administrators only",
+      "giveAccess": "Give access"
+    },
+    "deploy": {
+      "toInstallSeveralComputersAt": "To install several computers at once. The installer is given a token, and each Station joins the team by itself.",
+      "createAToken": "Create a token",
+      "tokenCreatedCopyItNow": "Token created. Copy it now: it won’t be shown again.",
+      "installationWithoutAWindowOn": "Installation without a window, on Windows",
+      "tokens": "Tokens",
+      "cancelTheToken": "Cancel the token",
+      "copy": "Copy",
+      "whoWillBeAbleTo": "Who will be able to open these computers?",
+      "thePictureGroup": "The Picture group"
+    },
+    "security": {
+      "accountAndSecurity": "Account and security",
+      "you": "You",
+      "password": "Password",
+      "changedOn": "Changed on {date}",
+      "change": "Change",
+      "passkeys": "Passkeys",
+      "codeApp": "Code app",
+      "onRecoveryCodesLeft": "On · recovery codes left: {n}",
+      "turnOff": "Turn off",
+      "connectedDevices": "Connected devices",
+      "theyShowYourComputersA": "They show your computers. A device that isn’t used for 90 days is disconnected.",
+      "disconnect": "Disconnect",
+      "browsers": "Browsers",
+      "yourData": "Your data",
+      "downloadMyData": "Download my data",
+      "deleteTheAccount": "Delete the account…"
+    },
+    "deleteAccount": {
+      "1": "{ordinateurs}: unlinked. Devices added with a code keep their access.",
+      "2": "{personnes} will no longer be able to open them.",
+      "3": "{equipe} keeps its computers: {personne} is also an owner.",
+      "deleteYourAccount": "Delete your account?",
+      "theAccountItsPasskeysAnd": "The account, its passkeys and its sessions are erased straight away and can’t be recovered. The relay’s backups forget them within 30 days.",
+      "confirmWithAPasskey": "Confirm with a passkey",
+      "keepMyAccount": "Keep my account",
+      "downloadMyDataFirst": "Download my data first"
+    },
+    "tour": {
+      "yourComputerGoesWithYou": "Your computer goes with you",
+      "signInOnceInKybernow": "Sign in once in KyberNow Link: your computers show up on the TV, the phone and the laptop.",
+      "protectYourAccount": "Protect your account",
+      "aPasskeyReplacesThePassword": "A passkey replaces the password with your fingerprint or your face.",
+      "addAPasskey": "Add a passkey",
+      "linkYourComputer": "Link your computer",
+      "onTheComputerOpenAdmin": "On the computer, open Admin, then Access, and choose “Link to your account”. This page moves on by itself.",
+      "waitingForYourComputer": "Waiting for your computer",
+      "openItToThePeople": "Open it to the people close to you",
+      "aFamilyOrATeam": "A family or a team brings together the people who use it. You choose what each of them can do.",
+      "createAFamilyOrA": "Create a family or a team",
+      "skip": "Skip",
+      "next": "Next",
+      "viewYourComputers": "View your computers",
+      "stepOf": "Step {n} of {m}"
+    }
+  },
+  "mail": {
+    "kybernowShare": "KyberNow Share",
+    "to": "to {m}",
+    "noReply": "no-reply",
+    "hello": "Hello {personne},",
+    "verif": {
+      "yourKybernowCode": "Your KyberNow code: {code}",
+      "verifyYourAddress": "Verify your address",
+      "enterThisCodeInThe": "Enter this code in the page you left open, or click the button. Both work for 24 h.",
+      "verifyMyAddress": "Verify my address",
+      "youDidntCreateAnAccount": "*You didn’t create an account?* Ignore this email: without verification, the account does nothing.",
+      "youAreReceivingThisEmail": "You are receiving this email because an account has just been created with this address."
+    },
+    "password": {
+      "chooseANewPassword": "Choose a new password",
+      "chooseANewPassword2": "Choose a new password",
+      "thisLinkStaysValidFor": "This link stays valid for one hour and works only once.",
+      "chooseAPassword": "Choose a password",
+      "youDidntAskForThis": "*You didn’t ask for this?* Ignore this email, your password doesn’t change.",
+      "youAreReceivingThisEmail": "You are receiving this email because a new password was requested for your account."
+    },
+    "alreadyExists": {
+      "youAlreadyHaveAKybernow": "You already have a KyberNow account",
+      "youAlreadyHaveAnAccount": "You already have an account",
+      "somebodyHasJustTriedTo": "Somebody has just tried to create one with this address. If it was you, sign in.",
+      "signInToYourAccount": "Sign in to your account",
+      "forgottenPassword": "Forgotten password",
+      "itWasntYouNothingHas": "*It wasn’t you?* Nothing has changed, ignore this email.",
+      "youAreReceivingThisEmail": "You are receiving this email because this address was used to sign up."
+    },
+    "security": {
+      "yourAccountPasswordHasChanged": "Your account password has changed",
+      "yourPasswordHasChanged": "Your password has changed",
+      "theOtherSessionsOfYour": "The other sessions of your account have been closed.",
+      "durations": {
+        "0": "When",
+        "1": "{date} at {heure}",
+        "2": "From {navigateur}"
       },
-      "horsl": {
-        "t": "This computer is off",
-        "a": "It is off or asleep. The code will work as soon as it is turned back on.",
-        "b": "Try again",
-        "l": "Enter another code"
+      "viewAccountSecurity": "View account security",
+      "itWasntYouChooseAnother": "*It wasn’t you?* Choose another password straight away with “Forgotten password”.",
+      "youAreReceivingThisEmail": "You are receiving this email because it concerns the security of your account."
+    },
+    "appareil": {
+      "aNewDeviceIsOpening": "A new device is opening {ordinateur}",
+      "aNewDeviceHasOpened": "A new device has opened {ordinateur}",
+      "thisIsTheFirstTime": "This is the first time your account has opened it from this device.",
+      "durations": {
+        "0": "Device",
+        "1": "{appareil}",
+        "2": "{date} at {heure}"
       },
-      "muet": {
-        "t": "The computer isn’t answering",
-        "a": "It is linked to the relay, but it is taking too long to answer. Try again in a moment."
+      "viewYourDevices": "View your devices",
+      "itWasntYouDisconnectThis": "*It wasn’t you?* Disconnect this device, then change your password.",
+      "youAreReceivingThisEmail": "You are receiving this email because this computer is linked to your account."
+    },
+    "computer": {
+      "hasGivenYouAccessTo": "{personne} has given you access to {ordinateur}",
+      "hello": "Hello,",
+      "createYourAccountWithThis": "Create your account with this address: the computer will be there as soon as it is verified.",
+      "durations": {
+        "0": "You will be able to",
+        "1": "Open the desktop",
+        "2": "Until {date}"
       },
-      "sanscpt": {
-        "t": "This relay has no accounts",
-        "a": "It still carries shares and your connections away from home. Add your devices with a code, from Admin.",
-        "b": "Go back to KyberNow Link",
-        "n": "Do you host it? Accounts are turned on in the .env file, with RELAY_ACCOUNTS=on."
+      "createMyAccount": "Create my account",
+      "youDontKnowIgnoreThis": "*You don’t know {personne}?* Ignore this email: nothing is opened to you without an account.",
+      "youAreReceivingThisEmail": "You are receiving this email because {adresse} entered your address."
+    },
+    "equipe": {
+      "isInvitingYouTo": "{personne} is inviting you to {equipe}",
+      "youWillBeAMember": "You will be a member of the team once you have accepted.",
+      "durations": {
+        "0": "Role",
+        "1": "Member",
+        "2": "Opens the computers the team gives you"
       },
-      "conf": {
-        "t": "What this relay sees and keeps",
-        "d": "Run by Studio Meridien · updated on 18 December 2026",
-        "h1": "What passes through",
-        "p1": "The picture, the sound and your input cross the relay encrypted. In the KyberNow Link apps, it can’t read them. Nor can it in a browser, if the Station and the relay are up to date.",
-        "h2": "What it sees",
-        "p2": "The IP addresses of both devices, the time, the amount of data and the sharing codes.",
-        "h3": "What it keeps",
-        "l": {
-          "0": "IP addresses in the logs",
-          "1": "7 days"
-        },
-        "l2": {
-          "0": "Your account, your rights and your settings",
-          "1": "Until it is deleted"
-        },
-        "l3": {
-          "0": "Access log",
-          "1": "30 days"
-        },
-        "l4": {
-          "0": "Sharing codes",
-          "1": "Until the share ends"
-        },
-        "h4": "Your rights",
-        "p4": "You can download your data or delete your account at any time, from “Account and security”. For any question, write to relay@example.org."
+      "viewTheInvitation": "View the invitation",
+      "youWerentExpectingThisDecline": "*You weren’t expecting this?* Decline the invitation, or ignore this email.",
+      "youAreReceivingThisEmail": "You are receiving this email because {adresse} invited you."
+    },
+    "admin": {
+      "adminOnOpenedRemotely": "Admin on {ordinateur} opened remotely",
+      "adminWasOpenedRemotely": "Admin was opened remotely",
+      "somebodyWithTheAdministerRight": "Somebody with the Administer right has just opened your computer’s settings.",
+      "durations": {
+        "0": "Computer",
+        "1": "{ordinateur}, by {personne}",
+        "2": "{date} at {heure}"
       },
-      "journal": {
-        "t": "The log from Living-room TV",
-        "a": "It was decrypted here, in your browser. The relay couldn’t read it.",
-        "f": "kybernow-journal.txt · 184 KB",
-        "b": "Save",
-        "p": "Send to somebody",
-        "n": "This link works only once: save the log before you close the page."
+      "viewTheComputer": "View the computer",
+      "thatIsntRightTurnOff": "*That isn’t right?* Turn off “Remote Admin” in Admin, Security, on the computer.",
+      "youAreReceivingThisEmail": "You are receiving this email because you own this computer."
+    },
+    "deleteAccount": {
+      "yourKybernowAccountHasBeen": "Your KyberNow account has been deleted",
+      "yourAccountHasBeenDeleted": "Your account has been deleted",
+      "itsPasskeysSessionsAndDevices": "Its passkeys, sessions and devices were erased with it. The relay’s backups forget it within 30 days. KyberNow still works without an account.",
+      "thisIsTheLastEmail": "This is the last email you will receive from this relay."
+    },
+    "privacy": "Privacy"
+  },
+  "pages": {
+    "manager": {
+      "yourRelay": "Your relay",
+      "thisEntranceIsForThe": "This entrance is for the person who hosts it. The password is in its .env file.",
+      "managersPassword": "Manager’s password",
+      "openTheManagementPage": "Open the management page",
+      "thatIsntTheRightPassword": "That isn’t the right password.",
+      "lookingForYourComputers": "Looking for your computers?"
+    },
+    "introuv": {
+      "thisPageDoesntExist": "This page doesn’t exist",
+      "theLinkMayBeIncomplete": "The link may be incomplete. To join somebody, ask them for their six-digit code.",
+      "enterACode": "Enter a code"
+    },
+    "horsl": {
+      "thisComputerIsOff": "This computer is off",
+      "itIsOffOrAsleep": "It is off or asleep. The code will work as soon as it is turned back on.",
+      "tryAgain": "Try again",
+      "enterAnotherCode": "Enter another code"
+    },
+    "muet": {
+      "theComputerIsntAnswering": "The computer isn’t answering",
+      "itIsLinkedToThe": "It is linked to the relay, but it is taking too long to answer. Try again in a moment."
+    },
+    "sanscpt": {
+      "thisRelayHasNoAccounts": "This relay has no accounts",
+      "itStillCarriesSharesAnd": "It still carries shares and your connections away from home. Add your devices with a code, from Admin.",
+      "goBackToKybernowLink": "Go back to KyberNow Link",
+      "doYouHostItAccounts": "Do you host it? Accounts are turned on in the .env file, with RELAY_ACCOUNTS=on."
+    },
+    "privacy": {
+      "whatThisRelaySeesAnd": "What this relay sees and keeps",
+      "runByUpdatedOn": "Run by {equipe} · updated on {date}",
+      "whatPassesThrough": "What passes through",
+      "thePictureTheSoundAnd": "The picture, the sound and your input cross the relay encrypted. In the KyberNow Link apps, it can’t read them. Nor can it in a browser, if the Station and the relay are up to date.",
+      "whatItSees": "What it sees",
+      "theIpAddressesOfBoth": "The IP addresses of both devices, the time, the amount of data and the sharing codes.",
+      "whatItKeeps": "What it keeps",
+      "rows": {
+        "0": "IP addresses in the logs",
+        "1": "7 days"
       },
-      "journalE": {
-        "t": "This log is no longer here",
-        "a": "It has already been opened, or more than an hour has passed. Send a new one from the TV, in Settings, Log.",
-        "b": "Discover KyberNow"
-      }
+      "rows2": {
+        "0": "Your account, your rights and your settings",
+        "1": "Until it is deleted"
+      },
+      "rows3": {
+        "0": "Access log",
+        "1": "30 days"
+      },
+      "rows4": {
+        "0": "Sharing codes",
+        "1": "Until the share ends"
+      },
+      "yourRights": "Your rights",
+      "youCanDownloadYourData": "You can download your data or delete your account at any time, from “Account and security”. For any question, write to {adresse}."
+    },
+    "journal": {
+      "theLogFrom": "The log from {appareil}",
+      "itWasDecryptedHereIn": "It was decrypted here, in your browser. The relay couldn’t read it.",
+      "save": "Save",
+      "sendToSomebody": "Send to somebody",
+      "thisLinkWorksOnlyOnce": "This link works only once: save the log before you close the page."
+    },
+    "journalE": {
+      "thisLogIsNoLonger": "This log is no longer here",
+      "itHasAlreadyBeenOpened": "It has already been opened, or more than an hour has passed. Send a new one from the TV, in Settings, Log.",
+      "discoverKybernow": "Discover KyberNow"
     }
   }
 }

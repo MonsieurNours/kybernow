@@ -55,6 +55,12 @@ const g=boite(300,44),b1=enfant(g,[3,3,80,38]),b2=enfant(g,[140,3,120,38]);Mouv.
 const repere={de:[3,3,80,38],a:[140,3,120,38],duree:n(ra.effect.getComputedTiming().duration),instants:vus([ra],()=>{const s=getComputedStyle(g.querySelector('@R'));return{x:px(s.translate)[0],l:n(parseFloat(s.width))}})};
 return{ouvre,ferme,reprise,cascade,passe,deplie,repere}})()`;
 
+// Mouvement réduit : ce qui reste animé, geste par geste (durée et opacités ; vide : l'état final tout de suite).
+const REDUIT = `(async()=>{const n=v=>+(+v).toFixed(3),lis=l=>l.map(a=>({duree:n(a.effect.getComputedTiming().duration),opacite:a.effect.getKeyframes().map(k=>n(k.opacity))}));
+const e=document.createElement('div');e.style.cssText='position:absolute;left:300px;top:250px;width:392px;height:300px';e.innerHTML='<p>a</p><p>b</p>';document.body.append(e);const tout=()=>lis(e.getAnimations({subtree:true})),vide=()=>e.getAnimations({subtree:true}).forEach(a=>a.cancel()),r={};
+Mouv.ouvre(e,{co:16});r.ouvre=tout();vide();Mouv.ferme(e,{co:16});r.ferme=tout();vide();Mouv.passe(e,()=>{e.innerHTML='<p>c</p>'},{sens:1});r.passe=tout();vide();
+const d=document.createElement('div');d.textContent='x';e.append(d);d.hidden=true;Mouv.deplie(d,true);r.deplie=tout();r.deplieVisible=!d.hidden;await Mouv.deplie(d,false);r.replieVisible=!d.hidden;d.hidden=false;
+Mouv.cascade(e.children,{});r.cascade=tout();Mouv.repere(e,e.children[0]);Mouv.repere(e,d);r.repere=tout();e.remove();return r})()`;
 // La maquette, ou le module que les pages reçoivent (--web) : mêmes gestes, autres noms.
 const WEB = process.argv.includes("--web"), SORTIE = join(RACINE, "brand/v3/source/mouvement-vecteurs.json");
 const NOMS = WEB ? { "@D": "--kn-d", "@F": ".kn-front", "@G": ".kn-ghost", "@R": ".kn-marker", "@B": "end" } : { "@D": "--m-d", "@F": ".m-front", "@G": ".m-fantome", "@R": ".m-repere", "@B": "b" };
@@ -68,6 +74,8 @@ try {
   await p.va(s.url + "/brand/v3/tools/vide.html");
   await p.js(CHARGE);
   const v = await p.js(page);
+  await p.media({ "prefers-reduced-motion": "reduce" });
+  v.reduit = await p.js(REDUIT.replace(/@[DFGRB]/g, (k) => NOMS[k]));
   if (p.erreurs.length) throw new Error(p.erreurs.join("\n"));
   const texte = JSON.stringify({ $comment: "Relevé dans Chrome sur cristal/mouvement.js par brand/v3/tools/releve-mouvement.mjs : ne pas retoucher.", ...v }, null, 1)
     .replace(/\[\s+(-?[\d.]+(?:,\s+-?[\d.]+)*)\s+\]/g, (_, x) => "[" + x.replace(/\s+/g, " ") + "]")

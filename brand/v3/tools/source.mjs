@@ -20,7 +20,7 @@ export const TOUTES_TEINTES = Object.keys(J.tints);
 export function aPlat(o, p = "") {
   return entrees(o).flatMap(([k, v]) => {
     const nom = p ? p + maj1(k) : k;
-    if (Array.isArray(v)) return v.every((x) => typeof x === "number") && v.length === 2 ? [{ nom, valeur: v }] : v.map((x, i) => ({ nom: nom + (i + 1), valeur: x }));
+    if (Array.isArray(v)) return v.every((x) => typeof x === "number") && v.length === 2 ? [{ nom, valeur: v }] : v.flatMap((x, i) => (x && typeof x === "object" ? aPlat(x, nom + (i + 1)) : [{ nom: nom + (i + 1), valeur: x }]));
     return v && typeof v === "object" ? aPlat(v, nom) : [{ nom, valeur: v }];
   });
 }

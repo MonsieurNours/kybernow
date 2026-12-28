@@ -1,644 +1,633 @@
 {
-  "barre": "Session bar",
-  "ouvrir": "Open the session bar",
-  "fermerBarre": "Close the session bar",
-  "fermer": "Close",
-  "retour": "Back",
-  "bouton": "Session menu. Drag it, or move it with the arrow keys",
-  "bo": {
-    "hg": "Top left",
-    "h": "Top",
-    "hd": "Top right",
-    "g": "Left",
-    "d": "Right",
-    "bg": "Bottom left",
-    "b": "Bottom",
-    "bd": "Bottom right"
+  "common": {
+    "sessionBar": "Session bar",
+    "openTheSessionBar": "Open the session bar",
+    "closeTheSessionBar": "Close the session bar",
+    "close": "Close",
+    "back": "Back",
+    "sessionMenuDragItOr": "Session menu. Drag it, or move it with the arrow keys",
+    "resume": "Resume",
+    "theControllerGoesBackTo": "The controller goes back to the game",
+    "directConnection": "Direct connection",
+    "direct": "Direct",
+    "viaTheRelay": "Via the relay",
+    "ms": "{n} ms",
+    "profile": "Profile",
+    "youReceive": "You receive",
+    "fps": "{n} fps",
+    "resolution": "Resolution",
+    "displays": "Displays",
+    "framesPerSecond": "Frames per second",
+    "videoFormat": "Video format",
+    "hdr": "HDR",
+    "bitrate": "Bitrate",
+    "mbitS": "{n} Mbit/s",
+    "adaptiveBitrate": "Adaptive bitrate",
+    "thePictureIsRestarting": "The picture is restarting…",
+    "upscaleThePictureToThe": "Upscale the picture to the screen size",
+    "show": "Show",
+    "sharpness": "Sharpness",
+    "pct": "{n}%",
+    "allSettings": "All settings",
+    "theTestWillRunWhen": "The test will run when the session ends.",
+    "pictureQuality": "Picture quality",
+    "sound": "Sound",
+    "muteHere": "Mute here",
+    "soundOff": "Sound off",
+    "keepSound": "Keep sound",
+    "microphone": "Microphone",
+    "camera": "Camera",
+    "keys": "Keys",
+    "sent": "{n} sent.",
+    "mouse": "Mouse",
+    "pen": "Pen",
+    "immersiveMode": "Immersive mode",
+    "sessionMenu": "Session menu",
+    "sharedClipboard": "Shared clipboard",
+    "controllers": "Controllers",
+    "player": "Player {n}",
+    "controllerSeenByGames": "Controller seen by games",
+    "rumble": "Rumble",
+    "hapticFeedback": "Haptic feedback",
+    "touch": "Touch",
+    "keyboard": "Keyboard",
+    "openTheKeyboardAutomatically": "Open the keyboard automatically",
+    "onScreenController": "On-screen controller",
+    "controller": "Controller",
+    "shortcuts": "Shortcuts",
+    "fullScreen": "Full screen",
+    "accept": "Accept",
+    "decline": "Decline",
+    "itsPlace": "Its place",
+    "whatMoves": "What moves",
+    "window": "Window",
+    "disconnect": "Disconnect",
+    "ctrlActsAs": "Ctrl acts as ⌘"
   },
-  "reprendre": "Resume",
-  "reprendreAide": "The controller goes back to the game",
-  "g": {
-    "image": "Picture",
-    "son": "Sound",
-    "commandes": "Controls",
-    "partage": "Share",
-    "ordi": "Computer",
-    "stats": "Statistics"
+  "position": {
+    "topLeft": "Top left",
+    "top": "Top",
+    "topRight": "Top right",
+    "left": "Left",
+    "right": "Right",
+    "bottomLeft": "Bottom left",
+    "bottom": "Bottom",
+    "bottomRight": "Bottom right"
   },
-  "t": {
-    "image": "Picture and quality",
-    "son": "Sound, microphone and camera",
-    "sonTele": "Sound and camera"
+  "group": {
+    "picture": "Picture",
+    "sound": "Sound",
+    "controls": "Controls",
+    "share": "Share",
+    "computer": "Computer",
+    "statistics": "Statistics"
   },
-  "etat": {
-    "ok": "Smooth",
-    "faible": "Weak network",
-    "coupe": "Reconnecting…"
+  "panel": {
+    "pictureAndQuality": "Picture and quality",
+    "soundMicrophoneAndCamera": "Sound, microphone and camera",
+    "soundAndCamera": "Sound and camera"
   },
-  "direct": "Direct connection",
-  "directe": "Direct",
-  "relais": "Via the relay",
-  "ms": "{n} ms",
-  "profil": "Profile",
-  "p": {
-    "jeu": "Game",
-    "bureau": "Desktop",
+  "state": {
+    "smooth": "Smooth",
+    "weakNetwork": "Weak network",
+    "reconnecting": "Reconnecting…"
+  },
+  "profile": {
+    "game": "Game",
+    "desktop": "Desktop",
     "max": "Max",
     "auto": "Auto",
-    "perso": "Custom"
+    "custom": "Custom"
   },
-  "pa": {
-    "jeu": "To play with as little delay as possible.",
-    "bureau": "To work with perfectly sharp text.",
-    "max": "The best picture this device can show.",
-    "auto": "The best settings for this network and this device."
+  "profileHelp": {
+    "toPlayWithAsLittle": "To play with as little delay as possible.",
+    "toWorkWithPerfectlySharp": "To work with perfectly sharp text.",
+    "theBestPictureThisDevice": "The best picture this device can show.",
+    "theBestSettingsForThis": "The best settings for this network and this device."
   },
-  "recu": "You receive",
-  "ips": "{n} fps",
   "effet": {
-    "relance": "Restarts the picture briefly",
-    "vite": "Applies right away"
+    "restartsThePictureBriefly": "Restarts the picture briefly",
+    "appliesRightAway": "Applies right away"
   },
-  "def": {
-    "_": "Resolution",
-    "fen": "Match the window"
-  },
-  "ecrans": "Displays",
-  "freq": "Frames per second",
   "format": {
-    "_": "Video format",
     "auto": "Auto"
   },
-  "fp": {
-    "av1": "This computer cannot encode AV1: it needs an RTX 40 card or newer."
+  "formatRefused": {
+    "thisComputerCannotEncodeAv1": "This computer cannot encode AV1: it needs an RTX 40 card or newer."
   },
   "hdr": {
-    "_": "HDR",
-    "aide": "Richer colours and brighter highlights, on this HDR screen."
+    "richerColoursAndBrighterHighlights": "Richer colours and brighter highlights, on this HDR screen."
   },
   "debit": {
-    "_": "Bitrate",
     "auto": "Auto",
-    "moins": "Lower the bitrate",
-    "plus": "Raise the bitrate"
+    "lowerTheBitrate": "Lower the bitrate",
+    "raiseTheBitrate": "Raise the bitrate"
   },
-  "mbit": "{n} Mbit/s",
   "adapt": {
-    "_": "Adaptive bitrate",
-    "aide": "Lowers the bitrate when the network is saturated, then raises it again. Off, the bitrate never moves.",
-    "pyro": "With PyroWave it pauses: the resolution goes down instead."
+    "lowersTheBitrateWhenThe": "Lowers the bitrate when the network is saturated, then raises it again. Off, the bitrate never moves.",
+    "withPyrowaveItPausesThe": "With PyroWave it pauses: the resolution goes down instead."
   },
   "relance": {
-    "_": "The picture is restarting…",
-    "fin": "New settings are on."
+    "newSettingsAreOn": "New settings are on."
   },
-  "agr": {
-    "_": "Upscale the picture to the screen size",
-    "non": "Sharpens the picture when it is smaller than this screen.",
-    "oui": "From {n} to this screen’s {m}.",
-    "egal": "The picture already matches this screen.",
-    "coupe": "Turned itself off: this device was too slow.",
-    "avis": "Upscaling turned itself off: this device was too slow."
+  "upscaling": {
+    "sharpensThePictureWhenIt": "Sharpens the picture when it is smaller than this screen.",
+    "fromToThisScreens": "From {n} to this screen’s {m}.",
+    "thePictureAlreadyMatchesThis": "The picture already matches this screen.",
+    "turnedItselfOffThisDevice": "Turned itself off: this device was too slow.",
+    "upscalingTurnedItselfOffThis": "Upscaling turned itself off: this device was too slow."
   },
-  "voir": "Show",
-  "nette": "Sharpness",
-  "pct": "{n}%",
   "taille": {
-    "avis": "Match the display to this window?",
-    "jeu": "The game changes resolution: it may flicker for a moment.",
-    "non": "Keep",
-    "oui": "Match",
-    "echec": "The computer couldn’t use this size. The picture stays at {n}."
+    "matchTheDisplayToThis": "Match the display to this window?",
+    "theGameChangesResolutionIt": "The game changes resolution: it may flicker for a moment.",
+    "keep": "Keep",
+    "match": "Match",
+    "theComputerCouldntUseThis": "The computer couldn’t use this size. The picture stays at {n}."
   },
-  "tousReglages": "All settings",
-  "autoFin": "The test will run when the session ends.",
   "qualite": {
-    "_": "Picture quality",
-    "aide": "The host always comes first: your choice only changes your own picture."
+    "theHostAlwaysComesFirst": "The host always comes first: your choice only changes your own picture."
   },
-  "q": {
+  "guestQuality": {
     "auto": "Auto",
-    "hote": "Same as host",
-    "k4": "4K · 60 Hz",
-    "hd": "1080p · 60 Hz",
-    "l": "720p · 30 Hz"
+    "sameAsHost": "Same as host",
+    "n4k60Hz": "4K · 60 Hz",
+    "n1080p60Hz": "1080p · 60 Hz",
+    "n720p30Hz": "720p · 30 Hz"
   },
-  "voies": "Sound",
-  "v": {
+  "channels": {
     "51": "5.1",
     "71": "7.1",
     "auto": "Auto",
-    "st": "Stereo",
-    "ordi": "On the computer"
+    "stereo": "Stereo",
+    "onTheComputer": "On the computer"
   },
-  "muet": {
-    "_": "Mute here",
-    "aide": "Sound keeps playing on the computer."
+  "muted": {
+    "soundKeepsPlayingOnThe": "Sound keeps playing on the computer."
   },
-  "sonCoupe": "Sound off",
   "garder": {
-    "_": "Keep sound",
-    "aide": "This session stays audible when another one is in front."
+    "thisSessionStaysAudibleWhen": "This session stays audible when another one is in front."
   },
   "micro": {
-    "_": "Microphone",
-    "oui": "On",
-    "non": "Off",
-    "aide": "Sends this device’s microphone to the computer, to talk in a game, a call or a video meeting.",
-    "avis": "Microphone sent to {n}.",
-    "on": "Microphone: sent to the computer",
-    "off": "Microphone off"
+    "on": "On",
+    "off": "Off",
+    "sendsThisDevicesMicrophoneTo": "Sends this device’s microphone to the computer, to talk in a game, a call or a video meeting.",
+    "microphoneSentTo": "Microphone sent to {n}.",
+    "microphoneSentToTheComputer": "Microphone: sent to the computer",
+    "microphoneOff": "Microphone off"
   },
-  "cam": {
-    "_": "Camera",
-    "on": "Turn off camera",
-    "off": "Turn on camera",
-    "aide": "Off at the start of each session. The computer sees it as “KyberNow Camera”.",
-    "src": "Camera to send",
-    "a": "Front camera",
-    "b": "Back camera",
-    "c": "Built-in camera",
-    "d": "Logitech C920",
-    "tele": "Choose an iPhone or iPad…"
+  "camera": {
+    "turnOffCamera": "Turn off camera",
+    "turnOnCamera": "Turn on camera",
+    "offAtTheStartOf": "Off at the start of each session. The computer sees it as “KyberNow Camera”.",
+    "cameraToSend": "Camera to send",
+    "frontCamera": "Front camera",
+    "backCamera": "Back camera",
+    "builtInCamera": "Built-in camera",
+    "chooseAnIphoneOrIpad": "Choose an iPhone or iPad…"
   },
   "touches": {
-    "_": "Keys",
-    "aide": "Sent to the computer, even those this device keeps for itself."
+    "sentToTheComputerEven": "Sent to the computer, even those this device keeps for itself."
   },
-  "k": {
-    "cad": "Ctrl + Alt + Del",
-    "cad2": "lock, switch user",
-    "win": "⊞ alone",
-    "win2": "Start menu",
-    "tab": "Alt + Tab",
-    "tab2": "switch apps",
-    "imp": "Print Screen",
-    "imp2": "screenshot",
+  "keys": {
+    "ctrlAltDel": "Ctrl + Alt + Del",
+    "lockSwitchUser": "lock, switch user",
+    "alone": "⊞ alone",
+    "startMenu": "Start menu",
+    "altTab": "Alt + Tab",
+    "switchApps": "switch apps",
+    "printScreen": "Print Screen",
+    "screenshot": "screenshot",
     "d": "⊞ + D",
-    "d2": "desktop",
+    "desktop": "desktop",
     "l": "⊞ + L",
-    "l2": "lock",
-    "f4": "Alt + F4",
-    "f42": "close the window",
+    "lock": "lock",
+    "altF4": "Alt + F4",
+    "closeTheWindow": "close the window",
     "esc": "Esc",
-    "esc2": "cancel",
-    "gest": "Ctrl + Shift + Esc",
-    "gest2": "Task Manager",
+    "cancel": "cancel",
+    "ctrlShiftEsc": "Ctrl + Shift + Esc",
+    "taskManager": "Task Manager",
     "f11": "F11",
-    "f112": "full screen",
+    "fullScreen": "full screen",
     "m1": "⌘ ⇥",
-    "m12": "switch app",
-    "m2": "⌘ Space",
-    "m22": "Spotlight",
-    "m3": "⌃ ⌘ Q",
-    "m32": "lock",
-    "m4": "⇧ ⌘ 5",
-    "m42": "screenshot",
-    "m5": "⌥ ⌘ Esc",
-    "m52": "force quit"
+    "switchApp": "switch app",
+    "space": "⌘ Space",
+    "spotlight": "Spotlight",
+    "q": "⌃ ⌘ Q",
+    "n5": "⇧ ⌘ 5",
+    "esc2": "⌥ ⌘ Esc",
+    "forceQuit": "force quit"
   },
-  "envoye": "{n} sent.",
+  "mouse": {
+    "auto": "Auto",
+    "desktopMouse": "Desktop mouse",
+    "gameMouse": "Game mouse"
+  },
+  "mouseChoice": {
+    "auto": "Auto",
+    "desktop": "Desktop",
+    "game": "Game"
+  },
   "souris": {
-    "_": "Mouse",
-    "aide": "Auto switches to the game mouse when a game is full screen on the computer."
+    "autoSwitchesToTheGame": "Auto switches to the game mouse when a game is full screen on the computer."
   },
-  "s": {
-    "auto": "Auto",
-    "bureau": "Desktop mouse",
-    "jeu": "Game mouse"
+  "statistics": {
+    "pressure": "Pressure",
+    "mouse": "Mouse",
+    "statistics": "Statistics",
+    "fromCaptureToYourScreen": "from capture to your screen",
+    "pathOfAFrame": "Path of a frame",
+    "n1Frame": "1 frame",
+    "onTheComputer": "On the computer",
+    "network": "Network",
+    "onThisDevice": "On this device",
+    "latency": "Latency",
+    "bitrate": "Bitrate",
+    "last30Seconds": "Last 30 seconds",
+    "targetBitrate": "Target bitrate",
+    "mbitSAuto": "{n} Mbit/s · Auto",
+    "mbitSSetByHand": "{n} Mbit/s · set by hand",
+    "mbitSFixed": "{n} Mbit/s · fixed",
+    "mbitSPyrowaveAutoPaused": "{n} Mbit/s · PyroWave, Auto paused",
+    "mbitSLoweredNetworkSaturated": "{n} / {m} Mbit/s · lowered, network saturated",
+    "losses30S": "Losses · 30 s",
+    "lostFrames": "Lost frames",
+    "lostPackets": "Lost packets",
+    "keyframes": "Keyframes",
+    "connection": "Connection",
+    "roundTripMs": "round trip {n} ms",
+    "measurements": "Measurements",
+    "keepOnScreen": "Keep on screen",
+    "sAgo": "{n} s ago"
   },
-  "sm": {
-    "auto": "Auto",
-    "bureau": "Desktop",
-    "jeu": "Game"
-  },
-  "stylet": "Pen",
-  "st": {
-    "p": "Pressure",
-    "s": "Mouse",
-    "titre": "Statistics",
-    "sous": "from capture to your screen",
-    "trajet": "Path of a frame",
-    "une": "1 frame",
-    "ordi": "On the computer",
-    "reseau": "Network",
-    "ici": "On this device",
-    "latence": "Latency",
-    "debit": "Bitrate",
-    "trente": "Last 30 seconds",
-    "vise": "Target bitrate",
-    "va": "{n} Mbit/s · Auto",
-    "vm": "{n} Mbit/s · set by hand",
-    "vf": "{n} Mbit/s · fixed",
-    "vp": "{n} Mbit/s · PyroWave, Auto paused",
-    "vb": "{n} / {m} Mbit/s · lowered, network saturated",
-    "pertes": "Losses · 30 s",
-    "ip": "Lost frames",
-    "pp": "Lost packets",
-    "ic": "Keyframes",
-    "chemin": "Connection",
-    "ar": "round trip {n} ms",
-    "mes": "Measurements",
-    "mesv": "98% of frames",
-    "sonv": "buffer 20 ms · output 12 ms",
-    "epingle": "Keep on screen",
-    "il": "{n} s ago"
+  "immersive": {
+    "inFullScreen": "In full screen",
+    "always": "Always",
+    "never": "Never"
   },
   "immersif": {
-    "_": "Immersive mode",
-    "aide": "Alt+Tab, the ⊞ key and the system’s other shortcuts go to the computer."
+    "altTabTheKeyAnd": "Alt+Tab, the ⊞ key and the system’s other shortcuts go to the computer."
   },
-  "im": {
-    "plein": "In full screen",
-    "toujours": "Always",
-    "jamais": "Never"
+  "sessionMenu": {
+    "topBar": "Top bar",
+    "floatingButton": "Floating button"
   },
-  "menu": "Session menu",
-  "me": {
-    "barre": "Top bar",
-    "bouton": "Floating button"
-  },
-  "presse": "Shared clipboard",
   "manettes": {
-    "_": "Controllers",
-    "n": "{n} controllers"
+    "controllers": "{n} controllers"
   },
-  "manette1": "Camille’s DualSense",
-  "manette2": "Xbox controller",
-  "joueur": "Player {n}",
-  "mv": {
-    "_": "Controller seen by games",
-    "vu": "Seen by games",
+  "gamepadView": {
+    "seenByGames": "Seen by games",
     "auto": "Auto",
-    "ds": "DualSense",
+    "dualsense": "DualSense",
     "xbox": "Xbox",
-    "change": "The controller reconnects for a moment.",
-    "x": "Games see it as an Xbox controller, with all its buttons."
+    "theControllerReconnectsForA": "The controller reconnects for a moment.",
+    "gamesSeeItAsAn": "Games see it as an Xbox controller, with all its buttons."
   },
-  "manVue": "Controller seen by games",
-  "mva": {
-    "auto": "The DualSense for games that know it, an Xbox controller for the others.",
-    "ds": "Games show the DualSense buttons. Older ones may not recognise it.",
-    "xbox": "For games that only know Xbox controllers."
+  "gamepadViewHelp": {
+    "theDualsenseForGamesThat": "The DualSense for games that know it, an Xbox controller for the others.",
+    "gamesShowTheDualsenseButtons": "Games show the DualSense buttons. Older ones may not recognise it.",
+    "forGamesThatOnlyKnow": "For games that only know Xbox controllers."
   },
-  "mf": {
-    "gyro": "Gyroscope",
-    "pave": "Touchpad",
-    "gach": "Adaptive triggers",
-    "vib": "Rumble",
-    "hd": "HD rumble",
-    "usb": "over USB",
-    "pas": "not as Xbox"
+  "gamepadFeatures": {
+    "gyroscope": "Gyroscope",
+    "touchpad": "Touchpad",
+    "adaptiveTriggers": "Adaptive triggers",
+    "rumble": "Rumble",
+    "hdRumble": "HD rumble",
+    "overUsb": "over USB",
+    "notAsXbox": "not as Xbox"
   },
-  "vib": "Rumble",
-  "haptique": "Haptic feedback",
+  "touch": {
+    "touchpad": "Touchpad",
+    "directTouch": "Direct touch"
+  },
   "toucher": {
-    "_": "Touch",
-    "aide": "Touchpad: the whole screen moves the pointer. Direct touch: the pointer goes where your finger lands."
+    "touchpadTheWholeScreenMoves": "Touchpad: the whole screen moves the pointer. Direct touch: the pointer goes where your finger lands."
   },
-  "to": {
-    "pave": "Touchpad",
-    "direct": "Direct touch"
-  },
-  "clavier": {
-    "_": "Keyboard",
-    "cache": "Hide the keyboard"
+  "resolution": {
+    "matchTheWindow": "Match the window"
   },
   "kbAuto": {
-    "_": "Open the keyboard automatically",
-    "aide": "It opens when you tap a text field, and closes when you leave it."
+    "itOpensWhenYouTap": "It opens when you tap a text field, and closes when you leave it."
   },
-  "pin": {
-    "abc": "Full keyboard",
-    "eff": "Delete",
-    "ok": "Enter"
+  "pinPad": {
+    "fullKeyboard": "Full keyboard",
+    "delete": "Delete",
+    "enter": "Enter"
   },
-  "pad": {
-    "_": "On-screen controller",
-    "complete": "Full",
+  "clavier": {
+    "hideTheKeyboard": "Hide the keyboard"
+  },
+  "onScreenPad": {
+    "full": "Full",
     "simple": "Simple",
-    "versS": "Simple controller",
-    "versC": "Full controller"
+    "simpleController": "Simple controller",
+    "fullController": "Full controller"
   },
-  "padc": "Controller",
-  "tele": {
-    "tel": "Remote as mouse",
-    "man": "Controller as mouse",
-    "man2": "Left stick: pointer. A: click. X: right click.",
-    "texte": "Type text"
+  "tvMouse": {
+    "remoteAsMouse": "Remote as mouse",
+    "controllerAsMouse": "Controller as mouse",
+    "leftStickPointerAClick": "Left stick: pointer. A: click. X: right click.",
+    "typeText": "Type text"
   },
   "raccourcis": {
-    "_": "Shortcuts",
-    "tous": "All shortcuts",
-    "fermer": "Close shortcuts"
+    "allShortcuts": "All shortcuts",
+    "closeShortcuts": "Close shortcuts"
   },
   "plein": {
-    "_": "Full screen",
-    "non": "Exit full screen"
+    "exitFullScreen": "Exit full screen"
   },
-  "pg": {
-    "partager": "Share",
-    "preter": "Lend",
-    "enreg": "Record",
-    "sous": "With a code"
+  "sharePages": {
+    "share": "Share",
+    "lend": "Lend",
+    "record": "Record",
+    "withACode": "With a code"
   },
-  "sh": {
-    "titre": "Share {n}",
-    "intro": "Someone watches or plays with you, from their own device. You stay in control.",
-    "creer": "Create a code",
+  "share": {
+    "share": "Share {n}",
+    "someoneWatchesOrPlaysWith": "Someone watches or plays with you, from their own device. You stay in control.",
+    "createACode": "Create a code",
     "code": "Code",
-    "qr": "QR code for the share",
-    "lien": "Copy link",
-    "copie": "Link copied.",
-    "nouveau": "New code",
-    "aide": "“Join with a code” in KyberNow Link, or this link in a browser. Away from home, you accept each guest.",
-    "demande": "{n} wants to join",
-    "demandeAvis": "{n} wants to join.",
-    "via": "iPhone or iPad · away from home",
-    "via2": "Browser · for 3 min",
-    "via3": "iPhone or iPad · away from home · under a minute",
-    "invites": "Guests",
-    "personne": "Nobody yet.",
-    "manettes": "Controllers",
-    "clavier": "Keyboard and mouse",
-    "retirer": "Remove",
-    "parler": "Let guests speak",
-    "arreter": "Stop sharing",
-    "arrete": "Sharing stopped."
+    "qrCodeForTheShare": "QR code for the share",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied.",
+    "newCode": "New code",
+    "joinWithACodeIn": "“Join with a code” in KyberNow Link, or this link in a browser. Away from home, you accept each guest.",
+    "wantsToJoin": "{n} wants to join",
+    "wantsToJoin2": "{n} wants to join.",
+    "iphoneOrIpadAwayFrom": "iPhone or iPad · away from home",
+    "browserFor": "Browser · for {duree}",
+    "iphoneOrIpadAwayFromHome": "iPhone or iPad · away from home · under a minute",
+    "guests": "Guests",
+    "nobodyYet": "Nobody yet.",
+    "controllers": "Controllers",
+    "keyboardAndMouse": "Keyboard and mouse",
+    "remove": "Remove",
+    "letGuestsSpeak": "Let guests speak",
+    "stopSharing": "Stop sharing",
+    "sharingStopped": "Sharing stopped."
   },
-  "accepter": "Accept",
-  "refuser": "Decline",
-  "n": {
-    "inv1": "1 guest",
-    "inv": "{n} guests",
-    "dem1": "1 request"
+  "count": {
+    "n1Guest": "1 guest",
+    "guests": "{n} guests",
+    "n1Request": "1 request"
   },
-  "r": {
-    "spectateur": "Spectator",
-    "joueur": "Player",
-    "clavier": "Keyboard and mouse",
-    "tout": "Player, keyboard and mouse"
+  "role": {
+    "spectator": "Spectator",
+    "player": "Player",
+    "keyboardAndMouse": "Keyboard and mouse",
+    "playerKeyboardAndMouse": "Player, keyboard and mouse"
   },
-  "pr": {
-    "titre": "Lend {n}",
-    "intro": "Your friend plays alone on the computer. Your session will close when your friend arrives.",
-    "duree": "Duration",
-    "d1": "1 hour",
-    "d2": "2 hours",
-    "d4": "4 hours",
-    "d0": "Until I take it back",
-    "steam": "Steam account",
-    "s1": "Their Steam account",
-    "s2": "Your Steam account",
-    "avert": "They see neither your desktop nor your windows, but a game can read your files: lend to friends you trust.",
-    "valable": "For one session, valid for 24 h.",
-    "annuler": "Cancel code"
+  "lend": {
+    "lend": "Lend {n}",
+    "yourFriendPlaysAloneOn": "Your friend plays alone on the computer. Your session will close when your friend arrives.",
+    "duration": "Duration",
+    "n1Hour": "1 hour",
+    "n2Hours": "2 hours",
+    "n4Hours": "4 hours",
+    "untilITakeItBack": "Until I take it back",
+    "steamAccount": "Steam account",
+    "theirSteamAccount": "Their Steam account",
+    "yourSteamAccount": "Your Steam account",
+    "theySeeNeitherYourDesktop": "They see neither your desktop nor your windows, but a game can read your files: lend to friends you trust.",
+    "forOneSessionValidFor": "For one session, valid for 24 h.",
+    "cancelCode": "Cancel code"
   },
-  "en": {
-    "titre": "Record the session",
-    "intro": "The picture and sound go into a file on the computer. Everyone in the session sees it.",
-    "go": "Record",
-    "stop": "Stop recording",
-    "en": "Recording",
-    "avis": "Recording started on the computer.",
-    "fin": "Recording saved: find it in Admin › Recordings.",
-    "pyro": "PyroWave and AV1 can’t be recorded: switch to HEVC or H.264.",
-    "hote": "{n} is recording the session."
+  "recording": {
+    "recordTheSession": "Record the session",
+    "thePictureAndSoundGo": "The picture and sound go into a file on the computer. Everyone in the session sees it.",
+    "record": "Record",
+    "stopRecording": "Stop recording",
+    "recording": "Recording",
+    "recordingStartedOnTheComputer": "Recording started on the computer.",
+    "recordingSavedFindItIn": "Recording saved: find it in Admin › Recordings.",
+    "pyrowaveAndAv1CantBe": "PyroWave and AV1 can’t be recorded: switch to HEVC or H.264.",
+    "isRecordingTheSession": "{n} is recording the session."
   },
-  "or": {
-    "ecran": "Display shown",
-    "e": "Display {n}",
-    "adapter": "Sized for this screen",
-    "remettre": "Back to {n}",
-    "plus": "Add a display",
-    "retirer": "Remove",
-    "retire": "{n} is no longer a display. Its windows are back on display 1.",
-    "ajoute": "{n} is now a display of your computer.",
-    "autres": "Your other computers",
-    "ouvrir": "Open",
-    "afficher": "Show",
-    "reveil": "Wake",
-    "reveille": "Waking the computer…",
-    "ligne": "Online",
-    "hors": "Offline",
-    "session": "In session",
-    "ouvert": "{n} opens in another window.",
-    "regler": "Your computer",
-    "quatre": "Four computers at most at the same time. Close a session to open another."
+  "displays": {
+    "displayShown": "Display shown",
+    "display": "Display {n}",
+    "sizedForThisScreen": "Sized for this screen",
+    "backTo": "Back to {n}",
+    "addADisplay": "Add a display",
+    "remove": "Remove",
+    "isNoLongerADisplay": "{n} is no longer a display. Its windows are back on display 1.",
+    "isNowADisplayOf": "{n} is now a display of your computer.",
+    "yourOtherComputers": "Your other computers",
+    "open": "Open",
+    "show": "Show",
+    "wake": "Wake",
+    "wakingTheComputer": "Waking the computer…",
+    "online": "Online",
+    "offline": "Offline",
+    "inSession": "In session",
+    "opensInAnotherWindow": "{n} opens in another window.",
+    "yourComputer": "Your computer",
+    "fourComputersAtMostAt": "Four computers at most at the same time. Close a session to open another."
   },
-  "cote": {
-    "_": "Its place",
-    "g": "Left",
-    "d": "Right"
+  "side": {
+    "left": "Left",
+    "right": "Right"
   },
-  "ec": {
-    "intro": "Another device becomes a display of {n}. Drag your windows onto it.",
-    "sur": "Which device?",
-    "att": "Request sent to {n}",
-    "attT": "Accept it on that device. It only asks the first time.",
-    "annule": "Cancel"
+  "addDisplay": {
+    "anotherDeviceBecomesADisplay": "Another device becomes a display of {n}. Drag your windows onto it.",
+    "whichDevice": "Which device?",
+    "requestSentTo": "Request sent to {n}",
+    "acceptItOnThatDevice": "Accept it on that device. It only asks the first time.",
+    "cancel": "Cancel"
   },
-  "su": {
-    "titre": "Continue on…",
-    "aide": "Your session, or just one window, moves to another device.",
-    "choisir": "Choose",
-    "fini": "The session continues on {n}",
-    "finiT": "Everything stayed open. You can bring it back here whenever you like.",
-    "ici": "Bring back here",
-    "fen": "“{n}” continues on {m}.",
-    "sur": "On {n}",
-    "rev": "“{n}” is back here."
+  "continueOn": {
+    "continueOn": "Continue on…",
+    "yourSessionOrJustOne": "Your session, or just one window, moves to another device.",
+    "choose": "Choose",
+    "theSessionContinuesOn": "The session continues on {n}",
+    "everythingStayedOpenYouCan": "Everything stayed open. You can bring it back here whenever you like.",
+    "bringBackHere": "Bring back here",
+    "continuesOn": "“{n}” continues on {m}.",
+    "on": "On {n}",
+    "isBackHere": "“{n}” is back here."
   },
-  "quoi": {
-    "_": "What moves",
-    "tout": "The whole session",
-    "fen": "One window"
+  "continueWhat": {
+    "theWholeSession": "The whole session",
+    "oneWindow": "One window"
   },
-  "fen": {
-    "0": "Shoot on 14 January",
-    "1": "Budget",
-    "_": "Window"
-  },
-  "e": {
+  "step": {
     "capture": "Capture",
-    "encodage": "Encoding",
-    "envoi": "Sending",
-    "reseau": "Network",
-    "decodage": "Decoding",
-    "affichage": "Display"
+    "encoding": "Encoding",
+    "sending": "Sending",
+    "network": "Network",
+    "decoding": "Decoding",
+    "display": "Display"
   },
-  "ea": {
-    "capture": "From capturing the frame to the start of its encoding",
-    "encodage": "Frame compression by the computer’s graphics card",
-    "envoi": "Packetising and sending over the network",
-    "reseau": "From leaving the computer to the full frame received here",
-    "decodage": "Frame decompression by this device",
-    "affichage": "Rendering and waiting for the display’s next refresh"
+  "stepHelp": {
+    "fromCapturingTheFrameTo": "From capturing the frame to the start of its encoding",
+    "frameCompressionByTheComputers": "Frame compression by the computer’s graphics card",
+    "packetisingAndSendingOverThe": "Packetising and sending over the network",
+    "fromLeavingTheComputerTo": "From leaving the computer to the full frame received here",
+    "frameDecompressionByThisDevice": "Frame decompression by this device",
+    "renderingAndWaitingForThe": "Rendering and waiting for the display’s next refresh"
   },
-  "ch": {
-    "aide": "Often faster than the relay. Your IP address becomes visible to the computer.",
-    "non": "This network doesn’t allow it: the session stays on the relay.",
-    "inv": "A guest always goes through the relay.",
-    "oui": "Direct connection: the picture arrives {n} ms sooner.",
-    "rel": "The session goes through the relay, without interruption."
+  "path": {
+    "oftenFasterThanTheRelay": "Often faster than the relay. Your IP address becomes visible to the computer.",
+    "thisNetworkDoesntAllowIt": "This network doesn’t allow it: the session stays on the relay.",
+    "aGuestAlwaysGoesThrough": "A guest always goes through the relay.",
+    "directConnectionThePictureArrives": "Direct connection: the picture arrives {n} ms sooner.",
+    "theSessionGoesThroughThe": "The session goes through the relay, without interruption."
   },
-  "fin": {
-    "_": "Disconnect",
-    "invite": "Leave",
-    "ami": "Give back the computer",
-    "t": "Disconnect from {n}?",
-    "enreg": "Recording stops, and the file stays on the computer.",
-    "part": "Sharing stops: {n}.",
-    "rester": "Stay",
-    "amiT": "Give the computer back to {n}?",
-    "ami1": "Disconnecting closes the session: you can come back for 15 min.",
-    "ami2": "Giving it back ends the loan."
+  "leave": {
+    "leave": "Leave",
+    "giveBackTheComputer": "Give back the computer",
+    "disconnectFrom": "Disconnect from {n}?",
+    "recordingStopsAndTheFile": "Recording stops, and the file stays on the computer.",
+    "sharingStops": "Sharing stops: {n}.",
+    "stay": "Stay",
+    "giveTheComputerBackTo": "Give the computer back to {n}?",
+    "disconnectingClosesTheSessionYou": "Disconnecting closes the session: you can come back for 15 min.",
+    "givingItBackEndsThe": "Giving it back ends the loan."
   },
-  "inv": {
-    "sur": "Guest on {n}",
-    "arrive": "You are watching {n}’s screen.",
-    "peut": "You can play with a controller."
+  "guest": {
+    "guestOn": "Guest on {n}",
+    "youAreWatchingSScreen": "You are watching {n}’s screen.",
+    "youCanPlayWithA": "You can play with a controller."
   },
-  "ami": {
-    "par": "Lent by {n}",
-    "reste": "1 h 20 left"
+  "borrower": {
+    "lentBy": "Lent by {n}",
+    "left": "{duree} left"
   },
-  "fa": {
-    "titre": "The network is slowing down",
-    "texte": "The bitrate went from {n} to 24 Mbit/s to keep the picture smooth.",
-    "alleger": "Lighten the picture",
-    "pourquoi": "See why",
-    "fait": "Picture at 1920 × 1080 and 60 Hz, for this session."
+  "weakNetwork": {
+    "theNetworkIsSlowingDown": "The network is slowing down",
+    "theBitrateWentFromTo": "The bitrate went from {n} to {m} Mbit/s to keep the picture smooth.",
+    "lightenThePicture": "Lighten the picture",
+    "seeWhy": "See why",
+    "pictureAt19201080And": "Picture at 1920 × 1080 and 60 Hz, for this session."
   },
-  "co": {
-    "titre": "The connection dropped",
-    "texte": "Your computer keeps running. The picture will pick up where it left off.",
-    "essai": "Next try in {n} s",
-    "cours": "Reconnecting…",
-    "maintenant": "Try again",
-    "reprise": "You’re back, after a {n} s interruption."
+  "connectionLost": {
+    "theConnectionDropped": "The connection dropped",
+    "yourComputerKeepsRunningThe": "Your computer keeps running. The picture will pick up where it left off.",
+    "nextTryInS": "Next try in {n} s",
+    "reconnecting": "Reconnecting…",
+    "tryAgain": "Try again",
+    "youreBackAfterAS": "You’re back, after a {n} s interruption."
   },
-  "au": {
-    "titre": "The session on {n} has ended",
-    "texte": "Another device took over, or Admin ended it.",
-    "main": "Take back control",
-    "accueil": "Back to home"
+  "openElsewhere": {
+    "theSessionOnHasEnded": "The session on {n} has ended",
+    "anotherDeviceTookOverOr": "Another device took over, or Admin ended it.",
+    "takeBackControl": "Take back control",
+    "backToHome": "Back to home"
   },
-  "re": {
-    "avis": "Away from home: the picture goes through the relay."
+  "relayNotice": {
+    "awayFromHomeThePicture": "Away from home: the picture goes through the relay."
   },
-  "ps": {
+  "playstation": {
     "264": "The PS4 only sends H.264.",
-    "ds": "DualSense",
-    "cs": "Keyboard and mouse",
-    "csT": "The keyboard and mouse stand in for a controller. A connected controller replaces them.",
-    "veille": "Put the console in rest mode",
-    "veilleC": "Rest mode",
-    "dodo": "The console is going into rest mode.",
-    "prend": "Capture the mouse",
-    "rend": "Release the mouse",
-    "pourrendre": "Ctrl+Alt+Shift+M to release the mouse.",
-    "souris": "Mouse",
-    "sourisT": "Captured, it turns the camera and stays inside the picture.",
-    "touches": "Set up the keys",
-    "usb": "HD haptics go through the controller plugged in over USB.",
-    "apres": "From the next game",
-    "recu": "Received",
-    "demande": "Requested bitrate",
-    "repare": "Repaired frames",
-    "clic": "Click the picture to play with keyboard and mouse.",
-    "tapez": "Type your text. Return to accept, Esc to cancel.",
-    "protege": "The console can’t stream what it’s showing.",
-    "fin": "The game stopped",
-    "finT": "The console is already being played remotely by another device.",
-    "encore": "Try again"
+    "dualsense": "DualSense",
+    "keyboardAndMouse": "Keyboard and mouse",
+    "theKeyboardAndMouseStand": "The keyboard and mouse stand in for a controller. A connected controller replaces them.",
+    "putTheConsoleInRest": "Put the console in rest mode",
+    "restMode": "Rest mode",
+    "theConsoleIsGoingInto": "The console is going into rest mode.",
+    "captureTheMouse": "Capture the mouse",
+    "releaseTheMouse": "Release the mouse",
+    "ctrlAltShiftMTo": "Ctrl+Alt+Shift+M to release the mouse.",
+    "mouse": "Mouse",
+    "capturedItTurnsTheCamera": "Captured, it turns the camera and stays inside the picture.",
+    "setUpTheKeys": "Set up the keys",
+    "hdHapticsGoThroughThe": "HD haptics go through the controller plugged in over USB.",
+    "fromTheNextGame": "From the next game",
+    "received": "Received",
+    "requestedBitrate": "Requested bitrate",
+    "repairedFrames": "Repaired frames",
+    "clickThePictureToPlay": "Click the picture to play with keyboard and mouse.",
+    "typeYourTextReturnTo": "Type your text. Return to accept, Esc to cancel.",
+    "theConsoleCantStreamWhat": "The console can’t stream what it’s showing.",
+    "theGameStopped": "The game stopped",
+    "theConsoleIsAlreadyBeing": "The console is already being played remotely by another device.",
+    "tryAgain": "Try again"
   },
   "web": {
-    "clique": "Click for sound",
-    "touche": "Tap for sound"
+    "clickForSound": "Click for sound",
+    "tapForSound": "Tap for sound"
   },
   "refus": {
-    "micro": "{n} has no virtual microphone: see Admin › Picture and sound.",
-    "cam": "{n}’s virtual camera isn’t installed. Update the Station, or reinstall it.",
-    "acces": "KyberNow Link can’t access the microphone. Allow it in this device’s settings.",
-    "hdr": "The computer couldn’t switch to HDR: picture in SDR."
+    "hasNoVirtualMicrophoneSee": "{n} has no virtual microphone: see Admin › Picture and sound.",
+    "sVirtualCameraIsntInstalled": "{n}’s virtual camera isn’t installed. Update the Station, or reinstall it.",
+    "kybernowLinkCantAccessThe": "KyberNow Link can’t access the microphone. Allow it in this device’s settings.",
+    "theComputerCouldntSwitchTo": "The computer couldn’t switch to HDR: picture in SDR."
   },
-  "pads": {
-    "non": "Controllers unavailable on this computer."
+  "controllers": {
+    "controllersUnavailableOnThisComputer": "Controllers unavailable on this computer."
   },
   "ctrlCmd": {
-    "_": "Ctrl acts as ⌘",
-    "aide": "Copy, paste and the Mac’s other shortcuts with Ctrl, as on a PC. The ⊞ key becomes ⌃."
+    "copyPasteAndTheMacs": "Copy, paste and the Mac’s other shortcuts with Ctrl, as on a PC. The ⊞ key becomes ⌃."
   },
-  "ecr": {
-    "images": "First frames",
-    "non": "The computer could not create this display."
+  "display": {
+    "firstFrames": "First frames",
+    "theComputerCouldNotCreate": "The computer could not create this display."
   },
-  "rc": {
-    "partie": "PlayStation game",
-    "cM": "Capture or release the mouse",
-    "clavier": "Keyboard",
-    "reste": "These keys stay with the app, even in immersive mode.",
-    "prefixe": "Ctrl+Alt+Shift+",
-    "B": "Open or close the bar",
-    "C": "Camera: on or off",
-    "D": "Disconnect",
-    "F": "Full screen",
-    "M": "Game or desktop mouse",
-    "O": "Displays and other computers",
-    "P": "Pen: pressure or mouse",
-    "R": "Record or stop",
-    "S": "Statistics",
-    "V": "Microphone: on or off",
-    "/": "All shortcuts",
-    "immersif": "Immersive mode",
-    "im0": "In full screen: the whole keyboard goes to the computer, system shortcuts included.",
-    "im1": "Alt+Tab, ⊞, Ctrl+Esc",
-    "im1t": "Go to the computer",
-    "im2": "Ctrl+Alt+Del",
-    "im2t": "Stays on this PC. For the computer: Controls › Keys",
-    "manette": "Controller",
-    "ma1": "L1 + R1 + Start + Select",
-    "ma1t": "Open or close the menu",
-    "ma1b": "Open or close the bar",
-    "ma2": "D-pad, A, B",
-    "ma2t": "In the bar or menu: move, select, close",
-    "souris": "Controller as mouse",
-    "so1": "Left stick",
-    "so1t": "Pointer",
-    "so2": "Right stick",
-    "so2t": "Scroll wheel",
-    "so3": "A, X, B",
-    "so3t": "Click, right click, middle click",
-    "so4": "L1, R1",
-    "so4t": "Previous, next window",
-    "tele": "Remote",
-    "te1": "Back",
-    "te1t": "Menu",
-    "te2": "Arrows, OK, Play",
-    "te2t": "Arrow keys, Return, Space"
+  "shortcuts": {
+    "playstationGame": "PlayStation game",
+    "captureOrReleaseTheMouse": "Capture or release the mouse",
+    "keyboard": "Keyboard",
+    "theseKeysStayWithThe": "These keys stay with the app, even in immersive mode.",
+    "ctrlAltShift": "Ctrl+Alt+Shift+",
+    "openOrCloseTheBar": "Open or close the bar",
+    "cameraOnOrOff": "Camera: on or off",
+    "disconnect": "Disconnect",
+    "fullScreen": "Full screen",
+    "gameOrDesktopMouse": "Game or desktop mouse",
+    "displaysAndOtherComputers": "Displays and other computers",
+    "penPressureOrMouse": "Pen: pressure or mouse",
+    "recordOrStop": "Record or stop",
+    "statistics": "Statistics",
+    "microphoneOnOrOff": "Microphone: on or off",
+    "allShortcuts": "All shortcuts",
+    "immersiveMode": "Immersive mode",
+    "inFullScreenTheWhole": "In full screen: the whole keyboard goes to the computer, system shortcuts included.",
+    "altTabCtrlEsc": "Alt+Tab, ⊞, Ctrl+Esc",
+    "goToTheComputer": "Go to the computer",
+    "ctrlAltDel": "Ctrl+Alt+Del",
+    "staysOnThisPcFor": "Stays on this PC. For the computer: Controls › Keys",
+    "controller": "Controller",
+    "l1R1StartSelect": "L1 + R1 + Start + Select",
+    "openOrCloseTheMenu": "Open or close the menu",
+    "dPadAB": "D-pad, A, B",
+    "inTheBarOrMenu": "In the bar or menu: move, select, close",
+    "controllerAsMouse": "Controller as mouse",
+    "leftStick": "Left stick",
+    "pointer": "Pointer",
+    "rightStick": "Right stick",
+    "scrollWheel": "Scroll wheel",
+    "aXB": "A, X, B",
+    "clickRightClickMiddleClick": "Click, right click, middle click",
+    "l1R1": "L1, R1",
+    "previousNextWindow": "Previous, next window",
+    "remote": "Remote",
+    "back": "Back",
+    "menu": "Menu",
+    "arrowsOkPlay": "Arrows, OK, Play",
+    "arrowKeysReturnSpace": "Arrow keys, Return, Space"
   },
-  "ab": {
-    "titre": "Are you still there?",
-    "hote": "Nothing has moved for 30 min. With no answer, the session closes; your windows stay open.",
-    "inv": "Nothing has moved for 30 min. With no answer, you leave the share.",
-    "ami": "Nothing has moved for 30 min. With no answer, the computer goes back to {n}.",
-    "rec": "Nothing has moved for 30 min. The session stays open while recording, and closes afterwards.",
-    "rester": "Stay",
-    "stop": "Stop recording",
-    "reste": "{n} left"
+  "stillThere": {
+    "areYouStillThere": "Are you still there?",
+    "nothingHasMovedForWith": "Nothing has moved for {duree}. With no answer, the session closes; your windows stay open.",
+    "nothingHasMovedForWithNo": "Nothing has moved for {duree}. With no answer, you leave the share.",
+    "nothingHasMovedForWithNoAnswer": "Nothing has moved for {duree}. With no answer, the computer goes back to {n}.",
+    "nothingHasMovedForThe": "Nothing has moved for {duree}. The session stays open while recording, and closes afterwards.",
+    "stay": "Stay",
+    "stopRecording": "Stop recording",
+    "left": "{n} left"
   },
-  "ar": {
-    "barre": "The menu is at the top of the screen: move the pointer to the edge.",
-    "bouton": "The menu is in this button. Drag it out of the way.",
-    "tact": "Pull the menu in from the right edge of the screen.",
-    "tele": "Back or {c}: menu and shortcuts",
-    "manette": "{c}: bar and shortcuts",
-    "manetteM": "{c}: menu and shortcuts"
+  "arrival": {
+    "theMenuIsAtThe": "The menu is at the top of the screen: move the pointer to the edge.",
+    "theMenuIsInThis": "The menu is in this button. Drag it out of the way.",
+    "pullTheMenuInFrom": "Pull the menu in from the right edge of the screen.",
+    "backOrMenuAndShortcuts": "Back or {c}: menu and shortcuts",
+    "barAndShortcuts": "{c}: bar and shortcuts",
+    "menuAndShortcuts": "{c}: menu and shortcuts"
   },
   "tv": {
-    "aide": "Back or {c}: close the menu",
-    "aideP": "Back: previous level. {c}: back to the game",
-    "aide2": "While the menu is open, the controllers drive KyberNow Link; the game receives nothing."
+    "backOrCloseTheMenu": "Back or {c}: close the menu",
+    "backPreviousLevelBackTo": "Back: previous level. {c}: back to the game",
+    "whileTheMenuIsOpen": "While the menu is open, the controllers drive KyberNow Link; the game receives nothing."
   }
 }

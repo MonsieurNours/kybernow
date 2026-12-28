@@ -19,8 +19,10 @@ pub struct Palette {
     pub band: u32,
     /// Dalle, panneau
     pub surface: u32,
-    /// Choix actif, tuile de code
+    /// Tuile de code, surface posée sur une autre
     pub relief: u32,
+    /// Choix actif d'un groupe (style.css le force au blanc en clair)
+    pub choice_active: u32,
     /// Trait fin, bord de dalle, fond d'étiquette de logo
     pub line: u32,
     /// Bord de bouton, de champ
@@ -55,12 +57,12 @@ pub struct Palette {
     pub beam: u32,
 }
 
-pub const SPECTRE_LIGHT: Palette = Palette { background: 0xF2F5F6, band: 0xE8EDEF, surface: 0xFFFFFF, relief: 0xF6F8F9, line: 0xD8E0E4, line_strong: 0xC3CED4, text: 0x0B1117, text_second: 0x2F3B45, muted: 0x55636E, faint: 0x74828D, ok: 0x138A4E, warn: 0xA86A00, bad: 0xC93A3A, plaster: 0xB9C4CA, accent: 0x5340E6, fill: 0x5340E6, fill_hover: 0x4331CC, on_fill: 0xFFFFFF, sheath: 0x5340E6, beam: 0x5340E6 };
-pub const SPECTRE_DARK: Palette = Palette { background: 0x05070A, band: 0x090D12, surface: 0x0E141A, relief: 0x141B23, line: 0x1E2832, line_strong: 0x2B3742, text: 0xE3EDF0, text_second: 0xB4C2C9, muted: 0x8A99A3, faint: 0x65737E, ok: 0x4CD68A, warn: 0xF5B841, bad: 0xFF6B6B, plaster: 0xE3EDF0, accent: 0x9A8CFF, fill: 0x6D5BFF, fill_hover: 0x7E6EFF, on_fill: 0xFFFFFF, sheath: 0x6D5BFF, beam: 0xF4F1FF };
-pub const GLACIER_LIGHT: Palette = Palette { background: 0xF2F5F6, band: 0xE8EDEF, surface: 0xFFFFFF, relief: 0xF6F8F9, line: 0xD8E0E4, line_strong: 0xC3CED4, text: 0x0B1117, text_second: 0x2F3B45, muted: 0x55636E, faint: 0x74828D, ok: 0x138A4E, warn: 0xA86A00, bad: 0xC93A3A, plaster: 0xB9C4CA, accent: 0x08779E, fill: 0x08779E, fill_hover: 0x066385, on_fill: 0xFFFFFF, sheath: 0x08779E, beam: 0x08779E };
-pub const GLACIER_DARK: Palette = Palette { background: 0x05070A, band: 0x090D12, surface: 0x0E141A, relief: 0x141B23, line: 0x1E2832, line_strong: 0x2B3742, text: 0xE3EDF0, text_second: 0xB4C2C9, muted: 0x8A99A3, faint: 0x65737E, ok: 0x4CD68A, warn: 0xF5B841, bad: 0xFF6B6B, plaster: 0xE3EDF0, accent: 0x5CC8E8, fill: 0x5CC8E8, fill_hover: 0x7DD6F0, on_fill: 0x05070A, sheath: 0x1F9CC4, beam: 0xF1FBFF };
-pub const RUBIS_LIGHT: Palette = Palette { background: 0xF2F5F6, band: 0xE8EDEF, surface: 0xFFFFFF, relief: 0xF6F8F9, line: 0xD8E0E4, line_strong: 0xC3CED4, text: 0x0B1117, text_second: 0x2F3B45, muted: 0x55636E, faint: 0x74828D, ok: 0x138A4E, warn: 0xA86A00, bad: 0xC93A3A, plaster: 0xB9C4CA, accent: 0xB3286E, fill: 0xB3286E, fill_hover: 0x951D59, on_fill: 0xFFFFFF, sheath: 0xB3286E, beam: 0xB3286E };
-pub const RUBIS_DARK: Palette = Palette { background: 0x05070A, band: 0x090D12, surface: 0x0E141A, relief: 0x141B23, line: 0x1E2832, line_strong: 0x2B3742, text: 0xE3EDF0, text_second: 0xB4C2C9, muted: 0x8A99A3, faint: 0x65737E, ok: 0x4CD68A, warn: 0xF5B841, bad: 0xFF6B6B, plaster: 0xE3EDF0, accent: 0xFF8FC2, fill: 0xC93A80, fill_hover: 0xD9498F, on_fill: 0xFFFFFF, sheath: 0xD9498F, beam: 0xFFF1F8 };
+pub const SPECTRE_LIGHT: Palette = Palette { background: 0xF2F5F6, band: 0xE8EDEF, surface: 0xFFFFFF, relief: 0xF6F8F9, choice_active: 0xFFFFFF, line: 0xD8E0E4, line_strong: 0xC3CED4, text: 0x0B1117, text_second: 0x2F3B45, muted: 0x55636E, faint: 0x74828D, ok: 0x138A4E, warn: 0xA86A00, bad: 0xC93A3A, plaster: 0xB9C4CA, accent: 0x5340E6, fill: 0x5340E6, fill_hover: 0x4331CC, on_fill: 0xFFFFFF, sheath: 0x5340E6, beam: 0x5340E6 };
+pub const SPECTRE_DARK: Palette = Palette { background: 0x05070A, band: 0x090D12, surface: 0x0E141A, relief: 0x141B23, choice_active: 0x141B23, line: 0x1E2832, line_strong: 0x2B3742, text: 0xE3EDF0, text_second: 0xB4C2C9, muted: 0x8A99A3, faint: 0x65737E, ok: 0x4CD68A, warn: 0xF5B841, bad: 0xFF6B6B, plaster: 0xE3EDF0, accent: 0x9A8CFF, fill: 0x6D5BFF, fill_hover: 0x7E6EFF, on_fill: 0xFFFFFF, sheath: 0x6D5BFF, beam: 0xF4F1FF };
+pub const GLACIER_LIGHT: Palette = Palette { background: 0xF2F5F6, band: 0xE8EDEF, surface: 0xFFFFFF, relief: 0xF6F8F9, choice_active: 0xFFFFFF, line: 0xD8E0E4, line_strong: 0xC3CED4, text: 0x0B1117, text_second: 0x2F3B45, muted: 0x55636E, faint: 0x74828D, ok: 0x138A4E, warn: 0xA86A00, bad: 0xC93A3A, plaster: 0xB9C4CA, accent: 0x08779E, fill: 0x08779E, fill_hover: 0x066385, on_fill: 0xFFFFFF, sheath: 0x08779E, beam: 0x08779E };
+pub const GLACIER_DARK: Palette = Palette { background: 0x05070A, band: 0x090D12, surface: 0x0E141A, relief: 0x141B23, choice_active: 0x141B23, line: 0x1E2832, line_strong: 0x2B3742, text: 0xE3EDF0, text_second: 0xB4C2C9, muted: 0x8A99A3, faint: 0x65737E, ok: 0x4CD68A, warn: 0xF5B841, bad: 0xFF6B6B, plaster: 0xE3EDF0, accent: 0x5CC8E8, fill: 0x5CC8E8, fill_hover: 0x7DD6F0, on_fill: 0x05070A, sheath: 0x1F9CC4, beam: 0xF1FBFF };
+pub const RUBIS_LIGHT: Palette = Palette { background: 0xF2F5F6, band: 0xE8EDEF, surface: 0xFFFFFF, relief: 0xF6F8F9, choice_active: 0xFFFFFF, line: 0xD8E0E4, line_strong: 0xC3CED4, text: 0x0B1117, text_second: 0x2F3B45, muted: 0x55636E, faint: 0x74828D, ok: 0x138A4E, warn: 0xA86A00, bad: 0xC93A3A, plaster: 0xB9C4CA, accent: 0xB3286E, fill: 0xB3286E, fill_hover: 0x951D59, on_fill: 0xFFFFFF, sheath: 0xB3286E, beam: 0xB3286E };
+pub const RUBIS_DARK: Palette = Palette { background: 0x05070A, band: 0x090D12, surface: 0x0E141A, relief: 0x141B23, choice_active: 0x141B23, line: 0x1E2832, line_strong: 0x2B3742, text: 0xE3EDF0, text_second: 0xB4C2C9, muted: 0x8A99A3, faint: 0x65737E, ok: 0x4CD68A, warn: 0xF5B841, bad: 0xFF6B6B, plaster: 0xE3EDF0, accent: 0xFF8FC2, fill: 0xC93A80, fill_hover: 0xD9498F, on_fill: 0xFFFFFF, sheath: 0xD9498F, beam: 0xFFF1F8 };
 
 pub const fn palette(dark: bool, tint: Tint) -> Palette {
     match (tint, dark) {

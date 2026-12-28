@@ -43,8 +43,10 @@ enum KN {
         static let band = Shade(light: 0xE8EDEF, dark: 0x090D12)
         /// Dalle, panneau
         static let surface = Shade(light: 0xFFFFFF, dark: 0x0E141A)
-        /// Choix actif, tuile de code
+        /// Tuile de code, surface posée sur une autre
         static let relief = Shade(light: 0xF6F8F9, dark: 0x141B23)
+        /// Choix actif d'un groupe (style.css le force au blanc en clair)
+        static let choiceActive = Shade(light: 0xFFFFFF, dark: 0x141B23)
         /// Trait fin, bord de dalle, fond d'étiquette de logo
         static let line = Shade(light: 0xD8E0E4, dark: 0x1E2832)
         /// Bord de bouton, de champ

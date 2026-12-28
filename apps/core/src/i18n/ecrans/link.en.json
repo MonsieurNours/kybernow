@@ -13,9 +13,9 @@
       "searching": "Searching…",
       "away": "Away from home",
       "waking": "Waking the computer…",
-      "lent": "Lent to Sam until 18:00"
+      "lent": "Lent to {personne} until {heure}"
     },
-    "display": "2560 × 1440 display at 120 Hz, sized for this screen",
+    "display": "{definition} display at {hz} Hz, sized for this screen",
     "connect": "Connect",
     "wake": "Wake the computer",
     "retry": "Try again",
@@ -50,7 +50,7 @@
     "add": "Add a computer",
     "join": "Join with a code",
     "update": {
-      "text": "KyberNow Station 0.90 is available for this computer. About a minute.",
+      "text": "KyberNow Station {version} is available for this computer. About a minute.",
       "action": "Update",
       "later": "Later"
     },
@@ -78,7 +78,7 @@
     "reconnecting": "Reconnecting…",
     "slow": "The computer is taking longer than usual.",
     "cancel": "Cancel",
-    "announce": "Connected · Study PC"
+    "announce": "Connected · {ordinateur}"
   },
   "end": {
     "title": "Session ended",
@@ -133,7 +133,7 @@
       "action": "Try again"
     }
   },
-  "titres": {
+  "titles": {
     "mixte": "Games and apps",
     "apps": "Apps",
     "tout": "See all",
@@ -158,8 +158,8 @@
       "ubisoft": "Ubisoft Connect",
       "app": "Apps"
     },
-    "nombre": "{x} titles",
-    "un": "1 title",
+    "count": "{x} titles",
+    "countOne": "1 title",
     "aucun": "No title matches “{q}”.",
     "effacer": "Clear the search",
     "vide": {
@@ -170,20 +170,20 @@
     "lecture": "Reading the games and apps on {n}…",
     "eteint": "Choose a title: it will open once the computer answers.",
     "prevu": "{t} will open once {n} answers.",
-    "ami": "Lent by Sam until 18:00",
-    "amiT": "Sam chose what you can open.",
-    "invite": "Shared by Sam",
-    "inviteT": "Sam lets you open these two games.",
+    "ami": "Lent by {personne} until {heure}",
+    "amiT": "{personne} chose what you can open.",
+    "invite": "Shared by {personne}",
+    "inviteT": "{personne} lets you open these two games.",
     "rendre": "Give back the computer",
     "quitter": "Leave the share",
     "plus": "Add or join",
-    "reveil": {
+    "wake": {
       "etat": "Wake-up requested",
       "moi": "Request sent by this device.",
       "par": "Request sent by {p}.",
       "attente": "Starting up can take a minute.",
       "stop": "Stop waiting",
-      "ok": "{n} is online",
+      "done": "{n} is online",
       "rien": "Still no answer",
       "rienT": "{p} sent the request, but {n} isn’t answering. Check that:",
       "verif": {
@@ -194,7 +194,7 @@
       "encore": "Try again",
       "regler": "Sleep and wake"
     },
-    "dem": {
+    "request": {
       "ecran": "{n} wants to use this screen",
       "ecranT": "This device becomes an extra display, to the right of its own.",
       "suite": "Continue the session here?",
@@ -209,7 +209,7 @@
       "expire": "The request has expired",
       "acquis": "Future requests from {n} will be accepted"
     },
-    "ecr": {
+    "useAsDisplay": {
       "menu": "Use this device as a display",
       "court": "Display",
       "titre": "Use this device as a display",
@@ -220,8 +220,8 @@
         "0": "On the left",
         "1": "On the right"
       },
-      "go": "Add this display",
-      "la": {
+      "add": "Add this display",
+      "shown": {
         "0": "Left display of {n}",
         "1": "Right display of {n}"
       },
@@ -231,7 +231,7 @@
       "ici": "Here",
       "choisir": "{n} is offline"
     },
-    "pal": {
+    "search": {
       "ouvrir": "Search",
       "champ": "A computer, a game, a setting…",
       "nom": "Search in KyberNow Link",
@@ -254,8 +254,8 @@
         "1": "Confirm",
         "2": "Close"
       },
-      "nb": "{x} results",
-      "nb1": "1 result",
+      "count": "{x} results",
+      "countOne": "1 result",
       "app": "App settings",
       "mots": {
         "installer": "add new pc mac install station",
@@ -270,347 +270,329 @@
       "tele": "Back, or L1 + R1 + Start + Select, opens the menu."
     }
   },
-  "parcours": {
-    "g": {
-      "retour": "Back",
-      "annuler": "Cancel",
-      "fermer": "Close",
-      "tard": "Later",
-      "accueil": "Back to home",
-      "reessayer": "Try again",
-      "continuer": "Continue",
-      "connecter": "Connect",
-      "journal": "Send the log",
-      "afficher": "Show",
-      "masquer": "Hide",
-      "effacer": "Delete"
+  "start": {
+    "common": {
+      "back": "Back",
+      "cancel": "Cancel",
+      "close": "Close",
+      "later": "Later",
+      "backToHome": "Back to home",
+      "tryAgain": "Try again",
+      "continue": "Continue",
+      "connect": "Connect",
+      "sendTheLog": "Send the log",
+      "show": "Show",
+      "hide": "Hide",
+      "delete": "Delete"
     },
-    "fa": {
-      "bienvenue": "Welcome",
-      "vide": "No computer",
-      "sans": "Without an account",
-      "maj": "Updates",
-      "accueil": "Home",
-      "ajouter": "Add",
-      "acces": "Access to redo",
-      "connexion": "Connection",
-      "rejoindre": "Join",
-      "fins": "Session endings",
-      "code": "Sign-in",
-      "relais": "Another relay",
-      "demande": "Private relay",
-      "gerer": "Manage"
+    "welcome": {
+      "skip": "Skip",
+      "screenOf3": "Screen {n} of 3"
     },
-    "b": {
-      "passer": "Skip",
-      "pas": "Screen {n} of 3"
+    "welcomeScreen1": {
+      "yourComputerOnAllYour": "Your computer, on all your devices",
+      "playWorkAndGetBack": "Play, work and get back to your desktop from another screen, as if you were sitting in front of it."
     },
-    "b1": {
-      "t": "Your computer, on all your devices",
-      "x": "Play, work and get back to your desktop from another screen, as if you were sitting in front of it."
+    "welcomeScreen2": {
+      "withAnAccountEverythingFollows": "With an account, everything follows you",
+      "yourComputersAreWaitingWherever": "Your computers are waiting wherever you sign in.",
+      "awayFromHome": "Away from home",
+      "reachYourComputerFromAnywhere": "Reach your computer from anywhere, with nothing to set up on your router.",
+      "allYourDevices": "All your devices",
+      "yourComputersShowUpOn": "Your computers show up on them by themselves.",
+      "shareAndLend": "Share and lend",
+      "inviteAFriendToPlay": "Invite a friend to play, lend your PC, open it to your team.",
+      "yourSettings": "Your settings",
+      "profileFormatAndBitrateFollow": "Profile, format and bitrate follow you from one device to another.",
+      "youTypeYourPasswordOn": "You type your password on the {relais} page, never in the app.",
+      "yourBrowserIsOpeningOnce": "Your browser is opening. Once the account is created, come back here and connect it."
     },
-    "b2": {
-      "t": "With an account, everything follows you",
-      "x": "Your computers are waiting wherever you sign in.",
-      "a1": "Away from home",
-      "a1x": "Reach your computer from anywhere, with nothing to set up on your router.",
-      "a2": "All your devices",
-      "a2x": "Your computers show up on them by themselves.",
-      "a3": "Share and lend",
-      "a3x": "Invite a friend to play, lend your PC, open it to your team.",
-      "a4": "Your settings",
-      "a4x": "Profile, format and bitrate follow you from one device to another.",
-      "aide": "You type your password on the share.kybernow.app page, never in the app.",
-      "creer": "Your browser is opening. Once the account is created, come back here and connect it."
+    "welcomeScreen3": {
+      "addYourComputer": "Add your computer",
+      "kybernowStationGoesOnThe": "KyberNow Station goes on the computer you want to use. On the same network, it shows up here by itself.",
+      "onThisNetwork": "On this network",
+      "didAFriendGiveYou": "Did a friend give you a code?",
+      "enterItToOpenTheir": "Enter it to open their computer.",
+      "stationNotInstalledYet": "Station not installed yet?",
+      "wwwKybernowAppEnDownload": "www.kybernow.app/en/download"
     },
-    "b3": {
-      "t": "Add your computer",
-      "x": "KyberNow Station goes on the computer you want to use. On the same network, it shows up here by itself.",
-      "voisin": "On this network",
-      "code": "Did a friend give you a code?",
-      "codex": "Enter it to open their computer.",
-      "pas": "Station not installed yet?",
-      "pasx": "www.kybernow.app/en/download"
+    "account": {
+      "connectAnAccount": "Connect an account",
+      "createAnAccount": "Create an account",
+      "continueWithoutAnAccount": "Continue without an account",
+      "signingIn": "Signing in…",
+      "kybernowAccount": "KyberNow account · {r}",
+      "finishOnTheAccountPage": "Finish on the account page. It will close by itself."
     },
-    "co": {
-      "connecter": "Connect an account",
-      "creer": "Create an account",
-      "sans": "Continue without an account",
-      "cours": "Signing in…",
-      "fen": "KyberNow account · {r}",
-      "fenx": "Finish on the account page. It will close by itself.",
-      "nom": "Camille"
+    "emptyHome": {
+      "findYourComputers": "Find your computers",
+      "withAKybernowAccountYour": "With a KyberNow account, your computers and the ones opened to you show up here, wherever you are.",
+      "orWithoutAnAccount": "Or without an account",
+      "addAComputer": "Add a computer",
+      "joinWithACode": "Join with a code",
+      "searchingThisNetwork": "Searching this network…",
+      "isNearby": "{n} is nearby",
+      "kybernowStationIsInstalledOn": "KyberNow Station is installed on it. Add it, and its screen will open here.",
+      "add": "Add {n}"
     },
-    "v": {
-      "t": "Find your computers",
-      "x": "With a KyberNow account, your computers and the ones opened to you show up here, wherever you are.",
-      "ou": "Or without an account",
-      "ajouter": "Add a computer",
-      "rejoindre": "Join with a code",
-      "cherche": "Searching this network…",
-      "pret": "{n} is nearby",
-      "pretx": "KyberNow Station is installed on it. Add it, and its screen will open here.",
-      "go": "Add {n}"
+    "accountHint": {
+      "findYourComputersEverywhere": "Find your computers everywhere",
+      "onAllYourDevicesEven": "On all your devices, even away from home.",
+      "findItAwayFromHome": "Find it away from home too",
+      "dontShowAgain": "Don’t show again",
+      "findItAwayFromHomeAnd": "Find it away from home and on your other devices too.",
+      "awayFromHome": "Away from home?",
+      "isntOnThisNetworkTo": "{n} isn’t on this network. To reach it from where you are, connect a KyberNow account. There’s nothing to set up on your router.",
+      "notNow": "Not now"
     },
-    "s": {
-      "t": "Find your computers everywhere",
-      "x": "On all your devices, even away from home.",
-      "tel": "Find it away from home too",
-      "non": "Don’t show again",
-      "apres": "Find it away from home and on your other devices too.",
-      "dt": "Away from home?",
-      "dx": "{n} isn’t on this network. To reach it from where you are, connect a KyberNow account. There’s nothing to set up on your router.",
-      "pas": "Not now"
+    "update": {
+      "kybernowStationIsAvailable": "KyberNow Station {v} is available",
+      "aboutAMinute": "About a minute.",
+      "update": "Update",
+      "update2": "Update",
+      "updatingTheStation": "Updating the Station…",
+      "willBeBackInAbout": "{n} will be back in about a minute.",
+      "kybernowStationIsInPlace": "KyberNow Station {v} is in place",
+      "theUpdateDidntGoThrough": "The update didn’t go through",
+      "stillWorksWithThePrevious": "{n} still works with the previous version.",
+      "openAdmin": "Open Admin",
+      "itInstallsOnTheComputer": "It installs on the computer, with the installer.",
+      "itCantBeInstalledWhile": "It can’t be installed while you’re away. Do it once you’re back.",
+      "isConnected": "{appareil} is connected",
+      "theUpdateWillCutIts": "The update will cut its session off.",
+      "updateAnyway": "Update anyway",
+      "yourStationsHaveAnUpdate": "Your Stations have an update too",
+      "kybernowLinkIsNowUpdate": "KyberNow Link is now {v}. Update your computers too: about a minute each. A session in progress will be cut off.",
+      "updateAll": "Update all",
+      "version": "Version {v}",
+      "updating": "Updating…",
+      "upToDate": "Up to date",
+      "offlineToDoLater": "Offline, to do later",
+      "versionAvailable": "Version {v} available",
+      "kybernowLinkIsReady": "KyberNow Link {v} is ready",
+      "itInstallsInOneClick": "It installs in one click, then the app reopens.",
+      "addingAComputerTakesA": "Adding a computer takes a single code.",
+      "aFailedConnectionSaysWhy": "A failed connection says why, and what to do.",
+      "theTvConnectsToYour": "The TV connects to your account with your phone."
     },
-    "m": {
-      "t": "KyberNow Station {v} is available",
-      "x": "About a minute.",
-      "puce": "Update",
-      "go": "Update",
-      "cours": "Updating the Station…",
-      "coursx": "{n} will be back in about a minute.",
-      "ok": "KyberNow Station {v} is in place",
-      "non": "The update didn’t go through",
-      "nonx": "{n} still works with the previous version.",
-      "admin": "Open Admin",
-      "inst": "It installs on the computer, with the installer.",
-      "loin": "It can’t be installed while you’re away. Do it once you’re back.",
-      "qt": "Camille’s iPhone is connected",
-      "qx": "The update will cut its session off.",
-      "qo": "Update anyway",
-      "lt": "Your Stations have an update too",
-      "lx": "KyberNow Link is now {v}. Update your computers too: about a minute each. A session in progress will be cut off.",
-      "ltout": "Update all",
-      "lv": "Version {v}",
-      "lc": "Updating…",
-      "lo": "Up to date",
-      "lh": "Offline, to do later",
-      "app": "Version {v} available",
-      "at": "KyberNow Link {v} is ready",
-      "ax": "It installs in one click, then the app reopens.",
-      "a1": "Adding a computer takes a single code.",
-      "a2": "A failed connection says why, and what to do.",
-      "a3": "The TV connects to your account with your phone."
+    "add": {
+      "addAComputer": "Add a computer",
+      "searchingThisNetwork": "Searching this network…",
+      "alreadyAdded": "Already added",
+      "add": "Add",
+      "onThisNetwork": "On this network",
+      "notInTheList": "Not in the list?",
+      "scanAQrCode": "Scan a QR code",
+      "theOneInAdminOn": "The one in Admin, on the computer",
+      "pasteALink": "Paste a link",
+      "enterAnAddress": "Enter an address",
+      "throughAVpnOrAnother": "Through a VPN, or another network",
+      "connectAnAccount": "Connect an account",
+      "yourComputersArriveByThemselves": "Your computers arrive by themselves",
+      "joinWithACode": "Join with a code",
+      "someoneIsSharingOrLending": "Someone is sharing or lending you a computer",
+      "addAPlaystationConsole": "Add a PlayStation console",
+      "kybernowStationHasToBe": "KyberNow Station has to be installed on the computer you want to add."
     },
-    "a": {
-      "t": "Add a computer",
-      "cherche": "Searching this network…",
-      "deja": "Already added",
-      "ajouter": "Add",
-      "reseau": "On this network",
-      "pas": "Not in the list?",
-      "scan": "Scan a QR code",
-      "scanx": "The one in Admin, on the computer",
-      "lien": "Paste a link",
-      "lienx": "The one in Admin, on the computer",
-      "adr": "Enter an address",
-      "adrx": "Through a VPN, or another network",
-      "cpt": "Connect an account",
-      "cptx": "Your computers arrive by themselves",
-      "code": "Join with a code",
-      "codex": "Someone is sharing or lending you a computer",
-      "console": "Add a PlayStation console",
-      "station": "KyberNow Station has to be installed on the computer you want to add."
+    "compareCode": {
+      "compareThisCode": "Compare this code",
+      "aRequestIsShowingOn": "A request is showing on {n}. If the code is the same, accept it.",
+      "thisDevicesCode": "This device’s code",
+      "waitingForYouToAccept": "Waiting for you to accept on {n}…",
+      "youOnlyDoThisOnce": "You only do this once.",
+      "imNotAtTheComputer": "I’m not at the computer",
+      "theRequestWasDeclinedOn": "The request was declined on {n}",
+      "ifThatWasAMistake": "If that was a mistake, send another one and check that the two codes match.",
+      "askForANewCode": "Ask for a new code"
     },
-    "ac": {
-      "t": "Compare this code",
-      "x": "A request is showing on {n}. If the code is the same, accept it.",
-      "l": "This device’s code",
-      "att": "Waiting for you to accept on {n}…",
-      "une": "You only do this once.",
-      "autre": "I’m not at the computer",
-      "non": "The request was declined on {n}",
-      "nonx": "If that was a mistake, send another one and check that the two codes match.",
-      "neuf": "Ask for a new code"
+    "scan": {
+      "scanTheQrCode": "Scan the QR code",
+      "onTheComputerOpenAdmin": "On the computer, open Admin, then Access and “Add a device”.",
+      "placeTheQrCodeIn": "Place the QR code in the frame",
+      "kybernowLinkCantUseThe": "KyberNow Link can’t use the camera. Allow it in Settings, or enter the address.",
+      "pasteTheLink": "Paste the link",
+      "adminLink": "Admin link",
+      "thisLinkIsntCompleteCopy": "This link isn’t complete. Copy it again in Admin.",
+      "paste": "Paste"
     },
-    "al": {
-      "t": "Scan the QR code",
-      "x": "On the computer, open Admin, then Access and “Add a device”.",
-      "v": "Place the QR code in the frame",
-      "refus": "KyberNow Link can’t use the camera. Allow it in Settings, or enter the address.",
-      "t2": "Paste the link",
-      "l": "Admin link",
-      "faux": "This link isn’t complete. Copy it again in Admin.",
-      "coller": "Paste"
+    "address": {
+      "enterTheComputersAddress": "Enter the computer’s address",
+      "itsShownInAdminOn": "It’s shown in Admin, on the Network page. With a VPN, use the one the VPN gives it.",
+      "address": "Address",
+      "lookingForTheComputer": "Looking for the computer…",
+      "nothingAnswersAtThisAddress": "Nothing answers at this address. Check it, and that the computer is on.",
+      "continue": "Continue"
     },
-    "ad": {
-      "t": "Enter the computer’s address",
-      "x": "It’s shown in Admin, on the Network page. With a VPN, use the one the VPN gives it.",
-      "l": "Address",
-      "att": "Looking for the computer…",
-      "non": "Nothing answers at this address. Check it, and that the computer is on.",
-      "go": "Continue"
+    "checkComputer": {
+      "isThisReally": "Is this really {n}?",
+      "lookAtAdminOnThe": "Look at Admin on the computer, on the Access page. These four groups should be there, in the same order.",
+      "onThisDevice": "On this device",
+      "inAdmin": "In Admin",
+      "theyMatch": "They match",
+      "theyreDifferent": "They’re different",
+      "adminCallsThemTheFingerprint": "Admin calls them the fingerprint. You only compare them once."
     },
-    "ae": {
-      "t": "Is this really {n}?",
-      "x": "Look at Admin on the computer, on the Access page. These four groups should be there, in the same order.",
-      "ici": "On this device",
-      "la": "In Admin",
-      "oui": "They match",
-      "non": "They’re different",
-      "p": "Admin calls them the fingerprint. You only compare them once."
+    "wrongComputer": {
+      "dontGoAnyFurther": "Don’t go any further",
+      "thisIsntTheComputerYou": "This isn’t the computer you wanted to add. Don’t enter any password.",
+      "backToTheList": "Back to the list"
     },
-    "af": {
-      "t": "Don’t go any further",
-      "x": "This isn’t the computer you wanted to add. Don’t enter any password.",
-      "go": "Back to the list"
+    "credentials": {
+      "yourAccessTo": "Your access to {n}",
+      "theUsernameAndPasswordChosen": "The username and password chosen during installation, or given to you by whoever manages the computer.",
+      "username": "Username",
+      "password": "Password",
+      "passwordRefusedCheckTheCapital": "Password refused. Check the capital letters, then try again.",
+      "thisDeviceKeepsItIn": "This device keeps it in its keychain.",
+      "addTheComputer": "Add the computer"
     },
-    "ai": {
-      "t": "Your access to {n}",
-      "x": "The username and password chosen during installation, or given to you by whoever manages the computer.",
-      "u": "Username",
-      "p": "Password",
-      "faux": "Password refused. Check the capital letters, then try again.",
-      "garde": "This device keeps it in its keychain.",
-      "go": "Add the computer"
+    "added": {
+      "hasBeenAdded": "{n} has been added",
+      "hereIsItsLatestPicture": "Here is its latest picture. You can open it right away."
     },
-    "ok": {
-      "t": "{n} has been added",
-      "x": "Here is its latest picture. You can open it right away."
+    "passwordChanged": {
+      "thePasswordHasChanged": "The password has changed",
+      "noLongerAcceptsTheOne": "{n} no longer accepts the one this device keeps. Enter the new one.",
+      "newPassword": "New password",
+      "askForAccessWithA": "Ask for access with a code"
     },
-    "p1": {
-      "t": "The password has changed",
-      "x": "{n} no longer accepts the one this device keeps. Enter the new one.",
-      "l": "New password",
-      "code": "Ask for access with a code"
+    "reinstalled": {
+      "thisDeviceNoLongerRecognises": "This device no longer recognises {n}",
+      "thatsNormalIfYouReinstalled": "That’s normal if you reinstalled the Station. Otherwise, don’t connect.",
+      "iReinstalledIt": "I reinstalled it",
+      "dontConnect": "Don’t connect",
+      "compareBeforeAndNow": "Compare before and now",
+      "before": "Before",
+      "now": "Now"
     },
-    "p2": {
-      "t": "This device no longer recognises {n}",
-      "x": "That’s normal if you reinstalled the Station. Otherwise, don’t connect.",
-      "oui": "I reinstalled it",
-      "non": "Don’t connect",
-      "det": "Compare before and now",
-      "av": "Before",
-      "ma": "Now"
+    "connecting": {
+      "thePictureWasntComingThrough": "The picture wasn’t coming through. The Station will be back in a minute and a half at most, and the connection will resume by itself.",
+      "hasAnsweredItsPictureIs": "{n} has answered, its picture is still getting ready."
     },
-    "c": {
-      "redx": "The picture wasn’t coming through. The Station will be back in a minute and a half at most, and the connection will resume by itself.",
-      "lentx": "{n} has answered, its picture is still getting ready."
+    "failed": {
+      "thingsToCheck": "Things to check"
     },
-    "x": {
-      "verif": "Things to check"
+    "noAnswer": {
+      "hasntSentAnythingBackFor": "{n} hasn’t sent anything back for 10 seconds.",
+      "itsOnAndSignedIn": "It’s on, and signed in.",
+      "theStationIconIsNext": "The Station icon is next to its clock.",
+      "thisDeviceAndTheComputer": "This device and the computer are on the same network."
     },
-    "x1": {
-      "x": "{n} hasn’t sent anything back for 10 seconds.",
-      "a": "It’s on, and signed in.",
-      "b": "The Station icon is next to its clock.",
-      "c": "This device and the computer are on the same network."
+    "asleep": {
+      "wake": "Wake"
     },
-    "x2": {
-      "go": "Wake"
+    "noPicture": {
+      "thePictureIsntComingThrough": "The picture isn’t coming through",
+      "theStationRestartedButThat": "The Station restarted, but that didn’t help. Its log often says why.",
+      "restartTheComputerIfYoure": "Restart the computer, if you’re near it.",
+      "checkThatItsGraphicsDriver": "Check that its graphics driver is up to date."
     },
-    "x3": {
-      "t": "The picture isn’t coming through",
-      "x": "The Station restarted, but that didn’t help. Its log often says why.",
-      "a": "Restart the computer, if you’re near it.",
-      "b": "Check that its graphics driver is up to date."
+    "session": {
+      "youreOn": "You’re on {n}",
+      "disconnect": "Disconnect"
     },
-    "sess": {
-      "la": "You’re on {n}",
-      "fin": "Disconnect"
-    },
-    "j": {
-      "t": "Join with a code",
-      "x": "The code of a share, a loan or an invitation.",
-      "l": "Six-digit code",
-      "prenom": "Your name",
-      "prenomx": "The person sharing will see it.",
-      "q": "Picture quality",
-      "qs": {
+    "join": {
+      "joinWithACode": "Join with a code",
+      "theCodeOfAShare": "The code of a share, a loan or an invitation.",
+      "sixDigitCode": "Six-digit code",
+      "yourName": "Your name",
+      "thePersonSharingWillSee": "The person sharing will see it.",
+      "pictureQuality": "Picture quality",
+      "qualities": {
         "0": "Auto",
         "1": "Same as host",
         "2": "4K",
         "3": "1080p",
         "4": "720p"
       },
-      "go": "Join",
-      "scan": "Scan a QR code instead",
-      "cherche": "Looking for the share…",
-      "inconnu": "No share with this code. Ask the person sharing for a new one.",
-      "plein": "This share is full: four guests at most.",
-      "encore": "Ask again",
-      "invite": "Guest on {n}"
+      "join": "Join",
+      "scanAQrCodeInstead": "Scan a QR code instead",
+      "lookingForTheShare": "Looking for the share…",
+      "noShareWithThisCode": "No share with this code. Ask the person sharing for a new one.",
+      "thisShareIsFullFour": "This share is full: four guests at most.",
+      "askAgain": "Ask again",
+      "guestOn": "Guest on {n}"
     },
-    "ja": {
-      "t": "Your request has been sent",
-      "x": "The person sharing has to accept it. They can see your name: {p}.",
-      "d": "With no answer, the request stops in {s}."
+    "joinWaiting": {
+      "yourRequestHasBeenSent": "Your request has been sent",
+      "thePersonSharingHasTo": "The person sharing has to accept it. They can see your name: {p}.",
+      "withNoAnswerTheRequest": "With no answer, the request stops in {s}."
     },
-    "jr": {
-      "t": "Your request was declined",
-      "x": "Check with the person sharing, then ask again."
+    "joinRefused": {
+      "yourRequestWasDeclined": "Your request was declined",
+      "checkWithThePersonSharing": "Check with the person sharing, then ask again."
     },
-    "jm": {
-      "t": "Nobody answered",
-      "x": "The person sharing didn’t see your request. Let them know, then try again."
+    "joinNoAnswer": {
+      "nobodyAnswered": "Nobody answered",
+      "thePersonSharingDidntSee": "The person sharing didn’t see your request. Let them know, then try again."
     },
-    "f1": {
-      "t": "Sam stopped sharing",
-      "x": "Ask them for a new code to come back."
+    "shareStopped": {
+      "stoppedSharing": "{personne} stopped sharing",
+      "askThemForANew": "Ask them for a new code to come back."
     },
-    "f2": {
-      "t": "Sam removed you from the share",
-      "x": "The share goes on without you."
+    "removedFromShare": {
+      "removedYouFromTheShare": "{personne} removed you from the share",
+      "theShareGoesOnWithout": "The share goes on without you."
     },
-    "f3": {
-      "t": "The session has moved",
-      "x": "The living room TV took over {n}. Nothing is lost on the computer.",
-      "go": "Take back control"
+    "takenOver": {
+      "theSessionHasMoved": "The session has moved",
+      "tookOverNothingIsLost": "{appareil} took over {n}. Nothing is lost on the computer.",
+      "takeBackControl": "Take back control"
     },
-    "f4": {
-      "t": "The session stopped",
-      "x": "{n} hasn’t answered for 20 seconds. Your games and windows are still open on it.",
-      "go": "Resume"
+    "sessionStopped": {
+      "theSessionStopped": "The session stopped",
+      "hasntAnsweredFor20Seconds": "{n} hasn’t answered for 20 seconds. Your games and windows are still open on it.",
+      "resume": "Resume"
     },
-    "k": {
-      "t": "Connect a KyberNow account",
-      "e1": "Scan the QR code with your phone.",
-      "e2": "Check that this code also shows on the phone:",
-      "e3": "Tap “Connect”.",
-      "sinon": "Without scanning: open {a} and enter the code.",
-      "att": "Waiting for your phone…",
-      "change": "The code changes in {n} min.",
-      "qr": "QR code to sign in",
-      "pas": "No account yet? Create it on that page.",
-      "relais": "Relay: {r}",
-      "autre": "Another relay",
-      "non": "Sign-in declined on the phone",
-      "nonx": "If you didn’t mean to, ask for a new code.",
-      "neuf": "New code",
-      "ok": "Camille’s account is connected",
-      "okx": "Your computers are arriving on this TV.",
-      "okx2": "Your computers are arriving on this device.",
-      "voir": "See my computers"
+    "tvAccount": {
+      "connectAKybernowAccount": "Connect a KyberNow account",
+      "scanTheQrCodeWith": "Scan the QR code with your phone.",
+      "checkThatThisCodeAlso": "Check that this code also shows on the phone:",
+      "tapConnect": "Tap “Connect”.",
+      "withoutScanningOpenAndEnter": "Without scanning: open {a} and enter the code.",
+      "waitingForYourPhone": "Waiting for your phone…",
+      "theCodeChangesInMin": "The code changes in {n} min.",
+      "qrCodeToSignIn": "QR code to sign in",
+      "noAccountYetCreateIt": "No account yet? Create it on that page.",
+      "relay": "Relay: {r}",
+      "anotherRelay": "Another relay",
+      "signInDeclinedOnThe": "Sign-in declined on the phone",
+      "ifYouDidntMeanTo": "If you didn’t mean to, ask for a new code.",
+      "newCode": "New code",
+      "sAccountIsConnected": "{personne}’s account is connected",
+      "yourComputersAreArrivingOn": "Your computers are arriving on this TV.",
+      "yourComputersAreArrivingOnThis": "Your computers are arriving on this device.",
+      "seeMyComputers": "See my computers"
     },
-    "r": {
-      "t": "Another relay",
-      "x": "For an account opened at home or at your organisation, rather than on share.kybernow.app.",
-      "l": "Relay address",
-      "verif": "Checking…",
-      "ok": "Relay reached, accounts on",
-      "sans": "Relay reached, no accounts",
-      "sansx": "This relay has no KyberNow accounts. Your computers use it through their Station.",
-      "muet": "The relay isn’t answering. Check the address, or try again later.",
-      "go": "Continue",
-      "retour": "Back to share.kybernow.app",
-      "dem": "Request access"
+    "relay": {
+      "anotherRelay": "Another relay",
+      "forAnAccountOpenedAt": "For an account opened at home or at your organisation, rather than on {relais}.",
+      "relayAddress": "Relay address",
+      "checking": "Checking…",
+      "relayReachedAccountsOn": "Relay reached, accounts on",
+      "relayReachedNoAccounts": "Relay reached, no accounts",
+      "thisRelayHasNoKybernow": "This relay has no KyberNow accounts. Your computers use it through their Station.",
+      "theRelayIsntAnsweringCheck": "The relay isn’t answering. Check the address, or try again later.",
+      "continue": "Continue",
+      "backTo": "Back to {relais}",
+      "requestAccess": "Request access"
     },
-    "d": {
-      "t": "This relay chooses its devices",
-      "x": "The person who manages {r} has to accept this device before you can connect an account.",
-      "at": "Request sent",
-      "ax": "Give this code to the person who manages the relay. They compare it before accepting.",
-      "l": "This device’s code",
-      "att": "Waiting for their approval…",
-      "ok": "Access granted",
-      "okx": "You can now connect your account on {r}.",
-      "non": "Access was refused",
-      "nonx": "The person who manages {r} didn’t accept this device. Check the code with them."
+    "deviceAccess": {
+      "thisRelayChoosesItsDevices": "This relay chooses its devices",
+      "thePersonWhoManagesHas": "The person who manages {r} has to accept this device before you can connect an account.",
+      "requestSent": "Request sent",
+      "giveThisCodeToThe": "Give this code to the person who manages the relay. They compare it before accepting.",
+      "thisDevicesCode": "This device’s code",
+      "waitingForTheirApproval": "Waiting for their approval…",
+      "accessGranted": "Access granted",
+      "youCanNowConnectYour": "You can now connect your account on {r}.",
+      "accessWasRefused": "Access was refused",
+      "thePersonWhoManagesDidnt": "The person who manages {r} didn’t accept this device. Check the code with them."
     },
-    "g1": {
-      "t": "Manage your account",
-      "x": "Scan this QR code with your phone. The account page opens there: password, devices, deletion.",
-      "sortir": "Sign out"
+    "manageAccount": {
+      "manageYourAccount": "Manage your account",
+      "scanThisQrCodeWith": "Scan this QR code with your phone. The account page opens there: password, devices, deletion.",
+      "signOut": "Sign out"
     }
   },
   "tv": {
@@ -638,7 +620,7 @@
     },
     "account": {
       "title": "Connect a KyberNow account",
-      "text": "Scan this QR code with your phone, or go to share.kybernow.app/tv and enter this code.",
+      "text": "Scan this QR code with your phone, or go to {relais}/tv and enter this code.",
       "waiting": "Waiting for your phone…",
       "skip": "Continue without an account"
     },
@@ -665,7 +647,7 @@
       "title": "Compare this code",
       "text": "The computer should be showing the same code. Accept this device there.",
       "waiting": "Waiting for you to accept on the computer…",
-      "done": "Study PC has been added",
+      "done": "{ordinateur} has been added",
       "refused": "The request was declined on the computer.",
       "cancel": "Cancel"
     },

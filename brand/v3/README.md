@@ -27,19 +27,21 @@ Chemins depuis `brand/v3/produits`. Polices : `brand/v3/fonts` (les mêmes fichi
 | Link Linux, Steam Deck | `rust/tokens.rs` | `linux/icons/hicolor` | `linux/icons/hicolor` (`*-symbolic`) ou `icones-systeme/rust` | `plongee/textures/960` PNG |
 | Station Linux | `rust/tokens.rs` | `linux/icons/hicolor` (`…kybernow.station`) | comme ci-dessus | |
 | Raspberry Pi | `rust/tokens.rs` | `linux/icons/hicolor` | | `plongee/textures/480` PNG |
+| KyberNow Link OS | comme Raspberry Pi | | | Démarrage (Plymouth) : l'app rend l'image à la construction (`kybernow --splash`) ; `demarrage/linkos/splash.png` en attendant |
 | Android, Android TV | `kotlin/KnTokens.kt` ; symboles et logo dans `android/res/drawable` | `android/res/mipmap-anydpi-v26`, `ic_launcher_*` ; `drawable-xhdpi/tv_banner.png` ; `icones-app/play-store-512.png` | | `plongee/textures/960` ou `480` WebP |
 | Téléviseurs LG | `rust/tokens.rs` | `icones-app/webos` (`store-400.png` : fond uni, exigé par LG) | | `plongee/textures/480` PNG |
 | Admin, client web | `web/kybernow.css`, `mouvement.js`, `symboles.js` et leurs `.d.ts` | `svg/favicon/admin-*.svg`, `icones-app/web/favicon-admin.ico` | | `plongee/textures/960` WebP |
 | Relais | `web/kybernow.css`, `svg/logos/share-*`, par `copies.json` | `svg/favicon/share-*.svg` | | |
 | Site | `web/`, `svg/`, par `copies.json` | `svg/favicon/kybernow-*.svg`, `icones-app/web/apple-touch-icon.png` | | `plongee/textures/960` WebP |
 
-**Démarrage** (`demarrage/`) : `apple/Launch.xcassets` pour l'iPhone et l'iPad (`LaunchBlock`, `LaunchBackground`), `tvos/Launch.xcassets`, `android/res` (icône de 288 dp, clair, sombre et télévision), `webos/splash.png`. Rien sur ordinateur. Link OS : l'image est rendue par l'app. **Consoles** (`stele/`) : la stèle, en WebP et en PNG. **Polices de Linux, Raspberry Pi et LG** (`polices/`) : une par style, axes fixés, chiffres de même largeur, `<famille>-<graisse>-<largeur>.ttf`. **Bloc en images pour ces mêmes apps** : `plongee/images-png`.
+**Démarrage** (`demarrage/`) : `apple/Launch.xcassets` pour l'iPhone et l'iPad (`LaunchBlock`, `LaunchBackground`), `tvos/Launch.xcassets`, `android/res` (icône de 288 dp, clair, sombre et télévision), `webos/splash.png`. `linkos/splash.png`. Rien sur ordinateur. **Consoles** (`stele/`) : la stèle, en WebP et en PNG. **Polices de Linux, Raspberry Pi et LG** (`polices/`) : une par style, axes fixés, chiffres de même largeur, `<famille>-<graisse>-<largeur>.ttf`. **Bloc en images pour ces mêmes apps** : `plongee/images-png`.
 
 Pour tous : `svg/symboles` (produit, teinte, thème), `svg/logos`, `svg/pictos` et `svg/pictos.svg` (un seul fichier à symboles).
 
 ### À savoir
 
 - **Logo** : `svg/logos/*.svg` pour un nom de 35 points et plus ; `*-petit.svg` pour 20 points, où l'étiquette reste à 9. Entre les deux, l'app compose le logo avec le symbole, le texte et les mesures de `source/jetons.json` (`logo`).
+- **Logo en PNG** pour Linux, Raspberry Pi et LG, qui ne lisent pas le SVG : `logos-png/link-<teinte>-<dark\|light>-<hauteur>.png`, à 48, 72, 96 et 144 pixels de haut.
 - **Facettes** : poser d'abord la moitié entière, rentrée de 4 %, de la couleur de la première facette. Sans elle, le fond paraît entre deux facettes lissées. Les SVG et les vecteurs Android l'ont déjà.
 - **Icônes système** : chaque taille a son tracé, au pixel. 40, 48 et 64 sont des doubles exacts de 20, 24 et 32. À 28 et 36 pixels (Windows à 175 et 225 %), centrer la taille en dessous plutôt que l'étirer (`drawn_size`).
 - **Windows** : `barre-sombre` (blanc) et `barre-claire` (noir) selon la barre des tâches.
@@ -72,7 +74,7 @@ node --test "brand/v3/tests/*.test.mjs"    # tout est à jour et égal aux maque
 | `node brand/v3/tools/releve-mouvement.mjs` | un geste des maquettes change ; `--web` vérifie le module des pages |
 | `node brand/v3/tools/rendus.mjs` | le bloc éteint, la stèle ou une taille de démarrage change |
 | `polices.py` (son en-tête dit comment) | un style de texte s'ajoute, ou un texte apporte un caractère nouveau |
-| `node brand/v3/tools/textes.mjs` | un texte des maquettes change |
+| `node brand/v3/tools/textes.mjs` | un texte des maquettes change ; règles dans `textes-regles.mjs` |
 | `node brand/v3/tools/planche.mjs` | après un changement visible |
 
 Les fichiers `empreintes.json` de `produits/` gardent l'empreinte de chaque image : les essais disent sans navigateur si l'une est périmée ou retouchée. Ils tournent dans la CI (`identite.yml`).

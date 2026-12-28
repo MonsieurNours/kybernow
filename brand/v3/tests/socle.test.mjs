@@ -30,7 +30,7 @@ const memeTrace = (a, b, quoi) => {
 test("couleurs égales à style.css, clair et sombre", () => {
   const themes = { light: variables(css, ":root"), dark: variables(css, ".sombre,.nuit") };
   for (const [theme, v] of Object.entries(themes)) {
-    for (const [k, c] of entrees(J.colors)) assert.equal(c[theme], couleur(v[c.css]), `${k}, ${theme}`);
+    for (const [k, c] of entrees(J.colors)) if (c.css) assert.equal(c[theme], couleur(v[c.css]), `${k}, ${theme}`);
     for (const c of Object.values(J.tints.spectre).filter((x) => x.css)) assert.equal(c[theme], couleur(v[c.css]), `spectre, ${c.css}, ${theme}`);
   }
 });
@@ -145,7 +145,7 @@ test("démarrage, stèle et polices à jour", () => {
 test("catalogues des écrans à jour, mêmes clés et mêmes variables, espaces fines", () => {
   assert.deepEqual(ecartsTextes(), []);
   const plat = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "string" ? [[p + k, v]] : plat(v, p + k + ".")));
-  const c = catalogues(), vars = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  const c = catalogues().fichiers, vars = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
   for (const f of Object.keys(c).filter((x) => x.endsWith(".fr.json"))) {
     const fr = new Map(plat(JSON.parse(c[f]))), en = new Map(plat(JSON.parse(c[f.replace(".fr.", ".en.")])));
     assert.deepEqual([...fr.keys()].sort(), [...en.keys()].sort(), f);

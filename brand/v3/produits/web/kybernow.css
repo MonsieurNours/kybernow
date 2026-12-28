@@ -15,6 +15,7 @@
   --kn-band: #E8EDEF;
   --kn-surface: #FFFFFF;
   --kn-relief: #F6F8F9;
+  --kn-choice-active: #FFFFFF;
   --kn-line: #D8E0E4;
   --kn-line-strong: #C3CED4;
   --kn-text: #0B1117;
@@ -100,6 +101,7 @@
     --kn-band: #090D12;
     --kn-surface: #0E141A;
     --kn-relief: #141B23;
+    --kn-choice-active: #141B23;
     --kn-line: #1E2832;
     --kn-line-strong: #2B3742;
     --kn-text: #E3EDF0;
@@ -126,6 +128,7 @@
   --kn-band: #090D12;
   --kn-surface: #0E141A;
   --kn-relief: #141B23;
+  --kn-choice-active: #141B23;
   --kn-line: #1E2832;
   --kn-line-strong: #2B3742;
   --kn-text: #E3EDF0;

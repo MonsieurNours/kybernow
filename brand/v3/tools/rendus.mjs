@@ -74,7 +74,10 @@ async function main() {
 
     // Téléviseurs LG : plein écran, le bloc déjà à sa place sur l'accueil.
     const W = D.webos;
-    ecris("demarrage/webos/splash.png", await bloc("dark", W.block, 1, W.width, W.height, W.x, W.y, fond.dark));
+    const plein = await bloc("dark", W.block, 1, W.width, W.height, W.x, W.y, fond.dark);
+    ecris("demarrage/webos/splash.png", plein);
+    // KyberNow Link OS (Plymouth) : la même, en attendant celle que l'app rend elle-même à la construction.
+    ecris("demarrage/linkos/splash.png", plein);
 
     // La stèle : le cristal Spectre passé en Rubis, et la petite stèle entière.
     await p.taille(1000, 1000, 1);

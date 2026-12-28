@@ -1,8 +1,8 @@
 {
-  "moi": "This Mac",
-  "moiTel": "This iPhone",
-  "lemoi": "this Mac",
-  "lemoiTel": "this iPhone",
+  "thisDevice": "This Mac",
+  "thisPhone": "This iPhone",
+  "thisDeviceInline": "this Mac",
+  "thisPhoneInline": "this iPhone",
   "cherche": "Search settings",
   "chercheC": "Search",
   "vide": "No setting matches “{q}”.",
@@ -20,402 +20,402 @@
   "retour": "Home",
   "rubriques": "Sections",
   "saved": "Saved",
-  "oui": "On",
-  "non": "Off",
+  "yes": "On",
+  "no": "Off",
   "prochaine": "From the next connection",
-  "rub": {
+  "section": {
     "image": {
-      "0": "Picture",
-      "1": "What this screen receives from the computer."
+      "title": "Picture",
+      "help": "What this screen receives from the computer."
     },
     "son": {
-      "0": "Sound, mic and camera",
-      "1": "What you hear here, and what the computer hears and sees of you."
+      "title": "Sound, mic and camera",
+      "help": "What you hear here, and what the computer hears and sees of you."
     },
     "commandes": {
-      "0": "Controls",
-      "1": "What your keyboard, mouse, pen and controller do on the computer."
+      "title": "Controls",
+      "help": "What your keyboard, mouse, pen and controller do on the computer."
     },
     "connexion": {
-      "0": "Connection",
-      "1": "The path between the computer and you, and the delay of the last session."
+      "title": "Connection",
+      "help": "The path between the computer and you, and the delay of the last session."
     },
     "ecrans": {
-      "0": "Displays and sound",
-      "1": "What the computer does with its displays and speakers during a session."
+      "title": "Displays and sound",
+      "help": "What the computer does with its displays and speakers during a session."
     },
     "veille": {
-      "0": "Sleep and wake",
-      "1": "So that it’s ready when you need it."
+      "title": "Sleep and wake",
+      "help": "So that it’s ready when you need it."
     },
     "apps": {
-      "0": "Apps",
-      "1": "What opens when a device connects, and the titles you start from the home screen."
+      "title": "Apps",
+      "help": "What opens when a device connects, and the titles you start from the home screen."
     },
     "invites": {
-      "0": "Guests",
-      "1": "Up to four people watch your screen or play with you."
+      "title": "Guests",
+      "help": "Up to four people watch your screen or play with you."
     },
     "pret": {
-      "0": "Lending",
-      "1": "Someone uses the computer in your place, with the apps you choose."
+      "title": "Lending",
+      "help": "Someone uses the computer in your place, with the apps you choose."
     },
     "videos": {
-      "0": "Recordings",
-      "1": "Videos of your sessions, kept on the computer."
+      "title": "Recordings",
+      "help": "Videos of your sessions, kept on the computer."
     },
     "maj": {
-      "0": "Updates",
-      "1": "The Station looks for new versions every six hours."
+      "title": "Updates",
+      "help": "The Station looks for new versions every six hours."
     },
     "fiche": {
-      "0": "{n}",
-      "1": "How you recognise it, and what we know about it."
+      "title": "{n}",
+      "help": "How you recognise it, and what we know about it."
     },
     "comptes": {
-      "0": "Accounts",
-      "1": "Your computers follow you from one device to the next."
+      "title": "Accounts",
+      "help": "Your computers follow you from one device to the next."
     },
     "general": {
-      "0": "General",
-      "1": "Language, appearance and how KyberNow Link starts."
+      "title": "General",
+      "help": "Language, appearance and how KyberNow Link starts."
     },
     "appareil": {
-      "0": "This Mac",
-      "1": "What it can do, and what you have plugged into it."
+      "title": "This Mac",
+      "help": "What it can do, and what you have plugged into it."
     },
     "raccourcis": {
-      "0": "Shortcuts",
-      "1": "These keys stay with the app, even when the whole keyboard goes to the computer."
+      "title": "Shortcuts",
+      "help": "These keys stay with the app, even when the whole keyboard goes to the computer."
     },
     "playstation": {
-      "0": "PlayStation",
-      "1": "Your PlayStation Network accounts and the consoles on your network."
+      "title": "PlayStation",
+      "help": "Your PlayStation Network accounts and the consoles on your network."
     },
     "majapp": {
-      "0": "Updates",
-      "1": "KyberNow Link checks when it opens, then every six hours."
+      "title": "Updates",
+      "help": "KyberNow Link checks when it opens, then every six hours."
     },
     "apropos": {
-      "0": "About",
-      "1": "The version, and how to help us when something goes wrong."
+      "title": "About",
+      "help": "The version, and how to help us when something goes wrong."
     }
   },
-  "r": {
+  "setting": {
     "codec": {
-      "0": "Video format",
-      "1": "How the picture is compressed for the network."
+      "label": "Video format",
+      "help": "How the picture is compressed for the network."
     },
     "debit": {
-      "0": "Bitrate",
-      "1": "More bitrate, more detail in busy scenes."
+      "label": "Bitrate",
+      "help": "More bitrate, more detail in busy scenes."
     },
     "couleurs": {
-      "0": "Colours",
-      "1": "Sharp text and HDR don’t go together: pick what matters here."
+      "label": "Colours",
+      "help": "Sharp text and HDR don’t go together: pick what matters here."
     },
     "transport": {
-      "0": "When a frame is lost",
-      "1": "What the app does if the network drops one."
+      "label": "When a frame is lost",
+      "help": "What the app does if the network drops one."
     },
     "adaptatif": {
-      "0": "Adaptive bitrate",
-      "1": "Lowers the bitrate when the network is saturated, then raises it again. Off, it never moves."
+      "label": "Adaptive bitrate",
+      "help": "Lowers the bitrate when the network is saturated, then raises it again. Off, it never moves."
     },
     "def": {
-      "0": "Resolution",
-      "1": "Match this screen: {l} × {h}, with no scaling up or down."
+      "label": "Resolution",
+      "help": "Match this screen: {l} × {h}, with no scaling up or down."
     },
     "agrandir": {
-      "0": "Upscale the picture to the screen size",
-      "1": "When the picture arrives smaller than your screen, the device’s graphics chip upscales it to your screen’s pixels. Turns itself off if {lemoi} is too slow."
+      "label": "Upscale the picture to the screen size",
+      "help": "When the picture arrives smaller than your screen, the device’s graphics chip upscales it to your screen’s pixels. Turns itself off if {lemoi} is too slow."
     },
     "nettete": {
-      "0": "Sharpness",
-      "1": "For the upscaled picture. Pushed too far, it draws a halo around shapes."
+      "label": "Sharpness",
+      "help": "For the upscaled picture. Pushed too far, it draws a halo around shapes."
     },
     "hz": {
-      "0": "Frames per second",
-      "1": "Your screen shows {hz}. Fewer frames save bitrate and battery, but movement is less smooth."
+      "label": "Frames per second",
+      "help": "Your screen shows {hz}. Fewer frames save bitrate and battery, but movement is less smooth."
     },
     "vus": {
-      "0": "Displays shown",
-      "1": "Auto: all your screens in Desktop and Max, one in Game. Each one shows a display from the computer."
+      "label": "Displays shown",
+      "help": "Auto: all your screens in Desktop and Max, one in Game. Each one shows a display from the computer."
     },
     "sync": {
-      "0": "Frame display",
-      "1": "Synced avoids tearing. Immediate saves a fraction of a millisecond; a variable refresh (VRR) screen avoids tearing too."
+      "label": "Frame display",
+      "help": "Synced avoids tearing. Immediate saves a fraction of a millisecond; a variable refresh (VRR) screen avoids tearing too."
     },
     "garder": {
-      "0": "Keep the last image",
-      "1": "It becomes this computer’s background on the home screen, and stays on this device."
+      "label": "Keep the last image",
+      "help": "It becomes this computer’s background on the home screen, and stays on this device."
     },
     "voies": {
-      "0": "Sound",
-      "1": "Auto uses as many channels as your speakers or headphones."
+      "label": "Sound",
+      "help": "Auto uses as many channels as your speakers or headphones."
     },
     "micro": {
-      "0": "Microphone",
-      "1": "To talk in a game, a call or a meeting. Remembered for {n}."
+      "label": "Microphone",
+      "help": "To talk in a game, a call or a meeting. Remembered for {n}."
     },
     "camera": {
-      "0": "Camera resolution",
-      "1": "The camera is off at the start of each session; ⌃⌥⌘C turns it on. In 1080p it needs about 4 Mbit/s towards the computer."
+      "label": "Camera resolution",
+      "help": "The camera is off at the start of each session; ⌃⌥⌘C turns it on. In 1080p it needs about 4 Mbit/s towards the computer."
     },
     "souris": {
-      "0": "Mouse",
-      "1": "Auto switches to the game mouse when a full-screen game hides the pointer. ⌃⌥⌘M to change during a session."
+      "label": "Mouse",
+      "help": "Auto switches to the game mouse when a full-screen game hides the pointer. ⌃⌥⌘M to change during a session."
     },
     "stylet": {
-      "0": "Pen",
-      "1": "Pressure: a real pen, for drawing. Mouse: it points and clicks, nothing more."
+      "label": "Pen",
+      "help": "Pressure: a real pen, for drawing. Mouse: it points and clicks, nothing more."
     },
     "immersif": {
-      "0": "Immersive mode",
-      "1": "⌘ Tab, ⌘ Space and the Mac’s other shortcuts go to the computer."
+      "label": "Immersive mode",
+      "help": "⌘ Tab, ⌘ Space and the Mac’s other shortcuts go to the computer."
     },
     "cmd": {
-      "0": "Send ⌘ as Ctrl",
-      "1": "⌘C and ⌘V copy and paste on the PC, as on your Mac."
+      "label": "Send ⌘ as Ctrl",
+      "help": "⌘C and ⌘V copy and paste on the PC, as on your Mac."
     },
     "clavauto": {
-      "0": "Open the keyboard automatically",
-      "1": "Tap a text field on the computer and the keyboard opens. It closes when you leave the field, unless you opened it yourself."
+      "label": "Open the keyboard automatically",
+      "help": "Tap a text field on the computer and the keyboard opens. It closes when you leave the field, unless you opened it yourself."
     },
     "manette": {
-      "0": "Controller seen by games",
-      "1": "Auto keeps your DualSense if {n} allows it, and otherwise presents it as an Xbox controller."
+      "label": "Controller seen by games",
+      "help": "Auto keeps your DualSense if {n} allows it, and otherwise presents it as an Xbox controller."
     },
     "menu": {
-      "0": "Session menu",
-      "1": "What opens the settings during a session."
+      "label": "Session menu",
+      "help": "What opens the settings during a session."
     },
     "presse": {
-      "0": "Shared clipboard",
-      "1": "Text copied on one side pastes on the other."
+      "label": "Shared clipboard",
+      "help": "Text copied on one side pastes on the other."
     },
     "chemin": {
-      "0": "Path in use today",
-      "1": "The way the picture travels between {n} and {lemoi}."
+      "label": "Path in use today",
+      "help": "The way the picture travels between {n} and {lemoi}."
     },
     "directe": {
-      "0": "Direct connection away from home",
-      "1": "The picture takes the shortest path, without going through the relay. In return, the other device can see your IP address."
+      "label": "Direct connection away from home",
+      "help": "The picture takes the shortest path, without going through the relay. In return, the other device can see your IP address."
     },
     "invrelais": {
-      "0": "Your guests",
-      "1": "They always go through the relay. They can’t see your IP address."
+      "label": "Your guests",
+      "help": "They always go through the relay. They can’t see your IP address."
     },
     "reconnexion": {
-      "0": "Reconnect after a dropout",
-      "1": "The session picks up where it left off."
+      "label": "Reconnect after a dropout",
+      "help": "The session picks up where it left off."
     },
     "virtuel": {
-      "0": "Display sized for the device",
-      "1": "The computer creates a display for the session. Its own switch off, then come back at the end."
+      "label": "Display sized for the device",
+      "help": "The computer creates a display for the session. Its own switch off, then come back at the end."
     },
     "jeudef": {
-      "0": "If a game changes the resolution",
-      "1": "The picture follows the game, or goes back to the size of your screen."
+      "label": "If a game changes the resolution",
+      "help": "The picture follows the game, or goes back to the size of your screen."
     },
     "hdrpc": {
-      "0": "Allow HDR",
-      "1": "Its displays switch to HDR if the connected device asks for it."
+      "label": "Allow HDR",
+      "help": "Its displays switch to HDR if the connected device asks for it."
     },
     "gamma": {
-      "0": "Desktop contrast in HDR",
-      "1": "Soft keeps the blacks of an ordinary screen. The Windows one lifts them."
+      "label": "Desktop contrast in HDR",
+      "help": "Soft keeps the blacks of an ordinary screen. The Windows one lifts them."
     },
     "sonpc": {
-      "0": "Send sound to devices",
-      "1": "The computer stays silent during the session."
+      "label": "Send sound to devices",
+      "help": "The computer stays silent during the session."
     },
     "qualite": {
-      "0": "Sound quality",
-      "1": "HD is enough: you can’t tell it from the original. Studio takes a little more bitrate."
+      "label": "Sound quality",
+      "help": "HD is enough: you can’t tell it from the original. Studio takes a little more bitrate."
     },
     "essai": {
-      "0": "Not sure about the displays?",
-      "1": "The trial creates the display for 15 s, then gives yours back. Turn back on returns them at once."
+      "label": "Not sure about the displays?",
+      "help": "The trial creates the display for 15 s, then gives yours back. Turn back on returns them at once."
     },
     "reveil": {
-      "0": "Wake from your devices",
-      "1": "Works when the computer is asleep. A cable is more reliable than Wi-Fi."
+      "label": "Wake from your devices",
+      "help": "Works when the computer is asleep. A cable is more reliable than Wi-Fi."
     },
     "reveilpar": {
-      "0": "Woken by",
-      "1": "It takes a computer that’s switched on, on the same network. Auto picks one of yours."
+      "label": "Woken by",
+      "help": "It takes a computer that’s switched on, on the same network. Auto picks one of yours."
     },
     "reveille": {
-      "0": "Can wake your other computers",
-      "1": "While {n} is on, it can send the wake signal to the computers on its network."
+      "label": "Can wake your other computers",
+      "help": "While {n} is on, it can send the wake signal to the computers on its network."
     },
     "essaireveil": {
-      "0": "Try waking a computer",
-      "1": "{c} is offline right now. Send it the signal from {n}."
+      "label": "Try waking a computer",
+      "help": "{c} is offline right now. Send it the signal from {n}."
     },
     "eveille": {
-      "0": "Stay awake during a session",
-      "1": "The computer doesn’t go to sleep while a device is connected."
+      "label": "Stay awake during a session",
+      "help": "The computer doesn’t go to sleep while a device is connected."
     },
     "demarrer": {
-      "0": "Start the Station with the computer",
-      "1": "Your devices find it as soon as it’s switched on."
+      "label": "Start the Station with the computer",
+      "help": "Your devices find it as soon as it’s switched on."
     },
     "titres": {
-      "0": "Show titles on the home screen",
-      "1": "Your games and apps appear under the computer. One click opens the session and starts the title."
+      "label": "Show titles on the home screen",
+      "help": "Your games and apps appear under the computer. One click opens the session and starts the title."
     },
     "catalogue": {
-      "0": "Titles found",
-      "1": "In Steam, Epic, GOG, Ubisoft and the installed apps. Your favourites come first."
+      "label": "Titles found",
+      "help": "In Steam, Epic, GOG, Ubisoft and the installed apps. Your favourites come first."
     },
     "titresinv": {
-      "0": "Titles guests can see",
-      "1": "They can see them, but only you can start them."
+      "label": "Titles guests can see",
+      "help": "They can see them, but only you can start them."
     },
     "titrespret": {
-      "0": "Titles borrowers can see",
-      "1": "The apps allowed in Lending, and nothing else: {a}."
+      "label": "Titles borrowers can see",
+      "help": "The apps allowed in Lending, and nothing else: {a}."
     },
     "ouvrir": {
-      "0": "At the start of the session",
-      "1": "A title chosen on the home screen takes priority over this app."
+      "label": "At the start of the session",
+      "help": "A title chosen on the home screen takes priority over this app."
     },
     "fermer": {
-      "0": "Close the app at the end",
-      "1": "For Steam Big Picture and apps that can close cleanly."
+      "label": "Close the app at the end",
+      "help": "For Steam Big Picture and apps that can close cleanly."
     },
     "saufbureau": {
-      "0": "Open nothing in the Desktop profile",
-      "1": "You then arrive on the desktop as you left it."
+      "label": "Open nothing in the Desktop profile",
+      "help": "You then arrive on the desktop as you left it."
     },
     "partage": {
-      "0": "Allow sharing",
-      "1": "When this is off, nobody can come in with a share code."
+      "label": "Allow sharing",
+      "help": "When this is off, nobody can come in with a share code."
     },
     "parler": {
-      "0": "Let guests speak",
-      "1": "The computer gets their microphone. Turn it back on for each share."
+      "label": "Let guests speak",
+      "help": "The computer gets their microphone. Turn it back on for each share."
     },
     "pretok": {
-      "0": "Allow lending",
-      "1": "The computer no longer goes to sleep by itself while lending is allowed."
+      "label": "Allow lending",
+      "help": "The computer no longer goes to sleep by itself while lending is allowed."
     },
     "duree": {
-      "0": "Suggested duration",
-      "1": "You can change it for each loan."
+      "label": "Suggested duration",
+      "help": "You can change it for each loan."
     },
     "steam": {
-      "0": "Steam account",
-      "1": "With yours, the person plays your games and uses your saves."
+      "label": "Steam account",
+      "help": "With yours, the person plays your games and uses your saves."
     },
     "permises": {
-      "0": "Allowed apps",
-      "1": "The others stay blocked during the loan."
+      "label": "Allowed apps",
+      "help": "The others stay blocked during the loan."
     },
     "prenom": {
-      "0": "Your first name",
-      "1": "The person reads “Camille is lending you their computer”."
+      "label": "Your first name",
+      "help": "The person reads “{personne} is lending you their computer”."
     },
     "enreg": {
-      "0": "Allow recording",
-      "1": "Everyone in the session can see that it’s being recorded. ⌃⌥⌘R to start."
+      "label": "Allow recording",
+      "help": "Everyone in the session can see that it’s being recorded. ⌃⌥⌘R to start."
     },
     "gardervid": {
-      "0": "Keep videos",
-      "1": "Older ones are then deleted."
+      "label": "Keep videos",
+      "help": "Older ones are then deleted."
     },
     "dossier": {
-      "0": "Folder",
-      "1": "Videos › KyberNow. 412 GB free on this disk."
+      "label": "Folder",
+      "help": "Videos › KyberNow. {place} free on this disk."
     },
     "version": {
-      "0": "KyberNow Station 0.90",
-      "1": "About a minute. A session in progress will be cut off."
+      "label": "KyberNow Station {version}",
+      "help": "About a minute. A session in progress will be cut off."
     },
     "canal": {
-      "0": "Versions you receive",
-      "1": "Beta versions arrive earlier and may have faults."
+      "label": "Versions you receive",
+      "help": "Beta versions arrive earlier and may have faults."
     },
     "relance": {
-      "0": "Restart the Station",
-      "1": "About 30 seconds. A session in progress will be cut off."
+      "label": "Restart the Station",
+      "help": "About 30 seconds. A session in progress will be cut off."
     },
     "icloud": {
-      "0": "Sync with iCloud",
-      "1": "Your computers and consoles arrive on your other Apple devices."
+      "label": "Sync with iCloud",
+      "help": "Your computers and consoles arrive on your other Apple devices."
     },
     "langue": {
-      "0": "Language",
-      "1": "The app changes right away."
+      "label": "Language",
+      "help": "The app changes right away."
     },
     "apparence": {
-      "0": "Appearance",
-      "1": "A session always keeps a dark surround."
+      "label": "Appearance",
+      "help": "A session always keeps a dark surround."
     },
     "sons": {
-      "0": "Interface sounds",
-      "1": "The picture crossing over, an access request, an error."
+      "label": "Interface sounds",
+      "help": "The picture crossing over, an access request, an error."
     },
     "ouverture": {
-      "0": "Open at login",
-      "1": "KyberNow Link starts without a window: your computers wait for you in the menu bar."
+      "label": "Open at login",
+      "help": "KyberNow Link starts without a window: your computers wait for you in the menu bar."
     },
     "accueil": {
-      "0": "See the welcome again",
-      "1": "The first screens, to add a computer or an account."
+      "label": "See the welcome again",
+      "help": "The first screens, to add a computer or an account."
     },
     "hdrcal": {
-      "0": "HDR calibration",
-      "1": "Four steps so games know this screen’s real brightness."
+      "label": "HDR calibration",
+      "help": "Four steps so games know this screen’s real brightness."
     },
     "quelmicro": {
-      "0": "Microphone used",
-      "1": "If you unplug it, the system one takes over until it’s back."
+      "label": "Microphone used",
+      "help": "If you unplug it, the system one takes over until it’s back."
     },
     "echo": {
-      "0": "Reduce echo and noise",
-      "1": "Removes the computer’s sound and the noise around you. Turn it off for a studio microphone."
+      "label": "Reduce echo and noise",
+      "help": "Removes the computer’s sound and the noise around you. Turn it off for a studio microphone."
     },
     "batterie": {
-      "0": "On battery",
-      "1": "Lighten limits sessions to 30 frames per second; the bitrate follows."
+      "label": "On battery",
+      "help": "Lighten limits sessions to 30 frames per second; the bitrate follows."
     },
     "testpad": {
-      "0": "Try a controller",
-      "1": "DualSense, plugged in. Each button lights up when you press it."
+      "label": "Try a controller",
+      "help": "{manette}. Each button lights up when you press it."
     },
     "rappel": {
-      "0": "Reminder in each session",
-      "1": "A short notice at the bottom of the picture says how to open this list."
+      "label": "Reminder in each session",
+      "help": "A short notice at the bottom of the picture says how to open this list."
     },
     "psn": {
-      "0": "PlayStation Network accounts",
-      "1": "Each account keeps its own consoles."
+      "label": "PlayStation Network accounts",
+      "help": "Each account keeps its own consoles."
     },
     "consoles": {
-      "0": "Consoles on this network",
-      "1": "Picture, keys and the DualSense are set in each console’s settings."
+      "label": "Consoles on this network",
+      "help": "Picture, keys and the DualSense are set in each console’s settings."
     },
     "versionapp": {
-      "0": "KyberNow Link 0.90",
-      "1": "Every version is checked before it installs."
+      "label": "KyberNow Link {version}",
+      "help": "Every version is checked before it installs."
     },
     "canalapp": {
-      "0": "Versions you receive",
-      "1": "Going back to stable versions doesn’t install an older one."
+      "label": "Versions you receive",
+      "help": "Going back to stable versions doesn’t install an older one."
     },
     "journal": {
-      "0": "Send the log",
-      "1": "A text file that tells what happened. You choose who to send it to."
+      "label": "Send the log",
+      "help": "A text file that tells what happened. You choose who to send it to."
     },
     "licences": {
-      "0": "Open-source software",
-      "1": "KyberNow uses Kyber, VLC and other open-source software."
+      "label": "Open-source software",
+      "help": "KyberNow uses Kyber, VLC and other open-source software."
     }
   },
-  "v": {
+  "value": {
     "couleurs": {
       "0": "Standard",
       "1": "Sharp text",
@@ -552,57 +552,57 @@
       "1": "Keep"
     }
   },
-  "b": {
+  "button": {
     "essaireveil": {
-      "0": "Wake {c}"
+      "label": "Wake {c}"
     },
     "titrespret": {
-      "0": "Open Lending"
+      "label": "Open Lending"
     },
     "essai": {
-      "0": "Try for 15 s",
-      "1": "Turn my displays back on"
+      "label": "Try for 15 s",
+      "done": "Turn my displays back on"
     },
     "essaiEn": {
-      "0": "Trial running…",
-      "1": "Trial running…"
+      "label": "Trial running…",
+      "done": "Trial running…"
     },
     "dossier": {
-      "0": "Change"
+      "label": "Change"
     },
     "relance": {
-      "0": "Restart"
+      "label": "Restart"
     },
     "accueil": {
-      "0": "Show"
+      "label": "Show"
     },
     "hdrcal": {
-      "0": "Calibrate"
+      "label": "Calibrate"
     },
     "testpad": {
-      "0": "Try"
+      "label": "Try"
     },
     "journal": {
-      "0": "Send"
+      "label": "Send"
     },
     "licences": {
-      "0": "See the list"
+      "label": "See the list"
     },
     "reveil": {
-      "0": "Set up in Admin"
+      "label": "Set up in Admin"
     },
     "versionapp": {
-      "0": "Check"
+      "label": "Check"
     },
     "prenom": {
-      "0": "Change"
+      "label": "Change"
     },
     "version": {
-      "0": "Check",
-      "1": "Update"
+      "label": "Check",
+      "done": "Update"
     }
   },
-  "k": {
+  "searchWords": {
     "codec": "codec encoder h264 h.264 h265 hevc av1 pyrowave compression",
     "debit": "bitrate mbps mbit bandwidth quality speed",
     "couleurs": "color 4:4:4 444 4:2:0 chroma hdr text blurry brightness",
@@ -724,7 +724,7 @@
     "main": "Set by hand",
     "reprendre": "Back to {x} Mbit/s",
     "limite": "This network holds about {x} Mbit/s",
-    "limiteD": "Measured on 28 December · example",
+    "limiteD": "Measured on {date}",
     "jamais": "What this network can hold hasn’t been measured yet.",
     "tester": "Test",
     "refaire": "Run the test again",
@@ -745,19 +745,18 @@
     "0": "The next frame comes right away. For games, and on a good network.",
     "1": "It’s sent again. For work, at the cost of a little delay."
   },
-  "sur": {
-    "l": "Width",
-    "h": "Height",
+  "customResolution": {
+    "width": "Width",
+    "height": "Height",
     "aide": "The picture is scaled to your screen. A custom resolution takes a single display."
   },
-  "vitre": {
+  "comparison": {
     "ici": "Here",
     "aria": "Compare the computer’s picture with yours",
     "vues": {
       "0": "Game",
       "1": "Text"
     },
-    "vue": "Example shown",
     "note": "Simulated and enlarged example, to show the difference."
   },
   "effets": {
@@ -808,7 +807,6 @@
     "appliquer": "Apply",
     "annuler": "Cancel",
     "refaire": "Run the test again",
-    "exemple": "Example measurements",
     "attente": "Waiting",
     "encours": "Running…",
     "pourquoi": {
@@ -829,7 +827,7 @@
       },
       "adaptatif": "follows the network during the session"
     },
-    "fait": "Chosen by the test of 28 December ({r})."
+    "fait": "Chosen by the test of {date} ({r})."
   },
   "scene": {
     "muet": "Silent",
@@ -875,7 +873,7 @@
       "5": "Display"
     },
     "mediane": "median",
-    "sous": "95% of frames under 14.2 ms",
+    "sous": "95% of frames under {latence} ms",
     "eteints": "Its displays switch off",
     "cree": "Session display",
     "rien": "The desktop",
@@ -883,7 +881,7 @@
     "reveil": "Wake",
     "ensemble": "Station and Link have the same version"
   },
-  "dernier": {
+  "lastSession": {
     "0": "Last session",
     "1": "Below a mark, the picture arrives before the next frame at that rate."
   },
@@ -897,7 +895,7 @@
     "ceci": "this device",
     "pour": "When this device connects"
   },
-  "inv": {
+  "guests": {
     "partager": "Share the computer",
     "arreter": "Stop sharing",
     "code": "Share code",
@@ -921,8 +919,8 @@
     "reprendre": "Take back the computer",
     "libre": "Nobody is borrowing it right now.",
     "note": "A game can read your files. Lend the computer to people you trust.",
-    "enPret": "Lent to Sam until 18:00",
-    "avis": "If you take it back, Sam has 2 minutes to save.",
+    "enPret": "Lent to {personne} until {heure}",
+    "avis": "If you take it back, {personne} has 2 minutes to save.",
     "semaine": "Friends and time slots",
     "semaineT": "For regulars. The computer is lent to them by itself at these times.",
     "jours": {
@@ -937,9 +935,9 @@
     "ami": "Add a friend",
     "app": "Add an app",
     "retireApp": "Remove {a}",
-    "creneau": "Sam, {d}"
+    "creneau": "{personne}, {d}"
   },
-  "vid": {
+  "videos": {
     "titre": "Latest videos",
     "lire": "Play",
     "telecharger": "Download",
@@ -949,14 +947,14 @@
     "vide": "No videos.",
     "format": "The format chosen for {lemoi} can’t be recorded. Switch to HEVC or H.264."
   },
-  "maj": {
+  "stationUpdate": {
     "ajour": "Up to date",
     "cherche": "Checking…",
     "cours": "Updating…",
     "redemarre": "The Station is restarting…",
-    "dispo": "Version 0.91 available"
+    "dispo": "Version {version} available"
   },
-  "fic": {
+  "computerCard": {
     "nom": "Name",
     "teinte": "Crystal colour",
     "teinteT": "To spot it at a glance.",
@@ -976,7 +974,7 @@
     "oui": "Remove",
     "non": "Cancel"
   },
-  "droit": {
+  "trust": {
     "badge": "Trusted device",
     "titre": "This device can change the computer’s settings",
     "texte": "You gave it this right during installation. You can take it away in Admin, under Access.",
@@ -995,7 +993,7 @@
     "annuler": "Cancel",
     "ajouter": "Add an account",
     "relais": "Another relay",
-    "relaisT": "The address of your account’s relay, if it isn’t share.kybernow.app.",
+    "relaisT": "The address of your account’s relay, if it isn’t {relais}.",
     "relaisE": "relais.exemple.org",
     "continuer": "Continue",
     "relaisV": "This relay answers and has accounts.",
@@ -1003,7 +1001,6 @@
     "sso": "company account",
     "decode": "What {lemoi} decodes",
     "decodeT": "Checked at launch by decoding a frame of each format. Profiles adapt to it.",
-    "puce": "Apple M4 Pro",
     "decodeL": {
       "0": {
         "0": "HEVC",
@@ -1023,9 +1020,7 @@
     },
     "decodeOui": "Yes",
     "ecran": "Screen",
-    "ecranV": "2560 × 1440 · 120 Hz · HDR",
     "sortie": "Sound",
-    "sortieV": "Stereo",
     "auto": "Automatic",
     "touches": {
       "0": {
@@ -1070,28 +1065,6 @@
       }
     },
     "avecT": "Hold ⌃ ⌥ ⌘, then:",
-    "psn": {
-      "0": {
-        "0": "Camille_K",
-        "1": "2 consoles"
-      },
-      "1": {
-        "0": "Leo-du-salon",
-        "1": "1 console"
-      }
-    },
-    "cons": {
-      "0": {
-        "0": "Living room PS5",
-        "1": "PS5 · In rest mode",
-        "2": "Paired"
-      },
-      "1": {
-        "0": "Bedroom PS4",
-        "1": "PS4 · On",
-        "2": "Pair"
-      }
-    },
     "associer": "Pair",
     "associee": "Paired",
     "ajouterPsn": "Add an account",
@@ -1102,7 +1075,7 @@
     "0": "Move the mouse to the top of the picture: the bar comes down, then goes away.",
     "1": "Put it wherever you like. It settles against the nearest edge and fades when you don’t need it."
   },
-  "fen": {
+  "windowSize": {
     "0": {
       "0": "On the desktop",
       "1": "When you let go of the window’s edge, {n} takes its size. The last frame stays on screen during the change."
@@ -1116,8 +1089,8 @@
       "1": "Nothing moves: the picture is the size of the screen."
     }
   },
-  "fenN": "If {n} refuses a size, the previous one comes back and a message tells you.",
-  "agr": {
+  "windowSizeNote": "If {n} refuses a size, the previous one comes back and a message tells you.",
+  "upscaling": {
     "avant": "Stretched",
     "apres": "Upscaled",
     "aria": "Compare the stretched picture with the upscaled one",
@@ -1126,27 +1099,27 @@
     "rien": "The picture already arrives at the size of your screen: nothing to upscale for now. Example with 1080p.",
     "fen": "The picture arrives at the size of the window: nothing to upscale for now. Example with 1080p."
   },
-  "clv": {
+  "autoKeyboard": {
     "champ": "Search",
     "pin": "PIN",
     "pinT": "For the Windows PIN, you get a number pad.",
     "main": "The Keyboard button in the session always opens it by hand."
   },
-  "che": {
+  "path": {
     "local": "Direct, on your network",
     "localT": "You’re at home: the picture doesn’t go through the internet.",
     "loin": "Direct, over the internet",
     "loinT": "If this path closes, the session moves to the relay without dropping.",
     "relais": "Through the relay",
-    "relaisT": "You’re away from home: the picture goes through share.kybernow.app.",
+    "relaisT": "You’re away from home: the picture goes through {relais}.",
     "relaisA": "Away from home, it goes through the relay.",
     "adm": "Admin doesn’t allow it for {n}.",
     "toujours": "Always through the relay",
     "noeud": "Relay"
   },
-  "man": {
+  "gamepadView": {
     "titre": "What your games can use",
-    "l": {
+    "rows": {
       "0": "Buttons and sticks",
       "1": "Rumble",
       "2": "Gyroscope",
@@ -1160,7 +1133,7 @@
     "triche": "Some games with anti-cheat refuse controllers created by software. Try Xbox, or plug yours straight into the computer.",
     "pilote": "The controller driver isn’t installed on {n}: your games see an Xbox controller. It can be installed from Admin."
   },
-  "rev": {
+  "wake": {
     "repos": "{c} is asleep or switched off",
     "reposT": "{par} can send it the wake signal.",
     "aucun": "None of the computers you have switched on is on its network.",
@@ -1179,7 +1152,7 @@
     "ligneT": "Waking it from {par} works.",
     "encore": "Try again"
   },
-  "tit": {
+  "titles": {
     "tous": "All",
     "filtre": "Where titles come from",
     "compte": "{x} on the home screen, {y} found",
@@ -1191,461 +1164,436 @@
     "tout": "See all {x} titles",
     "moins": "See fewer"
   },
-  "tel": {
+  "phone": {
     "retour": "Back",
     "rub": "Settings for {n}"
   },
-  "suite": {
-    "tv": {
-      "moi": "This TV",
-      "lemoi": "this TV",
-      "app": "App settings",
-      "ordi": "Your computer",
-      "retour": "Back",
-      "deplacer": "Move",
-      "choisir": "Choose",
-      "regler": "Adjust",
-      "valider": "Confirm",
-      "pour": "For this TV only",
-      "tous": "For all your devices",
-      "vaut": "For all your computers, on this TV",
-      "profil": "Profile",
-      "choisi": "Chosen",
-      "actuel": "Right now",
-      "non": "Not possible here",
-      "par": "Chosen by {p}",
-      "main": "Set by hand",
-      "av1": "This TV can’t decode AV1.",
-      "testEn": "Test running…",
-      "teste": "Chosen by the test, just now.",
-      "taille": {
-        "0": "1920 × 1080",
-        "1": "2560 × 1440",
-        "2": "3840 × 2160"
+  "tv": {
+    "thisTv": "This TV",
+    "thisTv2": "this TV",
+    "appSettings": "App settings",
+    "yourComputer": "Your computer",
+    "back": "Back",
+    "move": "Move",
+    "choose": "Choose",
+    "adjust": "Adjust",
+    "confirm": "Confirm",
+    "forThisTvOnly": "For this TV only",
+    "forAllYourDevices": "For all your devices",
+    "forAllYourComputersOn": "For all your computers, on this TV",
+    "profile": "Profile",
+    "chosen": "Chosen",
+    "rightNow": "Right now",
+    "notPossibleHere": "Not possible here",
+    "chosenBy": "Chosen by {p}",
+    "setByHand": "Set by hand",
+    "thisTvCantDecodeAv1": "This TV can’t decode AV1.",
+    "testRunning": "Test running…",
+    "chosenByTheTestJust": "Chosen by the test, just now.",
+    "setThisUpOnA": "Set this up on a computer or a phone",
+    "titlesFriendsAndTimeSlots": "Titles, friends and time slots need reading and typing: open KyberNow Link on your computer or phone.",
+    "theseSettingsNeedATrusted": "These settings need a trusted device",
+    "youCanChooseYourPicture": "You can choose your picture and sound from here. To set up the computer as well, give this TV the right in Admin, under Access.",
+    "isOffline": "{n} is offline",
+    "itsSettingsWillBeBack": "Its settings will be back once it’s switched on.",
+    "wake": "Wake",
+    "setting": {
+      "caler": {
+        "label": "Match the TV to the session",
+        "help": "The TV switches to the picture’s refresh rate for the session, then goes back."
       },
-      "tel": "Set this up on a computer or a phone",
-      "telT": "Titles, friends and time slots need reading and typing: open KyberNow Link on your computer or phone.",
-      "verrou": "These settings need a trusted device",
-      "verrouT": "You can choose your picture and sound from here. To set up the computer as well, give this TV the right in Admin, under Access.",
-      "hors": "{n} is offline",
-      "horsT": "Its settings will be back once it’s switched on.",
-      "reveiller": "Wake",
-      "r": {
-        "caler": {
-          "0": "Match the TV to the session",
-          "1": "The TV switches to the picture’s refresh rate for the session, then goes back."
-        },
-        "spatial": {
-          "0": "Spatial audio in AirPods",
-          "1": "The game’s 5.1 or 7.1, all around you."
-        },
-        "retard": {
-          "0": "Warn about late sound",
-          "1": "AirPods, HomePod, AirPlay: a notice above 40 ms of added delay."
-        },
-        "telesouris": {
-          "0": "Remote as a mouse",
-          "1": "The pad moves the pointer, OK clicks. Always on in the Desktop profile."
-        },
-        "menuretour": {
-          "0": "Menu with the Back button",
-          "1": "During a session, Back opens the menu. When off, it goes to the computer."
-        },
-        "menucombo": {
-          "0": "Menu with L1 + R1 + Start + Select",
-          "1": "On the controller, when the remote is out of reach. Hold all four for a moment."
-        },
-        "vibrations": {
-          "0": "Rumble",
-          "1": "Sent back by the game, on each controller."
-        },
-        "padsouris": {
-          "0": "Speed of the controller as a mouse",
-          "1": "Left stick: the pointer. Right stick: the wheel. A clicks, X right-clicks."
-        },
-        "guide": {
-          "0": "Guide button",
-          "1": "The controller’s Home button goes to the game, or Menu and Options held for a moment."
-        },
-        "ordre": {
-          "0": "Player order",
-          "1": "Fixed: each controller model keeps its place."
-        },
-        "journal": {
-          "0": "Send the log",
-          "1": "A QR code to scan with your phone. We first tell you what it contains."
-        },
-        "manettes": {
-          "0": "Test the controllers",
-          "1": "2 controllers, 1 remote."
-        },
-        "vide": {
-          "0": "Nothing to set here"
-        }
+      "spatial": {
+        "label": "Spatial audio in AirPods",
+        "help": "The game’s 5.1 or 7.1, all around you."
       },
-      "rub": {
-        "son": {
-          "0": "Sound and camera",
-          "1": "What you hear here, and what the computer sees of you."
-        },
-        "commandes": {
-          "1": "What your remote, your controllers and your keyboard do on the computer."
-        },
-        "general": {
-          "1": "KyberNow Link’s language and sounds."
-        },
-        "appareil": {
-          "1": "What it can do, and what you have plugged into it."
-        },
-        "raccourcis": {
-          "1": "The remote and the controller, during a session."
-        }
+      "retard": {
+        "label": "Warn about late sound",
+        "help": "AirPods, HomePod, AirPlay: a notice above 40 ms of added delay."
       },
-      "v": {
-        "padsouris": {
-          "0": "Slow",
-          "1": "Normal",
-          "2": "Fast"
-        },
-        "guide": {
-          "0": "To the game",
-          "1": "Long press"
-        },
-        "ordre": {
-          "0": "Switched on first",
-          "1": "Fixed"
-        }
+      "telesouris": {
+        "label": "Remote as a mouse",
+        "help": "The pad moves the pointer, OK clicks. Always on in the Desktop profile."
       },
-      "b": {
-        "journal": "See",
-        "manettes": "Test",
-        "hdrcal": "Calibrate",
-        "accueil": "Show",
-        "licences": "See the list",
-        "version": "Check",
-        "relance": "Restart",
-        "essai": "Try for 15 s",
-        "reveil": "See Admin",
-        "versionapp": "Check",
-        "essaireveil": "Wake {c}"
+      "menuretour": {
+        "label": "Menu with the Back button",
+        "help": "During a session, Back opens the menu. When off, it goes to the computer."
       },
-      "faits": {
-        "titre": "What this TV can do",
-        "l": {
-          "0": {
-            "0": "Screen",
-            "1": "3840 × 2160 at 60 Hz, HDR"
-          },
-          "1": {
-            "0": "Decoding",
-            "1": "HEVC, H.264, PyroWave"
-          },
-          "2": {
-            "0": "Sharp text (4:4:4)",
-            "1": "decoded"
-          },
-          "3": {
-            "0": "Sound output",
-            "1": "Living room amp · 5.1"
-          },
-          "4": {
-            "0": "Sound delay",
-            "1": "12 ms"
-          }
-        }
+      "menucombo": {
+        "label": "Menu with L1 + R1 + Start + Select",
+        "help": "On the controller, when the remote is out of reach. Hold all four for a moment."
       },
-      "comptes": {
-        "0": "Your accounts",
-        "1": "To add an account, a code appears and you approve it from your phone."
+      "vibrations": {
+        "label": "Rumble",
+        "help": "Sent back by the game, on each controller."
       },
-      "raccourcis": {
-        "0": {
-          "0": "Session menu",
-          "1": "Back, or L1 + R1 + Start + Select"
-        },
-        "1": {
-          "0": "Up one level",
-          "1": "Back"
-        },
-        "2": {
-          "0": "Click",
-          "1": "OK or A"
-        },
-        "3": {
-          "0": "Right-click",
-          "1": "Play/Pause or X"
-        },
-        "4": {
-          "0": "Statistics",
-          "1": "L1 + R1 + Start + Y"
-        }
+      "padsouris": {
+        "label": "Speed of the controller as a mouse",
+        "help": "Left stick: the pointer. Right stick: the wheel. A clicks, X right-clicks."
       },
-      "cmd": {
-        "0": "Remote",
-        "1": "Pointer and click",
-        "2": "Session menu",
-        "3": "Controllers",
-        "4": "Keyboard"
+      "guide": {
+        "label": "Guide button",
+        "help": "The controller’s Home button goes to the game, or Menu and Options held for a moment."
       },
-      "langue": {
-        "0": "Good evening",
-        "1": "Your computers are waiting for you."
+      "ordre": {
+        "label": "Player order",
+        "help": "Fixed: each controller model keeps its place."
       },
-      "j": {
-        "titre": "Send the log",
-        "avant": "What the log contains",
-        "avantT": "A text file that tells what the app did. It helps to understand a fault.",
-        "oui": {
-          "0": "This TV and its system",
-          "1": "The version of KyberNow Link",
-          "2": "The last times the app closed",
-          "3": "Its latest messages"
-        },
-        "nonT": "Never in it",
-        "non": {
-          "0": "Your passwords",
-          "1": "Your codes and access rights",
-          "2": "The picture and sound of your sessions"
-        },
-        "voir": "Show the QR code",
-        "annuler": "Cancel",
-        "rien": "Nothing has been sent yet.",
-        "prep": "Preparing the log…",
-        "envoi": "Uploading the log…",
-        "scan": "Scan this QR code with your phone, then save or share the log.",
-        "chiffre": "Encrypted on this device: only this QR code opens it. It works once, for one hour.",
-        "reste": "{m} min left",
-        "fini": "Done",
-        "ouvert": "Log opened on the phone.",
-        "ouvertT": "Save it or share it from the phone: the link won’t work again.",
-        "expire": "This QR code has expired.",
-        "expireT": "The uploaded log has been deleted.",
-        "nouveau": "New QR code",
-        "relais": "The relay isn’t answering",
-        "relaisT": "Check the internet connection, then try again.",
-        "encore": "Try again",
-        "vieux": "This relay doesn’t take logs yet",
-        "vieuxT": "Its manager needs to update it.",
-        "trop": "Too many uploads",
-        "tropT": "Try again in an hour.",
-        "qr": "QR code for the log"
+      "journal": {
+        "label": "Send the log",
+        "help": "A QR code to scan with your phone. We first tell you what it contains."
+      },
+      "manettes": {
+        "label": "Test the controllers",
+        "help": "2 controllers, 1 remote."
+      },
+      "vide": {
+        "label": "Nothing to set here"
       }
     },
-    "pr": {
-      "h": "Camille",
-      "a": "Sam",
-      "n": "Study PC",
-      "chez": "At {x}’s",
-      "pc": "On the PC’s own screen",
-      "de": "{h}’s computer",
-      "titre": "Lend {n}",
-      "heure": "16:40",
-      "fin": "18:00",
-      "m": {
-        "libre": "Nothing is lent",
-        "code": "A code is ready",
-        "motdepasse": "The friend’s password",
-        "demande": "Borrow request",
-        "refus": "Request declined",
-        "muet": "No answer",
-        "creneau": "The friend’s time slot",
-        "annule": "Time slot cancelled by the host",
-        "arrivee": "Arrival",
-        "lanceur": "Launcher",
-        "jeu": "In a game",
-        "preavis": "Taking back in 2 min",
-        "fin": "Taken back",
-        "rendu": "Given back by the friend",
-        "coupure": "Connection lost",
-        "occupe": "Computer busy",
-        "ailleurs": "Lent to someone else",
-        "verrou": "Computer locked",
-        "off": "Lending off",
-        "hors": "Computer offline",
-        "lien": "Invitation link received",
-        "compte": "Add with a friend account",
-        "invitation": "Invitation with a password",
-        "regarder": "Watch: choose the screen",
-        "regarde": "Watch: under way"
+    "section": {
+      "son": {
+        "label": "Sound and camera",
+        "help": "What you hear here, and what the computer sees of you."
       },
-      "g": {
-        "moments": "The loan, moment by moment",
-        "cas": "What the friend sees when it can’t happen",
-        "ajout": "Add the computer",
-        "voir": "Watch with an account"
+      "commandes": {
+        "help": "What your remote, your controllers and your keyboard do on the computer."
       },
-      "enligne": "Online",
-      "os": "Windows 11 Pro",
-      "connecter": "Connect",
-      "preter": "Lend the computer",
-      "prete": "Lent to {a}",
-      "jusqua": "Until {t}",
-      "reprendre": "Take back the computer",
-      "reprendreT": "{a} will have 2 minutes to save.",
-      "repriseT": "{a} is saving their game.",
-      "reprise": "Taking back in {t}",
-      "toutdesuite": "Take back right now",
-      "prepare": "Getting the computer ready for {a}",
-      "revenu": "The computer is yours again",
-      "revenuT": "Your Windows session stayed open, just as you left it.",
-      "renduT": "{a} gave the computer back.",
-      "perdu": "{a} is no longer connected",
-      "perduT": "The loan stays open for 15 minutes, in case they come back.",
-      "duree": "Duration",
-      "dureeV": {
-        "0": "1 h",
-        "1": "2 h",
-        "2": "4 h",
-        "3": "No limit"
+      "general": {
+        "help": "KyberNow Link’s language and sounds."
       },
-      "steam": "Steam account",
-      "steamV": {
-        "0": "Theirs",
-        "1": "Yours"
+      "appareil": {
+        "help": "What it can do, and what you have plugged into it."
       },
-      "steamT": {
-        "0": "{a} signs in with their own. Your accounts are set aside.",
-        "1": "{a} plays with your games and your saves."
+      "raccourcis": {
+        "help": "The remote and the controller, during a session."
+      }
+    },
+    "value": {
+      "padsouris": {
+        "0": "Slow",
+        "1": "Normal",
+        "2": "Fast"
       },
-      "creer": "Create a code",
-      "codeT": "For one session, valid for 24 h.",
-      "copier": "Copy link",
-      "copie": "Link copied",
-      "annulerCode": "Cancel the code",
-      "aide": "Your friend enters this code with “Join with a code”, or opens the link in a browser.",
-      "garde": "A game can read your files. Lend the computer to people you trust.",
-      "annuler": "Cancel",
-      "veut": "{a} wants to borrow the computer.",
-      "veutT": "If you accept, your session closes.",
-      "loin": "{d} · away from home",
-      "accepter": "Accept",
-      "refuser": "Decline",
-      "crenA": "{a}’s time slot",
-      "crenT": "The computer is lent to them in {t}.",
-      "crenD": "Your session will close. “Not this time” only cancels this slot.",
-      "compris": "Got it",
-      "pasfois": "Not this time",
-      "annuleS": "Time slot cancelled",
-      "annuleH": "{a} has been told. Next Saturday’s slot stays.",
-      "annule": "{h} is keeping the computer this time.",
-      "annuleT": "Today’s time slot is cancelled. Your next one still stands: Saturday, 14:00 to 18:00.",
-      "permises": "Allowed apps",
-      "steamEt": "Steam and {n} games",
-      "appsN": "{n} apps",
-      "steamEtP": "Steam and {n} games allowed by {h}",
-      "appsNP": "{n} apps allowed by {h}",
-      "nombres": {
-        "0": "no",
-        "1": "one",
-        "2": "two",
-        "3": "three",
-        "4": "four",
-        "5": "five",
-        "6": "six",
-        "7": "seven",
-        "8": "eight",
-        "9": "nine"
+      "guide": {
+        "0": "To the game",
+        "1": "Long press"
       },
-      "refusH": "You declined {a}’s request.",
-      "muetH": "{a}’s request has expired.",
-      "couvre": "Computer lent to {a}",
-      "entree": "To take back the computer, press Enter.",
-      "question": "Take back the computer?",
-      "questionT": "{a} has 2 minutes to save.",
-      "touches": {
-        "0": "Enter",
-        "1": "take back",
-        "2": "Esc",
-        "3": "cancel"
+      "ordre": {
+        "0": "Switched on first",
+        "1": "Fixed"
+      }
+    },
+    "button": {
+      "journal": "See",
+      "manettes": "Test",
+      "hdrcal": "Calibrate",
+      "accueil": "Show",
+      "licences": "See the list",
+      "version": "Check",
+      "relance": "Restart",
+      "essai": "Try for 15 s",
+      "reveil": "See Admin",
+      "versionapp": "Check",
+      "essaireveil": "Wake {c}"
+    },
+    "faits": {
+      "whatThisTvCanDo": "What this TV can do",
+      "rows": {
+        "0": {
+          "0": "Screen"
+        },
+        "1": {
+          "0": "Decoding"
+        },
+        "2": {
+          "0": "Sharp text (4:4:4)"
+        },
+        "3": {
+          "0": "Sound output"
+        },
+        "4": {
+          "0": "Sound delay"
+        }
+      }
+    },
+    "comptes": {
+      "0": "Your accounts",
+      "1": "To add an account, a code appears and you approve it from your phone."
+    },
+    "raccourcis": {
+      "0": {
+        "0": "Session menu",
+        "1": "Back, or L1 + R1 + Start + Select"
       },
-      "pcReprise": "Taking back in {t}",
-      "pcTout": "right now",
-      "dispo": "Available",
-      "dispoT": "Your time slot: Saturday, 14:00 to 18:00.",
-      "emprunter": "Borrow",
-      "occupe": "Busy",
-      "occupeT": "{h} is using it. You can ask to borrow it.",
-      "demander": "Ask {h}",
-      "ailleurs": "Lent to someone else",
-      "ailleursT": "Come back a little later.",
-      "verrou": "Locked",
-      "verrouT": "{h} has to open their Windows session first.",
-      "off": "Lending off",
-      "offT": "{h} isn’t lending this computer at the moment.",
-      "hors": "Offline",
-      "horsT": "The computer is switched off or asleep.",
-      "attente": "Waiting for {h}…",
-      "attenteT": "Without an answer, the request ends in {t}.",
-      "refus": "{h} declined.",
-      "refusT": "You can ask another time.",
-      "muet": "{h} didn’t answer.",
-      "muetT": "The request lasted 2 minutes. You can send it again.",
-      "redemander": "Ask again",
-      "fermer": "Close",
-      "vos": "Your computers",
-      "prep": "Getting the computer ready",
-      "mdp": "Borrow from {h}",
-      "mdpT": "With the account {h} gave you.",
-      "identifiant": "Username",
-      "motdepasse": "Password",
-      "retenir": "Remember the password",
-      "afficher": "Show",
-      "masquer": "Hide",
-      "mdpFaux": "Username or password refused.",
-      "adresse": "Address of the computer",
-      "codeA": "Join with a code",
-      "codeAT": "The six digits {h} gave you.",
-      "rejoindre": "Join",
-      "lien": "{h} is lending you their computer.",
-      "lienT": "It’s added to your home screen. You’ll borrow it with your username, “sam”.",
-      "ajouter": "Add",
-      "compteT": "On the same network as the computer. Otherwise, ask {h} for the link.",
-      "compteTi": "With a friend account",
-      "ajoute": "{n} has been added.",
-      "inv": "Add {n}",
-      "invT": "This invitation adds the computer to your devices. Enter the password given with the code.",
-      "invB": "Add the computer",
-      "invFaux": "Password refused.",
-      "arrive": "Getting {h}’s computer ready",
-      "bonne": "Have a good game, {a}",
-      "derniere": "Last game",
-      "permise": "Allowed app",
-      "derniereT": "Pick up where you left off.",
-      "steamA": "In Big Picture, with your Steam account.",
-      "autre": "Close it to come back to the launcher.",
-      "jeuT": "Close it to come back to the launcher.",
-      "reprendreJ": "Resume {t}",
-      "par": "Lent by {h}",
-      "reste": "1 h 20 left",
-      "rendre": "Give back the computer",
-      "rendreQ": "Give the computer back to {h}?",
-      "rendreT": "Your games will close. You can borrow it another time.",
-      "ouvre": "Opening {t}…",
-      "ouvert": "{t} is open. Close it to come back to the launcher.",
-      "aides": {
-        "0": "Open",
-        "1": "Back",
-        "2": "Move"
+      "1": {
+        "0": "Up one level",
+        "1": "Back"
       },
-      "avis": "{h} is taking the computer back in {t}",
-      "avisT": "Save your game.",
-      "avisC": "Save now",
-      "finiR": "{h} took back the computer.",
-      "finiRT": "Your games are closed. See you soon, {a}.",
-      "finiA": "You gave the computer back.",
-      "perduA": "The connection dropped.",
-      "perduAT": "The computer will wait for you for {t}. Your game is still open.",
-      "revenir": "Come back",
-      "regarder": "Watch {n}",
-      "regarderT": "You’ll see {h}’s screen, without being able to touch it.",
-      "ecran": "Screen {i}",
-      "principal": "main",
-      "vousR": "You’re watching {n}",
-      "spectateur": "Spectator",
-      "changer": "Screen",
-      "arreter": "Stop watching",
-      "regB": "Watch",
-      "regQ": "Which screen?"
+      "2": {
+        "0": "Click",
+        "1": "OK or A"
+      },
+      "3": {
+        "0": "Right-click",
+        "1": "Play/Pause or X"
+      },
+      "4": {
+        "0": "Statistics",
+        "1": "L1 + R1 + Start + Y"
+      }
+    },
+    "cmd": {
+      "0": "Remote",
+      "1": "Pointer and click",
+      "2": "Session menu",
+      "3": "Controllers",
+      "4": "Keyboard"
+    },
+    "langue": {
+      "0": "Good evening",
+      "1": "Your computers are waiting for you."
+    },
+    "endDates": {
+      "sendTheLog": "Send the log",
+      "whatTheLogContains": "What the log contains",
+      "aTextFileThatTells": "A text file that tells what the app did. It helps to understand a fault.",
+      "oui": {
+        "0": "This TV and its system",
+        "1": "The version of KyberNow Link",
+        "2": "The last times the app closed",
+        "3": "Its latest messages"
+      },
+      "neverInIt": "Never in it",
+      "refused": {
+        "0": "Your passwords",
+        "1": "Your codes and access rights",
+        "2": "The picture and sound of your sessions"
+      },
+      "showTheQrCode": "Show the QR code",
+      "cancel": "Cancel",
+      "nothingHasBeenSentYet": "Nothing has been sent yet.",
+      "preparingTheLog": "Preparing the log…",
+      "uploadingTheLog": "Uploading the log…",
+      "scanThisQrCodeWith": "Scan this QR code with your phone, then save or share the log.",
+      "encryptedOnThisDeviceOnly": "Encrypted on this device: only this QR code opens it. It works once, for one hour.",
+      "minLeft": "{m} min left",
+      "done": "Done",
+      "logOpenedOnThePhone": "Log opened on the phone.",
+      "saveItOrShareIt": "Save it or share it from the phone: the link won’t work again.",
+      "thisQrCodeHasExpired": "This QR code has expired.",
+      "theUploadedLogHasBeen": "The uploaded log has been deleted.",
+      "newQrCode": "New QR code",
+      "theRelayIsntAnswering": "The relay isn’t answering",
+      "checkTheInternetConnectionThen": "Check the internet connection, then try again.",
+      "tryAgain": "Try again",
+      "thisRelayDoesntTakeLogs": "This relay doesn’t take logs yet",
+      "itsManagerNeedsToUpdate": "Its manager needs to update it.",
+      "tooManyUploads": "Too many uploads",
+      "tryAgainInAnHour": "Try again in an hour.",
+      "qrCodeForTheLog": "QR code for the log"
     }
+  },
+  "lend": {
+    "atS": "At {x}’s",
+    "onThePcsOwnScreen": "On the PC’s own screen",
+    "sComputer": "{h}’s computer",
+    "lend": "Lend {n}",
+    "nothingIsLent": "Nothing is lent",
+    "aCodeIsReady": "A code is ready",
+    "theFriendsPassword": "The friend’s password",
+    "borrowRequest": "Borrow request",
+    "requestDeclined": "Request declined",
+    "noAnswer": "No answer",
+    "theFriendsTimeSlot": "The friend’s time slot",
+    "timeSlotCancelledByThe": "Time slot cancelled by the host",
+    "arrival": "Arrival",
+    "launcher": "Launcher",
+    "inAGame": "In a game",
+    "takingBackIn": "Taking back in {duree}",
+    "takenBack": "Taken back",
+    "givenBackByTheFriend": "Given back by the friend",
+    "connectionLost": "Connection lost",
+    "computerBusy": "Computer busy",
+    "lentToSomeoneElse": "Lent to someone else",
+    "computerLocked": "Computer locked",
+    "lendingOff": "Lending off",
+    "computerOffline": "Computer offline",
+    "invitationLinkReceived": "Invitation link received",
+    "addWithAFriendAccount": "Add with a friend account",
+    "invitationWithAPassword": "Invitation with a password",
+    "watchChooseTheScreen": "Watch: choose the screen",
+    "watchUnderWay": "Watch: under way",
+    "theLoanMomentByMoment": "The loan, moment by moment",
+    "whatTheFriendSeesWhen": "What the friend sees when it can’t happen",
+    "addTheComputer": "Add the computer",
+    "watchWithAnAccount": "Watch with an account",
+    "online": "Online",
+    "connect": "Connect",
+    "lendTheComputer": "Lend the computer",
+    "lentTo": "Lent to {a}",
+    "until": "Until {t}",
+    "takeBackTheComputer": "Take back the computer",
+    "willHave2MinutesTo": "{a} will have 2 minutes to save.",
+    "isSavingTheirGame": "{a} is saving their game.",
+    "takingBackIn2": "Taking back in {t}",
+    "takeBackRightNow": "Take back right now",
+    "gettingTheComputerReadyFor": "Getting the computer ready for {a}",
+    "theComputerIsYoursAgain": "The computer is yours again",
+    "yourWindowsSessionStayedOpen": "Your Windows session stayed open, just as you left it.",
+    "gaveTheComputerBack": "{a} gave the computer back.",
+    "isNoLongerConnected": "{a} is no longer connected",
+    "theLoanStaysOpenFor": "The loan stays open for 15 minutes, in case they come back.",
+    "duration": "Duration",
+    "dureeV": {
+      "0": "1 h",
+      "1": "2 h",
+      "2": "4 h",
+      "3": "No limit"
+    },
+    "steamAccount": "Steam account",
+    "steamV": {
+      "0": "Theirs",
+      "1": "Yours"
+    },
+    "steamT": {
+      "0": "{a} signs in with their own. Your accounts are set aside.",
+      "1": "{a} plays with your games and your saves."
+    },
+    "createACode": "Create a code",
+    "forOneSessionValidFor": "For one session, valid for 24 h.",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "cancelTheCode": "Cancel the code",
+    "yourFriendEntersThisCode": "Your friend enters this code with “Join with a code”, or opens the link in a browser.",
+    "aGameCanReadYour": "A game can read your files. Lend the computer to people you trust.",
+    "cancel": "Cancel",
+    "wantsToBorrowTheComputer": "{a} wants to borrow the computer.",
+    "ifYouAcceptYourSession": "If you accept, your session closes.",
+    "awayFromHome": "{d} · away from home",
+    "accept": "Accept",
+    "decline": "Decline",
+    "sTimeSlot": "{a}’s time slot",
+    "theComputerIsLentTo": "The computer is lent to them in {t}.",
+    "yourSessionWillCloseNot": "Your session will close. “Not this time” only cancels this slot.",
+    "gotIt": "Got it",
+    "notThisTime": "Not this time",
+    "timeSlotCancelled": "Time slot cancelled",
+    "hasBeenToldTheNext": "{a} has been told. The next slot stays: {creneau}.",
+    "isKeepingTheComputerThis": "{h} is keeping the computer this time.",
+    "todaysTimeSlotIsCancelled": "Today’s time slot is cancelled. Your next one still stands: {creneau}.",
+    "allowedApps": "Allowed apps",
+    "steamAndGames": "Steam and {n} games",
+    "apps": "{n} apps",
+    "steamAndGamesAllowedBy": "Steam and {n} games allowed by {h}",
+    "appsAllowedBy": "{n} apps allowed by {h}",
+    "nombres": {
+      "0": "no",
+      "1": "one",
+      "2": "two",
+      "3": "three",
+      "4": "four",
+      "5": "five",
+      "6": "six",
+      "7": "seven",
+      "8": "eight",
+      "9": "nine"
+    },
+    "youDeclinedSRequest": "You declined {a}’s request.",
+    "sRequestHasExpired": "{a}’s request has expired.",
+    "computerLentTo": "Computer lent to {a}",
+    "toTakeBackTheComputer": "To take back the computer, press Enter.",
+    "takeBackTheComputer2": "Take back the computer?",
+    "has2MinutesToSave": "{a} has 2 minutes to save.",
+    "touches": {
+      "0": "Enter",
+      "1": "take back",
+      "2": "Esc",
+      "3": "cancel"
+    },
+    "takingBackIn3": "Taking back in {t}",
+    "rightNow": "right now",
+    "available": "Available",
+    "yourTimeSlot": "Your time slot: {creneau}.",
+    "borrow": "Borrow",
+    "busy": "Busy",
+    "isUsingItYouCan": "{h} is using it. You can ask to borrow it.",
+    "ask": "Ask {h}",
+    "comeBackALittleLater": "Come back a little later.",
+    "locked": "Locked",
+    "hasToOpenTheirWindows": "{h} has to open their Windows session first.",
+    "isntLendingThisComputerAt": "{h} isn’t lending this computer at the moment.",
+    "offline": "Offline",
+    "theComputerIsSwitchedOff": "The computer is switched off or asleep.",
+    "waitingFor": "Waiting for {h}…",
+    "withoutAnAnswerTheRequest": "Without an answer, the request ends in {t}.",
+    "declined": "{h} declined.",
+    "youCanAskAnotherTime": "You can ask another time.",
+    "didntAnswer": "{h} didn’t answer.",
+    "theRequestLasted2Minutes": "The request lasted 2 minutes. You can send it again.",
+    "askAgain": "Ask again",
+    "close": "Close",
+    "yourComputers": "Your computers",
+    "gettingTheComputerReady": "Getting the computer ready",
+    "borrowFrom": "Borrow from {h}",
+    "withTheAccountGaveYou": "With the account {h} gave you.",
+    "username": "Username",
+    "password": "Password",
+    "rememberThePassword": "Remember the password",
+    "show": "Show",
+    "hide": "Hide",
+    "usernameOrPasswordRefused": "Username or password refused.",
+    "addressOfTheComputer": "Address of the computer",
+    "joinWithACode": "Join with a code",
+    "theSixDigitsGaveYou": "The six digits {h} gave you.",
+    "join": "Join",
+    "isLendingYouTheirComputer": "{h} is lending you their computer.",
+    "itsAddedToYourHome": "It’s added to your home screen. You’ll borrow it with your username, “{identifiant}”.",
+    "add": "Add",
+    "onTheSameNetworkAs": "On the same network as the computer. Otherwise, ask {h} for the link.",
+    "withAFriendAccount": "With a friend account",
+    "hasBeenAdded": "{n} has been added.",
+    "add2": "Add {n}",
+    "thisInvitationAddsTheComputer": "This invitation adds the computer to your devices. Enter the password given with the code.",
+    "passwordRefused": "Password refused.",
+    "gettingSComputerReady": "Getting {h}’s computer ready",
+    "haveAGoodGame": "Have a good game, {a}",
+    "lastGame": "Last game",
+    "allowedApp": "Allowed app",
+    "pickUpWhereYouLeft": "Pick up where you left off.",
+    "inBigPictureWithYour": "In Big Picture, with your Steam account.",
+    "closeItToComeBack": "Close it to come back to the launcher.",
+    "closeItToComeBackTo": "Close it to come back to the launcher.",
+    "resume": "Resume {t}",
+    "lentBy": "Lent by {h}",
+    "left": "{duree} left",
+    "giveBackTheComputer": "Give back the computer",
+    "giveTheComputerBackTo": "Give the computer back to {h}?",
+    "yourGamesWillCloseYou": "Your games will close. You can borrow it another time.",
+    "opening": "Opening {t}…",
+    "isOpenCloseItTo": "{t} is open. Close it to come back to the launcher.",
+    "aides": {
+      "0": "Open",
+      "1": "Back",
+      "2": "Move"
+    },
+    "isTakingTheComputerBack": "{h} is taking the computer back in {t}",
+    "saveYourGame": "Save your game.",
+    "saveNow": "Save now",
+    "tookBackTheComputer": "{h} took back the computer.",
+    "yourGamesAreClosedSee": "Your games are closed. See you soon, {a}.",
+    "youGaveTheComputerBack": "You gave the computer back.",
+    "theConnectionDropped": "The connection dropped.",
+    "theComputerWillWaitFor": "The computer will wait for you for {t}. Your game is still open.",
+    "comeBack": "Come back",
+    "watch": "Watch {n}",
+    "youllSeeSScreenWithout": "You’ll see {h}’s screen, without being able to touch it.",
+    "screen": "Screen {i}",
+    "main": "main",
+    "youreWatching": "You’re watching {n}",
+    "spectator": "Spectator",
+    "screen2": "Screen",
+    "stopWatching": "Stop watching",
+    "watch2": "Watch",
+    "whichScreen": "Which screen?"
   }
 }

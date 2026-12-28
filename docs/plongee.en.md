@@ -55,7 +55,7 @@ An opaque surface filling the scene. A single full-screen triangle; everything i
 | `S` | float | Side of the block: `0.965 × side in the mockup × density` |
 | `ir` | vec2 | Size of the computer's picture, in pixels |
 | `im` | texture | That picture, with all its mipmaps, trilinear; framed to fill (`cover`) |
-| `ptr` | vec2 | Tilt, −1 to 1 per axis, multiplied by `1 − ouv`; 0 with reduced motion and with touch |
+| `ptr` | vec2 | Tilt (“Pointer”, below), multiplied by `1 − ouv`; 0 with reduced motion and with touch |
 | `feu` | float | Beam lit from one end to the other, 0 to 1 |
 | `ouv` | float | Opening: 0 closed, 1 the picture fills the surface |
 | `fx` | float | `max(0, ouv)` |
@@ -89,14 +89,14 @@ What the program does, in order:
 
 - **Only when an input changes**: no loop at rest. The block is still on the home screen.
 - Density: at most 1.5 pixels per point, and 1920 pixels wide.
-- Pointer: the tilt closes 12% of the gap per frame at 60 Hz; compute it from elapsed time at another rate. Amplitude: 9° in Link, that is `ptr = 1` at the end.
+- **Pointer** at (px, py), on a W × H surface, block centred at (Cx, Cy): the target is `ptr.x = clamp(1.5 × (px − Cx) / W)` and `ptr.y = 0.7 × clamp(1.5 × (py − Cy) / H)`, clamped from −1 to 1. Pointer gone, touch or reduced motion: (0, 0). The tilt closes 12% of the gap per frame at 60 Hz: at another rate, `1 − 0.88^(60 × frame duration in seconds)`. This is for Link (9°); the identity page goes up to 11/9 and the site up to 8/9.
 - Changing the picture: keep the old render and fade it over 420 ms. Changing the tint: the colour closes 12% of the gap per frame at 60 Hz.
 - The surface is released as soon as the session covers the screen, once the dive is over.
 
 ## The computer's picture
 
 - The last picture of the session, kept on the device, reduced to at most 1920 pixels wide, in SDR (an HDR picture is brought to SDR first).
-- Without a picture (first launch, “Keep the last image” off): `fond = 0`.
+- Without a picture (first launch, “Keep the last image” off): `fond = 0`, an opaque black 1 × 1 texture bound to `im`, and `ir = (16, 9)`. The program still reads `im` for the crystal, which then shows only its facets (`reference/sans-image`). Never leave `im` without a texture: only WebGL guarantees black.
 - While connecting, it may be replaced by the first picture received as soon as `ouv` > 0.
 
 ## Fallback without a graphics card
@@ -125,7 +125,9 @@ From back to front:
 3. if `ouv` > 0, the sharp picture, framed to fill and enlarged by `1 + 0.14 (1 − f)`, clipped by the quadrilateral P(B, −w), P(B, w), P(−B, w), P(−B, −w), where `P(a, b) = (cx + (a + b) r, cy + (b − a) r)`; whole at `ouv` = 1;
 4. the plaster half `g-<nuit|jour>`, a square of side `s` centred at (cx, cy), enlarged by `k` about its centre and moved by (−w r, −w r);
 5. the crystal half `d-<tint>-<nuit|jour>`, likewise, moved by (+w r, +w r); on top, the same in “screen” mode, opacity `0.42 feu` when dark and `0.3 feu` when light;
-6. closed block: the beam, from the point (3.65%, 96.77%) of the square, 130.96% of the side long, at −45.26°, colour `core`; thickness `max(1.4, 0.0042 s)` at rest, then `max(2, 0.0095 s)` over the `feu` share of its length; open block: a 2.5-point line on each edge of the band, opacity `0.95 × min(1, 1.6 (1 − f))`.
+6. the beam's **glow** on the plaster, clipped to the outline of `g`: a 135° gradient over the square, with opacity `0.12 + 0.88 feu`, following the plaster half. When dark, normal mode: transparent at 35%, `rgb(128 92 255)` at 0.13 at 42%, `rgb(140 100 255)` at 0.5 at 48.6%, `rgb(196 172 255)` at 0.86 at 50%. When light, “multiply” mode: transparent at 36%, `rgb(122 88 255)` at 0.16 at 42%, `rgb(140 100 255)` at 0.62 at 49.5%, `rgb(190 165 255)` at 0.95 at 50%. In Glacier, the same places as when dark, from 36%: `rgb(40 180 225)` at 0.14, `rgb(50 190 235)` at 0.5, `rgb(170 235 255)` at 0.86; when light, it keeps “multiply” mode;
+7. if `ouv` > 0, the **sides** of the cut: on each half, a band along the cut, towards the inside of the opening, `t = min(0.42 w, 0.042 s) × r` wide in x and in y, a 135° gradient: `#6D5BFF` at 30%, `#B9A8FF` at 49%, `#F4F1FF` at 50%, `#A893FF` at 51%, `#6D5BFF` at 70% (Glacier: `#1F9CC4`, `#A5E6FA`, `#F4FCFF`, `#86DCF5`, `#1F9CC4`). They follow the shift and scale of their half, and go under its face;
+8. closed block: the beam, from the point (3.65%, 96.77%) of the square, 130.96% of the side long, at −45.26°, colour `core`; thickness `max(1.4, 0.0042 s)` at rest, then `max(2, 0.0095 s)` over the `feu` share of its length; open block: a 2.5-point line on each edge of the band, opacity `0.95 × min(1, 1.6 (1 − f))`.
 
 Computer off: `d-eteint-<nuit|jour>`, the plaster at 42% of its brightness when dark and 80% when light, no beam, no floor.
 
@@ -163,5 +165,8 @@ The block is decorative: the computer's state is always written next to it. For 
 
 - The grain uses `fract(sin(…) × 43758.5453)`: in medium precision it draws patterns. Require `highp`, or replace it.
 - `textureLod` in the pixel program needs OpenGL ES 3.0. With ES 2.0, go to level 2.
+- **`mod` of a negative number**: the mirrored wrap of the picture, `abs(mod(u + 1, 2) − 1)`, reads negative values. GLSL's `mod` keeps the sign of the divisor; Metal's and HLSL's `fmod`, that of the dividend. Write `x − y × floor(x / y)`.
+- **`smoothstep` with reversed edges** (`smoothstep(0.98, 0.42, x)`), used everywhere: undefined in GLSL, Metal and HLSL, even though it works on most cards. Write the formula: `t = clamp((x − a) / (b − a))`, then `t² (3 − 2t)`.
+- **`texture` after a `continue`**: in the loop over the two halves, the automatic level of `texture(cx, u)` is undefined, because neighbouring pixels may have left the loop. That read is not used (B channel): remove it. All the others give their level (`textureLod`, `texelFetch`): `sample(…, level(l))` in Metal, `SampleLevel` and `Load` in HLSL.
 - Metal and Direct3D have texture y pointing down, like the program's coordinates: the flip in the vertex program is specific to OpenGL.
 - The refraction was computed for a crystal at the bottom right: the block on the home screen is always Link's, never the Station's.
