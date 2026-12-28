@@ -38,6 +38,9 @@ mod lend;
 mod media;
 #[cfg(target_os = "android")]
 mod playstation;
+/// Les images à écarter jusqu'à Android 11, essayées hors d'Android.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod pacing;
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod pyrowave;
 #[cfg(target_os = "android")]

@@ -1,0 +1,41 @@
+diff --git a/kyproto/src/protocol/clock_sync.rs b/kyproto/src/protocol/clock_sync.rs
+index d193b5e..6ea3c9f 100644
+--- a/kyproto/src/protocol/clock_sync.rs
++++ b/kyproto/src/protocol/clock_sync.rs
+@@ -20,6 +20,7 @@
+ 
+ use crate::ProtocolError;
+ use crate::clock;
++use crate::feedback::NUMBERED;
+ use crate::router::KyChannel;
+ use crate::runtime::{self, Duration};
+ 
+@@ -81,7 +82,9 @@ fn validate_sync_response(
+             response.len()
+         )));
+     }
+-    let endpoint_id = u16::from_be_bytes([response[0], response[1]]);
++    // KyberNow: the router removes the number of a numbered datagram, not the
++    // mark it leaves on the id (feedback channel).
++    let endpoint_id = u16::from_be_bytes([response[0], response[1]]) & !NUMBERED;
+     if endpoint_id != expected_endpoint_id {
+         return Err(ProtocolError::new(format!(
+             "clock sync endpoint id mismatch: expected {}, got {}",
+@@ -275,6 +278,17 @@ mod tests {
+         assert!(result.is_err());
+     }
+ 
++    /// The Station numbers its datagrams as soon as the feedback channel opens,
++    /// sometimes before its first answer: the clock would stay unknown.
++    #[test]
++    fn client_response_numbered_returns_ok() {
++        let mut response = BytesMut::zeroed(30);
++        response[..2].copy_from_slice(&(0x000A | NUMBERED).to_be_bytes());
++        let response = response.freeze();
++        assert!(validate_sync_response(&response, 0x000A).is_ok());
++        assert!(validate_sync_response(&response, 0x000B).is_err());
++    }
++
+     #[test]
+     fn client_response_valid_returns_ok() {
+         let mut buf = BytesMut::with_capacity(30);

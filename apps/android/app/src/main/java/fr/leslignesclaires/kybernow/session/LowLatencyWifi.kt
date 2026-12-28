@@ -1,6 +1,9 @@
 package fr.leslignesclaires.kybernow.session
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.util.Log
 
@@ -9,6 +12,9 @@ import android.util.Log
  * regroupe les réceptions (pics de latence, rafales de pertes, images clés redemandées, puis relances sans image et
  * session coupée). `FLAG_KEEP_SCREEN_ON` garde l'écran, pas la radio. Pris au premier plan (`onResume`), rendu en
  * arrière-plan (`onPause`) et à la fin ; Android ne l'applique qu'à l'app au premier plan, écran allumé.
+ *
+ * Pas quand l'image passe par le câble : il n'y servirait à rien, et le Wi-Fi resterait éveillé à côté du Bluetooth
+ * d'une manette (souvent la même puce et la même antenne). Le réseau est suivi : câble débranché, il est pris.
  */
 class LowLatencyWifi(context: Context) {
     private val lock: WifiManager.WifiLock? = runCatching {
@@ -16,12 +22,52 @@ class LowLatencyWifi(context: Context) {
             ?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "kybernow:session")
             ?.apply { setReferenceCounted(false) }
     }.getOrNull()
+    private val network = context.applicationContext.getSystemService(ConnectivityManager::class.java)
 
+    /** Coupé par l'APK d'essai ([PadTrial]). */
+    @Volatile var allowed = true
+        set(v) {
+            field = v
+            refresh()
+        }
+    private var watch: ConnectivityManager.NetworkCallback? = null
+    private var asked = false
+
+    /** Le verrou est tenu (journal). */
+    val held: Boolean get() = runCatching { lock?.isHeld == true }.getOrDefault(false)
+
+    @Synchronized
     fun acquire() {
-        runCatching { lock?.takeIf { !it.isHeld }?.acquire() }.onFailure { Log.w("KyberNow", "Wi-Fi faible latence refusé : ${it.message}") }
+        asked = true
+        refresh()
+        if (watch != null || network == null) return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(n: Network, caps: NetworkCapabilities) = apply(caps)
+        }
+        if (runCatching { network.registerDefaultNetworkCallback(cb) }.isSuccess) watch = cb
     }
 
+    private fun refresh() = apply(runCatching { network?.getNetworkCapabilities(network.activeNetwork) }.getOrNull())
+
+    @Synchronized
     fun release() {
+        asked = false
+        watch?.let { runCatching { network?.unregisterNetworkCallback(it) } }
+        watch = null
         runCatching { lock?.takeIf { it.isHeld }?.release() }
+    }
+
+    @Synchronized
+    private fun apply(caps: NetworkCapabilities?) {
+        if (!asked) return
+        val want = useful(caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true, caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) &&
+            allowed
+        runCatching { lock?.let { if (want && !it.isHeld) it.acquire() else if (!want && it.isHeld) it.release() } }
+            .onFailure { Log.w("KyberNow", "Wi-Fi faible latence refusé : ${it.message}") }
+    }
+
+    companion object {
+        /** Le verrou sert, sauf quand on sait que le réseau passe par le câble seul. */
+        fun useful(ethernet: Boolean, wifi: Boolean) = wifi || !ethernet
     }
 }

@@ -25,6 +25,9 @@ object Native {
      */
     @JvmStatic external fun pyrowaveProbe(): String
 
+    /** Un balayage de l'écran ([atNs], horloge de `System.nanoTime`) et leur période en ns ; 0 : plus mesuré. */
+    @JvmStatic external fun screenVsync(atNs: Long, periodNs: Double, television: Boolean)
+
     // Profil Auto (docs/profil-auto.md ; apps/android/jni/src/autotest.rs).
     /**
      * Lance le test des conditions sur un fil du cœur : [console] est une poignée de `consoleNew…` que le test prend

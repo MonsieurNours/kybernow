@@ -33,6 +33,9 @@ const MAX_OFFSETS: usize = 15;
 /// Une image montrée attend sa mesure du serveur une seconde.
 const LATE_METRIC_MICROS: i64 = 1_000_000;
 
+/// Secondes d'image d'affilée sans aucune mesure avant de le dire au journal.
+const UNMEASURED_SECONDS: u32 = 10;
+
 /// Horloge de l'appareil dans laquelle Kyber exprime l'écart d'horloge, en µs :
 /// la même que kyproto (QueryPerformanceCounter sous Windows, CLOCK_MONOTONIC
 /// ailleurs).
@@ -122,6 +125,9 @@ pub struct Second {
     /// Médiane de la latence capture → affichage.
     pub latency_ms: Option<f64>,
     pub chain: Option<ChainTimes>,
+    /// Décodage et affichage sur l'appareil, mesurés même quand l'ordinateur
+    /// n'envoie pas ses heures (médianes de la seconde, ms).
+    pub local: Option<(f64, f64)>,
     /// Images montrées, images avec une latence mesurée, images montrées
     /// sans mesure (du serveur) ou avec une valeur absurde.
     pub displayed: u32,
@@ -216,6 +222,12 @@ struct Inner {
     /// Mesures reçues de l'ordinateur par étape (journal, une fois par flux).
     kinds: [u32; 4],
     kinds_logged: bool,
+    /// Décodage et affichage de chaque image montrée de la seconde (ms).
+    local: [Vec<f64>; 2],
+    /// Dernière latence écartée (ms), et secondes d'image d'affilée sans une
+    /// seule mesure (journal, une fois par flux).
+    absurd_ms: Option<f64>,
+    unmeasured: u32,
 }
 
 impl Inner {
@@ -276,6 +288,7 @@ impl Inner {
         let ms = (at - (captured - offset)) as f64 / 1000.0;
         // Écarte les valeurs absurdes (horloge pas encore recalée).
         if !(ms > 0.0 && ms < 2000.0) {
+            self.absurd_ms = Some(ms);
             self.second.rejected += 1;
             return;
         }
@@ -467,6 +480,11 @@ impl LatencyTracker {
         self.shown.store(true, Ordering::Relaxed);
         let mut i = self.inner.lock().unwrap();
         i.second.displayed += 1;
+        // `displayed` seul : pas d'étape connue.
+        if decoded > received {
+            i.local[0].push((decoded - received) as f64 / 1000.0);
+            i.local[1].push((at - decoded).max(0) as f64 / 1000.0);
+        }
         if i.done.contains(&pts) {
             return;
         }
@@ -533,7 +551,21 @@ impl LatencyTracker {
                 if i.offsets.is_empty() { "absent" } else { "présent" }
             );
         }
+        if i.second.displayed > 0 {
+            i.unmeasured = if i.second.measured > 0 { 0 } else { i.unmeasured.saturating_add(1) };
+            if i.unmeasured == UNMEASURED_SECONDS {
+                log::warn!(
+                    "latence : aucune image mesurée depuis {UNMEASURED_SECONDS} s (de l'ordinateur : capture {}, envoi {} ; décalage d'horloge {} ; dernière valeur écartée {})",
+                    i.kinds[0],
+                    i.kinds[3],
+                    if i.offsets.is_empty() { "absent" } else { "présent" },
+                    i.absurd_ms.map_or("aucune".to_string(), |v| format!("{v:.0} ms"))
+                );
+            }
+        }
         let mut out = std::mem::take(&mut i.second);
+        let [mut decode, mut display] = std::mem::take(&mut i.local);
+        out.local = median(&mut decode).zip(median(&mut display));
         out.rtt_ms = i.rtt_ms;
         let mut samples = std::mem::take(&mut i.samples);
         if let Some(m) = median(&mut samples) {
@@ -605,6 +637,20 @@ mod tests {
             assert_eq!(clock::timespec_micros(12, 345_678_901), 12_345_678);
             assert_eq!(clock::timespec_micros(i64::MAX, 0), i64::MAX);
         }
+    }
+
+    /// Ordinateur muet (ticket 14) : le décodage et l'affichage de l'appareil se lisent quand même.
+    #[test]
+    fn etapes_de_l_appareil_sans_l_ordinateur() {
+        let t = LatencyTracker::new();
+        for k in 0..3 {
+            let at = 1_000_000 + k * 16_667;
+            t.frame_displayed(k as u64, at, at + 9_000, at + 25_000);
+        }
+        let s = t.drain();
+        assert_eq!((s.displayed, s.measured, s.latency_ms, s.chain), (3, 0, None, None));
+        assert_eq!(s.local, Some((9.0, 16.0)));
+        assert_eq!(t.drain().local, None);
     }
 
     #[test]
