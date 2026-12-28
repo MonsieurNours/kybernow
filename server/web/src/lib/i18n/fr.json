@@ -1,4 +1,64 @@
 {
+  "cristal": {
+    "seen": "Vu {when}",
+    "seenF": "Vue {when}",
+    "inSession": "En session",
+    "on": "{day}",
+    "justNow": "À l’instant",
+    "browser": "Navigateur",
+    "seconds": "{n} s",
+    "path": "Votre ordinateur, le relais et vos appareils",
+    "blocked": "bloqué",
+    "slot": "{days}, {start} – {end}",
+    "friend": "Peut emprunter l’ordinateur",
+    "friendSlot": "Peut emprunter l’ordinateur {slot}",
+    "personAccount": "Compte KyberNow",
+    "personBlocked": "Compte KyberNow · bloqué",
+    "right": {
+      "admin": "Administrer",
+      "session": "Ouvrir le bureau",
+      "lend": "Emprunter l’ordinateur",
+      "share": "Rejoindre vos partages"
+    },
+    "home": {
+      "starting": "La Station démarre. Vos appareils pourront se connecter dans quelques secondes.",
+      "stopped": "La Station est arrêtée : vos appareils ne peuvent pas se connecter.",
+      "goodUpdate": "Vos appareils peuvent se connecter. Une mise à jour de la Station est prête.",
+      "checkedNow": "Vérifié à l’instant",
+      "locked": "Accès hors de chez vous bloqué quelques minutes"
+    },
+    "access": {
+      "startOf": "Au début des sessions de {name}",
+      "more": "Comptes et prêt",
+      "noSubject": "cet accès n’est pas encore dans la liste",
+      "addedNotTrusted": "{name} peut se connecter, mais n’est pas un appareil de confiance : {why}"
+    },
+    "add": {
+      "waiting": "En attente de votre appareil",
+      "waitingText": "Son code s’affichera ici dès qu’il demandera l’accès."
+    },
+    "invite": {
+      "name": "Donnez-lui un nom."
+    },
+    "users": {
+      "name": "Choisissez un identifiant.",
+      "usedBy": "Utilisé par {devices}",
+      "unused": "Aucun appareil ne l’utilise encore"
+    },
+    "entry": {
+      "wrong": "Ce n’est pas le bon mot de passe. Il vous reste {n} essais.",
+      "wrongOne": "Ce n’est pas le bon mot de passe. Il vous reste un essai.",
+      "blocked": "Trop d’essais. Réessayez dans {n} min.",
+      "changed": "Mot de passe changé. Les autres sessions d’Admin sont fermées.",
+      "blockedWhy": "Cette adresse attend un moment après cinq essais ratés, plus longtemps à chaque fois. Vos appareils, eux, peuvent toujours se connecter.",
+      "blockedSoon": "Trop d’essais. Réessayez dans {n} s."
+    },
+    "band": {
+      "silent": "La Station ne répond pas. Nouvel essai en cours.",
+      "pending": "La Station redémarrera à la fin de la session en cours pour {reason}.",
+      "restartNow": "Redémarrer maintenant"
+    }
+  },
   "common": {
     "list": "{rest} et {last}",
     "error": "Erreur {status}",

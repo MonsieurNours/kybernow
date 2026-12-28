@@ -1,4 +1,64 @@
 {
+  "cristal": {
+    "seen": "Seen {when}",
+    "seenF": "Seen {when}",
+    "inSession": "In session",
+    "on": "on {day}",
+    "justNow": "Just now",
+    "browser": "Browser",
+    "seconds": "{n} s",
+    "path": "Your computer, the relay and your devices",
+    "blocked": "blocked",
+    "slot": "on {days}, {start} to {end}",
+    "friend": "Can borrow the computer",
+    "friendSlot": "Can borrow the computer {slot}",
+    "personAccount": "KyberNow account",
+    "personBlocked": "KyberNow account · blocked",
+    "right": {
+      "admin": "Administer",
+      "session": "Open the desktop",
+      "lend": "Borrow the computer",
+      "share": "Join your shares"
+    },
+    "home": {
+      "starting": "The Station is starting. Your devices will be able to connect in a few seconds.",
+      "stopped": "The Station is stopped: your devices can’t connect.",
+      "goodUpdate": "Your devices can connect. An update of the Station is ready.",
+      "checkedNow": "Checked just now",
+      "locked": "Access away from home blocked for a few minutes"
+    },
+    "access": {
+      "startOf": "When a session from {name} starts",
+      "more": "Accounts and lending",
+      "noSubject": "this access isn’t in the list yet",
+      "addedNotTrusted": "{name} can connect, but isn’t a trusted device: {why}"
+    },
+    "add": {
+      "waiting": "Waiting for your device",
+      "waitingText": "Its code will appear here as soon as it asks for access."
+    },
+    "invite": {
+      "name": "Give it a name."
+    },
+    "users": {
+      "name": "Choose a user name.",
+      "usedBy": "Used by {devices}",
+      "unused": "No device uses it yet"
+    },
+    "entry": {
+      "wrong": "That isn’t the right password. You have {n} tries left.",
+      "wrongOne": "That isn’t the right password. You have one try left.",
+      "blocked": "Too many tries. Try again in {n} min.",
+      "changed": "Password changed. The other Admin sessions are closed.",
+      "blockedWhy": "This address waits for a while after five wrong tries, longer each time. Your devices can still connect.",
+      "blockedSoon": "Too many tries. Try again in {n} s."
+    },
+    "band": {
+      "silent": "The Station isn’t answering. Trying again.",
+      "pending": "The Station will restart at the end of the current session to {reason}.",
+      "restartNow": "Restart now"
+    }
+  },
   "common": {
     "list": "{rest} and {last}",
     "error": "Error {status}",

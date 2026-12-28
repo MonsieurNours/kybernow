@@ -208,6 +208,9 @@ export interface ActivityEvent {
   at: number
   kind: 'info' | 'warn'
   text: string
+  /** Le message d'origine (`events.connected`…) et ses valeurs ; absents d'un événement d'avant la 0.3.0. */
+  key?: string
+  params?: Record<string, string | number>
 }
 
 export interface Status {
@@ -870,7 +873,7 @@ export class ApiError extends Error {
    * `code` : raison stable d'un refus, quand Admin en donne une (`session`, `too_soon`…) ;
    * `retryAfter` : secondes à attendre avant de refaire la demande (429 avec `Retry-After`).
    */
-  constructor(public status: number, message: string, public code?: string, public retryAfter?: number) {
+  constructor(public status: number, message: string, public code?: string, public retryAfter?: number, /** Le reste de la réponse (`left`, `seconds`). */ public data?: Record<string, unknown>) {
     super(message)
   }
 }
@@ -885,7 +888,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const { res, data } = await send(method, path, body)
   if (!res.ok) {
     if (res.status === 401 && path !== '/api/login') onUnauthorized()
-    throw new ApiError(res.status, data?.error ?? t('common.error', { status: res.status }), typeof data?.code === 'string' ? data.code : undefined)
+    throw new ApiError(res.status, data?.error ?? t('common.error', { status: res.status }), typeof data?.code === 'string' ? data.code : undefined, undefined, data ?? undefined)
   }
   return data as T
 }

@@ -66,6 +66,11 @@
 </div>
 
 <style>
+  /* En haut de la page : cachée en bas, elle l'allongeait d'un point. */
+  [role='status'] {
+    left: 0;
+    top: 0;
+  }
   .kn-layer.say {
     pointer-events: none;
     z-index: 30;
