@@ -144,7 +144,7 @@ Scènes [tvset](http://localhost:5220/cristal/#tvset) et [pret](http://localhost
 3. **Prochaine connexion.** Seul le réglage du HDR est documenté ainsi. Vérifier dans le code « Écran à la taille de l'appareil » et « Envoyer le son ».
 4. **Écran virtuel** : il existe aujourd'hui dans l'app et dans Admin. La maquette n'en garde qu'un, sur l'ordinateur.
 5. **Applications** : un appareil sans le droit devrait-il pouvoir choisir sa propre app ?
-6. **Rester éveillé** et la durée proposée du prêt : à créer, ou à retirer.
+6. **Rester éveillé**, démarrer avec l'ordinateur et la durée proposée du prêt : faits dans les trois Stations ([droits.md](../droits.md), « Routes » ; ce qui n'a pas encore de moteur : « Pas encore là »).
 7. **Transport** s'appelle « Quand une image se perd ». Plus clair, mais les habitués chercheront « Transport » : la recherche y mène.
 8. **Autres plateformes.** Seuls Mac et iPhone sont dessinés. La télé demande sa propre version, à la télécommande.
 9. **Connexion directe** : éteinte d'office dans la maquette, car elle montre votre adresse IP. D'accord ?
