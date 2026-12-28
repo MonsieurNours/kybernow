@@ -2,7 +2,7 @@
 
 [English](latence-manettes.en.md) · Français
 
-Ce qui retardait une commande de manette dans KyberNow Link pour Android et Android TV (ticket 14 : Shield Pro 2019, manette Xbox en Bluetooth ; Bbox 4K, Freebox Player), ce qui a été corrigé le 28/12/2026, et comment le mesurer. **L'affichage et la lecture des manettes sont mesurés sur une vraie Shield TV 2019 (Android 11) ; les vibrations, sur émulateurs Android 10 et 17 seulement. Une session complète mesurée, sur la Shield.**
+Ce qui retardait une commande de manette dans KyberNow Link pour Android et Android TV (ticket 14 : Shield Pro 2019, manette Xbox en Bluetooth ; Bbox 4K, Freebox Player), ce qui a été corrigé le 28/12/2026, et comment le mesurer. **L'affichage et la lecture des manettes sont mesurés sur une vraie Shield TV 2019 (Android 11) ; les vibrations, sur émulateurs Android 10 et 17 seulement. Deux vraies sessions mesurées, sur la Shield.**
 
 ## D'où vient le retard
 
@@ -40,9 +40,11 @@ Un utilisateur dont le boîtier est relié en Ethernet joue très bien avec sa m
 
 « 0 % des images » venait du calage d'horloge, arrêté dès sa première réponse : la Station marque les identifiants de ses paquets numérotés (canal de retour), et l'app les comparait marque comprise. Corrigé dans Kyber (`0094-kynet-horloge-numerotee.patch`, [kyber-changes.md](kyber-changes.md)).
 
-## Une vraie session
+## Deux vraies sessions
 
 Shield TV 2019, 4K HEVC à 60 images par seconde, manette Xbox en Bluetooth, boîtier en Ethernet, 28/12/2026, avant la correction du son : image prête à image montrée **28 ms** ; l'app ajoute 2,5 ms à une commande ; stick en mouvement lu toutes les 12 à 22 ms ; aucune vibration écrite (pas de vibreur). Ressenti : image bien, manette légèrement en retard, son en retard.
+
+Le même jour, même matériel, son et horloge corrigés, deux minutes et demie : sortie du son **72 à 85 ms** en 7.1 (345 avant), sans coupure ; image prête à image montrée 14 à 18 ms, à 45 à 60 images par seconde ; commande 2,5 ms ; horloge de l'ordinateur calée, capture et encodage reçus.
 
 ## Mesurer
 

@@ -2,7 +2,7 @@
 
 English · [Français](latence-manettes.md)
 
-What delayed a controller command in KyberNow Link for Android and Android TV (ticket 14: Shield Pro 2019, Xbox controller over Bluetooth; Bbox 4K, Freebox Player), what was fixed on 28/12/2026, and how to measure it. **Display and controller reading are measured on a real Shield TV 2019 (Android 11); vibrations on Android 10 and 17 emulators only. One complete session measured, on the Shield.**
+What delayed a controller command in KyberNow Link for Android and Android TV (ticket 14: Shield Pro 2019, Xbox controller over Bluetooth; Bbox 4K, Freebox Player), what was fixed on 28/12/2026, and how to measure it. **Display and controller reading are measured on a real Shield TV 2019 (Android 11); vibrations on Android 10 and 17 emulators only. Two real sessions measured, on the Shield.**
 
 ## Where the delay comes from
 
@@ -40,9 +40,11 @@ A user whose box is on Ethernet plays very well with the controller over USB, an
 
 “0% of frames” came from the clock sync, stopped at its very first answer: the Station marks the ids of its numbered packets (feedback channel), and the app compared them mark included. Fixed in Kyber (`0094-kynet-horloge-numerotee.patch`, [kyber-changes.en.md](kyber-changes.en.md)).
 
-## A real session
+## Two real sessions
 
 Shield TV 2019, 4K HEVC at 60 frames a second, Xbox controller over Bluetooth, box on Ethernet, 28/12/2026, before the sound fix: frame ready to frame shown **28 ms**; the app adds 2.5 ms to a command; a moving stick read every 12 to 22 ms; no vibration written (no vibrator). Felt: picture fine, controller slightly late, sound late.
+
+The same day, same hardware, sound and clock fixed, two and a half minutes: sound output **72 to 85 ms** in 7.1 (345 before), without underruns; frame ready to frame shown 14 to 18 ms, at 45 to 60 frames a second; command 2.5 ms; computer clock synced, capture and encoding times received.
 
 ## Measuring
 
