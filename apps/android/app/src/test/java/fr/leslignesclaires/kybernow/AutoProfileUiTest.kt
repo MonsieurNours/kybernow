@@ -39,7 +39,6 @@ import fr.leslignesclaires.kybernow.ui.home.HomeState
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
-import fr.leslignesclaires.kybernow.ui.settings.Rubric
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -148,7 +147,7 @@ class AutoProfileUiTest {
         show(FormFactor.PHONE) {
             HostSettingsContent(
                 HostSettingsState(h, HostStatus(true), screen, decoders, "https://192.168.1.20:41234/", pyrowave = PyroWaveChoice.of(h, decodes = true, wired = true, relayed = false)),
-                actions, Rubric.PICTURE, only = Rubric.PICTURE,
+                actions, "image",
             )
         }
     }
@@ -171,9 +170,7 @@ class AutoProfileUiTest {
     @Test
     fun carte_debit_aide_pyrowave() {
         settings(HostSettings(profile = Profile.GAME, codec = "pyrowave"))
-        rule.onNodeWithText(
-            fr("Baisse le débit quand le réseau sature, puis le remonte. Coupé, le débit ne bouge jamais. En PyroWave, il est en pause : la définition baisse à la place."),
-        ).performScrollTo().assertExists()
+        rule.onNodeWithText("En PyroWave, il est en pause", substring = true).performScrollTo().assertExists()
         rule.onNodeWithText("Choisi par le test du", substring = true).assertDoesNotExist()
     }
 

@@ -50,7 +50,6 @@ import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
 import fr.leslignesclaires.kybernow.ui.settings.LastSessionCard
-import fr.leslignesclaires.kybernow.ui.settings.Rubric
 import fr.leslignesclaires.kybernow.ui.share.JoinContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -491,7 +490,7 @@ class RelayUiTest {
         val screen = Screen(ScreenMode(1, 1080, 2400, 120), listOf(ScreenMode(1, 1080, 2400, 120)), false, true)
         val decoders = Decoders(DecoderInfo("c2.qti.avc.decoder", 8192, 4320, true), null, null, false)
         val actions = HostSettingsActions({}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {})
-        HostSettingsContent(HostSettingsState(host, status, screen, decoders, "https://192.168.1.20:41234/"), actions, Rubric.STATION, only = Rubric.STATION)
+        HostSettingsContent(HostSettingsState(host, status, screen, decoders, "https://192.168.1.20:41234/"), actions, "maj")
     }
 
     @Test

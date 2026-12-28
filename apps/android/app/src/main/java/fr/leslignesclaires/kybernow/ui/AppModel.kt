@@ -420,6 +420,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 
+    /** La console de cet ordinateur, par son chemin du moment ; nulle s'il n'est plus là. */
+    fun console(id: String): ConsoleClient? = hosts.value.firstOrNull { it.id == id }?.let { testConsole(it, _status.value[id]?.away == true) }
+
     /** « Réessayer » : « Recherche… » le temps d'interroger Admin de nouveau. */
     fun retry(id: String) {
         val h = hosts.value.firstOrNull { it.id == id } ?: return

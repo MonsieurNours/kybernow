@@ -864,4 +864,8 @@
         <item quantity="many">%d demandes</item>
         <item quantity="other">%d demandes</item>
     </plurals>
+    <!-- Réglages de la 0.90 -->
+    <string name="this_phone">Ce téléphone</string>
+    <string name="this_tablet">Cette tablette</string>
+    <string name="settings_sharp_by_profile">Vient avec les profils Bureau et Max.</string>
 </resources>

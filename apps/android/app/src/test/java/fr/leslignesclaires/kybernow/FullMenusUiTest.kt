@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.ui.cristal.Appearance
+import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import androidx.activity.ComponentActivity
@@ -73,7 +75,6 @@ import fr.leslignesclaires.kybernow.ui.StationTask
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
-import fr.leslignesclaires.kybernow.ui.settings.Rubric
 import fr.leslignesclaires.kybernow.ui.welcome.WelcomeActions
 import fr.leslignesclaires.kybernow.ui.welcome.WelcomeContent
 import fr.leslignesclaires.kybernow.ui.welcome.WelcomeUi
@@ -261,11 +262,11 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
             )
         }
         val h = home()
-        for (r in listOf(Rubric.PICTURE, Rubric.STATS)) check("reglages-$r") {
-            HostSettingsContent(
+        for (r in listOf(null, "image", "son", "commandes", "connexion", "ecrans", "maj", "fiche")) check("reglages-$r") {
+            AppFrame(form, Appearance.DARK) { HostSettingsContent(
                 HostSettingsState(h.hosts[0], HostStatus(true), h.screen, h.decoders, "https://192.168.1.20:41234/", null, null, System.currentTimeMillis()),
-                HostSettingsActions({}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}), start = r, only = r,
-            )
+                HostSettingsActions({}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}), start = r,
+            ) }
         }
     }
 

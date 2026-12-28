@@ -862,4 +862,8 @@
         <item quantity="one">%d request</item>
         <item quantity="other">%d requests</item>
     </plurals>
+    <!-- Réglages de la 0.90 -->
+    <string name="this_phone">This phone</string>
+    <string name="this_tablet">This tablet</string>
+    <string name="settings_sharp_by_profile">Comes with the Desktop and Max profiles.</string>
 </resources>
