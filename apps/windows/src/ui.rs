@@ -92,6 +92,8 @@ mod camera;
 // « Stylet : Pression / Souris » : la ligne du menu « Souris » de la barre,
 // Ctrl+Alt+Maj+P, le choix par ordinateur (docs/link-ui.md « Stylet »).
 mod pen;
+// Jeux et apps à l'accueil (docs/titres.md).
+mod titles;
 // Raccourcis : la liste du cœur dans la barre et les réglages, Ctrl+Alt+Maj+/,
 // l'avis de la première image, « Rappel à chaque session » (docs/link-ui.md
 // « Raccourcis »).
@@ -171,6 +173,14 @@ fn image_url(id: &str, image: &Image) -> String {
 /// Le JPEG d'une adresse `image_url` : la dernière image, sinon l'aperçu.
 fn serve_image(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u8>> {
     let id = path.trim_start_matches('/');
+    // L'image d'un titre : `titre/<ordinateur>/<nom>` (docs/titres.md).
+    if let Some((id, name)) = id.strip_prefix("titre/").and_then(|p| p.split_once('/')) {
+        return match titles::image(id, name) {
+            Some((bytes, kind)) => tauri::http::Response::builder().header("Content-Type", kind).header("Access-Control-Allow-Origin", "*").header("Cache-Control", "max-age=31536000, immutable").body(bytes),
+            None => tauri::http::Response::builder().status(404).body(Vec::new()),
+        }
+        .unwrap_or_default();
+    }
     let jpeg = app.state::<UiState>().live.locked().get(id).and_then(|l| l.last.clone().or_else(|| l.preview.clone())).map(|i| i.jpeg);
     let builder = tauri::http::Response::builder();
     match jpeg {
@@ -1021,7 +1031,7 @@ fn show_action(app: &AppHandle, action: Action) {
         if busy {
             let (a, id) = (app.clone(), id.clone());
             std::thread::spawn(move || {
-                if let Err(e) = connect(a, id) {
+                if let Err(e) = connect(a, id, None) {
                     tray::alert(&e);
                 }
             });
@@ -1337,6 +1347,7 @@ fn refresh(app: &AppHandle, c: &Computer) -> bool {
     }
     if let Some(i) = &info {
         station_news(app, c, i);
+        titles::sync(app, c, i);
         // Consoles PlayStation : celles que cette Station voit (hors de chez soi).
         playstation::learn(app, &c.id, &console);
     }
@@ -2177,6 +2188,7 @@ fn remove_computer(app: AppHandle, id: String) {
     state.with_store(|s| s.remove(&id));
     state.live.locked().remove(&id);
     snapshot::forget(&id);
+    titles::forget(&id);
     playstation::forget_station(&app, &id);
     emit_computers(&app);
 }
@@ -2231,6 +2243,9 @@ struct UiEvents {
     recording: Mutex<Option<recording::Seen>>,
     /// Le micro de la session : choix, état du cœur, allumage à annoncer.
     mic: Mutex<kybernow_core::micro::MicUi>,
+    /// Le titre choisi à l'accueil (docs/titres.md), et ce qu'il reste à en dire.
+    title: Mutex<Option<String>>,
+    title_text: Mutex<Option<titles::Said>>,
 }
 
 /// `session-route` : par où passe la session `id` (la puce « Par le relais » de la
@@ -2460,7 +2475,10 @@ impl HostEvents for UiEvents {
         }
         self.spot.locked().shown = true;
         desk::again(&self.app, &self.id);
-        desk::arrival(&self.app, &self.id, self.guest.is_none() && self.borrow.is_none());
+        // Un seul avis : ce que devient le titre choisi passe avant le rappel.
+        if !self.title_notice() {
+            desk::arrival(&self.app, &self.id, self.guest.is_none() && self.borrow.is_none());
+        }
         // Le passage s'ouvre à la première image montrée, pas à la connexion.
         let _ = self.app.emit("session-shown", &self.id);
         if !self.first {
@@ -2678,6 +2696,9 @@ impl HostEvents for UiEvents {
     }
 
     // Micro (docs/micro.md) : ui/micro.rs.
+    fn title(&self, progress: &kybernow_core::titles::Progress) {
+        self.title_said(progress);
+    }
     fn microphone(&self, state: kybernow_core::micro::MicState) {
         self.mic_changed(state);
     }
@@ -3594,7 +3615,7 @@ fn show_session(app: AppHandle, state: tauri::State<'_, UiState>, id: String) ->
 /// session (plusieurs ordinateurs, quatre au plus), elle s'ouvre dans une
 /// fenêtre ; un ordinateur déjà en session montre la sienne.
 #[tauri::command(async)]
-fn connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
+fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectInfo, String> {
     let state = app.state::<UiState>();
     // L'app se ferme : rien de nouveau ne démarre.
     if state.quitting.load(Ordering::Relaxed) {
@@ -3611,6 +3632,13 @@ fn connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             drop(launching);
             drop(sessions);
             show_session_of(&state, &id);
+            // Un titre choisi s'ouvre dans la session en cours.
+            if let Some(t) = title {
+                state.with_session(&id, |r| {
+                    *r.events.title.locked() = Some(t.clone());
+                    r.host.open_title(&t);
+                });
+            }
             return Ok(ConnectInfo { screens: 0, windowed: true });
         }
         if launching.contains(&id) {
@@ -3721,7 +3749,7 @@ fn connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         screen_luminance,
         capabilities: None,
         account: access,
-        title: None,
+        title: title.clone(),
     };
     let mouse = match s.mouse.as_str() {
         "jeu" => Some(true),
@@ -3802,6 +3830,8 @@ fn connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         auto_check,
         auto_told: std::sync::atomic::AtomicBool::new(false),
         recording: Mutex::new(None),
+        title: Mutex::new(title),
+        title_text: Mutex::new(None),
         mic: Mutex::new(kybernow_core::micro::MicUi::new(s.microphone)),
     });
     // Face à un Mac, « Ctrl agit comme ⌘ » (avant de tenir la table des sessions).
@@ -4617,6 +4647,8 @@ pub fn run(args: Vec<String>) {
             autotest::autotest_cancel,
             autotest::autotest_apply,
             autotest::autotest_later,
+            titles::titles_view,
+            titles::titles_favourite,
             install_update,
             poll_now,
             station_restart,
@@ -4780,6 +4812,7 @@ pub fn run(args: Vec<String>) {
             let h = handle.clone();
             instance::set_sink(move |args| handle_args(&h, args));
             let views = handle.state::<UiState>().views();
+            titles::keep_only(&views.iter().map(|v| v.computer.id.clone()).collect::<Vec<_>>());
             shell::update_jump_list(views.iter().map(|v| (v.computer.id.clone(), v.computer.name.clone())).collect());
             // Mises à jour : 15 s après le lancement, puis toutes les 6 heures.
             let h = handle.clone();

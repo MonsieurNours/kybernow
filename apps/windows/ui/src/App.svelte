@@ -36,8 +36,11 @@
   import End from './cristal/End.svelte'
   import HomeScreen from './cristal/HomeScreen.svelte'
   import Journey, { type Page, type PageAction } from './cristal/Journey.svelte'
+  import { fly } from './cristal/flight'
   import { blockAt, layoutOf, type Kind } from './cristal/layout'
   import { tintOf } from './cristal/tints.svelte'
+  import { available } from './cristal/available.svelte'
+  import { listenTitles, titles, type Title } from './cristal/titles.svelte'
   import { applyLang } from './lib/lang'
   import AddSheet from './AddSheet.svelte'
   import Settings from './Settings.svelte'
@@ -301,8 +304,35 @@
     const first = computers.find((c) => (c.account?.owner.kind === 'organization' ? c.account.owner.id : 'home') === v)
     if (first) select(first.id)
   }
+  /** Les jeux et les apps de l'ordinateur choisi : le bloc leur laisse la place, connexion et fin comprises. */
+  const rowShown = $derived(available.titles && !!selected && !selectedConsole && !selectedFriend && titles.of(selected.id).shelf !== 'hidden')
   /** Où se tient le bloc. */
-  const kind = $derived<Kind>(selectedConsole ? 'console' : problem || (journey && dive.scene === 'connecting') || (!selected && !selectedFriend) ? 'journey' : 'alone')
+  const kind = $derived<Kind>(selectedConsole ? 'console' : problem || (journey && dive.scene === 'connecting') || (!selected && !selectedFriend) ? 'journey' : rowShown ? 'titles' : 'alone')
+  /** Le titre choisi, tant que sa session n'est pas à l'écran. */
+  let opening = $state<{ id: string; title: Title } | null>(null)
+  const openingOf = $derived(opening && passage?.id === opening.id ? opening.title : null)
+  /** Le titre choisi pendant que son ordinateur était éteint : il s'ouvre quand il répond. */
+  let planned = $state<{ id: string; title: Title } | null>(null)
+  let land = () => {}
+  function openTitle(id: string, title: Title, art: Element | null) {
+    const c = computers.find((x) => x.id === id)
+    if (!c) return
+    if (c.online === false) {
+      planned = { id, title }
+      if ((c.wake?.length ?? 0) > 0 && !c.waking) void wake(id)
+      else if (!c.waking) void retry(id)
+      return
+    }
+    if (page && !sessions.includes(id)) land = fly(art, blockAt(layout, kind), page)
+    void connect(id, title)
+  }
+  $effect(() => {
+    const p = planned
+    const c = p && computers.find((x) => x.id === p.id)
+    if (!p || !c?.online || passage || sessions.length > 0) return
+    planned = null
+    void connect(p.id, p.title)
+  })
   const consoleSettingsFor = $derived(ps.consoles.find((c) => c.id === consoleSettingsId) ?? null)
   const settingsFor = $derived(computers.find((c) => c.id === settingsId) ?? null)
   /** Ce que le passage montre : l'ordinateur, ou « Invité sur {nom} » pour une session d'invité. */
@@ -322,6 +352,7 @@
     fresh = selectedId !== id
     journey = false
     selectedId = id
+    planned = null
     error = null
     problem = null
     ended = null
@@ -333,6 +364,7 @@
   onMount(() => {
     const off = [
       listen<Computer[]>('computers', (c) => (computers = c)),
+      listenTitles(),
       listen<Friend[]>('lend-friends', (f) => (friends = f)),
       listen<Found[]>('discovered', (d) => (discovered = d)),
       listen<ThisPc>('this-pc', (p) => (thisPc = p)),
@@ -866,15 +898,17 @@
     }
   }
 
-  async function connect(id: string) {
+  async function connect(id: string, title: Title | null = null) {
     error = null
+    planned = null
+    opening = title && { id, title }
     // Pendant une session, l'ordinateur s'ouvre dans sa propre fenêtre (plusieurs ordinateurs) :
     // pas de passage sur l'accueil. L'app tranche (`windowed`).
     const following = sessions.length > 0 || passage !== null
     const fresh = () => ({ id, phase: 'preparing' as const, opening: false, closing: false, restarting: false, many: false })
     if (!following) passage = fresh()
     try {
-      const started = await invoke<ConnectInfo>('connect', { id })
+      const started = await invoke<ConnectInfo>('connect', { id, title: title?.id ?? null })
       if (started.windowed) {
         if (passage?.id === id && !passage.opening) passage = null
       } else if (passage?.id === id && !passage.closing) {
@@ -1071,8 +1105,10 @@
   <div class="ui" class:covered={dive.covered} class:pictured={!!selected?.preview} style:zoom={layout.unit} style:--left={layout.left} style:--top={layout.top}>
     {#if dive.scene === 'connecting' && passageFor}
       <Connecting
-        name={passageFor.name}
+        name={openingOf?.name ?? passageFor.name}
+        sub={openingOf ? tx('link', 'titles.sur', { n: passageFor.name }) : undefined}
         steps={dive.steps}
+        titles={rowShown}
         {journey}
         first={passage?.borrow ? t('lend.preparing') : passage?.many ? tx('link', 'connection.displays') : undefined}
         cancellable={!passage?.borrowing}
@@ -1085,7 +1121,7 @@
     {:else if problem}
       <Journey page={problem.page} />
     {:else if dive.scene === 'end' && ended}
-      <End text={ended.text} again={ended.again ? () => reconnect(ended!.id) : undefined} home={goHome} />
+      <End titles={rowShown} text={ended.text} again={ended.again ? () => reconnect(ended!.id) : undefined} home={goHome} />
     {:else}
       <HomeScreen
         {computers}
@@ -1133,6 +1169,9 @@
         onshow={show}
         onretry={retry}
         onwake={wake}
+        ontitle={openTitle}
+        {planned}
+        onnotice={(text, icon) => (brief = { text, icon })}
         onsettings={(id, rubric) => ((settingsRubric = rubric ?? null), (settingsId = id))}
         onprofile={setProfile}
         onadd={(found) => ((addingWay = null), (adding = { found: found ?? null }))}

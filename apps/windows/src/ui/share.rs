@@ -611,6 +611,8 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
         pyrowave_strained_pending: AtomicBool::new(false),
         auto_check: None,
         auto_told: AtomicBool::new(false),
+        title: Mutex::new(None),
+        title_text: Mutex::new(None),
         recording: Mutex::new(None),
         mic: Default::default(),
     });
