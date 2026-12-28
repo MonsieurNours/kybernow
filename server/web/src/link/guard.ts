@@ -10,7 +10,7 @@
 //   ignore tout `deltaMode` autre que DOM_DELTA_PIXEL (Firefox compte en
 //   lignes : sa molette serait muette) ; et sur la couche tactile, qui
 //   recouvre la toile, la molette n'atteindrait pas le moteur (il l'écoute
-//   sur la toile) ;
+//   sur la toile). Face à une Station Windows, elle retourne l'horizontale ;
 // - face à une Station Mac, avec « Ctrl agit comme ⌘ », elle échange Ctrl et
 //   ⊞ des touches tapées (`keyswap.ts`) : le moteur ne voit pas la frappe
 //   d'origine, mais sa copie au code échangé.
@@ -20,7 +20,7 @@
 
 import { isWindowsChromium } from './device'
 import { keyOfCode, missingModifiers, otherSide, outgoingCode } from './keyswap'
-import { wheelScale } from './wheel'
+import { wheelScale, wheelSign } from './wheel'
 
 interface GuardOptions {
   /** La cible est-elle l'image (toile ou couche tactile) ? */
@@ -33,6 +33,8 @@ interface GuardOptions {
   allowed?: () => { keyboard: boolean; mouse: boolean }
   /** « Ctrl agit comme ⌘ » en vigueur (face à une Station Mac, hôte seulement), lu à chaque touche. */
   swapControl?: () => boolean
+  /** Le système de la Station (`platform` de `/api/session`) : le sens de sa molette horizontale. */
+  platform?: () => string
 }
 
 let options: GuardOptions | null = null
@@ -149,7 +151,8 @@ function onWheel(e: WheelEvent) {
   // (et les pixels d'un pavé tactile) au lieu d'un compte approché.
   const mode = e.deltaMode
   const k = wheelScale(mode, isWindowsChromium, window.innerHeight)
-  if (mode === WheelEvent.DOM_DELTA_PIXEL && k === 1 && e.target === canvas) return
+  const kx = k * wheelSign(options.platform?.() ?? '')
+  if (mode === WheelEvent.DOM_DELTA_PIXEL && k === 1 && (kx === 1 || !e.deltaX) && e.target === canvas) return
   e.preventDefault()
   e.stopImmediatePropagation()
   canvas.dispatchEvent(
@@ -158,7 +161,7 @@ function onWheel(e: WheelEvent) {
       cancelable: true,
       clientX: e.clientX,
       clientY: e.clientY,
-      deltaX: e.deltaX * k,
+      deltaX: e.deltaX * kx,
       deltaY: e.deltaY * k,
       deltaMode: WheelEvent.DOM_DELTA_PIXEL,
       ctrlKey: e.ctrlKey,

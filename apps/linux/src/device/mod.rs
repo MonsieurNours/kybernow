@@ -2966,7 +2966,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             if in_game {
                 if let Some(p) = input {
                     p.press_held_modifiers(&sdl::held_modifiers());
-                    p.wheel(-wx, -wy);
+                    p.wheel(wx, -wy);
                 }
                 return;
             }
