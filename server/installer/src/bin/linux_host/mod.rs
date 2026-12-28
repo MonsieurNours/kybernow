@@ -21,6 +21,8 @@ enum UserEvent {
     Close,
 }
 
+const TRACE: &str = "for (const k of ['warn', 'error']) { const f = console[k]; console[k] = (...a) => { window.ipc.postMessage(JSON.stringify({ cmd: 'trace', text: a.map((x) => x?.stack ?? String(x)).join(' ') })); f(...a) } } addEventListener('error', (e) => console.error('page', e.message)); addEventListener('unhandledrejection', (e) => console.error('promesse', e.reason));";
+
 pub fn main() -> wry::Result<()> {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -47,6 +49,8 @@ pub fn main() -> wry::Result<()> {
     let webview = WebViewBuilder::new()
         .with_custom_protocol("kn".into(), |_id, request| super::serve(request))
         .with_initialization_script(format!("window.__knLang = {:?}; window.__knPlatform = 'linux'; window.__knMode = 'first';", i18n::lang().code()))
+        // En essai, les messages de la page se lisent dans le terminal.
+        .with_initialization_script(if std::env::var_os("KYBERNOW_ESSAI").is_some() { TRACE } else { "" })
         .with_ipc_handler(move |request: Request<String>| {
             let _ = tx.send(request.body().clone());
         })
@@ -110,6 +114,7 @@ fn backend(rx: mpsc::Receiver<String>, to_page: Arc<impl Fn(String) + Send + Syn
             } else if let Ok(v) = serde_json::from_str::<Value>(&message) {
                 match v["cmd"].as_str() {
                     Some("openUrl") => super::open_in_browser(v["url"].as_str().unwrap_or_default()),
+                    Some("trace") => eprintln!("page : {}", v["text"].as_str().unwrap_or_default()),
                     Some("close") => {
                         let _ = proxy.send_event(UserEvent::Close);
                     }
