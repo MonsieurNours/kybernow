@@ -23,7 +23,6 @@ targetTemplates:
       - path: Essai
       - path: ../../../apps/apple/Block
       - path: ../../../apps/apple/Cristal/KNPalette.swift
-      - path: ../../../apps/apple/Cristal/KNSteps.swift
       - path: ../../../brand/v3/produits/swift/KyberNowTokens.swift
       - path: ../../../brand/v3/produits/swift/BlockProgram.swift
       - path: ../../../brand/v3/produits/plongee/textures/960

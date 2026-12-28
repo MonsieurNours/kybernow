@@ -184,7 +184,7 @@ The connection screen shows three steps, always visible, and a passing light: it
 
 | Where | Computation and clock | Mark |
 |---|---|---|
-| Mac, iPhone, iPad, Apple TV | `CrystalSteps`, `CrystalStepsReader` (`apps/apple/Block`) | `KNStepMark` (`apps/apple/Cristal`) |
+| Mac, iPhone, iPad, Apple TV | `CrystalSteps`, `CrystalStepsReader` (`apps/apple/Block`) | `KNStepMark` (`apps/apple/Block`, with the colours of `apps/apple/Cristal`) |
 | Android | `CrystalSteps`, `watch()` | `StepMark` |
 | Pages, Windows app | `Steps`, `run` (`produits/web/etapes.js`) | `stepMark`, `paintMark` |
 | Linux, Raspberry Pi, LG | `kybernow_rules::steps::Steps`; call `tick` again as `next` says | to draw with `MARK_TOP_LEFT`, `MARK_BOTTOM_RIGHT` and `STEP_MARK_…` from `rust/tokens.rs` |
@@ -274,7 +274,7 @@ ZStack { video; CrystalBlockSurface(block, pointer: true); home }
 block.setPicture(lastImage); block.setStage(videoArea); block.open()
 ```
 
-In `project.yml`: `apps/apple/Block`, `brand/v3/produits/swift/BlockProgram.swift`, the WebP files of `plongee/textures/960`, `plongee/images` and `stele` as resources, `SWIFT_INCLUDE_PATHS` to `apps/block/include`. In `apps/apple`: depend on `kybernow-block` with `capi` and re-export it (`pub use kybernow_block::capi::*`), so that its functions are in `libkybernow`. Lists and cards: `CrystalBlockImage`. iPhone at 120 Hz: `CADisableMinimumFrameDurationOnPhone`. The program is compiled at first launch (0.2 to 0.5 s, off the interface thread), then the system keeps it. `CrystalBlock` can be used from any thread. In the "gone" phase, the Metal surface leaves the window.
+In `project.yml`: `apps/apple/Block`, `apps/apple/Cristal`, `brand/v3/produits/swift/BlockProgram.swift` and `KyberNowTokens.swift`, the WebP files of `plongee/textures/960`, `plongee/images` and `stele` as resources, `SWIFT_INCLUDE_PATHS` to `apps/block/include`. In `apps/apple`: depend on `kybernow-block` with `capi` and re-export it (`pub use kybernow_block::capi::*`), so that its functions are in `libkybernow`. Lists and cards: `CrystalBlockImage`. iPhone at 120 Hz: `CADisableMinimumFrameDurationOnPhone`. The program is compiled at first launch (0.2 to 0.5 s, off the interface thread), then the system keeps it. `CrystalBlock` can be used from any thread. In the "gone" phase, the Metal surface leaves the window.
 
 ### Pages and the Windows app
 

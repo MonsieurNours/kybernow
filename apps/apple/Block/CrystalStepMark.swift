@@ -1,5 +1,6 @@
 // La marque d'une étape de connexion (docs/plongee.md, « Les étapes ») : les
 // deux moitiés du symbole et leur coupe, à l'état que donne `CrystalSteps`.
+// Couleurs et tracés : `KNPalette` (apps/apple/Cristal) et KyberNowTokens.swift.
 
 import SwiftUI
 
