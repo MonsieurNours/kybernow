@@ -89,7 +89,11 @@ function jeu(p) {
       await calme()
       const a = await rect('.say p')
       assert.ok(a.y > 600 && a.b <= 800, JSON.stringify(a))
-      assert.ok(await p.js(`document.elementFromPoint(${a.x + 20}, ${a.y + 20}).closest('.say') !== null`), 'l’avis est devant le dialogue')
+      // L'avis laisse passer les clics : ce qu'il couvre répond. Rendu cliquable le temps de voir qui est devant.
+      const dessus = () => p.js(`document.elementFromPoint(${a.x + 20}, ${a.y + 20})?.closest('.say') != null`)
+      assert.equal(await dessus(), false, 'l’avis prend les clics')
+      await p.js("document.querySelector('.say p').style.pointerEvents = 'auto'")
+      assert.equal(await dessus(), true, 'l’avis est derrière le dialogue')
     },
     '3a. un clic sur le voile ferme et rend le focus à la commande': async () => {
       await presse('#b-dialog')
@@ -172,13 +176,14 @@ function jeu(p) {
       await p.js("epreuve.say('Premier')")
       await calme()
       await p.js("(async () => { epreuve.say(null); await new Promise((r) => setTimeout(r, 60)); epreuve.say('Second') })()")
-      await pause(500)
+      // L'état plutôt qu'une durée : une animation dure plus longtemps sur une machine chargée.
+      for (let i = 0; i < 60 && (await p.js("document.querySelector('.say p')?.style.clipPath !== '' || getComputedStyle(document.querySelector('.say p')).opacity !== '1'")); i++) await pause(50)
       assert.equal(await p.js("document.querySelector('.say p')?.textContent.trim()"), 'Second')
       assert.equal(await css('.say p', 'opacity'), '1')
       assert.equal(await p.js("document.querySelector('.say p').style.clipPath"), '')
       assert.equal(await p.js("document.querySelector('[role=status]').textContent"), 'Second')
       await p.js('epreuve.say(null)')
-      await pause(500)
+      for (let i = 0; i < 60 && (await p.js("document.querySelectorAll('.say p').length")); i++) await pause(50)
       assert.equal(await p.js("document.querySelectorAll('.say p').length"), 0)
     },
     '11. une vignette suit le thème de sa zone ; en Rubis, la stèle': async () => {
@@ -216,6 +221,17 @@ function jeu(p) {
       await calme()
       assert.equal(await p.js("document.querySelectorAll('.surface').length"), 0)
       assert.equal(await actif(), 'b-dialog')
+    },
+    '15b2. le repère suit une police arrivée tard, dans un groupe à largeur fixe': async () => {
+      const g = '[aria-label=Profil]'
+      const ecart = () => p.js(`(() => { const g = document.querySelector(${JSON.stringify(g)}), a = g.querySelector('.kn-marker').getBoundingClientRect(), b = g.querySelector('[aria-checked=true]').getBoundingClientRect(); return Math.max(Math.abs(a.x - b.x), Math.abs(a.width - b.width)) })()`)
+      await p.js(`document.querySelector(${JSON.stringify(g)}).style.width = '420px'`)
+      await pause(120)
+      assert.ok((await ecart()) < 0.6)
+      // Une autre police : les choix changent de largeur, pas le groupe.
+      await p.js(`document.querySelectorAll('${g} [role=radio]').forEach((b, i) => (b.style.letterSpacing = i ? '0' : '6px'))`)
+      await pause(120)
+      assert.ok((await ecart()) < 0.6, `repère à ${await ecart()} points de son choix`)
     },
     '15c. un choix impossible et sa raison au clavier ; un groupe impossible se lit': async () => {
       await p.js("document.querySelector('[aria-label=Profil] [aria-checked=true]').focus()")
