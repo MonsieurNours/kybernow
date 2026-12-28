@@ -468,36 +468,41 @@ fn invited_host(code: &invite::InviteCode, i: invite::Invited) -> Host {
     host
 }
 
-/// Réveille un ordinateur par le réseau (le cœur, `kybernow_core::wake`) :
-/// le paquet magique part vers chaque carte apprise d'Admin et vers la MAC
-/// saisie à la main (avec l'adresse de l'ordinateur pour l'envoi direct).
-/// La réponse revient en `Event::Woken` : le nombre de paquets partis, ou pourquoi rien n'est parti.
-pub fn wake(host: Host, tx: Sender<Event>) {
+/// Au lancement : un « Réveillé par » choisi pendant qu'un ordinateur dormait attend peut-être son retour
+/// (docs/reveil.md).
+pub fn remember_wake(hosts: &[Host]) {
+    for h in hosts {
+        kybernow_core::wake::remember(&kybernow_core::wake::targets_from_json(&serde_json::to_string(&h.wake).unwrap_or_default()));
+    }
+}
+
+/// Réveille un ordinateur (le cœur, docs/reveil.md) : par un autre ordinateur
+/// allumé de son réseau, sinon d'ici, vers chaque carte apprise d'Admin et vers
+/// la MAC saisie à la main (avec l'adresse de l'ordinateur pour l'envoi direct).
+/// La réponse revient en `Event::Woken` : qui a envoyé la demande, ou pourquoi
+/// rien n'est parti.
+pub fn wake(host: Host, away: Vec<Host>, tx: Sender<Event>) {
     std::thread::Builder::new()
         .name("wake".into())
         .spawn(move || {
-            let mut targets: Vec<WakeTarget> = host.wake.iter().map(core_target).collect();
+            let mut targets: Vec<WakeTarget> = kybernow_core::wake::targets_from_json(&serde_json::to_string(&host.wake).unwrap_or_default());
             if let Some(t) = host.mac.as_deref().and_then(|m| WakeTarget::from_mac(m, Some(&host.address))) {
                 targets.push(t);
             }
-            let r = kybernow_core::wake::send(&targets).map_err(|e| e.to_string());
-            match &r {
-                Ok(n) => log::info!("réveil de {} : {n} paquet(s) envoyé(s)", host.name),
-                Err(e) => log::warn!("réveil de {} : {e}", host.name),
-            }
-            let _ = tx.send(Event::Woken { id: host.id.clone(), result: r.map(|_| ()) });
+            let lang = kybernow_core::i18n::current();
+            let away: Vec<_> = away.iter().map(|h| super::accounts::admin(h, true)).collect();
+            let outcome = kybernow_core::wake::run(&targets, &away.iter().collect::<Vec<_>>());
+            let text = outcome.text(lang);
+            log::info!("réveil de {} : {text}", host.name);
+            let result = if outcome.sent() { Ok((text, outcome.silent(lang, &host.name))) } else { Err(text) };
+            let _ = tx.send(Event::Woken { id: host.id.clone(), result });
         })
         .ok();
 }
 
-/// Une carte gardée (`WakeCard`, le JSON du cœur) vers celle du cœur.
-fn core_target(c: &WakeCard) -> WakeTarget {
-    WakeTarget { mac: c.mac.clone(), ipv4: c.ipv4.clone(), broadcast: c.broadcast.clone(), kind: c.kind.clone(), armed: c.armed, name: c.name.clone() }
-}
-
-/// Les cartes d'`info`, à garder pour l'ordinateur.
+/// Les cartes d'`info`, à garder pour l'ordinateur, au JSON du cœur.
 fn wake_cards(info: &Info) -> Vec<WakeCard> {
-    info.wake.iter().map(|t| WakeCard { mac: t.mac.clone(), ipv4: t.ipv4.clone(), broadcast: t.broadcast.clone(), kind: t.kind.clone(), armed: t.armed, name: t.name.clone() }).collect()
+    serde_json::to_value(&info.wake).and_then(serde_json::from_value).unwrap_or_default()
 }
 
 /// Le paquet Flatpak de cette architecture dans chaque version publiée.

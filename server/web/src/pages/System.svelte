@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { api, ApiError, KYBER_VERSION, type ComputerSettings, type GpuVendor, type LogFile, type UpdateChannel, type UpdateStatus } from '../lib/api'
+  import { api, ApiError, KYBER_VERSION, type ComputerSettings, type GpuVendor, type LogFile, type UpdateChannel, type UpdateStatus, type WakingComputer } from '../lib/api'
   import { app, errorText, field, kyber, loadKyber, markRestartPending, notify, refreshStatus, setValues, value } from '../lib/store.svelte'
   import Icon from '../lib/Icon.svelte'
   import Segmented from '../lib/Segmented.svelte'
@@ -315,6 +315,45 @@
     if (card.armed === true) return { dot: 'ok', state: t('system.wake.allowed'), text: t('system.wake.allowedHelp') + wifi, card: name }
     if (card.armed === false) return { dot: 'warn', state: t('system.wake.notAllowed'), text: t('system.wake.notAllowedHelp') + wifi, card: name }
     return { dot: 'warn', state: t('system.wake.unknown'), text: t('system.wake.unknownHelp') + wifi, card: name }
+  })
+
+  // Réveil entre ordinateurs (docs/reveil.md)
+
+  const waking = $derived(computer?.waking ?? null)
+  const WAKE_CODES = ['off', 'not_allowed', 'other_network', 'other_chosen', 'too_old', 'card']
+  /** Ce que l'autre ordinateur peut pour celui-ci. */
+  const wakesThis = (c: WakingComputer) =>
+    t(c.wakes_this ? 'system.waking.canWakeThis' : `system.waking.code.${c.code && WAKE_CODES.includes(c.code) ? c.code : 'not_seen'}`, { name: c.name })
+  // « Réveiller » : envoyé n'est pas réveillé. On relit l'ordinateur jusqu'à son retour, 3 min au plus.
+  const WAKE_WAIT = 185_000
+  let wakeBusy = $state<string | null>(null)
+  let wakeTimer: ReturnType<typeof setTimeout> | undefined
+  $effect(() => () => clearTimeout(wakeTimer))
+
+  async function wakeComputer(id: string) {
+    clearTimeout(wakeTimer)
+    wakeBusy = id
+    try {
+      await api.wakeComputer(id)
+      followWake(Date.now())
+    } catch (e) {
+      wakeBusy = null
+      notify('error', errorText(e))
+    }
+  }
+
+  async function followWake(since: number) {
+    computer = await api.computer().catch(() => computer)
+    if (computer?.waking?.last?.back_after != null || Date.now() - since > WAKE_WAIT) wakeBusy = null
+    else wakeTimer = setTimeout(() => followWake(since), 3000)
+  }
+
+  const lastWake = $derived.by(() => {
+    const l = waking?.last
+    if (!l) return null
+    const when = new Date(l.at * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
+    const sent = t('system.waking.last', { name: l.name, when, by: l.by })
+    return `${sent} ${l.back_after == null ? t(wakeBusy === l.id || Date.now() - l.at * 1000 < WAKE_WAIT ? 'system.waking.waiting' : 'system.waking.notBack') : t('system.waking.back', { seconds: l.back_after })}`
   })
 
   // Journaux
@@ -657,6 +696,45 @@
         <span class="state"><span class="dot {wakeLine.dot}"></span>{wakeLine.state}</span>
       </div>
     {/if}
+    {#if waking}
+      <div class="set">
+        <div>
+          <h3>{t('system.waking.others')}</h3>
+          <p>{t(waking.others ? 'system.waking.othersHelp' : 'system.waking.othersOff')}</p>
+          {#if lastWake}<p role="status">{lastWake}</p>{/if}
+        </div>
+        <Switch label={t('system.waking.others')} checked={waking.others} disabled={computerBusy} onchange={(v) => changeComputer(() => api.setWakesOthers(v))} />
+      </div>
+      {#if waking.computers.length === 0}
+        <p class="wake-none">{t('system.waking.none')}</p>
+      {:else}
+        <div class="set">
+          <div><h3><label for="woken-by">{t('system.waking.by')}</label></h3><p>{t('system.waking.byHelp')}</p></div>
+          <select id="woken-by" value={waking.by ?? ''} disabled={computerBusy} onchange={(e) => changeComputer(() => api.setWokenBy(e.currentTarget.value || null))}>
+            <option value="">{t('system.waking.auto')}</option>
+            {#each waking.computers as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+          </select>
+        </div>
+        {#each waking.computers as c (c.id)}
+          <div class="set">
+            <div><h3>{t('system.waking.allow', { name: c.name })}</h3><p>{c.from_here ? '' : `${t('system.waking.notYet', { name: c.name })} `}{wakesThis(c)}</p></div>
+            <span class="wake-one">
+              {#if c.from_here}
+                <button type="button" class="ghost" disabled={wakeBusy !== null || !c.allowed || !waking.others} onclick={() => wakeComputer(c.id)}>{t(wakeBusy === c.id ? 'system.waking.sent' : 'system.waking.wake')}</button>
+              {/if}
+              <button type="button" class="ghost" disabled={computerBusy} onclick={() => changeComputer(() => api.forgetWakeComputer(c.id))}>{t('system.waking.forget')}</button>
+              <Switch label={t('system.waking.allow', { name: c.name })} checked={c.allowed} disabled={computerBusy || !waking.others} onchange={(v) => changeComputer(() => api.setWakes(c.id, v))} />
+            </span>
+          </div>
+        {/each}
+      {/if}
+      {#each waking.forgotten as c (c.id)}
+        <div class="set">
+          <div><p>{t('system.waking.forgotten', { name: c.name })}</p></div>
+          <button type="button" class="ghost" disabled={computerBusy} onclick={() => changeComputer(() => api.setWakes(c.id, true))}>{t('system.waking.restore')}</button>
+        </div>
+      {/each}
+    {/if}
     <div class="kv-grid">
       <div>
         <div class="kv"><span>{t('system.server.gpu')}</span><span>{gpu ? ((gpu.driver ?? status?.gpu?.driver) ? t('system.server.gpuDriver', { name: gpu.name, driver: gpu.driver ?? status?.gpu?.driver }) : gpu.name) : status ? t('system.server.noGpu') : '—'}</span></div>
@@ -964,8 +1042,26 @@
     white-space: nowrap;
   }
 
-  .set .wake-card {
+  .set .wake-card,
+  .wake-none {
     color: var(--text-2);
+  }
+
+  .wake-none {
+    font-size: 13.5px;
+    margin: 0 0 12px;
+  }
+
+  .wake-one {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  @media (max-width: 560px) {
+    .wake-one {
+      flex-wrap: wrap;
+    }
   }
 
   .buttons {

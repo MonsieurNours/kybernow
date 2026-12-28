@@ -14,6 +14,7 @@ android {
     sourceSets["main"].apply {
         // Les vrais fichiers de l'app, et les images des produits réunies par essai.sh.
         java.srcDir(depot.resolve("apps/android/app/src/main/java/fr/leslignesclaires/kybernow/block"))
+        java.srcDir(depot.resolve("brand/v3/produits/kotlin"))
         assets.srcDir(sortie.resolve("assets"))
         jniLibs.srcDir(sortie.resolve("jniLibs"))
     }

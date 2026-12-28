@@ -273,7 +273,7 @@ private struct Hero: View {
             actions
                 .padding(.top, roomy ? 22 : 10)
                 .modifier(rise(3))
-            Text(Profile.hint(host.settings.profile))
+            Text(app.store.wakeNote(host) ?? Profile.hint(host.settings.profile))
                 .font(Theme.sans(13.5))
                 .foregroundStyle(Theme.muted)
                 .modifier(rise(4))

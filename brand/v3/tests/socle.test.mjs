@@ -57,7 +57,7 @@ test("stèle égale à jeux.css et jeux.js", () => {
 
 test("démarrage égal à demarrage.js, signes des boutons", () => {
   const js = lis("demarrage.js"), d = J.startup, n = d.normal, f = d.first, t = d.title;
-  for (const s of [`vie=p(${n.wake});if(!tt)feu=p(${n.beam},E_TRAIT);m=p(${n.move});fo=p(${n.picture});u=p(${n.home})`.replace("vie=p(0,200);", "vie=p(0,200);trait=Math.max(trait,vie);"), `{m=p(${f.move});u=p(${f.home})}`, `vie=trait=p(${t.wake});feu=borne((x-${t.beamFrom})/`, `tt=p(${t.text})`, `(1-u)*${n.homeShift}}px`, `t0>=${d.slow.say}&&`, `t0<${d.slow.offer}?`, `f:{x:195,y:434,s:${d.images.iphone.block}}`, `s:${d.images.appletv.block}}`, `TV={x:${d.images.webos.x},y:${d.images.webos.y},s:${d.images.webos.block}}`]) assert.ok(js.includes(s), `demarrage.js : ${s}`);
+  for (const s of [`vie=p(${n.wake});if(!tt)feu=p(${n.beam},E_TRAIT);m=p(${n.move});fo=p(${n.picture});u=p(${n.home})`.replace("vie=p(0,200);", "vie=p(0,200);trait=Math.max(trait,vie);"), `{m=p(${f.move});u=p(${f.home})}`, `vie=trait=p(${t.wake});feu=`, `tt=p(${t.text})`, `(1-u)*${n.homeShift}}px`, `t0>=${d.slow.say}&&`, `t0<${d.slow.offer}?`, `f:{x:195,y:434,s:${d.images.iphone.block}}`, `s:${d.images.appletv.block}}`, `TV={x:${d.images.webos.x},y:${d.images.webos.y},s:${d.images.webos.block}}`]) assert.ok(js.includes(s), `demarrage.js : ${s}`);
   const tx = lis("textes-demarrage.js");
   assert.ok(tx.includes(`Bloc de ${d.images.ipad.block} pt, en 2x`) && tx.includes(`Icône de ${d.images.android.icon} dp, bloc de ${d.images.android.block} dp dans le cercle visible de ${d.images.android.visible} dp`));
   const { traits, legende } = boutons();

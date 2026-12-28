@@ -253,6 +253,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var updateAllJob: Job? = null
 
     init {
+        // « Réveillé par » choisi pendant qu'un ordinateur dormait (docs/reveil.md).
+        store.hosts.value.forEach { Native.wakeRemember(WakeTarget.toJson(it.wake)) }
         val last = store.lastLaunched
         // Sans version gardée mais avec des ordinateurs, l'app vient d'une version
         // d'avant l'avis (`station_notice_before` des valeurs communes du cœur) : c'est une mise à jour.
@@ -403,7 +405,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * La console du test, celle que l'app utilise pour cet ordinateur : le compte KyberNow (réseau, sinon relais), le
+     * La console du test (ou d'un réveil), celle que l'app utilise pour cet ordinateur : le compte KyberNow (réseau, sinon relais), le
      * relais quand l'ordinateur n'est joignable que par lui (« Hors de chez vous »), sinon Admin sur le réseau.
      */
     private fun testConsole(h: Host, away: Boolean): ConsoleClient? = when {
@@ -813,9 +815,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Ordinateurs qu'on réveille en ce moment (« Réveil de l'ordinateur… »). */
     val waking: StateFlow<Set<String>> = _waking.asStateFlow()
 
+    private val _wakeNotes = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Qui a envoyé la demande, puis ce qu'il faut vérifier si l'ordinateur ne revient pas (textes du cœur). */
+    val wakeNotes: StateFlow<Map<String, String>> = _wakeNotes.asStateFlow()
+
     /**
-     * « Réveiller l'ordinateur » : le paquet de réveil vers ses cartes (le cœur : diffusion du
-     * sous-réseau, 255.255.255.255 et en direct, ports 9 et 7), puis Admin interrogé toutes les
+     * « Réveiller l'ordinateur » : la demande part d'un autre ordinateur allumé de son réseau, sinon
+     * de cet appareil (le cœur, docs/reveil.md), puis Admin interrogé toutes les
      * 2 s, 2 min au plus, jusqu'à ce que l'ordinateur soit en ligne. Sans cible : « Réessayer ».
      */
     fun wake(id: String) {
@@ -825,20 +831,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (id in _waking.value) return
         _waking.value = _waking.value + id
         viewModelScope.launch {
-            val code = withContext(Dispatchers.IO) { Native.wake(WakeTarget.toJson(targets)) }
-            if (code != 0) {
+            _wakeNotes.value = _wakeNotes.value - id
+            // Hors de chez soi, les autres ordinateurs ne se joignent que par le relais.
+            val away = hosts.value.filter { it.id != id && _status.value[it.id]?.away == true }.mapNotNull { testConsole(it, away = true) }
+            val outcome = ConsoleClient.wake(targets, h.name, away)
+            outcome?.optString("text")?.takeIf { it.isNotEmpty() }?.let { _wakeNotes.value = _wakeNotes.value + (id to it) }
+            if (outcome?.optBoolean("sent") != true) {
                 // Rien n'est parti : pas deux minutes de « Réveil de l'ordinateur… » pour rien, on réessaie tout de suite (AND-21).
-                android.util.Log.w("KyberNow", "réveil : aucun paquet parti ($code)")
+                android.util.Log.w("KyberNow", "réveil : aucune demande partie")
                 _waking.value = _waking.value - id
                 retry(id)
                 return@launch
             }
             val start = System.currentTimeMillis()
-            while (System.currentTimeMillis() - start < 120_000) {
+            var back = false
+            while (!back && System.currentTimeMillis() - start < 120_000) {
                 delay(2000)
                 val current = hosts.value.firstOrNull { it.id == id } ?: break
-                if (check(current).online == true) break
+                back = check(current).online == true
             }
+            _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to outcome.optString("silent"))
             _waking.value = _waking.value - id
         }
     }

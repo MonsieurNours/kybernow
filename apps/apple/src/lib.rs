@@ -251,7 +251,8 @@ fn console_result<T: serde::Serialize>(r: Result<T, ConsoleError>, out: *mut *mu
 /// `kind` (`ethernet`, `wifi`), `armed` (Windows la laisse réveiller
 /// l'ordinateur ; nul : inconnu) et `name`, liste vide avec une Station
 /// d'avant la 0.5.0). L'app garde `wake` pour chaque ordinateur, tel quel,
-/// quand la liste n'est pas vide, et le rend à `kn_wake`.
+/// billet compris (`pass`, un secret), quand la liste n'est pas vide, et le
+/// rend à `kn_wake`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_console_info(c: *const KnConsole, out: *mut *mut c_char, error: *mut *mut c_char) -> i32 {
     kybernow_core::ffi_guard!(crate::KN_ERROR => {
@@ -545,31 +546,64 @@ pub unsafe extern "C" fn kn_console_admin_url(c: *const KnConsole) -> *mut c_cha
 
 // MARK: - Réveil par le réseau
 
-/// Aucune cible lisible dans `kn_wake` (ni adresse MAC) : l'app ne connaît
-/// pas encore la carte réseau de l'ordinateur.
-pub const KN_WAKE_NO_TARGET: i32 = 20;
-
-/// Réveille un ordinateur (Wake-on-LAN) : `targets_json`, les cartes gardées
-/// par l'app pour cet ordinateur (`wake` de `kn_console_info`, une liste ; une
-/// cible seule ou l'info entière passent aussi). Le paquet magique part vers
-/// la diffusion du sous-réseau de chaque carte, vers 255.255.255.255 et vers
-/// sa dernière adresse IPv4, en direct. Rend `KN_OK` dès qu'un paquet est
-/// parti, `KN_WAKE_NO_TARGET` sans cible lisible, `KN_ERROR` si aucun n'est
-/// parti. Sur iPhone, iPad et Apple TV, la diffusion demande l'autorisation
-/// `com.apple.developer.networking.multicast` (sinon refusée, souvent
-/// `EHOSTUNREACH`) : l'envoi direct part quand même, et l'appel réussit.
-/// Rapide, mais hors du fil principal comme tout envoi réseau.
+/// Réveille un ordinateur (docs/reveil.md) : `targets_json`, les cartes gardées
+/// par l'app pour cet ordinateur (`wake` de `kn_console_info`, billet compris :
+/// à garder tel quel) ; `name`, son nom ; `away` (`away_count` consoles, ou nul) :
+/// ses autres ordinateurs « Hors de chez vous », chacun par le relais, tenus
+/// jusqu'au retour. Un autre ordinateur allumé de son
+/// réseau envoie le paquet ; sinon cet appareil, vers la diffusion du
+/// sous-réseau de chaque carte, 255.255.255.255 et sa dernière adresse. Sur
+/// iPhone, iPad et Apple TV, la diffusion demande l'autorisation
+/// `com.apple.developer.networking.multicast` : l'envoi direct part quand même.
+///
+/// `out` : `{"sent", "by", "why", "no_target", "text", "silent"}`. `text` dit
+/// qui a envoyé la demande, à montrer pendant l'attente ; `silent`, à montrer si
+/// l'ordinateur ne revient pas. `KN_OK` si une demande est partie, sinon
+/// `KN_ERROR`. De 8 à 24 secondes au plus ([`wake::run`]), hors du fil principal.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn kn_wake(targets_json: *const c_char) -> i32 {
+pub unsafe extern "C" fn kn_wake(
+    targets_json: *const c_char,
+    name: *const c_char,
+    away: *const *const KnConsole,
+    away_count: usize,
+    out: *mut *mut c_char,
+) -> i32 {
     kybernow_core::ffi_guard!(crate::KN_ERROR => {
-        match wake::send(&wake::targets_from_json(&text(targets_json))) {
-            Ok(_) => KN_OK,
-            Err(wake::WakeError::NoTarget) => KN_WAKE_NO_TARGET,
-            Err(e) => {
-                log::warn!("réveil : {e}");
-                KN_ERROR
-            }
+        let away: &[*const KnConsole] = if away.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(away, away_count) } };
+        let away: Vec<&Console> = away.iter().filter_map(|c| unsafe { c.as_ref() }).map(|c| &*c.0).collect();
+        let outcome = wake::run(&wake::targets_from_json(&text(targets_json)), &away);
+        give_to(out, outcome.to_json(kybernow_core::i18n::current(), &text(name)).to_string());
+        if outcome.sent() { KN_OK } else { KN_ERROR }
+    })
+}
+
+/// Au lancement, pour chaque ordinateur gardé : un « Réveillé par… » choisi
+/// pendant qu'il dormait attend peut-être son retour (docs/reveil.md).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_wake_remember(targets_json: *const c_char) {
+    kybernow_core::ffi_guard!({ wake::remember(&wake::targets_from_json(&text(targets_json))) })
+}
+
+/// « Réveillé par… » changé pendant que l'ordinateur dort : `by`, l'identifiant
+/// d'une Station, ou nul, Auto. Rend les cartes à garder à la place des
+/// anciennes, ou nul sans billet. Ordinateur allumé : `PUT wake/by`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_wake_choose(targets_json: *const c_char, by: *const c_char) -> *mut c_char {
+    kybernow_core::ffi_guard!(std::ptr::null_mut() => {
+        let mut targets = wake::targets_from_json(&text(targets_json));
+        if !wake::choose(&mut targets, optional(by).as_deref()) {
+            return std::ptr::null_mut();
         }
+        give(serde_json::to_string(&targets).unwrap_or_default())
+    })
+}
+
+/// « Réveillé par… » à montrer quand l'ordinateur `name` dort : `{"by",
+/// "pending", "text"}` (`text` : « enregistré à son réveil »), ou `null`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_wake_choice(targets_json: *const c_char, name: *const c_char) -> *mut c_char {
+    kybernow_core::ffi_guard!(std::ptr::null_mut() => {
+        give(wake::choice_json(&wake::targets_from_json(&text(targets_json)), kybernow_core::i18n::current(), &text(name)).to_string())
     })
 }
 

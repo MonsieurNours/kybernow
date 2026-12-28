@@ -187,6 +187,9 @@ const REPORTS: [u64; 4] = [1, 3, 10, 60];
 struct Signs {
     /// Images rendues et montrées.
     shown: AtomicU64,
+    /// Images rendues, puis écartées pour rattraper un retard de l'écran
+    /// (`pacing.rs`) : le décodeur a fait son travail.
+    paced: AtomicU64,
     /// La sortie ne rend plus que des erreurs : son fil s'est arrêté.
     broken: AtomicBool,
     /// Images décodées, montrées ou non.
@@ -198,10 +201,24 @@ struct Signs {
     fault: tests::Fault,
 }
 
+impl Signs {
+    /// Ce qui prouve que le décodeur rend ses images, pour les paliers : une
+    /// image écartée par la cadence compte autant qu'une image montrée, une
+    /// image refusée par la surface ne compte pas.
+    fn outputs(&self) -> u64 {
+        self.shown.load(Ordering::Acquire) + self.paced.load(Ordering::Acquire)
+    }
+}
+
 impl Decoder {
     fn tally(&self, queued: &AtomicUsize) -> String {
-        let (decoded, shown) = (self.signs.decoded.load(Ordering::Acquire), self.signs.shown.load(Ordering::Acquire));
-        format!("{} données, {} refusées, {decoded} décodées, {shown} montrées, {} en attente", self.given, self.full, queued.load(Ordering::Acquire))
+        let [decoded, shown, paced] = [&self.signs.decoded, &self.signs.shown, &self.signs.paced].map(|n| n.load(Ordering::Acquire));
+        format!(
+            "{} données, {} refusées, {decoded} décodées, {shown} montrées, {paced} sautées pour rattraper l'écran, {} en attente",
+            self.given,
+            self.full,
+            queued.load(Ordering::Acquire)
+        )
     }
 }
 
@@ -531,13 +548,13 @@ impl DecodeLoop {
     /// rien à redire (toujours, sur un appareil qui marche) : deux lectures.
     fn watch(&mut self) {
         let Some(d) = &mut self.decoder else { return };
-        let (shown, broken) = (d.signs.shown.load(Ordering::Acquire), d.signs.broken.load(Ordering::Acquire));
+        let (outputs, broken) = (d.signs.outputs(), d.signs.broken.load(Ordering::Acquire));
         if REPORTS.get(d.reports).is_some_and(|s| d.opened.elapsed().as_secs() >= *s) {
             log::info!("image : {} s après l'ouverture, {}", REPORTS[d.reports], d.tally(&self.queued));
             d.reports += 1;
         }
         let now = Instant::now();
-        let Some(action) = self.ladder(|l| if broken { l.broke(now) } else { l.check(shown, now) }) else { return };
+        let Some(action) = self.ladder(|l| if broken { l.broke(now) } else { l.check(outputs, now) }) else { return };
         if action != Action::Keep {
             self.act(action);
             if !self.halted {
@@ -1009,12 +1026,16 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
         }
         // Android 11 et avant : montrée, ou écartée quand un retard est installé (`pacing.rs`).
         let now = latency::now_micros() * 1000;
-        let shown = match pace.next(now, pacing::screen(now), pacing::television()) {
+        let show = pace.next(now, pacing::screen(now), pacing::television());
+        #[cfg(test)]
+        let show = if signs.fault == tests::Fault::Paced { Show::Skip } else { show };
+        let shown = match show {
             // Rendu demandé maintenant : l'écran le montre au balayage suivant.
             Show::Now => now / 1000 + host.frame_period_micros(),
             Show::At(shown) => shown / 1000,
             Show::Skip => {
                 let _ = c.release_output_buffer(b, false);
+                signs.paced.fetch_add(1, Ordering::AcqRel);
                 host.skipped(found.map_or(pts, |(p, _)| p));
                 continue;
             }
@@ -1074,6 +1095,8 @@ mod tests {
         BreaksAfter(u64),
         /// Son ouverture ne rend la main qu'après tant de millisecondes.
         Hangs(u64),
+        /// La cadence de l'écran écarte toutes ses images.
+        Paced,
     }
 
     /// Avant chaque ouverture : celles qui bloquent.
@@ -1117,6 +1140,7 @@ mod tests {
         retries: AtomicUsize,
         fallbacks: Mutex<Vec<Fallback>>,
         failed: AtomicUsize,
+        skipped: AtomicUsize,
         key: AtomicBool,
     }
 
@@ -1153,6 +1177,9 @@ mod tests {
             self.key.store(true, Ordering::Release);
         }
         fn keyframe_recovered(&self) {}
+        fn skipped(&self, _: u64) {
+            self.skipped.fetch_add(1, Ordering::AcqRel);
+        }
         fn frame_displayed(&self, _: u64, _: i64, _: i64, _: i64) {
             self.first.get_or_init(Instant::now);
             self.shown.fetch_add(1, Ordering::AcqRel);
@@ -1217,6 +1244,7 @@ mod tests {
             retries: AtomicUsize::new(0),
             fallbacks: Mutex::default(),
             failed: AtomicUsize::new(0),
+            skipped: AtomicUsize::new(0),
             key: AtomicBool::new(false),
         });
         (host, reader)
@@ -1398,6 +1426,66 @@ mod tests {
         r.check(1, true);
         assert_eq!(r.rung(), Rung::Plain);
         assert_eq!(r.host.failed.load(Ordering::Acquire), 0);
+    }
+
+    /// Assez d'images pour juger un décodeur muet (`MUTE_FRAMES` du cœur), même
+    /// sur un émulateur chargé, qui en décode peu.
+    const MANY: usize = 20;
+
+    /// Une image écartée par la cadence de l'écran (`pacing.rs`) prouve que le
+    /// décodeur marche : il ne passe jamais pour muet ni pour bloqué, même si
+    /// elles le sont toutes, plus longtemps que chacun de ces délais.
+    #[test]
+    fn ecartees_par_la_cadence() {
+        for fourcc in [FOURCC_H264, FOURCC_HEVC] {
+            let r = play(fourcc, HOST, Memory::default(), |_, _| Fault::Paced, 6.0);
+            r.check(1, false);
+            assert!(r.host.skipped.load(Ordering::Acquire) > MANY);
+            assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire), r.host.failed.load(Ordering::Acquire)), (Rung::Full, 0, 0));
+            assert!(r.host.fallbacks.lock().unwrap().is_empty());
+        }
+    }
+
+    /// Pendant `f`, un écran de téléviseur à 10 Hz, six fois plus lent que le flux,
+    /// mesuré chaque seconde comme par `VsyncClock` : la vraie règle écarte
+    /// beaucoup d'images.
+    fn on_slow_screen<R>(f: impl FnOnce() -> R) -> R {
+        let stop = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !stop.load(Ordering::Acquire) {
+                    pacing::set_screen(latency::now_micros() * 1000, 100e6, true);
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                pacing::set_screen(0, 0.0, false);
+            });
+            let r = catch_unwind(AssertUnwindSafe(f));
+            stop.store(true, Ordering::Release);
+            r.unwrap()
+        })
+    }
+
+    #[test]
+    fn ecran_plus_lent_que_le_flux() {
+        let r = on_slow_screen(|| play(FOURCC_HEVC, HOST, Memory::default(), |_, _| Fault::None, 8.0));
+        r.check(1, true);
+        let skipped = r.host.skipped.load(Ordering::Acquire);
+        eprintln!("    → {skipped} images écartées");
+        assert!(skipped > MANY);
+        assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire)), (Rung::Full, 0));
+        assert_eq!(r.known(FOURCC_HEVC).map(|k| k.rung()), Some(Rung::Full));
+    }
+
+    /// À l'inverse, la cadence ne cache pas un décodeur muet : il est reconnu
+    /// aussi vite, et le palier suivant montre l'image.
+    #[test]
+    fn muet_reconnu_malgre_la_cadence() {
+        for fourcc in [FOURCC_H264, FOURCC_HEVC] {
+            let r = on_slow_screen(|| play(fourcc, HOST, Memory::default(), |_, r| if r == Rung::Full { Fault::Mute } else { Fault::None }, 6.0));
+            r.check(2, true);
+            assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire)), (Rung::Plain, 1));
+            assert!(r.first.unwrap() < Duration::from_millis(3000), "{:?}", r.first);
+        }
     }
 
     #[test]

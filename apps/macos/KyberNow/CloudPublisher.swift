@@ -49,7 +49,9 @@ struct CloudHost: Codable, Equatable {
         username = h.username
         streamPort = h.streamPort
         consoleFingerprint = h.consoleFingerprint
-        wake = h.wake
+        // La liste d'iCloud n'est pas le trousseau : le billet de réveil, un
+        // secret, reste sur ce Mac. Chaque appareil reçoit le sien de l'ordinateur.
+        wake = h.wake?.map { $0.withoutPass }
         relay = h.relay
         self.from = from
     }
