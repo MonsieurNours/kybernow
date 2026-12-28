@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kn.banc">
+<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
+
+<application android:label="banc" android:debuggable="true" android:extractNativeLibs="true">
+<activity android:name=".Affichage" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:configChanges="orientation|screenSize|keyboard|navigation"/>
+<activity android:name=".Manette" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:configChanges="orientation|screenSize|keyboard|navigation|keyboardHidden"/><activity android:name=".Vibre" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:configChanges="orientation|screenSize|keyboard|navigation|keyboardHidden"/><activity android:name=".Son" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"/></application></manifest>

@@ -31,6 +31,9 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         // Mises à jour par GitHub (update/Updates.kt) : oui partout, sauf la version Google Play.
         buildConfigField("boolean", "SELF_UPDATE", "true")
+        // APK d'essai (scripts/release-apk.sh --essai) : son nom dans « À propos » et au journal ; vide partout ailleurs.
+        val trial = System.getenv("KYBERNOW_ESSAI").orEmpty().filter { it.isLetterOrDigit() || it in " .-_" }
+        buildConfigField("String", "TRIAL", "\"$trial\"")
     }
 
     // Signature de publication : keystore donné par l'environnement

@@ -85,6 +85,8 @@ pub struct GamepadRumble {
 pub trait InputPlatform: Send + Sync {
     /// Vibration des manettes produites par l'app (kynput ne les joue pas
     /// lui-même). Sur le fil réseau de kynput.
+    /// Ne bloque jamais : appelé sous le verrou du routeur de kynput, que chaque
+    /// commande prend pour partir (`un_rappel_lent_retient_les_commandes`).
     fn rumble(&self, _rumble: GamepadRumble) {}
     /// Combinaison L1 + R1 + Start + Select formée pour cette manette (sur le
     /// fil qui appelle `poll`). La suite est au contrôleur de session :
@@ -1594,6 +1596,44 @@ mod tests {
 
     struct Quiet;
     impl InputPlatform for Quiet {}
+
+    /// Pourquoi une vibration ne se joue pas sur place : tant que kynput livre
+    /// un paquet reçu, une commande de l'appareil ne part pas (Android, manettes
+    /// Bluetooth : l'écriture y est lente).
+    #[test]
+    fn un_rappel_lent_retient_les_commandes() {
+        const SLOW: Duration = Duration::from_millis(150);
+        struct Slow(std::sync::mpsc::SyncSender<()>);
+        impl HandlerInterface for Slow {
+            fn start(&self) {}
+            fn stop(&self) {}
+        }
+        impl ConsumerInterface for Slow {
+            fn consume(&self, _: Packet) {
+                let _ = self.0.send(());
+                std::thread::sleep(SLOW);
+            }
+        }
+        impl HandlerConsumerInterface for Slow {
+            fn handled_types(&self) -> Vec<InputType> {
+                vec![InputType::GamepadEvent]
+            }
+        }
+        let button = |target| {
+            let b = sys::kynput_GamepadEventButton { id: 0, type_: PadButton::A.to_u32(), pressed: true };
+            unsafe { OwnedPacket::from_raw(sys::kynput_gamepad_button_to_packet(target, &b)) }.unwrap()
+        };
+        let kynput = Pipeline::new(Config::default_client());
+        let (tx, entered) = std::sync::mpsc::sync_channel(1);
+        let _ = kynput.plug_handler(kynput_rs::create_handler_consumer_instance(Arc::new(Slow(tx))));
+        let sink = Arc::new(KynputSink::of(&kynput));
+        let received = { let s = sink.clone(); let p = button(sys::kynput_InputTarget_KYNPUT_INPUT_TARGET_CLIENT); std::thread::spawn(move || s.consume(p)) };
+        entered.recv_timeout(Duration::from_secs(2)).expect("paquet reçu livré");
+        let t = std::time::Instant::now();
+        sink.consume(button(HOST));
+        assert!(t.elapsed() > SLOW / 2, "{:?}", t.elapsed());
+        received.join().unwrap();
+    }
 
     struct Bench {
         host: Arc<Host>,

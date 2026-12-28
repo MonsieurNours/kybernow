@@ -6,11 +6,19 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **Android and Android TV: a Bluetooth controller that responds better when the game makes it vibrate.** Each vibration could hold the buttons back while it was sent to the controller. They now leave on their own, without useless repeats. Measured on an emulator: tell us whether the difference with USB is gone.
+- **Shield and other boxes on Android 11 or earlier: a picture much closer to your commands.** At 60 frames a second, the device kept frames ahead from the start to the end of the game. On a Shield TV, display goes from 115 to 45 ms. The delay left by a hiccup is also caught up.
+- **Android and Android TV: controllers are read as soon as they speak** (Android 11 and later), instead of waiting for the next frame.
+- **Shield TV: the sound arrives much sooner.** The device delayed the sound of apps that are not games by about a third of a second. KyberNow Link now presents itself as a game: look for it among your games too. Without a home cinema, setting Sound to “Stereo” saves a little more.
+- **Statistics: the computer's times and the latency show again** when they stayed empty (“0% of frames”).
+- **Android: a “Controller” line in Statistics** shows the time the device adds to your commands.
 - **Linux Station: the mouse wheel and two-finger scrolling respond.** On recent systems, Fedora 45 first among them, nothing scrolled, from any device. The touchpad now scrolls smoothly instead of jumping notch by notch. Updating the Station is enough.
 - **Linux Station: clicks land where you aim, with their key.** A quick click or tap could go to the pointer's previous place, and Ctrl + click arrive as a plain click. Updating the Station is enough.
 - **A click no longer goes to the old place when the network struggles.** In every app, the pointer's last position now goes along with the click. Updating the app is enough.
 - **Web client: one wheel notch makes a real notch.** In Chrome and Edge on Windows, it took six to make five on the computer.
 - **Linux: “Send the log” without an e-mail app.** The app now offers “Download the log”: you choose where to save it, and the place stays on screen. A log already saved is no longer replaced. A contribution from e4glenight.
+- **Android: the picture reaches more devices**, TV boxes, phones and tablets. On some operators' boxes (Bbox 4K, Freebox Player), the sound came through but never the picture, and the session ended up stopping. When the device's decoder shows nothing, the app now tries other ways of opening it, then H.264, then decoding with the processor, and remembers for a while what works. These boxes are still to be tried: tell us what you see.
+- **Android and Android TV: a clear reason when the picture doesn't come.** If nothing works, the app says which format to try, and the Station is no longer restarted when it is the device that can't show the picture. A console game also ends with its reason, instead of a black screen.
 
 ## 0.13.5
 

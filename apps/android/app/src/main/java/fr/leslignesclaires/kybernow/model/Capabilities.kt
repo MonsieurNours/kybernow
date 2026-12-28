@@ -74,6 +74,27 @@ data class Decoders(
             )
         }
 
+        /** Tous les décodeurs H.264, HEVC et AV1 de l'appareil, logiciels compris, une ligne chacun (journal). */
+        fun report(): List<String> = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.filter { !it.isEncoder }.flatMap { info ->
+            listOf("video/avc", "video/hevc", "video/av01").filter { mime -> info.supportedTypes.any { it.equals(mime, true) } }.map { mime ->
+                val caps = runCatching { info.getCapabilitiesForType(mime) }.getOrNull()
+                val video = caps?.videoCapabilities
+                val features = listOfNotNull(
+                    "adaptatif".takeIf { caps?.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_AdaptivePlayback) == true },
+                    "protégé".takeIf { caps?.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_SecurePlayback) == true },
+                    "tunnel".takeIf { caps?.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_TunneledPlayback) == true },
+                    "faible latence".takeIf {
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && caps?.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency) == true
+                    },
+                )
+                listOfNotNull(
+                    "$mime ${info.name}", if (info.isHardwareAccelerated) "matériel" else "logiciel", if (info.isVendor) "fabricant" else null,
+                    if (info.isAlias) "alias de ${info.canonicalName}" else null, video?.let { "${it.supportedWidths.upper}×${it.supportedHeights.upper} au plus" },
+                    features.joinToString(", ").ifEmpty { null }, "profils ${caps?.profileLevels?.map { "%x/%x".format(it.profile, it.level) }?.distinct()?.joinToString(" ")}",
+                ).joinToString(", ")
+            }
+        }
+
         /** `HEVCProfileMain444` n'existe pas dans le SDK ; profil RExt de la norme. */
         private const val RANGE_EXTENSIONS = 0x4
     }
