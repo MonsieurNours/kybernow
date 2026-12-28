@@ -144,6 +144,12 @@ for (const t of TEINTES) for (const th of ["dark", "light"]) {
   for (const h of [48, 72, 96, 144]) png[`logos-png/link-${t}-${th}-${h}.png`] = { svg: s.replace("<svg ", `<svg width="${Math.round((w * h) / H)}" height="${h}" `), l: Math.round((w * h) / H), h };
 }
 
+// Le symbole de Share pour les e-mails du relais : les messageries ne lisent pas le SVG. 23 points, au triple.
+{
+  const s = readFileSync(join(PRODUITS, "svg/symboles/share-glacier-light.svg"), "utf8");
+  png["logos-png/share-symbole-69.png"] = { svg: s.replace("<svg ", '<svg width="69" height="69" '), l: 69, h: 69 };
+}
+
 // ── Tracé ───────────────────────────────────────────────────────────────────
 
 /** Un ICO dont chaque image est un PNG (Windows Vista et suivants ; c'est aussi ce que lit server/tray). */
