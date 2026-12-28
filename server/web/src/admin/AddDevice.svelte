@@ -52,7 +52,6 @@
     busy = true
     const ok = await accept(compared, role === 'trusted')
     busy = false
-    if (ok) compared = null
     go(ok ? 'acces' : 'acces/ajouter/code')
   }
 

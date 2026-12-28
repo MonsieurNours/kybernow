@@ -2966,6 +2966,16 @@ body {
 .kn .a-marq {
   text-decoration: none;
 }
+/* Un nom d'ordinateur trop long ne pousse pas les espaces. */
+.kn .a-marq > .kn-second {
+  max-width: 15em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kn .a-barre nav a {
+  white-space: nowrap;
+}
 .kn .a-barre nav a {
   display: flex;
   align-items: center;
@@ -3095,6 +3105,11 @@ body {
   color: var(--kn-muted);
 }
 
+/* Les pages au dessin d'avant, en attendant le nouveau. */
+.kn .a-avis:not(:empty) + .legacy {
+  margin-top: 28px;
+}
+
 /* Fenêtre moyenne : les colonnes se suivent. */
 @media (max-width: 1180px) {
   .kn .a-int > :is(.a-etat, .a-zone, .a-trois, .a-jour) {
@@ -3131,6 +3146,31 @@ body {
   }
   .kn .w-deux {
     grid-template-columns: 1fr;
+  }
+}
+/* La barre ne tient plus sur une ligne : les espaces passent dessous. */
+@media (max-width: 960px) {
+  .kn .w-barre {
+    overflow-x: clip;
+    height: auto;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    padding: 6px 12px 0 16px;
+  }
+  .kn .w-barre .a-marq > .kn-second {
+    display: none;
+  }
+  .kn .w-barre nav {
+    order: 3;
+    flex: 1 0 100%;
+    margin: 0 -16px;
+    padding: 0 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .kn .w-barre nav a {
+    min-height: 48px;
+    white-space: nowrap;
   }
 }
 /* Téléphone, ou page agrandie. */

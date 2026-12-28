@@ -23,10 +23,10 @@ const DAY = 86_400_000
 const daysAgo = (seconds: number) => Math.round((new Date(new Date().toDateString()).getTime() - new Date(new Date(seconds * 1000).toDateString()).getTime()) / DAY)
 const weekday = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(locale(), { weekday: 'long' })
 
-/** « il y a 2 h », « hier », « dimanche », « le 12 octobre ». */
-function lately(seconds: number): string {
+/** « il y a 2 h », « hier », « dimanche », « le 12 octobre ». `alone` : sans « on » en anglais, quand rien ne précède. */
+function lately(seconds: number, alone = false): string {
   const d = daysAgo(seconds)
-  return d > 1 && d < 7 ? t('cristal.on', { day: weekday(seconds) }) : ago(seconds)
+  return d > 1 && d < 7 ? (alone ? weekday(seconds) : t('cristal.on', { day: weekday(seconds) })) : ago(seconds)
 }
 
 /** « Apple TV · En session », « Vu il y a 2 h » : la famille ne se redit pas quand le nom la porte. */
@@ -87,7 +87,7 @@ export function accessLine(e: AccountAccess): string {
   const right = e.owner ? t('account.access.owner') : t(RIGHTS.find(([r]) => e.rights.includes(r))?.[1] ?? 'account.access.noRights')
   if (e.blocked !== null) return `${right} · ${t('cristal.blocked')}`
   const fresh = Date.now() / 1000 - e.first_seen < 24 * 3600
-  return [right, fresh && t('account.access.newDevice'), e.via === 'relay' && t('account.access.relay'), lately(e.last_seen)].filter(Boolean).join(' · ')
+  return [right, fresh && t('account.access.newDevice'), e.via === 'relay' && t('account.access.relay'), lately(e.last_seen, true)].filter(Boolean).join(' · ')
 }
 
 /** « 20 s », puis « 3 min ». */

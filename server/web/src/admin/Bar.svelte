@@ -12,7 +12,7 @@
     const el = nav?.querySelector<HTMLElement>('[aria-current=page]')
     if (el?.offsetWidth) marker(nav, el)
     // Au téléphone la barre défile : l'espace choisi reste en vue.
-    if (el && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: el.offsetLeft - 20 })
+    if (el && (el.offsetLeft < nav.scrollLeft || el.offsetLeft + el.offsetWidth > nav.scrollLeft + nav.clientWidth)) nav.scrollTo({ left: el.offsetLeft - 20 })
   }
   $effect(() => {
     void current

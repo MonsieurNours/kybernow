@@ -10,7 +10,7 @@ const now = NOW / 1000
 
 const W = {
   fr: { events: ['{tv} s’est connectée', '{friend} a rendu l’ordinateur', 'Ordinateur prêté à {friend}', 'Enregistrement terminé, 42 min', 'Accès hors de chez vous bloqué 10 min après trop d’essais', '{tablet} a reçu son accès'], laptop: 'Portable', name: 'Portable de Léo' },
-  en: { events: ['{tv} connected', '{friend} gave the computer back', 'Computer lent to {friend}', 'Recording finished, 42 min', 'Access away from home blocked for 10 min after too many tries', '{tablet} was given access'], laptop: 'Laptop', name: 'Léo’s laptop' },
+  en: { events: ['{tv} connected', '{friend} gave back the computer', 'Computer lent to {friend}', 'Recording saved, 42 min', 'Access away from home blocked for 10 min after too many tries', '{tablet} was given access'], laptop: 'Laptop', name: 'Léo’s laptop' },
 }
 
 export function answers(d: Json, lang: 'fr' | 'en'): Json {

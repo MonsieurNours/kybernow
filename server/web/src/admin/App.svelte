@@ -7,7 +7,7 @@
   import { Notice, theme } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
   import { api, setUnauthorizedHandler } from '../lib/api'
-  import { i18n, setPlatform, t } from '../lib/i18n/index.svelte'
+  import { i18n, list, setPlatform, t } from '../lib/i18n/index.svelte'
   import { poll } from '../lib/poll'
   import { accessReason, app, errorText, kyber, loadKyber, notify, refreshStatus } from '../lib/store.svelte'
   import Access from './Access.svelte'
@@ -149,9 +149,9 @@
         {#if missed >= 3}<Band tone="muet" dot="alert" text={t('cristal.band.silent')} action={a('banner.tryAgain')} onpick={heartbeat} />{/if}
         {#if session.remote_admin}<Band icon="route" text={a('banner.youAreUsingAdminRemotely')} action={a('banner.signOut')} onpick={leave} />{/if}
         {#if status?.pending_access?.length}
-          <Band text={t('cristal.band.pending', { reason: accessReason(status.pending_access) })} action={t(restarting ? 'app.restarting' : 'cristal.band.restartNow')} busy={restarting} onpick={() => restart(t('app.accessRestartDone'))} />
+          <Band text={status.pending_access.every((p) => p.grant) ? a('banner.theStationWillRestartAt', { appareil: list(status.pending_access.map((p) => p.device)) }) : t('cristal.band.pending', { reason: accessReason(status.pending_access) })} action={t(restarting ? 'app.restarting' : 'cristal.band.restartNow')} busy={restarting} onpick={() => restart(t('app.accessRestartDone'))} />
         {:else if status?.restart_pending}
-          <Band text={a('banner.theStationWillRestartAt')} action={restarting ? t('app.restarting') : a('banner.restartNow')} busy={restarting} onpick={() => restart(t('app.restartDone'))} />
+          <Band text={a('advanced.oneSettingHasChangedIt')} action={restarting ? t('app.restarting') : a('advanced.restartTheStation')} busy={restarting} onpick={() => restart(t('app.restartDone'))} />
         {/if}
         {#if requests.length && nav.path !== '' && !nav.path.startsWith('acces/ajouter')}
           <Band text={a('banner.isAskingForAccessWith', { appareil: requests[0].name, code: `${requests[0].code.slice(0, 3)} ${requests[0].code.slice(3)}` })} action={a('banner.viewTheRequest')} href={href('acces/ajouter/code')} />

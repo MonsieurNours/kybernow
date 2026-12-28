@@ -1,4 +1,6 @@
 {
  "": "Les apps web finies, que la CI compare à chaque changement. Le lot qui termine une app l'ajoute ici, avec les écrans qui doivent rester conformes : {\"app\": \"admin\", \"ecrans\": \"admin.*\"}.",
- "apps": []
+ "apps": [
+  {"app": "admin", "ecrans": "admin.accueil.*,admin.acces.*,admin2.entree.*,admin2.ajouter.*,admin2.compte.*,admin2.users.*,admin2.tel.entree.*,admin2.tel.ajouter.*,admin2.tel.compte.*,admin2.tel.users.*"}
+ ]
 }

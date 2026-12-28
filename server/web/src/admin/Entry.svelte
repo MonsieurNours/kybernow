@@ -52,7 +52,7 @@
   let refusedCode = ''
   function refused(e: unknown, where: 'code' | 'current') {
     if (where === 'code') refusedCode = code
-    if (e instanceof ApiError && e.status === 429) {
+    if (e instanceof ApiError && (e.status === 429 || e.data?.seconds)) {
       now = Date.now()
       until = now + Number(e.data?.seconds ?? 600) * 1000
       errors = {}
@@ -125,7 +125,7 @@
         <p class="i-lead">{a('signIn.thisIsTheFirstTime')}</p>
         <form onsubmit={submit} novalidate>
           <div>
-            <FormField bind:el={field} look="court" inputmode="numeric" autocomplete="one-time-code" label={a('signIn.codeShownOnTheComputer')} bind:value={code} error={blocked ? wait : errors.code} help={a('signIn.clickTheKybernowStationIcon')} />
+            <FormField bind:el={field} look="court" autocapitalize="characters" spellcheck="false" autocomplete="one-time-code" label={a('signIn.codeShownOnTheComputer')} bind:value={code} error={blocked ? wait : errors.code} help={a('signIn.clickTheKybernowStationIcon')} />
             <FormField type="password" autocomplete="new-password" label={a('signIn.newPassword')} bind:value={password} error={errors.password} help={errors.password ? undefined : a('signIn.atLeast10Characters')} />
             <FormField type="password" autocomplete="new-password" label={a('signIn.theSameOneAgain')} bind:value={again} error={errors.again} />
           </div>

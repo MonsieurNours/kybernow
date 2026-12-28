@@ -360,6 +360,8 @@ export interface WakingComputer {
   name: string
   /** « {name} peut être réveillé d'ici ». */
   allowed: boolean
+  /** En ligne ou non : absent, une Station ne sonde pas un ordinateur qui dort (docs/reveil.md). */
+  online?: boolean
   /** Il a dit à cet ordinateur comment le réveiller. */
   from_here: boolean
   /** Il peut réveiller cet ordinateur ; sinon, pourquoi (`code`). */
@@ -386,6 +388,10 @@ export interface ComputerSettings {
   startup: { with_computer: boolean } | null
   /** Le réveil entre ordinateurs ; `null` : pas possible ici (Admin sans certificat). */
   waking: Waking | null
+  /** « Sessions inactives », en minutes (0 : jamais) ; absent d'une Station qui ne sait pas les finir. */
+  idle?: { minutes: number }
+  /** Le pilote des manettes (vraie DualSense) ; absent d'une Station qui n'en a qu'un. */
+  pads?: { driver: 'dualsense' | 'installing' | 'legacy'; set?: (driver: 'dualsense' | 'legacy') => void }
 }
 
 /** Un prêt fini (`GET /api/lend/history`, le plus récent d'abord, 20 au plus). */
@@ -581,6 +587,8 @@ export interface RelayStatus {
     /** La Station a déjà été de bout en bout avec ce relais : plus rien en clair. */
     e2e: boolean
   }
+  /** « Connexion directe » : absent d'une Station qui ne la propose pas. */
+  direct?: boolean
   /** Cette page est ouverte à distance, par le relais. */
   via_relay?: boolean
   /** Clés d'Admin à distance (Admin 0.11.8, STWIN-17 ; absent d'un Admin plus ancien) : `added`, `used` en secondes
@@ -999,7 +1007,7 @@ export const api = {
   // Relais de KyberNow (« Hors de chez vous ») : session d'Admin, jamais par le relais.
   relay: () => request<RelayStatus>('GET', '/api/relay'),
   /** `server` vide : pas de relais ; adresse invalide : `400` avec le texte d'Admin. */
-  setRelay: (changes: { server?: string; remote_access?: boolean; remote_admin?: boolean }) => request<RelayStatus>('PUT', '/api/relay', changes),
+  setRelay: (changes: { server?: string; remote_access?: boolean; remote_admin?: boolean; direct?: boolean }) => request<RelayStatus>('PUT', '/api/relay', changes),
   /** « Ajouter une clé » : le lien d'ajout (QR code), une fois, 10 minutes ; sur le réseau seulement. */
   addRemoteKey: () => request<{ url: string; expires: number }>('POST', '/api/relay/keys'),
   removeRemoteKey: (id: string) => request<RelayStatus>('DELETE', `/api/relay/keys/${encodeURIComponent(id)}`),
@@ -1034,6 +1042,8 @@ export const api = {
   setAwake: (session: boolean) => request<Pick<ComputerSettings, 'awake'>>('PUT', '/api/computer/awake', { session }),
   /** Couper demande `confirm` : l'ordinateur ne sera plus joignable à distance une fois éteint puis rallumé. */
   setStartup: (with_computer: boolean, confirm: boolean) => request<Pick<ComputerSettings, 'startup'>>('PUT', '/api/computer/startup', { with_computer, confirm }),
+
+  setIdle: (minutes: number) => request<Pick<ComputerSettings, 'idle'>>('PUT', '/api/computer/idle', { minutes }),
 
   /** « Réveiller » : la demande part de cet ordinateur ; son retour se lit dans `waking.last`. */
   wakeComputer: (id: string) => request<{ sent: boolean }>('POST', `/api/wake/computers/${id}`),

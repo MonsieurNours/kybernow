@@ -352,8 +352,9 @@ async fn login(
         let left = s.auth.note_failure(peer.ip());
         // Ralentit les essais répétés.
         tokio::time::sleep(Duration::from_millis(800)).await;
-        // `left` : ce qu'il reste avant l'attente, dit à la personne.
-        let body = json!({ "error": Msg::new("api.wrongPassword").text(), "left": left });
+        // `left` : ce qu'il reste avant l'attente ; `seconds` : l'attente, quand c'était le dernier essai.
+        let seconds = s.auth.locked_for(peer.ip()).map(|wait| wait.as_secs().max(1));
+        let body = json!({ "error": Msg::new("api.wrongPassword").text(), "left": left, "seconds": seconds });
         return Ok((StatusCode::UNAUTHORIZED, Json(body)).into_response());
     }
     s.auth.note_success(peer.ip());
