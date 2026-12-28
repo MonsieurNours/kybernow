@@ -3390,8 +3390,8 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     if msg == WM_MOUSEWHEEL {
                         input.wheel(0.0, -delta);
                     } else {
-                        // Comme le client de Kyber : les deux axes inversés.
-                        input.wheel(-delta, 0.0);
+                        // Positif vers la droite ; le cœur suit le sens de l'ordinateur.
+                        input.wheel(delta, 0.0);
                     }
                 }
                 LRESULT(0)

@@ -1,0 +1,101 @@
+diff --git a/kynputservice/src/pipeline_state.rs b/kynputservice/src/pipeline_state.rs
+index a0afbe2..56b49c5 100644
+--- a/kynputservice/src/pipeline_state.rs
++++ b/kynputservice/src/pipeline_state.rs
+@@ -70,6 +70,15 @@ pub struct State {
+     pen_available: bool,
+ }
+ 
++/// KyberNow: which way a positive `MouseWheel::dx` scrolls on this computer.
++/// Kyber's Windows injector reverses it; clients are told, and older ones,
++/// built around it, keep working.
++const HORIZONTAL_WHEEL: kynput_rs::ControlEvent = if cfg!(target_os = "windows") {
++    kynput_rs::ControlEvent::HorizontalWheelReversed
++} else {
++    kynput_rs::ControlEvent::HorizontalWheelStraight
++};
++
+ impl State {
+     pub fn new(rights: InputRights) -> Self {
+         Self {
+@@ -375,16 +384,15 @@ impl State {
+     }
+ 
+     fn on_client_connected(&self) -> Option<Vec<kynput_rs::Packet>> {
+-        // KyberNow: the client learns that this computer takes pens.
++        // KyberNow: the client learns that this computer takes pens, and which
++        // way its horizontal wheel goes.
+         let pen = self.pen_available.then(|| {
+             kynput_rs::ControlEvent::PenAvailable.to_packet(kynput_rs::InputTarget::Client)
+         });
+-        if self.cursors.is_empty() && pen.is_none() {
+-            return None;
+-        }
++        let wheel = HORIZONTAL_WHEEL.to_packet(kynput_rs::InputTarget::Client);
+ 
+         info!("Send {} cursors", self.cursors.len());
+-        Some(self.cursors.values().cloned().chain(pen).collect())
++        Some(self.cursors.values().cloned().chain(pen).chain([wheel]).collect())
+     }
+ 
+     fn on_flush_keys(&mut self) -> Option<Vec<kynput_rs::Packet>> {
+@@ -479,7 +487,9 @@ impl State {
+             kynput_rs::ControlEvent::ClientDisconnected => self.on_flush_keys(),
+             kynput_rs::ControlEvent::FlushKeys => self.on_flush_keys(),
+             // KyberNow: the host's own announcement, never a client's.
+-            kynput_rs::ControlEvent::PenAvailable => None,
++            kynput_rs::ControlEvent::PenAvailable
++            | kynput_rs::ControlEvent::HorizontalWheelStraight
++            | kynput_rs::ControlEvent::HorizontalWheelReversed => None,
+         };
+ 
+         Ok(kynput_rs::RouterHookControlResult { generated_events })
+@@ -715,7 +725,7 @@ mod tests {
+         assert!(ret.eq(&ret_process_true));
+ 
+         let ret = state.on_control_event(&ControlEvent::ClientConnected);
+-        assert_eq!(ret.generated_events, Some(vec![pkt]));
++        assert_eq!(ret.generated_events, Some(vec![pkt, wheel_direction()]));
+     }
+ 
+     #[test]
+@@ -752,10 +762,21 @@ mod tests {
+         let ret = state.on_control_event(&ControlEvent::ClientConnected);
+         assert_eq!(
+             ret.generated_events,
+-            Some(vec![expected.to_packet(InputTarget::Client)])
++            Some(vec![expected.to_packet(InputTarget::Client), wheel_direction()])
+         );
+     }
+ 
++    /// KyberNow: what this computer says of its horizontal wheel, to each
++    /// client, after everything else.
++    fn wheel_direction() -> Packet {
++        let direction = if cfg!(windows) {
++            ControlEvent::HorizontalWheelReversed
++        } else {
++            ControlEvent::HorizontalWheelStraight
++        };
++        direction.to_packet(InputTarget::Client)
++    }
++
+     // KyberNow: pens.
+ 
+     fn pen(flags: u8) -> Packet {
+@@ -787,13 +808,14 @@ mod tests {
+         assert_eq!(
+             ret.generated_events,
+             Some(vec![
+-                ControlEvent::PenAvailable.to_packet(InputTarget::Client)
++                ControlEvent::PenAvailable.to_packet(InputTarget::Client),
++                wheel_direction(),
+             ])
+         );
+ 
+         let without = ServerPipelineState::with_pen(InputRights::ALL, false);
+         let ret = without.on_control_event(&ControlEvent::ClientConnected);
+-        assert_eq!(ret.generated_events, None);
++        assert_eq!(ret.generated_events, Some(vec![wheel_direction()]));
+     }
+ 
+     #[test]
