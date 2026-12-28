@@ -19,14 +19,23 @@
       input.form.hidden = on;
       document.querySelector(".r-relie").hidden = !on;
     };
-    input.form.addEventListener("submit", (event) => {
-      if (input.value.length === 6) return void setTimeout(() => { wait(true); document.querySelector(".r-relie").focus(); });
-      event.preventDefault();
+    const wrong = (text) => {
       document.querySelector(".r-saisie").classList.add("faux");
-      document.getElementById("r-err").textContent = input.dataset.short;
+      document.getElementById("r-err").textContent = text;
       input.focus();
+    };
+    let late;
+    input.form.addEventListener("submit", (event) => {
+      if (input.value.length === 6) {
+        clearTimeout(late);
+        // Rien ne s'est ouvert : le formulaire revient, avec le code.
+        late = setTimeout(() => { wait(false); wrong(input.dataset.late); }, 8000);
+        return void setTimeout(() => { wait(true); document.querySelector(".r-relie").focus(); });
+      }
+      event.preventDefault();
+      wrong(input.dataset.short);
     });
     // Revenir en arrière rend le formulaire, pas l'attente.
-    addEventListener("pageshow", (event) => { if (event.persisted) wait(false); show(); });
+    addEventListener("pageshow", (event) => { if (event.persisted) { clearTimeout(late); wait(false); } show(); });
   });
 })();

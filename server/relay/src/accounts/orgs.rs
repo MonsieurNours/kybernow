@@ -324,6 +324,17 @@ pub(super) fn claim_org_invites(conn: &Connection, account: i64, email: &str, no
     Ok(n)
 }
 
+/// Qui devient propriétaire quand le seul s'en va : le plus ancien Administrateur, sinon le plus ancien Membre.
+fn heir(conn: &Connection, org: i64, leaving: i64) -> Result<Option<i64>> {
+    Ok(conn
+        .query_row(
+            "SELECT account FROM org_members WHERE org = ?1 AND account <> ?2 ORDER BY role = 'member', joined_at, account LIMIT 1",
+            params![org, leaving],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
 /// Avant d'effacer un compte : une organisation dont il est le seul
 /// Propriétaire en reçoit un autre (le plus ancien Administrateur, sinon le
 /// plus ancien Membre) ; sans autre membre, elle part avec ses ordinateurs.
@@ -336,14 +347,7 @@ pub(super) fn before_account_deleted(conn: &Connection, account: i64) -> Result<
         stmt.query_map([account], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
     };
     for org in orgs {
-        let heir: Option<i64> = conn
-            .query_row(
-                "SELECT account FROM org_members WHERE org = ?1 AND account <> ?2 ORDER BY role = 'member', joined_at, account LIMIT 1",
-                params![org, account],
-                |r| r.get(0),
-            )
-            .optional()?;
-        match heir {
+        match heir(conn, org, account)? {
             Some(heir) => {
                 conn.execute("UPDATE org_members SET role = 'owner' WHERE org = ?1 AND account = ?2", params![org, heir])?;
             }
@@ -364,6 +368,11 @@ const ORG_COLS: &str = "id, public_id, name, created_at, kind";
 
 impl Store {
     // --- Organisations et membres ---------------------------------------------
+
+    /// Qui deviendrait propriétaire de cette organisation si ce compte, seul propriétaire, s'effaçait.
+    pub fn org_heir(&self, org: i64, leaving: i64) -> Result<Option<i64>> {
+        heir(&self.conn, org, leaving)
+    }
 
     /// Crée une organisation ; son créateur en est le Propriétaire.
     pub fn create_org(&self, name: &str, kind: Kind, owner: i64, now: i64) -> Result<Org> {

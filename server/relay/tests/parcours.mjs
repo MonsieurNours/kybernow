@@ -48,7 +48,7 @@ try{
     if(IMAGES){const s=await d('Page.captureScreenshot',{format:'png'});writeFileSync(join(IMAGES,`${String(visites.size).padStart(2,'0')}${u.replaceAll('/','-')}-1280.png`),Buffer.from(s.data,'base64'))}
     if(r.length||deborde.length)dit(false,'page '+cle,[...r,...deborde].join(' ; '))}};
   const suit=(m,f)=>c.sur?.(sessionId,m,f);suit('Log.entryAdded',e=>{if(e.entry.level==='error'&&!/status of 4\d\d|kybernow:/.test(e.entry.text))dit(false,'console',e.entry.text+' '+(e.entry.url||''))});suit('Runtime.exceptionThrown',e=>dit(false,'script',e.exceptionDetails.exception?.description||e.exceptionDetails.text));
-  return N}
+  N.suit=suit;return N}
  const mails=()=>readdirSync(join(dossier,'mails')).filter(f=>f.endsWith('.txt')).sort();
  const mail=async(a,motif)=>attends(()=>{const f=mails().filter(f=>f.includes(a)).map(f=>readFileSync(join(dossier,'mails',f),'utf8')).filter(t=>motif.test(t)).at(-1);return f&&f.match(motif)},'e-mail à '+a);
  const b32=s=>{let b='';for(const x of s.replace(/ /g,''))b+='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(x).toString(2).padStart(5,'0');return Buffer.from(b.match(/.{8}/g).map(x=>parseInt(x,2)))};

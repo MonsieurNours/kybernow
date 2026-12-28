@@ -92,9 +92,17 @@ fn site(lang: Lang) -> Site {
     }
 }
 
+fn legal_label(lang: Lang) -> String {
+    t(lang, "Mentions légales", "Legal notice")
+}
+
+fn legal_link(lang: Lang) -> String {
+    format!("<a class=\"bt nu\" href=\"{}\" rel=\"noopener\"><span>{}</span></a>", site(lang).legal, legal_label(lang))
+}
+
 /// Une page simple, à lire : les textes juridiques.
 pub(crate) fn simple(lang: Lang, title: &str, here: &str, body: &str) -> String {
-    ui::reading(lang, title, here, body)
+    ui::reading(lang, title, here, &format!("{body}<p class=\"w-liens\">{}</p>", legal_link(lang)))
 }
 
 /// Ce que l'accueil propose, d'après les réglages du relais.
@@ -145,7 +153,7 @@ pub fn home(lang: Lang, notice: Option<Notice>, typed: &str, home: &Home) -> Str
         String::new()
     };
     let inner = format!(
-        "<div class=\"r-public\"><header class=\"a-barre\"><a class=\"a-marq\" href=\"/\">{logo}{host}</a></header>{place}\n<main class=\"r-pub\"><section><h1>{title}</h1><p class=\"i-lead\">{text}</p>\n<p class=\"r-relie\" tabindex=\"-1\" role=\"status\" hidden>{waiting}<b>{connecting}</b></p>\n<form method=\"get\" action=\"/j\"><input type=\"hidden\" name=\"lang\" value=\"{code}\"><label for=\"code\">{label}</label><div class=\"r-saisie{faux}\"><input id=\"code\" name=\"code\" inputmode=\"numeric\" enterkeyhint=\"go\" autocomplete=\"one-time-code\" pattern=\"[0-9 ]*\" maxlength=\"7\"{typed} data-short=\"{short}\" aria-describedby=\"r-err\" required{focus}><span class=\"code\" aria-hidden=\"true\">{cells}</span></div><p id=\"r-err\" class=\"p-err\" aria-live=\"polite\">{problem}</p><button class=\"bt pr gr\" type=\"submit\"><span>{join}</span></button></form>\n<p class=\"d2 r-app\">{app}</p></section>\n{account}</main>\n<footer class=\"r-pied\"><span>{note}</span>{other}<a href=\"/privacy{q}\">{privacy}</a><a href=\"{site}\" rel=\"noopener\">{about}</a></footer></div>",
+        "<div class=\"r-public\"><header class=\"a-barre\"><a class=\"a-marq\" href=\"/\">{logo}{host}</a></header>{place}\n<main class=\"r-pub\"><section><h1>{title}</h1><p class=\"i-lead\">{text}</p>\n<p class=\"r-relie\" tabindex=\"-1\" role=\"status\" hidden>{waiting}<b>{connecting}</b></p>\n<form method=\"get\" action=\"/j\"><input type=\"hidden\" name=\"lang\" value=\"{code}\"><label for=\"code\">{label}</label><div class=\"r-saisie{faux}\"><input id=\"code\" name=\"code\" inputmode=\"numeric\" enterkeyhint=\"go\" autocomplete=\"one-time-code\" pattern=\"[0-9 ]*\" maxlength=\"7\"{typed} data-short=\"{short}\" data-late=\"{late}\" aria-describedby=\"r-err\"{invalid} required><span class=\"code\" aria-hidden=\"true\">{cells}</span></div><p id=\"r-err\" class=\"p-err\" aria-live=\"polite\">{problem}</p><button class=\"bt pr gr\" type=\"submit\"><span>{join}</span></button></form>\n<p class=\"d2 r-app\">{app}</p></section>\n{account}</main>\n<footer class=\"r-pied\"><span>{note}</span>{other}<a href=\"{legal_url}\" rel=\"noopener\">{legal}</a><a href=\"/privacy{q}\">{privacy}</a><a href=\"{site}\" rel=\"noopener\">{about}</a></footer></div>",
         logo = ui::logo(),
         title = k("relay.public.title"),
         text = k("relay.public.text"),
@@ -155,14 +163,17 @@ pub fn home(lang: Lang, notice: Option<Notice>, typed: &str, home: &Home) -> Str
         label = k("relay.public.codeLabel"),
         short = k("relay.public.errors.short"),
         faux = if problem.is_some() { " faux" } else { "" },
-        // Après un refus, le curseur revient dans le champ ; sinon la page ne fait pas surgir le clavier d'un téléphone.
-        focus = if problem.is_some() { " autofocus" } else { "" },
+        late = t(lang, "L’ordinateur ne s’est pas ouvert. Réessayez.", "The computer didn’t open. Try again."),
+        // Après un refus, le curseur revient dans le champ (`ui::document`) ; sinon la page ne fait pas surgir le clavier d'un téléphone.
+        invalid = if problem.is_some() { " aria-invalid=\"true\"" } else { "" },
         problem = problem.unwrap_or_default(),
         join = k("relay.public.join"),
         app = k("relay.public.app"),
         note = k("relay.public.privacyNote"),
         other = ui::other_language(lang, "/"),
         privacy = k("relay.public.privacy"),
+        legal_url = site(lang).legal,
+        legal = legal_label(lang),
         site = site(lang).home,
         about = k("relay.public.about"),
     );
@@ -189,7 +200,11 @@ fn unreachable_page(lang: Lang, title: &str, lead: &str, retry: &str, home: &str
         link(&esc(retry), "pr gr", "", &h(lang, "relay.pages.horsl.tryAgain")),
         link(&esc(home), "gr", "", &h(lang, "relay.pages.horsl.enterAnotherCode")),
     );
-    gate(lang, Gate { title_html: &h(lang, title), lead_html: &h(lang, lead), body: &body, home: &esc(home), here: "/", ..Gate::default() })
+    // L'autre langue garde la page demandée, sans sa langue d'avant.
+    let (path, query) = retry.split_once('?').unwrap_or((retry, ""));
+    let query: Vec<&str> = query.split('&').filter(|p| !p.is_empty() && !p.starts_with("lang=")).collect();
+    let here = if query.is_empty() { path.to_string() } else { format!("{path}?{}", query.join("&")) };
+    gate(lang, Gate { title_html: &h(lang, title), lead_html: &h(lang, lead), body: &body, home: &esc(home), here: &here, ..Gate::default() })
 }
 
 /// Le relais lui-même n'a pas pu répondre (base des comptes, file pleine, corps trop lent).
@@ -319,12 +334,13 @@ pub fn privacy_with(lang: Lang, p: Privacy<'_>) -> String {
     } else {
         String::new()
     };
-    let terms = if p.details && p.accounts {
+    let terms = if p.details && !p.accounts {
+        format!("<p class=\"w-liens\">{}</p>", legal_link(lang))
+    } else if p.details {
         format!(
-            "<p class=\"w-liens\"><a class=\"bt nu\" href=\"/confidentialite?lang={l}\"><span>{privacy}</span></a><a class=\"bt nu\" href=\"/conditions?lang={l}\"><span>{terms}</span></a><a class=\"bt nu\" href=\"{site}\" rel=\"noopener\"><span>{legal}</span></a></p>",
+            "<p class=\"w-liens\"><a class=\"bt nu\" href=\"/confidentialite?lang={l}\"><span>{privacy}</span></a><a class=\"bt nu\" href=\"/conditions?lang={l}\"><span>{terms}</span></a>{legal}</p>",
             l = lang.code(),
-            site = site(lang).legal,
-            legal = t(lang, "Mentions légales", "Legal notice"),
+            legal = legal_link(lang),
             privacy = t(lang, "Politique de confidentialité", "Privacy policy"),
             terms = t(lang, "Conditions d’utilisation", "Terms of use"),
         )
@@ -429,7 +445,7 @@ pub fn notice_line(html: &str, ok: bool) -> String {
     } else if ok {
         format!("<p class=\"w-info\" role=\"status\">{}<span>{html}</span></p>", dot(""))
     } else {
-        error(html, "").replacen("class=\"p-err\"", "class=\"p-err w-seul\" role=\"alert\"", 1)
+        error(html, "").replacen("class=\"p-err\"", "class=\"p-err w-seul\"", 1)
     }
 }
 
