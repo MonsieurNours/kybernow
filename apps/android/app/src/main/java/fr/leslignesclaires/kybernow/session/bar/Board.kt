@@ -14,7 +14,12 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -428,7 +433,7 @@ fun TvBoard(ui: SessionUi) = CompositionLocalProvider(LocalEm provides 26f) {
                     drawLine(sheath.copy(alpha = 0.35f), Offset(0f, size.height), Offset(size.width, 0f), 7.dp.toPx())
                     drawLine(beam, Offset(0f, size.height), Offset(size.width, 0f), 2.dp.toPx())
                 })
-                Shared(Modifier.weight(1f).offset(x = (-34).dp).padding(vertical = 10.dp)) {
+                Shared(Modifier.weight(1f).layout { m, c -> val d = 34.dp.roundToPx(); val q = m.measure(c.copy(minWidth = c.maxWidth + d - 18.dp.roundToPx(), maxWidth = c.maxWidth + d - 18.dp.roundToPx())); layout(c.maxWidth, q.height) { q.place(-d, 0) } }.padding(vertical = 10.dp)) {
                     TvGroup(Icons.lire, t.session("common.resume"), "", plain.focusRequester(resume), onFocus = { if (it) ui.panel = null }) { ui.actions.resume() }
                     for (g in groups(ui)) {
                         val (s, live) = state(ui, g)
@@ -457,23 +462,30 @@ private fun Computer(ui: SessionUi) = Row(Modifier.heightIn(min = 122.dp).paddin
 
 /** « Retour ou L1 + R1 + Start + Select : fermer le menu » : {c} devient les quatre touches. */
 @Composable
-internal fun Combo(text: String, size: Float = 22.88f) = Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun Combo(text: String, size: Float = 22.88f) {
     val style = KnStyle.body(size, leading = 1.35f)
-    text.split("{c}").forEachIndexed { i, part ->
-        if (i > 0) Row(horizontalArrangement = Arrangement.spacedBy((size * 0.28f).dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { contentDescription = "L1 + R1 + Start + Select" }) {
-            listOf("L1", "R1", "Start", "Select").forEachIndexed { k, name ->
-                if (k > 0) KText("+", KnStyle.body(size * 0.85f), color = Color(0x99E3EDF0), spoken = "", shaded = false)
-                Box(Modifier.ground(Color(0x21E3EDF0), CutShape(if (k < 2) (size * 0.4f).dp else (size * 0.76f).dp), Color(0x6BE3EDF0)).padding(horizontal = (size * 0.5f).dp, vertical = (size * 0.38f).dp)) { KText(name, KnStyle.body(size * 0.8f, 600, 1f), color = Glass.text, spoken = "", shaded = false) }
+    val key = size * 0.8f
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        text.split("{c}").forEachIndexed { i, part ->
+            // Les touches dépassent de la ligne sans l'agrandir.
+            if (i > 0) Row(Modifier.padding(horizontal = (size * 0.1f).dp).layout { m, c -> val q = m.measure(c); val h = (size * 1.35f).dp.roundToPx(); layout(q.width, h) { q.place(0, (h - q.height) / 2) } }.semantics { contentDescription = "L1 + R1 + Start + Select" }, Arrangement.spacedBy((size * 0.28f).dp), Alignment.CenterVertically) {
+                listOf("L1", "R1", "Start", "Select").forEachIndexed { k, name ->
+                    if (k > 0) KText("+", KnStyle.body(size * 0.85f, leading = 1.35f), color = Color(0x99E3EDF0), spoken = "", shaded = false)
+                    val big = key.dp
+                    val small = (key * 0.3f).dp
+                    val shape = when (k) { 0 -> RoundedCornerShape(big, small, small, small); 1 -> RoundedCornerShape(small, big, small, small); else -> RoundedCornerShape((key * 0.95f).dp) }
+                    Box(Modifier.height((key * 1.95f).dp).background(Color(0x21E3EDF0), shape).border(1.dp, Color(0x6BE3EDF0), shape).padding(horizontal = (key * 0.62f).dp), Alignment.Center) { KText(name, KnStyle.body(key, 600, 1f), color = Glass.text, spoken = "", shaded = false) }
+                }
             }
+            if (part.isNotBlank()) KText(part.trim(' '), style, Modifier.padding(start = if (part.startsWith(' ')) (size * 0.21f).dp else 0.dp, end = if (part.endsWith(' ')) (size * 0.21f).dp else 0.dp), Glass.text, maxLines = 1, shaded = false, fit = true)
         }
-        if (part.isNotBlank()) KText(part.trim(), style, color = Glass.text, maxLines = 1, shaded = false, fit = true)
     }
 }
 
 @Composable
 private fun TvGroup(icon: String, title: String, state: String, modifier: Modifier = Modifier, open: Boolean = false, live: Boolean = false, red: Boolean = false, onFocus: (Boolean) -> Unit, go: () -> Unit) =
     Command(go, modifier, 12.dp, if (open) Glass.middle else Color.Transparent, onFocus = onFocus) {
-        Column(Modifier.heightIn(min = 122.dp).padding(horizontal = 0.7f.em), Arrangement.spacedBy(0.3f.em, Alignment.CenterVertically)) {
+        Column(Modifier.heightIn(min = 122.dp).padding(horizontal = 0.85f.em), Arrangement.spacedBy(0.27f.em, Alignment.CenterVertically)) {
             Sign(icon, 1.54f, if (red) Glass.leave else Glass.soft)
             if (red) KText(title, KnStyle.body(26f, 600, 1.22f), color = ink(Glass.leave), maxLines = 1, shaded = false, fit = true) else Two(title, state, live = live)
         }
@@ -486,7 +498,7 @@ private fun Shared(modifier: Modifier, content: @Composable () -> Unit) {
     androidx.compose.ui.layout.Layout(content, modifier) { all, c ->
     val natural = all.map { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }
     // Les marges ne se resserrent pas : c'est la place des mots qui se partage.
-    val pad = (1.4f * em).dp.roundToPx()
+    val pad = (1.7f * em).dp.roundToPx()
     val least = all.map { it.minIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }
     val room = c.maxWidth
     // Trop large : d'abord les mots qui peuvent passer à la ligne, puis tous.
@@ -495,10 +507,12 @@ private fun Shared(modifier: Modifier, content: @Composable () -> Unit) {
         least.sum() < room -> { val f = (room - least.sum()) / (natural.sum() - least.sum()).toFloat(); natural.mapIndexed { i, n -> least[i] + ((n - least[i]) * f).toInt() } }
         else -> { val f = (room - pad * all.size) / (least.sum() - pad * all.size).coerceAtLeast(1).toFloat(); least.map { (pad + ((it - pad) * f).toInt()).coerceAtLeast(0) } }
     }
-    val placed = all.mapIndexed { i, m -> m.measure(androidx.compose.ui.unit.Constraints(maxWidth = widths[i], maxHeight = c.maxHeight)) }
-    val h = placed.maxOf { it.height }
-    val gap = if (placed.size > 1) (c.maxWidth - placed.sumOf { it.width }).coerceAtLeast(0) / (placed.size - 1f) else 0f
-    layout(c.maxWidth, h) { var x = 0f; placed.forEach { it.place(x.roundToInt(), (h - it.height) / 2); x += it.width + gap } }
+    // Ce qui reste se partage également, et chaque commande prend toute sa part.
+    val more = ((room - widths.sum()) / all.size.toFloat()).coerceAtLeast(0f)
+    var x = 0f
+    val placed = all.mapIndexed { i, m -> val a = x; x += widths[i] + more; a.roundToInt() to m.measure(androidx.compose.ui.unit.Constraints(minWidth = x.roundToInt() - a.roundToInt(), maxWidth = x.roundToInt() - a.roundToInt(), maxHeight = c.maxHeight)) }
+    val h = placed.maxOf { it.second.height }
+    layout(room, h) { placed.forEach { (at, q) -> q.place(at, (h - q.height) / 2) } }
 }
 }
 
