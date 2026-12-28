@@ -197,3 +197,40 @@ fn entra_sans_domaines_refuse() {
         assert_eq!(w.acc.sso_account(&p, &id, "fr").is_ok(), ok, "domaines {domains:?}, strict {strict}, {email}");
     }
 }
+
+/// Le navigateur applique `form-action 'self'` à toute la suite de redirections d'un formulaire :
+/// après un envoi, une page mène chez le fournisseur ; après un lien, une redirection suffit.
+#[test]
+fn un_formulaire_ne_finit_jamais_par_une_redirection_au_dehors() {
+    let (w, idp) = world_sso(&["leslignes.fr"], true, true, claims("s-lea", "lea@leslignes.fr"));
+    let mut b = w.browser();
+    // Un lien : départ direct.
+    let r = b.get("/compte/connexion?lang=fr");
+    assert_eq!(location(&r), "/compte/sso/0?lang=fr");
+    depart(&mut b, &idp, "/compte/sso/0?lang=fr");
+    // Le code d'une télé (formulaire en GET), sans session.
+    let r = b.get("/compte/appareil?lang=fr&code=BCDFGHJK");
+    assert_eq!(location(&r), "/compte/connexion?lang=fr");
+    assert_eq!(b.get("/compte/connexion?lang=fr").status, 303);
+    let r = b.get("/compte/sso/0?lang=fr");
+    let page = html(&r);
+    assert!(r.location.is_none() && page.contains("http-equiv=\"refresh\"") && page.contains("https://idp.exemple.fr/autoriser?"), "{page}");
+    // La suite est finie : le lien suivant repart directement.
+    assert!(!b.jar.contains_key(FORM_COOKIE));
+    depart(&mut b, &idp, "/compte/sso/0?lang=fr");
+    // Un envoi dont la session est finie.
+    let r = b.post("/compte/export?lang=fr", &[]);
+    assert!(r.location.is_some() && b.jar.contains_key(FORM_COOKIE), "{:?}", r.html);
+    assert!(b.get("/compte/sso/0?lang=fr").location.is_none());
+}
+
+/// Un formulaire en GET de plus doit être dit à `GET_FORMS`.
+#[test]
+fn formulaires_en_get_connus() {
+    for source in [include_str!("../../pages.rs"), include_str!("../../console_pages.rs")] {
+        for form in source.split("method=\\\"get\\\" action=\\\"").skip(1) {
+            let action = form.split('\\').next().unwrap();
+            assert!(GET_FORMS.contains(&action), "{action}");
+        }
+    }
+}

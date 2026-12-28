@@ -1473,3 +1473,60 @@ async fn appareils_approuves() {
     .await
     .unwrap();
 }
+
+/// Un compte supprimé efface la famille dont il était le seul membre : ses ordinateurs l'apprennent,
+/// tout de suite s'ils sont connectés, à leur retour s'ils étaient éteints.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn famille_effacee_ordinateurs_prevenus() {
+    use kybernow_relay::accounts::orgs::{Kind, Role};
+    use std::sync::atomic::Ordering::Relaxed;
+    timeout(T * 3, async {
+        let pki = pki();
+        let dir = pki.dir.join("comptes-effaces");
+        let relay = relay(&pki, |cfg| {
+            cfg.accounts.enabled = true;
+            cfg.accounts.database = dir.join("accounts.db");
+            cfg.accounts.secret_key = dir.join("secret.key");
+        })
+        .await;
+        let accounts = relay.hub.accounts.clone().unwrap();
+        accounts.add_verified("ana@exemple.org", "Ana", "cheval agrafe pile").unwrap();
+        accounts.add_verified("lea@exemple.org", "Léa", "cheval agrafe pile").unwrap();
+        let start = || fake_station(relay_addr(&relay), pki.roots.clone(), false, Policy::default());
+        let (own, family, team) = (start(), start(), start());
+        for s in [&own, &family, &team] {
+            s.joined().await;
+        }
+        let asleep = std::sync::Arc::new(kybernow_tunnel::identity::StationIdentity::generate().unwrap());
+        let ana = {
+            let db = accounts.db();
+            let ana = db.account_by_email("ana@exemple.org").unwrap().unwrap();
+            let lea = db.account_by_email("lea@exemple.org").unwrap().unwrap();
+            let alone = db.create_org("Famille Martin", Kind::Family, ana.id, 0).unwrap();
+            let shared = db.create_org("Atelier", Kind::Team, ana.id, 0).unwrap();
+            db.set_member(shared.id, lea.id, Role::Member, 0).unwrap();
+            db.attach_station(own.id(), "Portable", ana.id, ana.id, 0).unwrap();
+            db.attach_station_to_org(family.id(), "PC du salon", alone.id, Some(ana.id), None, 0).unwrap();
+            db.attach_station_to_org(asleep.id(), "PC éteint", alone.id, Some(ana.id), None, 0).unwrap();
+            db.attach_station_to_org(team.id(), "Rendu", shared.id, Some(ana.id), None, 0).unwrap();
+            ana
+        };
+        assert!(accounts.erase_account(&ana).unwrap());
+        while own.detached.load(Relaxed) == 0 || family.detached.load(Relaxed) == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        // L'ordinateur éteint revient : la Station demande où elle en est, comme à chaque connexion.
+        let back = fake_station_with(asleep, relay_addr(&relay), pki.roots.clone(), false, Policy::default());
+        back.joined().await;
+        assert_eq!(back.detached.load(Relaxed), 0);
+        assert!(back.agent.attach_status());
+        while back.detached.load(Relaxed) == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        // L'équipe a un nouveau propriétaire : son ordinateur reste rattaché.
+        assert_eq!(team.detached.load(Relaxed), 0);
+        assert!(accounts.db().station(team.id()).unwrap().is_some());
+    })
+    .await
+    .expect("délai");
+}
