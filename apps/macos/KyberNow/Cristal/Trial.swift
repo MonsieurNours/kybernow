@@ -30,6 +30,8 @@ enum TrialRemote {
         case "clic" where numbers.count == 2: mouse(numbers[0], numbers[1], click: true)
         case "souris" where numbers.count == 2: mouse(numbers[0], numbers[1], click: false)
         case "touche" where !numbers.isEmpty: key(UInt16(numbers[0]), words.last ?? "")
+        case "clavier": app.sessions.commandTarget?.toggleBar() // ⌃⌥⌘B
+        case "ordi": app.sessions.commandTarget?.toggleComputerPanel() // ⌃⌥⌘O
         case "barre": app.sessions.commandTarget?.setBar(words.last != "non")
         case "fin": app.sessions.commandTarget?.end()
         case "panneau": // image, sound, controls, share, computer, state, end ; « non » referme

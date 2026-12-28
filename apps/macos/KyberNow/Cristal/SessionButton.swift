@@ -120,6 +120,8 @@ final class FloatingMenuButton: NSView {
     var onClick: (() -> Void)?
     /// La barre est ouverte.
     var active = false { didSet { if active != oldValue { wake(); refresh() } } }
+    /// Le clavier est dessus (Tab) : les flèches la déplacent.
+    var chosen = false { didSet { if chosen != oldValue { wake(); refresh() } } }
     var signs: [SessionSign] = [] { didSet { if signs != oldValue { refresh() } } }
 
     private let placeKey: String, formerKey: String
@@ -162,7 +164,7 @@ final class FloatingMenuButton: NSView {
 
     private func refresh() {
         let kn = KNPalette(dark: true, tint: tint)
-        face.rootView = AnyView(SessionButtonFace(hover: hovered, open: active, held: dragging, asleep: asleep).environment(\.kn, kn).environment(\.colorScheme, .dark))
+        face.rootView = AnyView(SessionButtonFace(hover: hovered, open: active, held: dragging, asleep: asleep).knFocusRing(chosen, radius: 9, gap: 2).environment(\.kn, kn).environment(\.colorScheme, .dark))
         badge.isHidden = signs.isEmpty || active
         if !signs.isEmpty { badge.rootView = AnyView(SessionSigns(signs: signs).environment(\.kn, kn)) }
         placeBadge()
@@ -280,6 +282,25 @@ final class FloatingMenuButton: NSView {
             s.x = corner(s.x, size.width)
         }
         return s
+    }
+
+    private static let names = [["topLeft", "top", "topRight"], ["left", "", "right"], ["bottomLeft", "bottom", "bottomRight"]]
+
+    /// Une flèche : la place voisine le long des bords. Rend son nom, pour le lecteur d'écran.
+    func step(_ dx: Int, _ dy: Int) -> String {
+        let now = spot
+        var x = Int((now.x * 2).rounded()), y = Int((now.y * 2).rounded())
+        (x, y) = (min(2, max(0, x + dx)), min(2, max(0, y + dy)))
+        // Le milieu de l'image n'est pas une place : on va au bord d'en face.
+        if x == 1, y == 1 { (x, y) = (min(2, max(0, x + dx)), min(2, max(0, y + dy))) }
+        go(CGPoint(x: Double(x) / 2, y: Double(y) / 2))
+        return t("position." + Self.names[y][x])
+    }
+
+    /// Où elle va (sa place finale, pendant qu'elle glisse).
+    var targetFromTop: CGRect {
+        let o = origin(spot), height = superview?.bounds.height ?? 0
+        return CGRect(x: o.x, y: height - o.y - Self.size, width: Self.size, height: Self.size)
     }
 
     private func go(_ s: CGPoint) {

@@ -217,6 +217,8 @@ struct SessionDialog: View {
                 ForEach(actions) { a in
                     PanelButton(title: a.title, kind: a.primary ? .primary : .outline, ringed: a.primary, action: a.run)
                         .keyboardShortcut(a.primary ? .defaultAction : .cancelAction)
+                        // À la manette, on part du choix principal, jamais de celui qui quitte.
+                        .environment(\.knDeckAside, !a.primary && actions.contains(where: \.primary))
                 }
             }
             .padding(.top, 19.5)

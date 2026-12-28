@@ -1468,7 +1468,13 @@ Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts
 
 **Floating button.** 48 points, cut corner, 12 points from the edges. Once released, it joins the nearest edge, or a corner less than 84 points away. It half fades after 2.8 s without being approached. Its menu is 300 points wide.
 
-**Controller.** L1 + R1 + Start + Select opens the bar. The D-pad goes to the nearest control, in the bar as in a panel; A chooses, left and right move a slider, B goes up one level. A central dialog comes before everything else.
+**Controller.** L1 + R1 + Start + Select opens the bar. The D-pad goes to the nearest control, in the bar as in a panel; A chooses, left and right move a slider, B goes up one level. A central dialog comes before everything else. In front of “The connection dropped” and “Take back control”, the controller drives the window by itself, starting from the main button; nothing from it goes to the computer.
+
+**Keyboard.** The bar opened with ⌃⌥⌘B or ⌃⌥⌘O takes the keyboard: Tab and Shift + Tab go from one control to the next, the arrows go to the nearest one, Return or Space chooses. Escape closes the panel, then the bar, and gives the keyboard back to the computer. With the floating button, Tab also reaches the button: the arrows take it from one place to the next along the edges, and the screen reader says which. Opened with the mouse, the bar leaves the keyboard to the computer.
+
+**Waiting for the host.** During “Waiting for {host}…”, you are waiting for a person: never “Longer than usual”. Once they accept, the steps start again from zero.
+
+**Guest, friend.** A setting of the host is not shown: no sound channels, immersive mode, session menu, clipboard, or controller seen by games.
 
 **New shortcuts**: B opens or closes the bar; O opens “Computer” (it used to be next computer, which stays in the menu).
 

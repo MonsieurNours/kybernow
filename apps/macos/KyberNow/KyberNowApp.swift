@@ -838,7 +838,7 @@ struct KyberNowApp: App {
                     .keyboardShortcut("b", modifiers: [.control, .option, .command])
                     .disabled(target?.isLive != true || app.playstation.keySession != nil)
                 // Un seul ordinateur ouvert ou plusieurs : le panneau dit où aller.
-                Button(Ecran.session("shortcuts.displaysAndOtherComputers")) { app.sessions.commandTarget?.togglePanel(.computer) }
+                Button(Ecran.session("shortcuts.displaysAndOtherComputers")) { app.sessions.commandTarget?.toggleComputerPanel() }
                     .keyboardShortcut("o", modifiers: [.control, .option, .command])
                     .disabled(target?.isLive != true || target?.isVisitor == true || app.playstation.keySession != nil)
                 // Plusieurs ordinateurs : la fenêtre de l'ordinateur suivant, dans l'ordre d'ouverture.
