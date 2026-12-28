@@ -37,6 +37,8 @@
   {"apps": ["installateur-station"], "ecrans": "admin2.inst.deja", "rect": [806, 490, 160, 60], "raison": "« Options » : une réinstallation change aujourd'hui les pilotes et le démarrage ; la commande reste, à côté du bouton"},
   {"apps": ["installateur-station"], "ecrans": "installer.fini", "rect": [40, 120, 430, 420], "raison": "bords adoucis par la carte graphique (moteur commun du bloc) au lieu du navigateur : même forme, même image, mêmes couleurs, écarts d'un pixel sur les arêtes (comparé à l'œil le 28/12)"},
   {"apps": ["installateur-station"], "ecrans": "installer.acces", "rect": [88, 448, 32, 40], "raison": "pointe du bloc à 5 % d'avancement : le bord du masque est adouci par la carte graphique au lieu du navigateur, sur 5 points carrés"},
-  {"apps": ["installateur-station"], "ecrans": "mouvement.installateur*", "rect": [80, 160, 330, 390], "raison": "le bloc se rallume par le moteur commun (docs/plongee.md, 700 ms, ou 0 si Windows demande moins d'animations) ; la maquette change deux images en 600 ms. Le repos avant et après est comparé par installer.bienvenue et installer.acces"}
+  {"apps": ["installateur-station"], "ecrans": "mouvement.installateur*", "rect": [80, 160, 330, 390], "raison": "le bloc se rallume par le moteur commun (docs/plongee.md, 700 ms, ou 0 si Windows demande moins d'animations) ; la maquette change deux images en 600 ms. Le repos avant et après est comparé par installer.bienvenue et installer.acces"},
+  {"apps": ["installateur-station"], "ecrans": "admin2.inst.mac*,admin2.inst.des*", "sel": ".feux", "raison": "les trois boutons de la fenêtre sont ceux de macOS, posés par l'installateur au même endroit (mac_host, place_lights)"},
+  {"apps": ["installateur-station"], "ecrans": "admin2.inst.des", "sel": ".w-puce li:nth-child(3)", "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : deux points d'écart, même coupure"}
  ]
 }

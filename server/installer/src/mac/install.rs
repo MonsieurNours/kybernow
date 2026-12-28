@@ -60,6 +60,7 @@ pub fn run(req: &InstallRequest, info: &MacInfo, payload: &Path, emit: &Emit) ->
         let message = if root::is_cancelled(e) { t("mac.install.cancelled", &[]) } else { format!("{e:#}") };
         ctx.log(format!("ÉCHEC ({task}) : {e:#}"));
         ctx.task(&task, TaskStatus::Failed, None);
+        super::start_again();
         emit(Event::Failed { task, message });
     }
     result

@@ -1,43 +1,36 @@
 import { mount } from 'svelte'
-import { isMac } from './mac/bridge'
-import { i18n, t } from './lib/i18n/index.svelte'
+import { setAppearance } from '$cristal'
+import { load, tx, type Lang } from '$cristal/texts'
+import '../../../../brand/v3/produits/web/kybernow.css'
+import '$cristal/cristal.css'
+import './station/station.css'
 
 const target = document.getElementById('app')!
-document.documentElement.lang = i18n.lang
+const query = new URLSearchParams(location.search)
+
+/** La langue du système, donnée par l'installateur ; dans un navigateur, la sienne ou `?lang`. */
+const lang: Lang = /^fr/i.test(window.__knLang ?? query.get('lang') ?? navigator.language) ? 'fr' : 'en'
 
 // Dans l'installateur, pas de menu contextuel ni de zoom du navigateur.
-if ((window as { ipc?: unknown }).ipc) {
+if (window.ipc) {
   window.addEventListener('contextmenu', (e) => e.preventDefault())
   window.addEventListener('wheel', (e) => e.ctrlKey && e.preventDefault(), { passive: false })
 }
 
-async function windows() {
-  const [{ default: App }, { load, tx }, { setAppearance }] = await Promise.all([
-    import('./win/App.svelte'),
-    import('$cristal/texts'),
-    import('$cristal'),
-    import('../../../../brand/v3/produits/web/kybernow.css'),
-    import('$cristal/cristal.css'),
-    import('./win/win.css'),
-  ])
+async function start() {
   setAppearance('system')
-  const query = new URLSearchParams(location.search)
   if (import.meta.env.DEV && query.has('vitrine')) {
-    const { prepare } = await import('./win/vitrine')
+    const { prepare } = await import('./station/vitrine')
     const ready = await prepare(query)
+    const { default: App } = await import('./station/App.svelte')
     mount(App, { target, props: { frozen: true } })
     return ready()
   }
-  await load(['installer'], i18n.lang === 'en' ? 'en' : 'fr')
+  document.documentElement.lang = lang
+  await load(['installer'], lang)
   document.title = tx('installer', 'windowTitle')
+  const { default: App } = await import('./station/App.svelte')
   mount(App, { target })
 }
 
-// Sur Mac (ou `?mac` dans un navigateur) : les fenêtres de la Station pour Mac, encore à l'ancien dessin.
-async function mac() {
-  document.title = t('documentTitle')
-  const [{ default: MacApp }] = await Promise.all([import('./mac/MacApp.svelte'), import('./app.css')])
-  mount(MacApp, { target })
-}
-
-void (isMac ? mac() : windows())
+void start()

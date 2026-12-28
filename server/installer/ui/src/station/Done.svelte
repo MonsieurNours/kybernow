@@ -1,8 +1,8 @@
 <script lang="ts">
   import { Button } from '$cristal'
   import { tx } from '$cristal/texts'
-  import { send } from './bridge'
-  import { app, toDevice } from './state.svelte'
+  import { host, send } from './bridge'
+  import { allGranted, app, toDevice } from './state.svelte'
 
   const T = (key: string, vars = {}) => tx('installer', `done.${key}`, vars)
   const lead = $derived(app.device ? T('text', { appareil: app.device }) : app.asIs ? tx('installer', 'station.installer.yourDevicesReconnectWithNothing') : T('noDevice'))
@@ -25,7 +25,8 @@
   {/if}
 </div>
 {#if app.needReboot}<p class="i-note">{T('reboot')}</p>{/if}
-{#if app.options.startWithWindows}<p class="i-note kn-second">{T('tray')}</p>{/if}
+{#if host.mac && !allGranted()}<p class="i-note">{tx('installer', 'permissions.missing')}</p>{/if}
+{#if app.options.startWithWindows}<p class="i-note kn-second">{T(host.mac ? 'menubar' : 'tray')}</p>{/if}
 {#if app.asIs && !app.existing?.attached && app.account !== 'ok'}
   <div class="i-act"><Button kind="bare" onclick={account}>{tx('installer', 'access.account.button')}</Button></div>
 {/if}

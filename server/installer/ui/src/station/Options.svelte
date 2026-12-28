@@ -1,10 +1,14 @@
 <script lang="ts">
   import { Button, Field, Surface, Toggle } from '$cristal'
   import { tx } from '$cristal/texts'
-  import { send } from './bridge'
+  import { host, send } from './bridge'
   import { app, replies } from './state.svelte'
 
-  const ROWS = { display: 'virtualDisplay', controllers: 'gamepads', sound: 'virtualAudio', startup: 'startWithWindows', performance: 'maxPerformance' } as const
+  type Key = 'virtualDisplay' | 'gamepads' | 'virtualAudio' | 'startWithWindows' | 'maxPerformance' | 'keepReachable'
+  const ROWS: Record<string, Key> = host.mac
+    ? { display: 'virtualDisplay', sound: 'virtualAudio', startup: 'startWithWindows', reachable: 'keepReachable' }
+    : { display: 'virtualDisplay', controllers: 'gamepads', sound: 'virtualAudio', startup: 'startWithWindows', performance: 'maxPerformance' }
+  const at = host.mac ? 'options.mac' : 'options.items'
   let editing = $state(false)
   let from: HTMLButtonElement | null = $state(null)
   let stream = $state('')
@@ -37,7 +41,7 @@
     {#each Object.entries(ROWS) as [id, key] (id)}
       {@const off = key === 'virtualAudio' && !app.steam}
       <li>
-        <div><b id="o-{id}">{tx('installer', `options.items.${id}.label`)}</b><small id="h-{id}">{tx('installer', off ? 'problems.sound.title' : `options.items.${id}.help`)}</small></div>
+        <div><b id="o-{id}">{tx('installer', `${at}.${id}.label`)}</b><small id="h-{id}">{tx('installer', off ? 'problems.sound.title' : `${at}.${id}.help`)}</small></div>
         <Toggle labelledby="o-{id}" describedby="h-{id}" on={app.options[key]} disabled={off} onchange={(on) => (app.options[key] = on)} />
       </li>
     {/each}
@@ -46,6 +50,7 @@
       <Button size="small" bind:el={from} disabled={!app.checked || app.asIs} onclick={edit}>{tx('installer', 'options.items.ports.action')}</Button>
     </li>
   </ul>
+  {#if host.mac}<p class="kn-second password">{tx('installer', 'options.password')}</p>{/if}
 </div>
 
 <Surface open={editing} onclose={() => (editing = false)} from={() => from} place="dialog" labelledby="ports-title">
@@ -70,6 +75,10 @@
     margin-top: 8px;
     overflow: auto;
     border-block: 1px solid var(--kn-line);
+  }
+  .password {
+    margin-top: 10px;
+    font-size: 14.5px;
   }
   li {
     display: flex;

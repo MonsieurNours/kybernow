@@ -1,12 +1,12 @@
-<!-- La barre de titre de Windows : la fenêtre n'a pas de cadre. -->
+<!-- La barre de titre : celle de Windows, dont la fenêtre n'a pas de cadre ; sur Mac, le titre seul, à côté des vrais boutons de macOS. -->
 <script lang="ts">
   import { tx } from '$cristal/texts'
   import { mark } from '../../../../../brand/v3/produits/web/symboles.js'
   import { app } from './state.svelte'
-  import { send, uninstalling } from './bridge'
+  import { host, mode, send } from './bridge'
 
   const busy = $derived(app.installing || app.removing)
-  const title = $derived(uninstalling ? tx('installer', 'station.installer.kybernowStation') : tx('installer', 'windowTitle'))
+  const title = $derived(mode !== 'install' || (host.mac && ['permissions', 'removal', 'removed'].includes(app.screen)) ? tx('installer', 'station.installer.kybernowStation') : tx('installer', 'windowTitle'))
   /** Tirer la fenêtre par son titre, pas par ses boutons. */
   function drag(e: PointerEvent) {
     if (e.button === 0 && !(e.target as HTMLElement).closest('button')) send({ cmd: 'drag' })
@@ -14,12 +14,14 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<header onpointerdown={drag}>
+<header class:mac={host.mac} onpointerdown={drag}>
+{#if host.mac}{title}{:else}
   <span class="name"><i aria-hidden="true">{@html mark('station', 'spectre')}</i>{title}</span>
   <span class="buttons">
     <button type="button" class="min" aria-label={tx('installer', 'minimize')} tabindex="-1" onclick={() => send({ cmd: 'minimize' })}></button>
     <button type="button" class="close" aria-label={tx('installer', 'close')} tabindex="-1" disabled={busy} onclick={() => send({ cmd: 'close' })}></button>
   </span>
+{/if}
 </header>
 
 <style>
@@ -33,6 +35,11 @@
     padding-left: 14px;
     font: 400 13px/1 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
     color: var(--kn-muted);
+  }
+  .mac {
+    justify-content: center;
+    padding: 0;
+    font: 500 13px/1 system-ui, sans-serif;
   }
   .name {
     display: flex;

@@ -45,6 +45,15 @@
       },
       "sound": {
         "label": "Son"
+      },
+      "chip": {
+        "label": "Puce"
+      },
+      "macos": {
+        "label": "macOS"
+      },
+      "displays": {
+        "label": "Écrans"
       }
     }
   },
@@ -86,7 +95,26 @@
       "admin": "Port d’Admin",
       "button": "Utiliser ces ports",
       "cancel": "Annuler"
-    }
+    },
+    "mac": {
+      "display": {
+        "label": "Écran à la taille de l’appareil",
+        "help": "Le Mac crée un écran virtuel pour chaque session. Ses propres écrans s’éteignent et reviennent à la fin."
+      },
+      "sound": {
+        "label": "Son sur vos appareils",
+        "help": "Le Mac reste muet pendant la session. Une sortie son « KyberNow » est ajoutée."
+      },
+      "startup": {
+        "label": "Démarrer avec le Mac",
+        "help": "Vos appareils le trouvent dès l’ouverture de votre session."
+      },
+      "reachable": {
+        "label": "Garder le Mac joignable",
+        "help": "Il ne s’endort pas pendant une session, et vos appareils peuvent le réveiller."
+      }
+    },
+    "password": "macOS vous demandera une fois le mot de passe de votre Mac."
   },
   "problems": {
     "sound": {
@@ -169,7 +197,15 @@
     "seconds": "Encore quelques secondes",
     "done": "La Station est installée",
     "now": "En cours",
-    "lead": "Vous pouvez laisser cette fenêtre de côté."
+    "lead": "Vous pouvez laisser cette fenêtre de côté.",
+    "mac": {
+      "kyber": "Copie de l’app et du moteur",
+      "cert": "Certificat de ce Mac",
+      "audio": "Ajout de la sortie son",
+      "startup": "Démarrage avec le Mac",
+      "admin": "Démarrage de la Station",
+      "firewall": "Accès depuis vos appareils"
+    }
   },
   "device": {
     "title": "Ajoutez votre premier appareil",
@@ -196,7 +232,8 @@
     "finish": "Terminer",
     "add": "Ajouter un autre appareil",
     "reboot": "Les manettes marcheront après un redémarrage. Tout le reste est prêt.",
-    "rebootNow": "Redémarrer maintenant"
+    "rebootNow": "Redémarrer maintenant",
+    "menubar": "La Station démarre avec le Mac. Vous trouverez son icône dans la barre des menus."
   },
   "errors": {
     "install": {
@@ -316,5 +353,26 @@
     "gone": "Vos réglages et la liste de vos appareils sont effacés.",
     "failed": "La Station n’a pas pu être retirée",
     "cancel": "Annuler"
+  },
+  "permissions": {
+    "missing": "Il manque un accord : vous pourrez le donner depuis l’icône de la barre des menus."
+  },
+  "update": {
+    "checking": "Recherche d’une mise à jour…",
+    "title": "La version {version} est prête",
+    "lead": "Une minute environ. Vos réglages, vos comptes et vos appareils restent comme ils sont.",
+    "current": "La Station est à jour",
+    "currentLead": "Version {version}. L’icône vous préviendra de la prochaine.",
+    "notes": "Nouveautés",
+    "all": "Tout lire",
+    "session": "Une session est en cours sur {appareil}. Elle sera coupée.",
+    "button": "Mettre à jour",
+    "later": "Plus tard",
+    "download": "Téléchargement et vérification",
+    "install": "Installation",
+    "restart": "Redémarrage de la Station",
+    "failed": "La mise à jour n’a pas abouti",
+    "done": "La version {version} est installée",
+    "doneLead": "La Station est repartie avec vos réglages."
   }
 }

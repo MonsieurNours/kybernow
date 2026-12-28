@@ -8,13 +8,9 @@
 
 use std::borrow::Cow;
 use std::path::PathBuf;
-#[cfg(target_os = "macos")]
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, mpsc};
 
 use kybernow::account::{AccountCommand, AccountEvent, Coordinator};
-#[cfg(target_os = "macos")]
-use kybernow::account::{self, Navigation};
 use kybernow::checks::SystemInfo;
 use kybernow::first::{First, FirstCommand, FirstEvent};
 use kybernow::events::{Command, Emit, Event, TaskStatus};
@@ -26,8 +22,6 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::window::WindowBuilder;
 use wry::http::{Request, Response, header::CONTENT_TYPE};
 use wry::{WebContext, WebViewBuilder};
-#[cfg(target_os = "macos")]
-use wry::{NewWindowResponse, WebView};
 
 #[derive(Embed)]
 #[folder = "ui/dist/"]
@@ -49,7 +43,7 @@ const WIDTH: f64 = 1040.0;
 const HEIGHT: f64 = 700.0;
 
 /// L'échelle qui fait tenir la fenêtre dans un écran de cette taille, barre des tâches comprise.
-fn fitted(width: f64, height: f64) -> f64 {
+pub(crate) fn fitted(width: f64, height: f64) -> f64 {
     ((width - 24.0) / WIDTH).min((height - 64.0) / HEIGHT).clamp(0.5, 1.0)
 }
 
@@ -59,52 +53,6 @@ const EXIT_REMOVED: i32 = 10;
 /// Ouvre une adresse web dans le navigateur par défaut.
 pub(crate) fn open_in_browser(url: &str) {
     kybernow::sys::open_url(url);
-}
-
-/// La page du relais dans la fenêtre de l'installateur Mac : une vue enfant posée
-/// sur le cadre de l'interface, qui ne quitte pas le relais (tout autre lien
-/// part dans le navigateur). `builder` porte le contexte de la fenêtre
-/// (profil de WebView2 sous Windows).
-#[cfg(target_os = "macos")]
-pub(crate) fn account_view<'a>(
-    builder: WebViewBuilder<'a>,
-    window: &'a tao::window::Window,
-    url: &str,
-    bounds: wry::Rect,
-    signup: bool,
-    redirect: impl Fn(String) + 'static,
-) -> wry::Result<WebView> {
-    let origin = account::origin_of(url).unwrap_or_default();
-    let signup = Arc::new(AtomicBool::new(signup));
-    builder
-        .with_url(url)
-        .with_bounds(bounds)
-        .with_background_color((5, 7, 10, 255))
-        .with_devtools(cfg!(debug_assertions))
-        .with_navigation_handler(move |to| match account::view_navigation(&to, &origin, &signup) {
-            Navigation::Allow => true,
-            Navigation::External => {
-                open_in_browser(&to);
-                false
-            }
-            Navigation::Block => false,
-            Navigation::Redirect(next) => {
-                redirect(next);
-                false
-            }
-        })
-        .with_new_window_req_handler(|to, _| {
-            open_in_browser(&to);
-            NewWindowResponse::Deny
-        })
-        .build_as_child(window)
-}
-
-/// Le cadre de la page du relais, en points de la fenêtre.
-#[cfg(target_os = "macos")]
-pub(crate) fn view_bounds(x: f64, y: f64, width: f64, height: f64) -> wry::Rect {
-    use tao::dpi::{LogicalPosition, LogicalSize};
-    wry::Rect { position: LogicalPosition::new(x, y).into(), size: LogicalSize::new(width.max(1.0), height.max(1.0)).into() }
 }
 
 pub(crate) fn arg(name: &str) -> Option<PathBuf> {

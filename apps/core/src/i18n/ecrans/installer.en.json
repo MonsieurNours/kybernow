@@ -45,6 +45,15 @@
       },
       "sound": {
         "label": "Sound"
+      },
+      "chip": {
+        "label": "Chip"
+      },
+      "macos": {
+        "label": "macOS"
+      },
+      "displays": {
+        "label": "Displays"
       }
     }
   },
@@ -86,7 +95,26 @@
       "admin": "Admin port",
       "button": "Use these ports",
       "cancel": "Cancel"
-    }
+    },
+    "mac": {
+      "display": {
+        "label": "Display sized for the device",
+        "help": "The Mac creates a virtual display for each session. Its own displays turn off and come back at the end."
+      },
+      "sound": {
+        "label": "Sound on your devices",
+        "help": "The Mac stays silent during the session. A “KyberNow” sound output is added."
+      },
+      "startup": {
+        "label": "Start with the Mac",
+        "help": "Your devices find it as soon as you log in."
+      },
+      "reachable": {
+        "label": "Keep the Mac reachable",
+        "help": "It doesn’t sleep during a session, and your devices can wake it."
+      }
+    },
+    "password": "macOS will ask for your Mac’s password once."
   },
   "problems": {
     "sound": {
@@ -169,7 +197,15 @@
     "seconds": "A few seconds left",
     "done": "The Station is installed",
     "now": "In progress",
-    "lead": "You can leave this window aside."
+    "lead": "You can leave this window aside.",
+    "mac": {
+      "kyber": "Copying the app and the engine",
+      "cert": "Certificate of this Mac",
+      "audio": "Adding the sound output",
+      "startup": "Starting with the Mac",
+      "admin": "Starting the Station",
+      "firewall": "Access from your devices"
+    }
   },
   "device": {
     "title": "Add your first device",
@@ -196,7 +232,8 @@
     "finish": "Finish",
     "add": "Add another device",
     "reboot": "Controllers will work after a restart. Everything else is ready.",
-    "rebootNow": "Restart now"
+    "rebootNow": "Restart now",
+    "menubar": "The Station starts with the Mac. You’ll find its icon in the menu bar."
   },
   "errors": {
     "install": {
@@ -316,5 +353,26 @@
     "gone": "Your settings and the list of your devices are erased.",
     "failed": "The Station couldn’t be removed",
     "cancel": "Cancel"
+  },
+  "permissions": {
+    "missing": "One permission is missing: you can grant it from the menu bar icon."
+  },
+  "update": {
+    "checking": "Looking for an update…",
+    "title": "Version {version} is ready",
+    "lead": "About a minute. Your settings, accounts and devices stay as they are.",
+    "current": "The Station is up to date",
+    "currentLead": "Version {version}. The icon will tell you about the next one.",
+    "notes": "What’s new",
+    "all": "Read everything",
+    "session": "A session is running on {appareil}. It will be cut off.",
+    "button": "Update",
+    "later": "Later",
+    "download": "Downloading and checking",
+    "install": "Installing",
+    "restart": "Restarting the Station",
+    "failed": "The update didn’t complete",
+    "done": "Version {version} is installed",
+    "doneLead": "The Station has restarted with your settings."
   }
 }
