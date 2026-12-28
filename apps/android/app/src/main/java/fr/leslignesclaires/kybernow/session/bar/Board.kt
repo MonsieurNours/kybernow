@@ -145,10 +145,10 @@ private fun controlsState(ui: SessionUi): String {
     val pads by ui.state.pads.collectAsState()
     val n = pads.count { !it.onScreen }
     return when {
+        !ui.tv && ui.console == null -> t.session(if (ui.directTouch) "touch.directTouch" else "touch.touchpad")
         n == 1 -> pads.first { !it.onScreen }.name
         n > 1 -> t.session("manettes.controllers", "n" to "$n")
-        ui.tv || ui.console != null -> ""
-        else -> t.session(if (ui.directTouch) "touch.directTouch" else "touch.touchpad")
+        else -> ""
     }
 }
 
@@ -234,7 +234,7 @@ fun Drawer(ui: SessionUi, handle: () -> Rect? = { null }, hidden: Boolean = fals
                     .windowInsetsPadding(WindowInsets.displayCutout)
                     .pointerInput(sheet) { if (!sheet) { var d = 0f; detectHorizontalDragGestures({ d = 0f }, { if (d > 90 * density) ui.barOpen = false }) { _, x -> d += x } } },
             ) {
-                CompositionLocalProvider(LocalLow provides low) { Page(ui.panel ?: MAIN, back = ui.panel == null) { p -> if (p is Panel) DrawerPanel(ui, p, wide || sheet) else DrawerMain(ui, wide, wide || sheet) } }
+                CompositionLocalProvider(LocalLow provides (low && ui.panel == Panel.PICTURE)) { Page(ui.panel ?: MAIN, back = ui.panel == null) { p -> if (p is Panel) DrawerPanel(ui, p, wide || sheet) else DrawerMain(ui, wide, wide || sheet) } }
             }
         }
     }
@@ -405,7 +405,7 @@ fun TvBoard(ui: SessionUi) = CompositionLocalProvider(LocalEm provides 26f) {
     // Une commande sans panneau : elle mène à l'avis affiché, s'il y en a un.
     val plain = Modifier.focusProperties { up = if (ui.noticeAsks) ui.notice else FocusRequester.Cancel }
     // À l'ouverture, « Reprendre » ; un avis peut ouvrir le menu sur un groupe ; sortir d'un panneau rend le focus au sien.
-    LaunchedEffect(ui.menuOpen, ui.recenter) { if (ui.menuOpen) runCatching { (ui.panel?.let { groups.getValue(it) } ?: resume).requestFocus() } }
+    LaunchedEffect(ui.menuOpen, ui.recenter) { if (ui.menuOpen && ui.inside) runCatching { inside.requestFocus() } else if (ui.menuOpen) runCatching { (ui.panel?.let { groups.getValue(it) } ?: resume).requestFocus() } }
     Box(Modifier.fillMaxSize()) {
         TvPanel(ui, at, inside, groups)
         val l = link(ui)

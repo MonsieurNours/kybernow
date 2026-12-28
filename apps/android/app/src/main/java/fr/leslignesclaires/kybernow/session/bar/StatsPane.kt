@@ -67,10 +67,20 @@ internal fun StatsPane(ui: SessionUi) {
     }
     val right = @Composable { Curves(ui, frame, ::n) }
     if (LocalTv.current) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(2f.em)) {
-        Column(Modifier.weight(1f)) { left(); Gap(1.2f); Pin(ui) }
+        // Une télé ne défile que par ses commandes : tout tient à l'écran, le bilan passe à gauche.
+        Column(Modifier.weight(1f)) { left(); Gap(1.2f); Pin(ui); Losses(ui, first) }
         Box(Modifier.weight(1f)) { right() }
     } else Column(Modifier.fillMaxWidth()) { left(); Gap(1.2f); Pin(ui); Gap(1.2f); right() }
 }
+
+/** Depuis le début de la session, et la part des images mesurées. */
+@Composable
+private fun Losses(ui: SessionUi, sec: fr.leslignesclaires.kybernow.session.Second) {
+    val totals by ui.state.totals.collectAsState()
+    Note(stringResource(R.string.stats_session_losses, totals.first, totals.second) + if (LocalTv.current && sec.fps > 0) " · " + texts().session("statistics.measurements") + " " + stringResource(R.string.stats_measured, measured(sec)) else "", Modifier.padding(top = 0.4f.em), 0.84f)
+}
+
+private fun measured(s: fr.leslignesclaires.kybernow.session.Second) = (100 * s.measured / s.fps).coerceIn(0, 100)
 
 @Composable private fun Pin(ui: SessionUi) = Switch(texts().session("statistics.keepOnScreen"), ui.pinned) { ui.pinned = it }
 
@@ -130,39 +140,41 @@ private fun Curves(ui: SessionUi, frame: Double?, n: (Double?) -> String) {
     val audio by ui.state.audioOutput.collectAsState()
     val pad by ui.state.padLatency.collectAsState()
     val link by ui.state.padLink.collectAsState()
-    val totals by ui.state.totals.collectAsState()
     val trial by ui.state.trial.collectAsState()
     val target = sec.target
-    Column(Modifier.fillMaxWidth()) {
-        Curve(t.session("statistics.latency"), n(sec.latencyMs) + " ms", history.map { it.latencyMs }, frame, t.session("statistics.n1Frame"))
-        Gap(1f)
-        Curve(t.session("statistics.bitrate"), t.session("common.mbitS", "n" to "${sec.mbps.roundToInt()}"), rates.map { it.mbps }, target?.mbps, t.session("statistics.targetBitrate"))
-        Gap(1f)
-        val rows = buildList {
-            target?.let {
-                add(t.session("statistics.targetBitrate") to fr.leslignesclaires.kybernow.session.targetBitrateText(it))
-            }
-            route?.let { add(t.session("statistics.connection") to Core.routeLabel(it.transport)) }
-            add(t.session("statistics.network") to (sec.rttMs?.let { t.session("statistics.roundTripMs", "n" to n(it)) } ?: "—"))
-            receivedLine(ui).takeIf { it.isNotEmpty() }?.let { add(t.session("group.picture") to it) }
-            audio?.let { (_, buffer) -> add(t.session("group.sound") to stringResource(R.string.stats_sound_buffer, buffer)) }
-            pad?.let { p ->
-                val by = when (link) { PadLink.USB -> stringResource(R.string.stats_pad_usb); PadLink.WIRELESS -> stringResource(R.string.stats_pad_wireless); else -> null }
-                add(stringResource(R.string.stats_row_pad) to listOfNotNull(stringResource(R.string.stats_pad_times, p.total, p.totalP95), by).joinToString(" · "))
-            }
-            add(t.session("statistics.lostFrames") to if (fr.leslignesclaires.kybernow.session.pyroActive(ui)) pyroLost(sec) else "${history.sumOf { it.lostFrames }}")
-            add(t.session("statistics.lostPackets") to "${history.sumOf { it.lostPackets }}")
-            add(t.session("statistics.keyframes") to "${history.sumOf { it.keyframes }}")
-            if (sec.fps > 0) add(t.session("statistics.measurements") to stringResource(R.string.stats_measured, (100 * sec.measured / sec.fps).coerceIn(0, 100)))
-            ui.actions.cameraStatsLine()?.let { add(t.session("common.camera") to it) }
-            trial?.let { add(stringResource(R.string.stats_row_trial) to stringResource(it.label)) }
+    val tv = LocalTv.current
+    val rows = buildList {
+        target?.let {
+            add(t.session("statistics.targetBitrate") to fr.leslignesclaires.kybernow.session.targetBitrateText(it))
         }
-        for ((k, v) in rows) Row(Modifier.fillMaxWidth().padding(vertical = 0.2f.em), Arrangement.spacedBy(1.2f.em)) {
+        route?.let { add(t.session("statistics.connection") to Core.routeLabel(it.transport)) }
+        add(t.session("statistics.network") to (sec.rttMs?.let { t.session("statistics.roundTripMs", "n" to n(it)) } ?: "—"))
+        receivedLine(ui, false).takeIf { it.isNotEmpty() }?.let { add(t.session("group.picture") to it) }
+        audio?.let { (_, buffer) -> add(t.session("group.sound") to stringResource(R.string.stats_sound_buffer, buffer)) }
+        pad?.let { p ->
+            val by = when (link) { PadLink.USB -> stringResource(R.string.stats_pad_usb); PadLink.WIRELESS -> stringResource(R.string.stats_pad_wireless); else -> null }
+            add(stringResource(R.string.stats_row_pad) to listOfNotNull(stringResource(R.string.stats_pad_times, p.total, p.totalP95), by).joinToString(" · "))
+        }
+        add(t.session("statistics.lostFrames") to if (fr.leslignesclaires.kybernow.session.pyroActive(ui)) pyroLost(sec) else "${history.sumOf { it.lostFrames }}")
+        add(t.session("statistics.lostPackets") to "${history.sumOf { it.lostPackets }}")
+        add(t.session("statistics.keyframes") to "${history.sumOf { it.keyframes }}")
+        if (!tv && sec.fps > 0) add(t.session("statistics.measurements") to stringResource(R.string.stats_measured, measured(sec)))
+        ui.actions.cameraStatsLine()?.let { add(t.session("common.camera") to it) }
+        trial?.let { add(stringResource(R.string.stats_row_trial) to stringResource(it.label)) }
+    }
+    // Beaucoup de lignes sur une télé : elles se serrent, et les courbes avec elles.
+    val tight = tv && rows.size > 8
+    Column(Modifier.fillMaxWidth()) {
+        Curve(t.session("statistics.latency"), n(sec.latencyMs) + " ms", history.map { it.latencyMs }, frame, t.session("statistics.n1Frame"), tight)
+        Gap(if (tv) 0.7f else 1f)
+        Curve(t.session("statistics.bitrate"), t.session("common.mbitS", "n" to "${sec.mbps.roundToInt()}"), rates.map { it.mbps }, target?.mbps, t.session("statistics.targetBitrate"), tight)
+        Gap(if (tv) 0.7f else 1f)
+        for ((k, v) in rows) Row(Modifier.fillMaxWidth().padding(vertical = (if (tight) 0.1f else 0.2f).em), Arrangement.spacedBy(1.2f.em)) {
             KText(k, KnStyle.body(e * 0.92f, leading = 1.35f), color = Glass.soft, shaded = false)
             KText(v, KnStyle.body(e * 0.92f, leading = 1.35f), Modifier.weight(1f), Glass.text, align = 1, shaded = false)
         }
         sec.lowered?.let { l -> Note(Core.pyrowaveLowered(l.width, l.height, l.refresh, l.mbps), Modifier.padding(top = 0.4f.em), color = LocalCristal.current.warn) }
-        Note(stringResource(R.string.stats_session_losses, totals.first, totals.second), Modifier.padding(top = 0.4f.em), 0.84f)
+        if (!tv) Losses(ui, sec)
     }
 }
 
@@ -175,19 +187,20 @@ private fun pyroLost(s: fr.leslignesclaires.kybernow.session.Second): String {
 
 /** Trente secondes, la plus récente à droite ; [mark] : le repère en pointillé. */
 @Composable
-private fun Curve(title: String, now: String, points: List<Double?>, mark: Double?, markName: String) {
+private fun Curve(title: String, now: String, points: List<Double?>, mark: Double?, markName: String, tight: Boolean) {
     val t = texts()
     val e = LocalEm.current
     val p = LocalCristal.current
     val path = remember { Path() }
+    val area = remember { Path() }
+    val top = max(points.maxOfOrNull { it ?: 0.0 } ?: 1.0, mark ?: 0.0).coerceAtLeast(0.001) * 1.18
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(0.5f.em)) {
             KText(title, KnStyle.body(e, 600), Modifier.alignByBaseline(), Glass.text, shaded = false)
             KText(t.session("statistics.last30Seconds"), KnStyle.body(e * 0.87f), Modifier.alignByBaseline().weight(1f), Glass.soft, maxLines = 1, shaded = false, fit = true)
             KText(now, KnStyle.mono(e * 0.84f, tracking = -0.035f), Modifier.alignByBaseline(), Glass.text, shaded = false)
         }
-        Box(Modifier.fillMaxWidth().padding(top = 0.35f.em).height(if (LocalTv.current) 100.dp else 62.dp).semantics { contentDescription = "$title : $now" }.drawBehind {
-            val top = max(points.maxOfOrNull { it ?: 0.0 } ?: 1.0, mark ?: 0.0).coerceAtLeast(0.001) * 1.25
+        Box(Modifier.fillMaxWidth().padding(top = 0.35f.em, end = 0.35f.em).height(if (tight) 70.dp else if (LocalTv.current) 100.dp else 62.dp).semantics { contentDescription = "$title : $now" }.drawBehind {
             fun y(v: Double) = (size.height * (1 - v / top)).toFloat()
             drawRect(Glass.line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
             mark?.let { drawLine(Glass.soft, Offset(0f, y(it)), Offset(size.width, y(it)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))) }
@@ -196,8 +209,18 @@ private fun Curve(title: String, now: String, points: List<Double?>, mark: Doubl
             path.reset()
             val from = 30 - points.size
             points.forEachIndexed { i, v -> if (v == null) open = false else { val x = (from + i) * step; if (open) path.lineTo(x, y(v)) else path.moveTo(x, y(v)); open = true } }
+            // L'aire sous la courbe, quand elle est d'un seul tenant.
+            if (points.size > 1 && points.none { it == null }) {
+                area.reset(); area.addPath(path); area.lineTo(size.width, size.height); area.lineTo(from * step, size.height); area.close()
+                drawPath(area, p.accent.copy(alpha = 0.13f))
+            }
             drawPath(path, p.accent, style = Stroke(2.dp.toPx()))
-            points.lastOrNull()?.let { drawCircle(p.accent, 4.dp.toPx(), Offset(size.width, y(it))) }
-        }) { if (mark != null) KText(markName, KnStyle.body(e * 0.8f, leading = 1.2f), color = Glass.soft, spoken = "", shaded = false) }
+            points.lastOrNull()?.let { drawCircle(Color(0xFF0B0F14), 6.dp.toPx(), Offset(size.width, y(it))); drawCircle(p.accent, 4.dp.toPx(), Offset(size.width, y(it))) }
+        }) { if (mark != null) {
+            // Au-dessus de son trait ; dessous quand la courbe passe tout près.
+            val seen = points.filterNotNull()
+            val under = seen.isNotEmpty() && kotlin.math.abs(seen.average() / mark - 1.05) < 0.3 && markName == t.session("statistics.n1Frame")
+            KText(markName, KnStyle.body(e * 0.8f, leading = 1.2f), Modifier.layout { m, c -> val q = m.measure(c); layout(q.width, 0) { q.place(0, (c.maxHeight * (1 - mark / top) + q.height * (if (under) 0.12 else -1.04)).roundToInt()) } }, Glass.soft, spoken = "", shaded = false)
+        } }
     }
 }

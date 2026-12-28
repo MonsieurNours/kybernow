@@ -21,12 +21,16 @@ KyberNow Link on Android: a single app for phone, tablet, TV (Android TV, Google
 
 ## 0.90 redesign
 
-The app is moving to the 0.90 interface ([mockups](../../docs/refonte-0.90/)), screen by screen. Done: home, connection, failures and the end of a session. The other screens keep their old look, on top of the new background.
+The app is moving to the 0.90 interface ([mockups](../../docs/refonte-0.90/)), screen by screen. Done: home, connection, failures, the in-session controls and the end of a session. The other screens keep their old look, on top of the new background.
 
 - **Components** (`ui/cristal/`): light and dark theme (the system's appearance, always dark on a TV), the computer's tint, text, buttons, sheets, pages. `KText` draws its own lines, at the mockups' measurements; a test reads the number of lines and any truncation through `DrawnText`. On a TV, everything is measured on 1,920 points of width (`TvUnits`).
 - **Home** (`ui/home/`): `HomeFacts.kt` turns the app's state into what is shown (`StageItem`), then `PhoneHome`, `WideHome` (tablet, DeX, phone on its side) or `TvHome` draws it. One block for the whole life of the app (`HomeBlock`).
 - **Transition** (`session/SessionStage.kt`): the session opens transparent above home, redraws the same block in the same place, then becomes opaque. On the first frame, the block opens onto the video and **every view of the transition is removed**: only the video and the pointer remain. On the way back, the last picture closes into the block. Android 10 cannot make a window opaque afterwards: there it starts opaque, without the blend between the two.
 - **Failures** (`session/SessionProblems.kt`, `ui/connection/`): when no picture ever came, the computer is asked before the page appears (2.5 s at most). A changed password and a reinstalled Station have their own page, from which the session starts again.
+- **In-session controls** (`session/bar/`): the handle on the right edge and the drawer for touch (`Drawer`; at the bottom of an upright phone), the bottom bar on a TV (`TvBoard`), the same panel for each group on both (`Panels.kt`, `SharePanels.kt`, `StatsPane.kt`), notices, indicators and questions (`Notices.kt`). The rule is in [link-ui.md](../../docs/link-ui.md), "La session". `SessionUi` holds the state, `SessionActions` the actions: a panel talks to nothing else.
+- **Nothing to show, nothing composed**: while the session has nothing to show, `SessionUi.overlaid` is false, the interface is not composed and its view is gone; the figures that arrive every second make nothing work (`QuietSessionTest`). The handle is a plain Android view (`HandleView`), outside Compose.
+- **On a TV**, the panel follows the focus in the bar. Up enters the panel, Down and Back return to its group, Left and Right stay inside.
+- **Text too long** for its place shrinks a little, then wraps (`KText`, `fit`); "Disconnect" always stays on screen.
 - **Not there yet**: `ui/cristal/Available.kt` says, in one place, which of the designed features already exist. The others only show in the showcase.
 - **Orientation**: on a phone, the session turns with the hand, upright included; it used to be held in landscape.
 
@@ -42,13 +46,35 @@ Where the parts of the old home went:
 | Account card and banner | One banner under the name |
 | A console's account and HDR | Console settings |
 
+Where the items of the old bar and the old TV menu went:
+
+| Before | Now |
+| --- | --- |
+| Back gesture, L1 + R1 + Start + Select | The same, plus the handle on the right edge of the picture |
+| Live figures in the bar | "Smooth" and the latency at the top; everything else in "Statistics" |
+| Profiles, HDR, "Back to 2560 × 1440" | Picture |
+| Bitrate, video format, adaptive bitrate | Picture (before: only in the settings) |
+| Touch, mouse, pen, keys, controller as mouse, type text, shortcuts | Controls; the mouse, when there is one |
+| Keyboard, on-screen controller, microphone, camera | Four buttons at the top of the drawer; microphone and camera also in "Sound" |
+| Next display, watched display | Tap the computer's name |
+| Share, Lend, Record | Share, three tabs |
+| "Via the relay" chip | Under the computer's name, and in "Statistics" |
+| Statistics over the picture | "Keep on screen": latency, frames per second, bitrate |
+| "Reconnecting…" capsule | A question in the centre, with "Disconnect" |
+
+A setting the session cannot change (sound, resolution, frames per second, clipboard, controller seen by games) is kept, and its line says "From the next connection".
+
+Drawn in the showcase, not in the app yet (`Available.kt`): mute here, upscaling and sharpness, a choice for sharp text, extra display, "Continue on…", the other computers, "Lighten the picture", "Try again" while the connection is down, shortcuts B and O.
+
 **Showcase and bench**: `VitrineActivity` (Debug only) shows each screen with the mockups' data; [tests/maquettes](../../tests/maquettes/README.en.md) photographs and compares it (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) plays the transition in front of a fake video and logs late frames and leftover views.
 
 **Trial APK next to the app**: `./gradlew :app:assembleEssai` (another identifier, another name, no self-update, signed with the debug key).
 
-**Test status** (28/12/2026): JVM tests, bench, and Android 17, Android 10 and Android TV 14 emulators. **Never tried with a Station, nor on a device.**
+**Test status** (28/12/2026): JVM tests, bench, and Android 17, Android 10 and Android TV 14 emulators. **Never tried with a Station, nor on a device**; the in-session controls were only tried with a made-up session.
 
 ## What the app does
+
+Home and the in-session controls moved with 0.90: to know where an item is, the “0.90 redesign” section is the reference. The rest, below, says what each feature does.
 
 - **Home** (`ui/home`): the chosen computer full frame (its last image, otherwise Admin's preview; very slow zoom, desaturated when offline), its state (“Online”, “Offline”, “Searching…”, “Away from home” when the computer is reachable only through the relay; Admin polled every 8 s; a refused password or a reinstalled Station shown under the name), its name, its system, the display the session will create (“2400 × 1080 display at 120 Hz, sized for this screen”, through the same computation as the session, `model/SessionMode.kt`: format, bitrate, 4:4:4 and H.264's lowered resolution from the core's plan, `plan::plan` through `Native.planJson`, the app keeping only its screen's modes and its decoders' sizes; “The computer's own displays, as they are” without a virtual display), “Connect”, the Game, Desktop and Max profiles (“Custom” when the settings differ from them) with their sentence, and “Settings”; on phone and tablet in portrait, “Connect” across the width, then the four profiles as a segmented control, “Custom” as a chip beside it, the “HDR” chip and the gear at the end of the row. No button label wraps or is clipped (docs/link-ui.md, “Principes”): when space runs out, the rows wrap instead (profiles, HDR and settings; at the top, the app update, “Connect an account” and “App settings”, right-aligned under the logo); checked by `HomeRowsUiTest` at the narrowest size of each form factor, in English and French. Offline: “Wake the computer” when the app knows its network cards (learnt from Admin at every successful poll, or a MAC address typed in), then “Waking the computer…” while it comes back (Admin polled every 2 s, 2 min at most); otherwise “Try again”. The core sends the wake packet: to the subnet broadcast, 255.255.255.255 and directly, ports 9 and 7. on TV, the controllers plugged in (“2 controllers”). Then the other computers, their name and state (long press: their settings), those found on the network (“On your network”) and “Add a computer”. At the top: the app's update (“Version X available”) and the app settings. No graphics card, address, decoder or latency: the screens and their texts, shared by every KyberNow Link app, are described in [docs/link-ui.en.md](../../docs/link-ui.en.md).
 - **Station updates** (docs/link-ui.md, “Station updates”; the core's `station_offer` through `Native.stationOfferEvaluate`, `core/StationOffer.kt`, `ui/StationOfferUi.kt`): under the “Connect” and profiles row, the chosen computer's banner (“KyberNow Station {v} is available for this computer. About a minute.”, “Update” through the Station section's flow, “Later” kept 7 days per computer in the computers' preferences; installer, away from home, updating, confirmation and failure); “· Update” after the state in the row; the Station is asked to check (`consoleStationCheck`, off the main thread) when the core says so; on the first launch after an app update, the notice (one or several Stations, “Update all”, full screen on TV, focus on the main button). Written, compiled, texts and screens tried by `StationOfferUiTest` (Robolectric); never tried with a real Station nor with a remote.

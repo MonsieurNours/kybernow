@@ -31,6 +31,7 @@ import fr.leslignesclaires.kybernow.core.RouteTransport
 import fr.leslignesclaires.kybernow.core.ShareGuest
 import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.core.ShareRole
+import fr.leslignesclaires.kybernow.model.Gamepad
 import fr.leslignesclaires.kybernow.model.HdrState
 import fr.leslignesclaires.kybernow.model.HostSettings
 import fr.leslignesclaires.kybernow.model.Mic
@@ -50,6 +51,7 @@ import fr.leslignesclaires.kybernow.session.TargetBitrate
 import fr.leslignesclaires.kybernow.session.bar.HandleView
 import fr.leslignesclaires.kybernow.session.bar.Panel
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
+import kotlinx.coroutines.flow.MutableStateFlow
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 
 /** Une session inventée, avec les valeurs des maquettes. */
@@ -107,7 +109,9 @@ private fun fake(context: Context, d: VitrineData.Lang, t: Texts, tv: Boolean, w
     val ui = SessionUi(if (who == Who.GUEST) t.session("guest.guestOn", "n" to name) else name, tv, st, Nothing, guest = who == Who.GUEST, computerName = name, borrower = who == Who.FRIEND, lender = "Sam", lendUntil = System.currentTimeMillis() / 1000 + 4790)
     return ui.apply {
         passageDone = true
-        if (who == Who.HOST) settings = HostSettings()
+        if (who == Who.HOST) settings = HostSettings(xbox360 = false)
+        others = listOf(d.name("studio") to true, d.name("montage") to true, d.name("attic") to false)
+        st.shownPads = MutableStateFlow(listOfNotNull(pad(0, if (t.french) "DualSense de Camille" else "Camille’s DualSense", 0x054C), if (tv) pad(1, if (t.french) "Manette Xbox" else "Xbox controller", 0x045E) else null))
         hdrState = if (who == Who.GUEST) HdrState.HIDDEN else HdrState(true, true)
         pyroOffered = true
         micShown = !tv
@@ -116,6 +120,8 @@ private fun fake(context: Context, d: VitrineData.Lang, t: Texts, tv: Boolean, w
     }
 }
 
+private fun pad(slot: Int, name: String, vendor: Int) = Gamepad(slot, "", name, vendor, 0, 2, null, slot, false)
+
 private fun SessionState.record() { recording.value = recording.value?.copy(active = true, elapsed = 134, receivedAt = clockMs()) }
 
 internal fun sessionScreens() = with(VitrineScreens) {
@@ -123,7 +129,7 @@ internal fun sessionScreens() = with(VitrineScreens) {
         fun screen(id: String, who: Who = Who.HOST, open: Boolean = false, panel: Panel? = null, tab: Int = 0, change: SessionUi.(Texts) -> Unit = {}) = add("session.$key.$id") { s, d ->
             val t = texts()
             val context = LocalContext.current
-            val ui = remember { fake(context, d, t, tv, who).apply { if (open || panel != null) { if (tv) menuOpen = true else barOpen = true }; this.shareTab = tab; this.panel = panel; change(t) } }
+            val ui = remember { fake(context, d, t, tv, who).apply { if (open || panel != null) { if (tv) menuOpen = true else barOpen = true }; this.shareTab = tab; this.panel = panel; inside = panel != null; change(t) } }
             SessionFrame(s, d, tv, ui)
         }
         screen("image")
@@ -146,7 +152,7 @@ internal fun sessionScreens() = with(VitrineScreens) {
         if (!tv) screen("manette") { padShown = true }
         if (!tv) screen("manette.complete") { padShown = true; pad.setLayout(true) }
         if (!tv) screen("clavier") { keyboardOpen = true }
-        screen("ouvert.travail", open = true) { settings = HostSettings(profile = Profile.DESKTOP); profile = Profile.DESKTOP }
+        screen("ouvert.travail", open = true) { settings = HostSettings(profile = Profile.DESKTOP, xbox360 = false); profile = Profile.DESKTOP }
         screen("etat.relais") { relayed(); state.capsule.value = Capsule.ByRelay }
         screen("etat.relais.ouvert", open = true) { relayed() }
         screen("etat.directe.ouvert", open = true)

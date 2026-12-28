@@ -21,7 +21,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -35,6 +38,7 @@ import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.session.SessionUi
 import fr.leslignesclaires.kybernow.session.Shortcut
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.ui.cristal.Available
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.KText
 import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
@@ -63,7 +67,7 @@ internal fun received(ui: SessionUi): String {
 
 /** « 2622 × 1206 · 120 i/s · HEVC · HDR · 49 Mbit/s ». */
 @Composable
-internal fun receivedLine(ui: SessionUi): String {
+internal fun receivedLine(ui: SessionUi, rate: Boolean = true): String {
     val t = texts()
     val size by ui.state.videoSize.collectAsState()
     val mode by ui.state.mode.collectAsState()
@@ -71,7 +75,7 @@ internal fun receivedLine(ui: SessionUi): String {
     val sec by ui.state.second.collectAsState()
     return listOfNotNull(
         size?.let { (w, h) -> "$w × $h" }, mode?.third?.takeIf { it > 0 }?.let { t.session("common.fps", "n" to "$it") }, received(ui).ifEmpty { null }, if (hdr) "HDR" else null,
-        sec?.mbps?.takeIf { it > 0 }?.let { t.session("common.mbitS", "n" to "${it.roundToInt()}") },
+        sec?.mbps?.takeIf { rate && it > 0 }?.let { t.session("common.mbitS", "n" to "${it.roundToInt()}") },
     ).joinToString(" · ")
 }
 
@@ -87,6 +91,14 @@ internal fun PicturePanel(ui: SessionUi) {
         Effect(Signs.now, t.session("effet.appliesRightAway"), first = true)
         Bitrate(ui, set)
         Switch(t.session("common.adaptiveBitrate"), set.adaptive, if (LocalTv.current) t.session("adapt.lowersTheBitrateWhenThe") else "") { on -> ui.actions.change { it.copy(adaptive = on) } }
+        if (Available.sharpUpscale) {
+            Switch(t.session("common.upscaleThePictureToThe"), true, if (LocalTv.current) t.session("upscaling.thePictureAlreadyMatchesThis") else "") {}
+            Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 74.dp else 44.dp).drawBehind { drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
+                KText(t.session("common.sharpness"), KnStyle.body(LocalEm.current, 560), color = Glass.text, shaded = false)
+                if (LocalTv.current) Spacer(Modifier.weight(1f))
+                Slider(t.session("common.sharpness"), 40f, 0f..100f, 5f, t.session("common.pct", "n" to "40"), if (LocalTv.current) Modifier else Modifier.weight(1f)) {}
+            }
+        }
         Effect(Icons.update, t.session("effet.restartsThePictureBriefly"))
         val formats = listOfNotNull("auto", "hevc".takeIf { ui.hevc }, "h264", "av1".takeIf { ui.av1 }, "pyrowave".takeIf { ui.pyroOffered })
         Line(t.session("common.videoFormat"), if (set.codec == "auto") if (received(ui) == "HEVC") t.settings("formats.autoT.0") else "" else if (set.codec == "av1" && !ui.av1Offered) t.session("formatRefused.thisComputerCannotEncodeAv1") else "", under = true, first = true) {
@@ -99,7 +111,18 @@ internal fun PicturePanel(ui: SessionUi) {
             }
         }
         Hdr(ui, false)
+        // Gardés pour la prochaine connexion : l'écran de l'ordinateur se prépare avec elle.
+        val next = t.settings("prochaine")
+        Line(t.settings("setting.def.label"), if ("def" in ui.later) next else "", under = true) {
+            val sizes = listOf(0 to t.settings("value.def.0"), 2160 to t.settings("value.def.1"), 1440 to "1440p", 1080 to "1080p", 720 to "720p")
+            Segments(t.settings("setting.def.label"), sizes, set.resolution) { v -> ui.keep("def") { it.copy(resolution = v) } }
+        }
+        Line(t.settings("setting.hz.label"), if ("hz" in ui.later) next else "", under = true) {
+            val rates = (listOf(0, 60, 30) + set.refresh).distinct()
+            Segments(t.settings("setting.hz.label"), rates.map { it to if (it == 0) t.settings("value.hz.0") else "$it" }, set.refresh) { v -> ui.keep("hz") { it.copy(refresh = v) } }
+        }
         Restore(ui)
+        if (Available.settingsInSession) Act(t.session("common.allSettings"), {}, icon = Icons.reglages, bare = true)
     }
 }
 
@@ -116,7 +139,7 @@ private fun Hdr(ui: SessionUi, first: Boolean) {
     val h = ui.hdrState
     if (!h.shown) return
     Line(t.settings("setting.couleurs.label"), h.reason ?: t.session("hdr.richerColoursAndBrighterHighlights"), under = true, first = first) {
-        Segments(t.settings("setting.couleurs.label"), listOf(false to t.settings("value.couleurs.0"), true to t.session("common.hdr")), h.on(ui.hdrChoice), off = { it && !h.available }) { ui.actions.setHdr(it) }
+        Segments(t.settings("setting.couleurs.label"), listOfNotNull(0 to t.settings("value.couleurs.0"), (1 to t.settings("value.couleurs.1")).takeIf { Available.sharpText }, 2 to t.session("common.hdr")), if (h.on(ui.hdrChoice)) 2 else 0, off = { it == 2 && !h.available }) { if (it != 1) ui.actions.setHdr(it == 2) }
     }
 }
 
@@ -170,7 +193,7 @@ private fun Bitrate(ui: SessionUi, set: HostSettings) {
         Command({ draft = if (draft == 0) shown else 0; ui.actions.change { it.copy(mbps = draft) } }, radius = 7.dp, fill = if (draft == 0) Glass.marker else Color.Transparent, line = if (draft == 0) Color.Unspecified else Glass.line, selected = draft == 0) {
             Box(Modifier.heightIn(min = if (LocalTv.current) 56.dp else 44.dp).padding(horizontal = 0.78f.em), Alignment.Center) { KText(t.session("debit.auto"), KnStyle.body(e * 0.92f, 560), color = ink(if (draft == 0) Color.White else Glass.soft), shaded = false) }
         }
-        Slider(t.session("common.bitrate"), shown.toFloat(), 5f..max.toFloat(), if (max > 500) 50f else 5f, t.session("common.mbitS", "n" to "$shown"), if (LocalTv.current) Modifier else Modifier.weight(1f), done = { ui.actions.change { it.copy(mbps = draft) } }) { draft = it.roundToInt().coerceAtLeast(5) }
+        Slider(t.session("common.bitrate"), shown.toFloat(), 5f..max.toFloat(), if (shown >= 500) 50f else 5f, t.session("common.mbitS", "n" to "$shown"), if (LocalTv.current) Modifier else Modifier.weight(1f), log = true, done = { ui.actions.change { it.copy(mbps = draft) } }) { draft = it.roundToInt().coerceAtLeast(5) }
     }
 }
 
@@ -206,6 +229,7 @@ internal fun SoundPanel(ui: SessionUi) {
             }
             first = false
         }
+        if (Available.muteHere && ui.console == null) Switch(t.session("common.muteHere"), false, t.session("muted.soundKeepsPlayingOnThe")) {}
         if (ui.micShown) { Switch(t.session("common.microphone"), ui.micChoice, t.session("micro.sendsThisDevicesMicrophoneTo"), first = first) { ui.actions.setMicrophone(it) }; first = false }
         val offered by ui.state.cameraOffered.collectAsState()
         val camera by ui.state.cameraState.collectAsState()
@@ -242,13 +266,14 @@ internal fun ControlsPanel(ui: SessionUi) {
                 }
                 first = false
             }
-            if (!tv && ui.padShown) ui.settings?.let { set -> Switch(t.session("common.hapticFeedback"), set.padHaptics > 0) { on -> ui.actions.change { it.copy(padHaptics = if (on) 2 else 0) } } }
             if (ui.mousePlugged && allowed && ui.console == null) Line(t.session("common.mouse"), t.session("souris.autoSwitchesToTheGame"), under = true, first = first) {
                 Segments(t.session("common.mouse"), listOf(0 to t.session("mouseChoice.auto"), 1 to t.session("mouseChoice.desktop"), 2 to t.session("mouseChoice.game")), ui.mouseMode) { ui.actions.setMouseMode(it) }
             }
             if (ui.pen.shown) Line(ui.pen.title, under = true) {
                 Segments(ui.pen.title, listOf(PenMode.PRESSURE to t.session("statistics.pressure"), PenMode.MOUSE to t.session("statistics.mouse")), ui.pen.mode) { if (it != ui.pen.mode) ui.actions.togglePen() }
             }
+            if (!tv && (ui.padShown || Available.everything)) ui.settings?.let { set -> Switch(t.session("common.hapticFeedback"), set.padHaptics > 0) { on -> ui.actions.change { it.copy(padHaptics = if (on) 2 else 0) } } }
+            if (!tv && ui.console == null) ui.settings?.let { set -> Switch(t.session("common.sharedClipboard"), set.clipboard, if ("presse" in ui.later) t.settings("prochaine") else "") { on -> ui.keep("presse") { it.copy(clipboard = on) } } }
             Pads(ui)
             if (tv && allowed && ui.console == null) {
                 Switch(t.session("tvMouse.remoteAsMouse"), ui.remoteMouse) { ui.actions.setRemoteMouse(it) }
@@ -264,7 +289,7 @@ internal fun ControlsPanel(ui: SessionUi) {
     else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(1.2f.em)) { right(); left() }
 }
 
-/** Les manettes branchées, à leur place de joueur. */
+/** Les manettes branchées, à leur place de joueur ; chacune s'ouvre sur ce que les jeux voient d'elle. */
 @Composable
 private fun Pads(ui: SessionUi) {
     val t = texts()
@@ -272,15 +297,34 @@ private fun Pads(ui: SessionUi) {
     val list = pads.filter { !it.onScreen }
     if (list.isEmpty() || ui.guest && !ui.state.shareRole.value.pads) return
     val e = LocalEm.current
+    val tv = LocalTv.current
+    val set = ui.settings
+    var open by remember { mutableStateOf(-1) }
+    val seen = set?.let { t.session(if (it.xbox360) "gamepadView.xbox" else "gamepadView.auto") }
     Column(Modifier.fillMaxWidth().padding(top = 0.8f.em)) {
         Heading(t.session("common.controllers"))
-        list.forEach { p ->
-            Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 78.dp else 52.dp), Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
-                Sign(Icons.pad, 1.34f)
-                Column { KText(p.name, KnStyle.body(e, 560, 1.35f), color = Glass.text, maxLines = 1, shaded = false, fit = true); Note(t.session("common.player", "n" to "${p.slot + 1}"), size = 0.88f) }
+        list.forEachIndexed { i, p ->
+            Command({ open = if (open == i) -1 else i }, Modifier.fillMaxWidth(), 8.dp, enabled = set != null) {
+                Row(Modifier.fillMaxWidth().heightIn(min = if (tv) 78.dp else 52.dp), Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
+                    Sign(Icons.pad, 1.34f)
+                    Column(Modifier.weight(1f)) {
+                        KText(p.name, KnStyle.body(e, 560, 1.35f), color = ink(Glass.text), maxLines = 1, shaded = false, fit = true)
+                        KText(listOfNotNull(t.session("common.player", "n" to "${p.slot + 1}"), seen?.let { t.session("gamepadView.seenByGames") + (if (t.french) "\u00A0: " else ": ") + it }).joinToString(" · "), KnStyle.body(e * 0.88f, leading = 1.32f), color = ink(Glass.soft), maxLines = 2, shaded = false, fit = true)
+                    }
+                    if (set != null) Sign(if (open == i) Icons.haut else Icons.bas, 1.1f)
+                }
+            }
+            if (open == i && set != null) Line(t.session("common.controllerSeenByGames"), if ("manette" in ui.later) t.settings("prochaine") else if (set.xbox360) t.session("gamepadView.gamesSeeItAsAn") else t.session("gamepadViewHelp.theDualsenseForGamesThat"), under = true, first = true) {
+                Segments(t.session("common.controllerSeenByGames"), listOf(false to t.session("gamepadView.auto"), true to t.session("gamepadView.xbox")), set.xbox360) { v -> ui.keep("manette") { it.copy(xbox360 = v) } }
             }
         }
     }
+}
+
+/** Un réglage qui ne change pas en session : gardé pour la prochaine connexion, et sa ligne le dit. */
+private fun SessionUi.keep(id: String, change: (HostSettings) -> HostSettings) {
+    if (id !in later) later += id
+    actions.change(change)
 }
 
 /** Les touches que l'appareil garde pour lui : deux colonnes, dans l'ordre de la maquette. */
@@ -356,9 +400,26 @@ internal fun ComputerPanel(ui: SessionUi) {
                         }
                     }
                 }
+                if (Available.extraDisplay && watch == null) Command({}, Modifier.weight(0.9f), 6.dp) {
+                    Column(Modifier.drawBehind { drawRoundRect(Color(0x73E3EDF0), Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), CornerRadius(6.dp.toPx()), Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))) }.heightIn(min = 4.8f.em).padding(horizontal = 0.4f.em), Arrangement.Center, Alignment.CenterHorizontally) {
+                        Sign(Icons.plus, 1.1f)
+                        KText(t.session("displays.addADisplay"), KnStyle.body(e * 0.94f, leading = 1.2f), color = ink(Glass.soft), align = 0, wrap = Wrap.Balance, shaded = false)
+                    }
+                }
+            }
+        }
+        if (Available.handoff && watch == null) Line(t.session("continueOn.continueOn"), t.session("continueOn.yourSessionOrJustOne"), under = !LocalTv.current) { Act(t.session("continueOn.choose"), {}, if (LocalTv.current) Modifier else Modifier.fillMaxWidth()) }
+        if (Available.otherComputers && watch == null) {
+            Heading(t.session("displays.yourOtherComputers"), Modifier.padding(top = 1f.em, bottom = 0.3f.em))
+            ui.others.forEachIndexed { i, o ->
+                Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 96.dp else 60.dp).drawBehind { if (i > 0) drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
+                    Two(o.first, t.session(if (o.second) "displays.online" else "displays.offline"), Modifier.weight(1f))
+                    Act(t.session(if (o.second) "displays.open" else "displays.wake"), {})
+                }
             }
         }
         Restore(ui)
+        if (Available.settingsInSession && watch == null) Act(t.session("displays.yourComputer"), {}, icon = Icons.reglages, bare = true)
     }
 }
 

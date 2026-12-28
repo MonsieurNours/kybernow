@@ -233,6 +233,8 @@ class SessionUi(
     var av1Offered by mutableStateOf(false)
     /** Le son changé en session : il vaut à la prochaine connexion, et le dit. */
     var audioChanged by mutableStateOf(false)
+    /** Les autres réglages changés en session et gardés pour la prochaine connexion. */
+    val later = androidx.compose.runtime.mutableStateListOf<String>()
     /** Une souris est branchée : son choix se montre. */
     var mousePlugged by mutableStateOf(false)
     /** « Garder à l'écran » : trois chiffres, en bas à droite. */
@@ -250,6 +252,10 @@ class SessionUi(
     var noticeAsks by mutableStateOf(false)
     /** Vitrine seulement : le panneau montre sa fin. */
     var bottom = false
+    /** Vitrine seulement, tant qu'on ne change pas d'ordinateur en session : les autres, et s'ils sont en ligne. */
+    var others: List<Pair<String, Boolean>> = emptyList()
+    /** Vitrine seulement : le focus commence dans le panneau. */
+    var inside = false
     fun leave() { if (!guest && !borrower && (state.recording.value?.active == true || state.share.value?.guests?.isNotEmpty() == true)) leaveAsk = true else actions.quit() }
     var keyboardOpen by mutableStateOf(false)
     /** Ouvert par l'ordinateur sur un champ de texte (docs/clavier-automatique.md), et les touches de ce champ. */

@@ -250,9 +250,9 @@ internal fun Heading(text: String, modifier: Modifier = Modifier) = KText(text, 
 @Composable
 internal fun Note(text: String, modifier: Modifier = Modifier, size: Float = 0.9f, color: Color = Glass.soft) = KText(text, KnStyle.body(LocalEm.current * size, leading = 1.32f), modifier, color, Wrap.Plain, shaded = false)
 
-/** Une valeur qui se glisse au doigt ; à la télé, deux boutons. [step] : le pas de la télécommande et du lecteur d'écran. */
+/** Une valeur qui se glisse au doigt ; à la télé, deux boutons. [log] : la course suit le logarithme. [step] : le pas de la télécommande et du lecteur d'écran. */
 @Composable
-internal fun Slider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float, shown: String, modifier: Modifier = Modifier, enabled: Boolean = true, done: () -> Unit = {}, change: (Float) -> Unit) {
+internal fun Slider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float, shown: String, modifier: Modifier = Modifier, enabled: Boolean = true, log: Boolean = false, done: () -> Unit = {}, change: (Float) -> Unit) {
     val e = LocalEm.current
     val p = LocalCristal.current
     val put by rememberUpdatedState { v: Float -> change(((v / step).roundToInt() * step).coerceIn(range)) }
@@ -265,8 +265,10 @@ internal fun Slider(label: String, value: Float, range: ClosedFloatingPointRange
         }
     }
     Row(modifier, Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
-        val span = range.endInclusive - range.start
-        val part = ((value - range.start) / span).coerceIn(0f, 1f)
+        // Un débit se règle finement en bas, à grands pas en haut : la course suit son logarithme.
+        fun place(v: Float) = (if (log) kotlin.math.ln(v / range.start) / kotlin.math.ln(range.endInclusive / range.start) else (v - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+        fun value(p: Float) = if (log) range.start * Math.pow((range.endInclusive / range.start).toDouble(), p.toDouble()).toFloat() else range.start + p * (range.endInclusive - range.start)
+        val part = place(value)
         Box(
             Modifier.weight(1f).height(44.dp).alpha(if (enabled) 1f else 0.5f)
                 .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(value, range); setProgress { v -> put(v); end(); true } }
@@ -275,7 +277,7 @@ internal fun Slider(label: String, value: Float, range: ClosedFloatingPointRange
                     awaitEachGesture {
                         val d = awaitFirstDown()
                         val thumb = 18.dp.toPx()
-                        fun at(x: Float) = put(range.start + ((x - thumb / 2) / (size.width - thumb)).coerceIn(0f, 1f) * span)
+                        fun at(x: Float) = put(value(((x - thumb / 2) / (size.width - thumb)).coerceIn(0f, 1f)))
                         at(d.position.x)
                         d.consume()
                         horizontalDrag(d.id) { at(it.position.x); it.consume() }

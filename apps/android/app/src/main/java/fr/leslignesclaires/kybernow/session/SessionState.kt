@@ -198,7 +198,9 @@ data class PointerState(val visible: Boolean, val x: Double, val y: Double, val 
 class SessionState(private val context: Context, private val gamepads: Gamepads) : SessionListener {
     private val main = Handler(Looper.getMainLooper())
     /** Les manettes branchées, à leur place de joueur. */
-    val pads get() = gamepads.pads
+    val pads get() = shownPads ?: gamepads.pads
+    /** Vitrine seulement : des manettes inventées. */
+    var shownPads: MutableStateFlow<List<fr.leslignesclaires.kybernow.model.Gamepad>>? = null
 
     val phase = MutableStateFlow(Phase.PREPARING)
     /**
