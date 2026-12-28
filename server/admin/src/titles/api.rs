@@ -76,9 +76,9 @@ fn version(v: &Value) -> String {
 
 /// La liste telle que `eyes` la voit.
 fn list(s: &AppState, eyes: &Eyes) -> Value {
-    let titles = s.launcher.titles();
-    let reading = titles.is_none();
-    let titles = titles.unwrap_or_default();
+    let c = s.launcher.catalogue();
+    let reading = c.titles.is_none();
+    let titles = c.titles.unwrap_or_default();
     let seen = s.launcher.book.seen(&titles, eyes, false);
     // « Reprendre » : le dernier ouvert, en tête de liste.
     let resume = seen.first().filter(|t| t.recent > 0).map(|t| t.title.id.clone());
@@ -89,6 +89,8 @@ fn list(s: &AppState, eyes: &Eyes) -> Value {
         "can_launch": *eyes != Eyes::Guest,
         "can_change": can_change(eyes),
         "resume": resume,
+        // Titres laissés de côté ; un invité n'a pas à savoir qu'il y en a d'autres.
+        "cut": if *eyes == Eyes::Guest || !s.launcher.book.show() { 0 } else { c.cut },
         "titles": seen,
     });
     v["version"] = json!(version(&v));

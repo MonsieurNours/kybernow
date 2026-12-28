@@ -2792,6 +2792,8 @@ pub struct App {
     pub shortcuts_settings: bool,
     /// Les titres de chaque ordinateur (docs/titres.md).
     pub titles: HashMap<String, Vec<crate::titles::TitleRow>>,
+    /// Ce que cette liste ne montre pas (trop de titres), par ordinateur.
+    pub title_notes: HashMap<String, String>,
     /// Le titre à ouvrir avec la prochaine session de cet ordinateur.
     pub title_wanted: Option<(String, crate::titles::TitleRow)>,
     pub shortcuts_scroll: f32,
@@ -3065,6 +3067,7 @@ impl App {
             journal_id: 0,
             shortcuts_settings: false,
             titles: HashMap::new(),
+            title_notes: HashMap::new(),
             title_wanted: None,
             shortcuts_scroll: 0.0,
             shortcuts_view: Default::default(),

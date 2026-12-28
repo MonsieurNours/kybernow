@@ -71,6 +71,8 @@ data class HomeTitles(
     val sources: List<Pair<String, String>>,
     /** Dans l'ordre de l'accueil. */
     val titles: List<HomeTitle>,
+    /** À dire sous « Tout voir » : des titres sont laissés de côté. */
+    val note: String?,
 ) {
     /** La rangée : absente (le bloc prend la place), en lecture, vide, ou prête. */
     enum class Shelf { Hidden, Reading, Empty, Ready }
@@ -92,6 +94,7 @@ data class HomeTitles(
                 resume = o?.text("resume"),
                 sources = (0 until (sources?.length() ?: 0)).mapNotNull { sources!!.optJSONObject(it) }.map { it.optString("key") to it.optString("text") },
                 titles = titles,
+                note = o?.text("note"),
             )
         }
     }

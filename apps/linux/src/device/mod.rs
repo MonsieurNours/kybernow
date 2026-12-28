@@ -1036,7 +1036,7 @@ pub fn run(args: &[String]) {
     accounts::set_device_key(&mut app);
     titles::keep_only(&app.store.hosts);
     for h in app.store.hosts.clone() {
-        app.titles.insert(h.id.clone(), titles::rows(&h.id));
+        titles::show(&mut app, &h.id);
     }
     app.net = system::net();
     app.reduce_motion = system::reduce_motion();
@@ -3172,7 +3172,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             }
         }
         Event::Titles { id } => {
-            app.titles.insert(id.clone(), titles::rows(&id));
+            titles::show(app, &id);
         }
         Event::Preview { id, jpeg } => {
             if let Some(img) = ui::canvas::decode_jpeg(&jpeg) {
@@ -3860,6 +3860,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             if app.titles.keys().any(|id| app.store.host(id).is_none()) {
                 titles::keep_only(&app.store.hosts);
                 app.titles.retain(|id, _| app.store.host(id).is_some());
+                app.title_notes.retain(|id, _| app.store.host(id).is_some());
             }
             accounts::push(app, tx);
         }

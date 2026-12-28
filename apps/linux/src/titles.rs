@@ -23,6 +23,11 @@ impl App {
         self.selected().and_then(|h| self.titles.get(&h.id)).map_or(&[], Vec::as_slice)
     }
 
+    /// « 812 autres titres ne sont pas dans cette liste… », après une espace ; vide : rien.
+    pub fn title_note(&self) -> String {
+        self.selected().and_then(|h| self.title_notes.get(&h.id)).map(|n| format!(" {n}")).unwrap_or_default()
+    }
+
     pub fn title_rows(&self) -> Vec<Row> {
         // Éteint, ou prêté : la liste se lit, rien ne s'ouvre.
         let ready = self.selected().is_some_and(|h| !self.host_lent(&h.id) && !self.live.get(&h.id).is_some_and(|l| l.online == Online::Offline));
@@ -82,6 +87,15 @@ mod tests {
         // Une autre session s'ouvre entre-temps : le titre n'est pas pour elle.
         app.activate(Target::Setting(Setting::Title(1)));
         assert_eq!((app.take_title("b"), app.take_title("a")), (None, None));
+    }
+
+    #[test]
+    fn une_liste_coupee_le_dit() {
+        let mut app = app();
+        app.open_settings(false, Screen::Home);
+        assert_eq!(app.title_note(), "");
+        app.title_notes.insert("a".into(), "3 autres titres…".into());
+        assert_eq!(app.title_note(), " 3 autres titres…");
     }
 
     #[test]

@@ -66,14 +66,16 @@ L'app envoie **l'identifiant du titre**, jamais un chemin ni une adresse. La Sta
 | `launcher` | son lanceur était fermé, il s'ouvre d'abord |
 | `updating` | une mise à jour attend : le lanceur l'installe avant de l'ouvrir |
 | `open` | ouvert |
-| `front` | déjà ouvert, ramené devant (sous Linux, seulement signalé : Wayland ne le permet pas). Sous Windows et sur Mac, un programme du dossier du jeu sans fenêtre n'est pas le jeu : le titre est demandé quand même |
+| `front` | déjà ouvert, ramené devant (sous Linux, seulement signalé : Wayland ne le permet pas). Sous Windows et sur Mac, un programme du dossier du jeu sans fenêtre n'est pas encore le jeu : le titre est demandé quand même, et ce programme est reconnu s'il ouvre une fenêtre |
 | `late` | toujours verrouillée au bout de 2 min : abandonné |
 | `silent` | demandé, mais pas vu au bout de 3 min |
 | `gone` | plus installé |
 | `failed` | le système a refusé |
 | `unknown` | pas un titre pour cet appareil |
 
-**Session déjà ouverte.** `POST /api/titles/{id}/open` `{"device_id"}` ouvre un titre dans la session de cet appareil, avec les mêmes droits et la même réponse `title` ; la suite vient par le signe de vie. `409` : cet appareil n'a pas de session.
+**Session déjà ouverte.** `POST /api/titles/{id}/open` `{"device_id"}` ouvre un titre dans la session de cet appareil, avec les mêmes droits et la même réponse `title` ; la suite vient par le signe de vie. `409` : cet appareil n'a pas de session. L'app du début de la session reste ouverte ; elle se ferme à la fin, si c'est son réglage.
+
+Le même titre choisi deux fois ne se lance qu'une : encore en route, la réponse dit où il en est ; déjà ouvert, il repasse devant.
 
 La session s'ouvre dans tous les cas. Un titre lancé de l'accueil n'est jamais fermé à la fin de la session (une partie non sauvegardée serait perdue), sauf s'il est aussi l'app du début de session de cet appareil, avec « Fermer l'app à la fin ».
 
@@ -88,7 +90,7 @@ La **durée de la dernière partie** court du moment où le jeu est ouvert à ce
 | `POST /api/titles/{id}/open` | ouvrir ce titre dans la session de cet appareil, déjà ouverte |
 | `POST /api/share/titles` | `{"guest", "image"?}`, secret de l'invité en en-tête |
 | `POST /api/lend/titles` | `{"login", "password"}` ou jeton de compte : les apps permises, icône de 128 pixels comprise (`data`). L'`id` de l'une d'elles, dans `title` de `/api/lend/borrow`, l'ouvre à l'arrivée de l'ami |
-| `GET`, `PUT /api/computer/titles` | réglages : `show`, `guests` (`none`, `favourites`, `home`), et tous les titres ; `cut`, ceux laissés de côté ; `left_out`, sur Mac, les bibliothèques d'un disque externe pas encore lu |
+| `GET`, `PUT /api/computer/titles` | réglages : `show`, `guests` (`none`, `favourites`, `home`), et tous les titres ; `cut`, ceux laissés de côté (aussi dans `GET /api/titles`, zéro pour un invité) ; `left_out`, sur Mac, les bibliothèques d'un disque externe pas encore lu |
 | `PUT /api/computer/titles/{id}` | `favourite`, `shown` |
 
 `resume` : le titre à reprendre, en tête de liste. `info` porte `titles: {"show", "version"}` : absent d'une Station d'avant, `null` pour qui ne voit rien. L'app redemande la liste quand `version` change.

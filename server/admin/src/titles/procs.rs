@@ -49,9 +49,19 @@ fn programs(cmdline: &[u8]) -> Vec<String> {
     args.filter(|(i, a)| a.starts_with('/') && (*i == 0 || program(a))).map(|(_, a)| a).collect()
 }
 
-/// Les processus de ce dossier.
+/// Les outils de plantage que des jeux gardent ouverts à côté d'eux, et parfois après.
+fn is_crash_tool(path: &str) -> bool {
+    const NAMES: [&str; 8] = ["unitycrashhandler", "crashreportclient", "crashpad_handler", "crashpad-handler", "crashhandler", "crashreporter", "crashsender", "bssndrpt"];
+    let name = path.rsplit(['/', '\\']).next().unwrap_or_default().to_ascii_lowercase();
+    NAMES.iter().any(|n| name.starts_with(n))
+}
+
+/// Les processus de ce dossier, hors des outils de plantage connus.
 pub fn running_in(dir: &Path) -> Vec<u32> {
-    list().filter(|(pid, paths)| *pid != std::process::id() && paths.iter().any(|p| super::files::inside(p, dir))).map(|(pid, _)| pid).collect()
+    list()
+        .filter(|(pid, paths)| *pid != std::process::id() && paths.iter().any(|p| super::files::inside(p, dir)) && !paths.iter().any(|p| is_crash_tool(p)))
+        .map(|(pid, _)| pid)
+        .collect()
 }
 
 /// Ce processus tourne-t-il encore, et toujours de ce dossier ?
@@ -113,6 +123,16 @@ mod tests {
         let _ = child.kill();
         let _ = child.wait();
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn les_outils_de_plantage() {
+        for tool in ["/jeux/Col/UnityCrashHandler64.exe", r"C:\Jeux\Col\Engine\Binaries\Win64\CrashReportClient.exe", "/jeux/Col/crashpad_handler"] {
+            assert!(is_crash_tool(tool), "{tool}");
+        }
+        for game in ["/jeux/Crash Bandicoot/CrashBandicoot.exe", "/jeux/Col/col", "/jeux/crashpad_handler/col"] {
+            assert!(!is_crash_tool(game), "{game}");
+        }
     }
 
     #[test]

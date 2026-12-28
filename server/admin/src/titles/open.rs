@@ -31,8 +31,8 @@ pub struct Opened {
     pub dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launcher: Option<String>,
-    /// Ce qui tournait déjà dans son dossier sans être lui (un rapport de
-    /// plantage, une mise à jour) : le jeu est un autre programme.
+    /// Ce qui tournait déjà dans son dossier sans fenêtre : un outil, une mise à
+    /// jour, ou le jeu qui charge. Ce n'est le jeu que s'il en ouvre une.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub before: Vec<u32>,
 }

@@ -360,6 +360,8 @@ struct Current {
     /// Quand il a été demandé (secondes Unix), et vu ouvert.
     at: Option<u64>,
     open_since: Option<Instant>,
+    /// Le dossier du jeu, une fois demandé.
+    dir: Option<PathBuf>,
 }
 
 /// Un titre à ouvrir au début de la session d'un appareil.
@@ -404,6 +406,8 @@ pub trait Computer: Send + Sync {
     fn runs_in(&self, dir: &Path, but: &[u32]) -> Option<u32>;
     /// Celui-là tourne encore.
     fn still_in(&self, pid: u32, dir: &Path) -> bool;
+    /// Le programme de ce dossier qui a une fenêtre ; `front` : la mettre devant.
+    fn window(&self, dir: &Path, front: bool) -> Option<u32>;
 }
 
 struct ThisComputer;
@@ -436,6 +440,9 @@ impl Computer for ThisComputer {
     fn still_in(&self, pid: u32, dir: &Path) -> bool {
         titles::procs::still_in(pid, dir)
     }
+    fn window(&self, dir: &Path, front: bool) -> Option<u32> {
+        platform::window(dir, front).unwrap_or_default()
+    }
 }
 
 /// Les attentes d'un titre.
@@ -462,13 +469,25 @@ const PACE: Pace = Pace {
 struct State {
     title: Option<Current>,
     turns: u64,
-    running: Option<Running>,
+    /// L'app du début, et les titres choisis ensuite.
+    running: Vec<Running>,
     /// Reprise de main : l'app visée par l'appareil qui arrive, avec son nom.
     keep: Option<(String, String, Instant)>,
 }
 
 /// L'ordinateur sert : une session, un partage, un prêt.
 pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
+
+impl State {
+    /// Une app ouverte ; la même, déjà là, change de main.
+    fn runs(&mut self, mut r: Running) {
+        if let Some(i) = self.running.iter().position(|x| x.launch.target == r.launch.target) {
+            let was = self.running.remove(i);
+            r.pid = r.pid.or(was.pid);
+        }
+        self.running.push(r);
+    }
+}
 
 type EventSink = Arc<dyn Fn(&str, Msg) + Send + Sync>;
 
@@ -834,23 +853,23 @@ impl Launcher {
         tokio::task::spawn_blocking(move || me.start_blocking(&device_id, &device_name, launch));
     }
 
-    /// Une autre app ouverte par Admin (autre appareil, autre réglage) : fermée d'abord.
-    fn close_other(&self, launch: &Launch) {
-        let previous = {
+    /// Les autres apps ouvertes par Admin sont fermées d'abord, sauf celles de
+    /// `but` : un titre choisi pendant sa session n'emporte pas son app du
+    /// début, qui se ferme à la fin.
+    fn close_other(&self, launch: &Launch, but: Option<&str>) {
+        let others: Vec<Running> = {
             let mut s = self.state.lock().unwrap();
             s.keep = None;
-            match s.running.as_ref() {
-                Some(r) if r.launch.target != launch.target => s.running.take(),
-                _ => None,
-            }
+            let all = std::mem::take(&mut s.running);
+            let (stay, go) = all.into_iter().partition(|r| r.launch.target == launch.target || but == Some(r.device_id.as_str()));
+            s.running = stay;
+            go
         };
-        if let Some(r) = previous {
-            self.close_blocking(&r);
-        }
+        others.iter().for_each(|r| self.close_blocking(r));
     }
 
     fn start_blocking(&self, device_id: &str, device_name: &str, launch: Launch) {
-        self.close_other(&launch);
+        self.close_other(&launch, None);
 
         let started = Instant::now();
         let mut waited = false;
@@ -868,8 +887,7 @@ impl Launcher {
                 let front = v["front"].as_bool().unwrap_or(false);
                 let pid = v["pid"].as_u64().map(|p| p as u32);
                 let mut s = self.state.lock().unwrap();
-                let pid = pid.or(s.running.as_ref().and_then(|r| r.pid));
-                s.running = Some(Running { device_id: device_id.to_string(), device_name: device_name.to_string(), launch: launch.clone(), pid, title: false });
+                s.runs(Running { device_id: device_id.to_string(), device_name: device_name.to_string(), launch: launch.clone(), pid, title: false });
                 drop(s);
                 let key = if front {
                     "events.launchFront"
@@ -888,11 +906,43 @@ impl Launcher {
 
     /// Un appareil ouvre une session en choisissant un titre : il s'ouvre en
     /// fond, à la place de l'app du début. Rend ce que l'app lit tout de suite.
+    /// Le même titre, encore en route : rien de plus, où il en est. Déjà
+    /// ouvert : ramené devant, et rouvert seulement s'il s'est fermé.
     pub fn title_started(self: &Arc<Self>, device_id: String, device_name: String, wanted: Wanted) -> Value {
-        let turn = self.begin_title(&device_id, &wanted, TitleState::Starting);
+        let (turn, open) = {
+            let mut s = self.state.lock().unwrap();
+            let same = s.title.as_mut().filter(|t| t.device_id == device_id && t.id == wanted.title.id);
+            match same {
+                Some(t) if matches!(t.state, TitleState::Locked | TitleState::Starting | TitleState::Launcher | TitleState::Updating) => {
+                    drop(s);
+                    return self.title_for(&device_id).unwrap_or(Value::Null);
+                }
+                Some(t) if t.open_since.is_some() && t.dir.is_some() => {
+                    t.state = TitleState::Front;
+                    (t.turn, t.dir.clone())
+                }
+                _ => {
+                    drop(s);
+                    (self.begin_title(&device_id, &wanted, None).unwrap_or_default(), None)
+                }
+            }
+        };
         let answer = self.title_for(&device_id);
         let me = self.clone();
-        let run = move || me.run_title(turn, &device_id, &device_name, &wanted);
+        let run = move || {
+            let mut turn = turn;
+            if let Some(dir) = open {
+                if me.computer.window(&dir, true).is_some() || me.computer.runs_in(&dir, &[]).is_some() {
+                    return;
+                }
+                match me.begin_title(&device_id, &wanted, Some(turn)) {
+                    Some(t) => turn = t,
+                    // Un autre choix est passé avant.
+                    None => return,
+                }
+            }
+            me.run_title(turn, &device_id, &device_name, &wanted);
+        };
         if let Err(e) = std::thread::Builder::new().name("titre".into()).spawn(run) {
             tracing::error!("titre : pas de fil pour l'ouvrir : {e}");
             self.tell(turn, |t| t.state = TitleState::Failed);
@@ -900,15 +950,20 @@ impl Launcher {
         answer.unwrap_or(Value::Null)
     }
 
-    fn begin_title(&self, device_id: &str, wanted: &Wanted, state: TitleState) -> u64 {
+    /// Une nouvelle demande ; avec `after`, seulement si celle-là est encore la
+    /// dernière.
+    fn begin_title(&self, device_id: &str, wanted: &Wanted, after: Option<u64>) -> Option<u64> {
         let (turn, ended) = {
             let mut s = self.state.lock().unwrap();
+            if after.is_some_and(|a| s.title.as_ref().is_none_or(|t| t.turn != a)) {
+                return None;
+            }
             s.turns += 1;
             let turn = s.turns;
-            (turn, s.title.replace(Current { turn, id: wanted.title.id.clone(), device_id: device_id.into(), who: wanted.who.clone(), state, launcher: None, at: None, open_since: None }))
+            (turn, s.title.replace(Current { turn, id: wanted.title.id.clone(), device_id: device_id.into(), who: wanted.who.clone(), state: TitleState::Starting, launcher: None, at: None, open_since: None, dir: None }))
         };
         self.note_length(ended);
-        turn
+        Some(turn)
     }
 
     /// Où en est le titre de la session de cet appareil, s'il en a un.
@@ -933,7 +988,7 @@ impl Launcher {
     /// Ouvre le titre et suit ce qu'il devient, jusqu'à ce qu'il se ferme ou
     /// que la session finisse. Le nom du titre ne va ni au fil ni au journal.
     fn run_title(&self, turn: u64, device_id: &str, device_name: &str, wanted: &Wanted) {
-        self.close_other(&wanted.launch);
+        self.close_other(&wanted.launch, Some(device_id));
         let started = Instant::now();
         while self.computer.locked() {
             let late = started.elapsed() >= self.pace.unlock;
@@ -986,9 +1041,10 @@ impl Launcher {
                 t.launcher = opened.launcher.clone();
                 t.at = Some(at);
                 t.open_since = (opened.asked == Asked::Front && dir.is_some()).then(Instant::now);
+                t.dir = dir.clone();
             });
             if here.is_some() {
-                s.running = Some(Running { device_id: device_id.into(), device_name: device_name.into(), launch: wanted.launch.clone(), pid, title: true });
+                s.runs(Running { device_id: device_id.into(), device_name: device_name.into(), launch: wanted.launch.clone(), pid, title: true });
             }
             here.is_some()
         };
@@ -1001,16 +1057,30 @@ impl Launcher {
 
     /// Un jeu demandé : le voir ouvert, puis le voir se fermer. Un relevé des
     /// processus toutes les 3 s jusqu'à ce qu'il s'ouvre ; ensuite, un regard
-    /// toutes les 20 s sur ce seul processus.
+    /// toutes les 20 s sur ce seul processus. `before` : ce qui tournait déjà
+    /// sans fenêtre, un outil ou le jeu qui charge ; sa fenêtre dira lequel.
     fn follow(&self, turn: u64, dir: &Path, asked: Asked, before: &[u32]) {
         let started = Instant::now();
+        let mut before = before.to_vec();
+        let mut looks = 0u32;
         let mut pid = loop {
-            if let Some(pid) = self.computer.runs_in(dir, before) {
+            if let Some(pid) = self.computer.runs_in(dir, &before) {
+                break pid;
+            }
+            // Voir les fenêtres demande un agent : moins souvent.
+            before.retain(|p| self.computer.still_in(*p, dir));
+            looks += 1;
+            if !before.is_empty()
+                && looks % 4 == 1
+                && let Some(pid) = self.computer.window(dir, false)
+            {
+                before.retain(|p| *p != pid);
                 break pid;
             }
             // Une mise à jour peut durer : on ne dit pas « pas vu » pendant ce temps.
             let silent = asked != Asked::Updating && started.elapsed() >= self.pace.seen_within;
-            if !self.tell(turn, |t| if silent { t.state = TitleState::Silent }) || started.elapsed() >= self.pace.give_up {
+            let late = started.elapsed() >= self.pace.give_up;
+            if !self.tell(turn, |t| if silent || late { t.state = TitleState::Silent }) || late {
                 return;
             }
             std::thread::sleep(if silent { self.pace.look * 5 } else { self.pace.look });
@@ -1034,7 +1104,7 @@ impl Launcher {
             }
             // Un programme de démarrage a pu laisser la place au jeu.
             std::thread::sleep(self.pace.look);
-            match self.computer.runs_in(dir, before) {
+            match self.computer.runs_in(dir, &before) {
                 Some(next) => pid = next,
                 None => break,
             }
@@ -1067,20 +1137,21 @@ impl Launcher {
     pub fn session_ended(&self, device_id: &str) {
         let ended = self.state.lock().unwrap().title.take_if(|t| t.device_id == device_id);
         self.note_length(ended);
-        let (running, keep) = {
+        let (kept, gone, next) = {
             let mut s = self.state.lock().unwrap();
-            let Some(r) = s.running.as_ref().filter(|r| r.device_id == device_id).cloned() else { return };
-            let keep = s.keep.as_ref().filter(|(target, _, since)| *target == r.launch.target && since.elapsed() < KEEP_WINDOW).map(|(_, next, _)| next.clone());
-            if keep.is_none() {
-                s.running = None;
-            }
-            (r, keep)
+            let keep = s.keep.as_ref().filter(|(_, _, since)| since.elapsed() < KEEP_WINDOW).map(|(target, next, _)| (target.clone(), next.clone()));
+            let stays = |r: &Running| keep.as_ref().is_some_and(|(target, _)| *target == r.launch.target);
+            let all = std::mem::take(&mut s.running);
+            let (mine, mut others): (Vec<Running>, Vec<Running>) = all.into_iter().partition(|r| r.device_id == device_id);
+            let (kept, gone): (Vec<Running>, Vec<Running>) = mine.into_iter().partition(stays);
+            others.extend(kept.iter().cloned());
+            s.running = others;
+            (kept, gone, keep.map(|(_, next)| next).unwrap_or_default())
         };
-        match keep {
-            Some(next) if running.title => self.event("info", Msg::new("events.titleKept").with("next", next)),
-            Some(next) => self.event("info", Msg::new("events.launchKept").with("app", running.launch.name.as_str()).with("next", next)),
-            None => self.close_blocking(&running),
+        for r in kept {
+            self.event("info", if r.title { Msg::new("events.titleKept") } else { Msg::new("events.launchKept").with("app", r.launch.name.as_str()) }.with("next", next.as_str()));
         }
+        gone.iter().for_each(|r| self.close_blocking(r));
     }
 
     fn close_blocking(&self, running: &Running) {
@@ -1102,10 +1173,13 @@ impl Launcher {
     fn tick(&self, activity: &Activity) {
         let owners = {
             let s = self.state.lock().unwrap();
-            [s.running.as_ref().map(|r| r.device_id.clone()), s.title.as_ref().map(|t| t.device_id.clone())]
+            let mut owners: Vec<String> = s.running.iter().map(|r| r.device_id.clone()).chain(s.title.as_ref().map(|t| t.device_id.clone())).collect();
+            owners.sort();
+            owners.dedup();
+            owners
         };
         let live = activity.live_device_id();
-        for owner in owners.into_iter().flatten().filter(|o| live.as_ref() != Some(o)) {
+        for owner in owners.into_iter().filter(|o| live.as_ref() != Some(o)) {
             self.session_ended(&owner);
         }
     }
@@ -1118,7 +1192,7 @@ impl Launcher {
                 // Rien d'ouvert par Admin : pas de tour sur le fil bloquant.
                 {
                     let s = self.state.lock().unwrap();
-                    if s.running.is_none() && s.title.is_none() {
+                    if s.running.is_empty() && s.title.is_none() {
                         continue;
                     }
                 }
@@ -1132,12 +1206,10 @@ impl Launcher {
     pub fn shutdown(&self) {
         let (running, title) = {
             let mut s = self.state.lock().unwrap();
-            (s.running.take(), s.title.take())
+            (std::mem::take(&mut s.running), s.title.take())
         };
         self.note_length(title);
-        if let Some(r) = running {
-            self.close_blocking(&r);
-        }
+        running.iter().for_each(|r| self.close_blocking(r));
     }
 }
 
@@ -1258,6 +1330,12 @@ pub fn agent_title(id: &str) -> Result<Value> {
     Ok(serde_json::to_value(platform::agent_title(id)?)?)
 }
 
+/// `display-agent window --dir …` : le programme de ce dossier qui a une
+/// fenêtre, mise devant avec `--front`.
+pub fn agent_window(dir: &Path, front: bool) -> Result<Value> {
+    Ok(json!({ "pid": platform::agent_window(dir, front) }))
+}
+
 /// `display-agent launch …` : ouvre l'app (ou la ramène au premier plan).
 /// Ouvre une app maintenant, dans la session de l'utilisateur (le lanceur du prêt).
 pub fn launch_now(launch: &Launch) -> Result<Value> {
@@ -1324,6 +1402,17 @@ mod platform {
     pub fn open_title(id: &str) -> Result<Opened> {
         let args = ["title".to_string(), "--id".into(), id.into()];
         Ok(serde_json::from_value(agent::run_as_user(&args, AGENT_TIMEOUT_MS)?)?)
+    }
+
+    /// Les fenêtres sont dans la session de l'utilisateur : l'agent les voit.
+    pub fn window(dir: &Path, front: bool) -> Result<Option<u32>> {
+        let mut args = vec!["window".to_string(), "--dir".into(), dir.display().to_string()];
+        args.extend(front.then(|| "--front".to_string()));
+        Ok(agent::run_as_user(&args, AGENT_TIMEOUT_MS)?["pid"].as_u64().map(|p| p as u32))
+    }
+
+    pub fn agent_window(dir: &Path, front: bool) -> Option<u32> {
+        titles::procs::running_in(dir).into_iter().find(|pid| if front { bring_to_front(*pid) } else { !top_windows(*pid).is_empty() })
     }
 
     pub fn close(launch: &Launch, pid: Option<u32>) -> Result<Value> {
@@ -1881,6 +1970,11 @@ mod mac {
         }
     }
 
+    pub fn window(agent: &Path, dir: &Path, front: bool) -> Result<Option<u32>> {
+        let v = run(agent, &[if front { "front" } else { "window" }, "--dir", &dir.display().to_string()])?;
+        Ok(v["pid"].as_u64().map(|p| p as u32))
+    }
+
     pub fn open_title(agent: &Path, id: &str) -> Result<Opened> {
         titles::open::open(&titles::Places::here(), id, &Desktop(agent))
     }
@@ -2123,6 +2217,19 @@ mod platform {
         Ok(Opened { asked: Asked::Launcher, dir: None, launcher: Some("Steam".into()), before: Vec::new() })
     }
 
+    /// Sous Linux, un programme du jeu suffit : Wayland cache les fenêtres.
+    pub fn window(dir: &Path, _front: bool) -> Result<Option<u32>> {
+        #[cfg(target_os = "macos")]
+        if let Some(agent) = super::mac::agent() {
+            return super::mac::window(&agent, dir, _front);
+        }
+        Ok(titles::procs::running_in(dir).first().copied())
+    }
+
+    pub fn agent_window(_dir: &Path, _front: bool) -> Option<u32> {
+        None
+    }
+
     pub fn agent_title(_id: &str) -> Result<Opened> {
         bail!("réservé à Windows")
     }
@@ -2240,16 +2347,16 @@ mod tests {
         let l = Launcher::new(&dir);
         let bp = Launch { kind: LaunchKind::Uri, target: "steam://open/bigpicture".into(), name: "Steam Big Picture".into(), icon: None, exe: None, close: Some("steam://close/bigpicture".into()), close_at_end: true, skip_desktop: false };
         l.start_blocking("tv", "Apple TV", bp.clone());
-        assert_eq!(l.state.lock().unwrap().running.as_ref().map(|r| r.device_id.clone()).as_deref(), Some("tv"));
+        assert_eq!(l.state.lock().unwrap().running.first().map(|r| r.device_id.clone()).as_deref(), Some("tv"));
         // Un Mac prend la main avec la même app : elle reste.
         l.expect_takeover("Mac", Some(&bp));
         l.session_ended("tv");
-        assert!(l.state.lock().unwrap().running.is_some());
+        assert!(!l.state.lock().unwrap().running.is_empty());
         l.start_blocking("mac", "Mac", bp);
-        assert_eq!(l.state.lock().unwrap().running.as_ref().map(|r| r.device_id.clone()).as_deref(), Some("mac"));
+        assert_eq!(l.state.lock().unwrap().running.first().map(|r| r.device_id.clone()).as_deref(), Some("mac"));
         // Fin sans suite : fermée.
         l.session_ended("mac");
-        assert!(l.state.lock().unwrap().running.is_none());
+        assert!(l.state.lock().unwrap().running.is_empty());
     }
 
     // --- Titres -------------------------------------------------------------------
@@ -2266,6 +2373,9 @@ mod tests {
         updating: AtomicBool,
         /// Une lecture qui ne finit que si on l'arrête.
         slow: AtomicBool,
+        /// Un programme du dossier tournait déjà (pid 3) ; il a maintenant une fenêtre.
+        tool: AtomicBool,
+        window: AtomicBool,
         done: Mutex<Vec<String>>,
     }
 
@@ -2312,7 +2422,11 @@ mod tests {
             self.0.runs.load(Ordering::SeqCst).then_some(7)
         }
         fn still_in(&self, pid: u32, dir: &Path) -> bool {
-            self.runs_in(dir, &[]) == Some(pid)
+            self.runs_in(dir, &[]) == Some(pid) || (pid == 3 && self.0.tool.load(Ordering::SeqCst))
+        }
+        fn window(&self, _: &Path, front: bool) -> Option<u32> {
+            self.0.done.lock().unwrap().push(if front { "devant".into() } else { "fenêtre ?".into() });
+            self.0.window.load(Ordering::SeqCst).then_some(3)
         }
     }
 
@@ -2402,19 +2516,23 @@ mod tests {
         // Il finit par s'ouvrir : on le dit aussi.
         f.runs.store(true, Ordering::SeqCst);
         until("ouvert", || state(&l) == "open");
+        l.session_ended("mac");
         start(&l, game("steam-101"));
         until("devant", || state(&l) == "front");
         f.runs.store(false, Ordering::SeqCst);
         f.updating.store(true, Ordering::SeqCst);
+        l.session_ended("mac");
         start(&l, game("steam-101"));
         until("mise à jour", || state(&l) == "updating");
         std::thread::sleep(FAST.seen_within * 2);
         assert_eq!(state(&l), "updating", "une mise à jour peut durer");
         f.refuses.store(true, Ordering::SeqCst);
+        l.session_ended("mac");
         start(&l, game("steam-101"));
         until("refusé", || state(&l) == "failed");
         f.refuses.store(false, Ordering::SeqCst);
         f.gone.store(true, Ordering::SeqCst);
+        l.session_ended("mac");
         start(&l, game("steam-101"));
         until("parti", || state(&l) == "gone");
         assert!(l.stale.load(Ordering::SeqCst), "la liste sera relue");
@@ -2542,6 +2660,75 @@ mod tests {
         assert!(feed.iter().all(|m| !m.contains("Valrouge") && !m.contains("steam-")), "{feed:?}");
         assert!(feed[1].contains("reste ouvert") && feed[3].contains("fermé"), "{feed:?}");
         assert!(f.done.lock().unwrap().iter().any(|d| d.starts_with("ferme")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    fn titles_asked(f: &Fake) -> usize {
+        f.done.lock().unwrap().iter().filter(|d| d.starts_with("jeu ")).count()
+    }
+
+    /// Un titre choisi pendant la session n'emporte pas l'app du début, même
+    /// s'il n'existe plus ; elle se ferme à la fin, une fois.
+    #[test]
+    fn l_app_du_debut_reste_pendant_la_session() {
+        for gone in [true, false] {
+            let (l, f, dir) = fake();
+            f.gone.store(gone, Ordering::SeqCst);
+            let notes = Launch { kind: LaunchKind::App, target: "notes".into(), name: "Bloc-notes".into(), icon: None, exe: Some("notes".into()), close: None, close_at_end: true, skip_desktop: false };
+            l.start_blocking("mac", "Mac", notes.clone());
+            start(&l, game("steam-101"));
+            until("demandé", || state(&l) == if gone { "gone" } else { "launcher" });
+            let closed = |f: &Fake| f.done.lock().unwrap().iter().filter(|d| *d == "ferme notes").count();
+            assert_eq!(closed(&f), 0, "{gone}");
+            l.session_ended("mac");
+            assert_eq!(closed(&f), 1, "{gone}");
+            l.session_ended("mac");
+            assert_eq!(closed(&f), 1);
+            // Celle d'un autre appareil, elle, laisse la place.
+            f.gone.store(false, Ordering::SeqCst);
+            l.start_blocking("tv", "Télé", notes);
+            start(&l, game("steam-101"));
+            until("lanceur", || state(&l) == "launcher");
+            assert_eq!(closed(&f), 2);
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    /// Le même titre choisi deux fois ne se lance qu'une.
+    #[test]
+    fn deux_choix_du_meme_titre() {
+        let (l, f, dir) = fake();
+        start(&l, game("steam-101"));
+        until("lanceur", || state(&l) == "launcher");
+        let again = l.title_started("mac".into(), "Mac".into(), game("steam-101"));
+        assert_eq!((&again["state"], titles_asked(&f)), (&json!("launcher"), 1));
+        // Ouvert : ramené devant.
+        f.runs.store(true, Ordering::SeqCst);
+        until("ouvert", || state(&l) == "open");
+        assert_eq!(l.title_started("mac".into(), "Mac".into(), game("steam-101"))["state"], "front");
+        until("devant", || f.done.lock().unwrap().iter().any(|d| d == "devant"));
+        std::thread::sleep(Duration::from_millis(40));
+        assert_eq!((state(&l).as_str(), titles_asked(&f)), ("front", 1));
+        // Fermé entre-temps : il se rouvre. Un autre titre, lui, est demandé tout de suite.
+        f.runs.store(false, Ordering::SeqCst);
+        l.title_started("mac".into(), "Mac".into(), game("steam-101"));
+        until("rouvert", || titles_asked(&f) == 2);
+        until("lanceur", || state(&l) == "launcher");
+        start(&l, game("steam-102"));
+        until("un autre", || titles_asked(&f) == 3);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Un programme déjà là sans fenêtre : le jeu qui charge, dès qu'il en a une.
+    #[test]
+    fn un_jeu_deja_la_qui_n_avait_pas_de_fenetre() {
+        let (l, f, dir) = fake();
+        f.tool.store(true, Ordering::SeqCst);
+        start(&l, game("steam-101"));
+        // Un outil de plantage n'en a jamais : le jeu n'est pas dit ouvert.
+        until("pas vu", || state(&l) == "silent");
+        f.window.store(true, Ordering::SeqCst);
+        until("ouvert", || state(&l) == "open");
+        assert_eq!(titles_asked(&f), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

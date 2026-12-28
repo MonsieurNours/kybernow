@@ -70,6 +70,8 @@ public struct HomeTitles: Equatable, Sendable {
     public let sources: [Source]
     /// Dans l'ordre de l'accueil.
     public let titles: [HomeTitle]
+    /// À dire sous « Tout voir » : des titres sont laissés de côté.
+    public let note: String?
 
     public struct Source: Equatable, Sendable { public let key, text: String }
 
@@ -81,6 +83,7 @@ public struct HomeTitles: Equatable, Sendable {
         resume = o["resume"] as? String
         sources = (o["sources"] as? [[String: String]] ?? []).map { Source(key: $0["key"] ?? "", text: $0["text"] ?? "") }
         self.titles = titles
+        note = o["note"] as? String
     }
 }
 

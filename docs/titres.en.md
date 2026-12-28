@@ -66,14 +66,16 @@ The app sends **the title's identifier**, never a path or an address. The Statio
 | `launcher` | its launcher was closed and opens first |
 | `updating` | an update is waiting: the launcher installs it before opening the title |
 | `open` | open |
-| `front` | already open, brought to the front (on Linux, only reported: Wayland doesn't allow it). On Windows and Mac, a program of the game's folder without a window is not the game: the title is asked for anyway |
+| `front` | already open, brought to the front (on Linux, only reported: Wayland doesn't allow it). On Windows and Mac, a program of the game's folder without a window is not the game yet: the title is asked for anyway, and that program is recognised if it opens a window |
 | `late` | still locked after 2 min: given up |
 | `silent` | asked for, but not seen after 3 min |
 | `gone` | no longer installed |
 | `failed` | the system refused |
 | `unknown` | not a title for this device |
 
-**Session already open.** `POST /api/titles/{id}/open` `{"device_id"}` opens a title in this device's session, with the same rights and the same `title` answer; what follows comes with the heartbeat. `409`: this device has no session.
+**Session already open.** `POST /api/titles/{id}/open` `{"device_id"}` opens a title in this device's session, with the same rights and the same `title` answer; what follows comes with the heartbeat. `409`: this device has no session. The session's start app stays open; it closes at the end, if that is its setting.
+
+The same title chosen twice starts only once: still on its way, the answer says where it stands; already open, it comes back to the front.
 
 The session opens in every case. A title started from the home screen is never closed at the end of the session (an unsaved game would be lost), unless it is also this device's start app, with "Close the app at the end".
 
@@ -88,7 +90,7 @@ The **length of the last play** runs from the moment the game is open to the mom
 | `POST /api/titles/{id}/open` | open this title in this device's session, already open |
 | `POST /api/share/titles` | `{"guest", "image"?}`, the guest's secret in a header |
 | `POST /api/lend/titles` | `{"login", "password"}` or an account token: the allowed apps, 128-pixel icon included (`data`). The `id` of one of them, in `title` of `/api/lend/borrow`, opens it when the friend arrives |
-| `GET`, `PUT /api/computer/titles` | settings: `show`, `guests` (`none`, `favourites`, `home`), and every title; `cut`, those left out; `left_out`, on Mac, the libraries of an external drive not read yet |
+| `GET`, `PUT /api/computer/titles` | settings: `show`, `guests` (`none`, `favourites`, `home`), and every title; `cut`, those left out (also in `GET /api/titles`, zero for a guest); `left_out`, on Mac, the libraries of an external drive not read yet |
 | `PUT /api/computer/titles/{id}` | `favourite`, `shown` |
 
 `resume`: the title to continue, first in the list. `info` carries `titles: {"show", "version"}`: missing from an older Station, `null` for whoever sees nothing. The app asks for the list again when `version` changes.

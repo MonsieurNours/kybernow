@@ -309,46 +309,57 @@ fn des_favoris_gardes_quand_les_titres_sont_coupes() {
 }
 
 /// Un ordinateur lent ne bloque ni l'accueil ni l'oubli, et sa réponse tardive
-/// ne fait rien revenir.
+/// ne fait rien revenir : retiré de l'app ([`Store::forget`]) ou absent de sa
+/// liste ([`Store::keep_only`]).
 #[test]
 fn aucun_verrou_pendant_le_reseau() {
-    let root = temp();
-    let store = std::sync::Arc::new(Store::new(&root));
-    // Il accepte, puis ne répond qu'au signal.
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let (go, wait) = std::sync::mpsc::channel::<()>();
-    let slow = std::thread::spawn(move || {
-        let first = listener.accept();
-        let _ = wait.recv_timeout(Duration::from_secs(10));
-        drop(first);
-    });
-    store.save("lent", &Titles::read(&wire()));
-    store.save("autre", &Titles { can_change: false, ..Titles::read(&wire()) });
-    let syncing = {
-        let store = store.clone();
+    for forget in [true, false] {
+        let root = temp();
+        let store = std::sync::Arc::new(Store::new(&root));
+        let mut second = wire();
+        second["version"] = json!("v2");
+        let (port, _) = fake_admin_replies(vec![ok(&second)]);
+        // Un relais devant la Station, qui ne transmet qu'au signal.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let front = listener.local_addr().unwrap().port();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
         std::thread::spawn(move || {
-            let c = Console::new("127.0.0.1", port, "mac", "secret", None);
-            store.sync(&c, "lent", &info(json!({ "show": true, "version": "v2" })), &|| true)
-        })
-    };
-    let at = std::time::Instant::now();
-    while !store.lock().syncing.contains("lent") {
-        assert!(at.elapsed() < Duration::from_secs(5));
-        std::thread::sleep(Duration::from_millis(5));
+            let Ok((a, _)) = listener.accept() else { return };
+            let _ = wait.recv_timeout(Duration::from_secs(10));
+            let b = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            let (mut a2, mut b2) = (a.try_clone().unwrap(), b.try_clone().unwrap());
+            std::thread::spawn(move || std::io::copy(&mut a2, &mut b2));
+            let (mut a, mut b) = (a, b);
+            let _ = std::io::copy(&mut b, &mut a);
+        });
+        store.save("lent", &Titles::read(&wire()));
+        store.save("autre", &Titles { can_change: false, ..Titles::read(&wire()) });
+        let syncing = {
+            let store = store.clone();
+            std::thread::spawn(move || {
+                let c = Console::new("127.0.0.1", front, "mac", "secret", None);
+                store.sync(&c, "lent", &info(json!({ "show": true, "version": "v2" })), &|| true)
+            })
+        };
+        let at = std::time::Instant::now();
+        while !store.lock().syncing.contains("lent") {
+            assert!(at.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let offline = Console::new("127.0.0.1", 1, "mac", "secret", None);
+        let at = std::time::Instant::now();
+        // Une seule mise à jour de cet ordinateur ; les autres gestes passent.
+        assert_eq!(store.sync(&offline, "lent", &info(json!({ "show": true, "version": "v2" })), &|| true).unwrap(), Synced::Same);
+        assert!(store.set_favourite(&offline, "autre", "app-1", true).unwrap().unwrap().find("app-1").unwrap().favourite);
+        if forget { store.forget("lent") } else { store.keep_only(&["autre"]) }
+        assert!(at.elapsed() < Duration::from_secs(1), "{:?}", at.elapsed());
+        go.send(()).unwrap();
+        // La réponse arrive bien, et n'est pas gardée.
+        assert_eq!(syncing.join().unwrap().unwrap(), Synced::Same, "{forget}");
+        assert_eq!((store.load("lent"), store.lock().syncing.len()), (None, 0));
+        assert!(store.load("autre").is_some() && !store.dir("lent").exists());
+        let _ = std::fs::remove_dir_all(root);
     }
-    let offline = Console::new("127.0.0.1", 1, "mac", "secret", None);
-    let at = std::time::Instant::now();
-    // Une seule mise à jour de cet ordinateur ; les autres gestes passent.
-    assert_eq!(store.sync(&offline, "lent", &info(json!({ "show": true, "version": "v2" })), &|| true).unwrap(), Synced::Same);
-    assert!(store.set_favourite(&offline, "autre", "app-1", true).unwrap().unwrap().find("app-1").unwrap().favourite);
-    store.forget("lent");
-    assert!(at.elapsed() < Duration::from_secs(1), "{:?}", at.elapsed());
-    go.send(()).unwrap();
-    slow.join().unwrap();
-    let _ = syncing.join().unwrap();
-    assert_eq!((store.load("lent"), store.lock().syncing.len()), (None, 0));
-    let _ = std::fs::remove_dir_all(root);
 }
 
 #[test]
@@ -379,6 +390,13 @@ fn ce_que_la_liste_ne_montre_pas() {
     assert!(of(0, 0).notes(Lang::Fr).is_empty());
     assert!(of(1, 0).notes(Lang::Fr)[0].starts_with("Un autre titre"));
     let both = of(812, 1).notes(Lang::En);
+    // L'accueil le dit aussi, pas à un invité (la Station lui donne zéro).
+    let mut v = wire();
+    assert_eq!(Titles::read(&v).note(Lang::Fr), None);
+    v["cut"] = json!(3);
+    let t = Titles::read(&v);
+    assert!(t.note(Lang::Fr).unwrap().starts_with("3 autres titres"));
+    assert_eq!(Titles::read(&t.to_wire()).cut, 3, "gardé sur l'appareil");
     assert!(both.len() == 2 && both[0].starts_with("812 more titles") && both[1].contains("external drive"));
 }
 

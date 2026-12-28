@@ -160,6 +160,8 @@ pub struct Titles {
     /// Dans l'ordre de l'accueil : celui à reprendre, les favoris, les récents,
     /// puis les autres.
     pub titles: Vec<Title>,
+    /// Titres de l'ordinateur laissés de côté parce qu'il y en a trop.
+    pub cut: u64,
 }
 
 impl Titles {
@@ -175,6 +177,7 @@ impl Titles {
             version: text(v, "version").unwrap_or_default().to_string(),
             show: yes(v, "show"),
             reading: yes(v, "reading"),
+            cut: v.get("cut").and_then(Value::as_u64).unwrap_or(0),
             can_launch: yes(v, "can_launch"),
             can_change: yes(v, "can_change"),
             resume: text(v, "resume").filter(|r| titles.iter().any(|t| t.id == *r)).map(str::to_string),
@@ -217,6 +220,11 @@ impl Titles {
             .filter(|t| source.is_none_or(|s| t.source == s))
             .filter(|t| q.is_empty() || plain(&format!("{} {}", t.name, t.source.text(lang))).contains(&q))
             .collect()
+    }
+
+    /// Ce que dit « Tout voir » quand des titres sont laissés de côté.
+    pub fn note(&self, lang: Lang) -> Option<String> {
+        (self.cut > 0).then(|| tr(lang, if self.cut == 1 { "titles.note.cutOne" } else { "titles.note.cut" }, &[("n", &self.cut.to_string())]))
     }
 
     /// « Jeux et apps », ou « Apps » s'il n'y a aucun jeu.
@@ -481,8 +489,6 @@ impl Guests {
 pub struct TitlesSettings {
     pub guests: Guests,
     pub list: Titles,
-    /// Titres laissés de côté parce qu'il y en a trop.
-    pub cut: u64,
     /// Station Mac : bibliothèques sur un disque externe, pas lues tant que
     /// personne n'a demandé de relire la liste.
     pub left_out: u64,
@@ -490,15 +496,13 @@ pub struct TitlesSettings {
 
 impl TitlesSettings {
     fn read(v: &Value) -> TitlesSettings {
-        let count = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
-        TitlesSettings { cut: count("cut"), left_out: count("left_out"), guests: Guests::parse(text(v, "guests").unwrap_or_default()), list: Titles { can_change: true, ..Titles::read(v) } }
+        TitlesSettings { left_out: v.get("left_out").and_then(Value::as_u64).unwrap_or(0), guests: Guests::parse(text(v, "guests").unwrap_or_default()), list: Titles { can_change: true, ..Titles::read(v) } }
     }
 
     /// Ce que la liste ne montre pas, et pourquoi ; vide : rien à dire.
     pub fn notes(&self, lang: Lang) -> Vec<String> {
-        let cut = (self.cut > 0).then(|| tr(lang, if self.cut == 1 { "titles.note.cutOne" } else { "titles.note.cut" }, &[("n", &self.cut.to_string())]));
         let outside = (self.left_out > 0).then(|| tr(lang, "titles.note.outside", &[]));
-        cut.into_iter().chain(outside).collect()
+        self.list.note(lang).into_iter().chain(outside).collect()
     }
 
     /// Combien sont montrés à l'accueil.
@@ -868,6 +872,10 @@ impl Store {
 
     /// Au démarrage : efface ce qui reste d'ordinateurs que l'app n'a plus.
     pub fn keep_only(&self, computers: &[&str]) {
+        let mut s = self.lock();
+        // Une réponse en route pour l'un d'eux ne le fait pas revenir.
+        let leaving: Vec<String> = s.syncing.iter().filter(|c| !computers.contains(&c.as_str())).cloned().collect();
+        leaving.iter().for_each(|c| s.pass(c));
         let kept: Vec<PathBuf> = computers.iter().map(|c| self.dir(c)).collect();
         for e in std::fs::read_dir(&self.root).into_iter().flatten().flatten() {
             let path = e.path();
@@ -949,6 +957,7 @@ pub fn view_json(store: &Store, computer: &str, now: u64, utc_offset: i64, lang:
         "heading": t.heading(lang),
         "can_launch": t.can_launch,
         "resume": t.resume,
+        "note": t.note(lang),
         "sources": t.sources().iter().map(|s| json!({ "key": s.key(), "text": s.text(lang) })).collect::<Vec<_>>(),
         "titles": titles,
     })

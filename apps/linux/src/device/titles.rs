@@ -23,8 +23,17 @@ pub fn keep_only(hosts: &[crate::model::Host]) {
     store().keep_only(&hosts.iter().map(|h| h.id.as_str()).collect::<Vec<_>>());
 }
 
+/// Les lignes d'un ordinateur dans l'app, et ce qu'elles ne montrent pas.
+pub fn show(app: &mut crate::app::App, host: &str) {
+    app.titles.insert(host.to_string(), rows(host));
+    match store().load(host).filter(|t| t.show && t.can_launch).and_then(|t| t.note(kybernow_core::i18n::current())) {
+        Some(note) => app.title_notes.insert(host.to_string(), note),
+        None => app.title_notes.remove(host),
+    };
+}
+
 /// Les lignes d'un ordinateur, d'après la copie de cet appareil.
-pub fn rows(host: &str) -> Vec<TitleRow> {
+fn rows(host: &str) -> Vec<TitleRow> {
     let lang = kybernow_core::i18n::current();
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let list = store().load(host);

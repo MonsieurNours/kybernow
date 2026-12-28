@@ -12,7 +12,9 @@
 //   kybernow-display icon --path <app> --out <fichier>
 //       → l'icône de l'app, en PNG de 256 × 256
 //   kybernow-display front --dir <dossier d'un jeu>
-//       → {"front": vrai si un programme de ce dossier est passé devant}
+//       → {"front": vrai si un programme de ce dossier est passé devant, "pid": n | null}
+//   kybernow-display window --dir <dossier d'un jeu>
+//       → {"pid": le programme à fenêtres de ce dossier | null}
 //   kybernow-display locked → {"locked": bool}
 //
 // Les apps : celles des dossiers Applications (du Mac, d'Utilitaires, du
@@ -75,14 +77,11 @@ private func running(_ exe: String) -> [NSRunningApplication] {
     NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == exe || $0.bundleURL?.path == exe }
 }
 
-/// Met devant l'app à fenêtres qui tourne depuis ce dossier ; faux s'il n'y en a pas.
-private func front(_ dir: String) -> Bool {
+/// L'app à fenêtres qui tourne depuis ce dossier, s'il y en a une.
+private func windowed(_ dir: String) -> NSRunningApplication? {
     let root = URL(fileURLWithPath: dir).standardizedFileURL.path.lowercased() + "/"
     let inside: (URL?) -> Bool = { ($0?.standardizedFileURL.path.lowercased()).map { $0.hasPrefix(root) } ?? false }
-    let app = NSWorkspace.shared.runningApplications.first { $0.activationPolicy == .regular && (inside($0.bundleURL) || inside($0.executableURL)) }
-    guard let app else { return false }
-    app.activate(options: [.activateAllWindows])
-    return true
+    return NSWorkspace.shared.runningApplications.first { $0.activationPolicy == .regular && (inside($0.bundleURL) || inside($0.executableURL)) }
 }
 
 private func openApp(_ url: URL) throws -> NSRunningApplication? {
@@ -157,7 +156,7 @@ private func screenLocked() -> Bool {
 }
 
 /// Commandes ponctuelles des apps (celles d'`appsCommand`).
-let appsCommands: Set<String> = ["apps", "launch", "close", "locked", "lock", "icon", "front"]
+let appsCommands: Set<String> = ["apps", "launch", "close", "locked", "lock", "icon", "front", "window"]
 
 func isAppsCommand(_ command: String) -> Bool { appsCommands.contains(command) }
 
@@ -176,9 +175,11 @@ func appsCommand(_ command: String, _ args: [String]) throws -> [String: Any]? {
         guard let png = pngIcon(for: path, size: 256) else { throw Failure(message: "icône illisible") }
         try png.write(to: URL(fileURLWithPath: out))
         return [:]
-    case "front":
+    case "front", "window":
         guard let dir = option(args, "--dir"), !dir.isEmpty else { throw Failure(message: "--dir manquant") }
-        return ["front": front(dir)]
+        let app = windowed(dir)
+        if command == "front" { app?.activate(options: [.activateAllWindows]) }
+        return ["front": app != nil && command == "front", "pid": app.map { Int($0.processIdentifier) } ?? NSNull()]
     case "lock":
         try lockScreen()
         return ["locked": true]
