@@ -18,6 +18,11 @@ use crate::console::{Answer, Console, ConsoleError, Info};
 use crate::i18n::{self, Lang, tr};
 use crate::lend::ProposedDuration;
 
+pub mod bridge;
+mod files;
+
+pub use files::Download;
+
 /// Le rôle de cet appareil sur la Station.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -301,6 +306,11 @@ impl SettingsError {
             _ => Self::Other(crate::console::http_error(status, Some(body))),
         }
     }
+}
+
+/// Un refus dit par le cœur lui-même.
+fn invalid(key: &str) -> SettingsError {
+    SettingsError::Invalid { message: tr(i18n::current(), key, &[]) }
 }
 
 impl std::fmt::Display for SettingsError {

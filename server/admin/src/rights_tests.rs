@@ -1803,6 +1803,26 @@ async fn bloquer_un_compte_hors_de_vue() {
     }
 }
 
+/// Registre des droits abîmé ou illisible : personne ne sait plus qui est venu
+/// par une invitation, donc aucun compte Kyber ne voit les consoles de la maison
+/// avant la réponse d'Admin.
+#[tokio::test]
+async fn sans_registre_pas_de_consoles() {
+    let st = station();
+    let get = |s: AppState, who: &'static str| async move { call(&s, Path::Lan, &Method::GET, "/api/consoles", &basic(who), "").await.0 };
+    assert_eq!(get(st.s.clone(), "added").await, StatusCode::OK);
+    std::fs::write(st.dir.join(rights::FILE), b"{ abime").unwrap();
+    let st = reopen(st);
+    for who in ["invited", "added", "legacy", "trusted"] {
+        assert_eq!(get(st.s.clone(), who).await, StatusCode::SERVICE_UNAVAILABLE, "{who}");
+    }
+    st.s.settings.lock().unwrap().relay.remote_access = true;
+    let beat = call(&st.s, Path::Tunnel, &Method::POST, "/api/consoles/beat", &basic("invited"), "{}").await.0;
+    assert_eq!((beat, st.s.relay.console_authorized("c1")), (StatusCode::SERVICE_UNAVAILABLE, false));
+    call(&st.s, Path::Lan, &Method::POST, "/api/rights/review", &admin_cookie(&st.s), r#"{"trusted":[]}"#).await;
+    assert_eq!(get(st.s.clone(), "added").await, StatusCode::OK);
+}
+
 /// Admin dit que le registre était abîmé, jusqu'à ce qu'on y réponde.
 #[tokio::test]
 async fn un_registre_abime_se_dit_dans_admin() {
