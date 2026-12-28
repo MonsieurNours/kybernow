@@ -64,6 +64,7 @@ import fr.leslignesclaires.kybernow.model.Hdr
 import fr.leslignesclaires.kybernow.model.HdrScreen
 import fr.leslignesclaires.kybernow.model.HdrState
 import fr.leslignesclaires.kybernow.model.Host
+import fr.leslignesclaires.kybernow.model.KeyboardKeys
 import fr.leslignesclaires.kybernow.model.LastSession
 import fr.leslignesclaires.kybernow.model.PenChoice
 import fr.leslignesclaires.kybernow.model.PenMode
@@ -293,10 +294,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             pad.onSwitch = { setPadLayout(!pad.simple) }
             // Un toucher hors des commandes replie le clavier, comme sur l'image sans manette.
             pad.onTapOutside = { if (keyboardOpen) openKeyboard(false) }
+            autoKeyboard = !tv && host.settings.autoKeyboard
         }
         touch = TouchInput(PointerOut.native { handle }, ::viewToHost, ::hostPerViewPixel).apply {
             direct = host.settings.directTouch
-            keyboardOpen = { ui.keyboardOpen }
+            // Ouvert par l'ordinateur : le toucher lui revient, il dira s'il a quitté le champ (docs/clavier-automatique.md).
+            keyboardOpen = { ui.keyboardOpen && !(ui.keyboardAuto && Native.sessionKeyboardTapGoesThrough(handle)) }
             onFold = { openKeyboard(false) }
         }
         stylus = StylusInput(PenOut.native { handle }, PointerOut.native { handle }, ::viewToHost)
@@ -338,6 +341,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         pads.mouse.onCombo = { if (host.settings.combo) toggleMenu(fromPad = true) }
         shortcuts = SessionShortcuts(this, ui, ::shortcutContext).apply { start() }
         state.onInputConnected = { pads.reconnected() }
+        state.onKeyboard = ::autoKeyboard
         // L'image refusée par l'encodeur de l'ordinateur : son plafond, gardé avec lui (docs/profil-auto.md).
         state.onEncoderCeiling = { mbps -> saveSettings { it.copy(encoderMax = mbps) } }
         start()
@@ -544,6 +548,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             .put("control_as_command", Native.controlAsCommand(host.settings.ctrlCommandCode, host.os ?: ""))
             // La caméra de l'appareil (docs/webcam.md) : demandée à l'ordinateur si l'appareil en a une (pas un téléviseur).
             .put("sends_camera", !tv && CameraSender.available(this))
+            // Le clavier de l'écran sur un champ de texte de l'ordinateur (docs/clavier-automatique.md) : pas au téléviseur.
+            .put("opens_keyboard", ui.autoKeyboard)
             // Micro (`MicUi` du cœur) : le choix retenu au départ (sans avis à l'arrivée), le nom de l'ordinateur de l'avis
             // « Micro envoyé à {nom}. » et le raccourci de l'infobulle.
             .put("microphone", ui.micChoice)
@@ -563,6 +569,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
         handle = Native.sessionStart(params.toString(), null, state, refresh)
         if (handle != 0L) watchLink()
+        // Un clavier physique : rien à ouvrir, tant qu'il est là.
+        if (handle != 0L && ui.autoKeyboard) lifecycleScope.launch {
+            snapshotFlow { ui.keyboardPlugged }.collect { Native.sessionSetAutoKeyboard(handle, !it) }
+        }
         // La caméra proposée : son réglage apparaît dans les réglages de l'ordinateur (pas pour un emprunt ni un invité).
         if (handle != 0L && hostSession) lifecycleScope.launch { state.cameraOffered.collect { if (it) cameraSeen() } }
         if (handle == 0L) {
@@ -1262,7 +1272,48 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun pickDisplay(id: Int) = Native.sessionPickDisplay(handle, id)
 
+    /** Un clavier demandé pendant l'arrivée de l'image : il attend qu'elle soit là. */
+    private val keyboardLater = Runnable { keyboardWanted?.let(::autoKeyboard) }
+    private var keyboardWanted: KeyboardKeys? = null
+
+    /**
+     * L'ordinateur a un champ de texte que la personne vient de toucher, ou l'a quitté ([keys] nul) : le clavier de
+     * l'écran suit (docs/clavier-automatique.md). Pas par-dessus la manette à l'écran, un menu ou un panneau, ni sans
+     * le droit de taper.
+     */
+    private fun autoKeyboard(keys: KeyboardKeys?) {
+        main.removeCallbacks(keyboardLater)
+        keyboardWanted = keys
+        if (keys == null) {
+            if (ui.keyboardOpen && ui.keyboardAuto) showKeyboard(false)
+            return
+        }
+        if (!ui.passageDone && !ui.leaving) {
+            main.postDelayed(keyboardLater, 200)
+            return
+        }
+        if (!ui.keyboardOpen && (ui.covering || ui.padShown || !ui.keyboardMouseAllowed())) {
+            Native.sessionKeyboardByHand(handle, false)
+            return
+        }
+        ui.keyboardKeys = keys
+        ui.keyboardAuto = true
+        if (!ui.keyboardOpen) showKeyboard(true)
+    }
+
+    override fun keyboardLetters() {
+        if (Native.sessionKeyboardLetters(handle)) ui.keyboardKeys = KeyboardKeys.PASSWORD
+    }
+
     override fun openKeyboard(open: Boolean) {
+        main.removeCallbacks(keyboardLater)
+        ui.keyboardAuto = false
+        ui.keyboardKeys = KeyboardKeys.TEXT
+        Native.sessionKeyboardByHand(handle, open)
+        showKeyboard(open)
+    }
+
+    private fun showKeyboard(open: Boolean) {
         ui.keyboardOpen = open
         if (open) ui.barOpen = false
         if (!open) {

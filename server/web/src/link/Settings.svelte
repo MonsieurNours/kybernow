@@ -280,6 +280,10 @@
               : `${t('web.settings.directDesc')} ${t('session.touch.guideDirect')}`}
           </p>
         </div>
+        <div class="row">
+          <div class="text"><span>{t('web.settings.autoKeyboard')}</span><span class="sub">{t('web.settings.autoKeyboardHelp')}</span></div>
+          <Switch checked={prefs.autoKeyboard} label={t('web.settings.autoKeyboard')} onchange={(v) => (prefs.autoKeyboard = v)} />
+        </div>
       {/if}
       {#if !isTouch}
         <!-- « Menu de session » (docs/link-ui.md, « Bouton flottant ») : retenu pour cet ordinateur dans ce

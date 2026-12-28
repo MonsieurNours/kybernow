@@ -273,6 +273,9 @@ public final class SessionEngine: @unchecked Sendable {
         /// « Stylet ») : le choix retenu par l'app, Pression par défaut, donné
         /// au cœur juste après le départ.
         public var penMode: PenMode = .pressure
+        /// « Ouvrir le clavier tout seul » (docs/clavier-automatique.md) :
+        /// iPhone et iPad ; le Mac et l'Apple TV n'ouvrent rien d'eux-mêmes.
+        public var autoKeyboard = false
 
         /// Session d'invité : la Station trouvée par `Share.join`, ce que
         /// l'appareil décode (le format de l'image est celui de l'hôte) et les
@@ -454,6 +457,12 @@ public final class SessionEngine: @unchecked Sendable {
     /// sur le fil principal ; la capture suit déjà (captée tant que `capturing`).
     public var onMicrophone: ((MicState) -> Void)?
     /// L'état du micro au dernier changement (fil principal).
+
+    // MARK: Clavier de l'appareil (docs/clavier-automatique.md)
+
+    /// Le clavier à ouvrir avec ces touches (ou les touches à changer), à
+    /// refermer (nil). Une app qui ne l'ouvre pas le dit par `keyboardByHand(false)`.
+    public var onKeyboard: ((KeyboardKeys?) -> Void)?
 
     // MARK: Caméra de l'appareil (docs/webcam.md)
 
@@ -728,6 +737,12 @@ public final class SessionEngine: @unchecked Sendable {
         platform.on_camera_offer = { ud, offered in
             let me = SessionEngine.from(ud)
             DispatchQueue.main.async { me.cameraOfferChanged(offered) }
+        }
+        platform.opens_keyboard = p.autoKeyboard
+        platform.on_keyboard = { ud, keys in
+            let order = keys.map { KeyboardKeys(rawValue: String(cString: $0)) ?? .text }
+            let me = SessionEngine.from(ud)
+            DispatchQueue.main.async { me.onKeyboard?(order) }
         }
         platform.on_relay_error = { ud, code, text in
             SessionEngine.from(ud).relayError(code, text: text.map { String(cString: $0) })
@@ -1079,6 +1094,31 @@ public final class SessionEngine: @unchecked Sendable {
         lock.unlock()
         KyberLog.app.notice("micro \(on ? "allumé" : "coupé", privacy: .public) en session")
         if let s = live { kn_session_set_microphone(s, on) }
+    }
+
+    // MARK: - Clavier de l'appareil (docs/clavier-automatique.md)
+
+    /// L'ouverture automatique en cours de session : coupée tant qu'un
+    /// clavier physique est branché.
+    public func setAutoKeyboard(_ on: Bool) {
+        if let s = live { kn_session_set_auto_keyboard(s, on) }
+    }
+
+    /// La personne a ouvert ou replié le clavier elle-même.
+    public func keyboardByHand(_ open: Bool) {
+        if let s = live { kn_session_keyboard_by_hand(s, open) }
+    }
+
+    /// Clavier ouvert, un toucher sur l'image va à l'ordinateur au lieu de le replier.
+    public var keyboardTapGoesThrough: Bool {
+        guard let s = live else { return false }
+        return kn_session_keyboard_tap_goes_through(s)
+    }
+
+    /// « ABC » sur le pavé du code PIN : vrai, passer aux touches `.password`.
+    public func keyboardLetters() -> Bool {
+        guard let s = live else { return false }
+        return kn_session_keyboard_letters(s)
     }
 
     // MARK: - Stylet : Pression / Souris (docs/link-ui.md, « Stylet »)
@@ -1767,6 +1807,22 @@ private extension KyberDisplay {
     init(_ d: KnDisplay) {
         self.init(id: d.id, width: Int(d.width), height: Int(d.height), x: Int(d.x), y: Int(d.y))
     }
+}
+
+// MARK: - Clavier de l'appareil (docs/clavier-automatique.md)
+
+/// Les touches du clavier de l'écran, selon le champ de l'ordinateur
+/// (`rules::keyboard::Keys` du cœur).
+public enum KeyboardKeys: String, Sendable {
+    /// Le clavier de toujours, aussi celui qu'on ouvre à la main.
+    case text
+    /// Des lettres, sans rien proposer ni retenir.
+    case password
+    case number
+    /// Entrée dit « Rechercher ».
+    case search
+    /// Un pavé de chiffres, avec « ABC » pour revenir aux lettres.
+    case pin
 }
 
 // MARK: - Stylet : Pression / Souris (docs/link-ui.md, « Stylet »)

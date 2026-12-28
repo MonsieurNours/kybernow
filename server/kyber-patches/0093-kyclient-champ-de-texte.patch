@@ -1,0 +1,124 @@
+diff --git a/kyclient/src/capi.rs b/kyclient/src/capi.rs
+index ab9231a..82a668f 100644
+--- a/kyclient/src/capi.rs
++++ b/kyclient/src/capi.rs
+@@ -991,6 +991,7 @@ pub unsafe extern "C" fn kyclient_input_session_config_default(
+             pipeline,
+             gamepad_force_xbox360: None,
+             clipboard: true,
++            text_field: false,
+         };
+ 
+         *out_config = Box::into_raw(Box::new(InputSessionConfig { config }));
+@@ -1423,6 +1424,8 @@ pub enum EventType {
+     KyrotaChannelUnavailable,
+     StreamRegistered,
+     StreamUnregistered,
++    /// KyberNow (0093): no accessor, the C API never asks for it.
++    TextField,
+ }
+ 
+ #[cfg(feature = "kyrota")]
+@@ -1473,6 +1476,7 @@ pub extern "C" fn kyclient_event_get_type(event: &Event) -> EventType {
+         Event::AudioVolumeChanged { .. } => EventType::AudioVolumeChanged,
+         Event::AudioMuteChanged { .. } => EventType::AudioMuteChanged,
+         Event::BitrateChanged { .. } => EventType::BitrateChanged,
++        Event::TextField(_) => EventType::TextField,
+         #[cfg(feature = "kyrota")]
+         Event::KyrotaChannelReady => EventType::KyrotaChannelReady,
+         #[cfg(feature = "kyrota")]
+diff --git a/kyclient/src/enums.rs b/kyclient/src/enums.rs
+index 6fa64a2..5542e45 100644
+--- a/kyclient/src/enums.rs
++++ b/kyclient/src/enums.rs
+@@ -143,6 +143,8 @@ pub(crate) enum Message {
+     BitrateChanged {
+         bitrate: u32,
+     },
++    /// KyberNow (0093)
++    TextField(kyctl_common::text_field::TextField),
+ 
+     PlayerStarted,
+     PlayerStopped,
+@@ -317,6 +319,10 @@ pub enum Event {
+     BitrateChanged {
+         bitrate: u32,
+     },
++    /// KyberNow (0093): what the computer's keyboard focus asks to type, for
++    /// an app that asked (`InputSessionConfig::text_field`): when it changes,
++    /// and again at each click in the field.
++    TextField(kyctl_common::text_field::TextField),
+     #[cfg(target_family = "wasm")]
+     CanvasResized {
+         width: i32,
+diff --git a/kyclient/src/host_events.rs b/kyclient/src/host_events.rs
+index ce2ff00..a598252 100644
+--- a/kyclient/src/host_events.rs
++++ b/kyclient/src/host_events.rs
+@@ -64,6 +64,7 @@ impl HostEventSink {
+             HostEvent::StreamerPipelineEvent(event) => Message::StreamerPipelineEvent(event),
+             HostEvent::BitrateChanged { bitrate } => Message::BitrateChanged { bitrate },
+             HostEvent::StreamEvent(event) => Message::StreamEvent(event),
++            HostEvent::TextField(field) => Message::TextField(field),
+         }
+     }
+ 
+diff --git a/kyclient/src/kymux_backend/host_service.rs b/kyclient/src/kymux_backend/host_service.rs
+index a7544ac..a3df0f7 100644
+--- a/kyclient/src/kymux_backend/host_service.rs
++++ b/kyclient/src/kymux_backend/host_service.rs
+@@ -69,6 +69,12 @@ pub(crate) async fn start_ws(client: &HttpClient) -> Result<()> {
+     Ok(())
+ }
+ 
++/// KyberNow (0093): the app wants the kind of the computer's focused field.
++fn wants_text_field(config: &KymuxBackendConfig<'_>) -> bool {
++    let input = config.streaming_config.input.as_ref();
++    input.is_some_and(|input| input.text_field)
++}
++
+ pub(crate) async fn start_stream(
+     backend_config: &KymuxBackendConfig<'_>,
+     metrics: bool,
+@@ -156,6 +162,10 @@ pub(crate) async fn start_stream(
+     // version reads.
+     let mut json = serde_json::to_value(body.as_0_29()).map_err(|_| Error::InvalidState)?;
+     crate::uplink::add_to_request(&mut json, &backend_config.uplinks.kinds());
++    // KyberNow (0093): `text_field`, ignored by an older Station.
++    if wants_text_field(backend_config) {
++        json["text_field"] = 1.into();
++    }
+ 
+     let response = backend_config
+         .http_client
+diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
+index a19cc55..4b20a16 100644
+--- a/kyclient/src/lib.rs
++++ b/kyclient/src/lib.rs
+@@ -79,6 +79,7 @@ pub use host_events::{StreamerPipelineEventType, StreamerPipelineStage, Streamer
+ use http::HttpClient;
+ pub use kyclient_common::{auth::AuthCredentials, metrics::Metric};
+ pub use kyctl_common::streams::StreamEvent;
++pub use kyctl_common::text_field::{TextField, TextFieldKind};
+ #[cfg(feature = "kyrota")]
+ pub use kyrota::config::KyrotaClientConfig;
+ pub(crate) use message_bus::{MessageReceiver, MessageSender};
+@@ -926,6 +927,8 @@ impl Handler {
+             Message::PlayerStopped => {
+                 info!("Player stopped");
+             }
++            // KyberNow (0093)
++            Message::TextField(field) => self.event_manager.send_event(Event::TextField(field)),
+             Message::InputServiceConnected => {
+                 info!("Input service connected");
+ 
+@@ -1190,6 +1193,9 @@ pub struct InputSessionConfig {
+     pub pipeline: InputPipeline,
+     pub gamepad_force_xbox360: Option<bool>,
+     pub clipboard: bool,
++    /// KyberNow (0093): ask the computer what its keyboard focus wants typed
++    /// (`Event::TextField`), for a device without a keyboard.
++    pub text_field: bool,
+ }
+ 
+ #[derive(Clone)]

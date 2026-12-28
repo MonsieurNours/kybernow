@@ -427,6 +427,16 @@ object Native {
     /** Les [n] premiers échantillons de [samples] (flottants mono, [rate] Hz), depuis le fil de capture ; ne bloque pas. */
     @JvmStatic external fun sessionPushMicrophone(handle: Long, samples: FloatArray, n: Int, rate: Int)
 
+    // Clavier de l'appareil, ouvert tout seul (docs/clavier-automatique.md).
+    /** L'ouverture automatique en cours de session : faux quand un clavier physique est branché. */
+    @JvmStatic external fun sessionSetAutoKeyboard(handle: Long, on: Boolean)
+    /** La personne a ouvert ou replié le clavier ; faux aussi pour un clavier demandé que l'app n'ouvre pas. */
+    @JvmStatic external fun sessionKeyboardByHand(handle: Long, open: Boolean)
+    /** Clavier ouvert, un toucher sur l'image va à l'ordinateur (vrai) ou replie le clavier (faux). */
+    @JvmStatic external fun sessionKeyboardTapGoesThrough(handle: Long): Boolean
+    /** « ABC » sur le pavé du code PIN : vrai, passer aux touches [KeyboardKeys.PASSWORD]. */
+    @JvmStatic external fun sessionKeyboardLetters(handle: Long): Boolean
+
     // Stylet (docs/link-ui.md, « Stylet » ; docs/stylet.md).
     /**
      * « Stylet : Pression / Souris » de l'ordinateur (`pressure`, `mouse` ; une autre clé : « Pression ») : juste après
@@ -623,6 +633,8 @@ interface SessionListener {
     fun onRoute(json: String) {}
     /** Caméra de l'appareil : l'ordinateur la propose pour cette image, ou plus (docs/webcam.md). */
     fun onCameraOffer(offered: Boolean) {}
+    /** Clavier de l'appareil à ouvrir avec ces touches ([KeyboardKeys]), ou à refermer ([keys] vide) ; docs/clavier-automatique.md. */
+    fun onKeyboard(keys: String) {}
     /**
      * Par le relais, la session finit faute de joindre l'ordinateur, juste avant la fin : `code` 32 accès coupé dans
      * Admin, 31 éteint ou en veille, 30 relais muet ; `text` : la raison de la fin (link-ui). Choisir l'état de

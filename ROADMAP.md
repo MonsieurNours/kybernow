@@ -20,6 +20,7 @@ Ce qui est prévu ou à essayer, et seulement ici : les autres documents décriv
 - **Consoles PlayStation** : une PS4 ; une partie hors de chez soi par le vrai relais et une vraie Station (essayée seulement sur la boucle locale du Mac, vers la PS5 Pro) ; les apps autres que celle du Mac.
 - **KyberNow Station pour Linux** (bêta) : sur une vraie machine x86_64, avec une carte NVIDIA (NVENC) ou Intel/AMD (VA-API) : une session de bout en bout depuis une app (image, son, latence), la mise à jour depuis Admin (apt et dnf, retour arrière), l'icône, le prêt, les manettes, le stylet, le presse-papiers sous Wayland ; Bazzite, Fedora Atomic et SteamOS.
 - **Stylet** : une vraie tablette graphique (Mac, Windows, Linux), un Apple Pencil et un stylet Android, face à une Station.
+- **Clavier automatique** ([docs/clavier-automatique.md](docs/clavier-automatique.md)) : un vrai iPhone, un iPad et un téléphone Android face à une Station Windows et une Station Mac ; l'écran de verrouillage de Windows avec un code PIN (chiffres, puis « ABC ») ; le client web dans Safari (iPhone, iPad) et Chrome (Android) ; KDE.
 - **Mesures de l'audit du 20/10/2026** (mode opératoire : [docs/archives/mesures.md](docs/archives/mesures.md)) : latence d'affichage de l'app Mac (garde « une image en vol », plein écran présenté directement ou composé) ; droits Windows (droits de `ProgramData`, niveau d'intégrité de l'icône) ; Wi-Fi saturé (file d'envoi profonde ou courte par défaut) ; modes de l'écran virtuel SudoVDA (politique « suivre / remettre »).
 
 ## KyberNow Station et Admin
