@@ -190,6 +190,11 @@ struct Signs {
     /// Images rendues, puis écartées pour rattraper un retard de l'écran
     /// (`pacing.rs`) : le décodeur a fait son travail.
     paced: AtomicU64,
+    /// Ce qui prouve que le décodeur rend ses images, pour les paliers : une
+    /// image montrée, ou écartée par la cadence tant que la dernière rendue à la
+    /// surface a été montrée. Si la surface les refuse, dès le départ ou en
+    /// cours de partie, celles que la cadence écarte ne prouvent rien.
+    outputs: AtomicU64,
     /// La sortie ne rend plus que des erreurs : son fil s'est arrêté.
     broken: AtomicBool,
     /// Images décodées, montrées ou non.
@@ -199,15 +204,6 @@ struct Signs {
     /// Essais : ce décodeur-ci fait semblant d'être en panne.
     #[cfg(test)]
     fault: tests::Fault,
-}
-
-impl Signs {
-    /// Ce qui prouve que le décodeur rend ses images, pour les paliers : une
-    /// image écartée par la cadence compte autant qu'une image montrée, une
-    /// image refusée par la surface ne compte pas.
-    fn outputs(&self) -> u64 {
-        self.shown.load(Ordering::Acquire) + self.paced.load(Ordering::Acquire)
-    }
 }
 
 impl Decoder {
@@ -548,7 +544,7 @@ impl DecodeLoop {
     /// rien à redire (toujours, sur un appareil qui marche) : deux lectures.
     fn watch(&mut self) {
         let Some(d) = &mut self.decoder else { return };
-        let (outputs, broken) = (d.signs.outputs(), d.signs.broken.load(Ordering::Acquire));
+        let (outputs, broken) = (d.signs.outputs.load(Ordering::Acquire), d.signs.broken.load(Ordering::Acquire));
         if REPORTS.get(d.reports).is_some_and(|s| d.opened.elapsed().as_secs() >= *s) {
             log::info!("image : {} s après l'ouverture, {}", REPORTS[d.reports], d.tally(&self.queued));
             d.reports += 1;
@@ -954,6 +950,8 @@ const OUTPUT_ERRORS: u32 = 10;
 fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, received: Received, signs: &Signs) {
     let c = &codec.0;
     let mut pace = Pacing::default();
+    // La dernière image rendue à la surface a été montrée.
+    let mut accepted = false;
     let mut errors = 0;
     // Le décodeur rend les horodatages reçus (sinon : voir plus bas).
     let mut exact = false;
@@ -1028,7 +1026,7 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
         let now = latency::now_micros() * 1000;
         let show = pace.next(now, pacing::screen(now), pacing::television());
         #[cfg(test)]
-        let show = if signs.fault == tests::Fault::Paced { Show::Skip } else { show };
+        let show = if signs.fault == tests::Fault::Paced && signs.shown.load(Ordering::Acquire) > 0 { Show::Skip } else { show };
         let shown = match show {
             // Rendu demandé maintenant : l'écran le montre au balayage suivant.
             Show::Now => now / 1000 + host.frame_period_micros(),
@@ -1036,14 +1034,26 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
             Show::Skip => {
                 let _ = c.release_output_buffer(b, false);
                 signs.paced.fetch_add(1, Ordering::AcqRel);
+                signs.outputs.fetch_add(u64::from(accepted), Ordering::AcqRel);
                 host.skipped(found.map_or(pts, |(p, _)| p));
                 continue;
             }
         };
-        if let Err(e) = c.release_output_buffer(b, true) {
-            log::warn!("image : image décodée refusée par la surface ({e:?})");
+        #[cfg(test)]
+        if let tests::Fault::RefusesAfter(n) = signs.fault
+            && signs.shown.load(Ordering::Acquire) >= n
+        {
+            let _ = c.release_output_buffer(b, false);
+            accepted = false;
             continue;
         }
+        if let Err(e) = c.release_output_buffer(b, true) {
+            log::warn!("image : image décodée refusée par la surface ({e:?})");
+            accepted = false;
+            continue;
+        }
+        accepted = true;
+        signs.outputs.fetch_add(1, Ordering::AcqRel);
         if signs.shown.fetch_add(1, Ordering::AcqRel) == 0 {
             let ms = signs.first_in.get().map_or(0, |t| t.elapsed().as_millis());
             log::info!("image : première image {ms} ms après la première reçue");
@@ -1095,8 +1105,10 @@ mod tests {
         BreaksAfter(u64),
         /// Son ouverture ne rend la main qu'après tant de millisecondes.
         Hangs(u64),
-        /// La cadence de l'écran écarte toutes ses images.
+        /// La cadence de l'écran écarte toutes ses images après la première.
         Paced,
+        /// La surface refuse toutes ses images après tant d'images montrées.
+        RefusesAfter(u64),
     }
 
     /// Avant chaque ouverture : celles qui bloquent.
@@ -1433,13 +1445,14 @@ mod tests {
     const MANY: usize = 20;
 
     /// Une image écartée par la cadence de l'écran (`pacing.rs`) prouve que le
-    /// décodeur marche : il ne passe jamais pour muet ni pour bloqué, même si
-    /// elles le sont toutes, plus longtemps que chacun de ces délais.
+    /// décodeur marche, une première montrée : il ne passe jamais pour muet ni pour
+    /// bloqué, même si toutes les suivantes le sont, plus longtemps que chacun
+    /// de ces délais.
     #[test]
     fn ecartees_par_la_cadence() {
         for fourcc in [FOURCC_H264, FOURCC_HEVC] {
             let r = play(fourcc, HOST, Memory::default(), |_, _| Fault::Paced, 6.0);
-            r.check(1, false);
+            r.check(1, true);
             assert!(r.host.skipped.load(Ordering::Acquire) > MANY);
             assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire), r.host.failed.load(Ordering::Acquire)), (Rung::Full, 0, 0));
             assert!(r.host.fallbacks.lock().unwrap().is_empty());
@@ -1486,6 +1499,28 @@ mod tests {
             assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire)), (Rung::Plain, 1));
             assert!(r.first.unwrap() < Duration::from_millis(3000), "{:?}", r.first);
         }
+    }
+
+    /// Une surface qui refuse toutes les images, sur un écran plus lent que le
+    /// flux : celles que la cadence écarte ne font pas passer le décodeur pour
+    /// sain, et le palier suivant montre l'image.
+    #[test]
+    fn surface_qui_refuse_malgre_la_cadence() {
+        let r = on_slow_screen(|| play(FOURCC_HEVC, HOST, Memory::default(), |_, r| if r == Rung::Full { Fault::RefusesAfter(0) } else { Fault::None }, 6.0));
+        r.check(2, true);
+        assert!(r.host.skipped.load(Ordering::Acquire) > 0);
+        assert_eq!(r.rung(), Rung::Plain);
+    }
+
+    /// La même surface, qui se met à refuser en cours de partie : le décodeur
+    /// est refait au lieu de laisser l'image figée.
+    #[test]
+    fn surface_qui_refuse_en_cours_de_route() {
+        let r = on_slow_screen(|| play(FOURCC_HEVC, HOST, Memory::default(), |_, r| if r == Rung::Full { Fault::RefusesAfter(5) } else { Fault::None }, 8.0));
+        let opened = r.host.decoders.lock().unwrap().len();
+        eprintln!("    → {opened} ouvertures, {} images montrées", r.host.shown.load(Ordering::Acquire));
+        assert!(opened > 1, "image figée, décodeur jamais refait");
+        assert!(r.host.shown.load(Ordering::Acquire) > 5);
     }
 
     #[test]
