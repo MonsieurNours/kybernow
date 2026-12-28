@@ -119,6 +119,8 @@
 <style>
   .aside {
     position: absolute;
+    /* Devant la toile du bloc, qui couvre toute la fenêtre. */
+    z-index: 2;
     left: 452px;
     right: 48px;
     top: 104px;
