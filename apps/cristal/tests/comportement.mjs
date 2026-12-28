@@ -176,8 +176,13 @@ function jeu(p) {
       await p.js("epreuve.say('Premier')")
       await calme()
       await p.js("(async () => { epreuve.say(null); await new Promise((r) => setTimeout(r, 60)); epreuve.say('Second') })()")
-      // L'état plutôt qu'une durée : une animation dure plus longtemps sur une machine chargée.
-      for (let i = 0; i < 60 && (await p.js("document.querySelector('.say p')?.style.clipPath !== '' || getComputedStyle(document.querySelector('.say p')).opacity !== '1'")); i++) await pause(50)
+      // Posé pour de bon, pas entre deux gestes : cinq regards de suite sans animation. Une durée fixe ne suffit pas sur une
+      // machine chargée.
+      for (let i = 0, bon = 0; i < 160 && bon < 5; i++) {
+        const pose = await p.js("(() => { const e = document.querySelector('.say p'); return !!e && e.textContent.trim() === 'Second' && !e.getAnimations().length && !e.querySelector('.kn-front') })()")
+        bon = pose ? bon + 1 : 0
+        await pause(50)
+      }
       assert.equal(await p.js("document.querySelector('.say p')?.textContent.trim()"), 'Second')
       assert.equal(await css('.say p', 'opacity'), '1')
       assert.equal(await p.js("document.querySelector('.say p').style.clipPath"), '')
