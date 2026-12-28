@@ -5,6 +5,8 @@
   {"apps": ["mac"], "ecrans": "link.*,computer.*,settings.*,ajouter.ordi.*,bienvenue.ordi.*,compte.ordi.*", "sel": ".fen .feux", "raison": "feux de la fenêtre, dessinés par macOS"},
   {"apps": ["mac"], "ecrans": "link.*,bienvenue.ordi.*", "sel": ".jq b", "raison": "lettrage des jaquettes : une vraie jaquette porte déjà son nom, l'app n'écrit rien dessus"},
   {"apps": ["mac"], "ecrans": "link.session", "rect": [0, 70, 1280, 730], "raison": "image de l'ordinateur : la vidéo dans l'app, une texture du bloc réduite par Chrome dans la maquette"},
+  {"apps": ["mac"], "ecrans": "link.session", "rect": [0, 0, 400, 70], "raison": "image de l'ordinateur : la vidéo dans l'app, une texture du bloc réduite par Chrome dans la maquette"},
+  {"apps": ["mac"], "ecrans": "link.session", "rect": [880, 0, 400, 70], "raison": "image de l'ordinateur : la vidéo dans l'app, une texture du bloc réduite par Chrome dans la maquette"},
   {"apps": ["mac"], "ecrans": "link.connexion", "rect": [184, 184, 120, 120], "raison": "pointe du trait photographiée en plein mouvement dans la maquette ; le trait posé se compare dans ajouter.ordi.c2"},
   {"apps": ["mac"], "ecrans": "link.fin", "rect": [32, 344, 104, 112], "raison": "éclat qui quitte la coupe : la maquette est photographiée avant la fin de la fermeture, l'app après"},
   {"apps": ["mac"], "ecrans": "bienvenue.ordi.v0", "rect": [90, 190, 420, 420], "raison": "sans ordinateur, la maquette garde une image dans le cristal ; l'app n'en a pas à montrer"},
