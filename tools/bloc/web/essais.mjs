@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// Ce que la vue des pages garantit, joué dans Chrome sans fenêtre : une
+// connexion n'attend jamais le dessin, les gestes gardent leur ordre, un seul
+// moteur pour toute la page.
+//   node tools/bloc/web/essais.mjs [option de Chrome…]
+import { createServer } from "node:http";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chrome, servir } from "../../../brand/v3/tools/chrome.mjs";
+
+const s = await servir(resolve(dirname(fileURLToPath(import.meta.url)), "../../..")), c = await chrome(process.argv.slice(2));
+// Un serveur qui accepte et ne répond jamais.
+const muet = createServer(() => {}); await new Promise((ok) => muet.listen(0, "127.0.0.1", ok));
+let echecs = 0;
+const ESSAIS = {
+  "connexion ordinaire": ["", `await V.ready;await V.picture(IM);b.open();b.videoReady();await phase('gone');b.close();await phase('rest');return P.join()`, "lighting,opening,inside,handing,gone,closing,dimming,rest"],
+  "vidéo prête avant l'ouverture": ["", `await V.ready;b.videoReady();b.beam(1,50);await dort(200);b.open();await phase('gone');return P.at(-1)`, "gone"],
+  "textures introuvables": ["url:n=>'/absent/'+n", `b.open();b.videoReady();await phase('gone');b.close();await phase('rest');return P.at(-1)+V.failed`, "resttrue"],
+  "textures qui n'arrivent jamais": [`url:n=>'http://127.0.0.1:${muet.address().port}/'+n`, `b.open();b.videoReady();await phase('gone',4500);return P.at(-1)`, "gone"],
+  "sans WebGL": ["still:true", `b.open();b.videoReady();await phase('gone');b.close();await phase('rest');return P.at(-1)`, "rest"],
+  "contexte perdu en pleine ouverture, puis rendu": ["", `await V.ready;await V.picture(IM);await dort(100);const x=V.screen.engine.g.getExtension('WEBGL_lose_context');b.open();await phase('opening');x.loseContext();b.videoReady();await phase('gone');const f=V.failed;x.restoreContext();await dort(400);b.close();await phase('rest');await dort(100);return [f,V.failed,!!V.screen.before].join()`, "true,false,true"],
+  "image puis fermeture : l'ordre est tenu": ["", `await V.ready;await V.picture(IM);b.open();b.videoReady();await phase('gone');const L=[],r=V.raw,p=r.setPicture.bind(r),c=r.close.bind(r);r.setPicture=x=>{L.push('image');p(x)};r.close=x=>{L.push('fermer');c(x)};V.picture(IM+'?2');b.close();await phase('rest');return L.join()`, "image,fermer"],
+  "image illisible : les gestes passent": ["", `await V.ready;await V.picture(IM);V.picture('/absent.webp');b.open();b.videoReady();await phase('gone');return P.at(-1)`, "gone"],
+  "vingt blocs, un seul moteur": ["", `await V.ready;const l=Array.from({length:20},()=>{const d=document.createElement('div');d.style.cssText='position:absolute;width:300px;height:200px';document.body.append(d);return new M.BlockView(d,{place:{x:100,y:90,side:120},url:URLS})});await Promise.all(l.map(v=>v.ready));await dort(300);const e=new Set(l.map(v=>v.screen.engine));e.add(V.screen.engine);const n=e.size,g=V.screen.engine.g,t=V.screen.engine.textures.size;l.forEach(v=>v.destroy());return [n,t,g.isContextLost()].join()`, "1,6,false"],
+  "vignette : jamais de moteur": ["place:{x:21,y:21,side:42}", `await dort(200);return [V.raw.program,!!V.screen].join()`, "still,false"],
+  "retour en mouvement réduit : un fondu": ["", `await V.ready;await V.picture(IM);b.setReduced(true);await dort(60);b.open();b.videoReady();await phase('gone');const F=[];V.onframe=f=>F.push(f.capture&&f.fade===1);b.close();await phase('rest');return F.filter(Boolean).length===1`, true],
+  "retour de session : l'image tout de suite": ["", `await V.ready;await V.picture(IM);await dort(80);b.open();b.videoReady();await phase('gone');const cache=V.canvas.style.display;b.close();await new Promise(r=>{V.onframe=()=>{V.onframe=null;r()}});const d=V.to.getImageData(640,300,1,1).data;return cache+(d[0]+d[1]+d[2]>60)`, "nonetrue"],
+};
+try {
+  const p = await c.page(1280, 800);
+  for (const [nom, [options, corps, attendu]] of Object.entries(ESSAIS)) {
+    await p.va(s.url + "/brand/v3/tools/vide.html");
+    const r = await p.js(`(async()=>{const M=await import('/brand/v3/produits/web/plongee.js'),P=[],IM='/brand/v3/produits/plongee/reference/entree.webp',dort=ms=>new Promise(r=>setTimeout(r,ms));
+      const URLS=n=>'/brand/v3/produits/'+(n.startsWith('stele')?n:n.startsWith('textures')?'plongee/textures/480/'+n.slice(9):'plongee/'+n)+'.webp';
+      document.body.innerHTML='<div id="z" style="position:absolute;inset:0"></div>';const V=new M.BlockView(document.getElementById('z'),{place:{x:300,y:280,side:300},url:URLS,${options}}),b=V.block;V.onphase=x=>P.push(x);
+      const phase=async(x,ms=8000)=>{const t=performance.now();while(P.at(-1)!==x){if(performance.now()-t>ms)throw Error('bloqué : '+P.join());await dort(10)}};
+      try{${corps}}catch(e){return 'ERREUR '+e.message}})()`);
+    const ok = r === attendu; if (!ok) echecs++;
+    console.log(`${ok ? "ok    " : "ÉCHEC "} ${nom}${ok ? "" : ` : ${r} au lieu de ${attendu}`}`);
+  }
+  if (p.erreurs.length) { echecs++; console.log(p.erreurs.join("\n")); }
+} finally { await c.fermer(); s.fermer(); muet.closeAllConnections(); muet.close(); }
+process.exitCode = echecs ? 1 : 0;

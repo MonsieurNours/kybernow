@@ -313,8 +313,10 @@ function relayPhase(share, slot = 'share') {
 }
 
 // Prêt de l'ordinateur (docs/pret.md) : mêmes textes que les apps Link et Admin (docs/link-ui.md).
-// Le choix du code (proposés : 2 heures, son compte Steam), et le compte Steam d'une demande acceptée.
-let lendForm = { duration: 7200, steam: 'friend' }
+// Le choix du code (proposés : la durée d'Admin, son compte Steam), et le compte Steam d'une demande acceptée.
+let lendForm = { steam: 'friend' }
+// Choisie ici ; sinon la « Durée proposée » d'Admin (absente : Admin d'avant, 2 heures).
+const lendDuration = (lend) => ('duration' in lendForm ? lendForm.duration : lend && lend.proposed_duration !== undefined ? lend.proposed_duration : 7200)
 let askSteam = null
 const DURATIONS = [3600, 7200, 14400, null]
 const durationLabel = (d) => t(`lend.durations.${d ? `d${d}` : 'none'}`)
@@ -387,7 +389,7 @@ function lendPage(s, lend) {
   }
   if (requests.length) return parts.join('')
   parts.push(warning)
-  parts.push(choice('duration', DURATIONS.map((d) => ({ value: d, label: durationLabel(d) })), lendForm.duration, t('lend.duration'), busy))
+  parts.push(choice('duration', DURATIONS.map((d) => ({ value: d, label: durationLabel(d) })), lendDuration(lend), t('lend.duration'), busy))
   parts.push(steamChoice('steam', lendForm.steam, busy))
   parts.push(`<div class="lend-go"><button data-cmd="lendCode" ${busy}>${esc(t('lend.create'))}</button></div>`)
   return parts.join('')
@@ -608,7 +610,7 @@ document.addEventListener('click', (e) => {
     return
   }
   if (cmd === 'lendCode') {
-    send(cmd, { duration: lendForm.duration, steam: lendForm.steam })
+    send(cmd, { duration: lendDuration(lend), steam: lendForm.steam })
     return
   }
   if (cmd === 'lendAnswer') {

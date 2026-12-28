@@ -7,8 +7,10 @@ Pour chaque cas : l'écart moyen (niveaux sur 255), la part de pixels à plus de
 12 niveaux, et la zone de 32 pixels la plus éloignée. Le seuil d'écart moyen
 est celui du contrat : 2 niveaux, le prix de la compression des références (0,7
 à 1,3) et du grain (0,4). Une zone à plus de 10 niveaux de moyenne dit qu'une
-forme est décalée, ce que la moyenne de l'image cacherait. Code 1 si un cas
-dépasse. Pillow et NumPy."""
+forme est décalée, ce que la moyenne de l'image cacherait. Un filet d'un pixel le
+long de la coupe échappe aux deux : « coupe » est le pire segment de 64 pixels à
+45°, moyenné sur trois droites voisines pour laisser passer le lissage, au plus
+26 (un bon rendu va jusqu'à 24, celui au filet gris de la première version dépassait 41). Code 1 si un cas dépasse. Pillow et NumPy."""
 import argparse
 import sys
 from pathlib import Path
@@ -17,6 +19,21 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 ZONE, ZONE_MAX = 32, 10.0
+COUPE = 64
+
+
+def coupe(r, v):
+    """Le pire segment parallèle à la coupe. L'écart garde son signe : un filet gris reste, un bord lissé autrement s'annule."""
+    d = np.asarray(v, np.float32) - np.asarray(r, np.float32)
+    h, w, _ = d.shape
+    y = np.arange(h)[:, None]
+    # Chaque ligne décalée de son rang : les droites x + y = k deviennent des colonnes.
+    t = np.zeros((h, w + h, 3), np.float32)
+    t[y, np.arange(w)[None] + y] = d
+    t = np.cumsum(np.pad(t, ((1, 0), (1, 1), (0, 0))), 0)
+    s = (t[COUPE:] - t[:-COUPE]) / COUPE
+    s = (s[:, :-2] + s[:, 1:-1] + s[:, 2:]) / 3
+    return float(np.abs(s).max())
 
 
 def lis(d, n):
@@ -33,6 +50,7 @@ def main():
     a.add_argument("cas", nargs="*")
     a.add_argument("--planche", type=Path)
     a.add_argument("--seuil", type=float, default=2.0)
+    a.add_argument("--coupe", type=float, default=26.0)
     a.add_argument("--detail", action="store_true", help="une ligne par cas, même dans le seuil")
     o = a.parse_args()
     cas = o.cas or sorted({p.stem for p in o.references.iterdir() if p.suffix in (".png", ".webp") and p.stem != "entree"})
@@ -47,9 +65,10 @@ def main():
         h, w = (x // ZONE * ZONE for x in d.shape)
         z = d[:h, :w].reshape(h // ZONE, ZONE, w // ZONE, ZONE).mean((1, 3))
         zy, zx = np.unravel_index(z.argmax(), z.shape)
-        ok = d.mean() <= o.seuil and z.max() <= ZONE_MAX
+        c = coupe(r, v)
+        ok = d.mean() <= o.seuil and z.max() <= ZONE_MAX and c <= o.coupe
         if o.detail or not ok:
-            print(f"{n:26} écart {d.mean():5.2f}   au-delà de 12 : {(d > 12).mean() * 100:5.2f} %   pire zone {z.max():5.2f} en ({zx * ZONE}, {zy * ZONE})   {'' if ok else 'TROP LOIN'}")
+            print(f"{n:26} écart {d.mean():5.2f}   au-delà de 12 : {(d > 12).mean() * 100:5.2f} %   pire zone {z.max():5.2f} en ({zx * ZONE}, {zy * ZONE})   coupe {c:5.1f}   {'' if ok else 'TROP LOIN'}")
         if not ok:
             mauvais.append(n)
         lignes.append((n, r, v, d))

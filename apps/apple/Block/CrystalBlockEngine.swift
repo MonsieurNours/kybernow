@@ -1,53 +1,51 @@
-// Le moteur Metal du bloc de cristal et de la plongée (docs/plongee.md) : des
-// textures, deux programmes, un instantané. Il ne sait rien des gestes : le
+// Le moteur Metal du bloc de cristal et de la plongée (docs/plongee.md) : les
+// programmes et les textures, une fois pour toute l'app (`CrystalBlockLibrary`),
+// puis l'image et l'instantané de chaque bloc (`CrystalBlockEngine`). Il ne sait rien des gestes : le
 // calcul commun (kybernow_rules::block, par KyberNowBlock) lui donne chaque
 // image. Même programme que partout : brand/v3/source/plongee.
 
 import CoreGraphics
+import Foundation
 import ImageIO
 import KyberNowBlock
 import Metal
 
-final class CrystalBlockEngine {
+/// Les programmes et les textures, partagés par tous les blocs de l'app. Sur le fil du bloc seulement.
+final class CrystalBlockLibrary {
     /// Une image des produits (brand/v3/produits/plongee, stele) par son nom de fichier, sans extension.
     typealias Assets = (String) -> URL?
 
     enum Failure: Error { case noMetal, unreadable(String) }
 
-    /// Ordre des textures dans le programme : im, cx, cy, gc, dc, lu, fa, de, so.
-    private static let live = ["", "carte-x", "carte-y", "g-cle", "d-cle", "lumiere", "facettes", "", ""]
+    static let pixelFormat = MTLPixelFormat.bgra8Unorm
+    /// Le programme ; un essai le change pour mesurer un tout premier lancement.
+    static var source = BlockProgram.source
+    private static weak var current: CrystalBlockLibrary?
 
-    let device: MTLDevice
-    private let queue: MTLCommandQueue
-    private let pipelines: [MTLRenderPipelineState]
-    private let veil: MTLRenderPipelineState
-    private let black: MTLTexture
-    private let assets: Assets
-    /// Les textures déjà lues, par nom ; celles du bloc vivant, puis les images d'un thème et d'une teinte.
-    private var textures: [String: MTLTexture] = [:]
-    private var picture: MTLTexture?
-    private var snapshot: MTLTexture?
-    private var before: (frame: KnBlockFrame, look: Look)?
-
-    /// Ce qui décide des images d'un bloc.
-    struct Look: Equatable {
-        var stele = false, glacier = false, dark = true
-        fileprivate func names(live isLive: Bool) -> [String] {
-            if isLive { return CrystalBlockEngine.live }
-            let theme = dark ? "nuit" : "jour", tint = glacier ? "glacier" : "spectre"
-            return ["", "", "", "g-\(theme)", stele ? "d-rubis-\(theme)" : "d-\(tint)-\(theme)", "", "", "d-eteint-\(theme)", "sol-\(tint)"]
-        }
+    /// Celle de l'app, tant qu'un bloc s'en sert.
+    static func shared(_ assets: @escaping Assets) throws -> CrystalBlockLibrary {
+        if let current { return current }
+        let l = try CrystalBlockLibrary(assets: assets)
+        current = l
+        return l
     }
 
-    static let pixelFormat = MTLPixelFormat.bgra8Unorm
+    let device: MTLDevice
+    fileprivate let queue: MTLCommandQueue
+    fileprivate let pipelines: [MTLRenderPipelineState]
+    fileprivate let veil: MTLRenderPipelineState
+    fileprivate let black: MTLTexture
+    private let assets: Assets
+    private(set) var textures: [String: MTLTexture] = [:]
 
+    /// Compile le programme : jusqu'à une demi-seconde au tout premier lancement, deux millisecondes ensuite (le système le
+    /// garde). Jamais sur le fil de l'interface.
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice(), assets: @escaping Assets) throws {
         guard let device, let queue = device.makeCommandQueue() else { throw Failure.noMetal }
         self.device = device
         self.queue = queue
         self.assets = assets
-        // Compilé au premier lancement (un demi-dixième à une demi-seconde), puis gardé par le système (2 ms).
-        let library = try device.makeLibrary(source: BlockProgram.source, options: nil)
+        let library = try device.makeLibrary(source: Self.source, options: nil)
         func pipeline(_ name: String, over: Bool = false) throws -> MTLRenderPipelineState {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = library.makeFunction(name: "bloc_sommets")
@@ -69,25 +67,37 @@ final class CrystalBlockEngine {
         guard let t = device.makeTexture(descriptor: d) else { throw Failure.noMetal }
         t.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: [0, 0, 0, 255] as [UInt8], bytesPerRow: 4)
         black = t
+        // Le système manque de mémoire : les textures se relisent, une trentaine de millisecondes.
+        let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        pressure.setEventHandler { CrystalBlockClock.shared.perform { CrystalBlockLibrary.current?.trim() } }
+        pressure.activate()
+        self.pressure = pressure
     }
 
-    // MARK: - Textures
+    private let pressure: DispatchSourceMemoryPressure
+    deinit { pressure.cancel() }
 
-    /// Lit d'avance ce que demandera le bloc : à faire hors du fil de l'interface, avant la première image.
-    func prepare(_ look: Look, live: Bool) throws {
-        for (i, name) in look.names(live: live).enumerated() where !name.isEmpty {
-            _ = try texture(name, exact: live && (i == 1 || i == 2))
-        }
+    /// Rend les textures ; le prochain dessin les relit.
+    func trim() { textures = [:] }
+
+    /// Lit d'avance ce que demandera un bloc.
+    func prepare(_ look: CrystalBlockEngine.Look, live: Bool) throws {
+        for name in look.names(live: live) where !name.isEmpty { _ = try texture(name) }
     }
 
-    private func texture(_ name: String, exact: Bool) throws -> MTLTexture {
+    fileprivate func texture(_ name: String) throws -> MTLTexture {
         if let t = textures[name] { return t }
-        guard let url = assets(name), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil), let t = Self.raw(image).flatMap({ upload($0, image.width, image.height, mips: !exact) })
-        else { throw Failure.unreadable(name) }
+        let exact = name.hasPrefix("carte-")
+        guard let image = image(name), let t = Self.raw(image).flatMap({ upload($0, image.width, image.height, mips: !exact) }) else { throw Failure.unreadable(name) }
         textures[name] = t
         return t
     }
+
+    /// Une image des produits, décodée par le système.
+    static func image(_ name: String, _ assets: Assets) -> CGImage? {
+        assets(name).flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }.flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+    }
+    private func image(_ name: String) -> CGImage? { Self.image(name, assets) }
 
     /// Les octets du fichier, tels quels : ni alpha multiplié, ni conversion de couleur.
     private static func raw(_ image: CGImage) -> [UInt8]? {
@@ -147,30 +157,49 @@ final class CrystalBlockEngine {
         }
         return done ? upload(bytes, w, h, mips: true) : nil
     }
+}
+
+/// Un bloc à l'écran : son image de l'ordinateur et son instantané. Sur le fil du bloc seulement.
+final class CrystalBlockEngine {
+    /// Ce qui décide des images d'un bloc.
+    struct Look: Equatable {
+        var stele = false, glacier = false, dark = true
+        /// Dans l'ordre du programme : im, cx, cy, gc, dc, lu, fa, de, so.
+        func names(live isLive: Bool) -> [String] {
+            if isLive { return ["", "carte-x", "carte-y", "g-cle", "d-cle", "lumiere", "facettes", "", ""] }
+            let theme = dark ? "nuit" : "jour", tint = glacier ? "glacier" : "spectre"
+            return ["", "", "", "g-\(theme)", stele ? "d-rubis-\(theme)" : "d-\(tint)-\(theme)", "", "", "d-eteint-\(theme)", "sol-\(tint)"]
+        }
+    }
+
+    let library: CrystalBlockLibrary
+    private var picture: MTLTexture?
+    private var snapshot: MTLTexture?
+    private var before: (frame: KnBlockFrame, look: Look)?
+
+    init(_ library: CrystalBlockLibrary) { self.library = library }
 
     func setPicture(_ texture: MTLTexture?) { picture = texture }
 
-    // MARK: - Dessin
-
     /// Garde l'image précédente telle qu'elle était : à appeler quand `capture` est vrai, avant de changer l'image de l'ordinateur.
-    func capture() {
-        guard let before, let c = queue.makeCommandBuffer() else { return }
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.pixelFormat, width: Int(before.frame.width), height: Int(before.frame.height), mipmapped: false)
+    func capture() throws {
+        guard let before, let c = library.queue.makeCommandBuffer() else { return }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: CrystalBlockLibrary.pixelFormat, width: Int(before.frame.width), height: Int(before.frame.height), mipmapped: false)
         d.usage = [.renderTarget, .shaderRead]
         d.storageMode = .private
-        guard let t = device.makeTexture(descriptor: d) else { return }
+        guard let t = library.device.makeTexture(descriptor: d) else { return }
         var f = before.frame
         f.cover = 1
-        encode(f, before.look, to: t, in: c)
+        try encode(f, before.look, to: t, in: c)
         c.commit()
         snapshot = t
     }
 
     /// Dessine une image. `present` : la surface de la fenêtre ; `timed` reçoit la durée du rendu sur la carte, en ms.
     @discardableResult
-    func draw(_ frame: KnBlockFrame, _ look: Look, to target: MTLTexture, present: MTLDrawable? = nil, timed: ((Double) -> Void)? = nil) -> MTLCommandBuffer? {
-        guard let c = queue.makeCommandBuffer() else { return nil }
-        encode(frame, look, to: target, in: c)
+    func draw(_ frame: KnBlockFrame, _ look: Look, to target: MTLTexture, present: MTLDrawable? = nil, timed: ((Double) -> Void)? = nil) throws -> MTLCommandBuffer? {
+        guard let c = library.queue.makeCommandBuffer() else { return nil }
+        try encode(frame, look, to: target, in: c)
         if let present { c.present(present) }
         if let timed { c.addCompletedHandler { timed(($0.gpuEndTime - $0.gpuStartTime) * 1000) } }
         c.commit()
@@ -179,38 +208,33 @@ final class CrystalBlockEngine {
         return c
     }
 
-    private func encode(_ frame: KnBlockFrame, _ look: Look, to target: MTLTexture, in c: MTLCommandBuffer) {
+    private func encode(_ frame: KnBlockFrame, _ look: Look, to target: MTLTexture, in c: MTLCommandBuffer) throws {
+        let isLive = frame.program == 0, names = look.names(live: isLive)
+        let textures = try names.map { $0.isEmpty ? library.black : try library.texture($0) }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = target
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
         guard let e = c.makeRenderCommandEncoder(descriptor: pass) else { return }
-        let isLive = frame.program == 0
         var n = withUnsafeBytes(of: frame.n) { Array($0.bindMemory(to: Float.self)) }
+        n[30] = Float(textures[3].width)
         n += [frame.cover, frame.fade, 0, 0]
-        for (i, name) in look.names(live: isLive).enumerated() {
-            let t = i == 0 ? picture : name.isEmpty ? nil : try? texture(name, exact: isLive && i < 3)
-            if i == 3 { n[30] = Float(t?.width ?? 1) }
-            e.setFragmentTexture(t ?? black, index: i)
-        }
+        for (i, t) in textures.enumerated() { e.setFragmentTexture(i == 0 ? picture ?? library.black : t, index: i) }
         e.setFragmentBytes(n, length: n.count * 4, index: 0)
-        e.setRenderPipelineState(pipelines[isLive ? 0 : 1])
+        e.setRenderPipelineState(library.pipelines[isLive ? 0 : 1])
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         if frame.fade > 0, let snapshot {
-            e.setRenderPipelineState(veil)
+            e.setRenderPipelineState(library.veil)
             e.setFragmentTexture(snapshot, index: 0)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
         e.endEncoding()
     }
 
-    /// La session couvre l'écran : rend l'image et l'instantané, garde les textures du bloc pour revenir sans attendre.
+    /// La session couvre l'écran : rend l'image et l'instantané ; les textures du bloc restent, pour revenir sans attendre.
     func rest() {
         picture = nil
         snapshot = nil
         before = nil
     }
-
-    /// Rend tout ce qui se relit (alerte de mémoire).
-    func trim() { textures = [:] }
 }

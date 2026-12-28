@@ -3,8 +3,9 @@
 <body style="margin:0">
 <script type="module">
 // Un cas de référence, rendu par le vrai moteur : mêmes entrées, même image.
-import { Block, BlockEngine, pictureNames } from "/brand/v3/produits/web/plongee.js";
-const LIVE = { cx: "carte-x", cy: "carte-y", gc: "g-cle", dc: "d-cle", lu: "lumiere", fa: "facettes" };
+import { Block, BlockEngine, BlockScreen, textureNames } from "/brand/v3/produits/web/plongee.js";
+/** Un nom du moteur vers son fichier ; `t` : la taille des textures. */
+const fichier = (n, t = 960) => "/brand/v3/produits/" + (n.startsWith("stele") ? n : n.startsWith("textures/") ? `plongee/textures/${t}/${n.slice(9)}` : `plongee/${n}`) + ".webp";
 const charge = async (u) => { const i = new Image(); i.src = u; await i.decode(); return i; };
 window.carte = "";
 /** Le bloc d'un cas : `valeurs` comme dans reference.json. */
@@ -15,22 +16,18 @@ window.bloc = (v, [L, H]) => {
   return b;
 };
 window.rend = async ({ nom, textures, valeurs: v }, D, refs) => {
-  const c = document.createElement("canvas"), E = new BlockEngine(c), b = bloc(v, D.taille), P = "/brand/v3/produits/";
+  const E = new BlockEngine(), b = bloc(v, D.taille), S = new BlockScreen(E), noms = textureNames(b.program, b);
   const I = E.g.getExtension("WEBGL_debug_renderer_info"); window.carte = E.g.getParameter(I ? I.UNMASKED_RENDERER_WEBGL : E.g.RENDERER);
-  const noms = b.program === "live" ? Object.fromEntries(Object.entries(LIVE).map(([k, n]) => [k, `plongee/textures/${textures}/${n}`])) : Object.fromEntries(Object.entries(pictureNames(b)).map(([k, n]) => [k, n.startsWith("stele") ? n : `plongee/${n}`]));
-  const set = {}; for (const [k, n] of Object.entries(noms)) set[k] = E.texture(await charge(`${P}${n}.webp`), !/^c[xy]$/.test(k));
-  E.sets[b.program] = set;
-  if (v.fond || v.image) { const i = await charge(refs + D.entree); E.setImage(i); b.setPicture([i.naturalWidth, i.naturalHeight]); }
-  const f = b.tick(0); if (!v.fond) f.n[8] = 0; f.fade = 0; E.draw(f);
-  const k = document.createElement("canvas"); k.width = c.width; k.height = c.height; k.getContext("2d").drawImage(c, 0, 0);
+  await E.load(noms, (n) => fichier(n, textures));
+  if (v.fond || v.image) { const i = await charge(refs + D.entree); S.setImage(i); b.setPicture([i.naturalWidth, i.naturalHeight]); }
+  const k = document.createElement("canvas"), f = b.tick(0); if (!v.fond) f.n[8] = 0; f.fade = 0; S.draw(f, noms, k.getContext("2d", { alpha: false }));
   E.destroy(); return k.toDataURL("image/png").slice(22);
 };
 // La première image d'un démarrage, et l'image du système posée sur le même fond : deux PNG.
 window.demarrage = async (image, sombre, L, H, x, y, side, k) => {
-  const c = document.createElement("canvas"), E = new BlockEngine(c), b = new Block({ dark: !!sombre, place: { x, y, side } }), set = {};
+  const c = document.createElement("canvas"), E = new BlockEngine(), S = new BlockScreen(E), b = new Block({ dark: !!sombre, place: { x, y, side } });
   b.setSurface(L, H, k); b.startup("normal", { x, y, side }, { x, y, side });
-  for (const [u, n] of Object.entries(pictureNames(b))) set[u] = E.texture(await charge(`/brand/v3/produits/plongee/${n}.webp`), true);
-  E.sets.pictures = set; E.draw(b.tick(0));
+  const noms = textureNames("pictures", b); await E.load(noms, (n) => fichier(n)); S.draw(b.tick(0), noms, c.getContext("2d", { alpha: false }));
   const toile = (f) => { const t = document.createElement("canvas"); t.width = L * k; t.height = H * k; const g = t.getContext("2d"); g.fillStyle = sombre ? "#05070A" : "#F2F5F6"; g.fillRect(0, 0, t.width, t.height); f(g); return t.toDataURL("image/png").slice(22); };
   const i = await charge(image), r = [toile((g) => g.drawImage(i, (L * k - i.naturalWidth) / 2, (H * k - i.naturalHeight) / 2)), toile((g) => g.drawImage(c, 0, 0))];
   E.destroy(); return r;

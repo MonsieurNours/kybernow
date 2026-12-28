@@ -396,6 +396,8 @@ fn is_public(path: &str) -> bool {
         || path.starts_with("/api/share/")
         // Les réglages du quotidien : le rôle de l'appareil (`computer_api::gate`, docs/droits.md).
         || path == "/api/computer"
+        // Les consoles du réseau : le compte de l'appareil (`consoles`, docs/playstation.md).
+        || matches!(path, "/api/consoles" | "/api/consoles/beat")
         || path.starts_with("/api/computer/")
         || is_lend_public(path)
         || is_pair_request(path)
@@ -435,13 +437,13 @@ mod tests {
 
     #[test]
     fn le_partage_verifie_lui_meme() {
-        for path in ["/api/share", "/api/share/join", "/api/share/beat", "/api/share/leave", "/api/share/open", "/api/share/guest/abc", "/api/local/displays", "/api/local/share/open"] {
+        for path in ["/api/share", "/api/share/join", "/api/share/beat", "/api/share/leave", "/api/share/open", "/api/share/guest/abc", "/api/local/displays", "/api/local/share/open", "/api/consoles", "/api/consoles/beat"] {
             assert!(is_public(path), "{path}");
         }
         for path in ["/api/lend/borrow", "/api/lend", "/api/lend/requests/ab12", "/api/lend/take-back"] {
             assert!(is_public(path), "{path}");
         }
-        for path in ["/api/status", "/api/shares", "/api/sharex/join", "/api/devices", "/api/events", "/api/lend/settings", "/api/lend/history", "/api/lend/friends", "/api/lend/friends/x/invite", "/api/lend/requests/a/b"] {
+        for path in ["/api/status", "/api/consoles/autre", "/api/shares", "/api/sharex/join", "/api/devices", "/api/events", "/api/lend/settings", "/api/lend/history", "/api/lend/friends", "/api/lend/friends/x/invite", "/api/lend/requests/a/b"] {
             assert!(!is_public(path), "{path}");
         }
     }

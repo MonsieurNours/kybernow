@@ -59,6 +59,7 @@ fn play(text: &str) -> String {
             "dark" => b.set_dark(w[2] == "on"),
             "look" => b.set_look(shape(w[2]), tint(w[3])),
             "alive" => b.set_alive(w[2] == "on"),
+            "life" => b.set_life(v[2], v[3]),
             "part" => b.set_part(v[2], v[3]),
             "move" => b.move_to(at(2), v[5]),
             "pointer" => { b.pointer((w[2] != "none").then(|| (v[2], v[3]))); }
@@ -67,8 +68,9 @@ fn play(text: &str) -> String {
             "video" => b.video_ready(),
             "close" => b.close((w.len() > 2).then(|| at(2))),
             "startup" => b.startup(match w[2] { "first" => Startup::First, "title" => Startup::Title, _ => Startup::Normal }, at(3), at(6)),
+            "still" => b.set_still(w[2] == "on"),
             "slow" => {
-                for _ in 0..3 {
+                for _ in 0..8 {
                     b.rendered(v[2]);
                 }
             }
@@ -110,6 +112,118 @@ fn finit_a_la_place_de_la_video() {
     assert!(!f.moving, "dans l'image, rien ne tourne");
     b.video_ready();
     assert_eq!(b.tick(now).cover, 1.0, "la surface part de pleine");
+}
+
+/// Une connexion où rien ne peut être dessiné va au bout, et revient.
+#[test]
+fn sans_dessin_les_phases_avancent() {
+    let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { x: 232.0, y: 250.0, side: 318.0 });
+    b.set_still(true);
+    b.open();
+    b.video_ready();
+    let run = |b: &mut Block, from: f64| {
+        let mut now = from;
+        let mut last = b.tick(now);
+        while last.moving {
+            now += 16.0;
+            last = b.tick(now);
+            assert_eq!(last.program, Program::Still);
+        }
+        assert!(now - from < 1000.0, "{now} ms");
+        last.phase
+    };
+    // Même sans surface ni image : l'app compte sur ces phases.
+    assert_eq!(run(&mut b, 0.0), Phase::Gone);
+    b.close(None);
+    assert_eq!(run(&mut b, 5000.0), Phase::Rest);
+}
+
+/// Mouvement réduit, retour de session : l'image de la session d'abord, gardée, puis son fondu de 200 ms.
+#[test]
+fn retour_en_mouvement_reduit() {
+    let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { x: 232.0, y: 250.0, side: 318.0 });
+    b.set_surface(1280.0, 800.0, 1.0);
+    b.set_reduced(true);
+    b.set_picture(Some((1920.0, 1080.0)));
+    b.tick(0.0);
+    b.open();
+    b.video_ready();
+    let mut now = 0.0;
+    while b.tick(now).moving {
+        now += 16.0;
+    }
+    assert_eq!(b.phase(), Phase::Gone);
+    b.close(None);
+    let f = b.tick(5000.0);
+    assert_eq!((f.n[6], f.capture, f.cover), (1.0, false, 1.0), "l'image, pleine");
+    let f = b.tick(5016.0);
+    assert_eq!((f.n[6], f.capture, f.fade), (0.0, true, 1.0), "le bloc, sous l'image gardée");
+    let mut now = 5016.0;
+    while b.tick(now).fade > 0.0 {
+        now += 4.0;
+    }
+    assert!((now - 5216.0).abs() <= 4.0, "{} ms", now - 5016.0);
+}
+
+/// Une vignette n'est jamais dessinée par la carte.
+#[test]
+fn vignettes_fixes() {
+    for (side, want) in [(42.0, Program::Still), (96.0, Program::Still), (196.0, Program::Live)] {
+        let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { x: 0.0, y: 0.0, side });
+        b.set_still(false);
+        assert_eq!(b.program(), want, "{side} points");
+    }
+}
+
+/// Le repli : ni les premiers rendus, ni une lenteur passagère ; et une nouvelle chance à chaque connexion.
+#[test]
+fn repli_et_nouvelle_chance() {
+    let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { x: 232.0, y: 250.0, side: 318.0 });
+    b.set_surface(1280.0, 800.0, 1.0);
+    b.set_picture(Some((1920.0, 1080.0)));
+    b.tick(0.0);
+    for _ in 0..WARM_UP {
+        assert!(!b.rendered(150.0), "la mise en route ne compte pas");
+    }
+    for ms in [20.0, 20.0, 4.0, 20.0, 20.0, 4.0] {
+        assert!(!b.rendered(ms));
+    }
+    for run in 1..=TIRED_MAX {
+        b.beam(0.2, 0.0);
+        assert_eq!(b.program(), Program::Live, "connexion {run}");
+        b.tick(f64::from(run) * 1e4);
+        let mut fell = false;
+        for _ in 0..WARM_UP + SLOW_RUN {
+            fell |= b.rendered(30.0);
+        }
+        assert!(fell);
+        assert_eq!(b.program(), Program::Pictures);
+        while b.tick(b.last.map_or(1e6, |l| l + 16.0)).moving {}
+    }
+    b.beam(0.4, 0.0);
+    assert_eq!(b.program(), Program::Pictures, "trop de fois : on n'insiste plus");
+}
+
+/// Trois images par seconde : la connexion dure à peine plus que les gestes. Un seul figement, lui, est pardonné.
+#[test]
+fn appareil_tres_lent() {
+    let run = |steps: &mut dyn FnMut() -> f64| {
+        let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { x: 232.0, y: 250.0, side: 318.0 });
+        b.set_surface(1280.0, 800.0, 1.0);
+        b.set_picture(Some((1920.0, 1080.0)));
+        b.tick(0.0);
+        b.open();
+        let mut now = 0.0;
+        while b.tick(now).phase != Phase::Inside {
+            now += steps();
+        }
+        now
+    };
+    let slow = run(&mut || 330.0);
+    assert!(slow <= 1050.0 + 3.0 * 330.0, "{slow} ms");
+    let mut n = 0;
+    let once = run(&mut || { n += 1; if n == 30 { 500.0 } else { 16.0 } });
+    assert!((once - 1050.0 - 400.0).abs() < 40.0, "{once} ms");
 }
 
 /// Durée des gestes de docs/mouvement.md, à une image près.

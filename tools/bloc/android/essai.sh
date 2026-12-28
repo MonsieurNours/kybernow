@@ -17,5 +17,5 @@ R=(rustc --edition 2024 -O --target aarch64-linux-android -C "linker=$CC"); B=..
 "${R[@]}" --crate-type cdylib --crate-name kybernow_block --cfg 'feature="android"' -C link-arg=-Wl,-z,max-page-size=16384 $B/block/src/lib.rs --extern kybernow_rules="$D/lib/libkybernow_rules.rlib" --out-dir "$D/jniLibs/arm64-v8a"
 "${R[@]}" --crate-type rlib --crate-name kybernow_block $B/block/src/lib.rs --extern kybernow_rules="$D/lib/libkybernow_rules.rlib" --out-dir "$D/lib"
 "${R[@]}" $B/block/examples/cas.rs -L "$D/lib" --extern kybernow_block="$D/lib/libkybernow_block.rlib" -o "$D/cas"
-$B/android/gradlew -q -p . -Psortie="$D" --project-cache-dir "$D/gradle" ${HORS_LIGNE:+--offline} :app:assembleDebug
+"$B/android/gradlew" -q -p . -Psortie="$D" --project-cache-dir "$D/gradle" ${HORS_LIGNE:+--offline} :app:assembleDebug
 echo "$D/app/outputs/apk/debug/app-debug.apk"

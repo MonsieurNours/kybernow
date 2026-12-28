@@ -758,6 +758,21 @@ pub struct LendView {
     pub requests: Vec<LendRequest>,
     #[serde(default)]
     pub code: Option<LendCodeView>,
+    /// « Durée proposée » d'un nouveau code, réglée dans Admin ou dans l'app.
+    #[serde(default)]
+    pub proposed_duration: ProposedDuration,
+}
+
+/// La durée proposée, en secondes ; `None` : « Jusqu'à ce que je reprenne ».
+/// Une Station qui ne la dit pas propose 2 heures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ProposedDuration(pub Option<u64>);
+
+impl Default for ProposedDuration {
+    fn default() -> Self {
+        ProposedDuration(Some(7200))
+    }
 }
 
 fn lenient_requests<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<LendRequest>, D::Error> {

@@ -514,7 +514,7 @@ Contract: [pret.en.md](pret.en.md). Every Link app, the web client, Admin and th
 | Item | French | English |
 |---|---|---|
 | Title | « Prêter {nom} » (the computer) | “Lend {name}” |
-| Duration | « Durée » : « 1 heure », « 2 heures », « 4 heures », « Jusqu'à ce que je reprenne » (default: 2 hours) | “Duration”: “1 hour”, “2 hours”, “4 hours”, “Until I take it back” |
+| Duration | « Durée » : « 1 heure », « 2 heures », « 4 heures », « Jusqu'à ce que je reprenne » (preselected: the “Suggested duration” in Admin › Lending, 2 hours to start with) | “Duration”: “1 hour”, “2 hours”, “4 hours”, “Until I take it back” |
 | Steam account | « Compte Steam » : « Son compte Steam » (default), « Votre compte Steam » | “Steam account”: “Their Steam account”, “Your Steam account” |
 | Button | « Créer un code » | “Create a code” |
 | Code, link, QR code | as for sharing (« 123 456 », « Copier le lien », QR code, relay link being prepared); below « Pour une séance, valable 24 h. » | as for sharing; “For one session, valid for 24 h.” |
@@ -1064,7 +1064,7 @@ Rules:
 - “Later” is kept on the device, per computer: the version and the date.
 - TVs and living room: the banner takes focus after “Connect” (down arrow); the notice puts focus on the primary button.
 
-Admin contract: `POST /api/stream/station/check` (same account as `GET /api/stream/info`) asks the update feed for the latest version right away, at most once every 10 minutes (otherwise the kept result), and answers `{"ok": true, "station": …}` (the same object as `info`'s `station`). Core: `Console::station_check`, and the `station_offer` module (banner, notice, when to ask for a check).
+Admin contract: `POST /api/stream/station/check` (same right as “Update”, on the network as through the relay: [droits.en.md](droits.en.md)) asks the update feed for the latest version right away, at most once every 10 minutes (otherwise the kept result), and answers `{"ok": true, "station": …}` (the same object as `info`'s `station`). Core: `Console::station_check`, and the `station_offer` module (banner, notice, when to ask for a check).
 
 ## Icon next to the clock (Mac, Windows)
 

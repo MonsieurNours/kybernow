@@ -14,7 +14,22 @@ typealias CrystalBlockPlatformView = UIView
 
 /// Le bloc, plein cadre. À poser derrière l'accueil, et devant la vidéo pendant une session.
 final class CrystalBlockView: CrystalBlockPlatformView {
-    let block: CrystalBlock
+    /// Changer de bloc : l'ancien quitte la vue, le nouveau prend sa place et son horloge.
+    var block: CrystalBlock {
+        didSet {
+            guard block !== oldValue else { return }
+            oldValue.attach(nil)
+            oldValue.layer.removeFromSuperlayer()
+            #if canImport(AppKit)
+            layer?.addSublayer(block.layer)
+            #else
+            layer.addSublayer(block.layer)
+            #endif
+            calm()
+            clock()
+            fit(density)
+        }
+    }
 
     init(_ block: CrystalBlock) {
         self.block = block
@@ -31,6 +46,7 @@ final class CrystalBlockView: CrystalBlockPlatformView {
         accessibilityElementsHidden = true
         block.setReduced(UIAccessibility.isReduceMotionEnabled)
         NotificationCenter.default.addObserver(self, selector: #selector(calm), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(shown), name: UIApplication.didBecomeActiveNotification, object: nil)
         #endif
     }
 
@@ -43,21 +59,32 @@ final class CrystalBlockView: CrystalBlockPlatformView {
 
     @objc private func calm() { block.setReduced(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
 
+    private var density: CGFloat { window?.backingScaleFactor ?? 2 }
+
     override func layout() {
         super.layout()
-        fit(window?.backingScaleFactor ?? 2)
+        fit(density)
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        fit(window?.backingScaleFactor ?? 2)
+        fit(density)
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        // L'horloge de la vue suit son écran, et s'arrête quand la fenêtre est cachée.
-        block.attach(window == nil ? nil : { self.displayLink(target: $0, selector: $1) })
+        clock()
     }
+
+    /// L'horloge de la vue suit son écran, et s'arrête quand la fenêtre est cachée.
+    private func clock() {
+        block.attach(window == nil ? nil : { self.displayLink(target: $0, selector: $1) })
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        if let window { NotificationCenter.default.addObserver(self, selector: #selector(shown), name: NSWindow.didChangeOcclusionStateNotification, object: window) }
+    }
+
+    /// Une image demandée pendant que la fenêtre était cachée n'est jamais arrivée : on la redemande.
+    @objc private func shown() { if window?.occlusionState.contains(.visible) == true { block.refresh() } }
 
     /// Le bloc suit le pointeur sur cette vue.
     var followsPointer = false { didSet { updateTrackingAreas() } }
@@ -77,14 +104,22 @@ final class CrystalBlockView: CrystalBlockPlatformView {
     override func mouseExited(with event: NSEvent) { block.pointer(nil) }
     #else
     @objc private func calm() { block.setReduced(UIAccessibility.isReduceMotionEnabled) }
+    /// L'app revient au premier plan : ce qui n'a pu être dessiné l'est.
+    @objc private func shown() { block.refresh() }
+
+    private var density: CGFloat { traitCollection.displayScale }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        fit(traitCollection.displayScale)
+        fit(density)
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        clock()
+    }
+
+    private func clock() {
         block.attach(window == nil ? nil : { target, tick in
             let link = CADisplayLink(target: target, selector: tick)
             // 120 images par seconde sur les écrans qui les ont (CADisableMinimumFrameDurationOnPhone sur iPhone).
@@ -119,12 +154,15 @@ struct CrystalBlockSurface {
 #if canImport(AppKit)
 extension CrystalBlockSurface: NSViewRepresentable {
     func makeNSView(context: Context) -> CrystalBlockView { CrystalBlockView(block) }
-    func updateNSView(_ v: CrystalBlockView, context: Context) { if v.followsPointer != pointer { v.followsPointer = pointer } }
+    func updateNSView(_ v: CrystalBlockView, context: Context) {
+        v.block = block
+        if v.followsPointer != pointer { v.followsPointer = pointer }
+    }
 }
 #else
 extension CrystalBlockSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> CrystalBlockView { CrystalBlockView(block) }
-    func updateUIView(_ v: CrystalBlockView, context: Context) {}
+    func updateUIView(_ v: CrystalBlockView, context: Context) { v.block = block }
 }
 #endif
 

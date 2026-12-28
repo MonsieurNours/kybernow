@@ -36,15 +36,15 @@ struct Cas {
         let L = Double(W), K = Double(H)
         let source = CGImageSourceCreateWithURL(refs.appendingPathComponent(data.entree) as CFURL, nil)!, image = CGImageSourceCreateImageAtIndex(source, 0, nil)!
         for size in [960, 480] {
-            let e = try CrystalBlockEngine { name in
+            let e = CrystalBlockEngine(try CrystalBlockLibrary { name in
                 for d in ["plongee/textures/\(size)", "plongee/images", "stele"] {
                     let u = products.appendingPathComponent("\(d)/\(name).webp")
                     if FileManager.default.fileExists(atPath: u.path) { return u }
                 }
                 return nil
-            }
-            if size == 960 { print(e.device.name, "\(W) × \(H)") }
-            let picture = e.makePicture(image)!
+            })
+            if size == 960 { print(e.library.device.name, "\(W) × \(H)") }
+            let picture = e.library.makePicture(image)!
             for c in data.cas where c.textures == size {
                 let v = c.valeurs, stele = v.forme == "stele", tint: UInt8 = v.teinte == "glacier" ? 1 : stele ? 2 : 0
                 let b = kn_block_new(stele ? 1 : 0, tint, !v.jour, KnBlockPlace(x: v.x * L, y: v.y * K, side: v.s * K / (stele ? 1 : 0.965)))
@@ -65,13 +65,13 @@ struct Cas {
                 f.fade = 0
                 if v.fond == 0 { f.n.8 = 0 }
                 let look = CrystalBlockEngine.Look(stele: stele, glacier: v.teinte == "glacier", dark: !v.jour)
-                try e.prepare(look, live: v.images != 1)
-                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: CrystalBlockEngine.pixelFormat, width: Int(f.width), height: Int(f.height), mipmapped: false)
+                try e.library.prepare(look, live: v.images != 1)
+                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: CrystalBlockLibrary.pixelFormat, width: Int(f.width), height: Int(f.height), mipmapped: false)
                 d.usage = [.renderTarget, .shaderRead]
-                let t = e.device.makeTexture(descriptor: d)!
+                let t = e.library.device.makeTexture(descriptor: d)!
                 var times: [Double] = []
                 for _ in 0 ..< 12 {
-                    let c = e.draw(f, look, to: t)!
+                    let c = try e.draw(f, look, to: t)!
                     c.waitUntilCompleted()
                     times.append((c.gpuEndTime - c.gpuStartTime) * 1000)
                 }

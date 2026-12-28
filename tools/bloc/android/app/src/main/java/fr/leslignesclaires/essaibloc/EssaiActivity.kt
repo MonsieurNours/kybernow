@@ -24,7 +24,10 @@ import fr.leslignesclaires.kybernow.block.CrystalBlockView.Shape
 import fr.leslignesclaires.kybernow.block.CrystalBlockView.Startup
 import fr.leslignesclaires.kybernow.block.CrystalBlockView.Tint
 
-/** L'écran d'essai du bloc. `--ez mesure true` joue une suite de gestes et écrit ses chiffres dans le journal (MESURE). */
+/**
+ * L'écran d'essai du bloc. `--ez mesure true` joue une suite de gestes et écrit ses chiffres dans le journal (MESURE),
+ * démarrage compris ; `--ez panne true` : aucune image ne se lit, les phases doivent avancer quand même.
+ */
 class EssaiActivity : Activity() {
     companion object { init { System.loadLibrary("kybernow_block") } }
 
@@ -47,7 +50,10 @@ class EssaiActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val image = assets.open("bloc/entree.webp").use(BitmapFactory::decodeStream)
-        bloc = CrystalBlockView(this, place())
+        val mesure = intent.getBooleanExtra("mesure", false)
+        val panne = intent.getBooleanExtra("panne", false)
+        bloc = CrystalBlockView(this, place()) { if (panne) error("panne demandée") else assets.open("bloc/$it.webp") }
+        if (mesure || panne) place().let { bloc.startup(Startup.Normal, BlockPlace(it.x, it.y + 80, 132.0), it) }
         bloc.setPicture(image)
         bloc.onFrame = { synchronized(temps) { temps.add(System.nanoTime()) } }
         bloc.onPhase = { Log.i("ESSAI", "phase $it"); if (it == CrystalBlockView.Phase.Rest) video.visibility = View.INVISIBLE }
@@ -75,7 +81,7 @@ class EssaiActivity : Activity() {
             addView(bloc, MATCH_PARENT, MATCH_PARENT)
             addView(bas, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         })
-        if (intent.getBooleanExtra("mesure", false)) mesure()
+        if (mesure || panne) mesure()
     }
 
     private fun bandes() = bloc.setStage(0.0, 0.0, bloc.width / dp.toDouble(), bloc.height / dp.toDouble())
@@ -90,6 +96,7 @@ class EssaiActivity : Activity() {
 
     private fun mesure() {
         var quand = 2500L
+        main.postDelayed({ Log.i("MESURE", "démarrage : ${lit()}") }, 2300)
         fun etape(nom: String, ms: Long, geste: () -> Unit = {}) {
             var c = 0L
             main.postDelayed({ vide(); c = Process.getElapsedCpuTime(); geste() }, quand)

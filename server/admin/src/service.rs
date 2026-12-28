@@ -25,6 +25,11 @@ pub trait ServiceControl: Send + Sync {
     fn state(&self) -> Result<ServiceState>;
     fn start(&self) -> Result<()>;
     fn stop(&self) -> Result<()>;
+    /// Ce qui distingue ce lancement de Kyber de tous les autres, redémarrage
+    /// de l'ordinateur compris ; `None` s'il est arrêté, ou si rien ne le dit.
+    fn run_id(&self) -> Option<String> {
+        None
+    }
     fn is_simulated(&self) -> bool {
         false
     }
@@ -80,22 +85,30 @@ pub fn platform() -> Box<dyn ServiceControl> {
 
 #[cfg(not(windows))]
 #[derive(Default)]
-pub struct Simulated(std::sync::Mutex<bool>);
+pub struct Simulated {
+    running: std::sync::Mutex<bool>,
+    runs: std::sync::atomic::AtomicU32,
+}
 
 #[cfg(not(windows))]
 impl ServiceControl for Simulated {
     fn state(&self) -> Result<ServiceState> {
-        Ok(if *self.0.lock().unwrap() { ServiceState::Running } else { ServiceState::Stopped })
+        Ok(if *self.running.lock().unwrap() { ServiceState::Running } else { ServiceState::Stopped })
     }
     fn start(&self) -> Result<()> {
-        *self.0.lock().unwrap() = true;
+        if !std::mem::replace(&mut *self.running.lock().unwrap(), true) {
+            self.runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
         tracing::info!("(simulé) démarrage du service {KYBER_SERVICE}");
         Ok(())
     }
     fn stop(&self) -> Result<()> {
-        *self.0.lock().unwrap() = false;
+        *self.running.lock().unwrap() = false;
         tracing::info!("(simulé) arrêt du service {KYBER_SERVICE}");
         Ok(())
+    }
+    fn run_id(&self) -> Option<String> {
+        self.running.lock().unwrap().then(|| format!("simulé-{}", self.runs.load(std::sync::atomic::Ordering::SeqCst)))
     }
     fn is_simulated(&self) -> bool {
         true
@@ -155,6 +168,25 @@ mod windows {
             let service = open(ServiceAccess::STOP)?.context("service kyber non installé")?;
             service.stop().context("arrêt du service kyber")?;
             Ok(())
+        }
+
+        /// Le processus du service et l'instant de sa création.
+        fn run_id(&self) -> Option<String> {
+            use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+            use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+            let pid = open(ServiceAccess::QUERY_STATUS).ok()??.query_status().ok()?.process_id.filter(|p| *p != 0)?;
+            let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+            let ok = unsafe {
+                let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+                if process.is_null() {
+                    return None;
+                }
+                let ok = GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user);
+                CloseHandle(process);
+                ok
+            };
+            (ok != 0).then(|| format!("{pid}-{:x}{:08x}", created.dwHighDateTime, created.dwLowDateTime))
         }
     }
 }

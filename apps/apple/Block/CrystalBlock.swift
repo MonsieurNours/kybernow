@@ -9,9 +9,13 @@
 //     block.videoReady()                      // la vidéo est affichée, sous le bloc
 //     block.close()                           // sortir ; repart de là où il en est
 //
-// Un fil à lui : l'horloge de l'écran et le dessin ne passent pas par le fil
-// de l'interface, pour que la plongée reste fluide pendant que le décodeur
-// démarre. Rien ne tourne quand rien ne bouge.
+// Un fil à lui : l'état, l'horloge de l'écran et le dessin n'en sortent pas,
+// pour que la plongée reste fluide pendant que le décodeur démarre. Les appels,
+// d'où qu'ils viennent, y prennent leur tour dans l'ordre : fermer après avoir
+// donné une image ferme après elle. Rien ne tourne quand rien ne bouge.
+//
+// Quoi qu'il arrive au dessin (pas de Metal, image illisible, fenêtre cachée),
+// les phases avancent et `onPhase` est appelé : une connexion ne l'attend jamais.
 
 import KyberNowBlock
 import Metal
@@ -31,103 +35,140 @@ final class CrystalBlock: @unchecked Sendable {
     /// Durée de chaque rendu sur la carte graphique, en ms, sur un fil de Metal : mesures seulement.
     var onRender: ((Double) -> Void)?
 
-    let layer = CAMetalLayer()
-    private let lock = NSLock()
-    private let state: OpaquePointer
-    private let engine: CrystalBlockEngine?
-    private var look = CrystalBlockEngine.Look()
-    private var size = CGSize.zero
-    private var ready = false
-    /// L'état a changé depuis le dernier dessin.
-    private var dirty = false
-    /// Une image à poser au prochain dessin (nulle : aucune), et celle à remettre au retour d'une session.
-    private var pending: MTLTexture??
-    private var picture: MTLTexture?
-    private var pictureOrder = 0
-    private var phase = Phase.rest
-    private var resting = false
+    /// À poser dans la vue. Vide et cachée pendant la session : elle n'ajoute rien au chemin de la vidéo.
+    let layer = CALayer()
 
-    /// Faux sans Metal : montrer `CrystalBlockImage` à la place.
-    var isUsable: Bool { engine != nil }
+    // Tout ce qui suit : sur le fil du bloc seulement.
+    private let state: OpaquePointer
+    private let assets: CrystalBlockLibrary.Assets
+    private var look: CrystalBlockEngine.Look
+    private(set) var engine: CrystalBlockEngine?
+    private var metal: CAMetalLayer?
+    private var still: CrystalBlockStill?
+    private var size = CGSize.zero
+    private var scale: CGFloat = 1
+    /// L'image de l'ordinateur, et sa version pour la carte.
+    private var image: CGImage?
+    private var picture: MTLTexture?
+    private var laid = false
+    private var phase = Phase.rest
+    private var covered = true
+    private var clock: CADisplayLink?
+    /// Une seconde horloge, lente : quand celle de l'écran s'arrête (fenêtre cachée, vue pas encore posée), l'état avance quand même.
+    private var spare: CFRunLoopTimer?
+    private var beat = 0.0
+    /// Demander une surface peut retenir une seconde quand la fenêtre est cachée : sur une file à ce bloc, jamais sur le fil partagé.
+    private let surfaces = DispatchQueue(label: "KyberNow bloc, surface", qos: .userInteractive)
+    private var asking = false
+    private var latest: KnBlockFrame?
+    private var dirty = false
 
     /// `assets` : où lire les images des produits. D'office, celles de l'app, à plat dans ses ressources.
     init(shape: Shape = .block, place: Place, tint: Tint = .spectre, dark: Bool = true,
-         assets: @escaping CrystalBlockEngine.Assets = { Bundle.main.url(forResource: $0, withExtension: "webp") }) {
+         assets: @escaping CrystalBlockLibrary.Assets = { Bundle.main.url(forResource: $0, withExtension: "webp") }) {
         state = kn_block_new(shape.rawValue, tint.rawValue, dark, place)
-        engine = try? CrystalBlockEngine(assets: assets)
         look = .init(stele: shape == .stele, glacier: tint == .glacier, dark: dark)
-        layer.device = engine?.device
-        layer.pixelFormat = CrystalBlockEngine.pixelFormat
-        layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)   // comme la vidéo SDR : pas de saut de couleur
-        layer.framebufferOnly = true
-        layer.isOpaque = true
-        layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "opaque": NSNull()]
-        // Les textures, hors du fil de l'interface : une trentaine de millisecondes.
+        self.assets = assets
+        layer.actions = ["sublayers": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "opacity": NSNull()]
+        // Compiler et lire les textures : hors du fil de l'interface, avant tout autre appel.
         CrystalBlockClock.shared.perform { [weak self] in self?.load() }
     }
 
     deinit {
-        clock?.invalidate()
+        let clock = clock, spare = spare
+        CrystalBlockClock.shared.perform {
+            clock?.invalidate()
+            if let spare { CFRunLoopTimerInvalidate(spare) }
+        }
         kn_block_free(state)
     }
 
     private func load() {
-        let (look, images) = lock.withLock { (self.look, launching || self.look.stele) }
-        if !look.stele { try? engine?.prepare(look, live: true) }
-        if images { try? engine?.prepare(look, live: false) }
-        lock.withLock { ready = true }
-        wake()
+        let wants = kn_block_wants(state)
+        // Une vignette ne demande rien : l'image fixe, sans moteur.
+        guard wants != 0 else { return fall() }
+        do {
+            let library = try CrystalBlockLibrary.shared(assets)
+            if wants & 1 != 0 { try library.prepare(look, live: true) }
+            if wants & 2 != 0 { try library.prepare(look, live: false) }
+            engine = CrystalBlockEngine(library)
+        } catch {
+            NSLog("bloc : %@", String(describing: error))
+            fall()
+        }
+    }
+
+    /// Rien ne peut être dessiné : les images fixes, et des fondus à la place des gestes.
+    private func fall() {
+        engine = nil
+        picture = nil
+        kn_block_set_still(state, true)
+        let s = CrystalBlockStill(assets)
+        s.setPicture(image)
+        still = s
+        CrystalBlockStill.quietly {
+            metal?.removeFromSuperlayer()
+            metal = nil
+            layer.addSublayer(s.layer)
+        }
     }
 
     // MARK: - Appels
 
-    /// Change l'état, puis redemande une image.
-    private func change(_ body: () -> Void) {
-        lock.withLock { body(); dirty = true }
-        wake()
-    }
-
-    /// La même, si l'appel a changé quelque chose : une souris qui passe ne réveille pas un bloc ouvert.
-    private func maybe(_ body: () -> Bool) {
-        let changed = lock.withLock { let c = body(); if c { dirty = true }; return c }
-        if changed { wake() }
-    }
-
-    func setDark(_ on: Bool) { change { look.dark = on; kn_block_set_dark(state, on) } }
-    func setLook(_ shape: Shape, _ tint: Tint) {
-        change {
-            look.stele = shape == .stele
-            look.glacier = tint == .glacier
-            kn_block_set_look(state, shape.rawValue, tint.rawValue)
+    /// À son tour sur le fil du bloc, puis une image. Faux : rien n'a changé, on ne redessine pas.
+    private func call(_ body: @escaping (CrystalBlock) -> Bool) {
+        CrystalBlockClock.shared.perform { [weak self] in
+            guard let self, body(self) else { return }
+            self.dirty = true
+            self.wake()
         }
     }
-    func setVeil(_ v: Double) { change { kn_block_set_veil(state, v) } }
-    func setFixed(_ on: Bool) { change { kn_block_set_fixed(state, on) } }
-    /// En images plutôt que vivant.
-    func setPictures(_ on: Bool) { change { kn_block_set_pictures(state, on) } }
-    func setReduced(_ on: Bool) { change { kn_block_set_reduced(state, on) } }
-    /// Où la session montre la vidéo, en points de la surface : l'image de la plongée finit exactement là.
-    func setStage(_ r: CGRect?) { change { kn_block_set_stage(state, r.map { KnBlockRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) } ?? KnBlockRect()) } }
-    func setAlive(_ on: Bool) { change { kn_block_set_alive(state, on) } }
-    func setPart(_ part: Double, ms: Double = 420) { change { kn_block_set_part(state, part, ms) } }
-    func setPlace(_ p: Place) { change { kn_block_set_place(state, p) } }
-    func move(to p: Place, ms: Double) { change { kn_block_move_to(state, p, ms) } }
-    /// Le pointeur sur la surface, origine en haut ; `nil` : sorti.
-    func pointer(_ p: CGPoint?) { maybe { p.map { kn_block_pointer(state, $0.x, $0.y) } ?? kn_block_pointer_left(state) } }
-    /// Penche le bloc sans pointeur : télécommande, doigt qui glisse (`now`). 1 vaut neuf degrés.
-    func lean(x: Double, y: Double, now: Bool = false) { maybe { kn_block_lean(state, x, y, now) } }
+    private func change(_ body: @escaping (CrystalBlock) -> Void) { call { body($0); return true } }
 
-    func beam(_ share: Double, ms: Double) { change { kn_block_beam(state, share, ms) } }
-    func open() { change { kn_block_open(state) } }
-    func videoReady() {
-        layer.isOpaque = false
-        change { kn_block_video_ready(state) }
+    func setDark(_ on: Bool) { change { $0.look.dark = on; kn_block_set_dark($0.state, on) } }
+    func setLook(_ shape: Shape, _ tint: Tint) {
+        change {
+            $0.look.stele = shape == .stele
+            $0.look.glacier = tint == .glacier
+            kn_block_set_look($0.state, shape.rawValue, tint.rawValue)
+        }
     }
-    func close(to p: Place? = nil) { change { if let p { kn_block_close_to(state, p) } else { kn_block_close(state) } } }
+    func setVeil(_ v: Double) { change { kn_block_set_veil($0.state, v) } }
+    func setFixed(_ on: Bool) { change { kn_block_set_fixed($0.state, on) } }
+    /// En images plutôt que vivant.
+    func setPictures(_ on: Bool) { change { kn_block_set_pictures($0.state, on) } }
+    func setReduced(_ on: Bool) { change { kn_block_set_reduced($0.state, on) } }
+    /// Où la session montre la vidéo, en points de la surface : l'image de la plongée finit exactement là.
+    func setStage(_ r: CGRect?) {
+        let a = r.map { KnBlockRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) } ?? KnBlockRect()
+        change { kn_block_set_stage($0.state, a); $0.still?.stage = r }
+    }
+    func setAlive(_ on: Bool) { change { kn_block_set_alive($0.state, on) } }
+    /// À demi éteint, pour les pages d'attente et d'échec : de 0, éteint, à 1, en ligne ; même courbe que `setAlive`.
+    func setLife(_ life: Double, ms: Double = 700) { change { kn_block_set_life($0.state, life, ms) } }
+    func setPart(_ part: Double, ms: Double = 420) { change { kn_block_set_part($0.state, part, ms) } }
+    func setPlace(_ p: Place) { change { kn_block_set_place($0.state, p) } }
+    func move(to p: Place, ms: Double) { change { kn_block_move_to($0.state, p, ms) } }
+    /// Le pointeur sur la surface, origine en haut ; `nil` : sorti.
+    func pointer(_ p: CGPoint?) { call { b in p.map { kn_block_pointer(b.state, $0.x, $0.y) } ?? kn_block_pointer_left(b.state) } }
+    /// Penche le bloc sans pointeur : télécommande, doigt qui glisse (`now`). 1 vaut neuf degrés.
+    func lean(x: Double, y: Double, now: Bool = false) { call { kn_block_lean($0.state, x, y, now) } }
+
+    func beam(_ share: Double, ms: Double) { change { kn_block_beam($0.state, share, ms) } }
+    func open() { change { kn_block_open($0.state) } }
+    /// Avant, pendant ou après l'ouverture : retenu jusqu'à `close`.
+    func videoReady() { change { kn_block_video_ready($0.state) } }
+    func close(to p: Place? = nil) { change { b in if let p { kn_block_close_to(b.state, p) } else { kn_block_close(b.state) } } }
     /// Fige le trait et l'ouverture : vitrine des captures.
-    func pose(beam: Double, opening: Double) { change { kn_block_pose(state, beam, opening) } }
+    func pose(beam: Double, opening: Double) { change { kn_block_pose($0.state, beam, opening) } }
     /// Le démarrage de l'app, depuis la place du bloc sur l'image fixe du système. À appeler avant la première image.
-    func startup(_ kind: Startup, from: Place, to: Place) { change { launching = true; kn_block_startup(state, kind.rawValue, from, to) } }
+    func startup(_ kind: Startup, from: Place, to: Place) {
+        change {
+            kn_block_startup($0.state, kind.rawValue, from, to)
+            // Les images de la première image, avant l'animation.
+            try? $0.engine?.library.prepare($0.look, live: false)
+        }
+    }
     /// Opacité de l'accueil et sa descente restante, à `ms` de la première image.
     static func home(first: Bool = false, at ms: Double) -> (opacity: Double, shift: Double) {
         var o = 0.0, s = 0.0
@@ -135,29 +176,19 @@ final class CrystalBlock: @unchecked Sendable {
         return (o, s)
     }
 
-    /// La dernière image de l'ordinateur ; `nil` : aucune. Réduite et envoyée à la carte hors du fil de l'interface.
+    /// La dernière image de l'ordinateur ; `nil` : aucune. Les appels faits ensuite prennent effet après elle.
     func setPicture(_ image: CGImage?) {
-        let order = lock.withLock { pictureOrder += 1; return pictureOrder }
-        CrystalBlockClock.shared.perform { [weak self] in
-            guard let self else { return }
-            let t = image.flatMap { self.engine?.makePicture($0) }
-            self.change {
-                guard order == self.pictureOrder else { return }
-                self.picture = t
-                self.pending = .some(t)
-                kn_block_set_picture(self.state, Double(t?.width ?? 0), Double(t?.height ?? 0))
-            }
+        change { b in
+            b.image = image
+            b.still?.setPicture(image)
+            b.picture = image.flatMap { b.engine?.library.makePicture($0) }
+            b.laid = false
+            // Au niveau fixe, la taille du fichier suffit.
+            kn_block_set_picture(b.state, Double(b.picture?.width ?? image?.width ?? 0), Double(b.picture?.height ?? image?.height ?? 0))
         }
     }
 
     // MARK: - Horloge
-
-    /// Le démarrage commence par le bloc en images.
-    private var launching = false
-    /// Sur le fil du bloc seulement, comme le moteur.
-    private var clock: CADisplayLink?
-    private var waking = false
-    private var attached = false
 
     /// La vue donne l'horloge de son écran, ou la retire en quittant la fenêtre. Sur le fil de l'interface.
     func attach(_ make: ((Any, Selector) -> CADisplayLink?)?) {
@@ -168,7 +199,7 @@ final class CrystalBlock: @unchecked Sendable {
             self.clock?.invalidate()
             self.clock = link
             link?.add(to: .current, forMode: .common)
-            self.lock.withLock { self.waking = false; self.attached = link != nil }
+            self.dirty = true
             self.wake()
         }
     }
@@ -177,74 +208,140 @@ final class CrystalBlock: @unchecked Sendable {
     func resize(_ s: CGSize, scale: CGFloat) {
         guard s.width > 0, s.height > 0 else { return }
         change {
-            size = s
-            layer.contentsScale = scale
-            kn_block_set_surface(state, s.width, s.height, scale)
+            $0.size = s
+            $0.scale = scale
+            kn_block_set_surface($0.state, s.width, s.height, scale)
         }
     }
 
-    /// Relance l'horloge si elle dort.
+    /// Relance les horloges si elles dorment.
     private func wake() {
-        let go = lock.withLock { () -> Bool in
-            guard ready, attached, !waking, size.width > 0 else { return false }
-            waking = true
-            return true
+        clock?.isPaused = false
+        guard spare == nil else { return }
+        beat = CACurrentMediaTime()
+        let t = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 0.1, 0.05, 0, 0) { [weak self] _ in
+            // Au repos, rien ne presse : un démarrage attend d'être vu.
+            guard let self, CACurrentMediaTime() - self.beat > 0.1, kn_block_phase(self.state) != 0 else { return }
+            self.step(CACurrentMediaTime(), draws: false)
         }
-        if go { CrystalBlockClock.shared.perform { [weak self] in self?.clock?.isPaused = false } }
+        CFRunLoopAddTimer(CFRunLoopGetCurrent(), t, .commonModes)
+        spare = t
+    }
+
+    private func sleep() {
+        clock?.isPaused = true
+        if let spare { CFRunLoopTimerInvalidate(spare) }
+        spare = nil
     }
 
     fileprivate func tick(_ link: CADisplayLink) {
-        guard let engine else { return link.isPaused = true }
-        var frame = KnBlockFrame()
-        // Le verrou ne couvre que le calcul : attendre une surface libre ne retient jamais l'interface.
-        let (look, next, last) = lock.withLock {
-            kn_block_tick(state, link.targetTimestamp * 1000, &frame)
-            launching = false
-            dirty = false
-            defer { pending = nil }
-            return (self.look, pending, picture)
+        beat = CACurrentMediaTime()
+        step(link.targetTimestamp, draws: true)
+    }
+
+    private func step(_ time: CFTimeInterval, draws: Bool) {
+        var f = KnBlockFrame()
+        kn_block_tick(state, time * 1000, &f)
+        dirty = false
+        let now = Phase(rawValue: f.phase) ?? .rest
+        if let still {
+            still.show(f, look, kn_block_place(state), size, veil: 0.3, gone: now == .gone)
+        } else if now == .gone {
+            leave()
+        } else if draws, size.width > 0 {
+            do { try paint(f, now) } catch { NSLog("bloc : %@", String(describing: error)); fall(); dirty = true }
         }
-        if frame.capture { engine.capture() }
-        if let next { engine.setPicture(next) }
-        let now = Phase(rawValue: frame.phase) ?? .rest
-        var missed = false
-        if now == .gone {
-            if !resting {
-                // La vidéo a pris la place : la surface ne garde plus qu'un pixel transparent.
-                resting = true
-                engine.rest()
-                layer.drawableSize = CGSize(width: 1, height: 1)
-                if let d = layer.nextDrawable() { engine.draw(frame, look, to: d.texture, present: d) }
-                engine.rest()
-            }
-        } else {
-            if resting { resting = false; engine.setPicture(last) }
-            let s = CGSize(width: Int(frame.width), height: Int(frame.height))
-            if layer.drawableSize != s { layer.drawableSize = s }
-            if let d = layer.nextDrawable() {
-                engine.draw(frame, look, to: d.texture, present: d) { [weak self] ms in
-                    guard let self else { return }
-                    self.onRender?(ms)
-                    if frame.moving { self.lock.withLock { _ = kn_block_rendered(self.state, ms) } }
-                }
-            } else {
-                missed = true
-            }
-        }
-        // Un appel venu pendant le dessin a pu changer l'état : l'horloge fait alors un tour de plus.
-        lock.withLock {
-            let more = frame.moving || missed || dirty
-            dirty = false
-            if !more { waking = false; link.isPaused = true }
-        }
-        onFrame?(frame)
+        onFrame?(f)
         if now != phase {
             phase = now
-            DispatchQueue.main.async { [self] in
-                if now != .opening, now != .inside, now != .handing, now != .gone { layer.isOpaque = true }
-                onPhase?(now)
+            DispatchQueue.main.async { [weak self] in self?.onPhase?(now) }
+        }
+        if !f.moving, !dirty { sleep() }
+    }
+
+    /// Prépare l'image et demande une surface ; `got` l'y dessine.
+    private func paint(_ f: KnBlockFrame, _ now: Phase) throws {
+        guard let engine else { return }
+        let surface = metal ?? enter(engine.library.device)
+        if f.capture { try engine.capture() }
+        if !laid { engine.setPicture(picture); laid = true }
+        // Transparente dès le passage à la vidéo ; de nouveau opaque une image après la dernière qui ne l'était pas.
+        let opaque = f.cover >= 1 && covered && now != .handing
+        covered = f.cover >= 1
+        let s = CGSize(width: Int(f.width), height: Int(f.height))
+        if surface.isOpaque != opaque || surface.frame.size != size {
+            CrystalBlockStill.quietly {
+                surface.isOpaque = opaque
+                surface.frame = CGRect(origin: .zero, size: size)
             }
         }
+        latest = f
+        guard !asking else { return }
+        if surface.drawableSize != s { surface.drawableSize = s }
+        asking = true
+        surfaces.async { [weak self] in
+            let d = surface.nextDrawable()
+            CrystalBlockClock.shared.perform { self?.got(d, surface) }
+        }
+    }
+
+    /// La surface demandée est là : elle reçoit l'image la plus récente. Rien : la fenêtre est cachée, `refresh` y reviendra.
+    private func got(_ d: CAMetalDrawable?, _ surface: CAMetalLayer) {
+        asking = false
+        guard surface === metal, let engine, let f = latest else { return }
+        guard let d, d.texture.width == Int(f.width), d.texture.height == Int(f.height) else {
+            if d != nil { dirty = true; wake() }
+            return
+        }
+        latest = nil
+        do {
+            try engine.draw(f, look, to: d.texture, present: d) { [weak self] ms in
+                self?.onRender?(ms)
+                guard f.moving else { return }
+                CrystalBlockClock.shared.perform { if let self { _ = kn_block_rendered(self.state, ms) } }
+            }
+        } catch {
+            NSLog("bloc : %@", String(describing: error))
+            fall()
+            dirty = true
+            wake()
+        }
+    }
+
+    /// La fenêtre se voit de nouveau.
+    func refresh() { change { _ in } }
+
+    /// Une surface neuve : au premier dessin, et au retour d'une session.
+    private func enter(_ device: MTLDevice) -> CAMetalLayer {
+        let m = CAMetalLayer()
+        m.device = device
+        m.pixelFormat = CrystalBlockLibrary.pixelFormat
+        m.colorspace = CGColorSpace(name: CGColorSpace.sRGB)   // comme la vidéo SDR : pas de saut de couleur
+        m.framebufferOnly = true
+        m.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "opaque": NSNull()]
+        CrystalBlockStill.quietly {
+            m.frame = CGRect(origin: .zero, size: size)
+            m.contentsScale = scale
+            layer.addSublayer(m)
+            layer.isHidden = false
+        }
+        metal = m
+        laid = false
+        return m
+    }
+
+    /// La vidéo a pris la place : la surface quitte l'écran, ses images avec elle.
+    private func leave() {
+        guard let m = metal else { return }
+        CrystalBlockStill.quietly {
+            layer.isHidden = true
+            m.removeFromSuperlayer()
+        }
+        metal = nil
+        latest = nil
+        engine?.rest()
+        laid = false
+        covered = true
     }
 }
 
@@ -258,7 +355,7 @@ private final class CrystalBlockProxy: NSObject {
 }
 
 /// Le fil des blocs : une boucle qui dort tant que rien ne bouge.
-private final class CrystalBlockClock: Thread {
+final class CrystalBlockClock: Thread {
     static let shared: CrystalBlockClock = { let t = CrystalBlockClock(); t.name = "KyberNow bloc"; t.qualityOfService = .userInteractive; t.start(); return t }()
     private var loop: CFRunLoop?
     private let started = DispatchSemaphore(value: 0)

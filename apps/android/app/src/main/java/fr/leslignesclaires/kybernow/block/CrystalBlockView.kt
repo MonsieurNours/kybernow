@@ -3,6 +3,8 @@ package fr.leslignesclaires.kybernow.block
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -15,6 +17,7 @@ import android.os.HandlerThread
 import android.provider.Settings
 import android.util.Log
 import android.view.Choreographer
+import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import java.io.InputStream
@@ -34,9 +37,12 @@ data class BlockPlace(val x: Double, val y: Double, val side: Double)
  *     vue.videoReady()                // la vidéo est affichée, sous la vue
  *     vue.close()                     // sortir ; repart de là où il en est
  *
- * Un fil et une horloge à lui, qui dorment tant que rien ne bouge. Décoratif : caché au lecteur d'écran.
+ * Un fil, un contexte et des textures pour tous les blocs de l'app ; rien ne tourne tant que rien ne bouge. Les appels
+ * y prennent leur tour dans l'ordre. Quoi qu'il arrive au dessin (pas d'OpenGL ES, image illisible, vue cachée), les
+ * phases avancent et [onPhase] est appelé : une connexion ne l'attend jamais. Décoratif : caché au lecteur d'écran.
  *
- * [read] lit une image des produits par son nom, sans extension : d'office `bloc/<nom>.webp` dans les ressources de l'app.
+ * [read] lit une image des produits par son nom, sans extension : d'office `bloc/<nom>.webp` dans les ressources de
+ * l'app. [large] : textures de 960 pixels ; 480 sur un téléviseur.
  */
 class CrystalBlockView(
     context: Context,
@@ -44,6 +50,7 @@ class CrystalBlockView(
     private var shape: Shape = Shape.Block,
     private var tint: Tint = Tint.Spectre,
     private var dark: Boolean = true,
+    private val large: Boolean = true,
     private val read: (String) -> InputStream = { context.assets.open("bloc/$it.webp") },
 ) : TextureView(context), TextureView.SurfaceTextureListener {
     enum class Shape { Block, Stele }
@@ -57,21 +64,19 @@ class CrystalBlockView(
     /** Chaque image dessinée, sur le fil du bloc : mesures seulement. */
     var onFrame: (() -> Unit)? = null
 
-    private val thread = HandlerThread("KyberNow bloc", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
-    private val handler = Handler(thread.looper)
+    private val thread get() = Shared.handler
 
     // Sur le fil du bloc seulement.
-    private var h = NativeBlock.create(shape.ordinal, tint.ordinal, dark, place.x, place.y, place.side)
-    private var egl: Egl? = null
-    private var level = 0
-    private val dressed = arrayOfNulls<String>(2)
-    private var pending: Bitmap? = null
-    private var hasPending = false
+    private var h = NativeBlock.create(shape.ordinal, tint.ordinal, dark, large, place.x, place.y, place.side)
+    private var where = place
+    private var stage: RectF? = null
+    private var window: Egl.Window? = null
+    private var still: Still? = null
+    private var laid = false
     private var picture: Bitmap? = null
     private var ticking = false
     private var last = 0L
     private var phase = Phase.Rest
-    private var size = 0 to 0
 
     init {
         isOpaque = true
@@ -84,7 +89,7 @@ class CrystalBlockView(
     // Appels, depuis n'importe quel fil
 
     private fun change(body: () -> Unit) {
-        handler.post {
+        thread.post {
             if (h != 0L) {
                 body()
                 wake()
@@ -94,7 +99,7 @@ class CrystalBlockView(
 
     /** Redessine seulement si l'appel a changé quelque chose. */
     private fun maybe(body: () -> Boolean) {
-        handler.post { if (h != 0L && body()) wake() }
+        thread.post { if (h != 0L && body()) wake() }
     }
 
     fun setReduced(on: Boolean) = change { NativeBlock.reduced(h, on) }
@@ -105,9 +110,14 @@ class CrystalBlockView(
     fun setPictures(on: Boolean) = change { NativeBlock.pictures(h, on) }
 
     /** Où la session montre la vidéo, en dp : l'image de la plongée finit exactement là. Largeur nulle : elle remplit la vue. */
-    fun setStage(x: Double, y: Double, width: Double, height: Double) = change { NativeBlock.stage(h, x, y, width, height) }
-    fun setPlace(p: BlockPlace, ms: Double = 0.0) = change { NativeBlock.place(h, p.x, p.y, p.side, ms) }
+    fun setStage(x: Double, y: Double, width: Double, height: Double) = change {
+        stage = if (width > 0) RectF(x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat()) else null
+        NativeBlock.stage(h, x, y, width, height)
+    }
+    fun setPlace(p: BlockPlace, ms: Double = 0.0) = change { where = p; NativeBlock.place(h, p.x, p.y, p.side, ms) }
     fun setAlive(on: Boolean) = change { NativeBlock.alive(h, on) }
+    /** À demi éteint, pour les pages d'attente et d'échec : de 0, éteint, à 1, en ligne ; même courbe que [setAlive]. */
+    fun setLife(life: Double, ms: Double = 700.0) = change { NativeBlock.life(h, life, ms) }
     fun setPart(part: Double, ms: Double = 420.0) = change { NativeBlock.part(h, part, ms) }
 
     /** Penche le bloc : télécommande, doigt qui glisse ([now]). 1 vaut neuf degrés. */
@@ -117,6 +127,7 @@ class CrystalBlockView(
     fun pointer(at: Pair<Double, Double>?) = maybe { NativeBlock.pointer(h, at?.first ?: Double.NaN, at?.second ?: Double.NaN) }
     fun beam(share: Double, ms: Double) = change { NativeBlock.beam(h, share, ms) }
     fun open() = change { NativeBlock.open(h) }
+    /** Avant, pendant ou après l'ouverture : retenu jusqu'à [close]. */
     fun videoReady() = change { NativeBlock.videoReady(h) }
     fun close(to: BlockPlace? = null) = change { NativeBlock.close(h, to?.x ?: 0.0, to?.y ?: 0.0, to?.side ?: 0.0) }
 
@@ -132,47 +143,44 @@ class CrystalBlockView(
         if (b != null && b.width > 1920) b = Bitmap.createScaledBitmap(b, 1920, b.height * 1920 / b.width, true)
         if (b != null && b.config != Bitmap.Config.ARGB_8888) b = b.copy(Bitmap.Config.ARGB_8888, false)
         picture = b
-        pending = b
-        hasPending = true
+        laid = false
         NativeBlock.setPicture(h, (b?.width ?: 0).toDouble(), (b?.height ?: 0).toDouble())
     }
 
     // Surface
 
     override fun onSurfaceTextureAvailable(s: SurfaceTexture, width: Int, height: Int) {
-        // Une densité plus basse que celle de l'écran : la surface a la taille du rendu, Android l'étire.
-        val scale = resources.displayMetrics.density.toDouble()
-        handler.post {
-            if (h == 0L) return@post
-            size = width to height
-            val e = egl ?: Egl.create()?.also { egl = it }
-            if (e == null || !e.attach(s)) {
-                Log.w("KyberNow", "bloc : pas d'OpenGL ES")
-                return@post
+        val scale = resources.displayMetrics.density
+        thread.post {
+            if (h == 0L) return@post s.release()
+            NativeBlock.surface(h, (width / scale).toDouble(), (height / scale).toDouble(), scale.toDouble())
+            // Une vignette, ou un appareil sans OpenGL ES : l'image fixe, dessinée par Android.
+            if (still == null) {
+                window = if (NativeBlock.wants(h) == 0) null else Shared.window(s)
+                if (window == null) fall() else NativeBlock.attach(h)
+                // Tout ce qui servira sous peu, avant la première image : ni lecture ni préparation pendant le démarrage.
+                if (window != null) { if (dress()) NativeBlock.warm(h) else fall() }
             }
-            if (level == 0) {
-                level = NativeBlock.start(h)
-                hasPending = true
-                pending = picture
-            }
-            NativeBlock.surface(h, width / scale, height / scale, scale)
+            still?.attach(s, width, height, scale)
+            laid = false
             wake()
         }
     }
 
     override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, width: Int, height: Int) {
-        val scale = resources.displayMetrics.density.toDouble()
+        val scale = resources.displayMetrics.density
         change {
-            size = width to height
-            NativeBlock.surface(h, width / scale, height / scale, scale)
+            NativeBlock.surface(h, (width / scale).toDouble(), (height / scale).toDouble(), scale.toDouble())
+            still?.attach(s, width, height, scale)
         }
     }
 
     override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
         // La surface est rendue une fois le fil du bloc sorti d'elle.
-        handler.post {
-            stop()
-            egl?.detach()
+        thread.post {
+            still?.detach()
+            window?.destroy()
+            window = null
             s.release()
         }
         return false
@@ -182,96 +190,115 @@ class CrystalBlockView(
 
     /** La vue ne servira plus. */
     fun release() {
-        handler.post {
-            stop()
-            egl?.destroy()
-            egl = null
+        thread.post {
+            sleep()
+            still?.detach()
+            window?.destroy()
+            window = null
+            Shared.idle()
             if (h != 0L) NativeBlock.destroy(h)
             h = 0L
-            thread.quitSafely()
         }
+    }
+
+    /** Rien ne peut être dessiné : les images fixes, et des fondus à la place des gestes. */
+    private fun fall() {
+        window?.destroy()
+        window = null
+        NativeBlock.still(h, true)
+        still = Still(read)
     }
 
     // Horloge
 
-    private val tick = Choreographer.FrameCallback { draw(it) }
+    private val tick = Choreographer.FrameCallback { step(it, true) }
+
+    /** Une seconde horloge, lente : si celle de l'écran s'arrête (écran éteint, vue pas encore posée), l'état avance quand même. */
+    private val spare = object : Runnable {
+        override fun run() {
+            if (!ticking || h == 0L) return
+            // Au repos, rien ne presse : un démarrage attend d'être vu.
+            if (System.nanoTime() - last > 100_000_000L && NativeBlock.busy(h)) step(System.nanoTime(), false)
+            if (ticking) thread.postDelayed(this, 50)
+        }
+    }
 
     private fun wake() {
-        if (ticking || level == 0 || egl?.attached != true) return
+        if (ticking) return
         ticking = true
-        last = 0L
+        last = System.nanoTime()
         Choreographer.getInstance().postFrameCallback(tick)
+        thread.postDelayed(spare, 100)
     }
 
-    private fun stop() {
+    private fun sleep() {
         ticking = false
         Choreographer.getInstance().removeFrameCallback(tick)
+        thread.removeCallbacks(spare)
     }
 
-    private fun draw(nanos: Long) {
-        val e = egl
-        if (!ticking || h == 0L || e == null) return
-        if (last != 0L) {
-            // Pas de durée de rendu sûre partout : une image qui dépasse nettement la cadence est trop longue.
-            val ms = (nanos - last) / 1e6
-            NativeBlock.rendered(h, if (ms > 25) ms else 0.0)
-        }
-        last = nanos
+    private fun step(nanos: Long, draws: Boolean) {
+        if (!ticking || h == 0L) return
+        if (window == null && still == null && !NativeBlock.busy(h)) return sleep()
+        last = System.nanoTime()
+        val e = window
+        val ready = e != null && e.current()
+        if (!ready) Shared.idle()
         val bits = NativeBlock.tick(h, nanos / 1e6)
         val moving = bits and 1 != 0
+        val program = bits shr 1 and 3
         val now = Phase.entries[bits shr 4 and 15]
-        dress(bits shr 1 and 1)
-        // Retour de session : l'image rendue pendant la vidéo reprend sa place avant le premier dessin.
-        if (phase == Phase.Gone && now != Phase.Gone && !hasPending) {
-            pending = picture
-            hasPending = true
-        }
-        if (hasPending && now != Phase.Gone) {
-            val b = pending
-            NativeBlock.picture(h, b?.width ?: 0, b?.height ?: 0, b?.let(::pixels))
-            pending = null
-            hasPending = false
-        }
-        if (now != Phase.Gone) {
-            val s = NativeBlock.size(h)
-            e.resize(s and 0xFFFF, s ushr 16)
-            NativeBlock.draw(h, s and 0xFFFF, s ushr 16)
-            e.swap(nanos)
-        } else if (phase != Phase.Gone) {
-            // La vidéo a pris la place : l'image est rendue, les textures du bloc restent pour revenir sans attendre.
-            NativeBlock.picture(h, 0, 0, null)
+        val fixed = still
+        when {
+            fixed != null -> if (now != Phase.Gone) fixed.draw(picture, where, dark, shape, tint, stage, (bits shr 16 and 255) / 255f)
+            !ready || !draws -> {}
+            now == Phase.Gone -> if (phase != Phase.Gone) {
+                // La vidéo a pris la place : l'image est rendue, les textures du bloc restent pour revenir sans attendre.
+                NativeBlock.rest(h)
+                laid = false
+            }
+            program == 2 || !dress() -> fall()
+            else -> {
+                if (!laid) {
+                    val b = picture
+                    NativeBlock.picture(h, b?.width ?: 0, b?.height ?: 0, b?.let(::pixels))
+                    laid = true
+                }
+                val s = NativeBlock.size(h)
+                e.resize(s and 0xFFFF, s ushr 16)
+                NativeBlock.draw(h, s and 0xFFFF, s ushr 16)
+                if (!e.swap(nanos)) {
+                    Shared.lose()
+                    fall()
+                }
+            }
         }
         val cover = (bits shr 8 and 255) / 255f
         val turned = now != phase
         phase = now
         if (turned || cover < 1f) {
             post {
+                // Partie : invisible, elle n'ajoute rien au chemin de la vidéo.
+                visibility = if (now == Phase.Gone) INVISIBLE else VISIBLE
                 if (alpha != cover) alpha = cover
                 if (turned) onPhase?.invoke(now)
             }
         }
         onFrame?.invoke()
-        if (moving) Choreographer.getInstance().postFrameCallback(tick) else ticking = false
+        if (!moving) sleep() else if (draws) Choreographer.getInstance().postFrameCallback(tick)
     }
 
-    /** Les textures que demande l'image, si elles ont changé. Ordre : im, cx, cy, gc, dc, lu, fa, de, so. */
-    private fun dress(program: Int) {
-        val theme = if (dark) "nuit" else "jour"
-        val color = if (tint == Tint.Glacier) "glacier" else "spectre"
-        val names = if (program == 0) {
-            mapOf(1 to "carte-x", 2 to "carte-y", 3 to "g-cle", 4 to "d-cle", 5 to "lumiere", 6 to "facettes")
-        } else {
-            mapOf(3 to "g-$theme", 4 to if (shape == Shape.Stele) "d-rubis-$theme" else "d-$color-$theme", 7 to "d-eteint-$theme", 8 to "sol-$color")
-        }
-        val key = names.toString()
-        if (dressed[program] == key) return
-        dressed[program] = key
+    /** Lit ce que demandera l'image et ce qui servira sous peu. Faux : une image est illisible. */
+    private fun dress(): Boolean {
+        val names = NativeBlock.missing(h)
+        if (names.isEmpty()) return true
         // Les octets du fichier, tels quels : ni alpha multiplié, ni changement de taille.
         val o = BitmapFactory.Options().apply { inPremultiplied = false; inScaled = false }
-        for ((slot, name) in names) {
-            val b = read(name).use { BitmapFactory.decodeStream(it, null, o) } ?: error("bloc : $name illisible")
-            NativeBlock.texture(h, program, slot, b.width, b.height, pixels(b))
-            b.recycle()
+        return names.split('\n').withIndex().all { (at, name) ->
+            runCatching {
+                val b = read(name.substringAfterLast('/')).use { BitmapFactory.decodeStream(it, null, o) } ?: return@runCatching false
+                NativeBlock.load(h, at, b.width, b.height, pixels(b)).also { b.recycle() }
+            }.onFailure { Log.w("KyberNow", "bloc : $name illisible", it) }.getOrDefault(false)
         }
     }
 
@@ -279,51 +306,135 @@ class CrystalBlockView(
         check(b.rowBytes == b.width * 4) { "image du bloc : lignes de ${b.rowBytes} octets" }
         return ByteBuffer.allocateDirect(b.byteCount).order(ByteOrder.nativeOrder()).also { b.copyPixelsToBuffer(it) }
     }
+
+    companion object {
+        /** L'app manque de mémoire (`onTrimMemory`) : les textures se relisent en une trentaine de millisecondes. */
+        fun trim() {
+            Shared.handler.post { if (Shared.level > 0) { Shared.idle(); NativeBlock.trim() } }
+        }
+    }
 }
 
-/** Un contexte OpenGL ES sur la surface de la vue ; il survit à la surface. */
-private class Egl(private val display: EGLDisplay, private val config: EGLConfig, private val context: EGLContext) {
-    private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
-    private var texture: SurfaceTexture? = null
-    private var size = 0 to 0
-    val attached get() = surface != EGL14.EGL_NO_SURFACE
+/** Le niveau fixe : le bloc fermé et l'image de l'ordinateur, dessinés par Android dans la même vue. */
+private class Still(private val read: (String) -> InputStream) {
+    private var surface: Surface? = null
+    private var scale = 1f
+    private val images = HashMap<String, Bitmap?>()
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-    fun attach(s: SurfaceTexture): Boolean {
-        texture = s
-        size = 0 to 0
-        surface = EGL14.eglCreateWindowSurface(display, config, s, intArrayOf(EGL14.EGL_NONE), 0)
-        return attached && EGL14.eglMakeCurrent(display, surface, surface, context)
-    }
-
-    /** La surface prend la taille du rendu dès l'image suivante. */
-    fun resize(w: Int, h: Int) {
-        if (size == w to h) return
-        size = w to h
-        val s = texture ?: return
-        s.setDefaultBufferSize(w, h)
+    fun attach(s: SurfaceTexture, width: Int, height: Int, density: Float) {
         detach()
-        surface = EGL14.eglCreateWindowSurface(display, config, s, intArrayOf(EGL14.EGL_NONE), 0)
-        texture = s
-        EGL14.eglMakeCurrent(display, surface, surface, context)
-    }
-
-    fun swap(nanos: Long) {
-        EGLExt.eglPresentationTimeANDROID(display, surface, nanos)
-        EGL14.eglSwapBuffers(display, surface)
+        s.setDefaultBufferSize(width, height)
+        surface = Surface(s)
+        scale = density
     }
 
     fun detach() {
-        if (!attached) return
-        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-        EGL14.eglDestroySurface(display, surface)
-        surface = EGL14.EGL_NO_SURFACE
-        texture = null
+        surface?.release()
+        surface = null
     }
 
-    fun destroy() {
-        detach()
-        EGL14.eglDestroyContext(display, context)
-        EGL14.eglReleaseThread()
+    private fun image(name: String) = images.getOrPut(name) { runCatching { read(name).use(BitmapFactory::decodeStream) }.getOrNull() }
+
+    fun draw(picture: Bitmap?, p: BlockPlace, dark: Boolean, shape: CrystalBlockView.Shape, tint: CrystalBlockView.Tint, stage: RectF?, share: Float) {
+        val s = surface?.takeIf { it.isValid } ?: return
+        val c = runCatching { s.lockCanvas(null) }.getOrNull() ?: return
+        c.drawColor(if (dark) 0xFF05070A.toInt() else 0xFFF2F5F6.toInt())
+        val whole = RectF(0f, 0f, c.width.toFloat(), c.height.toFloat())
+        fun lay(b: Bitmap, area: RectF, fill: Boolean, alpha: Float) {
+            val k = if (fill) maxOf(area.width() / b.width, area.height() / b.height) else minOf(area.width() / b.width, area.height() / b.height)
+            val (w, h) = b.width * k to b.height * k
+            paint.alpha = (alpha * 255).toInt()
+            c.drawBitmap(b, null, RectF(area.centerX() - w / 2, area.centerY() - h / 2, area.centerX() + w / 2, area.centerY() + h / 2), paint)
+        }
+        picture?.let { lay(it, whole, true, 0.3f) }
+        val stele = shape == CrystalBlockView.Shape.Stele
+        val theme = if (dark) "nuit" else "jour"
+        val side = (p.side * scale * if (stele) 0.8 else 1.0).toFloat()
+        val (x, y) = (p.x * scale).toFloat() to (p.y * scale).toFloat()
+        for (name in listOf("g-$theme", if (stele) "d-rubis-$theme" else "d-${if (tint == CrystalBlockView.Tint.Glacier) "glacier" else "spectre"}-$theme"))
+            image(name)?.let { lay(it, RectF(x - side / 2, y - side / 2, x + side / 2, y + side / 2), true, 1f) }
+        if (share > 0) picture?.let { b ->
+            val area = stage?.let { RectF(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale) }
+            if (area != null) { paint.color = 0xFF000000.toInt(); paint.alpha = (share * 255).toInt(); c.drawRect(whole, paint) }
+            lay(b, area ?: whole, area == null, share)
+        }
+        s.unlockCanvasAndPost(c)
+    }
+}
+
+/** Ce que partagent tous les blocs de l'app : un fil, un contexte, un moteur. */
+private object Shared {
+    val handler: Handler by lazy { Handler(HandlerThread("KyberNow bloc", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }.looper) }
+
+    // Sur le fil du bloc seulement.
+    private var egl: Egl? = null
+
+    /** Ce que rend [NativeBlock.start] : 0 tant que le moteur n'a pas démarré, ou s'il ne le peut pas. */
+    var level = 0
+        private set
+
+    fun engine(): Int {
+        if (level > 0) return level
+        val e = egl ?: Egl.create()?.also { egl = it } ?: return 0
+        e.idle()
+        level = NativeBlock.start()
+        return level
+    }
+
+    fun window(s: SurfaceTexture): Egl.Window? = if (engine() == 0) null else egl?.window(s)
+
+    /** Le contexte est perdu : le prochain bloc posé en aura un neuf. */
+    fun lose() {
+        NativeBlock.lose()
+        egl = null
+        level = 0
+    }
+
+    /** Le contexte courant sans surface de vue, pour rendre des textures. */
+    fun idle() { egl?.idle() }
+}
+
+/** Le contexte OpenGL ES de l'app et une petite surface à lui, pour qu'il soit toujours possible de le rendre courant. */
+private class Egl(private val display: EGLDisplay, private val config: EGLConfig, private val context: EGLContext, private val none: EGLSurface) {
+    fun idle() { EGL14.eglMakeCurrent(display, none, none, context) }
+
+    fun window(s: SurfaceTexture): Window? = Window(s).takeIf { it.current() }
+
+    /** La surface d'une vue ; elle prend la taille du rendu, Android l'étire. */
+    inner class Window(private val texture: SurfaceTexture) {
+        private var size = 0 to 0
+        private var surface = make()
+
+        private fun make() = EGL14.eglCreateWindowSurface(display, config, texture, intArrayOf(EGL14.EGL_NONE), 0) ?: EGL14.EGL_NO_SURFACE
+
+        fun current() = surface != EGL14.EGL_NO_SURFACE && EGL14.eglMakeCurrent(display, surface, surface, context)
+
+        // L'envoi n'attend jamais : celui d'une vue cachée retiendrait le fil, et les autres blocs avec. Choreographer donne la cadence.
+        private fun unbound() { EGL14.eglSwapInterval(display, 0) }
+
+        init { if (current()) unbound() }
+
+        fun resize(w: Int, h: Int) {
+            if (size == w to h) return
+            size = w to h
+            texture.setDefaultBufferSize(w, h)
+            destroy()
+            surface = make()
+            if (current()) unbound()
+        }
+
+        /** Faux : le contexte est perdu. */
+        fun swap(nanos: Long): Boolean {
+            EGLExt.eglPresentationTimeANDROID(display, surface, nanos)
+            return EGL14.eglSwapBuffers(display, surface) || EGL14.eglGetError() != EGL14.EGL_CONTEXT_LOST
+        }
+
+        fun destroy() {
+            idle()
+            if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
+            surface = EGL14.EGL_NO_SURFACE
+        }
     }
 
     companion object {
@@ -334,12 +445,18 @@ private class Egl(private val display: EGLDisplay, private val config: EGLConfig
             if (!EGL14.eglInitialize(d, v, 0, v, 1)) return null
             for (version in 3 downTo 2) {
                 val kind = if (version == 3) EGLExt.EGL_OPENGL_ES3_BIT_KHR else EGL14.EGL_OPENGL_ES2_BIT
-                val want = intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, kind, EGL14.EGL_NONE)
+                val want = intArrayOf(
+                    EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, kind,
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE,
+                )
                 val found = arrayOfNulls<EGLConfig>(1)
                 val n = IntArray(1)
                 if (!EGL14.eglChooseConfig(d, want, 0, found, 0, 1, n, 0) || n[0] == 0) continue
                 val c = EGL14.eglCreateContext(d, found[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, version, EGL14.EGL_NONE), 0)
-                if (c != EGL14.EGL_NO_CONTEXT) return Egl(d, found[0]!!, c)
+                if (c == EGL14.EGL_NO_CONTEXT) continue
+                val p = EGL14.eglCreatePbufferSurface(d, found[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
+                if (EGL14.eglMakeCurrent(d, p, p, c)) return Egl(d, found[0]!!, c, p)
+                EGL14.eglDestroyContext(d, c)
             }
             return null
         }
