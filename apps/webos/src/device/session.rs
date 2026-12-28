@@ -705,6 +705,7 @@ pub fn start(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), 
             screen_luminance: None,
             capabilities: None,
             account: Some(access),
+            title: None,
         },
         (None, None, None) => SessionParams {
             console_host: host.address.clone(),
@@ -728,6 +729,7 @@ pub fn start(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), 
             screen_luminance: None,
             capabilities: None,
             account: None,
+            title: None,
         },
     };
     let params = hdr_params(params, hdr);

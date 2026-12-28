@@ -108,6 +108,7 @@ struct Status {
     connected: bool,
     end: Option<String>,
     steam_friend: bool,
+    open: Option<String>,
 }
 
 impl Status {
@@ -123,6 +124,7 @@ impl Status {
             connected: v.connected,
             end: v.end.clone(),
             steam_friend: v.steam_friend,
+            open: v.open.clone(),
         }
     }
 }
@@ -848,6 +850,8 @@ struct Screens {
     asked: Option<Instant>,
     /// L'app ouverte depuis le lanceur, jusqu'à son retour devant.
     opening: Option<Opening>,
+    /// L'app choisie d'avance est ouverte : une fois par prêt.
+    chosen_done: bool,
     /// Le lanceur est devant (sinon, l'app : le fond et les particules s'arrêtent).
     front: bool,
     pad: Pad,
@@ -871,6 +875,7 @@ impl Screens {
             cover: Cover::Idle,
             asked: None,
             opening: None,
+            chosen_done: false,
             front: true,
             pad: Pad::default(),
             pushed_launcher: String::new(),
@@ -912,6 +917,7 @@ impl Screens {
                 self.launcher = None;
                 self.covers.clear();
                 self.covers_on = false;
+                self.chosen_done = false;
                 self.cover = Cover::Idle;
                 let _ = ack.send(());
             }
@@ -1094,15 +1100,31 @@ impl Screens {
             }
             (Page::Launcher, "launch") => {
                 let Some(id) = m["id"].as_str() else { return };
-                let Some(tile) = self.tiles.iter().find(|t| t.id == id) else { return };
-                self.opening = Some(Opening { id: tile.id.clone(), name: tile.name.clone(), at: Instant::now(), seen: false });
-                // L'app ouverte par Admin pourra passer devant le lanceur.
-                system::allow_foreground();
-                post_later("launch", json!({ "id": id }));
-                self.push();
+                self.open_tile(id);
             }
             (Page::Launcher, "giveBack") => post_later("give-back", json!({})),
             _ => {}
+        }
+    }
+
+    /// Une tuile : Admin ouvre l'app, si elle est permise.
+    fn open_tile(&mut self, id: &str) {
+        let Some(tile) = self.tiles.iter().find(|t| t.id == id) else { return };
+        self.opening = Some(Opening { id: tile.id.clone(), name: tile.name.clone(), at: Instant::now(), seen: false });
+        // L'app ouverte par Admin pourra passer devant le lanceur.
+        system::allow_foreground();
+        post_later("launch", json!({ "id": id }));
+        self.push();
+    }
+
+    /// L'app que l'ami a choisie avant d'arriver, une fois son image là : comme
+    /// s'il touchait sa tuile.
+    fn open_chosen(&mut self) {
+        let ready = self.launcher.as_ref().is_some_and(|l| l.ready);
+        let chosen = self.status.as_ref().filter(|s| s.connected && s.end.is_none()).and_then(|s| s.open.clone());
+        if let (true, false, Some(id)) = (ready, self.chosen_done, chosen) {
+            self.chosen_done = true;
+            self.open_tile(&id);
         }
     }
 
@@ -1152,6 +1174,7 @@ impl Screens {
             if self.opening.as_ref().is_some_and(|o| !o.seen && now.duration_since(o.at) > Duration::from_secs(20)) {
                 self.opening = None;
             }
+            self.open_chosen();
             self.push();
         }
     }

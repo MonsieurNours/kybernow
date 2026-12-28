@@ -974,6 +974,12 @@ impl Share {
 
     /// Signe de vie d'un invité. `None` : inconnu (jamais venu, parti, ou
     /// sorti depuis longtemps).
+    /// Un invité accepté, avec son secret.
+    pub fn knows(&self, id: &str, secret: &str) -> bool {
+        let s = self.state.lock().unwrap();
+        s.open.as_ref().is_some_and(|o| o.guests.iter().any(|g| g.id == id && !g.pending && same(secret, &g.secret)))
+    }
+
     pub fn beat(&self, id: &str, secret: &str) -> Option<Beat> {
         let mut s = self.state.lock().unwrap();
         let now = Instant::now();

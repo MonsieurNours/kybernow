@@ -36,7 +36,7 @@ use crate::relay::Via;
 use crate::share::{self, AcceptError, Beat, Guest, JoinError, Origin, Role, ShareDisplay, Snapshot};
 
 /// En-tête du secret d'un invité.
-const GUEST_HEADER: &str = "x-kybernow-guest";
+pub(crate) const GUEST_HEADER: &str = "x-kybernow-guest";
 /// Un invité coupé de Kyber ne peut pas y revenir avec un vieux jeton
 /// pendant ce temps (sa durée de vie, plus une marge).
 const KYBER_BAN_SECONDS: u64 = share::TOKEN_LIFETIME as u64 + 10;
@@ -1127,7 +1127,7 @@ pub struct GuestBody {
     started: Option<crate::start_report::Started>,
 }
 
-fn guest_secret(headers: &HeaderMap) -> String {
+pub(crate) fn guest_secret(headers: &HeaderMap) -> String {
     headers.get(GUEST_HEADER).and_then(|v| v.to_str().ok()).unwrap_or_default().trim().to_string()
 }
 
