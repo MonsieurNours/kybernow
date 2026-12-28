@@ -14,7 +14,7 @@ name: Cœur
 
 on:
   push:
-    branches: [main]
+    branches: [main, refonte-0.90]
     paths:
       - apps/core/**
       - apps/Cargo.toml
@@ -25,7 +25,7 @@ on:
       - scripts/kyber-client-patches.sh
       - .github/workflows/coeur.yml
   pull_request:
-    branches: [main]
+    branches: [main, refonte-0.90]
     paths:
       - apps/core/**
       - apps/Cargo.toml
