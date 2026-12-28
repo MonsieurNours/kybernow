@@ -50,6 +50,7 @@ struct SharingPanel: View {
     let close: () -> Void
     let act: (SharingAction) -> Void
     @Environment(\.kn) private var kn
+    private static let durations = ["n1Hour", "n2Hours", "n4Hours", "untilITakeItBack"]
 
     private var title: String {
         switch facts.tab {
@@ -134,7 +135,7 @@ struct SharingPanel: View {
             intro(t("lend.yourFriendPlaysAloneOn"))
         } else {
             intro(t("lend.yourFriendPlaysAloneOn"))
-            PanelStack(name: t("lend.duration"), ruled: false) { DurationChoice(selection: facts.duration) { act(.duration($0)) } }
+            PanelStack(name: t("lend.duration"), ruled: false) { PanelChoice(label: t("lend.duration"), options: Self.durations.enumerated().map { .init(id: $0, title: t("lend.\($1)")) }, selection: facts.duration, wide: true) { act(.duration($0)) } }
             PanelStack(name: t("lend.steamAccount")) {
                 PanelChoice(label: t("lend.steamAccount"), options: [.init(id: 0, title: t("lend.theirSteamAccount")), .init(id: 1, title: t("lend.yourSteamAccount"))],
                             selection: facts.steam, wide: true) { act(.steam($0)) }
@@ -160,43 +161,6 @@ struct SharingPanel: View {
         PanelButton(title: t(facts.recording == nil ? "recording.record" : "recording.stopRecording"), icon: facts.recording == nil ? .rec : nil, kind: .primary, enabled: !facts.busy) {
             act(.record(facts.recording == nil))
         }
-    }
-}
-
-/// Trois durées sur une ligne, « Jusqu'à ce que je reprenne » dessous.
-private struct DurationChoice: View {
-    let selection: Int
-    let pick: (Int) -> Void
-    @Environment(\.kn) private var kn
-    private let names = ["n1Hour", "n2Hours", "n4Hours", "untilITakeItBack"]
-
-    var body: some View {
-        // Sur une ligne si les quatre y tiennent ; sinon la dernière passe dessous.
-        ViewThatFits(in: .horizontal) {
-            KNShareRow { ForEach(0..<4, id: \.self) { cell($0) } }
-            VStack(spacing: 0) {
-                KNShareRow { ForEach(0..<3, id: \.self) { cell($0) } }
-                cell(3)
-            }
-        }
-        .background(SessionInk.well, in: RoundedRectangle(cornerRadius: 7))
-        .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: t("lend.duration")))
-    }
-
-    private func cell(_ i: Int) -> some View {
-        let on = i == selection, title = t("lend.\(names[i])")
-        return KNPressable(action: { pick(i) }, radius: 7, focusGap: -3) { s in
-            KNText(title, .custom(14.1, weight: 550, leading: 1.35), color: on ? .white : s.hover ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
-                .padding(.horizontal, 11.562)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background {
-                    if on { RoundedRectangle(cornerRadius: 7).fill(SessionInk.chosen).overlay(alignment: .bottom) { kn.accent.frame(height: 2).padding(.horizontal, 11.562).padding(.bottom, 5) } }
-                }
-        }
-        .accessibilityLabel(Text(verbatim: title))
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

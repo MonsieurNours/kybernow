@@ -63,7 +63,6 @@
 		49E3399AD4313547BCAA2ABB /* CameraCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F4F15744E9094F9FACBE85 /* CameraCapture.swift */; };
 		4A8070EFF696AFFAD71A40DC /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94C101B09449F09428C0AF60 /* HomeView.swift */; };
 		4AB9BD99A686E2B42CA68D7B /* SessionPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E3C75D8A9C871A464471DFE /* SessionPanels.swift */; };
-		4CFE95BEEB7F832B4C07FDD4 /* SessionStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87D53565DD3FA5B79DF1D652 /* SessionStats.swift */; };
 		4D9D5CCAB9E1C4BA91B1CF0A /* d-spectre-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = 334B6DCEC64046EFCF38C22B /* d-spectre-nuit.webp */; };
 		50406270A670BB5C2BA37545 /* MenuBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D483541A3EAA9029B05A3FBD /* MenuBar.swift */; };
 		51CA873CE4808893D6712C72 /* petite-allumee-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1729BDE7011A2E2D8746FC7C /* petite-allumee-nuit.webp */; };
@@ -322,7 +321,6 @@
 		8506B1A673D35ECDE48E4AED /* KNMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNMotion.swift; sourceTree = "<group>"; };
 		8731611A950718FECBB1AEFD /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
 		87AD46654DDE4325A528470C /* HDRVideoLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRVideoLayer.swift; sourceTree = "<group>"; };
-		87D53565DD3FA5B79DF1D652 /* SessionStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStats.swift; sourceTree = "<group>"; };
 		886C131A95488837E1F01A0F /* Share.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Share.swift; sourceTree = "<group>"; };
 		89E04E220C974B33C3998C25 /* HDRCalibrationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRCalibrationView.swift; sourceTree = "<group>"; };
 		8A403E4B09FA5760B32B257C /* carte-x.webp */ = {isa = PBXFileReference; path = "carte-x.webp"; sourceTree = "<group>"; };
@@ -556,7 +554,6 @@
 				69057641F945745F4138943F /* SessionRules.swift */,
 				DA811FFEB543C824871A8AC1 /* Sessions.swift */,
 				D005C450D358A2CD1ED7A01C /* SessionScreens.swift */,
-				87D53565DD3FA5B79DF1D652 /* SessionStats.swift */,
 				9E6C27264097C061402863DD /* SettingsView.swift */,
 				886C131A95488837E1F01A0F /* Share.swift */,
 				6C5C11D7DB21D2ED25AAAC45 /* SharePanel.swift */,
@@ -964,7 +961,6 @@
 				17726570ED6FCB0FD1534141 /* SessionScreens.swift in Sources */,
 				D9EF4E51D327944373DC1336 /* SessionSharing.swift in Sources */,
 				60CC537266B24B6AEA4DD532 /* SessionStates.swift in Sources */,
-				4CFE95BEEB7F832B4C07FDD4 /* SessionStats.swift in Sources */,
 				655F1B59A57986B919A6CAE9 /* Sessions.swift in Sources */,
 				BEE11A3ED9A65F98B7828090 /* SettingsView.swift in Sources */,
 				9B6BD0BF8B3D0D186AF710FF /* Share.swift in Sources */,

@@ -33,7 +33,8 @@ struct SessionColumnPlace: Layout {
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let v = subviews.first else { return }
         // Plus haute que l'image, elle défile.
-        let size = v.sizeThatFits(ProposedViewSize(width: nil, height: b.height - 24)), at = Self.at(button: button, spot: spot, column: size, area: b.size)
+        let whole = v.sizeThatFits(.unspecified), most = b.height - 24
+        let size = whole.height <= most ? whole : v.sizeThatFits(ProposedViewSize(width: nil, height: most)), at = Self.at(button: button, spot: spot, column: size, area: b.size)
         v.place(at: CGPoint(x: b.minX + at.x, y: b.minY + at.y), proposal: ProposedViewSize(size))
     }
 }

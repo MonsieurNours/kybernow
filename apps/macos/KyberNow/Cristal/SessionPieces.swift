@@ -152,11 +152,12 @@ struct PanelRow<Control: View>: View {
     var dimmed = false
     /// Un trait la sépare de la précédente.
     var ruled = true
+    var gap: CGFloat = 15
     @ViewBuilder let control: Control
     @Environment(\.kn) private var kn
 
     var body: some View {
-        HStack(spacing: 15) {
+        HStack(spacing: gap) {
             PanelLabel(name: name, help: help, warns: warns, dimmed: dimmed).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             control
         }
@@ -245,7 +246,7 @@ struct PanelChoice<ID: Hashable>: View {
 
     var body: some View {
         Group {
-            if wide { KNShareRow { buttons } } else { HStack(spacing: 0) { buttons } }
+            if wide { KNShareRow(wraps: true) { buttons } } else { HStack(spacing: 0) { buttons } }
         }
         .background(SessionInk.well, in: RoundedRectangle(cornerRadius: 7))
         .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
@@ -313,6 +314,8 @@ struct PanelButton: View {
     var kind: Kind = .outline
     /// Le côté intérieur, en part de la taille du texte.
     var inset: CGFloat = 1.05
+    /// Un cran plus petit, dans une phrase.
+    var small = false
     var enabled = true
     /// Retour la choisit : l'anneau du clavier est déjà sur elle.
     var ringed = false
@@ -322,12 +325,12 @@ struct PanelButton: View {
     var body: some View {
         KNPressable(action: action, radius: 6, focusGap: -3) { s in
             let ink = kind == .primary ? kn.onFill : kind == .bare ? (s.hover ? .white : kn.textSecond) : kn.text
-            HStack(spacing: 7.275) {
-                if let icon { KNIcon(icon, side: 19.497, color: ink, filled: icon == .rec) }
-                KNText(title, .custom(14.55, weight: 600, leading: 1.35), color: ink, maxLines: 1)
+            HStack(spacing: small ? 6.55 : 7.275) {
+                if let icon { KNIcon(icon, side: small ? 17.55 : 19.497, color: ink, filled: icon == .rec) }
+                KNText(title, .custom(small ? 13.1 : 14.55, weight: 600, leading: 1.35), color: ink, maxLines: 1)
             }
             .fixedSize()
-            .padding(.horizontal, 14.55 * (kind == .bare ? 0.8 : inset))
+            .padding(.horizontal, small ? 3.93 : 14.55 * (kind == .bare ? 0.8 : inset))
             .frame(minHeight: 44)
             .background {
                 switch kind {
@@ -433,7 +436,8 @@ struct PanelDial: View {
     let change: (Double, _ done: Bool) -> Void
 
     var body: some View {
-        PanelRow(name: name, help: help, ruled: ruled) {
+        // Sans aide, le nom tient en un mot : la rangée tient dans une fenêtre étroite.
+        PanelRow(name: name, help: help, ruled: ruled, gap: help == nil ? 4.8 : 15) {
             HStack(spacing: 12) {
                 if let auto { PanelPill(title: auto.title, on: auto.on, action: auto.act) }
                 PanelSlider(label: name, spoken: spoken, value: value, step: step, change: change)

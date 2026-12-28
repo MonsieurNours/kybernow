@@ -63,7 +63,7 @@ struct FiguresPanel: View {
             cascade.padding(.top, 22.5)
             VStack(spacing: 0) {
                 if let d = facts.direct {
-                    PanelRow(name: t("common.directConnection"), help: d.help, ruled: false) { PanelSwitch(label: t("common.directConnection"), on: d.on, enabled: d.enabled) { act(.direct($0)) } }
+                    PanelRow(name: Ecran.settings("setting.directe.label"), help: d.help, ruled: false) { PanelSwitch(label: Ecran.settings("setting.directe.label"), on: d.on, enabled: d.enabled) { act(.direct($0)) } }
                     SessionInk.hair.frame(height: 1)
                 }
                 PanelRow(name: t("statistics.keepOnScreen"), ruled: false) { PanelSwitch(label: t("statistics.keepOnScreen"), on: facts.pinned) { act(.pin($0)) } }
@@ -84,7 +84,7 @@ struct FiguresPanel: View {
                         HStack {
                             KNText(t(place == .computer ? "statistics.onTheComputer" : "statistics.onThisDevice"), .custom(13.8, weight: 600, leading: 1.35), maxLines: 1)
                             Spacer(minLength: 0)
-                            KNText(Self.number(steps.reduce(0) { $0 + ($1.ms ?? 0) }), .custom(11.592, leading: 1.35, tracking: -0.035, mono: true), color: SessionInk.quiet, maxLines: 1).fixedSize()
+                            KNText(steps.allSatisfy { $0.ms == nil } ? "–" : Self.number(steps.reduce(0) { $0 + ($1.ms ?? 0) }), .custom(11.592, leading: 1.35, tracking: -0.035, mono: true), color: SessionInk.quiet, maxLines: 1).fixedSize()
                         }
                     }
                     ForEach(steps, id: \.name) { step in

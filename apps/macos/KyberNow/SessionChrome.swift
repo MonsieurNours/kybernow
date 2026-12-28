@@ -294,22 +294,6 @@ private struct PassageCapsule: View {
     }
 }
 
-/// Mesure en direct : chiffres allumés.
-struct LitNumber: View {
-    let text: String
-    var size: CGFloat = 15
-
-    var body: some View {
-        Text(text)
-            .font(Theme.mono(size, .medium))
-            .foregroundStyle(Theme.accentLight)
-            .shadow(color: Theme.neonCore.opacity(0.9), radius: 0.5)
-            .shadow(color: Theme.accent.opacity(0.9), radius: 5)
-            .shadow(color: Theme.accentFill.opacity(0.7), radius: 12)
-            .contentTransition(.numericText())
-    }
-}
-
 struct Keycap: View {
     let keys: String
     init(_ keys: String) { self.keys = keys }
@@ -545,47 +529,14 @@ struct BarEndButton: View {
 /// ordinateur hors ligne se réveille comme depuis l'accueil ; ceux déjà en
 /// session sont cochés et passent devant (« Afficher »). Sans autre
 /// ordinateur, pas de menu.
-struct ComputersMenu: View {
-    @ObservedObject var session: SessionController
-    @ObservedObject var store: HostStore
-    @ObservedObject var sessions: SessionManager
-    /// Barre étroite : l'icône seule.
-    var compact = false
-    @Environment(\.barColumn) private var column
-
-    var body: some View {
-        let items = Self.items(for: session, store: store, sessions: sessions)
-        if !items.isEmpty {
-            GlassMenu(items: items, onOpen: { Task { await store.refreshAll() } }) {
-                if column != nil {
-                    BarColumnLine(icon: "desktop-tower", text: String(localized: "Ordinateurs"), caret: true)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Ordinateurs")
-                } else {
-                HStack(spacing: 7) {
-                    Icon("desktop-tower", size: 16, bold: true).foregroundStyle(Theme.text2)
-                    if !compact {
-                        Text("Ordinateurs").font(Theme.sans(13)).foregroundStyle(Theme.text2).lineLimit(1).fixedSize()
-                    }
-                    Icon("caret-down", size: 10, bold: true).foregroundStyle(Theme.faint)
-                }
-                .padding(.horizontal, compact ? 8 : 10)
-                .frame(height: 34)
-                .contentShape(Rectangle())
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Ordinateurs")
-                }
-            }
-        }
-    }
-
+enum ComputersMenu {
     /// Les lignes du menu : les autres ordinateurs, dans l'ordre de l'accueil
     /// (aussi lues par la démonstration, `bar-dump`).
-    static func items(for session: SessionController, store: HostStore, sessions: SessionManager) -> [GlassMenuItem] {
+    @MainActor static func items(for session: SessionController, store: HostStore, sessions: SessionManager) -> [GlassMenuItem] {
         store.ordered.filter { $0.id != session.host.id }.map { item($0, store: store, sessions: sessions) }
     }
 
-    private static func item(_ host: Host, store: HostStore, sessions: SessionManager) -> GlassMenuItem {
+    @MainActor private static func item(_ host: Host, store: HostStore, sessions: SessionManager) -> GlassMenuItem {
         let state = ComputerState(host, store: store)
         let id = host.id.uuidString
         if let other = sessions.session(for: host.id) {

@@ -726,8 +726,6 @@ struct KyberNowApp: App {
                 #if DEBUG
                 if Vitrine.on {
                     Color.clear
-                } else if ProcessInfo.processInfo.environment["KN_STATS_PREVIEW"] != nil {
-                    StatsPanelPreview()
                 } else {
                     route
                 }

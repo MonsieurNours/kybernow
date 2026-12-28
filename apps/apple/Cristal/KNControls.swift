@@ -193,21 +193,38 @@ struct KNIconButton: View {
 /// (`flex: 1 1 auto`) ; sans largeur imposée, chacun garde la sienne.
 struct KNShareRow: Layout {
     var spacing: CGFloat = 0
+    /// Trop large, elle passe à la ligne ; chaque ligne partage sa place.
+    var wraps = false
+
+    private func rows(_ s: [CGSize], _ width: CGFloat) -> [Range<Int>] {
+        guard wraps, width.isFinite else { return [0..<s.count] }
+        var out: [Range<Int>] = [], from = 0, x: CGFloat = 0
+        for (i, z) in s.enumerated() {
+            if i > from, x + z.width > width + 0.5 { out.append(from..<i); from = i; x = 0 }
+            x += z.width + spacing
+        }
+        return out + [from..<s.count]
+    }
+    private func natural(_ s: ArraySlice<CGSize>) -> CGFloat { s.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, s.count - 1)) }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let s = subviews.map { $0.sizeThatFits(.unspecified) }
-        let natural = s.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, s.count - 1))
-        let w = proposal.width.map { $0.isFinite ? max(natural, $0) : natural } ?? natural
-        return CGSize(width: w, height: s.map(\.height).max() ?? 0)
+        let s = subviews.map { $0.sizeThatFits(.unspecified) }, all = rows(s, proposal.width ?? .infinity)
+        let least = all.map { natural(s[$0]) }.max() ?? 0
+        let w = proposal.width.map { $0.isFinite ? max(least, $0) : least } ?? least
+        return CGSize(width: w, height: all.map { s[$0].map(\.height).max() ?? 0 }.reduce(0, +))
     }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let s = subviews.map { $0.sizeThatFits(.unspecified) }
-        let natural = s.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, s.count - 1))
-        let more = subviews.isEmpty ? 0 : (b.width - natural) / CGFloat(subviews.count)
-        var x = b.minX
-        for (v, z) in zip(subviews, s) {
-            let w = z.width + more
-            v.place(at: CGPoint(x: x, y: b.minY), proposal: ProposedViewSize(width: w, height: b.height))
-            x += w + spacing
+        var y = b.minY
+        for row in rows(s, b.width) where !row.isEmpty {
+            let more = (b.width - natural(s[row])) / CGFloat(row.count), h = row.count == s.count ? b.height : s[row].map(\.height).max() ?? 0
+            var x = b.minX
+            for i in row {
+                let w = s[i].width + more
+                subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: w, height: h))
+                x += w + spacing
+            }
+            y += h
         }
     }
 }

@@ -18,7 +18,7 @@ struct Flow: Layout {
     private func rows(_ subviews: Subviews, _ width: CGFloat) -> [[(Int, CGSize)]] {
         var out: [[(Int, CGSize)]] = [[]], x: CGFloat = 0
         for (i, v) in subviews.enumerated() {
-            let s = v.sizeThatFits(.unspecified)
+            let s = v.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
             if x > 0, x + s.width > width + 0.01 { out.append([]); x = 0 }
             out[out.count - 1].append((i, s))
             x += s.width + spacing
@@ -37,7 +37,7 @@ struct Flow: Layout {
             let h = row.map(\.1.height).max() ?? 0
             var x = b.minX
             for (i, s) in row {
-                subviews[i].place(at: CGPoint(x: x, y: y + (h - s.height) / 2), proposal: ProposedViewSize(s))
+                subviews[i].place(at: CGPoint(x: x, y: y + (h - s.height) / 2), proposal: ProposedViewSize(width: s.width + 0.01, height: s.height))
                 x += s.width + spacing
             }
             y += h + line
@@ -117,7 +117,7 @@ struct PicturePanel: View {
                         KNIcon(p.icon, side: 20.1, color: on ? .white : SessionInk.quiet).padding(.top, 0.3)
                         VStack(alignment: .leading, spacing: 0) {
                             KNText(t("profile.\(p.name)"), .custom(15, weight: 600, leading: 1.35), maxLines: 1)
-                            KNText(r("profils.phrases.\(i)"), .custom(13.2, leading: 1.28), color: SessionInk.quiet, wrap: .plain)
+                            KNText(r("profils.phrases.\(i)"), .custom(13.2, leading: 1.28), color: SessionInk.quiet)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -170,7 +170,7 @@ struct PicturePanel: View {
         return Flow(spacing: 8.1, line: 0) {
             KNText("*\(t("profile.custom"))* \(r("profils.depuis", ["p": base])), \(r(facts.changed > 1 ? "profils.ecart" : "profils.ecart1", ["x": "\(facts.changed)"]))",
                    .custom(13.5, leading: 1.35), color: SessionInk.quiet, wrap: .balance, bold: 600)
-            if facts.profile != nil { PanelButton(title: r("profils.revenir", ["p": base]), icon: .retour, kind: .bare) { act(.back) } }
+            if facts.profile != nil { PanelButton(title: r("profils.revenir", ["p": base]), icon: .retour, kind: .bare, small: true) { act(.back) } }
         }
         .padding(.vertical, 5.4)
     }

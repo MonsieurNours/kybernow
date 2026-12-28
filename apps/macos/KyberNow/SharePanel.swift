@@ -10,56 +10,6 @@ import AppKit
 import KyberKit
 import SwiftUI
 
-/// Sous l'aide du partage ou du code de prêt, l'état du relais
-/// (docs/link-ui.md) : « Préparation du lien hors de chez vous… » avec
-/// l'indicateur d'attente (10 s au plus), ou, relais réglé mais pas joint,
-/// « Pas encore joignable hors de chez vous. » ; rien sans relais ou relais joint.
-struct RelayLinkNote: View {
-    let relay: ShareState.Relay?
-
-    var body: some View {
-        if relay == .connecting {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(ShareText.relayConnecting).font(Theme.sans(12.5)).foregroundStyle(Theme.faint)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        } else if relay == .unreachable {
-            Text(ShareText.relayUnreachable).font(Theme.sans(12.5)).foregroundStyle(Theme.faint)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
-/// Le QR code du lien des apps (`kybernow://join…`) d'un partage ou d'un code
-/// de prêt, net, sur fond blanc ; `waiting` : le lien du relais se prépare, le
-/// QR code l'attend.
-struct LinkQR: View {
-    let link: String
-    var waiting = false
-    @State private var cache: (link: String, image: CGImage)?
-
-    var body: some View {
-        let image = waiting ? nil : cache?.link == link ? cache?.image : Share.qrImage(for: link)
-        Group {
-            if let image {
-                Image(decorative: image, scale: 1)
-                    .interpolation(.none)
-                    .resizable()
-                    .aspectRatio(1, contentMode: .fit)
-                    .frame(width: 128, height: 128)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .accessibilityElement()
-                    .accessibilityLabel(ShareText.qrLabel)
-                    .onAppear { if cache?.link != link { cache = (link, image) } }
-            } else {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.well).frame(width: 128, height: 128)
-                    .overlay { if waiting { ProgressView().controlSize(.small) } }
-            }
-        }
-    }
-}
-
 #if DEBUG
 /// Démonstration : le panneau de l'hôte et l'écran « Rejoindre » dessinés dans
 /// un PNG, sans fenêtre à l'écran (comme `-demoSnapshot`).

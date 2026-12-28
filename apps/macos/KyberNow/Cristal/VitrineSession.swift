@@ -128,11 +128,16 @@ enum VitrineSessions {
             let kind = id.hasSuffix("ds") ? 1 : id.hasSuffix("xbox") ? 2 : 0, words = ["auto", "dualsense", "xbox"][kind]
             f.pads[0].detail = "\(t("common.player", ["n": "1"])) · \(t("gamepadView.seenByGames"))\(french ? "\u{A0}: " : ": ")\(t("gamepadView.\(words)"))"
             f.pads[0].seen = .init(options: ["auto", "dualsense", "xbox"].map { .init(id: $0, title: t("gamepadView.\($0)")) }, selection: words, help: t("gamepadViewHelp." + ["theDualsenseForGamesThat", "gamesShowTheDualsenseButtons", "forGamesThatOnlyKnow"][kind]) + " " + t("gamepadView.theControllerReconnectsForA"))
+            let usb = t("gamepadFeatures.overUsb"), no = t("gamepadFeatures.notAsXbox"), xbox = kind == 2
+            f.pads[0].features = ["gyroscope", "touchpad", "adaptiveTriggers", "hdRumble", "rumble"].map {
+                let lost = xbox && $0 != "rumble"
+                return (t("gamepadFeatures.\($0)"), lost ? no : $0 == "hdRumble" ? usb : nil, !lost)
+            }
             if kind > 0 { s.foot = AnyView(SessionNotice(icon: .pad, text: t("gamepadView.theControllerReconnectsForA"))) }
             panel(.controls, ControlsPanel(facts: f, close: {}, act: { _ in }, openPad: "1"))
         case "session.bureau.etat.relais.stats":
             s.facts?.place = t("common.viaTheRelay"); s.facts?.latency = ms("16", "8")
-            var f = figures(.relay, again: true); f.direct = .init(on: false, help: t("path.thisNetworkDoesntAllowIt"), enabled: false)
+            var f = figures(.relay, again: true); f.direct = .init(on: true, help: t("path.thisNetworkDoesntAllowIt"))
             panel(.state, FiguresPanel(facts: f, close: {}) { _ in })
         case "session.bureau.etat.ordi.reveil", "session.bureau.etat.ordi.ouvre", "session.bureau.etat.quatre":
             var f = computer(d)
@@ -144,8 +149,8 @@ enum VitrineSessions {
             if id.hasSuffix("quatre") {
                 f.full = true
                 let more = french ? ["Station 3D", "PC de l’accueil"] : ["3D workstation", "Reception PC"]
-                f.others = [(d.name("studio"), true, KN.Tint.spectre), (d.name("montage"), true, .glacier), (more[0], true, .glacier), (more[1], false, .glacier)].map {
-                    .init(id: UUID(), name: $0.0, state: t($0.1 ? "displays.inSession" : "displays.online"), tint: $0.2, alive: true, action: $0.1 ? t("displays.show") : nil)
+                f.others = [(d.name("studio"), 2, KN.Tint.spectre), (d.name("montage"), 2, .glacier), (d.name("attic"), 2, .spectre), (more[0], 1, .glacier), (more[1], 0, .spectre)].map {
+                    .init(id: UUID(), name: $0.0, state: t(["displays.offline", "displays.online", "displays.inSession"][$0.1]), tint: $0.2, alive: $0.1 > 0, action: $0.1 == 2 ? t("displays.show") : nil)
                 }
             }
             panel(.computer, ComputerPanel(facts: f, close: {}) { _ in })
