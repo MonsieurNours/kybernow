@@ -56,7 +56,7 @@ This document is the framing, to be approved before the mockup and the code. Sta
 
 ### In the installers
 
-- **Station** (Windows and Mac installers): a **“KyberNow account”** step, optional (“Later”: attach afterwards in Admin), **during installation** (installation keeps running in the background). It shows the **relay's pages** (sign-up, sign-in, passkey through Windows Hello or Touch ID, two-factor authentication) inside the installer's window.
+- **Station** (Windows, Mac, first launch on Linux): the **“Your access”** step, **during installation**, offers a KyberNow account (recommended) or a password for this computer; the account can always be attached afterwards in Admin. The **relay's pages** (sign-up, sign-in, passkey, two-factor authentication) open in the person's browser, where their passwords and passkeys already are.
   - **Relay**: `share.kybernow.app` suggested; “Another relay…” opens an address field (host, port, fingerprint for a self-signed relay), checked before going on. The chosen address becomes the Station's relay (Admin › Away from home).
   - **Owner**: the person; if the account administers organizations, a choice “Me” / “{organization}”.
   - **Attachment** as soon as Admin starts; “Accept KyberNow accounts” and “Access away from home” are turned on, the installer says so, Admin can turn them off.
@@ -401,7 +401,7 @@ Done on the relay side on 11/25/2026 (the core and the apps read and write the s
 
 ### Installers
 
-Mock-up: “Installateurs” row. Code: `server/installer/src/account.rs` (flow, relay check, Admin routes), `quiet.rs` (silent installation), `ui/src/lib/account.svelte.ts` and `AccountStep.svelte` (interface shared by Windows and the Mac); `apps/windows/setup/src/account.rs` and `ui/src/screens/Account.svelte` (Link).
+Mock-up: “Installateurs” row. Code: `server/installer/src/account.rs` (flow, relay check, Admin routes), `quiet.rs` (silent installation), `ui/src/station/Access.svelte` and `Relay.svelte` (interface shared by Windows, Mac and Linux); `apps/windows/setup/src/account.rs` and `ui/src/screens/Account.svelte` (Link).
 
 - **Station, during installation** (Windows and Mac): the Installation screen becomes “Meanwhile: your KyberNow account” (“Sign in”, “Create an account”, “Relay: share.kybernow.app · Other relay…”, “Later”); installation goes on in the background, its progress stays at the top. The step is skipped for an already attached Station reinstalled keeping its settings (`[account] relay` in `kyber-admin.toml`).
 - **“Other relay…”**: address `host[:port][#sha256:…]`, checked live by the installer (`GET /v1/health`: reached, version; `GET /v1/keys`: accounts on or not; web authorities, or the fingerprint of a self-signed relay). A relay without accounts is kept for sharing and away-from-home access, without attaching. The chosen relay becomes the Station's (Admin › Away from home), even with “Later”.
