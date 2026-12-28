@@ -419,7 +419,8 @@ fn station_failure(e: StationError, out: *mut *mut c_char, error: *mut *mut c_ch
         StationError::RequiresSetup { .. } => KN_STATION_REQUIRES_SETUP,
         StationError::Busy { .. } => KN_STATION_BUSY,
         StationError::Unsupported => KN_STATION_UNSUPPORTED,
-        StationError::Other(_) => KN_ERROR,
+        // Le message dit où le régler ; `out` porte `kind: "not_trusted"`.
+        StationError::NotTrusted { .. } | StationError::Other(_) => KN_ERROR,
     };
     if let StationError::Other(e) = e {
         return failure(e, error);

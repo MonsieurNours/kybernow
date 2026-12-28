@@ -136,6 +136,16 @@ impl KyberConfig {
             .collect())
     }
 
+    /// Les comptes avec l'empreinte de leur mot de passe (`rights` : le rôle
+    /// d'un compte ne survit pas à son mot de passe).
+    pub fn login_hashes(&self) -> Result<Vec<(String, String)>> {
+        self.cached_logins()
+    }
+
+    pub fn login_hash(&self, username: &str) -> Option<String> {
+        self.cached_logins().ok()?.into_iter().find(|(u, _)| u == username).map(|(_, h)| h)
+    }
+
     /// Port du serveur Kyber (TCP et UDP).
     pub fn port(&self) -> Option<u16> {
         let meta = fs::metadata(&self.path).ok()?;
@@ -514,7 +524,8 @@ fn validate_username(username: &str) -> Result<()> {
     if username.trim().is_empty() {
         bail!(Msg::new("config.emptyUsername"));
     }
-    if username.contains(':') || username.chars().any(char::is_control) {
+    // `kn-…` : les sujets des jetons d'Admin (invités, prêts, comptes KyberNow, page d'Admin).
+    if username.starts_with("kn-") || username.contains(':') || username.chars().any(char::is_control) {
         bail!(Msg::new("config.badUsername"));
     }
     Ok(())

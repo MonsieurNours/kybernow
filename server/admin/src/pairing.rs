@@ -257,7 +257,8 @@ pub fn account_name(device_name: &str, taken: &[String]) -> String {
         }
     }
     let slug = slug.trim_end_matches('-');
-    let base = if slug.is_empty() { "appareil" } else { slug };
+    // `kn-` est réservé aux jetons d'Admin (`kyber_config::validate_username`).
+    let base = if slug.is_empty() || slug.starts_with("kn-") || slug == "kn" { "appareil" } else { slug };
     loop {
         let name = format!("{base}-{}", &hex::encode(rand::random::<[u8; 2]>()));
         if !taken.iter().any(|t| t.eq_ignore_ascii_case(&name)) {

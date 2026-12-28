@@ -12,6 +12,7 @@ pub mod adaptive;
 pub mod autotest;
 pub mod audio;
 pub mod camera;
+pub mod computer;
 pub mod console;
 pub mod discovery;
 pub mod ffi;
