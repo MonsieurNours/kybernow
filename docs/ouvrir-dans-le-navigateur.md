@@ -36,7 +36,7 @@ Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce co
 - **Ajout sur place seulement**, comme aujourd'hui. Admin demande en plus pour qui : vous, ou l'une des personnes déjà venues sur cet ordinateur. Pour quelqu'un qui n'est jamais venu, la clé se lie au premier compte qui l'utilise, dans les sept jours ; Admin montre lequel. Pour un autre que soi : écran seulement.
 - **Clés déjà ajoutées** : elles gardent Admin. Elles ouvrent l'écran si « Admin à distance » est allumé ; sinon Admin demande d'abord de l'accepter, sur place.
 - **Retirer une clé**, de partout, ferme les sessions qu'elle a ouvertes.
-- Toujours dix clés au plus par ordinateur aujourd'hui ; proposé : vingt, dont cinq par compte.
+- Dix clés d'Admin au plus, comme aujourd'hui, et vingt clés d'écran, dont cinq par compte.
 - **Pas de nouvel interrupteur** : sans clé, rien ne s'ouvre, et ajouter une clé se fait sur place. « Accès hors de chez vous » et « Accepter les comptes KyberNow » doivent être allumés. « Admin à distance » peut rester coupé.
 
 **La clé n'est jamais retenue** : le navigateur la demande à chaque ouverture. Recharger l'onglet ne la redemande pas. Sur un ordinateur partagé, la passkey du téléphone (QR code) ne laisse rien derrière elle ; à la fin, le cookie est effacé, et aucun jeton n'est écrit dans le stockage du navigateur.
@@ -139,7 +139,7 @@ Un bouton n'est jamais mort : le relais dit pourquoi, à sa place.
 | nouvelle | 0.13.5 | rien ne se montre ; le départ répond que ce relais ne le permet pas |
 | nouvelle | nouveau | ce plan |
 
-La Station annonce la capacité dans sa connexion de contrôle ; les champs et messages neufs sont ignorés par les versions d'avant. Admin à distance, les invités, les prêts et les apps ne changent pas. Relais : une migration qui ajoute seulement. Station : le fichier des clés gagne deux champs ; une version d'avant relit ses anciennes clés, et ne prend pas une clé d'écran pour une clé d'Admin (fichier à part).
+La Station annonce la capacité dans sa connexion de contrôle ; les champs et messages neufs sont ignorés par les versions d'avant. Admin à distance, les invités, les prêts et les apps ne changent pas. Relais : une migration qui ajoute seulement. Station : les clés d'écran seulement vont dans un fichier à part, pour qu'une version d'avant n'en fasse jamais des clés d'Admin ; les clés d'Admin gagnent leur compte, un champ qu'elle ignore.
 
 ## Découpage
 
