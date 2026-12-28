@@ -1,0 +1,921 @@
+diff --git a/kynput/src/linux/abs_pointer.rs b/kynput/src/linux/abs_pointer.rs
+index 2db8fe0..5e41470 100644
+--- a/kynput/src/linux/abs_pointer.rs
++++ b/kynput/src/linux/abs_pointer.rs
+@@ -30,6 +30,11 @@
+ //! par lui aussi : GNOME n'applique pas les clics d'une autre souris pendant
+ //! qu'un pointeur absolu le tient. Un mouvement relatif (pointeur capturé,
+ //! jeux) rend la main à la souris relative.
++//!
++//! Les touches aussi sont à lui (correctif 0015) : libinput vide un appareil
++//! avant de lire le suivant, donc une position, un Ctrl et un clic collés
++//! arriveraient en clic sans Ctrl s'ils venaient de deux appareils, même
++//! écrits dans l'ordre. D'un seul, l'ordre est celui du noyau.
+ 
+ use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::{Mutex, MutexGuard};
+@@ -38,6 +43,7 @@ use std::time::{Duration, Instant};
+ use evdev_rs::{AbsInfo, InputEvent as EvdevEvent, TimeVal, UInputDevice, enums::*};
+ use log::{info, warn};
+ 
++use crate::linux::uinput_generated::keyboard;
+ use crate::linux::utils::uinput_utils::{UINPUT_DEVICE_DESC_DEFAULT, UinputDeviceDesc, plug_device};
+ use crate::{Display, Result};
+ 
+@@ -60,12 +66,19 @@ const RELS: &[EV_REL] = &[
+ ];
+ const AXIS: AbsInfo = AbsInfo { value: 0, minimum: 0, maximum: AXIS_MAX, fuzz: 0, flat: 0, resolution: 0 };
+ const ABS: &[(EV_ABS, AbsInfo)] = &[(EV_ABS::ABS_X, AXIS), (EV_ABS::ABS_Y, AXIS)];
+-const DESC: UinputDeviceDesc = UinputDeviceDesc {
+-    keys: Some(KEYS),
+-    rels: Some(RELS),
+-    abs: Some(ABS),
+-    ..UINPUT_DEVICE_DESC_DEFAULT
+-};
++/// Boutons, molettes et axes d'une souris absolue, touches d'un clavier.
++fn plug_seat() -> Result<UInputDevice> {
++    let keys = [KEYS, keyboard::DESC.keys.unwrap_or_default()].concat();
++    plug_device(
++        NAME,
++        &UinputDeviceDesc {
++            keys: Some(&keys),
++            rels: Some(RELS),
++            abs: Some(ABS),
++            ..UINPUT_DEVICE_DESC_DEFAULT
++        },
++    )
++}
+ 
+ /// Le périphérique, branché au premier besoin ; un échec (uinput pas encore
+ /// ouvert au démarrage) est réessayé au plus toutes les `RETRY`, au lieu
+@@ -89,7 +102,7 @@ fn device() -> MutexGuard<'static, Option<UInputDevice>> {
+     if device.is_none() {
+         let mut failed = FAILED_AT.lock().unwrap_or_else(|e| e.into_inner());
+         if failed.is_none_or(|at| at.elapsed() >= RETRY) {
+-            match plug_device(NAME, &DESC) {
++            match plug_seat() {
+                 Ok(plugged) => {
+                     *device = Some(plugged);
+                     *failed = None;
+@@ -104,6 +117,12 @@ fn device() -> MutexGuard<'static, Option<UInputDevice>> {
+     device
+ }
+ 
++/// Branche l'appareil dès le départ : le compositeur met un instant à l'ouvrir,
++/// et le premier clic, juste après la première position, se perdrait.
++pub(crate) fn plug() {
++    drop(device());
++}
++
+ /// Le pointeur absolu tient le pointeur (dernier mouvement absolu).
+ pub(crate) fn active() -> bool {
+     ACTIVE.load(Ordering::Relaxed)
+@@ -148,7 +167,7 @@ pub(crate) fn move_to(displays: &[Display], x: i32, y: i32) -> Result<()> {
+     )
+ }
+ 
+-/// Relâchement d'un bouton par le pointeur absolu s'il est branché (sans le
++/// Relâchement d'un bouton ou d'une touche par le pointeur absolu s'il est branché (sans le
+ /// brancher) : il a pu recevoir l'appui avant qu'un mouvement relatif rende
+ /// la main à la souris relative.
+ pub(crate) fn release_button(code: EventCode) -> Result<()> {
+@@ -157,6 +176,19 @@ pub(crate) fn release_button(code: EventCode) -> Result<()> {
+     write(device, &[(code, 0)])
+ }
+ 
++/// Touche appuyée par le pointeur absolu (session Wayland). Faux : pas là,
++/// elle est au clavier « Kyber keyboard ». Son relâchement part vers les deux
++/// ([`release_button`]).
++pub(crate) fn press_key(code: EventCode) -> Result<bool> {
++    if !wanted() {
++        return Ok(false);
++    }
++    let device = device();
++    let Some(device) = device.as_ref() else { return Ok(false) };
++    write(device, &[(code, 1)])?;
++    Ok(true)
++}
++
+ /// Clic ou molette par le pointeur absolu (quand il tient le pointeur).
+ pub(crate) fn emit(events: &[(EventCode, i32)]) -> Result<()> {
+     let device = device();
+diff --git a/kynput/src/linux/host_keyboard.rs b/kynput/src/linux/host_keyboard.rs
+index c1ee2e0..55cc306 100644
+--- a/kynput/src/linux/host_keyboard.rs
++++ b/kynput/src/linux/host_keyboard.rs
+@@ -34,14 +34,14 @@ use crate::{
+     InputType, KeyboardKey, Payload,
+ };
+ 
+-struct Backend {
++pub(crate) struct Backend {
+     device: UInputDevice,
+     device_name: &'static str,
+     listener: Option<Box<dyn InputEventListener + Send>>,
+ }
+ 
+ impl Backend {
+-    fn create(
++    pub(crate) fn create(
+         device_name: &'static str,
+         config: HostKeyboardConfig,
+     ) -> Result<Box<dyn ThreadedConsumerBackend>> {
+@@ -82,6 +82,17 @@ impl Backend {
+             return Ok(());
+         };
+ 
++        // KyberNow (correctif 0015) : sous Wayland, les touches partent du
++        // même appareil que les clics, pour arriver dans l'ordre ; un
++        // relâchement part vers les deux, comme pour les boutons.
++        if key.pressed {
++            if super::abs_pointer::press_key(ev_code)? {
++                return Ok(());
++            }
++        } else {
++            super::abs_pointer::release_button(ev_code)?;
++        }
++
+         let sys_event = EvdevEvent::new(&ts, &ev_code, key.pressed as i32);
+         self.device.write_event(&sys_event)?;
+ 
+diff --git a/kynput/src/linux/host_mouse.rs b/kynput/src/linux/host_mouse.rs
+index cf1cf80..5bb931c 100644
+--- a/kynput/src/linux/host_mouse.rs
++++ b/kynput/src/linux/host_mouse.rs
+@@ -45,7 +45,7 @@ pub struct Backend {
+ }
+ 
+ impl Backend {
+-    fn create(
++    pub(crate) fn create(
+         device_name: &'static str,
+         config: HostMouseConfig,
+     ) -> Result<Box<dyn ThreadedConsumerBackend>> {
+diff --git a/kynput/src/linux/host_mouse_position.rs b/kynput/src/linux/host_mouse_position.rs
+index 1b7b27a..0a02c6a 100644
+--- a/kynput/src/linux/host_mouse_position.rs
++++ b/kynput/src/linux/host_mouse_position.rs
+@@ -19,7 +19,9 @@
+ // along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ use std::collections::HashMap;
++use std::os::fd::AsRawFd;
+ use std::sync::Arc;
++use std::time::Duration;
+ 
+ use log::{error, info, warn};
+ use xcb;
+@@ -38,17 +40,63 @@ fn convert_host_config(host_config: Arc<HostConfig>) -> HashMap<u32, Display> {
+         .collect()
+ }
+ 
+-struct Backend {
++/// Au plus pour laisser le serveur X placer le pointeur avant un clic.
++const SETTLE: Duration = Duration::from_millis(4);
++
++struct X11 {
++    conn: xcb::Connection,
++    root: xcb::x::Window,
++    /// Positions envoyées depuis la dernière réponse du serveur.
++    moved: bool,
++    /// Question restée sans réponse à temps : tant qu'elle attend, les clics
++    /// n'attendent plus.
++    late: Option<xcb::x::GetInputFocusCookie>,
++}
++
++impl X11 {
++    /// La réponse à `cookie`, si elle arrive avant `timeout`. Cette connexion
++    /// ne demande aucun événement : ce qui s'y lit est la réponse.
++    fn answered(&mut self, cookie: xcb::x::GetInputFocusCookie, timeout: Duration) -> Result<bool> {
++        let mut fd = libc::pollfd { fd: self.conn.as_raw_fd(), events: libc::POLLIN, revents: 0 };
++        if unsafe { libc::poll(&mut fd, 1, timeout.as_millis() as libc::c_int) } <= 0 {
++            self.late = Some(cookie);
++            return Ok(false);
++        }
++        self.conn.wait_for_reply(cookie)?;
++        Ok(true)
++    }
++
++    /// Le bouton part par uinput, la position par XTest : le serveur X a reçu
++    /// la seconde quand il répond à une question posée après elle (un
++    /// aller-retour local, et seulement si le pointeur a bougé). Un serveur
++    /// bloqué ne retient les clics qu'une fois.
++    fn settle(&mut self) -> Result<()> {
++        if let Some(cookie) = self.late.take()
++            && !self.answered(cookie, Duration::ZERO)?
++        {
++            return Ok(());
++        }
++        if std::mem::take(&mut self.moved) {
++            let cookie = self.conn.send_request(&xcb::x::GetInputFocus {});
++            self.conn.flush()?;
++            self.answered(cookie, SETTLE)?;
++        }
++        Ok(())
++    }
++}
++
++pub(crate) struct Backend {
+     // X11 server-wide variables (None : bureau Wayland, pointeur par uinput,
+     // KyberNow, `abs_pointer`).
+-    x11: Option<(xcb::Connection, xcb::x::Window)>,
++    x11: Option<X11>,
+     displays: HashMap<u32, Display>,
+ }
+ 
+ impl Backend {
+-    fn create(host_config: Arc<HostConfig>) -> Result<Box<dyn ThreadedConsumerBackend>> {
++    pub(crate) fn create(host_config: Arc<HostConfig>) -> Result<Box<dyn ThreadedConsumerBackend>> {
+         if super::abs_pointer::wanted() {
+             info!("Wayland session: absolute pointer through uinput");
++            super::abs_pointer::plug();
+             return Ok(Box::new(Self {
+                 x11: None,
+                 displays: convert_host_config(host_config),
+@@ -66,7 +114,7 @@ impl Backend {
+         let root = screen.root();
+ 
+         Ok(Box::new(Self {
+-            x11: Some((conn, root)),
++            x11: Some(X11 { conn, root, moved: false, late: None }),
+             displays: convert_host_config(host_config),
+         }))
+     }
+@@ -80,7 +128,7 @@ impl Backend {
+             return Ok(());
+         };
+ 
+-        let Some((conn, root)) = &self.x11 else {
++        let Some(X11 { conn, root, moved, .. }) = &mut self.x11 else {
+             let displays: Vec<Display> = self.displays.values().cloned().collect();
+             return super::abs_pointer::move_to(
+                 &displays,
+@@ -102,6 +150,7 @@ impl Backend {
+         });
+ 
+         conn.flush()?;
++        *moved = true;
+ 
+         Ok(())
+     }
+@@ -118,6 +167,10 @@ impl ThreadedConsumerBackend for Backend {
+         }
+     }
+ 
++    fn settle(&mut self) -> Result<()> {
++        self.x11.as_mut().map_or(Ok(()), X11::settle)
++    }
++
+     fn on_config(&mut self, host_config: Arc<HostConfig>) -> Result<()> {
+         info!("Got new host configuration: {host_config:?}");
+ 
+@@ -169,3 +222,46 @@ impl InputHandler for HostMousePositionHandler {
+         })
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use std::time::Instant;
++
++    use super::*;
++
++    /// KyberNow : à lancer à la main avec un serveur X à soi (`DISPLAY`, et
++    /// `KN_X_PID` son processus, que l'essai gèle puis relance) :
++    /// `cargo test -p kynput --lib settle -- --ignored --nocapture`.
++    #[test]
++    #[ignore]
++    fn settle_is_short_and_a_frozen_server_holds_one_click() {
++        let pid: i32 = std::env::var("KN_X_PID").unwrap().parse().unwrap();
++        let (conn, screen) = xcb::Connection::connect(None).unwrap();
++        let root = conn.get_setup().roots().nth(screen as usize).unwrap().root();
++        let mut x = X11 { conn, root, moved: false, late: None };
++        let mut press = |x: &mut X11, moved: bool| {
++            x.moved = moved;
++            let start = Instant::now();
++            x.settle().unwrap();
++            start.elapsed()
++        };
++
++        let mut times: Vec<Duration> = (0..500).map(|_| press(&mut x, true)).collect();
++        times.sort();
++        println!("settle : médiane {:?}, 99 % {:?}", times[250], times[495]);
++        assert!(x.late.is_none() && times[250] < Duration::from_millis(1));
++        assert!(press(&mut x, false) < Duration::from_micros(50), "rien n'a bougé : rien à attendre");
++
++        unsafe { libc::kill(pid, libc::SIGSTOP) };
++        let first = press(&mut x, true);
++        let next: Duration = (0..100).map(|_| press(&mut x, true)).sum();
++        unsafe { libc::kill(pid, libc::SIGCONT) };
++        println!("serveur gelé : premier clic {first:?}, les 100 suivants {next:?}");
++        assert!(first < Duration::from_millis(20) && next < Duration::from_millis(20));
++
++        // Relancé : la réponse en retard est lue, l'ordre est tenu de nouveau.
++        std::thread::sleep(Duration::from_millis(100));
++        press(&mut x, true);
++        assert!(x.late.is_none());
++    }
++}
+diff --git a/kynput/src/linux/host_pen.rs b/kynput/src/linux/host_pen.rs
+index cb138d3..63b5406 100644
+--- a/kynput/src/linux/host_pen.rs
++++ b/kynput/src/linux/host_pen.rs
+@@ -69,7 +69,7 @@ fn event_code(code: Code) -> EventCode {
+     }
+ }
+ 
+-struct Backend {
++pub(crate) struct Backend {
+     /// `None` avant le premier paquet ; `Some(None)` : uinput a refusé.
+     device: Option<Option<UInputDevice>>,
+     tablet: PenTablet,
+@@ -77,6 +77,10 @@ struct Backend {
+ }
+ 
+ impl Backend {
++    pub(crate) fn create(host_config: Arc<HostConfig>) -> Box<dyn ThreadedConsumerBackend> {
++        Box::new(Self { device: None, tablet: PenTablet::default(), displays: host_config.display_list.clone() })
++    }
++
+     fn device(&mut self) -> Option<&UInputDevice> {
+         self.device
+             .get_or_insert_with(|| match plug_device(NAME, &DESC) {
+@@ -151,10 +155,7 @@ pub struct HostPenHandler {
+ 
+ impl HostPenHandler {
+     pub fn new(host_config: Arc<HostConfig>) -> Result<Self> {
+-        let builder = Box::new(move || {
+-            Ok(Box::new(Backend { device: None, tablet: PenTablet::default(), displays: host_config.display_list.clone() })
+-                as Box<dyn ThreadedConsumerBackend>)
+-        });
++        let builder = Box::new(move || Ok(Backend::create(host_config)));
+         Ok(Self { handler: ThreadedConsumer::new("HostPenHandler", builder) })
+     }
+ }
+diff --git a/kynput/src/linux/host_seat.rs b/kynput/src/linux/host_seat.rs
+new file mode 100644
+index 0000000..626b32b
+--- /dev/null
++++ b/kynput/src/linux/host_seat.rs
+@@ -0,0 +1,268 @@
++// Project Kyber: host_seat.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (Station Linux) : clavier, souris et stylet dans une seule file et
++//! un seul fil, dans l'ordre où ils arrivent. Avec un fil par appareil, un
++//! clic envoyé juste après sa position (un toucher) pouvait passer devant elle
++//! et tomber à l'ancienne place du pointeur, et Ctrl + clic arriver en clic
++//! seul (docs/link-ui.md, « Modificateurs et clics »). Windows et le Mac n'ont
++//! déjà qu'un fil.
++
++use std::sync::Arc;
++
++use log::error;
++
++use crate::linux::{host_keyboard, host_mouse, host_mouse_position, host_pen};
++use crate::pipeline::{InputConsumerHandle, InputHandler};
++use crate::utils::threaded_consumer::{ThreadedConsumer, ThreadedConsumerBackend};
++use crate::{HostConfig, InputConsumer, InputPacket, InputType, Payload, Result};
++
++type Part = Box<dyn ThreadedConsumerBackend>;
++
++/// Un appareil de la file. Celui qui échoue s'arrête seul, comme quand chacun
++/// avait son fil : sans serveur X pour les positions, les clics restent.
++struct Slot {
++    name: &'static str,
++    part: Option<Part>,
++}
++
++impl Slot {
++    fn new(name: &'static str, part: Result<Part>) -> Self {
++        let part = part.inspect_err(|err| error!("{name} not available: {err:?}")).ok();
++        Self { name, part }
++    }
++
++    fn run(&mut self, f: impl FnOnce(&mut Part) -> Result<()>) {
++        if let Some(Err(err)) = self.part.as_mut().map(f) {
++            error!("{} ended with error: {err:?}", self.name);
++            self.part = None;
++        }
++    }
++}
++
++struct Backend {
++    keyboard: Slot,
++    position: Slot,
++    mouse: Slot,
++    pen: Slot,
++}
++
++impl Backend {
++    fn new(keyboard: Result<Part>, position: Result<Part>, mouse: Result<Part>, pen: Result<Part>) -> Self {
++        Self {
++            keyboard: Slot::new("Host keyboard", keyboard),
++            position: Slot::new("Host mouse position", position),
++            mouse: Slot::new("Host mouse", mouse),
++            pen: Slot::new("Host pen", pen),
++        }
++    }
++}
++
++impl ThreadedConsumerBackend for Backend {
++    fn on_packet(&mut self, pkt: InputPacket) -> Result<()> {
++        // Sous X11, la position passe par le serveur X et le bouton par
++        // uinput : le premier d'abord.
++        if matches!(&pkt.payload, Payload::MouseButton(button) if button.pressed) {
++            self.position.run(|p| p.settle());
++        }
++        let slot = match pkt.get_type() {
++            InputType::Keyboard => &mut self.keyboard,
++            InputType::MousePosition => &mut self.position,
++            InputType::Pen => &mut self.pen,
++            _ => &mut self.mouse,
++        };
++        slot.run(|p| p.on_packet(pkt));
++        Ok(())
++    }
++
++    fn on_config(&mut self, host_config: Arc<HostConfig>) -> Result<()> {
++        self.position.run(|p| p.on_config(host_config.clone()));
++        self.pen.run(|p| p.on_config(host_config));
++        Ok(())
++    }
++}
++
++pub struct HostSeatHandler {
++    handler: ThreadedConsumer,
++}
++
++impl HostSeatHandler {
++    pub fn new(host_config: Arc<HostConfig>) -> Result<Self> {
++        let builder = Box::new(move || {
++            let backend = Backend::new(
++                host_keyboard::Backend::create(host_keyboard::HostKeyboardHandler::DEVICE_NAME, Default::default()),
++                host_mouse_position::Backend::create(host_config.clone()),
++                host_mouse::Backend::create(host_mouse::HostMouseHandler::DEVICE_NAME, Default::default()),
++                Ok(host_pen::Backend::create(host_config)),
++            );
++            Ok(Box::new(backend) as Part)
++        });
++
++        Ok(Self {
++            handler: ThreadedConsumer::new("HostSeatHandler", builder),
++        })
++    }
++}
++
++impl InputConsumer for HostSeatHandler {
++    fn consume(&self, pkt: InputPacket) -> Result<()> {
++        self.handler.consume(pkt)
++    }
++}
++
++impl InputHandler for HostSeatHandler {
++    fn start(self: Arc<Self>) -> Result<()> {
++        Ok(())
++    }
++
++    fn stop(self: Arc<Self>) -> Result<()> {
++        self.handler.stop()
++    }
++
++    fn update_host_config(self: Arc<Self>, host_config: Arc<HostConfig>) -> Result<()> {
++        self.handler.update_host_config(host_config)
++    }
++
++    fn to_consumer(self: Arc<Self>) -> Option<InputConsumerHandle> {
++        Some(InputConsumerHandle {
++            consumer: self,
++            handled_types: vec![
++                InputType::Keyboard,
++                InputType::MousePosition,
++                InputType::MouseButton,
++                InputType::MouseWheel,
++                InputType::MouseMove,
++                InputType::Pen,
++            ],
++        })
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::sync::Mutex;
++    use std::time::Duration;
++
++    use super::*;
++    use crate::{Error, InputTarget, KeyboardKey, MouseButton, MouseButtonType, MousePosition};
++
++    type Seen = Arc<Mutex<Vec<&'static str>>>;
++
++    /// Note ce qu'il reçoit ; `slow` : prend son temps, comme un fil que le
++    /// système fait attendre ; `broken` : échoue au premier paquet.
++    struct Probe {
++        seen: Seen,
++        name: &'static str,
++        slow: bool,
++        broken: bool,
++    }
++
++    impl ThreadedConsumerBackend for Probe {
++        fn on_packet(&mut self, _pkt: InputPacket) -> Result<()> {
++            if self.slow {
++                std::thread::sleep(Duration::from_millis(3));
++            }
++            if self.broken {
++                return Err(Error::Rejected);
++            }
++            self.seen.lock().unwrap().push(self.name);
++            Ok(())
++        }
++
++        fn settle(&mut self) -> Result<()> {
++            self.seen.lock().unwrap().push("settle");
++            Ok(())
++        }
++    }
++
++    fn backend(seen: &Seen, slow: &[&str], broken: &[&str]) -> Backend {
++        let probe = |name: &'static str| {
++            let (slow, broken) = (slow.contains(&name), broken.contains(&name));
++            Ok(Box::new(Probe { seen: seen.clone(), name, slow, broken }) as Part)
++        };
++        Backend::new(probe("key"), probe("position"), probe("mouse"), probe("pen"))
++    }
++
++    fn host(payload: Payload) -> InputPacket {
++        InputPacket::new(InputTarget::Host, payload)
++    }
++
++    fn position() -> InputPacket {
++        host(Payload::MousePosition(MousePosition::new(1, 10, 20)))
++    }
++
++    fn ctrl(pressed: bool) -> InputPacket {
++        host(Payload::Keyboard(KeyboardKey::new(0x1d, pressed)))
++    }
++
++    fn click(pressed: bool) -> InputPacket {
++        host(Payload::MouseButton(MouseButton::new(MouseButtonType::Left, pressed)))
++    }
++
++    fn pen() -> InputPacket {
++        host(Payload::Pen(crate::Pen::new(1, 10, 20)))
++    }
++
++    #[test]
++    fn a_click_never_overtakes_its_position_nor_ctrl() {
++        let seen = Seen::default();
++        let log = seen.clone();
++        let consumer = ThreadedConsumer::new(
++            "test",
++            Box::new(move || Ok(Box::new(backend(&log, &["position", "key"], &[])) as Part)),
++        );
++        let burst = || [position(), ctrl(true), click(true), click(false), ctrl(false), pen()];
++        for pkt in (0..10).flat_map(|_| burst()) {
++            consumer.consume(pkt).unwrap();
++        }
++        let expected = ["position", "key", "settle", "mouse", "mouse", "key", "pen"];
++        for _ in 0..200 {
++            if seen.lock().unwrap().len() == 10 * expected.len() {
++                break;
++            }
++            std::thread::sleep(Duration::from_millis(10));
++        }
++        let seen = seen.lock().unwrap();
++        assert_eq!(seen.len(), 10 * expected.len());
++        for tap in seen.chunks(expected.len()) {
++            assert_eq!(tap, expected);
++        }
++    }
++
++    #[test]
++    fn one_device_failing_leaves_the_others() {
++        let seen = Seen::default();
++        // Positions absentes dès le départ (pas de serveur X).
++        let mut seat = backend(&seen, &[], &[]);
++        seat.position = Slot::new("test", Err(Error::Rejected));
++        for pkt in [position(), ctrl(true), click(true)] {
++            seat.on_packet(pkt).unwrap();
++        }
++        assert_eq!(*seen.lock().unwrap(), ["key", "mouse"]);
++        // Clavier perdu en route.
++        seen.lock().unwrap().clear();
++        let mut seat = backend(&seen, &[], &["key"]);
++        for pkt in [ctrl(true), position(), click(false)] {
++            seat.on_packet(pkt).unwrap();
++        }
++        assert!(seat.keyboard.part.is_none());
++        assert_eq!(*seen.lock().unwrap(), ["position", "mouse"]);
++    }
++}
+diff --git a/kynput/src/linux/mod.rs b/kynput/src/linux/mod.rs
+index e0a2a65..a3eca9c 100644
+--- a/kynput/src/linux/mod.rs
++++ b/kynput/src/linux/mod.rs
+@@ -28,6 +28,7 @@ pub mod host_keyboard;
+ pub mod host_mouse;
+ pub mod host_mouse_position;
+ pub mod host_pen;
++pub mod host_seat;
+ mod pen_tablet;
+ pub mod pipeline_config;
+ mod uhid_gamepad;
+@@ -48,5 +49,6 @@ pub use host_keyboard::{HostKeyboardConfig, HostKeyboardHandler};
+ pub use host_mouse::{HostMouseConfig, HostMouseHandler};
+ pub use host_mouse_position::HostMousePositionHandler;
+ pub use host_pen::HostPenHandler;
++pub use host_seat::HostSeatHandler;
+ 
+ pub use pipeline_config::PipelineConfigBuilder;
+diff --git a/kynput/src/linux/pipeline_config.rs b/kynput/src/linux/pipeline_config.rs
+index fdcc660..20fb241 100644
+--- a/kynput/src/linux/pipeline_config.rs
++++ b/kynput/src/linux/pipeline_config.rs
+@@ -24,8 +24,7 @@ use log::info;
+ 
+ use crate::linux::{
+     ClientKeyboardMouseConfig, ClientKeyboardMouseHandler, ClipboardHandler, HostCursorHandler,
+-    HostGamepadHandler, HostKeyboardConfig, HostKeyboardHandler, HostMouseConfig, HostMouseHandler,
+-    HostMousePositionHandler, HostPenHandler,
++    HostGamepadHandler, HostSeatHandler,
+ };
+ #[cfg(feature = "sdl2")]
+ use crate::sdl2::ClientGamepadHandler;
+@@ -41,26 +40,15 @@ impl InputPipelineConfigBuilder for PipelineConfigBuilder {
+         host_config: Arc<HostConfig>,
+         service_config: &ServiceConfig,
+     ) -> Option<InputPipelineConfig> {
+-        let mouse_handler_host_config = host_config.clone();
+-        let pen_host_config = host_config.clone();
++        let seat_host_config = host_config.clone();
+         // KyberNow (correctif Linux 0005) : « Toutes les manettes en Xbox 360 ».
+         let gamepad_force_xbox360 = service_config.gamepad_force_xbox360;
+ 
+         let mut builders: Vec<InputHandlerBuilder> = vec![
+             Box::new(move |router| Ok(Arc::new(HostGamepadHandler::new(router, gamepad_force_xbox360)?))),
+-            Box::new(|_router| {
+-                Ok(Arc::new(HostKeyboardHandler::new(
+-                    HostKeyboardConfig::default(),
+-                )?))
+-            }),
+-            Box::new(|_router| {
+-                Ok(Arc::new(HostMousePositionHandler::new(
+-                    mouse_handler_host_config,
+-                )?))
+-            }),
+-            Box::new(|_router| Ok(Arc::new(HostMouseHandler::new(HostMouseConfig::default())?))),
+-            // KyberNow (correctif Linux 0006) : le stylet, en tablette uinput.
+-            Box::new(move |_router| Ok(Arc::new(HostPenHandler::new(pen_host_config)?))),
++            // KyberNow (correctif Linux 0015) : clavier, souris et stylet dans
++            // l'ordre, un seul fil.
++            Box::new(|_router| Ok(Arc::new(HostSeatHandler::new(seat_host_config)?))),
+             Box::new(|router| Ok(Arc::new(HostCursorHandler::new(router, host_config)?))),
+         ];
+ 
+@@ -118,3 +106,51 @@ impl InputPipelineConfigBuilder for PipelineConfigBuilder {
+         })
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use std::sync::Weak;
++
++    use super::*;
++    use crate::router::InputRouter;
++    use crate::{InputType, MouseInjectConfig};
++
++    /// KyberNow : clavier, souris et stylet de l'ordinateur ont un seul et
++    /// même receveur, donc un seul fil et un seul ordre.
++    #[test]
++    fn keyboard_mouse_and_pen_share_one_consumer() {
++        let host_config = Arc::new(HostConfig { display_list: vec![] });
++        let service = ServiceConfig {
++            cursor_format: Default::default(),
++            gamepad_force_xbox360: false,
++            clipboard_allow_copy: false,
++            clipboard_allow_paste: false,
++            keyboard_key_repeat: false,
++            mouse_inject: MouseInjectConfig { position_coalesce: false, move_coalesce: false, rate_limit: 0 },
++        };
++        let config = PipelineConfigBuilder::host_config(host_config, &service).unwrap();
++        let seat = [
++            InputType::Keyboard,
++            InputType::MousePosition,
++            InputType::MouseButton,
++            InputType::MouseWheel,
++            InputType::MouseMove,
++            InputType::Pen,
++        ];
++        let mut owners = vec![];
++        for builder in config.builders {
++            // Sans serveur X ni uinput, un autre receveur peut manquer.
++            let Ok(handler) = builder(Weak::<InputRouter>::new()) else { continue };
++            if let Some(handle) = handler.clone().to_consumer() {
++                let mut types = handle.handled_types;
++                types.retain(|t| seat.contains(t));
++                if !types.is_empty() {
++                    owners.push(types);
++                }
++            }
++            let _ = handler.stop();
++        }
++        assert_eq!(owners.len(), 1, "several consumers: {owners:?}");
++        assert!(seat.iter().all(|t| owners[0].contains(t)), "{owners:?}");
++    }
++}
+diff --git a/kynput/src/utils/threaded_consumer.rs b/kynput/src/utils/threaded_consumer.rs
+index 366cf1c..85d7480 100644
+--- a/kynput/src/utils/threaded_consumer.rs
++++ b/kynput/src/utils/threaded_consumer.rs
+@@ -34,6 +34,12 @@ pub trait ThreadedConsumerBackend {
+     fn on_config(&mut self, _host_config: Arc<HostConfig>) -> Result<()> {
+         Ok(())
+     }
++
++    /// KyberNow : ce qui a déjà été injecté est arrivé, ou a eu un court
++    /// instant pour cela. Appelé avant un paquet qui part par un autre chemin.
++    fn settle(&mut self) -> Result<()> {
++        Ok(())
++    }
+ }
+ 
+ pub type ThreadedConsumerBackendBuilder =
+diff --git a/kynput/tests/linux_seat_order.rs b/kynput/tests/linux_seat_order.rs
+new file mode 100644
+index 0000000..ed67f44
+--- /dev/null
++++ b/kynput/tests/linux_seat_order.rs
+@@ -0,0 +1,154 @@
++// Project Kyber: linux_seat_order.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (Station Linux) : une position, Ctrl et un clic envoyés d'un bloc
++//! arrivent-ils dans l'ordre à ce que lit un bureau (libinput) ? Avec les
++//! vrais appareils uinput, captés avant le premier envoi : le bureau de la
++//! machine n'en reçoit rien. À lancer à la main (accès à `/dev/uinput` et
++//! `/dev/input`), une session Wayland annoncée :
++//! `WAYLAND_DISPLAY=x cargo test -p kynput --test linux_seat_order -- --ignored --nocapture`.
++#![cfg(target_os = "linux")]
++
++use std::os::fd::{AsRawFd, OwnedFd};
++use std::os::unix::fs::OpenOptionsExt;
++use std::path::Path;
++use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::time::Duration;
++
++use input::event::keyboard::{KeyState, KeyboardEventTrait};
++use input::event::pointer::{ButtonState, PointerEvent};
++use input::{Event, Libinput, LibinputInterface};
++use kynput::linux::HostSeatHandler;
++use kynput::{
++    Display, HostConfig, InputConsumer, InputHandler, InputPacket, InputTarget, KeyboardKey, MouseButton,
++    MouseButtonType, MousePosition, Payload,
++};
++
++const TAPS: i16 = 200;
++const EVIOCGRAB: libc::c_ulong = 0x4004_4590;
++const KEY_LEFTCTRL: u32 = 29;
++
++struct Grab;
++
++impl LibinputInterface for Grab {
++    fn open_restricted(&mut self, path: &Path, flags: i32) -> Result<OwnedFd, i32> {
++        let file = std::fs::OpenOptions::new()
++            .custom_flags(flags)
++            .read(true)
++            .open(path)
++            .map_err(|err| err.raw_os_error().unwrap())?;
++        assert_eq!(unsafe { libc::ioctl(file.as_raw_fd(), EVIOCGRAB, 1) }, 0, "{path:?} not grabbed");
++        Ok(file.into())
++    }
++
++    fn close_restricted(&mut self, fd: OwnedFd) {
++        drop(fd);
++    }
++}
++
++/// Les appareils de kynput branchés par ce processus, par leur nom.
++fn devices() -> Vec<String> {
++    let mut nodes: Vec<(u32, String, String)> = std::fs::read_dir("/sys/class/input")
++        .unwrap()
++        .filter_map(|entry| {
++            let node = entry.ok()?.file_name().into_string().ok()?;
++            let number = node.strip_prefix("event")?.parse().ok()?;
++            let name = std::fs::read_to_string(format!("/sys/class/input/{node}/device/name")).ok()?;
++            Some((number, node, name.trim().to_string()))
++        })
++        .collect();
++    // Les plus récents d'abord : ceux d'une Station en marche portent les mêmes noms.
++    nodes.sort_by(|a, b| b.0.cmp(&a.0));
++    ["Kyber keyboard", "Kyber mouse", "KyberNow pointeur"]
++        .into_iter()
++        .filter_map(|wanted| nodes.iter().find(|(_, _, name)| name == wanted))
++        .map(|(_, node, _)| format!("/dev/input/{node}"))
++        .collect()
++}
++
++/// Rend (clics lus, clics sans Ctrl, clics avant leur position).
++fn burst(consumer_for: impl Fn(&Payload) -> Arc<dyn InputConsumer>) -> (usize, usize, usize) {
++    std::thread::sleep(Duration::from_millis(700));
++    let paths = devices();
++    assert_eq!(paths.len(), 3, "{paths:?}");
++    let done = Arc::new(AtomicBool::new(false));
++    let stop = done.clone();
++    let reader = std::thread::spawn(move || {
++        let mut libinput = Libinput::new_from_path(Grab);
++        for path in &paths {
++            libinput.path_add_device(path).unwrap();
++        }
++        let (mut ctrl, mut moved) = (false, false);
++        let (mut clicks, mut bare, mut early) = (0, 0, 0);
++        while !stop.load(Ordering::Relaxed) {
++            let mut fd = libc::pollfd { fd: libinput.as_raw_fd(), events: libc::POLLIN, revents: 0 };
++            if unsafe { libc::poll(&mut fd, 1, 50) } <= 0 {
++                continue;
++            }
++            libinput.dispatch().unwrap();
++            for event in &mut libinput {
++                match event {
++                    Event::Keyboard(key) if key.key() == KEY_LEFTCTRL => ctrl = key.key_state() == KeyState::Pressed,
++                    Event::Pointer(PointerEvent::MotionAbsolute(_)) => moved = true,
++                    Event::Pointer(PointerEvent::Button(b)) if b.button_state() == ButtonState::Pressed => {
++                        clicks += 1;
++                        bare += usize::from(!ctrl);
++                        early += usize::from(!moved);
++                        moved = false;
++                    }
++                    _ => {}
++                }
++            }
++        }
++        (clicks, bare, early)
++    });
++    std::thread::sleep(Duration::from_millis(400));
++
++    let send = |payload: Payload| {
++        let consumer = consumer_for(&payload);
++        consumer.consume(InputPacket::new(InputTarget::Host, payload)).unwrap();
++    };
++    // Jamais (0, 0) : la place de départ de l'appareil, que le noyau ne redirait pas.
++    for i in 1..=TAPS {
++        send(Payload::MousePosition(MousePosition::new(1, (i * 37) % 1900, (i * 53) % 1000)));
++        send(Payload::Keyboard(KeyboardKey::new(0x1d, true)));
++        send(Payload::MouseButton(MouseButton::new(MouseButtonType::Left, true)));
++        send(Payload::MouseButton(MouseButton::new(MouseButtonType::Left, false)));
++        send(Payload::Keyboard(KeyboardKey::new(0x1d, false)));
++        // Sous 50 ms, libinput prend deux clics pour un rebond du bouton.
++        std::thread::sleep(Duration::from_millis(60));
++    }
++    std::thread::sleep(Duration::from_millis(300));
++    done.store(true, Ordering::Relaxed);
++    reader.join().unwrap()
++}
++
++#[test]
++#[ignore]
++fn a_burst_stays_in_order_through_libinput() {
++    let display = Display { id: 1, x: 0, y: 0, width: 1920, height: 1080 };
++    let seat = Arc::new(HostSeatHandler::new(Arc::new(HostConfig { display_list: vec![display] })).unwrap());
++    let consumer = seat.clone() as Arc<dyn InputConsumer>;
++    let (clicks, bare, early) = burst(|_| consumer.clone());
++    println!("{clicks} clics lus, {bare} sans Ctrl, {early} avant leur position");
++    seat.stop().unwrap();
++    assert_eq!((clicks, bare, early), (TAPS as usize, 0, 0));
++}

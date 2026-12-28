@@ -943,10 +943,22 @@ impl InputPipeline {
         }
     }
 
+    /// Un bouton, après la dernière position si la file de kynput l'avait
+    /// refusée ([`PacketQueue::send_click`]).
+    fn click(&self, button: MouseButtonType, pressed: bool) {
+        if let Some(p) = OwnedPacket::from_packet(MouseButton { button, pressed }.to_packet(InputTarget::Host)) {
+            self.packets.send_click(p);
+            if self.packets.has_backlog() {
+                self.wake();
+            }
+        }
+    }
+
     pub fn mouse_move(&self, dx: i16, dy: i16) {
         if !self.kbm_ok() {
             return;
         }
+        self.packets.forget_position();
         self.once(OwnedPacket::from_packet(MouseMove { dx, dy }.to_packet(InputTarget::Host)), "déplacement relatif");
     }
 
@@ -1053,7 +1065,9 @@ impl InputPipeline {
             return;
         }
         self.pen_leaves(display_id, x, y);
-        self.once(OwnedPacket::from_packet(MousePosition { display_id, x, y }.to_packet(InputTarget::Host)), "position");
+        if let Some(p) = OwnedPacket::from_packet(MousePosition { display_id, x, y }.to_packet(InputTarget::Host)) {
+            self.packets.send_position(p);
+        }
     }
 
     /// Stylet (docs/link-ui.md, « Stylet ») à (`x`, `y`) de l'écran
@@ -1079,6 +1093,7 @@ impl InputPipeline {
         let display_id = screen.and_then(|s| self.screen_display_id(s)).unwrap_or(self.display_id);
         let packet = OwnedPacket::from_packet(pen.to_kynput(display_id, x, y).to_packet(InputTarget::Host));
         *self.pen_last.lock().unwrap() = (display_id, x, y);
+        self.packets.forget_position();
         self.pen_contact.store(contact, Ordering::SeqCst);
         self.pen_in_range.store(pen.in_range, Ordering::SeqCst);
         if contact != was || !pen.in_range {
@@ -1105,7 +1120,7 @@ impl InputPipeline {
             return;
         }
         self.held.lock().unwrap().mouse_button(button, pressed);
-        self.reliably(OwnedPacket::from_packet(MouseButton { button, pressed }.to_packet(InputTarget::Host)), "clic");
+        self.click(button, pressed);
     }
 
     pub fn wheel(&self, dx: f32, dy: f32) {
@@ -1129,7 +1144,7 @@ impl InputPipeline {
         self.held.lock().unwrap().release(|r| releases.push(r));
         for r in releases {
             match r {
-                Release::MouseButton(button) => self.reliably(OwnedPacket::from_packet(MouseButton { button, pressed: false }.to_packet(InputTarget::Host)), "clic"),
+                Release::MouseButton(button) => self.click(button, false),
                 Release::Key { scancode } => self.reliably(OwnedPacket::from_packet(KeyboardKey { pressed: false, scancode }.to_packet(InputTarget::Host)), "touche"),
             }
         }
