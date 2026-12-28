@@ -100,7 +100,7 @@ private class Line(val runs: List<Run>, val width: Float, val text: String)
  */
 private class Laid(val said: String, private val bold: BooleanArray?, val style: KnStyle, private val density: Density, private val context: Context, private val boldWeight: Int) {
     /** Nos polices n'ont pas l'espace fine insécable : dessinée par une autre, elle emporterait la ponctuation. L'espace fine la remplace, les coupures restent celles du texte. */
-    val text = said.replace('\u202F', '\u2009')
+    val text = said.replace('\u202F', THIN)
     private val size = with(density) { style.size.sp.toPx() }
     private val dp = density.density
     /** Interligne, en pixels. */
@@ -122,10 +122,12 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
         var i = from
         while (i < to) {
             var j = i + 1
-            while (j < to && bold?.get(j) == bold?.get(i)) j++
+            // L'espace fine insécable garde la largeur qu'elle a dans les maquettes : aucune de nos polices ne l'a.
+            if (text[i] == THIN) { x += size * THIN_WIDTH; i++; continue }
+            while (j < to && text[j] != THIN && bold?.get(j) == bold?.get(i)) j++
             val p = if (bold?.get(i) == true) strong else plain
             out?.add(Run(i, j, p, x))
-            x += p.measureText(text, i, j)
+            x += p.getRunAdvance(text, i, j, i, j, false, j)
             i = j
         }
         return x
@@ -210,7 +212,7 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
     private fun cut(from: Int, width: Float): Line {
         val whole = lineOf(from, text.length)
         if (whole.width <= width) return whole
-        val dots = plain.measureText("…")
+        val dots = plain.getRunAdvance("…", 0, 1, 0, 1, false, 1)
         var n = text.length
         while (n > from && measure(from, n) + dots > width) n--
         while (n > from && text[n - 1] == ' ') n--
