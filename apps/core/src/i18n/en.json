@@ -11,6 +11,7 @@
     "unsupported": "this version of KyberNow Station can’t do this: update it from Admin"
   },
   "wake": {
+    "pending": "This choice will be saved when {name} wakes up.",
     "sent_by": "Request sent by {par}.",
     "sent_here": "Request sent by this device.",
     "wait": "Starting up can take a minute.",

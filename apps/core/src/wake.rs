@@ -36,7 +36,7 @@ use crate::i18n::{self, Lang, tr};
 
 pub mod others;
 
-pub use others::{Outcome, run};
+pub use others::{Outcome, choice_json, choose, remember, run};
 pub use kybernow_tunnel::wake::{PACKET_LEN, PORTS, format_mac, magic_packet, parse_mac};
 
 /// Une carte réseau de l'ordinateur à réveiller, telle qu'Admin la donne et
@@ -78,7 +78,19 @@ pub struct Pass {
     /// L'ordinateur (empreinte du certificat de sa Station).
     pub id: String,
     pub ticket: String,
-    /// « Réveillé par… » : une seule Station, ou `None`, Auto.
+    /// « Réveillé par… » : une seule Station, ou `None`, Auto. Ce que
+    /// l'ordinateur en a dit, quand il était allumé.
+    #[serde(default)]
+    pub by: Option<String>,
+    /// Un autre choix, fait pendant qu'il dort : enregistré à son retour
+    /// ([`others::choose`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<Choice>,
+}
+
+/// « Réveillé par… » : une Station, ou `None`, Auto.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Choice {
     #[serde(default)]
     pub by: Option<String>,
 }

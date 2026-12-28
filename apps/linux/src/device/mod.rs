@@ -947,6 +947,7 @@ pub fn run(args: &[String]) {
     }
 
     let store = Store::load();
+    jobs::remember_wake(&store.hosts);
     let ui_arg = args.iter().position(|a| a == "--ui").and_then(|i| args.get(i + 1)).map(String::as_str);
     let display = unsafe {
         let mut m = sdl::SDL_DisplayMode::default();

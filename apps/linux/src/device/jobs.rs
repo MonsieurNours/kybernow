@@ -468,6 +468,14 @@ fn invited_host(code: &invite::InviteCode, i: invite::Invited) -> Host {
     host
 }
 
+/// Au lancement : un « Réveillé par » choisi pendant qu'un ordinateur dormait attend peut-être son retour
+/// (docs/reveil.md).
+pub fn remember_wake(hosts: &[Host]) {
+    for h in hosts {
+        kybernow_core::wake::remember(&kybernow_core::wake::targets_from_json(&serde_json::to_string(&h.wake).unwrap_or_default()));
+    }
+}
+
 /// Réveille un ordinateur (le cœur, docs/reveil.md) : par un autre ordinateur
 /// allumé de son réseau, sinon d'ici, vers chaque carte apprise d'Admin et vers
 /// la MAC saisie à la main (avec l'adresse de l'ordinateur pour l'envoi direct).

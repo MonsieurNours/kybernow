@@ -263,6 +263,9 @@ public struct WakeTarget: Codable, Sendable, Hashable {
         var id: String
         var ticket: String
         var by: String?
+        /// Un choix fait pendant que l'ordinateur dort, enregistré à son retour.
+        var pending: Choice?
+        struct Choice: Codable, Sendable, Hashable { var by: String? }
         // Jamais dans un journal.
         public var description: String { "Pass(\(id.prefix(8)))" }
     }
@@ -306,9 +309,31 @@ public enum Wake {
         public let silent: String
     }
 
+    private static func json(_ targets: [WakeTarget]) -> String {
+        (try? JSONEncoder().encode(targets)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    }
+
+    /// Au lancement, pour chaque ordinateur : un « Réveillé par » choisi
+    /// pendant qu'il dormait attend peut-être son retour.
+    public static func remember(_ targets: [WakeTarget]) { kn_wake_remember(json(targets)) }
+
+    /// « Réveillé par » changé pendant que l'ordinateur dort (nil : Auto) : les
+    /// cartes à garder à la place des anciennes ; nil sans billet.
+    public static func choose(_ targets: [WakeTarget], by: String?) -> [WakeTarget]? {
+        Core.take(kn_wake_choose(json(targets), by)).flatMap { try? JSONDecoder().decode([WakeTarget].self, from: Data($0.utf8)) }
+    }
+
+    /// « Réveillé par » à montrer quand l'ordinateur dort ; `text`, quand le
+    /// choix attend : « enregistré à son réveil ».
+    public struct Choice: Decodable, Sendable { public let by: String?, pending: Bool, text: String? }
+
+    public static func choice(_ targets: [WakeTarget], name: String) -> Choice? {
+        Core.take(kn_wake_choice(json(targets), name)).flatMap { try? JSONDecoder().decode(Choice.self, from: Data($0.utf8)) }
+    }
+
     /// `away` : les autres ordinateurs « Hors de chez vous », par le relais.
     public static func run(_ targets: [WakeTarget], name: String, away: [ConsoleClient] = []) async -> Outcome {
-        let json = (try? JSONEncoder().encode(targets)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        let json = json(targets)
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var out: UnsafeMutablePointer<CChar>?

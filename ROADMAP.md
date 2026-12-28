@@ -37,6 +37,7 @@ Ce qui est prévu ou à essayer, et seulement ici : les autres documents décriv
   - hors de chez soi (4G), l'un en veille : « Réveiller l'ordinateur », « Demande envoyée par… », puis « En ligne » ; pareil chez soi depuis un iPhone ;
   - Windows, Mac et Linux dans les deux rôles ; en veille, en veille prolongée, éteint ; par câble et en Wi-Fi ;
   - l'ordinateur endormi débranché : au bout de deux minutes, le texte qui dit quoi vérifier ;
+  - « Réveiller » dans Admin, puis « Il était en ligne … s après » ; un Mac endormi ne se réveille pas tout seul pendant une nuit à côté d'une Station allumée ;
   - « Peut réveiller vos autres ordinateurs » coupé, « Réveillé par » sur un autre ordinateur, « Oublier » ;
   - deux ordinateurs sur deux réseaux (invités de la box, ou un VPN) : refus, rien ne part ;
   - KDE : pendant une session, l'ordinateur ne se met plus en veille de lui-même, et « Mettre en veille » marche toujours ;

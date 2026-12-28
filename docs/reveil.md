@@ -17,7 +17,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 ## Comment deux ordinateurs se connaissent
 
 1. **Présentés.** Un appareil **de confiance des deux** les voit allumés, avec des adresses du même sous-réseau. Il donne à chacun l'identité de l'autre (l'empreinte du certificat de sa Station) et son nom, une fois, sans rien demander. Admin le note dans son fil.
-2. **Ils se parlent directement**, sur le réseau local. Chacun trouve l'autre par son annonce (Bonjour), n'accepte que le certificat attendu, et lui dit, signé de la clé du sien : ses cartes réseau, le réseau où elles sont, et de quoi reconnaître les appareils qui ont le droit de se connecter à lui. Redit à chaque changement (15 s), au retour de veille, et toutes les 10 minutes.
+2. **Ils se parlent directement**, sur le réseau local. Chacun trouve l'autre par son annonce (Bonjour), n'accepte que le certificat attendu, et lui dit, signé de la clé du sien : ses cartes réseau, le réseau où elles sont, et de quoi reconnaître les appareils qui ont le droit de se connecter à lui. Il dit aussi ce qu'il peut pour l'autre. Redit **à chaque changement** (15 s), jamais à intervalle régulier : sur un réseau Apple, se connecter à un Mac endormi suffit à le réveiller. Pas joint : trois essais, puis plus rien avant qu'il ne parle ou change d'adresse.
 3. **Il dort.** L'autre sait tout ce qu'il faut.
 
 Tant qu'aucun ordinateur n'a été présenté, la Station ne cherche rien sur le réseau.
@@ -57,7 +57,9 @@ Dans « Veille et réveil » (Link, appareil de confiance) et dans Admin, page S
 | **{nom} peut être réveillé d'ici** | l'ordinateur allumé | oui (départ), non, pour chacun ; « Oublier » |
 | **Réveillé par** | l'ordinateur qui dormira | Auto (départ), ou un de ceux qu'il connaît. Les autres oublient ce qu'il leur avait dit |
 
-« Réveillé par » se change **quand l'ordinateur est allumé** : c'est lui qui dit aux autres ce qu'ils peuvent faire. Endormi, l'app connaît le dernier choix (`by` du billet).
+« Réveillé par » se change aussi **pendant que l'ordinateur dort**. L'app garde le choix avec les cartes, s'en sert tout de suite pour savoir à qui demander, et le dit à l'ordinateur dès qu'elle le revoit. L'écran l'annonce : « Ce choix sera enregistré au réveil de {nom}. » D'ici là, les autres n'en savent rien : si l'ordinateur choisi ne connaît pas l'endormi, l'app demande à celui d'avant.
+
+**« Réveiller » dans Admin** : pour chaque ordinateur qui a lui-même dit, tant qu'il était allumé, comment le réveiller d'ici. Mêmes limites, et le fil le dit. Admin ne montre pas s'il est en ligne : le vérifier pourrait le réveiller. Après une demande, la Station guette son retour trois minutes.
 
 ## Routes
 
@@ -84,9 +86,11 @@ Dans « Veille et réveil » (Link, appareil de confiance) et dans Admin, page S
 | `429 too_soon` | `retry_after` |
 | `503 failed` | rien n'est parti |
 
+`POST /api/wake/computers/{id}` : « Réveiller » dans Admin. Session d'Admin, mêmes réponses.
+
 ### Réglages (`/api/computer`, [droits.md](droits.md))
 
-`waking` de `GET /api/computer` (`null` : cette Station ne peut pas) : `id`, `others`, `by`, `last` (dernière demande : `name`, `by`, `at`, `back_after` en secondes, `null` tant que l'ordinateur n'est pas revenu) et `computers` : `id`, `name`, `allowed`, `from_here` (il a dit comment le réveiller), `wakes_this` (il peut réveiller celui-ci) et `code`, pourquoi non : `not_seen`, `unreachable`, `off`, `not_allowed`, `other_network`, `too_old`.
+`waking` de `GET /api/computer` (`null` : cette Station ne peut pas) : `id`, `others`, `by`, `last` (dernière demande : `name`, `by`, `at`, `back_after` en secondes, `null` tant que l'ordinateur n'est pas revenu) et `computers` : `id`, `name`, `allowed`, `from_here` (il a dit comment le réveiller), `wakes_this` (il peut réveiller celui-ci) et `code`, pourquoi non : `not_seen`, `unreachable`, `off`, `not_allowed`, `other_network`, `other_chosen` (« Réveillé par » un autre), `too_old`.
 
 `PUT /api/computer/wake/others` `{"enabled"}` ; `PUT /api/computer/wake/by` `{"computer": id ou null}` ; `PUT /api/computer/wake/computers/{id}` `{"name", "allowed"}` ; `DELETE` du même.
 
@@ -99,6 +103,7 @@ Dans « Veille et réveil » (Link, appareil de confiance) et dans Admin, page S
 - `wake::run(cartes, ailleurs)` : tout le réveil. `ailleurs` : les autres ordinateurs « Hors de chez vous », chacun par sa route du relais ; le cœur les interroge à ce moment-là. Rend un `Outcome` : `sent()`, `by`, `text(langue)` (pendant l'attente), `silent(langue, nom)` (l'ordinateur n'est pas revenu). Hors du fil de l'interface.
 - L'app **garde les cartes telles quelles**, `pass` compris, et ne l'écrit jamais dans un journal.
 - Le cœur retient seul les ordinateurs qui viennent de répondre à `info` (3 minutes) et les présente entre eux. Hors de chez soi, une app ne demande au relais que leur présence : d'où `ailleurs`.
+- « Réveillé par », ordinateur endormi : `wake::choose(cartes, by)` (garder les cartes rendues), `wake::choice_json` (quoi montrer), `wake::remember(cartes)` au lancement de l'app. L'enregistrement au retour se fait seul.
 - Réglages : `computer::Waking::read`, `Console::set_wakes_others`, `set_woken_by`, `set_wakes`, `forget_wake_computer`.
 
 ## Entre versions

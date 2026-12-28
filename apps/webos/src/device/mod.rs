@@ -239,6 +239,7 @@ pub fn run(args: &[String]) {
 
     // L'app.
     let store = Store::load();
+    jobs::remember_wake(&store.hosts);
     i18n::set_english(kybernow_ui::i18n::resolve(&store.app.language, &sdl::locale()));
     kybernow_core::i18n::set_current(if i18n::english() { kybernow_core::i18n::Lang::En } else { kybernow_core::i18n::Lang::Fr });
     let damaged = store.damaged.clone();

@@ -253,6 +253,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var updateAllJob: Job? = null
 
     init {
+        // « Réveillé par » choisi pendant qu'un ordinateur dormait (docs/reveil.md).
+        store.hosts.value.forEach { Native.wakeRemember(WakeTarget.toJson(it.wake)) }
         val last = store.lastLaunched
         // Sans version gardée mais avec des ordinateurs, l'app vient d'une version
         // d'avant l'avis (`station_notice_before` des valeurs communes du cœur) : c'est une mise à jour.

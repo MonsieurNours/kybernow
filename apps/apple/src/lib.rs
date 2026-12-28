@@ -576,6 +576,36 @@ pub unsafe extern "C" fn kn_wake(
     })
 }
 
+/// Au lancement, pour chaque ordinateur gardé : un « Réveillé par… » choisi
+/// pendant qu'il dormait attend peut-être son retour (docs/reveil.md).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_wake_remember(targets_json: *const c_char) {
+    kybernow_core::ffi_guard!({ wake::remember(&wake::targets_from_json(&text(targets_json))) })
+}
+
+/// « Réveillé par… » changé pendant que l'ordinateur dort : `by`, l'identifiant
+/// d'une Station, ou nul, Auto. Rend les cartes à garder à la place des
+/// anciennes, ou nul sans billet. Ordinateur allumé : `PUT wake/by`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_wake_choose(targets_json: *const c_char, by: *const c_char) -> *mut c_char {
+    kybernow_core::ffi_guard!(std::ptr::null_mut() => {
+        let mut targets = wake::targets_from_json(&text(targets_json));
+        if !wake::choose(&mut targets, optional(by).as_deref()) {
+            return std::ptr::null_mut();
+        }
+        give(serde_json::to_string(&targets).unwrap_or_default())
+    })
+}
+
+/// « Réveillé par… » à montrer quand l'ordinateur `name` dort : `{"by",
+/// "pending", "text"}` (`text` : « enregistré à son réveil »), ou `null`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_wake_choice(targets_json: *const c_char, name: *const c_char) -> *mut c_char {
+    kybernow_core::ffi_guard!(std::ptr::null_mut() => {
+        give(wake::choice_json(&wake::targets_from_json(&text(targets_json)), kybernow_core::i18n::current(), &text(name)).to_string())
+    })
+}
+
 // MARK: - Paquets d'image et de son
 
 /// Début d'un flux : son format.

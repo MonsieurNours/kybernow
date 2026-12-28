@@ -493,6 +493,36 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wake(mut en
     })
 }
 
+/// Au lancement, pour chaque ordinateur gardé : un « Réveillé par… » choisi
+/// pendant qu'il dormait attend peut-être son retour (docs/reveil.md).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wakeRemember(mut env: Env, _: JClass, targets_json: JString) {
+    kybernow_core::ffi_guard!({ wake::remember(&wake::targets_from_json(&string(&mut env, &targets_json))) })
+}
+
+/// « Réveillé par… » changé pendant que l'ordinateur dort : `by`, une Station,
+/// ou vide, Auto. Rend les cartes à garder à la place des anciennes ; nul sans billet.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wakeChoose(mut env: Env, _: JClass, targets_json: JString, by: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let mut targets = wake::targets_from_json(&string(&mut env, &targets_json));
+        let by = string(&mut env, &by);
+        if !wake::choose(&mut targets, Some(by.as_str()).filter(|b| !b.is_empty())) {
+            return std::ptr::null_mut();
+        }
+        give(&mut env, &serde_json::to_string(&targets).unwrap_or_default())
+    })
+}
+
+/// « Réveillé par… » à montrer quand l'ordinateur dort : `{"by", "pending", "text"}`, ou `null`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wakeChoice(mut env: Env, _: JClass, targets_json: JString, name: JString) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let (json, name) = (string(&mut env, &targets_json), string(&mut env, &name));
+        give(&mut env, &wake::choice_json(&wake::targets_from_json(&json), kybernow_core::i18n::current(), &name).to_string())
+    })
+}
+
 // MARK: - Session
 
 /// Les sessions ouvertes, par numéro (`registry`, AND-10).

@@ -17,7 +17,7 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 ## How two computers get to know each other
 
 1. **Introduced.** A device **trusted by both** sees them on, with addresses in the same subnet. It gives each the identity of the other (the fingerprint of its Station's certificate) and its name, once, without asking anything. Admin notes it in its feed.
-2. **They talk directly**, on the local network. Each finds the other through its announcement (Bonjour), accepts only the expected certificate, and tells it, signed with its own certificate's key: its network cards, the network they are on, and how to recognize the devices that may connect to it. Said again on every change (15 s), after sleep, and every 10 minutes.
+2. **They talk directly**, on the local network. Each finds the other through its announcement (Bonjour), accepts only the expected certificate, and tells it, signed with its own certificate's key: its network cards, the network they are on, and how to recognize the devices that may connect to it. It also says what it can do for the other. Said again **on every change** (15 s), never at regular intervals: on an Apple network, connecting to a sleeping Mac is enough to wake it. Not reached: three attempts, then nothing more until it speaks or changes address.
 3. **It sleeps.** The other one knows all it needs.
 
 As long as no computer has been introduced, the Station looks for nothing on the network.
@@ -57,7 +57,9 @@ In “Sleep and wake” (Link, trusted device) and in Admin, System page.
 | **{name} can be woken from here** | the computer that is on | yes (default), no, for each; “Forget” |
 | **Woken by** | the computer that will sleep | Auto (default), or one of those it knows. The others forget what it had told them |
 
-“Woken by” is changed **while the computer is on**: it is the one that tells the others what they may do. While it sleeps, the app knows the last choice (`by` in the ticket).
+“Woken by” can also be changed **while the computer sleeps**. The app keeps the choice with the cards, uses it right away to decide whom to ask, and tells the computer as soon as it sees it again. The screen says so: “This choice will be saved when {name} wakes up.” Until then the others know nothing of it: if the chosen computer does not know the sleeping one, the app asks the previous one.
+
+**“Wake” in Admin**: for each computer that itself said, while it was on, how to wake it from here. Same limits, and the feed says so. Admin does not show whether it is online: checking could wake it. After a request, the Station watches for its return for three minutes.
 
 ## Routes
 
@@ -84,9 +86,11 @@ In “Sleep and wake” (Link, trusted device) and in Admin, System page.
 | `429 too_soon` | `retry_after` |
 | `503 failed` | nothing was sent |
 
+`POST /api/wake/computers/{id}`: “Wake” in Admin. Admin session, same answers.
+
 ### Settings (`/api/computer`, [droits.en.md](droits.en.md))
 
-`waking` in `GET /api/computer` (`null`: this Station cannot): `id`, `others`, `by`, `last` (last request: `name`, `by`, `at`, `back_after` in seconds, `null` until the computer is back) and `computers`: `id`, `name`, `allowed`, `from_here` (it said how to wake it), `wakes_this` (it can wake this one) and `code`, why not: `not_seen`, `unreachable`, `off`, `not_allowed`, `other_network`, `too_old`.
+`waking` in `GET /api/computer` (`null`: this Station cannot): `id`, `others`, `by`, `last` (last request: `name`, `by`, `at`, `back_after` in seconds, `null` until the computer is back) and `computers`: `id`, `name`, `allowed`, `from_here` (it said how to wake it), `wakes_this` (it can wake this one) and `code`, why not: `not_seen`, `unreachable`, `off`, `not_allowed`, `other_network`, `other_chosen` (“Woken by” another), `too_old`.
 
 `PUT /api/computer/wake/others` `{"enabled"}`; `PUT /api/computer/wake/by` `{"computer": id or null}`; `PUT /api/computer/wake/computers/{id}` `{"name", "allowed"}`; `DELETE` on the same.
 
@@ -99,6 +103,7 @@ In “Sleep and wake” (Link, trusted device) and in Admin, System page.
 - `wake::run(cards, away)`: the whole wake-up. `away`: the other computers “Away from home”, each through its relay route; the core asks them at that moment. Returns an `Outcome`: `sent()`, `by`, `text(language)` (while waiting), `silent(language, name)` (the computer did not come back). Off the interface thread.
 - The app **keeps the cards as they are**, `pass` included, and never writes it to a log.
 - The core alone remembers the computers that have just answered `info` (3 minutes) and introduces them to each other. Away from home, an app only asks the relay whether they are present: hence `away`.
+- “Woken by”, computer asleep: `wake::choose(cards, by)` (keep the returned cards), `wake::choice_json` (what to show), `wake::remember(cards)` when the app starts. Saving it on return happens by itself.
 - Settings: `computer::Waking::read`, `Console::set_wakes_others`, `set_woken_by`, `set_wakes`, `forget_wake_computer`.
 
 ## Between versions

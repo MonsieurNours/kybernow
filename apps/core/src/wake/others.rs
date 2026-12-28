@@ -12,6 +12,10 @@
 //!   avec le laissez-passer que l'ordinateur endormi a donné à cet appareil.
 //!   Aucun ne peut : le paquet part de cet appareil, comme avant.
 //!
+//! - **« Réveillé par… » changé pendant la veille** ([`choose`]) : le choix sert
+//!   tout de suite, reste avec les cartes que l'app garde, et part à
+//!   l'ordinateur dès qu'il est revu en ligne.
+//!
 //! « Envoyée » ne veut pas dire « réveillé » : l'app attend de revoir
 //! l'ordinateur en ligne, et dit [`Outcome::silent`] s'il ne revient pas.
 
@@ -23,8 +27,8 @@ use kybernow_tunnel::wake as pass;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Pass, WakeError, WakeTarget};
-use crate::computer::SettingsAccess;
+use super::{Choice, Pass, WakeError, WakeTarget};
+use crate::computer::{SettingsAccess, SettingsError};
 use crate::console::{Again, Answer, Console, Info};
 use crate::i18n::{Lang, tr};
 
@@ -32,6 +36,8 @@ use crate::i18n::{Lang, tr};
 const FRESH: Duration = Duration::from_secs(3 * 60);
 /// Deux ordinateurs déjà présentés sans succès : pas à chaque relevé.
 const INTRODUCE_AGAIN: Duration = Duration::from_secs(10 * 60);
+/// « Réveillé par… » pas enregistré (prêt commencé, réseau) : nouvel essai.
+const CHOICE_AGAIN: Duration = Duration::from_secs(30);
 const ASK_WITHIN: Duration = Duration::from_secs(8);
 /// Ordinateurs interrogés à la fois au moment du réveil.
 const MAX_FOUND: usize = 8;
@@ -100,6 +106,9 @@ struct Introduction {
 pub(crate) struct Book {
     seen: Vec<Seen>,
     introduced: HashMap<(String, String), Instant>,
+    /// « Réveillé par… », choisi pendant que l'ordinateur dort ; et quand on a
+    /// essayé de le lui dire.
+    pending: HashMap<String, (Choice, Option<Instant>)>,
 }
 
 static BOOK: Mutex<Option<Book>> = Mutex::new(None);
@@ -114,7 +123,14 @@ pub(crate) fn seen(console: &Console, info: &mut Info) {
     let again = console.again();
     // Un ordinateur ne donne un billet que pour lui-même.
     let id = again.fingerprint().and_then(pass::station_id);
-    let offer = info.wake_pass.take().filter(|o| id.as_ref() == Some(&o.pass.id));
+    let mut offer = info.wake_pass.take().filter(|o| id.as_ref() == Some(&o.pass.id));
+    if let Some(o) = &mut offer {
+        let (pending, tell) = with_book(|b| b.returned(&o.pass, info.settings_access()));
+        o.pass.pending = pending.clone();
+        if let Some(choice) = pending.filter(|_| tell) {
+            tell_choice(again.clone(), o.pass.id.clone(), choice);
+        }
+    }
     if let (Some(first), Some(o)) = (info.wake.first_mut(), &offer) {
         first.pass = Some(o.pass.clone());
     }
@@ -136,7 +152,80 @@ pub(crate) fn seen(console: &Console, info: &mut Info) {
     }
 }
 
+/// Dit à l'ordinateur revenu le choix fait pendant qu'il dormait.
+fn tell_choice(to: Again, id: String, choice: Choice) {
+    let spawned = std::thread::Builder::new().name("reveille-par".into()).spawn(move || {
+        let done = match to.console().set_woken_by(choice.by.as_deref()) {
+            Ok(_) => true,
+            // Plus de confiance, ou un ordinateur qu'il ne connaît plus : ce choix ne vaut plus.
+            Err(e) => {
+                log::info!("réveil : « Réveillé par » pas enregistré : {}", e.kind());
+                e.is_access() || matches!(e, SettingsError::Invalid { .. })
+            }
+        };
+        with_book(|b| {
+            if done && b.pending.get(&id).is_some_and(|(c, _)| *c == choice) {
+                b.pending.remove(&id);
+            }
+        });
+    });
+    if let Err(e) = spawned {
+        log::warn!("réveil : choix pas envoyé ({e})");
+    }
+}
+
+/// « Réveillé par… » pendant que l'ordinateur dort. `targets` : ses cartes, que
+/// l'app garde ensuite telles quelles. Faux sans billet : rien à choisir.
+/// Ordinateur allumé : [`Console::set_woken_by`].
+pub fn choose(targets: &mut [WakeTarget], by: Option<&str>) -> bool {
+    let Some(p) = targets.iter_mut().find_map(|t| t.pass.as_mut()) else { return false };
+    p.pending = (p.by.as_deref() != by).then(|| Choice { by: by.map(Into::into) });
+    with_book(|b| match &p.pending {
+        Some(c) => b.pending.insert(p.id.clone(), (c.clone(), None)),
+        None => b.pending.remove(&p.id),
+    });
+    true
+}
+
+/// Au lancement de l'app, pour chaque ordinateur : un choix fait avant attend
+/// peut-être son retour.
+pub fn remember(targets: &[WakeTarget]) {
+    if let Some(p) = targets.iter().find_map(|t| t.pass.as_ref())
+        && let Some(c) = &p.pending
+    {
+        with_book(|b| b.pending.insert(p.id.clone(), (c.clone(), None)));
+    }
+}
+
+/// « Réveillé par… », à montrer quand l'ordinateur `name` dort : `by` (une
+/// Station, ou nul, Auto), `pending`, et alors `text`, « enregistré à son
+/// réveil ». `null` sans billet.
+pub fn choice_json(targets: &[WakeTarget], lang: Lang, name: &str) -> Value {
+    let Some(p) = targets.iter().find_map(|t| t.pass.as_ref()) else { return Value::Null };
+    json!({
+        "by": p.pending.as_ref().map_or(&p.by, |c| &c.by),
+        "pending": p.pending.is_some(),
+        "text": p.pending.as_ref().map(|_| tr(lang, "wake.pending", &[("name", name)])),
+    })
+}
+
 impl Book {
+    /// L'ordinateur est revenu : le choix qui l'attend encore, et s'il faut le
+    /// lui dire maintenant.
+    fn returned(&mut self, p: &Pass, access: SettingsAccess) -> (Option<Choice>, bool) {
+        let Some((choice, tried)) = self.pending.get_mut(&p.id) else { return (None, false) };
+        // Déjà le sien, ou cet appareil ne règle plus cet ordinateur.
+        if choice.by == p.by || !matches!(access, SettingsAccess::Open | SettingsAccess::Lent) {
+            self.pending.remove(&p.id);
+            return (None, false);
+        }
+        let tell = access == SettingsAccess::Open && tried.is_none_or(|t| t.elapsed() >= CHOICE_AGAIN);
+        if tell {
+            *tried = Some(Instant::now());
+        }
+        (Some(choice.clone()), tell)
+    }
+
     /// Note un ordinateur allumé ; rend les présentations à faire.
     fn note(&mut self, new: Seen) -> Vec<Introduction> {
         self.seen.retain(|s| s.at.elapsed() < FRESH && s.id != new.id);
@@ -310,10 +399,16 @@ fn by_another(targets: &[WakeTarget], helpers: Vec<Seen>) -> Result<String, Why>
         return Err(Why::NoneOn);
     }
     let Some(p) = targets.iter().find_map(|t| t.pass.as_ref()) else { return Err(Why::NoPass) };
-    let helpers: Vec<Seen> = match &p.by {
-        Some(by) => helpers.into_iter().filter(|h| h.id == *by).collect(),
-        None => helpers,
+    // Un choix fait pendant la veille passe d'abord. L'ordinateur n'en sait rien :
+    // celui qu'il avait choisi est peut-être le seul à le connaître encore.
+    let chosen: Vec<&String> = match &p.pending {
+        Some(c) => c.by.iter().chain(&p.by).collect(),
+        None => p.by.iter().collect(),
     };
+    let only = p.pending.as_ref().map_or(&p.by, |c| &c.by).is_some();
+    let mut helpers = helpers;
+    helpers.retain(|h| !only || chosen.contains(&&h.id));
+    helpers.sort_by_key(|h| chosen.iter().position(|id| **id == h.id).unwrap_or(chosen.len()));
     if helpers.is_empty() {
         return Err(Why::ChosenOff);
     }
@@ -407,7 +502,7 @@ mod tests {
     }
 
     fn target(by: Option<String>) -> Vec<WakeTarget> {
-        vec![WakeTarget { mac: "02:4B:4E:00:00:09".into(), pass: Some(Pass { id: "09".repeat(32), ticket: TICKET.into(), by }), ..Default::default() }]
+        vec![WakeTarget { mac: "02:4B:4E:00:00:09".into(), pass: Some(Pass { id: "09".repeat(32), ticket: TICKET.into(), by, pending: None }), ..Default::default() }]
     }
 
     fn nothing_sent(_: &[WakeTarget]) -> Result<usize, WakeError> {
@@ -501,6 +596,86 @@ mod tests {
                 assert!(!why.text(lang).starts_with("wake."), "{why:?}");
             }
         }
+    }
+
+    /// « Réveillé par… » changé pendant la veille : il sert tout de suite, puis
+    /// celui que l'ordinateur avait choisi, seul à le connaître peut-être.
+    #[test]
+    fn choisi_pendant_la_veille() {
+        let unknown = (404, "", r#"{"error":"inconnu","code":"unknown_computer"}"#);
+        let ok = (200, "", r#"{"sent":true}"#);
+        let (p1, _, f1) = fake_admin_pinned(vec![ok, unknown]);
+        let (p2, _, f2) = fake_admin_pinned(vec![ok]);
+        let (new, old) = (pass::station_id(&f1).unwrap(), pass::station_id(&f2).unwrap());
+        let all = || vec![on(1, &fp(1), "Un autre", trusted(&[])), on(p2, &f2, "Ancien", trusted(&[])), on(p1, &f1, "Nouveau", trusted(&[]))];
+        let mut t = target(Some(old.clone()));
+        t[0].pass.as_mut().unwrap().id = "a1".repeat(32);
+        assert_eq!(choice_json(&t, Lang::Fr, "PC"), json!({ "by": old, "pending": false, "text": null }));
+        assert!(choose(&mut t, Some(&new)));
+        let shown = choice_json(&t, Lang::Fr, "PC");
+        assert_eq!((shown["by"].as_str(), shown["pending"].as_bool()), (Some(new.as_str()), Some(true)));
+        assert!(shown["text"].as_str().unwrap().contains("PC"));
+        // Gardé avec les cartes.
+        let kept = crate::wake::targets_from_json(&serde_json::to_string(&t).unwrap());
+        assert_eq!(kept, t);
+        assert_eq!(run_with(&kept, all(), nothing_sent).by.as_deref(), Some("Nouveau"));
+        assert_eq!(run_with(&kept, all(), nothing_sent).by.as_deref(), Some("Ancien"));
+        // Revenir au choix de l'ordinateur : plus rien en attente.
+        assert!(choose(&mut t, Some(&old)));
+        assert_eq!(t[0].pass.as_ref().unwrap().pending, None);
+        // Auto : tous, celui d'avant d'abord.
+        choose(&mut t, None);
+        let (p3, _, f3) = fake_admin_pinned(vec![ok]);
+        t[0].pass.as_mut().unwrap().by = Some(pass::station_id(&f3).unwrap());
+        assert_eq!(run_with(&t, vec![on(1, &fp(1), "Un autre", trusted(&[])), on(p3, &f3, "Ancien", trusted(&[]))], nothing_sent).by.as_deref(), Some("Ancien"));
+        assert!(!choose(&mut [WakeTarget::default()], None));
+    }
+
+    /// À son retour, l'ordinateur l'apprend ; d'ici là, le choix ne se perd pas,
+    /// même si l'app a été relancée entre-temps.
+    #[test]
+    fn enregistre_au_retour() {
+        let (port, seen, f) = fake_admin_saying(|fp| {
+            let id = pass::station_id(fp).unwrap();
+            let info = |by: Value| -> &'static str {
+                let v = json!({ "access": { "role": "trusted", "settings": true }, "wake": [{ "mac": "02:4B:4E:00:00:09" }], "wake_pass": { "id": id, "ticket": "t", "by": by } });
+                Box::leak(v.to_string().into_boxed_str())
+            };
+            vec![(200, "", info(json!(null))), (200, "", r#"{"waking":null}"#), (200, "", info(json!("c3".repeat(32))))]
+        });
+        let mut t = target(None);
+        t[0].pass.as_mut().unwrap().id = pass::station_id(&f).unwrap();
+        choose(&mut t, Some(&"c3".repeat(32)));
+        // L'app relancée ne connaît que ce qu'elle a gardé.
+        with_book(|b| b.pending.remove(&pass::station_id(&f).unwrap()));
+        remember(&t);
+        let c = console(port, &f);
+        let fresh = c.info().unwrap();
+        assert_eq!(fresh.wake[0].pass.as_ref().unwrap().pending, t[0].pass.as_ref().unwrap().pending, "encore en attente");
+        for _ in 0..100 {
+            if seen.lock().unwrap().len() == 2 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(seen.lock().unwrap()[1].0.starts_with("PUT /api/computer/wake/by "));
+        let after = c.info().unwrap().wake.remove(0).pass.unwrap();
+        assert_eq!((after.by, after.pending), (Some("c3".repeat(32)), None));
+    }
+
+    /// Un appareil qui n'est plus de confiance garde ce que dit l'ordinateur ;
+    /// pendant un prêt, le choix attend.
+    #[test]
+    fn un_choix_qui_ne_vaut_plus() {
+        let p = Pass { id: "b2".repeat(32), ticket: "t".into(), by: None, pending: None };
+        let choice = Choice { by: Some("c3".repeat(32)) };
+        let mut book = Book::default();
+        book.pending.insert(p.id.clone(), (choice.clone(), None));
+        assert_eq!(book.returned(&p, SettingsAccess::Lent), (Some(choice.clone()), false));
+        assert_eq!(book.returned(&p, SettingsAccess::Open), (Some(choice.clone()), true));
+        assert_eq!(book.returned(&p, SettingsAccess::Open), (Some(choice), false), "un essai à la fois");
+        assert_eq!(book.returned(&p, SettingsAccess::NotTrusted), (None, false));
+        assert!(book.pending.is_empty());
     }
 
     /// Le laissez-passer va au certificat vérifié : une Station qui en montre

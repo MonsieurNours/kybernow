@@ -168,7 +168,7 @@ pub struct WakingComputer {
     /// Il a dit à cet ordinateur comment le réveiller.
     pub from_here: bool,
     /// Il peut réveiller cet ordinateur ; sinon, pourquoi : `not_seen`,
-    /// `unreachable`, `off`, `not_allowed`, `other_network`, `too_old`.
+    /// `unreachable`, `off`, `not_allowed`, `other_network`, `other_chosen`, `too_old`.
     pub wakes_this: bool,
     pub code: Option<String>,
 }

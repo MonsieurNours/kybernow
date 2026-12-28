@@ -635,7 +635,12 @@ impl UiState {
     fn with_store<T>(&self, f: impl FnOnce(&mut Store) -> T) -> T {
         let (out, pending) = {
             let mut s = self.store.locked();
-            let s = s.get_or_insert_with(Store::load);
+            let s = s.get_or_insert_with(|| {
+                let store = Store::load();
+                // « Réveillé par » choisi pendant qu'un ordinateur dormait (docs/reveil.md).
+                store.computers.iter().for_each(|c| kybernow_core::wake::remember(&c.wake));
+                store
+            });
             let out = f(s);
             (out, s.take_pending())
         };

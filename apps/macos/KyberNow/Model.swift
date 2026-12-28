@@ -798,7 +798,11 @@ final class HostStore: ObservableObject {
             hosts = saved
         }
         stationMemory = Self.loadStationMemory(defaults)
-        if !demo { startPolling() }
+        if !demo {
+            // « Réveillé par » choisi pendant qu'un ordinateur dormait (docs/reveil.md).
+            for wake in hosts.compactMap(\.wake) { Wake.remember(wake) }
+            startPolling()
+        }
     }
 
     /// Le plus récemment utilisé d'abord.
