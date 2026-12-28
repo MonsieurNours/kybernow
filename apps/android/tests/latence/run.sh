@@ -2,9 +2,11 @@
 # Banc de latence d'Android (docs/latence-manettes.md), sur l'émulateur ou l'appareil branché (adb), sans ordinateur
 # distant ni l'app : une petite app à part (kn.banc) qui rend et lit comme elle.
 #
-#   apps/android/tests/latence/run.sh affichage   retard entre l'image rendue et l'image montrée (d'après SurfaceFlinger),
-#                                                 avec l'heure du flux (« vrai », avant) et datée de maintenant (« date ») :
-#                                                 un flux 1 % trop rapide, puis un à-coup de 120 ms toutes les 6 s
+#   apps/android/tests/latence/run.sh affichage   retard entre l'image prête et l'image montrée (d'après SurfaceFlinger),
+#                                                 images jamais montrées et écarts de plus de 25 ms : « avant » (tout, dans
+#                                                 l'ordre) et « regle » (celle de l'app, jni/src/pacing.rs), avec 3 ms de
+#                                                 gigue, un accroc de 120 ms, un flux 1 % trop rapide. Échoue si
+#                                                 la règle perd des images d'un flux régulier ou laisse un retard.
 #   apps/android/tests/latence/run.sh manette     attente d'une manette virtuelle (commande `hid`, 125 lectures/s), telle
 #                                                 qu'Android la donne puis lue tout de suite (Android 11 et après)
 #   apps/android/tests/latence/run.sh vibrations  attente des boutons pendant que l'ordinateur demande 60 vibrations par
@@ -12,7 +14,7 @@
 #                                                 une liaison Bluetooth chargée) : sans, « avant », « apres »
 #   ANDROID_SERIAL=…                              un appareil parmi plusieurs
 #
-# Une minute et demie au plus par essai. Prérequis : ffmpeg (libx264), SDK d'Android, JDK d'Android Studio.
+# Une minute et demie au plus par essai. Prérequis : ffmpeg (libx264), SDK et NDK d'Android, Rust, JDK d'Android Studio.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
@@ -32,7 +34,16 @@ ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=
 javac -nowarn -Xlint:none -source 17 -target 17 -cp "$JAR" -d "$W/classes" "$HERE"/src/kn/banc/*.java 2> "$W/javac.log" || { cat "$W/javac.log" >&2; exit 1; }
 find "$W/classes" -name '*.class' -print0 | xargs -0 "$BT/d8" --min-api 29 --lib "$JAR" --output "$W"
 "$BT/aapt2" link -o "$W/u.apk" -I "$JAR" --manifest "$HERE/AndroidManifest.xml" -A "$W/assets"
-(cd "$W" && zip -q u.apk classes.dex)
+mkdir -p "$W/lib"
+if [ "${1:-}" = affichage ]; then
+    abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+    case "$abi" in arm64-v8a) rt=aarch64-linux-android t=aarch64-linux-android29 ;; x86_64) rt=x86_64-linux-android t=$rt"29" ;; *) rt=armv7-linux-androideabi t=armv7a-linux-androideabi29 ;; esac
+    mkdir -p "$W/lib/$abi"
+    CLANG="$(ls -d "$SDK"/ndk/*/toolchains/llvm/prebuilt/*/bin/clang | sort -V | tail -1)"
+    PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH" rustc --edition 2024 -O --crate-type cdylib --crate-name regle --target $rt \
+        -C linker="$CLANG" -C link-arg=--target=$t -o "$W/lib/$abi/libregle.so" "$HERE/regle.rs"
+fi
+(cd "$W" && zip -q -r u.apk classes.dex lib)
 "$BT/zipalign" -f 4 "$W/u.apk" "$W/a.apk"
 keytool -genkeypair -keystore "$W/k.jks" -storepass android -keypass android -alias k -keyalg RSA -dname CN=banc -validity 30 2> /dev/null
 "$BT/apksigner" sign --ks "$W/k.jks" --ks-pass pass:android "$W/a.apk"
@@ -42,10 +53,17 @@ adb install -r "$W/a.apk" > /dev/null
 
 case "${1:-}" in
     affichage)
-        for m in vrai date; do
-            python3 "$HERE/affichage.py" "$SERIE" $m 60600 16
-            python3 "$HERE/affichage.py" "$SERIE" $m 60000 16 6000 120
-        done ;;
+        A() { python3 "$HERE/affichage.py" "$SERIE" "$@" || bad=1; }
+        bad=0
+        # Un flux régulier : la règle ne doit presque rien lui coûter (sept images une fois sur un téléviseur).
+        A avant 60000 12 --gigue 3
+        A regle 60000 16 --gigue 3 --max-sautees 12 --max-ecarts 12 --max-retard 60
+        # Un accroc du flux, puis un flux trop rapide : le retard ne reste pas.
+        A avant 60000 12 --accroc 6000 120
+        A regle 60000 14 --accroc 6000 120 --max-retard 60
+        A avant 60600 12
+        A regle 60600 14 --max-retard 60
+        exit $bad ;;
     manette)
         python3 "$HERE/manette.py" 125 8 > "$W/m.json"
         adb push "$W/m.json" /data/local/tmp/kn_manette.json > /dev/null

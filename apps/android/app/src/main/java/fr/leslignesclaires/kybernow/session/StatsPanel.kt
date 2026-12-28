@@ -182,10 +182,10 @@ private fun StatsContent(ui: SessionUi, modifier: Modifier) {
             StatRow(stringResource(R.string.stats_row_pad), listOfNotNull(stringResource(R.string.stats_pad_times, p.total, p.totalP95), name).joinToString(" · "))
         }
         val trial by ui.state.trial.collectAsState()
-        trial?.let { letter ->
+        trial?.let { t ->
             val reads = pad?.takeIf { it.every != null }?.let { stringResource(R.string.stats_trial_reads, it.every ?: 0.0, it.everyP95 ?: 0.0, it.gaps) }
             Box(if (ui.tv) Modifier else Modifier.clickable { ui.actions.nextTrial() }) {
-                StatRow(stringResource(R.string.stats_row_trial), listOfNotNull(letter, reads).joinToString(" · "))
+                StatRow(stringResource(R.string.stats_row_trial), listOfNotNull(stringResource(t.label), reads).joinToString(" · "))
             }
         }
         // La caméra de l'appareil, allumée (docs/webcam.md).

@@ -459,6 +459,10 @@
     <string name="stats_pad_wireless">wireless</string>
     <string name="stats_pad_usb">USB</string>
     <string name="stats_row_trial">Trial</string>
+    <string name="trial_normal">Normal</string>
+    <string name="trial_a">A, no vibration</string>
+    <string name="trial_b">B, no fast Wi-Fi</string>
+    <string name="trial_c">C, without both</string>
     <string name="stats_trial_reads" formatted="true">stick read every %1$.0f ms, 95%% under %2$.0f ms, %3$d gaps</string>
     <string name="share_join_title">Join with a code</string>
     <string name="share_join_help">The code of a share, a loan or an invitation.</string>

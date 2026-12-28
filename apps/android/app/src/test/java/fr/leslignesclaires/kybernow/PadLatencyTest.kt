@@ -4,6 +4,7 @@ import android.view.InputDevice
 import fr.leslignesclaires.kybernow.session.LowLatencyWifi
 import fr.leslignesclaires.kybernow.session.PadTimes
 import fr.leslignesclaires.kybernow.session.PadTrial
+import fr.leslignesclaires.kybernow.session.VsyncClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,13 +27,37 @@ class PadLatencyTest {
         assertTrue(LowLatencyWifi.useful(ethernet = false, wifi = false))
     }
 
-    /** Les quatre côtés sont tous là, quel que soit le tirage. */
-    @Test fun essaiEnAveugle() {
-        for (order in listOf("0123", "3102")) {
-            val sides = PadTrial.sides(order)
-            assertEquals("ABCD", sides.joinToString("") { it.letter })
-            assertEquals(4, sides.map { it.wifiLock to it.rumble }.toSet().size)
+    /** Rien n'est coupé sans avoir été choisi, dans aucun APK d'essai ; hors d'un essai, rien à choisir. */
+    @Test fun essaiToujoursNormalAuDepart() {
+        assertNull(PadTrial.start(""))
+        for (name in listOf("3 image et manettes", "manettes", "autre")) {
+            val t = PadTrial.start(name)!!
+            assertTrue(t.wifiLock && t.rumble)
         }
+        val round = generateSequence(PadTrial.NORMAL) { it.next() }.take(5).toList()
+        assertEquals(listOf(PadTrial.NORMAL, PadTrial.A, PadTrial.B, PadTrial.C, PadTrial.NORMAL), round)
+        assertEquals(4, round.take(4).map { it.wifiLock to it.rumble }.toSet().size)
+    }
+
+    /** Le calcul ne retient ni une commande ni une vibration : 7 500 mesures lues pendant qu'on en dépose. */
+    @Test fun mesurerNeRetientPersonne() {
+        val p = PadTimes()
+        repeat(7_500) { p.add(0, 1.0 + it % 97, 2.0 + it % 97); p.read(8L * it + 1); p.rumbleWritten(3) }
+        val stop = java.util.concurrent.atomic.AtomicBoolean()
+        val reader = Thread { while (!stop.get()) p.last() }.apply { start() }
+        val waits = (1..400).map { val t = System.nanoTime(); p.rumbleAsked(); (System.nanoTime() - t) / 1e6 }.sorted()
+        stop.set(true)
+        reader.join()
+        assertTrue("${waits[380]}", waits[380] < 5)
+    }
+
+    /** 59,94 annoncé 60 : la période vraie ; une mesure sans rapport avec l'écran : rien. */
+    @Test fun periodeDeLEcran() {
+        val period = 1e9 / 59.94
+        assertEquals(period, VsyncClock.period((period * 60).toLong(), 60f)!!, 1.0)
+        assertNull(VsyncClock.period((1e9 / 50 * 7).toLong(), 60f))
+        assertNull(VsyncClock.period(0, 60f))
+        assertNull(VsyncClock.period(1_000_000_000, 0f))
     }
 
     /** Un stick qui tourne, lu toutes les 8 ms, avec deux trous ; une pause n'en est pas un. */

@@ -100,24 +100,32 @@ class PadTimes(private val now: () -> Double = { System.nanoTime() / 1e6 }) {
         lastRead = 0
     }
 
-    /** `null` : la manette n'a rien envoyé depuis 30 secondes. */
+    private class Copy(val samples: List<Sample>, val every: List<Every>, val written: List<Every>, val asked: Int)
+
+    /** Copié sous le verrou, calculé dehors : ni les commandes ni les vibrations n'attendent un tri. */
     @Synchronized
-    fun last(): PadLatency? {
+    private fun copy(): Copy {
         val from = now() - WINDOW_MS
         while (samples.isNotEmpty() && samples.first().at < from) samples.removeFirst()
         while (asked.isNotEmpty() && asked.first() < from) asked.removeFirst()
         while (written.isNotEmpty() && written.first().at < from) written.removeFirst()
         while (every.isNotEmpty() && every.first().at < from) every.removeFirst()
-        if (samples.isEmpty()) return null
-        val wait = samples.map { it.wait }.sorted()
-        val send = samples.map { it.send }.sorted()
+        return Copy(samples.toList(), every.toList(), written.toList(), asked.size)
+    }
+
+    /** `null` : la manette n'a rien envoyé depuis 30 secondes. */
+    fun last(): PadLatency? {
+        val c = copy()
+        if (c.samples.isEmpty()) return null
+        val wait = c.samples.map { it.wait }.sorted()
+        val send = c.samples.map { it.send }.sorted()
+        val reads = c.every.map { it.ms }.sorted().takeIf { it.size >= 20 }
         fun List<Double>.p95() = this[(size * 95 / 100).coerceAtMost(size - 1)]
-        val reads = every.map { it.ms }.sorted().takeIf { it.size >= 20 }
         val s = WINDOW_MS / 1000
         return PadLatency(
-            wait[wait.size / 2], wait.p95(), send[send.size / 2], send.p95(), samples.size,
-            reads?.let { it[it.size / 2] }, reads?.p95(), every.count { it.ms > GAP_MS },
-            asked.size / s, written.size / s, written.maxOfOrNull { it.ms.toLong() } ?: 0,
+            wait[wait.size / 2], wait.p95(), send[send.size / 2], send.p95(), wait.size,
+            reads?.let { it[it.size / 2] }, reads?.p95(), c.every.count { it.ms > GAP_MS },
+            c.asked / s, c.written.size / s, c.written.maxOfOrNull { it.ms.toLong() } ?: 0,
         )
     }
 
@@ -165,7 +173,7 @@ class PadTimes(private val now: () -> Double = { System.nanoTime() / 1e6 }) {
 
         /**
          * Les manettes lues dès qu'elles parlent. Sans cette demande, Android garde leurs mouvements jusqu'à l'image
-         * suivante, et leurs boutons derrière eux (mesuré : tests/manette). À redemander avec la souris, que le même
+         * suivante, et leurs boutons derrière eux (mesuré : tests/latence). À redemander avec la souris, que le même
          * appel remplace. Android 11 et après ; avant, le système ne le permet qu'au toucher.
          */
         fun readAtOnce(view: View, mouse: Boolean = false) {

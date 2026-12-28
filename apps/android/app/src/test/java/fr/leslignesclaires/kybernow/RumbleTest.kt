@@ -1,6 +1,7 @@
 package fr.leslignesclaires.kybernow
 
 import fr.leslignesclaires.kybernow.model.PadLink
+import fr.leslignesclaires.kybernow.model.RumbleGate
 import fr.leslignesclaires.kybernow.model.RumbleOrder
 import fr.leslignesclaires.kybernow.model.RumbleQueue
 import fr.leslignesclaires.kybernow.model.RumbleWriter
@@ -62,12 +63,44 @@ class RumbleTest {
         played.zipWithNext { (a, o), (b, _) -> assertTrue("$a → $b", b - a <= o.durationMs) }
     }
 
-    @Test fun finDeSessionToujoursEcrite() {
+    /** L'arrêt passe devant l'écart entre deux ordres, et rien ne le remplace. */
+    @Test fun arretPrioritaire() {
         run(0..10L) { if (it == 0L) RumbleOrder(200, 0, -1) else null }
         q.stopAll()
-        run(11..100L) { null }
-        assertTrue(played.last().second.off)
+        q.put(1, RumbleOrder(90, 0, -1), 60)
+        run(11..11L) { null }
+        assertEquals(11L to true, played.last().let { it.first to it.second.off })
         assertNull(q.next(200).waitMs)
+        // Rien ne vibrait : rien à écrire.
+        q.stopAll()
+        assertNull(q.next(300).order)
+    }
+
+    /** L'arrêt demandé pendant une écriture : juste après elle, sans attendre l'écart. */
+    @Test fun arretPendantUneEcriture() {
+        q.put(1, RumbleOrder(200, 0, -1), 60)
+        assertEquals(200, q.next(0).order!!.large)
+        q.stopAll()
+        q.written(1, 30, 30)
+        assertTrue(q.next(30).order!!.off)
+    }
+
+    /** Un coup plus court que l'écart, pendant une autre vibration : son départ, puis son arrêt. */
+    @Test fun effetCourtJoue() {
+        run(0..200L) { when (it) { 0L -> RumbleOrder(40, 0, -1); 10L -> RumbleOrder(255, 0, -1); 26L -> RumbleOrder(0, 0, -1); else -> null } }
+        assertEquals(listOf(40, 255, 0), played.map { it.second.large })
+    }
+
+    /** Session fermée : même un ordre arrivé au même instant ne passe plus, jusqu'au retour. */
+    @Test fun sessionFermee() {
+        val seen = mutableListOf<String>()
+        val g = RumbleGate { seen += "arrêt" }
+        g.pass { seen += "1" }
+        g.close()
+        g.pass { seen += "2" }
+        g.open()
+        g.pass { seen += "3" }
+        assertEquals(listOf("1", "arrêt", "3"), seen)
     }
 
     /** Une écriture bloquée ne retient jamais celui qui dépose l'ordre (le fil de kynput, qui tient le verrou des boutons). */

@@ -24,16 +24,19 @@ data class RumbleOrder(val large: Int, val small: Int, val durationMs: Int) {
 /**
  * Ce qui part vraiment à chaque manette : un jeu envoie un ordre par image, souvent le même. Le dernier ordre remplace
  * celui qui attend, un ordre qui ne change rien ne part pas, et deux ordres gardent un écart ([PadLink.rumbleSpacingMs],
- * plus long quand l'appareil met du temps à écrire). L'arrêt attend son tour comme les autres, mais part toujours.
- * Le calcul seul : [RumbleWriter] le fait tourner.
+ * plus long quand l'appareil met du temps à écrire). Un effet plus court que cet écart est joué quand même : son départ,
+ * puis son arrêt. [stopAll] passe devant tout. Le calcul seul : [RumbleWriter] le fait tourner.
  */
 class RumbleQueue {
     private class Pad {
         var waiting: RumbleOrder? = null
+        /** L'arrêt venu avant que [waiting] soit parti. */
+        var thenOff = false
         var playing: RumbleOrder? = null
         var at = 0L
         var readyAt = Long.MIN_VALUE
         var spacing = 0L
+        var urgent = false
     }
 
     /** À jouer maintenant ([order]), ou rien avant [waitMs] (`null` : plus rien n'attend). */
@@ -43,27 +46,42 @@ class RumbleQueue {
 
     fun put(pad: Int, order: RumbleOrder, spacingMs: Long) {
         val p = pads.getOrPut(pad) { Pad() }
-        p.waiting = order
         p.spacing = spacingMs
+        // L'arrêt de fin de session part d'abord ; ce qui arrive après ne le remplace pas.
+        if (p.urgent) return
+        if (order.off && p.waiting?.let { starts(p, it) } == true) {
+            p.thenOff = true
+        } else {
+            p.waiting = order
+            p.thenOff = false
+        }
     }
 
-    /** Tout ce qui vibre ou allait vibrer s'arrête. */
-    fun stopAll() = pads.values.forEach { it.waiting = STOP }
+    /** Tout ce qui vibre s'arrête tout de suite, et ce qui attendait est oublié. */
+    fun stopAll() = pads.values.forEach {
+        it.thenOff = false
+        it.urgent = it.playing?.off == false
+        it.waiting = if (it.urgent) STOP else null
+    }
 
     fun next(now: Long): Next {
         var wait: Long? = null
         for ((id, p) in pads) {
             val o = p.waiting ?: continue
             if (!changes(p, o, now)) {
-                p.waiting = null
-                continue
+                p.waiting = if (p.thenOff) STOP else null
+                p.thenOff = false
+                if (p.waiting == null) continue
             }
-            if (now >= p.readyAt) {
-                p.waiting = null
-                p.playing = o
+            if (p.urgent || now >= p.readyAt) {
+                val order = p.waiting ?: continue
+                p.waiting = if (p.thenOff) STOP else null
+                p.thenOff = false
+                p.urgent = false
+                p.playing = order
                 p.at = now
                 // Une vibration courte (une partie sur console en envoie sans cesse) tient jusqu'à la suivante.
-                return Next(id, if (o.durationMs > 0) o.copy(durationMs = maxOf(o.durationMs, (2 * p.spacing).toInt())) else o, null)
+                return Next(id, if (order.durationMs > 0) order.copy(durationMs = maxOf(order.durationMs, (2 * p.spacing).toInt())) else order, null)
             }
             wait = minOf(wait ?: Long.MAX_VALUE, p.readyAt - now)
         }
@@ -76,6 +94,12 @@ class RumbleQueue {
         p.readyAt = now + maxOf(p.spacing - tookMs, 3 * tookMs)
     }
 
+    /** [o] se sentirait : il fait vibrer une manette au repos, ou nettement plus fort. Sinon, l'arrêt le remplace. */
+    private fun starts(p: Pad, o: RumbleOrder): Boolean {
+        val before = p.playing?.takeUnless { it.off } ?: return !o.off
+        return o.large >= before.large + STRONGER || o.small >= before.small + STRONGER
+    }
+
     private fun changes(p: Pad, o: RumbleOrder, now: Long): Boolean {
         val before = p.playing ?: return !o.off
         if (before.large != o.large || before.small != o.small) return true
@@ -86,6 +110,7 @@ class RumbleQueue {
         val STOP = RumbleOrder(0, 0, 0)
         /** Un ordre sans durée joue 5 s : répété, il est renouvelé avant la fin. */
         const val RENEW_MS = 4000L
+        const val STRONGER = 64
     }
 }
 
@@ -133,5 +158,29 @@ class RumbleWriter(
             synchronized(lock) { queue.written(next.pad, now(), took) }
             if (wrote) written(took)
         }
+    }
+}
+
+/**
+ * Les vibrations d'une session, ouvertes au premier plan seulement. Fermée ([close]), plus aucun ordre ne passe, même
+ * arrivé au même instant sur un autre fil, et ce qui vibre s'arrête.
+ */
+class RumbleGate(private val stop: () -> Unit) {
+    private var open = true
+
+    @Synchronized
+    fun pass(order: () -> Unit) {
+        if (open) order()
+    }
+
+    @Synchronized
+    fun open() {
+        open = true
+    }
+
+    @Synchronized
+    fun close() {
+        open = false
+        stop()
     }
 }

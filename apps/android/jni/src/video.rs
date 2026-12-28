@@ -39,6 +39,7 @@ use kybernow_core::media::{Packet, PacketHandler, FOURCC_AV1, FOURCC_HEVC, FOURC
 use kybernow_core::pyrowave::Config;
 
 use crate::media::MediaHost;
+use crate::pacing::{self, Pacing, Show};
 use crate::pyrowave::{PwSession, Shown};
 
 const BUFFER_FLAG_KEY_FRAME: u32 = 1;
@@ -555,6 +556,7 @@ pub(crate) fn format(mime: &str, w: u32, h: u32, hdr: bool, luminance: Option<ky
 /// Fil de sortie : montre la plus récente des images décodées.
 fn drain(codec: Arc<Codec>, stop: Arc<AtomicBool>, host: Arc<dyn MediaHost>, received: Received) {
     let c = &codec.0;
+    let mut pace = Pacing::default();
     while !stop.load(Ordering::Acquire) {
         let mut latest = None;
         let mut timeout = Duration::from_millis(20);
@@ -602,15 +604,22 @@ fn drain(codec: Arc<Codec>, stop: Arc<AtomicBool>, host: Arc<dyn MediaHost>, rec
                 v
             })
         };
-        // Datée de maintenant : sans heure, MediaCodec lui donne celle du flux, qui part de zéro. Trop loin de
-        // l'horloge de l'appareil, elle est ignorée, et la file de l'écran n'écarte plus aucune image. Jusqu'à
-        // Android 11, chaque à-coup et chaque image en trop (60 Hz sur un téléviseur à 59,94 Hz) y restaient pour de
-        // bon : jusqu'à un quart de seconde de retard, puis un décodeur sans tampon libre (tests/latence).
-        if c.release_output_buffer_at_time(b, latency::now_micros() * 1000).is_ok()
+        // Android 11 et avant : montrée, ou écartée quand un retard est installé (`pacing.rs`).
+        let now = latency::now_micros() * 1000;
+        let shown = match pace.next(now, pacing::screen(now), pacing::television()) {
+            // Rendu demandé maintenant : l'écran le montre au balayage suivant.
+            Show::Now => now / 1000 + host.frame_period_micros(),
+            Show::At(shown) => shown / 1000,
+            Show::Skip => {
+                let _ = c.release_output_buffer(b, false);
+                host.skipped(pts);
+                continue;
+            }
+        };
+        if c.release_output_buffer(b, true).is_ok()
             && let Some(rx) = rx
         {
-            // Rendu demandé maintenant : l'écran le montre au balayage suivant.
-            host.frame_displayed(pts, rx, decoded, latency::now_micros() + host.frame_period_micros());
+            host.frame_displayed(pts, rx, decoded, shown);
         }
     }
 }

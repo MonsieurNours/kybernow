@@ -1,28 +1,28 @@
 //! La taille du tampon de sortie du son (`audio.rs`) : le calcul seul, essayé hors d'Android.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 
 /// Le tampon d'AAudio au plus court que la sortie tient (la méthode conseillée par Android) : deux salves au départ,
-/// une de plus à chaque nouvelle coupure, jamais au-delà de sa capacité. Des coupures passagères (démarrage, image
-/// lourde) ne le laissent pas long jusqu'à la fin : après [`CALM_SECONDS`] sans coupure, une salve de moins. Une coupure
-/// après une descente rend la salve et double l'attente avant la suivante. Appelé du rappel temps réel : des atomiques.
+/// une de plus à chaque nouvelle coupure, jamais au-delà de sa capacité. Les coupures du démarrage ([`WARM_UP_SECONDS`])
+/// ne le laissent pas long jusqu'à la fin : après [`CALM_SECONDS`] sans coupure, une salve de moins. Une taille qui a
+/// coupé ensuite n'est plus jamais reprise. Appelé du rappel temps réel : des atomiques.
 #[derive(Default)]
 pub struct Tuner {
     /// Coupures déjà comptées.
     seen: AtomicI32,
-    /// Images audio jouées depuis la dernière coupure ou le dernier changement.
+    /// Images audio jouées, en tout et depuis la dernière coupure ou le dernier changement.
+    played: AtomicI64,
     calm: AtomicI64,
-    /// Descentes regrettées : l'attente double à chacune, au plus [`MAX_DOUBLINGS`] fois.
-    regrets: AtomicU32,
-    /// La dernière descente n'a pas encore tenu l'attente demandée.
-    lowered: AtomicBool,
+    /// La plus grande taille qui a coupé, le démarrage passé.
+    failed: AtomicI32,
 }
 
 /// Le tampon de départ, en salves.
 pub const BURSTS: i32 = 2;
 /// Calme demandé avant de raccourcir le tampon.
 pub const CALM_SECONDS: i64 = 20;
-const MAX_DOUBLINGS: u32 = 5;
+/// Le démarrage : le décodeur s'ouvre, le jeu se charge ; ses coupures ne disent rien de l'appareil.
+pub const WARM_UP_SECONDS: i64 = 10;
 
 impl Tuner {
     /// La taille à demander au départ (`None` : la sortie ne dit pas sa salve, on n'y touche pas).
@@ -30,30 +30,29 @@ impl Tuner {
         (burst > 0).then(|| burst.saturating_mul(BURSTS).min(capacity.max(burst)))
     }
 
-    /// La taille à demander après `xruns` coupures en tout et `played` images audio de plus (`None` : rien à changer).
-    pub fn next(&self, xruns: i32, size: i32, burst: i32, capacity: i32, played: i32, rate: i32) -> Option<i32> {
+    /// La taille à demander après `xruns` coupures en tout et `frames` images audio de plus (`None` : rien à changer).
+    pub fn next(&self, xruns: i32, size: i32, burst: i32, capacity: i32, frames: i32, rate: i32) -> Option<i32> {
         if burst <= 0 {
             return None;
         }
+        let rate = i64::from(rate.max(1));
+        let played = self.played.load(Ordering::Relaxed) + i64::from(frames.max(0));
+        self.played.store(played, Ordering::Relaxed);
         if xruns > self.seen.swap(xruns, Ordering::Relaxed) {
             self.calm.store(0, Ordering::Relaxed);
-            if self.lowered.swap(false, Ordering::Relaxed) {
-                let regrets = self.regrets.load(Ordering::Relaxed);
-                self.regrets.store((regrets + 1).min(MAX_DOUBLINGS), Ordering::Relaxed);
+            if played > WARM_UP_SECONDS * rate {
+                self.failed.fetch_max(size, Ordering::Relaxed);
             }
             return (size < capacity).then(|| size.saturating_add(burst).min(capacity));
         }
-        let calm = self.calm.load(Ordering::Relaxed) + i64::from(played.max(0));
+        let calm = self.calm.load(Ordering::Relaxed) + i64::from(frames.max(0));
         self.calm.store(calm, Ordering::Relaxed);
-        let wanted = (CALM_SECONDS * i64::from(rate.max(1))) << self.regrets.load(Ordering::Relaxed);
-        if calm < wanted {
+        let shorter = (size - burst).max(burst.saturating_mul(BURSTS));
+        if calm < CALM_SECONDS * rate || shorter >= size || shorter <= self.failed.load(Ordering::Relaxed) {
             return None;
         }
         self.calm.store(0, Ordering::Relaxed);
-        let shorter = (size - burst).max(burst.saturating_mul(BURSTS));
-        // Cette taille a tenu : une coupure bien plus tard n'est pas la faute de la descente.
-        self.lowered.store(shorter < size, Ordering::Relaxed);
-        (shorter < size).then_some(shorter)
+        Some(shorter)
     }
 }
 
@@ -81,7 +80,7 @@ mod tests {
         assert_eq!(t.next(5, 960, 192, 960, 192, 48_000), None);
     }
 
-    /// Dix secondes de son, par salves de 192 : les tailles demandées.
+    /// Des secondes de son, par salves de 192 : combien de tailles demandées.
     fn play(t: &Tuner, seconds: i32, xruns: i32, size: &mut i32) -> usize {
         let mut changes = 0;
         for _ in 0..seconds * 250 {
@@ -107,17 +106,31 @@ mod tests {
         assert_eq!(play(&t, 120, 3, &mut size), 0);
     }
 
-    /// Une sortie qui ne tient pas la taille plus courte : la salve est rendue, puis l'attente double.
+    /// Une taille qui coupe après le démarrage n'est plus jamais reprise : une coupure de plus au pire, pas une par essai.
     #[test]
-    fn une_descente_regrettee_est_retentee_de_plus_en_plus_tard() {
-        let (t, mut size) = (Tuner::default(), 576);
-        t.next(1, 384, 192, 960, 192, 48_000);
+    fn une_taille_qui_a_coupe_n_est_plus_reprise() {
+        let (t, mut size) = (Tuner::default(), 384);
+        size = t.next(1, size, 192, 960, 192, 48_000).unwrap();
         play(&t, 21, 1, &mut size);
         assert_eq!(size, 384);
         size = t.next(2, size, 192, 960, 192, 48_000).unwrap();
         assert_eq!(size, 576);
-        assert_eq!(play(&t, 39, 2, &mut size), 0);
-        assert_eq!(play(&t, 2, 2, &mut size), 1);
-        assert_eq!(size, 384);
+        assert_eq!(play(&t, 3600, 2, &mut size), 0);
+    }
+
+    /// Un appareil faible : sous trois salves, une coupure toutes les 50 s. Une heure ne lui en coûte pas plus qu'un tampon
+    /// qui ne redescend jamais.
+    #[test]
+    fn un_appareil_faible_ne_coupe_pas_plus_qu_avant() {
+        let (t, mut size, mut xruns) = (Tuner::default(), 384, 0);
+        for k in 1..=3600 * 250 {
+            if size < 576 && k % (50 * 250) == 0 {
+                xruns += 1;
+            }
+            if let Some(n) = t.next(xruns, size, 192, 960, 192, 48_000) {
+                size = n;
+            }
+        }
+        assert_eq!((xruns, size), (1, 576));
     }
 }

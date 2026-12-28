@@ -190,8 +190,15 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
     /** Fin de session, arrière-plan : plus aucune manette ne vibre. */
     fun stopRumble() = writer.stopAll()
 
+    /** La manette à l'écran : c'est l'appareil qui vibre (sur le fil des vibrations). */
+    @Volatile var onScreenRumble: ((RumbleOrder) -> Unit)? = null
+
     /** Sur le fil des vibrations : peut bloquer le temps d'une écriture Bluetooth. */
     private fun play(deviceId: Int, o: RumbleOrder): Boolean {
+        if (deviceId == ON_SCREEN_ID) {
+            onScreenRumble?.invoke(o)
+            return false
+        }
         val d = InputDevice.getDevice(deviceId) ?: return false
         if (rumbleLogged.add(deviceId)) {
             android.util.Log.i("KyberNow", "vibrations : première demande pour ${d.name} (${motors(d)} vibreur(s) donné(s) par Android, API ${Build.VERSION.SDK_INT})")
@@ -239,7 +246,7 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
         const val ON_SCREEN_ID = Int.MIN_VALUE
 
         /** La manette à l'écran : une manette Xbox 360 filaire (045E:028E) pour l'ordinateur, même en « Fidèle ». */
-        fun onScreenPad(slot: Int) = Gamepad(ON_SCREEN_ID, ON_SCREEN, "", 0x045E, 0x028E, 0, null, slot, builtIn = true, onScreen = true)
+        fun onScreenPad(slot: Int) = Gamepad(ON_SCREEN_ID, ON_SCREEN, "", 0x045E, 0x028E, 0, null, slot, builtIn = true, onScreen = true, link = PadLink.BUILT_IN)
 
         fun isGamepad(d: InputDevice): Boolean {
             if (d.isVirtual) return false
