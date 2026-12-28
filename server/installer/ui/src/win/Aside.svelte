@@ -1,9 +1,9 @@
 <!-- Les écrans hors du parcours : blocage, Station en place, copie seule, échec, retrait (portail.js, « inst »). -->
 <script lang="ts">
   import { Button, Dot, Expand, Icon, Toggle } from '$cristal'
-  import { tx } from '$cristal/texts'
+  import { lang, tx } from '$cristal/texts'
   import { send } from './bridge'
-  import { app, begin, check, phase, PHASES, remove, retry } from './state.svelte'
+  import { app, begin, check, DOWNLOAD, phase, PHASES, remove, retry } from './state.svelte'
 
   const S = (key: string, vars = {}) => tx('installer', `station.installer.${key}`, vars)
   const I = (key: string, vars = {}) => tx('installer', key, vars)
@@ -23,14 +23,15 @@
     ].filter((l) => phase(l.tasks) === 'failed')
     return [...LINES, ...extra]
   })
-  const damaged = $derived(app.failure?.task === 'files' && app.percent === 0 && !app.failure.reboot)
   const why = $derived.by(() => {
     const f = app.failure
     if (!f) return { title: '', text: '' }
     if (f.task === 'uninstall') return { title: I('removal.failed'), text: '' }
     if (f.task === 'updating') return { title: I('errors.updating.title'), text: I('errors.updating.text') }
+    if (f.task === 'damaged') return { title: I('errors.damaged.title'), text: I('errors.damaged.text') }
+    if (f.task === 'disk') return { title: S('theInstallationStopped'), text: f.message }
     if (f.reboot && f.task === 'vdd') return { title: S('theInstallationStopped'), text: S('theVirtualDisplayCouldntBe') }
-    return { title: S('theInstallationStopped'), text: I(f.task === 'files' && !damaged ? 'errors.install.text' : 'errors.install.other') }
+    return { title: S('theInstallationStopped'), text: I(f.task === 'files' ? 'errors.install.text' : 'errors.install.other') }
   })
   // « 0.90 », et non « 0.90.0 » : le correctif ne se dit que s'il y en a un.
   const version = app.version || __APP_VERSION__.replace(/\.0$/, '')
@@ -74,7 +75,7 @@
   {:else if app.screen === 'failed'}
     <h1 tabindex="-1">{why.title}</h1>
     {#if why.text}<p class="i-lead">{why.text}</p>{/if}
-    {#if app.failure && !['uninstall', 'updating'].includes(app.failure.task)}
+    {#if app.failure && !['uninstall', 'updating', 'damaged', 'disk'].includes(app.failure.task)}
       <ol class="tasks">
         {#each lines as l, i (i)}
           {@const s = phase(l.tasks)}
@@ -90,6 +91,9 @@
       {#if app.failure?.reboot}
         <Button kind="primary" size="large" onclick={() => send({ cmd: 'reboot', resume: true })}>{S('restartTheComputer')}</Button>
         <Button size="large" onclick={retry}>{S('tryAgain')}</Button>
+      {:else if app.failure?.task === 'damaged'}
+        <Button kind="primary" size="large" onclick={() => send({ cmd: 'openUrl', url: DOWNLOAD[lang()] })}>{I('errors.damaged.action')}</Button>
+        <Button size="large" onclick={() => send({ cmd: 'close' })}>{I('close')}</Button>
       {:else}
         <Button kind="primary" size="large" onclick={retry}>{S('tryAgain')}</Button>
         <Button size="large" onclick={() => send({ cmd: 'close' })}>{I('close')}</Button>

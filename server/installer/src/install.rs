@@ -117,6 +117,22 @@ impl Ctx<'_> {
     }
 }
 
+/// Un échec que la fenêtre sait expliquer : `damaged` (fichier d'installation
+/// abîmé) ou `disk` (place manquante). La Station en place n'a pas bougé.
+#[derive(Debug)]
+struct Known {
+    task: &'static str,
+    message: String,
+}
+
+impl std::fmt::Display for Known {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Known {}
+
 /// Admin ou `update.ps1` met la Station à jour : rien n'a commencé.
 #[derive(Debug)]
 pub struct UpdateRunning;
@@ -164,7 +180,8 @@ fn step<T>(ctx: &Ctx, id: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
                     let _ = run("sc", &["start", service]);
                 }
             }
-            (ctx.emit)(Event::Failed { task: id.into(), message, reboot });
+            let task = e.downcast_ref::<Known>().map_or(id, |k| k.task);
+            (ctx.emit)(Event::Failed { task: task.into(), message, reboot });
             Err(e)
         }
     }
@@ -206,10 +223,10 @@ fn install(ctx: &Ctx, req: &InstallRequest, info: &SystemInfo, payload: &Path) -
             check_kept_settings()?;
         }
         // La Station en place tourne encore : rien n'y change avant que tout le contenu soit prêt à côté.
-        let (footer, _) = crate::payload::read_footer(payload)?;
+        let (footer, _) = crate::payload::read_footer(payload).map_err(|e| Known { task: "damaged", message: format!("{e:#}") })?;
         let needed = footer.unpacked_bytes + 300_000_000;
         if let Some(free) = crate::swap::free_space(&ctx.dir).filter(|free| *free < needed) {
-            anyhow::bail!(t("install.diskFull", &[("needed", &gigabytes(needed)), ("free", &gigabytes(free))]));
+            return Err(Known { task: "disk", message: t("install.diskFull", &[("needed", &gigabytes(needed)), ("free", &gigabytes(free))]) }.into());
         }
         let staged = crate::swap::staged(&ctx.dir);
         if staged.exists() {
@@ -218,7 +235,10 @@ fn install(ctx: &Ctx, req: &InstallRequest, info: &SystemInfo, payload: &Path) -
         ctx.log(format!("Extraction vers {}", staged.display()));
         // Réglages de Kyber gardés : la copie d'origine du contenu n'est pas écrite.
         let skip = |p: &Path| keep && p.components().map(|c| c.as_os_str()).eq(Path::new(KYBER_CONFIG).components().map(|c| c.as_os_str()));
-        crate::payload::extract(payload, &staged, skip, |p, _| ctx.progress(p * 34.0))?;
+        crate::payload::extract(payload, &staged, skip, |p, _| ctx.progress(p * 34.0)).map_err(|e| {
+            let _ = std::fs::remove_dir_all(&staged);
+            if crate::payload::is_intact(payload) { e } else { Known { task: "damaged", message: format!("{e:#}") }.into() }
+        })?;
         prepare(ctx, info)?;
         secure_data_dir(ctx);
         if keep {

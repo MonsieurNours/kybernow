@@ -91,7 +91,7 @@
     "serviceDescription": "Serveur de streaming Kyber, installé et géré par KyberNow Station.",
     "trayShortcut": "KyberNow Station dans la zone de notification",
     "consoleShortcut": "KyberNow Admin",
-    "diskFull": "il faut {needed} libres sur le disque de Windows, il en reste {free}"
+    "diskFull": "Il faut {needed} libres sur le disque de Windows. Il en reste {free}."
   },
   "mac": {
     "window": {

@@ -86,6 +86,27 @@ pub fn extract(path: &Path, dest: &Path, skip: impl Fn(&Path) -> bool, mut progr
     Ok(count)
 }
 
+/// Le contenu se relit-il en entier ? Sert à distinguer un téléchargement abîmé
+/// d'un disque qui refuse, une fois l'extraction en échec.
+pub fn is_intact(path: &Path) -> bool {
+    let check = || -> Result<()> {
+        let (footer, exe_len) = read_footer(path)?;
+        let mut f = File::open(path)?;
+        f.seek(SeekFrom::Start(exe_len))?;
+        let mut tar = tar::Archive::new(zstd::stream::read::Decoder::new(f.take(footer.archive_len))?);
+        let mut files = 0;
+        for entry in tar.entries()? {
+            std::io::copy(&mut entry?, &mut std::io::sink())?;
+            files += 1;
+        }
+        if files < footer.files {
+            bail!(crate::i18n::t("install.payloadIncomplete", &[]));
+        }
+        Ok(())
+    };
+    check().is_ok()
+}
+
 /// Copie l'exécutable seul (sans contenu) : il sert de désinstalleur.
 pub fn copy_stub(path: &Path, dest: &Path) -> Result<()> {
     let (_, exe_len) = read_footer(path)?;
@@ -117,6 +138,23 @@ mod tests {
         bytes.extend_from_slice(&footer.to_bytes());
         std::fs::write(&path, bytes).unwrap();
         path
+    }
+
+    #[test]
+    fn un_telechargement_abime_se_reconnait() {
+        let dir = std::env::temp_dir().join(format!("kybernow-abime-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let setup = fake_setup(&dir);
+        assert!(is_intact(&setup));
+        let (footer, exe_len) = read_footer(&setup).unwrap();
+        let mut bytes = std::fs::read(&setup).unwrap();
+        let middle = (exe_len + footer.archive_len / 2) as usize;
+        for b in &mut bytes[middle..middle + 8] {
+            *b ^= 0xFF;
+        }
+        std::fs::write(&setup, bytes).unwrap();
+        assert!(!is_intact(&setup));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

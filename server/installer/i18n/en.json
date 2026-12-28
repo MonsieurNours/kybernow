@@ -91,7 +91,7 @@
     "serviceDescription": "Kyber streaming server, installed and managed by KyberNow Station.",
     "trayShortcut": "KyberNow Station in the notification area",
     "consoleShortcut": "KyberNow Admin",
-    "diskFull": "{needed} of free space is needed on the Windows drive, {free} left"
+    "diskFull": "{needed} of free space is needed on the Windows drive. {free} left."
   },
   "mac": {
     "window": {
