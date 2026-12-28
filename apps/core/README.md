@@ -45,6 +45,7 @@ Le cœur ne dépend d'aucun système : rien n'y appelle AppKit, UIKit, Win32 ni 
 | `src/micro.rs` | Micro de l'appareil vers l'ordinateur ([docs/micro.md](../../docs/micro.md)) : rééchantillonnage à 48 kHz, trames de 10 ms, Opus voix (32 kbit/s, correction d'erreurs), état pour les apps (ci-dessous) |
 | `rules/` | Caisse `kybernow-rules` (`kybernow_core::rules`) : les règles pures communes aux apps, sans aucune dépendance (ci-dessous, « Règles communes des apps ») |
 | `src/discovery.rs` | Stations trouvées sur le réseau : une annonce Bonjour d'Admin lue d'une seule façon (ci-dessous) ; le nom montré est `name` de l'annonce, jamais le nom d'instance (« PC-DE-MATTHIEU · 3f9a ») : sans `name`, `instance_label` (l'instance sans l'empreinte ni le « (2) » d'un conflit) |
+| `src/decoder.rs` | Le décodeur muet, bloqué ou qui lâche : quoi essayer ensuite, et ce que l'appareil retient (`Ladder`, `Memory` ; Android aujourd'hui) |
 | `src/frames.rs` | Le flux d'images vu du décodeur de l'app : ce qu'il faut faire de chaque paquet (ci-dessous, « Règles communes des apps ») |
 | `src/plan.rs` | Plan d'une session : réglages et mode demandés à l'ordinateur d'après les choix de l'utilisateur, et les valeurs communes pour les interfaces (ci-dessous) |
 | `build.rs` | libopus par pkg-config quand il la connaît ; sinon l'exécutable la lie lui-même |

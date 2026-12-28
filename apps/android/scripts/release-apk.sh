@@ -3,6 +3,9 @@
 # publication, pour scripts/release.sh (ou à la main) :
 #
 #   apps/android/scripts/release-apk.sh <fichier.apk>     construit et signe
+#   apps/android/scripts/release-apk.sh --essai <nom> <fichier.apk>
+#       de même, reconnaissable : « 0.13.5 · essai <nom> » dans « À propos » et
+#       au journal (jamais pour une publication)
 #   apps/android/scripts/release-apk.sh --check           vérifie clé, outils et textes (strings.py --check)
 #   apps/android/scripts/release-apk.sh --fingerprint     empreinte du certificat
 #   apps/android/scripts/release-apk.sh --play <fichier.aab>
@@ -35,7 +38,12 @@ ALIAS=kybernow
 CERT_FILE="$HERE/scripts/release-cert.sha256"
 
 MODE=build OUTPUT=""
+# Seul --essai donne un nom d'essai : une publication n'en hérite jamais.
+unset KYBERNOW_ESSAI
 case "${1:-}" in
+    --essai)
+        [ -n "${2:-}" ] && [ -n "${3:-}" ] || { echo "usage : release-apk.sh --essai <nom> <fichier.apk>" >&2; exit 1; }
+        export KYBERNOW_ESSAI="$2"; OUTPUT="$3" ;;
     --check) MODE=check ;;
     --fingerprint) MODE=fingerprint ;;
     --play) MODE=play; OUTPUT="${2:-}"; [ -n "$OUTPUT" ] || { echo "usage : release-apk.sh --play <fichier.aab>" >&2; exit 1; } ;;

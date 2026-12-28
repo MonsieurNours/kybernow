@@ -20,10 +20,22 @@ object Native {
     @JvmStatic external fun init(language: String, journalDir: String)
 
     /**
+     * Ce que l'appareil a retenu de ses décodeurs (`decoder::Memory` du cœur), dans le fichier [path] ; [key] dit le
+     * système et l'installation de l'app : sous une autre, tout est oublié. Au lancement, avant toute session.
+     */
+    @JvmStatic external fun decoderMemory(path: String, key: String)
+
+    /** « Format vidéo » choisi à la main : ce que l'appareil avait retenu de ses décodeurs est oublié. */
+    @JvmStatic external fun decoderForget()
+
+    /**
      * PyroWave (docs/pyrowave-client-android.md) : la sonde du lancement, hors du fil principal (device Vulkan,
      * décodeur, image de test décodée et relue). `{"available": bool, "report": "GPU, chemin" ou la raison}`.
      */
     @JvmStatic external fun pyrowaveProbe(): String
+
+    /** Un balayage de l'écran ([atNs], horloge de `System.nanoTime`) et leur période en ns ; 0 : plus mesuré. */
+    @JvmStatic external fun screenVsync(atNs: Long, periodNs: Double, television: Boolean)
 
     // Profil Auto (docs/profil-auto.md ; apps/android/jni/src/autotest.rs).
     /**
@@ -576,6 +588,11 @@ interface SessionListener {
          * à redonner aux sessions suivantes (`encoder_max`). Rien à l'écran.
          */
         const val NOTICE_ENCODER_CEILING = 11
+        /**
+         * Avis `onNotice` : le décodeur de l'appareil n'affichait rien, l'image est revenue dans un format ou une
+         * définition qu'il suit (`error` : le texte du cœur), pour cette session.
+         */
+        const val NOTICE_DECODER_FALLBACK = 12
     }
 
     /** 0 préparation, 1 connexion, 2 premières images, 3 image, 4 reconnexion, 5 fin, 6 terminée. */

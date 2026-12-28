@@ -70,6 +70,8 @@ kynputserver injecte le clavier, la souris et les manettes par `/dev/uinput`, so
 
 **Pointeur absolu sous Wayland** (correctif Kyber Linux 0002) : sous Wayland, aucun programme ne peut placer le pointeur (XTest ne déplace que celui de Xwayland). kynput branche donc un second appareil uinput, « KyberNow pointeur », à deux axes absolus et aux boutons d'une souris : udev le classe en souris absolue (comme la tablette d'une machine virtuelle) et le compositeur l'étend sur tout son bureau. Ses axes couvrent la boîte autour des écrans que la Station annonce (places écrites par l'agent). Tant qu'il tient le pointeur, les clics et la molette passent par lui (GNOME n'applique pas les clics d'une autre souris dans ce cas) ; un mouvement relatif (pointeur capturé, jeux) rend la main à la souris relative. Sous X11, rien ne change (XTest).
 
+**Molette** (correctif Kyber Linux 0014) : les deux souris uinput (« Kyber mouse » et « KyberNow pointeur ») envoient la molette comme le noyau, en haute définition (`REL_WHEEL_HI_RES`, `REL_HWHEEL_HI_RES`, 120 par cran) et en crans classiques (`REL_WHEEL`, `REL_HWHEEL`, un tous les 120), dans la même trame. Kyber annonçait la haute définition sans l'envoyer : libinput la déduisait des crans jusqu'à la 1.29, et ne le fait plus pour un périphérique virtuel depuis la 1.30 (Fedora 45 : 1.33.1). GNOME n'écoute que la haute définition : plus rien ne défilait, depuis aucune app. Les petits pas d'un pavé tactile partent tout de suite, sans attendre un cran entier. Pour vérifier : `sudo libinput debug-events` montre `POINTER_SCROLL_WHEEL` à chaque cran.
+
 ### Manettes
 
 Correctif Kyber Linux 0005. Comme sous Windows et sur Mac, une manette PlayStation de l'appareil (Sony : DualShock 3 et 4, DualSense, DualSense Edge) devient une DualSense de l'ordinateur, toute autre une manette Xbox 360 ; le réglage « Toutes les manettes en Xbox 360 » d'Admin (`gamepad_force_xbox360`) les fait toutes Xbox.
@@ -209,6 +211,7 @@ Rangés dans `server/linux/kyber-patches`, posés après les correctifs communs 
 | `0011-kyavservice-pyrowave-linux` | kyavserver accepte PyroWave sous Linux, avec cet encodeur |
 | `0012-kycontroller-pyrowave-linux` | kycontroller propose PyroWave sur une Station Linux |
 | `0013-kyavservice-ecrans-wayland` | Écran `source = "wayland:NOM"` capturé par libavgrab (wlr-screencopy) par son nom, une image par trame même immobile, mémoire partagée avec x264 (Sway, Hyprland) |
+| `0014-kynput-molette-linux` | Molette en haute définition et en crans classiques, comme le noyau : sans elle, rien ne défile avec libinput 1.30 et après (Fedora 45) ; pavé tactile sans à-coups |
 
 ## Compiler
 

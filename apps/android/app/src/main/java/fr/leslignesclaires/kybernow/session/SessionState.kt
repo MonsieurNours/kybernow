@@ -24,6 +24,7 @@ import fr.leslignesclaires.kybernow.core.ShareRole
 import fr.leslignesclaires.kybernow.core.ShareState
 import fr.leslignesclaires.kybernow.model.KeyboardKeys
 import fr.leslignesclaires.kybernow.model.Gamepads
+import fr.leslignesclaires.kybernow.model.PadLink
 import fr.leslignesclaires.kybernow.model.Mic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -139,6 +140,8 @@ sealed class Capsule {
     data class ResolutionLowered(val text: String) : Capsule()
     /** PyroWave n'a pas pu démarrer sur l'appareil : « Image en HEVC : PyroWave n'a pas pu démarrer sur cet appareil. » (le cœur). */
     data class PyroWaveFallback(val text: String) : Capsule()
+    /** Le décodeur de l'appareil n'affichait rien : l'image est revenue autrement (« Image en H.264 : … »). */
+    data class DecoderFallback(val text: String) : Capsule()
     /**
      * Enregistrement de la session : l'avis bref du cœur (« Enregistrement lancé sur l'ordinateur. », « {nom} enregistre
      * la session. »), ou le texte d'un refus (« PyroWave et AV1 ne s'enregistrent pas… », « L'enregistrement est coupé
@@ -229,10 +232,12 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     var onEncoderCeiling: ((Int) -> Unit)? = null
     /** Les entrées ont rejoint l'ordinateur : rebrancher les manettes. */
     var onInputConnected: (() -> Unit)? = null
-    /** Vibrations du jeu pour la manette à l'écran (gros moteur, petit, durée) : depuis un fil du cœur. */
-    @Volatile var onScreenRumble: ((Int, Int, Int) -> Unit)? = null
+    /** Les vibrations de la session : fermées en arrière-plan, sans le focus et à la fin. */
+    val rumbleGate = fr.leslignesclaires.kybernow.model.RumbleGate(gamepads::stopRumble)
     /** Premier instant d'image, pour le passage et la durée de la session. */
     val firstImageAt = AtomicLong(0)
+    /** Une image a vraiment été montrée (mesures de la seconde) : `STREAMING` dit seulement que l'ordinateur en envoie. */
+    @Volatile private var imageSeen = false
 
     // KyberNow Share (docs/kybernow-share.md).
     /** Hôte : le partage ouvert et ses invités (le signe de vie de la session le tient à jour) ; nul sans partage. */
@@ -341,6 +346,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
                 firstImageAt.compareAndSet(0, System.currentTimeMillis())
                 if (capsule.value is Capsule.Reconnecting) main.post { capsule.value = null }
             }
+            // Le flux repart sans avoir rien montré (décodeur muet) : s'il finit là, « La connexion a échoué ».
+            Phase.FIRST_IMAGES -> if (!imageSeen) firstImageAt.set(0)
             // Fin par le relais (accès coupé dans Admin, ordinateur éteint ou en veille) : ce texte, avec le nom de l'ordinateur,
             // à la place de celui du cœur (qui n'a pas le nom d'une session de l'app).
             // Fin d'un prêt : le texte du cœur (« {hôte} a repris l'ordinateur. ») ; l'ordinateur rendu (depuis l'app ou le
@@ -374,7 +381,34 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         this.virtualDisplay.value = virtualDisplay
     }
 
+    /** Les temps de la manette ([PadTimes]) : lus par les Statistiques, écrits au journal toutes les 30 secondes. */
+    val padTimes = PadTimes()
+    val padLatency = MutableStateFlow<PadLatency?>(null)
+    /** Ce que l'activité ajoute à la ligne du journal : liaison de la manette, réseau, verrou Wi-Fi. */
+    @Volatile var padContext: () -> String = { "" }
+    val padLink = MutableStateFlow<PadLink?>(null)
+    /** Le réglage choisi dans « Essai », dans un APK d'essai seulement ([PadTrial]). */
+    val trial = MutableStateFlow<PadTrial?>(null)
+    private var padSeconds = 0
+
+    /** Les Statistiques sont ouvertes : sans elles, les temps de la manette ne se calculent que pour le journal. */
+    @Volatile var statsShown: () -> Boolean = { false }
+
+    private fun onPadSecond() {
+        val shown = statsShown()
+        val log = ++padSeconds % 30 == 0
+        if (!shown && !log) return
+        val t = padTimes.last()
+        padLatency.value = t
+        if (t == null) return
+        // La liaison se lit à l'ouverture des Statistiques, puis avec chaque ligne du journal.
+        if (!log && padLink.value != null) return
+        val context = padContext()
+        if (log) android.util.Log.i("KyberNow", "manette : ${padLine(t)}$context")
+    }
+
     override fun onSecond(values: DoubleArray) {
+        onPadSecond()
         val chain = if (values[10] > 0.5) values.copyOfRange(11, 17) else null
         second.value = Second(
             latencyMs = values[0].takeIf { it >= 0 },
@@ -391,6 +425,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
             measured = values[3].toInt(),
             keyframes = values[7].toInt(),
         ).also { s ->
+            if (s.fps > 0) imageSeen = true
             bitrateHistory.value = (bitrateHistory.value + BitratePoint(s.mbps, s.target?.mbps)).takeLast(HISTORY_SECONDS)
             history.value = (history.value + s).takeLast(HISTORY_SECONDS)
             totals.value = totals.value.let { (f, p) -> (f + s.lostFrames) to (p + s.lostPackets) }
@@ -424,6 +459,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
             }
             // PyroWave : « Le réseau sature », avec « Passer en HEVC » (docs/debit-automatique.md).
             SessionListener.NOTICE_PYROWAVE_STRAINED -> strained.value = true
+            // Le décodeur de l'appareil n'affichait rien : ce qui a changé pour lui, avec la première image.
+            SessionListener.NOTICE_DECODER_FALLBACK -> if (!error.isNullOrBlank()) show(Capsule.DecoderFallback(error), 6000)
             // Le plafond de l'encodeur de cet ordinateur, gardé pour les sessions suivantes ; rien à l'écran.
             SessionListener.NOTICE_ENCODER_CEILING -> if (mbps > 0) main.post { onEncoderCeiling?.invoke(mbps) }
         }
@@ -464,9 +501,10 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
             android.util.Log.w("KyberNow", "vibrations : aucune manette au rang $pad")
             return
         }
-        // La manette à l'écran : c'est l'appareil qui vibre.
-        if (p.onScreen) onScreenRumble?.invoke(large, small, durationMs)
-        else gamepads.rumble(p.deviceId, large, small, durationMs)
+        rumbleGate.pass {
+            if (!p.onScreen) padTimes.rumbleAsked()
+            gamepads.rumble(p.deviceId, large, small, durationMs)
+        }
     }
 
     override fun onKeyboard(keys: String) {

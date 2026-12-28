@@ -1,0 +1,274 @@
+diff --git a/kynput/src/linux/host_mouse.rs b/kynput/src/linux/host_mouse.rs
+index 9966743..cf1cf80 100644
+--- a/kynput/src/linux/host_mouse.rs
++++ b/kynput/src/linux/host_mouse.rs
+@@ -25,6 +25,7 @@ use log::error;
+ 
+ use crate::linux::uinput_generated::mouse::DESC;
+ use crate::linux::utils::uinput_utils::plug_device;
++use crate::linux::wheel::Wheel;
+ use crate::pipeline::{InputConsumerHandle, InputHandler};
+ use crate::utils::threaded_consumer::{ThreadedConsumer, ThreadedConsumerBackend};
+ use crate::{Error, Result};
+@@ -40,8 +41,7 @@ pub struct Backend {
+     device_name: &'static str,
+     listener: Option<Box<dyn InputEventListener + Send>>,
+ 
+-    accumulated_dx: f32,
+-    accumulated_dy: f32,
++    wheel: Wheel,
+ }
+ 
+ impl Backend {
+@@ -64,8 +64,7 @@ impl Backend {
+             device,
+             device_name,
+             listener: config.listener,
+-            accumulated_dx: 0.0,
+-            accumulated_dy: 0.0,
++            wheel: Wheel::default(),
+         }))
+     }
+ 
+@@ -131,61 +130,27 @@ impl Backend {
+         Ok(())
+     }
+ 
+-    fn uinput_inject_wheel(&self, ev_code: EventCode, value: i32) -> Result<()> {
+-        let ts = TimeVal::new(0, 0);
++    /// KyberNow : haute définition et crans classiques dans une seule trame
++    /// (`wheel`).
++    fn inject_wheel(&mut self, event: &MouseWheel) -> Result<()> {
++        let events = self.wheel.feed(event.dx, event.dy);
++        if events.is_empty() {
++            return Ok(());
++        }
+ 
+         if super::abs_pointer::active() {
+-            return super::abs_pointer::emit(&[(ev_code, value)]);
++            return super::abs_pointer::emit(&events);
+         }
+ 
+-        let sys_event = EvdevEvent::new(&ts, &ev_code, value);
+-        self.device.write_event(&sys_event)?;
+-
++        let ts = TimeVal::new(0, 0);
++        for (ev_code, value) in &events {
++            self.device.write_event(&EvdevEvent::new(&ts, ev_code, *value))?;
++        }
+         let sys_event = EvdevEvent::new(&ts, &EventCode::EV_SYN(EV_SYN::SYN_REPORT), 0);
+         self.device.write_event(&sys_event)?;
+ 
+         Ok(())
+     }
+-
+-    fn inject_wheel(&mut self, event: &MouseWheel) -> Result<()> {
+-        self.accumulated_dx += event.dx;
+-        self.accumulated_dy += event.dy;
+-
+-        // Get the number of wheel move to inject, from accumulated_dx or accumulated_dy.
+-        // If delta > 1.0 or delta < -1.0, wheel move can be injected.
+-        //
+-        // The lambda returns the number of move to inject, and the remaining value or
+-        // accumulated_dx or accumulated_dy.
+-        let get_injectable_part = |delta: f32| -> Option<(f32, i32)> {
+-            let count = delta.abs() as i32;
+-
+-            if delta >= 1.0 {
+-                Some((delta - count as f32, count))
+-            } else if delta <= -1.0 {
+-                Some((delta + count as f32, count))
+-            } else {
+-                None
+-            }
+-        };
+-
+-        // X axis
+-        if let Some((remain, count)) = get_injectable_part(self.accumulated_dx) {
+-            let sign = if self.accumulated_dx >= 1.0 { 1 } else { -1 };
+-
+-            self.accumulated_dx = remain;
+-            self.uinput_inject_wheel(EventCode::EV_REL(EV_REL::REL_HWHEEL), sign * count)?;
+-        }
+-
+-        // Y axis
+-        if let Some((remain, count)) = get_injectable_part(self.accumulated_dy) {
+-            let sign = if self.accumulated_dy >= 1.0 { -1 } else { 1 };
+-
+-            self.accumulated_dy = remain;
+-            self.uinput_inject_wheel(EventCode::EV_REL(EV_REL::REL_WHEEL), sign * count)?;
+-        }
+-
+-        Ok(())
+-    }
+ }
+ 
+ impl Drop for Backend {
+diff --git a/kynput/src/linux/mod.rs b/kynput/src/linux/mod.rs
+index ac26c5d..e0a2a65 100644
+--- a/kynput/src/linux/mod.rs
++++ b/kynput/src/linux/mod.rs
+@@ -33,6 +33,7 @@ pub mod pipeline_config;
+ mod uhid_gamepad;
+ mod uinput_generated;
+ pub mod utils;
++mod wheel;
+ mod wl_clipboard;
+ 
+ pub use client_cursor::ClientCursorHandler;
+diff --git a/kynput/src/linux/wheel.rs b/kynput/src/linux/wheel.rs
+new file mode 100644
+index 0000000..f093e79
+--- /dev/null
++++ b/kynput/src/linux/wheel.rs
+@@ -0,0 +1,150 @@
++// Project Kyber: wheel.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (Station Linux) : la molette telle que le noyau la donne. Nos
++//! souris uinput annoncent la haute définition (`REL_WHEEL_HI_RES`, 120 par
++//! cran) : elles doivent l'envoyer. Jusqu'à la 1.29, libinput la déduisait des
++//! crans classiques ; depuis la 1.30, il ne le fait plus pour un périphérique
++//! virtuel, et GNOME, qui n'écoute qu'elle, ne défilait plus du tout. Les
++//! petits pas d'un pavé tactile passent aussi, sans attendre un cran entier.
++//! Le cran classique part avec, tous les 120, pour les programmes qui ne
++//! lisent que lui.
++
++use evdev_rs::enums::*;
++
++/// Un cran de molette en haute définition.
++const NOTCH: i32 = 120;
++/// Au plus par paquet : aucune molette n'en fait autant, un paquet abîmé si.
++const MAX_NOTCHES: f32 = 100.0;
++
++#[derive(Debug, Default)]
++struct Axis {
++    /// Ce que l'arrondi a laissé, en 120es de cran.
++    rest: f32,
++    /// Chemin fait vers le prochain cran classique, en 120es.
++    toward_notch: i32,
++}
++
++impl Axis {
++    /// `delta` en crans ; rend (haute définition, crans classiques).
++    fn feed(&mut self, delta: f32) -> (i32, i32) {
++        if !delta.is_finite() {
++            return (0, 0);
++        }
++        let units = self.rest + delta.clamp(-MAX_NOTCHES, MAX_NOTCHES) * NOTCH as f32;
++        let hi_res = units.round() as i32;
++        self.rest = units - hi_res as f32;
++
++        // Demi-tour : le chemin fait dans l'autre sens ne compte plus.
++        if hi_res.signum() * self.toward_notch.signum() < 0 {
++            self.toward_notch = 0;
++        }
++        self.toward_notch += hi_res;
++        let notches = self.toward_notch / NOTCH;
++        self.toward_notch -= notches * NOTCH;
++        (hi_res, notches)
++    }
++}
++
++#[derive(Debug, Default)]
++pub(crate) struct Wheel {
++    x: Axis,
++    y: Axis,
++}
++
++impl Wheel {
++    /// Les événements d'un mouvement de molette (`dx` positif : droite, `dy`
++    /// positif : bas), à écrire dans une seule trame. Vide : rien à dire.
++    pub(crate) fn feed(&mut self, dx: f32, dy: f32) -> Vec<(EventCode, i32)> {
++        let (x_hi, x) = self.x.feed(dx);
++        // Linux : positif vers le haut.
++        let (y_hi, y) = self.y.feed(-dy);
++        [
++            (EV_REL::REL_HWHEEL_HI_RES, x_hi),
++            (EV_REL::REL_HWHEEL, x),
++            (EV_REL::REL_WHEEL_HI_RES, y_hi),
++            (EV_REL::REL_WHEEL, y),
++        ]
++        .into_iter()
++        .filter(|(_, value)| *value != 0)
++        .map(|(code, value)| (EventCode::EV_REL(code), value))
++        .collect()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn total(events: &[(EventCode, i32)], code: EV_REL) -> i32 {
++        events.iter().filter(|(c, _)| *c == EventCode::EV_REL(code)).map(|(_, v)| v).sum()
++    }
++
++    #[test]
++    fn one_notch_goes_in_both_resolutions() {
++        // Sans la haute définition, libinput 1.30 et GNOME ne défilent pas.
++        assert_eq!(
++            Wheel::default().feed(0.0, 1.0),
++            [(EventCode::EV_REL(EV_REL::REL_WHEEL_HI_RES), -120), (EventCode::EV_REL(EV_REL::REL_WHEEL), -1)]
++        );
++        assert_eq!(
++            Wheel::default().feed(1.0, 0.0),
++            [(EventCode::EV_REL(EV_REL::REL_HWHEEL_HI_RES), 120), (EventCode::EV_REL(EV_REL::REL_HWHEEL), 1)]
++        );
++    }
++
++    #[test]
++    fn touchpad_steps_go_at_once_and_add_up() {
++        let mut wheel = Wheel::default();
++        // Un quinzième de cran : 8 sur 120, tout de suite, sans cran classique.
++        assert_eq!(wheel.feed(0.0, 8.0 / 120.0), [(EventCode::EV_REL(EV_REL::REL_WHEEL_HI_RES), -8)]);
++        let mut events = Vec::new();
++        for _ in 0..29 {
++            events.extend(wheel.feed(0.0, 8.0 / 120.0));
++        }
++        assert_eq!(total(&events, EV_REL::REL_WHEEL_HI_RES), -232);
++        assert_eq!(total(&events, EV_REL::REL_WHEEL), -2);
++    }
++
++    #[test]
++    fn nothing_is_lost_to_rounding() {
++        let mut wheel = Wheel::default();
++        let events: Vec<_> = (0..1000).flat_map(|_| wheel.feed(0.001, 0.0)).collect();
++        assert_eq!(total(&events, EV_REL::REL_HWHEEL_HI_RES), 120);
++    }
++
++    #[test]
++    fn turning_back_starts_a_new_notch() {
++        let mut wheel = Wheel::default();
++        wheel.feed(0.0, 0.9);
++        assert_eq!(total(&wheel.feed(0.0, -0.9), EV_REL::REL_WHEEL), 0);
++        assert_eq!(total(&wheel.feed(0.0, -0.1), EV_REL::REL_WHEEL), 1);
++    }
++
++    #[test]
++    fn broken_packets_do_nothing_lasting() {
++        let mut wheel = Wheel::default();
++        assert!(wheel.feed(f32::NAN, f32::INFINITY).is_empty());
++        for _ in 0..3 {
++            assert_eq!(total(&wheel.feed(0.0, f32::MAX), EV_REL::REL_WHEEL), -100);
++        }
++        assert_eq!(total(&wheel.feed(0.0, 1.0), EV_REL::REL_WHEEL), -1);
++    }
++}

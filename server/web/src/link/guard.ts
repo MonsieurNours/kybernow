@@ -6,10 +6,11 @@
 // - elle suit les touches et les boutons enfoncés, et les relâche sur
 //   l'ordinateur quand la page perd la main (autre fenêtre, onglet masqué,
 //   souris rendue) : sinon Maj, Alt ou un clic resteraient tenus là-bas ;
-// - elle remet la molette en pixels : le moteur ignore tout `deltaMode` autre
-//   que DOM_DELTA_PIXEL (Firefox compte en lignes : sa molette serait muette),
-//   et sur la couche tactile, qui recouvre la toile, la molette n'atteindrait
-//   pas le moteur (il l'écoute sur la toile) ;
+// - elle remet la molette en pixels, 120 par cran (`wheel.ts`) : le moteur
+//   ignore tout `deltaMode` autre que DOM_DELTA_PIXEL (Firefox compte en
+//   lignes : sa molette serait muette) ; et sur la couche tactile, qui
+//   recouvre la toile, la molette n'atteindrait pas le moteur (il l'écoute
+//   sur la toile) ;
 // - face à une Station Mac, avec « Ctrl agit comme ⌘ », elle échange Ctrl et
 //   ⊞ des touches tapées (`keyswap.ts`) : le moteur ne voit pas la frappe
 //   d'origine, mais sa copie au code échangé.
@@ -17,7 +18,9 @@
 // `click` et `auxclick` ne sont pas arrêtés : le moteur ne les lit pas, et les
 // arrêter en capture sur `window` couperait aussi les boutons de la page.
 
+import { isWindowsChromium } from './device'
 import { keyOfCode, missingModifiers, otherSide, outgoingCode } from './keyswap'
+import { wheelScale } from './wheel'
 
 interface GuardOptions {
   /** La cible est-elle l'image (toile ou couche tactile) ? */
@@ -133,12 +136,6 @@ function forward(e: KeyboardEvent, code: string) {
   target.dispatchEvent(new KeyboardEvent(e.type, { key: keyOfCode(code), code, location: e.location, bubbles: true, cancelable: true }))
 }
 
-/** Pixels par ligne. Firefox compte trois lignes par cran ; le moteur divise
- * par 120 (un cran pour Windows) : à 40 px la ligne, un cran de Firefox fait
- * un cran sur l'ordinateur (Chrome compte 100 px par cran sous Windows). À
- * 16 px, la taille d'une ligne de texte, il n'en ferait que 0,4. */
-const LINE_PX = 40
-
 function onWheel(e: WheelEvent) {
   if (!options || !options.isVideo(e.target)) return
   if (!rights().mouse) {
@@ -151,8 +148,8 @@ function onWheel(e: WheelEvent) {
   // `deltaMode` lu en premier : Firefox garde alors les lignes d'une molette
   // (et les pixels d'un pavé tactile) au lieu d'un compte approché.
   const mode = e.deltaMode
-  if (mode === WheelEvent.DOM_DELTA_PIXEL && e.target === canvas) return
-  const k = mode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : mode === WheelEvent.DOM_DELTA_PAGE ? window.innerHeight : 1
+  const k = wheelScale(mode, isWindowsChromium, window.innerHeight)
+  if (mode === WheelEvent.DOM_DELTA_PIXEL && k === 1 && e.target === canvas) return
   e.preventDefault()
   e.stopImmediatePropagation()
   canvas.dispatchEvent(

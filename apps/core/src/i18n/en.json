@@ -142,6 +142,12 @@
     "warning_mac": "Your friend plays in your Mac session. They see neither your desktop nor your windows, but a game can read your files: lend to friends you trust.",
     "warning_other": "Your friend plays in your session. They see neither your desktop nor your windows, but a game can read your files: lend to friends you trust."
   },
+  "decoder": {
+    "or": " or ",
+    "fallback_notice": "Picture in {format}: this device couldn't start {wanted}.",
+    "failed_try_format": "this device can't show the picture in {formats}. Try {format} in the computer's settings (Picture, Video format)",
+    "failed_try_resolution": "this device can't show the picture in {formats}. Try a lower resolution in the computer's settings (Picture, Resolution)"
+  },
   "pyrowave": {
     "lowered": "Resolution lowered to {width} × {height} to fit in {mbps} Mbit/s.",
     "fallback_notice": "Picture in {format}: PyroWave couldn't start on this device."

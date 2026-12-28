@@ -17,6 +17,7 @@ import fr.leslignesclaires.kybernow.model.HostSettings
 import fr.leslignesclaires.kybernow.model.LastSession
 import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.session.Capsule
+import fr.leslignesclaires.kybernow.session.Phase
 import fr.leslignesclaires.kybernow.session.SessionState
 import org.json.JSONArray
 import org.json.JSONObject
@@ -181,6 +182,34 @@ class HdrTest {
         ShadowLooper.idleMainLooper()
         assertEquals(listOf(250), ceilings)
         assertEquals(Capsule.HdrRefused("L'ordinateur n'a pas pu passer en HDR : image en SDR."), state.capsule.value)
+        // Le décodeur de l'appareil restait muet : l'avis du cœur, tel quel ; sans texte, rien.
+        state.onNotice(SessionListener.NOTICE_DECODER_FALLBACK, 0, 0, false, 0, 0, false, null)
+        ShadowLooper.idleMainLooper()
+        assertTrue(state.capsule.value is Capsule.HdrRefused)
+        state.onNotice(SessionListener.NOTICE_DECODER_FALLBACK, 0, 0, false, 0, 0, false, "Image en H.264 : cet appareil n'a pas pu démarrer le HEVC.")
+        ShadowLooper.idleMainLooper()
+        assertEquals(Capsule.DecoderFallback("Image en H.264 : cet appareil n'a pas pu démarrer le HEVC."), state.capsule.value)
+        state.close()
+    }
+
+    @Test
+    fun decodeur_muet_jamais_d_image() {
+        fun step(state: SessionState, kind: Int) = state.onStatus(kind, 0, 0, null, false, false, false, null)
+        // L'ordinateur envoie des images, le décodeur n'en montre aucune : « Premières images » revient, sans image au compte.
+        val state = SessionState(context, Gamepads(context))
+        listOf(1, 2, 3).forEach { step(state, it) }
+        state.onSecond(DoubleArray(25))
+        assertTrue(state.firstImageAt.get() > 0)
+        step(state, 2)
+        assertEquals(Phase.FIRST_IMAGES, state.phase.value)
+        assertEquals(0L, state.firstImageAt.get())
+        // L'image vient, puis le flux est relancé en cours de session : la session a bien eu lieu.
+        step(state, 3)
+        state.onSecond(DoubleArray(25).also { it[2] = 60.0 })
+        val at = state.firstImageAt.get()
+        assertTrue(at > 0)
+        step(state, 2)
+        assertEquals(at, state.firstImageAt.get())
         state.close()
     }
 }

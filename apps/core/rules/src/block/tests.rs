@@ -175,6 +175,29 @@ fn vignettes_fixes() {
     }
 }
 
+/// Créé trop petit, ou à zéro avant la mise en page : vivant dès qu'il grandit, et pour de bon.
+#[test]
+fn une_vignette_qui_grandit() {
+    for first in [0.0, 42.0, 96.0] {
+        for act in [|b: &mut Block, p| b.set_place(p), |b: &mut Block, p| b.move_to(p, 300.0), |b: &mut Block, p| b.startup(Startup::First, Place { side: 40.0, ..p }, p)] {
+            let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { side: first, ..Default::default() });
+            b.set_surface(1280.0, 800.0, 1.0);
+            assert!(b.program() == Program::Still && !b.wants_live() && !b.wants_pictures());
+            b.tick(0.0);
+            act(&mut b, Place { x: 300.0, y: 300.0, side: 318.0 });
+            assert!(b.wants_live(), "depuis {first}");
+            b.tick(16.0);
+            while b.tick(b.last.map_or(1e4, |l| l + 16.0)).moving {}
+            assert_eq!((b.program(), b.place().side), (Program::Live, 318.0));
+            b.move_to(Place { x: 0.0, y: 0.0, side: 60.0 }, 100.0);
+            assert_eq!(b.program(), Program::Live, "rapetisser n'est qu'un geste");
+            // Une panne, elle, l'emporte toujours.
+            b.set_still(true);
+            assert_eq!(b.program(), Program::Still);
+        }
+    }
+}
+
 /// Le repli : ni les premiers rendus, ni une lenteur passagère ; et une nouvelle chance à chaque connexion.
 #[test]
 fn repli_et_nouvelle_chance() {
