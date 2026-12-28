@@ -136,7 +136,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/micro/install", post(crate::micro::install))
         // Client web (/link) : jeton Kyber pour la session de la console.
         .route("/api/web/ticket", get(web_ticket))
-        // Lien d'appairage (QR code de la page Appareils Link, session de la console).
+        // Lien d'appairage (QR code de la page Accès, session de la console).
         .route("/api/pairing", get(pairing))
         // Hors de chez vous (docs/relais.md) : adresse du relais, accès des
         // appareils, état (session d'Admin, jamais par le relais).
@@ -442,7 +442,7 @@ async fn status(State(s): State<AppState>) -> ApiResult<Json<Value>> {
         // KyberNow Share : le partage ouvert (ou null), et s'il est possible.
         "share": share_api::status(&s),
         "share_enabled": share_api::enabled(&s),
-        // Appareils ajoutés avant les rôles, à décider (page Appareils Link).
+        // Appareils ajoutés avant les rôles, à décider (page Accès).
         "rights_review": s.rights.review(),
         // Le registre des droits, abîmé (`damaged`) ou illisible pour l'instant (`unread`).
         "rights_notice": s.rights.notice(),

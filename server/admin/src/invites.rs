@@ -281,7 +281,7 @@ impl Invites {
         Ok(())
     }
 
-    /// L'appareil est retiré (Admin › Appareils Link) : sa place se libère.
+    /// L'appareil est retiré (Admin › Accès) : sa place se libère.
     pub fn remove_device(&self, device_id: &str) {
         let mut list = self.list.lock().unwrap();
         let mut changed = false;

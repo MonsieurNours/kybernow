@@ -14,6 +14,7 @@
   import { href } from './nav.svelte'
   import OpenWeb from './OpenWeb.svelte'
   import Path from './Path.svelte'
+  import Screen from './Screen.svelte'
   import { a } from './text'
   import { accept, refuse } from './pairing.svelte'
   import { trusted } from './rights'
@@ -36,7 +37,7 @@
   type Health = { title: string; text: string; ok?: string; action?: string; path?: string }
   const health = $derived.by<Health>(() => {
     if (service && service !== 'running')
-      return { title: a('home.status.problem.label'), text: t(service === 'starting' ? 'cristal.home.starting' : 'cristal.home.stopped'), action: a('nav.help'), path: 'depannage' }
+      return { title: a('home.status.problem.label'), text: service === 'not_installed' ? `${t('overview.server.reinstall')}.` : t(service === 'starting' ? 'cristal.home.starting' : 'cristal.home.stopped'), action: a('nav.help'), path: 'depannage' }
     if (behind) return { title: a('home.status.problem.label'), text: a('home.status.problem.text', { duree: tn('format.minutes', Number(behind)) }), action: a('home.status.problem.action'), path: 'evenements' }
     if (away && relay?.state === 'unreachable') return { title: a('home.status.watch.label'), text: a('home.status.watch.text'), action: a('home.status.watch.action'), path: 'reseau' }
     const checked = data.update?.checked_seconds_ago
@@ -149,3 +150,4 @@
   </div>
   <p class="a-jour">{a('home.daily.text')} <Button kind="bare" size="small" href="kybernow://open">{a('features.web.link')}</Button></p>
 </div>
+<div class="a-int a-sous"><Screen /></div>

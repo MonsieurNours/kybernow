@@ -15,15 +15,32 @@ Admin est la page de réglage de la Station, dans le navigateur. Ses écrans sui
 | Compte KyberNow | Accès, « Comptes et prêt » | `#/acces/compte` |
 | Utilisateurs | Accès, « Comptes et prêt » | `#/acces/utilisateurs` |
 | Système : mot de passe d'Admin | Sécurité | `#/securite/mot-de-passe` |
-| Prêt, Image et son, Enregistrements, « Hors de chez vous », Système | encore à leur ancien dessin, ouvertes depuis la nouvelle barre | `#/acces/pret`, `#/reseau`, `#/securite`, `#/depannage`, `#/ancien/…` |
+| Prêt : amis, créneaux, derniers prêts, lien | Accès, « Prêt » | `#/acces/pret`, `/nouveau`, `/<ami>`, `/<ami>/lien` |
+| Prêt : état, code pour une séance, demande, reprise, apps permises, Steam, prénom, durée, couper | « Prêter maintenant » (depuis l'accueil et Prêt) | `#/acces/pret/maintenant` |
+| Vue d'ensemble : aperçu de l'écran, session en détail, dernière session | Accueil, plus bas dans la page | `#/` |
+| Vue d'ensemble : partager un écran, invités, manettes et clavier | « Montrer un écran » | `#/partage` |
+| Vue d'ensemble : fil d'activité | « Tous les événements », par type et par jour | `#/evenements` |
+| Appareils Link : « Hors de chez vous », relais | Réseau | `#/reseau` |
+| Appareils Link : Admin à distance et ses clés | Sécurité, « Admin à distance » | `#/securite`, `#/securite/cles` |
+| Appareils Link : jeux et apps à l'accueil de Link | Dépannage, « Image et son » | `#/depannage/image` |
+| Image et son : écran virtuel, HDR, son, commandes | Dépannage, « Image et son » | `#/depannage/image` |
+| Image et son : micro virtuel | Dépannage, « Réglages avancés » | `#/depannage/avance` |
+| Enregistrements | Dépannage, « Enregistrements » | `#/depannage/videos` |
+| Système : réveil des ordinateurs, carte réseau, adresses, ports | Réseau | `#/reseau` |
+| Système : mises à jour, canal, veille, démarrage, icône, langue, carte graphique | Dépannage, « Station et mises à jour » | `#/depannage/ordinateur` |
+| Système : redémarrer, arrêter, revenir en arrière | Dépannage | `#/depannage` |
+| Système : journaux, niveau de détail | Dépannage, « Journal » | `#/depannage/journal` |
+| Système : encodeur, capture, PyroWave, débit minimum, port, fichier | Dépannage, « Réglages avancés » | `#/depannage/avance` |
 
-Les anciennes adresses (`#/appareils`, `#/compte`, `#/utilisateurs`…) ouvrent la page qui les a reprises.
+Les anciennes adresses (`#/appareils`, `#/compte`, `#/utilisateurs`, `#/systeme/maj`…) ouvrent la page qui les a reprises.
 
 ## Ce que la page garantit
 
 - **Une question se pose sur place**, sous la commande, jamais dans une fenêtre du navigateur (`Confirm.svelte`).
 - **Une Station plus ancienne ou plus récente** : une partie absente de la réponse d'Admin ne se montre pas. Aucune route n'a changé ; `POST /api/login` ajoute `left` (essais restants) et `seconds` (attente) à son refus.
 - **Aucun droit ne change** : la Station décide et vérifie, la page montre sa réponse.
+- **Ce qu'une Station ne sait pas encore faire ne se montre pas** : la connexion directe (`relay.direct`), la fin des sessions inactives (`computer.idle`), le choix du pilote des manettes (`computer.pads`) et l'état en ligne d'un autre ordinateur (`waking.computers[].online`) apparaissent quand la réponse d'Admin les porte.
+- **La page ne charge que ses fichiers** : une politique de sécurité stricte (`assets.rs`) interdit tout autre site et tout code écrit dans la page.
 - Français et anglais, clair et sombre selon le système, clavier, lecteur d'écran, 320 points de large, mouvement réduit.
 
 ## Le code

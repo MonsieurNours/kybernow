@@ -6,7 +6,7 @@
     "on": "{day}",
     "justNow": "À l’instant",
     "browser": "Navigateur",
-    "seconds": "{n} s",
+    "seconds": "{n} s",
     "path": "Votre ordinateur, le relais et vos appareils",
     "blocked": "bloqué",
     "slot": "{days}, {start} – {end}",
@@ -50,13 +50,75 @@
       "wrongOne": "Ce n’est pas le bon mot de passe. Il vous reste un essai.",
       "blocked": "Trop d’essais. Réessayez dans {n} min.",
       "changed": "Mot de passe changé. Les autres sessions d’Admin sont fermées.",
-      "blockedWhy": "Cette adresse attend un moment après cinq essais ratés, plus longtemps à chaque fois. Vos appareils, eux, peuvent toujours se connecter.",
+      "blockedWhy": "Après cinq essais, cette adresse attend, plus longtemps à chaque fois. Vos appareils, eux, peuvent toujours se connecter.",
       "blockedSoon": "Trop d’essais. Réessayez dans {n} s."
     },
     "band": {
-      "silent": "La Station ne répond pas. Nouvel essai en cours.",
       "pending": "La Station redémarrera à la fin de la session en cours pour {reason}.",
       "restartNow": "Redémarrer maintenant"
+    },
+    "today": "aujourd’hui",
+    "at": "{day} à {time}",
+    "network": {
+      "joining": "Connexion au relais en cours",
+      "relayIdle": "Prêt, mais l’accès hors de chez vous est coupé",
+      "wifi": "Connecté en Wi-Fi ; un câble est plus régulier",
+      "asked": "{when}, {by} a demandé le réveil.",
+      "ready": "Peut être réveillé d’ici",
+      "device": "Vos appareils",
+      "thisOne": "Réveiller cet ordinateur",
+      "known": "Ordinateurs connus",
+      "addresses": "Adresses",
+      "change": "Modifier"
+    },
+    "security": {
+      "blocked": "Après cinq essais ratés, l’adresse attend 30 s, puis deux fois plus à chaque nouvel échec.",
+      "ways": "Façons de se connecter"
+    },
+    "keys": {
+      "added": "Ajoutée le {date}",
+      "used": "utilisée {when}",
+      "never": "jamais utilisée"
+    },
+    "help": {
+      "image": "Écrans, son, manettes, jeux et apps de cet ordinateur.",
+      "videos": "Les sessions filmées : où elles vont, combien de temps les garder.",
+      "stationTitle": "Station et mises à jour",
+      "station": "Version, veille, démarrage et état de l’ordinateur.",
+      "restarting": "La Station redémarre…",
+      "more": "Tous les réglages",
+      "stopText": "Arrêtée, elle ne laisse plus aucun appareil se connecter.",
+      "fine": "Réglages fins"
+    },
+    "station": {
+      "power": "Veille et démarrage",
+      "turnOff": "Couper",
+      "facts": "Cet ordinateur"
+    },
+    "log": {
+      "pause": "Arrêter la mise à jour"
+    },
+    "lend": {
+      "seeCode": "Voir le code",
+      "name": "Donnez son prénom.",
+      "noSlot": "Sans créneau : il vous demande à chaque fois",
+      "played": "a joué {when}",
+      "never": "jamais emprunté",
+      "onThe": "le {n}",
+      "range": "{day}, {start} à {end}",
+      "code": "Code pour une séance"
+    },
+    "share": {
+      "title": "Montrer un écran",
+      "show": "Montrer",
+      "off": "Le partage est coupé sur cet ordinateur.",
+      "none": "Aucun écran allumé sur cet ordinateur."
+    },
+    "hours": "{n} h",
+    "screen": {
+      "title": "L’écran de l’ordinateur",
+      "alt": "Ce que l’ordinateur montre",
+      "share": "Un ami peut le regarder, avec un code."
     }
   },
   "common": {
@@ -472,64 +534,14 @@
   "app": {
     "title": "KyberNow Admin",
     "spaces": {
-      "label": "Espaces",
-      "overview": "Vue d'ensemble",
-      "overviewShort": "Ensemble",
-      "imageSound": "Image et son",
-      "imageSoundShort": "Image et son",
-      "recordings": "Enregistrements",
-      "recordingsShort": "Vidéos",
-      "devices": "Appareils Link",
-      "devicesShort": "Appareils",
-      "lend": "Prêt",
-      "lendShort": "Prêt",
-      "users": "Utilisateurs",
-      "usersShort": "Utilisateurs",
-      "system": "Système",
-      "systemShort": "Système",
-      "account": "Compte KyberNow",
-      "accountShort": "Compte"
+      "recordings": "Enregistrements"
     },
     "host": {
-      "thisComputer": "Cet ordinateur",
-      "inSessionWith": "En session · {name}",
-      "ready": "En marche · prêt à recevoir",
-      "starting": "Démarrage…",
-      "stopped": "Serveur arrêté",
-      "missing": "Serveur introuvable",
-      "inSession": "En session",
-      "running": "En marche",
-      "sharing": "Partage en cours · {guests}",
-      "sharingAlone": "Partage en cours"
+      "thisComputer": "Cet ordinateur"
     },
-    "pairBadge": {
-      "one": "{n} demande d'accès",
-      "other": "{n} demandes d'accès"
-    },
-    "lendBadge": {
-      "one": "{n} demande d'emprunt",
-      "other": "{n} demandes d'emprunt"
-    },
-    "updatePip": "Mise à jour disponible",
-    "pairPip": "Demande d'accès",
-    "lendPip": "Demande d'emprunt",
-    "admin": "Administrateur",
-    "signOut": "Se déconnecter",
     "restartDone": "Le serveur a redémarré avec les nouveaux réglages.",
     "accessRestartDone": "Le serveur a redémarré : les accès sont à jour.",
-    "pendingAccess": "Redémarrage du serveur en attente pour {reason} : il se fera tout seul dès la fin de la session en cours, sans couper personne. Pour ne pas attendre, redémarrez maintenant (l'appareil connecté sera déconnecté quelques secondes).",
     "restarting": "Redémarrage…",
-    "restartNow": "Redémarrer maintenant",
-    "settingsChanged": "Réglages modifiés : redémarrez le serveur pour les appliquer. Un appareil connecté sera déconnecté quelques secondes.",
-    "restartServer": "Redémarrer le serveur",
-    "pairAsks": "{name} demande l'accès à cet ordinateur, avec le code",
-    "pairOthers": {
-      "one": "Et {n} autre.",
-      "other": "Et {n} autres."
-    },
-    "seeRequest": "Voir la demande",
-    "remoteAdmin": "Admin ouvert à distance, par KyberNow Share.",
-    "remoteAdminSignOut": "Se déconnecter",
     "rightsReview": "Des appareils ajoutés avant cette version attendent votre réponse : lesquels sont de confiance ?",
     "rightsReviewLink": "Choisir",
     "rightsNotice": {
@@ -545,169 +557,45 @@
     "saved": "Enregistré. Redémarrez le serveur pour l'appliquer."
   },
   "login": {
-    "thisComputer": "Cet ordinateur",
-    "welcome": "Bon retour.",
-    "signInIntro": "Le mot de passe d'Admin, choisi à l'installation.",
-    "firstVisit": "Première visite",
-    "chooseTitle": "Choisissez le mot de passe d'Admin.",
-    "codeIntro": "Le code prouve que vous êtes bien devant cet ordinateur, ou que vous y avez accès.",
-    "code": "Code d'initialisation",
-    "codeHint": "Sur l'ordinateur : menu de l'icône KyberNow Station, ou le fichier {file}",
-    "password": "Mot de passe",
-    "newPassword": "Nouveau mot de passe",
-    "min10": "10 caractères au moins.",
-    "confirm": "Confirmation",
-    "mismatch": "Les deux mots de passe ne correspondent pas.",
-    "wait": "Un instant…",
-    "open": "Ouvrir Admin",
-    "create": "Créer et ouvrir Admin",
-    "forgot": "Mot de passe oublié ?",
-    "forgotHelp": "Sur l'ordinateur, menu de l'icône KyberNow Station › Réinitialiser le mot de passe d'Admin. Vos appareils et leurs comptes ne changent pas.",
-    "foot": "Connexion chiffrée par le certificat de cet ordinateur.",
-    "kybernow": "Se connecter avec KyberNow",
-    "kybernowHint": "Avec un compte KyberNow qui a le droit Administrer sur cet ordinateur ; sur le réseau seulement.",
-    "or": "ou"
+    "codeHint": "Sur l'ordinateur : menu de l'icône KyberNow Station, ou le fichier {file}"
   },
   "overview": {
-    "thisComputer": "Cet ordinateur",
     "connectedDevice": "l'appareil connecté",
-    "confirmCut": "Couper la connexion en cours ? Le serveur redémarre, quelques secondes.",
-    "confirmEnd": "Mettre fin à la session de {who} ?",
     "willDisconnect": "{who} va se déconnecter.",
     "cut": "Connexion coupée.",
     "noSession": "Aucune session en cours.",
     "server": {
-      "running": "En marche",
-      "streamPort": "Flux sur le port {port}",
-      "streamStarting": "Démarrage du flux…",
-      "starting": "Démarrage",
-      "fewSeconds": "Quelques secondes",
-      "stopped": "Arrêté",
-      "startInSystem": "Démarrez-le dans Système",
-      "missing": "Introuvable",
       "reinstall": "Réinstallez KyberNow Station"
     },
-    "display": {
-      "off": "Désactivé",
-      "offSub": "Les écrans de l'ordinateur sont envoyés",
-      "active": "Actif",
-      "noDriver": "Pilote absent",
-      "seeImageSound": "Voir Image et son",
-      "ready": "Prêt",
-      "readySub": "À la taille de chaque appareil"
-    },
-    "audio": {
-      "off": "Désactivé",
-      "offSub": "Le son reste sur l'ordinateur",
-      "sent": "Envoyé",
-      "stereo": "Stéréo",
-      "noSpeakers": "Haut-parleurs absents",
-      "seeImageSound": "Voir Image et son",
-      "ready": "Prêt",
-      "readySub": "Jusqu'au 7.1, l'ordinateur se tait"
-    },
-    "heroLabel": "L'écran de cet ordinateur",
-    "live": "En direct",
     "previewAgo": "Aperçu · {ago}",
     "previewUnavailable": "Aperçu indisponible",
-    "previewLoading": "Aperçu…",
-    "liveTitle": "{name} est sur cet écran",
     "since": "Depuis {duration}",
     "profile": "profil {profile}",
     "screens": "{count} écrans",
     "medianLatency": "Écart médian",
     "endRequested": "Fin demandée…",
-    "endSession": "Mettre fin à la session",
     "otherTitle": "Un appareil est connecté",
-    "account": "Compte {user}",
-    "soundSent": "Son envoyé à l'appareil",
     "cutConnection": "Couper la connexion",
-    "waiting": "{hostname} est prêt",
-    "lastSession": "Personne n'est connecté. Dernière session : {name}, {when}, pendant {duration}.",
-    "nobody": "Personne n'est connecté pour l'instant.",
-    "openInBrowser": "Ouvrir dans le navigateur",
-    "addDevice": "Ajouter un appareil",
-    "healthLabel": "État",
-    "serverTile": "Serveur",
-    "displayTile": "Écran virtuel",
-    "soundTile": "Son",
-    "updateTile": "Mise à jour",
-    "updateAvailable": "{version} disponible",
-    "updateSub": "Installer, environ une minute",
-    "versionTile": "Version",
-    "upToDate": "À jour",
-    "devices": "Appareils",
-    "allDevices": "Tous les appareils",
-    "median": "médiane {ms}",
-    "inSession": "En session",
-    "noDevices": "Aucun appareil ne s'est encore connecté.",
-    "today": "Aujourd'hui",
-    "lately": "Dernièrement",
-    "logs": "Journaux",
-    "noEvents": "Rien pour l'instant : les connexions et les changements apparaîtront ici."
+    "lastSession": "Personne n'est connecté. Dernière session : {name}, {when}, pendant {duration}."
   },
   "devices": {
-    "timeLeft": "{m} min {s}",
-    "remaining": "encore {time}",
     "accepted": "{name} a reçu son accès.",
     "acceptedRestarting": "{name} a reçu son accès. Le serveur redémarre quelques secondes pour en tenir compte.",
     "acceptedWaiting": "{name} a reçu son accès. Une session est en cours : le serveur redémarrera tout seul dès qu'elle finira, et {name} pourra alors se connecter.",
     "refused": "Accès refusé à {name}.",
-    "linkCopied": "Lien copié.",
     "copyFailed": "Copie impossible : sélectionnez le lien à la main.",
-    "confirmRevoke": "Retirer l'accès de {name} ? Son compte propre ({user}) est supprimé : pour revenir, il devra être appairé de nouveau.",
     "confirmForget": "Oublier {name} ? Il reste capable de se connecter avec son compte ; il disparaît seulement de cette liste.",
     "revokedLater": "Accès de {name} retiré. Le serveur redémarrera pour en tenir compte dès la fin de la session en cours.",
     "revoked": "Accès de {name} retiré.",
     "forgotten": "{name} oublié.",
-    "eyebrow": "Les appareils qui ouvrent cet ordinateur",
-    "title": "Appareils Link",
-    "intro": "Les apps KyberNow Link qui ouvrent cet ordinateur, et ce qui se passe quand elles se connectent. Les identifiants et mots de passe sont dans",
-    "introLink": "Utilisateurs",
     "add": {
-      "qrLabel": "QR code d'appairage",
-      "title": "Ajouter un appareil",
-      "text": "Sur votre réseau, ouvrez KyberNow Link : cet ordinateur y est déjà. Ailleurs, ou par VPN, scannez ce code avec l'appareil, ou collez le lien dans l'app.",
-      "copy": "Copier le lien",
-      "contents": "Ce que contient le lien",
-      "explain": "L'adresse de cet ordinateur et l'empreinte de son certificat : l'app sait qu'elle parle bien à lui. Aucun mot de passe.",
-      "fingerprint": "Empreinte :"
+      "qrLabel": "QR code d'appairage"
     },
     "list": {
-      "title": "Vos appareils",
-      "sub": "Ceux qui se sont déjà connectés, et ce qui se passe quand ils arrivent.",
-      "count": {
-        "one": "{n} appareil",
-        "other": "{n} appareils"
-      },
-      "oneAtATime": "un seul en session à la fois",
-      "together": "plusieurs en même temps",
-      "asks": "{name} demande l'accès",
-      "codeLabel": "Code sur l'écran de l'appareil",
-      "codeAria": "Code {digits}",
-      "accept": "Accepter",
-      "refuse": "Refuser",
-      "requestHelp": "Acceptez seulement si ce code est celui affiché sur votre appareil. Il reçoit son propre accès, que vous pourrez lui retirer ici.",
-      "ownAccess": "accès propre",
-      "account": "compte {user}",
-      "noLaunch": "aucune app au début",
-      "launches": "{app} au début",
-      "launchesNotDesktop": "{app} au début, pas en Bureau",
-      "sessions": {
-        "one": "{n} session",
-        "other": "{n} sessions"
-      },
-      "inSession": "En session",
-      "inSessionSince": "En session depuis {duration}",
-      "paired": "Appairé {ago}",
-      "open": "Ouvrir les réglages de {name}",
-      "close": "Replier les réglages de {name}",
-      "removeAccess": "Retirer l'accès",
       "forget": "Oublier cet appareil",
       "empty": "Aucun appareil ne s'est encore connecté. Les apps KyberNow Link apparaissent ici dès leur première session."
     },
     "card": {
-      "launchTitle": "Au début de la session",
       "launchText": "Une app s'ouvre sur l'ordinateur dès que l'écran virtuel est prêt, avec votre compte Windows. Déjà ouverte, elle revient au premier plan.",
       "noApp": "Aucune app",
       "change": "Changer…",
@@ -718,9 +606,6 @@
       "skipDesktop": "Pas en profil Bureau",
       "skipDesktopHint": "Rien ne s'ouvre quand l'appareil se connecte pour le bureau",
       "optionSaved": "Réglage enregistré pour {name}.",
-      "accessTitle": "Accès",
-      "ownAccessText": "Compte propre {user}, reçu par code {when}. Le retirer coupe l'accès de cet appareil seulement ; les comptes des personnes, dans Utilisateurs, ne changent pas.",
-      "accountText": "Se connecte avec le compte {user}, saisi dans l'app. Son mot de passe se change dans Utilisateurs.",
       "sessionsTitle": "Sessions",
       "screen": "écran de {mode}",
       "profile": "profil {profile}",
@@ -732,17 +617,13 @@
         "one": "{n} session depuis {since}",
         "other": "{n} sessions depuis {since}"
       },
-      "never": "Aucune session encore.",
-      "endSession": "Mettre fin à la session",
-      "endRequested": "Fin demandée"
+      "never": "Aucune session encore."
     },
     "launch": {
-      "eyebrow": "Au début de la session",
       "title": "Quand {name} se connecte",
       "intro": "Une app s'ouvre sur l'ordinateur dès que son écran est prêt : Steam Big Picture, Playnite, un tableur… Les apps et leurs icônes viennent du menu Démarrer de l'ordinateur.",
       "search": "Rechercher une app",
       "refresh": "Actualiser",
-      "refreshing": "Lecture…",
       "other": "Autre…",
       "otherHint": "Un exécutable ou un raccourci dans Programmes, sur le Bureau ou dans les apps de l'utilisateur",
       "backToList": "Retour aux apps",
@@ -764,7 +645,6 @@
       "none": "Aucune app",
       "noneHint": "Rien ne s'ouvre au début de la session",
       "clear": "Ne plus rien ouvrir",
-      "cancel": "Annuler",
       "save": "Enregistrer",
       "saved": "{app} s'ouvrira au début des sessions de {name}",
       "cleared": "Plus rien ne s'ouvre au début des sessions de {name}",
@@ -774,39 +654,13 @@
     },
     "invites": {
       "title": "Invitations",
-      "help": "Une invitation ajoute un appareil de loin, sans que vous ayez à l'accepter : un code et un mot de passe, valables quelques jours.",
-      "none": "Aucune invitation.",
-      "invite": "Inviter un appareil…",
-      "dialogTitle": "Inviter un appareil",
       "max": "Deux invitations au plus.",
-      "name": "Nom",
-      "namePlaceholder": "App Review",
-      "duration": "Durée",
-      "days": {
-        "one": "{n} jour",
-        "other": "{n} jours"
-      },
-      "durationHelp": "L'invitation et les appareils qu'elle ajoute tombent à la fin de cette durée.",
-      "create": "Créer l'invitation",
-      "cancel": "Annuler",
-      "done": "Terminé",
-      "code": "Code",
-      "password": "Mot de passe",
-      "copy": "Copier",
-      "copied": "Copié.",
-      "copyFailed": "Copie impossible : notez le mot de passe à la main.",
-      "writeDown": "Notez-le maintenant : il ne sera plus montré.",
-      "validUntil": "Valable jusqu'au {date}",
-      "qrLabel": "QR code de l'invitation",
-      "appHelp": "Dans KyberNow Link : « Rejoindre avec un code », puis ce mot de passe.",
-      "remoteOn": "Accès hors de chez vous est activé : l'appareil ajouté pourra se connecter de loin.",
       "noRelay": "Sans relais, l'invitation ne marche que sur votre réseau.",
       "line": "Code {code} · jusqu'au {date} · {n} / {max} appareils",
       "newPassword": "Nouveau mot de passe",
       "delete": "Supprimer",
       "confirmDelete": "Supprimer l'invitation « {name} » ? Les appareils qu'elle a ajoutés perdent leur accès.",
-      "deleted": "Invitation « {name} » supprimée.",
-      "deviceOf": "Invitation « {name} »"
+      "deleted": "Invitation « {name} » supprimée."
     },
     "away": {
       "title": "Hors de chez vous",
@@ -894,7 +748,6 @@
         "favourites": "Vos favoris",
         "home": "Ceux de l'accueil"
       },
-      "found": "Titres trouvés",
       "reading": "Lecture des jeux et des apps…",
       "count": "{x} sur l'accueil, {y} trouvés",
       "search": "Rechercher un jeu ou une app",
@@ -919,65 +772,17 @@
     }
   },
   "users": {
-    "eyebrow": "Qui peut ouvrir cet ordinateur",
-    "title": "Utilisateurs",
-    "intro": "L'identifiant et le mot de passe qu'on saisit dans KyberNow Link. Un appareil accepté par code a son propre accès : il se gère depuis sa carte dans",
-    "introLink": "Appareils Link",
     "accounts": {
-      "title": "Comptes",
-      "sub": "Un identifiant par personne. Plusieurs appareils peuvent utiliser le même.",
-      "people": {
-        "one": "{n} personne",
-        "other": "{n} personnes"
-      },
-      "deviceAccounts": {
-        "one": "{n} accès d'appareil",
-        "other": "{n} accès d'appareil"
-      },
-      "insecure": "Le compte d'exemple « {user} » a toujours son mot de passe d'origine",
-      "insecureHint": "Il est connu de tous. Changez-le ou supprimez-le.",
-      "delete": "Supprimer",
       "originalPassword": "Mot de passe d'origine",
-      "usedBy": "Utilisé par {devices}.",
-      "unused": "Aucun appareil ne l'utilise encore : saisissez-le dans KyberNow Link.",
-      "devicePill": "Accès d'appareil",
-      "deviceText": "Créé quand {device} a été accepté par code. Sans mot de passe à retenir : l'appareil le porte.",
-      "seeDevice": "Voir dans Appareils Link",
-      "changePassword": "Changer le mot de passe",
-      "deleteAria": "Supprimer le compte {user}",
-      "newPasswordFor": "Nouveau mot de passe de {user}",
-      "passwordHint": "Les appareils qui l'utilisent devront le saisir de nouveau.",
-      "min8": "8 caractères minimum",
-      "save": "Enregistrer",
-      "cancel": "Annuler"
+      "newPasswordFor": "Nouveau mot de passe de {user}"
     },
-    "add": {
-      "title": "Ajouter une personne",
-      "sub": "Elle saisira cet identifiant et ce mot de passe dans KyberNow Link, sur l'appareil de son choix.",
-      "username": "Identifiant",
-      "usernamePlaceholder": "ex. lea",
-      "password": "Mot de passe",
-      "submit": "Ajouter",
-      "hash": "Kyber ne garde que l'empreinte des mots de passe (SHA-256). Un compte ajouté ou modifié s'applique au redémarrage du serveur, qu'Admin propose aussitôt."
-    },
-    "accountExists": "« {user} » existe déjà : changez plutôt son mot de passe.",
     "accountAdded": "Compte « {user} » ajouté.",
     "passwordChanged": "Mot de passe de « {user} » changé.",
-    "removeDeviceConsequence": "{device} ne pourra plus se connecter.",
     "removeConsequence": "Les appareils qui l'utilisent ne pourront plus se connecter.",
     "confirmRemove": "Supprimer le compte « {user} » ? {consequence}",
     "accountRemoved": "Compte « {user} » supprimé."
   },
   "system": {
-    "title": "Système",
-    "intro": "Mises à jour, le serveur et la carte graphique, les journaux, et les réglages fins de Kyber.",
-    "sections": "Sections",
-    "tabs": {
-      "updates": "Mises à jour",
-      "server": "Serveur",
-      "logs": "Journaux",
-      "advanced": "Avancé"
-    },
     "update": {
       "title": "Mises à jour",
       "githubError": "GitHub : {error}",
@@ -990,12 +795,9 @@
       "timeout": "La mise à jour n'a pas abouti en 5 minutes : voyez C:\\ProgramData\\KyberNow\\update\\<version>\\update.log.",
       "publishedToday": "publiée aujourd'hui",
       "publishedOn": "publiée le {date}",
-      "installing": "Installation en cours",
       "installingLead": "La Station s'arrête, remplace ses fichiers et revient d'elle-même, dans environ une minute. Cette page se recharge seule.",
       "prerelease": "Préversion",
-      "newVersion": "Nouvelle version",
       "allNotes": "Toutes les notes de version",
-      "installNow": "Installer maintenant",
       "installHint": "Environ une minute. Une session en cours sera coupée. Vous avez {current}.",
       "download": "Télécharger {file}",
       "needsSetup": "Cette version s'installe avec l'installateur.",
@@ -1006,8 +808,6 @@
       "latestMinutes": "KyberNow Station {version} est la dernière version · vérifié il y a {n} min.",
       "checking": "Vérification…",
       "checkNow": "Vérifier maintenant",
-      "rollback": "Revenir à la version précédente ({version})",
-      "channel": "Canal",
       "channelLabel": "Canal des mises à jour"
     },
     "server": {
@@ -1016,19 +816,13 @@
       "stopped": "Serveur arrêté.",
       "started": "Serveur démarré.",
       "running": "En marche",
-      "runningStarting": "En marche, le flux démarre",
-      "starting": "Démarrage…",
-      "stopping": "Arrêt…",
       "stoppedState": "Arrêté",
-      "missing": "Introuvable : réinstallez KyberNow Station",
-      "simulated": "(simulé hors Windows)",
       "start": "Démarrer",
       "stop": "Arrêter",
       "trayTitle": "Icône de Kyber près de l'horloge",
       "trayNote": "L'icône KyberNow Station, elle, se règle dans son menu (démarrage avec l'ordinateur).",
       "gpu": "Carte graphique",
       "gpuDriver": "{name} · pilote {driver}",
-      "noGpu": "Aucune carte graphique compatible",
       "encoder": "Encodeur",
       "streams": {
         "one": "{n} flux",
@@ -1053,10 +847,7 @@
       "os": "Système"
     },
     "station": {
-      "restart": "Redémarrer la Station",
-      "restartHint": "Redémarre le moteur de streaming et Admin, en 30 secondes environ. Une session en cours sera coupée.",
       "confirmForce": "{message}. Redémarrer quand même ?",
-      "restarting": "Redémarrage en cours",
       "restartingLead": "Le serveur et Admin s'arrêtent puis repartent, en une minute environ. Cette page revient d'elle-même, puis Admin vous demande de vous reconnecter.",
       "restarted": "La Station a redémarré.",
       "timeout": "La Station n'a pas redémarré en 3 minutes : voyez C:\\ProgramData\\KyberNow\\station\\redemarrage.log."
@@ -1086,14 +877,10 @@
       "cardKind": "Carte {kind}"
     },
     "waking": {
-      "others": "Peut réveiller vos autres ordinateurs",
-      "othersHelp": "Tant que cet ordinateur est allumé, il peut en réveiller un autre du même réseau, même quand vous êtes loin.",
-      "othersOff": "Coupé : cet ordinateur n'envoie aucun signal de réveil aux autres.",
       "none": "Aucun autre ordinateur pour l'instant. Ouvrez KyberNow Link sur un appareil de confiance de deux de vos ordinateurs, allumés sur le même réseau : ils se reconnaissent tout seuls.",
       "by": "Réveillé par",
       "byHelp": "L'ordinateur allumé qui peut réveiller celui-ci. Auto en choisit un parmi les vôtres.",
       "auto": "Auto",
-      "allow": "{name} peut être réveillé d'ici",
       "notYet": "Cet ordinateur attend que {name} soit allumé en même temps que lui.",
       "canWakeThis": "{name} peut réveiller cet ordinateur.",
       "code": {
@@ -1105,100 +892,35 @@
         "card": "Il n'a pas pu vérifier la carte réseau de cet ordinateur.",
         "not_seen": "Il n'est pas sur ce réseau en ce moment."
       },
-      "wake": "Réveiller",
-      "sent": "Demande envoyée",
       "waiting": "Le démarrage peut prendre une minute.",
       "forget": "Oublier",
       "forgotten": "{name} est oublié : vos appareils ne le présentent plus à cet ordinateur.",
-      "restore": "Reprendre",
-      "last": "Dernière demande : {name}, {when}, depuis {by}.",
-      "back": "Il était en ligne {seconds} s après.",
-      "notBack": "Il n'a pas été vu en ligne dans les 3 minutes qui ont suivi."
+      "restore": "Reprendre"
     },
     "logs": {
-      "title": "Journaux",
-      "log": "Journal",
-      "sources": {
-        "connections": "Connexions",
-        "picture": "Image et son",
-        "commands": "Commandes",
-        "console": "Admin",
-        "other": "Autres"
-      },
-      "filter": "Filtrer",
-      "filterPlaceholder": "Filtrer, ex. ERROR",
       "file": "Fichier",
       "follow": "Suivre",
-      "download": "Télécharger",
-      "empty": "Aucun journal pour cette source.",
-      "level": "Niveau de détail",
-      "levelHelp": "Normal suffit au quotidien. Détaillé le temps de comprendre un problème : les journaux grossissent vite.",
       "levels": {
-        "error": "Erreurs",
-        "info": "Normal",
-        "debug": "Détaillé"
+        "error": "Erreurs"
       }
     },
     "advanced": {
-      "title": "Avancé",
-      "intro": "Les réglages de Kyber lui-même. Les valeurs par défaut conviennent presque toujours ; un mauvais réglage peut empêcher les appareils de se connecter.",
-      "encoder": "Encodeur",
-      "backend": "Moteur de capture",
-      "minBitrate": "Débit minimum",
-      "save": "Enregistrer",
-      "port": "Port du flux",
-      "portHelp": "Tiré au hasard à l'installation. Le changer oblige à réajouter l'ordinateur sur vos appareils, et à ouvrir le nouveau port dans le pare-feu.",
       "confirmPort": "Changer le port du flux ? Vos appareils devront réajouter cet ordinateur.",
-      "config": "Fichier de configuration",
-      "configHelp": "kyber_config.toml, en direct. La syntaxe est vérifiée avant l'enregistrement, pas le sens des valeurs.",
-      "openEditor": "Ouvrir l'éditeur",
-      "closeEditor": "Fermer l'éditeur",
-      "editorLabel": "Contenu de kyber_config.toml",
       "revert": "Annuler les changements",
-      "saving": "Enregistrement…",
       "saved": "kyber_config.toml enregistré."
     },
     "lang": {
       "title": "Langue d'Admin",
       "help": "Auto suit la langue de ce navigateur. Le choix vaut pour ce navigateur, dans Admin comme dans KyberNow Link web."
-    },
-    "password": {
-      "title": "Mot de passe d'Admin",
-      "help": "Celui choisi à l'installation. Le changer ferme les autres sessions ouvertes.",
-      "cancel": "Annuler",
-      "change": "Changer",
-      "current": "Mot de passe actuel",
-      "next": "Nouveau (10 caractères au moins)",
-      "confirm": "Confirmation",
-      "submit": "Changer le mot de passe",
-      "mismatch": "Les deux mots de passe ne correspondent pas.",
-      "changed": "Mot de passe d'Admin changé. Les autres sessions ont été fermées."
     }
   },
   "imageSound": {
     "micro": {
-      "title": "Micro virtuel",
-      "sub": "Le micro de vos appareils, pour vos appels et vos jeux",
-      "ready": "Le micro de vos appareils arrive dans « {device} ».",
-      "readyWindows": "VB-CABLE est installé : le micro de vos appareils arrive dans « CABLE Output ».",
-      "missingWindows": "VB-CABLE n'est pas installé.",
       "missing": "Le micro virtuel n'est pas là : réinstallez ou mettez à jour la Station.",
       "unsupported": "Cette Station ne reçoit pas le micro : mettez-la à jour.",
-      "install": "Installer VB-CABLE",
       "installing": "Installation de VB-CABLE…",
       "installed": "VB-CABLE est installé.",
-      "installFailed": "VB-CABLE ne s'est pas installé : redémarrez l'ordinateur, puis réessayez.",
-      "donation": "VB-CABLE, de VB-Audio Software, est offert en donationware : vb-cable.com.",
-      "help": "Pendant qu'un appareil envoie son micro, le micro virtuel devient le micro par défaut de l'ordinateur ; le précédent revient à la fin. Une app qui ne suit pas le micro du système le trouve dans sa liste."
-    },
-    "kicker": "Pendant une session",
-    "title": "Image et son",
-    "intro": "Ce que vos appareils reçoivent, et ce que devient cet ordinateur le temps d'une session. Les apps KyberNow Link règlent elles-mêmes la qualité de l'image : il n'y a rien à régler ici pour bien démarrer.",
-    "sections": "Sections",
-    "tabs": {
-      "display": "Écran",
-      "sound": "Son",
-      "inputs": "Clavier, souris et manettes"
+      "installFailed": "VB-CABLE ne s'est pas installé : redémarrez l'ordinateur, puis réessayez."
     },
     "triggers": {
       "apps": "Avec les apps",
@@ -1229,9 +951,7 @@
       "gamepad": "Les apps KyberNow Link choisissent elles-mêmes, par ordinateur (réglage « Manette vue par l'ordinateur », ou « Manettes vues comme des Xbox 360 » sur les téléviseurs LG) : ici, seulement le défaut pour les autres connexions."
     },
     "toast": {
-      "defaultMode": "Mode par défaut enregistré.",
       "displaysBack": "Vos écrans reviennent.",
-      "displayOff": "Écran virtuel désactivé.",
       "saved": "Enregistré."
     },
     "pill": {
@@ -1291,32 +1011,21 @@
     },
     "sound": {
       "title": "Son",
-      "sub": "L'ordinateur se tait, votre appareil reçoit le son, de la stéréo au 7.1.",
       "installSteam": "Installez Steam sur cet ordinateur, puis relancez l'installateur de KyberNow Station : il ajoutera les haut-parleurs virtuels. Sans eux, le son sort aussi des haut-parleurs de l'ordinateur.",
       "trigger": "Quand envoyer le son",
       "triggerHelp": "Sinon, le son sort des haut-parleurs de l'ordinateur, comme d'habitude.",
-      "channels": "Canaux",
-      "quality": "Qualité",
-      "qualityLabel": "Qualité du son"
+      "channels": "Canaux"
     },
     "inputs": {
-      "title": "Clavier, souris et manettes",
-      "sub": "Ce qui part de votre appareil vers cet ordinateur."
-    },
-    "aside": {
-      "before": "L'encodeur, le moteur de capture et le débit minimum sont dans ",
-      "link": "Système › Avancé",
-      "after": "."
+      "title": "Clavier, souris et manettes"
     }
   },
   "share": {
-    "start": "Partager un écran…",
     "startHelp": "Montrez un écran de cet ordinateur à quelqu'un sur votre réseau : il le voit, entend le son, et peut jouer si vous le laissez. Vous continuez d'utiliser l'ordinateur normalement.",
     "choose": "Choisissez l'écran à partager.",
-    "loading": "Recherche des écrans…",
     "display": "{label} — {width} × {height}",
     "cancel": "Annuler",
-    "off": "Le partage est coupé sur cet ordinateur (Admin › Appareils Link).",
+    "off": "Le partage est coupé sur cet ordinateur (Admin › Accès).",
     "inSession": "{name} est en session : le partage se lance depuis cet appareil.",
     "titleLocal": "Partage de l'écran {n}",
     "titleHost": "Partager {name}",
@@ -1480,51 +1189,25 @@
     "steps": {
       "preparing": "Préparation de l'ordinateur"
     },
-    "page": {
-      "title": "Prêt"
-    },
     "apps": {
       "title": "Apps permises",
       "sub": "Ce que votre ami peut ouvrir depuis le lanceur. Le reste est bloqué.",
       "steamMissing": "Steam n'est pas installé sur cet ordinateur.",
       "add": "Ajouter une app",
-      "remove": "Retirer {app}",
       "pickIntro": "Votre ami pourra l'ouvrir depuis le lanceur. Les apps et leurs icônes viennent du menu Démarrer de l'ordinateur.",
       "added": "{app} est permise.",
       "removed": "{app} n'est plus permise."
     },
     "friends": {
-      "title": "Comptes d'amis",
       "sub": "Un compte par ami : il emprunte avec son identifiant et son mot de passe, sans code.",
-      "add": "Ajouter un ami",
-      "name": "Prénom",
-      "login": "Identifiant",
       "loginHint": "3 à 32 caractères : lettres minuscules, chiffres, point, tiret, trait bas.",
-      "password": "Mot de passe",
-      "passwordKeep": "Laisser vide pour le garder",
       "passwordHint": "6 caractères au moins.",
-      "steam": "Compte Steam proposé",
-      "slots": "Créneaux",
-      "slotsHelp": "Pendant son créneau, votre ami emprunte sans vous demander, et passe avant vous.",
-      "days": "Jours",
-      "from": "Début",
-      "to": "Fin",
-      "addSlot": "Ajouter un créneau",
       "removeSlot": "Retirer le créneau",
       "slotInvalid": "Chaque créneau a au moins un jour, et finit après son début le même jour.",
-      "slotLine": "{days}, {start} – {end}",
-      "noSlots": "Sans créneau : il demande quand l'ordinateur est utilisé",
-      "invite": "Lien d'invitation",
-      "inviteHelp": "Votre ami scanne ce QR code avec KyberNow Link, ou ouvre ce lien dans un navigateur. Il emprunte avec l'identifiant {login} et son mot de passe.",
       "inviteQr": "QR code de l'invitation de {name}",
       "edit": "Modifier",
-      "delete": "Supprimer",
-      "confirmDelete": "Supprimer le compte de {name} ? Il ne pourra plus emprunter l'ordinateur.",
-      "save": "Enregistrer",
-      "cancel": "Annuler",
       "saved": "Compte de {name} enregistré.",
-      "deleted": "Compte de {name} supprimé.",
-      "never": "jamais emprunté"
+      "deleted": "Compte de {name} supprimé."
     },
     "friend": {
       "card": "Ordinateur de {host}",
@@ -1581,17 +1264,10 @@
     },
     "admin": {
       "intro": "Confiez l'ordinateur à un ami quand vous ne vous en servez pas.",
-      "tabs": {
-        "lend": "Prêter",
-        "friends": "Amis",
-        "settings": "Réglages"
-      },
       "lendNow": "Prêter maintenant",
       "state": {
         "free": {
           "status": "Ordinateur libre",
-          "title": "Personne n'emprunte l'ordinateur",
-          "sub": "Prêtez-le avec un code pour une séance, ou laissez vos amis emprunter avec leur compte.",
           "nextSlot": "Prochain créneau : {name}, {day} à {time}",
           "slotNow": "Créneau de {name} en cours, jusqu'à {time}"
         },
@@ -1602,17 +1278,14 @@
         },
         "request": {
           "status": "Demande d'emprunt",
-          "inUse": "L'ordinateur est utilisé : la session en cours se fermera si vous acceptez.",
-          "others1": "et 1 autre demande : {names}",
-          "othersN": "et {n} autres demandes : {names}"
+          "inUse": "L'ordinateur est utilisé : la session en cours se fermera si vous acceptez."
         },
         "slot": {
           "status": "Créneau"
         },
         "lent": {
           "status": "Prêté",
-          "since": "Depuis {time}",
-          "connected": "Connecté"
+          "since": "Depuis {time}"
         },
         "imageError": "Son image n'a pas démarré : {reason}",
         "preparing": {
@@ -1635,15 +1308,7 @@
         "friend": "Compte d'ami",
         "slot": "Créneau"
       },
-      "week": {
-        "title": "Cette semaine",
-        "sub": "Les créneaux de vos amis. Pendant le sien, un ami emprunte sans vous demander.",
-        "manage": "Gérer les créneaux",
-        "empty": "Aucun créneau pour l'instant.",
-        "now": "Maintenant"
-      },
       "history": {
-        "title": "Derniers prêts",
         "empty": "Aucun prêt pour l'instant.",
         "end": {
           "left": "Rendu par {name}",
@@ -1654,12 +1319,7 @@
         }
       },
       "friends": {
-        "lastLoan": "Dernier prêt",
-        "newTitle": "Nouvel ami",
-        "generate": "Générer",
-        "passwordHelp": "Votre ami le tape une fois dans son app, qui peut le retenir.",
-        "steamHelp": "Vous pouvez le changer à chaque demande.",
-        "create": "Créer le compte"
+        "newTitle": "Nouvel ami"
       },
       "settings": {
         "title": "Réglages",
@@ -1689,9 +1349,7 @@
       "dialog": {
         "codeTitle": "Code pour une séance",
         "steamFriendHelp": "Il se connecte avec le sien ; vos comptes sont mis de côté.",
-        "steamHostHelp": "Il joue avec vos jeux et vos sauvegardes.",
-        "valid": "valable 24 h",
-        "done": "Terminé"
+        "steamHostHelp": "Il joue avec vos jeux et vos sauvegardes."
       }
     }
   },
@@ -1705,11 +1363,6 @@
     "web": {
       "keys": {
         "start": "Touche ⌘"
-      }
-    },
-    "overview": {
-      "display": {
-        "noDriver": "Écran virtuel indisponible"
       }
     },
     "devices": {
@@ -1733,9 +1386,6 @@
       "update": {
         "timeout": "La mise à jour n'a pas abouti en 5 minutes : voyez ~/Library/Logs/KyberNow/admin.log."
       },
-      "server": {
-        "simulated": "(simulé hors Station)"
-      },
       "station": {
         "timeout": "La Station n'a pas redémarré en 3 minutes : voyez ~/Library/Logs/KyberNow/admin.log."
       },
@@ -1750,7 +1400,6 @@
       }
     },
     "imageSound": {
-      "intro": "Ce que vos appareils reçoivent, et ce que devient ce Mac le temps d'une session. Les apps KyberNow Link règlent elles-mêmes la qualité de l'image : il n'y a rien à régler ici pour bien démarrer.",
       "hdrGamma": {
         "srgb": "sRGB"
       },
@@ -1789,47 +1438,17 @@
     }
   },
   "account": {
-    "eyebrow": "Votre ordinateur, partout",
-    "title": "Compte KyberNow",
-    "intro": "Rattaché à un compte KyberNow, cet ordinateur se retrouve sur tous vos appareils, et s'ouvre aux personnes à qui le compte donne des droits.",
     "detached": {
-      "title": "Pas rattaché",
-      "text": "Rattachez cet ordinateur à votre compte KyberNow pour le retrouver sur tous vos appareils et l'ouvrir à d'autres personnes.",
-      "signIn": "Se connecter",
-      "noRelay": "Réglez d'abord un relais dans « Hors de chez vous » : c'est lui qui tient les comptes KyberNow.",
-      "waiting": "Terminez dans le navigateur : connectez-vous à votre compte KyberNow, puis confirmez le rattachement. Cette page se met à jour d'elle-même.",
-      "reopen": "Rouvrir la page",
-      "cancel": "Annuler",
-      "done": "Ordinateur rattaché à {name}.",
-      "optional": "Facultatif : le réseau local, l'appairage par code et les invitations marchent sans compte."
+      "done": "Ordinateur rattaché à {name}."
     },
     "attached": {
-      "to": "Rattaché à",
-      "relayLine": "Relais {relay} · clé du relais épinglée le {date}",
-      "organization": "Organisation",
-      "console": "Gérer dans la console",
-      "detach": "Détacher",
-      "confirmDetach": "Détacher cet ordinateur du compte KyberNow ? Les personnes entrées par un compte ne pourront plus l'ouvrir, et la liste des accès sera effacée. On le rattache de nouveau avec « Se connecter ».",
       "detached": "Ordinateur détaché.",
       "key": "Clé du relais",
       "test": "Mode d'essai : clé locale, aucun relais (KYBERNOW_ACCOUNT_TEST)."
     },
-    "accept": {
-      "title": "Accepter les comptes KyberNow",
-      "help": "Les personnes à qui le compte donne des droits ouvrent cet ordinateur, sur le réseau ou hors de chez vous. Coupé, seuls vos appareils appairés et les invitations entrent.",
-      "on": "Comptes KyberNow acceptés.",
-      "off": "Comptes KyberNow refusés."
-    },
     "access": {
-      "title": "Entrés par un compte",
-      "sub": "Bloquer ici vaut même si le relais dit oui.",
       "none": "Personne n'est encore entré par un compte.",
-      "block": "Bloquer",
-      "unblock": "Débloquer",
       "blockAccount": "Bloquer le compte",
-      "blockAria": "Bloquer {name}",
-      "unblockAria": "Débloquer {name}",
-      "blockAccountAria": "Bloquer tous les appareils de {name}",
       "blocked": "{name} est bloqué sur cet ordinateur.",
       "blockedAll": "Tous les appareils de {name} sont bloqués sur cet ordinateur.",
       "unblocked": "{name} est débloqué.",
@@ -1852,11 +1471,6 @@
     "session": {
       "keys": {
         "winSub": "Activités"
-      }
-    },
-    "overview": {
-      "display": {
-        "noDriver": "Écran virtuel indisponible"
       }
     },
     "devices": {
@@ -1883,7 +1497,6 @@
         "needsSetup": "Cette version s'installe avec son paquet (.deb ou .rpm), à télécharger."
       },
       "server": {
-        "simulated": "(simulé hors Station)",
         "trayTitle": "Icône de Kyber dans la barre du bureau"
       },
       "station": {
@@ -1945,11 +1558,11 @@
     "stop_tooltip": "Arrêter l'enregistrement ({shortcut})",
     "stop": "Arrêter l'enregistrement",
     "started": "Enregistrement lancé sur l'ordinateur.",
-    "saved": "Enregistrement terminé : retrouvez-le dans Admin › Enregistrements.",
+    "saved": "Enregistrement terminé : retrouvez-le dans Admin › Dépannage › Enregistrements.",
     "guest_pill": "Enregistrement",
     "guest_notice": "{name} enregistre la session.",
     "guest_stopped": "L'enregistrement est arrêté.",
-    "disabled": "L'enregistrement est coupé sur cet ordinateur (Admin › Enregistrements).",
+    "disabled": "L'enregistrement est coupé sur cet ordinateur (Admin › Dépannage › Enregistrements).",
     "stopped_disk": "L'enregistrement s'est arrêté : le disque de l'ordinateur est plein.",
     "stopped_codec": "L'enregistrement s'est arrêté : PyroWave et AV1 ne s'enregistrent pas."
   },
@@ -2001,7 +1614,7 @@
     "sent": "Micro envoyé à {name}.",
     "permission_web": "KyberNow Link n'a pas accès au micro. Autorisez-le dans le navigateur.",
     "not_allowed": "L'hôte ne laisse pas les invités parler.",
-    "no_device": "L'ordinateur n'a pas de micro virtuel : voyez Admin › Image et son.",
+    "no_device": "L'ordinateur n'a pas de micro virtuel : voyez Admin › Dépannage › Réglages avancés.",
     "unsupported": "Cet ordinateur ne reçoit pas le micro.",
     "old_station": "Mettez à jour la Station pour envoyer le micro.",
     "setting_help": "Envoie le micro de cet appareil à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio.",

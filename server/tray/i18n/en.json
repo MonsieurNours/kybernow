@@ -190,7 +190,7 @@
       "display": "{label} — {width} × {height}",
       "cancel": "Cancel",
       "back": "Back",
-      "off": "Sharing is turned off on this computer (Admin › Link devices).",
+      "off": "Sharing is turned off on this computer (Admin › Access).",
       "inSession": "{name} is in a session: share from that device.",
       "busy": "A connection is in progress on this computer: share a screen once it has ended.",
       "titleLocal": "Sharing display {n}",

@@ -15,15 +15,32 @@ Admin is the Station's settings page, in the browser. Its screens follow the moc
 | KyberNow account | Access, “Accounts and lending” | `#/acces/compte` |
 | Users | Access, “Accounts and lending” | `#/acces/utilisateurs` |
 | System: Admin password | Security | `#/securite/mot-de-passe` |
-| Lending, Picture and sound, Recordings, “Away from home”, System | still in their old design, opened from the new bar | `#/acces/pret`, `#/reseau`, `#/securite`, `#/depannage`, `#/ancien/…` |
+| Lending: friends, time slots, recent loans, link | Access, “Lending” | `#/acces/pret`, `/nouveau`, `/<friend>`, `/<friend>/lien` |
+| Lending: state, one-time code, request, taking back, allowed apps, Steam, first name, duration, turning off | “Lend now” (from Home and Lending) | `#/acces/pret/maintenant` |
+| Overview: screen preview, session details, last session | Home, further down the page | `#/` |
+| Overview: sharing a screen, guests, controllers and keyboard | “Show a screen” | `#/partage` |
+| Overview: activity feed | “All events”, by kind and by day | `#/evenements` |
+| Link Devices: “Away from home”, relay | Network | `#/reseau` |
+| Link Devices: remote Admin and its keys | Security, “Remote Admin” | `#/securite`, `#/securite/cles` |
+| Link Devices: games and apps on Link's home | Troubleshooting, “Picture and sound” | `#/depannage/image` |
+| Picture and sound: virtual display, HDR, sound, controls | Troubleshooting, “Picture and sound” | `#/depannage/image` |
+| Picture and sound: virtual microphone | Troubleshooting, “Advanced settings” | `#/depannage/avance` |
+| Recordings | Troubleshooting, “Recordings” | `#/depannage/videos` |
+| System: waking computers, network card, addresses, ports | Network | `#/reseau` |
+| System: updates, channel, sleep, startup, icon, language, graphics card | Troubleshooting, “Station and updates” | `#/depannage/ordinateur` |
+| System: restart, stop, roll back | Troubleshooting | `#/depannage` |
+| System: logs, level of detail | Troubleshooting, “Log” | `#/depannage/journal` |
+| System: encoder, capture, PyroWave, minimum bitrate, port, file | Troubleshooting, “Advanced settings” | `#/depannage/avance` |
 
-The old addresses (`#/appareils`, `#/compte`, `#/utilisateurs`…) open the page that replaced them.
+The old addresses (`#/appareils`, `#/compte`, `#/utilisateurs`, `#/systeme/maj`…) open the page that replaced them.
 
 ## What the page guarantees
 
 - **A question is asked in place**, under its command, never in a browser window (`Confirm.svelte`).
 - **An older or newer Station**: a part missing from Admin's answer is not shown. No route has changed; `POST /api/login` adds `left` (tries left) and `seconds` (wait) to its refusal.
 - **No right changes**: the Station decides and checks, the page shows its answer.
+- **What a Station can't do yet is not shown**: the direct connection (`relay.direct`), ending inactive sessions (`computer.idle`), choosing the controller driver (`computer.pads`) and whether another computer is online (`waking.computers[].online`) appear when Admin's answer carries them.
+- **The page only loads its own files**: a strict security policy (`assets.rs`) forbids any other site and any code written in the page.
 - French and English, light and dark following the system, keyboard, screen reader, 320 points wide, reduced motion.
 
 ## The code

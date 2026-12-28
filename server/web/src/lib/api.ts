@@ -211,6 +211,8 @@ export interface ActivityEvent {
   /** Le message d'origine (`events.connected`…) et ses valeurs ; absents d'un événement d'avant la 0.3.0. */
   key?: string
   params?: Record<string, string | number>
+  /** Une précision sous la phrase. */
+  detail?: string
 }
 
 export interface Status {
@@ -231,7 +233,7 @@ export interface Status {
   activity: { live: LiveSession | null; last: LastSession | null }
   update_available: string | null
   pair_requests: PairRequest[]
-  /** Appareils ajoutés avant les rôles, à décider (page Appareils Link). */
+  /** Appareils ajoutés avant les rôles, à décider (page Accès). */
   rights_review?: number
   rights_notice?: 'damaged' | 'unread' | null
   /** Cartes réseau pour le réveil par le réseau, Ethernet d'abord (absent avant la 0.5.0). */
@@ -946,6 +948,8 @@ export const api = {
   changePassword: (current: string, next: string) => request('POST', '/api/password', { current, new: next }),
 
   status: () => request<Status>('GET', '/api/status'),
+  /** Ce que la Station propose aux apps ; ici, si PyroWave est possible et sinon pourquoi. */
+  streamInfo: () => request<{ pyrowave?: { available: boolean; reason?: string } }>('GET', '/api/stream/info'),
   schema: () => request<{ groups: Group[]; fields: Field[] }>('GET', '/api/schema'),
   config: () => request<{ values: FieldValue[] }>('GET', '/api/config'),
   updateConfig: (changes: Record<string, unknown>) =>

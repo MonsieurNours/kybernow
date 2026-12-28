@@ -190,7 +190,7 @@
       "display": "{label} — {width} × {height}",
       "cancel": "Annuler",
       "back": "Retour",
-      "off": "Le partage est coupé sur cet ordinateur (Admin › Appareils Link).",
+      "off": "Le partage est coupé sur cet ordinateur (Admin › Accès).",
       "inSession": "{name} est en session : le partage se lance depuis cet appareil.",
       "busy": "Une connexion est en cours sur cet ordinateur : partagez un écran une fois qu'elle est finie.",
       "titleLocal": "Partage de l'écran {n}",

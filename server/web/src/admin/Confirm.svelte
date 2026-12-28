@@ -39,6 +39,9 @@
     shown = text
     label = yes
     tick().then(() => first?.focus({ preventScroll: true }))
+    // Dépliée en bas de la fenêtre, la question se montre en entier.
+    const timer = setTimeout(() => first?.closest('[role=group]')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 320)
+    return () => clearTimeout(timer)
   })
   function cancel() {
     oncancel()

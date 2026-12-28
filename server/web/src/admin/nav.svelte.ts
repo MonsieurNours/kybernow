@@ -23,6 +23,15 @@ const LEGACY: Record<string, string> = {
   compte: 'acces/compte',
   utilisateurs: 'acces/utilisateurs',
   users: 'acces/utilisateurs',
+  pret: 'acces/pret',
+  'image-son': 'depannage/image',
+  enregistrements: 'depannage/videos',
+  systeme: 'depannage',
+  'systeme/maj': 'depannage/ordinateur',
+  'systeme/serveur': 'depannage/ordinateur',
+  'systeme/journaux': 'depannage/journal',
+  'systeme/avance': 'depannage/avance',
+  'hors-de-chez-vous': 'reseau',
 }
 
 const clean = (hash: string) => {
@@ -31,8 +40,8 @@ const clean = (hash: string) => {
 }
 
 export const nav = $state({ path: clean(location.hash) })
-/** L'espace allumé dans la barre. `evenements` est une page de l'accueil. */
-export const spaceOf = (path: string): Space => (path === '' || path === 'evenements' ? 'home' : (SPACES.find((s) => s.path && s.path === path.split('/')[0])?.id ?? 'help'))
+/** L'espace allumé dans la barre. `evenements` et `partage` sont des pages de l'accueil. */
+export const spaceOf = (path: string): Space => (path === '' || path === 'evenements' || path === 'partage' ? 'home' : (SPACES.find((s) => s.path && s.path === path.split('/')[0])?.id ?? 'help'))
 
 export const href = (path: string) => `#/${path}`
 export const go = (path: string) => {
