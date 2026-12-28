@@ -804,7 +804,7 @@
       "keepNone": "None of them",
       "reviewed": "Got it.",
       "kybernowNoKey": "KyberNow account {account}. To make it a trusted device, first open this computer from it, with an up-to-date app.",
-      "confirmCode": "Make “{name}” a trusted device? First check that the app on it shows this code (App settings › Accounts): {code}. It will be able to change the computer's settings, restart it, update it and lend it."
+      "confirmCode": "Make “{name}” a trusted device? First check that the app on it shows this “Code of this device” (App settings › Accounts): {code}. It will be able to change the computer's settings, restart it, update it and lend it."
     }
   },
   "users": {

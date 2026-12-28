@@ -669,7 +669,9 @@ pub async fn at_the_desk(s: &AppState, doubt: Doubt) -> Result<(), Msg> {
     };
     let Some(sessions) = sessions else {
         // Kyber arrêté : personne n'est connecté.
-        let stopped = matches!(s.service.state(), Ok(ServiceState::Stopped | ServiceState::NotInstalled));
+        let st = s.clone();
+        let state = tokio::task::spawn_blocking(move || st.service.state().ok()).await.ok().flatten();
+        let stopped = matches!(state, Some(ServiceState::Stopped | ServiceState::NotInstalled));
         return if stopped || doubt == Doubt::Allow { Ok(()) } else { Err(Msg::new("rights.localUnknown")) };
     };
     for session in &sessions {

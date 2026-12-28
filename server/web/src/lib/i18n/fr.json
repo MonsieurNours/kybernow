@@ -804,7 +804,7 @@
       "keepNone": "Aucun n'est de confiance",
       "reviewed": "C'est noté.",
       "kybernowNoKey": "Compte KyberNow {account}. Pour en faire un appareil de confiance, ouvrez d'abord cet ordinateur depuis cet appareil, avec une app à jour.",
-      "confirmCode": "Faire de « {name} » un appareil de confiance ? Vérifiez d'abord que l'app y affiche ce code (Réglages de l'app › Comptes) : {code}. Il pourra changer les réglages de l'ordinateur, le redémarrer, le mettre à jour et le prêter."
+      "confirmCode": "Faire de « {name} » un appareil de confiance ? Vérifiez d'abord que l'app y affiche ce « Code de cet appareil » (Réglages de l'app › Comptes) : {code}. Il pourra changer les réglages de l'ordinateur, le redémarrer, le mettre à jour et le prêter."
     }
   },
   "users": {

@@ -40,7 +40,7 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 | Administer | trusted | `trusted` |
 | Administer | withdrawn | `added` |
 
-**The key** is the one every app already has ([relais-prive-et-sso.en.md](relais-prive-et-sso.en.md), 3): the app signs each token (`x-kybernow-device` header, `<public key>.<signature>` in base64, over `kn-appareil-station/1`, a line break and the token; the core takes care of it). Admin shows the device's code before granting the right: compare it with “This device's code” in the app (App settings › Accounts). The right applies to that key only: without it, or with another one, the device is `legacy`. Reinstalled app: withdraw the right, open the computer from the device, grant it again. An older app, without a proof, can't be trusted.
+**The key** is the one every app already has ([relais-prive-et-sso.en.md](relais-prive-et-sso.en.md), 3): the app signs each token (`x-kybernow-device` header, `<public key>.<signature>` in base64, over `kn-appareil-station/1`, a line break and the token; the core takes care of it). Admin shows the device's code before granting the right: compare it with “Code of this device” in the app (App settings › Accounts). The right applies to that key only: without it, or with another one, the device is `legacy`. Reinstalled app: withdraw the right, open the computer from the device, grant it again. An older app, without a proof, can't be trusted.
 
 So the relay alone never opens the settings. A device blocked in Admin is no longer trusted, even once unblocked. Detaching the Station erases these decisions.
 
