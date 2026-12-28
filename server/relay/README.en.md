@@ -243,7 +243,7 @@ On the first sign-in, the address the provider gives (verified, and from an acce
 
 ### Managing the relay's accounts
 
-The page `https://relais.exemple.org/gestion`, “Accounts”: each account with its name, address, way of signing in, teams and last sign-in. The other pages show the computers connected, the teams, SSO (“Test sign-in”) and the relay's version. **Suspend** closes its sessions (browsers and apps) and refuses its sign-ins, without erasing anything; **Turn back on** reopens it; **Delete the account** asks for confirmation, then erases the account like the person's own “Delete account”. Entry with the password in `config/gestion` or with an account from `RELAY_MANAGERS` (which can't suspend itself). On the command line:
+The page `https://relais.exemple.org/gestion`, “Accounts”: each account with its name, address, way of signing in, teams and last sign-in. The other pages show the computers connected, the teams, SSO (“Test sign-in”) and the relay's version. **Suspend** closes its sessions (browsers and apps) and refuses its sign-ins, without erasing anything; **Turn back on** reopens it; **Delete the account** asks for confirmation, then erases the account like the person's own “Delete account”. **Remove the code app** (the “code” icon, on accounts that have one) asks for confirmation, then removes it along with its recovery codes; the person gets an email, and the account's log keeps a line. First check, other than by email, that the person really asked for it. Entry with the password in `config/gestion` or with an account from `RELAY_MANAGERS` (which can't change its own account here). On the command line:
 
 ```sh
 docker compose exec relay kybernow-relay comptes liste

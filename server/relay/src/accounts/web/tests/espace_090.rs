@@ -560,27 +560,127 @@ fn retirer_administrer_se_confirme() {
     assert!(txt(&ana.post("/compte/ordinateur/ajouter?lang=fr", &form)).contains("ses droits sont mis à jour"));
 }
 
-/// Un nouveau mot de passe retire l'application de codes allumée depuis moins de sept jours, comme les
-/// passkeys, et le dit ; une plus ancienne reste, et garde le compte.
+/// La boîte e-mail seule n'ôte jamais la double authentification : choisir un nouveau mot de passe par
+/// le lien de l'e-mail laisse l'application de codes et ses codes de secours, quel que soit leur âge.
 #[test]
-fn un_nouveau_mot_de_passe_et_l_application_de_codes() {
-    for (days, stays) in [(1, false), (8, true)] {
+fn un_nouveau_mot_de_passe_garde_l_application_de_codes() {
+    use crate::accounts::store::NewPasskey;
+    let key = |id: &[u8]| NewPasskey { credential: id.to_vec(), public_key: vec![4; 65], alg: -7, counter: 0 };
+    // Ce qui protège le compte avant le nouveau mot de passe.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Case {
+        Recent,
+        Old,
+        RecentWithOldPasskey,
+        RecentWithRecentPasskey,
+        TurnedOffThenOn,
+    }
+    for case in [Case::Recent, Case::Old, Case::RecentWithOldPasskey, Case::RecentWithRecentPasskey, Case::TurnedOffThenOn] {
         let w = world(true);
         let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
-        super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
         let id = w.account_id("ana@exemple.org");
-        w.advance(days * 86_400);
+        let day = 86_400;
+        let passkey = match case {
+            Case::RecentWithOldPasskey => Some(w.now() - 30 * day),
+            Case::RecentWithRecentPasskey => Some(w.now()),
+            _ => None,
+        };
+        if let Some(added) = passkey {
+            w.acc.db().add_passkey(id, &key(b"cle"), "Clé", "", added).unwrap();
+        }
+        super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
+        if case == Case::TurnedOffThenOn {
+            w.advance(30 * day);
+            w.acc.db().delete_totp(id).unwrap();
+            let mut again = w.browser();
+            again.sign_in("ana@exemple.org", PASSWORD);
+            super::lot45::with_totp(&w, &mut again, "ana@exemple.org");
+        }
+        // Une équipe, qui demande la double authentification à qui la gère.
+        let team = w.acc.db().create_org("Atelier", Kind::Team, id, w.now()).unwrap();
+        w.advance(if case == Case::Old { 30 * day } else { 3_600 });
+        let spare = w.acc.db().recovery_codes_left(id).unwrap();
+
         let mut b = w.browser_at("198.51.100.20");
         b.post("/compte/oubli?lang=fr", &[("email", "ana@exemple.org")]);
         let link = between(&w.mail("ana@exemple.org").text, "https://share.test", "\n").to_string();
         b.get(&link);
         let token = between(&link, "jeton=", "&").to_string();
         let page = txt(&b.post("/compte/nouveau-mot-de-passe?lang=fr", &[("jeton", &token), ("password", "lune verte et sel")]));
-        assert_eq!(page.contains("ajoutées ces sept derniers jours sont retirées"), !stays, "{page}");
-        assert_eq!(w.mail("ana@exemple.org").text.contains("ajoutées ces sept derniers jours sont retirées"), !stays);
-        assert_eq!(w.acc.db().two_factor(id).unwrap(), stays);
-        assert_eq!(w.acc.db().recovery_codes_left(id).unwrap() > 0, stays, "ses codes de secours vont avec elle");
-        let next = location(&b.sign_in("ana@exemple.org", "lune verte et sel")).to_string();
-        assert_eq!(next.starts_with("/compte/code"), stays, "{next}");
+        let mail = w.mail("ana@exemple.org").text.replace('\u{202F}', " ");
+        for words in [&page, &mail] {
+            assert!(words.contains("Vous ne reconnaissez pas cette application ? Écrivez au gestionnaire de ce relais"), "{case:?} {words}");
+        }
+
+        assert!(w.acc.db().has_codes(id).unwrap(), "{case:?}");
+        assert_eq!(w.acc.db().recovery_codes_left(id).unwrap(), spare, "{case:?}");
+        // Le nouveau mot de passe seul n'ouvre rien : ni le compte, ni l'équipe.
+        assert_eq!(location(&b.sign_in("ana@exemple.org", "lune verte et sel")), "/compte/code?lang=fr", "{case:?}");
+        for path in ["/compte?lang=fr".to_string(), format!("/compte/organisation?id={}&lang=fr", team.id)] {
+            assert!(location(&b.get(&path)).starts_with("/compte/code"), "{case:?} {path}");
+        }
+        w.advance(60);
+        let r = b.post("/compte/code?lang=fr", &[("code", &w.totp_code("ana@exemple.org", 0))]);
+        assert!(!location(&r).starts_with("/compte/code"), "{case:?} : le code ouvre toujours");
     }
+}
+
+/// Sans application de codes, ni la page ni l'e-mail n'en parlent.
+#[test]
+fn un_nouveau_mot_de_passe_sans_application_de_codes() {
+    let w = world(true);
+    person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let mut b = w.browser_at("198.51.100.20");
+    b.post("/compte/oubli?lang=fr", &[("email", "ana@exemple.org")]);
+    let link = between(&w.mail("ana@exemple.org").text, "https://share.test", "\n").to_string();
+    b.get(&link);
+    let token = between(&link, "jeton=", "&").to_string();
+    let page = txt(&b.post("/compte/nouveau-mot-de-passe?lang=fr", &[("jeton", &token), ("password", "lune verte et sel")]));
+    assert!(page.contains("connectez-vous avec le nouveau.") && !page.contains("gestionnaire de ce relais"), "{page}");
+    assert!(!w.mail("ana@exemple.org").text.contains("gestionnaire de ce relais"));
+}
+
+/// Le gestionnaire retire une application de codes : confirmation, e-mail au compte, ligne au journal ;
+/// jamais la sienne, jamais sans le jeton du formulaire.
+#[test]
+fn le_gestionnaire_retire_une_application_de_codes() {
+    use crate::config::AccessConfig;
+    use crate::gestion::{Gestion, Network, Request as GReq};
+    let w = world(true);
+    let mut chef = person(&w, "chef@exemple.org", "Chef", "192.0.2.9");
+    super::lot45::with_totp(&w, &mut chef, "chef@exemple.org");
+    let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
+    person(&w, "leo@exemple.org", "Léo", "192.0.2.11");
+    let (chef_id, id) = (w.account_id("chef@exemple.org"), w.account_id("ana@exemple.org"));
+    let cfg = AccessConfig { managers: vec!["chef@exemple.org".into()], ..AccessConfig::default() };
+    let g = Gestion::new();
+    let pairs = |p: &[(&str, &str)]| p.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+    let cookies: Vec<(String, String)> = chef.jar.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let call = |post: bool, query: &[(String, String)], form: &[(String, String)]| {
+        let r = GReq { post, path: "/gestion/comptes", query, form, cookies: &cookies, ip: "192.0.2.9".parse().unwrap(), lang: Lang::Fr, cross_site: false, now: w.now() };
+        g.handle(&r, &cfg, None, Some(&w.acc), &Network::default())
+    };
+    let page = call(false, &[], &[]).html.unwrap().replace('\u{202F}', " ");
+    assert!(page.contains("Retirer l’application de codes : Ana"), "{page}");
+    assert!(!page.contains("application de codes : Léo") && !page.contains("application de codes : Chef"));
+    let csrf = between(&page, "name=\"csrf\" value=\"", "\"").to_string();
+    // La page demande d'abord, et ne change rien.
+    let ask = call(false, &pairs(&[("codes", "ana@exemple.org")]), &[]).html.unwrap();
+    assert!(ask.contains("Vérifiez d’abord, autrement que par e-mail") && w.acc.db().has_codes(id).unwrap());
+    assert!(!call(false, &pairs(&[("codes", "leo@exemple.org")]), &[]).html.unwrap().contains("Vérifiez d’abord"));
+    let act = |email: &str, csrf: &str| call(true, &[], &pairs(&[("csrf", csrf), ("action", "retirer-codes"), ("email", email)]));
+    assert_eq!(act("ana@exemple.org", "").status, 403);
+    assert!(w.acc.db().has_codes(id).unwrap());
+    assert_eq!(act("chef@exemple.org", &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=soi"));
+    assert!(w.acc.db().has_codes(chef_id).unwrap());
+    assert_eq!(act("leo@exemple.org", &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=sans-codes"));
+    assert_eq!(act("ana@exemple.org", &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=codes"));
+    assert!(!w.acc.db().has_codes(id).unwrap());
+    assert_eq!(w.acc.db().recovery_codes_left(id).unwrap(), 0);
+    assert!(w.acc.db().audit_of(id).unwrap().iter().any(|(k, _)| k == "double_authentification_retiree_par_le_gestionnaire"));
+    let mail = w.mail("ana@exemple.org");
+    assert!(mail.subject.contains("est retirée") && mail.text.contains("https://share.test/compte?lang=fr") && mail.text.contains("Le gestionnaire de ce relais l’a retirée"), "{}", mail.text);
+    let mut b = w.browser_at("198.51.100.21");
+    assert!(!location(&b.sign_in("ana@exemple.org", PASSWORD)).starts_with("/compte/code"));
 }

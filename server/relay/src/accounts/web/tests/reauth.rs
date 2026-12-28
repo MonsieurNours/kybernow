@@ -42,7 +42,7 @@ fn nouveau_mot_de_passe_retire_les_passkeys_recentes() {
     w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
     let id = w.acc.db().account_by_email("ana@exemple.org").unwrap().unwrap().id;
     let key = |c: &[u8]| crate::accounts::store::NewPasskey { credential: c.to_vec(), public_key: b"k".to_vec(), alg: -7, counter: 0 };
-    w.acc.db().add_passkey(id, &key(b"ancienne"), "Ancienne", "", w.now() - RESET_RECENT_SECS - 10).unwrap();
+    w.acc.db().add_passkey(id, &key(b"ancienne"), "Ancienne", "", w.now() - RESET_PASSKEY_SECS - 10).unwrap();
     w.acc.db().add_passkey(id, &key(b"recente"), "Récente", "", w.now() - 60).unwrap();
     let mut b = w.browser();
     b.post("/compte/oubli?lang=fr", &[("email", "ana@exemple.org")]);

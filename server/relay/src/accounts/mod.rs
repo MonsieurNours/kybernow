@@ -610,6 +610,31 @@ impl Accounts {
         Ok(changed)
     }
 
+    /// Le gestionnaire retire l'application de codes d'un compte, avec ses codes de secours et ses
+    /// navigateurs de confiance (`/gestion`) : la personne ne la reconnaît pas, ou l'a perdue. Elle
+    /// reçoit un e-mail. Faux si le compte n'en a pas.
+    pub fn remove_codes(&self, email: &str) -> Result<bool> {
+        let email = normalize_email(email).context("adresse e-mail invalide")?;
+        let now = self.now();
+        let account = {
+            let db = self.db();
+            let account = db.account_by_email(&email)?.context("aucun compte à cette adresse")?;
+            if !db.has_codes(account.id)? {
+                return Ok(false);
+            }
+            db.delete_totp(account.id)?;
+            db.audit(Some(account.id), "double_authentification_retiree_par_le_gestionnaire", None, now)?;
+            account
+        };
+        if let Some(mailer) = &self.mailer {
+            let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };
+            let link = |path: &str| format!("{}{path}?lang={}", self.public_url, lang.code());
+            let (when, account_link, forgot) = (mail::moment(lang, now), link("/compte"), link("/compte/oubli"));
+            mailer.send(mail::compose(&self.public_url, &account.email, &account.name, lang, mail::Message::CodesRemoved { when: &when, account: &account_link, forgot: &forgot }));
+        }
+        Ok(true)
+    }
+
     /// Supprime un compte par son adresse (`/gestion`, `kybernow-relay comptes supprimer`).
     pub fn erase_by_email(&self, email: &str) -> Result<()> {
         let email = normalize_email(email).context("adresse e-mail invalide")?;
