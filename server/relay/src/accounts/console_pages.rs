@@ -198,6 +198,13 @@ fn email_input(v: &View<'_>, value: &str, error: Option<&str>, help: &str, known
     format!("{field}{}", known_datalist("connus", known))
 }
 
+/// À côté du bouton d'une invitation : ce que la personne invitée verra de qui l'invite.
+fn seen_by_guest(v: &View<'_>, form: &str) -> String {
+    let note = v.tr("La personne verra votre nom et votre adresse e-mail.", "They will see your name and your email address.");
+    let form = form.replacen("<button class=\"bt pr\"", "<button aria-describedby=\"vu-invite\" class=\"bt pr\"", 1);
+    form.replacen("</div></form>", &format!("<p class=\"w-aide\" id=\"vu-invite\">{note}</p></div></form>"), 1)
+}
+
 /// La fin d'un accès, facultative (`tz.js` donne le fuseau du navigateur).
 fn until_input(v: &View<'_>, id: &str, value: &str, error: Option<&str>) -> String {
     let field = ui::field(&Field {
@@ -1013,7 +1020,7 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
         let (email, rights, until) = &p.form;
         // Un refus : le panneau reste ouvert, l'erreur sous son champ.
         let error = notice.as_ref().filter(|n| !n.is_ok() && !email.is_empty()).map(|n| match n {
-            Notice::BadEmail => ("email", k(v, "relay.space.addPerson.theEndOfTheAddress")),
+            Notice::BadEmail => ("email", super::bad_email_html(v.lang, email)),
             Notice::BadDate => ("fin", n.text(v.lang)),
             n => ("", n.text(v.lang)),
         });
@@ -1033,7 +1040,7 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
             &ui::submit("pr", "", &k(v, "relay.space.addPerson.sendTheInvitation"), ""),
         );
         // Le relais dit lui-même ce qui ne va pas, dans la langue de la page.
-        let form = form.replacen("<form ", "<form novalidate ", 1);
+        let form = seen_by_guest(v, &form.replacen("<form ", "<form novalidate ", 1));
         panels.push_str(&panel(v, "ajouter", &k(v, "relay.space.addPerson.addAPerson"), &form, open_panel, &back));
         if let Some((org, kind)) = &p.ask_who {
             panels.push_str(&who_panel(v, p, org, *kind, &back));
@@ -1484,7 +1491,7 @@ fn members_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> St
             &format!("{id_field}{}{}", email_input(v, "", None, "", &o.known), fieldset(&v.tr("Son rôle", "Their role"), &role_cards(v, Role::Member, o.role == Role::Owner))),
             &ui::submit("pr", "", &k(v, "relay.space.addPerson.sendTheInvitation"), ""),
         );
-        panels.push_str(&panel(v, "inviter", &k(v, "relay.space.team.inviteAMember"), &form, false, back));
+        panels.push_str(&panel(v, "inviter", &k(v, "relay.space.team.inviteAMember"), &seen_by_guest(v, &form), false, back));
         opens("inviter", "pr", "plus", &k(v, "relay.space.team.inviteAMember"))
     } else {
         String::new()

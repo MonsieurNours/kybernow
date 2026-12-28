@@ -579,15 +579,13 @@ impl Accounts {
     }
 
     /// Efface un compte et tout ce qui lui appartient (« Supprimer le compte », ou le gestionnaire du
-    /// relais) : ses Stations rattachées, détachées, sont prévenues ; l'e-mail « Compte supprimé » part.
-    /// Faux s'il n'existait plus.
+    /// relais) : ses Stations, et celles d'une famille ou d'une équipe effacée avec lui, sont prévenues ;
+    /// une Station éteinte l'apprend à sa prochaine connexion ([`Accounts::attach_status`]). L'e-mail
+    /// « Compte supprimé » part. Faux s'il n'existait plus.
     pub fn erase_account(&self, account: &store::Account) -> Result<bool> {
-        let stations = self.db().stations_of(account.id)?;
-        if !self.db().delete_account(account.id)? {
-            return Ok(false);
-        }
+        let Some(stations) = self.db().delete_account(account.id)? else { return Ok(false) };
         for station in &stations {
-            self.stations.send(&station.id, kybernow_tunnel::msg::Msg::Detached { req: None });
+            self.stations.send(station, kybernow_tunnel::msg::Msg::Detached { req: None });
         }
         if let Some(mailer) = &self.mailer {
             let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };

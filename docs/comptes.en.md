@@ -518,7 +518,7 @@ Mockup: “Sign-up and sign-in” row of https://claude.ai/artifact/RSTsS6BYAt9S
 | `GET /compte` | The account (until batch 4's console): email, security (passkeys, two-factor, recovery codes), open sessions, “Sign out”, “Delete the account” |
 | `POST /compte/connexion/passkey` | “Continue with a passkey” (batch 1b): the session opens in full, with no two-factor code |
 | `POST /compte/passkeys/ajouter`, `/renommer`, `/retirer` | Add a passkey (from `/compte` or `/compte/proteger`), rename it, remove it |
-| `GET/POST /compte/supprimer` | “Delete the account”: password or passkey asked again, then erasure (attached computers detached, connected devices closed) and a confirmation email |
+| `GET/POST /compte/supprimer` | “Delete the account”: password or passkey asked again, then erasure (attached computers detached, connected devices closed; a family or a team whose only member it was goes with its computers, which are told too, on their return if they are off) and a confirmation email |
 | `POST /compte/export` | “Export my data”: `kybernow-compte.json` (account, accepted terms, security without secrets, sessions, attached computers, connected devices, log) |
 | `GET /conditions`, `/confidentialite` | Terms of use and privacy policy ([legal](juridique/README.en.md)), drafts marked as such, served with accounts |
 

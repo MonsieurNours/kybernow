@@ -36,6 +36,8 @@
   {"apps": ["relais"], "ecrans": "relais2.mail.ordi.texte", "rect": [320, 430, 640, 44], "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la ligne se coupe un mot plus loin"},
   {"apps": ["relais"], "ecrans": "relais2.appr.adminloc*,relais2.tel.appr.adminloc*", "sel": ".i-lead", "raison": "le réglage est dans « Sécurité » en 0.90 et dans « Hors de chez vous » avant : la page dit « dans Admin, sur l'ordinateur »"},
   {"apps": ["relais"], "ecrans": "relais2.mail.admin", "sel": ".w-mn", "raison": "le réglage est dans « Sécurité » en 0.90 et dans « Hors de chez vous » avant : l'e-mail dit « dans Admin, sur l'ordinateur »"},
-  {"apps": ["relais"], "ecrans": "relais2.mail.admin.texte", "rect": [320, 430, 640, 30], "raison": "le même texte, dans la version texte"}
+  {"apps": ["relais"], "ecrans": "relais2.mail.admin.texte", "rect": [320, 430, 640, 30], "raison": "le même texte, dans la version texte"},
+  {"apps": ["relais"], "ecrans": "relais2.espace.ordiAdd.bas", "rect": [976, 668, 264, 56], "raison": "« La personne verra votre nom et votre adresse e-mail » : décidé après les maquettes, à côté du bouton pour ne rien décaler"},
+  {"apps": ["relais"], "ecrans": "relais2.tel.espace.ordiAdd.bas", "rect": [190, 668, 184, 64], "raison": "« La personne verra votre nom et votre adresse e-mail » : décidé après les maquettes, à côté du bouton pour ne rien décaler"}
  ]
 }

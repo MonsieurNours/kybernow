@@ -203,7 +203,7 @@ mod tests {
         assert!(s.detach_station("st1", None).unwrap());
         assert_eq!(s.settings_of(a).unwrap().iter().map(|x| x.station.as_str()).collect::<Vec<_>>(), ["st2"]);
         s.set_settings(b, "st2", &json!({}), 40).unwrap();
-        assert!(s.delete_account(a).unwrap());
+        assert!(s.delete_account(a).unwrap().is_some());
         let left: i64 = s.conn.query_row("SELECT COUNT(*) FROM computer_settings", [], |r| r.get(0)).unwrap();
         assert_eq!(left, 0, "les siens (clé étrangère), et ceux des autres sur ses ordinateurs");
     }

@@ -532,7 +532,7 @@ Maquette : rangée « Inscription et connexion » de https://claude.ai/artifact/
 | `GET /compte` | Le compte (en attendant la console du lot 4) : e-mail, sécurité (passkeys, double authentification, codes de secours), sessions ouvertes, « Se déconnecter », « Supprimer le compte » |
 | `POST /compte/connexion/passkey` | « Continuer avec une passkey » (lot 1b) : la session s'ouvre entière, sans code de double authentification |
 | `POST /compte/passkeys/ajouter`, `/renommer`, `/retirer` | Ajouter une passkey (depuis `/compte` ou `/compte/proteger`), la renommer, la retirer |
-| `GET/POST /compte/supprimer` | « Supprimer le compte » : mot de passe ou passkey redemandé, puis effacement (ordinateurs rattachés détachés, appareils connectés fermés) et e-mail de confirmation |
+| `GET/POST /compte/supprimer` | « Supprimer le compte » : mot de passe ou passkey redemandé, puis effacement (ordinateurs rattachés détachés, appareils connectés fermés ; une famille ou une équipe dont il est le seul membre part avec ses ordinateurs, prévenus eux aussi, à leur retour s'ils sont éteints) et e-mail de confirmation |
 | `POST /compte/export` | « Exporter mes données » : `kybernow-compte.json` (compte, conditions acceptées, sécurité sans secret, sessions, ordinateurs rattachés, appareils connectés, journal) |
 | `GET /conditions`, `/confidentialite` | Conditions d'utilisation et politique de confidentialité ([juridique](juridique/README.md)), brouillons marqués comme tels, servis avec les comptes |
 

@@ -29,6 +29,10 @@ pub const TRUST_COOKIE: &str = "__Host-kn_confiance";
 /// Ce navigateur s'est déconnecté (lui, ou l'app qu'il avait connectée) : la prochaine connexion
 /// n'est pas une reprise silencieuse, le fournisseur d'identité redemande (`prompt=login`).
 pub const RELOGIN_COOKIE: &str = "__Host-kn_reconnexion";
+/// Une suite de redirections commencée par un formulaire (« 1 », une minute) : voir [`Cx::leave`].
+pub const FORM_COOKIE: &str = "__Host-kn_envoi";
+/// Les formulaires en `GET` : ils peuvent mener à la connexion, donc ailleurs.
+const GET_FORMS: [&str; 2] = ["/compte/appareil", "/compte/ordinateurs"];
 /// Ce rappel vaut un an au plus (il tombe à la connexion suivante).
 const RELOGIN_SECS: i64 = 365 * 86_400;
 
@@ -293,6 +297,17 @@ impl<'a> Cx<'a> {
         Reply { status: 303, html: None, location: Some(location), cookies: self.cookies, retry_after: None, download: None }
     }
 
+    /// Quitter le relais (le fournisseur d'identité, l'ordinateur) : une redirection, sauf si un
+    /// formulaire a commencé la suite. Le navigateur applique `form-action 'self'` à toute la suite
+    /// de redirections d'un envoi : une page y mène alors, et la politique reste stricte.
+    fn leave(self, url: &str, here: &str, title: &str, help: &str) -> Reply {
+        if self.req.method == Method::Get && self.req.cookie(FORM_COOKIE).is_none() {
+            return self.redirect(url.to_string());
+        }
+        let page = pages::go_to(&self.view(), here, title, help, url, &self.tr("Continuer", "Continue"));
+        self.page(200, page)
+    }
+
     fn limited(self, wait: Limited, html: impl FnOnce(&Cx<'_>, Notice) -> String) -> Reply {
         let minutes = wait.0.as_secs().div_ceil(60);
         let page = html(&self, Notice::TooMany(minutes));
@@ -528,6 +543,20 @@ pub fn no_accounts_return(path: &str, query: &[(String, String)]) -> Option<Stri
 impl Accounts {
     /// Sert une page des comptes.
     pub fn handle(&self, req: &Request) -> Reply {
+        let mut reply = self.serve(req);
+        let path = req.path.trim_end_matches('/');
+        // Un envoi, ou le retour du fournisseur (dont la page est aussi un formulaire).
+        let form = req.method == Method::Post || (!req.query.is_empty() && GET_FORMS.contains(&path)) || path == "/compte/sso/retour";
+        if reply.location.is_some() && form {
+            reply.cookies.push(set_cookie(FORM_COOKIE, "1", Some(60)));
+        } else if reply.location.is_none() && req.cookie(FORM_COOKIE).is_some() {
+            // Une page s'affiche : la suite est finie.
+            reply.cookies.push(clear_cookie(FORM_COOKIE));
+        }
+        reply
+    }
+
+    fn serve(&self, req: &Request) -> Reply {
         let mut cx = Cx::new(self, req);
         cx.forget_ended_session();
         let path = req.path.trim_end_matches('/');
