@@ -1830,7 +1830,7 @@ pub struct AddState {
 /// Une ligne de réglage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setting {
-    /// « Ouvrir » un titre de l'ordinateur choisi (`crate::titles`).
+    /// Ouvre un titre de l'ordinateur choisi (`crate::titles`).
     Title(u16),
     Profile,
     /// Profil Auto : « Refaire le test » (son aide : « Choisi par le test du {date} ({réseau}). »).

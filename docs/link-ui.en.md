@@ -1366,7 +1366,7 @@ Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` a
 - **Say where the title is**, without ever holding up the session: a short notice per step, kept while the title is on its way, shown as an error if it won't open. Open: nothing, you can see it.
 - **A guest sees the titles but can't open them**: no button, no favourite.
 - A title's name never goes into a log or a system notification.
-- The Linux app has a first use without the row: the computer's settings, "Games and apps", "Open".
+- The Linux app has a first use without the row: the computer's settings, "Games and apps", one button per title.
 
 ## Version 0.90 (Crystal)
 

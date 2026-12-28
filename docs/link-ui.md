@@ -1366,7 +1366,7 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape, gardé tant que le titre est en route, en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
 - **Un invité voit les titres sans pouvoir les ouvrir** : pas de bouton, pas de favori.
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
-- L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », « Ouvrir ».
+- L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
 
 ## Version 0.90 (Cristal)
 

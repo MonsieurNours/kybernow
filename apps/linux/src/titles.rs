@@ -1,9 +1,8 @@
 //! Jeux et apps de l'ordinateur (docs/titres.md) : un premier usage, dans les réglages de l'ordinateur choisi, une
-//! ligne par titre avec « Ouvrir ». La rangée de l'accueil vient avec la refonte de l'app. La liste, son ordre et ses
+//! ligne par titre : le toucher l'ouvre. La rangée de l'accueil vient avec la refonte de l'app. La liste, son ordre et ses
 //! textes viennent du cœur (`device::titles`) ; ici, seulement des mots, pour les captures et les essais.
 
 use crate::app::{Action, App, ButtonStyle, Online, Row, RowKind, Section, Setting};
-use crate::i18n::tr;
 
 /// Un titre, prêt à montrer.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -27,15 +26,14 @@ impl App {
     pub fn title_rows(&self) -> Vec<Row> {
         // Éteint, ou prêté : la liste se lit, rien ne s'ouvre.
         let ready = self.selected().is_some_and(|h| !self.host_lent(&h.id) && !self.live.get(&h.id).is_some_and(|l| l.online == Online::Offline));
-        let open = tr("Ouvrir", "Open");
         self.selected_titles()
             .iter()
             .enumerate()
-            .map(|(i, t)| Row { setting: Setting::Title(i as u16), label: t.name.clone(), hint: t.detail.clone(), kind: RowKind::Button { text: open.into(), style: ButtonStyle::Ghost }, enabled: ready, tag: None })
+            .map(|(i, t)| Row { setting: Setting::Title(i as u16), label: t.name.clone(), hint: t.detail.clone(), kind: RowKind::Button { text: t.name.clone(), style: ButtonStyle::Ghost }, enabled: ready, tag: None })
             .collect()
     }
 
-    /// « Ouvrir » : la session s'ouvre avec ce titre, qui passe avant l'app du début.
+    /// Un titre choisi : la session s'ouvre avec ce titre, qui passe avant l'app du début.
     pub fn open_title(&mut self, i: usize) -> Vec<Action> {
         let row = self.title_rows().get(i).is_some_and(|r| r.enabled).then(|| self.selected_titles()[i].clone());
         let (Some(t), Some(h)) = (row, self.selected()) else { return Vec::new() };
