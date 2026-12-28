@@ -377,6 +377,25 @@ pub const STELE_MOTION_POWER: f32 = 1.7;
 pub const STELE_MOTION_TRAVEL: f32 = 0.92;
 pub const STELE_MOTION_GROW: f32 = 1.7;
 
+/// La marque d'une étape de connexion (docs/plongee.md, « Les étapes ») : les moitiés MARK_TOP_LEFT et MARK_BOTTOM_RIGHT, sur la même grille. L'état du moment vient de kybernow_rules::steps.
+pub const STEP_MARK_SIZE: f32 = 1.24;
+pub const STEP_MARK_MARGIN: f32 = 2.0;
+pub const STEP_MARK_OUTLINE: f32 = 3.4;
+pub const STEP_MARK_CUT: [f32; 4] = [4.5, 43.5, 43.5, 4.5];
+pub const STEP_MARK_LINE: f32 = 4.5;
+pub const STEP_MARK_LIGHT: f32 = 9.5;
+pub const STEP_MARK_GLOW: [f32; 2] = [2.0, 6.0];
+pub const STEP_MARK_LIGHT_LENGTH: f32 = 20.0;
+pub const STEP_MARK_LIGHT_FROM: f32 = -26.0;
+pub const STEP_MARK_LIGHT_TO: f32 = 62.0;
+pub const STEP_MARK_WASH: f32 = 0.13;
+pub const STEP_MARK_LINE_ALPHA: f32 = 0.4;
+pub const STEP_MARK_REDUCED_LINE_ALPHA: f32 = 0.6;
+pub const STEP_MARK_TODO_LIGHT: u32 = 0x4D5963;
+pub const STEP_MARK_TODO_DARK: u32 = 0xA5B3BC;
+pub const STEP_MARK_DONE_LIGHT: u32 = 0x2F3B45;
+pub const STEP_MARK_DONE_DARK: u32 = 0xD3DEE3;
+
 /// Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md).
 pub const STARTUP_NORMAL_WAKE: (f32, f32) = (0.0, 200.0);
 pub const STARTUP_NORMAL_BEAM: (f32, f32) = (90.0, 330.0);
@@ -387,7 +406,6 @@ pub const STARTUP_NORMAL_HOME_SHIFT: f32 = 10.0;
 pub const STARTUP_FIRST_MOVE: (f32, f32) = (60.0, 420.0);
 pub const STARTUP_FIRST_HOME: (f32, f32) = (200.0, 560.0);
 pub const STARTUP_TITLE_WAKE: (f32, f32) = (0.0, 200.0);
-pub const STARTUP_TITLE_BEAM_FROM: f32 = 90.0;
 pub const STARTUP_TITLE_TEXT: (f32, f32) = (180.0, 380.0);
 pub const STARTUP_TITLE_REDUCED_FADE: f32 = 200.0;
 pub const STARTUP_SLOW_SAY: f32 = 2000.0;

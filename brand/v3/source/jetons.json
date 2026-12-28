@@ -137,7 +137,8 @@
     "sym":   { "value": [0.6, 0, 0.2, 1],      "role": "Ce qui part : fermer, replier" },
     "beam":      { "value": [0.3, 0, 0.5, 1],      "role": "Le trait de lumière traverse la coupe du bloc" },
     "split":  { "value": [0.5, 0.04, 0.36, 1],  "role": "Les moitiés du bloc s'écartent" },
-    "join":  { "value": [0.35, 0, 0.2, 1],     "role": "Les moitiés du bloc se rejoignent" }
+    "join":  { "value": [0.35, 0, 0.2, 1],     "role": "Les moitiés du bloc se rejoignent" },
+    "wait":  { "value": [0.45, 0, 0.55, 1],     "role": "La lumière qui passe dans la coupe pendant une connexion" }
   },
   "motion": {
     "$comment": "Durées en millisecondes, distances en points. Contrat : docs/mouvement.md.",
@@ -150,6 +151,7 @@
     "reduced":  { "open": 120, "close": 90 },
     "front":   { "thickness": 2, "inset": 1, "glow": [ { "blur": 10, "spread": 1, "alpha": 1 }, { "blur": 34, "spread": 4, "alpha": 0.45 } ], "fadeFrom": 0.5 },
     "block":    { "beam": 360, "open": 690, "close": 640, "closeMinShare": 0.3, "beamOff": 360, "reducedBeam": 0, "reducedOpen": 220, "reducedClose": 200, "wake": 700, "crossfade": 420 },
+    "steps":    { "loop": 1600, "pass": 0.82, "curve": "wait", "next": 240, "beam": 260, "firstBeam": 200, "end": 120, "hold": 180, "slow": 8000, "note": 300 },
     "component": { "hover": 200, "enter": 320 }
   },
   "stele": {
@@ -160,6 +162,12 @@
     "beam": { "rest": 2, "lit": 4, "restColor": "#FFF1F8", "litColor": "#FFFAFD", "glow": ["#FFF1F8", "#FF8FC2", "#D9498F"], "off": "#05070A" },
     "small": { "image": 0.84, "radiusLarge": 0.09, "radiusSmall": 0.03, "cutTop": 0.2, "cutBottom": 0.62, "gap": 0.02, "off": 0.5 },
     "motion": { "beam": 300, "open": 720, "close": 560, "beamOff": 300, "power": 1.7, "travel": 0.92, "grow": 1.7 }
+  },
+  "stepMark": {
+    "$comment": "La marque d'une étape de connexion : les deux moitiés du symbole et sa coupe, même grille de 48, vue élargie de `margin`. `size` : côté, en part de la taille du texte. `cut` : x1, y1, x2, y2 ; `light` : la lumière qui la parcourt, de `lightFrom` à `lightTo` le long de la coupe, et ses deux lueurs (rayon, en points). `todo…`, `done…` : la couleur du texte d'une étape à venir et d'une étape faite ; en cours, celle du texte. Ce qui change d'un état à l'autre et la boucle sont calculés par kybernow_rules::steps (docs/plongee.md, « Les étapes »).",
+    "size": 1.24, "margin": 2, "outline": 3.4, "cut": [4.5, 43.5, 43.5, 4.5], "line": 4.5, "light": 9.5, "glow": [2, 6],
+    "lightLength": 20, "lightFrom": -26, "lightTo": 62, "wash": 0.13, "lineAlpha": 0.4, "reducedLineAlpha": 0.6,
+    "todoLight": "#4D5963", "todoDark": "#A5B3BC", "doneLight": "#2F3B45", "doneDark": "#D3DEE3"
   },
   "startup": {
     "$comment": "Démarrage (docs/refonte-0.90/DEMARRAGE.md) : l'image fixe du système, puis l'app qui la reprend au même endroit. Côtés du bloc et tailles en points (pixels pour les télés). Temps en millisecondes depuis la première image de l'app : [début, fin].",
@@ -172,7 +180,7 @@
     },
     "normal":  { "wake": [0, 200], "beam": [90, 330], "move": [200, 560], "picture": [240, 600], "home": [330, 640], "homeShift": 10 },
     "first":   { "move": [60, 420], "home": [200, 560] },
-    "title":   { "wake": [0, 200], "beamFrom": 90, "text": [180, 380], "reducedFade": 200 },
+    "title":   { "wake": [0, 200], "text": [180, 380], "reducedFade": 200 },
     "slow":    { "say": 2000, "offer": 8000 }
   },
   "logo": {

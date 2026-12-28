@@ -190,7 +190,15 @@
   "pal.mots.reglagesapp": "link:titles.search.mots.reglagesapp",
   "pal.mots.compte": "link:titles.search.mots.compte",
   "arrivee.bouton": "link:titles.arrivee.bouton",
-  "arrivee.tele": "link:titles.arrivee.tele"
+  "arrivee.tele": "link:titles.arrivee.tele",
+  "cx.dit": "link:titles.cx.dit",
+  "cx.long.0": "link:titles.cx.long.0",
+  "cx.long.1": "link:titles.cx.long.1",
+  "cx.long.2": "link:titles.cx.long.2",
+  "cx.console.0": "link:titles.cx.console.0",
+  "cx.console.1": "link:titles.cx.console.1",
+  "cx.console.2": "link:titles.cx.console.2",
+  "cx.red": "link:titles.cx.red"
  },
  "parcours": {
   "g.retour": "link:start.common.back",

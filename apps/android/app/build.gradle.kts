@@ -75,6 +75,8 @@ android {
         compose = true
         buildConfig = true
     }
+    // Les couleurs et les tracés de la 0.90 (KnTokens), lus là où ils sont produits.
+    sourceSets["main"].java.srcDir(rootDir.resolve("../../brand/v3/produits/kotlin"))
     packaging {
         jniLibs.useLegacyPackaging = false
     }

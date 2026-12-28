@@ -314,6 +314,8 @@ enum KN {
         static let split = Curve(x1: 0.5, y1: 0.04, x2: 0.36, y2: 1)
         /// Les moitiés du bloc se rejoignent
         static let join = Curve(x1: 0.35, y1: 0, x2: 0.2, y2: 1)
+        /// La lumière qui passe dans la coupe pendant une connexion
+        static let wait = Curve(x1: 0.45, y1: 0, x2: 0.55, y2: 1)
     }
 
     /// Durées en millisecondes, distances en points (docs/mouvement.md).
@@ -368,6 +370,16 @@ enum KN {
         static let blockReducedClose: Double = 200
         static let blockWake: Double = 700
         static let blockCrossfade: Double = 420
+        static let stepsLoop: Double = 1600
+        static let stepsPass: Double = 0.82
+        static let stepsCurve = Curves.wait
+        static let stepsNext: Double = 240
+        static let stepsBeam: Double = 260
+        static let stepsFirstBeam: Double = 200
+        static let stepsEnd: Double = 120
+        static let stepsHold: Double = 180
+        static let stepsSlow: Double = 8000
+        static let stepsNote: Double = 300
         static let componentHover: Double = 200
         static let componentEnter: Double = 320
     }
@@ -408,6 +420,27 @@ enum KN {
         static let motionGrow: CGFloat = 1.7
     }
 
+    /// La marque d'une étape de connexion (docs/plongee.md, « Les étapes ») : les moitiés de `Mark`, sur la même grille. L'état du moment vient de kybernow_rules::steps.
+    enum StepMark {
+        static let size: CGFloat = 1.24
+        static let margin: CGFloat = 2
+        static let outline: CGFloat = 3.4
+        static let cut: [CGFloat] = [4.5, 43.5, 43.5, 4.5]
+        static let line: CGFloat = 4.5
+        static let light: CGFloat = 9.5
+        static let glow: [CGFloat] = [2, 6]
+        static let lightLength: CGFloat = 20
+        static let lightFrom: CGFloat = -26
+        static let lightTo: CGFloat = 62
+        static let wash: CGFloat = 0.13
+        static let lineAlpha: CGFloat = 0.4
+        static let reducedLineAlpha: CGFloat = 0.6
+        static let todoLight: UInt32 = 0x4D5963
+        static let todoDark: UInt32 = 0xA5B3BC
+        static let doneLight: UInt32 = 0x2F3B45
+        static let doneDark: UInt32 = 0xD3DEE3
+    }
+
     /// Démarrage, en millisecondes depuis la première image de l'app (docs/mouvement.md).
     enum Startup {
         static let normalWake: ClosedRange<Double> = 0...200
@@ -419,7 +452,6 @@ enum KN {
         static let firstMove: ClosedRange<Double> = 60...420
         static let firstHome: ClosedRange<Double> = 200...560
         static let titleWake: ClosedRange<Double> = 0...200
-        static let titleBeamFrom: Double = 90
         static let titleText: ClosedRange<Double> = 180...380
         static let titleReducedFade: Double = 200
         static let slowSay: Double = 2000

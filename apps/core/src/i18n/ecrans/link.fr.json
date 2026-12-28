@@ -268,6 +268,20 @@
     "arrivee": {
       "bouton": "Le bouton flottant ouvre le menu.",
       "tele": "Retour, ou L1 + R1 + Start + Select, ouvre le menu."
+    },
+    "cx": {
+      "dit": "Étape {i} sur {n} : {t}",
+      "long": {
+        "0": "Plus long que d’habitude. Son écran se prépare encore.",
+        "1": "Plus long que d’habitude. Pas encore de réponse.",
+        "2": "Plus long que d’habitude. L’image n’est pas encore là."
+      },
+      "console": {
+        "0": "Plus long que d’habitude. La console démarre encore.",
+        "1": "Plus long que d’habitude. Pas encore de réponse.",
+        "2": "Plus long que d’habitude. L’image n’est pas encore là."
+      },
+      "red": "L’image n’arrivait pas. Une minute et demie au plus."
     }
   },
   "start": {

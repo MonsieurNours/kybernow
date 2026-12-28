@@ -69,7 +69,7 @@
         "text": "Connecting"
       },
       "frames": {
-        "text": "First images"
+        "text": "First frames"
       }
     },
     "displays": "Preparing the displays",
@@ -268,6 +268,20 @@
     "arrivee": {
       "bouton": "The floating button opens the menu.",
       "tele": "Back, or L1 + R1 + Start + Select, opens the menu."
+    },
+    "cx": {
+      "dit": "Step {i} of {n}: {t}",
+      "long": {
+        "0": "Longer than usual. Its display is still being prepared.",
+        "1": "Longer than usual. No answer yet.",
+        "2": "Longer than usual. The picture is not here yet."
+      },
+      "console": {
+        "0": "Longer than usual. The console is still starting.",
+        "1": "Longer than usual. No answer yet.",
+        "2": "Longer than usual. The picture is not here yet."
+      },
+      "red": "The picture was not coming. A minute and a half at most."
     }
   },
   "start": {

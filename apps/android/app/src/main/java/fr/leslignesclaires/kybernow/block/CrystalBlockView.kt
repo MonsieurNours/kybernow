@@ -14,6 +14,7 @@ import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.Choreographer
@@ -32,7 +33,7 @@ data class BlockPlace(val x: Double, val y: Double, val side: Double)
  * pendant une session. Moteur : `apps/block`, le même que sous Linux et sur LG.
  *
  *     vue.setPicture(derniereImage)   // l'image de l'ordinateur
- *     vue.beam(0.5, 150.0)            // une étape de la connexion
+ *     vue.step(2, 3)                  // l'étape 2 d'une connexion est en cours (voir [CrystalSteps])
  *     vue.open()                      // entrer
  *     vue.videoReady()                // la vidéo est affichée, sous la vue
  *     vue.close()                     // sortir ; repart de là où il en est
@@ -131,6 +132,13 @@ class CrystalBlockView(
 
     /** Une souris au-dessus de la vue, en dp ; `null` : sortie. Jamais au toucher. */
     fun pointer(at: Pair<Double, Double>?) = maybe { NativeBlock.pointer(h, at?.first ?: Double.NaN, at?.second ?: Double.NaN) }
+    /**
+     * L'étape [n] sur [of] d'une connexion est en cours, à partir de 1 : le trait s'allume par parts et une lueur parcourt
+     * la coupe, jusqu'à [open] (fin du trait en 120 ms) ou [close].
+     */
+    fun step(n: Int, of: Int) = change { NativeBlock.step(h, n, of) }
+
+    /** Le trait seul, jusqu'à une part de la coupe, à vitesse égale. */
     fun beam(share: Double, ms: Double) = change { NativeBlock.beam(h, share, ms) }
     fun open() = change { NativeBlock.open(h) }
     /** Avant, pendant ou après l'ouverture : retenu jusqu'à [close]. */
@@ -238,6 +246,29 @@ class CrystalBlockView(
 
     // Horloge
 
+    /** La vue se voit : ni app en arrière-plan, ni écran caché. Sans cela, la lueur d'une connexion ne tourne pas pour rien. */
+    private var seen = true
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        afterDrawing { seen = isVisible; if (isVisible && h != 0L) wake() }
+    }
+
+    /**
+     * Sur le fil du bloc, une fois passé le dessin de la vue en cours (voir [stale]). Montrer et cacher prennent ce même
+     * chemin : un aller-retour rapide garde son ordre. Pas `View.post`, qui retient l'appel d'une vue détachée.
+     */
+    private fun afterDrawing(body: () -> Unit) { main.post { thread.post(body) } }
+    private val main = Handler(Looper.getMainLooper())
+
+    /** L'app revient au premier plan : Android a refait la couche de la vue, et rendu à la surface la taille de la vue. La nôtre est à redonner. */
+    private var stale = false
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == View.VISIBLE) afterDrawing { stale = true }
+    }
+
     private val tick = Choreographer.FrameCallback { step(it, true) }
 
     /** Une seconde horloge, lente : si celle de l'écran s'arrête (écran éteint, vue pas encore posée), l'état avance quand même. */
@@ -266,7 +297,7 @@ class CrystalBlockView(
 
     private fun step(nanos: Long, draws: Boolean) {
         if (!ticking || h == 0L) return
-        if (window == null && still == null && !NativeBlock.busy(h)) return sleep()
+        if ((!seen || window == null && still == null) && !NativeBlock.busy(h)) return sleep()
         last = System.nanoTime()
         val e = window
         val ready = e != null && e.current()
@@ -290,6 +321,10 @@ class CrystalBlockView(
                     val b = picture
                     NativeBlock.picture(h, b?.width ?: 0, b?.height ?: 0, b?.let(::pixels))
                     laid = true
+                }
+                if (stale) {
+                    stale = false
+                    e.forget()
                 }
                 val s = NativeBlock.size(h)
                 e.resize(s and 0xFFFF, s ushr 16)
@@ -452,6 +487,9 @@ private class Egl(private val display: EGLDisplay, private val config: EGLConfig
         private fun unbound() { EGL14.eglSwapInterval(display, 0) }
 
         init { if (current()) unbound() }
+
+        /** La prochaine image redonne sa taille à la surface. */
+        fun forget() { size = 0 to 0 }
 
         fun resize(w: Int, h: Int) {
             if (size == w to h) return

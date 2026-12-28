@@ -557,7 +557,8 @@ impl View {
     pub unsafe fn warm(&mut self, b: &Block, large: bool) {
         let s = self.shared.clone();
         let gl = &s.gl;
-        let mut n = [0.5; 32];
+        let mut n = [0.5; 36];
+        n[32..].fill(0.0);
         n[..8].copy_from_slice(&[16.0, 16.0, 8.0, 8.0, 8.0, 0.5, 0.2, 1.0]);
         n[24..29].copy_from_slice(&[0.0, 0.0, 16.0, 16.0, 16.0]);
         for (wanted, program) in [(b.wants_live(), Program::Live), (b.wants_pictures(), Program::Pictures)] {
@@ -706,7 +707,7 @@ impl View {
             gl.EnableVertexAttribArray(0);
             gl.VertexAttribPointer(0, 2, FLOAT, 0, 0, std::ptr::null());
             gl.UseProgram(shader.program);
-            gl.Uniform4fv(shader.inputs, 8, n.as_ptr());
+            gl.Uniform4fv(shader.inputs, n.len() as Int / 4, n.as_ptr());
             gl.BlendEquation(0x8006);
             // Les textures de l'app liées aux mêmes unités sont rendues à la fin.
             let units = units(program);

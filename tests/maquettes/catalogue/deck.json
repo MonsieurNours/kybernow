@@ -7,9 +7,10 @@
   "ordi": {"dit": "Votre ordinateur", "etapes": ["situ:ordi"], "themes": ["sombre"]},
   "boutons": {"dit": "Boutons de la console", "etapes": ["situ:boutons"], "themes": ["sombre"]},
   "clavier": {"dit": "Clavier à l’écran", "etapes": ["situ:clavier"], "themes": ["sombre"]},
+  "connexion": {"dit": "Connexion, deuxième étape", "etapes": ["choisit:[data-id=connect]"], "themes": ["sombre"], "arrivee": 1900, "repos": 1100},
   "session": {"dit": "Session", "etapes": ["situ:session"], "themes": ["sombre"], "repos": 4200},
   "menu": {"dit": "Session, menu ouvert", "etapes": ["situ:menu"], "themes": ["sombre"], "repos": 4200},
-  "veille": {"dit": "Veille puis reprise", "etapes": ["situ:veille"], "themes": ["sombre"], "repos": 5600},
+  "veille": {"dit": "Veille puis reprise", "etapes": ["situ:veille"], "themes": ["sombre"], "repos": 7210},
   "coupee": {"dit": "Session coupée en veille", "etapes": ["situ:coupee"], "themes": ["sombre"], "repos": 11000},
   "dock": {"dit": "Station d’accueil", "etapes": ["situ:dock"], "themes": ["sombre"]},
   "install": {"dit": "Installation", "etapes": ["situ:install"]}

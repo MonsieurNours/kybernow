@@ -82,7 +82,6 @@ export const STARTUP = {
    0,
    200
   ],
-  "beamFrom": 90,
   "text": [
    180,
    380
