@@ -230,6 +230,7 @@ export interface Status {
   pair_requests: PairRequest[]
   /** Appareils ajoutés avant les rôles, à décider (page Appareils Link). */
   rights_review?: number
+  rights_notice?: 'damaged' | 'unread' | null
   /** Cartes réseau pour le réveil par le réseau, Ethernet d'abord (absent avant la 0.5.0). */
   wake?: WakeCard[]
   /** Partage en cours (KyberNow Share), qu'il vienne d'un appareil ou du PC (absent avant la 0.8.0). */
@@ -762,12 +763,19 @@ export interface RightsSubject {
   /** Compte KyberNow : le droit Administrer, et le code de la clé de l'appareil (absent : app d'avant). */
   admin?: boolean
   code?: string | null
+  /** La clé de ce code : elle repart avec la décision, qui vaut pour elle seule. */
+  key?: string | null
+  /** De confiance, mais l'appareil a prouvé une autre clé depuis. */
+  key_changed?: boolean
+  can_trust: boolean
   until?: number | null
 }
 
 export interface RightsView {
   /** Combien attendent une décision après la mise à jour. */
   review: number
+  /** Le registre était abîmé (à lire et à fermer), ou ne se lit pas pour l'instant. */
+  notice: 'damaged' | 'unread' | null
   subjects: RightsSubject[]
 }
 
@@ -972,7 +980,7 @@ export const api = {
 
   // Invitations (docs/invitations.md) : session d'Admin, jamais par le relais.
   rights: () => request<RightsView>('GET', '/api/rights'),
-  setRight: (id: string, role: 'added' | 'trusted') => request<RightsView>('PUT', `/api/rights/${encodeURIComponent(id)}`, { role }),
+  setRight: (id: string, role: 'added' | 'trusted', key?: string | null) => request<RightsView>('PUT', `/api/rights/${encodeURIComponent(id)}`, { role, key }),
   /** Réponse à l'avis d'après la mise à jour : les autres qui attendaient deviennent de simples appareils ajoutés. */
   reviewRights: (trusted: string[]) => request<RightsView>('POST', '/api/rights/review', { trusted }),
   invites: () => request<InvitesView>('GET', '/api/invites'),

@@ -19,7 +19,7 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 - The role follows the **Kyber account** that authenticates, never the identifier the device announces (`device.id`), which it chooses freely. It is also tied to that account's password: an account deleted and created again under the same name inherits nothing.
 - An account typed by hand (the one from setup, or from Users) may serve several devices: its role applies to all of them, and Admin names them.
 - In Admin's list, each has its own line: an account created for a device stays that device, and an identifier already taken by another account isn't shared.
-- **Anything unknown is an added device**: an account missing from the register, a role from a newer version. Damaged register: set aside and replaced right away, every device is just an added device. Register that can't be read for now: the same, and nothing is written over it; everything returns once it can be read.
+- **Anything unknown is an added device**: an account missing from the register, a role from a newer version. Damaged register: set aside and replaced right away, every device is just an added device, and Admin says so. Register that can't be read for now: the same, and nothing is written over it; everything returns once it can be read.
 
 ### Who becomes trusted
 
@@ -40,7 +40,7 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 | Administer | trusted | `trusted` |
 | Administer | withdrawn | `added` |
 
-**The key** is the one every app already has ([relais-prive-et-sso.en.md](relais-prive-et-sso.en.md), 3): the app signs each token (`x-kybernow-device` header, `<public key>.<signature>` in base64, over `kn-appareil-station/1`, a line break and the token; the core takes care of it). Admin shows the device's code before granting the right: compare it with “Code of this device” in the app (App settings › Accounts). The right applies to that key only: without it, or with another one, the device is `legacy`. Reinstalled app: withdraw the right, open the computer from the device, grant it again. An older app, without a proof, can't be trusted.
+**The key** is the one every app already has ([relais-prive-et-sso.en.md](relais-prive-et-sso.en.md), 3): the app signs each token (`x-kybernow-device` header, `<public key>.<signature>` in base64, over `kn-appareil-station/1`, a line break and the token; the core takes care of it). Admin shows the device's code before granting the right: compare it with “Code of this device” in the app (App settings › Accounts). The right applies to that key only: without it, or with another one, the device is `legacy`. The key kept is the one whose code Admin showed (`key` from `GET /api/rights`, sent back with the decision; `409 key_changed` if the device has proven another one in the meantime). Reinstalled app: Admin says the key has changed, shows the new code and offers to grant the right again. This right is granted in Admin only. An older app, without a proof, can't be trusted; withdrawing what it has is always possible.
 
 So the relay alone never opens the settings. A device blocked in Admin is no longer trusted, even once unblocked. Detaching the Station erases these decisions.
 
@@ -139,7 +139,7 @@ In [REGLAGES.md](refonte-0.90/REGLAGES.md) but without a setting in Admin today:
 
 ### In Admin only
 
-Accounts and users, removing a device or a right, invitations, friends' accounts (login, password, adding, suspending, removing), relay and remote Admin, port and addresses, encoder and engine, configuration file, previous version, logs, Admin's password, an app picked by its file, a recording folder on another drive. For Admin: `GET /api/rights`, `PUT /api/rights/{id}` `{"role"}`, `POST /api/rights/review` `{"trusted": [id]}`; `POST /api/pair/accept/{id}` accepts `{"trust": bool}`.
+Accounts and users, removing a device or a right, invitations, friends' accounts (login, password, adding, suspending, removing), relay and remote Admin, port and addresses, encoder and engine, configuration file, previous version, logs, Admin's password, an app picked by its file, a recording folder on another drive. For Admin: `GET /api/rights`, `PUT /api/rights/{id}` `{"role", "key"}`, `POST /api/rights/review` `{"trusted": [id]}`; `POST /api/pair/accept/{id}` accepts `{"trust": bool}`.
 
 ## Rights table
 
@@ -164,10 +164,12 @@ N: local network. T: the app's tunnel through the relay, with “Away-from-home 
 
 **From the computer's tray icon**, accepting a device, lending, sharing a display, restarting and updating the Station require that nobody else is at the keyboard remotely without this right: neither an added or invited device, nor a share guest who plays, nor a loan's friend. Otherwise, use Admin. Kyber says who is connected. If it doesn't answer, nobody gets in through the icon; restarting and updating remain possible. Kyber knows the KyberNow account, not the device: all of that account's devices must have the right.
 
+“Accept” and “Lend” stay in the tray icon, and the host manages guests there even when one of them has the keyboard: the icon relies on the sessions in progress when asked.
+
 ## Withdrawal
 
 - **A right**: every request reads the role again. The next one is refused, current token included.
-- **A device, an account, an expired invitation**: its account is deleted, its session is closed in Kyber, which refuses it until it has read its accounts again (the order is renewed until then); it no longer reaches Kyber through the relay. Displays and sound come back within 20 seconds.
+- **A device, an account, an expired invitation**: its account is deleted, its session is closed in Kyber, which refuses it until it has read its accounts again (the order is renewed until then, even after Admin restarts: `pending-access.json`); it no longer reaches Kyber through the relay. Displays and sound come back within 20 seconds.
 - **A blocked KyberNow account**, accounts turned off or the Station detached: the session ends, and so do its place in a share and its loan. The same account's other devices may have to wait two minutes before reconnecting.
 - **A device added again**: its previous access is cut the same way.
 - If the disk refuses the write, the withdrawal still applies and Admin shows the error; a right being granted is not.

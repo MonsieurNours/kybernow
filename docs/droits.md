@@ -19,7 +19,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 - Le rôle suit le **compte Kyber** qui s'authentifie, jamais l'identifiant que l'appareil annonce (`device.id`), qu'il choisit librement. Il est aussi lié au mot de passe de ce compte : un compte supprimé puis recréé sous le même nom n'hérite de rien.
 - Un compte tapé à la main (celui de l'installation, ou d'Utilisateurs) peut servir à plusieurs appareils : son rôle vaut pour tous, et Admin les nomme.
 - Dans la liste d'Admin, chacun a sa ligne : un compte créé pour un appareil reste cet appareil, et un identifiant déjà pris par un autre compte ne se partage pas.
-- **Tout ce qui n'est pas connu est un appareil ajouté** : compte absent du registre, rôle d'une version plus récente. Registre abîmé : mis de côté et remplacé tout de suite, tous les appareils sont de simples appareils ajoutés. Registre qui ne se lit pas pour l'instant : de même, et rien n'est écrit par-dessus ; tout revient quand il se lit.
+- **Tout ce qui n'est pas connu est un appareil ajouté** : compte absent du registre, rôle d'une version plus récente. Registre abîmé : mis de côté et remplacé tout de suite, tous les appareils sont de simples appareils ajoutés, et Admin le dit. Registre qui ne se lit pas pour l'instant : de même, et rien n'est écrit par-dessus ; tout revient quand il se lit.
 
 ### Qui devient de confiance
 
@@ -40,7 +40,7 @@ Il faut **les trois** : le droit Administrer dans le jeton (le relais, [comptes.
 | Administrer | de confiance | `trusted` |
 | Administrer | retirée | `added` |
 
-**La clé** est celle que chaque app a déjà ([relais-prive-et-sso.md](relais-prive-et-sso.md), 3) : l'app signe chaque jeton (en-tête `x-kybernow-device`, `<clé publique>.<signature>` en base64, sur `kn-appareil-station/1`, un retour à la ligne et le jeton ; le cœur s'en charge). Admin montre le code de l'appareil avant de donner le droit : le comparer à « Code de cet appareil » dans l'app (Réglages de l'app › Comptes). Le droit vaut pour cette clé seule : sans elle, ou avec une autre, l'appareil est `legacy`. App réinstallée : retirer le droit, ouvrir l'ordinateur depuis l'appareil, le redonner. App d'avant, sans preuve : elle ne peut pas être de confiance.
+**La clé** est celle que chaque app a déjà ([relais-prive-et-sso.md](relais-prive-et-sso.md), 3) : l'app signe chaque jeton (en-tête `x-kybernow-device`, `<clé publique>.<signature>` en base64, sur `kn-appareil-station/1`, un retour à la ligne et le jeton ; le cœur s'en charge). Admin montre le code de l'appareil avant de donner le droit : le comparer à « Code de cet appareil » dans l'app (Réglages de l'app › Comptes). Le droit vaut pour cette clé seule : sans elle, ou avec une autre, l'appareil est `legacy`. La clé retenue est celle dont Admin a montré le code (`key` de `GET /api/rights`, renvoyée avec la décision ; `409 key_changed` si l'appareil en a prouvé une autre entre-temps). App réinstallée : Admin dit que la clé a changé, montre le nouveau code et propose de redonner le droit. Ce droit se donne dans Admin seulement. App d'avant, sans preuve : elle ne peut pas être de confiance ; lui retirer ce qu'elle a se peut toujours.
 
 Le relais seul n'ouvre donc jamais les réglages. Un appareil bloqué dans Admin n'est plus de confiance, même débloqué ensuite. Détacher la Station efface ces décisions.
 
@@ -139,7 +139,7 @@ Dans [REGLAGES.md](refonte-0.90/REGLAGES.md) mais sans réglage dans Admin aujou
 
 ### Dans Admin seulement
 
-Comptes et utilisateurs, retrait d'un appareil ou d'un droit, invitations, comptes d'amis (identifiant, mot de passe, ajout, suspension, retrait), relais et Admin à distance, port et adresses, encodeur et moteur, fichier de configuration, version précédente, journaux, mot de passe d'Admin, app choisie par son fichier, dossier d'enregistrement sur un autre disque. Pour Admin : `GET /api/rights`, `PUT /api/rights/{id}` `{"role"}`, `POST /api/rights/review` `{"trusted": [id]}` ; `POST /api/pair/accept/{id}` accepte `{"trust": bool}`.
+Comptes et utilisateurs, retrait d'un appareil ou d'un droit, invitations, comptes d'amis (identifiant, mot de passe, ajout, suspension, retrait), relais et Admin à distance, port et adresses, encodeur et moteur, fichier de configuration, version précédente, journaux, mot de passe d'Admin, app choisie par son fichier, dossier d'enregistrement sur un autre disque. Pour Admin : `GET /api/rights`, `PUT /api/rights/{id}` `{"role", "key"}`, `POST /api/rights/review` `{"trusted": [id]}` ; `POST /api/pair/accept/{id}` accepte `{"trust": bool}`.
 
 ## Table des droits
 
@@ -164,10 +164,12 @@ R : réseau local. T : tunnel de l'app par le relais, « Accès hors de chez vou
 
 **Depuis l'icône de l'ordinateur**, accepter un appareil, prêter, partager un écran, redémarrer et mettre à jour la Station demandent que personne d'autre ne tienne le clavier à distance sans ce droit : ni un appareil ajouté ou venu par une invitation, ni un invité de partage qui joue, ni l'ami d'un prêt. Sinon, cela se fait dans Admin. C'est Kyber qui dit qui est connecté. S'il ne répond pas, personne n'entre par l'icône ; redémarrer et mettre à jour restent possibles. Kyber connaît le compte KyberNow, pas l'appareil : tous les appareils de ce compte doivent avoir le droit.
 
+« Accepter » et « Prêter » restent dans l'icône, et l'hôte y gère ses invités même quand l'un d'eux a le clavier : l'icône se fie aux sessions en cours au moment de la demande.
+
 ## Retrait
 
 - **Un droit** : chaque requête relit le rôle. Le refus vient à la suivante, jeton en cours compris.
-- **Un appareil, un compte, une invitation échue** : son compte est supprimé, sa session est fermée dans Kyber, qui le refuse jusqu'à ce qu'il ait relu ses comptes (l'ordre est renouvelé d'ici là) ; il ne joint plus Kyber par le relais. Les écrans et le son reviennent dans les 20 secondes.
+- **Un appareil, un compte, une invitation échue** : son compte est supprimé, sa session est fermée dans Kyber, qui le refuse jusqu'à ce qu'il ait relu ses comptes (l'ordre est renouvelé d'ici là, même après un redémarrage d'Admin : `pending-access.json`) ; il ne joint plus Kyber par le relais. Les écrans et le son reviennent dans les 20 secondes.
 - **Un compte KyberNow bloqué**, les comptes coupés ou la Station détachée : la session finit, comme sa place dans un partage et son prêt. Les autres appareils du même compte peuvent attendre deux minutes avant de se reconnecter.
 - **Un appareil ajouté de nouveau** : son ancien accès est coupé de la même façon.
 - Si le disque refuse l'écriture, le retrait vaut quand même, et Admin affiche l'erreur ; un droit donné, lui, n'est pas pris.

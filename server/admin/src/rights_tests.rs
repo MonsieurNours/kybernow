@@ -195,7 +195,8 @@ fn station_with_accounts() -> (Station, Signer) {
         let h = account(&st.s, &k, device, &[Right::Session, Right::Admin]);
         crate::rights::caller(&st.s, &h).unwrap();
         let id = format!("a-{}", crate::accounts::entry_id("acc_lea", device));
-        rights::set_role(&st.s, &id, role, None).unwrap();
+        let key = st.s.accounts.entry(id.trim_start_matches("a-")).unwrap().key;
+        rights::set_role(&st.s, &id, role, None, key.as_deref()).unwrap();
     }
     (st, k)
 }
@@ -569,6 +570,8 @@ async fn bloquer_un_compte_coupe_tout() {
     let h = credentials(s, &k, Who::AccountTrusted);
     let body = r#"{"width":1920,"height":1080,"refresh":60,"virtual_display":false,"device":{"id":"ipad-1","name":"iPad"}}"#;
     assert_eq!(call(s, Path::Tunnel, &Method::POST, "/api/stream/prepare", &h, body).await.0, StatusCode::OK);
+    let kyber = fake_kyber(&st).await;
+    kyber.connect(&crate::accounts::kyber_user("acc_lea"), None);
     assert!(s.relay.authorized("c1"));
     let entry = crate::accounts::entry_id("acc_lea", "dev-trusted");
     // Un autre appareil du même compte bloqué : cette session reste.
@@ -1067,9 +1070,9 @@ async fn donner_un_droit_verifie_encore_qui_le_donne() {
     let s = &st.s;
     let me = rights::kyber_caller(s, "trusted".into());
     assert_eq!(me.role, Role::Trusted);
-    rights::set_role(s, &rights::account_id("trusted"), Role::Added, None).unwrap();
+    rights::set_role(s, &rights::account_id("trusted"), Role::Added, None, None).unwrap();
     for id in ["trusted", "added"] {
-        assert_eq!(rights::set_role(s, &rights::account_id(id), Role::Trusted, Some(&me)).unwrap_err().code, "not_trusted", "{id}");
+        assert_eq!(rights::set_role(s, &rights::account_id(id), Role::Trusted, Some(&me), None).unwrap_err().code, "not_trusted", "{id}");
         assert_eq!(s.rights.role(s, id), Role::Added);
     }
 }
@@ -1224,7 +1227,7 @@ fn registre_illisible_un_moment_rien_n_est_perdu() {
     assert_eq!(s.rights.role(s, "trusted"), Role::Added);
     s.kyber.upsert_user("neuf", PASSWORD).unwrap();
     assert!(s.rights.put(s, "neuf", Role::Added, "neuf", None, "test").is_err());
-    assert!(rights::set_role(s, &rights::account_id("added"), Role::Trusted, None).is_err());
+    assert!(rights::set_role(s, &rights::account_id("added"), Role::Trusted, None, None).is_err());
     // Il se lit de nouveau : rien n'a été écrit par-dessus, tout revient sans redémarrer.
     mode(0o600);
     assert_eq!(std::fs::read(&file).unwrap(), before);
@@ -1345,7 +1348,7 @@ async fn la_confiance_d_un_compte_suit_la_cle_de_l_appareil() {
     // Une app d'avant, sans clé : Admin ne peut pas en faire un appareil de confiance.
     crate::rights::caller(s, &crate::accounts::token_headers(s, &k, "acc_lea", "dev-ancien", &full)).unwrap();
     let id = format!("a-{}", crate::accounts::entry_id("acc_lea", "dev-ancien"));
-    assert_eq!(rights::set_role(s, &id, Role::Trusted, None).unwrap_err().code, "fixed");
+    assert_eq!(rights::set_role(s, &id, Role::Trusted, None, None).unwrap_err().code, "fixed");
 }
 
 /// Aucun compte ne prend le nom d'un sujet de jeton d'Admin.
@@ -1356,4 +1359,175 @@ fn les_noms_des_jetons_d_admin_sont_reserves() {
         assert!(st.s.kyber.upsert_user(name, PASSWORD).is_err(), "{name}");
     }
     assert!(crate::pairing::account_name("kn-admin-web", &[]).starts_with("appareil-"));
+}
+
+// --- Seconde relecture ------------------------------------------------------------------------------------
+
+fn subject(v: &Value, id: &str) -> Value {
+    let list = if v["subjects"].is_array() { &v["subjects"] } else { &v["devices"] };
+    list.as_array().unwrap().iter().find(|x| x["id"] == id).unwrap_or_else(|| panic!("{id} : {v}")).clone()
+}
+
+fn entry_of(device: &str) -> String {
+    format!("a-{}", crate::accounts::entry_id("acc_lea", device))
+}
+
+const FULL: [Right; 2] = [Right::Session, Right::Admin];
+
+/// Le droit va à la clé dont Admin a montré le code, ou à personne.
+#[tokio::test]
+async fn la_cle_donnee_est_celle_montree() {
+    let (st, k) = station_with_accounts();
+    let s = &st.s;
+    let admin = admin_cookie(s);
+    let id = entry_of("dev-neuf");
+    let uri = format!("/api/rights/{id}");
+    let real = || account(s, &k, "dev-neuf", &FULL);
+    let other = || proven(crate::accounts::token_headers(s, &k, "acc_lea", "dev-neuf", &FULL), &DeviceKey::from_seed(&[9; 32]).unwrap());
+    let give = |key: Value| {
+        let (admin, uri) = (admin.clone(), uri.clone());
+        async move { call(s, Path::Lan, &Method::PUT, &uri, &admin, &json!({ "role": "trusted", "key": key }).to_string()).await }
+    };
+    let settings = async |h: HeaderMap| call(s, Path::Tunnel, &Method::GET, "/api/computer", &h, "").await.0;
+    call(s, Path::Tunnel, &Method::GET, "/api/stream/info", &real(), "").await;
+    let shown = subject(&call(s, Path::Lan, &Method::GET, "/api/rights", &admin, "").await.1, &id)["key"].clone();
+    assert!(shown.is_string());
+    call(s, Path::Tunnel, &Method::GET, "/api/stream/info", &other(), "").await;
+    for key in [shown.clone(), Value::Null] {
+        let (status, v) = give(key).await;
+        assert_eq!((status, v["code"].as_str()), (StatusCode::CONFLICT, Some("key_changed")));
+    }
+    assert_eq!((settings(other()).await, settings(real()).await), (StatusCode::FORBIDDEN, StatusCode::FORBIDDEN));
+    // Vue de nouveau, comparée, donnée : à elle seule.
+    call(s, Path::Tunnel, &Method::GET, "/api/stream/info", &real(), "").await;
+    assert_eq!(give(shown).await.0, StatusCode::OK);
+    assert_eq!((settings(other()).await, settings(real()).await), (StatusCode::FORBIDDEN, StatusCode::OK));
+    // Un appareil de confiance ne donne pas ce droit-là : le code se compare dans Admin.
+    let id = entry_of("dev-tiers");
+    call(s, Path::Tunnel, &Method::GET, "/api/stream/info", &account(s, &k, "dev-tiers", &FULL), "").await;
+    let (_, v) = call(s, Path::Lan, &Method::GET, "/api/computer/devices", &basic("trusted"), "").await;
+    assert_eq!(subject(&v, &id)["can_trust"], false);
+    let (_, v) = call(s, Path::Lan, &Method::PUT, &format!("/api/computer/devices/{id}"), &basic("trusted"), r#"{"role":"trusted"}"#).await;
+    assert_eq!(v["code"], "admin_only");
+}
+
+/// Une autre clé sous le nom d'un appareil de confiance : Admin le dit, et
+/// redonner le droit vaut pour elle.
+#[tokio::test]
+async fn une_cle_neuve_se_dit_dans_admin() {
+    let (st, k) = station_with_accounts();
+    let s = &st.s;
+    let admin = admin_cookie(s);
+    let id = entry_of("dev-trusted");
+    let again = || proven(crate::accounts::token_headers(s, &k, "acc_lea", "dev-trusted", &FULL), &DeviceKey::from_seed(&[5; 32]).unwrap());
+    let view = async || subject(&call(s, Path::Lan, &Method::GET, "/api/rights", &admin, "").await.1, &id);
+    let settings = async |h: HeaderMap| call(s, Path::Lan, &Method::GET, "/api/computer", &h, "").await.0;
+    assert_eq!((view().await["role"].clone(), view().await["key_changed"].clone()), (json!("trusted"), json!(false)));
+    assert_eq!(settings(again()).await, StatusCode::FORBIDDEN);
+    let v = view().await;
+    assert_eq!((v["key_changed"].clone(), v["can_trust"].clone()), (json!(true), json!(true)));
+    assert_ne!(v["role"], "trusted");
+    let body = json!({ "role": "trusted", "key": v["key"] }).to_string();
+    assert_eq!(call(s, Path::Lan, &Method::PUT, &format!("/api/rights/{id}"), &admin, &body).await.0, StatusCode::OK);
+    assert_eq!(settings(again()).await, StatusCode::OK);
+    assert_eq!(settings(account(s, &k, "dev-trusted", &FULL)).await, StatusCode::FORBIDDEN);
+}
+
+/// Retirer se peut toujours, même à une app d'avant, sans clé.
+#[tokio::test]
+async fn retirer_sans_cle() {
+    let (st, k) = station_with_accounts();
+    let s = &st.s;
+    let h = || crate::accounts::token_headers(s, &k, "acc_lea", "dev-ancien", &FULL);
+    assert_eq!(call(s, Path::Lan, &Method::GET, "/api/lend", &h(), "").await.0, StatusCode::OK);
+    let uri = format!("/api/rights/{}", entry_of("dev-ancien"));
+    assert_eq!(call(s, Path::Lan, &Method::PUT, &uri, &admin_cookie(s), r#"{"role":"added"}"#).await.0, StatusCode::OK);
+    assert_eq!(call(s, Path::Lan, &Method::GET, "/api/lend", &h(), "").await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(s, Path::Lan, &Method::PUT, &uri, &admin_cookie(s), r#"{"role":"trusted"}"#).await.1["code"], "fixed");
+}
+
+/// Admin redémarre seul : Kyber connaît encore le compte retiré, et le refuse toujours.
+#[tokio::test]
+async fn un_retrait_survit_au_redemarrage_d_admin() {
+    let st = station();
+    let mut kyber = fake_kyber(&st).await;
+    kyber.connect("added", None);
+    // Kyber sert quelqu'un d'autre : il ne redémarre pas.
+    st.s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    crate::api::revoke_device(&st.s, "id-added").await.ok().unwrap();
+    assert_eq!(kyber.closed().await.0, "added");
+    let st = reopen(st);
+    let s = &st.s;
+    s.service.start().unwrap();
+    s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    rights::hold_cuts(s).await;
+    assert_eq!(kyber.closed().await.0, "added");
+    let admin = admin_cookie(s);
+    // « Démarrer » un Kyber en marche ne compte pas ; le redémarrer, oui.
+    call(s, Path::Lan, &Method::POST, "/api/service/start", &admin, "").await;
+    assert!(s.pending_access.snapshot().iter().any(|e| e.account == "added" && !e.grant));
+    assert_eq!(call(s, Path::Lan, &Method::POST, "/api/service/restart", &admin, "").await.0, StatusCode::OK);
+    assert!(s.pending_access.is_empty());
+    assert!(reopen(st).s.pending_access.is_empty());
+}
+
+/// Une place d'invitation ne se remplace que par qui en prouve l'accès.
+#[tokio::test]
+async fn dans_une_invitation_chacun_sa_place() {
+    let (st, k) = station_with_accounts();
+    let s = &st.s;
+    let body = r#"{"width":1920,"height":1080,"refresh":60,"virtual_display":false,"device":{"id":"ipad-1","name":"iPad de Léa"}}"#;
+    assert_eq!(call(s, Path::Tunnel, &Method::POST, "/api/stream/prepare", &credentials(s, &k, Who::AccountTrusted), body).await.0, StatusCode::OK);
+    let (_, c) = call(s, Path::Lan, &Method::POST, "/api/invites", &admin_cookie(s), r#"{"name":"App Review","days":7}"#).await;
+    let join = |id: &str, h: HeaderMap| {
+        let body = json!({ "code": c["invite"]["code"], "password": c["password"], "device": { "id": id, "name": "Appareil" } }).to_string();
+        async move { call(s, Path::Tunnel, &Method::POST, "/api/pair/invite", &h, &body).await }
+    };
+    let exists = |v: &Value| s.kyber.users().unwrap().iter().any(|u| u.username == v["username"].as_str().unwrap());
+    let (_, first) = join("ipad", HeaderMap::new()).await;
+    let (status, second) = join("ipad", HeaderMap::new()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(exists(&first) && exists(&second));
+    // Le premier revient, avec son accès : il se remplace lui-même.
+    let mut mine = HeaderMap::new();
+    let token = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", first["username"].as_str().unwrap(), first["password"].as_str().unwrap()));
+    mine.insert(header::AUTHORIZATION, format!("Basic {token}").parse().unwrap());
+    let (_, third) = join("ipad", mine).await;
+    assert!(!exists(&first) && exists(&second) && exists(&third));
+    // La ligne d'un appareil de compte KyberNow reste la sienne.
+    join("ipad-1", HeaderMap::new()).await;
+    let row = s.activity.devices().into_iter().find(|d| d.id == "ipad-1").unwrap();
+    assert_eq!((row.name.as_str(), row.user), ("iPad de Léa", crate::accounts::kyber_user("acc_lea")));
+}
+
+/// Bloquer un compte se fie à Kyber, pas à la session qu'Admin croit finie.
+#[tokio::test]
+async fn bloquer_un_compte_hors_de_vue() {
+    for body in [("/api/account/access/{id}/block", Method::POST, r#"{"blocked":true}"#), ("/api/account", Method::PUT, r#"{"accept":false}"#)] {
+        let (st, k) = station_with_accounts();
+        let s = &st.s;
+        let mut kyber = fake_kyber(&st).await;
+        let h = credentials(s, &k, Who::AccountTrusted);
+        let prepare = r#"{"width":1920,"height":1080,"refresh":60,"virtual_display":false,"device":{"id":"ipad-1","name":"iPad"}}"#;
+        call(s, Path::Tunnel, &Method::POST, "/api/stream/prepare", &h, prepare).await;
+        kyber.connect(&crate::accounts::kyber_user("acc_lea"), None);
+        assert_eq!(call(s, Path::Lan, &Method::POST, "/api/stream/end", &h, r#"{"device_id":"ipad-1"}"#).await.0, StatusCode::OK);
+        assert!(s.activity.live().is_none());
+        let uri = body.0.replace("{id}", &crate::accounts::entry_id("acc_lea", "dev-trusted"));
+        assert_eq!(call(s, Path::Lan, &body.1, &uri, &admin_cookie(s), body.2).await.0, StatusCode::OK);
+        assert_eq!(kyber.closed().await.0, crate::accounts::kyber_user("acc_lea"), "{uri}");
+    }
+}
+
+/// Admin dit que le registre était abîmé, jusqu'à ce qu'on y réponde.
+#[tokio::test]
+async fn un_registre_abime_se_dit_dans_admin() {
+    let st = station();
+    std::fs::write(st.dir.join(rights::FILE), [0u8; 32]).unwrap();
+    let st = reopen(reopen(st));
+    let s = &st.s;
+    let admin = admin_cookie(s);
+    assert_eq!(call(s, Path::Lan, &Method::GET, "/api/rights", &admin, "").await.1["notice"], "damaged");
+    assert_eq!(call(s, Path::Lan, &Method::POST, "/api/rights/review", &admin, r#"{"trusted":[]}"#).await.1["notice"], Value::Null);
+    assert_eq!(reopen(st).s.rights.notice(), None);
 }

@@ -418,6 +418,7 @@
     "someone": "A device",
     "unread": "The rights register can't be read right now: try again, or restart the computer.",
     "badBody": "Request too long or incomplete.",
-    "noKeyFixed": "First open this computer from this device, with an up-to-date app."
+    "noKeyFixed": "First open this computer from this device, with an up-to-date app.",
+    "keyChanged": "The device's key has changed in the meantime: compare its code again."
   }
 }

@@ -57,7 +57,7 @@ The web client is served by the computer itself: an invitation code there only s
 
 ### Account
 
-The device gets its own Kyber account, as after an accepted pairing (`Pairing`: the device's name and four characters, 128-bit secret); Kyber restarts as soon as it serves nobody to pick it up. A device coming back through the same invitation replaces its old account. The invitation keeps the list of its devices (`devices`).
+The device gets its own Kyber account, as after an accepted pairing (`Pairing`: the device's name and four characters, 128-bit secret); Kyber restarts as soon as it serves nobody to pick it up. A device coming back through the same invitation only replaces its old account if it proves it (that account's `Authorization: Basic`); otherwise it enters separately and takes one more place. The invitation keeps the list of its devices (`devices`).
 
 ### Feed
 

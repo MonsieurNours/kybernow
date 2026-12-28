@@ -431,6 +431,8 @@ async fn status(State(s): State<AppState>) -> ApiResult<Json<Value>> {
         "share_enabled": share_api::enabled(&s),
         // Appareils ajoutés avant les rôles, à décider (page Appareils Link).
         "rights_review": s.rights.review(),
+        // Le registre des droits, abîmé (`damaged`) ou illisible pour l'instant (`unread`).
+        "rights_notice": s.rights.notice(),
     })))
 }
 
@@ -751,7 +753,7 @@ async fn delete_user(State(s): State<AppState>, Path(username): Path<String>) ->
     if s.kyber.users()?.len() <= 1 {
         return Err(ApiError::msg(StatusCode::BAD_REQUEST, Msg::new("api.lastUser")));
     }
-    rights::drop_account(&s, &username).await?;
+    rights::drop_account(&s, &username, &username).await?;
     // Kyber l'oublie à son redémarrage, dès qu'il ne sert personne ; d'ici là, il le refuse.
     apply_accounts(&s, &username, &username, false).await;
     s.restart_pending.store(true, Ordering::Relaxed);
@@ -761,13 +763,16 @@ async fn delete_user(State(s): State<AppState>, Path(username): Path<String>) ->
 
 async fn service_action(State(s): State<AppState>, Path(action): Path<String>) -> ApiResult<Json<Value>> {
     let taken = s.pending_access.snapshot();
+    let was = s.service.state().ok();
     match action.as_str() {
         "start" => s.service.start()?,
         "stop" => s.service.stop()?,
         "restart" => service::restart(s.service.as_ref()).await?,
         _ => return Err(ApiError::msg(StatusCode::NOT_FOUND, Msg::new("api.unknownAction").with("action", action))),
     }
-    if action != "stop" {
+    // « Démarrer » un Kyber déjà en marche ne lui apprend rien.
+    let read_again = action == "restart" || (action == "start" && matches!(was, Some(service::ServiceState::Stopped)));
+    if read_again {
         // Kyber relit sa configuration en démarrant : comptes compris.
         s.restart_pending.store(false, Ordering::Relaxed);
         s.pending_access.applied(&taken);
@@ -2124,7 +2129,7 @@ pub(crate) async fn revoke_device(s: &AppState, id: &str) -> ApiResult<bool> {
     let mut revoked = false;
     for account in accounts.into_iter().filter(|a| known.contains(a)) {
         let name = device.as_ref().map_or_else(|| account.clone(), |d| d.name.clone());
-        rights::drop_account(s, &account).await?;
+        rights::drop_account(s, &account, &name).await?;
         s.activity.event("info", Msg::new("events.accessRevoked").with("name", name.as_str()).with("account", account.as_str()));
         apply_accounts(s, &account, &name, false).await;
         revoked = true;
@@ -2164,10 +2169,9 @@ async fn paired_again(s: &AppState, device: &DeviceInfo, account: &str) {
     old.sort();
     old.dedup();
     for old in old.into_iter().filter(|a| a != account) {
-        match rights::drop_account(s, &old).await {
-            // Kyber l'oublie au redémarrage qui lui apprend le nouveau ; d'ici là, il le refuse.
-            Ok(()) => s.pending_access.add(&old, &device.name, false),
-            Err(e) => tracing::warn!("suppression de l'ancien compte {old} : {e:#}"),
+        // Kyber l'oublie au redémarrage qui lui apprend le nouveau ; d'ici là, il le refuse.
+        if let Err(e) = rights::drop_account(s, &old, &device.name).await {
+            tracing::warn!("suppression de l'ancien compte {old} : {e:#}");
         }
     }
 }
@@ -2486,9 +2490,18 @@ pub(crate) struct RoleBody {
     pub(crate) role: Role,
 }
 
-/// `PUT /api/rights/{id}` `{"role": "trusted"|"added"}` : effet immédiat.
-async fn put_right(State(s): State<AppState>, Path(id): Path<String>, Json(body): Json<RoleBody>) -> Result<Json<Value>, Refusal> {
-    rights::set_role(&s, &id, body.role, None)?;
+#[derive(Deserialize)]
+struct RightBody {
+    role: Role,
+    /// La clé (`key` de la vue) dont Admin a montré le code, pour donner le
+    /// droit à l'appareil d'un compte KyberNow.
+    #[serde(default)]
+    key: Option<String>,
+}
+
+/// `PUT /api/rights/{id}` `{"role": "trusted"|"added", "key"}` : effet immédiat.
+async fn put_right(State(s): State<AppState>, Path(id): Path<String>, Json(body): Json<RightBody>) -> Result<Json<Value>, Refusal> {
+    rights::set_role(&s, &id, body.role, None, body.key.as_deref())?;
     Ok(Json(rights::view(&s)))
 }
 

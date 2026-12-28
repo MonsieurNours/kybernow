@@ -150,6 +150,10 @@ pub struct Entry {
     /// une décision « de confiance » s'y lie (docs/droits.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// Une autre clé, prouvée depuis sous le nom d'un appareil de confiance :
+    /// Admin le dit et propose de redonner le droit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_key: Option<String>,
     /// Bloqué ici (date), cet appareil seulement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked: Option<u64>,
@@ -313,6 +317,7 @@ impl Accounts {
                     last_seen: now,
                     via: via.into(),
                     key: None,
+                    new_key: None,
                     blocked: None,
                 });
                 (true, true)
@@ -327,11 +332,32 @@ impl Accounts {
         (id, new)
     }
 
-    /// L'appareil a prouvé cette clé ; gardée telle quelle si elle ne change pas.
-    fn note_key(&self, id: &str, key: &str) {
-        let mut s = self.stored.lock().unwrap();
-        if let Some(e) = s.entries.iter_mut().find(|e| e.id == id && e.key.as_deref() != Some(key)) {
+    /// L'appareil a prouvé cette clé. Celle d'un appareil de confiance ne
+    /// change pas d'elle-même : une autre est notée à part, pour Admin.
+    fn note_key(&self, id: &str, key: &str, trusted: bool) {
+        self.change_keys(id, |e| {
+            let same = e.key.as_deref() == Some(key);
+            if !trusted {
+                e.key = Some(key.to_string());
+            }
+            e.new_key = (trusted && !same).then(|| key.to_string());
+        });
+    }
+
+    /// Admin a donné le droit à cette clé.
+    pub fn adopt_key(&self, id: &str, key: &str) {
+        self.change_keys(id, |e| {
             e.key = Some(key.to_string());
+            e.new_key = None;
+        });
+    }
+
+    fn change_keys(&self, id: &str, f: impl FnOnce(&mut Entry)) {
+        let mut s = self.stored.lock().unwrap();
+        let Some(e) = s.entries.iter_mut().find(|e| e.id == id) else { return };
+        let before = (e.key.clone(), e.new_key.clone());
+        f(e);
+        if (e.key.clone(), e.new_key.clone()) != before {
             self.save(&s);
         }
     }
@@ -926,11 +952,7 @@ pub fn authorize(s: &AppState, headers: &HeaderMap, need: Option<Right>, use_: U
     Some(check(s, token, need, use_, relay_guard).map(|mut grant| {
         let proof = headers.get(kybernow_tunnel::device::STATION_HEADER).and_then(|v| v.to_str().ok());
         if let Some(key) = proof.and_then(|p| kybernow_tunnel::device::verify_station(p, token)) {
-            // La clé d'un appareil de confiance ne change pas d'elle-même : Admin
-            // retire le droit, puis le redonne au nouvel appareil.
-            if !s.rights.kybernow_trusted(&grant.entry) {
-                s.accounts.note_key(&grant.entry, &key);
-            }
+            s.accounts.note_key(&grant.entry, &key, s.rights.kybernow_trusted(&grant.entry));
             grant.key = Some(key);
         }
         grant
@@ -1422,12 +1444,13 @@ async fn cut_entry(s: &AppState, e: &Entry) {
     let id = format!("kn-{}", e.id);
     s.relay.revoke_device(&id);
     let user = kyber_user(&e.account);
-    if let Some(live) = s.activity.live().filter(|l| l.user == user) {
-        // Un autre appareil du même compte, connu : il garde sa session.
-        let other = s.accounts.sessions.lock().unwrap().get(&live.device_id).is_some_and(|entry| *entry != e.id);
-        if !other {
-            crate::rights::cut(s, &user, false).await;
-        }
+    // Kyber connaît le compte, pas l'appareil. Une seule session, que l'on sait
+    // être celle d'un autre appareil du compte : elle reste. Sinon, tout se
+    // coupe, et le dernier jeton de l'appareil ne sert plus.
+    let other = s.activity.live().filter(|l| l.user == user).is_some_and(|l| s.accounts.sessions.lock().unwrap().get(&l.device_id).is_some_and(|entry| *entry != e.id));
+    let alone = crate::rights::kyber_sessions(s).await.is_some_and(|l| l.iter().filter(|(u, _)| *u == user).count() <= 1);
+    if !(other && alone) {
+        crate::rights::cut(s, &user, false).await;
     }
     for guest in s.share.guests().into_iter().filter(|g| g.device == id) {
         let _ = crate::share_api::remove_guest(s, &guest.id).await;
@@ -1441,8 +1464,14 @@ fn cut_sessions(s: &AppState) {
     let s = s.clone();
     let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
     runtime.spawn(async move {
-        if let Some(live) = s.activity.live().filter(|l| l.user.starts_with(KYBER_USER)) {
-            crate::rights::cut(&s, &live.user, false).await;
+        // Ce que Kyber voit, et ce qu'Admin sait.
+        let mut users: Vec<String> = crate::rights::kyber_sessions(&s).await.unwrap_or_default().into_iter().map(|(u, _)| u).collect();
+        users.extend(s.activity.live().map(|l| l.user));
+        users.retain(|u| u.starts_with(KYBER_USER));
+        users.sort();
+        users.dedup();
+        for user in users {
+            crate::rights::cut(&s, &user, false).await;
         }
         for guest in s.share.guests().into_iter().filter(|g| g.device.starts_with("kn-")) {
             let _ = crate::share_api::remove_guest(&s, &guest.id).await;

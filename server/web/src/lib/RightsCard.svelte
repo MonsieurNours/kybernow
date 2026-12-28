@@ -38,7 +38,8 @@
   function trust(s: RightsSubject, on: boolean) {
     const question = s.code ? t('devices.rights.confirmCode', { name: s.name, code: s.code }) : t('devices.rights.confirm', { name: s.name })
     if (on && !confirm(question)) return
-    run(() => api.setRight(s.id, on ? 'trusted' : 'added'), t(on ? 'devices.rights.given' : 'devices.rights.removed', { name: s.name }))
+    // La clé montrée à l'instant : si elle a changé depuis, Admin refuse.
+    run(() => api.setRight(s.id, on ? 'trusted' : 'added', on ? s.key : undefined), t(on ? 'devices.rights.given' : 'devices.rights.removed', { name: s.name }))
   }
 
   function answer() {
@@ -50,7 +51,7 @@
   function what(s: RightsSubject): string {
     if (s.kind === 'invited') return s.until ? t('devices.rights.invitedUntil', { date: dateAt(s.until) }) : t('devices.rights.invited')
     if (s.kind === 'kybernow') {
-      const key = !s.admin ? 'kybernowNoRight' : s.code ? 'kybernow' : 'kybernowNoKey'
+      const key = !s.admin ? 'kybernowNoRight' : s.key_changed ? 'keyChanged' : s.code ? 'kybernow' : 'kybernowNoKey'
       return t(`devices.rights.${key}`, { account: s.account, code: s.code ?? '' })
     }
     if (s.kind === 'device') return t('devices.rights.device')
@@ -66,6 +67,14 @@
       <span class="sub">{t('devices.rights.help')}</span>
     </div>
   </div>
+
+  {#if rights.notice}
+    <div class="notice warn" role="status">
+      <Icon name="warning" size={16} />
+      <span>{t(`devices.rights.notice.${rights.notice}`)}</span>
+      {#if rights.notice === 'damaged'}<button type="button" class="ghost small" disabled={busy} onclick={answer}>{t('devices.rights.notice.ok')}</button>{/if}
+    </div>
+  {/if}
 
   {#if waiting.length}
     <div class="review" role="group" aria-labelledby="t-review">
@@ -90,9 +99,14 @@
         <h3>{s.name}</h3>
         <p>{what(s)}</p>
       </div>
-      {#if s.changeable}
-        <Switch label={t('devices.rights.switch', { name: s.name })} checked={s.role === 'trusted'} disabled={busy} onchange={(v) => trust(s, v)} />
-      {/if}
+      <div class="act">
+        {#if s.kind === 'kybernow' && s.role === 'legacy'}
+          <button type="button" class="ghost small" disabled={busy} onclick={() => trust(s, false)}>{t('devices.rights.connectOnly')}</button>
+        {/if}
+        {#if s.can_trust || s.role === 'trusted'}
+          <Switch label={t('devices.rights.switch', { name: s.name })} checked={s.role === 'trusted'} disabled={busy} onchange={(v) => trust(s, v)} />
+        {/if}
+      </div>
     </div>
   {:else}
     {#if !waiting.length}<p class="empty">{t('devices.rights.empty')}</p>{/if}
@@ -100,6 +114,13 @@
 </section>
 
 <style>
+  .act {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
   .review {
     display: flex;
     flex-direction: column;

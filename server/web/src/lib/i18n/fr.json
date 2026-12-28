@@ -467,7 +467,12 @@
     "remoteAdmin": "Admin ouvert à distance, par KyberNow Share.",
     "remoteAdminSignOut": "Se déconnecter",
     "rightsReview": "Des appareils ajoutés avant cette version attendent votre réponse : lesquels sont de confiance ?",
-    "rightsReviewLink": "Choisir"
+    "rightsReviewLink": "Choisir",
+    "rightsNotice": {
+      "damaged": "Le registre des droits était abîmé : aucun appareil n'est plus de confiance.",
+      "unread": "Le registre des droits ne se lit pas pour l'instant : aucun appareil n'est de confiance.",
+      "link": "Voir"
+    }
   },
   "store": {
     "grant": "donner l'accès à {names}",
@@ -804,7 +809,14 @@
       "keepNone": "Aucun n'est de confiance",
       "reviewed": "C'est noté.",
       "kybernowNoKey": "Compte KyberNow {account}. Pour en faire un appareil de confiance, ouvrez d'abord cet ordinateur depuis cet appareil, avec une app à jour.",
-      "confirmCode": "Faire de « {name} » un appareil de confiance ? Vérifiez d'abord que l'app y affiche ce « Code de cet appareil » (Réglages de l'app › Comptes) : {code}. Il pourra changer les réglages de l'ordinateur, le redémarrer, le mettre à jour et le prêter."
+      "confirmCode": "Faire de « {name} » un appareil de confiance ? Vérifiez d'abord que l'app y affiche ce « Code de cet appareil » (Réglages de l'app › Comptes) : {code}. Il pourra changer les réglages de l'ordinateur, le redémarrer, le mettre à jour et le prêter.",
+      "keyChanged": "Compte KyberNow {account}. La clé de cet appareil a changé : app réinstallée, ou autre appareil. Il ne règle plus l'ordinateur. Nouveau code : {code}.",
+      "connectOnly": "Seulement se connecter",
+      "notice": {
+        "damaged": "Le registre des droits était abîmé. Par prudence, aucun appareil n'est plus de confiance : redonnez ce droit aux vôtres.",
+        "unread": "Le registre des droits ne se lit pas pour l'instant. Aucun appareil n'est de confiance en attendant. Redémarrez l'ordinateur si cela dure.",
+        "ok": "J'ai compris"
+      }
     }
   },
   "users": {

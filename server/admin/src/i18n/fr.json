@@ -418,6 +418,7 @@
     "someone": "Un appareil",
     "unread": "Le registre des droits ne se lit pas pour l'instant : réessayez, ou redémarrez l'ordinateur.",
     "badBody": "Demande trop longue ou incomplète.",
-    "noKeyFixed": "Ouvrez d'abord cet ordinateur depuis cet appareil, avec une app à jour."
+    "noKeyFixed": "Ouvrez d'abord cet ordinateur depuis cet appareil, avec une app à jour.",
+    "keyChanged": "L'appareil a changé de clé entre-temps : comparez de nouveau son code."
   }
 }

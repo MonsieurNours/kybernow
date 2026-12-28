@@ -695,6 +695,6 @@ async fn put_device(State(s): State<AppState>, Extension(me): Extension<Caller>,
         return Err(Refusal::new(StatusCode::FORBIDDEN, "network_only", Msg::new("rights.networkOnly")));
     }
     let by = (!matches!(me.who, Who::Admin)).then_some(&me);
-    rights::set_role(&s, &id, b.role, by)?;
+    rights::set_role(&s, &id, b.role, by, None)?;
     Ok(Json(rights::device_view(&s, &me)))
 }

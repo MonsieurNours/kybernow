@@ -9,7 +9,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use axum::extract::{ConnectInfo, Path, State};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
@@ -178,9 +178,15 @@ pub struct RedeemBody {
     device: DeviceInfo,
 }
 
-/// Cet identifiant a-t-il déjà un accès à lui (appairage, autre invitation) ?
-fn taken_elsewhere(s: &AppState, device_id: &str) -> bool {
-    !s.rights.accounts_of(device_id).is_empty() || s.activity.devices().iter().any(|d| d.id == device_id && d.own_account)
+/// Cet identifiant est-il déjà celui d'un appareil, quel que soit son compte ?
+fn taken(s: &AppState, device_id: &str) -> bool {
+    !s.rights.accounts_of(device_id).is_empty() || s.activity.devices().iter().any(|d| d.id == device_id)
+}
+
+/// La requête porte-t-elle l'accès actuel de cet appareil ?
+fn proves(s: &AppState, headers: &HeaderMap, device_id: &str) -> bool {
+    let basic = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("Basic "));
+    basic && crate::api::stream_user(s, headers).is_ok_and(|user| s.rights.accounts_of(device_id).contains(&user))
 }
 
 fn refusal(status: StatusCode, code: &str, msg: Msg) -> Response {
@@ -194,6 +200,7 @@ pub async fn redeem(
     State(s): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     via: Option<axum::Extension<Via>>,
+    headers: HeaderMap,
     Json(body): Json<RedeemBody>,
 ) -> Response {
     let ip = peer.ip().to_canonical();
@@ -233,11 +240,12 @@ pub async fn redeem(
     if device.id.is_empty() || device.name.is_empty() {
         return refusal(StatusCode::BAD_REQUEST, "bad_request", Msg::new("pairing.deviceIdentity"));
     }
-    // L'identifiant est choisi par l'appareil : celui d'un appareil ajouté
-    // autrement ne lui prend ni sa place ni son accès, et l'échéance de
-    // l'invitation ne retire que ce qu'elle a ajouté.
-    if !invite.devices.contains(&device.id) && taken_elsewhere(&s, &device.id) {
-        device.id = format!("{}#{}", device.id, invite.id);
+    // L'identifiant est choisi par l'appareil. Déjà pris : il ne remplace
+    // l'accès en place que s'il le prouve (`Authorization: Basic` de ce
+    // compte) ; sinon il entre à part, et l'échéance de l'invitation ne retire
+    // que ce qu'elle a ajouté.
+    if taken(&s, &device.id) && !(invite.devices.contains(&device.id) && proves(&s, &headers, &device.id)) {
+        device.id = format!("{}#{}", device.id, hex::encode(rand::random::<[u8; 6]>()));
     }
     match s.invites.add_device(&invite.id, &device.id) {
         Ok(()) => {}
@@ -321,15 +329,15 @@ mod tests {
         assert!(s.invites.is_invite_code(&code));
 
         // Code inconnu, puis mot de passe faux.
-        let (status, v) = body(redeem(State(s.clone()), peer(1), via(), redeem_body("000000", &password, "iphone-1")).await).await;
+        let (status, v) = body(redeem(State(s.clone()), peer(1), via(), HeaderMap::new(), redeem_body("000000", &password, "iphone-1")).await).await;
         assert_eq!((status, v["error"].as_str()), (StatusCode::NOT_FOUND, Some("no_invite")));
-        let (status, v) = body(redeem(State(s.clone()), peer(1), via(), redeem_body(&code, "faux-faux-faux", "iphone-1")).await).await;
+        let (status, v) = body(redeem(State(s.clone()), peer(1), via(), HeaderMap::new(), redeem_body(&code, "faux-faux-faux", "iphone-1")).await).await;
         assert_eq!((status, v["error"].as_str()), (StatusCode::UNAUTHORIZED, Some("bad_password")));
         assert!(s.activity.devices().is_empty());
 
         // Le bon mot de passe, recopié en majuscules avec des espaces.
         let typed = password.to_uppercase().replace('-', " ");
-        let (status, v) = body(redeem(State(s.clone()), peer(1), via(), redeem_body(&code, &typed, "iphone-1")).await).await;
+        let (status, v) = body(redeem(State(s.clone()), peer(1), via(), HeaderMap::new(), redeem_body(&code, &typed, "iphone-1")).await).await;
         assert_eq!(status, StatusCode::OK, "{v}");
         let user = v["username"].as_str().unwrap().to_string();
         assert!(user.starts_with("iPhone-de-test-"), "{user}");
@@ -348,7 +356,7 @@ mod tests {
         assert!(after["invites"].as_array().unwrap().is_empty());
         assert!(s.activity.devices().is_empty());
         assert!(!s.kyber.users().unwrap().iter().any(|u| u.username == user));
-        let (status, _) = body(redeem(State(s.clone()), peer(1), via(), redeem_body(&code, &password, "iphone-2")).await).await;
+        let (status, _) = body(redeem(State(s.clone()), peer(1), via(), HeaderMap::new(), redeem_body(&code, &password, "iphone-2")).await).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
@@ -359,14 +367,14 @@ mod tests {
         let password = created["password"].as_str().unwrap().to_string();
         let code = created["invite"]["code"].as_str().unwrap().to_string();
         for _ in 0..5 {
-            let (status, _) = body(redeem(State(s.clone()), peer(7), via(), redeem_body(&code, "non", "x")).await).await;
+            let (status, _) = body(redeem(State(s.clone()), peer(7), via(), HeaderMap::new(), redeem_body(&code, "non", "x")).await).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED);
         }
         // Même le bon mot de passe attend, depuis cette adresse.
-        let (status, v) = body(redeem(State(s.clone()), peer(7), via(), redeem_body(&code, &password, "x")).await).await;
+        let (status, v) = body(redeem(State(s.clone()), peer(7), via(), HeaderMap::new(), redeem_body(&code, &password, "x")).await).await;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{v}");
         assert!(v["retry_after"].as_u64().unwrap() > 0);
-        let (status, _) = body(redeem(State(s.clone()), peer(8), via(), redeem_body(&code, &password, "y")).await).await;
+        let (status, _) = body(redeem(State(s.clone()), peer(8), via(), HeaderMap::new(), redeem_body(&code, &password, "y")).await).await;
         assert_eq!(status, StatusCode::OK);
     }
 
@@ -382,9 +390,9 @@ mod tests {
         let Json(renewed) = new_password(State(s.clone()), Path(id)).await.ok().unwrap();
         let new = renewed["password"].as_str().unwrap().to_string();
         assert_ne!(old, new);
-        let (status, _) = body(redeem(State(s.clone()), peer(1), None, redeem_body(&code, &old, "a")).await).await;
+        let (status, _) = body(redeem(State(s.clone()), peer(1), None, HeaderMap::new(), redeem_body(&code, &old, "a")).await).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-        let (status, _) = body(redeem(State(s.clone()), peer(1), None, redeem_body(&code, &new, "a")).await).await;
+        let (status, _) = body(redeem(State(s.clone()), peer(1), None, HeaderMap::new(), redeem_body(&code, &new, "a")).await).await;
         assert_eq!(status, StatusCode::OK);
     }
 }

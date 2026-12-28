@@ -1948,10 +1948,11 @@ mod tests {
         // Un code faux, puis le bon.
         let (status, v) = body(borrow(State(s.clone()), peer(20), HeaderMap::new(), None, borrow_code("000000", "Léa", "ipad")).await).await;
         assert_eq!((status, v["error"].clone()), (StatusCode::NOT_FOUND, json!("no_code")));
+        let asked = now_secs();
         let (status, lent) = body(borrow(State(s.clone()), peer(20), HeaderMap::new(), None, borrow_code(&code, "Léa", "ipad")).await).await;
         assert_eq!(status, StatusCode::OK, "{lent}");
         assert_eq!(lent["steam"], "host");
-        assert!(lent["until"].as_u64().unwrap() >= now_secs() + 7199);
+        assert!(lent["until"].as_u64().unwrap() >= asked + 7200);
         assert_eq!(lent["display"]["width"], 2560);
         assert!(lent["kyber"]["token"].is_string());
         assert_eq!(s.lend.view(true)["state"], "lent");
@@ -1982,12 +1983,12 @@ mod tests {
         assert!(s.activity.events(5, crate::i18n::Lang::Fr).iter().any(|e| e.text == "Image de Léa démarrée en H.264"));
         let res = leave(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: None })).await;
         assert_eq!(res.status(), StatusCode::OK);
-        for _ in 0..50 {
-            if s.lend.loan().is_none() {
-                break;
+        let ended = async {
+            while s.lend.loan().is_some() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        };
+        tokio::time::timeout(Duration::from_secs(10), ended).await.expect("le prêt n'a pas fini en 10 s");
         let (_, b) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id), request: None, error: None, started: None })).await).await;
         assert_eq!(b["end"], "left");
         assert!(s.activity.events(5, crate::i18n::Lang::Fr).iter().any(|e| e.text.contains("Léa")));
