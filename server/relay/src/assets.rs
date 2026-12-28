@@ -1,8 +1,7 @@
-//! Les fichiers servis sous `/assets/` : la feuille de styles, les polices, le
-//! logo, le favicon et les trois scripts écrits à la main (passkeys, fuseau, journal), embarqués dans le binaire (l'image Docker ne voit que
-//! `server/relay`). Les copies viennent de `scripts/relay-assets.py` (jetons de
-//! la charte, polices réduites au latin) et de `brand/v2/tools/generate.mjs`
-//! (logo, favicon) ; `share.css` est écrit à la main.
+//! Les fichiers servis sous `/assets/` : la feuille de styles et les scripts écrits à la main, les
+//! polices, le symbole, le bloc, le logo des e-mails, embarqués dans le binaire (l'image Docker ne
+//! voit que `server/relay`). Les copies viennent de `brand/v3` (`source/copies.json`), les polices
+//! réduites au latin de `scripts/relay-assets.py`.
 //!
 //! Chaque adresse porte la version des fichiers (`?v=…`, un condensé de leur
 //! contenu) : les réponses se gardent un an, et un fichier changé change
@@ -10,12 +9,8 @@
 
 use std::sync::OnceLock;
 
-const TOKENS: &str = include_str!("../assets/kybernow.css");
-const STYLE: &str = include_str!("../assets/share.css");
 const ARCHIVO: &[u8] = include_bytes!("../assets/archivo.woff2");
 const MARTIAN_MONO: &[u8] = include_bytes!("../assets/martian-mono.woff2");
-const LOGO: &str = include_str!("../assets/kybernow-share-dark.svg");
-const FAVICON: &str = include_str!("../assets/kybernow-favicon.svg");
 /// Le logo des e-mails (fond clair, 656 × 120, affiché à 164 × 30) : Gmail et Outlook ne montrent pas le SVG.
 /// Rendu de `brand/v2/logo/kybernow-share-light.svg`. Son adresse, sans version, reste celle des e-mails déjà envoyés.
 pub const MAIL_LOGO: &[u8] = include_bytes!("../assets/kybernow-share-mail.png");
@@ -25,11 +20,13 @@ const PASSKEY_JS: &str = include_str!("../assets/passkey.js");
 const JOURNAL_JS: &str = include_str!("../assets/journal.js");
 /// Le fuseau du navigateur pour les dates de fin (REL-29), écrit à la main.
 const TZ_JS: &str = include_str!("../assets/tz.js");
+/// « Copier » à côté d'un lien ou d'un jeton montré une seule fois, écrit à la main.
+const COMPTE_JS: &str = include_str!("../assets/compte.js");
 
 /// Les pages de la 0.90 : les jetons de `brand/v3`, la mise en page écrite à la main, le script de
 /// l'accueil (les six cases du code). Jetons, symbole, pictos et images du bloc sont des copies de
 /// `brand/v3`, écrites par `brand/v3/tools/generer.mjs` (`source/copies.json`).
-const TOKENS_3: &str = include_str!("../assets/jetons.css");
+const TOKENS: &str = include_str!("../assets/jetons.css");
 const RELAIS_CSS: &str = include_str!("../assets/relais.css");
 const ACCUEIL_JS: &str = include_str!("../assets/accueil.js");
 /// Le symbole de KyberNow Share : le favicon, et le logo des pages ([`crate::ui::logo`]).
@@ -49,15 +46,15 @@ pub struct Asset {
 }
 
 /// Les noms servis sous `/assets/`.
-pub const NAMES: [&str; 17] = ["relais.css", "accueil.js", "share-glacier.svg", "glacier-jour.webp", "glacier-nuit.webp", "eteint-jour.webp", "eteint-nuit.webp", "cristal.webp", "share.css", "archivo.woff2", "martian-mono.woff2", "kybernow-share-dark.svg", "kybernow-favicon.svg", "passkey.js", "tz.js", "journal.js", "kybernow-share-mail.png"];
+pub const NAMES: [&str; 16] = ["relais.css", "espace.css", "accueil.js", "share-glacier.svg", "glacier-jour.webp", "glacier-nuit.webp", "eteint-jour.webp", "eteint-nuit.webp", "cristal.webp", "compte.js", "archivo.woff2", "martian-mono.woff2", "passkey.js", "tz.js", "journal.js", "kybernow-share-mail.png"];
 
 /// Les huit premiers chiffres hexadécimaux du SHA-256 des fichiers.
 pub fn version() -> &'static str {
     static VERSION: OnceLock<String> = OnceLock::new();
     VERSION.get_or_init(|| {
         let mut input = Vec::new();
-        for part in [TOKENS.as_bytes(), STYLE.as_bytes(), ARCHIVO, MARTIAN_MONO, LOGO.as_bytes(), FAVICON.as_bytes(), PASSKEY_JS.as_bytes(), TZ_JS.as_bytes(), JOURNAL_JS.as_bytes(),
-            TOKENS_3.as_bytes(), RELAIS_CSS.as_bytes(), ACCUEIL_JS.as_bytes(), SYMBOL.as_bytes(), GLACIER_DAY, GLACIER_NIGHT, OFF_DAY, OFF_NIGHT, CRYSTAL] {
+        for part in [ARCHIVO, MARTIAN_MONO, COMPTE_JS.as_bytes(), PASSKEY_JS.as_bytes(), TZ_JS.as_bytes(), JOURNAL_JS.as_bytes(),
+            TOKENS.as_bytes(), RELAIS_CSS.as_bytes(), ACCUEIL_JS.as_bytes(), SYMBOL.as_bytes(), GLACIER_DAY, GLACIER_NIGHT, OFF_DAY, OFF_NIGHT, CRYSTAL] {
             input.extend_from_slice(&(part.len() as u64).to_le_bytes());
             input.extend_from_slice(part);
         }
@@ -70,23 +67,35 @@ pub fn url(name: &str) -> String {
     format!("/assets/{name}?v={}", version())
 }
 
-/// La feuille de styles : les jetons de la charte, puis la mise en page, avec
-/// la version dans les adresses des polices.
-fn css() -> &'static str {
-    static CSS: OnceLock<String> = OnceLock::new();
-    CSS.get_or_init(|| format!("{TOKENS}\n{STYLE}").replace("__V__", version()))
+/// Une feuille de styles sans ses commentaires ni ses retraits : un quart de moins à charger.
+fn tighten(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some((before, after)) = rest.split_once("/*") {
+        out.push_str(before);
+        rest = after.split_once("*/").map(|(_, after)| after).unwrap_or_default();
+    }
+    out.push_str(rest);
+    out.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| l.replace(": ", ":")).collect::<Vec<_>>().join("\n")
 }
 
-/// Celle des pages de la 0.90.
-fn relais_css() -> &'static str {
-    static CSS: OnceLock<String> = OnceLock::new();
-    CSS.get_or_init(|| format!("{TOKENS_3}\n{RELAIS_CSS}").replace("__V__", version()))
+/// Les feuilles de styles, avec la version dans les adresses des polices et des images. Une page
+/// n'en charge qu'une : `relais.css` pour les pages publiques et les formulaires ; `espace.css`, la
+/// même avec l'espace du compte et la gestion (la partie entre `>espace` et `<espace`).
+fn sheet(space: bool) -> &'static str {
+    static SHEETS: OnceLock<[String; 2]> = OnceLock::new();
+    let sheets = SHEETS.get_or_init(|| {
+        let (before, rest) = RELAIS_CSS.split_once("/*>espace*/").expect("relais.css : début de l'espace");
+        let (_, after) = rest.split_once("/*<espace*/").expect("relais.css : fin de l'espace");
+        [format!("{TOKENS}\n{before}\n{after}"), format!("{TOKENS}\n{RELAIS_CSS}")].map(|css| tighten(&css).replace("__V__", version()))
+    });
+    &sheets[usize::from(space)]
 }
 
 pub fn get(name: &str) -> Option<Asset> {
     let (mime, body): (&'static str, &'static [u8]) = match name {
-        "share.css" => ("text/css; charset=utf-8", css().as_bytes()),
-        "relais.css" => ("text/css; charset=utf-8", relais_css().as_bytes()),
+        "relais.css" => ("text/css; charset=utf-8", sheet(false).as_bytes()),
+        "espace.css" => ("text/css; charset=utf-8", sheet(true).as_bytes()),
         "accueil.js" => ("text/javascript; charset=utf-8", ACCUEIL_JS.as_bytes()),
         "share-glacier.svg" => ("image/svg+xml", SYMBOL.as_bytes()),
         "glacier-jour.webp" => ("image/webp", GLACIER_DAY),
@@ -96,8 +105,7 @@ pub fn get(name: &str) -> Option<Asset> {
         "cristal.webp" => ("image/webp", CRYSTAL),
         "archivo.woff2" => ("font/woff2", ARCHIVO),
         "martian-mono.woff2" => ("font/woff2", MARTIAN_MONO),
-        "kybernow-share-dark.svg" => ("image/svg+xml", LOGO.as_bytes()),
-        "kybernow-favicon.svg" => ("image/svg+xml", FAVICON.as_bytes()),
+        "compte.js" => ("text/javascript; charset=utf-8", COMPTE_JS.as_bytes()),
         "passkey.js" => ("text/javascript; charset=utf-8", PASSKEY_JS.as_bytes()),
         "tz.js" => ("text/javascript; charset=utf-8", TZ_JS.as_bytes()),
         "journal.js" => ("text/javascript; charset=utf-8", JOURNAL_JS.as_bytes()),
@@ -117,18 +125,21 @@ mod tests {
             let asset = get(name).unwrap_or_else(|| panic!("{name} absent"));
             assert!(!asset.body.is_empty(), "{name} vide");
         }
-        assert!(get("share.css.map").is_none());
+        assert!(get("relais.css.map").is_none());
         assert!(get("../src/web.rs").is_none());
     }
 
     #[test]
     fn la_version_est_dans_les_adresses_des_polices() {
-        let css = String::from_utf8(get("share.css").unwrap().body.to_vec()).unwrap();
-        assert!(!css.contains("__V__"));
-        assert!(css.contains(&format!("/assets/archivo.woff2?v={}", version())));
-        assert!(css.contains("--kn-signal"), "les jetons de la charte précèdent la mise en page");
+        for name in ["relais.css", "espace.css"] {
+            let css = String::from_utf8(get(name).unwrap().body.to_vec()).unwrap();
+            assert!(!css.contains("__V__"));
+            assert!(css.contains(&format!("/assets/archivo.woff2?v={}", version())));
+            assert!(css.contains("--kn-accent"), "les jetons de la charte précèdent la mise en page");
+            assert!(!css.contains("/*") && css.matches('{').count() == css.matches('}').count());
+        }
         assert_eq!(version().len(), 8);
-        assert_eq!(url("share.css"), format!("/assets/share.css?v={}", version()));
+        assert_eq!(url("relais.css"), format!("/assets/relais.css?v={}", version()));
     }
 
     #[test]

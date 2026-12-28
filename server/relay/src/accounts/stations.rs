@@ -350,6 +350,13 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Toutes les Stations rattachées, pour `/gestion`.
+    pub fn all_stations(&self) -> Result<Vec<StationRow>> {
+        let mut stmt = self.conn.prepare(&format!("SELECT {STATION_COLS} FROM stations ORDER BY name COLLATE NOCASE, id"))?;
+        let rows = stmt.query_map([], station_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Détache ; `account` : seulement si elle est à ce compte. Faux si rien n'a changé.
     /// Tout ou rien (REL-25) : sans quoi des droits orphelins rouvriraient la machine à un
     /// prochain propriétaire.

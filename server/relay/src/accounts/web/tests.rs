@@ -197,7 +197,7 @@ fn inscription_verification_connexion_et_double_authentification() {
     let protect = b.get("/compte/bienvenue?lang=fr&etape=1");
     assert!(html(&protect).contains("Protégez votre compte") && html(&protect).contains("/compte/double-authentification?lang=fr"));
     let page = b.get("/compte?lang=fr");
-    assert!(html(&page).contains("ana@exemple.org") && html(&page).contains("Firefox, Windows") && html(&page).contains("Cette session"));
+    assert!(html(&page).contains("ana@exemple.org") && html(&page).contains("Firefox sur Windows") && html(&page).contains("Cette session"));
 
     // Activer la double authentification : QR code, clé, code ; puis les codes de secours.
     let setup = b.get("/compte/double-authentification?lang=fr");
@@ -271,7 +271,7 @@ fn inscription_verification_connexion_et_double_authentification() {
     assert_eq!(fresh.len(), RECOVERY_CODES);
     assert!(!fresh.contains(&codes[1].as_str()), "les anciens codes ne valent plus");
     let r = b.post("/compte/double-authentification/couper?lang=fr", &[("password", PASSWORD)]);
-    assert!(html(&r).contains("Double authentification coupée"));
+    assert!(html(&r).contains("Application de codes coupée"));
     assert_eq!(w.mail("ana@exemple.org").subject, "Double authentification coupée");
     b.post("/compte/deconnexion?lang=fr", &[]);
     assert_eq!(location(&b.sign_in("ana@exemple.org", PASSWORD)), "/compte/ordinateurs?lang=fr");
@@ -584,6 +584,7 @@ mod demo;
 mod sso;
 mod sso_comptes;
 mod retours_0312;
+mod espace_090;
 // --- Lot 1b : passkeys, conditions, export, suppression ---------------------------
 
 use super::passkeys::tests::Authenticator;
@@ -646,7 +647,7 @@ fn passkeys_ajout_connexion_renommer_retirer() {
     let mut auth = Authenticator::new(ES256, "https://share.test");
     auth.user = user.clone();
     let r = b.add_passkey(&auth);
-    assert!(html(&r).contains("Passkey ajoutée") && html(&r).contains("Firefox, Windows") && html(&r).contains("jamais utilisée"));
+    assert!(html(&r).contains("Passkey ajoutée") && html(&r).contains("Firefox sur Windows") && html(&r).contains("jamais utilisée"));
     assert_eq!(w.mail("ana@exemple.org").subject, "Passkey ajoutée à votre compte KyberNow");
     // Déjà là : exclue du prochain ajout.
     assert!(html(&b.get("/compte?lang=fr")).contains(&format!(r#"data-exclude="{}""#, b64(&auth.credential))));
@@ -678,7 +679,7 @@ fn passkeys_ajout_connexion_renommer_retirer() {
     assert!(html(&sign_in).contains("Continuer avec une passkey"));
     let r = b.passkey("/compte/connexion?lang=fr", "/compte/connexion/passkey?lang=fr", &mut auth, &[]);
     assert_eq!(location(&r), "/compte/ordinateurs?lang=fr", "pas de code : la passkey vaut double authentification");
-    assert!(html(&b.get("/compte?lang=fr")).contains("utilisée le"));
+    assert!(html(&b.get("/compte?lang=fr")).contains("utilisée aujourd’hui"));
     assert_eq!(w.acc.db().passkey_by_credential(&auth.credential).unwrap().unwrap().counter, 1);
     // Rejouée (même défi, même signature) : refusée.
     b.post("/compte/deconnexion?lang=fr", &[]);
@@ -748,7 +749,7 @@ fn proteger_propose_la_passkey() {
     let link = between(&w.mail("ana@exemple.org").text, "https://share.test", "\n").to_string();
     assert_eq!(location(&b.get(&link)), "/compte/bienvenue?lang=fr");
     let page = b.get("/compte/bienvenue?lang=fr&etape=1");
-    assert!(html(&page).contains("avec une passkey") && html(&page).contains(r#"data-passkey="create""#));
+    assert!(html(&page).contains("Une passkey remplace le mot de passe") && html(&page).contains(r#"data-passkey="create""#));
     let auth = Authenticator::new(ED25519, "https://share.test");
     let challenge = between(html(&page), r#"data-passkey="create" data-challenge=""#, "\"").to_string();
     let (client, object) = auth.create(&challenge);
@@ -762,12 +763,12 @@ fn proteger_propose_la_passkey() {
     assert_eq!(location(&b.post("/compte/bienvenue?lang=fr", &[("suite", "famille")])), "/compte/organisations/creer?lang=fr&genre=famille");
     assert_eq!(b.get("/compte/ordinateurs?lang=fr").status, 200);
     let page = b.get("/compte/organisations/creer?lang=fr&genre=famille");
-    assert!(html(&page).contains("Créer votre famille") && html(&page).contains(r#"name="genre" value="famille""#));
+    assert!(html(&page).contains("Pour qui est-ce") && html(&page).contains(r#"name="genre" value="famille" checked"#));
     let r = b.post("/compte/organisations/creer?lang=fr", &[("genre", "famille"), ("nom", "Famille Martin")]);
     assert!(html(&r).contains("Famille Martin") && html(&r).contains("Vous êtes propriétaire"));
     assert_eq!(w.acc.db().orgs_of(1).unwrap()[0].0.kind, super::super::orgs::Kind::Family);
     let page = b.get("/compte/familles?lang=fr");
-    assert!(html(&page).contains("Comment ça marche") && html(&page).contains("Famille Martin"));
+    assert!(html(&page).contains("Vous la gérez") && html(&page).contains("Famille Martin"));
     assert_eq!(b.get("/compte/personnes?lang=fr").status, 200);
 }
 
@@ -820,7 +821,7 @@ fn export_des_donnees() {
     b.get(&link);
     b.add_passkey(&Authenticator::new(ES256, "https://share.test"));
     let page = b.get("/compte?lang=fr");
-    assert!(html(&page).contains("Exporter mes données"));
+    assert!(html(&page).contains("Télécharger mes données"));
     let r = b.post("/compte/export?lang=fr", &[]);
     assert_eq!(r.status, 200);
     let file = r.download.expect("un fichier");

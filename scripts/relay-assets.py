@@ -2,7 +2,6 @@
 """Fichiers du site que le relais embarque (server/relay/assets).
 
 L'image Docker du relais ne voit que server/relay : ce script y écrit
-  - kybernow.css  : les jetons de la charte, copie de brand/v2/tokens/kybernow.css ;
   - archivo.woff2 et martian-mono.woff2 : les polices de la charte, réduites au
     latin (français et anglais) et aux graisses que la page emploie.
   - les licences des polices (OFL), à côté des fichiers.
@@ -55,7 +54,6 @@ def reduce_font(src: Path, dest: Path, limits: dict) -> None:
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(ROOT / "brand" / "v2" / "tokens" / "kybernow.css", OUT / "kybernow.css")
     for licence in ("OFL-Archivo.txt", "OFL-MartianMono.txt"):
         shutil.copyfile(ROOT / "brand" / "v2" / "fonts" / licence, OUT / licence)
     # Archivo : titres en largeur 125 (graisses 380 à 760), texte en largeur 100.

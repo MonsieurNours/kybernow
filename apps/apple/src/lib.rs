@@ -45,6 +45,7 @@ pub mod micro;
 pub mod motion;
 pub mod playstation;
 pub mod recording;
+pub mod titles;
 pub mod relay;
 pub mod rules;
 pub mod share;
@@ -1090,6 +1091,9 @@ pub struct KnPlatform {
     /// l'avis bref de link-ui à montrer, nul s'il n'y a rien à dire. Une
     /// Station qui n'enregistre pas n'appelle jamais.
     pub on_recording: Option<unsafe extern "C" fn(userdata: *mut c_void, recording_json: *const c_char, notice: *const c_char)>,
+    /// Le titre choisi à l'accueil (docs/titres.md), à chaque changement :
+    /// `{"state", "launcher"}` ; son texte par `kn_titles` (`text`).
+    pub on_title: Option<unsafe extern "C" fn(userdata: *mut c_void, title_json: *const c_char)>,
     /// Micro de l'appareil (docs/micro.md) : à chaque changement d'état, en
     /// JSON (`MicState::to_json` du cœur) : `{"state":"off"}`,
     /// `{"state":"waiting"}` (allumé, réponse pas encore venue), `{"state":"on"}`,
@@ -1217,6 +1221,12 @@ impl Platform for ApplePlatform {
         let json = CString::new(state.ui_json(kybernow_core::i18n::current(), computer).to_string().replace('\0', " ")).unwrap_or_default();
         let notice_c = notice.map(|n| CString::new(n.replace('\0', " ")).unwrap_or_default());
         unsafe { f(self.cb.userdata, json.as_ptr(), notice_c.as_ref().map_or(std::ptr::null(), |c| c.as_ptr())) };
+    }
+
+    fn on_title(&self, progress: &kybernow_core::titles::Progress) {
+        let Some(f) = self.cb.on_title else { return };
+        let json = CString::new(progress.to_json().to_string()).unwrap_or_default();
+        unsafe { f(self.cb.userdata, json.as_ptr()) };
     }
 
     fn on_lend(&self, lend: Option<&kybernow_core::lend::LendView>) {
@@ -1667,6 +1677,16 @@ pub unsafe extern "C" fn kn_session_decoded_size(s: *const KnSession, width: u32
 pub unsafe extern "C" fn kn_session_pick_display(s: *const KnSession, id: u32) {
     kybernow_core::ffi_guard!({
         with(s, |s| s.pick_display(id));
+    })
+}
+
+/// Un titre de l'accueil (docs/titres.md) choisi alors que la session est
+/// ouverte ; la suite vient par `on_title`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_open_title(s: *const KnSession, id: *const c_char) {
+    kybernow_core::ffi_guard!({
+        let id = text(id);
+        with(s, |s| s.open_title(&id));
     })
 }
 

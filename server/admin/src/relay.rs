@@ -1309,6 +1309,8 @@ pub enum Class {
     /// Les réglages du quotidien (docs/droits.md) : comme [`Class::Device`],
     /// par le tunnel des apps seulement (chiffré de bout en bout, jamais une
     /// page servie par le relais) ; la route vérifie le rôle de l'appareil.
+    /// Aussi les titres de l'accueil (docs/titres.md) : la liste des jeux
+    /// d'une personne ne passe pas en clair chez le relais.
     Settings,
     /// L'ami d'un prêt (code ou compte d'ami), quand le prêt est activé.
     Lend,
@@ -1336,11 +1338,14 @@ pub fn class_of(method: &Method, path: &str) -> Class {
         "/api/login/key/add" if read || method == Method::POST => return Class::RemoteKey,
         "/api/login/key/add/options" if method == Method::POST => return Class::RemoteKey,
         "/api/share/join" | "/api/share/wait" | "/api/share/beat" | "/api/share/quality" | "/api/share/leave" => return Class::Guest,
+        // Les titres que l'hôte montre à ses invités (docs/titres.md) : la route
+        // refuse elle-même une page servie par le relais.
+        "/api/share/titles" => return Class::Guest,
         // « Écran » de qui regarde : le secret de l'invité, comme `quality`
         // (`/api/share/watch` lui-même demande le jeton d'un compte : `Device`).
         "/api/share/watch/display" => return Class::Guest,
         // L'ami d'un prêt (docs/pret.md) : code ou compte d'ami, puis son secret.
-        "/api/lend/status" | "/api/lend/borrow" | "/api/lend/wait" | "/api/lend/beat" | "/api/lend/leave" => return Class::Lend,
+        "/api/lend/status" | "/api/lend/borrow" | "/api/lend/wait" | "/api/lend/beat" | "/api/lend/leave" | "/api/lend/titles" => return Class::Lend,
         // L'appareil invité (docs/invitations.md) : code, puis mot de passe.
         "/api/pair/invite" => return Class::Invite,
         _ => {}
@@ -1361,7 +1366,7 @@ pub fn class_of(method: &Method, path: &str) -> Class {
     if path == "/api/share" || path.starts_with("/api/share/") || path.starts_with("/api/stream/") {
         return Class::Device;
     }
-    if path == "/api/computer" || path.starts_with("/api/computer/") {
+    if path == "/api/computer" || path.starts_with("/api/computer/") || path == "/api/titles" || path.starts_with("/api/titles/") {
         return Class::Settings;
     }
     // Réveiller un autre ordinateur (docs/reveil.md) : le laissez-passer ne passe

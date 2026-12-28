@@ -6,9 +6,16 @@ import { defineConfig } from 'vite'
 // session (bar.html), le fond de la connexion des autres écrans (fond.html) et
 // la connexion d'une session suivante, dans sa fenêtre (connexion.html,
 // plusieurs ordinateurs).
+//
+// Les composants de la 0.90 ($cristal, apps/cristal) sont communs aux pages de KyberNow : ils se
+// servent du Svelte de cette app, et lisent brand/v3 et les textes du cœur là où ils sont.
+// `planche.html` les montre tous ; elle n'est pas dans la liste : développement seulement.
+const depot = resolve(import.meta.dirname, '../../..')
 export default defineConfig({
   plugins: [svelte()],
   base: './',
+  resolve: { alias: { $cristal: resolve(depot, 'apps/cristal') }, dedupe: ['svelte'] },
+  server: { fs: { allow: [depot] } },
   build: {
     target: 'es2022',
     rollupOptions: {
