@@ -459,6 +459,7 @@
     <string name="stats_pad_wireless">sans fil</string>
     <string name="stats_pad_usb">USB</string>
     <string name="stats_row_trial">Essai</string>
+    <string name="stats_trial_reads" formatted="true">stick lu toutes les %1$.0f ms, 95 %% sous %2$.0f ms, %3$d trous</string>
     <string name="share_join_title">Rejoindre avec un code</string>
     <string name="share_join_help">Le code d\'un partage, d\'un prêt ou d\'une invitation.</string>
     <string name="share_join_name">Votre prénom</string>

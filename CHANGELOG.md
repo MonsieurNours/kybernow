@@ -7,7 +7,8 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
 ## Prochaine version
 
-- **Android et Android TV : l'image ne prend plus de retard en cours de partie.** Sur les appareils sous Android 11 ou moins, dont la Shield et plusieurs boîtiers, chaque à-coup laissait l'image un peu plus en arrière jusqu'à la fin de la session, et une manette semblait répondre tard. L'app saute maintenant les images en retard. Les manettes sont aussi lues dès qu'elles parlent (Android 11 et après). Mesuré sur émulateur : dites-nous ce que vous voyez sur votre boîtier.
+- **Android et Android TV : une manette Bluetooth qui répond mieux quand le jeu la fait vibrer.** Chaque vibration pouvait retenir les boutons le temps d'être envoyée à la manette. Elles partent maintenant à part, sans répétition inutile. Mesuré sur émulateur : dites-nous si la différence avec l'USB a disparu.
+- **Android et Android TV : l'image ne prend plus de retard en cours de partie.** Sur les appareils sous Android 11 ou moins, dont la Shield et plusieurs boîtiers, chaque à-coup laissait l'image un peu plus en arrière jusqu'à la fin de la session. L'app saute maintenant les images en retard. Les manettes sont aussi lues dès qu'elles parlent (Android 11 et après).
 - **Android et Android TV : la réserve de son raccourcit d'elle-même** quand l'appareil suit de nouveau, au lieu de rester longue jusqu'à la fin.
 - **Android : une ligne « Manette » dans les Statistiques** montre le temps que l'appareil ajoute à vos commandes.
 - **Linux : « Envoyer le journal » sans app d'e-mail.** L'app propose maintenant « Télécharger le journal » : vous choisissez où l'enregistrer, et l'endroit reste affiché. Un journal déjà enregistré n'est plus remplacé. Une contribution d'e4glenight.

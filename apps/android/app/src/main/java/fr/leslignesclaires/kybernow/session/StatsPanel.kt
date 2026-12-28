@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.Core
+import fr.leslignesclaires.kybernow.model.PadLink
 import fr.leslignesclaires.kybernow.ui.Body
 import fr.leslignesclaires.kybernow.ui.Eyebrow
 import fr.leslignesclaires.kybernow.ui.Kn
@@ -179,7 +181,13 @@ private fun StatsContent(ui: SessionUi, modifier: Modifier) {
             }
             StatRow(stringResource(R.string.stats_row_pad), listOfNotNull(stringResource(R.string.stats_pad_times, p.total, p.totalP95), name).joinToString(" · "))
         }
-        ui.state.trial?.let { StatRow(stringResource(R.string.stats_row_trial), it) }
+        val trial by ui.state.trial.collectAsState()
+        trial?.let { letter ->
+            val reads = pad?.takeIf { it.every != null }?.let { stringResource(R.string.stats_trial_reads, it.every ?: 0.0, it.everyP95 ?: 0.0, it.gaps) }
+            Box(if (ui.tv) Modifier else Modifier.clickable { ui.actions.nextTrial() }) {
+                StatRow(stringResource(R.string.stats_row_trial), listOfNotNull(letter, reads).joinToString(" · "))
+            }
+        }
         // La caméra de l'appareil, allumée (docs/webcam.md).
         if (cameraState != 0) ui.actions.cameraStatsLine()?.let { StatRow(stringResource(R.string.camera), it) }
     }

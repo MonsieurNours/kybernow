@@ -23,6 +23,7 @@ import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.core.ShareRole
 import fr.leslignesclaires.kybernow.core.ShareState
 import fr.leslignesclaires.kybernow.model.Gamepads
+import fr.leslignesclaires.kybernow.model.PadLink
 import fr.leslignesclaires.kybernow.model.Mic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -377,8 +378,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     /** Ce que l'activité ajoute à la ligne du journal : liaison de la manette, réseau, verrou Wi-Fi. */
     @Volatile var padContext: () -> String = { "" }
     val padLink = MutableStateFlow<PadLink?>(null)
-    /** « A » ou « B », dans un APK d'essai seulement ([WifiTrial]). */
-    var trial: String? = null
+    /** « A » à « D », dans un APK d'essai seulement ([PadTrial]). */
+    val trial = MutableStateFlow<String?>(null)
     private var padLogged = 0
 
     private fun onPadSecond() {
@@ -484,7 +485,10 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         }
         // La manette à l'écran : c'est l'appareil qui vibre.
         if (p.onScreen) onScreenRumble?.invoke(large, small, durationMs)
-        else padTimes.rumble(gamepads.rumble(p.deviceId, large, small, durationMs))
+        else {
+            padTimes.rumbleAsked()
+            gamepads.rumble(p.deviceId, large, small, durationMs)
+        }
     }
 
     override fun onCombo(pad: Int) {

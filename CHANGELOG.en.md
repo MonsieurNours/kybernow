@@ -6,7 +6,8 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
-- **Android and Android TV: the picture no longer falls behind during a game.** On devices running Android 11 or earlier, including the Shield and several TV boxes, each hiccup left the picture a little further behind until the end of the session, and a controller seemed slow to respond. The app now skips late frames. Controllers are also read as soon as they speak (Android 11 and later). Measured on an emulator: tell us what you see on your box.
+- **Android and Android TV: a Bluetooth controller that responds better when the game makes it vibrate.** Each vibration could hold the buttons back while it was sent to the controller. They now leave on their own, without useless repeats. Measured on an emulator: tell us whether the difference with USB is gone.
+- **Android and Android TV: the picture no longer falls behind during a game.** On devices running Android 11 or earlier, including the Shield and several TV boxes, each hiccup left the picture a little further behind until the end of the session. The app now skips late frames. Controllers are also read as soon as they speak (Android 11 and later).
 - **Android and Android TV: the sound buffer shortens by itself** once the device keeps up again, instead of staying long until the end.
 - **Android: a “Controller” line in Statistics** shows the time the device adds to your commands.
 - **Linux: “Send the log” without an e-mail app.** The app now offers “Download the log”: you choose where to save it, and the place stays on screen. A log already saved is no longer replaced. A contribution from e4glenight.

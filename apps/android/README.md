@@ -166,7 +166,7 @@ Les vibrations du jeu arrivent au cœur (`InputPlatform::rumble`) et sont jouée
 
 - **Android 12 et après** : `InputDevice.getVibratorManager()`, deux moteurs (gros moteur grave à gauche, petit aigu à droite, comme XInput).
 - **Android 10 et 11 (Freebox Player Pop, Shield)** : `InputDevice.getVibrator()`, un seul vibreur à l'intensité la plus forte des deux moteurs ; beaucoup de manettes Bluetooth n'y vibrent pas. Vérifié sur la Shield 2019 : la manette Xbox Wireless en Bluetooth est « sans vibration » (Android ne donne aucun vibreur), alors que l'ordinateur envoie bien les vibrations de Halo. Rien à faire côté app : la Shield « tube » n'a pas d'USB, et une app ne peut pas parler directement à une manette associée au système. La DualSense et la manette Shield n'y sont pas encore essayées.
-- Sans durée, 5 s au plus (comme kynput sur Mac) ; (0, 0) arrête. Un ordre répété à l'identique n'est pas renvoyé à la manette (`RumbleFilter`), renouvelé toutes les 4 s. L'écran de test dit pour chaque manette « 2 moteurs », « 1 moteur » ou « sans vibration ».
+- Sans durée, 5 s au plus (comme kynput sur Mac) ; (0, 0) arrête. Les ordres partent d'un fil à part (`model/Rumble.kt`) : le dernier remplace ceux qui attendent, 16 par seconde au plus sans fil, un ordre répété n'est renouvelé que toutes les 4 s, et tout s'arrête en arrière-plan et à la fin. L'écran de test dit pour chaque manette « 2 moteurs », « 1 moteur » ou « sans vibration ».
 - Journal (`adb logcat -s KyberNow`, lignes `vibrations :`) : première vibration reçue de l'ordinateur, manette introuvable à ce rang, nombre de vibreurs qu'Android donne pour la manette.
 
 ## Règles et textes du cœur

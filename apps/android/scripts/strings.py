@@ -523,6 +523,7 @@ S = [
 ("stats_pad_usb", "USB", "USB"),
 # APK d'essai seulement.
 ("stats_row_trial", "Essai", "Trial"),
+("stats_trial_reads", "stick lu toutes les %1$.0f ms, 95 %% sous %2$.0f ms, %3$d trous", "stick read every %1$.0f ms, 95%% under %2$.0f ms, %3$d gaps"),
 # KyberNow Share (docs/link-ui.md, « Partage »). Les refus de « Rejoindre », les fins du partage et les
 # raisons de « Partager » inactif sont écrits par le cœur (catalogue `share.*`), dans la langue de l'app.
 # L'invité

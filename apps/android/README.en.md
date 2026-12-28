@@ -166,7 +166,7 @@ The game's rumble reaches the core (`InputPlatform::rumble`) and is played on th
 
 - **Android 12 and later**: `InputDevice.getVibratorManager()`, two motors (big low motor on the left, small high one on the right, as in XInput).
 - **Android 10 and 11 (Freebox Player Pop, Shield)**: `InputDevice.getVibrator()`, a single vibrator at the stronger of the two motors' intensities; many Bluetooth controllers do not vibrate there. Checked on the Shield 2019: the Xbox Wireless controller over Bluetooth shows “no rumble” (Android exposes no vibrator), while the computer does send Halo's rumble. Nothing to do on the app side: the Shield “tube” has no USB, and an app cannot talk directly to a controller paired with the system. The DualSense and the Shield controller have not been tried there yet.
-- Without a duration, 5 s at most (as kynput on Mac); (0, 0) stops. An order repeated unchanged is not sent to the controller again (`RumbleFilter`), renewed every 4 s. The test screen says “2 motors”, “1 motor” or “no rumble” for each controller.
+- Without a duration, 5 s at most (as kynput on Mac); (0, 0) stops. Orders leave from a thread of their own (`model/Rumble.kt`): the latest replaces those waiting, 16 a second at most over wireless, a repeated order is renewed only every 4 s, and everything stops in the background and at the end. The test screen says “2 motors”, “1 motor” or “no rumble” for each controller.
 - Log (`adb logcat -s KyberNow`, `vibrations :` lines): first rumble received from the computer, no controller at that slot, number of vibrators Android exposes for the controller.
 
 ## Core rules and texts

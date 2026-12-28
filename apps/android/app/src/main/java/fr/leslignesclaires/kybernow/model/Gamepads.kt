@@ -2,11 +2,11 @@ package fr.leslignesclaires.kybernow.model
 
 import android.content.Context
 import android.hardware.input.InputManager
+import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.CombinedVibration
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.os.VibrationEffect
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -35,6 +35,8 @@ data class Gamepad(
     val builtIn: Boolean,
     /** La manette à l'écran de la session (toucher) : une manette Xbox 360 pour l'ordinateur. */
     val onScreen: Boolean = false,
+    /** Sa liaison avec l'appareil, d'après Android. */
+    val link: PadLink = PadLink.WIRELESS,
 ) {
     val sony get() = vendorId == 0x054C
     val nintendo get() = vendorId == 0x057E
@@ -68,6 +70,7 @@ class PlayerSlots(size: Int = 4) {
  */
 class Gamepads(private val context: Context) : InputManager.InputDeviceListener {
     private val input = context.getSystemService(InputManager::class.java)
+    private val usb = context.getSystemService(UsbManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val _pads = MutableStateFlow<List<Gamepad>>(emptyList())
     val pads: StateFlow<List<Gamepad>> = _pads.asStateFlow()
@@ -118,9 +121,17 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
                     battery = battery(d),
                     slot = slot[d.descriptor] ?: -1,
                     builtIn = !d.isExternal,
+                    link = link(d),
                 )
             } + listOfNotNull(if (onScreen) onScreenPad(slot[ON_SCREEN] ?: -1) else null)
             ).sortedWith(compareBy({ if (it.slot < 0) 99 else it.slot }, { it.name }))
+    }
+
+    /** USB quand un appareil USB porte la même marque et le même modèle (récepteur compris) ; Android ne dit pas le reste. */
+    private fun link(d: InputDevice): PadLink = when {
+        !d.isExternal -> PadLink.BUILT_IN
+        runCatching { usb.deviceList.values.any { it.vendorId == d.vendorId && it.productId == d.productId } }.getOrDefault(false) -> PadLink.USB
+        else -> PadLink.WIRELESS
     }
 
     fun byDevice(deviceId: Int): Gamepad? = _pads.value.firstOrNull { it.deviceId == deviceId }
@@ -149,56 +160,67 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
 
     // MARK: - Vibrations
 
-    private val rumbles = RumbleFilter()
+    /** Manettes dont la première vibration est déjà dans le journal (fil des vibrations). */
+    private val rumbleLogged = mutableSetOf<Int>()
 
-    /** Manettes dont la première vibration est déjà dans le journal. */
-    private val rumbleLogged = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+    /** Durée de chaque écriture vers une manette, en ms (mesures de la session). */
+    @Volatile var onRumbleWritten: (Long) -> Unit = {}
+
+    /** Coupées, les vibrations n'écrivent plus rien aux manettes (APK d'essai, `PadTrial`). */
+    @Volatile var rumbleOn = true
+        set(v) {
+            field = v
+            if (!v) stopRumble()
+        }
+
+    private val writer = RumbleWriter(written = { onRumbleWritten(it) }, play = ::play)
 
     /**
      * Vibration du jeu : intensités 0 à 65535 (gros moteur grave à gauche,
      * petit aigu à droite, comme XInput). Sans durée, 5 s au plus, comme
-     * kynput sur Mac ; (0, 0) l'arrête. Un ordre qui ne change rien n'est
-     * pas renvoyé à la manette ([RumbleFilter]) : rend `false`.
+     * kynput sur Mac ; (0, 0) l'arrête. Rend la main aussitôt : l'ordre part
+     * du fil des vibrations ([RumbleWriter]).
      */
-    fun rumble(deviceId: Int, large: Int, small: Int, durationMs: Int): Boolean {
+    fun rumble(deviceId: Int, large: Int, small: Int, durationMs: Int) {
+        if (!rumbleOn) return
+        val order = RumbleOrder(large.coerceIn(0, 65535) * 255 / 65535, small.coerceIn(0, 65535) * 255 / 65535, durationMs)
+        writer.post(deviceId, order, (byDevice(deviceId)?.link ?: PadLink.WIRELESS).rumbleSpacingMs)
+    }
+
+    /** Fin de session, arrière-plan : plus aucune manette ne vibre. */
+    fun stopRumble() = writer.stopAll()
+
+    /** Sur le fil des vibrations : peut bloquer le temps d'une écriture Bluetooth. */
+    private fun play(deviceId: Int, o: RumbleOrder): Boolean {
         val d = InputDevice.getDevice(deviceId) ?: return false
-        if (!rumbles.changes(deviceId, large * 255 / 65535, small * 255 / 65535, durationMs, SystemClock.uptimeMillis())) return false
         if (rumbleLogged.add(deviceId)) {
             android.util.Log.i("KyberNow", "vibrations : première demande pour ${d.name} (${motors(d)} vibreur(s) donné(s) par Android, API ${Build.VERSION.SDK_INT})")
         }
-        val ms = (if (durationMs <= 0) 5000 else durationMs).toLong()
-        val amp = { v: Int -> (v.coerceIn(0, 65535) * 255 / 65535) }
+        val ms = (if (o.durationMs <= 0) 5000 else o.durationMs).toLong()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vm = d.vibratorManager
             val ids = vm.vibratorIds
             if (ids.isEmpty()) return false
-            if (large == 0 && small == 0) {
+            if (o.off) {
                 vm.cancel()
                 return true
             }
+            // Un moteur au repos n'est pas nommé : il s'arrête. Une vibration nulle à sa place coûtait un ordre de plus.
             val combo = CombinedVibration.startParallel()
             if (ids.size >= 2) {
-                addMotor(combo, ids[0], amp(large), ms)
-                addMotor(combo, ids[1], amp(small), ms)
+                if (o.large > 0) combo.addVibrator(ids[0], VibrationEffect.createOneShot(ms, o.large))
+                if (o.small > 0) combo.addVibrator(ids[1], VibrationEffect.createOneShot(ms, o.small))
             } else {
-                addMotor(combo, ids[0], amp(max(large, small)), ms)
+                combo.addVibrator(ids[0], VibrationEffect.createOneShot(ms, max(o.large, o.small)))
             }
-            runCatching { vm.vibrate(combo.combine()) }
+            vm.vibrate(combo.combine())
         } else {
             @Suppress("DEPRECATION")
             val v = d.vibrator
             if (!v.hasVibrator()) return false
-            val a = amp(max(large, small))
-            if (a == 0) v.cancel() else runCatching { v.vibrate(VibrationEffect.createOneShot(ms, a)) }
+            if (o.off) v.cancel() else v.vibrate(VibrationEffect.createOneShot(ms, max(o.large, o.small)))
         }
         return true
-    }
-
-    @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
-    private fun addMotor(combo: CombinedVibration.ParallelCombination, id: Int, amplitude: Int, ms: Long) {
-        // Un moteur au repos reçoit une vibration nulle (il s'arrête), pas rien.
-        val effect = if (amplitude > 0) VibrationEffect.createOneShot(ms, amplitude) else VibrationEffect.createOneShot(1, 1)
-        combo.addVibrator(id, effect)
     }
 
     /** Essai d'un moteur depuis l'écran de test : 0 gauche, 1 droit, 2 les deux. */
@@ -284,33 +306,6 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
             KeyEvent.KEYCODE_BUTTON_R2 -> Pad.R2
             else -> -1
         }
-    }
-}
-
-/**
- * Les ordres de vibration qui changent quelque chose : un jeu répète souvent le même (ou « arrêt ») à chaque image, et
- * chacun partait à la manette, en Bluetooth sur la même liaison que ses boutons. L'intensité compte telle que le moteur
- * la reçoit (0 à 255). Un ordre sans durée joue 5 s : répété, il n'est renouvelé qu'après 4 s. Un ordre avec une durée
- * part toujours. Appelé de tout fil.
- */
-class RumbleFilter {
-    private class Last(val large: Int, val small: Int, val at: Long, val openEnded: Boolean)
-
-    private val last = HashMap<Int, Last>()
-
-    @Synchronized
-    fun changes(pad: Int, large: Int, small: Int, durationMs: Int, now: Long): Boolean {
-        val off = large == 0 && small == 0
-        val before = last[pad]
-        val same = before != null && before.large == large && before.small == small &&
-            (off || (durationMs <= 0 && before.openEnded && now - before.at < RENEW_MS))
-        if (same) return false
-        last[pad] = Last(large, small, now, durationMs <= 0)
-        return true
-    }
-
-    private companion object {
-        const val RENEW_MS = 4000L
     }
 }
 

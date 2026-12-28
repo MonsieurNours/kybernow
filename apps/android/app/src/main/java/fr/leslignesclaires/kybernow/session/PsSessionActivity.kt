@@ -353,6 +353,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         if (::haptics.isInitialized) haptics.stop()
         if (::shortcuts.isInitialized) shortcuts.stop()
         app.gamepads.setOnScreen(false)
+        app.gamepads.stopRumble()
         app.gamepads.stop()
         state.close()
         val h = handle

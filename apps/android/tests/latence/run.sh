@@ -7,9 +7,12 @@
 #                                                 un flux 1 % trop rapide, puis un à-coup de 120 ms toutes les 6 s
 #   apps/android/tests/latence/run.sh manette     attente d'une manette virtuelle (commande `hid`, 125 lectures/s), telle
 #                                                 qu'Android la donne puis lue tout de suite (Android 11 et après)
+#   apps/android/tests/latence/run.sh vibrations  attente des boutons pendant que l'ordinateur demande 60 vibrations par
+#                                                 seconde à une manette dont chaque écriture prend 30 ms (uinput, comme
+#                                                 une liaison Bluetooth chargée) : sans, « avant », « apres »
 #   ANDROID_SERIAL=…                              un appareil parmi plusieurs
 #
-# Une minute et demie par essai. Prérequis : ffmpeg (libx264), SDK d'Android, JDK d'Android Studio.
+# Une minute et demie au plus par essai. Prérequis : ffmpeg (libx264), SDK d'Android, JDK d'Android Studio.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
@@ -21,7 +24,7 @@ SERIE="${ANDROID_SERIAL:-$("$ADB" devices | awk 'NR > 1 && $2 == "device" {print
 [ -n "$SERIE" ] || { echo "aucun appareil (adb devices)" >&2; exit 1; }
 adb() { "$ADB" -s "$SERIE" "$@"; }
 W="$(mktemp -d)"
-trap 'rm -rf "$W"; adb uninstall kn.banc >/dev/null 2>&1 || true; adb shell rm -f /data/local/tmp/kn_manette.json >/dev/null 2>&1 || true' EXIT
+trap 'rm -rf "$W"; adb uninstall kn.banc >/dev/null 2>&1 || true; adb shell rm -f /data/local/tmp/kn_manette.json /data/local/tmp/kn_vibreur >/dev/null 2>&1 || true' EXIT
 
 mkdir -p "$W/assets" "$W/classes"
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=60" -frames:v 120 -pix_fmt yuv420p -c:v libx264 \
@@ -53,5 +56,21 @@ case "${1:-}" in
             sleep 1
             adb logcat -d -s BANC:* | sed -n 's/^.*BANC *: \(.*\) FIN$/\1/p'
         done ;;
-    *) echo "usage : run.sh affichage | manette" >&2; exit 1 ;;
+    vibrations)
+        # N'importe quel NDK : un seul fichier C.
+        CLANG="$(ls -d "$SDK"/ndk/*/toolchains/llvm/prebuilt/*/bin/clang | sort -V | tail -1)"
+        abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+        case "$abi" in arm64-v8a) t=aarch64-linux-android29 ;; x86_64) t=x86_64-linux-android29 ;; *) t=armv7a-linux-androideabi29 ;; esac
+        "$CLANG" --target=$t -O2 -o "$W/vibreur" "$HERE/vibreur.c" -lm
+        adb push "$W/vibreur" /data/local/tmp/kn_vibreur > /dev/null
+        adb shell chmod 755 /data/local/tmp/kn_vibreur
+        for m in sans apres avant; do
+            adb shell am force-stop kn.banc
+            sleep 2
+            adb logcat -c
+            adb shell "/data/local/tmp/kn_vibreur 7 30 & sleep 1.5; am start -W -n kn.banc/.Vibre --es mode $m --ei espace 60 --ei secs 8 >/dev/null; wait"
+            sleep 1.5
+            adb logcat -d -s BANC:* | sed -n 's/^.*BANC *: \(.*\) FIN$/\1/p'
+        done ;;
+    *) echo "usage : run.sh affichage | manette | vibrations" >&2; exit 1 ;;
 esac

@@ -205,6 +205,24 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private val padDowns = mutableSetOf<Int>()
     private var quitting = false
     private val wifi by lazy { LowLatencyWifi(this) }
+    private val trials by lazy { PadTrial.of(this, fr.leslignesclaires.kybernow.BuildConfig.TRIAL) }
+    private var trial: PadTrial? = null
+
+    private fun applyTrial(t: PadTrial) {
+        // Ce que donnait le côté quitté, avant de repartir de zéro.
+        state.padTimes.last()?.let { android.util.Log.i("KyberNow", "manette : ${padLine(it)}${state.padContext()}") }
+        trial = t
+        wifi.allowed = t.wifiLock
+        app.gamepads.rumbleOn = t.rumble
+        state.padTimes.clear()
+        state.trial.value = t.letter
+        android.util.Log.i("KyberNow", "manette : $t")
+    }
+
+    override fun nextTrial() {
+        val i = trials.indexOf(trial)
+        if (trials.isNotEmpty()) applyTrial(trials[(i + 1) % trials.size])
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -241,12 +259,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
 
         state = SessionState(this, app.gamepads)
-        state.trial = wifi.trial?.letter
+        app.gamepads.onRumbleWritten = state.padTimes::rumbleWritten
+        trials.firstOrNull()?.let(::applyTrial)
         state.padContext = {
             val pad = app.gamepads.pads.value.firstOrNull { it.slot >= 0 && !it.onScreen }
-            val link = pad?.let { PadTimes.link(this, it) }
-            state.padLink.value = link
-            ", ${link?.name ?: "aucune"}, ${PadTimes.network(this)}, verrou Wi-Fi ${if (wifi.held) "tenu" else "non"}" + (wifi.trial?.let { ", essai ${it.letter}" } ?: "")
+            state.padLink.value = pad?.link
+            val pads = app.gamepads.pads.value.count { it.slot >= 0 && !it.onScreen }
+            ", ${pad?.link?.name ?: "aucune"} (${pad?.motors ?: 0} vibreur(s), $pads manette(s)), boîtier : ${PadTimes.network(this)}, " +
+                "verrou Wi-Fi ${if (wifi.held) "tenu" else "non"}, app ${PadTimes.load()} % d'un cœur" + (trial?.let { ", $it" } ?: "")
         }
         // Les refus du relais disent l'ordinateur par son nom (pour un invité, l'ordinateur du partage).
         state.computerName = host.name
@@ -795,6 +815,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Les relâchements qui suivent ne nous parviendraient pas : tout est relâché.
         ui.pad.releaseAll()
         haptics.stop()
+        app.gamepads.stopRumble()
         if (handle != 0L) Native.sessionSetBackground(handle, true)
         pads.mouse.stop()
         wifi.release()
@@ -866,6 +887,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         linkWatch = null
         // La manette à l'écran n'existe qu'en session : sa place se libère.
         app.gamepads.setOnScreen(false)
+        app.gamepads.rumbleOn = true
+        app.gamepads.onRumbleWritten = {}
+        app.gamepads.stopRumble()
         app.gamepads.stop()
         cameraPoll.removeCallbacksAndMessages(null)
         camera.release()
@@ -1900,6 +1924,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
+            if (!pads.captured) state.padTimes.read(event)
             if (!pads.captured && !ui.anythingModal() && padsRouted() && state.padTimes.measure(PadTimes.eventTime(event)) { pads.motion(event) }) return true
             return super.dispatchGenericMotionEvent(event)
         }

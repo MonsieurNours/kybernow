@@ -3,4 +3,4 @@
 
 <application android:label="banc" android:debuggable="true">
 <activity android:name=".Affichage" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:configChanges="orientation|screenSize|keyboard|navigation"/>
-<activity android:name=".Manette" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:configChanges="orientation|screenSize|keyboard|navigation|keyboardHidden"/></application></manifest>
+<activity android:name=".Manette" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:configChanges="orientation|screenSize|keyboard|navigation|keyboardHidden"/><activity android:name=".Vibre" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:configChanges="orientation|screenSize|keyboard|navigation|keyboardHidden"/></application></manifest>

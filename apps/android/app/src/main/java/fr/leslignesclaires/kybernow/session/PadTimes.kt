@@ -1,7 +1,6 @@
 package fr.leslignesclaires.kybernow.session
 
 import android.content.Context
-import android.hardware.usb.UsbManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
@@ -9,10 +8,6 @@ import android.os.Build
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
-import fr.leslignesclaires.kybernow.model.Gamepad
-
-/** Comment la manette est reliée à l'appareil. */
-enum class PadLink { WIRELESS, USB, BUILT_IN }
 
 /** Les temps de la manette sur les 30 dernières secondes, en millisecondes. */
 data class PadLatency(
@@ -23,9 +18,14 @@ data class PadLatency(
     val send: Double,
     val sendP95: Double,
     val events: Int,
-    /** Vibrations par seconde : reçues de l'ordinateur, vraiment jouées. */
+    /** Temps entre deux lectures d'un stick qui bouge, et trous de plus de [PadTimes.GAP_MS] : la radio s'y voit. */
+    val every: Double?,
+    val everyP95: Double?,
+    val gaps: Int,
+    /** Vibrations par seconde : reçues de l'ordinateur, écrites à la manette ; l'écriture la plus longue, en ms. */
     val rumbleAsked: Double,
-    val rumblePlayed: Double,
+    val rumbleWritten: Double,
+    val longestWrite: Long,
 ) {
     /** Du geste (vu par Android) à l'envoi : ce que l'appareil ajoute, radio de la manette non comprise. */
     val total get() = wait + send
@@ -35,14 +35,18 @@ data class PadLatency(
 /**
  * Où passe le temps d'une commande de manette dans l'appareil (docs/link-ui.md, « Statistiques », « Manette ») : l'heure
  * qu'Android donne à l'événement, sa réception par l'app, la remise au cœur. Le trajet radio, avant Android, ne se voit
- * pas d'ici ; celui du réseau est la moitié de l'aller-retour des Statistiques. Rien de personnel n'y est gardé.
+ * qu'aux trous entre deux lectures d'un stick qu'on fait tourner ; celui du réseau est la moitié de l'aller-retour des Statistiques. Rien de personnel n'y est gardé.
  */
 class PadTimes(private val now: () -> Double = { System.nanoTime() / 1e6 }) {
     private class Sample(val at: Double, val wait: Double, val send: Double)
 
     private val samples = ArrayDeque<Sample>()
+    private class Every(val at: Double, val ms: Double)
+
+    private val every = ArrayDeque<Every>()
+    private var lastRead = 0L
     private val asked = ArrayDeque<Double>()
-    private val played = ArrayDeque<Double>()
+    private val written = ArrayDeque<Every>()
 
     /** Mesure [handle] : un événement daté [eventMs] (`SystemClock.uptimeMillis`, la même horloge que `nanoTime`). */
     inline fun <T> measure(eventMs: Long, handle: () -> T): T {
@@ -60,13 +64,40 @@ class PadTimes(private val now: () -> Double = { System.nanoTime() / 1e6 }) {
         if (samples.size > MAX) samples.removeFirst()
     }
 
+    /** L'heure de chaque valeur d'un stick, regroupées comprises ; au-delà d'une seconde, il était au repos. */
     @Synchronized
-    fun rumble(wasPlayed: Boolean) {
-        val t = now()
-        asked.addLast(t)
-        if (wasPlayed) played.addLast(t)
+    fun read(eventMs: Long) {
+        val ms = eventMs - lastRead
+        if (lastRead != 0L && ms in 1..PAUSE_MS) every.addLast(Every(now(), ms.toDouble()))
+        if (every.size > MAX) every.removeFirst()
+        lastRead = eventMs
+    }
+
+    fun read(e: MotionEvent) {
+        for (i in 0 until e.historySize) read(e.getHistoricalEventTime(i))
+        read(e.eventTime)
+    }
+
+    @Synchronized
+    fun rumbleAsked() {
+        asked.addLast(now())
         if (asked.size > MAX) asked.removeFirst()
-        if (played.size > MAX) played.removeFirst()
+    }
+
+    @Synchronized
+    fun rumbleWritten(ms: Long) {
+        written.addLast(Every(now(), ms.toDouble()))
+        if (written.size > MAX) written.removeFirst()
+    }
+
+    /** Les mesures repartent de zéro (changement de côté d'un essai). */
+    @Synchronized
+    fun clear() {
+        samples.clear()
+        every.clear()
+        asked.clear()
+        written.clear()
+        lastRead = 0
     }
 
     /** `null` : la manette n'a rien envoyé depuis 30 secondes. */
@@ -75,31 +106,30 @@ class PadTimes(private val now: () -> Double = { System.nanoTime() / 1e6 }) {
         val from = now() - WINDOW_MS
         while (samples.isNotEmpty() && samples.first().at < from) samples.removeFirst()
         while (asked.isNotEmpty() && asked.first() < from) asked.removeFirst()
-        while (played.isNotEmpty() && played.first() < from) played.removeFirst()
+        while (written.isNotEmpty() && written.first().at < from) written.removeFirst()
+        while (every.isNotEmpty() && every.first().at < from) every.removeFirst()
         if (samples.isEmpty()) return null
         val wait = samples.map { it.wait }.sorted()
         val send = samples.map { it.send }.sorted()
         fun List<Double>.p95() = this[(size * 95 / 100).coerceAtMost(size - 1)]
+        val reads = every.map { it.ms }.sorted().takeIf { it.size >= 20 }
         val s = WINDOW_MS / 1000
-        return PadLatency(wait[wait.size / 2], wait.p95(), send[send.size / 2], send.p95(), samples.size, asked.size / s, played.size / s)
+        return PadLatency(
+            wait[wait.size / 2], wait.p95(), send[send.size / 2], send.p95(), samples.size,
+            reads?.let { it[it.size / 2] }, reads?.p95(), every.count { it.ms > GAP_MS },
+            asked.size / s, written.size / s, written.maxOfOrNull { it.ms.toLong() } ?: 0,
+        )
     }
 
     companion object {
         const val WINDOW_MS = 30_000.0
+        const val GAP_MS = 40.0
+        private const val PAUSE_MS = 1_000L
         /** Une manette à 250 lectures par seconde pendant 30 s. */
         private const val MAX = 7_500
 
         /** L'heure d'un mouvement : celle de sa plus ancienne valeur, quand Android en a regroupé plusieurs. */
         fun eventTime(e: MotionEvent): Long = if (e.historySize > 0) e.getHistoricalEventTime(0) else e.eventTime
-
-        /** USB quand un appareil USB porte la même marque et le même modèle (récepteur compris) ; Android ne dit pas le reste. */
-        fun link(context: Context, pad: Gamepad): PadLink = when {
-            pad.builtIn -> PadLink.BUILT_IN
-            runCatching {
-                context.getSystemService(UsbManager::class.java).deviceList.values.any { it.vendorId == pad.vendorId && it.productId == pad.productId }
-            }.getOrDefault(false) -> PadLink.USB
-            else -> PadLink.WIRELESS
-        }
 
         /** « câble », « Wi-Fi 5 GHz »… pour le journal : la bande, sans le nom du réseau. */
         @Suppress("DEPRECATION")
@@ -113,6 +143,18 @@ class PadTimes(private val now: () -> Double = { System.nanoTime() / 1e6 }) {
                 else -> "autre réseau"
             }
         }.getOrDefault("réseau inconnu")
+
+        private var cpu = 0L
+        private var wall = 0L
+
+        /** La charge de l'app depuis la dernière lecture, en % d'un cœur : le Bluetooth passe aussi par le processeur. */
+        fun load(): Long {
+            val (c, w) = android.os.Process.getElapsedCpuTime() to android.os.SystemClock.elapsedRealtime()
+            val r = if (wall == 0L || w == wall) 0 else (c - cpu) * 100 / (w - wall)
+            cpu = c
+            wall = w
+            return r
+        }
 
         fun band(mhz: Int) = when (mhz) {
             in 2400..2500 -> "2,4 GHz"
@@ -138,6 +180,8 @@ class PadTimes(private val now: () -> Double = { System.nanoTime() / 1e6 }) {
 /** Les temps de la manette pour le journal. */
 fun padLine(t: PadLatency): String = String.format(
     java.util.Locale.FRANCE,
-    "attente d'Android %.1f ms (95 %% : %.1f), envoi %.2f ms (95 %% : %.2f), %d lectures en 30 s, vibrations %.1f/s reçues, %.1f/s jouées",
-    t.wait, t.waitP95, t.send, t.sendP95, t.events, t.rumbleAsked, t.rumblePlayed,
+    "attente d'Android %.1f ms (95 %% : %.1f), envoi %.2f ms (95 %% : %.2f), %d événements en 30 s, stick lu toutes les %s, %d trou(s) de plus de 40 ms, " +
+        "vibrations %.1f/s reçues, %.1f/s écrites à la manette (%d ms au plus)",
+    t.wait, t.waitP95, t.send, t.sendP95, t.events, if (t.every != null) String.format(java.util.Locale.FRANCE, "%.0f ms (95 %% : %.0f)", t.every, t.everyP95) else "–", t.gaps,
+    t.rumbleAsked, t.rumbleWritten, t.longestWrite,
 )
