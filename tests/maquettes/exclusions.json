@@ -19,6 +19,7 @@
   {"apps": ["mac"], "ecrans": "session.fenetre.*", "rect": [837, 0, 16, 16], "raison": "coin arrondi de la fenêtre, découpé par macOS"},
   {"apps": ["mac"], "ecrans": "session.fenetre.*", "rect": [0, 517, 16, 16], "raison": "coin arrondi de la fenêtre, découpé par macOS"},
   {"apps": ["mac"], "ecrans": "session.fenetre.*", "rect": [837, 517, 16, 16], "raison": "coin arrondi de la fenêtre, découpé par macOS"},
+  {"apps": ["mac"], "ecrans": "session.fenetre.*", "rect": [100, 62, 190, 469], "raison": "image de l'ordinateur : la vidéo dans l'app, une image réduite par Chrome dans la maquette"},
   {"apps": ["installateur-link"], "ecrans": "linkinstall.win.*", "sel": ".y-tb", "raison": "barre de titre de Windows"},
   {"apps": ["mac"], "ecrans": "linkinstall.mac.*", "sel": ".y-tb", "raison": "barre de titre de macOS"},
   {"apps": ["linux"], "ecrans": "linkinstall.linux.*,barre.gnome.*,barre.kde.*", "sel": ".y-tb", "raison": "barre de titre du bureau Linux"}
