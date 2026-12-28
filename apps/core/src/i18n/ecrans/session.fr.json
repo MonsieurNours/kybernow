@@ -1,0 +1,633 @@
+{
+  "common": {
+    "sessionBar": "Barre de session",
+    "openTheSessionBar": "Ouvrir la barre de session",
+    "closeTheSessionBar": "Fermer la barre de session",
+    "close": "Fermer",
+    "back": "Retour",
+    "sessionMenuDragItOr": "Menu de session. Glissez-le, ou déplacez-le avec les flèches",
+    "resume": "Reprendre",
+    "theControllerGoesBackTo": "La manette repart vers le jeu",
+    "directConnection": "Connexion directe",
+    "direct": "Directe",
+    "viaTheRelay": "Par le relais",
+    "ms": "{n} ms",
+    "profile": "Profil",
+    "youReceive": "Vous recevez",
+    "fps": "{n} i/s",
+    "resolution": "Définition",
+    "displays": "Écrans",
+    "framesPerSecond": "Images par seconde",
+    "videoFormat": "Format vidéo",
+    "hdr": "HDR",
+    "bitrate": "Débit",
+    "mbitS": "{n} Mbit/s",
+    "adaptiveBitrate": "Débit adaptatif",
+    "thePictureIsRestarting": "L’image se relance…",
+    "upscaleThePictureToThe": "Agrandir l’image à la taille de l’écran",
+    "show": "Voir",
+    "sharpness": "Netteté",
+    "pct": "{n} %",
+    "allSettings": "Tous les réglages",
+    "theTestWillRunWhen": "Le test se fera à la fin de la session.",
+    "pictureQuality": "Qualité de l’image",
+    "sound": "Son",
+    "muteHere": "Couper le son ici",
+    "soundOff": "Son coupé",
+    "keepSound": "Garder le son",
+    "microphone": "Micro",
+    "camera": "Caméra",
+    "keys": "Touches",
+    "sent": "{n} envoyé.",
+    "mouse": "Souris",
+    "pen": "Stylet",
+    "immersiveMode": "Mode immersif",
+    "sessionMenu": "Menu de session",
+    "sharedClipboard": "Presse-papiers partagé",
+    "controllers": "Manettes",
+    "player": "Joueur {n}",
+    "controllerSeenByGames": "Manette vue par les jeux",
+    "rumble": "Vibrations",
+    "hapticFeedback": "Retour haptique",
+    "touch": "Toucher",
+    "keyboard": "Clavier",
+    "openTheKeyboardAutomatically": "Ouvrir le clavier tout seul",
+    "onScreenController": "Manette à l’écran",
+    "controller": "Manette",
+    "shortcuts": "Raccourcis",
+    "fullScreen": "Plein écran",
+    "accept": "Accepter",
+    "decline": "Refuser",
+    "itsPlace": "Sa place",
+    "whatMoves": "Ce qui change d’appareil",
+    "window": "Fenêtre",
+    "disconnect": "Se déconnecter",
+    "ctrlActsAs": "Ctrl agit comme ⌘"
+  },
+  "position": {
+    "topLeft": "En haut à gauche",
+    "top": "En haut",
+    "topRight": "En haut à droite",
+    "left": "À gauche",
+    "right": "À droite",
+    "bottomLeft": "En bas à gauche",
+    "bottom": "En bas",
+    "bottomRight": "En bas à droite"
+  },
+  "group": {
+    "picture": "Image",
+    "sound": "Son",
+    "controls": "Commandes",
+    "share": "Partager",
+    "computer": "Ordinateur",
+    "statistics": "Statistiques"
+  },
+  "panel": {
+    "pictureAndQuality": "Image et qualité",
+    "soundMicrophoneAndCamera": "Son, micro et caméra",
+    "soundAndCamera": "Son et caméra"
+  },
+  "state": {
+    "smooth": "Fluide",
+    "weakNetwork": "Réseau faible",
+    "reconnecting": "Reconnexion…"
+  },
+  "profile": {
+    "game": "Jeu",
+    "desktop": "Bureau",
+    "max": "Max",
+    "auto": "Auto",
+    "custom": "Personnalisé"
+  },
+  "profileHelp": {
+    "toPlayWithAsLittle": "Pour jouer avec le moins de délai possible.",
+    "toWorkWithPerfectlySharp": "Pour travailler avec un texte bien net.",
+    "theBestPictureThisDevice": "La meilleure image que cet appareil peut afficher.",
+    "theBestSettingsForThis": "Les meilleurs réglages pour ce réseau et cet appareil."
+  },
+  "effet": {
+    "restartsThePictureBriefly": "Relance l’image un instant",
+    "appliesRightAway": "S’applique tout de suite"
+  },
+  "format": {
+    "auto": "Auto"
+  },
+  "formatRefused": {
+    "thisComputerCannotEncodeAv1": "Cet ordinateur n’encode pas l’AV1 : il faut une carte RTX 40 ou plus récente."
+  },
+  "hdr": {
+    "richerColoursAndBrighterHighlights": "Couleurs plus riches et lumières plus vives, sur cet écran HDR."
+  },
+  "debit": {
+    "auto": "Auto",
+    "lowerTheBitrate": "Baisser le débit",
+    "raiseTheBitrate": "Monter le débit"
+  },
+  "adapt": {
+    "lowersTheBitrateWhenThe": "Baisse le débit quand le réseau sature, puis le remonte. Coupé, le débit ne bouge jamais.",
+    "withPyrowaveItPausesThe": "En PyroWave, il est en pause : la définition baisse à la place."
+  },
+  "relance": {
+    "newSettingsAreOn": "Nouveaux réglages en place."
+  },
+  "upscaling": {
+    "sharpensThePictureWhenIt": "Affine l’image quand elle est plus petite que cet écran.",
+    "fromToThisScreens": "De {n} aux {m} de cet écran.",
+    "thePictureAlreadyMatchesThis": "L’image a déjà la taille de cet écran.",
+    "turnedItselfOffThisDevice": "Coupé tout seul : cet appareil n’allait pas assez vite.",
+    "upscalingTurnedItselfOffThis": "L’agrandissement s’est coupé : cet appareil n’allait pas assez vite."
+  },
+  "taille": {
+    "matchTheDisplayToThis": "Adapter l’écran à cette fenêtre ?",
+    "theGameChangesResolutionIt": "Le jeu change de définition : il peut clignoter un instant.",
+    "keep": "Garder",
+    "match": "Adapter",
+    "theComputerCouldntUseThis": "L’ordinateur n’a pas pu prendre cette taille. L’image reste en {n}."
+  },
+  "qualite": {
+    "theHostAlwaysComesFirst": "L’hôte passe toujours en premier : votre choix ne change que votre image."
+  },
+  "guestQuality": {
+    "auto": "Auto",
+    "sameAsHost": "Comme l’hôte",
+    "n4k60Hz": "4K · 60 Hz",
+    "n1080p60Hz": "1080p · 60 Hz",
+    "n720p30Hz": "720p · 30 Hz"
+  },
+  "channels": {
+    "51": "5.1",
+    "71": "7.1",
+    "auto": "Auto",
+    "stereo": "Stéréo",
+    "onTheComputer": "Sur l’ordinateur"
+  },
+  "muted": {
+    "soundKeepsPlayingOnThe": "Le son continue sur l’ordinateur."
+  },
+  "garder": {
+    "thisSessionStaysAudibleWhen": "Cette session reste audible quand une autre passe devant."
+  },
+  "micro": {
+    "on": "Envoyé",
+    "off": "Coupé",
+    "sendsThisDevicesMicrophoneTo": "Envoie le micro de cet appareil à l’ordinateur, pour parler dans un jeu, un appel ou une visio.",
+    "microphoneSentTo": "Micro envoyé à {n}.",
+    "microphoneSentToTheComputer": "Micro : envoyé à l’ordinateur",
+    "microphoneOff": "Micro coupé"
+  },
+  "camera": {
+    "turnOffCamera": "Éteindre la caméra",
+    "turnOnCamera": "Allumer la caméra",
+    "offAtTheStartOf": "Éteinte au début de chaque session. L’ordinateur la voit sous le nom « KyberNow Camera ».",
+    "cameraToSend": "Caméra à envoyer",
+    "frontCamera": "Caméra avant",
+    "backCamera": "Caméra arrière",
+    "builtInCamera": "Caméra intégrée",
+    "chooseAnIphoneOrIpad": "Choisir un iPhone ou un iPad…"
+  },
+  "touches": {
+    "sentToTheComputerEven": "Envoyées à l’ordinateur, même celles que cet appareil garde pour lui."
+  },
+  "keys": {
+    "ctrlAltDel": "Ctrl + Alt + Suppr",
+    "lockSwitchUser": "verrouiller, changer",
+    "alone": "⊞ seule",
+    "startMenu": "menu Démarrer",
+    "altTab": "Alt + Tab",
+    "switchApps": "changer d’app",
+    "printScreen": "Impr. écran",
+    "screenshot": "capture",
+    "d": "⊞ + D",
+    "desktop": "bureau",
+    "l": "⊞ + L",
+    "lock": "verrouiller",
+    "altF4": "Alt + F4",
+    "closeTheWindow": "fermer la fenêtre",
+    "esc": "Échap",
+    "cancel": "annuler",
+    "ctrlShiftEsc": "Ctrl + Maj + Échap",
+    "taskManager": "Gestionnaire des tâches",
+    "f11": "F11",
+    "fullScreen": "plein écran",
+    "m1": "⌘ ⇥",
+    "switchApp": "changer d’app",
+    "space": "⌘ Espace",
+    "spotlight": "Spotlight",
+    "q": "⌃ ⌘ Q",
+    "n5": "⇧ ⌘ 5",
+    "esc2": "⌥ ⌘ Échap",
+    "forceQuit": "forcer à quitter"
+  },
+  "mouse": {
+    "auto": "Auto",
+    "desktopMouse": "Souris du bureau",
+    "gameMouse": "Souris des jeux"
+  },
+  "mouseChoice": {
+    "auto": "Auto",
+    "desktop": "Du bureau",
+    "game": "Des jeux"
+  },
+  "souris": {
+    "autoSwitchesToTheGame": "Auto passe en souris des jeux quand un jeu est en plein écran sur l’ordinateur."
+  },
+  "statistics": {
+    "pressure": "Pression",
+    "mouse": "Souris",
+    "statistics": "Statistiques",
+    "fromCaptureToYourScreen": "de la capture à votre écran",
+    "pathOfAFrame": "Trajet d’une image",
+    "n1Frame": "1 image",
+    "onTheComputer": "Sur l’ordinateur",
+    "network": "Réseau",
+    "onThisDevice": "Sur cet appareil",
+    "latency": "Latence",
+    "bitrate": "Débit",
+    "last30Seconds": "30 dernières secondes",
+    "targetBitrate": "Débit visé",
+    "mbitSAuto": "{n} Mbit/s · Auto",
+    "mbitSSetByHand": "{n} Mbit/s · réglé à la main",
+    "mbitSFixed": "{n} Mbit/s · fixe",
+    "mbitSPyrowaveAutoPaused": "{n} Mbit/s · PyroWave, Auto en pause",
+    "mbitSLoweredNetworkSaturated": "{n} / {m} Mbit/s · baissé, réseau saturé",
+    "losses30S": "Pertes · 30 s",
+    "lostFrames": "Images perdues",
+    "lostPackets": "Paquets perdus",
+    "keyframes": "Images clés",
+    "connection": "Connexion",
+    "roundTripMs": "aller-retour {n} ms",
+    "measurements": "Mesures",
+    "keepOnScreen": "Garder à l’écran",
+    "sAgo": "il y a {n} s"
+  },
+  "immersive": {
+    "inFullScreen": "En plein écran",
+    "always": "Toujours",
+    "never": "Jamais"
+  },
+  "immersif": {
+    "altTabTheKeyAnd": "Alt+Tab, la touche ⊞ et les autres raccourcis du système vont à l’ordinateur."
+  },
+  "sessionMenu": {
+    "topBar": "Barre en haut",
+    "floatingButton": "Bouton flottant"
+  },
+  "manettes": {
+    "controllers": "{n} manettes"
+  },
+  "gamepadView": {
+    "seenByGames": "Vue par les jeux",
+    "auto": "Auto",
+    "dualsense": "DualSense",
+    "xbox": "Xbox",
+    "theControllerReconnectsForA": "La manette se reconnecte un instant.",
+    "gamesSeeItAsAn": "Les jeux la voient comme une manette Xbox, avec toutes ses touches."
+  },
+  "gamepadViewHelp": {
+    "theDualsenseForGamesThat": "La DualSense pour les jeux qui la connaissent, une manette Xbox pour les autres.",
+    "gamesShowTheDualsenseButtons": "Les jeux affichent les touches de la DualSense. Les plus anciens peuvent ne pas la reconnaître.",
+    "forGamesThatOnlyKnow": "Pour les jeux qui ne connaissent que les manettes Xbox."
+  },
+  "gamepadFeatures": {
+    "gyroscope": "Gyroscope",
+    "touchpad": "Pavé tactile",
+    "adaptiveTriggers": "Gâchettes adaptatives",
+    "rumble": "Vibrations",
+    "hdRumble": "Vibrations HD",
+    "overUsb": "en USB",
+    "notAsXbox": "pas en Xbox"
+  },
+  "touch": {
+    "touchpad": "Pavé tactile",
+    "directTouch": "Toucher direct"
+  },
+  "toucher": {
+    "touchpadTheWholeScreenMoves": "Pavé tactile : tout l’écran déplace le pointeur. Toucher direct : le pointeur va là où le doigt touche."
+  },
+  "resolution": {
+    "matchTheWindow": "Comme la fenêtre"
+  },
+  "kbAuto": {
+    "itOpensWhenYouTap": "Il s’ouvre quand vous touchez un champ de texte, et se referme quand vous le quittez."
+  },
+  "pinPad": {
+    "fullKeyboard": "Clavier complet",
+    "delete": "Effacer",
+    "enter": "Valider"
+  },
+  "clavier": {
+    "hideTheKeyboard": "Replier le clavier"
+  },
+  "onScreenPad": {
+    "full": "Complète",
+    "simple": "Simple",
+    "simpleController": "Manette simple",
+    "fullController": "Manette complète"
+  },
+  "tvMouse": {
+    "remoteAsMouse": "Télécommande en souris",
+    "controllerAsMouse": "Manette en souris",
+    "leftStickPointerAClick": "Stick gauche : pointeur. A : clic. X : clic droit.",
+    "typeText": "Taper du texte"
+  },
+  "raccourcis": {
+    "allShortcuts": "Tous les raccourcis",
+    "closeShortcuts": "Fermer les raccourcis"
+  },
+  "plein": {
+    "exitFullScreen": "Quitter le plein écran"
+  },
+  "sharePages": {
+    "share": "Partager",
+    "lend": "Prêter",
+    "record": "Enregistrer",
+    "withACode": "Avec un code"
+  },
+  "share": {
+    "share": "Partager {n}",
+    "someoneWatchesOrPlaysWith": "Quelqu’un regarde ou joue avec vous, depuis son appareil. Vous gardez la main.",
+    "createACode": "Créer un code",
+    "code": "Code",
+    "qrCodeForTheShare": "QR code du partage",
+    "copyLink": "Copier le lien",
+    "linkCopied": "Lien copié.",
+    "newCode": "Nouveau code",
+    "joinWithACodeIn": "« Rejoindre avec un code » dans KyberNow Link, ou ce lien dans un navigateur. Hors de chez vous, vous acceptez chaque invité.",
+    "wantsToJoin": "{n} demande à rejoindre",
+    "wantsToJoin2": "{n} demande à rejoindre.",
+    "iphoneOrIpadAwayFrom": "iPhone ou iPad · hors de chez vous",
+    "browserFor": "Navigateur · depuis {duree}",
+    "iphoneOrIpadAwayFromHome": "iPhone ou iPad · hors de chez vous · moins d’une minute",
+    "guests": "Invités",
+    "nobodyYet": "Personne pour l’instant.",
+    "controllers": "Manettes",
+    "keyboardAndMouse": "Clavier et souris",
+    "remove": "Retirer",
+    "letGuestsSpeak": "Laisser les invités parler",
+    "stopSharing": "Arrêter le partage",
+    "sharingStopped": "Partage arrêté."
+  },
+  "count": {
+    "n1Guest": "1 invité",
+    "guests": "{n} invités",
+    "n1Request": "1 demande"
+  },
+  "role": {
+    "spectator": "Spectateur",
+    "player": "Joueur",
+    "keyboardAndMouse": "Clavier et souris",
+    "playerKeyboardAndMouse": "Joueur, clavier et souris"
+  },
+  "lend": {
+    "lend": "Prêter {n}",
+    "yourFriendPlaysAloneOn": "Votre ami joue seul sur l’ordinateur. Votre session se fermera quand votre ami arrivera.",
+    "duration": "Durée",
+    "n1Hour": "1 heure",
+    "n2Hours": "2 heures",
+    "n4Hours": "4 heures",
+    "untilITakeItBack": "Jusqu’à ce que je reprenne",
+    "steamAccount": "Compte Steam",
+    "theirSteamAccount": "Son compte Steam",
+    "yourSteamAccount": "Votre compte Steam",
+    "theySeeNeitherYourDesktop": "Votre ami ne voit ni votre bureau ni vos fenêtres, mais un jeu peut lire vos fichiers : prêtez à des amis de confiance.",
+    "forOneSessionValidFor": "Pour une séance, valable 24 h.",
+    "cancelCode": "Annuler le code"
+  },
+  "recording": {
+    "recordTheSession": "Enregistrer la session",
+    "thePictureAndSoundGo": "L’image et le son vont dans un fichier, sur l’ordinateur. Tout le monde dans la session le voit.",
+    "record": "Enregistrer",
+    "stopRecording": "Arrêter l’enregistrement",
+    "recording": "Enregistrement",
+    "recordingStartedOnTheComputer": "Enregistrement lancé sur l’ordinateur.",
+    "recordingSavedFindItIn": "Enregistrement terminé : retrouvez-le dans Admin › Enregistrements.",
+    "pyrowaveAndAv1CantBe": "PyroWave et AV1 ne s’enregistrent pas : passez en HEVC ou H.264.",
+    "isRecordingTheSession": "{n} enregistre la session."
+  },
+  "displays": {
+    "displayShown": "Écran affiché",
+    "display": "Écran {n}",
+    "sizedForThisScreen": "À la taille de cet écran",
+    "backTo": "Remettre {n}",
+    "addADisplay": "Ajouter un écran",
+    "remove": "Retirer",
+    "isNoLongerADisplay": "{n} n’est plus un écran. Ses fenêtres sont revenues sur l’écran 1.",
+    "isNowADisplayOf": "{n} est maintenant un écran de votre ordinateur.",
+    "yourOtherComputers": "Vos autres ordinateurs",
+    "open": "Ouvrir",
+    "show": "Afficher",
+    "wake": "Réveiller",
+    "wakingTheComputer": "Réveil de l’ordinateur…",
+    "online": "En ligne",
+    "offline": "Hors ligne",
+    "inSession": "En session",
+    "opensInAnotherWindow": "{n} s’ouvre dans une autre fenêtre.",
+    "yourComputer": "Votre ordinateur",
+    "fourComputersAtMostAt": "Quatre ordinateurs au plus en même temps. Fermez une session pour en ouvrir une autre."
+  },
+  "side": {
+    "left": "À gauche",
+    "right": "À droite"
+  },
+  "addDisplay": {
+    "anotherDeviceBecomesADisplay": "Un autre appareil devient un écran de {n}. Vous y glissez vos fenêtres.",
+    "whichDevice": "Sur quel appareil ?",
+    "requestSentTo": "Demande envoyée à {n}",
+    "acceptItOnThatDevice": "Acceptez-la sur cet appareil. Il ne la posera que la première fois.",
+    "cancel": "Annuler"
+  },
+  "continueOn": {
+    "continueOn": "Continuer sur…",
+    "yourSessionOrJustOne": "Votre session, ou une seule fenêtre, passe sur un autre appareil.",
+    "choose": "Choisir",
+    "theSessionContinuesOn": "La session continue sur {n}",
+    "everythingStayedOpenYouCan": "Tout est resté ouvert. Vous pouvez la reprendre ici quand vous voulez.",
+    "bringBackHere": "Reprendre ici",
+    "continuesOn": "« {n} » continue sur {m}.",
+    "on": "Sur {n}",
+    "isBackHere": "« {n} » est revenue ici."
+  },
+  "continueWhat": {
+    "theWholeSession": "Toute la session",
+    "oneWindow": "Une fenêtre"
+  },
+  "step": {
+    "capture": "Capture",
+    "encoding": "Encodage",
+    "sending": "Envoi",
+    "network": "Réseau",
+    "decoding": "Décodage",
+    "display": "Affichage"
+  },
+  "stepHelp": {
+    "fromCapturingTheFrameTo": "De la capture de l’image au début de son encodage",
+    "frameCompressionByTheComputers": "Compression de l’image par la carte graphique de l’ordinateur",
+    "packetisingAndSendingOverThe": "Mise en paquets et départ sur le réseau",
+    "fromLeavingTheComputerTo": "Du départ de l’ordinateur à l’image complète reçue ici",
+    "frameDecompressionByThisDevice": "Décompression de l’image par cet appareil",
+    "renderingAndWaitingForThe": "Rendu et attente du prochain rafraîchissement de l’écran"
+  },
+  "path": {
+    "oftenFasterThanTheRelay": "Souvent plus rapide que le relais. Votre adresse IP devient visible par l’ordinateur.",
+    "thisNetworkDoesntAllowIt": "Ce réseau ne la permet pas : la session reste sur le relais.",
+    "aGuestAlwaysGoesThrough": "Un invité passe toujours par le relais.",
+    "directConnectionThePictureArrives": "Connexion directe : l’image arrive {n} ms plus tôt.",
+    "theSessionGoesThroughThe": "La session passe par le relais, sans coupure."
+  },
+  "leave": {
+    "leave": "Quitter le partage",
+    "giveBackTheComputer": "Rendre l’ordinateur",
+    "disconnectFrom": "Se déconnecter de {n} ?",
+    "recordingStopsAndTheFile": "L’enregistrement s’arrête, et le fichier reste sur l’ordinateur.",
+    "sharingStops": "Le partage s’arrête : {n}.",
+    "stay": "Rester",
+    "giveTheComputerBackTo": "Rendre l’ordinateur à {n} ?",
+    "disconnectingClosesTheSessionYou": "Vous déconnecter ferme la session : vous pouvez revenir pendant 15 min.",
+    "givingItBackEndsThe": "Rendre l’ordinateur termine le prêt."
+  },
+  "guest": {
+    "guestOn": "Invité sur {n}",
+    "youAreWatchingSScreen": "Vous regardez l’écran de {n}.",
+    "youCanPlayWithA": "Vous pouvez jouer à la manette."
+  },
+  "borrower": {
+    "lentBy": "Prêté par {n}",
+    "left": "Encore {duree}"
+  },
+  "weakNetwork": {
+    "theNetworkIsSlowingDown": "Le réseau ralentit",
+    "theBitrateWentFromTo": "Le débit est passé de {n} à {m} Mbit/s pour que l’image reste fluide.",
+    "lightenThePicture": "Alléger l’image",
+    "seeWhy": "Voir pourquoi",
+    "pictureAt19201080And": "Image en 1920 × 1080 à 60 Hz, pour cette session."
+  },
+  "connectionLost": {
+    "theConnectionDropped": "La connexion est coupée",
+    "yourComputerKeepsRunningThe": "Votre ordinateur continue de tourner. L’image reprendra où elle en était.",
+    "nextTryInS": "Nouvel essai dans {n} s",
+    "reconnecting": "Reconnexion…",
+    "tryAgain": "Réessayer",
+    "youreBackAfterAS": "C’est reparti, après {n} s d’interruption."
+  },
+  "openElsewhere": {
+    "theSessionOnHasEnded": "La session sur {n} est terminée",
+    "anotherDeviceTookOverOr": "Un autre appareil a pris la main, ou Admin y a mis fin.",
+    "takeBackControl": "Reprendre la main",
+    "backToHome": "Revenir à l’accueil"
+  },
+  "relayNotice": {
+    "awayFromHomeThePicture": "Hors de chez vous : l’image passe par le relais."
+  },
+  "playstation": {
+    "264": "La PS4 n’envoie que du H.264.",
+    "dualsense": "DualSense",
+    "keyboardAndMouse": "Clavier et souris",
+    "theKeyboardAndMouseStand": "Le clavier et la souris tiennent lieu de manette. Une manette branchée les remplace.",
+    "putTheConsoleInRest": "Mettre la console en veille",
+    "restMode": "Mettre en veille",
+    "theConsoleIsGoingInto": "La console se met en veille.",
+    "captureTheMouse": "Prendre la souris",
+    "releaseTheMouse": "Rendre la souris",
+    "ctrlAltShiftMTo": "Ctrl+Alt+Maj+M pour rendre la souris.",
+    "mouse": "Souris",
+    "capturedItTurnsTheCamera": "Prise, elle tourne la caméra et ne sort plus de l’image.",
+    "setUpTheKeys": "Régler les touches",
+    "hdHapticsGoThroughThe": "Les vibrations HD passent par la manette branchée en USB.",
+    "fromTheNextGame": "À la prochaine partie",
+    "received": "Reçu",
+    "requestedBitrate": "Débit demandé",
+    "repairedFrames": "Images réparées",
+    "clickThePictureToPlay": "Cliquez dans l’image pour jouer au clavier et à la souris.",
+    "typeYourTextReturnTo": "Tapez votre texte. Entrée pour valider, Échap pour annuler.",
+    "theConsoleCantStreamWhat": "La console ne peut pas diffuser ce qu’elle affiche.",
+    "theGameStopped": "La partie s’est arrêtée",
+    "theConsoleIsAlreadyBeing": "La console est déjà jouée à distance par un autre appareil.",
+    "tryAgain": "Réessayer"
+  },
+  "web": {
+    "clickForSound": "Cliquer pour le son",
+    "tapForSound": "Toucher pour le son"
+  },
+  "refus": {
+    "hasNoVirtualMicrophoneSee": "{n} n’a pas de micro virtuel : voyez Admin › Image et son.",
+    "sVirtualCameraIsntInstalled": "La caméra virtuelle n’est pas installée sur {n}. Mettez à jour la Station, ou réinstallez-la.",
+    "kybernowLinkCantAccessThe": "KyberNow Link n’a pas accès au micro. Autorisez-le dans les réglages de cet appareil.",
+    "theComputerCouldntSwitchTo": "L’ordinateur n’a pas pu passer en HDR : image en SDR."
+  },
+  "controllers": {
+    "controllersUnavailableOnThisComputer": "Manettes indisponibles sur cet ordinateur."
+  },
+  "ctrlCmd": {
+    "copyPasteAndTheMacs": "Copier, coller et les autres raccourcis du Mac avec Ctrl, comme sur un PC. La touche ⊞ devient ⌃."
+  },
+  "display": {
+    "firstFrames": "Premières images",
+    "theComputerCouldNotCreate": "L’ordinateur n’a pas pu créer cet écran."
+  },
+  "shortcuts": {
+    "playstationGame": "Partie PlayStation",
+    "captureOrReleaseTheMouse": "Prendre ou rendre la souris",
+    "keyboard": "Clavier",
+    "theseKeysStayWithThe": "Ces touches restent à l’app, même en mode immersif.",
+    "ctrlAltShift": "Ctrl+Alt+Maj+",
+    "openOrCloseTheBar": "Ouvrir ou fermer la barre",
+    "cameraOnOrOff": "Caméra : allumer ou éteindre",
+    "disconnect": "Se déconnecter",
+    "fullScreen": "Plein écran",
+    "gameOrDesktopMouse": "Souris des jeux ou du bureau",
+    "displaysAndOtherComputers": "Écrans et autres ordinateurs",
+    "penPressureOrMouse": "Stylet : pression ou souris",
+    "recordOrStop": "Enregistrer ou arrêter",
+    "statistics": "Statistiques",
+    "microphoneOnOrOff": "Micro : envoyé ou coupé",
+    "allShortcuts": "Tous les raccourcis",
+    "immersiveMode": "Mode immersif",
+    "inFullScreenTheWhole": "En plein écran : tout le clavier va à l’ordinateur, raccourcis du système compris.",
+    "altTabCtrlEsc": "Alt+Tab, ⊞, Ctrl+Échap",
+    "goToTheComputer": "Vont à l’ordinateur",
+    "ctrlAltDel": "Ctrl+Alt+Suppr",
+    "staysOnThisPcFor": "Reste à ce PC. Pour l’ordinateur : Commandes › Touches",
+    "controller": "Manette",
+    "l1R1StartSelect": "L1 + R1 + Start + Select",
+    "openOrCloseTheMenu": "Ouvrir ou fermer le menu",
+    "dPadAB": "Croix, A, B",
+    "inTheBarOrMenu": "Dans la barre ou le menu : aller, choisir, fermer",
+    "controllerAsMouse": "Manette en souris",
+    "leftStick": "Stick gauche",
+    "pointer": "Pointeur",
+    "rightStick": "Stick droit",
+    "scrollWheel": "Molette",
+    "aXB": "A, X, B",
+    "clickRightClickMiddleClick": "Clic, clic droit, clic du milieu",
+    "l1R1": "L1, R1",
+    "previousNextWindow": "Fenêtre précédente, suivante",
+    "remote": "Télécommande",
+    "back": "Retour",
+    "menu": "Menu",
+    "arrowsOkPlay": "Croix, OK, Lecture",
+    "arrowKeysReturnSpace": "Flèches, Entrée, Espace"
+  },
+  "stillThere": {
+    "areYouStillThere": "Vous êtes toujours là ?",
+    "nothingHasMovedForWith": "Rien n’a bougé depuis {duree}. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
+    "nothingHasMovedForWithNo": "Rien n’a bougé depuis {duree}. Sans réponse, vous quittez le partage.",
+    "nothingHasMovedForWithNoAnswer": "Rien n’a bougé depuis {duree}. Sans réponse, l’ordinateur est rendu à {n}.",
+    "nothingHasMovedForThe": "Rien n’a bougé depuis {duree}. La session reste ouverte tant que l’enregistrement tourne, et se fermera ensuite.",
+    "stay": "Rester",
+    "stopRecording": "Arrêter l’enregistrement",
+    "left": "Il reste {n}"
+  },
+  "arrival": {
+    "theMenuIsAtThe": "Le menu est en haut de l’écran : approchez le pointeur du bord.",
+    "theMenuIsInThis": "Le menu est dans ce bouton. Glissez-le où il ne gêne pas.",
+    "pullTheMenuInFrom": "Le menu se tire depuis le bord droit de l’écran.",
+    "backOrMenuAndShortcuts": "Retour ou {c} : menu et raccourcis",
+    "barAndShortcuts": "{c} : barre et raccourcis",
+    "menuAndShortcuts": "{c} : menu et raccourcis"
+  },
+  "tv": {
+    "backOrCloseTheMenu": "Retour ou {c} : fermer le menu",
+    "backPreviousLevelBackTo": "Retour : niveau précédent. {c} : retour au jeu",
+    "whileTheMenuIsOpen": "Pendant le menu, les manettes pilotent KyberNow Link ; le jeu ne reçoit rien."
+  }
+}

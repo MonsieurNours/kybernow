@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produit par brand/v3/tools/generer.mjs depuis brand/v3/source : ne pas retoucher à la main. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="50" android:viewportHeight="50">
+    <path android:fillColor="#3A4652" android:pathData="M8 1L43.27 1C43.76 1 44.2 1.29 44.38 1.74C44.57 2.19 44.47 2.71 44.12 3.05L3.05 44.12C2.71 44.47 2.19 44.57 1.74 44.38C1.29 44.2 1 43.76 1 43.27L1 8C1 4.13 4.13 1 8 1Z" />
+    <path android:fillColor="#3A4652" android:pathData="M49 6.72L49 42C49 45.87 45.87 49 42 49L6.72 49C6.24 49 5.8 48.71 5.62 48.26C5.43 47.81 5.53 47.29 5.88 46.95L46.95 5.88C47.29 5.53 47.81 5.43 48.26 5.62C48.71 5.8 49 6.24 49 6.72Z" />
+    <path android:strokeColor="#9A8CFF" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M4.5 45.5L45.5 4.5" />
+</vector>

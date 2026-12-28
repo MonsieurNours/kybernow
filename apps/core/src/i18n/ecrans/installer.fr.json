@@ -1,0 +1,271 @@
+{
+  "windowTitle": "Installer KyberNow Station",
+  "steps": {
+    "0": "Bienvenue",
+    "1": "Votre accès",
+    "2": "Votre premier appareil",
+    "3": "C’est fait"
+  },
+  "stepLabel": "Étape {n} sur {m}",
+  "back": "Retour",
+  "close": "Fermer",
+  "welcome": {
+    "title": "Bienvenue",
+    "text": "Installez la Station sur cet ordinateur pour le retrouver sur vos autres écrans.",
+    "button": "Installer",
+    "note": "Environ trois minutes. Rien ne change avant votre clic.",
+    "options": "Options"
+  },
+  "checks": {
+    "running": "Vérification de l’ordinateur…",
+    "ready": "Tout est prêt",
+    "issue": "Un point à voir",
+    "show": "Voir le détail",
+    "hide": "Masquer le détail",
+    "again": "Vérifier de nouveau",
+    "items": {
+      "gpu": {
+        "label": "Carte graphique"
+      },
+      "driver": {
+        "label": "Pilote graphique"
+      },
+      "network": {
+        "label": "Réseau"
+      },
+      "ports": {
+        "label": "Ports réseau"
+      },
+      "display": {
+        "label": "Écran"
+      },
+      "power": {
+        "label": "Alimentation"
+      },
+      "sound": {
+        "label": "Son"
+      }
+    }
+  },
+  "options": {
+    "title": "Options",
+    "text": "Ces choix conviennent à la plupart des ordinateurs. Vous pourrez les changer plus tard.",
+    "hide": "Masquer les options",
+    "items": {
+      "display": {
+        "label": "Écran à la taille de l’appareil",
+        "help": "L’ordinateur crée un écran virtuel pour chaque session. Son pilote libre, SudoVDA, n’est pas signé par Microsoft. L’installateur ajoute son certificat à ceux de Windows."
+      },
+      "controllers": {
+        "label": "Manettes",
+        "help": "Le PC reconnaît les manettes de vos appareils grâce au pilote ViGEmBus. Il faudra peut-être redémarrer."
+      },
+      "sound": {
+        "label": "Son sur vos appareils",
+        "help": "L’ordinateur reste muet pendant la session."
+      },
+      "startup": {
+        "label": "Démarrer avec l’ordinateur",
+        "help": "Vos appareils le trouvent dès l’allumage, avant même l’ouverture de votre session Windows."
+      },
+      "performance": {
+        "label": "Performances maximales",
+        "help": "La carte graphique ne ralentit plus pour économiser l’énergie pendant une session."
+      },
+      "ports": {
+        "label": "Ports réseau",
+        "help": "Choisis parmi ceux qui sont libres sur cet ordinateur.",
+        "action": "Modifier"
+      }
+    }
+  },
+  "problems": {
+    "sound": {
+      "title": "Le son sortira aussi de l’ordinateur",
+      "text": "Pour l’envoyer seulement à vos appareils, la Station utilise les haut-parleurs virtuels de Steam. Steam n’est pas installé ici.",
+      "solution": "Installez Steam, puis vérifiez de nouveau.",
+      "action": "Télécharger Steam",
+      "again": "Vérifier de nouveau",
+      "ignore": "Continuer sans Steam"
+    },
+    "driver": {
+      "title": "Il manque le pilote de la carte graphique",
+      "text": "Sans lui, le processeur doit compresser l’image. C’est plus lent.",
+      "solution": "Installez le pilote de NVIDIA, d’AMD ou d’Intel, puis vérifiez de nouveau."
+    },
+    "network": {
+      "title": "Windows considère ce réseau comme public",
+      "text": "Vos appareils ne pourraient pas joindre l’ordinateur. L’installation passera ce réseau en privé.",
+      "solution": "Si vous n’êtes pas chez vous, installez plutôt la Station à votre retour."
+    }
+  },
+  "access": {
+    "title": "Choisissez votre accès",
+    "text": "Il protège cet ordinateur et vous sert à l’ouvrir depuis vos appareils.",
+    "account": {
+      "title": "Avec un compte KyberNow",
+      "badge": "Conseillé",
+      "text": "L’ordinateur apparaît sur tous vos appareils, chez vous comme en voyage.",
+      "button": "Connecter un compte",
+      "create": "Créer un compte",
+      "help": "Vous tapez votre mot de passe sur la page de {relais}. La Station ne le voit pas.",
+      "relay": "Utiliser un autre relais",
+      "waiting": "Terminez sur la page du compte…",
+      "done": "Compte de {personne} connecté"
+    },
+    "local": {
+      "title": "Avec un mot de passe",
+      "text": "Il vaut pour cet ordinateur seulement, sans compte en ligne.",
+      "field": "Mot de passe",
+      "rule": "10 caractères au moins",
+      "show": "Afficher",
+      "hide": "Masquer",
+      "strength": {
+        "short": "Trop court",
+        "fair": "Acceptable",
+        "good": "Bon",
+        "strong": "Très bon"
+      },
+      "button": "Utiliser ce mot de passe",
+      "note": "Vous pourrez connecter un compte plus tard."
+    }
+  },
+  "progress": {
+    "title": "Installation en cours",
+    "tasks": {
+      "files": "Copie des fichiers",
+      "display": "Ajout de l’écran virtuel",
+      "controllers": "Ajout des manettes",
+      "sound": "Réglage du son",
+      "firewall": "Ouverture du pare-feu sur votre réseau",
+      "start": "Démarrage de la Station"
+    },
+    "minute": "Encore une minute environ",
+    "seconds": "Encore quelques secondes",
+    "done": "La Station est installée"
+  },
+  "device": {
+    "title": "Ajoutez votre premier appareil",
+    "text": "Scannez ce QR code avec votre téléphone ou votre tablette. Il ouvre KyberNow Link, ou la page pour l’installer.",
+    "qrLabel": "QR code pour ouvrir KyberNow Link",
+    "other": "Pour une télé ou un autre ordinateur, allez sur www.kybernow.app/telecharger.",
+    "network": "L’appareil doit être sur le même réseau que cet ordinateur.",
+    "waiting": "En attente de votre appareil…",
+    "found": "{appareil} demande l’accès",
+    "codeLabel": "Code à comparer",
+    "compare": "Le même code doit s’afficher sur l’iPhone.",
+    "trust": "Appareil de confiance",
+    "trustHelp": "Il pourra aussi changer les réglages de l’ordinateur.",
+    "accept": "Accepter cet appareil",
+    "refuse": "Refuser",
+    "accepted": "{appareil} est ajouté",
+    "later": "Plus tard"
+  },
+  "done": {
+    "title": "C’est fait",
+    "text": "Votre ordinateur s’affiche sur {appareil}.",
+    "noDevice": "Ouvrez KyberNow Link sur un appareil du même réseau. Cet ordinateur y apparaîtra.",
+    "tray": "La Station démarre avec l’ordinateur. Vous trouverez son icône près de l’horloge.",
+    "finish": "Terminer",
+    "add": "Ajouter un autre appareil",
+    "reboot": "Les manettes marcheront après un redémarrage. Tout le reste est prêt.",
+    "rebootNow": "Redémarrer maintenant"
+  },
+  "errors": {
+    "install": {
+      "title": "L’installation s’est arrêtée",
+      "text": "Un fichier n’a pas pu être copié. Réessayez, et si cela recommence, envoyez-nous le journal.",
+      "action": "Réessayer",
+      "log": "Voir le journal"
+    },
+    "updating": {
+      "title": "Une mise à jour est en cours",
+      "text": "Attendez qu’elle se termine, puis relancez l’installation.",
+      "action": "Réessayer"
+    },
+    "damaged": {
+      "title": "Le fichier d’installation est incomplet",
+      "text": "Téléchargez-le de nouveau sur www.kybernow.app.",
+      "action": "Ouvrir le site"
+    },
+    "relay": {
+      "title": "Le relais ne répond pas",
+      "text": "Vérifiez votre connexion à internet. Vous pouvez aussi choisir un mot de passe et connecter un compte plus tard.",
+      "action": "Réessayer"
+    },
+    "expired": {
+      "title": "La page du compte a expiré",
+      "text": "L’installation a continué. Il reste à connecter votre compte.",
+      "action": "Rouvrir la page"
+    },
+    "code": {
+      "title": "Les codes sont différents",
+      "text": "Refusez cette demande, puis recommencez depuis votre appareil.",
+      "action": "Refuser"
+    },
+    "noDevice": {
+      "title": "Votre appareil n’apparaît pas",
+      "text": "Vérifiez qu’il est sur le même réseau que cet ordinateur. Un Wi-Fi « invité » les sépare souvent.",
+      "action": "Chercher de nouveau"
+    }
+  },
+  "station": {
+    "installer": {
+      "installKybernowStation": "Installer KyberNow Station",
+      "kybernowStation": "KyberNow Station",
+      "oneThingToFixBefore": "Un point à régler avant d’installer",
+      "everythingElseIsReady": "Tout le reste est prêt.",
+      "theGraphicsDriverIsToo": "Le pilote de la carte graphique est trop ancien",
+      "youNeedVersionOrLater": "Il vous faut la version {requise} ou plus récente. Vous avez la {actuelle}. Mettez-le à jour sur le site de NVIDIA, puis revenez ici.",
+      "checkAgain": "Vérifier de nouveau",
+      "openTheNvidiaWebsite": "Ouvrir le site de NVIDIA",
+      "theInstallationStopped": "L’installation s’est arrêtée",
+      "theVirtualDisplayCouldntBe": "L’écran virtuel n’a pas pu être installé : Windows attend un redémarrage. Rien n’a été perdu.",
+      "kyberEngine": "Moteur Kyber",
+      "certificateOfThisComputer": "Certificat de cet ordinateur",
+      "virtualDisplay": "Écran virtuel",
+      "controllersAndSound": "Manettes et son",
+      "done": "Fait",
+      "stoppedHere": "Arrêté ici",
+      "toCome": "À venir",
+      "restartTheComputer": "Redémarrer l’ordinateur",
+      "tryAgain": "Réessayer",
+      "viewTheTechnicalDetail": "Voir le détail technique",
+      "theInstallationWillPickUp": "L’installation reprendra ici toute seule après le redémarrage.",
+      "theStationIsAlreadyOn": "La Station est déjà sur cet ordinateur",
+      "versionWhatShouldHappenTo": "Version {version}. Que faire de vos réglages ?",
+      "keepMySettings": "Garder mes réglages",
+      "yourDevicesReconnectWithNothing": "Vos appareils se reconnectent sans rien refaire. Seuls les programmes sont remplacés.",
+      "startAfresh": "Repartir de zéro",
+      "allYourDevicesWillLose": "Tous vos appareils perdront l’accès. Il faudra les ajouter de nouveau.",
+      "installVersion": "Installer la version {version}",
+      "macosAsksForThreePermissions": "macOS vous demande trois accords",
+      "turnOnKybernowStationIn": "Activez KyberNow Station dans chaque réglage. La ligne se coche toute seule.",
+      "allThreePermissionsAreGranted": "Les trois accords sont donnés",
+      "theStationCanShowThis": "La Station peut montrer cet écran, suivre vos commandes et envoyer le son.",
+      "screenRecording": "Enregistrement de l’écran",
+      "toSendThisMacsPicture": "Pour envoyer l’image de ce Mac à vos appareils.",
+      "accessibility": "Accessibilité",
+      "soThatYourKeyboardAnd": "Pour que votre clavier et votre souris pilotent ce Mac.",
+      "microphone": "Micro",
+      "toReadTheSoundOf": "Pour lire le son de la session. Votre vrai micro n’est jamais écouté.",
+      "openTheSetting": "Ouvrir le réglage",
+      "granted": "Accordé",
+      "later": "Plus tard",
+      "withoutThesePermissionsThePicture": "Sans ces accords, il manquera l’image, les commandes ou le son. Vous pourrez les donner plus tard depuis l’icône de la barre des menus.",
+      "continue": "Continuer",
+      "removeKybernowStationFromThis": "Retirer KyberNow Station de ce Mac ?",
+      "yourDevicesWillNoLonger": "Vos appareils ne pourront plus s’y connecter. Leurs apps KyberNow Link restent en place.",
+      "theAppTheEngineAnd": "L’app, le moteur et Admin",
+      "startingWithTheMacAnd": "Le démarrage avec le Mac et l’icône de la barre des menus",
+      "theKybernowSoundOutputSound": "La sortie son KyberNow : le son revient sur vos haut-parleurs",
+      "theThreePermissionsGrantedTo": "Les trois accords donnés à macOS",
+      "keepMySettingsAndMy": "Garder mes réglages et mes appareils",
+      "ifYouReinstallYourDevices": "Si vous réinstallez, vos appareils se reconnectent sans rien refaire.",
+      "macosWillAskForYour": "macOS vous demandera votre mot de passe pour retirer la sortie son.",
+      "uninstall": "Désinstaller",
+      "kybernowStationHasBeenRemoved": "KyberNow Station est retirée",
+      "yourSettingsAndDevicesAre": "Vos réglages et vos appareils sont gardés sur ce Mac."
+    }
+  }
+}

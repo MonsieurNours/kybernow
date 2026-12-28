@@ -1,0 +1,67 @@
+{
+ "entrees": {
+  "fonttools": "4.61.1",
+  "outil": "c597ef541e498dd0",
+  "styles": [
+   [
+    "mono",
+    400,
+    100
+   ],
+   [
+    "mono",
+    500,
+    100
+   ],
+   [
+    "text",
+    400,
+    100
+   ],
+   [
+    "text",
+    550,
+    100
+   ],
+   [
+    "text",
+    600,
+    100
+   ],
+   [
+    "text",
+    620,
+    100
+   ],
+   [
+    "text",
+    640,
+    125
+   ],
+   [
+    "text",
+    680,
+    112
+   ]
+  ],
+  "caracteres": "772a291460556c96",
+  "Archivo-wdth-wght.ttf": "0e094a7d3c7c4c25",
+  "MartianMono-wdth-wght.ttf": "c3467843ec1c2574"
+ },
+ "absents": {
+  "martian": "ĈĉĔĕĜĝĤĥĬĭĴĵŉŎŏŜŝſ  ⇥⇧≤≥⊞⌃⌘⌥✓",
+  "archivo": " ⇥⇧⊞⌃⌘⌥✓"
+ },
+ "images": {
+  "martian-400-100.ttf": "078909ecc1c10aa4",
+  "martian-500-100.ttf": "cd06ee7e45572e12",
+  "archivo-400-100.ttf": "0b6388bd98b33643",
+  "archivo-550-100.ttf": "2e5ea9ad52cc5514",
+  "archivo-600-100.ttf": "02d258f9c367c6d2",
+  "archivo-620-100.ttf": "0d61cd1fa17f7a0a",
+  "archivo-640-125.ttf": "d6cc14addef73221",
+  "archivo-680-112.ttf": "fb7624735b10ed6a",
+  "OFL-Archivo.txt": "108b4e57c9c796d3",
+  "OFL-MartianMono.txt": "ddafd2c3f37ef1d8"
+ }
+}

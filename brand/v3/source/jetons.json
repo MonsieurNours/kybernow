@@ -1,0 +1,185 @@
+{
+  "$comment": "Source unique des jetons de KyberNow 0.90 (direction Cristal), tirés à l'identique des maquettes validées (docs/refonte-0.90/cristal/style.css). `css` : la variable des maquettes. Modifier ce fichier, puis relancer brand/v3/tools/generer.mjs ; ne jamais retoucher brand/v3/produits/.",
+  "version": "0.90",
+  "colors": {
+    "background":        { "css": "e0",  "light": "#F2F5F6", "dark": "#05070A", "role": "Fond de l'app" },
+    "band":       { "css": "e1",  "light": "#E8EDEF", "dark": "#090D12", "role": "Bande, champ, groupe de choix" },
+    "surface":     { "css": "e2",  "light": "#FFFFFF", "dark": "#0E141A", "role": "Dalle, panneau" },
+    "relief":      { "css": "e3",  "light": "#F6F8F9", "dark": "#141B23", "role": "Tuile de code, surface posée sur une autre" },
+    "choiceActive": { "light": "#FFFFFF", "dark": "#141B23", "role": "Choix actif d'un groupe (style.css le force au blanc en clair)" },
+    "line":       { "css": "l1",  "light": "#D8E0E4", "dark": "#1E2832", "role": "Trait fin, bord de dalle, fond d'étiquette de logo" },
+    "lineStrong":  { "css": "l2",  "light": "#C3CED4", "dark": "#2B3742", "role": "Bord de bouton, de champ" },
+    "text":       { "css": "g",   "light": "#0B1117", "dark": "#E3EDF0", "role": "Texte" },
+    "textSecond": { "css": "g2",  "light": "#2F3B45", "dark": "#B4C2C9", "role": "Texte secondaire, texte d'étiquette de logo" },
+    "muted":     { "css": "br",  "light": "#55636E", "dark": "#8A99A3", "role": "Texte discret, choix inactif" },
+    "faint":   { "css": "fa",  "light": "#74828D", "dark": "#65737E", "role": "Bouton éteint, contour d'un état éteint" },
+    "ok":          { "css": "ok",  "light": "#138A4E", "dark": "#4CD68A", "role": "En ligne" },
+    "warn":   { "css": "av",  "light": "#A86A00", "dark": "#F5B841", "role": "Attention" },
+    "bad":      { "css": "er",  "light": "#C93A3A", "dark": "#FF6B6B", "role": "Erreur" },
+    "plaster":      { "css": "pla", "light": "#B9C4CA", "dark": "#E3EDF0", "role": "Moitié de plâtre du symbole" }
+  },
+  "tints": {
+    "spectre": {
+      "name": { "fr": "Spectre", "en": "Spectre" },
+      "accent":      { "css": "s",     "light": "#5340E6", "dark": "#9A8CFF", "role": "Lien, focus, repère" },
+      "fill":       { "css": "sa",    "light": "#5340E6", "dark": "#6D5BFF", "role": "Bouton principal, interrupteur allumé" },
+      "fillHover": { "css": "sa2",   "light": "#4331CC", "dark": "#7E6EFF", "role": "Bouton principal survolé" },
+      "onFill":    { "css": "son",   "light": "#FFFFFF", "dark": "#FFFFFF", "role": "Texte sur l'aplat" },
+      "sheath":       { "css": "gaine", "light": "#5340E6", "dark": "#6D5BFF", "role": "Gaine du trait de lumière" },
+      "beam":       { "css": "trait", "light": "#5340E6", "dark": "#F4F1FF", "role": "Trait de lumière d'un front" },
+      "dive": [0.50, 0.40, 1.0]
+    },
+    "glacier": {
+      "name": { "fr": "Glacier", "en": "Glacier" },
+      "accent":      { "css": "s",     "light": "#08779E", "dark": "#5CC8E8", "role": "Lien, focus, repère" },
+      "fill":       { "css": "sa",    "light": "#08779E", "dark": "#5CC8E8", "role": "Bouton principal, interrupteur allumé" },
+      "fillHover": { "css": "sa2",   "light": "#066385", "dark": "#7DD6F0", "role": "Bouton principal survolé" },
+      "onFill":    { "css": "son",   "light": "#FFFFFF", "dark": "#05070A", "role": "Texte sur l'aplat" },
+      "sheath":       { "css": "gaine", "light": "#08779E", "dark": "#1F9CC4", "role": "Gaine du trait de lumière" },
+      "beam":       { "css": "trait", "light": "#08779E", "dark": "#F1FBFF", "role": "Trait de lumière d'un front" },
+      "dive": [0.13, 0.60, 0.86]
+    },
+    "rubis": {
+      "$comment": "Réservée aux consoles : jamais proposée pour un ordinateur. Ni symbole ni logo dans cette teinte, et pas de plongée : une console est une stèle (`stele`).",
+      "console": true,
+      "name": { "fr": "Rubis", "en": "Ruby" },
+      "accent":      { "css": "s",     "light": "#B3286E", "dark": "#FF8FC2", "role": "Lien, focus, repère" },
+      "fill":        { "css": "sa",    "light": "#B3286E", "dark": "#C93A80", "role": "Bouton principal, interrupteur allumé" },
+      "fillHover":   { "css": "sa2",   "light": "#951D59", "dark": "#D9498F", "role": "Bouton principal survolé" },
+      "onFill":      { "css": "son",   "light": "#FFFFFF", "dark": "#FFFFFF", "role": "Texte sur l'aplat" },
+      "sheath":      { "css": "gaine", "light": "#B3286E", "dark": "#D9498F", "role": "Gaine du trait de lumière" },
+      "beam":        { "css": "trait", "light": "#B3286E", "dark": "#FFF1F8", "role": "Trait de lumière d'un front" }
+    }
+  },
+  "fixed": {
+    "core":              { "value": "#F4F1FF", "role": "Cœur du trait du symbole, tous thèmes et teintes" },
+    "adminPlasterLight":   { "value": "#9AA8B1", "role": "Les deux moitiés du symbole d'Admin, fond clair" },
+    "adminPlasterDark":  { "value": "#3A4652", "role": "Les deux moitiés du symbole d'Admin, fond sombre" },
+    "tileTop":          { "value": "#1A222B", "role": "Icône d'app, coin haut gauche du dégradé" },
+    "tileBottom":           { "value": "#05070A", "role": "Icône d'app, coin bas droit du dégradé" },
+    "smallIconFill":   { "value": "#9A8CFF", "role": "Moitié en cristal d'une icône d'app sous 32 px" },
+    "sessionGlass": { "value": "#090D12", "alpha": 0.88, "role": "Barre et panneaux en session, sur l'image (flou 26, saturation 1,25)" },
+    "sessionLine":   { "value": "#E3EDF0", "alpha": 0.15, "role": "Bord des panneaux en session" },
+    "sessionFrontFill": { "value": "#0A0E13", "alpha": 0.94, "role": "Fond d'un panneau en session pendant qu'un front avance : le flou est coupé" }
+  },
+  "fonts": {
+    "text": { "family": "Archivo", "file": "Archivo-wdth-wght", "fallback": ["Helvetica Neue", "Arial", "sans-serif"], "axes": { "wdth": [62, 125], "wght": [100, 900] } },
+    "mono": { "family": "Martian Mono", "file": "MartianMono-wdth-wght", "fallback": ["ui-monospace", "Menlo", "monospace"], "axes": { "wdth": [75, 112.5], "wght": [100, 800] } },
+    "digits": "Chiffres alignés et de même largeur (lnum, tnum) dans tout ce qui est KyberNow."
+  },
+  "styles": {
+    "title":        { "font": "text", "weight": 640, "width": 125, "tracking": -0.018, "leading": 1.06, "role": "Titres h1 à h3 ; la taille vient de l'écran" },
+    "body":        { "font": "text", "weight": 400, "width": 100, "size": 16, "tracking": 0, "leading": 1.45, "role": "Texte" },
+    "strong":         { "font": "text", "weight": 620, "width": 100, "tracking": 0, "role": "Gras dans le texte" },
+    "button":       { "font": "text", "weight": 600, "width": 100, "size": 15, "tracking": 0, "role": "Bouton" },
+    "buttonSmall":  { "font": "text", "weight": 600, "width": 100, "size": 14.5, "tracking": 0, "role": "Petit bouton" },
+    "buttonLarge":  { "font": "text", "weight": 600, "width": 100, "size": 17, "tracking": 0, "role": "Grand bouton" },
+    "buttonBare":     { "font": "text", "weight": 550, "width": 100, "size": 15, "tracking": 0, "role": "Bouton sans contour" },
+    "choice":        { "font": "text", "weight": 550, "width": 100, "size": 14.5, "tracking": 0, "role": "Choix d'un groupe" },
+    "field":        { "font": "text", "weight": 400, "width": 100, "size": 16, "tracking": 0, "role": "Champ de saisie" },
+    "fieldLabel":     { "font": "text", "weight": 600, "width": 100, "size": 14, "tracking": 0, "role": "Nom d'un champ" },
+    "code":         { "font": "mono", "weight": 500, "width": 100, "size": 26, "tracking": 0, "leading": 1, "role": "Tuiles d'un code" },
+    "measure":       { "font": "mono", "weight": 400, "width": 100, "relativeSize": 0.86, "tracking": -0.02, "role": "Codes, adresses, mesures dans une phrase" }
+  },
+  "radii": {
+    "knob":  { "value": 4,  "role": "Pastille d'un interrupteur" },
+    "control":    { "value": 6,  "role": "Bouton, choix actif, tuile de code" },
+    "toggle":     { "value": 7,  "role": "Interrupteur" },
+    "row":     { "value": 8,  "role": "Ligne survolée, avis en session" },
+    "group":    { "value": 9,  "role": "Groupe de choix, jaquette, bouton rond en session" },
+    "field":     { "value": 10, "role": "Champ, panneau en session" },
+    "window":   { "value": 12, "role": "Fenêtre, vignette" },
+    "panel":   { "value": 14, "role": "Panneau près de l'horloge, surfaces de la télé" },
+    "card":     { "value": 16, "role": "Dalle, carte, feuille" },
+    "dot":    { "value": 2,  "role": "Voyant d'état" }
+  },
+  "tile": { "radius": 0.225, "radiusSmall": 0.2, "mark": 0.62, "markSmall": 0.8, "smallBelow": 32, "edge": 0.008, "edgeMin": 1, "edgeAlpha": 0.12, "role": "Icône d'app, en part de son côté ; sous seuilPetit pixels, deux aplats remplacent les facettes" },
+  "chamfers": {
+    "$comment": "Pan à 45° au coin bas droit, longueur des côtés retirés (points). `boutonPrincipal` : dessiné par un dégradé à 315° dont le bord est à 7 points du coin le long de la diagonale, avec 0,6 point de lissage ; soit 7 × √2 = 9,9 points sur chaque côté.",
+    "primaryButton":   { "value": 9.9, "role": "Bouton principal" },
+    "notice":              { "value": 12,  "role": "Avis en session, petites surfaces" },
+    "sessionButton":   { "value": 13,  "role": "Pastille flottante" },
+    "session":           { "value": 16,  "role": "Barre et panneaux en session" },
+    "sessionCard":      { "value": 22,  "role": "Question au centre de l'image" },
+    "touchDrawer":     { "value": 26,  "role": "Tiroir en session, téléphone et tablette (coin haut gauche)" },
+    "sheet":           { "value": 28,  "role": "Test du profil Auto, grande feuille" },
+    "tvSession":       { "value": 30,  "role": "Barre en session, télé" },
+    "tvPanel":       { "value": 34,  "role": "Panneau en session, télé" },
+    "tvCard":         { "value": 40,  "role": "Question au centre, télé" }
+  },
+  "components": {
+    "buttonHeight":        { "value": 44, "role": "Bouton, hauteur minimale" },
+    "buttonPadding":          { "value": 18, "role": "Bouton, marge de côté" },
+    "buttonSmallPadding":     { "value": 14, "role": "Petit bouton, marge de côté (même hauteur)" },
+    "buttonLargeHeight":   { "value": 54, "role": "Grand bouton" },
+    "buttonLargePadding":     { "value": 28, "role": "Grand bouton, marge de côté" },
+    "buttonBarePadding":        { "value": 12, "role": "Bouton sans contour, marge de côté" },
+    "choicePadding":           { "value": 3,  "role": "Groupe de choix, marge autour des choix" },
+    "fieldHeight":         { "value": 46, "role": "Champ de saisie" },
+    "fieldPadding":           { "value": 14, "role": "Champ, marge de côté" },
+    "toggleWidth":         { "value": 46, "role": "Interrupteur" },
+    "toggleHeight":         { "value": 26, "role": "Interrupteur" },
+    "toggleKnob":        { "value": 18, "role": "Interrupteur, côté de la pastille" },
+    "toggleTravel":          { "value": 20, "role": "Interrupteur, course de la pastille" },
+    "focusWidth":           { "value": 2,  "role": "Contour du focus" },
+    "focusGap":           { "value": 3,  "role": "Écart du contour du focus" },
+    "iconStroke":           { "value": 1.6, "role": "Épaisseur d'un picto sur sa grille de 24" },
+    "iconScale":          { "value": 1.32, "role": "Côté d'un picto, en part de la taille du texte" },
+    "dotScale":         { "value": 0.62, "role": "Côté du voyant, en part de la taille du texte" }
+  },
+  "mixes": {
+    "hover":  { "value": 0.08, "role": "Bouton survolé : part de la couleur du texte" },
+    "press":   { "value": 0.15, "role": "Bouton enfoncé : part de la couleur du texte" },
+    "fillPress": { "value": 0.84, "role": "Bouton principal enfoncé : part de l'aplat, le reste en noir" }
+  },
+  "curves": {
+    "out":     { "value": [0.2, 0.9, 0.1, 1],    "role": "Ce qui arrive : ouvrir, passer, déplier, repère, cascade" },
+    "sym":   { "value": [0.6, 0, 0.2, 1],      "role": "Ce qui part : fermer, replier" },
+    "beam":      { "value": [0.3, 0, 0.5, 1],      "role": "Le trait de lumière traverse la coupe du bloc" },
+    "split":  { "value": [0.5, 0.04, 0.36, 1],  "role": "Les moitiés du bloc s'écartent" },
+    "join":  { "value": [0.35, 0, 0.2, 1],     "role": "Les moitiés du bloc se rejoignent" }
+  },
+  "motion": {
+    "$comment": "Durées en millisecondes, distances en points. Contrat : docs/mouvement.md.",
+    "open":   { "min": 250, "perPoint": 0.11, "max": 420, "curve": "out", "startAlone": 44, "startMin": 36, "startShare": 0.55, "items": { "duration": 260, "delayShare": 0.42, "shift": 7, "maxCount": 40, "curve": "out" } },
+    "close":   { "duration": 170, "curve": "sym", "endShare": 0.6 },
+    "swap":   { "duration": 260, "curve": "out", "leaveDuration": 90, "leaveShift": 18, "sizeThreshold": 1, "enterDelay": 12, "enterShift": 10 },
+    "expand":  { "open": 260, "openCurve": "out", "close": 170, "closeCurve": "sym", "enterDelay": 40 },
+    "marker":  { "duration": 240, "curve": "out" },
+    "cascade": { "duration": 240, "curve": "out", "step": 22, "maxDelay": 220, "shift": 14, "maxCount": 24 },
+    "reduced":  { "open": 120, "close": 90 },
+    "front":   { "thickness": 2, "inset": 1, "glow": [ { "blur": 10, "spread": 1, "alpha": 1 }, { "blur": 34, "spread": 4, "alpha": 0.45 } ], "fadeFrom": 0.5 },
+    "block":    { "beam": 360, "open": 690, "close": 640, "closeMinShare": 0.3, "beamOff": 360, "reducedBeam": 0, "reducedOpen": 220, "reducedClose": 200, "wake": 700, "crossfade": 420 },
+    "component": { "hover": 200, "enter": 320 }
+  },
+  "stele": {
+    "$comment": "La stèle : le bloc d'une console, même matière et même coupe qu'un ordinateur, debout. Longueurs en part de sa hauteur, sauf indication ; dessin et formules : docs/plongee.md. `hue`, `saturate` : ce qui change le cristal Spectre en Rubis (déjà fait dans les images produites).",
+    "width": 0.6, "half": 0.8, "radiusLarge": 0.075, "radiusSmall": 0.02,
+    "topOffset": -0.02, "topScale": 1.07, "bottomOffset": -0.015, "bottomScale": 1.05,
+    "hue": 64, "saturate": 1.12,
+    "beam": { "rest": 2, "lit": 4, "restColor": "#FFF1F8", "litColor": "#FFFAFD", "glow": ["#FFF1F8", "#FF8FC2", "#D9498F"], "off": "#05070A" },
+    "small": { "image": 0.84, "radiusLarge": 0.09, "radiusSmall": 0.03, "cutTop": 0.2, "cutBottom": 0.62, "gap": 0.02, "off": 0.5 },
+    "motion": { "beam": 300, "open": 720, "close": 560, "beamOff": 300, "power": 1.7, "travel": 0.92, "grow": 1.7 }
+  },
+  "startup": {
+    "$comment": "Démarrage (docs/refonte-0.90/DEMARRAGE.md) : l'image fixe du système, puis l'app qui la reprend au même endroit. Côtés du bloc et tailles en points (pixels pour les télés). Temps en millisecondes depuis la première image de l'app : [début, fin].",
+    "images": {
+      "iphone":    { "block": 150, "scales": [2, 3], "themes": ["light", "dark"] },
+      "ipad":      { "block": 200, "scales": [2], "themes": ["light", "dark"] },
+      "appletv":   { "block": 440, "scales": [1, 2], "themes": ["dark"] },
+      "android":   { "block": 132, "icon": 288, "visible": 192, "scales": [1, 1.5, 2, 3, 4], "themes": ["light", "dark"] },
+      "webos":     { "block": 457.6, "x": 384, "y": 322, "width": 1920, "height": 1080, "scales": [1], "themes": ["dark"] }
+    },
+    "normal":  { "wake": [0, 200], "beam": [90, 330], "move": [200, 560], "picture": [240, 600], "home": [330, 640], "homeShift": 10 },
+    "first":   { "move": [60, 420], "home": [200, 560] },
+    "title":   { "wake": [0, 200], "beamFrom": 90, "text": [180, 380], "reducedFade": 200 },
+    "slow":    { "say": 2000, "offer": 8000 }
+  },
+  "logo": {
+    "$comment": "Mise en page des logos, en part du corps du nom (1 = la taille du texte « KyberNow »). Le symbole d'un logo mesure 1,042 et le nom commence 0,34 après lui.",
+    "mark": 1.042, "markInset": -0.02, "gap": 0.34,
+    "kyberWeight": 480, "nowWeight": 720, "width": 125,
+    "tag": { "size": 0.26, "minSize": 9, "weight": 500, "leading": 1.42, "tracking": 0.02, "padLeft": 1.55, "padRight": 0.38, "radius": 0.08, "lift": -0.02, "insetRight": 0.2 },
+    "adminSheath": 2
+  }
+}

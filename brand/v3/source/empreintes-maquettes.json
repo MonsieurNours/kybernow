@@ -1,0 +1,10 @@
+{
+ "$comment": "Empreintes de ce que les essais ne peuvent pas relire valeur par valeur : mouvement.js, dont les relevés dépendent, et les polices (les fichiers OFL de la v2).",
+ "mouvement.js": "c1f1691d1814b05c",
+ "fonts": {
+  "Archivo-wdth-wght.ttf": "0e094a7d3c7c4c25",
+  "MartianMono-wdth-wght.ttf": "c3467843ec1c2574",
+  "web/Archivo-wdth-wght.woff2": "cbecdd61dd384015",
+  "web/MartianMono-wdth-wght.woff2": "df9a205746903bd8"
+ }
+}

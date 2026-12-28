@@ -1,0 +1,21 @@
+{
+  "images": [
+    {
+      "filename": "station-attention.png",
+      "idiom": "mac",
+      "scale": "1x"
+    },
+    {
+      "filename": "station-attention@2x.png",
+      "idiom": "mac",
+      "scale": "2x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "template-rendering-intent": "template"
+  }
+}

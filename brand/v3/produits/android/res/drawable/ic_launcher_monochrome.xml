@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produit par brand/v3/tools/generer.mjs depuis brand/v3/source : ne pas retoucher à la main. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="M38.82 32.57L70.32 32.57C70.75 32.57 71.14 32.83 71.31 33.23C71.47 33.63 71.38 34.1 71.07 34.4L34.4 71.07C34.1 71.38 33.63 71.47 33.23 71.31C32.83 71.14 32.57 70.75 32.57 70.32L32.57 38.82C32.57 35.37 35.37 32.57 38.82 32.57Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M75.43 37.68L75.43 69.18C75.43 72.63 72.63 75.43 69.18 75.43L37.68 75.43C37.25 75.43 36.86 75.17 36.69 74.77C36.53 74.37 36.62 73.9 36.93 73.6L73.6 36.93C73.9 36.62 74.37 36.53 74.77 36.69C75.17 36.86 75.43 37.25 75.43 37.68Z" />
+</vector>

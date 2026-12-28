@@ -309,6 +309,8 @@ git add site/updates/appcast.xml && git commit -m "Flux des mises à jour : reco
 | Relay | Linux | `cargo test --locked --workspace` of `server/relay` and its tunnel |
 | Measurement bench | Linux | `cargo build --locked` of `tools/banc`, which recompiles `apps/core/src/adaptive.rs` |
 
+`.github/workflows/identite.yml`, at every push and pull request to `main` or `refonte-0.90` that touches `brand/v3`, `docs/refonte-0.90`, `apps/core/rules` or the 0.90 texts: the source in `brand/v3` equal to the mockups, its outputs, images and catalogues up to date, and the motion maths (`kybernow-rules`) against the mockup's measurements. A few seconds, no browser.
+
 `.github/workflows/relay-image.yml` runs the relay tests again before building the Docker image: a regression does not reach the relays, which update themselves every night. Its version (manual run) goes through the script's environment, never into its text.
 
 What it does not cover:
