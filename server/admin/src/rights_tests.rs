@@ -1687,12 +1687,15 @@ async fn une_invitation_rejouee_n_epuise_pas_ses_places() {
     };
     let places = || s.invites.all()[0].devices.clone();
     let works = |h: HeaderMap| async move { call(s, Path::Tunnel, &Method::GET, "/api/stream/info", &h, "").await.0 == StatusCode::OK };
-    // Donné à l'instant : une seconde demande ne le reprend pas à qui va s'en servir.
+    // Donné à l'instant : une seconde demande ne le reprend pas à qui va s'en servir,
+    // et n'en prend pas une autre.
     let fresh = join("ipad", HeaderMap::new()).await.1;
     s.rights.age(50);
-    let twice = join("ipad", HeaderMap::new()).await.1;
-    assert_eq!(places().len(), 2);
-    assert!(s.kyber.users().unwrap().iter().filter(|u| u.username == fresh["username"] || u.username == twice["username"]).count() == 2);
+    let (status, v) = join("ipad", HeaderMap::new()).await;
+    assert_eq!((status, v["error"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("too_many")));
+    assert!((1..=10).contains(&v["retry_after"].as_u64().unwrap()));
+    assert_eq!(places(), ["ipad"]);
+    assert!(s.kyber.users().unwrap().iter().any(|u| u.username == fresh["username"]));
     let mut last = Value::Null;
     for _ in 0..8 {
         s.rights.age(61);
@@ -1720,6 +1723,35 @@ async fn une_invitation_rejouee_n_epuise_pas_ses_places() {
     join("ipad-2", own(&first)).await;
     assert_eq!(places().len(), 3);
     assert!(works(own(&first)).await);
+}
+
+/// Des réponses perdues, coup sur coup : les autres appareils gardent leurs
+/// places, et celles jamais servies leur reviennent au bout d'une minute.
+#[tokio::test]
+async fn des_reponses_perdues_ne_ferment_pas_l_invitation() {
+    let st = station();
+    let s = &st.s;
+    let (_, c) = call(s, Path::Lan, &Method::POST, "/api/invites", &admin_cookie(s), r#"{"name":"App Review","days":7}"#).await;
+    let join = |id: String| {
+        let body = json!({ "code": c["invite"]["code"], "password": c["password"], "device": { "id": id, "name": "Appareil" } }).to_string();
+        async move { call(s, Path::Tunnel, &Method::POST, "/api/pair/invite", &HeaderMap::new(), &body).await }
+    };
+    let places = || s.invites.all()[0].devices.clone();
+    // Arrivées ensemble : une seule place.
+    let (a, b, d) = tokio::join!(join("ipad".into()), join("ipad".into()), join("ipad".into()));
+    assert_eq!([a.0, b.0, d.0].iter().filter(|s| **s == StatusCode::OK).count(), 1);
+    for i in 0..4 {
+        assert_eq!(join(format!("autre-{i}")).await.0, StatusCode::OK);
+    }
+    // Pleine, et tout vient d'être donné.
+    assert_eq!(join("ami".into()).await.0, StatusCode::CONFLICT);
+    // Une place qui a servi reste prise ; une autre se libère, une seule.
+    let used = s.rights.accounts_of("autre-0").remove(0);
+    s.rights.note_used(&used);
+    s.rights.age(61);
+    assert_eq!(join("ami".into()).await.0, StatusCode::OK);
+    let now = places();
+    assert!(now.len() == 5 && now.contains(&"ami".to_string()) && now.contains(&"autre-0".to_string()), "{now:?}");
 }
 
 /// Une place d'invitation ne se remplace que par qui en prouve l'accès.

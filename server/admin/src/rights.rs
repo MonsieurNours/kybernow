@@ -335,19 +335,32 @@ impl Rights {
         }
     }
 
-    /// Parmi `devices`, ceux de cette invitation, l'appareil `id` dont l'accès,
-    /// donné depuis plus d'une minute, n'a jamais servi (`id`, ou `id#…` s'il
-    /// était entré à part).
-    pub fn unused_place(&self, devices: &[String], id: &str) -> Option<String> {
+    /// Parmi `devices`, ceux d'une invitation, les places dont l'accès n'a
+    /// jamais servi, et depuis combien de secondes il est donné.
+    fn unused_places(&self, devices: &[String]) -> Vec<(String, u64)> {
         let stored = self.stored();
-        let given_before = now_secs().saturating_sub(UNUSED_KEPT);
+        let now = now_secs();
         devices
             .iter()
-            .find(|d| {
-                let mut accounts = stored.accounts.values().filter(|e| e.device.as_deref() == Some(d.as_str())).peekable();
-                same_device(d, id) && accounts.peek().is_some() && accounts.all(|e| e.role == Role::Invited && e.unused && e.since <= given_before)
+            .filter_map(|d| {
+                let accounts: Vec<&Entry> = stored.accounts.values().filter(|e| e.device.as_deref() == Some(d.as_str())).collect();
+                let given = accounts.iter().map(|e| e.since).max()?;
+                accounts.iter().all(|e| e.role == Role::Invited && e.unused).then(|| (d.clone(), now.saturating_sub(given)))
             })
-            .cloned()
+            .collect()
+    }
+
+    /// Une place à reprendre, donnée depuis plus d'une minute sans avoir servi :
+    /// celle de l'appareil `id` (`id`, ou `id#…` s'il était entré à part), ou,
+    /// sans `id`, de n'importe lequel.
+    pub fn unused_place(&self, devices: &[String], id: Option<&str>) -> Option<String> {
+        self.unused_places(devices).into_iter().find(|(d, age)| *age >= UNUSED_KEPT && id.is_none_or(|id| same_device(d, id))).map(|(d, _)| d)
+    }
+
+    /// L'appareil `id` a déjà une place donnée à l'instant, pas encore servie :
+    /// les secondes à attendre avant d'en demander une autre.
+    pub fn place_just_given(&self, devices: &[String], id: &str) -> Option<u64> {
+        self.unused_places(devices).into_iter().filter(|(d, _)| same_device(d, id)).find_map(|(_, age)| UNUSED_KEPT.checked_sub(age).filter(|left| *left > 0))
     }
 
     /// Le compte n'existe plus : son rôle non plus.
