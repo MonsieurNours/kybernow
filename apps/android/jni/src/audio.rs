@@ -10,12 +10,13 @@
 //! du tampon demandé).
 //!
 //! Le tampon d'AAudio s'ouvre à sa taille la plus grande : tout ce qu'il
-//! contient retarde le son. Il est ramené à deux salves de la sortie, puis
-//! agrandi d'une salve à chaque coupure ([`Tuner`]).
+//! contient retarde le son. Il est ramené à deux salves de la sortie,
+//! agrandi d'une salve à chaque coupure, puis raccourci quand la sortie tient
+//! de nouveau ([`Tuner`]).
 
 use std::mem::ManuallyDrop;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -39,12 +40,15 @@ const RATE: i32 = 48_000;
 /// Paniquer là, garde du Mutex tenue, empoisonnait la session (fin
 /// « session.internal ») ou arrêtait l'app depuis un export JNI. La panique
 /// est rattrapée ici (et écrite au journal par le crochet de panique).
-struct Stream(ManuallyDrop<AudioStream>);
+struct Stream(ManuallyDrop<AudioStream>, u32);
+
+/// Le numéro de chaque flux ouvert : le fil qui mesure le sien s'arrête quand un autre le remplace.
+static OPENED: AtomicU32 = AtomicU32::new(0);
 unsafe impl Send for Stream {}
 
 impl Stream {
     fn new(s: AudioStream) -> Self {
-        Self(ManuallyDrop::new(s))
+        Self(ManuallyDrop::new(s), OPENED.fetch_add(1, Ordering::Relaxed))
     }
 }
 
@@ -176,17 +180,32 @@ fn open(engine: Arc<AudioEngine>, slot: Arc<Mutex<Option<Stream>>>, closed: Arc<
     if closed.load(Ordering::Acquire) {
         return;
     }
+    let mine = stream.1;
     let previous = slot.lock().unwrap_or_else(|e| e.into_inner()).replace(stream);
     drop(previous);
-    // Une fois la sortie installée : son retard réel, téléviseur ou ampli HDMI non compris, au journal.
-    std::thread::sleep(Duration::from_secs(5));
-    if closed.load(Ordering::Acquire) {
-        return;
-    }
-    if let Some(s) = slot.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+    // Une fois la sortie installée : son retard réel, téléviseur ou ampli HDMI non compris, au journal et aux
+    // statistiques ; puis toutes les 30 secondes au journal, tant que cette sortie joue.
+    let mut waited = 0;
+    loop {
+        std::thread::sleep(Duration::from_secs(1));
+        waited += 1;
+        if closed.load(Ordering::Acquire) {
+            return;
+        }
+        let guard = slot.lock().unwrap_or_else(|e| e.into_inner());
+        // Une autre sortie l'a remplacée : son propre fil la mesure.
+        let Some(s) = guard.as_ref().filter(|s| s.1 == mine) else { return };
+        if waited % 5 != 0 {
+            continue;
+        }
         let size_ms = s.buffer_size_in_frames() as f64 * 1000.0 / s.sample_rate().max(1) as f64;
-        let real = measured_latency_ms(s).map_or("inconnu".to_string(), |ms| format!("{ms:.0} ms"));
-        log::info!("son : retard de la sortie {real}, tampon {size_ms:.1} ms après {} coupure(s)", s.x_run_count());
+        let (real, cuts) = (measured_latency_ms(s), s.x_run_count());
+        drop(guard);
+        shared.listener().void("onAudioOutput", "(ID)V", &[JValue::Int(channels), JValue::Double(size_ms)]);
+        if waited == 5 || waited % 30 == 0 {
+            let real = real.map_or("inconnu".to_string(), |ms| format!("{ms:.0} ms"));
+            log::info!("son : retard de la sortie {real}, tampon {size_ms:.1} ms après {cuts} coupure(s)");
+        }
     }
 }
 
@@ -215,7 +234,7 @@ fn build(
             let out = unsafe { std::slice::from_raw_parts_mut(data as *mut f32, n) };
             fill.fill(out, frames);
             let size = stream.buffer_size_in_frames();
-            if let Some(more) = tuner.next(stream.x_run_count(), size, stream.frames_per_burst(), stream.buffer_capacity_in_frames())
+            if let Some(more) = tuner.next(stream.x_run_count(), size, stream.frames_per_burst(), stream.buffer_capacity_in_frames(), frames as i32, stream.sample_rate())
                 && let Ok(size) = stream.set_buffer_size_in_frames(more)
             {
                 fill.set_output_latency_ms(size as f64 * 1000.0 / stream.sample_rate().max(1) as f64);
