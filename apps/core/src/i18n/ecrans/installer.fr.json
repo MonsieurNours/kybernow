@@ -9,7 +9,6 @@
   "stepLabel": "Étape {n} sur {m}",
   "back": "Retour",
   "close": "Fermer",
-  "minimize": "Réduire",
   "welcome": {
     "title": "Bienvenue",
     "text": "Installez la Station sur cet ordinateur pour le retrouver sur vos autres écrans.",
@@ -78,14 +77,6 @@
         "help": "Choisis parmi ceux qui sont libres sur cet ordinateur.",
         "action": "Modifier"
       }
-    },
-    "ports": {
-      "title": "Ports réseau",
-      "text": "À changer seulement si votre box ou votre pare-feu le demande.",
-      "session": "Port des sessions",
-      "admin": "Port d’Admin",
-      "button": "Utiliser ces ports",
-      "cancel": "Annuler"
     }
   },
   "problems": {
@@ -120,9 +111,7 @@
       "help": "Vous tapez votre mot de passe sur la page de {relais}. La Station ne le voit pas.",
       "relay": "Utiliser un autre relais",
       "waiting": "Terminez sur la page du compte…",
-      "done": "Compte de {personne} connecté",
-      "soon": "La page du compte s’ouvrira dès que la Station sera prête.",
-      "opened": "Terminez dans votre navigateur."
+      "done": "Compte de {personne} connecté"
     },
     "local": {
       "title": "Avec un mot de passe",
@@ -139,20 +128,6 @@
       },
       "button": "Utiliser ce mot de passe",
       "note": "Vous pourrez connecter un compte plus tard."
-    },
-    "relay": {
-      "title": "Utiliser un autre relais",
-      "text": "Un relais installé chez vous ou par votre organisation. Il a ses propres comptes.",
-      "field": "Adresse du relais",
-      "help": "Par exemple relais.exemple.org. Sans port, c’est le 443.",
-      "checking": "Vérification…",
-      "bad": "Cette adresse n’est pas complète.",
-      "unreachable": "Ce relais ne répond pas.",
-      "ready": "Relais trouvé, version {version}",
-      "noAccounts": "Relais trouvé, sans comptes. La Station s’en servira pour le partage et l’accès hors de chez vous.",
-      "button": "Utiliser ce relais",
-      "default": "Revenir au relais de KyberNow",
-      "cancel": "Annuler"
     }
   },
   "progress": {
@@ -167,9 +142,7 @@
     },
     "minute": "Encore une minute environ",
     "seconds": "Encore quelques secondes",
-    "done": "La Station est installée",
-    "now": "En cours",
-    "lead": "Vous pouvez laisser cette fenêtre de côté."
+    "done": "La Station est installée"
   },
   "device": {
     "title": "Ajoutez votre premier appareil",
@@ -180,7 +153,7 @@
     "waiting": "En attente de votre appareil…",
     "found": "{appareil} demande l’accès",
     "codeLabel": "Code à comparer",
-    "compare": "Le même code doit s’afficher sur {appareil}.",
+    "compare": "Le même code doit s’afficher sur l’iPhone.",
     "trust": "Appareil de confiance",
     "trustHelp": "Il pourra aussi changer les réglages de l’ordinateur.",
     "accept": "Accepter cet appareil",
@@ -203,8 +176,7 @@
       "title": "L’installation s’est arrêtée",
       "text": "Un fichier n’a pas pu être copié. Réessayez, et si cela recommence, envoyez-nous le journal.",
       "action": "Réessayer",
-      "log": "Voir le journal",
-      "other": "Rien n’a été perdu. Réessayez, et si cela recommence, envoyez-nous le journal."
+      "log": "Voir le journal"
     },
     "updating": {
       "title": "Une mise à jour est en cours",
@@ -235,9 +207,6 @@
       "title": "Votre appareil n’apparaît pas",
       "text": "Vérifiez qu’il est sur le même réseau que cet ordinateur. Un Wi-Fi « invité » les sépare souvent.",
       "action": "Chercher de nouveau"
-    },
-    "driver": {
-      "website": "Ouvrir le site de {marque}"
     }
   },
   "station": {
@@ -298,23 +267,5 @@
       "kybernowStationHasBeenRemoved": "KyberNow Station est retirée",
       "yourSettingsAndDevicesAre": "Vos réglages et vos appareils sont gardés sur ce Mac."
     }
-  },
-  "kept": {
-    "title": "Cet ordinateur a gardé vos réglages"
-  },
-  "removal": {
-    "title": "Retirer KyberNow Station de cet ordinateur ?",
-    "items": {
-      "0": "L’app, le moteur et Admin",
-      "1": "Le démarrage avec l’ordinateur et l’icône près de l’horloge",
-      "2": "L’écran virtuel et l’ouverture du pare-feu",
-      "3": "Les réglages de Windows changés à l’installation"
-    },
-    "note": "Le pilote des manettes reste en place : d’autres logiciels peuvent s’en servir.",
-    "running": "La Station est en cours de retrait…",
-    "kept": "Vos réglages et vos appareils sont gardés sur cet ordinateur.",
-    "gone": "Vos réglages et la liste de vos appareils sont effacés.",
-    "failed": "La Station n’a pas pu être retirée",
-    "cancel": "Annuler"
   }
 }

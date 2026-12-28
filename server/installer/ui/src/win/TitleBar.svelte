@@ -1,6 +1,6 @@
 <!-- La barre de titre de Windows : la fenêtre n'a pas de cadre. -->
 <script lang="ts">
-  import { tx } from '$cristal/texts'
+  import { tx } from './texts'
   import { mark } from '../../../../../brand/v3/produits/web/symboles.js'
   import { app } from './state.svelte'
   import { send, uninstalling } from './bridge'

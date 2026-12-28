@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { Button, Dot, Field, Icon } from '$cristal'
-  import { tx } from '$cristal/texts'
+  import { tx } from './texts'
   import { send } from './bridge'
   import Relay from './Relay.svelte'
   import { app, connect, setPassword, strength, useLocal } from './state.svelte'

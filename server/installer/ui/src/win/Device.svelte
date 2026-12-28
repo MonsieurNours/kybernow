@@ -1,7 +1,7 @@
 <script lang="ts">
   import qrcode from 'qrcode-generator'
   import { Button, CodeTiles, Dot, Toggle } from '$cristal'
-  import { lang, tx } from '$cristal/texts'
+  import { lang, tx } from './texts'
   import { answer, app, DOWNLOAD, finish } from './state.svelte'
 
   const T = (key: string, vars = {}) => tx('installer', `device.${key}`, vars)

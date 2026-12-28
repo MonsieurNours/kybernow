@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button, Field, Surface, Toggle } from '$cristal'
-  import { tx } from '$cristal/texts'
+  import { tx } from './texts'
   import { send } from './bridge'
   import { app, replies } from './state.svelte'
 
