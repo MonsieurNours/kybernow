@@ -17,3 +17,10 @@ export function wheelScale(mode: number, windowsChromium: boolean, pageHeight: n
   if (mode === 2) return pageHeight
   return windowsChromium ? WINDOWS_CHROMIUM : 1
 }
+
+/** Le sens horizontal qu'attend l'ordinateur : l'injecteur de Kyber sous Windows va vers la gauche quand `dx` est
+ * positif, à l'inverse du protocole, de Linux et du Mac (docs/link-ui.md, « Molette »). La page vient toujours de la
+ * Station : son système suffit, sans l'annonce que suivent les apps. */
+export function wheelSign(platform: string): 1 | -1 {
+  return platform === 'windows' ? -1 : 1
+}

@@ -10,7 +10,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import Mark from '../lib/Mark.svelte'
-  import { t } from '../lib/i18n/index.svelte'
+  import { i18n, t } from '../lib/i18n/index.svelte'
   import Icon from '../lib/Icon.svelte'
   import { applyKeys, AutoKeyboard, type Keys, type Said } from './autokeyboard'
   import { PointerBar } from './bar.svelte'
@@ -430,6 +430,7 @@
       allowed: () => ({ keyboard: s.canKbm, mouse: s.canKbm }),
       // Un clavier d'Apple a sa touche ⌘ : elle part comme ⌘, sans échange.
       swapControl: () => s.stationMac && !isAppleDevice && prefs.controlAsCommand,
+      platform: () => i18n.platform,
     })
     installPointerGate(() => s.controls.pointerAllowed())
     installAbsoluteMouse()

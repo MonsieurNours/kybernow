@@ -31,15 +31,15 @@ async fn depot_page_etat_envoi_unique_et_retrait() {
     assert!(journal::is_token(&id) && journal::is_token(&owner), "{v}");
     assert_eq!(v["expires_in"], 3600);
 
-    // La page : son script, sa politique de contenu (la seule page avec un script hors des comptes).
+    // La page : son script, sa politique de contenu (la seule qui parle au relais).
     let page = https(&relay, &pki.roots, DOMAIN, "GET", &format!("/journal/{id}"), &[("accept-language", "fr-FR")]).await.unwrap();
     assert_eq!(page.status, 200);
     assert_eq!(page.headers.get("content-security-policy").unwrap(), JOURNAL_POLICY);
     assert_eq!(page.headers.get("referrer-policy").unwrap(), "no-referrer");
-    assert!(page.body.contains("/assets/journal.js?v=") && page.body.contains("Journal de KyberNow Link"), "{}", page.body);
+    assert!(page.body.contains("/assets/journal.js?v=") && page.body.contains("Le journal de KyberNow Link"), "{}", page.body);
     assert!(!page.body.contains(&owner), "le jeton de l'appareil n'est pas dans la page");
     let other = https(&relay, &pki.roots, DOMAIN, "GET", "/", &[]).await.unwrap();
-    assert!(!other.headers.get("content-security-policy").unwrap().to_str().unwrap().contains("script-src"), "les autres pages restent sans script");
+    assert!(!other.headers.get("content-security-policy").unwrap().to_str().unwrap().contains("connect-src"), "les autres pages ne demandent rien au relais");
     let bad = https(&relay, &pki.roots, DOMAIN, "GET", "/journal/court", &[]).await.unwrap();
     assert_eq!(bad.status, 404);
 

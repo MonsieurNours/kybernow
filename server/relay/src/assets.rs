@@ -26,8 +26,21 @@ const JOURNAL_JS: &str = include_str!("../assets/journal.js");
 /// Le fuseau du navigateur pour les dates de fin (REL-29), écrit à la main.
 const TZ_JS: &str = include_str!("../assets/tz.js");
 
-/// Les icônes de la page d'accueil, écrites en ligne dans la page.
-pub const ICONS: &str = include_str!("../assets/icons-symbols.html");
+/// Les pages de la 0.90 : les jetons de `brand/v3`, la mise en page écrite à la main, le script de
+/// l'accueil (les six cases du code). Jetons, symbole, pictos et images du bloc sont des copies de
+/// `brand/v3`, écrites par `brand/v3/tools/generer.mjs` (`source/copies.json`).
+const TOKENS_3: &str = include_str!("../assets/jetons.css");
+const RELAIS_CSS: &str = include_str!("../assets/relais.css");
+const ACCUEIL_JS: &str = include_str!("../assets/accueil.js");
+/// Le symbole de KyberNow Share : le favicon, et le logo des pages ([`crate::ui::logo`]).
+pub const SYMBOL: &str = include_str!("../assets/share-glacier.svg");
+const GLACIER_DAY: &[u8] = include_bytes!("../assets/bloc/glacier-jour.webp");
+const GLACIER_NIGHT: &[u8] = include_bytes!("../assets/bloc/glacier-nuit.webp");
+const OFF_DAY: &[u8] = include_bytes!("../assets/bloc/eteint-jour.webp");
+const OFF_NIGHT: &[u8] = include_bytes!("../assets/bloc/eteint-nuit.webp");
+const CRYSTAL: &[u8] = include_bytes!("../assets/bloc/cristal.webp");
+/// Les pictos, écrits en ligne dans les pages ([`crate::ui::pic`]).
+pub const PICTOS: &str = include_str!("../assets/pictos.svg");
 
 /// Un fichier servi.
 pub struct Asset {
@@ -36,14 +49,15 @@ pub struct Asset {
 }
 
 /// Les noms servis sous `/assets/`.
-pub const NAMES: [&str; 9] = ["share.css", "archivo.woff2", "martian-mono.woff2", "kybernow-share-dark.svg", "kybernow-favicon.svg", "passkey.js", "tz.js", "journal.js", "kybernow-share-mail.png"];
+pub const NAMES: [&str; 17] = ["relais.css", "accueil.js", "share-glacier.svg", "glacier-jour.webp", "glacier-nuit.webp", "eteint-jour.webp", "eteint-nuit.webp", "cristal.webp", "share.css", "archivo.woff2", "martian-mono.woff2", "kybernow-share-dark.svg", "kybernow-favicon.svg", "passkey.js", "tz.js", "journal.js", "kybernow-share-mail.png"];
 
 /// Les huit premiers chiffres hexadécimaux du SHA-256 des fichiers.
 pub fn version() -> &'static str {
     static VERSION: OnceLock<String> = OnceLock::new();
     VERSION.get_or_init(|| {
         let mut input = Vec::new();
-        for part in [TOKENS.as_bytes(), STYLE.as_bytes(), ARCHIVO, MARTIAN_MONO, LOGO.as_bytes(), FAVICON.as_bytes(), PASSKEY_JS.as_bytes(), TZ_JS.as_bytes(), JOURNAL_JS.as_bytes()] {
+        for part in [TOKENS.as_bytes(), STYLE.as_bytes(), ARCHIVO, MARTIAN_MONO, LOGO.as_bytes(), FAVICON.as_bytes(), PASSKEY_JS.as_bytes(), TZ_JS.as_bytes(), JOURNAL_JS.as_bytes(),
+            TOKENS_3.as_bytes(), RELAIS_CSS.as_bytes(), ACCUEIL_JS.as_bytes(), SYMBOL.as_bytes(), GLACIER_DAY, GLACIER_NIGHT, OFF_DAY, OFF_NIGHT, CRYSTAL] {
             input.extend_from_slice(&(part.len() as u64).to_le_bytes());
             input.extend_from_slice(part);
         }
@@ -63,9 +77,23 @@ fn css() -> &'static str {
     CSS.get_or_init(|| format!("{TOKENS}\n{STYLE}").replace("__V__", version()))
 }
 
+/// Celle des pages de la 0.90.
+fn relais_css() -> &'static str {
+    static CSS: OnceLock<String> = OnceLock::new();
+    CSS.get_or_init(|| format!("{TOKENS_3}\n{RELAIS_CSS}").replace("__V__", version()))
+}
+
 pub fn get(name: &str) -> Option<Asset> {
     let (mime, body): (&'static str, &'static [u8]) = match name {
         "share.css" => ("text/css; charset=utf-8", css().as_bytes()),
+        "relais.css" => ("text/css; charset=utf-8", relais_css().as_bytes()),
+        "accueil.js" => ("text/javascript; charset=utf-8", ACCUEIL_JS.as_bytes()),
+        "share-glacier.svg" => ("image/svg+xml", SYMBOL.as_bytes()),
+        "glacier-jour.webp" => ("image/webp", GLACIER_DAY),
+        "glacier-nuit.webp" => ("image/webp", GLACIER_NIGHT),
+        "eteint-jour.webp" => ("image/webp", OFF_DAY),
+        "eteint-nuit.webp" => ("image/webp", OFF_NIGHT),
+        "cristal.webp" => ("image/webp", CRYSTAL),
         "archivo.woff2" => ("font/woff2", ARCHIVO),
         "martian-mono.woff2" => ("font/woff2", MARTIAN_MONO),
         "kybernow-share-dark.svg" => ("image/svg+xml", LOGO.as_bytes()),
@@ -109,7 +137,6 @@ mod tests {
         assert!(ARCHIVO.len() < 70_000, "Archivo : {} octets", ARCHIVO.len());
         assert!(MARTIAN_MONO.len() < 25_000, "Martian Mono : {} octets", MARTIAN_MONO.len());
         assert!(ARCHIVO.starts_with(b"wOF2") && MARTIAN_MONO.starts_with(b"wOF2"));
-        assert!(ICONS.contains("<symbol id=\"game-controller\""));
     }
 
     #[test]
@@ -118,6 +145,7 @@ mod tests {
         for bad in ["http:", "https:", "fetch(", "XMLHttpRequest", "import ", "eval(", "innerHTML", "localStorage", "document.cookie"] {
             assert!(!PASSKEY_JS.contains(bad), "passkey.js : {bad}");
             assert!(!TZ_JS.contains(bad), "tz.js : {bad}");
+            assert!(!ACCUEIL_JS.contains(bad), "accueil.js : {bad}");
         }
         assert!(PASSKEY_JS.contains("navigator.credentials.create") && PASSKEY_JS.contains("navigator.credentials.get"));
         assert!(PASSKEY_JS.len() < 6_000, "passkey.js : {} octets", PASSKEY_JS.len());

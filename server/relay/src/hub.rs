@@ -359,6 +359,7 @@ async fn refuse(conn: &Conn, tx: Ctl, writer: tokio::task::JoinHandle<()>, code:
 
 impl Hub {
     pub fn new(cfg: Arc<Config>, certs: Arc<CertStore>, banlist: Arc<Banlist>, accounts: Option<Arc<Accounts>>) -> Arc<Hub> {
+        crate::ui::set_host(&cfg.domain);
         let now = Instant::now();
         let cap = (cfg.global_cap_mbps > 0).then(|| {
             // Sans verrou : il est pris à chaque paquet (REL-34).
@@ -1238,6 +1239,11 @@ impl Hub {
         let station = self.station(station).filter(|s| s.browser_tls)?;
         let header = StreamHeader::new(StreamKind::BrowserTls, browser, ip, Some(host.into()));
         open_to_station(&station, header).await
+    }
+
+    /// Le port où les navigateurs joignent le relais.
+    pub fn browser_port(&self) -> u16 {
+        self.link_port.load(Ordering::Relaxed)
     }
 
     /// L'origine où le navigateur ouvre la Station : `https://<id>.<tls_zone>` quand elle est

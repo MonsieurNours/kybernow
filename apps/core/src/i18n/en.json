@@ -7,6 +7,13 @@
     "invalid": "unreadable response from Admin: {error}",
     "no_request_id": "request ID missing"
   },
+  "station_offer": {
+    "update": "KyberNow Station {version} is available for this computer. About a minute.",
+    "update_away": "KyberNow Station {version} is available for this computer. It will be unreachable for a few minutes while it installs.",
+    "installing": "Updating the Station…",
+    "setup": "KyberNow Station {version} is available. It installs on the computer, with the installer.",
+    "away": "KyberNow Station {version} is available. Install it at home from a trusted device, or at the computer."
+  },
   "station": {
     "unsupported": "this version of KyberNow Station can’t do this: update it from Admin"
   },
@@ -21,6 +28,7 @@
     "unknown": "None of the computers you have switched on is on its network, or knows it yet.",
     "no_pass": "For another computer to wake this one, update KyberNow Station on it, then open the app once on its network.",
     "chosen_off": "The computer chosen in “Woken by” is not on.",
+    "unknown_to_it": "This computer cannot wake that one: turn both on once at the same time, on the same network.",
     "not_offered": "{par} is on, but does not take wake requests from this device.",
     "too_old": "Update KyberNow Station on {par} so that it can wake your other computers.",
     "no_target": "the computer’s network card is unknown: the app learns it from KyberNow Station (0.5.0 or later) while the computer is on",
@@ -469,6 +477,8 @@
     }
   },
   "computer": {
+    "video_changed": "This video changed during the download: try again.",
+    "file_gone": "This file is no longer on the computer.",
     "startup_off": "Once shut down and turned back on, the computer can no longer be reached remotely: the Station will have to be opened on it.",
     "lent": "The computer is lent: its settings are on hold until the loan ends.",
     "not_trusted": "To change these settings, make this device a trusted device in Admin.",
