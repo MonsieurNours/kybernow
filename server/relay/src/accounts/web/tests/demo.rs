@@ -61,7 +61,7 @@ fn remise_a_neuf_et_apres_suppression() {
     let mut b = w.browser_at("17.0.0.1");
     assert_eq!(location(&b.sign_in(DEMO, "un autre mot de passe")), "/compte/ordinateurs?lang=fr");
     // Supprimé (Apple essaie la suppression) : la commande le recrée.
-    assert!(w.acc.db().delete_account(id).unwrap());
+    assert!(w.acc.db().delete_account(id).unwrap().is_some());
     w.acc.make_demo(DEMO, "", PASSWORD, "st-demo").unwrap();
     assert!(w.acc.db().account_by_email(DEMO).unwrap().is_some());
     // Refus : le propriétaire, un ordinateur inconnu, deux ordinateurs du même nom.

@@ -270,8 +270,8 @@ fn connecter_une_app_par_la_fenetre_du_systeme() {
     // Garde-fou 4 : un e-mail au propriétaire la première fois, pas ensuite.
     assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1);
     let notice = w.mail("ana@exemple.org");
-    assert_eq!(notice.subject, "Nouvel appareil sur PC du salon");
-    assert!(notice.text.contains("iPad de Léa vient d’ouvrir PC du salon pour la première fois"));
+    assert_eq!(notice.subject, "Un nouvel appareil ouvre PC du salon");
+    assert!(notice.text.contains("Un nouvel appareil a ouvert PC du salon") && notice.text.contains("iPad de Léa") && notice.text.contains("https://share.test/compte?lang=fr"));
     api(&w, true, "/v1/access", Some(&token), json!({ "station": st }));
     assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1);
     let account = w.acc.db().account_by_email("ana@exemple.org").unwrap().unwrap();

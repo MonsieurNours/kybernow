@@ -56,14 +56,6 @@ pub fn run(list: &Path) -> usize {
     let sketches = bench.join("../../docs/refonte-0.90/cristal/img");
     crate::images::install(move |n| {
         let n = n.trim_start_matches("img/");
-        // Deux jaquettes sont une photo que la maquette cadre à gauche : `coupe:<part>:<photo>`.
-        if let Some((at, n)) = n.strip_prefix("coupe:").and_then(|r| r.split_once(':')) {
-            let p = webp(&sketches.join(n))?;
-            let w = (p.height() as f32 * 2.0 / 3.0).round();
-            let mut o = Pixmap::new(w as u32, p.height())?;
-            o.draw_pixmap(-((p.width() as f32 - w) * at.parse::<f32>().ok()? / 100.0).round() as i32, 0, p.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
-            return Some(o);
-        }
         Pixmap::load_png(images.join(n)).ok().or_else(|| webp(&sketches.join(n)))
     });
     dispo::show_all(true);
@@ -475,7 +467,7 @@ fn machine(c: &Value, d: &Value, list: usize) -> Machine {
         let when = c["quand"][k].as_str().unwrap_or("").to_string();
         let opened = when != tx("link.titles.jamais");
         Entry {
-            title: Title { id: k.into(), initials: initials(&name), name, source: g("origineNom"), app: t["app"] == true, favourite: c["favoris"].as_array().is_some_and(|l| l.iter().any(|x| x == k)), cover: Some(match k { "valrouge" => "coupe:27:jeu.webp".into(), "veilleuse" => "coupe:22:jeu2.webp".into(), _ => g("jaquette") }), tone: 0, when },
+            title: Title { id: k.into(), initials: initials(&name), name, source: g("origineNom"), app: t["app"] == true, favourite: c["favoris"].as_array().is_some_and(|l| l.iter().any(|x| x == k)), cover: Some(g("jaquette")), tone: 0, when },
             source: g("origine"),
             // Les maquettes montrent ces titres-là par une photo entière ; les données n'en gardent qu'une copie réduite.
             big: Some(match k { "valrouge" => "img/jeu.webp".into(), "veilleuse" => "img/jeu2.webp".into(), "maquette" => "img/pro.webp".into(), "montage" => "img/pro2.webp".into(), _ => g("image") }),

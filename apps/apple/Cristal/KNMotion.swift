@@ -132,6 +132,7 @@ struct KNSurface<Content: View>: View {
     @State private var frame: CGRect = .zero
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.knFrozen) private var frozen
+    @Environment(\.knUnit) private var u
 
     var body: some View {
         Group {
@@ -155,7 +156,7 @@ struct KNSurface<Content: View>: View {
 
     @ViewBuilder private func drawn(at ms: Double?) -> some View {
         let g = gesture
-        let shape = KNCutShape(radius: radius, chamfer: chamfer)
+        let shape = KNCutShape(radius: radius * u, chamfer: chamfer * u)
         if let g, let ms, !reduce {
             let d = g.front.distance(at: ms)
             content()
@@ -184,7 +185,7 @@ struct KNSurface<Content: View>: View {
         mounted = true
         if reduce { return }
         let resuming = gesture.map { ($0.front, $0.ms(.now)) }
-        let front = MotionFront.open(size, chamfer: chamfer, command: command, resuming: resuming)
+        let front = MotionFront.open(size, chamfer: chamfer * u, command: command, resuming: resuming)
         run(KNGesture(front: front, start: .now, arrivals: resuming == nil))
     }
 
@@ -194,8 +195,9 @@ struct KNSurface<Content: View>: View {
             after(KN.Motion.reducedClose) { if !shown { retire() } }
             return
         }
-        let resuming = gesture.map { ($0.front, $0.ms(.now)) }
-        run(KNGesture(front: .close(size, chamfer: chamfer, command: command, resuming: resuming), start: .now, arrivals: false))
+        // Figée (vitrine), elle part toujours d'une surface entière.
+        let resuming = frozen != nil ? nil : gesture.map { ($0.front, $0.ms(.now)) }
+        run(KNGesture(front: .close(size, chamfer: chamfer * u, command: command, resuming: resuming), start: .now, arrivals: false))
     }
 
     private func run(_ g: KNGesture) {
@@ -265,11 +267,11 @@ struct KNPage<ID: Hashable, Content: View>: View {
     var body: some View {
         TimelineView(.animation(paused: start == nil || frozen != nil)) { time in
             let ms = start.map { frozen ?? time.date.timeIntervalSince($0) * 1000 }
-            ZStack(alignment: .topLeading) {
-                content(id)
-                    .id(id)
-                    .environment(\.knPageMoment, ms.map { KNPageMoment(ms: $0, back: back) })
-                if let leaving, let ms, ms < KN.Motion.swapLeaveDuration {
+            // L'ancienne page se retire par-dessus, sans retenir la taille de la surface.
+            content(id)
+                .id(id)
+                .environment(\.knPageMoment, ms.map { KNPageMoment(ms: $0, back: back) })
+                .overlay(alignment: .topLeading) { if let leaving, let ms, ms < KN.Motion.swapLeaveDuration {
                     let a = MotionArrival.leaving(back: back, at: ms)
                     content(leaving)
                         .fixedSize(horizontal: false, vertical: true)
@@ -277,8 +279,7 @@ struct KNPage<ID: Hashable, Content: View>: View {
                         .offset(a.offset)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
-                }
-            }
+                } }
         }
         .animation(reduce ? nil : KN.Motion.swapCurve.animation(KN.Motion.swapDuration), value: id)
         .onAppear { shownID = id }
@@ -332,7 +333,29 @@ private struct KNListItem: ViewModifier {
     }
 }
 
+/// Un élément d'une surface qui change aussi de page : il paraît au passage du
+/// front, puis, d'une page à l'autre, en cascade de haut en bas.
+private struct KNPiece: ViewModifier {
+    /// Une fois posé, plus rien autour : un dessin calé sur le pixel le reste.
+    let settles: Bool
+    @Environment(\.knFront) private var front
+    @Environment(\.knPageMoment) private var page
+    @ViewBuilder func body(content: Content) -> some View {
+        if settles, front == nil, page == nil { content } else { moving(content) }
+    }
+
+    private func moving(_ content: Content) -> some View {
+        let f = front, p = page
+        return content.visualEffect { c, geo in
+            let r = geo.frame(in: .named(KNFrontMoment.space))
+            let a = p.map { MotionArrival.page(Int(max(0, r.minY / 48)), back: $0.back, at: $0.ms) } ?? f.map { $0.front.item(r, at: $0.ms) }
+            return c.opacity(a?.opacity ?? 1).offset(a?.offset ?? .zero)
+        }
+    }
+}
+
 extension View {
+    func knPiece(settles: Bool = false) -> some View { modifier(KNPiece(settles: settles)) }
     /// Le `index`-ième bloc d'une `KNPage`.
     func knPageItem(_ index: Int) -> some View { modifier(KNPageItem(index: index)) }
     /// Le `index`-ième élément d'une liste apparue à `since` (nil : déjà là).

@@ -29,7 +29,8 @@ struct KNStepMark: View {
 
     var body: some View {
         // Les halos débordent de la marque : la toile est plus grande qu'elle.
-        let spill = side
+        // Un nombre entier de points : la toile tombe sur les pixels, la marque reste à sa place exacte.
+        let spill = side.rounded(.up)
         Canvas { ctx, _ in
             ctx.translateBy(x: spill, y: spill)
             let m = KN.StepMark.margin, k = side / (48 + 2 * m)
