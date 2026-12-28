@@ -251,8 +251,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                     snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) shortcuts.remind() }
                 }
                 launch {
-                    snapshotFlow { ui.anything || cui.keyboard != null || cui.cantDisplay }.combine(state.capsule) { a, c -> a || c != null }
-                        .collect { visible -> overlay.visibility = if (visible && !left) View.VISIBLE else View.GONE }
+                    ui.followOverlay({ cui.keyboard != null || cui.cantDisplay }) { visible -> overlay.visibility = if (visible && !left) View.VISIBLE else View.GONE }
                 }
                 launch {
                     // La barre ou le menu s'ouvre : la console reçoit une manette au repos ; ils se ferment : la manette lui revient.

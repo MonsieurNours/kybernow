@@ -106,6 +106,8 @@ private fun icon(c: Capsule): String? = when (c) {
     is Capsule.GamepadConnected, Capsule.PadsUnavailable -> Icons.pad
     is Capsule.ShareRequest, is Capsule.LendRequest, is Capsule.ShareRights, is Capsule.LendNotice, is Capsule.LendHostNotice -> Icons.guests
     is Capsule.RecordingNotice -> Icons.recordings
+    Capsule.ByRelay -> Signs.globe
+    is Capsule.Back -> Icons.ok
     is Capsule.MicNotice, Capsule.MicNoAccess -> Icons.micro
     is Capsule.CameraNotice -> Signs.camera
     is Capsule.PenNotice -> Icons.stylet
@@ -126,19 +128,21 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
         val aside = if (!tv && ui.barOpen && beside) 416.dp else 0.dp
         val pyro = pyroNotice(ui)
         val network = otherNetwork(ui)
-        val weak = weakNetwork(ui, t)
         val capsule = c?.takeUnless { it is Capsule.Reconnecting || it is Capsule.ResolutionLowered && pyro != null }
-        val asks = capsule is Capsule.ShareRequest || capsule is Capsule.LendRequest || capsule == null
-        val answers = asks && !quiet && (capsule != null || pyro != null || network != null || weak != null)
+        val asks = capsule is Capsule.ShareRequest || capsule is Capsule.LendRequest || capsule is Capsule.Weak || capsule == null
+        val answers = asks && !quiet && (capsule != null || pyro != null || network != null)
         if (tv) SideEffect { ui.noticeAsks = answers }
         if (asks && quiet) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp).padding(end = if (asks) aside else 0.dp).then(if (tv && answers) Modifier.focusRequester(ui.notice).focusGroup() else Modifier), if (low && !asks) Alignment.BottomCenter else Alignment.TopCenter) { when {
             capsule is Capsule.ShareRequest -> NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.capsule.value = null } }) { ui.shareOpen = true })
             capsule is Capsule.LendRequest -> NoticeCard(capsuleText(capsule), icon = Icons.lend, offers = listOf(Offer(t.session("common.show"), true) { ui.actions.lend() }))
+            capsule is Capsule.Weak -> NoticeCard(
+                capsuleText(capsule), icon = Signs.pulse, detail = t.session("weakNetwork.theBitrateWentFromTo", "n" to "${capsule.from}", "m" to "${capsule.to}"), warn = true,
+                offers = listOf(Offer(t.session("weakNetwork.seeWhy"), true) { ui.state.capsule.value = null; ui.statsOpen = true }),
+            )
             capsule != null -> NoticeCard(capsuleText(capsule), icon = icon(capsule))
             pyro != null -> Pyro(ui, pyro)
             network != null -> NoticeCard(network.title, icon = Icons.network, detail = network.text, warn = true, offers = listOf(Offer(network.action, true) { network.go() }, Offer(t.session("common.close")) { network.close() }))
-            weak != null -> NoticeCard(t.session("weakNetwork.theNetworkIsSlowingDown"), icon = Signs.pulse, detail = weak, warn = true, offers = listOf(Offer(t.session("weakNetwork.seeWhy"), true) { ui.weakShown = false; ui.statsOpen = true }))
         } }
     }
 }
@@ -149,29 +153,6 @@ private fun answers(t: Texts, answer: ((Boolean) -> Unit)?, see: () -> Unit) =
 @Composable
 private fun Pyro(ui: SessionUi, n: PyroNotice) =
     NoticeCard(n.title, icon = Signs.pulse, detail = n.text, warn = true, offers = listOf(Offer(stringResource(R.string.pyrowave_switch_hevc), true) { ui.actions.switchToHevc() }, Offer(texts().session("common.close")) { ui.pyroBanner = false }))
-
-/** « Le réseau ralentit » : le débit est tombé sous les deux tiers de celui voulu depuis trois secondes. Une fois toutes les dix minutes au plus. */
-@Composable
-private fun weakNetwork(ui: SessionUi, t: Texts): String? {
-    if (ui.guest || ui.borrower || ui.console != null || pyroActive(ui)) return null
-    val sec by ui.state.second.collectAsState()
-    var since by remember { mutableLongStateOf(0L) }
-    var said by remember { mutableLongStateOf(-600_000L) }
-    var text by remember { mutableStateOf("") }
-    LaunchedEffect(sec) {
-        val g = sec?.target ?: return@LaunchedEffect
-        val now = ui.state.clockMs()
-        if (g.bitrate * 3 >= g.profile * 2) { since = 0; return@LaunchedEffect }
-        if (since == 0L) since = now
-        if (now - since >= 3000 && now - said >= 600_000) {
-            said = now
-            text = t.session("weakNetwork.theBitrateWentFromTo", "n" to "${(g.profile / 1_000_000.0).roundToInt()}", "m" to "${(g.bitrate / 1_000_000.0).roundToInt()}")
-            ui.weakShown = true
-        }
-    }
-    LaunchedEffect(ui.weakShown) { if (ui.weakShown) { delay(9000); ui.weakShown = false } }
-    return text.takeIf { ui.weakShown && it.isNotEmpty() }
-}
 
 /** Menu fermé, en haut à gauche : l'enregistrement et son temps, la caméra, le micro. */
 @Composable

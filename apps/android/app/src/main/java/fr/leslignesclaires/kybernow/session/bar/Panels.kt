@@ -242,6 +242,7 @@ internal fun ControlsPanel(ui: SessionUi) {
                 }
                 first = false
             }
+            if (!tv && ui.padShown) ui.settings?.let { set -> Switch(t.session("common.hapticFeedback"), set.padHaptics > 0) { on -> ui.actions.change { it.copy(padHaptics = if (on) 2 else 0) } } }
             if (ui.mousePlugged && allowed && ui.console == null) Line(t.session("common.mouse"), t.session("souris.autoSwitchesToTheGame"), under = true, first = first) {
                 Segments(t.session("common.mouse"), listOf(0 to t.session("mouseChoice.auto"), 1 to t.session("mouseChoice.desktop"), 2 to t.session("mouseChoice.game")), ui.mouseMode) { ui.actions.setMouseMode(it) }
             }

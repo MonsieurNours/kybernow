@@ -104,6 +104,7 @@ internal object Signs {
     const val pulse = "M3 12h4l2.5 -6l4 12l2.5 -6h5"
     const val now = "M4 12h12M11 6.5l5.5 5.5l-5.5 5.5M20 5v14"
     const val help = "M12 20a8 8 0 1 0 0 -16a8 8 0 0 0 0 16zM9.8 9.8a2.3 2.3 0 1 1 3.3 2.1c-.8 .4 -1.1 1 -1.1 1.8M12 16v.8"
+    const val globe = "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"
     const val dot = "M12 17.5a5.5 5.5 0 1 0 0 -11a5.5 5.5 0 0 0 0 11z"
     const val erase = "M9 6h12v12H9l-6 -6zM12.5 9.5l5 5M17.5 9.5l-5 5"
 }

@@ -1,5 +1,9 @@
 package fr.leslignesclaires.kybernow.session
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -235,8 +239,8 @@ class SessionUi(
     var pinned by mutableStateOf(false)
     /** Partir arrêterait un enregistrement ou un partage : la question est posée. */
     var leaveAsk by mutableStateOf(false)
-    /** « Le réseau ralentit » est montré. */
-    var weakShown by mutableStateOf(false)
+    /** La session a quelque chose à montrer par-dessus l'image ; faux : l'interface n'est même pas composée. */
+    var overlaid by mutableStateOf(true)
     /** À la télé, Retour depuis un panneau : le focus revient sur « Reprendre ». */
     var recenter by mutableStateOf(0)
     /** À la télé : le focus est dans le panneau, pas sur la barre. */
@@ -244,6 +248,8 @@ class SessionUi(
     /** À la télé : l'avis à boutons affiché, que la flèche du haut atteint depuis la barre. */
     val notice = androidx.compose.ui.focus.FocusRequester()
     var noticeAsks by mutableStateOf(false)
+    /** Vitrine seulement : le panneau montre sa fin. */
+    var bottom = false
     fun leave() { if (!guest && !borrower && (state.recording.value?.active == true || state.share.value?.guests?.isNotEmpty() == true)) leaveAsk = true else actions.quit() }
     var keyboardOpen by mutableStateOf(false)
     /** Ouvert par l'ordinateur sur un champ de texte (docs/clavier-automatique.md), et les touches de ce champ. */
@@ -390,7 +396,16 @@ class SessionUi(
     val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || typing || leaveAsk || giveBackConfirm || shortcutsOpen
 
     /** Quelque chose est à l'écran par-dessus l'image (l'avis des raccourcis compris, qui ne prend rien). */
-    val anything get() = passageDone && !leaving && (covering || padShown || pinned || reminder != null)
+    val anything get() = passageDone && !leaving && (covering || padShown || pinned || reminder != null || pyroBanner || otherNetwork || mic.sent)
+
+    /** Suit ce qu'il y a à montrer ; [extra] : ce qu'une partie PlayStation ajoute. Au départ d'un menu, le temps de son mouvement. */
+    suspend fun followOverlay(extra: () -> Boolean = { false }, show: (Boolean) -> Unit) {
+        combine(snapshotFlow { anything || extra() }, state.capsule, state.witness) { a, c, w -> a || c != null || w && passageDone && !leaving }.distinctUntilChanged().collectLatest { on ->
+            if (!on) delay(380)
+            overlaid = on
+            show(on)
+        }
+    }
 
     /** La session s'arrête : plus un menu ni une feuille. */
     fun closeAll() {
@@ -516,6 +531,10 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
     val ended by ui.state.ended.collectAsState()
     val role by ui.state.shareRole.collectAsState()
     val covered = fr.leslignesclaires.kybernow.session.bar.asked(ui)
+    pyroWatch(ui)
+    networkWatch(ui)
+    // Rien à montrer : rien de composé non plus. L'image a l'écran pour elle, aucune mesure ne fait travailler l'interface.
+    if (!ui.overlaid) return
     AppFrame(if (ui.tv) fr.leslignesclaires.kybernow.core.FormFactor.TV else fr.leslignesclaires.kybernow.core.FormFactor.PHONE, Appearance.DARK, alwaysDark = true) {
         Box(Modifier.fillMaxSize()) {
             // Sous la liste des raccourcis ouverte, rien ne s'atteint (lecteur d'écran compris) : elle garde la main.
@@ -549,6 +568,10 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
 internal fun capsuleText(c: Capsule): String = when (c) {
     is Capsule.Reconnecting -> stringResource(R.string.capsule_reconnecting, c.attempt, c.max)
     Capsule.Relaunched -> stringResource(R.string.capsule_relaunched)
+    is Capsule.Back -> texts().session("connectionLost.youreBackAfterAS", "n" to "${c.seconds}")
+    Capsule.ByRelay -> texts().session("relayNotice.awayFromHomeThePicture")
+    is Capsule.Weak -> texts().session("weakNetwork.theNetworkIsSlowingDown")
+    Capsule.WhereMenu -> texts().session("arrival.pullTheMenuInFrom")
     is Capsule.ModeChanged -> stringResource(if (c.back) R.string.capsule_mode_back else R.string.capsule_mode_changed, c.width, c.height)
     is Capsule.Fallback -> if (c.level >= 2) stringResource(R.string.capsule_fallback_420) else stringResource(R.string.capsule_fallback_bitrate, c.mbps)
     is Capsule.Adapting -> stringResource(R.string.capsule_adapting, c.width, c.height)
@@ -600,6 +623,7 @@ private fun KeyRow(ui: SessionUi, modifier: Modifier) {
     val keyboard = LocalSoftwareKeyboardController.current
     // Le champ garde toujours un caractère : l'effacement se voit comme une suppression.
     var value by remember { mutableStateOf(TextFieldValue(" ", TextRange(1))) }
+    var functions by remember { mutableStateOf(false) }
     val keys = ui.keyboardKeys
     LaunchedEffect(keys) { focus.requestFocus(); keyboard?.show() }
     FoldWithSystemKeyboard(ui)
@@ -638,12 +662,15 @@ private fun KeyRow(ui: SessionUi, modifier: Modifier) {
                 for ((code, label) in stickyKeys(ui.mac)) {
                     KeyCap(label, selected = code in ui.sticky) { ui.sticky = if (code in ui.sticky) ui.sticky - code else ui.sticky + code }
                 }
+                if (!ui.mac) KeyCap(stringResource(R.string.keys_delete)) { ui.actions.key(Sc.DELETE) }
+                // Les touches de fonction se déplient à la demande : la rangée reste courte.
+                KeyCap("F1–F12", selected = functions) { functions = !functions }
+                if (functions) Sc.F.forEachIndexed { i, c -> KeyCap("F${i + 1}") { ui.actions.key(c) } }
                 KeyCap("←") { ui.actions.key(Sc.LEFT) }
                 KeyCap("↓") { ui.actions.key(Sc.DOWN) }
                 KeyCap("↑") { ui.actions.key(Sc.UP) }
                 KeyCap("→") { ui.actions.key(Sc.RIGHT) }
                 KeyCap(keysDetail(ui)) { ui.actions.shortcut(Shortcut.rowKey(ui.mac)) }
-                Sc.F.forEachIndexed { i, c -> KeyCap("F${i + 1}") { ui.actions.key(c) } }
             }
             Command({ ui.actions.openKeyboard(false) }, Modifier.size(44.dp), label = texts().session("clavier.hideTheKeyboard")) { Box(contentAlignment = Alignment.Center) { Sign(KnTokens.Icons.bas, 1.3f, Glass.second) } }
         }
@@ -691,14 +718,6 @@ private fun KeyCap(label: String, modifier: Modifier = Modifier, selected: Boole
         Box(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) { KText(label, KnStyle.body(14.7f, 560), color = if (selected) p.onFill else Glass.text, maxLines = 1, shaded = false) }
     }
 }
-
-
-
-/** La largeur d'une tuile et sa marge : cinq tuiles font toute la largeur du menu. */
-private const val tileWidth = 168f
-private const val tilePad = 14f
-
-
 
 /** La touche que montrent la tuile « Touches » et la rangée du clavier de l'écran : « Ctrl+Alt+Suppr », « ⌥ ⌘ Échap » face à un Mac. */
 @Composable

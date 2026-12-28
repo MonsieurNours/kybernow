@@ -17,6 +17,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import fr.leslignesclaires.kybernow.KyberNowApp
+import fr.leslignesclaires.kybernow.core.LendCodeView
+import fr.leslignesclaires.kybernow.core.LendDuration
+import fr.leslignesclaires.kybernow.core.LendHostState
+import fr.leslignesclaires.kybernow.core.LendSteam
+import fr.leslignesclaires.kybernow.core.LendView
+import fr.leslignesclaires.kybernow.core.ShareRelay
+import fr.leslignesclaires.kybernow.core.ShareState
 import fr.leslignesclaires.kybernow.core.RecordingState
 import fr.leslignesclaires.kybernow.core.RecordingTexts
 import fr.leslignesclaires.kybernow.core.RouteInfo
@@ -137,8 +144,23 @@ internal fun sessionScreens() = with(VitrineScreens) {
         screen("etat.reprise") { state.capsule.value = Capsule.Reconnecting(1, 5) }
         if (!tv) screen("micro", open = true) { t -> micChoice = true; mic = Mic(on = true, state = Mic.ON, lit = true, sent = true, label = t.session("common.microphone"), tile = t.session("micro.on")); state.capsule.value = Capsule.MicNotice(t.session("micro.microphoneSentTo", "n" to computerName)) }
         if (!tv) screen("manette") { padShown = true }
+        if (!tv) screen("manette.complete") { padShown = true; pad.setLayout(true) }
+        if (!tv) screen("clavier") { keyboardOpen = true }
+        screen("ouvert.travail", open = true) { settings = HostSettings(profile = Profile.DESKTOP); profile = Profile.DESKTOP }
+        screen("etat.relais") { relayed(); state.capsule.value = Capsule.ByRelay }
+        screen("etat.relais.ouvert", open = true) { relayed() }
+        screen("etat.directe.ouvert", open = true)
+        screen("etat.faible") { slow(); state.capsule.value = Capsule.Weak(49, 24) }
+        screen("etat.faible.ouvert", open = true) { slow() }
+        screen("pan.partage.code", panel = Panel.SHARE) { state.share.value = shared("305718", "305 718") }
+        screen("pan.preter.code", panel = Panel.SHARE, tab = 1) { t -> state.lend.value = LendView(true, LendHostState.FREE, code = LendCodeView("864207", "864 207", "kybernow://join?code=864207", "https://share.kybernow.app/j/864207", LendDuration.TWO_HOURS, LendSteam.FRIEND, null, ShareRelay.JOINED)) }
+        for ((id, p) in listOf("ordi" to Panel.COMPUTER, "stats" to Panel.STATS, "image" to Panel.PICTURE, "son" to Panel.SOUND, "commandes" to Panel.CONTROLS)) screen("pan.$id.bas", panel = p) { bottom = true }
     }
 }
+
+private fun SessionUi.relayed() { state.route.value = RouteInfo(RouteTransport.RELAY, "share.kybernow.app", 12.0, 3.5) }
+private fun SessionUi.slow() { state.second.value = state.second.value?.copy(latencyMs = 28.0, target = TargetBitrate(24_000_000, 49_000_000, 1)) }
+private fun shared(code: String, text: String) = ShareState(code, text, "kybernow://join?host=pc.local&code=$code", "https://share.kybernow.app/j/$code", emptyList(), ShareRelay.JOINED)
 
 @Composable
 private fun SessionFrame(s: Shot, d: VitrineData.Lang, tv: Boolean, ui: SessionUi) = Box(Modifier.fillMaxSize().background(Color(0xFF05070A))) {

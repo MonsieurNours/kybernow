@@ -89,7 +89,9 @@ private fun link(ui: SessionUi): Link {
     val t = texts()
     val p = LocalCristal.current
     val sec by ui.state.second.collectAsState()
-    val weak by ui.state.strained.collectAsState()
+    val strained by ui.state.strained.collectAsState()
+    // Faible : le débit est tombé sous les deux tiers de celui voulu.
+    val weak = strained || sec?.target?.let { it.bitrate > 0 && it.bitrate * 3 < it.profile * 2 } == true
     val c by ui.state.capsule.collectAsState()
     val ms = sec?.latencyMs?.let { t.session("common.ms", "n" to String.format(LocalConfiguration.current.locales[0], "%.1f", it)) }.orEmpty()
     return when {
@@ -363,14 +365,15 @@ private fun DrawerPanel(ui: SessionUi, p: Panel, loose: Boolean) {
             }
             Close(ui)
         }
-        Scrolled(Modifier.then(if (loose) Modifier.weight(1f, fill = false) else Modifier.weight(1f))) { Box(Modifier.padding(1.1f.em, (if (p == Panel.PICTURE && LocalLow.current) 0.55f else 0.9f).em, 1.1f.em, 1.4f.em).pageItem(0)) { PanelBody(ui, p) } }
+        Scrolled(ui.bottom, Modifier.then(if (loose) Modifier.weight(1f, fill = false) else Modifier.weight(1f))) { Box(Modifier.padding(1.1f.em, (if (p == Panel.PICTURE && LocalLow.current) 0.55f else 0.9f).em, 1.1f.em, 1.4f.em).pageItem(0)) { PanelBody(ui, p) } }
     }
 }
 
 /** Ce qui dépasse défile, et s'estompe en bas tant qu'il reste à lire. */
 @Composable
-private fun Scrolled(modifier: Modifier, content: @Composable () -> Unit) {
+private fun Scrolled(bottom: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
     val s = rememberScrollState()
+    if (bottom) LaunchedEffect(s.maxValue) { s.scrollTo(s.maxValue) }
     Box(
         modifier.graphicsLayer { compositingStrategy = if (s.maxValue in 1 until Int.MAX_VALUE) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
             drawContent()
@@ -516,7 +519,7 @@ private fun BoxScope.TvPanel(ui: SessionUi, at: Map<Panel, Pair<Float, Float>>, 
                 KText(title(ui, p), KnStyle(false, 640, 112f, 31.2f, 1.06f), color = Glass.text, maxLines = 2, title = true, shaded = false, fit = true)
                 if (p == Panel.PICTURE) KText(receivedLine(ui), KnStyle(false, 450, 84f, 20.8f, 1.3f), Modifier.padding(top = 0.15f.em), Glass.text, maxLines = 1, shaded = false, fit = true)
             }
-            Scrolled(Modifier.weight(1f, fill = false)) { Box(Modifier.padding(start = 1.5f.em, end = 1.5f.em, bottom = 1.3f.em)) { PanelBody(ui, p) } }
+            Scrolled(ui.bottom, Modifier.weight(1f, fill = false)) { Box(Modifier.padding(start = 1.5f.em, end = 1.5f.em, bottom = 1.3f.em)) { PanelBody(ui, p) } }
         }
     }
 }

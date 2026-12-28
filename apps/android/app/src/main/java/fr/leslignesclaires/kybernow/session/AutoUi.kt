@@ -30,8 +30,8 @@ import kotlinx.coroutines.delay
  * tout seul après 8 s. Une fois par session, hôte seulement, dès que le chemin de la session est connu.
  */
 @Composable
-internal fun otherNetwork(ui: SessionUi): NetworkNotice? {
-    val result = ui.autoResult ?: return null
+internal fun networkWatch(ui: SessionUi) {
+    val result = ui.autoResult ?: return
     val route by ui.state.route.collectAsState()
     val known = route != null
     LaunchedEffect(known) {
@@ -44,7 +44,11 @@ internal fun otherNetwork(ui: SessionUi): NetworkNotice? {
         delay(8_000)
         ui.otherNetwork = false
     }
-    if (!ui.otherNetwork) return null
+}
+
+@Composable
+internal fun otherNetwork(ui: SessionUi): NetworkNotice? {
+    if (!ui.otherNetwork || ui.autoResult == null) return null
     return NetworkNotice(stringResource(R.string.autotest_other_network), stringResource(R.string.autotest_other_network_text), stringResource(R.string.autotest_again), { ui.otherNetwork = false; ui.actions.retestAuto() }) { ui.otherNetwork = false }
 }
 

@@ -76,8 +76,9 @@ private fun pyroTitle(link: PyroWaveLink): String =
  * (`SessionState.strained`, docs/debit-automatique.md) : une fois par session, hôte seulement, choisi à la main ou
  * non, par câble aussi ; il prend la place du bandeau du début s'il est encore là.
  */
+/** Quand le bandeau paraît et repart ; ne montre rien. */
 @Composable
-internal fun pyroNotice(ui: SessionUi): PyroNotice? {
+internal fun pyroWatch(ui: SessionUi) {
     val active = pyroActive(ui)
     val link = pyroLink(ui)
     val strained by ui.state.strained.collectAsState()
@@ -97,7 +98,12 @@ internal fun pyroNotice(ui: SessionUi): PyroNotice? {
             ui.pyroBanner = false
         }
     }
+}
+
+@Composable
+internal fun pyroNotice(ui: SessionUi): PyroNotice? {
     if (!ui.pyroBanner) return null
+    val link = pyroLink(ui)
     val lowered by ui.state.lowered.collectAsState()
     return PyroNotice(if (ui.pyroStrained) stringResource(R.string.pyrowave_strained) else pyroTitle(link), listOfNotNull(stringResource(R.string.pyrowave_may_stutter), lowered).joinToString(" "))
 }

@@ -301,6 +301,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // le système de l'ordinateur : celles d'un PC.
         val mac = hostSession && Native.stationIsMac(host.os ?: "")
         padsNotice = PadsNotice(hostSession && !host.gamepads)
+        state.saysWeak = hostSession
         // Manette en souris face à un Mac : ⌘ pour L1 / R1, ⌘ Espace pour Start.
         pads.mouse.mac = mac
         ui = SessionUi(
@@ -782,8 +783,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     }
                 }
                 launch {
-                    snapshotFlow { ui.anything }.combine(state.capsule) { a, c -> a || c != null }
-                        .collect { visible -> overlay.visibility = if (visible && !left) View.VISIBLE else View.GONE }
+                    ui.followOverlay { visible -> overlay.visibility = if (visible && !left) View.VISIBLE else View.GONE }
                 }
                 if (ui.watch?.screens?.isNotEmpty() == true) launch {
                     // Qui regarde : l'écran regardé, relu chaque seconde (il suit aussi le choix d'un autre spectateur).
@@ -809,7 +809,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 }
                 launch {
                     // L'image est là (fin de l'écran de connexion) : l'avis des raccourcis, une fois par session.
-                    snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) shortcuts.remind() }
+                    snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) { shortcuts.remind(); arrival() } }
                 }
                 launch {
                     // La liste des raccourcis se ferme, quelle que soit la façon : la manette qu'elle avait prise revient
@@ -843,6 +843,18 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             }
         }
         app.gamepads.start()
+    }
+
+    /** À l'arrivée de l'image : elle passe par le relais ; sinon, au toucher, où se trouve le menu (les trois premières fois). */
+    private fun arrival() {
+        if (state.capsule.value != null) return
+        if (state.route.value?.viaRelay == true) { state.show(Capsule.ByRelay, 6000); return }
+        if (tv || ui.reminder != null) return
+        val p = getSharedPreferences("session", MODE_PRIVATE)
+        val n = p.getInt("menuShown", 0)
+        if (n >= 3) return
+        p.edit().putInt("menuShown", n + 1).apply()
+        state.show(Capsule.WhereMenu, 5000)
     }
 
     /** L'image garde son format, centrée (bandes d'encre). */
@@ -1242,6 +1254,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         ui.settings = now
         // Un format pris à la main : ce que l'appareil avait retenu de ses décodeurs ne s'impose plus.
         if (now.codec != was.codec) { runCatching { Native.decoderForget() }; hevcInstead = false; ui.pyroChosen = now.codec == "pyrowave" }
+        haptics.level = now.padHaptics
         if (now.autoKeyboard != was.autoKeyboard) Native.sessionSetAutoKeyboard(handle, now.autoKeyboard)
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
         if (now.codec != was.codec || now.mbps != was.mbps || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
