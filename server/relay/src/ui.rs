@@ -121,7 +121,17 @@ pub fn submit(class: &str, icon: &str, html: &str, action: &str) -> String {
 /// Une erreur, sous son champ ou au-dessus du formulaire.
 pub fn error(html: &str, id: &str) -> String {
     let id = if id.is_empty() { String::new() } else { format!(" id=\"{id}\"") };
-    format!("<p class=\"p-err\"{id}>{}<span>{html}</span></p>", pic("alerte"))
+    format!("<p class=\"p-err\"{id} role=\"alert\">{}<span>{html}</span></p>", pic("alerte"))
+}
+
+/// Après un refus, le curseur va dans le premier champ faux : un lecteur d'écran y lit le champ et son
+/// erreur (`aria-describedby`). Un seul `autofocus` par page.
+fn focus_error(html: &str) -> String {
+    const WRONG: &str = " aria-invalid=\"true\"";
+    if !html.contains(WRONG) {
+        return html.to_string();
+    }
+    html.replace(" autofocus", "").replacen(WRONG, &format!("{WRONG} autofocus"), 1)
 }
 
 /// Un champ : le libellé, la saisie, l'erreur, l'aide.
@@ -225,6 +235,7 @@ pub struct Doc<'a> {
 }
 
 pub fn document(lang: Lang, doc: Doc<'_>, inner: &str) -> String {
+    let inner = &focus_error(inner);
     let description = if doc.description.is_empty() { String::new() } else { format!("\n<meta name=\"description\" content=\"{}\">", esc(doc.description)) };
     format!(
         "<!doctype html>\n<html lang=\"{lang}\" data-tint=\"glacier\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"theme-color\" content=\"#F2F5F6\" media=\"(prefers-color-scheme: light)\">\n<meta name=\"theme-color\" content=\"#05070A\" media=\"(prefers-color-scheme: dark)\">\n<meta name=\"robots\" content=\"noindex\">{description}\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"{icon}\">\n<link rel=\"preload\" href=\"{font}\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link rel=\"stylesheet\" href=\"{css}\">\n<title>{title}</title>{head}{scripts}\n</head>\n<body>\n{inner}\n</body>\n</html>\n",

@@ -90,8 +90,14 @@ fn html(status: StatusCode, page: String) -> Response<Body> {
 pub const PAGE_POLICY: &str = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// La politique des pages de la 0.90 sans script : tout vient du relais, et rien n'est écrit en ligne.
-/// Celle de l'accueil y ajoute son script (`/assets/accueil.js`, les six cases du code).
-pub const HOME_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+/// Celle de l'accueil y ajoute son script (`/assets/accueil.js`, les six cases du code), et les Stations
+/// de ce relais : le formulaire du code répond par une redirection vers l'une d'elles, que `form-action`
+/// vérifie aussi. `zone` : celle des certificats de bout en bout.
+pub fn home_policy(domain: &str, port: u16, zone: Option<&str>) -> String {
+    let port = if port == 443 { String::new() } else { format!(":{port}") };
+    let zone = zone.map(|z| format!(" https://*.{z}")).unwrap_or_default();
+    format!("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self' https://*.{domain}{port}{zone}; base-uri 'none'; frame-ancestors 'none'")
+}
 
 /// La politique des pages des comptes : la même, plus le script des passkeys (`/assets/passkey.js`, lot 1b).
 pub const ACCOUNT_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -644,7 +650,9 @@ fn home(status: StatusCode, hub: &Hub, lang: Lang, notice: Option<pages::Notice>
         },
     };
     let mut r = html(status, pages::home(lang, notice, typed, &offer));
-    r.headers_mut().insert("content-security-policy", HeaderValue::from_static(HOME_POLICY));
+    let policy = home_policy(&hub.cfg.domain, hub.browser_port(), hub.tls_zone().as_deref());
+    // Le domaine et la zone sont vérifiés au lancement (lettres, chiffres, tirets et points).
+    r.headers_mut().insert("content-security-policy", HeaderValue::from_str(&policy).unwrap_or(HeaderValue::from_static(PAGE_POLICY)));
     r
 }
 
@@ -652,6 +660,19 @@ fn home(status: StatusCode, hub: &Hub, lang: Lang, notice: Option<pages::Notice>
 pub fn own_path(path: &str) -> &str {
     let outside = !path.starts_with('/') || path[1..].starts_with(['/', '\\']);
     if outside { "/" } else { path }
+}
+
+/// L'adresse de « Réessayer » : la page demandée, sa requête comprise (`?join=…` : le code du partage).
+/// Après un envoi, l'accueil : l'adresse d'un envoi ne se rouvre pas forcément.
+pub fn retry_path(method: &hyper::Method, uri: &hyper::Uri) -> String {
+    if !matches!(*method, hyper::Method::GET | hyper::Method::HEAD) {
+        return "/".into();
+    }
+    match (own_path(uri.path()), uri.query()) {
+        ("/", _) if uri.path() != "/" => "/".into(),
+        (path, Some(q)) => format!("{path}?{q}"),
+        (path, None) => path.into(),
+    }
 }
 
 /// L'accueil du relais, vu du nom d'une Station.
@@ -693,7 +714,7 @@ fn is_upgrade(req: &Request<Incoming>) -> bool {
 }
 
 async fn proxy(hub: &Arc<Hub>, backend: &Backend, mut req: Request<Incoming>) -> Response<Body> {
-    let lang = Lang::of(req.headers().get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok()));
+    let lang = Lang::of_request(req.uri().query(), req.headers().get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok()));
     // Les pages d'erreur du relais se montrent ici sous le nom de la Station : leurs fichiers, avec
     // leur version, viennent du relais ; tout le reste va à la Station.
     if let Some(name) = req.uri().path().strip_prefix("/assets/")
@@ -702,7 +723,7 @@ async fn proxy(hub: &Arc<Hub>, backend: &Backend, mut req: Request<Incoming>) ->
     {
         return r;
     }
-    let asked = own_path(req.uri().path()).to_string();
+    let asked = retry_path(req.method(), req.uri());
     let home = station_home(&hub.cfg.domain, hub.browser_port());
     // L'adresse du navigateur voyage dans l'en-tête du flux, pas dans ces en-têtes.
     for h in ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "forwarded"] {
@@ -773,6 +794,26 @@ async fn proxy(hub: &Arc<Hub>, backend: &Backend, mut req: Request<Incoming>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reessayer_garde_la_requete() {
+        let at = |method: hyper::Method, uri: &str| retry_path(&method, &uri.parse().unwrap());
+        assert_eq!(at(hyper::Method::GET, "/link/?join=123456"), "/link/?join=123456");
+        assert_eq!(at(hyper::Method::GET, "/link/"), "/link/");
+        assert_eq!(at(hyper::Method::GET, "//ailleurs.test/?a=1"), "/", "jamais hors du site");
+        assert_eq!(at(hyper::Method::POST, "/api/share/join?x=1"), "/", "un envoi ne se rouvre pas");
+        // Échappée, et l'autre langue garde la page.
+        let page = pages::offline(Lang::Fr, "/link/?join=123456&lang=fr&x=\"><img", "https://share.test/");
+        assert!(page.contains("href=\"/link/?join=123456&amp;lang=fr&amp;x=&quot;&gt;&lt;img\"") && !page.contains("<img src=x") && !page.contains("\"><img"), "{page}");
+        assert!(page.contains("href=\"/link/?lang=en&amp;join=123456&amp;x="), "{page}");
+    }
+
+    #[test]
+    fn le_formulaire_de_l_accueil_ne_mene_qu_aux_stations() {
+        let p = home_policy("share.test", 443, Some("station.share.test"));
+        assert!(p.contains("form-action 'self' https://*.share.test https://*.station.share.test;"), "{p}");
+        assert!(home_policy("share.test", 8443, None).contains("form-action 'self' https://*.share.test:8443;"));
+    }
 
     #[test]
     fn hsts_sur_les_pages_du_relais() {

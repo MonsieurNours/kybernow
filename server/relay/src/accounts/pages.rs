@@ -977,6 +977,16 @@ impl SignUpErrors {
     }
 }
 
+/// Ce qui ne va pas dans une adresse e-mail : vide, sans sa fin (`camille@`), ou autre chose.
+fn bad_email_html(lang: Lang, typed: &str) -> String {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return t(lang, "Entrez votre adresse e-mail.", "Enter your email address.");
+    }
+    let end = typed.split_once('@').map(|(_, end)| end).unwrap_or("");
+    if end.contains('.') && !end.ends_with('.') { Notice::BadEmail.text(lang) } else { h(lang, "relay.forms.inscription.theEndOfTheAddress") }
+}
+
 /// « Encore 3 caractères. », ou pourquoi le mot de passe est refusé.
 fn weak_html(lang: Lang, weak: Weak, missing: usize) -> String {
     match (weak, missing) {
@@ -1012,7 +1022,7 @@ pub fn sign_up(v: &View<'_>, state: SignUp, name: &str, email: &str, errors: &Si
         return page90(v, here, &title, &lead, false, &sign_in);
     }
     let name_error = errors.name.then(|| Notice::NameMissing.text(v.lang));
-    let email_error = errors.email.then(|| k("relay.forms.inscription.theEndOfTheAddress"));
+    let email_error = errors.email.then(|| bad_email_html(v.lang, email));
     let password_error = errors.password.map(|w| weak_html(v.lang, w, errors.missing));
     let terms_error = errors.terms.then(|| k("relay.forms.inscription.tickThisBoxToCreate"));
     // Les textes servis par le relais (crate::legal) ; la version acceptée est notée à l'inscription.
@@ -1044,21 +1054,22 @@ pub fn sign_up(v: &View<'_>, state: SignUp, name: &str, email: &str, errors: &Si
     page90(v, here, &title, &lead, false, &format!("{top}{form}{sign_in}"))
 }
 
-/// « Vérifiez votre adresse » ; `change` : le champ pour changer d'adresse.
+/// « Vérifiez votre adresse » ; `change` : le champ pour changer d'adresse ; `typed` : le code, ou
+/// l'adresse, à corriger.
 pub fn verify(v: &View<'_>, email: &str, typed: &str, notice: Option<Notice>, change: bool) -> String {
     let k = |key: &str| h(v.lang, key);
     let title = k("relay.forms.verifier.verifyYourAddress");
     let path = "/compte/verifier";
     if change {
         let (top, wrong) = match notice {
-            Some(Notice::BadEmail) => (String::new(), Some(k("relay.forms.inscription.theEndOfTheAddress"))),
+            Some(Notice::BadEmail) => (String::new(), Some(bad_email_html(v.lang, typed))),
             other => split_notice(v.lang, other, |_| false),
         };
         let form = form90(
             v,
             path,
             " novalidate",
-            &format!("{}{}", hidden_input("action", "changer"), email_field(v, "", "email", wrong.as_deref())),
+            &format!("{}{}", hidden_input("action", "changer"), email_field(v, typed, "email", wrong.as_deref())),
             &ui::submit("pr gr", "", &v.tr("Envoyer le code à cette adresse", "Send the code to this address"), ""),
         );
         let back = links(&[small_link(&format!("{path}{}", v.q()), "retour", &v.tr("Garder l’adresse d’avant", "Keep the previous address"))]);
@@ -1188,7 +1199,7 @@ pub fn forgot(v: &View<'_>, email: &str, state: Forgot) -> String {
         ),
         Forgot::Form(notice) => {
             let (top, wrong) = match notice {
-                Some(Notice::BadEmail) => (String::new(), Some(k("relay.forms.inscription.theEndOfTheAddress"))),
+                Some(Notice::BadEmail) => (String::new(), Some(bad_email_html(v.lang, email))),
                 other => split_notice(v.lang, other, |_| false),
             };
             let form = form90(v, here, " novalidate", &email_field(v, email, "email", wrong.as_deref()), &ui::submit("pr gr", "", &k("relay.forms.oubli.sendTheLink"), ""));
@@ -1454,8 +1465,19 @@ pub struct Leaving {
     pub computers: Vec<String>,
     /// Ceux qui ne pourront plus les ouvrir.
     pub people: Vec<String>,
-    /// Ses familles et équipes : le nom, et un autre propriétaire s'il y en a un.
-    pub orgs: Vec<(String, Option<String>)>,
+    /// Les familles et équipes dont il est propriétaire, et ce qu'elles deviennent.
+    pub orgs: Vec<(String, OrgFate)>,
+}
+
+/// Ce que devient une famille ou une équipe quand un de ses propriétaires supprime son compte.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OrgFate {
+    /// Un autre propriétaire reste.
+    Kept(String),
+    /// Il en était le seul propriétaire : cette personne le devient.
+    Passed(String),
+    /// Il en était le seul membre : elle est effacée, avec ces ordinateurs.
+    Erased(Vec<String>),
 }
 
 /// « A, B et C », échappé.
@@ -1497,11 +1519,16 @@ pub fn delete_account(v: &View<'_>, allow: &[String], leaving: &Leaving, passwor
             (false, _, false) => format!("{list} will no longer be able to open them."),
         });
     }
-    for (org, owner) in &leaving.orgs {
-        items.push(match owner {
-            Some(owner) => h_with(v.lang, "relay.space.deleteAccount.3", &[("equipe", org), ("personne", owner)]),
-            None if fr => t(v.lang, &format!("Vous êtes seul propriétaire de {} : nommez-en un autre pour que quelqu’un puisse encore la gérer.", esc(org)), ""),
-            None => format!("You are the only owner of {}: name another one so that somebody can still manage it.", esc(org)),
+    for (org, fate) in &leaving.orgs {
+        let name = esc(org);
+        items.push(match fate {
+            OrgFate::Kept(owner) => h_with(v.lang, "relay.space.deleteAccount.3", &[("equipe", org), ("personne", owner)]),
+            OrgFate::Passed(heir) if fr => format!("{name} garde ses ordinateurs\u{202F}: {} en devient propriétaire.", esc(heir)),
+            OrgFate::Passed(heir) => format!("{name} keeps its computers: {} becomes its owner.", esc(heir)),
+            OrgFate::Erased(computers) if computers.is_empty() && fr => format!("{name} est effacée\u{202F}: vous en êtes le seul membre."),
+            OrgFate::Erased(computers) if computers.is_empty() => format!("{name} is erased: you are its only member."),
+            OrgFate::Erased(computers) if fr => format!("{name} est effacée avec {}\u{202F}: vous en êtes le seul membre.", names_html(v.lang, computers)),
+            OrgFate::Erased(computers) => format!("{name} is erased along with {}: you are its only member.", names_html(v.lang, computers)),
         });
     }
     let items: String = items.iter().map(|i| format!("<li>{i}</li>")).collect();
@@ -1760,7 +1787,12 @@ mod tests {
         let leaving = Leaving {
             computers: vec!["PC du <salon>".into(), "Portable".into()],
             people: vec!["Léa".into()],
-            orgs: vec![("Les Lignes <Claires>".into(), Some("Hugo <b>".into())), ("Famille Martin".into(), None)],
+            orgs: vec![
+                ("Les Lignes <Claires>".into(), OrgFate::Kept("Hugo <b>".into())),
+                ("Atelier <b>".into(), OrgFate::Passed("Léa <b>".into())),
+                ("Famille Martin".into(), OrgFate::Erased(vec!["PC <du> salon".into(), "Portable".into()])),
+                ("Équipe vide".into(), OrgFate::Erased(Vec::new())),
+            ],
         };
         let mut pages = vec![
             ("connexion", sign_in(&v, "ana@exemple.org", Some(Notice::BadCredentials), true, true, &[])),
@@ -1861,6 +1893,25 @@ mod tests {
 
     /// Écrit toutes les pages et les fichiers du relais dans `KN_PAGES_DIR`, pour les regarder dans
     /// un navigateur sans relais (`python3 -m http.server`) : `KN_PAGES_DIR=… cargo test ecrire_les_pages -- --ignored`.
+    #[test]
+    fn une_adresse_fausse_dit_pourquoi_et_prend_le_curseur() {
+        assert!(bad_email_html(Lang::Fr, " ").contains("Entrez votre adresse e-mail."));
+        for typed in ["camille", "camille@", "camille@exemple", "camille@exemple."] {
+            assert!(bad_email_html(Lang::Fr, typed).contains("Il manque la fin de l’adresse"), "{typed}");
+        }
+        assert!(bad_email_html(Lang::Fr, "a b@exemple.org").contains("ne semble pas valide"));
+        let v = View { lang: Lang::Fr, csrf: "c", appareil: None, challenge: "" };
+        let errors = SignUpErrors { email: true, terms: true, ..SignUpErrors::default() };
+        let page = sign_up(&v, SignUp::Open, "Ana", "camille@", &errors);
+        assert_eq!(page.matches(" autofocus").count(), 1);
+        assert!(page.split("id=\"email\"").nth(1).unwrap().split('>').next().unwrap().contains("autofocus"));
+        assert_eq!(page.matches("role=\"alert\"").count(), 2);
+        assert!(!sign_up(&v, SignUp::Open, "", "", &SignUpErrors::default()).contains("autofocus"));
+        // Le code refusé : le curseur y est une fois, pas deux.
+        assert_eq!(code(&v, "123456", Some(Notice::WrongCode), false).matches(" autofocus").count(), 1);
+        assert!(verify(&v, "a@exemple.org", "camille@", Some(Notice::BadEmail), true).contains("value=\"camille@\""));
+    }
+
     #[test]
     #[ignore]
     fn ecrire_les_pages() {
@@ -1984,7 +2035,9 @@ mod tests {
         }
         // Ce qui part avec le compte, les noms échappés.
         assert!(delete_page.contains("PC du &lt;salon&gt; et Portable sont détachés.") && delete_page.contains("Léa ne pourra plus les ouvrir."));
-        assert!(delete_page.contains("Hugo &lt;b&gt; en est aussi propriétaire") && delete_page.contains("seul propriétaire de Famille Martin"));
+        assert!(delete_page.contains("Hugo &lt;b&gt; en est aussi propriétaire") && delete_page.contains("Atelier &lt;b&gt; garde ses ordinateurs\u{202F}: Léa &lt;b&gt; en devient propriétaire.")
+                && delete_page.contains("Famille Martin est effacée avec PC &lt;du&gt; salon et Portable\u{202F}: vous en êtes le seul membre.")
+                && delete_page.contains("Équipe vide est effacée\u{202F}: vous en êtes le seul membre."));
         // Inscription : la case des conditions, avec leurs liens (la version est en tête de chaque texte).
         let sign_up_page = get("inscription");
         assert!(sign_up_page.contains(r#"name="conditions" value="1" required"#));

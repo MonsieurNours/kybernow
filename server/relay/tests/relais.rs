@@ -426,11 +426,14 @@ async fn fichiers_de_la_page_d_accueil() {
         assert_eq!(head.status, 200);
         let post = https(&relay, &pki.roots, DOMAIN, "POST", css_url, &[]).await.unwrap();
         assert_eq!(post.status, 405);
-        // Les autres pages ont la même politique et le même style.
+        // Les autres pages ont la même politique et le même style ; l'accueil peut en plus envoyer son
+        // formulaire vers une Station de ce relais (la redirection de `/j`), et nulle part ailleurs.
+        let home_policy = kybernow_relay::web::home_policy(DOMAIN, relay.addr.port(), None);
+        assert!(home_policy.contains(&format!("form-action 'self' https://*.{DOMAIN}:{};", relay.addr.port())));
         for path in ["/privacy", "/j/000000", "/j?code=12", "/rien"] {
             let r = https(&relay, &pki.roots, DOMAIN, "GET", path, &[]).await.unwrap();
             assert!(r.body.contains("/assets/relais.css?v=") && !r.body.contains("style="), "{path}");
-            assert_eq!(r.headers.get("content-security-policy").unwrap().to_str().unwrap(), if path.starts_with("/j") { kybernow_relay::web::HOME_POLICY } else { kybernow_relay::web::PAGE_POLICY }, "{path}");
+            assert_eq!(r.headers.get("content-security-policy").unwrap().to_str().unwrap(), if path.starts_with("/j") { home_policy.as_str() } else { kybernow_relay::web::PAGE_POLICY }, "{path}");
         }
         // Ni les métriques ni la santé n'ont de politique de page : ce sont des réponses JSON.
         let health = https(&relay, &pki.roots, DOMAIN, "GET", "/v1/health", &[]).await.unwrap();
@@ -592,9 +595,11 @@ async fn mandataire_du_navigateur() {
         assert_eq!(&back, b"trame");
         // Une Station absente : la page « ordinateur injoignable ».
         let absent = format!("{}.{DOMAIN}", kybernow_tunnel::id::station_id(b"absente"));
-        let r = https(&relay, &pki.roots, &absent, "GET", "/link/", &[("accept-language", "fr")]).await.unwrap();
+        let r = https(&relay, &pki.roots, &absent, "GET", "/link/?join=123456", &[("accept-language", "fr")]).await.unwrap();
         assert_eq!(r.status, 503);
-        assert!(r.body.contains("éteint ou en veille"));
+        assert!(r.body.contains("éteint ou en veille") && r.body.contains(r#"href="/link/?join=123456""#), "« Réessayer » garde le code");
+        let r = https(&relay, &pki.roots, &absent, "GET", "/link/?join=123456&lang=en", &[("accept-language", "fr")]).await.unwrap();
+        assert!(r.body.contains(r#"<html lang="en""#) && r.body.contains(r#"href="/link/?lang=fr&amp;join=123456""#));
     })
     .await
     .expect("délai");
