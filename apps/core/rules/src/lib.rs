@@ -5,9 +5,11 @@
 //! reprend et les expose aux ponts (C, JNI, Tauri), et les interfaces qui se
 //! compilent sans le cœur (Linux et LG, pour leurs captures) en dépendent
 //! directement. Chaque module ne nomme que `super::` et std. [`motion`] : le
-//! mouvement de l'interface 0.90 (docs/mouvement.md).
+//! mouvement de l'interface 0.90 (docs/mouvement.md) ; [`block`] : le bloc et la
+//! plongée (docs/plongee.md).
 
 pub mod address;
+pub mod block;
 pub mod fingerprint;
 pub mod format;
 pub mod hdr;

@@ -9,7 +9,7 @@
 
 [workspace]
 resolver = "3"
-members = ["core", "windows", "apple", "android/jni", "webos", "linux", "ui-common"]
+members = ["core", "windows", "apple", "android/jni", "webos", "linux", "ui-common", "block"]
 
 [workspace.package]
 version = "0.13.5"

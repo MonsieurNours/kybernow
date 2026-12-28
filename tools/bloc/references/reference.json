@@ -1,0 +1,585 @@
+{
+ "$comment": "Produit par tools/bloc/web/releve-images.mjs (WebP, qualité 92) : le bloc en images et la stèle de la maquette. `entree` est celle de brand/v3/produits/plongee/reference.",
+ "taille": [
+  960,
+  600
+ ],
+ "entree": "entree.webp",
+ "cas": [
+  {
+   "nom": "bloc-veille",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-allume",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 1,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-trait-moitie",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0.5,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-eteint",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 0,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-ouvert-25",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 1,
+    "ouv": 0.25,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-ouvert-60",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 1,
+    "ouv": 0.6,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-installation",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 1,
+    "part": 0.55,
+    "fixe": 1,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-entrouvert",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 1,
+    "ouv": 0.27,
+    "vie": 1,
+    "part": 1,
+    "fixe": 1,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-clair",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": true,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-clair-allume",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 1,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": true,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-clair-eteint",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 0,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "spectre",
+    "jour": true,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-glacier",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 1,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "glacier",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-glacier-clair",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "glacier",
+    "jour": true,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "bloc-glacier-ouvert",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.45,
+    "s": 0.51145,
+    "feu": 1,
+    "ouv": 0.25,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 0,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "bloc",
+    "teinte": "glacier",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "stele-veille",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.7166666666666667,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "stele-allumee",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.7166666666666667,
+    "feu": 1,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "stele-trait-moitie",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.7166666666666667,
+    "feu": 0.5,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "stele-eteinte",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.7166666666666667,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 0,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "stele-claire",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.7166666666666667,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": true,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "stele-claire-eteinte",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.7166666666666667,
+    "feu": 0,
+    "ouv": 0,
+    "vie": 0,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": true,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "stele-ouverte-10",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.7166666666666667,
+    "feu": 1,
+    "ouv": 0.1,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "stele-ouverte-25",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.7166666666666667,
+    "feu": 1,
+    "ouv": 0.25,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "nom": "stele-ouverte-60",
+   "textures": 960,
+   "valeurs": {
+    "x": 0.5,
+    "y": 0.48333333333333334,
+    "s": 0.7166666666666667,
+    "feu": 1,
+    "ouv": 0.6,
+    "vie": 1,
+    "part": 1,
+    "fixe": 0,
+    "fond": 1,
+    "image": 1,
+    "voile": 1,
+    "images": 1,
+    "forme": "stele",
+    "teinte": "rubis",
+    "jour": false,
+    "ptr": [
+     0,
+     0
+    ]
+   }
+  }
+ ]
+}

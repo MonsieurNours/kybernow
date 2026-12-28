@@ -2,6 +2,8 @@
 
 English · [Français](plongee.md)
 
+> **The engines are written**: to put the block on a screen, reading "[How to use it](#how-to-use-it)" is enough. The rest is the contract they follow.
+
 The block stands for a computer: one half in plaster, one half in crystal, a beam of light in the cut. The computer's last picture lives behind it and inside the crystal, which refracts it. When connecting, the beam lights up, the halves part, the picture sharpens and you go into it, without a cut. This document is enough to write a Metal, Direct3D, WebGL or OpenGL ES version without reading the mockups again. Durations and curves are in [mouvement.en.md](mouvement.en.md).
 
 ## Files
@@ -88,7 +90,7 @@ What the program does, in order:
 ## When to draw
 
 - **Only when an input changes**: no loop at rest. The block is still on the home screen.
-- Density: at most 1.5 pixels per point, and 1920 pixels wide.
+- Density: at most 1.5 pixels per point, and 1920 pixels wide. Exception: the first frame of a launch has every pixel of the screen, like the system picture it replaces.
 - **Pointer** at (px, py), on a W × H surface, block centred at (Cx, Cy): the target is `ptr.x = clamp(1.5 × (px − Cx) / W)` and `ptr.y = 0.7 × clamp(1.5 × (py − Cy) / H)`, clamped from −1 to 1. Pointer gone, touch or reduced motion: (0, 0). The tilt closes 12% of the gap per frame at 60 Hz: at another rate, `1 − 0.88^(60 × frame duration in seconds)`. This is for Link (9°); the identity page goes up to 11/9 and the site up to 8/9.
 - Changing the picture: keep the old render and fade it over 420 ms. Changing the tint: the colour closes 12% of the gap per frame at 60 Hz.
 - The surface is released as soon as the session covers the screen, once the dive is over.
@@ -101,13 +103,15 @@ What the program does, in order:
 
 ## Fallback without a graphics card
 
-Three levels; the app picks one at launch and may go down one level if a render takes more than 16 ms three times in a row.
+Three levels; the app picks one at launch and goes down one level if the card takes more than 16 ms to finish a render three times in a row. Only that time counts, never the gap between two frames: a 30 Hz screen or a busy app proves nothing. The first five renders of a gesture are ignored, and each connection gives the live block another chance, three times at most.
 
 | Level | When | What |
 |---|---|---|
 | 1. Live | OpenGL ES 3.0, WebGL 2, Direct3D 11 or Metal | All of the above |
 | 2. Pictures | No usable graphics card, or too slow | The pictures of the block, composed in two dimensions |
 | 3. Still | Reduced motion, or drawing on the processor | The picture of the closed block, then a fade to the session |
+
+**In the shipped engines**, level 2 is a second program (`images.glsl`), also drawn by the card: fewer reads, and OpenGL ES 2.0 is enough. It also serves the installers, an app's first frame and the stele. With no graphics card at all, unreadable pictures or a lost context, straight to level 3.
 
 **Level 2.** For a block with centre (x, y) and side `s` (the mockup's, without 0.965) in a W × H surface; `r = 1/√2`:
 
@@ -135,7 +139,7 @@ Computer off: `d-eteint-<nuit|jour>`, the plaster at 42% of its brightness when 
 
 ## The stele of consoles
 
-A PlayStation console is not a cube but a **stele**: same plaster, same crystal, same 45° cut, standing, in Ruby. The shape says so before the colour. It has no live version: always pictures, without refraction. Measurements: `stele` in `source/jetons.json`. Files: `produits/stele`.
+A PlayStation console is not a cube but a **stele**: same plaster, same crystal, same 45° cut, standing, in Ruby. The shape says so before the colour. It has no live version: always pictures, without refraction (`set_look(Stele, Rubis)` is enough, the engine does the rest). Measurements: `stele` in `source/jetons.json`. Files: `produits/stele`.
 
 | File | Use |
 |---|---|
@@ -159,7 +163,15 @@ The block is decorative: the computer's state is always written next to it. For 
 
 ## Comparing
 
-`produits/plongee/reference/reference.json` gives, for each 960 × 600 render, the logical values and all the uniforms, with the same input picture (`entree.webp`). A new version renders the thirteen cases and compares. Accepted difference: 2 levels out of 255 on average (compression of the references and grain included), and no shifted area. `node brand/v3/tools/releve-plongee.mjs` rebuilds the references.
+| Tool | What it does |
+|---|---|
+| `brand/v3/tools/releve-plongee.mjs [folder]` | Remakes the thirteen references of the live block; with a folder, the same ones as lossless PNG |
+| `tools/bloc/web/releve-images.mjs <folder>` | The twenty-three of the block in pictures and of the stele, taken from the mockup (kept in `tools/bloc/references`) |
+| `tools/bloc/web/rendus.mjs`, `tools/bloc/gl.sh`, `tools/bloc/apple/cas.swift` | Render the same cases with WebGL, OpenGL and Metal |
+| `tools/bloc/compare.py <references> <renders>` | The mean difference and the worst 32-pixel area |
+| `tools/bloc/web/demarrage.mjs <folder>` | The app's first frame against the system's |
+
+**Thresholds.** Against lossless references: **2 levels** out of 255 on average, 10 in the worst 32 × 32 area, and 26 along the cut (64 pixels). The mean allows for the grain (0.3 to 0.4) and each card's own smoothing; the worst area catches a shape that is one pixel off, which the mean would hide; the cut, a one-pixel line that escapes both. Against the references in the repository, in WebP: **3.5** and 34, because their compression alone costs 0.7 to 2.7 levels. CI (`identite.yml`, "Bloc et plongée") makes this comparison for OpenGL ES and WebGL on every change, on the processor alone.
 
 ## Pitfalls
 
@@ -170,3 +182,113 @@ The block is decorative: the computer's state is always written next to it. For 
 - **`texture` after a `continue`**: in the loop over the two halves, the automatic level of `texture(cx, u)` is undefined, because neighbouring pixels may have left the loop. That read is not used (B channel): remove it. All the others give their level (`textureLod`, `texelFetch`): `sample(…, level(l))` in Metal, `SampleLevel` and `Load` in HLSL.
 - Metal and Direct3D have texture y pointing down, like the program's coordinates: the flip in the vertex program is specific to OpenGL.
 - The refraction was computed for a crystal at the bottom right: the block on the home screen is always Link's, never the Station's.
+- **SDL leaves its upload settings behind**: after `SDL_UpdateTexture`, `GL_UNPACK_ROW_LENGTH` keeps the width of its texture, and your own upload reads past its memory. The engine resets them and puts them back.
+
+## How to use it
+
+One calculation, one drawing program, three ways to show it:
+
+| What | Where |
+|---|---|
+| The state: gestures, durations, curves, place of the picture, fallback | `apps/core/rules/src/block` (Rust); the same machine for pages, `brand/v3/source/web/plongee.mjs`; `scenarios.txt` tests both |
+| The program: live block, block in pictures and stele | `brand/v3/source/plongee/{commun,bloc,images}.glsl`, assembled by `generer.mjs` for WebGL 2, OpenGL ES 3 and 2, and Metal |
+| WebGL 2: Admin, web client, Windows app (its home is a page), installers, site | `brand/v3/produits/web/plongee.js` |
+| Metal: Mac, iPhone, iPad, Apple TV | `apps/apple/Block` |
+| OpenGL ES: Linux, Raspberry Pi, LG, Android | `apps/block` (Rust, no dependency) |
+
+Direct3D has no engine: the Windows home screen is a page.
+
+**The same everywhere.** Say what happens, the engine does the rest; a call always starts again from where the block is.
+
+| Call | When |
+|---|---|
+| `picture` | The computer's last picture, or none |
+| `look`, `dark`, `alive` | Shape and tint, theme, online or off |
+| `life(share, ms)` | Half off, for waiting and failure pages: 0 off, 1 online, same curve as `alive` |
+| `stage` | **To give before opening**: the area where the session shows the video, which fits entirely inside it. The picture ends exactly there, black bars included |
+| `beam(share, ms)` | One step of the connection |
+| `open` | Go in. Waits with the beam lit if there is no picture yet, and no video |
+| `videoReady` | The video's first frame is on screen, **under** the surface. Before, during or after the opening: it is remembered until `close`, and the surface fades once we are in |
+| `close(place)` | End of session or cancel. Give the new last picture first: it replaces the other one without a fade |
+| `startup(kind, from, to)` | Before the app's first frame, `from` being the block's place on the system picture |
+| `part`, `fixed` | Installers |
+| `lean`, `pointer` | Remote or finger, mouse |
+
+Phases: rest, beam, waiting, opening, **inside** (holding the last picture), handing over to the video, **gone** (the surface is released), closing, beam going out. "Inside" is always announced when there is a picture, even if the video is already there. The home screen hides on opening and comes back on closing. Nothing is drawn while nothing moves.
+
+**Four rules for the app work**
+
+1. **Until the connection is established, the written state and "Cancel" stay visible, even if we are already inside the last picture.** The dive shows a picture from before: people must know where the real connection stands, and be able to leave it.
+2. A connection never waits for the drawing. Whatever happens (no card, unreadable picture, hidden view), the phases move on; do not add a wait of your own.
+3. Calls take effect in order, even behind a picture that is slow to read: give the new last picture, then `close`.
+4. Lists, cards, thumbnails: the still picture (`CrystalBlockImage`, `thumbnail`), never a view. A block of 96 points or less creates no surface anyway. The other blocks of an app share one engine and its textures.
+
+### Mac, iPhone, iPad, Apple TV
+
+```swift
+let block = CrystalBlock(place: .init(x: 232, y: 250, side: 318), tint: .spectre, dark: true)
+ZStack { video; CrystalBlockSurface(block, pointer: true); home }
+block.setPicture(lastImage); block.setStage(videoArea); block.open()
+```
+
+In `project.yml`: `apps/apple/Block`, `brand/v3/produits/swift/BlockProgram.swift`, the WebP files of `plongee/textures/960`, `plongee/images` and `stele` as resources, `SWIFT_INCLUDE_PATHS` to `apps/block/include`. In `apps/apple`: depend on `kybernow-block` with `capi` and re-export it (`pub use kybernow_block::capi::*`), so that its functions are in `libkybernow`. Lists and cards: `CrystalBlockImage`. iPhone at 120 Hz: `CADisableMinimumFrameDurationOnPhone`. The program is compiled at first launch (0.2 to 0.5 s, off the interface thread), then the system keeps it. `CrystalBlock` can be used from any thread. In the "gone" phase, the Metal surface leaves the window.
+
+### Pages and the Windows app
+
+```js
+import { BlockView } from "…/brand/v3/produits/web/plongee.js";
+const view = new BlockView(element, { place: { x: 232, y: 250, side: 318 }, dark: true, url: (name) => addresses[name] }).follow(document.body);
+view.picture(image); view.block.setStage(area); view.block.open();
+```
+
+`url` receives "textures/g-cle", "images/g-nuit", "stele/d-rubis-nuit": map them to the files with the build tool. `element` must be positioned; the canvas is its first child, so the video goes **before** `element`. Without WebGL 2, the still fallback sets itself up. `view.onphase` follows the phases. Windows: the session is another window; show it in the "inside" phase, with its first frame, in the same place.
+
+### Linux, Raspberry Pi, LG
+
+```rust
+let e = unsafe { Engine::new(|n| SDL_GL_GetProcAddress(n.as_ptr())) }?;  // after SDL_CreateRenderer; one per context
+let mut view = View::new(&e);                                             // one per block
+for name in e.missing_for(&block, true) { e.load(&name, w, h, &bytes)? }  // before the first frame
+view.warm(&block, true);                                                  // same: the first draw, off screen
+view.judge(&mut block);
+let f = block.tick(now_ms);
+if f.capture { view.capture() }                                           // before view.set_picture(…)
+SDL_RenderFlush(r); view.draw(&f, Look::of(&block, true), [0, 0, width, height]);  // then the interface, through SDL
+```
+
+These calls are `unsafe`: the context must be current. `e.live()` false (OpenGL ES 2): `block.set_pictures(true)`. `Engine::new` or `load` failing: `block.set_still(true)`, keep calling `tick`, and lay the two halves through SDL, then the picture at opacity `f.still_picture()`. `f.moving` false: the loop goes back to sleep. In the "gone" phase, `view.rest()`. PNG bytes go in as they are, alpha not premultiplied: do not go through tiny-skia's `Pixmap`. Full example: `apps/block/examples/essai.rs`.
+
+### Android
+
+```kotlin
+val block = CrystalBlockView(context, BlockPlace(195.0, 200.0, 196.0))   // or CrystalBlock { … } in Compose
+block.setPicture(image); block.setStage(0.0, 0.0, width, height); block.open()
+```
+
+In `apps/android/jni`: depend on `kybernow-block` with `android` and name it (`pub use kybernow_block::android;`). In the app: the WebP files gathered in `assets/bloc` (`large = false` and the 480 ones on a TV), and `CrystalBlockView.trim()` from `onTrimMemory`. The session is another activity: open it without an animation in the "inside" phase, with the same picture behind its video. Call `release()` when the view is no longer needed.
+
+### Test screens
+
+Outside the shipped apps, without Kyber or `Vendor`; `--mesure` writes the frame rate and the cost at rest.
+
+| Platform | Command |
+|---|---|
+| Mac, iPhone, Apple TV | `tools/bloc/apple/essai.sh mac\|ios\|tvos`; `joue.sh` with `--mesure`, `--essais` or `--latence` on the Mac |
+| Page | serve the repository, open `/tools/bloc/web/`; `mesure.mjs` for the figures, `essais.mjs` for the guarantees |
+| Linux, Raspberry Pi | `tools/bloc/prepare.py`, then `tools/bloc/construit.sh <folder>` and `essai` |
+| Android | `tools/bloc/android/essai.sh` |
+
+### Measured on 28 December 2026
+
+| Where | Opening | At rest, inside and during the session |
+|---|---|---|
+| Mac M4 Max, 120 then 160 frames/s | 125 and 160 frames/s, 99% of gaps under 9.2 and 12.5 ms; one render 0.3 ms; interface frozen for 400 ms: nothing shows | 0 frames, 0% processor |
+| iPhone and Apple TV simulators | 60 frames/s; a few stutters on the first gesture | 0 frames |
+| Headless Chrome | 60 frames/s, gap at most 17.4 ms | 0 frames |
+| Pixel emulator | 60 frames/s, gap at most 24 ms; launch, 27 to 43 ms | 0 frames |
+| Linux VM | works; frame rate not meaningful (virtual card) | 0 frames |
+| Processor alone (Mesa), 960 × 600 | 7.6 ms per render | |
+
+**Latency of the video under the block**, Mac, once the session is established (`joue.sh --latence`): 15.9 ms full screen and 19.2 in a window with the block gone, against 16.8 and 19.6 for a plain flat colour removed at the same moment. The block adds nothing. In full screen, macOS takes one to two seconds to return to the direct path after any surface laid over the video, whatever it is: some twenty milliseconds more during that time.
+
+Cannot be measured here: Apple TV, iPhone, Raspberry Pi, LG TVs, PC graphics cards. The automatic switch to pictures protects them, but its threshold is still to be confirmed on the slowest ones.
