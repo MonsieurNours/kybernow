@@ -395,6 +395,8 @@ final class SessionController: SessionModel {
     private func launch(_ engine: SessionEngine, _ params: SessionEngine.Params) {
         do {
             try engine.start(params)
+            // Un clavier déjà branché : rien à ouvrir, tant qu'il est là.
+            followPhysicalKeyboard()
             // PyroWave (« Définition ramenée ») : le débit du lien, inconnu ici
             // (iOS ne donne ni la vitesse d'un adaptateur Ethernet ni celle du
             // Wi-Fi) ; la Station et le débit réglé plafonnent seuls.
@@ -739,6 +741,8 @@ final class SessionController: SessionModel {
             setBar(false)
             streamView.showKeyboard()
         } else {
+            keyboardFolded()
+            engine?.keyboardByHand(false)
             streamView.hideKeyboard()
         }
     }
@@ -756,7 +760,12 @@ final class SessionController: SessionModel {
     private func autoKeyboard(_ keys: KeyboardKeys?) {
         keyboardWaiting?.cancel()
         guard let keys else {
-            if keyboardShown, keyboardAuto { streamView.hideKeyboard() }
+            if keyboardShown, keyboardAuto {
+                // Refermé par l'ordinateur, pas par la personne : le même
+                // toucher peut donner un autre champ juste après.
+                keyboardFolded()
+                streamView.hideKeyboard()
+            }
             return
         }
         if [.preparing, .connecting, .starting].contains(phase.stage) {
@@ -797,13 +806,19 @@ final class SessionController: SessionModel {
         }
     }
 
-    /// Le clavier de l'écran s'est replié (par l'app, sa propre touche ou le
-    /// système) : les touches collantes (Ctrl, Alt, ⊞) ne restent pas
-    /// enfoncées sur l'ordinateur.
+    /// Replié par sa propre touche, un toucher sur l'image ou le système. Par
+    /// l'app, c'est déjà fait.
     private func keyboardHidden() {
+        guard keyboardShown else { return }
+        keyboardFolded()
+        engine?.keyboardByHand(false)
+    }
+
+    /// Les touches collantes (Ctrl, Alt, ⊞) ne restent pas enfoncées sur
+    /// l'ordinateur.
+    private func keyboardFolded() {
         keyboardShown = false
         useKeys(.text, auto: false)
-        engine?.keyboardByHand(false)
         streamView.releaseStickyModifiers()
     }
 

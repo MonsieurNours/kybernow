@@ -2,7 +2,7 @@
   { "name": "un champ touché ouvre le clavier, le quitter le referme", "steps": [
     { "at": 0, "do": "hear", "field": "elsewhere" },
     { "at": 5000, "do": "aim", "through": false },
-    { "at": 5300, "do": "hear", "field": "text", "then": "text", "through": true },
+    { "at": 5300, "do": "hear", "field": "text", "clicked": true, "then": "text", "through": true },
     { "at": 9000, "do": "aim" },
     { "at": 9200, "do": "hear", "field": "elsewhere", "then": "close", "through": false }
   ] },
@@ -13,60 +13,60 @@
   ] },
   { "name": "visé il y a trois secondes juste, puis un peu plus", "steps": [
     { "at": 1000, "do": "aim" },
-    { "at": 4000, "do": "hear", "field": "text", "then": "text" },
+    { "at": 4000, "do": "hear", "field": "text", "clicked": true, "then": "text" },
     { "at": 5000, "do": "hear", "field": "elsewhere", "then": "close" },
     { "at": 10000, "do": "aim" },
-    { "at": 13001, "do": "hear", "field": "text" }
+    { "at": 13001, "do": "hear", "field": "text", "clicked": true }
   ] },
   { "name": "ouvert à la main, il ne se referme jamais", "steps": [
     { "at": 0, "do": "open", "through": false },
     { "at": 1000, "do": "aim" },
-    { "at": 1200, "do": "hear", "field": "text", "through": false },
+    { "at": 1200, "do": "hear", "field": "text", "clicked": true, "through": false },
     { "at": 3000, "do": "aim" },
     { "at": 3200, "do": "hear", "field": "elsewhere" }
   ] },
   { "name": "ouvert à la main après l'ordinateur : il devient celui de la personne", "steps": [
     { "at": 0, "do": "aim" },
-    { "at": 200, "do": "hear", "field": "text", "then": "text" },
+    { "at": 200, "do": "hear", "field": "text", "clicked": true, "then": "text" },
     { "at": 1000, "do": "open" },
     { "at": 2000, "do": "hear", "field": "elsewhere" }
   ] },
   { "name": "d'un champ à l'autre, les touches suivent", "steps": [
     { "at": 0, "do": "aim" },
-    { "at": 200, "do": "hear", "field": "text", "then": "text" },
+    { "at": 200, "do": "hear", "field": "text", "clicked": true, "then": "text" },
     { "at": 20000, "do": "hear", "field": "password", "then": "password" },
     { "at": 40000, "do": "hear", "field": "number", "then": "number" },
     { "at": 41000, "do": "hear", "field": "search", "then": "search" }
   ] },
   { "name": "replié à la main : le champ redit sans toucher ne le rouvre pas", "steps": [
     { "at": 0, "do": "aim" },
-    { "at": 200, "do": "hear", "field": "text", "then": "text" },
+    { "at": 200, "do": "hear", "field": "text", "clicked": true, "then": "text" },
     { "at": 1000, "do": "fold" },
     { "at": 1200, "do": "hear", "field": "text" }
   ] },
   { "name": "replié à la main, puis le même champ touché de nouveau", "steps": [
     { "at": 0, "do": "aim" },
-    { "at": 200, "do": "hear", "field": "text", "then": "text" },
+    { "at": 200, "do": "hear", "field": "text", "clicked": true, "then": "text" },
     { "at": 1000, "do": "fold" },
     { "at": 6000, "do": "aim" },
-    { "at": 6200, "do": "hear", "field": "text", "then": "text" }
+    { "at": 6200, "do": "hear", "field": "text", "clicked": true, "then": "text" }
   ] },
   { "name": "un champ déjà choisi avant la session, puis touché", "steps": [
     { "at": 0, "do": "hear", "field": "text" },
     { "at": 8000, "do": "aim" },
-    { "at": 8200, "do": "hear", "field": "text", "then": "text" }
+    { "at": 8200, "do": "hear", "field": "text", "clicked": true, "then": "text" }
   ] },
   { "name": "un clic de plus dans le champ ne change rien", "steps": [
     { "at": 0, "do": "aim" },
-    { "at": 200, "do": "hear", "field": "text", "then": "text" },
+    { "at": 200, "do": "hear", "field": "text", "clicked": true, "then": "text" },
     { "at": 2000, "do": "aim" },
-    { "at": 2200, "do": "hear", "field": "text", "through": true }
+    { "at": 2200, "do": "hear", "field": "text", "clicked": true, "through": true }
   ] },
   { "name": "l'ordinateur ne sait pas : rien ne bouge, un toucher replie comme avant", "steps": [
     { "at": 0, "do": "aim" },
     { "at": 200, "do": "hear", "field": "unknown" },
     { "at": 1000, "do": "aim" },
-    { "at": 1200, "do": "hear", "field": "text", "then": "text", "through": true },
+    { "at": 1200, "do": "hear", "field": "text", "clicked": true, "then": "text", "through": true },
     { "at": 3000, "do": "hear", "field": "unknown", "through": false },
     { "at": 4000, "do": "hear", "field": "text", "through": true }
   ] },
@@ -89,7 +89,7 @@
     { "at": 0, "do": "hear", "field": "elsewhere" },
     { "at": 60000, "do": "hear", "field": "password", "locked": true },
     { "at": 70000, "do": "aim" },
-    { "at": 70200, "do": "hear", "field": "password", "locked": true, "then": "password" },
+    { "at": 70200, "do": "hear", "field": "password", "locked": true, "clicked": true, "then": "password" },
     { "at": 75000, "do": "hear", "field": "unknown", "locked": false, "then": "close" }
   ] },
   { "name": "déverrouillé juste après un toucher : le champ derrière n'était pas visé", "steps": [
@@ -106,47 +106,78 @@
   { "name": "réglage coupé : rien, même à l'écran de verrouillage", "enabled": false, "steps": [
     { "at": 0, "do": "hear", "field": "pin", "locked": true },
     { "at": 1000, "do": "aim" },
-    { "at": 1200, "do": "hear", "field": "text", "locked": true, "through": false }
+    { "at": 1200, "do": "hear", "field": "text", "locked": true, "clicked": true, "through": false }
   ] },
   { "name": "clavier physique branché, puis débranché", "steps": [
     { "at": 0, "do": "aim" },
-    { "at": 200, "do": "hear", "field": "text", "then": "text" },
+    { "at": 200, "do": "hear", "field": "text", "clicked": true, "then": "text" },
     { "at": 1000, "do": "off", "through": false },
     { "at": 2000, "do": "hear", "field": "elsewhere" },
     { "at": 3000, "do": "fold" },
     { "at": 4000, "do": "on" },
     { "at": 5000, "do": "aim" },
-    { "at": 5200, "do": "hear", "field": "text", "then": "text" }
+    { "at": 5200, "do": "hear", "field": "text", "clicked": true, "then": "text" }
   ] },
-  { "name": "Linux : un champ vide touché de nouveau, que l'ordinateur ne redit pas", "steps": [
-    { "at": 0, "do": "hear", "field": "password", "clicks": false },
+  { "name": "un lien, puis une page qui prend le clavier toute seule", "steps": [
+    { "at": 0, "do": "hear", "field": "elsewhere" },
     { "at": 5000, "do": "aim" },
-    { "at": 5600, "do": "still", "then": "password" },
+    { "at": 5900, "do": "hear", "field": "text", "through": false },
     { "at": 9000, "do": "aim" },
-    { "at": 9200, "do": "hear", "field": "elsewhere", "clicks": false, "then": "close" }
+    { "at": 9200, "do": "hear", "field": "text", "clicked": true, "then": "text" }
   ] },
-  { "name": "Linux : le toucher a quitté le champ, rien ne s'ouvre", "steps": [
-    { "at": 0, "do": "hear", "field": "text", "clicks": false },
+  { "name": "d'un champ à l'autre au même toucher, en passant par rien", "steps": [
+    { "at": 0, "do": "aim" },
+    { "at": 200, "do": "hear", "field": "text", "clicked": true, "then": "text" },
     { "at": 5000, "do": "aim" },
-    { "at": 5200, "do": "hear", "field": "elsewhere", "clicks": false },
-    { "at": 5600, "do": "still" }
+    { "at": 5400, "do": "hear", "field": "elsewhere", "then": "close" },
+    { "at": 5800, "do": "hear", "field": "number", "clicked": true, "then": "number" }
   ] },
-  { "name": "Linux : deux touchers, seul le dernier compte", "steps": [
-    { "at": 0, "do": "hear", "field": "text", "clicks": false },
+  { "name": "un champ, un bouton, un autre champ", "steps": [
+    { "at": 0, "do": "aim" },
+    { "at": 200, "do": "hear", "field": "text", "clicked": true, "then": "text" },
     { "at": 5000, "do": "aim" },
-    { "at": 5400, "do": "aim" },
-    { "at": 5600, "do": "still" },
-    { "at": 6000, "do": "still", "then": "text" }
+    { "at": 5400, "do": "hear", "field": "elsewhere", "then": "close" },
+    { "at": 8000, "do": "aim" },
+    { "at": 8200, "do": "hear", "field": "text", "clicked": true, "then": "text" }
   ] },
-  { "name": "Linux : replié à la main juste après le toucher", "steps": [
-    { "at": 0, "do": "hear", "field": "text", "clicks": false },
-    { "at": 5000, "do": "aim" },
-    { "at": 5300, "do": "fold" },
-    { "at": 5600, "do": "still" }
+  { "name": "verrouillé au départ, après un premier « ne sait pas »", "steps": [
+    { "at": 0, "do": "hear", "field": "unknown" },
+    { "at": 800, "do": "hear", "field": "pin", "locked": true, "then": "pin" },
+    { "at": 9000, "do": "hear", "field": "unknown", "then": "close" }
   ] },
-  { "name": "l'ordinateur voit les clics : il redira le champ", "steps": [
-    { "at": 0, "do": "hear", "field": "text" },
+  { "name": "un jeu, puis l'ordinateur se verrouille : il attend un toucher", "steps": [
+    { "at": 0, "do": "hear", "field": "unknown" },
+    { "at": 60000, "do": "hear", "field": "pin", "locked": true },
+    { "at": 70000, "do": "aim" },
+    { "at": 70200, "do": "hear", "field": "pin", "locked": true, "clicked": true, "then": "pin" }
+  ] },
+  { "name": "clavier physique branché avant la session, puis débranché", "steps": [
+    { "at": 0, "do": "off" },
+    { "at": 100, "do": "hear", "field": "password", "locked": true },
+    { "at": 9000, "do": "hear", "field": "elsewhere" },
+    { "at": 20000, "do": "aim" },
+    { "at": 20200, "do": "hear", "field": "text", "clicked": true },
+    { "at": 30000, "do": "on" },
+    { "at": 31000, "do": "aim" },
+    { "at": 31200, "do": "hear", "field": "text", "clicked": true, "then": "text" }
+  ] },
+  { "name": "Linux ne voit pas les clics : un champ qui prend le clavier dans la seconde", "steps": [
+    { "at": 0, "do": "hear", "field": "elsewhere", "clicks": false },
     { "at": 5000, "do": "aim" },
-    { "at": 5600, "do": "still" }
+    { "at": 5300, "do": "hear", "field": "password", "clicks": false, "then": "password" },
+    { "at": 9000, "do": "aim" },
+    { "at": 9400, "do": "hear", "field": "elsewhere", "clicks": false, "then": "close" }
+  ] },
+  { "name": "Linux : une page qui prend le clavier plus tard", "steps": [
+    { "at": 0, "do": "hear", "field": "elsewhere", "clicks": false },
+    { "at": 5000, "do": "aim" },
+    { "at": 6001, "do": "hear", "field": "text", "clicks": false }
+  ] },
+  { "name": "Linux : replié à la main, puis le champ redit au toucher suivant", "steps": [
+    { "at": 0, "do": "aim" },
+    { "at": 300, "do": "hear", "field": "text", "clicks": false, "then": "text" },
+    { "at": 5000, "do": "fold" },
+    { "at": 8000, "do": "aim" },
+    { "at": 8300, "do": "hear", "field": "text", "clicks": false, "then": "text" }
   ] }
 ]

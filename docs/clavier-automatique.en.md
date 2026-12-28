@@ -6,7 +6,7 @@ On a device without a physical keyboard (phone, tablet, touch browser), tapping 
 
 ## What people see
 
-- **It opens only on a field they just aimed at** (a tap, a click or the Apple Pencil in the last 3 seconds). A page that takes the keyboard as it loads, or someone at the computer, opens nothing.
+- **It opens only on the field they just aimed at**: a tap, a click or the Apple Pencil in the last 3 seconds, and the computer saw that click inside the field. A link, then a page that takes the keyboard by itself, opens nothing; nor does someone at the computer.
 - **Opened by hand, it stays**: the computer closes only what it opened.
 - **The keys follow the field**: text; password (nothing suggested or remembered); number; search (Return reads “Search”).
 - **A tap on the picture no longer folds a keyboard the computer opened**: it goes to the computer, which says whether it left the field. So one can go from field to field. To fold it: the key at the end of the row, or the keyboard's own. A keyboard opened by hand folds on a tap, as before.
@@ -18,20 +18,21 @@ On a device without a physical keyboard (phone, tablet, touch browser), tapping 
 
 ## What is sent
 
-The **kind** of field, and nothing else: not its content, its name, its place, nor the app it belongs to. Nothing of it is logged, on the computer or in the app; the Station's log only says that an app asked to know. The computer reads only the role of the element that has the keyboard, and whether it can be edited. Its place serves, on Windows and Mac, to know whether a click fell inside it, and never leaves the Station.
+The **kind** of field, and nothing else: not its content, its name, its place, nor the app it belongs to. Nothing of it is logged, on the computer or in the app; the Station's log only says that an app asked to know. The computer reads only the role of the element that has the keyboard, and whether it can be edited. Its place and that of the last click serve, on Windows and Mac, to say whether that click is in the field, and never leave the Station: only that yes or no does.
 
 ## Protocol (Kyber patch 0093)
 
 1. The app adds `"text_field": 1` to its start request (`POST /kymux/start_session`), beside Kyber's own fields, like `uplink`. An earlier Station ignores it.
-2. A Station that understands it then reads the field that has the keyboard, every 200 ms, and sends it to that app over Kyber's control channel: `HostEvent::TextField {kind, locked, clicks}`. While no app asks, nothing is read.
+2. A Station that understands it then follows the field that has the keyboard, five times a second, and sends it to that app over Kyber's control channel: `HostEvent::TextField {kind, locked, clicks, clicked}`. While no app asks, nothing is read (“What it costs”, below).
 
 | Field | Meaning |
 |---|---|
 | `kind` | `unknown` (the computer cannot tell), `elsewhere` (something other than text), `text`, `password`, `number`, `search`, `pin` |
 | `locked` | the lock or sign-in screen shows |
-| `clicks` | the computer sees the clicks, and says again the field that gets one (Windows, Mac) |
+| `clicks` | the computer sees the clicks: `clicked` can be relied upon, and it says again the field that gets one (Windows, Mac) |
+| `clicked` | the last click, less than 3 s ago, is in this field |
 
-The event is sent when it changes, when an app arrives or comes back, and **again when the person clicks in the field that already has the keyboard**: otherwise, tapping a field already chosen would open nothing.
+The event is sent when it changes, when an app arrives or comes back, and **again when the person clicks in the field that already has the keyboard**: otherwise, tapping a field already chosen would open nothing. A field is said to be left only after two readings in a row: between two fields, the computer's keyboard is often nowhere for a moment. Nothing is sent before the first answer: “I don't know yet” is not “I don't know”.
 
 **Different versions.** Recent app, earlier Station: the request is ignored, no event comes, the keyboard works as before. Earlier app, recent Station: it asks for nothing and receives nothing. A kind that a later version would add reads as `unknown`; an extra field is ignored.
 
@@ -43,13 +44,21 @@ The event is sent when it changes, when an app arrives or comes back, and **agai
 |---|---|---|
 | Windows | UI Automation (`GetFocusedElement`), on the desktop that takes the input; kycontroller runs as SYSTEM, so apps run as administrator too | editable field, a web page's editor, terminal: text; `IsPassword`: password; spinner: number; `searchbox` role: search. A read-only document or field: elsewhere |
 | Windows, locked | LogonUI in a session that is locked or has nobody signed in; the way the account last signed in (`LogonUI` registry key) | the Windows Hello PIN: digits; anything else: full keyboard |
-| Mac | Accessibility (`AXFocusedUIElement`), with the permission the Station already has; `CGSSessionScreenIsLocked` for the lock | `AXTextField`, `AXTextArea`, `AXComboBox`: text; `AXSecureTextField`: password; `AXSearchField`: search; `AXIncrementor`: number |
+| Mac | Accessibility (`AXFocusedUIElement`), with the permission the Station already has; `CGSSessionScreenIsLocked` for the lock | `AXTextField`, `AXComboBox`, an `AXTextArea` that can be edited, and the terminal (Apple's, iTerm2): text; `AXSecureTextField`: password; `AXSearchField`: search; `AXIncrementor`: number |
 | Linux | AT-SPI, by `kybernow-display text-field` (`server/linux/display-agent/src/text_field.rs`), which kycontroller runs while an app asks; logind's `LockedHint` | password role, spin button, terminal; any editable element: text |
+
+## What it costs
+
+Reading the field means asking the app that has the keyboard. The Station does so only **after a click, then while the keyboard is in a field**; before the first click, no app is asked anything. Nor does it read anything while Admin sees **a full-screen game** (`foreground/state.json`, the state the game mouse already uses): the keyboard is then opened by hand, as with any game.
+
+Measured on 2026-12-28 in Windows 11 (virtual machine), over thirty seconds: 0.1% of a core without a click, about 1% when clicking without a pause from one field to the next in Edge.
+
+**Edge, Chrome and Electron apps on Windows.** The first reading makes them build the accessibility tree of their pages, and they keep it until they are closed (checked in `edge://accessibility`: nothing before the first click, on afterwards, still on after two minutes without a reading). Nothing can turn it off from outside, nor recognise a page's field without asking. The effect stayed within the noise of the measurement: a 3,000-line page rebuilt in 41 to 79 ms before, 56 to 66 ms after. Magnifier or a password manager do the same. Nobody is concerned without a touch app connected and a click.
 
 Known limits:
 
 - **Chrome and Electron apps on Mac and Linux** say nothing until an accessibility tool is turned on: the computer cannot tell, the keyboard opens by hand. KyberNow does not turn it on for them.
-- **Linux does not see the clicks** (Wayland shows them to nobody): if the computer's keyboard is still in a field 0.6 s after a tap, the app takes that tap for that field. Tapping an empty part of a window may therefore open it. A search field reads as text there.
+- **Linux does not see the clicks** (Wayland shows them to nobody): the Station cannot say whether the tap is in the field. The app keeps to the most careful rule: the keyboard opens only if a field takes the keyboard **within the second** after a tap, or if the text cursor moves in it. An empty field that already had the keyboard therefore does not open it: the keyboard button is still there. A page that takes the keyboard within that second still opens it. A search field reads as text there.
 - **Linux, at the start of a session**: an empty field chosen before the app arrived is known only at the first change.
 - **Linux: never ask for an app's accessibility tree** (`Cache.GetItems`, which libatspi does). GNOME Shell 46 crashed on it during the trials, with a diagnostic tool. The agent only questions the element that just took the keyboard.
 - **PIN**: Windows opens its screen on the way last used; if the person picks another one there, “ABC” or the keyboard button gives the letters.
@@ -76,8 +85,9 @@ Tried on 2026-12-28:
 - **iPhone (simulator) with a Linux Station (GNOME 46)**, full session: a field nobody aimed at opens nothing; text, password and number open the right keys, which follow from one field to the next; a button closes it; folded by hand, it stays folded; tapping the same field again reopens it; locked screen: opened by a tap, closed on unlock.
 - **Android (emulator, Android 17) with the same Station**: text, password and number, from one field to the next, a button closes it, the Back gesture folds it; with a physical keyboard, nothing opens.
 - **Web client (Chrome as a touch phone) with the same Station**: the "Keyboard" button shows up, opens the keyboard, and leaves with the field.
-- **Reading on Windows 11** (the Station's code run on its own, as SYSTEM, without a session or an app): fields of a Windows window and of a page in Edge (text, password, number, search, editor, read-only, button), clicks, lock screen of an account with a password.
-- Automated tests: the rule's 24 scenarios in the core and in the web client; the Station's tests on Mac and Linux, and those of the Linux display agent; exchanges between different versions.
+- **Reading on Windows 11** (the Station's code run on its own, as SYSTEM, without a session or an app): fields of a Windows window and of a page in Edge (text, password, number, search, editor, read-only, button), lock screen of an account with a password. Sixteen clicks out of sixteen said in the right place; a link, then a field that takes the keyboard by itself: `clicked` false. Forty passages from one desktop to another: no handle lost.
+- **On Mac**, without a session: what Terminal and TextEdit answer to accessibility (Terminal's text cannot be “edited”: it is recognised by its name).
+- Automated tests: the rule's 28 scenarios in the core and in the web client; the Station's tests on Mac and Linux, and those of the Linux display agent; exchanges between different versions.
 
 Compiled, never tried in a session: the whole Windows Station; reading on Mac.
 

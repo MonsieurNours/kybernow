@@ -10,7 +10,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use crate::rules::keyboard::{AutoKeyboard, Field, Order};
+use crate::rules::keyboard::{AutoKeyboard, Order, Said};
 
 /// Une par session, gardé d'un démarrage de l'image à l'autre.
 pub(crate) struct KeyboardLink {
@@ -40,12 +40,6 @@ impl KeyboardLink {
         self.rules.lock().unwrap().aimed(now);
     }
 
-    /// À chaque tour de la session (100 ms).
-    pub(crate) fn still(&self) -> Option<Order> {
-        let now = self.now();
-        self.rules.lock().unwrap().still(now)
-    }
-
     pub(crate) fn by_hand(&self, open: bool) {
         self.rules.lock().unwrap().by_hand(open);
     }
@@ -58,18 +52,15 @@ impl KeyboardLink {
         self.rules.lock().unwrap().tap_goes_through()
     }
 
-    pub(crate) fn hears(&self, field: &str, locked: bool, clicks: bool) -> Option<Order> {
+    pub(crate) fn hears(&self, said: Said) -> Option<Order> {
         let now = self.now();
-        self.rules
-            .lock()
-            .unwrap()
-            .hears(Field::parse(field), locked, clicks, now)
+        self.rules.lock().unwrap().hears(said, now)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use kybernow_rules::keyboard::{AutoKeyboard, Field, Order};
+    use kybernow_rules::keyboard::{AutoKeyboard, Field, Order, Said};
     use serde_json::Value;
 
     /// `keyboard.json`, rejoué aussi par le client web.
@@ -88,7 +79,6 @@ mod tests {
                         k.aimed(at);
                         None
                     }
-                    "still" => k.still(at),
                     "open" => {
                         k.by_hand(true);
                         None
@@ -103,9 +93,12 @@ mod tests {
                     }
                     "letters" => k.letters(),
                     "hear" => k.hears(
-                        Field::parse(step["field"].as_str().unwrap()),
-                        step["locked"].as_bool().unwrap_or(false),
-                        step["clicks"].as_bool().unwrap_or(true),
+                        Said {
+                            field: Field::parse(step["field"].as_str().unwrap()),
+                            locked: step["locked"].as_bool().unwrap_or(false),
+                            clicks: step["clicks"].as_bool().unwrap_or(true),
+                            clicked: step["clicked"].as_bool().unwrap_or(false),
+                        },
                         at,
                     ),
                     other => panic!("{name} : {other}"),

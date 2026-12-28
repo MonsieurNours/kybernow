@@ -6,7 +6,7 @@ Sur un appareil sans clavier physique (téléphone, tablette, navigateur tactile
 
 ## Ce que l'on voit
 
-- **Il ne s'ouvre que sur un champ que l'on vient de viser** (un toucher, un clic ou l'Apple Pencil dans les 3 dernières secondes). Une page qui prend le clavier en se chargeant, ou quelqu'un devant l'ordinateur, n'ouvre rien.
+- **Il ne s'ouvre que sur le champ que l'on vient de viser** : un toucher, un clic ou l'Apple Pencil dans les 3 dernières secondes, et l'ordinateur a vu ce clic dans le champ. Un lien, puis une page qui prend le clavier toute seule, n'ouvre rien ; quelqu'un devant l'ordinateur non plus.
 - **Ouvert à la main, il reste** : l'ordinateur ne referme que ce qu'il a ouvert.
 - **Les touches suivent le champ** : texte ; mot de passe (rien n'est proposé ni retenu) ; nombre ; recherche (Entrée dit « Rechercher »).
 - **Un toucher sur l'image ne replie plus un clavier ouvert par l'ordinateur** : il va à l'ordinateur, qui dit s'il a quitté le champ. On peut donc passer d'un champ à l'autre. Pour le replier : la touche de la rangée, ou celle du clavier. Un clavier ouvert à la main se replie au toucher, comme avant.
@@ -18,20 +18,21 @@ Sur un appareil sans clavier physique (téléphone, tablette, navigateur tactile
 
 ## Ce qui est transmis
 
-Le **type** du champ, et rien d'autre : ni son contenu, ni son nom, ni sa place, ni l'app à laquelle il appartient. Rien n'en est écrit au journal, ni sur l'ordinateur ni dans l'app ; le journal de la Station dit seulement qu'une app a demandé à le connaître. L'ordinateur ne lit que le rôle de l'élément qui a le clavier et s'il se modifie. Sa place sert, sur Windows et sur Mac, à savoir si un clic est tombé dedans, et ne sort pas de la Station.
+Le **type** du champ, et rien d'autre : ni son contenu, ni son nom, ni sa place, ni l'app à laquelle il appartient. Rien n'en est écrit au journal, ni sur l'ordinateur ni dans l'app ; le journal de la Station dit seulement qu'une app a demandé à le connaître. L'ordinateur ne lit que le rôle de l'élément qui a le clavier et s'il se modifie. Sa place et celle du dernier clic servent, sur Windows et sur Mac, à dire si ce clic est dans le champ, et ne sortent pas de la Station : seul ce oui ou non en sort.
 
 ## Protocole (correctif Kyber 0093)
 
 1. L'app ajoute `"text_field": 1` à sa requête de démarrage (`POST /kymux/start_session`), à côté des champs de Kyber, comme `uplink`. Une Station d'avant l'ignore.
-2. Une Station qui le comprend lit alors le champ qui a le clavier, toutes les 200 ms, et l'envoie à cette app par le canal de contrôle de Kyber : `HostEvent::TextField {kind, locked, clicks}`. Tant qu'aucune app ne le demande, rien n'est lu.
+2. Une Station qui le comprend suit alors le champ qui a le clavier, cinq fois par seconde, et l'envoie à cette app par le canal de contrôle de Kyber : `HostEvent::TextField {kind, locked, clicks, clicked}`. Tant qu'aucune app ne le demande, rien n'est lu (« Ce que cela coûte », plus bas).
 
 | Champ | Sens |
 |---|---|
 | `kind` | `unknown` (l'ordinateur ne sait pas), `elsewhere` (autre chose que du texte), `text`, `password`, `number`, `search`, `pin` |
 | `locked` | l'écran de verrouillage ou de connexion est affiché |
-| `clicks` | l'ordinateur voit les clics, et redit le champ qui en reçoit un (Windows, Mac) |
+| `clicks` | l'ordinateur voit les clics : `clicked` fait foi, et il redit le champ qui en reçoit un (Windows, Mac) |
+| `clicked` | le dernier clic, depuis moins de 3 s, est dans ce champ |
 
-L'événement part quand il change, à l'arrivée ou au retour d'une app, et **de nouveau quand la personne clique dans le champ qui a déjà le clavier** : sans cela, toucher un champ déjà choisi n'ouvrirait rien.
+L'événement part quand il change, à l'arrivée ou au retour d'une app, et **de nouveau quand la personne clique dans le champ qui a déjà le clavier** : sans cela, toucher un champ déjà choisi n'ouvrirait rien. Un champ n'est dit quitté qu'après deux relevés de suite : en passant d'un champ à l'autre, le clavier de l'ordinateur n'est souvent nulle part un instant. Rien ne part avant la première réponse : « je ne sais pas encore » n'est pas « je ne sais pas ».
 
 **Versions différentes.** App récente, Station d'avant : la demande est ignorée, aucun événement ne vient, le clavier marche comme avant. App d'avant, Station récente : elle ne demande rien et ne reçoit rien. Un type qu'une version plus récente ajouterait se lit `unknown`, un champ en plus est ignoré.
 
@@ -43,13 +44,21 @@ L'événement part quand il change, à l'arrivée ou au retour d'une app, et **d
 |---|---|---|
 | Windows | UI Automation (`GetFocusedElement`), sur le bureau qui reçoit les entrées ; kycontroller tourne en SYSTEM, donc aussi les apps lancées en administrateur | champ modifiable, éditeur d'une page web, terminal : texte ; `IsPassword` : mot de passe ; compteur : nombre ; rôle `searchbox` : recherche. Un document ou un champ en lecture seule : ailleurs |
 | Windows verrouillé | LogonUI dans une session verrouillée ou sans personne de connecté ; le moyen de connexion utilisé la dernière fois par le compte (registre `LogonUI`) | le code PIN de Windows Hello : chiffres ; tout le reste : clavier entier |
-| Mac | Accessibilité (`AXFocusedUIElement`), avec l'autorisation que la Station a déjà ; `CGSSessionScreenIsLocked` pour le verrouillage | `AXTextField`, `AXTextArea`, `AXComboBox` : texte ; `AXSecureTextField` : mot de passe ; `AXSearchField` : recherche ; `AXIncrementor` : nombre |
+| Mac | Accessibilité (`AXFocusedUIElement`), avec l'autorisation que la Station a déjà ; `CGSSessionScreenIsLocked` pour le verrouillage | `AXTextField`, `AXComboBox`, `AXTextArea` qui se modifie, et le Terminal (Apple, iTerm2) : texte ; `AXSecureTextField` : mot de passe ; `AXSearchField` : recherche ; `AXIncrementor` : nombre |
 | Linux | AT-SPI, par `kybernow-display text-field` (`server/linux/display-agent/src/text_field.rs`), que kycontroller lance pendant qu'une app le demande ; `LockedHint` de logind | rôle mot de passe, compteur, terminal ; tout élément modifiable : texte |
+
+## Ce que cela coûte
+
+Lire le champ, c'est interroger l'app qui a le clavier. La Station ne le fait **qu'après un clic, puis tant que le clavier est dans un champ** ; avant le premier clic, aucune app n'est interrogée. Elle ne lit rien non plus quand Admin voit **un jeu en plein écran** (`foreground/state.json`, l'état dont se sert déjà la souris de jeu) : le clavier s'ouvre alors à la main, comme face à tout jeu.
+
+Mesuré le 28/12/2026 dans Windows 11 (machine virtuelle), sur trente secondes : 0,1 % d'un cœur sans clic, environ 1 % en cliquant sans arrêt d'un champ à l'autre dans Edge.
+
+**Edge, Chrome et les apps Electron sur Windows.** La première lecture leur fait construire l'arbre d'accessibilité de leurs pages, et ils le gardent jusqu'à leur fermeture (vérifié dans `edge://accessibility` : rien avant le premier clic, allumé ensuite, encore allumé après deux minutes sans lecture). Rien ne permet de l'éteindre de l'extérieur, ni de reconnaître un champ d'une page sans le demander. L'effet n'a pas dépassé le bruit de la mesure : une page de 3 000 lignes refaite en 41 à 79 ms avant, 56 à 66 ms après. C'est ce que font aussi la Loupe ou un gestionnaire de mots de passe. Personne n'est concerné sans une app au toucher connectée et un clic.
 
 Limites connues :
 
 - **Chrome et les apps Electron sur Mac et sous Linux** ne disent rien tant qu'aucun outil d'accessibilité n'est allumé : l'ordinateur ne sait pas, le clavier s'ouvre à la main. KyberNow ne l'allume pas pour eux.
-- **Linux ne voit pas les clics** (Wayland ne les montre à personne) : si le clavier de l'ordinateur est encore dans un champ 0,6 s après un toucher, l'app prend ce toucher pour ce champ. Toucher un endroit vide d'une fenêtre peut donc l'ouvrir. Une recherche s'y lit comme du texte.
+- **Linux ne voit pas les clics** (Wayland ne les montre à personne) : la Station ne peut pas dire si le toucher est dans le champ. L'app s'en tient au plus prudent : le clavier ne s'ouvre que si un champ prend le clavier **dans la seconde** qui suit un toucher, ou si le curseur du texte y bouge. Un champ vide qui avait déjà le clavier ne l'ouvre donc pas : le bouton du clavier reste là. Une page qui prend le clavier dans la seconde l'ouvre encore. Une recherche s'y lit comme du texte.
 - **Linux, au début de la session** : un champ vide choisi avant l'arrivée de l'app n'est connu qu'au premier changement.
 - **Linux : ne jamais demander l'arbre d'accessibilité d'une app** (`Cache.GetItems`, ce que fait libatspi). GNOME Shell 46 en a planté pendant les essais, avec un outil de diagnostic. L'agent ne questionne que l'élément qui vient de prendre le clavier.
 - **Code PIN** : Windows ouvre son écran sur le dernier moyen utilisé ; si la personne en choisit un autre sur place, « ABC » ou le bouton du clavier donnent les lettres.
@@ -76,8 +85,9 @@ Essayé le 28/12/2026 :
 - **iPhone (simulateur) face à une Station Linux (GNOME 46)**, session entière : un champ non visé n'ouvre rien ; texte, mot de passe et nombre ouvrent les bonnes touches, qui suivent d'un champ à l'autre ; un bouton referme ; replié à la main, il reste replié ; le même champ retouché le rouvre ; écran verrouillé : ouvert au toucher, refermé au déverrouillage.
 - **Android (émulateur, Android 17) face à la même Station** : texte, mot de passe et nombre, d'un champ à l'autre, un bouton referme, le geste Retour le replie ; avec un clavier physique, rien ne s'ouvre.
 - **Client web (Chrome en téléphone tactile) face à la même Station** : le bouton « Clavier » vient, ouvre le clavier, et part avec le champ.
-- **Lecture sur Windows 11** (le code de la Station lancé seul, en SYSTEM, sans session ni app) : champs d'une fenêtre Windows et d'une page dans Edge (texte, mot de passe, nombre, recherche, éditeur, lecture seule, bouton), clics, écran de verrouillage d'un compte à mot de passe.
-- Tests automatiques : les 24 scénarios de la règle dans le cœur et dans le client web ; les tests de la Station sur Mac et sous Linux, de l'agent d'écran de Linux ; les échanges entre versions différentes.
+- **Lecture sur Windows 11** (le code de la Station lancé seul, en SYSTEM, sans session ni app) : champs d'une fenêtre Windows et d'une page dans Edge (texte, mot de passe, nombre, recherche, éditeur, lecture seule, bouton), écran de verrouillage d'un compte à mot de passe. Seize clics sur seize dits au bon endroit ; un lien, puis un champ qui prend le clavier tout seul : `clicked` faux. Quarante passages d'un bureau à l'autre : aucun handle perdu.
+- **Sur Mac**, sans session : ce que le Terminal et TextEdit répondent à l'accessibilité (le texte du Terminal ne « se modifie » pas : il est reconnu par son nom).
+- Tests automatiques : les 28 scénarios de la règle dans le cœur et dans le client web ; les tests de la Station sur Mac et sous Linux, de l'agent d'écran de Linux ; les échanges entre versions différentes.
 
 Compilé, jamais essayé en session : la Station Windows entière ; la lecture sur Mac.
 

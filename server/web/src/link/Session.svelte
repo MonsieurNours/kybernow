@@ -12,7 +12,7 @@
   import Mark from '../lib/Mark.svelte'
   import { t } from '../lib/i18n/index.svelte'
   import Icon from '../lib/Icon.svelte'
-  import { applyKeys, AutoKeyboard, STILL_MS, type Field, type Keys } from './autokeyboard'
+  import { applyKeys, AutoKeyboard, type Keys, type Said } from './autokeyboard'
   import { PointerBar } from './bar.svelte'
   import { buttonCorner, buttonPlace, clampCorner, DRAG_SLOP, placeOf, saveButtonPlace, sessionMenu } from './floatmenu.svelte'
   import type { BorrowStart } from './lend'
@@ -66,13 +66,17 @@
   let keyboardOpen = $state(false)
   /** Le clavier de l'appareil d'après le champ de l'ordinateur (docs/clavier-automatique.md), au toucher seulement. */
   const autoKeyboard = new AutoKeyboard(isTouch && untrack(() => prefs.autoKeyboard))
-  /** Un vrai clavier a servi : plus rien à proposer. */
-  let hardwareKeyboard = false
+  /** La dernière touche d'un vrai clavier : tant qu'il sert, rien à proposer. Le navigateur ne dit pas quand on le
+   * débranche. */
+  let hardwareKeyAt = -Infinity
+  const HARDWARE_MS = 60_000
   /** Le bouton « Clavier » près du champ touché, et les touches de ce champ. */
   let keyboardOffer = $state<{ x: number; y: number; keys: Keys } | null>(null)
   /** Les touches du clavier ouvert. */
   let keyboardKeys = $state<Keys>('text')
-  let lastTap = { x: 0, y: 0 }
+  /** Le dernier toucher ; aucun au départ sur un ordinateur verrouillé : le bouton vient au milieu. */
+  let lastTap: { x: number; y: number } | null = null
+  const offerPlace = () => lastTap ?? { x: window.innerWidth / 2 - 66, y: window.innerHeight * 0.6 }
   /** Pointeur du pavé tactile, dessiné par la page. */
   let cursor = $state<{ x: number; y: number } | null>(null)
   /** Touches collantes de la rangée au-dessus du clavier de l'appareil. */
@@ -314,6 +318,10 @@
 
   function closeKeyboard() {
     autoKeyboard.byHand(false)
+    foldKeyboard()
+  }
+
+  function foldKeyboard() {
     keyboardOpen = false
     textInput?.blur()
     tick().then(() => stage.trackViewport(keyboardOpen))
@@ -327,26 +335,27 @@
 
   /** L'ordinateur dit le type du champ qui a le clavier. Le navigateur n'ouvre le sien que pendant un toucher :
    * un bouton « Clavier » vient près du champ, et s'en va quand on le quitte. */
-  function onTextField(field: Field, locked: boolean, clicks: boolean) {
-    const order = autoKeyboard.hears(field, locked, clicks, performance.now())
+  function onTextField(said: Said) {
+    const order = autoKeyboard.hears(said, performance.now())
     if (order) followOrder(order)
     else if (keyboardOffer) {
       // Le même champ touché de nouveau : le bouton suit. L'ordinateur ne sait plus : il part.
-      if (field === 'unknown') dropOffer()
-      else keyboardOffer = { ...lastTap, keys: keyboardOffer.keys }
+      if (said.field === 'unknown') dropOffer()
+      else keyboardOffer = { ...offerPlace(), keys: keyboardOffer.keys }
     }
   }
 
   function followOrder(order: Keys | 'close') {
     if (order === 'close') {
-      if (keyboardOpen) closeKeyboard()
+      // Pas par la personne : le même toucher peut donner un autre champ juste après.
+      if (keyboardOpen) foldKeyboard()
       keyboardOffer = null
     } else if (keyboardOpen) {
       // Les touches suivent le champ (sur iPhone et iPad, à la prochaine ouverture).
       keyboardKeys = order
       applyKeys(textInput, order)
     } else if (s.canKbm) {
-      keyboardOffer = { ...lastTap, keys: order }
+      keyboardOffer = { ...offerPlace(), keys: order }
     }
   }
 
@@ -358,8 +367,8 @@
 
   /** Un vrai clavier (il donne un `code` à ses touches) : rien à ouvrir. */
   function watchHardware(e: KeyboardEvent) {
-    if (hardwareKeyboard || !e.isTrusted || !e.code || e.code === 'Unidentified') return
-    hardwareKeyboard = true
+    if (!isTouch || !e.isTrusted || !e.code || e.code === 'Unidentified') return
+    hardwareKeyAt = performance.now()
     dropOffer()
     autoKeyboard.setEnabled(false)
   }
@@ -376,7 +385,6 @@
     swappingKeys = false
   }
   let swappingKeys = false
-  let stillWatch: ReturnType<typeof setTimeout> | undefined
 
   function setTouchMode(m: TouchMode) {
     touchMode = m
@@ -525,13 +533,10 @@
       if (isTouch && touchMode === 'trackpad') cursor = touch.cursor
       touch.onClick = (p) => {
         lastTap = p
-        autoKeyboard.aimed(performance.now())
-        // Un ordinateur qui ne voit pas les clics ne redit pas le champ touché (Linux).
-        clearTimeout(stillWatch)
-        stillWatch = setTimeout(() => {
-          const order = autoKeyboard.still(performance.now())
-          if (order) followOrder(order)
-        }, STILL_MS + 20)
+        const now = performance.now()
+        // Un vrai clavier qui ne sert plus depuis un moment a pu être débranché.
+        if (isTouch && prefs.autoKeyboard && now - hardwareKeyAt > HARDWARE_MS) autoKeyboard.setEnabled(true)
+        autoKeyboard.aimed(now)
       }
     }
     const offGpuLost = onGpuLost(() => void s.onGpuLost())
@@ -553,7 +558,6 @@
       allowPackets(true)
       setPositionMapper(() => null)
       forgetInputSocket()
-      clearTimeout(stillWatch)
       touch?.destroy()
     }
   })

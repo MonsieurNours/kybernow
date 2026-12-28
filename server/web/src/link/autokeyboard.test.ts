@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import scenarios from '../../../../apps/core/rules/src/keyboard.json'
 import { applyKeys, AutoKeyboard, parseField, type Order } from './autokeyboard'
 
-type Step = { at: number; do: string; field?: string; locked?: boolean; clicks?: boolean; then?: string; through?: boolean }
+type Step = { at: number; do: string; field?: string; locked?: boolean; clicks?: boolean; clicked?: boolean; then?: string; through?: boolean }
 
 describe('clavier automatique', () => {
   for (const { name, enabled, steps } of scenarios as { name: string; enabled?: boolean; steps: Step[] }[]) {
@@ -19,8 +19,7 @@ describe('clavier automatique', () => {
         else if (step.do === 'fold') k.byHand(false)
         else if (step.do === 'on' || step.do === 'off') k.setEnabled(step.do === 'on')
         else if (step.do === 'letters') order = k.letters()
-        else if (step.do === 'still') order = k.still(step.at)
-        else order = k.hears(parseField(step.field), step.locked ?? false, step.clicks ?? true, step.at)
+        else order = k.hears({ field: parseField(step.field), locked: step.locked ?? false, clicks: step.clicks ?? true, clicked: step.clicked ?? false }, step.at)
         expect(order, `étape ${i}`).toBe(step.then ?? null)
         if (step.through !== undefined) expect(k.tapGoesThrough, `étape ${i} : toucher`).toBe(step.through)
       })

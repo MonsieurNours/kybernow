@@ -2021,9 +2021,9 @@ struct Worker {
     link_mbps: Arc<AtomicU32>,
     /// Regarder : l'écran regardé ([`Session::watch_display`]).
     watch_display: Arc<AtomicU32>,
-    /// Le micro de l'appareil, partagé avec [`Session`].
-    /// Le clavier de l'appareil (docs/clavier-automatique.md).
+    /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec [`Session`].
     keyboard: Arc<crate::keyboard::KeyboardLink>,
+    /// Le micro de l'appareil, partagé avec [`Session`].
     microphone: Arc<crate::micro::Microphone>,
     /// PyroWave : la définition ramenée en place (docs/pyrowave.md).
     lowered: Option<crate::pyrowave::Lowered>,
@@ -4291,10 +4291,6 @@ impl Worker {
                     return Some(e);
                 }
             }
-            // Le clavier de l'appareil : un champ touché que l'ordinateur ne redit pas (Linux).
-            if let Some(order) = self.keyboard.still() {
-                self.platform.on_keyboard(order);
-            }
             if self.ceiling_pending && self.streaming.is_some() && self.has_image.load(Ordering::Relaxed) {
                 self.ceiling_pending = false;
                 if let Some(mbps) = self.encoder_step {
@@ -4686,7 +4682,13 @@ impl Worker {
             Event::InputServiceConnected => self.platform.on_input_connected(),
             // Rien au journal : le type du champ non plus.
             Event::TextField(field) => {
-                if let Some(order) = self.keyboard.hears(field.kind.as_str(), field.locked, field.clicks) {
+                let said = crate::rules::keyboard::Said {
+                    field: crate::rules::keyboard::Field::parse(field.kind.as_str()),
+                    locked: field.locked,
+                    clicks: field.clicks,
+                    clicked: field.clicked,
+                };
+                if let Some(order) = self.keyboard.hears(said) {
                     self.platform.on_keyboard(order);
                 }
             }
@@ -6245,7 +6247,7 @@ mod tests {
         use crate::rules::keyboard::{Keys, Order};
         use kyclient::{TextField, TextFieldKind};
         let (mut w, recorder) = worker(crate::profile::Profile::Bureau, two_screens(0));
-        let says = |w: &mut Worker, kind, locked| assert!(w.on_event(Event::TextField(TextField { kind, locked, clicks: true })).is_none());
+        let says = |w: &mut Worker, kind, locked| assert!(w.on_event(Event::TextField(TextField { kind, locked, clicks: true, clicked: kind.is_field() })).is_none());
         // Réglage coupé, ou app qui n'en a pas l'usage : rien.
         w.keyboard.aimed();
         says(&mut w, TextFieldKind::Text, false);

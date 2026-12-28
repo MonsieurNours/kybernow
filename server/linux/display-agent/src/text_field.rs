@@ -23,7 +23,7 @@ use std::io::Write;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-use zbus::blocking::{Connection, MessageIterator, connection::Builder};
+use zbus::blocking::{Connection, MessageIterator, connection::Builder, fdo::DBusProxy};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Structure, Value};
 use zbus::{MatchRule, message::Type};
 
@@ -204,11 +204,13 @@ fn a11y_bus() -> zbus::Result<Connection> {
         .deserialize()?;
     Builder::address(address.as_str())?
         .method_timeout(ANSWER_WITHIN)
+        .max_queued(256)
         .build()
 }
 
 /// S'inscrit aux événements (les apps n'envoient que ceux que quelqu'un
-/// demande) et les lit chacun sur son fil.
+/// demande) et les lit tous d'un seul flux, dans l'ordre du bus : « perdu »
+/// d'un champ et « gagné » du suivant se suivent de près.
 fn listen(bus: &Connection, tx: &Sender<Heard>) -> zbus::Result<()> {
     for event in [
         "object:state-changed:focused",
@@ -234,6 +236,10 @@ fn listen(bus: &Connection, tx: &Sender<Heard>) -> zbus::Result<()> {
             );
         }
     }
+    // Tout ce qui arrive sur ce bus : les signaux demandés, et les réponses à
+    // nos questions, que `heard` écarte. Ouvert avant les inscriptions.
+    let messages = MessageIterator::from(bus);
+    let daemon = DBusProxy::new(bus)?;
     for (interface, member) in [
         ("org.a11y.atspi.Event.Object", "StateChanged"),
         ("org.a11y.atspi.Event.Object", "TextCaretMoved"),
@@ -248,23 +254,26 @@ fn listen(bus: &Connection, tx: &Sender<Heard>) -> zbus::Result<()> {
             .interface(interface)?
             .member(member)?
             .build();
-        let messages = MessageIterator::for_match_rule(rule, bus, Some(256))?;
-        let tx = tx.clone();
-        std::thread::spawn(move || {
-            for message in messages.flatten() {
-                if let Some(heard) = heard(&message)
-                    && tx.send(heard).is_err()
-                {
-                    return;
-                }
-            }
-        });
+        daemon.add_match_rule(rule)?;
     }
+    let tx = tx.clone();
+    std::thread::spawn(move || {
+        for message in messages.flatten() {
+            if let Some(heard) = heard(&message)
+                && tx.send(heard).is_err()
+            {
+                return;
+            }
+        }
+    });
     Ok(())
 }
 
 fn heard(message: &zbus::Message) -> Option<Heard> {
     let header = message.header();
+    if header.message_type() != Type::Signal {
+        return None;
+    }
     let source = || Some((header.sender()?.to_string(), header.path()?.to_string()));
     match header.member()?.as_str() {
         "Activate" | "Deactivate" | "activate" | "deactivate" => Some(Heard::Window),
@@ -402,6 +411,38 @@ mod tests {
             Some("text 0")
         );
         assert_eq!(said.line("text", false, false, at(9000)), None);
+    }
+
+    #[test]
+    fn only_signals_are_heard() {
+        let caret = |signal: bool| {
+            let path = "/org/a11y/atspi/accessible/7";
+            let message =
+                zbus::Message::signal(path, "org.a11y.atspi.Event.Object", "TextCaretMoved")
+                    .unwrap()
+                    .sender(":1.7")
+                    .unwrap()
+                    .build(&())
+                    .unwrap();
+            match signal {
+                true => message,
+                // Une question qui porterait le même nom.
+                false => zbus::Message::method_call(path, "TextCaretMoved")
+                    .unwrap()
+                    .sender(":1.7")
+                    .unwrap()
+                    .build(&())
+                    .unwrap(),
+            }
+        };
+        assert_eq!(
+            heard(&caret(true)),
+            Some(Heard::Caret(
+                ":1.7".into(),
+                "/org/a11y/atspi/accessible/7".into()
+            ))
+        );
+        assert_eq!(heard(&caret(false)), None);
     }
 
     #[test]

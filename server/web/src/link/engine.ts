@@ -3,7 +3,7 @@
 // On n'en garde que l'essentiel : se connecter avec le jeton de la console,
 // démarrer l'image dans une toile, mesurer, s'arrêter.
 
-import { parseField, type Field } from './autokeyboard'
+import { parseField, type Said } from './autokeyboard'
 import { LatencyWindow } from './latency'
 
 export interface CodecSupport {
@@ -64,8 +64,8 @@ export type EngineEvent =
   | { type: 'displays'; displays: DisplayInfo[] }
   /** Étape de la chaîne de l'ordinateur (capture, encodage) arrêtée ou en erreur. */
   | { type: 'pipeline'; kind: string; stage: string; event: string }
-  /** Le champ qui a le clavier sur l'ordinateur : son type, et si c'est l'écran de verrouillage. */
-  | { type: 'text-field'; field: Field; locked: boolean; clicks: boolean }
+  /** Le champ qui a le clavier sur l'ordinateur (docs/clavier-automatique.md). */
+  | { type: 'text-field'; said: Said }
   | { type: 'gamepad'; plugged: boolean; index: number; name: string }
   | { type: 'stopped'; reason: string }
   /** `detail` : le message du moteur, avec la raison qu'il a écrite en console quand l'événement ne la porte pas. */
@@ -409,7 +409,10 @@ export class Engine {
         })
         break
       case 'text_field':
-        this.onEvent({ type: 'text-field', field: parseField(event?.kind), locked: event?.locked === true, clicks: event?.clicks === true })
+        this.onEvent({
+          type: 'text-field',
+          said: { field: parseField(event?.kind), locked: event?.locked === true, clicks: event?.clicks === true, clicked: event?.clicked === true },
+        })
         break
       case 'gamepad_plugged':
       case 'gamepad_unplugged':

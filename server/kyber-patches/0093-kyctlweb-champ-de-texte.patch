@@ -158,10 +158,10 @@ index 9c6fb82..5dceaa2 100644
  
 diff --git a/kyctl-common/src/text_field.rs b/kyctl-common/src/text_field.rs
 new file mode 100644
-index 0000000..e3e6528
+index 0000000..2cac300
 --- /dev/null
 +++ b/kyctl-common/src/text_field.rs
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,148 @@
 +// KyberNow (0093): what the computer's keyboard focus asks to type, so that a
 +// phone or a tablet opens its own keyboard on a text field and closes it when
 +// the focus leaves (docs/clavier-automatique.md).
@@ -232,11 +232,13 @@ index 0000000..e3e6528
 +    /// The lock or sign-in screen shows.
 +    #[serde(default)]
 +    pub locked: bool,
-+    /// The computer sees the clicks, and says this field again for one in it.
-+    /// Otherwise (Linux) an app takes a tap after which the focus stays in a
-+    /// field for a tap in that field.
++    /// The computer sees the clicks: `clicked` can be relied upon, and the
++    /// field is said again for a click in it. Linux does not.
 +    #[serde(default)]
 +    pub clicks: bool,
++    /// The last click, a moment ago, is in this field: the person aimed at it.
++    #[serde(default)]
++    pub clicked: bool,
 +}
 +
 +#[cfg(test)]
@@ -296,12 +298,13 @@ index 0000000..e3e6528
 +                kind: TextFieldKind::Pin,
 +                locked: true,
 +                clicks: true,
++                clicked: true,
 +            }),
 +        })
 +        .unwrap();
 +        assert_eq!(
 +            frame,
-+            r#"{"Event":{"event":{"TextField":{"kind":"pin","locked":true,"clicks":true}}}}"#
++            r#"{"Event":{"event":{"TextField":{"kind":"pin","locked":true,"clicks":true,"clicked":true}}}}"#
 +        );
 +        assert!(serde_json::from_str::<OldFrame>(&frame).is_err());
 +        assert!(serde_json::from_str::<OldFrame>(r#"{"Ping":{"id":1}}"#).is_ok());

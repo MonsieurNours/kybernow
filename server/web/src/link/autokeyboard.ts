@@ -14,8 +14,19 @@ export type Order = Keys | 'close' | null
 /** Un champ visé depuis moins longtemps est celui que la personne voulait. */
 export const AIMED_MS = 3000
 
-/** Le temps laissé à l'ordinateur pour dire qu'un toucher a quitté le champ. */
-export const STILL_MS = 600
+/** De même, pour un ordinateur qui ne voit pas les clics (Linux). */
+export const NEAR_MS = 1000
+
+/** Ce que dit l'ordinateur (`HostEvent::TextField` du correctif Kyber 0093). */
+export interface Said {
+  field: Field
+  /** L'écran de verrouillage est affiché. */
+  locked: boolean
+  /** L'ordinateur voit les clics : `clicked` fait foi, et il redit un champ cliqué. */
+  clicks: boolean
+  /** Le dernier clic, à l'instant, est dans ce champ. */
+  clicked: boolean
+}
 
 const FIELDS: Field[] = ['elsewhere', 'text', 'password', 'number', 'search', 'pin']
 
@@ -26,9 +37,9 @@ export function parseField(word: unknown): Field {
 export class AutoKeyboard {
   private field: Field = 'unknown'
   private locked = false
-  /** L'ordinateur voit les clics, et redit le champ qui en reçoit un (pas Linux). */
-  private clicks = false
-  private heard = false
+  /** Le premier mot de l'ordinateur, et s'il a déjà dit autre chose que « ne sait pas ». */
+  private begun: number | null = null
+  private known = false
   /** Ouvert par ces règles (avec ces touches), par la personne, ou fermé. */
   private up: { keys: Keys } | 'hand' | null = null
   private aimedAt: number | null = null
@@ -46,17 +57,7 @@ export class AutoKeyboard {
     this.aimedAt = now
   }
 
-  /** `STILL_MS` après un clic : le clavier de l'ordinateur est-il resté dans un champ ? */
-  still(now: number): Order {
-    const field = this.field
-    const since = this.aimedAt === null ? 0 : now - this.aimedAt
-    if (since < STILL_MS || since > AIMED_MS || !this.enabled || this.clicks || this.up) return null
-    if (field === 'unknown' || field === 'elsewhere') return null
-    this.up = { keys: field }
-    return field
-  }
-
-  /** La personne a ouvert ou replié le clavier elle-même. */
+  /** La personne a ouvert ou replié le clavier elle-même ; pas après un ordre « close ». */
   byHand(open: boolean) {
     this.up = open ? 'hand' : null
     if (!open) this.aimedAt = null
@@ -74,12 +75,13 @@ export class AutoKeyboard {
     return this.enabled && !!this.up && this.up !== 'hand' && this.field !== 'unknown'
   }
 
-  hears(field: Field, locked: boolean, clicks: boolean, now: number): Order {
-    this.clicks = clicks
-    const first = !this.heard
+  hears({ field, locked, clicks, clicked }: Said, now: number): Order {
+    // « Ne sait pas » d'abord, un instant, n'est pas encore une réponse.
+    this.begun ??= now
+    const first = !this.known && now - this.begun <= AIMED_MS
+    if (field !== 'unknown') this.known = true
     const unlocked = this.locked && !locked
     const same = this.field === field && this.locked === locked
-    this.heard = true
     this.field = field
     this.locked = locked
     if (!this.enabled) return null
@@ -93,7 +95,8 @@ export class AutoKeyboard {
     if (field === 'unknown') return null
     if (this.up && (same || this.up.keys === field)) return null
     if (!this.up) {
-      const aimed = this.aimedAt !== null && now - this.aimedAt <= AIMED_MS
+      const touched = this.aimedAt !== null && now - this.aimedAt <= (clicks ? AIMED_MS : NEAR_MS)
+      const aimed = touched && (clicked || !clicks)
       if (!aimed && !(locked && first)) return null
     }
     this.up = { keys: field }

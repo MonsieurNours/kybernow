@@ -5,16 +5,20 @@
 //!
 //! L'ordinateur dit seulement le type du champ qui a le clavier
 //! ([`Field`]), quand il change et de nouveau quand la personne clique dans
-//! le champ qui l'a déjà. L'app dit ses touchers ([`AutoKeyboard::aimed`])
+//! le champ qui l'a déjà, et si le dernier clic est dans ce champ
+//! ([`Said::clicked`]). L'app dit ses touchers ([`AutoKeyboard::aimed`])
 //! et ce que la personne fait du clavier elle-même
 //! ([`AutoKeyboard::by_hand`]). Les règles :
 //!
-//! - il ne s'ouvre que sur un champ visé dans les [`AIMED_MS`] dernières
-//!   millisecondes : une page qui prend le clavier en se chargeant, ou
-//!   quelqu'un devant l'ordinateur, n'ouvre rien ;
-//! - un ordinateur qui ne voit pas les clics (Linux) ne redit pas toujours
-//!   son champ : si le clavier y est encore [`STILL_MS`] après un toucher,
-//!   c'est ce champ qui a été touché ([`AutoKeyboard::still`]) ;
+//! - il ne s'ouvre que sur le champ que la personne vient de viser : elle a
+//!   touché l'ordinateur dans les [`AIMED_MS`] dernières millisecondes, et
+//!   l'ordinateur a vu ce clic dans le champ. Un lien, puis une page qui
+//!   prend le clavier en se chargeant, n'ouvre rien ; ni quelqu'un devant
+//!   l'ordinateur ;
+//! - un ordinateur qui ne voit pas les clics (Linux) ne peut pas le dire : un
+//!   champ qui prend le clavier dans la seconde ([`NEAR_MS`]) passe pour
+//!   celui qui a été touché, un champ qui l'avait déjà n'ouvre rien tant que
+//!   l'ordinateur ne le redit pas ;
 //! - il ne se referme que si l'ordinateur l'a ouvert : ouvert à la main, il
 //!   reste ;
 //! - l'ordinateur ne sait pas ([`Field::Unknown`] : un jeu, une app muette,
@@ -30,8 +34,8 @@
 /// Un champ visé depuis moins longtemps est celui que la personne voulait.
 pub const AIMED_MS: u64 = 3_000;
 
-/// Le temps laissé à l'ordinateur pour dire qu'un toucher a quitté le champ.
-pub const STILL_MS: u64 = 600;
+/// De même, pour un ordinateur qui ne voit pas les clics.
+pub const NEAR_MS: u64 = 1_000;
 
 /// Le type du champ qui a le clavier sur l'ordinateur.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -72,6 +76,19 @@ impl Field {
             Self::Pin => Keys::Pin,
         })
     }
+}
+
+/// Ce que dit l'ordinateur (`HostEvent::TextField` du correctif Kyber 0093).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Said {
+    pub field: Field,
+    /// L'écran de verrouillage est affiché.
+    pub locked: bool,
+    /// L'ordinateur voit les clics : `clicked` fait foi, et il redit un champ
+    /// cliqué. Faux sous Linux.
+    pub clicks: bool,
+    /// Le dernier clic, à l'instant, est dans ce champ.
+    pub clicked: bool,
 }
 
 /// Les touches que montre le clavier.
@@ -127,10 +144,10 @@ pub struct AutoKeyboard {
     enabled: bool,
     field: Field,
     locked: bool,
-    /// L'ordinateur voit les clics, et redit le champ qui en reçoit un.
-    clicks: bool,
-    /// L'ordinateur a déjà dit quelque chose.
-    heard: bool,
+    /// Le premier mot de l'ordinateur.
+    begun: Option<u64>,
+    /// Il a déjà dit autre chose que « ne sait pas ».
+    known: bool,
     up: Option<Up>,
     aimed: Option<u64>,
 }
@@ -158,22 +175,10 @@ impl AutoKeyboard {
         self.aimed = Some(now);
     }
 
-    /// À appeler [`STILL_MS`] après un clic, ou régulièrement : le clavier de
-    /// l'ordinateur est-il resté dans un champ ?
-    pub fn still(&mut self, now: u64) -> Option<Order> {
-        let settled = self
-            .aimed
-            .is_some_and(|at| (STILL_MS..=AIMED_MS).contains(&now.saturating_sub(at)));
-        let keys = self.field.keys()?;
-        if !settled || !self.enabled || self.clicks || self.up.is_some() {
-            return None;
-        }
-        self.up = Some(Up::Rule(keys));
-        Some(Order::Open(keys))
-    }
-
     /// La personne a ouvert ou replié le clavier elle-même (bouton, touche du
-    /// clavier, toucher sur l'image quand il se replie).
+    /// clavier, toucher sur l'image quand il se replie). Pas après un
+    /// [`Order::Close`] : le même toucher peut donner un autre champ juste
+    /// après.
     pub fn by_hand(&mut self, open: bool) {
         self.up = open.then_some(Up::Hand);
         if !open {
@@ -201,13 +206,16 @@ impl AutoKeyboard {
         self.enabled && matches!(self.up, Some(Up::Rule(_))) && self.field != Field::Unknown
     }
 
-    /// Ce que dit l'ordinateur (`clicks` : il redit un champ cliqué).
-    pub fn hears(&mut self, field: Field, locked: bool, clicks: bool, now: u64) -> Option<Order> {
-        self.clicks = clicks;
-        let first = !self.heard;
+    /// Ce que dit l'ordinateur.
+    pub fn hears(&mut self, said: Said, now: u64) -> Option<Order> {
+        let Said { field, locked, .. } = said;
+        // « Ne sait pas » d'abord, un instant, n'est pas encore une réponse.
+        let begun = *self.begun.get_or_insert(now);
+        let first = !self.known && now.saturating_sub(begun) <= AIMED_MS;
+        self.known |= field != Field::Unknown;
         let unlocked = self.locked && !locked;
         let same = self.field == field && self.locked == locked;
-        (self.heard, self.field, self.locked) = (true, field, locked);
+        (self.field, self.locked) = (field, locked);
         if !self.enabled {
             return None;
         }
@@ -223,9 +231,11 @@ impl AutoKeyboard {
             (Some(_), Some(Up::Rule(_))) if same => None,
             (Some(keys), Some(Up::Rule(shown))) if keys == shown => None,
             (Some(keys), up) => {
-                let aimed = self
+                let within = if said.clicks { AIMED_MS } else { NEAR_MS };
+                let touched = self
                     .aimed
-                    .is_some_and(|at| now.saturating_sub(at) <= AIMED_MS);
+                    .is_some_and(|at| now.saturating_sub(at) <= within);
+                let aimed = touched && (said.clicked || !said.clicks);
                 if up.is_none() && !aimed && !(locked && first) {
                     return None;
                 }

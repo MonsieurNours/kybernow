@@ -1,3 +1,15 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 69bfdef..a950bd3 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2870,6 +2870,7 @@ dependencies = [
+  "toml 1.1.2+spec-1.1.0",
+  "uuid",
+  "vergen",
++ "windows",
+  "windows-sys 0.61.2",
+ ]
+ 
 diff --git a/kycontroller/Cargo.toml b/kycontroller/Cargo.toml
 index a45c166..9d89431 100644
 --- a/kycontroller/Cargo.toml
@@ -105,10 +117,10 @@ index 9d23d6e..84f49f4 100644
      let agent_task =
 diff --git a/kycontroller/src/text_field/linux.rs b/kycontroller/src/text_field/linux.rs
 new file mode 100644
-index 0000000..ffa9ee1
+index 0000000..3b5a6e4
 --- /dev/null
 +++ b/kycontroller/src/text_field/linux.rs
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,166 @@
 +// KyberNow (0093): the focused field of a Linux computer, said by
 +// `kybernow-display text-field` (AT-SPI), a line per change:
 +// `<kind> <locked: 0 or 1>`, the same line again for a click in the field.
@@ -118,10 +130,19 @@ index 0000000..ffa9ee1
 +use std::process::{Child, Command, Stdio};
 +use std::sync::{Arc, Mutex};
 +
-+use kyctl_common::text_field::{TextField, TextFieldKind};
++use kyctl_common::text_field::TextFieldKind;
 +use log::{info, warn};
 +
-+use super::Reading;
++use super::{Look, Reading};
++
++/// Linux has no other.
++pub(super) struct Desktop;
++
++impl Desktop {
++    pub(super) fn input() -> Option<Self> {
++        Some(Self)
++    }
++}
 +
 +/// The Station's display agent: named by the environment, in the package
 +/// (`runtime/bin/kycontroller`, `bin/kybernow-display`), or beside.
@@ -137,25 +158,38 @@ index 0000000..ffa9ee1
 +}
 +
 +/// None for a line that says nothing.
-+fn parse(line: &str) -> Option<TextField> {
++fn parse(line: &str) -> Option<Reading> {
 +    let mut words = line.split_whitespace();
 +    let kind = TextFieldKind::parse(words.next()?)?;
 +    let locked = words.next() == Some("1");
-+    Some(TextField {
++    Some(Reading {
 +        kind,
 +        locked,
 +        clicks: false,
++        click: None,
 +    })
++}
++
++/// A line said again: the text cursor moved, by a click or by typing.
++fn next(before: Option<Reading>, mut reading: Reading) -> Reading {
++    if let Some(before) = before
++        && (before.kind, before.locked) == (reading.kind, reading.locked)
++    {
++        reading.click = Some(before.click.unwrap_or(0).wrapping_add(1));
++    }
++    reading
 +}
 +
 +pub(super) struct Reader {
 +    agent: Option<Child>,
-+    said: Arc<Mutex<Reading>>,
++    /// None until its first line: the app must not take a computer that has not
++    /// answered yet for one that cannot tell.
++    said: Arc<Mutex<Option<Reading>>>,
 +}
 +
 +impl Reader {
-+    pub(super) fn new() -> Self {
-+        let said = Arc::new(Mutex::new(Reading::default()));
++    pub(super) fn new(_: &Option<Desktop>) -> Self {
++        let said = Arc::new(Mutex::new(None));
 +        let agent = agent().and_then(|path| {
 +            Command::new(path)
 +                .arg("text-field")
@@ -174,13 +208,14 @@ index 0000000..ffa9ee1
 +            let said = Arc::clone(&said);
 +            std::thread::spawn(move || {
 +                for line in BufReader::new(out).lines().map_while(Result::ok) {
-+                    let Some(field) = parse(&line) else { continue };
++                    let Some(reading) = parse(&line) else {
++                        continue;
++                    };
 +                    let mut said = said.lock().unwrap_or_else(|e| e.into_inner());
-+                    let clicked = said.field == field;
-+                    *said = Reading { field, clicked };
++                    *said = Some(next(*said, reading));
 +                }
 +                // The agent ended: this computer no longer tells.
-+                *said.lock().unwrap_or_else(|e| e.into_inner()) = Reading::default();
++                *said.lock().unwrap_or_else(|e| e.into_inner()) = Some(Reading::default());
 +            });
 +        }
 +        Self {
@@ -189,11 +224,9 @@ index 0000000..ffa9ee1
 +        }
 +    }
 +
-+    pub(super) fn read(&mut self) -> Option<Reading> {
-+        let mut said = self.said.lock().unwrap_or_else(|e| e.into_inner());
-+        let reading = *said;
-+        said.clicked = false;
-+        Some(reading)
++    pub(super) fn read(&mut self) -> Look {
++        let said = *self.said.lock().unwrap_or_else(|e| e.into_inner());
++        said.map_or(Look::Quiet, Look::At)
 +    }
 +}
 +
@@ -210,38 +243,75 @@ index 0000000..ffa9ee1
 +mod tests {
 +    use super::*;
 +
++    fn reading(kind: TextFieldKind, locked: bool) -> Reading {
++        Reading {
++            kind,
++            locked,
++            ..Reading::default()
++        }
++    }
++
 +    #[test]
 +    fn lines() {
-+        let field = |kind, locked| {
-+            Some(TextField {
-+                kind,
-+                locked,
-+                clicks: false,
-+            })
-+        };
-+        assert_eq!(parse("text 0"), field(TextFieldKind::Text, false));
-+        assert_eq!(parse("password 1"), field(TextFieldKind::Password, true));
-+        assert_eq!(parse("search"), field(TextFieldKind::Search, false));
++        use TextFieldKind::*;
++        assert_eq!(parse("text 0"), Some(reading(Text, false)));
++        assert_eq!(parse("password 1"), Some(reading(Password, true)));
++        assert_eq!(parse("search"), Some(reading(Search, false)));
 +        assert_eq!(parse(""), None);
 +        assert_eq!(parse("date 0"), None);
++    }
++
++    #[test]
++    fn a_line_said_again_is_a_new_click() {
++        let text = reading(TextFieldKind::Text, false);
++        let first = next(None, text);
++        assert_eq!(first.click, None);
++        let again = next(Some(first), text);
++        assert_eq!(again.click, Some(1));
++        assert_eq!(next(Some(again), text).click, Some(2));
++        let other = reading(TextFieldKind::Number, false);
++        assert_eq!(next(Some(again), other).click, None);
++    }
++
++    #[test]
++    fn nothing_is_told_before_the_first_line() {
++        // Locked when the session starts: the first thing said must be the
++        // lock screen.
++        let mut reader = Reader {
++            agent: None,
++            said: Arc::new(Mutex::new(None)),
++        };
++        assert_eq!(reader.read(), Look::Quiet);
++        let locked = reading(TextFieldKind::Password, true);
++        *reader.said.lock().unwrap() = Some(locked);
++        assert_eq!(reader.read(), Look::At(locked));
 +    }
 +}
 diff --git a/kycontroller/src/text_field/macos.rs b/kycontroller/src/text_field/macos.rs
 new file mode 100644
-index 0000000..8ae822f
+index 0000000..0d1027f
 --- /dev/null
 +++ b/kycontroller/src/text_field/macos.rs
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,354 @@
 +// KyberNow (0093): the focused field of a Mac, by the accessibility API, and
 +// its lock screen. Only roles, the place of the field and the pointer are
 +// read; the place never leaves this file.
 +
 +use std::ffi::{CStr, CString, c_char, c_void};
-+use std::time::Instant;
++use std::time::{Duration, Instant};
 +
-+use kyctl_common::text_field::{TextField, TextFieldKind};
++use kyctl_common::text_field::TextFieldKind;
 +
-+use super::{Reading, inside};
++use super::{Clicks, Look, Reading};
++
++/// A Mac has no other.
++pub(super) struct Desktop;
++
++impl Desktop {
++    pub(super) fn input() -> Option<Self> {
++        Some(Self)
++    }
++}
 +
 +type CFTypeRef = *const c_void;
 +
@@ -250,6 +320,10 @@ index 0000000..8ae822f
 +const AX_VALUE_SIZE: u32 = 2;
 +const COMBINED_SESSION_STATE: i32 = 0;
 +const LEFT_MOUSE_DOWN: u32 = 1;
++/// How often the lock screen is looked for.
++const LOCK_EVERY: Duration = Duration::from_secs(1);
++/// Their text cannot be set, though it is typed in.
++const TERMINALS: [&str; 2] = ["Terminal", "iTerm2"];
 +
 +/// A CGPoint, and a CGSize.
 +#[repr(C)]
@@ -269,12 +343,23 @@ index 0000000..8ae822f
 +        attribute: CFTypeRef,
 +        value: *mut CFTypeRef,
 +    ) -> i32;
++    fn AXUIElementIsAttributeSettable(
++        element: CFTypeRef,
++        attribute: CFTypeRef,
++        settable: *mut u8,
++    ) -> i32;
++    fn AXUIElementGetPid(element: CFTypeRef, pid: *mut i32) -> i32;
 +    fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut c_void) -> u8;
 +    fn AXValueGetTypeID() -> usize;
 +    fn CGSessionCopyCurrentDictionary() -> CFTypeRef;
 +    fn CGEventCreate(source: CFTypeRef) -> CFTypeRef;
 +    fn CGEventGetLocation(event: CFTypeRef) -> Pair;
 +    fn CGEventSourceSecondsSinceLastEventType(state: i32, event: u32) -> f64;
++}
++
++// libSystem, always linked.
++unsafe extern "C" {
++    fn proc_name(pid: i32, buffer: *mut c_void, size: u32) -> i32;
 +}
 +
 +#[link(name = "CoreFoundation", kind = "framework")]
@@ -341,6 +426,32 @@ index 0000000..8ae822f
 +        }
 +    }
 +
++    /// The text can be changed, or typed in a terminal.
++    fn takes_text(&self) -> bool {
++        let Some(value) = Self::string("AXValue") else {
++            return false;
++        };
++        let mut settable = 0;
++        // SAFETY: an accessibility element, an attribute's name, a byte.
++        let error = unsafe { AXUIElementIsAttributeSettable(self.0, value.0, &mut settable) };
++        (error == 0 && settable != 0) || self.is_terminal()
++    }
++
++    fn is_terminal(&self) -> bool {
++        let mut pid = 0;
++        let mut name = [0u8; 64];
++        // SAFETY: an integer to fill, then a buffer with its size; the length
++        // written is given back.
++        let length = unsafe {
++            if AXUIElementGetPid(self.0, &mut pid) != 0 {
++                return false;
++            }
++            proc_name(pid, name.as_mut_ptr().cast(), name.len() as u32)
++        };
++        let name = name.get(..usize::try_from(length).unwrap_or(0));
++        TERMINALS.iter().any(|t| name == Some(t.as_bytes()))
++    }
++
 +    fn pair(&self, name: &str, kind: u32) -> Option<Pair> {
 +        let value = self.attribute(name)?;
 +        let mut out = Pair::default();
@@ -361,12 +472,14 @@ index 0000000..8ae822f
 +    }
 +}
 +
-+fn kind_of(role: &str, subrole: Option<&str>) -> TextFieldKind {
++/// `takes_text` is asked for a text area only: a page to read is one too.
++fn kind_of(role: &str, subrole: Option<&str>, takes_text: impl FnOnce() -> bool) -> TextFieldKind {
 +    match (role, subrole) {
 +        ("AXSecureTextField", _) | (_, Some("AXSecureTextField")) => TextFieldKind::Password,
 +        (_, Some("AXSearchField")) => TextFieldKind::Search,
 +        ("AXIncrementor", _) => TextFieldKind::Number,
-+        ("AXTextField" | "AXTextArea" | "AXComboBox", _) => TextFieldKind::Text,
++        ("AXTextField" | "AXComboBox", _) => TextFieldKind::Text,
++        ("AXTextArea", _) if takes_text() => TextFieldKind::Text,
 +        _ => TextFieldKind::Elsewhere,
 +    }
 +}
@@ -396,10 +509,15 @@ index 0000000..8ae822f
 +pub(super) struct Reader {
 +    system: Option<Owned>,
 +    last: Instant,
++    clicks: Clicks,
++    /// What had the focus the last time it was read.
++    kind: Option<TextFieldKind>,
++    locked: bool,
++    lock_read: Option<Instant>,
 +}
 +
 +impl Reader {
-+    pub(super) fn new() -> Self {
++    pub(super) fn new(_: &Option<Desktop>) -> Self {
 +        // SAFETY: an object to release.
 +        let system = Owned::new(unsafe { AXUIElementCreateSystemWide() });
 +        if let Some(system) = &system {
@@ -410,65 +528,86 @@ index 0000000..8ae822f
 +        Self {
 +            system,
 +            last: Instant::now(),
++            clicks: Clicks::default(),
++            kind: None,
++            locked: false,
++            lock_read: None,
 +        }
 +    }
 +
-+    pub(super) fn read(&mut self) -> Option<Reading> {
-+        let since = self.last.elapsed().as_secs_f64();
-+        self.last = Instant::now();
++    pub(super) fn read(&mut self) -> Look {
++        let now = Instant::now();
++        let since = now.duration_since(self.last).as_secs_f64();
++        self.last = now;
 +        // SAFETY: no argument to get wrong.
 +        let clicked = unsafe {
 +            CGEventSourceSecondsSinceLastEventType(COMBINED_SESSION_STATE, LEFT_MOUSE_DOWN)
 +        } <= since;
-+        if locked() {
++        self.clicks.look(clicked.then(pointer).flatten(), now);
++        if self.lock_read.is_none_or(|at| at.elapsed() >= LOCK_EVERY) {
++            self.lock_read = Some(now);
++            self.locked = locked();
++        }
++        if self.locked {
++            self.kind = None;
 +            // Its only field: a click anywhere aims at it.
-+            let kind = TextFieldKind::Password;
-+            return Some(Reading {
-+                field: TextField {
-+                    kind,
-+                    locked: true,
-+                    clicks: true,
-+                },
-+                clicked,
++            return Look::At(Reading {
++                kind: TextFieldKind::Password,
++                locked: true,
++                clicks: true,
++                click: self.clicks.anywhere(),
 +            });
 +        }
-+        let (kind, clicked) = self.focused(clicked).unwrap_or_default();
-+        Some(Reading {
-+            field: TextField {
++        let mut click = None;
++        if self.clicks.waits() || self.kind.is_some_and(TextFieldKind::is_field) {
++            let (kind, on) = self.focused().unwrap_or_default();
++            (self.kind, click) = (Some(kind), on);
++        }
++        // Nobody clicked yet: no application has been asked anything.
++        self.kind.map_or(Look::Quiet, |kind| {
++            Look::At(Reading {
 +                kind,
 +                locked: false,
 +                clicks: true,
-+            },
-+            clicked,
++                click,
++            })
 +        })
 +    }
 +
 +    /// None: the Mac does not say (no permission, an application that exposes
 +    /// nothing).
-+    fn focused(&self, clicked: bool) -> Option<(TextFieldKind, bool)> {
++    fn focused(&self) -> Option<(TextFieldKind, Option<u32>)> {
 +        // SAFETY: no argument.
 +        if unsafe { AXIsProcessTrusted() } == 0 {
 +            return None;
 +        }
 +        let focused = self.system.as_ref()?.attribute("AXFocusedUIElement")?;
 +        let role = focused.role("AXRole")?;
-+        let kind = kind_of(&role, focused.role("AXSubrole").as_deref());
-+        let clicked = clicked && kind.is_field() && pointer_on(&focused).unwrap_or(false);
-+        Some((kind, clicked))
++        let kind = kind_of(&role, focused.role("AXSubrole").as_deref(), || {
++            focused.takes_text()
++        });
++        let click = (kind.is_field() && self.clicks.waits())
++            .then(|| self.clicks.within(place(&focused)?))
++            .flatten();
++        Some((kind, click))
 +    }
 +}
 +
-+/// The pointer is on the element.
-+fn pointer_on(element: &Owned) -> Option<bool> {
-+    let origin = element.pair("AXPosition", AX_VALUE_POINT)?;
-+    let size = element.pair("AXSize", AX_VALUE_SIZE)?;
++/// Where the pointer is.
++fn pointer() -> Option<(f64, f64)> {
 +    // SAFETY: an event to release, read for the pointer's position.
-+    let pointer = unsafe {
++    let at = unsafe {
 +        let event = Owned::new(CGEventCreate(std::ptr::null()))?;
 +        CGEventGetLocation(event.0)
 +    };
-+    let rect = (origin.x, origin.y, origin.x + size.x, origin.y + size.y);
-+    Some(inside((pointer.x, pointer.y), rect))
++    Some((at.x, at.y))
++}
++
++/// The rectangle of an element (left, top, right, bottom).
++fn place(element: &Owned) -> Option<(f64, f64, f64, f64)> {
++    let origin = element.pair("AXPosition", AX_VALUE_POINT)?;
++    let size = element.pair("AXSize", AX_VALUE_SIZE)?;
++    Some((origin.x, origin.y, origin.x + size.x, origin.y + size.y))
 +}
 +
 +#[cfg(test)]
@@ -479,7 +618,6 @@ index 0000000..8ae822f
 +    fn roles() {
 +        for (role, subrole, kind) in [
 +            ("AXTextField", None, TextFieldKind::Text),
-+            ("AXTextArea", None, TextFieldKind::Text),
 +            ("AXComboBox", None, TextFieldKind::Text),
 +            (
 +                "AXTextField",
@@ -492,23 +630,29 @@ index 0000000..8ae822f
 +            ("AXButton", None, TextFieldKind::Elsewhere),
 +            ("AXWebArea", None, TextFieldKind::Elsewhere),
 +        ] {
-+            assert_eq!(kind_of(role, subrole), kind, "{role} {subrole:?}");
++            assert_eq!(kind_of(role, subrole, || false), kind, "{role} {subrole:?}");
 +        }
++        // A letter, then a page to read.
++        assert_eq!(kind_of("AXTextArea", None, || true), TextFieldKind::Text);
++        assert_eq!(
++            kind_of("AXTextArea", None, || false),
++            TextFieldKind::Elsewhere
++        );
 +    }
 +
 +    #[test]
 +    fn a_reading_never_fails() {
 +        // Whatever this computer shows and allows.
-+        let mut reader = Reader::new();
-+        assert!(reader.read().is_some());
++        let mut reader = Reader::new(&Desktop::input());
++        assert_ne!(reader.read(), Look::Moved);
 +    }
 +}
 diff --git a/kycontroller/src/text_field/mod.rs b/kycontroller/src/text_field/mod.rs
 new file mode 100644
-index 0000000..e903fc7
+index 0000000..1d9f28c
 --- /dev/null
 +++ b/kycontroller/src/text_field/mod.rs
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,537 @@
 +// KyberNow (0093): what the computer's keyboard focus asks to type, told to
 +// the apps that have no keyboard of their own (docs/clavier-automatique.md).
 +//
@@ -524,10 +668,18 @@ index 0000000..e903fc7
 +//
 +// Each such session hears `HostEvent::TextField` when the kind of field
 +// changes, and again when the person clicks in the field that already has the
-+// focus: the app opens its keyboard only on a field the person just aimed at,
-+// and nothing else would tell it so. Linux says so only when the click moves
-+// the text cursor (Wayland shows its clicks to nobody): `clicks` is false. A share guest without the keyboard and
-+// mouse hears nothing until it is given them.
++// focus. The last click is kept `CLICK_KEPT`: `clicked` says whether it is in
++// this field, which is what makes an app open its keyboard. A page that takes
++// the focus by itself, after a click on a link, does not have it. Linux shows
++// its clicks to nobody: `clicks` is false there, and the app is stricter.
++// A share guest without the keyboard and mouse hears nothing until it is
++// given them.
++//
++// Reading costs a call to the application that has the focus, and the first one
++// makes Chromium (Chrome, Edge, Electron) build its accessibility tree until
++// it is closed: nothing is read before a click, then only after a click and
++// while the focus is in a field, never while KyberNow Admin sees a game in
++// full screen.
 +//
 +// Only the kind of field is read and sent: never its text, its name, its
 +// place nor its application. None of it is logged.
@@ -546,13 +698,14 @@ index 0000000..e903fc7
 +#[cfg(windows)]
 +use windows as platform;
 +
++use std::path::PathBuf;
 +use std::sync::OnceLock;
 +use std::thread::Thread;
-+use std::time::Duration;
++use std::time::{Duration, Instant, SystemTime};
 +
 +use actix_web::web;
 +use kyctl_common::host_events::HostEvent;
-+use kyctl_common::text_field::TextField;
++use kyctl_common::text_field::{TextField, TextFieldKind};
 +use log::{info, warn};
 +
 +use crate::controller::{ClientSession, Controller};
@@ -563,33 +716,205 @@ index 0000000..e903fc7
 +/// The reading thread, parked while no app asks.
 +static WATCH: OnceLock<Thread> = OnceLock::new();
 +
++/// How long a click may wait for the field it gives the focus to. The apps
++/// open nothing after 3 s either.
++#[cfg(any(windows, target_os = "macos", test))]
++const CLICK_KEPT: Duration = Duration::from_secs(3);
++
++/// A computer read again after this long no longer knows where a click was.
++#[cfg(any(windows, target_os = "macos", test))]
++const CLICK_MISSED: Duration = Duration::from_secs(1);
++
 +/// What a reading gives.
 +#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 +struct Reading {
-+    field: TextField,
-+    /// The person clicked, since the last reading, in the field that has the
-+    /// focus.
-+    clicked: bool,
++    kind: TextFieldKind,
++    /// The lock or sign-in screen shows.
++    locked: bool,
++    /// The computer sees the clicks.
++    clicks: bool,
++    /// The number of the click that is in the field.
++    click: Option<u32>,
++}
++
++/// The answer of a reader.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Look {
++    At(Reading),
++    /// Nothing to tell yet.
++    Quiet,
++    /// The input went to another desktop: to read from another thread.
++    #[cfg_attr(not(windows), allow(dead_code))]
++    Moved,
++}
++
++/// The last click, until the field under it has the focus.
++#[cfg(any(windows, target_os = "macos", test))]
++#[derive(Debug, Default)]
++struct Clicks {
++    count: u32,
++    last: Option<(Instant, (f64, f64))>,
++    looked: Option<Instant>,
++}
++
++#[cfg(any(windows, target_os = "macos", test))]
++impl Clicks {
++    /// At each reading; `at`: where the pointer is, if it was clicked since
++    /// the last one.
++    fn look(&mut self, at: Option<(f64, f64)>, now: Instant) {
++        let missed = self
++            .looked
++            .is_none_or(|before| now.duration_since(before) > CLICK_MISSED);
++        self.looked = Some(now);
++        if missed {
++            self.last = None;
++        } else if let Some(at) = at {
++            self.count = self.count.wrapping_add(1);
++            self.last = Some((now, at));
++        } else if self
++            .last
++            .is_some_and(|(then, _)| now.duration_since(then) > CLICK_KEPT)
++        {
++            self.last = None;
++        }
++    }
++
++    fn waits(&self) -> bool {
++        self.last.is_some()
++    }
++
++    /// The click, if it is in this rectangle.
++    fn within(&self, rect: (f64, f64, f64, f64)) -> Option<u32> {
++        self.last
++            .filter(|(_, at)| inside(*at, rect))
++            .map(|_| self.count)
++    }
++
++    /// The click, wherever it is.
++    fn anywhere(&self) -> Option<u32> {
++        self.last.map(|_| self.count)
++    }
++}
++
++/// A focus that goes from one field to another often passes by nothing: it
++/// has left the fields when two readings in a row say so.
++#[derive(Debug, Default)]
++struct Settled {
++    told: Reading,
++    doubt: bool,
++}
++
++impl Settled {
++    fn settle(&mut self, reading: Reading) -> Option<Reading> {
++        let leaves = self.told.kind.is_field()
++            && !reading.kind.is_field()
++            && self.told.locked == reading.locked;
++        if leaves && !self.doubt {
++            self.doubt = true;
++            return None;
++        }
++        *self = Self {
++            told: reading,
++            doubt: false,
++        };
++        Some(reading)
++    }
++
++    /// The reader has nothing to say; it may be a new one, on the desktop
++    /// behind the lock screen: the app is told that this screen has gone.
++    fn quiet(&mut self) -> Option<Reading> {
++        if !self.told.locked {
++            return None;
++        }
++        self.settle(Reading {
++            kind: TextFieldKind::Elsewhere,
++            locked: false,
++            ..self.told
++        })
++    }
 +}
 +
 +/// What a session that asked was last told.
 +#[derive(Debug, Default)]
-+pub(crate) struct Told(Option<TextField>);
++pub(crate) struct Told {
++    field: Option<(TextFieldKind, bool)>,
++    click: Option<u32>,
++}
 +
 +impl Told {
-+    /// Whether this reading goes to the session.
-+    fn hears(&mut self, reading: Reading, may_type: bool) -> bool {
++    /// The event for the session, if this reading brings one.
++    fn hears(&mut self, reading: Reading, may_type: bool) -> Option<TextField> {
 +        if !may_type {
 +            // Given the keyboard later, it hears the field of that moment.
-+            self.0 = None;
-+            return false;
++            *self = Self::default();
++            return None;
 +        }
-+        let again = reading.clicked && reading.field.kind.is_field();
-+        if self.0 == Some(reading.field) && !again {
-+            return false;
++        let field = Some((reading.kind, reading.locked));
++        let again =
++            reading.kind.is_field() && reading.click.is_some() && self.click != reading.click;
++        if self.field == field && !again {
++            return None;
 +        }
-+        self.0 = Some(reading.field);
-+        true
++        self.field = field;
++        self.click = reading.click.or(self.click);
++        Some(TextField {
++            kind: reading.kind,
++            locked: reading.locked,
++            clicks: reading.clicks,
++            clicked: reading.clicks && reading.kind.is_field() && reading.click.is_some(),
++        })
++    }
++}
++
++/// Whether KyberNow Admin sees a game in full screen: it writes so in
++/// `foreground/state.json` during a session, for the game mouse. Without the
++/// file, no game.
++struct Game {
++    file: Option<PathBuf>,
++    looked: Option<Instant>,
++    plays: bool,
++}
++
++impl Game {
++    const EVERY: Duration = Duration::from_secs(1);
++    /// Admin writes the file again every 2 s.
++    const STALE: Duration = Duration::from_secs(3);
++
++    fn new() -> Self {
++        // Windows: Admin's folder. Elsewhere: beside the one of Kyber's
++        // configuration, which `main` puts in the environment.
++        let admin = if cfg!(windows) {
++            std::env::var_os("ProgramData").map(|dir| PathBuf::from(dir).join("KyberNow"))
++        } else {
++            std::env::var_os("KYBER_CONFIG")
++                .and_then(|file| Some(PathBuf::from(file).parent()?.parent()?.join("admin")))
++        };
++        Self {
++            file: admin.map(|dir| dir.join("foreground").join("state.json")),
++            looked: None,
++            plays: false,
++        }
++    }
++
++    fn plays(&mut self) -> bool {
++        if self.looked.is_none_or(|at| at.elapsed() >= Self::EVERY) {
++            self.looked = Some(Instant::now());
++            self.plays = self.read().unwrap_or(false);
++        }
++        self.plays
++    }
++
++    fn read(&self) -> Option<bool> {
++        let file = self.file.as_ref()?;
++        let written = file.metadata().ok()?.modified().ok()?;
++        if SystemTime::now()
++            .duration_since(written)
++            .is_ok_and(|age| age > Self::STALE)
++        {
++            return None;
++        }
++        let state: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
++        state.get("game")?.as_bool()
 +    }
 +}
 +
@@ -624,8 +949,10 @@ index 0000000..e903fc7
 +    let spawned = std::thread::Builder::new()
 +        .name("kn-text-field".into())
 +        .spawn(move || {
++            let mut settled = Settled::default();
 +            loop {
 +                if wanted(&ctrl) == Wanted::No {
++                    settled = Settled::default();
 +                    std::thread::park();
 +                    continue;
 +                }
@@ -633,7 +960,12 @@ index 0000000..e903fc7
 +                // On a thread of its own: Windows ties a thread to a desktop
 +                // for good, and the lock screen is on another one.
 +                let ctrl = &ctrl;
-+                let ended = std::thread::scope(|scope| scope.spawn(|| read(ctrl)).join());
++                // Closed once that thread has ended: refused before.
++                let desktop = platform::Desktop::input();
++                let (desktop, settled) = (&desktop, &mut settled);
++                let ended = std::thread::scope(|scope| {
++                    scope.spawn(move || read(ctrl, desktop, settled)).join()
++                });
 +                if ended.is_err() {
 +                    warn!("Text field: the reading failed, tried again in 5 s");
 +                    std::thread::sleep(Duration::from_secs(5));
@@ -673,18 +1005,28 @@ index 0000000..e903fc7
 +}
 +
 +/// Reads and tells until no session asks, or the reader has to be made again.
-+fn read(ctrl: &Controller) {
-+    let mut reader = platform::Reader::new();
++fn read(ctrl: &Controller, desktop: &Option<platform::Desktop>, settled: &mut Settled) {
++    let mut reader = platform::Reader::new(desktop);
++    let mut game = Game::new();
 +    loop {
 +        match wanted(ctrl) {
 +            Wanted::No => return,
 +            Wanted::Later => {}
-+            Wanted::Now => {
-+                let Some(reading) = reader.read() else {
-+                    return;
-+                };
-+                tell(ctrl, reading);
-+            }
++            // As for any game: the computer cannot tell.
++            Wanted::Now if game.plays() => tell(ctrl, Reading::default()),
++            Wanted::Now => match reader.read() {
++                Look::At(reading) => {
++                    if let Some(reading) = settled.settle(reading) {
++                        tell(ctrl, reading);
++                    }
++                }
++                Look::Quiet => {
++                    if let Some(reading) = settled.quiet() {
++                        tell(ctrl, reading);
++                    }
++                }
++                Look::Moved => return,
++            },
 +        }
 +        std::thread::sleep(EVERY);
 +    }
@@ -696,10 +1038,10 @@ index 0000000..e903fc7
 +        let (Some(told), Some(streaming)) = (&mut s.text_field, &s.session) else {
 +            return;
 +        };
-+        if told.hears(reading, allowed) {
++        if let Some(field) = told.hears(reading, allowed) {
 +            streaming
 +                .host_event_sender
-+                .send(HostEvent::TextField(reading.field));
++                .send(HostEvent::TextField(field));
 +        }
 +    });
 +}
@@ -713,16 +1055,13 @@ index 0000000..e903fc7
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
-+    use kyctl_common::text_field::TextFieldKind;
 +
-+    fn reading(kind: TextFieldKind, clicked: bool) -> Reading {
++    fn reading(kind: TextFieldKind, click: Option<u32>) -> Reading {
 +        Reading {
-+            field: TextField {
-+                kind,
-+                locked: false,
-+                clicks: true,
-+            },
-+            clicked,
++            kind,
++            locked: false,
++            clicks: true,
++            click,
 +        }
 +    }
 +
@@ -742,23 +1081,105 @@ index 0000000..e903fc7
 +
 +    #[test]
 +    fn a_change_is_told_once_and_a_click_in_the_field_again() {
++        use TextFieldKind::*;
 +        let mut told = Told::default();
-+        assert!(told.hears(reading(TextFieldKind::Unknown, false), true));
-+        assert!(!told.hears(reading(TextFieldKind::Unknown, true), true));
-+        assert!(told.hears(reading(TextFieldKind::Text, true), true));
-+        assert!(!told.hears(reading(TextFieldKind::Text, false), true));
-+        assert!(told.hears(reading(TextFieldKind::Text, true), true));
-+        assert!(told.hears(reading(TextFieldKind::Elsewhere, true), true));
-+        assert!(!told.hears(reading(TextFieldKind::Elsewhere, true), true));
++        let mut hears = |kind, click| told.hears(reading(kind, click), true).map(|f| f.clicked);
++        assert_eq!(hears(Unknown, None), Some(false));
++        assert_eq!(hears(Unknown, None), None);
++        // A page takes the focus by itself, after a click elsewhere.
++        assert_eq!(hears(Text, None), Some(false));
++        assert_eq!(hears(Text, Some(4)), Some(true));
++        assert_eq!(hears(Text, Some(4)), None);
++        // The click is forgotten, then another one comes.
++        assert_eq!(hears(Text, None), None);
++        assert_eq!(hears(Text, Some(5)), Some(true));
++        assert_eq!(hears(Elsewhere, None), Some(false));
++        assert_eq!(hears(Elsewhere, None), None);
 +    }
 +
 +    #[test]
 +    fn a_guest_hears_once_given_the_keyboard() {
 +        let mut told = Told::default();
-+        assert!(!told.hears(reading(TextFieldKind::Password, true), false));
-+        assert!(told.hears(reading(TextFieldKind::Password, false), true));
-+        assert!(!told.hears(reading(TextFieldKind::Password, false), false));
-+        assert!(told.hears(reading(TextFieldKind::Password, false), true));
++        let field = reading(TextFieldKind::Password, Some(1));
++        assert_eq!(told.hears(field, false), None);
++        assert!(told.hears(field, true).is_some());
++        assert_eq!(told.hears(field, false), None);
++        assert!(told.hears(field, true).is_some());
++    }
++
++    #[test]
++    fn a_click_waits_for_the_field_under_it() {
++        let start = Instant::now();
++        let at = |ms| start + Duration::from_millis(ms);
++        let (link, field) = ((50.0, 50.0), (0.0, 100.0, 200.0, 120.0));
++        let mut clicks = Clicks::default();
++        // Before the first reading: nobody knows where.
++        clicks.look(Some((10.0, 110.0)), at(0));
++        assert!(!clicks.waits());
++        // A link, then a page that takes the focus elsewhere.
++        clicks.look(Some(link), at(200));
++        clicks.look(None, at(1000));
++        assert!(clicks.waits());
++        assert_eq!(clicks.within(field), None);
++        assert_eq!(clicks.anywhere(), Some(1));
++        // The field itself: the focus may come later.
++        clicks.look(Some((10.0, 110.0)), at(1200));
++        clicks.look(None, at(1900));
++        clicks.look(None, at(2700));
++        assert_eq!(clicks.within(field), Some(2));
++        clicks.look(None, at(3600));
++        clicks.look(None, at(4300));
++        assert_eq!(clicks.within(field), None);
++        // Not read for a while (a game, a guest without the keyboard).
++        clicks.look(Some((10.0, 110.0)), at(9000));
++        assert!(!clicks.waits());
++    }
++
++    #[test]
++    fn the_focus_leaves_when_said_twice() {
++        use TextFieldKind::*;
++        let mut settled = Settled::default();
++        let mut kind = |kind| settled.settle(reading(kind, None)).map(|r| r.kind);
++        assert_eq!(kind(Elsewhere), Some(Elsewhere));
++        assert_eq!(kind(Text), Some(Text));
++        // From one field to another.
++        assert_eq!(kind(Elsewhere), None);
++        assert_eq!(kind(Password), Some(Password));
++        // For good.
++        assert_eq!(kind(Unknown), None);
++        assert_eq!(kind(Elsewhere), Some(Elsewhere));
++        // Unlocked: at once.
++        let mut locked = reading(Password, None);
++        locked.locked = true;
++        assert!(settled.settle(locked).is_some());
++        assert!(settled.settle(reading(Elsewhere, None)).is_some());
++        // Unlocked, then nothing read before the next click.
++        assert_eq!(settled.quiet(), None);
++        assert!(settled.settle(locked).is_some());
++        assert_eq!(settled.quiet(), Some(reading(Elsewhere, None)));
++        assert_eq!(settled.quiet(), None);
++    }
++
++    #[test]
++    fn a_game_seen_by_admin() {
++        let dir = std::env::temp_dir().join(format!("kn-text-field-{}", std::process::id()));
++        std::fs::create_dir_all(&dir).unwrap();
++        let file = dir.join("state.json");
++        let mut game = Game {
++            file: Some(file.clone()),
++            looked: None,
++            plays: false,
++        };
++        assert!(!game.plays());
++        std::fs::write(&file, r#"{"fullscreen":true,"game":true,"exe":"a.exe"}"#).unwrap();
++        // Looked at every second at most.
++        assert!(!game.plays());
++        game.looked = None;
++        assert!(game.plays());
++        std::fs::write(&file, r#"{"fullscreen":true,"game":false}"#).unwrap();
++        game.looked = None;
++        assert!(!game.plays());
++        std::fs::remove_dir_all(&dir).unwrap();
 +    }
 +
 +    #[test]
@@ -771,10 +1192,10 @@ index 0000000..e903fc7
 +}
 diff --git a/kycontroller/src/text_field/windows.rs b/kycontroller/src/text_field/windows.rs
 new file mode 100644
-index 0000000..e406bc4
+index 0000000..da734da
 --- /dev/null
 +++ b/kycontroller/src/text_field/windows.rs
-@@ -0,0 +1,473 @@
+@@ -0,0 +1,497 @@
 +// KyberNow (0093): the focused field of a PC, by UI Automation, and its lock
 +// screen. Only the kind of control, its flags and its rectangle are read,
 +// never its value nor its name; the rectangle never leaves this file.
@@ -784,7 +1205,7 @@ index 0000000..e406bc4
 +
 +use std::time::{Duration, Instant};
 +
-+use kyctl_common::text_field::{TextField, TextFieldKind};
++use kyctl_common::text_field::TextFieldKind;
 +use log::warn;
 +use windows::Win32::System::Com::{
 +    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
@@ -809,7 +1230,7 @@ index 0000000..e406bc4
 +use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 +use windows_sys::Win32::UI::WindowsAndMessaging::GetPhysicalCursorPos;
 +
-+use super::{Reading, inside};
++use super::{Clicks, Look, Reading};
 +
 +/// The Windows Hello PIN's credential provider.
 +const PIN_PROVIDER: &str = "{d6886603-9d2f-4eb2-b667-1971041fa96b}";
@@ -858,13 +1279,20 @@ index 0000000..e406bc4
 +}
 +
 +/// The desktop that takes the input, and its name (`Default`, `Winlogon`).
-+struct Desktop {
++/// Windows refuses to close it while a thread is on it: the reader borrows it,
++/// and it is closed once the reader's thread has ended.
++pub(super) struct Desktop {
 +    handle: HDESK,
 +    name: Vec<u16>,
 +}
 +
++// SAFETY: a handle, valid in every thread of the process.
++unsafe impl Send for Desktop {}
++// SAFETY: as above, and never changed.
++unsafe impl Sync for Desktop {}
++
 +impl Desktop {
-+    fn input() -> Option<Self> {
++    pub(super) fn input() -> Option<Self> {
 +        let mut name = [0u16; 64];
 +        // SAFETY: a handle this value closes; the name's buffer has its size.
 +        unsafe {
@@ -894,8 +1322,7 @@ index 0000000..e406bc4
 +
 +impl Drop for Desktop {
 +    fn drop(&mut self) {
-+        // SAFETY: opened by `input`, closed once (refused, without harm,
-+        // while the thread is on it).
++        // SAFETY: opened by `input`, closed once.
 +        unsafe { CloseDesktop(self.handle) };
 +    }
 +}
@@ -903,17 +1330,22 @@ index 0000000..e406bc4
 +pub(super) struct Reader {
 +    automation: Option<IUIAutomation2>,
 +    com: bool,
-+    /// The desktop this thread is on.
-+    desktop: Option<Desktop>,
++    /// The name of the desktop this thread is on.
++    desktop: Option<Vec<u16>>,
++    clicks: Clicks,
++    /// The button was down at the last reading.
++    down: bool,
++    /// What had the focus the last time it was read.
++    kind: Option<TextFieldKind>,
 +    lock: Option<TextFieldKind>,
 +    lock_read: Option<Instant>,
 +}
 +
 +impl Reader {
-+    pub(super) fn new() -> Self {
-+        let desktop = Desktop::input();
-+        // SAFETY: a thread without any window yet (it has just started).
-+        if let Some(desktop) = &desktop
++    /// On a thread that has just started: it goes on this desktop for good.
++    pub(super) fn new(desktop: &Option<Desktop>) -> Self {
++        // SAFETY: a thread without any window yet.
++        if let Some(desktop) = desktop
 +            && unsafe { SetThreadDesktop(desktop.handle) } == 0
 +        {
 +            warn!(
@@ -933,54 +1365,67 @@ index 0000000..e406bc4
 +            unsafe {
 +                let _ = automation.SetConnectionTimeout(ANSWER_WITHIN);
 +                let _ = automation.SetTransactionTimeout(ANSWER_WITHIN);
++                // Its first call loads and connects a lot: now, on the desktop,
++                // rather than at the first click.
++                let _ = automation.GetRootElement();
 +            }
 +        }
 +        Self {
 +            automation,
 +            com,
-+            desktop,
++            desktop: desktop.as_ref().map(|d| d.name.clone()),
++            clicks: Clicks::default(),
++            down: false,
++            kind: None,
 +            lock: None,
 +            lock_read: None,
 +        }
 +    }
 +
-+    /// None: the input went to another desktop, to read from another thread.
-+    pub(super) fn read(&mut self) -> Option<Reading> {
-+        let name = |d: &Option<Desktop>| d.as_ref().map(|d| d.name.clone());
-+        if name(&Desktop::input()) != name(&self.desktop) {
-+            return None;
++    pub(super) fn read(&mut self) -> Look {
++        if Desktop::input().map(|d| d.name.clone()) != self.desktop {
++            return Look::Moved;
 +        }
-+        // Down, or pressed since the last call.
++        // The high bit: down; the low one: pressed since the last call.
 +        // SAFETY: no pointer.
-+        let clicked = unsafe { GetAsyncKeyState(VK_LBUTTON.into()) } != 0;
++        let state = unsafe { GetAsyncKeyState(VK_LBUTTON.into()) };
++        let down = state < 0;
++        let clicked = state & 1 != 0 || (down && !self.down);
++        self.down = down;
++        self.clicks
++            .look(clicked.then(pointer).flatten(), Instant::now());
 +        if self.lock_read.is_none_or(|at| at.elapsed() >= LOCK_EVERY) {
 +            self.lock_read = Some(Instant::now());
 +            self.lock = lock_screen();
 +        }
 +        if let Some(kind) = self.lock {
++            self.kind = None;
 +            // Its only field: a click anywhere aims at it.
-+            return Some(Reading {
-+                field: TextField {
-+                    kind,
-+                    locked: true,
-+                    clicks: true,
-+                },
-+                clicked,
++            return Look::At(Reading {
++                kind,
++                locked: true,
++                clicks: true,
++                click: self.clicks.anywhere(),
 +            });
 +        }
-+        let (kind, clicked) = self.focused(clicked).unwrap_or_default();
-+        Some(Reading {
-+            field: TextField {
++        let mut click = None;
++        if self.clicks.waits() || self.kind.is_some_and(TextFieldKind::is_field) {
++            let (kind, on) = self.focused().unwrap_or_default();
++            (self.kind, click) = (Some(kind), on);
++        }
++        // Nobody clicked yet: no application has been asked anything.
++        self.kind.map_or(Look::Quiet, |kind| {
++            Look::At(Reading {
 +                kind,
 +                locked: false,
 +                clicks: true,
-+            },
-+            clicked,
++                click,
++            })
 +        })
 +    }
 +
 +    /// None: Windows does not say.
-+    fn focused(&self, clicked: bool) -> Option<(TextFieldKind, bool)> {
++    fn focused(&self) -> Option<(TextFieldKind, Option<u32>)> {
 +        // SAFETY: COM calls on objects of this apartment.
 +        unsafe {
 +            let focused = self.automation.as_ref()?.GetFocusedElement().ok()?;
@@ -1005,8 +1450,10 @@ index 0000000..e406bc4
 +                false => Ok(String::new()),
 +            };
 +            let kind = kind_of(control, password, read_only, &aria.unwrap_or_default());
-+            let clicked = clicked && kind.is_field() && pointer_on(&focused).unwrap_or(false);
-+            Some((kind, clicked))
++            let click = (kind.is_field() && self.clicks.waits())
++                .then(|| self.clicks.within(place(&focused)?))
++                .flatten();
++            Some((kind, click))
 +        }
 +    }
 +}
@@ -1045,20 +1492,18 @@ index 0000000..e406bc4
 +    }
 +}
 +
-+/// The pointer is on the element.
-+unsafe fn pointer_on(element: &IUIAutomationElement) -> Option<bool> {
++/// Where the pointer is.
++fn pointer() -> Option<(f64, f64)> {
 +    let mut at = POINT { x: 0, y: 0 };
-+    // SAFETY: a COM object of this apartment; a point to fill.
-+    let r = unsafe {
-+        if GetPhysicalCursorPos(&mut at) == 0 {
-+            return None;
-+        }
-+        element.CurrentBoundingRectangle().ok()?
-+    };
-+    Some(inside(
-+        (at.x.into(), at.y.into()),
-+        (r.left.into(), r.top.into(), r.right.into(), r.bottom.into()),
-+    ))
++    // SAFETY: a point to fill.
++    (unsafe { GetPhysicalCursorPos(&mut at) } != 0).then_some((at.x.into(), at.y.into()))
++}
++
++/// The rectangle of an element (left, top, right, bottom).
++unsafe fn place(element: &IUIAutomationElement) -> Option<(f64, f64, f64, f64)> {
++    // SAFETY: a COM object of this apartment.
++    let r = unsafe { element.CurrentBoundingRectangle() }.ok()?;
++    Some((r.left.into(), r.top.into(), r.right.into(), r.bottom.into()))
 +}
 +
 +fn wide(text: &str) -> Vec<u16> {
@@ -1277,10 +1722,10 @@ index 9c6fb82..5dceaa2 100644
  
 diff --git a/kyctl-common/src/text_field.rs b/kyctl-common/src/text_field.rs
 new file mode 100644
-index 0000000..e3e6528
+index 0000000..2cac300
 --- /dev/null
 +++ b/kyctl-common/src/text_field.rs
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,148 @@
 +// KyberNow (0093): what the computer's keyboard focus asks to type, so that a
 +// phone or a tablet opens its own keyboard on a text field and closes it when
 +// the focus leaves (docs/clavier-automatique.md).
@@ -1351,11 +1796,13 @@ index 0000000..e3e6528
 +    /// The lock or sign-in screen shows.
 +    #[serde(default)]
 +    pub locked: bool,
-+    /// The computer sees the clicks, and says this field again for one in it.
-+    /// Otherwise (Linux) an app takes a tap after which the focus stays in a
-+    /// field for a tap in that field.
++    /// The computer sees the clicks: `clicked` can be relied upon, and the
++    /// field is said again for a click in it. Linux does not.
 +    #[serde(default)]
 +    pub clicks: bool,
++    /// The last click, a moment ago, is in this field: the person aimed at it.
++    #[serde(default)]
++    pub clicked: bool,
 +}
 +
 +#[cfg(test)]
@@ -1415,12 +1862,13 @@ index 0000000..e3e6528
 +                kind: TextFieldKind::Pin,
 +                locked: true,
 +                clicks: true,
++                clicked: true,
 +            }),
 +        })
 +        .unwrap();
 +        assert_eq!(
 +            frame,
-+            r#"{"Event":{"event":{"TextField":{"kind":"pin","locked":true,"clicks":true}}}}"#
++            r#"{"Event":{"event":{"TextField":{"kind":"pin","locked":true,"clicks":true,"clicked":true}}}}"#
 +        );
 +        assert!(serde_json::from_str::<OldFrame>(&frame).is_err());
 +        assert!(serde_json::from_str::<OldFrame>(r#"{"Ping":{"id":1}}"#).is_ok());
