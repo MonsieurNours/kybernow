@@ -9,7 +9,6 @@
   "stepLabel": "Step {n} of {m}",
   "back": "Back",
   "close": "Close",
-  "minimize": "Minimize",
   "welcome": {
     "title": "Welcome",
     "text": "Install the Station on this computer to use it from your other screens.",
@@ -45,15 +44,6 @@
       },
       "sound": {
         "label": "Sound"
-      },
-      "chip": {
-        "label": "Chip"
-      },
-      "macos": {
-        "label": "macOS"
-      },
-      "displays": {
-        "label": "Displays"
       }
     }
   },
@@ -87,34 +77,7 @@
         "help": "Chosen from the ones available on this computer.",
         "action": "Change"
       }
-    },
-    "ports": {
-      "title": "Network ports",
-      "text": "Change them only if your router or firewall requires it.",
-      "session": "Session port",
-      "admin": "Admin port",
-      "button": "Use these ports",
-      "cancel": "Cancel"
-    },
-    "mac": {
-      "display": {
-        "label": "Display sized for the device",
-        "help": "The Mac creates a virtual display for each session. Its own displays turn off and come back at the end."
-      },
-      "sound": {
-        "label": "Sound on your devices",
-        "help": "The Mac stays silent during the session. A “KyberNow” sound output is added."
-      },
-      "startup": {
-        "label": "Start with the Mac",
-        "help": "Your devices find it as soon as you log in."
-      },
-      "reachable": {
-        "label": "Keep the Mac reachable",
-        "help": "It doesn’t sleep during a session, and your devices can wake it."
-      }
-    },
-    "password": "macOS will ask for your Mac’s password once."
+    }
   },
   "problems": {
     "sound": {
@@ -148,9 +111,7 @@
       "help": "You type your password on the {relais} page. The Station never sees it.",
       "relay": "Use another relay",
       "waiting": "Finish on the account page…",
-      "done": "{personne}’s account is connected",
-      "soon": "The account page will open as soon as the Station is ready.",
-      "opened": "Finish in your browser."
+      "done": "{personne}’s account is connected"
     },
     "local": {
       "title": "With a password",
@@ -167,20 +128,6 @@
       },
       "button": "Use this password",
       "note": "You can connect an account later."
-    },
-    "relay": {
-      "title": "Use another relay",
-      "text": "A relay installed at home or by your organization. It has its own accounts.",
-      "field": "Relay address",
-      "help": "For example relay.example.org. Without a port, it’s 443.",
-      "checking": "Checking…",
-      "bad": "This address isn’t complete.",
-      "unreachable": "This relay isn’t responding.",
-      "ready": "Relay found, version {version}",
-      "noAccounts": "Relay found, without accounts. The Station will use it for sharing and for access away from home.",
-      "button": "Use this relay",
-      "default": "Back to the KyberNow relay",
-      "cancel": "Cancel"
     }
   },
   "progress": {
@@ -195,17 +142,7 @@
     },
     "minute": "About a minute left",
     "seconds": "A few seconds left",
-    "done": "The Station is installed",
-    "now": "In progress",
-    "lead": "You can leave this window aside.",
-    "mac": {
-      "kyber": "Copying the app and the engine",
-      "cert": "Certificate of this Mac",
-      "audio": "Adding the sound output",
-      "startup": "Starting with the Mac",
-      "admin": "Starting the Station",
-      "firewall": "Access from your devices"
-    }
+    "done": "The Station is installed"
   },
   "device": {
     "title": "Add your first device",
@@ -216,7 +153,7 @@
     "waiting": "Waiting for your device…",
     "found": "{appareil} is asking for access",
     "codeLabel": "Code to compare",
-    "compare": "{appareil} should be showing the same code.",
+    "compare": "The iPhone should be showing the same code.",
     "trust": "Trusted device",
     "trustHelp": "It can also change the computer’s settings.",
     "accept": "Accept this device",
@@ -232,16 +169,14 @@
     "finish": "Finish",
     "add": "Add another device",
     "reboot": "Controllers will work after a restart. Everything else is ready.",
-    "rebootNow": "Restart now",
-    "menubar": "The Station starts with the Mac. You’ll find its icon in the menu bar."
+    "rebootNow": "Restart now"
   },
   "errors": {
     "install": {
       "title": "The installation stopped",
       "text": "A file couldn’t be copied. Try again, and if it happens again, send us the log.",
       "action": "Try again",
-      "log": "View the log",
-      "other": "Nothing has been lost. Try again, and if it happens again, send us the log."
+      "log": "View the log"
     },
     "updating": {
       "title": "An update is in progress",
@@ -272,9 +207,6 @@
       "title": "Your device isn’t showing up",
       "text": "Check that it’s on the same network as this computer. A “guest” Wi-Fi network often keeps them apart.",
       "action": "Search again"
-    },
-    "driver": {
-      "website": "Open the {marque} website"
     }
   },
   "station": {
@@ -335,44 +267,5 @@
       "kybernowStationHasBeenRemoved": "KyberNow Station has been removed",
       "yourSettingsAndDevicesAre": "Your settings and devices are kept on this Mac."
     }
-  },
-  "kept": {
-    "title": "This computer has kept your settings"
-  },
-  "removal": {
-    "title": "Remove KyberNow Station from this computer?",
-    "items": {
-      "0": "The app, the engine and Admin",
-      "1": "Starting with the computer and the icon near the clock",
-      "2": "The virtual display and the firewall opening",
-      "3": "The Windows settings changed during installation"
-    },
-    "note": "The controller driver stays in place: other software may use it.",
-    "running": "Removing the Station…",
-    "kept": "Your settings and devices are kept on this computer.",
-    "gone": "Your settings and the list of your devices are erased.",
-    "failed": "The Station couldn’t be removed",
-    "cancel": "Cancel"
-  },
-  "permissions": {
-    "missing": "One permission is missing: you can grant it from the menu bar icon."
-  },
-  "update": {
-    "checking": "Looking for an update…",
-    "title": "Version {version} is ready",
-    "lead": "About a minute. Your settings, accounts and devices stay as they are.",
-    "current": "The Station is up to date",
-    "currentLead": "Version {version}. The icon will tell you about the next one.",
-    "notes": "What’s new",
-    "all": "Read everything",
-    "session": "A session is running on {appareil}. It will be cut off.",
-    "button": "Update",
-    "later": "Later",
-    "download": "Downloading and checking",
-    "install": "Installing",
-    "restart": "Restarting the Station",
-    "failed": "The update didn’t complete",
-    "done": "Version {version} is installed",
-    "doneLead": "The Station has restarted with your settings."
   }
 }

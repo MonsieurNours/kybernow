@@ -1,7 +1,7 @@
 <!-- Les écrans hors du parcours : blocage, Station en place, copie seule, échec, retrait (portail.js, « inst »). -->
 <script lang="ts">
   import { Button, Dot, Expand, Icon, Toggle } from '$cristal'
-  import { lang, tx } from '$cristal/texts'
+  import { lang, tx } from './texts'
   import { host, mode, send, type Permission } from './bridge'
   import { allGranted, app, begin, check, DOWNLOAD, permissionsDone, phase, phases, remove, retry } from './state.svelte'
 

@@ -4,7 +4,7 @@
   import { BlockThumb } from '$cristal/thumb'
   import { Dot, Logo, theme } from '$cristal'
   import { Block } from '$cristal/block'
-  import { tx } from '$cristal/texts'
+  import { tx } from './texts'
   import type { BlockView } from '../../../../../brand/v3/produits/web/plongee.js'
   import { isCalm } from '../../../../../brand/v3/produits/web/mouvement.js'
   import Access from './Access.svelte'

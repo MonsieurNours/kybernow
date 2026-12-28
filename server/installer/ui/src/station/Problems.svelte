@@ -1,7 +1,7 @@
 <!-- Un point à voir : rien n'empêche d'installer, chaque solution est à côté. -->
 <script lang="ts">
   import { Button, Icon } from '$cristal'
-  import { tx } from '$cristal/texts'
+  import { tx } from './texts'
   import { send } from './bridge'
   import { app, check } from './state.svelte'
 </script>

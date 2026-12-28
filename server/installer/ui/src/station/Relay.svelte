@@ -1,7 +1,7 @@
 <!-- « Utiliser un autre relais » : l'adresse est essayée pendant la frappe. -->
 <script lang="ts">
   import { Button, Dot, Field, Surface } from '$cristal'
-  import { tx } from '$cristal/texts'
+  import { tx } from './texts'
   import { send } from './bridge'
   import { app, DEFAULT_RELAY, replies, type RelayAnswer } from './state.svelte'
 

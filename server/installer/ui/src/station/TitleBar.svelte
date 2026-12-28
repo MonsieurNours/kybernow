@@ -1,6 +1,6 @@
 <!-- La barre de titre : celle de Windows, dont la fenêtre n'a pas de cadre ; sur Mac, le titre seul, à côté des vrais boutons de macOS. -->
 <script lang="ts">
-  import { tx } from '$cristal/texts'
+  import { tx } from './texts'
   import { mark } from '../../../../../brand/v3/produits/web/symboles.js'
   import { app } from './state.svelte'
   import { host, mode, send } from './bridge'

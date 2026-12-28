@@ -1,8 +1,9 @@
 import { mount } from 'svelte'
 import { setAppearance } from '$cristal'
-import { load, tx, type Lang } from '$cristal/texts'
+import { load, type Lang } from '$cristal/texts'
 import '../../../../brand/v3/produits/web/kybernow.css'
 import '$cristal/cristal.css'
+import { tx } from './station/texts'
 import './station/station.css'
 
 const target = document.getElementById('app')!

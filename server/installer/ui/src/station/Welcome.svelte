@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button, Dot, Expand, Icon } from '$cristal'
-  import { tx } from '$cristal/texts'
+  import { tx } from './texts'
   import Options from './Options.svelte'
   import Problems from './Problems.svelte'
   import { app, begin, checks } from './state.svelte'
