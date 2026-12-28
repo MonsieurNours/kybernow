@@ -78,6 +78,24 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_init(mut en
     })
 }
 
+/// Ce que l'appareil a retenu de ses décodeurs (`decoders.rs`) : `path`, le
+/// fichier de l'app ; `key`, le système et l'installation de l'app (sous une
+/// autre, tout est oublié). Au lancement, avant toute session.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_decoderMemory(mut env: Env, _: JClass, path: JString, key: JString) {
+    kybernow_core::ffi_guard!({
+        let (path, key) = (string(&mut env, &path), string(&mut env, &key));
+        crate::decoders::install(path.into(), &key);
+    })
+}
+
+/// « Format vidéo » choisi à la main dans les réglages d'un ordinateur : ce
+/// que l'appareil avait retenu de ses décodeurs est oublié.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_decoderForget(_: Env, _: JClass) {
+    kybernow_core::ffi_guard!({ crate::decoders::forget() })
+}
+
 /// PyroWave (docs/pyrowave-client-android.md) : la sonde du lancement, hors
 /// du fil principal (device Vulkan, décodeur, image de test décodée et
 /// relue). JSON `{"available": bool, "report": "GPU, chemin" ou la raison}`.

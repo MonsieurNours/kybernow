@@ -489,7 +489,13 @@ pub fn decide(m: &Measures, d: &Device, st: &Station, now: u64) -> AutoResult {
     let pyrowave = pw_possible && pyrowave_reason.is_none();
 
     // Le format de repli (et celui de la session sans PyroWave).
-    let fallback = crate::profile::pyrowave_fallback(d.caps);
+    // Un format que l'appareil n'affiche pas (0 image par seconde) n'est pas proposé.
+    let unusable = |c: Codec| m.decode.iter().any(|r| r.codec == c && !r.yuv444 && r.fps <= 0.0);
+    let fallback = crate::profile::pyrowave_fallback(crate::profile::Capabilities {
+        hevc: d.caps.hevc && !unusable(Codec::Hevc),
+        av1: d.caps.av1 && !unusable(Codec::Av1),
+        ..d.caps
+    });
     let codec_reason = if pyrowave { Reason::PyroWaveCarried } else { pyrowave_reason.unwrap_or(Reason::BestFormat) };
 
     // Définition et fréquence : le premier mode que le décodage tient.
@@ -682,7 +688,8 @@ impl AutoError {
 }
 
 /// Le décodeur de l'app : décode l'extrait aussi vite que possible, pendant
-/// 1 s au plus, et rend les images par seconde (`None` : pas su le décoder).
+/// 1 s au plus, et rend les images par seconde (`None` : pas essayé, ou pas su
+/// l'essayer, ce qui ne dit rien de l'appareil ; 0 : il n'affiche pas ce format).
 pub trait SampleDecoder {
     fn decode(&mut self, sample: &Sample) -> Option<f64>;
 }
@@ -870,7 +877,7 @@ pub fn run(
     }
     let summary: Vec<String> = [Codec::PyroWave, Codec::Hevc, Codec::Av1, Codec::H264]
         .iter()
-        .filter_map(|&c| decode.iter().filter(|d| d.codec == c).map(|d| d.fps).reduce(f64::max).map(|fps| (c, fps)))
+        .filter_map(|&c| decode.iter().filter(|d| d.codec == c && d.fps > 0.0).map(|d| d.fps).reduce(f64::max).map(|fps| (c, fps)))
         .map(|(c, fps)| tr(lang, "autotest.decode", &[("codec", c.label()), ("fps", &format!("{}", fps.round() as u32))]))
         .collect();
     p.set(

@@ -783,6 +783,7 @@
     <string name="ps_end_in_use">The console is already being played remotely by another device.</string>
     <string name="ps_end_not_paired">The console no longer recognises this device: pair it again.</string>
     <string name="ps_end_unreachable">The console isn\'t answering.</string>
+    <string name="ps_end_decoder">This device can\'t show the console\'s picture. Try another format or a lower resolution in its settings.</string>
     <string name="ps_end_remote">The console ended the session.</string>
     <string name="ps_mute">Mute</string>
     <string name="ps_unmute">Unmute</string>
