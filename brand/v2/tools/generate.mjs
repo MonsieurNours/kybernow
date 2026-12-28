@@ -225,10 +225,5 @@ for (const [p, content] of Object.entries(files)) {
   mkdirSync(dirname(join(out, p)), { recursive: true });
   writeFileSync(join(out, p), content);
 }
-// Copies pour la page du relais (son image Docker ne voit que server/relay).
-const relayAssets = join(here, "..", "..", "..", "server", "relay", "assets");
-mkdirSync(relayAssets, { recursive: true });
-writeFileSync(join(relayAssets, "kybernow-share-dark.svg"), files["logo/kybernow-share-dark.svg"]);
-writeFileSync(join(relayAssets, "kybernow-favicon.svg"), files["favicon/kybernow-favicon.svg"]);
 writeFileSync(join(here, "geometry.json"), JSON.stringify({ grid: G, source: SOURCE, dest: DEST, beam: BEAM, wordmark: { kyber: WM.kyber.d, now: WM.now.d, nowOffset: WM.kyber.advance - 1.2, width: WM_W, cap: CAP }, signed: SIGNED }, null, 1));
 console.log(`piste ${piste} : ${Object.keys(files).length} fichiers`);

@@ -52,6 +52,9 @@ pub mod share;
 pub mod shortcuts;
 pub mod welcome;
 
+// Le bloc et la plongée : en-tête à part, apps/block/include/kybernow_block.h.
+pub use kybernow_block::capi::*;
+
 // MARK: - Chaînes
 
 fn text(p: *const c_char) -> String {

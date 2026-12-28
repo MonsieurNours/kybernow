@@ -205,6 +205,22 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Les mêmes pour plusieurs Stations, en une requête.
+    pub fn group_grants_on_many(&self, stations: &[String]) -> Result<std::collections::HashMap<String, Vec<GroupGrant>>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {GRANT_COLS} JOIN station_group_members m ON m.sgroup = gg.sgroup
+             JOIN stations s ON s.id = m.station AND s.org = sg.org
+             WHERE m.station IN (SELECT value FROM json_each(?1)) ORDER BY sg.name COLLATE NOCASE, gg.created_at, gg.id"
+        )
+        .replacen(" FROM group_grants", ", m.station FROM group_grants", 1))?;
+        let mut out: std::collections::HashMap<String, Vec<GroupGrant>> = std::collections::HashMap::new();
+        for row in stmt.query_map([serde_json::to_string(stations)?], |r| Ok((r.get::<_, String>(13)?, grant_row(r)?)))? {
+            let (station, grant) = row?;
+            out.entry(station).or_default().push(grant);
+        }
+        Ok(out)
+    }
+
     /// Les groupes d'ordinateurs d'une organisation, `(id, nom)` (le choix « Ranger dans le groupe »).
     pub fn station_group_names(&self, org: i64) -> Result<Vec<(i64, String)>> {
         let mut stmt = self.conn.prepare("SELECT id, name FROM station_groups WHERE org = ?1 ORDER BY name COLLATE NOCASE, id")?;

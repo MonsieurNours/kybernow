@@ -393,6 +393,13 @@ impl Store {
         Ok(self.conn.query_row(&format!("SELECT {ORG_COLS} FROM organizations WHERE public_id = ?1"), [public_id], org_row).optional()?)
     }
 
+    /// Toutes les équipes du relais, par nom, pour `/gestion` ; les familles restent entre elles.
+    pub fn all_teams(&self) -> Result<Vec<Org>> {
+        let mut stmt = self.conn.prepare(&format!("SELECT {ORG_COLS} FROM organizations WHERE kind = 'team' ORDER BY name COLLATE NOCASE, id"))?;
+        let rows = stmt.query_map([], org_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Les organisations d'un compte et son rôle, par nom.
     pub fn orgs_of(&self, account: i64) -> Result<Vec<(Org, Role)>> {
         let mut stmt = self.conn.prepare(
