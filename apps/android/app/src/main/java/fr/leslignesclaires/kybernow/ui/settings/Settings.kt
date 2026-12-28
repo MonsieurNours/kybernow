@@ -502,6 +502,8 @@ private fun PictureRubric(state: HostSettingsState, actions: HostSettingsActions
         disabled = if (pw.usable) emptySet() else setOf("pyrowave"),
         below = if (pyroChosen && pw.link != PyroWaveLink.CABLE) ({ PyroWarning(pw.link) }) else null,
     ) { v ->
+        // Un choix à la main : ce que l'appareil avait retenu de ses décodeurs ne s'impose plus.
+        if (v != set.codec) runCatching { fr.leslignesclaires.kybernow.core.Native.decoderForget() }
         // PyroWave quitté : un débit réglé à la main pour lui ramené à celui de HEVC (`limits::mbps_after_pyrowave`).
         actions.update {
             val leaving = it.codec == "pyrowave" && v != "pyrowave" && it.mbps > 0

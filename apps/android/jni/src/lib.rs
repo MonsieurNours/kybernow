@@ -19,6 +19,9 @@ mod bundle;
 /// Caméra de l'appareil vers l'ordinateur (docs/webcam.md).
 #[cfg(target_os = "android")]
 mod camera;
+/// Ce que l'appareil a retenu de ses décodeurs.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod decoders;
 #[cfg(target_os = "android")]
 mod exports;
 /// La surface retirée, attendue (AND-04).

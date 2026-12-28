@@ -94,10 +94,11 @@ mod android {
     use jni::sys::{jboolean, jint, jlong, jstring};
     use ndk::hardware_buffer::HardwareBufferUsage;
     use ndk::media::image_reader::{AcquireResult, ImageFormat, ImageReader};
-    use ndk::media::media_codec::{DequeuedInputBufferResult, DequeuedOutputBufferInfoResult, MediaCodec, MediaCodecDirection};
+    use ndk::media::media_codec::{DequeuedInputBufferResult, DequeuedOutputBufferInfoResult};
 
     use kybernow_core::autotest::{self, Progress, Sample, SampleDecoder, Step, StepProgress, StepState};
     use kybernow_core::console::Console;
+    use kybernow_core::decoder::Stream;
     use kybernow_core::i18n;
     use kybernow_core::profile::Codec;
 
@@ -270,20 +271,25 @@ mod android {
     }
 
     fn media_codec(s: &Sample, cancel: &AtomicBool) -> Option<f64> {
-        let mime = match s.codec {
-            Codec::Hevc => "video/hevc",
-            Codec::Av1 => "video/av01",
-            _ => "video/avc",
-        };
+        // L'ouverture que l'appareil a retenue pour ce flux ; s'il a fallu un
+        // autre format, il n'affiche pas celui-ci : 0, et non « pas essayé ».
+        let fourcc = s.codec.fourcc();
+        let known = crate::decoders::memory().get(&Stream { format: fourcc, hdr: false, width: s.width, height: s.height });
+        if known.is_some_and(|k| k.format() != fourcc) {
+            return Some(0.0);
+        }
         let reader = offscreen(s, 4)?;
         let window = reader.window().ok()?;
-        let codec = MediaCodec::from_decoder_type(mime)?;
-        let configured = codec
-            .configure(&crate::video::format(mime, s.width, s.height, false, None, true), Some(&window), MediaCodecDirection::Decoder)
-            .or_else(|_| codec.configure(&crate::video::format(mime, s.width, s.height, false, None, false), Some(&window), MediaCodecDirection::Decoder));
-        if configured.is_err() || codec.start().is_err() {
-            return None;
-        }
+        let opening = crate::video::Opening {
+            fourcc,
+            size: (s.width, s.height),
+            hdr: false,
+            luminance: None,
+            rung: known.map(|k| k.rung()).unwrap_or_default(),
+            config: &[],
+            key: &s.packets[0].data,
+        };
+        let (codec, _) = crate::video::open_codec(&opening, &window)?;
         let started = Instant::now();
         let (mut next, mut pts) = (0usize, 0u64);
         let (mut first, mut last, mut frames) = (None::<Instant>, started, 0u32);

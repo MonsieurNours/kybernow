@@ -190,6 +190,7 @@ object Journal {
         val out = File(dir, "kybernow-journal.txt")
         out.bufferedWriter().use { w ->
             w.write(header(info?.versionName ?: "?", info?.longVersionCode ?: 0L, System.currentTimeMillis()))
+            w.write(runCatching { picture(context) }.getOrElse { "Décodeurs illisibles : $it\n" })
             for (name in listOf("fins.log", "java.log", "natif.log.1", "natif.log")) {
                 val f = File(dir, name)
                 w.write("\n===== $name =====\n")
@@ -205,6 +206,18 @@ object Journal {
             if (logcat.isFailure) w.write("(logcat illisible : ${logcat.exceptionOrNull()?.message})\n")
         }
         return out
+    }
+
+    /**
+     * Ce qui décide de l'image, dans l'en-tête : l'écran, la mémoire, et chaque décodeur H.264, HEVC et AV1 de
+     * l'appareil (matériel ou non, définition la plus haute, fonctions, profils). Rien de personnel.
+     */
+    fun picture(context: Context): String = buildString {
+        val screen = runCatching { Screen.of(context) }.getOrNull()
+        if (screen != null) append("Écran : ${screen.current.run { "$width × $height à $refresh Hz" }}, modes ${screen.modes.joinToString { "${it.width}×${it.height}@${it.refresh}" }}\n")
+        val memory = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
+        append("Mémoire : ${memory.totalMem / 1_048_576} Mo\n")
+        Decoders.report().forEach { append("Décodeur : $it\n") }
     }
 
     /** La section qui suit l'en-tête et les fins précédentes dans [build]. */
