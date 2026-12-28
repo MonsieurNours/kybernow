@@ -13,8 +13,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.block.CrystalBlockView
@@ -27,6 +30,7 @@ import fr.leslignesclaires.kybernow.ui.connection.ConnectionScreen
 import fr.leslignesclaires.kybernow.ui.connection.Problem
 import fr.leslignesclaires.kybernow.ui.connection.ProblemPage
 import fr.leslignesclaires.kybernow.ui.cristal.Appearance
+import fr.leslignesclaires.kybernow.ui.cristal.Cristal
 import fr.leslignesclaires.kybernow.ui.cristal.Form
 import fr.leslignesclaires.kybernow.ui.cristal.JourneyBlock
 import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
@@ -91,6 +95,8 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         Appearance.LIGHT -> false
         Appearance.SYSTEM -> activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
     }
+    /** Le fond de l'app, sous le bloc et les pages ; noir autour de l'image. */
+    private val ground = Cristal(dark).background.toArgb()
     private var page by mutableStateOf<Page>(Page.Steps)
     private var shown by mutableStateOf(from == null)
     private val reduced = android.provider.Settings.Global.getFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -113,10 +119,10 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         onPhase = ::phase
         // Dessiné mais pas montré : la surface n'existe que si la vue se dessine.
         if (from != null) alpha = 0.01f
-        onFrame = { if (!shown) root.post(::reveal) }
+        onShown = { if (from != null) root.postOnAnimation(::reveal) }
     }
     private val steps = CrystalSteps(route, block, reduced)
-    private val view = ComposeView(activity).apply { setContent { Content() } }
+    private val view = ComposeView(activity).apply { setContent { Pages() } }
     private var gone: (() -> Unit)? = null
     private var inside = false
     private var left: (() -> Unit)? = null
@@ -127,6 +133,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
 
     init {
         put()
+        bars()
         if (from == null) opaque()
         steps.at(CrystalSteps.Stage.Preparing)
     }
@@ -151,11 +158,25 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         if (shown) return
         shown = true
         block.alpha = 1f
-        opaque()
+        // Une image plus tard : le bloc est déjà là quand la fenêtre se ferme sur l'accueil.
+        root.postDelayed(::opaque, 60)
+        onShown?.also { onShown = null }?.invoke()
+    }
+
+    private var onShown: (() -> Unit)? = null
+    /** [then] : l'activité est à l'écran (tout de suite si elle l'est déjà). */
+    fun onShown(then: () -> Unit) { if (shown) then() else onShown = then }
+
+    /** Les barres du système : là autour d'une page, dans le ton du thème ; l'image les cache. */
+    private fun bars() = WindowInsetsControllerCompat(activity.window, activity.window.decorView).run {
+        show(WindowInsetsCompat.Type.systemBars())
+        isAppearanceLightStatusBars = !dark
+        isAppearanceLightNavigationBars = !dark
     }
 
     private fun opaque() {
-        root.setBackgroundColor(Color.BLACK)
+        if (page is Page.Empty) return
+        root.setBackgroundColor(if (inside) Color.BLACK else ground)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.setTranslucent(false)
     }
 
@@ -179,7 +200,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
 
     private fun phase(p: CrystalBlockView.Phase) {
         when (p) {
-            CrystalBlockView.Phase.Gone -> { take(); steps.release(); gone?.also { gone = null }?.invoke() }
+            CrystalBlockView.Phase.Gone -> { take(); root.setBackgroundColor(Color.BLACK); steps.release(); gone?.also { gone = null }?.invoke() }
             // Le bloc est refermé : l'accueil reprend la main et éteint le trait.
             CrystalBlockView.Phase.Dimming, CrystalBlockView.Phase.Rest -> left?.also { left = null }?.invoke()
             else -> {}
@@ -189,14 +210,16 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
     /** L'échec remplace les étapes, ou l'image qui s'est arrêtée ([picture] : la dernière connue). [problem] suit ce que l'on apprend. */
     fun fail(picture: Bitmap? = null, problem: @Composable () -> Problem) {
         val was = page
+        if (was is Page.Empty) return
         page = Page.Failed(problem)
         if (was is Page.Failed) return
-        shown = true
+        reveal()
         if (inside) {
             inside = false
             if (picture != null) block.setPicture(picture)
             put()
         } else steps.stop()
+        bars()
         block.setLife(0.42)
         block.close(journeyPlace())
         opaque()
@@ -205,9 +228,10 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
     /** Fin de session ou annulation : la dernière image se referme dans le bloc, puis [then]. */
     fun leave(picture: Bitmap?, then: () -> Unit) {
         page = Page.Empty
-        shown = true
+        reveal()
         left = then
         if (picture != null) block.setPicture(picture)
+        bars()
         block.setLife(1.0, 0.0)
         val was = inside
         if (!was) steps.stop()
@@ -222,13 +246,13 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
 
     fun release() {
         block.onPhase = null
-        block.onFrame = null
+        block.onShown = null
         steps.release()
         block.release()
     }
 
     @Composable
-    private fun Content() {
+    private fun Pages() {
         val moment by steps.watch()
         AppFrame(app.form, appearance) {
             Tinted(LocalCristal.current.copy(tint = from?.tint ?: KnTokens.Tint.Spectre, overPicture = true)) {

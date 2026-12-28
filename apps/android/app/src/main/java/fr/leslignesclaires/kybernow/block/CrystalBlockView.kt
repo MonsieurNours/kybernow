@@ -65,6 +65,9 @@ class CrystalBlockView(
     /** Chaque image dessinée, sur le fil du bloc : mesures seulement. */
     var onFrame: (() -> Unit)? = null
 
+    /** La première image est dans la fenêtre, sur le fil de l'interface ; une fois. */
+    var onShown: (() -> Unit)? = null
+
     private val thread get() = Shared.handler
 
     // Sur le fil du bloc seulement.
@@ -214,7 +217,7 @@ class CrystalBlockView(
         return false
     }
 
-    override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
+    override fun onSurfaceTextureUpdated(s: SurfaceTexture) { onShown?.also { onShown = null }?.invoke() }
 
     /** La vue ne servira plus. */
     fun release() {

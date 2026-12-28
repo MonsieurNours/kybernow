@@ -47,7 +47,9 @@ fun sessionProblem(ui: SessionUi, e: Ended, s: ProblemState, a: ProblemActions):
     val t = texts()
     val name = ui.computerName
     val p = Problems(t, name, a.home)
-    val reason = sentence(e.error.orEmpty())
+    // L'écran ou le son de l'ordinateur n'ont pas pu être remis : dit avec la raison.
+    val left = if (e.displayRestored == false || e.audioRestored == false) stringResource(R.string.session_not_restored) else ""
+    val reason = listOf(sentence(e.error.orEmpty()), left).filter { it.isNotBlank() }.joinToString(" ")
     val seen = ui.state.firstImageAt.get() != 0L
     if (ui.borrower) return borrowProblem(ui, e, a)
     ui.state.shareEndText?.let { return p.ended(it, "", JourneyAct(t.link("home.join"), Kind.Primary, go = a.join)) }

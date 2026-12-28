@@ -130,7 +130,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
+            // Les barres du système restent jusqu'à l'image (SessionStage) : l'accueil et la session ont le même contour.
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         state = SessionState(this, app.gamepads)
@@ -158,7 +158,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
             setOnCapturedPointerListener { _, e -> touchpad.motion(e) || capturedMouse(e) }
         }
         root.addView(surfaceView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-        overlay = ComposeView(this).apply { setContent { KnTheme(app.form) { SessionOverlay(ui) } } }
+        overlay = ComposeView(this).apply { visibility = View.GONE; setContent { KnTheme(app.form) { SessionOverlay(ui) } } }
         root.addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
@@ -170,6 +170,9 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
             this, root, console.name, "", "", if (woken) CrystalSteps.Route.ConsoleAsleep else CrystalSteps.Route.Console,
             cancel = ::quit, journal = { if (tv) leave(then = Handovers.Then.JOURNAL) else lifecycleScope.launch { Journal.share(this@PsSessionActivity, getString(R.string.journal_send)) } },
         )
+        // Un trou dans une fenêtre transparente se voit : la surface de l'image n'arrive qu'avec le bloc.
+        surfaceView.visibility = View.INVISIBLE
+        stage.onShown { surfaceView.visibility = View.VISIBLE }
         haptics = Haptics(overlay)
         if (ui.padShown) app.gamepads.setOnScreen(true)
         // Les raccourcis d'une partie (docs/link-ui.md, « Raccourcis », rubrique « Partie PlayStation »).
@@ -210,6 +213,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                         when (p) {
                             Phase.STREAMING -> stage.enter {
                                 ui.passageDone = true
+                                WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
                                 if (app.form == FormFactor.PHONE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                                 surfaceView.requestFocus()
                             }
@@ -236,10 +240,9 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                     snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) shortcuts.remind() }
                 }
                 launch {
-                    snapshotFlow { ui.anything || cui.keyboard != null || cui.cantDisplay }.combine(state.capsule) { a, c -> a || c != null || state.ended.value?.error != null }
-                        .collect { visible -> overlay.visibility = if (visible) View.VISIBLE else View.GONE }
+                    snapshotFlow { ui.anything || cui.keyboard != null || cui.cantDisplay }.combine(state.capsule) { a, c -> a || c != null }
+                        .collect { visible -> overlay.visibility = if (visible && !left) View.VISIBLE else View.GONE }
                 }
-                launch { state.ended.collect { if (it?.error != null) overlay.visibility = View.VISIBLE } }
                 launch {
                     // La barre ou le menu s'ouvre : la console reçoit une manette au repos ; ils se ferment : la manette lui revient.
                     snapshotFlow { ui.barOpen || ui.menuOpen || ui.shortcutsOpen }.collect { open -> setCaptured(open) }

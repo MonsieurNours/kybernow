@@ -258,7 +258,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
+            // Les barres du système restent jusqu'à l'image (SessionStage) : l'accueil et la session ont le même contour.
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
@@ -355,7 +355,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         root.addView(surfaceView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         pointerView = PointerView(this, if (tv) 2f else 1f)
         root.addView(pointerView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        overlay = ComposeView(this).apply { setContent { KnTheme(app.form) { SessionOverlay(ui) } } }
+        overlay = ComposeView(this).apply { visibility = View.GONE; setContent { KnTheme(app.form) { SessionOverlay(ui) } } }
         root.addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         // Rotation d'une tablette, fenêtre redimensionnée (ni l'un ni l'autre ne recrée l'activité) : l'image reprend sa place
@@ -368,6 +368,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             this, root, host.name, if (title == host.name) "" else title, if (loan != null) getString(R.string.lend_preparing) else "", CrystalSteps.Route.Computer,
             cancel = ::quit, journal = { if (tv) leave(then = Handovers.Then.JOURNAL) else lifecycleScope.launch { Journal.share(this@SessionActivity, getString(R.string.journal_send)) } },
         )
+        // Un trou dans une fenêtre transparente se voit : la surface de l'image n'arrive qu'avec le bloc.
+        surfaceView.visibility = View.INVISIBLE
+        stage.onShown { surfaceView.visibility = View.VISIBLE }
         haptics = Haptics(overlay).apply { level = host.settings.padHaptics }
         // Affichée : elle prend sa place de joueur avant la première annonce des manettes.
         if (ui.padShown) app.gamepads.setOnScreen(true)
@@ -688,6 +691,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                         when {
                             p == Phase.STREAMING -> stage.enter {
                                 ui.passageDone = true
+                                WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
                                 // Le téléphone tourne avec la main, verrou de rotation ou pas : une image d'ordinateur se regarde couchée.
                                 if (app.form == FormFactor.PHONE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                                 surfaceView.requestFocus()
@@ -759,10 +763,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     }
                 }
                 launch {
-                    snapshotFlow { ui.anything }.combine(state.capsule) { a, c -> a || c != null || state.ended.value?.error != null }
-                        .collect { visible -> overlay.visibility = if (visible) View.VISIBLE else View.GONE }
+                    snapshotFlow { ui.anything }.combine(state.capsule) { a, c -> a || c != null }
+                        .collect { visible -> overlay.visibility = if (visible && !left) View.VISIBLE else View.GONE }
                 }
-                launch { state.ended.collect { if (it?.error != null) overlay.visibility = View.VISIBLE } }
                 if (ui.watch?.screens?.isNotEmpty() == true) launch {
                     // Qui regarde : l'écran regardé, relu chaque seconde (il suit aussi le choix d'un autre spectateur).
                     state.second.collect { val h = handle; if (h != 0L) Native.sessionWatchDisplay(h).toInt().takeIf { it != 0 }?.let { state.watchDisplay.value = it } }
@@ -1007,10 +1010,18 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         )
         ui.closeAll()
         pads.capture()
+        if (left) return
         val last = if (hostSession && state.firstImageAt.get() != 0L) runCatching { android.graphics.BitmapFactory.decodeFile(app.hosts.imageFile(host.id).path) }.getOrNull() else null
-        stage.fail(last) { sessionProblem(ui, e, problems, a) }
-        if (hostSession && state.firstImageAt.get() == 0L && !problems.restarted) lifecycleScope.launch {
+        val show = { stage.fail(last) { sessionProblem(ui, e, problems, a) } }
+        // Jamais eu d'image : l'ordinateur dit pourquoi avant que la page ne s'affiche (deux secondes et demie au plus, les
+        // étapes restent) ; sa réponse, plus lente, change la page en place.
+        if (!hostSession || state.firstImageAt.get() != 0L || problems.restarted) return show()
+        val later = Runnable { show() }
+        main.postDelayed(later, 2500)
+        lifecycleScope.launch {
             problems.diagnosis = diagnose(console().use { it.info() }, host.wakeTargets.isNotEmpty())
+            main.removeCallbacks(later)
+            if (!left) show()
         }
     }
 

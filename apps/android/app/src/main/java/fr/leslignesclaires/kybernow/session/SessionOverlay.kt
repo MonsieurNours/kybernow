@@ -461,10 +461,9 @@ fun SessionOverlay(ui: SessionUi) {
         // Barre fermée (téléphone, tablette : pas de barre permanente) : la petite icône du micro tant qu'il est envoyé.
         if (!ui.tv && !ui.barOpen && ui.passageDone && !ui.leaving && ui.mic.sent) MicIndicator(ui, Modifier.align(Alignment.TopEnd))
         CameraIndicator(ui, Modifier.align(Alignment.TopStart))
-        if (!ui.passageDone) Passage(ui)
         if (ui.tv) {
-            // Sous les avis et leurs boutons, que son voile ne couvre pas (pendant la connexion, au-dessus de l'écran de connexion).
-            AnimatedVisibility(ui.menuOpen, Modifier.zIndex(if (ui.passageDone) -1f else 0f), enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) { TvMenu(ui, capsulesBottom) }
+            // Sous les avis et leurs boutons, que son voile ne couvre pas.
+            AnimatedVisibility(ui.menuOpen, Modifier.zIndex(-1f), enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) { TvMenu(ui, capsulesBottom) }
         } else {
             // Rien sur l'image tant que la barre est fermée : elle s'ouvre par le geste Retour.
             AnimatedVisibility(ui.barOpen, Modifier.align(Alignment.TopCenter), enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
@@ -495,139 +494,10 @@ fun SessionOverlay(ui: SessionUi) {
         }
         // La liste des raccourcis, par-dessus tout (la barre, le menu, une feuille) : elle garde le clavier et la manette.
         ui.shortcuts?.takeIf { ended == null }?.let { ShortcutsSheet(it, { ui.shortcuts = null }) }
-        ended?.takeIf { it.error != null }?.let { EndedCard(ui, it, Modifier.align(Alignment.Center)) }
-        // Un invité et l'ami qui emprunte ne changent rien à l'ordinateur : pas de remise en place à attendre.
-        AnimatedVisibility(ui.leaving, enter = fadeIn(tween(220)), exit = fadeOut(tween(160))) { Leaving(ui.guest || ui.borrower || ui.console != null) }
-    }
-}
-
-/**
- * Pendant la fin de session : l'image s'efface, l'ordinateur se remet (un invité ne change rien à
- * l'ordinateur : pas de remise en place à attendre).
- */
-@Composable
-private fun Leaving(guest: Boolean) {
-    val s = LocalScale.current
-    Box(Modifier.fillMaxSize().background(Kn.ink.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s.dp(14f))) {
-            androidx.compose.material3.CircularProgressIndicator(Modifier.size(s.dp(36f)), color = Kn.spectre, strokeWidth = s.dp(3f))
-            Body(stringResource(R.string.session_leaving), size = 20f, weight = 600)
-            if (!guest) Body(stringResource(R.string.session_leaving_detail), size = 14f, color = Kn.muted)
-        }
     }
 }
 
 // MARK: - Passage
-
-/**
- * L'écran de connexion : l'accueil se coupe le long de la couture à 45°, le tube néon s'allume ;
- * le nom de l'ordinateur et les trois étapes (docs/link-ui.md), ou « La Station redémarre… »
- * quand le cœur la redémarre en dernier recours, comment ouvrir le menu, Annuler.
- * À la première image, les deux moitiés s'écartent sur l'image seule.
- */
-@Composable
-private fun Passage(ui: SessionUi) {
-    val s = LocalScale.current
-    val phase by ui.state.phase.collectAsState()
-    val ended by ui.state.ended.collectAsState()
-    val restarting by ui.state.stationRestarting.collectAsState()
-    val open = remember { Animatable(0f) }
-    val neon = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { neon.animateTo(1f, tween(900)) }
-    LaunchedEffect(phase) {
-        if (phase == Phase.STREAMING) {
-            open.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
-            ui.passageDone = true
-        }
-    }
-    Box(Modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val d = (w + h) * 0.6f * open.value
-            // Moitié haute-gauche (l'ordinateur) et basse-droite (vous), le long de la couture.
-            val top = Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(0f, h); close() }
-            val bottom = Path().apply { moveTo(w, 0f); lineTo(w, h); lineTo(0f, h); close() }
-            translate(left = -d * 0.7f, top = -d * 0.7f) { drawPath(top, Kn.ink) }
-            translate(left = d * 0.7f, top = d * 0.7f) { drawPath(bottom, Kn.ink2) }
-            val a = neon.value * (1f - open.value)
-            if (a > 0f) {
-                for (i in 4 downTo 1) drawLine(Kn.spectreFlat.copy(alpha = 0.12f * a), Offset(0f, h), Offset(w, 0f), strokeWidth = i * 9.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(Kn.spectre.copy(alpha = a), Offset(0f, h), Offset(w, 0f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(Kn.neonCore.copy(alpha = a), Offset(0f, h), Offset(w, 0f), strokeWidth = 1.dp.toPx(), cap = StrokeCap.Round)
-            }
-        }
-        // Un échec laisse sa carte seule (EndedCard).
-        if (open.value < 0.5f && ended == null) {
-            // Une console : « Connexion à la console », puis « Premières images ».
-            val woke = if (ui.console?.woken == true) 1 else 0
-            val step = if (ui.console != null) woke + when (phase) {
-                Phase.PREPARING, Phase.CONNECTING -> 0
-                Phase.FIRST_IMAGES -> 1
-                else -> 2
-            } else when (phase) {
-                Phase.PREPARING -> 0
-                Phase.CONNECTING -> 1
-                Phase.FIRST_IMAGES -> 2
-                else -> 3
-            }
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = s.dp(if (ui.tv) 56f else 24f)).padding(horizontal = s.dp(20f))
-                    .panel(22.dp).verticalScroll(rememberScrollState()).padding(horizontal = s.dp(26f), vertical = s.dp(18f)).widthIn(min = s.dp(280f), max = s.dp(520f)),
-                verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
-            ) {
-                FitTitle(ui.hostName, size = if (ui.tv) 30f else 22f, min = 12f)
-                Spacer(Modifier.height(s.dp(2f)))
-                // La Station redémarre (dernier recours) : à la place des étapes, qui reprennent ensuite.
-                if (restarting) StepLine(stringResource(R.string.station_restarting), done = false, current = true)
-                // L'emprunt : « Préparation de l'ordinateur » en première étape (le mode console de la Station).
-                else (if (ui.console != null) listOfNotNull(R.string.ps_step_wake.takeIf { ui.console.woken }, R.string.ps_step_connect, R.string.session_first_images) else listOf(if (ui.borrower) R.string.lend_preparing else R.string.session_preparing, R.string.session_connecting, R.string.session_first_images)).forEachIndexed { i, label ->
-                    StepLine(stringResource(label), done = i < step, current = i == step)
-                }
-                hint(ui)?.let { Body(it, size = 13f, color = Kn.muted, modifier = Modifier.padding(top = s.dp(4f))) }
-                Spacer(Modifier.height(s.dp(2f)))
-                GlassButton(stringResource(R.string.cancel), { ui.actions.quit() })
-            }
-        }
-    }
-}
-
-/** Une étape : faite (coche), en cours (point qui bat), à venir (cercle). */
-@Composable
-private fun StepLine(label: String, done: Boolean, current: Boolean) {
-    val s = LocalScale.current
-    val a = if (current && LocalMotion.current) {
-        val pulse = rememberInfiniteTransition(label = "étape")
-        pulse.animateFloat(1f, 0.35f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "battement").value
-    } else 1f
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(s.dp(16f)), contentAlignment = Alignment.Center) {
-            when {
-                done -> KnIcon(KnIcons.check, tint = Kn.spectre, size = 16f)
-                current -> Box(Modifier.size(s.dp(8f)).alpha(a).clip(CircleShape).background(Kn.neonCore))
-                else -> Box(Modifier.size(s.dp(8f)).clip(CircleShape).border(1.dp, Kn.muted, CircleShape))
-            }
-        }
-        Spacer(Modifier.width(s.dp(12f)))
-        Body(label, size = 15f, color = if (done || current) Kn.frost else Kn.muted, weight = if (current) 600 else 400)
-    }
-}
-
-/** Comment ouvrir le menu ou la barre, d'après les réglages de l'ordinateur ; nul s'il n'y a rien à dire. */
-@Composable
-private fun hint(ui: SessionUi): String? {
-    val role by ui.state.shareRole.collectAsState()
-    // Un invité sans les manettes ne forme pas la combinaison de la manette (le cœur ne reçoit pas ses touches) : Retour ouvre le menu, la combinaison non.
-    val combo = ui.combo && !(ui.guest && !role.pads)
-    return when {
-        !ui.tv -> stringResource(R.string.session_hint_touch)
-        ui.console != null -> stringResource(R.string.ps_hint_tv)
-        ui.backOpensMenu && combo -> stringResource(R.string.session_hint_tv_both)
-        ui.backOpensMenu -> stringResource(R.string.session_hint_tv_back)
-        combo -> stringResource(R.string.session_hint_combo)
-        else -> null
-    }
-}
 
 // MARK: - Capsules
 
@@ -1477,27 +1347,6 @@ private fun Stats(ui: SessionUi, modifier: Modifier) {
         ConsoleStatsLines(c)
         route?.let { Mono(stringResource(R.string.stats_path, Core.routeLabel(it.transport)), size = 11f) }
         if (!ui.tv) GlassButton(stringResource(R.string.session_close), { ui.statsOpen = false })
-    }
-}
-
-@Composable
-private fun EndedCard(ui: SessionUi, e: Ended, modifier: Modifier) {
-    if (ui.borrower) {
-        BorrowEndedCard(ui, e, modifier)
-        return
-    }
-    val s = LocalScale.current
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Column(modifier.padding(s.dp(20f)).panel(22.dp).verticalScroll(rememberScrollState()).padding(s.dp(24f)).widthIn(max = s.dp(620f)), verticalArrangement = Arrangement.spacedBy(s.dp(12f))) {
-        // Avant la première image, c'est la connexion qui a échoué ; la raison, en une phrase.
-        val failed = ui.state.firstImageAt.get() == 0L
-        Title(stringResource(if (failed) R.string.session_failed else R.string.session_ended_title), size = 24f)
-        // La fin d'un partage est une phrase du cœur, avec le nom de l'hôte (« iPhone de Léa a arrêté le partage. ») : telle quelle.
-        val text = e.error ?: ""
-        Body(if (text == ui.state.shareEndText) text else sentence(text), color = Kn.frost2, size = 15f)
-        if (e.displayRestored == false || e.audioRestored == false) Body(stringResource(R.string.session_not_restored), color = Kn.warn, size = 13f)
-        PrimaryButton(stringResource(R.string.session_back_home), { ui.actions.quit() }, Modifier.focusRequester(focus))
     }
 }
 
