@@ -702,6 +702,10 @@ struct KyberNowApp: App {
     private let updater = SPUStandardUpdaterController(startingUpdater: !AppModel.demo && !AppSpace.isTrial, updaterDelegate: UpdateChannels.shared, userDriverDelegate: nil)
 
     init() {
+        // Arrêtée en pleine session, l'accueil caché : macOS retenait « aucune
+        // fenêtre » et l'app se relançait sans rien montrer. La place de la
+        // fenêtre est gardée à part.
+        UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
         Theme.registerFonts()
         AppModel.shared.checkForUpdates = { [updater] in updater.checkForUpdates(nil) }
         // Décodeurs sondés (PyroWave compris : une image de test décodée par le GPU)
@@ -737,6 +741,7 @@ struct KyberNowApp: App {
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .onAppear {
                 #if DEBUG
+                TrialRemote.start(app)
                 app.demoWindow()
                 #endif
             }

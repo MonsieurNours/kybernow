@@ -413,6 +413,9 @@ public final class SessionEngine: @unchecked Sendable {
     public var onScreens: (([StreamScreen], [Int]) -> Void)?
     /// Multi-écrans : la première image d'un écran est décodée.
     public var onScreenImage: ((Int) -> Void)?
+    /// La première image décodée de l'écran principal, à chaque flux (l'accueil
+    /// entre dans l'image à ce moment-là, docs/plongee.md).
+    public var onPicture: (() -> Void)?
     /// KyberNow Share, session d'hôte : le partage ouvert et ses invités
     /// quand cela change (signe de vie) ; nil : plus de partage.
     public var onGuests: ((ShareState?) -> Void)?
@@ -1637,8 +1640,14 @@ public final class SessionEngine: @unchecked Sendable {
             pipeline.renderer.latency = self
             pipeline.renderer.onStats = { [weak self] stats in self?.videoStats(stats) }
         }
-        if primaryScreen != nil {
-            pipeline.onFirstFrame = { [weak self] in DispatchQueue.main.async { self?.onScreenImage?(screen) } }
+        let several = primaryScreen != nil
+        if several || primary {
+            pipeline.onFirstFrame = { [weak self] in
+                DispatchQueue.main.async {
+                    if several { self?.onScreenImage?(screen) }
+                    if primary { self?.onPicture?() }
+                }
+            }
         }
         #if !os(macOS)
         pipeline.renderer.onStuck = { [weak self] in

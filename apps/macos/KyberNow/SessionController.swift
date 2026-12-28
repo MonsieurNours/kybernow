@@ -108,7 +108,7 @@ final class SessionController: NSObject, ObservableObject {
     /// Rappel affiché quelques secondes, sur un événement de la session (jamais à
     /// l'arrivée de l'image, sauf les manettes indisponibles).
     enum Hint: Equatable {
-        case mouse, fallback(String), notice(String), request(String), lendRequest(String), gamepads(String)
+        case mouse, fallback(String), notice(String), request(String), lendRequest(String), gamepads(String), arrival(String)
         /// Les avis d'une demande se choisissent (panneau du partage, du prêt).
         var takesClick: Bool {
             switch self {
@@ -342,6 +342,10 @@ final class SessionController: NSObject, ObservableObject {
     private static let slowDelay: Duration = .seconds(10)
     /// Le texte de la connexion s'efface pendant que le bloc s'ouvre.
     @Published private(set) var stageLeaving = false
+    /// L'image est rentrée dans le bloc : « Session terminée » peut paraître.
+    @Published private(set) var endReady = false
+    /// La barre se referme : sa coupe revient avant que la couche ne parte.
+    @Published private(set) var barLeaving = false
     /// La Station a redémarré pendant cette connexion.
     private var restartedStation = false
     /// Le thème de l'accueil, repris par la connexion.
@@ -374,6 +378,9 @@ final class SessionController: NSObject, ObservableObject {
     private var engine: SessionEngine?
     /// Le cœur dit l'image en cours (l'apparition attend `revealDelay`).
     private var engineStreaming = false
+    /// Une image de l'ordinateur est décodée ; le flux s'est calé (`reveal`).
+    private var pictureSeen = false
+    private var settled = false
     /// Minuteurs de la barre au pointeur : l'ouverture (le pointeur reste
     /// contre le bord haut) et la fermeture (le pointeur a quitté la barre).
     private var openBar: Task<Void, Never>?
@@ -853,6 +860,9 @@ final class SessionController: NSObject, ObservableObject {
         windowDelegate.onExitFullScreen = { [weak self] in self?.fullScreenExited() }
         window.delegate = windowDelegate
         window.acceptsMouseMovedEvents = true
+        // Ni fondu ni agrandissement du système : le bloc fait le passage, et
+        // l'accueil est déjà derrière, à l'identique.
+        window.animationBehavior = .none
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(streamView)
         // La première session passe en plein écran, sauf fenêtrée ; les
@@ -881,7 +891,7 @@ final class SessionController: NSObject, ObservableObject {
         let streaming = phase == .streaming
         // Le bandeau PyroWave et le voyant de la caméra (indicateur de
         // confidentialité, docs/link-ui.md) sont dans cette couche (MAC-05).
-        let needed = !streaming || stageLeaving || barVisible || padMode || hint != nil || statsPanel || screenOfferShown
+        let needed = !streaming || stageLeaving || barVisible || barLeaving || padMode || hint != nil || statsPanel || screenOfferShown
             || pyrowaveBanner || cameraState == .sending || shortcuts != nil || shortcutsReminder != nil
         if chrome?.isHidden == needed { chrome?.isHidden = !needed }
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
@@ -1415,6 +1425,14 @@ final class SessionController: NSObject, ObservableObject {
             engine?.setGamepadCaptured(false)
         }
         guard visible != barVisible else { return }
+        // La couche reste le temps que la barre se referme, puis s'en va.
+        barLeaving = !visible
+        if !visible {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, !self.barVisible else { return }
+                self.barLeaving = false
+            }
+        }
         // La ligne « Stylet » du menu « Souris » : relue à l'ouverture de la barre.
         if visible {
             refreshPen()
@@ -1424,6 +1442,10 @@ final class SessionController: NSObject, ObservableObject {
             barOpenedCaptured = mouseCaptured
         }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { barVisible = visible }
+        // En fenêtre, la barre tient le bord haut : les trois feux lui laissent la place.
+        if let w = barView.window, !w.styleMask.contains(.fullScreen) {
+            for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { w.standardWindowButton(b)?.isHidden = visible && barAnchor == nil }
+        }
         // Bouton flottant : l'image retrouve le clavier à la fermeture (un
         // clic dans la barre a pu le lui prendre), le mode immersif reprend.
         if !visible, menuButton, let chrome, let w = barView.window, let fr = w.firstResponder as? NSView,
@@ -1922,6 +1944,11 @@ final class SessionController: NSObject, ObservableObject {
             // Une seule fenêtre : celle de la session, quel que soit l'écran nommé.
             (self.extraSurfaces.isEmpty ? self.mainSurface : self.surface(forDevice: index))?.backdrop.isHidden = true
         }
+        engine.onPicture = { [weak self] in
+            guard let self else { return }
+            self.pictureSeen = true
+            self.reveal()
+        }
         engine.onGameFullscreen = { [weak self] game in
             guard let self, game != self.pcGame else { return }
             KyberLog.app.notice("ordinateur : \(game ? "jeu en plein écran" : "pas de jeu en plein écran", privacy: .public)")
@@ -2069,15 +2096,8 @@ final class SessionController: NSObject, ObservableObject {
             }
             phase = .starting
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealDelay) { [weak self] in
-                guard let self, self.revealedAt == nil, self.engineStreaming, self.engine != nil, self.phase == .starting else { return }
-                // Dès la première image, l'image seule : ni capsule, ni barre, ni chiffre.
-                self.revealedAt = Date()
-                self.enter()
-                self.window?.makeFirstResponder(self.streamView)
-                // L'écran de ce Mac a pu changer pendant la connexion.
-                self.checkScreenMode()
-                self.gamepadsUnavailableHint()
-                self.showShortcutsReminder()
+                self?.settled = true
+                self?.reveal()
             }
         case let .reconnecting(attempt, _):
             phase = .reconnecting(attempt)
@@ -2386,6 +2406,10 @@ final class SessionController: NSObject, ObservableObject {
         scene.isHidden = false
         inside = false
         if revealedAt != nil {
+            // Le texte de fin attend que l'image soit rentrée dans le bloc.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
+                withAnimation(.easeOut(duration: 0.24)) { self?.endReady = true }
+            }
             scene.close(last: last) { [weak self] in self?.finish() }
         } else {
             // Annulée avant l'image : l'accueil revient tout de suite, tel qu'il était.
@@ -2563,6 +2587,10 @@ final class SessionController: NSObject, ObservableObject {
     /// changement d'écran) : « ⌃⌥⌘/ : tous les raccourcis », en bas, 5 s,
     /// une fois le passage ouvert.
     private func showShortcutsReminder() {
+        // La 0.90 dit où est le menu, en haut de l'image ; la liste des raccourcis est dans « Commandes ».
+        if !isVisitor {
+            return showHint(.arrival(Ecran.session(menuButton ? "arrival.theMenuIsInThis" : "arrival.theMenuIsAtThe")), after: 0.9, for: 5)
+        }
         guard let reminder = Shortcuts.reminder(shortcutsContext) else { return }
         shortcutsReminderGeneration += 1
         let generation = shortcutsReminderGeneration
@@ -2886,6 +2914,22 @@ final class SessionController: NSObject, ObservableObject {
     /// La session finit après l'image : l'accueil prépare « Session terminée ».
     var onEnding: ((SessionController) -> Void)?
 
+    /// On entre dans l'image quand elle existe vraiment (`onPicture`) et que
+    /// le flux s'est calé (`revealDelay`) : le cœur annonce le flux avant sa
+    /// première image, plusieurs secondes parfois (encodeur logiciel). D'ici là,
+    /// « Premières images » reste à l'écran, avec « Annuler ».
+    private func reveal() {
+        guard settled, pictureSeen, revealedAt == nil, engineStreaming, engine != nil, phase == .starting else { return }
+        // Dès la première image, l'image seule : ni capsule, ni barre, ni chiffre.
+        revealedAt = Date()
+        enter()
+        window?.makeFirstResponder(streamView)
+        // L'écran de ce Mac a pu changer pendant la connexion.
+        checkScreenMode()
+        gamepadsUnavailableHint()
+        showShortcutsReminder()
+    }
+
     /// La première image est là : le bloc s'ouvre et l'on y entre ; le texte
     /// de la connexion s'efface en même temps.
     private func enter() {
@@ -2928,7 +2972,7 @@ final class SessionController: NSObject, ObservableObject {
             // La connexion reprise en session (écrans ou profil changés) garde sa capsule sur l'image.
             guard revealedAt == nil else { return .none }
             return .steps(steps)
-        case .ending: return revealedAt != nil && !isVisitor ? .ended : .none
+        case .ending: return revealedAt != nil && !isVisitor && endReady ? .ended : .none
         default: return .none
         }
     }

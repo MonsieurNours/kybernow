@@ -104,7 +104,7 @@ struct SessionChrome: View {
             // l'image même (VideoRenderer), pour se voir sans couche SwiftUI.
             if !session.barVisible {
                 VStack(spacing: 10) {
-                    if let hint = session.hint {
+                    if streaming, let hint = session.hint {
                         if case let .lendRequest(text) = hint {
                             // Se choisit : il ouvre le panneau du prêt (la barre, puis « Prêter l'ordinateur… »).
                             Button { session.openLendPanel() } label: { HintToast(hint: .lendRequest(text)) }
@@ -136,9 +136,16 @@ struct SessionChrome: View {
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                 }
-                .padding(.top, 22)
+                .padding(.top, 14)
             }
-            if session.barVisible {
+            // La barre de la 0.90 : montée pendant sa fermeture, absente ensuite.
+            if session.cristalBar {
+                KNSurface(shown: session.barVisible, space: "kn.session", chamfer: KN.Chamfer.session) {
+                    SessionBar(session: session, sessions: AppModel.shared.sessions).cristal
+                }
+                .frame(maxWidth: .infinity)
+                .ignoresSafeArea()
+            } else if session.barVisible {
                 if let anchor = session.barAnchor {
                     // Bouton flottant : la barre en colonne, à côté de lui, du
                     // côté où il y a de la place, sans sortir de l'image.
@@ -212,8 +219,16 @@ struct SessionChrome: View {
         .animation(Theme.easeOut, value: session.statsPanel)
         .animation(Theme.easeOut, value: session.shortcuts != nil)
         .animation(Theme.easeOut, value: session.shortcutsReminder)
+        .coordinateSpace(.named("kn.session"))
+        .environment(\.kn, KNPalette(dark: true, tint: session.host.crystal))
         .preferredColorScheme(.dark)
     }
+}
+
+extension SessionController {
+    /// La barre de la 0.90 : l'hôte, barre en haut. Le bouton flottant, un
+    /// invité, un ami et la conduite à la manette gardent la leur (étape 3).
+    var cristalBar: Bool { !isGuest && !isBorrower && !padMode && barAnchor == nil }
 }
 
 /// La place de la colonne ouverte par le bouton flottant (docs/link-ui.md,
@@ -623,35 +638,20 @@ private struct PyroWaveBanner: View {
 
 private struct HintToast: View {
     let hint: SessionController.Hint
+    @Environment(\.kn) private var kn
 
     var body: some View {
-        HStack(spacing: 10) {
-            switch hint {
-            case .mouse:
-                Text("Souris des jeux.")
-                Keycap("⌃⌥⌘M")
-                Text("pour reprendre le pointeur")
-            case let .fallback(text):
-                Icon("warning", size: 14, bold: true).foregroundStyle(Theme.warn)
-                Text(text)
-            case let .notice(text):
-                Icon("monitor", size: 14, bold: true).foregroundStyle(Theme.accent)
-                Text(text)
-            case let .request(text):
-                Icon("share-network", size: 14, bold: true).foregroundStyle(Theme.accent)
-                Text(text)
-            case let .lendRequest(text):
-                Icon("key", size: 14, bold: true).foregroundStyle(Theme.accent)
-                Text(text)
-            case let .gamepads(text):
-                Icon("game-controller", size: 14, bold: true).foregroundStyle(Theme.accent)
-                Text(text)
-            }
+        switch hint {
+        case .mouse:
+            // « ⌃⌥⌘M » dans la phrase, comme les autres raccourcis des avis.
+            SessionNotice(icon: .commandes, text: [String(localized: "Souris des jeux."), "⌃⌥⌘M", String(localized: "pour reprendre le pointeur")].joined(separator: " "))
+        case let .fallback(text): SessionNotice(icon: .alerte, tint: kn.warn, text: text)
+        case let .notice(text): SessionNotice(icon: .displays, text: text)
+        case let .request(text): SessionNotice(icon: .sessionPartage, text: text)
+        case let .lendRequest(text): SessionNotice(icon: .lend, text: text)
+        case let .gamepads(text): SessionNotice(icon: .pad, text: text)
+        case let .arrival(text): SessionNotice(text: text)
         }
-        .font(Theme.sans(12.5))
-        .foregroundStyle(Theme.text2)
-        .padding(.horizontal, 14)
-        .toastFrame()
     }
 }
 
@@ -1202,7 +1202,7 @@ private struct SessionBar: View {
 
     /// Les choix de la souris, puis la ligne « Stylet » (Pression, Souris)
     /// séparée d'un trait, quand le cœur la montre (docs/link-ui.md, « Stylet »).
-    private var mouseItems: [GlassMenuItem] {
+    fileprivate var mouseItems: [GlassMenuItem] {
         let mouse: [GlassMenuItem] = MouseChoice.allCases.map { choice in
             .init(id: "\(choice)", title: choice.label, checked: choice == session.host.settings.mouse) { session.setMouse(choice) }
         }
@@ -1232,7 +1232,7 @@ private struct SessionBar: View {
         String(localized: "Écran \((session.screens.firstIndex { $0.id == session.shownDisplay } ?? 0) + 1)")
     }
 
-    private var profileItems: [GlassMenuItem] {
+    fileprivate var profileItems: [GlassMenuItem] {
         Profile.allCases.map { profile in
             .init(id: profile.rawValue, title: profile.label, checked: profile == session.host.settings.profile) {
                 AppModel.shared.apply(profile, to: session.host)
@@ -1482,6 +1482,200 @@ private struct SessionBar: View {
 
     private func chip(icon: String, text: String, tint: Color = Theme.text2, caret: Bool = false, compact: Bool = false, foldFrom: Int = .max) -> some View {
         BarChip(icon: icon, text: text, tint: tint, caret: caret, compact: compact, foldFrom: foldFrom)
+    }
+}
+
+// MARK: - Barre de la 0.90
+
+extension SessionBar {
+    /// Ce que dit la barre, lu de la session.
+    fileprivate var facts: SessionBarFacts {
+        let codec = LinkFormat.codec(session.imageCodec)
+        let requests = session.share.requests.count + session.lend.requests.filter { !$0.slot }.count
+        let guests = session.share.guests.count
+        let share: String = requests > 0 ? ShareText.requestCount(requests)
+            : guests > 0 ? ShareText.guestCount(guests)
+            : Ecran.session("sharePages.withACode")
+        let mouse: String = switch session.host.settings.mouse {
+        case .auto: Ecran.session("mouse.auto")
+        case .desktop: Ecran.session("mouse.desktopMouse")
+        case .game: Ecran.session("mouse.gameMouse")
+        }
+        let lost = if case .reconnecting = session.phase { true } else { false }
+        let latency = session.stats?.latencyMs.map { Moment.ms($0) } ?? session.stats.map { Ecran.session("common.fps", ["n": "\(Int($0.fps.rounded()))"]) } ?? "–"
+        let mic = session.mic
+        return SessionBarFacts(
+            name: session.title,
+            place: Ecran.session(session.path.viaRelay ? "common.viaTheRelay" : "common.directConnection"),
+            link: lost ? .lost : session.pyrowaveChip != nil ? .weak : .ok,
+            state: lost ? Ecran.session("state.reconnecting") : Ecran.session("state.smooth"),
+            latency: latency,
+            picture: "\(session.host.settings.profileLabel) · \(codec)",
+            sound: audioLabel,
+            muted: session.host.settings.audio == .off,
+            controls: mouse,
+            share: share,
+            shareCalls: requests > 0,
+            recording: nil,
+            microphone: session.micShown ? .init(on: mic.lit, enabled: mic.reason == nil, help: mic.tooltip) : nil,
+            camera: session.cameraOffered ? .init(on: session.cameraState != .off, help: Ecran.session(session.cameraState == .off ? "camera.turnOnCamera" : "camera.turnOffCamera")) : nil,
+            fullScreen: session.canToggleFullScreen ? Ecran.session(session.isFullScreen ? "plein.exitFullScreen" : "common.fullScreen") : nil,
+            end: Ecran.session("common.disconnect"))
+    }
+
+    /// La barre, ses mesures relues à chaque seconde pendant un enregistrement.
+    var cristal: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: session.recordingShown?.active != true)) { time in
+            SessionBarView(facts: {
+                var f = facts
+                if let r = session.recordingShown, r.active { f.recording = r.clock(at: time.date) }
+                return f
+            }(), slot: slot)
+        }
+        .background(GeometryReader { g in
+            Color.clear.preference(key: SessionBarRectKey.self, value: g.frame(in: SessionChrome.space))
+        })
+        .padding(.horizontal, 8)
+    }
+
+    @ViewBuilder private func slot(_ part: SessionBarPart, _ label: AnyView) -> some View {
+        switch part {
+        case .computer:
+            let others = ComputersMenu.items(for: session, store: AppModel.shared.store, sessions: AppModel.shared.sessions)
+            if others.isEmpty { label } else {
+                GlassMenu(items: others, onOpen: { Task { await AppModel.shared.store.refreshAll() } }, bare: true) { label }
+            }
+        case .state:
+            plain(label, help: session.statsPanel ? "Fermer les statistiques (⌃⌥⌘S)" : "Statistiques (⌃⌥⌘S)") { session.toggleStatsPanel() }
+                .environment(\.sessionBarOpen, session.statsPanel)
+        case .picture: GlassMenu(items: pictureItems, bare: true) { label }
+        case .sound: GlassMenu(items: soundItems, bare: true) { label }
+        case .controls: GlassMenu(items: controlItems, onOpen: { session.refreshPen() }, bare: true) { label }
+        case .share: BarSharing(session: session, share: session.share, lend: session.lend) { label }
+        case .recording: plain(label, help: LocalizedStringKey(session.recordingShown?.texts.stop ?? "")) { session.toggleRecording() }
+        case .microphone: plain(label, help: LocalizedStringKey(session.mic.tooltip)) { session.toggleMicrophone() }.disabled(session.mic.reason != nil)
+        case .camera: plain(label, help: LocalizedStringKey((session.cameraState == .off ? CameraText.turnOn : CameraText.turnOff) + " (⌃⌥⌘C)")) { session.toggleCamera() }
+        case .fullScreen: plain(label, help: "Plein écran (⌃⌥⌘F)") { session.toggleFullScreen() }
+        case .end: plain(label, help: "Se déconnecter (⌃⌥⌘D)") { session.end() }
+        }
+    }
+
+    private func plain(_ label: AnyView, help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) { label }.buttonStyle(.plain).help(help)
+    }
+
+    /// Profil, HDR, écran montré, et ce que la session propose pour l'image.
+    private var pictureItems: [GlassMenuItem] {
+        var items = profileItems
+        let hdr = session.hdrState
+        if hdr.shown {
+            items.append(GlassMenuItem(id: "hdr", title: HDRText.label, checked: hdr.on(session.host.settings.hdr), enabled: hdr.available,
+                                       help: HDRText.help(hdr), section: Ecran.session("common.pictureQuality")) { session.setHDR(!session.host.settings.hdr) })
+        }
+        if let offer = session.screenOffer {
+            items.append(GlassMenuItem(id: "adapt", title: String(localized: "Adapter à \(LinkFormat.dims(offer.width, offer.height))"),
+                                       section: Ecran.session("common.resolution")) { session.adaptToScreen() })
+        }
+        if let offer = session.modeRestoreOffer {
+            items.append(GlassMenuItem(id: "restore", title: offer, section: session.screenOffer == nil ? Ecran.session("common.resolution") : nil) { session.restoreMode() })
+        }
+        if session.canPickScreen {
+            items += screenItems.enumerated().map { i, item in
+                GlassMenuItem(id: "screen-" + item.id, title: item.title, checked: item.checked, section: i == 0 ? Ecran.session("common.displays") : nil, action: item.action)
+            }
+        }
+        return items
+    }
+
+    /// Le son reçu, « Garder le son », le micro et les caméras.
+    private var soundItems: [GlassMenuItem] {
+        var items = [GlassMenuItem(id: "sound", title: audioLabel, checked: session.host.settings.audio != .off, enabled: false) {}]
+        if session.host.settings.audio != .off, sessions.count >= 2 {
+            let on = session.keepSound
+            items.append(GlassMenuItem(id: "keep", title: Ecran.session("common.keepSound"), checked: on) { AppModel.shared.sessions.setKeepSound(!on, for: session) })
+        }
+        if session.micShown {
+            let mic = session.mic
+            items.append(GlassMenuItem(id: "mic", title: mic.label, checked: mic.lit, enabled: mic.reason == nil, help: mic.tooltip,
+                                       section: Ecran.session("common.microphone")) { session.toggleMicrophone() })
+        }
+        if session.cameraOffered {
+            items += cameraItems.enumerated().map { i, item in
+                GlassMenuItem(id: "camera-" + item.id, title: item.title, checked: item.checked, section: i == 0 ? Ecran.session("common.camera") : nil, action: item.action)
+            }
+        }
+        return items
+    }
+
+    /// La souris et le stylet, le presse-papiers, la liste des raccourcis.
+    private var controlItems: [GlassMenuItem] {
+        let texts = Shortcuts.texts(.settings(.mac)), clipboard = session.host.settings.clipboard
+        return mouseItems + [
+            GlassMenuItem(id: "clipboard", title: Ecran.session("common.sharedClipboard"), checked: clipboard, enabled: false,
+                          help: clipboard ? nil : String(localized: "Presse-papiers non partagé (Réglages)"), section: Ecran.session("common.shortcuts")) {},
+            GlassMenuItem(id: "shortcuts", title: texts.entry, detail: "⌃⌥⌘/", help: texts.tooltip) { session.toggleShortcuts() }
+        ]
+    }
+}
+
+/// « Partager » : le partage, le prêt et l'enregistrement derrière une seule
+/// commande ; les deux premiers ouvrent leur panneau à la même place.
+private struct BarSharing<Label: View>: View {
+    @ObservedObject var session: SessionController
+    @ObservedObject var share: ShareHostModel
+    @ObservedObject var lend: LendHostModel
+    @ViewBuilder let label: Label
+    private enum Page { case menu, share, lend }
+    @State private var page: Page?
+
+    var body: some View {
+        Button { page = page == nil ? .menu : nil } label: { label.environment(\.sessionBarOpen, page != nil) }
+            .buttonStyle(.plain)
+            .preference(key: GlassMenuOpenKey.self, value: page != nil)
+            .popover(isPresented: Binding(get: { page != nil }, set: { if !$0 { page = nil } }), arrowEdge: .bottom) {
+                Group {
+                    switch page {
+                    case .share: SharePanel(session: session, share: share)
+                    case .lend: LendPanel(computer: session.host.name, os: session.host.os, lend: lend)
+                    default: menu
+                    }
+                }
+                .preferredColorScheme(.dark)
+            }
+            .onAppear { openForRequest() }
+            .onChange(of: session.sharePanelRequests) { _, _ in openForRequest() }
+            .onChange(of: session.lendPanelRequests) { _, _ in openForRequest() }
+    }
+
+    private var menu: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            let shares = session.shareAvailability, lends = lend.availability
+            KNMenuRow(ShareText.share, icon: .sessionPartage, detail: share.requests.isEmpty ? nil : ShareText.requestCount(share.requests.count)) { openShare() }
+                .disabled(!shares.isAvailable).help(shares.reason ?? "")
+            KNMenuRow(LendText.lend, icon: .lend) { page = .lend }
+                .disabled(!lends.isAvailable).help(lends.reason ?? "")
+            if let recording = session.recordingShown {
+                KNMenuRow(recording.active ? recording.texts.stop : Ecran.session("recording.recordTheSession"), icon: .rec, detail: "⌃⌥⌘R") {
+                    page = nil
+                    session.toggleRecording()
+                }
+                .disabled(!recording.allowed && !recording.active)
+                .help(recording.tooltip(shortcut: RecordingBarButton.shortcut))
+            }
+        }
+        .padding(6)
+        .frame(minWidth: 280)
+    }
+
+    private func openShare() {
+        page = .share
+        Task { await share.openIfNeeded() }
+    }
+
+    /// L'avis d'une demande choisi : la barre s'est ouverte, le panneau avec elle.
+    private func openForRequest() {
+        if session.takeSharePanelRequest(), session.shareAvailability.isAvailable { openShare() }
+        else if session.takeLendPanelRequest(), lend.availability.isAvailable { page = .lend }
     }
 }
 

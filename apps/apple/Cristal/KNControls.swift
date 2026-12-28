@@ -483,14 +483,20 @@ struct KNMark: View {
     let product: Product
     let side: CGFloat
     @Environment(\.kn) private var kn
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
-        Canvas { ctx, size in
-            ctx.scaleBy(x: size.width / 50, y: size.height / 50)
+        // Une marge d'un point : la toile s'arrondit au pixel, pas le dessin.
+        GeometryReader { geo in
+        let at = geo.frame(in: .global).origin
+        Canvas { ctx, _ in
+            // La toile se pose sur un pixel ; le dessin garde sa vraie place.
+            ctx.translateBy(x: 1 + at.x - (at.x * scale).rounded() / scale, y: 1 + at.y - (at.y * scale).rounded() / scale)
+            ctx.scaleBy(x: side / 50, y: side / 50)
             ctx.translateBy(x: 1, y: 1)
             func crystal(_ under: String, _ facets: [(String, UInt32)]?) {
                 guard let facets else { return }
-                if let first = facets.first { ctx.fill(KN.path(under), with: .color(KN.color(first.1))) }
+                _ = under
                 for (d, c) in facets {
                     let p = KN.path(d)
                     ctx.fill(p, with: .color(KN.color(c)))
@@ -507,7 +513,9 @@ struct KNMark: View {
             ctx.stroke(seam, with: .color(kn.sheath), style: StrokeStyle(lineWidth: KN.Mark.sheathWidth, lineCap: .round))
             ctx.stroke(seam, with: .color(KN.color(KN.Fixed.core)), style: StrokeStyle(lineWidth: KN.Mark.coreWidth, lineCap: .round))
         }
-        .frame(width: side, height: side)
+        }
+        .frame(width: side + 2, height: side + 2)
+        .padding(-1)
         .accessibilityHidden(true)
     }
 }
