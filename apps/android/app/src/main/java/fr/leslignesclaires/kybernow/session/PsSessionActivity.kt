@@ -96,6 +96,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     private val plugged = HashMap<Int, String>()
     private var mouseCaptured = false
     private val wifi by lazy { LowLatencyWifi(this) }
+    private val vsync by lazy { VsyncClock(app.form == fr.leslignesclaires.kybernow.core.FormFactor.TV) { screenDisplay } }
     /** Le pavé tactile de la DualSense, vers la console. */
     private val touchpad by lazy { PadTouchpad(app.gamepads, { s, f, d, x, y -> PsNative.padTouch(s, f, d, x, y) }, { s, p -> PsNative.padTouchClick(s, p) }) }
 
@@ -129,6 +130,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         state = SessionState(this, app.gamepads)
+        app.gamepads.onScreenRumble = { o -> if (ui.padShown) haptics.rumble(o) }
         state.computerName = console.name
         cui = ConsoleUi(
             onMute = { on -> cui.muted = on; PsNative.setMuted(handle, on) },
@@ -294,11 +296,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
         override fun onPsRumble(pad: Int, large: Int, small: Int, durationMs: Int) {
             val g = app.gamepads.pads.value.firstOrNull { it.slot == pad } ?: return
-            if (g.onScreen) {
-                if (ui.padShown) haptics.rumble(large, small, durationMs)
-            } else {
-                app.gamepads.rumble(g.deviceId, large, small, durationMs)
-            }
+            state.rumbleGate.pass { app.gamepads.rumble(g.deviceId, large, small, durationMs) }
         }
 
         override fun onDecoder(name: String) = state.onDecoder(name)
@@ -320,6 +318,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         val s = holder.surface
         SessionSurface.frameRate(s, refresh)
         PsNative.setSurface(handle, s, refresh)
+        PadTimes.readAtOnce(surfaceView)
         surfaceView.requestFocus()
     }
 
@@ -335,6 +334,8 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         super.onPause()
         ui.pad.releaseAll()
         haptics.stop()
+        state.rumbleGate.close()
+        vsync.stop()
         PsNative.releaseAll(handle)
         releasePads()
         wifi.release()
@@ -342,7 +343,10 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     override fun onResume() {
         super.onResume()
-        if (::state.isInitialized) wifi.acquire()
+        if (!::state.isInitialized) return
+        wifi.acquire()
+        vsync.start()
+        if (hasWindowFocus()) state.rumbleGate.open()
     }
 
     override fun onDestroy() {
@@ -352,6 +356,9 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         if (::haptics.isInitialized) haptics.stop()
         if (::shortcuts.isInitialized) shortcuts.stop()
         app.gamepads.setOnScreen(false)
+        state.rumbleGate.close()
+        vsync.stop()
+        app.gamepads.onScreenRumble = null
         app.gamepads.stop()
         state.close()
         val h = handle
@@ -663,7 +670,8 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         if (!hasFocus) {
             mouseCaptured = false
             PsNative.releaseAll(handle)
-        }
+            if (::state.isInitialized) state.rumbleGate.close()
+        } else if (::state.isInitialized) state.rumbleGate.open()
     }
 
     // MARK: - SessionActions (ce qui a du sens pour une console)

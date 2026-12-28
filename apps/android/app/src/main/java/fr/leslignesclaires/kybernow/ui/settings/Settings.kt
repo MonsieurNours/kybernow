@@ -1296,7 +1296,8 @@ fun AppSettingsContent(state: AppSettingsState, actions: AppSettingsActions) {
         }
 
         Section(stringResource(R.string.app_settings_about))
-        InfoRow("KyberNow Link", state.version, stringResource(R.string.app_settings_about_body))
+        // « 0.13.5 · essai … » pour un APK d'essai (scripts/release-apk.sh --essai).
+        InfoRow("KyberNow Link", fr.leslignesclaires.kybernow.model.Journal.versionLabel(state.version), stringResource(R.string.app_settings_about_body))
         ActionRow(
             stringResource(if (state.journalPreparing) R.string.journal_preparing else R.string.journal_send),
             stringResource(if (tv) R.string.journal_send_help_tv else R.string.journal_send_help), enabled = !state.journalPreparing, onClick = actions.sendJournal,

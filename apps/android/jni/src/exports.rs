@@ -90,6 +90,12 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_pyrowavePro
     })
 }
 
+/// Les balayages de l'écran, mesurés par `VsyncClock` (Android 11 et avant).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_screenVsync(_: Env, _: JClass, at: jlong, period: jdouble, television: jboolean) {
+    crate::pacing::set_screen(at, period, television != JNI_FALSE);
+}
+
 // MARK: - Admin
 
 pub(crate) fn envelope<T: serde::Serialize>(r: Result<T, ConsoleError>) -> String {

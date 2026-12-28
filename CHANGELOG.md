@@ -7,6 +7,12 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
 ## Prochaine version
 
+- **Android et Android TV : une manette Bluetooth qui répond mieux quand le jeu la fait vibrer.** Chaque vibration pouvait retenir les boutons le temps d'être envoyée à la manette. Elles partent maintenant à part, sans répétition inutile. Mesuré sur émulateur : dites-nous si la différence avec l'USB a disparu.
+- **Shield et autres boîtiers sous Android 11 ou moins : une image nettement plus proche de vos commandes.** À 60 images par seconde, l'appareil gardait des images d'avance du début à la fin de la partie. Sur une Shield TV, l'affichage passe de 115 à 45 ms. Le retard laissé par un à-coup se rattrape aussi.
+- **Android et Android TV : les manettes sont lues dès qu'elles parlent** (Android 11 et après), au lieu d'attendre l'image suivante.
+- **Shield TV : le son arrive bien plus tôt.** L'appareil retardait d'environ un tiers de seconde le son des apps qui ne sont pas des jeux. KyberNow Link se présente maintenant comme un jeu : cherchez-la aussi parmi vos jeux. Sans home cinéma, le réglage Son sur « Stéréo » gagne encore un peu.
+- **Statistiques : les temps de l'ordinateur et la latence s'affichent de nouveau** quand ils restaient vides (« 0 % des images »).
+- **Android : une ligne « Manette » dans les Statistiques** montre le temps que l'appareil ajoute à vos commandes.
 - **Station Linux : la molette et le défilement à deux doigts répondent.** Sur les systèmes récents, Fedora 45 en tête, rien ne défilait, depuis aucun appareil. Le pavé tactile défile maintenant en douceur, au lieu de sauter de cran en cran. Il suffit de mettre à jour la Station.
 - **Client web : un cran de molette fait un vrai cran.** Dans Chrome et Edge sous Windows, il en fallait six pour en faire cinq sur l'ordinateur.
 - **Linux : « Envoyer le journal » sans app d'e-mail.** L'app propose maintenant « Télécharger le journal » : vous choisissez où l'enregistrer, et l'endroit reste affiché. Un journal déjà enregistré n'est plus remplacé. Une contribution d'e4glenight.

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
+import fr.leslignesclaires.kybernow.BuildConfig
 import java.io.File
 import java.io.InputStream
 import java.io.PrintWriter
@@ -43,6 +44,7 @@ object Journal {
 
     /** Les exceptions Kotlin non rattrapées, notées avant que le gestionnaire d'origine n'arrête l'app. */
     fun install(context: Context) {
+        Log.i(TAG, "KyberNow Link ${versionLabel(BuildConfig.VERSION_NAME)}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
         val dir = dir(context)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
@@ -166,10 +168,13 @@ object Journal {
     fun stamp(millis: Long): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS 'UTC'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(millis))
 
+    /** La version, et le nom d'un APK d'essai : « 0.13.5 · essai 2026-12-28 ». */
+    fun versionLabel(version: String, trial: String = BuildConfig.TRIAL): String = if (trial.isBlank()) version else "$version · essai $trial"
+
     /** L'en-tête : version, appareil, Android, ce qui ne se devine pas du reste. */
     fun header(version: String, versionCode: Long, now: Long): String = buildString {
-        append("KyberNow Link $version ($versionCode)\n")
-        append("Appareil : ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})\n")
+        append("KyberNow Link ${versionLabel(version)} ($versionCode)\n")
+        append("Appareil : ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}, puce ${Build.HARDWARE} ${Build.BOARD})\n")
         append("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.SUPPORTED_ABIS.joinToString()}\n")
         append("Journal écrit le ${stamp(now)}\n")
     }
