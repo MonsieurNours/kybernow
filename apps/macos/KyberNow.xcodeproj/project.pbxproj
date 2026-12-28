@@ -34,6 +34,7 @@
 		252AAE5DE844FA53BF18B2E0 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 8EB2368866E8C3CB15143EE9 /* Sparkle */; };
 		2576FA51005DBA705F6B42A9 /* PlayStationPart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 207C19C59482F0FAB236F600 /* PlayStationPart.swift */; };
 		26DAEFBDD6A1B49C83CC4124 /* session.fr.json in Resources */ = {isa = PBXBuildFile; fileRef = 51CFB32542482679B7365491 /* session.fr.json */; };
+		27EC8EFC7FEF3DFE162FCBFA /* Trial.swift in Sources */ = {isa = PBXBuildFile; fileRef = F821075AD2FD7A81F8119A94 /* Trial.swift */; };
 		28634D199D8C3BC86C3CAF24 /* KNControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BE1F6777B706BBB524F5FCE /* KNControls.swift */; };
 		2C876AFF7B45789300963E0E /* KyberNowTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84983202EF581B23005B5AB7 /* KyberNowTokens.swift */; };
 		2DE9B29C2785364D29FD4B56 /* StreamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DF4EB6B53960D68B69DE19D /* StreamView.swift */; };
@@ -75,6 +76,7 @@
 		5D63E57F9269D22558FDD478 /* CrystalBlockEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D125B24AE768CDEA9B207859 /* CrystalBlockEngine.swift */; };
 		62469507A3B65B3CFE8E515B /* HomePages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310B49BAEB8221D4BD4E77E2 /* HomePages.swift */; };
 		62FFC1B2C89164FDF4C33605 /* d-spectre-jour.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2E22813D3DA93FC1BA25170A /* d-spectre-jour.webp */; };
+		6437E5BFE8C034F62F0B1B56 /* SessionBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = C153B177D51015E1CA6E5CCA /* SessionBar.swift */; };
 		651E54D8B3D686ADCAE9F76A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2132FE7F8A22F4F68C254657 /* Theme.swift */; };
 		655F1B59A57986B919A6CAE9 /* Sessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA811FFEB543C824871A8AC1 /* Sessions.swift */; };
 		6568003A1DE3783D41253FE9 /* SessionChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5894FA6B7B20AA3B540B6E37 /* SessionChrome.swift */; };
@@ -330,6 +332,7 @@
 		BD9DA692CBE7C2DFC43EFA1D /* ShareCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCore.swift; sourceTree = "<group>"; };
 		C060A812A5011BB6AEC276EC /* KyberKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = KyberKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		C13B6BA290F0861F857C2188 /* link.fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = link.fr.json; sourceTree = "<group>"; };
+		C153B177D51015E1CA6E5CCA /* SessionBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBar.swift; sourceTree = "<group>"; };
 		C247EBA77F72E8FD0304BA65 /* d-eteint-nuit.webp */ = {isa = PBXFileReference; path = "d-eteint-nuit.webp"; sourceTree = "<group>"; };
 		C74F836725BC75084D9A273C /* system.fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = system.fr.json; sourceTree = "<group>"; };
 		C94DCEB9D21421444A1DC533 /* settings.en.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = settings.en.json; sourceTree = "<group>"; };
@@ -371,6 +374,7 @@
 		F6B90BA7CD90EBC558307D36 /* PlayStationSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationSettings.swift; sourceTree = "<group>"; };
 		F70D5C8E034699F51D25E7C8 /* AppJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppJournal.swift; sourceTree = "<group>"; };
 		F7D0FAABB1D481B0A0B691B9 /* LatencyReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LatencyReporting.swift; sourceTree = "<group>"; };
+		F821075AD2FD7A81F8119A94 /* Trial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trial.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -630,8 +634,10 @@
 				364EA2A3151DBC1A31CD50D6 /* HomeLayout.swift */,
 				310B49BAEB8221D4BD4E77E2 /* HomePages.swift */,
 				10248976469A360397DAF8B2 /* HomeParts.swift */,
+				C153B177D51015E1CA6E5CCA /* SessionBar.swift */,
 				9AB840EE5A0BDB6A64AD5E71 /* TitleRow.swift */,
 				060A5801B9BAAC100F96EDB0 /* Titles.swift */,
+				F821075AD2FD7A81F8119A94 /* Trial.swift */,
 				D5F228B35B613A07B75702B5 /* Vitrine.swift */,
 			);
 			path = Cristal;
@@ -902,6 +908,7 @@
 				5A4903BA6EDAE4288A5C79A4 /* PlayStationSettings.swift in Sources */,
 				E8B0162900BEE65D4160B5B3 /* PlayStationSync.swift in Sources */,
 				01C72D414F47D44DBE853ADD /* PlayStationViews.swift in Sources */,
+				6437E5BFE8C034F62F0B1B56 /* SessionBar.swift in Sources */,
 				6568003A1DE3783D41253FE9 /* SessionChrome.swift in Sources */,
 				16C0354618A9B5E7CD26DE58 /* SessionController.swift in Sources */,
 				52167EFA5C551E4889C291E8 /* SessionRules.swift in Sources */,
@@ -916,6 +923,7 @@
 				651E54D8B3D686ADCAE9F76A /* Theme.swift in Sources */,
 				560B7580CF30C903EA8529A4 /* TitleRow.swift in Sources */,
 				DC25A61C0C1C1F77B6E3A2D7 /* Titles.swift in Sources */,
+				27EC8EFC7FEF3DFE162FCBFA /* Trial.swift in Sources */,
 				BE88D0ABDFA9625E62046BF9 /* Vitrine.swift in Sources */,
 				C30DB2F63973134FD434ACAE /* Welcome.swift in Sources */,
 				997D4AA31EA82D7E269548A2 /* WelcomeViews.swift in Sources */,
