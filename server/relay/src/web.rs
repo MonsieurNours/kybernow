@@ -87,8 +87,7 @@ fn html(status: StatusCode, page: String) -> Response<Body> {
 
 /// La politique de contenu des pages : tout vient du relais (styles, polices, logo, favicon) ;
 /// les images `data:` sont celles de la feuille de styles. Aucun script.
-pub const PAGE_POLICY: &str =
-    "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+pub const PAGE_POLICY: &str = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// La politique des pages de la 0.90 sans script : tout vient du relais, et rien n'est écrit en ligne.
 /// Celle de l'accueil y ajoute son script (`/assets/accueil.js`, les six cases du code).
@@ -99,7 +98,7 @@ pub const ACCOUNT_POLICY: &str = "default-src 'none'; script-src 'self'; style-s
 
 /// La politique de la page d'un journal (docs/relais.md, « Dépôt d'un journal ») : celle des pages, plus
 /// son script (`/assets/journal.js`) et ses requêtes vers le relais. Rien d'un autre site.
-pub const JOURNAL_POLICY: &str = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+pub const JOURNAL_POLICY: &str = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// Un fichier de `/assets/` : l'adresse porte la version des fichiers, la réponse se garde un an.
 fn asset(name: &str) -> Option<Response<Body>> {

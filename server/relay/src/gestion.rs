@@ -269,10 +269,10 @@ impl Tabs {
         }
         let tab = |path: &str, label: String| {
             let current = if path == here { " aria-current=\"page\"" } else { "" };
-            format!("<a class=\"btn btn-ghost\" href=\"{path}{q}\"{current}>{}</a>", esc(&label))
+            format!("<a class=\"bt pt\" href=\"{path}{q}\"{current}>{}</a>", esc(&label))
         };
         format!(
-            "<nav class=\"tabs\">{} {}</nav>\n",
+            "<nav class=\"act\">{} {}</nav>\n",
             tab("/gestion", t(lang, "Appareils", "Devices")),
             tab("/gestion/comptes", t(lang, "Comptes", "Accounts"))
         )
@@ -289,9 +289,9 @@ fn page_at(status: u16, lang: Lang, title: &str, here: &str, body: &str) -> Repl
 
 fn login(lang: Lang, q: &str, tabs: Tabs, notice: Option<&str>, status: u16) -> Reply {
     let title = if tabs.devices { t(lang, "Appareils du relais", "Relay devices") } else { t(lang, "Comptes du relais", "Relay accounts") };
-    let notice = notice.map(|n| format!("<p class=\"notice\">{}</p>\n", esc(n))).unwrap_or_default();
+    let notice = notice.map(|n| format!("<p class=\"w-note\">{}</p>\n", esc(n))).unwrap_or_default();
     let body = format!(
-        "<p>{help}</p>\n{notice}<form method=\"post\" action=\"/gestion/connexion{q}\">\n<label>{label}<br><input type=\"password\" name=\"password\" autocomplete=\"current-password\" required autofocus></label>\n<p><button class=\"btn kn-primary\" type=\"submit\">{go}</button></p>\n</form>",
+        "<p>{help}</p>\n{notice}<form method=\"post\" action=\"/gestion/connexion{q}\">\n<div class=\"champ w-champ\"><label for=\"mdp\">{label}</label><input id=\"mdp\" type=\"password\" name=\"password\" autocomplete=\"current-password\" required autofocus></div>\n<p><button class=\"bt pr\" type=\"submit\">{go}</button></p>\n</form>",
         help = if tabs.devices {
             t(
                 lang,
@@ -321,22 +321,22 @@ fn listing(lang: Lang, q: &str, tabs: Tabs, list: &[crate::approval::Device], cs
                     .iter()
                     .map(|(action, label)| {
                         format!(
-                            "<form method=\"post\" action=\"/gestion{q}\" style=\"display:inline\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"code\" value=\"{code}\"><button class=\"btn {class}\" type=\"submit\" name=\"action\" value=\"{action}\">{label}</button></form> ",
+                            "<form method=\"post\" action=\"/gestion{q}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"code\" value=\"{code}\"><button class=\"bt {class}\" type=\"submit\" name=\"action\" value=\"{action}\">{label}</button></form> ",
                             code = esc(&d.code),
-                            class = if *action == "accepter" { "kn-primary" } else { "btn-ghost" },
+                            class = if *action == "accepter" { "pr pt" } else { "pt" },
                             label = esc(label),
                         )
                     })
                     .collect();
                 format!(
-                    "<li><p><b class=\"mono\">{code}</b> — {kind}{name}{version}<br><small>{seen} · {ip}</small></p>\n<p>{buttons}</p></li>\n",
+                    "<li><div><b class=\"mono\">{code}</b> — {kind}{name}{version}<small>{seen} · {ip}</small></div><div class=\"act\">{buttons}</div></li>\n",
                     code = esc(&d.code),
                     seen = esc(&seen(lang, d.last_seen, now)),
                     ip = esc(&d.ip),
                 )
             })
             .collect();
-        let rows = if rows.is_empty() { format!("<p class=\"help\">{}</p>", esc(empty)) } else { format!("<ul class=\"plain\">\n{rows}</ul>") };
+        let rows = if rows.is_empty() { format!("<p class=\"w-aide\">{}</p>", esc(empty)) } else { format!("<ul class=\"w-liste\">\n{rows}</ul>") };
         format!("<h2>{}</h2>\n{rows}\n", esc(heading))
     };
     let accept = t(lang, "Accepter", "Accept");
@@ -364,7 +364,7 @@ fn sign_out(lang: Lang, q: &str, by_account: bool) -> String {
         return String::new();
     }
     format!(
-        "<form method=\"post\" action=\"/gestion/deconnexion{q}\"><button class=\"btn btn-ghost\" type=\"submit\">{}</button></form>",
+        "<form method=\"post\" action=\"/gestion/deconnexion{q}\"><button class=\"bt pt\" type=\"submit\">{}</button></form>",
         t(lang, "Se déconnecter", "Sign out")
     )
 }
@@ -372,10 +372,10 @@ fn sign_out(lang: Lang, q: &str, by_account: bool) -> String {
 /// Un formulaire d'une action sur un compte.
 fn account_form(q: &str, csrf: &str, email: &str, action: &str, label: &str, primary: bool) -> String {
     format!(
-        "<form method=\"post\" action=\"/gestion/comptes{q}\" style=\"display:inline\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"email\" value=\"{email}\"><button class=\"btn {class}\" type=\"submit\" name=\"action\" value=\"{action}\">{label}</button></form> ",
+        "<form method=\"post\" action=\"/gestion/comptes{q}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"email\" value=\"{email}\"><button class=\"bt {class}\" type=\"submit\" name=\"action\" value=\"{action}\">{label}</button></form> ",
         csrf = esc(csrf),
         email = esc(email),
-        class = if primary { "kn-primary" } else { "btn-ghost" },
+        class = if primary { "pr pt" } else { "pt" },
         label = esc(label),
     )
 }
@@ -392,7 +392,7 @@ fn account_list(lang: Lang, q: &str, tabs: Tabs, list: &[(crate::accounts::store
         "erreur" => t(lang, "Ce compte n’a pas changé : réessayez.", "This account didn’t change: try again."),
         _ => String::new(),
     };
-    let notice = if notice.is_empty() { notice } else { format!("<p class=\"notice\" role=\"status\">{}</p>\n", esc(&notice)) };
+    let notice = if notice.is_empty() { notice } else { format!("<p class=\"w-note\" role=\"status\">{}</p>\n", esc(&notice)) };
     let rows: String = list
         .iter()
         .map(|(a, sso)| {
@@ -413,20 +413,20 @@ fn account_list(lang: Lang, q: &str, tabs: Tabs, list: &[(crate::accounts::store
                     account_form(q, csrf, &a.email, "suspendre", &t(lang, "Suspendre", "Suspend"), false)
                 };
                 format!(
-                    "{toggle}<a class=\"btn btn-ghost\" href=\"/gestion/comptes{q}&amp;supprimer={email}\">{delete}</a>",
+                    "{toggle}<a class=\"bt pt\" href=\"/gestion/comptes{q}&amp;supprimer={email}\">{delete}</a>",
                     email = esc(&crate::accounts::pages::pct(&a.email)),
                     delete = t(lang, "Supprimer…", "Delete…"),
                 )
             };
             format!(
-                "<li><p>{name}<span class=\"mono\">{email}</span>{state}<br><small>{how} · {last}</small></p>\n<p>{actions}</p></li>\n",
+                "<li><div>{name}<span class=\"mono\">{email}</span>{state}<small>{how} · {last}</small></div><div class=\"act\">{actions}</div></li>\n",
                 email = esc(&a.email),
                 how = esc(&how),
                 last = esc(&last),
             )
         })
         .collect();
-    let rows = if rows.is_empty() { format!("<p class=\"help\">{}</p>", t(lang, "Aucun compte.", "No account.")) } else { format!("<ul class=\"plain\">\n{rows}</ul>") };
+    let rows = if rows.is_empty() { format!("<p class=\"w-aide\">{}</p>", t(lang, "Aucun compte.", "No account.")) } else { format!("<ul class=\"w-liste\">\n{rows}</ul>") };
     let body = format!(
         "{nav}<p>{help}</p>\n{notice}{rows}\n{out}",
         nav = tabs.nav(lang, q, "/gestion/comptes"),
@@ -444,7 +444,7 @@ fn account_list(lang: Lang, q: &str, tabs: Tabs, list: &[(crate::accounts::store
 fn confirm_delete(lang: Lang, q: &str, tabs: Tabs, a: &crate::accounts::store::Account, csrf: &str) -> Reply {
     let title = t(lang, "Supprimer ce compte ?", "Delete this account?");
     let body = format!(
-        "{nav}<p><span class=\"mono\">{email}</span></p>\n<p>{help}</p>\n<p>{delete}<a class=\"btn btn-ghost\" href=\"/gestion/comptes{q}\">{cancel}</a></p>",
+        "{nav}<p><span class=\"mono\">{email}</span></p>\n<p>{help}</p>\n<div class=\"act\">{delete}<a class=\"bt pt\" href=\"/gestion/comptes{q}\">{cancel}</a></div>",
         nav = tabs.nav(lang, q, "/gestion/comptes"),
         email = esc(&a.email),
         help = esc(&t(

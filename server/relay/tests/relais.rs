@@ -429,8 +429,8 @@ async fn fichiers_de_la_page_d_accueil() {
         // Les autres pages ont la même politique et le même style.
         for path in ["/privacy", "/j/000000", "/j?code=12", "/rien"] {
             let r = https(&relay, &pki.roots, DOMAIN, "GET", path, &[]).await.unwrap();
-            assert!(r.body.contains("/assets/share.css?v="), "{path}");
-            assert_eq!(r.headers.get("content-security-policy").unwrap().to_str().unwrap(), kybernow_relay::web::PAGE_POLICY, "{path}");
+            assert!(r.body.contains("/assets/relais.css?v=") && !r.body.contains("style="), "{path}");
+            assert_eq!(r.headers.get("content-security-policy").unwrap().to_str().unwrap(), if path.starts_with("/j") { kybernow_relay::web::HOME_POLICY } else { kybernow_relay::web::PAGE_POLICY }, "{path}");
         }
         // Ni les métriques ni la santé n'ont de politique de page : ce sont des réponses JSON.
         let health = https(&relay, &pki.roots, DOMAIN, "GET", "/v1/health", &[]).await.unwrap();
