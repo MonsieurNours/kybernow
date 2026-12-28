@@ -871,6 +871,7 @@ S = [
 ("ps_end_in_use", "La console est déjà jouée à distance par un autre appareil.", "The console is already being played remotely by another device."),
 ("ps_end_not_paired", "La console ne reconnaît plus cet appareil : associez-la de nouveau.", "The console no longer recognises this device: pair it again."),
 ("ps_end_unreachable", "La console ne répond pas.", "The console isn't answering."),
+("ps_end_decoder", "Cet appareil n'arrive pas à afficher l'image de la console. Essayez un autre format ou une définition plus basse dans ses réglages.", "This device can't show the console's picture. Try another format or a lower resolution in its settings."),
 ("ps_end_remote", "La console a terminé la partie.", "The console ended the session."),
 ("ps_mute", "Couper le son", "Mute"),
 ("ps_unmute", "Rétablir le son", "Unmute"),

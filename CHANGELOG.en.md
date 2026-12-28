@@ -6,8 +6,8 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## 0.13.6
 
-- **Android TV: the picture reaches more boxes.** On some operators' boxes (Bbox 4K, Freebox Player), the sound came through but never the picture, and the session ended up stopping. When the box's decoder stays silent, the app now tries other ways of opening it, then H.264, then decoding with the processor, and remembers what works. These boxes are still to be tried: tell us what you see.
-- **Android and Android TV: a clear reason when the picture doesn't come.** If nothing works, the app says which format to try, and the Station is no longer restarted for nothing.
+- **Android: the picture reaches more devices**, TV boxes, phones and tablets. On some operators' boxes (Bbox 4K, Freebox Player), the sound came through but never the picture, and the session ended up stopping. When the device's decoder shows nothing, the app now tries other ways of opening it, then H.264, then decoding with the processor, and remembers for a while what works. These boxes are still to be tried: tell us what you see.
+- **Android and Android TV: a clear reason when the picture doesn't come.** If nothing works, the app says which format to try, and the Station is no longer restarted when it is the device that can't show the picture. A console game also ends with its reason, instead of a black screen.
 
 ## 0.13.5
 

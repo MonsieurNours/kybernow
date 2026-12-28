@@ -46,6 +46,7 @@ impl SurfaceSlot {
     /// lâchée, pour qu'Android la reprenne sans qu'on y écrive encore (AND-04).
     pub fn set(&self, window: Option<NativeWindow>) {
         let gone = window.is_none();
+        log::info!("image : surface {}", if gone { "retirée" } else { "posée" });
         let generation = {
             let mut w = self.window.lock().unwrap();
             *w = window;
@@ -113,13 +114,15 @@ pub trait MediaHost: Send + Sync + 'static {
     /// Les paliers d'ouverture du décodeur de cette session (`decoder::Ladder`
     /// du cœur), gardés d'un flux à l'autre.
     fn ladder(&self) -> &Mutex<Ladder>;
-    /// Le décodeur n'affiche rien, une autre ouverture est essayée.
-    fn decoder_retrying(&self) {}
+    /// Le décodeur n'affiche rien, une autre ouverture est essayée ;
+    /// `decoded_before` : l'appareil a déjà affiché ce format
+    /// (`Ladder::decoded_before`).
+    fn decoder_retrying(&self, _decoded_before: bool) {}
     /// L'image est à relancer dans ce format ou cette définition. Jamais pour
     /// une partie sur console (`Ability` vide).
     fn decoder_fallback(&self, _fallback: Fallback) {}
-    /// Plus aucun décodeur à essayer.
-    fn decoder_failed(&self) {}
+    /// Plus aucun décodeur à essayer : la session ou la partie finit.
+    fn decoder_failed(&self, decoded_before: bool);
     /// Taille des images décodées.
     fn decoded_size(&self, _w: u32, _h: u32) {}
     /// Image décodée écartée (une plus récente est montrée).

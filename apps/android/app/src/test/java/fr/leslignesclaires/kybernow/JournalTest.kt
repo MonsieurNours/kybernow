@@ -47,6 +47,12 @@ class JournalTest {
     }
 
     @Test
+    fun apkDEssaiReconnaissable() {
+        assertEquals("0.13.5", Journal.versionLabel("0.13.5", ""))
+        assertEquals("0.13.5 · essai 2026-12-28", Journal.versionLabel("0.13.5", "2026-12-28"))
+    }
+
+    @Test
     fun uncaughtExceptionIsWritten() {
         val text = Journal.crashText("main", IllegalStateException("essai", RuntimeException("cause")))
         assertTrue(text.startsWith("exception non rattrapée dans le fil « main » : java.lang.IllegalStateException: essai"))
@@ -61,6 +67,9 @@ class JournalTest {
         val out = Journal.build(context)
         val text = out.readText()
         assertTrue(text.startsWith("KyberNow Link "))
+        // L'écran et les décodeurs, avant les fichiers : gardés même quand le journal est coupé pour l'envoi.
+        val head = text.substring(0, Journal.headEnd(text.toByteArray()).coerceAtMost(text.length))
+        assertTrue(head, head.contains("Écran : ") && head.contains("Mémoire : "))
         assertTrue(text.contains("===== fins.log =====\n2026-11-27 · plantage natif"))
         assertTrue(text.contains("===== java.log =====\n(vide)"))
         assertTrue(text.contains("panique dans le fil « kybernow-image »"))

@@ -25,6 +25,9 @@ object Native {
      */
     @JvmStatic external fun decoderMemory(path: String, key: String)
 
+    /** « Format vidéo » choisi à la main : ce que l'appareil avait retenu de ses décodeurs est oublié. */
+    @JvmStatic external fun decoderForget()
+
     /**
      * PyroWave (docs/pyrowave-client-android.md) : la sonde du lancement, hors du fil principal (device Vulkan,
      * décodeur, image de test décodée et relue). `{"available": bool, "report": "GPU, chemin" ou la raison}`.

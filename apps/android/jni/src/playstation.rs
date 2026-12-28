@@ -29,7 +29,7 @@ use ndk::native_window::NativeWindow;
 use serde_json::json;
 
 use kybernow_core::audio::AudioEngine;
-use kybernow_core::decoder::{Ability, Ladder};
+use kybernow_core::decoder::{Ability, Ladder, Stream};
 use kybernow_core::gamepads::{self, AppFeedback};
 use kybernow_core::input::pipeline::GamepadRumble;
 use kybernow_core::input::{PadAxis, PadButton, PadId, PadKey};
@@ -321,6 +321,8 @@ const END_IN_USE: i32 = 11;
 const END_NOT_PAIRED: i32 = 12;
 const END_UNREACHABLE: i32 = 13;
 const END_REMOTE: i32 = 14;
+/// Aucun décodeur de l'appareil n'affiche l'image.
+const END_DECODER: i32 = 15;
 
 /// Clavier de la console (`PsListener.onPsKeyboard`) : ouvert, texte renvoyé, fermé.
 const KEYBOARD_OPEN: i32 = 0;
@@ -385,6 +387,17 @@ impl MediaHost for Host {
 
     fn ladder(&self) -> &Mutex<Ladder> {
         &self.ladder
+    }
+
+    // La console fixe le format au départ : la partie finit, avec sa raison
+    // (Kotlin l'arrête : ce fil-ci est celui de l'image).
+    fn decoder_failed(&self, _decoded_before: bool) {
+        self.listener.with(|env, obj| {
+            let d = env.new_string("aucun décodeur n'affiche l'image")?;
+            let zero = JValue::Int(0);
+            env.call_method(obj, "onPsState", "(IIIZLjava/lang/String;)V", &[JValue::Int(END_DECODER), zero, zero, JValue::Bool(0), JValue::Object(&d)])
+                .map(|_| ())
+        });
     }
 
     // La console répète la demande d'image clé toutes les 500 ms jusqu'à ce
@@ -481,7 +494,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_start(
             engine: Mutex::new(None),
             muted: std::sync::atomic::AtomicBool::new(false),
             // La console fixe le format et la définition au départ.
-            ladder: Mutex::new(Ladder::new(0, Ability::default(), crate::decoders::memory())),
+            ladder: Mutex::new(Ladder::new(Stream::default(), Ability::default(), crate::decoders::memory())),
         });
         let video: Arc<dyn PacketHandler> = VideoSink::new(host.clone() as Arc<dyn MediaHost>);
         let audio: Arc<dyn PacketHandler> = AudioSink::new(host.clone() as Arc<dyn MediaHost>);

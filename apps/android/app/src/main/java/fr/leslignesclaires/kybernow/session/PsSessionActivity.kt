@@ -257,12 +257,15 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                 PsNative.STREAMING -> if (st.phase.value != Phase.STREAMING) st.phase.value = Phase.FIRST_IMAGES
                 PsNative.CANT_DISPLAY -> main.post { cui.cantDisplay = true }
                 PsNative.CAN_DISPLAY -> main.post { cui.cantDisplay = false }
+                // La partie arrêtée après une fin déjà dite (décodeur) : sa raison reste.
+                PsNative.END_STOPPED if st.ended.value != null -> {}
                 else -> {
                     if (detail.isNotEmpty()) android.util.Log.i("KyberNow", "PlayStation : fin de la partie ($state, $detail)")
                     val text = when (state) {
                         PsNative.END_IN_USE -> getString(R.string.ps_end_in_use)
                         PsNative.END_NOT_PAIRED -> getString(R.string.ps_end_not_paired)
                         PsNative.END_UNREACHABLE -> getString(R.string.ps_end_unreachable)
+                        PsNative.END_DECODER -> getString(R.string.ps_end_decoder)
                         PsNative.END_REMOTE -> if (quitting) null else getString(R.string.ps_end_remote)
                         else -> null
                     }
@@ -271,6 +274,8 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                     main.post { cui.keyboard = null }
                     st.phase.value = Phase.ENDED
                     st.ended.value = Ended(text, null, null, null)
+                    // La console, elle, joue encore : la partie s'arrête d'ici, hors du fil de l'image.
+                    if (state == PsNative.END_DECODER) handle.let { h -> Thread({ PsNative.stop(h) }, "kybernow-fin").start() }
                 }
             }
         }

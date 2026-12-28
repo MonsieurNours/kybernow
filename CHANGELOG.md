@@ -7,8 +7,8 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
 ## 0.13.6
 
-- **Android TV : l'image arrive sur plus de boîtiers.** Sur certains boîtiers d'opérateur (Bbox 4K, Freebox Player), le son arrivait sans jamais d'image, puis la session finissait par s'arrêter. Quand le décodeur du boîtier reste muet, l'app essaie maintenant d'autres façons de l'ouvrir, puis le H.264, puis le décodage par le processeur, et retient ce qui marche. Ces boîtiers restent à essayer : dites-nous ce que vous voyez.
-- **Android et Android TV : une raison claire quand l'image ne vient pas.** Si rien ne marche, l'app dit quel format essayer, et la Station n'est plus redémarrée pour rien.
+- **Android : l'image arrive sur plus d'appareils**, boîtiers télé, téléphones et tablettes. Sur certains boîtiers d'opérateur (Bbox 4K, Freebox Player), le son arrivait sans jamais d'image, puis la session finissait par s'arrêter. Quand le décodeur de l'appareil n'affiche rien, l'app essaie maintenant d'autres façons de l'ouvrir, puis le H.264, puis le décodage par le processeur, et retient quelque temps ce qui marche. Ces boîtiers restent à essayer : dites-nous ce que vous voyez.
+- **Android et Android TV : une raison claire quand l'image ne vient pas.** Si rien ne marche, l'app dit quel format essayer, et la Station n'est plus redémarrée quand c'est l'appareil qui n'affiche pas l'image. Une partie sur console finit aussi avec sa raison, au lieu d'un écran noir.
 
 ## 0.13.5
 

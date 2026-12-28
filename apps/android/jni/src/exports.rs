@@ -89,6 +89,13 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_decoderMemo
     })
 }
 
+/// « Format vidéo » choisi à la main dans les réglages d'un ordinateur : ce
+/// que l'appareil avait retenu de ses décodeurs est oublié.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_decoderForget(_: Env, _: JClass) {
+    kybernow_core::ffi_guard!({ crate::decoders::forget() })
+}
+
 /// PyroWave (docs/pyrowave-client-android.md) : la sonde du lancement, hors
 /// du fil principal (device Vulkan, décodeur, image de test décodée et
 /// relue). JSON `{"available": bool, "report": "GPU, chemin" ou la raison}`.

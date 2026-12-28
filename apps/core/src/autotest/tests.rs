@@ -237,3 +237,16 @@ fn avancement_en_json() {
     assert_eq!(v["steps"][2]["state"], "skipped");
     assert_eq!(v["steps"][3]["state"], "waiting");
 }
+
+/// Relecture de la PR 17, point 9 : un format que l'appareil n'affiche pas
+/// (0 image par seconde) n'est pas proposé ; pas essayé (`None`), il le reste.
+#[test]
+fn format_que_l_appareil_n_affiche_pas() {
+    let hevc = |fps: f64| vec![DecodeResult { codec: Codec::Hevc, yuv444: false, fps }];
+    let mut d = device(UHD120, false);
+    d.caps.av1 = false;
+    let codec = |decode| decide(&measures(Link::Wifi, Some(400.0), decode), &d, &station(false), 1).codec;
+    assert_eq!(codec(hevc(0.0)), Codec::H264);
+    assert_eq!(codec(Vec::new()), Codec::Hevc);
+    assert_eq!(codec(hevc(400.0)), Codec::Hevc);
+}

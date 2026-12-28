@@ -19,7 +19,7 @@ use ndk::native_window::NativeWindow;
 use serde::Deserialize;
 
 use kybernow_core::console::Mode;
-use kybernow_core::decoder::{Ability, Fallback, Ladder};
+use kybernow_core::decoder::{Ability, Fallback, Ladder, Stream};
 use kybernow_core::input::{Clock, GamepadRumble, InputPipeline, InputPlatform, MonotonicClock, Options, PadId, PadKey, Pasteboard, PointerLayer};
 use kybernow_core::kynput_rs::Pipeline;
 use kybernow_core::latency::Second;
@@ -282,14 +282,14 @@ impl MediaHost for Shared {
         &self.ladder
     }
 
-    fn decoder_retrying(&self) {
+    fn decoder_retrying(&self, decoded_before: bool) {
         // Kyber a déjà dit « image démarrée » : sans cela, un écran noir avec le son.
         if !self.shown.load(Ordering::Relaxed) {
             self.first_images.store(true, Ordering::Release);
             self.step(FIRST_IMAGES);
         }
         if let Some(s) = self.session() {
-            s.decoder_retrying();
+            s.decoder_retrying(decoded_before);
         }
     }
 
@@ -299,9 +299,9 @@ impl MediaHost for Shared {
         }
     }
 
-    fn decoder_failed(&self) {
+    fn decoder_failed(&self, decoded_before: bool) {
         if let Some(s) = self.session() {
-            s.decoder_failed();
+            s.decoder_failed(decoded_before);
         }
     }
 }
@@ -543,6 +543,8 @@ impl Platform for AndroidPlatform {
             .map(|_| ())
         });
         if matches!(status, Status::StationRestarting) {
+            // La session reprend du début : l'ouverture habituelle aussi.
+            self.0.ladder.lock().unwrap().restart();
             self.0.notice_text(NOTICE_STATION_RESTARTING, None);
         }
     }
@@ -820,7 +822,13 @@ pub fn start(params_json: &str, listener: Listener, window: Option<NativeWindow>
     // Ce qu'il faut au décodeur de l'appareil, s'il l'a retenu d'une session
     // d'avant. Un invité lit l'image de l'hôte ; seul l'hôte a son écran virtuel.
     let ability = Ability { h264: !params.is_guest(), level: !params.is_guest() && !params.is_borrower() && params.virtual_display };
-    let ladder = Ladder::new(params.settings.codec.fourcc(), ability, crate::decoders::memory());
+    let wanted = Stream {
+        format: params.settings.codec.fourcc(),
+        hdr: params.settings.hdr && params.screen_hdr,
+        width: params.mode.width,
+        height: params.mode.height,
+    };
+    let ladder = Ladder::new(wanted, ability, crate::decoders::memory());
     let fallback = ladder.fallback();
     if let Some(level) = fallback.level {
         params.mode = kybernow_core::decoder::software_mode(params.mode, level);

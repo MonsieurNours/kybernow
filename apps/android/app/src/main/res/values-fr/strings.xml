@@ -773,6 +773,7 @@
     <string name="ps_end_in_use">La console est déjà jouée à distance par un autre appareil.</string>
     <string name="ps_end_not_paired">La console ne reconnaît plus cet appareil : associez-la de nouveau.</string>
     <string name="ps_end_unreachable">La console ne répond pas.</string>
+    <string name="ps_end_decoder">Cet appareil n\'arrive pas à afficher l\'image de la console. Essayez un autre format ou une définition plus basse dans ses réglages.</string>
     <string name="ps_end_remote">La console a terminé la partie.</string>
     <string name="ps_mute">Couper le son</string>
     <string name="ps_unmute">Rétablir le son</string>

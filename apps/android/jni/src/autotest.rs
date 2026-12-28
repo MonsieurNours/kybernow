@@ -98,6 +98,7 @@ mod android {
 
     use kybernow_core::autotest::{self, Progress, Sample, SampleDecoder, Step, StepProgress, StepState};
     use kybernow_core::console::Console;
+    use kybernow_core::decoder::Stream;
     use kybernow_core::i18n;
     use kybernow_core::profile::Codec;
 
@@ -270,12 +271,12 @@ mod android {
     }
 
     fn media_codec(s: &Sample, cancel: &AtomicBool) -> Option<f64> {
-        // L'ouverture que l'appareil a retenue pour ce format ; un format qu'il
-        // n'a jamais su afficher est refusé d'emblée.
+        // L'ouverture que l'appareil a retenue pour ce flux ; s'il a fallu un
+        // autre format, il n'affiche pas celui-ci : 0, et non « pas essayé ».
         let fourcc = s.codec.fourcc();
-        let known = crate::decoders::memory().get(fourcc);
+        let known = crate::decoders::memory().get(&Stream { format: fourcc, hdr: false, width: s.width, height: s.height });
         if known.is_some_and(|k| k.format() != fourcc) {
-            return None;
+            return Some(0.0);
         }
         let reader = offscreen(s, 4)?;
         let window = reader.window().ok()?;
