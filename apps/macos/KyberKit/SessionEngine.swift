@@ -794,6 +794,18 @@ public final class SessionEngine: @unchecked Sendable {
         if let id = focusID { kn_focus_activate(id) }
     }
 
+    /// « Couper le son ici » : cet appareil se tait, l'ordinateur continue.
+    public var muted: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return volume == 0 }
+        set {
+            lock.lock()
+            volume = newValue ? 0 : 1
+            let players = Array(audios.values), v = volume
+            lock.unlock()
+            players.forEach { $0.volume = v }
+        }
+    }
+
     /// « Garder le son » : la session reste audible sans être active.
     public var keepSound: Bool {
         get { focusID.map { kn_focus_keep_sound($0) } ?? false }

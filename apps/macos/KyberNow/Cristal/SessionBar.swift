@@ -26,8 +26,9 @@ struct SessionBarFacts {
     var picture: String
     var sound: String
     var muted = false
-    var controls: String
-    var share: String
+    /// nil : cette personne ne l'a pas.
+    var controls: String?
+    var share: String?
     /// Une demande attend : son texte passe en avant.
     var shareCalls = false
     var recording: String?
@@ -95,7 +96,7 @@ struct SessionBarShape: InsettableShape {
 }
 
 /// Le trait clair d'un coin coupé.
-private struct ChamferEdge: View {
+struct SessionCutEdge: View {
     let chamfer: CGFloat
     var body: some View {
         Canvas { ctx, size in
@@ -142,6 +143,8 @@ struct SessionBarView<Slot: View>: View {
     let facts: SessionBarFacts
     /// Donne à une commande son action ou son menu.
     @ViewBuilder let slot: (SessionBarPart, AnyView) -> Slot
+    /// La commande dont le panneau est ouvert.
+    var open: SessionBarPart?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -156,10 +159,10 @@ struct SessionBarView<Slot: View>: View {
         }
         .frame(height: 60 * u)
         .background {
-            SessionGlass(shape: SessionBarShape(radius: 10 * u, chamfer: KN.Chamfer.session * u), density: 0.88)
+            SessionGlass(shape: SessionBarShape(radius: 10 * u, chamfer: KN.Chamfer.session * u), density: 0.9)
         }
         .overlay { SessionBarShape(radius: 10 * u, chamfer: KN.Chamfer.session * u).strokeBorder(SessionInk.line, lineWidth: u).allowsHitTesting(false) }
-        .overlay { ChamferEdge(chamfer: KN.Chamfer.session * u) }
+        .overlay { SessionCutEdge(chamfer: KN.Chamfer.session * u) }
         .clipShape(SessionBarShape(radius: 10 * u, chamfer: KN.Chamfer.session * u))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: Ecran.session("common.sessionBar")))
@@ -168,26 +171,30 @@ struct SessionBarView<Slot: View>: View {
     private func row(_ fit: SessionBarFit) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 0) {
-                slot(.computer, AnyView(computer(fit)))
-                slot(.state, AnyView(state(fit)))
+                part(.computer, AnyView(computer(fit)))
+                part(.state, AnyView(state(fit)))
             }
             .background(SessionInk.soft)
             seam.zIndex(1).padding(.leading, fit >= .icons ? -14 * u : 0).padding(.trailing, (fit >= .icons ? -16 : -10.5) * u)
             HStack(spacing: 0) {
-                slot(.picture, AnyView(group(.displays, Ecran.session("group.picture"), facts.picture, fit, keeps: true)))
-                slot(.sound, AnyView(group(facts.muted ? .muet : .sound, Ecran.session("group.sound"), facts.sound, fit)))
-                slot(.controls, AnyView(group(.commandes, Ecran.session("group.controls"), facts.controls, fit)))
-                slot(.share, AnyView(group(.sessionPartage, Ecran.session("group.share"), facts.share, fit, calls: facts.shareCalls)))
-                if let time = facts.recording { slot(.recording, AnyView(record(time, fit))) }
+                part(.picture, AnyView(group(.displays, Ecran.session("group.picture"), facts.picture, fit, keeps: true)))
+                part(.sound, AnyView(group(facts.muted ? .muet : .sound, Ecran.session("group.sound"), facts.sound, fit)))
+                if let c = facts.controls { part(.controls, AnyView(group(.commandes, Ecran.session("group.controls"), c, fit))) }
+                if let s = facts.share { part(.share, AnyView(group(.sessionPartage, Ecran.session("group.share"), s, fit, calls: facts.shareCalls))) }
+                if let time = facts.recording { part(.recording, AnyView(record(time, fit))) }
                 SessionInk.line.frame(width: u, height: 26 * u).padding(.horizontal, 4.5 * u)
-                if let m = facts.microphone { slot(.microphone, AnyView(toggle(m.on ? .micro : .microno, m, fit))) }
-                if let c = facts.camera { slot(.camera, AnyView(toggle(c.on ? .cam : .camno, c, fit, tint: SessionInk.live))) }
-                if let f = facts.fullScreen { slot(.fullScreen, AnyView(toggle(.plein, .init(on: false, help: f), fit))) }
-                slot(.end, AnyView(end(fit)))
+                if let m = facts.microphone { part(.microphone, AnyView(toggle(m.on ? .micro : .microno, m, fit))) }
+                if let c = facts.camera { part(.camera, AnyView(toggle(c.on ? .cam : .camno, c, fit, tint: SessionInk.live))) }
+                if let f = facts.fullScreen { part(.fullScreen, AnyView(toggle(.plein, .init(on: false, help: f), fit))) }
+                part(.end, AnyView(end(fit)))
             }
             .padding(.trailing, 3 * u)
         }
         .fixedSize()
+    }
+
+    private func part(_ p: SessionBarPart, _ label: AnyView) -> some View {
+        slot(p, label).environment(\.sessionBarOpen, open == p).sessionPart(p)
     }
 
     // MARK: Pièces

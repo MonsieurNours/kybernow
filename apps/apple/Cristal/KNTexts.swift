@@ -17,6 +17,9 @@ enum Ecran {
     static func games(_ key: String, _ values: [String: String] = [:]) -> String { text("games", key, values) }
     static func system(_ key: String, _ values: [String: String] = [:]) -> String { text("system", key, values) }
 
+    /// La virgule des nombres écrits à la main dans une session.
+    static var comma: String { LanguageChoice.effective == "fr" ? "," : "." }
+
     private static let lock = NSLock()
     nonisolated(unsafe) private static var catalogs: [String: [String: String]] = [:]
 

@@ -671,6 +671,19 @@ public final class StreamView: NSView {
     /// Échap (code de touche du Mac).
     private static let escapeKeyCode: UInt16 = 53
 
+    /// Un raccourci du panneau « Commandes » (usages HID, page 7) : les touches
+    /// tenues, la touche, puis tout relâché.
+    public func chord(_ held: [UInt16], _ usage: UInt16) {
+        func press(_ u: UInt16, _ down: Bool) {
+            guard let input, let code = Keymap.scancode(usage: u) else { return }
+            input.key(scancode: code, pressed: down)
+        }
+        held.forEach { press($0, true) }
+        press(usage, true)
+        press(usage, false)
+        held.reversed().forEach { press($0, false) }
+    }
+
     private func send(keyCode: UInt16, pressed: Bool, keyboardType: Int64? = nil) {
         if immersive != sentImmersive {
             // ⌘ change de touche (Ctrl ↔ ⊞) : ce qui est tenu se relâche tel

@@ -323,7 +323,7 @@ final class SessionController: NSObject, ObservableObject {
         }
     }
 
-    private let store: HostStore
+    let store: HostStore
     private let onFinish: (SessionController) -> Void
 
     private let streamView = StreamView(frame: .zero)
@@ -621,6 +621,79 @@ final class SessionController: NSObject, ObservableObject {
     var barRect: CGRect = .zero
     /// Un menu de la barre est ouvert : elle reste là tant qu'il l'est, puis
     /// se referme si le pointeur est resté loin d'elle.
+    // MARK: Le panneau de la barre
+
+    /// La commande dont le panneau est ouvert ; nil : la barre seule.
+    @Published private(set) var panel: SessionBarPart? { didSet { if panel != oldValue { barMenuOpen = panel != nil } } }
+    /// Où il se tient : ses clics sont à l'app, un clic ailleurs le referme.
+    var panelRect: CGRect = .zero
+    @Published var sharingTab: SharingFacts.Tab = .share
+    /// « Lien copié. », ou l'adresse à copier à la main.
+    @Published var copied: String?
+    @Published var figuresPinned = UserDefaults.standard.bool(forKey: "figuresPinned") { didSet { UserDefaults.standard.set(figuresPinned, forKey: "figuresPinned") } }
+    /// « Couper le son ici », pour cette session.
+    @Published var soundMuted = false { didSet { engine?.muted = soundMuted } }
+    /// Ce avec quoi la session a commencé : le changer vaut à la prochaine.
+    private(set) var startedAudio: AudioChoice = .auto
+    private(set) var startedClipboard = true
+    private(set) var startedXbox = true
+    /// La définition demandée ou reçue.
+    var mode: (width: Int, height: Int, refresh: Int) { streamMode }
+
+    func openPanel(_ part: SessionBarPart) {
+        guard cristalBar, part.hasPanel else { return }
+        if !barVisible { setBar(true) }
+        copied = nil
+        if part == .controls { refreshPen() }
+        if part == .computer { Task { await store.refreshAll() } }
+        if part == .share, sharingTab == .lend { Task { await lend.load() } }
+        panel = part
+    }
+
+    func togglePanel(_ part: SessionBarPart) { panel == part ? closePanel() : openPanel(part) }
+
+    func closePanel() {
+        guard panel != nil else { return }
+        panel = nil
+        panelRect = .zero
+        window?.makeFirstResponder(streamView)
+    }
+
+    /// Un réglage changé depuis un panneau : gardé, et donné au cœur.
+    func edit(live: Bool = true, _ change: @escaping (inout ConnectionSettings) -> Void) {
+        guard !isVisitor else { return }
+        let codec = host.settings.codec
+        commit { change(&$0.settings) }
+        if host.settings.codec != codec { codecOverride = nil }
+        guard live else { return }
+        engine?.setSettings(engineSettings)
+        engine?.setVSync(host.settings.vsync)
+    }
+
+    /// Une autre définition ou cadence : l'écran de l'ordinateur est refait, l'image relancée.
+    func resize(_ change: @escaping (inout ConnectionSettings) -> Void) {
+        edit(change)
+        guard virtualDisplay, host.settings.display != .physical, let screen = window?.screen ?? NSScreen.main else { return }
+        let m = wantedMode(host.settings, on: screen), next = ScreenMode(width: m.width, height: m.height, refresh: m.refresh)
+        guard next != requested, requestedBeforeAdapt == nil else { return }
+        clearScreenOffer()
+        requestedBeforeAdapt = requested
+        requested = next
+        KyberLog.app.notice("définition changée en session : \(m.width)×\(m.height) à \(m.refresh) Hz")
+        engine?.setMode(SessionEngine.Mode(width: m.width, height: m.height, refresh: m.refresh))
+    }
+
+    /// « Écrans affichés » : la session se refait avec le bon nombre d'écrans.
+    func screensChoiceChanged() {
+        guard let request = refreshDeviceScreens() else { return updateExpectedScreens() }
+        updateExpectedScreens()
+        engine?.setScreens(request)
+    }
+
+    func sendKeys(_ held: [UInt16], _ key: UInt16) { barView.chord(held, key) }
+
+    var deviceScreen: NSScreen { window?.screen ?? NSScreen.main ?? NSScreen.screens[0] }
+
     var barMenuOpen = false {
         didSet {
             guard barMenuOpen != oldValue else { return }
@@ -882,6 +955,27 @@ final class SessionController: NSObject, ObservableObject {
         if isLive { end() } else { dismissFailure() }
     }
 
+    /// La définition et la cadence que ces réglages demandent sur cet écran.
+    private func wantedMode(_ settings: ConnectionSettings, on screen: NSScreen) -> (width: Int, height: Int, refresh: Int) {
+        switch settings.display {
+        case .custom:
+            return (settings.customWidth, settings.customHeight, settings.customRefresh)
+        case .window where extraWindow != nil:
+            // Session de plus : le mode de sa zone d'image, calculé par le cœur.
+            let m = extraWindow?.mode ?? SessionEngine.Mode(width: 0, height: 0, refresh: 0)
+            return (m.width, m.height, m.refresh)
+        case .window:
+            // Session fenêtrée : l'écran virtuel prend la taille de la fenêtre, en pixels.
+            // Pixels de la dalle par point (moins que l'échelle de macOS en mode « plus d'espace »).
+            let content = window?.contentLayoutRect.size ?? screen.frame.size
+            let scale = CGFloat(DisplayInfo.nativePixels(screen).width) / screen.frame.width
+            return (Int(content.width * scale) / 2 * 2, Int(content.height * scale) / 2 * 2, max(30, screen.maximumFramesPerSecond))
+        case .match, .physical:
+            let m = DisplayInfo.mode(for: screen, codec: settings.codec, limit4K: settings.limit4K)
+            return (m.width, m.height, m.refresh)
+        }
+    }
+
     /// Pendant le flux, seule la couche Metal doit rester dans la composition
     /// de la fenêtre pour que l'image aille directement à l'écran : la couche
     /// SwiftUI est cachée tant qu'elle n'a rien à montrer (barre, manette,
@@ -891,7 +985,7 @@ final class SessionController: NSObject, ObservableObject {
         let streaming = phase == .streaming
         // Le bandeau PyroWave et le voyant de la caméra (indicateur de
         // confidentialité, docs/link-ui.md) sont dans cette couche (MAC-05).
-        let needed = !streaming || stageLeaving || barVisible || barLeaving || padMode || hint != nil || statsPanel || screenOfferShown
+        let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned || padMode || hint != nil || statsPanel || screenOfferShown
             || pyrowaveBanner || cameraState == .sending || shortcuts != nil || shortcutsReminder != nil
         if chrome?.isHidden == needed { chrome?.isHidden = !needed }
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
@@ -1420,6 +1514,7 @@ final class SessionController: NSObject, ObservableObject {
 
     func setBar(_ visible: Bool) {
         cancelBarTimers()
+        if !visible { closePanel() }
         if !visible, padMode {
             padMode = false
             engine?.setGamepadCaptured(false)
@@ -1507,6 +1602,7 @@ final class SessionController: NSObject, ObservableObject {
     /// partir à l'ordinateur ; un menu de la barre ouvert se referme seul et
     /// la barre reste. Vrai : le clic est pris.
     private func imageClickedWithBar() -> Bool {
+        if panel != nil { closePanel(); return true }
         guard menuButton, barVisible, !padMode else { return false }
         if !barMenuOpen { setBar(false) }
         return true
@@ -1514,6 +1610,8 @@ final class SessionController: NSObject, ObservableObject {
 
     /// Bouton flottant, barre ouverte : Échap la referme (sans partir à l'ordinateur).
     private func escapeWithBar() -> Bool {
+        if panel != nil { closePanel(); return true }
+        if cristalBar, barVisible { setBar(false); return true }
         guard menuButton, barVisible, !padMode, !barMenuOpen else { return false }
         setBar(false)
         return true
@@ -1812,23 +1910,10 @@ final class SessionController: NSObject, ObservableObject {
             return
         }
         let screen = window?.screen ?? primary ?? current
-        let mode: (width: Int, height: Int, refresh: Int)
-        switch settings.display {
-        case .custom:
-            mode = (settings.customWidth, settings.customHeight, settings.customRefresh)
-        case .window where extraWindow != nil:
-            // Session de plus : le mode de sa zone d'image, calculé par le cœur.
-            let m = extraWindow?.mode ?? SessionEngine.Mode(width: 0, height: 0, refresh: 0)
-            mode = (m.width, m.height, m.refresh)
-        case .window:
-            // Session fenêtrée : l'écran virtuel prend la taille de la fenêtre, en pixels.
-            // Pixels de la dalle par point (moins que l'échelle de macOS en mode « plus d'espace »).
-            let content = window?.contentLayoutRect.size ?? screen.frame.size
-            let scale = CGFloat(DisplayInfo.nativePixels(screen).width) / screen.frame.width
-            mode = (Int(content.width * scale) / 2 * 2, Int(content.height * scale) / 2 * 2, max(30, screen.maximumFramesPerSecond))
-        case .match, .physical:
-            mode = DisplayInfo.mode(for: screen, codec: settings.codec, limit4K: settings.limit4K)
-        }
+        let mode = wantedMode(settings, on: screen)
+        startedAudio = settings.audio
+        startedClipboard = settings.clipboard
+        startedXbox = settings.gamepad == .xbox360
         modeLabel = "\(mode.width) × \(mode.height) · \(mode.refresh) Hz"
         streamMode = mode
         requested = ScreenMode(width: mode.width, height: mode.height, refresh: mode.refresh)
@@ -2480,6 +2565,7 @@ final class SessionController: NSObject, ObservableObject {
         guard !isVisitor, phase == .streaming else { return }
         withAnimation(.easeIn(duration: 0.2)) { hint = nil }
         hintRect = .zero
+        if cristalBar { sharingTab = .share; return openPanel(.share) }
         setBar(true)
         sharePanelAskedAt = Date()
         sharePanelRequests += 1
@@ -2528,6 +2614,7 @@ final class SessionController: NSObject, ObservableObject {
 
     /// ⌃⌥⌘S : panneau des mesures détaillées.
     func toggleStatsPanel() {
+        if cristalBar { return togglePanel(.state) }
         withAnimation(Theme.easeOut) { statsPanel.toggle() }
         if !statsPanel { statsCloseRect = .zero }
     }
@@ -2749,6 +2836,7 @@ final class SessionController: NSObject, ObservableObject {
         guard !isVisitor, phase == .streaming else { return }
         withAnimation(.easeIn(duration: 0.2)) { hint = nil }
         hintRect = .zero
+        if cristalBar { sharingTab = .lend; return openPanel(.share) }
         setBar(true)
         lendPanelAskedAt = Date()
         lendPanelRequests += 1

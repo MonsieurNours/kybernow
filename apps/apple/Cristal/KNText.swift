@@ -172,7 +172,8 @@ struct KNTextLayout {
         return b.count == greedy.count ? b : greedy
     }
 
-    /// `text-wrap: pretty` : seulement si la dernière ligne tient dans moins d'un tiers de la largeur.
+    /// `text-wrap: pretty` : quand la dernière ligne tient dans moins d'un tiers
+    /// de la largeur, assez de mots descendent pour qu'aucun n'y soit seul.
     private static func pretty(_ s: NSAttributedString, _ greedy: [NSRange], _ w: CGFloat) -> [NSRange] {
         guard let last = greedy.last, line(s, last).width < w / 3 else { return greedy }
         // Les quatre dernières lignes sont recoupées : la somme des carrés des vides la plus petite.
@@ -183,14 +184,17 @@ struct KNTextLayout {
             let mid = (lo + hi) / 2
             if breaks(tail, width: mid).count > count { lo = mid } else { hi = mid }
         }
-        // Entre la coupe d'office et la plus serrée : la première dont la fin atteint le tiers.
+        // Entre la coupe d'office et la plus serrée : la première dont la fin a deux mots.
+        func alone(_ r: NSRange) -> Bool {
+            !(tail.string as NSString).substring(with: r).trimmingCharacters(in: .whitespaces).contains(" ")
+        }
         var best = breaks(tail, width: w), width = w
         while width >= hi {
             let b = breaks(tail, width: width)
             guard b.count == count else { break }
             best = b
-            if line(tail, b.last!).width >= w / 3 { break }
-            width -= 2
+            if !alone(b.last!) || line(tail, b.last!).width >= w / 3 { break }
+            width -= 1
         }
         return head + best.map { NSRange(location: $0.location + from, length: $0.length) }
     }
@@ -280,6 +284,10 @@ struct KNText: View {
             ]
             if style.tracking != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.tracking }
             out.append(NSAttributedString(string: String(part), attributes: a))
+        }
+        // « ⊞ » vient d'une police de secours, sans graisse : on l'épaissit avec le reste.
+        if (style.text.weight) >= 550, let r = out.string.range(of: "\u{229E}") {
+            out.addAttribute(NSAttributedString.Key(kCTStrokeWidthAttributeName as String), value: -7, range: NSRange(r, in: out.string))
         }
         // Ni Archivo ni Martian Mono n'ont l'espace fine insécable : celle d'une
         // autre police est trop large. On prend l'espace insécable, resserrée.

@@ -306,6 +306,9 @@ struct ConnectionSettings: Codable, Hashable {
     /// fréquence, 4:4:4) tant qu'on n'a pas bougé le curseur du débit
     /// (`PyroWaveRules.mbps`, le cœur) ; le curseur le fige.
     var pyrowaveRateFollows = false
+    /// Le profil dont on est parti en réglant à la main (« Personnalisé, à
+    /// partir de Jeu ») ; nil : profil suivi, ou réglé avant la 0.90.
+    var profileBase: Profile?
 
     /// Le résultat gardé du test du profil Auto, lu.
     var auto: AutoTestResult? { autoResult.flatMap(AutoTestResult.init(json:)) }
@@ -334,6 +337,7 @@ struct ConnectionSettings: Codable, Hashable {
             return
         }
         self.profile = profile
+        profileBase = nil
         let values = CoreValues.current
         let p: CoreValues.ProfileValues
         switch profile {
@@ -358,6 +362,7 @@ struct ConnectionSettings: Codable, Hashable {
         if r.json != autoResult { encoderMax = r.nextEncoderMax(previous: encoderMax) }
         autoResult = r.json
         profile = .auto
+        profileBase = nil
         let s = r.settings(wired: NetworkLink.shared.wired)
         codec = s?.codec ?? r.codec
         yuv444 = s?.yuv444 ?? r.yuv444
@@ -457,13 +462,14 @@ extension ConnectionSettings {
         case profile, display, customWidth, customHeight, customRefresh, codec, yuv444, bitrateMbps, transport
         case autoReconnect, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad
         case screenPad, screenPadLayout, screenPadSize, screenPadOpacity, screenPadHaptics, hdr
-        case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen
+        case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen, profileBase
     }
 
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: Keys.self)
         profile = try? c.decodeIfPresent(Profile.self, forKey: .profile)
+        profileBase = try? c.decodeIfPresent(Profile.self, forKey: .profileBase)
         display = (try? c.decodeIfPresent(DisplayChoice.self, forKey: .display)) ?? display
         customWidth = (try? c.decodeIfPresent(Int.self, forKey: .customWidth)) ?? customWidth
         customHeight = (try? c.decodeIfPresent(Int.self, forKey: .customHeight)) ?? customHeight

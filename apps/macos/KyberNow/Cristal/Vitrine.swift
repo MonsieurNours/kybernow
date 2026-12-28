@@ -191,16 +191,9 @@ enum VitrineScenes {
         case "ajouter.ordi.x3": return stage(.problem(.noPicture(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.p1": app.homePage = .password(d.id("main"))
         case "ajouter.ordi.p2": app.homePage = .reinstalled(d.id("main"))
-        case "session.bureau.ouvert", "session.bureau.ouvert.travail", "session.bureau.ouvert.clair":
-            return VitrineScene(view: AnyView(VitrineSession(picture: d.picture(id.hasSuffix("travail") ? "montage" : "main"), facts: .init(
-                name: d.name(id.hasSuffix("travail") ? "montage" : "main"), place: Ecran.session("common.directConnection"), state: Ecran.session("state.smooth"),
-                latency: Ecran.session("common.ms", ["n": Locale.preferredLanguages.first?.hasPrefix("fr") == true ? "9,0" : "9.0"]),
-                picture: Ecran.session(id.hasSuffix("travail") ? "profile.desktop" : "profile.game") + " · HEVC", sound: Ecran.session("channels.stereo"),
-                controls: Ecran.session("mouse.auto"), share: Ecran.session("sharePages.withACode"),
-                microphone: .init(on: false, help: Ecran.session("micro.microphoneOff")), camera: .init(on: false, help: Ecran.session("camera.turnOnCamera")),
-                fullScreen: Ecran.session("common.fullScreen"), end: Ecran.session("common.disconnect")), notice: nil, tint: id.hasSuffix("travail") ? .glacier : .spectre)))
+        case _ where id.hasPrefix("session."): return VitrineSessions.scene(id, d)
         case "link.session":
-            return VitrineScene(view: AnyView(VitrineSession(picture: d.picture("main"), facts: nil, notice: Ecran.session("arrival.theMenuIsAtThe"))))
+            return VitrineSessions.scene(id, d)
         case "bienvenue.ordi.v0":
             app.store.setDemo([])
             app.accounts.setDemo(name: "", email: "")
@@ -225,24 +218,6 @@ extension VitrineScenes {
     /// La fenêtre d'une session avant l'image : les vues de l'app, et son bloc.
     private static func stage(_ page: StagePage, kind: HomeLayout.Kind, beam: Double, alive: Bool, _ d: VitrineData) -> VitrineScene {
         VitrineScene(view: AnyView(VitrineStage(page: page, kind: kind, beam: beam, alive: alive, faded: { if case .problem = page { true } else { false } }(), picture: d.picture("main"))))
-    }
-}
-
-/// Une session ouverte : l'image de l'ordinateur, la barre ou l'avis d'arrivée.
-private struct VitrineSession: View {
-    let picture: CGImage?
-    let facts: SessionBarFacts?
-    let notice: String?
-    var tint: KN.Tint = .spectre
-
-    var body: some View {
-        ZStack(alignment: .top) {
-            if let picture { Image(decorative: picture, scale: 2).resizable().aspectRatio(contentMode: .fill).frame(width: 1280, height: 800).clipped() }
-            if let facts { SessionBarView(facts: facts) { _, label in label } }
-            if let notice { SessionNotice(text: notice).padding(.top, 14) }
-        }
-        .environment(\.kn, KNPalette(dark: true, tint: tint))
-        .environment(\.colorScheme, .dark)
     }
 }
 
