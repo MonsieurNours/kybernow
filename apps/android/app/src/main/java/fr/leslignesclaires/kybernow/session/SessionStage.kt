@@ -7,6 +7,11 @@ import android.os.Build
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -241,8 +246,8 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         // L'accueil se redessine derrière, pour être là quand l'activité s'en va.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.setTranslucent(true)
         block.close(from?.place)
-        // Le dessin ne retient jamais personne.
-        root.postDelayed({ left?.also { left = null }?.invoke() }, 1500)
+        // Jamais entré dans l'image : le bloc reprend sa place, rien ne se referme. Sinon, le dessin ne retient jamais personne.
+        root.postDelayed({ left?.also { left = null }?.invoke() }, if (was) 1500L else 330L)
     }
 
     fun release() {
@@ -259,9 +264,14 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
             Tinted(LocalCristal.current.copy(tint = from?.tint ?: KnTokens.Tint.Spectre, overPicture = true)) {
                 BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (shown) 1f else 0f }) {
                     val form = Form.of(maxWidth, maxHeight, tv)
+                    // Les barres du système et l'encoche : la page passe dessous, ses commandes non.
+                    val safe = WindowInsets.safeDrawing.asPaddingValues()
+                    val top = safe.calculateTopPadding()
+                    val bottom = safe.calculateBottomPadding()
+                    val start = safe.calculateStartPadding(LayoutDirection.Ltr)
                     when (val p = page) {
-                        Page.Steps -> if (!inside) ConnectionScreen(Connecting(name, moment, detail, first), form, cancel, inPlace = inPlace, y = (from?.nameTop?.takeIf { it > 0 } ?: if (tv) 300f else 424f).dp, width = maxWidth)
-                        is Page.Failed -> ProblemPage(p.problem(), form, journal = journal, width = maxWidth)
+                        Page.Steps -> if (!inside) ConnectionScreen(Connecting(name, moment, detail, first), form, cancel, inPlace = inPlace, y = (from?.nameTop?.takeIf { it > 0 } ?: if (tv) 300f else 424f).dp, top = top, bottom = bottom, start = start, width = maxWidth)
+                        is Page.Failed -> ProblemPage(p.problem(), form, journal = journal, top = top, bottom = bottom, start = start, width = maxWidth)
                         Page.Empty -> {}
                     }
                 }

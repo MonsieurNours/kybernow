@@ -1,7 +1,13 @@
 package fr.leslignesclaires.kybernow.ui.connection
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +36,7 @@ fun PasswordRoute(model: AppModel, id: String, block: HomeBlock, askCode: () -> 
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf(false) }
-    BesideBlock(block) { form, w ->
+    BesideBlock(block) { form, w, safe ->
         PasswordPage(host.name, form, enter = { p ->
             busy = true
             refused = false
@@ -39,7 +45,7 @@ fun PasswordRoute(model: AppModel, id: String, block: HomeBlock, askCode: () -> 
                 busy = false
                 if (r is Reply.Failed && r.unauthorized) refused = true else { hosts.setPassword(id, p); model.retry(id); onDone(host) }
             }
-        }, askCode = askCode, back = onBack, refused = refused, busy = busy, width = w)
+        }, askCode = askCode, back = onBack, refused = refused, busy = busy, top = safe.calculateTopPadding(), bottom = safe.calculateBottomPadding(), start = safe.calculateStartPadding(LayoutDirection.Ltr), width = w)
     }
 }
 
@@ -49,23 +55,23 @@ fun ReinstalledRoute(model: AppModel, id: String, block: HomeBlock, onBack: () -
     val host = KyberNowApp.instance.hosts.get(id) ?: return
     var seen by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(id) { seen = model.seenFingerprint(id) }
-    BesideBlock(block) { form, w ->
+    BesideBlock(block) { form, w, safe ->
         ReinstalledPage(
             host.name, Core.shortFingerprint(host.fingerprint), Core.shortFingerprint(seen), form,
-            accept = { seen?.let { model.trustFingerprint(id, it); onDone(host.copy(fingerprint = it)) } }, refuse = onBack, back = onBack, width = w, ready = seen != null,
+            accept = { seen?.let { model.trustFingerprint(id, it); onDone(host.copy(fingerprint = it)) } }, refuse = onBack, back = onBack, top = safe.calculateTopPadding(), bottom = safe.calculateBottomPadding(), start = safe.calculateStartPadding(LayoutDirection.Ltr), width = w, ready = seen != null,
         )
     }
 }
 
 /** Une page à côté du bloc de l'accueil, qui se range à la place de la maquette. */
 @Composable
-fun BesideBlock(block: HomeBlock, size: JourneyBlock = JourneyBlock.Large, page: @Composable (Form, androidx.compose.ui.unit.Dp) -> Unit) {
+fun BesideBlock(block: HomeBlock, size: JourneyBlock = JourneyBlock.Large, page: @Composable (Form, androidx.compose.ui.unit.Dp, PaddingValues) -> Unit) {
     val tv = LocalTv.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val form = Form.of(maxWidth, maxHeight, tv)
         val w = maxWidth
         val h = maxHeight
         LaunchedEffect(form, w, h, size) { block.lay(form.blockPlace(size, w.value.toDouble(), h.value.toDouble())) }
-        page(form, w)
+        page(form, w, WindowInsets.safeDrawing.asPaddingValues())
     }
 }
