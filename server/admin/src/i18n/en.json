@@ -255,7 +255,10 @@
     "titleOpened": "Opening the title chosen by {name}",
     "titleLocked": "The title chosen by {name} was not opened: the computer's session stayed locked for 2 minutes",
     "titleFailed": "The title chosen by {name} could not be opened",
-    "titleGone": "The title chosen by {name} is no longer installed"
+    "titleGone": "The title chosen by {name} is no longer installed",
+    "titleKept": "The chosen title stays open: {next} is taking over with the same one",
+    "titleClosed": "The title chosen by {name} was closed at the end of the session",
+    "titleCloseFailed": "The title chosen by {name} could not be closed"
   },
   "share": {
     "display": "Display {n}",

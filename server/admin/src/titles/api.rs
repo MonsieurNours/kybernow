@@ -98,8 +98,12 @@ fn list(s: &AppState, eyes: &Eyes) -> Value {
 /// Un appareil regarde : relire si quelque chose a changé, sauf pendant une
 /// session, un partage ou un prêt.
 fn look(s: &AppState) {
-    let busy = s.activity.live().is_some() || s.share.is_open() || s.lend.loan().is_some() || s.preparing.load(std::sync::atomic::Ordering::SeqCst) > 0;
-    s.launcher.look(busy);
+    let me = s.clone();
+    s.launcher.look(std::sync::Arc::new(move || busy(&me)));
+}
+
+fn busy(s: &AppState) -> bool {
+    s.activity.live().is_some() || s.share.is_open() || s.lend.loan().is_some() || s.preparing.load(std::sync::atomic::Ordering::SeqCst) > 0
 }
 
 /// `titles` de `info` : `null` pour qui ne voit rien.
@@ -181,9 +185,10 @@ pub async fn guest(State(s): State<AppState>, headers: HeaderMap, via: Option<Ex
 /// La liste d'un emprunteur : les apps permises dans Prêt (`lend_api`), dans
 /// la même forme, icône comprise.
 pub fn lent(apps: Vec<(String, String, Option<std::path::PathBuf>)>) -> Value {
+    let mut used = 0;
     let titles: Vec<Value> = apps
         .into_iter()
-        .map(|(id, name, icon)| json!({ "id": id, "name": name, "kind": "app", "source": "app", "image": null, "data": icon.map(|p| pictures::inline(&p)), "favourite": false, "opened": null }))
+        .map(|(id, name, icon)| json!({ "id": id, "name": name, "kind": "app", "source": "app", "image": null, "data": icon.map(|p| pictures::inline(&p, &mut used)), "favourite": false, "opened": null }))
         .collect();
     let mut v = json!({ "show": true, "reading": false, "can_launch": true, "can_change": false, "titles": titles });
     v["version"] = json!(version(&v));
@@ -201,10 +206,12 @@ pub fn settings(s: &AppState) -> Value {
 }
 
 fn settings_list(s: &AppState, me: &Caller) -> Value {
-    let titles = s.launcher.titles();
+    let c = s.launcher.catalogue();
     let mut v = settings(s);
-    v["reading"] = json!(titles.is_none());
-    let titles = titles.unwrap_or_default();
+    v["reading"] = json!(c.titles.is_none());
+    v["cut"] = json!(c.cut);
+    v["left_out"] = json!(c.left_out);
+    let titles = c.titles.unwrap_or_default();
     v["titles"] = s
         .launcher
         .book
@@ -265,9 +272,8 @@ struct TitleBody {
 /// `PUT /api/computer/titles/{id}` : un titre de cet ordinateur.
 pub async fn put_title(State(s): State<AppState>, Extension(me): Extension<Caller>, Path(id): Path<String>, bytes: Bytes) -> Result<Json<Value>, Refusal> {
     let b: TitleBody = body(&bytes)?;
-    if !s.launcher.titles().unwrap_or_default().iter().any(|t| t.id == id) {
-        return Err(refused(StatusCode::NOT_FOUND, "unknown_title", "titles.unknown"));
-    }
-    s.launcher.book.set_title(&id, b.favourite, b.shown).map_err(crate::api::ApiError::from)?;
+    let titles = s.launcher.titles().unwrap_or_default();
+    let title = titles.iter().find(|t| t.id == id).ok_or_else(|| refused(StatusCode::NOT_FOUND, "unknown_title", "titles.unknown"))?;
+    s.launcher.book.set_title(title, b.favourite, b.shown).map_err(crate::api::ApiError::from)?;
     Ok(Json(settings_list(&s, &me)))
 }

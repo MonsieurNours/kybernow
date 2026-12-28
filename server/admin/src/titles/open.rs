@@ -31,12 +31,19 @@ pub struct Opened {
     pub dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launcher: Option<String>,
+    /// Ce qui tournait déjà dans son dossier sans être lui (un rapport de
+    /// plantage, une mise à jour) : le jeu est un autre programme.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before: Vec<u32>,
 }
 
 /// Ce que le système fait pour nous (simulé dans les essais).
 pub trait Shell {
-    fn running_in(&self, dir: &Path) -> Option<u32>;
-    fn front(&self, pid: u32, dir: &Path);
+    /// Les programmes de ce dossier qui tournent.
+    fn running_in(&self, dir: &Path) -> Vec<u32>;
+    /// Met devant celui d'entre eux qui est le jeu : il a une fenêtre (sous
+    /// Linux, que l'on ne sait pas voir, il suffit qu'il tourne). Faux : aucun.
+    fn front(&self, pids: &[u32], dir: &Path) -> bool;
     fn any_named(&self, names: &[&str]) -> bool;
     fn open(&self, id: &str, open: &Open) -> Result<()>;
 }
@@ -54,15 +61,16 @@ fn launcher_programs(f: &Found) -> &'static [&'static str] {
 }
 
 pub fn open(places: &Places, id: &str, shell: &dyn Shell) -> Result<Opened> {
-    let Some(f) = places.scan().into_iter().find(|f| f.id == id) else { return Ok(Opened { asked: Asked::Gone, dir: None, launcher: None }) };
+    let Some(f) = places.find(id) else { return Ok(Opened { asked: Asked::Gone, dir: None, launcher: None, before: Vec::new() }) };
     let programs = launcher_programs(&f);
     let launcher = (!programs.is_empty()).then(|| f.launcher.unwrap_or(f.source.launcher()).to_string());
     let dir = f.dir.as_ref().map(|d| d.display().to_string());
+    let before = f.dir.as_deref().map(|d| shell.running_in(d)).unwrap_or_default();
     if let Some(d) = &f.dir
-        && let Some(pid) = shell.running_in(d)
+        && !before.is_empty()
+        && shell.front(&before, d)
     {
-        shell.front(pid, d);
-        return Ok(Opened { asked: Asked::Front, dir, launcher });
+        return Ok(Opened { asked: Asked::Front, dir, launcher, before: Vec::new() });
     }
     let awake = programs.is_empty() || shell.any_named(programs);
     shell.open(&f.id, &f.open)?;
@@ -71,7 +79,7 @@ pub fn open(places: &Places, id: &str, shell: &dyn Shell) -> Result<Opened> {
         (false, false) => Asked::Launcher,
         (false, true) => Asked::Starting,
     };
-    Ok(Opened { asked, dir, launcher })
+    Ok(Opened { asked, dir, launcher, before })
 }
 
 #[cfg(test)]
@@ -85,17 +93,21 @@ mod tests {
 
     #[derive(Default)]
     struct FakeShell {
-        running: Option<u32>,
+        running: Vec<u32>,
+        window: bool,
         launcher_open: bool,
         done: RefCell<Vec<String>>,
     }
 
     impl Shell for FakeShell {
-        fn running_in(&self, _: &Path) -> Option<u32> {
-            self.running
+        fn running_in(&self, _: &Path) -> Vec<u32> {
+            self.running.clone()
         }
-        fn front(&self, pid: u32, _: &Path) {
-            self.done.borrow_mut().push(format!("devant {pid}"));
+        fn front(&self, pids: &[u32], _: &Path) -> bool {
+            if self.window {
+                self.done.borrow_mut().push(format!("devant {pids:?}"));
+            }
+            self.window
         }
         fn any_named(&self, names: &[&str]) -> bool {
             assert!(names.contains(&"steam.exe"));
@@ -113,15 +125,18 @@ mod tests {
         let places = Places { steam: Some(dir.clone()), ..Places::none(Box::new(Fake::default())) };
         let ask = |s: FakeShell| (open(&places, "steam-101", &s).unwrap(), s.done.into_inner());
         // Désinstallé, ou jamais vu : rien n'est lancé.
-        assert_eq!(ask(FakeShell::default()), (Opened { asked: Asked::Gone, dir: None, launcher: None }, vec![]));
+        assert_eq!(ask(FakeShell::default()), (Opened { asked: Asked::Gone, dir: None, launcher: None, before: vec![] }, vec![]));
         manifest(&dir, 101, "Valrouge", 4, 0);
         let (o, done) = ask(FakeShell::default());
         assert_eq!((o.asked, o.launcher.as_deref()), (Asked::Launcher, Some("Steam")));
         assert_eq!(done, ["Uri(\"steam://rungameid/101\")"]);
         assert_eq!(ask(FakeShell { launcher_open: true, ..Default::default() }).0.asked, Asked::Starting);
         // Déjà lancé : devant, sans rien lancer de plus.
-        let (o, done) = ask(FakeShell { running: Some(12), ..Default::default() });
-        assert_eq!((o.asked, done), (Asked::Front, vec!["devant 12".to_string()]));
+        let (o, done) = ask(FakeShell { running: vec![12], window: true, ..Default::default() });
+        assert_eq!((o.asked, done), (Asked::Front, vec!["devant [12]".to_string()]));
+        // Un programme de son dossier, sans fenêtre : le jeu est demandé quand même.
+        let (o, done) = ask(FakeShell { running: vec![12], launcher_open: true, ..Default::default() });
+        assert_eq!((o.asked, o.before, done), (Asked::Starting, vec![12], vec!["Uri(\"steam://rungameid/101\")".to_string()]));
         // Une mise à jour attend.
         manifest(&dir, 101, "Valrouge", 6, 0);
         assert_eq!(ask(FakeShell { launcher_open: true, ..Default::default() }).0.asked, Asked::Updating);

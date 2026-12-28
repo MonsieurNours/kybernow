@@ -255,7 +255,10 @@
     "titleOpened": "Le titre choisi par {name} s'ouvre",
     "titleLocked": "Le titre choisi par {name} n'a pas été ouvert : la session de l'ordinateur est restée verrouillée pendant 2 minutes",
     "titleFailed": "Le titre choisi par {name} n'a pas pu être ouvert",
-    "titleGone": "Le titre choisi par {name} n'est plus installé"
+    "titleGone": "Le titre choisi par {name} n'est plus installé",
+    "titleKept": "Le titre choisi reste ouvert : {next} prend la main avec le même",
+    "titleClosed": "Le titre choisi par {name} est fermé à la fin de sa session",
+    "titleCloseFailed": "Le titre choisi par {name} n'a pas pu être fermé"
   },
   "share": {
     "display": "Écran {n}",

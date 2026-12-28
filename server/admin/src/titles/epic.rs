@@ -3,13 +3,16 @@
 //! `com.epicgames.eglv2/installations.jsonl`), qui remplace l'ancien sous
 //! Windows. Pas de jaquette sur le disque : l'icône du jeu.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use serde_json::Value;
 
-use super::files::{self, LIST, SMALL};
+use super::files::{self, Go, LIST, SMALL};
 use super::{Found, Open, Picture, Source, plain};
+
+/// Installations lues au plus dans le journal du nouveau lanceur.
+const MAX_INSTALLS: usize = 2000;
 
 fn text<'a>(item: &'a Value, key: &str) -> Option<&'a str> {
     item.get(key)?.as_str().map(str::trim).filter(|v| !v.is_empty())
@@ -36,65 +39,92 @@ fn found(namespace: &str, item: &str, app: &str, name: &str, dir: Option<&str>, 
     let uri = format!("com.epicgames.launcher://apps/{namespace}%3A{item}%3A{app}?action=launch&silent=true");
     let mut found = Found::new(Source::Epic, app, name, Open::Uri(uri))?;
     found.dir = dir.and_then(files::local);
-    let program = found.dir.as_deref().and_then(|dir| files::below(dir, exe?)).filter(|p| p.is_file());
+    let program = found.dir.as_deref().and_then(|dir| files::below(dir, exe?)).filter(|p| files::reachable(p) && p.is_file());
     found.pictures = program.map(Picture::Icon).into_iter().collect();
     Some(found)
 }
 
 /// Le nouveau lanceur : une ligne par changement, la dernière de chaque
 /// installation l'emporte. `root` : son dossier de données.
-pub fn scan_new(root: &Path) -> Vec<Found> {
+fn installs(root: &Path) -> Vec<Value> {
     let Some(log) = files::read_text(&root.join("installations.jsonl"), LIST) else { return Vec::new() };
     let mut last: BTreeMap<String, Value> = BTreeMap::new();
     for v in log.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
         if let Some(id) = text(&v, "installationId").map(str::to_string) {
-            last.insert(id, v);
+            if last.len() < MAX_INSTALLS || last.contains_key(&id) {
+                last.insert(id, v);
+            }
         }
     }
-    let installs: Vec<Value> = last.into_values().filter(|v| yes(v, "complete") && !yes(v, "deleted") && text(v, "parentInstallationId").is_none()).collect();
-    if installs.is_empty() {
+    last.into_values().filter(|v| yes(v, "complete") && !yes(v, "deleted") && text(v, "parentInstallationId").is_none()).collect()
+}
+
+/// Un jeu du journal ; `names` : le titre de chaque fiche.
+fn installed(v: &Value, names: &HashMap<&str, &str>) -> Option<Found> {
+    let id = |key| text(v, key).filter(|v| plain(v));
+    let (namespace, item, app) = (id("namespace")?, id("itemId")?, id("artifactId")?);
+    let exe = text(v, "launchExecutable")?;
+    // Le journal ne dit pas le nom : le catalogue, sinon le programme.
+    let stem = exe.rsplit(['/', '\\']).next()?.trim_end_matches(".exe");
+    let mut found = found(namespace, item, app, names.get(item).copied().unwrap_or(stem), text(v, "dir"), Some(exe))?;
+    found.updating = text(v, "pendingVersion").is_some_and(|p| text(v, "version") != Some(p));
+    Some(found)
+}
+
+pub fn scan_new(root: &Path, go: Go) -> Vec<Found> {
+    let installs = installs(root);
+    if installs.is_empty() || !go() {
         return Vec::new();
     }
     let catalogue = files::read_json(&root.join("cache").join("prod").join("catalog-cache.json"), LIST).unwrap_or_default();
-    installs
-        .iter()
-        .filter_map(|v| {
-            let id = |key| text(v, key).filter(|v| plain(v));
-            let (namespace, item, app) = (id("namespace")?, id("itemId")?, id("artifactId")?);
-            let exe = text(v, "launchExecutable")?;
-            // Le journal ne dit pas le nom : le catalogue, sinon le programme.
-            let stem = exe.rsplit(['/', '\\']).next()?.trim_end_matches(".exe");
-            let mut found = found(namespace, item, app, title_of(&catalogue, item, 0).unwrap_or(stem), text(v, "dir"), Some(exe))?;
-            found.updating = text(v, "pendingVersion").is_some_and(|p| text(v, "version") != Some(p));
-            Some(found)
-        })
-        .collect()
+    let items: HashSet<&str> = installs.iter().filter_map(|v| text(v, "itemId")).collect();
+    let mut names = HashMap::new();
+    titles_of(&catalogue, &items, &mut names, 0);
+    installs.iter().take_while(|_| go()).filter_map(|v| installed(v, &names)).collect()
 }
 
-/// Le titre de la fiche `item`, où qu'elle soit dans ce cache.
-fn title_of<'a>(v: &'a Value, item: &str, depth: u32) -> Option<&'a str> {
-    if depth > 8 {
-        return None;
+/// Le jeu `app` du nouveau lanceur ; son catalogue n'est pas ouvert.
+pub fn find_new(root: &Path, app: &str) -> Option<Found> {
+    installs(root).iter().filter(|v| text(v, "artifactId") == Some(app)).find_map(|v| installed(v, &HashMap::new()))
+}
+
+/// Le titre des fiches `items`, où qu'elles soient dans ce cache, en le
+/// parcourant une fois.
+fn titles_of<'a>(v: &'a Value, items: &HashSet<&'a str>, names: &mut HashMap<&'a str, &'a str>, depth: u32) {
+    if depth > 8 || names.len() == items.len() {
+        return;
     }
     match v {
         Value::Object(o) => {
-            let mine = ["id", "itemId", "catalogItemId"].iter().any(|k| text(v, k) == Some(item));
-            mine.then(|| text(v, "title"))
-                .flatten()
-                .or_else(|| o.get(item).and_then(|x| text(x, "title")))
-                .or_else(|| o.values().find_map(|x| title_of(x, item, depth + 1)))
+            if let Some(title) = text(v, "title") {
+                for id in ["id", "itemId", "catalogItemId"].iter().filter_map(|k| text(v, k)).filter(|id| items.contains(id)) {
+                    names.entry(id).or_insert(title);
+                }
+            }
+            for (key, x) in o {
+                if let Some(title) = items.get(key.as_str()).and_then(|_| text(x, "title")) {
+                    names.entry(key).or_insert(title);
+                }
+                titles_of(x, items, names, depth + 1);
+            }
         }
-        Value::Array(a) => a.iter().find_map(|x| title_of(x, item, depth + 1)),
-        _ => None,
+        Value::Array(a) => a.iter().for_each(|x| titles_of(x, items, names, depth + 1)),
+        _ => {}
     }
 }
 
-pub fn scan(manifests: &Path) -> Vec<Found> {
-    files::entries(manifests)
-        .into_iter()
-        .filter(|p| p.extension().is_some_and(|x| x == "item"))
-        .filter_map(|p| game(&files::read_json(&p, SMALL)?))
-        .collect()
+fn manifests(dir: &Path) -> impl Iterator<Item = Found> {
+    files::entries(dir).into_iter().filter(|p| p.extension().is_some_and(|x| x == "item")).filter_map(|p| game(&files::read_json(&p, SMALL)?))
+}
+
+pub fn scan(dir: &Path, go: Go) -> Vec<Found> {
+    manifests(dir).take_while(|_| go()).collect()
+}
+
+/// Le jeu `app` de l'ancien lanceur.
+pub fn find(dir: &Path, app: &str) -> Option<Found> {
+    let id = format!("epic-{app}");
+    manifests(dir).find(|f| f.id == id)
 }
 
 #[cfg(test)]
@@ -128,7 +158,7 @@ mod tests {
         write(&dir.join("h.txt"), &item("Autre", "Other", json!({})));
         write(&dir.join("i.item"), &item("Potager", "Potager", json!({ "InstallLocation": "//serveur/jeux", "LaunchExecutable": "../../x.exe" })));
 
-        let found = scan(&dir);
+        let found = scan(&dir, &|| true);
         assert_eq!(ids(&found), ["epic-ColMinuit", "epic-Potager"]);
         assert_eq!(found[0].open, Open::Uri("com.epicgames.launcher://apps/ns1%3Aitem1%3AColMinuit?action=launch&silent=true".into()));
         assert_eq!((found[0].dir.as_deref(), &found[0].pictures), (Some(install.as_path()), &vec![Picture::Icon(install.join("Bin/Col.exe"))]));
@@ -162,12 +192,27 @@ mod tests {
         ];
         write(&dir.join("installations.jsonl"), &log.join("\n"));
         write(&dir.join("cache/prod/catalog-cache.json"), &json!({ "items": [{ "catalogItemId": "itemE", "title": "Potager & Cie" }] }).to_string());
-        let found = scan_new(&dir);
+        let found = scan_new(&dir, &|| true);
         let list: Vec<(&str, &str, bool)> = found.iter().map(|f| (f.id.as_str(), f.name.as_str(), f.updating)).collect();
         assert_eq!(list, [("epic-appA", "Col de Minuit", false), ("epic-appE", "Potager & Cie", true)]);
         assert_eq!(found[0].open, Open::Uri("com.epicgames.launcher://apps/ns1%3AitemA%3AappA?action=launch&silent=true".into()));
         assert_eq!(found[0].pictures, [Picture::Icon(install.join("Col de Minuit.exe"))]);
-        assert!(scan_new(&dir.join("absent")).is_empty());
+        assert!(scan_new(&dir.join("absent"), &|| true).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn un_gros_catalogue_est_parcouru_une_fois() {
+        let dir = temp("epic-gros");
+        let line = |i: usize| json!({ "installationId": format!("k{i}"), "complete": true, "dir": "/x", "namespace": "n", "itemId": format!("i{i}"), "artifactId": format!("a{i}"), "version": "1", "launchExecutable": "a.exe" }).to_string();
+        write(&dir.join("installations.jsonl"), &(0..MAX_INSTALLS + 50).map(line).collect::<Vec<_>>().join("\n"));
+        let items: Vec<Value> = (0..6000).rev().map(|i| json!({ "catalogItemId": format!("i{i}"), "title": format!("Titre {i}"), "keyImages": [{ "type": "a", "url": "b" }] })).collect();
+        write(&dir.join("cache/prod/catalog-cache.json"), &json!({ "items": items }).to_string());
+        let at = std::time::Instant::now();
+        let found = scan_new(&dir, &|| true);
+        // Fiche par fiche, ce serait douze millions de comparaisons.
+        assert!(at.elapsed() < std::time::Duration::from_secs(10), "{:?}", at.elapsed());
+        assert_eq!(found.len(), MAX_INSTALLS);
+        assert!(found.iter().all(|f| f.name == f.id.replace("epic-a", "Titre ")));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

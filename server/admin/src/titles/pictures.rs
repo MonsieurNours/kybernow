@@ -10,6 +10,7 @@ use image::{DynamicImage, GenericImageView, ImageFormat, ImageReader, Limits, im
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use super::files::Go;
 use super::{Found, Game, Picture, files};
 
 /// Ce que l'on accepte de lire : le fichier, puis l'image décodée.
@@ -20,6 +21,9 @@ const MAX_DECODED: u64 = 80 * 1024 * 1024;
 const COVER: (u32, u32) = (400, 600);
 const ICON: u32 = 256;
 pub const MAX_SERVED: u64 = 400 * 1024;
+/// Une icône jointe à la liste d'un prêt, et toutes celles d'une liste.
+const INLINE_ICON: u32 = 128;
+const MAX_INLINE: usize = 1024 * 1024;
 
 fn decode(bytes: &[u8]) -> Option<(DynamicImage, ImageFormat)> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
@@ -51,8 +55,12 @@ pub fn cover(bytes: &[u8]) -> Option<Vec<u8>> {
 
 /// Une icône, transparence gardée, en PNG.
 pub fn icon(bytes: &[u8]) -> Option<Vec<u8>> {
+    icon_within(bytes, ICON)
+}
+
+fn icon_within(bytes: &[u8], side: u32) -> Option<Vec<u8>> {
     let (image, _) = decode(bytes)?;
-    let image = if image.width().max(image.height()) > ICON { image.resize(ICON, ICON, FilterType::CatmullRom) } else { image };
+    let image = if image.width().max(image.height()) > side { image.resize(side, side, FilterType::CatmullRom) } else { image };
     let mut out = Cursor::new(Vec::new());
     image.to_rgba8().write_to(&mut out, ImageFormat::Png).ok()?;
     Some(out.into_inner())
@@ -95,9 +103,9 @@ fn made_name(id: &str, source: &Path, extension: &str) -> Option<String> {
 
 /// Fait dans `dir` l'image de chaque jeu, la première de ses sources qui
 /// convient. `program_icon` rend l'icône (PNG) d'un programme. Passé
-/// `deadline`, les images qui restent attendent la prochaine lecture.
-/// Rend les jeux, et vrai si toutes les images sont faites.
-pub fn export(found: Vec<Found>, dir: &Path, deadline: Instant, program_icon: &dyn Fn(&Path) -> Option<Vec<u8>>) -> (Vec<Game>, bool) {
+/// `deadline`, les images qui restent attendent la prochaine lecture ; `go`
+/// est regardé entre deux images. Rend les jeux, et vrai si toutes les images sont faites.
+pub fn export(found: Vec<Found>, dir: &Path, deadline: Instant, program_icon: &dyn Fn(&Path) -> Option<Vec<u8>>, go: Go) -> (Vec<Game>, bool) {
     let _ = std::fs::create_dir_all(dir);
     let mut complete = true;
     let mut kept: Vec<String> = Vec::new();
@@ -111,7 +119,7 @@ pub fn export(found: Vec<Found>, dir: &Path, deadline: Instant, program_icon: &d
                 };
                 let name = made_name(&f.id, source, extension)?;
                 if !dir.join(&name).is_file() {
-                    if Instant::now() >= deadline {
+                    if Instant::now() >= deadline || !go() {
                         complete = false;
                         return None;
                     }
@@ -119,7 +127,7 @@ pub fn export(found: Vec<Found>, dir: &Path, deadline: Instant, program_icon: &d
                         Picture::Cover(p) => cover(&files::read(p, MAX_FILE)?)?,
                         Picture::Icon(p) => icon(&program_icon(p)?)?,
                     };
-                    std::fs::write(dir.join(&name), bytes).ok()?;
+                    files::write_whole(&dir.join(&name), &bytes).ok()?;
                 }
                 Some(name)
             });
@@ -149,7 +157,7 @@ pub fn keep(bytes: &[u8], dir: &Path) -> Option<String> {
     let name = accept(bytes)?;
     let path = dir.join(&name);
     if !path.is_file() {
-        std::fs::write(path, bytes).ok()?;
+        files::write_whole(&path, bytes).ok()?;
     }
     Some(name)
 }
@@ -159,13 +167,14 @@ pub fn made(dir: &str, name: &str) -> Option<PathBuf> {
     is_name(name).then(|| Path::new(dir).join(name))
 }
 
-/// L'image en base64, pour une liste courte (les apps d'un prêt).
-pub fn inline(path: &Path) -> Value {
+/// L'image en base64, petite, pour une liste courte (les apps d'un prêt).
+/// `used` : ce que la liste en contient déjà ; pleine, l'app dessine les autres.
+pub fn inline(path: &Path, used: &mut usize) -> Value {
     use base64::Engine;
-    match files::read(path, MAX_SERVED).filter(|b| accept(b).is_some()) {
-        Some(bytes) => Value::from(base64::engine::general_purpose::STANDARD.encode(bytes)),
-        None => Value::Null,
-    }
+    let Some(bytes) = files::read(path, MAX_SERVED).filter(|_| *used < MAX_INLINE).and_then(|b| icon_within(&b, INLINE_ICON)) else { return Value::Null };
+    let text = base64::engine::general_purpose::STANDARD.encode(bytes);
+    *used += text.len();
+    Value::from(text)
 }
 
 #[cfg(test)]
@@ -240,22 +249,22 @@ pub mod tests {
         // La première source est illisible : la suivante.
         let bad = dir.join("b.jpg");
         std::fs::write(&bad, "x").unwrap();
-        let (games, complete) = export(found(vec![Picture::Cover(bad), Picture::Cover(source.clone())]), &made, later, &none);
+        let (games, complete) = export(found(vec![Picture::Cover(bad), Picture::Cover(source.clone())]), &made, later, &none, &|| true);
         let name = games[0].image.clone().unwrap();
         assert!(complete && made.join(&name).is_file());
         // Délai passé : celle qui est faite reste, une neuve attend.
         let past = Instant::now() - Duration::from_secs(1);
-        assert_eq!(export(found(vec![Picture::Cover(source.clone())]), &made, past, &none).0[0].image.as_ref(), Some(&name));
+        assert_eq!(export(found(vec![Picture::Cover(source.clone())]), &made, past, &none, &|| true).0[0].image.as_ref(), Some(&name));
         let other = dir.join("c.jpg");
         std::fs::write(&other, sample(600, 900, ImageFormat::Jpeg)).unwrap();
-        let (games, complete) = export(found(vec![Picture::Cover(other.clone())]), &made, past, &none);
+        let (games, complete) = export(found(vec![Picture::Cover(other.clone())]), &made, past, &none, &|| true);
         assert!(games[0].image.is_none() && !complete && made.join(&name).is_file());
         // L'image a changé : l'ancienne part.
-        let (games, _) = export(found(vec![Picture::Cover(other)]), &made, later, &none);
+        let (games, _) = export(found(vec![Picture::Cover(other)]), &made, later, &none, &|| true);
         assert!(!made.join(&name).is_file());
         // L'icône d'un programme.
         let png = sample(64, 64, ImageFormat::Png);
-        let (icons, _) = export(found(vec![Picture::Icon(source)]), &made, later, &|_| Some(png.clone()));
+        let (icons, _) = export(found(vec![Picture::Icon(source)]), &made, later, &|_| Some(png.clone()), &|| true);
         assert!(icons[0].image.as_ref().unwrap().ends_with(".png"));
         // Admin la range sous le nom de son contenu.
         let kept = dir.join("gardees");
@@ -263,5 +272,39 @@ pub mod tests {
         assert!(keep(&std::fs::read(made.join(icons[0].image.as_ref().unwrap())).unwrap(), &kept).is_some_and(|n| kept.join(n).is_file()));
         assert_eq!(keep(b"x", &kept), None);
         let _ = (games, std::fs::remove_dir_all(dir));
+    }
+    #[test]
+    fn les_icones_d_un_pret_tiennent_dans_une_liste() {
+        let dir = temp("icones-pret");
+        // Du bruit : la pire image pour PNG.
+        let noise = image::RgbaImage::from_fn(256, 256, |_, _| image::Rgba(rand::random::<[u8; 4]>()));
+        let mut out = Cursor::new(Vec::new());
+        noise.write_to(&mut out, ImageFormat::Png).unwrap();
+        let path = dir.join("a.png");
+        std::fs::write(&path, out.into_inner()).unwrap();
+        let mut used = 0;
+        let all: Vec<Value> = (0..60).map(|_| inline(&path, &mut used)).collect();
+        assert!(all[0].is_string() && all[59].is_null());
+        assert!(Value::from(all).to_string().len() < 1200 * 1024);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn une_session_arrete_les_images() {
+        let dir = temp("images-arret");
+        let source = dir.join("a.jpg");
+        std::fs::write(&source, sample(600, 900, ImageFormat::Jpeg)).unwrap();
+        let found: Vec<Found> = (1..=5)
+            .map(|i| {
+                let mut f = Found::new(Source::Steam, &i.to_string(), &format!("Jeu {i}"), Open::Uri("x:".into())).unwrap();
+                f.pictures = vec![Picture::Cover(source.clone())];
+                f
+            })
+            .collect();
+        let left = std::cell::Cell::new(2);
+        let go = || left.replace(left.get() - 1) > 0;
+        let (games, complete) = export(found, &dir.join("faites"), Instant::now() + Duration::from_secs(60), &|_| None, &go);
+        assert_eq!((games.iter().filter(|g| g.image.is_some()).count(), complete), (2, false));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

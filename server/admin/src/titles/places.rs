@@ -7,7 +7,8 @@ use std::time::SystemTime;
 use sha2::{Digest, Sha256};
 
 use super::registry::{Machine, Registry};
-use super::{Found, epic, gog, heroic, steam, ubisoft};
+use super::files::Go;
+use super::{Found, Source, epic, gog, heroic, is_id, steam, ubisoft};
 
 pub struct Places {
     pub steam: Option<PathBuf>,
@@ -85,25 +86,52 @@ impl Places {
         }
     }
 
-    /// Tous les jeux installés.
-    pub fn scan(&self) -> Vec<Found> {
-        let mut out = self.steam.as_deref().map(steam::scan).unwrap_or_default();
-        out.extend(self.epic_new.as_deref().map(epic::scan_new).unwrap_or_default());
-        out.extend(self.epic.as_deref().map(epic::scan).unwrap_or_default());
-        out.extend(gog::scan(self.registry.as_ref(), self.gog_cache.as_deref()));
-        out.extend(ubisoft::scan(self.registry.as_ref(), self.ubisoft_cache.as_deref()));
-        out.extend(self.heroic.iter().flat_map(|d| heroic::scan(d)));
+    /// Tous les jeux installés ; `go` est regardé entre deux fichiers.
+    pub fn scan(&self, go: Go) -> Vec<Found> {
+        let mut out = self.steam.as_deref().map(|d| steam::scan(d, go)).unwrap_or_default();
+        out.extend(self.epic_new.as_deref().map(|d| epic::scan_new(d, go)).unwrap_or_default());
+        out.extend(self.epic.as_deref().map(|d| epic::scan(d, go)).unwrap_or_default());
+        out.extend(gog::scan(self.registry.as_ref(), self.gog_cache.as_deref(), go));
+        out.extend(ubisoft::scan(self.registry.as_ref(), self.ubisoft_cache.as_deref(), go));
+        out.extend(self.heroic.iter().flat_map(|d| heroic::scan(d, go)));
         out
+    }
+
+    /// Le jeu `id` seul, dans la bibliothèque de son lanceur, avec les mêmes
+    /// priorités que [`Self::scan`] ; sans ses images.
+    pub fn find(&self, id: &str) -> Option<Found> {
+        let (source, own) = id.split_once('-').filter(|_| is_id(id))?;
+        let in_heroic = |source| self.heroic.iter().find_map(|d| heroic::find(d, source, own));
+        match source {
+            "steam" => steam::installed(self.steam.as_deref()?, own.parse().ok()?),
+            "epic" => self
+                .epic_new
+                .as_deref()
+                .and_then(|d| epic::find_new(d, own))
+                .or_else(|| epic::find(self.epic.as_deref()?, own))
+                .or_else(|| in_heroic(Source::Epic)),
+            "gog" => gog::find(self.registry.as_ref(), None, own).or_else(|| in_heroic(Source::Gog)),
+            "ubisoft" => ubisoft::find(self.registry.as_ref(), own.parse().ok()?),
+            _ => None,
+        }
+        .filter(|f| f.id == id)
+    }
+
+    /// Bibliothèques sur un disque que l'on ne lit pas.
+    pub fn left_out(&self) -> usize {
+        self.steam.as_deref().map_or(0, steam::left_out)
     }
 
     /// Les dossiers dont la date change quand un jeu ou une app arrive ou part.
     pub fn watched(&self) -> Vec<String> {
-        let mut out: Vec<PathBuf> = self.steam.as_deref().map(steam::libraries).unwrap_or_default().into_iter().map(|l| l.join("steamapps")).collect();
+        // Celles d'un disque débranché aussi : son retour fera relire.
+        let steam = self.steam.as_deref().map(steam::libraries).unwrap_or_default().into_iter().map(|l| l.join("steamapps"));
+        let mut out: Vec<PathBuf> = Vec::new();
         out.extend(self.epic.clone());
         out.extend(self.epic_new.clone());
         out.extend(self.heroic.iter().flat_map(|d| heroic::watched(d)));
         out.extend(self.menus.iter().cloned());
-        out.into_iter().filter(|p| p.is_dir()).map(|p| p.display().to_string()).collect()
+        steam.chain(out.into_iter().filter(|p| p.is_dir())).map(|p| p.display().to_string()).collect()
     }
 }
 
@@ -139,13 +167,44 @@ mod tests {
     use super::super::tests::{ids, temp, write};
     use super::*;
 
+    /// Un seul titre cherché : le même que dans la lecture entière, sans images.
+    #[test]
+    fn un_titre_se_trouve_seul() {
+        let dir = temp("seul");
+        let s = |p: &Path| p.display().to_string();
+        steam::tests::manifest(&dir.join("Steam"), 101, "Valrouge", 6, 0);
+        write(&dir.join("Steam/appcache/librarycache/101/library_600x900.jpg"), "jpg");
+        write(&dir.join("epic/a.item"), &serde_json::json!({ "DisplayName": "Col", "AppName": "Col", "CatalogNamespace": "n", "CatalogItemId": "i", "AppCategories": ["games"], "InstallLocation": s(&dir), "LaunchExecutable": "x" }).to_string());
+        write(&dir.join("neuf/installations.jsonl"), &serde_json::json!({ "installationId": "k", "complete": true, "dir": s(&dir), "namespace": "n", "itemId": "i", "artifactId": "Potager", "launchExecutable": "Potager.exe" }).to_string());
+        write(&dir.join("heroic/legendaryConfig/legendary/installed.json"), r#"{"Graines":{"title":"Graines","install_path":"/x"}}"#);
+        write(&dir.join("heroic/gog_store/installed.json"), r#"{"installed":[{"appName":"77","install_path":"/y"}]}"#);
+        write(&dir.join("heroic/store_cache/gog_library.json"), r#"{"games":[{"app_name":"77","title":"Profondeur 300"}]}"#);
+        std::fs::create_dir_all(dir.join("Rue")).unwrap();
+        let mut r = Fake::default();
+        r.set(r"SOFTWARE\Ubisoft\Launcher\Installs\635", "InstallDir", &s(&dir.join("Rue")));
+        write(&dir.join("Rue/veilleuse.exe"), "exe");
+        r.set(r"SOFTWARE\GOG.com\Games\1207", "gameName", "La Veilleuse").set(r"SOFTWARE\GOG.com\Games\1207", "path", &s(&dir.join("Rue"))).set(r"SOFTWARE\GOG.com\Games\1207", "exe", &s(&dir.join("Rue/veilleuse.exe")));
+        let p = Places { steam: Some(dir.join("Steam")), epic: Some(dir.join("epic")), epic_new: Some(dir.join("neuf")), heroic: vec![dir.join("heroic")], ..Places::none(Box::new(r)) };
+        let all = p.scan(&|| true);
+        assert_eq!(ids(&all), ["epic-Col", "epic-Graines", "epic-Potager", "gog-1207", "gog-77", "steam-101", "ubisoft-635"]);
+        for f in &all {
+            let one = p.find(&f.id).unwrap_or_else(|| panic!("{}", f.id));
+            assert_eq!((&one.open, &one.dir, one.launcher, one.updating), (&f.open, &f.dir, f.launcher, f.updating), "{}", f.id);
+            assert!(!one.pictures.iter().any(|p| matches!(p, super::super::Picture::Cover(_))));
+        }
+        for bad in ["steam-0101", "steam-9", "epic-col", "gog-../x", "ubisoft-0", "app-1", "steam", ""] {
+            assert!(p.find(bad).is_none(), "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn un_jeu_installe_change_l_empreinte() {
         let dir = temp("lieux");
         std::fs::create_dir_all(dir.join("Steam/steamapps")).unwrap();
         let places = |registry: Fake| Places { steam: Some(dir.join("Steam")), epic: Some(dir.join("absent")), menus: vec![dir.join("menu")], ..Places::none(Box::new(registry)) };
         let p = places(Fake::default());
-        assert!(p.scan().is_empty());
+        assert!(p.scan(&|| true).is_empty());
         let watched = p.watched();
         assert_eq!(watched, [dir.join("Steam").join("steamapps").display().to_string()]);
         let before = signature_with(&watched, &Fake::default());
@@ -153,7 +212,7 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(20));
         steam::tests::manifest(&dir.join("Steam"), 101, "Valrouge", 4, 0);
         assert_ne!(before, signature_with(&watched, &Fake::default()));
-        assert_eq!(ids(&p.scan()), ["steam-101"]);
+        assert_eq!(ids(&p.scan(&|| true)), ["steam-101"]);
         let mut r = Fake::default();
         let now = signature_with(&watched, &r);
         r.set(r"SOFTWARE\Ubisoft\Launcher\Installs\635", "InstallDir", "x");

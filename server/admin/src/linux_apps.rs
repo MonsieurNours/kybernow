@@ -363,6 +363,7 @@ mod station {
     use super::*;
     use crate::launch::{AgentCatalogue, AppEntry, Launch, LaunchKind, Root, Suggestion, icon_name};
     use crate::titles::open::{self, Opened, Shell};
+    use crate::titles::files::Go;
     use crate::titles::{Open, Places};
 
     fn env(name: &str) -> Option<String> {
@@ -427,7 +428,7 @@ mod station {
     }
 
     /// `work` : le dossier d'Admin où sont gardées les images des jeux.
-    pub fn read_catalogue(work: &Path) -> Result<AgentCatalogue> {
+    pub fn read_catalogue(work: &Path, go: Go) -> Result<AgentCatalogue> {
         // Dossier propre au compte ($XDG_RUNTIME_DIR, 0700), jamais un nom
         // prévisible dans /tmp, qu'un autre compte pourrait créer avant Admin
         // (ou remplacer par un lien) pour fournir ses icônes.
@@ -446,6 +447,7 @@ mod station {
         }
         let mut apps: Vec<AppEntry> = found
             .iter()
+            .take_while(|_| go())
             .map(|(id, path, e)| AppEntry {
                 id: id.clone(),
                 name: e.name.clone(),
@@ -482,7 +484,7 @@ mod station {
             Root { id: "desktop".into(), path: user_dir("DESKTOP", "Desktop") },
             Root { id: "programs".into(), path: "/opt".into() },
         ];
-        let library = crate::launch::read_library(&Places::here(), &work.join("faites"), &|p| crate::titles::files::read(p, 4 << 20));
+        let library = crate::launch::read_library(&Places::here(), &work.join("faites"), &|p| crate::titles::files::read(p, 4 << 20), go)?;
         Ok(AgentCatalogue { user: env("USER"), apps, suggestions, roots, icons_dir: out_dir.display().to_string(), library })
     }
 
@@ -492,11 +494,13 @@ mod station {
     struct Desktop;
 
     impl Shell for Desktop {
-        fn running_in(&self, dir: &Path) -> Option<u32> {
+        fn running_in(&self, dir: &Path) -> Vec<u32> {
             crate::titles::procs::running_in(dir)
         }
-        /// Wayland ne laisse pas ramener une fenêtre devant : on le dit seulement.
-        fn front(&self, _pid: u32, _dir: &Path) {}
+        /// Wayland ne laisse ni voir ni ramener une fenêtre : on dit seulement qu'il tourne.
+        fn front(&self, _pids: &[u32], _dir: &Path) -> bool {
+            true
+        }
         fn any_named(&self, names: &[&str]) -> bool {
             crate::titles::procs::any_named(names)
         }

@@ -34,10 +34,12 @@ use serde::{Deserialize, Serialize};
 
 pub use places::{Places, signature};
 
-use crate::launch::{Catalogue, Launch, LaunchKind, icon_name};
+use crate::launch::{AppEntry, Catalogue, Launch, LaunchKind, icon_name};
 
-/// Titres au plus, les jeux d'abord.
-pub const MAX_TITLES: usize = 400;
+/// Titres montrés au plus ; qui reste au-delà : [`book::Book::choose`].
+pub const MAX_TITLES: usize = 1000;
+/// Jeux que l'on accepte de trouver.
+pub const MAX_FOUND: usize = 4000;
 const MAX_NAME: usize = 120;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -155,6 +157,13 @@ pub struct Title {
     /// dans sa bibliothèque au moment de le lancer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<Launch>,
+    /// Un lanceur, gardé quand il y a trop de titres.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub launcher: bool,
+    /// Les autres identifiants du même titre : le raccourci d'un jeu, ou le jeu
+    /// d'un raccourci. Cacher l'un cache les autres.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
 }
 
 /// `A-Z a-z 0-9 . _ -` : ce qui peut entrer dans l'adresse d'un lanceur.
@@ -177,6 +186,34 @@ pub fn clean_name(name: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// Un nom pour comparer : sans casse, espaces, ponctuation ni marque (™, ®).
+pub fn same_name(name: &str) -> String {
+    let key: String = name.to_lowercase().chars().filter(|c| c.is_alphanumeric() || matches!(c, '+' | '#')).collect();
+    if key.is_empty() { name.trim().to_lowercase() } else { key }
+}
+
+/// Le jeu qu'ouvre un raccourci, quand son adresse est celle d'un lanceur.
+fn shortcut_to(a: &AppEntry) -> Option<String> {
+    let after = |text: &str, key: &str| {
+        let at = text.to_ascii_lowercase().find(key)? + key.len();
+        Some(text.get(at..)?.to_string())
+    };
+    let digits = |s: String| s.chars().take_while(char::is_ascii_digit).collect::<String>();
+    [Some(&a.id), a.exe.as_ref()].into_iter().flatten().find_map(|text| {
+        let id = ["steam://rungameid/", "steam://run/"]
+            .iter()
+            .find_map(|k| after(text, k))
+            .map(|r| format!("steam-{}", digits(r)))
+            .or_else(|| after(text, "uplay://launch/").map(|r| format!("ubisoft-{}", digits(r))))
+            .or_else(|| {
+                let app = after(text, "com.epicgames.launcher://apps/")?;
+                let app = app.split('?').next()?.replace("%3A", ":").replace("%3a", ":");
+                Some(format!("epic-{}", app.rsplit(':').next()?))
+            })?;
+        is_id(&id).then_some(id).filter(|id| !id.ends_with('-'))
+    })
+}
+
 /// Les entrées de menu qui ne sont pas des apps que l'on ouvre depuis un canapé.
 fn is_minor(id: &str, name: &str) -> bool {
     const WORDS: [&str; 16] = [
@@ -193,60 +230,85 @@ fn is_us(id: &str, name: &str) -> bool {
     name.to_lowercase().starts_with("kybernow") || id.starts_with("fr.leslignesclaires.")
 }
 
-/// Tout ce que montre l'ordinateur : les jeux des lanceurs, puis les apps ; un
-/// identifiant et un nom une seule fois (le raccourci d'un jeu s'efface devant
-/// lui). `image` rend l'image servie d'un jeu, ou d'une icône du catalogue.
-pub fn assemble(c: &Catalogue, games: Vec<Game>, image: &mut dyn FnMut(&str, bool) -> Option<String>) -> Vec<Title> {
-    let mut out: Vec<Title> = Vec::new();
-    let mut ids = std::collections::HashSet::new();
-    let mut names = std::collections::HashSet::new();
-    let mut targets = std::collections::HashSet::new();
-    let mut add = |t: Title, out: &mut Vec<Title>| {
-        if out.len() < MAX_TITLES && is_id(&t.id) && !ids.contains(&t.id) && names.insert(t.name.to_lowercase()) {
-            ids.insert(t.id.clone());
-            out.push(t);
+/// Les titres trouvés, chacun une fois.
+#[derive(Default)]
+struct List {
+    out: Vec<Title>,
+    /// Identifiants, et noms (précédés d'un zéro), de chacun.
+    at: std::collections::HashMap<String, usize>,
+}
+
+impl List {
+    /// Déjà là, sous un de ses identifiants ou sous son nom : le premier reste,
+    /// et retient les identifiants de l'autre.
+    fn add(&mut self, t: Title) {
+        if !is_id(&t.id) {
+            return;
         }
-    };
-    for g in games {
+        let name = format!("\0{}", same_name(&t.name));
+        let ids: Vec<String> = std::iter::once(t.id.clone()).chain(t.also.iter().cloned()).collect();
+        let known = ids.iter().chain([&name]).find_map(|k| self.at.get(k)).copied();
+        let i = known.unwrap_or(self.out.len());
+        match self.out.get_mut(i) {
+            Some(first) => {
+                for id in &ids {
+                    if *id != first.id && !first.also.contains(id) {
+                        first.also.push(id.clone());
+                    }
+                }
+            }
+            None => self.out.push(t),
+        }
+        for key in ids.into_iter().chain([name]) {
+            self.at.entry(key).or_insert(i);
+        }
+    }
+}
+
+/// Tout ce qu'a l'ordinateur : les jeux des lanceurs, puis les lanceurs, puis
+/// les apps ; un identifiant et un nom une seule fois (le raccourci d'un jeu
+/// s'efface devant lui). `image` : le fichier donné par l'agent, celui d'un jeu
+/// de lanceur (`launch` absent) ou une icône du catalogue.
+pub fn assemble(c: &Catalogue, games: Vec<Game>) -> Vec<Title> {
+    let mut list = List::default();
+    for g in games.into_iter().take(MAX_FOUND) {
         let Some(name) = clean_name(&g.name) else { continue };
-        let picture = g.image.as_deref().and_then(|i| image(i, true));
-        add(Title { id: g.id, name, kind: Kind::Game, source: g.source, image: picture, minor: false, played: g.played, launch: None }, &mut out);
+        list.add(Title { id: g.id, name, kind: Kind::Game, source: g.source, image: g.image, minor: false, played: g.played, launch: None, launcher: false, also: Vec::new() });
     }
     let app = |target: &str| format!("app-{}", &icon_name(target)[..16]);
     let launch = |kind, target: &str, name: &str, exe: &Option<String>, close: &Option<String>| {
         Some(Launch { kind, target: target.into(), name: name.into(), icon: None, exe: exe.clone(), close: close.clone(), close_at_end: false, skip_desktop: false })
     };
+    // Une app du menu ; un raccourci retient le jeu qu'il ouvre.
+    let entry = |a: &AppEntry, name: String, id: String, kind, source, minor| Title {
+        id,
+        kind,
+        source,
+        image: a.icon.clone(),
+        minor,
+        played: None,
+        launch: launch(LaunchKind::App, &a.id, &name, &a.exe, &None),
+        name,
+        launcher: false,
+        also: shortcut_to(a).into_iter().collect(),
+    };
     // Les jeux installés comme des apps, puis les lanceurs, puis les autres apps.
-    let entries = |game: bool| c.apps.iter().filter(move |a| a.game == game);
-    for a in entries(true) {
-        let Some(name) = clean_name(&a.name).filter(|n| !is_us(&a.id, n)) else { continue };
+    let entries = |game: bool| c.apps.iter().filter(move |a| a.game == game).filter_map(|a| Some((a, clean_name(&a.name).filter(|n| !is_us(&a.id, n))?)));
+    for (a, name) in entries(true) {
         let gog = a.gog.as_deref().filter(|g| plain(g));
         let (id, source) = gog.map_or_else(|| (app(&a.id), Source::App), |g| (format!("gog-{g}"), Source::Gog));
-        targets.insert(a.id.clone());
-        add(
-            Title { id, kind: Kind::Game, source, image: a.icon.as_deref().and_then(|i| image(i, false)), minor: false, played: None, launch: launch(LaunchKind::App, &a.id, &name, &a.exe, &None), name },
-            &mut out,
-        );
+        list.add(entry(a, name, id, Kind::Game, source, false));
     }
     for s in &c.suggestions {
         let Some(name) = clean_name(&s.name) else { continue };
-        if targets.insert(s.target.clone()) {
-            add(
-                Title { id: app(&s.target), kind: Kind::App, source: Source::App, image: s.icon.as_deref().and_then(|i| image(i, false)), minor: false, played: None, launch: launch(s.kind, &s.target, &name, &s.exe, &s.close), name },
-                &mut out,
-            );
-        }
+        let launch = launch(s.kind, &s.target, &name, &s.exe, &s.close);
+        list.add(Title { id: app(&s.target), kind: Kind::App, source: Source::App, image: s.icon.clone(), minor: false, played: None, launch, name, launcher: true, also: Vec::new() });
     }
-    for a in entries(false) {
-        let Some(name) = clean_name(&a.name).filter(|n| !is_us(&a.id, n)) else { continue };
-        if targets.insert(a.id.clone()) {
-            add(
-                Title { id: app(&a.id), kind: Kind::App, source: Source::App, image: a.icon.as_deref().and_then(|i| image(i, false)), minor: is_minor(&a.id, &name), played: None, launch: launch(LaunchKind::App, &a.id, &name, &a.exe, &None), name },
-                &mut out,
-            );
-        }
+    for (a, name) in entries(false) {
+        let minor = is_minor(&a.id, &name);
+        list.add(entry(a, name, app(&a.id), Kind::App, Source::App, minor));
     }
-    out
+    list.out
 }
 
 /// L'identifiant GOG d'une app du Mac, pour son catalogue.
@@ -307,7 +369,7 @@ pub(crate) mod tests {
             ..Default::default()
         };
         let game = |id: &str, name: &str| Game { id: id.into(), source: Source::Steam, name: name.into(), image: Some("i".into()), played: Some(5) };
-        let titles = assemble(&c, vec![game("steam-1", "Valrouge"), game("steam-1", "Autre"), game("steam 2", "Espace"), game("steam-3", " ")], &mut |n, cover| Some(format!("{n}:{cover}")));
+        let titles = assemble(&c, vec![game("steam-1", "Valrouge"), game("steam-1", "Autre"), game("steam 2", "Espace"), game("steam-3", " ")]);
         let list: Vec<(&str, Kind, Source, bool)> = titles.iter().map(|t| (t.name.as_str(), t.kind, t.source, t.minor)).collect();
         assert_eq!(
             list,
@@ -321,16 +383,39 @@ pub(crate) mod tests {
                 ("Invite de commandes", Kind::App, Source::App, true),
             ]
         );
-        assert_eq!((titles[0].id.as_str(), titles[0].image.as_deref(), &titles[0].launch), ("steam-1", Some("i:true"), &None));
-        assert_eq!((titles[1].id.as_str(), titles[1].image.as_deref()), ("gog-77", Some("0123456789abcdef.png:false")));
+        assert_eq!((titles[0].id.as_str(), titles[0].image.as_deref(), &titles[0].launch), ("steam-1", Some("i"), &None));
+        assert_eq!((titles[1].id.as_str(), titles[1].image.as_deref()), ("gog-77", Some("0123456789abcdef.png")));
         // L'identifiant d'une app ne dit rien de son chemin.
         assert!(titles[4].id.starts_with("app-") && titles[4].id.len() == 20);
         assert_eq!(titles[3].launch.as_ref().unwrap().close.as_deref(), Some("c"));
+        assert!(titles[3].launcher && !titles[4].launcher);
+        // Le jeu retient l'identifiant de son raccourci.
+        assert_eq!(titles[0].also, [format!("app-{}", &icon_name("valrouge.lnk")[..16])]);
     }
 
     #[test]
-    fn quatre_cents_titres_au_plus() {
-        let games = (1..=1000).map(|i| Game { id: format!("steam-{i}"), source: Source::Steam, name: format!("Jeu {i}"), image: None, played: None }).collect();
-        assert_eq!(assemble(&Catalogue::default(), games, &mut |_, _| None).len(), MAX_TITLES);
+    fn noms_pareils() {
+        assert_eq!(same_name("Rue Cobalt™"), same_name("RUE COBALT"));
+        assert_eq!(same_name("Profondeur : 300"), same_name("Profondeur-300"));
+        assert_ne!(same_name("C"), same_name("C++"));
+        assert_ne!(same_name("Portail"), same_name("Portail 2"));
+        assert_eq!(same_name(" !? "), "!?");
+    }
+
+    #[test]
+    fn le_jeu_d_un_raccourci() {
+        let to = |id: &str, exe: Option<&str>| shortcut_to(&AppEntry { id: id.into(), exe: exe.map(str::to_string), ..Default::default() });
+        assert_eq!(to("steam://rungameid/101", None).as_deref(), Some("steam-101"));
+        assert_eq!(to("x", Some("steam steam://run/101//-novid")).as_deref(), Some("steam-101"));
+        assert_eq!(to("uplay://launch/635/0", None).as_deref(), Some("ubisoft-635"));
+        assert_eq!(to("com.epicgames.launcher://apps/ns%3Aitem%3AColMinuit?action=launch&silent=true", None).as_deref(), Some("epic-ColMinuit"));
+        for none in ["steam://open/bigpicture", "steam://rungameid/", "com.epicgames.launcher://apps/?x", "notes"] {
+            assert_eq!(to(none, None), None, "{none}");
+        }
+        // Un raccourci au nom différent : le même titre que son jeu.
+        let c = Catalogue { apps: vec![AppEntry { id: "steam://rungameid/101".into(), name: "Jouer !".into(), ..Default::default() }], ..Default::default() };
+        let game = Game { id: "steam-101".into(), source: Source::Steam, name: "Valrouge".into(), image: None, played: None };
+        assert_eq!(assemble(&c, vec![game]).iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["Valrouge"]);
+        assert_eq!(assemble(&c, vec![])[0].also, ["steam-101"]);
     }
 }

@@ -22,8 +22,9 @@ fn list() -> impl Iterator<Item = (u32, Vec<String>)> {
         .into_iter()
 }
 
-/// Linux : l'exécutable, le dossier courant et les arguments, car un jeu
-/// Windows tourne sous Proton, dont le programme est ailleurs.
+/// Linux : l'exécutable, puis le programme que lancent ses arguments, car un
+/// jeu Windows tourne sous Proton, dont le programme est ailleurs. Ni le
+/// dossier courant ni un document ouvert ne font un jeu.
 #[cfg(not(any(windows, target_os = "macos")))]
 fn list() -> impl Iterator<Item = (u32, Vec<String>)> {
     std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| {
@@ -35,15 +36,22 @@ fn list() -> impl Iterator<Item = (u32, Vec<String>)> {
 #[cfg(not(any(windows, target_os = "macos")))]
 fn one(pid: u32) -> Vec<String> {
     let at = Path::new("/proc").join(pid.to_string());
-    let link = |n: &str| std::fs::read_link(at.join(n)).ok().map(|p| format!("{}/", p.display()));
+    let exe = std::fs::read_link(at.join("exe")).ok().map(|p| p.display().to_string());
     let args = super::files::read_proc(&at.join("cmdline")).unwrap_or_default();
-    let args = args.split(|b| *b == 0).filter(|a| a.first() == Some(&b'/')).map(|a| String::from_utf8_lossy(a).into_owned());
-    link("exe").into_iter().chain(link("cwd")).chain(args).collect()
+    exe.into_iter().chain(programs(&args)).collect()
 }
 
-/// Un processus de ce dossier.
-pub fn running_in(dir: &Path) -> Option<u32> {
-    list().find(|(pid, paths)| *pid != std::process::id() && paths.iter().any(|p| super::files::inside(p, dir))).map(|(pid, _)| pid)
+/// Les programmes nommés par une ligne de commande : le premier, un `.exe`, un script.
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn programs(cmdline: &[u8]) -> Vec<String> {
+    let args = cmdline.split(|b| *b == 0).map(|a| String::from_utf8_lossy(a).into_owned()).enumerate();
+    let program = |a: &str| [".exe", ".sh", ".x86_64", ".x86"].iter().any(|x| a.to_ascii_lowercase().ends_with(x));
+    args.filter(|(i, a)| a.starts_with('/') && (*i == 0 || program(a))).map(|(_, a)| a).collect()
+}
+
+/// Les processus de ce dossier.
+pub fn running_in(dir: &Path) -> Vec<u32> {
+    list().filter(|(pid, paths)| *pid != std::process::id() && paths.iter().any(|p| super::files::inside(p, dir))).map(|(pid, _)| pid).collect()
 }
 
 /// Ce processus tourne-t-il encore, et toujours de ce dossier ?
@@ -78,7 +86,7 @@ mod tests {
         let dir = super::super::tests::temp("procs").canonicalize().unwrap();
         let program = dir.join("jeu");
         std::fs::copy("/bin/sleep", &program).unwrap();
-        assert_eq!(running_in(&dir), None);
+        assert!(running_in(&dir).is_empty());
         let mut child = std::process::Command::new(&program).arg("30").current_dir("/").spawn().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
         let found = running_in(&dir);
@@ -87,11 +95,31 @@ mod tests {
         let _ = child.kill();
         let _ = child.wait();
         // Un Mac peut refuser la copie d'un programme du système (signature).
-        if found.is_some() {
-            assert_eq!((found, named, still), (Some(child.id()), true, true));
+        if !found.is_empty() {
+            assert_eq!((found, named, still), (vec![child.id()], true, true));
         }
         assert!(!still_in(child.id(), &dir));
-        assert_eq!(running_in(&dir), None);
+        assert!(running_in(&dir).is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn un_programme_qui_n_est_que_dans_le_dossier() {
+        let dir = super::super::tests::temp("cwd").canonicalize().unwrap();
+        std::fs::write(dir.join("notes.txt"), "").unwrap();
+        let mut child = std::process::Command::new("/usr/bin/tail").args(["-f", &dir.join("notes.txt").display().to_string()]).current_dir(&dir).stdout(std::process::Stdio::null()).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(running_in(&dir).is_empty());
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn le_programme_d_une_ligne_de_commande() {
+        let line = |a: &[&str]| programs(a.join("\0").as_bytes());
+        assert_eq!(line(&["/usr/bin/python3", "/x/proton", "waitforexitandrun", "/jeux/Col/Col.exe"]), ["/usr/bin/python3", "/jeux/Col/Col.exe"]);
+        assert_eq!(line(&["/bin/bash", "/jeux/Col/lancer.sh"]), ["/bin/bash", "/jeux/Col/lancer.sh"]);
+        assert_eq!(line(&["gedit", "/jeux/Col/notes.txt"]), Vec::<String>::new());
     }
 }

@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::files::{self, SMALL};
+use super::files::{self, Go, SMALL};
 use super::vdf::{self, Node};
 use super::{Found, Open, Picture, Source};
 
@@ -23,8 +23,18 @@ fn is_tool(name: &str) -> bool {
         || name.strip_prefix("Proton ").is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()))
 }
 
-/// Le dossier de Steam, puis ses autres bibliothèques.
+/// Le dossier de Steam, puis ses autres bibliothèques, chacune une fois.
 pub fn libraries(steam: &Path) -> Vec<PathBuf> {
+    all_libraries(steam).into_iter().filter(|l| files::reachable(l)).collect()
+}
+
+/// Bibliothèques laissées de côté : sur un disque que l'on ne lit pas
+/// ([`files::reachable`]).
+pub fn left_out(steam: &Path) -> usize {
+    all_libraries(steam).iter().filter(|l| !files::reachable(l)).count()
+}
+
+fn all_libraries(steam: &Path) -> Vec<PathBuf> {
     let mut out = vec![steam.to_path_buf()];
     let file = files::read_text(&steam.join("steamapps").join("libraryfolders.vdf"), SMALL).and_then(|t| vdf::parse(&t));
     if let Some(folders) = file.as_ref().and_then(|f| f.block("libraryfolders")) {
@@ -35,8 +45,8 @@ pub fn libraries(steam: &Path) -> Vec<PathBuf> {
                 Node::Text(t) => Some(t.as_str()),
             };
             if let Some(path) = path.and_then(files::local)
-                && !out.contains(&path)
                 && out.len() < MAX_LIBRARIES
+                && !out.iter().any(|l| known(l, &path))
             {
                 out.push(path);
             }
@@ -45,8 +55,14 @@ pub fn libraries(steam: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Une bibliothèque déjà dans la liste. Un disque que l'on ne lit pas est
+/// comparé par son nom seul.
+fn known(a: &Path, b: &Path) -> bool {
+    a == b || (files::reachable(b) && files::reachable(a) && files::same(a, b))
+}
+
 /// Un jeu d'après son manifeste ; `None` : pas (encore) installé, un outil, ou illisible.
-fn game(steam: &Path, library: &Path, manifest: &Path) -> Option<Found> {
+fn game(library: &Path, manifest: &Path) -> Option<Found> {
     let file = vdf::parse(&files::read_text(manifest, SMALL)?)?;
     let app = file.block("AppState")?;
     let appid = u32::try_from(app.number("appid")?).ok().filter(|id| *id > 0)?;
@@ -59,7 +75,6 @@ fn game(steam: &Path, library: &Path, manifest: &Path) -> Option<Found> {
     found.dir = app.text("installdir").and_then(|d| files::below(&library.join("steamapps").join("common"), d));
     found.played = app.number("LastPlayed").filter(|at| *at > 0);
     found.updating = flags & (UPDATE_REQUIRED | UPDATE_PAUSED | UPDATE_STARTED) != 0;
-    found.pictures = covers(steam, appid).into_iter().map(Picture::Cover).collect();
     Some(found)
 }
 
@@ -67,16 +82,24 @@ fn is_manifest(path: &Path) -> bool {
     path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("appmanifest_") && n.ends_with(".acf"))
 }
 
-/// Le jeu `appid`, s'il est installé.
+/// Le jeu `appid`, s'il est installé ; sans chercher ses images.
 pub fn installed(steam: &Path, appid: u32) -> Option<Found> {
-    libraries(steam).iter().find_map(|l| game(steam, l, &l.join("steamapps").join(format!("appmanifest_{appid}.acf"))))
+    libraries(steam).iter().find_map(|l| game(l, &l.join("steamapps").join(format!("appmanifest_{appid}.acf"))))
 }
 
-pub fn scan(steam: &Path) -> Vec<Found> {
-    libraries(steam)
-        .iter()
-        .flat_map(|library| files::entries(&library.join("steamapps")).into_iter().filter(|p| is_manifest(p)).filter_map(|m| game(steam, library, &m)))
-        .collect()
+pub fn scan(steam: &Path, go: Go) -> Vec<Found> {
+    let mut out: Vec<Found> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for library in libraries(steam) {
+        for m in files::entries(&library.join("steamapps")).into_iter().filter(|p| is_manifest(p)).take_while(|_| go()) {
+            // Dans deux bibliothèques : la première, comme Steam.
+            let Some(mut g) = game(&library, &m).filter(|g| seen.insert(g.id.clone())) else { continue };
+            let appid = g.id.trim_start_matches("steam-").parse().unwrap_or(0);
+            g.pictures = covers(steam, appid).into_iter().map(Picture::Cover).collect();
+            out.push(g);
+        }
+    }
+    out
 }
 
 /// Les fichiers d'une image dans le cache de la bibliothèque : anciens noms
@@ -145,7 +168,7 @@ pub mod tests {
         write(&steam.join("steamapps/appmanifest_12.acf"), "\"AppState\" { \"appid\" \"12&calc\" \"name\" \"X\" \"StateFlags\" \"4\" }");
 
         assert_eq!(libraries(&steam), [steam.clone(), second.clone()]);
-        let found = scan(&steam);
+        let found = scan(&steam, &|| true);
         assert_eq!(ids(&found), ["steam-101", "steam-102", "steam-103"]);
         let valrouge = found.iter().find(|f| f.id == "steam-101").unwrap();
         assert_eq!((valrouge.name.as_str(), valrouge.played, valrouge.updating), ("Valrouge", Some(1_760_000_000), false));
@@ -156,16 +179,34 @@ pub mod tests {
     }
 
     #[test]
+    fn une_bibliotheque_ecrite_deux_fois_est_lue_une_fois() {
+        let dir = temp("steam-casse");
+        let steam = dir.join("Program Files/Steam");
+        write(&steam.join("steamapps/libraryfolders.vdf"), &format!("\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} \"1\" {{ \"path\" \"{}\" }} }}", steam.display(), dir.join("Autre").display()));
+        manifest(&steam, 101, "Valrouge", 4, 0);
+        manifest(&dir.join("Autre"), 101, "Valrouge", 4, 0);
+        if !cfg!(target_os = "linux") {
+            let lower = dir.join("program files/steam");
+            assert_eq!(libraries(&lower), [lower.clone(), dir.join("Autre")]);
+            assert_eq!(ids(&scan(&lower, &|| true)), ["steam-101"]);
+        }
+        assert_eq!((libraries(&steam).len(), scan(&steam, &|| true).len(), left_out(&steam)), (2, 1, 0));
+        // Une session commence : plus aucun fichier n'est ouvert.
+        assert!(scan(&steam, &|| false).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn la_jaquette_choisie_passe_avant_celle_de_steam() {
         let steam = temp("steam-jaquettes");
         manifest(&steam, 101, "Valrouge", 4, 0);
-        assert!(scan(&steam)[0].pictures.is_empty());
+        assert!(scan(&steam, &|| true)[0].pictures.is_empty());
         let new = steam.join("appcache/librarycache/101/abc/library_600x900.jpg");
         write(&new, "jpg");
-        assert_eq!(scan(&steam)[0].pictures, [Picture::Cover(new.clone())]);
+        assert_eq!(scan(&steam, &|| true)[0].pictures, [Picture::Cover(new.clone())]);
         let mine = steam.join("userdata/7/config/grid/101p.png");
         write(&mine, "png");
-        assert_eq!(scan(&steam)[0].pictures, [Picture::Cover(mine), Picture::Cover(new)]);
+        assert_eq!(scan(&steam, &|| true)[0].pictures, [Picture::Cover(mine), Picture::Cover(new)]);
         let _ = std::fs::remove_dir_all(steam);
     }
 
@@ -173,7 +214,7 @@ pub mod tests {
     fn un_dossier_de_jeu_reste_dans_la_bibliotheque() {
         let steam = temp("steam-dossier");
         write(&steam.join("steamapps/appmanifest_1.acf"), "\"AppState\" { \"appid\" \"1\" \"name\" \"X\" \"StateFlags\" \"4\" \"installdir\" \"../../..\" }");
-        assert_eq!(scan(&steam)[0].dir, None);
+        assert_eq!(scan(&steam, &|| true)[0].dir, None);
         let _ = std::fs::remove_dir_all(steam);
     }
 }

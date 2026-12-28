@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use super::files::{self, LIST};
+use super::files::{self, Go, LIST};
 use super::registry::Registry;
 use super::{Found, Open, Picture, Source};
 
@@ -13,17 +13,9 @@ const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
 
 /// `own_cache` : le cache du compte (`%LOCALAPPDATA%\Ubisoft Game Launcher\cache`) ;
 /// avant, il était dans le dossier du lanceur.
-pub fn scan(registry: &dyn Registry, own_cache: Option<&Path>) -> Vec<Found> {
-    let installs = format!(r"{LAUNCHER}\Installs");
-    let games: Vec<(u32, PathBuf)> = registry
-        .children(&installs)
-        .into_iter()
-        .filter_map(|id| {
-            let dir = files::local(&registry.text(&format!(r"{installs}\{id}"), "InstallDir")?).filter(|d| d.is_dir())?;
-            Some((id.parse().ok().filter(|n| *n > 0)?, dir))
-        })
-        .collect();
-    if games.is_empty() {
+pub fn scan(registry: &dyn Registry, own_cache: Option<&Path>, go: Go) -> Vec<Found> {
+    let games: Vec<u32> = registry.children(&format!(r"{LAUNCHER}\Installs")).into_iter().filter_map(|id| id.parse().ok()).collect();
+    if games.is_empty() || !go() {
         return Vec::new();
     }
     let old = registry.text(LAUNCHER, "InstallDir").and_then(|d| files::local(&d)).map(|d| d.join("cache"));
@@ -31,16 +23,25 @@ pub fn scan(registry: &dyn Registry, own_cache: Option<&Path>) -> Vec<Found> {
     images.extend(own_cache.map(self::images).unwrap_or_default());
     games
         .into_iter()
-        .filter_map(|(id, dir)| {
-            let entry = format!(r"{UNINSTALL}\Uplay Install {id}");
-            let name = registry.text(&entry, "DisplayName").or_else(|| Some(dir.file_name()?.to_str()?.to_string()))?;
-            let mut found = Found::new(Source::Ubisoft, &id.to_string(), &name, Open::Uri(format!("uplay://launch/{id}/0")))?;
-            let icon = registry.text(&entry, "DisplayIcon").and_then(|i| files::local(i.trim_matches('"'))).filter(|p| p.is_file());
-            found.pictures = images.get(&id).cloned().map(Picture::Cover).into_iter().chain(icon.map(Picture::Icon)).collect();
-            found.dir = Some(dir);
+        .take_while(|_| go())
+        .filter_map(|id| {
+            let mut found = find(registry, id)?;
+            found.pictures.splice(0..0, images.remove(&id).map(Picture::Cover));
             Some(found)
         })
         .collect()
+}
+
+/// L'installation `id` ; son icône est sa seule image.
+pub fn find(registry: &dyn Registry, id: u32) -> Option<Found> {
+    let dir = files::local(&registry.text(&format!(r"{LAUNCHER}\Installs\{id}"), "InstallDir")?).filter(|d| id > 0 && d.is_dir())?;
+    let entry = format!(r"{UNINSTALL}\Uplay Install {id}");
+    let name = registry.text(&entry, "DisplayName").or_else(|| Some(dir.file_name()?.to_str()?.to_string()))?;
+    let mut found = Found::new(Source::Ubisoft, &id.to_string(), &name, Open::Uri(format!("uplay://launch/{id}/0")))?;
+    let icon = registry.text(&entry, "DisplayIcon").and_then(|i| files::local(i.trim_matches('"'))).filter(|p| p.is_file());
+    found.pictures = icon.map(Picture::Icon).into_iter().collect();
+    found.dir = Some(dir);
+    Some(found)
 }
 
 /// L'image de chaque installation, d'après `configuration/configurations` : une
@@ -103,7 +104,7 @@ mod tests {
         write(&dir.join("Launcher/cache/assets/rue.jpg"), "jpg");
         write(&dir.join("Launcher/secret.jpg"), "jpg");
 
-        let found = scan(&r, None);
+        let found = scan(&r, None, &|| true);
         assert_eq!(ids(&found), ["ubisoft-635", "ubisoft-720"]);
         let rue = found.iter().find(|f| f.id == "ubisoft-635").unwrap();
         assert_eq!((rue.name.as_str(), &rue.open), ("Rue Cobalt™", &Open::Uri("uplay://launch/635/0".into())));

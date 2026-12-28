@@ -75,12 +75,14 @@ private func running(_ exe: String) -> [NSRunningApplication] {
     NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == exe || $0.bundleURL?.path == exe }
 }
 
-/// Met devant l'app qui tourne depuis ce dossier.
+/// Met devant l'app à fenêtres qui tourne depuis ce dossier ; faux s'il n'y en a pas.
 private func front(_ dir: String) -> Bool {
     let root = URL(fileURLWithPath: dir).standardizedFileURL.path.lowercased() + "/"
     let inside: (URL?) -> Bool = { ($0?.standardizedFileURL.path.lowercased()).map { $0.hasPrefix(root) } ?? false }
     let app = NSWorkspace.shared.runningApplications.first { $0.activationPolicy == .regular && (inside($0.bundleURL) || inside($0.executableURL)) }
-    return app?.activate(options: [.activateAllWindows]) ?? false
+    guard let app else { return false }
+    app.activate(options: [.activateAllWindows])
+    return true
 }
 
 private func openApp(_ url: URL) throws -> NSRunningApplication? {

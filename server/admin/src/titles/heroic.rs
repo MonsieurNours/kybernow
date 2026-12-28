@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::files::{self, LIST};
+use super::files::{self, Go, LIST};
 use super::{Found, Open, Picture, Source, plain};
 
 fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
@@ -45,20 +45,34 @@ fn game(source: Source, runner: &str, app: &str, installed: &Value, known: Optio
 }
 
 /// `root` : le dossier de réglages de Heroic.
-pub fn scan(root: &Path) -> Vec<Found> {
+pub fn scan(root: &Path, go: Go) -> Vec<Found> {
     let mut out = Vec::new();
     if let Some(Value::Object(installed)) = files::read_json(&legendary(root).join("installed.json"), LIST) {
         let known = library(root, "legendary_library.json", "library");
-        out.extend(installed.iter().filter_map(|(app, v)| game(Source::Epic, "legendary", app, v, known.get(app))));
+        out.extend(installed.iter().take_while(|_| go()).filter_map(|(app, v)| game(Source::Epic, "legendary", app, v, known.get(app))));
     }
     if let Some(v) = files::read_json(&root.join("gog_store").join("installed.json"), LIST) {
         let known = library(root, "gog_library.json", "games");
-        out.extend(v.get("installed").and_then(Value::as_array).into_iter().flatten().filter_map(|v| {
+        out.extend(v.get("installed").and_then(Value::as_array).into_iter().flatten().take_while(|_| go()).filter_map(|v| {
             let app = text(v, "appName")?;
             game(Source::Gog, "gog", app, v, known.get(app))
         }));
     }
     out
+}
+
+/// Le jeu `app`, s'il est installé ; sans ouvrir la liste de ce que l'on
+/// possède, donc sous son identifiant si son nom n'est que là.
+pub fn find(root: &Path, source: Source, app: &str) -> Option<Found> {
+    let named = Some((app.to_string(), Vec::new()));
+    match source {
+        Source::Epic => game(source, "legendary", app, files::read_json(&legendary(root).join("installed.json"), LIST)?.get(app)?, named.as_ref()),
+        Source::Gog => {
+            let v = files::read_json(&root.join("gog_store").join("installed.json"), LIST)?;
+            game(source, "gog", app, v.get("installed")?.as_array()?.iter().find(|g| text(g, "appName") == Some(app))?, named.as_ref())
+        }
+        _ => None,
+    }
 }
 
 fn legendary(root: &Path) -> PathBuf {
@@ -96,14 +110,14 @@ mod tests {
         write(&root.join("gog_store/installed.json"), &json!({ "installed": [{ "appName": "77", "install_path": "/jeux/300" }, { "appName": "78", "install_path": "/jeux/sans-nom" }, 5] }).to_string());
         write(&root.join("store_cache/gog_library.json"), &json!({ "games": [{ "app_name": "77", "title": "Profondeur 300" }] }).to_string());
 
-        let found = scan(&root);
+        let found = scan(&root, &|| true);
         assert_eq!(ids(&found), ["epic-Potager", "gog-77"]);
         let potager = found.iter().find(|f| f.id == "epic-Potager").unwrap();
         assert_eq!((&potager.open, potager.launcher), (&Open::Uri("heroic://launch?appName=Potager&runner=legendary".into()), Some("Heroic")));
         assert_eq!(potager.pictures, [Picture::Cover(art(&format!("{url}?h=400&resize=1&w=300")))]);
-        assert!(scan(&root.join("absent")).is_empty());
+        assert!(scan(&root.join("absent"), &|| true).is_empty());
         write(&root.join("gog_store/installed.json"), "[[[");
-        assert_eq!(ids(&scan(&root)), ["epic-Potager"]);
+        assert_eq!(ids(&scan(&root, &|| true)), ["epic-Potager"]);
         let _ = std::fs::remove_dir_all(root);
     }
 }

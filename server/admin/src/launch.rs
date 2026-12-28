@@ -39,7 +39,7 @@ use serde_json::{Value, json};
 use crate::activity::Activity;
 use crate::display::now_secs;
 use crate::i18n::Msg;
-use crate::titles::{self, book::Book, open::{Asked, Opened}, pictures};
+use crate::titles::{self, book::Book, files::Go, open::{Asked, Opened}, pictures};
 
 const DIR: &str = "apps";
 /// Une icône telle que le système la donne.
@@ -58,6 +58,9 @@ const AGENT_TIMEOUT_MS: u32 = 30_000;
 const READ_TIMEOUT_MS: u32 = 120_000;
 /// Temps passé au plus à faire des images, par lecture.
 const PICTURES_WITHIN: Duration = Duration::from_secs(12);
+/// Mac, Linux : une lecture plus longue est abandonnée (un disque qui ne répond pas).
+#[cfg_attr(windows, allow(dead_code))]
+const READ_WITHIN: Duration = Duration::from_secs(120);
 /// Entre deux regards sur les dossiers des jeux, puis entre deux lectures.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 const READ_EVERY: Duration = Duration::from_secs(120);
@@ -178,6 +181,15 @@ pub struct Catalogue {
     /// Des images restent à faire.
     #[serde(default)]
     pub unfinished: bool,
+    /// Titres laissés de côté, au-delà de `titles::MAX_TITLES`.
+    #[serde(default)]
+    pub cut: usize,
+    /// Mac : bibliothèques sur un disque externe, pas lues tant qu'on ne l'a
+    /// pas demandé ; et si on l'a demandé.
+    #[serde(default)]
+    pub left_out: usize,
+    #[serde(default)]
+    pub outside: bool,
 }
 
 /// Ce que l'agent `apps` renvoie (écrit avec le compte de l'utilisateur).
@@ -203,16 +215,95 @@ pub struct Library {
     pub unfinished: bool,
     pub watched: Vec<String>,
     pub signature: String,
+    /// Jeux trouvés au-delà de `titles::MAX_FOUND`.
+    #[serde(default)]
+    pub cut: usize,
+    #[serde(default)]
+    pub left_out: usize,
 }
 
 /// Lit les bibliothèques des lanceurs, et fait leurs images dans `pictures`.
+/// `go` faux : une session commence, la lecture s'arrête et ne rend rien.
 #[cfg_attr(not(any(windows, target_os = "macos", target_os = "linux")), allow(dead_code))]
-pub fn read_library(places: &titles::Places, pictures: &Path, program_icon: &dyn Fn(&Path) -> Option<Vec<u8>>) -> Library {
+pub fn read_library(places: &titles::Places, pictures: &Path, program_icon: &dyn Fn(&Path) -> Option<Vec<u8>>, go: Go) -> Result<Library> {
     let watched = places.watched();
     // L'empreinte d'abord : un jeu installé pendant la lecture fera relire.
     let signature = titles::signature(&watched);
-    let (games, complete) = pictures::export(places.scan(), pictures, Instant::now() + PICTURES_WITHIN, program_icon);
-    Library { games, pictures_dir: pictures.display().to_string(), unfinished: !complete, watched, signature }
+    let mut found = places.scan(go);
+    // Les derniers joués d'abord : leurs images aussi.
+    found.sort_by_key(|f| std::cmp::Reverse(f.played));
+    let cut = found.len().saturating_sub(titles::MAX_FOUND);
+    found.truncate(titles::MAX_FOUND);
+    let (games, complete) = pictures::export(found, pictures, Instant::now() + PICTURES_WITHIN, program_icon, go);
+    if !go() {
+        bail!(STOPPED);
+    }
+    Ok(Library { games, pictures_dir: pictures.display().to_string(), unfinished: !complete, watched, signature, cut, left_out: places.left_out() })
+}
+
+const STOPPED: &str = "lecture arrêtée : une session commence";
+
+/// Lit à part, après tout le reste, `within` au plus : un disque qui ne répond
+/// pas ne retient que ce fil, et une seule lecture à la fois.
+#[cfg_attr(windows, allow(dead_code))]
+fn apart<T: Send + 'static>(within: Duration, go: Go, read: impl FnOnce(Go) -> Result<T> + Send + 'static) -> Result<T> {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    static READING: AtomicBool = AtomicBool::new(false);
+    struct Done;
+    impl Drop for Done {
+        fn drop(&mut self) {
+            READING.store(false, SeqCst);
+        }
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let end = Instant::now() + within;
+    while READING.swap(true, SeqCst) {
+        if !go() {
+            bail!(STOPPED);
+        }
+        if Instant::now() >= end {
+            bail!("la lecture d'avant n'est pas finie");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let done = Done;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let stopped = stop.clone();
+    std::thread::Builder::new().name("lecture".into()).spawn(move || {
+        let _done = done;
+        step_back();
+        let _ = tx.send(read(&|| !stopped.load(SeqCst)));
+    })?;
+    loop {
+        use std::sync::mpsc::RecvTimeoutError::{Disconnected, Timeout};
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(r) => return r,
+            Err(Disconnected) => bail!("lecture interrompue"),
+            Err(Timeout) => {}
+        }
+        let late = Instant::now() >= end;
+        if late || !go() {
+            stop.store(true, SeqCst);
+            bail!("{}", if late { "lecture trop longue" } else { STOPPED });
+        }
+    }
+}
+
+/// Ce fil passe après ce que fait la personne, disque compris.
+#[cfg_attr(windows, allow(dead_code))]
+fn step_back() {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_UTILITY, 0);
+    }
+    // Sous Linux, l'un et l'autre valent pour le seul fil qui les demande.
+    #[cfg(target_os = "linux")]
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+        const PROCESS: i32 = 1;
+        const IDLE: i32 = 3 << 13;
+        libc::syscall(libc::SYS_ioprio_set, PROCESS, 0, IDLE);
+    }
 }
 
 /// L'app ouverte en ce moment par Admin, et pour qui.
@@ -222,6 +313,8 @@ struct Running {
     device_name: String,
     launch: Launch,
     pid: Option<u32>,
+    /// Choisi à l'accueil : le fil d'Admin ne le nomme pas.
+    title: bool,
 }
 
 /// Où en est le titre choisi à l'accueil (docs/titres.md, « Lancement »).
@@ -300,14 +393,15 @@ impl Wanted {
 
 /// Ce que le lanceur demande à l'ordinateur (simulé dans les essais).
 pub trait Computer: Send + Sync {
-    fn read(&self, work: &Path) -> Result<AgentCatalogue>;
+    /// `go` faux : une session commence, s'arrêter tout de suite.
+    fn read(&self, work: &Path, go: Go) -> Result<AgentCatalogue>;
     fn locked(&self) -> bool;
     fn launch(&self, launch: &Launch) -> Result<Value>;
     fn close(&self, launch: &Launch, pid: Option<u32>) -> Result<Value>;
     /// Ouvre un jeu par son identifiant, relu dans sa bibliothèque.
     fn open_title(&self, id: &str) -> Result<Opened>;
-    /// Un programme de ce dossier tourne.
-    fn runs_in(&self, dir: &Path) -> Option<u32>;
+    /// Un programme de ce dossier tourne, hors de ceux de `but`.
+    fn runs_in(&self, dir: &Path, but: &[u32]) -> Option<u32>;
     /// Celui-là tourne encore.
     fn still_in(&self, pid: u32, dir: &Path) -> bool;
 }
@@ -315,8 +409,14 @@ pub trait Computer: Send + Sync {
 struct ThisComputer;
 
 impl Computer for ThisComputer {
-    fn read(&self, work: &Path) -> Result<AgentCatalogue> {
-        platform::read_catalogue(work)
+    fn read(&self, work: &Path, go: Go) -> Result<AgentCatalogue> {
+        #[cfg(windows)]
+        return platform::read_catalogue(work, go);
+        #[cfg(not(windows))]
+        {
+            let work = work.to_path_buf();
+            apart(READ_WITHIN, go, move |go| platform::read_catalogue(&work, go))
+        }
     }
     fn locked(&self) -> bool {
         platform::session_locked()
@@ -330,8 +430,8 @@ impl Computer for ThisComputer {
     fn open_title(&self, id: &str) -> Result<Opened> {
         platform::open_title(id)
     }
-    fn runs_in(&self, dir: &Path) -> Option<u32> {
-        titles::procs::running_in(dir)
+    fn runs_in(&self, dir: &Path, but: &[u32]) -> Option<u32> {
+        titles::procs::running_in(dir).into_iter().find(|p| !but.contains(p))
     }
     fn still_in(&self, pid: u32, dir: &Path) -> bool {
         titles::procs::still_in(pid, dir)
@@ -367,6 +467,9 @@ struct State {
     keep: Option<(String, String, Instant)>,
 }
 
+/// L'ordinateur sert : une session, un partage, un prêt.
+pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
+
 type EventSink = Arc<dyn Fn(&str, Msg) + Send + Sync>;
 
 pub struct Launcher {
@@ -384,6 +487,7 @@ pub struct Launcher {
     looked: Mutex<(Option<Instant>, Option<Instant>)>,
     /// Un titre a disparu : relire, même si rien d'autre ne le dit.
     stale: std::sync::atomic::AtomicBool,
+    busy: Mutex<Option<Busy>>,
 }
 
 impl Launcher {
@@ -403,6 +507,7 @@ impl Launcher {
             pace,
             looked: Mutex::new((None, None)),
             stale: std::sync::atomic::AtomicBool::new(false),
+            busy: Mutex::new(None),
         })
     }
 
@@ -435,6 +540,7 @@ impl Launcher {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        titles::files::allow_outside(c.outside);
         *cached = Some(c.clone());
         c
     }
@@ -442,12 +548,22 @@ impl Launcher {
     /// Relit le menu Démarrer et les suggestions (bloquant : l'agent tourne
     /// dans la session de l'utilisateur), et garde le résultat. Sans
     /// utilisateur connecté, le catalogue précédent reste, avec l'erreur.
+    /// Demandé par quelqu'un : les disques externes du Mac sont lus aussi, et
+    /// le seront ensuite ; une session qui commence arrête tout de même.
     pub fn refresh(&self) -> Catalogue {
+        let busy = self.busy.lock().unwrap().clone();
+        let already = busy.as_ref().is_none_or(|b| b());
+        self.read_again(true, &|| already || !busy.as_ref().is_some_and(|b| b()))
+    }
+
+    fn read_again(&self, asked: bool, go: Go) -> Catalogue {
         let _one = self.refresh_lock.lock().unwrap();
         let mut previous = self.catalogue();
+        let outside = previous.outside || asked;
+        titles::files::allow_outside(outside);
         self.looked.lock().unwrap().1 = Some(Instant::now());
         self.stale.store(false, std::sync::atomic::Ordering::SeqCst);
-        match self.computer.read(&self.dir) {
+        match self.computer.read(&self.dir, go) {
             Ok(agent) => {
                 let icons = self.icons_dir();
                 let _ = std::fs::create_dir_all(&icons);
@@ -456,6 +572,9 @@ impl Launcher {
                 let read_as_user = |path: &Path, max: u64| platform::as_user(|| titles::files::read(path, max)).flatten();
                 let mut kept = Vec::new();
                 for icon in agent.apps.iter().filter_map(|a| a.icon.as_deref()).chain(agent.suggestions.iter().filter_map(|s| s.icon.as_deref())) {
+                    if !go() {
+                        return self.read_later(previous);
+                    }
                     if !icon_name_ok(icon) {
                         continue;
                     }
@@ -502,22 +621,30 @@ impl Launcher {
                     watched: library.watched,
                     signature: library.signature,
                     unfinished: library.unfinished,
+                    cut: 0,
+                    left_out: library.left_out,
+                    outside,
                 };
                 let pictures_dir = self.pictures_dir();
                 let _ = std::fs::create_dir_all(&pictures_dir);
-                let titles = titles::assemble(&catalogue, library.games, &mut |name, game| {
-                    let bytes = if game {
-                        read_as_user(&pictures::made(&library.pictures_dir, name)?, pictures::MAX_SERVED)?
-                    } else {
-                        titles::files::read(&icons.join(name), pictures::MAX_SERVED)?
-                    };
-                    pictures::keep(&bytes, &pictures_dir)
-                });
+                let (mut titles, cut) = self.book.choose(titles::assemble(&catalogue, library.games));
+                catalogue.cut = cut + library.cut;
+                for t in &mut titles {
+                    if !go() {
+                        return self.read_later(previous);
+                    }
+                    // Un jeu de lanceur : l'image faite par l'agent ; sinon, l'icône déjà gardée.
+                    let bytes = t.image.take().and_then(|name| match t.launch {
+                        None => read_as_user(&pictures::made(&library.pictures_dir, &name)?, pictures::MAX_SERVED),
+                        Some(_) => titles::files::read(&icons.join(name), pictures::MAX_SERVED),
+                    });
+                    t.image = bytes.and_then(|b| pictures::keep(&b, &pictures_dir));
+                }
                 pictures::clean(&pictures_dir, &titles.iter().filter_map(|t| t.image.clone()).collect::<Vec<_>>());
                 catalogue.titles = Some(titles);
                 let _ = std::fs::create_dir_all(&self.dir);
                 if let Ok(bytes) = serde_json::to_vec_pretty(&catalogue) {
-                    let _ = std::fs::write(self.dir.join(CATALOGUE_FILE), bytes);
+                    let _ = titles::files::write_whole(&self.dir.join(CATALOGUE_FILE), &bytes);
                 }
                 tracing::info!(
                     "catalogue des apps relu : {} apps, {} suggestions, {} titres ({})",
@@ -529,6 +656,7 @@ impl Launcher {
                 *self.catalogue.lock().unwrap() = Some(catalogue.clone());
                 catalogue
             }
+            Err(_) if !go() => self.read_later(previous),
             Err(e) => {
                 tracing::warn!("catalogue des apps : {e:#}");
                 previous.error = Some(format!("{e:#}"));
@@ -536,6 +664,14 @@ impl Launcher {
                 previous
             }
         }
+    }
+
+    /// Une session a commencé pendant la lecture : rien n'en est gardé, la
+    /// liste d'avant reste, et sera relue dès que l'ordinateur ne sert plus.
+    fn read_later(&self, previous: Catalogue) -> Catalogue {
+        self.stale.store(true, std::sync::atomic::Ordering::SeqCst);
+        *self.looked.lock().unwrap() = (None, None);
+        previous
     }
 
     /// Chemin d'une icône du catalogue, si le nom est sain et le fichier là.
@@ -565,11 +701,13 @@ impl Launcher {
     }
 
     /// Un appareil regarde l'accueil : si un jeu ou une app est arrivé ou
-    /// parti, la liste est relue en fond. Rien tant que l'ordinateur sert.
-    pub fn look(self: &Arc<Self>, busy: bool) {
+    /// parti, la liste est relue en fond. Rien tant que l'ordinateur sert, et
+    /// une lecture commencée s'arrête dès qu'il sert.
+    pub fn look(self: &Arc<Self>, busy: Busy) {
+        self.busy.lock().unwrap().get_or_insert_with(|| busy.clone());
         {
             let mut looked = self.looked.lock().unwrap();
-            if busy || looked.0.is_some_and(|at| at.elapsed() < LOOK_EVERY) {
+            if busy() || looked.0.is_some_and(|at| at.elapsed() < LOOK_EVERY) {
                 return;
             }
             looked.0 = Some(Instant::now());
@@ -585,7 +723,7 @@ impl Launcher {
             // Personne d'ouvert : la liste gardée reste.
             let same = || platform::as_user(|| titles::signature(&c.watched)).is_none_or(|s| s == c.signature);
             if !known || !same() {
-                me.refresh();
+                me.read_again(false, &|| !busy());
             }
         });
     }
@@ -731,7 +869,7 @@ impl Launcher {
                 let pid = v["pid"].as_u64().map(|p| p as u32);
                 let mut s = self.state.lock().unwrap();
                 let pid = pid.or(s.running.as_ref().and_then(|r| r.pid));
-                s.running = Some(Running { device_id: device_id.to_string(), device_name: device_name.to_string(), launch: launch.clone(), pid });
+                s.running = Some(Running { device_id: device_id.to_string(), device_name: device_name.to_string(), launch: launch.clone(), pid, title: false });
                 drop(s);
                 let key = if front {
                     "events.launchFront"
@@ -817,7 +955,7 @@ impl Launcher {
             self.computer.launch(&wanted.launch).map(|v| {
                 pid = v["pid"].as_u64().map(|p| p as u32);
                 let asked = if v["front"].as_bool().unwrap_or(false) { Asked::Front } else { Asked::Starting };
-                Opened { asked, dir: None, launcher: None }
+                Opened { asked, dir: None, launcher: None, before: Vec::new() }
             })
         } else {
             self.computer.open_title(&wanted.title.id)
@@ -850,24 +988,24 @@ impl Launcher {
                 t.open_since = (opened.asked == Asked::Front && dir.is_some()).then(Instant::now);
             });
             if here.is_some() {
-                s.running = Some(Running { device_id: device_id.into(), device_name: device_name.into(), launch: wanted.launch.clone(), pid });
+                s.running = Some(Running { device_id: device_id.into(), device_name: device_name.into(), launch: wanted.launch.clone(), pid, title: true });
             }
             here.is_some()
         };
         self.event("info", Msg::new("events.titleOpened").with("name", device_name));
         self.book.played(&wanted.title.id, &wanted.who, at);
         if let (true, Some(dir)) = (here, dir) {
-            self.follow(turn, &dir, opened.asked);
+            self.follow(turn, &dir, opened.asked, &opened.before);
         }
     }
 
     /// Un jeu demandé : le voir ouvert, puis le voir se fermer. Un relevé des
     /// processus toutes les 3 s jusqu'à ce qu'il s'ouvre ; ensuite, un regard
     /// toutes les 20 s sur ce seul processus.
-    fn follow(&self, turn: u64, dir: &Path, asked: Asked) {
+    fn follow(&self, turn: u64, dir: &Path, asked: Asked, before: &[u32]) {
         let started = Instant::now();
         let mut pid = loop {
-            if let Some(pid) = self.computer.runs_in(dir) {
+            if let Some(pid) = self.computer.runs_in(dir, before) {
                 break pid;
             }
             // Une mise à jour peut durer : on ne dit pas « pas vu » pendant ce temps.
@@ -896,7 +1034,7 @@ impl Launcher {
             }
             // Un programme de démarrage a pu laisser la place au jeu.
             std::thread::sleep(self.pace.look);
-            match self.computer.runs_in(dir) {
+            match self.computer.runs_in(dir, before) {
                 Some(next) => pid = next,
                 None => break,
             }
@@ -939,6 +1077,7 @@ impl Launcher {
             (r, keep)
         };
         match keep {
+            Some(next) if running.title => self.event("info", Msg::new("events.titleKept").with("next", next)),
             Some(next) => self.event("info", Msg::new("events.launchKept").with("app", running.launch.name.as_str()).with("next", next)),
             None => self.close_blocking(&running),
         }
@@ -950,6 +1089,8 @@ impl Launcher {
         }
         let app = running.launch.name.as_str();
         match self.computer.close(&running.launch, running.pid) {
+            Ok(_) if running.title => self.event("info", Msg::new("events.titleClosed").with("name", running.device_name.as_str())),
+            Err(_) if running.title => self.event("warn", Msg::new("events.titleCloseFailed").with("name", running.device_name.as_str())),
             Ok(_) => self.event("info", Msg::new("events.launchClosed").with("app", app).with("name", running.device_name.as_str())),
             Err(e) => self.event("warn", Msg::new("events.launchCloseFailed").with("app", app).with("error", format!("{e:#}"))),
         }
@@ -1153,10 +1294,10 @@ mod platform {
     use crate::display::agent;
 
     /// Lit le catalogue par l'agent, dans la session de l'utilisateur.
-    pub fn read_catalogue(_work: &Path) -> Result<AgentCatalogue> {
+    pub fn read_catalogue(_work: &Path, go: Go) -> Result<AgentCatalogue> {
         let icons = agent::user_local_app_data()?.join("KyberNow").join(DIR).join(ICONS_DIR);
         let args = vec!["apps".to_string(), "--icons".into(), icons.display().to_string()];
-        let value = agent::run_as_user(&args, READ_TIMEOUT_MS)?;
+        let value = agent::run_as_user_while(&args, READ_TIMEOUT_MS, go)?;
         Ok(serde_json::from_value(value)?)
     }
 
@@ -1363,18 +1504,12 @@ mod platform {
     struct Desktop;
 
     impl titles::open::Shell for Desktop {
-        fn running_in(&self, dir: &Path) -> Option<u32> {
-            // Celui qui a une fenêtre, sinon n'importe lequel.
-            let pids: Vec<u32> = crate::winproc::processes()
-                .into_iter()
-                .map(|p| p.pid)
-                .filter(|pid| crate::winproc::image_path(*pid).is_some_and(|p| titles::files::inside(&p, dir)))
-                .collect();
-            pids.iter().copied().find(|pid| !top_windows(*pid).is_empty()).or_else(|| pids.first().copied())
+        fn running_in(&self, dir: &Path) -> Vec<u32> {
+            titles::procs::running_in(dir)
         }
 
-        fn front(&self, pid: u32, _dir: &Path) {
-            bring_to_front(pid);
+        fn front(&self, pids: &[u32], _dir: &Path) -> bool {
+            pids.iter().any(|pid| bring_to_front(*pid))
         }
 
         fn any_named(&self, names: &[&str]) -> bool {
@@ -1434,7 +1569,8 @@ mod platform {
             suggestions,
             roots: roots(),
             icons_dir: icons.display().to_string(),
-            library: read_library(&titles::Places::here(), &icons.with_file_name("titles"), &program_icon),
+            // Admin arrête cet agent si une session commence.
+            library: read_library(&titles::Places::here(), &icons.with_file_name("titles"), &program_icon, &|| true)?,
         })
     }
 
@@ -1686,7 +1822,21 @@ mod mac {
 
     fn run(agent: &Path, args: &[&str]) -> Result<Value> {
         let out = Command::new(agent).args(args).output()?;
-        let text = String::from_utf8_lossy(&out.stdout);
+        answer(&String::from_utf8_lossy(&out.stdout))
+    }
+
+    /// Le catalogue des apps, après tout le reste (`nice`) ; arrêté si `go` devient faux.
+    fn read_apps(agent: &Path, icons: &Path, go: Go) -> Result<Value> {
+        let mut cmd = Command::new("/usr/bin/nice");
+        cmd.args(["-n", "10"]).arg(agent).args(["apps", "--icons"]).arg(icons);
+        match crate::proc::run_while(cmd, READ_WITHIN, go) {
+            Ok(out) => answer(&out.stdout),
+            Err(_) if !go() => bail!(STOPPED),
+            Err(e) => bail!("agent des apps : {e}"),
+        }
+    }
+
+    fn answer(text: &str) -> Result<Value> {
         let mut v: Value = serde_json::from_str(text.lines().last().unwrap_or_default())
             .with_context(|| format!("réponse de l'agent illisible : {text}"))?;
         if v["ok"] != json!(true) {
@@ -1714,11 +1864,11 @@ mod mac {
     struct Desktop<'a>(&'a Path);
 
     impl titles::open::Shell for Desktop<'_> {
-        fn running_in(&self, dir: &Path) -> Option<u32> {
+        fn running_in(&self, dir: &Path) -> Vec<u32> {
             titles::procs::running_in(dir)
         }
-        fn front(&self, _pid: u32, dir: &Path) {
-            let _ = run(self.0, &["front", "--dir", &dir.display().to_string()]);
+        fn front(&self, _pids: &[u32], dir: &Path) -> bool {
+            run(self.0, &["front", "--dir", &dir.display().to_string()]).is_ok_and(|v| v["front"] == json!(true))
         }
         fn any_named(&self, names: &[&str]) -> bool {
             titles::procs::any_named(names)
@@ -1737,11 +1887,11 @@ mod mac {
 
     /// Les apps du Mac, leurs icônes renommées comme Admin les garde
     /// (`icon_name` de l'identifiant), Steam Big Picture si Steam est là.
-    pub fn read_catalogue(agent: &Path, work: &Path) -> Result<AgentCatalogue> {
+    pub fn read_catalogue(agent: &Path, work: &Path, go: Go) -> Result<AgentCatalogue> {
         let dir = std::env::temp_dir().join("kybernow-apps-mac");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir)?;
-        let v = run(agent, &["apps", "--icons", &dir.display().to_string()])?;
+        let v = read_apps(agent, &dir, go)?;
         let rename = |file: Option<&str>, id: &str| -> Option<String> {
             let name = icon_name(id);
             std::fs::copy(dir.join(file?), dir.join(&name)).ok()?;
@@ -1751,6 +1901,9 @@ mod mac {
         let mut steam_icon = None;
         for a in v["apps"].as_array().cloned().unwrap_or_default() {
             let (Some(id), Some(name)) = (a["id"].as_str(), a["name"].as_str()) else { continue };
+            if !go() {
+                bail!(STOPPED);
+            }
             let icon = rename(a["icon"].as_str(), id);
             if id == "com.valvesoftware.steam" {
                 steam_icon = rename(a["icon"].as_str(), "steam-bigpicture");
@@ -1783,7 +1936,7 @@ mod mac {
             Root { id: "userPrograms".into(), path: format!("{home}/Applications") },
             Root { id: "desktop".into(), path: format!("{home}/Desktop") },
         ];
-        let library = read_library(&titles::Places::here(), &work.join("faites"), &|p| program_icon(agent, p));
+        let library = read_library(&titles::Places::here(), &work.join("faites"), &|p| program_icon(agent, p), go)?;
         Ok(AgentCatalogue { user: v["user"].as_str().map(str::to_string), apps, suggestions, roots, icons_dir: dir.display().to_string(), library })
     }
 
@@ -1863,14 +2016,14 @@ mod platform {
         ]
     }
 
-    pub fn read_catalogue(_work: &Path) -> Result<AgentCatalogue> {
+    pub fn read_catalogue(_work: &Path, _go: Go) -> Result<AgentCatalogue> {
         #[cfg(target_os = "macos")]
         if let Some(agent) = super::mac::agent() {
-            return super::mac::read_catalogue(&agent, _work);
+            return super::mac::read_catalogue(&agent, _work, _go);
         }
         #[cfg(target_os = "linux")]
         if crate::linux::is_station() {
-            return crate::linux_apps::read_catalogue(_work);
+            return crate::linux_apps::read_catalogue(_work, _go);
         }
         let dir = std::env::temp_dir().join("kybernow-apps-sim");
         let icons = dir.join("icons");
@@ -1967,7 +2120,7 @@ mod platform {
         }
         tracing::info!("(simulé) un titre s'ouvre");
         let _ = id;
-        Ok(Opened { asked: Asked::Launcher, dir: None, launcher: Some("Steam".into()) })
+        Ok(Opened { asked: Asked::Launcher, dir: None, launcher: Some("Steam".into()), before: Vec::new() })
     }
 
     pub fn agent_title(_id: &str) -> Result<Opened> {
@@ -2111,14 +2264,23 @@ mod tests {
         gone: AtomicBool,
         refuses: AtomicBool,
         updating: AtomicBool,
+        /// Une lecture qui ne finit que si on l'arrête.
+        slow: AtomicBool,
         done: Mutex<Vec<String>>,
     }
 
     struct FakeComputer(Arc<Fake>);
 
     impl Computer for FakeComputer {
-        fn read(&self, _: &Path) -> Result<AgentCatalogue> {
+        fn read(&self, _: &Path, go: Go) -> Result<AgentCatalogue> {
             self.0.done.lock().unwrap().push("lecture".into());
+            if self.0.slow.load(Ordering::SeqCst) {
+                while go() {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                self.0.done.lock().unwrap().push("arrêt".into());
+                bail!(STOPPED);
+            }
             Ok(AgentCatalogue { library: Library { signature: titles::signature(&[]), ..Default::default() }, ..Default::default() })
         }
         fn locked(&self) -> bool {
@@ -2143,13 +2305,14 @@ mod tests {
                 _ if self.0.updating.load(Ordering::SeqCst) => Asked::Updating,
                 _ => Asked::Launcher,
             };
-            Ok(Opened { asked, dir: Some("/jeux/x".into()), launcher: Some("Steam".into()) })
+            Ok(Opened { asked, dir: Some("/jeux/x".into()), launcher: Some("Steam".into()), before: vec![3] })
         }
-        fn runs_in(&self, _: &Path) -> Option<u32> {
+        fn runs_in(&self, _: &Path, but: &[u32]) -> Option<u32> {
+            assert!(but.is_empty() || but == [3]);
             self.0.runs.load(Ordering::SeqCst).then_some(7)
         }
         fn still_in(&self, pid: u32, dir: &Path) -> bool {
-            self.runs_in(dir) == Some(pid)
+            self.runs_in(dir, &[]) == Some(pid)
         }
     }
 
@@ -2169,7 +2332,7 @@ mod tests {
     }
 
     fn game(id: &str) -> Wanted {
-        let title = titles::Title { id: id.into(), name: "Valrouge".into(), kind: titles::Kind::Game, source: titles::Source::Steam, image: None, minor: false, played: None, launch: None };
+        let title = titles::Title { id: id.into(), name: "Valrouge".into(), kind: titles::Kind::Game, source: titles::Source::Steam, image: None, minor: false, played: None, launch: None, launcher: false, also: Vec::new() };
         Wanted::new(title, None, "mac".into())
     }
 
@@ -2261,7 +2424,7 @@ mod tests {
     fn une_app_choisie_a_l_accueil() {
         let (l, f, _) = fake();
         let notes = Launch { kind: LaunchKind::App, target: "notes".into(), name: "Bloc-notes".into(), icon: None, exe: Some("notes".into()), close: None, close_at_end: false, skip_desktop: false };
-        let title = titles::Title { id: "app-0123456789abcdef".into(), name: "Bloc-notes".into(), kind: titles::Kind::App, source: titles::Source::App, image: None, minor: false, played: None, launch: Some(notes.clone()) };
+        let title = titles::Title { id: "app-0123456789abcdef".into(), name: "Bloc-notes".into(), kind: titles::Kind::App, source: titles::Source::App, image: None, minor: false, played: None, launch: Some(notes.clone()), launcher: false, also: Vec::new() };
         start(&l, Wanted::new(title.clone(), None, "mac".into()));
         until("ouvert", || state(&l) == "open");
         l.session_ended("mac");
@@ -2277,10 +2440,10 @@ mod tests {
     async fn la_liste_est_relue_quand_il_le_faut() {
         let (l, f, dir) = fake();
         let reads = || f.done.lock().unwrap().len();
-        l.look(true);
+        l.look(Arc::new(|| true));
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(reads(), 0);
-        l.look(false);
+        l.look(Arc::new(|| false));
         for _ in 0..100 {
             if l.titles().is_some() {
                 break;
@@ -2290,15 +2453,95 @@ mod tests {
         assert_eq!((reads(), l.titles()), (1, Some(vec![])));
         // Rien n'a changé, ou trop tôt : rien n'est relu.
         *l.looked.lock().unwrap() = (None, None);
-        l.look(false);
-        l.look(false);
+        l.look(Arc::new(|| false));
+        l.look(Arc::new(|| false));
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(reads(), 1);
         *l.looked.lock().unwrap() = (None, None);
         l.stale.store(true, Ordering::SeqCst);
-        l.look(false);
+        l.look(Arc::new(|| false));
         tokio::time::sleep(Duration::from_millis(80)).await;
         assert_eq!(reads(), 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    /// Une lecture commencée s'arrête à la session, ne garde rien, et reprend après.
+    #[tokio::test]
+    async fn une_session_arrete_la_lecture() {
+        let (l, f, dir) = fake();
+        let served = Arc::new(AtomicBool::new(false));
+        let busy: Busy = {
+            let s = served.clone();
+            Arc::new(move || s.load(Ordering::SeqCst))
+        };
+        let done = || f.done.lock().unwrap().clone();
+        let wait = |what: &'static str, ok: Box<dyn Fn() -> bool>| async move {
+            for _ in 0..300 {
+                if ok() {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("jamais : {what}");
+        };
+        f.slow.store(true, Ordering::SeqCst);
+        l.look(busy.clone());
+        let seen = f.clone();
+        wait("lecture", Box::new(move || !seen.done.lock().unwrap().is_empty())).await;
+        served.store(true, Ordering::SeqCst);
+        let seen = f.clone();
+        wait("arrêt", Box::new(move || seen.done.lock().unwrap().contains(&"arrêt".to_string()))).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        l.look(busy.clone());
+        assert_eq!((done(), l.titles(), l.catalogue().error), (vec!["lecture".to_string(), "arrêt".into()], None, None));
+        // La session finie : relue tout de suite.
+        f.slow.store(false, Ordering::SeqCst);
+        served.store(false, Ordering::SeqCst);
+        l.look(busy.clone());
+        let me = l.clone();
+        wait("relecture", Box::new(move || me.titles().is_some())).await;
+        // « Relire » pendant une session : quelqu'un l'a demandé.
+        served.store(true, Ordering::SeqCst);
+        l.refresh();
+        assert_eq!(done().iter().filter(|d| *d == "lecture").count(), 3);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Un disque muet ne retient que la lecture.
+    #[test]
+    fn une_lecture_trop_longue_est_abandonnee() {
+        let at = Instant::now();
+        let r = apart(Duration::from_millis(150), &|| true, |_| {
+            std::thread::sleep(Duration::from_millis(900));
+            Ok(())
+        });
+        assert!(r.is_err() && at.elapsed() < Duration::from_millis(800), "{:?}", at.elapsed());
+        // La suivante attend qu'elle ait fini.
+        assert!(apart(Duration::from_millis(50), &|| true, |_| Ok(())).is_err());
+        assert_eq!(apart(Duration::from_secs(5), &|| true, |_| Ok(4)).unwrap(), 4);
+        assert!(apart(Duration::from_secs(5), &|| false, |go| { while go() { std::thread::sleep(Duration::from_millis(5)); } Ok(()) }).unwrap_err().to_string().contains(STOPPED));
+    }
+
+    /// Le fil d'Admin ne nomme jamais un titre choisi à l'accueil.
+    #[test]
+    fn le_fil_ne_nomme_pas_le_titre() {
+        let (l, f, dir) = fake();
+        let feed = Arc::new(Mutex::new(Vec::new()));
+        let sink = feed.clone();
+        l.on_event(Arc::new(move |_: &str, m: Msg| sink.lock().unwrap().push(format!("{m}"))));
+        let mut wanted = game("steam-101");
+        wanted.launch.close_at_end = true;
+        for keep in [true, false] {
+            start(&l, wanted.clone());
+            until("lanceur", || state(&l) == "launcher");
+            until("ouvert", || feed.lock().unwrap().last().is_some_and(|m| m.contains("s'ouvre")));
+            l.expect_takeover("Tablette", keep.then_some(&wanted.launch));
+            l.session_ended("mac");
+        }
+        let feed = feed.lock().unwrap();
+        assert_eq!(feed.len(), 4, "{feed:?}");
+        assert!(feed.iter().all(|m| !m.contains("Valrouge") && !m.contains("steam-")), "{feed:?}");
+        assert!(feed[1].contains("reste ouvert") && feed[3].contains("fermé"), "{feed:?}");
+        assert!(f.done.lock().unwrap().iter().any(|d| d.starts_with("ferme")));
         let _ = std::fs::remove_dir_all(dir);
     }
 }
