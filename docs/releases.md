@@ -311,6 +311,8 @@ git add site/updates/appcast.xml && git commit -m "Flux des mises à jour : reco
 
 `.github/workflows/identite.yml`, à chaque push et pull request vers `main` ou `refonte-0.90` qui touche `brand/v3`, `docs/refonte-0.90`, `apps/core/rules` ou les textes de la 0.90 : la source de `brand/v3` égale aux maquettes, ses produits, images et catalogues à jour, et le calcul du mouvement (`kybernow-rules`) contre les relevés de la maquette. Quelques secondes, sans navigateur.
 
+`.github/workflows/maquettes.yml`, à chaque push et pull request vers `main` ou `refonte-0.90` qui touche les maquettes, une interface web ou le banc : les essais du banc de comparaison (`tests/maquettes/README.md`), les données d'essai et les empreintes des maquettes, l'absence de la vitrine d'essai dans les interfaces livrées, et les apps web déclarées finies (`tests/maquettes/ci.json`).
+
 `.github/workflows/relay-image.yml` repasse les essais du relais avant de construire l'image Docker : une régression ne part pas vers les relais, qui se mettent à jour d'eux-mêmes chaque nuit. Sa version (lancement à la main) passe par l'environnement du script, jamais dans son texte.
 
 Ce qu'elle ne couvre pas :

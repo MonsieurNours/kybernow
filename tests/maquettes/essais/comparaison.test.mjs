@@ -1,0 +1,12 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {compare} from '../moteur/compare.mjs';
+import {DEFAUTS,TOLERES} from './defauts.mjs';
+import {semis} from './semis.mjs';
+let S;before(async()=>{S=await semis()});after(()=>S?.ferme());
+const lis=r=>r.ecarts.slice(0,8).map(e=>`${e.type} ${e.element} [${e.chemin}] ${e.message}`).join('\n   ');
+for(const t of TOLERES)for(const ecran of['link.accueil','computer.image','phone.tout','session.bureau.pan.image'])test(`passe : ${t.nom}, ${ecran}`,async()=>{const r=await S.ref(ecran),a=await S.prend(r.q,t.js),c=compare(r.im,a.im,r.releve);assert.equal(c.ecarts.length,0,'\n   '+lis(c))});
+for(const d of DEFAUTS)test(`trouve : ${d.nom}`,async()=>{const r=await S.ref(d.ecran,d.theme),a=await S.prend(r.q,d.js),c=compare(r.im,a.im,r.releve),types=[].concat(d.type);
+ if(process.env.BAVARD)console.log(d.nom+' → '+c.ecarts.length+'\n   '+lis(c));
+ assert.ok(c.ecarts.length,'rien trouvé');assert.ok(c.ecarts.some(e=>types.includes(e.type)&&d.sur.test(e.element+' '+e.chemin)),`attendu ${types.join(' ou ')} sur ${d.sur}, trouvé :\n   ${lis(c)}`);
+ assert.ok(c.ecarts.length<=(d.max||8),`trop de lignes pour un seul défaut (${c.ecarts.length}) :\n   ${lis(c)}`)});

@@ -874,6 +874,7 @@ pub fn hdr_test() {
 pub fn run(args: &[String]) {
     log_file::init();
     log::info!("KyberNow Link {} (Linux, {}) démarre", env!("CARGO_PKG_VERSION"), std::env::consts::ARCH);
+    crate::journal::purge();
 
     // Lancée avec un lien `kybernow://` alors qu'une app est déjà ouverte : le lien lui est transmis, celle-ci se ferme.
     let start_link = link::from_args(args);
@@ -1533,6 +1534,10 @@ pub fn run(args: &[String]) {
         c.store(true, Ordering::Relaxed);
     }
     link::close();
+    // Le panneau du journal encore ouvert : son fichier temporaire ne servira plus.
+    if let Some(path) = app.journal.as_ref().and_then(|s| s.temporary()) {
+        crate::journal::discard(path);
+    }
     app.store.save();
     unsafe { sdl::SDL_Quit() };
     log::info!("{}", log_file::STOPPED);
@@ -3273,18 +3278,8 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         Event::RecordingReply { session, result } => app.recording_reply(session, result),
         Event::LendHome { host, result } => app.lend_home_reply(&host, result),
         // Comptes KyberNow : un code, une connexion, les ordinateurs d'un compte (l'accueil refait quand ils arrivent).
-        Event::Journal(journal::JournalEvent::Step(step)) => {
-            // Fermé entre-temps (« Terminé ») : rien à montrer.
-            if app.journal.is_some() {
-                app.journal = Some(step);
-            }
-        }
-        Event::Journal(journal::JournalEvent::Done(done)) => {
-            app.journal_preparing = false;
-            if let Some(n) = done.notice() {
-                app.toast(n);
-            }
-        }
+        Event::Journal(journal::JournalEvent::Step(id, step)) => app.journal_step(id, step),
+        Event::Journal(journal::JournalEvent::Done(id, done)) => actions.extend(app.journal_done(id, done)),
         Event::Account(e) => {
             if accounts::handle(e, app, actions, tx) {
                 accounts::sync(app);
@@ -3917,6 +3912,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         },
         // « Envoyer le journal » (Réglages de l'app › À propos) ; « Terminé » retire le dépôt pas encore ouvert.
         Action::SendLog => journal::start(app, tx),
+        Action::DownloadLog(path) => journal::download(app.journal_id, path, tx),
+        Action::DiscardLog(path) => crate::journal::discard(&path),
         Action::JournalClose => journal::close(),
         Action::CheckUpdate => {
             app.update = crate::app::UpdateState::Checking;
