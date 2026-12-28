@@ -613,8 +613,8 @@ final class LoginItem: ObservableObject {
             defaults.set(true, forKey: Self.demoKey)
             return refresh()
         }
-        // Un build de développement (DerivedData) ne s'inscrit pas.
-        guard Bundle.main.bundleURL.deletingLastPathComponent().lastPathComponent == "Applications" else { return refresh() }
+        // Un build de développement (DerivedData) ne s'inscrit pas, une app d'essai non plus.
+        guard !AppSpace.isTrial, Bundle.main.bundleURL.deletingLastPathComponent().lastPathComponent == "Applications" else { return refresh() }
         defaults.set(true, forKey: Self.defaultKey)
         if SMAppService.mainApp.status != .enabled { set(true) } else { refresh() }
     }

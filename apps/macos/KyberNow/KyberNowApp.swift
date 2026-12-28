@@ -656,7 +656,7 @@ struct KyberNowApp: App {
     /// Mises à jour (Sparkle) : vérification quotidienne, et à la demande.
     /// Le délégué est gardé par `UpdateChannels.shared` (Sparkle n'en garde
     /// qu'une référence faible).
-    private let updater = SPUStandardUpdaterController(startingUpdater: !AppModel.demo, updaterDelegate: UpdateChannels.shared, userDriverDelegate: nil)
+    private let updater = SPUStandardUpdaterController(startingUpdater: !AppModel.demo && !AppSpace.isTrial, updaterDelegate: UpdateChannels.shared, userDriverDelegate: nil)
 
     init() {
         Theme.registerFonts()
