@@ -602,7 +602,11 @@ fn drain(codec: Arc<Codec>, stop: Arc<AtomicBool>, host: Arc<dyn MediaHost>, rec
                 v
             })
         };
-        if c.release_output_buffer(b, true).is_ok()
+        // Datée de maintenant : sans heure, MediaCodec lui donne celle du flux, qui part de zéro. Trop loin de
+        // l'horloge de l'appareil, elle est ignorée, et la file de l'écran n'écarte plus aucune image. Jusqu'à
+        // Android 11, chaque à-coup et chaque image en trop (60 Hz sur un téléviseur à 59,94 Hz) y restaient pour de
+        // bon : jusqu'à un quart de seconde de retard, puis un décodeur sans tampon libre (tests/latence).
+        if c.release_output_buffer_at_time(b, latency::now_micros() * 1000).is_ok()
             && let Some(rx) = rx
         {
             // Rendu demandé maintenant : l'écran le montre au balayage suivant.

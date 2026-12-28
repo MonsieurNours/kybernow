@@ -1,0 +1,57 @@
+#!/bin/bash
+# Banc de latence d'Android (docs/latence-manettes.md), sur l'émulateur ou l'appareil branché (adb), sans ordinateur
+# distant ni l'app : une petite app à part (kn.banc) qui rend et lit comme elle.
+#
+#   apps/android/tests/latence/run.sh affichage   retard entre l'image rendue et l'image montrée (d'après SurfaceFlinger),
+#                                                 avec l'heure du flux (« vrai », avant) et datée de maintenant (« date ») :
+#                                                 un flux 1 % trop rapide, puis un à-coup de 120 ms toutes les 6 s
+#   apps/android/tests/latence/run.sh manette     attente d'une manette virtuelle (commande `hid`, 125 lectures/s), telle
+#                                                 qu'Android la donne puis lue tout de suite (Android 11 et après)
+#   ANDROID_SERIAL=…                              un appareil parmi plusieurs
+#
+# Une minute et demie par essai. Prérequis : ffmpeg (libx264), SDK d'Android, JDK d'Android Studio.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+export ADB="${ADB:-$SDK/platform-tools/adb}" JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
+PATH="$JAVA_HOME/bin:$PATH"
+BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
+JAR="$(ls -d "$SDK"/platforms/android-3* | sort -V | tail -1)/android.jar"
+SERIE="${ANDROID_SERIAL:-$("$ADB" devices | awk 'NR > 1 && $2 == "device" {print $1; exit}')}"
+[ -n "$SERIE" ] || { echo "aucun appareil (adb devices)" >&2; exit 1; }
+adb() { "$ADB" -s "$SERIE" "$@"; }
+W="$(mktemp -d)"
+trap 'rm -rf "$W"; adb uninstall kn.banc >/dev/null 2>&1 || true; adb shell rm -f /data/local/tmp/kn_manette.json >/dev/null 2>&1 || true' EXIT
+
+mkdir -p "$W/assets" "$W/classes"
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=60" -frames:v 120 -pix_fmt yuv420p -c:v libx264 \
+    -preset veryfast -tune zerolatency -b:v 6M -g 120 -bf 0 -x264-params aud=1:slices=1:sliced-threads=0 -f h264 "$W/assets/mire.h264"
+javac -nowarn -Xlint:none -source 17 -target 17 -cp "$JAR" -d "$W/classes" "$HERE"/src/kn/banc/*.java 2> "$W/javac.log" || { cat "$W/javac.log" >&2; exit 1; }
+find "$W/classes" -name '*.class' -print0 | xargs -0 "$BT/d8" --min-api 29 --lib "$JAR" --output "$W"
+"$BT/aapt2" link -o "$W/u.apk" -I "$JAR" --manifest "$HERE/AndroidManifest.xml" -A "$W/assets"
+(cd "$W" && zip -q u.apk classes.dex)
+"$BT/zipalign" -f 4 "$W/u.apk" "$W/a.apk"
+keytool -genkeypair -keystore "$W/k.jks" -storepass android -keypass android -alias k -keyalg RSA -dname CN=banc -validity 30 2> /dev/null
+"$BT/apksigner" sign --ks "$W/k.jks" --ks-pass pass:android "$W/a.apk"
+# Signée d'une clé jetable : une version d'avant est retirée.
+adb uninstall kn.banc > /dev/null 2>&1 || true
+adb install -r "$W/a.apk" > /dev/null
+
+case "${1:-}" in
+    affichage)
+        for m in vrai date; do
+            python3 "$HERE/affichage.py" "$SERIE" $m 60600 16
+            python3 "$HERE/affichage.py" "$SERIE" $m 60000 16 6000 120
+        done ;;
+    manette)
+        python3 "$HERE/manette.py" 125 8 > "$W/m.json"
+        adb push "$W/m.json" /data/local/tmp/kn_manette.json > /dev/null
+        for direct in false true; do
+            adb shell am force-stop kn.banc
+            adb logcat -c
+            adb shell "(hid /data/local/tmp/kn_manette.json >/dev/null 2>&1) & sleep 1.2; am start -W -n kn.banc/.Manette --ez direct $direct --ei charge -1 --ei secs 8 >/dev/null; wait"
+            sleep 1
+            adb logcat -d -s BANC:* | sed -n 's/^.*BANC *: \(.*\) FIN$/\1/p'
+        done ;;
+    *) echo "usage : run.sh affichage | manette" >&2; exit 1 ;;
+esac
