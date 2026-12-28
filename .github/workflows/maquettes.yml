@@ -9,10 +9,10 @@ name: Maquettes
 on:
   push:
     branches: [main, refonte-0.90]
-    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', '.github/workflows/maquettes.yml']
+    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', '.github/workflows/maquettes.yml']
   pull_request:
     branches: [main, refonte-0.90]
-    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', '.github/workflows/maquettes.yml']
+    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', '.github/workflows/maquettes.yml']
   workflow_dispatch:
 
 permissions:
