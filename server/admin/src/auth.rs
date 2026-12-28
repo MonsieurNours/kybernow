@@ -177,6 +177,11 @@ impl Auth {
         Ok(hash)
     }
 
+    #[cfg(test)]
+    pub fn set_password_for_tests(&self, password: &str) {
+        *self.password_hash.lock().unwrap() = Some(hash_password(password).unwrap());
+    }
+
     pub fn verify(&self, password: &str) -> bool {
         let guard = self.password_hash.lock().unwrap();
         let Some(stored) = guard.as_deref() else { return false };
@@ -391,6 +396,8 @@ fn is_public(path: &str) -> bool {
     matches!(path, "/api/session" | "/api/login" | "/api/login/kybernow" | "/api/login/kybernow/start" | "/api/login/kybernow/return" | "/api/setup" | "/api/share")
         // La clé d'Admin à distance : le code d'ajout, ou l'ouverture qui attend la clé (son cookie).
         || matches!(path, "/api/login/key" | "/api/login/key/options" | "/api/login/key/add" | "/api/login/key/add/options")
+        // L'écran dans un navigateur : le jeton du relais et la clé, puis sa propre session (`screen`).
+        || crate::screen::is_screen_path(path)
         || path.starts_with("/api/local/")
         || path.starts_with("/api/stream/")
         || path.starts_with("/api/share/")

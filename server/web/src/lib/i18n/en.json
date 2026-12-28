@@ -774,6 +774,11 @@
       "remoteAdminOpen": "Open remotely right now by {names}.",
       "keys": {
         "title": "Remote Admin keys",
+        "waiting": "{device} · added at {time}, to confirm",
+        "confirm": "Confirm",
+        "confirmHelp": "Only confirm a key you have just added: it does nothing until then.",
+        "password": "Admin password",
+        "continue": "Continue",
         "help": "Away from home, Admin also asks for one of these keys (a passkey kept by your phone or keychain): the relay can't open Admin in your place.",
         "added": "{device} · added on {date}",
         "used": " · used on {date}",

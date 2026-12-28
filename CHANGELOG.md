@@ -7,6 +7,7 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
 ## Prochaine version
 
+- **Admin à distance : ajouter une clé demande le mot de passe d'Admin, puis une confirmation.** La clé ajoutée depuis votre téléphone apparaît dans Admin, avec l'appareil et l'heure, et sert une fois confirmée sur place. Celles que vous avez déjà ne changent pas.
 - **Le clavier s'ouvre tout seul sur téléphone et tablette.** Touchez un champ de texte de l'ordinateur : le clavier s'ouvre, avec des chiffres pour un nombre et sans suggestion pour un mot de passe. Il se referme quand vous quittez le champ, sauf si vous l'avez ouvert vous-même. Sur l'écran de verrouillage aussi, avec un pavé de chiffres pour le code PIN de Windows. Dans un navigateur, un bouton « Clavier » apparaît près du champ. L'ordinateur ne transmet que le type du champ, jamais ce qu'il contient. À couper dans Réglages › Commandes. Il faut mettre à jour l'app et la Station.
 - **Android et Android TV : une manette Bluetooth qui répond mieux quand le jeu la fait vibrer.** Chaque vibration pouvait retenir les boutons le temps d'être envoyée à la manette. Elles partent maintenant à part, sans répétition inutile. Mesuré sur émulateur : dites-nous si la différence avec l'USB a disparu.
 - **Shield et autres boîtiers sous Android 11 ou moins : une image nettement plus proche de vos commandes.** À 60 images par seconde, l'appareil gardait des images d'avance du début à la fin de la partie. Sur une Shield TV, l'affichage passe de 115 à 45 ms. Le retard laissé par un à-coup se rattrape aussi.

@@ -6,6 +6,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **Remote Admin: adding a key asks for the Admin password, then a confirmation.** The key added from your phone shows up in Admin, with the device and the time, and works once confirmed on site. The ones you already have don't change.
 - **The keyboard opens by itself on phones and tablets.** Tap a text field on the computer: the keyboard opens, with digits for a number and no suggestions for a password. It closes when you leave the field, unless you opened it yourself. On the lock screen too, with a digit pad for the Windows PIN. In a browser, a “Keyboard” button appears next to the field. The computer only sends the kind of field, never what is in it. You can turn it off in Settings › Controls. Both the app and the Station need the update.
 - **Android and Android TV: a Bluetooth controller that responds better when the game makes it vibrate.** Each vibration could hold the buttons back while it was sent to the controller. They now leave on their own, without useless repeats. Measured on an emulator: tell us whether the difference with USB is gone.
 - **Shield and other boxes on Android 11 or earlier: a picture much closer to your commands.** At 60 frames a second, the device kept frames ahead from the start to the end of the game. On a Shield TV, display goes from 115 to 45 ms. The delay left by a hiccup is also caught up.

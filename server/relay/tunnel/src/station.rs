@@ -26,7 +26,7 @@ use crate::error::TunnelError;
 use crate::dial::{DialConfig, DialError, Pinger, QUIC_RETRY_EVERY, Session, backoff, dial, dial_quic_only};
 use crate::frame::read_msg;
 use crate::identity::StationIdentity;
-use crate::msg::{Attached, ConsoleTarget, ErrorCode, ErrorMsg, Hello, Msg, Role, StreamHeader};
+use crate::msg::{ScreenAnswer, ScreenAsk, ScreenStatus, Attached, ConsoleTarget, ErrorCode, ErrorMsg, Hello, Msg, Role, StreamHeader};
 use crate::quic::STATION_KEEP_ALIVE;
 use crate::transport::{AbortOnDrop, ActiveCounter, ActiveGuard, Conn, MediaReceiver, MediaSender, RelayStream, Transport};
 
@@ -63,11 +63,13 @@ pub struct AdminInfo {
     pub remote_admin: bool,
     /// Un certificat valable pour `<id>.<tls_zone>` (0.11.8).
     pub tls_ready: bool,
+    /// L'écran dans un navigateur : possible, libre (docs/ouvrir-dans-le-navigateur.md).
+    pub screen: Option<ScreenStatus>,
 }
 
 impl AdminInfo {
     fn msg(&self) -> Msg {
-        Msg::AdminStatus { admin_lan: self.admin_lan.clone(), remote_admin: self.remote_admin, tls_ready: self.tls_ready }
+        Msg::AdminStatus { admin_lan: self.admin_lan.clone(), remote_admin: self.remote_admin, tls_ready: self.tls_ready, screen: self.screen.clone() }
     }
 }
 
@@ -113,6 +115,8 @@ pub enum Incoming {
     Attached(Box<Attached>),
     /// La Station n'est plus rattachée chez le relais (détachée dans la console).
     Detached,
+    /// Les sessions d'écran de ce compte (`None` : toutes) sont à redemander tout de suite.
+    ScreenCheck { account: Option<String> },
 }
 
 impl fmt::Debug for Incoming {
@@ -123,6 +127,7 @@ impl fmt::Debug for Incoming {
             Incoming::ClientGone { client } => write!(f, "ClientGone({client})"),
             Incoming::Attached(a) => write!(f, "Attached({} chez {})", a.owner.id, a.relay),
             Incoming::Detached => write!(f, "Detached"),
+            Incoming::ScreenCheck { .. } => write!(f, "ScreenCheck"),
         }
     }
 }
@@ -502,6 +507,30 @@ impl Agent {
         self.shared.current().is_some_and(|live| live.ctl.send(Msg::AdminOpened { account: account.into(), name: name.into() }).is_ok())
     }
 
+    /// Ces sessions d'écran valent-elles encore ? Un jeton « continuer » pour chacune, ou rien :
+    /// elle finit. Une session absente de la réponse finit aussi.
+    pub async fn screen_renew(&self, sessions: Vec<ScreenAsk>) -> Result<Vec<ScreenAnswer>, TunnelError> {
+        let live = self.shared.wait_live(Duration::from_secs(5)).await?;
+        let req = live.next_req.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        live.pending.lock().unwrap().insert(req, tx);
+        let _ = live.ctl.send(Msg::ScreenRenew { req, sessions });
+        let answer = timeout(Duration::from_secs(5), rx).await;
+        live.pending.lock().unwrap().remove(&req);
+        match answer {
+            Ok(Ok(Msg::ScreenRenewed { sessions, .. })) => Ok(sessions),
+            Ok(Ok(Msg::Error(ErrorMsg { code, message, .. }))) => Err(TunnelError::Refused(code, message)),
+            Ok(_) => Err(TunnelError::Closed),
+            Err(_) => Err(TunnelError::Timeout),
+        }
+    }
+
+    /// Une session d'écran vient de s'ouvrir. Faux sans connexion.
+    pub fn screen_opened(&self, ask: ScreenAsk) -> bool {
+        let ScreenAsk { id, account, browser } = ask;
+        self.shared.current().is_some_and(|live| live.ctl.send(Msg::ScreenOpened { id, account, browser }).is_ok())
+    }
+
     /// Dit au relais que la Station est détachée (dans Admin). Faux sans connexion.
     pub fn detach(&self) -> bool {
         self.shared.current().is_some_and(|live| live.ctl.send(Msg::Detach {}).is_ok())
@@ -750,7 +779,11 @@ async fn serve(shared: &Arc<AgentShared>, session: Session) -> End {
             Msg::Detached { .. } => {
                 let _ = shared.incoming.try_send(Incoming::Detached);
             }
-            Msg::Reserved { req, .. } | Msg::AttachCode { req, .. } | Msg::Error(ErrorMsg { req: Some(req), .. }) => {
+            Msg::ScreenCheck { account } => {
+                // File pleine : la demande suivante, au plus 30 s après, le verra.
+                let _ = shared.incoming.try_send(Incoming::ScreenCheck { account });
+            }
+            Msg::Reserved { req, .. } | Msg::AttachCode { req, .. } | Msg::ScreenRenewed { req, .. } | Msg::Error(ErrorMsg { req: Some(req), .. }) => {
                 let waiter = live.pending.lock().unwrap().remove(&req);
                 if let Some(w) = waiter {
                     let _ = w.send(msg);

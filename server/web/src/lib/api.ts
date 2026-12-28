@@ -611,6 +611,8 @@ export interface RelayStatus {
   /** Clés d'Admin à distance (Admin 0.11.8, STWIN-17 ; absent d'un Admin plus ancien) : `added`, `used` en secondes
    * Unix ; `current` faux : une clé d'un ancien relais. */
   remote_keys?: { id: string; name: string; added: number; used: number | null; current: boolean }[]
+  /** Les clés gardées à part (0.90) : celles qui attendent d'être confirmées, ici, avant de servir. */
+  screen?: { keys: { id: string; name: string; added: number; usage: 'admin' | 'screen'; confirmed: boolean }[] }
 }
 
 /**
@@ -1026,7 +1028,8 @@ export const api = {
   /** `server` vide : pas de relais ; adresse invalide : `400` avec le texte d'Admin. */
   setRelay: (changes: { server?: string; remote_access?: boolean; remote_admin?: boolean }) => request<RelayStatus>('PUT', '/api/relay', changes),
   /** « Ajouter une clé » : le lien d'ajout (QR code), une fois, 10 minutes ; sur le réseau seulement. */
-  addRemoteKey: () => request<{ url: string; expires: number }>('POST', '/api/relay/keys'),
+  addRemoteKey: (password: string) => request<{ url: string; expires: number }>('POST', '/api/relay/keys', { password }),
+  confirmRemoteKey: (id: string) => request<RelayStatus>('POST', `/api/relay/keys/${encodeURIComponent(id)}/confirm`),
   removeRemoteKey: (id: string) => request<RelayStatus>('DELETE', `/api/relay/keys/${encodeURIComponent(id)}`),
 
   // Compte KyberNow (docs/comptes.md) : session d'Admin, jamais par le relais.

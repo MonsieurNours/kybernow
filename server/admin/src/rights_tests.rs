@@ -220,7 +220,7 @@ fn allowed(who: Who, need: Need, path: Path) -> bool {
         Need::Consoles => !matches!(who, Nobody | Borrower | Invited),
         // Le laissez-passer ne passe pas par une page que sert le relais.
         Need::Wake => !matches!(who, Nobody | Borrower | Invited) && path != Path::Page,
-        Need::Admin | Need::Local | Need::Installer => false,
+        Need::Admin | Need::Local | Need::Installer | Need::Screen => false,
         Need::Open => true,
     }
 }
@@ -284,7 +284,7 @@ async fn redemarrer_mettre_a_jour_preter_par_le_relais() {
 #[tokio::test]
 async fn admin_et_l_ordinateur_restent_fermes_aux_appareils() {
     let (st, k) = station_with_accounts();
-    for route in ROUTES.iter().filter(|r| matches!(r.need, Need::Admin | Need::Local | Need::Installer)) {
+    for route in ROUTES.iter().filter(|r| matches!(r.need, Need::Admin | Need::Local | Need::Installer | Need::Screen)) {
         for who in [Who::Nobody, Who::Invited, Who::Trusted, Who::AccountTrusted] {
             for path in [Path::Lan, Path::Tunnel] {
                 let uri = crate::routes::tests::sample(route.path);
@@ -494,7 +494,7 @@ async fn retirer_un_appareil_coupe_sa_session() {
 
 /// Un faux kycontroller (TLS, certificat épinglé comme le vrai) : qui y est
 /// connecté, et les ordres de coupure qu'il reçoit (le compte, le temps du refus).
-struct FakeKyber {
+pub(crate) struct FakeKyber {
     /// Combien de fois Admin a demandé les sessions.
     asked: std::sync::Arc<AtomicU32>,
     sessions: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
@@ -502,20 +502,20 @@ struct FakeKyber {
 }
 
 impl FakeKyber {
-    fn connect(&self, user: &str, role: Option<&str>) {
+    pub(crate) fn connect(&self, user: &str, role: Option<&str>) {
         self.sessions.lock().unwrap().push(json!({ "user": user, "role": role, "streaming": true, "inputs": true }));
     }
 
-    fn nobody(&self) {
+    pub(crate) fn nobody(&self) {
         self.sessions.lock().unwrap().clear();
     }
 
-    async fn closed(&mut self) -> (String, u64) {
+    pub(crate) async fn closed(&mut self) -> (String, u64) {
         tokio::time::timeout(std::time::Duration::from_secs(5), self.closed.recv()).await.expect("Kyber n'a rien reçu").unwrap()
     }
 }
 
-async fn fake_kyber(st: &Station) -> FakeKyber {
+pub(crate) async fn fake_kyber(st: &Station) -> FakeKyber {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     st.s.service.start().unwrap();
     let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
@@ -550,6 +550,12 @@ async fn fake_kyber(st: &Station) -> FakeKyber {
                     seen.extend_from_slice(&buf[..n]);
                     let text = String::from_utf8_lossy(&seen).into_owned();
                     let Some((head, body)) = text.split_once("\r\n\r\n") else { continue };
+                    // Un WebSocket : ouvert, puis muet jusqu'à ce que l'autre bout ferme.
+                    if head.starts_with("GET /ws ") {
+                        let _ = tls.write_all(b"HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\n").await;
+                        seen.clear();
+                        continue;
+                    }
                     let answer = if head.starts_with("GET /kybernow/sessions ") {
                         count.fetch_add(1, Ordering::SeqCst);
                         json!({ "sessions": *listed.lock().unwrap(), "streams": [] })

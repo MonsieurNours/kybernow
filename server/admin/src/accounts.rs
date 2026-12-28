@@ -178,6 +178,9 @@ pub fn entry_id(account: &str, device: &str) -> String {
     kybernow_tunnel::id::base32_lower(&h.finalize()[..8])
 }
 
+/// L'appareil d'un jeton donné à un navigateur pour Admin : le même pour tous.
+pub const WEB_DEVICE: &str = "web";
+
 /// Début du nom des comptes Kyber des comptes KyberNow ([`kyber_user`]).
 pub const KYBER_USER: &str = "kn-account-";
 
@@ -452,6 +455,7 @@ pub fn detach(s: &AppState) -> Result<()> {
     s.update_settings(|st| st.account = AccountSettings::default())?;
     s.accounts.reset_verifier();
     s.accounts.clear();
+    s.screens.keys.clear();
     s.rights.clear_kybernow();
     cut_sessions(s);
     s.auth.close_remote_sessions();
@@ -521,6 +525,13 @@ pub fn on_attached(s: &AppState, a: Attached) {
         s.activity.event("info", Msg::new("events.relayAccessOn"));
     }
     s.relay.wake();
+}
+
+/// Une personne connue de cette Station, par son compte : le propriétaire, ou quelqu'un déjà venu.
+pub fn person(s: &AppState, account: &str) -> Option<crate::screen_keys::Person> {
+    let owner = s.settings.lock().unwrap().account.owner.clone().filter(|o| o.kind == OwnerKind::Person && o.id == account).map(|o| o.name);
+    let name = owner.or_else(|| s.accounts.entries().into_iter().filter(|e| e.account == account).max_by_key(|e| e.last_seen).map(|e| e.name))?;
+    Some(crate::screen_keys::Person { account: account.to_string(), name })
 }
 
 /// `detached` reçu du relais : détachée dans la console (ou plus connue du relais).
@@ -1006,7 +1017,7 @@ static CLOCK_NOTICE: Mutex<Option<Instant>> = Mutex::new(None);
 /// sur celle du relais (au-delà de la tolérance) : le plus souvent un fuseau horaire
 /// faux, l'heure affichée restant juste (retour du 17/12/2026 : « Admin: Access token
 /// refused (not_yet_valid) » avec « l'horloge est juste »). Journal et fil d'Admin.
-fn clock_behind(s: &AppState, ahead: i64) {
+pub fn clock_behind(s: &AppState, ahead: i64) {
     let mut last = CLOCK_NOTICE.lock().unwrap();
     if last.is_some_and(|t| t.elapsed() < Duration::from_secs(600)) {
         return;
@@ -1131,7 +1142,7 @@ pub fn web_login_available(s: &AppState) -> bool {
 }
 
 /// Encode une valeur pour une adresse.
-fn pct(s: &str) -> String {
+pub fn pct(s: &str) -> String {
     s.bytes()
         .map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect()
@@ -1301,7 +1312,7 @@ fn web_login_finish(s: &AppState, via: Option<kybernow_tunnel::StreamKind>, head
 // --- Routes : session d'Admin ------------------------------------------------------
 
 /// L'adresse de la console du relais (« Gérer dans la console »).
-fn console_url(relay: &str) -> Option<String> {
+pub fn console_url(relay: &str) -> Option<String> {
     let host = relay.split('#').next().unwrap_or_default().trim();
     (!host.is_empty() && relay != TEST_RELAY).then(|| format!("https://{host}/compte"))
 }

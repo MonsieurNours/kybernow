@@ -774,6 +774,11 @@
       "remoteAdminOpen": "Ouvert à distance en ce moment par {names}.",
       "keys": {
         "title": "Clés d'Admin à distance",
+        "waiting": "{device} · ajoutée à {time}, à confirmer",
+        "confirm": "Confirmer",
+        "confirmHelp": "Confirmez seulement une clé que vous venez d'ajouter : elle ne sert à rien avant.",
+        "password": "Mot de passe d'Admin",
+        "continue": "Continuer",
         "help": "Hors de chez vous, Admin demande en plus une de ces clés (une passkey gardée par votre téléphone ou votre trousseau) : le relais ne peut pas ouvrir Admin à votre place.",
         "added": "{device} · ajoutée le {date}",
         "used": " · utilisée le {date}",
