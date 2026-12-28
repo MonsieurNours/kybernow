@@ -6,7 +6,7 @@
 //! compilent sans le cœur (Linux et LG, pour leurs captures) en dépendent
 //! directement. Chaque module ne nomme que `super::` et std. [`motion`] : le
 //! mouvement de l'interface 0.90 (docs/mouvement.md) ; [`block`] : le bloc et la
-//! plongée (docs/plongee.md).
+//! plongée (docs/plongee.md) ; [`steps`] : les étapes d'une connexion.
 
 pub mod address;
 pub mod block;
@@ -21,4 +21,5 @@ pub mod nal;
 pub mod relay;
 pub mod shortcuts;
 pub mod station;
+pub mod steps;
 pub mod welcome;

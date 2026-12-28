@@ -3,6 +3,7 @@
 //! pixels (tampon direct) : ni la caisse `jni`, ni aucune autre.
 
 use crate::gl::{self, Engine, Look};
+use crate::steps::{self, Label, Route, Stage, Steps};
 use crate::*;
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -82,6 +83,10 @@ macro_rules! native {
 /// Le bloc derrière `h`, rendu par `create` ; plus rien après `destroy`.
 fn view<'a>(h: i64) -> &'a mut Screen {
     unsafe { &mut *(h as *mut Screen) }
+}
+
+fn steps_of<'a>(h: i64) -> &'a mut Steps {
+    unsafe { &mut *(h as *mut Steps) }
 }
 
 native! {
@@ -180,6 +185,8 @@ native! {
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_lean(env, h: i64, x: f64, y: f64, now: u8) -> u8 = view(h).block.lean_to(x, y, now != 0).into();
     // NaN : le pointeur est sorti.
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_pointer(env, h: i64, x: f64, y: f64) -> u8 = view(h).block.pointer((!x.is_nan()).then_some((x, y))).into();
+    // L'étape n sur of d'une connexion, à partir de 1.
+    Java_fr_leslignesclaires_kybernow_block_NativeBlock_step(env, h: i64, n: i32, of: i32) = view(h).block.step(n.max(1) as u32, of.max(1) as u32);
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_beam(env, h: i64, share: f64, ms: f64) = view(h).block.beam(share, ms);
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_open(env, h: i64) = view(h).block.open();
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_videoReady(env, h: i64) = view(h).block.video_ready();
@@ -190,4 +197,28 @@ native! {
         Place { x: x0, y: y0, side: s0 },
         Place { x: x1, y: y1, side: s1 },
     );
+
+    // Les étapes d'une connexion : à part du bloc, sur le fil de l'interface.
+    Java_fr_leslignesclaires_kybernow_block_NativeSteps_create(env, route: i32, reduced: u8) -> i64 = Box::into_raw(Box::new(Steps::new(Route::from_u8(route as u8), reduced != 0))) as i64;
+    Java_fr_leslignesclaires_kybernow_block_NativeSteps_destroy(env, h: i64) = drop(unsafe { Box::from_raw(h as *mut Steps) });
+    Java_fr_leslignesclaires_kybernow_block_NativeSteps_reduced(env, h: i64, on: u8) = steps_of(h).set_reduced(on != 0);
+    Java_fr_leslignesclaires_kybernow_block_NativeSteps_at(env, h: i64, stage: i32) = steps_of(h).at(Stage::from_u8(stage as u8));
+    Java_fr_leslignesclaires_kybernow_block_NativeSteps_picture(env, h: i64) = steps_of(h).picture();
+    // Écrit la vue telle quelle dans un tampon direct de 160 octets : `next`, puis les lignes. Faux : il est trop petit.
+    Java_fr_leslignesclaires_kybernow_block_NativeSteps_tick(env, h: i64, now: f64, out: Object) -> u8 = {
+        let v = steps_of(h).tick(now);
+        const { assert!(size_of::<steps::View>() <= 160) };
+        match unsafe { pixels(env, out, 40, 1) } {
+            Some((_, _, b)) => {
+                unsafe { std::ptr::copy_nonoverlapping((&raw const v).cast::<u8>(), b.as_ptr().cast_mut(), size_of_val(&v)) };
+                1
+            }
+            None => 0,
+        }
+    };
+    // what : 0 le texte, 1 la phrase, 2 l'annonce du lecteur d'écran.
+    Java_fr_leslignesclaires_kybernow_block_NativeSteps_key(env, what: i32, label: i32) -> Object = {
+        let l = Label::from_u8(label as u8);
+        unsafe { string(env, match what { 0 => l.key(), 1 => l.note_key(), _ => steps::SPOKEN_KEY }) }
+    };
 }

@@ -12,7 +12,7 @@ struct Reference: Decodable {
     struct Case: Decodable {
         struct Values: Decodable {
             let x, y, s, feu, ouv, vie, fond, voile: Double
-            let part, fixe, image: Double?
+            let part, fixe, image, lueur: Double?
             let images: Int?
             let forme: String?
             let teinte: String
@@ -64,6 +64,7 @@ struct Cas {
                 kn_block_tick(b, 0, &f)
                 f.fade = 0
                 if v.fond == 0 { f.n.8 = 0 }
+                if let p = v.lueur { f.n.32 = Float(p); f.n.33 = 1 }
                 let look = CrystalBlockEngine.Look(stele: stele, glacier: v.teinte == "glacier", dark: !v.jour)
                 try e.library.prepare(look, live: v.images != 1)
                 let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: CrystalBlockLibrary.pixelFormat, width: Int(f.width), height: Int(f.height), mipmapped: false)

@@ -2,7 +2,10 @@
 //! et comparé aux structures par l'essai du bas. Un objet appartient à un seul
 //! fil, celui de l'interface.
 
+use crate::steps::{self, Label, Route, Stage, Steps};
 use crate::*;
+use std::ffi::{CString, c_char};
+use std::sync::OnceLock;
 
 fn on<R>(b: *mut Block, f: impl FnOnce(&mut Block) -> R) -> Option<R> {
     unsafe { b.as_mut() }.map(f)
@@ -61,6 +64,7 @@ calls! {
     kn_block_set_alive(v: bool) => |b, v| b.set_alive(v);
     kn_block_set_life(life: f64, ms: f64) => |b, l, ms| b.set_life(l, ms);
     kn_block_set_part(part: f64, ms: f64) => |b, p, ms| b.set_part(p, ms);
+    kn_block_step(n: u32, of: u32) => |b, n, of| b.step(n, of);
     kn_block_beam(share: f64, ms: f64) => |b, s, ms| b.beam(s, ms);
     kn_block_open() => |b| b.open();
     kn_block_video_ready() => |b| b.video_ready();
@@ -140,6 +144,74 @@ pub unsafe extern "C" fn kn_block_home_at(first: bool, ms: f64, opacity: *mut f6
     }
 }
 
+// Les étapes d'une connexion.
+
+fn with<R>(s: *mut Steps, f: impl FnOnce(&mut Steps) -> R) -> Option<R> {
+    unsafe { s.as_mut() }.map(f)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_steps_new(route: u8, reduced: bool) -> *mut Steps {
+    Box::into_raw(Box::new(Steps::new(Route::from_u8(route), reduced)))
+}
+
+/// # Safety
+/// `s` vient de `kn_steps_new` et n'est plus employé ensuite.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_steps_free(s: *mut Steps) {
+    if !s.is_null() {
+        drop(unsafe { Box::from_raw(s) });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_steps_set_reduced(s: *mut Steps, on: bool) {
+    with(s, |s| s.set_reduced(on));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_steps_at(s: *mut Steps, stage: u8) {
+    with(s, |s| s.at(Stage::from_u8(stage)));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_steps_picture(s: *mut Steps) {
+    with(s, Steps::picture);
+}
+
+/// `false` : pas d'étapes, `out` n'est pas touché.
+///
+/// # Safety
+/// `out` désigne une `KnStepsView`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_steps_tick(s: *mut Steps, now: f64, out: *mut steps::View) -> bool {
+    with(s, |s| unsafe { out.write(s.tick(now)) }).is_some()
+}
+
+/// Les clés, finies par un zéro : les textes, les phrases, l'annonce.
+fn keys() -> &'static [CString] {
+    static KEYS: OnceLock<Vec<CString>> = OnceLock::new();
+    KEYS.get_or_init(|| {
+        let all = Label::ALL.iter().map(|l| l.key()).chain(Label::ALL.iter().map(|l| l.note_key())).chain([steps::SPOKEN_KEY]);
+        all.map(|k| CString::new(k).unwrap_or_default()).collect()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_steps_label_key(label: u8) -> *const c_char {
+    keys()[Label::from_u8(label) as usize].as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_steps_note_key(note: u8) -> *const c_char {
+    keys()[Label::ALL.len() + Label::from_u8(note) as usize].as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_steps_spoken_key() -> *const c_char {
+    keys()[2 * Label::ALL.len()].as_ptr()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,13 +220,16 @@ mod tests {
     /// L'en-tête est écrit à la main : ses structures ont cette forme.
     #[test]
     fn structures_de_l_en_tete() {
-        assert_eq!((size_of::<Place>(), size_of::<Rect>(), size_of::<Frame>()), (24, 32, 148));
-        assert_eq!([offset_of!(Frame, width), offset_of!(Frame, height), offset_of!(Frame, fade), offset_of!(Frame, cover)], [128, 132, 136, 140]);
-        assert_eq!([offset_of!(Frame, program), offset_of!(Frame, phase), offset_of!(Frame, capture), offset_of!(Frame, moving)], [144, 145, 146, 147]);
+        assert_eq!((size_of::<Place>(), size_of::<Rect>(), size_of::<Frame>()), (24, 32, 164));
+        assert_eq!([offset_of!(Frame, width), offset_of!(Frame, height), offset_of!(Frame, fade), offset_of!(Frame, cover)], [144, 148, 152, 156]);
+        assert_eq!([offset_of!(Frame, program), offset_of!(Frame, phase), offset_of!(Frame, capture), offset_of!(Frame, moving)], [160, 161, 162, 163]);
+        assert_eq!((size_of::<steps::Row>(), size_of::<steps::View>()), (48, 160));
+        assert_eq!([offset_of!(steps::Row, note_alpha), offset_of!(steps::Row, state), offset_of!(steps::Row, label), offset_of!(steps::Row, note)], [40, 44, 45, 46]);
+        assert_eq!([offset_of!(steps::View, next), offset_of!(steps::View, rows), offset_of!(steps::View, count), offset_of!(steps::View, current), offset_of!(steps::View, restarting)], [0, 8, 152, 153, 154]);
         let h = include_str!("../include/kybernow_block.h");
-        for l in include_str!("capi.rs").lines().filter_map(|l| l.trim().trim_start_matches("pub ").trim_start_matches("unsafe ").trim_start_matches("extern \"C\" fn ").strip_prefix("kn_block_")) {
+        for l in include_str!("capi.rs").lines().filter_map(|l| l.trim().trim_start_matches("pub ").trim_start_matches("unsafe ").trim_start_matches("extern \"C\" fn ").strip_prefix("kn_")) {
             if let Some((name, _)) = l.split_once('(') {
-                assert!(h.contains(&format!("kn_block_{name}(")), "{name} absente de l'en-tête");
+                assert!(h.contains(&format!("kn_{name}(")), "{name} absente de l'en-tête");
             }
         }
     }

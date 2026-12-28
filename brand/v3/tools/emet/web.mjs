@@ -2,10 +2,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { programmes } from "./natif.mjs";
-import { AVIS, CRISTAL, J, NOMS, S, T, TEINTES, TOUTES_TEINTES, V3, dessous, entrees, kebab } from "../source.mjs";
+import { AVIS, CRISTAL, J, NOMS, S, T, TEINTES, TOUTES_TEINTES, V3, dessous, entrees, kebab, maj1 } from "../source.mjs";
 
 const bezier = (c) => `cubic-bezier(${c.join(", ")})`;
-const couleurs = (theme) => entrees(J.colors).map(([k, v]) => `  --kn-${kebab(k)}: ${v[theme]};`).join("\n");
+const couleurs = (theme) => [...entrees(J.colors).map(([k, v]) => `  --kn-${kebab(k)}: ${v[theme]};`), ...["todo", "done"].map((k) => `  --kn-step-${k}: ${J.stepMark[k + maj1(theme)]};`)].join("\n");
 const teinte = (t, theme) => entrees(J.tints[t]).filter(([, v]) => v.css).map(([k, v]) => `  --kn-${kebab(k)}: ${v[theme]};`).join("\n");
 const bloc = (sel, ...corps) => `${sel} {\n${corps.join("\n")}\n}`;
 const media = (s) => `@media (prefers-color-scheme: dark) {\n${s.replace(/^(?=.)/gm, "  ")}\n}`;
@@ -173,6 +173,7 @@ export class Block {
   setPart(part: number, ms: number): void
   pointer(x: number | null, y?: number): boolean
   lean(x: number, y: number, now?: boolean): boolean
+  step(n: number, of: number): void
   beam(share: number, ms: number): void
   open(): void
   videoReady(): void
@@ -196,14 +197,42 @@ export class BlockView {
 }
 `;
 
+const typesEtapes = () => `// ${AVIS}
+export type Route = 'computer' | 'console' | 'asleep'
+export type Stage = 'preparing' | 'connecting' | 'first_images' | 'restarting'
+export type Label = 'display' | 'connect' | 'frames' | 'restarting' | 'consolewake' | 'consoleconnect' | 'consoleframes'
+export type Row = {
+  now: number; done: number; plasterAccent: number; plasterFill: number; crystalAccent: number; crystalFill: number; line: number; light: number; from: number; to: number
+  noteAlpha: number; state: 'todo' | 'now' | 'done'; label: Label; note: Label
+}
+export type View = { rows: Row[]; count: number; current: number; restarting: boolean; next: number }
+export const SPOKEN_KEY: string
+export function labelKey(label: Label): string
+export function noteKey(label: Label): string
+export function light(now: number): number
+export class Steps {
+  constructor(route?: Route, reduced?: boolean)
+  setReduced(on: boolean): void
+  at(stage: Stage): void
+  picture(): void
+  tick(now: number): View
+}
+export function run(steps: Steps, draw: (view: View) => void): { wake(): void; stop(): void }
+export function stepMark(doc?: Document): SVGSVGElement
+export function paintMark(svg: SVGSVGElement, row: Row): void
+`;
+
 export function web() {
   const ligne = 'import { V } from "./valeurs.mjs";\n', source = readFileSync(join(V3, "source/web/mouvement.mjs"), "utf8");
   if (!source.includes(ligne)) throw new Error("source/web/mouvement.mjs : import des valeurs introuvable");
   const mouvement = `// ${AVIS} (source/web/mouvement.mjs)\n` + source.replace(ligne, `\n/** Durées, distances et courbes (source/jetons.json, « motion »). */\nexport const V = ${JSON.stringify(valeurs(), null, 1).replace(/\[\s+(-?[\d.]+(?:,\s+-?[\d.]+)*)\s+\]/g, (_, x) => "[" + x.replace(/\s+/g, " ") + "]")};\n`);
   // La plongée : son calcul prend ses valeurs ici, ses programmes de brand/v3/source/plongee, ses courbes de mouvement.js.
-  const lignes = ['import { V, STELE, STARTUP, DIVE, GROUND, PROGRAMS } from "./valeurs.mjs";\n', 'import { curve } from "./mouvement.mjs";\n'], dive = readFileSync(join(V3, "source/web/plongee.mjs"), "utf8"), P = programmes();
+  const lignes = ['import { V, STELE, STARTUP, DIVE, GROUND, PROGRAMS } from "./valeurs.mjs";\n', 'import { curve } from "./mouvement.mjs";\n', 'import { light } from "./etapes.mjs";\n'], dive = readFileSync(join(V3, "source/web/plongee.mjs"), "utf8"), P = programmes();
   for (const l of lignes) if (!dive.includes(l)) throw new Error("source/web/plongee.mjs : import des valeurs introuvable");
   const fond = Object.fromEntries(["light", "dark"].map((t) => [t, [1, 3, 5].map((i) => +(parseInt(J.colors.background[t].slice(i, i + 2), 16) / 255).toFixed(6))]));
-  const plongee = `// ${AVIS} (source/web/plongee.mjs)\n` + dive.replace(lignes[0], () => `import { STARTUP, STELE } from "./bloc.js";\nimport { V, curve } from "./mouvement.js";\n\n/** La teinte dans le cristal ; celle des consoles n'est jamais vivante. */\nconst DIVE = ${JSON.stringify(Object.fromEntries(TOUTES_TEINTES.map((t) => [t, J.tints[t].dive ?? [0, 0, 0]])))};\nconst GROUND = ${JSON.stringify(fond)};\n/** Les programmes de dessin, communs à toutes les plateformes (source/plongee). */\nconst PROGRAMS = { live: ${JSON.stringify(P.bloc)}, pictures: ${JSON.stringify(P.images)} };\n`).replace(lignes[1], "");
-  return { "web/plongee.js": plongee, "web/plongee.d.ts": typesPlongee(), "web/kybernow.css": css(), "web/polices.css": polices(), "web/mouvement.js": mouvement, "web/mouvement.d.ts": typesMouvement(), "web/bloc.js": blocWeb(), "web/bloc.d.ts": typesBloc(), "web/symboles.js": symboles(), "web/symboles.d.ts": typesSymboles() };
+  const plongee = `// ${AVIS} (source/web/plongee.mjs)\n` + dive.replace(lignes[0], () => `import { STARTUP, STELE } from "./bloc.js";\nimport { light } from "./etapes.js";\nimport { V, curve } from "./mouvement.js";\n\n/** La teinte dans le cristal ; celle des consoles n'est jamais vivante. */\nconst DIVE = ${JSON.stringify(Object.fromEntries(TOUTES_TEINTES.map((t) => [t, J.tints[t].dive ?? [0, 0, 0]])))};\nconst GROUND = ${JSON.stringify(fond)};\n/** Les programmes de dessin, communs à toutes les plateformes (source/plongee). */\nconst PROGRAMS = { live: ${JSON.stringify(P.bloc)}, pictures: ${JSON.stringify(P.images)} };\n`).replace(lignes[1], "").replace(lignes[2], "");
+  const pas = ['import { V, MARK, HALVES } from "./valeurs.mjs";\n', 'import { curve } from "./mouvement.mjs";\n'], etapes = readFileSync(join(V3, "source/web/etapes.mjs"), "utf8");
+  for (const l of pas) if (!etapes.includes(l)) throw new Error("source/web/etapes.mjs : import des valeurs introuvable");
+  const marches = `// ${AVIS} (source/web/etapes.mjs)\n` + etapes.replace(pas[0], () => `import { V, curve } from "./mouvement.js";\n\n/** La marque d'une étape (source/jetons.json, « stepMark ») et les moitiés du symbole. */\nconst MARK = ${JSON.stringify(Object.fromEntries(entrees(J.stepMark).filter(([, v]) => typeof v !== "string")))};\nconst HALVES = ${JSON.stringify([S.hautGauche, S.basDroite])};\n`).replace(pas[1], "");
+  return { "web/etapes.js": marches, "web/etapes.d.ts": typesEtapes(), "web/plongee.js": plongee, "web/plongee.d.ts": typesPlongee(), "web/kybernow.css": css(), "web/polices.css": polices(), "web/mouvement.js": mouvement, "web/mouvement.d.ts": typesMouvement(), "web/bloc.js": blocWeb(), "web/bloc.d.ts": typesBloc(), "web/symboles.js": symboles(), "web/symboles.d.ts": typesSymboles() };
 }

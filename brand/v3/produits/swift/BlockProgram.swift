@@ -46,6 +46,8 @@ constant float4 *N;texture2d<float> im,cx,cy,gc,dc,lu,fa,de,so;
 #define BANDES N[7].y
 #define TEXTURE N[7].z
 #define GLACIER N[7].w
+#define OU N[8].x
+#define ATTENTE N[8].y
 #define R2 .70710678
 
 float adouci(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
@@ -54,6 +56,27 @@ float repli(float x){float y=x+1.;return abs(y-2.*floor(y*.5)-1.);}
 vec3 image(vec2 px,float z,float l){vec2 u=((px-R*.5)/z+R*.5-CADRE.xy)/CADRE.zw;return LIT(im,vec2(repli(u.x),repli(u.y)),l).rgb;}
 // Hors du cadre de l'image, le noir des bandes de la vidéo : il vient avec BANDES.
 float dehors(vec2 px){vec2 d=abs(px-CADRE.xy-CADRE.zw*.5)-CADRE.zw*.5;return BANDES*clamp(max(d.x,d.y)+.5,0.,1.);}
+// Une intégrale de Gauss (erf), à un millième : les ombres et lueurs de la page.
+float gauss(float x){float a=abs(x),t=1.+a*(.278393+a*(.230389+a*(.000972+a*.078108)));float v=1.-1./(t*t*t*t);return x<0.?-v:v;}
+float bande(float p,float a,float b,float sigma){float q=1./(max(sigma,.01)*1.41421356);return .5*(gauss((p-a)*q)-gauss((p-b)*q));}
+// La lueur d'une connexion en cours, par-dessus le bloc fermé (`.cx-lu` de la
+// maquette) : une comète le long de la coupe, son halo, son cœur clair et son
+// filet. OU : où elle en est, de 0 à 1 ; ATTENTE : son opacité.
+vec4 sur(vec4 d,vec3 c,float a){return vec4(c,1.)*a+d*(1.-a);}
+vec3 attente(vec2 px,vec3 c){
+ if(ATTENTE<=0.||OU>=1.)return c;
+ float s=STELE>.5?S:S/.965,L=s*(STELE>.5?.816:1.27),H=s*.17,l=L*.44;   // la bande qui suit la coupe, puis la comète
+ vec2 d=px-C;float x=(d.x-d.y)*R2/L+.5,y=(d.x+d.y)*R2;
+ if(x<=0.||x>=1.||abs(y)>=H*.5)return c;
+ float u=(x*L)/l+.78-3.04*OU,v=y/H;
+ vec3 gaine=JOUR>.5?(STELE>.5?vec3(179.,40.,110.):GLACIER>.5?vec3(8.,119.,158.):vec3(83.,64.,230.)):STELE>.5?vec3(217.,73.,143.):GLACIER>.5?vec3(31.,156.,196.):vec3(109.,91.,255.);gaine/=255.;
+ float r=length(vec2((u-.5)*2.,v*2.)),q=length(vec2((u-.78)/.11,v/.42)),h=max(.09*H,3.*DENSITE)*.5,a=.08*l,b=.96*l,k=(u-.08)/.88;
+ vec4 o=vec4(gaine,1.)*(r<.46?mix(.92,.34,r/.46):.34*clamp((1.-r)/.54,0.,1.));
+ o=sur(o,vec3(1.,1.,1.),q<.4?mix(1.,.55,q*2.5):.55*clamp((1.-q)/.6,0.,1.));
+ float dedans=clamp(h-abs(y)+.5,0.,1.)*clamp(min(u*l-a,b-u*l)+.5,0.,1.);
+ o=sur(o,gaine,bande(u*l,a,b,5.*DENSITE)*bande(y,-h,h,5.*DENSITE)*(1.-dedans));
+ o=sur(o,vec3(1.,1.,1.),dedans*(k<.62?clamp(k/.62,0.,1.):clamp((1.-k)/.14,0.,1.)));
+ o*=ATTENTE*clamp(min(x,1.-x)/.09,0.,1.);return c*(1.-o.a)+o.rgb;}
 // Le bloc vivant et la plongée : le programme de la maquette (plongee.frag), à
 // l'image près, plus ce que les apps demandent en plus d'elle : la vidéo qui ne
 // remplit pas l'écran (CADRE, BANDES), l'installation (PART), et l'image seule,
@@ -120,6 +143,7 @@ vec3 peint(vec2 px){
  float vu=adouci(tete+.02,tete-.10,al)*la,veille=.34*VIE*(1.-FEU)*adouci(pt+.10,pt,al);
  c+=trait(OUV>0.?abs(dn)-e:dn,w*(1.+2.*f))*ep*adouci(1.,.35,OUV)*max(vu,veille)*(JOUR>.5?.85:1.);
  c+=(TEINTE+.5)*exp(-length(vec2(dn,(al-tete)*S))/(S*.045))*.9*la*step(FEU,.999);
+ c=attente(px,c);
  float gr=fract(sin(dot(px,vec2(12.9898,78.233)))*43758.5453)-.5;return c+gr/255.*1.5;}
 
 };
@@ -127,8 +151,8 @@ vec3 peint(vec2 px){
 fragment float4 bloc_vivant(Sommet s [[stage_in]],constant float4 *N [[buffer(0)]],
  texture2d<float> im [[texture(0)]],texture2d<float> cx [[texture(1)]],texture2d<float> cy [[texture(2)]],texture2d<float> gc [[texture(3)]],texture2d<float> dc [[texture(4)]],
  texture2d<float> lu [[texture(5)]],texture2d<float> fa [[texture(6)]],texture2d<float> de [[texture(7)]],texture2d<float> so [[texture(8)]]){
- vivant::Programme p{N,im,cx,cy,gc,dc,lu,fa,de,so};return float4(p.peint(s.position.xy),1.)*N[8].x;}
-// N[8].x : l'opacité de la surface, devant la vidéo.
+ vivant::Programme p{N,im,cx,cy,gc,dc,lu,fa,de,so};return float4(p.peint(s.position.xy),1.)*N[9].x;}
+// N[9].x : l'opacité de la surface, devant la vidéo.
 namespace images{
 struct Programme{
 constant float4 *N;texture2d<float> im,cx,cy,gc,dc,lu,fa,de,so;
@@ -159,6 +183,8 @@ constant float4 *N;texture2d<float> im,cx,cy,gc,dc,lu,fa,de,so;
 #define BANDES N[7].y
 #define TEXTURE N[7].z
 #define GLACIER N[7].w
+#define OU N[8].x
+#define ATTENTE N[8].y
 #define R2 .70710678
 
 float adouci(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
@@ -167,6 +193,27 @@ float repli(float x){float y=x+1.;return abs(y-2.*floor(y*.5)-1.);}
 vec3 image(vec2 px,float z,float l){vec2 u=((px-R*.5)/z+R*.5-CADRE.xy)/CADRE.zw;return LIT(im,vec2(repli(u.x),repli(u.y)),l).rgb;}
 // Hors du cadre de l'image, le noir des bandes de la vidéo : il vient avec BANDES.
 float dehors(vec2 px){vec2 d=abs(px-CADRE.xy-CADRE.zw*.5)-CADRE.zw*.5;return BANDES*clamp(max(d.x,d.y)+.5,0.,1.);}
+// Une intégrale de Gauss (erf), à un millième : les ombres et lueurs de la page.
+float gauss(float x){float a=abs(x),t=1.+a*(.278393+a*(.230389+a*(.000972+a*.078108)));float v=1.-1./(t*t*t*t);return x<0.?-v:v;}
+float bande(float p,float a,float b,float sigma){float q=1./(max(sigma,.01)*1.41421356);return .5*(gauss((p-a)*q)-gauss((p-b)*q));}
+// La lueur d'une connexion en cours, par-dessus le bloc fermé (`.cx-lu` de la
+// maquette) : une comète le long de la coupe, son halo, son cœur clair et son
+// filet. OU : où elle en est, de 0 à 1 ; ATTENTE : son opacité.
+vec4 sur(vec4 d,vec3 c,float a){return vec4(c,1.)*a+d*(1.-a);}
+vec3 attente(vec2 px,vec3 c){
+ if(ATTENTE<=0.||OU>=1.)return c;
+ float s=STELE>.5?S:S/.965,L=s*(STELE>.5?.816:1.27),H=s*.17,l=L*.44;   // la bande qui suit la coupe, puis la comète
+ vec2 d=px-C;float x=(d.x-d.y)*R2/L+.5,y=(d.x+d.y)*R2;
+ if(x<=0.||x>=1.||abs(y)>=H*.5)return c;
+ float u=(x*L)/l+.78-3.04*OU,v=y/H;
+ vec3 gaine=JOUR>.5?(STELE>.5?vec3(179.,40.,110.):GLACIER>.5?vec3(8.,119.,158.):vec3(83.,64.,230.)):STELE>.5?vec3(217.,73.,143.):GLACIER>.5?vec3(31.,156.,196.):vec3(109.,91.,255.);gaine/=255.;
+ float r=length(vec2((u-.5)*2.,v*2.)),q=length(vec2((u-.78)/.11,v/.42)),h=max(.09*H,3.*DENSITE)*.5,a=.08*l,b=.96*l,k=(u-.08)/.88;
+ vec4 o=vec4(gaine,1.)*(r<.46?mix(.92,.34,r/.46):.34*clamp((1.-r)/.54,0.,1.));
+ o=sur(o,vec3(1.,1.,1.),q<.4?mix(1.,.55,q*2.5):.55*clamp((1.-q)/.6,0.,1.));
+ float dedans=clamp(h-abs(y)+.5,0.,1.)*clamp(min(u*l-a,b-u*l)+.5,0.,1.);
+ o=sur(o,gaine,bande(u*l,a,b,5.*DENSITE)*bande(y,-h,h,5.*DENSITE)*(1.-dedans));
+ o=sur(o,vec3(1.,1.,1.),dedans*(k<.62?clamp(k/.62,0.,1.):clamp((1.-k)/.14,0.,1.)));
+ o*=ATTENTE*clamp(min(x,1.-x)/.09,0.,1.);return c*(1.-o.a)+o.rgb;}
 // Le bloc en images, et la stèle des consoles : les images du bloc, posées
 // comme la page le fait dans la maquette (`Bloc` de moteur.js, `Stele` de
 // jeux.js). Pour les cartes graphiques trop lentes, OpenGL ES 2.0, les
@@ -176,9 +223,6 @@ vec3 rvb(float r,float v,float b){return vec3(r,v,b)/255.;}
 vec3 ecran(vec3 a,vec3 b){return a+b-a*b;}
 // Une barre de la page : du haut `a`, haute de `h`, sur des pixels entiers comme les pose Chrome ; rend (milieu, demi-épaisseur).
 vec2 calee(float a,float h){float x=floor(a+.5),y=max(x+1.,floor(a+h+.5));return vec2(x+y,y-x)*.5;}
-// Une intégrale de Gauss (erf), à un millième : les ombres et lueurs de la page.
-float gauss(float x){float a=abs(x),t=1.+a*(.278393+a*(.230389+a*(.000972+a*.078108)));float v=1.-1./(t*t*t*t);return x<0.?-v:v;}
-float bande(float p,float a,float b,float sigma){float q=1./(max(sigma,.01)*1.41421356);return .5*(gauss((p-a)*q)-gauss((p-b)*q));}
 // La lueur d'une barre de longueur l et de demi-épaisseur h, floue de `flou` (box-shadow).
 float lueur(vec2 p,float l,float h,float flou){return bande(p.x,0.,l,flou*.5)*bande(p.y,-h,h,flou*.5);}
 float barre(vec2 p,float l,float h){return clamp(min(p.x,l-p.x)+.5,0.,1.)*clamp(h-abs(p.y)+.5,0.,min(1.,2.*h));}
@@ -291,7 +335,7 @@ vec3 steleImages(vec2 px){
  return o;}
 vec3 peint(vec2 px){
  if(OUV>=1.)return mix(image(px,1.,0.),vec3(0.,0.,0.),dehors(px));
- vec3 o=STELE>.5?steleImages(px):blocImages(px);
+ vec3 o=attente(px,STELE>.5?steleImages(px):blocImages(px));
  float gr=fract(sin(dot(px,vec2(12.9898,78.233)))*43758.5453)-.5;return o+gr/255.;}
 
 };
@@ -299,10 +343,10 @@ vec3 peint(vec2 px){
 fragment float4 bloc_images(Sommet s [[stage_in]],constant float4 *N [[buffer(0)]],
  texture2d<float> im [[texture(0)]],texture2d<float> cx [[texture(1)]],texture2d<float> cy [[texture(2)]],texture2d<float> gc [[texture(3)]],texture2d<float> dc [[texture(4)]],
  texture2d<float> lu [[texture(5)]],texture2d<float> fa [[texture(6)]],texture2d<float> de [[texture(7)]],texture2d<float> so [[texture(8)]]){
- images::Programme p{N,im,cx,cy,gc,dc,lu,fa,de,so};return float4(p.peint(s.position.xy),1.)*N[8].x;}
-// N[8].x : l'opacité de la surface, devant la vidéo.
+ images::Programme p{N,im,cx,cy,gc,dc,lu,fa,de,so};return float4(p.peint(s.position.xy),1.)*N[9].x;}
+// N[9].x : l'opacité de la surface, devant la vidéo.
 // L'instantané de l'état d'avant, qui s'efface par-dessus le nouveau.
 fragment float4 bloc_instantane(Sommet s [[stage_in]],constant float4 *N [[buffer(0)]],texture2d<float> avant [[texture(0)]]){
- return float4(avant.sample(lineaire,s.position.xy/N[0].xy,level(0.)).rgb*N[8].x,N[8].y);}
+ return float4(avant.sample(lineaire,s.position.xy/N[0].xy,level(0.)).rgb*N[9].x,N[9].y);}
 """#
 }

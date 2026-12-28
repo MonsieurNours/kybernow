@@ -4,7 +4,7 @@
 //   const vue = new BlockView(element, { place: { x, y, side }, tint, dark, url: (nom) => adresse });
 //   await vue.ready;
 //   vue.picture(image)            la dernière image de l'ordinateur (adresse, <img>, ImageBitmap, <video>, ou null)
-//   vue.block.beam(0.5, 150)      une étape de la connexion
+//   vue.block.step(2, 3)          l'étape 2 sur 3 d'une connexion est en cours (etapes.js dit laquelle)
 //   vue.block.open()              entrer ; repart de là où en est le bloc
 //   vue.block.videoReady()        la vidéo est à l'écran, sous la surface
 //   vue.block.close(place)        sortir, ou annuler
@@ -16,6 +16,7 @@
 // les plateformes ; rien ne tourne quand rien ne bouge.
 import { V, STELE, STARTUP, DIVE, GROUND, PROGRAMS } from "./valeurs.mjs";
 import { curve } from "./mouvement.mjs";
+import { light } from "./etapes.mjs";
 
 // ── Calcul ──────────────────────────────────────────────────────────────────
 
@@ -59,9 +60,9 @@ export class Block {
   /** @param place { x, y, side } : centre et côté du bloc (hauteur, pour une stèle). */
   constructor({ shape = "block", tint = "spectre", dark = true, place }) {
     Object.assign(this, { shape, tint, dark, reduced: false, fixed: false, veil: 1, pictures: false, still: false, thumbnail: place.side <= THUMBNAIL, tired: false, tiredRuns: 0, slow: 0, warm: WARM_UP, dropping: false, told: false, width: 0, height: 0, scale: 1, density: 1,
-      color: [...DIVE[tint]], leanNow: [0, 0], leanTo: [0, 0], size: null, stage: null, video: false, phase: "rest", landing: null, beamOffAt: null, launch: false, drawn: false, capture: false, last: null, stalled: false, veiled: false });
+      color: [...DIVE[tint]], leanNow: [0, 0], leanTo: [0, 0], size: null, stage: null, video: false, phase: "rest", landing: null, beamOffAt: null, connecting: false, asked: null, launch: false, drawn: false, capture: false, last: null, stalled: false, veiled: false });
     const v = this.v = {};
-    for (const [k, x] of Object.entries({ x: place.x, y: place.y, side: place.side, beam: 0, opening: 0, alive: 1, part: 1, behind: 1, fade: 0, cover: 1 })) v[k] = new Value(x);
+    for (const [k, x] of Object.entries({ x: place.x, y: place.y, side: place.side, beam: 0, opening: 0, alive: 1, part: 1, behind: 1, fade: 0, cover: 1, glow: 0 })) v[k] = new Value(x);
   }
   get place() { return { x: this.v.x.now, y: this.v.y.now, side: this.v.side.now }; }
 
@@ -107,20 +108,33 @@ export class Block {
   lean(x, y, now = false) { if (this.#calm || this.v.opening.now > 0 || (!now && this.leanTo[0] === x && this.leanTo[1] === y)) return false; this.leanTo = [x, y]; if (now) this.leanNow = [x, y]; return true; }
 
   // La plongée
-  beam(share, ms) { if (this.phase === "rest" || this.phase === "dimming") { this.#connecting(); this.phase = "rest"; this.v.beam.go(clamp(share, 0, 1), this.#calm ? 0 : ms, LINEAR); } }
+  /**
+   * L'étape `n` sur `of` d'une connexion est en cours, à partir de 1 : le trait s'allume d'une part par étape franchie, et une
+   * lueur lente parcourt la coupe, à la même heure que les marques. Jusqu'à open(), qui finit le trait en 120 ms, ou close().
+   */
+  step(n, of) {
+    if (this.phase === "closing") this.asked = [n, of];
+    else if (this.phase === "rest" || this.phase === "dimming") {
+      this.#retry(); this.phase = "rest";
+      this.v.beam.go(Math.min(1, (Math.max(1, n) - 1) / Math.max(1, of)), this.#calm ? 0 : this.connecting ? V.steps.beam : V.steps.firstBeam, OUT); this.connecting = true;
+    }
+  }
+  /** Le trait avance jusqu'à une part de la coupe, à vitesse égale, sans lueur. */
+  beam(share, ms) { if (this.phase === "rest" || this.phase === "dimming") { this.#retry(); this.connecting = false; this.phase = "rest"; this.v.beam.go(clamp(share, 0, 1), this.#calm ? 0 : ms, LINEAR); } }
   open() {
     if (!["rest", "closing", "dimming"].includes(this.phase)) return;
-    const { beam, opening } = this.v;
-    this.#connecting(); this.leanTo = [0, 0]; this.phase = "lighting";
-    beam.go(1, (this.#calm ? V.block.reducedBeam : this.#time("beam")) * (1 - beam.now), BEAM);
+    const { beam, opening } = this.v, left = 1 - beam.now;
+    this.#retry(); this.leanTo = [0, 0]; this.phase = "lighting";
+    // Au bout des étapes, l'image est là : ce qui reste du trait n'attend pas.
+    beam.go(1, this.#calm ? V.block.reducedBeam * left : this.connecting || this.asked ? V.steps.end : this.#time("beam") * left, BEAM); this.connecting = false; this.asked = null;
     opening.set(opening.now); this.#advance();
   }
   /** Une connexion commence : le démarrage ne lui éteint plus son trait, et le bloc vivant a une nouvelle chance. */
-  #connecting() { this.beamOffAt = null; if (this.tired && this.tiredRuns < TIRED_MAX) { this.#dissolve(V.block.crossfade, EASE_OUT); this.tired = false; } }
+  #retry() { this.beamOffAt = null; if (this.tired && this.tiredRuns < TIRED_MAX) { this.#dissolve(V.block.crossfade, EASE_OUT); this.tired = false; } }
   /** La vidéo est à l'écran, sous la surface : avant, pendant ou après l'ouverture, retenu jusqu'à close(). */
   videoReady() { this.video = true; this.#advance(); }
   close(to) {
-    const v = this.v; this.beamOffAt = null; this.video = false;
+    const v = this.v; this.beamOffAt = null; this.video = false; this.connecting = false; this.asked = null;
     if (["rest", "closing", "dimming"].includes(this.phase) && v.beam.now === 0 && v.opening.now === 0) { this.phase = "rest"; if (to) this.moveTo(to, V.block.beamOff); return; }
     const back = this.phase === "gone";
     if (this.phase === "handing") v.cover.go(1, V.reduced.close, LINEAR); else v.cover.set(1);
@@ -167,6 +181,7 @@ export class Block {
       else return;
       if (next === "inside") this.told = false;
       this.phase = next;
+      if (next === "dimming" && this.asked) { const a = this.asked; this.asked = null; this.step(...a); }
     }
   }
   #dissolve(ms, c) { if (!this.drawn || (this.#calm && ms === V.block.crossfade)) return; this.capture = true; this.v.fade.set(1); this.v.fade.go(0, ms, c); }
@@ -194,6 +209,8 @@ export class Block {
     if (this.last === null) { this.warm = WARM_UP; this.slow = 0; }
     if (this.dropping && dt > 0) { this.dropping = false; this.#dissolve(V.block.reducedClose, JOIN); v.opening.set(0); }
     if (this.launch && dt > 0) { this.launch = false; if (this.program === "live") this.#dissolve(STARTUP.normal.wake[1] - STARTUP.normal.wake[0], OUT); }
+    // La lueur vient et s'en va avec la connexion ; jamais en mouvement réduit.
+    const glow = +(this.connecting && !this.#calm); if (this.#calm) v.glow.set(0); else if (v.glow.to !== glow) v.glow.go(glow, V.steps.end, LINEAR);
     for (const k in v) if (k !== "fade" || !this.capture) v[k].tick(dt);
     if (this.beamOffAt !== null) {
       const left = this.beamOffAt - dt;
@@ -208,12 +225,12 @@ export class Block {
     };
     const leaning = follow(this.leanNow, this.leanTo, 0.002), tinting = follow(this.color, DIVE[this.tint], 0.004);
     this.#advance();
-    const moving = leaning || tinting || this.launch || this.capture || this.dropping || (this.phase === "inside" && this.video) || this.beamOffAt !== null || Object.values(v).some((x) => x.moving), capture = this.capture;
+    const moving = leaning || tinting || this.launch || this.capture || this.dropping || (this.phase === "inside" && this.video) || this.beamOffAt !== null || v.glow.to > 0 || Object.values(v).some((x) => x.moving), capture = this.capture;
     this.told = true;   // « dedans » est annoncé au moins une image, même si la vidéo est déjà là
     this.last = moving ? now : null; this.drawn = true; this.capture = false;
-    return this.#frame(capture, moving, this.launch ? this.scale : this.density);
+    return this.#frame(now, capture, moving, this.launch ? this.scale : this.density);
   }
-  #frame(capture, moving, d) {
+  #frame(now, capture, moving, d) {
     const v = this.v, w = Math.max(1, Math.round(this.width * d)), h = Math.max(1, Math.round(this.height * d)), sx = w / Math.max(this.width, 1), sy = h / Math.max(this.height, 1);
     const stele = this.shape === "stele", side = v.side.now * (stele ? 1 : DRAWN) * sy, o = v.opening.now, [iw, ih] = this.size ?? [16, 9];
     let at = fitted(iw / ih, { x: 0, y: 0, width: w, height: h }, true), bands = 0;
@@ -222,7 +239,7 @@ export class Block {
       bands = smooth(0.15, 1, o); at = Object.fromEntries(Object.keys(a).map((k) => [k, mix(a[k], b[k], bands)]));
     }
     const n = [w, h, v.x.now * sx, v.y.now * sy, side, v.beam.now, o, v.alive.now, this.size && !this.veiled ? v.behind.now : 0, this.veil, +!this.dark, Math.hypot(w, h) / Math.max(side, 1) * 1.25,
-      this.leanNow[0] * (1 - o), this.leanNow[1] * (1 - o), v.part.now, +this.fixed, ...this.color, +stele, ...GROUND[this.dark ? "dark" : "light"], sy, at.x, at.y, at.width, at.height, iw, bands, 0, +(this.tint === "glacier")];
+      this.leanNow[0] * (1 - o), this.leanNow[1] * (1 - o), v.part.now, +this.fixed, ...this.color, +stele, ...GROUND[this.dark ? "dark" : "light"], sy, at.x, at.y, at.width, at.height, iw, bands, 0, +(this.tint === "glacier"), light(now), v.glow.now, 0, 0];
     return { n: new Float32Array(n), width: w, height: h, fade: v.fade.now, cover: v.cover.now, program: this.program, phase: this.phase, capture, moving };
   }
 }
