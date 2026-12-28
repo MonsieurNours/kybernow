@@ -171,7 +171,10 @@ private struct HomeStage: View {
         }
         guard let hero else { return BlockScene(alive: false, dark: dark) }
         var s = hero.scene
-        if case .password = app.homePage { s.alive = true }
+        switch app.homePage {
+        case .password, .reinstalled: (s.alive, s.faded) = (true, true)
+        default: break
+        }
         return s
     }
 

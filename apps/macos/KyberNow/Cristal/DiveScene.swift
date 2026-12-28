@@ -82,6 +82,7 @@ final class DiveScene: NSView {
     /// La connexion n'aboutit pas : le trait s'éteint, le bloc fait place au message.
     func trouble() {
         kind = .journey
+        block.setLife(BlockScene.fadedLife)
         block.close(to: home.block)
         block.move(to: home.block, ms: 520)
     }
@@ -89,6 +90,7 @@ final class DiveScene: NSView {
     /// On réessaie, ou l'on repart : le bloc reprend sa place.
     func resume(_ k: HomeLayout.Kind) {
         kind = k
+        block.setAlive(true)
         block.move(to: home.block, ms: 520)
     }
 

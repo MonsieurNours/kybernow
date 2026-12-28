@@ -362,7 +362,7 @@ struct SessionNotice: View {
         .padding(.vertical, 7.5 * u)
         .frame(minHeight: 48 * u)
         .background {
-            SessionGlass(shape: shape, density: 0.92)
+            SessionGlass(shape: shape, density: 0.94)
         }
         .frame(maxWidth: 690 * u)
         .accessibilityElement(children: .combine)

@@ -163,7 +163,7 @@ enum VitrineScenes {
         case "link.eteint.demande":
             offline()
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
-        case "link.connexion": return stage(steps(d.name("main"), "connection.steps.connect.text"), .withTitles, beam: 0.519, d)
+        case "link.connexion": return stage(steps(d.name("main"), "connection.steps.connect.text"), .withTitles, beam: 0.512, d)
         case "link.compte": app.demoMenu = "account"
         case "link.plus": app.demoMenu = "add"
         case "ajouter.ordi.c1": return stage(steps(d.name("main"), "connection.steps.display.text"), .journey, beam: 0, d)
@@ -213,7 +213,7 @@ extension VitrineScenes {
 
     /// La fenêtre d'une session avant l'image : les vues de l'app, et son bloc.
     private static func stage(_ page: StagePage, kind: HomeLayout.Kind, beam: Double, alive: Bool, _ d: VitrineData) -> VitrineScene {
-        VitrineScene(view: AnyView(VitrineStage(page: page, kind: kind, beam: beam, alive: alive, picture: d.picture("main"))))
+        VitrineScene(view: AnyView(VitrineStage(page: page, kind: kind, beam: beam, alive: alive, faded: { if case .problem = page { true } else { false } }(), picture: d.picture("main"))))
     }
 }
 
@@ -240,6 +240,7 @@ private struct VitrineStage: View {
     let kind: HomeLayout.Kind
     let beam: Double
     let alive: Bool
+    let faded: Bool
     let picture: CGImage?
     @StateObject private var driver = BlockDriver()
     @Environment(\.colorScheme) private var scheme
@@ -250,7 +251,7 @@ private struct VitrineStage: View {
             StageContent(page: page, kind: kind, tint: .spectre, overPicture: picture != nil)
         }
         .onAppear {
-            driver.show(BlockScene(id: UUID(), alive: alive, dark: scheme == .dark, picture: picture), at: HomeLayout(size: HomeLayout.reference, kind: kind).block)
+            driver.show(BlockScene(id: UUID(), alive: alive, faded: faded, dark: scheme == .dark, picture: picture), at: HomeLayout(size: HomeLayout.reference, kind: kind).block)
             if beam > 0 { driver.block.pose(beam: beam, opening: 0) }
         }
     }

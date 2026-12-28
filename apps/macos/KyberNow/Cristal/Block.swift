@@ -21,11 +21,16 @@ struct BlockScene: Equatable {
     var stele = false
     var tint: KN.Tint = .spectre
     var alive = true
+    /// À demi éteint, à côté d'un message : on n'est pas entré, mais il est là.
+    var faded = false
     var dark = true
     var picture: CGImage?
 
+    var life: Double { !alive ? 0 : faded ? Self.fadedLife : 1 }
+    static let fadedLife = 0.42
+
     static func == (a: BlockScene, b: BlockScene) -> Bool {
-        a.id == b.id && a.stele == b.stele && a.tint == b.tint && a.alive == b.alive && a.dark == b.dark && a.picture === b.picture
+        a.id == b.id && a.stele == b.stele && a.tint == b.tint && a.alive == b.alive && a.faded == b.faded && a.dark == b.dark && a.picture === b.picture
     }
 }
 
@@ -48,7 +53,7 @@ final class BlockDriver: ObservableObject {
         if old?.stele != scene.stele || old?.tint != scene.tint { block.setLook(scene.stele ? .stele : .block, scene.tint.block) }
         if old?.dark != scene.dark { block.setDark(scene.dark) }
         if old?.picture !== scene.picture || old == nil { block.setPicture(scene.picture) }
-        if old?.alive != scene.alive { block.setAlive(scene.alive) }
+        if old?.life != scene.life { block.setLife(scene.life, ms: old == nil ? 0 : 700) }
         if animated, let old, old.id != scene.id, old.id != nil {
             block.setPlace(.init(x: place.x, y: place.y + 14, side: place.side * 0.9))
             block.move(to: place, ms: 520)
