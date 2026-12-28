@@ -72,6 +72,11 @@ class CrystalBlockView(
     private var stage: RectF? = null
     private var window: Egl.Window? = null
     private var still: Still? = null
+
+    /** La surface d'Android et sa taille en pixels ; le dessin est en panne, l'image fixe est là pour de bon. */
+    private var texture: SurfaceTexture? = null
+    private var pixels = 0 to 0
+    private var failed = false
     private var laid = false
     private var picture: Bitmap? = null
     private var ticking = false
@@ -92,6 +97,7 @@ class CrystalBlockView(
         thread.post {
             if (h != 0L) {
                 body()
+                rise()
                 wake()
             }
         }
@@ -154,15 +160,10 @@ class CrystalBlockView(
         thread.post {
             if (h == 0L) return@post s.release()
             NativeBlock.surface(h, (width / scale).toDouble(), (height / scale).toDouble(), scale.toDouble())
+            texture = s
+            pixels = width to height
             // Une vignette, ou un appareil sans OpenGL ES : l'image fixe, dessinée par Android.
-            if (still == null) {
-                window = if (NativeBlock.wants(h) == 0) null else Shared.window(s)
-                if (window == null) fall() else NativeBlock.attach(h)
-                // Tout ce qui servira sous peu, avant la première image : ni lecture ni préparation pendant le démarrage.
-                if (window != null) { if (dress()) NativeBlock.warm(h) else fall() }
-            }
-            still?.attach(s, width, height, scale)
-            laid = false
+            if (failed || NativeBlock.wants(h) == 0) fix() else enter(s)
             wake()
         }
     }
@@ -170,14 +171,33 @@ class CrystalBlockView(
     override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, width: Int, height: Int) {
         val scale = resources.displayMetrics.density
         change {
+            pixels = width to height
             NativeBlock.surface(h, (width / scale).toDouble(), (height / scale).toDouble(), scale.toDouble())
             still?.attach(s, width, height, scale)
         }
     }
 
+    /** Le moteur dessine dans la vue. Tout ce qui servira sous peu est lu avant la première image : rien ne tombe pendant le démarrage. */
+    private fun enter(s: SurfaceTexture) {
+        window = Shared.window(s) ?: return fall()
+        NativeBlock.attach(h)
+        laid = false
+        if (dress()) NativeBlock.warm(h) else fall()
+    }
+
+    /** Créé en vignette, ou à zéro avant la mise en page, et agrandi depuis : le moteur prend la place de l'image fixe. */
+    private fun rise() {
+        val s = texture ?: return
+        if (still == null || failed || NativeBlock.wants(h) == 0) return
+        still?.detach()
+        still = null
+        enter(s)
+    }
+
     override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
         // La surface est rendue une fois le fil du bloc sorti d'elle.
         thread.post {
+            texture = null
             still?.detach()
             window?.destroy()
             window = null
@@ -203,10 +223,17 @@ class CrystalBlockView(
 
     /** Rien ne peut être dessiné : les images fixes, et des fondus à la place des gestes. */
     private fun fall() {
+        failed = true
+        NativeBlock.still(h, true)
+        fix()
+    }
+
+    /** Les images fixes prennent la place du dessin : une panne, ou une vignette. */
+    private fun fix() {
         window?.destroy()
         window = null
-        NativeBlock.still(h, true)
-        still = Still(read)
+        if (still == null) still = Still(read)
+        texture?.let { still?.attach(it, pixels.first, pixels.second, resources.displayMetrics.density) }
     }
 
     // Horloge
@@ -257,7 +284,7 @@ class CrystalBlockView(
                 NativeBlock.rest(h)
                 laid = false
             }
-            program == 2 || !dress() -> fall()
+            !dress() -> fall()
             else -> {
                 if (!laid) {
                     val b = picture
@@ -267,7 +294,8 @@ class CrystalBlockView(
                 val s = NativeBlock.size(h)
                 e.resize(s and 0xFFFF, s ushr 16)
                 NativeBlock.draw(h, s and 0xFFFF, s ushr 16)
-                if (!e.swap(nanos)) {
+                if (!e.swap(nanos) || lost) {
+                    lost = false
                     Shared.lose()
                     fall()
                 }
@@ -308,6 +336,12 @@ class CrystalBlockView(
     }
 
     companion object {
+        /** Pour l'écran d'essai (tools/bloc/android) : le prochain envoi trouve le contexte perdu. */
+        internal var lost = false
+
+        /** Pour l'écran d'essai : un appareil sans OpenGL ES. */
+        internal fun breakEngine() { Shared.handler.post { Shared.broken = true } }
+
         /** L'app manque de mémoire (`onTrimMemory`) : les textures se relisent en une trentaine de millisecondes. */
         fun trim() {
             Shared.handler.post { if (Shared.level > 0) { Shared.idle(); NativeBlock.trim() } }
@@ -374,7 +408,11 @@ private object Shared {
     var level = 0
         private set
 
+    /** Pour l'écran d'essai : un appareil sans OpenGL ES. */
+    var broken = false
+
     fun engine(): Int {
+        if (broken) return 0
         if (level > 0) return level
         val e = egl ?: Egl.create()?.also { egl = it } ?: return 0
         e.idle()

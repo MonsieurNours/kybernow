@@ -221,7 +221,7 @@ Phases : repos, trait, attente, ouverture, **dedans** (on tient la dernière ima
 1. **Tant que la connexion n'est pas établie, l'état écrit et « Annuler » restent visibles, même si l'on est déjà entré dans la dernière image.** La plongée montre une image d'avant : la personne doit savoir où en est la vraie connexion, et pouvoir en sortir.
 2. Une connexion n'attend jamais le dessin. Quoi qu'il arrive (pas de carte, image illisible, vue cachée), les phases avancent ; ne pas ajouter d'attente par-dessus.
 3. Les appels prennent effet dans l'ordre, même derrière une image longue à lire : donner la nouvelle dernière image, puis `close`.
-4. Listes, cartes, vignettes : l'image fixe (`CrystalBlockImage`, `thumbnail`), jamais une vue. Un bloc de 96 points ou moins ne crée d'ailleurs aucune surface. Les autres blocs d'une app partagent un seul moteur et ses textures.
+4. Listes, cartes, vignettes : l'image fixe (`CrystalBlockImage`, `thumbnail`), jamais une vue. Un bloc créé à 96 points ou moins, ou à zéro avant la mise en page, ne crée d'ailleurs aucune surface ; il devient vivant dès qu'on lui donne une vraie taille. Les autres blocs d'une app partagent un seul moteur et ses textures.
 
 ### Mac, iPhone, iPad, Apple TV
 
@@ -276,7 +276,7 @@ Hors des apps livrées, sans Kyber ni `Vendor` ; `--mesure` écrit la cadence et
 | Mac, iPhone, Apple TV | `tools/bloc/apple/essai.sh mac\|ios\|tvos` ; `joue.sh` avec `--mesure`, `--essais` ou `--latence` sur Mac |
 | Page | servir le dépôt, ouvrir `/tools/bloc/web/` ; `mesure.mjs` pour les chiffres, `essais.mjs` pour les garanties |
 | Linux, Raspberry Pi | `tools/bloc/prepare.py`, puis `tools/bloc/construit.sh <dossier>` et `essai` |
-| Android | `tools/bloc/android/essai.sh` |
+| Android | `tools/bloc/android/essai.sh` ; `am start` avec `--ez mesure true`, `--es panne images\|moteur\|contexte` ou `--ez petit true` |
 
 ### Mesuré le 28/12/2026
 
@@ -289,6 +289,14 @@ Hors des apps livrées, sans Kyber ni `Vendor` ; `--mesure` écrit la cadence et
 | VM Linux | marche ; cadence sans valeur (carte virtuelle) | 0 image |
 | Processeur seul (Mesa), 960 × 600 | 7,6 ms par rendu | |
 
-**Latence de la vidéo sous le bloc**, Mac, une fois la session établie (`joue.sh --latence`) : 15,9 ms en plein écran et 19,2 en fenêtre avec le bloc parti, contre 16,8 et 19,6 pour un simple aplat de couleur retiré au même moment. Le bloc n'ajoute rien. En plein écran, macOS met une à deux secondes à revenir au chemin direct après toute surface posée sur la vidéo, quelle qu'elle soit : une vingtaine de millisecondes de plus pendant ce temps.
+**Latence de la vidéo sous le bloc.** Mesurée sur ce Mac par `joue.sh --latence` : une surface Metal réglée comme celle de la session, et le temps entre l'envoi de chaque image et son arrivée à l'écran, donné par le système. Bloc à l'accueil depuis trois secondes, connexion, fondu, départ ; témoin, une couche de couleur avec le même fondu. Médianes en millisecondes :
+
+| | Plein écran, bloc | Plein écran, témoin | Fenêtre, bloc | Fenêtre, témoin |
+|---|---|---|---|---|
+| Pendant le fondu | 5 à 8 | 10 à 36 | 41 | 38 |
+| Première seconde après le départ | 7,1 à 7,4 | 6,9 à 7,2 | 32 | 26 |
+| Ensuite | 6,8 à 7,0 | 6,6 à 7,5 | 20 | 21 |
+
+En session, le bloc n'ajoute rien. Une réserve : le tout premier dessin d'un bloc neuf fait manquer une échéance au système, et la vidéo prend alors 40 ms au lieu de 8 pendant une à deux secondes. **Ne jamais créer un bloc juste avant ou pendant une session** : le créer avec l'app. Pas mesuré : la vraie session de bout en bout, l'iPhone et l'Apple TV.
 
 Pas mesurable ici : Apple TV, iPhone, Raspberry Pi, téléviseurs LG, cartes graphiques de PC. Le passage automatique aux images les protège, mais son seuil reste à confirmer sur les plus lents.
