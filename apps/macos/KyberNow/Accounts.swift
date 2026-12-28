@@ -149,7 +149,7 @@ enum AccountText {
 /// iCloud (la session d'un appareil ne vaut que pour lui).
 enum AccountKeychain {
     /// Le même service pour la clé de cet appareil (`DeviceKey`), sous un autre nom.
-    fileprivate static let service = "fr.leslignesclaires.kybernow.accounts"
+    fileprivate static let service = AppSpace.service + ".accounts"
 
     private static func query(_ key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key,

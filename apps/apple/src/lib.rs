@@ -41,6 +41,7 @@ pub mod invite;
 pub mod journal;
 pub mod lend;
 pub mod micro;
+pub mod motion;
 pub mod playstation;
 pub mod recording;
 pub mod relay;

@@ -1191,7 +1191,7 @@ final class HostStore: ObservableObject {
 }
 
 enum Keychain {
-    private static let service = "fr.leslignesclaires.kybernow"
+    private static let service = AppSpace.service
 
     private static func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]

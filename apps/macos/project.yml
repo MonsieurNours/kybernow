@@ -18,6 +18,11 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: YES
     MARKETING_VERSION: "0.13.5"
     CURRENT_PROJECT_VERSION: "202612281056"
+    # L'app d'essai (scripts/essai.sh) les remplace : elle vit à côté de l'autre
+    # sans rien partager avec elle (KyberKit/AppSpace.swift).
+    KN_APP_ID: fr.leslignesclaires.kybernow
+    KN_APP_NAME: KyberNow Link
+    KN_URL_SCHEME: kybernow
     ARCHS: arm64
     ONLY_ACTIVE_ARCH: YES
     # Certificat de développement des Lignes Claires : une signature stable
@@ -73,6 +78,19 @@ targets:
     platform: macOS
     sources:
       - path: KyberNow
+      # La 0.90 (docs/link-ui.md, « Version 0.90 ») : composants communs aux apps
+      # Apple, jetons et images produits par brand/v3, textes des catalogues communs.
+      - path: ../apple/Cristal
+      - path: ../../brand/v3/produits/swift/KyberNowTokens.swift
+      - path: ../../brand/v3/produits/plongee/images
+        excludes: ["m-*"]
+        buildPhase: resources
+      - path: ../../brand/v3/produits/stele
+        excludes: ["*.png"]
+        buildPhase: resources
+      - path: ../core/src/i18n/ecrans
+        includes: ["link.*", "session.*", "settings.*", "games.*", "system.*"]
+        buildPhase: resources
     dependencies:
       - target: KyberKit
         embed: true
@@ -91,7 +109,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleURLTypes:
           - CFBundleURLName: fr.leslignesclaires.kybernow.pairing
-            CFBundleURLSchemes: [kybernow]
+            CFBundleURLSchemes: [$(KN_URL_SCHEME)]
         NSBonjourServices: [_kybernow._tcp]
         # Mode Jeu de macOS : avec la catégorie Jeux (LSApplicationCategoryType
         # plus bas), il s'allume quand une session passe en plein écran.
@@ -106,12 +124,12 @@ targets:
         SUScheduledCheckInterval: 86400
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: fr.leslignesclaires.kybernow
+        PRODUCT_BUNDLE_IDENTIFIER: $(KN_APP_ID)
         # Paquet « KyberNow Link.app » ; le module Swift garde le nom KyberNow.
-        PRODUCT_NAME: KyberNow Link
+        PRODUCT_NAME: $(KN_APP_NAME)
         PRODUCT_MODULE_NAME: KyberNow
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: KyberNow Link
+        INFOPLIST_KEY_CFBundleDisplayName: $(KN_APP_NAME)
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.games
         INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Les Lignes Claires · AGPL-3.0"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "KyberNow Link se connecte à vos ordinateurs sur le réseau local."
