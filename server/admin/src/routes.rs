@@ -72,6 +72,7 @@ pub const ROUTES: &[Route] = &[
     r(Method::GET, "/api/status", Admin, Class::Never),
     r(Method::GET, "/api/local/state", Local, Class::Never),
     r(Method::POST, "/api/local/end", Local, Class::Never),
+    r(Method::POST, "/api/local/recording/stop", Local, Class::Never),
     r(Method::POST, "/api/local/pair/{id}/{action}", Local, Class::Never),
     r(Method::GET, "/api/local/update", Local, Class::Never),
     r(Method::POST, "/api/local/update/check", Local, Class::Never),

@@ -45,6 +45,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/status", get(status))
         .route("/api/local/state", get(local_state))
         .route("/api/local/end", post(local_end))
+        .route("/api/local/recording/stop", post(local_recording_stop))
         .route("/api/local/pair/{id}/{action}", post(local_pair_answer))
         .route("/api/local/update", get(local_update))
         .route("/api/local/update/check", post(local_update_check))
@@ -462,8 +463,9 @@ pub(crate) fn local_only(s: &AppState, peer: SocketAddr, headers: &HeaderMap) ->
 
 /// État résumé pour l'icône de la zone de notification, réservé à l'ordinateur
 /// lui-même : serveur en marche ou non, session d'un appareil en cours ou non.
-/// Les demandes d'appairage y sont sans leur code : l'icône renvoie à la
-/// console pour le comparer à celui de l'appareil.
+/// Les demandes d'appairage y sont avec leur code, à comparer à celui que
+/// montre l'appareil ; on ne l'accepte que dans la console. Sans leur code
+/// pendant un prêt : c'est l'ami qui a l'ordinateur.
 async fn local_state(
     State(s): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -481,11 +483,18 @@ async fn local_state(
     })
     .await?;
     let user = display["user"].as_str().map(str::to_owned);
+    let lent = s.lend.loan().is_some();
     let requests: Vec<Value> = s
         .pairing
         .pending()
         .into_iter()
-        .map(|r| json!({ "id": r.id, "name": r.name, "kind": r.kind, "expires_at": r.expires_at }))
+        .map(|r| {
+            let mut request = json!({ "id": r.id, "name": r.name, "kind": r.kind, "expires_at": r.expires_at });
+            if !lent {
+                request["code"] = json!(r.code);
+            }
+            request
+        })
         .collect();
     Ok(Json(json!({
         "service": service_state,
@@ -507,6 +516,7 @@ async fn local_state(
         "share_enabled": share_api::enabled(&s),
         // Prêt de l'ordinateur : la vue du prêt (icône).
         "lend": lend_api::view(&s),
+        "recording": crate::recording::for_icon(&s),
         // Hors de chez vous : adresse du relais, accès, état (icône).
         "relay": s.relay.brief(&s, &s.settings.lock().unwrap().relay.clone()),
     })))
@@ -521,6 +531,18 @@ async fn local_end(
 ) -> ApiResult<Json<Value>> {
     local_only(&s, peer, &headers)?;
     end_session(State(s)).await
+}
+
+/// « Arrêter l'enregistrement », depuis l'icône : la personne devant l'écran
+/// peut toujours faire cesser l'enregistrement de son ordinateur.
+async fn local_recording_stop(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    local_only(&s, peer, &headers)?;
+    crate::recording::stop(&s, crate::recording::EndReason::Stopped).await;
+    Ok(Json(crate::recording::for_icon(&s)))
 }
 
 /// État de la mise à jour pour la fenêtre de l'icône (Station Mac), avec
