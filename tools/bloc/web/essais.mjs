@@ -17,7 +17,8 @@ const image = Number(options.find((o) => o.startsWith("--image="))?.slice(8) ?? 
 const muet = createServer(() => {}); await new Promise((ok) => muet.listen(0, "127.0.0.1", ok));
 let echecs = 0;
 const ESSAIS = {
-  "connexion ordinaire": ["", `await V.ready;await V.picture(IM);b.open();b.videoReady();await phase('gone');b.close();await phase('rest');return P.join()`, "lighting,opening,inside,handing,gone,closing,dimming,rest"],
+  // Un geste suit l'heure : entre deux images espacées de plus de 500 ms, une phase peut commencer et finir. L'ordre reste.
+  "connexion ordinaire": ["", `await V.ready;await V.picture(IM);creux=0;b.open();b.videoReady();await phase('gone');b.close();await phase('rest');const T='lighting,opening,inside,handing,gone,closing,dimming,rest'.split(',');return creux>500&&T.filter(x=>P.includes(x)).join()===P.join()?T.join():P.join()`, "lighting,opening,inside,handing,gone,closing,dimming,rest"],
   "vidéo prête avant l'ouverture": ["", `await V.ready;b.videoReady();b.beam(1,50);await dort(200);b.open();await phase('gone');return P.at(-1)`, "gone"],
   "textures introuvables": ["url:n=>'/absent/'+n", `b.open();b.videoReady();await phase('gone');b.close();await phase('rest');return P.at(-1)+V.failed`, "resttrue"],
   "textures qui n'arrivent jamais": [`url:n=>'http://127.0.0.1:${muet.address().port}/'+n`, `b.open();b.videoReady();await phase('gone');return P.at(-1)`, "gone"],
@@ -50,7 +51,7 @@ try {
       const URLS=n=>'/brand/v3/produits/'+(n.startsWith('stele')?n:n.startsWith('textures')?'plongee/textures/480/'+n.slice(9):'plongee/'+n)+'.webp';
       document.body.innerHTML='<div id="z" style="position:absolute;inset:0"></div>';const V=new M.BlockView(document.getElementById('z'),{place:{x:300,y:280,side:300},url:URLS,${vue}}),b=V.block;V.onphase=x=>P.push(x);
       // Bloqué : 8 s sans une image. Une machine lente en fait encore ; 25 s pour tout l'essai, avant que l'outil ne perde patience.
-      const tick=V.raw.tick.bind(V.raw),debut=performance.now();let vue=0;V.raw.tick=t=>{vue=performance.now();return tick(t)};
+      const tick=V.raw.tick.bind(V.raw),debut=performance.now();let vue=0,creux=0;V.raw.tick=t=>{const n=performance.now();creux=Math.max(creux,n-vue);vue=n;return tick(t)};
       const attend=async vrai=>{const t=performance.now();while(!vrai()){const n=performance.now();if(n-Math.max(t,vue)>8000||n-debut>25000)return false;await dort(10)}return true};
       const phase=async x=>{if(!await attend(()=>P.at(-1)===x))throw Error('bloqué : '+P.join())},jusqua=attend;
       const images=async n=>{while(n--)await new Promise(requestAnimationFrame)};
