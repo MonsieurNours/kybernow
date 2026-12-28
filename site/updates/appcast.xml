@@ -3,6 +3,19 @@
     <channel>
         <title>KyberNow</title>
         <item>
+            <title>0.13.5</title>
+            <pubDate>Mon, 28 Dec 2026 11:33:03 +0100</pubDate>
+            <sparkle:version>202612281056</sparkle:version>
+            <sparkle:shortVersionString>0.13.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[
+- **Linux Station: the computer opens in a browser.** “Open in the browser” said that the computer's server was not responding, and your guests could not join you from their browser: a component was missing from the packages. Updating the Station is enough.
+]]></description>
+            <sparkle:releaseNotesLink xml:lang="fr">https://www.kybernow.app/updates/notes/0.13.5/KyberNow-Link-macOS.fr.html</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/MonsieurNours/kybernow/releases/download/v0.13.5/KyberNow-Link-macOS.zip" length="62997396" type="application/octet-stream" sparkle:edSignature="Xs/oH/pyQpVEhFV0Sj5A6hSOmcaX5tWw7Y6EXuWXz7weg/U2zjRCklUJHJ6VrycORIH+mZ1XKjOBUC8VqI6sCQ=="/>
+        </item>
+        <item>
             <title>0.13.4</title>
             <pubDate>Mon, 28 Dec 2026 10:39:22 +0100</pubDate>
             <sparkle:version>202612281009</sparkle:version>
