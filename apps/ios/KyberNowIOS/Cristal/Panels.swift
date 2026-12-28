@@ -171,7 +171,7 @@ private struct ConfirmSheet: View {
             }
             KNButton(Ecran.link("start.common.cancel"), size: .large, wide: phone, action: close).keyboardShortcut(.cancelAction)
         }
-        .padding(.top, 4 * u)
+        .padding(.top, 5.7 * u)
         .knItem()
     }
 }
@@ -253,6 +253,7 @@ private struct AllTitles: View {
         let columns = max(3, Int((layout.width / u) / 130)), gap: CGFloat = 14
         let width = ((min(layout.width, layout.isPhone ? layout.width : 560 * u) / u - 40) - CGFloat(columns - 1) * gap) / CGFloat(columns)
         return ScrollView(.vertical) {
+            VStack(spacing: 0) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(width * u), spacing: gap * u, alignment: .bottom), count: columns), alignment: .leading, spacing: 18 * u) {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
                     GridTitle(title: t, width: width, favorite: titles.isFavorite(t, of: host.id)) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
@@ -265,6 +266,7 @@ private struct AllTitles: View {
                 KNText(note, .body(15), color: kn.muted).frame(maxWidth: .infinity, alignment: .leading).padding(EdgeInsets(top: 24 * u, leading: 20 * u, bottom: 0, trailing: 20 * u))
             }
             Color.clear.frame(height: max(38.7 * u, layout.insets.bottom))
+            }
         }
         #if DEBUG
         .modifier(VitrineScroll(offset: TouchVitrineState.list, axis: .vertical))

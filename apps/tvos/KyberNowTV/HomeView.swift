@@ -459,7 +459,7 @@ struct HomeView: View {
                     pairedBanner
                         .transition(.opacity)
                 } else {
-                    Text(focus == .hdr ? HDRText.help : store.wakeNote(host) ?? Profile.hint(host.settings.profile))
+                    Text(focus == .hdr ? HDRText.help : (store.status[host.id]?.online == false ? store.wakeNotes[host.id] : nil) ?? Profile.hint(host.settings.profile))
                         .font(Theme.sans(22))
                         .foregroundStyle(Theme.muted)
                 }

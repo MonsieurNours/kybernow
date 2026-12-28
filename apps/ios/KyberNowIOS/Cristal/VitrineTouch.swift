@@ -62,7 +62,8 @@ enum TouchVitrine {
     private static func show(_ s: Shot, _ app: AppModel) async -> Bool {
         app.appearance = s.theme == "clair" ? .light : .dark
         // Le temps court entre deux écrans : ce qui était ouvert se ferme pour de bon.
-        let open = app.toast != nil || app.panel != nil || app.menu != nil
+        let open = app.toast != nil || app.panel != nil || app.menu != nil || app.store.stationConfirm != nil
+        app.store.stationConfirm = nil
         app.vitrineInstant = nil
         app.vitrine = nil
         app.vitrineBanner = nil
@@ -113,7 +114,7 @@ enum TouchVitrine {
         }
         if id.hasPrefix("phone.") { ["main", "studio", "montage"].forEach(away) }
         // Le parcours des mises à jour : aucun favori encore.
-        if id.hasPrefix("bienvenue.") { app.titles.set(app.titles.shelves[d.id("main")], for: d.id("main")) }
+        if id.hasPrefix("bienvenue.") { app.titles.set(.titles(app.titles.ordered(d.id("main"))), for: d.id("main")) }
         // Sans la rangée des titres : ce que l'app montre aujourd'hui.
         if id.hasPrefix("phone.sans.") {
             id = "phone." + id.dropFirst("phone.sans.".count)
