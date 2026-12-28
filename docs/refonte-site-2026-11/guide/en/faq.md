@@ -128,7 +128,7 @@ Yes, for iPhone, iPad and Apple TV: search for “KyberNow”. You need iOS 18 o
 
 ## Does KyberNow work on Android?
 
-Yes. The same app works on phones, tablets and TVs, from Android 11. It installs from its APK file, published with every version, then updates itself. See [Use your computer from Android](/guide/android/).
+Yes. The same app works on phones, tablets and TVs, from Android 10. It installs from its APK file, published with every version, then updates itself. See [Use your computer from Android](/guide/android/).
 
 ## Does KyberNow work on an LG TV?
 

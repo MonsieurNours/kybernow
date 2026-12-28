@@ -11,11 +11,11 @@ duree: 5 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, profils-et-qualite, hors-de-chez-vous]
 ---
 
-The same app works on phones, tablets and TVs (Android TV, Google TV, NVIDIA Shield), from Android 11 onwards. On a TV, it goes up to 4K at 60 Hz, with 7.1 sound to an HDMI amplifier, Bluetooth controllers and the remote.
+The same app works on phones, tablets and TVs (Android TV, Google TV, NVIDIA Shield), from Android 10 onwards. On a TV, it goes up to 4K at 60 Hz, with 7.1 sound to an HDMI amplifier, Bluetooth controllers and the remote.
 
 ## Before you start
 
-- A device running Android 11 or later.
+- A device running Android 10 or later.
 - The Station installed on the computer you want to reach.
 - For a TV, a computer on the same network to install the app from.
 

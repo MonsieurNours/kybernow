@@ -50,7 +50,7 @@ KyberNow Station s'installe sur l'ordinateur que vous voulez retrouver, KyberNow
 | Steam Deck, Steam Machine, PC sous SteamOS ou Bazzite | Rien de plus |
 | Apple TV | Une Apple TV 4K de 2021 ou plus récente, tvOS 18 ou plus récent |
 | iPhone, iPad | iOS 18 ou iPadOS 18, ou plus récent |
-| Android | Android 11 ou plus récent : téléphone, tablette, Android TV, Google TV, NVIDIA Shield |
+| Android | Android 10 ou plus récent : téléphone, tablette, Android TV, Google TV, NVIDIA Shield |
 | Téléviseur LG | webOS 5 ou plus récent (modèles 2020 et après), et un ordinateur pour y installer l'app |
 | Raspberry Pi | Un Pi 3, 4 ou 5 (Pi 400, Pi 500 et Compute Module compris), et une carte microSD de 8 Go au moins pour KyberNow Link OS |
 | Navigateur | Chrome ou Edge de préférence, Safari et Firefox aussi |

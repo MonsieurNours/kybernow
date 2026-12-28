@@ -9,11 +9,11 @@ duree: 5 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, profils-et-qualite, hors-de-chez-vous]
 ---
 
-La même app sert au téléphone, à la tablette et au téléviseur (Android TV, Google TV, NVIDIA Shield), à partir d'Android 11. Au téléviseur, elle va jusqu'à la 4K à 60 Hz, avec le son 7.1 vers un ampli HDMI, les manettes Bluetooth et la télécommande.
+La même app sert au téléphone, à la tablette et au téléviseur (Android TV, Google TV, NVIDIA Shield), à partir d'Android 10. Au téléviseur, elle va jusqu'à la 4K à 60 Hz, avec le son 7.1 vers un ampli HDMI, les manettes Bluetooth et la télécommande.
 
 ## Avant de commencer
 
-- Un appareil sous Android 11 ou plus récent.
+- Un appareil sous Android 10 ou plus récent.
 - La Station installée sur l'ordinateur à retrouver.
 - Pour un téléviseur, un ordinateur sur le même réseau, d'où installer l'app.
 

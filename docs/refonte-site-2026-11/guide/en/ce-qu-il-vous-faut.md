@@ -52,7 +52,7 @@ KyberNow Station goes on the computer you want to reach, and KyberNow Link on ea
 | Steam Deck, Steam Machine, PC running SteamOS or Bazzite | Nothing else |
 | Apple TV | An Apple TV 4K from 2021 or later, tvOS 18 or later |
 | iPhone, iPad | iOS 18 or iPadOS 18, or later |
-| Android | Android 11 or later: phone, tablet, Android TV, Google TV, NVIDIA Shield |
+| Android | Android 10 or later: phone, tablet, Android TV, Google TV, NVIDIA Shield |
 | LG TV | webOS 5 or later (2020 models onwards), and a computer to install the app from |
 | Raspberry Pi | A Pi 3, 4 or 5 (Pi 400, Pi 500 and Compute Module included), and a microSD card of at least 8 GB for KyberNow Link OS |
 | Browser | Chrome or Edge ideally, Safari and Firefox too |
