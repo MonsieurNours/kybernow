@@ -126,6 +126,8 @@ pub struct Shared {
     /// Une partie sur une console PlayStation (pas de session Kyber) : le décodeur dit ici qu'il a perdu sa
     /// référence (vrai) ou retrouvé une image clé (faux) ; la partie redemande l'image clé à la console.
     pub key_hook: Mutex<Option<Arc<dyn Fn(bool) + Send + Sync>>>,
+    /// Le nom du titre choisi et celui de l'ordinateur, pour dire ce qu'il devient.
+    title: Option<(String, String)>,
 }
 
 /// Multi-écrans : ce que la plateforme a reçu de `Platform::on_screens`.
@@ -601,6 +603,15 @@ impl Platform for LinuxPlatform {
         self.0.send(SessionEvent::LendEnd(text.to_string()));
     }
 
+    /// Le titre choisi (docs/titres.md) : l'avis du cœur, à chaque étape.
+    fn on_title(&self, progress: &kybernow_core::titles::Progress) {
+        let Some((title, computer)) = self.0.title.as_ref() else { return };
+        let text = progress.text(title, computer, kybernow_core::i18n::current());
+        if !text.is_empty() {
+            self.0.send(SessionEvent::Title(text));
+        }
+    }
+
     /// L'enregistrement de la session, hôte comme invité (`computer` : le nom de l'ordinateur, pour un invité), quand
     /// il change ; `notice` : l'avis bref de link-ui, montré tel quel.
     fn on_recording(&self, state: &kybernow_core::recording::RecordingState, notice: Option<&str>, computer: Option<&str>) {
@@ -832,7 +843,7 @@ pub fn audio_channels(host: &Host, m: &Machine) -> u16 {
 /// `screen_hdr` : les valeurs de l'écran de la fenêtre s'il est HDR (gestion des couleurs de Wayland), pour une
 /// session à un écran, l'invité et l'emprunt (`SessionParams::screen_hdr`, `screen_luminance`) ; à plusieurs écrans,
 /// chaque écran de `screens` a les siens.
-pub fn start(id: SessionId, host: &Host, settings: StreamSettings, mode: (u32, u32, u32), m: &Machine, relative: bool, device: DeviceInfo, screens: Option<Screens>, current: usize, guest: Option<&share::Found>, loan: Option<&kybernow_core::lend::Loan>, screen_hdr: Option<crate::hdr::Luminance>, tx: Sender<Event>) -> Handle {
+pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host, settings: StreamSettings, mode: (u32, u32, u32), m: &Machine, relative: bool, device: DeviceInfo, screens: Option<Screens>, current: usize, guest: Option<&share::Found>, loan: Option<&kybernow_core::lend::Loan>, screen_hdr: Option<crate::hdr::Luminance>, tx: Sender<Event>) -> Handle {
     let (w, h, fps) = mode;
     let wanted = settings.codec.fourcc();
     let clock = Arc::new(MonotonicClock::new());
@@ -868,6 +879,7 @@ pub fn start(id: SessionId, host: &Host, settings: StreamSettings, mode: (u32, u
         audio: Mutex::new(None),
         silenced: Arc::new(AtomicBool::new(false)),
         key_hook: Mutex::new(None),
+        title: title.as_ref().map(|t| (t.name.clone(), host.name.clone())),
     });
     // Le pointeur de l'ordinateur : position et forme, pour la fenêtre.
     let weak = Arc::downgrade(&shared);
@@ -885,7 +897,7 @@ pub fn start(id: SessionId, host: &Host, settings: StreamSettings, mode: (u32, u
         pyrowave: m.pyrowave,
     };
     let account = if guest.is_none() && loan.is_none() { super::accounts::access(&host.id) } else { None };
-    let params = match (guest, loan, account) {
+    let mut params = match (guest, loan, account) {
         // Un invité : la Station qui partage, le jeton de son partage, l'écran de l'hôte (`SessionParams::guest`).
         (Some(found), _, _) => SessionParams {
             auto_reconnect: host.settings.reconnect,
@@ -933,6 +945,7 @@ pub fn start(id: SessionId, host: &Host, settings: StreamSettings, mode: (u32, u
             // capacités du plan des écrans).
             capabilities: m.pyrowave.then_some(host_caps),
             account: Some(access),
+            title: None,
         },
         (None, None, None) => SessionParams {
             console_host: host.address.clone(),
@@ -958,8 +971,10 @@ pub fn start(id: SessionId, host: &Host, settings: StreamSettings, mode: (u32, u
             // capacités du plan des écrans).
             capabilities: m.pyrowave.then_some(host_caps),
             account: None,
+            title: None,
         },
     };
+    params.title = title.map(|t| t.id);
     let platform = Arc::new(LinuxPlatform(shared.clone()));
     let session = match screens {
         Some(screens) => Session::start_with_screens(params, screens, platform),

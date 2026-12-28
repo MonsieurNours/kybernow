@@ -79,6 +79,9 @@ pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
                     hdr: Some(station_hdr(&info)),
                     error: None,
                 });
+                if super::titles::sync(&c, &host.id, &info) {
+                    let _ = tx.send(Event::Titles { id: host.id.clone() });
+                }
                 if want_preview
                     && let Ok(bytes) = c.preview(960)
                     && !bytes.is_empty()
@@ -769,7 +772,7 @@ pub fn borrow_request(credentials: lend::LendCredentials, name: String, device: 
         codecs.push("av1".into());
     }
     let screen = lend::BorrowScreen::from(Mode { width: screen.0, height: screen.1, refresh: screen.2 }).with_hdr(hdr.is_some(), hdr);
-    lend::BorrowRequest { credentials, name, device, app: "linux".into(), screen, codecs }
+    lend::BorrowRequest { credentials, name, device, app: "linux".into(), screen, codecs, title: None }
 }
 
 /// Emprunter (`lend::borrow`, 30 s au plus) : le prêt démarre (`Event::Borrowed`), ou l'hôte doit accepter

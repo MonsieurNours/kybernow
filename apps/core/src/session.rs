@@ -172,6 +172,11 @@ pub struct SessionParams {
     /// minutes), Kyber joint avec le jeton de Kyber que donne `prepare` ;
     /// `user` et `password` ne servent pas.
     pub account: Option<crate::account::AccessParams>,
+    /// Le titre choisi à l'accueil (docs/titres.md) : son identifiant
+    /// ([`crate::titles::Title::id`]). Il s'ouvre au début de la session, à la
+    /// place de l'app « Au début de la session » ; une reprise ne le rouvre
+    /// pas. Ce qu'il devient : [`Platform::on_title`].
+    pub title: Option<String>,
 }
 
 /// Par où une session joint l'ordinateur (docs/relais.md). Par le relais,
@@ -233,6 +238,7 @@ impl SessionParams {
             screen_luminance: None,
             capabilities: None,
             account: None,
+            title: None,
         }
     }
 
@@ -267,6 +273,7 @@ impl SessionParams {
             screen_luminance: None,
             capabilities: None,
             account: None,
+            title: None,
         }
     }
 
@@ -340,6 +347,7 @@ impl SessionParams {
             screen_luminance: wire.screen_luminance,
             capabilities: wire.capabilities,
             account: wire.account,
+            title: wire.title.filter(|t| !t.is_empty()),
         };
         Ok((params, wire.screens))
     }
@@ -410,6 +418,9 @@ struct ParamsJson {
     capabilities: Option<Capabilities>,
     #[serde(default)]
     account: Option<crate::account::AccessParams>,
+    /// Le titre choisi à l'accueil (docs/titres.md).
+    #[serde(default)]
+    title: Option<String>,
 }
 
 fn yes() -> bool {
@@ -558,6 +569,9 @@ pub trait Platform: Send + Sync {
     /// démarrer sur cet appareil. »). Une méthode à part plutôt qu'une
     /// variante de [`Notice`], que les ponts lisent de façon exhaustive.
     fn on_pyrowave_fallback(&self, _codec: Codec, _text: &str) {}
+    /// Où en est le titre choisi à l'accueil (docs/titres.md), à chaque
+    /// changement ; le texte : [`crate::titles::Progress::text`].
+    fn on_title(&self, _progress: &crate::titles::Progress) {}
     /// Le micro de l'appareil (docs/micro.md) : à chaque changement d'état.
     /// L'app capte tant que [`crate::micro::MicState::capturing`] et donne
     /// ses échantillons à [`Session::push_microphone`]. Jamais appelé sans
@@ -1921,6 +1935,9 @@ struct Worker {
     relaunched: bool,
     /// Admin a répondu à `prepare` pendant cette tentative.
     prepared_ok: bool,
+    /// Le titre est parti avec un premier `prepare` accepté.
+    title_asked: bool,
+    last_title: Option<crate::titles::Progress>,
     /// Admin a demandé la fin de la session (signal de vie).
     end_requested: bool,
     /// La Station a été redémarrée pour cette connexion (une fois au plus).
@@ -2217,6 +2234,8 @@ impl Worker {
             pending_notice: None,
             relaunched: false,
             prepared_ok: false,
+            title_asked: false,
+            last_title: None,
             end_requested: false,
             station_restarted: false,
             end_report: None,
@@ -2599,6 +2618,8 @@ impl Worker {
         next.adaptive.new_path();
         next.pyrowave_strain_told = self.pyrowave_strain_told;
         next.station_restarted = true;
+        next.title_asked = self.title_asked;
+        next.last_title = self.last_title.clone();
         next.hdr_used = self.hdr_used.clone();
         next.hdr_noticed = self.hdr_noticed;
         next.link_mbps = self.link_mbps.clone();
@@ -2657,6 +2678,8 @@ impl Worker {
             }),
             hdr: self.wants_hdr(plan.first().map_or_else(|| self.primary_screen(), |p| p.device)),
             luminance: self.luminance_for(plan.first().map_or_else(|| self.primary_screen(), |p| p.device)),
+            title: p.title.clone().filter(|_| !self.title_asked),
+            title_opened: self.title_asked,
         }
     }
 
@@ -2681,6 +2704,8 @@ impl Worker {
             prepared.applied, prepared.audio_channels, prepared.kyber_port
         );
         self.prepared_ok = true;
+        self.title_asked = self.params.title.is_some();
+        self.title_changed(prepared.title.clone());
         self.apply_prepared(prepared);
         Ok(())
     }
@@ -3200,6 +3225,7 @@ impl Worker {
             screens: None,
             hdr: Vec::new(),
             kyber_token: None,
+            title: None,
         });
         if j.watch.is_some() {
             self.watch_display.store(d.id, Ordering::Relaxed);
@@ -3259,6 +3285,7 @@ impl Worker {
             screens: None,
             hdr: vec![d.hdr],
             kyber_token: None,
+            title: None,
         });
         self.apply_borrowed_hdr(d.hdr);
 
@@ -4505,6 +4532,18 @@ impl Worker {
         }
     }
 
+    /// Le titre choisi à l'accueil : dit à l'app quand il change.
+    fn title_changed(&mut self, now: Option<crate::titles::Progress>) {
+        if let Some(p) = now
+            && self.title_asked
+            && self.last_title.as_ref() != Some(&p)
+        {
+            info!("titre : {}", p.state.key());
+            self.platform.on_title(&p);
+            self.last_title = Some(p);
+        }
+    }
+
     fn on_beat(&mut self, r: HeartbeatReply) -> Option<Failure> {
         // Un compte KyberNow : un jeton de Kyber neuf, qui prolonge la session.
         if let Some(k) = r.kyber_token.as_ref().filter(|k| !k.token.is_empty())
@@ -4528,6 +4567,7 @@ impl Worker {
             }
             self.platform.on_lend(self.last_lend.as_ref());
         }
+        self.title_changed(r.title.clone());
         // L'enregistrement : l'hôte le lance et l'arrête.
         if let Some(rec) = r.recording {
             self.recording_changed(rec, crate::recording::Viewer::Host);
@@ -5850,6 +5890,7 @@ mod tests {
             screens,
             hdr: Vec::new(),
             kyber_token: None,
+            title: None,
         }
     }
 
@@ -5985,9 +6026,13 @@ mod tests {
         /// Clavier de l'appareil : demandé ou non, et les ordres reçus.
         opens_keyboard: AtomicBool,
         keyboard: Mutex<Vec<crate::rules::keyboard::Order>>,
+        titles: Mutex<Vec<crate::titles::State>>,
     }
 
     impl Platform for Recorder {
+        fn on_title(&self, progress: &crate::titles::Progress) {
+            self.titles.lock().unwrap().push(progress.state);
+        }
         fn opens_keyboard(&self) -> bool {
             self.opens_keyboard.load(Ordering::Relaxed)
         }
@@ -6109,6 +6154,7 @@ mod tests {
             screen_luminance: None,
             capabilities: None,
             account: None,
+            title: None,
         };
         let recorder = Arc::new(Recorder::default());
         let (tx, rx) = mpsc::channel();
@@ -6807,6 +6853,34 @@ mod tests {
         // Un champ illisible ne casse pas le signe de vie.
         let r: HeartbeatReply = serde_json::from_str(r#"{"active":true,"lend":"oups"}"#).unwrap();
         assert!(r.lend.is_none() && r.active == Some(true));
+    }
+
+    /// Un titre choisi à l'accueil : demandé une fois, jamais à une reprise.
+    #[test]
+    fn un_titre_ne_part_qu_au_debut() {
+        use crate::titles::{Progress, State};
+        let (mut w, recorder) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        let mode = Mode { width: 1920, height: 1080, refresh: 60 };
+        let asked = |w: &Worker| {
+            let r = w.prepare_request(mode, None);
+            (r.title, r.title_opened)
+        };
+        assert_eq!(asked(&w), (None, false), "sans titre, rien ne change");
+        w.params.title = Some("steam-570".into());
+        assert_eq!(asked(&w), (Some("steam-570".into()), false));
+        let at = |state| Some(Progress { state, launcher: Some("Steam".into()) });
+        w.title_asked = true;
+        w.title_changed(at(State::Starting));
+        assert_eq!(asked(&w), (None, true));
+        // La Station relancée : la suite de la même session.
+        for state in [State::Launcher, State::Launcher, State::Open] {
+            assert!(w.on_beat(HeartbeatReply { title: at(state), ..HeartbeatReply::default() }).is_none());
+        }
+        assert!(w.on_beat(HeartbeatReply::default()).is_none());
+        assert_eq!(*recorder.titles.lock().unwrap(), [State::Starting, State::Launcher, State::Open]);
+        // Le JSON des ponts, et ce qui part à une Station.
+        let v = serde_json::to_value(w.prepare_request(mode, None)).unwrap();
+        assert!(v.get("title").is_none() && v["title_opened"] == true);
     }
 
     #[test]

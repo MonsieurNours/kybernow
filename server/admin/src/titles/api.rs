@@ -79,12 +79,16 @@ fn list(s: &AppState, eyes: &Eyes) -> Value {
     let titles = s.launcher.titles();
     let reading = titles.is_none();
     let titles = titles.unwrap_or_default();
-    let seen: Vec<Value> = s.launcher.book.seen(&titles, eyes, false).iter().map(one).collect();
+    let seen = s.launcher.book.seen(&titles, eyes, false);
+    // « Reprendre » : le dernier ouvert, en tête de liste.
+    let resume = seen.first().filter(|t| t.recent > 0).map(|t| t.title.id.clone());
+    let seen: Vec<Value> = seen.iter().map(one).collect();
     let mut v = json!({
         "show": s.launcher.book.show() && (*eyes != Eyes::Guest || s.launcher.book.guests() != Guests::None),
         "reading": reading,
         "can_launch": *eyes != Eyes::Guest,
         "can_change": can_change(eyes),
+        "resume": resume,
         "titles": seen,
     });
     v["version"] = json!(version(&v));

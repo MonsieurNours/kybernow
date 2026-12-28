@@ -58,8 +58,8 @@ impl Registry for Machine {
         for i in 0..MAX_CHILDREN {
             let mut buf = [0u16; 256];
             let mut len = buf.len() as u32;
-            let null = std::ptr::null_mut();
-            if unsafe { RegEnumKeyExW(opened, i, buf.as_mut_ptr(), &mut len, null.cast(), null.cast(), null.cast(), null.cast()) } != 0 {
+            use std::ptr::{null, null_mut};
+            if unsafe { RegEnumKeyExW(opened, i, buf.as_mut_ptr(), &mut len, null(), null_mut(), null_mut(), null_mut()) } != 0 {
                 break;
             }
             out.push(String::from_utf16_lossy(&buf[..len as usize]));

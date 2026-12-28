@@ -99,8 +99,9 @@ pub struct Seen<'a> {
     pub favourite: bool,
     pub shown: bool,
     pub play: Option<Play>,
-    /// Ordre des récents : ici, ou dans son lanceur (pour le propriétaire).
-    recent: u64,
+    /// Ouvert pour la dernière fois : d'ici, ou dans son lanceur (pour le
+    /// propriétaire). 0 : jamais.
+    pub recent: u64,
 }
 
 pub struct Book {

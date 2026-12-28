@@ -240,6 +240,10 @@ pub struct Info {
     /// [`Info::can_restart`], [`Info::can_update`], [`Info::can_lend`].
     #[serde(default)]
     pub access: Option<crate::computer::Access>,
+    /// Jeux et apps à l'accueil (docs/titres.md) ; `None` : Station d'avant, ou
+    /// rien à montrer à cet appareil. À donner à [`crate::titles::Store::sync`].
+    #[serde(default, deserialize_with = "crate::titles::lenient")]
+    pub titles: Option<crate::titles::TitlesInfo>,
 }
 
 impl Info {
@@ -577,6 +581,14 @@ pub struct PrepareRequest {
     /// chaque écran a les siennes (`screens[i].luminance`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub luminance: Option<crate::profile::HdrLuminance>,
+    /// Le titre choisi à l'accueil (docs/titres.md), au premier appel de la
+    /// session seulement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// La session a commencé par un titre : ni lui ni l'app du début ne se
+    /// rouvrent quand elle reprend.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub title_opened: bool,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
@@ -641,6 +653,8 @@ pub struct Prepared {
     /// Un compte KyberNow (docs/comptes.md) : le jeton de Kyber (2 minutes, renouvelé par le signe de vie)
     /// sous le compte `kn-account-…`, à la place du compte Basic.
     pub kyber_token: Option<KyberToken>,
+    /// Où en est le titre choisi ; la suite vient avec le signe de vie.
+    pub title: Option<crate::titles::Progress>,
 }
 
 /// Un jeton de Kyber donné par Admin à un compte KyberNow (`prepare`, puis
@@ -673,6 +687,8 @@ struct PreparedWire {
     hdr: Option<Vec<bool>>,
     #[serde(default)]
     kyber_token: Option<KyberToken>,
+    #[serde(default, deserialize_with = "crate::titles::progress")]
+    title: Option<crate::titles::Progress>,
 }
 
 #[derive(Deserialize)]
@@ -696,6 +712,7 @@ impl PreparedWire {
             screens: self.screens.map(|list| list.into_iter().map(|m| m.filter(usable)).collect()),
             hdr: self.hdr.unwrap_or_default(),
             kyber_token: self.kyber_token.filter(|t| !t.token.is_empty()),
+            title: self.title,
         }
     }
 }
@@ -736,6 +753,9 @@ pub struct HeartbeatReply {
     /// Un compte KyberNow : un jeton de Kyber neuf, pour ses reconnexions.
     #[serde(default)]
     pub kyber_token: Option<KyberToken>,
+    /// Le titre choisi à l'accueil (docs/titres.md) ; absent sans titre.
+    #[serde(default, deserialize_with = "crate::titles::progress")]
+    pub title: Option<crate::titles::Progress>,
 }
 
 /// Réponse de `GET /api/stream/foreground`.
@@ -1877,6 +1897,8 @@ pub(crate) mod tests {
             height: 2160,
             refresh: 160,
             audio_channels: 2,
+            title: None,
+            title_opened: false,
             virtual_display: true,
             device: device(),
             profile: Some("Bureau".into()),
@@ -2179,6 +2201,12 @@ pub(crate) mod tests {
 
     /// Un faux Admin en HTTPS : chaque requête (une par connexion) est notée,
     /// ligne de requête et `Authorization`, et reçoit la réponse suivante.
+    /// [`fake_admin`], avec des corps quelconques (images).
+    pub(crate) fn fake_admin_replies(answers: Vec<(u16, Vec<u8>)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>) {
+        let (port, seen, _) = fake_admin_serving(answers.into_iter().map(|(status, body)| (status, "", body)).collect());
+        (port, seen)
+    }
+
     fn fake_admin(answers: Vec<(u16, &'static str)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>) {
         fake_admin_with(answers.into_iter().map(|(status, body)| (status, "", body)).collect())
     }
@@ -2193,6 +2221,10 @@ pub(crate) mod tests {
     /// [`fake_admin_with`], qui rend aussi l'empreinte de son certificat
     /// (essais du repli d'adresse locale, `account::lan`).
     pub(crate) fn fake_admin_pinned(answers: Vec<(u16, &'static str, &'static str)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>, String) {
+        fake_admin_serving(answers.into_iter().map(|(status, extra, body)| (status, extra, body.as_bytes().to_vec())).collect())
+    }
+
+    fn fake_admin_serving(answers: Vec<(u16, &'static str, Vec<u8>)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>, String) {
         use std::io::{Read, Write};
         let key = rcgen::KeyPair::generate().unwrap();
         let cert = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&key).unwrap();
@@ -2242,8 +2274,8 @@ pub(crate) mod tests {
                     buf.extend_from_slice(&chunk[..n]);
                 }
                 log.lock().unwrap().push((head.lines().next().unwrap_or_default().to_string(), header("authorization")));
-                let reply = format!("HTTP/1.1 {status} R\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-                let _ = tls.write_all(reply.as_bytes());
+                let reply = format!("HTTP/1.1 {status} R\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = tls.write_all(reply.as_bytes()).and_then(|()| tls.write_all(&body));
                 tls.conn.send_close_notify();
                 let _ = tls.flush();
             }
