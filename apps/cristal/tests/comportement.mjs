@@ -175,18 +175,22 @@ function jeu(p) {
     '10. un avis reçu pendant une fermeture se montre et reste': async () => {
       await p.js("epreuve.say('Premier')")
       await calme()
-      await p.js("(async () => { epreuve.say(null); await new Promise((r) => setTimeout(r, 60)); epreuve.say('Second') })()")
-      // Posé pour de bon, pas entre deux gestes : cinq regards de suite sans animation. Une durée fixe ne suffit pas sur une
-      // machine chargée.
-      for (let i = 0, bon = 0; i < 160 && bon < 5; i++) {
-        const pose = await p.js("(() => { const e = document.querySelector('.say p'); return !!e && e.textContent.trim() === 'Second' && !e.getAnimations().length && !e.querySelector('.kn-front') })()")
-        bon = pose ? bon + 1 : 0
-        await pause(50)
-      }
-      assert.equal(await p.js("document.querySelector('.say p')?.textContent.trim()"), 'Second')
-      assert.equal(await css('.say p', 'opacity'), '1')
-      assert.equal(await p.js("document.querySelector('.say p').style.clipPath"), '')
-      assert.equal(await p.js("document.querySelector('[role=status]').textContent"), 'Second')
+      // Le constat se fait dans la page, à l'instant où l'avis est posé : il s'efface seul au bout de 3,4 s, et une
+      // machine chargée répond trop lentement pour le regarder de dehors.
+      const vu = await p.js(`(async () => {
+        epreuve.say(null)
+        await new Promise((r) => setTimeout(r, 60))
+        epreuve.say('Second')
+        for (let i = 0, bon = 0; i < 300; i++) {
+          await new Promise((r) => requestAnimationFrame(r))
+          const e = document.querySelector('.say p')
+          const pose = e?.textContent.trim() === 'Second' && !e.getAnimations().length && !e.querySelector('.kn-front')
+          bon = pose ? bon + 1 : 0
+          if (bon === 2) return { opacite: getComputedStyle(e).opacity, coupe: e.style.clipPath, dit: document.querySelector('[role=status]').textContent }
+        }
+        return null
+      })()`)
+      assert.deepEqual(vu, { opacite: '1', coupe: '', dit: 'Second' })
       await p.js('epreuve.say(null)')
       for (let i = 0; i < 60 && (await p.js("document.querySelectorAll('.say p').length")); i++) await pause(50)
       assert.equal(await p.js("document.querySelectorAll('.say p').length"), 0)
