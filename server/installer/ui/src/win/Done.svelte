@@ -1,0 +1,31 @@
+<script lang="ts">
+  import { Button } from '$cristal'
+  import { tx } from '$cristal/texts'
+  import { send } from './bridge'
+  import { app, toDevice } from './state.svelte'
+
+  const T = (key: string, vars = {}) => tx('installer', `done.${key}`, vars)
+  const lead = $derived(app.device ? T('text', { appareil: app.device }) : app.asIs ? tx('installer', 'station.installer.yourDevicesReconnectWithNothing') : T('noDevice'))
+  function account() {
+    app.accountOnly = true
+    app.access = ''
+    app.screen = 'access'
+  }
+</script>
+
+<h1 tabindex="-1">{T('title')}</h1>
+<p class="i-lead">{lead}</p>
+<div class="i-act">
+  {#if app.needReboot}
+    <Button kind="primary" size="large" onclick={() => send({ cmd: 'reboot', resume: false })}>{T('rebootNow')}</Button>
+    <Button size="large" onclick={() => send({ cmd: 'close' })}>{T('finish')}</Button>
+  {:else}
+    <Button kind="primary" size="large" onclick={() => send({ cmd: 'close' })}>{T('finish')}</Button>
+    <Button size="large" icon="plus" onclick={toDevice}>{T('add')}</Button>
+  {/if}
+</div>
+{#if app.needReboot}<p class="i-note">{T('reboot')}</p>{/if}
+{#if app.options.startWithWindows}<p class="i-note kn-second">{T('tray')}</p>{/if}
+{#if app.asIs && !app.existing?.attached && app.account !== 'ok'}
+  <div class="i-act"><Button kind="bare" onclick={account}>{tx('installer', 'access.account.button')}</Button></div>
+{/if}

@@ -18,6 +18,10 @@ pub mod mac;
 pub mod payload;
 pub mod ports;
 pub mod quiet;
+pub mod resume;
+/// Le premier accès : mot de passe et premier appareil.
+pub mod first;
+pub mod swap;
 pub mod sys;
 pub mod uninstall;
 /// Les processus de Windows, partagés avec Admin.

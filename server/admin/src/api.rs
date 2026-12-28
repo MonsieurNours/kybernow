@@ -55,6 +55,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         // Comptes KyberNow depuis l'installateur de la Station (docs/comptes.md, « Dans les installateurs »).
         .route("/api/local/account", get(crate::accounts::local_get))
         .route("/api/local/account/relay", put(crate::accounts::local_relay))
+        .route("/api/local/password", put(crate::accounts::local_password))
         .route("/api/local/account/attach", post(crate::accounts::local_attach).delete(crate::accounts::local_cancel))
         .route("/api/local/account/enroll", post(crate::accounts::local_enroll))
         // KyberNow Share depuis le PC (icône près de l'horloge, ou accueil d'Admin avec sa session).

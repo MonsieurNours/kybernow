@@ -117,6 +117,18 @@ impl Ctx<'_> {
     }
 }
 
+/// Admin ou `update.ps1` met la Station à jour : rien n'a commencé.
+#[derive(Debug)]
+pub struct UpdateRunning;
+
+impl std::fmt::Display for UpdateRunning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&t("install.updateRunning", &[]))
+    }
+}
+
+impl std::error::Error for UpdateRunning {}
+
 /// Lance l'installation complète. Renvoie `true` si un redémarrage est nécessaire.
 pub fn run_install(req: &InstallRequest, info: &SystemInfo, payload: &Path, emit: &Emit) -> Result<bool> {
     let dir = sys::install_dir();
@@ -124,7 +136,7 @@ pub fn run_install(req: &InstallRequest, info: &SystemInfo, payload: &Path, emit
     let ctx = Ctx { emit, dir, log: Default::default(), restore: std::sync::Mutex::new(restore) };
     // Une installation à la fois : pas pendant une mise à jour d'Admin ou d'update.ps1.
     #[cfg(windows)]
-    let _lock = crate::common::lock_updates().ok_or_else(|| anyhow::anyhow!(t("install.updateRunning", &[])))?;
+    let _lock = crate::common::lock_updates().ok_or(UpdateRunning)?;
     let result = if cfg!(windows) { install(&ctx, req, info, payload) } else { simulate(&ctx, req) };
     let log = ctx.log.lock().unwrap().join("\n");
     let _ = std::fs::write(std::env::temp_dir().join("KyberNow-install.log"), &log);
@@ -144,9 +156,32 @@ fn step<T>(ctx: &Ctx, id: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
         Err(e) => {
             ctx.task(id, TaskStatus::Failed);
             ctx.log(format!("ÉCHEC : {e:#}"));
-            (ctx.emit)(Event::Failed { task: id.into(), message: format!("{e:#}") });
+            let message = format!("{e:#}");
+            let reboot = needs_reboot(&message);
+            // La Station d'avant (ou ce qui est déjà installé) ne reste pas arrêtée à cause d'une étape.
+            if cfg!(windows) {
+                for service in ["kyber", "kyber-admin"] {
+                    let _ = run("sc", &["start", service]);
+                }
+            }
+            (ctx.emit)(Event::Failed { task: id.into(), message, reboot });
             Err(e)
         }
+    }
+}
+
+/// Windows refuse un pilote tant qu'il n'a pas redémarré : `ERROR_REBOOT_REQUIRED`
+/// (0xE000020B, 3017 en décimal pour `pnputil`), `ERROR_SUCCESS_REBOOT_REQUIRED` (3010).
+pub fn needs_reboot(message: &str) -> bool {
+    let m = message.to_ascii_lowercase();
+    ["e000020b", "-536870389", "3758096907", "code 3010", "code 3017", "reboot_required"].iter().any(|k| m.contains(k))
+}
+
+fn gigabytes(bytes: u64) -> String {
+    let tenths = bytes.div_ceil(100_000_000);
+    match crate::i18n::lang() {
+        crate::i18n::Lang::Fr => format!("{},{} Go", tenths / 10, tenths % 10),
+        crate::i18n::Lang::En => format!("{}.{} GB", tenths / 10, tenths % 10),
     }
 }
 
@@ -155,23 +190,42 @@ fn install(ctx: &Ctx, req: &InstallRequest, info: &SystemInfo, payload: &Path) -
 
     let keep = req.keep_settings;
     step(ctx, "files", || {
-        // Mise à jour interrompue : dossiers remis avant de chercher les réglages à garder.
+        // Mise à jour ou réinstallation interrompue : dossiers remis avant de chercher les réglages à garder.
         for line in recover_switch(&ctx.dir, &sys::data_dir()) {
             ctx.log(line);
         }
+        match crate::swap::recover(&ctx.dir) {
+            0 => {}
+            n => ctx.log(format!("Installation interrompue : {n} fichier(s) de la version en place remis")),
+        }
         if keep {
+            for file in take_back_kept(&ctx.dir, &kept_dir()) {
+                ctx.log(format!("{file} repris de la désinstallation précédente"));
+            }
+            secure_kyber_secrets(ctx);
             check_kept_settings()?;
         }
+        // La Station en place tourne encore : rien n'y change avant que tout le contenu soit prêt à côté.
+        let (footer, _) = crate::payload::read_footer(payload)?;
+        let needed = footer.unpacked_bytes + 300_000_000;
+        if let Some(free) = crate::swap::free_space(&ctx.dir).filter(|free| *free < needed) {
+            anyhow::bail!(t("install.diskFull", &[("needed", &gigabytes(needed)), ("free", &gigabytes(free))]));
+        }
+        let staged = crate::swap::staged(&ctx.dir);
+        if staged.exists() {
+            std::fs::remove_dir_all(&staged)?;
+        }
+        ctx.log(format!("Extraction vers {}", staged.display()));
+        // Réglages de Kyber gardés : la copie d'origine du contenu n'est pas écrite.
+        let skip = |p: &Path| keep && p.components().map(|c| c.as_os_str()).eq(Path::new(KYBER_CONFIG).components().map(|c| c.as_os_str()));
+        crate::payload::extract(payload, &staged, skip, |p, _| ctx.progress(p * 34.0))?;
         prepare(ctx, info)?;
         secure_data_dir(ctx);
         if keep {
             backup_kyber_config(ctx)?;
         }
-        ctx.progress(4.0);
-        ctx.log(format!("Extraction vers {}", ctx.dir.display()));
-        // Réglages de Kyber gardés : la copie d'origine du contenu n'est pas écrite.
-        let skip = |p: &Path| keep && p.components().map(|c| c.as_os_str()).eq(Path::new(KYBER_CONFIG).components().map(|c| c.as_os_str()));
-        let count = crate::payload::extract(payload, &ctx.dir, skip, |p, _| ctx.progress(4.0 + p * 36.0))?;
+        let count = crate::swap::commit(&ctx.dir)?;
+        ctx.progress(40.0);
         ctx.log(format!("{count} fichiers installés"));
         // Désinstallable dès maintenant : une installation interrompue plus
         // loin se retire depuis « Applications installées ».
@@ -554,10 +608,15 @@ pub fn remove_update_leftovers(dir: &Path) -> Vec<String> {
             }
         }
     }
-    let staging = dir.join(".staging");
-    if staging.is_dir() {
-        let _ = std::fs::remove_dir_all(&staging);
+    // Sauf le contenu que cette installation vient de préparer.
+    let ready = crate::swap::staged(dir);
+    for entry in std::fs::read_dir(dir.join(".staging")).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path != ready {
+            let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        }
     }
+    let _ = std::fs::remove_dir(dir.join(".staging"));
     lines
 }
 
@@ -658,6 +717,23 @@ fn create_kyber_service(ctx: &Ctx, req: &InstallRequest) -> Result<()> {
     run_ok("sc", &["sdset", "kyber", SERVICE_SDDL], &[0])?;
     ctx.log(format!("Service Windows « kyber » créé (démarrage {start})"));
     Ok(())
+}
+
+/// Réglages et certificat de Kyber laissés par une désinstallation qui garde les réglages.
+pub fn kept_dir() -> PathBuf {
+    sys::data_dir().join("backups").join("desinstallation")
+}
+
+/// Remet ces fichiers à leur place, sans jamais remplacer ceux d'une Station en place.
+/// Rend ce qui a été repris.
+pub fn take_back_kept(dir: &Path, kept: &Path) -> Vec<String> {
+    let kyber = dir.join("kyber");
+    if kyber.join("kyber_config.toml").exists() || !kept.join("kyber_config.toml").is_file() {
+        return Vec::new();
+    }
+    let _ = std::fs::create_dir_all(&kyber);
+    let files = ["kyber_config.toml", KYBER_CERT[0], KYBER_CERT[1]];
+    files.into_iter().filter(|f| std::fs::copy(kept.join(f), kyber.join(f)).is_ok()).map(str::to_string).collect()
 }
 
 /// « Conserver mes réglages » : ceux de Kyber et d'Admin doivent exister.
@@ -987,6 +1063,27 @@ mod tests {
         let es = "NOMBRE_SERVICIO: kyber\r\n        ESTADO             : 1  STOPPED\r\n";
         assert_eq!(parse_state(es), Some(1));
         assert_eq!(parse_state("[SC] OpenService FAILED 1060"), None);
+    }
+
+    /// Désinstallée en gardant les réglages, puis réinstallée : comptes et certificat reviennent,
+    /// ceux d'une Station en place ne sont jamais remplacés.
+    #[test]
+    fn reglages_gardes_par_la_desinstallation() {
+        let root = std::env::temp_dir().join(format!("kybernow-setup-kept-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (dir, kept) = (root.join("KyberNow"), root.join("kept"));
+        std::fs::create_dir_all(&kept).unwrap();
+        assert!(take_back_kept(&dir, &kept).is_empty());
+        for f in ["kyber_config.toml", KYBER_CERT[0], KYBER_CERT[1]] {
+            std::fs::write(kept.join(f), "gardé").unwrap();
+        }
+        assert_eq!(take_back_kept(&dir, &kept).len(), 3);
+        std::fs::write(dir.join("kyber/kyber_config.toml"), "en place").unwrap();
+        assert!(take_back_kept(&dir, &kept).is_empty());
+        assert_eq!(std::fs::read_to_string(dir.join("kyber/kyber_config.toml")).unwrap(), "en place");
+        assert_eq!(std::fs::read_to_string(dir.join("kyber").join(KYBER_CERT[0])).unwrap(), "gardé");
+        assert!(needs_reboot("nefconc a échoué (code -536870389) : …") && !needs_reboot("code 5"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Coupure pendant la bascule d'une mise à jour, `admin\` parti en

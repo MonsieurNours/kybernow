@@ -19,38 +19,34 @@
   "checks": {
     "gpu": {
       "title": "Carte graphique",
-      "detail": "{name} · elle compresse l'image ({encoder})",
-      "noneTitle": "Aucune carte graphique compatible",
-      "noneDetail": "Le processeur compressera l'image lui-même (x264). C'est plus lent, et il travaille davantage."
+      "noneTitle": "Carte graphique",
+      "noneDetail": "Aucune carte compatible"
     },
     "driver": {
       "title": "Pilote graphique",
       "version": "Version {version}",
-      "unknown": "Version inconnue : pensez à mettre à jour le pilote de la carte graphique.",
-      "none": "Aucun pilote de carte graphique. Installez celui du fabricant (NVIDIA, AMD ou Intel) : la carte pourra alors compresser l'image."
+      "unknown": "Version inconnue",
+      "none": "Aucun pilote"
     },
     "network": {
-      "title": "Réseau local",
+      "title": "Réseau",
       "unknownAddress": "adresse inconnue",
-      "ethernet": "Ethernet · {ip}",
-      "wifi": "Wi-Fi · {ip} · un câble Ethernet évite les petites coupures",
-      "public": " · réseau classé « Public » : l'installation le passera en « Privé » pour que vos appareils puissent se connecter"
+      "ethernet": "Relié par câble",
+      "wifi": "En Wi-Fi",
+      "other": "{ip}",
+      "public": ", réseau public"
     },
     "ports": {
       "title": "Ports réseau",
-      "defaultBusy": "Le port habituel 8080 est déjà utilisé{by}. ",
-      "picked": "{reason}Ports libres, tirés au hasard : flux {stream} · Admin {console}"
+      "free": "Libres"
     },
     "display": {
-      "title": "Écran principal",
-      "mode": "{width} × {height} · {hz} Hz",
-      "none": "Aucun écran détecté : branchez un écran ou activez l'écran virtuel."
+      "title": "Écran",
+      "mode": "{width} × {height} à {hz} Hz",
+      "none": "Aucun écran"
     },
     "power": {
-      "title": "Mode d'alimentation",
-      "titleWithPlan": "Mode d'alimentation : {plan}",
-      "tuned": "La carte graphique garde toute sa puissance pendant les sessions.",
-      "notTuned": "La carte graphique ralentit pour économiser l'énergie, et chaque image peut mettre jusqu'à trois fois plus de temps à être compressée. L'étape Options propose de changer ce mode.",
+      "title": "Alimentation",
       "high": "Performances élevées",
       "ultimate": "Performances optimales",
       "saver": "Économie d'énergie",
@@ -58,9 +54,9 @@
       "unknown": "inconnu"
     },
     "audio": {
-      "title": "Son sur vos appareils",
-      "ok": "Haut-parleurs virtuels de Steam trouvés : pendant une session, le son sort de votre appareil (stéréo, 5.1 ou 7.1), et l'ordinateur reste muet.",
-      "missing": "Steam n'est pas installé : le son sortira aussi de l'ordinateur, au format réglé dans Windows. Pour l'envoyer seulement sur votre appareil, installez Steam, puis relancez l'installation."
+      "title": "Son",
+      "ok": "Haut-parleurs virtuels trouvés",
+      "missing": "Steam absent"
     },
     "existing": {
       "title": "Installation existante",
@@ -94,7 +90,8 @@
     "serviceName": "KyberNow Station - serveur de streaming",
     "serviceDescription": "Serveur de streaming Kyber, installé et géré par KyberNow Station.",
     "trayShortcut": "KyberNow Station dans la zone de notification",
-    "consoleShortcut": "KyberNow Admin"
+    "consoleShortcut": "KyberNow Admin",
+    "diskFull": "il faut {needed} libres sur le disque de Windows, il en reste {free}"
   },
   "mac": {
     "window": {

@@ -8,7 +8,7 @@
 use anyhow::Result;
 
 use crate::install::{
-    DISPLAY_CLASS_GUID, HIGH_PERFORMANCE_SCHEME, InstallRecord, KYBER_CONFIG, RUN_KEY, Restore, SUDOVDA_HWID, UNINSTALL_KEY,
+    DISPLAY_CLASS_GUID, HIGH_PERFORMANCE_SCHEME, InstallRecord, KYBER_CERT, KYBER_CONFIG, RUN_KEY, Restore, SUDOVDA_HWID, UNINSTALL_KEY,
     read_record, remove_firewall_rules, wait_stopped,
 };
 use crate::sys::{self, run};
@@ -17,8 +17,9 @@ use crate::sys::{self, run};
 const BALANCED_SCHEME: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
 /// Retire KyberNow Station. Avec `keep_data`, `C:\ProgramData\KyberNow` reste (réglages
-/// d'Admin, certificat, appareils, journaux, sauvegardes, plus une copie
-/// de `kyber_config.toml`), réservé aux administrateurs.
+/// d'Admin, certificat, appareils, journaux, sauvegardes), réservé aux
+/// administrateurs, avec les réglages et le certificat de Kyber dans
+/// `backups\\desinstallation` : une réinstallation les reprend.
 pub fn run_uninstall(keep_data: bool) -> Result<()> {
     let dir = sys::install_dir();
     let record: Option<InstallRecord> = read_record(&dir);
@@ -61,10 +62,16 @@ pub fn run_uninstall(keep_data: bool) -> Result<()> {
     // « KyberNow Admin ») et ceux des versions précédentes (« KyberNow », « Console KyberNow »).
     let _ = std::fs::remove_dir_all(crate::install::start_menu_dir());
     if keep_data {
-        // Les comptes des appareils sont dans kyber_config.toml, sous Program Files.
-        let backups = sys::data_dir().join("backups");
-        let _ = std::fs::create_dir_all(&backups);
-        let _ = std::fs::copy(dir.join(KYBER_CONFIG), backups.join("kyber_config.toml.desinstallation"));
+        // Les comptes des appareils et le certificat qu'ils reconnaissent sont sous Program Files.
+        let kept = crate::install::kept_dir();
+        let _ = std::fs::remove_dir_all(&kept);
+        let _ = std::fs::create_dir_all(&kept);
+        let kyber = dir.join("kyber");
+        for file in [dir.join(KYBER_CONFIG), kyber.join(KYBER_CERT[0]), kyber.join(KYBER_CERT[1]), dir.join("kybernow.json")] {
+            if let Some(name) = file.file_name() {
+                let _ = std::fs::copy(&file, kept.join(name));
+            }
+        }
     } else {
         let _ = std::fs::remove_dir_all(sys::data_dir());
     }

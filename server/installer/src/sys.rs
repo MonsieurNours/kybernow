@@ -92,6 +92,33 @@ pub fn system_root() -> PathBuf {
     env_dir("SystemRoot", r"C:\Windows")
 }
 
+/// Le fond d'écran de la personne : le bloc s'ouvre dessus à la fin de l'installation.
+pub fn wallpaper() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETDESKWALLPAPER, SystemParametersInfoW};
+        let mut buffer = [0u16; 1024];
+        let ok = unsafe { SystemParametersInfoW(SPI_GETDESKWALLPAPER, buffer.len() as u32, buffer.as_mut_ptr().cast(), 0) };
+        let end = buffer.iter().position(|c| *c == 0).unwrap_or(0);
+        let path = PathBuf::from(String::from_utf16_lossy(&buffer[..end]));
+        // Une image, d'une taille raisonnable ; un aplat de couleur n'en a pas.
+        (ok != 0 && end > 0 && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() < 40_000_000)).then_some(path)
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// Type d'une image d'après ses premiers octets (`TranscodedWallpaper` n'a pas d'extension).
+pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [b'B', b'M', ..] => Some("image/bmp"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
 /// Adresse web qu'on peut confier au navigateur : `https://` (ou `http://`),
 /// sans espace, guillemet ni caractère de contrôle.
 pub fn safe_web_url(url: &str) -> bool {

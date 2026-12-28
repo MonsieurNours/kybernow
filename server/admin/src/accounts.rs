@@ -693,6 +693,29 @@ pub async fn local_relay(State(s): State<AppState>, ConnectInfo(peer): ConnectIn
     }
 }
 
+#[derive(Deserialize)]
+pub struct LocalPasswordBody {
+    password: String,
+}
+
+/// `PUT /api/local/password {password}` : l'accès choisi dans l'installateur
+/// (« Avec un mot de passe »). L'installation part avant ce choix, avec un mot
+/// de passe tiré au hasard : fermée en route, la Station reste protégée.
+pub async fn local_password(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(body): Json<LocalPasswordBody>) -> Response {
+    if let Err(r) = installer_guard(&s, peer, &headers) {
+        return r;
+    }
+    let auth = s.auth.clone();
+    let hash = match auth.clone().hash_limited(move || auth.replace_password(&body.password)).await {
+        Ok(hash) => hash,
+        Err(e) => return crate::api::ApiError::from(e).into_response(),
+    };
+    match s.update_settings(|st| st.admin_password_hash = Some(hash)) {
+        Ok(_) => Json(json!({ "ok": true })).into_response(),
+        Err(e) => crate::api::ApiError::from(e).into_response(),
+    }
+}
+
 /// `POST /api/local/account/attach {relay?}` : comme « Se connecter » dans
 /// Admin, la page du relais à ouvrir (`{url, expires}`), pour la fenêtre de l'installateur.
 pub async fn local_attach(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(body): Json<LocalRelayBody>) -> Response {

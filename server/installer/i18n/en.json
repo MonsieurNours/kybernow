@@ -19,38 +19,34 @@
   "checks": {
     "gpu": {
       "title": "Graphics card",
-      "detail": "{name} · compresses the picture ({encoder})",
-      "noneTitle": "No compatible graphics card",
-      "noneDetail": "The processor will compress the picture itself (x264). This is slower and keeps it busier."
+      "noneTitle": "Graphics card",
+      "noneDetail": "No compatible card"
     },
     "driver": {
       "title": "Graphics driver",
       "version": "Version {version}",
-      "unknown": "Unknown version: consider updating the graphics card driver.",
-      "none": "No graphics card driver. Install the one from the manufacturer (NVIDIA, AMD or Intel) so the card can compress the picture."
+      "unknown": "Unknown version",
+      "none": "No driver"
     },
     "network": {
-      "title": "Local network",
+      "title": "Network",
       "unknownAddress": "unknown address",
-      "ethernet": "Ethernet · {ip}",
-      "wifi": "Wi-Fi · {ip} · an Ethernet cable avoids short dropouts",
-      "public": " · network set to “Public”: setup will switch it to “Private” so your devices can connect"
+      "ethernet": "Connected by cable",
+      "wifi": "On Wi-Fi",
+      "other": "{ip}",
+      "public": ", public network"
     },
     "ports": {
       "title": "Network ports",
-      "defaultBusy": "The usual port 8080 is already in use{by}. ",
-      "picked": "{reason}Free ports, picked at random: stream {stream} · Admin {console}"
+      "free": "Available"
     },
     "display": {
-      "title": "Main display",
-      "mode": "{width} × {height} · {hz} Hz",
-      "none": "No display detected: plug in a display or turn on the virtual display."
+      "title": "Display",
+      "mode": "{width} × {height} at {hz} Hz",
+      "none": "No display"
     },
     "power": {
-      "title": "Power mode",
-      "titleWithPlan": "Power mode: {plan}",
-      "tuned": "The graphics card keeps its full power during sessions.",
-      "notTuned": "The graphics card slows down to save energy, and compressing each picture can take up to three times longer. The Options step offers to change this mode.",
+      "title": "Power",
       "high": "High performance",
       "ultimate": "Ultimate Performance",
       "saver": "Power saver",
@@ -58,9 +54,9 @@
       "unknown": "unknown"
     },
     "audio": {
-      "title": "Sound on your devices",
-      "ok": "Steam's virtual speakers found: during a session, sound plays on your device (stereo, 5.1 or 7.1) and the computer stays quiet.",
-      "missing": "Steam is not installed: sound will also play on the computer, in the format set in Windows. To send it to your device only, install Steam, then run setup again."
+      "title": "Sound",
+      "ok": "Virtual speakers found",
+      "missing": "No Steam"
     },
     "existing": {
       "title": "Existing installation",
@@ -94,7 +90,8 @@
     "serviceName": "KyberNow Station - streaming server",
     "serviceDescription": "Kyber streaming server, installed and managed by KyberNow Station.",
     "trayShortcut": "KyberNow Station in the notification area",
-    "consoleShortcut": "KyberNow Admin"
+    "consoleShortcut": "KyberNow Admin",
+    "diskFull": "{needed} of free space is needed on the Windows drive, {free} left"
   },
   "mac": {
     "window": {
