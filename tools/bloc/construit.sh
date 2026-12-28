@@ -2,7 +2,7 @@
 # Compile le calcul commun et le moteur OpenGL seuls, avec rustc : ni sources de
 # Kyber, ni cargo, ni Vendor.
 #
-#   tools/bloc/construit.sh <sortie> [cible]    libkybernow_block.a (pont C) ; sur la machine même, l'outil `cas`
+#   tools/bloc/construit.sh <sortie> [cible]    libkybernow_block.a (pont C) ; sur la machine même, les outils `cas` et `essai`
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 O="$1"; CIBLE="${2:-}"
@@ -27,5 +27,5 @@ esac
 "${R[@]}" --crate-type staticlib --crate-name kybernow_block --cfg 'feature="capi"' -C panic=abort apps/block/src/lib.rs --extern kybernow_rules="$O/libkybernow_rules.rlib" --out-dir "$O"
 if [ -z "$CIBLE" ]; then
     "${R[@]}" --crate-type rlib --crate-name kybernow_block apps/block/src/lib.rs --extern kybernow_rules="$O/libkybernow_rules.rlib" --out-dir "$O"
-    "${R[@]}" apps/block/examples/cas.rs -L "$O" --extern kybernow_block="$O/libkybernow_block.rlib" -o "$O/cas"
+    for e in cas essai; do "${R[@]}" "apps/block/examples/$e.rs" -L "$O" --extern kybernow_block="$O/libkybernow_block.rlib" -o "$O/$e"; done
 fi

@@ -351,8 +351,18 @@ impl Engine {
             let kept = Kept::take(gl, self.array.is_some());
             gl.GenTextures(1, &mut t);
             gl.BindTexture(TEXTURE_2D, t);
-            gl.PixelStorei(0x0CF5, 4);
+            // L'envoi de l'app garde ses réglages (SDL y laisse la longueur de ligne de sa dernière texture) :
+            // lignes serrées le temps du nôtre. OpenGL ES 2.0 n'a que l'alignement.
+            let rows: &[Enum] = if self.es2 { &[0x0CF5] } else { &[0x0CF5, 0x0CF2, 0x0CF3, 0x0CF4] };
+            let mut old = [0; 4];
+            for (k, v) in rows.iter().zip(&mut old) {
+                gl.GetIntegerv(*k, v);
+                gl.PixelStorei(*k, if *k == 0x0CF5 { 4 } else { 0 });
+            }
             gl.TexImage2D(TEXTURE_2D, 0, if self.es2 { RGBA as Int } else { 0x8058 }, w as Int, h as Int, 0, RGBA, UNSIGNED_BYTE, rgba.as_ptr().cast());
+            for (k, v) in rows.iter().zip(old) {
+                gl.PixelStorei(*k, v);
+            }
             // OpenGL ES 2.0 : pas de niveaux pour une taille qui n'est pas une puissance de deux.
             let mips = mips && (!self.es2 || (w.is_power_of_two() && h.is_power_of_two()));
             if mips {
