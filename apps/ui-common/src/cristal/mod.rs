@@ -6,8 +6,10 @@
 //! pur, sur le processeur ; seuls les cadres qui changent sont redessinés.
 
 pub mod aire;
+pub mod anime;
 pub mod css;
 pub mod dom;
+pub mod fenetre;
 pub mod lettres;
 pub mod lignes;
 pub mod mise;
@@ -16,6 +18,7 @@ pub mod style;
 pub mod trait_svg;
 
 pub use css::Live;
+pub use fenetre::Window;
 pub use dom::{Dom, Html, Id, NONE};
 pub use mise::{Screen, Styler};
 pub use peint::{Frame, Scene, Surface, set_loader, set_picture};

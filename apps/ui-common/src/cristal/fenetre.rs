@@ -1,0 +1,386 @@
+//! Une fenêtre vivante : l'écran du moment, ce que le pointeur survole, le foyer, le défilement, le mouvement. L'app lui
+//! donne un gabarit et l'heure ; elle rend les cadres redessinés, et ne refait que ce qui a changé.
+
+use super::anime::{self, Anim};
+use super::css::{Live, Pseudo, Selector, selector};
+use super::dom::{Dom, Html, Id, NONE};
+use super::mise::{self, Page, Screen, Styler};
+use super::peint::{self, Frame, Scene, Surface};
+use std::collections::HashMap;
+
+/// Une zone défile vers `to` ; `from`, `start` : le défilement doux en cours.
+#[derive(Clone, Copy, Debug, Default)]
+struct Scroll {
+    from: (f32, f32),
+    to: (f32, f32),
+    start: f64,
+}
+
+const SCROLL_MS: f64 = 220.0;
+
+impl Scroll {
+    fn at(&self, now: f64) -> (f32, f32) {
+        let t = ((now - self.start) / SCROLL_MS).clamp(0.0, 1.0) as f32;
+        let e = 1.0 - (1.0 - t).powi(3);
+        (self.from.0 + (self.to.0 - self.from.0) * e, self.from.1 + (self.to.1 - self.from.1) * e)
+    }
+}
+
+pub struct Window {
+    pub styler: Styler,
+    pub surface: Surface,
+    pub scene: Scene,
+    pub dom: Dom,
+    pub page: Option<Page>,
+    pub anim: Anim,
+    keys: Vec<u64>,
+    screen: Screen,
+    html: String,
+    live: Live,
+    hover: u64,
+    press: u64,
+    focus: u64,
+    ring: bool,
+    pointer: Option<(f32, f32)>,
+    scrolls: HashMap<u64, Scroll>,
+    /// Place d'avant, place voulue, début du glissement.
+    marks: HashMap<u64, ([f32; 4], [f32; 4], f64)>,
+    sliding: bool,
+    fresh: bool,
+    moving: bool,
+    drawn: bool,
+}
+
+impl Window {
+    pub fn new(css: &str, screen: Screen) -> Window {
+        Window {
+            styler: Styler::new(css),
+            surface: blank(screen),
+            scene: Scene::default(),
+            dom: Dom::default(),
+            page: None,
+            anim: Anim::default(),
+            keys: Vec::new(),
+            screen,
+            html: String::new(),
+            live: Live::default(),
+            hover: 0,
+            press: 0,
+            focus: 0,
+            ring: false,
+            pointer: None,
+            scrolls: HashMap::new(),
+            marks: HashMap::new(),
+            sliding: false,
+            fresh: false,
+            moving: false,
+            drawn: false,
+        }
+    }
+
+    pub fn screen(&self) -> Screen {
+        self.screen
+    }
+
+    pub fn resize(&mut self, screen: Screen) {
+        if self.screen != screen {
+            self.surface = blank(screen);
+            self.screen = screen;
+            self.drawn = false;
+            self.html.clear();
+        }
+    }
+
+    /// Tout sera redessiné et renvoyé à l'écran (contexte graphique perdu).
+    pub fn forget(&mut self) {
+        self.drawn = false;
+        self.html.clear();
+    }
+
+    /// Un écran neuf : ni foyer, ni défilement, ni mouvement en cours. Les styles déjà calculés restent.
+    pub fn reset(&mut self) {
+        let old = std::mem::replace(self, Window::new("", self.screen));
+        self.styler = old.styler;
+    }
+
+    /// Une autre image est attendue, sans qu'il se passe rien.
+    pub fn moving(&self) -> bool {
+        self.moving
+    }
+
+    fn id_of(&self, key: u64) -> Id {
+        if key == 0 { NONE } else { self.keys.iter().position(|k| *k == key).unwrap_or(NONE) }
+    }
+
+    /// Dessine l'écran à cette heure ; rend les cadres redessinés.
+    pub fn draw(&mut self, html: &Html, now: f64) -> Vec<Frame> {
+        self.lay(html, now);
+        self.paint(now)
+    }
+
+    /// Met l'écran en page. Rien n'est refait si rien n'a changé.
+    pub fn lay(&mut self, html: &Html, now: f64) {
+        if self.html != html.0 {
+            self.html.clone_from(&html.0);
+            self.dom = Dom::parse(&html.0);
+            self.keys = anime::keys(&self.dom);
+            self.fresh = true;
+        }
+        let live = Live { hover: self.id_of(self.hover), active: self.id_of(self.press), focus: self.id_of(self.focus), ring: self.ring };
+        self.fresh |= live.hover != self.live.hover || live.active != self.live.active || live.focus != self.live.focus || live.ring != self.live.ring;
+        self.live = live;
+        self.roll(now);
+        if self.fresh || self.page.is_none() || !self.drawn || self.sliding {
+            for _ in 0..2 {
+                self.mark(now, false);
+                self.page = Some(mise::lay(&self.styler, &self.dom, &self.live, self.screen, &|n| peint::size_of(n).map(|(w, h)| (w as f32, h as f32)), if self.drawn { self.page.as_ref() } else { None }));
+                if !self.mark(now, true) { break }
+            }
+        }
+    }
+
+    /// Un repère se pose sous l'élément choisi de son groupe, et y glisse. `look` : relire où est cet élément ; vrai s'il a bougé.
+    fn mark(&mut self, now: f64, look: bool) -> bool {
+        let class = super::dom::name("m-repere");
+        let k = self.screen.k;
+        let mut moved = false;
+        if !look { self.sliding = false }
+        let list: Vec<Id> = (0..self.dom.nodes.len()).filter(|i| self.dom.nodes[*i].classes.contains(&class)).collect();
+        for i in list {
+            let group = self.dom.nodes[i].parent;
+            let key = self.keys[i];
+            if look {
+                let chosen = |n: &super::dom::Node| ["aria-checked", "aria-selected", "aria-pressed", "aria-expanded"].iter().any(|a| n.attr(a) == Some("true")) || n.attr("aria-current").is_some_and(|v| v != "false") || n.attr("data-la").is_some();
+                let on = (i + 1..self.dom.nodes.len()).find(|n| !self.dom.nodes[*n].is_text() && chosen(&self.dom.nodes[*n]) && self.within(*n, group));
+                let page = self.page.as_ref().unwrap();
+                let at = |n: Id| page.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None);
+                let (Some(on), Some(g)) = (on.and_then(at), at(group)) else { moved |= self.marks.remove(&key).is_some(); continue };
+                // Au point entier, comme le mesurent les maquettes.
+                let r = [(on.x - g.x - g.layout.border.left) / k, (on.y - g.y - g.layout.border.top) / k, on.w() / k, on.h() / k].map(f32::round);
+                match self.marks.get(&key).copied() {
+                    Some((_, to, _)) if to.iter().zip(&r).all(|(a, b)| (a - b).abs() < 0.01) => {}
+                    Some(m) if !self.screen.reduced => { self.marks.insert(key, (slide(m, now), r, now)); moved = true }
+                    _ => { self.marks.insert(key, (r, r, 0.0)); moved = true }
+                }
+            } else if let Some(m) = self.marks.get(&key).copied() {
+                let r = slide(m, now);
+                self.sliding |= r != m.1;
+                let a = &mut self.dom.nodes[i].attrs;
+                a.retain(|(k, _)| k != "style" && k != "hidden");
+                a.push(("style".into(), format!("width:{}px;height:{}px;translate:{}px {}px", r[2], r[3], r[0], r[1])));
+            } else if self.dom.nodes[i].attr("hidden").is_none() {
+                self.dom.nodes[i].attrs.push(("hidden".into(), String::new()));
+            }
+        }
+        moved
+    }
+
+    /// Dessine ce qui a changé.
+    pub fn paint(&mut self, now: f64) -> Vec<Frame> {
+        let rolling = self.scrolls.values().any(|s| now - s.start < SCROLL_MS && s.from != s.to);
+        let page = self.page.as_ref().expect("rien à dessiner");
+        self.anim.prepare(&self.dom, page, &self.styler.sheet, &self.keys, self.screen, now, std::mem::take(&mut self.fresh));
+        self.moving = self.anim.moving || rolling || self.sliding;
+        let scene = peint::scene(&self.dom, page, self.screen, &self.anim);
+        let all = self.surface.frame();
+        let cuts = if self.drawn { scene.damage(&self.scene, all) } else { vec![all] };
+        for f in &cuts {
+            if let Some(mut s) = Surface::new(*f) {
+                s.draw(&scene.ops);
+                self.surface.copy(&s, *f);
+            }
+        }
+        self.scene = scene;
+        self.drawn = true;
+        // Ce qui est sous le pointeur a pu changer sans qu'il bouge.
+        if let Some(p) = self.pointer { self.point(Some(p)); }
+        cuts
+    }
+
+    /// Pose le défilement de chaque zone sur son élément.
+    fn roll(&mut self, now: f64) {
+        for (key, s) in &self.scrolls {
+            let Some(i) = self.keys.iter().position(|k| k == key) else { continue };
+            let (x, y) = s.at(now);
+            let a = &mut self.dom.nodes[i].attrs;
+            a.retain(|(k, _)| k != "data-haut" && k != "data-gauche");
+            a.push(("data-haut".into(), y.to_string()));
+            a.push(("data-gauche".into(), x.to_string()));
+        }
+    }
+
+    // MARK: Pointeur
+
+    /// L'élément qui répond sous ce point, en pixels réels.
+    pub fn under(&self, x: f32, y: f32) -> Id {
+        let within = |r: &[f32; 4]| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
+        self.scene.spots.iter().rev().find(|s| within(&s.seen) && within(&s.rect) && s.seen[2] > 0.0).map_or(NONE, |s| s.node)
+    }
+
+    /// Le pointeur bouge ; vrai si l'écran change.
+    pub fn point(&mut self, at: Option<(f32, f32)>) -> bool {
+        self.pointer = at;
+        let n = at.map_or(NONE, |(x, y)| self.under(x, y));
+        let k = if n == NONE { 0 } else { self.keys[n] };
+        std::mem::replace(&mut self.hover, k) != k
+    }
+
+    pub fn press(&mut self, on: bool) {
+        self.press = if on { self.hover } else { 0 };
+    }
+
+    pub fn hovered(&self) -> Id {
+        self.id_of(self.hover)
+    }
+
+    /// Fait défiler la zone sous le pointeur ; vrai si elle bouge.
+    pub fn wheel(&mut self, x: f32, y: f32, by: (f32, f32), now: f64) -> bool {
+        let k = self.screen.k;
+        let Some((n, _, over)) = self.scene.scrolls.iter().rev().find(|(_, r, o)| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3] && (o.0 > 0.0 && by.0 != 0.0 || o.1 > 0.0 && by.1 != 0.0)).cloned() else { return false };
+        let to = self.scrolls.get(&self.keys[n]).map_or((0.0, 0.0), |s| s.to);
+        self.scroll_to(n, ((to.0 + by.0).clamp(0.0, (over.0 / k).ceil()), (to.1 + by.1).clamp(0.0, (over.1 / k).ceil())), Some(now))
+    }
+
+    /// Place le défilement d'une zone, en points ; `now` : en douceur.
+    pub fn scroll_to(&mut self, n: Id, to: (f32, f32), now: Option<f64>) -> bool {
+        let e = self.scrolls.entry(self.keys[n]).or_default();
+        if e.to == to {
+            return false;
+        }
+        let from = now.map_or(to, |t| e.at(t));
+        *e = Scroll { from, to, start: now.unwrap_or(0.0) };
+        true
+    }
+
+    // MARK: Foyer
+
+    pub fn focused(&self) -> Id {
+        self.id_of(self.focus)
+    }
+    pub fn ring(&self) -> bool {
+        self.ring
+    }
+    pub fn set_focus(&mut self, n: Id, ring: bool) {
+        self.focus = if n == NONE { 0 } else { self.keys[n] };
+        self.ring = ring;
+    }
+
+    /// Le premier élément qui répond à ce sélecteur.
+    pub fn find(&self, q: &str) -> Id {
+        self.find_in(q, 0)
+    }
+    pub fn find_in(&self, q: &str, root: Id) -> Id {
+        self.all(q, root).into_iter().next().unwrap_or(NONE)
+    }
+    pub fn all(&self, q: &str, root: Id) -> Vec<Id> {
+        let l: Vec<Selector> = super::css::split(q, ',').iter().filter_map(|s| selector(s.trim())).collect();
+        (root..self.dom.nodes.len()).filter(|i| !self.dom.nodes[*i].is_text() && self.within(*i, root) && l.iter().any(|s| self.styler.sheet.hits(&self.dom, *i, s))).collect()
+    }
+    pub fn within(&self, mut n: Id, root: Id) -> bool {
+        while n != NONE {
+            if n == root {
+                return true;
+            }
+            n = self.dom.nodes[n].parent;
+        }
+        false
+    }
+
+    /// Ce que Tab parcourt sous `root`, dans l'ordre de lecture.
+    pub fn stops(&self, root: Id) -> Vec<Id> {
+        let page = self.page.as_ref();
+        (0..self.dom.nodes.len())
+            .filter(|i| {
+                let n = &self.dom.nodes[*i];
+                let on = matches!(n.tag.as_str(), "button" | "input" | "a" | "textarea") && n.attr("disabled").is_none() && n.attr("tabindex") != Some("-1")
+                    // Un seul arrêt par groupe de choix : les flèches vont de l'un à l'autre.
+                    && !(n.attr("role") == Some("radio") && n.attr("aria-checked") == Some("false"));
+                on && self.within(*i, root) && page.is_some_and(|p| p.tree.boxes.iter().any(|b| b.node == *i))
+            })
+            .collect()
+    }
+
+    /// Le cadre d'un élément à l'écran, en points.
+    pub fn rect(&self, n: Id) -> Option<[f32; 4]> {
+        let k = self.screen.k;
+        self.scene.spots.iter().rev().find(|s| s.node == n).map(|s| s.rect).or_else(|| self.page.as_ref()?.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None).map(|b| [b.x, b.y, b.w(), b.h()])).map(|r| r.map(|v| v / k))
+    }
+
+    /// Le voisin d'un élément dans une direction : le plus proche, en restant dans la rangée si elle continue.
+    pub fn neighbour(&self, from: Id, list: &[Id], dx: i32, dy: i32) -> Id {
+        let Some(c) = self.rect(from) else { return NONE };
+        let cx = c[0] + c[2] / 2.0;
+        let (mut best, mut d0) = (NONE, 1e9f32);
+        for &n in list.iter().filter(|n| **n != from) {
+            let Some(r) = self.rect(n).filter(|r| r[2] > 0.0) else { continue };
+            let (cr, cb, rr, rb) = (c[0] + c[2], c[1] + c[3], r[0] + r[2], r[1] + r[3]);
+            let ahead = if dx != 0 { if dx > 0 { r[0] - cr } else { c[0] - rr } } else if dy > 0 { r[1] - cb } else { c[1] - rb };
+            if ahead < -6.0 {
+                continue;
+            }
+            let aside = if dx != 0 { ((r[1] + r[3] / 2.0 - c[1] - c[3] / 2.0).abs() - (r[3] + c[3]) / 2.0).max(0.0) } else { (r[0] - cr).max(c[0] - rr).max(0.0) };
+            if dx != 0 && aside > 2.0 {
+                continue;
+            }
+            let d = ahead + aside * if dy != 0 { 0.35 } else { 3.0 } + if dx != 0 { 0.0 } else { (r[0] + r[2] / 2.0 - cx).abs() * 0.05 };
+            if d < d0 {
+                (best, d0) = (n, d);
+            }
+        }
+        best
+    }
+
+    /// Un élément dans sa rangée, sans son glissement : place, largeur, largeur visible, largeur entière, et s'il est le
+    /// premier. En points.
+    pub fn in_row(&self, n: Id, row: Id) -> Option<(f32, f32, f32, f32, bool)> {
+        let page = self.page.as_ref()?;
+        let at = |n: Id| page.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None);
+        let (b, g) = (at(n)?, at(row)?);
+        let p = at(self.dom.nodes[row].parent)?;
+        let k = self.screen.k;
+        let end = self.dom.elements(row).filter_map(at).map(|b| b.x + b.w() - g.x).fold(g.w(), f32::max);
+        Some(((b.x - g.x) / k, b.w() / k, p.content().0 / k, end / k, self.dom.elements(row).next() == Some(n)))
+    }
+
+    /// Fait défiler ce qu'il faut pour qu'un élément se voie ; `above`, `below` : la place gardée autour, en
+    /// points.
+    pub fn reveal(&mut self, n: Id, above: f32, below: f32, now: Option<f64>) -> bool {
+        let Some(page) = self.page.as_ref() else { return false };
+        let at = |n: Id| page.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None);
+        let Some(b) = at(n) else { return false };
+        let k = self.screen.k;
+        let Some((z, _, over)) = self.scene.scrolls.iter().rev().find(|(z, ..)| self.within(n, *z)).cloned() else { return false };
+        let Some(o) = at(z) else { return false };
+        // Au point entier, comme le mesurent les maquettes.
+        let (top, h, hold) = (((b.y - o.y) / k).round(), (b.h() / k).round(), (o.h() / k).round());
+        let cur = self.scrolls.get(&self.keys[z]).map_or(0.0, |s| s.to.1);
+        let to = if top - above < cur { top - above } else if top + h + below > cur + hold { top + h + below - hold } else { return false };
+        self.scroll_to(z, (0.0, to.clamp(0.0, (over.1 / k).ceil())), now)
+    }
+
+    /// Ce qu'un élément demande : le sien, ou celui du parent qui le porte.
+    pub fn act(&self, mut n: Id) -> Option<(String, String)> {
+        while n != NONE {
+            let x = &self.dom.nodes[n];
+            if x.attr("disabled").is_some() {
+                return None;
+            }
+            if let Some(a) = x.attr("data-a") {
+                return Some((a.to_string(), x.attr("data-v").unwrap_or("").to_string()));
+            }
+            n = x.parent;
+        }
+        None
+    }
+}
+
+fn slide(m: ([f32; 4], [f32; 4], f64), now: f64) -> [f32; 4] {
+    let t = kybernow_rules::motion::marker(0.0, 1.0);
+    if m.0 == m.1 || now - m.2 >= t.duration { return m.1 }
+    let e = t.at(now - m.2) as f32;
+    std::array::from_fn(|i| m.0[i] + (m.1[i] - m.0[i]) * e)
+}
+
+fn blank(s: Screen) -> Surface {
+    Surface::new(Frame { x0: 0, y0: 0, x1: s.w.max(1.0) as i32, y1: s.h.max(1.0) as i32 }).expect("écran vide")
+}

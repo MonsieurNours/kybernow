@@ -2,9 +2,10 @@
 //! par-dessus : menus, « Tout voir », la recherche, une demande reçue.
 
 use super::dispo::{Fonction, has};
-use super::{Place, Tint, bt, btv, choix, named, petit, picto, voyant, when};
+use super::{Place, Tint, bt, btv, choix, named, petit, picto, repere, voyant, when};
 use crate::cristal::Html;
 use crate::html;
+use crate::i18n::core_text;
 use crate::textes::{list, tx, txv};
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -196,7 +197,7 @@ fn heading(h: &Home) -> &'static str {
 // MARK: Bureau
 
 pub fn window_bar() -> Html {
-    html!("<div class=\"fen\"><span class=\"feux\"><i></i><i></i><i></i></span>{}</div>", tx("link.windowTitle"))
+    html!("<div class=\"fen\"><span class=\"feux\"><i></i><i></i><i></i></span>KyberNow Link</div>")
 }
 
 fn desk_titles(h: &Home) -> Option<Html> {
@@ -299,7 +300,7 @@ pub fn desk(h: &Home) -> Html {
         profile,
         h.banner,
         desk_titles(h),
-        when(h.lists.len() > 1 && has(Fonction::Listes), || choix(tx("link.places.label"), &lists, Some(h.list), "liste", "")),
+        when(h.lists.len() > 1 && has(Fonction::Listes), || choix(&core_text("computer_lists.label", &[]), &lists, Some(h.list), "liste", "")),
         shown,
         html!("<button class=\"bt nu l-plus\" data-a=\"plus\" aria-expanded=\"{}\">{}<span>{}</span></button>", h.menu == Some(Menu::Add), picto("plus"), tx("link.titles.plus")),
         picto("loupe"),
@@ -438,10 +439,33 @@ pub struct Layer {
     pub body: Html,
 }
 
-/// Les surfaces ouvertes, de la première à la dernière, puis l'avis bref du bas de l'écran.
-pub fn layers(l: Vec<Layer>, toast: Option<(&str, &str)>) -> Html {
-    let one: Vec<Html> = l.into_iter().map(|l| html!("<div class=\"sf-v {}\" data-a=\"sfFerme\"></div><div class=\"sf {}\">{}</div>", if l.veil { "" } else { "clair" }, l.class, l.body)).collect();
-    html!("{}{}", when(!one.is_empty(), || html!("<div class=\"sf-c\">{}</div>", one)), toast.map(|(icon, t)| html!("<p class=\"sf-avis\" role=\"status\">{}<span>{}</span></p>", picto(icon), t)))
+/// Une surface et son mouvement : ouverte ou refermée depuis `since`, née de la commande `from` (`a=menu`).
+pub struct Shown<'a> {
+    pub layer: Layer,
+    pub since: f64,
+    pub closing: bool,
+    pub from: &'a str,
+}
+
+/// Les surfaces ouvertes, de la première à la dernière.
+pub fn layers(l: Vec<Shown>) -> Option<Html> {
+    let one: Vec<Html> = l
+        .into_iter()
+        .map(|s| {
+            let (veil, front) = if s.closing { ("devoile", "ferme") } else { ("voile", "ouvre") };
+            let items = match s.layer.class.split(' ').next() { Some("tout") => "header>*,.tv-src,.t-src,.tu,.tt", Some("pal") => ".pal-q,h3,[role=option],footer", Some("menu") => ".sf-qui,.sf-li", _ => ".sf>*" };
+            html!(
+                "<div class=\"sf-v {}\" data-a=\"sfFerme\" data-mouv=\"{}\" data-t=\"{}\"></div><div class=\"sf {}\" data-k=\"{}\" data-mouv=\"{}\" data-t=\"{}\" data-de=\"{}\" data-items=\"{}\">{}{}</div>",
+                if s.layer.veil { "" } else { "clair" }, veil, s.since, s.layer.class, s.layer.class, front, s.since, s.from, items, s.layer.body, when(!s.closing, || Html("<i class=\"m-front h\"></i>".into()))
+            )
+        })
+        .collect();
+    when(!one.is_empty(), || html!("<div class=\"sf-c\">{}</div>", one))
+}
+
+/// Un mot bref en bas de l'écran.
+pub fn toast(icon: &str, text: &str, since: f64, closing: bool) -> Html {
+    html!("<p class=\"sf-avis\" role=\"status\" data-mouv=\"{}\" data-t=\"{}\" data-items=\"none\">{}<span>{}</span>{}</p>", if closing { "ferme" } else { "ouvre" }, since, picto(icon), text, when(!closing, || Html("<i class=\"m-front h\"></i>".into())))
 }
 
 fn row(act: &str, icon: &str, text: &str) -> Html {
@@ -470,10 +494,7 @@ pub struct All {
     pub sources: Vec<(String, String)>,
     pub source: String,
     pub titles: Vec<Title>,
-    pub scroll: f32,
     pub focus: String,
-    /// Le curseur est dans le champ.
-    pub typing: bool,
 }
 
 fn count(n: usize) -> String {
@@ -496,7 +517,7 @@ pub fn all_desk(a: &All) -> Layer {
         class: "tout".into(),
         veil: true,
         body: html!(
-            "<header><div><h2>{}</h2><p class=\"d2\"><span>{}</span> · <span class=\"tv-nb\" role=\"status\">{}</span></p></div><label class=\"tv-q\">{}<input type=\"search\" data-a=\"cherchetitre\" placeholder=\"{}\" data-valeur=\"{}\"></label><button class=\"sf-x\" data-a=\"sfFerme\" aria-label=\"{}\">{}</button></header>{}<div class=\"tv-g\" data-haut=\"{}\" data-zone=\"titres\">{}</div>",
+            "<header><div><h2>{}</h2><p class=\"d2\"><span>{}</span> · <span class=\"tv-nb\" role=\"status\">{}</span></p></div><label class=\"tv-q\">{}<input type=\"search\" data-a=\"cherchetitre\" placeholder=\"{}\" data-valeur=\"{}\"></label><button class=\"sf-x\" data-a=\"sfFerme\" aria-label=\"{}\">{}</button></header>{}<div class=\"tv-g\">{}</div>",
             tx(if a.only_apps { "link.titles.apps" } else { "link.titles.mixte" }),
             a.computer,
             count(a.titles.len()),
@@ -505,8 +526,7 @@ pub fn all_desk(a: &All) -> Layer {
             a.query,
             tx("link.start.common.close"),
             picto("non"),
-            when(a.sources.len() >= 3, || html!("<div class=\"choix tv-src glisse\" role=\"radiogroup\">{}</div>", sources)),
-            a.scroll,
+            when(a.sources.len() >= 3, || html!("<div class=\"choix tv-src m-groupe\" role=\"radiogroup\">{}{}</div>", repere(), sources)),
             grid
         ),
     }
@@ -525,7 +545,7 @@ pub fn all_tv(a: &All) -> Layer {
         class: "tout".into(),
         veil: true,
         body: html!(
-            "<header><div><h2>{}</h2><p class=\"d2\">{} · <span class=\"tv-nb\" role=\"status\">{}</span></p></div><label class=\"tv-q\">{}<input type=\"search\" data-a=\"cherchetitre\" placeholder=\"{}\" data-valeur=\"{}\"></label></header><div class=\"t-src\" role=\"group\">{}</div><div class=\"tv-g\" data-haut=\"{}\" data-zone=\"titres\">{}</div><div class=\"t-aide d2\"><span><kbd>{}</kbd>{}</span><span><kbd class=\"r m\"></kbd>{}</span></div>",
+            "<header><div><h2>{}</h2><p class=\"d2\">{} · <span class=\"tv-nb\" role=\"status\">{}</span></p></div><label class=\"tv-q\">{}<input type=\"search\" data-a=\"cherchetitre\" placeholder=\"{}\" data-valeur=\"{}\"></label></header><div class=\"t-src\" role=\"group\">{}</div><div class=\"tv-g\">{}</div><div class=\"t-aide d2\"><span><kbd>{}</kbd>{}</span><span><kbd class=\"r m\"></kbd>{}</span></div>",
             tx(if a.only_apps { "link.titles.apps" } else { "link.titles.mixte" }),
             a.computer,
             count(a.titles.len()),
@@ -533,7 +553,6 @@ pub fn all_tv(a: &All) -> Layer {
             tx("link.titles.chercher"),
             a.query,
             sources,
-            a.scroll,
             grid,
             picto("retour"),
             tx("link.tv.hints.back"),
@@ -590,7 +609,7 @@ fn marked(name: &str, q: &str) -> Html {
 }
 
 /// La recherche (Ctrl+K). `groups` : la clé du groupe et ses réponses.
-pub fn palette(query: &str, groups: &[(&'static str, Vec<Hit>)], on: usize, scroll: f32) -> Layer {
+pub fn palette(query: &str, groups: &[(&'static str, Vec<Hit>)], on: usize) -> Layer {
     let mut n = 0;
     let list_h: Vec<Html> = groups.iter().filter(|g| !g.1.is_empty()).map(|(g, l)| {
         let l: Vec<Html> = l.iter().map(|h| {
@@ -607,11 +626,11 @@ pub fn palette(query: &str, groups: &[(&'static str, Vec<Hit>)], on: usize, scro
         class: "pal".into(),
         veil: true,
         body: html!(
-            "<label class=\"pal-q\">{}<input type=\"text\" data-a=\"cherche\" placeholder=\"{}\" data-valeur=\"{}\"></label><div role=\"listbox\" data-haut=\"{}\" data-zone=\"palette\">{}</div><footer><span><kbd>↑</kbd><kbd>↓</kbd>{}</span><span><kbd>{}</kbd>{}</span><span><kbd>Esc</kbd>{}</span></footer>",
+            "<label class=\"pal-q\">{}<input type=\"text\" data-a=\"cherche\" placeholder=\"{}\" data-valeur=\"{}\"></label><div role=\"listbox\" class=\"m-groupe\">{}{}</div><footer><span><kbd>↑</kbd><kbd>↓</kbd>{}</span><span><kbd>{}</kbd>{}</span><span><kbd>Esc</kbd>{}</span></footer>",
             picto("loupe"),
             tx("link.titles.search.champ"),
             query,
-            scroll,
+            when(!groups.is_empty(), repere),
             body,
             keys[0],
             enter(),

@@ -290,6 +290,10 @@ impl Build<'_> {
         }
         c.lay.display = match c.disp { Disp::None => Display::None, Disp::Flex | Disp::InlineFlex => Display::Flex, Disp::Grid | Disp::InlineGrid => Display::Grid, Disp::InlineBlock => Display::FlowRoot, _ => Display::Block };
         c.lay.item_is_replaced = matches!(x.tag.as_str(), "img" | "svg" | "canvas") && pseudo == Pseudo::None;
+        // Un bouton prend la largeur de son contenu, même mis en bloc.
+        if x.tag == "button" && pseudo == Pseudo::None && !matches!(parent.disp, Disp::Flex | Disp::InlineFlex | Disp::Grid | Disp::InlineGrid) && c.lay.size.width.into_raw().is_auto() {
+            c.lay.size.width = Dimension::fit_content();
+        }
         // `width:100%` d'une image ne pousse pas la colonne qui la contient.
         c.lay.item_is_compressible_replaced = c.lay.item_is_replaced;
         let mut m = self.s.memo.borrow_mut();

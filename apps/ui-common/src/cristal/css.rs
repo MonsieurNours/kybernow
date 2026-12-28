@@ -224,6 +224,11 @@ impl Sheet {
         }
     }
 
+    /// Ce sélecteur vise-t-il cet élément ?
+    pub fn hits(&self, d: &Dom, n: Id, q: &Selector) -> bool {
+        matches(d, n, q, 0, &Live::default())
+    }
+
     /// L'une des règles vise-t-elle cet élément ? (outils, essais)
     pub fn touches(&self, d: &Dom, n: Id) -> bool {
         self.rules.iter().any(|r| matches(d, n, &r.sel, 0, &Live::default()))
@@ -512,7 +517,7 @@ impl Cond {
     }
 }
 
-fn selector(s: &str) -> Option<Selector> {
+pub fn selector(s: &str) -> Option<Selector> {
     let mut chain: Vec<(Vec<Part>, Link)> = Vec::new();
     let (mut weight, mut pseudo) = (0u32, Pseudo::None);
     let mut r = s.trim();

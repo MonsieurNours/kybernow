@@ -16,15 +16,19 @@
 //! - `from_core` (fonctionnalité `core`, pour la couche appareil) : ce que le
 //!   cœur dit, dans ces types.
 
+pub mod appli;
 pub mod autotest;
 pub mod cristal;
 #[cfg(feature = "core")]
 pub mod from_core;
 pub mod i18n;
+pub mod images;
 pub mod lend;
 pub mod share;
 pub mod shortcuts;
 pub mod station_offer;
 pub mod textes;
 pub mod time;
+#[cfg(feature = "vitrine")]
+pub mod vitrine;
 pub mod vues;

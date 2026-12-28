@@ -538,7 +538,7 @@ impl Walk<'_> {
         }
         let g = |a: &str| self.d.nodes[b.node].attr(a).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) * self.screen.k;
         let (mx, my) = b.overflow();
-        (g("data-gauche").clamp(0.0, mx.max(0.0)).round(), g("data-haut").clamp(0.0, my.max(0.0)).round())
+        (g("data-gauche").clamp(0.0, mx.max(0.0).ceil()).round(), g("data-haut").clamp(0.0, my.max(0.0).ceil()).round())
     }
 
     fn radii(&self, s: &Computed, w: f32, h: f32) -> [(f32, f32); 4] {
@@ -1213,6 +1213,11 @@ fn whole(name: &str) -> Option<Rc<Pixmap>> {
     let p = Rc::new(l(name)?);
     PICTURES.with_borrow_mut(|s| s.whole.insert(name.into(), p.clone()));
     Some(p)
+}
+
+/// Une image entière, par son nom.
+pub fn load_picture(name: &str) -> Option<Rc<Pixmap>> {
+    whole(name)
 }
 
 pub fn size_of(name: &str) -> Option<(u32, u32)> {

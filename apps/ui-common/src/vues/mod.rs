@@ -87,6 +87,11 @@ pub fn choix(name: &str, values: &[&str], on: Option<usize>, act: &str, class: &
     html!("<div class=\"choix {}\" role=\"radiogroup\" aria-label=\"{}\">{}</div>", class, name, b)
 }
 
+/// Le repère d'une sélection : la fenêtre le pose sous l'élément choisi du groupe (`m-groupe`), et l'y fait glisser.
+pub fn repere() -> Html {
+    Html("<i class=\"m-repere\"></i>".into())
+}
+
 /// Une condition de gabarit.
 pub fn when(on: bool, h: impl FnOnce() -> Html) -> Option<Html> {
     on.then(h)

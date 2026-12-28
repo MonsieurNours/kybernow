@@ -1212,7 +1212,8 @@ pub fn compute(parent: &Computed, tag_defaults: fn(&mut Computed), decls: &[&Dec
         }
     }
     // Une largeur en `ch` attend la police définitive de l'élément.
-    let late: Vec<&&Decl> = decls.iter().filter(|d| d.value.contains("ch") && !d.prop.starts_with("--") && d.value.split(|c: char| !c.is_alphanumeric() && c != '.').any(|w| w.strip_suffix("ch").is_some_and(|n| n.parse::<f32>().is_ok()))).collect();
+    let last = |d: &Decl| decls.iter().rev().find(|o| o.prop == d.prop).is_some_and(|o| std::ptr::eq(*o, d));
+    let late: Vec<&&Decl> = decls.iter().filter(|d| last(d) && d.value.contains("ch") && !d.prop.starts_with("--") && d.value.split(|c: char| !c.is_alphanumeric() && c != '.').any(|w| w.strip_suffix("ch").is_some_and(|n| n.parse::<f32>().is_ok()))).collect();
     if !late.is_empty() {
         u.ch = super::lettres::shape(&c.font, false, "0").first().map_or(0.5, |g| g.advance) * c.font.size;
         for d in late {
@@ -1236,6 +1237,18 @@ pub fn compute(parent: &Computed, tag_defaults: fn(&mut Computed), decls: &[&Dec
     for (i, b) in c.border.iter().enumerate() {
         if b.0 == Line::None {
             match i { 0 => c.lay.border.top = zero(), 1 => c.lay.border.right = zero(), 2 => c.lay.border.bottom = zero(), _ => c.lay.border.left = zero() }
+        }
+    }
+    c
+}
+
+/// Quelques déclarations de plus sur des valeurs déjà calculées : l'étape d'une animation.
+pub fn over(base: &Computed, decls: &[Decl], u: Units) -> Computed {
+    let mut c = base.clone();
+    for d in decls.iter().filter(|d| !d.prop.starts_with("--") && !d.prop.starts_with("animation")) {
+        let v = if d.value.contains("var(") { resolve_vars(&d.value, &base.vars).map(Rc::from) } else { Some(d.value.clone()) };
+        if let Some(v) = v {
+            apply(&mut c, base, &d.prop, &v, &u);
         }
     }
     c
