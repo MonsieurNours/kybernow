@@ -92,12 +92,13 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 
 | Route | What |
 |---|---|
-| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
+| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `idle`, `startup`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb`; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | “Try for 15 s”, in the default mode; `409 session` if someone is using the computer |
 | `POST /api/computer/screen/restore` | “Turn my displays back on”; `409 session`, unless `{"force": true}` |
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
 | `PUT /api/computer/awake` | `{"session": bool}`: “Stay awake during a session”, right away: no automatic sleep; putting the computer to sleep and closing the lid remain possible. When off, the screen still stays on during the session on Windows. When lending is on, the computer stays awake regardless |
+| `PUT /api/computer/idle` | `{"minutes": 0, 15, 30 or 60}`: “Inactive sessions” ([sessions-inactives.en.md](sessions-inactives.en.md)), right away, session in progress included; 0, never (the default). `GET /api/computer` also gives `choices` |
 | `PUT /api/computer/startup` | `{"with_computer": bool}`: “Start the Station with the computer”, the system's real setting (the icon's and the installer's); `null` in `GET /api/computer` when it can't be read. Turning it off requires `"confirm": true`, otherwise `409 confirm`: once shut down and turned back on, the computer can no longer be reached remotely |
 | `PUT /api/computer/wake/others` | `{"enabled": bool}`: “Can wake your other computers” ([reveil.en.md](reveil.en.md)) |
 | `PUT /api/computer/wake/by` | `{"computer": id}`, or `null` (Auto): “Woken by”; `404 unknown_computer` if it is not in `waking.computers` |

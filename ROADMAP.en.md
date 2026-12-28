@@ -34,6 +34,7 @@ What is planned or still to try, and only here: the other documents describe wha
 - **Attested virtual display driver** (EV + Partner Center), so SudoVDA's certificate no longer has to be added to the root authorities.
 - **Authenticode signing** of the installer, the Windows app and the manual update package (SignPath targeted; prerequisite: Windows binaries built in CI).
 - **Settings of the computer from an app** ([docs/droits.en.md](docs/droits.en.md)), on real Stations: a real night with “Stay awake” on, then off; the computer switched off and on again with “Start with the computer” off, then on; a long video downloaded through the relay, with the network cut on the way.
+- **Inactive sessions** ([docs/sessions-inactives.en.md](docs/sessions-inactives.en.md)), written, notice shown by the web client only; to try on real Stations: setting on 15 min, a film until the notice, “Stay”, then the end and “Come back”; a controller resting on a table and a mouse on its mat for 15 min; the computer put to sleep during the countdown; a guest and a loan left alone; a recording in progress; a 0.13.5 app left alone for an hour.
 - **One computer waking another** ([docs/reveil.en.md](docs/reveil.en.md)), written, to try on real computers:
   - two up-to-date computers at home, both on, and a device trusted by both: each shows up in the other's Admin (System) within a minute, with “can wake this computer”;
   - Wi-Fi turned off just before, hence on 4G, one of them asleep: “Wake the computer”, “Request sent by…”, then “Online”; the same at home from an iPhone;

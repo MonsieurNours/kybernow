@@ -28,6 +28,21 @@
     "mode": "{width} × {height} at {refresh} Hz"
   },
   "session": {
+    "idle": {
+      "title": "Are you still there?",
+      "host": "Nothing has moved for {minutes} minutes. With no answer, the session closes; your windows stay open.",
+      "guest": "Nothing has moved for {minutes} minutes. With no answer, you leave the share.",
+      "borrower": "Nothing has moved for {minutes} minutes. With no answer, the computer goes back to {host}.",
+      "recording": "Nothing has moved for {minutes} minutes. The session stays open while the computer is recording, and closes afterwards.",
+      "stay": "Stay",
+      "left": "{time} left",
+      "comeBack": "Come back",
+      "ended": {
+        "host": "Session closed after {minutes} minutes without activity.",
+        "guest": "You left the share after {minutes} minutes without activity.",
+        "borrower": "The computer went back to {host} after {minutes} minutes without activity."
+      }
+    },
     "aria": "Session on {host}",
     "error": {
       "expired": "Your KyberNow Admin sign-in has expired (it lasts 12 hours). Go back to the home page and enter the password again.",
@@ -966,6 +981,14 @@
       "restarted": "The Station has restarted.",
       "timeout": "The Station did not restart within 3 minutes: see C:\\ProgramData\\KyberNow\\station\\redemarrage.log."
     },
+    "idle": {
+      "title": "Inactive sessions",
+      "never": "A session lasts until someone ends it.",
+      "after": "After {warn} min of doing nothing, a notice asks “Are you still there?”. With no answer, the session closes at {end} min.",
+      "help": "An inactive guest leaves on their own, an inactive loan gives the computer back, and a recording in progress holds the end back. A film playing doesn't count as activity. An older KyberNow Link app, which can't warn, is never cut off.",
+      "off": "Never",
+      "minutes": "{minutes} min"
+    },
     "awake": {
       "title": "Stay awake during a session",
       "help": "The computer doesn't go to sleep by itself while a device is connected. When lending is on, it stays awake all the time. The screen stays on for the whole session either way."
@@ -1555,6 +1578,7 @@
           "taken_back": "Taken back by you",
           "time_up": "Time was up",
           "slot_end": "End of the time slot",
+          "idle": "Given back for lack of activity",
           "stopped": "Stopped"
         }
       },
