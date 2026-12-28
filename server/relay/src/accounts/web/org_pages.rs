@@ -65,16 +65,12 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
         let mut grants = db.grants_of_many(&stations.iter().map(|s| s.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
         // Les ordinateurs ouverts à chaque groupe de personnes, pour l'onglet « Groupes ».
         let mut group_opens: Vec<(i64, Vec<String>)> = Vec::new();
-        // Les accès donnés à une personne : `(compte, ordinateur)`.
-        let mut own_grants: Vec<(i64, String)> = Vec::new();
         let computers = stations
-            .into_iter()
+            .iter()
+            .cloned()
             .map(|s| {
                 let list = grants.remove(&s.id).unwrap_or_default();
                 for g in list.iter().filter(|g| !g.expired(cx.now)) {
-                    if let Subject::Person { account, .. } = &g.subject {
-                        own_grants.push((*account, s.id.clone()));
-                    }
                     if let Subject::Group { grp, .. } = &g.subject {
                         match group_opens.iter_mut().find(|(id, _)| id == grp) {
                             Some((_, names)) => names.push(s.name.clone()),
@@ -113,26 +109,8 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
         group_targets.extend(members.iter().map(|m| (format!("compte:{}", m.account), crate::accounts::store::shown_name(&m.name, &m.email))));
         // Ce qu'un membre a donné part avec lui (`Store::remove_member`) : qui y perd son accès.
         let member_losses = if manage && tab == Tab::Members {
-            members
-                .iter()
-                .filter(|m| !m.role.manages())
-                .map(|m| {
-                    let mut names: Vec<String> = Vec::new();
-                    for id in own_grants.iter().filter(|(a, _)| *a == m.account).map(|(_, id)| id) {
-                        for g in db.delegated_by(id, m.account, cx.now).unwrap_or_default() {
-                            let name = match &g.subject {
-                                Subject::Person { name, email, .. } => crate::accounts::store::shown_name(name, email),
-                                Subject::Invite { email } => email.clone(),
-                                Subject::Org { name, .. } | Subject::Group { name, .. } => name.clone(),
-                            };
-                            if !names.contains(&name) {
-                                names.push(name);
-                            }
-                        }
-                    }
-                    (m.account, names)
-                })
-                .collect()
+            let reach = super::super::reach::Reach::load(&db, &stations, cx.now).unwrap_or_default();
+            members.iter().filter(|m| !m.role.manages()).map(|m| (m.account, super::console::lost_with(&cx, &reach, m.account, &stations))).collect()
         } else {
             Vec::new()
         };

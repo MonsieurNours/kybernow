@@ -191,6 +191,18 @@ pub struct Still {
     pub href: String,
 }
 
+/// Des droits réduits, à confirmer : d'autres personnes y perdent leur accès.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lowered {
+    pub name: String,
+    pub email: String,
+    pub rights: Rights,
+    /// La fin, telle que tapée, et le fuseau du navigateur.
+    pub until: String,
+    pub tz: i64,
+    pub others: Vec<String>,
+}
+
 /// « Léa ouvre encore : PC, par Atelier. Voir », pour un avis ou un panneau.
 pub fn still_html(lang: Lang, who: &str, still: &[Still]) -> String {
     if still.is_empty() {
@@ -804,6 +816,8 @@ pub struct PeopleView {
     pub ask_who: Option<(String, Kind)>,
     pub now: i64,
     pub shell: Shell,
+    /// Des droits réduits, à confirmer.
+    pub confirm: Option<Lowered>,
     /// « Ouvrir dans le navigateur » : dessiné pour le banc, jamais rempli par le relais.
     pub later_web: bool,
 }
@@ -958,10 +972,17 @@ fn access_panel(v: &View<'_>, p: &PeopleView, r: &PersonRow, grant: i64, back: &
             let change = if who.is_empty() || matches!(edit, Edit::Target(t) if t.is_empty()) {
                 String::new()
             } else {
+                // Administrer porte les accès qu'elle a donnés : dit à côté de la case, avant de la décocher.
+                let given = if r.rights.has(Right::Admin) && !r.loss.others.is_empty() {
+                    let without = v.tr("Sans Administrer :", "Without Administer:");
+                    format!("<p class=\"w-aide\">{without} {}</p>", others_html(v.lang, &r.name, &r.loss.others))
+                } else {
+                    String::new()
+                };
                 panel_form(
                     v,
                     path,
-                    &format!("{}{who}{help}{}{end}", hidden("id", &p.id), rights_picker(v, &k(v, "relay.space.addPerson.whatTheyCanDo"), &r.rights)),
+                    &format!("{}{who}{help}{}{given}{end}", hidden("id", &p.id), rights_picker(v, &k(v, "relay.space.addPerson.whatTheyCanDo"), &r.rights)),
                     &ui::submit("pr", "", &k(v, "admin.common.save"), ""),
                 )
             };
@@ -1042,6 +1063,22 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
             .collect();
         let mine = if mine.is_empty() { format!("<p class=\"w-aide\">{}</p>", v.tr("Rien pour l’instant.", "Nothing for now.")) } else { format!("<ul class=\"w-liste\">{mine}</ul>") };
         body.push_str(&format!("{}{mine}{}<ul class=\"w-liste\">{rows}</ul>", part(&v.tr("Ce que vous pouvez y faire", "What you can do on it"), ""), part(&who, "")));
+    }
+    if let Some(c) = &p.confirm {
+        let rights: String = c.rights.iter().map(|r| hidden(r.as_str(), "1")).collect();
+        let what = match v.lang {
+            Lang::Fr => t(v.lang, &format!("{} gardera : {}.", esc(&c.name), esc(&rights_phrase(v.lang, &c.rights, false))), ""),
+            Lang::En => format!("{} will keep: {}.", esc(&c.name), esc(&rights_phrase(v.lang, &c.rights, false))),
+        };
+        let fields = [hidden("id", &p.id), hidden("email", &c.email), rights, hidden("fin", &c.until), hidden("tz", &c.tz.to_string()), hidden("confirme", "1")].concat();
+        let cancel = ui::link(&esc(&back), "nu", "", &k(v, "admin.common.cancel"));
+        let form = panel_form(
+            v,
+            "/compte/ordinateur/ajouter",
+            &format!("<p>{what}<br>{}</p>{fields}", others_html(v.lang, &c.name, &c.others)),
+            &format!("{}{cancel}", ui::submit("pr", "", &v.tr("Retirer Administrer", "Remove Administer"), "")),
+        );
+        panels.push_str(&panel(v, "sans-administrer", &esc(&c.name), &form, true, &back));
     }
     let mut settings = String::new();
     if p.manage && !p.targets.is_empty() {
@@ -2474,6 +2511,7 @@ pub(super) mod tests {
         };
         let row = |grant, edit, icon, name: &str, detail: String| PersonRow { grant, edit, icon, name: name.into(), detail, rights: Rights::new([Right::Session]), until: Some(1_798_761_600), loss: Loss::default() };
         let people_view = PeopleView {
+        confirm: None,
             id: "st1".into(),
             name: "PC du <salon>".into(),
             online: true,
@@ -2704,6 +2742,7 @@ pub(super) mod tests {
             ("lien/accepter", link_accept(v, "/compte/lien/kla_x", "Ana <b>", "PC du <salon>", &Rights::new([Right::View, Right::Admin]), Some(1_800_000_000), true)),
             ("lien/accepter-sans-fin", link_accept(v, "/compte/lien/kla_x", "Ana", "PC", &Rights::new([Right::Session]), None, false)),
             ("organisation/ordinateurs-membre", org(v, &org_view(Tab::Computers, Role::Member, false), None)),
+            ("personnes/sans-administrer", people(v, &PeopleView { confirm: Some(Lowered { name: "Léa <b>".into(), email: "lea@exemple.fr".into(), rights: Rights::new([Right::Session]), until: "\"><b>".into(), tz: 0, others: vec!["Hugo <b>".into()] }), ..people_view.clone() }, None)),
             ("personnes/qui-peut-l-ouvrir", people(v, &PeopleView { ask_who: Some(("Famille Martin".into(), Kind::Family)), ..people_view.clone() }, None)),
             ("personnes/sans-gerer", people(v, &PeopleView { manage: false, admin_needs_2fa: true, my_rights: Rights::new([Right::Session]), ..people_view.clone() }, None)),
             ("organisation", org(v, &org_view(Tab::Members, Role::Owner, true), Some(Notice::OrgCreated))),
