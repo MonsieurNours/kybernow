@@ -213,7 +213,7 @@ private struct HomeStage: View {
                 bottom(l)
                 header
             case let .ended(end):
-                EndColumn(end: end) { app.homePage = .home; app.connectAgain(end) } home: { app.homePage = .home }
+                EndColumn(end: end, title: l.endTitle) { app.homePage = .home; app.connectAgain(end) } home: { app.homePage = .home }
                     .modifier(Column(layout: l, top: l.end))
             case let .password(id):
                 if let host = app.store.host(id) { PasswordPage(host: host, app: app, layout: l) }

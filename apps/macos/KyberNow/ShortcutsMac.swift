@@ -82,15 +82,6 @@ struct ShortcutsReminderToast: View {
     let reminder: ShortcutReminder
 
     var body: some View {
-        HStack(spacing: 10) {
-            Icon(reminder.icon == .gamepad ? "game-controller" : "keyboard", size: 14, bold: true)
-                .foregroundStyle(Theme.accent)
-            Text(verbatim: reminder.text)
-        }
-        .font(Theme.sans(12.5))
-        .foregroundStyle(Theme.text2)
-        .padding(.horizontal, 14)
-        .toastFrame()
-        .accessibilityElement(children: .combine)
+        SessionNotice(icon: reminder.icon == .gamepad ? .pad : .sessionClavier, text: reminder.text)
     }
 }

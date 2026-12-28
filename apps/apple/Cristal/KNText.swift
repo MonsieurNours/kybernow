@@ -53,6 +53,10 @@ struct KNStyle {
 /// Les polices déjà faites : une fonte variable coûte une milliseconde à instancier.
 final class KNFonts: @unchecked Sendable {
     static let shared = KNFonts()
+    #if DEBUG
+    /// Vitrine : une espace ordinaire à la place de la fine, comme l'écrivent certaines maquettes.
+    nonisolated(unsafe) static var plainSpaces = false
+    #endif
     private struct Key: Hashable { let mono: Bool, weight, width, size, slant: CGFloat }
     private var made: [Key: CTFont] = [:]
     private let lock = NSLock()
@@ -283,6 +287,12 @@ struct KNText: View {
             let n = NSRange(r, in: out.string)
             var a = out.attributes(at: n.location, effectiveRange: nil)
             let wide = CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: "\u{A0}", attributes: a)), nil, nil, nil))
+            #if DEBUG
+            if KNFonts.plainSpaces {
+                out.replaceCharacters(in: n, with: NSAttributedString(string: "\u{A0}", attributes: a))
+                continue
+            }
+            #endif
             a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.size * thinSpace(mono: style.text.mono) - wide + style.tracking * 2
             out.replaceCharacters(in: n, with: NSAttributedString(string: "\u{A0}", attributes: a))
         }

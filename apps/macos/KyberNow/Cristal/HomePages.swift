@@ -9,6 +9,7 @@ import SwiftUI
 
 struct EndColumn: View {
     let end: SessionEnd
+    let title: CGFloat
     let again: () -> Void
     let home: () -> Void
     @Environment(\.kn) private var kn
@@ -16,7 +17,7 @@ struct EndColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ComputerName(end.reason == nil ? Ecran.link("end.title") : Ecran.link("start.sessionStopped.theSessionStopped"), size: 58).padding(.top, 10 * u).padding(.bottom, 12 * u)
+            ComputerName(end.reason == nil ? Ecran.link("end.title") : Ecran.link("start.sessionStopped.theSessionStopped"), size: title).padding(.top, 10 * u).padding(.bottom, 12 * u)
             // Dit seulement une fois vérifié par la Station ; la place est gardée.
             let said = end.reason ?? (end.restored == true ? Ecran.link("end.text") : nil)
             KNText(said ?? " ", .body(), color: kn.muted)

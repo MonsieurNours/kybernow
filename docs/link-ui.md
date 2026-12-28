@@ -363,6 +363,20 @@ Face à une Station Mac (session en cours) : la ligne « ⌘ : touche ⊞ » du 
 
 L'icône : un clavier ; une manette quand l'avis parle de la manette ; une télécommande pour Retour. Cet avis remplace le rappel de l'Apple TV à l'arrivée de l'image d'une partie (« Retour ou Options + Create + L1 + R1 : menu »). Une aide déjà en bas de l'image (partie PlayStation : « Cliquez dans l'image… ») attend la fin de l'avis.
 
+**Les trois premières sessions d'un ordinateur** (0.90, toutes les apps, décision du 28/12/2026), un autre avis prend sa place : où est le menu. Il se montre **en haut** de l'image, cinq secondes. À partir de la quatrième session, le rappel des raccourcis revient, à chaque session. Jamais les deux dans la même session.
+
+| Appareil | Français | English |
+|---|---|---|
+| Barre en haut (Mac, Windows, Linux au bureau) | « Le menu est en haut de l'écran : approchez le pointeur du bord. » | “The menu is at the top of the screen: move the pointer to the edge.” |
+| Bouton flottant | « Le menu est dans ce bouton. Glissez-le où il ne gêne pas. » | “The menu is in this button. Drag it out of the way.” |
+| Téléphone, tablette | « Le menu se tire depuis le bord droit de l'écran. » | “Pull the menu in from the right edge of the screen.” |
+| Télé, ou manette en main | le rappel des raccourcis, dès la première session : il dit déjà comment ouvrir le menu | |
+
+- Le compte est tenu par ordinateur et par appareil, à l'arrivée de la première image. Une reconnexion, un changement d'écran ou une connexion annulée ne comptent pas.
+- Un invité, un ami qui emprunte et une partie sur console gardent le rappel des raccourcis.
+- « Rappel à chaque session » coupé : ni l'un ni l'autre.
+- Textes : `session.arrival` dans `apps/core/src/i18n/ecrans`.
+
 ### Réglages de l'app
 
 | Élément | Français | English |
@@ -1351,7 +1365,7 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 ### Ce qui ne change pas
 
 - Les principes, le vocabulaire et le ton. Un bouton tient sur une ligne ; « Se connecter » est réservé à un ordinateur.
-- Rien sur l'image quand elle arrive, sauf un court avis en haut qui dit où est le menu (« Le menu est en haut de l'écran : approchez le pointeur du bord. »). Une app passée à la 0.90 le montre à la place de « Avis à chaque session » ; la liste des raccourcis est dans « Commandes ».
+- Rien sur l'image quand elle arrive, sauf un seul avis bref (« Avis à chaque session »).
 - On entre dans l'image à la première image vraiment décodée ; d'ici là, « Premières images » et « Annuler ». Le texte de fin attend que l'image soit rentrée dans le bloc. Une session arrêtée toute seule dit « La session s'est arrêtée » et pourquoi, à la place de « Session terminée ».
 - Mêmes écrans, mêmes mots et même ordre dans toutes les apps ; seule la forme suit l'appareil.
 

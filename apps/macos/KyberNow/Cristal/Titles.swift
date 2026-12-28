@@ -34,6 +34,11 @@ final class TitleStore: ObservableObject {
         favorites[id] = f
     }
 
+    #if DEBUG
+    /// Vitrine : aucune rangée de titres, comme dans l'app aujourd'hui.
+    func forget() { shelves = [:] }
+    #endif
+
     func isFavorite(_ title: GameTitle, of id: UUID) -> Bool { favorites[id]?.contains(title.id) == true }
 
     func toggleFavorite(_ title: GameTitle, of id: UUID) {

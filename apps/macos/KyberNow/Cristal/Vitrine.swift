@@ -143,8 +143,19 @@ struct VitrineScene {
 
 @MainActor
 enum VitrineScenes {
+    private static var alone = false
     /// Met le modèle dans l'état de l'écran ; nil : pas encore dans la vitrine.
     static func pose(_ id: String, app: AppModel, data d: VitrineData) -> VitrineScene? {
+        // Les maquettes de session écrivent une espace ordinaire avant « : » ; l'app, une fine.
+        KNFonts.plainSpaces = id.hasPrefix("session.") || id.hasPrefix("link.session")
+        // Sans la rangée des titres : ce que l'app montre aujourd'hui.
+        if id.hasPrefix("link.sans.") {
+            alone = true
+            defer { alone = false }
+            let scene = pose("link." + id.dropFirst("link.sans.".count), app: app, data: d)
+            app.titles.forget()
+            return scene
+        }
         let home = VitrineScene(view: AnyView(HomeView()))
         func pick(_ key: String) { app.selectedID = d.id(key) }
         func offline() { pick("attic") }
@@ -163,7 +174,7 @@ enum VitrineScenes {
         case "link.eteint.demande":
             offline()
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
-        case "link.connexion": return stage(steps(d.name("main"), "connection.steps.connect.text"), .withTitles, beam: 0.512, d)
+        case "link.connexion": return stage(steps(d.name("main"), "connection.steps.connect.text"), alone ? .alone : .withTitles, beam: 0.512, d)
         case "link.compte": app.demoMenu = "account"
         case "link.plus": app.demoMenu = "add"
         case "ajouter.ordi.c1": return stage(steps(d.name("main"), "connection.steps.display.text"), .journey, beam: 0, d)

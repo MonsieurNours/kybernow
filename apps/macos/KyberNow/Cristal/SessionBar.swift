@@ -343,6 +343,23 @@ private struct BarName: Layout {
 
 // MARK: - Avis
 
+/// L'avis de l'arrivée : où est le menu, les trois premières sessions d'un
+/// ordinateur sur cet appareil. Compté à la première image, jamais à une reconnexion.
+enum ArrivalNotice {
+    static let sessions = 3
+    private static let key = "menuNoticeSeen"
+
+    /// Compte cette session ; vrai si l'avis est encore dû.
+    static func due(for host: UUID, in defaults: UserDefaults = .standard) -> Bool {
+        var seen = defaults.dictionary(forKey: key) as? [String: Int] ?? [:]
+        let n = seen[host.uuidString] ?? 0
+        guard n < sessions else { return false }
+        seen[host.uuidString] = n + 1
+        defaults.set(seen, forKey: key)
+        return true
+    }
+}
+
 /// Un court avis, en haut de l'image, au centre : du même verre que la barre.
 struct SessionNotice: View {
     var icon: KN.Icon?

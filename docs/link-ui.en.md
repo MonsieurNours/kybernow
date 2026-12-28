@@ -363,6 +363,20 @@ When the first picture of each session arrives (not after a reconnection or a di
 
 The icon: a keyboard; a controller when the notice talks about the controller; a remote for Back. This notice replaces the Apple TV's reminder when a game's picture arrives (« Retour ou Options + Create + L1 + R1 : menu »). A help already at the bottom of the picture (PlayStation game: “Click the picture…”) waits for the notice to end.
 
+**The first three sessions with a computer** (0.90, every app, decided on 2026-12-28), another notice takes its place: where the menu is. It shows at the **top** of the picture for five seconds. From the fourth session on, the shortcuts reminder is back, in each session. Never both in the same session.
+
+| Device | Français | English |
+|---|---|---|
+| Bar at the top (Mac, Windows, Linux on a desk) | « Le menu est en haut de l'écran : approchez le pointeur du bord. » | “The menu is at the top of the screen: move the pointer to the edge.” |
+| Floating button | « Le menu est dans ce bouton. Glissez-le où il ne gêne pas. » | “The menu is in this button. Drag it out of the way.” |
+| Phone, tablet | « Le menu se tire depuis le bord droit de l'écran. » | “Pull the menu in from the right edge of the screen.” |
+| TV, or controller in hand | the shortcuts reminder, from the first session: it already says how to open the menu | |
+
+- The count is kept per computer and per device, when the first picture arrives. A reconnection, a display change or a cancelled connection does not count.
+- A guest, a friend who borrows and a console game keep the shortcuts reminder.
+- “Reminder in each session” turned off: neither of them.
+- Texts: `session.arrival` in `apps/core/src/i18n/ecrans`.
+
 ### App settings
 
 | Element | Français | English |
@@ -1351,7 +1365,7 @@ Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, app
 ### What does not change
 
 - The principles, the vocabulary and the tone. A button fits on one line; “Connect” is reserved for a computer.
-- Nothing over the picture when it arrives, except a short notice at the top saying where the menu is (“The menu is at the top of the screen…”). An app that has moved to 0.90 shows it instead of “Notice in each session”; the list of shortcuts is under “Controls”.
+- Nothing over the picture when it arrives, except a single short notice (“Notice in each session”).
 - We enter the picture on the first one that has really been decoded; until then, “First pictures” and “Cancel”. The closing text waits until the picture is back inside the block. A session that stopped on its own says “The session stopped” and why, instead of “Session ended”.
 - Same screens, same words and same order in every app; only the shape follows the device.
 

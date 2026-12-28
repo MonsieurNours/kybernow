@@ -170,9 +170,9 @@ struct CheckList: View {
                 KNText(item, .body(), color: color ?? kn.textSecond)
                     .padding(.leading, inset * u)
                     .overlay(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 2 * u, style: .circular).strokeBorder(kn.muted, lineWidth: 1.5 * u)
-                            .frame(width: 12 * u, height: 12 * u)
-                            .offset(x: u, y: (inset == 22 ? 6.4 : 6.72) * u)
+                        RoundedRectangle(cornerRadius: 2 * u, style: .circular).strokeBorder(kn.muted, lineWidth: u)
+                            .frame(width: 11 * u, height: 11 * u)
+                            .offset(x: u, y: (inset == 22 ? 6.2 : 6.52) * u)
                     }
             }
         }
@@ -336,8 +336,9 @@ struct Thumbnail: View {
         .scaleEffect(hover ? 1.03 : 1)
         .overlay(alignment: .bottomTrailing) {
             CrystalBlockImage(tint: tint.block, alive: alive, side: block * u)
-                .shadow(color: KN.color(0x05070A, 0.5), radius: 6 * u, y: 2 * u)
-                .offset(x: overhang * u, y: overhang * u)
+                .shadow(color: KN.color(0x05070A, 0.55), radius: 6.5 * u, y: 2 * u)
+                // Par la mise en page, pas par un décalage : elle s'arrondit au pixel.
+                .padding(.trailing, -overhang * u).padding(.bottom, -overhang * u)
         }
         .accessibilityHidden(true)
     }

@@ -2588,8 +2588,9 @@ final class SessionController: NSObject, ObservableObject {
     /// changement d'écran) : « ⌃⌥⌘/ : tous les raccourcis », en bas, 5 s,
     /// une fois le passage ouvert.
     private func showShortcutsReminder() {
-        // La 0.90 dit où est le menu, en haut de l'image ; la liste des raccourcis est dans « Commandes ».
-        if !isVisitor {
+        // Les trois premières sessions d'un ordinateur : où est le menu, en haut de
+        // l'image. Ensuite, le rappel des raccourcis (docs/link-ui.md, « Avis à chaque session »).
+        if !isVisitor, Shortcuts.reminderOn, ArrivalNotice.due(for: host.id) {
             return showHint(.arrival(Ecran.session(menuButton ? "arrival.theMenuIsInThis" : "arrival.theMenuIsAtThe")), after: 0.9, for: 5)
         }
         guard let reminder = Shortcuts.reminder(shortcutsContext) else { return }

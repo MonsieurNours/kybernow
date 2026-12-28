@@ -253,7 +253,7 @@ struct StageContent: View {
                     ProblemColumn(problem: problem, layout: layout).transition(.opacity)
                 case .ended:
                     if let end {
-                        EndColumn(end: end) {} home: {}
+                        EndColumn(end: end, title: layout.endTitle) {} home: {}
                             .modifier(Column(layout: layout, top: layout.end))
                             .allowsHitTesting(false)
                             .transition(.opacity)

@@ -182,7 +182,7 @@ struct SessionChrome: View {
                 ShortcutsReminderToast(reminder: reminder)
                     .allowsHitTesting(false)
                     .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 36)
+                    .padding(.bottom, 16)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if streaming, session.statsPanel {

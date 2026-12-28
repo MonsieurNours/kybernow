@@ -7,6 +7,8 @@
   {"apps": ["mac"], "ecrans": "link.session", "rect": [0, 70, 1280, 730], "raison": "image de l'ordinateur : la vidéo dans l'app, une texture du bloc réduite par Chrome dans la maquette"},
   {"apps": ["mac"], "ecrans": "link.session", "rect": [0, 0, 400, 70], "raison": "image de l'ordinateur : la vidéo dans l'app, une texture du bloc réduite par Chrome dans la maquette"},
   {"apps": ["mac"], "ecrans": "link.session", "rect": [880, 0, 400, 70], "raison": "image de l'ordinateur : la vidéo dans l'app, une texture du bloc réduite par Chrome dans la maquette"},
+  {"apps": ["mac"], "ecrans": "link.sans.connexion", "rect": [230, 250, 140, 140], "raison": "pointe du trait photographiée en plein mouvement dans la maquette ; le trait posé se compare dans ajouter.ordi.c2"},
+  {"apps": ["mac"], "ecrans": "link.sans.fin", "rect": [8, 440, 160, 170], "raison": "éclat qui quitte la coupe : la maquette est photographiée avant la fin de la fermeture, l'app après"},
   {"apps": ["mac"], "ecrans": "link.connexion", "rect": [184, 184, 120, 120], "raison": "pointe du trait photographiée en plein mouvement dans la maquette ; le trait posé se compare dans ajouter.ordi.c2"},
   {"apps": ["mac"], "ecrans": "link.fin", "rect": [32, 344, 104, 112], "raison": "éclat qui quitte la coupe : la maquette est photographiée avant la fin de la fermeture, l'app après"},
   {"apps": ["mac"], "ecrans": "bienvenue.ordi.v0", "rect": [90, 190, 420, 420], "raison": "sans ordinateur, la maquette garde une image dans le cristal ; l'app n'en a pas à montrer"},
