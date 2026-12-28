@@ -1,0 +1,31 @@
+{
+ "scene": "console",
+ "ecrans": {
+  "accueil": {"dit": "Une console à l’accueil"},
+  "ps4": {"dit": "PS4 allumée", "etapes": ["situ:g-ps4"]},
+  "veille": {"dit": "En veille", "etapes": ["situ:g-veille"]},
+  "hors": {"dit": "Hors ligne", "etapes": ["situ:g-hors"]},
+  "relais": {"dit": "Hors de chez vous", "etapes": ["situ:g-relais"]},
+  "reseau": {"dit": "Pas encore associée", "etapes": ["situ:g-reseau"]},
+  "comptes": {"dit": "Associer : quel compte", "etapes": ["situ:g-comptes"]},
+  "sony": {"dit": "Associer : compte Sony", "etapes": ["situ:g-sony"]},
+  "main": {"dit": "Associer : à la main", "etapes": ["situ:g-main"]},
+  "code": {"dit": "Associer : code", "etapes": ["situ:g-code"]},
+  "refus": {"dit": "Associer : code refusé", "etapes": ["situ:g-refus"]},
+  "muet": {"dit": "Associer : pas de réponse", "etapes": ["situ:g-muet"]},
+  "crefus": {"dit": "Associer : compte refusé", "etapes": ["situ:g-crefus"]},
+  "pret": {"dit": "Associer : c’est fait", "etapes": ["situ:g-pret"]},
+  "liste": {"dit": "Comptes et consoles", "etapes": ["situ:g-liste"]},
+  "envoyer": {"dit": "Envoyer à un appareil", "etapes": ["situ:g-envoyer"]},
+  "recevoir": {"dit": "Recevoir", "etapes": ["situ:g-recevoir"]},
+  "image": {"dit": "Réglages : image", "etapes": ["situ:g-image"]},
+  "touches": {"dit": "Réglages : touches", "etapes": ["situ:g-touches"]},
+  "manette": {"dit": "Réglages : manette", "etapes": ["situ:g-manette"]},
+  "partie": {"dit": "Partie en cours", "etapes": ["situ:g-partie"]},
+  "tele": {"dit": "À la télé", "etapes": ["situ:g-tele"], "themes": ["sombre"]},
+  "telerecevoir": {"dit": "À la télé : recevoir", "etapes": ["situ:g-telerecevoir"], "themes": ["sombre"]},
+  "telepartie": {"dit": "À la télé : partie", "etapes": ["situ:g-telepartie"], "themes": ["sombre"]},
+  "touches.bas": {"dit": "Réglages d’une console, touches, en bas", "depuis": "touches", "etapes": ["js:for(const e of document.querySelectorAll('.scene.on *'))if(e.clientHeight&&e.scrollHeight-e.clientHeight>8&&/auto|scroll/.test(getComputedStyle(e).overflowY))e.scrollTop=99999"]},
+  "touches.2": {"dit": "Réglages d’une console, touches, la suite", "depuis": "touches", "etapes": ["js:for(const e of document.querySelectorAll('.scene.on *'))if(e.clientHeight&&e.scrollHeight-e.clientHeight>8&&/auto|scroll/.test(getComputedStyle(e).overflowY))e.scrollTop=560"]}
+ }
+}

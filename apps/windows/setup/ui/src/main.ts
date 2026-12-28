@@ -12,4 +12,12 @@ if (isNative) {
   window.addEventListener('wheel', (e) => e.ctrlKey && e.preventDefault(), { passive: false })
 }
 
+// Vitrine des maquettes 0.90 (tests/maquettes) : en développement seulement, jamais dans l'installateur livré.
+let prete: (() => Promise<void>) | undefined
+if (import.meta.env.DEV) {
+  const q = new URLSearchParams(location.search)
+  if (q.has('vitrine')) prete = await (await import('./lib/vitrine')).prepare(q)
+}
+
 export default mount(App, { target: document.getElementById('app')! })
+if (import.meta.env.DEV) await prete?.()

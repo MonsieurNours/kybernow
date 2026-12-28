@@ -1,0 +1,10 @@
+{
+ "scene": "identite",
+ "cadre": ".scene.on",
+ "ecrans": {
+  "planche": {"dit": "Planche d’identité, entière"},
+  "planche.glacier": {"dit": "Planche d’identité, teinte Glacier", "etapes": ["clic:[data-a=teinte][data-v=\"1\"]"]},
+  "planche.eteint": {"dit": "Planche d’identité, bloc éteint", "etapes": ["clic:[data-a=etat][data-v=\"0\"]"]},
+  "planche.relie": {"dit": "Planche d’identité, bloc ouvert", "etapes": ["clic:[data-a=etat][data-v=\"2\"]"], "repos": 1800}
+ }
+}
