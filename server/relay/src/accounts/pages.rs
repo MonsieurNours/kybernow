@@ -147,6 +147,8 @@ pub enum Notice {
     /// Le nom du compte a changé.
     Renamed,
     NameMissing,
+    /// Un nom ne porte pas d'adresse web : il s'écrit dans les e-mails.
+    NameAddress,
     Weak(Weak),
     PasswordChanged,
     Verified,
@@ -297,6 +299,7 @@ impl Notice {
             Notice::Renamed => tr("Votre nom est changé.", "Your name has been changed."),
             Notice::BadEmail => tr("Cette adresse e-mail ne semble pas valide.", "This email address doesn’t look valid."),
             Notice::NameMissing => tr("Entrez votre nom.", "Enter your name."),
+            Notice::NameAddress => tr("Un nom ne peut pas contenir d’adresse web (« :// » ou « www. »).", "A name can’t contain a web address (“://” or “www.”)."),
             Notice::Weak(w) => weak_text(lang, *w),
             Notice::PasswordChanged => tr("Mot de passe changé : connectez-vous avec le nouveau.", "Password changed: sign in with the new one."),
             Notice::Verified => tr("Adresse vérifiée : connectez-vous.", "Address verified: sign in."),
@@ -1062,7 +1065,7 @@ pub fn sign_up(v: &View<'_>, state: SignUp, name: &str, email: &str, errors: &Si
     if state != SignUp::Open {
         return page90(v, here, &title, &lead, false, &sign_in);
     }
-    let name_error = errors.name.then(|| Notice::NameMissing.text(v.lang));
+    let name_error = errors.name.then(|| if name.is_empty() { Notice::NameMissing } else { Notice::NameAddress }.text(v.lang));
     let email_error = errors.email.then(|| bad_email_html(v.lang, email));
     let password_error = errors.password.map(|w| weak_html(v.lang, w, errors.missing));
     let terms_error = errors.terms.then(|| k("relay.forms.inscription.tickThisBoxToCreate"));
@@ -1720,6 +1723,7 @@ mod tests {
             Notice::CodeGone,
             Notice::BadEmail,
             Notice::NameMissing,
+            Notice::NameAddress,
             Notice::PasswordChanged,
             Notice::Verified,
             Notice::BadPassword,
