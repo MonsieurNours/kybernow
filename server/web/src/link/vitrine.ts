@@ -68,7 +68,7 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
     await ACTS[id]?.()
     await pause()
     if (!['web.reglages', 'web.nav'].includes(id)) (document.activeElement as HTMLElement | null)?.blur()
-    if (low) for (const e of document.querySelectorAll('.rows')) e.scrollTop = Math.round(e.scrollTop + document.querySelector('.set.last')!.getBoundingClientRect().bottom + 36 - innerHeight)
+    if (low) for (const e of document.querySelectorAll('.rows')) e.scrollTop = Math.ceil(e.scrollTop + document.querySelector('.set.last')!.getBoundingClientRect().bottom + 36 - innerHeight)
     document.documentElement.dataset.vitrine = 'prete'
   }
 }
