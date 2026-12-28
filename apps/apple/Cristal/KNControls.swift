@@ -241,6 +241,8 @@ struct KNChoice<ID: Hashable>: View {
     let options: [Option]
     let selection: ID?
     var padding: CGFloat = KN.Size.fieldPadding
+    /// Un choix impossible est barré.
+    var strikes = false
     let choose: (ID) -> Void
     @Namespace private var space
     @FocusState private var focused: ID?
@@ -251,7 +253,7 @@ struct KNChoice<ID: Hashable>: View {
     var body: some View {
         KNShareRow {
             ForEach(options) { o in
-                Item(title: o.title, on: o.id == selection, padding: padding) { choose(o.id) }
+                Item(title: o.title, on: o.id == selection, padding: padding, struck: strikes && !o.enabled) { choose(o.id) }
                     .background {
                         if o.id == selection {
                             RoundedRectangle(cornerRadius: KN.Radius.control * u, style: .circular)
@@ -288,12 +290,14 @@ struct KNChoice<ID: Hashable>: View {
         let title: String
         let on: Bool
         let padding: CGFloat
+        var struck = false
         let action: () -> Void
         @Environment(\.kn) private var kn
         @Environment(\.knUnit) private var u
         var body: some View {
             KNPressable(action: action, radius: KN.Radius.control * u) { s in
                 KNText(title, KN.Text.choice, color: !s.enabled ? kn.faint : on || s.hover ? kn.text : kn.muted)
+                    .overlay { if struck { kn.faint.frame(height: 1).offset(y: u) } }
                     .padding(.horizontal, padding * u)
                     .frame(maxWidth: .infinity, minHeight: KN.Size.buttonHeight * u)
             }
@@ -342,6 +346,11 @@ struct KNField: View {
     var secure = false
     /// Le message d'erreur, sous le champ ; le contour devient rouge.
     var error: String?
+    /// Contour rouge, le message étant écrit ailleurs.
+    var bad = false
+    var height: CGFloat = KN.Size.fieldHeight
+    var fontSize: CGFloat = 16
+    var mono = false
     var submit: () -> Void = {}
     @FocusState private var focused: Bool
     @Environment(\.kn) private var kn
@@ -354,7 +363,7 @@ struct KNField: View {
                 if secure { SecureField("", text: $text) } else { TextField("", text: $text) }
             }
             .textFieldStyle(.plain)
-            .font(Font(KNStyle(KN.Text.field).scaled(u).font()))
+            .font(Font((mono ? KNStyle.custom(15, mono: true) : KNStyle(KN.Text.field, size: fontSize)).scaled(u).font()))
             .foregroundStyle(kn.text)
             .focused($focused)
             .focusEffectDisabled()
@@ -362,10 +371,10 @@ struct KNField: View {
             .background(alignment: .leading) { if text.isEmpty { KNText(prompt, KN.Text.field, color: icon == nil ? kn.faint : kn.muted).accessibilityHidden(true) } }
             .padding(.leading, (icon == nil ? KN.Size.fieldPadding : 44) * u)
             .padding(.trailing, KN.Size.fieldPadding * u)
-            .frame(height: KN.Size.fieldHeight * u)
+            .frame(height: height * u)
             .background {
                 let r = RoundedRectangle(cornerRadius: KN.Radius.field * u, style: .circular)
-                r.fill(kn.band).overlay { r.strokeBorder(error == nil ? kn.lineStrong : kn.bad, lineWidth: error == nil ? 1 : 1.5) }
+                r.fill(kn.band).overlay { r.strokeBorder(error == nil && !bad ? kn.lineStrong : kn.bad, lineWidth: error == nil && !bad ? 1 : 1.5) }
             }
             .overlay(alignment: .leading) { if let icon { KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.muted).padding(.leading, 14 * u) } }
             .knFocusRing(focused, radius: KN.Radius.field * u)

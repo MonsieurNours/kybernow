@@ -625,6 +625,30 @@ public final class ConsoleClient: @unchecked Sendable {
         }
     }
 
+    /// Le refus d'un réglage de l'ordinateur ; `kind` : voir `kn_console_computer`.
+    public struct SettingRefused: LocalizedError, Sendable {
+        public let kind: String
+        public let message: String
+        public var errorDescription: String? { message }
+        public init(kind: String, message: String) {
+            self.kind = kind
+            self.message = message
+        }
+    }
+
+    /// Un réglage de l'ordinateur (docs/droits.md, « Routes ») : `path` après
+    /// `/api/computer/`, vide pour tous ; rend la réponse, en JSON.
+    public func computer(_ method: String = "GET", _ path: String = "", body: String? = nil) async throws -> String {
+        try await call { console in
+            var out: UnsafeMutablePointer<CChar>?
+            var error: UnsafeMutablePointer<CChar>?
+            let code = kn_console_computer(console, method, path, body, &out, &error)
+            let reply = Core.take(out) ?? "{}", message = Core.take(error) ?? ""
+            guard code == KN_OK else { throw SettingRefused(kind: Self.json(reply)["kind"] as? String ?? "other", message: message) }
+            return reply
+        }
+    }
+
     /// Code d'un appel de la Station : le détail en JSON, ou le refus.
     @discardableResult
     private static func checkStation(_ code: Int32, _ out: UnsafeMutablePointer<CChar>?, _ error: UnsafeMutablePointer<CChar>?) throws -> [String: Any] {

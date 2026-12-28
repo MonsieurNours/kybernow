@@ -164,7 +164,7 @@ extension HomeHero {
         }
         if silent {
             return [HomeAction(id: "wake", title: Ecran.link("titles.wake.encore"), icon: .power, kind: .primary) { store.wake(host) },
-                    HomeAction(id: "wakesettings", title: Ecran.link("titles.wake.regler")) { app.openSettings(host, section: .station) }]
+                    HomeAction(id: "wakesettings", title: Ecran.link("titles.wake.regler")) { app.openSettings(host, section: .veille) }]
         }
         if online == false {
             if store.canWake(host) {

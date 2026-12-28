@@ -243,7 +243,7 @@ final class Notifier: NSObject {
         case UNNotificationDefaultActionIdentifier:
             switch Kind(rawValue: kind) {
             case .stationUpdate?, .stationSetup?, .stationDone?:
-                if let h { app.openSettingsFromOutside(h, section: .station) } else { app.showWindow() }
+                if let h { app.openSettingsFromOutside(h, section: .maj) } else { app.showWindow() }
             case .online?, .wakeTimeout?, .sessionEnded?, .sessionStopped?:
                 app.openHome(selecting: h)
             default:
