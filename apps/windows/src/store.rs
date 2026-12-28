@@ -368,7 +368,7 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 fn target(id: &str) -> Vec<u16> {
-    wide(&format!("KyberNow:{id}"))
+    wide(&format!("{}:{id}", crate::space::PREFIX))
 }
 
 pub fn set_password(id: &str, user: &str, password: &str) -> bool {
@@ -442,7 +442,7 @@ pub fn delete_password(id: &str) {
 /// Préfixe des comptes dans le gestionnaire d'identifiants : hors du filtre
 /// `KyberNow:*` de [`delete_all_passwords`] (les comptes ont le leur,
 /// [`delete_all_accounts`]).
-const ACCOUNT_PREFIX: &str = "KyberNowCompte:";
+const ACCOUNT_PREFIX: &str = crate::space::apart!("KyberNowCompte:", "KyberNowEssaiCompte:");
 /// Taille la plus grande d'un secret du gestionnaire (`CRED_MAX_CREDENTIAL_BLOB_SIZE`).
 const MAX_BLOB: usize = 5 * 512;
 
@@ -543,7 +543,7 @@ pub fn delete_all_accounts() -> usize {
 /// La graine de la clé de cet appareil (docs/relais-prive-et-sso.md, 3), 64
 /// signes hexadécimaux, sous sa propre cible : hors des filtres des mots de
 /// passe (`KyberNow:*`) et des comptes (`KyberNowCompte:*`).
-const DEVICE_KEY_TARGET: &str = "KyberNowAppareil";
+const DEVICE_KEY_TARGET: &str = crate::space::apart!("KyberNowAppareil", "KyberNowEssaiAppareil");
 
 /// La graine gardée, si elle se lit.
 pub fn device_seed() -> Option<String> {

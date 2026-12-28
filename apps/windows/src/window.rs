@@ -117,6 +117,10 @@ const TIMER_EDGE: usize = 2;
 const TIMER_DISPLAYS: usize = 3;
 /// Minuterie (fenêtre de contrôle) : la fin de l'avis des raccourcis.
 const TIMER_REMINDER: usize = 4;
+/// La session voilée se dévoile d'elle-même si l'accueil ne répond pas (`App::reveal`).
+const TIMER_REVEAL: usize = 5;
+/// L'accueil entre dans l'image en 810 ms au plus ; au-delà, elle n'attend plus.
+const REVEAL_MS: u32 = 1400;
 /// L'avis des raccourcis reste ce temps en bas de l'image.
 const REMINDER_MS: u32 = 5000;
 const DISPLAYS_SETTLE_MS: u32 = 800;
@@ -276,6 +280,8 @@ pub enum Command {
     /// demandée avant le départ du cœur, ou une session que l'app abandonne
     /// parce qu'elle ne finit pas.
     Close = 14,
+    /// L'accueil est entré dans la dernière image : la fenêtre voilée se montre.
+    Reveal = 26,
 }
 
 /// Codes de touche (jeu 1, `0xE000` : touche étendue).
@@ -887,6 +893,10 @@ pub struct App {
     fullscreen: bool,
     /// Mesures dans le titre (ligne de commande) ; sinon le nom seul.
     title_stats: bool,
+    /// La fenêtre de l'écran principal est prête, voilée derrière l'accueil.
+    veiled: AtomicBool,
+    /// L'accueil a peint la dernière image : la fenêtre gardée à la fin peut partir.
+    dismissed: AtomicBool,
     /// La barre de session est affichée pour cette session (une seule barre).
     bar_visible: AtomicBool,
     /// … et c'est la barre elle-même, pas la capsule d'un avis seule
@@ -1055,6 +1065,8 @@ impl App {
             events,
             fullscreen,
             title_stats,
+            veiled: AtomicBool::new(false),
+            dismissed: AtomicBool::new(false),
             bar_visible: AtomicBool::new(false),
             bar_open: AtomicBool::new(false),
             menu_button: AtomicBool::new(false),
@@ -2235,6 +2247,34 @@ fn request_close(app: &Arc<App>) {
 }
 
 impl App {
+    /// La session s'est montrée, et n'est plus voilée.
+    fn shown_once(&self) -> bool {
+        self.ever_shown.load(Ordering::Relaxed)
+    }
+
+    /// L'accueil a peint la dernière image (n'importe quel fil).
+    pub fn dismiss(&self) {
+        self.dismissed.store(true, Ordering::Release);
+    }
+
+    /// À la toute fin, sur le fil des fenêtres : la fenêtre gardée part dès que l'accueil est prêt, au plus tard
+    /// après 700 ms. Ses messages passent pendant ce temps.
+    pub fn let_go(&self) {
+        let Some(win) = self.primary_window().filter(|_| self.shown_once() && self.events.keeps_image()) else { return };
+        let until = std::time::Instant::now() + Duration::from_millis(700);
+        while !self.dismissed.load(Ordering::Acquire) && std::time::Instant::now() < until {
+            let mut msg = MSG::default();
+            unsafe {
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&msg);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        close_window(&win);
+        *win.shared.chain.locked() = None;
+    }
+
     /// La session du cœur vient d'être donnée (`host::run`) : une fin demandée
     /// avant lui est transmise maintenant ; `asked` : l'app l'avait demandée
     /// avant que les fenêtres de la session existent (`SessionHost::end`).
@@ -2265,10 +2305,18 @@ fn quit(app: &Arc<App>, why: &str) {
     }
     // Comme `remove_window`, mais les fenêtres restent au registre de la
     // session : `stop_video` y prend encore la dernière image.
+    // L'écran principal reste avec sa dernière image, le temps que l'accueil la montre à son tour
+    // (`App::let_go`) : ni bureau ni noir entre les deux.
+    let keep = app.shown_once() && app.events.keeps_image();
     for w in app.windows() {
-        close_window(&w);
+        if keep && w.is_primary() {
+            edge_cancel(&w);
+        } else {
+            close_window(&w);
+        }
     }
     unsafe {
+        let _ = KillTimer(Some(app.control()), TIMER_REVEAL);
         let _ = KillTimer(Some(app.control()), TIMER_MOUSE);
         let _ = KillTimer(Some(app.control()), TIMER_DISPLAYS);
         let _ = KillTimer(Some(app.control()), TIMER_REMINDER);
@@ -2954,6 +3002,13 @@ unsafe fn control_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 }
                 LRESULT(0)
             }
+            WM_TIMER if wparam.0 == TIMER_REVEAL => {
+                if let Some(a) = app() {
+                    log::warn!("[{}] l'accueil n'a pas répondu : la session se montre", a.host_name);
+                    reveal(&a);
+                }
+                LRESULT(0)
+            }
             WM_TIMER if wparam.0 == TIMER_REMINDER => {
                 let _ = KillTimer(Some(hwnd), TIMER_REMINDER);
                 if let Some(a) = app() {
@@ -3021,6 +3076,7 @@ fn command(app: &Arc<App>, c: usize, arg: isize) {
             }
             quit(app, "fermeture demandée par l'app");
         }
+        x if x == Command::Reveal as usize => reveal(app),
         x if x == Command::Fullscreen as usize => toggle_fullscreen(app),
         x if x == Command::MouseToggle as usize => toggle_mouse(app),
         x if x == Command::MouseAuto as usize => set_mouse(app, MouseMode::Auto),
@@ -3073,32 +3129,24 @@ fn first_image(app: &Arc<App>, win: &Arc<ScreenWin>) {
     if !win.shown.swap(true, Ordering::Relaxed) {
         let multi = app.streams.load(Ordering::Relaxed) > 1;
         let primary = win.is_primary();
+        // La première image de la session : l'accueil entre dans la dernière image de l'ordinateur pendant
+        // que cette fenêtre se prépare, voilée (elle dessine, Windows ne la montre pas) ; elle prend ensuite
+        // la place d'un coup, déjà à sa taille et avec son image, sans noir entre les deux.
+        let veil = primary && !app.ever_shown.load(Ordering::Relaxed) && app.events.picture() && cloak(hwnd, true);
         unsafe {
-            let _ = ShowWindow(hwnd, if primary { SW_SHOW } else { SW_SHOWNA });
+            let _ = ShowWindow(hwnd, if primary && !veil { SW_SHOW } else { SW_SHOWNA });
         }
         if app.fullscreen || multi {
-            set_fullscreen(win, true, primary);
+            set_fullscreen(win, true, primary && !veil);
         }
         update_client_size(app, win);
-        if primary {
-            let first = !app.ever_shown.swap(true, Ordering::Relaxed);
-            let front = bring_to_front(hwnd);
-            if !front {
-                log::warn!("Windows refuse le premier plan à la session : elle attend dans la barre des tâches");
+        if veil {
+            app.veiled.store(true, Ordering::Relaxed);
+            unsafe {
+                SetTimer(Some(app.control()), TIMER_REVEAL, REVEAL_MS, None);
             }
-            app.refresh_hints();
-            // La première image de la session (pas après une reprise ni un
-            // changement d'écran) : l'avis des raccourcis, en bas, cinq secondes.
-            if first && !app.title_stats && app.reminder.locked().is_some() {
-                app.reminding.store(true, Ordering::Relaxed);
-                apply_signs(app);
-                unsafe {
-                    SetTimer(Some(app.control()), TIMER_REMINDER, REMINDER_MS, None);
-                }
-            }
-            // L'accueil se cache dans tous les cas : laissé devant, il
-            // montrait le passage ouvert sur du noir.
-            app.events.visible(front);
+        } else if primary {
+            enter(app, win);
         } else {
             unsafe {
                 let _ = SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -3107,6 +3155,54 @@ fn first_image(app: &Arc<App>, win: &Arc<ScreenWin>) {
         }
     }
     app.events.screen_visible(&win.key);
+}
+
+/// Windows compose la fenêtre sans la montrer (`DWMWA_CLOAK`) : elle reçoit ses images comme une autre. Faux si
+/// Windows refuse : elle se montre alors tout de suite.
+fn cloak(hwnd: HWND, on: bool) -> bool {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    let on = windows::core::BOOL::from(on);
+    let set = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, (&raw const on).cast(), size_of_val(&on) as u32) };
+    if let Err(e) = &set {
+        log::warn!("voile de la fenêtre refusé : {e}");
+    }
+    set.is_ok()
+}
+
+/// L'accueil est entré dans l'image, ou n'a pas répondu à temps.
+fn reveal(app: &Arc<App>) {
+    unsafe {
+        let _ = KillTimer(Some(app.control()), TIMER_REVEAL);
+    }
+    if !app.veiled.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    let Some(win) = app.primary_window() else { return };
+    cloak(win.hwnd(), false);
+    enter(app, &win);
+}
+
+/// L'écran principal prend la place : premier plan, repères, avis des raccourcis.
+fn enter(app: &Arc<App>, win: &Arc<ScreenWin>) {
+    let hwnd = win.hwnd();
+    let first = !app.ever_shown.swap(true, Ordering::Relaxed);
+    let front = bring_to_front(hwnd);
+    if !front {
+        log::warn!("Windows refuse le premier plan à la session : elle attend dans la barre des tâches");
+    }
+    app.refresh_hints();
+    // La première image de la session (pas après une reprise ni un
+    // changement d'écran) : l'avis des raccourcis, en bas, cinq secondes.
+    if first && !app.title_stats && app.reminder.locked().is_some() {
+        app.reminding.store(true, Ordering::Relaxed);
+        apply_signs(app);
+        unsafe {
+            SetTimer(Some(app.control()), TIMER_REMINDER, REMINDER_MS, None);
+        }
+    }
+    // L'accueil se cache dans tous les cas : laissé devant, il
+    // montrait le passage ouvert sur du noir.
+    app.events.visible(front);
 }
 
 /// Rappel de Windows ou de FFmpeg : une panique ne le traverse pas (rattrapée

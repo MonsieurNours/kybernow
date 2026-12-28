@@ -4,7 +4,6 @@
     "cancel": "Cancel",
     "continue": "Continue",
     "searching": "Searching…",
-    "ok": "OK",
     "four_at_most": "Four computers at most at the same time."
   },
   "profiles": {
@@ -30,7 +29,6 @@
   },
   "app": {
     "title_settings": "KyberNow Link · Settings",
-    "session_stopped": "The session stopped: {error}",
     "connect_failed": "The connection failed: {error}",
     "installed": "KyberNow Link {version} is installed.",
     "update_ready": "Version {version} available",
@@ -44,6 +42,7 @@
     "maximize": "Maximise"
   },
   "home": {
+    "at_home": "At home",
     "problem_password_refused": "Password refused: update it in the settings.",
     "problem_reinstalled": "The Station was reinstalled: check its fingerprint in the settings.",
     "online": "Online",
@@ -283,12 +282,8 @@
     "update_failed": "The update did not complete. Open Admin to find out more."
   },
   "station_offer": {
-    "banner_update": "KyberNow Station {version} is available for this computer. About a minute.",
-    "banner_setup": "KyberNow Station {version} is available. It installs on the computer, with the installer.",
-    "banner_away": "KyberNow Station {version} is available. Away from home, the app can't update the Station: do it once you're back.",
     "update": "Update",
     "later": "Later",
-    "retry": "Try again",
     "chip": "Update",
     "notice_title_one": "{name} has an update too",
     "notice_text_one": "KyberNow Link is now {app}. Update the Station too: about a minute, a session in progress will be cut off.",
@@ -336,11 +331,8 @@
     "mic_unplugged": "Chosen microphone (unplugged)"
   },
   "passage": {
-    "preparing": "Preparing the display",
-    "preparing_many": "Preparing the displays",
     "connecting": "Connecting",
-    "first_images": "First frames",
-    "slow": "{name} is connected but not sending a picture. Its log often says why: in Admin, System › Logs."
+    "first_images": "First frames"
   },
   "bar": {
     "labelled": "{name}: {value}",
@@ -499,8 +491,6 @@
     "accept_closes": "Your session will close.",
     "slot_notice": "{name}'s time slot: the computer is lent to them in 2 min.",
     "lent_to": "Lent to {name}",
-    "lent_to_until": "Lent to {name} until {time}",
-    "take_back": "Take back the computer",
     "taking_back": "Taking back in {time}",
     "take_back_now": "Take back now",
     "computer_of": "{host}'s computer",
@@ -548,12 +538,9 @@
     "added": "{name} has been added."
   },
   "account": {
-    "find_title": "Find your computers",
-    "find_lead": "With a KyberNow account, your computers and the ones opened to you show up here, wherever you are.",
     "sign_in": "Connect an account",
     "sign_in_to": "Sign in to {relay}",
     "sign_in_help": "The relay's page opens: password, passkey or two-factor authentication happen there, never in the app. No account yet: “Create an account” on that page.",
-    "without": "or without an account",
     "signing_in": "Signing in…",
     "signed_in": "Signed in to {account}.",
     "section": "Accounts",

@@ -176,6 +176,9 @@ fn serve_image(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u8>> {
     match jpeg {
         Some(j) => builder
             .header("Content-Type", "image/jpeg")
+            // Le bloc la dessine en WebGL, qui refuse une image d'une autre origine sans cet accord. Seules les
+            // pages de l'app atteignent ce protocole.
+            .header("Access-Control-Allow-Origin", "*")
             // L'adresse change avec l'image (`?v=`) : celle-ci ne change jamais.
             .header("Cache-Control", "max-age=31536000, immutable")
             .body(j.as_ref().clone()),
@@ -387,6 +390,8 @@ struct Replan {
 
 #[derive(Default)]
 pub struct UiState {
+    /// La session qui finit : sa fenêtre garde la dernière image jusqu'à `session_dismiss`.
+    leaving: Mutex<Option<Arc<window::App>>>,
     store: Mutex<Option<Store>>,
     live: Mutex<HashMap<String, Live>>,
     discovery: OnceLock<Arc<Discovery>>,
@@ -1088,6 +1093,9 @@ fn set_battery(app: AppHandle, battery: String) -> &'static str {
 
 /// Cherche une version plus récente sur le canal choisi.
 fn check_now(app: &AppHandle) -> Result<Option<Available>, String> {
+    if crate::space::TRIAL {
+        return Ok(None);
+    }
     let state = app.state::<UiState>();
     let channel = state.prefs.locked().channel;
     let found = update::check(env!("CARGO_PKG_VERSION"), channel, INSTALLER)?;
@@ -2498,6 +2506,27 @@ impl HostEvents for UiEvents {
         tray::refresh();
     }
 
+    /// La première image est prête : l'accueil, s'il se voit, entre dans la dernière image avant de laisser la place.
+    fn picture(&self) -> bool {
+        let seen = self.first && self.app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true));
+        if seen {
+            let _ = self.app.emit_to("main", "session-picture", &self.id);
+        }
+        seen
+    }
+
+    fn keeps_image(&self) -> bool {
+        self.first && !self.app.state::<UiState>().quitting.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn gone(&self) {
+        *self.app.state::<UiState>().leaving.locked() = None;
+        // La dernière session fermée ramène l'accueil au premier plan.
+        if self.app.state::<UiState>().sessions.locked().is_empty() {
+            show_home_if_idle(&self.app);
+        }
+    }
+
     /// Première image à l'écran : l'accueil laisse la place à la session,
     /// même si Windows a refusé le premier plan à celle-ci (l'accueil,
     /// resté devant, montrait le passage ouvert sur du noir). Une session
@@ -2835,6 +2864,7 @@ impl HostEvents for UiEvents {
         let (found, remaining) = {
             let mut sessions = state.sessions.locked();
             let before = sessions.len();
+            *state.leaving.locked() = sessions.iter().find(|r| r.host.id() == self.connexion.session).and_then(|r| r.host.window_app());
             sessions.retain(|r| r.host.id() != self.connexion.session);
             (sessions.len() < before, sessions.len())
         };
@@ -2949,7 +2979,16 @@ impl HostEvents for UiEvents {
         // de son échec reste dans sa fenêtre de connexion : c'est elle qui
         // reste devant.
         if remaining == 0 {
-            show_home_if_idle(&self.app);
+            // L'accueil revient d'abord derrière la fenêtre de la session, qui garde sa dernière image : il la montre
+            // à son tour, puis elle part (`session_dismiss`, `gone`).
+            if self.first
+                && s.shown
+                && !quitting
+                && let Some(w) = self.app.get_webview_window("main")
+                && let Ok(hwnd) = w.hwnd()
+            {
+                system::show_behind(hwnd.0 as isize);
+            }
         } else if (s.was_front || served) && !quitting && !kept_in_window && let Some(next) = state.active_id() {
             // Sa fenêtre (ou sa barre : « Se déconnecter ») était devant.
             state.with_session(&next, |r| {
@@ -3009,9 +3048,10 @@ impl HostEvents for UiEvents {
             /// Session d'emprunt : la carte de fin, ou l'avis de l'ordinateur rendu (absente : pas un emprunt).
             lend: Option<crate::lending::EndView>,
         }
+        // La nouvelle dernière image d'abord : l'accueil la montre en recevant la fin.
+        emit_computers(&self.app);
         let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end });
         emit_sessions(&self.app);
-        emit_computers(&self.app);
         // L'app se fermait : la console est prévenue, on peut partir quand la
         // dernière session est finie et qu'aucune connexion ne se lance.
         if quitting {
@@ -3860,7 +3900,21 @@ fn connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
     Ok(ConnectInfo { screens, windowed: !first })
 }
 
-/// Un ordre de la barre (ou du passage, « Annuler ») à la session de cet ordinateur.
+/// L'accueil est entré dans la dernière image : la fenêtre voilée de la session prend la place.
+#[tauri::command(async)]
+fn session_reveal(app: AppHandle, id: String) {
+    app.state::<UiState>().with_session(&id, |r| r.host.command(Command::Reveal));
+}
+
+/// L'accueil a peint la dernière image : la fenêtre de la session, qui la gardait, peut partir.
+#[tauri::command]
+fn session_dismiss(app: AppHandle) {
+    if let Some(a) = app.state::<UiState>().leaving.locked().as_ref() {
+        a.dismiss();
+    }
+}
+
+/// Un ordre de la barre (ou « Annuler » pendant la connexion) à la session de cet ordinateur.
 #[tauri::command(async)]
 fn session_command(app: AppHandle, id: String, command: String) {
     // Une partie sur console PlayStation (`ps-…`).
@@ -4984,6 +5038,9 @@ fn first_close(app: &AppHandle) {
 /// de la version qui l'apporte ; ensuite le choix de l'utilisateur (et de
 /// Windows, voir `login.rs`) est gardé.
 fn open_at_login_default(state: &UiState) {
+    if crate::space::TRIAL {
+        return;
+    }
     let first = {
         let mut p = state.prefs.locked();
         let first = p.open_at_login.is_none();
@@ -5037,6 +5094,8 @@ pub fn run(args: Vec<String>) {
             connect,
             show_session,
             session_command,
+            session_reveal,
+            session_dismiss,
             session_mouse,
             session_keep_sound,
             bar_hide,
@@ -5203,6 +5262,7 @@ pub fn run(args: Vec<String>) {
                 && let Ok(hwnd) = home.hwnd()
             {
                 system::set_home_window(hwnd.0 as isize);
+                crate::pages::follow(&home);
             }
             WebviewWindowBuilder::new(app, "bar", WebviewUrl::App("bar.html".into()))
                 .initialization_script(&lang_script)
@@ -5288,6 +5348,8 @@ pub fn run(args: Vec<String>) {
                 }
                 // L'accueil revient : les ordinateurs des comptes sont relevés (30 s au plus souvent).
                 if window.label() == "main" {
+                    // Rappelé pendant une session (icône, barre des tâches) : la page se redessine.
+                    let _ = window.app_handle().emit_to("main", "home-front", ());
                     account::sync_soon(window.app_handle(), false);
                 }
                 return;
@@ -5320,7 +5382,14 @@ pub fn run(args: Vec<String>) {
                 }
             }
         })
-        .build(tauri::generate_context!());
+        .build({
+            let mut context = tauri::generate_context!();
+            // Le dossier de WebView2 suit l'identifiant.
+            if crate::space::TRIAL {
+                context.config_mut().identifier.push_str(".essai");
+            }
+            context
+        });
     match app {
         Ok(app) => app.run(|_, event| {
             // L'icône part avec l'app (sinon elle reste jusqu'au passage de la souris).

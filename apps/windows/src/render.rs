@@ -1016,6 +1016,11 @@ impl Renderer {
     }
 
     /// Dernière image gardée, en BGRA (lue une fois, à la fin de la session).
+    /// La chaîne d'échange, pour la garder au-delà de ce moteur.
+    pub fn chain(&self) -> IDXGISwapChain1 {
+        self.swapchain.clone()
+    }
+
     pub fn take_snapshot(&mut self) -> Option<(Vec<u8>, u32, u32)> {
         let (tex, _, w, h) = self.snap.take()?;
         let lock = self.lock.clone();

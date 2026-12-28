@@ -35,7 +35,7 @@ pub fn log_files() -> (PathBuf, PathBuf) {
 
 fn data_dir(var: &str) -> PathBuf {
     let base = std::env::var_os(var).map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("KyberNow");
+    let dir = base.join(crate::space::FOLDER);
     let _ = fs::create_dir_all(&dir);
     dir
 }
@@ -349,6 +349,14 @@ static HOME_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIs
 
 pub fn set_home_window(hwnd: isize) {
     HOME_WINDOW.store(hwnd, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// L'accueil se montre sans prendre le premier plan : il revient où il était, derrière la fenêtre de la session.
+pub fn show_behind(hwnd: isize) {
+    use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNA, ShowWindow};
+    unsafe {
+        let _ = ShowWindow(HWND(hwnd as *mut _), SW_SHOWNA);
+    }
 }
 
 /// « Cet écran » : le nom de périphérique (`\\.\DISPLAY2`) de l'écran où se

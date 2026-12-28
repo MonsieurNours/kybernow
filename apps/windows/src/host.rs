@@ -160,6 +160,17 @@ pub trait HostEvents: Send + Sync {
     /// La fenêtre de session de l'écran principal vient de se montrer
     /// (première image) ; `foreground` : elle a obtenu le premier plan.
     fn visible(&self, _foreground: bool) {}
+    /// La première image de l'écran principal est prête. Vrai : l'accueil entre d'abord dans la dernière image, la
+    /// fenêtre attend voilée (`Command::Reveal`, ou 1,4 s).
+    fn picture(&self) -> bool {
+        false
+    }
+    /// À la fin, l'accueil reprend la dernière image : la fenêtre de l'écran principal l'attend (`App::dismiss`).
+    fn keeps_image(&self) -> bool {
+        false
+    }
+    /// Toutes les fenêtres de la session sont parties.
+    fn gone(&self) {}
     /// Les écrans de la session : à chaque démarrage de l'image (fenêtres
     /// ouvertes, fermées, écrans que l'ordinateur n'a pas pu créer).
     fn screens(&self, _set: &ScreenSet) {}
@@ -356,6 +367,11 @@ impl SessionHost {
         unsafe {
             let _ = PostMessageW(Some(HWND(h as *mut _)), WM_APP_COMMAND, WPARAM(c as usize), LPARAM(arg));
         }
+    }
+
+    /// De quoi laisser partir la dernière fenêtre, même une fois la session retirée de l'app.
+    pub fn window_app(&self) -> Option<Arc<App>> {
+        self.app().cloned()
     }
 
     pub fn command(&self, c: Command) {
@@ -1114,4 +1130,6 @@ fn run(
         was_front,
         hdr: session.hdr_used(),
     });
+    app.let_go();
+    events.gone();
 }

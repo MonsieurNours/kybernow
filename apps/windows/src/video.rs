@@ -166,6 +166,9 @@ pub struct Shared {
     pub watch: Mutex<Option<(Instant, u64)>>,
     /// Dernière image de la session (JPEG), écrite à la fin du fil de l'image.
     pub last_image: Mutex<Option<Vec<u8>>>,
+    /// La chaîne d'échange de l'écran principal, gardée après l'arrêt : sans elle, Windows vide la fenêtre, qui
+    /// doit garder sa dernière image jusqu'à ce que l'accueil la montre (`App::let_go`).
+    pub chain: Mutex<Option<windows::Win32::Graphics::Dxgi::IDXGISwapChain1>>,
     /// Trait du bord haut (qui signale la barre de session) : l'échelle de
     /// l'écran en centièmes (100 : 100 %), 0 quand il n'a pas lieu d'être.
     /// Posé par la fenêtre, lu à chaque image.
@@ -190,6 +193,7 @@ impl Shared {
             decoder: Mutex::new(String::new()),
             watch: Mutex::new(None),
             last_image: Mutex::new(None),
+            chain: Mutex::new(None),
             edge_hint: AtomicU32::new(0),
             screen_hdr: Mutex::new(ScreenHdr::default()),
             stream_hdr: AtomicBool::new(false),
@@ -767,6 +771,9 @@ fn run(
             Ok(j) => *shared.last_image.locked() = Some(j),
             Err(e) => log::warn!("dernière image : {e}"),
         }
+    }
+    if shared.is_primary() {
+        *shared.chain.locked() = Some(renderer.chain());
     }
     log::info!("fil de l'image arrêté");
 }

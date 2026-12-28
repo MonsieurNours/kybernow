@@ -1,0 +1,177 @@
+// KYBERNOW_VITRINE : un écran précis des maquettes 0.90, avec leurs données, pour le banc de comparaison
+// (tests/maquettes/vitrine/CONTRAT.md). Il remplit le vrai modèle de l'app, puis montre ses vrais écrans.
+// Chargé seulement par Vite en développement (main.ts) : absent des livraisons.
+
+import { load, setAppearance, tx } from '$cristal'
+import { available } from '../cristal/available.svelte'
+
+type Ordi = { id: string; nom: string; systeme: string; enLigne: boolean; affichage: string; teinte: 'spectre' | 'glacier'; liste: string; image: string }
+type Langue = { personne: string; courriel: string; listes: { maison: string; studio: string }; ordinateurs: Ordi[] }
+
+const images = import.meta.glob('../../../../../docs/refonte-0.90/cristal/img/{jeu,jeu2,pro,pro2}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+const image = (nom: string) => Object.entries(images).find(([p]) => p.endsWith(`/${nom}`))?.[1] ?? null
+
+/** Ce qu'un écran change au modèle, puis les gestes qui y mènent. */
+type Ecran = { choisi?: string; modele?: (m: Modele) => void; gestes?: (g: Gestes) => Promise<void> | void }
+type Modele = { computers: Record<string, unknown>[]; accounts: Record<string, unknown>[] }
+type Gestes = { clic: (sel: string) => void; dit: (nom: string, charge: unknown) => void; attend: (ms: number) => Promise<void>; modele: Modele }
+
+const ordi = (m: Modele, id: string) => m.computers.find((c) => c.id === id)!
+const profil = (p: string) => (m: Modele) => void ((ordi(m, 'main').settings as Record<string, unknown>).profile = p)
+const etape = (g: Gestes, phase: string) => g.dit('session-status', { id: 'main', phase, detail: null })
+const relie = async (g: Gestes) => {
+  g.clic('.hero [data-act=connect]')
+  await g.attend(0)
+}
+const ouvre = async (g: Gestes) => {
+  await relie(g)
+  g.dit('session-picture', 'main')
+}
+/** La connexion part, puis échoue : ce que l'ordinateur est devenu, et la raison. */
+const echoue = (raison: string, devient: Record<string, unknown>): Ecran => ({
+  gestes: async (g) => {
+    await relie(g)
+    Object.assign(ordi(g.modele, 'main'), devient)
+    g.dit('computers', structuredClone(g.modele.computers))
+    await g.attend(0)
+    g.dit('session-ended', { id: 'main', summary: { error: raison, median_ms: null, p95_ms: null, seconds: 0 } })
+  },
+})
+/** Une connexion relancée depuis une page d'échec, à l'étape `phase`. */
+const relance = (phase: string, encore?: (g: Gestes) => void | Promise<void>): Ecran => ({
+  gestes: async (g) => {
+    await echoue('-', {}).gestes!(g)
+    await g.attend(400)
+    g.clic('.page .kn-bt.primary')
+    await g.attend(0)
+    etape(g, phase)
+    await encore?.(g)
+  },
+})
+
+const ECRANS: Record<string, Ecran | undefined> = {
+  'link.sans.accueil': {},
+  'link.sans.accueil.bureau': { modele: profil('bureau') },
+  'link.sans.accueil.max': { modele: profil('max') },
+  'link.sans.accueil.auto': { modele: profil('auto') },
+  'link.sans.accueil.mac': { choisi: 'studio' },
+  'link.sans.travail': { choisi: 'montage' },
+  'link.sans.eteint': { choisi: 'attic' },
+  'link.sans.eteint.demande': { choisi: 'attic', modele: (m) => void Object.assign(ordi(m, 'attic'), { waking: true, wake_note: `${tx('link', 'titles.wake.par', { p: m.computers[1].name as string })} ${tx('link', 'titles.wake.attente')}` }) },
+  'link.sans.compte': { gestes: (g) => g.clic('.account button') },
+  'link.sans.plus': { gestes: (g) => g.clic('.plus button') },
+  'link.sans.connexion': { gestes: relie },
+  'link.sans.fin': {
+    gestes: async (g) => {
+      await ouvre(g)
+      g.dit('session-shown', 'main')
+      await g.attend(60)
+      g.dit('session-ended', { id: 'main', summary: { error: null, median_ms: 9, p95_ms: 13, seconds: 60 } })
+    },
+  },
+  'ajouter.ordi.x1': echoue('-', { online: false, wake: [] }),
+  'ajouter.ordi.x2': echoue('-', { online: false }),
+  'ajouter.ordi.x3': {
+    gestes: async (g) => {
+      await relie(g)
+      etape(g, 'first_images')
+      await g.attend(0)
+      g.dit('session-ended', { id: 'main', summary: { error: tx('link', 'start.noPicture.theStationRestartedButThat'), median_ms: null, p95_ms: null, seconds: 0 } })
+    },
+  },
+  'ajouter.ordi.c1': relance('connecting'),
+  'ajouter.ordi.c3': relance('first_images', async (g) => {
+    await g.attend(400)
+    g.dit('session-station-restarting', { id: 'main' })
+  }),
+  'bienvenue.ordi.v0': { modele: (m) => void ((m.computers.length = 0), (m.accounts.length = 0)) },
+}
+
+export async function prepare(q: URLSearchParams): Promise<(app: unknown) => void> {
+  const id = q.get('vitrine') ?? ''
+  const fr = q.get('langue') !== 'en'
+  const ecran = ECRANS[id]
+  document.documentElement.lang = fr ? 'fr' : 'en'
+  ;(window as unknown as { __KN_LANG: string }).__KN_LANG = fr ? 'fr' : 'en'
+  setAppearance(q.get('theme') === 'clair' ? 'light' : 'dark')
+  for (const k of Object.keys(available) as (keyof typeof available)[]) available[k] = true
+
+  const d = (await (await fetch('/_vitrine/donnees.json')).json())[fr ? 'fr' : 'en'] as Langue
+  const settings = { profile: 'jeu', codec: null, yuv444: null, mbps: null, reliable: null, max_4k: false, custom: null, displays: 'auto', vsync: true, mouse: 'auto', gamepad: 'xbox360', clipboard: true, audio: 'auto', battery: 'alleger', hdr: false }
+  const modele: Modele = {
+    computers: d.ordinateurs.map((o) => ({
+      id: o.id,
+      name: o.nom,
+      host: '',
+      port: 0,
+      user: '',
+      fingerprint: null,
+      address: '',
+      os: o.systeme,
+      gpu: null,
+      settings: { ...settings, profile: o.liste === 'studio' ? 'bureau' : 'jeu' },
+      last: null,
+      wake: [{ mac: '', broadcast: null, kind: 'ethernet', armed: true, name: '' }],
+      online: o.enLigne,
+      info: { hostname: '', os: o.systeme, gpu: null, station: null, virtual_display: { available: true, max_screens: 2 } },
+      preview: image(o.image),
+      line: o.affichage,
+      account: o.liste === 'studio' ? { account: 'c', relay: '', station: o.id, name: o.nom, rights: ['session', 'admin'], owner: { kind: 'organization', id: 'studio', name: d.listes.studio }, mine: false, online: true } : null,
+    })),
+    accounts: [{ key: 'c', name: d.personne, email: d.courriel, relay: '' }],
+  }
+  await load(['link'], fr ? 'fr' : 'en')
+  ecran?.modele?.(modele)
+  localStorage.clear()
+  localStorage.setItem('kybernow.selected', ecran?.choisi ?? 'main')
+  localStorage.setItem('kybernow.tints', JSON.stringify(Object.fromEntries(d.ordinateurs.map((o) => [o.id, o.teinte]))))
+
+  const ecoutes = new Map<string, ((e: { payload: unknown }) => void)[]>()
+  const dit = (nom: string, charge: unknown) => ecoutes.get(nom)?.forEach((f) => f({ payload: charge }))
+  const reponses: Record<string, unknown> = {
+    common_values: { manual_mbps: { min: 5, step: 5, max: 500, max_pyrowave: 2500, lg_tv_max: 100 }, max_sessions: 4, max_guests: 3, default_relay: 'share.kybernow.app', address_example: '192.168.1.24', admin_port: 31544 },
+    snapshot: { computers: modele.computers, discovered: [], this_pc: { name: 'PC', gpu: '', hevc: true, hdr: false, width: 2560, height: 1440, refresh: 120, os: 'Windows 11' }, sessions: [], version: '' },
+    lend_friends: [],
+    ps_state: { accounts: [], consoles: [], found: [], searched: true },
+    account_list: modele.accounts,
+    welcome_state: { show: false, card: false, card_final: false, relay: '' },
+    app_info: { version: '', channel: 'stable', language: fr ? 'fr' : 'en', lang: fr ? 'fr' : 'en', update: null, battery: 'alleger' },
+    home_hdr: false,
+    connect: { screens: 1, windowed: false },
+  }
+  const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+    if (cmd === 'displays_info') {
+      const c = modele.computers.find((x) => x.id === args?.id)
+      return { enabled: true, shown: 'auto', count: 1, virtual_display: true, hdr: { shown: false, available: false, reason: null, kind: null }, hdr_on: false, plan: { custom: false, base: {}, width: 2560, height: 1440, refresh: 120, mbps: 55, label: '' }, line: c?.line }
+    }
+    return reponses[cmd] ?? null
+  }
+  Object.assign(window, {
+    __TAURI__: {
+      core: { invoke },
+      event: { listen: async (nom: string, f: (e: { payload: unknown }) => void) => (ecoutes.set(nom, [...(ecoutes.get(nom) ?? []), f]), () => {}) },
+      window: { getCurrentWindow: () => ({ minimize() {}, toggleMaximize() {}, close() {} }) },
+    },
+  })
+
+  return async () => {
+    if (!ecran) {
+      document.documentElement.dataset.vitrine = 'inconnue'
+      return
+    }
+    const attend = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+    const la = async (sel: string) => {
+      for (let i = 0; i < 200 && !document.querySelector(sel); i++) await attend(17)
+    }
+    await document.fonts.ready
+    await la(id.startsWith('bienvenue') ? '.page h1' : '.hero .line, .hero .wake')
+    await Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
+    // Au repos avant le geste : l'accueil ne rejoue pas son arrivée pendant la photo.
+    await attend(330)
+    await ecran.gestes?.({ clic: (sel) => document.querySelector<HTMLElement>(sel)?.click(), dit, attend, modele })
+    // Le banc clique à la souris dans les maquettes : pas d'anneau de focus. Ici, le geste est fait par le code.
+    await attend(50)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    document.documentElement.dataset.vitrine = 'prete'
+  }
+}

@@ -98,6 +98,8 @@ mod sync;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod notice;
 #[cfg(windows)]
+mod pages;
+#[cfg(windows)]
 mod pasteboard;
 #[cfg(windows)]
 mod pc;
@@ -129,6 +131,8 @@ mod shell;
 // touche « / » de la disposition du clavier (se teste sur le Mac).
 #[cfg_attr(not(windows), allow(dead_code))]
 mod shortcuts;
+#[cfg(windows)]
+mod space;
 #[cfg(windows)]
 mod store;
 #[cfg(windows)]

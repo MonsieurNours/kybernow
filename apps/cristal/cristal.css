@@ -25,10 +25,9 @@
   font-variant-numeric: lining-nums tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
+/* Comme dans les maquettes, `::before` et `::after` gardent la boîte du navigateur (bord en plus). */
 .kn,
-.kn *,
-.kn *::before,
-.kn *::after {
+.kn * {
   box-sizing: border-box;
 }
 .kn :where(h1, h2, h3, h4, p, ul, ol, dl, dd) {

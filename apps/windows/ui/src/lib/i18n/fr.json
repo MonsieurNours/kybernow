@@ -4,7 +4,6 @@
     "cancel": "Annuler",
     "continue": "Continuer",
     "searching": "Recherche…",
-    "ok": "OK",
     "four_at_most": "Quatre ordinateurs au plus en même temps."
   },
   "profiles": {
@@ -30,7 +29,6 @@
   },
   "app": {
     "title_settings": "KyberNow Link · Réglages",
-    "session_stopped": "La session s'est arrêtée : {error}",
     "connect_failed": "La connexion a échoué : {error}",
     "installed": "KyberNow Link {version} est installée.",
     "update_ready": "Version {version} disponible",
@@ -44,6 +42,7 @@
     "maximize": "Agrandir"
   },
   "home": {
+    "at_home": "Chez vous",
     "problem_password_refused": "Mot de passe refusé : mettez-le à jour dans les réglages.",
     "problem_reinstalled": "La Station a été réinstallée : vérifiez son empreinte dans les réglages.",
     "online": "En ligne",
@@ -283,12 +282,8 @@
     "update_failed": "La mise à jour n'a pas abouti. Ouvrez Admin pour en savoir plus."
   },
   "station_offer": {
-    "banner_update": "KyberNow Station {version} est disponible pour cet ordinateur. Environ une minute.",
-    "banner_setup": "KyberNow Station {version} est disponible. Elle s'installe sur l'ordinateur, avec l'installateur.",
-    "banner_away": "KyberNow Station {version} est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré.",
     "update": "Mettre à jour",
     "later": "Plus tard",
-    "retry": "Réessayer",
     "chip": "Mise à jour",
     "notice_title_one": "{name} a aussi une mise à jour",
     "notice_text_one": "KyberNow Link est passée en {app}. Mettez aussi la Station à jour : environ une minute, une session en cours sera coupée.",
@@ -336,11 +331,8 @@
     "mic_unplugged": "Micro choisi (débranché)"
   },
   "passage": {
-    "preparing": "Préparation de l'écran",
-    "preparing_many": "Préparation des écrans",
     "connecting": "Connexion",
-    "first_images": "Premières images",
-    "slow": "{name} est connecté mais n'envoie pas d'image. Son journal dit souvent pourquoi : dans Admin, Système › Journaux."
+    "first_images": "Premières images"
   },
   "bar": {
     "labelled": "{name} : {value}",
@@ -499,8 +491,6 @@
     "accept_closes": "Votre session va se fermer.",
     "slot_notice": "Créneau de {name} : l'ordinateur lui est prêté dans 2 min.",
     "lent_to": "Prêté à {name}",
-    "lent_to_until": "Prêté à {name} jusqu'à {time}",
-    "take_back": "Reprendre l'ordinateur",
     "taking_back": "Reprise dans {time}",
     "take_back_now": "Reprendre tout de suite",
     "computer_of": "Ordinateur de {host}",
@@ -548,12 +538,9 @@
     "added": "{name} est ajouté."
   },
   "account": {
-    "find_title": "Retrouvez vos ordinateurs",
-    "find_lead": "Avec un compte KyberNow, vos ordinateurs et ceux qu'on vous a ouverts arrivent ici, où que vous soyez.",
     "sign_in": "Connecter un compte",
     "sign_in_to": "Se connecter à {relay}",
     "sign_in_help": "La page du relais s'ouvre : mot de passe, passkey ou double authentification s'y font, jamais dans l'app. Pas encore de compte : « Créer un compte » sur cette page.",
-    "without": "ou sans compte",
     "signing_in": "Connexion au compte…",
     "signed_in": "Connecté à {account}.",
     "section": "Comptes",

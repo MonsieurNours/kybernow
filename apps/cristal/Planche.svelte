@@ -50,7 +50,7 @@
     <Expand open={more}><p>Un détail, sous sa ligne.</p></Expand>
   </section>
 
-  <section class="stage"><Block place={{ x: 160, y: 150, side: 220 }} {tint} dark={theme.now === 'dark'} {alive} picture={null} /></section>
+  <section class="stage"><Block place={{ x: 160, y: 150, side: 220 }} {tint} dark={theme.now === 'dark'} life={alive ? 1 : 0} picture={null} /></section>
   <section class="row thumbs"><BlockThumb {tint} /><BlockThumb off /><Mark {tint} /><Mark product="station" {tint} /><Mark product="share" {tint} /><Mark product="admin" {tint} /></section>
   <section class="icons">{#each Object.keys(ICONS) as i (i)}<span title={i}><Icon name={i as IconName} /></span>{/each}</section>
 

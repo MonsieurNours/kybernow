@@ -13,10 +13,16 @@
 -->
 <script lang="ts">
   import { onMount } from 'svelte'
-  import Passage from './Passage.svelte'
+  import { BlockThumb, theme, tx } from '$cristal'
+  import { Steps } from '../../../../brand/v3/produits/web/etapes.js'
+  import Connecting from './cristal/Connecting.svelte'
+  import Journey from './cristal/Journey.svelte'
+  import { layoutOf } from './cristal/layout'
+  import { tintOf } from './cristal/tints.svelte'
+  import { applyLang } from './lib/lang'
   import type { AppInfo, Computer, ConnexionView, Phase, ScreensEvent, Snapshot, StationRestarting, Summary } from './lib/api'
   import { guestComputer, invoke, listen } from './lib/api'
-  import { setLang, t } from './lib/i18n/index.svelte'
+  import { t } from './lib/i18n/index.svelte'
 
   /** L'ordinateur de cette connexion (donné par l'app ; `?id=` dans l'imitation). */
   const id: string = (window as unknown as { __KN_SESSION?: string }).__KN_SESSION ?? new URLSearchParams(location.search).get('id') ?? ''
@@ -62,7 +68,7 @@
       listen<{ id: string; summary: Summary }>('session-ended', ({ id: ended, summary }) => {
         if (ended === id && !opening && summary.error) error = summary.error
       }),
-      listen<string>('lang', setLang),
+      listen<string>('lang', (l) => applyLang(l)),
     ]
     // L'état du moment une fois les écoutes en place (rien ne passe entre deux).
     Promise.all(off).then(() => {
@@ -87,7 +93,7 @@
         const known = s.computers.find((c) => c.id === id)
         if (known && !ps) computer = known
       }, (e) => console.error('snapshot :', e))
-      invoke<AppInfo>('app_info').then((i) => setLang(i.lang), (e) => console.error('app_info :', e))
+      invoke<AppInfo>('app_info').then((i) => applyLang(i.lang), (e) => console.error('app_info :', e))
     })
     return () => off.forEach((p) => p.then((f) => f()))
   })
@@ -101,75 +107,80 @@
     if (error) leaving = true
     invoke('connexion_close')
   }
+
+  // Les étapes, comme sur l'accueil : le cœur annonce, l'écran pose. Pas de bloc vivant ici : cette fenêtre s'ouvre
+  // juste avant une session, où un bloc neuf retarderait la vidéo.
+  let steps = $state.raw<Steps | null>(null)
+  let awake: () => void = () => {}
+  $effect(() => {
+    if (!computer || steps) return
+    steps = new Steps(ps ? (wakes ? 'asleep' : 'console') : 'computer', matchMedia('(prefers-reduced-motion: reduce)').matches)
+  })
+  $effect(() => {
+    if (!steps) return
+    steps.at(restarting ? 'restarting' : phase === 'preparing' ? 'preparing' : phase === 'connecting' || phase === 'reconnecting' ? 'connecting' : 'first_images')
+    awake()
+  })
+
+  let width = $state(window.innerWidth)
+  let height = $state(window.innerHeight)
+  const layout = $derived(layoutOf(width, height))
 </script>
 
-{#if computer}
-  <Passage {computer} {phase} {opening} closing={error !== null} {restarting} {guest} {borrow} {ps} {wakes} oncancel={close} />
-{/if}
+<svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
-{#if error}
-  <div class="failed" class:leaving role="alert">
-    <p>{guest || ps ? error : t('app.connect_failed', { error })}</p>
-    <button onclick={close} disabled={leaving}>{t('common.close')}</button>
+{#if computer}
+  <div class="kn" class:opening class:pictured={!!computer.preview} data-theme={theme.now} data-tint={ps ? 'rubis' : tintOf(id)}>
+    {#if computer.preview}<img src={computer.preview} alt="" />{/if}
+    <div class="ui" style:zoom={layout.unit} style:--left={layout.left} style:--top={layout.top}>
+      {#if !ps}<span class="block"><BlockThumb tint={tintOf(id)} off={error !== null} /></span>{/if}
+      {#if error}
+        <Journey page={{ name: computer.name, dot: 'alert', title: tx('link', 'errors.silent.title'), lead: error, actions: [{ label: tx('link', 'start.common.close'), main: true, disabled: leaving, run: close }] }} />
+      {:else if steps && !opening}
+        <Connecting name={computer.name} journey {steps} first={borrow ? t('lend.preparing') : undefined} oncancel={close} onwake={(f) => (awake = f)} />
+      {/if}
+    </div>
   </div>
 {/if}
 
 <style>
-  .failed {
+  .kn {
     position: absolute;
-    left: 50%;
-    bottom: 72px;
-    z-index: 50;
-    transform: translateX(-50%);
-    width: min(620px, calc(100% - 48px));
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    padding: 14px 14px 14px 22px;
-    border: 1px solid var(--line-2);
-    border-radius: 18px;
-    background: rgb(9 13 18 / 0.94);
-    box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
-    animation: up 0.4s var(--ease-out) 0.3s both;
+    inset: 0;
+    overflow: hidden;
   }
-
-  /* « Fermer » choisi : le message s'efface pendant que la fenêtre attend
-     le temps d'un double clic avant de partir. */
-  .failed.leaving {
-    pointer-events: none;
-    animation: gone 0.15s ease-out forwards;
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: filter 0.4s linear;
+    filter: blur(14px) brightness(0.55);
+    scale: 1.04;
   }
-
-  @keyframes gone {
-    to {
-      opacity: 0;
-    }
+  [data-theme='light'] img {
+    filter: blur(14px) brightness(1.1) opacity(0.4);
   }
-
-  @keyframes up {
-    from {
-      opacity: 0;
-      transform: translate(-50%, 12px);
-    }
+  /* La première image est là : la fenêtre de la session se pose ici même. */
+  .opening img {
+    filter: none;
   }
-
-  .failed p {
-    flex: 1;
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.5;
-    color: var(--bad-text);
+  .ui {
+    position: absolute;
+    inset: 0;
   }
-
-  .failed button {
-    flex: none;
-    height: 40px;
-    padding: 0 20px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--signal-strong);
-    color: #fff;
-    font-size: 14px;
-    font-weight: 600;
+  .block {
+    position: absolute;
+    left: calc(var(--left) * 1px + 96px);
+    top: calc(var(--top) * 1px + 204px);
+    font-size: 400px;
+  }
+  .opening .ui {
+    opacity: 0;
+    transition: opacity 0.18s linear;
+  }
+  .pictured {
+    --lead: var(--kn-text);
   }
 </style>
