@@ -76,7 +76,7 @@ Les VM et simulateurs ne montrent ni la vraie latence, ni le HDR, ni les manette
 
 | Sujet | Où il en est | Quand |
 |---|---|---|
-| Latence sur Shield ([ticket 14](https://github.com/MonsieurNours/kybernow/issues/14)) | L'utilisateur a promis ses journaux. À mesurer aussi sur une Shield, étape par étape (capture, encodage, réseau, décodage, affichage, son) | dès les journaux ; au plus tard avec le lot Android |
+| Latence sur Shield ([ticket 14](https://github.com/MonsieurNours/kybernow/issues/14)) | L'utilisateur a promis ses journaux. Puis mesurer sur une Shield, étape par étape (capture, encodage, réseau, décodage, affichage, son) | dès que ses journaux arrivent, pas avant |
 | Client web absent du paquet Fedora ([ticket 21](https://github.com/MonsieurNours/kybernow/issues/21)) | Le `.rpm` de la 0.13.5 le contient ; pas encore installé sur Fedora | attend une confirmation |
 | Images d'un iPad dans Safari ([ticket 15](https://github.com/MonsieurNours/kybernow/issues/15)) | Corrigé en 0.13.4, à confirmer sur un vrai iPad | attend une confirmation |
 | Raspberry Pi ([tickets 4 et 5](https://github.com/MonsieurNours/kybernow/issues/4)) | Corrigés en 0.13.3, à confirmer | avec le lot Raspberry Pi |
