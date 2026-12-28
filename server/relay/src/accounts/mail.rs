@@ -16,8 +16,10 @@ use lettre::transport::smtp::authentication::Credentials;
 use lettre::{SmtpTransport, Transport};
 
 use crate::config::SmtpConfig;
+use crate::accounts::orgs::{Kind, Role};
 use crate::accounts::pages::esc;
 use crate::pages::{Lang, t};
+use crate::textes::{fill, text};
 
 /// Un e-mail à envoyer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,36 +175,36 @@ fn read_secret(path: &PathBuf) -> Result<String> {
     Ok(text.trim_end_matches(['\r', '\n']).to_string())
 }
 
-/// Ce que dit un e-mail.
+/// Ce que dit un e-mail. `when` : le moment, en mots ([`moment`]).
 #[derive(Debug, Clone, Copy)]
 pub enum Message<'a> {
     /// Vérifier l'adresse : le code et le lien (24 h).
-    Verify { name: &'a str, code: &'a str, link: &'a str },
+    Verify { code: &'a str, link: &'a str },
     /// Mot de passe oublié : le lien (1 h).
     Reset { link: &'a str },
     /// Quelqu'un a voulu créer un compte avec une adresse déjà prise.
     SignupTaken { sign_in: &'a str, forgot: &'a str },
-    /// La double authentification a été activée (`true`) ou coupée.
-    TotpChanged { on: bool, account: &'a str },
+    /// L'application de codes a été allumée (`true`) ou coupée.
+    TotpChanged { on: bool, when: &'a str, from: &'a str, account: &'a str },
     /// Le mot de passe a changé.
-    PasswordChanged { forgot: &'a str },
+    PasswordChanged { when: &'a str, from: &'a str, account: &'a str },
     /// Un appareil ouvre pour la première fois un ordinateur du compte
-    /// (garde-fou 4, « Avis à chaque nouvel appareil ») ; `account` : la page du compte.
+    /// (garde-fou 4, « Avis à chaque nouvel appareil ») ; `link` : la page des appareils, ou de l'ordinateur.
     /// Lot 4 : `person`, l'appareil d'une personne ajoutée (son nom), pas du propriétaire.
-    NewDevice { device: &'a str, computer: &'a str, person: Option<&'a str>, account: &'a str },
-    /// Lot 4 : quelqu'un vous ouvre un ordinateur ; `rights` : les droits en mots ;
-    /// `link` : la console (avec un compte) ou l'inscription (sans compte).
+    NewDevice { device: &'a str, computer: &'a str, person: Option<&'a str>, when: &'a str, link: &'a str },
+    /// Lot 4 : quelqu'un vous ouvre un ordinateur ; `rights` : les droits en mots ; `until` : le dernier jour ;
+    /// `from` : l'adresse de qui l'ouvre ; `link` : la console (avec un compte) ou l'inscription (sans compte).
     /// `has_account` : la personne a un compte ; `pending` : elle doit accepter l'invitation dans son compte (REL-11).
-    ComputerShared { by: &'a str, computer: &'a str, rights: &'a str, until: Option<&'a str>, has_account: bool, pending: bool, link: &'a str },
-    /// Lot 5 : invitation dans une organisation ; `role` : le rôle en mots.
-    OrgInvite { by: &'a str, org: &'a str, role: &'a str, has_account: bool, link: &'a str },
+    ComputerShared { by: &'a str, from: &'a str, computer: &'a str, rights: &'a str, until: Option<&'a str>, has_account: bool, pending: bool, link: &'a str },
+    /// Lot 5 : invitation dans une famille ou une équipe.
+    OrgInvite { by: &'a str, from: &'a str, org: &'a str, kind: Kind, role: Role, has_account: bool, link: &'a str },
     /// Une passkey a été ajoutée (lot 1b).
-    PasskeyAdded { name: &'a str, account: &'a str },
+    PasskeyAdded { name: &'a str, when: &'a str, account: &'a str },
     /// Le compte a été supprimé (lot 1b).
     AccountDeleted,
     /// Admin d'un ordinateur ouvert à distance (« Admin depuis KyberNow Share »).
     /// `manager` : le destinataire gère la famille ou l'équipe propriétaire (sinon : il en est le propriétaire) (REL-41).
-    AdminOpened { by: &'a str, computer: &'a str, date: &'a str, manager: bool },
+    AdminOpened { by: &'a str, computer: &'a str, when: &'a str, manager: bool, link: &'a str },
 }
 
 /// Le code « 123 456 », plus facile à lire.
@@ -210,488 +212,326 @@ pub fn spaced_code(code: &str) -> String {
     if code.len() == 6 { format!("{} {}", &code[..3], &code[3..]) } else { code.to_string() }
 }
 
-/// Un morceau du corps d'un e-mail, rendu en HTML et en texte.
-enum Block {
-    /// Un paragraphe.
-    P(String),
-    /// Le détail en encadré : une étiquette, la ligne principale, une ligne de plus.
-    Detail { label: String, main: String, sub: Option<String> },
-    /// Le code à six chiffres, en grand.
-    Code(String),
-    /// Le bouton de l'action ; en texte, l'étiquette puis le lien.
-    Button { label: String, url: String },
-    /// Un lien secondaire, sous le bouton.
-    Link { label: String, url: String },
-    /// La note séparée : « Ce n'était pas vous ? » en gras, puis la suite.
-    Note { lead: String, text: String },
+/// « 28 décembre 2026 à 14:32 (UTC) » : le relais ne connaît pas l'heure de la personne.
+pub fn moment(lang: Lang, unix: i64) -> String {
+    let time = format!("{:02}:{:02}", unix.rem_euclid(86_400) / 3600, unix.rem_euclid(3600) / 60);
+    let day = crate::pages::long_date(lang, unix);
+    t(lang, &format!("{day} à {time} (UTC)"), &format!("{day} at {time} (UTC)"))
 }
 
-/// Ce que dit un e-mail, avant sa mise en forme.
+/// Ce que dit un e-mail, avant sa mise en forme : les mêmes morceaux donnent les deux versions.
+/// Tout y est du texte, échappé à la mise en forme.
+#[derive(Default)]
 struct Body {
+    subject: String,
     heading: String,
-    hello: String,
-    blocks: Vec<Block>,
+    /// Sans nom de personne à saluer (elle n'a pas de compte).
+    stranger: bool,
+    text: String,
+    /// Le code à six chiffres, en grand.
+    code: Option<String>,
+    /// Le détail en encadré : une étiquette, la ligne principale, une ligne de plus.
+    detail: Option<(String, String, String)>,
+    /// Le bouton de l'action ; en texte, l'étiquette puis le lien.
+    button: Option<(String, String)>,
+    /// Un lien secondaire, sous le bouton.
+    link: Option<(String, String)>,
+    /// La note séparée ; « *Ce n'était pas vous ?* » : en gras.
+    note: String,
     /// Pourquoi cet e-mail arrive (pied de l'e-mail).
     reason: String,
 }
 
-/// Compose un e-mail dans la langue du compte ; `site` : l'adresse publique du relais
-/// (logo et liens du pied de l'e-mail).
-pub fn compose(site: &str, to: &str, lang: Lang, message: Message<'_>) -> Mail {
-    let (subject, body) = content(lang, message);
-    let text = text_of(lang, &body);
-    let html = html_of(site, lang, &subject, &body);
-    Mail { to: to.to_string(), subject, text, html }
+/// Compose un e-mail dans la langue du compte ; `name` : la personne à saluer (vide : « Bonjour, ») ;
+/// `site` : l'adresse publique du relais (symbole et liens du pied de l'e-mail).
+pub fn compose(site: &str, to: &str, name: &str, lang: Lang, message: Message<'_>) -> Mail {
+    let body = content(lang, message);
+    let name = if body.stranger { "" } else { name.trim() };
+    let hello = if name.is_empty() { text(lang, "relay.mail.computer.hello").to_string() } else { fill(text(lang, "relay.mail.hello"), &[("personne", name)]) };
+    Mail { to: to.to_string(), text: text_of(lang, &hello, &body), html: html_of(site, lang, &hello, &body), subject: body.subject }
 }
 
-fn content(lang: Lang, message: Message<'_>) -> (String, Body) {
+fn content(lang: Lang, message: Message<'_>) -> Body {
     let tr = |f: &str, e: &str| t(lang, f, e);
-    let fe = |f: String, e: String| match lang {
-        Lang::Fr => crate::pages::fr(&f),
-        Lang::En => e,
-    };
-    let hello = tr("Bonjour,", "Hello,");
-    let security = tr(
-        "Vous recevez cet e-mail parce qu’il concerne la sécurité de votre compte KyberNow.",
-        "You’re receiving this email because it concerns the security of your KyberNow account.",
-    );
-    let not_you = tr("Ce n’était pas vous ?", "Wasn’t you?");
+    let k = |key: &str| text(lang, key).to_string();
+    let kw = |key: &str, vars: &[(&str, &str)]| fill(text(lang, key), vars);
+    let to = |url: &str| url.to_string();
+    let from_browser = |from: &str| kw("relay.mail.security.durations.2", &[("navigateur", &from.replacen(", ", &tr(" sur ", " on "), 1))]);
+    let someone = |by: &str| if by.is_empty() { tr("quelqu’un", "someone") } else { by.to_string() };
     match message {
-        Message::Verify { name, code, link } => (
-            format!("{} {}", tr("Votre code KyberNow :", "Your KyberNow code:"), spaced_code(code)),
-            Body {
-                heading: if name.is_empty() { tr("Vérifiez votre adresse", "Verify your address") } else { fe(format!("Bienvenue, {name}"), format!("Welcome, {name}")) },
-                hello: if name.is_empty() { hello } else { format!("{} {name},", tr("Bonjour", "Hello")) },
-                blocks: vec![
-                    Block::P(tr("Voici le code pour vérifier votre adresse e-mail :", "Here is the code to verify your email address:")),
-                    Block::Code(spaced_code(code)),
-                    Block::P(tr("Ou vérifiez-la d’un clic ; le lien reste valable 24 heures.", "Or verify it in one click; the link stays valid for 24 hours.")),
-                    Block::Button { label: tr("Vérifier mon adresse", "Verify my address"), url: link.to_string() },
-                    Block::Note {
-                        lead: tr("Vous n’avez pas créé de compte KyberNow ?", "You didn’t create a KyberNow account?"),
-                        text: tr("Ignorez cet e-mail : sans vérification, le compte ne sert à rien.", "Ignore this email: without verification, the account is of no use."),
-                    },
-                ],
-                reason: tr(
-                    "Vous recevez cet e-mail parce qu’un compte KyberNow vient d’être créé avec cette adresse.",
-                    "You’re receiving this email because a KyberNow account was just created with this address.",
-                ),
-            },
-        ),
-        Message::Reset { link } => (
-            tr("Nouveau mot de passe KyberNow", "New KyberNow password"),
-            Body {
-                heading: tr("Nouveau mot de passe", "New password"),
-                hello,
-                blocks: vec![
-                    Block::P(tr(
-                        "Pour choisir un nouveau mot de passe, ouvrez ce lien. Il reste valable une heure.",
-                        "To choose a new password, open this link. It stays valid for one hour.",
-                    )),
-                    Block::Button { label: tr("Choisir un mot de passe", "Choose a password"), url: link.to_string() },
-                    Block::Note {
-                        lead: tr("Vous n’avez rien demandé ?", "You didn’t ask for anything?"),
-                        text: tr("Ignorez cet e-mail : votre mot de passe ne change pas.", "Ignore this email: your password stays the same."),
-                    },
-                ],
-                reason: tr(
-                    "Vous recevez cet e-mail parce qu’un nouveau mot de passe a été demandé pour votre compte KyberNow.",
-                    "You’re receiving this email because a new password was requested for your KyberNow account.",
-                ),
-            },
-        ),
-        Message::SignupTaken { sign_in, forgot } => (
-            tr("Votre compte KyberNow existe déjà", "Your KyberNow account already exists"),
-            Body {
-                heading: tr("Vous avez déjà un compte", "You already have an account"),
-                hello,
-                blocks: vec![
-                    Block::P(tr(
-                        "Quelqu’un vient de vouloir créer un compte KyberNow avec cette adresse, qui en a déjà un. C’était vous ? Connectez-vous.",
-                        "Someone just tried to create a KyberNow account with this address, which already has one. Was it you? Sign in.",
-                    )),
-                    Block::Button { label: tr("Se connecter", "Sign in"), url: sign_in.to_string() },
-                    Block::Link { label: tr("Mot de passe oublié", "Forgot your password"), url: forgot.to_string() },
-                    Block::Note { lead: not_you, text: tr("Rien n’a changé, ignorez cet e-mail.", "Nothing has changed, ignore this email.") },
-                ],
-                reason: security,
-            },
-        ),
-        Message::TotpChanged { on, account } => {
-            let (subject, heading, what) = if on {
-                (
-                    tr("Double authentification activée", "Two-factor authentication turned on"),
-                    tr("Double authentification activée", "Two-factor authentication on"),
-                    tr(
-                        "La double authentification vient d’être activée sur votre compte KyberNow.",
-                        "Two-factor authentication was just turned on for your KyberNow account.",
-                    ),
-                )
+        Message::Verify { code, link } => Body {
+            subject: kw("relay.mail.verif.yourKybernowCode", &[("code", &spaced_code(code))]),
+            heading: k("relay.mail.verif.verifyYourAddress"),
+            text: k("relay.mail.verif.enterThisCodeInThe"),
+            code: Some(spaced_code(code)),
+            button: Some((k("relay.mail.verif.verifyMyAddress"), to(link))),
+            note: k("relay.mail.verif.youDidntCreateAnAccount"),
+            reason: k("relay.mail.verif.youAreReceivingThisEmail"),
+            ..Body::default()
+        },
+        Message::Reset { link } => Body {
+            subject: k("relay.mail.password.chooseANewPassword"),
+            heading: k("relay.mail.password.chooseANewPassword2"),
+            text: k("relay.mail.password.thisLinkStaysValidFor"),
+            button: Some((k("relay.mail.password.chooseAPassword"), to(link))),
+            note: k("relay.mail.password.youDidntAskForThis"),
+            reason: k("relay.mail.password.youAreReceivingThisEmail"),
+            ..Body::default()
+        },
+        Message::SignupTaken { sign_in, forgot } => Body {
+            subject: k("relay.mail.alreadyExists.youAlreadyHaveAKybernow"),
+            heading: k("relay.mail.alreadyExists.youAlreadyHaveAnAccount"),
+            text: k("relay.mail.alreadyExists.somebodyHasJustTriedTo"),
+            button: Some((k("relay.mail.alreadyExists.signInToYourAccount"), to(sign_in))),
+            link: Some((k("relay.mail.alreadyExists.forgottenPassword"), to(forgot))),
+            note: k("relay.mail.alreadyExists.itWasntYouNothingHas"),
+            reason: k("relay.mail.alreadyExists.youAreReceivingThisEmail"),
+            ..Body::default()
+        },
+        Message::PasswordChanged { when, from, account } => Body {
+            subject: k("relay.mail.security.yourAccountPasswordHasChanged"),
+            heading: k("relay.mail.security.yourPasswordHasChanged"),
+            text: k("relay.mail.security.theOtherSessionsOfYour"),
+            detail: Some((k("relay.mail.security.durations.0"), when.to_string(), from_browser(from))),
+            button: Some((k("relay.mail.security.viewAccountSecurity"), to(account))),
+            note: k("relay.mail.security.itWasntYouChooseAnother"),
+            reason: k("relay.mail.security.youAreReceivingThisEmail"),
+            ..Body::default()
+        },
+        Message::TotpChanged { on, when, from, account } => Body {
+            subject: if on {
+                tr("Une application de codes protège votre compte", "A code app protects your account")
             } else {
-                (
-                    tr("Double authentification coupée", "Two-factor authentication turned off"),
-                    tr("Double authentification coupée", "Two-factor authentication off"),
-                    tr(
-                        "La double authentification vient d’être coupée sur votre compte KyberNow.",
-                        "Two-factor authentication was just turned off for your KyberNow account.",
-                    ),
-                )
-            };
-            (
-                subject,
-                Body {
-                    heading,
-                    hello,
-                    blocks: vec![
-                        Block::P(what),
-                        Block::Button { label: tr("Voir la sécurité du compte", "Review account security"), url: account.to_string() },
-                        Block::Note {
-                            lead: not_you,
-                            text: tr(
-                                "Changez votre mot de passe et fermez les sessions que vous ne reconnaissez pas, depuis la même page.",
-                                "Change your password and close the sessions you don’t recognise, from the same page.",
-                            ),
-                        },
-                    ],
-                    reason: security,
-                },
-            )
-        }
-        Message::PasswordChanged { forgot } => (
-            tr("Mot de passe KyberNow changé", "KyberNow password changed"),
-            Body {
-                heading: tr("Mot de passe changé", "Password changed"),
-                hello,
-                blocks: vec![
-                    Block::P(tr(
-                        "Le mot de passe de votre compte KyberNow vient de changer ; les autres sessions sont fermées.",
-                        "The password of your KyberNow account was just changed; the other sessions are closed.",
-                    )),
-                    Block::Note { lead: not_you, text: tr("Choisissez-en un autre tout de suite.", "Choose another one right away.") },
-                    Block::Button { label: tr("Choisir un autre mot de passe", "Choose another password"), url: forgot.to_string() },
-                ],
-                reason: security,
+                tr("L’application de codes de votre compte est coupée", "Your account’s code app is off")
             },
-        ),
-        Message::AdminOpened { by, computer, date, manager } => {
-            let who = if by.is_empty() { tr("Quelqu’un", "Someone") } else { by.to_string() };
-            (
-                fe(format!("Admin de {computer} ouvert à distance"), format!("{computer}’s Admin opened remotely")),
-                Body {
-                    heading: tr("Admin ouvert à distance", "Admin opened remotely"),
-                    hello,
-                    blocks: vec![
-                        Block::P(fe(
-                            format!("{who} a ouvert Admin de {computer} le {date}, par KyberNow Share."),
-                            format!("{who} opened {computer}’s Admin on {date}, through KyberNow Share."),
-                        )),
-                        Block::Detail { label: tr("Ordinateur", "Computer"), main: computer.to_string(), sub: Some(format!("{who} · {date}")) },
-                        Block::Note {
-                            lead: tr("Ce n’est pas normal ?", "Not expected?"),
-                            text: tr(
-                                "Coupez « Admin à distance » dans Admin, sur l’ordinateur (Hors de chez vous).",
-                                "Turn off \u{201c}Remote Admin\u{201d} in Admin, on the computer (Away from home).",
-                            ),
-                        },
-                    ],
-                    reason: if manager {
-                        tr(
-                            "Vous recevez cet e-mail parce que vous gérez la famille ou l’équipe de cet ordinateur.",
-                            "You’re receiving this email because you manage this computer’s family or team.",
-                        )
-                    } else {
-                        tr("Vous recevez cet e-mail parce que vous êtes propriétaire de cet ordinateur.", "You’re receiving this email because you own this computer.")
-                    },
-                },
-            )
-        }
-        Message::NewDevice { device, computer, person, account } => {
-            let device = if device.is_empty() { tr("Un appareil", "A device") } else { device.to_string() };
-            let whose = match person {
-                None => tr("avec votre compte KyberNow", "with your KyberNow account"),
-                Some(p) => fe(format!("avec le compte KyberNow de {p}"), format!("with {p}’s KyberNow account")),
-            };
-            let note = if person.is_none() {
-                Block::Note {
-                    lead: not_you,
-                    text: tr(
-                        "Déconnectez cet appareil et changez votre mot de passe ; dans Admin, « Compte KyberNow » permet aussi de le bloquer.",
-                        "Disconnect this device and change your password; in Admin, \"KyberNow account\" can also block it.",
-                    ),
-                }
+            heading: if on { tr("Application de codes allumée", "Code app turned on") } else { tr("Application de codes coupée", "Code app turned off") },
+            text: if on {
+                tr("Votre compte demandera un code de votre téléphone, en plus du mot de passe.", "Your account will ask for a code from your phone, on top of the password.")
             } else {
-                Block::Note {
-                    lead: tr("Quelque chose ne va pas ?", "Something wrong?"),
-                    text: tr(
-                        "Retirez cette personne de l’ordinateur ; dans Admin, « Compte KyberNow » permet aussi de bloquer l’appareil.",
-                        "Remove this person from the computer; in Admin, \"KyberNow account\" can also block the device.",
-                    ),
-                }
+                tr("Votre compte ne demande plus de code de votre téléphone.", "Your account no longer asks for a code from your phone.")
+            },
+            detail: Some((k("relay.mail.security.durations.0"), when.to_string(), from_browser(from))),
+            button: Some((k("relay.mail.security.viewAccountSecurity"), to(account))),
+            note: tr(
+                "*Ce n’était pas vous ?* Changez votre mot de passe et déconnectez les navigateurs que vous ne reconnaissez pas, depuis la même page.",
+                "*It wasn’t you?* Change your password and disconnect the browsers you don’t recognise, from the same page.",
+            ),
+            reason: k("relay.mail.security.youAreReceivingThisEmail"),
+            ..Body::default()
+        },
+        Message::PasskeyAdded { name, when, account } => Body {
+            subject: tr("Une passkey ajoutée à votre compte", "A passkey added to your account"),
+            heading: tr("Nouvelle passkey", "New passkey"),
+            text: tr("Elle ouvre votre compte sans mot de passe.", "It opens your account without a password."),
+            detail: Some((tr("Passkey", "Passkey"), name.to_string(), when.to_string())),
+            button: Some((k("relay.mail.security.viewAccountSecurity"), to(account))),
+            note: tr(
+                "*Ce n’était pas vous ?* Retirez cette passkey, puis changez votre mot de passe, depuis la même page.",
+                "*It wasn’t you?* Remove this passkey, then change your password, from the same page.",
+            ),
+            reason: k("relay.mail.security.youAreReceivingThisEmail"),
+            ..Body::default()
+        },
+        Message::NewDevice { device, computer, person, when, link } => {
+            let device = if device.is_empty() { tr("Un appareil sans nom", "An unnamed device") } else { device.to_string() };
+            let body = Body {
+                subject: kw("relay.mail.appareil.aNewDeviceIsOpening", &[("ordinateur", computer)]),
+                heading: kw("relay.mail.appareil.aNewDeviceHasOpened", &[("ordinateur", computer)]),
+                detail: Some((k("relay.mail.appareil.durations.0"), device, when.to_string())),
+                reason: k("relay.mail.appareil.youAreReceivingThisEmail"),
+                ..Body::default()
             };
-            (
-                fe(format!("Nouvel appareil sur {computer}"), format!("New device on {computer}")),
-                Body {
-                    heading: tr("Nouvel appareil", "New device"),
-                    hello,
-                    blocks: vec![
-                        Block::P(fe(
-                            format!("{device} vient d’ouvrir {computer} pour la première fois, {whose}."),
-                            format!("{device} just opened {computer} for the first time, {whose}."),
-                        )),
-                        Block::Detail { label: tr("Appareil", "Device"), main: device.clone(), sub: Some(computer.to_string()) },
-                        Block::Button { label: tr("Voir l’ordinateur", "View the computer"), url: account.to_string() },
-                        note,
-                    ],
-                    reason: tr(
-                        "Vous recevez cet e-mail parce que vous êtes propriétaire de cet ordinateur.",
-                        "You’re receiving this email because you own this computer.",
-                    ),
+            match person {
+                None => Body {
+                    text: k("relay.mail.appareil.thisIsTheFirstTime"),
+                    button: Some((k("relay.mail.appareil.viewYourDevices"), to(link))),
+                    note: k("relay.mail.appareil.itWasntYouDisconnectThis"),
+                    ..body
                 },
-            )
-        }
-        Message::ComputerShared { by, computer, rights, until, has_account, pending, link } => {
-            let until = match until {
-                None => String::new(),
-                Some(d) => fe(format!(", jusqu’au {d}"), format!(", until {d}")),
-            };
-            let mut blocks = vec![
-                Block::P(fe(format!("{by} vous ajoute à {computer}, avec ces droits :"), format!("{by} added you to {computer}, with these rights:"))),
-                Block::Detail { label: tr("Ordinateur", "Computer"), main: computer.to_string(), sub: Some(format!("{rights}{until}")) },
-            ];
-            if has_account && pending {
-                blocks.push(Block::P(tr(
-                    "Acceptez l’invitation dans votre compte KyberNow : rien ne vous est ouvert avant.",
-                    "Accept the invitation in your KyberNow account: nothing is opened to you before that.",
-                )));
-                blocks.push(Block::Button { label: tr("Voir l’invitation", "See the invitation"), url: link.to_string() });
-                blocks.push(Block::Note {
-                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don’t know {by}?")),
-                    text: tr("Refusez l’invitation, ou ignorez cet e-mail.", "Decline the invitation, or ignore this email."),
-                });
-            } else if has_account {
-                blocks.push(Block::P(tr(
-                    "L’ordinateur apparaît déjà dans vos apps KyberNow, connectées à votre compte.",
-                    "The computer already shows up in your KyberNow apps, signed in to your account.",
-                )));
-                blocks.push(Block::Button { label: tr("Voir mes ordinateurs", "See my computers"), url: link.to_string() });
-            } else {
-                blocks.push(Block::P(tr(
-                    "Créez votre compte KyberNow avec cette adresse : l’ordinateur y sera dès l’adresse vérifiée.",
-                    "Create your KyberNow account with this address: the computer will be there once the address is verified.",
-                )));
-                blocks.push(Block::Button { label: tr("Créer mon compte", "Create my account"), url: link.to_string() });
-                blocks.push(Block::Note {
-                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don’t know {by}?")),
-                    text: tr("Ignorez cet e-mail : sans compte, rien ne vous est ouvert.", "Ignore this email: without an account, nothing is opened to you."),
-                });
+                Some(p) => Body {
+                    text: tr(&format!("C’est la première fois que {p} l’ouvre depuis cet appareil."), &format!("This is the first time {p} opens it from this device.")),
+                    button: Some((k("relay.mail.admin.viewTheComputer"), to(link))),
+                    note: tr("*Ce n’est pas normal ?* Retirez son accès, sur la page de l’ordinateur.", "*Not expected?* Remove their access, on the computer’s page."),
+                    reason: tr("Vous recevez cet e-mail parce que vous gérez cet ordinateur.", "You are receiving this email because you manage this computer."),
+                    ..body
+                },
             }
-            (
-                fe(format!("{by} vous ouvre {computer}"), format!("{by} opened {computer} for you")),
-                Body {
-                    heading: fe(format!("{by} vous ouvre un ordinateur"), format!("{by} opened a computer for you")),
-                    hello,
-                    blocks,
-                    reason: fe(
-                        format!("Vous recevez cet e-mail parce que {by} a saisi votre adresse dans KyberNow."),
-                        format!("You’re receiving this email because {by} entered your address in KyberNow."),
-                    ),
-                },
-            )
         }
-        Message::OrgInvite { by, org, role, has_account, link } => {
-            let mut blocks = vec![
-                Block::P(fe(format!("{by} vous ajoute à {org} sur KyberNow, comme {role}."), format!("{by} added you to {org} on KyberNow, as {role}."))),
-                Block::Detail { label: tr("Invitation", "Invitation"), main: org.to_string(), sub: Some(role.to_string()) },
-            ];
-            if has_account {
-                // Un compte accepte d'abord (REL-11).
-                blocks.push(Block::P(tr(
-                    "Acceptez l’invitation dans votre compte KyberNow : vous ne serez membre qu’après.",
-                    "Accept the invitation in your KyberNow account: you’ll only be a member after that.",
-                )));
-                blocks.push(Block::Button { label: tr("Voir l’invitation", "See the invitation"), url: link.to_string() });
-                blocks.push(Block::Note {
-                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don’t know {by}?")),
-                    text: tr("Refusez l’invitation, ou ignorez cet e-mail.", "Decline the invitation, or ignore this email."),
-                });
-            } else {
-                blocks.push(Block::P(tr(
-                    "Créez votre compte KyberNow avec cette adresse : vous serez membre dès l’adresse vérifiée.",
-                    "Create your KyberNow account with this address: you’ll be a member once the address is verified.",
-                )));
-                blocks.push(Block::Button { label: tr("Créer mon compte", "Create my account"), url: link.to_string() });
-                blocks.push(Block::Note {
-                    lead: fe(format!("Vous ne connaissez pas {by} ?"), format!("You don’t know {by}?")),
-                    text: tr("Ignorez cet e-mail : sans compte, rien ne vous est ouvert.", "Ignore this email: without an account, nothing is opened to you."),
-                });
-            }
-            (
-                fe(format!("{by} vous invite dans {org}"), format!("{by} invited you to {org}")),
-                Body {
-                    heading: fe(format!("{by} vous invite dans {org}"), format!("{by} invited you to {org}")),
-                    hello,
-                    blocks,
-                    reason: fe(
-                        format!("Vous recevez cet e-mail parce que {by} a saisi votre adresse dans KyberNow."),
-                        format!("You’re receiving this email because {by} entered your address in KyberNow."),
-                    ),
-                },
-            )
-        }
-        Message::PasskeyAdded { name, account } => (
-            tr("Passkey ajoutée à votre compte KyberNow", "Passkey added to your KyberNow account"),
-            Body {
-                heading: tr("Nouvelle passkey", "New passkey"),
-                hello,
-                blocks: vec![
-                    Block::P(tr(
-                        "Une passkey vient d’être ajoutée à votre compte KyberNow. Elle ouvre le compte sans mot de passe.",
-                        "A passkey was just added to your KyberNow account. It opens the account without a password.",
-                    )),
-                    Block::Detail { label: tr("Passkey", "Passkey"), main: name.to_string(), sub: None },
-                    Block::Button { label: tr("Voir la sécurité du compte", "Review account security"), url: account.to_string() },
-                    Block::Note {
-                        lead: not_you,
-                        text: tr(
-                            "Retirez cette passkey, changez votre mot de passe et fermez les sessions que vous ne reconnaissez pas, depuis la même page.",
-                            "Remove this passkey, change your password and close the sessions you don’t recognise, from the same page.",
-                        ),
-                    },
-                ],
-                reason: security,
-            },
-        ),
-        Message::AccountDeleted => (
-            tr("Votre compte KyberNow est supprimé", "Your KyberNow account is deleted"),
-            Body {
-                heading: tr("Compte supprimé", "Account deleted"),
-                hello,
-                blocks: vec![
-                    Block::P(tr(
-                        "Votre compte KyberNow vient d’être supprimé, avec ses passkeys, ses sessions, ses appareils connectés et son journal ; ses ordinateurs sont détachés.",
-                        "Your KyberNow account was just deleted, along with its passkeys, sessions, connected devices and log; its computers are detached.",
-                    )),
-                    Block::P(tr(
-                        "Les sauvegardes du relais l’oublient sous 30 jours. Les logiciels KyberNow restent utilisables sans compte.",
-                        "The relay’s backups forget it within 30 days. The KyberNow software stays usable without an account.",
-                    )),
-                ],
-                reason: tr(
-                    "Vous recevez cet e-mail parce que votre compte KyberNow vient d’être supprimé.",
-                    "You’re receiving this email because your KyberNow account was just deleted.",
+        Message::ComputerShared { by, from, computer, rights, until, has_account, pending, link } => {
+            let title = kw("relay.mail.computer.hasGivenYouAccessTo", &[("personne", by), ("ordinateur", computer)]);
+            let until = until.map(|d| kw("relay.mail.computer.durations.2", &[("date", d)])).unwrap_or_default();
+            let (text, button) = match (has_account, pending) {
+                (true, true) => (tr("Acceptez l’invitation dans votre compte : rien ne vous est ouvert avant.", "Accept the invitation in your account: nothing is opened to you before that."), k("relay.mail.equipe.viewTheInvitation")),
+                (true, false) => (
+                    tr("L’ordinateur est déjà dans vos apps, connectées à votre compte.", "The computer is already in your apps, signed in to your account."),
+                    text(lang, "relay.space.tour.viewYourComputers").to_string(),
                 ),
+                (false, _) => (k("relay.mail.computer.createYourAccountWithThis"), k("relay.mail.computer.createMyAccount")),
+            };
+            // Un astérisque dans un nom ne doit pas ouvrir de gras.
+            let by = by.replace('*', "");
+            let unknown = if has_account {
+                tr(&format!("*Vous ne connaissez pas {by} ?* Refusez l’invitation, ou ignorez cet e-mail."), &format!("*You don’t know {by}?* Decline the invitation, or ignore this email."))
+            } else {
+                kw("relay.mail.computer.youDontKnowIgnoreThis", &[("personne", &by)])
+            };
+            Body {
+                subject: title.clone(),
+                heading: title,
+                stranger: !has_account,
+                text,
+                detail: Some((k("relay.mail.computer.durations.0"), rights.to_string(), until)),
+                button: Some((button, to(link))),
+                note: if has_account && !pending { String::new() } else { unknown },
+                reason: kw("relay.mail.computer.youAreReceivingThisEmail", &[("adresse", from)]),
+                ..Body::default()
+            }
+        }
+        Message::OrgInvite { by, from, org, kind, role, has_account, link } => {
+            let title = kw("relay.mail.equipe.isInvitingYouTo", &[("personne", by), ("equipe", org)]);
+            let family = kind == Kind::Family;
+            let does = match role {
+                Role::Owner => tr("Peut tout faire, y compris nommer d’autres propriétaires", "Can do everything, including naming other owners"),
+                Role::Admin => tr("Gère les membres, les groupes et les ordinateurs", "Manages the members, the groups and the computers"),
+                Role::Member if family => tr("Ouvre les ordinateurs que la famille vous donne", "Opens the computers the family gives you"),
+                Role::Member => k("relay.mail.equipe.durations.2"),
+            };
+            Body {
+                subject: title.clone(),
+                heading: title,
+                stranger: !has_account,
+                text: match (has_account, family) {
+                    (true, false) => k("relay.mail.equipe.youWillBeAMember"),
+                    (true, true) => tr("Vous serez membre de la famille après avoir accepté.", "You will be a member of the family once you have accepted."),
+                    (false, _) => tr("Créez votre compte avec cette adresse : vous serez membre dès qu’elle sera vérifiée.", "Create your account with this address: you’ll be a member as soon as it is verified."),
+                },
+                detail: Some((k("relay.mail.equipe.durations.0"), super::pages::console::role_name(lang, role), does)),
+                button: Some((if has_account { k("relay.mail.equipe.viewTheInvitation") } else { k("relay.mail.computer.createMyAccount") }, to(link))),
+                note: if has_account { k("relay.mail.equipe.youWerentExpectingThisDecline") } else { kw("relay.mail.computer.youDontKnowIgnoreThis", &[("personne", &by.replace('*', ""))]) },
+                reason: kw("relay.mail.equipe.youAreReceivingThisEmail", &[("adresse", from)]),
+                ..Body::default()
+            }
+        }
+        Message::AdminOpened { by, computer, when, manager, link } => Body {
+            subject: kw("relay.mail.admin.adminOnOpenedRemotely", &[("ordinateur", computer)]),
+            heading: k("relay.mail.admin.adminWasOpenedRemotely"),
+            text: if manager {
+                tr("Quelqu’un qui a le droit Administrer vient d’ouvrir les réglages d’un ordinateur que vous gérez.", "Somebody with the Administer right has just opened the settings of a computer you manage.")
+            } else {
+                k("relay.mail.admin.somebodyWithTheAdministerRight")
             },
-        ),
+            detail: Some((k("relay.mail.admin.durations.0"), kw("relay.mail.admin.durations.1", &[("ordinateur", computer), ("personne", &someone(by))]), when.to_string())),
+            button: Some((k("relay.mail.admin.viewTheComputer"), to(link))),
+            note: k("relay.mail.admin.thatIsntRightTurnOff"),
+            reason: if manager {
+                tr("Vous recevez cet e-mail parce que vous gérez la famille ou l’équipe de cet ordinateur.", "You are receiving this email because you manage this computer’s family or team.")
+            } else {
+                k("relay.mail.admin.youAreReceivingThisEmail")
+            },
+            ..Body::default()
+        },
+        Message::AccountDeleted => Body {
+            subject: k("relay.mail.deleteAccount.yourKybernowAccountHasBeen"),
+            heading: k("relay.mail.deleteAccount.yourAccountHasBeenDeleted"),
+            text: k("relay.mail.deleteAccount.itsPasskeysSessionsAndDevices"),
+            reason: k("relay.mail.deleteAccount.thisIsTheLastEmail"),
+            ..Body::default()
+        },
     }
 }
 
-/// La version texte : la même chose, sans mise en forme ; le code et le détail en retrait.
-fn text_of(lang: Lang, body: &Body) -> String {
-    let colon = t(lang, " :", ":");
-    let mut parts = vec![body.hello.clone()];
-    for block in &body.blocks {
-        parts.push(match block {
-            Block::P(p) => p.clone(),
-            Block::Detail { main, sub, .. } => match sub {
-                Some(sub) => format!("    {main}\n    {sub}"),
-                None => format!("    {main}"),
-            },
-            Block::Code(code) => format!("    {code}"),
-            Block::Button { label, url } | Block::Link { label, url } => format!("{label}{colon}\n{url}"),
-            Block::Note { lead, text } => format!("{lead} {text}"),
-        });
+/// La version texte : la même chose, sans mise en forme ; le code en retrait.
+fn text_of(lang: Lang, hello: &str, body: &Body) -> String {
+    let mut parts = vec![body.heading.clone(), hello.to_string(), body.text.clone()];
+    if let Some(code) = &body.code {
+        parts.push(format!("    {code}"));
     }
-    parts.push("KyberNow".to_string());
+    if let Some((label, main, sub)) = &body.detail {
+        let sub = if sub.is_empty() { String::new() } else { format!("\n{sub}") };
+        parts.push(format!("{label}{} {main}{sub}", t(lang, "\u{A0}:", ":")));
+    }
+    for (label, url) in body.button.iter().chain(&body.link) {
+        parts.push(format!("{label}\n{url}"));
+    }
+    if !body.note.is_empty() {
+        parts.push(body.note.replace('*', ""));
+    }
+    // Les messageries reconnaissent « -- » : ce qui suit est un pied.
+    parts.push(format!("-- \n{}", body.reason));
     parts.join("\n\n") + "\n"
 }
 
-const FONT: &str = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const MONO: &str = "ui-monospace,Menlo,Consolas,monospace";
-/// Les couleurs de la charte sur fond clair (brand/v2/tokens/kybernow.css).
+/// La police de la charte, si la personne l'a ; sinon celle de sa messagerie.
+const FONT: &str = "Archivo,Helvetica,Arial,sans-serif";
+const MONO: &str = "'Martian Mono',Menlo,Consolas,monospace";
+/// Les couleurs de la charte 0.90 (brand/v3), fond clair ; le fond sombre est dans [`DARK`].
 const INK: &str = "#0B1117";
-const INK_2: &str = "#2F3B45";
-const MUTED: &str = "#5B6873";
+const MUTED: &str = "#55636E";
 const PAPER: &str = "#F2F5F6";
-const LINE: &str = "#E1E7EA";
-const SIGNAL: &str = "#5340E6";
+const LINE: &str = "#D8E0E4";
+const SIGNAL: &str = "#08779E";
+/// Les messageries qui suivent le thème sombre lisent cette feuille ; les autres gardent le clair, écrit en ligne.
+const DARK: &str = "@media(prefers-color-scheme:dark){.kf{background:#05070A!important}.kc{background:#0E141A!important;color:#E3EDF0!important}.kc h1,.kc a,.kt{color:#E3EDF0!important}.kd,.kn{background:#141B23!important}.kd{border-color:#5CC8E8!important}.km,.kc .km a{color:#8A99A3!important}.kb,.kc .kb a{background:#5CC8E8!important;color:#05070A!important}.kl{border-color:#2B3742!important}.ke{background:#1E2832!important;color:#B4C2C9!important}}";
 
-/// La version HTML : des tableaux et des styles en ligne, pour Outlook et les webmails.
-fn html_of(site: &str, lang: Lang, subject: &str, body: &Body) -> String {
-    let mut inner = String::new();
-    let mut after_button = false;
-    let mut after_note = false;
-    for block in &body.blocks {
-        let note_before = std::mem::take(&mut after_note);
-        match block {
-            Block::P(p) => inner.push_str(&format!("<p style=\"margin:0 0 18px;font:400 16px/1.6 {FONT};color:{INK_2};\">{}</p>\n", esc(p))),
-            Block::Detail { label, main, sub } => {
-                let sub = sub.as_ref().map(|s| format!("<br><span style=\"font-weight:400;font-size:15px;color:{INK_2};\">{}</span>", esc(s))).unwrap_or_default();
-                inner.push_str(&format!(
-                    "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 24px;\"><tr><td style=\"background:{PAPER};border-radius:10px;padding:14px 16px;font:600 16px/1.5 {FONT};color:{INK};\">\
-<span style=\"display:block;font:500 11px/1.4 {MONO};letter-spacing:.08em;text-transform:uppercase;color:{MUTED};margin-bottom:2px;\">{}</span>{}{sub}</td></tr></table>\n",
-                    esc(label),
-                    esc(main)
-                ));
-            }
-            Block::Code(code) => inner.push_str(&format!(
-                "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 20px;\"><tr><td align=\"center\" style=\"background:{PAPER};border-radius:12px;padding:20px 16px;font:600 34px/1 {MONO};letter-spacing:.18em;color:{INK};\">{}</td></tr></table>\n",
-                esc(code)
-            )),
-            Block::Button { label, url } => {
-                let top = if note_before { "20px" } else { "4px" };
-                inner.push_str(&format!(
-                    "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:{top} 0 0;\"><tr><td style=\"background:{SIGNAL};border-radius:10px;\">\
-<a href=\"{}\" style=\"display:inline-block;padding:13px 22px;font:600 15px/1 {FONT};color:#FFFFFF;text-decoration:none;\">{}</a></td></tr></table>\n",
-                    esc(url),
-                    esc(label)
-                ));
-                after_button = true;
-            }
-            Block::Link { label, url } => inner.push_str(&format!(
-                "<p style=\"margin:16px 0 0;font:400 15px/1.6 {FONT};\"><a href=\"{}\" style=\"color:{SIGNAL};\">{}</a></p>\n",
-                esc(url),
-                esc(label)
-            )),
-            Block::Note { lead, text } => {
-                let top = if after_button { "24px" } else { "6px" };
-                inner.push_str(&format!(
-                    "<p style=\"margin:{top} 0 0;padding-top:20px;border-top:1px solid #E5E9EC;font:400 14px/1.6 {FONT};color:{MUTED};\"><b style=\"color:{INK};\">{}</b> {}</p>\n",
-                    esc(lead),
-                    esc(text)
-                ));
-                after_button = false;
-                after_note = true;
-                continue;
-            }
-        }
+/// La version HTML : des tableaux et des styles en ligne, pour Outlook et les webmails. Une seule
+/// image, le symbole à côté du nom : sans elle, tout se lit.
+fn html_of(site: &str, lang: Lang, hello: &str, body: &Body) -> String {
+    let table = "role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"";
+    let p = |class: &str, style: &str, html: &str| {
+        let class = if class.is_empty() { String::new() } else { format!(" class=\"{class}\"") };
+        format!("<p{class} style=\"margin:16px 0 0;{style}\">{html}</p>\n")
+    };
+    let mut inner = format!("{}{}", p("", "", &esc(hello)), p("", "", &esc(&body.text)));
+    if let Some(code) = &body.code {
+        inner.push_str(&format!(
+            "<table {table} width=\"100%\" style=\"margin:16px 0 0;\"><tr><td class=\"kn\" align=\"center\" style=\"padding:16px 0;background:{PAPER};border-radius:8px;font:600 34px/1 {MONO};letter-spacing:.04em;\">{}</td></tr></table>\n",
+            esc(code)
+        ));
     }
-    // Le premier paragraphe sert d'aperçu dans la liste des e-mails.
-    let preview = body.blocks.iter().find_map(|b| if let Block::P(p) = b { Some(p.as_str()) } else { None }).unwrap_or("");
-    let home = format!("{site}/?lang={}", lang.code());
-    let privacy = format!("{site}/confidentialite?lang={}", lang.code());
+    if let Some((label, main, sub)) = &body.detail {
+        let sub = if sub.is_empty() { String::new() } else { format!("<div class=\"km\" style=\"font-size:15px;color:{MUTED};\">{}</div>", esc(sub)) };
+        inner.push_str(&format!(
+            "<table {table} width=\"100%\" style=\"margin:16px 0 0;\"><tr><td class=\"kd\" style=\"padding:14px 18px;border-left:3px solid {SIGNAL};background:{PAPER};font:400 16px/1.55 {FONT};\"><div class=\"km\" style=\"font-size:15px;color:{MUTED};\">{}</div><b style=\"font-weight:700;\">{}</b>{sub}</td></tr></table>\n",
+            esc(label),
+            esc(main)
+        ));
+    }
+    if let Some((label, url)) = &body.button {
+        inner.push_str(&format!(
+            "<table {table} style=\"margin:16px 0 0;\"><tr><td class=\"kb\" style=\"border-radius:6px;background:{SIGNAL};\"><a href=\"{}\" style=\"display:inline-block;padding:14px 24px;border-radius:6px;font:700 16px/1.55 {FONT};color:#FFFFFF;text-decoration:none;\">{}</a></td></tr></table>\n",
+            esc(url),
+            esc(label)
+        ));
+    }
+    if let Some((label, url)) = &body.link {
+        inner.push_str(&p("", "", &format!("<a href=\"{}\" style=\"color:{INK};\">{}</a>", esc(url), esc(label))));
+    }
+    if !body.note.is_empty() {
+        inner.push_str(&p("kl", &format!("padding-top:16px;border-top:1px solid {LINE};font-size:15px;"), &crate::ui::strong(&esc(&body.note)).replace("<b>", "<b style=\"font-weight:620;\">")));
+    }
     let host = site.trim_start_matches("https://").trim_start_matches("http://");
+    let privacy = format!("{site}/confidentialite?lang={}", lang.code());
+    inner.push_str(&p(
+        "km",
+        &format!("font-size:14px;color:{MUTED};"),
+        &format!("{}<br>{} · <a href=\"{}\" style=\"display:inline-block;padding:10px 0;color:{MUTED};\">{}</a>", esc(&body.reason), esc(host), esc(&privacy), esc(text(lang, "relay.mail.privacy"))),
+    ));
+    // Le nom s'écrit en lettres : il se lit sans image, et suit le thème.
+    let logo = format!(
+        "<table {table}><tr><td rowspan=\"2\" valign=\"top\" style=\"padding:0 7px 0 0;\"><img src=\"{}/assets/share-mail.png\" width=\"21\" height=\"21\" alt=\"\" style=\"display:block;border:0;\"></td><td style=\"font:480 20px/20px {FONT};font-stretch:125%;white-space:nowrap;\">Kyber<b style=\"font-weight:720;\">Now</b></td></tr><tr><td align=\"right\" style=\"font-size:0;line-height:0;\"><span class=\"ke\" style=\"display:inline-block;padding:0 4px 2px 14px;margin:0 2px 0 0;background:{LINE};color:#2F3B45;clip-path:polygon(13px 0,100% 0,100% 100%,0 100%);font:500 9px/11px {MONO};letter-spacing:.02em;\">SHARE</span></td></tr></table>",
+        esc(site)
+    );
     format!(
-        "<!doctype html>\n<html lang=\"{code}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-<meta name=\"color-scheme\" content=\"light\">\n<meta name=\"supported-color-schemes\" content=\"light\">\n<title>{title}</title>\n</head>\n\
-<body style=\"margin:0;padding:0;background:{PAPER};\">\n\
-<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">{preview}</div>\n\
-<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:{PAPER};\"><tr><td align=\"center\" style=\"padding:32px 16px;\">\n\
-<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:520px;\">\n\
-<tr><td style=\"padding:0 4px 20px;\"><a href=\"{home}\"><img src=\"{site}/assets/kybernow-share-mail.png\" width=\"164\" height=\"30\" alt=\"KyberNow Share\" style=\"display:block;border:0;font:700 18px/30px {FONT};color:{INK};\"></a></td></tr>\n\
-<tr><td style=\"background:#FFFFFF;border-radius:14px;border:1px solid {LINE};padding:32px 32px 28px;\">\n\
-<h1 style=\"margin:0 0 14px;font:700 24px/1.2 {FONT};letter-spacing:-.02em;color:{INK};\">{heading}</h1>\n{inner}</td></tr>\n\
-<tr><td style=\"padding:20px 4px 0;font:400 12px/1.6 {FONT};color:{MUTED};\">{reason}<br>\
-<a href=\"{home}\" style=\"color:{MUTED};\">{host}</a> · <a href=\"{privacy}\" style=\"color:{MUTED};\">{privacy_label}</a></td></tr>\n\
-</table>\n</td></tr></table>\n</body>\n</html>\n",
+        "<!doctype html>\n<html lang=\"{code}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<meta name=\"supported-color-schemes\" content=\"light dark\">\n<title>{title}</title>\n<style>:root{{color-scheme:light dark}}{DARK}@media(max-width:480px){{.kc{{padding:24px 20px!important}}}}</style>\n</head>\n\
+<body class=\"kf\" style=\"margin:0;padding:0;background:{PAPER};\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">{preview}</div>\n\
+<table {table} width=\"100%\"><tr><td class=\"kf\" align=\"center\" style=\"padding:26px 10px 50px;background:{PAPER};\">\n\
+<table {table} width=\"100%\" style=\"max-width:560px;text-align:left;\"><tr><td class=\"kc\" style=\"padding:32px 36px 28px;border-radius:8px;background:#FFFFFF;color:{INK};font:400 16px/1.55 {FONT};text-wrap:pretty;\">\n\
+{logo}\n<h1 style=\"margin:25.6px 0 0;font:700 25px/1.2 {FONT};letter-spacing:-.01em;color:{INK};\">{heading}</h1>\n{inner}</td></tr></table>\n</td></tr></table>\n</body>\n</html>\n",
         code = lang.code(),
-        title = esc(subject),
-        preview = esc(preview),
-        home = esc(&home),
-        privacy = esc(&privacy),
-        host = esc(host),
+        title = esc(&body.subject),
+        // La phrase sert d'aperçu dans la liste des e-mails.
+        preview = esc(&body.text),
         heading = esc(&body.heading),
-        reason = esc(&body.reason),
-        privacy_label = t(lang, "Confidentialité", "Privacy"),
     )
 }
 
@@ -702,48 +542,61 @@ mod tests {
     const SITE: &str = "https://share.test";
 
     fn all() -> Vec<Message<'static>> {
+        let (when, account) = ("28 décembre 2026 à 14:32 (UTC)", "https://share.test/c");
+        let shared = |has_account: bool, pending| Message::ComputerShared { by: "Ana *<b>*", from: "ana@exemple.org", computer: "PC <du> salon", rights: "Ouvrir le bureau", until: has_account.then_some("31 janvier 2027"), has_account, pending, link: account };
+        let invite = |kind, role, has_account| Message::OrgInvite { by: "Ana", from: "ana@exemple.org", org: "Les Lignes <du> Claires", kind, role, has_account, link: account };
         vec![
-            Message::Verify { name: "Ana", code: "123456", link: "https://share.test/compte/verifier?jeton=x&lang=fr" },
-            Message::Verify { name: "", code: "123456", link: "https://share.test/v" },
+            Message::Verify { code: "123456", link: "https://share.test/compte/verifier?jeton=x&lang=fr" },
             Message::Reset { link: "https://share.test/x" },
             Message::SignupTaken { sign_in: "https://share.test/s", forgot: "https://share.test/f" },
-            Message::TotpChanged { on: true, account: "https://share.test/c" },
-            Message::TotpChanged { on: false, account: "https://share.test/c" },
-            Message::PasswordChanged { forgot: "https://share.test/f" },
-            Message::NewDevice { device: "iPad de Léa", computer: "PC du salon", person: None, account: "https://share.test/c" },
-            Message::NewDevice { device: "", computer: "PC du salon", person: Some("Léa"), account: "https://share.test/c" },
-            Message::ComputerShared { by: "Ana", computer: "PC du salon", rights: "Session, Partage", until: Some("31/12/2026"), has_account: true, pending: false, link: "https://share.test/c" },
-            Message::ComputerShared { by: "Ana", computer: "PC <du> salon", rights: "Prêt", until: None, has_account: false, pending: false, link: "https://share.test/c" },
-            Message::OrgInvite { by: "Ana", org: "Les Lignes Claires", role: "Membre", has_account: false, link: "https://share.test/c" },
-            Message::OrgInvite { by: "Ana", org: "Famille Martin", role: "Membre", has_account: true, link: "https://share.test/c" },
-            Message::PasskeyAdded { name: "Chrome, Mac", account: "https://share.test/c" },
+            Message::TotpChanged { on: true, when, from: "Firefox, Windows", account },
+            Message::TotpChanged { on: false, when, from: "Safari, iPhone", account },
+            Message::PasswordChanged { when, from: "Safari, Mac", account },
+            Message::NewDevice { device: "iPad de Léa", computer: "PC du salon", person: None, when, link: account },
+            Message::NewDevice { device: "", computer: "PC <du> salon", person: Some("Léa"), when, link: account },
+            shared(true, true),
+            shared(true, false),
+            shared(false, false),
+            invite(Kind::Team, Role::Member, true),
+            invite(Kind::Family, Role::Member, true),
+            invite(Kind::Team, Role::Admin, false),
+            invite(Kind::Team, Role::Owner, true),
+            Message::PasskeyAdded { name: "Chrome, Mac", when, account },
             Message::AccountDeleted,
-            Message::AdminOpened { by: "Camille", computer: "PC du salon", date: "25/11/2026", manager: false },
-            Message::AdminOpened { by: "Camille", computer: "PC de l’atelier", date: "25/11/2026", manager: true },
+            Message::AdminOpened { by: "Camille", computer: "PC du salon", when, manager: false, link: account },
+            Message::AdminOpened { by: "", computer: "PC de l’atelier", when, manager: true, link: account },
         ]
     }
 
     #[test]
     fn e_mails_dans_les_deux_langues() {
-        let fr = compose(SITE, "a@exemple.org", Lang::Fr, Message::Verify { name: "Ana", code: "123456", link: "https://share.test/compte/verifier?jeton=x" });
+        let fr = compose(SITE, "a@exemple.org", "Ana", Lang::Fr, Message::Verify { code: "123456", link: "https://share.test/compte/verifier?jeton=x" });
         assert_eq!(fr.subject, "Votre code KyberNow\u{202F}: 123 456");
-        assert!(fr.text.starts_with("Bonjour Ana,"));
-        assert!(fr.text.contains("    123 456\n"));
-        assert!(fr.text.contains("https://share.test/compte/verifier?jeton=x"));
-        assert!(!fr.text.contains(" :") && !fr.text.contains(" ?"), "typographie française");
+        assert!(fr.text.starts_with("Vérifiez votre adresse\n\nBonjour Ana,"));
+        assert!(fr.text.contains("    123 456\n") && fr.text.contains("Vérifier mon adresse\nhttps://share.test/compte/verifier?jeton=x"));
         assert!(fr.html.contains(">123 456</td>") && fr.html.contains("href=\"https://share.test/compte/verifier?jeton=x\""));
-        let en = compose(SITE, "a@exemple.org", Lang::En, Message::Reset { link: "https://share.test/x" });
-        assert_eq!(en.subject, "New KyberNow password");
-        assert!(en.text.contains("valid for one hour"));
+        let en = compose(SITE, "a@exemple.org", "", Lang::En, Message::Reset { link: "https://share.test/x" });
+        assert!(en.text.contains("\n\nHello,\n\n"), "{}", en.text);
         for m in all() {
             for lang in [Lang::Fr, Lang::En] {
-                let mail = compose(SITE, "a@exemple.org", lang, m);
-                assert!(!mail.subject.is_empty() && mail.text.ends_with("KyberNow\n"));
+                let mail = compose(SITE, "a@exemple.org", "Léo <i>", lang, m);
+                assert!(!mail.subject.is_empty() && mail.text.contains("\n\n-- \n") && !mail.text.contains("*Vous") && !mail.text.contains(" ?*"), "{}", mail.text);
                 assert!(!mail.text.contains('\u{2014}') && !mail.html.contains('\u{2014}'), "tiret cadratin");
-                assert!(mail.html.contains("https://share.test/assets/kybernow-share-mail.png"), "logo");
-                assert!(!mail.html.contains("<du>"), "noms échappés");
+                assert!(!mail.text.contains('{') && !mail.subject.contains('{'), "variable oubliée : {}", mail.text);
+                // Un nom ne devient jamais une balise ; une seule image, du relais ; ni script ni feuille du dehors.
+                for bad in ["<du>", "<i>", "<b>*", "<script", "<link", "@import", "url("] {
+                    assert!(!mail.html.contains(bad), "{bad} : {}", mail.subject);
+                }
+                assert_eq!(mail.html.matches("<img ").count(), 1);
+                assert!(mail.html.contains("<img src=\"https://share.test/assets/share-mail.png\""));
+                // Chaque lien de la version mise en forme est aussi dans le texte (sauf la confidentialité).
+                for url in mail.html.split("href=\"").skip(1).map(|r| r.split('"').next().unwrap().replace("&amp;", "&")).filter(|u| !u.contains("/confidentialite")) {
+                    assert!(mail.text.contains(&url), "{url}");
+                }
                 if lang == Lang::Fr {
-                    assert!(!mail.text.contains(" :") && !mail.text.contains(" ?") && !mail.html.contains(" :") && !mail.html.contains(" ?"), "typographie : {}", mail.subject);
+                    for bad in [" :", " ?", " ;", " !"] {
+                        assert!(!mail.text.contains(bad), "typographie : {}", mail.text);
+                    }
                 }
             }
         }
@@ -757,7 +610,7 @@ mod tests {
         let site = std::env::var("KN_MAIL_SITE").unwrap_or_else(|_| SITE.into());
         for (i, m) in all().into_iter().enumerate() {
             for lang in [Lang::Fr, Lang::En] {
-                let mail = compose(&site, "a@exemple.org", lang, m);
+                let mail = compose(&site, "a@exemple.org", "Ana", lang, m);
                 std::fs::write(dir.join(format!("mail-{i:02}-{}.html", lang.code())), &mail.html).unwrap();
                 std::fs::write(dir.join(format!("mail-{i:02}-{}.txt", lang.code())), &mail.text).unwrap();
             }

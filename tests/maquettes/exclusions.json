@@ -27,6 +27,12 @@
   {"apps": ["relais"], "ecrans": "relay.sso.essai", "sel": ".r-ch", "raison": "pendant l'essai la personne est chez le fournisseur : cet état ne se voit pas, et son trait qui avance n'est pas animé"},
   {"apps": ["relais"], "ecrans": "relay.accueil.grand*", "sel": ".r-etat p", "raison": "en anglais, les maquettes gardent « 1 session » pour 40 ordinateurs dont trois sont en session ; la page compte juste"},
   {"apps": ["relais"], "ecrans": "relay.compte.recherche", "rect": [530, 200, 690, 170], "raison": "« Aucun ordinateur à ce nom » se coupe dans la colonne de l'image, un défaut des maquettes ; la page l'écrit sur une ligne"},
-  {"apps": ["relais"], "ecrans": "relay.compte.recherche", "rect": [972, 108, 256, 62], "raison": "le champ est au repos : la croix et le contour du clavier sont ceux du navigateur"}
+  {"apps": ["relais"], "ecrans": "relay.compte.recherche", "rect": [972, 108, 256, 62], "raison": "le champ est au repos : la croix et le contour du clavier sont ceux du navigateur"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.*", "sel": ".w-ml .sym", "raison": "une messagerie ne montre pas le SVG : le symbole est une image (PNG au triple de sa taille), au même endroit et à la même taille"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.mdp", "rect": [350, 350, 580, 400], "raison": "défaut des maquettes : le bouton y garde le style du code à six chiffres de l'écran précédent ; l'e-mail montre un bouton ordinaire, et la suite remonte"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.pris", "rect": [350, 376, 580, 374], "raison": "défaut des maquettes : le bouton y garde le style du code et le lien celui du bouton de l'écran précédent ; l'e-mail montre un bouton et un lien ordinaires, et la suite remonte"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.verif,relais2.mail.verif.texte", "sel": "header b", "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.ordi", "rect": [826, 312, 70, 58], "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la ligne se coupe un mot plus loin"},
+  {"apps": ["relais"], "ecrans": "relais2.mail.ordi.texte", "rect": [320, 430, 640, 44], "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la ligne se coupe un mot plus loin"}
  ]
 }

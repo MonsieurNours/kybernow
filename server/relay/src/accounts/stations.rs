@@ -445,8 +445,10 @@ impl Accounts {
                 continue;
             }
             let lang = if owner.lang == "en" { Lang::En } else { Lang::Fr };
-            let date = super::pages::date(lang, now);
-            mailer.send(super::mail::compose(&self.public_url, &owner.email, lang, super::mail::Message::AdminOpened { by: name, computer: &row.name, date: &date, manager: row.account.is_none() }));
+            let when = super::mail::moment(lang, now);
+            let link = format!("{}/compte/ordinateur?id={}&lang={}", self.public_url, row.id, lang.code());
+            let message = super::mail::Message::AdminOpened { by: name, computer: &row.name, when: &when, manager: row.account.is_none(), link: &link };
+            mailer.send(super::mail::compose(&self.public_url, &owner.email, &owner.name, lang, message));
         }
     }
 

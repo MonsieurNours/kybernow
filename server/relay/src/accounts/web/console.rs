@@ -10,9 +10,9 @@ use serde_json::json;
 
 use super::super::mail::Message;
 use super::super::pages::console::{
-    self, AllPeopleView, ComputerCard, ComputersView, Edit, FamiliesView, Granted, Opened, OrgCard, PeopleView, PersonRow, Shell, Start, Welcome, invite_state, people_word, rights_phrase, rights_words, until_words,
+    self, AllPeopleView, ComputerCard, ComputersView, Edit, FamiliesView, Granted, Opened, OrgCard, PeopleView, PersonRow, Shell, Start, Welcome, invite_state, people_word, rights_phrase, until_words,
 };
-use super::super::pages::{Notice, date, end_date};
+use super::super::pages::{Notice, date};
 use super::super::people::{Grant, Resend, Subject};
 use super::super::stations::StationRow;
 use super::super::store::Account;
@@ -603,10 +603,11 @@ fn send_shared(cx: &Cx<'_>, account: &Account, station: &StationRow, email: &str
         Some(_) => cx.url(&format!("/compte/ordinateurs?lang={}", lang.code())),
         None => cx.url(&format!("/compte/inscription?lang={}", lang.code())),
     };
-    let words = rights_words(lang, rights);
-    let until = until.map(|e| end_date(lang, e));
+    let words = rights_phrase(lang, rights, true);
+    let until = until.map(|e| crate::pages::long_date(lang, e - 43_200));
+    let name = target.map(|a| a.name.as_str()).unwrap_or_default();
     let by = account.display_name();
-    cx.mail(email, lang, Message::ComputerShared { by: &by, computer: &station.name, rights: &words, until: until.as_deref(), has_account: target.is_some(), pending, link: &link });
+    cx.mail(email, name, lang, Message::ComputerShared { by: &by, from: &account.email, computer: &station.name, rights: &words, until: until.as_deref(), has_account: target.is_some(), pending, link: &link });
 }
 
 /// `POST /compte/ordinateur/renvoyer` : « Renvoyer l'invitation » (`acces`), même expirée ; une fois par heure.
@@ -765,6 +766,7 @@ fn remove_grant(cx: &Cx<'_>, account: &Account, station: &StationRow, grant: &Gr
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::pages::end_date;
     use super::*;
 
     #[test]

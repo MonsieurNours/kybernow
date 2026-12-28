@@ -591,7 +591,7 @@ impl Accounts {
         }
         if let Some(mailer) = &self.mailer {
             let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };
-            mailer.send(mail::compose(&self.public_url, &account.email, lang, mail::Message::AccountDeleted));
+            mailer.send(mail::compose(&self.public_url, &account.email, &account.name, lang, mail::Message::AccountDeleted));
         }
         Ok(true)
     }

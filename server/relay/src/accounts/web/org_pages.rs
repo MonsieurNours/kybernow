@@ -13,7 +13,7 @@ use serde_json::json;
 use super::super::mail::Message;
 use super::super::orgs::{ENROLL_MAX_DAYS, ENROLL_MAX_STATIONS, Kind, Org, Role, clean_org_name, new_enroll_token};
 use super::super::pages::Notice;
-use super::super::pages::console::{self, DeployView, OrgComputer, OrgView, Tab, role_name};
+use super::super::pages::console::{self, DeployView, OrgComputer, OrgView, Tab};
 use super::super::people::{Resend, Subject, rights_text};
 use super::super::station_groups::GroupTarget;
 use super::super::store::Account;
@@ -269,8 +269,8 @@ fn send_invite(cx: &Cx<'_>, account: &Account, org: &Org, email: &str, target: O
         None => cx.url(&format!("/compte/inscription?lang={}", lang.code())),
     };
     let by = account.display_name();
-    let role_word = role_name(lang, wanted);
-    cx.mail(email, lang, Message::OrgInvite { by: &by, org: &org.name, role: &role_word, has_account: target.is_some(), link: &link });
+    let name = target.map(|a| a.name.as_str()).unwrap_or_default();
+    cx.mail(email, name, lang, Message::OrgInvite { by: &by, from: &account.email, org: &org.name, kind: org.kind, role: wanted, has_account: target.is_some(), link: &link });
 }
 
 /// `POST /compte/organisation/renvoyer` : « Renvoyer l'invitation » (`invitation`), même expirée ; une fois par heure.
