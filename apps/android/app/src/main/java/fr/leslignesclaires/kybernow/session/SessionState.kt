@@ -23,6 +23,7 @@ import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.core.ShareRole
 import fr.leslignesclaires.kybernow.core.ShareState
 import fr.leslignesclaires.kybernow.model.Gamepads
+import fr.leslignesclaires.kybernow.model.PadLink
 import fr.leslignesclaires.kybernow.model.Mic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -228,8 +229,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     var onEncoderCeiling: ((Int) -> Unit)? = null
     /** Les entrées ont rejoint l'ordinateur : rebrancher les manettes. */
     var onInputConnected: (() -> Unit)? = null
-    /** Vibrations du jeu pour la manette à l'écran (gros moteur, petit, durée) : depuis un fil du cœur. */
-    @Volatile var onScreenRumble: ((Int, Int, Int) -> Unit)? = null
+    /** Les vibrations de la session : fermées en arrière-plan, sans le focus et à la fin. */
+    val rumbleGate = fr.leslignesclaires.kybernow.model.RumbleGate(gamepads::stopRumble)
     /** Premier instant d'image, pour le passage et la durée de la session. */
     val firstImageAt = AtomicLong(0)
     /** Une image a vraiment été montrée (mesures de la seconde) : `STREAMING` dit seulement que l'ordinateur en envoie. */
@@ -377,7 +378,34 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         this.virtualDisplay.value = virtualDisplay
     }
 
+    /** Les temps de la manette ([PadTimes]) : lus par les Statistiques, écrits au journal toutes les 30 secondes. */
+    val padTimes = PadTimes()
+    val padLatency = MutableStateFlow<PadLatency?>(null)
+    /** Ce que l'activité ajoute à la ligne du journal : liaison de la manette, réseau, verrou Wi-Fi. */
+    @Volatile var padContext: () -> String = { "" }
+    val padLink = MutableStateFlow<PadLink?>(null)
+    /** Le réglage choisi dans « Essai », dans un APK d'essai seulement ([PadTrial]). */
+    val trial = MutableStateFlow<PadTrial?>(null)
+    private var padSeconds = 0
+
+    /** Les Statistiques sont ouvertes : sans elles, les temps de la manette ne se calculent que pour le journal. */
+    @Volatile var statsShown: () -> Boolean = { false }
+
+    private fun onPadSecond() {
+        val shown = statsShown()
+        val log = ++padSeconds % 30 == 0
+        if (!shown && !log) return
+        val t = padTimes.last()
+        padLatency.value = t
+        if (t == null) return
+        // La liaison se lit à l'ouverture des Statistiques, puis avec chaque ligne du journal.
+        if (!log && padLink.value != null) return
+        val context = padContext()
+        if (log) android.util.Log.i("KyberNow", "manette : ${padLine(t)}$context")
+    }
+
     override fun onSecond(values: DoubleArray) {
+        onPadSecond()
         val chain = if (values[10] > 0.5) values.copyOfRange(11, 17) else null
         second.value = Second(
             latencyMs = values[0].takeIf { it >= 0 },
@@ -470,9 +498,10 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
             android.util.Log.w("KyberNow", "vibrations : aucune manette au rang $pad")
             return
         }
-        // La manette à l'écran : c'est l'appareil qui vibre.
-        if (p.onScreen) onScreenRumble?.invoke(large, small, durationMs)
-        else gamepads.rumble(p.deviceId, large, small, durationMs)
+        rumbleGate.pass {
+            if (!p.onScreen) padTimes.rumbleAsked()
+            gamepads.rumble(p.deviceId, large, small, durationMs)
+        }
     }
 
     override fun onCombo(pad: Int) {

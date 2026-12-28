@@ -205,6 +205,23 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private val padDowns = mutableSetOf<Int>()
     private var quitting = false
     private val wifi by lazy { LowLatencyWifi(this) }
+    private val vsync by lazy { VsyncClock(app.form == fr.leslignesclaires.kybernow.core.FormFactor.TV) { screenDisplay } }
+    private var trial = PadTrial.start(fr.leslignesclaires.kybernow.BuildConfig.TRIAL)
+
+    private fun applyTrial(t: PadTrial) {
+        // Ce que donnait le réglage quitté, avant de repartir de zéro.
+        state.padTimes.last()?.let { android.util.Log.i("KyberNow", "manette : ${padLine(it)}${state.padContext()}") }
+        trial = t
+        wifi.allowed = t.wifiLock
+        app.gamepads.rumbleOn = t.rumble
+        state.padTimes.clear()
+        state.trial.value = t
+        android.util.Log.i("KyberNow", "manette : essai $t (vibrations ${if (t.rumble) "permises" else "coupées"}, Wi-Fi faible latence ${if (t.wifiLock) "permis" else "coupé"})")
+    }
+
+    override fun nextTrial() {
+        trial?.let { applyTrial(it.next()) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -241,6 +258,17 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
 
         state = SessionState(this, app.gamepads)
+        app.gamepads.onRumbleWritten = state.padTimes::rumbleWritten
+        app.gamepads.onScreenRumble = { o -> if (ui.padShown) haptics.rumble(o) }
+        trial?.let(::applyTrial)
+        state.statsShown = { ::ui.isInitialized && ui.statsOpen }
+        state.padContext = {
+            val pad = app.gamepads.pads.value.firstOrNull { it.slot >= 0 && !it.onScreen }
+            state.padLink.value = pad?.link
+            val pads = app.gamepads.pads.value.count { it.slot >= 0 && !it.onScreen }
+            ", ${pad?.link?.name ?: "aucune"} (${pad?.motors ?: 0} vibreur(s), $pads manette(s)), boîtier : ${PadTimes.network(this)}, " +
+                "verrou Wi-Fi ${if (wifi.held) "tenu" else "non"}, app ${PadTimes.load()} % d'un cœur" + (trial?.let { ", essai $it" } ?: "")
+        }
         // Les refus du relais disent l'ordinateur par son nom (pour un invité, l'ordinateur du partage).
         state.computerName = host.name
         guest?.let {
@@ -329,8 +357,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             if (r - l != or - ol || b - t != ob - ot) root.post { state.videoSize.value?.let { (w, h) -> fitSurface(w, h) } }
         }
         haptics = Haptics(overlay).apply { level = host.settings.padHaptics }
-        // Les vibrations du jeu qui visent la manette à l'écran : l'appareil vibre, tant qu'elle est affichée.
-        state.onScreenRumble = { large, small, ms -> if (ui.padShown) haptics.rumble(large, small, ms) }
         // Affichée : elle prend sa place de joueur avant la première annonce des manettes.
         if (ui.padShown) app.gamepads.setOnScreen(true)
 
@@ -765,6 +791,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val s = holder.surface
         SessionSurface.frameRate(s, refresh)
         Native.sessionSetSurface(handle, s, refresh)
+        PadTimes.readAtOnce(surfaceView, mouse = relative)
         surfaceView.requestFocus()
     }
 
@@ -787,6 +814,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Les relâchements qui suivent ne nous parviendraient pas : tout est relâché.
         ui.pad.releaseAll()
         haptics.stop()
+        state.rumbleGate.close()
+        vsync.stop()
         if (handle != 0L) Native.sessionSetBackground(handle, true)
         pads.mouse.stop()
         wifi.release()
@@ -807,12 +836,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!hasFocus) {
             ui.pad.releaseAll()
             haptics.stop()
+            state.rumbleGate.close()
             touch.cancel()
             stylus.cancel()
             pads.mouse.stop()
             if (handle != 0L) Native.inputReleaseAll(handle)
             pointerCaptureLost()
         } else {
+            state.rumbleGate.open()
             surfaceView.requestFocus()
             updateMouseMode()
         }
@@ -838,7 +869,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             state.cameraState.value = 2
         }
         if (handle != 0L) Native.sessionSetBackground(handle, false)
-        if (::state.isInitialized) wifi.acquire()
+        if (!::state.isInitialized) return
+        wifi.acquire()
+        vsync.start()
+        if (hasWindowFocus()) state.rumbleGate.open()
     }
 
     override fun onDestroy() {
@@ -858,6 +892,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         linkWatch = null
         // La manette à l'écran n'existe qu'en session : sa place se libère.
         app.gamepads.setOnScreen(false)
+        state.rumbleGate.close()
+        vsync.stop()
+        app.gamepads.rumbleOn = true
+        app.gamepads.onRumbleWritten = {}
+        app.gamepads.onScreenRumble = null
         app.gamepads.stop()
         cameraPoll.removeCallbacksAndMessages(null)
         camera.release()
@@ -1689,7 +1728,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (want) {
             surfaceView.requestPointerCapture()
             // Chaque déplacement brut tout de suite, sans attendre l'image suivante d'Android (Android 11 et après).
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) surfaceView.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_TRACKBALL)
+            PadTimes.readAtOnce(surfaceView, mouse = true)
         } else surfaceView.releasePointerCapture()
         surfaceView.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)
     }
@@ -1804,7 +1843,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 if (!down && menuKey && event.repeatCount == 0) toggleMenu(fromPad = true)
                 return true
             }
-            if (pads.key(event)) return true
+            if (state.padTimes.measure(event.eventTime) { pads.key(event) }) return true
             return super.dispatchKeyEvent(event)
         }
         // Retour (télécommande, geste du téléphone) : menu ou barre.
@@ -1892,7 +1931,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            if (!pads.captured && !ui.anythingModal() && padsRouted() && pads.motion(event)) return true
+            if (!pads.captured) state.padTimes.read(event)
+            if (!pads.captured && !ui.anythingModal() && padsRouted() && state.padTimes.measure(PadTimes.eventTime(event)) { pads.motion(event) }) return true
             return super.dispatchGenericMotionEvent(event)
         }
         // Survol du stylet (tout près de l'écran, sans le toucher) : sur l'image seulement, pas sous la barre ou un menu.

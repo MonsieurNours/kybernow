@@ -624,7 +624,8 @@ impl Platform for AndroidPlatform {
     }
 
     fn on_second(&self, s: &Second) {
-        let chain = s.chain.map(|c| c.all()).unwrap_or([0.0; 6]);
+        // L'ordinateur n'a pas donné ses heures : restent les deux étapes de l'appareil (−1 : pas mesuré).
+        let chain = s.chain.map(|c| c.all()).or(s.local.map(|(decode, display)| [-1.0, -1.0, -1.0, -1.0, decode, display]));
         let values = [
             s.latency_ms.map_or(-1.0, |v| v),
             s.rtt_ms.map_or(-1.0, |v| v),
@@ -636,13 +637,13 @@ impl Platform for AndroidPlatform {
             s.keyframe_requests as f64,
             s.lost_packets as f64,
             s.bytes as f64,
-            if s.chain.is_some() { 1.0 } else { 0.0 },
-            chain[0],
-            chain[1],
-            chain[2],
-            chain[3],
-            chain[4],
-            chain[5],
+            if chain.is_some() { 1.0 } else { 0.0 },
+            chain.map_or(0.0, |c| c[0]),
+            chain.map_or(0.0, |c| c[1]),
+            chain.map_or(0.0, |c| c[2]),
+            chain.map_or(0.0, |c| c[3]),
+            chain.map_or(0.0, |c| c[4]),
+            chain.map_or(0.0, |c| c[5]),
             if s.hdr { 1.0 } else { 0.0 },
             // PyroWave : définition ramenée (0 sans) : largeur, hauteur, fréquence, plafond (Mbit/s).
             s.lowered.map_or(0.0, |l| l.width as f64),

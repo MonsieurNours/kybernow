@@ -49,6 +49,7 @@ use kybernow_core::pyrowave::Config;
 use kybernow_core::rules::sps;
 
 use crate::media::MediaHost;
+use crate::pacing::{self, Pacing, Show};
 use crate::pyrowave::{PwSession, Shown};
 
 const BUFFER_FLAG_KEY_FRAME: u32 = 1;
@@ -935,6 +936,7 @@ const OUTPUT_ERRORS: u32 = 10;
 /// le décodeur ne rend plus que des erreurs (`Signs::broken`).
 fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, received: Received, signs: &Signs) {
     let c = &codec.0;
+    let mut pace = Pacing::default();
     let mut errors = 0;
     // Le décodeur rend les horodatages reçus (sinon : voir plus bas).
     let mut exact = false;
@@ -1005,6 +1007,18 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
         if found.is_some_and(|(p, _)| p != pts) && !std::mem::replace(&mut warned, true) {
             log::warn!("image : ce décodeur ne rend pas les horodatages reçus");
         }
+        // Android 11 et avant : montrée, ou écartée quand un retard est installé (`pacing.rs`).
+        let now = latency::now_micros() * 1000;
+        let shown = match pace.next(now, pacing::screen(now), pacing::television()) {
+            // Rendu demandé maintenant : l'écran le montre au balayage suivant.
+            Show::Now => now / 1000 + host.frame_period_micros(),
+            Show::At(shown) => shown / 1000,
+            Show::Skip => {
+                let _ = c.release_output_buffer(b, false);
+                host.skipped(found.map_or(pts, |(p, _)| p));
+                continue;
+            }
+        };
         if let Err(e) = c.release_output_buffer(b, true) {
             log::warn!("image : image décodée refusée par la surface ({e:?})");
             continue;
@@ -1014,8 +1028,7 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
             log::info!("image : première image {ms} ms après la première reçue");
         }
         if let Some((pts, rx)) = found {
-            // Rendu demandé maintenant : l'écran le montre au balayage suivant.
-            host.frame_displayed(pts, rx, decoded, latency::now_micros() + host.frame_period_micros());
+            host.frame_displayed(pts, rx, decoded, shown);
         }
     }
 }
