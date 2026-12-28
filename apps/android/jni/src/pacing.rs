@@ -101,9 +101,10 @@ impl Pacing {
             self.emptied = true;
             self.reserve = RESERVE;
         }
-        // Le flux ralentit : la réserve se vide seule, et chaque image compte.
-        if self.steady == 0 {
-            self.reserve = 0;
+        // Le flux ralentit : la réserve se vide seule, et chaque image compte. Si ce n'était qu'un trou, elle se videra
+        // une fois le flux revenu à pleine cadence.
+        if self.steady == 0 && self.reserve > 0 {
+            (self.reserve, self.emptied) = (0, false);
         }
         let scan = |t: i64| (t - v.at) as f64 / v.period;
         // Prise au prochain balayage, montrée au suivant ; jamais avant celle qui la précède.
@@ -284,6 +285,18 @@ mod tests {
         assert_eq!(skipped(true, 16_683_333), (90..97).collect::<Vec<i64>>());
         assert!(skipped(false, 16_683_333).is_empty());
         assert!(skipped(true, 33_366_666).is_empty());
+    }
+
+    /// Un trou du flux pendant qu'elle se vide : elle se vide en entier plus tard, une seule fois.
+    #[test]
+    fn un_trou_ne_garde_pas_la_reserve() {
+        for hole in 90..97 {
+            let (mut p, v, period) = (Pacing::default(), Some(Vsync { at: 0, period: 16_683_333.0 }), 16_683_333);
+            let skipped: Vec<i64> = (0..5_000).filter(|k| p.next(1_000_000_000 + k * period + if *k > hole { period } else { 0 }, v, true) == Show::Skip).collect();
+            let after: Vec<i64> = skipped.iter().copied().filter(|k| *k > hole).collect();
+            let whole = if hole < 96 { (hole + 91..hole + 98).collect() } else { Vec::new() };
+            assert_eq!(after, whole, "trou après l'image {hole}");
+        }
     }
 
     /// Sans mesure de l'écran (Android 12 et après, arrière-plan) : tout est montré.
