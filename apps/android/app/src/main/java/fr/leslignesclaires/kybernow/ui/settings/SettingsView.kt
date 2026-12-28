@@ -311,7 +311,7 @@ internal fun SettingRow(x: Setting, first: Boolean, modifier: Modifier = Modifie
     val words = @Composable { m: Modifier ->
         if (!quiet)
         Column(m, Arrangement.spacedBy(4.dp)) {
-            KText(x.label, KnStyle(false, 620, 106f, 16.5f, 1.25f), wrap = Wrap.Plain, title = true)
+            if (x.label.isNotEmpty()) KText(x.label, KnStyle(false, 620, 106f, 16.5f, 1.25f), wrap = Wrap.Plain, title = true)
             if (x.help.isNotEmpty()) KText(x.help, KnStyle.body(15f, leading = 1.38f), color = p.muted, wrap = Wrap.Plain)
             if (x.later) Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Picto(Icons.horloge, 17.2.dp, color = p.accent); KText(t.settings("prochaine"), KnStyle.body(14f, leading = 1.38f), color = p.textSecond) }
         }
