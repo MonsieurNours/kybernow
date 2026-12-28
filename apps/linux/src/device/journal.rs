@@ -4,9 +4,8 @@
 //!   précédent (`kybernow.log.1` : sa fin, et s'il s'est arrêté normalement), puis le journal de l'app. Ni mot de
 //!   passe, ni jeton, ni code : le journal de l'app n'en écrit pas.
 //! - **Au bureau** : la fenêtre d'un e-mail, le fichier joint (`xdg-email --attach` ; dans le Flatpak, celui du runtime
-//!   passe par le portail e-mail) ; sans messagerie, le panneau propose « Télécharger le journal » : fenêtre
-//!   d'enregistrement (zenity ou kdialog), sinon copie dans les Téléchargements du compte utilisateur (même en root par
-//!   `sudo`/`pkexec`).
+//!   passe par le portail e-mail) ; sans app d'e-mail, le panneau propose « Télécharger le journal » :
+//!   la fenêtre d'enregistrement (zenity ou kdialog), sinon Téléchargements (`crate::journal`).
 //! - **Par QR code** (Steam Deck en mode Jeu, salon, KyberNow Link OS ; docs/relais.md, « Dépôt d'un journal ») : par
 //!   le cœur (`kybernow_core::journal`) : compressé (gzip, 2 Mio au plus : l'en-tête et la fin du journal, la plus
 //!   récente), chiffré en AES-256-GCM avec une clé tirée pour ce dépôt (`KNJ1`), déposé sur le relais du compte de
@@ -25,12 +24,12 @@ use super::Event;
 use crate::app::App;
 use crate::journal::{JournalDone, JournalStep};
 
-/// Ce que le fil du journal dit à la boucle.
+/// Ce que le fil du journal dit à la boucle, avec le numéro de l'envoi (`App::journal_id`).
 pub enum JournalEvent {
     /// Par QR code : l'étape suivante.
-    Step(JournalStep),
-    /// Au bureau : fait (e-mail, enregistré, échec).
-    Done(JournalDone),
+    Step(u64, JournalStep),
+    /// Au bureau : fait (e-mail, à télécharger, enregistré, annulé, échec).
+    Done(u64, JournalDone),
 }
 
 
@@ -47,6 +46,7 @@ pub fn start(app: &App, tx: &Sender<Event>) {
     let qr = app.journal_by_qr();
     let relay = relay_of(app);
     let version = app.version;
+    let id = app.journal_id;
     let tx = tx.clone();
     let send = move |e: JournalEvent| {
         let _ = tx.send(Event::Journal(e));
@@ -56,9 +56,9 @@ pub fn start(app: &App, tx: &Sender<Event>) {
         .spawn(move || {
             let body = logs();
             if qr {
-                by_qr(&header, &body, &relay, &stop, &send);
+                by_qr(&header, &body, &relay, &stop, &|step| send(JournalEvent::Step(id, step)));
             } else {
-                send(JournalEvent::Done(crate::journal::by_email(&format!("{header}{body}"), &version)));
+                send(JournalEvent::Done(id, crate::journal::by_email(&format!("{header}{body}"), &version)));
             }
         })
         .ok();
@@ -71,14 +71,14 @@ pub fn close() {
     }
 }
 
-/// « Télécharger le journal » : le choix du dossier et la copie restent hors de la boucle de l'interface.
-pub fn download(path: String, tx: &Sender<Event>) {
+/// « Télécharger le journal » : la fenêtre d'enregistrement et la copie, hors de la boucle de l'interface.
+pub fn download(id: u64, path: String, tx: &Sender<Event>) {
     let tx = tx.clone();
     std::thread::Builder::new()
         .name("kybernow-journal-save".into())
         .spawn(move || {
-            let done = crate::journal::save_download(std::path::Path::new(&path));
-            let _ = tx.send(Event::Journal(JournalEvent::Done(done)));
+            let done = crate::journal::save_download(&path);
+            let _ = tx.send(Event::Journal(JournalEvent::Done(id, done)));
         })
         .ok();
 }
@@ -134,17 +134,17 @@ fn step_of(e: &DepositError) -> JournalStep {
 
 /// Par QR code (`journal::deposit` du cœur : compressé, chiffré, déposé) ; puis l'état relu jusqu'à l'ouverture,
 /// l'expiration ou « Terminé ».
-fn by_qr(header: &str, body: &str, relay: &str, stop: &AtomicBool, send: &dyn Fn(JournalEvent)) {
-    send(JournalEvent::Step(JournalStep::Uploading));
+fn by_qr(header: &str, body: &str, relay: &str, stop: &AtomicBool, send: &dyn Fn(JournalStep)) {
+    send(JournalStep::Uploading);
     let deposit = match journal::deposit(relay, header, body) {
         Ok(d) => d,
         Err(e) => {
             log::info!("journal : dépôt impossible ({})", e.detail());
-            send(JournalEvent::Step(step_of(&e)));
+            send(step_of(&e));
             return;
         }
     };
-    send(JournalEvent::Step(JournalStep::Qr { url: deposit.url.clone() }));
+    send(JournalStep::Qr { url: deposit.url.clone() });
     let end = Instant::now() + Duration::from_secs(deposit.expires_in);
     loop {
         // « Terminé » : retiré s'il n'a pas été ouvert (sans effet sinon : le relais l'a déjà effacé).
@@ -153,16 +153,16 @@ fn by_qr(header: &str, body: &str, relay: &str, stop: &AtomicBool, send: &dyn Fn
             return;
         }
         if Instant::now() >= end {
-            send(JournalEvent::Step(JournalStep::Expired));
+            send(JournalStep::Expired);
             return;
         }
         match journal::state(&deposit.relay, &deposit.id, &deposit.owner) {
             Remote::Opened => {
-                send(JournalEvent::Step(JournalStep::Opened));
+                send(JournalStep::Opened);
                 return;
             }
             Remote::Gone => {
-                send(JournalEvent::Step(JournalStep::Expired));
+                send(JournalStep::Expired);
                 return;
             }
             Remote::Waiting | Remote::Unknown => {}

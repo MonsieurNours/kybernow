@@ -3489,7 +3489,7 @@ mod tests {
     }
 
     /// « Envoyer le journal » (docs/link-ui.md, « Réglages de l'app › À propos ») : par QR code au salon et sur le Deck,
-    /// par e-mail au bureau, avec bouton de téléchargement si aucune messagerie ne répond. `KN_SHOTS=dossier` écrit les captures.
+    /// par e-mail au bureau, « Télécharger le journal » sans app d'e-mail. `KN_SHOTS=dossier` écrit les captures.
     #[test]
     fn send_the_log() {
         use crate::app::Action;
@@ -3524,37 +3524,98 @@ mod tests {
                 assert_eq!(app.activate(Target::JournalButton), vec![Action::JournalClose]);
                 assert_eq!(app.journal, None);
             }
-            // Au bureau : préparation, puis bouton de téléchargement si aucune messagerie n'est trouvée.
+            // Au bureau : la préparation, puis « Télécharger le journal » sans app d'e-mail.
             let mut app = demo(en, Layout::Desktop);
             app.go(Screen::Settings);
             assert!(!app.journal_by_qr());
-            let row = app.journal_row();
-            assert!(matches!(row.kind, crate::app::RowKind::Button { .. }));
+            assert!(matches!(app.journal_row().kind, crate::app::RowKind::Button { .. }));
             assert_eq!(app.send_log(), vec![Action::SendLog]);
             assert_eq!(app.journal, Some(JournalStep::Preparing));
             assert!(matches!(app.journal_row().kind, crate::app::RowKind::Info(ref t) if t == crate::journal::preparing()));
             assert!(app.send_log().is_empty(), "une préparation à la fois");
             assert!(app.rows(crate::app::Section::App).iter().any(|r| r.setting == crate::app::Setting::SendLog), "À propos, dans les Réglages de l'app");
 
+            let id = app.journal_id;
             let path = "/tmp/kybernow-journal-test/kybernow-journal.txt".to_string();
-            app.journal_done(JournalDone::Download(path.clone()));
-            assert_eq!(app.journal, Some(JournalStep::Download { path: path.clone() }));
+            let saved = "/home/alice-dupont-martin/Documents/Assistance/KyberNow/decembre-2026/kybernow-journal.txt".to_string();
+            let download = JournalStep::Download { path: path.clone() };
+            let failed = JournalStep::SaveFailed { path: path.clone(), reason: crate::i18n::tr("il n'y a plus de place sur le disque", "the disk is full").into() };
+            assert!(app.journal_done(id, JournalDone::Download(path.clone())).is_empty());
+            assert_eq!(app.journal, Some(download.clone()));
+            // Chaque étape a ses boutons, dans l'écran : « Terminé » à côté tant qu'un fichier attend, aucun pendant
+            // l'enregistrement.
             let mut cv = Canvas::new();
-            cv.resize(1280, 800, 1.0);
-            let hits = ui::draw(&app, &mut cv);
-            let b = hits.iter().find(|(t, _)| *t == Target::JournalButton).expect("bouton de téléchargement").1;
-            assert!(b.x >= 0.0 && b.y >= 0.0 && b.x + b.w <= 1280.0 && b.y + b.h <= 800.0, "{b:?}");
-            assert_eq!(hits.len(), 1, "seul le bouton du panneau se choisit");
+            for (w, h) in [(1280, 800), (560, 480)] {
+                cv.resize(w, h, 1.0);
+                for (i, (step, buttons)) in [
+                    (JournalStep::Preparing, vec![Target::JournalButton]),
+                    (download.clone(), vec![Target::JournalButton, Target::JournalDone]),
+                    (JournalStep::Saving { path: path.clone() }, vec![]),
+                    (JournalStep::Saved { path: saved.clone() }, vec![Target::JournalButton]),
+                    (failed.clone(), vec![Target::JournalButton, Target::JournalDone]),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    app.journal = Some(step.clone());
+                    let hits = ui::draw(&app, &mut cv);
+                    assert_eq!(hits.iter().map(|(t, _)| *t).collect::<Vec<_>>(), buttons, "{step:?}");
+                    for (t, b) in &hits {
+                        assert!(b.x >= 0.0 && b.y >= 0.0 && b.x + b.w <= w as f32 && b.y + b.h <= h as f32, "{step:?} {t:?} {b:?}");
+                    }
+                    if let Some(d) = &dir {
+                        let _ = std::fs::create_dir_all(d);
+                        shot(&mut app, &mut cv, None, d, &format!("journal-bureau-{w}-{i}-{}", if en { "en" } else { "fr" }));
+                    }
+                }
+            }
+            // Au clavier : d'un bouton à l'autre ; « Terminé » renonce, le fichier temporaire est effacé.
+            app.journal = Some(download.clone());
+            app.focus = Target::JournalButton;
+            app.nav(Nav::Right);
+            assert_eq!(app.focus, Target::JournalDone);
+            app.nav(Nav::Left);
+            assert_eq!(app.focus, Target::JournalButton);
+            app.nav(Nav::Right);
+            assert_eq!(app.nav(Nav::Ok), vec![Action::JournalClose, Action::DiscardLog(path.clone())]);
+            assert_eq!(app.journal, None);
+
+            // Une annulation ne dit rien et ramène les boutons ; un échec est dit dans le panneau, et se réessaie.
+            app.toast = None;
+            app.send_log();
+            let id = app.journal_id;
+            app.journal_done(id, JournalDone::Download(path.clone()));
             assert_eq!(app.activate(Target::JournalButton), vec![Action::DownloadLog(path.clone())]);
             assert_eq!(app.journal, Some(JournalStep::Saving { path: path.clone() }));
-            // Un échec ou une annulation garde le fichier et ramène le bouton ; la réussite ferme le panneau.
-            app.journal_done(JournalDone::Failed("enregistrement annulé".into()));
-            assert_eq!(app.journal, Some(JournalStep::Download { path: path.clone() }));
-            let saved = "/home/alice/Downloads/kybernow-journal.txt".to_string();
-            app.journal_done(JournalDone::Saved(saved.clone()));
-            assert_eq!(app.journal, Some(JournalStep::Saved { path: saved }), "le chemin reste affiché jusqu'à « Terminé »");
+            assert!(app.activate(Target::JournalButton).is_empty(), "un enregistrement à la fois");
+            app.journal_done(id, JournalDone::Cancelled { path: path.clone() });
+            assert_eq!(app.journal, Some(download.clone()));
+            app.activate(Target::JournalButton);
+            let JournalStep::SaveFailed { reason, .. } = failed.clone() else { unreachable!() };
+            app.journal_done(id, JournalDone::SaveFailed { path: path.clone(), reason: reason.clone() });
+            assert_eq!(app.journal, Some(failed));
+            assert_eq!(app.activate(Target::JournalButton), vec![Action::DownloadLog(path.clone())]);
+            app.journal_done(id, JournalDone::Saved(saved.clone()));
+            assert_eq!(app.journal, Some(JournalStep::Saved { path: saved.clone() }), "le chemin reste affiché jusqu'à « Terminé »");
+            assert!(app.toast.is_none());
             assert_eq!(app.activate(Target::JournalButton), vec![Action::JournalClose]);
-            assert_eq!(app.journal, None);
+
+            // Fermé (Échap) pendant l'enregistrement, puis un nouvel envoi : la réponse du premier ne touche pas le
+            // panneau du second, et n'est pas perdue.
+            app.send_log();
+            let first = app.journal_id;
+            app.journal_done(first, JournalDone::Download(path.clone()));
+            app.activate(Target::JournalButton);
+            assert_eq!(app.nav(Nav::Back), vec![Action::JournalClose]);
+            app.send_log();
+            assert_eq!(app.journal_done(first, JournalDone::Cancelled { path: path.clone() }), vec![Action::DiscardLog(path.clone())]);
+            assert!(app.toast.is_none(), "une annulation ne dit rien");
+            assert_eq!(app.journal_done(first, JournalDone::SaveFailed { path: path.clone(), reason: reason.clone() }), vec![Action::DiscardLog(path.clone())]);
+            assert!(app.toast.take().is_some_and(|(t, _)| t.contains(&reason)));
+            assert!(app.journal_done(first, JournalDone::Saved(saved.clone())).is_empty());
+            assert!(app.toast.take().is_some_and(|(t, _)| t.contains(&saved)));
+            app.journal_step(first, JournalStep::Expired);
+            assert_eq!((app.journal.clone(), app.journal_preparing), (Some(JournalStep::Preparing), true));
         }
         crate::i18n::force_english(false);
     }
