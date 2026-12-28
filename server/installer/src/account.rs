@@ -191,7 +191,8 @@ impl Admin {
     /// `installer` : avec le jeton de l'installateur, ou seulement celui de l'ordinateur.
     pub(crate) fn call_as(&self, method: &str, path: &str, body: Option<Value>, timeout: Duration, installer: bool) -> Result<Value> {
         let bytes = body.map(|b| b.to_string().into_bytes());
-        let mut headers = vec![("x-kyber-local", self.token.as_str())];
+        // Admin refuse toute écriture sans `x-kyber-admin` (une page web ne peut pas le poser).
+        let mut headers = vec![("x-kyber-local", self.token.as_str()), ("x-kyber-admin", "1")];
         if installer {
             headers.push(("x-kyber-installer", self.installer.as_str()));
         }
