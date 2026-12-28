@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- android:isGame du manifeste. La Shield TV (Android 11) fait passer le son des autres apps par un traitement Dolby
+         qui le retarde de 350 ms ; celui d'un jeu sort en 30 à 50 ms (docs/latence-manettes.md). -->
+    <bool name="is_game">true</bool>
+</resources>

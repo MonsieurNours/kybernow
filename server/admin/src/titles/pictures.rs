@@ -19,7 +19,7 @@ const MAX_DECODED: u64 = 80 * 1024 * 1024;
 /// Ce que l'on sert.
 const COVER: (u32, u32) = (400, 600);
 const ICON: u32 = 256;
-const MAX_SERVED: u64 = 400 * 1024;
+pub const MAX_SERVED: u64 = 400 * 1024;
 
 fn decode(bytes: &[u8]) -> Option<(DynamicImage, ImageFormat)> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
@@ -145,9 +145,8 @@ pub fn clean(dir: &Path, kept: &[String]) {
 }
 
 /// Range dans `dir` une image faite par l'agent ; rend son nom.
-pub fn keep(source: &Path, dir: &Path) -> Option<String> {
-    let bytes = files::read(source, MAX_SERVED)?;
-    let name = accept(&bytes)?;
+pub fn keep(bytes: &[u8], dir: &Path) -> Option<String> {
+    let name = accept(bytes)?;
     let path = dir.join(&name);
     if !path.is_file() {
         std::fs::write(path, bytes).ok()?;
@@ -261,8 +260,8 @@ pub mod tests {
         // Admin la range sous le nom de son contenu.
         let kept = dir.join("gardees");
         std::fs::create_dir_all(&kept).unwrap();
-        assert!(keep(&made.join(icons[0].image.as_ref().unwrap()), &kept).is_some_and(|n| kept.join(n).is_file()));
-        assert_eq!(keep(&dir.join("b.jpg"), &kept), None);
+        assert!(keep(&std::fs::read(made.join(icons[0].image.as_ref().unwrap())).unwrap(), &kept).is_some_and(|n| kept.join(n).is_file()));
+        assert_eq!(keep(b"x", &kept), None);
         let _ = (games, std::fs::remove_dir_all(dir));
     }
 }

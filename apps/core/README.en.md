@@ -45,6 +45,7 @@ The core depends on no system: nothing in it calls AppKit, UIKit, Win32 or Core 
 | `src/micro.rs` | The device's microphone, sent to the computer ([docs/micro.en.md](../../docs/micro.en.md)): resampling to 48 kHz, 10 ms frames, Opus voice (32 kbit/s, error correction), state for the apps (below) |
 | `rules/` | The `kybernow-rules` crate (`kybernow_core::rules`): the pure rules shared by the apps, with no dependency at all (below, “Rules shared by the apps”) |
 | `src/discovery.rs` | Stations found on the network: one way to read Admin's Bonjour announcement (below); the name shown is the announcement's `name`, never the instance name (“PC-DE-MATTHIEU · 3f9a”): without `name`, `instance_label` (the instance without the fingerprint or a conflict's “(2)”) |
+| `src/decoder.rs` | The decoder that stays silent, hangs or gives up: what to try next, and what the device remembers (`Ladder`, `Memory`; Android for now) |
 | `src/frames.rs` | The picture stream as the app's decoder sees it: what to do with each packet (below, “Rules shared by the apps”) |
 | `src/plan.rs` | A session's plan: settings and mode asked of the computer from the user's choices, and the shared values for the interfaces (below) |
 | `build.rs` | libopus through pkg-config when it knows it; otherwise the executable links it itself |

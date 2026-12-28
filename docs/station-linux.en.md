@@ -70,6 +70,8 @@ kynputserver injects keyboard, mouse and controllers through `/dev/uinput`, on X
 
 **Absolute pointer on Wayland** (Linux Kyber patch 0002): on Wayland, no program can place the pointer (XTest only moves Xwayland's). kynput therefore plugs a second uinput device, « KyberNow pointeur », with two absolute axes and a mouse's buttons: udev classes it as an absolute mouse (like a virtual machine's tablet) and the compositor spreads it over its whole desktop. Its axes cover the box around the displays the Station announces (places written by the agent). While it holds the pointer, clicks and wheel go through it (GNOME does not apply another mouse's clicks in that case); a relative move (captured pointer, games) hands back to the relative mouse. On X11, nothing changes (XTest).
 
+**Wheel** (Linux Kyber patch 0014): both uinput mice (« Kyber mouse » and « KyberNow pointeur ») send the wheel the way the kernel does, in high resolution (`REL_WHEEL_HI_RES`, `REL_HWHEEL_HI_RES`, 120 per notch) and in classic notches (`REL_WHEEL`, `REL_HWHEEL`, one every 120), in the same frame. Kyber announced the high resolution without sending it: libinput worked it out from the notches up to 1.29, and no longer does for a virtual device since 1.30 (Fedora 45: 1.33.1). GNOME only listens to the high resolution: nothing scrolled any more, from any app. A touchpad's small steps go out at once, without waiting for a whole notch. To check: `sudo libinput debug-events` shows `POINTER_SCROLL_WHEEL` at each notch.
+
 ### Controllers
 
 Linux Kyber patch 0005. As on Windows and the Mac, a PlayStation controller on the device (Sony: DualShock 3 and 4, DualSense, DualSense Edge) becomes a DualSense on the computer, any other an Xbox 360 controller; Admin's “All controllers as Xbox 360” setting (`gamepad_force_xbox360`) makes them all Xbox.
@@ -209,6 +211,7 @@ Kept in `server/linux/kyber-patches`, applied after the common patches by `serve
 | `0011-kyavservice-pyrowave-linux` | kyavserver accepts PyroWave on Linux, with this encoder |
 | `0012-kycontroller-pyrowave-linux` | kycontroller offers PyroWave on a Linux Station |
 | `0013-kyavservice-ecrans-wayland` | Display `source = "wayland:NAME"` captured by libavgrab (wlr-screencopy) by its name, a picture every frame even when still, shared memory with x264 (Sway, Hyprland) |
+| `0014-kynput-molette-linux` | Wheel in high resolution and in classic notches, like the kernel: without it, nothing scrolls with libinput 1.30 and later (Fedora 45); smooth touchpad |
 
 ## Building
 

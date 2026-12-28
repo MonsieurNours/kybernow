@@ -58,6 +58,9 @@ const PICTURES_WITHIN: Duration = Duration::from_secs(12);
 /// Entre deux regards sur les dossiers des jeux, puis entre deux lectures.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 const READ_EVERY: Duration = Duration::from_secs(120);
+/// Relue au moins une fois par jour (secondes) : une autre personne a pu
+/// ouvrir l'ordinateur, une app se ranger dans un sous-dossier du menu.
+const READ_AT_LEAST: u64 = 24 * 3600;
 /// Tour de veille : une app encore ouverte pour un appareil qui n'est plus en session.
 const TICK: Duration = Duration::from_secs(2);
 
@@ -300,7 +303,10 @@ pub trait Computer: Send + Sync {
     fn close(&self, launch: &Launch, pid: Option<u32>) -> Result<Value>;
     /// Ouvre un jeu par son identifiant, relu dans sa bibliothèque.
     fn open_title(&self, id: &str) -> Result<Opened>;
-    fn runs_in(&self, dir: &Path) -> bool;
+    /// Un programme de ce dossier tourne.
+    fn runs_in(&self, dir: &Path) -> Option<u32>;
+    /// Celui-là tourne encore.
+    fn still_in(&self, pid: u32, dir: &Path) -> bool;
 }
 
 struct ThisComputer;
@@ -321,8 +327,11 @@ impl Computer for ThisComputer {
     fn open_title(&self, id: &str) -> Result<Opened> {
         platform::open_title(id)
     }
-    fn runs_in(&self, dir: &Path) -> bool {
-        titles::procs::running_in(dir).is_some()
+    fn runs_in(&self, dir: &Path) -> Option<u32> {
+        titles::procs::running_in(dir)
+    }
+    fn still_in(&self, pid: u32, dir: &Path) -> bool {
+        titles::procs::still_in(pid, dir)
     }
 }
 
@@ -439,6 +448,9 @@ impl Launcher {
             Ok(agent) => {
                 let icons = self.icons_dir();
                 let _ = std::fs::create_dir_all(&icons);
+                // L'agent dit où il a mis ses fichiers : on les lit avec les
+                // droits de l'utilisateur, jamais avec ceux du service.
+                let read_as_user = |path: &Path, max: u64| platform::as_user(|| titles::files::read(path, max)).flatten();
                 let mut kept = Vec::new();
                 for icon in agent.apps.iter().filter_map(|a| a.icon.as_deref()).chain(agent.suggestions.iter().filter_map(|s| s.icon.as_deref())) {
                     if !icon_name_ok(icon) {
@@ -446,7 +458,7 @@ impl Launcher {
                     }
                     // Décodée et réécrite : l'image vient d'un autre programme.
                     let from = Path::new(&agent.icons_dir).join(icon);
-                    let Some(bytes) = titles::files::read(&from, MAX_ICON).and_then(|b| pictures::icon(&b)) else { continue };
+                    let Some(bytes) = read_as_user(&from, MAX_ICON).and_then(|b| pictures::icon(&b)) else { continue };
                     if std::fs::write(icons.join(icon), bytes).is_err() {
                         continue;
                     }
@@ -491,8 +503,12 @@ impl Launcher {
                 let pictures_dir = self.pictures_dir();
                 let _ = std::fs::create_dir_all(&pictures_dir);
                 let titles = titles::assemble(&catalogue, library.games, &mut |name, game| {
-                    let source = if game { pictures::made(&library.pictures_dir, name)? } else { icons.join(name) };
-                    pictures::keep(&source, &pictures_dir)
+                    let bytes = if game {
+                        read_as_user(&pictures::made(&library.pictures_dir, name)?, pictures::MAX_SERVED)?
+                    } else {
+                        titles::files::read(&icons.join(name), pictures::MAX_SERVED)?
+                    };
+                    pictures::keep(&bytes, &pictures_dir)
                 });
                 pictures::clean(&pictures_dir, &titles.iter().filter_map(|t| t.image.clone()).collect::<Vec<_>>());
                 catalogue.titles = Some(titles);
@@ -561,8 +577,11 @@ impl Launcher {
                 return;
             }
             let c = me.catalogue();
-            let changed = c.titles.is_none() || c.unfinished || me.stale.load(std::sync::atomic::Ordering::SeqCst) || titles::signature(&c.watched) != c.signature;
-            if changed {
+            let known = c.titles.is_some() && !c.unfinished && !me.stale.load(std::sync::atomic::Ordering::SeqCst) && now_secs().saturating_sub(c.refreshed_at) < READ_AT_LEAST;
+            // Ces dossiers sont ceux de l'utilisateur : regardés avec ses droits.
+            // Personne d'ouvert : la liste gardée reste.
+            let same = || platform::as_user(|| titles::signature(&c.watched)).is_none_or(|s| s == c.signature);
+            if !known || !same() {
                 me.refresh();
             }
         });
@@ -838,17 +857,21 @@ impl Launcher {
     }
 
     /// Un jeu demandé : le voir ouvert, puis le voir se fermer. Un relevé des
-    /// processus toutes les 3 s jusqu'à ce qu'il s'ouvre, toutes les 20 s ensuite.
+    /// processus toutes les 3 s jusqu'à ce qu'il s'ouvre ; ensuite, un regard
+    /// toutes les 20 s sur ce seul processus.
     fn follow(&self, turn: u64, dir: &Path, asked: Asked) {
         let started = Instant::now();
-        while !self.computer.runs_in(dir) {
+        let mut pid = loop {
+            if let Some(pid) = self.computer.runs_in(dir) {
+                break pid;
+            }
             // Une mise à jour peut durer : on ne dit pas « pas vu » pendant ce temps.
             let silent = asked != Asked::Updating && started.elapsed() >= self.pace.seen_within;
             if !self.tell(turn, |t| if silent { t.state = TitleState::Silent }) || started.elapsed() >= self.pace.give_up {
                 return;
             }
             std::thread::sleep(if silent { self.pace.look * 5 } else { self.pace.look });
-        }
+        };
         let opened = self.tell(turn, |t| {
             if t.state != TitleState::Front {
                 t.state = TitleState::Open;
@@ -863,12 +886,14 @@ impl Launcher {
             if !self.tell(turn, |_| {}) {
                 return;
             }
-            // Un programme de démarrage peut laisser la place au jeu : on regarde deux fois.
-            if !self.computer.runs_in(dir) {
-                std::thread::sleep(self.pace.look);
-                if !self.computer.runs_in(dir) {
-                    break;
-                }
+            if self.computer.still_in(pid, dir) {
+                continue;
+            }
+            // Un programme de démarrage a pu laisser la place au jeu.
+            std::thread::sleep(self.pace.look);
+            match self.computer.runs_in(dir) {
+                Some(next) => pid = next,
+                None => break,
             }
         }
         let ended = self.state.lock().unwrap().title.as_mut().filter(|t| t.turn == turn).map(|t| {
@@ -1142,6 +1167,11 @@ mod platform {
             args.push(exe.clone());
         }
         agent::run_as_user(&args, AGENT_TIMEOUT_MS)
+    }
+
+    /// Avec les droits de l'utilisateur de la session ; `None` : personne.
+    pub fn as_user<T>(f: impl FnOnce() -> T) -> Option<T> {
+        agent::ConsoleUser::open().ok()?.act(f).ok()
     }
 
     /// L'agent relit la bibliothèque avec le compte de l'utilisateur.
@@ -1890,6 +1920,11 @@ mod platform {
         Ok(AgentCatalogue { user: Some("dev".into()), apps, suggestions, roots: sim_tree(&dir), icons_dir: icons.display().to_string(), library: sim_library(&dir) })
     }
 
+    /// Admin tourne déjà avec le compte de l'utilisateur.
+    pub fn as_user<T>(f: impl FnOnce() -> T) -> Option<T> {
+        Some(f())
+    }
+
     /// Une bibliothèque de démonstration, aux titres inventés.
     fn sim_library(dir: &Path) -> Library {
         use titles::Source::{Epic, Gog, Steam, Ubisoft};
@@ -2105,8 +2140,11 @@ mod tests {
             };
             Ok(Opened { asked, dir: Some("/jeux/x".into()), launcher: Some("Steam".into()) })
         }
-        fn runs_in(&self, _: &Path) -> bool {
-            self.0.runs.load(Ordering::SeqCst)
+        fn runs_in(&self, _: &Path) -> Option<u32> {
+            self.0.runs.load(Ordering::SeqCst).then_some(7)
+        }
+        fn still_in(&self, pid: u32, dir: &Path) -> bool {
+            self.runs_in(dir) == Some(pid)
         }
     }
 

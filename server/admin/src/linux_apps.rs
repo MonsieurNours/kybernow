@@ -528,7 +528,8 @@ mod station {
     /// Lance `argv` dans son propre service de l'utilisateur.
     fn run_in_unit(unit: &str, argv: &[String]) -> Result<()> {
         let mut cmd = Command::new("systemd-run");
-        cmd.args(["--user", "--collect", "--quiet", "--property=TimeoutStopSec=10"]).arg(format!("--unit={unit}"));
+        // Sans description, le journal du système garderait la commande, donc le titre.
+        cmd.args(["--user", "--collect", "--quiet", "--property=TimeoutStopSec=10", "--description=KyberNow"]).arg(format!("--unit={unit}"));
         // Le bureau a donné ces variables au gestionnaire de l'utilisateur ;
         // passées quand même, au cas où.
         for var in ["DISPLAY", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS"] {

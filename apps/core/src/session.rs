@@ -572,6 +572,10 @@ pub trait Platform: Send + Sync {
     /// Où en est le titre choisi à l'accueil (docs/titres.md), à chaque
     /// changement ; le texte : [`crate::titles::Progress::text`].
     fn on_title(&self, _progress: &crate::titles::Progress) {}
+    /// L'image est revenue dans un autre format ou une autre définition, que
+    /// le décodeur de l'appareil suit ([`Session::decoder_fallback`]) : `text`,
+    /// l'avis bref de link-ui, une fois, avec la première image.
+    fn on_decoder_fallback(&self, _text: &str) {}
     /// Le micro de l'appareil (docs/micro.md) : à chaque changement d'état.
     /// L'app capte tant que [`crate::micro::MicState::capturing`] et donne
     /// ses échantillons à [`Session::push_microphone`]. Jamais appelé sans
@@ -783,6 +787,12 @@ enum Msg {
     LinkMbps,
     /// PyroWave : le décodeur de l'app ne s'ouvre pas ([`Session::pyrowave_failed`]).
     PyroWaveFailed,
+    /// Le décodeur de l'app essaie autre chose ([`Session::decoder_retrying`]).
+    DecoderRetrying(bool),
+    /// Le format ou la définition qu'il faut à l'appareil ([`Session::decoder_fallback`]).
+    DecoderFallback(crate::decoder::Fallback),
+    /// Plus rien à essayer ([`Session::decoder_failed`]).
+    DecoderFailed(bool),
     /// Taille des images décodées par l'app.
     DecodedSize(u32, u32),
     /// Écran choisi dans la barre.
@@ -1725,6 +1735,34 @@ impl Session {
         self.send(Msg::PyroWaveFailed);
     }
 
+    /// Les images arrivent, mais le décodeur de l'appareil n'en montre aucune
+    /// et l'app en essaie une autre ouverture ([`crate::decoder::Ladder`]) :
+    /// la veille « aucune image en 4 s » repart, et l'absence d'image sur ce
+    /// flux-ci ne sera pas reprochée à l'ordinateur, sauf si l'appareil a déjà
+    /// affiché ce format (`decoded_before`, [`crate::decoder::Ladder::decoded_before`]).
+    pub fn decoder_retrying(&self, decoded_before: bool) {
+        self.send(Msg::DecoderRetrying(decoded_before));
+    }
+
+    /// Ce que la session doit changer pour que l'appareil décode
+    /// ([`crate::decoder::Ladder::fallback`]) : l'image en H.264, ou une
+    /// définition que le décodeur logiciel suit. Pour cette session seulement,
+    /// les réglages ne changent pas ; un autre « Format vidéo » choisi ensuite
+    /// l'annule. Dit avant la première image (ce que l'appareil a retenu), il
+    /// sert dès le premier flux, sans avis.
+    pub fn decoder_fallback(&self, fallback: crate::decoder::Fallback) {
+        self.send(Msg::DecoderFallback(fallback));
+    }
+
+    /// Aucun décodeur de l'appareil n'affiche l'image : la session finit avec
+    /// la raison et un autre format à essayer ([`crate::decoder::failed_text`]).
+    /// S'il a déjà affiché ce format (`decoded_before`), ce sont peut-être les
+    /// images de l'ordinateur qui ne se décodent plus : la Station est d'abord
+    /// redémarrée, une fois, comme pour une image qui n'arrive pas.
+    pub fn decoder_failed(&self, decoded_before: bool) {
+        self.send(Msg::DecoderFailed(decoded_before));
+    }
+
     /// Change de profil pendant la session (barre) : nouveau débit sur-le-champ,
     /// ou flux relancé si le format, le 4:4:4 ou le transport changent.
     pub fn set_settings(&self, settings: StreamSettings) {
@@ -2031,6 +2069,14 @@ struct Worker {
     /// ([`Session::pyrowave_failed`]) : le format de repli pour le reste de
     /// la session.
     pyrowave_failed: bool,
+    /// Ce qu'il faut au décodeur de l'appareil ([`Session::decoder_fallback`]).
+    decoder_fallback: crate::decoder::Fallback,
+    /// Les images de ce flux arrivent, c'est le décodeur de l'appareil qui
+    /// n'en montre pas ; `true` : il a pourtant déjà affiché ce format. `None`
+    /// à chaque nouveau flux : la Station peut être en faute sur celui-là.
+    decoder_trouble: Option<bool>,
+    /// L'avis du repli, montré avec la première image.
+    decoder_notice: Option<String>,
     /// PyroWave : « Débit maximal » de la Station (`info.pyrowave.max_mbps`).
     station_pyrowave_max: Option<u32>,
     /// PyroWave : débit du lien donné par l'app (0 : inconnu), partagé avec
@@ -2278,6 +2324,9 @@ impl Worker {
             station_hdr: None,
             station_pyrowave: false,
             pyrowave_failed: false,
+            decoder_fallback: crate::decoder::Fallback::default(),
+            decoder_trouble: None,
+            decoder_notice: None,
             station_pyrowave_max: None,
             link_mbps: Arc::new(AtomicU32::new(0)),
             watch_display: Arc::new(AtomicU32::new(0)),
@@ -2819,7 +2868,7 @@ impl Worker {
     /// Station (lue au début d'une session d'hôte ; l'ami d'un prêt ne la lit
     /// pas : Kyber repasse en SDR ce qu'il ne peut pas faire), format, décodeur.
     fn hdr_allowed(&self) -> bool {
-        if !self.params.settings.hdr || self.guest.is_some() {
+        if !self.params.settings.hdr || self.guest.is_some() || self.decoder_fallback.h264 {
             return false;
         }
         let lent = crate::console::HdrInfo { available: true, reason: None };
@@ -3854,6 +3903,11 @@ impl Worker {
         if self.hdr_format_on() {
             s = crate::profile::hdr_format(&s, self.capabilities().unwrap_or(Capabilities { hevc: true, ..Capabilities::default() }));
         }
+        // Après le HDR (qui voudrait le HEVC) : l'image repasse en SDR avec lui (`hdr_allowed`).
+        if self.decoder_fallback.h264 && self.guest.is_none() && s.codec != Codec::PyroWave {
+            s.codec = Codec::H264;
+            s.yuv444 = false;
+        }
         s
     }
 
@@ -3868,6 +3922,69 @@ impl Worker {
         warn!("PyroWave : le décodeur de l'appareil ne s'ouvre pas, {} pour le reste de la session", to.codec.label());
         self.platform.on_pyrowave_fallback(to.codec, &crate::pyrowave::fallback_text(to.codec, i18n::current()));
         true
+    }
+
+    /// [`Session::decoder_fallback`] : le format, et la définition (écran
+    /// virtuel de l'hôte), relancent l'image quand ils changent.
+    fn on_decoder_fallback(&mut self, f: crate::decoder::Fallback) {
+        if f == self.decoder_fallback {
+            return;
+        }
+        let (before, was) = (self.effective().codec, self.decoder_fallback);
+        self.decoder_fallback = f;
+        let after = self.effective().codec;
+        warn!("décodeur de l'appareil : {f:?}, image en {} pour la session", after.label());
+        if self.streaming.is_none() {
+            // Retenu d'une session d'avant : dès le premier flux, sans avis.
+            return;
+        }
+        if after != before {
+            self.decoder_notice = Some(crate::decoder::fallback_text(before, i18n::current()));
+        }
+        if let Some(level) = f.level.filter(|_| f.level != was.level) {
+            let mode = crate::decoder::software_mode(self.requested, level);
+            if mode != self.requested && self.plan.is_empty() && self.host_only(HostOnly::Adapt) && !self.adapting && self.virtual_display() {
+                self.decoder_notice.get_or_insert_with(|| t("share.image_lag", &[]));
+                self.readapt(mode, false);
+                return;
+            }
+        }
+        // Déjà à la portée d'un décodeur logiciel : l'app l'a ouvert sur ce flux.
+        if after == before && f.level == Some(0) {
+            return;
+        }
+        self.restart_streaming(Duration::from_millis(300));
+        if after != before && self.obtained(self.primary_screen()) {
+            // Le H.264 n'a pas de HDR : la Station remet l'écran en SDR.
+            self.hdr_changed();
+        }
+    }
+
+    /// La fin quand le décodeur de l'appareil n'affiche rien. Rien qu'un
+    /// redémarrage de la Station réparerait, sauf s'il a déjà affiché ce
+    /// format : elle est alors redémarrée, une fois.
+    fn decoder_failure(&self, decoded_before: bool) -> Failure {
+        let cause = (decoded_before && !self.station_restarted).then_some(Cause::NoImage);
+        Failure { text: self.decoder_failure_text(), cause, relay: None }
+    }
+
+    fn decoder_failure_text(&self) -> String {
+        let mut tried = vec![{
+            let mut asked = self.params.settings.codec;
+            if asked == Codec::PyroWave {
+                asked = crate::profile::pyrowave_fallback(self.capabilities().unwrap_or_default());
+            }
+            asked
+        }];
+        let now = self.effective().codec;
+        if !tried.contains(&now) {
+            tried.push(now);
+        }
+        // Un invité lit le format de l'hôte : rien à choisir chez lui.
+        if self.guest.is_some() {
+            return t("share.unreadable", &[("format", now.label())]);
+        }
+        crate::decoder::failed_text(&tried, self.capabilities().unwrap_or_default(), i18n::current())
     }
 
     /// Débit du profil pour le flux en cours : sur la somme des pixels par
@@ -4169,6 +4286,10 @@ impl Worker {
                     let before = self.effective();
                     // Le HDR est un choix à part (`set_hdr`) : un profil le garde.
                     s.hdr = self.params.settings.hdr;
+                    // Un autre format choisi à la main : celui de l'appareil repart de zéro.
+                    if s.codec != self.params.settings.codec {
+                        self.decoder_fallback = crate::decoder::Fallback::default();
+                    }
                     self.params.settings = s.clone();
                     // Profil choisi à la main : le repli de la session repart de zéro,
                     // le débit automatique aussi.
@@ -4215,6 +4336,16 @@ impl Worker {
                         self.apply_bitrate();
                     }
                 }
+                Ok(Msg::DecoderRetrying(decoded_before)) => {
+                    self.decoder_trouble = Some(decoded_before);
+                    // Rouvert par l'app, il attend une image clé : pas une perte à réparer.
+                    self.keyframe = None;
+                    if self.image_deadline.is_some() {
+                        self.image_deadline = Some(Instant::now() + Duration::from_secs(4));
+                    }
+                }
+                Ok(Msg::DecoderFallback(f)) => self.on_decoder_fallback(f),
+                Ok(Msg::DecoderFailed(decoded_before)) => return Some(self.decoder_failure(decoded_before)),
                 Ok(Msg::DecodedSize(w, h)) => self.decoded(w, h),
                 Ok(Msg::PickDisplay(id)) => {
                     if self.streaming.as_ref().map(|d| d.id) != Some(id) {
@@ -4318,6 +4449,11 @@ impl Worker {
                     return Some(e);
                 }
             }
+            if self.decoder_notice.is_some() && self.streaming.is_some() && self.has_image.load(Ordering::Relaxed)
+                && let Some(text) = self.decoder_notice.take()
+            {
+                self.platform.on_decoder_fallback(&text);
+            }
             if self.ceiling_pending && self.streaming.is_some() && self.has_image.load(Ordering::Relaxed) {
                 self.ceiling_pending = false;
                 if let Some(mbps) = self.encoder_step {
@@ -4407,6 +4543,7 @@ impl Worker {
         }
         if self.has_image.load(Ordering::Relaxed) {
             self.image_deadline = None;
+            self.decoder_trouble = None;
             // Une image est là : les relances sans image repartent de zéro. Trois
             // de suite au plus, pas trois sur toute la session (une relance de
             // temps en temps, Wi-Fi qui perd des paquets, finissait par l'arrêter).
@@ -4478,6 +4615,9 @@ impl Worker {
         if self.streaming.is_some() && self.start_at.is_none() {
             self.no_image += 1;
             if self.no_image > 3 {
+                if let Some(decoded_before) = self.decoder_trouble {
+                    return Some(self.decoder_failure(decoded_before));
+                }
                 return Some(Failure::no_image(t("session.no_image", &[])));
             }
             warn!("aucune image : flux relancé ({}/3)", self.no_image);
@@ -5452,8 +5592,7 @@ impl Worker {
         self.last_shown = Some(display);
         self.streaming_fallback = self.fallback;
         self.keyframe = None;
-        self.has_image.store(false, Ordering::Relaxed);
-        self.image_deadline = self.params.recovery.watch_image.then(|| Instant::now() + Duration::from_secs(4));
+        self.image_expected();
         self.status(Status::FirstImages);
         // Caméra de l'appareil (correctif 0085) : demandée à chaque départ,
         // jamais pour un invité d'un partage.
@@ -5479,6 +5618,14 @@ impl Worker {
             }
         }
         self.refresh_restore_offer();
+    }
+
+    /// Un flux neuf part : sa première image est attendue, et rien de ce que
+    /// le décodeur de l'appareil a dit du précédent ne vaut pour lui.
+    fn image_expected(&mut self) {
+        self.has_image.store(false, Ordering::Relaxed);
+        self.decoder_trouble = None;
+        self.image_deadline = self.params.recovery.watch_image.then(|| Instant::now() + Duration::from_secs(4));
     }
 
     fn stop_streaming(&mut self) {
@@ -6042,6 +6189,9 @@ mod tests {
         fn on_pyrowave_fallback(&self, codec: Codec, text: &str) {
             self.fallbacks.lock().unwrap().push((codec, text.to_owned()));
         }
+        fn on_decoder_fallback(&self, text: &str) {
+            self.fallbacks.lock().unwrap().push((Codec::H264, text.to_owned()));
+        }
         fn on_recording(&self, state: &crate::recording::RecordingState, notice: Option<&str>, _computer: Option<&str>) {
             self.recordings.lock().unwrap().push((state.active, notice.map(str::to_owned)));
         }
@@ -6124,6 +6274,78 @@ mod tests {
         w.has_image.store(true, Ordering::Relaxed);
         assert!(w.watch_image(Instant::now()).is_none());
         assert_eq!(w.no_image, 0);
+    }
+
+    /// Bbox 4K, Freebox Player (12/2026) : le décodeur de l'appareil reste
+    /// muet. La session passe en H.264, laisse à l'app le temps d'essayer, et
+    /// finit sans jamais accuser ni redémarrer la Station.
+    #[test]
+    fn decodeur_de_l_appareil_muet() {
+        i18n::set_current(Lang::Fr);
+        let flux = |w: &mut Worker| {
+            w.streaming = Some(display(1, 0, 0, 1920, 1080));
+            w.has_image.store(false, Ordering::Relaxed);
+        };
+        let h264 = crate::decoder::Fallback { h264: true, level: None };
+        let (mut w, _) = worker(crate::profile::Profile::Bureau, two_screens(0));
+        assert_eq!((w.effective().codec, w.effective().yuv444), (Codec::Hevc, true));
+        flux(&mut w);
+        w.on_decoder_fallback(h264);
+        assert_eq!((w.effective().codec, w.effective().yuv444), (Codec::H264, false));
+        assert!(w.start_at.is_some() && w.streaming.is_none(), "image relancée");
+        assert_eq!(w.decoder_notice.as_deref(), Some("Image en H.264\u{202f}: cet appareil n'a pas pu démarrer le HEVC."));
+        assert_eq!(w.params.settings.codec, Codec::Hevc, "le réglage ne change pas");
+        // La même chose redite : rien ne repart.
+        w.start_at = None;
+        flux(&mut w);
+        w.on_decoder_fallback(h264);
+        assert!(w.start_at.is_none() && w.streaming.is_some());
+        // HDR : jamais en H.264.
+        w.params.settings.hdr = true;
+        assert!(!w.hdr_allowed());
+        // Plus rien à essayer : la raison, et pas de redémarrage de la Station.
+        w.prepared_ok = true;
+        let f = w.decoder_failure(false);
+        assert_eq!(f.text, "cet appareil n'arrive pas à afficher l'image en HEVC ni en H.264. Essayez une définition plus basse dans les réglages de l'ordinateur (Image, Définition)");
+        assert!(!w.restart_wanted(&f));
+        // L'appareil a déjà affiché ce format : la Station est redémarrée, une seule fois.
+        assert!(w.restart_wanted(&w.decoder_failure(true)));
+        w.station_restarted = true;
+        assert!(w.decoder_failure(true).cause.is_none());
+        w.station_restarted = false;
+        // La veille du cœur aussi, après trois relances.
+        w.image_expected();
+        w.decoder_trouble = Some(false);
+        w.no_image = 3;
+        let f = w.no_image_restart().unwrap();
+        assert!(f.text.starts_with("cet appareil") && !w.restart_wanted(&f));
+        // Le décodeur s'est plaint d'un flux d'avant, mais sur celui-ci rien n'arrive :
+        // la Station est en faute, et redémarrée.
+        w.image_expected();
+        flux(&mut w);
+        w.no_image = 3;
+        let f = w.no_image_restart().unwrap();
+        assert!(f.text.starts_with("l'ordinateur n'envoie pas d'image") && w.restart_wanted(&f), "{f:?}");
+        // Sans rien dit par l'app : comme avant, l'ordinateur et la Station.
+        let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        w.prepared_ok = true;
+        flux(&mut w);
+        w.no_image = 3;
+        let f = w.no_image_restart().unwrap();
+        assert!(f.text.starts_with("l'ordinateur n'envoie pas d'image") && w.restart_wanted(&f));
+        // Retenu d'une session d'avant : dès le premier flux, sans avis.
+        let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        w.on_decoder_fallback(h264);
+        assert_eq!(w.effective().codec, Codec::H264);
+        assert!(w.decoder_notice.is_none() && w.start_at.is_none() && w.decoder_trouble.is_none());
+        // PyroWave se décode à part : pas concerné.
+        w.params.settings.codec = Codec::PyroWave;
+        w.params.settings.profile = None;
+        w.params.capabilities = Some(Capabilities { hevc: true, pyrowave: true, ..Capabilities::default() });
+        w.station_pyrowave = true;
+        if crate::profile::PYROWAVE_KYBER {
+            assert_eq!(w.effective().codec, Codec::PyroWave);
+        }
     }
 
     /// Deux écrans côte à côte, « Cet écran » = `current`, Station à quatre écrans.
