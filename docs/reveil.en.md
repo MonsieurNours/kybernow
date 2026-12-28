@@ -41,6 +41,8 @@ An address range proves nothing: 192.168.1.0/24 is that of millions of homes. Tw
 
 The packet leaves three times, broadcast, from the Station's address on that network and only for the cards that are on it.
 
+**What the app must have seen.** The cards and the ticket are learnt when the app sees the computer **on its network**. A computer always opened through the relay cannot be woken from this device.
+
 ## Limits
 
 Per device and per computer: one request every 10 seconds; per device, 10 in 10 minutes; per computer to wake, 20; overall, 60. Beyond that: `429 too_soon`, with the wait. At most 16 introduced computers.
@@ -94,9 +96,9 @@ In “Sleep and wake” (Link, trusted device) and in Admin, System page.
 
 ## In the core
 
-- `wake::run(cards)`: the whole wake-up. Returns an `Outcome`: `sent()`, `by`, `text(language)` (while waiting), `silent(language, name)` (the computer did not come back). Off the interface thread.
+- `wake::run(cards, away)`: the whole wake-up. `away`: the other computers “Away from home”, each through its relay route; the core asks them at that moment. Returns an `Outcome`: `sent()`, `by`, `text(language)` (while waiting), `silent(language, name)` (the computer did not come back). Off the interface thread.
 - The app **keeps the cards as they are**, `pass` included, and never writes it to a log.
-- The core alone remembers the computers that have just answered `info` (3 minutes) and introduces them to each other. Nothing to do in the apps.
+- The core alone remembers the computers that have just answered `info` (3 minutes) and introduces them to each other. Away from home, an app only asks the relay whether they are present: hence `away`.
 - Settings: `computer::Waking::read`, `Console::set_wakes_others`, `set_woken_by`, `set_wakes`, `forget_wake_computer`.
 
 ## Between versions

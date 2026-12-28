@@ -5689,6 +5689,11 @@ impl App {
         self.waking.as_ref().is_some_and(|(h, t)| h == id && t.elapsed().as_secs() < 120)
     }
 
+    /// Les autres ordinateurs « Hors de chez vous » : le réveil d'un ordinateur se leur demande par le relais.
+    pub fn away_hosts(&self, but: &str) -> Vec<Host> {
+        self.store.hosts.iter().filter(|h| h.id != but && self.live.get(&h.id).is_some_and(|l| l.online == Online::Away)).cloned().collect()
+    }
+
     /// Hors ligne, après « Réveiller l'ordinateur » : à la place de la phrase du profil.
     pub fn wake_note(&self, id: &str) -> Option<&str> {
         let (_, text, silent) = self.wake_note.as_ref().filter(|(h, ..)| h == id)?;

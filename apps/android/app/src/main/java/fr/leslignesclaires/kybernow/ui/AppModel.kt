@@ -70,7 +70,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 /** Ce qu'on demande à la Station depuis cet appareil (rubrique « Station »). */
 enum class StationAction { RESTART, UPDATE }
@@ -404,7 +403,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * La console du test, celle que l'app utilise pour cet ordinateur : le compte KyberNow (réseau, sinon relais), le
+     * La console du test (ou d'un réveil), celle que l'app utilise pour cet ordinateur : le compte KyberNow (réseau, sinon relais), le
      * relais quand l'ordinateur n'est joignable que par lui (« Hors de chez vous »), sinon Admin sur le réseau.
      */
     private fun testConsole(h: Host, away: Boolean): ConsoleClient? = when {
@@ -831,7 +830,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _waking.value = _waking.value + id
         viewModelScope.launch {
             _wakeNotes.value = _wakeNotes.value - id
-            val outcome = withContext(Dispatchers.IO) { Native.wake(WakeTarget.toJson(targets), h.name) }?.let { runCatching { JSONObject(it) }.getOrNull() }
+            // Hors de chez soi, les autres ordinateurs ne se joignent que par le relais.
+            val away = hosts.value.filter { it.id != id && _status.value[it.id]?.away == true }.mapNotNull { testConsole(it, away = true) }
+            val outcome = ConsoleClient.wake(targets, h.name, away)
             outcome?.optString("text")?.takeIf { it.isNotEmpty() }?.let { _wakeNotes.value = _wakeNotes.value + (id to it) }
             if (outcome?.optBoolean("sent") != true) {
                 // Rien n'est parti : pas deux minutes de « Réveil de l'ordinateur… » pour rien, on réessaie tout de suite (AND-21).

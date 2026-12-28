@@ -18,7 +18,7 @@
     "check": "Check that it is asleep, connected to the router by cable, and has wake over the network turned on.",
     "none_on": "None of your other computers is on to send the request from its network.",
     "unknown": "None of the computers you have switched on is on its network, or knows it yet.",
-    "no_pass": "For another computer to wake this one, update KyberNow Station on it, then find it online once.",
+    "no_pass": "For another computer to wake this one, update KyberNow Station on it, then open the app once on its network.",
     "chosen_off": "The computer chosen in “Woken by” is not on.",
     "too_old": "Update KyberNow Station on {par} so that it can wake your other computers.",
     "no_target": "the computer’s network card is unknown: the app learns it from KyberNow Station (0.5.0 or later) while the computer is on",

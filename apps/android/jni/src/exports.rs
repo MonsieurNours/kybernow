@@ -12,7 +12,7 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JString};
+use jni::objects::{JByteArray, JClass, JFloatArray, JLongArray, JObject, JString};
 use jni::sys::{jboolean, jdouble, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use ndk::native_window::NativeWindow;
@@ -474,15 +474,21 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wakeParseMa
 
 /// Réveille un ordinateur (docs/reveil.md) : `targets_json`, les cartes gardées
 /// par l'app pour cet ordinateur (`wake` de `consoleInfo`, billet compris ; ou
-/// une adresse saisie), et son nom. Un autre ordinateur allumé de son réseau
+/// une adresse saisie), son nom, et les consoles de ses autres ordinateurs
+/// « Hors de chez vous » (par le relais, tenues jusqu'au retour). Un autre ordinateur allumé de son réseau
 /// envoie le paquet, sinon cet appareil. Rend `{"sent", "by", "why",
 /// "no_target", "text", "silent"}` : `text` pendant l'attente, `silent` si
-/// l'ordinateur ne revient pas. Quelques secondes au plus, hors du fil principal.
+/// l'ordinateur ne revient pas. Une quinzaine de secondes au plus, hors du fil principal.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wake(mut env: Env, _: JClass, targets_json: JString, name: JString) -> jstring {
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wake(mut env: Env, _: JClass, targets_json: JString, name: JString, away: JLongArray) -> jstring {
     kybernow_core::ffi_guard!(null => {
         let (json, name) = (string(&mut env, &targets_json), string(&mut env, &name));
-        let outcome = wake::run(&wake::targets_from_json(&json));
+        let mut handles = vec![0; env.get_array_length(&away).unwrap_or(0) as usize];
+        if env.get_long_array_region(&away, 0, &mut handles).is_err() {
+            handles.clear();
+        }
+        let away: Vec<&Console> = handles.into_iter().filter_map(console).collect();
+        let outcome = wake::run(&wake::targets_from_json(&json), &away);
         give(&mut env, &outcome.to_json(kybernow_core::i18n::current(), &name).to_string())
     })
 }

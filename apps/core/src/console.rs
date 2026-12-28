@@ -2248,10 +2248,16 @@ pub(crate) mod tests {
     /// [`fake_admin_with`], qui rend aussi l'empreinte de son certificat
     /// (essais du repli d'adresse locale, `account::lan`).
     pub(crate) fn fake_admin_pinned(answers: Vec<(u16, &'static str, &'static str)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>, String) {
+        fake_admin_saying(|_| answers)
+    }
+
+    /// [`fake_admin_pinned`], dont les réponses dépendent de son empreinte.
+    pub(crate) fn fake_admin_saying(answers: impl FnOnce(&str) -> Vec<(u16, &'static str, &'static str)>) -> (u16, Arc<Mutex<Vec<(String, String)>>>, String) {
         use std::io::{Read, Write};
         let key = rcgen::KeyPair::generate().unwrap();
         let cert = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&key).unwrap();
         let fp = fingerprint(cert.der());
+        let answers = answers(&fp);
         let config = Arc::new(
             rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_safe_default_protocol_versions()

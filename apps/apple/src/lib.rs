@@ -547,7 +547,9 @@ pub unsafe extern "C" fn kn_console_admin_url(c: *const KnConsole) -> *mut c_cha
 
 /// Réveille un ordinateur (docs/reveil.md) : `targets_json`, les cartes gardées
 /// par l'app pour cet ordinateur (`wake` de `kn_console_info`, billet compris :
-/// à garder tel quel) ; `name`, son nom. Un autre ordinateur allumé de son
+/// à garder tel quel) ; `name`, son nom ; `away` (`away_count` consoles, ou nul) :
+/// ses autres ordinateurs « Hors de chez vous », chacun par le relais, tenus
+/// jusqu'au retour. Un autre ordinateur allumé de son
 /// réseau envoie le paquet ; sinon cet appareil, vers la diffusion du
 /// sous-réseau de chaque carte, 255.255.255.255 et sa dernière adresse. Sur
 /// iPhone, iPad et Apple TV, la diffusion demande l'autorisation
@@ -556,11 +558,19 @@ pub unsafe extern "C" fn kn_console_admin_url(c: *const KnConsole) -> *mut c_cha
 /// `out` : `{"sent", "by", "why", "no_target", "text", "silent"}`. `text` dit
 /// qui a envoyé la demande, à montrer pendant l'attente ; `silent`, à montrer si
 /// l'ordinateur ne revient pas. `KN_OK` si une demande est partie, sinon
-/// `KN_ERROR`. Quelques secondes au plus, hors du fil principal.
+/// `KN_ERROR`. Une quinzaine de secondes au plus, hors du fil principal.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn kn_wake(targets_json: *const c_char, name: *const c_char, out: *mut *mut c_char) -> i32 {
+pub unsafe extern "C" fn kn_wake(
+    targets_json: *const c_char,
+    name: *const c_char,
+    away: *const *const KnConsole,
+    away_count: usize,
+    out: *mut *mut c_char,
+) -> i32 {
     kybernow_core::ffi_guard!(crate::KN_ERROR => {
-        let outcome = wake::run(&wake::targets_from_json(&text(targets_json)));
+        let away: &[*const KnConsole] = if away.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(away, away_count) } };
+        let away: Vec<&Console> = away.iter().filter_map(|c| unsafe { c.as_ref() }).map(|c| &*c.0).collect();
+        let outcome = wake::run(&wake::targets_from_json(&text(targets_json)), &away);
         give_to(out, outcome.to_json(kybernow_core::i18n::current(), &text(name)).to_string());
         if outcome.sent() { KN_OK } else { KN_ERROR }
     })

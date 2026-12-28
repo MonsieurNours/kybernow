@@ -4289,7 +4289,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         Action::Wake(id) => {
             if let Some(h) = app.store.host(&id).cloned() {
-                jobs::wake(h, tx.clone());
+                jobs::wake(h, app.away_hosts(&id), tx.clone());
             }
         }
         Action::AutoTest { host, attempt } => autotest::start(app, &host, attempt, tx.clone()),

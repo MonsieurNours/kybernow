@@ -306,12 +306,15 @@ public enum Wake {
         public let silent: String
     }
 
-    public static func run(_ targets: [WakeTarget], name: String) async -> Outcome {
+    /// `away` : les autres ordinateurs « Hors de chez vous », par le relais.
+    public static func run(_ targets: [WakeTarget], name: String, away: [ConsoleClient] = []) async -> Outcome {
         let json = (try? JSONEncoder().encode(targets)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var out: UnsafeMutablePointer<CChar>?
-                let sent = kn_wake(json, name, &out) == KN_OK
+                // Tenues jusqu'au retour de l'appel.
+                let raw: [OpaquePointer?] = away.map { $0.withRaw { $0 } }
+                let sent = withExtendedLifetime(away) { kn_wake(json, name, raw, UInt(raw.count), &out) == KN_OK }
                 defer { kn_string_free(out) }
                 let reply = out.flatMap { try? JSONSerialization.jsonObject(with: Data(String(cString: $0).utf8)) } as? [String: Any]
                 continuation.resume(returning: Outcome(sent: sent, text: reply?["text"] as? String ?? "", silent: reply?["silent"] as? String ?? ""))

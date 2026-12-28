@@ -1157,7 +1157,9 @@ final class HostStore: ObservableObject {
             var silent: String?
             if !demo {
                 // Rien de parti : l'ordinateur est attendu quand même (il a pu s'allumer seul).
-                let outcome = await Wake.run(targets, name: host.name)
+                // Hors de chez soi, ses autres ordinateurs ne se joignent que par le relais.
+                let away = hosts.filter { $0.id != host.id && status[$0.id]?.away == true }.compactMap { console(for: $0, route: .relay) }
+                let outcome = await Wake.run(targets, name: host.name, away: away)
                 if !outcome.text.isEmpty { wakeNotes[host.id] = outcome.text }
                 silent = outcome.sent ? outcome.silent : outcome.text
             }

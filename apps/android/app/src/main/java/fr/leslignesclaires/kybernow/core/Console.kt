@@ -250,6 +250,15 @@ class ConsoleClient private constructor(private var handle: Long) : AutoCloseabl
          * [route] nulle ; sinon [host] vide et la route par le relais. Refus en plus : 70 et suivants ([AccountCode]).
          */
         fun account(host: String, port: Int, pinned: String?, access: String, route: String?) = ConsoleClient(Native.consoleNewAccount(host, port, pinned, access, route))
+
+        /** Réveille un ordinateur ([Native.wake]) ; [away] : ses autres ordinateurs joints par le relais, fermés au retour. */
+        suspend fun wake(targets: List<WakeTarget>, name: String, away: List<ConsoleClient>): JSONObject? = withContext(Dispatchers.IO) {
+            try {
+                Native.wake(WakeTarget.toJson(targets), name, away.map { it.handle }.toLongArray())?.let { runCatching { JSONObject(it) }.getOrNull() }
+            } finally {
+                away.forEach { it.close() }
+            }
+        }
     }
 
     val fingerprintSeen: String? get() = if (handle != 0L) Native.consoleFingerprintSeen(handle) else null

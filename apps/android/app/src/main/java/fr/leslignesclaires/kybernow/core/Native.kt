@@ -119,8 +119,11 @@ object Native {
     @JvmStatic external fun stationOfferAppUpdated(last: String?, current: String): Boolean
 
     // Réveil par le réseau (Wake-on-LAN) : les cartes gardées pour l'ordinateur ([WakeTarget.toJson]).
-    /** `{sent, by, why, no_target, text, silent}` : `text` pendant l'attente, `silent` si l'ordinateur ne revient pas. Quelques secondes, hors du fil principal. */
-    @JvmStatic external fun wake(targetsJson: String, name: String): String?
+    /**
+     * `{sent, by, why, no_target, text, silent}` : `text` pendant l'attente, `silent` si l'ordinateur ne revient pas. [away] : les
+     * consoles des autres ordinateurs « Hors de chez vous », par le relais. Une quinzaine de secondes au plus, hors du fil principal.
+     */
+    @JvmStatic external fun wake(targetsJson: String, name: String, away: LongArray): String?
 
     // KyberNow Share (docs/kybernow-share.md). Réponses comme les autres appels d'Admin ;
     // « Rejoindre » ajoute ses refus : 20 aucun partage avec ce code, 21 complet, 22 trop

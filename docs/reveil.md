@@ -41,6 +41,8 @@ La plage d'adresses ne prouve rien : 192.168.1.0/24 est celle de millions de foy
 
 Le paquet part trois fois, en diffusion, depuis l'adresse de la Station sur ce réseau et vers les seules cartes qui y sont.
 
+**Ce que l'app doit avoir vu.** Les cartes et le billet s'apprennent quand l'app voit l'ordinateur **sur son réseau**. Un ordinateur toujours ouvert par le relais ne se réveille pas depuis cet appareil.
+
 ## Limites
 
 Par appareil et par ordinateur : une demande toutes les 10 secondes ; par appareil, 10 en 10 minutes ; par ordinateur à réveiller, 20 ; en tout, 60. Au-delà : `429 too_soon`, avec l'attente. Au plus 16 ordinateurs présentés.
@@ -94,9 +96,9 @@ Dans « Veille et réveil » (Link, appareil de confiance) et dans Admin, page S
 
 ## Dans le cœur
 
-- `wake::run(cartes)` : tout le réveil. Rend un `Outcome` : `sent()`, `by`, `text(langue)` (pendant l'attente), `silent(langue, nom)` (l'ordinateur n'est pas revenu). Hors du fil de l'interface.
+- `wake::run(cartes, ailleurs)` : tout le réveil. `ailleurs` : les autres ordinateurs « Hors de chez vous », chacun par sa route du relais ; le cœur les interroge à ce moment-là. Rend un `Outcome` : `sent()`, `by`, `text(langue)` (pendant l'attente), `silent(langue, nom)` (l'ordinateur n'est pas revenu). Hors du fil de l'interface.
 - L'app **garde les cartes telles quelles**, `pass` compris, et ne l'écrit jamais dans un journal.
-- Le cœur retient seul les ordinateurs qui viennent de répondre à `info` (3 minutes) et les présente entre eux. Rien à faire dans les apps.
+- Le cœur retient seul les ordinateurs qui viennent de répondre à `info` (3 minutes) et les présente entre eux. Hors de chez soi, une app ne demande au relais que leur présence : d'où `ailleurs`.
 - Réglages : `computer::Waking::read`, `Console::set_wakes_others`, `set_woken_by`, `set_wakes`, `forget_wake_computer`.
 
 ## Entre versions

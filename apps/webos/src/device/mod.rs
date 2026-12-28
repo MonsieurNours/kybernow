@@ -1577,7 +1577,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         // la réponse arrive (`Event::Woken`).
         Action::Wake(id) => {
             let Some(h) = app.store.host(&id) else { return };
-            jobs::wake(h.clone(), tx.clone());
+            jobs::wake(h.clone(), app.away_hosts(&id), tx.clone());
         }
         Action::Rumble { pad, low, high, triggers } => pads.test_rumble(pad, low, high, triggers),
     }

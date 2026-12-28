@@ -18,7 +18,7 @@
     "check": "Vérifiez qu'il est en veille, relié à la box par un câble, et que le réveil par le réseau y est activé.",
     "none_on": "Aucun de vos autres ordinateurs n'est allumé pour envoyer la demande depuis son réseau.",
     "unknown": "Aucun de vos ordinateurs allumés n'est sur son réseau, ou ne le connaît encore.",
-    "no_pass": "Pour qu'un autre ordinateur puisse le réveiller, mettez à jour KyberNow Station sur celui-ci, puis retrouvez-le une fois en ligne.",
+    "no_pass": "Pour qu'un autre ordinateur puisse le réveiller, mettez à jour KyberNow Station sur celui-ci, puis ouvrez l'app une fois sur son réseau.",
     "chosen_off": "L'ordinateur choisi dans « Réveillé par » n'est pas allumé.",
     "too_old": "Mettez à jour KyberNow Station sur {par} pour qu'il puisse réveiller vos autres ordinateurs.",
     "no_target": "carte réseau de l'ordinateur inconnue : l'app l'apprend de KyberNow Station (0.5.0 ou plus récente) quand l'ordinateur est allumé",

@@ -2041,7 +2041,10 @@ fn wake(app: AppHandle, id: String) -> Result<String, String> {
     state.waking.locked().insert(id.clone(), Instant::now());
     emit_computers(&app);
     let lang = kybernow_core::i18n::current();
-    let outcome = kybernow_core::wake::run(&c.wake);
+    // Hors de chez soi, les autres ordinateurs ne se joignent que par le relais.
+    let away: Vec<String> = state.live.locked().iter().filter(|(k, l)| **k != id && l.away).map(|(k, _)| k.clone()).collect();
+    let away: Vec<Console> = state.with_store(|s| away.iter().filter_map(|k| s.get(k).cloned()).collect::<Vec<_>>()).iter().map(|c| console_via(c, true)).collect();
+    let outcome = kybernow_core::wake::run(&c.wake, &away.iter().collect::<Vec<_>>());
     let text = outcome.text(lang);
     if !outcome.sent() {
         state.waking.locked().remove(&id);

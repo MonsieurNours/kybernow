@@ -473,7 +473,7 @@ fn invited_host(code: &invite::InviteCode, i: invite::Invited) -> Host {
 /// la MAC saisie à la main (avec l'adresse de l'ordinateur pour l'envoi direct).
 /// La réponse revient en `Event::Woken` : qui a envoyé la demande, ou pourquoi
 /// rien n'est parti.
-pub fn wake(host: Host, tx: Sender<Event>) {
+pub fn wake(host: Host, away: Vec<Host>, tx: Sender<Event>) {
     std::thread::Builder::new()
         .name("wake".into())
         .spawn(move || {
@@ -482,7 +482,8 @@ pub fn wake(host: Host, tx: Sender<Event>) {
                 targets.push(t);
             }
             let lang = kybernow_core::i18n::current();
-            let outcome = kybernow_core::wake::run(&targets);
+            let away: Vec<_> = away.iter().map(|h| super::accounts::admin(h, true)).collect();
+            let outcome = kybernow_core::wake::run(&targets, &away.iter().collect::<Vec<_>>());
             let text = outcome.text(lang);
             log::info!("réveil de {} : {text}", host.name);
             let result = if outcome.sent() { Ok((text, outcome.silent(lang, &host.name))) } else { Err(text) };

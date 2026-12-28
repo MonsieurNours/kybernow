@@ -2,8 +2,9 @@
 //! (docs/reveil.md). Tout se passe ici, pour toutes les apps :
 //!
 //! - **ce que l'app a vu** ([`Book`]) : chaque `GET /api/stream/info` réussi
-//!   dit qu'un ordinateur est allumé, et par quel chemin le joindre. L'app n'a
-//!   rien à tenir ;
+//!   dit qu'un ordinateur est allumé, et par quel chemin le joindre. Hors de
+//!   chez soi, l'app ne fait que demander au relais qui est là : elle donne
+//!   alors ces ordinateurs à [`run`], qui les interroge au moment du réveil ;
 //! - **présenter ses ordinateurs** : un appareil de confiance de deux
 //!   ordinateurs du même réseau les présente l'un à l'autre, une fois. Il n'en
 //!   donne que l'identité ; ils se disent le reste directement ;
@@ -32,6 +33,8 @@ const FRESH: Duration = Duration::from_secs(3 * 60);
 /// Deux ordinateurs déjà présentés sans succès : pas à chaque relevé.
 const INTRODUCE_AGAIN: Duration = Duration::from_secs(10 * 60);
 const ASK_WITHIN: Duration = Duration::from_secs(8);
+/// Ordinateurs interrogés à la fois au moment du réveil.
+const MAX_FOUND: usize = 8;
 const MAX_ASKED: usize = 4;
 
 /// `wake_pass` de `GET /api/stream/info`, tel que la Station le donne.
@@ -265,12 +268,31 @@ impl Outcome {
 }
 
 /// Réveille un ordinateur : par un autre, allumé sur son réseau, sinon depuis
-/// cet appareil. `targets` : ses cartes, telles que l'app les garde. Peut
-/// attendre quelques secondes : hors du fil de l'interface.
-pub fn run(targets: &[WakeTarget]) -> Outcome {
+/// cet appareil. `targets` : ses cartes, telles que l'app les garde. `away` :
+/// les autres ordinateurs que le relais dit présents (« Hors de chez vous »),
+/// chacun par sa route du relais. Peut attendre une quinzaine de secondes :
+/// hors du fil de l'interface.
+pub fn run(targets: &[WakeTarget], away: &[&Console]) -> Outcome {
+    find(away);
     let known = targets.iter().find_map(|t| t.pass.as_ref());
     let helpers = with_book(|b| b.helpers(known.map(|p| p.id.as_str())));
     run_with(targets, helpers, super::send)
+}
+
+/// Interroge les ordinateurs joints par le relais, tous à la fois ; ceux qui
+/// répondent sont notés ([`seen`]).
+fn find(away: &[&Console]) {
+    let known = with_book(|b| b.helpers(None));
+    let new = |c: &&&Console| !c.relay().and_then(|r| pass::station_id(&r.admin_fp)).is_some_and(|id| known.iter().any(|h| h.id == id));
+    std::thread::scope(|s| {
+        for c in away.iter().filter(new).take(MAX_FOUND) {
+            s.spawn(|| {
+                if let Err(e) = c.info_within(ASK_WITHIN) {
+                    log::info!("réveil : {} pas joint : {e}", c.host());
+                }
+            });
+        }
+    });
 }
 
 fn run_with(targets: &[WakeTarget], helpers: Vec<Seen>, send: impl FnOnce(&[WakeTarget]) -> Result<usize, WakeError>) -> Outcome {
@@ -355,7 +377,7 @@ fn ask(h: &Seen, p: &Pass) -> Result<(), Why> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::console::tests::fake_admin_pinned;
+    use crate::console::tests::{fake_admin_pinned, fake_admin_saying};
 
     const TICKET: &str = "abcdefghijklmnopqrstuvwxyz234567";
 
@@ -404,6 +426,26 @@ mod tests {
         for lang in [Lang::Fr, Lang::En] {
             assert!(o.silent(lang, "PC").contains("Mac de l'atelier") && !o.silent(lang, "PC").contains("wake."));
         }
+    }
+
+    /// Hors de chez soi, l'app n'a que la liste du relais : les ordinateurs
+    /// sont interrogés au moment du réveil, puis l'un d'eux envoie.
+    #[test]
+    fn hors_de_chez_soi() {
+        let (port, seen, f) = fake_admin_saying(|fp| {
+            let id = pass::station_id(fp).unwrap();
+            let info = json!({ "hostname": "Mac de l'atelier", "access": { "role": "added" }, "wake": [], "wake_pass": { "id": id, "ticket": "t" } });
+            vec![(200, "", Box::leak(info.to_string().into_boxed_str())), (200, "", r#"{"sent":true}"#)]
+        });
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (on, off) = (console(port, &f), console(closed, &fp(5)));
+        // Un autre identifiant que ceux des autres essais, qui partagent la liste.
+        let mut t = target(Some(pass::station_id(&f).unwrap()));
+        t[0].pass.as_mut().unwrap().id = "ee".repeat(32);
+        let o = run(&t, &[&off, &on]);
+        assert_eq!((o.by.as_deref(), o.sent()), (Some("Mac de l'atelier"), true));
+        let lines: Vec<String> = seen.lock().unwrap().iter().map(|(l, _)| l.clone()).collect();
+        assert!(lines[0].starts_with("GET /api/stream/info ") && lines[1].starts_with("POST /api/wake "), "{lines:?}");
     }
 
     /// Un ordinateur qui ne sait pas : le suivant ; aucun : cet appareil.
