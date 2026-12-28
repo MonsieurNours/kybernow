@@ -218,7 +218,7 @@ Décidé avec l'auteur le 25/11/2026 ; **revient sur une décision du cadrage** 
 | Fil d'Admin | « Clé d'Admin à distance ajoutée ({appareil}) » ; « … retirée ({appareil}) » | “Remote Admin key added ({device})”; “… removed ({device})” |
 | Admin, bandeau à distance | « Admin ouvert à distance, par KyberNow Share. » ; « Se déconnecter » | “Admin opened remotely, through KyberNow Share.”; “Sign out” |
 | Notification (icône) | « Admin est ouvert à distance par {nom}. » | “Admin is open remotely by {name}.” |
-| E-mail | « Admin de {ordinateur} ouvert à distance » ; l'ordinateur, la personne, la date et l'heure ; « Ce n'est pas normal ? Coupez « Admin à distance » dans Admin, Sécurité, sur l'ordinateur. » | “Admin on {computer} opened remotely”; the computer, the person, the date and time; “That isn't right? Turn off “Remote Admin” in Admin, Security, on the computer.” |
+| E-mail | « Admin de {ordinateur} ouvert à distance » ; l'ordinateur, la personne, la date et l'heure ; « Ce n'est pas normal ? Coupez « Admin à distance » dans Admin, sur l'ordinateur. » | “Admin on {computer} opened remotely”; the computer, the person, the date and time; “That isn't right? Turn off “Remote Admin” in Admin, on the computer.” |
 
 ### Essais à prévoir
 

@@ -2054,6 +2054,19 @@ pub fn open_admin(v: &View<'_>, computer: &str, account: (&str, &str), host: &st
     page90(v, path, &h_with(v.lang, "relay.approve.admin.openAdminOn", &[("ordinateur", computer)]), &lead, false, &body)
 }
 
+/// Sans nommer la page du réglage : « Sécurité » en 0.90, « Hors de chez vous » avant.
+fn remote_admin_off(v: &View<'_>, computer: &str) -> String {
+    let computer = esc(computer);
+    match v.lang {
+        Lang::Fr => t(
+            v.lang,
+            &format!("Admin à distance est coupé sur {computer}. Le lien marche si vous êtes sur le même réseau. Pour l’ouvrir d’ailleurs, allumez-le dans Admin, sur l’ordinateur."),
+            "",
+        ),
+        Lang::En => format!("Remote Admin is off on {computer}. The link works if you are on the same network. To open it from elsewhere, turn it on in Admin, on the computer."),
+    }
+}
+
 /// Admin à distance est coupé : le lien ne vaut que sur le réseau de l'ordinateur.
 pub fn admin_lan_only(v: &View<'_>, computer: &str, lan: Option<&str>) -> String {
     let open = match lan {
@@ -2065,7 +2078,7 @@ pub fn admin_lan_only(v: &View<'_>, computer: &str, lan: Option<&str>) -> String
         v,
         "/compte/admin",
         &h(v.lang, "relay.approve.adminloc.adminOpensOnlyAtHome"),
-        &h_with(v.lang, "relay.approve.adminloc.remoteAdminIsOffOn", &[("ordinateur", computer)]),
+        &remote_admin_off(v, computer),
         false,
         &body,
     )

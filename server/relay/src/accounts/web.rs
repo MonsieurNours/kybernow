@@ -272,7 +272,11 @@ impl<'a> Cx<'a> {
 
     /// La base n'a pas répondu.
     fn failed(self) -> Reply {
-        let page = crate::pages::relay_busy(self.lang, &format!("{}{}", self.req.path, self.q()));
+        // Après un envoi, seules ces pages se rouvrent à la même adresse ; les autres ramènent au compte.
+        const REOPEN: [&str; 7] =
+            ["/compte/connexion", "/compte/inscription", "/compte/oubli", "/compte/verifier", "/compte/code", "/compte/proteger", "/compte/double-authentification"];
+        let path = if self.req.method == Method::Get || REOPEN.contains(&self.req.path.as_str()) { self.req.path.as_str() } else { "/compte" };
+        let page = crate::pages::relay_busy(self.lang, &format!("{path}{}", self.q()));
         self.page(500, page)
     }
 
@@ -1046,7 +1050,7 @@ fn verify_post(mut cx: Cx<'_>) -> Reply {
         }
         "changer" => {
             let Some(new_email) = normalize_email(cx.req.form("email")) else {
-                let page = pages::verify(&cx.view(), &email, "", Some(Notice::BadEmail), true);
+                let page = pages::verify(&cx.view(), &email, cx.req.form("email").trim(), Some(Notice::BadEmail), true);
                 return cx.page(200, page);
             };
             let limit = acc.limits.lock().unwrap_or_else(|e| e.into_inner()).sign_up(cx.req.ip);

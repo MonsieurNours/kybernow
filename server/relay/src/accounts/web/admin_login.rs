@@ -140,8 +140,8 @@ pub(super) fn open_admin(cx: Cx<'_>, post: bool) -> Reply {
     if remote && !acc.stations.admin(&station_id).is_some_and(|(_, on)| on) {
         return refused(
             cx,
-            "Admin à distance est coupé sur cet ordinateur (ou il est hors ligne). Allumez-le dans Admin › Hors de chez vous.",
-            "Remote Admin is off on this computer (or it’s offline). Turn it on in Admin › Away from home.",
+            "Admin à distance est coupé sur cet ordinateur (ou il est hors ligne). Allumez-le dans Admin, sur l’ordinateur.",
+            "Remote Admin is off on this computer (or it’s offline). Turn it on in Admin, on the computer.",
         );
     }
     let Some((session, account)) = cx.full_session() else { return sign_in_first(cx) };

@@ -588,6 +588,7 @@ mod espace_090;
 // --- Lot 1b : passkeys, conditions, export, suppression ---------------------------
 
 use super::passkeys::tests::Authenticator;
+use crate::accounts::orgs::{Kind, Role};
 use kybernow_tunnel::webauthn::{ED25519, ES256};
 
 impl World {
@@ -848,8 +849,22 @@ fn suppression_du_compte() {
     b.sign_in("ana@exemple.org", PASSWORD);
     let mut phone = w.browser_at("198.51.100.60");
     phone.sign_in("ana@exemple.org", PASSWORD);
+    // Ce qui arrive aux familles et équipes est dit avant, et c'est bien ce qui arrive.
+    let (alone, shared) = {
+        let db = w.acc.db();
+        let lea = db.create_account("lea@exemple.org", "Léa", "h", "fr", Some(0), T0).unwrap().unwrap();
+        let hugo = db.create_account("hugo@exemple.org", "Hugo", "h", "fr", Some(0), T0).unwrap().unwrap();
+        let alone = db.create_org("Famille Martin", Kind::Family, ana, T0).unwrap();
+        db.attach_station_to_org("st-seule", "PC de Rendu", alone.id, Some(ana), None, T0).unwrap();
+        let shared = db.create_org("Atelier", Kind::Team, ana, T0).unwrap();
+        db.set_member(shared.id, hugo, Role::Member, T0).unwrap();
+        db.set_member(shared.id, lea, Role::Admin, T0 + 5).unwrap();
+        (alone.id, (shared.id, lea))
+    };
     // Sans passkey, le mot de passe seulement.
     let page = b.get("/compte/supprimer?lang=fr");
+    assert!(html(&page).contains("Famille Martin est effacée avec PC de Rendu\u{202F}: vous en êtes le seul membre."), "{}", html(&page));
+    assert!(html(&page).contains("Atelier garde ses ordinateurs\u{202F}: Léa en devient propriétaire."));
     assert!(html(&page).contains("Supprimer définitivement") && !html(&page).contains("data-passkey"));
     let r = b.post("/compte/supprimer?lang=fr", &[("action", "password"), ("password", "pas le bon")]);
     assert!(html(&r).contains("Mot de passe incorrect"));
@@ -859,6 +874,8 @@ fn suppression_du_compte() {
     assert!(!b.jar.contains_key(SESSION_COOKIE));
     assert_eq!(w.mail("ana@exemple.org").subject, "Votre compte KyberNow est supprimé");
     assert!(w.acc.db().account(ana).unwrap().is_none());
+    assert!(w.acc.db().station("st-seule").unwrap().is_none() && w.acc.db().members(alone).unwrap().is_empty());
+    assert!(w.acc.db().members(shared.0).unwrap().iter().any(|m| m.account == shared.1 && m.role == Role::Owner));
     assert!(w.acc.db().audit_of(ana).unwrap().is_empty(), "le journal du compte part avec lui");
     assert_eq!(location(&phone.get("/compte?lang=fr")), "/compte/connexion?lang=fr", "les autres sessions aussi");
     assert!(html(&b.sign_in("ana@exemple.org", PASSWORD)).contains("ne vont pas ensemble"));

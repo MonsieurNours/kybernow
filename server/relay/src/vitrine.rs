@@ -152,7 +152,7 @@ fn approve(s: &mut Sheet) {
     let leaving = Leaving {
         computers: vec![pc.into(), station.into()],
         people: vec!["Inès".into(), l(lang, "Famille Martin", "Martin family").into()],
-        orgs: vec![(l(lang, "Studio Méridien", "Studio Meridien").into(), Some("Nadia".into()))],
+        orgs: vec![(l(lang, "Studio Méridien", "Studio Meridien").into(), compte::OrgFate::Kept("Nadia".into()))],
     };
     s.both("espace.sup", &compte::delete_account(&v, &key, &leaving, false, None));
 }

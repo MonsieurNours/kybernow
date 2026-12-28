@@ -12,7 +12,7 @@
 //! Ce module est un enfant de [`super`] (`web.rs`) : il se sert de son contexte.
 
 use super::super::orgs::Role;
-use super::super::pages::{self, Notice};
+use super::super::pages::{self, Notice, OrgFate};
 use super::{Cx, Download, Reply, SESSION_COOKIE, TRUST_COOKIE, account_page, clear_cookie, to_sign_in};
 
 /// Le nom du fichier de l'export.
@@ -34,8 +34,16 @@ fn leaving(cx: &Cx<'_>, account: &super::super::store::Account) -> pages::Leavin
         .into_iter()
         .filter(|(_, role)| *role == Role::Owner)
         .map(|(org, _)| {
-            let other = db.members(org.id).unwrap_or_default().into_iter().find(|m| m.role == Role::Owner && m.account != account.id);
-            (org.name, other.map(|m| super::super::store::shown_name(&m.name, &m.email)))
+            let members = db.members(org.id).unwrap_or_default();
+            let shown = |id: i64| members.iter().find(|m| m.account == id).map(|m| super::super::store::shown_name(&m.name, &m.email)).unwrap_or_default();
+            let fate = match members.iter().find(|m| m.role == Role::Owner && m.account != account.id) {
+                Some(other) => OrgFate::Kept(shown(other.account)),
+                None => match db.org_heir(org.id, account.id).unwrap_or_default() {
+                    Some(heir) => OrgFate::Passed(shown(heir)),
+                    None => OrgFate::Erased(db.stations_of_org(org.id).unwrap_or_default().into_iter().map(|s| s.name).collect()),
+                },
+            };
+            (org.name, fate)
         })
         .collect();
     pages::Leaving { computers: mine.into_iter().map(|s| s.name).collect(), people, orgs }

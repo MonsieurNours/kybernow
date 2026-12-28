@@ -422,7 +422,11 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
             },
             detail: Some((k("relay.mail.admin.durations.0"), kw("relay.mail.admin.durations.1", &[("ordinateur", computer), ("personne", &someone(by))]), when.to_string())),
             button: Some((k("relay.mail.admin.viewTheComputer"), to(link))),
-            note: k("relay.mail.admin.thatIsntRightTurnOff"),
+            // Sans nommer la page du réglage : « Sécurité » en 0.90, « Hors de chez vous » avant.
+            note: tr(
+                "*Ce n’est pas normal ?* Coupez « Admin à distance » dans Admin, sur l’ordinateur.",
+                "*That isn’t right?* Turn off “Remote Admin” in Admin, on the computer, to stop this from happening again.",
+            ),
             reason: if manager {
                 tr("Vous recevez cet e-mail parce que vous gérez la famille ou l’équipe de cet ordinateur.", "You are receiving this email because you manage this computer’s family or team.")
             } else {
