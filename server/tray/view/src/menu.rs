@@ -62,6 +62,9 @@ pub(crate) fn status(f: &Facts) -> String {
     if let Some(share) = f.share().filter(|s| s["origin"] == "local") {
         return f.s("share.sharingDisplay", &[("n", &share["display"]["index"].to_string())]);
     }
+    if !f.answered() {
+        return f.s(if f.raw["silent"] == true { "station.adminSilent" } else { "status.aFewSeconds" }, &[]);
+    }
     crate::pages::last_session(f)
 }
 

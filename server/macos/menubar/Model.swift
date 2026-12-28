@@ -24,6 +24,8 @@ final class Model {
     private var kyber = ServiceState.missing, console = ServiceState.missing
     private var state: JSON?
     private var answeredAt = Date.distantPast
+    /// Depuis quand Admin n'a pas répondu.
+    private var silentSince = Date()
     private var startup = false
     private var permissions = PermissionState(screen: true, accessibility: true, microphone: "granted")
     private var busy: String?
@@ -66,7 +68,7 @@ final class Model {
             "now": Date().timeIntervalSince1970, "utc_offset": TimeZone.current.secondsFromGMT(),
             "kyber": known ? kyber.rawValue : "unknown", "admin": console.rawValue, "startup": startup, "permissions": permissions,
             "busy": busy ?? NSNull(), "setup_code": setupCode ?? NSNull(), "checked": checked, "displays": displays,
-            "waiting": waiting, "error": error ?? NSNull(), "state": state ?? NSNull(),
+            "silent": state == nil && Date().timeIntervalSince(silentSince) > 10, "waiting": waiting, "error": error ?? NSNull(), "state": state ?? NSNull(),
         ]
     }
 
@@ -94,6 +96,7 @@ final class Model {
                 if let state {
                     self.state = state
                     self.answeredAt = Date()
+                    self.silentSince = Date()
                 } else if Date().timeIntervalSince(self.answeredAt) > 10 {
                     self.state = nil
                 }
@@ -147,6 +150,7 @@ final class Model {
                 if busy != nil {
                     self.busy = nil
                     self.answeredAt = .distantPast
+                    self.silentSince = Date()
                 }
                 if self.watched { self.error = refusal?.text }
                 self.changed()

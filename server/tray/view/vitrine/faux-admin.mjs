@@ -40,7 +40,11 @@ pose('win.station.repos')
 
 createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (q, r) => {
   const url = new URL(q.url, 'https://x')
-  const answer = (v, code = 200) => r.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(v))
+  // Longueur annoncée, comme le vrai Admin : l'icône ne lit pas une réponse découpée.
+  const answer = (v, code = 200) => {
+    const text = Buffer.from(JSON.stringify(v))
+    r.writeHead(code, { 'content-type': 'application/json', 'content-length': text.length }).end(text)
+  }
   let body = ''
   q.on('data', (b) => (body += b)).on('end', () => {
     if (url.pathname === '/essai/demandes') return answer(asked.splice(0))

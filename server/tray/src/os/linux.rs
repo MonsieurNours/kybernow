@@ -329,14 +329,25 @@ pub fn first_page() -> Value {
 
 pub fn prepare() {}
 
+/// Le dossier d'icônes où sont celles de la Station : le paquet, ou le dossier
+/// de l'utilisateur sur un système immuable. `KYBERNOW_ICONS` pour un essai.
+pub fn icon_folder() -> Option<&'static Path> {
+    static FOLDER: OnceLock<Option<PathBuf>> = OnceLock::new();
+    let find = || {
+        let home = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"));
+        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or(home).map(|d| d.join("icons"));
+        let all = [std::env::var_os("KYBERNOW_ICONS").map(PathBuf::from), data, Some("/usr/local/share/icons".into()), Some("/usr/share/icons".into())];
+        all.into_iter().flatten().find(|d| d.join("hicolor/24x24/status").join(icons::themed(Look::Idle) + ".svg").is_file())
+    };
+    FOLDER.get_or_init(find).as_deref()
+}
+
 /// Le nom du dessin dans le thème : GNOME et Plasma le recolorent d'eux-mêmes.
+/// Le dossier où le chercher est donné à la création (`app::tray`) : changé
+/// après, l'extension de GNOME ne le relit pas.
 pub fn set_icon(tray: &TrayIcon, look: Look) {
     let name = icons::themed(look);
     with_indicator(tray, |indicator| {
-        // Station d'essai : les icônes à côté du programme, sans les installer.
-        if let Some(dir) = std::env::var_os("KYBERNOW_ICONS") {
-            indicator.set_icon_theme_path(&dir.to_string_lossy());
-        }
         indicator.set_icon_full(&name, TITLE);
     });
 }

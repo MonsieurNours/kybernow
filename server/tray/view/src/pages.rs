@@ -196,6 +196,8 @@ pub(crate) fn head(f: &Facts) -> Value {
             // Un écran partagé depuis l'ordinateur : ses invités se lisent sur sa ligne.
             None => made("on", ready(), last_session(f)),
         },
+        // Au lancement, le temps qu'Admin réponde.
+        Look::Idle if !f.answered() => made("on", ready(), f.s("status.aFewSeconds", &[])),
         Look::Idle | Look::Update => made("on", ready(), last_session(f)),
     }
 }

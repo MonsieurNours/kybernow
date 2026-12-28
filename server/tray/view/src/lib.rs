@@ -68,7 +68,7 @@ pub enum Os {
 /// `os` (`windows`, `mac`, `linux`), `lang`, `now` et `utc_offset` (secondes),
 /// `kyber` et `admin` (`running`, `starting`, `stopping`, `stopped`, `missing`,
 /// `unknown`), `busy` (clé de `station.busy`, ou nul), `startup` (nul : ne se
-/// lit pas), `permissions` (Mac), `setup_code`, `checked` (vrai après une
+/// lit pas), `silent` (Admin ne répond plus depuis 10 s), `permissions` (Mac), `setup_code`, `checked` (vrai après une
 /// recherche de mise à jour sans rien de neuf), `state` (`/api/local/state`),
 /// `displays` (`/api/local/displays`, nul : pas encore lus), `waiting`
 /// (partage ou prêt en attente d'Admin), `error` (dernier refus d'Admin).
@@ -227,7 +227,7 @@ impl<'a> Facts<'a> {
             Some(Alert::RemoteAdmin)
         } else if self.permissions().is_some_and(|n| n < 3) {
             Some(Alert::Permissions)
-        } else if !self.answered() {
+        } else if !self.answered() && self.raw["silent"] == true {
             Some(Alert::Silent)
         } else if some(&self.state["pending_access"]) {
             Some(Alert::RestartPending)

@@ -72,7 +72,11 @@ fn situations() -> Vec<(&'static str, Value)> {
     };
     add("au repos", &|_| {});
     add("vide", &|i| *i = json!({}));
-    add("Admin muet", &|i| i["state"] = Value::Null);
+    add("lancement", &|i| i["state"] = Value::Null);
+    add("Admin muet", &|i| {
+        i["state"] = Value::Null;
+        i["silent"] = true.into();
+    });
     add("arrêtée", &|i| i["kyber"] = "stopped".into());
     add("pas installée", &|i| i["kyber"] = "missing".into());
     add("démarre", &|i| i["kyber"] = "starting".into());
@@ -209,7 +213,8 @@ fn phrases() {
         i["state"]["lend"]["notice"] = json!({ "reason": "taken_back", "at": NOW + 102 });
     });
     assert_eq!((back["title"].as_str(), back["countdown"]["text"].as_str()), (Some("Reprise dans 1:42"), Some("Reprise dans {t}")));
-    assert_eq!(head(&|i| i["state"] = Value::Null)["title"], "Admin ne répond pas");
+    assert_eq!(head(&|i| i["state"] = Value::Null)["title"], "Cet ordinateur est prêt", "au lancement, pas d'alarme");
+    assert_eq!(head(&|i| (i["state"] = Value::Null, i["silent"] = true.into()).0)["title"], "Admin ne répond pas");
     let shown = with(|_| {});
     assert_eq!(shown["panel"]["web"]["url"], "https://192.168.1.42:9443/link/");
     assert_eq!(shown["tooltip"], "KyberNow Station\nStation en marche\nDernière session\u{202f}: iPad, il y a 10 min");

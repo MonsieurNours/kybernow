@@ -30,6 +30,8 @@ pub struct Model {
     /// `/api/local/state`, tel quel ; nul quand Admin ne répond plus.
     state: Value,
     answered: Option<Instant>,
+    /// Depuis quand l'icône attend une réponse d'Admin.
+    since: Option<Instant>,
     /// Ce qui est en cours (clé de `station.busy`).
     busy: Option<&'static str>,
     setup_code: Option<String>,
@@ -70,6 +72,7 @@ impl Model {
             "kyber": kyber.name(), "admin": admin.name(), "busy": self.busy, "startup": self.startup,
             "setup_code": self.setup_code, "checked": self.checked, "displays": self.displays,
             "waiting": self.waiting, "error": self.error, "state": self.state,
+            "silent": self.state.is_null() && self.since.is_some_and(|at| at.elapsed() > SILENCE),
         })
     }
 
@@ -109,9 +112,13 @@ pub fn watch(shared: Shared, wake: Receiver<()>, changed: impl Fn()) {
                 Some(state) => {
                     m.state = state;
                     m.answered = Some(Instant::now());
+                    m.since = None;
                 }
                 None if m.answered.is_none_or(|at| at.elapsed() > SILENCE) => m.state = Value::Null,
                 None => {}
+            }
+            if m.state.is_null() && m.since.is_none() {
+                m.since = Some(Instant::now());
             }
             if configured {
                 m.setup_code = None;
@@ -159,6 +166,7 @@ fn run(shared: &Shared, wake: &Sender<()>, busy: Option<&'static str>, visible: 
                 m.busy = None;
                 // L'état d'avant ne vaut plus rien.
                 m.answered = None;
+                m.since = None;
             }
             let failure = result.err().map(|e| format!("{e:#}"));
             if visible { m.error = failure; None } else { failure }
