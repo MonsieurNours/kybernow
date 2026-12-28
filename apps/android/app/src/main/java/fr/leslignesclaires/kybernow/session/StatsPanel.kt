@@ -168,6 +168,18 @@ private fun StatsContent(ui: SessionUi, modifier: Modifier) {
         }
         if (first.fps > 0) StatRow(stringResource(R.string.stats_row_measures), stringResource(R.string.stats_measured, (100 * first.measured / first.fps).coerceIn(0, 100)))
         audio?.let { (_, buffer) -> StatRow(stringResource(R.string.stats_row_sound), stringResource(R.string.stats_sound_buffer, buffer)) }
+        // Ce que l'appareil ajoute à une commande de manette, du geste vu par Android à l'envoi.
+        val pad by ui.state.padLatency.collectAsState()
+        val link by ui.state.padLink.collectAsState()
+        pad?.let { p ->
+            val name = when (link) {
+                PadLink.USB -> stringResource(R.string.stats_pad_usb)
+                PadLink.WIRELESS -> stringResource(R.string.stats_pad_wireless)
+                else -> null
+            }
+            StatRow(stringResource(R.string.stats_row_pad), listOfNotNull(stringResource(R.string.stats_pad_times, p.total, p.totalP95), name).joinToString(" · "))
+        }
+        ui.state.trial?.let { StatRow(stringResource(R.string.stats_row_trial), it) }
         // La caméra de l'appareil, allumée (docs/webcam.md).
         if (cameraState != 0) ui.actions.cameraStatsLine()?.let { StatRow(stringResource(R.string.camera), it) }
     }

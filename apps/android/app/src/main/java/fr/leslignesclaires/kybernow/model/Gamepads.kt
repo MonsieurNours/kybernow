@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.CombinedVibration
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -148,16 +149,20 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
 
     // MARK: - Vibrations
 
+    private val rumbles = RumbleFilter()
+
     /** Manettes dont la première vibration est déjà dans le journal. */
     private val rumbleLogged = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
 
     /**
      * Vibration du jeu : intensités 0 à 65535 (gros moteur grave à gauche,
      * petit aigu à droite, comme XInput). Sans durée, 5 s au plus, comme
-     * kynput sur Mac ; (0, 0) l'arrête.
+     * kynput sur Mac ; (0, 0) l'arrête. Un ordre qui ne change rien n'est
+     * pas renvoyé à la manette ([RumbleFilter]) : rend `false`.
      */
-    fun rumble(deviceId: Int, large: Int, small: Int, durationMs: Int) {
-        val d = InputDevice.getDevice(deviceId) ?: return
+    fun rumble(deviceId: Int, large: Int, small: Int, durationMs: Int): Boolean {
+        val d = InputDevice.getDevice(deviceId) ?: return false
+        if (!rumbles.changes(deviceId, large * 255 / 65535, small * 255 / 65535, durationMs, SystemClock.uptimeMillis())) return false
         if (rumbleLogged.add(deviceId)) {
             android.util.Log.i("KyberNow", "vibrations : première demande pour ${d.name} (${motors(d)} vibreur(s) donné(s) par Android, API ${Build.VERSION.SDK_INT})")
         }
@@ -166,10 +171,10 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vm = d.vibratorManager
             val ids = vm.vibratorIds
-            if (ids.isEmpty()) return
+            if (ids.isEmpty()) return false
             if (large == 0 && small == 0) {
                 vm.cancel()
-                return
+                return true
             }
             val combo = CombinedVibration.startParallel()
             if (ids.size >= 2) {
@@ -182,10 +187,11 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
         } else {
             @Suppress("DEPRECATION")
             val v = d.vibrator
-            if (!v.hasVibrator()) return
+            if (!v.hasVibrator()) return false
             val a = amp(max(large, small))
             if (a == 0) v.cancel() else runCatching { v.vibrate(VibrationEffect.createOneShot(ms, a)) }
         }
+        return true
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
@@ -278,6 +284,33 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
             KeyEvent.KEYCODE_BUTTON_R2 -> Pad.R2
             else -> -1
         }
+    }
+}
+
+/**
+ * Les ordres de vibration qui changent quelque chose : un jeu répète souvent le même (ou « arrêt ») à chaque image, et
+ * chacun partait à la manette, en Bluetooth sur la même liaison que ses boutons. L'intensité compte telle que le moteur
+ * la reçoit (0 à 255). Un ordre sans durée joue 5 s : répété, il n'est renouvelé qu'après 4 s. Un ordre avec une durée
+ * part toujours. Appelé de tout fil.
+ */
+class RumbleFilter {
+    private class Last(val large: Int, val small: Int, val at: Long, val openEnded: Boolean)
+
+    private val last = HashMap<Int, Last>()
+
+    @Synchronized
+    fun changes(pad: Int, large: Int, small: Int, durationMs: Int, now: Long): Boolean {
+        val off = large == 0 && small == 0
+        val before = last[pad]
+        val same = before != null && before.large == large && before.small == small &&
+            (off || (durationMs <= 0 && before.openEnded && now - before.at < RENEW_MS))
+        if (same) return false
+        last[pad] = Last(large, small, now, durationMs <= 0)
+        return true
+    }
+
+    private companion object {
+        const val RENEW_MS = 4000L
     }
 }
 

@@ -517,6 +517,12 @@ S = [
 ("stats_measured", "%1$d %% des images", "%1$d%% of frames"),
 ("stats_row_sound", "Son", "Sound"),
 ("stats_sound_buffer", "tampon %1$.0f ms", "buffer %1$.0f ms"),
+("stats_row_pad", "Manette", "Controller"),
+("stats_pad_times", "%1$.1f ms, 95 %% sous %2$.1f ms", "%1$.1f ms, 95%% under %2$.1f ms"),
+("stats_pad_wireless", "sans fil", "wireless"),
+("stats_pad_usb", "USB", "USB"),
+# APK d'essai seulement.
+("stats_row_trial", "Essai", "Trial"),
 # KyberNow Share (docs/link-ui.md, « Partage »). Les refus de « Rejoindre », les fins du partage et les
 # raisons de « Partager » inactif sont écrits par le cœur (catalogue `share.*`), dans la langue de l'app.
 # L'invité

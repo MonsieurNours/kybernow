@@ -241,6 +241,13 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
 
         state = SessionState(this, app.gamepads)
+        state.trial = wifi.trial?.letter
+        state.padContext = {
+            val pad = app.gamepads.pads.value.firstOrNull { it.slot >= 0 && !it.onScreen }
+            val link = pad?.let { PadTimes.link(this, it) }
+            state.padLink.value = link
+            ", ${link?.name ?: "aucune"}, ${PadTimes.network(this)}, verrou Wi-Fi ${if (wifi.held) "tenu" else "non"}" + (wifi.trial?.let { ", essai ${it.letter}" } ?: "")
+        }
         // Les refus du relais disent l'ordinateur par son nom (pour un invité, l'ordinateur du partage).
         state.computerName = host.name
         guest?.let {
@@ -765,6 +772,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val s = holder.surface
         SessionSurface.frameRate(s, refresh)
         Native.sessionSetSurface(handle, s, refresh)
+        PadTimes.readAtOnce(surfaceView, mouse = relative)
         surfaceView.requestFocus()
     }
 
@@ -1689,7 +1697,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (want) {
             surfaceView.requestPointerCapture()
             // Chaque déplacement brut tout de suite, sans attendre l'image suivante d'Android (Android 11 et après).
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) surfaceView.requestUnbufferedDispatch(InputDevice.SOURCE_MOUSE_RELATIVE)
+            PadTimes.readAtOnce(surfaceView, mouse = true)
         } else surfaceView.releasePointerCapture()
         surfaceView.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)
     }
@@ -1804,7 +1812,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 if (!down && menuKey && event.repeatCount == 0) toggleMenu(fromPad = true)
                 return true
             }
-            if (pads.key(event)) return true
+            if (state.padTimes.measure(event.eventTime) { pads.key(event) }) return true
             return super.dispatchKeyEvent(event)
         }
         // Retour (télécommande, geste du téléphone) : menu ou barre.
@@ -1892,7 +1900,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            if (!pads.captured && !ui.anythingModal() && padsRouted() && pads.motion(event)) return true
+            if (!pads.captured && !ui.anythingModal() && padsRouted() && state.padTimes.measure(PadTimes.eventTime(event)) { pads.motion(event) }) return true
             return super.dispatchGenericMotionEvent(event)
         }
         // Survol du stylet (tout près de l'écran, sans le toucher) : sur l'image seulement, pas sous la barre ou un menu.

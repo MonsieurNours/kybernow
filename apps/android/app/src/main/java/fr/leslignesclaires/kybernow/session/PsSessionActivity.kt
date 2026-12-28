@@ -320,6 +320,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         val s = holder.surface
         SessionSurface.frameRate(s, refresh)
         PsNative.setSurface(handle, s, refresh)
+        PadTimes.readAtOnce(surfaceView)
         surfaceView.requestFocus()
     }
 
