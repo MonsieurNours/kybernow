@@ -61,13 +61,18 @@ enum TouchVitrine {
 
     private static func show(_ s: Shot, _ app: AppModel) async -> Bool {
         app.appearance = s.theme == "clair" ? .light : .dark
+        // Le temps court entre deux écrans : ce qui était ouvert se ferme pour de bon.
+        let open = app.toast != nil || app.panel != nil || app.menu != nil
+        app.vitrineInstant = nil
         app.vitrine = nil
         app.vitrineBanner = nil
+        TouchVitrineState.reset()
         app.vitrineState = nil
         app.menu = nil
         app.panel = nil
         app.toast = nil
         app.homePage = .home
+        if open { try? await Task.sleep(for: .milliseconds(260)) }
         app.stage.demo(home: true)
         app.stage.driver.block.pose(beam: 0, opening: 0)
         data.fill(app)
@@ -147,12 +152,30 @@ enum TouchVitrine {
                 app.toast(Ecran.link("titles.mis", ["t": t.name]), icon: .etoile)
             }
         case "phone.compte": app.panel = .account
-        case "phone.tout": app.panel = .titles(d.id("main"))
+        case "phone.accueil.titres": TouchVitrineState.titles = 260
+        case "phone.accueil.titres.bout": TouchVitrineState.titles = 9999
+        case "phone.eteint.bout":
+            pick("attic")
+            TouchVitrineState.titles = 9999
+        case "phone.tout", "phone.tout.bas", "phone.tout.origines", "phone.tout.source", "phone.tout.recherche", "phone.tout.rien":
+            switch id {
+            case "phone.tout.bas": TouchVitrineState.list = 9999
+            case "phone.tout.origines": TouchVitrineState.sources = 9999
+            case "phone.tout.source": TouchVitrineState.source = "steam"
+            case "phone.tout.recherche": TouchVitrineState.query = "col"
+            case "phone.tout.rien": TouchVitrineState.query = "zzz"
+            default: break
+            }
+            app.panel = .titles(d.id("main"))
         case "phone.connexion": return session(.steps(steps(name, .connecting)), titles: !full.contains(".sans."), beam: 1 / 3)
         case "phone.connexion.titre":
             var s = steps("Col de Minuit", .connecting)
             s.detail = Ecran.link("titles.sur", ["n": name])
-            return session(.steps(s), titles: true, beam: 1 / 3)
+            let wait = session(.steps(s), titles: true, beam: 1 / 3)
+            if let url = app.titles.ordered(d.id("main")).first(where: { $0.id == "col" })?.art, let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+                app.vitrine?.picture = CGImageSourceCreateImageAtIndex(src, 0, nil)
+            }
+            return wait
         case "bienvenue.v0":
             app.store.setDemo([])
             app.accounts.setDemo(name: "", email: "")
@@ -195,11 +218,37 @@ enum TouchVitrine {
     }
 }
 
+/// Où en est une liste qui défile, et ce qui est écrit dans la recherche.
+enum TouchVitrineState {
+    nonisolated(unsafe) static var titles: CGFloat = 0
+    nonisolated(unsafe) static var list: CGFloat = 0
+    nonisolated(unsafe) static var sources: CGFloat = 0
+    nonisolated(unsafe) static var query = ""
+    nonisolated(unsafe) static var source = ""
+    static func reset() { (titles, list, sources, query, source) = (0, 0, 0, "", "") }
+}
+
+/// Une vue qui défile, posée où la maquette l'a laissée.
+struct VitrineScroll: ViewModifier {
+    let offset: CGFloat
+    var axis = Axis.horizontal
+    @State private var position = ScrollPosition()
+    func body(content: Content) -> some View {
+        content.scrollPosition($position).onAppear { if offset > 0 { move() } }.onChange(of: offset) { _, _ in move() }
+    }
+    private func move() {
+        if offset > 5000 { position.scrollTo(edge: axis == .horizontal ? .trailing : .bottom) }
+        else if axis == .horizontal { position.scrollTo(x: offset) } else { position.scrollTo(y: offset) }
+    }
+}
+
 extension AppModel {
     /// La page de connexion ou d'échec d'un écran, sans session derrière.
     struct VitrinePage {
         let page: StagePage
         var titles = false
+        /// Le titre lancé : son image à la place de la dernière.
+        var picture: CGImage?
     }
 
     func toast(_ text: String, icon: KN.Icon = .ok) { show(text, warning: false, icon: icon) }

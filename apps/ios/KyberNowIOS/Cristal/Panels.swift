@@ -203,14 +203,16 @@ private struct AllTitles: View {
 
     var body: some View {
         let list = shown
-        HStack(alignment: .firstTextBaseline, spacing: 10 * u) {
+        HStack(spacing: 10 * u) {
             KNText(Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), .title(25), maxLines: 1).layoutPriority(1).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             KNText(list.count == 1 ? Ecran.link("titles.countOne") : Ecran.link("titles.count", ["x": "\(list.count)"]), .body(), color: kn.muted, maxLines: 1)
         }
-        .padding(.top, 0)
         .padding(.bottom, 14 * u)
         .knItem()
+        #if DEBUG
+        .onAppear { if TouchVitrine.on { (query, source) = (TouchVitrineState.query, TouchVitrineState.source) } }
+        #endif
         KNField(prompt: Ecran.link("titles.chercher"), text: $query, icon: .loupe)
             .focused($typing)
             .submitLabel(.search)
@@ -227,8 +229,11 @@ private struct AllTitles: View {
                 .fixedSize()
                 .padding(.horizontal, 20 * u)
         }
+        #if DEBUG
+        .modifier(VitrineScroll(offset: TouchVitrineState.sources))
+        #endif
         .scrollIndicators(.hidden)
-                .knPlainEdges()
+        .knPlainEdges()
     }
 
     /// Les origines présentes, dans l'ordre des maquettes.
@@ -249,8 +254,11 @@ private struct AllTitles: View {
             }
             .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: max(40 * u, layout.insets.bottom), trailing: 20 * u))
         }
+        #if DEBUG
+        .modifier(VitrineScroll(offset: TouchVitrineState.list, axis: .vertical))
+        #endif
         .scrollIndicators(.hidden)
-                .knPlainEdges()
+        .knPlainEdges()
         .scrollDismissesKeyboard(.immediately)
         .padding(.horizontal, -20 * u)
         .padding(.top, 14 * u)
@@ -280,15 +288,21 @@ private struct GridTitle: View {
             VStack(alignment: .leading, spacing: 0) {
                 Cover(title: title, width: width, radius: radius)
                     .knShadow(RoundedRectangle(cornerRadius: radius * u, style: .circular), KN.color(0x05070A, 0.32), blur: 22 * u, y: 8 * u)
-                KNText(title.name, .custom(14.5, weight: 600, leading: 1.2), maxLines: 1).padding(.top, 9 * u)
-                KNText(title.source, .body(14), color: kn.muted, maxLines: 1).padding(.trailing, 22 * u)
+                VStack(alignment: .leading, spacing: 1 * u) {
+                    KNText(title.name, .custom(14.5, weight: 600, leading: 1.2), maxLines: 1)
+                    KNText(title.source, .body(14), color: kn.muted, maxLines: 1).padding(.trailing, 22 * u)
+                }
+                .padding(.top, 9 * u)
+                .padding(.leading, 2 * u)
             }
             .frame(width: width * u, alignment: .leading)
             .padding(.leading, 0)
         }
         .overlay(alignment: .bottomTrailing) {
             KNPressable(action: star, radius: 9 * u, focusGap: -8) { _ in
-                KNIcon(.etoile, side: KNIcon.side(for: 15) * u, color: favorite ? kn.accent : kn.muted, filled: favorite)
+                // Pleine, elle garde son contour : la même taille que vide.
+                KNIcon(.etoile, side: KNIcon.side(for: 15) * u, color: favorite ? kn.accent : kn.muted)
+                    .background { if favorite { KNIcon(.etoile, side: KNIcon.side(for: 15) * u, color: kn.accent, filled: true) } }
                     .frame(width: 44 * u, height: 44 * u)
             }
             .offset(x: 14 * u, y: 13 * u)

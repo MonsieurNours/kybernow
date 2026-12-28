@@ -51,7 +51,7 @@ struct HomeHero {
     let name: String
     var system: String?
     fileprivate(set) var state: String
-    let dot: KNDot.State
+    fileprivate(set) var dot: KNDot.State
     var detail: Detail = .none
     var fixProblem: (() -> Void)?
     var actions: [HomeAction] = []
@@ -82,7 +82,12 @@ struct HomeHero {
 
 extension HomeHero {
     /// Le même ordinateur, son état dit autrement.
-    func saying(_ s: String) -> HomeHero { var h = self; h.state = s; return h }
+    func saying(_ s: String, dot d: KNDot.State? = nil) -> HomeHero {
+        var h = self
+        h.state = s
+        if let d { h.dot = d }
+        return h
+    }
 }
 
 @MainActor

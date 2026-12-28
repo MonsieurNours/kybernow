@@ -18,6 +18,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     @ViewBuilder let actions: () -> Actions
     @ViewBuilder let foot: () -> Foot
     @State private var needed: CGFloat = 0
+    @State private var id = UUID()
     /// Le haut du clavier de l'écran, s'il est sorti.
     @State private var keyboard: CGFloat = .infinity
     @Environment(\.knUnit) private var u
@@ -37,7 +38,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
                     .frame(width: r.width, alignment: .leading)
             }
             .scrollIndicators(.hidden)
-                .knPlainEdges()
+            .knPlainEdges()
             .scrollBounceBehavior(.basedOnSize)
             .frame(width: r.width, height: r.height)
             .offset(x: r.minX, y: r.minY)
@@ -50,8 +51,8 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: PlaceKey(layout: layout, small: small), initial: true) { _, k in stage.pagePlace(k.layout.block(k.small ? .small : .journey)) }
-        .onDisappear { stage.pagePlace(nil) }
+        .onChange(of: PlaceKey(layout: layout, small: small), initial: true) { _, k in stage.pagePlace(k.layout.block(k.small ? .small : .journey), owner: id) }
+        .onDisappear { stage.pagePlace(nil, owner: id) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
             withAnimation(.easeOut(duration: 0.25)) { keyboard = f.minY >= layout.size.height || f.height < 80 ? .infinity : f.minY }
@@ -104,7 +105,7 @@ struct JourneyTitle: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         let (size, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
-        ComputerName(text, size: size, width: layout.journey(small: false).width / u, leading: leading, tracking: -0.028)
+        ComputerName(text, size: size, width: layout.journey(small: false).width / u, leading: leading, tracking: -0.028, lines: 3)
             .padding(.leading, layout.isPhone ? 0.03 * size * u : 0)
     }
 }
@@ -287,7 +288,7 @@ struct TouchPassword: View {
                     .padding(.top, 7 * u)
             }
             .frame(maxWidth: layout.isPhone ? .infinity : 420 * u, alignment: .leading)
-            .padding(.top, (layout.isPhone ? 20 : 24) * u)
+            .padding(.top, (layout.isPhone ? 18 : 24) * u)
         } actions: {
             JourneyButton(action: HomeAction(id: "connect", title: Ecran.link("home.connect"), kind: .primary, enabled: !password.isEmpty && !checking, run: save), layout: layout)
             JourneyButton(action: HomeAction(id: "code", title: t("passwordChanged.askForAccessWithA")) {

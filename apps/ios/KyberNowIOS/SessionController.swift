@@ -988,6 +988,8 @@ final class SessionController: SessionModel {
         share.demo = true
         lend.demo = true
         configureView()
+        stage?.sessionBegins()
+        streamMode = (2622, 1206, 120)
         streamView.startTestPattern()
         // HDR : l'écran de démonstration (`-hdrScreen YES` au simulateur), et un écran en HDR dès l'image.
         screenHDR = HDRDisplay.isHDR(imageScreen)
@@ -996,6 +998,10 @@ final class SessionController: SessionModel {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
                 self?.phase = .connecting
                 if what == .restarting { self?.stationRestarting = true }
+                // `-demoFailure silent|asleep|picture|stopped` : l'échec, deux secondes après.
+                if let f = UserDefaults.standard.string(forKey: "demoFailure") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.fail(f == "stopped" ? "la Station ne répond plus" : String(localized: "la Station ne répond pas")) }
+                }
             }
             return
         }
@@ -1005,10 +1011,9 @@ final class SessionController: SessionModel {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.phase = .starting }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
             guard let self else { return }
-            withAnimation(.timingCurve(0.2, 0.9, 0.1, 1, duration: 1.2)) {
-                self.revealedAt = Date()
-                self.phase = .streaming
-            }
+            self.revealedAt = Date()
+            self.phase = .streaming
+            self.revealed()
             self.startedAt = Date().addingTimeInterval(-12 * 60)
             self.modeLabel = "2622 × 1206 · 120 Hz"
             // `-demoPyroWave wifi|relay` : l'image en PyroWave choisi à la main, en Wi-Fi ou par le relais
@@ -1164,6 +1169,7 @@ final class SessionController: SessionModel {
         if waiting {
             phase = .preparing
             configureView()
+            stage?.sessionBegins()
             borrowFlow?.demo(nil, waiting: host)
             return
         }

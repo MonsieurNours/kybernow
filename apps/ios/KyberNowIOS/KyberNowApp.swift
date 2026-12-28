@@ -53,16 +53,17 @@ enum HDRDemoHolder {
 }
 
 #if DEBUG && targetEnvironment(simulator)
-/// `-demoWidth 320` (iPad) : l'app dans une fenêtre de cette largeur (vue partagée, Stage Manager) ;
-/// sous 600 points, en largeur réduite comme le fait iPadOS.
+/// `-demoWidth 320 -demoHeight 568` (iPad) : l'app dans une fenêtre de cette taille (vue partagée, Stage
+/// Manager, petit iPhone) ; sous 600 points, en largeur réduite comme le fait iPadOS.
 private struct DemoWidth: ViewModifier {
     private let width = CGFloat(UserDefaults.standard.double(forKey: "demoWidth"))
+    private let height = CGFloat(UserDefaults.standard.double(forKey: "demoHeight"))
 
     func body(content: Content) -> some View {
         if width > 0 {
             content
                 .environment(\.horizontalSizeClass, width < 600 ? .compact : .regular)
-                .frame(width: width)
+                .frame(width: width, height: height > 0 ? height : nil)
                 .clipped()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(white: 0.25))

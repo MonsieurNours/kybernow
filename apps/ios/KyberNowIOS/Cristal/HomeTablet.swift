@@ -309,7 +309,7 @@ private struct TabletTitles: View {
                 .padding(.vertical, up ? 0 : 0)
             }
             .scrollIndicators(.hidden)
-                .knPlainEdges()
+            .knPlainEdges()
             .scrollClipDisabled()
             .scrollDisabled(!up && all.count <= 7)
         }
@@ -334,6 +334,6 @@ private struct LyingTitles: View {
             .padding(EdgeInsets(top: 6 * u, leading: 0, bottom: 16 * u, trailing: 20 * u))
         }
         .scrollIndicators(.hidden)
-                .knPlainEdges()
+        .knPlainEdges()
     }
 }

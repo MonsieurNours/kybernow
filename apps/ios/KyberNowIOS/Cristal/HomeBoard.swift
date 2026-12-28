@@ -73,7 +73,7 @@ struct HomeBoard {
         // Vitrine : un bandeau et l'état qui va avec, que l'app ne montre qu'avec une vraie Station.
         if var h = current.map(hero), app.vitrineBanner != nil || app.vitrineState != nil {
             h.banner = app.vitrineBanner
-            if let s = app.vitrineState { h = h.saying(s) }
+            if let s = app.vitrineState { h = h.saying(s, dot: h.banner?.icon == .working ? .waiting : nil) }
             return h
         }
         #endif

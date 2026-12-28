@@ -117,21 +117,23 @@ struct ComputerName: View {
     var width: CGFloat = 640
     var leading: CGFloat = 1
     var tracking: CGFloat = -0.03
+    var lines = 2
     @Environment(\.knUnit) private var u
 
-    init(_ name: String, size: CGFloat, width: CGFloat = 640, leading: CGFloat = 1, tracking: CGFloat = -0.03) {
+    init(_ name: String, size: CGFloat, width: CGFloat = 640, leading: CGFloat = 1, tracking: CGFloat = -0.03, lines: Int = 2) {
         self.name = name
         self.size = size
         self.width = width
         self.leading = leading
         self.tracking = tracking
+        self.lines = lines
     }
 
     var body: some View {
         let style = KNStyle.title(size, leading: leading, tracking: tracking)
         let longest = name.split(separator: " ").map { KNText.width(String($0), style) }.max() ?? 0
         let fitted = longest > width ? KNStyle.title((size * width / longest).rounded(.down), leading: leading, tracking: tracking) : style
-        KNText(name, fitted, wrap: .balance, maxLines: 2)
+        KNText(name, fitted, wrap: .balance, maxLines: lines)
             .padding(.leading, -0.03 * fitted.size * u)
             .accessibilityAddTraits(.isHeader)
     }

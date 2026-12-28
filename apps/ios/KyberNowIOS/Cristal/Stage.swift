@@ -22,6 +22,7 @@ final class StageDirector: ObservableObject {
     private var home = CrystalBlock.Place(x: 195, y: 200, side: 196)
     /// La place voulue par une page de connexion ou d'échec ; nil : celle de l'accueil.
     private var page: CrystalBlock.Place?
+    private var holder: UUID?
     private var left: (() -> Void)?
 
     init() {
@@ -46,7 +47,10 @@ final class StageDirector: ObservableObject {
     }
 
     /// Une page prend le bloc à côté de son texte ; nil : il revient à l'accueil.
-    func pagePlace(_ p: CrystalBlock.Place?, moving: Bool = true) {
+    /// `owner` : la page suivante arrive avant que la précédente ne parte, qui ne doit plus rien lui prendre.
+    func pagePlace(_ p: CrystalBlock.Place?, owner: UUID, moving: Bool = true) {
+        if p == nil, holder != owner { return }
+        holder = p == nil ? nil : owner
         let old = page
         page = p
         if let p, let old, old.x == p.x, old.y == p.y, old.side == p.side { return }
@@ -72,6 +76,7 @@ final class StageDirector: ObservableObject {
         left = then
         inside = false
         page = nil
+        holder = nil
         if let last {
             scene.picture = last
             driver.show(scene, at: home, animated: false)
@@ -90,6 +95,7 @@ final class StageDirector: ObservableObject {
     func cancel() {
         driver.block.close(to: page ?? home)
         page = nil
+        holder = nil
         driver.show(scene, at: home, animated: false, glide: true)
         back()
     }
@@ -245,7 +251,7 @@ struct TouchPages: View {
         }
         #if DEBUG
         if let v = app.vitrine, let h = board.host {
-            return BlockScene(id: h.id, tint: h.crystal, faded: { if case .problem = v.page { true } else { false } }(), dark: dark, picture: app.store.imagery.cgImage(h.id))
+            return BlockScene(id: h.id, tint: h.crystal, faded: { if case .problem = v.page { true } else { false } }(), dark: dark, picture: v.picture ?? app.store.imagery.cgImage(h.id))
         }
         #endif
         guard var s = board.hero?.scene else { return BlockScene(alive: false, dark: dark) }

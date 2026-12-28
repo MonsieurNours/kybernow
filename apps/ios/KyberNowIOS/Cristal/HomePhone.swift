@@ -142,7 +142,7 @@ private struct PhoneStack: Layout {
             let b = at[.banner] == nil ? t : max(t + 102 * u, t + text + 8 * u)
             var end = at[.banner] == nil ? t + text : b + banner
             var h = t + zone.titles * u
-            if at[.banner] != nil { h = max(h, b + banner - 9 * u) } else { h = max(h, t + text - 4 * u) }
+            if at[.banner] != nil { h = max(h, b + banner - 10 * u) } else { h = max(h, t + text - 4 * u) }
             if at[.titles] != nil { end = h + titles }
             return (t, b, h, end)
         }
@@ -602,12 +602,16 @@ struct PhoneTitles: View {
             }
             .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: 14 * u, trailing: 20 * u))
         }
+        #if DEBUG
+        .modifier(VitrineScroll(offset: TouchVitrineState.titles))
+        #endif
         .scrollIndicators(.hidden)
-                .knPlainEdges()
+        .knPlainEdges()
     }
 
     private var reading: some View {
-        HStack(spacing: 10 * u) {
+        // Cinq places, la dernière coupée par le bord : elles ne poussent pas la page.
+        ScrollView(.horizontal) { HStack(spacing: 10 * u) {
             ForEach(0 ..< 5, id: \.self) { i in
                 let r = RoundedRectangle(cornerRadius: 9 * u, style: .circular)
                 r.fill(kn.text.opacity(0.09)).overlay { r.strokeBorder(kn.line, lineWidth: 1) }
@@ -615,9 +619,9 @@ struct PhoneTitles: View {
                     .modifier(Waiting(delay: i % 3 == 2 ? 0.36 : i % 2 == 1 ? 0.18 : 0))
             }
         }
-        .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: 14 * u, trailing: 0))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
+        .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: 14 * u, trailing: 0)) }
+        .scrollDisabled(true)
+        .scrollIndicators(.hidden)
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: Ecran.link("titles.lecture", ["n": host.name])))
     }
@@ -651,7 +655,7 @@ struct PhoneCover: View {
         let out: CGFloat = title.isApp ? -3 : 6, radius: CGFloat = title.isApp ? 0.22 * 82 : 8
         KNPressable(action: {}, radius: 11 * u, focusGap: 4) { _ in
             Cover(title: title, width: 82, radius: radius, off: off)
-                .knShadow(RoundedRectangle(cornerRadius: radius * u, style: .circular), KN.color(0x05070A, 0.32), blur: 22 * u, y: 8 * u)
+                .knShadow(RoundedRectangle(cornerRadius: radius * u, style: .circular), KN.color(0x05070A, 0.36), blur: 22 * u, y: 8 * u) // 0,32 dans la maquette : le flou du système rend l'ombre un peu plus claire au bord
         }
         .overlay(alignment: low ? .bottomLeading : .topLeading) {
             if first {
