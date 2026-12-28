@@ -2,7 +2,7 @@
 //! la Station dans le signe de vie, et les textes de l'avis et de la fin.
 //!
 //! La Station décide. L'app dit depuis quand la personne n'a rien fait
-//! ([`crate::input::Presence`]) et si l'avis est à l'écran ; sans cela, la
+//! ([`crate::input::Presence`]) et si elle est prévenue ; sans cela, la
 //! Station ne ferme jamais la session. Une app qui ne sait pas prévenir
 //! ([`crate::session::Platform::warns_idle`]) ne dit rien.
 
@@ -21,7 +21,7 @@ pub(crate) const JUST_ACTED: std::time::Duration = std::time::Duration::from_sec
 pub struct IdleReport {
     /// Depuis la dernière vraie action, en ms.
     pub ms: u64,
-    /// L'avis de la Station qui est à l'écran.
+    /// L'avis de la Station dont la personne est prévenue.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shown: Option<u64>,
 }
@@ -72,9 +72,19 @@ pub struct IdleNotice {
     pub idle_minutes: u64,
     /// Secondes avant la fin ; `None` : elle attend l'enregistrement.
     pub ends_in: Option<u64>,
+    /// La session est à l'écran ; sinon, la prévenir autrement ([`Self::away`]).
+    pub visible: bool,
+    /// L'ordinateur de la session, tel que l'app le nomme (vide : inconnu).
+    pub computer: String,
 }
 
 impl IdleNotice {
+    /// Le titre quand la session n'est pas à l'écran (notification, avis
+    /// au-dessus d'une autre session) : « {ordinateur} : vous êtes toujours là ? ».
+    pub fn away(&self, lang: Lang) -> String {
+        if self.computer.is_empty() { self.title(lang) } else { tr(lang, "idle.away", &[("computer", &self.computer)]) }
+    }
+
     pub fn title(&self, lang: Lang) -> String {
         tr(lang, "idle.title", &[])
     }
@@ -97,7 +107,9 @@ impl IdleNotice {
             "id": self.id,
             "who": self.who,
             "ends_in": self.ends_in,
+            "visible": self.visible,
             "title": self.title(lang),
+            "away": self.away(lang),
             "text": self.text(lang),
             "stay": tr(lang, "idle.stay", &[]),
             "left": tr(lang, "idle.left", &[]),
@@ -152,7 +164,7 @@ mod tests {
     use super::*;
 
     fn notice(who: IdleWho, ends_in: Option<u64>) -> IdleNotice {
-        IdleNotice { id: 4, who, host: "Léa".into(), idle_minutes: 28, ends_in }
+        IdleNotice { id: 4, who, host: "Léa".into(), idle_minutes: 28, ends_in, visible: true, computer: String::new() }
     }
 
     #[test]

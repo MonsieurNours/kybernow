@@ -702,8 +702,16 @@ pub trait Platform: Send + Sync {
     /// Sessions inactives (docs/sessions-inactives.md) : l'avis à montrer
     /// (redit à chaque signe de vie, pour recaler le décompte), ou `None`,
     /// l'enlever. N'importe quelle action le lève ; « Rester » appelle
-    /// [`Session::stay`]. La personne doit le voir en regardant cette
-    /// session, barre et menus fermés.
+    /// [`Session::stay`].
+    ///
+    /// Le décompte n'avance qu'une fois la personne prévenue, et c'est l'app
+    /// qui le dit, à chaque appel, par [`Session::idle_warned`] :
+    /// - session à l'écran (`visible`) : l'avis affiché dessus, barre et menus
+    ///   fermés ;
+    /// - session derrière une autre : le même avis, avec `away` pour titre,
+    ///   au-dessus de la session que la personne regarde ;
+    /// - app cachée ou en arrière-plan : une notification du système, ou une
+    ///   marque sur l'app. L'avis est là au retour.
     fn on_idle(&self, _notice: Option<&crate::idle::IdleNotice>) {}
     /// La session se ferme faute d'activité, juste avant [`Self::on_share_end`]
     /// ou [`Self::on_lend_end`], et [`Self::on_ending`] : montrer ce texte et
@@ -1108,7 +1116,7 @@ const BEAT_WITHIN: Duration = Duration::from_secs(10);
 
 fn idle_report(p: &crate::input::Presence) -> IdleReport {
     // L'avis d'abord : une action entre les deux ne passerait pas inaperçue.
-    let shown = p.notice();
+    let shown = p.confirmed();
     IdleReport { ms: p.idle().as_millis() as u64, shown }
 }
 
@@ -1565,6 +1573,14 @@ impl Session {
         self.presence.act();
     }
 
+    /// La personne est prévenue de l'avis `id` : affiché, ou, la session pas
+    /// à l'écran, dit autrement ([`Platform::on_idle`]). Jamais avant : la
+    /// Station ne ferme la session qu'après deux minutes ainsi confirmées.
+    /// Session montrée, cachée, ou image qui repart : à redire à l'appel suivant.
+    pub fn idle_warned(&self, id: u64) {
+        self.presence.warned(id);
+    }
+
     // Le clavier de l'appareil (docs/clavier-automatique.md) : une app qui
     // rend `true` à [`Platform::opens_keyboard`].
 
@@ -1652,6 +1668,9 @@ impl Session {
     /// Valable pour toute la session : la chaîne d'entrées de chaque
     /// démarrage de l'image prend cet état. Active par défaut.
     pub fn set_active(&self, active: bool) {
+        if self.focus.is_active() != active {
+            self.presence.warned(0);
+        }
         self.focus.set_active(active);
     }
 
@@ -1881,7 +1900,10 @@ impl Session {
     /// n'est montrée, et ce n'est pas une panne. La veille « aucune image en
     /// 4 s » attend le retour au lieu de relancer le flux puis de couper.
     pub fn set_hidden(&self, hidden: bool) {
-        self.hidden.store(hidden, Ordering::Relaxed);
+        if self.hidden.swap(hidden, Ordering::Relaxed) != hidden {
+            // Vu autrement, l'avis se confirme de nouveau.
+            self.presence.warned(0);
+        }
     }
 
     /// L'image n'est plus regardée (fenêtre cachée ou réduite, app en
@@ -4882,21 +4904,23 @@ impl Worker {
             // Une réponse partie avant l'action qui vient de lever l'avis : la
             // suivante dira qu'il n'a plus lieu d'être.
             //
-            // Sans image (reconnexion), l'avis ne se verrait pas : il n'est pas
-            // confirmé, et la Station attend.
-            Some(r) if r.id != 0 && self.presence.idle() >= JUST_ACTED && self.has_image.load(Ordering::Relaxed) => {
+            // Session à l'écran mais sans image (reconnexion), l'avis ne se
+            // verrait pas : la Station attend.
+            Some(r) if r.id != 0 && self.presence.idle() >= JUST_ACTED && (self.has_image.load(Ordering::Relaxed) || !self.on_screen()) => {
                 let notice = IdleNotice {
                     id: r.id,
                     who: self.idle_who(),
                     host: self.idle_host(),
                     idle_minutes: self.presence.idle().as_secs() / 60,
                     ends_in: r.ends_in.filter(|_| !r.held),
+                    visible: self.on_screen(),
+                    computer: self.focus.label().name(),
                 };
                 if self.presence.notice() != Some(r.id) {
-                    info!("session inactive : avis affiché{}", if r.held { ", la fin attend l'enregistrement" } else { "" });
+                    info!("session inactive : avis donné à l'app{}", if r.held { ", la fin attend l'enregistrement" } else { "" });
                 }
                 // Avant de le montrer : une action pendant ce temps le lève.
-                self.presence.warned(r.id);
+                self.presence.notify(r.id);
                 self.idle_notice = true;
                 self.platform.on_idle(Some(&notice));
             }
@@ -4905,10 +4929,16 @@ impl Worker {
     }
 
     fn idle_gone(&mut self) {
-        self.presence.warned(0);
+        self.presence.notify(0);
         if std::mem::take(&mut self.idle_notice) {
             self.platform.on_idle(None);
         }
+    }
+
+    /// La personne a cette session sous les yeux : ni derrière une autre, ni
+    /// dans une app cachée.
+    fn on_screen(&self) -> bool {
+        self.focus.is_active() && !self.hidden.load(Ordering::Relaxed)
     }
 
     fn idle_who(&self) -> IdleWho {
@@ -5808,6 +5838,7 @@ impl Worker {
     /// le décodeur de l'appareil a dit du précédent ne vaut pour lui.
     fn image_expected(&mut self) {
         self.has_image.store(false, Ordering::Relaxed);
+        self.presence.warned(0);
         self.decoder_trouble = None;
         self.image_deadline = self.params.recovery.watch_image.then(|| Instant::now() + Duration::from_secs(4));
     }
@@ -6633,10 +6664,21 @@ mod tests {
         params.console_host = "127.0.0.1".into();
         params.console_port = silent.local_addr().unwrap().port();
         let session = Session::start(params, rec);
-        session.set_background(true, Device::AppleMobile);
+        // « Vous êtes toujours là ? » se confirme de nouveau dès que la session
+        // se cache, revient, ou passe derrière une autre.
+        let confirmed_again = |change: &dyn Fn()| {
+            session.presence.notify(5);
+            session.idle_warned(5);
+            assert_eq!(session.presence.confirmed(), Some(5));
+            change();
+            assert_eq!(session.presence.confirmed(), None);
+        };
+        confirmed_again(&|| session.set_background(true, Device::AppleMobile));
         assert!(session.hidden.load(Ordering::Relaxed));
-        session.set_background(false, Device::AppleMobile);
+        confirmed_again(&|| session.set_background(false, Device::AppleMobile));
         assert!(!session.hidden.load(Ordering::Relaxed));
+        confirmed_again(&|| session.set_active(false));
+        confirmed_again(&|| session.set_active(true));
         session.stop();
     }
 
@@ -7390,7 +7432,9 @@ mod tests {
         assert!(w.on_beat(beat(None)).is_none());
         assert!(r.idle.lock().unwrap().is_empty(), "rien à enlever");
         w.on_beat(beat(warned(3, 120)));
-        assert_eq!(report(&w).shown, Some(3), "la Station apprend qu'il est à l'écran");
+        assert_eq!(report(&w).shown, None, "donné à l'app, pas encore affiché");
+        w.presence.warned(3);
+        assert_eq!(report(&w).shown, Some(3), "la Station apprend que la personne est prévenue");
         clock.advance(Duration::from_secs(5));
         w.on_beat(beat(warned(3, 115)));
         {
@@ -7407,6 +7451,7 @@ mod tests {
         assert_eq!(r.idle.lock().unwrap().last(), Some(&None));
         // La réponse partie juste avant ne le fait pas revenir.
         w.on_beat(beat(warned(3, 110)));
+        w.presence.warned(3);
         assert_eq!((r.idle.lock().unwrap().len(), report(&w).shown), (3, None));
         // Réglage changé : la Station n'en parle plus.
         clock.advance(28 * MIN);
@@ -7422,6 +7467,40 @@ mod tests {
         // Une vidéo s'enregistre : pas de décompte.
         w.on_beat(beat(Some(IdleReply { id: 5, minutes: 30, held: true, ..Default::default() })));
         assert_eq!(r.idle.lock().unwrap().last().unwrap().as_ref().unwrap().ends_in, None);
+    }
+
+    /// Une session derrière une autre, ou dans une app cachée : l'avis est
+    /// donné quand même, et dit qu'il faut prévenir autrement. Rien n'est
+    /// confirmé à la place de l'app, et une session qui revient à l'écran
+    /// redemande l'avis affiché.
+    #[test]
+    fn session_pas_a_l_ecran_prevenue_autrement() {
+        let (mut w, r, _) = away(worker(crate::profile::Profile::Jeu, two_screens(0)));
+        let beat = |idle| HeartbeatReply { active: Some(true), idle, ..HeartbeatReply::default() };
+        w.focus.label().set("PC du salon");
+        let last = |r: &Recorder| r.idle.lock().unwrap().last().unwrap().clone().unwrap();
+        for behind in [true, false] {
+            w.focus.set_active(!behind);
+            w.hidden.store(!behind, Ordering::Relaxed);
+            // Même une image arrêtée en arrière-plan : la session oubliée se ferme.
+            w.has_image.store(false, Ordering::Relaxed);
+            w.presence.warned(0);
+            w.on_beat(beat(warned(3, 120)));
+            assert!(!last(&r).visible, "derrière : {behind}");
+            assert_eq!(last(&r).away(Lang::Fr), "PC du salon : vous êtes toujours là ?".replace(" ?", "\u{202f}?").replace(" :", "\u{202f}:"));
+            assert_eq!(idle_report(&w.presence).shown, None);
+            w.presence.warned(3);
+            assert_eq!(idle_report(&w.presence).shown, Some(3));
+        }
+        // De retour à l'écran, l'image repart : rien n'est confirmé tant que l'avis ne s'y voit pas.
+        w.hidden.store(false, Ordering::Relaxed);
+        w.image_expected();
+        assert_eq!(idle_report(&w.presence).shown, None);
+        w.on_beat(beat(warned(3, 60)));
+        assert_eq!(r.idle.lock().unwrap().last(), Some(&None));
+        w.has_image.store(true, Ordering::Relaxed);
+        w.on_beat(beat(warned(3, 60)));
+        assert!(last(&r).visible && idle_report(&w.presence).shown.is_none());
     }
 
     #[test]

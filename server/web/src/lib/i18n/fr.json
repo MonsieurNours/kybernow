@@ -30,6 +30,7 @@
   "session": {
     "idle": {
       "title": "Vous êtes toujours là ?",
+      "away": "{computer} : vous êtes toujours là ?",
       "host": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
       "guest": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, vous quittez le partage.",
       "borrower": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, l'ordinateur est rendu à {host}.",

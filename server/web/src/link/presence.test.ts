@@ -50,12 +50,48 @@ test('répétition, tremblements et dérive ne comptent pas', () => {
   expect(p.idle()).toBe(MIN)
   for (let i = 0; i < 1000; i++) {
     clock.t += 100
-    p.move(3, 0.1)
+    p.move(20, 0.1)
   }
   expect(p.idle()).toBe(MIN + 100_000)
   // Une vraie main sur la même souris change de cap.
   p.move(0, 40)
   expect(p.idle()).toBe(0)
+})
+
+test('un tremblement au hasard et une dérive par à-coups ne comptent pas', () => {
+  const { p, clock } = away()
+  let x = 7
+  const random = (n: number) => (x = (x * 48271) % 2147483647) % n
+  for (let i = 0; i < 450_000; i++) {
+    clock.t += 8
+    p.move(random(3) - 1, random(3) - 1)
+  }
+  expect(p.idle()).toBe(70 * MIN)
+  for (const [jerk, every] of [
+    [2, 700],
+    [10, 4000],
+    [25, 11_000],
+  ]) {
+    const { p, clock } = away()
+    for (let i = 0; i < 200; i++) {
+      clock.t += every
+      p.move(jerk, 0.2)
+    }
+    expect(p.idle(), `${jerk} pixels toutes les ${every} ms`).toBe(10 * MIN + 200 * every)
+    p.move(-10, 0)
+    expect(p.idle()).toBe(0)
+  }
+})
+
+test('un stick poussé doucement compte', () => {
+  for (const seconds of [2, 5, 12]) {
+    const { p, clock } = away()
+    for (let i = 1; i <= seconds * 20; i++) {
+      clock.t += 50
+      p.pad(pad([], [i / (seconds * 20)]))
+    }
+    expect(p.idle(), `en ${seconds} s`).toBeLessThan(6000)
+  }
 })
 
 test('un stick lâché tremble sans compter', () => {

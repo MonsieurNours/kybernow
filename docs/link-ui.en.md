@@ -1402,6 +1402,7 @@ Rule, exchange and where the apps stand: [sessions-inactives.en.md](sessions-ina
 | Guest; someone watching | « … Sans réponse, vous quittez le partage. » ; « … vous arrêtez de regarder. » | “… With no answer, you leave the share.”; “… you stop watching.” |
 | Borrower | « … Sans réponse, l'ordinateur est rendu à {hôte}. » | “… With no answer, the computer goes back to {host}.” |
 | A video is being recorded, no countdown | « … La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite. » | “… The session stays open while the computer is recording, and closes afterwards.” |
+| Session not on screen: tab title, notification, notice on top of another session | « {ordinateur} : vous êtes toujours là ? » ; même texte, même bouton | “{computer}: are you still there?”; same text, same button |
 | Button; time left, every second | « Rester » ; « Il reste 1:45 » | “Stay”; “1:45 left” |
 | End card | « Session fermée après 30 minutes sans activité. » ; « Vous avez quitté le partage après 30 minutes sans activité. » ; « L'ordinateur a été rendu à {hôte} après 30 minutes sans activité. » | “Session closed after 30 minutes without activity.”; “You left the share after 30 minutes without activity.”; “The computer went back to {host} after 30 minutes without activity.” |
 | The card's button | « Revenir » ; emprunteur : « Fermer » ; invité du client web : « Rejoindre » | “Come back”; borrower: “Close”; web client guest: “Join” |

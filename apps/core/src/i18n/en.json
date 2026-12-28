@@ -478,6 +478,7 @@
   },
   "idle": {
     "title": "Are you still there?",
+    "away": "{computer}: are you still there?",
     "host": "Nothing has moved for {time}. With no answer, the session closes; your windows stay open.",
     "guest": "Nothing has moved for {time}. With no answer, you leave the share.",
     "watcher": "Nothing has moved for {time}. With no answer, you stop watching.",

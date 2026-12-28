@@ -8,7 +8,11 @@ data class IdleNotice(
     val id: Long,
     /** Secondes avant la fin ; `null` : elle attend l'enregistrement en cours. */
     val endsIn: Int?,
+    /** La session est à l'écran ; sinon, une notification, titrée [away]. */
+    val visible: Boolean,
     val title: String,
+    /** « {ordinateur} : vous êtes toujours là ? » */
+    val away: String,
     val text: String,
     /** « Rester » : [Native.sessionStay]. */
     val stay: String,
@@ -18,7 +22,7 @@ data class IdleNotice(
     companion object {
         fun parse(json: String?): IdleNotice? = runCatching {
             json?.let(::JSONObject)?.run {
-                IdleNotice(getLong("id"), if (isNull("ends_in")) null else getInt("ends_in"), getString("title"), getString("text"), getString("stay"), getString("left"))
+                IdleNotice(getLong("id"), if (isNull("ends_in")) null else getInt("ends_in"), getBoolean("visible"), getString("title"), getString("away"), getString("text"), getString("stay"), getString("left"))
             }
         }.getOrNull()
     }

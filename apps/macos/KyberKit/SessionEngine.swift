@@ -476,7 +476,9 @@ public final class SessionEngine: @unchecked Sendable {
     // MARK: Sessions inactives (docs/sessions-inactives.md)
 
     /// « Vous êtes toujours là ? » à montrer sur l'image, barre et menus
-    /// fermés, ou à enlever (nil). « Rester » appelle `stay()`. Les deux
+    /// fermés, ou à enlever (nil). À chaque appel, une fois la personne
+    /// prévenue : `idleWarned(id)`, sans quoi le décompte n'avance pas.
+    /// « Rester » appelle `stay()`. Les deux
     /// rappels posés avant `start` disent que l'app sait prévenir ; sans eux,
     /// l'ordinateur ne ferme jamais la session.
     public var onIdle: ((IdleNotice?) -> Void)?
@@ -1160,6 +1162,12 @@ public final class SessionEngine: @unchecked Sendable {
     /// menus ; touches, clics et touchers de qui regarde sans jouer.
     public func stay() {
         if let s = live { kn_session_stay(s) }
+    }
+
+    /// L'avis est affiché, ou, la session pas à l'écran (`visible` faux), dit
+    /// autrement : notification du système, avis au-dessus de l'autre session.
+    public func idleWarned(_ id: UInt64) {
+        if let s = live { kn_session_idle_warned(s, id) }
     }
 
     /// La personne a ouvert ou replié le clavier elle-même.
@@ -1989,7 +1997,11 @@ public struct IdleNotice: Sendable, Equatable {
     public let id: UInt64
     /// Secondes avant la fin ; nil : elle attend l'enregistrement en cours.
     public let endsIn: Int?
+    /// La session est à l'écran ; sinon, prévenir autrement, avec `away`.
+    public let visible: Bool
     public let title: String
+    /// « {ordinateur} : vous êtes toujours là ? »
+    public let away: String
     public let text: String
     /// « Rester »
     public let stay: String
@@ -2000,7 +2012,9 @@ public struct IdleNotice: Sendable, Equatable {
         guard let j = LendJSON.object(json), let id = (j["id"] as? NSNumber)?.uint64Value else { return nil }
         self.id = id
         endsIn = (j["ends_in"] as? NSNumber)?.intValue
+        visible = j["visible"] as? Bool ?? true
         title = j["title"] as? String ?? ""
+        away = j["away"] as? String ?? title
         text = j["text"] as? String ?? ""
         stay = j["stay"] as? String ?? ""
         left = j["left"] as? String ?? ""

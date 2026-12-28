@@ -3,26 +3,48 @@
 // se répète, une souris ou un stick posés qui tremblent et un pointeur qui dérive tout droit, jamais. Rien
 // n'est gardé de ce que fait la personne, seulement l'heure de la dernière action.
 
-/** Le pointeur doit s'éloigner d'autant (pixels). */
+/** Le pointeur doit s'éloigner d'autant (pixels), en moins d'une seconde (ms). */
 const MOVED = 6
-/** Sans rien pendant ce temps (ms), le mouvement suivant repart de là. */
+const MOVED_WITHIN = 1000
+/** Une souris posée tremble au hasard, par pas de cette taille au plus : un geste s'éloigne plus que ce hasard. */
+const SMALL_STEP = 3
+const DIRECT = 5
+/** Sans mouvement compté pendant ce temps, le suivant est un autre élan. */
 const STILL = 3000
-/** Tout droit, sans changer de cap, pendant ce temps : une dérive. */
+/** Tout droit, sans changer de cap, pendant ce temps : une dérive ; ou autant d'élans de suite dans ce sens. */
 const DRIFT = 5000
+const JERKS = 5
+const JERK_WITHIN = 30_000
 /** Même cap, à 18° près (cosinus). */
 const SAME_WAY = 0.95
-/** Un stick ou une gâchette bouge d'un quart de sa course, en moins d'une seconde. */
+/** Un stick ou une gâchette bouge d'un quart de sa course, d'un coup ou en douceur, en quelques secondes. */
 const AXIS_MOVED = 0.25
-const AXIS_WITHIN = 1000
-/** Pixels de défilement : un pavé posé n'en fait pas tant. */
+const AXIS_WITHIN = 6000
+/** Pixels de défilement en moins d'une seconde : un pavé posé n'en fait pas tant. */
 const WHEEL_MOVED = 10
+const WHEEL_WITHIN = 1000
+
+type Point = [number, number]
+
+/** D'où part le mouvement dans une fenêtre de temps, et ce que le hasard y a pu faire. */
+interface Span {
+  from: Point
+  turn: number
+  noise: number
+}
 
 interface Run {
-  way: [number, number]
-  since: number
+  way: Point
+  last: number
   before: number
+  burst: number
+  beforeBurst: number
+  bursts: number
   drift: boolean
 }
+
+/** Deux fenêtres décalées d'une moitié : un geste plus court qu'une moitié tient en entier dans l'une des deux. */
+const turn = (now: number, i: number, length: number) => Math.floor((now + (i * length) / 2) / length)
 
 export interface Pad {
   index: number
@@ -35,13 +57,12 @@ export class Presence {
   private moved = -Infinity
   private seen = false
   private held = new Set<string>()
-  private at: [number, number] = [0, 0]
-  private from: [number, number] = [0, 0]
-  private lastMove = -Infinity
+  private at: Point = [0, 0]
+  private spans: Span[] = [0, 1].map(() => ({ from: [0, 0], turn: -1, noise: 0 }))
   private run: Run | null = null
   private wheel = 0
-  private lastWheel = -Infinity
-  private axes = new Map<string, { from: number; since: number; last: number }>()
+  private wheelSince = -Infinity
+  private axes = new Map<string, { from: number[]; turn: number[]; last: number }>()
 
   /** `onAct` : après chaque action comptée. `now` : une horloge qui ne recule jamais. */
   constructor(
@@ -80,35 +101,54 @@ export class Presence {
   /** La souris a bougé d'autant. */
   move(dx: number, dy: number) {
     const now = this.now()
-    if (now - this.lastMove > STILL) {
-      this.from = this.at
-      this.run = null
-    }
-    this.lastMove = now
-    this.at = [this.at[0] + dx, this.at[1] + dy]
-    const [x, y] = [this.at[0] - this.from[0], this.at[1] - this.from[1]]
-    const far = Math.hypot(x, y)
-    if (far < MOVED) return
-    this.from = this.at
-    const way: [number, number] = [x / far, y / far]
-    if (this.run && this.run.way[0] * way[0] + this.run.way[1] * way[1] >= SAME_WAY) {
-      if (this.run.drift) return
-      if (now - this.run.since >= DRIFT) {
-        this.run.drift = true
-        this.moved = this.run.before
-        return
-      }
-    } else {
-      this.run = { way, since: now, before: this.moved, drift: false }
-    }
+    const step = Math.hypot(dx, dy)
+    const to: Point = [this.at[0] + dx, this.at[1] + dy]
+    // D'un seul coup : aucun tremblement ne va si loin.
+    let way: Point | null = step >= MOVED ? [dx / step, dy / step] : null
+    this.spans.forEach((span, i) => {
+      const t = turn(now, i, MOVED_WITHIN)
+      if (span.turn !== t) Object.assign(span, { from: this.at, turn: t, noise: 0 })
+      if (step <= SMALL_STEP) span.noise += step * step
+      const [x, y] = [to[0] - span.from[0], to[1] - span.from[1]]
+      const far = Math.hypot(x, y)
+      if (!way && far >= MOVED && far >= DIRECT * Math.sqrt(span.noise)) way = [x / far, y / far]
+    })
+    this.at = to
+    if (!way) return
+    for (const span of this.spans) Object.assign(span, { from: to, noise: 0 })
+    if (!this.follows(way, now)) return
     this.moved = now
     this.onAct()
   }
 
+  /** Vrai si ce mouvement compte ; faux pour une dérive, dont les mouvements déjà comptés sont repris. */
+  private follows(way: Point, now: number): boolean {
+    const run = this.run
+    if (!run || run.way[0] * way[0] + run.way[1] * way[1] < SAME_WAY || now - run.last > JERK_WITHIN) {
+      this.run = { way, last: now, before: this.moved, burst: now, beforeBurst: this.moved, bursts: 1, drift: false }
+      return true
+    }
+    const pause = now - run.last > STILL
+    run.last = now
+    if (run.drift) return false
+    if (pause) {
+      run.burst = now
+      run.beforeBurst = this.moved
+      run.bursts++
+    }
+    const jerks = run.bursts >= JERKS
+    if (!jerks && now - run.burst < DRIFT) return true
+    run.drift = true
+    this.moved = jerks ? run.before : run.beforeBurst
+    return false
+  }
+
   scroll(dx: number, dy: number) {
     const now = this.now()
-    if (now - this.lastWheel > STILL) this.wheel = 0
-    this.lastWheel = now
+    if (now - this.wheelSince > WHEEL_WITHIN) {
+      this.wheel = 0
+      this.wheelSince = now
+    }
     this.wheel += dx + dy
     if (Math.abs(this.wheel) < WHEEL_MOVED) return
     this.wheel = 0
@@ -120,16 +160,20 @@ export class Presence {
     pad.buttons.forEach((b, i) => this.press(`pad ${pad.index} ${i}`, b.pressed))
     pad.axes.forEach((value, i) => {
       const key = `${pad.index} ${i}`
-      const a = this.axes.get(key) ?? { from: 0, since: now, last: 0 }
+      const a = this.axes.get(key) ?? { from: [0, 0], turn: [-1, -1], last: 0 }
       this.axes.set(key, a)
-      if (now - a.since > AXIS_WITHIN) {
-        a.from = a.last
-        a.since = now
+      let counted = false
+      for (const w of [0, 1]) {
+        const t = turn(now, w, AXIS_WITHIN)
+        if (a.turn[w] !== t) {
+          a.from[w] = a.last
+          a.turn[w] = t
+        }
+        counted ||= Math.abs(value - a.from[w]) >= AXIS_MOVED
       }
       a.last = value
-      if (Math.abs(value - a.from) < AXIS_MOVED) return
-      a.from = value
-      a.since = now
+      if (!counted) return
+      a.from = [value, value]
       this.act()
     })
   }

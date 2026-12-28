@@ -1132,10 +1132,13 @@ pub struct KnPlatform {
     /// `opens_keyboard`. Ajouté après `on_pyrowave_fallback`.
     pub on_keyboard: Option<unsafe extern "C" fn(userdata: *mut c_void, keys: *const c_char)>,
     /// Sessions inactives (docs/sessions-inactives.md) : « Vous êtes toujours
-    /// là ? » à montrer (`{id, who, ends_in, title, text, stay, left}`, textes
-    /// dans la langue de l'app ; `ends_in` nul : pas de décompte), redit à
-    /// chaque signe de vie, ou à enlever (nul). « Rester » appelle
-    /// `kn_session_stay`. Avec `on_idle_end`, dit que l'app sait prévenir ;
+    /// là ? » à montrer (`{id, who, ends_in, visible, title, away, text, stay,
+    /// left}`, textes dans la langue de l'app ; `ends_in` nul : pas de
+    /// décompte), redit à chaque signe de vie, ou à enlever (nul). À chaque
+    /// appel, une fois l'avis affiché, ou la personne prévenue autrement si
+    /// la session n'est pas à l'écran (`visible` faux, titre `away`) :
+    /// `kn_session_idle_warned`, sans quoi le décompte n'avance pas.
+    /// « Rester » appelle `kn_session_stay`. Avec `on_idle_end`, dit que l'app sait prévenir ;
     /// sans l'un des deux, l'ordinateur ne ferme jamais la session. Ajouté
     /// après `on_keyboard`.
     pub on_idle: Option<unsafe extern "C" fn(userdata: *mut c_void, notice_json: *const c_char)>,
@@ -2101,6 +2104,14 @@ pub unsafe extern "C" fn kn_session_set_pen_mode(s: *const KnSession, mode: *con
 pub unsafe extern "C" fn kn_session_stay(s: *const KnSession) {
     kybernow_core::ffi_guard!({
         with(s, |s| s.stay());
+    })
+}
+
+/// La personne est prévenue de l'avis `id` de `on_idle`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_idle_warned(s: *const KnSession, id: u64) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.idle_warned(id));
     })
 }
 

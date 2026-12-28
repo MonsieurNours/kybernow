@@ -18,21 +18,32 @@ use super::clock::Clock;
 use super::pad_combo::PadId;
 
 /// Le pointeur doit s'éloigner d'autant (points de souris, ou pixels de
-/// l'ordinateur) : un capteur posé ne va que d'un point ou deux.
+/// l'ordinateur) en moins d'une seconde.
 const MOVED: f64 = 6.0;
-/// Sans rien pendant ce temps, le mouvement suivant repart de là.
+const MOVED_WITHIN: u64 = 1_000;
+/// Un capteur posé va au hasard, par pas de cette taille au plus : il s'éloigne
+/// alors comme la racine du nombre de pas. Un geste va quelque part : il doit
+/// s'éloigner [`DIRECT`] fois plus que ce hasard.
+const SMALL_STEP: f64 = 3.0;
+const DIRECT: f64 = 5.0;
+/// Sans mouvement compté pendant ce temps, le suivant est un autre élan.
 const STILL: u64 = 3_000;
 /// Tout droit, sans changer de cap, pendant ce temps : une dérive. Un geste
 /// tourne ou s'arrête bien avant.
 const DRIFT: u64 = 5_000;
+/// Une dérive par à-coups : autant d'élans de suite, tous dans le même sens…
+const JERKS: u32 = 5;
+/// … séparés de moins que cela.
+const JERK_WITHIN: u64 = 30_000;
 /// Même cap : à 18° près (cosinus).
 const SAME_WAY: f64 = 0.95;
-/// Un stick ou une gâchette doit bouger d'un quart de sa course…
+/// Un stick ou une gâchette doit bouger d'un quart de sa course, d'un coup ou
+/// en douceur, en quelques secondes : posé, il ne va pas si loin.
 const AXIS_MOVED: i32 = 8_192;
-/// … en moins d'une seconde.
-const AXIS_WITHIN: u64 = 1_000;
-/// Un quart de cran de molette.
+const AXIS_WITHIN: u64 = 6_000;
+/// Un quart de cran de molette, en moins d'une seconde.
 const WHEEL_MOVED: f64 = 0.25;
+const WHEEL_WITHIN: u64 = 1_000;
 
 type Listener = Box<dyn Fn() + Send + Sync>;
 
@@ -47,8 +58,10 @@ pub struct Presence {
     /// L'image est déjà arrivée une fois : avant, un chargement long ne
     /// compte pas comme une absence.
     seen: AtomicBool,
-    /// L'avis affiché (0 : aucun). Une action le lève tout de suite.
+    /// L'avis en cours (0 : aucun). Une action le lève tout de suite.
     notice: AtomicU64,
+    /// L'avis dont l'app dit que la personne est prévenue.
+    warned: AtomicU64,
     motions: Mutex<Motions>,
     /// Appelé quand une action lève l'avis (la session l'enlève de l'écran).
     here: OnceLock<Listener>,
@@ -63,8 +76,16 @@ struct Motions {
     held: HashSet<(PadId, u32)>,
     relative: Motion,
     absolute: Motion,
-    wheel: Motion,
+    /// Molette : ce qu'elle a tourné, et depuis quand.
+    wheel: (f64, f64),
+    wheel_since: u64,
     axes: HashMap<(PadId, u32), Axis>,
+}
+
+/// Deux fenêtres décalées d'une moitié : un geste plus court qu'une moitié
+/// tient toujours en entier dans l'une des deux.
+fn turn(now: u64, i: usize, length: u64) -> u64 {
+    (now + i as u64 * length / 2) / length
 }
 
 #[derive(Default)]
@@ -72,23 +93,34 @@ struct Motion {
     at: (f64, f64),
     /// L'écran de la position (positions absolues).
     screen: Option<u32>,
-    from: (f64, f64),
-    last: u64,
+    spans: [Span; 2],
     run: Option<Run>,
+}
+
+/// D'où part le mouvement dans une fenêtre, et ce que le hasard y a pu faire.
+#[derive(Default, Clone, Copy)]
+struct Span {
+    from: (f64, f64),
+    turn: u64,
+    noise: f64,
 }
 
 /// Une suite de mouvements dans le même sens.
 struct Run {
     way: (f64, f64),
-    since: u64,
+    last: u64,
     /// Le dernier mouvement compté avant elle, repris si c'est une dérive.
     before: u64,
+    /// L'élan en cours, et combien il y en a eu.
+    burst: u64,
+    before_burst: u64,
+    bursts: u32,
     drift: bool,
 }
 
 struct Axis {
-    from: i32,
-    since: u64,
+    from: [i32; 2],
+    turn: [u64; 2],
     last: i32,
 }
 
@@ -104,6 +136,7 @@ impl Presence {
             moved: AtomicU64::new(0),
             seen: AtomicBool::new(false),
             notice: AtomicU64::new(0),
+            warned: AtomicU64::new(0),
             motions: Mutex::default(),
             here: OnceLock::new(),
             answered: Mutex::new(false),
@@ -175,7 +208,7 @@ impl Presence {
             // La première position ne dit pas que la souris a bougé ; passer
             // d'un écran à l'autre, si.
             other => {
-                *a = Motion { at: (x, y), from: (x, y), screen: Some(screen), last: now, run: None };
+                *a = Motion { at: (x, y), screen: Some(screen), spans: [Span { from: (x, y), ..Span::default() }; 2], run: None };
                 if other.is_some() {
                     self.moved.store(now, Ordering::Relaxed);
                 }
@@ -191,12 +224,13 @@ impl Presence {
     pub(crate) fn wheel(&self, dx: f64, dy: f64) {
         let now = millis(&self.clock);
         let mut m = self.motions.lock().unwrap();
-        let w = &mut m.wheel;
-        w.rest(now);
-        w.at = (w.at.0 + dx, w.at.1 + dy);
-        let counted = (w.at.0 - w.from.0).hypot(w.at.1 - w.from.1) >= WHEEL_MOVED;
+        if now.saturating_sub(m.wheel_since) > WHEEL_WITHIN {
+            (m.wheel, m.wheel_since) = ((0.0, 0.0), now);
+        }
+        m.wheel = (m.wheel.0 + dx, m.wheel.1 + dy);
+        let counted = m.wheel.0.hypot(m.wheel.1) >= WHEEL_MOVED;
         if counted {
-            w.from = w.at;
+            m.wheel = (0.0, 0.0);
         }
         drop(m);
         if counted {
@@ -207,14 +241,18 @@ impl Presence {
     pub(crate) fn pad_axis(&self, id: PadId, axis: u32, value: i16) {
         let (now, value) = (millis(&self.clock), i32::from(value));
         let mut m = self.motions.lock().unwrap();
-        let a = m.axes.entry((id, axis)).or_insert(Axis { from: 0, since: now, last: 0 });
-        if now.saturating_sub(a.since) > AXIS_WITHIN {
-            (a.from, a.since) = (a.last, now);
+        let a = m.axes.entry((id, axis)).or_insert(Axis { from: [0; 2], turn: [0; 2], last: 0 });
+        let mut counted = false;
+        for i in 0..2 {
+            let turn = turn(now, i, AXIS_WITHIN);
+            if a.turn[i] != turn {
+                (a.from[i], a.turn[i]) = (a.last, turn);
+            }
+            counted |= (value - a.from[i]).abs() >= AXIS_MOVED;
         }
         a.last = value;
-        let counted = (value - a.from).abs() >= AXIS_MOVED;
         if counted {
-            (a.from, a.since) = (value, now);
+            a.from = [value; 2];
         }
         drop(m);
         if counted {
@@ -229,14 +267,25 @@ impl Presence {
         let _ = self.here.set(Box::new(f));
     }
 
-    /// L'avis `id` est à l'écran (0 : plus aucun).
-    pub(crate) fn warned(&self, id: u64) {
+    /// L'avis `id` est donné à l'app (0 : plus aucun) ; une action le lève.
+    pub(crate) fn notify(&self, id: u64) {
         self.notice.store(id, Ordering::SeqCst);
     }
 
-    /// L'avis à l'écran, que le signe de vie confirme à la Station.
+    /// L'avis en cours.
     pub(crate) fn notice(&self) -> Option<u64> {
         Some(self.notice.load(Ordering::SeqCst)).filter(|id| *id != 0)
+    }
+
+    /// L'app : la personne est prévenue de l'avis `id` (0 : plus maintenant).
+    pub(crate) fn warned(&self, id: u64) {
+        self.warned.store(id, Ordering::SeqCst);
+    }
+
+    /// Ce que le signe de vie confirme à la Station : l'avis en cours, si
+    /// l'app a dit que la personne en est prévenue.
+    pub(crate) fn confirmed(&self) -> Option<u64> {
+        self.notice().filter(|id| self.warned.load(Ordering::SeqCst) == *id)
     }
 
     fn answer(&self) {
@@ -259,38 +308,50 @@ impl Presence {
 }
 
 impl Motion {
-    /// Immobile depuis [`STILL`] : le mouvement qui vient part d'ici.
-    fn rest(&mut self, now: u64) {
-        if now.saturating_sub(self.last) > STILL {
-            self.from = self.at;
-            self.run = None;
-        }
-        self.last = now;
-    }
-
     /// Vrai si le mouvement compte (`moved` est alors à jour).
     fn go(&mut self, to: (f64, f64), now: u64, moved: &AtomicU64) -> bool {
-        self.rest(now);
-        self.at = to;
-        let (dx, dy) = (to.0 - self.from.0, to.1 - self.from.1);
-        let far = dx.hypot(dy);
-        if far < MOVED {
-            return false;
+        let step = (to.0 - self.at.0).hypot(to.1 - self.at.1);
+        // D'un seul coup : aucun tremblement ne va si loin.
+        let mut gone = (step >= MOVED).then(|| ((to.0 - self.at.0) / step, (to.1 - self.at.1) / step));
+        for (i, span) in self.spans.iter_mut().enumerate() {
+            let turn = turn(now, i, MOVED_WITHIN);
+            if span.turn != turn {
+                *span = Span { from: self.at, turn, noise: 0.0 };
+            }
+            if step <= SMALL_STEP {
+                span.noise += step * step;
+            }
+            let (dx, dy) = (to.0 - span.from.0, to.1 - span.from.1);
+            let far = dx.hypot(dy);
+            if gone.is_none() && far >= MOVED && far >= DIRECT * span.noise.sqrt() {
+                gone = Some((dx / far, dy / far));
+            }
         }
-        self.from = to;
-        let way = (dx / far, dy / far);
+        self.at = to;
+        let Some(way) = gone else { return false };
+        for span in &mut self.spans {
+            (span.from, span.noise) = (to, 0.0);
+        }
+        let latest = moved.load(Ordering::Relaxed);
         match &mut self.run {
-            Some(run) if run.way.0 * way.0 + run.way.1 * way.1 >= SAME_WAY => {
+            Some(run) if run.way.0 * way.0 + run.way.1 * way.1 >= SAME_WAY && now.saturating_sub(run.last) <= JERK_WITHIN => {
+                let pause = now.saturating_sub(run.last) > STILL;
+                run.last = now;
                 if run.drift {
                     return false;
                 }
-                if now.saturating_sub(run.since) >= DRIFT {
+                if pause {
+                    (run.burst, run.before_burst) = (now, latest);
+                    run.bursts += 1;
+                }
+                let jerks = run.bursts >= JERKS;
+                if jerks || now.saturating_sub(run.burst) >= DRIFT {
                     run.drift = true;
-                    moved.store(run.before, Ordering::Relaxed);
+                    moved.store(if jerks { run.before } else { run.before_burst }, Ordering::Relaxed);
                     return false;
                 }
             }
-            _ => self.run = Some(Run { way, since: now, before: moved.load(Ordering::Relaxed), drift: false }),
+            _ => self.run = Some(Run { way, last: now, before: latest, burst: now, before_burst: latest, bursts: 1, drift: false }),
         }
         moved.store(now, Ordering::Relaxed);
         true
@@ -400,9 +461,62 @@ mod tests {
         assert_eq!(p.idle(), 10 * MIN + ms(160_000));
     }
 
+    /// Un hasard qui se rejoue à l'identique (xorshift).
+    fn random(seed: u64) -> impl FnMut(u64) -> u64 {
+        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        move |n| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 32) % n
+        }
+    }
+
+    /// Un capteur qui tremble au hasard s'éloigne peu à peu, dans tous les
+    /// sens : pendant une heure, à toutes les cadences de souris.
+    #[test]
+    fn un_tremblement_au_hasard_ne_compte_pas() {
+        for (seed, every) in [(1, 8), (2, 8), (3, 4), (4, 2), (5, 40)] {
+            let (clock, p) = away();
+            let mut random = random(seed);
+            p.moved_to(1, 500.0, 500.0);
+            let (mut x, mut y) = (500.0, 500.0);
+            for _ in 0..3_600_000 / every {
+                clock.advance(ms(every));
+                let (dx, dy) = (random(3) as f64 - 1.0, random(3) as f64 - 1.0);
+                p.moved_by(dx, dy);
+                (x, y) = (x + dx, y + dy);
+                p.moved_to(1, x, y);
+            }
+            assert_eq!(p.idle(), 70 * MIN, "hasard {seed}, toutes les {every} ms");
+        }
+    }
+
+    /// Le même tremblement ne cache pas un vrai geste, même bref et lent.
+    #[test]
+    fn un_geste_se_voit_malgre_le_tremblement() {
+        for start in [0, 130, 490, 900] {
+            let (clock, p) = away();
+            let mut random = random(9);
+            for _ in 0..start + 4_000 {
+                clock.advance(ms(1));
+                p.moved_by(random(3) as f64 - 1.0, random(3) as f64 - 1.0);
+            }
+            assert!(p.idle() >= 10 * MIN);
+            for _ in 0..25 {
+                clock.advance(ms(8));
+                p.moved_by(3.0, random(3) as f64 - 1.0);
+            }
+            clock.advance(ms(8));
+            p.moved_by(5.0, 0.0);
+            p.moved_by(5.0, 0.0);
+            assert!(p.idle() < Duration::from_secs(1), "geste après {start} ms");
+        }
+    }
+
     #[test]
     fn un_pointeur_qui_derive_ne_compte_pas() {
-        for speed in [0.4, 3.0] {
+        for speed in [0.4, 3.0, 20.0] {
             let (clock, p) = away();
             for _ in 0..1_000 {
                 clock.advance(ms(100));
@@ -413,6 +527,63 @@ mod tests {
             p.moved_by(0.0, 40.0);
             assert_eq!(p.idle(), Duration::ZERO);
         }
+    }
+
+    /// Une dérive qui avance par à-coups, petits ou grands.
+    #[test]
+    fn une_derive_par_a_coups_ne_compte_pas() {
+        for (jerk, every) in [(1.0, 300), (2.0, 700), (10.0, 4_000), (25.0, 11_000)] {
+            let (clock, p) = away();
+            for _ in 0..200 {
+                clock.advance(ms(every));
+                p.moved_by(jerk, 0.2);
+            }
+            assert_eq!(p.idle(), 10 * MIN + ms(200 * every), "{jerk} points toutes les {every} ms");
+            p.moved_by(-10.0, 0.0);
+            assert_eq!(p.idle(), Duration::ZERO);
+        }
+        // Deux gestes dans le même sens, à quelques secondes : une personne.
+        let (clock, p) = away();
+        p.moved_by(30.0, 0.0);
+        clock.advance(ms(6_000));
+        p.moved_by(30.0, 0.0);
+        assert_eq!(p.idle(), Duration::ZERO);
+        // Une dérive qui commence ensuite n'efface pas ces gestes.
+        clock.advance(ms(4_000));
+        for _ in 0..200 {
+            clock.advance(ms(100));
+            p.moved_by(20.0, 0.0);
+        }
+        assert_eq!(p.idle(), ms(24_000));
+    }
+
+    /// Conduire en douceur : le stick ne fait jamais un quart de sa course en
+    /// une seconde.
+    #[test]
+    fn un_stick_pousse_doucement_compte() {
+        for seconds in [2, 5, 12] {
+            let (clock, p) = away();
+            let steps = seconds * 100;
+            for i in 1..=steps {
+                clock.advance(ms(10));
+                p.pad_axis(0, 0, (32_767 * i as i64 / steps as i64) as i16);
+            }
+            assert!(p.idle() < Duration::from_secs(6), "poussé en {seconds} s");
+        }
+        // Un virage doux, de gauche à droite et retour, sans dépasser 20 %.
+        let (clock, p) = away();
+        for i in 0..6_000u32 {
+            clock.advance(ms(10));
+            p.pad_axis(0, 0, ((f64::from(i) / 100.0).sin() * 6_500.0) as i16);
+        }
+        assert!(p.idle() < Duration::from_secs(8), "{:?}", p.idle());
+        // Il lève l'avis comme une autre action.
+        p.notify(4);
+        for i in 0..300i32 {
+            clock.advance(ms(10));
+            p.pad_axis(0, 5, (i * 40) as i16);
+        }
+        assert_eq!(p.notice(), None);
     }
 
     #[test]
@@ -429,14 +600,14 @@ mod tests {
     }
 
     #[test]
-    fn un_geste_lent_ou_long_compte() {
-        // Un point toutes les 200 ms : lent, mais il avance.
+    fn un_geste_bref_ou_long_compte() {
+        // Un quart de seconde, deux points à la fois.
         let (clock, p) = away();
-        for i in 0..20 {
-            clock.advance(ms(200));
-            p.moved_to(1, 100.0 + f64::from(i), 100.0);
+        for i in 0..32 {
+            clock.advance(ms(8));
+            p.moved_to(1, 100.0 + 2.0 * f64::from(i), 100.0);
         }
-        assert!(p.idle() < Duration::from_secs(4));
+        assert!(p.idle() < Duration::from_secs(1));
         // Des allers-retours pendant une minute.
         let (clock, p) = away();
         for i in 0..600 {
@@ -482,13 +653,16 @@ mod tests {
         });
         p.act();
         assert_eq!(told.load(Ordering::SeqCst), 0, "aucun avis à lever");
+        p.notify(7);
+        assert_eq!(p.confirmed(), None, "l'app n'a pas encore prévenu");
         p.warned(7);
+        assert_eq!(p.confirmed(), Some(7));
         assert_eq!(p.notice(), Some(7));
         p.moved_by(1.0, 0.0);
         assert_eq!(p.notice(), Some(7), "un tremblement ne vaut pas « Rester »");
         p.moved_by(30.0, 0.0);
         p.act();
-        assert_eq!((p.notice(), told.load(Ordering::SeqCst)), (None, 1));
+        assert_eq!((p.notice(), p.confirmed(), told.load(Ordering::SeqCst)), (None, None, 1));
         // Le signe de vie part sans attendre, une fois.
         let start = std::time::Instant::now();
         p.nap(Duration::from_secs(30));

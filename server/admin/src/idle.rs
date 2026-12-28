@@ -1,9 +1,9 @@
 //! Sessions inactives (docs/sessions-inactives.md) : une session oubliée se
 //! ferme d'elle-même. La Station décide, à chaque signe de vie, d'après ce que
-//! dit l'app : depuis quand la personne n'a rien fait, et si l'avis est affiché.
+//! dit l'app : depuis quand la personne n'a rien fait, et si elle est prévenue.
 //!
 //! Personne n'est coupé par surprise. Le décompte n'avance que pendant que
-//! l'app montre l'avis et donne signe de vie : une app d'avant, qui ne dit
+//! l'app dit la personne prévenue et donne signe de vie : une app d'avant, qui ne dit
 //! rien, n'est jamais fermée ; une coupure, une veille ou une Station qui
 //! redémarre le font repartir de deux minutes entières. L'heure de
 //! l'ordinateur ne compte pas (`Instant`).
@@ -44,7 +44,7 @@ pub struct IdleSettings {
 pub struct Report {
     /// Depuis la dernière vraie action, en ms.
     ms: u64,
-    /// L'avis qui est à l'écran.
+    /// L'avis dont la personne est prévenue.
     #[serde(default)]
     shown: Option<u64>,
 }

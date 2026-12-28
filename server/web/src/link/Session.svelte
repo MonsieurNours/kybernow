@@ -506,6 +506,7 @@
     // Onglet qui passe en arrière-plan : un signal tout de suite, et le débit plafonné jusqu'au retour.
     const visibility = () => {
       if (document.visibilityState === 'hidden' && s.heartbeat.running) s.heartbeat.now()
+      s.idle.look()
       s.controls.applyBitrate()
     }
     const listen: [EventTarget | undefined | null, string, EventListener, boolean?][] = [

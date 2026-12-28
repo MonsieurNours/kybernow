@@ -1402,6 +1402,7 @@ Règle, échange et état des apps : [sessions-inactives.md](sessions-inactives.
 | Invité ; qui regarde | « … Sans réponse, vous quittez le partage. » ; « … vous arrêtez de regarder. » | “… With no answer, you leave the share.”; “… you stop watching.” |
 | Emprunteur | « … Sans réponse, l'ordinateur est rendu à {hôte}. » | “… With no answer, the computer goes back to {host}.” |
 | Une vidéo s'enregistre, sans décompte | « … La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite. » | “… The session stays open while the computer is recording, and closes afterwards.” |
+| Session pas à l'écran : titre de l'onglet, notification, avis au-dessus d'une autre session | « {ordinateur} : vous êtes toujours là ? » ; même texte, même bouton | “{computer}: are you still there?”; same text, same button |
 | Bouton ; temps restant, chaque seconde | « Rester » ; « Il reste 1:45 » | “Stay”; “1:45 left” |
 | Carte de fin | « Session fermée après 30 minutes sans activité. » ; « Vous avez quitté le partage après 30 minutes sans activité. » ; « L'ordinateur a été rendu à {hôte} après 30 minutes sans activité. » | “Session closed after 30 minutes without activity.”; “You left the share after 30 minutes without activity.”; “The computer went back to {host} after 30 minutes without activity.” |
 | Bouton de la carte | « Revenir » ; emprunteur : « Fermer » ; invité du client web : « Rejoindre » | “Come back”; borrower: “Close”; web client guest: “Join” |
