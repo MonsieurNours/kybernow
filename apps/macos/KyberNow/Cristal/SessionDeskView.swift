@@ -106,6 +106,7 @@ struct SessionDeskView: View {
     @ObservedObject var lend: LendHostModel
     @ObservedObject var sessions: SessionManager
     @State private var frames: [SessionBarPart: CGRect] = [:]
+    @State private var back = false
     /// Le panneau montré : gardé pendant qu'il se referme.
     @State private var shown: SessionBarPart?
     @State private var column = CGRect.zero
@@ -127,7 +128,9 @@ struct SessionDeskView: View {
                 if let part = session.panel ?? shown, let from = frames[part] {
                     SessionPanelPlace(from: from, column: session.barAnchor == nil ? nil : column, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) {
                         KNSurface(shown: session.panel != nil, from: from, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session, gone: { shown = nil }) {
-                            panel(part, narrow, high)
+                            KNPage(id: part, back: back) { panel($0, narrow, high) }
+                                .environment(\.panelBare, true)
+                                .modifier(PanelGlass())
                                 .environment(\.knDeckLayer, 1)
                                 // Il reste ouvert pendant qu'on joue : un flou serait refait à chaque image du flux.
                                 .environment(\.sessionFlat, part == .state)
@@ -145,7 +148,10 @@ struct SessionDeskView: View {
         }
         .coordinateSpace(.named(SessionBoardSpace.name))
         .onPreferenceChange(SessionPartFrames.self) { new in if !new.isEmpty { frames = new } }
-        .onChange(of: session.panel) { _, p in if let p { shown = p } }
+        .onChange(of: session.panel) { old, p in
+            if let old, let p { back = p.rank < old.rank }
+            if let p { shown = p }
+        }
         .ignoresSafeArea()
     }
 

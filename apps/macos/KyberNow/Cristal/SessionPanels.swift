@@ -91,15 +91,15 @@ struct PicturePanel: View {
                      width: narrow ? 420 : 855, maxHeight: maxHeight, close: close) {
             if narrow {
                 VStack(alignment: .leading, spacing: 0) {
-                    chips
+                    chips.knPiece()
                     settings
                 }
             } else {
                 HStack(alignment: .top, spacing: 30) {
                     VStack(alignment: .leading, spacing: 0) {
-                        profiles
-                        if facts.changed > 0 { custom }
-                        ReceivedBox(items: facts.received, restarting: facts.restarting).padding(.top, 15)
+                        profiles.knPiece()
+                        if facts.changed > 0 { custom.knPiece() }
+                        ReceivedBox(items: facts.received, restarting: facts.restarting).padding(.top, 15).knPiece()
                     }
                     .frame(width: 255)
                     settings
@@ -376,10 +376,10 @@ struct ControlsPanel: View {
         SessionPanel(title: t("group.controls"), width: narrow ? 465 : 855, maxHeight: maxHeight, close: close,
                      extra: { PanelButton(title: t("common.shortcuts"), icon: .aide, kind: .bare) { act(.shortcuts) } }) {
             if narrow {
-                VStack(alignment: .leading, spacing: 18) { keys; rest }
+                VStack(alignment: .leading, spacing: 18) { keys.knPiece(); rest }
             } else {
                 HStack(alignment: .top, spacing: 30) {
-                    keys.frame(width: 364.88)
+                    keys.frame(width: 364.88).knPiece()
                     rest
                 }
             }
@@ -595,12 +595,12 @@ struct ComputerPanel: View {
         SessionPanel(title: facts.name, maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
                 if !facts.displays.isEmpty || Available.extraDisplay {
-                    KNText(t("displays.displayShown"), .part).accessibilityAddTraits(.isHeader)
+                    KNText(t("displays.displayShown"), .part).knPiece().accessibilityAddTraits(.isHeader)
                     DisplayRow {
                         ForEach(Array(facts.displays.enumerated()), id: \.element.id) { i, d in display(d, first: i == 0) }
                         if Available.extraDisplay { addDisplay }
                     }
-                    .padding(.top, 9).padding(.bottom, 15)
+                    .padding(.top, 9).padding(.bottom, 15).knPiece()
                 }
                 if !facts.offers.isEmpty {
                     Flow(spacing: 7.5, line: 7.5) { ForEach(facts.offers, id: \.id) { o in PanelButton(title: o.title) { act(.offer(o.id)) } } }.padding(.bottom, 9)
@@ -609,8 +609,8 @@ struct ComputerPanel: View {
                     PanelRow(name: t("continueOn.continueOn"), help: t("continueOn.yourSessionOrJustOne")) { PanelButton(title: t("continueOn.choose")) { act(.elsewhere) } }
                 }
                 if !facts.others.isEmpty {
-                    KNText(t("displays.yourOtherComputers"), .part).accessibilityAddTraits(.isHeader).padding(.top, Available.handoff ? 16.5 : 0)
-                    VStack(spacing: 0) { ForEach(Array(facts.others.enumerated()), id: \.element.id) { i, o in other(o, ruled: i > 0) } }.padding(.top, 5.25)
+                    KNText(t("displays.yourOtherComputers"), .part).knPiece().accessibilityAddTraits(.isHeader).padding(.top, Available.handoff ? 16.5 : 0)
+                    VStack(spacing: 0) { ForEach(Array(facts.others.enumerated()), id: \.element.id) { i, o in other(o, ruled: i > 0).knPiece() } }.padding(.top, 5.25)
                     if facts.full { KNText(t("displays.fourComputersAtMostAt"), .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 9.24) }
                 }
                 PanelButton(title: t("displays.yourComputer"), icon: .reglages, kind: .bare) { act(.settings) }

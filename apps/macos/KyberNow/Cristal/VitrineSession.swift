@@ -26,6 +26,12 @@ enum VitrineSessions {
         func ms(_ a: String, _ b: String) -> String { t("common.ms", ["n": a + String(Ecran.comma) + b]) }
         func panel(_ part: SessionBarPart, _ view: some View) { s.open = part; s.panel = AnyView(view) }
         let end = id.hasSuffix(".bas")
+        if id.hasPrefix("mouvement.") {
+            let steps: [String: (from: VitrineMove.Step, to: VitrineMove.Step)] = [
+                "mouvement.barre.ouvre": (.none, .bar), "mouvement.barre.ferme": (.bar, .none), "mouvement.panneau": (.bar, .panel(.picture)), "mouvement.panneau.change": (.panel(.picture), .panel(.sound))]
+            guard let step = steps[id] else { return nil }
+            return VitrineScene(view: AnyView(VitrineMove(picture: d.picture("main"), facts: bar(name), from: step.from, to: step.to)), wait: 700)
+        }
         if let state = moment(id, name, d) { return VitrineScene(view: AnyView(state)) }
         if id.hasPrefix("session.pastille.") { return pastille(String(id.dropFirst(17)), name, d).map { VitrineScene(view: AnyView($0)) } }
         switch id.replacingOccurrences(of: ".bas", with: "") {
@@ -385,6 +391,54 @@ enum VitrineSessions {
             f.quality = .init(options: ["auto", "sameAsHost", "n4k60Hz", "n1080p60Hz", "n720p30Hz"].enumerated().map { .init(id: $0, title: t("guestQuality.\($1)")) }, selection: 0, help: t("qualite.theHostAlwaysComesFirst"))
         } else { f.hdr = .init(on: true, help: t("hdr.richerColoursAndBrighterHighlights")) }
         return f
+    }
+}
+
+/// Un geste de la session, figé à l'instant demandé : la barre qui s'ouvre ou se
+/// ferme, un panneau qui naît de sa commande, puis laisse la place à un autre.
+struct VitrineMove: View {
+    enum Step: Equatable { case none, bar, panel(SessionBarPart) }
+    let picture: CGImage?
+    let facts: SessionBarFacts
+    let from: Step
+    let to: Step
+    @State private var step: Step?
+    @State private var frames: [SessionBarPart: CGRect] = [:]
+    @Environment(\.knFrozen) private var frozen
+
+    private var part: SessionBarPart? { if case let .panel(p)? = step { p } else { nil } }
+
+    var body: some View {
+        let still = step == from && from != .none
+        ZStack(alignment: .top) {
+            if let picture { Image(decorative: picture, scale: 2).resizable().aspectRatio(contentMode: .fill).frame(width: 1280, height: 800).clipped() }
+            // Ce qui était déjà là est entier ; seul le geste demandé est figé.
+            KNSurface(shown: step != nil && step != Step.none, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) {
+                SessionBarView(facts: facts, slot: { _, label in label }, open: part)
+            }
+            .environment(\.knFrozen, still || to != .none && from != .none ? 100_000 : frozen)
+            if let part, let at = frames[part] {
+                SessionPanelPlace(from: at, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) {
+                    KNSurface(shown: true, from: at, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) {
+                        KNPage(id: part) { p in
+                            if p == .picture { PicturePanel(facts: VitrineSessions.picture(), close: {}) { _ in } } else { SoundPanel(facts: VitrineSessions.sound(), close: {}) { _ in } }
+                        }
+                        .environment(\.knFrozen, frozen)
+                        .environment(\.panelBare, true)
+                        .modifier(PanelGlass())
+                    }
+                    .environment(\.knFrozen, from == .bar ? frozen : 100_000)
+                }
+            }
+        }
+        .coordinateSpace(.named(SessionBoardSpace.name))
+        .onPreferenceChange(SessionPartFrames.self) { if !$0.isEmpty { frames = $0 } }
+        .environment(\.kn, KNPalette(dark: true, tint: .spectre))
+        .environment(\.colorScheme, .dark)
+        .onAppear {
+            step = from
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { step = to }
+        }
     }
 }
 

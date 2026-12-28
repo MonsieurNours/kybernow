@@ -42,20 +42,21 @@ struct SessionPanel<Extra: View, Content: View>: View {
     @State private var full: CGFloat = 0
     @Environment(\.kn) private var kn
 
-    static var shape: KNCutShape { KNCutShape(radius: 10, chamfer: KN.Chamfer.session) }
+    @Environment(\.panelBare) private var bare
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                if let back { PanelIcon(icon: .retour, label: Ecran.session("common.back"), action: back).environment(\.knDeckAside, true) }
+                if let back { PanelIcon(icon: .retour, label: Ecran.session("common.back"), action: back).environment(\.knDeckAside, true).knPiece() }
                 VStack(alignment: .leading, spacing: 1.8) {
                     KNText(title, .panel, maxLines: 1).accessibilityAddTraits(.isHeader)
                     if let under { KNText(under, .custom(12, weight: 450, width: 84, leading: 1.3), maxLines: 1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
-                extra
-                PanelIcon(icon: .non, label: Ecran.session("common.close"), ringed: ringed, action: close).environment(\.knDeckAside, true)
+                .knPiece()
+                extra.knPiece()
+                PanelIcon(icon: .non, label: Ecran.session("common.close"), ringed: ringed, action: close).environment(\.knDeckAside, true).knPiece()
             }
             .padding(.leading, back == nil ? 20.25 : 6)
             .padding(.trailing, 6)
@@ -65,12 +66,30 @@ struct SessionPanel<Extra: View, Content: View>: View {
             }
         }
         .frame(width: width, alignment: .leading)
-        .background { SessionGlass(shape: Self.shape, density: density) }
-        .overlay { Self.shape.strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
-        .overlay { SessionCutEdge(chamfer: KN.Chamfer.session) }
-        .clipShape(Self.shape)
+        .modifier(PanelGlass(density: density, on: !bare))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
+    }
+}
+
+extension EnvironmentValues {
+    /// Le verre est autour, pas dans le panneau : on passe d'un panneau à l'autre dans la même surface.
+    @Entry var panelBare = false
+}
+
+/// Le verre d'un panneau, son bord et son coin coupé.
+struct PanelGlass: ViewModifier {
+    var density = 0.9
+    var on = true
+    func body(content: Content) -> some View {
+        let shape = KNCutShape(radius: 10, chamfer: KN.Chamfer.session)
+        if on {
+            content
+                .background { SessionGlass(shape: shape, density: density) }
+                .overlay { shape.strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
+                .overlay { SessionCutEdge(chamfer: KN.Chamfer.session) }
+                .clipShape(shape)
+        } else { content }
     }
 }
 
@@ -165,6 +184,7 @@ struct PanelRow<Control: View>: View {
         .frame(minHeight: ruled ? 53 : 52)
         .padding(.top, ruled ? 1 : 0)
         .overlay(alignment: .top) { if ruled { SessionInk.hair.frame(height: 1) } }
+        .knPiece()
         .accessibilityElement(children: .contain)
     }
 }
@@ -201,6 +221,7 @@ struct PanelStack<Control: View>: View {
         .padding(.top, ruled ? 1 : 0)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
         .overlay(alignment: .top) { if ruled { SessionInk.hair.frame(height: 1) } }
+        .knPiece()
         .accessibilityElement(children: .contain)
     }
 }
@@ -219,6 +240,7 @@ struct PanelEffect: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { if ruled { SessionInk.line.frame(height: 1) } }
         .padding(.top, ruled ? 12.15 : 0)
+        .knPiece()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

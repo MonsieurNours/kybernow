@@ -66,14 +66,14 @@ struct SharingPanel: View {
                 PanelChoice(label: t("group.share"), options: [
                     .init(id: SharingFacts.Tab.share, title: t("sharePages.share")), .init(id: .lend, title: t("sharePages.lend")), .init(id: .record, title: t("sharePages.record")),
                 ], selection: facts.tab, wide: true) { act(.tab($0)) }
-                    .padding(.bottom, 16.5)
+                    .padding(.bottom, 16.5).knPiece()
                 if let no = facts.refused {
                     intro(no)
                 } else {
                     switch facts.tab {
-                    case .share: share
-                    case .lend: lend
-                    case .record: record
+                    case .share: share.knPiece()
+                    case .lend: lend.knPiece()
+                    case .record: record.knPiece()
                     }
                 }
                 if let e = facts.error { KNText(e, .custom(13.2, leading: 1.35), color: kn.bad).padding(.top, 9.24) }

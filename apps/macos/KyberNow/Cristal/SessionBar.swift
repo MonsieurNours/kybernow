@@ -317,7 +317,7 @@ struct SessionBarView<Slot: View>: View {
     }
 
     private func part(_ p: SessionBarPart, _ label: AnyView) -> some View {
-        slot(p, label).environment(\.sessionBarOpen, open == p).sessionPart(p)
+        slot(p, label).environment(\.sessionBarOpen, open == p).knPiece().sessionPart(p)
     }
 
     // MARK: Pièces

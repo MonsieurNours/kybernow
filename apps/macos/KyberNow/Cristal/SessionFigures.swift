@@ -43,8 +43,8 @@ struct FiguresPanel: View {
 
     var body: some View {
         SessionPanel(title: t("statistics.statistics"), width: narrow ? 465 : 855, maxHeight: maxHeight, close: close) {
-            if narrow { VStack(alignment: .leading, spacing: 18) { path; numbers } } else {
-                HStack(alignment: .top, spacing: 30) { path.frame(width: 392.25); numbers }
+            if narrow { VStack(alignment: .leading, spacing: 18) { path.knPiece(); numbers.knPiece() } } else {
+                HStack(alignment: .top, spacing: 30) { path.frame(width: 392.25).knPiece(); numbers.knPiece() }
             }
         }
     }

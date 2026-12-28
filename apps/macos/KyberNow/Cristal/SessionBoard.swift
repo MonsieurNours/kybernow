@@ -51,5 +51,7 @@ struct SessionPanelPlace: Layout {
 
 /// Le panneau qu'une commande ouvre.
 extension SessionBarPart {
+    /// De gauche à droite : passer à un panneau plus loin, ou revenir.
+    var rank: Int { [.computer, .state, .picture, .sound, .controls, .share, .end].firstIndex(of: self) ?? 0 }
     var hasPanel: Bool { [.computer, .state, .picture, .sound, .controls, .share, .end].contains(self) }
 }

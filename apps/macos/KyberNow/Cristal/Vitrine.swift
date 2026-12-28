@@ -147,7 +147,7 @@ enum VitrineScenes {
     /// Met le modèle dans l'état de l'écran ; nil : pas encore dans la vitrine.
     static func pose(_ id: String, app: AppModel, data d: VitrineData) -> VitrineScene? {
         // Les maquettes de session écrivent une espace ordinaire avant « : » ; l'app, une fine.
-        KNFonts.plainSpaces = id.hasPrefix("session.") || id.hasPrefix("link.session")
+        KNFonts.plainSpaces = id.hasPrefix("session.") || id.hasPrefix("mouvement.") || id.hasPrefix("link.session")
         // Sans la rangée des titres : ce que l'app montre aujourd'hui.
         if id.hasPrefix("link.sans.") {
             alone = true
@@ -191,7 +191,7 @@ enum VitrineScenes {
         case "ajouter.ordi.x3": return stage(.problem(.noPicture(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.p1": app.homePage = .password(d.id("main"))
         case "ajouter.ordi.p2": app.homePage = .reinstalled(d.id("main"))
-        case _ where id.hasPrefix("session."): return VitrineSessions.scene(id, d)
+        case _ where id.hasPrefix("session.") || id.hasPrefix("mouvement.barre.") || id.hasPrefix("mouvement.panneau"): return VitrineSessions.scene(id, d)
         case "link.session":
             return VitrineSessions.scene(id, d)
         case "bienvenue.ordi.v0":
