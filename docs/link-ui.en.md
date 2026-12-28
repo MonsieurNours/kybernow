@@ -1035,13 +1035,14 @@ Wake on LAN: Admin gives the computer's network cards in `GET /api/stream/info` 
 
 ### Waking through another computer
 
-Rule, rights and routes: [reveil.en.md](reveil.en.md). “Wake the computer” does not change: the app first asks another of your computers, on and on the same network, including when you are away; otherwise it sends by itself. While offline, a text from the core takes the place of the profile's phrase (Admin answers in its own words when it refuses):
+Rule, rights and routes: [reveil.en.md](reveil.en.md). “Wake the computer” does not change: the app sends by itself, and at the same time asks your other computers that are on, on the same network, including when you are away. While offline, a text from the core takes the place of the profile's phrase (Admin answers in its own words when it refuses):
 
 | When | Français | English |
 |---|---|---|
 | Request sent by another computer | « Demande envoyée par {ordinateur}. Le démarrage peut prendre une minute. » | “Request sent by {computer}. Starting up can take a minute.” |
 | Request sent by the device | « Demande envoyée par cet appareil. Le démarrage peut prendre une minute. » | “Request sent by this device. Starting up can take a minute.” |
 | Not back after 2 min | « {ordinateur} a envoyé la demande, mais rien ne prouve que {nom} l'a reçue. Vérifiez qu'il est en veille, relié à la box par un câble, et que le réveil par le réseau y est activé. » | “{computer} sent the request, but nothing proves that {name} received it. Check that it is asleep, connected to the router by cable, and has wake over the network turned on.”; sent by the device: why no other computer could, then the same checks |
+| Up-to-date Station that is on, but not for this device | « {ordinateur} est allumé, mais ne prend pas les demandes de réveil de cet appareil. » | “{computer} is on, but does not take wake requests from this device.” |
 | Station too old on the computer that is on | « Mettez à jour KyberNow Station sur {ordinateur} pour qu'il puisse réveiller vos autres ordinateurs. » | “Update KyberNow Station on {computer} so that it can wake your other computers.” |
 
 **Never “woken”**: “{name} is online” comes from the computer itself, once it is back.

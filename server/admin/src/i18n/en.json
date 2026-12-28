@@ -312,6 +312,7 @@
     "tooMany": "{max} invitations at most at the same time: delete one first.",
     "unknown": "This invitation no longer exists.",
     "noInvite": "This code is no longer valid.",
+    "justGiven": "An invitation was just given to this device: try again in {seconds} s.",
     "tooManyTries": "Too many attempts: try again in 10 minutes.",
     "badPassword": "Password refused.",
     "full": "This invitation has already added {max} devices.",
@@ -398,6 +399,8 @@
     "notAllowed": "{name} can't be woken from here: it is off in the settings.",
     "otherNetwork": "{name} is not on the same network as this computer.",
     "tooSoon": "A request has just been sent. Wait {seconds} s before the next one.",
+    "rightsUnsure": "This computer no longer knows which devices have which rights: open Admin, “Link devices”.",
+    "outdated": "A more recent statement has already been received.",
     "notSent": "The wake signal could not be sent: check this computer's network.",
     "full": "At most {max} computers: remove one first."
   },

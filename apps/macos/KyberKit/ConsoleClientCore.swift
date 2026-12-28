@@ -279,6 +279,13 @@ public struct WakeTarget: Codable, Sendable, Hashable {
         self.name = name
     }
 
+    /// La même carte, sans le billet : pour ce qui quitte l'appareil.
+    public var withoutPass: WakeTarget {
+        var t = self
+        t.pass = nil
+        return t
+    }
+
     // Lecture tolérante : un champ absent garde sa valeur par défaut.
     private enum Keys: String, CodingKey { case mac, ipv4, broadcast, kind, armed, name, pass }
 

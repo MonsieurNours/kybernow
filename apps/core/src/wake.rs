@@ -12,9 +12,9 @@
 //! réveiller une fois éteint ; elles remplacent les cibles gardées par celles
 //! d'un `info` réussi quand la liste n'est pas vide.
 //!
-//! **Par une autre Station** ([`others`]) : l'app demande d'abord à un autre de
-//! ses ordinateurs, allumé sur le même réseau, d'envoyer le paquet. C'est le
-//! seul moyen hors de chez soi, et le plus sûr depuis un iPhone. Les apps
+//! **Par une autre Station** ([`others`]) : l'app demande en même temps à ses
+//! autres ordinateurs, allumés sur le même réseau, d'envoyer le paquet. C'est
+//! le seul moyen hors de chez soi, et le plus sûr depuis un iPhone. Les apps
 //! appellent [`run`], qui fait les deux et dit qui a envoyé la demande.
 //!
 //! **iPhone, iPad et Apple TV** : envoyer vers une adresse de diffusion

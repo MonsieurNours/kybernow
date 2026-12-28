@@ -478,7 +478,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wakeParseMa
 /// « Hors de chez vous » (par le relais, tenues jusqu'au retour). Un autre ordinateur allumé de son réseau
 /// envoie le paquet, sinon cet appareil. Rend `{"sent", "by", "why",
 /// "no_target", "text", "silent"}` : `text` pendant l'attente, `silent` si
-/// l'ordinateur ne revient pas. Une quinzaine de secondes au plus, hors du fil principal.
+/// l'ordinateur ne revient pas. De 8 à 24 secondes au plus, hors du fil principal.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_wake(mut env: Env, _: JClass, targets_json: JString, name: JString, away: JLongArray) -> jstring {
     kybernow_core::ffi_guard!(null => {

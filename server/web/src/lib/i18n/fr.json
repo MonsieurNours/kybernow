@@ -1007,12 +1007,15 @@
         "other_network": "Il n'est pas sur le même réseau.",
         "other_chosen": "Un autre ordinateur est choisi dans « Réveillé par ».",
         "too_old": "Mettez à jour KyberNow Station sur {name} pour qu'il puisse réveiller cet ordinateur.",
+        "card": "Il n'a pas pu vérifier la carte réseau de cet ordinateur.",
         "not_seen": "Il n'est pas sur ce réseau en ce moment."
       },
       "wake": "Réveiller",
       "sent": "Demande envoyée",
       "waiting": "Le démarrage peut prendre une minute.",
       "forget": "Oublier",
+      "forgotten": "{name} est oublié : vos appareils ne le présentent plus à cet ordinateur.",
+      "restore": "Reprendre",
       "last": "Dernière demande : {name}, {when}, depuis {by}.",
       "back": "Il était en ligne {seconds} s après.",
       "notBack": "Il n'est pas revenu en ligne depuis."

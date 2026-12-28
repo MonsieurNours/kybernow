@@ -121,7 +121,7 @@ object Native {
     // Réveil par le réseau (Wake-on-LAN) : les cartes gardées pour l'ordinateur ([WakeTarget.toJson]).
     /**
      * `{sent, by, why, no_target, text, silent}` : `text` pendant l'attente, `silent` si l'ordinateur ne revient pas. [away] : les
-     * consoles des autres ordinateurs « Hors de chez vous », par le relais. Une quinzaine de secondes au plus, hors du fil principal.
+     * consoles des autres ordinateurs « Hors de chez vous », par le relais. De 8 à 24 secondes au plus, hors du fil principal.
      */
     @JvmStatic external fun wake(targetsJson: String, name: String, away: LongArray): String?
     /** Au lancement, pour chaque ordinateur : un « Réveillé par » choisi pendant qu'il dormait attend peut-être son retour. */

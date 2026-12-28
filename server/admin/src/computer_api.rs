@@ -435,7 +435,7 @@ struct WakeComputerBody {
 /// dit entre les deux Stations.
 async fn put_wake_computer(State(s): State<AppState>, Extension(me): Extension<Caller>, Path(id): Path<String>, bytes: axum::body::Bytes) -> Answer {
     let b: WakeComputerBody = body(&bytes)?;
-    if wake_others::introduce(&s, &id, b.name.as_deref(), b.allowed)? || b.allowed.is_some() {
+    if wake_others::introduce(&s, &me, &id, b.name.as_deref(), b.allowed)? || b.allowed.is_some() {
         changed(&s, &me, "wakeComputers");
     }
     waking(&s)

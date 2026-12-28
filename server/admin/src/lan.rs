@@ -54,6 +54,13 @@ pub fn networks() -> Vec<Network> {
     platform::networks()
 }
 
+/// L'adresse matérielle vue en ce moment à cette adresse du réseau local
+/// (ARP) : celle de qui vient de parler. De même, hors des fils d'Admin.
+#[cfg_attr(test, allow(dead_code))]
+pub fn neighbour(ip: Ipv4Addr) -> Option<[u8; 6]> {
+    platform::neighbour(ip)
+}
+
 /// Les routes par défaut de `netstat -rn -f inet` : (routeur, interface).
 /// Celles d'un VPN n'ont pas d'adresse de routeur (`link#24`).
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
@@ -106,19 +113,26 @@ fn proc_defaults(text: &str) -> Vec<(Ipv4Addr, String)> {
         .collect()
 }
 
-/// L'adresse matérielle d'un voisin dans `/proc/net/arp`.
+/// L'adresse matérielle d'un voisin dans `/proc/net/arp` ; `interface` : par
+/// cette prise seulement.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-fn proc_arp(text: &str, ip: Ipv4Addr, interface: &str) -> Option<[u8; 6]> {
+fn proc_arp(text: &str, ip: Ipv4Addr, interface: Option<&str>) -> Option<[u8; 6]> {
     text.lines().skip(1).find_map(|l| {
         // IP address, HW type, Flags, HW address, Mask, Device
         let w: Vec<&str> = l.split_whitespace().collect();
-        (w.len() >= 6 && w[0].parse() == Ok(ip) && w[5] == interface).then(|| kybernow_tunnel::wake::parse_mac(w[3]))?
+        (w.len() >= 6 && w[0].parse() == Ok(ip) && interface.is_none_or(|i| i == w[5])).then(|| kybernow_tunnel::wake::parse_mac(w[3]))?
     })
 }
 
 #[cfg(all(target_os = "macos", not(test)))]
 mod platform {
+    use std::net::Ipv4Addr;
+
     use super::{Network, arp_reply, ifconfig_inet, netstat_defaults};
+
+    pub fn neighbour(ip: Ipv4Addr) -> Option<[u8; 6]> {
+        arp_reply(&run("/usr/sbin/arp", &["-n", &ip.to_string()]))
+    }
 
     fn run(program: &str, args: &[&str]) -> String {
         std::process::Command::new(program).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
@@ -140,7 +154,13 @@ mod platform {
 
 #[cfg(all(target_os = "linux", not(test)))]
 mod platform {
+    use std::net::Ipv4Addr;
+
     use super::{Network, proc_arp, proc_defaults};
+
+    pub fn neighbour(ip: Ipv4Addr) -> Option<[u8; 6]> {
+        proc_arp(&std::fs::read_to_string("/proc/net/arp").ok()?, ip, None)
+    }
 
     pub fn networks() -> Vec<Network> {
         let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
@@ -150,7 +170,7 @@ mod platform {
         proc_defaults(&read("/proc/net/route"))
             .into_iter()
             .filter_map(|(router, interface)| {
-                let mac = proc_arp(&arp, router, &interface)?;
+                let mac = proc_arp(&arp, router, Some(&interface))?;
                 let (_, ipv4, prefix) = addresses.iter().find(|(name, ip, _)| *name == interface && !ip.is_link_local())?;
                 Some(Network::new(*ipv4, *prefix, mac))
             })
@@ -160,21 +180,30 @@ mod platform {
 
 #[cfg(all(windows, not(test)))]
 mod platform {
+    use std::net::Ipv4Addr;
+
     use windows_sys::Win32::NetworkManagement::IpHelper::SendARP;
 
     use super::{Network, router_mac};
 
+    /// Depuis cette adresse, ou celle que Windows choisit.
+    fn arp(ip: Ipv4Addr, from: Option<Ipv4Addr>) -> Option<[u8; 6]> {
+        let mut mac = [0u8; 8];
+        let mut len = mac.len() as u32;
+        let addr = |ip: Ipv4Addr| u32::from_ne_bytes(ip.octets());
+        let status = unsafe { SendARP(addr(ip), from.map_or(0, addr), mac.as_mut_ptr().cast(), &mut len) };
+        let mac: [u8; 6] = mac[..6].try_into().ok()?;
+        (status == 0 && len == 6).then(|| router_mac(mac)).flatten()
+    }
+
+    pub fn neighbour(ip: Ipv4Addr) -> Option<[u8; 6]> {
+        arp(ip, None)
+    }
+
     pub fn networks() -> Vec<Network> {
         crate::wake::routers()
             .into_iter()
-            .filter_map(|(ipv4, prefix, router)| {
-                let mut mac = [0u8; 8];
-                let mut len = mac.len() as u32;
-                let addr = |ip: std::net::Ipv4Addr| u32::from_ne_bytes(ip.octets());
-                let status = unsafe { SendARP(addr(router), addr(ipv4), mac.as_mut_ptr().cast(), &mut len) };
-                let mac: [u8; 6] = mac[..6].try_into().ok()?;
-                (status == 0 && len == 6).then(|| router_mac(mac)).flatten().map(|m| Network::new(ipv4, prefix, m))
-            })
+            .filter_map(|(ipv4, prefix, router)| Some(Network::new(ipv4, prefix, arp(router, Some(ipv4))?)))
             .collect()
     }
 }
@@ -185,6 +214,10 @@ mod platform {
 mod platform {
     pub fn networks() -> Vec<super::Network> {
         Vec::new()
+    }
+
+    pub fn neighbour(_: std::net::Ipv4Addr) -> Option<[u8; 6]> {
+        None
     }
 }
 
@@ -226,8 +259,9 @@ mod tests {
         let route = format!("Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\nenp3s0\t00000000\t{gateway}\t0003\t0\t0\t100\t00000000\t0\ntun0\t00000000\t00000000\t0001\t0\t0\t50\t00000000\t0\n");
         assert_eq!(proc_defaults(&route), vec![(Ipv4Addr::new(192, 168, 1, 1), "enp3s0".to_string())]);
         let arp = "IP address       HW type     Flags       HW address            Mask     Device\n192.168.1.1      0x1         0x2         00:11:22:0a:44:55     *        wlp2s0\n192.168.1.1      0x1         0x2         00:11:22:0a:44:55     *        enp3s0\n192.168.1.9      0x1         0x0         00:00:00:00:00:00     *        enp3s0\n";
-        assert_eq!(proc_arp(arp, Ipv4Addr::new(192, 168, 1, 1), "enp3s0"), Some(BOX));
-        assert_eq!(proc_arp(arp, Ipv4Addr::new(192, 168, 1, 9), "enp3s0"), None);
-        assert_eq!(proc_arp(arp, Ipv4Addr::new(192, 168, 1, 1), "eth9"), None);
+        assert_eq!(proc_arp(arp, Ipv4Addr::new(192, 168, 1, 1), Some("enp3s0")), Some(BOX));
+        assert_eq!(proc_arp(arp, Ipv4Addr::new(192, 168, 1, 9), Some("enp3s0")), None);
+        assert_eq!(proc_arp(arp, Ipv4Addr::new(192, 168, 1, 1), Some("eth9")), None);
+        assert_eq!(proc_arp(arp, Ipv4Addr::new(192, 168, 1, 1), None), Some(BOX));
     }
 }

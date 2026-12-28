@@ -53,7 +53,14 @@ async fn introduce(a: &AppState, b: &AppState) {
 /// `from` se présente à `to`, depuis son adresse.
 async fn say(from: &AppState, to: &AppState, allow: bool) -> (StatusCode, Value) {
     let ip = from.wake_others.fake.lock().unwrap().1[0].ipv4;
+    known_at(to, ip, from);
     hear(to, ip, &testing::sealed(from, to, allow).await).await
+}
+
+/// À cette adresse, `to` voit la carte de `from`.
+fn known_at(to: &AppState, ip: Ipv4Addr, from: &AppState) {
+    let mac = pass::parse_mac(&from.wake_others.fake.lock().unwrap().0[0].mac).unwrap();
+    to.wake_others.neighbours.lock().unwrap().insert(ip, mac);
 }
 
 async fn hear(to: &AppState, ip: Ipv4Addr, body: &str) -> (StatusCode, Value) {
@@ -328,6 +335,139 @@ async fn une_declaration_se_verifie() {
     assert_eq!(hear(&on.s, near, &sealed.to_string()).await.0, StatusCode::OK);
 }
 
+/// La carte annoncée est celle qu'on voit à l'adresse d'où parle l'ordinateur ;
+/// aucune autre n'est gardée.
+#[tokio::test]
+async fn la_carte_est_celle_de_qui_parle() {
+    let (on, asleep) = home().await;
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    let ip = Ipv4Addr::new(10, 0, 0, 9);
+    for seen in [pass::parse_mac("02:4B:4E:00:00:AA"), None] {
+        let mut neighbours = on.s.wake_others.neighbours.lock().unwrap();
+        neighbours.clear();
+        neighbours.extend(seen.map(|mac| (ip, mac)));
+        drop(neighbours);
+        let (status, v) = hear(&on.s, ip, &testing::sealed(&asleep.s, &on.s, true).await).await;
+        assert_eq!((status, v["can"].as_bool(), v["code"].as_str()), (StatusCode::OK, Some(false), Some("card")));
+        is(ask(&on.s, &basic("added"), &body).await, UNKNOWN);
+    }
+    assert!(sent(&on.s).is_empty());
+    say(&asleep.s, &on.s, true).await;
+    is(ask(&on.s, &basic("added"), &body).await, OK);
+}
+
+/// Une déclaration ne remplace jamais une plus récente, même après « Oublier ».
+#[tokio::test]
+async fn la_derniere_declaration_l_emporte() {
+    let (on, asleep) = home().await;
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    let ip = Ipv4Addr::new(10, 0, 0, 9);
+    let before = testing::sealed(&asleep.s, &on.s, true).await;
+    asleep.s.kyber.upsert_user("added", "un-autre-mot-de-passe").unwrap();
+    say(&asleep.s, &on.s, true).await;
+    let (status, v) = hear(&on.s, ip, &before).await;
+    assert_eq!((status, v["code"].as_str()), (StatusCode::CONFLICT, Some("outdated")));
+    is(ask(&on.s, &basic("added"), &body).await, UNKNOWN);
+    let uri = format!("/api/computer/wake/computers/{}", own_id(&asleep.s).unwrap());
+    call(&on.s, Path::Lan, &Method::DELETE, &uri, &basic("trusted"), "").await;
+    call(&on.s, Path::Lan, &Method::PUT, &uri, &basic("trusted"), r#"{"allowed":true}"#).await;
+    assert_eq!(hear(&on.s, ip, &before).await.0, StatusCode::CONFLICT);
+    assert_eq!(say(&asleep.s, &on.s, true).await.0, StatusCode::OK);
+}
+
+/// Une présentation part avec le dernier appareil de confiance qui la tient.
+#[tokio::test]
+async fn une_presentation_suit_ses_appareils() {
+    let (on, asleep) = home().await;
+    let id = own_id(&asleep.s).unwrap();
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    on.s.kyber.upsert_user("second", PASSWORD).unwrap();
+    on.s.rights.put(&on.s, "second", Role::Trusted, "Second", Some("id-second"), "admin").unwrap();
+    // Il ne la tient pas encore : son app la présente à son tour.
+    assert_eq!(ticket(&on.s, Path::Lan, &basic("second")).await["computers"], json!([]));
+    call(&on.s, Path::Lan, &Method::PUT, &format!("/api/computer/wake/computers/{id}"), &basic("second"), "{}").await;
+    assert_eq!(ticket(&on.s, Path::Lan, &basic("second")).await["computers"], json!([id]));
+    crate::api::revoke_device(&on.s, "id-trusted").await.ok().unwrap();
+    testing::round(&on.s, &[]).await;
+    is(ask(&on.s, &basic("added"), &body).await, OK);
+    // Plus personne : tout de suite, puis l'ordinateur quitte la liste.
+    on.s.rights.put(&on.s, "second", Role::Added, "Second", Some("id-second"), "admin").unwrap();
+    is(ask(&on.s, &basic("added"), &body).await, UNKNOWN);
+    assert_eq!(say(&asleep.s, &on.s, true).await.0, StatusCode::NOT_FOUND);
+    testing::round(&on.s, &[]).await;
+    assert_eq!(crate::wake_others::view(&on.s)["computers"], json!([]));
+}
+
+/// « Oublier » tient : une app qui présente encore l'ordinateur ne le ramène
+/// pas, une personne si. Jamais revu, il s'oublie de lui-même.
+#[tokio::test]
+async fn oublier_tient() {
+    let (on, asleep) = home().await;
+    let id = own_id(&asleep.s).unwrap();
+    let uri = format!("/api/computer/wake/computers/{id}");
+    let go = |method: Method, body: &'static str| {
+        let (s, uri) = (on.s.clone(), uri.clone());
+        async move { call(&s, Path::Lan, &method, &uri, &basic("trusted"), body).await.1["waking"].clone() }
+    };
+    let v = go(Method::DELETE, "").await;
+    assert_eq!((&v["computers"], &v["forgotten"][0]["id"]), (&json!([]), &json!(id)));
+    // L'app le croit connu : elle ne le présente plus.
+    assert_eq!(ticket(&on.s, Path::Lan, &basic("trusted")).await["computers"], json!([id]));
+    assert_eq!(go(Method::PUT, r#"{"name":"PC du grenier"}"#).await["computers"], json!([]));
+    assert_eq!(say(&asleep.s, &on.s, true).await.0, StatusCode::NOT_FOUND);
+    let v = go(Method::PUT, r#"{"allowed":true}"#).await;
+    assert_eq!((v["computers"].as_array().unwrap().len(), &v["forgotten"]), (1, &json!([])));
+    assert_eq!(say(&asleep.s, &on.s, true).await.0, StatusCode::OK);
+    testing::last_seen(&on.s, &id, 89);
+    testing::round(&on.s, &[]).await;
+    assert_eq!(view(&on.s).await["computers"].as_array().unwrap().len(), 1);
+    testing::last_seen(&on.s, &id, 2);
+    testing::round(&on.s, &[]).await;
+    let v = view(&on.s).await;
+    assert_eq!((&v["computers"], &v["forgotten"]), (&json!([]), &json!([])));
+}
+
+/// Registre des droits abîmé : ni billet, ni demande, pour personne, jusqu'à ce
+/// qu'Admin y réponde ; les présentations, elles, attendent.
+#[tokio::test]
+async fn pas_de_billet_sans_registre_des_droits() {
+    let (on, asleep) = home().await;
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    let again = |st: &Station| {
+        std::fs::write(st.dir.join(rights::FILE), b"{ abime").unwrap();
+        let (cert, _) = crate::tls::ensure_certificate(&st.dir).unwrap();
+        let s = AppState::for_tests(st.dir.clone(), Box::new(crate::service::Simulated::default())).with_tls_fingerprint(&crate::tls::fingerprint(&cert).unwrap());
+        *s.settings.lock().unwrap() = st.s.settings.lock().unwrap().clone();
+        s
+    };
+    let damaged = again(&asleep);
+    place(&damaged, [10, 0, 0, 9], BOX, MAC);
+    for who in ["invited", "added", "trusted"] {
+        assert!(ticket(&damaged, Path::Lan, &basic(who)).await.is_null(), "{who}");
+    }
+    // Ce qu'il dit alors n'ouvre plus rien.
+    say(&damaged, &on.s, true).await;
+    is(ask(&on.s, &basic("added"), &body).await, UNKNOWN);
+    let damaged = again(&on);
+    place(&damaged, [10, 0, 0, 2], BOX, "02:4B:4E:00:00:02");
+    is(ask(&damaged, &basic("added"), &body).await, (StatusCode::SERVICE_UNAVAILABLE, "rights_unsure"));
+    testing::round(&damaged, &[]).await;
+    assert_eq!(crate::wake_others::view(&damaged)["computers"].as_array().unwrap().len(), 1);
+}
+
+/// De quoi présenter les ordinateurs : l'empreinte du réseau, la même des deux
+/// côtés d'une même box, et à un appareil de confiance seulement.
+#[tokio::test]
+async fn le_billet_dit_le_reseau() {
+    let (on, asleep) = home().await;
+    let elsewhere = at([10, 0, 0, 9], OTHER_BOX, MAC);
+    let networks = |s: AppState, who: &'static str| async move { ticket(&s, Path::Lan, &basic(who)).await["networks"].clone() };
+    let here = networks(on.s.clone(), "trusted").await;
+    assert_eq!((here.as_array().unwrap().len(), &here), (1, &networks(asleep.s.clone(), "trusted").await));
+    assert_ne!(here, networks(elsewhere.s.clone(), "trusted").await);
+    assert!(networks(on.s.clone(), "added").await.is_null());
+}
+
 #[tokio::test]
 async fn les_demandes_sont_limitees() {
     let (on, asleep) = home().await;
@@ -429,6 +569,8 @@ async fn d_une_station_a_l_autre() {
     assert_eq!(offers().await, refused("unreachable"));
     // La vraie.
     let (addr, task) = serve(&on);
+    known_at(&on.s, Ipv4Addr::LOCALHOST, &asleep.s);
+    known_at(&asleep.s, Ipv4Addr::LOCALHOST, &on.s);
     asleep.s.wake_others.retry_now();
     testing::round(&asleep.s, &[(&on.s, addr)]).await;
     assert_eq!(offers().await, (true, None));
@@ -437,7 +579,7 @@ async fn d_une_station_a_l_autre() {
     let _ = task.await;
     testing::round(&asleep.s, &[(&on.s, addr)]).await;
     assert_eq!(asleep.s.wake_others.failed(), 0);
-    // Du nouveau, et personne au bout : un essai, puis une pause.
+    // Du nouveau, et personne au bout : un seul essai, quel que soit le temps qui passe.
     asleep.s.kyber.upsert_user("neuf", PASSWORD).unwrap();
     for _ in 0..3 {
         testing::round(&asleep.s, &[(&on.s, addr)]).await;
@@ -448,6 +590,8 @@ async fn d_une_station_a_l_autre() {
     crate::wake_others::set_others(&on.s, false).ok().unwrap();
     testing::round(&on.s, &[(&asleep.s, back)]).await;
     assert_eq!(offers().await, refused("off"));
+    // Elle a parlé : elle est revenue, on peut lui redire.
+    assert_eq!(asleep.s.wake_others.failed(), 0);
     crate::wake_others::set_others(&on.s, true).ok().unwrap();
     testing::round(&on.s, &[(&asleep.s, back)]).await;
     assert_eq!(offers().await, (true, None));

@@ -369,6 +369,8 @@ export interface Waking {
   /** « Réveillé par… » ; `null` : Auto. */
   by: string | null
   computers: WakingComputer[]
+  /** « Oublier » : ils ne reviennent que si on le demande. */
+  forgotten: { id: string; name: string }[]
   /** La dernière demande partie d'ici ; `back_after` : revenu en ligne après ce temps (secondes). */
   last: { id: string; name: string; by: string; at: number; back_after: number | null } | null
 }

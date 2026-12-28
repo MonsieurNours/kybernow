@@ -154,6 +154,9 @@ pub struct Waking {
     /// « Réveillé par… » : un ordinateur de `computers`, ou `None`, Auto.
     pub by: Option<String>,
     pub computers: Vec<WakingComputer>,
+    /// « Oublier » : ils ne reviennent que si une personne les reprend
+    /// ([`Console::set_wakes`], vrai).
+    pub forgotten: Vec<ForgottenComputer>,
     pub last: Option<LastWake>,
 }
 
@@ -168,9 +171,17 @@ pub struct WakingComputer {
     /// Il a dit à cet ordinateur comment le réveiller.
     pub from_here: bool,
     /// Il peut réveiller cet ordinateur ; sinon, pourquoi : `not_seen`,
-    /// `unreachable`, `off`, `not_allowed`, `other_network`, `other_chosen`, `too_old`.
+    /// `unreachable`, `off`, `not_allowed`, `other_network`, `other_chosen`, `card`, `too_old`.
     pub wakes_this: bool,
     pub code: Option<String>,
+}
+
+/// Un ordinateur oublié.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ForgottenComputer {
+    pub id: String,
+    pub name: String,
 }
 
 /// La dernière demande envoyée par cet ordinateur.
@@ -459,8 +470,10 @@ mod tests {
     fn reveil_entre_ordinateurs() {
         let v = json!({ "waking": { "id": "ab", "others": true, "by": null, "plus_tard": 1,
             "computers": [{ "id": "cd", "name": "PC du grenier", "allowed": true, "from_here": true, "wakes_this": false, "code": "off" }],
+            "forgotten": [{ "id": "ef", "name": "Vieux PC" }],
             "last": { "id": "cd", "name": "PC du grenier", "by": "iPad", "at": 5, "back_after": 40 } } });
         let w = Waking::read(&v).unwrap();
+        assert_eq!(w.forgotten[0].name, "Vieux PC");
         assert!(w.others && w.by.is_none() && w.computers[0].from_here && !w.computers[0].wakes_this);
         assert_eq!(w.last.unwrap().back_after, Some(40));
         // Une Station d'avant, ou sans certificat : rien à montrer.

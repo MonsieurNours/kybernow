@@ -558,7 +558,7 @@ pub unsafe extern "C" fn kn_console_admin_url(c: *const KnConsole) -> *mut c_cha
 /// `out` : `{"sent", "by", "why", "no_target", "text", "silent"}`. `text` dit
 /// qui a envoyé la demande, à montrer pendant l'attente ; `silent`, à montrer si
 /// l'ordinateur ne revient pas. `KN_OK` si une demande est partie, sinon
-/// `KN_ERROR`. Une quinzaine de secondes au plus, hors du fil principal.
+/// `KN_ERROR`. De 8 à 24 secondes au plus ([`wake::run`]), hors du fil principal.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_wake(
     targets_json: *const c_char,

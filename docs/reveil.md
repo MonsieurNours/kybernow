@@ -8,7 +8,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 
 ## En bref
 
-- « Réveiller l'ordinateur », comme avant. L'app demande d'abord à ses autres ordinateurs allumés ; si aucun ne peut, le signal part de l'appareil, comme avant.
+- « Réveiller l'ordinateur », comme avant. Le signal part de l'appareil, et l'app demande en même temps à tous ses autres ordinateurs allumés de l'envoyer aussi. Deux signaux ne gênent pas.
 - **Une demande envoyée n'est pas un ordinateur réveillé.** L'app dit « Demande envoyée par Mac de l'atelier », puis attend de revoir l'ordinateur en ligne, deux minutes au plus. Sinon, elle dit ce qu'il faut vérifier.
 - Deux conditions : un droit sur l'ordinateur à réveiller, et un droit sur celui qui envoie.
 - **L'app ne donne jamais d'adresse MAC à une Station.** Elle désigne un ordinateur que la Station connaît déjà.
@@ -16,8 +16,8 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 
 ## Comment deux ordinateurs se connaissent
 
-1. **Présentés.** Un appareil **de confiance des deux** les voit allumés, avec des adresses du même sous-réseau. Il donne à chacun l'identité de l'autre (l'empreinte du certificat de sa Station) et son nom, une fois, sans rien demander. Admin le note dans son fil.
-2. **Ils se parlent directement**, sur le réseau local. Chacun trouve l'autre par son annonce (Bonjour), n'accepte que le certificat attendu, et lui dit, signé de la clé du sien : ses cartes réseau, le réseau où elles sont, et de quoi reconnaître les appareils qui ont le droit de se connecter à lui. Il dit aussi ce qu'il peut pour l'autre. Redit **à chaque changement** (15 s), jamais à intervalle régulier : sur un réseau Apple, se connecter à un Mac endormi suffit à le réveiller. Pas joint : trois essais, puis plus rien avant qu'il ne parle ou change d'adresse.
+1. **Présentés.** Un appareil **de confiance des deux** les voit allumés, sur le même réseau (la même empreinte de routeur, voir plus bas). Il donne à chacun l'identité de l'autre (l'empreinte du certificat de sa Station) et son nom, une fois, sans rien demander. Admin le note dans son fil. La présentation tient tant qu'un des appareils qui l'ont faite reste de confiance : chacun la fait à son tour. Un ordinateur jamais revu depuis 90 jours s'oublie de lui-même.
+2. **Ils se parlent directement**, sur le réseau local. Chacun trouve l'autre par son annonce (Bonjour), n'accepte que le certificat attendu, et lui dit, signé de la clé du sien : ses cartes réseau, le réseau où elles sont, et de quoi reconnaître les appareils qui ont le droit de se connecter à lui. Il dit aussi ce qu'il peut pour l'autre. Redit **à chaque changement** (15 s), jamais à intervalle régulier : sur un réseau Apple, se connecter à un Mac endormi suffit à le réveiller. Pas joint : un seul essai par changement, puis plus rien avant qu'il ne parle ou ne revienne sur le réseau. Chaque déclaration est numérotée : une plus ancienne ne remplace jamais une plus récente. La carte retenue est celle que l'on voit à l'adresse d'où il parle, et aucune autre : relié par un câble et en Wi-Fi à la fois, il se réveille par la prise qui lui sert à parler.
 3. **Il dort.** L'autre sait tout ce qu'il faut.
 
 Tant qu'aucun ordinateur n'a été présenté, la Station ne cherche rien sur le réseau.
@@ -34,6 +34,8 @@ Tant qu'aucun ordinateur n'a été présenté, la Station ne cherche rien sur le
 
 - Le billet change avec le mot de passe du compte. Retirer l'appareil, le bloquer ou changer le mot de passe vaut dès que l'ordinateur l'a redit. **S'il dort déjà, l'appareil peut encore le réveiller, sans pouvoir s'y connecter.**
 - Un compte KyberNow pas revenu depuis 90 jours ne réveille plus : la Station ne sait plus s'il a gardé son droit.
+- Registre des droits abîmé ou illisible ([droits.md](droits.md)) : ni billet ni demande, pour personne, jusqu'à ce qu'Admin y réponde.
+- Le billet ne quitte pas l'appareil : la liste d'ordinateurs publiée dans iCloud ne le porte pas.
 
 ## Le même réseau
 
@@ -54,7 +56,7 @@ Dans « Veille et réveil » (Link, appareil de confiance) et dans Admin, page S
 | Réglage | Où | Valeurs |
 |---|---|---|
 | **Peut réveiller vos autres ordinateurs** | l'ordinateur allumé | oui (départ), non |
-| **{nom} peut être réveillé d'ici** | l'ordinateur allumé | oui (départ), non, pour chacun ; « Oublier » |
+| **{nom} peut être réveillé d'ici** | l'ordinateur allumé | oui (départ), non, pour chacun ; « Oublier », puis « Reprendre » dans Admin : un ordinateur oublié ne revient pas tout seul |
 | **Réveillé par** | l'ordinateur qui dormira | Auto (départ), ou un de ceux qu'il connaît. Les autres oublient ce qu'il leur avait dit |
 
 « Réveillé par » se change aussi **pendant que l'ordinateur dort**. L'app garde le choix avec les cartes, s'en sert tout de suite pour savoir à qui demander, et le dit à l'ordinateur dès qu'elle le revoit. L'écran l'annonce : « Ce choix sera enregistré au réveil de {nom}. » D'ici là, les autres n'en savent rien : si l'ordinateur choisi ne connaît pas l'endormi, l'app demande à celui d'avant.
@@ -65,13 +67,13 @@ Dans « Veille et réveil » (Link, appareil de confiance) et dans Admin, page S
 
 ### Appareils
 
-`GET /api/stream/info` porte `wake_pass`, ou `null` (invitation, droit « Regarder » seul, page servie par le relais, Station sans certificat) :
+`GET /api/stream/info` porte `wake_pass`, ou `null` (invitation, droit « Regarder » seul, page servie par le relais, registre des droits abîmé, Station sans certificat). Champ absent : Station d'avant.
 
 ```json
-"wake_pass": { "id": "<64 hexadécimaux>", "ticket": "…", "by": null, "computers": ["…"] }
+"wake_pass": { "id": "<64 hexadécimaux>", "ticket": "…", "by": null, "computers": ["…"], "networks": ["…"] }
 ```
 
-`computers` (ceux qu'il connaît déjà) : pour un appareil de confiance seulement.
+Pour un appareil de confiance seulement : `computers`, ceux que cet appareil lui a déjà présentés ou qu'on a oubliés, et `networks`, l'empreinte de ses réseaux.
 
 `POST /api/wake` `{"id", "pass"}`, à la Station allumée, sur le réseau ou par le tunnel des apps. Tout autre champ fait refuser la demande.
 
@@ -85,22 +87,23 @@ Dans « Veille et réveil » (Link, appareil de confiance) et dans Admin, page S
 | `409 other_network` | pas sur le même réseau en ce moment |
 | `429 too_soon` | `retry_after` |
 | `503 failed` | rien n'est parti |
+| `503 rights_unsure` | registre des droits abîmé ou illisible |
 
 `POST /api/wake/computers/{id}` : « Réveiller » dans Admin. Session d'Admin, mêmes réponses.
 
 ### Réglages (`/api/computer`, [droits.md](droits.md))
 
-`waking` de `GET /api/computer` (`null` : cette Station ne peut pas) : `id`, `others`, `by`, `last` (dernière demande : `name`, `by`, `at`, `back_after` en secondes, `null` tant que l'ordinateur n'est pas revenu) et `computers` : `id`, `name`, `allowed`, `from_here` (il a dit comment le réveiller), `wakes_this` (il peut réveiller celui-ci) et `code`, pourquoi non : `not_seen`, `unreachable`, `off`, `not_allowed`, `other_network`, `other_chosen` (« Réveillé par » un autre), `too_old`.
+`waking` de `GET /api/computer` (`null` : cette Station ne peut pas) : `id`, `others`, `by`, `last` (dernière demande : `name`, `by`, `at`, `back_after` en secondes, `null` tant que l'ordinateur n'est pas revenu) et `computers` : `id`, `name`, `allowed`, `from_here` (il a dit comment le réveiller), `wakes_this` (il peut réveiller celui-ci) et `code`, pourquoi non : `not_seen`, `unreachable`, `off`, `not_allowed`, `other_network`, `other_chosen` (« Réveillé par » un autre), `card` (il n'a pas pu vérifier la carte de celui-ci), `too_old`. `forgotten` (`id`, `name`) : ceux qu'on a oubliés ; `PUT` avec `"allowed": true` les reprend.
 
 `PUT /api/computer/wake/others` `{"enabled"}` ; `PUT /api/computer/wake/by` `{"computer": id ou null}` ; `PUT /api/computer/wake/computers/{id}` `{"name", "allowed"}` ; `DELETE` du même.
 
 ### Entre Stations
 
-`POST /api/wake/station` : la déclaration signée. Sans compte, du réseau local seulement, jamais par le relais. Réponse : `{"can", "code"}`.
+`POST /api/wake/station` : la déclaration signée. Sans compte, du réseau local seulement, jamais par le relais. Réponse : `{"can", "code"}` ; `409 outdated` : une plus récente a déjà été reçue.
 
 ## Dans le cœur
 
-- `wake::run(cartes, ailleurs)` : tout le réveil. `ailleurs` : les autres ordinateurs « Hors de chez vous », chacun par sa route du relais ; le cœur les interroge à ce moment-là. Rend un `Outcome` : `sent()`, `by`, `text(langue)` (pendant l'attente), `silent(langue, nom)` (l'ordinateur n'est pas revenu). Hors du fil de l'interface.
+- `wake::run(cartes, ailleurs)` : tout le réveil. `ailleurs` : les autres ordinateurs « Hors de chez vous », chacun par sa route du relais ; le cœur les interroge à ce moment-là, même vus sur le réseau un peu plus tôt. Tous à la fois, et il rend la main dès que l'un dit « envoyé » ; au pire 8 s chez soi, 16 s hors de chez soi, et 8 s de plus quand un choix de « Réveillé par » attend. Rend un `Outcome` : `sent()`, `by`, `text(langue)` (pendant l'attente), `silent(langue, nom)` (l'ordinateur n'est pas revenu). Hors du fil de l'interface.
 - L'app **garde les cartes telles quelles**, `pass` compris, et ne l'écrit jamais dans un journal.
 - Le cœur retient seul les ordinateurs qui viennent de répondre à `info` (3 minutes) et les présente entre eux. Hors de chez soi, une app ne demande au relais que leur présence : d'où `ailleurs`.
 - « Réveillé par », ordinateur endormi : `wake::choose(cartes, by)` (garder les cartes rendues), `wake::choice_json` (quoi montrer), `wake::remember(cartes)` au lancement de l'app. L'enregistrement au retour se fait seul.
@@ -112,6 +115,7 @@ Dans « Veille et réveil » (Link, appareil de confiance) et dans Admin, page S
 |---|---|
 | App d'avant | ignore `wake_pass` et envoie elle-même, comme avant |
 | Station allumée d'avant | l'app le dit (« Mettez à jour KyberNow Station sur {nom}… ») et envoie elle-même |
+| Station allumée à jour, mais pas pour cet appareil | l'app le dit aussi, sans parler de mise à jour |
 | Station endormie d'avant | pas de billet : l'app le dit et envoie elle-même |
 | Relais, quelle que soit sa version | rien ne change pour lui |
 
@@ -127,4 +131,4 @@ Pour qu'un ordinateur se réveille : en veille plutôt qu'éteint, relié par un
 
 ## Essais
 
-Faits : tests unitaires et par les vrais routeurs, sur un réseau simulé (chaque rôle des deux côtés, par le réseau, le tunnel et une page du relais ; droit retiré ; même plage derrière un autre routeur ; déclarations changées, signées d'une autre clé, ou destinées à une autre Station ; limites), une vraie liaison TLS entre deux Stations sur la boucle locale, et le cœur face à de fausses Stations, anciennes comprises. **Aucun vrai ordinateur n'a encore été réveillé ainsi.** À essayer : [ROADMAP.md](../ROADMAP.md).
+Faits : tests unitaires et par les vrais routeurs, sur un réseau simulé (chaque rôle des deux côtés, par le réseau, le tunnel et une page du relais ; droit retiré ; même plage derrière un autre routeur ; déclarations changées, signées d'une autre clé, ou destinées à une autre Station, trop anciennes, ou d'une autre carte ; présentations retirées, oubliées, périmées ; limites), une vraie liaison TLS entre deux Stations sur la boucle locale, et le cœur face à de fausses Stations, anciennes comprises. **Aucun vrai ordinateur n'a encore été réveillé ainsi.** À essayer : [ROADMAP.md](../ROADMAP.md).

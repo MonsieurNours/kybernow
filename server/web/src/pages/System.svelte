@@ -320,7 +320,7 @@
   // Réveil entre ordinateurs (docs/reveil.md)
 
   const waking = $derived(computer?.waking ?? null)
-  const WAKE_CODES = ['off', 'not_allowed', 'other_network', 'other_chosen', 'too_old']
+  const WAKE_CODES = ['off', 'not_allowed', 'other_network', 'other_chosen', 'too_old', 'card']
   /** Ce que l'autre ordinateur peut pour celui-ci. */
   const wakesThis = (c: WakingComputer) =>
     t(c.wakes_this ? 'system.waking.canWakeThis' : `system.waking.code.${c.code && WAKE_CODES.includes(c.code) ? c.code : 'not_seen'}`, { name: c.name })
@@ -728,6 +728,12 @@
           </div>
         {/each}
       {/if}
+      {#each waking.forgotten as c (c.id)}
+        <div class="set">
+          <div><p>{t('system.waking.forgotten', { name: c.name })}</p></div>
+          <button type="button" class="ghost" disabled={computerBusy} onclick={() => changeComputer(() => api.setWakes(c.id, true))}>{t('system.waking.restore')}</button>
+        </div>
+      {/each}
     {/if}
     <div class="kv-grid">
       <div>

@@ -8,9 +8,9 @@
 //! - **présenter ses ordinateurs** : un appareil de confiance de deux
 //!   ordinateurs du même réseau les présente l'un à l'autre, une fois. Il n'en
 //!   donne que l'identité ; ils se disent le reste directement ;
-//! - **la demande** ([`run`]) : aux ordinateurs allumés, l'un après l'autre,
-//!   avec le laissez-passer que l'ordinateur endormi a donné à cet appareil.
-//!   Aucun ne peut : le paquet part de cet appareil, comme avant.
+//! - **la demande** ([`run`]) : à tous les ordinateurs allumés à la fois, avec
+//!   le laissez-passer que l'ordinateur endormi a donné à cet appareil. Le
+//!   paquet part toujours aussi de cet appareil : le double ne gêne pas.
 //!
 //! - **« Réveillé par… » changé pendant la veille** ([`choose`]) : le choix sert
 //!   tout de suite, reste avec les cartes que l'app garde, et part à
@@ -39,9 +39,8 @@ const INTRODUCE_AGAIN: Duration = Duration::from_secs(10 * 60);
 /// « Réveillé par… » pas enregistré (prêt commencé, réseau) : nouvel essai.
 const CHOICE_AGAIN: Duration = Duration::from_secs(30);
 const ASK_WITHIN: Duration = Duration::from_secs(8);
-/// Ordinateurs interrogés à la fois au moment du réveil.
-const MAX_FOUND: usize = 8;
-const MAX_ASKED: usize = 4;
+/// Ordinateurs interrogés à la fois : plus qu'une Station n'en connaît.
+const MAX_FOUND: usize = 16;
 
 /// `wake_pass` de `GET /api/stream/info`, tel que la Station le donne.
 #[derive(Debug, Clone, Deserialize)]
@@ -51,11 +50,38 @@ pub(crate) struct Offer {
     /// Les ordinateurs qu'elle connaît déjà ; seulement pour un appareil de confiance.
     #[serde(default)]
     computers: Option<BTreeSet<String>>,
+    /// Les réseaux où elle est (empreintes du routeur, comme elles se
+    /// reconnaissent entre elles) ; de même.
+    #[serde(default)]
+    networks: BTreeSet<String>,
 }
 
-/// Illisible (Station plus récente) : comme absent, jamais une erreur de tout `info`.
-pub(crate) fn lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Offer>, D::Error> {
-    Ok(serde_json::from_value(Value::deserialize(d)?).ok())
+/// Ce que dit `wake_pass`.
+#[derive(Debug, Clone, Default)]
+pub(crate) enum WakePass {
+    /// Absent : la Station est d'avant.
+    #[default]
+    TooOld,
+    /// `null` : elle sait, mais pas pour cet appareil, ou pas en ce moment.
+    /// Illisible (Station plus récente) : pareil, jamais une erreur de tout `info`.
+    None,
+    Some(Offer),
+}
+
+impl WakePass {
+    fn take(&mut self) -> Option<Offer> {
+        match std::mem::replace(self, Self::None) {
+            Self::Some(offer) => Some(offer),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+}
+
+pub(crate) fn lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<WakePass, D::Error> {
+    Ok(serde_json::from_value(Value::deserialize(d)?).map_or(WakePass::None, WakePass::Some))
 }
 
 /// Un ordinateur qui vient de répondre.
@@ -65,13 +91,15 @@ struct Seen {
     name: String,
     again: Again,
     at: Instant,
-    /// Sa Station sait réveiller les autres, pour cet appareil.
+    /// Sa Station est d'avant le réveil entre ordinateurs.
+    too_old: bool,
+    /// Elle prend les demandes de cet appareil.
     knows: bool,
     /// Ceux qu'elle connaît, si cet appareil peut les lui présenter maintenant.
     computers: Option<BTreeSet<String>>,
-    /// Les sous-réseaux de ses cartes : un indice, pour ne pas présenter la
-    /// maison au bureau. Les Stations vérifient elles-mêmes.
-    subnets: BTreeSet<String>,
+    /// Ses réseaux, pour ne pas présenter la maison au bureau : deux foyers
+    /// ont souvent la même plage d'adresses, jamais le même routeur.
+    networks: BTreeSet<String>,
 }
 
 impl Seen {
@@ -87,9 +115,10 @@ impl Seen {
             name: info.hostname.clone(),
             again,
             at: Instant::now(),
+            too_old: matches!(info.wake_pass, WakePass::TooOld),
             knows: offer.is_some(),
             computers: offer.and_then(|o| o.computers.clone()).filter(|_| open),
-            subnets: info.wake.iter().filter_map(|t| t.broadcast.clone()).collect(),
+            networks: offer.map(|o| o.networks.clone()).unwrap_or_default(),
         })
     }
 }
@@ -232,7 +261,7 @@ impl Book {
         self.introduced.retain(|_, at| at.elapsed() < INTRODUCE_AGAIN);
         let mut out = Vec::new();
         for other in &self.seen {
-            if new.subnets.is_disjoint(&other.subnets) {
+            if new.networks.is_disjoint(&other.networks) {
                 continue;
             }
             // Dans les deux sens, et seulement si cet appareil est de confiance des deux.
@@ -272,6 +301,9 @@ pub enum Why {
     ChosenOff,
     /// La Station de cet ordinateur allumé est trop ancienne.
     TooOld(String),
+    /// Elle est à jour, mais ne prend pas les demandes de cet appareil (venu
+    /// par une invitation, ou ses droits ne se lisent pas en ce moment).
+    NotOffered(String),
     /// Elle a refusé, et le dit.
     Refused { code: String, message: String },
 }
@@ -284,13 +316,14 @@ impl Why {
             Self::Unknown => "unknown",
             Self::ChosenOff => "chosen_off",
             Self::TooOld(_) => "too_old",
+            Self::NotOffered(_) => "not_offered",
             Self::Refused { code, .. } => code,
         }
     }
 
     pub fn text(&self, lang: Lang) -> String {
         match self {
-            Self::TooOld(name) => tr(lang, "wake.too_old", &[("par", name)]),
+            Self::TooOld(name) | Self::NotOffered(name) => tr(lang, &format!("wake.{}", self.kind()), &[("par", name)]),
             Self::Refused { message, .. } => message.clone(),
             other => tr(lang, &format!("wake.{}", other.kind()), &[]),
         }
@@ -301,7 +334,7 @@ impl Why {
         match self {
             Self::NoneOn => 0,
             Self::Unknown => 1,
-            Self::NoPass | Self::ChosenOff => 2,
+            Self::NoPass | Self::ChosenOff | Self::NotOffered(_) => 2,
             Self::TooOld(_) => 3,
             Self::Refused { .. } => 4,
         }
@@ -356,78 +389,116 @@ impl Outcome {
     }
 }
 
-/// Réveille un ordinateur : par un autre, allumé sur son réseau, sinon depuis
-/// cet appareil. `targets` : ses cartes, telles que l'app les garde. `away` :
-/// les autres ordinateurs que le relais dit présents (« Hors de chez vous »),
-/// chacun par sa route du relais. Peut attendre une quinzaine de secondes :
-/// hors du fil de l'interface.
+/// Réveille un ordinateur : depuis cet appareil, et par les autres allumés sur
+/// son réseau. `targets` : ses cartes, telles que l'app les garde. `away` : les
+/// autres ordinateurs que le relais dit présents (« Hors de chez vous »),
+/// chacun par sa route du relais. Rend la main dès qu'un ordinateur dit
+/// « envoyé » ; au pire en 8 s chez soi, 16 s hors de chez soi (et 8 s de plus
+/// quand un choix de « Réveillé par… » attend son retour) : hors du fil de
+/// l'interface.
 pub fn run(targets: &[WakeTarget], away: &[&Console]) -> Outcome {
+    // D'abord le plus court : chez soi, le paquet est déjà parti pendant qu'on demande.
+    let here = super::send(targets);
     find(away);
     let known = targets.iter().find_map(|t| t.pass.as_ref());
     let helpers = with_book(|b| b.helpers(known.map(|p| p.id.as_str())));
-    run_with(targets, helpers, super::send)
+    outcome(targets, helpers, here)
 }
 
-/// Interroge les ordinateurs joints par le relais, tous à la fois ; ceux qui
-/// répondent sont notés ([`seen`]).
+/// Fait `work` pour chacun, tous à la fois, et passe les réponses à `take`
+/// dans l'ordre où elles viennent, jusqu'à ce qu'il dise vrai ou que
+/// [`ASK_WITHIN`] soit passé. Les retardataires finissent seuls.
+fn all_at_once<T: Send + 'static, R: Send + 'static>(items: Vec<T>, work: fn(T) -> R, mut take: impl FnMut(R) -> bool) {
+    let until = Instant::now() + ASK_WITHIN;
+    let (tx, rx) = std::sync::mpsc::channel();
+    for item in items.into_iter().take(MAX_FOUND) {
+        let tx = tx.clone();
+        let spawned = std::thread::Builder::new().name("reveil".into()).spawn(move || {
+            let _ = tx.send(work(item));
+        });
+        if let Err(e) = spawned {
+            log::warn!("réveil : ordinateur pas interrogé ({e})");
+        }
+    }
+    drop(tx);
+    while let Ok(r) = rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        if take(r) {
+            return;
+        }
+    }
+}
+
+/// Interroge les ordinateurs joints par le relais ; ceux qui répondent sont
+/// notés ([`seen`]). Un ordinateur vu chez soi l'est de nouveau : son adresse
+/// d'alors ne mène plus à rien depuis la 4G.
 fn find(away: &[&Console]) {
     let known = with_book(|b| b.helpers(None));
-    let new = |c: &&&Console| !c.relay().and_then(|r| pass::station_id(&r.admin_fp)).is_some_and(|id| known.iter().any(|h| h.id == id));
-    std::thread::scope(|s| {
-        for c in away.iter().filter(new).take(MAX_FOUND) {
-            s.spawn(|| {
-                if let Err(e) = c.info_within(ASK_WITHIN) {
-                    log::info!("réveil : {} pas joint : {e}", c.host());
-                }
-            });
+    let new = |c: &&&Console| !c.relay().and_then(|r| pass::station_id(&r.admin_fp)).is_some_and(|id| known.iter().any(|h| h.id == id && h.again.by_relay()));
+    let ask = |again: Again| {
+        let c = again.console();
+        if let Err(e) = c.info_within(ASK_WITHIN) {
+            log::info!("réveil : {} pas joint : {e}", c.host());
         }
-    });
+    };
+    all_at_once(away.iter().filter(new).map(|c| c.again()).collect(), ask, |()| false);
 }
 
-fn run_with(targets: &[WakeTarget], helpers: Vec<Seen>, send: impl FnOnce(&[WakeTarget]) -> Result<usize, WakeError>) -> Outcome {
-    let why = match by_another(targets, helpers) {
-        Ok(by) => return Outcome { by: Some(by), why: None, error: None },
-        Err(why) => why,
-    };
-    log::info!("réveil : pas par un autre ordinateur ({})", why.kind());
-    Outcome { by: None, why: Some(why), error: send(targets).err() }
+fn outcome(targets: &[WakeTarget], helpers: Vec<Seen>, here: Result<usize, WakeError>) -> Outcome {
+    match by_another(targets, helpers) {
+        Ok(by) => Outcome { by: Some(by), why: None, error: None },
+        Err(why) => {
+            log::info!("réveil : pas par un autre ordinateur ({})", why.kind());
+            Outcome { by: None, why: Some(why), error: here.err() }
+        }
+    }
 }
 
 /// Le nom de l'ordinateur qui a envoyé la demande.
-fn by_another(targets: &[WakeTarget], helpers: Vec<Seen>) -> Result<String, Why> {
+fn by_another(targets: &[WakeTarget], mut helpers: Vec<Seen>) -> Result<String, Why> {
     if helpers.is_empty() {
         return Err(Why::NoneOn);
     }
     let Some(p) = targets.iter().find_map(|t| t.pass.as_ref()) else { return Err(Why::NoPass) };
     // Un choix fait pendant la veille passe d'abord. L'ordinateur n'en sait rien :
     // celui qu'il avait choisi est peut-être le seul à le connaître encore.
-    let chosen: Vec<&String> = match &p.pending {
-        Some(c) => c.by.iter().chain(&p.by).collect(),
-        None => p.by.iter().collect(),
+    let turns: Vec<Vec<Seen>> = match (p.pending.as_ref().map_or(&p.by, |c| &c.by), &p.by) {
+        (None, _) => vec![helpers],
+        (Some(chosen), before) => [Some(chosen), before.as_ref().filter(|b| *b != chosen)]
+            .into_iter()
+            .flatten()
+            .map(|id| helpers.extract_if(.., |h| h.id == *id).collect())
+            .collect(),
     };
-    let only = p.pending.as_ref().map_or(&p.by, |c| &c.by).is_some();
-    let mut helpers = helpers;
-    helpers.retain(|h| !only || chosen.contains(&&h.id));
-    helpers.sort_by_key(|h| chosen.iter().position(|id| **id == h.id).unwrap_or(chosen.len()));
-    if helpers.is_empty() {
+    if turns.iter().all(Vec::is_empty) {
         return Err(Why::ChosenOff);
     }
     let mut worst = Why::Unknown;
-    let mut asked = 0;
-    for h in helpers {
-        let why = if !h.knows {
-            Why::TooOld(h.name.clone())
-        } else if asked >= MAX_ASKED {
-            break;
-        } else {
-            asked += 1;
-            match ask(&h, p) {
-                Ok(()) => return Ok(h.name),
-                Err(why) => why,
+    for turn in turns {
+        let mut asked = Vec::new();
+        for h in turn {
+            let why = match (h.too_old, h.knows) {
+                (true, _) => Why::TooOld(h.name),
+                (_, false) => Why::NotOffered(h.name),
+                _ => {
+                    asked.push((h, p.clone()));
+                    continue;
+                }
+            };
+            if why.weight() > worst.weight() {
+                worst = why;
             }
-        };
-        if why.weight() > worst.weight() {
-            worst = why;
+        }
+        let mut by = None;
+        all_at_once(asked, |(h, p)| ask(&h, &p).map(|()| h.name), |r| {
+            match r {
+                Ok(name) => by = Some(name),
+                Err(why) if why.weight() > worst.weight() => worst = why,
+                Err(_) => {}
+            }
+            by.is_some()
+        });
+        if let Some(by) = by {
+            return Ok(by);
         }
     }
     Err(worst)
@@ -481,7 +552,7 @@ mod tests {
     }
 
     fn trusted(known: &[String]) -> Value {
-        json!({ "hostname": "Mac", "access": { "role": "trusted", "settings": true }, "wake": [{ "mac": "02:4B:4E:00:00:01", "broadcast": "10.0.0.255" }], "wake_pass": { "id": "", "ticket": TICKET, "computers": known } })
+        json!({ "hostname": "Mac", "access": { "role": "trusted", "settings": true }, "wake": [{ "mac": "02:4B:4E:00:00:01", "broadcast": "10.0.0.255" }], "wake_pass": { "id": "", "ticket": TICKET, "computers": known, "networks": ["maison"] } })
     }
 
     fn console(port: u16, fp: &str) -> Console {
@@ -505,15 +576,11 @@ mod tests {
         vec![WakeTarget { mac: "02:4B:4E:00:00:09".into(), pass: Some(Pass { id: "09".repeat(32), ticket: TICKET.into(), by, pending: None }), ..Default::default() }]
     }
 
-    fn nothing_sent(_: &[WakeTarget]) -> Result<usize, WakeError> {
-        panic!("rien ne doit partir de cet appareil")
-    }
-
     /// L'ordinateur allumé envoie ; le réseau de cet appareil ne sert pas.
     #[test]
     fn par_un_autre_ordinateur() {
         let (port, seen, fp) = fake_admin_pinned(vec![(200, "", r#"{"sent":true,"by":"x"}"#)]);
-        let o = run_with(&target(None), vec![on(port, &fp, "Mac de l'atelier", trusted(&[]))], nothing_sent);
+        let o = outcome(&target(None), vec![on(port, &fp, "Mac de l'atelier", trusted(&[]))], Ok(1));
         assert_eq!((o.by.as_deref(), o.sent()), (Some("Mac de l'atelier"), true));
         assert!(seen.lock().unwrap()[0].0.starts_with("POST /api/wake "));
         assert!(o.text(Lang::Fr).starts_with("Demande envoyée par Mac de l'atelier."), "{}", o.text(Lang::Fr));
@@ -549,36 +616,80 @@ mod tests {
         let (p1, _, f1) = fake_admin_pinned(vec![(404, "", r#"{"error":"inconnu","code":"unknown_computer"}"#); 2]);
         let (p2, _, f2) = fake_admin_pinned(vec![(200, "", r#"{"sent":true}"#)]);
         let first = || on(p1, &f1, "Un", trusted(&[]));
-        assert_eq!(run_with(&target(None), vec![first(), on(p2, &f2, "Deux", trusted(&[]))], nothing_sent).by.as_deref(), Some("Deux"));
-        let o = run_with(&target(None), vec![first()], |_| Ok(4));
+        assert_eq!(outcome(&target(None), vec![first(), on(p2, &f2, "Deux", trusted(&[]))], Ok(1)).by.as_deref(), Some("Deux"));
+        let o = outcome(&target(None), vec![first()], Ok(4));
         assert_eq!((o.by.clone(), o.why.clone(), o.sent()), (None, Some(Why::Unknown), true));
         assert!(o.text(Lang::Fr).starts_with("Demande envoyée par cet appareil."));
+    }
+
+    /// Tous à la fois : ceux qui refusent n'empêchent pas le dernier d'envoyer,
+    /// et celui qui ne répond pas ne le retarde pas.
+    #[test]
+    fn tous_a_la_fois() {
+        let refuses = |i: usize| {
+            let (p, _, f) = fake_admin_pinned(vec![(404, "", r#"{"error":"inconnu","code":"unknown_computer"}"#)]);
+            on(p, &f, &format!("Non {i}"), trusted(&[]))
+        };
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (p, _, f) = fake_admin_pinned(vec![(200, "", r#"{"sent":true}"#)]);
+        let mut helpers = vec![on(silent.local_addr().unwrap().port(), &fp(7), "Muet", trusted(&[]))];
+        helpers.extend((0..6).map(refuses));
+        helpers.push(on(p, &f, "Le bon", trusted(&[])));
+        let start = Instant::now();
+        assert_eq!(outcome(&target(None), helpers, Ok(1)).by.as_deref(), Some("Le bon"));
+        assert!(start.elapsed() < ASK_WITHIN / 2);
+    }
+
+    /// Vu en Wi-Fi il y a un instant, puis la 4G : il est interrogé de nouveau,
+    /// par le relais. Déjà vu par le relais : pas deux fois.
+    #[test]
+    fn du_wifi_a_la_4g() {
+        let relay = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = relay.local_addr().unwrap().to_string();
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = calls.clone();
+        std::thread::spawn(move || relay.incoming().for_each(|_| _ = seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+        let calls = || calls.load(std::sync::atomic::Ordering::SeqCst);
+        let f = fp(0x77);
+        let mut away = console(1, &f);
+        away.set_relay(crate::relay::RelayRoute { server, station: "a".repeat(26), admin_fp: f.clone() });
+        with_book(|b| b.note(on(1, &f, "Mac", trusted(&[]))));
+        find(&[&away]);
+        let asked = calls();
+        assert!(asked > 0, "interrogé par le relais");
+        with_book(|b| b.note(Seen { again: away.again(), ..on(1, &f, "Mac", trusted(&[])) }));
+        find(&[&away]);
+        assert_eq!(calls(), asked);
     }
 
     /// Versions d'avant, des deux côtés : un message clair, et l'envoi d'avant.
     #[test]
     fn stations_d_avant() {
         let old = json!({ "hostname": "Mac", "station": { "version": "0.13.5" } });
-        let o = run_with(&target(None), vec![on(1, &fp(1), "Vieux Mac", old)], |_| Ok(1));
+        let o = outcome(&target(None), vec![on(1, &fp(1), "Vieux Mac", old)], Ok(1));
         assert_eq!(o.why, Some(Why::TooOld("Vieux Mac".into())));
         assert!(o.silent(Lang::Fr, "PC").contains("Vieux Mac"));
         // La route manque : 404 sans code sur le réseau, 403 de la garde par le relais, ou la page d'Admin.
         for (status, body) in [(404, r#"{"error":"route inconnue"}"#), (403, r#"{"error":"non","code":"relay_forbidden"}"#), (405, ""), (200, "<html>")] {
             let (port, _, fp) = fake_admin_pinned(vec![(status, "", body)]);
-            let o = run_with(&target(None), vec![on(port, &fp, "Mac", trusted(&[]))], |_| Ok(1));
+            let o = outcome(&target(None), vec![on(port, &fp, "Mac", trusted(&[]))], Ok(1));
             assert_eq!(o.why, Some(Why::TooOld("Mac".into())), "{status}");
         }
         // L'ordinateur endormi est d'avant : pas de billet.
         let bare = vec![WakeTarget { mac: "02:4B:4E:00:00:09".into(), ..Default::default() }];
-        assert_eq!(run_with(&bare, vec![on(1, &fp(1), "Mac", trusted(&[]))], |_| Ok(1)).why, Some(Why::NoPass));
-        assert_eq!(run_with(&bare, vec![], |_| Ok(1)).why, Some(Why::NoneOn));
+        assert_eq!(outcome(&bare, vec![on(1, &fp(1), "Mac", trusted(&[]))], Ok(1)).why, Some(Why::NoPass));
+        assert_eq!(outcome(&bare, vec![], Ok(1)).why, Some(Why::NoneOn));
     }
 
     #[test]
     fn un_refus_se_dit() {
         let (port, _, f) = fake_admin_pinned(vec![(403, "", r#"{"error":"C'est coupé.","code":"off"}"#)]);
-        let o = run_with(&target(None), vec![on(port, &f, "Mac", trusted(&[]))], |_| Err(WakeError::NoTarget));
+        let o = outcome(&target(None), vec![on(port, &f, "Mac", trusted(&[]))], Err(WakeError::NoTarget));
         assert_eq!((o.why.as_ref().unwrap().kind(), o.sent(), o.text(Lang::Fr).as_str()), ("off", false, "C'est coupé."));
+        // À jour, mais pas pour cet appareil : ce n'est pas une Station trop ancienne.
+        let view_only = json!({ "hostname": "Mac", "access": null, "wake_pass": null });
+        let other = outcome(&target(None), vec![on(1, &fp(1), "Mac", view_only)], Ok(1));
+        assert_eq!(other.why, Some(Why::NotOffered("Mac".into())));
         let v = o.to_json(Lang::En, "PC");
         assert_eq!((v["sent"].as_bool(), v["why"].as_str(), v["no_target"].as_bool()), (Some(false), Some("off"), Some(true)));
     }
@@ -589,9 +700,9 @@ mod tests {
         let (port, _, f) = fake_admin_pinned(vec![(200, "", r#"{"sent":true}"#)]);
         let other = || on(1, &fp(1), "Un autre", trusted(&[]));
         let chosen = pass::station_id(&f).unwrap();
-        assert_eq!(run_with(&target(Some(chosen.clone())), vec![other(), on(port, &f, "Choisi", trusted(&[]))], nothing_sent).by.as_deref(), Some("Choisi"));
-        assert_eq!(run_with(&target(Some(chosen)), vec![other()], |_| Ok(1)).why, Some(Why::ChosenOff));
-        for why in [Why::NoneOn, Why::NoPass, Why::Unknown, Why::ChosenOff, Why::TooOld("Mac".into())] {
+        assert_eq!(outcome(&target(Some(chosen.clone())), vec![other(), on(port, &f, "Choisi", trusted(&[]))], Ok(1)).by.as_deref(), Some("Choisi"));
+        assert_eq!(outcome(&target(Some(chosen)), vec![other()], Ok(1)).why, Some(Why::ChosenOff));
+        for why in [Why::NoneOn, Why::NoPass, Why::Unknown, Why::ChosenOff, Why::TooOld("Mac".into()), Why::NotOffered("Mac".into())] {
             for lang in [Lang::Fr, Lang::En] {
                 assert!(!why.text(lang).starts_with("wake."), "{why:?}");
             }
@@ -618,8 +729,8 @@ mod tests {
         // Gardé avec les cartes.
         let kept = crate::wake::targets_from_json(&serde_json::to_string(&t).unwrap());
         assert_eq!(kept, t);
-        assert_eq!(run_with(&kept, all(), nothing_sent).by.as_deref(), Some("Nouveau"));
-        assert_eq!(run_with(&kept, all(), nothing_sent).by.as_deref(), Some("Ancien"));
+        assert_eq!(outcome(&kept, all(), Ok(1)).by.as_deref(), Some("Nouveau"));
+        assert_eq!(outcome(&kept, all(), Ok(1)).by.as_deref(), Some("Ancien"));
         // Revenir au choix de l'ordinateur : plus rien en attente.
         assert!(choose(&mut t, Some(&old)));
         assert_eq!(t[0].pass.as_ref().unwrap().pending, None);
@@ -627,7 +738,7 @@ mod tests {
         choose(&mut t, None);
         let (p3, _, f3) = fake_admin_pinned(vec![ok]);
         t[0].pass.as_mut().unwrap().by = Some(pass::station_id(&f3).unwrap());
-        assert_eq!(run_with(&t, vec![on(1, &fp(1), "Un autre", trusted(&[])), on(p3, &f3, "Ancien", trusted(&[]))], nothing_sent).by.as_deref(), Some("Ancien"));
+        assert_eq!(outcome(&t, vec![on(1, &fp(1), "Un autre", trusted(&[])), on(p3, &f3, "Ancien", trusted(&[]))], Ok(1)).by.as_deref(), Some("Ancien"));
         assert!(!choose(&mut [WakeTarget::default()], None));
     }
 
@@ -683,7 +794,7 @@ mod tests {
     #[test]
     fn rien_a_une_station_qui_a_change_de_certificat() {
         let (port, seen, _) = fake_admin_pinned(vec![(200, "", r#"{"sent":true}"#)]);
-        let o = run_with(&target(None), vec![on(port, &fp(1), "Mac", trusted(&[]))], |_| Ok(1));
+        let o = outcome(&target(None), vec![on(port, &fp(1), "Mac", trusted(&[]))], Ok(1));
         assert_eq!((o.by, o.why), (None, Some(Why::Unknown)));
         assert!(seen.lock().unwrap().is_empty());
     }
@@ -705,7 +816,7 @@ mod tests {
         assert!(serde_json::to_value(&i).unwrap().get("wake_pass").is_none());
         // `null`, ou une forme inconnue : le reste d'`info` se lit.
         for v in [json!(null), json!("x"), json!({ "id": 3 })] {
-            assert!(info(json!({ "hostname": "PC", "wake_pass": v })).wake_pass.is_none());
+            assert!(info(json!({ "hostname": "PC", "wake_pass": v })).wake_pass.take().is_none());
         }
     }
 
@@ -724,9 +835,13 @@ mod tests {
         book.note(a(&["02".repeat(32)]));
         assert_eq!(ids(book.note(b(&[]))), ["A".to_string()].into());
         // Ajouté sans confiance à l'un, ou un autre réseau : rien.
-        for (field, value) in [("access", json!({ "role": "added" })), ("wake", json!([{ "mac": "02:4B:4E:00:00:03", "broadcast": "192.168.7.255" }]))] {
+        for (field, value) in [("access", json!({ "role": "added" })), ("networks", json!(["bureau"])), ("networks", json!([]))] {
             let mut v = trusted(&[]);
-            v[field] = value;
+            // Même plage d'adresses, autre routeur ; ou aucun de connu.
+            match field {
+                "networks" => v["wake_pass"][field] = value,
+                _ => v[field] = value,
+            }
             let mut book = Book::default();
             book.note(a(&[]));
             assert!(book.note(on(1, &fp(3), "C", v)).is_empty(), "{field}");

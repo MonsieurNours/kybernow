@@ -220,7 +220,7 @@ pub struct Info {
     /// De quoi le faire réveiller par une autre Station (docs/reveil.md) : lu
     /// par [`Console::info`], qui le range dans la première carte de `wake`.
     #[serde(default, skip_serializing, deserialize_with = "crate::wake::others::lenient")]
-    pub(crate) wake_pass: Option<crate::wake::others::Offer>,
+    pub(crate) wake_pass: crate::wake::others::WakePass,
     /// KyberNow Share (Station 0.8.0 et suivantes) ; `None` avec une Station
     /// antérieure : voir [`crate::share::ShareAvailability`].
     #[serde(default)]
@@ -864,6 +864,11 @@ impl Again {
         c
     }
 
+    /// Par le relais, et non à son adresse sur le réseau ?
+    pub fn by_relay(&self) -> bool {
+        self.relay.is_some()
+    }
+
     #[cfg(test)]
     pub fn set_fingerprint(&mut self, fp: &str) {
         self.fingerprint = Some(fp.to_string());
@@ -951,6 +956,11 @@ impl Console {
     #[cfg(test)]
     pub(crate) fn see(&mut self, fp: &str) {
         *self.seen.lock().unwrap() = Some(fp.to_string());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_relay(&mut self, route: crate::relay::RelayRoute) {
+        self.relay = Some(RelayLink { route, tunnel: Mutex::new(None) });
     }
 
     #[cfg(test)]

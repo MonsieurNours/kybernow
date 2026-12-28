@@ -312,6 +312,7 @@
     "tooMany": "{max} invitations au plus en même temps : supprimez-en une d'abord.",
     "unknown": "Cette invitation n'existe plus.",
     "noInvite": "Ce code ne sert plus.",
+    "justGiven": "Une invitation vient d'être donnée à cet appareil : réessayez dans {seconds} s.",
     "tooManyTries": "Trop d'essais : réessayez dans 10 minutes.",
     "badPassword": "Mot de passe refusé.",
     "full": "Cette invitation a déjà ajouté {max} appareils.",
@@ -398,6 +399,8 @@
     "notAllowed": "{name} ne peut pas être réveillé d'ici : c'est coupé dans les réglages.",
     "otherNetwork": "{name} n'est pas sur le même réseau que cet ordinateur.",
     "tooSoon": "Une demande vient de partir. Attendez {seconds} s avant la suivante.",
+    "rightsUnsure": "Cet ordinateur ne sait plus quels appareils ont quels droits : ouvrez Admin, « Appareils Link ».",
+    "outdated": "Une déclaration plus récente a déjà été reçue.",
     "notSent": "Le signal de réveil n'est pas parti : vérifiez le réseau de cet ordinateur.",
     "full": "Au plus {max} ordinateurs : oubliez-en un d'abord."
   },
