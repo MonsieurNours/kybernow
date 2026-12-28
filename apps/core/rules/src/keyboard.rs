@@ -248,62 +248,9 @@ impl AutoKeyboard {
 
 #[cfg(test)]
 mod tests {
+    // `keyboard.json` est rejoué par le cœur (apps/core/src/keyboard.rs) et le
+    // client web : cette caisse se compile sans dépendance, essais compris.
     use super::*;
-    use serde_json::Value;
-
-    /// `keyboard.json`, rejoué aussi par le client web.
-    #[test]
-    fn scenarios() {
-        let all: Vec<Value> = serde_json::from_str(include_str!("keyboard.json")).unwrap();
-        assert!(all.len() > 15);
-        for scenario in &all {
-            let name = scenario["name"].as_str().unwrap();
-            let mut k = AutoKeyboard::new(scenario["enabled"].as_bool().unwrap_or(true));
-            for (i, step) in scenario["steps"].as_array().unwrap().iter().enumerate() {
-                let at = step["at"].as_u64().unwrap();
-                let order = match step["do"].as_str().unwrap() {
-                    "aim" => {
-                        k.aimed(at);
-                        None
-                    }
-                    "still" => k.still(at),
-                    "open" => {
-                        k.by_hand(true);
-                        None
-                    }
-                    "fold" => {
-                        k.by_hand(false);
-                        None
-                    }
-                    "on" | "off" => {
-                        k.set_enabled(step["do"] == "on");
-                        None
-                    }
-                    "letters" => k.letters(),
-                    "hear" => k.hears(
-                        Field::parse(step["field"].as_str().unwrap()),
-                        step["locked"].as_bool().unwrap_or(false),
-                        step["clicks"].as_bool().unwrap_or(true),
-                        at,
-                    ),
-                    other => panic!("{name} : {other}"),
-                };
-                let said = match order {
-                    None => "nothing".to_string(),
-                    Some(Order::Close) => "close".to_string(),
-                    Some(Order::Open(keys)) => keys.code().to_string(),
-                };
-                assert_eq!(
-                    said,
-                    step["then"].as_str().unwrap_or("nothing"),
-                    "{name}, étape {i}"
-                );
-                if let Some(through) = step["through"].as_bool() {
-                    assert_eq!(k.tap_goes_through(), through, "{name}, étape {i} : toucher");
-                }
-            }
-        }
-    }
 
     #[test]
     fn an_unknown_word_changes_nothing() {
