@@ -57,6 +57,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/computer/screen/try", post(try_screen))
         .route("/api/computer/screen/restore", post(restore_screens))
         .route("/api/computer/sound", put(put_sound))
+        .route("/api/computer/awake", put(put_awake))
+        .route("/api/computer/startup", put(put_startup))
         .route("/api/computer/apps", get(apps))
         .route("/api/computer/apps/refresh", post(refresh_apps))
         .route("/api/computer/apps/icon/{name}", get(app_icon))
@@ -196,6 +198,8 @@ async fn overview(State(s): State<AppState>, Extension(me): Extension<Caller>, v
         "screen": screen_view(&s),
         "sound": sound_view(&s),
         "wake": crate::wake::cards(),
+        "awake": awake_view(&s),
+        "startup": startup_view(&s).await,
         "share": { "enabled": share_api::enabled(&s), "open": s.share.is_open() },
         "lend": lend_view(&s).await,
         "recordings": recordings_settings(&s).await,
@@ -325,6 +329,59 @@ async fn put_sound(State(s): State<AppState>, Extension(me): Extension<Caller>, 
     *s.audio.settings.lock().unwrap() = next;
     changed(&s, &me, "sound");
     Ok(Json(json!({ "sound": sound_view(&s), "restart_pending": s.restart_pending.load(std::sync::atomic::Ordering::Relaxed) })))
+}
+
+// --- Veille et démarrage ------------------------------------------------------------------------
+
+fn awake_view(s: &AppState) -> Value {
+    json!({ "session": s.settings.lock().unwrap().power.stay_awake })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AwakeBody {
+    /// « Rester éveillé pendant une session ».
+    session: bool,
+}
+
+/// `PUT /api/computer/awake` : vaut tout de suite, session en cours comprise.
+/// Le prêt activé garde l'ordinateur éveillé quoi qu'il en soit.
+async fn put_awake(State(s): State<AppState>, Extension(me): Extension<Caller>, bytes: axum::body::Bytes) -> Answer {
+    let b: AwakeBody = body(&bytes)?;
+    s.update_settings(|st| st.power.stay_awake = b.session).map_err(invalid)?;
+    changed(&s, &me, "awake");
+    Ok(Json(json!({ "awake": awake_view(&s) })))
+}
+
+/// Le vrai réglage du système ; `null` s'il ne se lit pas : rien à montrer.
+async fn startup_view(s: &AppState) -> Value {
+    let s = s.clone();
+    let on = blocking(move || Ok(s.autostart.state())).await.unwrap_or(None);
+    on.map_or(Value::Null, |on| json!({ "with_computer": on }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartupBody {
+    /// « Démarrer la Station avec l'ordinateur ».
+    with_computer: bool,
+    /// La personne a lu que l'ordinateur ne sera plus joignable à distance une
+    /// fois éteint puis rallumé.
+    #[serde(default)]
+    confirm: bool,
+}
+
+/// `PUT /api/computer/startup` : la Station en marche n'est pas touchée.
+/// Couper demande `confirm` : `409 confirm`, avec ce que cela change.
+async fn put_startup(State(s): State<AppState>, Extension(me): Extension<Caller>, bytes: axum::body::Bytes) -> Answer {
+    let b: StartupBody = body(&bytes)?;
+    if !b.with_computer && !b.confirm {
+        return Err(Refusal::new(StatusCode::CONFLICT, "confirm", Msg::new("rights.startupOff")));
+    }
+    let st = s.clone();
+    blocking(move || st.autostart.set(b.with_computer)).await?;
+    changed(&s, &me, if b.with_computer { "startupOn" } else { "startupOff" });
+    Ok(Json(json!({ "startup": startup_view(&s).await })))
 }
 
 // --- Applications --------------------------------------------------------------------------------
@@ -527,6 +584,9 @@ struct LendBody {
     /// permises si elles sont dans la liste.
     apps: Option<Vec<AppChoice>>,
     host_name: Option<String>,
+    /// « Durée proposée » : 3600, 7200, 14400, ou `null` sans limite.
+    #[serde(default, deserialize_with = "lend_api::given")]
+    duration: Option<Option<u64>>,
 }
 
 async fn put_lend(State(s): State<AppState>, Extension(me): Extension<Caller>, bytes: axum::body::Bytes) -> Answer {
@@ -546,7 +606,7 @@ async fn put_lend(State(s): State<AppState>, Extension(me): Extension<Caller>, b
         None => None,
     };
     rights::still_open(&s, &me)?;
-    lend_api::change_settings(&s, b.enabled, b.steam, apps, b.host_name)?;
+    lend_api::change_settings(&s, lend_api::Change { enabled: b.enabled, steam: b.steam, apps, host_name: b.host_name, duration: b.duration })?;
     changed(&s, &me, "lend");
     Ok(Json(lend_view(&s).await))
 }

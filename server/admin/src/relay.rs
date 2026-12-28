@@ -285,8 +285,9 @@ pub struct Relay {
     /// Connexions `kyber_tcp` en cours, par client (coupées quand son autorisation tombe).
     kyber_tcp: Mutex<HashMap<String, Vec<AbortHandle>>>,
     /// Clients du relais autorisés à joindre les consoles PlayStation du réseau
-    /// (`/api/consoles/beat`), jusqu'à cet instant.
-    console_grants: Mutex<HashMap<String, Instant>>,
+    /// (`/api/consoles/beat`), jusqu'à cet instant, et pour qui : le compte
+    /// Kyber, ou `kn-<appareil>` d'un compte KyberNow.
+    console_grants: Mutex<HashMap<String, (Instant, String)>>,
     /// Connexions `console_tcp` en cours, par client.
     console_tcp: Mutex<HashMap<String, Vec<AbortHandle>>>,
     lockout: Mutex<Lockout>,
@@ -573,39 +574,44 @@ impl Relay {
     /// son autorisation).
     fn revoke_devices(&self) {
         self.revoke_where(|g| matches!(g.holder, Holder::Device(_)));
-        self.revoke_consoles_where(|_| true);
+        self.revoke_consoles_where(|_, _| true);
     }
 
     fn revoke_all(&self) {
         self.revoke_where(|_| true);
-        self.revoke_consoles_where(|_| true);
+        self.revoke_consoles_where(|_, _| true);
     }
 
     fn expire_grants(&self) {
         let now = Instant::now();
         self.revoke_where(|g| g.until <= now);
-        self.revoke_consoles_where(|until| until <= now);
+        self.revoke_consoles_where(|until, _| until <= now);
     }
 
     // --- Autorisations vers les consoles ---
 
     /// Un appareil appairé (compte Basic, accès hors de chez soi) a donné
     /// signe de vie : ce client joint les consoles du réseau 30 s de plus.
-    pub fn grant_console(&self, via: &Via) {
-        self.console_grants.lock().unwrap().insert(via.client.clone(), Instant::now() + GRANT);
+    pub fn grant_console(&self, via: &Via, holder: &str) {
+        self.console_grants.lock().unwrap().insert(via.client.clone(), (Instant::now() + GRANT, holder.to_string()));
     }
 
     pub fn console_authorized(&self, client: &str) -> bool {
-        self.console_grants.lock().unwrap().get(client).is_some_and(|until| *until > Instant::now())
+        self.console_grants.lock().unwrap().get(client).is_some_and(|(until, _)| *until > Instant::now())
+    }
+
+    /// L'accès de cet appareil finit : les consoles aussi, tout de suite.
+    pub fn revoke_consoles_of(&self, pred: impl Fn(&str) -> bool) {
+        self.revoke_consoles_where(|_, holder| pred(holder));
     }
 
     /// Retire les autorisations vers les consoles qui répondent à `pred` (leur
-    /// échéance) : flux UDP vers les consoles fermés, connexions coupées ;
+    /// échéance, leur appareil) : flux UDP vers les consoles fermés, connexions coupées ;
     /// Kyber n'est pas touché.
-    fn revoke_consoles_where(&self, pred: impl Fn(Instant) -> bool) {
+    fn revoke_consoles_where(&self, pred: impl Fn(Instant, &str) -> bool) {
         let clients: Vec<String> = {
             let mut grants = self.console_grants.lock().unwrap();
-            let gone: Vec<String> = grants.iter().filter(|(_, u)| pred(**u)).map(|(c, _)| c.clone()).collect();
+            let gone: Vec<String> = grants.iter().filter(|(_, (until, holder))| pred(*until, holder)).map(|(c, _)| c.clone()).collect();
             for c in &gone {
                 grants.remove(c);
             }
@@ -1343,10 +1349,10 @@ pub fn class_of(method: &Method, path: &str) -> Class {
     if path == "/api/lend" || path == "/api/lend/code" || path == "/api/lend/take-back" || path.starts_with("/api/lend/requests/") {
         return Class::Device;
     }
-    // Ni redémarrage ni mise à jour de la Station hors de chez soi avec un
-    // compte Kyber : une action lourde, qu'on fait sur place ou dans Admin ;
-    // seul un compte KyberNow qui a le droit Administrer le peut.
-    if path == "/api/stream/station/restart" || path == "/api/stream/station/update" {
+    // Ni redémarrage ni mise à jour de la Station (ni sa vérification) hors de
+    // chez soi avec un compte Kyber : une action lourde, qu'on fait sur place ou
+    // dans Admin ; seul un compte KyberNow qui a le droit Administrer le peut.
+    if matches!(path, "/api/stream/station/restart" | "/api/stream/station/update" | "/api/stream/station/check") {
         return Class::StationAdmin;
     }
     if path.starts_with("/api/stream/station/") {
@@ -1715,7 +1721,7 @@ mod tests {
             assert_eq!(class_of(m, p), Class::RemoteKey, "{m} {p}");
         }
         // Redémarrer et mettre à jour : un compte KyberNow qui a le droit Administrer.
-        for p in ["/api/stream/station/restart", "/api/stream/station/update"] {
+        for p in ["/api/stream/station/restart", "/api/stream/station/update", "/api/stream/station/check"] {
             assert_eq!(class_of(&post, p), Class::StationAdmin, "{p}");
         }
     }
@@ -2271,7 +2277,7 @@ mod tests {
         let via = Via { kind: StreamKind::AdminTls, client: "app".into() };
         let takion = ConsoleTarget::new("C0151B2DAE08", 9296);
         assert_eq!(console_route(&s, "app", &takion, false), Err(ConsoleRefusal::NotAuthorized), "sans signe de vie");
-        s.relay.grant_console(&via);
+        s.relay.grant_console(&via, "appareil");
         assert!(!s.relay.authorized("app"), "les consoles n'ouvrent pas Kyber");
         let (bind, to) = console_route(&s, "app", &takion, false).unwrap();
         assert_eq!(bind, SocketAddr::new(IpAddr::V4(lan), 0), "depuis l'adresse du réseau local");
@@ -2329,7 +2335,7 @@ mod tests {
         let (_c, server) = tokio::io::duplex(1024);
         console_tcp(&s, &header, server);
         assert!(tokio::time::timeout(Duration::from_millis(200), console.accept()).await.is_err(), "pas autorisé");
-        s.relay.grant_console(&Via { kind: StreamKind::AdminTls, client: "app".into() });
+        s.relay.grant_console(&Via { kind: StreamKind::AdminTls, client: "app".into() }, "appareil");
         let (mut client, server) = tokio::io::duplex(1024);
         console_tcp(&s, &header, server);
         let (mut conn, from) = tokio::time::timeout(Duration::from_secs(2), console.accept()).await.unwrap().unwrap();
@@ -2338,8 +2344,10 @@ mod tests {
         let mut buf = [0u8; 4];
         conn.read_exact(&mut buf).await.unwrap();
         assert_eq!(&buf, b"GET ");
-        // L'accès coupé coupe la connexion.
-        s.relay.revoke_devices();
+        // Un autre appareil retiré n'y change rien ; celui-ci retiré la coupe.
+        s.relay.revoke_consoles_of(|h| h == "autre");
+        assert!(s.relay.console_authorized("app"));
+        s.relay.revoke_consoles_of(|h| h == "appareil");
         let mut rest = Vec::new();
         let n = tokio::time::timeout(Duration::from_secs(2), conn.read_to_end(&mut rest)).await.unwrap().unwrap_or(0);
         assert!(n <= 22);

@@ -1,4 +1,7 @@
 {
+  "awake": {
+    "why": "A device is using this computer"
+  },
   "fmt": {
     "list": "{rest} and {last}",
     "lessThanMinute": "less than a minute",
@@ -400,11 +403,16 @@
     "noRightFixed": "Its KyberNow account isn't allowed to manage this computer.",
     "unknownApp": "This app isn't in the computer's catalog.",
     "badFolder": "Choose a folder inside your home folder on the computer. For another drive, use Admin.",
+    "startupOff": "Once shut down and turned back on, this computer can no longer be reached remotely: the Station will have to be opened on it.",
+    "invitedConsoles": "This device was added by an invitation: it has no access to the network's consoles.",
     "what": {
       "screen": "Displays",
       "screenTry": "Display trial",
       "screenRestore": "Displays turned back on",
       "sound": "Sound",
+      "awake": "Stay awake during a session",
+      "startupOn": "The Station starts with the computer",
+      "startupOff": "The Station no longer starts with the computer",
       "apps": "App at the start of the session",
       "share": "Sharing",
       "lend": "Lending",

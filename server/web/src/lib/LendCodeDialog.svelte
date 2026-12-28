@@ -7,7 +7,7 @@
 <script lang="ts">
   import { adminLend, type LendDuration, type LendSteam, type LendView } from './api'
   import { errorText, notify, setLend } from './store.svelte'
-  import { durationName, LEND_DURATIONS, steamName } from './lend'
+  import { durationName, durationOf, durationValue, LEND_DURATIONS, proposedDuration, steamName } from './lend'
   import { copyText } from './format'
   import Icon from './Icon.svelte'
   import Qr from './Qr.svelte'
@@ -17,7 +17,9 @@
   let { view, onchange, onclose }: { view: LendView | null; onchange: (view: LendView) => void; onclose: () => void } = $props()
 
   let step = $state<1 | 2>(1)
-  let duration = $state<LendDuration>(7200)
+  /** Choisie ici ; sinon la durée proposée (Admin › Prêt). */
+  let picked = $state<LendDuration | undefined>(undefined)
+  const duration = $derived(picked === undefined ? proposedDuration(view) : picked)
   let steam = $state<LendSteam>('friend')
   let busy = $state(false)
   let now = $state(Date.now())
@@ -72,7 +74,7 @@
       <h3 id="lend-dialog-title" class="disp">{t('lend.admin.lendNow')}</h3>
       <div class="field">
         <span class="label">{t('lend.duration.label')}</span>
-        <Segmented label={t('lend.duration.label')} options={LEND_DURATIONS.map((d) => ({ value: String(d), label: durationName(d) }))} value={String(duration)} onchange={(v: string) => (duration = v === 'null' ? null : (Number(v) as LendDuration))} />
+        <Segmented label={t('lend.duration.label')} options={LEND_DURATIONS.map((d) => ({ value: durationValue(d), label: durationName(d) }))} value={durationValue(duration)} onchange={(v: string) => (picked = durationOf(v))} />
       </div>
       <div class="field">
         <span class="label">{t('lend.steam.label')}</span>

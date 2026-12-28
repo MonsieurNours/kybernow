@@ -44,6 +44,11 @@ pub fn kyber_unit() -> Option<&'static str> {
         .as_deref()
 }
 
+/// Le service d'Admin (sous un autre nom pour une Station d'essai).
+pub fn admin_unit() -> String {
+    std::env::var("KYBERNOW_ADMIN_UNIT").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| ADMIN_UNIT.into())
+}
+
 /// Cette machine est une Station Linux (Kyber installé), pas une machine de
 /// développement.
 pub fn is_station() -> bool {
@@ -92,6 +97,12 @@ impl ServiceControl for Systemd {
         anyhow::ensure!(out.status.success(), "systemctl : {}", String::from_utf8_lossy(&out.stderr).trim());
         Ok(())
     }
+
+    /// systemd donne un identifiant neuf à chaque lancement.
+    fn run_id(&self) -> Option<String> {
+        let out = systemctl(&["show", "--property=InvocationID", "--value", &self.unit]).ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|id| !id.is_empty())
+    }
 }
 
 /// Redémarre Kyber puis Admin (lui-même) par systemd, après un délai : la
@@ -100,8 +111,7 @@ pub fn restart_station(grace: std::time::Duration) {
     std::thread::spawn(move || {
         std::thread::sleep(grace);
         let kyber = kyber_unit().unwrap_or(KYBER_UNIT).to_string();
-        let admin = std::env::var("KYBERNOW_ADMIN_UNIT").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| ADMIN_UNIT.into());
-        for unit in [kyber, admin] {
+        for unit in [kyber, admin_unit()] {
             tracing::info!("systemctl --user restart {unit}");
             let _ = systemctl(&["restart", "--no-block", &unit]);
         }

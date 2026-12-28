@@ -773,6 +773,15 @@ pub enum PairStatus {
     Accepted { username: String, password: String },
 }
 
+/// Les comptes que chaque Station a acceptés depuis le lancement de l'app, par
+/// l'empreinte d'Admin, en mémoire seulement : une invitation rejouée prouve
+/// ainsi l'accès qu'elle remplace (docs/invitations.md).
+static ACCEPTED: Mutex<std::collections::BTreeMap<String, String>> = Mutex::new(std::collections::BTreeMap::new());
+
+fn accepted_key(fingerprint: &str) -> String {
+    fingerprint.trim().to_ascii_lowercase()
+}
+
 /// Le compte d'une console.
 #[derive(Clone)]
 enum Auth {
@@ -875,6 +884,39 @@ impl Console {
     /// `share_beat`, `share_leave`) ; `pinned` comme pour [`Self::new`].
     pub fn guest(host: &str, port: u16, pinned: Option<String>) -> Self {
         Self::build(host, port, Auth::None, pinned)
+    }
+
+    /// Avec le compte que cette Station a déjà accepté de cette app, s'il y en
+    /// a un. `pinned` : son empreinte, exigée de la connexion ; ce compte ne
+    /// part donc que vers la Station qui le connaît.
+    pub(crate) fn proving_access(mut self, pinned: Option<&str>) -> Self {
+        if let Some(known) = pinned.and_then(|p| ACCEPTED.lock().unwrap().get(&accepted_key(p)).cloned()) {
+            self.authorization = Auth::Fixed(known);
+        }
+        self
+    }
+
+    /// Admin vient d'accepter le compte de cette console.
+    fn note_accepted(&self) {
+        if let (Auth::Fixed(a), Some(fingerprint)) = (&self.authorization, self.fingerprint_seen()) {
+            ACCEPTED.lock().unwrap().insert(accepted_key(&fingerprint), a.clone());
+        }
+    }
+
+    /// Il ne l'est plus (appareil retiré).
+    fn forget_accepted(&self) {
+        if let (Auth::Fixed(a), Some(fingerprint)) = (&self.authorization, self.fingerprint_seen()) {
+            let mut accepted = ACCEPTED.lock().unwrap();
+            let key = accepted_key(&fingerprint);
+            if accepted.get(&key) == Some(a) {
+                accepted.remove(&key);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_account(&self) -> bool {
+        !matches!(self.authorization, Auth::None)
     }
 
     fn build(host: &str, port: u16, authorization: Auth, pinned: Option<String>) -> Self {
@@ -1189,6 +1231,12 @@ impl Console {
         self.with_fresh_token(|| {
             let r = self.request("GET", "api/stream/info", timeout).call();
             self.read(r)
+        })
+        .inspect(|_| self.note_accepted())
+        .inspect_err(|e| {
+            if matches!(e, ConsoleError::Http { status: 401, .. }) {
+                self.forget_accepted();
+            }
         })
     }
 

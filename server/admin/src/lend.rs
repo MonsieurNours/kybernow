@@ -104,15 +104,34 @@ pub struct LendSettings {
     /// compte Windows, sinon le nom de l'ordinateur.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub host_name: String,
+    /// « Durée proposée » d'un nouveau prêt, en secondes ([`DURATIONS`]) ; 0 : sans limite.
+    #[serde(default = "two_hours")]
+    pub duration: u64,
 }
 
 fn yes() -> bool {
     true
 }
 
+fn two_hours() -> u64 {
+    DURATIONS[1]
+}
+
+impl LendSettings {
+    /// La durée proposée ; `None` : sans limite. Une valeur d'ailleurs (fichier
+    /// écrit à la main) vaut celle du départ.
+    pub fn proposed(&self) -> Option<u64> {
+        match self.duration {
+            0 => None,
+            d if DURATIONS.contains(&d) => Some(d),
+            _ => Some(two_hours()),
+        }
+    }
+}
+
 impl Default for LendSettings {
     fn default() -> Self {
-        LendSettings { enabled: false, steam: true, apps: Vec::new(), host_name: String::new() }
+        LendSettings { enabled: false, steam: true, apps: Vec::new(), host_name: String::new(), duration: two_hours() }
     }
 }
 

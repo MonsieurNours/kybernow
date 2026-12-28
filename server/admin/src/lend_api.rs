@@ -194,6 +194,8 @@ pub fn view(s: &AppState) -> Value {
     let mut v = s.lend.view(enabled(s));
     v["computer"] = json!(hostname());
     v["host"] = json!(host_name(s));
+    // « Durée proposée » : celle d'un nouveau code, dans Admin, l'icône et les apps.
+    v["proposed_duration"] = json!(settings(s).proposed());
     // Linux sans accès au clavier et à la souris : dit avant d'accorder un prêt.
     let lockable = lend_sys::physical_input_lockable();
     v["input_locked"] = json!(lockable);
@@ -1185,6 +1187,14 @@ pub struct SettingsBody {
     /// « Votre prénom » (vide : le prénom du compte Windows, sinon le nom de l'ordinateur).
     #[serde(default)]
     host_name: Option<String>,
+    /// « Durée proposée » ; `null` : sans limite.
+    #[serde(default, deserialize_with = "given")]
+    duration: Option<Option<u64>>,
+}
+
+/// Un champ présent, `null` compris (absent : rien ne change).
+pub(crate) fn given<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<u64>>, D::Error> {
+    Option::<u64>::deserialize(d).map(Some)
 }
 
 fn settings_json(s: &AppState) -> Value {
@@ -1195,6 +1205,7 @@ fn settings_json(s: &AppState) -> Value {
         "steam": settings.steam,
         "steam_found": lend_sys::steam_dir().is_some() || cfg!(not(windows)),
         "host_name": settings.host_name,
+        "duration": settings.proposed(),
         // Ce que lisent les amis sans « Votre prénom » : le prénom du compte Windows, sinon le nom de l'ordinateur.
         "host_default": account_name(),
     })
@@ -1223,18 +1234,34 @@ pub async fn put_settings(State(s): State<AppState>, Json(body): Json<SettingsBo
         }
         None => None,
     };
-    change_settings(&s, body.enabled, body.steam, apps, body.host_name)?;
+    change_settings(&s, Change { enabled: body.enabled, steam: body.steam, apps, host_name: body.host_name, duration: body.duration })?;
     Ok(Json(settings_async(&s).await))
 }
 
 /// Apps permises choisies depuis un appareil, au plus.
 pub(crate) const MAX_APPS_FROM_DEVICE: usize = 100;
 
-/// Change les réglages donnés (apps déjà validées), pour Admin et pour un
-/// appareil de confiance ([`crate::computer_api`]).
-pub(crate) fn change_settings(s: &AppState, on: Option<bool>, steam: Option<bool>, apps: Option<Vec<crate::launch::Launch>>, host_name: Option<String>) -> LendResult<()> {
+/// Les réglages à changer (apps déjà validées).
+#[derive(Default)]
+pub(crate) struct Change {
+    pub enabled: Option<bool>,
+    pub steam: Option<bool>,
+    pub apps: Option<Vec<crate::launch::Launch>>,
+    pub host_name: Option<String>,
+    pub duration: Option<Option<u64>>,
+}
+
+/// Change les réglages donnés, pour Admin et pour un appareil de confiance
+/// ([`crate::computer_api`]).
+pub(crate) fn change_settings(s: &AppState, Change { enabled: on, steam, apps, host_name, duration }: Change) -> LendResult<()> {
+    if duration.flatten().is_some_and(|d| !lend::DURATIONS.contains(&d)) {
+        return Err(LendError::new(StatusCode::BAD_REQUEST, "bad_request", Msg::new("lend.badDuration")));
+    }
     let before = enabled(s);
     s.update_settings(|settings| {
+        if let Some(duration) = duration {
+            settings.lend.duration = duration.unwrap_or(0);
+        }
         if let Some(on) = on {
             settings.lend.enabled = on;
         }
@@ -1623,8 +1650,8 @@ pub async fn console_icon(State(s): State<AppState>, ConnectInfo(peer): ConnectI
 // --- Veille -------------------------------------------------------------------------------------
 
 /// Chaque seconde : codes et demandes échus, créneaux accordés, préavis,
-/// fins, écran virtuel gardé en vie, agent de console surveillé, veille de
-/// Windows empêchée tant que le prêt est activé.
+/// fins, écran virtuel gardé en vie, agent de console surveillé (la veille :
+/// `awake`).
 pub fn supervise(s: AppState) {
     let r = s.clone();
     tokio::spawn(async move { recover(&r).await });
@@ -1638,7 +1665,6 @@ pub fn supervise(s: AppState) {
 }
 
 async fn supervise_tick(s: &AppState) {
-    lend_sys::keep_awake(enabled(s));
     if s.activity.live().is_some() || s.share.is_open() || s.lend.loan().is_some() {
         *REMOTE_SEEN.lock().unwrap() = Some(Instant::now());
     }
