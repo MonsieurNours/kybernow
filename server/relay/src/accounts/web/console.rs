@@ -370,7 +370,7 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
         }
         for g in db.grants_of(&station.id).unwrap_or_default() {
             let until = g.expires_at.map(|e| match cx.lang {
-                Lang::Fr => t(cx.lang, &format!("jusqu'au {}", end_date(cx.lang, e)), ""),
+                Lang::Fr => t(cx.lang, &format!("jusqu’au {}", end_date(cx.lang, e)), ""),
                 Lang::En => format!("until {}", end_date(cx.lang, e)),
             });
             let expired = g.expired(cx.now).then(|| cx.tr("échu", "expired"));
@@ -398,7 +398,7 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
                 Lang::En => format!("Through the group {}", g.group_name),
             }];
             detail.extend(g.expires_at.map(|e| match cx.lang {
-                Lang::Fr => t(cx.lang, &format!("jusqu'au {}", end_date(cx.lang, e)), ""),
+                Lang::Fr => t(cx.lang, &format!("jusqu’au {}", end_date(cx.lang, e)), ""),
                 Lang::En => format!("until {}", end_date(cx.lang, e)),
             }));
             detail.extend(g.expired(cx.now).then(|| cx.tr("échu", "expired")));
@@ -562,7 +562,7 @@ pub(super) fn add(cx: Cx<'_>) -> Reply {
         _ => acc.db().grant_invite(&station.id, &email, &rights, until, account.id, cx.now).map(|_| 0),
     };
     if let Err(e) = done {
-        tracing::warn!("ajout d'une personne : {e:#}");
+        tracing::warn!("ajout d’une personne : {e:#}");
         return cx.failed();
     }
     // Ses droits changent et Administrer n'y est plus : ce qu'elle a donné part avec (REL-02).
@@ -622,7 +622,7 @@ pub(super) fn resend(cx: Cx<'_>) -> Reply {
         Ok(Resend::TooSoon) => return people_page(cx, &account, &station, Some(Notice::ResentTooSoon), Kept::default()),
         Ok(Resend::Missing) => return people_page(cx, &account, &station, None, Kept::default()),
         Err(e) => {
-            tracing::warn!("renvoi d'une invitation : {e:#}");
+            tracing::warn!("renvoi d’une invitation : {e:#}");
             return cx.failed();
         }
     };
@@ -703,7 +703,7 @@ pub(super) fn who_can_open(cx: Cx<'_>) -> Reply {
                 return people_page(cx, &account, &station, Some(Notice::NotAllowed), Kept::default());
             }
             if let Err(e) = acc.db().grant_org(&station.id, org.id, &rights, account.id, cx.now) {
-                tracing::warn!("qui peut l'ouvrir : {e:#}");
+                tracing::warn!("qui peut l’ouvrir : {e:#}");
                 return cx.failed();
             }
             cx.audit(Some(account.id), "ordinateur_ouvert_a_une_organisation");
@@ -759,7 +759,7 @@ mod tests {
         let end = parse_until("2026-12-31", now).unwrap().unwrap();
         assert_eq!(date(Lang::Fr, end - 1), "31/12/2026");
         assert_eq!(parse_until("31/12/2026", now), Some(Some(end)));
-        assert_eq!(parse_until("2026-11-23", now), Some(Some(now + 86_400)), "aujourd'hui : jusqu'à ce soir");
+        assert_eq!(parse_until("2026-11-23", now), Some(Some(now + 86_400)), "aujourd’hui : jusqu’à ce soir");
         assert_eq!(parse_until("2026-11-22", now), None, "passée");
         assert_eq!(parse_until("2027-02-30", now), None);
         assert_eq!(parse_until("demain", now), None);

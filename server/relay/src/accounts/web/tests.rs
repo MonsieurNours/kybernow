@@ -55,7 +55,7 @@ impl World {
 
     /// Le dernier e-mail vers cette adresse.
     fn mail(&self, to: &str) -> mail::Mail {
-        self.outbox.last_to(to).unwrap_or_else(|| panic!("pas d'e-mail pour {to}"))
+        self.outbox.last_to(to).unwrap_or_else(|| panic!("pas d’e-mail pour {to}"))
     }
 
     /// Accepte toutes les invitations qui attendent ce compte (REL-11 : plus d'ajout direct).
@@ -199,7 +199,7 @@ fn inscription_verification_connexion_et_double_authentification() {
     assert!(page.contains("<svg") && page.contains("otpauth://totp/KyberNow%20%28share.test%29:ana%40exemple.org?secret="));
     assert!(!page.contains("<?xml"));
     let again = b.get("/compte/double-authentification?lang=fr");
-    assert_eq!(between(page, "class=\"secret\">", "<"), between(html(&again), "class=\"secret\">", "<"), "même secret d'un essai à l'autre");
+    assert_eq!(between(page, "class=\"secret\">", "<"), between(html(&again), "class=\"secret\">", "<"), "même secret d’un essai à l’autre");
     let r = b.post("/compte/double-authentification?lang=fr", &[("code", "123")]);
     assert!(html(&r).contains("Code incorrect"));
     let code = w.totp_code("ana@exemple.org", 0);
@@ -218,7 +218,7 @@ fn inscription_verification_connexion_et_double_authentification() {
     assert!(!b.jar.contains_key(SESSION_COOKIE));
     assert_eq!(location(&b.get("/compte")), "/compte/connexion?lang=fr");
     assert_eq!(location(&b.sign_in("ana@exemple.org", PASSWORD)), "/compte/code?lang=fr");
-    assert_eq!(location(&b.get("/compte?lang=fr")), "/compte/code?lang=fr", "demi-session : rien d'autre que le code");
+    assert_eq!(location(&b.get("/compte?lang=fr")), "/compte/code?lang=fr", "demi-session : rien d’autre que le code");
     let half = b.jar[SESSION_COOKIE].clone();
     // Le code de l'activation ne repasse pas.
     let r = b.post("/compte/code?lang=fr", &[("code", &code)]);
@@ -309,7 +309,7 @@ fn verification_par_le_lien() {
     let r = phone.get(&link);
     assert!(html(&r).contains("Address verified"));
     assert!(!phone.jar.contains_key(SESSION_COOKIE));
-    assert!(phone.get(&link).status == 400, "le lien ne sert qu'une fois");
+    assert!(phone.get(&link).status == 400, "le lien ne sert qu’une fois");
     // Ouvert dans le navigateur de l'inscription : la session s'ouvre.
     let mut b = w.browser();
     b.post("/compte/inscription?lang=fr", &[("name", "Bob"), ("email", "bob@exemple.org"), ("password", PASSWORD), ("conditions", "1")]);
@@ -365,7 +365,7 @@ fn reponses_identiques_qu_un_compte_existe_ou_non() {
     let known = b.post("/compte/oubli?lang=fr", &[("email", "ana@exemple.org")]);
     let unknown = b.post("/compte/oubli?lang=fr", &[("email", "zoe@exemple.org")]);
     assert_eq!(html(&known), html(&unknown));
-    assert!(html(&known).contains("Si un compte existe à cette adresse, un lien vient d'y partir."));
+    assert!(html(&known).contains("Si un compte existe à cette adresse, un lien vient d’y partir."));
     assert_eq!(w.outbox.count_to("ana@exemple.org"), 1);
     assert_eq!(w.outbox.count_to("zoe@exemple.org"), 0);
     // Inscription d'une adresse prise : même suite, et un e-mail au titulaire.
@@ -425,7 +425,7 @@ fn limites_d_essais() {
     }
     let r = b.sign_in("ana@exemple.org", PASSWORD);
     assert_eq!(r.status, 429);
-    assert!(r.retry_after.is_some() && html(&r).contains("Trop d'essais"));
+    assert!(r.retry_after.is_some() && html(&r).contains("Trop d’essais"));
     // Du même réseau aussi ; d'un autre réseau, le titulaire passe (REL-08).
     assert_eq!(w.browser_at("192.0.2.77").sign_in("ana@exemple.org", PASSWORD).status, 429);
     assert_eq!(location(&w.browser_at("198.51.100.1").sign_in("ana@exemple.org", PASSWORD)), "/compte/ordinateurs?lang=fr");
@@ -539,7 +539,7 @@ fn pages_inconnues_et_methodes() {
     assert_eq!(b.get("/compte/rien").status, 404);
     assert_eq!(b.request(Method::Other, "/compte", &[]).status, 405);
     assert_eq!(location(&b.get("/compte/")), "/compte/connexion?lang=fr");
-    assert_eq!(location(&b.get("/compte/verifier")), "/compte/connexion?lang=fr", "pas d'adresse en attente");
+    assert_eq!(location(&b.get("/compte/verifier")), "/compte/connexion?lang=fr", "pas d’adresse en attente");
     assert_eq!(location(&b.get("/compte/double-authentification")), "/compte/connexion?lang=fr");
     assert_eq!(location(&b.get("/compte/code")), "/compte/connexion?lang=fr");
 }
@@ -652,9 +652,9 @@ fn passkeys_ajout_connexion_renommer_retirer() {
     let form: Vec<(&str, &str)> = form.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let mut other = w.browser_at("198.51.100.20");
     other.sign_in("ana@exemple.org", PASSWORD);
-    assert!(html(&other.post("/compte/passkeys/ajouter?lang=fr", &form)).contains("La passkey n'a pas été acceptée"), "autre navigateur");
+    assert!(html(&other.post("/compte/passkeys/ajouter?lang=fr", &form)).contains("La passkey n’a pas été acceptée"), "autre navigateur");
     assert!(html(&b.post("/compte/passkeys/ajouter?lang=fr", &form)).contains("Passkey ajoutée"));
-    assert!(html(&b.post("/compte/passkeys/ajouter?lang=fr", &form)).contains("La passkey n'a pas été acceptée"), "rejeu");
+    assert!(html(&b.post("/compte/passkeys/ajouter?lang=fr", &form)).contains("La passkey n’a pas été acceptée"), "rejeu");
     // Une passkey d'un autre site, ou sans vérification de l'utilisateur : refusée.
     assert!(html(&b.add_passkey(&Authenticator::new(ES256, "https://ailleurs.test"))).contains("pas été acceptée"));
     let mut no_uv = Authenticator::new(ES256, "https://share.test");
@@ -681,7 +681,7 @@ fn passkeys_ajout_connexion_renommer_retirer() {
     assert_eq!(location(&b.post_assertion("/compte/connexion/passkey?lang=fr", &a, &[])), "/compte/ordinateurs?lang=fr");
     b.post("/compte/deconnexion?lang=fr", &[]);
     let r = b.post_assertion("/compte/connexion/passkey?lang=fr", &a, &[]);
-    assert!(html(&r).contains("La passkey n'a pas été acceptée") && !b.jar.contains_key(SESSION_COOKIE));
+    assert!(html(&r).contains("La passkey n’a pas été acceptée") && !b.jar.contains_key(SESSION_COOKIE));
     // Le défi d'un autre navigateur ne sert pas ici.
     let mut thief = w.browser_at("203.0.113.40");
     let r = thief.post_assertion("/compte/connexion/passkey?lang=fr", &auth.get(&challenge), &[]);
@@ -872,7 +872,7 @@ fn suppression_du_compte() {
     let page = bob.get("/compte/supprimer?lang=fr");
     assert!(html(&page).contains("Confirmer avec une passkey") && html(&page).contains(&format!(r#"data-allow="{}""#, b64(&bob_key.credential))));
     let r = bob.passkey("/compte/supprimer?lang=fr", "/compte/supprimer?lang=fr", &mut zoe_key, &[("action", "passkey")]);
-    assert!(html(&r).contains("La passkey n'a pas été acceptée"));
+    assert!(html(&r).contains("La passkey n’a pas été acceptée"));
     assert!(w.acc.db().account(bob_id).unwrap().is_some());
     let r = bob.passkey("/compte/supprimer?lang=fr", "/compte/supprimer?lang=fr", &mut bob_key, &[("action", "passkey")]);
     assert!(html(&r).contains("Compte supprimé"));

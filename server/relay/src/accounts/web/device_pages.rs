@@ -126,7 +126,7 @@ pub(super) fn bad_return(cx: Cx<'_>) -> Reply {
         &cx.view(),
         "/compte/connexion",
         &cx.tr("Retour refusé", "Return refused"),
-        &cx.tr("Cette demande de connexion ne vient pas d'une app KyberNow.", "This sign-in request doesn't come from a KyberNow app."),
+        &cx.tr("Cette demande de connexion ne vient pas d’une app KyberNow.", "This sign-in request doesn’t come from a KyberNow app."),
         ("/compte", &cx.tr("Votre compte", "Your account")),
     );
     cx.page(400, page)
@@ -161,7 +161,7 @@ pub(super) fn consent(cx: Cx<'_>, post: bool) -> Reply {
         let state = etat(cx.req.query("etat").unwrap_or("")).to_string();
         let defi = challenge(cx.req.query("code_challenge"), cx.req.query("code_challenge_method")).unwrap_or("");
         let switching = cx.req.query("changer") == Some("1");
-        let page = pages::device_consent(&cx.view(), &device, &account.email, &state, defi, switching);
+        let page = pages::device_consent(&cx.view(), &device, &account.name, &account.email, &state, defi, switching);
         return cx.page(200, page);
     }
     let state = etat(cx.req.form("etat")).to_string();
@@ -248,7 +248,8 @@ pub(super) fn approve(cx: Cx<'_>, post: bool) -> Reply {
         return cx.page(200, page);
     }
     if !post {
-        let page = pages::tv_approve(&cx.view(), &dashed(&code), &found.device_name, &account.email);
+        let from = acc.tv_asked_from(&code, cx.req.ip);
+        let page = pages::tv_approve(&cx.view(), &dashed(&code), &found.device_name, &account.name, &account.email, from.as_ref());
         return cx.page(200, page);
     }
     let yes = cx.req.form("action") == "connecter";
@@ -257,31 +258,7 @@ pub(super) fn approve(cx: Cx<'_>, post: bool) -> Reply {
         let page = pages::tv_entry(&cx.view(), &typed, Some(Notice::WrongCode));
         return cx.page(200, page);
     }
-    let name = if found.device_name.is_empty() { cx.tr("L'appareil", "The device") } else { found.device_name.clone() };
-    let (title, text) = if yes {
-        (
-            cx.tr("Appareil connecté", "Device connected"),
-            match cx.lang {
-                crate::pages::Lang::Fr => crate::pages::t(cx.lang, &format!("{} est connecté à votre compte : il continue tout seul.", pages::esc(&name)), ""),
-                crate::pages::Lang::En => format!("{} is connected to your account: it carries on by itself.", pages::esc(&name)),
-            },
-        )
-    } else {
-        (
-            cx.tr("Appareil refusé", "Device refused"),
-            match cx.lang {
-                crate::pages::Lang::Fr => crate::pages::t(
-                    cx.lang,
-                    &format!("{} n'est pas connecté. Si quelqu'un d'autre a pu voir ce code, rien n'a changé : il ne vaut plus.", pages::esc(&name)),
-                    "",
-                ),
-                crate::pages::Lang::En => {
-                    format!("{} isn't connected. If someone else could see this code, nothing has changed: it's no longer valid.", pages::esc(&name))
-                }
-            },
-        )
-    };
-    let page = pages::done(&cx.view(), "/compte/appareil", &title, &text);
+    let page = pages::tv_answered(&cx.view(), &found.device_name, yes);
     cx.page(200, page)
 }
 

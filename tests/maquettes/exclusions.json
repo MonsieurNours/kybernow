@@ -5,6 +5,17 @@
   {"apps": ["mac"], "ecrans": "link.*,computer.*,settings.*", "sel": ".fen .feux", "raison": "feux de la fenêtre, dessinés par macOS"},
   {"apps": ["installateur-link"], "ecrans": "linkinstall.win.*", "sel": ".y-tb", "raison": "barre de titre de Windows"},
   {"apps": ["mac"], "ecrans": "linkinstall.mac.*", "sel": ".y-tb", "raison": "barre de titre de macOS"},
-  {"apps": ["linux"], "ecrans": "linkinstall.linux.*,barre.gnome.*,barre.kde.*", "sel": ".y-tb", "raison": "barre de titre du bureau Linux"}
+  {"apps": ["linux"], "ecrans": "linkinstall.linux.*,barre.gnome.*,barre.kde.*", "sel": ".y-tb", "raison": "barre de titre du bureau Linux"},
+  {"apps": ["relais"], "ecrans": "relais2.form.*,relais2.appr.*,relais2.pages.*,relais2.espace.sup*", "rect": [584, 22, 72, 44], "raison": "lien vers l'autre langue : il existe aujourd'hui et n'est pas dessiné ; gardé, en attente de l'accord de l'auteur"},
+  {"apps": ["relais"], "ecrans": "relais2.tel.form.*,relais2.tel.appr.*,relais2.tel.pages.*,relais2.tel.espace.sup*", "rect": [190, 10, 190, 54], "raison": "le lien vers l'autre langue prend la place du nom du relais, trop long à côté de lui sur un téléphone"},
+  {"apps": ["relais"], "ecrans": "relais2.pages.conf*", "rect": [1110, 10, 74, 44], "raison": "lien vers l'autre langue, comme ci-dessus"},
+  {"apps": ["relais"], "ecrans": "relais2.tel.pages.conf*", "rect": [236, 8, 84, 44], "raison": "lien vers l'autre langue, comme ci-dessus"},
+  {"apps": ["relais"], "ecrans": "relais2.pages.conf*,relais2.tel.pages.conf*", "sel": ".w-tab tr:nth-child(3) td", "raison": "les maquettes écrivent « 30 jours » ; le relais garde ce journal 12 mois, et la page dit vrai"},
+  {"apps": ["relais"], "ecrans": "relay.public*", "rect": [890, 756, 110, 36], "raison": "lien vers l'autre langue : il existe aujourd'hui et n'est pas dessiné ; gardé, en attente de l'accord de l'auteur"},
+  {"apps": ["relais"], "ecrans": "relais2.form.inscription*,relais2.tel.form.inscription*", "sel": ".w-coche span", "raison": "la police du relais, réduite au latin (56 Ko au lieu de 93), place ces lettres à moins d'un cinquième de pixel près"},
+  {"apps": ["relais"], "ecrans": "relais2.tel.appr.tvcode*,relais2.tel.pages.journalE*", "sel": ".i-lead", "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la ligne se coupe un mot plus loin"},
+  {"apps": ["relais"], "ecrans": "relais2.tel.espace.sup*", "sel": ".w-puce li:nth-child(3)", "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la ligne se coupe un mot plus loin"},
+  {"apps": ["relais"], "ecrans": "relais2.appr.*.bas,relais2.form.*.bas", "rect": [584, 0, 72, 30], "raison": "lien vers l'autre langue, page défilée"},
+  {"apps": ["relais"], "ecrans": "relais2.*form.*.erreur*,relais2.*pages.gestE*", "sel": "input[type=password]", "raison": "la page ne renvoie jamais un mot de passe : le champ revient vide"}
  ]
 }

@@ -90,6 +90,10 @@ fn html(status: StatusCode, page: String) -> Response<Body> {
 pub const PAGE_POLICY: &str =
     "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
+/// La politique des pages de la 0.90 sans script : tout vient du relais, et rien n'est écrit en ligne.
+/// Celle de l'accueil y ajoute son script (`/assets/accueil.js`, les six cases du code).
+pub const HOME_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
 /// La politique des pages des comptes : la même, plus le script des passkeys (`/assets/passkey.js`, lot 1b).
 pub const ACCOUNT_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
@@ -222,7 +226,7 @@ async fn relay_page(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<B
     }
     let path = req.uri().path();
     match path {
-        "/" => html(StatusCode::OK, pages::home(lang, None)),
+        "/" => home(StatusCode::OK, hub, lang, None, ""),
         // `accounts`, `approval`, `sso` : ce que vérifie « Un autre relais… » des apps
         // (docs/relais-prive-et-sso.md, 1).
         "/v1/health" => json(
@@ -234,7 +238,7 @@ async fn relay_page(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<B
         "/conditions" | "/confidentialite" if hub.accounts.is_some() => {
             html(StatusCode::OK, crate::legal::page(path, lang).unwrap_or_else(|| pages::not_found(lang)))
         }
-        "/privacy" | "/confidentialite" => html(StatusCode::OK, pages::privacy(lang)),
+        "/privacy" | "/confidentialite" => html(StatusCode::OK, pages::privacy(lang, hub.accounts.is_some())),
         "/j" => {
             // Le formulaire de l'accueil : /j?code=123 456
             let code: String = req
@@ -245,7 +249,7 @@ async fn relay_page(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<B
                 .chars()
                 .filter(char::is_ascii_digit)
                 .collect();
-            if is_code(&code) { join(hub, &code, ip, lang) } else { html(StatusCode::BAD_REQUEST, pages::home(lang, Some(pages::Notice::BadCode))) }
+            if is_code(&code) { join(hub, &code, ip, lang) } else { home(StatusCode::BAD_REQUEST, hub, lang, Some(pages::Notice::BadCode), &code) }
         }
         _ => {
             if let Some(name) = path.strip_prefix("/assets/") {
@@ -261,7 +265,7 @@ async fn relay_page(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Response<B
             }
             if let Some(code) = path.strip_prefix("/j/") {
                 let code = code.trim_end_matches('/');
-                return if is_code(code) { join(hub, code, ip, lang) } else { html(StatusCode::BAD_REQUEST, pages::home(lang, Some(pages::Notice::BadCode))) };
+                return if is_code(code) { join(hub, code, ip, lang) } else { home(StatusCode::BAD_REQUEST, hub, lang, Some(pages::Notice::BadCode), code) };
             }
             if let Some(code) = path.strip_prefix("/v1/codes/") {
                 if !is_code(code) {
@@ -326,19 +330,19 @@ async fn account_page(accounts: Arc<Accounts>, req: Request<Incoming>, ip: IpAdd
         match tokio::time::timeout(BODY_TIMEOUT, http_body_util::Limited::new(req.into_body(), MAX_FORM_BYTES).collect()).await {
             Ok(Ok(body)) => account_web::parse_pairs(&String::from_utf8_lossy(&body.to_bytes())),
             Ok(Err(_)) => return html(StatusCode::PAYLOAD_TOO_LARGE, pages::not_found(lang)),
-            Err(_) => return html(StatusCode::REQUEST_TIMEOUT, pages::not_answering(lang)),
+            Err(_) => return html(StatusCode::REQUEST_TIMEOUT, pages::relay_busy(lang, "/")),
         }
     } else {
         Vec::new()
     };
     let request = account_web::Request { method, path, query, cookies, form, ip, lang, user_agent, cross_site: cross };
     let Ok(Ok(_permit)) = tokio::time::timeout(GATE_TIMEOUT, accounts.gate.acquire()).await else {
-        return html(StatusCode::SERVICE_UNAVAILABLE, pages::not_answering(lang));
+        return html(StatusCode::SERVICE_UNAVAILABLE, pages::relay_busy(lang, "/"));
     };
     let worker = accounts.clone();
     let reply = match tokio::task::spawn_blocking(move || worker.handle(&request)).await {
         Ok(r) => r,
-        Err(_) => return html(StatusCode::INTERNAL_SERVER_ERROR, pages::not_answering(lang)),
+        Err(_) => return html(StatusCode::INTERNAL_SERVER_ERROR, pages::relay_busy(lang, "/")),
     };
     let status = StatusCode::from_u16(reply.status).unwrap_or(StatusCode::OK);
     let mut r = match (reply.location, reply.html, reply.download) {
@@ -459,7 +463,7 @@ async fn gestion_page(hub: &Hub, approvals: Option<Arc<crate::approval::Approval
         crate::gestion::Gestion::global().handle(&r, &cfg.access, approvals.as_deref(), accounts.as_deref())
     })
     .await;
-    let Ok(reply) = reply else { return html(StatusCode::INTERNAL_SERVER_ERROR, pages::not_answering(lang)) };
+    let Ok(reply) = reply else { return html(StatusCode::INTERNAL_SERVER_ERROR, pages::relay_busy(lang, "/")) };
     let mut r = match (reply.location, reply.html) {
         (Some(to), _) => {
             let mut r = Response::new(full(Bytes::new()));
@@ -630,12 +634,38 @@ async fn journal_upload(hub: &Hub, req: Request<Incoming>, ip: IpAddr) -> Respon
     }
 }
 
+/// L'accueil, avec ce que ce relais propose.
+fn home(status: StatusCode, hub: &Hub, lang: Lang, notice: Option<pages::Notice>, typed: &str) -> Response<Body> {
+    let offer = match &hub.accounts {
+        None => pages::Home::default(),
+        Some(a) => pages::Home {
+            accounts: true,
+            sign_up: a.mailer.is_some(),
+            sso: a.sso.names().into_iter().enumerate().map(|(n, name)| (name, format!("/compte/sso/{n}?lang={}", lang.code()))).collect(),
+        },
+    };
+    let mut r = html(status, pages::home(lang, notice, typed, &offer));
+    r.headers_mut().insert("content-security-policy", HeaderValue::from_static(HOME_POLICY));
+    r
+}
+
+/// Une adresse de ce site seulement : `//ailleurs` ou `/\\ailleurs` sortirait du relais.
+pub fn own_path(path: &str) -> &str {
+    let outside = !path.starts_with('/') || path[1..].starts_with(['/', '\\']);
+    if outside { "/" } else { path }
+}
+
+/// L'accueil du relais, vu du nom d'une Station.
+fn station_home(domain: &str, port: u16) -> String {
+    if port == 443 { format!("https://{domain}/") } else { format!("https://{domain}:{port}/") }
+}
+
 /// `/j/{code}` : vers la page de la Station, `/link/?join=<code>`.
 fn join(hub: &Hub, code: &str, ip: IpAddr, lang: Lang) -> Response<Body> {
     match hub.lookup_code(code, ip) {
-        Err(wait) => retry_after(html(StatusCode::TOO_MANY_REQUESTS, pages::home(lang, Some(pages::Notice::TooMany))), wait),
-        Ok(None) => html(StatusCode::NOT_FOUND, pages::home(lang, Some(pages::Notice::Unknown))),
-        Ok(Some(found)) if !found.online => html(StatusCode::SERVICE_UNAVAILABLE, pages::offline(lang)),
+        Err(wait) => retry_after(home(StatusCode::TOO_MANY_REQUESTS, hub, lang, Some(pages::Notice::TooMany), code), wait),
+        Ok(None) => home(StatusCode::NOT_FOUND, hub, lang, Some(pages::Notice::Unknown), code),
+        Ok(Some(found)) if !found.online => html(StatusCode::SERVICE_UNAVAILABLE, pages::offline(lang, &format!("/j/{code}?lang={}", lang.code()), "/")),
         Ok(Some(found)) => redirect(&format!("{}/link/?join={code}", hub.browser_origin(&found.station))),
     }
 }
@@ -665,6 +695,16 @@ fn is_upgrade(req: &Request<Incoming>) -> bool {
 
 async fn proxy(hub: &Arc<Hub>, backend: &Backend, mut req: Request<Incoming>) -> Response<Body> {
     let lang = Lang::of(req.headers().get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok()));
+    // Les pages d'erreur du relais se montrent ici sous le nom de la Station : leurs fichiers, avec
+    // leur version, viennent du relais ; tout le reste va à la Station.
+    if let Some(name) = req.uri().path().strip_prefix("/assets/")
+        && req.uri().query() == Some(&format!("v={}", assets::version()))
+        && let Some(r) = asset(name)
+    {
+        return r;
+    }
+    let asked = own_path(req.uri().path()).to_string();
+    let home = station_home(&hub.cfg.domain, hub.browser_port());
     // L'adresse du navigateur voyage dans l'en-tête du flux, pas dans ces en-têtes.
     for h in ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "forwarded"] {
         req.headers_mut().remove(h);
@@ -680,7 +720,7 @@ async fn proxy(hub: &Arc<Hub>, backend: &Backend, mut req: Request<Incoming>) ->
     if slot.as_ref().is_none_or(|s| s.is_closed()) {
         *slot = None;
         let Some(stream) = hub.open_web_stream(&backend.station, &backend.browser, backend.ip, &host).await else {
-            return html(StatusCode::SERVICE_UNAVAILABLE, pages::offline(lang));
+            return html(StatusCode::SERVICE_UNAVAILABLE, pages::offline(lang, &asked, &home));
         };
         let counted = crate::counted::Counted::new(stream, hub.metrics.clone());
         match hyper::client::conn::http1::handshake(TokioIo::new(counted)).await {
@@ -688,19 +728,19 @@ async fn proxy(hub: &Arc<Hub>, backend: &Backend, mut req: Request<Incoming>) ->
                 tokio::spawn(conn.with_upgrades());
                 *slot = Some(sender);
             }
-            Err(_) => return html(StatusCode::BAD_GATEWAY, pages::not_answering(lang)),
+            Err(_) => return html(StatusCode::BAD_GATEWAY, pages::not_answering(lang, &asked, &home)),
         }
     }
     let sender = slot.as_mut().expect("connexion à la Station");
     if sender.ready().await.is_err() {
         *slot = None;
-        return html(StatusCode::BAD_GATEWAY, pages::not_answering(lang));
+        return html(StatusCode::BAD_GATEWAY, pages::not_answering(lang, &asked, &home));
     }
     let mut resp = match sender.send_request(req).await {
         Ok(r) => r,
         Err(_) => {
             *slot = None;
-            return html(StatusCode::BAD_GATEWAY, pages::not_answering(lang));
+            return html(StatusCode::BAD_GATEWAY, pages::not_answering(lang, &asked, &home));
         }
     };
     let cookies: Vec<HeaderValue> = resp

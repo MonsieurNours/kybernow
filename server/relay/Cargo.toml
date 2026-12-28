@@ -15,6 +15,10 @@ rust-version = "1.89"
 license = "AGPL-3.0-or-later"
 description = "Relais de KyberNow : partage et accès à son ordinateur hors de chez soi"
 
+[features]
+# Les écrans des maquettes 0.90, pour le banc (tests/maquettes) ; jamais dans une version livrée.
+vitrine = []
+
 [dependencies]
 kybernow-tunnel = { path = "tunnel", default-features = false, features = ["server"] }
 anyhow = "1"

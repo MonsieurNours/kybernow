@@ -73,12 +73,12 @@ impl Doc {
     /// La page HTML du texte.
     pub fn page(self, lang: Lang) -> String {
         let title = match self {
-            Doc::Terms => t(lang, "Conditions d'utilisation", "Terms of use"),
+            Doc::Terms => t(lang, "Conditions d’utilisation", "Terms of use"),
             Doc::Privacy => t(lang, "Politique de confidentialité", "Privacy policy"),
         };
         let draft = t(
             lang,
-            &format!("Brouillon, version {} : ce texte n'est pas encore en vigueur.", self.version()),
+            &format!("Brouillon, version {} : ce texte n’est pas encore en vigueur.", self.version()),
             &format!("Draft, version {}: this text is not in force yet.", self.version()),
         );
         let body = format!("<p class=\"legal-draft\" role=\"note\">{draft}</p>\n<article class=\"legal\">\n{}</article>", markdown(self.source(lang)));
@@ -274,7 +274,7 @@ mod tests {
         }
         for (name, copy) in [("conditions.md", TERMS_FR), ("conditions.en.md", TERMS_EN), ("confidentialite.md", PRIVACY_FR), ("confidentialite.en.md", PRIVACY_EN)] {
             let original = std::fs::read_to_string(docs.join(name)).unwrap();
-            assert_eq!(original, copy, "assets/legal/{name} n'est plus à jour : cp docs/juridique/{name} server/relay/assets/legal/");
+            assert_eq!(original, copy, "assets/legal/{name} n’est plus à jour : cp docs/juridique/{name} server/relay/assets/legal/");
         }
     }
 

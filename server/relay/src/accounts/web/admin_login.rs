@@ -31,6 +31,7 @@ use super::super::pages::Notice;
 use super::console::signed_in;
 use super::device_pages::sign_in_first;
 use super::{Cx, Reply};
+use crate::ui::h;
 
 /// Le `nonce` d'Admin : 16 octets en base32 minuscule (26 signes).
 fn nonce_ok(n: &str) -> bool {
@@ -107,7 +108,7 @@ fn refused(cx: Cx<'_>, text_fr: &str, text_en: &str) -> Reply {
     let page = super::super::pages::message(
         &cx.view(),
         "/compte/ouvrir-admin",
-        &cx.tr("Admin ne s'ouvre pas", "Admin doesn't open"),
+        &cx.tr("Admin ne s’ouvre pas", "Admin doesn’t open"),
         &cx.tr(text_fr, text_en),
         ("/compte/ordinateurs", &cx.tr("Vos ordinateurs", "Your computers")),
     );
@@ -119,7 +120,7 @@ pub(super) fn open_admin(cx: Cx<'_>, post: bool) -> Reply {
     let get = |k: &str| if post { cx.req.form(k).to_string() } else { cx.req.query(k).unwrap_or("").to_string() };
     let (station_id, nonce, retour) = (get("station"), get("nonce"), get("retour"));
     if !is_station_id(&station_id) || !nonce_ok(&nonce) {
-        return refused(cx, "Cette demande ne vient pas d'Admin.", "This request doesn't come from Admin.");
+        return refused(cx, "Cette demande ne vient pas d’Admin.", "This request doesn’t come from Admin.");
     }
     // Sur le réseau (une adresse locale), ou à distance : exactement l'adresse de cette Station par le
     // relais, de bout en bout (`<id>.<tls_zone>`, quand elle tient son certificat) ou déchiffrée.
@@ -132,15 +133,15 @@ pub(super) fn open_admin(cx: Cx<'_>, post: bool) -> Reply {
     let Some(origin) = (if remote { Some(asked.to_string()) } else { admin_origin(&retour, &published) }) else {
         return refused(
             cx,
-            "Cette adresse n'est ni celle d'Admin sur le réseau local, ni celle de cet ordinateur par KyberNow Share.",
-            "This address is neither Admin's on the local network, nor this computer's through KyberNow Share.",
+            "Cette adresse n’est ni celle d’Admin sur le réseau local, ni celle de cet ordinateur par KyberNow Share.",
+            "This address is neither Admin’s on the local network, nor this computer’s through KyberNow Share.",
         );
     };
     if remote && !acc.stations.admin(&station_id).is_some_and(|(_, on)| on) {
         return refused(
             cx,
             "Admin à distance est coupé sur cet ordinateur (ou il est hors ligne). Allumez-le dans Admin › Hors de chez vous.",
-            "Remote Admin is off on this computer (or it's offline). Turn it on in Admin › Away from home.",
+            "Remote Admin is off on this computer (or it’s offline). Turn it on in Admin › Away from home.",
         );
     }
     let Some((session, account)) = cx.full_session() else { return sign_in_first(cx) };
@@ -152,16 +153,16 @@ pub(super) fn open_admin(cx: Cx<'_>, post: bool) -> Reply {
             let page = super::super::pages::message(
                 &cx.view(),
                 "/compte/ouvrir-admin",
-                &cx.tr("Admin ne s'ouvre pas", "Admin doesn't open"),
+                &cx.tr("Admin ne s’ouvre pas", "Admin doesn’t open"),
                 &Notice::NeedTwoFactor.text(cx.lang),
-                ("/compte/double-authentification", &cx.tr("Activer la double authentification", "Turn on two-factor authentication")),
+                ("/compte/proteger", &h(cx.lang, "relay.forms.proteger.protectYourAccount")),
             );
             return cx.page(403, page);
         }
         return refused(
             cx,
-            "Votre compte n'a pas le droit Administrer sur cet ordinateur.",
-            "Your account doesn't have the Administer right on this computer.",
+            "Votre compte n’a pas le droit Administrer sur cet ordinateur.",
+            "Your account doesn’t have the Administer right on this computer.",
         );
     };
     // À distance : une passkey du compte confirme chaque ouverture ; pour un compte lié à un SSO, une
@@ -172,7 +173,7 @@ pub(super) fn open_admin(cx: Cx<'_>, post: bool) -> Reply {
     let show = |cx: Cx<'_>, status: u16| {
         let host = origin.split_once("://").map(|(_, h)| h).unwrap_or(&origin).to_string();
         let confirm = console::RemoteConfirm { passkeys: &allow, sso: sso.map(|(_, p)| p.cfg.name.as_str()), sso_done };
-        let page = console::open_admin(&cx.view(), &station.name, &host, &[("station", &station_id), ("nonce", &nonce), ("retour", &origin)], remote.then_some(&confirm), e2e);
+        let page = console::open_admin(&cx.view(), &station.name, (&account.name, &account.email), &host, &[("station", &station_id), ("nonce", &nonce), ("retour", &origin)], remote.then_some(&confirm), e2e);
         cx.page(status, page)
     };
     if !post {
@@ -189,7 +190,7 @@ pub(super) fn open_admin(cx: Cx<'_>, post: bool) -> Reply {
         return super::sso_pages::begin(cx, n, super::sso_pages::Purpose::Confirm(next), Some(account.id), ask);
     }
     if cx.req.form("action") != "ouvrir" {
-        let page = super::super::pages::done(&cx.view(), "/compte/ouvrir-admin", &cx.tr("Annulé", "Cancelled"), &cx.tr("Admin ne s'ouvre pas.", "Admin doesn't open."));
+        let page = super::super::pages::done(&cx.view(), "/compte/ouvrir-admin", &cx.tr("Annulé", "Cancelled"), &cx.tr("Admin ne s’ouvre pas.", "Admin doesn’t open."), false);
         return cx.page(200, page);
     }
     if remote {
@@ -231,10 +232,10 @@ pub(super) fn start(cx: Cx<'_>) -> Reply {
     let id = cx.req.query("id").unwrap_or("").to_string();
     let station = if is_station_id(&id) { acc.db().station(&id).ok().flatten() } else { None };
     let Some(station) = station.filter(|s| acc.standing(&account, s).is_some_and(|st| st.rights.has(Right::Admin))) else {
-        return refused(cx, "Votre compte n'a pas le droit Administrer sur cet ordinateur.", "Your account doesn't have the Administer right on this computer.");
+        return refused(cx, "Votre compte n’a pas le droit Administrer sur cet ordinateur.", "Your account doesn’t have the Administer right on this computer.");
     };
     let Some((lan, remote_on)) = acc.stations.admin(&station.id) else {
-        return refused(cx, "Cet ordinateur est hors ligne : Admin ne s'ouvre pas.", "This computer is offline: Admin doesn't open.");
+        return refused(cx, "Cet ordinateur est hors ligne : Admin ne s’ouvre pas.", "This computer is offline: Admin doesn’t open.");
     };
     let q = format!("?lang={}", cx.lang.code());
     if remote_on {
@@ -292,7 +293,7 @@ mod tests {
         // REL-10 : la Station a donné https://192.168.1.20:8443.
         let published = vec!["https://192.168.1.20:8443".to_string()];
         assert_eq!(admin_origin("https://192.168.1.20:8443/", &published).as_deref(), Some("https://192.168.1.20:8443"));
-        assert!(admin_origin("http://192.168.1.66", &published).is_none(), "la machine d'un voisin");
+        assert!(admin_origin("http://192.168.1.66", &published).is_none(), "la machine d’un voisin");
         assert!(admin_origin("https://192.168.1.66:8443", &published).is_none());
         assert!(admin_origin("https://192.168.1.20:9000", &published).is_none(), "autre port");
         assert!(admin_origin("https://127.0.0.1:8443", &published).is_some(), "Admin sur ce même ordinateur");

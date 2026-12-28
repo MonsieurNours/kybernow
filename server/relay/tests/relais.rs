@@ -190,7 +190,7 @@ async fn station_absente_puis_connectee() {
         assert_eq!(tunnel.presence(&[identity.id().to_string()]).await.unwrap(), vec![false]);
         let station = fake_station_with(identity.clone(), relay_addr(&relay), pki.roots.clone(), false, Policy::default());
         station.joined().await;
-        assert!(tunnel.wait_station(T).await, "le relais prévient l'app");
+        assert!(tunnel.wait_station(T).await, "le relais prévient l’app");
         assert_eq!(tunnel.presence(&[identity.id().to_string()]).await.unwrap(), vec![true]);
         let alone = kybernow_tunnel::client::presence(&relay_addr(&relay), Some(pki.roots.clone()), &[identity.id().to_string()]).await.unwrap();
         assert_eq!(alone, vec![true]);
@@ -225,7 +225,7 @@ async fn reconnexion_de_la_station() {
         drop(station);
         let deadline = tokio::time::Instant::now() + T;
         while tunnel.station_online() {
-            assert!(tokio::time::Instant::now() < deadline, "le relais n'a pas vu partir la Station");
+            assert!(tokio::time::Instant::now() < deadline, "le relais n’a pas vu partir la Station");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         // Pendant la coupure, le code reste à la Station partie (120 s).
@@ -699,7 +699,7 @@ async fn recherches_de_code_limitees() {
         assert!(r.headers.get("retry-after").is_some());
         let page = https(&relay, &pki.roots, DOMAIN, "GET", "/j/111111", &[("accept-language", "fr")]).await.unwrap();
         assert_eq!(page.status, 429);
-        assert!(page.body.contains("Trop d'essais de code"));
+        assert!(page.body.contains("Trop d’essais de code"));
     })
     .await
     .expect("délai");
@@ -1024,7 +1024,7 @@ async fn comptes_sur_le_relais() {
         accounts.add_verified("ana@exemple.org", "Ana", "cheval agrafe pile").unwrap();
         let page = https(&relay, &pki.roots, DOMAIN, "GET", "/compte/connexion", &[("accept-language", "fr-FR")]).await.unwrap();
         assert_eq!(page.status, 200);
-        assert!(page.body.contains("Se connecter") && !page.body.contains("Créer un compte"), "sans SMTP, pas d'inscription");
+        assert!(page.body.contains("Se connecter") && !page.body.contains("Créer un compte"), "sans SMTP, pas d’inscription");
         assert!(page.headers.get("content-security-policy").unwrap().to_str().unwrap().contains("form-action 'self'"));
         let set: Vec<String> = page.headers.get_all("set-cookie").iter().map(|v| v.to_str().unwrap().to_string()).collect();
         let csrf_cookie = set.iter().find(|c| c.starts_with("__Host-kn_csrf=")).expect("cookie CSRF");
@@ -1246,7 +1246,7 @@ async fn rattacher_une_station_par_sa_connexion_de_controle() {
         .unwrap();
         assert_eq!(r.status, 200);
         assert!(
-            r.body.contains("Admin l'affiche déjà"),
+            r.body.contains("Admin l’affiche déjà"),
             "la Station est connectée"
         );
 
@@ -1416,14 +1416,14 @@ async fn appareils_approuves() {
             other => panic!("{other:?}"),
         }
         // L'app avec sa clé : en attente, avec son code ; acceptée, elle passe.
-        assert!(kybernow_tunnel::device::set_local(&kybernow_tunnel::device::DeviceKey::new_seed(), "PC de l'accueil"));
+        assert!(kybernow_tunnel::device::set_local(&kybernow_tunnel::device::DeviceKey::new_seed(), "PC de l’accueil"));
         let mine = kybernow_tunnel::device::local_code().unwrap();
         match Tunnel::open(client_cfg(&relay, &pki, station.id(), true)).await {
             Err(TunnelError::Refused(ErrorCode::ApprovalPending, m)) => assert_eq!(m.as_deref(), Some(mine.as_str())),
             other => panic!("{other:?}"),
         }
         let d = approvals.list().unwrap().into_iter().find(|d| d.code == mine).unwrap();
-        assert_eq!((d.kind.as_str(), d.name.as_str()), ("app", "PC de l'accueil"));
+        assert_eq!((d.kind.as_str(), d.name.as_str()), ("app", "PC de l’accueil"));
         approvals.decide(&mine, Status::Accepted, 0).unwrap();
         let tunnel = Tunnel::open(client_cfg(&relay, &pki, station.id(), false)).await.unwrap();
         assert!(tunnel.wait_station(T).await);
@@ -1447,7 +1447,7 @@ async fn appareils_approuves() {
         // « Demander l'accès » sans tunnel : une autre clé, signée pour ce relais et cette heure.
         let other = kybernow_tunnel::device::DeviceKey::from_seed(&kybernow_tunnel::device::DeviceKey::new_seed()).unwrap();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
-        let ask = serde_json::json!({ "at": now, "proof": other.request_proof(DOMAIN, now, "iPad de l'accueil") }).to_string();
+        let ask = serde_json::json!({ "at": now, "proof": other.request_proof(DOMAIN, now, "iPad de l’accueil") }).to_string();
         let r = https_body(&relay, &pki.roots, DOMAIN, "POST", "/v1/appareils", &[], &ask).await.unwrap();
         assert_eq!(r.status, 200, "{}", r.body);
         assert!(r.body.contains(&format!("\"code\":\"{}\"", other.code())) && r.body.contains("\"status\":\"pending\""), "{}", r.body);

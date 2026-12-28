@@ -179,7 +179,7 @@ impl Org {
     pub fn everyone(&self, lang: crate::pages::Lang) -> String {
         match self.kind {
             Kind::Family => crate::pages::t(lang, &format!("{} (toute la famille)", self.name), &format!("{} (the whole family)", self.name)),
-            Kind::Team => crate::pages::t(lang, &format!("{} (toute l'équipe)", self.name), &format!("{} (the whole team)", self.name)),
+            Kind::Team => crate::pages::t(lang, &format!("{} (toute l’équipe)", self.name), &format!("{} (the whole team)", self.name)),
         }
     }
 }
@@ -882,7 +882,7 @@ mod tests {
         s.attach_station_to_org("st1", "PC", org.id, Some(a), None, 40).unwrap();
         assert!(s.delete_account(a).unwrap());
         assert_eq!(s.org_role(org.id, c).unwrap(), Some(Role::Owner));
-        assert!(s.station("st1").unwrap().is_some(), "l'ordinateur reste à l'organisation");
+        assert!(s.station("st1").unwrap().is_some(), "l’ordinateur reste à l’organisation");
         // Le dernier membre s'en va : l'organisation part avec ses ordinateurs.
         assert!(s.delete_account(c).unwrap());
         assert!(s.org(org.id).unwrap().is_none());

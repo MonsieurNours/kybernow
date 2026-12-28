@@ -118,7 +118,7 @@ fn rattacher_une_station_puis_la_detacher() {
     assert!(b.jar.contains_key("__Host-kn_suite"));
     let r = b.sign_in("ana@exemple.org", PASSWORD);
     assert_eq!(location(&r), format!("/compte/rattacher?code={code}&lang=fr"));
-    assert!(!b.jar.contains_key("__Host-kn_suite"), "la suite ne sert qu'une fois");
+    assert!(!b.jar.contains_key("__Host-kn_suite"), "la suite ne sert qu’une fois");
     let page = b.get(&format!("/compte/rattacher?code={code}&lang=fr"));
     let text = html(&page);
     assert!(text.contains("Rattacher PC du salon") && text.contains("ana@exemple.org") && text.contains(r#"name="proprietaire" value="moi" checked"#));
@@ -128,7 +128,7 @@ fn rattacher_une_station_puis_la_detacher() {
     assert!(w.acc.db().station(&st).unwrap().is_none());
     // Confirmer : la Station reçoit `attached` (relais, compte, clés publiées).
     let r = b.post("/compte/rattacher?lang=fr", &[("code", &code), ("action", "rattacher")]);
-    assert!(html(&r).contains("Ordinateur rattaché") && html(&r).contains("Admin l'affiche déjà"));
+    assert!(html(&r).contains("Ordinateur rattaché") && html(&r).contains("Admin l’affiche déjà"));
     let (to, msg) = link.last().expect("attached envoyé");
     assert_eq!(to, st);
     let Msg::Attached(a) = msg else { panic!("attached attendu : {msg:?}") };
@@ -146,7 +146,7 @@ fn rattacher_une_station_puis_la_detacher() {
     // À la reconnexion, la Station demande où elle en est : `attached`, avec la demande.
     assert!(matches!(w.acc.attach_status(&st, 9), Msg::Attached(ref a) if a.req == Some(9)));
     // « Ordinateurs » la montre (après le tour d'accueil) ; « Détacher » le dit à la Station.
-    assert_eq!(location(&b.get("/compte/ordinateurs?lang=fr")), "/compte/bienvenue?lang=fr", "la première fois : le tour d'accueil");
+    assert_eq!(location(&b.get("/compte/ordinateurs?lang=fr")), "/compte/bienvenue?lang=fr", "la première fois : le tour d’accueil");
     assert_eq!(location(&b.post("/compte/bienvenue?lang=fr", &[("suite", "")])), "/compte/ordinateurs?lang=fr");
     let page = b.get("/compte/ordinateurs?lang=fr");
     assert!(html(&page).contains("PC du salon") && html(&page).contains("En ligne"));
@@ -271,7 +271,7 @@ fn connecter_une_app_par_la_fenetre_du_systeme() {
     assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1);
     let notice = w.mail("ana@exemple.org");
     assert_eq!(notice.subject, "Nouvel appareil sur PC du salon");
-    assert!(notice.text.contains("iPad de Léa vient d'ouvrir PC du salon pour la première fois"));
+    assert!(notice.text.contains("iPad de Léa vient d’ouvrir PC du salon pour la première fois"));
     api(&w, true, "/v1/access", Some(&token), json!({ "station": st }));
     assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1);
     let account = w.acc.db().account_by_email("ana@exemple.org").unwrap().unwrap();
@@ -351,7 +351,7 @@ fn connecter_un_televiseur_par_un_code() {
     // Tapé en minuscules, sans tiret : la question de la maquette.
     let typed = code.replace('-', " ").to_lowercase();
     let page = b.get(&format!("/compte/appareil?code={typed}&lang=fr"));
-    assert!(html(&page).contains("Connecter Apple TV du salon\u{202F}?") && html(&page).contains("Ce n'est pas moi") && html(&page).contains(&code));
+    assert!(html(&page).contains("Connecter Apple TV du salon\u{202F}?") && html(&page).contains("Ce n’est pas moi") && html(&page).contains(&code));
     let r = b.post("/compte/appareil?lang=fr", &[("code", &code), ("action", "connecter")]);
     assert!(html(&r).contains("Appareil connecté"));
     let done = api(&w, true, "/v1/devices/poll", None, json!({ "poll": poll }));
@@ -487,7 +487,7 @@ fn reconnecter_le_meme_appareil_n_envoie_qu_un_avis() {
     assert!(w.acc.db().revoke_device(id, account.id).unwrap());
     let again = super::lot45::device(&w, "ana@exemple.org", "iPad de Léa");
     open(&again, json!({ "station": st }));
-    assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1, "même appareil, nouvelle session : pas d'avis");
+    assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1, "même appareil, nouvelle session : pas d’avis");
     // Un autre appareil : un avis.
     let other = super::lot45::device(&w, "ana@exemple.org", "Mac de Léa");
     open(&other, json!({ "station": st }));
@@ -505,7 +505,7 @@ fn reconnecter_le_meme_appareil_n_envoie_qu_un_avis() {
     assert_eq!(notices(), 3);
     let renamed = super::lot45::device(&w, "ana@exemple.org", "Apple TV du salon");
     open(&renamed, json!({ "station": st, "at": now, "proof": proof("Apple TV du salon") }));
-    assert_eq!(notices(), 3, "même clé, autre nom : pas d'avis");
+    assert_eq!(notices(), 3, "même clé, autre nom : pas d’avis");
     let forged = super::lot45::device(&w, "ana@exemple.org", "Téléphone");
     open(&forged, json!({ "station": st, "at": now - 3600, "proof": proof("Téléphone") }));
     assert_eq!(notices(), 4, "preuve trop ancienne : un appareil nouveau");

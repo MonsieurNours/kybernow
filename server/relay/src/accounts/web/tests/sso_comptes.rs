@@ -197,7 +197,7 @@ fn admin_a_distance_confirme_par_le_fournisseur() {
     let mut c = claims("s-autre", "autre@exemple.fr");
     c["auth_time"] = json!(w.now());
     *idp.claims.lock().unwrap() = c;
-    assert!(html(&retour(&mut lea, &url)).contains("Ce n'est pas l'identité Hôtel") || html(&retour(&mut lea, &url)).contains("pas l&#39;identité"));
+    assert!(html(&retour(&mut lea, &url)).contains("Ce n’est pas l’identité Hôtel") || html(&retour(&mut lea, &url)).contains("pas l&#39;identité"));
 }
 
 /// « Lier à {fournisseur} » depuis un compte à mot de passe, même d'une autre adresse ; jamais
@@ -236,7 +236,7 @@ fn lier_et_delier_le_fournisseur() {
     assert_eq!(w.acc.db().external_account("https://idp.exemple.fr", "s-ana-pro").unwrap().unwrap().id, ana_id);
     // Délier : Ana a un mot de passe, c'est fait.
     let r = ana.post("/compte/sso/delier?lang=fr", &[("p", "0")]);
-    assert!(html(&r).contains("n'est plus lié à Hôtel") || html(&r).contains("n&#39;est plus lié"), "{:?}", r.html);
+    assert!(html(&r).contains("n’est plus lié à Hôtel") || html(&r).contains("n&#39;est plus lié"), "{:?}", r.html);
     assert!(w.acc.db().external_account("https://idp.exemple.fr", "s-ana-pro").unwrap().is_none());
     // Léa, créée par le fournisseur, sans mot de passe ni passkey : délier lui fermerait la porte.
     let mut lea = w.browser_at("192.0.2.60");

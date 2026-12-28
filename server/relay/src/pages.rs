@@ -1,9 +1,12 @@
 //! Les pages du relais, en français ou en anglais selon le navigateur (ou le
 //! choix `?lang=` du visiteur). Ton et règles de texte : docs/ton-du-site.md ;
-//! textes communs : docs/link-ui.md. Mise en page : `assets/share.css`, servie
-//! sous `/assets/` ([`crate::assets`]) ; aucune page n'a de script.
+//! textes communs : [`crate::textes`] et docs/link-ui.md. Mise en page : [`crate::ui`] et
+//! `assets/relais.css`, d'après les maquettes de la 0.90 (`docs/refonte-0.90/cristal`). Seuls
+//! l'accueil et la page d'un journal ont un script, servi par le relais.
 
+use crate::accounts::pages::esc;
 use crate::assets;
+use crate::ui::{self, Doc, Gate, block, dot, error, gate, h, h_with, link, pic};
 
 /// La langue d'une page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,290 +92,345 @@ fn site(lang: Lang) -> Site {
     }
 }
 
-/// Une icône Phosphor de la page (les symboles sont écrits en ligne, [`assets::ICONS`]).
-fn icon(name: &str, class: &str) -> String {
-    format!(r##"<svg class="{class}" aria-hidden="true" focusable="false"><use href="#{name}"/></svg>"##)
+/// Une page simple, à lire : les textes juridiques.
+pub(crate) fn simple(lang: Lang, title: &str, here: &str, body: &str) -> String {
+    ui::reading(lang, title, here, body)
 }
 
-/// Une page : barre du haut (logo, lien vers le site, langue), contenu, pied de page.
-/// `here` est l'adresse de la page, pour le changement de langue (`?lang=`, sans cookie) ;
-/// `with_icons` écrit les icônes en ligne (l'accueil seulement).
-fn layout(lang: Lang, doc_title: &str, description: &str, here: &str, with_icons: bool, main: &str) -> String {
-    let site = site(lang);
-    let (other_code, other_name, other_short) = match lang {
-        Lang::Fr => ("en", "English", "EN"),
-        Lang::En => ("fr", "Français", "FR"),
-    };
-    let logo_label = t(lang, "KyberNow Share, version bêta, accueil", "KyberNow Share, beta version, home");
-    let beta = t(lang, "Bêta", "Beta");
-    let discover = t(lang, "Découvrir KyberNow", "Discover KyberNow");
-    let footer_relay = t(lang, "Relais de KyberNow", "KyberNow relay");
-    let footer_privacy = t(lang, "Confidentialité", "Privacy");
-    let footer_legal = t(lang, "Mentions légales", "Legal notice");
-    let sprite = if with_icons {
-        format!(r##"<svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">{}</svg>"##, assets::ICONS)
+/// Ce que l'accueil propose, d'après les réglages du relais.
+#[derive(Debug, Clone, Default)]
+pub struct Home {
+    /// Le relais tient des comptes : « Vous avez un compte KyberNow ».
+    pub accounts: bool,
+    /// On peut y créer un compte (le relais envoie des e-mails).
+    pub sign_up: bool,
+    /// Les fournisseurs d'identité : `(nom, adresse de départ)`.
+    pub sso: Vec<(String, String)>,
+}
+
+/// L'accueil : la saisie du code pour rejoindre un ordinateur, puis le compte. À côté, des
+/// ordinateurs reliés au relais ; la page est publique, elle ne montre rien de vrai.
+pub fn home(lang: Lang, notice: Option<Notice>, typed: &str, home: &Home) -> String {
+    // Le code refusé reste dans le champ, pour le corriger : des chiffres seulement.
+    let typed: String = typed.chars().filter(char::is_ascii_digit).take(6).collect();
+    let typed = if typed.is_empty() { typed } else { format!(" value=\"{typed}\"") };
+    let k = |key: &str| h(lang, key);
+    let q = format!("?lang={}", lang.code());
+    let host = ui::host();
+    let host = if host.is_empty() { String::new() } else { format!("<span class=\"d2 mono\">{}</span>", esc(&host)) };
+    let problem = notice.map(|n| match n {
+        Notice::BadCode => k("relay.public.errors.short"),
+        Notice::Unknown => k("relay.public.errors.unknown"),
+        Notice::TooMany => k("relay.public.errors.tooMany"),
+    });
+    // Un trait vers chaque ordinateur, à 45° : la coupe des blocs le prolonge.
+    let place = format!(
+        "<div class=\"r-lieu\" aria-hidden=\"true\"><svg viewBox=\"0 0 700 684\"><path class=\"vif\" pathLength=\"1\" d=\"M350 316L128 94\"/><path class=\"p1-libre\" pathLength=\"1\" d=\"M350 316L572 94\"/><path class=\"vient\" pathLength=\"1\" d=\"M350 316L572 94\"/><path pathLength=\"1\" d=\"M350 316L128 538\"/><path class=\"hors\" pathLength=\"1\" d=\"M350 316L572 538\"/></svg><img src=\"{crystal}\" alt=\"\" class=\"c\" width=\"250\" height=\"250\"><span class=\"p0\">{on}</span><span class=\"p1\">{on}</span><span class=\"p2\">{on}</span><span class=\"p3\">{off}</span></div>",
+        crystal = assets::url("cristal.webp"),
+        on = block(true),
+        off = block(false),
+    );
+    let cells = "<i></i><i></i><i></i><i class=\"esp\"></i><i></i><i></i><i></i>";
+    let account = if home.accounts {
+        let sso: String =
+            home.sso.iter().map(|(name, href)| link(&esc(href), "nu", "", &h_with(lang, "relay.public.sso", &[("equipe", name)]))).collect();
+        let create = if home.sign_up { link(&format!("/compte/inscription{q}"), "nu", "", &k("relay.public.create")) } else { String::new() };
+        format!(
+            "<section class=\"r-cpt\"><h2>{title}</h2><p>{text}</p><div class=\"act\">{sign_in}{sso}{create}</div></section>",
+            title = k("relay.public.accountTitle"),
+            text = k("relay.public.accountText"),
+            sign_in = link(&format!("/compte/connexion{q}"), "", "", &k("relay.public.signIn")),
+        )
     } else {
         String::new()
     };
-    let arrow = if with_icons { icon("arrow-right", "ic ic-go") } else { String::new() };
-    format!(
-        r##"<!doctype html>
-<html lang="{lang}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#05070A">
-<meta name="robots" content="noindex">
-<meta name="description" content="{description}">
-<link rel="icon" type="image/svg+xml" href="{favicon}">
-<link rel="preload" href="{font}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{css}">
-<title>{doc_title}</title>
-</head>
-<body>
-{sprite}
-<header class="wrap bar">
-<a class="bar-logo" href="/" aria-label="{logo_label}"><img src="{logo}" alt="KyberNow Share" width="185" height="34"><span class="beta" aria-hidden="true">{beta}</span></a>
-<nav class="bar-links">
-<a class="btn btn-ghost btn-sm" href="{site_home}" rel="noopener">{discover}{arrow}</a>
-<a class="lang" href="{here}?lang={other_code}" hreflang="{other_code}" lang="{other_code}" title="{other_name}">{other_short}</a>
-</nav>
-</header>
-{main}
-<footer class="footer">
-<div class="wrap footer-in"><span>{footer_relay}</span><a href="/privacy">{footer_privacy}</a><a href="{site_legal}" rel="noopener">{footer_legal}</a></div>
-</footer>
-</body>
-</html>
-"##,
-        lang = lang.code(),
-        favicon = assets::url("kybernow-favicon.svg"),
-        font = assets::url("archivo.woff2"),
-        css = assets::url("share.css"),
-        logo = assets::url("kybernow-share-dark.svg"),
-        site_home = site.home,
-        site_legal = site.legal,
-    )
-}
-
-/// Une page simple (confidentialité, ordinateur injoignable, page introuvable).
-pub(crate) fn simple(lang: Lang, title: &str, here: &str, body: &str) -> String {
-    let description = t(
-        lang,
-        "KyberNow Share : montrez votre ordinateur à vos amis, où qu'ils soient.",
-        "KyberNow Share: show your computer to your friends, wherever they are.",
+    let inner = format!(
+        "<div class=\"r-public\"><header class=\"a-barre\"><a class=\"a-marq\" href=\"/\">{logo}{host}</a></header>{place}\n<main class=\"r-pub\"><section><h1>{title}</h1><p class=\"i-lead\">{text}</p>\n<p class=\"r-relie\" tabindex=\"-1\" role=\"status\" hidden>{waiting}<b>{connecting}</b></p>\n<form method=\"get\" action=\"/j\"><input type=\"hidden\" name=\"lang\" value=\"{code}\"><label for=\"code\">{label}</label><div class=\"r-saisie{faux}\"><input id=\"code\" name=\"code\" inputmode=\"numeric\" enterkeyhint=\"go\" autocomplete=\"one-time-code\" pattern=\"[0-9 ]*\" maxlength=\"7\"{typed} data-short=\"{short}\" aria-describedby=\"r-err\" required{focus}><span class=\"code\" aria-hidden=\"true\">{cells}</span></div><p id=\"r-err\" class=\"p-err\" aria-live=\"polite\">{problem}</p><button class=\"bt pr gr\" type=\"submit\"><span>{join}</span></button></form>\n<p class=\"d2 r-app\">{app}</p></section>\n{account}</main>\n<footer class=\"r-pied\"><span>{note}</span>{other}<a href=\"/privacy{q}\">{privacy}</a><a href=\"{site}\" rel=\"noopener\">{about}</a></footer></div>",
+        logo = ui::logo(),
+        title = k("relay.public.title"),
+        text = k("relay.public.text"),
+        waiting = dot("veille"),
+        connecting = t(lang, "Connexion…", "Connecting…"),
+        code = lang.code(),
+        label = k("relay.public.codeLabel"),
+        short = k("relay.public.errors.short"),
+        faux = if problem.is_some() { " faux" } else { "" },
+        // Après un refus, le curseur revient dans le champ ; sinon la page ne fait pas surgir le clavier d'un téléphone.
+        focus = if problem.is_some() { " autofocus" } else { "" },
+        problem = problem.unwrap_or_default(),
+        join = k("relay.public.join"),
+        app = k("relay.public.app"),
+        note = k("relay.public.privacyNote"),
+        other = ui::other_language(lang, "/"),
+        privacy = k("relay.public.privacy"),
+        site = site(lang).home,
+        about = k("relay.public.about"),
     );
-    let main = format!("<main class=\"wrap page\">\n{body}\n</main>");
-    layout(lang, &format!("{title} · KyberNow Share"), &description, here, false, &main)
+    // Dans `<head>` et sans attendre : les cases du code sont là dès le premier affichage.
+    let head = format!("\n<script src=\"{}\"></script>", assets::url("accueil.js"));
+    let description = t(lang, "KyberNow Share : votre ordinateur, sur tous vos appareils et ceux de vos proches.", "KyberNow Share: your computer, on all your devices and those of the people close to you.");
+    ui::document(lang, Doc { title: &k("relay.public.metaTitle"), description: &description, head: &head }, &inner)
 }
 
-/// L'accueil : le logo, la saisie du code pour rejoindre un partage, un lien vers le site et la
-/// confidentialité. Rien d'autre : le site présente KyberNow.
-pub fn home(lang: Lang, notice: Option<Notice>) -> String {
-    let site = site(lang);
-    let tr = |f: &str, e: &str| t(lang, f, e);
-    let notice_text = match notice {
-        None => String::new(),
-        Some(Notice::BadCode) => tr("Le code a six chiffres.", "The code has six digits."),
-        Some(Notice::Unknown) => tr(
-            "Aucun partage avec ce code. Vérifiez les six chiffres chez la personne qui partage.",
-            "No share with this code. Check the six digits with the person sharing.",
-        ),
-        Some(Notice::TooMany) => tr("Trop d'essais de code : réessayez dans une minute.", "Too many code attempts: try again in a minute."),
-    };
-    // Après un refus, le curseur revient dans le champ ; sinon la page ne fait pas surgir le clavier d'un téléphone.
-    let (notice_html, autofocus) = if notice_text.is_empty() {
-        (String::new(), "")
-    } else {
-        (format!("<p class=\"notice\" role=\"alert\">{notice_text}</p>\n"), " autofocus")
-    };
-    format!(
-        r##"<!doctype html>
-<html lang="{lang}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#05070A">
-<meta name="robots" content="noindex">
-<link rel="icon" type="image/svg+xml" href="{favicon}">
-<link rel="preload" href="{font}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{css}">
-<title>{doc_title}</title>
-</head>
-<body class="solo">
-<main class="solo-in">
-<img class="solo-logo" src="{logo}" alt="KyberNow Share" width="260" height="48">
-<div class="join">
-<h1>{join_title}</h1>
-<p class="help">{help}</p>
-{notice_html}<form method="get" action="/j">
-<input type="hidden" name="lang" value="{lang}">
-<label class="mono-label" for="code">{code}</label>
-<input id="code" name="code" inputmode="numeric" enterkeyhint="go" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" placeholder="123 456" required{autofocus}>
-<button class="btn kn-primary" type="submit">{join}</button>
-</form>
-<p class="hint">{app}</p>
-</div>
-<nav class="solo-links"><a href="{site_home}" rel="noopener">{discover}</a><a href="/privacy">{privacy}</a></nav>
-</main>
-</body>
-</html>
-"##,
-        lang = lang.code(),
-        favicon = assets::url("kybernow-favicon.svg"),
-        font = assets::url("archivo.woff2"),
-        css = assets::url("share.css"),
-        logo = assets::url("kybernow-share-dark.svg"),
-        doc_title = tr("Rejoindre un partage · KyberNow Share", "Join a share · KyberNow Share"),
-        join_title = tr("Rejoindre avec un code", "Join with a code"),
-        help = tr("Le code s'affiche chez la personne qui partage.", "The code is shown by the person sharing."),
-        code = tr("Code", "Code"),
-        join = tr("Rejoindre", "Join"),
-        app = tr("Vous avez KyberNow Link ? Touchez « Rejoindre avec un code » dans l'app.", "Have KyberNow Link? Use “Join with a code” in the app."),
-        site_home = site.home,
-        discover = tr("Découvrir KyberNow", "Discover KyberNow"),
-        privacy = tr("Confidentialité", "Privacy"),
-    )
-}
-
-/// La Station n'est pas connectée au relais.
-pub fn offline(lang: Lang) -> String {
-    let title = t(lang, "Ordinateur injoignable", "Computer unreachable");
-    let body = format!(
-        "<h1>{title}</h1>\n<p>{text}</p>\n<p><a href=\"/\">{back}</a></p>",
-        text = t(lang, "Cet ordinateur n'est pas joignable : il est éteint ou en veille.", "This computer cannot be reached: it is off or asleep."),
-        back = t(lang, "Rejoindre avec un autre code", "Join with another code"),
-    );
-    simple(lang, &title, "/", &body)
+/// La Station n'est pas connectée au relais. `retry` : l'adresse demandée ; `home` : l'accueil du
+/// relais (l'adresse entière, sur le nom d'une Station).
+pub fn offline(lang: Lang, retry: &str, home: &str) -> String {
+    unreachable_page(lang, "relay.pages.horsl.thisComputerIsOff", "relay.pages.horsl.itIsOffOrAsleep", retry, home)
 }
 
 /// La Station est connectée mais ne répond pas à la requête.
-pub fn not_answering(lang: Lang) -> String {
-    let title = t(lang, "Ordinateur injoignable", "Computer unreachable");
+pub fn not_answering(lang: Lang, retry: &str, home: &str) -> String {
+    unreachable_page(lang, "relay.pages.muet.theComputerIsntAnswering", "relay.pages.muet.itIsLinkedToThe", retry, home)
+}
+
+fn unreachable_page(lang: Lang, title: &str, lead: &str, retry: &str, home: &str) -> String {
     let body = format!(
-        "<h1>{title}</h1>\n<p>{text}</p>",
-        text = t(lang, "L'ordinateur ne répond pas pour le moment : réessayez dans un instant.", "The computer is not answering right now: try again in a moment."),
+        "<div class=\"act\">{}{}</div>",
+        link(&esc(retry), "pr gr", "", &h(lang, "relay.pages.horsl.tryAgain")),
+        link(&esc(home), "gr", "", &h(lang, "relay.pages.horsl.enterAnotherCode")),
     );
-    simple(lang, &title, "/", &body)
+    gate(lang, Gate { title_html: &h(lang, title), lead_html: &h(lang, lead), body: &body, home: &esc(home), here: "/", ..Gate::default() })
+}
+
+/// Le relais lui-même n'a pas pu répondre (base des comptes, file pleine, corps trop lent).
+pub fn relay_busy(lang: Lang, retry: &str) -> String {
+    let title = t(lang, "Le relais ne répond pas", "The relay isn’t answering");
+    let lead = t(lang, "Rien n’a été changé. Réessayez dans un instant.", "Nothing has been changed. Try again in a moment.");
+    let body = format!("<div class=\"act\">{}</div>", link(&esc(retry), "pr gr", "", &h(lang, "relay.pages.horsl.tryAgain")));
+    gate(lang, Gate { title_html: &title, lead_html: &lead, body: &body, here: "/", ..Gate::default() })
 }
 
 pub fn not_found(lang: Lang) -> String {
-    let title = t(lang, "Page introuvable", "Page not found");
-    let body = format!("<h1>{title}</h1>\n<p><a href=\"/\">{back}</a></p>", back = t(lang, "Rejoindre un partage", "Join a share"));
-    simple(lang, &title, "/", &body)
+    let body = link("/", "pr gr", "", &h(lang, "relay.pages.introuv.enterACode"));
+    gate(
+        lang,
+        Gate {
+            title_html: &h(lang, "relay.pages.introuv.thisPageDoesntExist"),
+            lead_html: &h(lang, "relay.pages.introuv.theLinkMayBeIncomplete"),
+            body: &body,
+            here: "/",
+            ..Gate::default()
+        },
+    )
 }
 
 /// `/compte…` d'un relais sans comptes : souvent « Un autre relais… » d'une app. Ce relais sert
 /// quand même, par Admin ; `back` : le retour vers l'app (`kybernow://compte?erreur=sans_comptes…`).
 pub fn no_accounts(lang: Lang, back: Option<&str>) -> String {
-    let title = t(lang, "Pas de comptes sur ce relais", "No accounts on this relay");
     let guide = match lang {
         Lang::Fr => "https://www.kybernow.app/guide/installer-votre-relais/",
         Lang::En => "https://www.kybernow.app/en/guide/install-your-relay/",
     };
-    let button = back
-        .map(|b| {
-            format!(
-                "\n<p><a class=\"btn kn-primary\" href=\"{}\">{}</a></p>",
-                crate::accounts::pages::esc(b),
-                t(lang, "Revenir à KyberNow Link", "Return to KyberNow Link")
-            )
-        })
-        .unwrap_or_default();
-    let body = format!(
-        "<h1>{title}</h1>\n<p>{what}</p>\n<p>{admin} <a href=\"{guide}\" rel=\"noopener\">{guide_name}</a>.</p>{button}",
-        what = t(
-            lang,
-            "Ce relais n'a pas de comptes KyberNow. Il sert quand même au partage et à joindre vos ordinateurs hors de chez vous : choisissez-le dans Admin, sur chaque ordinateur, et KyberNow Link le prendra de lui-même.",
-            "This relay has no KyberNow accounts. It still carries sharing and reaches your computers away from home: choose it in Admin, on each computer, and KyberNow Link picks it up by itself.",
-        ),
-        admin = t(
-            lang,
-            "Vous gérez ce relais ? Les comptes s'allument dans son fichier .env (RELAY_ACCOUNTS=on) : voir",
-            "Do you run this relay? Accounts are turned on in its .env file (RELAY_ACCOUNTS=on): see",
-        ),
-        guide_name = t(lang, "Installer votre relais", "Install your relay"),
-    );
-    simple(lang, &title, "/", &body)
+    let button = match back {
+        Some(b) => link(&esc(b), "pr gr", "", &h(lang, "relay.pages.sanscpt.goBackToKybernowLink")),
+        None => link("/", "pr gr", "", &h(lang, "relay.pages.introuv.enterACode")),
+    };
+    // Depuis une app, la personne n'héberge sans doute pas ce relais : le guide est pour les autres.
+    let guide = match back {
+        Some(_) => String::new(),
+        None => format!("<p class=\"w-liens\"><a class=\"bt nu\" href=\"{guide}\" rel=\"noopener\"><span>{}</span></a></p>", t(lang, "Installer votre relais", "Install your relay")),
+    };
+    let body = format!("{button}<p class=\"w-aide\">{}</p>{guide}", h(lang, "relay.pages.sanscpt.doYouHostItAccounts"));
+    gate(
+        lang,
+        Gate {
+            title_html: &h(lang, "relay.pages.sanscpt.thisRelayHasNoAccounts"),
+            lead_html: &h(lang, "relay.pages.sanscpt.itStillCarriesSharesAnd"),
+            body: &body,
+            on: true,
+            here: "/compte",
+            ..Gate::default()
+        },
+    )
+}
+
+/// Le jour de la dernière mise à jour de « Ce que ce relais voit et garde » (heure Unix).
+const PRIVACY_DATE: i64 = 1_798_416_000;
+
+/// Ce que dit « Ce que ce relais voit et garde ».
+#[derive(Debug, Clone, Copy)]
+pub struct Privacy<'a> {
+    /// Le relais tient des comptes.
+    pub accounts: bool,
+    /// Qui le tient ; vide : le nom du relais.
+    pub operator: &'a str,
+    /// L'adresse où écrire, si on la connaît.
+    pub contact: &'a str,
+    pub date: &'a str,
+    /// Les précisions que les maquettes ne montrent pas (journaux déposés, certificats).
+    pub details: bool,
 }
 
 /// Ce que le relais voit et garde.
-pub fn privacy(lang: Lang) -> String {
-    let title = t(lang, "Confidentialité du relais", "Relay privacy");
-    let items: [(&str, &str); 7] = [
-        (
-            "Ce relais fait passer KyberNow par internet quand votre appareil n'est pas sur le même réseau que l'ordinateur.",
-            "This relay carries KyberNow over the internet when your device is not on the same network as the computer.",
+pub fn privacy(lang: Lang, accounts: bool) -> String {
+    let date = long_date(lang, PRIVACY_DATE);
+    privacy_with(lang, Privacy { accounts, operator: &ui::host(), contact: "", date: &date, details: true })
+}
+
+pub fn privacy_with(lang: Lang, p: Privacy<'_>) -> String {
+    let k = |key: &str| h(lang, key);
+    let title = k("relay.pages.privacy.whatThisRelaySeesAnd");
+    let updated = h_with(lang, "relay.pages.privacy.runByUpdatedOn", &[("equipe", p.operator), ("date", p.date)]);
+    let line = |what: String, how_long: String| format!("<tr><th scope=\"row\">{what}</th><td>{how_long}</td></tr>");
+    let mut rows = line(k("relay.pages.privacy.rows.0"), k("relay.pages.privacy.rows.1"));
+    if p.accounts {
+        rows.push_str(&line(k("relay.pages.privacy.rows2.0"), k("relay.pages.privacy.rows2.1")));
+        // Les maquettes écrivent « 30 jours » : le relais garde ce journal douze mois (`store::AUDIT_SECS`).
+        rows.push_str(&line(k("relay.pages.privacy.rows3.0"), t(lang, "12 mois", "12 months")));
+    }
+    rows.push_str(&line(k("relay.pages.privacy.rows4.0"), k("relay.pages.privacy.rows4.1")));
+    if p.details {
+        rows.push_str(&line(t(lang, "Journal envoyé par une télé", "Log sent by a TV"), t(lang, "1 heure au plus", "1 hour at most")));
+    }
+    let rights = match (p.accounts, p.contact.is_empty()) {
+        (true, false) => h_with(lang, "relay.pages.privacy.youCanDownloadYourData", &[("adresse", p.contact)]),
+        (true, true) => t(
+            lang,
+            "Vous pouvez télécharger vos données ou supprimer votre compte à tout moment, depuis « Compte et sécurité ».",
+            "You can download your data or delete your account at any time, from “Account and security”.",
         ),
-        (
-            "Les apps KyberNow Link restent chiffrées de bout en bout : le relais ne voit ni l'image, ni le son, ni ce que vous tapez.",
-            "The KyberNow Link apps stay encrypted end to end: the relay sees neither the picture, nor the sound, nor what you type.",
-        ),
-        (
-            "Dans un navigateur aussi, la connexion est chiffrée de bout en bout, jusqu'à l'ordinateur, quand il est à jour (KyberNow 0.11.8 ou plus récent). Avec un ordinateur plus ancien, le relais la déchiffre pour la faire suivre à l'ordinateur. Il n'en garde rien.",
-            "In a browser too, the connection is encrypted end to end, all the way to the computer, when it is up to date (KyberNow 0.11.8 or later). With an older computer, the relay decrypts the connection to pass it on to the computer. It keeps none of it.",
-        ),
-        (
-            "Pour cela, chaque ordinateur a son propre certificat, et les certificats sont inscrits dans des journaux publics (Certificate Transparency) : l'identifiant de l'ordinateur, déjà présent dans ses liens de partage, y figure.",
-            "For this, each computer has its own certificate, and certificates are listed in public logs (Certificate Transparency): the computer's identifier, already present in its share links, appears there.",
-        ),
-        (
-            "Un appareil comme un téléviseur peut déposer ici son journal pour que votre téléphone le reprenne. Il est chiffré sur l'appareil, avec une clé qui n'existe que dans le QR code : le relais ne peut pas le lire. Il le garde en mémoire une heure au plus, et l'efface dès que le téléphone l'a repris.",
-            "A device such as a TV can drop its log here for your phone to pick up. It is encrypted on the device, with a key that only exists in the QR code: the relay cannot read it. It keeps it in memory for one hour at most, and deletes it as soon as the phone has picked it up.",
-        ),
-        (
-            "Pour se protéger des abus, le relais garde dans ses journaux les adresses IP et l'heure des connexions, quelques jours. Il ne garde jamais les codes de partage.",
-            "To protect itself from abuse, the relay keeps IP addresses and connection times in its logs for a few days. It never keeps share codes.",
-        ),
-        (
-            "Le relais public de KyberNow est en France, chez l'auteur de KyberNow. Vous pouvez aussi installer le vôtre.",
-            "The public KyberNow relay is in France, at the KyberNow author's home. You can also install your own.",
-        ),
-    ];
-    let paragraphs: String = items.iter().map(|(f, e)| format!("<p>{}</p>\n", t(lang, f, e))).collect();
+        (false, _) => t(lang, "Ce relais n’a pas de comptes : il ne garde rien sur vous en dehors de ses journaux.", "This relay has no accounts: apart from its logs, it keeps nothing about you."),
+    };
+    let details = if p.details {
+        format!(
+            "<h2>{more}</h2><p>{browser}</p><p>{certificate}</p><p>{log}</p><p>{public}</p>",
+            more = t(lang, "En détail", "In detail"),
+            browser = t(
+                lang,
+                "Dans un navigateur, la connexion est chiffrée de bout en bout, jusqu’à l’ordinateur, quand il a KyberNow 0.11.8 ou plus récent. Avec un ordinateur plus ancien, le relais la déchiffre pour la faire suivre, et n’en garde rien.",
+                "In a browser, the connection is encrypted end to end, all the way to the computer, when it runs KyberNow 0.11.8 or later. With an older computer, the relay decrypts it to pass it on, and keeps none of it.",
+            ),
+            certificate = t(
+                lang,
+                "Pour cela, chaque ordinateur a son propre certificat, inscrit dans des journaux publics (Certificate Transparency). Son identifiant, déjà présent dans ses liens de partage, y figure.",
+                "For this, each computer has its own certificate, listed in public logs (Certificate Transparency). Its identifier, already present in its share links, appears there.",
+            ),
+            log = t(
+                lang,
+                "Une télé peut déposer ici son journal pour que votre téléphone le reprenne. Il est chiffré sur la télé, avec une clé qui n’existe que dans le QR code : le relais ne peut pas le lire, et l’efface dès que le téléphone l’a repris.",
+                "A TV can drop its log here for your phone to pick up. It is encrypted on the TV, with a key that only exists in the QR code: the relay cannot read it, and deletes it as soon as the phone has picked it up.",
+            ),
+            public = t(
+                lang,
+                "Le relais public de KyberNow est en France. Vous pouvez aussi installer le vôtre.",
+                "The public KyberNow relay is in France. You can also install your own.",
+            ),
+        )
+    } else {
+        String::new()
+    };
+    let terms = if p.details && p.accounts {
+        format!(
+            "<p class=\"w-liens\"><a class=\"bt nu\" href=\"/confidentialite?lang={l}\"><span>{privacy}</span></a><a class=\"bt nu\" href=\"/conditions?lang={l}\"><span>{terms}</span></a><a class=\"bt nu\" href=\"{site}\" rel=\"noopener\"><span>{legal}</span></a></p>",
+            l = lang.code(),
+            site = site(lang).legal,
+            legal = t(lang, "Mentions légales", "Legal notice"),
+            privacy = t(lang, "Politique de confidentialité", "Privacy policy"),
+            terms = t(lang, "Conditions d’utilisation", "Terms of use"),
+        )
+    } else {
+        String::new()
+    };
     let body = format!(
-        "<h1>{title}</h1>\n{paragraphs}<p><a href=\"/\">{back}</a></p>",
-        back = t(lang, "Retour à KyberNow Share", "Back to KyberNow Share"),
+        "<h1>{title}</h1><p class=\"d2\">{updated}</p><h2>{h1}</h2><p>{p1}</p><h2>{h2}</h2><p>{p2}</p><h2>{h3}</h2><table class=\"w-tab\"><tbody>{rows}</tbody></table><h2>{h4}</h2><p>{rights}</p>{terms}{details}",
+        h1 = k("relay.pages.privacy.whatPassesThrough"),
+        p1 = k("relay.pages.privacy.thePictureTheSoundAnd"),
+        h2 = k("relay.pages.privacy.whatItSees"),
+        p2 = k("relay.pages.privacy.theIpAddressesOfBoth"),
+        h3 = k("relay.pages.privacy.whatItKeeps"),
+        h4 = k("relay.pages.privacy.yourRights"),
     );
-    simple(lang, &title, "/privacy", &body)
+    ui::reading(lang, &title, "/privacy", &body)
+}
+
+/// « 18 décembre 2026 », `18 December 2026` : le jour (UTC) d'une heure Unix.
+pub fn long_date(lang: Lang, unix: i64) -> String {
+    let (y, m, d) = crate::accounts::pages::civil(unix);
+    let month = month_name(lang, m);
+    match lang {
+        Lang::Fr => format!("{}\u{A0}{month} {y}", if d == 1 { "1er".to_string() } else { d.to_string() }),
+        Lang::En => format!("{d}\u{A0}{month} {y}"),
+    }
+}
+
+/// Le nom d'un mois, de 1 à 12.
+pub fn month_name(lang: Lang, month: i64) -> &'static str {
+    const FR: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+    const EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let i = (month.clamp(1, 12) - 1) as usize;
+    match lang {
+        Lang::Fr => FR[i],
+        Lang::En => EN[i],
+    }
+}
+
+/// Où en est la page d'un journal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogState<'a> {
+    /// Le script le reprend et le déchiffre.
+    Opening,
+    /// Le journal est là : l'appareil, et sa ligne (« 1,2 Mo · 2026-11-27 12:00 UTC »).
+    Ready { device: &'a str, line: &'a str },
+    /// Déjà ouvert, ou plus d'une heure a passé.
+    Gone,
 }
 
 /// La page d'un journal déposé (docs/relais.md, « Dépôt d'un journal ») : son script
 /// (`/assets/journal.js`) lit la clé dans le fragment de l'adresse, reprend le dépôt une fois,
-/// le déchiffre et le décompresse dans le navigateur, puis propose « Enregistrer » et « Partager ».
-/// Les textes de link-ui (« Page ouverte sur le téléphone ») sont écrits ici, dans la langue du
-/// navigateur ; le script les prend dans les attributs `data-*`.
+/// le déchiffre et le décompresse dans le navigateur, puis propose « Enregistrer » et « Envoyer ».
+/// Les textes sont écrits ici, dans la langue du navigateur ; le script les prend dans les
+/// attributs `data-*`.
 pub fn journal(lang: Lang) -> String {
-    let title = t(lang, "Journal de KyberNow Link", "KyberNow Link log");
-    let attr = |fr_text: &str, en: &str| crate::accounts::pages::esc(&t(lang, fr_text, en));
+    journal_with(lang, LogState::Opening)
+}
+
+pub fn journal_with(lang: Lang, state: LogState<'_>) -> String {
+    let k = |key: &str| h(lang, key);
+    let opening = t(lang, "Ouverture du journal…", "Opening the log…");
+    let (title, lead) = match state {
+        LogState::Opening => (opening, String::new()),
+        LogState::Ready { device, .. } => (h_with(lang, "relay.pages.journal.theLogFrom", &[("appareil", device)]), k("relay.pages.journal.itWasDecryptedHereIn")),
+        LogState::Gone => (k("relay.pages.journalE.thisLogIsNoLonger"), k("relay.pages.journalE.itHasAlreadyBeenOpened")),
+    };
+    let hidden = |on: bool| if on { "" } else { " hidden" };
+    let (ready, gone) = (matches!(state, LogState::Ready { .. }), state == LogState::Gone);
+    let line = if let LogState::Ready { line, .. } = state { esc(line) } else { String::new() };
+    let broken = t(lang, "Ce journal ne s’ouvre pas", "This log can’t be opened");
     let body = format!(
-        r#"<h1>{title}</h1>
-<div id="kj" data-gone="{gone}" data-incomplete="{incomplete}" data-failed="{failed}" data-lang="{code}">
-<p id="kj-status" role="status">{opening}</p>
-<div id="kj-ready" hidden>
-<p id="kj-line" class="kj-line"></p>
-<p class="kj-actions"><button id="kj-share" class="btn kn-primary" type="button" hidden>{share}</button><button id="kj-save" class="btn btn-ghost" type="button">{save}</button></p>
-<p>{once}</p>
-</div>
-<p id="kj-error" role="alert" hidden></p>
-</div>
-<script src="{script}" defer></script>"#,
-        gone = attr(
-            "Ce journal n'est plus là : il a déjà été ouvert, ou il a expiré. Envoyez-en un nouveau depuis l'appareil.",
-            "This log is no longer here: it was already opened, or it expired. Send a new one from the device."
-        ),
-        incomplete = attr("Ce lien est incomplet : scannez de nouveau le QR code.", "This link is incomplete: scan the QR code again."),
-        failed = attr("Ce journal n'a pas pu être ouvert : envoyez-en un nouveau depuis l'appareil.", "This log couldn't be opened: send a new one from the device."),
+        "<div id=\"kj\" hidden data-lang=\"{code}\" data-title=\"{ready_title}\" data-title-none=\"{ready_none}\" data-lead=\"{ready_lead}\" data-gone=\"{gone_title}\" data-gone-lead=\"{gone_lead}\" data-incomplete=\"{broken}\" data-incomplete-lead=\"{incomplete}\" data-failed=\"{broken}\" data-failed-lead=\"{failed}\"></div><noscript><p class=\"w-note\">{noscript}</p></noscript><p class=\"w-fich\" data-ready{h1}>{book}<b class=\"mono\" id=\"kj-line\">{line}</b></p><div class=\"act\" data-ready{h1}><button id=\"kj-save\" class=\"bt pr gr\" type=\"button\">{save_icon}<span>{save}</span></button><button id=\"kj-share\" class=\"bt gr\" type=\"button\"{share_hidden}><span>{share}</span></button></div><p class=\"w-note\" data-ready{h1}>{once}</p><a class=\"bt gr\" data-error{h2} href=\"{site}\" rel=\"noopener\"><span>{discover}</span></a>",
         code = lang.code(),
-        opening = t(lang, "Ouverture du journal…", "Opening the log…"),
-        share = t(lang, "Partager", "Share"),
-        save = t(lang, "Enregistrer", "Save"),
-        once = t(lang, "Ce lien ne sert qu'une fois : enregistrez ou partagez le journal maintenant.", "This link only works once: save or share the log now."),
-        script = assets::url("journal.js"),
+        ready_title = k("relay.pages.journal.theLogFrom"),
+        ready_none = t(lang, "Le journal de KyberNow Link", "The KyberNow Link log"),
+        ready_lead = k("relay.pages.journal.itWasDecryptedHereIn"),
+        gone_title = k("relay.pages.journalE.thisLogIsNoLonger"),
+        gone_lead = k("relay.pages.journalE.itHasAlreadyBeenOpened"),
+        incomplete = t(lang, "Le lien est incomplet : scannez de nouveau le QR code.", "The link is incomplete: scan the QR code again."),
+        failed = t(lang, "Envoyez-en un nouveau depuis l’appareil.", "Send a new one from the device."),
+        noscript = t(lang, "Le journal se déchiffre dans votre navigateur : autorisez JavaScript sur cette page.", "The log is decrypted in your browser: allow JavaScript on this page."),
+        h1 = hidden(ready),
+        h2 = hidden(gone),
+        book = pic("carnet"),
+        save_icon = pic("telecharger"),
+        save = k("relay.pages.journal.save"),
+        share_hidden = hidden(ready),
+        share = k("relay.pages.journal.sendToSomebody"),
+        once = k("relay.pages.journal.thisLinkWorksOnlyOnce"),
+        site = site(lang).home,
+        discover = k("relay.pages.journalE.discoverKybernow"),
     );
-    simple(lang, &title, "/", &body)
+    let head = if state == LogState::Opening { format!("\n<script src=\"{}\" defer></script>", assets::url("journal.js")) } else { String::new() };
+    gate(lang, Gate { title_html: &title, lead_html: &lead, body: &body, on: !gone, here: "/", head: &head, ..Gate::default() })
+}
+
+/// Un avis au-dessus d'un formulaire : une erreur, ou une bonne nouvelle.
+pub fn notice_line(html: &str, ok: bool) -> String {
+    if html.is_empty() {
+        String::new()
+    } else if ok {
+        format!("<p class=\"w-info\" role=\"status\">{}<span>{html}</span></p>", dot(""))
+    } else {
+        error(html, "").replacen("class=\"p-err\"", "class=\"p-err w-seul\" role=\"alert\"", 1)
+    }
 }
 
 #[cfg(test)]
@@ -397,18 +455,25 @@ mod tests {
         out
     }
 
+    fn offer() -> Home {
+        Home { accounts: true, sign_up: true, sso: vec![("Studio <b>".into(), "/compte/sso/0?lang=fr".into())] }
+    }
+
     fn pages(lang: Lang) -> Vec<(&'static str, String)> {
         vec![
-            ("home", home(lang, None)),
-            ("home/bad", home(lang, Some(Notice::BadCode))),
-            ("home/unknown", home(lang, Some(Notice::Unknown))),
-            ("home/too_many", home(lang, Some(Notice::TooMany))),
-            ("offline", offline(lang)),
-            ("not_answering", not_answering(lang)),
+            ("home", home(lang, None, "", &offer())),
+            ("home/sans-comptes", home(lang, None, "", &Home::default())),
+            ("home/bad", home(lang, Some(Notice::BadCode), "", &offer())),
+            ("home/unknown", home(lang, Some(Notice::Unknown), "", &offer())),
+            ("home/too_many", home(lang, Some(Notice::TooMany), "", &offer())),
+            ("offline", offline(lang, "/j/123456?lang=fr", "/")),
+            ("not_answering", not_answering(lang, "/link/", "/")),
+            ("relay_busy", relay_busy(lang, "/compte")),
             ("not_found", not_found(lang)),
             ("no_accounts", no_accounts(lang, None)),
             ("no_accounts/back", no_accounts(lang, Some("kybernow://compte?erreur=sans_comptes&etat=abc"))),
-            ("privacy", privacy(lang)),
+            ("privacy", privacy(lang, true)),
+            ("privacy/sans-comptes", privacy(lang, false)),
         ]
     }
 
@@ -431,60 +496,60 @@ mod tests {
 
     #[test]
     fn typographie_francaise() {
-        let page = home(Lang::Fr, Some(Notice::TooMany));
-        assert!(page.contains("Rejoindre avec un code"));
-        assert!(page.contains("d'essais de code\u{202F}: réessayez"));
-        assert!(page.contains("«\u{202F}Rejoindre avec un code\u{202F}»"));
-        assert!(home(Lang::En, None).contains("Join with a code"));
-        // Jamais d'espace ordinaire devant : ; ! ? en français, ni de tiret cadratin.
-        for (name, page) in pages(Lang::Fr) {
-            let text = text_of(&page);
-            for bad in [" :", " ;", " !", " ?", "« ", " »"] {
-                assert!(!text.contains(bad), "{name} : « {bad} » dans le texte");
-            }
-        }
+        // Jamais d'espace ordinaire devant : ; ! ? en français, ni de tiret cadratin, ni d'apostrophe droite.
         for lang in [Lang::Fr, Lang::En] {
             for (name, page) in pages(lang) {
+                let text = text_of(&page);
+                if lang == Lang::Fr {
+                    for bad in [" :", " ;", " !", " ?", "« ", " »"] {
+                        assert!(!text.contains(bad), "{name} : « {bad} » dans le texte");
+                    }
+                }
                 assert!(!page.contains('\u{2014}'), "{name} : tiret cadratin");
+                assert!(!text.contains('\''), "{name} : apostrophe droite");
             }
         }
     }
 
     #[test]
-    fn l_accueil_garde_l_essentiel() {
-        let fr = home(Lang::Fr, None);
-        let en = home(Lang::En, None);
-        // Le logo, le champ du code, « Découvrir KyberNow » et la confidentialité : rien d'autre.
+    fn l_accueil() {
+        let (fr, en) = (home(Lang::Fr, None, "", &offer()), home(Lang::En, None, "", &offer()));
         assert_eq!(fr.matches("<h1").count(), 1);
-        assert!(fr.contains(r#"alt="KyberNow Share""#));
-        assert!(fr.contains("Rejoindre avec un code") && en.contains("Join with a code"));
+        assert!(fr.contains("Rejoindre un ordinateur") && en.contains("Join a computer"));
         assert!(fr.contains(r#"<form method="get" action="/j">"#));
         assert!(fr.contains(r#"name="code""#) && fr.contains(r#"inputmode="numeric""#));
-        assert!(fr.contains(r#"href="/privacy""#) && fr.contains(">Confidentialité<") && en.contains(">Privacy<"));
-        for page in [&fr, &en] {
-            assert!(!page.contains("<header") && !page.contains("<footer") && !page.contains("<section"));
-        }
+        assert!(fr.contains(r#"name="lang" value="fr""#) && en.contains(r#"name="lang" value="en""#));
+        assert!(fr.contains(r#"href="/privacy?lang=fr""#) && fr.contains("/compte/inscription?lang=fr"));
+        assert!(fr.contains("Studio &lt;b&gt;") && !fr.contains("Studio <b>"));
+        // Sans comptes, rien n'y mène.
+        let without = home(Lang::Fr, None, "", &Home::default());
+        assert!(!without.contains("/compte"));
+        let closed = home(Lang::Fr, None, "", &Home { sign_up: false, ..offer() });
+        assert!(closed.contains("/compte/connexion") && !closed.contains("/compte/inscription"));
     }
 
     #[test]
     fn liens_vers_le_site_dans_la_langue_de_la_page() {
-        let fr = home(Lang::Fr, None);
+        let (fr, en) = (home(Lang::Fr, None, "", &offer()), home(Lang::En, None, "", &offer()));
         assert!(fr.contains(r#"href="https://www.kybernow.app/""#) && fr.contains("Découvrir KyberNow"));
-        let en = home(Lang::En, None);
         assert!(en.contains(r#"href="https://www.kybernow.app/en/""#) && en.contains("Discover KyberNow"));
-        // Les autres pages gardent leurs liens vers le site et le changement de langue.
-        assert!(privacy(Lang::Fr).contains(r#"href="https://www.kybernow.app/mentions-legales/""#));
-        assert!(privacy(Lang::En).contains(r#"href="https://www.kybernow.app/en/legal/""#));
-        assert!(privacy(Lang::Fr).contains(r#"href="/privacy?lang=en""#));
-        // Le formulaire redonne la langue à /j.
-        assert!(fr.contains(r#"name="lang" value="fr""#) && en.contains(r#"name="lang" value="en""#));
+        assert!(privacy(Lang::Fr, true).contains(r#"href="https://www.kybernow.app/mentions-legales/""#));
+        assert!(privacy(Lang::En, true).contains(r#"href="https://www.kybernow.app/en/legal/""#));
+        assert!(privacy(Lang::Fr, true).contains(r#"href="/privacy?lang=en""#));
+    }
+
+    #[test]
+    fn dates_en_mots() {
+        assert_eq!(long_date(Lang::Fr, 1_797_552_000), "18\u{A0}décembre 2026");
+        assert_eq!(long_date(Lang::En, 1_797_552_000), "18\u{A0}December 2026");
+        assert_eq!(long_date(Lang::Fr, 0), "1er\u{A0}janvier 1970");
     }
 
     #[test]
     fn pas_de_liste_de_plateformes_dans_le_texte() {
         // Message agnostique : « votre ordinateur sur tous vos appareils ».
         for lang in [Lang::Fr, Lang::En] {
-            let text = text_of(&home(lang, None));
+            let text = text_of(&home(lang, None, "", &offer()));
             for platform in ["Windows", "macOS", "Android", "Linux", "iPhone", "iPad", "Apple TV", "webOS", "Raspberry", "Steam Deck", "tvOS"] {
                 assert!(!text.contains(platform), "{platform} dans le texte de présentation");
             }
@@ -495,6 +560,9 @@ mod tests {
     fn rien_qui_suive_ou_qui_charge_du_dehors() {
         for lang in [Lang::Fr, Lang::En] {
             for (name, page) in pages(lang) {
+                // Un seul script, celui de l'accueil, servi par le relais ; rien en ligne.
+                let script = format!("<script src=\"{}\"></script>", assets::url("accueil.js"));
+                let page = page.replace(&script, "");
                 for bad in ["<script", "<iframe", "style=", "onclick=", "onload=", "<form method=\"post\"", "analytics", "cookie"] {
                     assert!(!page.contains(bad), "{name} : {bad}");
                 }
@@ -517,7 +585,7 @@ mod tests {
                 let mut found = 0;
                 for part in page.split("/assets/").skip(1) {
                     let file = part.split('?').next().unwrap();
-                    assert!(assets::get(file).is_some(), "{name} : /assets/{file} n'est pas servi");
+                    assert!(assets::get(file).is_some(), "{name} : /assets/{file} n’est pas servi");
                     assert!(part[file.len()..].starts_with(&format!("?v={}", assets::version())), "{name} : {file} sans version");
                     found += 1;
                 }
@@ -530,18 +598,17 @@ mod tests {
     fn mots_du_site_qu_on_n_ecrit_plus() {
         // docs/ton-du-site.md : les mots creux et les tournures bannies.
         for lang in [Lang::Fr, Lang::En] {
-            let text = text_of(&home(lang, None)).to_lowercase();
+            let text = text_of(&home(lang, None, "", &offer())).to_lowercase();
             for word in ["fluide", "fluidité", "révolutionn", "puissant", "ultime", "seamless", "effortless", "next-gen", "sans compromis", "expérience", "écosystème", "solution"] {
-                assert!(!text.contains(word), "« {word} » dans l'accueil");
+                assert!(!text.contains(word), "« {word} » dans l’accueil");
             }
         }
     }
 
     #[test]
     fn la_page_d_un_journal() {
-        for (lang, title, gone) in [(Lang::Fr, "Journal de KyberNow Link", "Ce journal n&#39;est plus là"), (Lang::En, "KyberNow Link log", "This log is no longer here")] {
+        for lang in [Lang::Fr, Lang::En] {
             let page = journal(lang);
-            assert!(page.contains(title) && page.contains(gone), "{page}");
             // Un seul script, celui du relais, versionné ; rien en ligne, rien d'ailleurs.
             assert_eq!(page.matches("<script").count(), 1);
             assert!(page.contains(&format!("<script src=\"{}\" defer></script>", assets::url("journal.js"))));
@@ -551,17 +618,22 @@ mod tests {
             for abs in page.split("https://").skip(1) {
                 assert!(abs.starts_with("www.kybernow.app/"), "lien vers {}", &abs[..abs.len().min(30)]);
             }
-            for id in ["kj", "kj-status", "kj-ready", "kj-line", "kj-share", "kj-save", "kj-error"] {
+            for id in ["kj", "kj-line", "kj-share", "kj-save"] {
                 assert!(page.contains(&format!("id=\"{id}\"")), "{id}");
             }
+            assert_eq!(page.matches(" data-ready hidden").count(), 3, "rien n'est montré avant le script");
+            assert!(page.contains(&format!("data-lang=\"{}\"", lang.code())));
         }
-        assert!(journal(Lang::Fr).contains("data-lang=\"fr\"") && journal(Lang::En).contains("data-lang=\"en\""));
+        assert!(journal(Lang::Fr).contains("Ce journal n’est plus là") && journal(Lang::En).contains("This log is no longer here"));
+        let ready = journal_with(Lang::Fr, LogState::Ready { device: "Télé <b>", line: "1 Ko" });
+        assert!(ready.contains("Le journal de Télé &lt;b&gt;") && !ready.contains("data-ready hidden"));
     }
 
     #[test]
     fn le_champ_du_code_ne_prend_le_curseur_qu_apres_un_refus() {
-        assert!(!home(Lang::Fr, None).contains("autofocus"));
-        assert!(home(Lang::Fr, Some(Notice::Unknown)).contains("autofocus"));
-        assert!(home(Lang::En, Some(Notice::BadCode)).contains(r#"role="alert""#));
+        assert!(!home(Lang::Fr, None, "", &offer()).contains("autofocus"));
+        let again = home(Lang::Fr, Some(Notice::Unknown), "12 34<b>5678", &offer());
+        assert!(again.contains("autofocus") && again.contains("value=\"123456\""));
+        assert!(home(Lang::En, Some(Notice::BadCode), "", &offer()).contains("The code has six digits."));
     }
 }

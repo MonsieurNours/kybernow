@@ -79,7 +79,7 @@ fn inscription_sur_une_adresse_prise_ne_change_pas_le_compte_d_un_autre() {
     victim.post("/compte/inscription?lang=fr", &[("name", "Léa"), ("email", "lea@exemple.org"), ("password", PASSWORD), ("conditions", "1")]);
     let mut thief = w.browser_at("198.51.100.66");
     let r = thief.post("/compte/inscription?lang=fr", &[("name", "X"), ("email", "lea@exemple.org"), ("password", "un autre mot long"), ("conditions", "1")]);
-    assert_eq!(location(&r), "/compte/verifier?lang=fr", "même réponse qu'une inscription");
+    assert_eq!(location(&r), "/compte/verifier?lang=fr", "même réponse qu’une inscription");
     let r = thief.post("/compte/verifier?lang=fr", &[("action", "changer"), ("email", "voleur@exemple.org")]);
     assert_eq!(r.status, 200);
     assert!(w.acc.db().account_by_email("lea@exemple.org").unwrap().is_some(), "le compte de Léa garde son adresse");
