@@ -4,6 +4,10 @@ English · [Français](CHANGELOG.md)
 
 English translation of `CHANGELOG.md`. The release notes published on GitHub, and shown by the computer's console and the Mac app before installing, come from the French file; add each new section to both files.
 
+## Next version
+
+- **Linux: “Send the log” without an e-mail app.** The app now offers “Download the log”: you choose where to save it, and the place stays on screen. A log already saved is no longer replaced. A contribution from e4glenight.
+
 ## 0.13.5
 
 - **Linux Station: the computer opens in a browser.** “Open in the browser” said that the computer's server was not responding, and your guests could not join you from their browser: a component was missing from the packages. Updating the Station is enough.

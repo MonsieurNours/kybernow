@@ -5,6 +5,10 @@
 Chaque section devient les notes de la version publiée sur GitHub : la
 console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
+## Prochaine version
+
+- **Linux : « Envoyer le journal » sans app d'e-mail.** L'app propose maintenant « Télécharger le journal » : vous choisissez où l'enregistrer, et l'endroit reste affiché. Un journal déjà enregistré n'est plus remplacé. Une contribution d'e4glenight.
+
 ## 0.13.5
 
 - **Station Linux : l'ordinateur s'ouvre dans un navigateur.** « Ouvrir dans le navigateur » répondait que le serveur de l'ordinateur ne répondait pas, et vos invités ne pouvaient pas vous rejoindre depuis leur navigateur : il manquait un composant dans les paquets. Il suffit de mettre à jour la Station.
