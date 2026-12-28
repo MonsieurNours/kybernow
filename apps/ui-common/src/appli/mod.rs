@@ -380,6 +380,8 @@ impl Ui {
         let mut u = Ui::new(place, size, world);
         u.at = at;
         u.settle();
+        let home = bloc::home(place, size, u.wide());
+        u.block.set_place(if u.desk() { home } else { bloc::near(home, true, false) });
         u
     }
 

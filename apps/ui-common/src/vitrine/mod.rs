@@ -200,6 +200,8 @@ struct Show<'a> {
     now: f64,
     replies: Vec<(f64, Reply)>,
     deaf: bool,
+    /// Les ordinateurs qui ne montrent pas leurs titres.
+    untitled: Vec<String>,
     /// La connexion ouvre un titre.
     titled: bool,
     lost: Option<&'static str>,
@@ -233,7 +235,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     ui.block.set_dark(ui.dark);
     ui.block.set_surface(t.size.0 as f64, t.size.1 as f64, t.k as f64);
     let slab = gl.slab();
-    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, titled: false, lost: None, data, place };
+    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place };
     p.frame(false);
     p.advance(s.arrival);
     let mut before = "attend".to_string();
@@ -389,6 +391,11 @@ impl Show<'_> {
             // Une commande des maquettes, sans équivalent à l'écran : seules celles qui ne changent rien passent.
             "js" if v.starts_with("Session.active?.etat") || v.starts_with("document.dispatchEvent") || v.contains("scrollLeft") => {}
             "js" if v.starts_with("PARC.teinte.main=") => { self.ui.world.machines[0].tint = if v.contains("glacier") { Tint::Glacier } else { Tint::Spectre } }
+            // « Montrer les titres sur l'accueil », coupé pour un ordinateur ou pour tous.
+            "js" if v.contains("PARC.sans") => {
+                let id = v.strip_prefix("PARC.sans.").and_then(|v| v.split('=').next()).map(String::from);
+                for m in self.ui.world.machines.iter_mut().filter(|m| id.as_ref().is_none_or(|i| *i == m.id)) { m.titles = Titles::Hidden; self.untitled.push(m.id.clone()) }
+            }
             _ => return Err(format!("geste inconnu : {g}")),
         }
         Ok(())
@@ -419,6 +426,7 @@ impl Show<'_> {
             "ecran" | "suite" => self.replies.push((self.now + 500.0, Reply::Ask(k == "ecran"))),
             _ => return Err(format!("situation inconnue : {k}")),
         }
+        for m in w.machines.iter_mut().filter(|m| self.untitled.contains(&m.id)) { m.titles = Titles::Hidden }
         let size = self.ui.size;
         let mut ui = Ui::starting_at(self.place, size, w, show);
         ui.dark = dark;
