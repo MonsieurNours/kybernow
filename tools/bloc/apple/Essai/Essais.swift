@@ -54,7 +54,7 @@ struct EssaisView: View {
         // 11. Au retour, opaque seulement une fois pleine.
         var translucide = 0, faux = 0
         b.onFrame = { f in
-            let o = (b.layer.sublayers?.first as? CAMetalLayer)?.isOpaque ?? true
+            guard let o = (b.layer.sublayers?.first as? CAMetalLayer)?.isOpaque else { return }   // au passage à la vidéo : une couche ordinaire
             if f.cover < 1 { translucide += 1; if o { faux += 1 } }
         }
         b.close()
@@ -117,6 +117,19 @@ struct EssaisView: View {
         dit("douze blocs, une bibliothèque", moteurs == 1, "\(moteurs)")
         let vignette = CrystalBlock(place: .init(x: 21, y: 21, side: 42))
         dit("une vignette n'a pas de moteur", await lit { vignette.engine == nil })
+        // Créé à zéro avant la mise en page, puis agrandi : un moteur, une surface, le bloc vivant.
+        let petit = CrystalBlock(place: .init(x: 0, y: 0, side: 0))
+        petit.setPicture(Self.entree)
+        blocks.append(petit)
+        await dort(200)
+        let avant = await lit { petit.engine == nil }
+        var vues: [UInt8] = []
+        petit.onFrame = { vues.append($0.program) }
+        petit.move(to: .init(x: 300, y: 200, side: 200), ms: 200)
+        await dort(500)
+        let vivant = await lit { petit.engine != nil && (petit.layer.sublayers ?? []).count == 1 && petit.layer.sublayers?.first is CAMetalLayer }
+        dit("créé à zéro, agrandi : vivant", avant && vivant && vues.last == 0 && vues.count > 10, "\(vues.count) images")
+        petit.onFrame = nil
         let apres = await lit { () -> Int in plusieurs[0].engine?.library.trim(); return plusieurs[0].engine?.library.textures.count ?? -1 }
         plusieurs[0].setAlive(false)
         await dort(300)

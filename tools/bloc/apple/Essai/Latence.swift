@@ -26,7 +26,7 @@ private final class BancView: NSView {
     private let fil = DispatchQueue(label: "video", qos: .userInteractive)
     private var horloge: DispatchSourceTimer?
     private let lock = NSLock()
-    private var temps: [Double] = []
+    private var temps: [(quand: Double, ms: Double)] = []
     private var bloc: CrystalBlock?
     private var vue: CrystalBlockView?
 
@@ -34,7 +34,11 @@ private final class BancView: NSView {
         guard let window, horloge == nil else { return }
         wantsLayer = true
         video.device = device
+        // Comme la vraie session (KyberKit/VideoRenderer.swift) : format, couleur, opacité, sans synchro verticale.
         video.isOpaque = true
+        video.pixelFormat = .bgra8Unorm
+        video.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        video.framebufferOnly = true
         layer!.addSublayer(video)
         video.displaySyncEnabled = CommandLine.arguments.contains("--synchro")
         let h = DispatchSource.makeTimerSource(flags: .strict, queue: fil)
@@ -62,7 +66,7 @@ private final class BancView: NSView {
         let t = CACurrentMediaTime()
         d.addPresentedHandler { [weak self] d in
             guard let self, d.presentedTime > 0 else { return }
-            self.lock.withLock { self.temps.append((d.presentedTime - t) * 1000) }
+            self.lock.withLock { self.temps.append((t, (d.presentedTime - t) * 1000)) }
         }
         c.present(d)
         c.commit()
@@ -70,7 +74,6 @@ private final class BancView: NSView {
 
     @MainActor private func run() async {
         func dort(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
-        func mesure(_ s: Double = 3) async -> [Double] { await dort(0.4); lock.withLock { temps = [] }; await dort(s); return lock.withLock { temps.sorted() } }
         func dit(_ nom: String, _ l: [Double]) {
             guard l.count > 10 else { return print("LATENCE \(nom) : rien") }
             print(String(format: "LATENCE %@ : moyenne %.2f ms, médiane %.2f, 95 %% sous %.2f (%d images)", nom, l.reduce(0, +) / Double(l.count), l[l.count / 2], l[l.count * 95 / 100], l.count))
@@ -84,36 +87,45 @@ private final class BancView: NSView {
         }
         devant()
         await dort(1)
-        // Après toute surface posée sur la vidéo, le système met une à deux secondes à revenir au chemin direct. D'où un
-        // témoin, une couche de couleur sans bloc, et deux moments : juste après, puis une fois établi.
+        // Le vrai scénario : le bloc est à l'accueil depuis un moment, puis une connexion, le fondu devant la vidéo, et il part. Un
+        // bloc créé juste avant fausserait tout : son premier dessin fait manquer une échéance au système, qui met deux secondes à
+        // se resserrer. Témoin : une couche de couleur, avec le même fondu. En alternance, trois fois.
         var l: [String: [Double]] = [:]
-        for i in 1 ... 3 {
-            for avec in i % 2 == 0 ? [true, false] : [false, true] {
-                let v: NSView
-                if avec {
-                    let b = CrystalBlock(place: .init(x: 300, y: 300, side: 300)), c = CrystalBlockView(b)
-                    var la = false
-                    b.onPhase = { la = $0 == .gone }
-                    c.frame = bounds
-                    addSubview(c)
-                    (bloc, vue, v) = (b, c, c)
-                    b.open(); b.videoReady()
-                    while !la { await dort(0.02) }
-                } else {
-                    v = NSView(frame: bounds)
-                    v.wantsLayer = true
-                    v.layer?.backgroundColor = CGColor(red: 0.2, green: 0.1, blue: 0.4, alpha: 1)
-                    addSubview(v)
-                    await dort(0.9)
-                    v.isHidden = true
-                }
-                let nom = avec ? "bloc parti" : "témoin"
-                l[nom + ", 2 premières secondes", default: []] += await mesure(1.6)
+        for i in 0 ..< 6 {
+            let avec = i % 2 == 0, v: NSView, fin: Double
+            if avec {
+                let b = CrystalBlock(place: .init(x: 300, y: 300, side: 300)), c = CrystalBlockView(b)
+                var la = false
+                b.onPhase = { la = $0 == .gone }
+                c.frame = bounds
+                addSubview(c)
+                (bloc, vue, v) = (b, c, c)
+                await dort(3)
+                b.open(); b.videoReady()
+                while !la { await dort(0.005) }
+                fin = CACurrentMediaTime()
+            } else {
+                v = NSView(frame: bounds)
+                v.wantsLayer = true
+                v.layer?.backgroundColor = CGColor(red: 0.2, green: 0.1, blue: 0.4, alpha: 1)
+                addSubview(v)
                 await dort(1)
-                l[nom + ", ensuite", default: []] += await mesure(2)
-                v.removeFromSuperview()
-                await dort(0.5)
+                let a = CABasicAnimation(keyPath: "opacity")
+                a.fromValue = 1; a.toValue = 0; a.duration = 0.42
+                v.layer?.opacity = 0
+                v.layer?.add(a, forKey: "fondu")
+                await dort(0.42)
+                v.isHidden = true
+                fin = CACurrentMediaTime()
             }
+            await dort(3)
+            for (t, ms) in lock.withLock({ temps }) {
+                for (moment, de, à) in [("1 pendant le fondu", -0.4, 0.0), ("2 première seconde", 0.0, 1.0), ("3 ensuite", 1.0, 3.0)] where t >= fin + de && t < fin + à {
+                    l["\(moment), \(avec ? "bloc" : "témoin")", default: []].append(ms)
+                }
+            }
+            v.removeFromSuperview()
+            await dort(1)
         }
         for k in l.keys.sorted() { dit(k, l[k]!.sorted()) }
         print("LATENCE fin")

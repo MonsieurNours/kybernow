@@ -45,6 +45,8 @@ final class CrystalBlock: @unchecked Sendable {
     private(set) var engine: CrystalBlockEngine?
     private var metal: CAMetalLayer?
     private var still: CrystalBlockStill?
+    /// Le dessin est en panne : l'image fixe est là pour de bon, pas seulement le temps que la vignette grandisse.
+    private var failed = false
     private var size = CGSize.zero
     private var scale: CGFloat = 1
     /// L'image de l'ordinateur, et sa version pour la carte.
@@ -86,12 +88,19 @@ final class CrystalBlock: @unchecked Sendable {
     private func load() {
         let wants = kn_block_wants(state)
         // Une vignette ne demande rien : l'image fixe, sans moteur.
-        guard wants != 0 else { return fall() }
+        guard wants != 0 else { return fix() }
         do {
             let library = try CrystalBlockLibrary.shared(assets)
             if wants & 1 != 0 { try library.prepare(look, live: true) }
             if wants & 2 != 0 { try library.prepare(look, live: false) }
             engine = CrystalBlockEngine(library)
+            picture = image.flatMap { library.makePicture($0) }
+            laid = false
+            if let s = still {
+                // La vignette a grandi : le dessin prend la place de l'image fixe.
+                still = nil
+                CrystalBlockStill.quietly { s.layer.removeFromSuperlayer(); layer.isHidden = false }
+            }
         } catch {
             NSLog("bloc : %@", String(describing: error))
             fall()
@@ -100,9 +109,17 @@ final class CrystalBlock: @unchecked Sendable {
 
     /// Rien ne peut être dessiné : les images fixes, et des fondus à la place des gestes.
     private func fall() {
+        failed = true
+        kn_block_set_still(state, true)
+        fix()
+    }
+
+    /// Les images fixes prennent la place du dessin : une panne, ou une vignette.
+    private func fix() {
         engine = nil
         picture = nil
-        kn_block_set_still(state, true)
+        latest = nil
+        guard still == nil else { return }
         let s = CrystalBlockStill(assets)
         s.setPicture(image)
         still = s
@@ -119,6 +136,8 @@ final class CrystalBlock: @unchecked Sendable {
     private func call(_ body: @escaping (CrystalBlock) -> Bool) {
         CrystalBlockClock.shared.perform { [weak self] in
             guard let self, body(self) else { return }
+            // Créé en vignette, ou à zéro avant la mise en page, et agrandi depuis.
+            if self.still != nil, !self.failed, kn_block_wants(self.state) != 0 { self.load() }
             self.dirty = true
             self.wake()
         }
@@ -278,6 +297,12 @@ final class CrystalBlock: @unchecked Sendable {
         latest = f
         guard !asking else { return }
         if surface.drawableSize != s { surface.drawableSize = s }
+        #if os(macOS)
+        // Pendant le fondu devant la vidéo, une surface synchronisée à l'écran retarde celle du dessous (mesuré : 18 à 25 ms au
+        // lieu de 9 à 10). L'horloge de l'écran donne déjà la cadence, et le compositeur réunit les deux : rien ne se déchire.
+        let alone = f.cover >= 1 && now != .handing
+        if surface.displaySyncEnabled != alone { surface.displaySyncEnabled = alone }
+        #endif
         asking = true
         surfaces.async { [weak self] in
             let d = surface.nextDrawable()

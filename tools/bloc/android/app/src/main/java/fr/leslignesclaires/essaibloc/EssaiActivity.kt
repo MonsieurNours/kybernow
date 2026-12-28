@@ -26,7 +26,9 @@ import fr.leslignesclaires.kybernow.block.CrystalBlockView.Tint
 
 /**
  * L'écran d'essai du bloc. `--ez mesure true` joue une suite de gestes et écrit ses chiffres dans le journal (MESURE),
- * démarrage compris ; `--ez panne true` : aucune image ne se lit, les phases doivent avancer quand même.
+ * démarrage compris. `--es panne images|moteur|contexte` : les images ne se lisent pas, OpenGL ES manque, ou le
+ * contexte est perdu en pleine ouverture ; les phases doivent avancer quand même. `--ez petit true` : le bloc naît à zéro,
+ * puis grandit.
  */
 class EssaiActivity : Activity() {
     companion object { init { System.loadLibrary("kybernow_block") } }
@@ -51,9 +53,12 @@ class EssaiActivity : Activity() {
         super.onCreate(b)
         val image = assets.open("bloc/entree.webp").use(BitmapFactory::decodeStream)
         val mesure = intent.getBooleanExtra("mesure", false)
-        val panne = intent.getBooleanExtra("panne", false)
-        bloc = CrystalBlockView(this, place()) { if (panne) error("panne demandée") else assets.open("bloc/$it.webp") }
-        if (mesure || panne) place().let { bloc.startup(Startup.Normal, BlockPlace(it.x, it.y + 80, 132.0), it) }
+        val panne = intent.getStringExtra("panne")
+        val petit = intent.getBooleanExtra("petit", false)
+        if (panne == "moteur") CrystalBlockView.breakEngine()
+        bloc = CrystalBlockView(this, if (petit) BlockPlace(0.0, 0.0, 0.0) else place()) { if (panne == "images") error("panne demandée") else assets.open("bloc/$it.webp") }
+        if (petit) main.postDelayed({ bloc.setPlace(place(), 300.0) }, 1000)
+        if ((mesure || panne != null) && !petit) place().let { bloc.startup(Startup.Normal, BlockPlace(it.x, it.y + 80, 132.0), it) }
         bloc.setPicture(image)
         bloc.onFrame = { synchronized(temps) { temps.add(System.nanoTime()) } }
         bloc.onPhase = { Log.i("ESSAI", "phase $it"); if (it == CrystalBlockView.Phase.Rest) video.visibility = View.INVISIBLE }
@@ -81,7 +86,7 @@ class EssaiActivity : Activity() {
             addView(bloc, MATCH_PARENT, MATCH_PARENT)
             addView(bas, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         })
-        if (mesure || panne) mesure()
+        if (mesure || panne != null || petit) mesure(panne)
     }
 
     private fun bandes() = bloc.setStage(0.0, 0.0, bloc.width / dp.toDouble(), bloc.height / dp.toDouble())
@@ -94,7 +99,7 @@ class EssaiActivity : Activity() {
         "%d images, %.0f/s ; écart médian %.1f ms, 99 %% sous %.1f, au plus %.1f".format(temps.size, 1000 / e[e.size / 2], e[e.size / 2], e[minOf(e.size - 1, e.size * 99 / 100)], e.last())
     }
 
-    private fun mesure() {
+    private fun mesure(panne: String?) {
         var quand = 2500L
         main.postDelayed({ Log.i("MESURE", "démarrage : ${lit()}") }, 2300)
         fun etape(nom: String, ms: Long, geste: () -> Unit = {}) {
@@ -104,7 +109,10 @@ class EssaiActivity : Activity() {
             main.postDelayed({ Log.i("MESURE", "$nom : ${lit()} ; processeur ${(Process.getElapsedCpuTime() - c) * 100 / ms} %") }, quand - 5)
         }
         etape("repos", 3000) { bandes() }
-        etape("ouverture", 1400) { bloc.open() }
+        etape("ouverture", 1400) {
+            bloc.open()
+            if (panne == "contexte") main.postDelayed({ CrystalBlockView.lost = true }, 700)
+        }
         etape("dans l'image", 1500)
         etape("passage à la vidéo", 800) { video.visibility = View.VISIBLE; bloc.videoReady() }
         etape("pendant la session", 2000)

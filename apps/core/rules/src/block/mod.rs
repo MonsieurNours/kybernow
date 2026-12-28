@@ -238,6 +238,8 @@ pub struct Block {
     pictures: bool,
     /// Rien ne peut être dessiné, ou vignette : l'état avance, l'app montre des images fixes.
     still: bool,
+    /// Encore trop petit pour être dessiné par la carte ([`Block::grow`]).
+    thumbnail: bool,
     /// La carte n'a pas suivi : en images jusqu'à la prochaine connexion.
     tired: bool,
     tired_runs: u32,
@@ -294,7 +296,8 @@ impl Block {
             fixed: false,
             veil: 1.0,
             pictures: false,
-            still: place.side <= THUMBNAIL,
+            still: false,
+            thumbnail: place.side <= THUMBNAIL,
             tired: false,
             tired_runs: 0,
             slow: 0,
@@ -413,12 +416,27 @@ impl Block {
     /// perdu) : les gestes deviennent des fondus et les phases avancent quand
     /// même, une connexion n'attend jamais le dessin. L'app montre des images fixes.
     pub fn set_still(&mut self, on: bool) {
-        self.still = on || self.side.now <= THUMBNAIL;
+        self.still = on;
+    }
+
+    /// Le niveau fixe, imposé ou parce que le bloc est une vignette.
+    fn is_still(&self) -> bool {
+        self.still || self.thumbnail
+    }
+
+    /// Un bloc créé en vignette, ou à zéro avant la mise en page, devient
+    /// vivant dès qu'on lui donne une vraie taille ; l'app crée alors son moteur
+    /// ([`Block::wants_live`] change). Il le reste ensuite : rapetisser n'est
+    /// qu'un geste, la surface existe déjà.
+    fn grow(&mut self, side: f64) {
+        if side > THUMBNAIL {
+            self.thumbnail = false;
+        }
     }
 
     /// Des fondus à la place des gestes.
     fn calm(&self) -> bool {
-        self.reduced || self.still
+        self.reduced || self.is_still()
     }
 
     /// Où la session montre la vidéo : elle y tient entière, bandes noires
@@ -441,6 +459,7 @@ impl Block {
     // MARK: - Au repos
 
     pub fn set_place(&mut self, p: Place) {
+        self.grow(p.side);
         self.x.set(p.x);
         self.y.set(p.y);
         self.side.set(p.side);
@@ -448,6 +467,7 @@ impl Block {
 
     /// Glisse vers une place, courbe `out` (340 à 560 ms dans les maquettes).
     pub fn move_to(&mut self, p: Place, ms: f64) {
+        self.grow(p.side);
         let ms = if self.calm() { 0.0 } else { ms };
         for (v, to) in [(&mut self.x, p.x), (&mut self.y, p.y), (&mut self.side, p.side)] {
             v.go(to, ms, CURVE_OUT);
@@ -646,6 +666,7 @@ impl Block {
     /// Le démarrage de l'app. La première image est celle que montrait le
     /// système : le bloc éteint, en images, à `from`.
     pub fn startup(&mut self, kind: Startup, from: Place, to: Place) {
+        self.grow(to.side);
         self.set_place(from);
         self.alive.set(0.0);
         self.beam.set(0.0);
@@ -695,7 +716,7 @@ impl Block {
 
     /// Le programme du moment.
     pub fn program(&self) -> Program {
-        if self.still {
+        if self.is_still() {
             Program::Still
         } else if self.pictures || self.tired || self.fixed || self.launch || self.shape == Shape::Stele {
             Program::Pictures
@@ -737,7 +758,7 @@ impl Block {
 
     /// Le bloc vivant peut servir : lire ses textures avant la première image.
     pub fn wants_live(&self) -> bool {
-        self.shape == Shape::Block && !self.still && !self.pictures && !self.fixed && (!self.tired || self.tired_runs < TIRED_MAX)
+        self.shape == Shape::Block && !self.is_still() && !self.pictures && !self.fixed && (!self.tired || self.tired_runs < TIRED_MAX)
     }
 
     /// Avance jusqu'à l'heure `now` et rend l'image à dessiner.
