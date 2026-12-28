@@ -16,6 +16,9 @@ mod autotest;
 /// « Recevoir d'un autre appareil » : le paquet rapproché par le cœur.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod bundle;
+/// Le bloc de cristal (docs/plongee.md) : ses fonctions JNI, appelées par `block/NativeBlock.kt`.
+#[cfg(target_os = "android")]
+pub use kybernow_block::android as block;
 /// Caméra de l'appareil vers l'ordinateur (docs/webcam.md).
 #[cfg(target_os = "android")]
 mod camera;

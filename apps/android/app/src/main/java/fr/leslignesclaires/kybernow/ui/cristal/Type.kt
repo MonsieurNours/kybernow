@@ -1,0 +1,330 @@
+package fr.leslignesclaires.kybernow.ui.cristal
+
+import android.content.Context
+import android.graphics.Typeface
+import android.icu.text.BreakIterator
+import android.text.TextPaint
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
+import androidx.core.content.res.ResourcesCompat
+import fr.leslignesclaires.kybernow.R
+import fr.leslignesclaires.kybernow.ui.KnTokens
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Un style de texte et sa mesure. [size] en points de la maquette ; [leading] et [tracking] en part de la taille. */
+@Immutable
+data class KnStyle(val mono: Boolean, val weight: Int, val width: Float, val size: Float, val leading: Float, val tracking: Float = 0f, val slant: Float = 0f) {
+    companion object {
+        fun of(s: KnTokens.Style, size: Float? = null, leading: Float? = null, tracking: Float? = null) =
+            KnStyle(s.mono, s.weight, s.width, size ?: s.size ?: 16f, leading ?: s.leading ?: 1.45f, tracking ?: s.tracking)
+
+        fun body(size: Float = 16f, weight: Int = 400, leading: Float = 1.45f) = KnStyle(false, weight, 100f, size, leading)
+        fun title(size: Float, leading: Float = 1.06f, tracking: Float = -0.018f) = KnStyle(false, 640, 125f, size, leading, tracking)
+        fun mono(size: Float, weight: Int = 400, leading: Float = 1.45f, tracking: Float = -0.02f) = KnStyle(true, weight, 100f, size, leading, tracking)
+    }
+}
+
+/** Comment un texte passe à la ligne, comme `text-wrap` dans les maquettes. */
+enum class Wrap { Plain, Balance, Pretty }
+
+/** Les pinceaux déjà faits : instancier une police variable coûte, et un même style sert partout. Fil de l'interface seulement. */
+private object Paints {
+    private data class Key(val mono: Boolean, val weight: Int, val width: Float, val px: Float, val tracking: Float, val slant: Float)
+    private val made = HashMap<Key, TextPaint>()
+    private val faces = HashMap<Triple<Boolean, Int, Float>, Typeface>()
+    private var archivo: Typeface? = null
+    private var martian: Typeface? = null
+
+    fun of(context: Context, s: KnStyle, px: Float, weight: Int): TextPaint = made.getOrPut(Key(s.mono, weight, s.width, px, s.tracking, s.slant)) {
+        TextPaint(TextPaint.ANTI_ALIAS_FLAG or TextPaint.SUBPIXEL_TEXT_FLAG or TextPaint.LINEAR_TEXT_FLAG).apply {
+            hinting = TextPaint.HINTING_OFF
+            textSize = px
+            letterSpacing = s.tracking
+            fontFeatureSettings = "'lnum','tnum'"
+            if (s.slant != 0f) textSkewX = -kotlin.math.tan(Math.toRadians(s.slant.toDouble())).toFloat()
+            // La variante est tirée une fois de la police, puis partagée par toutes les tailles.
+            val known = faces[Triple(s.mono, weight, s.width)]
+            if (known != null) typeface = known else {
+                typeface = if (s.mono) martian ?: ResourcesCompat.getFont(context, R.font.martian_mono).also { martian = it }
+                else archivo ?: ResourcesCompat.getFont(context, R.font.archivo).also { archivo = it }
+                fontVariationSettings = if (s.mono) "'wght' $weight" else "'wght' $weight, 'wdth' ${s.width}"
+                faces[Triple(s.mono, weight, s.width)] = typeface
+            }
+        }
+    }
+}
+
+/** Un morceau de même graisse d'une ligne. */
+private class Run(val from: Int, val to: Int, val paint: TextPaint, val x: Float)
+private class Line(val runs: List<Run>, val width: Float, val text: String)
+
+/**
+ * Un texte mis en lignes au point près comme les maquettes : interligne fractionnaire, ligne de base arrondie comme
+ * Chrome, titres équilibrés, pas de mot seul en fin de paragraphe. Le texte de Compose arrondit chaque ligne au pixel
+ * et coupe autrement ; celui-ci se dessine aussi sans reconstruire de paragraphe.
+ */
+private class Laid(val text: String, private val bold: BooleanArray?, val style: KnStyle, private val density: Density, private val context: Context, private val boldWeight: Int) {
+    private val size = with(density) { style.size.sp.toPx() }
+    private val dp = density.density
+    /** Interligne, en pixels. */
+    val line = size * style.leading
+    private val plain = Paints.of(context, style, size, style.weight)
+    private val strong get() = Paints.of(context, style, size, boldWeight)
+    /** De la tête de la ligne à sa ligne de base : montée et descente arrondies au point, demi-interligne vers le bas. */
+    val baseline: Float
+
+    init {
+        val m = plain.fontMetrics
+        val up = (-m.ascent / dp).roundToInt() * dp
+        val down = (m.descent / dp).roundToInt() * dp
+        baseline = floor((line - up - down) / 2 / dp + 0.001f) * dp + up
+    }
+
+    private fun measure(from: Int, to: Int, out: MutableList<Run>? = null): Float {
+        var x = 0f
+        var i = from
+        while (i < to) {
+            var j = i + 1
+            while (j < to && bold?.get(j) == bold?.get(i)) j++
+            val p = if (bold?.get(i) == true) strong else plain
+            out?.add(Run(i, j, p, x))
+            x += p.measureText(text, i, j)
+            i = j
+        }
+        return x
+    }
+
+    /** Une ligne, sans les espaces où elle se coupe. */
+    private fun lineOf(from: Int, to: Int): Line {
+        var e = to
+        while (e > from && (text[e - 1] == ' ' || text[e - 1] == '\n')) e--
+        val runs = ArrayList<Run>(1)
+        return Line(runs, measure(from, e, runs), text)
+    }
+
+    private fun trimmed(from: Int, to: Int): Float {
+        var e = to
+        while (e > from && (text[e - 1] == ' ' || text[e - 1] == '\n')) e--
+        return measure(from, e)
+    }
+
+    private val stops: IntArray by lazy {
+        val it = BreakIterator.getLineInstance()
+        it.setText(text)
+        val l = ArrayList<Int>()
+        var p = it.next()
+        while (p != BreakIterator.DONE) { l += p; p = it.next() }
+        l.toIntArray()
+    }
+
+    /** Les fins de ligne pour une largeur, à partir de [start]. */
+    private fun breaks(width: Float, start: Int = 0): List<Int> {
+        val out = ArrayList<Int>()
+        var from = start
+        var last = -1
+        for (s in stops) {
+            if (s <= start) continue
+            if (last > from && trimmed(from, s) > width + 0.01f) { out += last; from = last }
+            // Un mot plus large que la place : coupé où il faut, jamais sorti de l'écran.
+            while (trimmed(from, s) > width + 0.01f && s - from > 1) {
+                var n = from + 1
+                while (n < s && measure(from, n + 1) <= width) n++
+                if (n >= s) break
+                out += n
+                from = n
+            }
+            last = s
+            if (text[s - 1] == '\n') { out += s; from = s }
+        }
+        if (from < text.length || out.isEmpty()) out += text.length
+        return out
+    }
+
+    private fun tightest(count: Int, width: Float, start: Int = 0): Float {
+        var lo = 0f
+        var hi = width
+        while (hi - lo > 1f) {
+            val mid = (lo + hi) / 2
+            if (breaks(mid, start).size > count) lo = mid else hi = mid
+        }
+        return hi
+    }
+
+    fun lines(width: Float, wrap: Wrap, max: Int): List<Line> {
+        if (text.isEmpty()) return listOf(Line(emptyList(), 0f, text))
+        var ends = breaks(width)
+        val broken = text.contains('\n')
+        if (ends.size > 1 && !broken) when (wrap) {
+            Wrap.Balance -> if (ends.size <= 6) breaks(tightest(ends.size, width)).let { if (it.size == ends.size) ends = it }
+            Wrap.Pretty -> ends = pretty(ends, width)
+            Wrap.Plain -> {}
+        }
+        if (ends.size > max) {
+            val kept = ends.take(max - 1)
+            val from = kept.lastOrNull() ?: 0
+            var from0 = 0
+            return kept.map { e -> lineOf(from0, e).also { from0 = e } } + cut(from, width)
+        }
+        var from = 0
+        return ends.map { e -> lineOf(from, e).also { from = e } }
+    }
+
+    /** « … » au bout d'une ligne trop longue. */
+    private fun cut(from: Int, width: Float): Line {
+        val whole = lineOf(from, text.length)
+        if (whole.width <= width) return whole
+        val dots = plain.measureText("…")
+        var n = text.length
+        while (n > from && measure(from, n) + dots > width) n--
+        while (n > from && text[n - 1] == ' ') n--
+        val short = text.substring(from, n) + "…"
+        return Line(listOf(Run(0, short.length, if (bold?.getOrNull(from) == true) strong else plain, 0f)), measure(from, n) + dots, short)
+    }
+
+    /** `text-wrap: pretty` : seulement si la dernière ligne tient dans moins d'un tiers de la largeur. */
+    private fun pretty(greedy: List<Int>, width: Float): List<Int> {
+        val lastFrom = greedy[greedy.size - 2]
+        if (trimmed(lastFrom, text.length) >= width / 3) return greedy
+        val head = greedy.dropLast(4)
+        val start = head.lastOrNull() ?: 0
+        val count = min(4, greedy.size)
+        val floor = tightest(count, width, start)
+        var best = breaks(width, start)
+        var w = width
+        while (w >= floor) {
+            val b = breaks(w, start)
+            if (b.size != count) break
+            best = b
+            if (trimmed(b[b.size - 2], text.length) >= width / 3) break
+            w -= 2 * dp
+        }
+        return head + best
+    }
+
+    /** Le mot le plus long : la largeur sous laquelle un texte se casse. */
+    fun longest(): Float {
+        var from = 0
+        var m = 0f
+        for (s in stops) { m = max(m, trimmed(from, s)); from = s }
+        return m
+    }
+}
+
+/** Marque les morceaux entre `*` en gras, comme dans les catalogues. */
+private fun parse(s: String): Pair<String, BooleanArray?> {
+    if ('*' !in s) return s to null
+    val out = StringBuilder()
+    val on = ArrayList<Boolean>()
+    var bold = false
+    for (c in s) if (c == '*') bold = !bold else { out.append(c); on += bold }
+    return out.toString() to on.toBooleanArray()
+}
+
+private class TextState(val laid: Laid, val wrap: Wrap, val max: Int, val align: Int) : MeasurePolicy {
+    var lines: List<Line> = emptyList()
+    private var at = -1
+
+    private fun lay(width: Int) {
+        if (width != at) { lines = laid.lines(if (width == Constraints.Infinity) 1e7f else width.toFloat() + 0.5f, wrap, max); at = width }
+    }
+
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        lay(constraints.maxWidth)
+        val w = ceil(lines.maxOf { it.width } - 0.02f).toInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+        val h = (lines.size * laid.line).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+        val first = laid.baseline.roundToInt()
+        return layout(w, h, mapOf<AlignmentLine, Int>(FirstBaseline to first, LastBaseline to ((lines.size - 1) * laid.line + laid.baseline).roundToInt())) {}
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = ceil(laid.lines(1e7f, Wrap.Plain, max).maxOf { it.width } - 0.02f).toInt()
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = if (max == 1) maxIntrinsicWidth(measurables, height) else ceil(laid.longest()).toInt()
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = (laid.lines(if (width == Constraints.Infinity) 1e7f else width + 0.5f, wrap, max).size * laid.line).roundToInt()
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = minIntrinsicHeight(measurables, width)
+}
+
+/**
+ * Un texte de la 0.90. `*mot*` : en gras. [color] : celle du thème d'office. [shade] : l'ombre des textes posés sur
+ * l'image de l'ordinateur, en sombre. [spoken] : ce que dit le lecteur d'écran, si ce n'est pas le texte ; vide : rien.
+ */
+@Composable
+fun KText(
+    text: String, style: KnStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified, wrap: Wrap = Wrap.Pretty, maxLines: Int = Int.MAX_VALUE,
+    align: Int = -1, bold: Int = 620, title: Boolean = false, spoken: String? = null,
+) {
+    val palette = LocalCristal.current
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val state = remember(text, style, wrap, maxLines, align, bold, density) {
+        val (s, marks) = parse(text)
+        TextState(Laid(s, marks, style, density, context, bold), wrap, maxLines, align)
+    }
+    val ink = color.takeOrElse { palette.text }
+    val shade = palette.overPicture && palette.dark
+    val said = spoken ?: state.laid.text
+    Layout(
+        modifier.drawBehind {
+            val l = state.laid
+            drawIntoCanvas { c ->
+                val n = c.nativeCanvas
+                for ((i, line) in state.lines.withIndex()) {
+                    val x0 = when (align) { 0 -> (size.width - line.width) / 2; 1 -> size.width - line.width; else -> 0f }
+                    // La ligne de base tombe sur un pixel entier.
+                    val y = (i * l.line + l.baseline).roundToInt().toFloat()
+                    for (r in line.runs) {
+                        r.paint.color = ink.toArgb()
+                        if (shade) r.paint.setShadowLayer(14 * density.density * SHADOW, 0f, density.density, SHADE)
+                        n.drawText(line.text, r.from, r.to, x0 + r.x, y, r.paint)
+                        if (shade) r.paint.clearShadowLayer()
+                    }
+                }
+            }
+        }.then(if (said.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier.semantics { this.text = AnnotatedString(said); if (title) heading() }),
+        measurePolicy = state,
+    )
+}
+
+private const val SHADE = 0x7305070A
+/** Flou d'Android pour un flou de CSS : l'écart type vaut la moitié du second, et 0,577 fois le premier. */
+private const val SHADOW = 0.5f / 0.57735f
+
+/** La largeur d'un texte sur une ligne, en points : pour une mise en page qui en a besoin d'avance. */
+fun textWidth(context: Context, density: Density, text: String, style: KnStyle): Float {
+    val (s, marks) = parse(text)
+    return Laid(s, marks, style, density, context, 620).lines(1e7f, Wrap.Plain, 1)[0].width / density.density
+}
+
+@Composable
+internal fun Gap() = Spacer(Modifier)

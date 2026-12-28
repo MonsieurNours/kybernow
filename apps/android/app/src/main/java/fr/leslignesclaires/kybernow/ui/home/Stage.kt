@@ -1,0 +1,55 @@
+package fr.leslignesclaires.kybernow.ui.home
+
+import android.graphics.Bitmap
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
+import fr.leslignesclaires.kybernow.ui.KnTokens
+import fr.leslignesclaires.kybernow.ui.cristal.Dot
+
+/*
+ * Ce que l'accueil montre, sans rien savoir de l'app : une même suite d'ordinateurs pour le téléphone, la tablette et la
+ * télé. `HomeFacts.kt` la tire du vrai modèle, la vitrine la tire du même modèle rempli avec les données des maquettes.
+ */
+
+/** Un jeu ou une app d'un ordinateur (fonction 3, pas encore livrée : `Available.titles`). */
+@Immutable data class Title(val id: String, val name: String, val app: Boolean, val cover: ImageBitmap?, val source: String, val sourceName: String, val favorite: Boolean = false, val played: String = "")
+
+/** La rangée des titres. */
+sealed interface Shelf {
+    data object Reading : Shelf
+    data object Empty : Shelf
+    @Immutable data class Titles(val list: List<Title>) : Shelf
+}
+
+/** Un réveil en cours, ou resté sans réponse. */
+sealed interface WakeNote {
+    /** Demande partie : [by], l'ordinateur qui l'a envoyée, ou cet appareil. */
+    data class Asked(val by: String?, val opens: String? = null) : WakeNote
+    data class Silent(val by: String?) : WakeNote
+}
+
+/** Un bouton de l'accueil. [plain] : à la place du bouton principal, sans son aplat (« Ne plus attendre »). */
+@Immutable data class StageAct(val title: String, val icon: String? = null, val enabled: Boolean = true, val plain: Boolean = false, val go: () -> Unit)
+
+/** Un ordinateur, un ordinateur prêté ou une console, tel que l'accueil le montre. */
+@Immutable data class StageItem(
+    val id: String, val name: String,
+    /** « Windows 11 Pro » ; vide : rien. */
+    val system: String = "",
+    val tint: KnTokens.Tint = KnTokens.Tint.Spectre,
+    val alive: Boolean = true,
+    val dot: Dot = Dot.On,
+    val state: String,
+    /** Une ou deux lignes sous l'état ; `\n` sépare deux phrases qui ne se mêlent pas. */
+    val note: String = "",
+    val wake: WakeNote? = null,
+    /** La dernière image de l'ordinateur. */
+    val picture: Bitmap? = null,
+    /** Le profil pris (rang dans la rangée), ou −1 : « Personnalisé ». `null` : pas de choix (console, prêt). */
+    val profile: Int? = 0,
+    val primary: StageAct? = null,
+    val second: StageAct? = null,
+    val shelf: Shelf? = null,
+    /** Une console : une stèle, en Rubis. */
+    val console: Boolean = false,
+)
