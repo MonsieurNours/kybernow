@@ -14,6 +14,8 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **Statistics: the computer's times and the latency show again** when they stayed empty (“0% of frames”).
 - **Android: a “Controller” line in Statistics** shows the time the device adds to your commands.
 - **Linux Station: the mouse wheel and two-finger scrolling respond.** On recent systems, Fedora 45 first among them, nothing scrolled, from any device. The touchpad now scrolls smoothly instead of jumping notch by notch. Updating the Station is enough.
+- **Linux Station: clicks land where you aim, with their key.** A quick click or tap could go to the pointer's previous place, and Ctrl + click arrive as a plain click. Updating the Station is enough.
+- **A click no longer goes to the old place when the network struggles.** In every app, the pointer's last position now goes along with the click. Updating the app is enough.
 - **Web client: one wheel notch makes a real notch.** In Chrome and Edge on Windows, it took six to make five on the computer.
 - **Horizontal scrolling goes the right way everywhere.** It went backwards from the Windows and Linux apps to a Linux or Mac Station, and from the browser, Android, LG TVs and the Apple TV to a Windows PC. For the browser, updating the Station is enough. For the apps, update both the app and the Station: as long as one of them is old, nothing changes.
 - **Linux: “Send the log” without an e-mail app.** The app now offers “Download the log”: you choose where to save it, and the place stays on screen. A log already saved is no longer replaced. A contribution from e4glenight.

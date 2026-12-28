@@ -391,7 +391,7 @@ pub fn lend_borrow(app: AppHandle, friend: Option<String>, ticket: Option<u64>, 
     // HDR (docs/hdr.md) : l'écran virtuel de l'ami est préparé en HDR comme pour un hôte.
     let (screen_hdr, luminance) = super::home_screen_hdr();
     let screen = kybernow_core::lend::BorrowScreen::from(system::screen_mode()).with_hdr(screen_hdr && caps.hdr, luminance);
-    let request = BorrowRequest { credentials, name, device: device.id, app: "windows".into(), screen, codecs: lending::codecs(caps.hevc, caps.av1) };
+    let request = BorrowRequest { credentials, name, device: device.id, app: "windows".into(), screen, codecs: lending::codecs(caps.hevc, caps.av1), title: None };
     let again = Again { target: target.clone(), route: route.clone(), request: request.clone() };
     let answer = lend::borrow(&target, route.as_ref(), &request).map_err(|e| {
         log::info!("prêt : refusé ({})", e.kind());
