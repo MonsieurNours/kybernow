@@ -30,6 +30,18 @@ enum PairingLink {
     }
 }
 
+/// Une démonstration ne cherche jamais les vrais appareils du réseau : un clic
+/// d'essai leur enverrait une vraie demande (`tests/demo-network`).
+enum RealNetwork {
+    static var allowed: Bool {
+        #if DEBUG
+        return !UserDefaults.standard.bool(forKey: "demo")
+        #else
+        return true
+        #endif
+    }
+}
+
 // MARK: - Découverte (Bonjour)
 
 @MainActor
@@ -46,6 +58,7 @@ final class Discovery: ObservableObject {
 
     func start() {
         guard browser == nil else { return }
+        guard RealNetwork.allowed else { return }
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_kybernow._tcp", domain: nil), using: .tcp)
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             let list = results.compactMap { r -> Found? in

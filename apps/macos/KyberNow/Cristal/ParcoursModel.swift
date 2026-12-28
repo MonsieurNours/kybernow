@@ -122,6 +122,7 @@ final class JourneyModel: ObservableObject {
         go(.compare)
         let digits = String(format: "%06d", Int.random(in: 0 ... 999_999))
         code = "\(digits.prefix(3)) \(digits.suffix(3))"
+        guard mayAsk(c) else { return }
         let mine = turn
         task = Task {
             let console = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil)
@@ -148,6 +149,14 @@ final class JourneyModel: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Une démonstration ne demande rien à un vrai ordinateur : ce Mac, ou la Station d'essai.
+    private func mayAsk(_ c: Candidate) -> Bool {
+        #if DEBUG
+        if AppModel.demo { return c.address.hasPrefix("127.") || ProcessInfo.processInfo.environment["KN_ESSAI_STATION"]?.hasPrefix(c.address + ":") == true }
+        #endif
+        return true
     }
 
     /// « Je ne suis pas devant l'ordinateur » : son empreinte, puis l'identifiant.

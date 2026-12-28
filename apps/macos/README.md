@@ -460,6 +460,7 @@ apps/macos/tests/screen/run.sh  # fenêtre de 2 × 2,5 s : la surface de session
 apps/macos/tests/fullscreen/run.sh  # multi-écrans : fenêtre d'un autre écran, images reçues pendant qu'elle est occultée puis passage en plein écran sans nouvelle image : l'image est rendue, redessinée, montrée à la taille du plein écran et entière (`run.sh 5120x2880 444` : un 5K en 4:4:4, images `&8v4` comme un Studio Display)
 apps/macos/tests/session-bar/run.sh  # session hors écran (rien ne s'ouvre), en français et en anglais : barre pour chaque rôle, de 2000 à 480 points ; chaque panneau dans une fenêtre large, étroite et basse ; avis à boutons ; colonne et place de la pastille ; KYBERNOW_BAR_SNAPSHOTS=dossier y écrit les images (une construction Debug d'abord)
 apps/macos/tests/modifiers/run.sh  # modificateurs et clics de la vue de session, par de vrais événements AppKit (rien ne s'affiche, rien à construire avant) : Ctrl, Maj ou ⌘ part avant le clic, une fois
+apps/macos/tests/demo-network/run.sh  # une démonstration (`-demo YES`) ne cherche ni ordinateur ni console sur le réseau ; une demande de code n'y part que vers ce Mac ou `KN_ESSAI_STATION`
 ```
 
 Le son, le presse-papiers et les entrées sont testés dans le cœur (`cargo test -p kybernow-core`, [apps/core/README.md](../core/README.md)).
