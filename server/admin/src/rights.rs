@@ -133,6 +133,10 @@ pub struct Entry {
     /// KyberNow, à la clé que l'appareil avait prouvée quand Admin a décidé.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     proof: Option<String>,
+    /// Accès donné par une invitation, dont l'appareil ne s'est encore jamais
+    /// servi : sa réponse s'est peut-être perdue en route.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unused: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -204,6 +208,12 @@ fn proof(account: &str, login_hash: &str) -> String {
     hex::encode(&h.finalize()[..16])
 }
 
+/// `place` est-elle celle de l'appareil `id` dans une invitation : la sienne,
+/// ou une prise à part (`id#…`) ?
+pub fn same_device(place: &str, id: &str) -> bool {
+    place.strip_prefix(id).is_some_and(|rest| rest.is_empty() || rest.starts_with('#'))
+}
+
 fn opaque(kind: &str, value: &str) -> String {
     let mut h = Sha256::new();
     h.update(b"kn-subject/1");
@@ -263,6 +273,7 @@ impl Rights {
             since: now_secs(),
             by: "installer".into(),
             proof: login_hash.map(|h| proof(account, h)),
+            unused: false,
         };
         let stored = Stored { ready: true, lowest: false, damaged: None, first_device: true, accounts: BTreeMap::from([(account.to_string(), entry)]), kybernow: BTreeMap::new() };
         write(&data_dir.join(FILE), &stored)
@@ -302,8 +313,35 @@ impl Rights {
             since: now_secs(),
             by: by.into(),
             proof: s.kyber.login_hash(account).map(|h| proof(account, &h)),
+            unused: role == Role::Invited,
         };
         self.change(false, |st| st.accounts.insert(account.to_string(), entry)).map(|_| ())
+    }
+
+    /// Ce compte vient de servir.
+    pub fn note_used(&self, account: &str) {
+        if self.stored().accounts.get(account).is_some_and(|e| e.unused)
+            && let Err(e) = self.change(true, |st| {
+                if let Some(e) = st.accounts.get_mut(account) {
+                    e.unused = false;
+                }
+            })
+        {
+            tracing::warn!("droits : premier usage de {account} pas écrit : {e:#}");
+        }
+    }
+
+    /// Parmi `devices`, ceux de cette invitation, l'appareil `id` dont l'accès
+    /// n'a jamais servi (`id`, ou `id#…` s'il était entré à part).
+    pub fn unused_place(&self, devices: &[String], id: &str) -> Option<String> {
+        let stored = self.stored();
+        devices
+            .iter()
+            .find(|d| {
+                let mut accounts = stored.accounts.values().filter(|e| e.device.as_deref() == Some(d.as_str())).peekable();
+                same_device(d, id) && accounts.peek().is_some() && accounts.all(|e| e.role == Role::Invited && e.unused)
+            })
+            .cloned()
     }
 
     /// Le compte n'existe plus : son rôle non plus.
@@ -501,6 +539,7 @@ fn roles_from_before(accounts: &[(String, String)], install: Option<&str>, devic
                 since: now_secs(),
                 by: "migration".into(),
                 proof: Some(proof(account, hash)),
+                unused: false,
             };
             (account.clone(), entry)
         })
@@ -699,9 +738,29 @@ pub async fn at_the_desk(s: &AppState, doubt: Doubt) -> Result<(), Msg> {
 /// Qui est connecté à Kyber en ce moment : le compte, et le rôle d'un invité
 /// de partage. `None` : Kyber ne le dit pas.
 pub async fn kyber_sessions(s: &AppState) -> Option<Vec<(String, Value)>> {
-    let (status, v) = crate::kyber_proxy::kyber_call(s, axum::http::Method::GET, "/kybernow/sessions", None).await.ok()?;
-    let list = v["sessions"].as_array().filter(|_| status.is_success())?;
-    Some(list.iter().map(|x| (x["user"].as_str().unwrap_or_default().to_string(), x["role"].clone())).collect())
+    match who_is_there(s).await {
+        There::Sessions(list) => Some(list),
+        There::Nobody | There::Unknown => None,
+    }
+}
+
+/// Ce que Kyber dit de ses sessions.
+pub enum There {
+    Sessions(Vec<(String, Value)>),
+    /// Rien n'écoute sur son port : il ne sert personne.
+    Nobody,
+    Unknown,
+}
+
+pub async fn who_is_there(s: &AppState) -> There {
+    match crate::kyber_proxy::kyber_call(s, axum::http::Method::GET, "/kybernow/sessions", None).await {
+        Ok((status, v)) => match v["sessions"].as_array().filter(|_| status.is_success()) {
+            Some(list) => There::Sessions(list.iter().map(|x| (x["user"].as_str().unwrap_or_default().to_string(), x["role"].clone())).collect()),
+            None => There::Unknown,
+        },
+        Err(e) if e.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused) => There::Nobody,
+        Err(_) => There::Unknown,
+    }
 }
 
 fn may_at_the_desk(s: &AppState, user: &str) -> bool {
@@ -957,7 +1016,7 @@ pub fn set_role(s: &AppState, id: &str, role: Role, by: Option<&Caller>, shown: 
                     e if by.is_some() && role == Role::Trusted && !e.is_some_and(|e| e.device.is_some()) => return Err(unknown()),
                     _ => {}
                 }
-                let e = st.accounts.entry(account.clone()).or_insert_with(|| Entry { role, name: String::new(), device: None, since: 0, by: String::new(), proof: None });
+                let e = st.accounts.entry(account.clone()).or_insert_with(|| Entry { role, name: String::new(), device: None, since: 0, by: String::new(), proof: None, unused: false });
                 e.role = role;
                 e.since = now_secs();
                 e.by = by_name.into();
@@ -974,7 +1033,7 @@ pub fn set_role(s: &AppState, id: &str, role: Role, by: Option<&Caller>, shown: 
                 } else {
                     None
                 };
-                let e = Entry { role, name: name.clone(), device: None, since: now_secs(), by: by_name.into(), proof: key };
+                let e = Entry { role, name: name.clone(), device: None, since: now_secs(), by: by_name.into(), proof: key, unused: false };
                 st.kybernow.insert(entry.clone(), e);
             }
         }
@@ -1050,13 +1109,7 @@ async fn cut_in_kyber(s: &AppState, user: &str) -> bool {
 /// comme par le relais. `persist` : son compte est supprimé, Kyber le connaît
 /// jusqu'à son redémarrage ; il est tenu à l'écart jusque-là ([`hold_cuts`]).
 pub async fn cut(s: &AppState, user: &str, persist: bool) {
-    if let Some(live) = s.activity.live().filter(|l| l.user == user) {
-        s.relay.revoke_device(&live.device_id);
-        if s.share.hosted_by(&live.device_id) {
-            crate::share_api::close_share(s).await;
-        }
-        s.activity.request_end();
-    }
+    end_here(s, user).await;
     if persist {
         s.rights.cuts.lock().unwrap().insert(user.to_string(), Some(Instant::now()));
     }
@@ -1072,10 +1125,24 @@ pub async fn cut(s: &AppState, user: &str, persist: bool) {
     });
 }
 
+/// Ce qu'Admin lui-même tient ouvert pour ce compte.
+async fn end_here(s: &AppState, user: &str) {
+    if let Some(live) = s.activity.live().filter(|l| l.user == user) {
+        s.relay.revoke_device(&live.device_id);
+        if s.share.hosted_by(&live.device_id) {
+            crate::share_api::close_share(s).await;
+        }
+        s.activity.request_end();
+    }
+}
+
 /// Toutes les 5 s (`api::supervise_access`) : les comptes supprimés que Kyber
 /// n'a pas encore oubliés restent refusés.
 pub async fn hold_cuts(s: &AppState) {
-    let waiting: Vec<String> = s.pending_access.snapshot().into_iter().filter(|e| !e.grant).map(|e| e.account).collect();
+    // Pas pendant que Kyber redémarre : celui qui revient connaît ses comptes,
+    // et l'un d'eux peut porter le nom d'un compte retiré.
+    let _one = s.kyber_restart.lock().await;
+    let waiting = s.pending_access.refused();
     let due: Vec<String> = {
         let mut cuts = s.rights.cuts.lock().unwrap();
         cuts.retain(|user, _| waiting.contains(user));
@@ -1083,16 +1150,12 @@ pub async fn hold_cuts(s: &AppState) {
         for user in &waiting {
             cuts.entry(user.clone()).or_insert(None);
         }
-        cuts.iter_mut()
-            .filter(|(_, at)| at.is_none_or(|at| at.elapsed() >= BAN_AGAIN))
-            .map(|(user, at)| {
-                *at = Some(Instant::now());
-                user.clone()
-            })
-            .collect()
+        cuts.iter().filter(|(_, at)| at.is_none_or(|at| at.elapsed() >= BAN_AGAIN)).map(|(user, _)| user.clone()).collect()
     };
     for user in due {
-        cut(s, &user, true).await;
+        end_here(s, &user).await;
+        let done = cut_in_kyber(s, &user).await;
+        s.rights.cuts.lock().unwrap().insert(user, done.then(Instant::now));
     }
 }
 
@@ -1100,11 +1163,13 @@ pub async fn hold_cuts(s: &AppState) {
 /// cours, jetons. Noté avant tout, pour que le retrait tienne même si Admin
 /// s'arrête ici.
 pub async fn drop_account(s: &AppState, account: &str, device: &str) -> Result<()> {
-    s.pending_access.add(account, device, false);
+    s.pending_access.add(account, device, false, s.service.run_id());
     if let Err(e) = s.kyber.delete_user(account) {
         s.pending_access.forget(account);
         return Err(e);
     }
+    // Kyber relancé entre les deux a encore lu ce compte.
+    s.pending_access.add(account, device, false, s.service.run_id());
     s.rights.forget(account);
     cut(s, account, true).await;
     Ok(())

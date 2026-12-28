@@ -461,6 +461,8 @@ async fn retirer_un_appareil_coupe_sa_session() {
 /// Un faux kycontroller (TLS, certificat épinglé comme le vrai) : qui y est
 /// connecté, et les ordres de coupure qu'il reçoit (le compte, le temps du refus).
 struct FakeKyber {
+    /// Combien de fois Admin a demandé les sessions.
+    asked: std::sync::Arc<AtomicU32>,
     sessions: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
     closed: tokio::sync::mpsc::UnboundedReceiver<(String, u64)>,
 }
@@ -498,9 +500,11 @@ async fn fake_kyber(st: &Station) -> FakeKyber {
     let (tx, closed) = tokio::sync::mpsc::unbounded_channel();
     let sessions = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
     let listed = sessions.clone();
+    let asked = std::sync::Arc::new(AtomicU32::new(0));
+    let count = asked.clone();
     tokio::spawn(async move {
         while let Ok((tcp, _)) = listener.accept().await {
-            let (acceptor, tx, listed) = (acceptor.clone(), tx.clone(), listed.clone());
+            let (acceptor, tx, listed, count) = (acceptor.clone(), tx.clone(), listed.clone(), count.clone());
             tokio::spawn(async move {
                 let Ok(mut tls) = acceptor.accept(tcp).await else { return };
                 let mut seen = Vec::new();
@@ -513,6 +517,7 @@ async fn fake_kyber(st: &Station) -> FakeKyber {
                     let text = String::from_utf8_lossy(&seen).into_owned();
                     let Some((head, body)) = text.split_once("\r\n\r\n") else { continue };
                     let answer = if head.starts_with("GET /kybernow/sessions ") {
+                        count.fetch_add(1, Ordering::SeqCst);
                         json!({ "sessions": *listed.lock().unwrap(), "streams": [] })
                     } else {
                         let Ok(body) = serde_json::from_str::<Value>(body) else { continue };
@@ -530,7 +535,7 @@ async fn fake_kyber(st: &Station) -> FakeKyber {
             });
         }
     });
-    FakeKyber { sessions, closed }
+    FakeKyber { sessions, closed, asked }
 }
 
 /// Le retrait n'attend ni le signe de vie de l'app, ni un redémarrage de Kyber :
@@ -1471,6 +1476,158 @@ async fn un_retrait_survit_au_redemarrage_d_admin() {
     assert!(reopen(st).s.pending_access.is_empty());
 }
 
+/// Admin a redémarré seul : il ne sait rien de la session en cours, Kyber si.
+#[tokio::test]
+async fn un_retrait_en_attente_ne_coupe_pas_une_session_qu_admin_a_oubliee() {
+    let st = station();
+    let mut kyber = fake_kyber(&st).await;
+    st.s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    kyber.connect("trusted", None);
+    crate::api::revoke_device(&st.s, "id-added").await.ok().unwrap();
+    assert_eq!(kyber.closed().await.0, "added");
+    let st = reopen(st);
+    let s = &st.s;
+    s.service.start().unwrap();
+    assert!(s.activity.live().is_none());
+    assert!(!crate::api::apply_pending_access(s, None, None).await, "quelqu'un joue");
+    assert_eq!(s.service.run_id().as_deref(), Some("simulé-1"));
+    // La session est la sienne : elle ne se gêne pas elle-même.
+    assert!(!crate::api::kyber_busy(s, Some("id-trusted")).await);
+    assert!(crate::api::kyber_busy(s, Some("id-legacy")).await);
+    kyber.sessions.lock().unwrap().clear();
+    assert!(crate::api::apply_pending_access(s, None, None).await);
+    assert_eq!(s.service.run_id().as_deref(), Some("simulé-2"));
+    assert!(!s.pending_access.waiting());
+}
+
+/// Ordinateur redémarré : ce Kyber a déjà lu ses comptes, inutile de le relancer.
+#[tokio::test]
+async fn pas_de_redemarrage_en_trop_apres_celui_de_l_ordinateur() {
+    let st = station();
+    let _kyber = fake_kyber(&st).await;
+    st.s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    crate::api::revoke_device(&st.s, "id-added").await.ok().unwrap();
+    assert!(st.s.pending_access.waiting());
+    let st = reopen(st);
+    let s = &st.s;
+    assert!(s.pending_access.waiting());
+    // Un autre lancement que celui d'alors.
+    for _ in 0..2 {
+        s.service.stop().unwrap();
+        s.service.start().unwrap();
+    }
+    assert!(crate::api::apply_pending_access(s, None, None).await);
+    assert_eq!(s.service.run_id().as_deref(), Some("simulé-2"), "pas relancé");
+    assert!(!s.pending_access.waiting());
+}
+
+/// Liste des retraits illisible, sans copie : Kyber relit tout, dès qu'il est libre.
+#[tokio::test]
+async fn une_liste_d_attente_abimee_fait_relire_les_comptes() {
+    let st = station();
+    let kyber = fake_kyber(&st).await;
+    std::fs::write(st.dir.join(crate::access::FILE), [0u8; 32]).unwrap();
+    // Admin s'arrête avant d'avoir pu le faire : il s'en souvient.
+    let st = reopen(reopen(st));
+    let s = &st.s;
+    s.service.start().unwrap();
+    kyber.connect("trusted", None);
+    assert!(!crate::api::apply_pending_access(s, None, None).await);
+    kyber.sessions.lock().unwrap().clear();
+    assert!(crate::api::apply_pending_access(s, None, None).await);
+    assert_eq!(s.service.run_id().as_deref(), Some("simulé-2"));
+    let st = reopen(st);
+    assert!(!st.s.pending_access.waiting());
+}
+
+/// Un compte supprimé puis recréé sous le même nom attend son accès ; l'ancien
+/// mot de passe reste refusé par Kyber jusque-là.
+#[tokio::test]
+async fn un_compte_recree_n_est_plus_note_retire() {
+    let st = station();
+    let s = &st.s;
+    let mut kyber = fake_kyber(&st).await;
+    let admin = admin_cookie(s);
+    s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    kyber.connect("trusted", None);
+    call(s, Path::Lan, &Method::DELETE, "/api/users/added", &admin, "").await;
+    assert_eq!(kyber.closed().await.0, "added");
+    assert!(!s.pending_access.waits_for("added"));
+    assert_eq!(call(s, Path::Lan, &Method::PUT, "/api/users/added", &admin, r#"{"password":"un-autre-mot-de-passe"}"#).await.0, StatusCode::OK);
+    assert!(s.pending_access.waits_for("added"));
+    assert_eq!(s.rights.role(s, "added"), Role::Added);
+    rights::hold_cuts(s).await;
+    assert!(s.rights.held("added"));
+    // Kyber a relu ses comptes : plus rien ne le tient à l'écart.
+    s.activity.request_end();
+    call(s, Path::Lan, &Method::POST, "/api/service/restart", &admin, "").await;
+    rights::hold_cuts(s).await;
+    assert!(!s.rights.held("added") && !s.pending_access.waiting());
+    // Un compte neuf, lui, attend « Redémarrer » comme avant.
+    call(s, Path::Lan, &Method::PUT, "/api/users/nouveau", &admin, r#"{"password":"un-autre-mot-de-passe"}"#).await;
+    assert!(!s.pending_access.waiting());
+}
+
+/// Bloquer un compte qui a plusieurs appareils : Kyber est interrogé une fois.
+#[tokio::test]
+async fn bloquer_un_compte_demande_les_sessions_une_fois() {
+    let (st, k) = station_with_accounts();
+    let s = &st.s;
+    let kyber = fake_kyber(&st).await;
+    for device in ["dev-1", "dev-2", "dev-3"] {
+        call(s, Path::Lan, &Method::GET, "/api/lend", &account(s, &k, device, &FULL), "").await;
+    }
+    let before = kyber.asked.load(Ordering::SeqCst);
+    let uri = format!("/api/account/access/{}/block", crate::accounts::entry_id("acc_lea", "dev-1"));
+    assert_eq!(call(s, Path::Lan, &Method::POST, &uri, &admin_cookie(s), r#"{"blocked":true,"account":true}"#).await.0, StatusCode::OK);
+    assert_eq!(kyber.asked.load(Ordering::SeqCst) - before, 1);
+}
+
+/// Une app qui rejoue son invitation sans s'être servie de l'accès reçu
+/// reprend sa place ; un accès qui a servi garde la sienne.
+#[tokio::test]
+async fn une_invitation_rejouee_n_epuise_pas_ses_places() {
+    let st = station();
+    let s = &st.s;
+    let (_, c) = call(s, Path::Lan, &Method::POST, "/api/invites", &admin_cookie(s), r#"{"name":"App Review","days":7}"#).await;
+    let join = |id: &str, h: HeaderMap| {
+        let body = json!({ "code": c["invite"]["code"], "password": c["password"], "device": { "id": id, "name": "Appareil" } }).to_string();
+        async move { call(s, Path::Tunnel, &Method::POST, "/api/pair/invite", &h, &body).await }
+    };
+    let own = |v: &Value| {
+        let mut h = HeaderMap::new();
+        let token = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", v["username"].as_str().unwrap(), v["password"].as_str().unwrap()));
+        h.insert(header::AUTHORIZATION, format!("Basic {token}").parse().unwrap());
+        h
+    };
+    let places = || s.invites.all()[0].devices.clone();
+    let works = |h: HeaderMap| async move { call(s, Path::Tunnel, &Method::GET, "/api/stream/info", &h, "").await.0 == StatusCode::OK };
+    let mut last = Value::Null;
+    for _ in 0..8 {
+        let (status, v) = join("ipad", HeaderMap::new()).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        last = v;
+    }
+    assert_eq!(places(), ["ipad"]);
+    assert!(works(own(&last)).await);
+    // Servi : une demande sans preuve entre à part, et rejoue la sienne.
+    let (mut other, first) = (Value::Null, last);
+    for _ in 0..4 {
+        other = join("ipad", HeaderMap::new()).await.1;
+    }
+    assert_eq!(places().len(), 2);
+    assert!(works(own(&first)).await && works(own(&other)).await);
+    // Chacun, avec sa preuve, retrouve sa place.
+    let again = join("ipad", own(&other)).await.1;
+    assert_eq!(places().len(), 2);
+    assert!(works(own(&first)).await && !works(own(&other)).await && works(own(&again)).await);
+    // Le nom d'un autre appareil n'est pas le sien.
+    join("ipad-2", HeaderMap::new()).await;
+    join("ipad-2", own(&first)).await;
+    assert_eq!(places().len(), 3);
+    assert!(works(own(&first)).await);
+}
+
 /// Une place d'invitation ne se remplace que par qui en prouve l'accès.
 #[tokio::test]
 async fn dans_une_invitation_chacun_sa_place() {
@@ -1485,13 +1642,14 @@ async fn dans_une_invitation_chacun_sa_place() {
     };
     let exists = |v: &Value| s.kyber.users().unwrap().iter().any(|u| u.username == v["username"].as_str().unwrap());
     let (_, first) = join("ipad", HeaderMap::new()).await;
+    let mut mine = HeaderMap::new();
+    let token = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", first["username"].as_str().unwrap(), first["password"].as_str().unwrap()));
+    mine.insert(header::AUTHORIZATION, format!("Basic {token}").parse().unwrap());
+    call(s, Path::Tunnel, &Method::GET, "/api/stream/info", &mine, "").await;
     let (status, second) = join("ipad", HeaderMap::new()).await;
     assert_eq!(status, StatusCode::OK);
     assert!(exists(&first) && exists(&second));
     // Le premier revient, avec son accès : il se remplace lui-même.
-    let mut mine = HeaderMap::new();
-    let token = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", first["username"].as_str().unwrap(), first["password"].as_str().unwrap()));
-    mine.insert(header::AUTHORIZATION, format!("Basic {token}").parse().unwrap());
     let (_, third) = join("ipad", mine).await;
     assert!(!exists(&first) && exists(&second) && exists(&third));
     // La ligne d'un appareil de compte KyberNow reste la sienne.

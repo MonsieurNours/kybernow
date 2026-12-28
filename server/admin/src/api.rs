@@ -742,6 +742,10 @@ async fn upsert_user(
         s.rights.password_changed(&s, &username, role)?;
     } else {
         s.rights.put(&s, &username, Role::Added, "", None, "admin")?;
+        // Un compte de ce nom, retiré, attendait encore : celui-ci prend sa place.
+        if s.pending_access.has(&username) {
+            s.pending_access.add(&username, &username, true, s.service.run_id());
+        }
     }
     s.restart_pending.store(true, Ordering::Relaxed);
     let key = if existed { "events.passwordChanged" } else { "events.accountAdded" };
@@ -775,7 +779,7 @@ async fn service_action(State(s): State<AppState>, Path(action): Path<String>) -
     if read_again {
         // Kyber relit sa configuration en démarrant : comptes compris.
         s.restart_pending.store(false, Ordering::Relaxed);
-        s.pending_access.applied(&taken);
+        s.pending_access.read_again(&taken);
     }
     tracing::info!("service kyber : {action}");
     s.activity.event("info", Msg::new(match action.as_str() {
@@ -912,6 +916,7 @@ pub(crate) fn stream_user(s: &AppState, headers: &HeaderMap) -> ApiResult<String
         return Err(ApiError::msg(StatusCode::TOO_MANY_REQUESTS, Msg::new("api.tooManyKyberLogins")));
     }
     if s.kyber.verify_login(user, pass) {
+        s.rights.note_used(user);
         Ok(user.to_string())
     } else {
         BASIC_FAILURES.fail(now);
@@ -2201,6 +2206,21 @@ pub(crate) async fn kyber_busy(s: &AppState, except: Option<&str>) -> bool {
     if s.preparing.load(Ordering::SeqCst) > usize::from(except.is_some()) {
         return true;
     }
+    // Kyber lui-même : Admin qui vient de redémarrer ne sait plus rien de la session en cours.
+    let silent = match rights::who_is_there(s).await {
+        rights::There::Sessions(list) => {
+            let own = |user: &str| except.is_some_and(|id| s.rights.device_of(user).as_deref() == Some(id) || s.activity.live().is_some_and(|l| l.device_id == id && l.user == user));
+            if list.iter().any(|(user, _)| !own(user)) {
+                return true;
+            }
+            false
+        }
+        rights::There::Nobody => false,
+        rights::There::Unknown => true,
+    };
+    if s.pending_access.silent(silent) {
+        return true;
+    }
     let (d, a, except) = (s.display.clone(), s.audio.clone(), except.map(str::to_owned));
     blocking(move || {
         let display = !d.status()["session"].is_null() && !except.as_deref().is_some_and(|e| d.owned_by(e));
@@ -2217,17 +2237,25 @@ pub(crate) async fn kyber_busy(s: &AppState, except: Option<&str>) -> bool {
 /// personne d'autre que `except`. Vrai si Kyber connaît alors tous les
 /// comptes qui attendaient. `context` complète l'événement du fil
 /// (« , maintenant que personne n'est connecté »).
-async fn apply_pending_access(s: &AppState, except: Option<&str>, context: Option<&str>) -> bool {
+pub(crate) async fn apply_pending_access(s: &AppState, except: Option<&str>, context: Option<&str>) -> bool {
     let _one = s.kyber_restart.lock().await;
-    let taken = s.pending_access.snapshot();
-    if taken.is_empty() {
+    if !s.pending_access.waiting() {
         return true;
     }
-    match s.service.state().ok() {
+    let state = s.service.state().ok();
+    if state == Some(service::ServiceState::Running) {
+        // Lancé depuis (ordinateur redémarré) : il connaît déjà ces comptes.
+        s.pending_access.seen_by(s.service.run_id().as_deref());
+        if !s.pending_access.waiting() {
+            return true;
+        }
+    }
+    let taken = s.pending_access.snapshot();
+    match state {
         Some(service::ServiceState::Running) => {}
         // Arrêté : il lira les comptes à son démarrage.
         Some(service::ServiceState::Stopped | service::ServiceState::NotInstalled) => {
-            s.pending_access.applied(&taken);
+            s.pending_access.read_again(&taken);
             return true;
         }
         // En train de démarrer ou de s'arrêter : on ne sait pas ce qu'il a lu.
@@ -2239,7 +2267,7 @@ async fn apply_pending_access(s: &AppState, except: Option<&str>, context: Optio
     let why = PendingAccess::reason(&taken);
     match service::restart(s.service.as_ref()).await {
         Ok(()) => {
-            s.pending_access.applied(&taken);
+            s.pending_access.read_again(&taken);
             s.restart_pending.store(false, Ordering::Relaxed);
             tracing::info!("Kyber redémarré pour {why}");
             let context = context.map_or(json!(""), |key| Msg::new(key).to_value());
@@ -2258,7 +2286,7 @@ async fn apply_pending_access(s: &AppState, except: Option<&str>, context: Optio
 /// sinon dès que Kyber redevient libre (`supervise_access`), ou à la première
 /// connexion de l'appareil (`stream_prepare`). Vrai si Kyber redémarre maintenant.
 async fn apply_accounts(s: &AppState, account: &str, device: &str, grant: bool) -> bool {
-    s.pending_access.add(account, device, grant);
+    s.pending_access.add(account, device, grant, s.service.run_id());
     let running = s.service.state().ok() == Some(service::ServiceState::Running);
     if running && kyber_busy(s, None).await {
         let why = PendingAccess::reason(&s.pending_access.snapshot());
@@ -2277,7 +2305,7 @@ pub fn supervise_access(s: AppState) {
         let mut tick = tokio::time::interval(ACCESS_CHECK);
         loop {
             tick.tick().await;
-            if !s.pending_access.is_empty() {
+            if s.pending_access.waiting() {
                 rights::hold_cuts(&s).await;
                 apply_pending_access(&s, None, Some("events.contextNobody")).await;
             }
@@ -2653,7 +2681,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let restarts = Arc::new(AtomicUsize::new(0));
         let service = FakeKyber { running: Mutex::new(true), stops: restarts.clone() };
-        Console { s: AppState::for_tests(dir.clone(), Box::new(service)), restarts, dir }
+        let s = AppState::for_tests(dir.clone(), Box::new(service));
+        // Un Kyber qui ne sert personne : rien n'écoute sur son port.
+        std::fs::write(dir.join("kyber_config.toml"), "").unwrap();
+        s.kyber.set_jwt_secret("cle-de-test").unwrap();
+        std::fs::write(s.kyber.tls_cert_path(), rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap().cert.pem()).unwrap();
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        s.kyber.apply(&std::collections::BTreeMap::from([("network.port".to_string(), Some(json!(closed)))])).unwrap();
+        Console { s, restarts, dir }
     }
 
     fn device(id: &str, name: &str) -> DeviceInfo {
@@ -2705,7 +2740,7 @@ mod tests {
     #[tokio::test]
     async fn another_preparation_holds_the_restart() {
         let c = console();
-        c.s.pending_access.add("apple-tv", "Apple TV", true);
+        c.s.pending_access.add("apple-tv", "Apple TV", true, None);
         let other = Preparing::new(&c.s.preparing);
         assert!(!apply_pending_access(&c.s, None, None).await);
         drop(other);
@@ -2718,7 +2753,7 @@ mod tests {
         let c = console();
         let kyber = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = kyber.local_addr().unwrap().port();
-        c.s.pending_access.add("apple-tv", "Apple TV", true);
+        c.s.pending_access.add("apple-tv", "Apple TV", true, None);
         let _me = Preparing::new(&c.s.preparing);
         if let Err(e) = grant_pending_access(&c.s, "apple-tv", "tv-1", port).await {
             panic!("{}", e.1);
@@ -2732,7 +2767,7 @@ mod tests {
     async fn prepare_never_cuts_another_session() {
         let c = console();
         c.s.activity.begin(Some(device("mac", "Mac")), "mac", None, None);
-        c.s.pending_access.add("apple-tv", "Apple TV", true);
+        c.s.pending_access.add("apple-tv", "Apple TV", true, None);
         let _me = Preparing::new(&c.s.preparing);
         let err = grant_pending_access(&c.s, "apple-tv", "tv-1", 1).await.unwrap_err();
         assert_eq!(err.0, StatusCode::CONFLICT);
@@ -2762,7 +2797,6 @@ mod tests {
     /// Console avec un compte Kyber `mac` (mot de passe `mot-de-passe-mac`).
     fn console_with_account() -> Console {
         let c = console();
-        std::fs::write(c.dir.join("kyber_config.toml"), "").unwrap();
         c.s.kyber.upsert_user("mac", "mot-de-passe-mac").unwrap();
         c.s.rights.put(&c.s, "mac", Role::Trusted, "Mac", None, "admin").unwrap();
         assert!(base64_decode(basic("mac", "mot-de-passe-mac")[header::AUTHORIZATION].to_str().unwrap().strip_prefix("Basic ").unwrap()).as_deref() == Some("mac:mot-de-passe-mac"));

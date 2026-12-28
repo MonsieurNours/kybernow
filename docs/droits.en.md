@@ -170,6 +170,8 @@ N: local network. T: the app's tunnel through the relay, with “Away-from-home 
 
 - **A right**: every request reads the role again. The next one is refused, current token included.
 - **A device, an account, an expired invitation**: its account is deleted, its session is closed in Kyber, which refuses it until it has read its accounts again (the order is renewed until then, even after Admin restarts: `pending-access.json`); it no longer reaches Kyber through the relay. Displays and sound come back within 20 seconds.
+- **Kyber reads its accounts again** by restarting, as soon as it serves nobody: Admin asks it first (`GET /kybernow/sessions`), because after a restart of Admin alone, only Kyber knows about the session in progress. If it stays silent, it is restarted after a minute. Started again in the meantime (computer restarted), it has already read everything: nothing more. Unreadable waiting list with no copy: it reads everything again.
+- **An account deleted then created again under the same name** is no longer a removed account: it waits for its access, and Kyber refuses the old password until then.
 - **A blocked KyberNow account**, accounts turned off or the Station detached: the session ends, and so do its place in a share and its loan. The same account's other devices may have to wait two minutes before reconnecting.
 - **A device added again**: its previous access is cut the same way.
 - If the disk refuses the write, the withdrawal still applies and Admin shows the error; a right being granted is not.

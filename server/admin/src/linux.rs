@@ -92,6 +92,12 @@ impl ServiceControl for Systemd {
         anyhow::ensure!(out.status.success(), "systemctl : {}", String::from_utf8_lossy(&out.stderr).trim());
         Ok(())
     }
+
+    /// systemd donne un identifiant neuf à chaque lancement.
+    fn run_id(&self) -> Option<String> {
+        let out = systemctl(&["show", "--property=InvocationID", "--value", &self.unit]).ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|id| !id.is_empty())
+    }
 }
 
 /// Redémarre Kyber puis Admin (lui-même) par systemd, après un délai : la

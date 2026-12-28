@@ -170,6 +170,11 @@ mod launchd {
         }
     }
 
+    /// `pid = …` de `launchctl print` (absent s'il ne tourne pas).
+    pub(super) fn parse_pid(print: &str) -> Option<u32> {
+        print.lines().map(str::trim).find_map(|l| l.strip_prefix("pid = "))?.parse().ok()
+    }
+
     impl ServiceControl for Launchd {
         fn state(&self) -> Result<ServiceState> {
             let out = launchctl(&["print", &format!("{}/{KYBER_LABEL}", domain()?)])?;
@@ -202,18 +207,28 @@ mod launchd {
             anyhow::ensure!(out.status.success(), "launchctl : {}", String::from_utf8_lossy(&out.stderr).trim());
             Ok(())
         }
+
+        /// Le processus de Kyber et l'instant de son lancement.
+        fn run_id(&self) -> Option<String> {
+            let out = launchctl(&["print", &format!("{}/{KYBER_LABEL}", domain().ok()?)]).ok()?;
+            let pid = parse_pid(&String::from_utf8_lossy(&out.stdout))?;
+            let ps = std::process::Command::new("/bin/ps").env("LC_ALL", "C").env("TZ", "UTC").args(["-o", "lstart=", "-p", &pid.to_string()]).output().ok()?;
+            let started = String::from_utf8_lossy(&ps.stdout).split_whitespace().collect::<Vec<_>>().join(" ");
+            (!started.is_empty()).then(|| format!("{pid}-{started}"))
+        }
     }
 }
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
-    use super::launchd::parse_state;
+    use super::launchd::{parse_pid, parse_state};
     use crate::service::ServiceState;
 
     #[test]
     fn reads_the_launchctl_state() {
         let print = "gui/501/x = {\n\tactive count = 1\n\tstate = running\n\tpid = 93324\n}";
         assert_eq!(parse_state(print), ServiceState::Running);
+        assert_eq!((parse_pid(print), parse_pid("\tstate = not running\n")), (Some(93324), None));
         assert_eq!(parse_state("\tstate = not running\n"), ServiceState::Stopped);
         assert_eq!(parse_state("\tstate = spawn scheduled\n"), ServiceState::Starting);
         assert_eq!(parse_state(""), ServiceState::Unknown);

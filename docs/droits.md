@@ -170,6 +170,8 @@ R : réseau local. T : tunnel de l'app par le relais, « Accès hors de chez vou
 
 - **Un droit** : chaque requête relit le rôle. Le refus vient à la suivante, jeton en cours compris.
 - **Un appareil, un compte, une invitation échue** : son compte est supprimé, sa session est fermée dans Kyber, qui le refuse jusqu'à ce qu'il ait relu ses comptes (l'ordre est renouvelé d'ici là, même après un redémarrage d'Admin : `pending-access.json`) ; il ne joint plus Kyber par le relais. Les écrans et le son reviennent dans les 20 secondes.
+- **Kyber relit ses comptes** en redémarrant, dès qu'il ne sert personne : Admin le lui demande avant (`GET /kybernow/sessions`), car après un redémarrage d'Admin seul, lui seul connaît la session en cours. Muet, il est redémarré au bout d'une minute. Relancé entre-temps (ordinateur redémarré), il a déjà tout lu : rien de plus. Liste d'attente illisible et sans copie : il relit tout.
+- **Un compte supprimé puis recréé sous le même nom** n'est plus un compte retiré : il attend son accès, et Kyber refuse l'ancien mot de passe d'ici là.
 - **Un compte KyberNow bloqué**, les comptes coupés ou la Station détachée : la session finit, comme sa place dans un partage et son prêt. Les autres appareils du même compte peuvent attendre deux minutes avant de se reconnecter.
 - **Un appareil ajouté de nouveau** : son ancien accès est coupé de la même façon.
 - Si le disque refuse l'écriture, le retrait vaut quand même, et Admin affiche l'erreur ; un droit donné, lui, n'est pas pris.
