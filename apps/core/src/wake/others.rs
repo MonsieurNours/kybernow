@@ -184,9 +184,10 @@ pub(crate) fn seen(console: &Console, info: &mut Info) {
 /// Dit à l'ordinateur revenu le choix fait pendant qu'il dormait.
 fn tell_choice(to: Again, id: String, choice: Choice) {
     let spawned = std::thread::Builder::new().name("reveille-par".into()).spawn(move || {
-        let done = match to.console().set_woken_by(choice.by.as_deref()) {
+        let done = match to.console().set_woken_by_since(choice.by.as_deref(), choice.changes) {
             Ok(_) => true,
-            // Plus de confiance, ou un ordinateur qu'il ne connaît plus : ce choix ne vaut plus.
+            // Plus de confiance, un ordinateur qu'il ne connaît plus, ou un choix
+            // plus récent fait ailleurs : celui-ci ne vaut plus.
             Err(e) => {
                 log::info!("réveil : « Réveillé par » pas enregistré : {}", e.kind());
                 e.is_access() || matches!(e, SettingsError::Invalid { .. })
@@ -208,7 +209,7 @@ fn tell_choice(to: Again, id: String, choice: Choice) {
 /// Ordinateur allumé : [`Console::set_woken_by`].
 pub fn choose(targets: &mut [WakeTarget], by: Option<&str>) -> bool {
     let Some(p) = targets.iter_mut().find_map(|t| t.pass.as_mut()) else { return false };
-    p.pending = (p.by.as_deref() != by).then(|| Choice { by: by.map(Into::into) });
+    p.pending = (p.by.as_deref() != by).then(|| Choice { by: by.map(Into::into), changes: p.changes });
     with_book(|b| match &p.pending {
         Some(c) => b.pending.insert(p.id.clone(), (c.clone(), None)),
         None => b.pending.remove(&p.id),
@@ -243,8 +244,8 @@ impl Book {
     /// lui dire maintenant.
     fn returned(&mut self, p: &Pass, access: SettingsAccess) -> (Option<Choice>, bool) {
         let Some((choice, tried)) = self.pending.get_mut(&p.id) else { return (None, false) };
-        // Déjà le sien, ou cet appareil ne règle plus cet ordinateur.
-        if choice.by == p.by || !matches!(access, SettingsAccess::Open | SettingsAccess::Lent) {
+        // Déjà le sien, changé ailleurs depuis, ou cet appareil ne règle plus cet ordinateur.
+        if choice.by == p.by || choice.changes != p.changes || !matches!(access, SettingsAccess::Open | SettingsAccess::Lent) {
             self.pending.remove(&p.id);
             return (None, false);
         }
@@ -397,8 +398,12 @@ impl Outcome {
 /// quand un choix de « Réveillé par… » attend son retour) : hors du fil de
 /// l'interface.
 pub fn run(targets: &[WakeTarget], away: &[&Console]) -> Outcome {
+    run_with(targets, away, super::send)
+}
+
+fn run_with(targets: &[WakeTarget], away: &[&Console], send: impl FnOnce(&[WakeTarget]) -> Result<usize, WakeError>) -> Outcome {
     // D'abord le plus court : chez soi, le paquet est déjà parti pendant qu'on demande.
-    let here = super::send(targets);
+    let here = send(targets);
     find(away);
     let known = targets.iter().find_map(|t| t.pass.as_ref());
     let helpers = with_book(|b| b.helpers(known.map(|p| p.id.as_str())));
@@ -573,7 +578,7 @@ mod tests {
     }
 
     fn target(by: Option<String>) -> Vec<WakeTarget> {
-        vec![WakeTarget { mac: "02:4B:4E:00:00:09".into(), pass: Some(Pass { id: "09".repeat(32), ticket: TICKET.into(), by, pending: None }), ..Default::default() }]
+        vec![WakeTarget { mac: "02:4B:4E:00:00:09".into(), pass: Some(Pass { id: "09".repeat(32), ticket: TICKET.into(), by, changes: 0, pending: None }), ..Default::default() }]
     }
 
     /// L'ordinateur allumé envoie ; le réseau de cet appareil ne sert pas.
@@ -604,8 +609,14 @@ mod tests {
         // Un autre identifiant que ceux des autres essais, qui partagent la liste.
         let mut t = target(Some(pass::station_id(&f).unwrap()));
         t[0].pass.as_mut().unwrap().id = "ee".repeat(32);
-        let o = run(&t, &[&off, &on]);
-        assert_eq!((o.by.as_deref(), o.sent()), (Some("Mac de l'atelier"), true));
+        // Et cet appareil envoie toujours aussi, avant de demander.
+        let mut here = 0;
+        let o = run_with(&t, &[&off, &on], |cards| {
+            assert!(cards == t && seen.lock().unwrap().is_empty());
+            here += 1;
+            Err(WakeError::NoTarget)
+        });
+        assert_eq!((o.by.as_deref(), o.sent(), here), (Some("Mac de l'atelier"), true, 1));
         let lines: Vec<String> = seen.lock().unwrap().iter().map(|(l, _)| l.clone()).collect();
         assert!(lines[0].starts_with("GET /api/stream/info ") && lines[1].starts_with("POST /api/wake "), "{lines:?}");
     }
@@ -770,6 +781,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(seen.lock().unwrap()[1].0.starts_with("PUT /api/computer/wake/by "));
+        assert!(seen.lock().unwrap()[1].0.contains(r#""changes":0"#), "{:?}", seen.lock().unwrap()[1]);
         let after = c.info().unwrap().wake.remove(0).pass.unwrap();
         assert_eq!((after.by, after.pending), (Some("c3".repeat(32)), None));
     }
@@ -778,14 +790,19 @@ mod tests {
     /// pendant un prêt, le choix attend.
     #[test]
     fn un_choix_qui_ne_vaut_plus() {
-        let p = Pass { id: "b2".repeat(32), ticket: "t".into(), by: None, pending: None };
-        let choice = Choice { by: Some("c3".repeat(32)) };
+        let p = Pass { id: "b2".repeat(32), ticket: "t".into(), by: None, changes: 4, pending: None };
+        let choice = Choice { by: Some("c3".repeat(32)), changes: 4 };
         let mut book = Book::default();
         book.pending.insert(p.id.clone(), (choice.clone(), None));
         assert_eq!(book.returned(&p, SettingsAccess::Lent), (Some(choice.clone()), false));
         assert_eq!(book.returned(&p, SettingsAccess::Open), (Some(choice.clone()), true));
         assert_eq!(book.returned(&p, SettingsAccess::Open), (Some(choice), false), "un essai à la fois");
         assert_eq!(book.returned(&p, SettingsAccess::NotTrusted), (None, false));
+        assert!(book.pending.is_empty());
+        // Changé ailleurs depuis : ni dit, ni gardé, même revenu à celui d'avant.
+        // C'est aussi le cas d'un choix déjà enregistré, gardé par une app fermée trop tôt.
+        book.pending.insert(p.id.clone(), (Choice { by: Some("c3".repeat(32)), changes: 3 }, None));
+        assert_eq!(book.returned(&p, SettingsAccess::Open), (None, false));
         assert!(book.pending.is_empty());
     }
 

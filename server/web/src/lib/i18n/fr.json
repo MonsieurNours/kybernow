@@ -1018,7 +1018,7 @@
       "restore": "Reprendre",
       "last": "Dernière demande : {name}, {when}, depuis {by}.",
       "back": "Il était en ligne {seconds} s après.",
-      "notBack": "Il n'est pas revenu en ligne depuis."
+      "notBack": "Il n'a pas été vu en ligne dans les 3 minutes qui ont suivi."
     },
     "logs": {
       "title": "Journaux",

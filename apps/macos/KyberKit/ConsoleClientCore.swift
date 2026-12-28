@@ -263,9 +263,10 @@ public struct WakeTarget: Codable, Sendable, Hashable {
         var id: String
         var ticket: String
         var by: String?
+        var changes: UInt64?
         /// Un choix fait pendant que l'ordinateur dort, enregistré à son retour.
         var pending: Choice?
-        struct Choice: Codable, Sendable, Hashable { var by: String? }
+        struct Choice: Codable, Sendable, Hashable { var by: String?; var changes: UInt64? }
         // Jamais dans un journal.
         public var description: String { "Pass(\(id.prefix(8)))" }
     }

@@ -346,6 +346,12 @@ impl Console {
         self.computer_call("PUT", "wake/by", Some(&json!({ "computer": computer }))).map(|v| Waking::read(&v))
     }
 
+    /// Le même, choisi pendant qu'il dormait : refusé ([`SettingsError::Invalid`])
+    /// si quelqu'un en a changé depuis.
+    pub(crate) fn set_woken_by_since(&self, computer: Option<&str>, changes: u64) -> Result<(), SettingsError> {
+        self.computer_call("PUT", "wake/by", Some(&json!({ "computer": computer, "changes": changes }))).map(|_| ())
+    }
+
     /// « {n} peut être réveillé d'ici ».
     pub fn set_wakes(&self, computer: &str, allowed: bool) -> Result<Option<Waking>, SettingsError> {
         self.wake_computer("PUT", computer, Some(&json!({ "allowed": allowed })))

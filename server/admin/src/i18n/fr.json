@@ -399,6 +399,7 @@
     "notAllowed": "{name} ne peut pas être réveillé d'ici : c'est coupé dans les réglages.",
     "otherNetwork": "{name} n'est pas sur le même réseau que cet ordinateur.",
     "tooSoon": "Une demande vient de partir. Attendez {seconds} s avant la suivante.",
+    "byChanged": "« Réveillé par » a été changé depuis : ce choix-là reste.",
     "rightsUnsure": "Cet ordinateur ne sait plus quels appareils ont quels droits : ouvrez Admin, « Appareils Link ».",
     "outdated": "Une déclaration plus récente a déjà été reçue.",
     "notSent": "Le signal de réveil n'est pas parti : vérifiez le réseau de cet ordinateur.",

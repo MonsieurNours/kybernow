@@ -28,7 +28,7 @@ fn at(ip: [u8; 4], router: [u8; 6], mac: &str) -> Station {
 fn place(s: &AppState, ip: [u8; 4], router: [u8; 6], mac: &str) {
     let ip = Ipv4Addr::from(ip);
     let network = Network::new(ip, 24, router);
-    let card = Card { mac: mac.into(), ipv4: Some(ip.to_string()), broadcast: Some(network.broadcast().to_string()), kind: Kind::Ethernet, armed: Some(true), name: String::new(), link_mbps: None };
+    let card = Card { mac: mac.into(), factory: None, ipv4: Some(ip.to_string()), broadcast: Some(network.broadcast().to_string()), kind: Kind::Ethernet, armed: Some(true), name: String::new(), link_mbps: None };
     *s.wake_others.fake.lock().unwrap() = (vec![card], vec![network]);
 }
 
@@ -538,24 +538,156 @@ async fn presenter_un_ordinateur() {
     assert!(ticket(&plain.s, Path::Lan, &basic("trusted")).await.is_null());
 }
 
+/// Sert cette Station en TLS, sur la boucle locale.
+fn serve(st: &Station) -> (std::net::SocketAddrV4, tokio::task::JoinHandle<()>) {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let (cert, key) = crate::tls::ensure_certificate(&st.dir).unwrap();
+    let app = axum::Router::new().merge(crate::api::router(st.s.clone())).with_state(st.s.clone());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let SocketAddr::V4(addr) = listener.local_addr().unwrap() else { unreachable!() };
+    let task = tokio::spawn(async move {
+        let tls = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await.unwrap();
+        axum_server::from_tcp_rustls(listener, tls).unwrap().serve(app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    (addr, task)
+}
+
+/// Deux Stations de la boucle locale, présentées, qui se voient et se servent.
+async fn neighbours() -> [(Station, std::net::SocketAddrV4); 2] {
+    let (a, b) = (at([127, 0, 0, 2], BOX, "02:4B:4E:00:00:02"), at([127, 0, 0, 9], BOX, MAC));
+    introduce(&a.s, &b.s).await;
+    known_at(&a.s, Ipv4Addr::LOCALHOST, &b.s);
+    known_at(&b.s, Ipv4Addr::LOCALHOST, &a.s);
+    let (at_a, at_b) = (serve(&a).0, serve(&b).0);
+    [(a, at_a), (b, at_b)]
+}
+
+/// Chacune son tour, comme le ferait `supervise` ; les échanges et les
+/// écritures de ces passages.
+async fn talk([(a, at_a), (b, at_b)]: &[(Station, std::net::SocketAddrV4); 2], turns: usize) -> (usize, usize) {
+    let count = || {
+        let of = |s: &AppState| (s.wake_others.said.load(Ordering::SeqCst), s.wake_others.writes.load(Ordering::SeqCst));
+        let (x, y) = (of(&a.s), of(&b.s));
+        (x.0 + y.0, x.1 + y.1)
+    };
+    let before = count();
+    for _ in 0..turns {
+        testing::round(&a.s, &[(&b.s, *at_b)]).await;
+        testing::round(&b.s, &[(&a.s, *at_a)]).await;
+    }
+    let after = count();
+    (after.0 - before.0, after.1 - before.1)
+}
+
+/// Aucune ne peut réveiller l'autre : chacune le dit, puis se tait.
+#[tokio::test]
+async fn deux_stations_se_taisent_quand_tout_est_dit() {
+    // Tout va bien.
+    let pair = neighbours().await;
+    let (said, written) = talk(&pair, 4).await;
+    assert!((2..=6).contains(&said) && written <= 4 * said + 4, "{said} échanges, {written} écritures");
+    assert_eq!(talk(&pair, 5).await, (0, 0));
+    assert_eq!(view(&pair[0].0.s).await["computers"][0]["wakes_this"], true);
+    // Chacune a choisi un troisième ordinateur dans « Réveillé par… ».
+    let pair = neighbours().await;
+    let third = at([127, 0, 0, 3], BOX, "02:4B:4E:00:00:03");
+    for (st, _) in &pair {
+        introduce(&st.s, &third.s).await;
+        crate::wake_others::set_by(&st.s, own_id(&third.s).as_deref(), None).ok().unwrap();
+    }
+    let (said, written) = talk(&pair, 4).await;
+    assert!((2..=6).contains(&said) && written <= 4 * said + 4, "{said} échanges, {written} écritures");
+    assert_eq!(talk(&pair, 5).await, (0, 0), "« Réveillé par » un troisième");
+    // Aucune ne voit la carte de l'autre.
+    let pair = neighbours().await;
+    for (st, _) in &pair {
+        st.s.wake_others.neighbours.lock().unwrap().clear();
+    }
+    let (said, written) = talk(&pair, 4).await;
+    assert!((2..=6).contains(&said) && written <= 4 * said + 4, "{said} échanges, {written} écritures");
+    assert_eq!(talk(&pair, 5).await, (0, 0), "cartes pas vérifiées");
+    // Et ce qui change se dit encore : l'adresse privée du Wi-Fi, par exemple.
+    let [(a, _), (b, _)] = &pair;
+    known_at(&a.s, Ipv4Addr::LOCALHOST, &b.s);
+    known_at(&b.s, Ipv4Addr::LOCALHOST, &a.s);
+    place(&b.s, [127, 0, 0, 9], BOX, "32:6E:28:82:90:D7");
+    known_at(&a.s, Ipv4Addr::LOCALHOST, &b.s);
+    assert!(talk(&pair, 4).await.0 > 0);
+    assert_eq!(talk(&pair, 5).await, (0, 0));
+    let body = request(&a.s, &b.s, &basic("added")).await;
+    is(ask(&a.s, &basic("added"), &body).await, OK);
+    assert_eq!(sent(&a.s)[0].mac, pass::parse_mac("32:6E:28:82:90:D7").unwrap());
+}
+
+/// L'autre a perdu ce qu'on lui avait dit (oublié, puis repris) : on lui redit.
+#[tokio::test]
+async fn une_declaration_perdue_se_redit() {
+    let pair = neighbours().await;
+    talk(&pair, 4).await;
+    let [(a, _), (b, _)] = &pair;
+    let uri = format!("/api/computer/wake/computers/{}", own_id(&b.s).unwrap());
+    for (method, body) in [(Method::DELETE, ""), (Method::PUT, r#"{"allowed":true}"#)] {
+        call(&a.s, Path::Lan, &method, &uri, &basic("trusted"), body).await;
+    }
+    talk(&pair, 4).await;
+    assert_eq!(talk(&pair, 5).await, (0, 0));
+    for (st, _) in &pair {
+        let c = view(&st.s).await["computers"][0].clone();
+        assert_eq!((&c["from_here"], &c["wakes_this"]), (&json!(true), &json!(true)), "{c}");
+    }
+}
+
+/// Réveillé, mais pas encore annoncé sur le réseau : il est revenu dès qu'il
+/// répond à son adresse d'avant.
+#[tokio::test]
+async fn revenu_avant_son_annonce() {
+    let pair = neighbours().await;
+    talk(&pair, 4).await;
+    let [(a, _), (b, _)] = &pair;
+    testing::unannounced(&a.s);
+    let body = request(&a.s, &b.s, &basic("added")).await;
+    is(ask(&a.s, &basic("added"), &body).await, OK);
+    for _ in 0..50 {
+        if view(&a.s).await["last"]["back_after"].is_u64() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("retour pas vu");
+}
+
+/// « Réveillé par… » choisi pendant la veille : il ne remplace pas un choix
+/// fait ailleurs depuis, même quand on est revenu à celui d'avant.
+#[tokio::test]
+async fn un_choix_plus_recent_reste() {
+    let (on, asleep) = home().await;
+    let a = own_id(&on.s).unwrap();
+    let put = |body: Value| {
+        let s = asleep.s.clone();
+        async move { call(&s, Path::Lan, &Method::PUT, "/api/computer/wake/by", &basic("trusted"), &body.to_string()).await }
+    };
+    let changes = || async { ticket(&asleep.s, Path::Lan, &basic("trusted")).await["changes"].as_u64().unwrap() };
+    let before = changes().await;
+    // Rien de changé depuis : pris, une fois.
+    assert_eq!(put(json!({ "computer": a, "changes": before })).await.0, StatusCode::OK);
+    assert_eq!(changes().await, before + 1);
+    // Déjà le sien : rien à refuser, rien ne change.
+    assert_eq!(put(json!({ "computer": a, "changes": before })).await.0, StatusCode::OK);
+    assert_eq!(changes().await, before + 1);
+    // Revenu à Auto ailleurs : le vieux choix ne revient pas.
+    assert_eq!(put(json!({ "computer": null })).await.0, StatusCode::OK);
+    let (status, v) = put(json!({ "computer": a, "changes": before })).await;
+    assert_eq!((status, v["code"].as_str()), (StatusCode::CONFLICT, Some("changed")));
+    assert!(ticket(&asleep.s, Path::Lan, &basic("trusted")).await["by"].is_null());
+}
+
 /// D'une Station à l'autre, en TLS sur la boucle locale : seulement à celle qui
 /// présente le certificat attendu.
 #[tokio::test]
 async fn d_une_station_a_l_autre() {
     let (on, asleep) = (at([127, 0, 0, 2], BOX, "02:4B:4E:00:00:02"), at([127, 0, 0, 9], BOX, MAC));
     introduce(&on.s, &asleep.s).await;
-    let serve = |st: &Station| {
-        let (cert, key) = crate::tls::ensure_certificate(&st.dir).unwrap();
-        let app = axum::Router::new().merge(crate::api::router(st.s.clone())).with_state(st.s.clone());
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let SocketAddr::V4(addr) = listener.local_addr().unwrap() else { unreachable!() };
-        let task = tokio::spawn(async move {
-            let tls = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await.unwrap();
-            axum_server::from_tcp_rustls(listener, tls).unwrap().serve(app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
-        });
-        (addr, task)
-    };
     let _ = rustls::crypto::ring::default_provider().install_default();
     let offers = || async {
         let c = view(&asleep.s).await["computers"][0].clone();

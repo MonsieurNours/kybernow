@@ -84,6 +84,10 @@ pub struct WakeSettings {
     /// « Réveillé par… » : une seule Station, ou toutes (Auto).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
+    /// Combien de fois `by` a changé : un choix fait pendant la veille ne
+    /// remplace pas celui qu'on a fait ailleurs depuis.
+    #[serde(default)]
+    pub changes: u64,
 }
 
 fn yes() -> bool {
@@ -92,7 +96,15 @@ fn yes() -> bool {
 
 impl Default for WakeSettings {
     fn default() -> Self {
-        WakeSettings { others: true, by: None }
+        WakeSettings { others: true, by: None, changes: 0 }
+    }
+}
+
+impl WakeSettings {
+    fn choose(&mut self, by: Option<String>) {
+        if self.by != by {
+            (self.by, self.changes) = (by, self.changes + 1);
+        }
     }
 }
 
@@ -127,6 +139,12 @@ struct Computer {
     /// si cela change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     told: Option<String>,
+    /// Le numéro de cette déclaration.
+    #[serde(default)]
+    told_n: u64,
+    /// Celui de la dernière que cet ordinateur a reçue de lui.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    holds: Option<u64>,
     /// Ce qu'il peut pour cet ordinateur, d'après lui.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     offers: Option<Offers>,
@@ -137,6 +155,9 @@ struct Computer {
     /// Vu sur le réseau pour la dernière fois, au jour près.
     #[serde(default)]
     seen: u64,
+    /// Et à quelle adresse : après un réveil, son annonce peut tarder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    addr: Option<SocketAddrV4>,
 }
 
 /// Ce qu'une Station peut pour une autre ; sinon, pourquoi.
@@ -219,6 +240,12 @@ pub struct WakeOthers {
     pub neighbours: Mutex<HashMap<Ipv4Addr, [u8; 6]>>,
     #[cfg(test)]
     pub sent: Mutex<Vec<Sent>>,
+    /// Écritures de `wake-others.json` (essais).
+    #[cfg(test)]
+    pub writes: std::sync::atomic::AtomicUsize,
+    /// Déclarations dites à une autre Station (essais).
+    #[cfg(test)]
+    pub said: std::sync::atomic::AtomicUsize,
 }
 
 impl WakeOthers {
@@ -246,6 +273,10 @@ impl WakeOthers {
             neighbours: Mutex::default(),
             #[cfg(test)]
             sent: Mutex::default(),
+            #[cfg(test)]
+            writes: Default::default(),
+            #[cfg(test)]
+            said: Default::default(),
         }
     }
 
@@ -254,6 +285,8 @@ impl WakeOthers {
         let mut next = stored.clone();
         let out = f(&mut next);
         let bytes = serde_json::to_vec_pretty(&next)?;
+        #[cfg(test)]
+        self.writes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         crate::durable::try_write_then(&self.path, bytes, |tmp| crate::update::acl::secure_file(tmp).map_err(|e| std::io::Error::other(format!("{e:#}"))))
             .with_context(|| self.path.display().to_string())?;
         *stored = next;
@@ -328,7 +361,14 @@ impl WakeOthers {
         }
         #[cfg(not(test))]
         {
-            tokio::task::spawn_blocking(move || crate::lan::neighbour(ip)).await.ok().flatten()
+            // Elle vient de nous parler : son adresse se résout, au pire un peu après.
+            for _ in 0..3 {
+                if let Some(mac) = tokio::task::spawn_blocking(move || crate::lan::neighbour(ip)).await.ok().flatten() {
+                    return Some(mac);
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+            None
         }
     }
 
@@ -511,7 +551,8 @@ pub fn for_info(s: &AppState, headers: &HeaderMap, via: Option<&Via>) -> Value {
         Who::KyberNow { entry, .. } => Some(kybernow_holder(entry)),
     };
     let (Some(holder), Ok(secret)) = (holder, s.wake_others.secret()) else { return Value::Null };
-    let mut v = json!({ "id": id, "ticket": ticket_of(&secret, &holder), "by": s.settings.lock().unwrap().wake.by });
+    let WakeSettings { by, changes, .. } = s.settings.lock().unwrap().wake.clone();
+    let mut v = json!({ "id": id, "ticket": ticket_of(&secret, &holder), "by": by, "changes": changes });
     // De quoi présenter les ordinateurs entre eux : à un appareil de confiance seulement.
     if caller.may.settings {
         // Ceux qu'il a lui-même présentés : un autre appareil les présente à
@@ -535,6 +576,9 @@ struct Statement {
     /// moment de la dire.
     #[serde(default)]
     n: u64,
+    /// Le numéro de la dernière reçue de `to` ; posé au même moment.
+    #[serde(default)]
+    holds: Option<u64>,
     /// À qui : la même déclaration ne vaut pas pour une autre Station.
     to: String,
     name: String,
@@ -629,7 +673,7 @@ async fn statement(s: &AppState, to: &str, allow: bool) -> Result<Statement> {
         BTreeSet::new()
     };
     let name = clean_name(&crate::system::computer_name().unwrap_or_else(|| "KyberNow".into()));
-    Ok(Statement { v: 1, n: 0, to: to.into(), name, allow, cards: if allow { cards } else { Vec::new() }, checks, offers })
+    Ok(Statement { v: 1, n: 0, holds: None, to: to.into(), name, allow, cards: if allow { cards } else { Vec::new() }, checks, offers })
 }
 
 /// `POST /api/wake/station` : un ordinateur dit comment le réveiller, et qui
@@ -667,9 +711,9 @@ pub async fn hear(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<Sock
         checks: said.checks.iter().filter(|c| c.len() == 32).take(MAX_CHECKS).cloned().collect(),
     });
     let name = clean_name(&said.name);
-    // Elle ne sait rien de nous (oubliés, jamais entendus), ou n'a pas su
-    // vérifier notre carte : nous lui redirons.
-    let deaf = matches!(said.offers.code.as_deref(), Some("not_seen" | "card")) && known.told.is_some();
+    // Elle n'a pas, ou plus, ce que nous lui avons dit : nous le redirons. Elle
+    // l'a, et ne peut rien pour nous : le redire n'y changerait rien.
+    let deaf = known.told.is_some() && said.holds.is_none_or(|n| n < known.told_n);
     let newer = s
         .wake_others
         .change(|st| {
@@ -684,6 +728,8 @@ pub async fn hear(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<Sock
             c.target = target;
             c.offers = Some(said.offers.clone());
             c.seen = now_secs();
+            c.holds = Some(said.n);
+            c.addr = c.addr.map(|a| SocketAddrV4::new(ip, a.port()));
             if deaf {
                 c.told = None;
             }
@@ -703,16 +749,17 @@ pub async fn hear(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<Sock
 }
 
 /// Numérote et signe.
-async fn sealed(s: &AppState, mut statement: Statement) -> Result<Envelope> {
+async fn sealed(s: &AppState, statement: &mut Statement) -> Result<Envelope> {
     statement.n = s.wake_others.number()?;
-    let (dir, text) = (s.data_dir.clone(), serde_json::to_string(&statement)?);
+    statement.holds = s.wake_others.computer(&statement.to).and_then(|c| c.holds);
+    let (dir, text) = (s.data_dir.clone(), serde_json::to_string(statement)?);
     tokio::task::spawn_blocking(move || seal(&dir, text)).await?
 }
 
 /// Dit à la Station `to` ce qu'il faut pour réveiller cet ordinateur.
 /// `Err` : pas jointe (`unreachable`), trop ancienne, ou elle ne nous connaît
 /// pas encore.
-async fn say(s: &AppState, to: &str, addr: SocketAddrV4, statement: Statement) -> Result<Result<Offers, String>> {
+async fn say(s: &AppState, to: &str, addr: SocketAddrV4, statement: &mut Statement) -> Result<Result<Offers, String>> {
     use http_body_util::BodyExt;
     let fingerprint: [u8; 32] = hex::decode(to)?.try_into().map_err(|_| anyhow::anyhow!("identifiant"))?;
     let envelope = sealed(s, statement).await?;
@@ -721,6 +768,8 @@ async fn say(s: &AppState, to: &str, addr: SocketAddrV4, statement: Statement) -
         .header("content-type", "application/json")
         .header(crate::auth::CSRF_HEADER, "1")
         .body(axum::body::Body::from(serde_json::to_vec(&envelope)?))?;
+    #[cfg(test)]
+    s.wake_others.said.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let call = async {
         // Le certificat attendu, ou rien n'est dit.
         let mut sender = crate::kyber_proxy::connect(&addr.to_string(), crate::kyber_proxy::make_connector(fingerprint)).await?;
@@ -749,15 +798,13 @@ fn address_of(s: &AppState, id: &str, networks: &[Network]) -> Option<SocketAddr
 async fn tidy(s: &AppState, networks: &[Network]) {
     let Some(trusted) = trusted_now(s) else { return };
     let now = now_secs();
-    let here: Vec<String> = {
-        let ids: Vec<String> = s.wake_others.stored.lock().unwrap().computers.iter().map(|c| c.id.clone()).collect();
-        ids.into_iter().filter(|id| address_of(s, id, networks).is_some()).collect()
-    };
     let old: Vec<Computer> = s.wake_others.stored.lock().unwrap().computers.clone();
+    let here: HashMap<String, SocketAddrV4> = old.iter().filter_map(|c| Some((c.id.clone(), address_of(s, &c.id, networks)?))).collect();
     // Au jour près : rien à écrire à chaque passage.
-    let fresh = |c: &Computer| if here.contains(&c.id) && now.saturating_sub(c.seen) >= DAY { now } else { c.seen };
-    if old.iter().any(|c| fresh(c) != c.seen) {
-        let kept = s.wake_others.change(|st| st.computers.iter_mut().for_each(|c| c.seen = fresh(c)));
+    let fresh = |c: &Computer| if here.contains_key(&c.id) && now.saturating_sub(c.seen) >= DAY { now } else { c.seen };
+    let addr = |c: &Computer| here.get(&c.id).copied().or(c.addr);
+    if old.iter().any(|c| (fresh(c), addr(c)) != (c.seen, c.addr)) {
+        let kept = s.wake_others.change(|st| st.computers.iter_mut().for_each(|c| (c.seen, c.addr) = (fresh(c), addr(c))));
         if let Err(e) = kept {
             tracing::warn!("réveil : ordinateurs vus pas notés : {e:#}");
         }
@@ -786,7 +833,7 @@ async fn round(s: &AppState) {
     let by = s.settings.lock().unwrap().wake.by.clone();
     for id in computers {
         let Some(addr) = address_of(s, &id, &networks) else { continue };
-        let what = match statement(s, &id, by.as_ref().is_none_or(|b| *b == id)).await {
+        let mut what = match statement(s, &id, by.as_ref().is_none_or(|b| *b == id)).await {
             Ok(what) => what,
             Err(e) => {
                 tracing::warn!("réveil : déclaration pas écrite : {e:#}");
@@ -801,11 +848,11 @@ async fn round(s: &AppState) {
         if s.wake_others.failures.lock().unwrap().get(&id).is_some_and(|f| f.digest == digest) {
             continue;
         }
-        let failed = match say(s, &id, addr, what).await {
+        let failed = match say(s, &id, addr, &mut what).await {
             Ok(Ok(offers)) => {
                 let kept = s.wake_others.change(|st| {
                     if let Some(c) = st.computers.iter_mut().find(|c| c.id == id) {
-                        (c.told, c.offers) = (Some(digest.clone()), Some(offers));
+                        (c.told, c.told_n, c.offers) = (Some(digest.clone()), what.n, Some(offers));
                     }
                 });
                 if let Err(e) = kept {
@@ -1000,15 +1047,20 @@ async fn wake(s: &AppState, computer: Computer, who: &str, by: &str) -> Result<J
 }
 
 /// Guette le retour de l'ordinateur : il est là quand sa Station répond, avec
-/// son certificat. On vient de demander son réveil : aucun risque de le
-/// réveiller malgré la personne.
+/// son certificat, à l'adresse de son annonce, ou à la dernière connue : après
+/// un réveil, l'annonce peut tarder. On vient de demander son réveil : aucun
+/// risque de le réveiller malgré la personne.
 async fn look_for(s: AppState, asked: Last) {
     let start = Instant::now();
     while start.elapsed() < LOOK_FOR {
         let (_, networks) = s.wake_others.place(false).await;
-        if let Some(addr) = address_of(&s, &asked.id, &networks)
-            && answers(&asked.id, addr).await
-        {
+        let last = s.wake_others.computer(&asked.id).and_then(|c| c.addr).filter(|a| networks.iter().any(|n| n.contains(*a.ip())));
+        let announced = address_of(&s, &asked.id, &networks);
+        let mut there = false;
+        for addr in announced.into_iter().chain(last.filter(|a| Some(*a) != announced)) {
+            there = there || answers(&asked.id, addr).await;
+        }
+        if there {
             let after = start.elapsed().as_secs();
             let back = s.wake_others.change(|st| {
                 // Une demande plus récente a la sienne.
@@ -1122,13 +1174,24 @@ pub fn set_others(s: &AppState, on: bool) -> Result<(), Refusal> {
 }
 
 /// « Réveillé par… » ; `None` : Auto. Les autres Stations oublient ce que cet
-/// ordinateur leur avait dit.
-pub fn set_by(s: &AppState, by: Option<&str>) -> Result<(), Refusal> {
+/// ordinateur leur avait dit. `since` : le nombre de changements quand ce choix
+/// a été fait ; s'il y en a eu un depuis, celui-là reste.
+pub fn set_by(s: &AppState, by: Option<&str>, since: Option<u64>) -> Result<(), Refusal> {
     let by = match by {
         Some(id) => Some(pass::station_id(id).filter(|id| s.wake_others.computer(id).is_some()).ok_or_else(unknown)?),
         None => None,
     };
-    s.update_settings(|st| st.wake.by = by).map_err(crate::api::ApiError::from)?;
+    let mut late = false;
+    s.update_settings(|st| {
+        late = st.wake.by != by && since.is_some_and(|n| n != st.wake.changes);
+        if !late {
+            st.wake.choose(by);
+        }
+    })
+    .map_err(crate::api::ApiError::from)?;
+    if late {
+        return Err(Refusal::new(StatusCode::CONFLICT, "changed", Msg::new("wake.byChanged")));
+    }
     s.wake_others.again.notify_one();
     Ok(())
 }
@@ -1160,7 +1223,7 @@ pub fn introduce(s: &AppState, me: &Caller, id: &str, name: Option<&str>, allowe
                 return None;
             }
             let name = st.forgotten.remove(&id).or(name).unwrap_or_else(|| id[..8].to_string());
-            st.computers.push(Computer { name, id, allowed: allowed.unwrap_or(true), target: None, told: None, offers: None, by: BTreeSet::from([key]), seen: now_secs() });
+            st.computers.push(Computer { name, id, allowed: allowed.unwrap_or(true), target: None, told: None, told_n: 0, holds: None, offers: None, by: BTreeSet::from([key]), seen: now_secs(), addr: None });
             Some(true)
         })
         .map_err(crate::api::ApiError::from)?
@@ -1190,8 +1253,8 @@ pub async fn forget(s: &AppState, id: &str) -> Result<(), Refusal> {
 /// le joint.
 async fn remove(s: &AppState, id: &str, networks: &[Network]) -> Result<()> {
     if let Some(addr) = address_of(s, id, networks)
-        && let Ok(what) = statement(s, id, false).await
-        && let Err(e) = say(s, id, addr, what).await
+        && let Ok(mut what) = statement(s, id, false).await
+        && let Err(e) = say(s, id, addr, &mut what).await
     {
         tracing::debug!("réveil : {addr} pas prévenu : {e:#}");
     }
@@ -1207,7 +1270,7 @@ async fn remove(s: &AppState, id: &str, networks: &[Network]) -> Result<()> {
     })?;
     s.wake_others.failures.lock().unwrap().remove(id);
     if s.settings.lock().unwrap().wake.by.as_deref() == Some(id) {
-        s.update_settings(|st| st.wake.by = None)?;
+        s.update_settings(|st| st.wake.choose(None))?;
     }
     Ok(())
 }
@@ -1218,13 +1281,18 @@ pub mod testing {
     use super::*;
 
     pub async fn sealed(s: &AppState, to: &AppState, allow: bool) -> String {
-        let what = statement(s, &own_id(to).unwrap(), allow).await.unwrap();
-        serde_json::to_string(&super::sealed(s, what).await.unwrap()).unwrap()
+        let mut what = statement(s, &own_id(to).unwrap(), allow).await.unwrap();
+        serde_json::to_string(&super::sealed(s, &mut what).await.unwrap()).unwrap()
     }
 
     /// Pas revu depuis ce nombre de jours.
     pub fn last_seen(s: &AppState, id: &str, days: u64) {
         s.wake_others.change(|st| st.computers.iter_mut().filter(|c| c.id == id).for_each(|c| c.seen -= days * DAY)).unwrap();
+    }
+
+    /// Plus aucune annonce sur le réseau.
+    pub fn unannounced(s: &AppState) {
+        s.wake_others.seen.lock().unwrap().clear();
     }
 
     pub async fn round(s: &AppState, others: &[(&AppState, SocketAddrV4)]) {

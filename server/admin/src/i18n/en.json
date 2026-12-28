@@ -399,6 +399,7 @@
     "notAllowed": "{name} can't be woken from here: it is off in the settings.",
     "otherNetwork": "{name} is not on the same network as this computer.",
     "tooSoon": "A request has just been sent. Wait {seconds} s before the next one.",
+    "byChanged": "“Woken by” has been changed since: that choice stays.",
     "rightsUnsure": "This computer no longer knows which devices have which rights: open Admin, “Link devices”.",
     "outdated": "A more recent statement has already been received.",
     "notSent": "The wake signal could not be sent: check this computer's network.",

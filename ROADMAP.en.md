@@ -40,7 +40,7 @@ What is planned or still to try, and only here: the other documents describe wha
   - the sleeping computer unplugged: after two minutes, the text that says what to check;
   - “Wake” in Admin, then “It was online … s later”; a sleeping Mac does not wake up by itself during a night next to a Station that is on;
   - “Can wake your other computers” off, “Woken by” set to another computer, “Forget” then “Bring back”;
-  - a computer on Wi-Fi with a private address, or behind a repeater: the other's Admin says “can wake”, or “could not check the card”;
+  - a computer on Wi-Fi with a private address, or behind a repeater: the other's Admin says “can wake”, or “could not check the card”; likewise on Windows with “Random hardware addresses”, on Linux with a cloned address;
   - two computers on two networks (the router's guest network, or a VPN): refused, nothing is sent;
   - KDE: during a session, the computer no longer goes to sleep by itself, and “Sleep” still works;
   - Mac, “Start with the computer” off: Kyber comes back about ten seconds after exiting with an error, then more and more slowly if it stops again.

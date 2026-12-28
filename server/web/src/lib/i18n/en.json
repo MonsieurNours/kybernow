@@ -1018,7 +1018,7 @@
       "restore": "Bring back",
       "last": "Last request: {name}, {when}, from {by}.",
       "back": "It was online {seconds} s later.",
-      "notBack": "It has not come back online since."
+      "notBack": "It was not seen online in the 3 minutes that followed."
     },
     "logs": {
       "title": "Logs",

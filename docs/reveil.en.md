@@ -17,7 +17,9 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 ## How two computers get to know each other
 
 1. **Introduced.** A device **trusted by both** sees them on, on the same network (the same router fingerprint, see below). It gives each the identity of the other (the fingerprint of its Station's certificate) and its name, once, without asking anything. Admin notes it in its feed. The introduction holds as long as one of the devices that made it is still trusted: each makes it in turn. A computer not seen for 90 days is forgotten by itself.
-2. **They talk directly**, on the local network. Each finds the other through its announcement (Bonjour), accepts only the expected certificate, and tells it, signed with its own certificate's key: its network cards, the network they are on, and how to recognize the devices that may connect to it. It also says what it can do for the other. Said again **on every change** (15 s), never at regular intervals: on an Apple network, connecting to a sleeping Mac is enough to wake it. Not reached: a single attempt per change, then nothing more until it speaks or comes back on the network. Each statement is numbered: an older one never replaces a newer one. The card kept is the one seen at the address it speaks from, and no other: on cable and Wi-Fi at once, it wakes through the port it speaks from.
+2. **They talk directly**, on the local network. Each finds the other through its announcement (Bonjour), accepts only the expected certificate, and tells it, signed with its own certificate's key: its network cards, the network they are on, and how to recognize the devices that may connect to it. It also says what it can do for the other. Said again **on every change** (15 s), never at regular intervals: on an Apple network, connecting to a sleeping Mac is enough to wake it. Not reached: a single attempt per change, then nothing more until it speaks or comes back on the network. Each also says which statement it last received from the other: what is already known is not said again, even if the other can do nothing with it. Each statement is numbered: an older one never replaces a newer one. The card kept is the one seen at the address it speaks from, and no other: on cable and Wi-Fi at once, it wakes through the port it speaks from. A card's address is the one **in use**: the private address of a Mac on Wi-Fi, the random address of Windows, the cloned address of Linux. It sometimes changes; the Station reads it again every minute and says so. The apps also keep the factory address and send to both.
+
+   **Limit.** A computer that has just gone to sleep stays announced on the network: about two minutes, longer for a Mac that another Apple device announces on its behalf. A change during that time is worth one connection attempt, which can wake it, once.
 3. **It sleeps.** The other one knows all it needs.
 
 As long as no computer has been introduced, the Station looks for nothing on the network.
@@ -59,9 +61,9 @@ In “Sleep and wake” (Link, trusted device) and in Admin, System page.
 | **{name} can be woken from here** | the computer that is on | yes (default), no, for each; “Forget”, then “Bring back” in Admin: a forgotten computer does not come back by itself |
 | **Woken by** | the computer that will sleep | Auto (default), or one of those it knows. The others forget what it had told them |
 
-“Woken by” can also be changed **while the computer sleeps**. The app keeps the choice with the cards, uses it right away to decide whom to ask, and tells the computer as soon as it sees it again. The screen says so: “This choice will be saved when {name} wakes up.” Until then the others know nothing of it: if the chosen computer does not know the sleeping one, the app asks the previous one.
+“Woken by” can also be changed **while the computer sleeps**. The app keeps the choice with the cards, uses it right away to decide whom to ask, and tells the computer as soon as it sees it again. The screen says so: “This choice will be saved when {name} wakes up.” Until then the others know nothing of it: if the chosen computer does not know the sleeping one, the app asks the previous one. If “Woken by” was changed elsewhere in the meantime, the most recent choice stays, and the app's own is dropped.
 
-**“Wake” in Admin**: for each computer that itself said, while it was on, how to wake it from here. Same limits, and the feed says so. Admin does not show whether it is online: checking could wake it. After a request, the Station watches for its return for three minutes.
+**“Wake” in Admin**: for each computer that itself said, while it was on, how to wake it from here. Same limits, and the feed says so. Admin does not show whether it is online: checking could wake it. After a request, the Station watches for its return for three minutes, at the address it announces or at the last known one: after waking up, the announcement can be late.
 
 ## Routes
 
@@ -70,10 +72,10 @@ In “Sleep and wake” (Link, trusted device) and in Admin, System page.
 `GET /api/stream/info` carries `wake_pass`, or `null` (invitation, “Watch” right only, page served by the relay, damaged rights registry, Station without a certificate). Field missing: older Station.
 
 ```json
-"wake_pass": { "id": "<64 hexadecimal digits>", "ticket": "…", "by": null, "computers": ["…"], "networks": ["…"] }
+"wake_pass": { "id": "<64 hexadecimal digits>", "ticket": "…", "by": null, "changes": 0, "computers": ["…"], "networks": ["…"] }
 ```
 
-For a trusted device only: `computers`, those this device already introduced to it or that were forgotten, and `networks`, the fingerprint of its networks.
+`changes`: how many times “Woken by” has changed. For a trusted device only: `computers`, those this device already introduced to it or that were forgotten, and `networks`, the fingerprint of its networks.
 
 `POST /api/wake` `{"id", "pass"}`, to the Station that is on, over the network or through the apps' tunnel. Any other field makes it refuse the request.
 
@@ -95,7 +97,7 @@ For a trusted device only: `computers`, those this device already introduced to 
 
 `waking` in `GET /api/computer` (`null`: this Station cannot): `id`, `others`, `by`, `last` (last request: `name`, `by`, `at`, `back_after` in seconds, `null` until the computer is back) and `computers`: `id`, `name`, `allowed`, `from_here` (it said how to wake it), `wakes_this` (it can wake this one) and `code`, why not: `not_seen`, `unreachable`, `off`, `not_allowed`, `other_network`, `other_chosen` (“Woken by” another), `card` (it could not check this one's card), `too_old`. `forgotten` (`id`, `name`): those that were forgotten; `PUT` with `"allowed": true` brings them back.
 
-`PUT /api/computer/wake/others` `{"enabled"}`; `PUT /api/computer/wake/by` `{"computer": id or null}`; `PUT /api/computer/wake/computers/{id}` `{"name", "allowed"}`; `DELETE` on the same.
+`PUT /api/computer/wake/others` `{"enabled"}`; `PUT /api/computer/wake/by` `{"computer": id or null, "changes"}` (`changes`, optional: the ticket's when the choice was made; `409 changed` if another was made since); `PUT /api/computer/wake/computers/{id}` `{"name", "allowed"}`; `DELETE` on the same.
 
 ### Between Stations
 
@@ -131,4 +133,4 @@ For a computer to wake up: asleep rather than switched off, preferably on a cabl
 
 ## Tests
 
-Done: unit tests and tests through the real routers, on a simulated network (every role on both sides, over the network, the tunnel and a relay page; right removed; same range behind another router; statements altered, signed with another key, or meant for another Station, outdated, or from another card; introductions removed, forgotten, expired; limits), a real TLS link between two Stations on the loopback, and the core against fake Stations, older ones included. **No real computer has been woken this way yet.** To try: [ROADMAP.en.md](../ROADMAP.en.md).
+Done: unit tests and tests through the real routers, on a simulated network (every role on both sides, over the network, the tunnel and a relay page; right removed; same range behind another router; statements altered, signed with another key, or meant for another Station, outdated, or from another card; introductions removed, forgotten, expired; two Stations that can do nothing for each other, and go quiet; limits), a real TLS link between two Stations on the loopback, and the core against fake Stations, older ones included. **No real computer has been woken this way yet.** To try: [ROADMAP.en.md](../ROADMAP.en.md).

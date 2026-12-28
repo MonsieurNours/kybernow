@@ -43,8 +43,13 @@ pub enum Kind {
 /// Une carte telle que les apps la gardent (`kybernow_core::wake::WakeTarget`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Card {
-    /// `AA:BB:CC:DD:EE:FF`.
+    /// `AA:BB:CC:DD:EE:FF` : l'adresse **en service**, celle que voit le réseau.
+    /// Wi-Fi à adresse privée (Mac), aléatoire (Windows) ou clonée (Linux) : ce
+    /// n'est pas celle d'usine, et elle change avec le temps.
     pub mac: String,
+    /// L'adresse d'usine, si c'en est une autre ([`for_apps`]).
+    #[serde(skip)]
+    pub factory: Option<String>,
     pub ipv4: Option<String>,
     /// Adresse de diffusion du sous-réseau de `ipv4`.
     pub broadcast: Option<String>,
@@ -66,6 +71,19 @@ static CARDS: Mutex<Vec<Card>> = Mutex::new(Vec::new());
 /// Les cartes, telles que relues en dernier (vide avant la première lecture).
 pub fn cards() -> Vec<Card> {
     CARDS.lock().unwrap().clone()
+}
+
+/// Ce que gardent les apps : chaque carte par son adresse en service, puis par
+/// celle d'usine. Éteint plutôt qu'en veille, un ordinateur peut revenir à la
+/// seconde ; envoyer aux deux ne gêne pas.
+pub fn for_apps(cards: Vec<Card>) -> Vec<Card> {
+    let mut out = cards.clone();
+    for c in cards {
+        if let Some(mac) = c.factory.clone().filter(|m| !out.iter().any(|o| o.mac == *m)) {
+            out.push(Card { mac, factory: None, ..c });
+        }
+    }
+    out
 }
 
 /// La prise réseau de la Station, pour le « Débit maximal » de PyroWave en
@@ -131,7 +149,10 @@ struct Adapter {
     luid: u64,
     /// Description de la carte (celle du Gestionnaire de périphériques).
     name: String,
+    /// `PhysicalAddress` : l'adresse en service.
     mac: Vec<u8>,
+    /// `PermanentPhysicalAddress` : celle d'usine.
+    factory: Vec<u8>,
     /// `IF_TYPE_*` : 6 Ethernet, 71 Wi-Fi.
     if_type: u32,
     /// `NDIS_PHYSICAL_MEDIUM` ; `None` : inconnu.
@@ -164,11 +185,15 @@ const VIRTUAL_NAMES: [&str; 16] = [
     "virtualbox", "bluetooth", "loopback", "npcap", "rndis",
 ];
 
+fn mac6(bytes: &[u8]) -> Option<[u8; 6]> {
+    let mac: [u8; 6] = bytes.try_into().ok()?;
+    // Ni adresse nulle ni adresse de groupe.
+    (mac != [0; 6] && mac[0] & 1 == 0).then_some(mac)
+}
+
 impl Adapter {
     fn mac6(&self) -> Option<[u8; 6]> {
-        let mac: [u8; 6] = self.mac.as_slice().try_into().ok()?;
-        // Ni adresse nulle ni adresse de groupe.
-        (mac != [0; 6] && mac[0] & 1 == 0).then_some(mac)
+        mac6(&self.mac)
     }
 
     fn kind(&self) -> Option<Kind> {
@@ -236,6 +261,7 @@ fn select(adapters: &[Adapter], armed: Option<&[String]>) -> Vec<Card> {
         let ip = address(a);
         let name = a.name.trim().to_string();
         cards.push(Card {
+            factory: mac6(&a.factory).map(|m| format_mac(&m)).filter(|m| *m != mac),
             mac,
             ipv4: ip.map(|(ip, _)| ip.to_string()),
             broadcast: ip.map(|(ip, prefix)| broadcast(ip, prefix).to_string()),
@@ -318,6 +344,7 @@ mod platform {
                     luid: unsafe { r.InterfaceLuid.Value },
                     name: wide(&r.Description),
                     mac: r.PhysicalAddress[..len].to_vec(),
+                    factory: r.PermanentPhysicalAddress[..len].to_vec(),
                     if_type: r.Type,
                     medium: Some(r.PhysicalMediumType),
                     // HardwareInterface : bit 0, FilterInterface : bit 1, ConnectorPresent : bit 2.
@@ -442,6 +469,7 @@ mod platform {
         let ip = crate::tls::lan_ip().and_then(|a| a.parse::<Ipv4Addr>().ok());
         vec![Card {
             mac: SIMULATED_MAC.into(),
+            factory: None,
             ipv4: ip.map(|a| a.to_string()),
             broadcast: ip.map(|a| broadcast(a, 24).to_string()),
             kind: Kind::Ethernet,
@@ -456,9 +484,9 @@ mod platform {
     }
 }
 
-/// Station Mac : les ports matériels de `networksetup` (adresse matérielle,
-/// pas l'adresse privée que macOS donne au Wi-Fi), ceux qui ont une adresse
-/// IPv4 (`ifconfig`), la carte de la route par défaut en tête. Le réveil suit
+/// Station Mac : les ports matériels de `networksetup` (qui en donne l'adresse
+/// d'usine), ceux qui ont une adresse IPv4 (`ifconfig`, qui en donne l'adresse en
+/// service : en Wi-Fi, l'adresse privée que macOS se choisit), la carte de la route par défaut en tête. Le réveil suit
 /// « Réveil pour l'accès au réseau » (`pmset -g`, `womp`), pour toutes les cartes.
 #[cfg(target_os = "macos")]
 mod mac {
@@ -517,6 +545,12 @@ mod mac {
         (!ip.is_link_local() && !ip.is_loopback()).then_some((ip, bcast))
     }
 
+    /// L'adresse matérielle en service (`ether` d'`ifconfig <if>`).
+    pub(super) fn ether(text: &str) -> Option<String> {
+        let mac = text.lines().find_map(|l| l.trim().strip_prefix("ether "))?.trim().to_ascii_uppercase();
+        (mac.len() == 17).then_some(mac)
+    }
+
     fn kind_of(port: &str) -> Option<Kind> {
         let p = port.to_ascii_lowercase();
         if p.contains("wi-fi") || p.contains("airport") {
@@ -538,11 +572,13 @@ mod mac {
             .find_map(|l| l.trim().strip_prefix("interface: ").map(str::to_string));
         let mut cards: Vec<(bool, (String, Card))> = ports(&run("/usr/sbin/networksetup", &["-listallhardwareports"]))
             .into_iter()
-            .filter_map(|(port, device, mac)| {
+            .filter_map(|(port, device, factory)| {
                 let kind = kind_of(&port)?;
                 let text = run("/sbin/ifconfig", &[&device]);
                 let (ip, bcast) = ipv4(&text)?;
+                let mac = ether(&text).unwrap_or_else(|| factory.clone());
                 let card = Card {
+                    factory: (factory != mac).then_some(factory),
                     mac,
                     ipv4: Some(ip.to_string()),
                     broadcast: Some(bcast.to_string()),
@@ -623,6 +659,7 @@ mod tests {
             luid: u64::from(mac[5]),
             name: name.into(),
             mac: mac.to_vec(),
+            factory: mac.to_vec(),
             if_type,
             medium: Some(medium),
             connector: Some(true),
@@ -692,6 +729,7 @@ mod tests {
             vec![
                 Card {
                     mac: "3C:7C:3F:12:AB:CD".into(),
+                    factory: None,
                     ipv4: Some("192.168.1.20".into()),
                     broadcast: Some("192.168.1.255".into()),
                     kind: Kind::Ethernet,
@@ -701,6 +739,7 @@ mod tests {
                 },
                 Card {
                     mac: "A4:B1:C1:00:11:22".into(),
+                    factory: None,
                     ipv4: Some("192.168.1.21".into()),
                     broadcast: Some("192.168.1.255".into()),
                     kind: Kind::Wifi,
@@ -717,6 +756,22 @@ mod tests {
             serde_json::to_value(&cards[1]).unwrap(),
             serde_json::json!({ "mac": "A4:B1:C1:00:11:22", "ipv4": "192.168.1.21", "broadcast": "192.168.1.255", "kind": "wifi", "armed": false, "name": "Intel(R) Wi-Fi 6 AX201 160MHz" })
         );
+    }
+
+    /// « Adresses matérielles aléatoires » : l'adresse en service d'abord ;
+    /// celle d'usine en plus, pour les apps seulement.
+    #[test]
+    fn l_adresse_en_service() {
+        let mut wifi = adapter("Intel(R) Wi-Fi 6E AX210 160MHz", [0x32, 0x6E, 0x28, 0x82, 0x90, 0xD7], IF_TYPE_WIFI, MEDIUM_NATIVE_802_11, Some(("192.168.1.21", 24)));
+        wifi.factory = vec![0xA4, 0xB1, 0xC1, 0x00, 0x11, 0x22];
+        let cards = select(&[wifi.clone()], None);
+        assert_eq!((cards.len(), cards[0].mac.as_str()), (1, "32:6E:28:82:90:D7"));
+        let sent: Vec<_> = for_apps(cards).into_iter().map(|c| (c.mac, c.ipv4)).collect();
+        let ip = Some("192.168.1.21".to_string());
+        assert_eq!(sent, [("32:6E:28:82:90:D7".to_string(), ip.clone()), ("A4:B1:C1:00:11:22".to_string(), ip)]);
+        // La même : une fois.
+        wifi.factory = wifi.mac.clone();
+        assert_eq!(for_apps(select(&[wifi], None)).len(), 1);
     }
 
     #[test]
@@ -764,7 +819,7 @@ mod tests {
 mod mac_tests {
     use std::net::Ipv4Addr;
 
-    use super::mac::{ethernet_mbps, ipv4, ports, wifi_rate};
+    use super::mac::{ethernet_mbps, ether, ipv4, ports, wifi_rate};
 
     #[test]
     fn reads_the_port_speed() {
@@ -794,6 +849,9 @@ mod mac_tests {
     fn reads_an_active_interface() {
         let text = "en0: flags=8863<UP,BROADCAST>\n\tether 32:6e:28:82:90:d7\n\tinet 192.168.1.49 netmask 0xffffff00 broadcast 192.168.1.255\n\tstatus: active\n";
         assert_eq!(ipv4(text), Some((Ipv4Addr::new(192, 168, 1, 49), Ipv4Addr::new(192, 168, 1, 255))));
+        // L'adresse privée du Wi-Fi, pas celle de `networksetup`.
+        assert_eq!(ether(text).as_deref(), Some("32:6E:28:82:90:D7"));
+        assert_eq!(ether("utun4: flags=8051<UP>\n\tinet 10.0.0.1\n"), None);
         let no_bcast = "en8: flags=8863<UP>\n\tinet 10.0.0.7 netmask 0xffff0000\n";
         assert_eq!(ipv4(no_bcast), Some((Ipv4Addr::new(10, 0, 0, 7), Ipv4Addr::new(10, 0, 255, 255))));
         assert_eq!(ipv4("en5: flags=0<>\n\tstatus: inactive\n"), None);

@@ -82,6 +82,9 @@ pub struct Pass {
     /// l'ordinateur en a dit, quand il était allumé.
     #[serde(default)]
     pub by: Option<String>,
+    /// Combien de fois l'ordinateur a changé de choix, quand il l'a dit.
+    #[serde(default)]
+    pub changes: u64,
     /// Un autre choix, fait pendant qu'il dort : enregistré à son retour
     /// ([`others::choose`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -93,6 +96,10 @@ pub struct Pass {
 pub struct Choice {
     #[serde(default)]
     pub by: Option<String>,
+    /// [`Pass::changes`] quand il a été fait : s'il a changé depuis, un choix
+    /// plus récent a été fait ailleurs, et celui-ci ne vaut plus.
+    #[serde(default)]
+    pub changes: u64,
 }
 
 impl std::fmt::Debug for Pass {

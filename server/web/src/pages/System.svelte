@@ -353,7 +353,7 @@
     if (!l) return null
     const when = new Date(l.at * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
     const sent = t('system.waking.last', { name: l.name, when, by: l.by })
-    return `${sent} ${l.back_after == null ? t(wakeBusy === l.id ? 'system.waking.waiting' : 'system.waking.notBack') : t('system.waking.back', { seconds: l.back_after })}`
+    return `${sent} ${l.back_after == null ? t(wakeBusy === l.id || Date.now() - l.at * 1000 < WAKE_WAIT ? 'system.waking.waiting' : 'system.waking.notBack') : t('system.waking.back', { seconds: l.back_after })}`
   })
 
   // Journaux

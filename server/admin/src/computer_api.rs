@@ -413,11 +413,13 @@ async fn put_wake_others(State(s): State<AppState>, Extension(me): Extension<Cal
 struct WakeByBody {
     /// L'ordinateur choisi, ou `null` : Auto.
     computer: Option<String>,
+    /// `wake_pass.changes`, quand ce choix a été fait pendant que l'ordinateur dormait.
+    changes: Option<u64>,
 }
 
 async fn put_wake_by(State(s): State<AppState>, Extension(me): Extension<Caller>, bytes: axum::body::Bytes) -> Answer {
     let b: WakeByBody = body(&bytes)?;
-    wake_others::set_by(&s, b.computer.as_deref())?;
+    wake_others::set_by(&s, b.computer.as_deref(), b.changes)?;
     changed(&s, &me, "wakeBy");
     waking(&s)
 }

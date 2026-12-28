@@ -40,7 +40,7 @@ Ce qui est prévu ou à essayer, et seulement ici : les autres documents décriv
   - l'ordinateur endormi débranché : au bout de deux minutes, le texte qui dit quoi vérifier ;
   - « Réveiller » dans Admin, puis « Il était en ligne … s après » ; un Mac endormi ne se réveille pas tout seul pendant une nuit à côté d'une Station allumée ;
   - « Peut réveiller vos autres ordinateurs » coupé, « Réveillé par » sur un autre ordinateur, « Oublier » puis « Reprendre » ;
-  - un ordinateur en Wi-Fi avec une adresse privée, ou derrière un répéteur : Admin de l'autre dit « peut réveiller », ou « n'a pas pu vérifier la carte » ;
+  - un ordinateur en Wi-Fi avec une adresse privée, ou derrière un répéteur : Admin de l'autre dit « peut réveiller », ou « n'a pas pu vérifier la carte » ; de même sous Windows avec « Adresses matérielles aléatoires », sous Linux avec une adresse clonée ;
   - deux ordinateurs sur deux réseaux (invités de la box, ou un VPN) : refus, rien ne part ;
   - KDE : pendant une session, l'ordinateur ne se met plus en veille de lui-même, et « Mettre en veille » marche toujours ;
   - Mac, « Démarrer avec l'ordinateur » coupé : Kyber sorti en erreur revient en une dizaine de secondes, puis de moins en moins vite s'il s'arrête encore.
