@@ -13,3 +13,20 @@ public enum AppSpace {
     /// Le dossier dans Application Support.
     public static let folder = isTrial ? "KyberNow essai" : "KyberNow"
 }
+
+#if DEBUG
+extension AppSpace {
+    /// Les préférences de la démonstration (`-demo YES`) ; la vitrine a les siennes, vidées à chaque lancement.
+    public static let demoSuite: String = {
+        let env = ProcessInfo.processInfo.environment
+        guard env["KYBERNOW_VITRINE"] != nil || env["KYBERNOW_VITRINE_LISTE"] != nil else { return "fr.leslignesclaires.kybernow.demo" }
+        let name = "fr.leslignesclaires.kybernow.vitrine.\(env["KYBERNOW_VITRINE_LANGUE"] ?? "liste")"
+        UserDefaults.standard.removePersistentDomain(forName: name)
+        return name
+    }()
+}
+#else
+extension AppSpace {
+    public static let demoSuite = "fr.leslignesclaires.kybernow.demo"
+}
+#endif

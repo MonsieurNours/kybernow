@@ -165,6 +165,8 @@ struct SessionChrome: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
+            // La connexion, l'échec et la fin, à côté du bloc de cristal (0.90).
+            ConnectionStage(session: session)
             PassageCapsule(session: session, sessions: AppModel.shared.sessions)
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 92)
@@ -326,14 +328,12 @@ private struct PassageCapsule: View {
     private var borrowState: BorrowFlow.State? { session.borrowFlow?.state }
 
     private var mode: Mode {
-        if session.phase == .preparing, case .waiting? = borrowState { return .asking }
         switch session.phase {
         // La connexion reprise en session (écrans ou profil changés) montre ses étapes.
-        case .preparing, .connecting, .starting: return session.revealedAt == nil || session.replanning ? .waiting : .hidden
+        // Le reste se lit à côté du bloc (ConnectionStage.swift).
+        case .preparing, .connecting, .starting: return session.revealedAt != nil && session.replanning ? .waiting : .hidden
         case .reconnecting: return .reconnecting
-        case .streaming: return .hidden
-        case .failed: return .failed
-        case .ending, .ended: return .closing
+        case .streaming, .failed, .ending, .ended: return .hidden
         }
     }
 

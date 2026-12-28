@@ -132,6 +132,7 @@ struct KNSurface<Content: View>: View {
     @State private var frame: CGRect = .zero
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.knFrozen) private var frozen
+    @Environment(\.knUnit) private var u
 
     var body: some View {
         Group {
@@ -155,7 +156,7 @@ struct KNSurface<Content: View>: View {
 
     @ViewBuilder private func drawn(at ms: Double?) -> some View {
         let g = gesture
-        let shape = KNCutShape(radius: radius, chamfer: chamfer)
+        let shape = KNCutShape(radius: radius * u, chamfer: chamfer * u)
         if let g, let ms, !reduce {
             let d = g.front.distance(at: ms)
             content()
@@ -184,7 +185,7 @@ struct KNSurface<Content: View>: View {
         mounted = true
         if reduce { return }
         let resuming = gesture.map { ($0.front, $0.ms(.now)) }
-        let front = MotionFront.open(size, chamfer: chamfer, command: command, resuming: resuming)
+        let front = MotionFront.open(size, chamfer: chamfer * u, command: command, resuming: resuming)
         run(KNGesture(front: front, start: .now, arrivals: resuming == nil))
     }
 
@@ -195,7 +196,7 @@ struct KNSurface<Content: View>: View {
             return
         }
         let resuming = gesture.map { ($0.front, $0.ms(.now)) }
-        run(KNGesture(front: .close(size, chamfer: chamfer, command: command, resuming: resuming), start: .now, arrivals: false))
+        run(KNGesture(front: .close(size, chamfer: chamfer * u, command: command, resuming: resuming), start: .now, arrivals: false))
     }
 
     private func run(_ g: KNGesture) {

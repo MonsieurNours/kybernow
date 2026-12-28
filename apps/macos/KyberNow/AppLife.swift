@@ -24,6 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let app = AppModel.shared
+        #if DEBUG
+        if Vitrine.on { return Vitrine.run(app) }
+        #endif
         // Lancée à l'ouverture de session : sans fenêtre, dans l'icône seule.
         var hidden = LoginItem.launchedAtLogin()
         #if DEBUG

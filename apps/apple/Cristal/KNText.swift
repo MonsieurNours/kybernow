@@ -225,8 +225,9 @@ struct KNText: View {
     private var align: TextAlignment = .leading
     private var bold: CGFloat = 620
     @Environment(\.kn) private var kn
-    @Environment(\.knTextScale) private var textScale
+    @Environment(\.knUnit) private var unit
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.knTextShadowOff) private var shadowOff
 
     init(_ string: String, _ style: KNStyle = .body(), color: Color? = nil, wrap: KNTextLayout.Wrap = .pretty, maxLines: Int? = nil, align: TextAlignment = .leading, bold: CGFloat = 620) {
         self.string = string
@@ -243,7 +244,7 @@ struct KNText: View {
     }
 
     var body: some View {
-        let s = style.scaled(textScale)
+        let s = style.scaled(unit)
         let text = Self.attributed(string, s, bold: bold)
         KNTextSizing(string: text, style: s, wrap: wrap, maxLines: maxLines) {
             Canvas(opaque: false, rendersAsynchronously: false) { ctx, size in
@@ -256,10 +257,14 @@ struct KNText: View {
                 }
             }
         }
+        .modifier(KNTextShadow(shadow: shadowOff ? nil : kn.textShadow))
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: string.replacingOccurrences(of: "*", with: "")))
         .accessibilityAddTraits(.isStaticText)
     }
+
+    /// La largeur d'une espace fine, en part de la taille.
+    private static func thinSpace(mono: Bool) -> CGFloat { mono ? 0.2 : 0.107 }
 
     /// `*mot*` : en gras ; la couleur vient du contexte de dessin.
     static func attributed(_ s: String, _ style: KNStyle, bold: CGFloat) -> NSAttributedString {
@@ -272,12 +277,30 @@ struct KNText: View {
             if style.tracking != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.tracking }
             out.append(NSAttributedString(string: String(part), attributes: a))
         }
+        // Ni Archivo ni Martian Mono n'ont l'espace fine insécable : celle d'une
+        // autre police est trop large. On prend l'espace insécable, resserrée.
+        while let r = out.string.range(of: "\u{202F}") {
+            let n = NSRange(r, in: out.string)
+            var a = out.attributes(at: n.location, effectiveRange: nil)
+            let wide = CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: "\u{A0}", attributes: a)), nil, nil, nil))
+            a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.size * thinSpace(mono: style.text.mono) - wide + style.tracking * 2
+            out.replaceCharacters(in: n, with: NSAttributedString(string: "\u{A0}", attributes: a))
+        }
         return out
     }
 
     /// La largeur d'une ligne, pour une mise en page qui en a besoin d'avance.
     static func width(_ s: String, _ style: KNStyle) -> CGFloat {
         CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attributed(s, style, bold: 620)), nil, nil, nil))
+    }
+}
+
+/// L'ombre douce d'un texte posé sur une image sombre.
+private struct KNTextShadow: ViewModifier {
+    let shadow: (color: Color, radius: CGFloat, y: CGFloat)?
+    @Environment(\.knUnit) private var u
+    func body(content: Content) -> some View {
+        if let shadow { content.shadow(color: shadow.color, radius: shadow.radius * u, y: shadow.y * u) } else { content }
     }
 }
 
@@ -317,5 +340,14 @@ private struct KNTextSizing: Layout {
         if guide == .firstTextBaseline { return first }
         if guide == .lastTextBaseline { return first + bounds.height - style.line }
         return nil
+    }
+}
+
+private struct KNTextShadowOffKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Un bandeau, une carte : leur fond suffit, pas d'ombre sous leurs textes.
+    var knTextShadowOff: Bool {
+        get { self[KNTextShadowOffKey.self] }
+        set { self[KNTextShadowOffKey.self] = newValue }
     }
 }

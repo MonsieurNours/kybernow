@@ -8,6 +8,8 @@ rust-version.workspace = true
 
 [dependencies]
 kybernow-core = { path = "../core" }
+# Le calcul du bloc de cristal et de la plongée (docs/plongee.md), par son pont C.
+kybernow-block = { path = "../block", features = ["capi"] }
 kynput-sys = "0.1.0"
 log = "0.4"
 base64 = "0.22"

@@ -1,0 +1,355 @@
+// Les pages de l'accueil qui prennent la place de l'ordinateur choisi : la
+// session finie, le mot de passe changé, la Station réinstallée ; et la
+// confirmation d'une mise à jour quand quelqu'un est connecté.
+
+import KyberKit
+import SwiftUI
+
+// MARK: - Session terminée
+
+struct EndColumn: View {
+    let end: SessionEnd
+    let again: () -> Void
+    let home: () -> Void
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ComputerName(Ecran.link("end.title"), size: 58).padding(.top, 10 * u).padding(.bottom, 12 * u)
+            // Dit seulement une fois vérifié par la Station ; la place est gardée.
+            KNText(end.restored == true ? Ecran.link("end.text") : " ", .body(), color: kn.muted)
+                .opacity(end.restored == true ? 1 : 0)
+                .animation(.easeOut(duration: 0.2), value: end.restored)
+                .accessibilityHidden(end.restored != true)
+            HStack(spacing: 10 * u) {
+                KNButton(Ecran.link("end.again"), kind: .primary, size: .large, action: again).keyboardShortcut(.defaultAction)
+                KNButton(Ecran.link("end.home"), size: .large, action: home)
+            }
+            .fixedSize()
+            .padding(.top, 22 * u)
+        }
+    }
+}
+
+// MARK: - Problèmes
+
+/// Le nom de l'ordinateur au-dessus d'un titre qui dit ce qui ne va pas.
+struct JourneyName: View {
+    let name: String
+    var dot: KNDot.State = .warning
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10 * u) {
+            KNDot(state: dot, text: 16 * u).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+            KNText(name, .body(16, weight: 600), maxLines: 1)
+        }
+        .padding(.bottom, 12 * u)
+    }
+}
+
+/// « Retour », en haut à gauche des pages d'un parcours.
+struct BackButton: View {
+    let action: () -> Void
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        KNButton(Ecran.link("start.common.back"), icon: .retour, kind: .bare, iconScale: 0.9, action: action)
+            .fixedSize()
+            .padding(.leading, 26 * u)
+            .padding(.top, 48 * u)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+struct PasswordPage: View {
+    let host: Host
+    let app: AppModel
+    let layout: HomeLayout
+    @State private var password = ""
+    @State private var visible = false
+    @State private var checking = false
+    @State private var refused = false
+    @FocusState private var focused: Bool
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.\(k)", v) }
+
+    var body: some View {
+        JourneyColumn(layout: layout) {
+            JourneyName(name: host.name)
+            ComputerName(t("passwordChanged.thePasswordHasChanged"), size: 44, width: 650, leading: 1.04, tracking: -0.028)
+            Lead(t("passwordChanged.noLongerAcceptsTheOne", ["n": host.name]))
+            VStack(alignment: .leading, spacing: 0) {
+                KNText(t("passwordChanged.newPassword"), .custom(14.5, weight: 600)).padding(.bottom, 7 * u).accessibilityHidden(true)
+                field
+                KNText(refused ? t("credentials.passwordRefusedCheckTheCapital") : t("credentials.thisDeviceKeepsItIn"), .body(14.5), color: refused ? kn.bad : kn.muted)
+                    .padding(.top, 7 * u)
+            }
+            .frame(width: 420 * u, alignment: .leading)
+            .padding(.top, 24 * u)
+            HStack(spacing: 10 * u) {
+                KNButton(Ecran.link("home.connect"), kind: .primary, size: .large, action: save)
+                    .disabled(password.isEmpty || checking)
+                    .keyboardShortcut(.defaultAction)
+                KNButton(t("passwordChanged.askForAccessWithA"), size: .large) { app.homePage = .home; app.add(link: Candidate(name: host.name, address: host.address, port: host.consolePort, expected: nil)) }
+            }
+            .fixedSize()
+            .padding(.top, 28 * u)
+        }
+        .onAppear { focused = true }
+        BackButton { app.homePage = .home }
+    }
+
+    private var field: some View {
+        Group {
+            if visible { TextField("", text: $password) } else { SecureField("", text: $password) }
+        }
+        .textFieldStyle(.plain)
+        .font(Font(KNStyle.body(17).scaled(u).font()))
+        .foregroundStyle(kn.text)
+        .focused($focused)
+        .focusEffectDisabled()
+        .padding(.leading, 16 * u).padding(.trailing, 104 * u)
+        .frame(height: 50 * u)
+        .background {
+            let r = RoundedRectangle(cornerRadius: 10 * u, style: .circular)
+            r.fill(kn.band.opacity(kn.overPicture ? 0.82 : 1)).overlay { r.strokeBorder(refused ? kn.bad : kn.lineStrong, lineWidth: refused ? 1.5 : 1) }
+        }
+        .overlay(alignment: .trailing) {
+            KNPressable(action: { visible.toggle() }, radius: 8 * u) { s in
+                KNText(t(visible ? "common.hide" : "common.show"), .custom(14.5, weight: 600), color: s.hover ? kn.text : kn.textSecond, maxLines: 1)
+                    .padding(.horizontal, 14 * u).frame(height: 44 * u)
+            }
+            .fixedSize()
+            .padding(.trailing, 4 * u)
+        }
+        .knFocusRing(focused && !password.isEmpty, radius: 10 * u, gap: 1)
+        .accessibilityLabel(Text(verbatim: t("passwordChanged.newPassword")))
+    }
+
+    private func save() {
+        guard !password.isEmpty, !checking else { return }
+        checking = true
+        refused = false
+        Task {
+            await app.store.replacePassword(password, for: host)
+            checking = false
+            if app.store.status[host.id]?.problem == .passwordRefused {
+                refused = true
+            } else {
+                app.homePage = .home
+                if app.store.status[host.id]?.online == true, app.store.status[host.id]?.problem == nil, let h = app.store.host(host.id) { app.connect(h) }
+            }
+        }
+    }
+}
+
+struct ReinstalledPage: View {
+    let host: Host
+    let app: AppModel
+    let layout: HomeLayout
+    @State private var compare = false
+    @State private var presented: String?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.reinstalled.\(k)", v) }
+
+    var body: some View {
+        JourneyColumn(layout: layout) {
+            JourneyName(name: host.name)
+            ComputerName(t("thisDeviceNoLongerRecognises", ["n": host.name]), size: 44, width: 650, leading: 1.04, tracking: -0.028)
+            Lead(t("thatsNormalIfYouReinstalled"))
+            VStack(alignment: .leading, spacing: 0) {
+                KNPressable(action: { compare.toggle() }) { _ in
+                    HStack(spacing: 10 * u) {
+                        KNText(t("compareBeforeAndNow"), .body(16, weight: 600), maxLines: 1)
+                        KNIcon(.bas, side: KNIcon.side(for: 13) * u).rotationEffect(.degrees(compare ? 180 : 0)).animation(.easeInOut(duration: 0.2), value: compare)
+                    }
+                    .frame(minHeight: 44 * u)
+                }
+                .fixedSize()
+                .accessibilityLabel(Text(verbatim: t("compareBeforeAndNow")))
+                KNExpand(open: compare) {
+                    VStack(alignment: .leading, spacing: 10 * u) {
+                        row(t("before"), host.consoleFingerprint)
+                        row(t("now"), presented)
+                    }
+                    .padding(.top, 8 * u).padding(.bottom, 2 * u)
+                }
+            }
+            .padding(.top, 24 * u)
+            HStack(spacing: 10 * u) {
+                KNButton(t("iReinstalledIt"), kind: .primary, size: .large) {
+                    guard let presented else { return }
+                    app.store.trust(fingerprint: presented, for: host)
+                    app.homePage = .home
+                }
+                .disabled(presented == nil)
+                KNButton(t("dontConnect"), size: .large) { app.homePage = .home }.keyboardShortcut(.defaultAction)
+            }
+            .fixedSize()
+            .padding(.top, 28 * u)
+        }
+        .task { presented = await app.store.presentedFingerprint(of: host) }
+        BackButton { app.homePage = .home }
+    }
+
+    private func row(_ label: String, _ fingerprint: String?) -> some View {
+        HStack(spacing: 0) {
+            KNText(label, .body(), color: kn.muted, maxLines: 1).frame(width: 110 * u, alignment: .leading)
+            FingerprintGroups(fingerprint: fingerprint, size: 17)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Une empreinte, par groupes de quatre : ce que l'on compare d'un écran à l'autre.
+struct FingerprintGroups: View {
+    let fingerprint: String?
+    var size: CGFloat = 24
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        HStack(spacing: 7 * u) {
+            ForEach(Array((fingerprint.map(Fingerprint.short) ?? "···· ···· ···· ····").split(separator: " ").enumerated()), id: \.offset) { _, group in
+                KNText(String(group), .custom(size, weight: 500, leading: 1, tracking: -0.03, mono: true), maxLines: 1)
+                    .padding(.horizontal, size * 0.5 * u).padding(.vertical, size * 0.52 * u)
+                    .background {
+                        let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular)
+                        r.fill(kn.relief).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) }
+                    }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: fingerprint.map(Fingerprint.short) ?? ""))
+    }
+}
+
+// MARK: - Dialogue
+
+/// Une question au centre de la fenêtre, l'accueil assombri derrière.
+struct KNDialog<Content: View>: View {
+    let shown: Bool
+    var width: CGFloat = 560
+    var from: CGRect?
+    let cancel: () -> Void
+    @ViewBuilder let content: () -> Content
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        ZStack {
+            if shown {
+                KN.color(0x05070A, kn.dark ? 0.64 : 0.58)
+                    .onTapGesture(perform: cancel)
+                    .transition(.opacity.animation(.linear(duration: reduce ? 0.09 : 0.18)))
+                    .accessibilityHidden(true)
+            }
+            KNSurface(shown: shown, from: from) {
+                VStack(alignment: .leading, spacing: 0, content: content)
+                    .padding(EdgeInsets(top: 34 * u, leading: 36 * u, bottom: 28 * u, trailing: 36 * u))
+                    .frame(width: width * u, alignment: .leading)
+                    .knPanel()
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(.isModal)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Quelqu'un est connecté : « Mettre à jour quand même » ?
+struct ConfirmUpdate: View {
+    @ObservedObject var store: HostStore
+    @State private var last: StationConfirm?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    init(app: AppModel) { store = app.store }
+
+    private var asked: StationConfirm? { store.stationConfirm.flatMap { $0.home ? $0 : nil } }
+
+    var body: some View {
+        let c = asked ?? last
+        KNDialog(shown: asked != nil, cancel: cancel) {
+            KNText(c?.title ?? "", .title(26)).accessibilityAddTraits(.isHeader).knItem()
+            KNText(c?.message ?? "", .body(), color: kn.textSecond).padding(.top, 10 * u).knItem()
+            HStack(spacing: 10 * u) {
+                KNButton(c?.confirmLabel ?? "", kind: .primary, size: .large) {
+                    guard let c = asked else { return }
+                    store.stationConfirm = nil
+                    if let host = store.host(c.hostID) { store.updateStationFromBanner(host, force: true) }
+                }
+                KNButton(Ecran.link("start.common.cancel"), size: .large, action: cancel).keyboardShortcut(.cancelAction)
+            }
+            .fixedSize()
+            .padding(.top, 26 * u)
+            .knItem()
+        }
+        .onChange(of: asked) { _, new in if let new { last = new } }
+    }
+
+    private func cancel() {
+        guard let c = asked else { return }
+        store.stationConfirm = nil
+        store.cancelStationFromBanner(c.hostID)
+    }
+}
+
+// MARK: - Le modèle
+
+extension HostStore {
+    /// Un nouveau mot de passe, puis la réponse d'Admin.
+    func replacePassword(_ password: String, for host: Host) async {
+        updatePassword(password, for: host)
+        await refresh(host)
+    }
+}
+
+extension AppModel {
+    /// La liste où se range un ordinateur : chez soi (vide), ou l'organisation dont il vient.
+    func homeList(_ host: Host) -> String {
+        #if DEBUG
+        if let l = demoLists[host.id] { return l }
+        #endif
+        guard host.account != nil, let owner = accounts.computer(for: host)?.owner, owner.kind == "organization" else { return "" }
+        return owner.name
+    }
+
+    func homeListName(_ list: String) -> String {
+        #if DEBUG
+        if list.isEmpty, let demoHomeList { return demoHomeList }
+        #endif
+        return list.isEmpty ? String(localized: "Chez vous") : list
+    }
+
+    /// « Se reconnecter », après la fin d'une session.
+    func connectAgain(_ end: SessionEnd) {
+        homePage = .home
+        if let host = store.host(end.host) { connect(host) }
+    }
+}
+
+extension AppModel {
+    /// « Réessayer », après un échec : une nouvelle session dès que la fenêtre de l'ancienne s'est fermée.
+    func reconnect(_ host: Host, attempt: Int = 0) {
+        let busy = sessions.session(for: host.id) != nil || (sessions.isEmpty && homeWindow?.isVisible != true)
+        if busy, attempt < 40 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.reconnect(host, attempt: attempt + 1) }
+            return
+        }
+        if let h = store.host(host.id) { connect(h) }
+    }
+
+    /// « Envoyer le journal » : préparé, puis la feuille de partage du système.
+    func sendJournal() {
+        Task { @MainActor in
+            guard let url = try? await AppJournal.file(), let view = NSApp.keyWindow?.contentView else { return }
+            let spot = view.convert(NSApp.keyWindow?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+            NSSharingServicePicker(items: [url]).show(relativeTo: NSRect(x: spot.x - 1, y: spot.y - 1, width: 2, height: 2), of: view, preferredEdge: .minY)
+        }
+    }
+}

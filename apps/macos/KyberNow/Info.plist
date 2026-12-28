@@ -23,7 +23,7 @@
 			<string>fr.leslignesclaires.kybernow.pairing</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>kybernow</string>
+				<string>$(KN_URL_SCHEME)</string>
 			</array>
 		</dict>
 	</array>

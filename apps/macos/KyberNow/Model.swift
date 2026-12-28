@@ -558,6 +558,9 @@ struct Host: Codable, Identifiable, Hashable {
     /// Ni mot de passe ni iCloud : le compte ouvre la console et la session
     /// (Accounts.swift) ; il quitte l'accueil avec le compte.
     var account: AccountLink?
+    /// La teinte du cristal de cet ordinateur sur cet appareil (0.90) :
+    /// `spectre` ou `glacier` ; nil : Spectre. Un nom inconnu n'est pas perdu.
+    var tint: String?
 
     /// Une Station Mac (règle du cœur, `keymap::station_is_mac`).
     var isMac: Bool { Keymap.stationIsMac(os) }
@@ -611,7 +614,7 @@ struct Host: Codable, Identifiable, Hashable {
     private enum CodingKeys: String, CodingKey {
         case id, name, address, consolePort, username, streamPort, consoleFingerprint, settings, lastSession, lastLatencyMs, lastLatencyP95Ms, lastDuration, profile
         case lastWidth, lastHeight, lastRefresh, lastCodec, lastMbps, lastScreens, lastRoute, lastHDR, pairedByCode, wake, relay, cameraOffered
-        case os, gamepadsUnavailable, account
+        case os, gamepadsUnavailable, account, tint
     }
 
     init(from decoder: Decoder) throws {
@@ -642,6 +645,7 @@ struct Host: Codable, Identifiable, Hashable {
         os = try? c.decodeIfPresent(String.self, forKey: .os)
         gamepadsUnavailable = try? c.decodeIfPresent(Bool.self, forKey: .gamepadsUnavailable)
         account = try? c.decodeIfPresent(AccountLink.self, forKey: .account)
+        tint = try? c.decodeIfPresent(String.self, forKey: .tint)
         if let s = try c.decodeIfPresent(ConnectionSettings.self, forKey: .settings) {
             settings = s
         } else if let p = try c.decodeIfPresent(Profile.self, forKey: .profile) {
@@ -678,6 +682,7 @@ struct Host: Codable, Identifiable, Hashable {
         try c.encodeIfPresent(os, forKey: .os)
         try c.encodeIfPresent(gamepadsUnavailable, forKey: .gamepadsUnavailable)
         try c.encodeIfPresent(account, forKey: .account)
+        try c.encodeIfPresent(tint, forKey: .tint)
     }
 }
 
@@ -747,6 +752,12 @@ final class HostStore: ObservableObject {
     var pendingStationNotice: StationNotice?
     /// Réveil par le réseau en cours (« Réveil de l'ordinateur… »), par ordinateur.
     @Published private(set) var waking: Set<UUID> = []
+    /// Réveil demandé, sans réponse au bout de deux minutes : l'accueil le dit,
+    /// et ce qu'il faut vérifier. Oublié dès que l'ordinateur répond.
+    @Published private(set) var unanswered: Set<UUID> = []
+    /// L'autre ordinateur qui a envoyé la demande, par ordinateur réveillé
+    /// (réveil par une autre Station, pas encore écrit) ; absent : cet appareil.
+    private(set) var wakeHelpers: [UUID: String] = [:]
     /// Prêter l'ordinateur : la vue du prêt de chaque ordinateur dont la
     /// Station le connaît (« Prêté à {prénom} » sur l'accueil), relue avec le
     /// sondage ; absente sans prêt possible.
@@ -789,7 +800,7 @@ final class HostStore: ObservableObject {
 
     init(demo: Bool = false) {
         self.demo = demo
-        defaults = demo ? (UserDefaults(suiteName: "fr.leslignesclaires.kybernow.demo") ?? .standard) : .standard
+        defaults = demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
         if let data = defaults.data(forKey: key),
            let saved = try? JSONDecoder().decode([Host].self, from: data) {
             hosts = saved
@@ -982,6 +993,7 @@ final class HostStore: ObservableObject {
     private func setStatus(_ s: HostStatus, for id: UUID) {
         guard host(id) != nil else { return }
         status[id] = s
+        if s.online { unanswered.remove(id) }
     }
 
     /// L'adresse d'Admin d'un ordinateur (« Ouvrir Admin », son QR code) :
@@ -1143,13 +1155,14 @@ final class HostStore: ObservableObject {
     func wake(_ host: Host) {
         guard !waking.contains(host.id), let targets = self.host(host.id)?.wake, !targets.isEmpty else { return }
         waking.insert(host.id)
+        unanswered.remove(host.id)
         Task {
             if !demo {
                 // Un envoi parti suffit (la diffusion peut être refusée sur iPhone, iPad, Apple TV).
                 _ = await Wake.send(targets)
             }
             let start = Date()
-            while Date().timeIntervalSince(start) < 120, self.host(host.id) != nil {
+            while Date().timeIntervalSince(start) < 120, self.host(host.id) != nil, waking.contains(host.id) {
                 try? await Task.sleep(for: .seconds(2))
                 #if DEBUG
                 if demo, Date().timeIntervalSince(start) > 8, let info = status[host.id]?.info {
@@ -1159,9 +1172,25 @@ final class HostStore: ObservableObject {
                 await refresh(host)
                 if status[host.id]?.online == true { break }
             }
-            waking.remove(host.id)
+            // Retiré entre-temps : « Ne plus attendre ».
+            guard waking.remove(host.id) != nil else { return }
+            if status[host.id]?.online != true { unanswered.insert(host.id) }
         }
     }
+
+    /// « Ne plus attendre » : le réveil est parti, on ne le guette plus.
+    func stopWaking(_ host: Host) {
+        waking.remove(host.id)
+        unanswered.remove(host.id)
+    }
+
+    #if DEBUG
+    func setDemoWake(_ id: UUID, waking on: Bool, unanswered none: Bool, by helper: String? = nil) {
+        wakeHelpers[id] = helper
+        if on { waking.insert(id) } else { waking.remove(id) }
+        if none { unanswered.insert(id) } else { unanswered.remove(id) }
+    }
+    #endif
 
     /// La vue du prêt de cet ordinateur (sondage, réponse d'Admin, signe de vie de sa session).
     /// Ce que la Station annonce après `stationCheck` : remplace `station` de
@@ -1178,6 +1207,13 @@ final class HostStore: ObservableObject {
     }
 
     #if DEBUG
+    /// Vitrine : ces ordinateurs, en mémoire seulement.
+    func setDemo(_ list: [Host]) {
+        hosts = list
+        status = [:]
+        lends = [:]
+    }
+
     /// Démonstration : l'état d'un ordinateur, posé par l'app.
     func setDemoStatus(_ s: HostStatus?, for id: UUID) {
         status[id] = s

@@ -366,6 +366,14 @@ final class AccountStore: ObservableObject {
 
     /// Le bouton principal sans compte : « Se connecter à {relais} » sur le
     /// dernier relais, sinon « Connecter un compte ».
+    #if DEBUG
+    /// Vitrine : un compte connecté, sans relais.
+    func setDemo(name: String, email: String) {
+        let json = #"{"relay":"share.kybernow.app","token":"","account":{"id":"acc_vitrine","name":"\#(name)","email":"\#(email)"},"device":{"id":"dev_vitrine","name":"Mac"}}"#
+        accounts = name.isEmpty ? [] : [KyberAccount(json: json)].compactMap { $0 }
+    }
+    #endif
+
     var signInTitle: String { lastRelayOffer.map(AccountText.signInTo) ?? AccountText.signIn }
 
     /// Le relais où mène ce bouton : le dernier relais proposé, sinon vide

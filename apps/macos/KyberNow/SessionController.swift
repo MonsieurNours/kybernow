@@ -327,10 +327,26 @@ final class SessionController: NSObject, ObservableObject {
     private let onFinish: (SessionController) -> Void
 
     private let streamView = StreamView(frame: .zero)
-    private let scene = PassageScene(frame: .zero)
-    /// L'accueil photographié à l'ouverture de la première session : les
-    /// moitiés du passage (sans photographie, elles ont le fond du passage).
-    private var homeImage: CGImage?
+    /// Le bloc de cristal, par-dessus l'image tant que l'on n'y est pas entré.
+    private let scene = DiveScene(frame: .zero)
+    /// La vidéo a pris toute la place : le bloc est sorti de la composition.
+    private var inside = false
+    /// La connexion et la fin, telles qu'elles se lisent à côté du bloc (ConnectionStage.swift).
+    @Published private(set) var stageKind: HomeLayout.Kind = .alone
+    /// L'échec affiché, et quoi faire.
+    @Published private(set) var problem: SessionProblem?
+    /// L'ordinateur met plus de temps que d'habitude.
+    @Published private(set) var slow = false
+    private var slowTimer: Task<Void, Never>?
+    /// Au-delà, l'attente s'explique (docs/link-ui.md, « Connexion »).
+    private static let slowDelay: Duration = .seconds(10)
+    /// Le texte de la connexion s'efface pendant que le bloc s'ouvre.
+    @Published private(set) var stageLeaving = false
+    /// La Station a redémarré pendant cette connexion.
+    private var restartedStation = false
+    /// Le thème de l'accueil, repris par la connexion.
+    private(set) var stageDark = true
+    private(set) var stageHasPicture = false
     private let windowDelegate = SessionWindowDelegate()
     /// Barre, rappels, panneaux (SwiftUI), par-dessus l'image. Retirée de la
     /// composition quand elle n'a rien à montrer : l'image peut aller
@@ -758,7 +774,7 @@ final class SessionController: NSObject, ObservableObject {
         var home: NSWindow?
         if case let .first(window) = opening, let window, window.isVisible, !window.isMiniaturized, let view = window.contentView {
             home = window
-            homeImage = Self.photograph(view)
+            _ = view
         }
         let window = makeWindow(on: primary, home: home)
         self.window = window
@@ -770,7 +786,16 @@ final class SessionController: NSObject, ObservableObject {
         scene.frame = container.bounds
         scene.autoresizingMask = [.width, .height]
         container.addSubview(scene)
-        scene.prepare(home: homeImage)
+        stageDark = AppModel.shared.appearance == .dark || (AppModel.shared.appearance == .system && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+        let picture = isVisitor ? nil : store.imagery.cgImage(host.id)
+        stageHasPicture = picture != nil
+        scene.stage = { [weak self] in self?.videoArea }
+        scene.onGone = { [weak self] in
+            guard let self, self.phase == .streaming else { return }
+            self.inside = true
+            self.updateCompositing()
+        }
+        scene.prepare(BlockScene(id: host.id, tint: host.crystal, dark: stageDark, picture: picture), kind: stageKind)
         let chrome = ChromeHostingView(rootView: SessionChrome(session: self))
         chrome.session = self
         chrome.frame = container.bounds
@@ -830,7 +855,6 @@ final class SessionController: NSObject, ObservableObject {
         window.acceptsMouseMovedEvents = true
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(streamView)
-        scene.ignite()
         // La première session passe en plein écran, sauf fenêtrée ; les
         // suivantes restent dans leur fenêtre (« Plein écran » dans la barre).
         // Démonstration : la fenêtre reste telle quelle, pour la capturer
@@ -857,7 +881,7 @@ final class SessionController: NSObject, ObservableObject {
         let streaming = phase == .streaming
         // Le bandeau PyroWave et le voyant de la caméra (indicateur de
         // confidentialité, docs/link-ui.md) sont dans cette couche (MAC-05).
-        let needed = !streaming || barVisible || padMode || hint != nil || statsPanel || screenOfferShown
+        let needed = !streaming || stageLeaving || barVisible || padMode || hint != nil || statsPanel || screenOfferShown
             || pyrowaveBanner || cameraState == .sending || shortcuts != nil || shortcutsReminder != nil
         if chrome?.isHidden == needed { chrome?.isHidden = !needed }
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
@@ -878,16 +902,27 @@ final class SessionController: NSObject, ObservableObject {
             floatingButton.active = button && barVisible
         }
         if streaming {
+            // Le bloc le dit lui-même quand on est entré ; au plus tard deux
+            // secondes et demie après (fenêtre cachée : son horloge dort).
+            if inside, !scene.isHidden {
+                scene.isHidden = true
+                return
+            }
             guard sceneHide == nil, !scene.isHidden else { return }
             sceneHide = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(1400))
+                try? await Task.sleep(for: .milliseconds(2500))
                 guard let self, !Task.isCancelled, self.phase == .streaming else { return }
+                self.inside = true
                 self.scene.isHidden = true
             }
         } else {
             sceneHide?.cancel()
             sceneHide = nil
-            if scene.isHidden { scene.isHidden = false }
+            // Une reprise garde l'image figée : le bloc ne revient qu'à la fin ou sur un échec.
+            if phase == .ending || problem != nil || revealedAt == nil {
+                inside = false
+                if scene.isHidden { scene.isHidden = false }
+            }
         }
     }
 
@@ -2006,6 +2041,7 @@ final class SessionController: NSObject, ObservableObject {
         }
         engineStreaming = p == .streaming
         if p != .connecting { stationRestarting = false }
+        watchSlow(p)
         switch p {
         case .preparing:
             // En session : la connexion reprend à sa première étape (écrans
@@ -2018,10 +2054,13 @@ final class SessionController: NSObject, ObservableObject {
                 if let primary = surface(forDevice: 0) ?? mainSurface { moveChrome(to: primary) }
             }
             phase = .preparing
+            scene.step(1 / 3)
         case .connecting:
             phase = .connecting
+            scene.step(2 / 3)
         case .starting:
             if revealedAt == nil || replanning { phase = .starting }
+            scene.step(1)
         case .streaming:
             guard revealedAt == nil else {
                 replanning = false
@@ -2033,8 +2072,7 @@ final class SessionController: NSObject, ObservableObject {
                 guard let self, self.revealedAt == nil, self.engineStreaming, self.engine != nil, self.phase == .starting else { return }
                 // Dès la première image, l'image seule : ni capsule, ni barre, ni chiffre.
                 self.revealedAt = Date()
-                self.phase = .streaming
-                self.scene.open()
+                self.enter()
                 self.window?.makeFirstResponder(self.streamView)
                 // L'écran de ce Mac a pu changer pendant la connexion.
                 self.checkScreenMode()
@@ -2182,6 +2220,7 @@ final class SessionController: NSObject, ObservableObject {
             modeRestoreOffer = mode.map { String(localized: "Remettre \(LinkFormat.dims($0.width, $0.height))") }
         case .stationRestarting:
             stationRestarting = true
+            restartedStation = true
         case let .hdrRefused(text):
             // Windows a refusé le HDR : une fois par session ; le texte du cœur.
             showHint(.notice(text), after: 0, for: 6)
@@ -2343,7 +2382,15 @@ final class SessionController: NSObject, ObservableObject {
         recordSession()
         // Les moitiés se referment, puis la fenêtre se ferme tout de suite ; la
         // console vérifie la remise en état en arrière-plan (onReport).
-        scene.close(over: revealedAt != nil ? last : nil, home: homeImage) { [weak self] in self?.finish() }
+        if !isVisitor, revealedAt != nil { onEnding?(self) }
+        scene.isHidden = false
+        inside = false
+        if revealedAt != nil {
+            scene.close(last: last) { [weak self] in self?.finish() }
+        } else {
+            // Annulée avant l'image : l'accueil revient tout de suite, tel qu'il était.
+            DispatchQueue.main.async { [weak self] in self?.finish() }
+        }
         // Secours : une animation que le serveur d'affichage ne joue pas
         // (fenêtre occultée, autre espace, écran en veille) ne rend jamais
         // sa complétion ; la fin ne l'attend pas plus de 1,5 s (`finish` ne
@@ -2620,6 +2667,7 @@ final class SessionController: NSObject, ObservableObject {
     private func teardown() {
         windowDelegate.onClose = nil
         compositing = nil
+        slowTimer?.cancel()
         sceneHide?.cancel()
         // Seules les moitiés du passage restent à l'écran pendant la fermeture.
         chrome?.removeFromSuperview()
@@ -2828,8 +2876,158 @@ final class SessionController: NSObject, ObservableObject {
         extraSurfaces.forEach(closeSurface)
         replanning = false
         streamView.detach()
-        scene.dim()
+        slowTimer?.cancel()
+        showProblem(message)
         phase = .failed(message)
+    }
+
+    // MARK: - Le bloc et ses pages
+
+    /// La session finit après l'image : l'accueil prépare « Session terminée ».
+    var onEnding: ((SessionController) -> Void)?
+
+    /// La première image est là : le bloc s'ouvre et l'on y entre ; le texte
+    /// de la connexion s'efface en même temps.
+    private func enter() {
+        slowTimer?.cancel()
+        slow = false
+        stageLeaving = true
+        phase = .streaming
+        scene.open { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.stageLeaving = false }
+    }
+
+    /// Où l'image de l'ordinateur se montre dans la fenêtre, en points,
+    /// origine en haut : entière, centrée, bandes noires comprises.
+    private var videoArea: CGRect? {
+        let area = scene.bounds
+        let m = streamMode
+        guard area.width > 0, m.width > 0, m.height > 0 else { return nil }
+        let k = min(area.width / CGFloat(m.width), area.height / CGFloat(m.height))
+        let w = CGFloat(m.width) * k, h = CGFloat(m.height) * k
+        return CGRect(x: (area.width - w) / 2, y: (area.height - h) / 2, width: w, height: h)
+    }
+
+    /// Une étape qui dure plus de dix secondes le dit.
+    private func watchSlow(_ p: SessionEngine.Phase) {
+        slowTimer?.cancel()
+        slow = false
+        guard revealedAt == nil, p == .connecting || p == .starting || p == .preparing else { return }
+        slowTimer = Task { [weak self] in
+            try? await Task.sleep(for: Self.slowDelay)
+            guard let self, !Task.isCancelled, self.revealedAt == nil, self.isLive else { return }
+            self.slow = true
+        }
+    }
+
+    /// La page à côté du bloc.
+    var stagePage: StagePage {
+        if let problem { return .problem(problem) }
+        switch phase {
+        case .preparing, .connecting, .starting:
+            // La connexion reprise en session (écrans ou profil changés) garde sa capsule sur l'image.
+            guard revealedAt == nil else { return .none }
+            return .steps(steps)
+        case .ending: return revealedAt != nil && !isVisitor ? .ended : .none
+        default: return .none
+        }
+    }
+
+    private var steps: ConnectionSteps {
+        let cancel: () -> Void = { [weak self] in self?.end() }
+        if phase == .preparing, case let .waiting(host)? = borrowFlow?.state {
+            return ConnectionSteps(title: title, step: LendText.waiting(host), cancel: cancel)
+        }
+        var s = ConnectionSteps(title: isVisitor ? title : host.name, step: "", cancel: cancel)
+        if stationRestarting {
+            return ConnectionSteps(title: s.title, step: Ecran.link("connection.restarting"), restarting: Ecran.link("start.connecting.thePictureWasntComingThrough"), cancel: cancel)
+        }
+        let words = switch phase {
+        case .preparing: isBorrower ? LendText.preparing : Ecran.link(expectedScreens > 1 ? "connection.displays" : "connection.steps.display.text")
+        case .connecting: Ecran.link("connection.steps.connect.text")
+        default: Ecran.link("connection.steps.frames.text")
+        }
+        s = ConnectionSteps(title: s.title, step: words, cancel: cancel)
+        if slow {
+            s.slow = (Ecran.link("connection.slow"), phase == .starting ? Ecran.link("start.connecting.hasAnsweredItsPictureIs", ["n": host.name]) : "")
+        }
+        return s
+    }
+
+    /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en
+    /// dit, une fois interrogé.
+    private func showProblem(_ message: String) {
+        let alone = isFirst && AppModel.shared.sessions.all.allSatisfy { $0 === self }
+        let home = SessionProblem.backHome(alone) { [weak self] in self?.dismissFailure() }
+        let again: () -> Void = { [weak self] in self?.retry() }
+        let reason = message.prefix(1).uppercased() + message.dropFirst()
+        let name = host.name
+        stageKind = .journey
+        stageLeaving = false
+        scene.isHidden = false
+        inside = false
+        scene.trouble()
+        defer { updateCompositing() }
+        if let text = shareEndText {
+            let join = HomeAction(id: "join", title: Ecran.link("home.join"), kind: .primary) { [weak self] in
+                self?.dismissFailure()
+                AppModel.shared.join()
+            }
+            problem = .ended(name, sentence: text, lead: nil, actions: [join, home])
+            return
+        }
+        if isBorrower {
+            let back = HomeAction(id: "back", title: LendText.comeBack, kind: .primary) { [weak self] in self?.comeBack() }
+            if let text = lendEndText {
+                problem = .ended(name, sentence: text, lead: canComeBack ? LendText.comeBackHint : nil, actions: canComeBack ? [back, home] : [home])
+            } else {
+                problem = SessionProblem(name: name, title: Ecran.link("start.sessionStopped.theSessionStopped"), lead: String(reason),
+                                         actions: canComeBack ? [back, home] : [home], journal: true)
+            }
+            return
+        }
+        if isGuest || watchHost != nil {
+            problem = SessionProblem(name: name, title: String(localized: "La connexion a échoué"), lead: String(reason), actions: [home], journal: true)
+            return
+        }
+        if message == RelayFailure.accessOff.text(name: name) {
+            problem = .remoteOff(name, home: home)
+            return
+        }
+        problem = revealedAt != nil ? .stopped(name, reason: String(reason), again: again, home: home)
+            : restartedStation ? .noPicture(name, again: again, home: home)
+            : .failed(name, reason: String(reason), again: again, home: home)
+        guard revealedAt == nil, !restartedStation else { return }
+        // Répond-il encore ? Son état dit souvent la vraie raison.
+        Task { [weak self] in
+            guard let self else { return }
+            await self.store.refresh(self.host, explicit: true)
+            guard case .failed = self.phase, let s = self.store.status[self.host.id] else { return }
+            switch (s.online, s.problem) {
+            case (false, _) where self.store.canWake(self.host):
+                self.problem = .asleep(name, wake: { [weak self] in
+                    guard let self else { return }
+                    self.store.wake(self.host)
+                    self.dismissFailure()
+                }, home: home)
+            case (false, _): self.problem = .silent(name, again: again, home: home)
+            case (true, .passwordRefused?), (true, .certificateChanged?):
+                let fix: () -> Void = { [weak self] in
+                    guard let self, let p = s.problem else { return }
+                    self.dismissFailure()
+                    AppModel.shared.fix(p, of: self.host)
+                }
+                self.problem = s.problem == .passwordRefused ? .password(name, enter: fix, home: home) : .reinstalled(name, check: fix, home: home)
+            default: break
+            }
+        }
+    }
+
+    /// « Réessayer » : la même connexion, dans une nouvelle session.
+    func retry() {
+        let again = host
+        finish()
+        AppModel.shared.reconnect(again)
     }
 
     func dismissFailure() {
@@ -2858,7 +3056,7 @@ final class SessionController: NSObject, ObservableObject {
             default: text = String(localized: "la Station ne répond pas")
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.scene.dim()
+                self?.showProblem(text)
                 self?.phase = .failed(text)
             }
         case "restarting":
@@ -2869,8 +3067,7 @@ final class SessionController: NSObject, ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 guard let self else { return }
                 self.revealedAt = Date()
-                self.phase = .streaming
-                self.scene.open()
+                self.enter()
                 if screen == "bar" { self.setBar(true) }
                 if screen == "stats" { self.toggleStatsPanel() }
                 self.demoStats()
