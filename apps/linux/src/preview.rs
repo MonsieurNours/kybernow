@@ -1216,8 +1216,12 @@ pub fn run(dir: &Path, lang: &str) {
         app.go(Screen::Home);
         shot(&mut app, &mut cv, None, dir, &p("01b-accueil-hors-ligne"));
         app.waking = Some(("b".into(), Instant::now()));
+        // Par un autre ordinateur (textes du cœur, français dans les deux langues ici), puis il ne revient pas.
+        app.wake_note = Some(("b".into(), "Demande envoyée par Mac de l'atelier. Le démarrage peut prendre une minute.".into(), "Mac de l'atelier a envoyé la demande, mais rien ne prouve que PC du grenier l'a reçue. Vérifiez qu'il est en veille, relié à la box par un câble, et que le réveil par le réseau y est activé.".into()));
         shot(&mut app, &mut cv, None, dir, &p("01d-accueil-reveil-en-cours"));
         app.waking = None;
+        shot(&mut app, &mut cv, None, dir, &p("01d2-accueil-reveil-sans-reponse"));
+        app.wake_note = None;
         let wake_b = app.store.host_mut("b").map(|h| std::mem::take(&mut h.wake)).unwrap_or_default();
         app.go(Screen::Home);
         shot(&mut app, &mut cv, None, dir, &p("01e-accueil-reessayer"));

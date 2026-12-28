@@ -178,6 +178,16 @@ pub struct RedeemBody {
     device: DeviceInfo,
 }
 
+/// Une place à la fois : deux demandes du même appareil, arrivées ensemble,
+/// n'en prennent pas deux.
+static JOINING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn too_many(wait: u64, msg: Msg) -> Response {
+    let mut res = (StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": "too_many", "retry_after": wait, "message": msg.text() }))).into_response();
+    res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(wait));
+    res
+}
+
 /// Cet identifiant est-il déjà celui d'un appareil, quel que soit son compte ?
 fn taken(s: &AppState, device_id: &str) -> bool {
     !s.rights.accounts_of(device_id).is_empty() || s.activity.devices().iter().any(|d| d.id == device_id)
@@ -210,13 +220,7 @@ pub async fn redeem(
         return refusal(StatusCode::NOT_FOUND, "no_invite", Msg::new("invites.noInvite"));
     };
     if let Err(wait) = s.invites.begin_attempt(ip) {
-        let mut res = (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(json!({ "error": "too_many", "retry_after": wait, "message": Msg::new("invites.tooManyTries").text() })),
-        )
-            .into_response();
-        res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(wait));
-        return res;
+        return too_many(wait, Msg::new("invites.tooManyTries"));
     }
     let (hash, password) = (invite.hash().to_string(), body.password.clone());
     let ok = tokio::task::spawn_blocking(move || invites::verify_password(&hash, &password)).await.unwrap_or(false);
@@ -242,12 +246,23 @@ pub async fn redeem(
     if device.id.is_empty() || device.name.is_empty() {
         return refusal(StatusCode::BAD_REQUEST, "bad_request", Msg::new("pairing.deviceIdentity"));
     }
-    let proven = proven_place(&s, &headers, &invite.devices, &device.id);
-    // Un accès donné à cet appareil mais jamais servi (réponse perdue, app qui
-    // rejoue son invitation) : il rend sa place, et le nouveau la prend.
-    while proven.is_none()
-        && let Some(place) = s.invites.get(&invite.id).and_then(|i| s.rights.unused_place(&i.devices, &device.id))
+    let _one = JOINING.lock().await;
+    let places = || s.invites.get(&invite.id).map(|i| i.devices).unwrap_or_default();
+    let proven = proven_place(&s, &headers, &places(), &device.id);
+    // Une seule place en attente par appareil : la réponse d'avant est peut-être
+    // encore en route, ni reprise ni doublée avant une minute.
+    if proven.is_none()
+        && let Some(wait) = s.rights.place_just_given(&places(), &device.id)
     {
+        return too_many(wait, Msg::new("invites.justGiven").with("seconds", wait));
+    }
+    // Passé ce temps, un accès jamais servi (réponse perdue, app qui rejoue son
+    // invitation) rend sa place : à cet appareil, ou à qui en a besoin quand
+    // l'invitation est pleine.
+    while proven.is_none() {
+        let now = places();
+        let full = now.len() >= invites::MAX_DEVICES;
+        let Some(place) = s.rights.unused_place(&now, Some(&device.id)).or_else(|| s.rights.unused_place(&now, None).filter(|_| full)) else { break };
         if let Err(e) = crate::api::revoke_device(&s, &place).await {
             tracing::warn!("invitation « {} » : place jamais servie non rendue ({})", invite.name, e.1);
             break;

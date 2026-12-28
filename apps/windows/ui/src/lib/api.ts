@@ -244,6 +244,8 @@ export type Computer = {
   preview_source: 'last' | 'preview' | null
   /** Réveil par le réseau envoyé : l'app attend l'ordinateur (2 min au plus), toutes les 2 s. */
   waking?: boolean
+  /** Hors ligne : qui a envoyé la demande de réveil, puis quoi vérifier si l'ordinateur ne revient pas (texte du cœur). */
+  wake_note?: string | null
   /** La Station redémarre ou s'installe : l'app attend son retour (`station-outcome` à la fin). */
   station_pending?: 'restart' | 'update' | null
   /** Prêté à un ami : « Prêté à {prénom} », « Reprendre l'ordinateur » (absent : rien de prêté). */

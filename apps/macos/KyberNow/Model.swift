@@ -761,9 +761,14 @@ final class HostStore: ObservableObject {
     /// Réveil demandé, sans réponse au bout de deux minutes : l'accueil le dit,
     /// et ce qu'il faut vérifier. Oublié dès que l'ordinateur répond.
     @Published private(set) var unanswered: Set<UUID> = []
-    /// L'autre ordinateur qui a envoyé la demande, par ordinateur réveillé
-    /// (réveil par une autre Station, pas encore écrit) ; absent : cet appareil.
+    /// L'autre ordinateur qui a envoyé la demande (docs/reveil.md) ; absent :
+    /// cet appareil, ou rien n'est parti. Change avec `wakeNotes`.
     private(set) var wakeHelpers: [UUID: String] = [:]
+    /// Aucune demande n'est partie : `wakeNotes` dit pourquoi.
+    private(set) var wakeUnsent: Set<UUID> = []
+    /// Qui a envoyé la demande de réveil, puis ce qu'il faut vérifier si
+    /// l'ordinateur ne revient pas (textes du cœur, docs/reveil.md).
+    @Published private(set) var wakeNotes: [UUID: String] = [:]
     /// Prêter l'ordinateur : la vue du prêt de chaque ordinateur dont la
     /// Station le connaît (« Prêté à {prénom} » sur l'accueil), relue avec le
     /// sondage ; absente sans prêt possible.
@@ -812,7 +817,11 @@ final class HostStore: ObservableObject {
             hosts = saved
         }
         stationMemory = Self.loadStationMemory(defaults)
-        if !demo { startPolling() }
+        if !demo {
+            // « Réveillé par » choisi pendant qu'un ordinateur dormait (docs/reveil.md).
+            for wake in hosts.compactMap(\.wake) { Wake.remember(wake) }
+            startPolling()
+        }
     }
 
     /// Le plus récemment utilisé d'abord.
@@ -1156,16 +1165,26 @@ final class HostStore: ObservableObject {
         !(self.host(host.id)?.wake ?? host.wake ?? []).isEmpty
     }
 
-    /// « Réveiller l'ordinateur » : le paquet part, puis l'ordinateur est
+    /// « Réveiller l'ordinateur » : la demande part d'un autre ordinateur
+    /// allumé de son réseau, sinon de cet appareil, puis l'ordinateur est
     /// sondé toutes les 2 s, 2 min au plus, jusqu'à ce qu'il soit en ligne.
     func wake(_ host: Host) {
         guard !waking.contains(host.id), let targets = self.host(host.id)?.wake, !targets.isEmpty else { return }
         waking.insert(host.id)
         unanswered.remove(host.id)
+        wakeHelpers[host.id] = nil
+        wakeNotes[host.id] = nil
         Task {
+            var silent: String?
             if !demo {
-                // Un envoi parti suffit (la diffusion peut être refusée sur iPhone, iPad, Apple TV).
-                _ = await Wake.send(targets)
+                // Rien de parti : l'ordinateur est attendu quand même (il a pu s'allumer seul).
+                // Hors de chez soi, ses autres ordinateurs ne se joignent que par le relais.
+                let away = hosts.filter { $0.id != host.id && status[$0.id]?.away == true }.compactMap { console(for: $0, route: .relay) }
+                let outcome = await Wake.run(targets, name: host.name, away: away)
+                wakeHelpers[host.id] = outcome.by
+                if !outcome.text.isEmpty { wakeNotes[host.id] = outcome.text }
+                if !outcome.sent { wakeUnsent.insert(host.id) } else { wakeUnsent.remove(host.id) }
+                silent = outcome.sent ? outcome.silent : outcome.text
             }
             let start = Date()
             while Date().timeIntervalSince(start) < 120, self.host(host.id) != nil, waking.contains(host.id) {
@@ -1179,7 +1198,9 @@ final class HostStore: ObservableObject {
                 if status[host.id]?.online == true { break }
             }
             // Retiré entre-temps : « Ne plus attendre ».
-            guard waking.remove(host.id) != nil else { return }
+            guard waking.contains(host.id) else { return }
+            wakeNotes[host.id] = status[host.id]?.online == true ? nil : silent
+            waking.remove(host.id)
             if status[host.id]?.online != true { unanswered.insert(host.id) }
         }
     }
@@ -1188,6 +1209,7 @@ final class HostStore: ObservableObject {
     func stopWaking(_ host: Host) {
         waking.remove(host.id)
         unanswered.remove(host.id)
+        wakeNotes[host.id] = nil
     }
 
     #if DEBUG

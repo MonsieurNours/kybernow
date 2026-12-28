@@ -68,7 +68,7 @@ struct HeroColumn: View {
         case let .silent(text, checks):
             VStack(alignment: .leading, spacing: 10 * u) {
                 KNText(text, .body())
-                CheckList(items: checks, spacing: 5, inset: 20)
+                if !checks.isEmpty { CheckList(items: checks, spacing: 5, inset: 20) }
             }
         }
     }

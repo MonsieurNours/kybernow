@@ -106,7 +106,12 @@ data class WakeTarget(
     val kind: String = "",
     val armed: Boolean? = null,
     val name: String = "",
+    /** Le billet pour qu'un autre ordinateur le réveille (docs/reveil.md), gardé tel quel : un secret, lu par le cœur seul. */
+    val pass: String? = null,
 ) {
+    // Jamais dans un journal.
+    override fun toString() = "WakeTarget($mac)"
+
     fun json(): JSONObject = JSONObject()
         .put("mac", mac)
         .put("ipv4", ipv4 ?: JSONObject.NULL)
@@ -114,6 +119,7 @@ data class WakeTarget(
         .put("kind", kind)
         .put("armed", armed ?: JSONObject.NULL)
         .put("name", name)
+        .apply { pass?.let { put("pass", JSONObject(it)) } }
 
     companion object {
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
@@ -127,6 +133,7 @@ data class WakeTarget(
                 kind = o.text("kind") ?: "",
                 armed = if (o.isNull("armed")) null else o.optBoolean("armed"),
                 name = o.text("name") ?: "",
+                pass = o.optJSONObject("pass")?.toString(),
             )
         }
 
@@ -243,6 +250,15 @@ class ConsoleClient private constructor(private var handle: Long) : AutoCloseabl
          * [route] nulle ; sinon [host] vide et la route par le relais. Refus en plus : 70 et suivants ([AccountCode]).
          */
         fun account(host: String, port: Int, pinned: String?, access: String, route: String?) = ConsoleClient(Native.consoleNewAccount(host, port, pinned, access, route))
+
+        /** Réveille un ordinateur ([Native.wake]) ; [away] : ses autres ordinateurs joints par le relais, fermés au retour. */
+        suspend fun wake(targets: List<WakeTarget>, name: String, away: List<ConsoleClient>): JSONObject? = withContext(Dispatchers.IO) {
+            try {
+                Native.wake(WakeTarget.toJson(targets), name, away.map { it.handle }.toLongArray())?.let { runCatching { JSONObject(it) }.getOrNull() }
+            } finally {
+                away.forEach { it.close() }
+            }
+        }
     }
 
     val fingerprintSeen: String? get() = if (handle != 0L) Native.consoleFingerprintSeen(handle) else null

@@ -1060,6 +1060,20 @@ Restart and update go through Admin (`POST /api/stream/station/restart` and `/up
 
 Wake on LAN: Admin gives the computer's network cards in `GET /api/stream/info` (MAC address, IPv4 address, broadcast address); the app keeps them for each computer and the core sends the wake packet. On iPhone, iPad and Apple TV, sending to a broadcast address needs an Apple entitlement: the app also sends the packet straight to the last known address, which does not always wake it.
 
+### Waking through another computer
+
+Rule, rights and routes: [reveil.en.md](reveil.en.md). “Wake the computer” does not change: the app sends by itself, and at the same time asks your other computers that are on, on the same network, including when you are away. While offline, a text from the core takes the place of the profile's phrase (Admin answers in its own words when it refuses):
+
+| When | Français | English |
+|---|---|---|
+| Request sent by another computer | « Demande envoyée par {ordinateur}. Le démarrage peut prendre une minute. » | “Request sent by {computer}. Starting up can take a minute.” |
+| Request sent by the device | « Demande envoyée par cet appareil. Le démarrage peut prendre une minute. » | “Request sent by this device. Starting up can take a minute.” |
+| Not back after 2 min | « {ordinateur} a envoyé la demande, mais rien ne prouve que {nom} l'a reçue. Vérifiez qu'il est en veille, relié à la box par un câble, et que le réveil par le réseau y est activé. » | “{computer} sent the request, but nothing proves that {name} received it. Check that it is asleep, connected to the router by cable, and has wake over the network turned on.”; sent by the device: why no other computer could, then the same checks |
+| Up-to-date Station that is on, but not for this device | « {ordinateur} est allumé, mais ne prend pas les demandes de réveil de cet appareil. » | “{computer} is on, but does not take wake requests from this device.” |
+| Station too old on the computer that is on | « Mettez à jour KyberNow Station sur {ordinateur} pour qu'il puisse réveiller vos autres ordinateurs. » | “Update KyberNow Station on {computer} so that it can wake your other computers.” |
+
+**Never “woken”**: “{name} is online” comes from the computer itself, once it is back.
+
 ## Station updates
 
 The apps offer the Station's update where people see it, without waiting for them to open the Settings: a banner on the home screen and, on the first launch after the app updates, a notice that gathers every Station to update. The “Station” section of the settings stays the same. Every Link app except the web client (`/link`, which pairs no computer).
@@ -1159,7 +1173,7 @@ System notifications, only when the app is not in the foreground (for the end of
 |---|---|---|---|
 | A Station version is ready (once per version and per computer) | « Mise à jour de la Station de {nom} » / “Station update for {name}” | « La version {v} est prête. Environ une minute ; une session en cours sera coupée. » / “Version {v} is ready. About a minute; a session in progress will be cut off.”; a version that needs the installer: « La version {v} s'installe sur l'ordinateur, avec KyberNow-Station-Setup.exe. » / “Version {v} installs on the computer, with KyberNow-Station-Setup.exe.” | « Mettre à jour » / “Update” (none for the installer) |
 | The computer comes back after “Wake the computer” | « {nom} est en ligne » / “{name} is online” | « Vous pouvez vous connecter. » / “You can connect now.” | « Se connecter » / “Connect” |
-| Still nothing after 2 min of waking | « {nom} ne répond toujours pas » / “{name} is still not responding” | « Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système). » / “Check that it is plugged into the network and that waking is allowed on the computer (Admin › System).” | |
+| Still nothing after 2 min of waking | « {nom} ne répond toujours pas » / “{name} is still not responding” | the text above (“Waking through another computer”), failing that « Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système). » / “Check that it is plugged into the network and that waking is allowed on the computer (Admin › System).” | |
 | A session stops without “Disconnect”: another device or Admin | « La session sur {nom} est terminée » / “The session on {name} has ended” | « Un autre appareil a pris la main, ou Admin y a mis fin. » / “Another device took over, or Admin ended it.” | « Reprendre la main » / “Take back control” |
 | … an error | « La session sur {nom} s'est arrêtée » / “The session on {name} stopped” | the reason, in one sentence | « Reprendre » / “Resume” |
 | End of a restart or update started from the menu, or a refusal | the computer's name | the Station section's texts (“The Station has restarted.”, “KyberNow Station {v} is installed.”, “The Station is taking a while to come back…”, “The update did not complete…”, “The Station has just restarted…”, Station too old) | |

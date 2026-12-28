@@ -206,6 +206,8 @@ data class HomeState(
     val update: String? = null,
     /** Ordinateurs qu'on réveille en ce moment. */
     val waking: Set<String> = emptySet(),
+    /** Où en est la demande de réveil de chaque ordinateur (à la place de la phrase du profil, hors ligne). */
+    val wakeNotes: Map<String, String> = emptyMap(),
     /** Ordinateurs « Hors de chez vous » qu'on vérifie par le relais avant d'ouvrir la session. */
     val connecting: Set<String> = emptySet(),
     /** Pourquoi un ordinateur n'a pas pu être ouvert hors de chez soi (docs/link-ui.md, « Hors de chez vous »). */
@@ -268,6 +270,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions) {
     val screen = remember { Screen.of(context) }
     val update by app.updates.state.collectAsState()
     val waking by model.waking.collectAsState()
+    val wakeNotes by model.wakeNotes.collectAsState()
     val connecting by model.connecting.collectAsState()
     val refusals by model.refusals.collectAsState()
     val borrowed by model.borrowed.collectAsState()
@@ -326,7 +329,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions) {
     }
     HomeContent(
         HomeState(
-            hosts, selectedId, status, images, announced, screen, app.decoders, pads.count { !it.onScreen }, update.offered, waking, connecting, refusals,
+            hosts, selectedId, status, images, announced, screen, app.decoders, pads.count { !it.onScreen }, update.offered, waking, wakeNotes, connecting, refusals,
             borrowed, friends, borrowing, borrowErrors, known, lend, lendErrors, psState, hdr, origins, signingIn, watch, watchWord,
             offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries,
         ),
@@ -589,7 +592,7 @@ private fun Hero(host: Host, st: HostStatus, state: HomeState, actions: HomeActi
             StationBanner(host, state, actions, Modifier.widthIn(max = s.dp(720f)))
             AccountBanner(host, state, actions, Modifier.widthIn(max = s.dp(620f)))
         }
-        Body(profileHelp(set), size = 14f, color = Kn.muted)
+        Body(state.wakeNotes[host.id]?.takeIf { st.online == false } ?: profileHelp(set), size = 14f, color = Kn.muted)
         if (LocalForm.current == FormFactor.TV) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 KnIcon(KnIcons.gamepad, tint = Kn.muted, size = 18f)

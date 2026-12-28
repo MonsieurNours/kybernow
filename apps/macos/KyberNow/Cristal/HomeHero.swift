@@ -118,11 +118,18 @@ extension HomeHero {
             fixProblem = { app.fix(problem, of: host) }
         } else if waking {
             let by = store.wakeHelpers[host.id]
-            detail = .asked(by.map { Ecran.link("titles.wake.par", ["p": $0]) } ?? Ecran.link("titles.wake.moi"), Ecran.link("titles.wake.attente"))
+            // Rien n'est parti : la raison, à la place de « Demande envoyée… ».
+            let unsent = store.wakeUnsent.contains(host.id) ? store.wakeNotes[host.id] : nil
+            detail = unsent.map { .silent($0, []) } ?? .asked(by.map { Ecran.link("titles.wake.par", ["p": $0]) } ?? Ecran.link("titles.wake.moi"), Ecran.link("titles.wake.attente"))
         } else if silent {
-            let by = store.wakeHelpers[host.id]
-            detail = .silent(Ecran.link("titles.wake.rienT", ["p": by ?? "KyberNow", "n": host.name]),
-                             [Ecran.link("titles.wake.verif.0"), Ecran.link("titles.wake.verif.1")] + (by.map { [Ecran.link("titles.wake.verif.2", ["p": $0])] } ?? []))
+            // Sans autre ordinateur pour l'envoyer, le cœur dit pourquoi et quoi vérifier.
+            if let by = store.wakeHelpers[host.id] {
+                detail = .silent(Ecran.link("titles.wake.rienT", ["p": by, "n": host.name]),
+                                 [Ecran.link("titles.wake.verif.0"), Ecran.link("titles.wake.verif.1"), Ecran.link("titles.wake.verif.2", ["p": by])])
+            } else {
+                detail = .silent(store.wakeNotes[host.id] ?? Ecran.link("titles.wake.rien"),
+                                 store.wakeNotes[host.id] == nil ? [Ecran.link("titles.wake.verif.0"), Ecran.link("titles.wake.verif.1")] : [])
+            }
         } else if online == false, let line = HomeScreen.demoLine(host.id) {
             detail = .line(line)
         } else if online == false, let seen = host.lastSession {
