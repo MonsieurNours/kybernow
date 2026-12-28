@@ -171,7 +171,7 @@ struct CheckList: View {
                     .padding(.leading, inset * u)
                     .overlay(alignment: .topLeading) {
                         RoundedRectangle(cornerRadius: 2 * u, style: .circular).strokeBorder(kn.muted, lineWidth: 1.5 * u)
-                            .frame(width: 9 * u, height: 9 * u)
+                            .frame(width: 12 * u, height: 12 * u)
                             .offset(x: u, y: (inset == 22 ? 6.4 : 6.72) * u)
                     }
             }
@@ -269,8 +269,9 @@ struct TileStrip: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             row
-            ScrollView(.horizontal, showsIndicators: false) { row }
-                .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.94), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing) }
+            ScrollView(.horizontal, showsIndicators: false) { row.padding(.vertical, 16 * u) }
+                .padding(.vertical, -16 * u)
+                .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.94), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing).padding(.vertical, -16 * u) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -288,7 +289,13 @@ private struct Tile: View {
     var body: some View {
         KNPressable(action: tile.choose, radius: KN.Radius.panel * u) { s in
             HStack(spacing: 20 * u) {
-                Thumbnail(picture: tile.picture, signature: tile.signature, tint: tile.tint, alive: tile.alive, stele: tile.kind == .console || tile.kind == .nearbyConsole, hover: s.hover)
+                if let picture = tile.picture {
+                    Thumbnail(picture: picture, tint: tile.tint, alive: tile.alive, hover: s.hover)
+                } else {
+                    // Sans dernière image : son bloc, ou sa stèle, prend la place.
+                    CrystalBlockImage(shape: tile.kind == .console || tile.kind == .nearbyConsole ? .stele : .block, tint: tile.tint.block, alive: tile.alive, side: 54 * u)
+                        .scaleEffect(s.hover ? 1.03 : 1)
+                }
                 VStack(alignment: .leading, spacing: 2 * u) {
                     KNText(tile.name, .strong(), maxLines: 1)
                     HStack(spacing: 7 * u) {
@@ -307,11 +314,9 @@ private struct Tile: View {
 
 /// La vignette d'un ordinateur : sa dernière image, son bloc posé dans le coin.
 struct Thumbnail: View {
-    var picture: CGImage?
-    var signature: String?
+    let picture: CGImage
     let tint: KN.Tint
     let alive: Bool
-    var stele = false
     var hover = false
     var width: CGFloat = 96
     var height: CGFloat = 54
@@ -323,20 +328,14 @@ struct Thumbnail: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius * u, style: .circular)
-        Group {
-            if let picture {
-                Image(decorative: alive ? picture : KNPicture.dimmed(picture, gray: 0.85, brightness: 0.5), scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-            } else {
-                kn.background
-            }
-        }
+        Image(decorative: alive ? picture : KNPicture.dimmed(picture, gray: 0.85, brightness: 0.5), scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
         .frame(width: width * u, height: height * u)
         .clipShape(shape)
         .overlay { shape.inset(by: -0.5).stroke(KN.color(0xE3EDF0, 0.1), lineWidth: 1) }
         .knShadow(shape, KN.color(0x05070A, 0.28), blur: 18 * u, y: 6 * u)
         .scaleEffect(hover ? 1.03 : 1)
         .overlay(alignment: .bottomTrailing) {
-            CrystalBlockImage(shape: stele ? .stele : .block, tint: tint.block, alive: alive, side: block * u)
+            CrystalBlockImage(tint: tint.block, alive: alive, side: block * u)
                 .shadow(color: KN.color(0x05070A, 0.5), radius: 6 * u, y: 2 * u)
                 .offset(x: overhang * u, y: overhang * u)
         }
@@ -392,6 +391,7 @@ struct AccountMenu: View {
                 }
                 .padding(EdgeInsets(top: 10 * u, leading: 14 * u, bottom: 12 * u, trailing: 14 * u))
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 1)
                 .overlay(alignment: .bottom) { Rectangle().fill(kn.line).frame(height: 1) }
                 .padding(.top, i > 0 ? 6 * u : 0)
                 .padding(.bottom, 4 * u)

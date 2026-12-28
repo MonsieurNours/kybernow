@@ -54,6 +54,8 @@ final class AppModel: ObservableObject {
     /// Les listes de la vitrine : leurs comptes n'existent pas.
     var demoLists: [UUID: String] = [:]
     var demoHomeList: String?
+    /// Le menu ouvert d'emblée : `account` ou `add`.
+    var demoMenu: String?
     #endif
     /// Feuille « Ajouter un ordinateur », avec le lien kybernow:// qui l'a ouverte.
     @Published var adding = false
@@ -740,6 +742,7 @@ struct KyberNowApp: App {
             }
         }
         .windowStyle(.hiddenTitleBar)
+        .defaultSize(HomeLayout.reference)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Rechercher des mises à jour…") { updater.checkForUpdates(nil) }

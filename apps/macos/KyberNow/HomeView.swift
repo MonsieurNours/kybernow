@@ -62,7 +62,6 @@ struct HomeTile: Identifiable {
     var tint: KN.Tint = .spectre
     var alive = true
     var picture: CGImage?
-    var signature: String?
     var menu: [HomeAction] = []
     let choose: () -> Void
 }
@@ -147,7 +146,10 @@ private struct HomeStage: View {
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
         .onAppear {
             #if DEBUG
-            if Vitrine.on { return }
+            if Vitrine.on {
+                menu = app.demoMenu == "account" ? .account : app.demoMenu == "add" ? .add : nil
+                return
+            }
             #endif
             discovery.start()
             // Consoles PlayStation : cherchées tant que l'accueil est à l'écran.
@@ -185,8 +187,8 @@ private struct HomeStage: View {
 
     @ViewBuilder private func page(_ hero: HomeHero?, _ l: HomeLayout) -> some View {
         if nothing {
+            // Sans en-tête, comme dessiné : les réglages de l'app restent dans la barre des menus (⌘,).
             EmptyHome(app: app, found: found.newcomers(app.store).first, layout: l)
-            header
         } else {
             switch app.homePage {
             case .home:
@@ -242,26 +244,26 @@ private struct HomeStage: View {
             return HomeTile(id: h.id.uuidString, kind: .computer, name: h.name,
                             state: app.store.stationChip(h) ? StationOfferText.chipped(state) : state,
                             dot: s?.online == nil ? .waiting : s?.online == true ? .on : .off, tint: h.crystal, alive: s?.online != false,
-                            picture: imagery.thumbnail(h.id), signature: h.consoleFingerprint ?? h.name, menu: tileMenu(h)) { select(h.id) }
+                            picture: imagery.thumbnail(h.id), menu: tileMenu(h)) { select(h.id) }
         }
         guard chosen.isEmpty else { return out }
         out += borrowed.computers.filter { $0.id != current }.map { c in
             let s = borrowed.states[c.id] ?? .checking
             return HomeTile(id: c.id.uuidString, kind: .borrowed, name: c.title, state: s.label ?? LinkText.status(nil),
-                            dot: s.availability == .free || s.comesBack ? .on : s == .checking ? .waiting : .off, alive: s != .offline, signature: c.title,
+                            dot: s.availability == .free || s.comesBack ? .on : s == .checking ? .waiting : .off, alive: s != .offline,
                             menu: [HomeAction(id: "borrow", title: LendText.borrow, enabled: s.canBorrow && !app.sessions.isFull) { app.borrow(c) },
                                    HomeAction(id: "remove", title: LendText.removeComputer) { app.removeBorrowed(c) }]) { select(c.id) }
         }
         out += playstation.consoles.filter { $0.id != current }.map { c in
             let s = playstation.status(c)
             return HomeTile(id: c.id.uuidString, kind: .console, name: c.name, state: s.text, dot: s.online == true ? .on : s.online == nil ? .waiting : .off,
-                            tint: .rubis, alive: s.online != false, signature: c.name) { select(c.id) }
+                            tint: .rubis, alive: s.online != false) { select(c.id) }
         }
         out += found.newcomers(app.store).map { n in
-            HomeTile(id: "near-\(n.id)", kind: .nearby, name: n.name, state: Ecran.link("home.nearby"), dot: .waiting, signature: n.name) { app.add(link: n.candidate) }
+            HomeTile(id: "near-\(n.id)", kind: .nearby, name: n.name, state: Ecran.link("home.nearby"), dot: .waiting) { app.add(link: n.candidate) }
         }
         out += playstation.newcomers.map { f in
-            HomeTile(id: "near-\(f.hostID)", kind: .nearbyConsole, name: f.name, state: Ecran.link("home.nearby"), dot: .waiting, tint: .rubis, signature: f.name) { playstation.pairing = PairTarget(found: f) }
+            HomeTile(id: "near-\(f.hostID)", kind: .nearbyConsole, name: f.name, state: Ecran.link("home.nearby"), dot: .waiting, tint: .rubis) { playstation.pairing = PairTarget(found: f) }
         }
         return out
     }

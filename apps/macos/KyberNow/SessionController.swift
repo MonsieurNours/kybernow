@@ -3063,7 +3063,12 @@ final class SessionController: NSObject, ObservableObject {
             phase = .connecting
             stationRestarting = true
         case "session", "bar", "stats":
-            phase = .starting
+            phase = .connecting
+            scene.step(2 / 3)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+                self?.phase = .starting
+                self?.scene.step(1)
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 guard let self else { return }
                 self.revealedAt = Date()
@@ -3074,6 +3079,7 @@ final class SessionController: NSObject, ObservableObject {
             }
         default:
             phase = .connecting
+            scene.step(2 / 3)
         }
     }
 

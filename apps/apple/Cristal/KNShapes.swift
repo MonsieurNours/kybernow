@@ -68,25 +68,6 @@ struct KNIcon: View {
     }
 }
 
-extension View {
-    /// Pose un petit dessin sur des pixels entiers, où que tombe sa ligne :
-    /// un trait d'un point y reste net, comme dans un navigateur.
-    func knPixelSnap() -> some View {
-        modifier(KNPixelSnap())
-    }
-}
-
-private struct KNPixelSnap: ViewModifier {
-    @Environment(\.displayScale) private var scale
-    func body(content: Content) -> some View {
-        let scale = scale
-        content.visualEffect { c, geo in
-            let o = geo.frame(in: .global).origin
-            return c.offset(x: (o.x * scale).rounded() / scale - o.x, y: (o.y * scale).rounded() / scale - o.y)
-        }
-    }
-}
-
 private struct KNIconShape: Shape {
     let icon: KN.Icon
     func path(in rect: CGRect) -> Path {
@@ -132,7 +113,6 @@ struct KNDot: View {
                 }
             }
             .frame(width: side, height: side)
-            .knPixelSnap()
             // L'ombre du mot voisin ne passe pas dessus.
             .zIndex(1)
             .accessibilityHidden(true)

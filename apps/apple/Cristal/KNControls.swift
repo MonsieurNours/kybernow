@@ -380,7 +380,7 @@ struct KNMenuRow: View {
             HStack(spacing: 13 * u) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.muted) }
                 KNText(title, .body(16, weight: 550), color: s.enabled ? kn.text : kn.faint, maxLines: 1)
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if let detail { KNText(detail, .body(14.5), color: kn.muted, maxLines: 1) }
             }
             .padding(.horizontal, 14 * u)

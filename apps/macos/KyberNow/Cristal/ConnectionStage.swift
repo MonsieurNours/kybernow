@@ -219,31 +219,52 @@ struct Shuttle: View {
 /// Ce que dit la fenêtre d'une session tant que l'image n'est pas là, ou plus là.
 struct ConnectionStage: View {
     @ObservedObject var session: SessionController
+
+    var body: some View {
+        StageContent(page: session.stagePage, kind: session.stageKind, tint: session.host.crystal, overPicture: session.stageHasPicture,
+                     title: session.isFirst && !session.isFullScreen,
+                     end: SessionEnd(host: session.host.id, name: session.host.name, restored: session.closing.displayRestored))
+            // Le thème de l'accueil : la connexion en est la suite. La barre et les
+            // panneaux posés sur l'image, eux, restent sombres.
+            .environment(\.colorScheme, session.stageDark ? .dark : .light)
+    }
+}
+
+/// La même, sans session : ce que la vitrine photographie.
+struct StageContent: View {
+    let page: StagePage
+    let kind: HomeLayout.Kind
+    let tint: KN.Tint
+    let overPicture: Bool
+    /// Le nom de l'app dans la barre de titre, comme sur l'accueil.
+    var title = true
+    var end: SessionEnd?
+
     var body: some View {
         GeometryReader { geo in
-            let layout = HomeLayout(size: geo.size, kind: session.stageKind)
+            let layout = HomeLayout(size: geo.size, kind: kind)
             ZStack(alignment: .topLeading) {
-                switch session.stagePage {
+                if title, page.id != 0 { TitleText().frame(maxWidth: .infinity).accessibilityHidden(true).transition(.opacity) }
+                switch page {
                 case .none: EmptyView()
                 case let .steps(steps):
                     StepsColumn(steps: steps, layout: layout).transition(.opacity)
                 case let .problem(problem):
                     ProblemColumn(problem: problem, layout: layout).transition(.opacity)
                 case .ended:
-                    EndColumn(end: SessionEnd(host: session.host.id, name: session.host.name, restored: session.closing.displayRestored)) {} home: {}
-                        .modifier(Column(layout: layout, top: layout.end))
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
+                    if let end {
+                        EndColumn(end: end) {} home: {}
+                            .modifier(Column(layout: layout, top: layout.end))
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                    }
                 }
             }
             .environment(\.knUnit, layout.unit)
-            .knTheme(session.host.crystal, overPicture: session.stageHasPicture)
-            .animation(.linear(duration: 0.18), value: session.stagePage.id)
+            .knTheme(tint, overPicture: overPicture)
+            .animation(.linear(duration: 0.18), value: page.id)
         }
         .ignoresSafeArea()
-        // Le thème de l'accueil : la connexion en est la suite. La barre et les
-        // panneaux posés sur l'image, eux, restent sombres.
-        .environment(\.colorScheme, session.stageDark ? .dark : .light)
     }
 }
 

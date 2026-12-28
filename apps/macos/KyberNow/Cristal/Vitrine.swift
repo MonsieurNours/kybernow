@@ -163,10 +163,68 @@ enum VitrineScenes {
         case "link.eteint.demande":
             offline()
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
+        case "link.connexion": return stage(steps(d.name("main"), "connection.steps.connect.text"), .withTitles, beam: 0.519, d)
+        case "link.compte": app.demoMenu = "account"
+        case "link.plus": app.demoMenu = "add"
+        case "ajouter.ordi.c1": return stage(steps(d.name("main"), "connection.steps.display.text"), .journey, beam: 0, d)
+        case "ajouter.ordi.c2":
+            var s = steps(d.name("main"), "connection.steps.connect.text")
+            s.slow = (Ecran.link("connection.slow"), Ecran.link("start.connecting.hasAnsweredItsPictureIs", ["n": d.name("main")]))
+            return stage(s, .journey, beam: 0.5, d)
+        case "ajouter.ordi.c3":
+            var s = steps(d.name("main"), "connection.restarting")
+            s.restarting = Ecran.link("start.connecting.thePictureWasntComingThrough")
+            return stage(s, .journey, beam: 0, d)
+        case "ajouter.ordi.x1": return stage(.problem(.silent(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
+        case "ajouter.ordi.x2": return stage(.problem(.asleep(d.name("main"), wake: {}, home: SessionProblem.backHome(true) {})), d)
+        case "ajouter.ordi.x3": return stage(.problem(.noPicture(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
+        case "ajouter.ordi.p1": app.homePage = .password(d.id("main"))
+        case "ajouter.ordi.p2": app.homePage = .reinstalled(d.id("main"))
+        case "bienvenue.ordi.v0":
+            app.store.setDemo([])
+            app.accounts.setDemo(name: "", email: "")
         case "link.fin": app.homePage = .ended(SessionEnd(host: d.id("main"), name: d.name("main"), restored: true))
         default: return nil
         }
         return home
+    }
+}
+
+extension VitrineScenes {
+    private static func steps(_ name: String, _ key: String) -> ConnectionSteps {
+        ConnectionSteps(title: name, step: Ecran.link(key), cancel: {})
+    }
+
+    private static func stage(_ s: ConnectionSteps, _ kind: HomeLayout.Kind, beam: Double, _ d: VitrineData) -> VitrineScene {
+        stage(.steps(s), kind: kind, beam: beam, alive: true, d)
+    }
+
+    private static func stage(_ page: StagePage, _ d: VitrineData) -> VitrineScene { stage(page, kind: .journey, beam: 0, alive: true, d) }
+
+    /// La fenêtre d'une session avant l'image : les vues de l'app, et son bloc.
+    private static func stage(_ page: StagePage, kind: HomeLayout.Kind, beam: Double, alive: Bool, _ d: VitrineData) -> VitrineScene {
+        VitrineScene(view: AnyView(VitrineStage(page: page, kind: kind, beam: beam, alive: alive, picture: d.picture("main"))))
+    }
+}
+
+private struct VitrineStage: View {
+    let page: StagePage
+    let kind: HomeLayout.Kind
+    let beam: Double
+    let alive: Bool
+    let picture: CGImage?
+    @StateObject private var driver = BlockDriver()
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            CrystalBlockSurface(driver.block)
+            StageContent(page: page, kind: kind, tint: .spectre, overPicture: picture != nil)
+        }
+        .onAppear {
+            driver.show(BlockScene(id: UUID(), alive: alive, dark: scheme == .dark, picture: picture), at: HomeLayout(size: HomeLayout.reference, kind: kind).block)
+            if beam > 0 { driver.block.pose(beam: beam, opening: 0) }
+        }
     }
 }
 
@@ -210,7 +268,10 @@ final class VitrineData {
         return nil
     }
 
+    func picture(_ key: String) -> CGImage? { image(computers.first { $0["id"] as? String == key }?["image"] as? String) }
+
     func fill(_ app: AppModel) {
+        app.demoMenu = nil
         let lists = tree["listes"] as? [String: String] ?? [:]
         app.demoLists = [:]
         app.demoHomeList = lists["maison"]
