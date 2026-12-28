@@ -16,6 +16,7 @@ pub mod codes;
 pub mod accounts;
 pub mod approval;
 pub mod gestion;
+pub mod gestion_pages;
 pub mod config;
 mod counted;
 pub mod hub;
@@ -105,6 +106,7 @@ pub async fn start(cfg: Config) -> Result<Relay> {
             }
         })?;
         accounts.approval_required = cfg.access.approval;
+        accounts.managers = cfg.access.managers.clone();
         tracing::info!(base = %cfg.accounts.database.display(), smtp = cfg.accounts.smtp.is_some(), "comptes KyberNow ouverts");
         Some(Arc::new(accounts))
     } else {

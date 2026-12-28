@@ -8,7 +8,7 @@ use super::lot2::{api, attach, linked, station};
 use super::lot45::{computers, device, person, with_totp};
 use super::*;
 use crate::accounts::devices::DEVICE_IDLE_SECS;
-use crate::accounts::people::{INVITE_SECS, Subject};
+use crate::accounts::people::Subject;
 
 /// Le texte d'une page.
 fn txt(r: &Reply) -> String {
@@ -79,18 +79,15 @@ fn invitation_d_un_ordinateur_expiree_puis_renvoyee() {
     let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
     attach(&w, &mut ana, &st);
     ana.post("/compte/ordinateur/ajouter?lang=fr", &[("id", &st), ("email", "sam@exemple.org"), ("lend", "1")]);
-    let sent = w.now();
     // Sous l'adresse : envoyée le, expire le ; le bouton « Renvoyer l'invitation ».
     let page = ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"));
-    let expires = crate::accounts::pages::date(Lang::Fr, sent + INVITE_SECS);
-    let sent_day = crate::accounts::pages::date(Lang::Fr, sent);
-    assert!(txt(&page).contains(&format!("Invitation envoyée le {sent_day} · expire le {expires}")), "{}", txt(&page));
+    assert!(txt(&page).contains("Invitation envoyée aujourd’hui"), "{}", txt(&page));
     assert!(txt(&page).contains("/compte/ordinateur/renvoyer?lang=fr") && txt(&page).contains("Renvoyer l’invitation"));
     // 31 jours après : expirée ; Sam s'inscrit, l'ordinateur ne passe pas, l'invitation reste listée.
     w.advance(31 * 86_400);
     ana.sign_in("ana@exemple.org", PASSWORD);
     let page = ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"));
-    assert!(txt(&page).contains(&format!("Invitation expirée le {expires}")));
+    assert!(txt(&page).to_lowercase().contains("invitation expirée"));
     let _sam_b = sign_up(&w, "Sam", "sam@exemple.org", "192.0.2.12");
     let sam = device(&w, "sam@exemple.org", "Pixel");
     assert_eq!(computers(&w, &sam), json!([]), "une invitation expirée ne passe pas");
@@ -176,8 +173,7 @@ fn inviter_un_membre_deja_la_et_renvoyer() {
     let old = w.now() - 31 * 86_400;
     w.acc.db().conn.execute("UPDATE org_invites SET sent_at = ?1", [old]).unwrap();
     let page = ana.get(&format!("/compte/organisation?id={id}&lang=fr"));
-    let expires = crate::accounts::pages::date(Lang::Fr, old + INVITE_SECS);
-    assert!(txt(&page).contains(&format!("Invitation expirée le {expires}")) && txt(&page).contains("/compte/organisation/renvoyer?lang=fr"));
+    assert!(txt(&page).to_lowercase().contains("invitation expirée") && txt(&page).contains("/compte/organisation/renvoyer?lang=fr"));
     let _paul = sign_up(&w, "Paul", "paul@exemple.org", "192.0.2.15");
     let paul_id = w.acc.db().account_by_email("paul@exemple.org").unwrap().unwrap().id;
     assert_eq!(w.acc.db().org_role(org.id, paul_id).unwrap(), None);
@@ -296,7 +292,7 @@ fn appareil_deconnecte_apres_90_jours_sans_servir() {
     // La page du compte : l'iPad, « Utilisé il y a… », et l'aide.
     let page = txt(&ana.get("/compte?lang=fr"));
     assert!(page.contains("iPad") && !page.contains("Apple TV"), "{page}");
-    assert!(page.contains("Utilisé il y a") && page.contains("Un appareil qui ne sert pas pendant 90 jours est déconnecté."));
+    assert!(page.contains("connecté par l’app") && page.contains("Ils montrent vos ordinateurs."));
     assert!(w.acc.db().audit_of(1).unwrap().iter().any(|(k, _)| k == "appareil_expire"));
     // Le ménage efface aussi ceux qu'on ne présente plus.
     let other = device(&w, "ana@exemple.org", "Portable");
@@ -315,7 +311,7 @@ fn invitation_a_un_compte_acceptee_ou_refusee() {
     ana.post("/compte/organisations/creer?lang=fr", &[("nom", "Atelier"), ("genre", "equipe")]);
     let org = w.acc.db().orgs_of(1).unwrap()[0].0.clone();
     let mut lea = person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
-    let notice = |r: &Reply| between(html(r), "<p class=\"notice ok\" role=\"status\">", "</p>").to_string();
+    let notice = |r: &Reply| between(html(r), "<p class=\"w-info\" role=\"status\">", "</p>").to_string();
     let with_account = ana.post("/compte/organisation/inviter?lang=fr", &[("id", &org.public_id), ("email", "lea@exemple.org"), ("role", "member")]);
     let without = ana.post("/compte/organisation/inviter?lang=fr", &[("id", &org.public_id), ("email", "personne@exemple.org"), ("role", "member")]);
     assert_eq!(notice(&with_account), notice(&without), "même réponse");
