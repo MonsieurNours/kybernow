@@ -21,6 +21,7 @@ Ce qui est prévu ou à essayer, et seulement ici : les autres documents décriv
 - **KyberNow Station pour Linux** (bêta) : sur une vraie machine x86_64, avec une carte NVIDIA (NVENC) ou Intel/AMD (VA-API) : une session de bout en bout depuis une app (image, son, latence), la mise à jour depuis Admin (apt et dnf, retour arrière), l'icône, le prêt, les manettes, le stylet, le presse-papiers sous Wayland ; Bazzite, Fedora Atomic et SteamOS.
 - **Stylet** : une vraie tablette graphique (Mac, Windows, Linux), un Apple Pencil et un stylet Android, face à une Station.
 - **Clavier automatique** ([docs/clavier-automatique.md](docs/clavier-automatique.md)) : un vrai iPhone, un iPad et un téléphone Android face à une Station Windows et une Station Mac ; l'écran de verrouillage de Windows avec un code PIN (chiffres, puis « ABC ») ; le client web dans Safari (iPhone, iPad) et Chrome (Android) ; KDE.
+- **Jeux et apps à l'accueil** ([docs/titres.md](docs/titres.md)) : de vraies bibliothèques Steam, Epic (ancien et nouveau lanceur), GOG (avec et sans Galaxy) et Ubisoft Connect sous Windows ; Steam et Epic sur Mac ; Steam et Heroic sous Linux ; les jaquettes de GOG et d'Ubisoft, lues d'après des descriptions publiques ; un jeu lancé, déjà ouvert, à mettre à jour, désinstallé.
 - **Mesures de l'audit du 20/10/2026** (mode opératoire : [docs/archives/mesures.md](docs/archives/mesures.md)) : latence d'affichage de l'app Mac (garde « une image en vol », plein écran présenté directement ou composé) ; droits Windows (droits de `ProgramData`, niveau d'intégrité de l'icône) ; Wi-Fi saturé (file d'envoi profonde ou courte par défaut) ; modes de l'écran virtuel SudoVDA (politique « suivre / remettre »).
 
 ## KyberNow Station et Admin
@@ -33,6 +34,7 @@ Ce qui est prévu ou à essayer, et seulement ici : les autres documents décriv
 - **Pilote audio signé KyberNow** (certificat EV + Partner Center), si les haut-parleurs de Steam ne suffisent plus.
 - **Pilote d'écran virtuel attesté** (EV + Partner Center), pour ne plus ajouter le certificat de SudoVDA aux autorités racines.
 - **Signature Authenticode** de l'installateur, de l'app Windows et du paquet de mise à jour manuelle (SignPath visé ; préalable : binaires Windows construits en CI).
+- **Réglages de l'ordinateur depuis une app** ([docs/droits.md](docs/droits.md)), sur de vraies Stations : une vraie nuit, réglage « Rester éveillé » allumé puis coupé ; l'ordinateur éteint puis rallumé, « Démarrer avec l'ordinateur » coupé puis rallumé ; une longue vidéo téléchargée par le relais, réseau coupé en route.
 - **Réveil d'un ordinateur par un autre** ([docs/reveil.md](docs/reveil.md)), écrit, à essayer sur de vrais ordinateurs :
   - deux ordinateurs de la maison à jour, allumés, et un appareil de confiance des deux : chacun apparaît dans Admin de l'autre (Système) en moins d'une minute, avec « peut réveiller cet ordinateur » ;
   - Wi-Fi coupé juste avant, donc en 4G, l'un en veille : « Réveiller l'ordinateur », « Demande envoyée par… », puis « En ligne » ; pareil chez soi depuis un iPhone ;

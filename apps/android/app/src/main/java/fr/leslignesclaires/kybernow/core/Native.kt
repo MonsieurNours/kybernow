@@ -82,6 +82,8 @@ object Native {
     @JvmStatic external fun consoleFree(handle: Long)
     @JvmStatic external fun consoleFingerprintSeen(handle: Long): String?
     @JvmStatic external fun consoleInfo(handle: Long): String?
+    /** Jeux et apps à l'accueil (docs/titres.md) : un appel en JSON ; [handle] 0 s'il ne joint pas l'ordinateur. Voir [Titles]. */
+    @JvmStatic external fun titles(handle: Long, callJson: String): String?
     @JvmStatic external fun consoleProbe(handle: Long): String?
     @JvmStatic external fun consolePreview(handle: Long, width: Int): ByteArray?
     @JvmStatic external fun consolePairRequest(handle: Long, code: String, deviceJson: String): String?
@@ -420,6 +422,8 @@ object Native {
     /** L'avis d'un problème de l'appareil (0 refusé, 1 prise, 2 débranchée, 3 pas d'encodeur). */
     @JvmStatic external fun cameraDeviceNotice(which: Int, camera: String): String
     @JvmStatic external fun sessionPickDisplay(handle: Long, id: Int)
+    /** Un titre de l'accueil, la session déjà ouverte ; la suite : [SessionListener.onTitle]. */
+    @JvmStatic external fun sessionOpenTitle(handle: Long, id: String)
     @JvmStatic external fun sessionRestoreMode(handle: Long)
     /** [médiane, p95] en ms, ou nul sans mesure. */
     @JvmStatic external fun sessionLatency(handle: Long): DoubleArray?
@@ -674,6 +678,9 @@ interface SessionListener {
      * `null`. Une Station qui n'enregistre pas ne l'appelle jamais.
      */
     fun onRecording(json: String, notice: String?) {}
+
+    /** Le titre choisi à l'accueil (docs/titres.md), à chaque changement : `{state, launcher}` ; son texte : [Titles.text]. */
+    fun onTitle(json: String) {}
 
     /**
      * Micro de l'appareil (docs/micro.md) : ce que l'interface en montre (`MicUi::ui_json` du cœur : `on`, `state`

@@ -410,6 +410,30 @@ fn run_with(targets: &[WakeTarget], away: &[&Console], send: impl FnOnce(&[WakeT
     outcome(targets, helpers, here)
 }
 
+/// « Essayer le réveil » : la demande par cet ordinateur-là seulement, et rien
+/// depuis cet appareil. `by` : sa console, par le chemin qui le joint en ce
+/// moment. « Réveillé par… » n'y change rien : c'est la personne qui choisit, et
+/// l'ordinateur endormi a déjà dit à qui il fait confiance. 16 s au plus, hors
+/// du fil de l'interface.
+pub fn from(targets: &[WakeTarget], by: &Console) -> Outcome {
+    if let Err(e) = by.info_within(ASK_WITHIN) {
+        log::info!("réveil : {} pas joint : {e}", by.host());
+    }
+    let id = by.again().fingerprint().and_then(pass::station_id);
+    let helper = with_book(|b| b.helpers(None)).into_iter().find(|h| Some(&h.id) == id.as_ref());
+    let asked = match (helper, targets.iter().find_map(|t| t.pass.as_ref())) {
+        (None, _) => Err(Why::NoneOn),
+        (_, None) => Err(Why::NoPass),
+        (Some(h), _) if h.too_old => Err(Why::TooOld(h.name)),
+        (Some(h), _) if !h.knows => Err(Why::NotOffered(h.name)),
+        (Some(h), Some(p)) => ask(&h, p).map(|()| h.name),
+    };
+    match asked {
+        Ok(name) => Outcome { by: Some(name), why: None, error: None },
+        Err(why) => Outcome { by: None, why: Some(why), error: Some(WakeError::NotByIt) },
+    }
+}
+
 /// Fait `work` pour chacun, tous à la fois, et passe les réponses à `take`
 /// dans l'ordre où elles viennent, jusqu'à ce qu'il dise vrai ou que
 /// [`ASK_WITHIN`] soit passé. Les retardataires finissent seuls.
@@ -649,6 +673,26 @@ mod tests {
         let start = Instant::now();
         assert_eq!(outcome(&target(None), helpers, Ok(1)).by.as_deref(), Some("Le bon"));
         assert!(start.elapsed() < ASK_WITHIN / 2);
+    }
+
+    /// « Essayer le réveil » : cet ordinateur-là, un seul, et la raison s'il ne peut pas.
+    #[test]
+    fn par_celui_ci_seulement() {
+        let offer = |fp: &str| {
+            let info = json!({ "hostname": "Mac de l'atelier", "access": { "role": "added" }, "wake_pass": { "id": pass::station_id(fp).unwrap(), "ticket": "t" } });
+            (200, "", &*Box::leak(info.to_string().into_boxed_str()))
+        };
+        let (port, seen, f) = fake_admin_saying(|fp| vec![offer(fp), (200, "", r#"{"sent":true}"#), offer(fp), (404, "", r#"{"error":"inconnu","code":"unknown_computer"}"#)]);
+        // « Réveillé par » un autre : c'est la personne qui choisit.
+        let t = target(Some("77".repeat(32)));
+        let o = from(&t, &console(port, &f));
+        assert_eq!((o.by.as_deref(), o.sent()), (Some("Mac de l'atelier"), true));
+        let o = from(&t, &console(port, &f));
+        assert_eq!((o.by.clone(), o.sent(), o.why.clone()), (None, false, Some(Why::Unknown)));
+        assert!(!o.text(Lang::Fr).starts_with("wake.") && !o.text(Lang::Fr).contains("cet appareil"), "{}", o.text(Lang::Fr));
+        assert_eq!(seen.lock().unwrap().len(), 4);
+        // Éteint, ou sans billet.
+        assert_eq!(from(&t, &console(1, &fp(0x41))).why, Some(Why::NoneOn));
     }
 
     /// Vu en Wi-Fi il y a un instant, puis la 4G : il est interrogé de nouveau,

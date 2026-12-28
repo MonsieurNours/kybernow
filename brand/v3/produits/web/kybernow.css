@@ -34,6 +34,9 @@
   --kn-on-fill: #FFFFFF;
   --kn-sheath: #5340E6;
   --kn-beam: #5340E6;
+  --kn-veil: #05070A94;
+  --kn-when-light: ;
+  --kn-when-dark: initial;
   color-scheme: light;
 }
 
@@ -44,6 +47,7 @@
   --kn-session-glass: #090D12E0;
   --kn-session-line: #E3EDF026;
   --kn-session-front-fill: #0A0E13F0;
+  --kn-menu-shadow: 0 14px 26px #05070A4D;
   /* Polices */
   --kn-font-text: Archivo, 'Helvetica Neue', Arial, sans-serif;
   --kn-font-mono: 'Martian Mono', ui-monospace, Menlo, monospace;
@@ -123,6 +127,9 @@
     --kn-on-fill: #FFFFFF;
     --kn-sheath: #6D5BFF;
     --kn-beam: #F4F1FF;
+    --kn-veil: #05070AA3;
+    --kn-when-light: initial;
+    --kn-when-dark: ;
     --kn-admin-plaster: #3A4652;
     color-scheme: dark;
   }
@@ -152,6 +159,9 @@
   --kn-on-fill: #FFFFFF;
   --kn-sheath: #6D5BFF;
   --kn-beam: #F4F1FF;
+  --kn-veil: #05070AA3;
+  --kn-when-light: initial;
+  --kn-when-dark: ;
   --kn-admin-plaster: #3A4652;
   color-scheme: dark;
   color: var(--kn-text);

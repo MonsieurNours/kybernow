@@ -346,4 +346,14 @@ Hors des apps livrées, sans Kyber ni `Vendor` ; `--mesure` écrit la cadence et
 
 En session, le bloc n'ajoute rien. Une réserve : le tout premier dessin d'un bloc neuf fait manquer une échéance au système, et la vidéo prend alors 40 ms au lieu de 8 pendant une à deux secondes. **Ne jamais créer un bloc juste avant ou pendant une session** : le créer avec l'app. Pas mesuré : la vraie session de bout en bout, l'iPhone et l'Apple TV.
 
+**Un bloc créé au clic, à côté de celui de l'accueil** (l'app Mac). Les programmes et les images sont alors déjà chargés. Même outil, `--avant=<secondes>` avant l'image, en fenêtre, sur un Mac très chargé (charge 47) : seule la comparaison avec le témoin vaut. Moyenne de la première seconde après le départ :
+
+| Créé | Bloc | Témoin |
+|---|---|---|
+| 3 s avant l'image | 21 ms | 26 ms |
+| 1 s avant | 26 ms | 26 ms |
+| 0,4 s avant | 27 ms | 23 ms |
+
+Une seconde suffit, et une connexion en prend davantage : l'app Mac ne garde donc pas de second bloc prêt. À refaire en plein écran sur un Mac au repos.
+
 Pas mesurable ici : Apple TV, iPhone, Raspberry Pi, téléviseurs LG, cartes graphiques de PC. Le passage automatique aux images les protège, mais son seuil reste à confirmer sur les plus lents.

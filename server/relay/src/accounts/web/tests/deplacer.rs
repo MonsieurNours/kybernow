@@ -48,7 +48,7 @@ fn reglages_synchronises_droits_limites_et_menage() {
     let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
     attach(&w, &mut ana, &st);
     let _lea_b = person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
-    let ana_t = device(&w, "ana@exemple.org", "Mac d'Ana");
+    let ana_t = device(&w, "ana@exemple.org", "Mac d’Ana");
     let lea_t = device(&w, "lea@exemple.org", "iPad de Léa");
 
     // Sans session d'appareil : refusé.
@@ -91,7 +91,7 @@ fn reglages_synchronises_droits_limites_et_menage() {
     let grant = w.acc.db().grants_of(&st).unwrap()[0].id.to_string();
     ana.post("/compte/ordinateur/retirer?lang=fr", &[("id", &st), ("acces", &grant)]);
     let lea_id = w.acc.db().account_by_email("lea@exemple.org").unwrap().unwrap().id;
-    assert_eq!(w.acc.db().settings_of(lea_id).unwrap().len(), 1, "gardée jusqu'à la lecture ou au ménage");
+    assert_eq!(w.acc.db().settings_of(lea_id).unwrap().len(), 1, "gardée jusqu’à la lecture ou au ménage");
     assert!(synced(&w, &lea_t).is_empty());
     assert!(w.acc.db().settings_of(lea_id).unwrap().is_empty(), "effacée à la lecture");
     // De même au ménage périodique.
@@ -119,11 +119,11 @@ fn deplacer_d_une_personne_a_une_equipe_puis_a_une_famille_puis_a_soi() {
     let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
     attach(&w, &mut ana, &st);
     with_totp(&w, &mut ana, "ana@exemple.org");
-    let team = new_org(&w, &mut ana, "ana@exemple.org", "L'atelier", "equipe");
+    let team = new_org(&w, &mut ana, "ana@exemple.org", "L’atelier", "equipe");
     let family = new_org(&w, &mut ana, "ana@exemple.org", "Famille Martin", "famille");
     let _lea_b = person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
     let lea_t = device(&w, "lea@exemple.org", "iPad de Léa");
-    let ana_t = device(&w, "ana@exemple.org", "Mac d'Ana");
+    let ana_t = device(&w, "ana@exemple.org", "Mac d’Ana");
     // Léa a Ouvrir le bureau, la famille aussi, un lien attend.
     ana.post("/compte/ordinateur/ajouter?lang=fr", &[("id", &st), ("email", "lea@exemple.org"), ("session", "1")]);
     w.accept_invites("lea@exemple.org");
@@ -134,21 +134,21 @@ fn deplacer_d_une_personne_a_une_equipe_puis_a_une_famille_puis_a_soi() {
 
     // La page de l'ordinateur : « Déplacer… », vers l'équipe ou la famille (pas « Moi » : il est à elle).
     let page = txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr")));
-    assert!(page.contains("Déplacer…") && page.contains("href=\"#deplacer\"") && page.contains("id=\"deplacer\""));
+    assert!(page.contains("Le donner à une famille ou une équipe") && page.contains("href=\"#deplacer\"") && page.contains("id=\"deplacer\""));
     assert!(page.contains(&format!("name=\"vers\" value=\"{}\"", team.public_id)) && page.contains(&format!("name=\"vers\" value=\"{}\"", family.public_id)));
     assert!(!page.contains("name=\"vers\" value=\"moi\""));
     // « Ce qui change », vers l'équipe.
     let r = ana.post("/compte/ordinateur/deplacer?lang=fr", &[("id", &st), ("vers", &team.public_id)]);
     let preview = txt(&r);
-    assert!(preview.contains("Ce qui change") && preview.contains("Vers L'atelier"), "{preview}");
-    assert!(preview.contains("Perdent l'accès : Famille Martin"), "{preview}");
+    assert!(preview.contains("Ce qui change") && preview.contains("va vers L’atelier"), "{preview}");
+    assert!(preview.contains("Perdent l’accès : Famille Martin"), "{preview}");
     assert!(preview.contains("Liens en attente annulés : 1"));
     assert!(preview.contains("Garder les accès donnés à des personnes") && preview.contains("name=\"garder\" value=\"1\" checked") && preview.contains("Léa : décochée"));
     assert!(preview.contains("Déplacer PC du salon"));
-    assert_eq!(w.acc.db().station(&st).unwrap().unwrap().org, None, "l'aperçu ne change rien");
+    assert_eq!(w.acc.db().station(&st).unwrap().unwrap().org, None, "l’aperçu ne change rien");
     // Déplacer, la case cochée : Léa garde son accès, la famille le perd, le lien est annulé.
     let r = ana.post("/compte/ordinateur/deplacer?lang=fr", &[("id", &st), ("vers", &team.public_id), ("garder", "1"), ("action", "deplacer")]);
-    assert!(txt(&r).contains("PC du salon est maintenant à L'atelier."), "{}", txt(&r));
+    assert!(txt(&r).contains("PC du salon est maintenant à L’atelier."), "{}", txt(&r));
     let row = w.acc.db().station(&st).unwrap().unwrap();
     assert_eq!((row.owner_kind.as_str(), row.account, row.org), ("organization", None, Some(team.id)));
     assert_eq!(computers(&w, &lea_t)[0]["rights"], json!(["session"]));
@@ -160,10 +160,10 @@ fn deplacer_d_une_personne_a_une_equipe_puis_a_une_famille_puis_a_soi() {
     assert_eq!((to.as_str(), a.owner.kind.as_str(), a.owner.id.as_str(), a.req), (st.as_str(), "organization", team.public_id.as_str(), None));
     // Les journaux : l'équipe, et le compte d'Ana (une personne était propriétaire).
     let log = w.acc.db().org_log_of(team.id, 10).unwrap();
-    let line = log.iter().find(|l| l.kind == "ordinateur_deplace").expect("journal de l'équipe");
-    assert_eq!((line.detail["from"].as_str(), line.detail["to"].as_str()), (Some("Ana"), Some("L'atelier")));
+    let line = log.iter().find(|l| l.kind == "ordinateur_deplace").expect("journal de l’équipe");
+    assert_eq!((line.detail["from"].as_str(), line.detail["to"].as_str()), (Some("Ana"), Some("L’atelier")));
     let journal = txt(&ana.get(&format!("/compte/organisation?id={}&vue=journal&lang=fr", team.public_id)));
-    assert!(journal.contains("Ana a déplacé PC du salon de Ana vers L'atelier"), "{journal}");
+    assert!(journal.contains("Ana a déplacé PC du salon de Ana vers L’atelier"), "{journal}");
     assert!(w.acc.db().audit_of(1).unwrap().iter().any(|(k, _)| k == "ordinateur_deplace"));
     // Les réglages : Léa et Ana y ont toujours droit, ils restent.
     assert_eq!(synced(&w, &lea_t), vec![st.clone()]);
@@ -184,7 +184,7 @@ fn deplacer_d_une_personne_a_une_equipe_puis_a_une_famille_puis_a_soi() {
 
     // De la famille à soi.
     let r = ana.post("/compte/ordinateur/deplacer?lang=fr", &[("id", &st), ("vers", "moi")]);
-    assert!(txt(&r).contains("Vers vous") && txt(&r).contains("Personne d'autre ne perd l'accès"));
+    assert!(txt(&r).contains("va vers vous") && txt(&r).contains("Personne d’autre ne perd l’accès"));
     let r = ana.post("/compte/ordinateur/deplacer?lang=fr", &[("id", &st), ("vers", "moi"), ("garder", "1"), ("action", "deplacer")]);
     assert!(txt(&r).contains("PC du salon est maintenant à vous."));
     let row = w.acc.db().station(&st).unwrap().unwrap();
@@ -207,7 +207,7 @@ fn deplacer_refuse_sans_gerer_la_destination_sans_double_authentification_ou_san
     let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
     attach(&w, &mut ana, &st);
     with_totp(&w, &mut ana, "ana@exemple.org");
-    let team = new_org(&w, &mut ana, "ana@exemple.org", "L'atelier", "equipe");
+    let team = new_org(&w, &mut ana, "ana@exemple.org", "L’atelier", "equipe");
     // Paul a son équipe ; Ana n'y est que membre.
     let mut paul = person(&w, "paul@exemple.org", "Paul", "192.0.2.12");
     with_totp(&w, &mut paul, "paul@exemple.org");
@@ -215,7 +215,7 @@ fn deplacer_refuse_sans_gerer_la_destination_sans_double_authentification_ou_san
     paul.post("/compte/organisation/inviter?lang=fr", &[("id", &other.public_id), ("email", "ana@exemple.org"), ("role", "member")]);
     w.accept_invites("ana@exemple.org");
     let page = txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr")));
-    assert!(!page.contains(&format!("name=\"vers\" value=\"{}\"", other.public_id)), "seulement celles qu'elle gère");
+    assert!(!page.contains(&format!("name=\"vers\" value=\"{}\"", other.public_id)), "seulement celles qu’elle gère");
     let r = ana.post("/compte/ordinateur/deplacer?lang=fr", &[("id", &st), ("vers", &other.public_id), ("action", "deplacer")]);
     assert!(txt(&r).contains("Vous ne gérez pas Studio &lt;Paul&gt;."), "{}", txt(&r));
     assert_eq!(w.acc.db().station(&st).unwrap().unwrap().account, Some(1), "pas déplacé");
@@ -232,9 +232,9 @@ fn deplacer_refuse_sans_gerer_la_destination_sans_double_authentification_ou_san
     w.accept_invites("bob@exemple.org");
     assert!(w.acc.db().org_role(team.id, bob_id).unwrap().is_some());
     let page = txt(&bob.get(&format!("/compte/ordinateur?id={stb}&lang=fr")));
-    assert!(page.contains("Déplacer…") && page.contains(&format!("name=\"vers\" value=\"{}\"", team.public_id)));
+    assert!(page.contains("Le donner à une famille ou une équipe") && page.contains(&format!("name=\"vers\" value=\"{}\"", team.public_id)));
     let r = bob.post("/compte/ordinateur/deplacer?lang=fr", &[("id", &stb), ("vers", &team.public_id)]);
-    assert!(txt(&r).contains("Activez d'abord la double authentification"), "{}", txt(&r));
+    assert!(txt(&r).contains("Protégez d’abord votre compte"), "{}", txt(&r));
     assert_eq!(w.acc.db().station(&stb).unwrap().unwrap().account, Some(bob_id));
 
     // Léa, avec Administrer et la double authentification, gère les accès sans pouvoir déplacer.

@@ -105,6 +105,15 @@ pub const SESSION_LINE_ALPHA: f32 = 0.15;
 /// Fond d'un panneau en session pendant qu'un front avance : le flou est coupé
 pub const SESSION_FRONT_FILL: u32 = 0x0A0E13;
 pub const SESSION_FRONT_FILL_ALPHA: f32 = 0.94;
+/// Voile sur la page derrière un dialogue, fond clair
+pub const VEIL_LIGHT: u32 = 0x05070A;
+pub const VEIL_LIGHT_ALPHA: f32 = 0.58;
+/// Voile sur la page derrière un dialogue, fond sombre
+pub const VEIL_DARK: u32 = 0x05070A;
+pub const VEIL_DARK_ALPHA: f32 = 0.64;
+/// Ombre d'un menu (descente 14, flou 26), posée sur sa couche : le front découpe le menu
+pub const MENU_SHADOW: u32 = 0x05070A;
+pub const MENU_SHADOW_ALPHA: f32 = 0.3;
 
 /// Un style : graisse (wght), largeur (wdth), taille en points (`None` : celle
 /// de l'écran), interlettrage et interligne en part de la taille.

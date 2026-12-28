@@ -11,6 +11,11 @@ pub fn local(secs: i64) -> Option<libc::tm> {
     (!r.is_null()).then_some(tm)
 }
 
+/// Le décalage de l'heure locale en ce moment, en secondes.
+pub fn utc_offset() -> i64 {
+    local(now()).map_or(0, |tm| tm.tm_gmtoff as i64)
+}
+
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }

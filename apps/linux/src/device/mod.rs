@@ -35,6 +35,7 @@ pub mod sdl;
 mod screens;
 mod session;
 mod system;
+mod titles;
 mod video;
 
 use std::collections::HashMap;
@@ -124,6 +125,8 @@ pub enum Event {
     AutoProgress { attempt: u32, steps: Vec<crate::autotest::Step> },
     AutoDone { attempt: u32, result: Result<(Vec<crate::autotest::Choice>, serde_json::Value), String> },
     Preview { id: String, jpeg: Vec<u8> },
+    /// Les titres de cet ordinateur ont changé (docs/titres.md).
+    Titles { id: String },
     Found(Vec<Found>),
     /// Comptes KyberNow : un code, une connexion, les ordinateurs d'un compte (`accounts.rs`).
     Account(accounts::AccountEvent),
@@ -218,6 +221,8 @@ pub enum SessionEvent {
     LendEnd(String),
     /// Enregistrement de la session : l'état quand il change, et l'avis bref à montrer.
     Recording { state: crate::app::RecordingUi, notice: Option<String> },
+    /// Ce que devient le titre choisi, en une phrase du cœur.
+    Title(String),
 }
 
 /// Règles de la souris Auto : le jeu doit aussi cacher son pointeur (comme Mac et Windows).
@@ -1029,6 +1034,10 @@ pub fn run(args: &[String]) {
     app.device_name = system::device_name(&app.machine);
     // Relais privé : la clé de cet appareil, avant tout appel au relais (docs/relais-prive-et-sso.md, 3).
     accounts::set_device_key(&mut app);
+    titles::keep_only(&app.store.hosts);
+    for h in app.store.hosts.clone() {
+        titles::show(&mut app, &h.id);
+    }
     app.net = system::net();
     app.reduce_motion = system::reduce_motion();
     app.launched = Instant::now();
@@ -1269,6 +1278,8 @@ pub fn run(args: &[String]) {
                 c.write_outgoing();
             }
         }
+        // Les images des titres attendent la fin des sessions.
+        titles::HOLD.store(!app.sessions.is_empty(), Ordering::Relaxed);
         if last_clip.elapsed() > Duration::from_millis(500) {
             last_clip = Instant::now();
             focus::sync_clipboards(&lives);
@@ -3160,6 +3171,9 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                 }
             }
         }
+        Event::Titles { id } => {
+            titles::show(app, &id);
+        }
         Event::Preview { id, jpeg } => {
             if let Some(img) = ui::canvas::decode_jpeg(&jpeg) {
                 let _ = std::fs::write(Store::image_path(&id), &jpeg);
@@ -3708,6 +3722,7 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
         // Prêt de l'ordinateur : la vue du prêt de l'hôte ; le préavis et la fin d'un emprunt.
         SessionEvent::Lend(view) => app.lend_changed(id, view),
         SessionEvent::LendNotice { text, at } => app.lend_notice(id, text, at),
+        SessionEvent::Title(text) => app.toast(text),
         SessionEvent::Recording { state, notice } => app.recording_changed(id, state, notice),
         SessionEvent::LendEnd(text) => {
             log::info!("prêt : fin de l'emprunt ({text})");
@@ -3841,6 +3856,12 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         // Réglages synchronisés : les clés changées des ordinateurs des comptes partent aussi.
         Action::Save => {
             app.store.save();
+            // Un ordinateur retiré emporte ses titres et leurs images.
+            if app.titles.keys().any(|id| app.store.host(id).is_none()) {
+                titles::keep_only(&app.store.hosts);
+                app.titles.retain(|id, _| app.store.host(id).is_some());
+                app.title_notes.retain(|id, _| app.store.host(id).is_some());
+            }
             accounts::push(app, tx);
         }
         // Pris avant (`route_ps`).
@@ -4412,9 +4433,15 @@ fn guest_host(found: &share::Found, title: &str) -> crate::model::Host {
 fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<Event>, host: &str, profile: crate::model::Profile, guest: Option<share::Found>, loan: Option<(lend::Loan, crate::app::BorrowSource)>) {
     // Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, emprunt) : ni réglages, ni écrans de plus.
     let visitor = guest.is_some() || loan.is_some();
+    // Le titre choisi (docs/titres.md), pris dès l'entrée : quoi qu'il arrive ici, il ne s'ouvrira pas une autre fois.
+    let chosen = app.take_title(host).filter(|_| !visitor);
     if !visitor
         && let Some(id) = app.session_of_host(host).map(|s| s.id)
     {
+        // Déjà en session : il s'ouvre dedans, si la Station le permet ; elle le dit sinon.
+        if let (Some(t), Some(l)) = (chosen, lives.get_mut(id)) {
+            l.handle.open_title(t, app.store.host(host).map(|h| h.name.clone()).unwrap_or_default());
+        }
         show_session(app, lives, wins, id);
         return;
     }
@@ -4545,7 +4572,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         Some(w) => w.screen_hdr(),
         None => wins.list[0].screen_hdr(),
     };
-    let handle = session::start(id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), screen_hdr, tx.clone());
+    let handle = session::start(chosen, id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), screen_hdr, tx.clone());
     // Le registre du cœur : quatre au plus, et la session devient active. Refusée (il n'en reste pas de
     // place : l'interface l'aurait déjà grisé), elle s'arrête et sa fenêtre se ferme.
     let focus_id = match focus::register(&handle.session, &h.name) {

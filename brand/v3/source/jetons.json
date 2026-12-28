@@ -60,7 +60,10 @@
     "smallIconFill":   { "value": "#9A8CFF", "role": "Moitié en cristal d'une icône d'app sous 32 px" },
     "sessionGlass": { "value": "#090D12", "alpha": 0.88, "role": "Barre et panneaux en session, sur l'image (flou 26, saturation 1,25)" },
     "sessionLine":   { "value": "#E3EDF0", "alpha": 0.15, "role": "Bord des panneaux en session" },
-    "sessionFrontFill": { "value": "#0A0E13", "alpha": 0.94, "role": "Fond d'un panneau en session pendant qu'un front avance : le flou est coupé" }
+    "sessionFrontFill": { "value": "#0A0E13", "alpha": 0.94, "role": "Fond d'un panneau en session pendant qu'un front avance : le flou est coupé" },
+    "veilLight": { "value": "#05070A", "alpha": 0.58, "role": "Voile sur la page derrière un dialogue, fond clair" },
+    "veilDark": { "value": "#05070A", "alpha": 0.64, "role": "Voile sur la page derrière un dialogue, fond sombre" },
+    "menuShadow": { "value": "#05070A", "alpha": 0.3, "role": "Ombre d'un menu (descente 14, flou 26), posée sur sa couche : le front découpe le menu" }
   },
   "fonts": {
     "text": { "family": "Archivo", "file": "Archivo-wdth-wght", "fallback": ["Helvetica Neue", "Arial", "sans-serif"], "axes": { "wdth": [62, 125], "wght": [100, 900] } },

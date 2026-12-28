@@ -90,6 +90,15 @@ private final class BancView: NSView {
         // Le vrai scénario : le bloc est à l'accueil depuis un moment, puis une connexion, le fondu devant la vidéo, et il part. Un
         // bloc créé juste avant fausserait tout : son premier dessin fait manquer une échéance au système, qui met deux secondes à
         // se resserrer. Témoin : une couche de couleur, avec le même fondu. En alternance, trois fois.
+        // `--avant=1` : le bloc d'une session, créé au clic, une seconde avant l'image ; celui de l'accueil est là depuis longtemps.
+        let avant = CommandLine.arguments.compactMap { $0.hasPrefix("--avant=") ? Double($0.dropFirst(8)) : nil }.first ?? 3
+        let accueil = CrystalBlockView(CrystalBlock(place: .init(x: 150, y: 150, side: 150)))
+        if avant < 3 {
+            accueil.frame = CGRect(x: 0, y: 0, width: 300, height: 300)
+            addSubview(accueil)
+            await dort(3)
+            accueil.isHidden = true
+        }
         var l: [String: [Double]] = [:]
         for i in 0 ..< 6 {
             let avec = i % 2 == 0, v: NSView, fin: Double
@@ -100,7 +109,7 @@ private final class BancView: NSView {
                 c.frame = bounds
                 addSubview(c)
                 (bloc, vue, v) = (b, c, c)
-                await dort(3)
+                await dort(avant)
                 b.open(); b.videoReady()
                 while !la { await dort(0.005) }
                 fin = CACurrentMediaTime()

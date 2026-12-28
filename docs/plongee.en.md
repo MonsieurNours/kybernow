@@ -346,4 +346,14 @@ Outside the shipped apps, without Kyber or `Vendor`; `--mesure` writes the frame
 
 During a session, the block adds nothing. One caveat: the very first draw of a new block makes the system miss a deadline, and the video then takes 40 ms instead of 8 for one to two seconds. **Never create a block just before or during a session**: create it with the app. Not measured: the real session end to end, the iPhone and the Apple TV.
 
+**A block created on the click, next to the home screen's** (the Mac app). The programs and pictures are then already loaded. Same tool, `--avant=<seconds>` before the picture, in a window, on a very busy Mac (load 47): only the comparison with the control counts. Average over the first second after leaving:
+
+| Created | Block | Control |
+|---|---|---|
+| 3 s before the picture | 21 ms | 26 ms |
+| 1 s before | 26 ms | 26 ms |
+| 0.4 s before | 27 ms | 23 ms |
+
+One second is enough, and connecting takes longer: the Mac app therefore keeps no second block ready. To be redone full screen on an idle Mac.
+
 Cannot be measured here: Apple TV, iPhone, Raspberry Pi, LG TVs, PC graphics cards. The automatic switch to pictures protects them, but its threshold is still to be confirmed on the slowest ones.

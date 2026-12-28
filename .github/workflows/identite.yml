@@ -15,6 +15,7 @@ on:
       - apps/core/src/i18n/ecrans/**
       - apps/block/**
       - tools/bloc/**
+      - apps/cristal/**
       - .github/workflows/identite.yml
   pull_request:
     branches: [main, refonte-0.90]
@@ -25,6 +26,7 @@ on:
       - apps/core/src/i18n/ecrans/**
       - apps/block/**
       - tools/bloc/**
+      - apps/cristal/**
       - .github/workflows/identite.yml
   workflow_dispatch:
 
@@ -47,6 +49,8 @@ jobs:
           node-version: 22
       - name: Source, produits, images, catalogues
         run: node --test "brand/v3/tests/*.test.mjs"
+      - name: Composants des pages (apps/cristal), les règles sans navigateur
+        run: node --test "apps/cristal/tests/*.test.mjs"
       - uses: dtolnay/rust-toolchain@1.89.0
       # La caisse des règles seule : son espace de travail (apps/) demande les
       # sources de Kyber, absentes ici.

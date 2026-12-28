@@ -97,9 +97,10 @@ struct KNDot: View {
     /// Taille du texte voisin.
     var text: CGFloat = 16
     @Environment(\.kn) private var kn
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
-        let side = text * KN.Size.dotScale
+        let side = (text * KN.Size.dotScale * scale).rounded() / scale
         let color = switch state { case .on: kn.ok; case .waiting: kn.accent; case .off: kn.faint; case .warning: kn.warn }
         RoundedRectangle(cornerRadius: KN.Radius.dot, style: .circular)
             .strokeBorder(color, lineWidth: 1.5)
@@ -112,6 +113,26 @@ struct KNDot: View {
                 }
             }
             .frame(width: side, height: side)
+            // L'ombre du mot voisin ne passe pas dessus.
+            .zIndex(1)
             .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// L'ombre portée d'une surface, comme `box-shadow` : rien sous la surface
+    /// elle-même, donc rien ne fonce ses bords ni un fond translucide.
+    /// `blur` : le flou des maquettes ; `y` : son décalage.
+    func knShadow<S: Shape>(_ shape: S, _ color: Color, blur: CGFloat, y: CGFloat) -> some View {
+        background {
+            shape.fill(.black)
+                .shadow(color: color, radius: blur / 2, y: y)
+                .mask {
+                    Rectangle().padding(-(blur + y))
+                        .overlay { shape.fill(.black).blendMode(.destinationOut) }
+                        .compositingGroup()
+                }
+                .allowsHitTesting(false)
+        }
     }
 }

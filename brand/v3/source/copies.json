@@ -4,6 +4,18 @@
     { "de": "produits/rust/block/values.rs", "vers": "apps/core/rules/src/block/values.rs" },
     { "de": "produits/rust/steps/values.rs", "vers": "apps/core/rules/src/steps/values.rs" },
     { "de": "produits/rust/motion/values.rs", "vers": "apps/core/rules/src/motion/values.rs" },
-    { "de": "produits/rust/motion/vectors.rs", "vers": "apps/core/rules/src/motion/vectors.rs" }
+    { "de": "produits/rust/motion/vectors.rs", "vers": "apps/core/rules/src/motion/vectors.rs" },
+    { "de": "produits/web/kybernow.css", "vers": "server/relay/assets/jetons.css" },
+    { "de": "produits/svg/pictos.svg", "vers": "server/relay/assets/pictos.svg" },
+    { "de": "produits/svg/favicon/share-glacier.svg", "vers": "server/relay/assets/share-glacier.svg" },
+    { "de": "produits/plongee/images/p-glacier-jour.webp", "vers": "server/relay/assets/bloc/glacier-jour.webp" },
+    { "de": "produits/plongee/images/p-glacier-nuit.webp", "vers": "server/relay/assets/bloc/glacier-nuit.webp" },
+    { "de": "produits/plongee/images/p-eteint-jour.webp", "vers": "server/relay/assets/bloc/eteint-jour.webp" },
+    { "de": "produits/plongee/images/p-eteint-nuit.webp", "vers": "server/relay/assets/bloc/eteint-nuit.webp" },
+    { "de": "produits/plongee/images/m-deux-glacier.webp", "vers": "server/relay/assets/bloc/cristal.webp" },
+    { "de": "../../apps/core/src/i18n/ecrans/relay.fr.json", "vers": "server/relay/assets/textes/relay.fr.json" },
+    { "de": "../../apps/core/src/i18n/ecrans/admin.fr.json", "vers": "server/relay/assets/textes/admin.fr.json" },
+    { "de": "../../apps/core/src/i18n/ecrans/relay.en.json", "vers": "server/relay/assets/textes/relay.en.json" },
+    { "de": "../../apps/core/src/i18n/ecrans/admin.en.json", "vers": "server/relay/assets/textes/admin.en.json" }
   ]
 }

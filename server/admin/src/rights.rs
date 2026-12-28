@@ -647,7 +647,7 @@ impl Caller {
     }
 
     /// Identifiant de cet appelant dans [`subjects`].
-    fn id(&self) -> Option<String> {
+    pub(crate) fn id(&self) -> Option<String> {
         match &self.who {
             Who::Admin => None,
             Who::Kyber(account) => Some(account_id(account)),

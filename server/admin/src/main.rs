@@ -71,6 +71,7 @@ mod share_api;
 mod start_report;
 mod station;
 mod system;
+mod titles;
 mod tls;
 mod update;
 mod wake;
@@ -407,6 +408,23 @@ enum AgentAction {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Ouvre un jeu choisi à l'accueil de Link, relu dans sa bibliothèque.
+    Title {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Le programme d'un dossier de jeu qui a une fenêtre.
+    Window {
+        #[arg(long)]
+        dir: PathBuf,
+        /// La mettre devant.
+        #[arg(long)]
+        front: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Prêt : secondes depuis la dernière entrée sur l'ordinateur (`GetLastInputInfo`).
     Idle {
         #[arg(long)]
@@ -581,6 +599,8 @@ fn display_agent(action: AgentAction) -> Result<()> {
             (out, launch_kind(&kind).and_then(|k| launch::agent_launch(k, &target, exe.as_deref())))
         }
         AgentAction::Close { uri, pid, exe, out } => (out, launch::agent_close(uri.as_deref(), pid, exe.as_deref())),
+        AgentAction::Title { id, out } => (out, launch::agent_title(&id)),
+        AgentAction::Window { dir, front, out } => (out, launch::agent_window(&dir, front)),
         AgentAction::Idle { out } => (out, lend_agent::idle()),
         AgentAction::Lock { out } => (out, lend_agent::lock()),
         AgentAction::Whoami { out } => (out, lend_agent::whoami()),
@@ -611,6 +631,8 @@ fn display_agent(action: AgentAction) -> Result<()> {
             (out, launch_kind(&kind).and_then(|k| launch::agent_launch(k, &target, exe.as_deref())))
         }
         AgentAction::Close { uri, pid, exe, out } => (out, launch::agent_close(uri.as_deref(), pid, exe.as_deref())),
+        AgentAction::Title { id, out } => (out, launch::agent_title(&id)),
+        AgentAction::Window { dir, front, out } => (out, launch::agent_window(&dir, front)),
         AgentAction::Foreground { .. } | AgentAction::Watch { .. } | AgentAction::WgcCapture { .. } => unreachable!(),
     };
     let value = match result {

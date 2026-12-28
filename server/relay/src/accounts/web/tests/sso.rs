@@ -78,10 +78,10 @@ fn compte_existant_lie_et_refus() {
     assert_eq!(w.acc.db().external_account("https://idp.exemple.fr", "s-ana").unwrap().unwrap().id, ana);
     // Un autre domaine, une adresse non vérifiée, un autre état, un code refusé : pas de session.
     for (claims, state_ok, code, text) in [
-        (claims("s-x", "x@gmail.com"), true, "bon", "n'est pas acceptée"),
+        (claims("s-x", "x@gmail.com"), true, "bon", "n’est pas acceptée"),
         ({ let mut c = claims("s-y", "y@leslignes.fr"); c["email_verified"] = false.into(); c }, true, "bon", "pas cette adresse vérifiée"),
-        (claims("s-z", "z@leslignes.fr"), false, "bon", "n'a pas abouti"),
-        (claims("s-z", "z@leslignes.fr"), true, "mauvais", "n'a pas abouti"),
+        (claims("s-z", "z@leslignes.fr"), false, "bon", "n’a pas abouti"),
+        (claims("s-z", "z@leslignes.fr"), true, "mauvais", "n’a pas abouti"),
     ] {
         *idp.claims.lock().unwrap() = claims;
         let mut b = w.browser();
@@ -151,7 +151,7 @@ fn only_lance_le_sso_directement() {
         let r2 = w2.browser().get("/compte/connexion?lang=fr");
         assert_eq!(r2.status, 200, "{domains:?} {only}");
         assert!(html(&r2).contains("Se connecter avec Hôtel"), "{:?}", r2.html);
-        assert!(html(&r2).contains("class=\"acct-sso\""), "bouton centré : {:?}", r2.html);
+        assert!(html(&r2).contains("class=\"bt gr\" href=\"/compte/sso/0?lang=fr\""), "bouton : {:?}", r2.html);
     }
 }
 

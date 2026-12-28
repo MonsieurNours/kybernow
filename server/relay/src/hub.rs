@@ -57,8 +57,20 @@ const CTL_QUEUE: usize = 1024;
 /// Le temps laissé à un bout refusé pour lire son refus et raccrocher.
 const REFUSE_LINGER: Duration = Duration::from_secs(2);
 
+/// Un ordinateur relié, pour la carte de `/gestion`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Linked {
+    pub id: String,
+    /// Le code de l'appareil (« KQ7M-4XPA »), tiré de sa clé ; vide si elle n'en donne pas.
+    pub code: String,
+    /// Une session passe par le relais.
+    pub session: bool,
+}
+
 pub struct StationPeer {
     pub id: String,
+    /// Le code de l'appareil, tiré de la clé de son certificat.
+    code: String,
     conn: Conn,
     ctl: Ctl,
     pub ip: IpAddr,
@@ -274,6 +286,8 @@ pub fn admit(seats: &[Seat], ip: IpAddr, per_station: usize, per_ip: usize) -> R
 }
 
 pub struct Hub {
+    /// Le lancement du relais.
+    pub started: Instant,
     pub cfg: Arc<Config>,
     pub metrics: Arc<Metrics>,
     pub banlist: Arc<Banlist>,
@@ -359,12 +373,14 @@ async fn refuse(conn: &Conn, tx: Ctl, writer: tokio::task::JoinHandle<()>, code:
 
 impl Hub {
     pub fn new(cfg: Arc<Config>, certs: Arc<CertStore>, banlist: Arc<Banlist>, accounts: Option<Arc<Accounts>>) -> Arc<Hub> {
+        crate::ui::set_host(&cfg.domain);
         let now = Instant::now();
         let cap = (cfg.global_cap_mbps > 0).then(|| {
             // Sans verrou : il est pris à chaque paquet (REL-34).
             AtomicRate::new(cfg.global_cap_mbps * 1_000_000 / 8, now)
         });
         let hub = Arc::new(Hub {
+            started: now,
             lookups: Mutex::new(LookupLimiter::new(&cfg.limits, now)),
             station_hellos: Mutex::new(Buckets::new(cfg.limits.stations_per_minute_per_ip, Duration::from_secs(60))),
             link_port: AtomicU16::new(cfg.listen.port()),
@@ -396,6 +412,14 @@ impl Hub {
 
     fn client(&self, id: &str) -> Option<Arc<ClientPeer>> {
         self.clients.lock().unwrap().get(id).cloned()
+    }
+
+    /// Les ordinateurs reliés, et si une session y passe : ce que montre la carte de `/gestion`.
+    pub fn linked(&self) -> Vec<Linked> {
+        let stations: Vec<Arc<StationPeer>> = self.stations.lock().unwrap().values().cloned().collect();
+        let mut list: Vec<Linked> = stations.iter().map(|s| Linked { id: s.id.clone(), code: s.code.clone(), session: !s.flows.lock().unwrap().is_empty() }).collect();
+        list.sort_by(|a, b| a.id.cmp(&b.id));
+        list
     }
 
     pub fn web_guard(self: &Arc<Self>) -> WebGuard {
@@ -591,6 +615,7 @@ impl Hub {
         }
         let peer = Arc::new(StationPeer {
             id: id.clone(),
+            code: lookup::ed25519_key(&spki).map(kybernow_tunnel::device::code).unwrap_or_default(),
             conn: conn.clone(),
             ctl: tx.clone(),
             ip,
@@ -1238,6 +1263,11 @@ impl Hub {
         let station = self.station(station).filter(|s| s.browser_tls)?;
         let header = StreamHeader::new(StreamKind::BrowserTls, browser, ip, Some(host.into()));
         open_to_station(&station, header).await
+    }
+
+    /// Le port où les navigateurs joignent le relais.
+    pub fn browser_port(&self) -> u16 {
+        self.link_port.load(Ordering::Relaxed)
     }
 
     /// L'origine où le navigateur ouvre la Station : `https://<id>.<tls_zone>` quand elle est
