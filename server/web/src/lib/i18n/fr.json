@@ -119,6 +119,14 @@
       "title": "L’écran de l’ordinateur",
       "alt": "Ce que l’ordinateur montre",
       "share": "Un ami peut le regarder, avec un code."
+    },
+    "web": {
+      "noHdrCamera": "Dans un navigateur : ni HDR, ni caméra.",
+      "more": "Tous les réglages",
+      "less": "Moins de réglages",
+      "softwareText": "Le processeur s’en charge : plus de délai, et l’appareil chauffe davantage.",
+      "camera": "Caméra vers l’ordinateur",
+      "onMac": "{browser} sur ce Mac"
     }
   },
   "common": {
@@ -180,9 +188,6 @@
       "ended": "Session terminée",
       "reconnect": "Se reconnecter",
       "home": "Revenir à l'accueil",
-      "preparing": "Préparation de l'écran",
-      "connecting": "Connexion",
-      "firstImages": "Premières images",
       "cancel": "Annuler",
       "failed": "La connexion a échoué"
     },

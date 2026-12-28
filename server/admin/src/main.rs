@@ -1005,7 +1005,7 @@ pub(crate) async fn web(state: axum::extract::State<AppState>, req: axum::extrac
         let error = i18n::tr(lang, "api.unknownRoute", &[]);
         return (axum::http::StatusCode::NOT_FOUND, axum::Json(serde_json::json!({ "error": error }))).into_response();
     }
-    assets::serve(req.uri().clone()).await
+    assets::serve(req.uri().clone(), req.headers().clone()).await
 }
 
 pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'static) -> Result<()> {

@@ -5,18 +5,38 @@
 //
 // Les textes vivent dans `fr.json` (la source) et `en.json`, mêmes clés,
 // objets imbriqués par écran. Une clé absente en anglais retombe sur le
-// français ; `npm run check` compare les deux fichiers (scripts/i18n-check.mjs).
+// français s'il est déjà lu ; `npm run check` compare les deux fichiers (scripts/i18n-check.mjs), aucune ne manque.
+//
+// La page ne lit que sa langue (`ready`, à attendre avant de monter l'app) ; l'autre vient quand on la choisit.
 
 import { untrack } from 'svelte'
-import fr from './fr.json'
-import en from './en.json'
 
 export type Lang = 'fr' | 'en'
 export type LangChoice = 'auto' | Lang
 
 export const LANGS: Lang[] = ['fr', 'en']
 const KEY = 'kybernow.lang'
-const catalogs: Record<Lang, Record<string, unknown>> = { fr, en }
+type Catalog = Record<string, unknown>
+const files = import.meta.glob<Catalog>('./{fr,en}.json', { import: 'default' })
+let catalogs = $state.raw<Partial<Record<Lang, Catalog>>>({})
+/** Des catalogues déjà lus (essais). */
+export function provide(given: Partial<Record<Lang, Catalog>>) {
+  catalogs = { ...catalogs, ...given }
+}
+async function read(lang: Lang) {
+  if (!catalogs[lang]) provide({ [lang]: await files[`./${lang}.json`]() })
+}
+let asked: Lang | null = null
+/** Passe à `lang` une fois ses textes là : la page ne montre jamais une clé. Le dernier choix gagne. */
+function use(lang: Lang): void {
+  asked = lang
+  const now = () => {
+    i18n.lang = lang
+    applyDocumentLang()
+  }
+  if (catalogs[lang]) now()
+  else read(lang).then(() => asked === lang && now(), (e) => console.error('langue :', e))
+}
 
 /** Langue du navigateur : français si sa première langue l'est, anglais sinon. */
 export function systemLang(): Lang {
@@ -51,14 +71,13 @@ export function setPlatform(platform: string | null | undefined) {
 
 export function setLangChoice(choice: LangChoice) {
   i18n.choice = choice
-  i18n.lang = choice === 'auto' ? systemLang() : choice
+  use(choice === 'auto' ? systemLang() : choice)
   try {
     if (choice === 'auto') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, choice)
   } catch {
     // Sans stockage, le choix vaut pour cette visite.
   }
-  applyDocumentLang()
 }
 
 /** `<html lang>` suit la langue (lecteurs d'écran, césure). */
@@ -72,15 +91,11 @@ if (typeof window !== 'undefined') {
     if (e.key === KEY || e.key === null) {
       const choice = loadChoice()
       i18n.choice = choice
-      i18n.lang = choice === 'auto' ? systemLang() : choice
-      applyDocumentLang()
+      use(choice === 'auto' ? systemLang() : choice)
     }
   })
   window.addEventListener('languagechange', () => {
-    if (i18n.choice === 'auto') {
-      i18n.lang = systemLang()
-      applyDocumentLang()
-    }
+    if (i18n.choice === 'auto') use(systemLang())
   })
 }
 
@@ -107,8 +122,8 @@ function fill(text: string, params?: Params): string {
  */
 export function t(key: string, params?: Params): string {
   const p = i18n.platform
-  const mac = p !== 'windows' ? (lookup(catalogs[i18n.lang], `${p}.${key}`) ?? lookup(catalogs.fr, `${p}.${key}`)) : undefined
-  const text = mac ?? lookup(catalogs[i18n.lang], key) ?? lookup(catalogs.fr, key)
+  const mine = catalogs[i18n.lang] ?? {}
+  const text = (p !== 'windows' ? lookup(mine, `${p}.${key}`) : undefined) ?? lookup(mine, key) ?? lookup(catalogs.fr ?? {}, key)
   return typeof text === 'string' ? fill(text, params) : key
 }
 
@@ -141,3 +156,5 @@ export function langHeaders(): Record<string, string> {
 }
 
 applyDocumentLang()
+/** Les textes de la langue de départ, à attendre avant de monter l'app. */
+export const ready = read(initial === 'auto' ? systemLang() : initial)

@@ -8,7 +8,7 @@ import {simulateur} from './simulateur.mjs';
 import {parListe,surMac,surVm,cargo,gradle,emulateur} from './natif.mjs';
 
 const adresse=q=>`?vitrine=${encodeURIComponent(q.montre.id)}&langue=${q.langue}&theme=${q.theme}&lang=${q.langue}${q.montre.instant!=null?'&instant='+q.montre.instant:''}`;
-const viteApp=d=>(L,o)=>captureWeb(L,{...o,serveur:()=>vite(d),adresse});
+const viteApp=(d,page='')=>(L,o)=>captureWeb(L,{...o,serveur:()=>vite(d),adresse:q=>page+adresse(q)});
 const site=(L,o)=>captureWeb(L,{...o,signal:false,pleine:true,serveur:()=>sers(join(DEPOT,'site')),adresse:q=>{const p={'site.jouer':'jeu/','site.travailler':'pro/'}[q.ecran.id];return p?(q.langue==='en'?'en/':'')+p:null},
  prepare:q=>`try{localStorage.setItem('kn-lang','${q.langue}');localStorage.setItem('kn-theme','${q.theme==='sombre'?'dark':'light'}')}catch{}`});
 const relais=(L,o)=>{const d=process.env.BANC_PAGES;if(!d)throw new Souci('donnez le dossier des pages : BANC_PAGES=<dossier> node banc.mjs capture relais. Il se remplit par « KN_PAGES_DIR=<dossier> cargo test --lib --features vitrine ecrire_la_vitrine », dans server/relay');return captureWeb(L,{...o,signal:false,serveur:()=>sers(d),adresse:q=>`${q.ecran.id}.${q.langue}.html?theme=${q.theme}`})};
@@ -18,8 +18,8 @@ export const APPS={
  'installateur-station':{etat:'commande prête',capture:viteApp('server/installer/ui'),manque:'src/lib/vitrine.ts, sur le modèle d’apps/windows/setup/ui ; et la simulation, aujourd’hui livrée avec l’installateur, derrière import.meta.env.DEV'},
  windows:{etat:'commande prête',capture:viteApp('apps/windows/ui'),manque:'src/lib/vitrine.ts : remplir mock.ts avec donnees.json, ouvrir réglages et session par identifiant (état local d’App.svelte), thème clair'},
  'windows-vm':{app:'windows',etat:'commande prête, VM vérifiée',capture:surVm('Windows 11',{exe:'C:\\vitrine\\KyberNow Link.exe'}),manque:'une compilation avec « --features vitrine », copiée dans C:\\vitrine, qui écrit elle-même son image'},
- admin:{etat:'commande prête',capture:viteApp('server/web'),manque:'src/lib/vitrine.ts : réponses d’API tirées de donnees.json, connexion automatique, thème clair'},
- 'client-web':{etat:'commande prête',capture:viteApp('server/web'),manque:'la page de session dans la même vitrine qu’Admin (identifiants session.*)'},
+ admin:{etat:'marche : tous les écrans',capture:viteApp('server/web')},
+ 'client-web':{etat:'marche : accueil, entrée, réglages, connexion',capture:viteApp('server/web','link/'),manque:'la session (identifiants session.*)'},
  relais:{etat:'toutes les pages, gestion comprise : FR et EN, clair et sombre',capture:relais,manque:'les e-mails'},
  site:{etat:'marche : pages Jouer et Travailler',capture:site,manque:'les états ouverts (questions, menu) par une ancre ou un paramètre'},
  'site-mobile':{etat:'marche : pages Jouer et Travailler',capture:site,manque:'comme le site'},

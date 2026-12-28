@@ -17,6 +17,7 @@
   import { buttonCorner, buttonPlace, clampCorner, DRAG_SLOP, placeOf, saveButtonPlace, sessionMenu } from './floatmenu.svelte'
   import type { BorrowStart } from './lend'
   import { hasKeyboardLock, hasTouchScreen, isAppleDevice, isTouch } from './device'
+  import { connecting, dive, leave, room, setLive } from './dive.svelte'
   import { diag, diagEnabled, installDiag, watchDiag } from './diag'
   import { isFixedEngine } from './engine'
   import { gamepadsChanged, installGamepadGate, removeGamepadGate } from './gamepads'
@@ -33,7 +34,6 @@
   import LendAsk from './LendAsk.svelte'
   import LendBox from './LendBox.svelte'
   import SessionBar from './SessionBar.svelte'
-  import SessionOverlay from './SessionOverlay.svelte'
   import SessionStats from './SessionStats.svelte'
   import ShareBox from './ShareBox.svelte'
   import TouchBar from './TouchBar.svelte'
@@ -105,6 +105,13 @@
   })
   const stage = new Stage(() => s.canvasSize)
   const bar = new PointerBar(s)
+  // Les étapes, l'échec et la fin s'écrivent dans la pièce, à côté du bloc (Room.svelte) ; la session vient dessous
+  // et se dévoile à sa première image.
+  setLive(s)
+  $effect(() => {
+    const now = s.phase === 'live' && !s.guest?.switching ? 'live' : s.phase === 'ended' ? 'ended' : 'connecting'
+    untrack(() => (now === 'live' ? dive() : now === 'ended' ? leave() : connecting()))
+  })
   /** Le haut des panneaux et des avis : sous la barre, même sur deux lignes (téléphone, petite fenêtre). */
   const underBar = $derived((isTouch ? bar.touchOpen : bar.visible && !bar.place) ? Math.max(80, bar.height + 26) : 80)
   /** Colonne ouverte par le bouton flottant : les panneaux (partage, prêt, statistiques) à côté d'elle, du
@@ -543,6 +550,8 @@
     const offGpuLost = onGpuLost(() => void s.onGpuLost())
 
     return () => {
+      setLive(null)
+      leave()
       offGpuLost()
       for (const timer of timers) clearInterval(timer)
       stopDiag()
@@ -564,7 +573,8 @@
   })
 </script>
 
-<div class="session" class:touch={isTouch} style:--under-bar="{underBar}px" style:--panel-top={panelTop != null ? `${panelTop}px` : null} style:--panel-left={columnPanel?.x != null ? `${columnPanel.x}px` : null} style:--panel-shift={columnPanel?.shift ?? null} style:--panel-room={columnPanel?.room != null ? `${columnPanel.room}px` : null} bind:clientWidth={bar.hostWidth} bind:clientHeight={bar.hostHeight} style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
+<div class="legacy">
+<div class="session" class:touch={isTouch} class:under={room.scene !== 'session'} style:--under-bar="{underBar}px" style:--panel-top={panelTop != null ? `${panelTop}px` : null} style:--panel-left={columnPanel?.x != null ? `${columnPanel.x}px` : null} style:--panel-shift={columnPanel?.shift ?? null} style:--panel-room={columnPanel?.room != null ? `${columnPanel.room}px` : null} bind:clientWidth={bar.hostWidth} bind:clientHeight={bar.hostHeight} style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
   <div class="stage" class:kb={keyboardOpen} bind:this={stage.el} oncontextmenu={(e) => e.preventDefault()} role="presentation">
     <div class="canvas-box" bind:this={stage.box}></div>
     <div class="touch-layer" class:active={hasTouchScreen && s.phase === 'live' && s.canKbm} bind:this={stage.touchLayer}></div>
@@ -572,10 +582,6 @@
       <div class="tcursor" style="left: {cursor.x}px; top: {cursor.y}px" aria-hidden="true"></div>
     {/if}
   </div>
-
-  {#if s.phase !== 'live' || s.guest?.switching}
-    <SessionOverlay {s} />
-  {/if}
 
   {#if s.phase === 'live' && (s.reconnecting || s.notice)}
     <div class="toast frost" role="status">{s.reconnecting || s.notice}</div>
@@ -726,6 +732,7 @@
     aria-label={t('session.textInput')}
   ></textarea>
 </div>
+</div>
 
 <style>
   .session {
@@ -738,6 +745,12 @@
     color: var(--text);
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  /* Sous la pièce, tant que la première image n'est pas là. */
+  .session.under {
+    opacity: 0;
+    pointer-events: none;
   }
 
   .stage {
