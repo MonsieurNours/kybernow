@@ -8,5 +8,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|locale|layoutDirection"
             android:theme="@style/Theme.KyberNow"
             android:windowSoftInputMode="adjustNothing" />
+        <!-- Le passage d'une session devant une fausse vidéo (PassageActivity). -->
+        <activity android:name=".vitrine.PassageActivity" android:exported="true" android:theme="@style/Theme.KyberNow.Session" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
     </application>
 </manifest>

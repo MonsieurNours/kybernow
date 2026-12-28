@@ -132,6 +132,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
     val done get() = !placed && inside
 
     init {
+        activity.noTransition()
         put()
         bars()
         if (from == null) opaque()
