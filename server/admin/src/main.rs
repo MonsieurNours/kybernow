@@ -10,6 +10,7 @@ mod camera_setup;
 mod store;
 mod audio;
 mod auth;
+mod computer_api;
 mod consoles;
 mod discovery;
 mod display;
@@ -57,6 +58,11 @@ mod remote_keys;
 mod schema;
 mod service;
 mod settings;
+mod rights;
+// Le service simulé n'existe pas sous Windows (comme les essais de `relay.rs`).
+#[cfg(all(test, not(windows)))]
+mod rights_tests;
+mod routes;
 mod share;
 mod share_api;
 mod start_report;
@@ -638,6 +644,8 @@ pub struct Inner {
     pub friends: lend::Friends,
     /// Les invitations (`invites.json`, docs/invitations.md).
     pub invites: invites::Invites,
+    /// Ce que chaque appareil peut faire (`device-rights.json`, docs/droits.md).
+    pub rights: rights::Rights,
     /// Comptes KyberNow (docs/comptes.md) : liste locale, vérification des jetons.
     pub accounts: accounts::Accounts,
     /// La dernière partie de chaque ami (`lend-last.json`).
@@ -707,6 +715,7 @@ impl AppState {
             lend: lend::Lending::new(),
             friends: lend::Friends::load(&data_dir),
             invites: invites::Invites::load(&data_dir),
+            rights: rights::Rights::load(&data_dir),
             accounts: accounts::Accounts::load(&data_dir),
             last_played: lend_last::LastPlayed::load(&data_dir),
             lend_history: lend::History::load(&data_dir),
@@ -717,12 +726,12 @@ impl AppState {
             station: station::Restarter::with_launcher(&data_dir, Box::new(|_| Ok(None))),
             service,
             data_dir: data_dir.clone(),
-            kyber_dir: data_dir,
+            kyber_dir: data_dir.clone(),
             settings: Mutex::new(settings),
             settings_saved: Mutex::new(0),
             settings_gen: std::sync::atomic::AtomicU64::new(0),
             restart_pending: AtomicBool::new(false),
-            pending_access: access::PendingAccess::default(),
+            pending_access: access::PendingAccess::load(&data_dir),
             kyber_restart: tokio::sync::Mutex::new(()),
             preparing: AtomicUsize::new(0),
             secure_cookies: false,
@@ -871,6 +880,8 @@ fn init(
     }
     config.apply(&changes)?;
     config.reset_users(user, &password)?;
+    // Station neuve : aucun appareil n'est encore de confiance (docs/droits.md).
+    rights::Rights::write_fresh(data_dir, user, config.login_hash(user).as_deref())?;
     let secret: [u8; 32] = rand::random();
     config.set_jwt_secret_file(&data_dir.join(kyber_config::JWT_KEY_FILE), &hex::encode(secret))?;
     config.secure_secrets();
@@ -1103,6 +1114,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         lend: lend::Lending::new(),
         friends: lend::Friends::load(&data_dir),
         invites: invites::Invites::load(&data_dir),
+        rights: rights::Rights::load(&data_dir),
         accounts: accounts::Accounts::load(&data_dir),
         last_played: lend_last::LastPlayed::load(&data_dir),
         lend_history: lend::History::load(&data_dir),
@@ -1117,7 +1129,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         settings_saved: Mutex::new(0),
         settings_gen: std::sync::atomic::AtomicU64::new(0),
         restart_pending: AtomicBool::new(false),
-        pending_access: access::PendingAccess::default(),
+        pending_access: access::PendingAccess::load(&data_dir),
         kyber_restart: tokio::sync::Mutex::new(()),
         preparing: AtomicUsize::new(0),
         secure_cookies: !args.http,
@@ -1125,6 +1137,8 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         listen_port: listen.port(),
     }));
 
+    // Rôles des appareils : ceux d'avant la première fois, puis les comptes disparus oubliés.
+    rights::at_start(&state);
     // Comptes KyberNow : clé d'essai épinglée en mode d'essai (KYBERNOW_ACCOUNT_TEST).
     accounts::start_test_mode(&state);
     // Comptes en attente : Kyber redémarre dès qu'il redevient libre.

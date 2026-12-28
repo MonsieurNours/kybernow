@@ -232,6 +232,7 @@ fn station_envelope(r: Result<serde_json::Value, StationError>) -> String {
     let e = match r {
         Ok(v) => return serde_json::json!({ "code": 0, "value": v }).to_string(),
         Err(StationError::Other(e)) => return envelope::<()>(Err(e)),
+        Err(StationError::NotTrusted { message }) => return envelope::<()>(Err(ConsoleError::Http { status: 403, message })),
         Err(e) => e,
     };
     let code = match &e {
@@ -240,7 +241,7 @@ fn station_envelope(r: Result<serde_json::Value, StationError>) -> String {
         StationError::NothingToInstall { .. } => 12,
         StationError::RequiresSetup { .. } => 13,
         StationError::Busy { .. } => 14,
-        StationError::Unsupported | StationError::Other(_) => 15,
+        StationError::Unsupported | StationError::NotTrusted { .. } | StationError::Other(_) => 15,
     };
     let mut v = e.to_json();
     v["code"] = serde_json::json!(code);

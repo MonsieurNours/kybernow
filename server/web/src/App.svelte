@@ -267,6 +267,14 @@
           </button>
         </div>
       {/if}
+      {#if (status?.rights_review || status?.rights_notice) && current.id !== 'appareils'}
+        <!-- Après la mise à jour qui apporte les rôles (docs/droits.md). -->
+        <div class="restart notice pair" role="status">
+          <Icon name="key" size={18} />
+          <span>{t(status.rights_notice ? `app.rightsNotice.${status.rights_notice}` : 'app.rightsReview')}</span>
+          <a class="ghost small" href="#/appareils">{t(status.rights_notice ? 'app.rightsNotice.link' : 'app.rightsReviewLink')}</a>
+        </div>
+      {/if}
       {#if pairRequests.length && current.id !== 'appareils'}
         <div class="restart notice pair" role="status">
           <Icon name={pairRequests[0].kind === 'tv' ? 'tv' : 'key'} size={18} />
