@@ -235,6 +235,9 @@ class MainActivity : AppCompatActivity() {
                             appSettings = { route = Route.AppSettings },
                             // Réveiller : l'ordinateur dort chez vous, il n'est pas « hors de chez vous ».
                             wake = { h -> wake(h) },
+                            stopWaking = { h -> model.stopWaking(h.id) },
+                            password = { h -> route = Route.Password(h.id) },
+                            reinstalled = { h -> route = Route.Reinstalled(h.id) },
                             join = { route = Route.Join() },
                             signIn = { signIn(app.accounts.signInRelay(), Route.Home) },
                             // Sans compte : « Créer un compte », la carte du compte, le bandeau après un appairage.

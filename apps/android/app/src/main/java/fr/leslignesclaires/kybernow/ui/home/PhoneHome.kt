@@ -213,11 +213,11 @@ private fun Body(item: StageItem, modifier: Modifier) {
             }
             is WakeNote.Silent -> Column(Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
                 val s = KnStyle.body(15f, leading = 1.4f)
-                KText(t.link("titles.wake.rienT", "p" to (w.by ?: item.name), "n" to item.name), s, align = 0)
+                KText(if (w.by == null && w.text.isNotEmpty()) w.text else t.link("titles.wake.rienT", "p" to w.by.orEmpty(), "n" to item.name), s, align = 0)
                 Column(Modifier.padding(top = 14.dp).fillMaxWidth().ground(p.background.copy(alpha = 0.52f), CutShape(14.dp), p.line).padding(horizontal = 18.dp, vertical = 16.dp), Arrangement.spacedBy(9.dp)) {
-                    for (i in 0..2) Row {
+                    for (i in 0..if (w.by == null) 1 else 2) Row {
                         Spacer(Modifier.padding(start = 1.dp, top = 6.3.dp, end = 8.dp).size(11.dp).ground(androidx.compose.ui.graphics.Color.Transparent, CutShape(2.dp), p.muted, 1.dp))
-                        KText(t.link("titles.wake.verif.$i", "p" to (w.by ?: item.name)), s, color = p.textSecond, wrap = Wrap.Plain)
+                        KText(t.link("titles.wake.verif.$i", "p" to w.by.orEmpty()), s, color = p.textSecond, wrap = Wrap.Plain)
                     }
                 }
             }

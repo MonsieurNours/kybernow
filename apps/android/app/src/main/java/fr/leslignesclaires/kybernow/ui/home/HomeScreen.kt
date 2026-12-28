@@ -141,6 +141,10 @@ class HomeActions(
     val addAnnounced: (Announced) -> Unit,
     val hostSettings: (Host) -> Unit,
     val appSettings: () -> Unit,
+    val stopWaking: (Host) -> Unit = {},
+    /** Le mot de passe a changé ; la Station a été réinstallée : leurs pages. */
+    val password: (Host) -> Unit = {},
+    val reinstalled: (Host) -> Unit = {},
     val wake: (Host) -> Unit,
     /** « Rejoindre avec un code » : KyberNow Share, comme invité (rien n'est ajouté aux ordinateurs). */
     val join: () -> Unit = {},
@@ -206,6 +210,8 @@ data class HomeState(
     val update: String? = null,
     /** Ordinateurs qu'on réveille en ce moment. */
     val waking: Set<String> = emptySet(),
+    /** Où en est la demande de réveil de chaque ordinateur : qui l'a envoyée, ou pourquoi il n'est pas revenu. */
+    val wakeNotes: Map<String, WakeNote> = emptyMap(),
     /** Ordinateurs « Hors de chez vous » qu'on vérifie par le relais avant d'ouvrir la session. */
     val connecting: Set<String> = emptySet(),
     /** Pourquoi un ordinateur n'a pas pu être ouvert hors de chez soi (docs/link-ui.md, « Hors de chez vous »). */
@@ -268,6 +274,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
     val screen = remember { Screen.of(context) }
     val update by app.updates.state.collectAsState()
     val waking by model.waking.collectAsState()
+    val wakeNotes by model.wakeNotes.collectAsState()
     val connecting by model.connecting.collectAsState()
     val refusals by model.refusals.collectAsState()
     val borrowed by model.borrowed.collectAsState()
@@ -326,7 +333,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
     }
     HomeView(
         HomeState(
-            hosts, selectedId, status, images, announced, screen, app.decoders, pads.count { !it.onScreen }, update.offered, waking, connecting, refusals,
+            hosts, selectedId, status, images, announced, screen, app.decoders, pads.count { !it.onScreen }, update.offered, waking, wakeNotes, connecting, refusals,
             borrowed, friends, borrowing, borrowErrors, known, lend, lendErrors, psState, hdr, origins, signingIn, watch, watchWord,
             offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries,
         ),

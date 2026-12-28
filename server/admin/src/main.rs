@@ -28,6 +28,7 @@ mod invites_api;
 mod kyber_config;
 mod kyber_proxy;
 mod kyber_repair;
+mod lan;
 mod launch;
 mod lend;
 mod lend_api;
@@ -73,6 +74,7 @@ mod system;
 mod tls;
 mod update;
 mod wake;
+mod wake_others;
 #[cfg(windows)]
 mod winproc;
 #[cfg(windows)]
@@ -640,6 +642,7 @@ pub struct Inner {
     pub relay: relay::Relay,
     /// Consoles PlayStation du réseau, annoncées aux appareils et jointes par le relais.
     pub consoles: consoles::Consoles,
+    pub wake_others: wake_others::WakeOthers,
     /// Prêt de l'ordinateur (docs/pret.md) : code, demandes, prêt en cours.
     pub lend: lend::Lending,
     /// Les comptes d'amis du prêt (`lend-friends.json`).
@@ -716,6 +719,7 @@ impl AppState {
             share: share::Share::new(),
             relay: relay::Relay::new(&data_dir),
             consoles: consoles::Consoles::default(),
+            wake_others: wake_others::WakeOthers::load(&data_dir),
             lend: lend::Lending::new(),
             friends: lend::Friends::load(&data_dir),
             invites: invites::Invites::load(&data_dir),
@@ -1063,7 +1067,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
     if !kyber_ready {
         tracing::warn!("pas de serveur Kyber utilisable : annoncée avec kyber=0, les apps ne la proposent pas");
     }
-    let _bonjour = discovery::announce(listen.port(), tls_fingerprint.as_deref(), kyber_ready);
+    let bonjour = discovery::announce(listen.port(), tls_fingerprint.as_deref(), kyber_ready);
 
     // Mises à jour : vérification de fond, et relance de l'icône après une installation.
     let updater = Arc::new(update::Updater::new(&data_dir));
@@ -1120,6 +1124,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         share: share::Share::new(),
         relay: relay::Relay::new(&data_dir),
         consoles: consoles::Consoles::default(),
+        wake_others: wake_others::WakeOthers::load(&data_dir),
         lend: lend::Lending::new(),
         friends: lend::Friends::load(&data_dir),
         invites: invites::Invites::load(&data_dir),
@@ -1165,8 +1170,14 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
     lend_api::supervise(state.clone());
     // Éveillé pendant une session, ou tant que le prêt est activé.
     awake::supervise(state.clone());
+    #[cfg(target_os = "macos")]
+    if mac::is_station() {
+        mac::supervise();
+    }
     // Consoles PlayStation du réseau : cherchées toutes les 30 s (docs/relais.md).
     consoles::supervise(state.clone());
+    // Réveil entre ordinateurs : dit aux Stations présentées comment réveiller celui-ci.
+    wake_others::supervise(state.clone(), bonjour.clone());
     // Enregistrement : état de Kyber, place libre, prêt, vieux fichiers effacés.
     recording::supervise(state.clone());
 

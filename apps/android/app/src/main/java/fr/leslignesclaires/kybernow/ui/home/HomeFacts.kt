@@ -57,6 +57,7 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
     val off = st.online == false
     val refusal = state.refusals[h.id]
     val watch = state.watch[h.id]
+    val silent = (state.wakeNotes[h.id] as? WakeNote.Silent)?.takeIf { off }
     val stateText = when {
         lent != null -> {
             val b = lent.borrower
@@ -65,6 +66,7 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
         }
         updating -> t.link("start.update.updatingTheStation")
         waking -> t.link("titles.wake.etat")
+        silent != null -> t.link("titles.wake.rien")
         st.online == null -> t.link("home.states.searching")
         off -> t.link("home.states.offline")
         else -> t.link("home.states.online")
@@ -78,12 +80,14 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
         st.away -> t.link("phone.home.away") + ".\n" + t.link("phone.home.awayHelp")
         else -> displayLine(h, state.screen, state.decoders, state.hdr[h.id]?.on(h.settings.hdr) == true)
     }
-    val computer = StageAct(t.link("home.computer")) { a.hostSettings(h) }
+    val computer = StageAct(t.link(if (silent != null) "titles.wake.regler" else "home.computer")) { a.hostSettings(h) }
     val primary = when {
         lent != null -> StageAct(if (lent.takingBack) stringResource(R.string.lend_take_back_now) else t.link("home.takeBack")) { a.takeBack(h, lent.takingBack) }
-        waking -> StageAct(t.link("titles.wake.stop"), enabled = false, plain = true) {}
+        waking -> StageAct(t.link("titles.wake.stop"), plain = true) { a.stopWaking(h) }
         connecting -> StageAct(stringResource(R.string.home_connecting), enabled = false) {}
-        st.accountRefused || st.certificateChanged -> StageAct(t.link("errors.password.action").takeIf { st.accountRefused } ?: t.link("home.computer")) { a.hostSettings(h) }
+        st.certificateChanged -> StageAct(t.link("start.reinstalled.compareBeforeAndNow")) { a.reinstalled(h) }
+        st.accountRefused -> StageAct(t.link("errors.password.action")) { a.password(h) }
+        silent != null -> StageAct(t.link("titles.wake.encore")) { a.wake(h) }
         off && h.wakeTargets.isNotEmpty() -> StageAct(t.link("titles.reveiller"), Icons.power) { a.wake(h) }
         off -> StageAct(t.link("home.retry")) { a.retry(h) }
         watch == true -> StageAct(state.watchWord) { a.watch(h) }
@@ -92,7 +96,7 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
     return StageItem(
         h.id, h.name, (st.info?.os ?: h.os).orEmpty(), h.tint(), !off,
         dot = when { st.accountRefused || st.certificateChanged || refusal != null -> Dot.Warning; waking || updating || st.online == null -> Dot.Waiting; off -> Dot.Off; else -> Dot.On },
-        state = stateText, note = note, wake = if (waking) WakeNote.Asked(null) else null, picture = state.images[h.id]?.asAndroidBitmap(),
+        state = stateText, note = note, wake = if (waking) state.wakeNotes[h.id] ?: WakeNote.Asked(null) else silent, picture = state.images[h.id]?.asAndroidBitmap(),
         profile = if (lent != null) null else if (h.settings.custom) CUSTOM else h.settings.profile.ordinal, primary = primary, second = computer,
     )
 }

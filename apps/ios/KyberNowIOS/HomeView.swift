@@ -596,12 +596,12 @@ struct HomeScreen: View {
                 hdrReason = hdrState.reason
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if hdrReason == hdrState.reason { hdrReason = nil } }
             }
-            let hint = Text(hdrReason ?? Profile.hint(host.settings.profile))
+            let hint = Text(hdrReason ?? store.wakeNote(host) ?? Profile.hint(host.settings.profile))
                 .font(Theme.sans(wide ? 14 : 12.5))
                 .foregroundStyle(Theme.muted)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
-                .id(hdrReason ?? host.settings.profile?.rawValue ?? "")
+                .id(hdrReason ?? store.wakeNote(host) ?? host.settings.profile?.rawValue ?? "")
                 .transition(.opacity)
 
             if wide {

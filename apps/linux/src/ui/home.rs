@@ -272,7 +272,15 @@ fn desktop(app: &App, cv: &mut Canvas, f: &mut Frame, host: Option<&Host>) {
             if banner_h > 0.0 && y + 20.0 + banner_h > room {
                 y -= 34.0;
             } else {
-                cv.text_fit(x0, y, Text::new(Font::Regular, 14.0, FAINT), help.unwrap_or_else(|| phrase(hst)), hero_max);
+                match app.wake_note(&hst.id).filter(|_| help.is_none()) {
+                    // Jusqu'à deux lignes : hors ligne, aucun bandeau ne vient dessous.
+                    Some(note) => {
+                        cv.paragraph(x0, y, Text::new(Font::Regular, 14.0, MUTED), note, hero_max, 20.0);
+                    }
+                    None => {
+                        cv.text_fit(x0, y, Text::new(Font::Regular, 14.0, FAINT), help.unwrap_or_else(|| phrase(hst)), hero_max);
+                    }
+                }
             }
             // La mise à jour de la Station, sous la rangée (docs/link-ui.md, « Mise à jour des Stations »).
             let ob = super::offer::banner(app, cv, f, &hst.id, x0, y + 20.0, hero_max);
@@ -576,7 +584,14 @@ fn console(app: &App, cv: &mut Canvas, f: &mut Frame, host: Option<&Host>, logo:
             // les profils et la suite dessous quand elle ne tient pas.
             let (rh, help) = action_row(app, cv, f, hst, x0, y, w - 2.0 * x0, 60.0 * u, 52.0 * u, 17.0 * u, 22.0 * u, 14.0 * u);
             y += rh + 30.0 * u;
-            cv.text_fit(x0, y, Text::new(Font::Regular, 15.0 * u, FAINT), help.unwrap_or_else(|| phrase(hst)), hero_max);
+            match app.wake_note(&hst.id).filter(|_| help.is_none()) {
+                Some(note) => {
+                    cv.paragraph(x0, y, Text::new(Font::Regular, 15.0 * u, MUTED), note, hero_max, 22.0 * u);
+                }
+                None => {
+                    cv.text_fit(x0, y, Text::new(Font::Regular, 15.0 * u, FAINT), help.unwrap_or_else(|| phrase(hst)), hero_max);
+                }
+            }
             // La mise à jour de la Station, sous la rangée ; la flèche bas depuis « Se connecter » y mène.
             let ob = super::offer::banner(app, cv, f, &hst.id, x0, y + 22.0 * u, hero_max);
             let limit = h - 56.0 * u - if tv { 4.0 } else { 0.0 } - 28.0 * u - if tv { 132.0 } else { 96.0 } - 30.0 * u;

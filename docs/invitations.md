@@ -57,7 +57,7 @@ Le client web est servi par l'ordinateur lui-même : un code d'invitation y dit 
 
 ### Compte
 
-L'appareil reçoit un compte Kyber à lui, comme après un appairage accepté (`Pairing` : nom de l'appareil et quatre caractères, secret de 128 bits) ; Kyber redémarre dès qu'il ne sert personne pour le prendre. Un appareil qui revient par la même invitation ne remplace son ancien compte que s'il le prouve (`Authorization: Basic` de ce compte) ; sinon il entre à part et prend une place de plus. Le cœur des apps envoie cette preuve de lui-même quand l'ordinateur a déjà répondu à l'app depuis son lancement, à cette Station seulement (empreinte épinglée). Un accès donné mais jamais servi (réponse perdue, app d'avant qui rejoue son invitation) rend sa place à la demande suivante du même appareil. L'invitation garde la liste de ses appareils (`devices`).
+L'appareil reçoit un compte Kyber à lui, comme après un appairage accepté (`Pairing` : nom de l'appareil et quatre caractères, secret de 128 bits) ; Kyber redémarre dès qu'il ne sert personne pour le prendre. Un appareil qui revient par la même invitation ne remplace son ancien compte que s'il le prouve (`Authorization: Basic` de ce compte) ; sinon il entre à part et prend une place de plus. Le cœur des apps envoie cette preuve de lui-même quand l'ordinateur a déjà répondu à l'app depuis son lancement, à cette Station seulement (empreinte épinglée). Un accès donné mais jamais servi (réponse perdue, app d'avant qui rejoue son invitation) rend sa place au bout d'une minute : à la demande suivante du même appareil, ou à un autre quand l'invitation est pleine. D'ici là, l'appareil n'en prend pas une seconde : `429 too_many`, avec `retry_after`. L'invitation garde la liste de ses appareils (`devices`).
 
 ### Fil
 

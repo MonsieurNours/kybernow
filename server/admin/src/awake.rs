@@ -14,9 +14,11 @@
 //! - Windows : `SetThreadExecutionState` d'un fil d'Admin, que Windows lève
 //!   avec lui ;
 //! - Mac : `caffeinate -w <Admin>`, qui sort avec Admin ;
-//! - Linux : `systemd-inhibit` (logind et KDE) et `gnome-session-inhibit`
-//!   (GNOME ne lit pas l'inactivité de logind), tenus par `cat` au bout d'un
-//!   tube d'Admin : le tube se ferme avec lui.
+//! - Linux : `systemd-inhibit` (logind) et `gnome-session-inhibit` (GNOME ne
+//!   lit pas l'inactivité de logind), tenus par `cat` au bout d'un tube
+//!   d'Admin : le tube se ferme avec lui. KDE garde l'écran allumé avec
+//!   logind, mais met quand même l'ordinateur en veille : son gestionnaire
+//!   d'énergie se demande à part ([`power_management`]).
 
 use std::time::Duration;
 
@@ -147,6 +149,8 @@ mod platform {
 
     pub fn hold(what: Hold) {
         AWAKE.lock().unwrap().set(what, |what| if cfg!(target_os = "macos") { mac(what) } else { linux(what) });
+        #[cfg(target_os = "linux")]
+        super::power_management::hold(matches!(what, Hold::Session | Hold::Lend));
     }
 
     impl Held {
@@ -223,7 +227,8 @@ mod platform {
     #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
     pub fn linux(what: Hold) -> Vec<Command> {
         // Bloquer `sleep` ou `suspend` interdirait aussi « Mettre en veille » ;
-        // `idle` suffit contre la veille automatique, sous GNOME comme sous KDE.
+        // `idle` suffit contre la veille automatique de GNOME, et garde l'écran
+        // allumé sous KDE (sa veille automatique : `power_management`).
         let (logind, gnome) = if what == Hold::Lend { ("--what=sleep:idle:handle-lid-switch", "idle:suspend") } else { ("--what=idle", "idle") };
         let why = crate::i18n::Msg::new("awake.why").text();
         let mut a = Command::new("systemd-inhibit");
@@ -231,6 +236,165 @@ mod platform {
         let mut b = Command::new("gnome-session-inhibit");
         b.args(["--inhibit", gnome, "--reason", &why, "--app-id", crate::mac::STATION_ID, "cat"]);
         vec![a, b]
+    }
+}
+
+/// `org.freedesktop.PowerManagement.Inhibit` : la veille automatique de KDE
+/// (et d'Xfce). Celle que demande la personne reste possible. GNOME n'a pas ce
+/// service : rien à y tenir. L'empêchement dure autant que la connexion qui l'a
+/// demandé : il part avec Admin, même arrêté d'un coup.
+#[cfg(target_os = "linux")]
+mod power_management {
+    use std::sync::Mutex;
+    use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+    use std::time::Duration;
+
+    use zbus::blocking::Connection;
+
+    const SERVICE: &str = "org.freedesktop.PowerManagement";
+    const PATH: &str = "/org/freedesktop/PowerManagement/Inhibit";
+    const INTERFACE: &str = "org.freedesktop.PowerManagement.Inhibit";
+    /// Le gestionnaire d'énergie redémarre (mise à jour du bureau, plantage)
+    /// et oublie ce qu'on lui a demandé : revu à ce rythme.
+    const CHECK_EVERY: Duration = Duration::from_secs(30);
+
+    static HELD: Mutex<Option<Sender<()>>> = Mutex::new(None);
+
+    pub fn hold(on: bool) {
+        let mut held = HELD.lock().unwrap();
+        if on == held.is_some() {
+            return;
+        }
+        // L'ancien fil voit son canal fermé, et rend la veille.
+        *held = on.then(|| {
+            let (tx, rx) = channel();
+            // Un fil à part : un bureau qui ne répond pas ne retient pas Admin.
+            std::thread::spawn(move || match Connection::session() {
+                Ok(bus) => keep(&bus, &rx, CHECK_EVERY),
+                Err(e) => tracing::debug!("éveil : pas de bus de session ({e})"),
+            });
+            tx
+        });
+    }
+
+    /// Qui tient le service en ce moment ; `None` : personne (GNOME).
+    fn owner(bus: &Connection) -> Option<String> {
+        let reply = bus.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &(SERVICE,)).ok()?;
+        reply.body().deserialize::<String>().ok()
+    }
+
+    /// Tient l'empêchement jusqu'à la fermeture du canal.
+    pub fn keep(bus: &Connection, until: &Receiver<()>, every: Duration) {
+        let why = crate::i18n::Msg::new("awake.why").text();
+        // Le service à qui on l'a demandé, et ce qu'il faut pour le rendre.
+        let mut held: Option<(String, u32)> = None;
+        loop {
+            let now = owner(bus);
+            if held.as_ref().map(|(o, _)| o) != now.as_ref() {
+                held = now.and_then(|owner| {
+                    let asked = bus.call_method(Some(owner.as_str()), PATH, Some(INTERFACE), "Inhibit", &("KyberNow", why.as_str()));
+                    match asked.and_then(|r| r.body().deserialize::<u32>()) {
+                        Ok(cookie) => {
+                            tracing::info!("veille automatique du bureau empêchée");
+                            Some((owner, cookie))
+                        }
+                        Err(e) => {
+                            tracing::debug!("éveil : {SERVICE} : {e}");
+                            None
+                        }
+                    }
+                });
+            }
+            match until.recv_timeout(every) {
+                Err(RecvTimeoutError::Timeout) => {}
+                _ => break,
+            }
+        }
+        if let Some((owner, cookie)) = held {
+            let _ = bus.call_method(Some(owner.as_str()), PATH, Some(INTERFACE), "UnInhibit", &(cookie,));
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::process::{Child, Command, Stdio};
+        use std::sync::Arc;
+
+        use super::*;
+
+        /// Le gestionnaire d'énergie d'un bureau : ce qu'on lui a demandé.
+        struct Desktop(Arc<Mutex<Vec<String>>>);
+
+        #[zbus::interface(name = "org.freedesktop.PowerManagement.Inhibit")]
+        impl Desktop {
+            fn inhibit(&self, app: &str, reason: &str) -> u32 {
+                assert!(!reason.is_empty());
+                self.0.lock().unwrap().push(format!("+{app}"));
+                7
+            }
+            fn un_inhibit(&self, cookie: u32) {
+                self.0.lock().unwrap().push(format!("-{cookie}"));
+            }
+        }
+
+        struct Bus(Child, String);
+
+        impl Drop for Bus {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+
+        /// Un bus à part, jamais celui de la session.
+        fn bus() -> Option<Bus> {
+            use std::io::BufRead;
+            let mut child = Command::new("dbus-daemon").args(["--session", "--nofork", "--print-address"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+            let mut line = String::new();
+            std::io::BufReader::new(child.stdout.take()?).read_line(&mut line).ok()?;
+            Some(Bus(child, line.trim().to_string()))
+        }
+
+        fn connect(bus: &Bus) -> Connection {
+            zbus::blocking::connection::Builder::address(bus.1.as_str()).unwrap().build().unwrap()
+        }
+
+        fn wait_for(log: &Mutex<Vec<String>>, want: &[&str]) {
+            for _ in 0..100 {
+                if *log.lock().unwrap() == want {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            panic!("{:?} au lieu de {want:?}", log.lock().unwrap());
+        }
+
+        #[test]
+        fn demande_redemande_apres_un_redemarrage_et_rendu() {
+            let Some(bus) = bus() else { return eprintln!("dbus-daemon absent : essai passé") };
+            let log = Arc::new(Mutex::new(Vec::new()));
+            let desktop = || {
+                let c = connect(&bus);
+                c.object_server().at(PATH, Desktop(log.clone())).unwrap();
+                c.request_name(SERVICE).unwrap();
+                c
+            };
+            let (tx, rx) = channel::<()>();
+            let client = connect(&bus);
+            // Le bureau arrive après nous.
+            let keeper = std::thread::spawn(move || keep(&client, &rx, Duration::from_millis(50)));
+            std::thread::sleep(Duration::from_millis(200));
+            let first = desktop();
+            wait_for(&log, &["+KyberNow"]);
+            std::thread::sleep(Duration::from_millis(300));
+            wait_for(&log, &["+KyberNow"]);
+            first.close().unwrap();
+            let _second = desktop();
+            wait_for(&log, &["+KyberNow", "+KyberNow"]);
+            drop(tx);
+            keeper.join().unwrap();
+            wait_for(&log, &["+KyberNow", "+KyberNow", "-7"]);
+        }
     }
 }
 

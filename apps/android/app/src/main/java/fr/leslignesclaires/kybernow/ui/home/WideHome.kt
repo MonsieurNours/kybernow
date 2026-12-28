@@ -155,11 +155,11 @@ private fun WideNote(item: StageItem, centered: Boolean) {
             KText(w.opens ?: t.link("titles.wake.attente"), KnStyle.body(16f), color = p.muted, align = align)
         }
         is WakeNote.Silent -> Column(live.padding(top = 12.dp).widthIn(max = 560.dp)) {
-            KText(t.link("titles.wake.rienT", "p" to (w.by ?: item.name), "n" to item.name), KnStyle.body(16f))
+            KText(if (w.by == null && w.text.isNotEmpty()) w.text else t.link("titles.wake.rienT", "p" to w.by.orEmpty(), "n" to item.name), KnStyle.body(16f))
             Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(5.dp)) {
-                for (i in 0..2) Row {
+                for (i in 0..if (w.by == null) 1 else 2) Row {
                     Spacer(Modifier.padding(start = 1.dp, top = 6.7.dp, end = 8.dp).size(11.dp).ground(Color.Transparent, CutShape(2.dp), p.muted, 1.dp))
-                    KText(t.link("titles.wake.verif.$i", "p" to (w.by ?: item.name)), KnStyle.body(16f), color = p.textSecond)
+                    KText(t.link("titles.wake.verif.$i", "p" to w.by.orEmpty()), KnStyle.body(16f), color = p.textSecond)
                 }
             }
         }

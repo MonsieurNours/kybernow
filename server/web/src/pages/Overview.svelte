@@ -344,7 +344,8 @@
       </div>
       {#if visibleEvents.list.length}
         <ol>
-          {#each visibleEvents.list as e (e.at + e.text)}
+          <!-- Sans clé : la même chose peut arriver deux fois dans la même seconde. -->
+          {#each visibleEvents.list as e}
             <li class:warn={e.kind === 'warn'}>
               <span class="mono">{visibleEvents.today ? hhmm(e.at) : capital(ago(e.at))}</span>
               <span>{e.text}</span>

@@ -164,11 +164,11 @@ private fun TvWake(item: StageItem) {
             KText(w.opens ?: t.link("titles.wake.attente"), KnStyle.body(28f), color = p.muted)
         }
         is WakeNote.Silent -> Column(Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-            KText(t.link("titles.wake.rienT", "p" to (w.by ?: item.name), "n" to item.name), KnStyle.body(27f))
+            KText(if (w.by == null && w.text.isNotEmpty()) w.text else t.link("titles.wake.rienT", "p" to w.by.orEmpty(), "n" to item.name), KnStyle.body(27f))
             Column(Modifier.padding(top = 6.dp), Arrangement.spacedBy(3.dp)) {
-                for (i in 0..2) Row {
+                for (i in 0..if (w.by == null) 1 else 2) Row {
                     Spacer(Modifier.padding(start = 1.dp, top = 11.3.dp, end = 13.dp).size(18.dp).ground(Color.Transparent, CutShape(2.dp), p.muted, 2.dp))
-                    KText(t.link("titles.wake.verif.$i", "p" to (w.by ?: item.name)), KnStyle.body(27f), color = p.textSecond)
+                    KText(t.link("titles.wake.verif.$i", "p" to w.by.orEmpty()), KnStyle.body(27f), color = p.textSecond)
                 }
             }
         }

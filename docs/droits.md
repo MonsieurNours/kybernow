@@ -15,7 +15,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 | **Comme avant** (migration seulement) | `legacy` | oui | non | oui | oui |
 | **Appareil de confiance** | `trusted` | oui | oui | oui | oui |
 
-- **Se connecter** comprend tout ce qui sert à sa propre session : écran, son, micro, caméra, enregistrer sa session, partager l'écran de sa session. S'y ajoutent les **consoles PlayStation** du réseau ([playstation.md](playstation.md)), sauf pour un appareil ajouté par une invitation (`403`) : il a sa session, pas le reste de la maison.
+- **Se connecter** comprend tout ce qui sert à sa propre session : écran, son, micro, caméra, enregistrer sa session, partager l'écran de sa session. S'y ajoutent les **consoles PlayStation** du réseau ([playstation.md](playstation.md)), sauf pour un appareil ajouté par une invitation (`403`) : il a sa session, pas le reste de la maison. De même pour **réveiller un autre ordinateur** du réseau, qui demande aussi un droit sur celui-là ([reveil.md](reveil.md)).
 - Le rôle suit le **compte Kyber** qui s'authentifie, jamais l'identifiant que l'appareil annonce (`device.id`), qu'il choisit librement. Il est aussi lié au mot de passe de ce compte : un compte supprimé puis recréé sous le même nom n'hérite de rien.
 - Un compte tapé à la main (celui de l'installation, ou d'Utilisateurs) peut servir à plusieurs appareils : son rôle vaut pour tous, et Admin les nomme.
 - Dans la liste d'Admin, chacun a sa ligne : un compte créé pour un appareil reste cet appareil, et un identifiant déjà pris par un autre compte ne se partage pas.
@@ -90,13 +90,16 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 
 | Route | Quoi |
 |---|---|
-| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `awake`, `startup`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
+| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb` ; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | « Essayer 15 s », au mode par défaut ; `409 session` si quelqu'un s'en sert |
 | `POST /api/computer/screen/restore` | « Rallumer mes écrans » ; `409 session`, sauf `{"force": true}` |
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
 | `PUT /api/computer/awake` | `{"session": bool}` : « Rester éveillé pendant une session », tout de suite : pas de veille automatique ; mettre en veille et fermer le rabat restent possibles. Coupé, l'écran reste quand même allumé pendant la session sous Windows. Le prêt activé garde l'ordinateur éveillé quoi qu'il en soit |
 | `PUT /api/computer/startup` | `{"with_computer": bool}` : « Démarrer la Station avec l'ordinateur », le vrai réglage du système (celui de l'icône et de l'installateur) ; `null` dans `GET /api/computer` s'il ne se lit pas. Couper demande `"confirm": true`, sinon `409 confirm` : une fois éteint puis rallumé, l'ordinateur ne sera plus joignable à distance |
+| `PUT /api/computer/wake/others` | `{"enabled": bool}` : « Peut réveiller vos autres ordinateurs » ([reveil.md](reveil.md)) |
+| `PUT /api/computer/wake/by` | `{"computer": id}`, ou `null` (Auto) : « Réveillé par » ; `404 unknown_computer` s'il n'est pas dans `waking.computers` |
+| `PUT`, `DELETE /api/computer/wake/computers/{id}` | présenter un autre de ses ordinateurs (`{"name"}`, l'app s'en charge), « {nom} peut être réveillé d'ici » (`{"allowed"}`) ; l'oublier. `409 full` au-delà de 16 |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalogue : `suggestions` et `apps` (`kind`, `target`, `name`, `icon`), sans chemin d'exécutable |
 | `GET /api/computer/apps/icon/{name}` | icône (PNG) |
 | `GET /api/computer/apps/devices` | l'app au début de la session de chaque appareil ; `id` propre à cette liste |
@@ -138,7 +141,7 @@ Le fil d'Admin dit qui a changé quoi (« Réglage changé depuis {appareil} : �
 
 ### Pas encore là
 
-Dans [REGLAGES.md](refonte-0.90/REGLAGES.md) mais sans réglage dans Admin aujourd'hui : réveil par un autre ordinateur, titres de l'accueil. Leur lot ajoute le réglage, sa route ici et sa ligne dans `routes.rs`.
+Dans [REGLAGES.md](refonte-0.90/REGLAGES.md) mais sans réglage dans Admin aujourd'hui : titres de l'accueil. Leur lot ajoute le réglage, sa route ici et sa ligne dans `routes.rs`.
 
 ### Dans Admin seulement
 

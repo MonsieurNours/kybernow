@@ -139,11 +139,12 @@ fn preferred_among(
 }
 
 #[cfg(target_os = "macos")]
-pub use launchd::Launchd;
+pub use launchd::{Launchd, supervise};
 
 #[cfg(target_os = "macos")]
 mod launchd {
     use std::path::PathBuf;
+    use std::time::{Duration, Instant};
 
     use anyhow::Result;
 
@@ -173,6 +174,70 @@ mod launchd {
     /// `pid = …` de `launchctl print` (absent s'il ne tourne pas).
     pub(super) fn parse_pid(print: &str) -> Option<u32> {
         print.lines().map(str::trim).find_map(|l| l.strip_prefix("pid = "))?.parse().ok()
+    }
+
+    /// Kyber est chargé, ne tourne plus, et sa dernière sortie était une erreur
+    /// (« last exit code = 1 », « 78: EX_CONFIG »). Arrêté par Admin, il n'est
+    /// plus chargé ; jamais lancé, il n'a pas de code (« (never exited) »).
+    pub(super) fn failed(print: &str) -> bool {
+        let code = print.lines().map(str::trim).find_map(|l| l.strip_prefix("last exit code = "));
+        let code = code.and_then(|c| c.split(':').next()?.trim().parse::<i32>().ok());
+        parse_state(print) == ServiceState::Stopped && code.is_some_and(|c| c != 0)
+    }
+
+    /// Sans « Démarrer avec l'ordinateur », launchd ne relance Kyber qu'après
+    /// un plantage (`autostart.rs`) : après une sortie en erreur, c'est Admin.
+    /// Démarrage avec l'ordinateur : launchd s'en charge, Admin n'y touche pas.
+    pub fn supervise() {
+        let look = || -> Result<bool> {
+            let out = launchctl(&["print", &format!("{}/{KYBER_LABEL}", domain()?)])?;
+            // Relu à chaque arrêt : le réglage change sans redémarrer Admin.
+            Ok(out.status.success() && failed(&String::from_utf8_lossy(&out.stdout)) && crate::autostart::platform().state() == Some(false))
+        };
+        std::thread::spawn(move || {
+            let mut relaunch = Relaunch::default();
+            loop {
+                std::thread::sleep(Duration::from_secs(5));
+                if relaunch.due(look().unwrap_or(false), Instant::now()) {
+                    tracing::warn!("Kyber s'est arrêté sur une erreur : relancé");
+                    // `kickstart` seul : déchargé entre-temps, il reste arrêté.
+                    if let Err(e) = domain().and_then(|d| launchctl(&["kickstart", &format!("{d}/{KYBER_LABEL}")])) {
+                        tracing::warn!("Kyber pas relancé : {e:#}");
+                    }
+                }
+            }
+        });
+    }
+
+    /// Quand relancer Kyber : au bout de 5 s (le temps de laisser passer un
+    /// redémarrage de la Station), puis deux fois plus tard à chaque échec, dix
+    /// minutes au plus. Dix minutes sans arrêt remettent tout à zéro.
+    #[derive(Default)]
+    pub(super) struct Relaunch {
+        tries: u32,
+        failed_at: Option<Instant>,
+        last: Option<Instant>,
+    }
+
+    impl Relaunch {
+        const MOST: Duration = Duration::from_secs(600);
+
+        pub(super) fn due(&mut self, failed: bool, now: Instant) -> bool {
+            if !failed {
+                self.failed_at = None;
+                if self.last.is_some_and(|l| now.duration_since(l) >= Self::MOST) {
+                    *self = Self::default();
+                }
+                return false;
+            }
+            let since = *self.failed_at.get_or_insert(now);
+            let wait = Duration::from_secs(5 << self.tries.min(7)).min(Self::MOST);
+            if now.duration_since(since) < wait {
+                return false;
+            }
+            (self.tries, self.failed_at, self.last) = (self.tries + 1, None, Some(now));
+            true
+        }
     }
 
     impl ServiceControl for Launchd {
@@ -221,7 +286,7 @@ mod launchd {
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
-    use super::launchd::{parse_pid, parse_state};
+    use super::launchd::{Relaunch, failed, parse_pid, parse_state};
     use crate::service::ServiceState;
 
     #[test]
@@ -232,6 +297,38 @@ mod tests {
         assert_eq!(parse_state("\tstate = not running\n"), ServiceState::Stopped);
         assert_eq!(parse_state("\tstate = spawn scheduled\n"), ServiceState::Starting);
         assert_eq!(parse_state(""), ServiceState::Unknown);
+    }
+
+    /// Relancé après une erreur seulement : ni après un arrêt voulu, ni jamais lancé.
+    #[test]
+    fn sorti_en_erreur() {
+        let print = |state: &str, code: &str| format!("gui/501/x = {{\n\tstate = {state}\n\truns = 3\n\tlast exit code = {code}\n}}");
+        assert!(failed(&print("not running", "1")) && failed(&print("not running", "78: EX_CONFIG")));
+        assert!(!failed(&print("not running", "0")) && !failed(&print("not running", "(never exited)")));
+        assert!(!failed(&print("running", "1")) && !failed(&print("spawn scheduled", "1")) && !failed(""));
+    }
+
+    /// Chaque relance attend deux fois plus que la précédente, dix minutes au
+    /// plus ; un long moment sans arrêt remet à zéro.
+    #[test]
+    fn relances_de_plus_en_plus_espacees() {
+        let start = std::time::Instant::now();
+        let at = |s: u64| start + std::time::Duration::from_secs(s);
+        let mut r = Relaunch::default();
+        let mut launched = Vec::new();
+        for s in (0..4000).step_by(5) {
+            if r.due(true, at(s)) {
+                launched.push(s);
+            }
+        }
+        let waits: Vec<u64> = launched.windows(2).map(|w| w[1] - w[0]).collect();
+        assert_eq!((launched[0], &waits[..8]), (5, &[15, 25, 45, 85, 165, 325, 605, 605][..]));
+        // Reparti un instant : la suite, pas le début.
+        assert!(!r.due(false, at(4000)) && !r.due(true, at(4005)) && !r.due(true, at(4010)));
+        // Dix minutes de marche, puis un arrêt.
+        assert!(!r.due(false, at(5000)) && !r.due(true, at(5005)) && r.due(true, at(5010)));
+        // Démarrage avec l'ordinateur, ou arrêt voulu : jamais.
+        assert!((6000..9000).step_by(5).all(|s| !r.due(false, at(s))));
     }
 }
 

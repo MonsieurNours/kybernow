@@ -418,7 +418,7 @@ pub async fn kyber_call(s: &AppState, method: Method, path: &str, body: Option<s
 }
 
 /// Nouvelle connexion TCP + TLS (empreinte vérifiée) + HTTP/1.1 vers kycontroller.
-async fn connect(addr: &str, connector: tokio_rustls::TlsConnector) -> anyhow::Result<SendRequest<Body>> {
+pub(crate) async fn connect(addr: &str, connector: tokio_rustls::TlsConnector) -> anyhow::Result<SendRequest<Body>> {
     let tcp = TcpStream::connect(addr).await?;
     tcp.set_nodelay(true)?;
     let tls = connector.connect(ServerName::try_from("localhost")?, tcp).await?;
@@ -517,7 +517,7 @@ fn parse_fingerprint(text: &str) -> Option<[u8; 32]> {
     bytes.try_into().ok()
 }
 
-fn make_connector(fingerprint: [u8; 32]) -> tokio_rustls::TlsConnector {
+pub(crate) fn make_connector(fingerprint: [u8; 32]) -> tokio_rustls::TlsConnector {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()

@@ -25,7 +25,8 @@ sealed interface Shelf {
 sealed interface WakeNote {
     /** Demande partie : [by], l'ordinateur qui l'a envoyée, ou cet appareil. */
     data class Asked(val by: String?, val opens: String? = null) : WakeNote
-    data class Silent(val by: String?) : WakeNote
+    /** [text] : la phrase entière du cœur, quand la demande est partie de cet appareil. */
+    data class Silent(val by: String?, val text: String = "") : WakeNote
 }
 
 /** Un bouton de l'accueil. [plain] : à la place du bouton principal, sans son aplat (« Ne plus attendre »). */

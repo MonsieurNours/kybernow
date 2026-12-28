@@ -43,6 +43,9 @@ pub struct Settings {
     /// Veille : « Rester éveillé pendant une session ».
     #[serde(default)]
     pub power: crate::awake::PowerSettings,
+    /// Réveil entre ordinateurs (docs/reveil.md).
+    #[serde(default)]
+    pub wake: crate::wake_others::WakeSettings,
     /// Compte KyberNow rattaché (docs/comptes.md) : relais, propriétaire,
     /// clé du relais épinglée, « Accepter les comptes KyberNow ».
     #[serde(default)]
