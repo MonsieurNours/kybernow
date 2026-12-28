@@ -146,7 +146,7 @@ impl Gestion {
         match (req.path.trim_end_matches('/'), req.post) {
             ("/gestion/connexion", true) => {
                 if self.limited(req.ip) {
-                    return login(lang, &q, tabs, Some(&t(lang, "Trop d'essais : réessayez dans un quart d'heure.", "Too many attempts: try again in a quarter of an hour.")), 429);
+                    return login(lang, &q, tabs, Some(&t(lang, "Trop d’essais : réessayez dans un quart d’heure.", "Too many attempts: try again in a quarter of an hour.")), 429);
                 }
                 let typed = req.form.iter().find(|(k, _)| k == "password").map(|(_, v)| v.as_str()).unwrap_or("");
                 if !self.password_ok(cfg, typed) {
@@ -200,7 +200,7 @@ impl Gestion {
                     Ok(list) => list,
                     Err(e) => {
                         tracing::warn!("gestion : {e:#}");
-                        return page(500, lang, &t(lang, "Comptes", "Accounts"), &format!("<p>{}</p>", t(lang, "La base des comptes ne répond pas.", "The account database isn't answering.")));
+                        return page(500, lang, &t(lang, "Comptes", "Accounts"), &format!("<p>{}</p>", t(lang, "La base des comptes ne répond pas.", "The account database isn’t answering.")));
                     }
                 };
                 // « Supprimer » : une page de confirmation d'abord.
@@ -239,7 +239,7 @@ impl Gestion {
                     Ok(list) => listing(lang, &q, tabs, &list, &self.csrf(req), !who.is_empty(), req.now),
                     Err(e) => {
                         tracing::warn!("gestion : {e:#}");
-                        page(500, lang, &t(lang, "Appareils", "Devices"), &format!("<p>{}</p>", t(lang, "La base des appareils ne répond pas.", "The device database isn't answering.")))
+                        page(500, lang, &t(lang, "Appareils", "Devices"), &format!("<p>{}</p>", t(lang, "La base des appareils ne répond pas.", "The device database isn’t answering.")))
                     }
                 }
             }
@@ -269,10 +269,10 @@ impl Tabs {
         }
         let tab = |path: &str, label: String| {
             let current = if path == here { " aria-current=\"page\"" } else { "" };
-            format!("<a class=\"btn btn-ghost\" href=\"{path}{q}\"{current}>{}</a>", esc(&label))
+            format!("<a class=\"bt pt\" href=\"{path}{q}\"{current}>{}</a>", esc(&label))
         };
         format!(
-            "<nav class=\"tabs\">{} {}</nav>\n",
+            "<nav class=\"act\">{} {}</nav>\n",
             tab("/gestion", t(lang, "Appareils", "Devices")),
             tab("/gestion/comptes", t(lang, "Comptes", "Accounts"))
         )
@@ -289,19 +289,19 @@ fn page_at(status: u16, lang: Lang, title: &str, here: &str, body: &str) -> Repl
 
 fn login(lang: Lang, q: &str, tabs: Tabs, notice: Option<&str>, status: u16) -> Reply {
     let title = if tabs.devices { t(lang, "Appareils du relais", "Relay devices") } else { t(lang, "Comptes du relais", "Relay accounts") };
-    let notice = notice.map(|n| format!("<p class=\"notice\">{}</p>\n", esc(n))).unwrap_or_default();
+    let notice = notice.map(|n| format!("<p class=\"w-note\">{}</p>\n", esc(n))).unwrap_or_default();
     let body = format!(
-        "<p>{help}</p>\n{notice}<form method=\"post\" action=\"/gestion/connexion{q}\">\n<label>{label}<br><input type=\"password\" name=\"password\" autocomplete=\"current-password\" required autofocus></label>\n<p><button class=\"btn kn-primary\" type=\"submit\">{go}</button></p>\n</form>",
+        "<p>{help}</p>\n{notice}<form method=\"post\" action=\"/gestion/connexion{q}\">\n<div class=\"champ w-champ\"><label for=\"mdp\">{label}</label><input id=\"mdp\" type=\"password\" name=\"password\" autocomplete=\"current-password\" required autofocus></div>\n<p><button class=\"bt pr\" type=\"submit\">{go}</button></p>\n</form>",
         help = if tabs.devices {
             t(
                 lang,
                 "Ce relais accepte seulement les appareils que son gestionnaire a acceptés. Entrez le mot de passe du gestionnaire.",
-                "This relay only accepts the devices its manager has accepted. Enter the manager's password.",
+                "This relay only accepts the devices its manager has accepted. Enter the manager’s password.",
             )
         } else {
-            t(lang, "Cette page sert au gestionnaire du relais. Entrez le mot de passe du gestionnaire.", "This page is for the relay's manager. Enter the manager's password.")
+            t(lang, "Cette page sert au gestionnaire du relais. Entrez le mot de passe du gestionnaire.", "This page is for the relay’s manager. Enter the manager’s password.")
         },
-        label = t(lang, "Mot de passe du gestionnaire", "Manager's password"),
+        label = t(lang, "Mot de passe du gestionnaire", "Manager’s password"),
         go = t(lang, "Continuer", "Continue"),
     );
     page(status, lang, &title, &body)
@@ -321,22 +321,22 @@ fn listing(lang: Lang, q: &str, tabs: Tabs, list: &[crate::approval::Device], cs
                     .iter()
                     .map(|(action, label)| {
                         format!(
-                            "<form method=\"post\" action=\"/gestion{q}\" style=\"display:inline\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"code\" value=\"{code}\"><button class=\"btn {class}\" type=\"submit\" name=\"action\" value=\"{action}\">{label}</button></form> ",
+                            "<form method=\"post\" action=\"/gestion{q}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"code\" value=\"{code}\"><button class=\"bt {class}\" type=\"submit\" name=\"action\" value=\"{action}\">{label}</button></form> ",
                             code = esc(&d.code),
-                            class = if *action == "accepter" { "kn-primary" } else { "btn-ghost" },
+                            class = if *action == "accepter" { "pr pt" } else { "pt" },
                             label = esc(label),
                         )
                     })
                     .collect();
                 format!(
-                    "<li><p><b class=\"mono\">{code}</b> — {kind}{name}{version}<br><small>{seen} · {ip}</small></p>\n<p>{buttons}</p></li>\n",
+                    "<li><div><b class=\"mono\">{code}</b> — {kind}{name}{version}<small>{seen} · {ip}</small></div><div class=\"act\">{buttons}</div></li>\n",
                     code = esc(&d.code),
                     seen = esc(&seen(lang, d.last_seen, now)),
                     ip = esc(&d.ip),
                 )
             })
             .collect();
-        let rows = if rows.is_empty() { format!("<p class=\"help\">{}</p>", esc(empty)) } else { format!("<ul class=\"plain\">\n{rows}</ul>") };
+        let rows = if rows.is_empty() { format!("<p class=\"w-aide\">{}</p>", esc(empty)) } else { format!("<ul class=\"w-liste\">\n{rows}</ul>") };
         format!("<h2>{}</h2>\n{rows}\n", esc(heading))
     };
     let accept = t(lang, "Accepter", "Accept");
@@ -347,7 +347,7 @@ fn listing(lang: Lang, q: &str, tabs: Tabs, list: &[crate::approval::Device], cs
         nav = tabs.nav(lang, q, "/gestion"),
         help = t(
             lang,
-            "Chaque app et chaque Station donne son code à sa première connexion (« Code de l'appareil »). Comparez-le avec celui qu'affiche l'appareil avant d'accepter. Retirer un appareil l'oublie : il redemandera.",
+            "Chaque app et chaque Station donne son code à sa première connexion (« Code de l’appareil »). Comparez-le avec celui qu’affiche l’appareil avant d’accepter. Retirer un appareil l’oublie : il redemandera.",
             "Each app and each Station gives its code on its first connection (“Device code”). Compare it with the one the device shows before accepting. Removing a device forgets it: it will ask again.",
         ),
         pending = section(Status::Pending, &t(lang, "En attente", "Waiting"), &t(lang, "Aucune demande.", "No request."), &[("accepter", &accept), ("refuser", &deny)]),
@@ -364,7 +364,7 @@ fn sign_out(lang: Lang, q: &str, by_account: bool) -> String {
         return String::new();
     }
     format!(
-        "<form method=\"post\" action=\"/gestion/deconnexion{q}\"><button class=\"btn btn-ghost\" type=\"submit\">{}</button></form>",
+        "<form method=\"post\" action=\"/gestion/deconnexion{q}\"><button class=\"bt pt\" type=\"submit\">{}</button></form>",
         t(lang, "Se déconnecter", "Sign out")
     )
 }
@@ -372,10 +372,10 @@ fn sign_out(lang: Lang, q: &str, by_account: bool) -> String {
 /// Un formulaire d'une action sur un compte.
 fn account_form(q: &str, csrf: &str, email: &str, action: &str, label: &str, primary: bool) -> String {
     format!(
-        "<form method=\"post\" action=\"/gestion/comptes{q}\" style=\"display:inline\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"email\" value=\"{email}\"><button class=\"btn {class}\" type=\"submit\" name=\"action\" value=\"{action}\">{label}</button></form> ",
+        "<form method=\"post\" action=\"/gestion/comptes{q}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"email\" value=\"{email}\"><button class=\"bt {class}\" type=\"submit\" name=\"action\" value=\"{action}\">{label}</button></form> ",
         csrf = esc(csrf),
         email = esc(email),
-        class = if primary { "kn-primary" } else { "btn-ghost" },
+        class = if primary { "pr pt" } else { "pt" },
         label = esc(label),
     )
 }
@@ -388,11 +388,11 @@ fn account_list(lang: Lang, q: &str, tabs: Tabs, list: &[(crate::accounts::store
         "suspendu" => t(lang, "Compte suspendu : ses sessions sont fermées.", "Account suspended: its sessions are closed."),
         "repris" => t(lang, "Compte réactivé : il peut se reconnecter.", "Account turned back on: it can sign in again."),
         "supprime" => t(lang, "Compte supprimé.", "Account deleted."),
-        "soi" => t(lang, "Vous ne pouvez pas suspendre ni supprimer votre propre compte ici.", "You can't suspend or delete your own account here."),
-        "erreur" => t(lang, "Ce compte n'a pas changé : réessayez.", "This account didn't change: try again."),
+        "soi" => t(lang, "Vous ne pouvez pas suspendre ni supprimer votre propre compte ici.", "You can’t suspend or delete your own account here."),
+        "erreur" => t(lang, "Ce compte n’a pas changé : réessayez.", "This account didn’t change: try again."),
         _ => String::new(),
     };
-    let notice = if notice.is_empty() { notice } else { format!("<p class=\"notice\" role=\"status\">{}</p>\n", esc(&notice)) };
+    let notice = if notice.is_empty() { notice } else { format!("<p class=\"w-note\" role=\"status\">{}</p>\n", esc(&notice)) };
     let rows: String = list
         .iter()
         .map(|(a, sso)| {
@@ -413,27 +413,27 @@ fn account_list(lang: Lang, q: &str, tabs: Tabs, list: &[(crate::accounts::store
                     account_form(q, csrf, &a.email, "suspendre", &t(lang, "Suspendre", "Suspend"), false)
                 };
                 format!(
-                    "{toggle}<a class=\"btn btn-ghost\" href=\"/gestion/comptes{q}&amp;supprimer={email}\">{delete}</a>",
+                    "{toggle}<a class=\"bt pt\" href=\"/gestion/comptes{q}&amp;supprimer={email}\">{delete}</a>",
                     email = esc(&crate::accounts::pages::pct(&a.email)),
                     delete = t(lang, "Supprimer…", "Delete…"),
                 )
             };
             format!(
-                "<li><p>{name}<span class=\"mono\">{email}</span>{state}<br><small>{how} · {last}</small></p>\n<p>{actions}</p></li>\n",
+                "<li><div>{name}<span class=\"mono\">{email}</span>{state}<small>{how} · {last}</small></div><div class=\"act\">{actions}</div></li>\n",
                 email = esc(&a.email),
                 how = esc(&how),
                 last = esc(&last),
             )
         })
         .collect();
-    let rows = if rows.is_empty() { format!("<p class=\"help\">{}</p>", t(lang, "Aucun compte.", "No account.")) } else { format!("<ul class=\"plain\">\n{rows}</ul>") };
+    let rows = if rows.is_empty() { format!("<p class=\"w-aide\">{}</p>", t(lang, "Aucun compte.", "No account.")) } else { format!("<ul class=\"w-liste\">\n{rows}</ul>") };
     let body = format!(
         "{nav}<p>{help}</p>\n{notice}{rows}\n{out}",
         nav = tabs.nav(lang, q, "/gestion/comptes"),
         help = esc(&t(
             lang,
             "Suspendre un compte ferme ses sessions (navigateurs et apps) et refuse ses connexions ; ses ordinateurs et ses droits restent, « Reprendre » le rouvre. Supprimer efface le compte et ses données, comme « Supprimer le compte » de la personne.",
-            "Suspending an account closes its sessions (browsers and apps) and refuses its sign-ins; its computers and rights stay, “Turn back on” reopens it. Deleting erases the account and its data, like the person's own “Delete account”.",
+            "Suspending an account closes its sessions (browsers and apps) and refuses its sign-ins; its computers and rights stay, “Turn back on” reopens it. Deleting erases the account and its data, like the person’s own “Delete account”.",
         )),
         out = sign_out(lang, q, !who.is_empty()),
     );
@@ -444,13 +444,13 @@ fn account_list(lang: Lang, q: &str, tabs: Tabs, list: &[(crate::accounts::store
 fn confirm_delete(lang: Lang, q: &str, tabs: Tabs, a: &crate::accounts::store::Account, csrf: &str) -> Reply {
     let title = t(lang, "Supprimer ce compte ?", "Delete this account?");
     let body = format!(
-        "{nav}<p><span class=\"mono\">{email}</span></p>\n<p>{help}</p>\n<p>{delete}<a class=\"btn btn-ghost\" href=\"/gestion/comptes{q}\">{cancel}</a></p>",
+        "{nav}<p><span class=\"mono\">{email}</span></p>\n<p>{help}</p>\n<div class=\"act\">{delete}<a class=\"bt pt\" href=\"/gestion/comptes{q}\">{cancel}</a></div>",
         nav = tabs.nav(lang, q, "/gestion/comptes"),
         email = esc(&a.email),
         help = esc(&t(
             lang,
-            "Le compte, ses sessions, ses passkeys, ses appareils connectés et son journal sont effacés ; ses ordinateurs sont détachés. La personne reçoit l'e-mail « Compte supprimé ». On ne revient pas en arrière : pour couper l'accès sans rien effacer, suspendez-le plutôt.",
-            "The account, its sessions, passkeys, connected devices and log are erased; its computers are detached. The person gets the “Account deleted” email. There's no going back: to cut access without erasing anything, suspend it instead.",
+            "Le compte, ses sessions, ses passkeys, ses appareils connectés et son journal sont effacés ; ses ordinateurs sont détachés. La personne reçoit l’e-mail « Compte supprimé ». On ne revient pas en arrière : pour couper l’accès sans rien effacer, suspendez-le plutôt.",
+            "The account, its sessions, passkeys, connected devices and log are erased; its computers are detached. The person gets the “Account deleted” email. There’s no going back: to cut access without erasing anything, suspend it instead.",
         )),
         delete = account_form(q, csrf, &a.email, "supprimer", &t(lang, "Supprimer définitivement", "Delete for good"), true),
         cancel = t(lang, "Annuler", "Cancel"),
@@ -475,7 +475,7 @@ fn last_sign_in(lang: Lang, at: i64, now: i64) -> String {
 fn seen(lang: Lang, at: i64, now: i64) -> String {
     let ago = (now - at).max(0);
     match (lang, ago) {
-        (Lang::Fr, a) if a < 60 => "Vu à l'instant".into(),
+        (Lang::Fr, a) if a < 60 => "Vu à l’instant".into(),
         (Lang::En, a) if a < 60 => "Seen just now".into(),
         (Lang::Fr, a) if a < 3600 => format!("Vu il y a {} min", a / 60),
         (Lang::En, a) if a < 3600 => format!("Seen {} min ago", a / 60),
@@ -507,7 +507,7 @@ mod tests {
         std::fs::write(&pw, "cheval agrafe\n").unwrap();
         let cfg = AccessConfig { approval: true, password_file: Some(pw), ..AccessConfig::default() };
         let a = Approvals::memory();
-        a.arrive(&Arrival { code: "KQ7M-4XPA", kind: Kind::App, name: "PC de l'accueil", version: "0.11.11", ip: "192.0.2.9" }, 900).unwrap();
+        a.arrive(&Arrival { code: "KQ7M-4XPA", kind: Kind::App, name: "PC de l’accueil", version: "0.11.11", ip: "192.0.2.9" }, 900).unwrap();
         let g = Gestion::new();
         // Sans session : le formulaire du mot de passe.
         let r = g.handle(&req(false, "/gestion", &[], &[]), &cfg, Some(&a), None);
@@ -520,7 +520,7 @@ mod tests {
         let value = r.cookies[0].split(';').next().unwrap().split_once('=').unwrap().1.to_string();
         let jar = pairs(&[(COOKIE, &value)]);
         let page = g.handle(&req(false, "/gestion", &[], &jar), &cfg, Some(&a), None).html.unwrap();
-        assert!(page.contains("KQ7M-4XPA") && page.contains("PC de l&#39;accueil") && page.contains("Vu il y a 1 min"), "{page}");
+        assert!(page.contains("KQ7M-4XPA") && page.contains("PC de l’accueil") && page.contains("Vu il y a 1 min"), "{page}");
         let csrf = g.csrf(&req(false, "/gestion", &[], &jar));
         assert!(page.contains(&csrf));
         // Une décision sans jeton : refusée ; avec : faite.

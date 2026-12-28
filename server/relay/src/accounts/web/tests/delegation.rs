@@ -42,7 +42,7 @@ fn administrer_delegue_borne_et_retire_en_cascade() {
     let mut zoe = person(&w, "zoe@exemple.org", "Zoé", "192.0.2.22");
     with_totp(&w, &mut zoe, "zoe@exemple.org");
     zoe.post(&format!("{path}?lang=fr"), &[]);
-    assert_eq!(grant_end(&w, &st, "zoe@exemple.org"), Some(Some(xav_end)), "le second compte n'a pas Administrer pour toujours");
+    assert_eq!(grant_end(&w, &st, "zoe@exemple.org"), Some(Some(xav_end)), "le second compte n’a pas Administrer pour toujours");
     // Un deuxième lien, pas encore accepté.
     let r = xav.post("/compte/ordinateur/liens/creer?lang=fr", &[("id", &st), ("jours", "7"), ("session", "1")]);
     let pending = between(html(&r), "<p class=\"token\">https://share.test", "<").to_string();
@@ -51,7 +51,7 @@ fn administrer_delegue_borne_et_retire_en_cascade() {
     let grant = w.acc.db().grants_of(&st).unwrap().into_iter().find(|g| matches!(g.subject, crate::accounts::people::Subject::Person { account, .. } if account == xav_id)).unwrap();
     ana.post("/compte/ordinateur/retirer?lang=fr", &[("id", &st), ("acces", &grant.id.to_string())]);
     for who in ["xav@exemple.org", "yan@exemple.org", "zoe@exemple.org"] {
-        assert_eq!(grant_end(&w, &st, who), None, "{who} n'a plus rien");
+        assert_eq!(grant_end(&w, &st, who), None, "{who} n’a plus rien");
     }
     let mut sam = person(&w, "sam@exemple.org", "Sam", "192.0.2.23");
     let r = sam.post(&format!("{pending}?lang=fr"), &[]);
@@ -68,13 +68,13 @@ fn quitter_l_equipe_retire_les_droits_sur_ses_ordinateurs() {
     let org = db.create_org("Atelier", Kind::Team, ana, T0).unwrap();
     db.set_member(org.id, bob, Role::Member, T0).unwrap();
     db.attach_station_to_org("st-org", "Rendu", org.id, Some(ana), None, T0).unwrap();
-    db.attach_station("st-ana", "PC d'Ana", ana, ana, T0).unwrap();
+    db.attach_station("st-ana", "PC d’Ana", ana, ana, T0).unwrap();
     let session = Rights::new([Right::Session]);
     db.grant_person("st-org", bob, &session, None, ana, T0).unwrap();
     db.grant_person("st-ana", bob, &session, None, ana, T0).unwrap();
     assert!(db.remove_member(org.id, bob, T0).unwrap());
-    assert!(db.granted_rights(bob, "st-org", T0).unwrap().is_empty(), "l'ordinateur de l'équipe n'est plus ouvert");
-    assert_eq!(db.granted_rights(bob, "st-ana", T0).unwrap(), session, "celui d'Ana, hors de l'équipe, reste");
+    assert!(db.granted_rights(bob, "st-org", T0).unwrap().is_empty(), "l’ordinateur de l’équipe n’est plus ouvert");
+    assert_eq!(db.granted_rights(bob, "st-ana", T0).unwrap(), session, "celui d’Ana, hors de l’équipe, reste");
 }
 
 #[test]

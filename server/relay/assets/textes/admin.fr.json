@@ -1,0 +1,601 @@
+{
+  "title": "KyberNow Admin",
+  "signOut": "Se déconnecter d’Admin",
+  "nav": {
+    "home": "Accueil",
+    "access": "Accès",
+    "network": "Réseau",
+    "security": "Sécurité",
+    "help": "Dépannage"
+  },
+  "home": {
+    "status": {
+      "good": {
+        "label": "Tout va bien",
+        "text": "La Station est à jour et vos appareils peuvent se connecter.",
+        "checked": "Vérifié il y a {duree}"
+      },
+      "watch": {
+        "label": "Un point à voir",
+        "text": "Le relais ne répond pas. Pour le moment, vos appareils ne se connectent que chez vous.",
+        "action": "Voir le réseau"
+      },
+      "problem": {
+        "label": "Un problème à régler",
+        "text": "L’horloge de cet ordinateur retarde de {duree}. Hors de chez vous, vos appareils sont refusés.",
+        "action": "Voir comment la régler"
+      }
+    },
+    "session": {
+      "title": "En ce moment",
+      "none": "Personne n’est connecté.",
+      "active": "{appareil} · depuis {duree}",
+      "end": "Mettre fin à la session"
+    },
+    "access": {
+      "title": "Qui a accès",
+      "guests": "Aucun invité",
+      "action": "Gérer les accès"
+    },
+    "away": {
+      "title": "Hors de chez vous",
+      "on": "Accès activé",
+      "off": "Accès coupé",
+      "relay": "Par {relais}",
+      "action": "Régler le réseau"
+    },
+    "security": {
+      "title": "Sécurité",
+      "password": "Mot de passe d’Admin défini",
+      "attempts": "Aucun accès bloqué",
+      "remote": "Admin à distance coupé",
+      "action": "Voir la sécurité"
+    },
+    "events": {
+      "title": "Événements récents",
+      "action": "Voir tous les événements",
+      "empty": "Les connexions et les changements s’afficheront ici."
+    },
+    "daily": {
+      "text": "Les écrans, le son et le prêt se règlent dans Link, sur un appareil de confiance.",
+      "action": "Ouvrir Link"
+    }
+  },
+  "request": {
+    "title": "{appareil} demande l’accès",
+    "code": "Code affiché sur l’appareil",
+    "help": "Acceptez seulement si les deux codes sont identiques.",
+    "accept": "Accepter cet appareil",
+    "refuse": "Refuser"
+  },
+  "access": {
+    "title": "Accès",
+    "text": "Les appareils et les personnes qui peuvent ouvrir cet ordinateur.",
+    "add": "Ajouter un appareil",
+    "invite": "Inviter à distance",
+    "devices": {
+      "title": "Appareils"
+    },
+    "accounts": {
+      "title": "Comptes"
+    },
+    "guests": {
+      "title": "Invités",
+      "empty": "Aucun invité en ce moment.",
+      "help": "Un invité perd son accès à la fin du partage."
+    },
+    "trust": {
+      "label": "Appareil de confiance",
+      "help": "Il peut changer les réglages de l’ordinateur, le redémarrer et le mettre à jour.",
+      "give": "Faire confiance à cet appareil",
+      "remove": "Retirer ce droit",
+      "confirm": "Faire confiance à {appareil} ? Toute personne qui s’en sert pourra changer les réglages de l’ordinateur."
+    },
+    "remove": "Retirer l’accès",
+    "removeConfirm": "Retirer l’accès de {appareil} ? Il faudra comparer un nouveau code pour l’ajouter."
+  },
+  "network": {
+    "title": "Réseau",
+    "text": "Comment vos appareils joignent cet ordinateur.",
+    "local": {
+      "label": "Sur votre réseau",
+      "value": "Relié par câble"
+    },
+    "away": {
+      "label": "Accès hors de chez vous",
+      "help": "Vos appareils passent par le relais quand ils sont sur un autre réseau."
+    },
+    "relay": {
+      "label": "Relais",
+      "help": "Laissez vide pour ne pas en utiliser.",
+      "ok": "Relais joint",
+      "down": "Relais injoignable"
+    },
+    "ports": {
+      "label": "Ports réseau",
+      "help": "Si vous changez le port de l’image, il faudra ajouter de nouveau l’ordinateur sur vos appareils."
+    }
+  },
+  "security": {
+    "title": "Sécurité",
+    "text": "Ce qui protège cet ordinateur.",
+    "password": {
+      "label": "Mot de passe d’Admin",
+      "help": "Le changer ferme les autres sessions d’Admin.",
+      "action": "Changer le mot de passe"
+    },
+    "remote": {
+      "label": "Admin à distance",
+      "help": "Pour ouvrir Admin hors de chez vous, avec une clé gardée par votre téléphone."
+    },
+    "accounts": {
+      "label": "Accepter les comptes KyberNow",
+      "help": "Coupé, seuls vos appareils ajoutés par code et les personnes que vous invitez peuvent entrer."
+    },
+    "blocked": {
+      "label": "Accès bloqués",
+      "none": "Aucun",
+      "help": "Après dix essais faux, une adresse est bloquée pendant 10 minutes."
+    }
+  },
+  "help": {
+    "title": "Dépannage",
+    "text": "Pour comprendre ce qui ne marche pas.",
+    "restart": {
+      "label": "Redémarrer la Station",
+      "help": "Environ 30 secondes. La session en cours sera coupée."
+    },
+    "displays": {
+      "label": "Rallumer les écrans",
+      "help": "Si les écrans de l’ordinateur restent noirs après une session."
+    },
+    "rollback": {
+      "label": "Revenir à la version précédente",
+      "help": "La Station redémarre. Comptez une minute environ."
+    },
+    "log": {
+      "label": "Journal",
+      "help": "À joindre à votre message si vous nous demandez de l’aide.",
+      "action": "Télécharger le journal"
+    }
+  },
+  "events": {
+    "session": {
+      "text": "{appareil} s’est connectée"
+    },
+    "loanEnd": {
+      "text": "{personne} a rendu l’ordinateur"
+    },
+    "loan": {
+      "text": "Ordinateur prêté à {personne}"
+    },
+    "recording": {
+      "text": "Enregistrement terminé, {duree}"
+    },
+    "paired": {
+      "text": "{appareil} a reçu son accès"
+    },
+    "blocked": {
+      "text": "Accès hors de chez vous bloqué 10 min après trop d’essais"
+    }
+  },
+  "features": {
+    "web": {
+      "ouvre": "Ouvrir dans le navigateur",
+      "onglet": "{n}, dans un nouvel onglet",
+      "libre": "KyberNow Link s’ouvre dans un nouvel onglet.",
+      "pris": "{n} est en session. Ouvrir ici y mettra fin.",
+      "ouvert": "Ouvert dans un autre onglet.",
+      "ici": "Navigateur · à l’instant",
+      "link": "Ouvrir l’app KyberNow Link"
+    },
+    "inactif": {
+      "titre": "Sessions inactives",
+      "aide": "Pour qu’une session oubliée ne garde pas l’ordinateur occupé.",
+      "choix": {
+        "0": "Jamais",
+        "1": "15 min",
+        "2": "30 min",
+        "3": "60 min"
+      },
+      "jamais": "Une session dure jusqu’à ce que quelqu’un y mette fin.",
+      "geste": "Dernier geste",
+      "avis": "« Vous êtes toujours là ? »",
+      "fin": "Fin",
+      "min": "{n} min",
+      "ligne": "Après {a} min sans geste, un avis s’affiche. La session s’arrête à {b} min.",
+      "compte": "Comptent comme un geste : le clavier, la souris, la manette, le toucher et le stylet. Un film qui joue ne compte pas.",
+      "cas": {
+        "0": "Un invité inactif part seul. Les autres restent.",
+        "1": "Un prêt inactif rend l’ordinateur.",
+        "2": "Un enregistrement en cours repousse la fin."
+      }
+    },
+    "reveil": {
+      "titre": "Réveil des autres ordinateurs",
+      "droit": "Cet ordinateur peut les réveiller",
+      "aide": "Tant qu’il est allumé, il peut en réveiller un autre du même réseau, même quand vous êtes loin.",
+      "coupe": "Coupé, un ordinateur éteint se rallume sur place.",
+      "qui": "Lesquels",
+      "autorise": "{n} peut être réveillé d’ici",
+      "reveiller": "Réveiller",
+      "envoye": "Demande envoyée par {n}",
+      "ligne": "{n} est en ligne",
+      "rien": "Toujours pas de réponse",
+      "encore": "Réessayer",
+      "derniere": "Dernière demande",
+      "hier": "{quand}, depuis {appareil}. {n} était en ligne {duree} après.",
+      "now": "À l’instant, depuis Admin.",
+      "enligne": "En ligne",
+      "horsligne": "Hors ligne"
+    },
+    "direct": {
+      "titre": "Connexion directe",
+      "aide": "Plus rapide quand elle est possible, sans port à ouvrir. L’autre appareil voit votre adresse IP.",
+      "coupe": "Coupée : hors de chez vous, tout passe par le relais.",
+      "avant": "Allumez d’abord l’accès hors de chez vous.",
+      "invites": "Vos invités",
+      "invitesA": "Ils passent toujours par le relais. Ils ne voient pas votre adresse IP.",
+      "chemin": "Directe",
+      "relais": "Par le relais"
+    },
+    "pads": {
+      "titre": "Manettes",
+      "neuf": "Pilote DualSense installé",
+      "vieux": "Ancien pilote en service",
+      "cours": "Installation du pilote…",
+      "neufA": "Les jeux reconnaissent votre DualSense comme si elle était branchée à l’ordinateur.",
+      "vieuxA": "Les jeux voient une manette Xbox ou PS4, sans les gâchettes adaptatives de la DualSense.",
+      "marche": {
+        "0": "Gyroscope",
+        "1": "Pavé tactile",
+        "2": "Gâchettes adaptatives"
+      },
+      "revenir": "Revenir à l’ancien pilote",
+      "installer": "Installer le pilote DualSense",
+      "demande": "Revenir à l’ancien pilote ? Vos manettes se déconnecteront quelques secondes et les gâchettes adaptatives ne marcheront plus.",
+      "oui": "Revenir à l’ancien",
+      "triche": "Jeux en ligne",
+      "tricheA": "Certains anti-triches refusent les manettes virtuelles. Si un jeu ne démarre plus ou ignore votre manette, revenez à l’ancien pilote."
+    },
+    "cpt": {
+      "titre": "Vos ordinateurs",
+      "relais": "Votre relais",
+      "sortir": "Se déconnecter du compte",
+      "retour": "Vos ordinateurs",
+      "dernier": "Ouvert {quand}, pendant {duree}",
+      "admin": "Ouvrir Admin",
+      "adminC": "Admin",
+      "adminDe": "Ouvrir Admin de {n}",
+      "note": "« Ouvrir dans le navigateur » affiche l’écran de l’ordinateur. « Ouvrir Admin » mène à ses réglages.",
+      "cherche": "Chercher un ordinateur",
+      "rien": "Aucun ordinateur à ce nom.",
+      "quand": "Ouvrir quand même",
+      "confirme": "La session de {n} s’arrêtera tout de suite. Prévenez avant d’ouvrir.",
+      "annuler": "Annuler",
+      "fermer": "Fermer"
+    },
+    "etat": {
+      "libre": "En ligne",
+      "ouvert": "Ouvert dans un autre onglet",
+      "pris": "{p} s’en sert depuis {duree}",
+      "prete": "Prêté à {p} jusqu’à {heure}",
+      "preteA": "Vous pourrez l’ouvrir ensuite.",
+      "eteint": "Hors ligne",
+      "peut": "{r} peut le réveiller.",
+      "peutPas": "Aucun ordinateur allumé de son réseau ne peut le réveiller.",
+      "droit": "Vous n’y avez pas accès",
+      "droitA": "{p} le gère et peut vous l’ouvrir."
+    },
+    "aide": {
+      "restart": "Redémarrer",
+      "displays": "Rallumer",
+      "rollback": "Revenir",
+      "log": "Télécharger"
+    }
+  },
+  "common": {
+    "cancel": "Annuler",
+    "remove": "Retirer",
+    "delete": "Supprimer",
+    "copyTheLink": "Copier le lien",
+    "linkCopied": "Lien copié",
+    "close": "Fermer",
+    "done": "Terminé",
+    "save": "Enregistrer",
+    "continue": "Continuer",
+    "add": "Ajouter",
+    "edit": "Modifier",
+    "back": "Retour",
+    "or": "ou"
+  },
+  "signIn": {
+    "openAdmin": "Ouvrir Admin",
+    "theSettingsOfThisComputer": "Les réglages de cet ordinateur. Le mot de passe a été choisi à l’installation.",
+    "adminPassword": "Mot de passe d’Admin",
+    "thatIsntTheRightPassword": "Ce n’est pas le bon mot de passe. Il vous reste 7 essais.",
+    "tooManyTriesTryAgain": "Trop d’essais. Réessayez dans 9 min.",
+    "thisAddressIsBlockedFor": "Cette adresse est bloquée pendant 10 min après dix essais. Vos appareils, eux, peuvent toujours se connecter.",
+    "continueWithYourKybernowAccount": "Continuer avec votre compte KyberNow",
+    "ifYourAccountHasThe": "Si votre compte a le droit Administrer sur cet ordinateur.",
+    "forgottenYourPassword": "Mot de passe oublié ?",
+    "chooseAnotherPassword": "Choisir un autre mot de passe",
+    "youDoThisOnThe": "Cela se fait sur l’ordinateur lui-même, pour que personne ne puisse le changer de loin.",
+    "onClickTheKybernowStation": "Sur {ordinateur}, cliquez sur l’icône KyberNow Station, près de l’horloge.",
+    "chooseResetTheAdminPassword": "Choisissez « Réinitialiser le mot de passe d’Admin ».",
+    "comeBackHereThisPage": "Revenez ici : cette page vous demandera d’en choisir un nouveau.",
+    "yourDevicesAndTheirAccess": "Vos appareils et leurs accès ne changent pas.",
+    "chooseTheAdminPassword": "Choisissez le mot de passe d’Admin",
+    "thisIsTheFirstTime": "C’est la première fois qu’on ouvre Admin sur cet ordinateur. Le code prouve que vous y avez accès.",
+    "codeShownOnTheComputer": "Code affiché sur l’ordinateur",
+    "clickTheKybernowStationIcon": "Cliquez sur l’icône KyberNow Station, près de l’horloge, puis sur « Code pour ouvrir Admin ».",
+    "newPassword": "Nouveau mot de passe",
+    "atLeast10Characters": "10 caractères au moins.",
+    "theSameOneAgain": "Le même, une seconde fois",
+    "saveAndOpenAdmin": "Enregistrer et ouvrir Admin",
+    "thisIsntTheRightCode": "Ce code n’est pas le bon. Regardez de nouveau sur l’ordinateur : il change toutes les 10 min.",
+    "theTwoPasswordsAreDifferent": "Les deux mots de passe sont différents.",
+    "changeTheAdminPassword": "Changer le mot de passe d’Admin",
+    "theOtherAdminSessionsWill": "Les autres sessions d’Admin seront fermées. Vos appareils gardent leur accès.",
+    "currentPassword": "Mot de passe actuel",
+    "connectionEncryptedWithThisComputers": "Connexion chiffrée par le certificat de cet ordinateur. Votre navigateur peut le signaler, c’est attendu."
+  },
+  "remoteKeys": {
+    "remoteAdmin": "Admin à distance",
+    "toOpenTheseSettingsWhen": "Pour ouvrir ces réglages quand vous n’êtes pas chez vous.",
+    "openAdminAwayFromHome": "Ouvrir Admin hors de chez vous",
+    "withYourKybernowAccountAnd": "Avec votre compte KyberNow et une clé gardée par votre téléphone ou votre trousseau.",
+    "yourKeys": "Vos clés",
+    "theRelayCarriesTheConnection": "Le relais fait passer la connexion. La clé prouve à l’ordinateur que c’est bien vous : le relais ne peut pas ouvrir Admin à votre place.",
+    "noKeyYetWithoutOne": "Aucune clé pour l’instant. Sans elle, Admin ne s’ouvre pas de loin.",
+    "addAKey": "Ajouter une clé",
+    "scanThisQrCodeWith": "Scannez ce QR code avec le téléphone qui gardera la clé.",
+    "itWorksOnlyOnceFor": "Il sert une seule fois, encore pendant {t}.",
+    "openOnThisDevice": "Ouvrir sur cet appareil",
+    "aKeyCanOnlyBe": "Une clé s’ajoute seulement chez vous, sur le même réseau.",
+    "theKeyOnHasBeen": "La clé de {appareil} est ajoutée.",
+    "removeThisKeyWillNo": "Retirer cette clé ? {appareil} ne pourra plus ouvrir Admin de loin."
+  },
+  "addDevice": {
+    "addADevice": "Ajouter un appareil",
+    "itDependsOnWhereIt": "Tout dépend d’où il se trouve.",
+    "itIsAtHome": "Il est chez vous",
+    "theDeviceIsOnThe": "L’appareil est sur le même réseau. Vous comparez un code, et il garde son accès tant que vous ne le retirez pas.",
+    "addItHere": "Ajouter ici",
+    "itIsSomewhereElse": "Il est ailleurs",
+    "youPrepareAnInvitationA": "Vous préparez une invitation : un code et un mot de passe à envoyer. L’accès s’arrête à la date que vous choisissez.",
+    "prepareAnInvitation": "Préparer une invitation",
+    "isItForSomebodyElse": "C’est pour quelqu’un d’autre ?",
+    "lendTheComputerToA": "Prêter l’ordinateur à un ami",
+    "shareItWithAKybernow": "Partager avec un compte KyberNow",
+    "whatEachOneCanDo": "Ce que chacun peut faire",
+    "byInvitation": "Par invitation",
+    "addedDevice": "Appareil ajouté",
+    "trustedDevice": "Appareil de confiance",
+    "openTheComputer": "Ouvrir l’ordinateur",
+    "changeTheComputersSettings": "Changer les réglages de l’ordinateur",
+    "restartItUpdateIt": "Le redémarrer, le mettre à jour",
+    "endOfAccess": "Fin de l’accès",
+    "onTheDateChosen": "À la date choisie",
+    "whenYouRemoveIt": "Quand vous le retirez",
+    "yes": "Oui",
+    "no": "Non",
+    "openKybernowLinkOnThe": "Ouvrez KyberNow Link sur l’appareil",
+    "choose": "Choisissez {ordinateur}",
+    "compareTheCode": "Comparez le code",
+    "theSameCodeMustAppear": "Le même code doit s’afficher sur l’appareil et ici.",
+    "isAskingForAccess": "{appareil} demande l’accès",
+    "onYourNetworkAgo": "{modele} · sur votre réseau · il y a {duree}",
+    "theCodesMatch": "Les codes sont identiques",
+    "thisIsntMyDevice": "Ce n’est pas mon appareil",
+    "doesntItShowUp": "Il n’apparaît pas ?",
+    "whatCanDo": "Que pourra faire {appareil} ?",
+    "playWorkChooseItsPicture": "Jouer, travailler, choisir son image et son débit. Convient à la plupart des appareils.",
+    "makeItATrustedDevice": "En faire un appareil de confiance",
+    "itCanAlsoChangeThe": "Il pourra aussi changer les réglages de l’ordinateur, le redémarrer et le mettre à jour. Pour un appareil que vous êtes seul à utiliser.",
+    "addTheDevice": "Ajouter l’appareil",
+    "youCanChangeYourMind": "Vous pourrez changer d’avis dans Accès.",
+    "theDeviceCantSeeThe": "L’appareil ne voit pas l’ordinateur",
+    "itIsOnAnotherWi": "Il est sur un autre Wi-Fi, ou passe par un VPN. Scannez ce QR code avec l’appareil, ou collez le lien dans KyberNow Link.",
+    "useAQrCodeOr": "Utiliser un QR code ou un lien",
+    "whatTheLinkContains": "Ce que contient le lien",
+    "theAddressOfThisComputer": "L’adresse de cet ordinateur et l’empreinte de son certificat, pour que l’app reconnaisse le bon ordinateur. Aucun mot de passe.",
+    "inviteADevice": "Inviter un appareil",
+    "thePersonWillEnterThe": "La personne entrera le code, puis le mot de passe, dans KyberNow Link.",
+    "nameSoYouCanTell": "Nom, pour vous y retrouver",
+    "endDates": {
+      "0": "Demain",
+      "1": "Dans 7 jours",
+      "2": "Dans 30 jours"
+    },
+    "anInvitationNeverAllowsAnyone": "Une invitation ne donne jamais le droit de changer vos réglages. L’accès hors de chez vous s’allume avec elle.",
+    "createTheInvitation": "Créer l’invitation",
+    "theInvitationIsReady": "L’invitation est prête",
+    "sendTheCodeAndThe": "Envoyez le code et le mot de passe séparément, par exemple l’un par message et l’autre de vive voix.",
+    "code": "Code",
+    "password": "Mot de passe",
+    "writeItDownNowIt": "Notez-le maintenant : il ne sera plus montré.",
+    "validUntilForFiveDevices": "Valable jusqu’au {date}, pour cinq appareils au plus."
+  },
+  "account": {
+    "kybernowAccount": "Compte KyberNow",
+    "toFindThisComputerOn": "Pour retrouver cet ordinateur sur tous vos appareils et l’ouvrir à d’autres personnes. Facultatif.",
+    "thisComputerIsntLinkedTo": "Cet ordinateur n’est rattaché à aucun compte",
+    "devicesYouAddedWithA": "Vos appareils ajoutés par code marchent sans lui.",
+    "linkToYourAccount": "Rattacher à votre compte",
+    "createAnAccount": "Créer un compte",
+    "finishInTheOtherTab": "Terminez dans l’autre onglet",
+    "signInToYourAccount": "Connectez-vous à votre compte, puis confirmez. Cette page se met à jour toute seule.",
+    "openTheTabAgain": "Rouvrir l’onglet",
+    "chooseARelayFirst": "Choisissez d’abord un relais",
+    "itIsTheRelayThat": "C’est lui qui garde les comptes. Le réglage se trouve dans Réseau.",
+    "viewTheNetwork": "Voir le réseau",
+    "linkedToSAccount": "Rattaché au compte de {personne}",
+    "throughSince": "Par {relais}, depuis le {date}.",
+    "manageAccessOnTheRelay": "Gérer les accès sur le relais",
+    "unlink": "Détacher",
+    "unlinkPeopleWhoCameIn": "Détacher {ordinateur} ? Les personnes entrées avec un compte ne pourront plus l’ouvrir. Vos appareils ajoutés par code gardent leur accès.",
+    "cameInWithAnAccount": "Entrés avec un compte",
+    "blockingHereIsEnoughEven": "Bloquer ici suffit, même si le relais laisse passer.",
+    "block": "Bloquer",
+    "unblock": "Débloquer"
+  },
+  "users": {
+    "users": "Utilisateurs",
+    "forDevicesThatConnectWith": "Pour les appareils qui se connectent avec un identifiant et un mot de passe, sans code à comparer.",
+    "people": "Personnes",
+    "devicesAddedWithACode": "Appareils ajoutés par code",
+    "theyHaveTheirOwnAccess": "Ils ont leur propre accès, sans mot de passe à retenir. Ils se gèrent dans Accès.",
+    "viewAccess": "Voir les accès",
+    "changeThePassword": "Changer le mot de passe",
+    "addAPerson": "Ajouter une personne",
+    "theyWillEnterThisUser": "Elle entrera cet identifiant et ce mot de passe dans KyberNow Link.",
+    "userName": "Identifiant",
+    "lowerCaseLettersDigitsDot": "Lettres minuscules, chiffres, point ou tiret.",
+    "thisUserNameAlreadyExists": "Cet identifiant existe déjà.",
+    "password": "Mot de passe",
+    "atLeast8Characters": "8 caractères au moins.",
+    "theUserNameUserStill": "L’identifiant « user » a toujours son mot de passe d’origine",
+    "anyoneCanFindItOn": "Tout le monde peut le trouver sur internet. Changez-le ou supprimez-le.",
+    "theStationRestartsAtThe": "La Station redémarre à la fin de la session en cours pour en tenir compte."
+  },
+  "friends": {
+    "lending": "Prêt",
+    "yourFriendsBorrowTheComputer": "Vos amis empruntent l’ordinateur avec leur identifiant, quand vous ne vous en servez pas.",
+    "friends": "Amis",
+    "addAFriend": "Ajouter un ami",
+    "recentLoans": "Derniers prêts",
+    "firstName": "Prénom",
+    "userName": "Identifiant",
+    "password": "Mot de passe",
+    "leaveEmptyToKeepThe": "Laissez vide pour garder l’actuel.",
+    "atLeast6CharactersYour": "6 caractères au moins. Votre ami le tape une fois dans son app.",
+    "steamAccountOffered": "Compte Steam proposé",
+    "steamChoices": {
+      "0": "Le sien",
+      "1": "Le vôtre"
+    },
+    "timeSlots": "Créneaux",
+    "duringTheirTimeSlotThey": "Pendant son créneau, il emprunte sans vous demander et passe avant vous.",
+    "dayInitials": {
+      "0": "L",
+      "1": "M",
+      "2": "M",
+      "3": "J",
+      "4": "V",
+      "5": "S",
+      "6": "D"
+    },
+    "days": {
+      "0": "Lundi",
+      "1": "Mardi",
+      "2": "Mercredi",
+      "3": "Jeudi",
+      "4": "Vendredi",
+      "5": "Samedi",
+      "6": "Dimanche"
+    },
+    "from": "Début",
+    "to": "Fin",
+    "addATimeSlot": "Ajouter un créneau",
+    "theEndMustComeAfter": "La fin doit venir après le début, le même jour.",
+    "sLink": "Lien de {personne}",
+    "scansThisQrCodeWith": "{personne} scanne ce QR code avec KyberNow Link, ou ouvre le lien dans un navigateur. Son identifiant est *{identifiant}*, avec son mot de passe.",
+    "showTheLink": "Montrer le lien",
+    "deleteSAccount": "Supprimer le compte de {personne}",
+    "deleteSAccountWillNo": "Supprimer le compte de {personne} ? {personne} ne pourra plus emprunter l’ordinateur."
+  },
+  "advanced": {
+    "advancedSettings": "Réglages avancés",
+    "theDefaultValuesAreAlmost": "Les valeurs de départ conviennent presque toujours. Changez-les pour résoudre un problème précis.",
+    "pictureAndSound": "Image et son",
+    "engine": "Moteur",
+    "pyrowave": "PyroWave",
+    "offered": "Proposé",
+    "notOffered": "Pas proposé",
+    "aPictureFormatWithAlmost": "Un format d’image presque sans délai, qui demande cinq à dix fois plus de débit que HEVC. L’app le prend seule quand votre appareil est relié par câble.",
+    "thisComputersGraphicsCardDoesnt": "La carte graphique de cet ordinateur ne le permet pas : il lui faut Vulkan 1.3. HEVC et H.264 marchent normalement.",
+    "virtualMicrophone": "Micro virtuel",
+    "vbCableInstalled": "VB-CABLE installé",
+    "notInstalled": "Pas installé",
+    "itReceivesTheMicrophoneOf": "Il reçoit le micro de vos appareils, pour vos appels et vos jeux. Pendant ce temps, il devient le micro de l’ordinateur ; le vôtre revient à la fin.",
+    "installVbCable": "Installer VB-CABLE",
+    "vbCableByVbAudio": "VB-CABLE, de VB-Audio Software, est offert en donationware : vb-cable.com.",
+    "chipThatCompressesThePicture": "Puce qui compresse l’image",
+    "automaticTakesTheFastestGraphics": "Automatique prend la carte graphique la plus rapide. Le processeur dépanne, avec plus de délai.",
+    "encoders": {
+      "0": "Automatique (NVIDIA)",
+      "1": "NVIDIA",
+      "2": "Intel",
+      "3": "Processeur"
+    },
+    "howTheScreenIsCaptured": "Façon de capturer l’écran",
+    "changeThisOnlyIfThe": "À changer seulement si l’image reste noire ou se fige avec un jeu.",
+    "captureMethods": {
+      "0": "Automatique",
+      "1": "Duplication du bureau",
+      "2": "Windows Graphics Capture"
+    },
+    "minimumBitrate": "Débit minimum",
+    "thePictureNeverDropsBelow": "L’image ne descend jamais en dessous, même quand le réseau faiblit.",
+    "picturePort": "Port de l’image",
+    "ifYouChangeItYou": "Si vous le changez, il faudra ajouter de nouveau cet ordinateur sur chaque appareil.",
+    "configurationFile": "Fichier de configuration",
+    "forSettingsThatHaveNo": "Pour les réglages qui n’ont pas de bouton. Une erreur ici peut empêcher vos appareils de se connecter.",
+    "openTheFile": "Ouvrir le fichier",
+    "closeTheFile": "Fermer le fichier",
+    "defaultValue": "Valeur de départ",
+    "changed": "Changé",
+    "restoreTheDefaultValue": "Remettre la valeur de départ",
+    "oneSettingHasChangedIt": "Un réglage a changé. Il s’applique au redémarrage de la Station, en 30 secondes environ.",
+    "restartTheStation": "Redémarrer la Station"
+  },
+  "log": {
+    "log": "Journal",
+    "attachItToYourMessage": "À joindre à votre message si vous nous demandez de l’aide. Il ne contient ni mots de passe ni images.",
+    "downloadTheLog": "Télécharger le journal",
+    "sources": {
+      "0": "Connexions",
+      "1": "Image et son",
+      "2": "Commandes",
+      "3": "Admin"
+    },
+    "searchTheLog": "Chercher dans le journal",
+    "levelOfDetail": "Niveau de détail",
+    "levels": {
+      "0": "Normal",
+      "1": "Détaillé"
+    },
+    "switchToDetailedWhileYou": "Passez en Détaillé le temps de retrouver un problème, puis revenez à Normal : le fichier grossit vite.",
+    "nothingToShowForThis": "Rien à afficher pour cette source.",
+    "viewTheRawLines": "Voir les lignes brutes",
+    "viewInPlainWords": "Voir en clair"
+  },
+  "eventList": {
+    "allEvents": "Tous les événements",
+    "connectionsAndChangesOverThe": "Les connexions et les changements des 30 derniers jours.",
+    "filters": {
+      "0": "Tout",
+      "1": "Connexions",
+      "2": "Accès",
+      "3": "Prêts",
+      "4": "Alertes"
+    },
+    "today": "Aujourd’hui",
+    "yesterday": "Hier",
+    "saturday": "Samedi",
+    "showOlderEvents": "Afficher les événements plus anciens"
+  },
+  "banner": {
+    "isAskingForAccessWith": "*{appareil}* demande l’accès, avec le code {code}.",
+    "viewTheRequest": "Voir la demande",
+    "theStationWillRestartAt": "La Station redémarrera à la fin de la session en cours, pour donner son accès à *{appareil}*.",
+    "restartNow": "Redémarrer maintenant",
+    "kybernowStationIsAvailableInstalling": "KyberNow Station {version} est disponible. L’installation prend une minute et coupe la session en cours.",
+    "update": "Mettre à jour",
+    "youAreUsingAdminRemotely": "Vous utilisez Admin à distance. Certains réglages, comme les clés, se changent seulement chez vous.",
+    "signOut": "Se déconnecter",
+    "theStationIsntAnsweringTrying": "La Station ne répond pas. Nouvel essai dans 5 s.",
+    "tryAgain": "Réessayer"
+  }
+}

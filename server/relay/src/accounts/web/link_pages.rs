@@ -20,6 +20,7 @@ use super::super::store::Account;
 use super::console::{Kept, bounded, form_rights, managed_station, not_found, parse_until_tz, people_page, signed_in, tz_of};
 use super::device_pages::{set_next_for, sign_in_first};
 use super::{Cx, Reply, token_hash};
+use crate::ui::h;
 
 /// Le lien retenu pendant la connexion ou l'inscription (le temps de vérifier l'adresse).
 const LINK_NEXT_SECS: i64 = 3600;
@@ -53,7 +54,7 @@ pub(super) fn create(cx: Cx<'_>) -> Reply {
     let hint: String = token.chars().take(9).collect();
     let created = acc.db().create_access_link(&station.id, &token_hash(&token), &hint, &rights, cx.now + days * 86_400, until, account.id, cx.now);
     if let Err(e) = created {
-        tracing::warn!("lien d'accès : {e:#}");
+        tracing::warn!("lien d’accès : {e:#}");
         return cx.failed();
     }
     cx.audit(Some(account.id), "lien_cree");
@@ -61,7 +62,7 @@ pub(super) fn create(cx: Cx<'_>) -> Reply {
         let detail = json!({ "station": station.name, "rights": rights_text(&rights) });
         let _ = acc.db().org_log(org, Some(&account), "lien_cree", detail, Some(&cx.ip()), cx.now);
     }
-    tracing::info!(station = %station.id, jours = days, droits = %rights_text(&rights), "lien d'accès créé");
+    tracing::info!(station = %station.id, jours = days, droits = %rights_text(&rights), "lien d’accès créé");
     let url = cx.url(&format!("/compte/lien/{token}"));
     people_page(cx, &account, &station, None, Kept { new_link: Some(url), ..Kept::default() })
 }
@@ -83,7 +84,7 @@ pub(super) fn revoke(cx: Cx<'_>) -> Reply {
 }
 
 /// Pourquoi un lien ne s'ouvre pas.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Refusal {
     Used,
     Expired,
@@ -91,27 +92,12 @@ enum Refusal {
     Unreadable,
 }
 
-fn refused(cx: Cx<'_>, here: &str, why: Refusal) -> Reply {
-    let (status, fr, en) = match why {
-        Refusal::Used => (410, "Ce lien a déjà servi.", "This link was already used."),
-        Refusal::Expired => (410, "Ce lien a expiré.", "This link has expired."),
-        Refusal::Revoked => (410, "Ce lien a été révoqué.", "This link was revoked."),
-        Refusal::Unreadable => (404, "Ce lien est illisible.", "This link can't be read."),
-    };
-    let ask = cx.tr(
-        "Demandez un nouveau lien à la personne qui vous l'a envoyé.",
-        "Ask the person who sent it to you for a new link.",
-    );
-    let page = pages::message(
-        &cx.view(),
-        here,
-        &cx.tr("Lien d'accès", "Access link"),
-        &format!("{} {ask}", cx.tr(fr, en)),
-        ("/compte/ordinateurs", &cx.tr("Vos ordinateurs", "Your computers")),
-    );
+/// `by` : le nom de la personne qui a créé le lien, quand le lien est le bon.
+fn refused(cx: Cx<'_>, here: &str, by: Option<&str>, why: Refusal) -> Reply {
+    let status = if why == Refusal::Unreadable { 404 } else { 410 };
+    let page = console::link_dead(&cx.view(), here, by, why == Refusal::Expired);
     cx.page(status, page)
 }
-
 
 /// `GET/POST /compte/lien/<lien>` : « {nom} vous ouvre {ordinateur} », puis « Accepter ».
 pub(super) fn open(mut cx: Cx<'_>, token: &str, post: bool) -> Reply {
@@ -122,23 +108,25 @@ pub(super) fn open(mut cx: Cx<'_>, token: &str, post: bool) -> Reply {
     let limit = acc.limits.lock().unwrap_or_else(|e| e.into_inner()).code(cx.req.ip, &limit_key);
     if let Err(wait) = limit {
         return cx.limited(wait, |cx, n| {
-            pages::message(&cx.view(), &here, &cx.tr("Lien d'accès", "Access link"), &n.text(cx.lang), ("/compte/ordinateurs", &cx.tr("Vos ordinateurs", "Your computers")))
+            pages::message(&cx.view(), &here, &cx.tr("Lien d’accès", "Access link"), &n.text(cx.lang), ("/compte/ordinateurs", &cx.tr("Vos ordinateurs", "Your computers")))
         });
     }
     let link = if link_token_ok(token) { acc.db().access_link_by_hash(&token_hash(token)).ok().flatten() } else { None };
-    let Some(link) = link else { return refused(cx, &here, Refusal::Unreadable) };
+    let Some(link) = link else { return refused(cx, &here, None, Refusal::Unreadable) };
     acc.limits.lock().unwrap_or_else(|e| e.into_inner()).code_ok(cx.req.ip, &limit_key);
+    let by = Some(link.created_by_name.clone()).filter(|n| !n.is_empty());
+    let by = by.as_deref();
     match link.state(cx.now) {
-        LinkState::Used => return refused(cx, &here, Refusal::Used),
-        LinkState::Expired => return refused(cx, &here, Refusal::Expired),
-        LinkState::Revoked => return refused(cx, &here, Refusal::Revoked),
+        LinkState::Used => return refused(cx, &here, by, Refusal::Used),
+        LinkState::Expired => return refused(cx, &here, by, Refusal::Expired),
+        LinkState::Revoked => return refused(cx, &here, by, Refusal::Revoked),
         LinkState::Pending => {}
     }
     // L'ordinateur, et qui a créé le lien : il doit encore gérer ses accès, sinon le lien ne vaut plus.
     let station = acc.db().station(&link.station).ok().flatten();
-    let Some(station) = station else { return refused(cx, &here, Refusal::Unreadable) };
+    let Some(station) = station else { return refused(cx, &here, None, Refusal::Unreadable) };
     let creator = link.created_by.and_then(|c| acc.db().account_at_rest(c).ok().flatten());
-    let Some(creator) = creator.filter(|c| acc.can_manage(c, &station)) else { return refused(cx, &here, Refusal::Revoked) };
+    let Some(creator) = creator.filter(|c| acc.can_manage(c, &station)) else { return refused(cx, &here, by, Refusal::Revoked) };
     let by = creator.display_name();
     let Some((_, account)) = cx.full_session() else {
         // Mot de passe donné, code attendu : le code d'abord, puis le lien.
@@ -156,8 +144,8 @@ pub(super) fn open(mut cx: Cx<'_>, token: &str, post: bool) -> Reply {
         let page = pages::message(
             &cx.view(),
             &here,
-            &console::link_title(cx.lang, &pages::esc(&by), &pages::esc(&station.name)),
-            &cx.tr("C'est votre ordinateur : ce lien est pour quelqu'un d'autre.", "It's your computer: this link is for someone else."),
+            &console::link_title(cx.lang, &by, &station.name),
+            &cx.tr("C’est votre ordinateur : ce lien est pour quelqu’un d’autre.", "It’s your computer: this link is for someone else."),
             ("/compte/ordinateurs", &cx.tr("Vos ordinateurs", "Your computers")),
         );
         return cx.page(200, page);
@@ -168,7 +156,7 @@ pub(super) fn open(mut cx: Cx<'_>, token: &str, post: bool) -> Reply {
         return cx.page(200, page);
     }
     // Le créateur a reçu Administrer : le lien ne donne que ce qu'il a encore, jusqu'à son échéance (REL-02).
-    let Some(end) = bounded(&cx, &creator, &station, &link.rights, link.access_expires_at) else { return refused(cx, &here, Refusal::Revoked) };
+    let Some(end) = bounded(&cx, &creator, &station, &link.rights, link.access_expires_at) else { return refused(cx, &here, Some(&by), Refusal::Revoked) };
     let used = acc.db().use_access_link(link.id, account.id, end, cx.now);
     match used {
         Ok(true) => {}
@@ -180,10 +168,10 @@ pub(super) fn open(mut cx: Cx<'_>, token: &str, post: bool) -> Reply {
                 Some(LinkState::Revoked) => Refusal::Revoked,
                 _ => Refusal::Used,
             };
-            return refused(cx, &here, why);
+            return refused(cx, &here, Some(&by), why);
         }
         Err(e) => {
-            tracing::warn!("lien d'accès : {e:#}");
+            tracing::warn!("lien d’accès : {e:#}");
             return cx.failed();
         }
     }
@@ -201,7 +189,7 @@ fn accepted(cx: Cx<'_>, account: &Account, creator: &Account, station: &StationR
         let detail = json!({ "station": station.name, "who": account.display_name(), "rights": rights_text(rights) });
         let _ = acc.db().org_log(org, Some(account), "lien_utilise", detail, Some(&cx.ip()), cx.now);
     }
-    tracing::info!(station = %station.id, "lien d'accès utilisé");
+    tracing::info!(station = %station.id, "lien d’accès utilisé");
     // Seulement Administrer, sans double authentification : rien ne compte encore, la page le dit.
     if acc.standing(account, station).is_none() {
         let page = pages::message(
@@ -212,7 +200,7 @@ fn accepted(cx: Cx<'_>, account: &Account, creator: &Account, station: &StationR
                 "Le droit Administrer comptera dès que vous aurez activé la double authentification (ou ajouté une passkey).",
                 "The Administer right will count as soon as you turn on two-factor authentication (or add a passkey).",
             ),
-            ("/compte/double-authentification", &cx.tr("L'activer", "Turn it on")),
+            ("/compte/proteger", &h(cx.lang, "relay.forms.proteger.protectYourAccount")),
         );
         return cx.page(200, page);
     }
