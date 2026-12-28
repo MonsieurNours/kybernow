@@ -199,6 +199,9 @@ struct KNTextLayout {
         return head + best.map { NSRange(location: $0.location + from, length: $0.length) }
     }
 
+    /// Un signe sans graisse, épaissi d'autant (points).
+    static let thickened = NSAttributedString.Key("kn.thickened")
+
     func draw(in cg: CGContext, bounds: CGRect, align: TextAlignment, color: CGColor, scale: CGFloat) {
         cg.saveGState()
         cg.setShouldSmoothFonts(false)
@@ -208,6 +211,7 @@ struct KNTextLayout {
         cg.setAllowsFontSubpixelQuantization(false)
         cg.setShouldSubpixelQuantizeFonts(false)
         cg.setFillColor(color)
+        cg.setStrokeColor(color)
         cg.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         for (i, l) in lines.enumerated() {
             let x: CGFloat = switch align {
@@ -218,7 +222,13 @@ struct KNTextLayout {
             // La ligne de base tombe sur un pixel entier.
             let y = ((CGFloat(i) * lineHeight + baseline) * scale).rounded() / scale
             cg.textPosition = CGPoint(x: bounds.minX + x, y: bounds.minY + y)
-            CTLineDraw(l.ct, cg)
+            for case let run as CTRun in CTLineGetGlyphRuns(l.ct) as! [Any] {
+                let thick = (CTRunGetAttributes(run) as NSDictionary)[Self.thickened] as? CGFloat
+                cg.setTextDrawingMode(thick == nil ? .fill : .fillStroke)
+                if let thick { cg.setLineWidth(thick) }
+                cg.textPosition = CGPoint(x: bounds.minX + x, y: bounds.minY + y)
+                CTRunDraw(run, cg, CFRange())
+            }
         }
         cg.restoreGState()
     }
@@ -287,7 +297,7 @@ struct KNText: View {
         }
         // « ⊞ » vient d'une police de secours, sans graisse : on l'épaissit avec le reste.
         if (style.text.weight) >= 550, let r = out.string.range(of: "\u{229E}") {
-            out.addAttribute(NSAttributedString.Key(kCTStrokeWidthAttributeName as String), value: -7, range: NSRange(r, in: out.string))
+            out.addAttribute(KNTextLayout.thickened, value: (style.text.size ?? 15) * 0.045, range: NSRange(r, in: out.string))
         }
         // Ni Archivo ni Martian Mono n'ont l'espace fine insécable : celle d'une
         // autre police est trop large. On prend l'espace insécable, resserrée.

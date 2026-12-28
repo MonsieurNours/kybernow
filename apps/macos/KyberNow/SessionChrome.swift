@@ -19,23 +19,11 @@ final class ChromeHostingView: NSHostingView<SessionChrome> {
         if session.chromeCapturesAll { return super.hitTest(point) }
         let local = convert(point, from: superview)
         let fromTop = isFlipped ? local.y : bounds.height - local.y
-        // L'avis d'une demande (« Léa demande à rejoindre. », « Léa veut
-        // emprunter l'ordinateur ») prend les clics : il ouvre le panneau du
-        // partage ou du prêt (MAC-11).
-        if session.hint?.takesClick == true, !session.barVisible,
-           session.hintRect.insetBy(dx: -4, dy: -4).contains(CGPoint(x: local.x, y: fromTop)) {
-            return super.hitTest(point)
-        }
-        // La proposition « adapter à cet écran » prend les clics, le reste passe.
-        if session.screenOfferShown, !session.barVisible,
-           session.screenOfferRect.insetBy(dx: -4, dy: -4).contains(CGPoint(x: local.x, y: fromTop)) {
-            return super.hitTest(point)
-        }
-        // Le bandeau de PyroWave (« Passer en HEVC », croix) prend les clics.
-        if session.pyrowaveBanner, !session.barVisible,
-           session.pyrowaveBannerRect.insetBy(dx: -4, dy: -4).contains(CGPoint(x: local.x, y: fromTop)) {
-            return super.hitTest(point)
-        }
+        let spot = CGPoint(x: local.x, y: fromTop)
+        // Un avis à boutons, la proposition d'adapter l'image, le bandeau de PyroWave ou d'Auto
+        // prennent leurs clics (MAC-11) ; le reste passe.
+        let notices = [(session.hint?.takesClick == true, session.hintRect), (session.screenOfferShown, session.screenOfferRect), (session.pyrowaveBanner, session.pyrowaveBannerRect)]
+        if notices.contains(where: { $0.0 && $0.1.contains(spot) }) { return super.hitTest(point) }
         // Le panneau des mesures laisse tout passer, sauf son bouton de fermeture.
         if session.statsPanel, session.statsCloseRect.insetBy(dx: -4, dy: -4).contains(CGPoint(x: local.x, y: fromTop)) {
             return super.hitTest(point)
@@ -62,82 +50,11 @@ struct SessionChrome: View {
 
     private var streaming: Bool { session.phase == .streaming }
 
-    /// Bandeau de PyroWave en Wi-Fi ou par le relais (docs/link-ui.md).
-    @ViewBuilder private var pyrowaveBanner: some View {
-        if streaming, session.pyrowaveBanner {
-            Group {
-                if session.autoNetworkBanner {
-                    // Profil Auto, autre réseau que celui du test : « Refaire le test ».
-                    PyroWaveBanner(title: AutoText.otherNetwork, message: AutoText.otherNetworkText, warn: false,
-                                   actionLabel: AutoText.again, action: { session.runAutoTest() }, close: { session.closePyroWaveBanner() })
-                } else {
-                    let hevc: (() -> Void)? = session.isVisitor ? nil : { session.switchToHEVC() }
-                    PyroWaveBanner(title: session.pyrowaveBannerTitle, message: PyroWaveText.bannerBody, warn: true,
-                                   actionLabel: PyroWaveText.switchToHEVC, action: hevc, close: { session.closePyroWaveBanner() })
-                }
-            }
-                .background(GeometryReader { g in
-                    Color.clear.preference(key: PyroWaveBannerRectKey.self, value: g.frame(in: Self.space))
-                })
-                .transition(.move(edge: .top).combined(with: .opacity))
-        }
-    }
-
     var body: some View {
         ZStack(alignment: .top) {
-            // Le voyant de la caméra (docs/link-ui.md) : barre fermée, tant
-            // qu'elle part, une petite capsule en haut à gauche, sans rien d'autre.
-            if !session.barVisible, session.cameraState == .sending {
-                HStack {
-                    Text(CameraText.indicator)
-                        .font(Theme.sans(11, .semibold))
-                        .foregroundStyle(Theme.dangerText)
-                        .padding(.horizontal, 8)
-                        .frame(height: 20)
-                        .background(Color.black.opacity(0.55), in: Capsule())
-                        .allowsHitTesting(false)
-                    Spacer()
-                }
-                .padding(.top, 10)
-                .padding(.leading, 10)
-            }
-            // Le trait de repère du bord haut n'est pas ici : il est tracé dans
-            // l'image même (VideoRenderer), pour se voir sans couche SwiftUI.
-            if !session.barVisible {
-                VStack(spacing: 10) {
-                    if streaming, let hint = session.hint {
-                        if case let .lendRequest(text) = hint {
-                            // Se choisit : il ouvre le panneau du prêt (la barre, puis « Prêter l'ordinateur… »).
-                            Button { session.openLendPanel() } label: { HintToast(hint: .lendRequest(text)) }
-                                .buttonStyle(.plain)
-                                .background(GeometryReader { g in
-                                    Color.clear.preference(key: HintRectKey.self, value: g.frame(in: Self.space))
-                                })
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        } else if case let .request(text) = hint {
-                            // Se choisit : il ouvre le panneau du partage (la barre, puis « Partager »).
-                            Button { session.openSharePanel() } label: { HintToast(hint: .request(text)) }
-                                .buttonStyle(.plain)
-                                .background(GeometryReader { g in
-                                    Color.clear.preference(key: HintRectKey.self, value: g.frame(in: Self.space))
-                                })
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        } else {
-                            HintToast(hint: hint)
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    pyrowaveBanner
-                    if streaming, session.screenOfferShown, let offer = session.screenOffer {
-                        ScreenOfferToast(offer: offer, adapt: session.adaptToScreen, later: session.dismissScreenOffer)
-                            .background(GeometryReader { g in
-                                Color.clear.preference(key: ScreenOfferRectKey.self, value: g.frame(in: Self.space))
-                            })
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-                }
-                .padding(.top, 14)
+            // Les témoins sont tracés dans l'image ; ici seulement sans moteur (démonstration).
+            if session.engineless, session.signals.any {
+                SessionSignals(facts: session.signals).padding(14).frame(maxWidth: .infinity, alignment: .leading)
             }
             // La barre de la 0.90 : montée pendant sa fermeture, absente ensuite.
             if session.cristalBar {
@@ -169,11 +86,13 @@ struct SessionChrome: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
+            SessionDialogs(session: session)
             // La connexion, l'échec et la fin, à côté du bloc de cristal (0.90).
             ConnectionStage(session: session)
             PassageCapsule(session: session, sessions: AppModel.shared.sessions)
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 92)
+            SessionNotices(session: session)
             // « ⌃⌥⌘/ : tous les raccourcis », en bas de l'image (docs/link-ui.md, « Avis à chaque session »).
             if streaming, let reminder = session.shortcutsReminder, session.shortcuts == nil {
                 ShortcutsReminderToast(reminder: reminder)
@@ -207,11 +126,6 @@ struct SessionChrome: View {
             if rect != .zero { session.barRect = rect }
         }
         .onPreferenceChange(GlassMenuOpenKey.self) { open in session.barMenuOpen = open }
-        .onPreferenceChange(ScreenOfferRectKey.self) { rect in session.screenOfferRect = rect }
-        .onPreferenceChange(HintRectKey.self) { rect in session.hintRect = rect }
-        .onPreferenceChange(PyroWaveBannerRectKey.self) { rect in session.pyrowaveBannerRect = rect }
-        .animation(Theme.easeOut, value: session.screenOfferShown)
-        .animation(Theme.easeOut, value: session.pyrowaveBanner)
         .animation(Theme.easeOut, value: session.barVisible)
         .animation(Theme.easeOut, value: session.statsPanel)
         .animation(Theme.easeOut, value: session.shortcuts != nil)
@@ -344,8 +258,7 @@ private struct PassageCapsule: View {
         // La connexion reprise en session (écrans ou profil changés) montre ses étapes.
         // Le reste se lit à côté du bloc (ConnectionStage.swift).
         case .preparing, .connecting, .starting: return session.revealedAt != nil && session.replanning ? .waiting : .hidden
-        case .reconnecting: return .reconnecting
-        case .streaming, .failed, .ending, .ended: return .hidden
+        case .reconnecting, .streaming, .failed, .ending, .ended: return .hidden
         }
     }
 
@@ -500,63 +413,7 @@ struct LitNumber: View {
 
 // MARK: - Écran de ce Mac changé
 
-/// Capsule « L'écran a changé », dans le repère de la vue de session.
-private struct ScreenOfferRectKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next != .zero { value = next }
-    }
-}
-
-/// L'avis d'une demande (« Léa demande à rejoindre. »), dans le repère de la vue de session.
-private struct HintRectKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next != .zero { value = next }
-    }
-}
-
 /// « L'écran a changé : adapter l'image à 2560 × 1440 ? » [Adapter] [×]
-private struct ScreenOfferToast: View {
-    let offer: SessionController.ScreenMode
-    let adapt: () -> Void
-    let later: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Icon("monitor", size: 14, bold: true).foregroundStyle(Theme.accent)
-            Text("L'écran a changé : adapter l'image à \(LinkFormat.dims(offer.width, offer.height)) ?")
-            Button(action: adapt) {
-                Text("Adapter")
-                    .lineLimit(1).fixedSize()
-                    .font(Theme.sans(12.5, .semibold))
-                    .foregroundStyle(Theme.text)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Refaire l'écran de l'ordinateur à la définition et à la fréquence de cet écran (\(offer.refresh) Hz), puis relancer l'image")
-            Button(action: later) {
-                Icon("x", size: 12, bold: true)
-                    .foregroundStyle(Theme.faint)
-                    .frame(width: 24, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Plus tard : la proposition reste dans la barre")
-            .accessibilityLabel("Plus tard")
-        }
-        .font(Theme.sans(12.5))
-        .foregroundStyle(Theme.text2)
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
-        .toastFrame()
-    }
-}
 
 extension View {
     /// Le cadre d'un avis en haut de l'image : une ligne ; dans une fenêtre
@@ -581,76 +438,7 @@ struct PyroWaveBannerRectKey: PreferenceKey {
     }
 }
 
-/// Bandeau du début de session, PyroWave choisi en Wi-Fi ou par le relais,
-/// et celui du réseau qui sature (« Le réseau sature », même forme)
-/// (docs/link-ui.md, « PyroWave ») : 8 s ou la croix ; « Passer en HEVC »
-/// relance l'image en HEVC pour la session seulement.
-///
-/// Même bandeau, discret (icône « i »), pour le profil Auto sur un autre réseau
-/// que celui du test : « Refaire le test ».
-private struct PyroWaveBanner: View {
-    let title: String
-    let message: String
-    /// Ambre (PyroWave) ; sinon discret (Auto).
-    let warn: Bool
-    let actionLabel: String
-    let action: (() -> Void)?
-    let close: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Icon(warn ? "warning" : "info", size: 14, bold: true).foregroundStyle(warn ? Theme.warn : Theme.accent)
-            Text(title).font(Theme.sans(12.5, .semibold)).foregroundStyle(warn ? Theme.warnText : Theme.text)
-            Text(message).foregroundStyle(Theme.text2)
-            if let action {
-                Button(action: action) {
-                    Text(actionLabel)
-                        .lineLimit(1).fixedSize()
-                        .font(Theme.sans(12.5, .semibold))
-                        .foregroundStyle(Theme.text)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            Button(action: close) {
-                Icon("x", size: 12, bold: true)
-                    .foregroundStyle(Theme.faint)
-                    .frame(width: 24, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Fermer"))
-        }
-        .font(Theme.sans(12.5))
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
-        .toastFrame()
-    }
-}
-
 // MARK: - Rappel
-
-private struct HintToast: View {
-    let hint: SessionController.Hint
-    @Environment(\.kn) private var kn
-
-    var body: some View {
-        switch hint {
-        case .mouse:
-            // « ⌃⌥⌘M » dans la phrase, comme les autres raccourcis des avis.
-            SessionNotice(icon: .commandes, text: [String(localized: "Souris des jeux."), "⌃⌥⌘M", String(localized: "pour reprendre le pointeur")].joined(separator: " "))
-        case let .fallback(text): SessionNotice(icon: .alerte, tint: kn.warn, text: text)
-        case let .notice(text): SessionNotice(icon: .displays, text: text)
-        case let .request(text): SessionNotice(icon: .sessionPartage, text: text)
-        case let .lendRequest(text): SessionNotice(icon: .lend, text: text)
-        case let .gamepads(text): SessionNotice(icon: .pad, text: text)
-        case let .arrival(text): SessionNotice(text: text)
-        }
-    }
-}
 
 struct Keycap: View {
     let keys: String

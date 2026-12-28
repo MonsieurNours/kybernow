@@ -285,6 +285,6 @@ extension SessionController {
     }
 
     func answerLeave(_ leave: Bool) {
-        if leave { end() } else if isBorrower { closePanel(); askGiveBack() } else { closePanel() }
+        if leave { end() } else if isBorrower { closePanel(); giveBackNow() } else { closePanel() }
     }
 }

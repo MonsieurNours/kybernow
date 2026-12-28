@@ -24,6 +24,7 @@ enum VitrineSessions {
         s.facts = bar(work ? d.name("montage") : name, desktop: work)
         func panel(_ part: SessionBarPart, _ view: some View) { s.open = part; s.panel = AnyView(view) }
         let end = id.hasSuffix(".bas")
+        if let state = moment(id, name, d) { return VitrineScene(view: AnyView(state)) }
         switch id.replacingOccurrences(of: ".bas", with: "") {
         case "session.bureau.ouvert", "session.bureau.ouvert.travail": break
         case "session.bureau.pan.ordi": panel(.computer, ComputerPanel(facts: computer(d), close: {}) { _ in })
@@ -50,6 +51,53 @@ enum VitrineSessions {
         }
         s.atEnd = end
         return VitrineScene(view: AnyView(s))
+    }
+
+    /// Les états qui ne tiennent pas à un panneau : avis, témoins, coupure, raccourcis.
+    private static func moment(_ id: String, _ name: String, _ d: VitrineData) -> VitrineSession? {
+        var s = VitrineSession(picture: d.picture("main"))
+        let kn = KNPalette(dark: true, tint: .spectre)
+        func notice(_ icon: KN.Icon?, _ text: String, title: String? = nil, warns: Bool = false, _ actions: [NoticeAction] = []) {
+            s.notice = AnyView(SessionNotice(icon: icon, tint: warns ? kn.warn : nil, title: title, text: text, actions: actions))
+        }
+        let open = { s.facts = bar(name); s.noticeTop = 72 }
+        let camille = "Camille"
+        switch id {
+        case "session.bureau.image": break
+        case "session.bureau.arrivee": notice(nil, t("arrival.theMenuIsAtThe"))
+        case "session.bureau.raccourcis.manette": s.notice = AnyView(SessionNotice(icon: .pad, combo: "L1 + R1 + Start + Select", text: french ? "\u{A0}: barre et raccourcis" : ": bar and shortcuts"))
+        case "session.bureau.micro": open(); s.facts?.microphone?.on = true; notice(.micro, t("micro.microphoneSentTo", ["n": name]))
+        case "session.bureau.etat.enregistrement": s.signals = SignalFacts(recording: "02:14")
+        case "session.bureau.etat.invite": s.signals = SignalFacts(recording: "02:14"); notice(.oeil, t("recording.isRecordingTheSession", ["n": camille]))
+        case "session.bureau.etat.faible":
+            notice(.sessionStats, t("weakNetwork.theBitrateWentFromTo", ["n": "55", "m": "24"]), title: t("weakNetwork.theNetworkIsSlowingDown"), warns: true,
+                   [NoticeAction("why", t("weakNetwork.seeWhy")) {}, NoticeAction("light", t("weakNetwork.lightenThePicture"), primary: true) {}])
+        case "session.bureau.etat.reprise.ok": notice(.ok, t("connectionLost.youreBackAfterAS", ["n": "6"]))
+        case "session.bureau.etat.faible.allege": s.cut = false; notice(.ok, t("weakNetwork.pictureAt19201080And"))
+        case "session.bureau.etat.demande":
+            notice(.sessionPartage, t("share.iphoneOrIpadAwayFrom"), title: t("share.wantsToJoin", ["n": "Nadia"]), [NoticeAction("no", t("common.decline")) {}, NoticeAction("yes", t("common.accept"), primary: true) {}])
+        case "session.bureau.etat.reprise", "session.bureau.etat.reprise.cours":
+            s.cut = true
+            s.dialog = AnyView(SessionDialog(title: t("connectionLost.theConnectionDropped"), text: t("connectionLost.yourComputerKeepsRunningThe"),
+                                             status: id.hasSuffix("cours") ? t("connectionLost.reconnecting") : t("connectionLost.nextTryInS", ["n": "3"]),
+                                             actions: [NoticeAction("end", t("common.disconnect")) {}, NoticeAction("again", t("connectionLost.tryAgain"), primary: true) {}]))
+        case "session.bureau.etat.autre":
+            s.cut = true
+            s.dialog = AnyView(SessionDialog(title: t("openElsewhere.theSessionOnHasEnded", ["n": name]), text: t("openElsewhere.anotherDeviceTookOverOr"),
+                                             actions: [NoticeAction("home", t("openElsewhere.backToHome")) {}, NoticeAction("back", t("openElsewhere.takeBackControl"), primary: true) {}]))
+        case "session.bureau.raccourcis":
+            let p = t("shortcuts.ctrlAltShift"), k = { (l: String, w: String) in ShortcutBoardFacts.Row(keys: p + l, action: t("shortcuts." + w)) }
+            s.dialog = AnyView(ShortcutBoard(facts: ShortcutBoardFacts(title: t("common.shortcuts"), close: t("raccourcis.closeShortcuts"), groups: [
+                .init(title: t("shortcuts.keyboard"), note: t("shortcuts.theseKeysStayWithThe"), rows: [
+                    k("/", "allShortcuts"), k("B", "openOrCloseTheBar"), k("C", "cameraOnOrOff"), k("D", "disconnect"), k("F", "fullScreen"), k("M", "gameOrDesktopMouse"),
+                    k("O", "displaysAndOtherComputers"), k("P", "penPressureOrMouse"), k("R", "recordOrStop"), k("S", "statistics"), k("V", "microphoneOnOrOff")]),
+                .init(title: t("shortcuts.immersiveMode"), note: t("shortcuts.inFullScreenTheWhole"), rows: [
+                    .init(keys: t("shortcuts.altTabCtrlEsc"), action: t("shortcuts.goToTheComputer")), .init(keys: t("shortcuts.ctrlAltDel"), action: t("shortcuts.staysOnThisPcFor"))]),
+                .init(title: t("shortcuts.controller"), rows: [.init(keys: t("shortcuts.l1R1StartSelect"), action: t("shortcuts.openOrCloseTheBar")), .init(keys: t("shortcuts.dPadAB"), action: t("shortcuts.inTheBarOrMenu"))]),
+            ])) {})
+        default: return nil
+        }
+        return s
     }
 
     static func bar(_ name: String, desktop: Bool = false) -> SessionBarFacts {
@@ -133,15 +181,23 @@ struct VitrineSession: View {
     var panel: AnyView?
     var notice: AnyView?
     var foot: AnyView?
+    var noticeTop: CGFloat = 14
+    var signals: SignalFacts?
+    /// L'image assombrie ; vrai : fendue.
+    var cut: Bool?
+    var dialog: AnyView?
     var atEnd = false
     @State private var frames: [SessionBarPart: CGRect] = [:]
 
     var body: some View {
         ZStack(alignment: .top) {
             if let picture { Image(decorative: picture, scale: 2).resizable().aspectRatio(contentMode: .fill).frame(width: 1280, height: 800).clipped() }
+            if let signals { SessionSignals(facts: signals).padding(14).frame(maxWidth: .infinity, alignment: .leading) }
+            if let cut { SessionCut(split: cut, still: true) }
+            if let dialog { dialog.frame(maxHeight: .infinity) }
             if let facts { SessionBarView(facts: facts, slot: { _, label in label }, open: open) }
             if let panel, let open, let from = frames[open] { SessionPanelPlace(from: from, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) { panel } }
-            if let notice { notice.padding(.top, 14) }
+            if let notice { notice.padding(.top, noticeTop) }
             if let foot { foot.padding(.bottom, 16).frame(maxHeight: .infinity, alignment: .bottom) }
         }
         .coordinateSpace(.named(SessionBoardSpace.name))

@@ -42,6 +42,11 @@ struct SessionBarFacts {
 enum SessionBarPart: String { case computer, state, picture, sound, controls, share, recording, microphone, camera, fullScreen, end }
 
 /// Couleurs du verre des sessions (jetons `session…`), toujours sombres.
+extension EnvironmentValues {
+    /// Dessiné hors de la fenêtre (tracé dans l'image) : l'encre seule, sans flou.
+    @Entry var sessionFlat = false
+}
+
 enum SessionInk {
     static let line = KN.color(KN.Fixed.sessionLine, 0.15)
     static let soft = KN.color(KN.Fixed.sessionLine, 0.075)
@@ -60,6 +65,7 @@ enum SessionInk {
 struct SessionGlass<S: Shape>: View {
     let shape: S
     let density: Double
+    @Environment(\.sessionFlat) private var flat
 
     var body: some View {
         let through = (1 - density) / 0.54
@@ -68,8 +74,12 @@ struct SessionGlass<S: Shape>: View {
             return max(0, (density * c - through * 23) / (1 - through)) / 255
         }
         return ZStack {
-            shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
-            shape.fill(Color(.sRGB, red: ink(16), green: ink(8), blue: ink(0), opacity: 1 - through))
+            if flat {
+                shape.fill(KN.color(KN.Fixed.sessionGlass, density))
+            } else {
+                shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+                shape.fill(Color(.sRGB, red: ink(16), green: ink(8), blue: ink(0), opacity: 1 - through))
+            }
         }
     }
 }
@@ -367,28 +377,3 @@ enum ArrivalNotice {
     }
 }
 
-/// Un court avis, en haut de l'image, au centre : du même verre que la barre.
-struct SessionNotice: View {
-    var icon: KN.Icon?
-    var tint: Color?
-    let text: String
-    @Environment(\.kn) private var kn
-    @Environment(\.knUnit) private var u
-
-    var body: some View {
-        let shape = KNCutShape(radius: 8 * u, chamfer: 12 * u)
-        HStack(spacing: 9 * u) {
-            if let icon { KNIcon(icon, side: 22.11 * u, color: tint ?? SessionInk.quiet) }
-            KNText(text, .custom(15, leading: 1.3)).padding(.trailing, 6 * u)
-        }
-        .padding(.leading, 15.75 * u)
-        .padding(.trailing, 21 * u)
-        .padding(.vertical, 7.5 * u)
-        .frame(minHeight: 48 * u)
-        .background {
-            SessionGlass(shape: shape, density: 0.94)
-        }
-        .frame(maxWidth: 690 * u)
-        .accessibilityElement(children: .combine)
-    }
-}

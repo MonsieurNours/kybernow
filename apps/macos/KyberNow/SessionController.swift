@@ -108,11 +108,13 @@ final class SessionController: NSObject, ObservableObject {
     /// Rappel affiché quelques secondes, sur un événement de la session (jamais à
     /// l'arrivée de l'image, sauf les manettes indisponibles).
     enum Hint: Equatable {
-        case mouse, fallback(String), notice(String), request(String), lendRequest(String), gamepads(String), arrival(String)
+        case mouse, fallback(String), notice(String, KN.Icon = .displays), request(ShareGuest), lendRequest(LendRequest), gamepads(String), arrival(String)
+        /// « Le réseau ralentit » : le débit d'avant et celui d'à présent (Mbit/s).
+        case weak(Int, Int)
         /// Les avis d'une demande se choisissent (panneau du partage, du prêt).
         var takesClick: Bool {
             switch self {
-            case .request, .lendRequest: return true
+            case .request, .lendRequest, .weak: return true
             default: return false
             }
         }
@@ -376,6 +378,9 @@ final class SessionController: NSObject, ObservableObject {
     private static let revealDelay: TimeInterval = 0.9
     private var window: NSWindow?
     private var engine: SessionEngine?
+    var hasEngine: Bool { engine != nil }
+    /// La seule session ouverte, dans sa première fenêtre.
+    var isAlone: Bool { isFirst && AppModel.shared.sessions.all.allSatisfy { $0 === self } }
     /// Le cœur dit l'image en cours (l'apparition attend `revealDelay`).
     private var engineStreaming = false
     /// Une image de l'ordinateur est décodée ; le flux s'est calé (`reveal`).
@@ -457,7 +462,7 @@ final class SessionController: NSObject, ObservableObject {
     /// ⌃⌥⌘V et le menu Session.
     func toggleMicrophone() {
         switch micUI.tap() {
-        case .refused: if let reason = mic.reason { showHint(.notice(reason), after: 0, for: 5) }
+        case .refused: if let reason = mic.reason { showHint(.notice(reason, .microno), after: 0, for: 5) }
         case .turnOn: setMicrophone(true)
         case .turnOff: setMicrophone(false)
         }
@@ -471,14 +476,14 @@ final class SessionController: NSObject, ObservableObject {
         guard on else { return applyMicrophone(false) }
         // L'ordinateur ne le prend pas : la raison (au clavier ; la puce est inactive).
         if let reason = mic.reason {
-            return showHint(.notice(reason), after: 0, for: 5)
+            return showHint(.notice(reason, .microno), after: 0, for: 5)
         }
         MicrophoneAccess.request { [weak self] granted in
             guard let self else { return }
             guard granted else {
                 self.micUI.denied()
                 self.refreshMic()
-                return self.showHint(.notice(MicText.permission), after: 0, for: 6)
+                return self.showHint(.notice(MicText.permission, .microno), after: 0, for: 6)
             }
             self.applyMicrophone(true)
         }
@@ -496,7 +501,7 @@ final class SessionController: NSObject, ObservableObject {
     private func microphoneChanged(_ state: MicState) {
         let notice = micUI.changed(state, computer: host.name)
         refreshMic()
-        if let notice { showHint(.notice(notice), after: 0, for: 3) }
+        if let notice { showHint(.notice(notice, .micro), after: 0, for: 3) }
     }
 
     /// Réglages de l'app changés (micro choisi, écho et bruit) : la capture reprend avec eux.
@@ -537,7 +542,7 @@ final class SessionController: NSObject, ObservableObject {
         guard hasKeyboardAndMouse else { return }
         let mode = host.settings.pen.toggled
         setPenMode(mode)
-        showHint(.notice(mode.notice), after: 0, for: 2)
+        showHint(.notice(mode.notice, .commandes), after: 0, for: 2)
     }
 
     /// L'écran de ce Mac qui montre chaque écran de la session est HDR, par
@@ -976,6 +981,40 @@ final class SessionController: NSObject, ObservableObject {
         }
     }
 
+    // MARK: Les témoins
+
+    /// Ce qui part de cet appareil ou s'enregistre, montré barre fermée.
+    var signals: SignalFacts {
+        guard phase == .streaming, !barVisible else { return SignalFacts() }
+        return SignalFacts(recording: recordingShown.flatMap { $0.active ? $0.clock() : nil }, camera: cameraState == .sending, microphone: micShown && micOn && mic.reason == nil)
+    }
+    private var drawnSignals = SignalFacts()
+    private var signalsTop: CGFloat = 14
+    private var signalsClock: Timer?
+
+    /// Les témoins, tracés dans l'image ; le temps de l'enregistrement suit chaque seconde.
+    private func refreshSignals() {
+        let now = signals
+        let ticks = now.recording != nil && engine != nil
+        if ticks != (signalsClock != nil) {
+            signalsClock?.invalidate()
+            signalsClock = ticks ? Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSignals() } } : nil
+        }
+        // Dans une fenêtre, sous les boutons du titre.
+        let top = 14 + (isFullScreen ? 0 : streamView.safeAreaInsets.top)
+        guard now != drawnSignals || now.any && top != signalsTop, let engine else { return }
+        signalsTop = top
+        if now.camera != drawnSignals.camera || now.microphone != drawnSignals.microphone || (now.recording == nil) != (drawnSignals.recording == nil), now.any {
+            Self.announce(now.spoken)
+        }
+        drawnSignals = now
+        guard now.any else { return engine.setSignals(nil) }
+        let scale = window?.backingScaleFactor ?? 2
+        let drawing = ImageRenderer(content: SessionSignals(facts: now).environment(\.sessionFlat, true).environment(\.kn, KNPalette(dark: true, tint: host.crystal)).environment(\.colorScheme, .dark))
+        drawing.scale = scale
+        engine.setSignals(drawing.cgImage, top: top)
+    }
+
     /// Pendant le flux, seule la couche Metal doit rester dans la composition
     /// de la fenêtre pour que l'image aille directement à l'écran : la couche
     /// SwiftUI est cachée tant qu'elle n'a rien à montrer (barre, manette,
@@ -983,10 +1022,11 @@ final class SessionController: NSObject, ObservableObject {
     /// ouvert (son animation dure 1,1 s). Hors flux, tout revient.
     private func updateCompositing() {
         let streaming = phase == .streaming
-        // Le bandeau PyroWave et le voyant de la caméra (indicateur de
-        // confidentialité, docs/link-ui.md) sont dans cette couche (MAC-05).
+        // Les témoins (enregistrement, caméra, micro) restent toute la session :
+        // ils sont tracés dans l'image (`setSignals`), pas dans cette couche.
+        refreshSignals()
         let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned || padMode || hint != nil || statsPanel || screenOfferShown
-            || pyrowaveBanner || cameraState == .sending || shortcuts != nil || shortcutsReminder != nil
+            || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil
         if chrome?.isHidden == needed { chrome?.isHidden = !needed }
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
@@ -1992,7 +2032,7 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         engine.onCameraState = { [weak self] in self?.cameraState = $0 }
-        engine.onCameraNotice = { [weak self] text in self?.showHint(.notice(text), after: 0, for: 4) }
+        engine.onCameraNotice = { [weak self] text in self?.showHint(.notice(text, .cam), after: 0, for: 4) }
         engine.onDisplays = { [weak self] in self?.screens = $0 }
         engine.onShownDisplay = { [weak self] in self?.shownDisplay = $0.id }
         engine.onMode = { [weak self] mode, virtualDisplay in
@@ -2004,6 +2044,7 @@ final class SessionController: NSObject, ObservableObject {
         engine.onVideoStats = { [weak self] stats in
             guard let self else { return }
             self.stats = stats
+            self.followNetwork(stats)
             if let ms = stats.latencyMs {
                 self.latencyHistory.append(ms)
                 if self.latencyHistory.count > 40 { self.latencyHistory.removeFirst() }
@@ -2177,6 +2218,11 @@ final class SessionController: NSObject, ObservableObject {
             guard revealedAt == nil else {
                 replanning = false
                 phase = .streaming
+                if let since = droppedAt {
+                    droppedAt = nil
+                    let n = max(1, Int(Date().timeIntervalSince(since).rounded()))
+                    showHint(.notice(Ecran.session("connectionLost.youreBackAfterAS", ["n": "\(n)"]), .ok), after: 0.2, for: 4.2)
+                }
                 return
             }
             phase = .starting
@@ -2185,6 +2231,12 @@ final class SessionController: NSObject, ObservableObject {
                 self?.reveal()
             }
         case let .reconnecting(attempt, _):
+            if droppedAt == nil {
+                droppedAt = Date()
+                setBar(false)
+                clearShortcuts()
+                Self.announce(Ecran.session("connectionLost.theConnectionDropped"))
+            }
             phase = .reconnecting(attempt)
         case .ending:
             guard phase != .ending, phase != .ended else { break }
@@ -2206,15 +2258,19 @@ final class SessionController: NSObject, ObservableObject {
                 fail(reason)
                 return
             }
-            // Fin demandée par la console (ou connexion perdue sans reprise) :
-            // le passage se referme comme pour une fin voulue.
-            end()
+            // Fin demandée par la console, un autre appareil, ou connexion perdue
+            // sans reprise : l'image reste, et la personne choisit.
+            if isVisitor { end() } else { showTakenOver() }
         case let .ended(error, report):
             if phase != .ending, phase != .ended { endedByComputer = true }
             endError = error
             defer {
                 coreEnded = true
                 onEnded?(self)
+            }
+            if takenOver != nil {
+                if let error, !error.isEmpty { takenOver?.reason = error.prefix(1).uppercased() + error.dropFirst() }
+                return
             }
             if let error, phase != .ending, phase != .ended {
                 fail(error)
@@ -2262,7 +2318,7 @@ final class SessionController: NSObject, ObservableObject {
         // de la barre reprend.
         for view in allViews { view.mouseMode = role.keyboardAndMouse ? host.settings.mouse.streamMode : .desktop }
         if let text = ShareText.roleNotice(role, previous: previous) {
-            showHint(.notice(text), after: 0, for: 4)
+            showHint(.notice(text, .pad), after: 0, for: 4)
         }
     }
 
@@ -2581,8 +2637,8 @@ final class SessionController: NSObject, ObservableObject {
     /// Une demande vient d'arriver pendant la session : l'avis bref « {prénom}
     /// demande à rejoindre. » (6 s ; la barre, ouverte, montre déjà la pastille).
     private func requestArrived(_ request: ShareGuest) {
-        guard isLive, phase != .ending, !barVisible else { return }
-        showHint(.request(ShareText.requestNotice(request.name)), after: 0, for: 6)
+        guard isLive, phase != .ending, panel != .share else { return }
+        showHint(.request(request), after: 0, for: 14)
     }
 
     private func showHint(_ which: Hint, after delay: TimeInterval = 1.6, for duration: TimeInterval = 3.4) {
@@ -2590,6 +2646,7 @@ final class SessionController: NSObject, ObservableObject {
         // entière, la minuterie du précédent ne l'efface plus (MAC-24).
         hintGeneration += 1
         let generation = hintGeneration
+        if let words = which.spoken { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { Self.announce(words) } }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.hintGeneration == generation else { return }
             withAnimation(.easeOut(duration: 0.35)) { self.hint = which }
@@ -2600,6 +2657,99 @@ final class SessionController: NSObject, ObservableObject {
         }
     }
     private var hintGeneration = 0
+
+    /// Un avis choisi, ou fermé.
+    func dismissHint() {
+        hintGeneration += 1
+        withAnimation(.easeIn(duration: 0.2)) { hint = nil }
+        hintRect = .zero
+    }
+
+    /// VoiceOver lit ce qui paraît sur l'image sans prendre le clavier.
+    static func announce(_ words: String) {
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
+    // MARK: - « Le réseau ralentit »
+
+    private var weakSince: Date?
+    private var weakToldAt = Date.distantPast
+    /// L'image a été allégée pour cette session.
+    private var lightened = false
+
+    /// Le débit visé tombe au-dessous des deux tiers de celui voulu, depuis 3 s :
+    /// dit une fois toutes les dix minutes, avec de quoi y répondre.
+    private func followNetwork(_ s: VideoStats) {
+        guard !isVisitor, let aim = s.target, aim.reason == 1, aim.profile > 0, Double(aim.bitrate) < 0.67 * Double(aim.profile) else { weakSince = nil; return }
+        let since = weakSince ?? Date()
+        weakSince = since
+        guard Date().timeIntervalSince(since) >= 3, Date().timeIntervalSince(weakToldAt) > 600, hint == nil, panel == nil else { return }
+        weakToldAt = Date()
+        KyberLog.app.notice("réseau faible : \(aim.bitrate / 1_000_000) sur \(aim.profile / 1_000_000) Mbit/s")
+        showHint(.weak(Int(aim.profile / 1_000_000), Int(aim.bitrate / 1_000_000)), after: 0, for: 14)
+    }
+
+    /// Le mode allégé proposé ; nil quand l'image l'est déjà, ou que l'ordinateur garde son écran.
+    var lighterMode: ScreenMode? {
+        let m = streamMode
+        guard virtualDisplay, !lightened, !multiScreen, host.settings.display != .physical, m.width * m.height * max(m.refresh, 60) > 1920 * 1080 * 60 else { return nil }
+        return ScreenMode(width: 1920, height: 1080, refresh: 60)
+    }
+
+    /// « Alléger l'image » : 1920 × 1080 à 60 Hz, pour cette session seulement.
+    func lighten() {
+        dismissHint()
+        guard let next = lighterMode, requestedBeforeAdapt == nil else { return }
+        clearScreenOffer()
+        lightened = true
+        requestedBeforeAdapt = requested
+        requested = next
+        engine?.setMode(SessionEngine.Mode(width: next.width, height: next.height, refresh: next.refresh))
+        showHint(.notice(Ecran.session("weakNetwork.pictureAt19201080And"), .ok), after: 0.2, for: 5)
+    }
+
+    // MARK: - Coupure, session prise ailleurs
+
+    /// Depuis quand l'image est coupée.
+    private var droppedAt: Date?
+
+    /// La session a été finie d'ailleurs : la dernière image, et pourquoi.
+    struct TakenOver: Equatable {
+        var picture: CGImage?
+        /// La raison, si le cœur en donne une ; sinon un autre appareil, ou Admin.
+        var reason: String?
+    }
+    @Published private(set) var takenOver: TakenOver?
+
+    /// Un autre appareil a pris la main, ou Admin y a mis fin : l'image reste, assombrie,
+    /// et la personne choisit (« Reprendre la main », « Revenir à l'accueil »).
+    private func showTakenOver() {
+        let last = engine?.snapshot(maxWidth: 1600)
+        if let last { store.imagery.saveLast(last, for: host) }
+        recordSession()
+        clearScreenOffer()
+        clearShortcuts()
+        setBar(false)
+        if let main = mainSurface { moveChrome(to: main) }
+        extraSurfaces.forEach(closeSurface)
+        replanning = false
+        engineStreaming = false
+        streamView.detach()
+        engine?.stop()
+        stats = nil
+        audioStats = nil
+        withAnimation(Theme.easeOut) { hint = nil; pyrowaveBanner = false }
+        takenOver = TakenOver(picture: last, reason: nil)
+        phase = .failed("")
+        Self.announce(Ecran.session("openElsewhere.theSessionOnHasEnded", ["n": host.name]))
+    }
+
+    /// Recommencer tout de suite : « Réessayer » d'une coupure, « Reprendre la main ».
+    func connectAgain() {
+        if phase != .failed("") { recordSession(); engine?.stop() }
+        retry()
+    }
 
     /// « Manettes indisponibles sur cet ordinateur. » (docs/link-ui.md) : une
     /// fois par session, à l'arrivée de l'image si une manette est branchée,
@@ -2855,9 +3005,9 @@ final class SessionController: NSObject, ObservableObject {
     private func lendRequestArrived(_ request: LendRequest) {
         guard isLive, phase != .ending else { return }
         if request.slot {
-            showHint(.notice(LendText.slotStarts(request.name)), after: 0, for: 8)
-        } else if !barVisible {
-            showHint(.lendRequest(LendText.wantsToBorrow(request.name)), after: 0, for: 8)
+            showHint(.notice(LendText.slotStarts(request.name), .lend), after: 0, for: 8)
+        } else if panel != .share {
+            showHint(.lendRequest(request), after: 0, for: 14)
         }
     }
 
@@ -2884,7 +3034,7 @@ final class SessionController: NSObject, ObservableObject {
         recording = state
         // Le menu Session (« Enregistrer la session », ⌃⌥⌘R) se relit.
         if changed { AppModel.shared.sessions.objectWillChange.send() }
-        if let notice, !notice.isEmpty { showHint(.notice(notice), after: 0, for: 5) }
+        if let notice, !notice.isEmpty { showHint(.notice(notice, state.active ? .rec : isGuest ? .oeil : .ok), after: 0, for: 5) }
     }
 
     /// « Enregistrer » ou la pastille (un clic l'arrête), ⌃⌥⌘R, le menu de
@@ -2894,7 +3044,7 @@ final class SessionController: NSObject, ObservableObject {
     func toggleRecording() {
         guard canToggleRecording, !recordingBusy, let state = recordingShown else { return }
         if !state.allowed && !state.active {
-            showHint(.notice(state.texts.disabled), after: 0, for: 5)
+            showHint(.notice(state.texts.disabled, .rec), after: 0, for: 5)
             return
         }
         guard let console = store.console(for: host) else { return }
@@ -2915,7 +3065,7 @@ final class SessionController: NSObject, ObservableObject {
                 self.recordingBusy = false
                 let text = (error as? RecordingFailure)?.message ?? error.localizedDescription
                 KyberLog.app.notice("enregistrement refusé : \(text, privacy: .public)")
-                if !text.isEmpty, self.isLive { self.showHint(.notice(text), after: 0, for: 6) }
+                if !text.isEmpty, self.isLive { self.showHint(.notice(text, .rec), after: 0, for: 6) }
             }
         }
     }
@@ -2925,7 +3075,7 @@ final class SessionController: NSObject, ObservableObject {
     private func lendNoticed(_ notice: LendNotice, text: String) {
         guard isBorrower, isLive, phase != .ending else { return }
         lendNotice = notice
-        if !text.isEmpty { showHint(.notice(text), after: 0, for: 10) }
+        if !text.isEmpty { showHint(.notice(text, .lend), after: 0, for: 10) }
     }
 
     /// La fin par le prêt, dite juste avant `.ending` : rendu ici (« Rendre
@@ -2945,6 +3095,14 @@ final class SessionController: NSObject, ObservableObject {
     /// « Rendre l'ordinateur » : la confirmation (« Rendre l'ordinateur à {hôte} ? »), puis le prêt finit.
     func askGiveBack() {
         guard isBorrower, isLive, phase != .ending else { return }
+        // La barre de la 0.90 pose la question dans son panneau.
+        if cristalBar { return openPanel(.end) }
+        giveBackNow(asking: true)
+    }
+
+    /// Rendre l'ordinateur : le prêt finit.
+    func giveBackNow(asking: Bool = false) {
+        guard isBorrower, isLive, phase != .ending else { return }
         #if DEBUG
         if engine == nil, AppModel.demo {
             givingBack = true
@@ -2952,6 +3110,11 @@ final class SessionController: NSObject, ObservableObject {
             return
         }
         #endif
+        guard asking else {
+            givingBack = true
+            engine?.giveBack()
+            return
+        }
         let alert = NSAlert()
         alert.messageText = LendText.giveBackQuestion(lendHost)
         alert.addButton(withTitle: LendText.giveBack)
@@ -3258,6 +3421,7 @@ final class SessionController: NSObject, ObservableObject {
                 s.format = "4:2:0 8 bits"
                 if pyrowave != nil, Int.random(in: 0 ..< 6) == 0 { s.lostFrames = 1 }
                 self.stats = s
+                self.followNetwork(s)
                 self.statsHistory.append(s)
                 if self.statsHistory.count > 30 { self.statsHistory.removeFirst() }
                 self.latencyHistory.append(s.latencyMs ?? 0)
@@ -3265,6 +3429,20 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// Démonstration : un état de la session, demandé de l'extérieur (Trial.swift).
+    func trial(_ state: String) {
+        switch state {
+        case "coupe": phaseChanged(.reconnecting(attempt: 1, of: 5))
+        case "reprise": phaseChanged(.streaming)
+        case "ailleurs": endedByComputer = true; showTakenOver()
+        case "faible": showHint(.weak(55, 24), after: 0, for: 14)
+        case "demande": showHint(.request(ShareGuest(id: "d", name: "Nadia", app: "ios", role: .spectator, pending: true, viaRelay: true)), after: 0, for: 14)
+        case "micro": micUI.set(true); refreshMic(); showHint(.notice(Ecran.session("micro.microphoneSentTo", ["n": host.name]), .micro), after: 0, for: 4)
+        case "tout": demoEverything(recording: true); cameraState = .sending
+        default: break
+        }
     }
 
     /// Démonstration sans fenêtre : la session « en image », sa barre ouverte,

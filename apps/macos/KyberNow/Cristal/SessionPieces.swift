@@ -34,6 +34,8 @@ struct SessionPanel<Extra: View, Content: View>: View {
     var width: CGFloat = 420
     /// La hauteur où il tient sans défiler.
     var maxHeight: CGFloat = 722
+    var density = 0.9
+    var ringed = false
     let close: () -> Void
     @ViewBuilder var extra: Extra
     @ViewBuilder let content: Content
@@ -53,7 +55,7 @@ struct SessionPanel<Extra: View, Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
                 extra
-                PanelIcon(icon: .non, label: Ecran.session("common.close"), action: close)
+                PanelIcon(icon: .non, label: Ecran.session("common.close"), ringed: ringed, action: close)
             }
             .padding(.leading, back == nil ? 20.25 : 6)
             .padding(.trailing, 6)
@@ -63,7 +65,7 @@ struct SessionPanel<Extra: View, Content: View>: View {
             }
         }
         .frame(width: width, alignment: .leading)
-        .background { SessionGlass(shape: Self.shape, density: 0.9) }
+        .background { SessionGlass(shape: Self.shape, density: density) }
         .overlay { Self.shape.strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
         .overlay { SessionCutEdge(chamfer: KN.Chamfer.session) }
         .clipShape(Self.shape)
@@ -73,8 +75,8 @@ struct SessionPanel<Extra: View, Content: View>: View {
 }
 
 extension SessionPanel where Extra == EmptyView {
-    init(title: String, under: String? = nil, back: (() -> Void)? = nil, width: CGFloat = 420, maxHeight: CGFloat = 722, close: @escaping () -> Void, @ViewBuilder content: () -> Content) {
-        self.init(title: title, under: under, back: back, width: width, maxHeight: maxHeight, close: close, extra: { EmptyView() }, content: content)
+    init(title: String, under: String? = nil, back: (() -> Void)? = nil, width: CGFloat = 420, maxHeight: CGFloat = 722, density: Double = 0.9, ringed: Bool = false, close: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.init(title: title, under: under, back: back, width: width, maxHeight: maxHeight, density: density, ringed: ringed, close: close, extra: { EmptyView() }, content: content)
     }
 }
 
@@ -125,6 +127,7 @@ extension EnvironmentValues {
 struct PanelIcon: View {
     let icon: KN.Icon
     let label: String
+    var ringed = false
     let action: () -> Void
     @Environment(\.kn) private var kn
     var body: some View {
@@ -132,6 +135,7 @@ struct PanelIcon: View {
             KNIcon(icon, side: 20.1, color: kn.textSecond)
                 .frame(width: 44, height: 44)
                 .background(s.pressed ? SessionInk.medium : s.hover ? SessionInk.soft : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .overlay { if ringed { RoundedRectangle(cornerRadius: 7).strokeBorder(.white, lineWidth: 2).padding(1) } }
         }
         .accessibilityLabel(Text(verbatim: label))
         .help(label)
@@ -310,6 +314,8 @@ struct PanelButton: View {
     /// Le côté intérieur, en part de la taille du texte.
     var inset: CGFloat = 1.05
     var enabled = true
+    /// Retour la choisit : l'anneau du clavier est déjà sur elle.
+    var ringed = false
     let action: () -> Void
     @Environment(\.kn) private var kn
 
@@ -332,6 +338,8 @@ struct PanelButton: View {
                 case .bare: RoundedRectangle(cornerRadius: 6).fill(s.hover ? SessionInk.soft : .clear)
                 }
             }
+            .overlay { if ringed { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 2).padding(1).allowsHitTesting(false) } }
+            .clipShape(KNCutShape(radius: 6, chamfer: kind == .primary ? 9 : 0))
             .opacity(enabled ? 1 : 0.45)
         }
         .disabled(!enabled)

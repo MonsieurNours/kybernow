@@ -35,6 +35,8 @@ enum TrialRemote {
         case "panneau": // image, sound, controls, share, computer, state, end ; « non » referme
             let part = words.count > 1 ? SessionBarPart(rawValue: words[1]) : nil
             if let s = app.sessions.commandTarget { if let part { s.openPanel(part) } else { s.closePanel() } }
+        case "etat": if words.count > 1 { app.sessions.commandTarget?.trial(words[1]) }
+        case "raccourcis": app.sessions.commandTarget?.toggleShortcuts()
         case "onglet": if words.count > 1, let tab = SharingFacts.Tab(rawValue: words[1]) { app.sessions.commandTarget?.change(.tab(tab)) }
         case "cache": NSApp.hide(nil)
         case "montre": NSApp.unhideWithoutActivation()

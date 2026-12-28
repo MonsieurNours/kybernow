@@ -53,26 +53,21 @@ final class ShortcutsKeyMonitor {
     }
 }
 
-/// Le panneau sur un voile : centré, deux colonnes quand la place le permet ;
-/// un clic à côté le ferme.
+/// La liste, centrée ; un clic à côté la ferme.
 struct ShortcutsOverlay: View {
     let sheet: ShortcutSheet
-    var shortcut = Shortcuts.macShortcut
     let close: () -> Void
 
     var body: some View {
         GeometryReader { g in
-            let two = g.size.width >= 1000
             ZStack {
-                Color.black.opacity(0.45)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: close)
-                ShortcutsPanel(sheet: sheet, shortcut: shortcut, style: .mac, columns: two ? 2 : 1, close: close)
-                    .frame(width: min(two ? 940 : 540, g.size.width - 32))
-                    .frame(maxHeight: max(120, g.size.height - 64))
+                Color.clear.contentShape(Rectangle()).onTapGesture(perform: close)
+                KNSurface(shown: true, space: "kn.raccourcis", radius: 10, chamfer: KN.Chamfer.session) { ShortcutBoard(facts: ShortcutBoardFacts(sheet), size: g.size, close: close) }
             }
             .frame(width: g.size.width, height: g.size.height)
         }
+        .coordinateSpace(.named("kn.raccourcis"))
+        .ignoresSafeArea()
         .transition(.opacity)
     }
 }
@@ -82,6 +77,11 @@ struct ShortcutsReminderToast: View {
     let reminder: ShortcutReminder
 
     var body: some View {
-        SessionNotice(icon: reminder.icon == .gamepad ? .pad : .sessionClavier, text: reminder.text)
+        // « L1 + R1 + Start + Select : … » : les touches de la manette, dessinées.
+        if reminder.icon == .gamepad, let cut = reminder.text.firstIndex(of: ":"), PadCombo.parts(String(reminder.text[..<cut])) != nil {
+            SessionNotice(icon: .pad, combo: String(reminder.text[..<cut]).trimmingCharacters(in: .whitespaces), text: String(reminder.text[cut...]))
+        } else {
+            SessionNotice(icon: reminder.icon == .gamepad ? .pad : .sessionClavier, text: reminder.text)
+        }
     }
 }
