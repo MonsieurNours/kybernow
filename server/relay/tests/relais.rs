@@ -327,24 +327,26 @@ async fn pages_du_relais() {
         let home = https(&relay, &pki.roots, DOMAIN, "GET", "/", &[("accept-language", "fr-FR,fr;q=0.9")]).await.unwrap();
         assert_eq!(home.status, 200);
         assert!(home.body.contains("Découvrir KyberNow"));
-        assert!(home.body.contains("Rejoindre avec un code"));
+        assert!(home.body.contains("Rejoindre un ordinateur"));
         assert!(home.body.contains(r#"<form method="get" action="/j">"#));
         let home_en = https(&relay, &pki.roots, DOMAIN, "GET", "/", &[("accept-language", "en-GB")]).await.unwrap();
         assert!(home_en.body.contains("Discover KyberNow"));
-        assert!(home_en.body.contains("Join with a code"));
+        assert!(home_en.body.contains("Join a computer"));
         // Le choix du visiteur (?lang=) passe avant le navigateur ; les réponses disent qu'elles varient.
         let chosen = https(&relay, &pki.roots, DOMAIN, "GET", "/?lang=en", &[("accept-language", "fr-FR")]).await.unwrap();
-        assert!(chosen.body.contains("Join with a code") && chosen.body.contains(r#"<html lang="en">"#));
+        assert!(chosen.body.contains("Join a computer") && chosen.body.contains(r#"<html lang="en""#));
         assert_eq!(home.headers.get("vary").unwrap(), "accept-language");
         assert_eq!(home.headers.get("cache-control").unwrap(), "no-store");
-        // Pas de cookie, pas de script : la politique de contenu ne laisse venir que le relais.
+        // Pas de cookie ; la politique de contenu ne laisse venir que le relais, et rien d'écrit en ligne.
         assert!(home.headers.get("set-cookie").is_none());
         let policy = home.headers.get("content-security-policy").unwrap().to_str().unwrap();
-        for part in ["default-src 'none'", "style-src 'self' 'unsafe-inline'", "font-src 'self'", "img-src 'self' data:", "form-action 'self'", "frame-ancestors 'none'"] {
+        for part in ["default-src 'none'", "script-src 'self'", "style-src 'self'", "font-src 'self'", "img-src 'self'", "form-action 'self'", "frame-ancestors 'none'"] {
             assert!(policy.contains(part), "politique : {part}");
         }
-        assert!(!policy.contains("script-src"), "aucun script : default-src 'none' les refuse");
-        assert!(!home.body.contains("<script"));
+        assert!(!policy.contains("unsafe"));
+        // Un seul script : les six cases du code.
+        assert_eq!(home.body.matches("<script").count(), 1);
+        assert!(home.body.contains("<script src=\"/assets/accueil.js?v="));
         let j = https(&relay, &pki.roots, DOMAIN, "GET", &format!("/j/{code}"), &[]).await.unwrap();
         assert_eq!(j.status, 302);
         let port = relay.addr.port();
@@ -391,7 +393,7 @@ async fn fichiers_de_la_page_d_accueil() {
             .collect();
         urls.sort();
         urls.dedup();
-        assert_eq!(urls.len(), 4, "feuille de styles, police, logo et favicon : {urls:?}");
+        assert_eq!(urls.len(), 5, "feuille de styles, police, symbole, cristal et script : {urls:?}");
         for url in &urls {
             let name = url.trim_start_matches("/assets/").split('?').next().unwrap();
             let r = https(&relay, &pki.roots, DOMAIN, "GET", url, &[]).await.unwrap();
@@ -404,9 +406,9 @@ async fn fichiers_de_la_page_d_accueil() {
             assert!(r.headers.get("set-cookie").is_none());
         }
         // La feuille de styles : les jetons de la charte, la mise en page, les polices du relais avec la version.
-        let css_url = urls.iter().find(|u| u.starts_with("/assets/share.css")).unwrap();
+        let css_url = urls.iter().find(|u| u.starts_with("/assets/relais.css")).unwrap();
         let css = https(&relay, &pki.roots, DOMAIN, "GET", css_url, &[]).await.unwrap();
-        assert!(css.body.contains("--kn-signal") && css.body.contains(".hero"));
+        assert!(css.body.contains("--kn-accent") && css.body.contains(".r-saisie"));
         assert!(css.body.contains(&format!("/assets/archivo.woff2?v={}", kybernow_relay::assets::version())));
         assert!(css.headers.get("content-type").unwrap().to_str().unwrap().starts_with("text/css"));
         // Les polices sont du woff2.
@@ -417,7 +419,7 @@ async fn fichiers_de_la_page_d_accueil() {
         for path in ["/assets/inconnu.css", "/assets/", "/assets/../src/web.rs", "/assets/share.css/x"] {
             let r = https(&relay, &pki.roots, DOMAIN, "GET", path, &[("accept-language", "fr")]).await.unwrap();
             assert_eq!(r.status, 404, "{path}");
-            assert!(r.body.contains("Page introuvable"), "{path}");
+            assert!(r.body.contains("Cette page n’existe pas"), "{path}");
         }
         // Les fichiers se lisent aussi par HEAD, jamais par POST.
         let head = https(&relay, &pki.roots, DOMAIN, "HEAD", css_url, &[]).await.unwrap();
@@ -699,7 +701,7 @@ async fn recherches_de_code_limitees() {
         assert!(r.headers.get("retry-after").is_some());
         let page = https(&relay, &pki.roots, DOMAIN, "GET", "/j/111111", &[("accept-language", "fr")]).await.unwrap();
         assert_eq!(page.status, 429);
-        assert!(page.body.contains("Trop d’essais de code"));
+        assert!(page.body.contains("Trop d’essais. Réessayez dans une minute."));
     })
     .await
     .expect("délai");
@@ -997,11 +999,11 @@ async fn comptes_sur_le_relais() {
         let ask = "/compte/connexion?appareil=Mac&retour=kybernow%3A%2F%2Fcompte&etat=abc-123&code_challenge=x&code_challenge_method=S256&lang=fr";
         let r = https(&off, &pki.roots, DOMAIN, "GET", ask, &[]).await.unwrap();
         assert_eq!(r.status, 404);
-        assert!(r.body.contains("Pas de comptes sur ce relais"), "{}", r.body);
+        assert!(r.body.contains("Ce relais n’a pas de comptes"), "{}", r.body);
         assert!(r.body.contains(r#"href="kybernow://compte?erreur=sans_comptes&amp;etat=abc-123""#), "{}", r.body);
         let odd = "/compte/connexion?retour=kybernow%3A%2F%2Fcompte&etat=%3Cb%3E&lang=en";
         let r = https(&off, &pki.roots, DOMAIN, "GET", odd, &[]).await.unwrap();
-        assert!(r.body.contains("No accounts on this relay") && r.body.contains(r#"href="kybernow://compte?erreur=sans_comptes""#), "{}", r.body);
+        assert!(r.body.contains("This relay has no accounts") && r.body.contains(r#"href="kybernow://compte?erreur=sans_comptes""#), "{}", r.body);
         for path in ["/compte", "/compte/connexion?retour=https%3A%2F%2Fexemple.org", "/tv"] {
             let r = https(&off, &pki.roots, DOMAIN, "GET", path, &[]).await.unwrap();
             assert!(r.status == 404 && r.body.contains("RELAY_ACCOUNTS=on") && !r.body.contains("kybernow://"), "{path}");
@@ -1024,7 +1026,7 @@ async fn comptes_sur_le_relais() {
         accounts.add_verified("ana@exemple.org", "Ana", "cheval agrafe pile").unwrap();
         let page = https(&relay, &pki.roots, DOMAIN, "GET", "/compte/connexion", &[("accept-language", "fr-FR")]).await.unwrap();
         assert_eq!(page.status, 200);
-        assert!(page.body.contains("Se connecter") && !page.body.contains("Créer un compte"), "sans SMTP, pas d’inscription");
+        assert!(page.body.contains("Se connecter") && !page.body.contains("/compte/inscription"), "sans SMTP, pas d’inscription");
         assert!(page.headers.get("content-security-policy").unwrap().to_str().unwrap().contains("form-action 'self'"));
         let set: Vec<String> = page.headers.get_all("set-cookie").iter().map(|v| v.to_str().unwrap().to_string()).collect();
         let csrf_cookie = set.iter().find(|c| c.starts_with("__Host-kn_csrf=")).expect("cookie CSRF");

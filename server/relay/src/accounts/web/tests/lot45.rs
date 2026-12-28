@@ -22,7 +22,7 @@ pub(super) fn with_totp(w: &World, b: &mut Browser, email: &str) {
     b.get("/compte/double-authentification?lang=fr");
     let code = w.totp_code(email, 0);
     let r = b.post("/compte/double-authentification?lang=fr", &[("code", &code)]);
-    assert!(html(&r).contains("Codes de secours"));
+    assert!(html(&r).contains("codes de secours"));
 }
 
 /// Une session d'appareil (app) pour ce compte : son jeton porteur.
@@ -426,8 +426,8 @@ fn ouvrir_admin_sur_le_reseau_avec_le_droit_administrer() {
     let nonce = "bcdefghijklmnopqrstuvwxyza";
     let e2e_url = format!("/compte/ouvrir-admin?station={st}&nonce={nonce}&retour={}&lang=fr", e2e.replace(':', "%3A").replace('/', "%2F"));
     // La page dit que l'ordinateur demandera ensuite sa propre clé (STWIN-17) ; pas sur l'ancien chemin.
-    assert!(html(&ana.get(&e2e_url)).contains("clé d&#39;Admin à distance") || html(&ana.get(&e2e_url)).contains("clé d’Admin à distance"));
-    assert!(!html(&ana.get(&remote_url)).contains("clé d’Admin à distance") && !html(&ana.get(&remote_url)).contains("clé d&#39;Admin à distance"));
+    assert!(html(&ana.get(&e2e_url)).contains("l’ordinateur vous demandera sa propre clé"));
+    assert!(!html(&ana.get(&remote_url)).contains("sa propre clé"));
     let extra = [("station", st.as_str()), ("nonce", nonce), ("retour", e2e.as_str()), ("action", "ouvrir")];
     let r = ana.passkey(&e2e_url, "/compte/ouvrir-admin?lang=fr", &mut auth, &extra);
     let target = between(html(&r), "content=\"0;url=", "\"").replace("&amp;", "&");

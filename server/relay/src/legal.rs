@@ -298,7 +298,7 @@ mod tests {
             for lang in [Lang::Fr, Lang::En] {
                 let page = page(doc.path(), lang).unwrap();
                 assert!(page.contains("class=\"legal-draft\""), "{doc:?} : brouillon");
-                assert!(page.contains(&format!("<html lang=\"{}\">", lang.code())));
+                assert!(page.contains(&format!("<html lang=\"{}\"", lang.code())));
                 assert!(!page.contains("<script") && !page.contains("](") && !page.contains("**"), "{doc:?} : Markdown resté");
                 assert!(!page.contains(".md\">") || page.contains(REPO_DOCS), "{doc:?} : lien vers un .md local");
             }

@@ -24,7 +24,7 @@ fn session_ancienne_le_mot_de_passe_d_abord() {
     assert!(html(&r).contains("Mot de passe incorrect"));
     // Avec le mot de passe : activée.
     let r = ana.post("/compte/double-authentification?lang=fr", &[("code", &w.totp_code("ana@exemple.org", 0)), ("password", PASSWORD)]);
-    assert!(html(&r).contains("Codes de secours"));
+    assert!(html(&r).contains("codes de secours"));
 }
 
 #[test]
@@ -67,7 +67,7 @@ fn secret_totp_illisible_refuse() {
     ana.post("/compte/deconnexion?lang=fr", &[]);
     assert_eq!(location(&ana.sign_in("ana@exemple.org", PASSWORD)), "/compte/code?lang=fr");
     let r = ana.post("/compte/code?lang=fr", &[("code", "123456")]);
-    assert!(html(&r).contains("Code incorrect"), "plus jamais ouverte");
+    assert!(html(&r).contains("Ce code n’est pas le bon"), "plus jamais ouverte");
     assert_eq!(location(&ana.get("/compte?lang=fr")), "/compte/code?lang=fr");
 }
 

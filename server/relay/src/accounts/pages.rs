@@ -444,11 +444,6 @@ fn input_id(input: &str) -> String {
     input.split("id=\"").nth(1).and_then(|r| r.split('"').next()).map(|id| format!(" for=\"{id}\"")).unwrap_or_default()
 }
 
-/// La page : le logo, la carte, la langue et la confidentialité.
-fn page(v: &View<'_>, title: &str, here: &str, wide: bool, card: &str) -> String {
-    page_with(v, title, here, if wide { " acct-wide" } else { "" }, card)
-}
-
 /// Le document d'une page des comptes (REL-37 : un seul gabarit, pour les pages seules, la
 /// console et le tour d'accueil). `title` est échappé ici, quoi qu'on lui passe (REL-01) ;
 /// `head_extra` : des balises de plus dans `<head>` (un rafraîchissement) ; les scripts suivent
@@ -487,64 +482,9 @@ pub fn refresh_to(target: &str) -> String {
     format!("\n<meta http-equiv=\"refresh\" content=\"0;url={}\">", esc(target))
 }
 
-/// La page, avec la classe de largeur (`acct-wide`, `acct-console`).
-fn page_with(v: &View<'_>, title: &str, here: &str, wide: &str, card: &str) -> String {
-    page_with_head(v, title, here, wide, card, "")
-}
-
-/// La même, avec des balises de plus dans `<head>`.
-fn page_with_head(v: &View<'_>, title: &str, here: &str, wide: &str, card: &str, head_extra: &str) -> String {
-    let lang = v.lang;
-    // `here` peut porter sa propre requête (`/compte/connexion?motdepasse=1`), après la langue.
-    let (here, here_q) = here.split_once('?').map_or((here, String::new()), |(p, q)| (p, format!("&{q}")));
-    let (other, other_name) = match lang {
-        Lang::Fr => (Lang::En, "English"),
-        Lang::En => (Lang::Fr, "Français"),
-    };
-    let inner = format!(
-        r##"<main class="solo-in acct{wide}">
-<a class="acct-logo" href="/compte{q}" aria-label="{logo_label}"><img class="solo-logo" src="{logo}" alt="KyberNow Share" width="260" height="48"></a>
-<div class="acct-card">
-{card}
-</div>
-<nav class="solo-links"><a href="{here}{q_other}{here_q}" hreflang="{other_code}" lang="{other_code}">{other_name}</a><a href="/conditions{q_lang}">{terms}</a><a href="/confidentialite{q_lang}">{privacy}</a></nav>
-</main>"##,
-        here = esc(here),
-        here_q = esc(&here_q),
-        logo = assets::url("kybernow-share-dark.svg"),
-        q = v.q(),
-        q_other = v.q_lang(other),
-        other_code = other.code(),
-        logo_label = v.tr("Compte KyberNow", "KyberNow account"),
-        privacy = v.tr("Confidentialité", "Privacy"),
-        terms = v.tr("Conditions", "Terms"),
-        q_lang = format!("?lang={}", lang.code()),
-    );
-    document(lang, title, head_extra, "solo", &inner)
-}
-
-fn email_input(id: &str, value: &str, autocomplete: &str) -> String {
-    format!(
-        r#"<input id="{id}" name="email" type="email" inputmode="email" autocomplete="{autocomplete}" autocapitalize="off" spellcheck="false" maxlength="254" value="{}" required>"#,
-        esc(value)
-    )
-}
-
 fn password_input(id: &str, autocomplete: &str) -> String {
     let min = if autocomplete == "new-password" { r#" minlength="10""# } else { "" };
     format!(r#"<input id="{id}" name="password" type="password" autocomplete="{autocomplete}" maxlength="256"{min} required>"#)
-}
-
-fn code_input(name: &str, autofocus: bool) -> String {
-    let (mode, pattern, max, placeholder) = if name == "secours" {
-        ("text", "[A-Za-z0-9 -]*", 12, "xxxx-xxxx")
-    } else {
-        ("numeric", "[0-9 ]*", 7, "123 456")
-    };
-    let af = if autofocus { " autofocus" } else { "" };
-    format!(
-        r#"<input id="{name}" class="code-input" name="{name}" inputmode="{mode}" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" pattern="{pattern}" maxlength="{max}" placeholder="{placeholder}" required{af}>"#
-    )
 }
 
 /// Une session ouverte, sur la page du compte.
@@ -1619,24 +1559,6 @@ fn passkey_unsupported(v: &View<'_>) -> String {
     )
 }
 
-/// Un formulaire de `navigator.credentials.get()` (connexion, confirmation), caché sans script.
-fn passkey_get_form(v: &View<'_>, path: &str, allow: &[String], label: &str) -> String {
-    let action = if path == "/compte/supprimer" { "<input type=\"hidden\" name=\"action\" value=\"passkey\">\n" } else { "" };
-    passkey_get_form_with(v, path, allow, label, action)
-}
-
-/// Le même, avec des champs de plus.
-fn passkey_get_form_with(v: &View<'_>, path: &str, allow: &[String], label: &str, action: &str) -> String {
-    let allow = if allow.is_empty() { String::new() } else { data_attr("allow", &allow.join(",")) };
-    format!(
-        "<form method=\"post\" action=\"{path}{q}\" data-passkey=\"get\"{challenge}{allow} hidden>\n{csrf}\n{action}<button class=\"btn kn-primary\" type=\"submit\">{label}</button>\n{error}\n</form>",
-        q = v.q(),
-        challenge = data_attr("challenge", v.challenge),
-        csrf = v.csrf_field(),
-        error = passkey_error(v),
-    )
-}
-
 /// Le formulaire « Ajouter une passkey » (`navigator.credentials.create()`), caché sans script.
 fn passkey_create_form(v: &View<'_>, r: &Registration, class: &str) -> String {
     passkey_create_form_with(v, r, class, "")
@@ -1980,7 +1902,7 @@ mod tests {
                 // Et celui du fuseau (REL-29), là où une date de fin l'attend.
                 let tz = format!("<script src=\"{}\" defer></script>", assets::url("tz.js"));
                 let page_without = page.replace(&script, "").replace(&tz, "");
-                assert_eq!(page.contains(&script), page.contains("data-passkey=\""), "{name} : script des passkeys");
+                assert_eq!(page.contains(&script), page.contains("data-passkey=\"") || page.contains(" data-passkey-link"), "{name} : script des passkeys");
                 assert_eq!(page.contains(&tz), page.contains(" data-tz"), "{name} : script du fuseau");
                 for bad in ["<script", "<iframe", "style=", "onclick=", "onload=", "analytics", "javascript:"] {
                     assert!(!page_without.contains(bad), "{name} : {bad}");
@@ -1993,11 +1915,11 @@ mod tests {
                 assert!(!page.contains("https://") || name == "admin-reseau" || name == "personnes/lien-cree", "{name} : adresse absolue");
                 // Chaque formulaire est en POST, avec son jeton CSRF et la langue (sauf `/tv`, en GET, qui ne change rien).
                 for form in page.split("<form ").skip(1).filter(|f| !f.starts_with("method=\"get\" action=\"/compte/appareil\"")) {
-                    assert!(form.starts_with("method=\"post\""), "{name} : formulaire en GET");
+                    assert!(form[..form.find('>').unwrap()].contains("method=\"post\""), "{name} : formulaire en GET");
                     assert!(form.contains(&format!("?lang={}", lang.code())), "{name} : langue du formulaire");
                     assert!(form.contains(r#"name="csrf" value="jeton-csrf""#), "{name} : jeton CSRF");
                 }
-                assert!(page.contains(&format!("<html lang=\"{}\">", lang.code())));
+                assert!(page.contains(&format!("<html lang=\"{}\"", lang.code())));
             }
         }
     }
@@ -2016,10 +1938,10 @@ mod tests {
     fn depuis_une_app_pas_d_inscription() {
         let v = View { lang: Lang::Fr, csrf: "c", appareil: Some("abc"), challenge: "" };
         let page = sign_in(&v, "", None, true, true, &[]);
-        assert!(!page.contains("Créer un compte"));
+        assert!(!page.contains("En créer un"));
         assert!(page.contains("action=\"/compte/connexion?lang=fr&appareil=abc\""));
-        assert!(sign_in(&View { appareil: None, ..v }, "", None, true, true, &[]).contains("Créer un compte"));
-        assert!(!sign_in(&View { appareil: None, ..v }, "", None, false, true, &[]).contains("Créer un compte"), "sans SMTP, pas d’inscription");
+        assert!(sign_in(&View { appareil: None, ..v }, "", None, true, true, &[]).contains("En créer un"));
+        assert!(!sign_in(&View { appareil: None, ..v }, "", None, false, true, &[]).contains("En créer un"), "sans SMTP, pas d’inscription");
         let refused = sign_up(&v, SignUp::FromApp, "", "", &SignUpErrors::default());
         assert!(refused.contains("dans un navigateur") && !refused.contains("<form"));
     }
@@ -2033,13 +1955,13 @@ mod tests {
             for form in page.split("<form ").skip(1).filter(|f| f.contains("data-passkey=\"")) {
                 let tag = &form[..form.find('>').unwrap()];
                 assert!(tag.ends_with(" hidden"), "{name} : formulaire de passkey visible sans script");
-                assert!(form.contains("class=\"notice passkey-error\" role=\"alert\" hidden"), "{name}");
             }
         }
         // Connexion : la passkey d'abord, avec le défi ; sans défi, pas de passkey.
         let sign_in_page = get("connexion");
         assert!(sign_in_page.find("Continuer avec une passkey").unwrap() < sign_in_page.find("name=\"password\"").unwrap());
-        assert!(sign_in_page.contains(r#"action="/compte/connexion/passkey?lang=fr" data-passkey="get" data-challenge="defi" hidden"#));
+        assert!(sign_in_page.contains(r#"href="/compte/connexion/passkey?lang=fr" data-passkey-link hidden"#));
+        assert!(get("passkey").contains(r#"action="/compte/connexion/passkey?lang=fr" data-passkey="get" data-challenge="defi" data-passkey-start hidden"#));
         assert!(!sign_in(&View { lang: Lang::Fr, csrf: "c", appareil: None, challenge: "" }, "", None, true, true, &[]).contains("passkey"));
         // Ajout : les options échappées, les passkeys déjà là exclues.
         let account_page = get("compte");
@@ -2050,19 +1972,23 @@ mod tests {
         assert!(!get("compte/sans-2fa").contains("data-passkey"), "maximum atteint : pas d’ajout");
         // Protéger : la passkey conseillée, avant la double authentification ; « Ajoutée » s'il y en a une.
         let protect_page = get("proteger");
-        assert!(protect_page.find("(conseillée)").unwrap() < protect_page.find("Double authentification").unwrap());
+        assert!(protect_page.find("Ajouter une passkey").unwrap() < protect_page.find("Utiliser une application").unwrap());
         assert!(protect_page.contains("data-passkey=\"create\""));
         assert!(!get("proteger/passkey").contains("data-passkey=\"") && get("proteger/passkey").contains("Ajoutée"));
         // Supprimer : par passkey (celles du compte seulement) ou par mot de passe.
         let delete_page = get("supprimer");
         assert!(delete_page.contains(r#"data-passkey="get" data-challenge="defi" data-allow="Y3JlZA" hidden"#));
-        assert!(delete_page.contains(r#"name="action" value="passkey""#) && delete_page.contains(r#"name="action" value="password""#));
-        assert!(!get("supprimer/sans-passkey").contains("data-passkey"));
-        // Inscription : la case des conditions, avec leurs liens et leur version.
+        assert!(delete_page.contains(r#"name="action" value="passkey""#) && delete_page.contains("/compte/supprimer?lang=fr&amp;motdepasse=1"));
+        for by_password in [get("supprimer/sans-passkey"), get("supprimer/mot-de-passe")] {
+            assert!(by_password.contains(r#"name="action" value="password""#) && !by_password.contains("data-passkey"));
+        }
+        // Ce qui part avec le compte, les noms échappés.
+        assert!(delete_page.contains("PC du &lt;salon&gt; et Portable sont détachés.") && delete_page.contains("Léa ne pourra plus les ouvrir."));
+        assert!(delete_page.contains("Hugo &lt;b&gt; en est aussi propriétaire") && delete_page.contains("seul propriétaire de Famille Martin"));
+        // Inscription : la case des conditions, avec leurs liens (la version est en tête de chaque texte).
         let sign_up_page = get("inscription");
         assert!(sign_up_page.contains(r#"name="conditions" value="1" required"#));
         assert!(sign_up_page.contains("/conditions?lang=fr") && sign_up_page.contains("/confidentialite?lang=fr"));
-        assert!(sign_up_page.contains(&format!("(version {})", crate::legal::Doc::Terms.version())));
     }
 
     #[test]
@@ -2084,13 +2010,13 @@ mod tests {
         assert_eq!(duration_words(Lang::Fr, 3 * 60), "3 minutes");
         let v = View { lang: Lang::Fr, csrf: "c", appareil: Some("iPad de Léa"), challenge: "" };
         let consent = device_consent(&v, "iPad de Léa", "Ana <b>", "ana@exemple.org", "etat-1", "", false);
-        assert!(consent.contains("Connecter KyberNow Link sur iPad de Léa\u{202F}?"));
+        assert!(consent.contains("Connecter KyberNow Link à votre compte\u{202F}?") && consent.contains("<span>iPad de Léa</span>"));
         assert!(consent.contains("action=\"/compte/connecter-appareil?lang=fr&appareil=iPad%20de%20L%C3%A9a\""));
         let back = device_return(&v, "kybernow://compte?code=abc&etat=x\"y", true);
         assert!(back.contains("<meta http-equiv=\"refresh\" content=\"0;url=kybernow://compte?code=abc&amp;etat=x&quot;y\">"));
         assert!(back.contains("href=\"kybernow://compte?code=abc&amp;etat=x&quot;y\""));
         let tv = tv_approve(&View { appareil: None, ..v }, "BCDF-GHJK", "Apple TV du salon", "Ana", "ana@exemple.org", None);
-        assert!(tv.contains("Connecter Apple TV du salon\u{202F}?") && tv.contains("Ce n’est pas moi") && tv.contains("BCDF-GHJK"));
+        assert!(tv.contains("Connecter Apple TV du salon à votre compte\u{202F}?") && tv.contains("Ce n’est pas moi") && tv.contains("BCDF-GHJK"));
         assert_eq!(pct("a b/é"), "a%20b%2F%C3%A9");
     }
 

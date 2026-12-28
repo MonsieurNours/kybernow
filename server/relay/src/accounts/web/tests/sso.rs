@@ -151,7 +151,7 @@ fn only_lance_le_sso_directement() {
         let r2 = w2.browser().get("/compte/connexion?lang=fr");
         assert_eq!(r2.status, 200, "{domains:?} {only}");
         assert!(html(&r2).contains("Se connecter avec Hôtel"), "{:?}", r2.html);
-        assert!(html(&r2).contains("class=\"acct-sso\""), "bouton centré : {:?}", r2.html);
+        assert!(html(&r2).contains("class=\"bt gr\" href=\"/compte/sso/0?lang=fr\""), "bouton : {:?}", r2.html);
     }
 }
 

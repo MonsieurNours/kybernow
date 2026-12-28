@@ -22,7 +22,7 @@ export async function ouvreChrome({gpu=false,args=[]}={}){
  p.stdio[4].on('data',b=>{let i;while((i=b.indexOf(0))>=0){reste.push(b.subarray(0,i));recoit(Buffer.concat(reste).toString());reste=[];b=b.subarray(i+1)}if(b.length)reste.push(b)});p.stdio[3].on('error',()=>{});
  const envoie=(q,params={},sessionId)=>new Promise((r,j)=>{if(mort)return j(Error('Chrome s’est fermé'));const id=++n;att.set(id,{r,j,q});p.stdio[3].write(JSON.stringify({id,method:q,params,...(sessionId?{sessionId}:{})})+'\0')});
  const version=(await envoie('Browser.getVersion')).product;
- return{version,envoie,
+ return{version,envoie,sur(session,m,f){const k=session+m;ec.set(k,[...(ec.get(k)||[]),f])},
   async page(){const{targetId}=await envoie('Target.createTarget',{url:'about:blank'}),{sessionId}=await envoie('Target.attachToTarget',{targetId,flatten:true}),d=(q,x)=>envoie(q,x,sessionId);
    await Promise.all([d('Page.enable'),d('Runtime.enable'),d('Emulation.setFocusEmulationEnabled',{enabled:true})]);
    const g={d,sur(m,f){const k=sessionId+m;ec.set(k,[...(ec.get(k)||[]),f])},

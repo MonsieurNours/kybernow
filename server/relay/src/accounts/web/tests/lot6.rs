@@ -79,7 +79,7 @@ fn liens_d_acces_crees_montres_une_fois_et_utilises_une_fois() {
     assert_eq!(sign_up(&w, &mut lea, "Léa", "lea@exemple.org"), format!("{path}?lang=fr"), "après la vérification : le lien");
     let r = lea.get(&format!("{path}?lang=fr"));
     let text = txt(&r);
-    assert!(text.contains("Ana vous ouvre PC du salon") && text.contains("Regarder") && text.contains("Ouvrir le bureau") && text.contains("Jusqu’au 31/12/2026"));
+    assert!(text.contains("Ana vous ouvre PC du salon") && text.contains("Regarder") && text.contains("Ouvrir le bureau") && text.contains("jusqu’au 31\u{A0}décembre 2026"));
     assert!(text.contains(&format!("action=\"{path}?lang=fr\"")) && text.contains("Accepter"));
     // Bob ouvre la page en même temps ; Léa accepte d'abord.
     let mut bob = person(&w, "bob@exemple.org", "Bob", "192.0.2.12");
@@ -93,7 +93,7 @@ fn liens_d_acces_crees_montres_une_fois_et_utilises_une_fois() {
     // Bob arrive trop tard : le lien a déjà servi, et ne lui donne rien.
     let r = bob.post(&format!("{path}?lang=fr"), &[]);
     assert_eq!(r.status, 410);
-    assert!(txt(&r).contains("Ce lien a déjà servi."));
+    assert!(txt(&r).contains("Ce lien ne sert plus"));
     assert_eq!(computers(&w, &device(&w, "bob@exemple.org", "Pixel")), json!([]));
     // La liste d'Ana : « Utilisé par Léa le … ».
     let page = txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"))).to_string();
@@ -109,7 +109,7 @@ fn liens_d_acces_crees_montres_une_fois_et_utilises_une_fois() {
     // Illisible, inconnu.
     let r = bob.get("/compte/lien/kla_nimporte?lang=fr");
     assert_eq!(r.status, 404);
-    assert!(txt(&r).contains("Ce lien est illisible."));
+    assert!(txt(&r).contains("Il est incomplet, ou il n’existe plus."));
     // Expiré : un jour, puis deux jours passent.
     let path3 = new_link(&mut ana, &st, &[("jours", "1"), ("share", "1")]);
     // Révoqué : avec la confirmation (« Révoquer ce lien ? »).
@@ -120,10 +120,10 @@ fn liens_d_acces_crees_montres_une_fois_et_utilises_une_fois() {
     let r = ana.post("/compte/ordinateur/liens/revoquer?lang=fr", &[("id", &st), ("lien", &id4.to_string())]);
     assert!(txt(&r).contains("Lien révoqué"));
     let r = bob.get(&format!("{path4}?lang=fr"));
-    assert!(txt(&r).contains("Ce lien a été révoqué."));
+    assert!(txt(&r).contains("Ce lien ne sert plus"));
     w.advance(2 * 86_400);
     let r = bob.post(&format!("{path3}?lang=fr"), &[]);
-    assert!(txt(&r).contains("Ce lien a expiré."));
+    assert!(txt(&r).contains("Demandez un nouveau lien à Ana"));
     let page = txt(&ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"))).to_string();
     assert!(page.contains("Expiré") && page.contains("Révoqué"));
     // Quelqu'un d'autre ne crée ni ne révoque de lien.
@@ -170,9 +170,9 @@ fn un_lien_avec_administrer_demande_la_double_authentification() {
     let path = new_link(&mut ana, &st, &[("jours", "7"), ("admin", "1")]);
     let mut lea = person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
     let r = lea.get(&format!("{path}?lang=fr"));
-    assert!(txt(&r).contains("Le droit Administrer ne comptera qu"));
+    assert!(txt(&r).contains("Administrer ne comptera qu"));
     let r = lea.post(&format!("{path}?lang=fr"), &[]);
-    assert!(txt(&r).contains("Lien accepté") && txt(&r).contains("/compte/double-authentification"));
+    assert!(txt(&r).contains("Lien accepté") && txt(&r).contains("/compte/proteger"));
     let lea_dev = device(&w, "lea@exemple.org", "iPad de Léa");
     assert_eq!(computers(&w, &lea_dev), json!([]));
     with_totp(&w, &mut lea, "lea@exemple.org");
@@ -335,7 +335,7 @@ fn liens_d_un_ordinateur_d_equipe_au_journal() {
     let path2 = new_link(&mut ana, &st, &[("jours", "7"), ("view", "1")]);
     let id2 = w.acc.db().access_links(&st, 1).unwrap()[0].id;
     ana.post("/compte/ordinateur/liens/revoquer?lang=fr", &[("id", &st), ("lien", &id2.to_string())]);
-    assert!(txt(&paul.get(&format!("{path2}?lang=fr"))).contains("Ce lien a été révoqué."));
+    assert!(txt(&paul.get(&format!("{path2}?lang=fr"))).contains("Ce lien ne sert plus"));
     let log = w.acc.db().org_log_of(org.id, 20).unwrap();
     let kinds: Vec<&str> = log.iter().map(|l| l.kind.as_str()).collect();
     for k in ["lien_cree", "lien_utilise", "lien_revoque"] {

@@ -46,6 +46,31 @@ impl Mailer for Outbox {
     }
 }
 
+/// KYBERNOW_VITRINE : les e-mails écrits dans un dossier au lieu de partir, pour jouer les parcours
+/// sur un relais local (`tests/atelier.rs`). Jamais dans une version livrée.
+#[cfg(feature = "vitrine")]
+pub struct Folder {
+    dir: PathBuf,
+    next: std::sync::atomic::AtomicUsize,
+}
+
+#[cfg(feature = "vitrine")]
+impl Folder {
+    pub fn from_env() -> Option<Folder> {
+        std::env::var_os("KYBERNOW_VITRINE_MAILS").map(|dir| Folder { dir: dir.into(), next: Default::default() })
+    }
+}
+
+#[cfg(feature = "vitrine")]
+impl Mailer for Folder {
+    fn send(&self, mail: Mail) {
+        let n = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = format!("{n:03}-{}", mail.to);
+        let _ = std::fs::write(self.dir.join(format!("{name}.html")), &mail.html);
+        let _ = std::fs::write(self.dir.join(format!("{name}.txt")), format!("{}\n\n{}", mail.subject, mail.text));
+    }
+}
+
 #[cfg(test)]
 impl Outbox {
     /// Le dernier e-mail envoyé à cette adresse.

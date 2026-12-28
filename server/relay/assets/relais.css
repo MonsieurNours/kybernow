@@ -106,6 +106,6 @@ img,svg{display:block}fieldset{border:0;margin:0;padding:0;min-width:0}legend{pa
  .r-pub{margin:0 20px;padding-top:28px;min-height:0}.r-pub h1{font-size:34px}.r-saisie .code{font-size:32px;font-size:min(32px,8vw)}.r-pied{flex-wrap:wrap;gap:0 20px;padding:12px 20px}.r-pied span{flex:1 0 100%}.r-pub .bt.gr{width:100%}
 }
 @media(max-width:420px){.w-ptete{gap:12px}.w-ptete:has(.w-lang) .mono{display:none}}
-@view-transition{navigation:auto}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}@view-transition{navigation:none}}
+/* Pas de transition d'une page à l'autre : celle du navigateur ne prend aucun clic tant qu'elle dure. */
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(forced-colors:active){.voyant,.w-coche i,.w-carte,.bt,.champ input{outline:1px solid}}
