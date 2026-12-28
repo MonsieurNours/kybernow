@@ -1,4 +1,7 @@
 {
+  "awake": {
+    "why": "Un appareil se sert de cet ordinateur"
+  },
   "fmt": {
     "list": "{rest} et {last}",
     "lessThanMinute": "moins d'une minute",
@@ -400,11 +403,15 @@
     "noRightFixed": "Son compte KyberNow n'a pas le droit d'administrer cet ordinateur.",
     "unknownApp": "Cette app n'est pas dans le catalogue de l'ordinateur.",
     "badFolder": "Choisissez un dossier de votre dossier personnel sur l'ordinateur. Pour un autre disque, passez par Admin.",
+    "startupOff": "Une fois éteint puis rallumé, cet ordinateur ne sera plus joignable à distance : il faudra y ouvrir la Station.",
     "what": {
       "screen": "Écrans",
       "screenTry": "Essai de l'écran",
       "screenRestore": "Écrans rallumés",
       "sound": "Son",
+      "awake": "Rester éveillé pendant une session",
+      "startupOn": "La Station démarre avec l'ordinateur",
+      "startupOff": "La Station ne démarre plus avec l'ordinateur",
       "apps": "App au début de la session",
       "share": "Partage",
       "lend": "Prêt",

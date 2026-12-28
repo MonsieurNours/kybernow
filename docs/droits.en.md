@@ -73,7 +73,7 @@ Admin then asks which ones to keep as trusted: a notice on every page, and the l
 
 Any missing field means no. The app shows its sections from these fields, not from `role`.
 
-In the core: `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, with French and English text), `Info::can_restart()`, `can_update()`, `can_lend()`; `Console::computer()` and `Console::computer_call(method, path, body)`; `SettingsError` (`kind()`, `text(language)`, `is_access()`: read `info` again and lock).
+In the core: `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, with French and English text), `Info::can_restart()`, `can_update()`, `can_lend()`; `Console::computer()` and `Console::computer_call(method, path, body)`; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (after `startup_off_warning(language)`), `proposed_duration`, `set_proposed_duration`; `SettingsError` (`kind()`, `text(language)`, `is_access()`: read `info` again and lock).
 
 ### Across versions
 
@@ -90,11 +90,13 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 
 | Route | What |
 |---|---|
-| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
+| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `awake`, `startup`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb`; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | “Try for 15 s”, in the default mode; `409 session` if someone is using the computer |
 | `POST /api/computer/screen/restore` | “Turn my displays back on”; `409 session`, unless `{"force": true}` |
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
+| `PUT /api/computer/awake` | `{"session": bool}`: “Stay awake during a session”, right away. When lending is on, the computer stays awake regardless |
+| `PUT /api/computer/startup` | `{"with_computer": bool}`: “Start the Station with the computer”, the system's real setting (the icon's and the installer's); `null` in `GET /api/computer` when it can't be read. Turning it off requires `"confirm": true`, otherwise `409 confirm`: once shut down and turned back on, the computer can no longer be reached remotely |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalog: `suggestions` and `apps` (`kind`, `target`, `name`, `icon`), without executable paths |
 | `GET /api/computer/apps/icon/{name}` | icon (PNG) |
 | `GET /api/computer/apps/devices` | the app at the start of each device's session; `id` is specific to this list |
@@ -103,7 +105,7 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 | `POST /api/computer/share/code` | new code |
 | `POST`, `DELETE /api/computer/share/guest/{id}` | `{"role"}`; remove |
 | `POST /api/computer/share/guest/{id}/{action}` | `accept`, `refuse` |
-| `GET`, `PUT /api/computer/lend` | `enabled`, `steam`, `apps` (from the catalog, or already allowed), `host_name` |
+| `GET`, `PUT /api/computer/lend` | `enabled`, `steam`, `apps` (from the catalog, or already allowed), `host_name`, `duration` (a new loan's “Suggested duration”: `3600`, `7200`, `14400`, or `null` for no limit) |
 | `GET /api/computer/lend/friends` | name, time slots, last game |
 | `PUT /api/computer/lend/friends/{id}` | `{"slots": […]}` |
 | `GET`, `PUT /api/computer/recordings` | `allowed`, `keep_days` (`7`, `30`, `90`, `0`), `folder` (empty: Videos › KyberNow; otherwise inside the home folder, `400 bad_folder`) |
@@ -125,6 +127,7 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 | `403 relay_forbidden` | page served by the relay; or an older Station reached through the relay |
 | `409 lent` | change during a loan |
 | `409 session` | someone is using the computer (`device`) |
+| `409 confirm` | to confirm first: the text says what it changes |
 | `409 fixed` | a role that can't be changed |
 | `400 bad_request`, `unknown_app`, `bad_folder`; `404 unknown_…` | value refused; no longer there |
 | `408`, `413 bad_request` | body incomplete after 10 s, or larger than 256 KiB |
@@ -135,7 +138,7 @@ Admin's activity feed says who changed what (“Setting changed from {device}: D
 
 ### Not there yet
 
-In [REGLAGES.md](refonte-0.90/REGLAGES.md) but without a setting in Admin today: waking through another computer, staying awake, starting the Station with the computer, home screen titles, the suggested loan length. Their batch adds the setting, its route here and its line in `routes.rs`.
+In [REGLAGES.md](refonte-0.90/REGLAGES.md) but without a setting in Admin today: waking through another computer, home screen titles. Their batch adds the setting, its route here and its line in `routes.rs`.
 
 ### In Admin only
 

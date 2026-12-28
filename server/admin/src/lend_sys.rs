@@ -341,7 +341,7 @@ impl Drop for Watch {
     }
 }
 
-pub use platform::{host_name, idle_secs, keep_awake, lock_session, session_state, spawn_console, steam_dir, watch};
+pub use platform::{host_name, idle_secs, lock_session, session_state, spawn_console, steam_dir, watch};
 
 /// Le clavier et la souris de l'ordinateur peuvent-ils être bloqués pendant
 /// un prêt ? Windows et Mac : toujours (crochets de l'agent). Linux : par
@@ -491,31 +491,6 @@ mod platform {
         }
         let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
         Some(PathBuf::from(String::from_utf16_lossy(&buf[..end]).replace('/', "\\")))
-    }
-
-    /// Empêche la veille et l'extinction de l'écran (qui verrouillerait la
-    /// session) tant que le prêt est activé : un fil à part tient l'état.
-    pub fn keep_awake(on: bool) {
-        use windows_sys::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
-        static AWAKE: Mutex<Option<std::sync::mpsc::Sender<()>>> = Mutex::new(None);
-        let mut awake = AWAKE.lock().unwrap();
-        match (on, awake.is_some()) {
-            (true, false) => {
-                let (tx, rx) = std::sync::mpsc::channel::<()>();
-                std::thread::spawn(move || {
-                    unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) };
-                    let _ = rx.recv();
-                    unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
-                });
-                *awake = Some(tx);
-                tracing::info!("prêt activé : veille et extinction de l'écran empêchées");
-            }
-            (false, true) => {
-                *awake = None;
-                tracing::info!("prêt coupé : veille rendue à Windows");
-            }
-            _ => {}
-        }
     }
 
     /// (pid, pid du parent) de tous les processus.
@@ -995,26 +970,6 @@ mod platform {
         (dir.join("steamapps").is_dir() || dir.join("config").is_dir()).then_some(dir)
     }
 
-    /// Pas de veille ni d'écran éteint (qui verrouillerait la session) tant
-    /// que le prêt est activé : `caffeinate`, lié à Admin.
-    pub fn keep_awake(on: bool) {
-        static AWAKE: Mutex<Option<std::process::Child>> = Mutex::new(None);
-        let mut awake = AWAKE.lock().unwrap();
-        match (on, awake.is_some()) {
-            (true, false) => {
-                let pid = std::process::id().to_string();
-                *awake = Command::new("/usr/bin/caffeinate").args(["-d", "-i", "-m", "-s", "-w", &pid]).spawn().ok();
-            }
-            (false, true) => {
-                if let Some(mut child) = awake.take() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                }
-            }
-            _ => {}
-        }
-    }
-
     /// Processus du compte : (pid, ppid, chemin de l'exécutable).
     fn snapshot() -> Vec<(u32, u32, String)> {
         let uid = own_uid().to_string();
@@ -1237,52 +1192,6 @@ mod platform {
         .find(|d| d.join("steamapps").is_dir() || d.join("config").is_dir())
     }
 
-    /// Pas de veille, d'écran éteint ni de verrouillage automatique tant
-    /// que le prêt est activé : `systemd-inhibit` (veille, rabat, inactivité
-    /// pour logind et KDE), et sous GNOME `gnome-session-inhibit` (GNOME ne
-    /// lit pas l'inactivité de logind). Les deux tiennent tant qu'ils
-    /// tournent ; arrêtés avec le service d'Admin.
-    pub fn keep_awake(on: bool) {
-        static AWAKE: Mutex<Vec<std::process::Child>> = Mutex::new(Vec::new());
-        let mut awake = AWAKE.lock().unwrap();
-        match (on, awake.is_empty()) {
-            (true, true) => {
-                let why = "KyberNow : prêt de l'ordinateur activé";
-                if let Ok(child) = Command::new("systemd-inhibit")
-                    .args(["--what=sleep:idle:handle-lid-switch", "--who=KyberNow", &format!("--why={why}"), "--mode=block", "sleep", "infinity"])
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-                {
-                    awake.push(child);
-                }
-                if let Ok(child) = Command::new("gnome-session-inhibit")
-                    .args(["--inhibit", "idle:suspend", "--reason", why, "--app-id", crate::mac::STATION_ID, "--inhibit-only"])
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-                {
-                    awake.push(child);
-                }
-                if awake.is_empty() {
-                    tracing::warn!("prêt : ni systemd-inhibit ni gnome-session-inhibit, la veille n'est pas empêchée");
-                }
-            }
-            (false, false) => {
-                for mut child in awake.drain(..) {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                }
-            }
-            _ => {
-                // Un inhibiteur sorti de lui-même (session GNOME absente) : laissé.
-                awake.retain_mut(|c| c.try_wait().ok().flatten().is_none());
-            }
-        }
-    }
-
     /// Processus du compte : (pid, ppid, chemin de l'exécutable), par `/proc`.
     fn snapshot() -> Vec<(u32, u32, String)> {
         use std::os::unix::fs::MetadataExt;
@@ -1430,8 +1339,6 @@ mod platform {
     pub fn steam_dir() -> Option<PathBuf> {
         None
     }
-
-    pub fn keep_awake(_on: bool) {}
 
     pub fn watch(_rules: Rules) -> Option<Watch> {
         None

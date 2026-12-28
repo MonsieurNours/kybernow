@@ -10,6 +10,8 @@ mod camera_setup;
 mod store;
 mod audio;
 mod auth;
+mod autostart;
+mod awake;
 mod computer_api;
 mod consoles;
 mod discovery;
@@ -661,6 +663,8 @@ pub struct Inner {
     /// Redémarrage de la Station entière (Kyber et Admin).
     pub station: station::Restarter,
     pub service: Box<dyn service::ServiceControl>,
+    /// « Démarrer la Station avec l'ordinateur ».
+    pub autostart: Box<dyn autostart::Autostart>,
     pub data_dir: PathBuf,
     pub kyber_dir: PathBuf,
     pub settings: Mutex<Settings>,
@@ -725,6 +729,7 @@ impl AppState {
             // L'assistant n'est jamais lancé : un redémarrage accepté est seulement noté.
             station: station::Restarter::with_launcher(&data_dir, Box::new(|_| Ok(None))),
             service,
+            autostart: autostart::platform(),
             data_dir: data_dir.clone(),
             kyber_dir: data_dir.clone(),
             settings: Mutex::new(settings),
@@ -1123,6 +1128,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         updater: updater.clone(),
         station: station::Restarter::new(&data_dir),
         service,
+        autostart: autostart::platform(),
         data_dir: data_dir.clone(),
         kyber_dir,
         settings: Mutex::new(settings),
@@ -1151,8 +1157,10 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
     relay::supervise(state.clone(), relay::router(state.clone()));
     // Comptes KyberNow, lot 5 : le jeton d'enrôlement déposé par l'installateur.
     accounts::start_enroll(&state);
-    // Prêt : codes et demandes échus, préavis, fins, veille de Windows empêchée.
+    // Prêt : codes et demandes échus, préavis, fins.
     lend_api::supervise(state.clone());
+    // Éveillé pendant une session, ou tant que le prêt est activé.
+    awake::supervise(state.clone());
     // Consoles PlayStation du réseau : cherchées toutes les 30 s (docs/relais.md).
     consoles::supervise(state.clone());
     // Enregistrement : état de Kyber, place libre, prêt, vieux fichiers effacés.
@@ -1185,6 +1193,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         // démarrage (où `recover` les rend).
         let st = on_shutdown.clone();
         let _ = tokio::task::spawn_blocking(move || {
+            awake::hold(false);
             st.foreground.stop();
             st.launcher.shutdown();
             st.display.shutdown();

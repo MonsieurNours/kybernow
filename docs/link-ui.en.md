@@ -514,7 +514,7 @@ Contract: [pret.en.md](pret.en.md). Every Link app, the web client, Admin and th
 | Item | French | English |
 |---|---|---|
 | Title | « Prêter {nom} » (the computer) | “Lend {name}” |
-| Duration | « Durée » : « 1 heure », « 2 heures », « 4 heures », « Jusqu'à ce que je reprenne » (default: 2 hours) | “Duration”: “1 hour”, “2 hours”, “4 hours”, “Until I take it back” |
+| Duration | « Durée » : « 1 heure », « 2 heures », « 4 heures », « Jusqu'à ce que je reprenne » (preselected: the “Suggested duration” in Admin › Lending, 2 hours to start with) | “Duration”: “1 hour”, “2 hours”, “4 hours”, “Until I take it back” |
 | Steam account | « Compte Steam » : « Son compte Steam » (default), « Votre compte Steam » | “Steam account”: “Their Steam account”, “Your Steam account” |
 | Button | « Créer un code » | “Create a code” |
 | Code, link, QR code | as for sharing (« 123 456 », « Copier le lien », QR code, relay link being prepared); below « Pour une séance, valable 24 h. » | as for sharing; “For one session, valid for 24 h.” |

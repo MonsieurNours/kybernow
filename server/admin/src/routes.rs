@@ -220,6 +220,8 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/computer/screen/try", Settings, Class::Settings),
     r(Method::POST, "/api/computer/screen/restore", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/sound", Settings, Class::Settings),
+    r(Method::PUT, "/api/computer/awake", Settings, Class::Settings),
+    r(Method::PUT, "/api/computer/startup", Settings, Class::Settings),
     r(Method::GET, "/api/computer/apps", Settings, Class::Settings),
     r(Method::POST, "/api/computer/apps/refresh", Settings, Class::Settings),
     r(Method::GET, "/api/computer/apps/icon/{name}", Settings, Class::Settings),

@@ -962,6 +962,16 @@
       "restarted": "The Station has restarted.",
       "timeout": "The Station did not restart within 3 minutes: see C:\\ProgramData\\KyberNow\\station\\redemarrage.log."
     },
+    "awake": {
+      "title": "Stay awake during a session",
+      "help": "The computer doesn't go to sleep while a device is connected. When lending is on, it stays awake all the time."
+    },
+    "startup": {
+      "title": "Start the Station with the computer",
+      "help": "Your devices find it as soon as it is on.",
+      "off": "Once shut down and turned back on, this computer can no longer be reached remotely: the Station has to be opened on it.",
+      "confirmOff": "Stop starting the Station with the computer? Once shut down and turned back on, it can no longer be reached remotely: the Station will have to be opened on it."
+    },
     "wake": {
       "title": "Wake on LAN",
       "allowed": "Allowed",
@@ -1525,6 +1535,8 @@
       "settings": {
         "title": "Settings",
         "hostName": "Your first name",
+        "duration": "Suggested duration",
+        "durationHelp": "For a new loan. You can change it each time.",
         "hostNameHelp": "Your friends read “{name} is lending you their computer.”",
         "hostNameSaved": "First name saved.",
         "steam": "Steam in Big Picture",

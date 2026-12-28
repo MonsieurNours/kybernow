@@ -962,6 +962,16 @@
       "restarted": "La Station a redémarré.",
       "timeout": "La Station n'a pas redémarré en 3 minutes : voyez C:\\ProgramData\\KyberNow\\station\\redemarrage.log."
     },
+    "awake": {
+      "title": "Rester éveillé pendant une session",
+      "help": "L'ordinateur ne se met pas en veille tant qu'un appareil est connecté. Le prêt activé le garde éveillé tout le temps."
+    },
+    "startup": {
+      "title": "Démarrer la Station avec l'ordinateur",
+      "help": "Vos appareils le trouvent dès qu'il est allumé.",
+      "off": "Une fois éteint puis rallumé, cet ordinateur n'est plus joignable à distance : il faut y ouvrir la Station.",
+      "confirmOff": "Ne plus démarrer la Station avec l'ordinateur ? Une fois éteint puis rallumé, il ne sera plus joignable à distance : il faudra y ouvrir la Station."
+    },
     "wake": {
       "title": "Réveil par le réseau",
       "allowed": "Autorisé",
@@ -1525,6 +1535,8 @@
       "settings": {
         "title": "Réglages",
         "hostName": "Votre prénom",
+        "duration": "Durée proposée",
+        "durationHelp": "Celle d'un nouveau prêt. Vous pouvez la changer à chaque fois.",
         "hostNameHelp": "Vos amis lisent « {name} vous prête son ordinateur. »",
         "hostNameSaved": "Prénom enregistré.",
         "steam": "Steam en Big Picture",

@@ -73,7 +73,7 @@ Admin demande alors lesquels garder de confiance : un avis sur chaque page, et l
 
 Tout champ absent vaut non. L'app montre ses rubriques d'après ces champs, pas d'après `role`.
 
-Dans le cœur : `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, avec leur texte FR et EN), `Info::can_restart()`, `can_update()`, `can_lend()` ; `Console::computer()` et `Console::computer_call(méthode, chemin, corps)` ; `SettingsError` (`kind()`, `text(langue)`, `is_access()` : relire `info` et verrouiller).
+Dans le cœur : `Info::settings_access()` (`open`, `lent`, `not_trusted`, `invited`, `station_too_old`, avec leur texte FR et EN), `Info::can_restart()`, `can_update()`, `can_lend()` ; `Console::computer()` et `Console::computer_call(méthode, chemin, corps)` ; `computer::Power::read`, `set_stay_awake`, `set_start_with_computer` (après `startup_off_warning(langue)`), `proposed_duration`, `set_proposed_duration` ; `SettingsError` (`kind()`, `text(langue)`, `is_access()` : relire `info` et verrouiller).
 
 ### Entre versions
 
@@ -90,11 +90,13 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 
 | Route | Quoi |
 |---|---|
-| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
+| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `awake`, `startup`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb` ; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | « Essayer 15 s », au mode par défaut ; `409 session` si quelqu'un s'en sert |
 | `POST /api/computer/screen/restore` | « Rallumer mes écrans » ; `409 session`, sauf `{"force": true}` |
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
+| `PUT /api/computer/awake` | `{"session": bool}` : « Rester éveillé pendant une session », tout de suite. Le prêt activé garde l'ordinateur éveillé quoi qu'il en soit |
+| `PUT /api/computer/startup` | `{"with_computer": bool}` : « Démarrer la Station avec l'ordinateur », le vrai réglage du système (celui de l'icône et de l'installateur) ; `null` dans `GET /api/computer` s'il ne se lit pas. Couper demande `"confirm": true`, sinon `409 confirm` : une fois éteint puis rallumé, l'ordinateur ne sera plus joignable à distance |
 | `GET /api/computer/apps`, `POST /api/computer/apps/refresh` | catalogue : `suggestions` et `apps` (`kind`, `target`, `name`, `icon`), sans chemin d'exécutable |
 | `GET /api/computer/apps/icon/{name}` | icône (PNG) |
 | `GET /api/computer/apps/devices` | l'app au début de la session de chaque appareil ; `id` propre à cette liste |
@@ -103,7 +105,7 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 | `POST /api/computer/share/code` | nouveau code |
 | `POST`, `DELETE /api/computer/share/guest/{id}` | `{"role"}` ; retirer |
 | `POST /api/computer/share/guest/{id}/{action}` | `accept`, `refuse` |
-| `GET`, `PUT /api/computer/lend` | `enabled`, `steam`, `apps` (du catalogue, ou déjà permises), `host_name` |
+| `GET`, `PUT /api/computer/lend` | `enabled`, `steam`, `apps` (du catalogue, ou déjà permises), `host_name`, `duration` (« Durée proposée » d'un nouveau prêt : `3600`, `7200`, `14400`, ou `null` sans limite) |
 | `GET /api/computer/lend/friends` | nom, créneaux, dernière partie |
 | `PUT /api/computer/lend/friends/{id}` | `{"slots": […]}` |
 | `GET`, `PUT /api/computer/recordings` | `allowed`, `keep_days` (`7`, `30`, `90`, `0`), `folder` (vide : Vidéos › KyberNow ; sinon dans le dossier personnel, `400 bad_folder`) |
@@ -125,6 +127,7 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 | `403 relay_forbidden` | page servie par le relais ; ou Station d'avant, jointe par le relais |
 | `409 lent` | changement pendant un prêt |
 | `409 session` | quelqu'un se sert de l'ordinateur (`device`) |
+| `409 confirm` | à confirmer d'abord : le texte dit ce que cela change |
 | `409 fixed` | rôle qui ne se change pas |
 | `400 bad_request`, `unknown_app`, `bad_folder` ; `404 unknown_…` | valeur refusée ; plus là |
 | `408`, `413 bad_request` | corps incomplet après 10 s, ou de plus de 256 Kio |
@@ -135,7 +138,7 @@ Le fil d'Admin dit qui a changé quoi (« Réglage changé depuis {appareil} : �
 
 ### Pas encore là
 
-Dans [REGLAGES.md](refonte-0.90/REGLAGES.md) mais sans réglage dans Admin aujourd'hui : réveil par un autre ordinateur, rester éveillé, démarrer la Station avec l'ordinateur, titres de l'accueil, durée proposée du prêt. Leur lot ajoute le réglage, sa route ici et sa ligne dans `routes.rs`.
+Dans [REGLAGES.md](refonte-0.90/REGLAGES.md) mais sans réglage dans Admin aujourd'hui : réveil par un autre ordinateur, titres de l'accueil. Leur lot ajoute le réglage, sa route ici et sa ligne dans `routes.rs`.
 
 ### Dans Admin seulement
 

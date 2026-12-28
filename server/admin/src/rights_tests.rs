@@ -872,6 +872,50 @@ fn au_demarrage_les_comptes_disparus_sont_oublies() {
     assert_eq!(st.s.rights.role(&st.s, "added"), Role::Added);
 }
 
+/// Veille, démarrage, durée proposée du prêt : lus et changés depuis un
+/// appareil de confiance, les mêmes que dans Admin.
+#[tokio::test]
+async fn veille_demarrage_et_duree_proposee() {
+    let st = station();
+    let s = &st.s;
+    let h = basic("trusted");
+    let put = |uri: &'static str, body: Value| {
+        let h = h.clone();
+        async move { call(s, Path::Lan, &Method::PUT, uri, &h, &body.to_string()).await }
+    };
+    let (_, v) = call(s, Path::Lan, &Method::GET, "/api/computer", &h, "").await;
+    assert_eq!((&v["awake"], &v["startup"], &v["lend"]["duration"]), (&json!({ "session": true }), &json!({ "with_computer": true }), &json!(7200)));
+
+    assert_eq!(put("/api/computer/awake", json!({ "session": false })).await.1["awake"]["session"], false);
+    assert!(!crate::settings::Settings::load(&st.dir).unwrap().power.stay_awake);
+
+    // Couper le démarrage se confirme : l'ordinateur ne se joindrait plus de loin.
+    let (status, v) = put("/api/computer/startup", json!({ "with_computer": false })).await;
+    assert_eq!((status, v["code"].as_str()), (StatusCode::CONFLICT, Some("confirm")));
+    assert_eq!(s.autostart.state(), Some(true));
+    let (status, v) = put("/api/computer/startup", json!({ "with_computer": false, "confirm": true })).await;
+    assert_eq!((status, v["startup"]["with_computer"].as_bool(), s.autostart.state()), (StatusCode::OK, Some(false), Some(false)));
+    assert_eq!(put("/api/computer/startup", json!({ "with_computer": true })).await.0, StatusCode::OK);
+
+    // Sans limite (`null`), puis reprise par la vue du prêt (Admin, icône, apps).
+    assert_eq!(put("/api/computer/lend", json!({ "duration": null })).await.1["duration"], Value::Null);
+    assert_eq!(crate::lend_api::view(s)["proposed_duration"], Value::Null);
+    put("/api/computer/lend", json!({ "steam": false })).await;
+    assert_eq!(crate::settings::Settings::load(&st.dir).unwrap().lend.proposed(), None, "un champ absent ne change rien");
+    let (_, v) = call(s, Path::Lan, &Method::PUT, "/api/lend/settings", &admin_cookie(s), r#"{"duration":14400}"#).await;
+    assert_eq!((v["duration"].as_u64(), crate::lend_api::view(s)["proposed_duration"].as_u64()), (Some(14400), Some(14400)));
+    for (uri, body) in [
+        ("/api/computer/lend", json!({ "duration": 5 })),
+        ("/api/computer/lend", json!({ "duration": "2h" })),
+        ("/api/computer/awake", json!({ "session": true, "ecran": true })),
+        ("/api/computer/awake", json!({})),
+        ("/api/computer/startup", json!({ "with_computer": "oui" })),
+    ] {
+        assert_eq!(put(uri, body.clone()).await.0, StatusCode::BAD_REQUEST, "{uri} {body}");
+    }
+    assert_eq!(crate::lend_api::settings(s).proposed(), Some(14400));
+}
+
 // --- Les réglages ------------------------------------------------------------------------------------
 
 #[tokio::test]
