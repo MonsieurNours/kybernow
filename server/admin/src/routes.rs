@@ -23,7 +23,9 @@ pub enum Need {
     Installer,
     /// Se connecter : tout appareil ajouté, par invitation compris.
     Connect,
-    /// Redémarrer, mettre à jour : un appareil de confiance.
+    /// Les consoles du réseau : tout appareil ajouté, sauf par une invitation.
+    Consoles,
+    /// Redémarrer, vérifier les mises à jour, mettre à jour : un appareil de confiance.
     Station,
     /// Faire l'hôte du prêt : un appareil de confiance.
     Lend,
@@ -46,7 +48,7 @@ const fn r(method: Method, path: &'static str, need: Need, relay: Class) -> Rout
     Route { method, path, need, relay }
 }
 
-use Need::{Admin, Connect, Installer, Lend, Local, Open, Settings, Station};
+use Need::{Admin, Connect, Consoles, Installer, Lend, Local, Open, Settings, Station};
 
 #[rustfmt::skip]
 pub const ROUTES: &[Route] = &[
@@ -179,9 +181,9 @@ pub const ROUTES: &[Route] = &[
     r(Method::DELETE, "/api/recording/files/{name}", Admin, Class::Never),
     r(Method::POST, "/api/stream/station/restart", Station, Class::StationAdmin),
     r(Method::POST, "/api/stream/station/update", Station, Class::StationAdmin),
-    r(Method::POST, "/api/stream/station/check", Connect, Class::Never),
-    r(Method::GET, "/api/consoles", Admin, Class::Device),
-    r(Method::POST, "/api/consoles/beat", Admin, Class::Device),
+    r(Method::POST, "/api/stream/station/check", Station, Class::StationAdmin),
+    r(Method::GET, "/api/consoles", Consoles, Class::Device),
+    r(Method::POST, "/api/consoles/beat", Consoles, Class::Device),
     r(Method::GET, "/api/share", Connect, Class::Device),
     r(Method::DELETE, "/api/share", Connect, Class::Device),
     r(Method::POST, "/api/share/open", Connect, Class::Device),
@@ -220,6 +222,8 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/computer/screen/try", Settings, Class::Settings),
     r(Method::POST, "/api/computer/screen/restore", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/sound", Settings, Class::Settings),
+    r(Method::PUT, "/api/computer/awake", Settings, Class::Settings),
+    r(Method::PUT, "/api/computer/startup", Settings, Class::Settings),
     r(Method::GET, "/api/computer/apps", Settings, Class::Settings),
     r(Method::POST, "/api/computer/apps/refresh", Settings, Class::Settings),
     r(Method::GET, "/api/computer/apps/icon/{name}", Settings, Class::Settings),

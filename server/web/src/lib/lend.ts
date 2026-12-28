@@ -5,8 +5,17 @@ import { i18n, locale, t } from './i18n/index.svelte'
 import { sinceText } from './format'
 import type { LendDuration, LendSteam, LendView } from './api'
 
-/** Les durées d'un code pour une séance, dans l'ordre de link-ui (2 heures proposé). */
+/** Les durées d'un code pour une séance, dans l'ordre de link-ui. */
 export const LEND_DURATIONS: LendDuration[] = [3600, 7200, 14400, null]
+
+/** « Durée proposée » (Admin › Prêt) : celle d'un nouveau code. */
+export function proposedDuration(view: LendView | null): LendDuration {
+  return view?.proposed_duration === undefined ? 7200 : view.proposed_duration
+}
+
+/** Le choix d'un `Segmented` de durées, en texte. */
+export const durationValue = (d: LendDuration): string => String(d)
+export const durationOf = (v: string): LendDuration => (v === 'null' ? null : (Number(v) as LendDuration))
 
 /** « 1 heure », « 2 heures », « 4 heures », « Jusqu'à ce que je reprenne ». */
 export function durationName(d: LendDuration): string {

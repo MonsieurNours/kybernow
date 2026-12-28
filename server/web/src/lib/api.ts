@@ -318,6 +318,8 @@ export interface LendView {
   /** Prénom de l'hôte (le nom du compte Windows de la session). */
   host?: string
   available?: boolean
+  /** « Durée proposée » d'un nouveau code (absente : Station d'avant, 2 heures). */
+  proposed_duration?: LendDuration
 }
 
 /** Durées d'un code pour une séance, en secondes (`null` : « Jusqu'à ce que je reprenne »). */
@@ -345,6 +347,16 @@ export interface LendSettings {
   host_name?: string
   /** Ce que lisent les amis sans « Votre prénom » : le prénom du compte Windows, sinon le nom de l'ordinateur. */
   host_default?: string
+  /** « Durée proposée » d'un nouveau code. */
+  duration?: LendDuration
+}
+
+/** Réglages de l'ordinateur que Link règle aussi (`GET /api/computer`, docs/droits.md) : ceux de la page « Système ». */
+export interface ComputerSettings {
+  /** « Rester éveillé pendant une session ». */
+  awake: { session: boolean }
+  /** « Démarrer la Station avec l'ordinateur », tel que le système le dit ; `null` s'il ne le dit pas. */
+  startup: { with_computer: boolean } | null
 }
 
 /** Un prêt fini (`GET /api/lend/history`, le plus récent d'abord, 20 au plus). */
@@ -988,6 +1000,11 @@ export const api = {
   createInvite: (name: string, days: number) => request<InviteShown>('POST', '/api/invites', { name, days }),
   deleteInvite: (id: string) => request<InvitesView>('DELETE', `/api/invites/${encodeURIComponent(id)}`),
   invitePassword: (id: string) => request<InviteShown>('POST', `/api/invites/${encodeURIComponent(id)}/password`),
+
+  computer: () => request<ComputerSettings>('GET', '/api/computer'),
+  setAwake: (session: boolean) => request<Pick<ComputerSettings, 'awake'>>('PUT', '/api/computer/awake', { session }),
+  /** Couper demande `confirm` : l'ordinateur ne sera plus joignable à distance une fois éteint puis rallumé. */
+  setStartup: (with_computer: boolean, confirm: boolean) => request<Pick<ComputerSettings, 'startup'>>('PUT', '/api/computer/startup', { with_computer, confirm }),
 
   // Prêt de l'ordinateur (docs/pret.md) : réglages et comptes d'amis, session d'Admin seulement.
   lendSettings: () => request<LendSettings>('GET', '/api/lend/settings'),

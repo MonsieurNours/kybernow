@@ -24,11 +24,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
+use kybernow_tunnel::access::{Right, Use};
 use serde_json::{Value, json};
 
 use crate::AppState;
-use crate::api::ApiResult;
+use crate::api::{ApiError, ApiResult};
+use crate::i18n::Msg;
+use crate::rights::Role;
 
 /// Ports d'une console : ceux du tunnel, les mêmes pour le relais, Admin et le cœur des apps
 /// (TRANS-42). TCP : session, canal de contrôle et association (9295), dialogue de la PS4 (997) ;
@@ -132,6 +135,7 @@ pub fn parse_response(addr: Ipv4Addr, data: &[u8]) -> Option<Found> {
 
 /// Cherche pendant `wait` : en diffusion et vers `direct`, renvoyé toutes
 /// les 500 ms (l'UDP peut se perdre). Bloquant.
+#[cfg_attr(test, allow(dead_code))]
 pub fn search(wait: Duration, direct: &[Ipv4Addr]) -> io::Result<Vec<Found>> {
     let socket = LOCAL_PORTS
         .clone()
@@ -187,6 +191,9 @@ pub struct Consoles {
     last: Mutex<Option<Instant>>,
     /// Une recherche à la fois.
     searching: tokio::sync::Mutex<()>,
+    /// Les essais ne cherchent jamais sur le vrai réseau : celui-ci le remplace.
+    #[cfg(test)]
+    pub network: std::sync::Arc<Mutex<Vec<Found>>>,
 }
 
 fn now_unix() -> u64 {
@@ -239,6 +246,11 @@ impl Consoles {
     pub async fn refresh(&self, wait: Duration) {
         let _one = self.searching.lock().await;
         let direct: Vec<Ipv4Addr> = self.seen.lock().unwrap().values().map(|s| s.found.addr).collect();
+        #[cfg(test)]
+        let search = {
+            let network = self.network.clone();
+            move |_: Duration, _: &[Ipv4Addr]| io::Result::Ok(network.lock().unwrap().clone())
+        };
         match tokio::task::spawn_blocking(move || search(wait, &direct)).await {
             Ok(Ok(found)) => self.note(found),
             Ok(Err(e)) => tracing::debug!("consoles : recherche impossible : {e}"),
@@ -272,10 +284,23 @@ pub fn supervise(s: AppState) {
     });
 }
 
-/// `GET /api/consoles` : un appareil appairé (compte Basic), sur le réseau ou
-/// par le relais (« Accès hors de chez vous », garde de `relay.rs`).
+/// Qui demande : le compte Kyber, ou `kn-<appareil>` d'un compte KyberNow. Un
+/// appareil ajouté par une invitation a sa session, pas le reste de la maison.
+fn holder(s: &AppState, headers: &HeaderMap) -> ApiResult<String> {
+    if let Some(found) = crate::accounts::authorize(s, headers, Some(Right::Session), Use::Reusable, false) {
+        return found.map(|g| format!("kn-{}", g.entry)).map_err(|d| ApiError::msg(d.status(), d.msg()));
+    }
+    let user = crate::api::stream_user(s, headers)?;
+    if s.rights.role(s, &user) == Role::Invited {
+        return Err(ApiError::msg(StatusCode::FORBIDDEN, Msg::new("rights.invitedConsoles")));
+    }
+    Ok(user)
+}
+
+/// `GET /api/consoles` : un appareil ajouté (pas par une invitation), sur le
+/// réseau ou par le relais (« Accès hors de chez vous », garde de `relay.rs`).
 pub async fn get(State(s): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
-    crate::api::stream_user(&s, &headers)?;
+    holder(&s, &headers)?;
     s.consoles.fresh().await;
     Ok(Json(s.consoles.list()))
 }
@@ -284,9 +309,9 @@ pub async fn get(State(s): State<AppState>, headers: HeaderMap) -> ApiResult<Jso
 /// la Station 30 s de plus (état, réveil, partie) ; la réponse est celle de
 /// `GET /api/consoles`. Sur le réseau, rien à autoriser.
 pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axum::Extension<crate::relay::Via>>) -> ApiResult<Json<Value>> {
-    crate::api::stream_user(&s, &headers)?;
+    let holder = holder(&s, &headers)?;
     if let Some(axum::Extension(via)) = &via {
-        s.relay.grant_console(via);
+        s.relay.grant_console(via, &holder);
     }
     s.consoles.fresh().await;
     Ok(Json(s.consoles.list()))

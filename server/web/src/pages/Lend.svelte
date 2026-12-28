@@ -10,13 +10,14 @@
   import { adminLend, api, type Launch, type LendFriend, type LendFriendInput, type LendPast, type LendSettings, type LendView } from '../lib/api'
   import { app, errorText, notify, refreshStatus } from '../lib/store.svelte'
   import { ago, sinceText } from '../lib/format'
-  import { avatarColor, dayDate, dayName, hourText, initial, lendAppName, slotHour, steamName } from '../lib/lend'
+  import { avatarColor, dayDate, dayName, durationName, durationOf, durationValue, hourText, initial, LEND_DURATIONS, lendAppName, slotHour, steamName } from '../lib/lend'
   import FriendDrawer from '../lib/FriendDrawer.svelte'
   import Icon from '../lib/Icon.svelte'
   import LaunchPicker from '../lib/LaunchPicker.svelte'
   import LendCodeDialog from '../lib/LendCodeDialog.svelte'
   import LendState from '../lib/LendState.svelte'
   import LendWeek from '../lib/LendWeek.svelte'
+  import Segmented from '../lib/Segmented.svelte'
   import Switch from '../lib/Switch.svelte'
   import { untrack } from 'svelte'
   import { t } from '../lib/i18n/index.svelte'
@@ -283,6 +284,13 @@
                 <span>{settings.steam_found === false ? t('lend.apps.steamMissing') : t('lend.admin.settings.steamHelp')}</span>
               </div>
               <Switch label={t('lend.admin.settings.steam')} checked={settings.steam} disabled={saving} onchange={(v) => save({ steam: v })} />
+            </div>
+            <div class="setrow">
+              <div class="t">
+                <strong>{t('lend.admin.settings.duration')}</strong>
+                <span>{t('lend.admin.settings.durationHelp')}</span>
+              </div>
+              <Segmented label={t('lend.admin.settings.duration')} options={LEND_DURATIONS.map((d) => ({ value: durationValue(d), label: durationName(d) }))} value={durationValue(settings.duration === undefined ? 7200 : settings.duration)} disabled={saving} onchange={(v: string) => save({ duration: durationOf(v) })} />
             </div>
             <div class="setrow">
               <div class="t">

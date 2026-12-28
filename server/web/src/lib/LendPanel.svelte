@@ -11,7 +11,7 @@
   import { adminLend, type LendDuration, type LendOps, type LendSteam, type LendView } from './api'
   import { errorText, notify as storeNotify, refreshStatus, setLend } from './store.svelte'
   import { copyText, sinceText } from './format'
-  import { askingRequests, countdown, durationName, LEND_DURATIONS, lendAppName, lentLine, slotStarting, steamName, takingBack } from './lend'
+  import { askingRequests, countdown, durationName, durationOf, durationValue, LEND_DURATIONS, proposedDuration, lendAppName, lentLine, slotStarting, steamName, takingBack } from './lend'
   import Icon from './Icon.svelte'
   import Qr from './Qr.svelte'
   import Segmented from './Segmented.svelte'
@@ -46,7 +46,9 @@
   } = $props()
 
   let busy = $state<string | null>(null)
-  let duration = $state<LendDuration>(7200)
+  /** Choisie ici ; sinon la durée proposée (Admin › Prêt). */
+  let picked = $state<LendDuration | undefined>(undefined)
+  const duration = $derived(picked === undefined ? proposedDuration(view) : picked)
   let steam = $state<LendSteam>('friend')
   /** Compte Steam choisi pour chaque demande (« Son compte Steam » proposé). */
   let answers = $state<Record<string, LendSteam>>({})
@@ -200,7 +202,7 @@
       <h2 class="disp">{t('lend.title', { name: computer })}</h2>
       <div class="field">
         <span class="lbl" aria-hidden="true">{t('lend.duration.label')}</span>
-        <Segmented label={t('lend.duration.label')} options={LEND_DURATIONS.map((d) => ({ value: String(d), label: durationName(d) }))} value={String(duration)} disabled={busy !== null} onchange={(v: string) => (duration = v === 'null' ? null : (Number(v) as LendDuration))} />
+        <Segmented label={t('lend.duration.label')} options={LEND_DURATIONS.map((d) => ({ value: durationValue(d), label: durationName(d) }))} value={durationValue(duration)} disabled={busy !== null} onchange={(v: string) => (picked = durationOf(v))} />
       </div>
       <div class="field">
         <span class="lbl" aria-hidden="true">{t('lend.steam.label')}</span>

@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { api, ApiError, KYBER_VERSION, type GpuVendor, type LogFile, type UpdateChannel, type UpdateStatus } from '../lib/api'
+  import { api, ApiError, KYBER_VERSION, type ComputerSettings, type GpuVendor, type LogFile, type UpdateChannel, type UpdateStatus } from '../lib/api'
   import { app, errorText, field, kyber, loadKyber, markRestartPending, notify, refreshStatus, setValues, value } from '../lib/store.svelte'
   import Icon from '../lib/Icon.svelte'
   import Segmented from '../lib/Segmented.svelte'
@@ -173,6 +173,34 @@
   // Admin répond 409 (`session`) et l'on demande avant de couper.
   let stationRestarting = $state(false)
   let stationTimer: ReturnType<typeof setInterval> | undefined
+
+  // Veille et démarrage : les mêmes réglages que dans l'app (`/api/computer`).
+
+  let computer = $state<ComputerSettings | null>(null)
+  let computerBusy = $state(false)
+
+  $effect(() => {
+    api.computer().then((c) => (computer = c), (e) => notify('error', errorText(e)))
+  })
+
+  async function changeComputer(change: () => Promise<Partial<ComputerSettings>>) {
+    computerBusy = true
+    try {
+      const changed = await change()
+      if (computer) computer = { ...computer, ...changed }
+    } catch (e) {
+      notify('error', errorText(e))
+      // L'interrupteur revient à ce que dit l'ordinateur.
+      computer = await api.computer().catch(() => computer)
+    } finally {
+      computerBusy = false
+    }
+  }
+
+  function setStartup(on: boolean) {
+    if (!on && !confirm(t('system.startup.confirmOff'))) return
+    void changeComputer(() => api.setStartup(on, !on))
+  }
 
   async function restartStation() {
     serviceBusy = true
@@ -606,6 +634,18 @@
         <div><h3>{t('system.server.trayTitle')}</h3><p>{f.help} {t('system.server.trayNote')}</p></div>
         <Switch label={f.label} checked={!!value('network.tray')} onchange={(v) => setValues({ 'network.tray': v })} />
       </div>
+    {/if}
+    {#if computer}
+      <div class="set">
+        <div><h3>{t('system.awake.title')}</h3><p>{t('system.awake.help')}</p></div>
+        <Switch label={t('system.awake.title')} checked={computer.awake.session} disabled={computerBusy} onchange={(v) => changeComputer(() => api.setAwake(v))} />
+      </div>
+      {#if computer.startup}
+        <div class="set">
+          <div><h3>{t('system.startup.title')}</h3><p>{t(computer.startup.with_computer ? 'system.startup.help' : 'system.startup.off')}</p></div>
+          <Switch label={t('system.startup.title')} checked={computer.startup.with_computer} disabled={computerBusy} onchange={setStartup} />
+        </div>
+      {/if}
     {/if}
     {#if wakeLine}
       <div class="set">
