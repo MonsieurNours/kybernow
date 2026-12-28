@@ -77,7 +77,7 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                     account = { if (state.accounts.isEmpty()) actions.signIn() else menu = "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.add,
                 )
             }
-            val banner: (@Composable () -> Unit)? = stage.banner?.let { b -> { BannerView(b, phone = form == Form.Phone) } }
+            val banner: (@Composable () -> Unit)? = stage.banner?.let { b -> { BannerView(b, form) } }
             when (form) {
                 Form.Phone -> PhoneHome(stage.items, stage.at, a, bars, block, banner = banner)
                 Form.Tv -> TvHome(stage.items, stage.at, a, block, banner = banner)

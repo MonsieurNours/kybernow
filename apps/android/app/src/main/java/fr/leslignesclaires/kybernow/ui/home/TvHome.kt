@@ -134,12 +134,11 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                     item.second?.let { TvButton(it.title, it.go, mark(TvFocus.Computer).command("ordinateur"), icon = it.icon, enabled = it.enabled) }
                 }
                 if (item.wake == null && item.profile != null) Row(Modifier.padding(top = 20.dp).offset(x = (-4).dp).focusGroup().semantics { contentDescription = t.link("home.profileLabel") }, Arrangement.spacedBy(4.dp)) {
-                    PROFILES.forEachIndexed { i, k -> TvButton(t.link("home.profiles.$k.name"), { a.profile(i) }, mark(TvFocus.Profile, i), TvLook.Choice, active = i == item.profile) }
+                    profiles(item.profile).forEach { (i, name) -> TvButton(name, { a.profile(i) }, mark(TvFocus.Profile, i), TvLook.Choice, active = i == item.profile) }
                 }
+                if (banner != null) Box(Modifier.padding(top = 14.dp)) { banner() }
             }
-            // Sous l'ordinateur choisi, là où les titres commencent.
-            if (banner != null) Box(Modifier.offset(if (roomy) 830.dp else 706.dp, if (roomy) 760.dp else 500.dp).width(900.dp)) { banner() }
-            TvShelf(item, a.shelf, onTitle, { onTitle = it }, Modifier.offset(y = 586.dp), if (focus == TvFocus.Titles) focusAt to target else null, solo)
+            TvShelf(item, a.shelf, onTitle, { onTitle = it }, Modifier.offset(y = if (banner != null) 614.dp else 586.dp), if (focus == TvFocus.Titles) focusAt to target else null, solo)
             if (items.size > 1 || solo) Column(Modifier.offset(110.dp, 984.dp).semantics { contentDescription = t.link("tv.home.others") }) {
                 KText(t.link("tv.home.others"), KnStyle(false, 600, 100f, 28f, 1.06f), color = p.textSecond, title = true)
                 Row(Modifier.padding(top = 14.dp).offset(x = (-16).dp).wrapContentWidth(Alignment.Start, unbounded = true).focusGroup(), Arrangement.spacedBy(18.dp)) {

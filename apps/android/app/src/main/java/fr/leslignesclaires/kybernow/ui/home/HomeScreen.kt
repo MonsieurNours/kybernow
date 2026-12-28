@@ -141,6 +141,8 @@ class HomeActions(
     val addAnnounced: (Announced) -> Unit,
     val hostSettings: (Host) -> Unit,
     val appSettings: () -> Unit,
+    /** La page d'Admin de l'ordinateur, dans le navigateur. */
+    val admin: (Host) -> Unit = {},
     val stopWaking: (Host) -> Unit = {},
     /** Le mot de passe a changé ; la Station a été réinstallée : leurs pages. */
     val password: (Host) -> Unit = {},

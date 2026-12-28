@@ -89,19 +89,19 @@ fun PhoneHome(items: List<StageItem>, at: Int, a: StageActions, bars: Bars, bloc
                 IconButton(Icons.accounts, t.link("home.accountMenu.manage"), a.account, Modifier.command("compte"), text = 17f, radius = 22.dp)
                 IconButton(Icons.reglages, t.link("home.settings"), a.settings, Modifier.command("reglages"), text = 17f, radius = 22.dp)
             }
-            Neighbours(items, at, a.go, block, solo, roomy)
+            Neighbours(items, at, a.go, block, solo, if (banner != null && !roomy) 3.dp else if (roomy) (-3).dp else (-0.8).dp)
             Points(if (solo) 0 else items.size, at)
-            Body(item, Modifier.verticalScroll(rememberScrollState()))
+            Body(if (banner != null) item.copy(note = "") else item, Modifier.verticalScroll(rememberScrollState()))
             Column { if (shelf) PhoneShelf(item, a.shelf) }
             Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
-                banner?.invoke()
-                if (item.profile != null) ChoiceRow(t.link("home.profileLabel"), PROFILES.mapIndexed { i, k -> i to t.link("home.profiles.$k.name") }, item.profile, a.profile)
+                if (item.profile != null) ChoiceRow(t.link("home.profileLabel"), profiles(item.profile), item.profile, a.profile)
                 ShareRow {
                     item.primary?.let { KButton(it.title, it.go, Modifier.command("connecter"), if (it.plain) Kind.Outline else Kind.Primary, Scale.Large, it.icon, enabled = it.enabled, text = if (it.plain) 16f else 17f, padding = 14.dp) }
                     item.second?.let { KButton(it.title, it.go, Modifier.command("ordinateur"), scale = Scale.Large, icon = it.icon, enabled = it.enabled, text = 16f, padding = 14.dp) }
                 }
             }
             Bottom(a)
+            Box { banner?.invoke() }
         },
     ) { m, c ->
         val u = density
@@ -120,12 +120,17 @@ fun PhoneHome(items: List<StageItem>, at: Int, a: StageActions, bars: Bars, bloc
         val row = m[4].measure(full)
         val points = m[2].measure(wide)
         // Le nom et l'état : leur hauteur, au plus ce que laisse un bloc d'au moins 96 points.
-        val zone0 = px(if (roomy) 300f else 232f)
+        // Un bandeau sous le nom : le bloc lui laisse sa place.
+        val said = banner != null
+        val tight = said && !roomy
+        val open = roomy && !said
+        val note = m[7].measure(Constraints(minWidth = w - px(40f), maxWidth = w - px(40f)))
+        val zone0 = px(if (open) 300f else if (tight) 180f else 232f)
         val least = px(96f)
         val zoneY = px(88f) + rise
-        val gapPoints = px(if (roomy) 4f else -2f)
-        val gapBody = px(if (roomy) 25f else 13f)
-        val room = actsY - zoneY - row.height
+        val gapPoints = px(if (open) 4f else if (tight) -16f else -2f)
+        val gapBody = px(if (open) 25f else if (tight) 11f else 13f)
+        val room = actsY - zoneY - row.height - if (said) note.height + px(8f) else 0
         val body = m[3].measure(Constraints(minWidth = w - px(40f), maxWidth = w - px(40f), maxHeight = maxOf(px(60f), room - least - gapPoints - points.height - gapBody)))
         // Une page plus haute que la maquette : la moitié de la place en plus va au bloc, l'autre respire au-dessus des boutons.
         val spare = h - px(844f) - rise - (foot - px(24f))
@@ -134,15 +139,17 @@ fun PhoneHome(items: List<StageItem>, at: Int, a: StageActions, bars: Bars, bloc
         val pointsY = zoneY + zone + gapPoints
         val bodyY = pointsY + points.height + gapBody
         // La rangée des titres suit le nom, à la distance de la maquette ; jamais sous les boutons.
-        val rowY = minOf(bodyY + maxOf(px(108f), body.height - px(8f)), actsY - row.height)
+        val rowY = minOf(bodyY + if (said) maxOf(px(180f), px(90f) + note.height) else maxOf(px(108f), body.height - px(8f)), actsY - row.height)
+        val noteY = minOf(bodyY + maxOf(px(102f), body.height + px(6f)), actsY - note.height - px(4f))
         val k = (zone.toFloat() / zone0).coerceAtMost(1.35f)
-        block?.lay(BlockPlace(w / 2.0 / u, (zoneY + zone * (if (roomy) 0.48 else 0.4828)) / u, (if (roomy) 248.0 else 196.0) * k))
+        block?.lay(BlockPlace(w / 2.0 / u, (zoneY + zone * (if (open) 0.48 else if (tight) 0.4612 else 0.4828)) / u, (if (open) 248.0 else if (tight) 132.0 else 196.0) * k))
         block?.nameTop = bodyY / u
         layout(w, h) {
             neighbours.place(0, zoneY)
             points.place((w - points.width) / 2, pointsY)
             body.place(px(20f), bodyY)
             row.place(0, rowY)
+            note.place(px(20f), noteY)
             acts.place(0, actsY)
             bar.place(px(10f), barY)
             head.place(0, px(48f) + rise)
@@ -152,9 +159,16 @@ fun PhoneHome(items: List<StageItem>, at: Int, a: StageActions, bars: Bars, bloc
 
 val PROFILES = listOf("game", "desktop", "max", "auto")
 
+/** Les profils à montrer ; « Personnalisé » s'y ajoute quand les réglages s'écartent de celui qui est choisi. */
+@Composable
+fun profiles(chosen: Int?): List<Pair<Int, String>> {
+    val t = texts()
+    return (if (chosen == CUSTOM) PROFILES + "custom" else PROFILES).mapIndexed { i, k -> i to t.link("home.profiles.$k.name") }
+}
+
 /** La zone du bloc : le doigt y passe d'un ordinateur à l'autre, ses voisins dépassent des bords. */
 @Composable
-private fun Neighbours(items: List<StageItem>, at: Int, go: (Int) -> Unit, block: HomeBlock?, solo: Boolean, roomy: Boolean) {
+private fun Neighbours(items: List<StageItem>, at: Int, go: (Int) -> Unit, block: HomeBlock?, solo: Boolean, low: Dp) {
     val t = texts()
     val reduced = LocalReduced.current
     val move by rememberUpdatedState { d: Int ->
@@ -180,7 +194,7 @@ private fun Neighbours(items: List<StageItem>, at: Int, go: (Int) -> Unit, block
         },
     ) {
         if (!solo) for (d in listOf(-1, 1)) items.getOrNull(at + d)?.let { n ->
-            Pressable({ move(d) }, Modifier.align(if (d < 0) Alignment.CenterStart else Alignment.CenterEnd).offset((46 * d).dp, if (roomy) (-3).dp else (-0.8).dp), label = t.link(if (d < 0) "tel.prev" else "tel.next") + ", " + n.name, focus = FocusLook(14.dp)) {
+            Pressable({ move(d) }, Modifier.align(if (d < 0) Alignment.CenterStart else Alignment.CenterEnd).offset((46 * d).dp, low), label = t.link(if (d < 0) "tel.prev" else "tel.next") + ", " + n.name, focus = FocusLook(14.dp)) {
                 Box(Modifier.heightIn(min = 98.dp).alpha(0.62f), Alignment.TopCenter) { if (n.console) MiniStele(92.dp, lit = n.alive) else MiniBlock(92.dp, tint = n.tint, alive = n.alive) }
             }
         }

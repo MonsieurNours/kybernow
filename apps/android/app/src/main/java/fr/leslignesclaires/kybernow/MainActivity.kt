@@ -235,6 +235,7 @@ class MainActivity : AppCompatActivity() {
                             appSettings = { route = Route.AppSettings },
                             // Réveiller : l'ordinateur dort chez vous, il n'est pas « hors de chez vous ».
                             wake = { h -> wake(h) },
+                            admin = { h -> openBrowser(fr.leslignesclaires.kybernow.core.Native.adminUrl(h.address, h.port)) },
                             stopWaking = { h -> model.stopWaking(h.id) },
                             password = { h -> route = Route.Password(h.id) },
                             reinstalled = { h -> route = Route.Reinstalled(h.id) },

@@ -75,12 +75,12 @@ import kotlin.math.abs
 /** Les cotes d'un accueil large, prises aux maquettes (`bienvenue.tab.h`, `.tabp.h`, `.couche.h`) ; sans titres, celles d'un ordinateur sans rangée. */
 private class Wide(val block: BlockPlace, val x: Dp, val y: Dp, val name: Float, val centered: Boolean, val side: Dp, val headTop: Dp, val headEnd: Dp, val shelf: Dp, val bottom: Dp)
 
-private fun wide(form: Form, w: Dp, h: Dp, titles: Boolean): Wide {
+private fun wide(form: Form, w: Dp, h: Dp, titles: Boolean, said: Boolean = false): Wide {
     // Une fenêtre plus large que la maquette : la composition reste au milieu.
     val e = ((w - 1280.dp) / 2).coerceAtLeast(0.dp)
     val ex = e.value.toDouble()
     val d = (h - 820.dp).coerceIn((-140).dp, 260.dp) / 2
-    return when {
+    val g = when {
         form == Form.PhoneLand && titles -> Wide(BlockPlace(146.0, 132.0, 168.0), 272.dp, 52.dp, 34f, false, 54.dp, 14.dp, 50.dp, 242.dp, 16.dp)
         form == Form.PhoneLand -> Wide(BlockPlace(166.0, h.value * 0.44, 190.0), 300.dp, h * 0.2f, 34f, false, 54.dp, 14.dp, 50.dp, 0.dp, 14.dp)
         form == Form.TabletPortrait && titles -> Wide(BlockPlace(w.value / 2.0, 262.0, 330.0), 0.dp, 462.dp, 54f, true, 44.dp, 58.dp, 26.dp, 760.dp, 35.dp)
@@ -88,6 +88,8 @@ private fun wide(form: Form, w: Dp, h: Dp, titles: Boolean): Wide {
         titles -> Wide(BlockPlace(220.0 + ex, 236.0 + d.value / 2, 300.0), 424.dp + e, 92.dp + d / 2, 54f, false, 36.dp + e, 22.dp, 22.dp + e, 468.dp + d, 19.dp)
         else -> Wide(BlockPlace(300.0 + ex, h.value * 0.45, 420.0), 548.dp + e, h * 0.22f, 58f, false, 36.dp + e, 22.dp, 22.dp + e, 0.dp, 19.dp)
     }
+    // Un bandeau : le texte remonte, et debout les titres descendent.
+    return if (!said || !titles || form == Form.PhoneLand) g else Wide(g.block, g.x, g.y - if (form == Form.TabletPortrait) 22.dp else 14.dp, g.name, g.centered, g.side, g.headTop, g.headEnd, if (form == Form.TabletPortrait) 790.dp else g.shelf, g.bottom)
 }
 
 /** L'accueil d'une tablette, d'une fenêtre DeX et d'un téléphone couché : le bloc à côté, ou au-dessus sur une tablette debout. */
@@ -100,7 +102,7 @@ fun WideHome(items: List<StageItem>, at: Int, a: StageActions, form: Form, bars:
     val reduced = LocalReduced.current
     val titles = item.shelf != null
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val g = remember(form, maxWidth, maxHeight, titles) { wide(form, maxWidth, maxHeight, titles) }
+        val g = remember(form, maxWidth, maxHeight, titles, banner != null) { wide(form, maxWidth, maxHeight, titles, banner != null) }
         LaunchedEffect(g) { block?.lay(g.block) }
         // Le doigt sur le bloc : d'un ordinateur à l'autre, comme au téléphone.
         val move by rememberUpdatedState { d: Int -> if (!solo && at + d in items.indices) { a.go(at + d); block?.settle(d, reduced) } else block?.settle() }
@@ -116,7 +118,7 @@ fun WideHome(items: List<StageItem>, at: Int, a: StageActions, form: Form, bars:
             StateLine(item, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, gap = 10.dp, second = 4.dp)
             KText(item.name, KnStyle.title(g.name, 1f, -0.03f), Modifier.padding(top = if (land) 5.dp else 10.dp).offset(x = if (g.centered) 0.dp else (-g.name * 0.03f).dp), wrap = Wrap.Balance, maxLines = 2, align = if (g.centered) 0 else -1, title = true)
             if (!land || item.wake != null) WideNote(item, g.centered)
-            FlowRow(Modifier.padding(top = if (land) 14.dp else 22.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(top = if (land) 14.dp else if (banner == null) 22.dp else if (g.centered) 14.dp else 16.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(8.dp)) {
                 item.primary?.let { b ->
                     if (land) KButton(b.title, b.go, Modifier.command("connecter"), if (b.plain) Kind.Outline else Kind.Primary, icon = b.icon, enabled = b.enabled, text = 16f, padding = 20.dp, height = 46.dp)
                     else KButton(b.title, b.go, Modifier.command("connecter"), if (b.plain) Kind.Outline else Kind.Primary, Scale.Large, b.icon, enabled = b.enabled)
@@ -127,10 +129,10 @@ fun WideHome(items: List<StageItem>, at: Int, a: StageActions, form: Form, bars:
                 }
             }
             if (item.profile != null && item.wake == null && (!land || !titles)) ChoiceRow(
-                t.link("home.profileLabel"), PROFILES.mapIndexed { i, k -> i to t.link("home.profiles.$k.name") }, item.profile, a.profile,
-                Modifier.padding(top = if (land) 12.dp else 18.dp).widthIn(max = 420.dp),
+                t.link("home.profileLabel"), profiles(item.profile), item.profile, a.profile,
+                Modifier.padding(top = if (land || banner != null && g.centered) 12.dp else if (banner != null) 14.dp else 18.dp).widthIn(max = if (item.profile == CUSTOM) 520.dp else 420.dp),
             )
-            if (banner != null) Box(Modifier.padding(top = 14.dp).widthIn(max = 560.dp)) { banner() }
+            if (banner != null) Box(Modifier.padding(top = if (land) 8.dp else 16.dp).widthIn(max = if (land) 510.dp else 700.dp)) { banner() }
         }
         Row(Modifier.align(Alignment.TopEnd).padding(top = maxOf(g.headTop, bars.top + 4.dp), end = maxOf(g.headEnd, end + 8.dp)), Arrangement.spacedBy(2.dp)) {
             val s = if (land) Scale.Small else Scale.Regular

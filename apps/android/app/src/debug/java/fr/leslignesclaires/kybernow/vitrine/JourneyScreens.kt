@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.vitrine
 
+import fr.leslignesclaires.kybernow.ui.home.BannerView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -94,15 +95,15 @@ internal fun journeyScreens() = with(VitrineScreens) {
 
 /** L'accueil d'une tablette et d'un téléphone couché, dans la suite des maquettes. */
 internal fun wideScreens() = with(VitrineScreens) {
-    for (key in listOf("tab", "tabp", "couche")) add("bienvenue.$key.h") { s, d ->
+    for (key in listOf("tab", "tabp", "couche")) for (said in listOf("h", "m1", "m2", "m4", "m5", "s1")) if (said == "h" || (key == "couche") == (said == "s1")) add("bienvenue.$key.$said") { s, d ->
         val form = FORMS.getValue(key)
         JourneyFrame(s, d, form, Lights(place = null)) {
             val t = texts()
-            val items = d.items(t).filter { it.id != "montage" }.map { x -> if (x.alive) x.copy(note = d.computer(x.id).getString("affichage")) else x }
+            val items = plain(d.items(t), said == "m2", t).filter { it.id != "montage" }.map { x -> if (x.alive) x.copy(note = d.computer(x.id).getString("affichage")) else x }
             val block = rememberHomeBlock()
             LaunchedEffect(Unit) { VitrineScreens.follow(block.view); block.show(items[0]); block.view.pose(0.0, 0.0) }
             HomeBlockSurface(block)
-            WideHome(items, 0, StageActions(), form, Bars(0.dp, 0.dp), block, account = d.json.getString("personne"))
+            WideHome(items, 0, StageActions(), form, Bars(0.dp, 0.dp), block, account = d.json.getString("personne"), banner = banners(t, d.name("main"))[said]?.let { b -> { BannerView(b, form) } })
         }
     }
 }

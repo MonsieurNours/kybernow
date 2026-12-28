@@ -168,7 +168,7 @@ private fun banner(h: Host, state: HomeState, a: HomeActions, t: Texts): Banner?
     val version = when (b) { is StationBanner.Update -> b.version; is StationBanner.Setup -> b.version; is StationBanner.Away -> b.version; else -> null }
     val later = StageAct(t.link("home.update.later")) { if (version != null) a.stationLater(h, version) else a.stationCancel(h) }
     if (stationBannerVisible(offer, task, mine)) return when {
-        task is StationTask.Failed && mine -> Banner(Banner.Look.Failed, u("theUpdateDidntGoThrough"), stationFailureText(task, version), StageAct(t.link("home.retry")) { a.stationUpdate(h, false) }, later)
+        task is StationTask.Failed && mine -> Banner(Banner.Look.Failed, u("theUpdateDidntGoThrough"), stationFailureText(task, version), StageAct(t.link("home.retry")) { a.stationUpdate(h, false) }, later, other = StageAct(u("openAdmin")) { a.admin(h) })
         // La confirmation est une feuille, par-dessus l'accueil ; le bandeau reste celui de la proposition.
         task is StationTask.Confirm && mine -> Banner(Banner.Look.Update, u("kybernowStationIsAvailable", "v" to version.orEmpty()), u("aboutAMinute"), StageAct(u("update2")) { a.stationUpdate(h, false) }, later)
         b is StationBanner.Update -> Banner(Banner.Look.Update, u("kybernowStationIsAvailable", "v" to b.version), u("aboutAMinute"), StageAct(u("update2")) { a.stationUpdate(h, false) }, later)
@@ -185,5 +185,6 @@ private fun banner(h: Host, state: HomeState, a: HomeActions, t: Texts): Banner?
     return Banner(
         Banner.Look.Account, t.link("start.accountHint.findItAwayFromHome"), t.link("start.account.connectAnAccount"), whole = { if (paired) a.dismissPairedBanner(); a.signIn() },
         close = StageAct(t.link(if (state.accountCardFinal && !paired) "start.accountHint.dontShowAgain" else "home.update.later")) { if (paired) a.dismissPairedBanner() else a.closeAccountCard() },
+        wide = if (paired) t.link("start.accountHint.findItAwayFromHomeAnd") to "" else t.link("start.accountHint.findYourComputersEverywhere") to t.link("start.accountHint.onAllYourDevicesEven"),
     )
 }

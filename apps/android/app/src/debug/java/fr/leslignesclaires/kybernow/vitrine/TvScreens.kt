@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.vitrine
 
+import fr.leslignesclaires.kybernow.ui.cristal.Form
+import fr.leslignesclaires.kybernow.ui.home.BannerView
+import fr.leslignesclaires.kybernow.ui.home.Banner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,14 +36,14 @@ private fun VitrineData.Lang.tv(t: Texts, awake: Set<String> = emptySet(), profi
 }
 
 @Composable
-private fun Tv(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = false, focus: TvFocus = TvFocus.Connect, focusAt: Int = 0, over: @Composable () -> Unit = {}) {
+private fun Tv(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = false, focus: TvFocus = TvFocus.Connect, focusAt: Int = 0, banner: Banner? = null, over: @Composable () -> Unit = {}) {
     TvUnits(s.width) {
         CristalTheme(items[at].tint, alwaysDark = true, overPicture = true) {
             val block = rememberHomeBlock()
             LaunchedEffect(Unit) { VitrineScreens.follow(block.view); block.show(items[at]); block.view.pose(0.0, 0.0) }
             Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) {
                 HomeBlockSurface(block)
-                TvHome(items, at, StageActions(), block, solo = solo, focus = focus, focusAt = focusAt)
+                TvHome(items, at, StageActions(), block, solo = solo, focus = focus, focusAt = focusAt, banner = banner?.let { b -> { BannerView(b, Form.Tv) } })
                 over()
             }
         }
@@ -48,6 +51,7 @@ private fun Tv(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = fal
 }
 
 internal fun tvScreens() = with(VitrineScreens) {
+    for (k in listOf("m1", "m2", "m4", "m5", "s1")) add("bienvenue.tele.$k") { s, d -> Tv(s, plain(d.items(texts()), k == "m2", texts()), banner = banners(texts(), d.name("main")).getValue(k)) }
     add("tv.accueil") { s, d -> Tv(s, d.tv(texts())) }
     add("tv.accueil.titres") { s, d -> Tv(s, d.tv(texts()), focus = TvFocus.Titles) }
     add("tv.accueil.titre3") { s, d -> Tv(s, d.tv(texts()), focus = TvFocus.Titles, focusAt = 2) }

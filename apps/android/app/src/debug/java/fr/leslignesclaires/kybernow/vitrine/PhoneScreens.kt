@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.vitrine
 
+import fr.leslignesclaires.kybernow.ui.home.BannerView
+import fr.leslignesclaires.kybernow.ui.home.Banner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,13 +65,13 @@ internal fun VitrineData.Lang.friend(t: Texts, guest: Boolean): StageItem {
 internal val PHONE = Bars(47.dp, 0.dp)
 
 @Composable
-private fun Phone(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = false, connecting: Connecting? = null, over: @Composable BoxScope.() -> Unit = {}) {
+private fun Phone(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = false, connecting: Connecting? = null, banner: Banner? = null, over: @Composable BoxScope.() -> Unit = {}) {
     CristalTheme(items[at].tint, s.appearance, overPicture = true) {
         val block = rememberHomeBlock()
         LaunchedEffect(Unit) { VitrineScreens.follow(block.view); block.show(items[at]); block.view.pose(if (connecting == null) 0.0 else 1 / 3.0, 0.0) }
         Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) {
             HomeBlockSurface(block)
-            if (connecting == null) PhoneHome(items, at, StageActions(), PHONE, block, solo = solo)
+            if (connecting == null) PhoneHome(items, at, StageActions(), PHONE, block, solo = solo, banner = banner?.let { b -> { BannerView(b, Form.Phone) } })
             else {
                 block.lay(BlockPlace(195.0, 200.0, 196.0))
                 ConnectionScreen(connecting, Form.Phone, {}, y = 350.dp)
@@ -79,7 +81,28 @@ private fun Phone(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = 
     }
 }
 
+/** Les bandeaux de l'accueil, dans les états de la maquette. */
+internal fun banners(t: Texts, name: String): Map<String, Banner> {
+    fun u(k: String, vararg v: Pair<String, String>) = t.link("start.update.$k", *v)
+    val later = StageAct(t.link("home.update.later")) {}
+    val ready = u("kybernowStationIsAvailable", "v" to "0.91")
+    return mapOf(
+        "m1" to Banner(Banner.Look.Update, ready, u("aboutAMinute"), StageAct(u("update2")) {}, later),
+        "m2" to Banner(Banner.Look.Working, u("updatingTheStation"), u("willBeBackInAbout", "n" to name)),
+        "m4" to Banner(Banner.Look.Failed, u("theUpdateDidntGoThrough"), u("stillWorksWithThePrevious", "n" to name), StageAct(t.link("home.retry")) {}, later, other = StageAct(u("openAdmin")) {}),
+        "m5" to Banner(Banner.Look.Update, ready, u("itInstallsOnTheComputer"), close = later),
+        "s1" to Banner(Banner.Look.Account, t.link("start.accountHint.findItAwayFromHome"), t.link("start.account.connectAnAccount"), close = later, whole = {}, wide = t.link("start.accountHint.findYourComputersEverywhere") to t.link("start.accountHint.onAllYourDevicesEven")),
+    )
+}
+
+/** Cette suite des maquettes montre les titres sans étoile, et l'ordinateur occupé pendant sa mise à jour. */
+internal fun plain(items: List<StageItem>, busy: Boolean, t: Texts) = items.mapIndexed { i, x ->
+    val titles = (x.shelf as? Shelf.Titles)?.let { l -> Shelf.Titles(l.list.map { it.copy(favorite = false) }) } ?: x.shelf
+    if (i == 0 && busy) x.copy(shelf = titles, dot = Dot.Waiting, state = t.link("start.update.updatingTheStation")) else x.copy(shelf = titles)
+}
+
 internal fun phoneScreens() = with(VitrineScreens) {
+    for (k in listOf("m1", "m2", "m4", "m5", "s1")) add("bienvenue.tel.$k") { s, d -> Phone(s, plain(d.items(texts()), k == "m2", texts()), banner = banners(texts(), d.name("main")).getValue(if (k == "m2") "m2" else k)) }
     add("phone.accueil") { s, d -> Phone(s, d.items(texts())) }
     add("phone.accueil.bureau") { s, d -> Phone(s, d.items(texts(), profile = 1)) }
     add("phone.accueil.mac") { s, d -> Phone(s, d.items(texts()), 1) }
