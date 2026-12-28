@@ -204,7 +204,7 @@ private struct AllTitles: View {
     var body: some View {
         let list = shown
         HStack(alignment: .firstTextBaseline, spacing: 10 * u) {
-            KNText(Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), .title(25), maxLines: 1).accessibilityAddTraits(.isHeader)
+            KNText(Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), .title(25), maxLines: 1).layoutPriority(1).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             KNText(list.count == 1 ? Ecran.link("titles.countOne") : Ecran.link("titles.count", ["x": "\(list.count)"]), .body(), color: kn.muted, maxLines: 1)
         }
@@ -228,6 +228,7 @@ private struct AllTitles: View {
                 .padding(.horizontal, 20 * u)
         }
         .scrollIndicators(.hidden)
+                .knPlainEdges()
     }
 
     /// Les origines présentes, dans l'ordre des maquettes.
@@ -249,6 +250,7 @@ private struct AllTitles: View {
             .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: max(40 * u, layout.insets.bottom), trailing: 20 * u))
         }
         .scrollIndicators(.hidden)
+                .knPlainEdges()
         .scrollDismissesKeyboard(.immediately)
         .padding(.horizontal, -20 * u)
         .padding(.top, 14 * u)

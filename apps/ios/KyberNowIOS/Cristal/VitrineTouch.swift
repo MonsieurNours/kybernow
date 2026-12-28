@@ -38,6 +38,7 @@ enum TouchVitrine {
         data = d
         Available.everything = true
         app.launched = true
+        app.stage.still = true
         // Rien ne glisse ni ne s'efface pendant une photographie.
         UIView.setAnimationsEnabled(false)
         Task {
@@ -97,7 +98,14 @@ enum TouchVitrine {
         func pick(_ key: String) { app.selected = d.id(key) }
         func away(_ key: String) { app.store.setDemoStatus(HostStatus(online: true, info: nil, away: true), for: d.id(key)) }
         pick("main")
-        // Les ordinateurs du téléphone sont, dans la maquette, hors de chez soi.
+        // Les ordinateurs de la maquette, dans son ordre : quatre au téléphone, hors de chez soi ; ceux de chez soi sur iPad.
+        let phone = id.hasPrefix("phone.") || id.contains(".tel."), keys = phone ? ["main", "studio", "montage", "attic"] : ["main", "studio", "attic"]
+        app.store.hosts.filter { h in !keys.contains { d.id($0) == h.id } }.forEach { app.store.remove($0) }
+        for (i, key) in keys.enumerated() {
+            guard var h = app.store.host(d.id(key)) else { continue }
+            h.lastSession = Date(timeIntervalSinceNow: -Double(i))
+            app.store.update(h)
+        }
         if id.hasPrefix("phone.") { ["main", "studio", "montage"].forEach(away) }
         // Sans la rangée des titres : ce que l'app montre aujourd'hui.
         if id.hasPrefix("phone.sans.") {
@@ -180,7 +188,8 @@ enum TouchVitrine {
         let s = CrystalSteps(.computer), start = 1_600_000.0
         s.at(stage)
         for i in 0 ..< 20 { _ = s.moment(at: start + Double(i) * 100) }
-        let last = start + 3 * 1600 + 1450
+        // La maquette est photographiée 1 100 ms après le geste : la lumière finit de passer.
+        let last = start + 3 * 1600 + 1100
         for t in stride(from: start + 4000, to: last, by: 100) { _ = s.moment(at: t) }
         return ConnectionSteps(title: name, source: .still(s.moment(at: last)), cancel: {})
     }

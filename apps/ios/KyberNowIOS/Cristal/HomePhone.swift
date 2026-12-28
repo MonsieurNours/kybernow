@@ -37,13 +37,14 @@ struct HomePhone: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollIndicators(.hidden)
+                .knPlainEdges()
             }
         }
     }
 
     /// Sous l'état : le chemin de la connexion, ou ce que dit l'ordinateur éteint.
     private func loin(_ hero: HomeHero) -> String? {
-        if board.away { return "\(Ecran.link("phone.home.away")).\n\(Ecran.link("phone.home.awayHelp"))" }
+        if board.away, hero.banner == nil { return "\(Ecran.link("phone.home.away")).\n\(Ecran.link("phone.home.awayHelp"))" }
         if board.off, board.shelf.map({ if case .titles = $0 { true } else { false } }) == true { return Ecran.link("titles.eteint") }
         guard case let .line(text) = hero.detail else { return nil }
         // Chez soi, l'écran demandé n'est pas dit : la page n'a que ce qui sert.
@@ -63,6 +64,8 @@ struct HomePhone: View {
 extension HomeBoard {
     /// Au téléphone, le profil et « Votre ordinateur » restent à leur place pendant un réveil.
     func phone(_ hero: HomeHero) -> HomeHero {
+        // « Hors de chez vous » se lit dessous, avec le chemin : l'état reste « En ligne ».
+        if away, hero.banner == nil, hero.dot == .on, hero.detail.isPlain, hero.state == Ecran.link("home.states.away") { return hero.saying(Ecran.link("home.states.online")) }
         guard let host, off else { return hero }
         var h = hero
         h.profile = .init(selection: host.settings.profile) { app.apply($0, to: host) }
@@ -143,7 +146,7 @@ private struct PhoneStack: Layout {
             if at[.titles] != nil { end = h + titles }
             return (t, b, h, end)
         }
-        let foot = actions + 11 * u + bar + bottom, gap = 9 * u
+        let foot = actions + 11 * u + bar + bottom, gap = 4 * u
         var z = zone.height * u
         let over = body(z).end + gap + foot - viewport
         if over > 0 { z = max(z - over, min(z, 118 * u)) }
@@ -283,6 +286,8 @@ private struct SwipeZone: View {
             }
             .onChange(of: zone) { _, z in stage.homePlace(z.block(in: frame, u: u), moving: true) }
             .gesture(drag)
+            // L'appui long sur le bloc : se connecter, regarder, régler, retirer.
+            .contextMenu { if let item = board.current { ForEach(board.menu(item)) { a in Button(a.title, role: a.id == "remove" ? .destructive : nil, action: a.run).disabled(!a.enabled) } } }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: Ecran.link("tel.swipe")))
             .accessibilityAdjustableAction { d in go(d == .increment ? 1 : -1) }
@@ -381,8 +386,8 @@ struct PhoneText: View {
     private func line(system: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9 * u) {
             KNDot(state: hero.dot, text: 16 * u).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
-            KNText(hero.state, .body(16, weight: 600), maxLines: 1)
-            if system, let s = hero.system { KNText(s, .body(), color: kn.muted, maxLines: 1) }
+            KNText(hero.state, .body(16, weight: 600), maxLines: 1).layoutPriority(1)
+            if system, let s = hero.system { KNText(s, .body(), color: kn.muted, maxLines: 1).fixedSize() }
         }
     }
 
@@ -403,7 +408,7 @@ struct PhoneText: View {
             .accessibilityElement(children: .combine)
         case let .silent(text, checks):
             VStack(spacing: 14 * u) {
-                KNText(text, .body(15, leading: 1.4), wrap: .balance, align: .center)
+                KNText(text, .body(15, leading: 1.4), wrap: .plain, align: .center)
                 if !checks.isEmpty { SilentChecks(items: checks) }
             }
             .padding(.top, 8 * u)
@@ -419,7 +424,7 @@ private struct SilentChecks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9 * u) {
             ForEach(items, id: \.self) { item in
-                KNText(item, .body(15, leading: 1.4), color: kn.textSecond)
+                KNText(item, .body(15, leading: 1.4), color: kn.textSecond, wrap: .plain)
                     .padding(.leading, 20 * u)
                     .overlay(alignment: .topLeading) {
                         // 9 points et son trait de 1,5 autour, comme le bord d'un pseudo-élément.
@@ -598,6 +603,7 @@ struct PhoneTitles: View {
             .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: 14 * u, trailing: 20 * u))
         }
         .scrollIndicators(.hidden)
+                .knPlainEdges()
     }
 
     private var reading: some View {

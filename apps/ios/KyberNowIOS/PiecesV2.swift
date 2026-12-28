@@ -226,3 +226,97 @@ struct HomeSpinner: View {
             }
     }
 }
+
+/// Mesures des cartes : iPhone (rangée qui défile) ou iPad (six par ligne).
+struct HomeCardMetrics {
+    var width: CGFloat
+    var height: CGFloat
+    var image: CGFloat
+    var radius: CGFloat
+    var name: CGFloat
+    var detail: CGFloat
+    var padding: CGFloat
+
+    static let phone = HomeCardMetrics(width: 150, height: 118, image: 64, radius: 14, name: 14, detail: 11.5, padding: 12)
+
+    static let minPadWidth: CGFloat = 150
+
+    static func pad(width: CGFloat) -> HomeCardMetrics {
+        // Six par rangée sur un grand iPad ; plus étroite (iPad mini, portrait,
+        // fenêtre), la rangée défile : jamais un mot coupé ni tronqué.
+        HomeCardMetrics(width: max(width, minPadWidth), height: 168, image: 94, radius: 16, name: 16, detail: 12.5, padding: 14)
+    }
+}
+
+/// Un ordinateur annoncé sur le réseau et pas encore ajouté : il s'allume en
+/// apparaissant (la veille du néon), puis respire.
+struct HomeFoundCard: View {
+    let name: String
+    let m: HomeCardMetrics
+    let wide: Bool
+    /// Sous le nom (une console : « PS5 »).
+    var detail: String?
+    /// L'action, en bas : « Ajouter » (un ordinateur), « Associer » (une console).
+    var action: String = String(localized: "Ajouter")
+    @State private var arrived = false
+    @State private var breathe = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: m.radius, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Icon("wifi-high", size: wide ? 14 : 13, bold: true)
+                Text(String(localized: "Sur le réseau").uppercased()).font(Theme.mono(wide ? 10 : 9.5, .medium)).tracking(0.8)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(Theme.accentLight)
+            Spacer(minLength: 0)
+            Text(name)
+                .font(Theme.display(wide ? 24 : 20, 640))
+                .tracking(-0.4)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .foregroundStyle(Theme.text)
+            if let detail {
+                Text(verbatim: detail).font(Theme.sans(wide ? 13 : 12)).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Text(action).font(Theme.sans(wide ? 14 : 13, .semibold)).foregroundStyle(Theme.accentLight)
+        }
+        .padding(wide ? 16 : 12)
+        .frame(width: m.width, height: m.height, alignment: .leading)
+        .background(shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark))
+        .background(shape.fill(Theme.accentFill.opacity(0.14)))
+        .clipShape(shape)
+        .overlay(
+            shape.strokeBorder(Theme.accent.opacity(arrived ? (breathe ? 0.45 : 0.75) : 1), lineWidth: 1)
+                .shadow(color: Theme.accentFill.opacity(arrived ? (breathe ? 0.2 : 0.35) : 0.7), radius: arrived ? (breathe ? 10 : 18) : 26)
+        )
+        .contentShape(shape)
+        .onAppear {
+            guard !reduceMotion else { arrived = true; return }
+            withAnimation(.easeOut(duration: 0.6)) { arrived = true }
+            withAnimation(.easeInOut(duration: 1.6).delay(0.6).repeatForever(autoreverses: true)) { breathe = true }
+        }
+    }
+}
+
+/// Rayures fines à 135° (carte d'ajout).
+struct HomeStripes: View {
+    var step: CGFloat = 10
+
+    var body: some View {
+        Canvas { ctx, size in
+            var x: CGFloat = -size.height
+            while x < size.width {
+                var p = Path()
+                p.move(to: CGPoint(x: x, y: size.height))
+                p.addLine(to: CGPoint(x: x + size.height, y: 0))
+                ctx.stroke(p, with: .color(.white), lineWidth: 1)
+                x += step
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}

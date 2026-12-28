@@ -228,6 +228,7 @@ struct HomeLying: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollIndicators(.hidden)
+                .knPlainEdges()
                 .scrollBounceBehavior(.basedOnSize)
                 .padding(.leading, p.x)
                 .padding(.top, p.y)
@@ -308,6 +309,7 @@ private struct TabletTitles: View {
                 .padding(.vertical, up ? 0 : 0)
             }
             .scrollIndicators(.hidden)
+                .knPlainEdges()
             .scrollClipDisabled()
             .scrollDisabled(!up && all.count <= 7)
         }
@@ -332,5 +334,6 @@ private struct LyingTitles: View {
             .padding(EdgeInsets(top: 6 * u, leading: 0, bottom: 16 * u, trailing: 20 * u))
         }
         .scrollIndicators(.hidden)
+                .knPlainEdges()
     }
 }

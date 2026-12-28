@@ -33,7 +33,7 @@ final class StageDirector: ObservableObject {
 
     func show(_ s: BlockScene) {
         scene = s
-        driver.show(s, at: page ?? home, entry: entry)
+        driver.show(s, at: page ?? home, animated: !still, entry: entry)
         entry = nil
     }
 
@@ -42,7 +42,7 @@ final class StageDirector: ObservableObject {
         guard p.side > 1 else { return }
         home = p
         guard page == nil, !inside else { return }
-        driver.show(scene, at: p, animated: false, glide: moving)
+        driver.show(scene, at: p, animated: false, glide: moving && !still)
     }
 
     /// Une page prend le bloc à côté de son texte ; nil : il revient à l'accueil.
@@ -51,7 +51,7 @@ final class StageDirector: ObservableObject {
         page = p
         if let p, let old, old.x == p.x, old.y == p.y, old.side == p.side { return }
         if p == nil, old == nil { return }
-        driver.show(scene, at: p ?? home, animated: false, glide: moving)
+        driver.show(scene, at: p ?? home, animated: false, glide: moving && !still)
     }
 
     // MARK: Entrer, sortir
@@ -115,6 +115,10 @@ final class StageDirector: ObservableObject {
     #if DEBUG
     /// Vitrine : l'accueil caché derrière une page.
     func demo(home on: Bool) { homeShown = on }
+    /// Figé, le bloc ne glisse plus : il se pose.
+    var still = false
+    #else
+    private let still = false
     #endif
 }
 
@@ -137,8 +141,11 @@ struct RootStage: View {
     }
 
     var body: some View {
+        // Mesurée dans la zone sûre, la scène prend tout l'écran : ses vues savent où sont l'encoche et la barre d'accueil.
         GeometryReader { geo in
-            let layout = TouchLayout(size: geo.size, insets: geo.safeAreaInsets.filled(geo.size), textScale: type.knScale)
+            let i = geo.safeAreaInsets
+            let full = CGSize(width: geo.size.width + i.leading + i.trailing, height: geo.size.height + i.top + i.bottom)
+            let layout = TouchLayout(size: full, insets: i.filled(full), textScale: type.knScale)
             ZStack(alignment: .topLeading) {
                 KN.Colors.background.color
                 if let s = app.session { SessionView(session: s).zIndex(0) }
@@ -149,11 +156,14 @@ struct RootStage: View {
                     TouchPages(app: app, stage: stage, found: found, layout: layout, dark: dark).zIndex(2)
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            // Sa taille est celle de l'écran, quoi qu'elle contienne.
+            .frame(width: full.width, height: full.height, alignment: .topLeading)
             .environment(\.knUnit, layout.unit)
             .coordinateSpace(.named(KNStage.space))
             .ignoresSafeArea()
         }
+        // Le clavier passe par-dessus : une page qui en a besoin fait elle-même de la place.
+        .ignoresSafeArea(.keyboard)
         .environment(\.knCommands, commands)
         #if DEBUG
         .transformEnvironment(\.knFrozen) { if let i = app.vitrineInstant { $0 = i } }

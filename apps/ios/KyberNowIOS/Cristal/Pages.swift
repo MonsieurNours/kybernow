@@ -18,18 +18,26 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     @ViewBuilder let actions: () -> Actions
     @ViewBuilder let foot: () -> Foot
     @State private var needed: CGFloat = 0
+    /// Le haut du clavier de l'écran, s'il est sorti.
+    @State private var keyboard: CGFloat = .infinity
     @Environment(\.knUnit) private var u
 
-    private var small: Bool { needed > layout.journey(small: false).height + 1 }
+    private func frame(small: Bool) -> CGRect {
+        var r = layout.journey(small: small)
+        r.size.height = min(r.height, max(0, keyboard - 10 * u - r.minY))
+        return r
+    }
+    private var small: Bool { needed > frame(small: false).height + 1 }
 
     var body: some View {
-        let r = layout.journey(small: small)
+        let r = frame(small: small)
         ZStack(alignment: .topLeading) {
             ScrollView(.vertical) {
                 Group { if layout.isPhone { phone(r) } else { wide(r) } }
                     .frame(width: r.width, alignment: .leading)
             }
             .scrollIndicators(.hidden)
+                .knPlainEdges()
             .scrollBounceBehavior(.basedOnSize)
             .frame(width: r.width, height: r.height)
             .offset(x: r.minX, y: r.minY)
@@ -44,6 +52,10 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: PlaceKey(layout: layout, small: small), initial: true) { _, k in stage.pagePlace(k.layout.block(k.small ? .small : .journey)) }
         .onDisappear { stage.pagePlace(nil) }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+            guard let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
+            withAnimation(.easeOut(duration: 0.25)) { keyboard = f.minY >= layout.size.height || f.height < 80 ? .infinity : f.minY }
+        }
     }
 
     private func phone(_ r: CGRect) -> some View {
@@ -230,7 +242,7 @@ struct TouchProblem: View {
             JourneyTitle(problem.title, layout)
             if let lead = problem.lead { JourneyLead(text: lead, layout: layout) }
             if !problem.checks.isEmpty {
-                VStack(alignment: .leading, spacing: (layout.isPhone ? 6 : 9) * u) {
+                VStack(alignment: .leading, spacing: 9 * u) {
                     KNText(Ecran.link("start.failed.thingsToCheck"), .body(16, weight: 600), maxLines: 1)
                     CheckList(items: problem.checks, color: kn.overPicture ? kn.text : kn.textSecond)
                 }
@@ -432,9 +444,10 @@ struct TouchEmpty: View {
             Rectangle().fill(kn.line).frame(height: 1)
             if found != nil {
                 OptionRow(icon: .accounts, title: accounts.signInTitle, text: Ecran.link("start.add.yourComputersArriveByThemselves"), low: layout.isPhone) { accounts.signInMain() }
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 14 * u)
             } else {
-                if layout.form != .lying { KNText(t("orWithoutAnAccount"), .body(15), color: kn.muted).padding(.top, (layout.isPhone ? 14 : 20) * u).padding(.bottom, (layout.isPhone ? 11 : 10) * u) }
+                if layout.form != .lying { KNText(t("orWithoutAnAccount"), .body(15), color: kn.muted).padding(.top, (layout.isPhone ? 14 : 20) * u).padding(.bottom, 10 * u) }
                 let rows = layout.isPhone ? AnyLayout(VStackLayout(spacing: 8 * u)) : AnyLayout(HStackLayout(spacing: 8 * u))
                 rows {
                     OptionRow(icon: .plus, title: t("addAComputer"), text: t("searchingThisNetwork"), waiting: true, low: layout.isPhone) { app.add() }

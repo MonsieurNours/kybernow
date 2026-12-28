@@ -80,12 +80,10 @@ struct HomeHero {
     }
 }
 
-#if DEBUG
 extension HomeHero {
-    /// Vitrine : un autre état écrit.
+    /// Le même ordinateur, son état dit autrement.
     func saying(_ s: String) -> HomeHero { var h = self; h.state = s; return h }
 }
-#endif
 
 @MainActor
 extension HomeHero {

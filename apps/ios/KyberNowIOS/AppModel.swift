@@ -155,9 +155,13 @@ final class AppModel: ObservableObject {
         accounts.onNotice = { [weak self] in self?.show($0) }
         welcome.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         welcome.onNotice = { [weak self] in self?.show($0) }
-        discovery.start()
         defer { Self.shared = self }
-        path.start(queue: DispatchQueue(label: "fr.leslignesclaires.kybernow.path"))
+        #if DEBUG
+        // La vitrine ne parle ni n'écoute le réseau : aucun vrai ordinateur sur une photographie.
+        if !TouchVitrine.on { listen() }
+        #else
+        listen()
+        #endif
         selected = store.ordered.first?.id
         // iCloud : les ordinateurs du Mac arrivent tout seuls si la synchro est
         // active (pas en démonstration : ses ordinateurs restent les siens).
@@ -290,6 +294,12 @@ final class AppModel: ObservableObject {
         default: break
         }
         #endif
+    }
+
+    /// Les ordinateurs annoncés sur ce réseau, et le chemin par lequel on y est.
+    private func listen() {
+        discovery.start()
+        path.start(queue: DispatchQueue(label: "fr.leslignesclaires.kybernow.path"))
     }
 
     #if DEBUG && targetEnvironment(simulator)

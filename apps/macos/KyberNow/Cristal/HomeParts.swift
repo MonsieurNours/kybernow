@@ -602,7 +602,7 @@ struct OptionRow: View {
                     KNText(title, .custom(16.5, weight: 620, leading: 1.25))
                     HStack(spacing: 8 * u) {
                         if waiting { KNDot(state: .waiting, text: 14.5 * u) }
-                        KNText(text, .body(14.5, leading: 1.3), color: kn.muted)
+                        KNText(text, .body(14.5, leading: 1.3), color: kn.muted, wrap: low ? .plain : .pretty)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

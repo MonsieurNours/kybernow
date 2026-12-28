@@ -1,0 +1,51 @@
+# Link pour iPhone et iPad : du dessin au code
+
+Suivi du lot, étape par étape. Maquettes : scènes `phone`, `bienvenue`, `ajouter`, `compte`, `pret`, `phoneset`, `session` (téléphone, téléphone debout, tablette). Règles : [link-ui.md](../link-ui.md), « Version 0.90 ».
+
+## Où est quoi
+
+| Fichier (`apps/ios/KyberNowIOS/Cristal`) | Contenu |
+|---|---|
+| `Layout.swift` | Quatre formes d'écran, chacune sur sa taille de référence : téléphone (390 × 844), téléphone couché (844 × 390), iPad couché (1180 × 820), iPad debout (820 × 1180). Une fenêtre étroite d'iPad, ou un très grand texte, prend la forme du téléphone |
+| `Stage.swift` | La scène de l'app : la session dessous, le bloc de cristal, la page. Le bloc naît avec l'app |
+| `HomeBoard.swift` | Ce que montre l'accueil : ordinateurs, ordinateurs d'amis, consoles, trouvailles du réseau |
+| `HomePhone.swift`, `HomeTablet.swift` | Les accueils |
+| `Pages.swift` | Étapes de connexion, échecs, mot de passe changé, Station réinstallée, accueil sans ordinateur |
+| `Panels.swift` | Feuilles, menus de l'iPad, avis |
+| `Modele.swift` | Le modèle iOS sous les noms que lisent les vues du Mac |
+| `VitrineTouch.swift` | La vitrine du banc, en Debug seulement |
+
+Les pièces de l'accueil et de la connexion du Mac (`apps/macos/KyberNow/Cristal`) sont compilées dans l'app iOS : une seule écriture. Ce qui n'est qu'au Mac y est sous `#if os(macOS)`. Ce qui n'est pas encore écrit est éteint à un seul endroit, `Available.swift`.
+
+## Où est passé chaque élément de l'accueil actuel
+
+| Aujourd'hui | Maintenant |
+|---|---|
+| Dernière image en plein écran | derrière le bloc, et dans son cristal |
+| État, nom, système, origine du compte | sous le bloc |
+| Écran que la session demandera | iPad : sous le nom. Téléphone : dans « Votre ordinateur », comme sur la maquette |
+| « Se connecter », « Regarder », « Réveiller », « Réessayer », « Reprendre l'ordinateur » | le bouton principal |
+| Profils | au téléphone au-dessus des boutons ; sur iPad dessous. Couché avec les titres : dans « Votre ordinateur » |
+| Puce « HDR » | dans « Votre ordinateur », Image |
+| Phrase du profil | dans « Votre ordinateur », Image : ces maquettes ne la montrent pas |
+| Rangée « Vos ordinateurs » | au téléphone, on glisse le bloc, ou l'on touche son voisin ; sur iPad, en bas |
+| Appui long : se connecter, regarder, réglages, retirer | iPad : appui long sur un ordinateur du bas. Téléphone : appui long sur le bloc |
+| Ordinateurs et consoles trouvés sur le réseau | après les siens, avec « Ajouter » ou « Associer » |
+| Ordinateurs d'amis, consoles | dans la même suite |
+| Choix du compte d'une console, HDR, Auto ou Personnalisé | le compte à l'accueil ; le reste dans ses réglages |
+| Boutons QR code, +, « Rejoindre avec un code » | en bas au téléphone ; « Ajouter ou rejoindre » sur iPad et couché |
+| Compte : se connecter, changer, gérer, se déconnecter | en haut ; feuille au téléphone, menu sur iPad |
+| Réglages de l'app | en haut |
+| Carte du compte, bandeau après un appairage, mise à jour de la Station | le bandeau sous l'ordinateur ; sur iPad, la carte du compte est au bout de la rangée |
+| Question des données mobiles, retirer, se déconnecter du compte | dialogues du système, inchangés |
+| Clavier de l'iPad : Entrée, ⌘, ⌘N, flèches | inchangés |
+| Lancement animé de 2,4 s | retiré ; le nouveau démarrage vient à l'étape 4 |
+
+## Connexion et fin
+
+| Aujourd'hui | Maintenant |
+|---|---|
+| Deux moitiés de l'accueil qui s'écartent, attente de 0,9 s | le bloc s'ouvre dès que la première image est vraiment affichée, sans délai ajouté |
+| Étapes sur une carte | trois lignes, la lumière dans celle en cours et dans le bloc |
+| Écran d'échec, « Retour » | ce qui ne va pas, quoi vérifier, « Réessayer », « Réveiller », « Entrer le mot de passe », « Envoyer le journal » |
+| iPhone toujours couché en session | comme on le tient ; couché dès que la manette à l'écran est affichée |
