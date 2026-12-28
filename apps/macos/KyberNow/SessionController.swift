@@ -315,11 +315,16 @@ final class SessionController: NSObject, ObservableObject {
     @Published private(set) var stageKind: HomeLayout.Kind = .alone
     /// L'échec affiché, et quoi faire.
     @Published private(set) var problem: SessionProblem?
-    /// L'ordinateur met plus de temps que d'habitude.
-    @Published private(set) var slow = false
-    private var slowTimer: Task<Void, Never>?
-    /// Au-delà, l'attente s'explique (docs/link-ui.md, « Connexion »).
-    private static let slowDelay: Duration = .seconds(10)
+    /// Les trois étapes de la connexion (docs/plongee.md, « Les étapes ») : un
+    /// objet par connexion ; le trait du bloc les suit tout seul.
+    private lazy var steps: CrystalSteps = {
+        let s = CrystalSteps(.computer, block: scene.block, reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        s.onStep = { [weak self] m in
+            guard let self, case .steps = self.stagePage else { return }
+            Self.announce(ConnectionSteps.spoken(m, first: self.firstStep))
+        }
+        return s
+    }()
     /// Le texte de la connexion s'efface pendant que le bloc s'ouvre.
     @Published private(set) var stageLeaving = false
     /// L'image est rentrée dans le bloc : « Session terminée » peut paraître.
@@ -841,10 +846,7 @@ final class SessionController: NSObject, ObservableObject {
     /// principal de ce Mac (celui de la connexion).
     private func openWindow(on primary: NSScreen? = nil) {
         var home: NSWindow?
-        if case let .first(window) = opening, let window, window.isVisible, !window.isMiniaturized, let view = window.contentView {
-            home = window
-            _ = view
-        }
+        if case let .first(window) = opening, let window, window.isVisible, !window.isMiniaturized { home = window }
         let window = makeWindow(on: primary, home: home)
         self.window = window
         let container = NSView(frame: NSRect(origin: .zero, size: window.contentRect(forFrameRect: window.frame).size))
@@ -1133,6 +1135,7 @@ final class SessionController: NSObject, ObservableObject {
     /// Sortie du plein écran : une session de plus redevient une fenêtre qui
     /// peut passer par-dessus le plein écran d'une autre.
     private func fullScreenExited() {
+        placeLights()
         guard !isFirst, phase != .ended, let window, !window.styleMask.contains(.fullScreen) else { return }
         window.collectionBehavior = [.fullScreenAuxiliary, .managed]
     }
@@ -1582,10 +1585,7 @@ final class SessionController: NSObject, ObservableObject {
             barOpenedCaptured = mouseCaptured
         }
         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { barVisible = visible }
-        // En fenêtre, la barre tient le bord haut : les trois feux lui laissent la place.
-        if let w = barView.window, !w.styleMask.contains(.fullScreen) {
-            for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { w.standardWindowButton(b)?.isHidden = visible && barAnchor == nil }
-        }
+        placeLights()
         // Bouton flottant : l'image retrouve le clavier à la fermeture (un
         // clic dans la barre a pu le lui prendre), le mode immersif reprend.
         if !visible, menuButton, let chrome, let w = barView.window, let fr = w.firstResponder as? NSView,
@@ -1598,6 +1598,17 @@ final class SessionController: NSObject, ObservableObject {
             view.reservedTopBand = topBand && view === barView ? 150 : 0
             view.relativeSuspended = visible
             view.window?.invalidateCursorRects(for: view)
+        }
+    }
+
+    /// En fenêtre, la barre tient le bord haut : les trois feux lui laissent
+    /// la place. En plein écran, le système les range lui-même : ils restent
+    /// permis, pour revenir avec la fenêtre.
+    private func placeLights() {
+        for surface in surfaces {
+            guard let w = surface.window else { continue }
+            let covered = barVisible && barAnchor == nil && surface.streamView === barView && !w.styleMask.contains(.fullScreen)
+            for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { w.standardWindowButton(b)?.isHidden = covered }
         }
     }
 
@@ -2165,7 +2176,6 @@ final class SessionController: NSObject, ObservableObject {
         }
         engineStreaming = p == .streaming
         if p != .connecting { stationRestarting = false }
-        watchSlow(p)
         switch p {
         case .preparing:
             // En session : la connexion reprend à sa première étape (écrans
@@ -2178,13 +2188,13 @@ final class SessionController: NSObject, ObservableObject {
                 if let primary = surface(forDevice: 0) ?? mainSurface { moveChrome(to: primary) }
             }
             phase = .preparing
-            scene.step(1 / 3)
+            tell(.preparing)
         case .connecting:
             phase = .connecting
-            scene.step(2 / 3)
+            tell(.connecting)
         case .starting:
             if revealedAt == nil || replanning { phase = .starting }
-            scene.step(1)
+            tell(.firstImages)
         case .streaming:
             guard revealedAt == nil else {
                 replanning = false
@@ -2352,6 +2362,7 @@ final class SessionController: NSObject, ObservableObject {
             modeRestoreOffer = mode.map { String(localized: "Remettre \(LinkFormat.dims($0.width, $0.height))") }
         case .stationRestarting:
             stationRestarting = true
+            tell(.restarting)
             restartedStation = true
         case let .hdrRefused(text):
             // Windows a refusé le HDR : une fois par session ; le texte du cœur.
@@ -2517,6 +2528,7 @@ final class SessionController: NSObject, ObservableObject {
         if !isVisitor, revealedAt != nil { onEnding?(self) }
         scene.isHidden = false
         inside = false
+        steps.stop()
         if revealedAt != nil {
             // Le texte de fin attend que l'image soit rentrée dans le bloc.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
@@ -2604,6 +2616,7 @@ final class SessionController: NSObject, ObservableObject {
         // Chaque rappel a son numéro : le même rappel reposé reste sa durée
         // entière, la minuterie du précédent ne l'efface plus (MAC-24).
         hintGeneration += 1
+        hintEnds = Date().addingTimeInterval(delay + duration)
         let generation = hintGeneration
         if let words = which.spoken { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { Self.announce(words) } }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
@@ -2616,10 +2629,24 @@ final class SessionController: NSObject, ObservableObject {
         }
     }
     private var hintGeneration = 0
+    /// Quand l'avis montré (ou qui vient) s'en ira.
+    private var hintEnds = Date.distantPast
+
+    /// Un avis qui n'est pas urgent : il attend la fin de celui qui est là,
+    /// et n'en efface aucun (« Manettes indisponibles », puis l'arrivée).
+    private func queueHint(_ which: Hint, after delay: TimeInterval, for duration: TimeInterval) {
+        let wait = max(delay, hintEnds.timeIntervalSinceNow + 0.5)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, self.isLive, self.phase != .ending else { return }
+            guard self.hintEnds <= Date() else { return self.queueHint(which, after: 0, for: duration) }
+            self.showHint(which, after: 0, for: duration)
+        }
+    }
 
     /// Un avis choisi, ou fermé.
     func dismissHint() {
         hintGeneration += 1
+        hintEnds = .distantPast
         withAnimation(.easeIn(duration: 0.2)) { hint = nil }
         hintRect = .zero
     }
@@ -2722,7 +2749,7 @@ final class SessionController: NSObject, ObservableObject {
         guard !isVisitor, !host.gamepadsAvailable, !gamepadsHintShown, revealedAt != nil,
               GCController.controllers().contains(where: { $0.extendedGamepad != nil }) else { return }
         gamepadsHintShown = true
-        showHint(.gamepads(LinkText.controllersUnavailableNotice), after: delay, for: 5)
+        queueHint(.gamepads(LinkText.controllersUnavailableNotice), after: delay, for: 5)
     }
 
     /// ⌃⌥⌘S : panneau des mesures détaillées.
@@ -2788,8 +2815,11 @@ final class SessionController: NSObject, ObservableObject {
     private func showShortcutsReminder() {
         // Les trois premières sessions d'un ordinateur : où est le menu, en haut de
         // l'image. Ensuite, le rappel des raccourcis (docs/link-ui.md, « Avis à chaque session »).
-        if !isVisitor, Shortcuts.reminderOn, ArrivalNotice.due(for: host.id) {
-            return showHint(.arrival(Ecran.session(menuButton ? "arrival.theMenuIsInThis" : "arrival.theMenuIsAtThe")), after: 0.9, for: 5)
+        // Souris des jeux prise, ou manette branchée : approcher le pointeur du
+        // bord ne mène à rien, c'est le rappel des raccourcis qui dit le chemin.
+        let pointer = !mouseCaptured && host.settings.mouse != .game && shortcutsContext.pad != true
+        if !isVisitor, Shortcuts.reminderOn, pointer, ArrivalNotice.due(for: host.id) {
+            return queueHint(.arrival(Ecran.session(menuButton ? "arrival.theMenuIsInThis" : "arrival.theMenuIsAtThe")), after: 0.9, for: 5)
         }
         guard let reminder = Shortcuts.reminder(shortcutsContext) else { return }
         shortcutsReminderGeneration += 1
@@ -2895,7 +2925,7 @@ final class SessionController: NSObject, ObservableObject {
     private func teardown() {
         windowDelegate.onClose = nil
         compositing = nil
-        slowTimer?.cancel()
+        steps.stop()
         sceneHide?.cancel()
         // Seules les moitiés du passage restent à l'écran pendant la fermeture.
         chrome?.removeFromSuperview()
@@ -3106,7 +3136,6 @@ final class SessionController: NSObject, ObservableObject {
         extraSurfaces.forEach(closeSurface)
         replanning = false
         streamView.detach()
-        slowTimer?.cancel()
         showProblem(message)
         phase = .failed(message)
     }
@@ -3142,8 +3171,7 @@ final class SessionController: NSObject, ObservableObject {
     /// La première image est là : le bloc s'ouvre et l'on y entre ; le texte
     /// de la connexion s'efface en même temps.
     private func enter() {
-        slowTimer?.cancel()
-        slow = false
+        steps.picture()
         stageLeaving = true
         phase = .streaming
         scene.open { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
@@ -3161,16 +3189,11 @@ final class SessionController: NSObject, ObservableObject {
         return CGRect(x: (area.width - w) / 2, y: (area.height - h) / 2, width: w, height: h)
     }
 
-    /// Une étape qui dure plus de dix secondes le dit.
-    private func watchSlow(_ p: SessionEngine.Phase) {
-        slowTimer?.cancel()
-        slow = false
-        guard revealedAt == nil, p == .connecting || p == .starting || p == .preparing else { return }
-        slowTimer = Task { [weak self] in
-            try? await Task.sleep(for: Self.slowDelay)
-            guard let self, !Task.isCancelled, self.revealedAt == nil, self.isLive else { return }
-            self.slow = true
-        }
+    /// Ce que le cœur annonce de la connexion ; reprise en session (écrans ou
+    /// profil changés), elle garde sa capsule sur l'image.
+    private func tell(_ stage: CrystalSteps.Stage) {
+        guard revealedAt == nil else { return }
+        steps.at(stage)
     }
 
     /// La page à côté du bloc.
@@ -3180,31 +3203,21 @@ final class SessionController: NSObject, ObservableObject {
         case .preparing, .connecting, .starting:
             // La connexion reprise en session (écrans ou profil changés) garde sa capsule sur l'image.
             guard revealedAt == nil else { return .none }
-            return .steps(steps)
+            return .steps(connection)
         case .ending: return revealedAt != nil && !isVisitor && endReady ? .ended : .none
         default: return .none
         }
     }
 
-    private var steps: ConnectionSteps {
-        let cancel: () -> Void = { [weak self] in self?.end() }
-        if phase == .preparing, case let .waiting(host)? = borrowFlow?.state {
-            return ConnectionSteps(title: title, step: LendText.waiting(host), cancel: cancel)
-        }
-        var s = ConnectionSteps(title: isVisitor ? title : host.name, step: "", cancel: cancel)
-        if stationRestarting {
-            return ConnectionSteps(title: s.title, step: Ecran.link("connection.restarting"), restarting: Ecran.link("start.connecting.thePictureWasntComingThrough"), cancel: cancel)
-        }
-        let words = switch phase {
-        case .preparing: isBorrower ? LendText.preparing : Ecran.link(expectedScreens > 1 ? "connection.displays" : "connection.steps.display.text")
-        case .connecting: Ecran.link("connection.steps.connect.text")
-        default: Ecran.link("connection.steps.frames.text")
-        }
-        s = ConnectionSteps(title: s.title, step: words, cancel: cancel)
-        if slow {
-            s.slow = (Ecran.link("connection.slow"), phase == .starting ? Ecran.link("start.connecting.hasAnsweredItsPictureIs", ["n": host.name]) : "")
-        }
-        return s
+    private var connection: ConnectionSteps {
+        ConnectionSteps(title: isVisitor ? title : host.name, source: .live(steps), first: firstStep) { [weak self] in self?.end() }
+    }
+
+    /// La première étape, dite autrement : l'ordinateur d'un ami, plusieurs écrans.
+    private var firstStep: String? {
+        if case let .waiting(host)? = borrowFlow?.state { return LendText.waiting(host) }
+        if isBorrower { return LendText.preparing }
+        return expectedScreens > 1 ? Ecran.link("connection.displays") : nil
     }
 
     /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en
@@ -3219,6 +3232,7 @@ final class SessionController: NSObject, ObservableObject {
         stageLeaving = false
         scene.isHidden = false
         inside = false
+        steps.stop()
         scene.trouble()
         defer { updateCompositing() }
         if let text = shareEndText {
@@ -3296,6 +3310,9 @@ final class SessionController: NSObject, ObservableObject {
         share.demo = true
         lend.demo = true
         modeLabel = "2560 × 1440 · 120 Hz"
+        // `-demoCancel 50` : « Annuler » tant de millisecondes après le début.
+        let cancel = UserDefaults.standard.integer(forKey: "demoCancel")
+        if cancel > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(cancel)) { [weak self] in self?.end() } }
         switch screen {
         case "failed":
             phase = .connecting
@@ -3315,12 +3332,13 @@ final class SessionController: NSObject, ObservableObject {
         case "restarting":
             phase = .connecting
             stationRestarting = true
+            tell(.restarting)
         case "session", "bar", "stats":
             phase = .connecting
-            scene.step(2 / 3)
+            tell(.connecting)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
                 self?.phase = .starting
-                self?.scene.step(1)
+                self?.tell(.firstImages)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 guard let self else { return }
@@ -3332,7 +3350,7 @@ final class SessionController: NSObject, ObservableObject {
             }
         default:
             phase = .connecting
-            scene.step(2 / 3)
+            tell(.connecting)
         }
     }
 

@@ -174,18 +174,12 @@ enum VitrineScenes {
         case "link.eteint.demande":
             offline()
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
-        case "link.connexion": return stage(steps(d.name("main"), "connection.steps.connect.text"), alone ? .alone : .withTitles, beam: 0.512, d)
+        case "link.connexion": return stage(steps(d.name("main"), .connecting), alone ? .alone : .withTitles, beam: 1 / 3, d)
         case "link.compte": app.demoMenu = "account"
         case "link.plus": app.demoMenu = "add"
-        case "ajouter.ordi.c1": return stage(steps(d.name("main"), "connection.steps.display.text"), .journey, beam: 0, d)
-        case "ajouter.ordi.c2":
-            var s = steps(d.name("main"), "connection.steps.connect.text")
-            s.slow = (Ecran.link("connection.slow"), Ecran.link("start.connecting.hasAnsweredItsPictureIs", ["n": d.name("main")]))
-            return stage(s, .journey, beam: 0.5, d)
-        case "ajouter.ordi.c3":
-            var s = steps(d.name("main"), "connection.restarting")
-            s.restarting = Ecran.link("start.connecting.thePictureWasntComingThrough")
-            return stage(s, .journey, beam: 0, d)
+        case "ajouter.ordi.c1": return stage(steps(d.name("main"), .connecting), .journey, beam: 1 / 3, d)
+        case "ajouter.ordi.c2": return stage(steps(d.name("main"), .firstImages, long: true), .journey, beam: 2 / 3, d)
+        case "ajouter.ordi.c3": return stage(steps(d.name("main"), .restarting), .journey, beam: 2 / 3, d)
         case "ajouter.ordi.x1": return stage(.problem(.silent(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.x2": return stage(.problem(.asleep(d.name("main"), wake: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.x3": return stage(.problem(.noPicture(d.name("main"), again: {}, home: SessionProblem.backHome(true) {})), d)
@@ -205,8 +199,18 @@ enum VitrineScenes {
 }
 
 extension VitrineScenes {
-    private static func steps(_ name: String, _ key: String) -> ConnectionSteps {
-        ConnectionSteps(title: name, step: Ecran.link(key), cancel: {})
+    /// Un instant de la connexion : l'étape installée, la lumière au repos dans sa boucle.
+    private static func steps(_ name: String, _ stage: CrystalSteps.Stage, long: Bool = false) -> ConnectionSteps {
+        let s = CrystalSteps(.computer), start = 1_600_000.0
+        s.at(stage == .restarting ? .firstImages : stage)
+        for i in 0 ..< 20 { _ = s.moment(at: start + Double(i) * 100) }
+        if stage == .restarting {
+            s.at(.restarting)
+            for i in 20 ..< 40 { _ = s.moment(at: start + Double(i) * 100) }
+        }
+        let last = start + (long ? 8.0 : 3) * 1600 + 1450
+        for t in stride(from: start + 4000, to: last, by: 100) { _ = s.moment(at: t) }
+        return ConnectionSteps(title: name, source: .still(s.moment(at: last)), cancel: {})
     }
 
     private static func stage(_ s: ConnectionSteps, _ kind: HomeLayout.Kind, beam: Double, _ d: VitrineData) -> VitrineScene {

@@ -1,5 +1,5 @@
 // Le bloc de cristal dans la fenêtre d'une session (docs/plongee.md) : à la
-// même place que sur l'accueil, son trait avance avec la connexion, puis il
+// même place que sur l'accueil, son trait avance avec les étapes, puis il
 // s'ouvre et l'on entre dans l'image. Une fois dedans, la surface sort de la
 // composition : la vidéo va directement à l'écran.
 
@@ -55,11 +55,11 @@ final class DiveScene: NSView {
         block.setDark(s.dark)
         block.setAlive(true)
         block.setPicture(s.picture)
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "demoCalm") { block.setReduced(true) }
+        #endif
         place()
     }
-
-    /// Le trait avance d'une étape de la connexion.
-    func step(_ share: Double) { block.beam(share, ms: 210) }
 
     /// L'image est là, sous le bloc : on y entre. `first` : la première image,
     /// pour un ordinateur dont on n'en gardait aucune.

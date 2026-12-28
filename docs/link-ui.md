@@ -48,7 +48,7 @@ En haut : « Réglages de l'app » / “App settings” (Link OS : « Réglages 
 
 ## Connexion
 
-L'écran de connexion montre les étapes, rien d'autre :
+L'écran de connexion montre les étapes, rien d'autre. Depuis la 0.90, les trois restent visibles : les faites sont pleines, celle en cours est traversée par une lumière, celles à venir sont grisées ([refonte-0.90/FONCTIONS.md](refonte-0.90/FONCTIONS.md), « La connexion » ; calcul commun : [plongee.md](plongee.md), « Les étapes »). Au bout de 8 secondes, une phrase sous l'étape dit « Plus long que d'habitude. » et ce que l'on attend ; sa place est déjà gardée, « Annuler » ne bouge jamais.
 
 | Étape | Français | English |
 |---|---|---|
@@ -383,10 +383,11 @@ L'icône : un clavier ; une manette quand l'avis parle de la manette ; une tél�
 | Barre en haut (Mac, Windows, Linux au bureau) | « Le menu est en haut de l'écran : approchez le pointeur du bord. » | “The menu is at the top of the screen: move the pointer to the edge.” |
 | Bouton flottant | « Le menu est dans ce bouton. Glissez-le où il ne gêne pas. » | “The menu is in this button. Drag it out of the way.” |
 | Téléphone, tablette | « Le menu se tire depuis le bord droit de l'écran. » | “Pull the menu in from the right edge of the screen.” |
-| Télé, ou manette en main | le rappel des raccourcis, dès la première session : il dit déjà comment ouvrir le menu | |
+| Télé, manette branchée, ou souris des jeux (l'image a pris le pointeur) | le rappel des raccourcis, dès la première session : il dit déjà comment ouvrir le menu | |
 
 - Le compte est tenu par ordinateur et par appareil, à l'arrivée de la première image. Une reconnexion, un changement d'écran ou une connexion annulée ne comptent pas.
 - Un invité, un ami qui emprunte et une partie sur console gardent le rappel des raccourcis.
+- Cet avis n'en efface aucun : avec « Manettes indisponibles sur cet ordinateur. », les deux se suivent.
 - « Rappel à chaque session » coupé : ni l'un ni l'autre.
 - Textes : `session.arrival` dans `apps/core/src/i18n/ecrans`.
 

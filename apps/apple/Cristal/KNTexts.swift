@@ -14,6 +14,11 @@ enum Ecran {
     static func link(_ key: String, _ values: [String: String] = [:]) -> String { text("link", key, values) }
     static func session(_ key: String, _ values: [String: String] = [:]) -> String { text("session", key, values) }
     static func settings(_ key: String, _ values: [String: String] = [:]) -> String { text("settings", key, values) }
+    /// Une clé donnée par le cœur : « domaine:chemin ».
+    static func named(_ key: String, _ values: [String: String] = [:]) -> String {
+        let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
+        return parts.count == 2 ? text(parts[0], parts[1], values) : key
+    }
     static func games(_ key: String, _ values: [String: String] = [:]) -> String { text("games", key, values) }
     static func system(_ key: String, _ values: [String: String] = [:]) -> String { text("system", key, values) }
 

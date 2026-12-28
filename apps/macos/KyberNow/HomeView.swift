@@ -33,7 +33,7 @@ struct HomeView: View {
     @ObservedObject var playstation = AppModel.shared.playstation
 
     var body: some View {
-        HomeStage(imagery: app.store.imagery, discovery: app.discovery, borrowed: app.borrowed, playstation: playstation, titles: app.titles)
+        HomeStage(imagery: app.store.imagery, discovery: app.discovery, borrowed: app.borrowed, playstation: playstation, titles: app.titles, welcome: app.welcome)
             .sheet(isPresented: $app.adding) { AddHostSheet(initialLink: app.pendingLink, initialTab: app.addTab) }
             .sheet(isPresented: $app.joining) { JoinSheet(initialLink: app.pendingJoin) }
             // Prêter l'ordinateur : le lien d'invitation d'un ami, le mot de passe d'un ordinateur prêté.
@@ -75,6 +75,7 @@ private struct HomeStage: View {
     @ObservedObject var borrowed: BorrowedStore
     @ObservedObject var playstation: PlayStationStore
     @ObservedObject var titles: TitleStore
+    @ObservedObject var welcome: WelcomeStore
     @ObservedObject private var updates = UpdateChannels.shared
     @StateObject private var driver = BlockDriver()
     @StateObject private var found = FoundComputers()
@@ -100,7 +101,8 @@ private struct HomeStage: View {
         featuredBorrowed != nil || featuredConsole != nil ? nil : hosts.first { $0.id == app.selectedID } ?? hosts.first
     }
     private var nothing: Bool { hosts.isEmpty && borrowed.computers.isEmpty && playstation.consoles.isEmpty }
-    private var dark: Bool { scheme == .dark }
+    private var dark: Bool { scheme == .dark || featuredConsole != nil }
+    private var pairedReveal: String { "\(welcome.pairedPending?.uuidString ?? "")|\(featured?.id.uuidString ?? "")|\(featured.map { app.store.stationBanner($0) != nil } ?? false)" }
 
     private var hero: HomeHero? {
         if let c = featuredBorrowed { return HomeHero(borrowed: c, app: app, dark: dark) }
@@ -146,6 +148,12 @@ private struct HomeStage: View {
         .background(KN.Colors.background.color)
         .onExitCommand { if menu != nil { menu = nil } else if app.homePage != .home { app.homePage = .home } }
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
+        // Le bandeau après un appairage sans compte, dès que la place est libre (Welcome.swift).
+        .task(id: pairedReveal) {
+            if let host = featured { welcome.revealPaired(host, stationBanner: app.store.stationBanner(host) != nil) }
+        }
+        // L'écran d'une console attend sa refonte (étape des premiers pas) : ses textes sont faits pour le fond sombre.
+        .environment(\.colorScheme, dark ? .dark : .light)
         .onAppear {
             #if DEBUG
             if Vitrine.on {
@@ -192,7 +200,7 @@ private struct HomeStage: View {
 
     @ViewBuilder private func page(_ hero: HomeHero?, _ l: HomeLayout) -> some View {
         if nothing {
-            // Sans en-tête, comme dessiné : les réglages de l'app restent dans la barre des menus (⌘,).
+            Header(app: app, accounts: app.accounts, version: updates.available, open: false, openSettings: { openSettings() }, account: false) {}
             EmptyHome(app: app, found: found.newcomers(app.store).first, layout: l)
         } else {
             switch app.homePage {

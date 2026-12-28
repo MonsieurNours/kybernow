@@ -84,7 +84,9 @@ extension HomeHero {
         let updating = store.stationTasks[host.id].map { if case .updating = $0 { return true } else { return false } } ?? false
         id = host.id
         name = host.name
-        system = status?.info?.os ?? host.os
+        // Le système, puis d'où il vient quand un compte est connecté (« Compte », « Appairé »…).
+        let words = [status?.info?.os ?? host.os, app.accounts.origins[host.id]].compactMap { $0 }
+        system = words.isEmpty ? nil : words.joined(separator: " · ")
         scene = BlockScene(id: host.id, tint: host.crystal, alive: online != false, dark: dark, picture: store.imagery.cgImage(host.id))
 
         if let lent {

@@ -58,7 +58,7 @@ struct HomeLayout: Equatable {
     }
 
     /// Le haut de la colonne pendant la connexion.
-    var steps: CGFloat { kind == .withTitles ? 172 : 250 }
+    var steps: CGFloat { kind == .withTitles ? 132 : 214 }
     /// Et quand la session est finie ; sans les titres, le nom est plus grand.
     var end: CGFloat { kind == .withTitles ? 190 : 176 }
     var endTitle: CGFloat { kind == .withTitles ? 58 : 64 }

@@ -24,6 +24,8 @@ struct SessionBarFacts {
     var state: String
     var latency: String
     var picture: String
+    /// PyroWave sans câble : l'image peut saccader, cela se voit.
+    var pictureWarns = false
     var sound: String
     var muted = false
     /// nil : cette personne ne l'a pas.
@@ -212,7 +214,7 @@ struct SessionBarView<Slot: View>: View {
             .padding(.bottom, u)
             .overlay(alignment: .bottom) { SessionInk.line.frame(height: u) }
             .background(SessionInk.soft)
-            part(.picture, AnyView(line(.displays, Ecran.session("group.picture"), facts.picture)))
+            part(.picture, AnyView(line(.displays, Ecran.session("group.picture"), facts.picture, warns: facts.pictureWarns)))
             part(.sound, AnyView(line(facts.muted ? .muet : .sound, Ecran.session("group.sound"), facts.sound)))
             if let c = facts.controls { part(.controls, AnyView(line(.commandes, Ecran.session("group.controls"), c))) }
             if let s = facts.share { part(.share, AnyView(line(.sessionPartage, Ecran.session("group.share"), s, calls: facts.shareCalls))) }
@@ -258,10 +260,10 @@ struct SessionBarView<Slot: View>: View {
         .accessibilityLabel(Text(verbatim: "\(Ecran.session("group.statistics")), \(facts.state), \(facts.latency)"))
     }
 
-    private func line(_ icon: KN.Icon, _ title: String, _ detail: String, calls: Bool = false) -> some View {
+    private func line(_ icon: KN.Icon, _ title: String, _ detail: String, calls: Bool = false, warns: Bool = false) -> some View {
         HStack(spacing: 9.3 * u) {
             KNIcon(icon, side: 21.306 * u, color: SessionInk.quiet)
-            two(title, detail, calls: calls)
+            two(title, detail, calls: calls, warns: warns)
         }
         .padding(.horizontal, 14.25 * u)
         .frame(maxWidth: .infinity, minHeight: 54 * u, alignment: .leading)
@@ -303,7 +305,7 @@ struct SessionBarView<Slot: View>: View {
             .background(SessionInk.soft)
             seam.zIndex(1).padding(.leading, fit >= .icons ? -14 * u : 0).padding(.trailing, (fit >= .icons ? -16 : -10.5) * u)
             HStack(spacing: 0) {
-                part(.picture, AnyView(group(.displays, Ecran.session("group.picture"), facts.picture, fit, keeps: true)))
+                part(.picture, AnyView(group(.displays, Ecran.session("group.picture"), facts.picture, fit, keeps: true, warns: facts.pictureWarns)))
                 part(.sound, AnyView(group(facts.muted ? .muet : .sound, Ecran.session("group.sound"), facts.sound, fit)))
                 if let c = facts.controls { part(.controls, AnyView(group(.commandes, Ecran.session("group.controls"), c, fit))) }
                 if let s = facts.share { part(.share, AnyView(group(.sessionPartage, Ecran.session("group.share"), s, fit, calls: facts.shareCalls))) }
@@ -325,13 +327,13 @@ struct SessionBarView<Slot: View>: View {
 
     // MARK: Pièces
 
-    private func two(_ title: String, _ small: String, mono: Bool = false, calls: Bool = false, limit: CGFloat? = nil, least: CGFloat = 0) -> some View {
+    private func two(_ title: String, _ small: String, mono: Bool = false, calls: Bool = false, warns: Bool = false, limit: CGFloat? = nil, least: CGFloat = 0) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             KNText(title, .custom(15, weight: 600, leading: 1.22), maxLines: 1)
             HStack(spacing: 5.2 * u) {
                 if calls { RoundedRectangle(cornerRadius: 2 * u).fill(kn.accent).frame(width: 7.2 * u, height: 7.2 * u) }
                 KNText(small, mono ? .custom(12, leading: 1.22, tracking: -0.035, mono: true) : .custom(13.05, weight: calls ? 600 : 400, leading: 1.22),
-                       color: calls ? kn.text : SessionInk.quiet, maxLines: 1)
+                       color: warns ? kn.warn : calls ? kn.text : SessionInk.quiet, maxLines: 1)
             }
         }
         .frame(minWidth: least * u, maxWidth: limit.map { $0 * u }, alignment: .leading)
@@ -404,12 +406,12 @@ struct SessionBarView<Slot: View>: View {
         .accessibilityHidden(true)
     }
 
-    private func group(_ icon: KN.Icon, _ title: String, _ detail: String, _ fit: SessionBarFit, keeps: Bool = false, calls: Bool = false) -> some View {
+    private func group(_ icon: KN.Icon, _ title: String, _ detail: String, _ fit: SessionBarFit, keeps: Bool = false, calls: Bool = false, warns: Bool = false) -> some View {
         let bare = fit >= .icons && !keeps
         return HStack(spacing: 9.3 * u) {
             KNIcon(icon, side: 21.306 * u, color: SessionInk.quiet)
             if !bare {
-                if fit == .tight { KNText(title, .custom(15, weight: 600, leading: 1.22), maxLines: 1) } else { two(title, detail, calls: calls) }
+                if fit == .tight { KNText(title, .custom(15, weight: 600, leading: 1.22), maxLines: 1) } else { two(title, detail, calls: calls, warns: warns) }
             }
         }
         .padding(.horizontal, pad(fit))

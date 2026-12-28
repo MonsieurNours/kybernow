@@ -48,7 +48,7 @@ At the top: « Réglages de l'app » / “App settings” (Link OS: « Réglages
 
 ## Connecting
 
-The connection screen shows the steps, nothing else:
+The connection screen shows the steps, nothing else. From 0.90, all three stay visible: finished ones are filled, a light runs through the current one, and the ones to come are greyed out ([refonte-0.90/FONCTIONS.md](refonte-0.90/FONCTIONS.md), in French; shared calculation: [plongee.en.md](plongee.en.md)). After 8 seconds, a line under the step says it is taking longer than usual and what it is waiting for; its place is already reserved, so “Cancel” never moves.
 
 | Step | Français | English |
 |---|---|---|
@@ -383,10 +383,11 @@ The icon: a keyboard; a controller when the notice talks about the controller; a
 | Bar at the top (Mac, Windows, Linux on a desk) | « Le menu est en haut de l'écran : approchez le pointeur du bord. » | “The menu is at the top of the screen: move the pointer to the edge.” |
 | Floating button | « Le menu est dans ce bouton. Glissez-le où il ne gêne pas. » | “The menu is in this button. Drag it out of the way.” |
 | Phone, tablet | « Le menu se tire depuis le bord droit de l'écran. » | “Pull the menu in from the right edge of the screen.” |
-| TV, or controller in hand | the shortcuts reminder, from the first session: it already says how to open the menu | |
+| TV, controller connected, or games mouse (the picture has taken the pointer) | the shortcuts reminder, from the first session: it already says how to open the menu | |
 
 - The count is kept per computer and per device, when the first picture arrives. A reconnection, a display change or a cancelled connection does not count.
 - A guest, a friend who borrows and a console game keep the shortcuts reminder.
+- This notice never erases another: with “Controllers unavailable on this computer.”, they follow each other.
 - “Reminder in each session” turned off: neither of them.
 - Texts: `session.arrival` in `apps/core/src/i18n/ecrans`.
 

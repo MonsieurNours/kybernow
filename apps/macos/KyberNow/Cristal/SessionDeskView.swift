@@ -178,7 +178,8 @@ struct SessionDeskView: View {
 
     private func help(_ p: SessionBarPart) -> String {
         switch p {
-        case .state: t("statistics.statistics") + " (⌃⌥⌘S)"
+        case .state: (session.weakness.map { $0 + "\n" } ?? "") + t("statistics.statistics") + " (⌃⌥⌘S)"
+        case .picture: (session.pyrowaveChip.map { $0 + "\n" + PyroWaveText.bannerBody + "\n" } ?? "") + session.receivedParts.joined(separator: " · ")
         case .microphone: session.mic.tooltip
         case .camera: (session.cameraState == .off ? CameraText.turnOn : CameraText.turnOff) + " (⌃⌥⌘C)"
         case .fullScreen: t(session.isFullScreen ? "plein.exitFullScreen" : "common.fullScreen") + " (⌃⌥⌘F)"
@@ -230,6 +231,8 @@ extension SessionController {
         let weak = !lost && networkWeak
         let latency = stats?.latencyMs.map { t("common.ms", ["n": FiguresPanel.number($0)]) } ?? stats.map { t("common.fps", ["n": "\(Int($0.fps.rounded()))"]) } ?? "–"
         let codec = LinkFormat.codec(imageCodec), asks = share.requests.count + lend.requests.filter { !$0.slot }.count, guests = share.guests.count
+        // PyroWave sans câble : dit à la place du format, en ambre (l'ancienne puce de la barre).
+        let warn = isVisitor ? nil : pyrowaveChip
         let place: String, picture: String
         if isGuest {
             let role = shareRole
@@ -248,7 +251,7 @@ extension SessionController {
         return SessionBarFacts(
             name: isGuest ? t("guest.guestOn", ["n": host.name]) : isBorrower ? t("borrower.lentBy", ["n": lendHost]) : title, place: place,
             link: lost ? .lost : weak ? .weak : .ok, state: t(lost ? "state.reconnecting" : weak ? "state.weakNetwork" : "state.smooth"), latency: latency,
-            picture: picture, sound: soundMuted ? t("common.soundOff") : channels, muted: muted,
+            picture: warn ?? picture, pictureWarns: warn != nil, sound: soundMuted ? t("common.soundOff") : channels, muted: muted,
             controls: isGuest && !hasKeyboardAndMouse ? nil : t(["mouse.auto", "mouse.desktopMouse", "mouse.gameMouse"][MouseChoice.allCases.firstIndex(of: host.settings.mouse) ?? 0]),
             share: isVisitor ? nil : asks > 0 ? (asks == 1 ? t("count.n1Request") : ShareText.requestCount(asks)) : guests == 1 ? t("count.n1Guest") : guests > 1 ? t("count.guests", ["n": "\(guests)"]) : share.state.map { Share.formatCode($0.code) } ?? t("sharePages.withACode"),
             shareCalls: asks > 0, recording: recording,
@@ -256,6 +259,13 @@ extension SessionController {
             camera: cameraOffered && !isGuest ? .init(on: cameraState != .off, help: t(cameraState == .off ? "camera.turnOnCamera" : "camera.turnOffCamera")) : nil,
             fullScreen: canToggleFullScreen ? t(isFullScreen ? "plein.exitFullScreen" : "common.fullScreen") : nil,
             end: isWatching ? Share.watchWord(.stop) : t(isGuest ? "leave.leave" : "common.disconnect"))
+    }
+
+    /// « Réseau faible », expliqué dans l'infobulle.
+    var weakness: String? {
+        guard networkWeak else { return nil }
+        guard !pyrowaveStrained, let aim = stats?.target else { return PyroWaveText.strained + ". " + PyroWaveText.bannerBody }
+        return t("weakNetwork.theBitrateWentFromTo", ["n": "\(aim.profile / 1_000_000)", "m": "\(aim.bitrate / 1_000_000)"])
     }
 
     /// Le réseau tient moins que ce que l'on vise.

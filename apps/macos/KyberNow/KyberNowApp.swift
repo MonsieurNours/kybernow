@@ -46,7 +46,9 @@ final class AppModel: ObservableObject {
     /// Jeux et apps des ordinateurs (Titles.swift).
     let titles = TitleStore()
     /// Clair, sombre ou comme le système (Réglages de l'app › Général).
-    @Published var appearance: KNAppearance = .system {
+    /// Le thème de l'app (Réglages, Apparence). Sombre d'office tant que les
+    /// réglages et l'ajout d'un ordinateur n'ont pas leur dessin clair.
+    @Published var appearance: KNAppearance = .dark {
         didSet { if appearance != oldValue { defaults.set(appearance.rawValue, forKey: Self.appearanceKey) } }
     }
     private static let appearanceKey = "appearance"
@@ -108,7 +110,7 @@ final class AppModel: ObservableObject {
         autoTest = AutoTestModel(store: store)
         defaults = Self.demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
         welcome = WelcomeStore(accounts: accounts, defaults: defaults, demo: Self.demo)
-        appearance = defaults.string(forKey: Self.appearanceKey).flatMap(KNAppearance.init(rawValue:)) ?? .system
+        appearance = defaults.string(forKey: Self.appearanceKey).flatMap(KNAppearance.init(rawValue:)) ?? .dark
         // Les consoles passent hors de chez soi par une Station qui les voit (docs/relais.md).
         playstation.attach(hosts: store)
         // L'écran du test du profil Auto : celui de la fenêtre de l'accueil, comme « Comme cet écran ».
@@ -379,7 +381,7 @@ final class AppModel: ObservableObject {
         session.onEnding = { [weak self] s in
             guard let self, self.sessions.all.allSatisfy({ $0 === s }) else { return }
             self.selectedID = host.id
-            self.route = .home
+            // Des réglages ouverts dans l'accueil le restent : « Session terminée » attend derrière.
             self.homePage = .ended(SessionEnd(host: host.id, name: s.host.name))
         }
         session.onStopped = { [weak self] host, reason in

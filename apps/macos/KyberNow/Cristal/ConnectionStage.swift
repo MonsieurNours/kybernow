@@ -126,19 +126,36 @@ struct JournalLink: View {
 // MARK: - Les étapes
 
 struct ConnectionSteps {
+    enum Source {
+        case live(CrystalSteps)
+        /// Un instant choisi : ce que la vitrine photographie.
+        case still(CrystalSteps.Moment)
+    }
+
     let title: String
     /// Le titre lancé, ou « Invité sur… » : une seconde ligne.
     var detail: String?
-    let step: String
-    /// Une attente qui dure : ce que l'on en sait.
-    var slow: (String, String)?
-    /// La Station redémarre : une barre qui va et vient, et l'explication.
-    var restarting: String?
+    let source: Source
+    /// Les mots de la première étape, avec plusieurs écrans ou un ordinateur prêté.
+    var first: String?
     let cancel: () -> Void
+
+    func label(_ row: CrystalSteps.Row, restarting: Bool) -> String {
+        if row.id == 0, !restarting, let first { return first }
+        return Ecran.named(row.labelKey)
+    }
+
+    /// Ce que dit le lecteur d'écran quand l'étape change.
+    @MainActor static func spoken(_ m: CrystalSteps.Moment, first: String?) -> String {
+        guard m.rows.indices.contains(m.current) else { return "" }
+        let row = m.rows[m.current], words = !m.restarting && row.id == 0 ? first ?? Ecran.named(row.labelKey) : Ecran.named(row.labelKey)
+        return m.restarting ? words : Ecran.named(CrystalSteps.spokenKey, ["i": "\(m.current + 1)", "n": "\(m.rows.count)", "t": words])
+    }
 }
 
 /// La colonne de la connexion. `journey` : au milieu d'un parcours d'ajout, en
-/// plus grand ; sinon, celle de l'accueil.
+/// plus grand ; sinon, celle de l'accueil. Chaque ligne garde sa hauteur, avec
+/// ou sans précision : « Annuler » ne bouge jamais.
 struct StepsColumn: View {
     let steps: ConnectionSteps
     let layout: HomeLayout
@@ -153,9 +170,7 @@ struct StepsColumn: View {
         VStack(alignment: .leading, spacing: 0) {
             KNText(steps.title, .custom(30, weight: 640, width: 125, tracking: -0.02), wrap: .balance, maxLines: 2).accessibilityAddTraits(.isHeader)
             if let d = steps.detail { KNText(d, .body(), color: kn.muted, maxLines: 1).padding(.top, 4 * u) }
-            KNText(steps.step, .body(18), color: kn.muted).padding(.top, 6 * u).padding(.bottom, 22 * u)
-                .accessibilityAddTraits(.updatesFrequently)
-            more(padding: 22)
+            list.padding(.top, 20 * u).padding(.bottom, 16 * u)
             KNButton(Ecran.link("connection.cancel"), action: steps.cancel).fixedSize().keyboardShortcut(.cancelAction)
         }
         .modifier(Column(layout: layout, top: layout.steps))
@@ -164,52 +179,63 @@ struct StepsColumn: View {
     private var journey: some View {
         JourneyColumn(layout: layout) {
             ComputerName(steps.title, size: 44, width: 650, leading: 1.04, tracking: -0.028)
-            Lead(steps.step)
-            if steps.slow != nil || steps.restarting != nil { more(padding: 0).padding(.top, 24 * u) }
+            list.padding(.top, 20 * u).padding(.bottom, 12 * u)
             KNButton(Ecran.link("connection.cancel"), size: .large, action: steps.cancel).fixedSize().keyboardShortcut(.cancelAction)
-                .padding(.top, 28 * u)
         }
     }
 
-    @ViewBuilder private func more(padding: CGFloat) -> some View {
-        if let text = steps.restarting {
-            VStack(alignment: .leading, spacing: 16 * u) {
-                Shuttle()
-                KNText(text, .body(15.5), color: kn.muted).frame(maxWidth: 56 * KNText.width("0", .body(15.5)) * u, alignment: .leading)
-            }
-            .padding(.bottom, padding * u)
-        } else if let slow = steps.slow {
-            VStack(alignment: .leading, spacing: 3 * u) {
-                KNText(slow.0, .body(16, weight: 600))
-                KNText(slow.1, .body(15.5), color: kn.muted)
-            }
-            .padding(.bottom, padding * u)
-            .accessibilityElement(children: .combine)
+    @ViewBuilder private var list: some View {
+        switch steps.source {
+        case let .live(s): CrystalStepsReader(s) { StepList(moment: $0, steps: steps) }
+        case let .still(m): StepList(moment: m, steps: steps)
         }
     }
 }
 
-/// Une barre dont une part va et vient : on attend, sans savoir combien.
-struct Shuttle: View {
+/// Les trois lignes : la marque, l'étape, et ce que l'on en sait si elle dure.
+private struct StepList: View {
+    let moment: CrystalSteps.Moment
+    let steps: ConnectionSteps
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    @Environment(\.knFrozen) private var frozen
-    @State private var there = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 2 * u, style: .circular).fill(kn.line)
-            .frame(width: 320 * u, height: 4 * u)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(kn.fill).opacity(reduce ? 0.6 : 1)
-                    .frame(width: (reduce ? 320 : 115.2) * u, height: 4 * u)
-                    .offset(x: reduce ? 0 : frozen != nil ? 133.3 * u : there ? 205 * u : 0)
+        let t: CGFloat = 18
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(moment.rows) { row in
+                HStack(alignment: .top, spacing: 0.85 * t * u) {
+                    KNStepMark(row, side: KN.StepMark.size * t * u)
+                        .padding(.top, 0.06 * t * u)
+                        .frame(width: 1.3 * t * u, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 0) {
+                        KNText(steps.label(row, restarting: moment.restarting && row.id == moment.current),
+                               .custom(t, weight: row.state == .now ? 660 : 480, leading: 1.35), color: KNStepMark.ink(row, kn), maxLines: 1)
+                        if row.noteAlpha > 0 {
+                            KNText(Ecran.named(row.noteKey), .custom(0.87 * t, leading: 1.3), color: KN.color(kn.dark ? KN.StepMark.doneDark : KN.StepMark.doneLight), maxLines: 1)
+                                .opacity(row.noteAlpha)
+                        }
+                    }
+                }
+                .frame(height: 2.85 * t * u, alignment: .top)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(row.state == .now ? [.isSelected, .updatesFrequently] : [])
             }
-            .clipShape(RoundedRectangle(cornerRadius: 2 * u, style: .circular))
-            .onAppear {
-                guard !reduce, frozen == nil else { return }
-                withAnimation(.timingCurve(0.6, 0, 0.4, 1, duration: 1.6).repeatForever(autoreverses: true)) { there = true }
-            }
+        }
+        .frame(width: 25 * t * u, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(alignment: .topLeading) { veil(t * u) }
+    }
+
+    /// Un voile doux, sans bord : le texte se lit sur n'importe quelle dernière image.
+    private func veil(_ em: CGFloat) -> some View {
+        let ground = KN.Colors.background.color
+        return Ellipse()
+            .fill(EllipticalGradient(stops: [.init(color: ground.opacity(0.72), location: 0.3), .init(color: ground.opacity(0), location: 1)],
+                                     center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
+            .frame(width: 27 * em, height: (2.85 * CGFloat(moment.rows.count) + 3.9) * em)
+            .blur(radius: 10 * u)
+            .offset(x: -6 * em, y: -2.4 * em)
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
@@ -227,6 +253,10 @@ struct ConnectionStage: View {
             // Le thème de l'accueil : la connexion en est la suite. La barre et les
             // panneaux posés sur l'image, eux, restent sombres.
             .environment(\.colorScheme, session.stageDark ? .dark : .light)
+            #if DEBUG
+            // `-demoCalm YES` : le mouvement réduit, sans toucher aux réglages du Mac.
+            .transformEnvironment(\._accessibilityReduceMotion) { if UserDefaults.standard.bool(forKey: "demoCalm") { $0 = true } }
+            #endif
     }
 }
 
