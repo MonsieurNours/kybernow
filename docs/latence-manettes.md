@@ -38,7 +38,7 @@ Un utilisateur dont le boîtier est relié en Ethernet joue très bien avec sa m
 
 ## Statistiques vides : expliqué
 
-« 0 % des images » venait du calage d'horloge, arrêté dès sa première réponse : la Station marque les identifiants de ses paquets numérotés (canal de retour), et l'app les comparait marque comprise. Corrigé dans Kyber (`0093-kynet-horloge-numerotee.patch`, [kyber-changes.md](kyber-changes.md)).
+« 0 % des images » venait du calage d'horloge, arrêté dès sa première réponse : la Station marque les identifiants de ses paquets numérotés (canal de retour), et l'app les comparait marque comprise. Corrigé dans Kyber (`0094-kynet-horloge-numerotee.patch`, [kyber-changes.md](kyber-changes.md)).
 
 ## Une vraie session
 

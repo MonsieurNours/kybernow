@@ -38,7 +38,7 @@ A user whose box is on Ethernet plays very well with the controller over USB, an
 
 ## Empty statistics: explained
 
-“0% of frames” came from the clock sync, stopped at its very first answer: the Station marks the ids of its numbered packets (feedback channel), and the app compared them mark included. Fixed in Kyber (`0093-kynet-horloge-numerotee.patch`, [kyber-changes.en.md](kyber-changes.en.md)).
+“0% of frames” came from the clock sync, stopped at its very first answer: the Station marks the ids of its numbered packets (feedback channel), and the app compared them mark included. Fixed in Kyber (`0094-kynet-horloge-numerotee.patch`, [kyber-changes.en.md](kyber-changes.en.md)).
 
 ## A real session
 
