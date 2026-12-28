@@ -158,7 +158,7 @@ pub fn draw_view(app: &App, cv: &mut Canvas, view: View) -> Vec<(Target, Rect)> 
     if view.main && !background && app.autotest.is_some() && matches!(app.screen, Screen::Home | Screen::Settings) {
         autotest::overlay(app, cv, &mut f);
     }
-    // « Envoyer le journal » par QR code, par-dessus les réglages (de l'app, de l'appareil sur Link OS).
+    // « Envoyer le journal » (QR code ou téléchargement au bureau), par-dessus les réglages.
     if view.main && !background && app.journal.is_some() && matches!(app.screen, Screen::Settings | Screen::Device) {
         journal::overlay(app, cv, &mut f);
     }

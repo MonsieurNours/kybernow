@@ -2618,8 +2618,10 @@ pub enum Action {
     Language,
     Interface,
     CheckUpdate,
-    /// « Envoyer le journal » : au bureau, l'e-mail (sinon l'enregistrement) ; ailleurs, le dépôt et son QR code.
+    /// « Envoyer le journal » : au bureau, l'e-mail (sinon le téléchargement) ; ailleurs, le dépôt et son QR code.
     SendLog,
+    /// Au bureau sans messagerie : enregistrer le fichier temporaire (chemin) par le bouton de téléchargement.
+    DownloadLog(String),
     /// Le panneau du journal fermé (« Terminé ») : le dépôt pas encore ouvert est retiré.
     JournalClose,
     OpenUrl(String),
@@ -2769,8 +2771,8 @@ pub struct App {
     /// focus à rendre à sa fermeture, et l'ordinateur dont le test s'ouvrira après la session (« Refaire le test »
     /// du bandeau, Auto choisi en session sans test gardé).
     pub autotest: Option<crate::autotest::Panel>,
-    /// « Envoyer le journal » par QR code : le panneau et son étape ; au bureau, la préparation en cours (le bouton dit
-    /// « Préparation du journal… »).
+    /// « Envoyer le journal » : le panneau et son étape (QR code, ou e-mail/téléchargement au bureau) ;
+    /// `journal_preparing` garde la ligne des réglages pendant la préparation au bureau.
     pub journal: Option<crate::journal::JournalStep>,
     pub journal_preparing: bool,
     /// « Raccourcis » ouverts depuis les réglages (« Voir les raccourcis ») : la liste par-dessus, centrée sur la
@@ -4777,8 +4779,13 @@ impl App {
             Target::BarMouse => self.toggle_bar_menu(BarMenu::Mouse),
             Target::BarMousePick(i) => self.pick_mouse(i),
             Target::BarPenPick(i) => self.pick_pen(i),
-            // Le bouton du panneau du journal : « Nouveau QR code », « Réessayer » relancent ; « Terminé » ferme.
+            // Le bouton du panneau du journal : téléchargement au bureau, nouvelle tentative, ou fermeture.
             Target::JournalButton => match &self.journal {
+                Some(crate::journal::JournalStep::Download { path }) => {
+                    let path = path.clone();
+                    self.journal = Some(crate::journal::JournalStep::Saving { path: path.clone() });
+                    vec![Action::DownloadLog(path)]
+                }
                 Some(step) if step.retries() => self.send_log(),
                 Some(_) => self.close_journal(),
                 None => Vec::new(),
@@ -4847,15 +4854,15 @@ impl App {
         }
     }
 
-    /// « Envoyer le journal » : par QR code (Steam Deck en mode Jeu, salon, KyberNow Link OS), le panneau s'ouvre sur
-    /// « Préparation du journal… » ; au bureau, le bouton le dit le temps de préparer l'e-mail.
+    /// « Envoyer le journal » : le panneau s'ouvre sur « Préparation du journal… », pour le QR code comme au bureau.
     pub fn send_log(&mut self) -> Vec<Action> {
-        if self.journal_by_qr() {
-            self.journal = Some(crate::journal::JournalStep::Preparing);
-            self.focus = Target::JournalButton;
-        } else if self.journal_preparing {
+        let qr = self.journal_by_qr();
+        if !qr && self.journal_preparing {
             return Vec::new();
-        } else {
+        }
+        self.journal = Some(crate::journal::JournalStep::Preparing);
+        self.focus = Target::JournalButton;
+        if !qr {
             self.journal_preparing = true;
         }
         vec![Action::SendLog]
@@ -4875,11 +4882,49 @@ impl App {
         Row { setting: Setting::SendLog, label: crate::journal::title().into(), hint: crate::journal::help(qr).into(), kind, enabled: true, tag: None }
     }
 
+    /// Le résultat du fil du journal dans le panneau (téléchargement proposé, enregistré, échec).
+    pub fn journal_done(&mut self, done: crate::journal::JournalDone) {
+        let notice = done.notice();
+        self.journal_preparing = false;
+        match done {
+            crate::journal::JournalDone::Download(path) => {
+                self.journal = Some(crate::journal::JournalStep::Download { path });
+                self.focus = Target::JournalButton;
+            }
+            crate::journal::JournalDone::Email => self.journal_closed(),
+            crate::journal::JournalDone::Saved(path) => {
+                self.journal = Some(crate::journal::JournalStep::Saved { path });
+                self.focus = Target::JournalButton;
+            }
+            crate::journal::JournalDone::Failed(_) => {
+                let retry = match &self.journal {
+                    Some(crate::journal::JournalStep::Saving { path }) => Some(path.clone()),
+                    _ => None,
+                };
+                if let Some(path) = retry {
+                    // Annulation ou échec de la copie : le fichier temporaire est toujours là, on peut réessayer.
+                    self.journal = Some(crate::journal::JournalStep::Download { path });
+                    self.focus = Target::JournalButton;
+                } else {
+                    self.journal_closed();
+                }
+            }
+        }
+        if let Some(n) = notice {
+            self.toast(n);
+        }
+    }
+
     /// « Terminé » : le panneau se ferme, le dépôt pas encore ouvert est retiré (le pilote).
     fn close_journal(&mut self) -> Vec<Action> {
-        self.journal = None;
-        self.focus = Target::Setting(Setting::SendLog);
+        self.journal_closed();
         vec![Action::JournalClose]
+    }
+
+    fn journal_closed(&mut self) {
+        self.journal = None;
+        self.journal_preparing = false;
+        self.focus = Target::Setting(Setting::SendLog);
     }
 
     /// L'écran Langue de Link OS : la langue choisie propose son pays, tant qu'on n'en a pas choisi un.
