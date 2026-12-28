@@ -142,5 +142,8 @@
       "passwordPrompt": "KyberNow Station va retirer son app et sa sortie son.",
       "cancelled": "Désinstallation annulée : macOS a besoin du mot de passe de votre Mac pour retirer la sortie son."
     }
+  },
+  "linux": {
+    "servicesSilent": "Les services de KyberNow Station n'ont pas démarré : ouvrez de nouveau votre session, puis relancez l'app."
   }
 }

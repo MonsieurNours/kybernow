@@ -28,7 +28,7 @@ use wry::{WebContext, WebViewBuilder};
 #[allow_missing = true]
 struct Assets;
 
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
 enum UserEvent {
     Js(String),
     Drag,
@@ -85,20 +85,28 @@ pub(crate) fn serve(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
 #[cfg(target_os = "macos")]
 #[path = "mac_host/mod.rs"]
 mod mac_host;
+/// Le premier lancement de la Station sous Linux.
+#[cfg(target_os = "linux")]
+#[path = "linux_host/mod.rs"]
+mod linux_host;
 
 fn main() -> wry::Result<()> {
     #[cfg(target_os = "macos")]
     {
         mac_host::main()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        linux_host::main()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         windows_main()
     }
 }
 
 /// Installateur Windows (et son déroulé simulé hors Windows et Mac).
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
 fn windows_main() -> wry::Result<()> {
     let payload = arg("--payload");
     let (uninstall, resume) = (std::env::args().any(|a| a == "--uninstall"), kybernow::resume::asked(&std::env::args().collect::<Vec<_>>()));
@@ -181,7 +189,7 @@ fn windows_main() -> wry::Result<()> {
 }
 
 /// Fil de travail : reçoit les commandes de l'interface et exécute les tâches.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
 fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, payload: Option<PathBuf>, installing: Arc<Mutex<bool>>) {
     let to_page = {
         let proxy = Mutex::new(proxy.clone());

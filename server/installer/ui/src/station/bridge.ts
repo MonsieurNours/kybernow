@@ -17,8 +17,9 @@ export interface Existing {
 }
 
 export type Permission = 'screen' | 'accessibility' | 'microphone'
-/** La fenêtre ouverte : tout le parcours, ou un seul écran (icône de la Station, app « Désinstaller »). */
-export type Mode = 'install' | 'update' | 'uninstall' | 'permissions'
+/** La fenêtre ouverte : tout le parcours, ou un seul écran (icône de la Station, app « Désinstaller ») ;
+ * `first` : le premier lancement sous Linux, où le paquet a déjà tout installé. */
+export type Mode = 'install' | 'first' | 'update' | 'uninstall' | 'permissions'
 
 export type Event =
   | { type: 'check'; id: string; status: CheckStatus; title: string; detail: string }
@@ -107,7 +108,7 @@ const page = window as unknown as {
 // Dans un navigateur, en développement : ?mac, ?retrait, ?mode=update…
 const query = new URLSearchParams(import.meta.env.DEV ? location.search : '')
 /** Le système de cette Station ; le banc d'essai le change avant le montage. */
-export const host = { mac: page.__knPlatform === 'macos' || query.has('mac') }
+export const host = { mac: page.__knPlatform === 'macos' || query.has('mac'), linux: page.__knPlatform === 'linux' || query.has('linux') }
 
 export const isNative = !!page.ipc
 export const mode = (page.__knUninstall || query.has('retrait') ? 'uninstall' : (page.__knMode ?? query.get('mode') ?? 'install')) as Mode

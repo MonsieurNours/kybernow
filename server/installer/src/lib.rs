@@ -13,6 +13,7 @@ pub mod events;
 pub mod http;
 pub mod i18n;
 pub mod install;
+pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod mac;
 pub mod payload;

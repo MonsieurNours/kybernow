@@ -142,5 +142,8 @@
       "passwordPrompt": "KyberNow Station will remove its app and its sound output.",
       "cancelled": "Uninstall canceled: macOS needs your Mac's password to remove the sound output."
     }
+  },
+  "linux": {
+    "servicesSilent": "The KyberNow Station services did not start: log in again, then open the app once more."
   }
 }

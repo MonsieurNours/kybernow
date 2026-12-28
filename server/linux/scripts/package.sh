@@ -6,11 +6,11 @@
 #
 # À lancer sur un Linux, après server/linux/scripts/build-kyber.sh (Kyber
 # dans $KYBER_DIR/rootfs-<arch>-linux) et avec l'interface d'Admin compilée
-# (server/web/dist). Compile Admin, l'agent des écrans et l'icône (outils de
+# (server/web/dist) et la fenêtre du premier lancement (server/installer/ui/dist). Compile Admin, l'agent des écrans et l'icône (outils de
 # compilation de GTK 3 : libgtk-3-dev, ou gtk3-devel sous Fedora).
 #
 # Contenu :
-#   /usr/lib/kybernow-station/bin/       kyber-admin, kybernow-display, kybernow-tray, kybernow-station-setup
+#   /usr/lib/kybernow-station/bin/       kyber-admin, kybernow-display, kybernow-tray, kybernow-ui, kybernow-station-setup
 #   /usr/lib/kybernow-station/runtime/   Kyber (bin, lib, share/kyber_config.toml, webclient : client web, webclient.sh)
 #   /usr/lib/systemd/user/               kybernow-admin.service, kybernow-kyber.service, kybernow-tray.service
 #   /usr/lib/systemd/system/             kybernow-station-update.socket et kybernow-station-update@.service,
@@ -51,18 +51,21 @@ kyber_linux_check_stamp "$ROOT" "$RT_SRC" || exit 1
 kyber_linux_webclient_sources "$ROOT" || exit 1
 [ -f "$ROOT/LICENSE" ] || { echo "LICENSE absent à la racine du dépôt : les paquets doivent porter la licence" >&2; exit 1; }
 [ -f "$ROOT/server/web/dist/index.html" ] || { echo "Interface d'Admin absente : server/web, npm ci && npm run build" >&2; exit 1; }
+[ -f "$ROOT/server/installer/ui/dist/index.html" ] || { echo "Fenêtre du premier lancement absente : server/installer/ui, npm ci && npm run build" >&2; exit 1; }
 
 echo "==> kyber-admin, kybernow-display et kybernow-tray ($ARCH)"
 (cd "$ROOT/server/admin" && touch src/assets.rs && CARGO_TARGET_DIR="$TARGET" cargo build --release --quiet)
 (cd "$ROOT/server/linux/display-agent" && CARGO_TARGET_DIR="$TARGET" cargo build --release --quiet)
 (cd "$ROOT/server/tray" && CARGO_TARGET_DIR="$TARGET" cargo build --release --quiet)
+# La fenêtre du premier lancement : la même que l'installateur de Windows et du Mac.
+(cd "$ROOT/server/installer" && CARGO_TARGET_DIR="$TARGET" cargo build --release --quiet --features ui --bin kybernow-ui)
 
 echo "==> Assemblage"
 TREE="$WORK/tree"
 LIB="$TREE/usr/lib/kybernow-station"
 install -d "$LIB/bin" "$LIB/runtime/share" "$TREE/usr/lib/systemd/user" "$TREE/usr/lib/systemd/system" "$TREE/usr/lib/udev/rules.d" "$TREE/usr/lib/modules-load.d" "$TREE/usr/lib/sysusers.d" \
     "$TREE/usr/share/doc/kybernow-station" "$TREE/usr/share/applications"
-install -m 755 "$TARGET/release/kyber-admin" "$TARGET/release/kybernow-display" "$TARGET/release/kybernow-tray" \
+install -m 755 "$TARGET/release/kyber-admin" "$TARGET/release/kybernow-display" "$TARGET/release/kybernow-tray" "$TARGET/release/kybernow-ui" \
     "$ROOT/server/linux/packaging/kybernow-station-setup" "$LIB/bin/"
 # L'outil par lequel Admin essaie l'encodeur (docs/profil-auto.md), contre le
 # FFmpeg du runtime de Kyber (en-têtes encore là : retirés plus bas).

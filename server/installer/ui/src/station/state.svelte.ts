@@ -29,7 +29,7 @@ export const phases = () => (host.mac ? MAC_PHASES : PHASES)
 export type Problem = 'driver' | 'network' | 'sound'
 
 export const app = $state({
-  screen: ({ install: 'welcome', uninstall: 'removal', permissions: 'permissions', update: 'update' } as const)[mode] as Screen,
+  screen: ({ install: 'welcome', first: 'access', uninstall: 'removal', permissions: 'permissions', update: 'update' } as const)[mode] as Screen,
   /** Banc d'essai : la version des maquettes. */
   version: '',
   // Bienvenue
@@ -48,14 +48,14 @@ export const app = $state({
   steam: true,
   options: { virtualDisplay: true, gamepads: true, virtualAudio: true, startWithWindows: true, maxPerformance: true, keepReachable: true },
   ports: { stream: 0, console: 0 },
-  // Installation
-  started: false,
+  // Installation (déjà faite au premier lancement sous Linux)
+  started: mode === 'first',
   installing: false,
-  percent: 0,
+  percent: mode === 'first' ? 100 : 0,
   tasks: {} as Record<string, TaskStatus>,
   log: [] as string[],
   failure: null as { task: string; message: string; reboot: boolean } | null,
-  finished: false,
+  finished: mode === 'first',
   needReboot: false,
   // Accès
   access: '' as '' | 'account' | 'local' | 'done',

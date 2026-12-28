@@ -39,6 +39,16 @@ pub fn station_dir() -> Option<PathBuf> {
     Some(data.join("kybernow/station"))
 }
 
+/// L'accès n'est pas encore choisi (`premier-lancement`, laissé par
+/// `kybernow-station-setup`) : la fenêtre du premier lancement, à côté de ce
+/// programme, prend la place du panneau. Faux s'il n'y a rien à choisir.
+pub fn first_launch() -> bool {
+    let Some(ui) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("kybernow-ui"))) else { return false };
+    let never = station_dir().is_some_and(|d| !d.join("kybernow.json").exists());
+    let waiting = station_dir().is_some_and(|d| d.join("premier-lancement").exists());
+    (waiting || never) && ui.is_file() && Command::new(ui).spawn().is_ok()
+}
+
 // ---------------------------------------------------------------------------
 // Services (systemctl --user)
 

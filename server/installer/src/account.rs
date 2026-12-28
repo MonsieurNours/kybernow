@@ -233,7 +233,17 @@ fn locate_files() -> Result<(String, u16, std::path::PathBuf)> {
     Ok((fingerprint, record.console_port, crate::mac::admin_dir().join("local-token")))
 }
 
-#[cfg(not(target_os = "macos"))]
+/// La fiche posée par `kybernow-station-setup`, où Admin note l'empreinte de son certificat.
+#[cfg(target_os = "linux")]
+fn locate_files() -> Result<(String, u16, std::path::PathBuf)> {
+    let dir = crate::linux::station_dir();
+    let record: Value = serde_json::from_slice(&std::fs::read(dir.join("kybernow.json")).context("KyberNow Station n'est pas installée")?)?;
+    let fingerprint = record["console_fingerprint"].as_str().context("certificat d'Admin inconnu (Admin n'a pas encore démarré)")?;
+    let port = record["console_port"].as_u64().and_then(|p| u16::try_from(p).ok()).context("port d'Admin inconnu")?;
+    Ok((fingerprint.to_string(), port, dir.join("admin/local-token")))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn locate_files() -> Result<(String, u16, std::path::PathBuf)> {
     let record = crate::install::read_record(&crate::sys::install_dir()).context("KyberNow Station n'est pas installée")?;
     let fingerprint = record.console_fingerprint.context("certificat d'Admin inconnu (Admin n'a pas encore démarré)")?;
