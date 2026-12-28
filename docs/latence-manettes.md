@@ -36,6 +36,8 @@ Un utilisateur dont le boîtier est relié en Ethernet joue très bien avec sa m
 
 **La comparaison.** Un client libre reconnu pour sa faible latence (Moonlight pour Android) demande lui aussi la lecture immédiate des manettes et date ses images de l'heure courante, et il garde le Wi-Fi en faible latence. Son manifeste demande en plus à la Shield de ne pas retenir les commandes (`com.nvidia.immediateInput`) : essayé au banc sur la Shield, ce réglage donne les mêmes temps que notre lecture immédiate, seul ou ajouté à elle (sticks 2,4 ms, boutons 6,4 à 7,0 ms) ; il n'est donc pas repris. Il se déclare aussi comme un jeu. Seuls son comportement et sa documentation ont servi ; aucun code n'en vient.
 
+**Écran plus lent que le flux.** Avec 60 images par seconde sur un écran à 50 Hz, courant sur les boîtiers français, il faut en sauter dix par seconde. La première version de la règle les sautait par trois ou quatre d'affilée ; elles partent maintenant une à une, après un seul rattrapage au départ. Établi par calcul (`un_ecran_plus_lent_saute_sans_paquets`), pas mesuré sur un écran à 50 Hz. Sur la Shield, un flux de 72 images par seconde sur 60 Hz garde 45 ms et aucun trou, avant comme après.
+
 ## Statistiques vides : expliqué
 
 « 0 % des images » venait du calage d'horloge, arrêté dès sa première réponse : la Station marque les identifiants de ses paquets numérotés (canal de retour), et l'app les comparait marque comprise. Corrigé dans Kyber (`0094-kynet-horloge-numerotee.patch`, [kyber-changes.md](kyber-changes.md)).

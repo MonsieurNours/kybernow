@@ -8,6 +8,9 @@
 //!   a qu'une d'avance, rien n'est écarté ; si elles attendent au moins deux balayages de trop pendant [`SETTLED`] images
 //!   d'affilée, le retard est installé, et ce qui dépasse une image d'avance est sauté. Des balayages que l'écran rate
 //!   lui-même ne se voient pas d'ici : leur retard reste, comme avant.
+//!   Quand le flux est nettement plus rapide que l'écran (60 images par seconde sur un écran à 50 Hz), il faut en
+//!   sauter sans arrêt : une à une dès qu'elles sont en trop, tant que ça dure ([`CALM`]), et non par paquets, qui
+//!   feraient saccader l'image.
 //! - **La réserve de la puce vidéo**, que rien ne signale : sur une Shield TV (Android 11, 60 images par seconde), elle se
 //!   remplit au démarrage et garde 115 ms de retard jusqu'à la fin. [`RESERVE`] images sautées une fois, l'image
 //!   installée, la ramènent à 45 ms, sans trou à l'écran, et elle ne se remplit plus (tests/latence). Téléviseurs seulement.
@@ -28,6 +31,8 @@ pub struct Vsync {
 
 /// Images d'affilée avec plus d'une image d'avance avant d'en écarter (un tiers de seconde à 60 Hz).
 pub const SETTLED: u32 = 20;
+/// Après un rattrapage, une image en trop est sautée tout de suite, jusqu'à tant d'images de suite sans aucune en trop.
+pub const CALM: u32 = 60;
 /// L'image est installée après tant d'images de suite à pleine cadence ; la réserve se vide alors, une fois.
 pub const INSTALLED: u32 = 90;
 /// Images qui vident la réserve de la puce vidéo (mesuré : six suffisent, dix n'y gagnent rien).
@@ -72,6 +77,8 @@ pub struct Pacing {
     /// Images d'affilée avec au moins deux balayages d'avance, et la plus petite de ces avances.
     run: u32,
     least: i64,
+    /// Images de suite sans aucune en trop qu'il reste à voir avant d'attendre de nouveau [`SETTLED`] images ; 0 au départ.
+    alert: u32,
     /// Images à écarter encore.
     skip: i64,
     /// Heure de la dernière image, et images de suite à pleine cadence.
@@ -83,7 +90,7 @@ pub struct Pacing {
 impl Pacing {
     pub fn next(&mut self, now: i64, screen: Option<Vsync>, television: bool) -> Show {
         let Some(v) = screen else {
-            (self.slot, self.run, self.skip, self.steady) = (0, 0, 0, 0);
+            (self.slot, self.run, self.alert, self.skip, self.steady) = (0, 0, 0, 0, 0);
             return Show::Now;
         };
         self.steady = if now - self.last < FULL_RATE_NS { self.steady.saturating_add(1) } else { 0 };
@@ -100,12 +107,16 @@ impl Pacing {
         if ahead >= 2 {
             self.least = if self.run == 0 { ahead } else { self.least.min(ahead) };
             self.run += 1;
+            if self.alert > 0 {
+                (self.alert, self.run, self.skip) = (CALM, 0, self.skip.max(1));
+            }
         } else {
             self.run = 0;
+            self.alert = self.alert.saturating_sub(1);
         }
         if self.run >= SETTLED {
             self.skip = self.skip.max(self.least - 1);
-            self.run = 0;
+            (self.run, self.alert) = (0, CALM);
         }
         if self.skip > 0 {
             self.skip -= 1;
@@ -192,6 +203,29 @@ mod tests {
             assert!(worst_after(&without, 760) > 90.0);
             assert!(worst_after(&with, 760) < 53.0, "{}", worst_after(&with, 760));
             assert!(with.skipped <= 9, "{}", with.skipped);
+        }
+    }
+
+    /// Un flux nettement plus rapide que l'écran : le rattrapage du départ passé, les images en trop partent une à une
+    /// (deux de suite par moments, si l'écran n'en montre que la moitié ou moins), et pas plus qu'il n'en faut.
+    #[test]
+    fn un_ecran_plus_lent_saute_sans_paquets() {
+        for (hz, screen, burst) in [(60.0, 50.0, 1), (72.0, 60.0, 1), (60.0, 30.0, 2), (120.0, 60.0, 2), (60.0, 24.0, 2)] {
+            for jitter in [0.0, 2.0] {
+                let v = Some(Vsync { at: 0, period: 1e9 / screen });
+                let (mut p, mut seed, mut run, mut worst, mut skipped) = (Pacing::default(), 7u64, 0, 0, 0);
+                for k in 0..(30.0 * hz) as i64 {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    let shake = ((seed >> 33) as f64 / (1u64 << 31) as f64 * 2.0 - 1.0) * jitter * MS;
+                    let skip = p.next((1e9 + k as f64 * 1e9 / hz + shake) as i64, v, false) == Show::Skip;
+                    run = if skip { run + 1 } else { 0 };
+                    if k as f64 > 2.0 * hz {
+                        (worst, skipped) = (worst.max(run), skipped + skip as i64);
+                    }
+                }
+                assert!(worst <= burst, "{hz} sur {screen}, gigue {jitter} : {worst} de suite");
+                assert!((skipped as f64 - 28.0 * (hz - screen)).abs() < 8.0, "{hz} sur {screen} : {skipped} sautées");
+            }
         }
     }
 

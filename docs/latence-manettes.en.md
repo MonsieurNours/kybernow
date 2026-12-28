@@ -36,6 +36,8 @@ A user whose box is on Ethernet plays very well with the controller over USB, an
 
 **The comparison.** An open-source client known for its low latency (Moonlight for Android) also asks for controllers to be read at once and dates its frames with the current time, and it keeps Wi-Fi in low latency. Its manifest also asks the Shield not to hold commands back (`com.nvidia.immediateInput`): tried on the bench on the Shield, that setting gives the same times as our immediate reading, alone or on top of it (sticks 2.4 ms, buttons 6.4 to 7.0 ms), so it was not taken. It declares itself a game too. Only its behaviour and documentation were used; no code comes from it.
 
+**Screen slower than the stream.** With 60 frames a second on a 50 Hz screen, common on French boxes, ten must be skipped every second. The first version of the rule skipped them three or four in a row; they now go one at a time, after a single catch-up at the start. Established by calculation (`un_ecran_plus_lent_saute_sans_paquets`), not measured on a 50 Hz screen. On the Shield, a stream of 72 frames a second on 60 Hz keeps 45 ms and no gap, before as after.
+
 ## Empty statistics: explained
 
 “0% of frames” came from the clock sync, stopped at its very first answer: the Station marks the ids of its numbered packets (feedback channel), and the app compared them mark included. Fixed in Kyber (`0094-kynet-horloge-numerotee.patch`, [kyber-changes.en.md](kyber-changes.en.md)).
