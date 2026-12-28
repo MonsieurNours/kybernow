@@ -7,6 +7,7 @@ import ServiceManagement
 import SwiftUI
 
 struct AppSettingsView: View {
+    @ObservedObject private var app = AppModel.shared
     @ObservedObject var cloud: CloudPublisher
     /// Comptes KyberNow (Accounts.swift).
     @ObservedObject var accounts: AccountStore
@@ -41,6 +42,7 @@ struct AppSettingsView: View {
             startupCard
             updatesCard
             languageCard
+            appearanceCard
             microphoneCard
             shortcutsCard
             macCard
@@ -150,6 +152,18 @@ struct AppSettingsView: View {
         }
     }
 
+    /// « Apparence » : celle du système, claire ou sombre. L'accueil suit tout
+    /// de suite ; cette fenêtre et l'ajout restent sombres jusqu'à leur refonte.
+    private var appearanceCard: some View {
+        SettingsCard(icon: "monitor", title: Ecran.settings("setting.apparence.label")) {
+            Segmented(options: [(KNAppearance.system, String(localized: "Système")), (.light, Ecran.settings("value.apparence.0")), (.dark, Ecran.settings("value.apparence.1"))],
+                      selection: Binding(get: { app.appearance }, set: { if let v = $0 { app.appearance = v } }), fill: true)
+            Text(verbatim: Ecran.settings("setting.apparence.help"))
+                .font(Theme.sans(12)).foregroundStyle(Theme.faint)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     /// « Micro » (docs/link-ui.md, « Micro ») : celui du système ou un micro
     /// de ce Mac ; « Réduire l'écho et le bruit ». Vaut tout de suite pour
     /// les sessions en cours. Un micro choisi débranché : celui du système,
@@ -221,7 +235,10 @@ struct AppSettingsView: View {
     /// À propos (en dernier, docs/link-ui.md, « Réglages de l'app ») : la
     /// version, et « Envoyer le journal » par la feuille de partage du système.
     private var aboutCard: some View {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+        let info = Bundle.main.infoDictionary
+        // L'app d'essai (scripts/essai.sh) dit son numéro.
+        let trial = (info?["KNTrial"] as? String).map { " · " + String(localized: "essai \($0)") } ?? ""
+        let version = (info?["CFBundleShortVersionString"] as? String ?? "—") + trial
         return SettingsCard(icon: "info", title: JournalText.about) {
             fact(JournalText.version, "KyberNow Link \(version)", mono: false)
             HStack(alignment: .top, spacing: 16) {

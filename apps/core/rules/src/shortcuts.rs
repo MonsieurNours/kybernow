@@ -227,6 +227,10 @@ fn keyboard(c: &Context, t: &dyn Fn(&str) -> String) -> Vec<Row> {
     let full = matches!(d, Device::Mac | Device::Windows | Device::Linux);
     let android = matches!(d, Device::Android | Device::AndroidTv);
     let mut rows = vec![row(ch("/"), t("shortcuts.action.list"), None)];
+    // La barre de la 0.90 : le Mac d'abord, les autres apps avec leur refonte.
+    if d == Device::Mac && !c.console {
+        rows.push(row(ch("B"), t("shortcuts.action.bar_toggle"), None));
+    }
     rows.push(row(ch("C"), t("shortcuts.action.camera"), Some(t("shortcuts.when.camera"))));
     if android {
         rows.push(row(format!("{} {} Q", ch("D"), t("shortcuts.or")), t("shortcuts.action.disconnect"), None));
@@ -241,7 +245,11 @@ fn keyboard(c: &Context, t: &dyn Fn(&str) -> String) -> Vec<Row> {
         rows.push(row(ch("M"), t(if d == Device::AndroidTv { "shortcuts.action.menu" } else { "shortcuts.action.bar" }), None));
     }
     if full {
-        rows.push(row(ch("O"), t("shortcuts.action.next_computer"), Some(t("shortcuts.when.computers"))));
+        if d == Device::Mac {
+            rows.push(row(ch("O"), t("shortcuts.action.displays"), None));
+        } else {
+            rows.push(row(ch("O"), t("shortcuts.action.next_computer"), Some(t("shortcuts.when.computers"))));
+        }
     }
     rows.push(row(ch("P"), t("shortcuts.action.pen"), None));
     rows.push(row(ch("R"), t("shortcuts.action.record"), Some(t("shortcuts.when.recording"))));
@@ -513,7 +521,7 @@ mod tests {
         c.immersive = Some(Immersive::FullScreen);
         let s = sheet(&c, &key);
         assert_eq!(ids(&s), ["keyboard", "immersive"]);
-        assert_eq!(keys_of(&s, "keyboard"), ["⌃⌥⌘/", "⌃⌥⌘C", "⌃⌥⌘D", "⌃⌥⌘F", "⌃⌥⌘M", "⌃⌥⌘O", "⌃⌥⌘P", "⌃⌥⌘R", "⌃⌥⌘S", "⌃⌥⌘V"]);
+        assert_eq!(keys_of(&s, "keyboard"), ["⌃⌥⌘/", "⌃⌥⌘B", "⌃⌥⌘C", "⌃⌥⌘D", "⌃⌥⌘F", "⌃⌥⌘M", "⌃⌥⌘O", "⌃⌥⌘P", "⌃⌥⌘R", "⌃⌥⌘S", "⌃⌥⌘V"]);
         assert!(keys_of(&s, "immersive").contains(&"⌘".to_string()));
         assert_eq!(s.sections[1].note.as_deref(), Some("shortcuts.immersive.note_fullscreen"));
         // Une manette branchée : la combinaison ouvre la barre.
