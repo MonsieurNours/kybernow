@@ -351,12 +351,36 @@ export interface LendSettings {
   duration?: LendDuration
 }
 
+/** Un autre ordinateur, présenté à celui-ci pour qu'ils se réveillent (docs/reveil.md). */
+export interface WakingComputer {
+  id: string
+  name: string
+  /** « {name} peut être réveillé d'ici ». */
+  allowed: boolean
+  /** Il a dit à cet ordinateur comment le réveiller. */
+  from_here: boolean
+  /** Il peut réveiller cet ordinateur ; sinon, pourquoi (`code`). */
+  wakes_this: boolean
+  code: string | null
+}
+
+export interface Waking {
+  others: boolean
+  /** « Réveillé par… » ; `null` : Auto. */
+  by: string | null
+  computers: WakingComputer[]
+  /** La dernière demande partie d'ici ; `back_after` : revenu en ligne après ce temps (secondes). */
+  last: { name: string; by: string; at: number; back_after: number | null } | null
+}
+
 /** Réglages de l'ordinateur que Link règle aussi (`GET /api/computer`, docs/droits.md) : ceux de la page « Système ». */
 export interface ComputerSettings {
   /** « Rester éveillé pendant une session ». */
   awake: { session: boolean }
   /** « Démarrer la Station avec l'ordinateur », tel que le système le dit ; `null` s'il ne le dit pas. */
   startup: { with_computer: boolean } | null
+  /** Le réveil entre ordinateurs ; `null` : pas possible ici (Admin sans certificat). */
+  waking: Waking | null
 }
 
 /** Un prêt fini (`GET /api/lend/history`, le plus récent d'abord, 20 au plus). */
@@ -1005,6 +1029,11 @@ export const api = {
   setAwake: (session: boolean) => request<Pick<ComputerSettings, 'awake'>>('PUT', '/api/computer/awake', { session }),
   /** Couper demande `confirm` : l'ordinateur ne sera plus joignable à distance une fois éteint puis rallumé. */
   setStartup: (with_computer: boolean, confirm: boolean) => request<Pick<ComputerSettings, 'startup'>>('PUT', '/api/computer/startup', { with_computer, confirm }),
+
+  setWakesOthers: (enabled: boolean) => request<Pick<ComputerSettings, 'waking'>>('PUT', '/api/computer/wake/others', { enabled }),
+  setWokenBy: (computer: string | null) => request<Pick<ComputerSettings, 'waking'>>('PUT', '/api/computer/wake/by', { computer }),
+  setWakes: (id: string, allowed: boolean) => request<Pick<ComputerSettings, 'waking'>>('PUT', `/api/computer/wake/computers/${id}`, { allowed }),
+  forgetWakeComputer: (id: string) => request<Pick<ComputerSettings, 'waking'>>('DELETE', `/api/computer/wake/computers/${id}`),
 
   // Prêt de l'ordinateur (docs/pret.md) : réglages et comptes d'amis, session d'Admin seulement.
   lendSettings: () => request<LendSettings>('GET', '/api/lend/settings'),

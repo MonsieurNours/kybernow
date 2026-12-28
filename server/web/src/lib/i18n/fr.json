@@ -986,6 +986,29 @@
       "card": "Carte {kind} · {name}",
       "cardKind": "Carte {kind}"
     },
+    "waking": {
+      "others": "Peut réveiller vos autres ordinateurs",
+      "othersHelp": "Tant que cet ordinateur est allumé, il peut en réveiller un autre du même réseau, même quand vous êtes loin.",
+      "othersOff": "Coupé : cet ordinateur n'envoie aucun signal de réveil aux autres.",
+      "none": "Aucun autre ordinateur pour l'instant. Ouvrez KyberNow Link sur un appareil de confiance de deux de vos ordinateurs, allumés sur le même réseau : ils se reconnaissent tout seuls.",
+      "by": "Réveillé par",
+      "byHelp": "L'ordinateur allumé qui peut réveiller celui-ci. Auto en choisit un parmi les vôtres.",
+      "auto": "Auto",
+      "allow": "{name} peut être réveillé d'ici",
+      "notYet": "Cet ordinateur attend que {name} soit allumé en même temps que lui.",
+      "canWakeThis": "{name} peut réveiller cet ordinateur.",
+      "code": {
+        "off": "Il ne réveille pas les autres : c'est coupé dans ses réglages.",
+        "not_allowed": "Il ne peut pas réveiller cet ordinateur : c'est coupé dans ses réglages.",
+        "other_network": "Il n'est pas sur le même réseau.",
+        "too_old": "Mettez à jour KyberNow Station sur {name} pour qu'il puisse réveiller cet ordinateur.",
+        "not_seen": "Il n'a pas encore été vu sur ce réseau."
+      },
+      "forget": "Oublier",
+      "last": "Dernière demande : {name}, {when}, depuis {by}.",
+      "back": "Il était en ligne {seconds} s après.",
+      "notBack": "Il n'est pas revenu en ligne depuis."
+    },
     "logs": {
       "title": "Journaux",
       "log": "Journal",

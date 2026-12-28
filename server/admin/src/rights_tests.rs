@@ -20,6 +20,9 @@ use crate::relay::Via;
 use crate::rights::{self, Role};
 use crate::routes::{Need, ROUTES, Route};
 
+#[path = "wake_tests.rs"]
+mod wake;
+
 const PASSWORD: &str = "mot-de-passe-long";
 
 struct Station {
@@ -215,6 +218,8 @@ fn allowed(who: Who, need: Need, path: Path) -> bool {
         Need::Lend => matches!(who, Trusted | Legacy | AccountTrusted | AccountAdmin),
         Need::Connect => !matches!(who, Nobody | Borrower),
         Need::Consoles => !matches!(who, Nobody | Borrower | Invited),
+        // Le laissez-passer ne passe pas par une page que sert le relais.
+        Need::Wake => !matches!(who, Nobody | Borrower | Invited) && path != Path::Page,
         Need::Admin | Need::Local | Need::Installer => false,
         Need::Open => true,
     }

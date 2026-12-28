@@ -146,6 +146,8 @@ struct Adapter {
     ipv4: Vec<(Ipv4Addr, u8)>,
     /// Une passerelle par défaut : la carte du réseau local.
     gateway: bool,
+    /// Son adresse IPv4.
+    router: Option<Ipv4Addr>,
     /// Vitesse de la prise en bit/s (`TransmitLinkSpeed`) ; 0 : inconnue.
     speed_bps: u64,
 }
@@ -332,7 +334,7 @@ mod platform {
     }
 
     /// Les adresses IPv4 (et leur préfixe) et la passerelle de chaque carte.
-    fn attach_addresses(adapters: &mut Vec<Adapter>) {
+    pub(super) fn attach_addresses(adapters: &mut Vec<Adapter>) {
         let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_FRIENDLY_NAME | GAA_FLAG_INCLUDE_GATEWAYS;
         // Tampon aligné pour IP_ADAPTER_ADDRESSES_LH ; agrandi si Windows le demande.
         let mut size: u32 = 16 * 1024;
@@ -365,10 +367,21 @@ mod platform {
             }
             let luid = unsafe { a.Luid.Value };
             let gateway = !a.FirstGatewayAddress.is_null();
+            let mut router = None;
+            let mut g = a.FirstGatewayAddress;
+            while !g.is_null() && router.is_none() {
+                let sa = unsafe { (*g).Address.lpSockaddr };
+                if !sa.is_null() && unsafe { (*sa).sa_family } == AF_INET {
+                    let sin = unsafe { &*(sa as *const SOCKADDR_IN) };
+                    router = Some(Ipv4Addr::from(u32::from_be(unsafe { sin.sin_addr.S_un.S_addr })));
+                }
+                g = unsafe { (*g).Next };
+            }
             match adapters.iter_mut().find(|x| x.luid == luid) {
                 Some(x) => {
                     x.ipv4 = ipv4;
                     x.gateway = gateway;
+                    x.router = router;
                 }
                 // Absente de GetIfTable2 (ne devrait pas arriver) : prise telle quelle.
                 None => {
@@ -386,6 +399,7 @@ mod platform {
                         up: a.OperStatus == IfOperStatusUp,
                         ipv4,
                         gateway,
+                        router,
                         ..Adapter::default()
                     });
                 }
@@ -393,6 +407,14 @@ mod platform {
             p = a.Next;
         }
     }
+}
+
+/// Chaque adresse IPv4 de cet ordinateur, avec son préfixe et son routeur (`lan.rs`).
+#[cfg(all(windows, not(test)))]
+pub fn routers() -> Vec<(Ipv4Addr, u8, Ipv4Addr)> {
+    let mut adapters = Vec::new();
+    platform::attach_addresses(&mut adapters);
+    adapters.iter().filter_map(|a| a.address().zip(a.router).map(|((ip, prefix), router)| (ip, prefix, router))).collect()
 }
 
 /// Hors Windows : sur une Station Mac, ses vraies cartes (`mac` ci-dessous),
@@ -608,6 +630,7 @@ mod tests {
             up: true,
             ipv4: ip.map(|(a, p)| vec![(a.parse().unwrap(), p)]).unwrap_or_default(),
             gateway: ip.is_some(),
+            router: None,
             speed_bps: 0,
         }
     }

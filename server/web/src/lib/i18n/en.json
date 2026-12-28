@@ -986,6 +986,29 @@
       "card": "{kind} card · {name}",
       "cardKind": "{kind} card"
     },
+    "waking": {
+      "others": "Can wake your other computers",
+      "othersHelp": "While this computer is on, it can wake another one on the same network, even when you are away.",
+      "othersOff": "Off: this computer sends no wake signal to the others.",
+      "none": "No other computer yet. Open KyberNow Link on a device trusted by two of your computers, both on and on the same network: they recognize each other on their own.",
+      "by": "Woken by",
+      "byHelp": "The computer that is on and can wake this one. Auto picks one of yours.",
+      "auto": "Auto",
+      "allow": "{name} can be woken from here",
+      "notYet": "This computer is waiting for {name} to be on at the same time.",
+      "canWakeThis": "{name} can wake this computer.",
+      "code": {
+        "off": "It doesn't wake the others: this is off in its settings.",
+        "not_allowed": "It can't wake this computer: this is off in its settings.",
+        "other_network": "It is not on the same network.",
+        "too_old": "Update KyberNow Station on {name} so that it can wake this computer.",
+        "not_seen": "It has not been seen on this network yet."
+      },
+      "forget": "Forget",
+      "last": "Last request: {name}, {when}, from {by}.",
+      "back": "It was online {seconds} s later.",
+      "notBack": "It has not come back online since."
+    },
     "logs": {
       "title": "Logs",
       "log": "Log",

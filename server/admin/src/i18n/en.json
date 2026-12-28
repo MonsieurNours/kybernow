@@ -249,6 +249,8 @@
     "trustGivenBy": "{name} is now a trusted device (added from {by})",
     "trustRemoved": "{name} is no longer a trusted device",
     "settingChanged": "Setting changed from {name}: {what}",
+    "wakeSent": "Wake request sent to {computer}, from {name}",
+    "wakeBack": "{computer} is online",
     "connectOnly": "{name} can only connect"
   },
   "share": {
@@ -389,6 +391,16 @@
     "unsupported": "This browser can't use a passkey.",
     "openAdmin": "Open Admin"
   },
+  "wake": {
+    "invited": "This device was added by an invitation: it can't wake the computers in this home.",
+    "unknown": "This computer doesn't know how to wake the one you asked for. Turn both on at the same time once, on the same network.",
+    "off": "This computer doesn't wake the others: “Can wake your other computers” is off.",
+    "notAllowed": "{name} can't be woken from here: it is off in the settings.",
+    "otherNetwork": "{name} is not on the same network as this computer.",
+    "tooSoon": "A request has just been sent. Wait {seconds} s before the next one.",
+    "notSent": "The wake signal could not be sent: check this computer's network.",
+    "full": "At most {max} computers: remove one first."
+  },
   "rights": {
     "notTrusted": "This device isn't trusted. In Admin, open “Link devices” and turn on “Trusted device”.",
     "invited": "This device was added with an invitation: it can connect, but not change the computer's settings.",
@@ -406,6 +418,9 @@
     "startupOff": "Once shut down and turned back on, this computer can no longer be reached remotely: the Station will have to be opened on it.",
     "invitedConsoles": "This device was added by an invitation: it has no access to the network's consoles.",
     "what": {
+      "wakeOthers": "Waking other computers",
+      "wakeBy": "Woken by",
+      "wakeComputers": "Computers that wake each other",
       "screen": "Displays",
       "screenTry": "Display trial",
       "screenRestore": "Displays turned back on",

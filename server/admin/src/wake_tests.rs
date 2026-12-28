@@ -1,0 +1,373 @@
+//! Essais du réveil entre ordinateurs (docs/reveil.md), par les vrais
+//! routeurs. Réseau simulé : aucun paquet ne part, rien n'est cherché.
+
+use std::net::Ipv4Addr;
+
+use kybernow_tunnel::wake as pass;
+
+use super::*;
+use crate::lan::Network;
+use crate::wake::{Card, Kind};
+use crate::wake_others::{Sent, own_id, testing};
+
+const BOX: [u8; 6] = [0x02, 0, 0, 0, 0, 1];
+const OTHER_BOX: [u8; 6] = [0x02, 0, 0, 0, 0, 2];
+const MAC: &str = "02:4B:4E:00:00:09";
+
+/// Une Station de plus, avec son certificat, à cette adresse de ce réseau.
+fn at(ip: [u8; 4], router: [u8; 6], mac: &str) -> Station {
+    let mut st = station();
+    let (cert, _) = crate::tls::ensure_certificate(&st.dir).unwrap();
+    let s = AppState::for_tests(st.dir.clone(), Box::new(crate::service::Simulated::default())).with_tls_fingerprint(&crate::tls::fingerprint(&cert).unwrap());
+    *s.settings.lock().unwrap() = st.s.settings.lock().unwrap().clone();
+    st.s = s;
+    place(&st.s, ip, router, mac);
+    st
+}
+
+fn place(s: &AppState, ip: [u8; 4], router: [u8; 6], mac: &str) {
+    let ip = Ipv4Addr::from(ip);
+    let network = Network::new(ip, 24, router);
+    let card = Card { mac: mac.into(), ipv4: Some(ip.to_string()), broadcast: Some(network.broadcast().to_string()), kind: Kind::Ethernet, armed: Some(true), name: String::new(), link_mbps: None };
+    *s.wake_others.fake.lock().unwrap() = (vec![card], vec![network]);
+}
+
+/// La Station allumée et l'ordinateur qui dormira, dans la même maison,
+/// présentés l'un à l'autre par un appareil de confiance des deux.
+async fn home() -> (Station, Station) {
+    let (on, asleep) = (at([10, 0, 0, 2], BOX, "02:4B:4E:00:00:02"), at([10, 0, 0, 9], BOX, MAC));
+    for (s, other) in [(&on.s, &asleep.s), (&asleep.s, &on.s)] {
+        let uri = format!("/api/computer/wake/computers/{}", own_id(other).unwrap());
+        let (status, v) = call(s, Path::Tunnel, &Method::PUT, &uri, &basic("trusted"), r#"{"name":"PC du grenier"}"#).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+    }
+    let (status, v) = say(&asleep.s, &on.s, true).await;
+    assert_eq!((status, v["can"].as_bool()), (StatusCode::OK, Some(true)), "{v}");
+    (on, asleep)
+}
+
+/// `from` se présente à `to`, depuis son adresse.
+async fn say(from: &AppState, to: &AppState, allow: bool) -> (StatusCode, Value) {
+    let ip = from.wake_others.fake.lock().unwrap().1[0].ipv4;
+    hear(to, ip, &testing::sealed(from, to, allow).await).await
+}
+
+async fn hear(to: &AppState, ip: Ipv4Addr, body: &str) -> (StatusCode, Value) {
+    let mut req = Request::builder().method("POST").uri("/api/wake/station").header("x-kyber-admin", "1").body(Body::from(body.to_string())).unwrap();
+    req.extensions_mut().insert(ConnectInfo(SocketAddr::from((ip, 50000))));
+    let res = axum::Router::new().merge(crate::api::router(to.clone())).with_state(to.clone()).oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+async fn ticket(s: &AppState, path: Path, h: &HeaderMap) -> Value {
+    call(s, path, &Method::GET, "/api/stream/info", h, "").await.1["wake_pass"].clone()
+}
+
+/// Ce que l'app envoie : le laissez-passer que son compte sur `asleep` donne pour `on`.
+async fn request(on: &AppState, asleep: &AppState, on_asleep: &HeaderMap) -> String {
+    let t = ticket(asleep, Path::Lan, on_asleep).await;
+    json!({ "id": t["id"], "pass": pass::pass(t["ticket"].as_str().unwrap_or("rien"), &own_id(on).unwrap()) }).to_string()
+}
+
+async fn ask(on: &AppState, h: &HeaderMap, body: &str) -> (StatusCode, String) {
+    on.wake_others.forget_limits();
+    let (status, v) = call(on, Path::Tunnel, &Method::POST, "/api/wake", h, body).await;
+    (status, v["code"].as_str().unwrap_or_default().to_string())
+}
+
+fn sent(s: &AppState) -> Vec<Sent> {
+    std::mem::take(&mut s.wake_others.sent.lock().unwrap())
+}
+
+const OK: (StatusCode, &str) = (StatusCode::OK, "");
+const UNKNOWN: (StatusCode, &str) = (StatusCode::NOT_FOUND, "unknown_computer");
+
+fn is(got: (StatusCode, String), want: (StatusCode, &str)) {
+    assert_eq!((got.0, got.1.as_str()), want);
+}
+
+/// Hors de chez soi, un simple appareil ajouté aux deux ordinateurs réveille
+/// celui qui dort ; le paquet reste sur le réseau des deux, pour cette carte.
+#[tokio::test]
+async fn un_ordinateur_en_reveille_un_autre() {
+    let (on, asleep) = home().await;
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    let (status, v) = call(&on.s, Path::Tunnel, &Method::POST, "/api/wake", &basic("added"), &body).await;
+    assert_eq!((status, v["sent"].as_bool()), (StatusCode::OK, Some(true)), "{v}");
+    let packets = sent(&on.s);
+    assert_eq!(packets.len(), 6);
+    for p in &packets {
+        assert_eq!((p.from, Some(p.mac)), (Ipv4Addr::new(10, 0, 0, 2), pass::parse_mac(MAC)));
+        assert!([Ipv4Addr::new(10, 0, 0, 255), Ipv4Addr::BROADCAST].contains(&p.to), "{p:?}");
+    }
+    // Admin garde la demande ; le retour vient de l'ordinateur lui-même.
+    let last = |v: Value| v["waking"]["last"].clone();
+    let view = || async { last(call(&on.s, Path::Lan, &Method::GET, "/api/computer", &basic("trusted"), "").await.1) };
+    let l = view().await;
+    assert_eq!((l["by"].as_str(), l["back_after"].is_null()), (Some("added"), true), "{l}");
+    say(&asleep.s, &on.s, true).await;
+    assert!(view().await["back_after"].is_u64());
+}
+
+/// Chaque rôle, des deux côtés : il faut un compte ici et un compte là-bas, et
+/// aucun des deux par une invitation.
+#[tokio::test]
+async fn les_deux_droits_sont_verifies() {
+    let (on, asleep) = home().await;
+    for here in ["invited", "added", "legacy", "trusted"] {
+        for there in ["invited", "added", "legacy", "trusted"] {
+            let body = request(&on.s, &asleep.s, &basic(there)).await;
+            let want = match (here, there) {
+                ("invited", _) => (StatusCode::FORBIDDEN, "not_trusted"),
+                (_, "invited") => (StatusCode::NOT_FOUND, "bad"),
+                _ => OK,
+            };
+            let got = ask(&on.s, &basic(here), &body).await;
+            if want.1 == "bad" {
+                // Pas de billet : pas d'ordinateur non plus dans la demande.
+                assert!(!got.0.is_success(), "{here} → {there}");
+            } else {
+                is(got, want);
+            }
+            assert_eq!(sent(&on.s).is_empty(), want != OK, "{here} → {there}");
+        }
+    }
+}
+
+/// Le laissez-passer : ni deviné, ni celui d'une autre Station, ni le billet
+/// lui-même ; et jamais une adresse MAC donnée par l'app.
+#[tokio::test]
+async fn rien_sans_le_laissez_passer_de_cet_ordinateur() {
+    let (on, asleep) = home().await;
+    let third = at([10, 0, 0, 3], BOX, "02:4B:4E:00:00:03");
+    let h = basic("added");
+    let t = ticket(&asleep.s, Path::Lan, &h).await;
+    let (id, secret) = (t["id"].as_str().unwrap(), t["ticket"].as_str().unwrap());
+    let with = |id: &str, pass: &str| json!({ "id": id, "pass": pass }).to_string();
+    let good = pass::pass(secret, &own_id(&on.s).unwrap());
+    for body in [with(id, ""), with(id, secret), with(id, &pass::pass(secret, &own_id(&third.s).unwrap())), with(&own_id(&third.s).unwrap(), &good), with("x", &good)] {
+        is(ask(&on.s, &h, &body).await, UNKNOWN);
+    }
+    let free = json!({ "id": id, "pass": good, "mac": "02:00:00:00:00:77" }).to_string();
+    is(ask(&on.s, &h, &free).await, (StatusCode::BAD_REQUEST, "bad_request"));
+    assert!(sent(&on.s).is_empty());
+    is(ask(&on.s, &h, &with(id, &good)).await, OK);
+}
+
+/// Un appareil retiré de l'ordinateur endormi, ou dont le mot de passe a
+/// changé, ne le réveille plus dès qu'il l'a redit.
+#[tokio::test]
+async fn un_droit_retire_ne_reveille_plus() {
+    let (on, asleep) = home().await;
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    is(ask(&on.s, &basic("added"), &body).await, OK);
+    asleep.s.kyber.upsert_user("added", "un-autre-mot-de-passe").unwrap();
+    say(&asleep.s, &on.s, true).await;
+    is(ask(&on.s, &basic("added"), &body).await, UNKNOWN);
+    let other = request(&on.s, &asleep.s, &basic("legacy")).await;
+    is(ask(&on.s, &basic("legacy"), &other).await, OK);
+    crate::api::revoke_device(&asleep.s, "id-legacy").await.ok().unwrap();
+    say(&asleep.s, &on.s, true).await;
+    is(ask(&on.s, &basic("legacy"), &other).await, UNKNOWN);
+}
+
+/// La même plage d'adresses derrière une autre box n'est pas le même réseau ;
+/// la Station déplacée depuis ne réveille plus rien.
+#[tokio::test]
+async fn le_meme_reseau_pas_la_meme_plage() {
+    let (on, asleep) = home().await;
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    place(&on.s, [10, 0, 0, 2], OTHER_BOX, "02:4B:4E:00:00:02");
+    is(ask(&on.s, &basic("added"), &body).await, (StatusCode::CONFLICT, "other_network"));
+    assert!(sent(&on.s).is_empty());
+    // L'ordinateur le sait aussi quand il se présente.
+    let (status, v) = say(&asleep.s, &on.s, true).await;
+    assert_eq!((status, v["can"].as_bool(), v["code"].as_str()), (StatusCode::OK, Some(false), Some("other_network")));
+    // Sans routeur connu : dans le doute, non.
+    on.s.wake_others.fake.lock().unwrap().1.clear();
+    is(ask(&on.s, &basic("added"), &body).await, (StatusCode::CONFLICT, "other_network"));
+}
+
+#[tokio::test]
+async fn les_reglages_decident() {
+    let (on, asleep) = home().await;
+    let (a, b) = (own_id(&on.s).unwrap(), own_id(&asleep.s).unwrap());
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    let put = |s: AppState, uri: String, body: &'static str| async move { call(&s, Path::Lan, &Method::PUT, &uri, &basic("trusted"), body).await };
+    // « Peut réveiller vos autres ordinateurs » coupé.
+    let others = "/api/computer/wake/others".to_string();
+    assert_eq!(put(on.s.clone(), others.clone(), r#"{"enabled":false}"#).await.1["waking"]["others"], false);
+    is(ask(&on.s, &basic("added"), &body).await, (StatusCode::FORBIDDEN, "off"));
+    assert_eq!(say(&asleep.s, &on.s, true).await.1["code"], "off");
+    put(on.s.clone(), others, r#"{"enabled":true}"#).await;
+    // Celui-ci seulement.
+    let this = format!("/api/computer/wake/computers/{b}");
+    put(on.s.clone(), this.clone(), r#"{"allowed":false}"#).await;
+    is(ask(&on.s, &basic("added"), &body).await, (StatusCode::FORBIDDEN, "not_allowed"));
+    // Le présenter de nouveau ne rend pas ce qui a été coupé.
+    put(on.s.clone(), this.clone(), r#"{"name":"PC du grenier"}"#).await;
+    is(ask(&on.s, &basic("added"), &body).await, (StatusCode::FORBIDDEN, "not_allowed"));
+    put(on.s.clone(), this, r#"{"allowed":true}"#).await;
+    is(ask(&on.s, &basic("added"), &body).await, OK);
+    // « Réveillé par… » : un ordinateur connu, sinon rien ne change.
+    let by = "/api/computer/wake/by".to_string();
+    let (status, v) = put(asleep.s.clone(), by.clone(), r#"{"computer":"0000"}"#).await;
+    assert_eq!((status, v["code"].as_str()), (StatusCode::NOT_FOUND, Some("unknown_computer")));
+    let choice = json!({ "computer": a }).to_string();
+    let (_, v) = call(&asleep.s, Path::Lan, &Method::PUT, &by, &basic("trusted"), &choice).await;
+    assert_eq!(v["waking"]["by"].as_str(), Some(a.as_str()));
+    assert_eq!(ticket(&asleep.s, Path::Lan, &basic("added")).await["by"].as_str(), Some(a.as_str()));
+    // Un autre a été choisi : la Station oublie ce qu'elle savait.
+    let (_, v) = say(&asleep.s, &on.s, false).await;
+    assert_eq!(v["can"], false);
+    is(ask(&on.s, &basic("added"), &body).await, UNKNOWN);
+    // Oublié : le choix revient à Auto.
+    let (status, v) = call(&asleep.s, Path::Lan, &Method::DELETE, &format!("/api/computer/wake/computers/{a}"), &basic("trusted"), "").await;
+    assert_eq!((status, v["waking"]["by"].is_null(), v["waking"]["computers"].as_array().unwrap().len()), (StatusCode::OK, true, 0));
+}
+
+/// Le billet : à qui peut se connecter, par un chemin que le relais ne lit pas.
+#[tokio::test]
+async fn a_qui_va_le_billet() {
+    let (on, asleep) = home().await;
+    let k = crate::accounts::attach_for_tests(&asleep.s);
+    for who in ["added", "legacy", "trusted"] {
+        let (lan, tunnel) = (ticket(&asleep.s, Path::Lan, &basic(who)).await, ticket(&asleep.s, Path::Tunnel, &basic(who)).await);
+        assert!(lan["ticket"].is_string() && lan["ticket"] == tunnel["ticket"], "{who}");
+        assert!(ticket(&asleep.s, Path::Page, &basic(who)).await.is_null(), "{who}");
+        // Les autres ordinateurs ne se disent qu'à un appareil de confiance.
+        assert_eq!(lan["computers"].is_array(), who == "trusted");
+    }
+    assert!(ticket(&asleep.s, Path::Lan, &basic("invited")).await.is_null());
+    assert!(ticket(&asleep.s, Path::Lan, &admin_cookie(&asleep.s)).await.is_null());
+    assert!(ticket(&asleep.s, Path::Lan, &account(&asleep.s, &k, "dev-view", &[Right::View])).await.is_null());
+    // Un compte KyberNow, un compte Kyber sur l'autre : chacun son droit.
+    let lea = account(&asleep.s, &k, "dev-1", &[Right::Session]);
+    let body = request(&on.s, &asleep.s, &lea).await;
+    is(ask(&on.s, &basic("added"), &body).await, UNKNOWN);
+    say(&asleep.s, &on.s, true).await;
+    is(ask(&on.s, &basic("added"), &body).await, OK);
+    // Bloqué dans Admin : son laissez-passer ne vaut plus rien.
+    asleep.s.accounts.set_blocked(&crate::accounts::entry_id("acc_lea", "dev-1"), true, false);
+    say(&asleep.s, &on.s, true).await;
+    is(ask(&on.s, &basic("added"), &body).await, UNKNOWN);
+}
+
+/// Ce qu'une Station croit d'une autre.
+#[tokio::test]
+async fn une_declaration_se_verifie() {
+    let (on, asleep) = home().await;
+    let near = Ipv4Addr::new(10, 0, 0, 9);
+    let stranger = at([10, 0, 0, 66], BOX, "02:4B:4E:00:00:66");
+    // Pas présentée.
+    assert_eq!(hear(&on.s, near, &testing::sealed(&stranger.s, &on.s, true).await).await.0, StatusCode::NOT_FOUND);
+    // Changée en route, ou signée d'une autre clé.
+    let sealed: Value = serde_json::from_str(&testing::sealed(&asleep.s, &on.s, true).await).unwrap();
+    let mut changed = sealed.clone();
+    changed["statement"] = json!(sealed["statement"].as_str().unwrap().replace(MAC, "02:4B:4E:00:00:66"));
+    assert_ne!(changed, sealed);
+    assert_eq!(hear(&on.s, near, &changed.to_string()).await.0, StatusCode::NOT_FOUND);
+    let mut forged: Value = serde_json::from_str(&testing::sealed(&stranger.s, &on.s, true).await).unwrap();
+    forged["cert"] = sealed["cert"].clone();
+    assert_eq!(hear(&on.s, near, &forged.to_string()).await.0, StatusCode::NOT_FOUND);
+    // Dite à une autre Station.
+    assert_eq!(hear(&on.s, near, &testing::sealed(&asleep.s, &stranger.s, true).await).await.0, StatusCode::NOT_FOUND);
+    // Venue d'ailleurs que du réseau local.
+    let (status, v) = hear(&on.s, Ipv4Addr::new(82, 66, 39, 1), &sealed.to_string()).await;
+    assert_eq!((status, v["code"].as_str()), (StatusCode::CONFLICT, Some("other_network")));
+    for path in [Path::Tunnel, Path::Page] {
+        let (status, v) = call(&on.s, path, &Method::POST, "/api/wake/station", &basic("trusted"), &sealed.to_string()).await;
+        assert_eq!((status, v["code"].as_str()), (StatusCode::FORBIDDEN, Some("relay_forbidden")));
+    }
+    for junk in ["", "{}", "[]", r#"{"statement":"","cert":"","scheme":0,"signature":""}"#] {
+        assert!(hear(&on.s, near, junk).await.0.is_client_error(), "{junk}");
+    }
+    assert_eq!(hear(&on.s, near, &"x".repeat(100_000)).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(hear(&on.s, near, &sealed.to_string()).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn les_demandes_sont_limitees() {
+    let (on, asleep) = home().await;
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    let now = || async { call(&on.s, Path::Tunnel, &Method::POST, "/api/wake", &basic("added"), &body).await };
+    assert_eq!(now().await.0, StatusCode::OK);
+    let (status, v) = now().await;
+    assert_eq!((status, v["code"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("too_soon")));
+    assert!((1..=10).contains(&v["retry_after"].as_u64().unwrap()));
+    assert_eq!(sent(&on.s).len(), 6, "la seconde demande n'a rien envoyé");
+    // Un autre appareil n'attend pas la fin de la pause du premier.
+    let trusted = request(&on.s, &asleep.s, &basic("trusted")).await;
+    assert_eq!(call(&on.s, Path::Lan, &Method::POST, "/api/wake", &basic("trusted"), &trusted).await.0, StatusCode::OK);
+    // Les demandes sans suite se comptent aussi.
+    let junk = json!({ "id": own_id(&asleep.s), "pass": "x" }).to_string();
+    let mut last = StatusCode::OK;
+    for _ in 0..61 {
+        last = call(&on.s, Path::Lan, &Method::POST, "/api/wake", &basic("legacy"), &junk).await.0;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+}
+
+/// Présenter : un ordinateur, pas soi-même, et un nombre borné.
+#[tokio::test]
+async fn presenter_un_ordinateur() {
+    let st = at([10, 0, 0, 2], BOX, "02:4B:4E:00:00:02");
+    let go = |id: String, body: &'static str| {
+        let s = st.s.clone();
+        async move { call(&s, Path::Lan, &Method::PUT, &format!("/api/computer/wake/computers/{id}"), &basic("trusted"), body).await }
+    };
+    for bad in [own_id(&st.s).unwrap(), "abc".into(), "zz".repeat(32)] {
+        assert_eq!(go(bad, "{}").await.0, StatusCode::NOT_FOUND);
+    }
+    // L'app ne dit pas la carte réseau.
+    assert_eq!(go("ab".repeat(32), r#"{"name":"x","mac":"02:00:00:00:00:77"}"#).await.0, StatusCode::BAD_REQUEST);
+    for i in 0..16 {
+        assert_eq!(go(format!("{i:064x}"), "{}").await.0, StatusCode::OK);
+    }
+    let (status, v) = go("ab".repeat(32), "{}").await;
+    assert_eq!((status, v["code"].as_str()), (StatusCode::CONFLICT, Some("full")));
+    // Une Station sans certificat ne propose rien, et ne casse rien.
+    let plain = station();
+    let (_, v) = call(&plain.s, Path::Lan, &Method::GET, "/api/computer", &basic("trusted"), "").await;
+    assert!(v["waking"].is_null() && v["awake"].is_object());
+    assert!(ticket(&plain.s, Path::Lan, &basic("trusted")).await.is_null());
+}
+
+/// D'une Station à l'autre, en TLS sur la boucle locale : seulement à celle qui
+/// présente le certificat attendu.
+#[tokio::test]
+async fn d_une_station_a_l_autre() {
+    let (on, asleep) = home().await;
+    for (st, last) in [(&on, 2), (&asleep, 9)] {
+        place(&st.s, [127, 0, 0, last], BOX, MAC);
+    }
+    let serve = |st: &Station| {
+        let (cert, key) = crate::tls::ensure_certificate(&st.dir).unwrap();
+        let app = axum::Router::new().merge(crate::api::router(st.s.clone())).with_state(st.s.clone());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let SocketAddr::V4(addr) = listener.local_addr().unwrap() else { unreachable!() };
+        tokio::spawn(async move {
+            let tls = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await.unwrap();
+            axum_server::from_tcp_rustls(listener, tls).unwrap().serve(app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+        });
+        addr
+    };
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let addr = serve(&on);
+    let code = |v: Value| (v["waking"]["computers"][0]["wakes_this"].as_bool().unwrap(), v["waking"]["computers"][0]["code"].as_str().map(str::to_owned));
+    let view = || async { code(call(&asleep.s, Path::Lan, &Method::GET, "/api/computer", &basic("trusted"), "").await.1) };
+    assert_eq!(view().await, (false, Some("not_seen".into())));
+    // Un autre ordinateur a pris son adresse : rien ne lui est dit.
+    let stranger = at([127, 0, 0, 66], BOX, "02:4B:4E:00:00:66");
+    testing::round(&asleep.s, &[(&on.s, serve(&stranger))]).await;
+    assert_eq!(view().await, (false, Some("unreachable".into())));
+    // La vraie, au passage suivant (l'échec se retente après une minute).
+    asleep.s.wake_others.retry_now();
+    testing::round(&asleep.s, &[(&on.s, addr)]).await;
+    assert_eq!(view().await, (true, None));
+    let body = request(&on.s, &asleep.s, &basic("added")).await;
+    is(ask(&on.s, &basic("added"), &body).await, OK);
+}
