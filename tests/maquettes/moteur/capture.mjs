@@ -30,7 +30,8 @@ async choisit(s){if(!await p.js(`(()=>{const l=[...document.querySelectorAll(${q
   async touche(k){const m=k.split('+'),t=m.pop(),mod=m.reduce((v,x)=>v|({alt:1,ctrl:2,meta:4,maj:8}[x.toLowerCase()]||0),0),[code,txt]=TOUCHES[t]||[t.toUpperCase().charCodeAt(0),mod&7?undefined:t],b={key:t,code:TOUCHES[t]?(t===' '?'Space':t):t==='/'?'Slash':'Key'+t.toUpperCase(),windowsVirtualKeyCode:code,modifiers:mod};await p.d('Input.dispatchKeyEvent',{type:txt?'keyDown':'rawKeyDown',...b,...(txt?{text:txt}:{})});await p.d('Input.dispatchKeyEvent',{type:'keyUp',...b})},
   async ecrit(t){await p.d('Input.insertText',{text:t})},
   async valeur(x){const i=x.lastIndexOf('='),s=x.slice(0,i),v=x.slice(i+1);await vise(s);await p.js(`(()=>{const e=document.querySelector(${q('.scene.on '+s)});e.focus({preventScroll:true});e.value=${q(v)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))})()`)},
-  async situ(k){await p.js(`situ(${q(k)})`)},
+  // la situation est posée directement : rien ne passe par la barre des maquettes
+  async situ(k){await p.js(`(()=>{const x=SITU[document.querySelector('.scene.on').dataset.scene];x.v=${q(k)};x.pose(${q(k)})})()`)},
   async scene(k){await p.js(`location.hash=${q(k)}`)},
   async defile(x){const[s,y]=x.split('=');await p.js(`(()=>{const e=${s==='page'?'document.scrollingElement':`document.querySelector(${q('.scene.on '+s)})`};e.scrollTop=${+y};e.dispatchEvent(new Event('scroll'));if(${s==='page'})dispatchEvent(new Event('scroll'))})()`)},
   async js(c){await p.js(`void(()=>{${c}})()`)},
