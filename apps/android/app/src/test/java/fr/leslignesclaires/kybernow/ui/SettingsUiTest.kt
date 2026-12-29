@@ -97,6 +97,14 @@ class SettingsUiTest {
     }
 
     @Test
+    fun image_montre_d_abord_les_profils_et_ce_qu_ils_changent() {
+        show(FormFactor.PHONE)
+        rule.onNodeWithContentDescription("Image").performClick()
+        rule.onNodeWithText("Ce que ça change").assertExists()
+        rule.onNodeWithText("Pour jouer avec le moins de délai possible.").assertExists()
+    }
+
+    @Test
     fun la_recherche_comprend_les_mots_des_habitues() {
         show(FormFactor.PHONE)
         rule.onNode(hasContentDescription("Rechercher un réglage")).performTextInput("bitrate")

@@ -169,7 +169,8 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     return Section(
         "image", Icons.image, t.settings("section.image.title"), t.settings("section.image.help"), Side.DEVICE,
         listOf(SettingGroup(t.settings("groupes.0"), chosen), SettingGroup(t.settings("groupes.1"), always)),
-    ) { PictureLead(state, actions, now) }
+        lead = { PictureLead(state, actions, now) },
+    )
 }
 
 @Composable

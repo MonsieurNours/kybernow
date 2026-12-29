@@ -118,7 +118,7 @@ fun SettingsView(subject: Subject, sections: List<Section>, onBack: () -> Unit, 
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 40.dp)) {
                     if (s == null) List(subject, sections, asked, { asked = it }, onBack, foot) { go(it) }
                     else {
-                        KButton(subject.name, { go(null) }, Modifier.offset(x = (-12).dp), kind = Kind.Bare, icon = Icons.retour)
+                        KButton(subject.name, { go(null) }, Modifier.offset(x = (-12).dp), kind = Kind.Bare, icon = Icons.retour, iconText = 13.8f)
                         SectionPage(s, subject)
                     }
                 }
@@ -180,7 +180,7 @@ private fun Found(query: String, sections: List<Section>, open: (String) -> Unit
 private fun List(subject: Subject, sections: List<Section>, query: String, onQuery: (String) -> Unit, onBack: () -> Unit, foot: Triple<String, String, () -> Unit>?, open: (String) -> Unit) {
     val t = texts()
     val p = LocalCristal.current
-    KButton(t.settings("retour"), onBack, Modifier.offset(x = (-12).dp), kind = Kind.Bare, icon = Icons.retour)
+    KButton(t.settings("retour"), onBack, Modifier.offset(x = (-12).dp), kind = Kind.Bare, icon = Icons.retour, iconText = 13.8f)
     Who(subject, 78.dp, 25f, 15.5f, Modifier.padding(top = if (subject.app) 16.dp else 6.dp)) { subject.card?.let { open(it.id) } }
     Search(query, onQuery, t.settings("cherche"), Modifier.padding(top = if (subject.app) 21.dp else 6.dp).fillMaxWidth(), 17f, 48.dp)
     if (query.isNotBlank()) Found(query, sections, open)
@@ -272,7 +272,7 @@ private fun SectionPage(s: Section, subject: Subject) {
     val wide = LocalTablet.current
     Column(Modifier.widthIn(max = 922.dp).fillMaxWidth().semantics { paneTitle = s.title }) {
         Row(Modifier.fillMaxWidth().pageItem(0), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            KText(s.title, KnStyle(false, 640, 125f, if (wide) 36f else 32f, if (wide) 1.22f else 1.375f, -0.02f), Modifier.weight(1f), wrap = Wrap.Balance, title = true)
+            KText(s.title, KnStyle(false, 640, 125f, if (wide) 36f else 32f, if (wide) 1.22f else 1.375f, -0.02f), Modifier.weight(1f).offset(x = (-0.6).dp, y = if (wide) 0.dp else 2.dp), wrap = Wrap.Balance, title = true)
             if (wide && s.side != Side.CARD) Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (s.side != Side.APP) HalfMark(s.side, Modifier.size(18.dp))
                 KText(if (s.side == Side.COMPUTER) t.settings("tousApp") else if (s.side == Side.APP) t.settings("vautApp") else t.settings("seulMoi", "lemoi" to thisDevice(true)), KnStyle.body(14.5f), color = p.muted)

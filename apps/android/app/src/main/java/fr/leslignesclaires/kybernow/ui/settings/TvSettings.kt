@@ -1,7 +1,10 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -306,13 +309,21 @@ private fun TvEffects(e: Effects, rate: Int, modifier: Modifier) {
 }
 
 /** La liste défile et s'estompe en bas tant qu'il reste à voir. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Faded(modifier: Modifier, content: @Composable () -> Unit) {
     val s = rememberScrollState()
-    Column(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    // La liste ne bouge que si la ligne visée sort de l'écran, bas estompé compris ; Android TV la recentrerait à chaque pas.
+    val edge = with(LocalDensity.current) { 120.dp.toPx() }
+    val least = remember(edge) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = if (offset < 0) offset else (offset + size - (containerSize - edge)).coerceAtLeast(0f)
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides least) { Column(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
         if (s.maxValue in 1 until Int.MAX_VALUE && s.value < s.maxValue) { val h = 120.dp.toPx(); drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - h, size.height), Offset(0f, size.height - h), Size(size.width, h), blendMode = BlendMode.DstIn) }
-    }.verticalScroll(s).padding(bottom = 40.dp)) { content() }
+    }.verticalScroll(s).padding(bottom = 40.dp)) { content() } }
 }
 
 /** Une vue faite pour un écran qu'on tient, lisible à trois mètres. */
