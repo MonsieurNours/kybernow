@@ -98,6 +98,10 @@ const essais = {
       assert.deepEqual(await p.js('dit'), [])
       assert.ok(await p.js(`!!document.querySelector('.lend-ask')`))
     }
+    // Un créneau vu 80 secondes après l'annonce : il en reste 40, pas deux minutes.
+    await p.js(`essai.pose('LendAsk', { computer: 'c', name: 'PC', ask: { id: 'tard', name: 'Sam', slot: true, app: '', away: false, steam: 'friend', ends: Date.now() / 1000 + 40 }, onclose() {} }); 0`)
+    await pause(400)
+    assert.match(await texte(), /0:(40|39|38)/)
     const [a, b, plausible, folle] = await p.js(`[essai.answerBy('q', 1000), essai.answerBy('q', 1050), essai.noticeBy('n', 1100, 1000), essai.noticeBy('m', 9000, 1000)]`)
     assert.deepEqual([a, b, plausible, folle], [1120, 1120, 1100, 1120])
   },
@@ -137,6 +141,10 @@ const essais = {
       await p.js(`essai.pose('Add', { ...props, start: { kind: 'found', found: props.discovered[0] } }); 0`)
       await pause(400)
       assert.equal(await css('.code i[aria-hidden]', 'borderTopWidth'), '1px', 'cases du code')
+      await p.js(`essai.pose('Join', { code: '48', link: null, onclose() {}, onjoined() {}, onborrow() {}, oninvite() {} }); 0`)
+      await pause(400)
+      assert.deepEqual(await p.js(`[...document.querySelectorAll('.typed i:not(.gap)')].map((i) => getComputedStyle(i).borderTopWidth)`), ['1px', '1px', '2px', '1px', '1px', '1px'], 'cases du code à taper')
+      assert.equal(await css('.typed .here', 'borderTopColor'), surligne, 'case à remplir')
       await p.js(`essai.pose('LendAsk', { computer: 'c', name: 'PC', ask: { id: 'z', name: 'Sam', slot: false, app: '', away: false, steam: 'friend', ends: 0 }, onclose() {} }); 0`)
       await pause(400)
       assert.equal(await css('.lend-ask i.wide', 'borderTopWidth'), '1px', 'temps restant')
