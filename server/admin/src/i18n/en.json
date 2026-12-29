@@ -464,6 +464,7 @@
     "noRight": "Your KyberNow account isn't allowed to manage this computer.",
     "lent": "The computer is lent to {name}: its settings are on hold until the loan ends.",
     "inUse": "{name} is using the computer right now.",
+    "noProof": "This device couldn't prove it's the right one. Update KyberNow Link, then try again.",
     "networkOnly": "Do this on the computer's network, or in Admin.",
     "adminOnly": "Do this in Admin.",
     "unknown": "This device is no longer in the list.",

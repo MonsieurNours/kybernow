@@ -214,6 +214,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/share/watch", post(share_api::watch))
         .route("/api/share/watch/display", post(share_api::watch_display))
         // Prêt de l'ordinateur (docs/pret.md) : l'ami, l'hôte, les réglages.
+        .route("/api/device/challenge", post(crate::device_key::challenge))
         .route("/api/titles", get(crate::titles::api::titles))
         .route("/api/titles/image/{name}", get(crate::titles::api::image))
         .route("/api/titles/{id}/open", post(open_title))
@@ -1750,7 +1751,7 @@ async fn prepare_for(
     let kyber_host = if relay_session.is_none() { preferred_kyber_host(peer, &headers) } else { None };
     let relay_ready = |s: &AppState| {
         if let Some((via, id, name)) = &relay_session
-            && s.relay.note_session(via, id, name)
+            && s.relay.note_session(via, id, &user, name)
         {
             tracing::info!("{name} est en session par le relais");
             s.activity.event("info", Msg::new("events.relaySession").with("name", name.as_str()));
@@ -2121,8 +2122,10 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
     // Par le relais : l'appareil en session reste autorisé à joindre Kyber.
     if let Some(via) = &via {
         let id = device.map(str::to_owned).unwrap_or_else(|| activity::identity(None, user).0);
-        if s.activity.live().is_some_and(|l| l.device_id == id && l.user == user) {
-            s.relay.grant_device(via, &id);
+        // La fin demandée, l'autorisation ne se renouvelle plus : une app qui
+        // n'écoute pas ne reste pas (le reste : `cut::overdue`).
+        if s.activity.live().is_some_and(|l| l.device_id == id && l.user == user && !l.end_requested) {
+            s.relay.grant_device(via, &id, user);
         }
     }
     s.audio.heartbeat();
@@ -2565,6 +2568,7 @@ pub fn supervise_access(s: AppState) {
         let mut tick = tokio::time::interval(ACCESS_CHECK);
         loop {
             tick.tick().await;
+            crate::cut::overdue(&s).await;
             if s.pending_access.waiting() {
                 rights::hold_cuts(&s).await;
                 apply_pending_access(&s, None, Some("events.contextNobody")).await;

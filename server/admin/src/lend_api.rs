@@ -401,6 +401,7 @@ async fn prepare(s: &AppState, loan: lend::Loan) -> bool {
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
         if s.activity.live().is_some() {
+            crate::cut::access(s, &crate::cut::Who::Everyone, crate::cut::Why::Lent).await;
             s.activity.drop_live(Msg::new("events.lendTookOver"));
         }
     }
