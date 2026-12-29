@@ -354,12 +354,28 @@ final class Agent {
     private func restore() -> [String: Any] {
         if let state = switchedOff {
             // Sous le verrou : un nouvel Admin peut vouloir les rendre au même moment.
-            OffState.locked { state.switchOn() }
+            _ = OffState.locked { state.switchOn() }
             switchedOff = nil
         }
         (keptOn, extinction, screens) = (nil, nil, nil)
         doubtful = []
         return ["exit": virtuals.isEmpty]
+    }
+
+    /// macOS répond de nouveau après s'être figé : personne n'attend plus cette
+    /// session. Du calme d'abord, puis les écrans reviennent, une fois.
+    func thawed() {
+        Journal.write("macOS répond de nouveau")
+        let screens = MacScreens()
+        var last = screens.layout(), calm = 0.0, waited = 0.0
+        while calm < Extinction.quiet, waited < 10 {
+            screens.pause(0.25)
+            waited += 0.25
+            let seen = screens.layout()
+            calm = seen == last ? calm + 0.25 : 0
+            last = seen
+        }
+        shutdown()
     }
 
     /// Admin s'est arrêté (fin de l'entrée standard) : les écrans du Mac reviennent.
@@ -680,6 +696,8 @@ struct OffState {
     var doubtful: Set<CGDirectDisplayID> = []
     /// L'agent qui les a éteints : tant qu'il vit, lui seul les rend.
     var agent = ProcessMark.me
+    /// L'affichage de macOS à ce moment-là : s'il a redémarré, tout est rallumé.
+    var desktop = OffState.desktopNow
 
     /// `KYBERNOW_DISPLAY_OFF_FILE` : l'essai du gardien (`self-test`).
     nonisolated(unsafe) static var file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KYBERNOW_DISPLAY_OFF_FILE"]
@@ -694,6 +712,8 @@ struct OffState {
             "doubtful": doubtful.sorted(),
             "agent": Int(agent.pid),
             "agent_started": agent.started,
+            "desktop": Int(desktop?.pid ?? 0),
+            "desktop_started": desktop?.started ?? 0,
             "origins": Dictionary(uniqueKeysWithValues: origins.map { ("\($0.key)", [Int($0.value.x), Int($0.value.y)]) }),
         ]
         try? FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -713,21 +733,25 @@ struct OffState {
         // Sans numéro (Station d'avant) : son agent est parti.
         let agent = ProcessMark(pid: pid_t((body["agent"] as? NSNumber)?.int32Value ?? 0), started: (body["agent_started"] as? NSNumber)?.int64Value ?? 0)
         let doubtful = Set((body["doubtful"] as? [NSNumber] ?? []).map { CGDirectDisplayID($0.uint32Value) })
-        return OffState(ids: ids, origins: origins, doubtful: doubtful, agent: agent)
+        let desktop = (body["desktop"] as? NSNumber).flatMap { $0.int32Value > 0 ? ProcessMark(pid: $0.int32Value, started: (body["desktop_started"] as? NSNumber)?.int64Value ?? 0) : nil }
+        return OffState(ids: ids, origins: origins, doubtful: doubtful, agent: agent, desktop: desktop)
     }
 
     /// Rallume les écrans un par un (le dernier éteint d'abord), remet leur
     /// place, puis efface le fichier.
     func switchOn() {
-        // Le fichier d'un autre agent bien vivant n'est pas à nous.
-        defer { if !Self.heldByOther { try? FileManager.default.removeItem(at: Self.file) } }
+        var frozen = false
+        // Le fichier d'un autre agent bien vivant n'est pas à nous ; et si macOS
+        // s'est figé, il reste pour le prochain essai.
+        defer { if !frozen, !Self.heldByOther { try? FileManager.default.removeItem(at: Self.file) } }
         // Rien de noté : macOS n'est pas dérangé.
         guard !isEmpty else { return }
         // Déjà allumés (session très courte, ou rendus entre-temps) : pas redemandés.
         let owed = Extinction.stillOwed(ids, on: Set(activeDisplays()), doubtful: doubtful)
         Journal.write("retour des écrans du Mac : \(owed.count)")
         let screens = MacScreens()
-        for id in owed.reversed() { Extinction.change(id, on: true, screens) }
+        for id in owed.reversed() where !frozen { frozen = Extinction.change(id, on: true, screens) == .slow }
+        if frozen { return }
         let begun = DispatchTime.now().uptimeNanoseconds
         Journal.write("places d'avant : remises…", sync: true)
         var config: CGDisplayConfigRef?
@@ -816,6 +840,7 @@ func selfTest() throws -> [String: Any] {
         throw Failure(message: "commande « \(command) » inconnue de l'agent")
     }
     try audioSelfTest()
+    try deskSelfTest()
     try journalSelfTest()
     let costs = try extinctionSelfTest()
     return ["checked": true, "costs_ms": costs]
@@ -842,8 +867,8 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] != "recover" {
 
 // Écrans laissés éteints par un agent arrêté en route : rallumés d'abord.
 // `kybernow-display recover` ne fait que cela (Admin le lance à son démarrage).
-recoverScreens(CommandLine.arguments.count > 1 ? "recover" : "agent suivant")
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "recover" {
+    recoverOnce("recover")
     reply(["ok": true])
     exit(0)
 }
@@ -855,41 +880,55 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "recover" {
 setpgid(0, 0)
 
 let agent = Agent()
-/// Une requête ou l'arrêt, jamais les deux à la fois.
-let agentLock = NSLock()
+/// Tout ce qui touche aux écrans passe par là, une chose à la fois.
+let desk = Desk()
+desk.thawed = {
+    agent.thawed()
+    exit(0)
+}
+/// Le temps laissé à macOS, toujours moins que ce qu'Admin attend
+/// (`agent_pipe.rs`, `agent_backend.rs`) : c'est l'agent qui dit « figé ».
+func patience(_ command: String?) -> Double {
+    switch command {
+    case "state", "ping", "hdr", "displays": 4
+    case "isolate", "restore", "remove", "switch_off", "light": 30
+    default: 20
+    }
+}
+
+/// Admin s'arrête : les écrans du Mac reviennent, macOS retire les écrans
+/// virtuels. Figé : on reste là sans rien demander, `thawed` finira.
+func leave() {
+    if desk.run(30, { agent.shutdown() }) != nil { exit(0) }
+    Journal.write("macOS ne répond pas : l'agent attend sans insister")
+}
 var signalSources: [DispatchSourceSignal] = []
 for sig in [SIGTERM, SIGINT, SIGHUP] {
     signal(sig, SIG_IGN)
     let source = DispatchSource.makeSignalSource(signal: sig, queue: .global())
-    source.setEventHandler {
-        agentLock.lock()
-        agent.shutdown()
-        exit(0)
-    }
+    source.setEventHandler { leave() }
     source.resume()
     signalSources.append(source)
 }
 
+_ = desk.run(20) { recoverScreens("agent suivant") }
 while let line = readLine() {
     guard let data = line.data(using: .utf8), let req = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
         reply(["ok": false, "error": "requête illisible"])
         continue
     }
-    agentLock.lock()
-    defer { agentLock.unlock() }
-    do {
-        var body = try agent.handle(req)
+    let answer = desk.run(patience(req["cmd"] as? String)) { Result { try agent.handle(req) } }
+    switch answer {
+    case nil:
+        reply(["ok": false, "frozen": true, "error": "macOS ne répond pas"])
+    case var .success(body)?:
         let exitAfter = body.removeValue(forKey: "exit") as? Bool ?? false
         body["ok"] = true
         reply(body)
         if exitAfter { exit(0) }
-    } catch let f as Failure {
-        reply(["ok": false, "error": f.message])
-    } catch {
-        reply(["ok": false, "error": "\(error)"])
+    case let .failure(error)?:
+        reply(["ok": false, "error": (error as? Failure)?.message ?? "\(error)"])
     }
 }
-// Admin s'est arrêté : les écrans du Mac reviennent, macOS retire les écrans virtuels.
-agentLock.lock()
-agent.shutdown()
-exit(0)
+leave()
+dispatchMain()

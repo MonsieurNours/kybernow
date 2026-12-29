@@ -11,7 +11,7 @@
 //! large ([`hidpi`]).
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -45,7 +45,8 @@ pub fn agent_path() -> Option<PathBuf> {
 /// L'agent, sans réponse, s'arrête de lui-même après `restore` : attendu ce temps au plus.
 const FINISH_WITHIN: Duration = Duration::from_secs(5);
 /// Station Mac : attente du calme, extinctions, et retour de tous les écrans.
-const SCREENS_TIMEOUT: Duration = Duration::from_secs(60);
+/// L'agent, lui, dit « figé » au bout de 30 s.
+const SCREENS_TIMEOUT: Duration = Duration::from_secs(40);
 
 /// Le système de la Station : ce qui change d'un agent à l'autre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +102,7 @@ pub struct AgentBackend {
     /// L'écran de la session suit la fenêtre de l'app.
     follow: Mutex<Option<Follow>>,
     /// Depuis quand le Mac n'a pas changé ses écrans, vu hors session.
-    calm: Mutex<Calm>,
+    pub calm: Arc<Mutex<Calm>>,
     /// Ce calme au début de la session en cours, en millisecondes.
     calm_before: AtomicU64,
 }
@@ -109,20 +110,26 @@ pub struct AgentBackend {
 /// La disposition des écrans, et depuis quand elle ne bouge plus. Regardée hors
 /// session, chaque seconde : au début d'une session, l'agent n'a rien à attendre.
 #[derive(Default)]
-struct Calm {
+pub struct Calm {
     layout: Vec<[i64; 5]>,
     since: Option<std::time::Instant>,
+    /// Dernier regard.
+    seen: Option<std::time::Instant>,
 }
+
+/// Un regard plus vieux ne dit plus rien : macOS ne répond peut-être pas.
+const CALM_FRESH: Duration = Duration::from_secs(3);
 
 impl Calm {
     #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-    fn look(&mut self, layout: Vec<[i64; 5]>, now: std::time::Instant) {
+    pub fn look(&mut self, layout: Vec<[i64; 5]>, now: std::time::Instant) {
+        self.seen = Some(now);
         if self.since.is_none() || layout != self.layout {
             (self.layout, self.since) = (layout, Some(now));
         }
     }
     fn millis(&self, now: std::time::Instant) -> u64 {
-        self.since.map_or(0, |t| now.saturating_duration_since(t).as_millis() as u64)
+        self.since.filter(|_| self.seen.is_some_and(|t| now.saturating_duration_since(t) < CALM_FRESH)).map_or(0, |t| now.saturating_duration_since(t).as_millis() as u64)
     }
 }
 
@@ -137,7 +144,7 @@ impl AgentBackend {
             desktop: Mutex::new(String::new()),
             set_hdr,
             follow: Mutex::new(None),
-            calm: Mutex::default(),
+            calm: Arc::default(),
             calm_before: AtomicU64::new(0),
         }
     }
@@ -263,8 +270,11 @@ impl Backend for AgentBackend {
             req["max_height"] = json!(height);
         }
         // Avant de toucher aux écrans : la suite est de notre fait.
+        if !self.pipe.running() {
+            // L'agent d'avant est parti avec ses écrans.
+            *self.created.lock().unwrap() = [None; MAX_SCREENS];
+        }
         if self.created.lock().unwrap().iter().all(Option::is_none) {
-            self.look();
             self.calm_before.store(self.calm.lock().unwrap().millis(std::time::Instant::now()), Ordering::SeqCst);
         }
         let v = self.call(req, true)?.context("agent arrêté")?;
@@ -298,10 +308,6 @@ impl Backend for AgentBackend {
         }
         self.call(json!({ "cmd": "light" }), false)?.context("agent arrêté")?;
         Ok(true)
-    }
-    fn look(&self) {
-        #[cfg(target_os = "macos")]
-        self.calm.lock().unwrap().look(super::mac::screen_layout(), std::time::Instant::now());
     }
     fn switch_off(&self) -> Result<SwitchOff> {
         let v = self.call(json!({ "cmd": "switch_off" }), false)?.context("agent arrêté")?;
@@ -411,8 +417,9 @@ mod tests {
         let mut calm = Calm::default();
         assert_eq!(calm.millis(t), 0, "Admin vient de démarrer : rien de sûr");
         calm.look(vec![[1, 0, 0, 1920, 1080]], t);
-        calm.look(vec![[1, 0, 0, 1920, 1080]], t + second);
+        calm.look(vec![[1, 0, 0, 1920, 1080]], t + 4 * second);
         assert_eq!(calm.millis(t + 5 * second), 5000);
+        assert_eq!(calm.millis(t + 60 * second), 0, "plus de nouvelles des écrans : rien de sûr");
         calm.look(vec![[1, 0, 0, 1920, 1080], [2, 1920, 0, 1920, 1080]], t + 6 * second);
         assert_eq!(calm.millis(t + 7 * second), 1000, "un écran branché");
     }

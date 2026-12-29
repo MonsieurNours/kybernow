@@ -35,7 +35,7 @@ protocol ScreenControl: AnyObject {
 
 /// Pourquoi les écrans du Mac restent allumés (`kept_on` de la réponse).
 enum KeptOn: String {
-    case busy, noPicture = "no_picture", refused, unconfirmed, noGuard = "no_guard", otherAgent = "other_agent"
+    case busy, noPicture = "no_picture", refused, unconfirmed, noGuard = "no_guard", otherAgent = "other_agent", frozen
 }
 
 final class Extinction {
@@ -50,7 +50,11 @@ final class Extinction {
     static let settling = 0.5
     static let confirm = 4.0
 
-    enum Outcome: Equatable { case done, refused, unconfirmed }
+    /// Au-delà, l'appel lui-même a traîné : macOS s'est figé. On ne lui demande
+    /// plus rien.
+    static let slow = 8.0
+
+    enum Outcome: Equatable { case done, refused, unconfirmed, slow }
     enum Step: Equatable { case wait, more, done, kept(KeptOn) }
 
     private(set) var left: [CGDirectDisplayID]
@@ -95,6 +99,11 @@ final class Extinction {
         let name = s.name(id), begun = s.now()
         s.log("écran \(name) : \(on ? "retour demandé" : "extinction demandée")")
         let error = s.set(id, on: on)
+        let took = s.now() - begun
+        if took >= slow {
+            s.log("écran \(name) : macOS a mis \(Int(took)) s à répondre, plus rien ne lui est demandé")
+            return .slow
+        }
         while error == 0, s.isOn(id) != on, s.now() - begun < confirm { s.pause(0.1) }
         let done = s.isOn(id) == on
         s.log("écran \(name) : " + Journal.outcome(on: on, done: done, error: error, ms: Int((s.now() - begun) * 1000)))
@@ -117,6 +126,11 @@ final class Extinction {
             (layout, oursUntil) = (s.layout(), s.now() + Self.settling)
             return left.isEmpty ? .done : .more
         case .refused: return giveUp(.refused, s)
+        case .slow:
+            // Tout reste à rendre, plus tard et calmement (`Agent.thawed`).
+            doubtful.formUnion(off + [id])
+            (left, off) = ([], [])
+            return .kept(.frozen)
         case .unconfirmed:
             doubtful.insert(id)
             return giveUp(.unconfirmed, s)
@@ -127,8 +141,12 @@ final class Extinction {
     /// peut encore s'éteindre en retard : redemandé aussi.
     private func giveUp(_ why: KeptOn, _ s: ScreenControl) -> Step {
         s.log("écrans du Mac laissés allumés : \(why.rawValue)")
-        for id in doubtful { Self.change(id, on: true, s) }
-        for id in off.reversed() where Self.change(id, on: true, s) != .done { doubtful.insert(id) }
+        var frozen = false
+        for id in Array(doubtful) + off.reversed() {
+            let back = frozen ? .slow : Self.change(id, on: true, s)
+            frozen = back == .slow
+            if back != .done { doubtful.insert(id) }
+        }
         (left, off) = ([], [])
         return .kept(why)
     }
@@ -204,11 +222,27 @@ struct ProcessMark: Equatable {
     }
 
     var alive: Bool { Self.departure(pid).map { $0 == started } ?? false }
+
+    /// WindowServer : il redémarre quand l'affichage tombe.
+    static func desktop() -> ProcessMark? {
+        var name = [CTL_KERN, KERN_PROC, KERN_PROC_ALL], size = 0
+        guard sysctl(&name, 3, nil, &size, nil, 0) == 0 else { return nil }
+        var all = [kinfo_proc](repeating: kinfo_proc(), count: size / MemoryLayout<kinfo_proc>.stride + 32)
+        size = all.count * MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&name, 3, &all, &size, nil, 0) == 0 else { return nil }
+        for p in all.prefix(size / MemoryLayout<kinfo_proc>.stride) {
+            let comm = withUnsafeBytes(of: p.kp_proc.p_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            if comm == "WindowServer" { return departure(p.kp_proc.p_pid).map { ProcessMark(pid: p.kp_proc.p_pid, started: $0) } }
+        }
+        return nil
+    }
 }
 
 extension OffState {
     /// Le fichier est celui d'un autre agent, bien vivant.
     static var heldByOther: Bool { load().map { $0.agent != .me && $0.agent.alive } ?? false }
+    /// Le programme d'affichage de macOS, qui a éteint ces écrans.
+    static let desktopNow = ProcessMark.desktop()
 
     /// Écrit la liste à notre nom ; faux si un autre agent la tient encore. La
     /// question et l'écriture sous le même verrou : rien ne s'éteint sans être noté.
@@ -217,28 +251,47 @@ extension OffState {
             guard !Self.heldByOther else { return false }
             save()
             return true
-        }
+        } ?? false
     }
 
     /// Un seul programme à la fois touche au fichier et rend des écrans :
     /// l'agent, le suivant, le gardien et `recover`.
-    static func locked<T>(_ work: () -> T) -> T {
+    /// Un programme figé ne le garde pas pour tous : 5 s au plus, puis `nil`.
+    static func locked<T>(_ work: () -> T) -> T? {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let lock = open(file.path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        if lock >= 0 { flock(lock, LOCK_EX) }
-        defer { if lock >= 0 { close(lock) } }
-        return work()
+        guard lock >= 0 else { return work() }
+        defer { close(lock) }
+        for _ in 0..<100 {
+            if flock(lock, LOCK_EX | LOCK_NB) == 0 { return work() }
+            usleep(50_000)
+        }
+        return nil
     }
 }
 
-/// Rallume les écrans notés sur le disque, s'il y en a et que leur agent est parti.
+/// Rallume les écrans notés sur le disque, s'il y en a et que leur agent est
+/// parti. Un seul essai : si macOS ne répond pas, on n'insiste pas.
 func recoverScreens(_ who: String) {
-    OffState.locked {
+    let done: Void? = OffState.locked {
         guard let left = OffState.load() else { return }
-        // Son agent travaille encore : c'est à lui de les rendre.
-        if OffState.heldByOther { return Journal.write("écrans éteints par l'agent \(left.agent.pid), qui tourne : laissés (\(who))") }
-        if !left.isEmpty { Journal.write("écrans laissés éteints par un agent arrêté en route (\(who))") }
-        left.switchOn()
+        switch Verdict.of(ownerAlive: OffState.heldByOther, desktopThen: left.desktop, desktopNow: OffState.desktopNow) {
+        case .leave: Journal.write("écrans éteints par l'agent \(left.agent.pid), qui tourne : laissés (\(who))")
+        case .forget:
+            Journal.write("l'affichage de macOS a redémarré : écrans déjà rallumés (\(who))")
+            try? FileManager.default.removeItem(at: OffState.file)
+        case .giveBack:
+            if !left.isEmpty { Journal.write("écrans laissés éteints par un agent arrêté en route (\(who))") }
+            left.switchOn()
+        }
+    }
+    if done == nil { Journal.write("retour des écrans : un autre programme s'en occupe encore (\(who))") }
+}
+
+/// Le retour pour un programme de passage : rendu en 20 s, ou abandonné.
+func recoverOnce(_ who: String) {
+    if Desk().run(20, { recoverScreens(who) }) == nil {
+        Journal.write("macOS ne répond pas : écrans laissés tels quels, sans insister (\(who))")
     }
 }
 
@@ -259,7 +312,7 @@ func guardAgent(_ rest: [String]) throws -> [String: Any] {
         var event = kevent()
         while kevent(queue, nil, 0, &event, 1, nil) < 0, errno == EINTR {}
     }
-    recoverScreens("gardien")
+    recoverOnce("gardien")
     return [:]
 }
 
@@ -293,6 +346,8 @@ private final class FakeScreens: ScreenControl {
     var held = false
     /// Écrans que macOS refuse, ou ne confirme jamais.
     var refuses: Set<CGDirectDisplayID> = [], ignores: Set<CGDirectDisplayID> = []
+    /// Écrans dont l'extinction fige macOS, ce nombre de secondes.
+    var freezes: [CGDirectDisplayID: Double] = [:]
     /// macOS change encore quelque chose jusqu'à cet instant.
     var movingUntil = 0.0
     init(_ ids: [CGDirectDisplayID]) { on = Set(ids) }
@@ -303,6 +358,7 @@ private final class FakeScreens: ScreenControl {
     func virtualReady() -> Bool { ready }
     func set(_ id: CGDirectDisplayID, on wanted: Bool) -> Int32 {
         asked.append((wanted ? "+" : "-") + "\(id)")
+        if !wanted, let seconds = freezes[id] { time += seconds }
         if !wanted, refuses.contains(id) { return 1001 }
         if !wanted, ignores.contains(id) { return 0 }
         if wanted { on.insert(id) } else { on.remove(id) }
@@ -354,6 +410,12 @@ func extinctionSelfTest() throws -> [String: Double] {
     try check(r.e.doubtful == [2] && Extinction.stillOwed([1, 2, 3], on: [1, 2, 3], doubtful: r.e.doubtful) == [2], "l'écran douteux reste à rendre")
     try check(Extinction.stillOwed([1, 2, 3], on: [1, 3], doubtful: []) == [2], "un écran éteint reste à rendre")
     try check(Extinction.stillOwed([1, 2, 3], on: [1, 2, 3], doubtful: []).isEmpty, "session très courte : rien à rallumer, macOS n'est pas rappelé")
+
+    // macOS se fige sur le deuxième écran, puis revient : ni suite, ni retour en rafale.
+    s = FakeScreens([1, 2, 3]); s.freezes = [2: 90]
+    r = play([1, 2, 3], s)
+    try check(r.end == .kept(.frozen) && s.asked == ["-1", "-2"], "figé : plus rien n'est demandé à macOS (\(s.asked))")
+    try check(r.e.doubtful == [1, 2], "figé : tout reste à rendre")
 
     // Noté éteint mais rallumé par macOS : à éteindre de nouveau.
     try check(Extinction.toSwitchOff(online: [1, 2, 3, 9], session: [9], on: [1, 9], noted: [1, 2]) == [1, 3], "un écran noté mais rallumé n'est pas oublié")

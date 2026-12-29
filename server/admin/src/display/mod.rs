@@ -1067,8 +1067,6 @@ trait Backend: Send + Sync {
     fn light(&self) -> Result<bool> {
         Ok(false)
     }
-    /// Hors session, chaque seconde : l'ordinateur change-t-il ses écrans ?
-    fn look(&self) {}
     /// L'écran en place peut prendre n'importe quelle taille par `set_mode`.
     /// Faux sous Windows : SudoVDA fixe ses modes à la création de l'écran.
     fn resizes(&self) -> bool {
@@ -2732,7 +2730,6 @@ impl Manager {
                 }
 
                 idle_since = None;
-                self.backend.look();
                 let settings = self.settings.lock().unwrap().clone();
                 // Partage depuis le PC : l'image est celle d'un écran de
                 // l'utilisateur, qui continue de s'en servir.

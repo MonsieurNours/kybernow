@@ -149,6 +149,11 @@ impl AgentPipe {
             }
         };
         let v: Value = serde_json::from_str(&answer).context("réponse de l'agent illisible")?;
+        // L'agent vit, macOS ne lui répond plus : on ne relance rien, on ne tue rien.
+        if v["frozen"] == json!(true) {
+            tracing::warn!("macOS ne répond plus aux demandes d'écran ({})", req["cmd"]);
+            bail!(Msg::new("api.displaysStuck"));
+        }
         if v["ok"] != json!(true) {
             bail!("{}", v["error"].as_str().unwrap_or("échec de l'agent"));
         }
@@ -252,6 +257,29 @@ mod tests {
         gone();
         assert_eq!(journal(), "fini\nrendu\nrendu\n");
         assert!(pipe.call(&json!({ "cmd": "create" }), true, CALL_TIMEOUT).unwrap().is_some(), "un autre peut partir");
+        drop(pipe);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// macOS figé : l'agent le dit, Admin répond tout de suite une phrase
+    /// claire, garde cet agent et n'en lance pas d'autre.
+    #[test]
+    fn macos_fige_admin_repond_et_n_insiste_pas() {
+        let dir = std::env::temp_dir().join(format!("kn-agent-fige-{}", rand::random::<u64>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("agent.sh");
+        std::fs::write(&path, "#!/bin/sh\nd=$(dirname \"$0\")\necho parti >> \"$d/journal\"\nwhile read l; do echo '{\"ok\":false,\"frozen\":true,\"error\":\"x\"}'; done\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let pipe = AgentPipe::new(path).gentle();
+        let t = Instant::now();
+        for _ in 0..20 {
+            let e = pipe.call(&json!({ "cmd": "isolate" }), true, CALL_TIMEOUT).unwrap_err();
+            assert!(e.to_string().contains("redémarrez-le"), "{e}");
+        }
+        assert!(t.elapsed() < Duration::from_secs(5), "Admin n'attend pas");
+        assert!(pipe.running() && pipe.leaving.lock().unwrap().is_none());
+        assert_eq!(std::fs::read_to_string(dir.join("journal")).unwrap(), "parti\n", "un seul agent");
         drop(pipe);
         let _ = std::fs::remove_dir_all(dir);
     }

@@ -47,7 +47,18 @@ pub fn backend(path: PathBuf) -> AgentBackend {
         Ok(out) => tracing::warn!("reprise des écrans du Mac : {}", String::from_utf8_lossy(&out.stdout).trim()),
         Err(e) => tracing::warn!("reprise des écrans du Mac : {e}"),
     });
-    AgentBackend::new(System::Mac, path, "CGVirtualDisplay (macOS)", Some(set_hdr))
+    let backend = AgentBackend::new(System::Mac, path, "CGVirtualDisplay (macOS)", Some(set_hdr));
+    // Le Mac change-t-il ses écrans ? Sur un fil à part, le verrou pris après
+    // la lecture : si macOS se fige, ce fil attend seul.
+    let calm = std::sync::Arc::clone(&backend.calm);
+    std::thread::spawn(move || {
+        loop {
+            let layout = screen_layout();
+            calm.lock().unwrap().look(layout, std::time::Instant::now());
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
+    backend
 }
 
 /// Les écrans allumés et leur place, tels que macOS les donne à ce processus.
