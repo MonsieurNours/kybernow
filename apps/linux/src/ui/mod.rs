@@ -26,7 +26,7 @@ pub mod settings;
 mod setup;
 mod share;
 mod shortcuts;
-mod device;
+pub mod device;
 mod station;
 pub mod theme;
 mod welcome;

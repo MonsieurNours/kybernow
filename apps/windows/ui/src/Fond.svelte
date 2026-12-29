@@ -36,7 +36,7 @@
     align-items: center;
     justify-content: center;
     padding: 32px;
-    background: var(--ink-0);
+    background: var(--kn-background);
   }
 
   p {
@@ -44,6 +44,7 @@
     font-size: 15px;
     line-height: 1.5;
     text-align: center;
-    color: var(--muted);
+    font-family: var(--kn-font-text);
+    color: var(--kn-text-second);
   }
 </style>
