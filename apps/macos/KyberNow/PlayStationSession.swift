@@ -39,7 +39,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// Le compte de la partie, dit dans la barre.
     let account: String?
     /// Le panneau ouvert sous la barre.
-    @Published var panel: SessionBarPart?
+    @Published var panel: SessionBarPart? { didSet { if panel != oldValue { updateChrome() } } }
+    private var overlayLog = OverlayLog()
     /// La conduite de la barre à la manette.
     let deck = KNDeck()
     /// Les mesures gardées à l'écran, et le débit des trente dernières secondes.
@@ -516,6 +517,15 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// à montrer (l'image va ainsi directement à l'écran) ; le trait de repère
     /// s'allume là où le geste qui ouvre la barre est possible.
     private func updateChrome() {
+        var now: Set<String> = []
+        if phase == .streaming {
+            if barVisible { now.insert("barre") }
+            if let panel { now.insert("panneau \(panel.rawValue)") }
+            if pinned { now.insert("mesures épinglées") }
+            if notice != nil { now.insert("avis") }
+            if shortcuts != nil { now.insert("raccourcis") }
+        }
+        overlayLog.note(now, on: window)
         let needed = phase != .streaming || !revealed || barVisible || pinned || notice != nil || shortcuts != nil
         hideChrome?.cancel()
         hideChrome = nil

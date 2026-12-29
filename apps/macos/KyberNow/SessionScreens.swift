@@ -10,6 +10,34 @@ import AppKit
 import KyberKit
 import SwiftUI
 
+/// Ce qui se pose sur l'image pendant une session, au journal : chaque ouverture et chaque
+/// fermeture, avec l'écran et sa fréquence, pour les rapprocher du journal du système.
+/// Jamais le texte d'un avis : il peut nommer quelqu'un.
+@MainActor
+struct OverlayLog {
+    private var shown: [String: Date] = [:]
+
+    mutating func note(_ now: Set<String>, on window: NSWindow?) {
+        guard now != Set(shown.keys) else { return }
+        let place = Self.place(window)
+        for name in now.subtracting(shown.keys).sorted() {
+            shown[name] = Date()
+            KyberLog.app.notice("sur l'image, ouvert : \(name, privacy: .public) (\(place, privacy: .public))")
+        }
+        for (name, since) in shown.sorted(by: { $0.key < $1.key }) where !now.contains(name) {
+            shown[name] = nil
+            KyberLog.app.notice("sur l'image, fermé : \(name, privacy: .public) après \(String(format: "%.1f", Date().timeIntervalSince(since)), privacy: .public) s (\(place, privacy: .public))")
+        }
+    }
+
+    /// « écran 5, 160 Hz, plein écran ».
+    static func place(_ window: NSWindow?) -> String {
+        guard let window else { return "sans fenêtre" }
+        guard let screen = window.screen else { return "hors écran" }
+        return "écran \(DisplayInfo.displayID(screen) ?? 0), \(screen.maximumFramesPerSecond) Hz, \(window.styleMask.contains(.fullScreen) ? "plein écran" : "fenêtre")"
+    }
+}
+
 /// Un écran de ce Mac dans la session.
 @MainActor
 final class ScreenSurface {
