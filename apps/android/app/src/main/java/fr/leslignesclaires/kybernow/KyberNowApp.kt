@@ -18,6 +18,9 @@ import fr.leslignesclaires.kybernow.model.Discovery
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.HostStore
 
+/** La première langue de l'appareil que l'app connaît, comme Android pour ses textes : un appareil en espagnol puis français parle français. */
+internal fun spokenHere(system: LocaleList): String = system.getFirstMatch(arrayOf("fr", "en"))?.language ?: "en"
+
 /** Les textes dans ces langues, quelle que soit celle du système. */
 internal fun android.content.Context.spokenIn(locales: LocaleList): android.content.res.Resources =
     createConfigurationContext(Configuration(resources.configuration).apply { setLocales(locales) }).resources
@@ -171,7 +174,7 @@ open class KyberNowApp : Application() {
 
     /** `fr` ou `en` : réglage de l'app (Auto / Français / English), sinon le système. */
     fun language(): String {
-        val tag = chosenLanguage.ifEmpty { systemLocales()[0].language }
+        val tag = chosenLanguage.ifEmpty { spokenHere(systemLocales()) }
         return if (tag.startsWith("fr")) "fr" else "en"
     }
 
