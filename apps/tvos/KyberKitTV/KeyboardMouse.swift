@@ -74,6 +74,8 @@ final class KeyboardMouse {
             }
         }
     }
+    /// Une touche gardée par l'app vient d'être enfoncée (fil principal).
+    var onKept: (() -> Void)?
     /// Sur la file seulement : les lettres gardées, les modificateurs tenus,
     /// les touches gardées (leur relâchement ne part pas non plus), les
     /// usages de « / », tout le clavier gardé.
@@ -100,6 +102,7 @@ final class KeyboardMouse {
             return true
         }
         guard keepAll else { return false }
+        DispatchQueue.main.async { [weak self] in self?.onKept?() }
         if usage == 0x29 { DispatchQueue.main.async { [weak self] in self?.onShortcut?("escape") } }
         return true
     }

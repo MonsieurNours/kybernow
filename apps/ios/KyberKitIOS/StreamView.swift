@@ -271,6 +271,8 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     func inputConnected() {
         guard input != nil else { return }
         updateRelative()
+        // Le service neuf ne tient plus rien : la rangée non plus.
+        forgetStickyModifiers()
         keyboardMouse.inputConnected()
         pointer.resendHeld()
     }
@@ -309,8 +311,18 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         forgetStickyModifiers()
     }
 
-    /// Le glisser au maintien et le clic du Pencil (en souris) relâchés.
+    /// Le glisser au maintien et le Pencil relâchés, stylet ou souris : une
+    /// fenêtre qui s'ouvre pendant un trait ne le laisse pas posé.
     private func releasePointerButtons() {
+        if pencilTouch != nil || pencilHovering, let at = pencilAt {
+            var up = InputPipeline.Pen()
+            up.inRange = false
+            _ = input?.pen(on: nil, x: at.x, y: at.y, up)
+        }
+        // Le reste de ce trait n'écrira plus ; le prochain recommence.
+        pencilTouch = nil
+        pencilHovering = false
+        pencilAt = nil
         if dragging || pencilMouseDown { input?.mouseButton(.left, pressed: false) }
         dragging = false
         pencilMouseDown = false
@@ -507,6 +519,7 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
             guard imageHost == nil, let p = hostPoint(g.location(in: self)) else { return }
             let x = Int16(clamping: Int(p.x.rounded())), y = Int16(clamping: Int(p.y.rounded()))
             var pen = InputPipeline.Pen()
+            pencilAt = (x, y)
             pen.inRange = pencilHovering
             pen.tilt = InputPipeline.Pen.tilt(altitude: g.altitudeAngle, azimuth: g.azimuthAngle(in: self))
             if !input.pen(on: nil, x: x, y: y, pen), pencilHovering {
@@ -539,6 +552,8 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     private var pencilTouch: UITouch?
     /// Le Pencil survole l'écran (iPad qui le permet).
     private var pencilHovering = false
+    /// Sa dernière position envoyée, pour le lever là où il était.
+    private var pencilAt: (x: Int16, y: Int16)?
     /// Le Pencil est parti en souris (Station d'avant) : son clic est tenu.
     private var pencilMouseDown = false
 
@@ -552,6 +567,10 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     }
     public var onShortcut: ((String) -> Void)? {
         didSet { keyboardMouse.onShortcut = onShortcut }
+    }
+    /// Une touche gardée par l'app (`keyboardKeptByApp`) : quelqu'un est là.
+    public var onKeptKey: (() -> Void)? {
+        didSet { keyboardMouse.onKept = onKeptKey }
     }
     /// La liste des raccourcis est ouverte : le clavier reste à l'app (rien
     /// ne part à l'ordinateur) ; Échap arrive à `onShortcut("escape")`.
@@ -613,6 +632,7 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         guard !touchesSuspended, let input, !isRelative, imageHost == nil, let p = hostPoint(t.location(in: self)) else { return }
         let x = Int16(clamping: Int(p.x.rounded())), y = Int16(clamping: Int(p.y.rounded()))
         var pen = InputPipeline.Pen()
+        pencilAt = (x, y)
         // Levé, le Pencil part ; s'il survole encore, le survol le ramène.
         pen.inRange = contact
         pen.contact = contact

@@ -192,6 +192,7 @@
 		DBB03A0EBE059BC66A3E6BE5 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55B4AF005AD2398536D3E26 /* AppPreferences.swift */; };
 		DD0EC04F7DB918283F35ECDD /* DualSenseHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F7DE9C5954CF031E79AD56B /* DualSenseHaptics.swift */; };
 		DF5F312850AE00A5683C94CE /* link.fr.json in Resources */ = {isa = PBXBuildFile; fileRef = 9FDD0E5A66E0C83A7C7D7205 /* link.fr.json */; };
+		E0441F5B8DDED2A6AD1A5E31 /* DialogPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35DD367491C31DFA37F7831A /* DialogPad.swift */; };
 		E0E01CACAAD07415F65C573C /* CrystalBlockStill.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCBC574BF27D48115AC4D98E /* CrystalBlockStill.swift */; };
 		E162A1CC88890DE534DB3530 /* Titles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82A148388EA6CF040952B1A6 /* Titles.swift */; };
 		E1E3BB3AB1028DE7B079ECAA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2C0CE22A2224056B9FD056FE /* PrivacyInfo.xcprivacy */; };
@@ -298,6 +299,7 @@
 		33BFA98ADC8A49589A10B603 /* RelayCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayCore.swift; sourceTree = "<group>"; };
 		3456E0200C841E3D3F7A55FB /* DecoderCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecoderCapabilities.swift; sourceTree = "<group>"; };
 		3542D1ED90873C40B7CEA42A /* AudioRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRoute.swift; sourceTree = "<group>"; };
+		35DD367491C31DFA37F7831A /* DialogPad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogPad.swift; sourceTree = "<group>"; };
 		36706BD2BF1BADAEFAA10189 /* CoreRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreRules.swift; sourceTree = "<group>"; };
 		367E1EB39B8CBDDEAD8CDF49 /* RealNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealNetwork.swift; sourceTree = "<group>"; };
 		3744FB91AE7D89BA1B28C22E /* settings.fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = settings.fr.json; sourceTree = "<group>"; };
@@ -731,6 +733,7 @@
 				857785FE81CC6DAF2BFC1566 /* Available.swift */,
 				4BC71A73B558690954A39F94 /* Block.swift */,
 				7018421921F8FF6F1169C1ED /* ConnectionStage.swift */,
+				35DD367491C31DFA37F7831A /* DialogPad.swift */,
 				D7E4D4F3C127F5DF7A4DC64F /* HomeHero.swift */,
 				770A92304AF7187DACEB5F62 /* HomeLayout.swift */,
 				883198183B805E4458EE14EB /* HomePages.swift */,
@@ -1076,6 +1079,7 @@
 				F9483F4C9D2AEE02F8687649 /* CrystalBlockView.swift in Sources */,
 				8C5D991ABD86CEC07AD72A80 /* CrystalStepMark.swift in Sources */,
 				C3B1EAE863D20C40B64FE9F0 /* CrystalSteps.swift in Sources */,
+				E0441F5B8DDED2A6AD1A5E31 /* DialogPad.swift in Sources */,
 				2638F094374303FC6BBF7ABE /* Discovery.swift in Sources */,
 				1BC0E5168D4A7AA78955BB8D /* ExternalDisplay.swift in Sources */,
 				86AEDB1A89AC4F8E0EC9009B /* HDRCalibrationView.swift in Sources */,

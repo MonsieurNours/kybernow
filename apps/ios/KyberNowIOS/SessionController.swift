@@ -192,6 +192,11 @@ final class SessionController: SessionModel {
         return host.settings.hdrState(store.status[host.id]?.info, screenHDR: screenHDR)
     }
 
+    /// Quand le HDR a été demandé en session.
+    private var hdrAsked: Date?
+    /// Voulu, possible, et vraiment dans l'image (`SessionRules.showsHDR`).
+    var hdrShown: Bool { SessionRules.showsHDR(wanted: hdrOn, active: sessionHDR, asked: hdrAsked) }
+
     /// « HDR » coché dans la barre.
     var hdrOn: Bool { hdrState.on(host.settings.hdr) }
 
@@ -230,6 +235,7 @@ final class SessionController: SessionModel {
     func setHDR(_ on: Bool) {
         guard !isGuest, hdrState.available, on != host.settings.hdr else { return }
         host.settings.hdr = on
+        hdrAsked = on ? Date() : nil
         if !isBorrower { store.update(host) }
         engine?.setHDR(on)
     }
@@ -651,6 +657,7 @@ final class SessionController: SessionModel {
         // pour la liste des raccourcis (docs/link-ui.md, « Raccourcis »).
         streamView.shortcutLetters = Self.shortcutKeys
         streamView.onShortcut = { [weak self] key in self?.keyShortcut(key) }
+        streamView.onKeptKey = { [weak self] in self?.stayed() }
         let gamepads = GamepadBridge.shared
         gamepads.onMenuRequest = { [weak self] in self?.gamepadCombo() }
         gamepads.menuFromCombo = prefs.menuCombo
@@ -787,12 +794,21 @@ final class SessionController: SessionModel {
     }
 
     /// Les réglages sont ouverts par-dessus la session.
-    var covered = false { didSet { if covered != oldValue { keepInputs() } } }
+    var covered = false {
+        didSet {
+            guard covered != oldValue else { return }
+            keepInputs()
+            // L'avis attendait derrière : il se voit maintenant.
+            if !covered, let idle { idleDisplayed(idle.notice.id) }
+        }
+    }
 
     /// Une fenêtre de l'app devant l'image garde le clavier, la souris et la
     /// manette ; elle fermée, tout revient à l'ordinateur.
     private func keepInputs() {
         let keep = SessionRules.keepsInputs(drawer: barOpen, shortcuts: shortcuts != nil, settings: covered, external: external)
+        // Le clavier de l'écran couvrirait la fenêtre, et taperait derrière elle.
+        if keep, keyboardShown { toggleKeyboard() }
         streamView.keyboardKeptByApp = keep
         streamView.touchesSuspended = keep
         // À la manette, le tiroir reste à elle même sur un écran externe.
@@ -819,7 +835,9 @@ final class SessionController: SessionModel {
     /// La manette dans le tiroir : la croix va d'une commande à l'autre, A
     /// choisit, B revient d'un pas.
     private func padPressed(_ button: String) {
-        if covered { return }
+        // L'ordinateur ne reçoit pas ces appuis : c'est ici que l'on dit être là.
+        stayed()
+        if covered || dialogPad != nil { return }
         if shortcuts != nil { return button == PadButton.b.name ? closeShortcuts() : () }
         // Ouvert au doigt, le tiroir passe à la manette dès qu'elle parle.
         if barOpen, !padMode { padMode = true }
@@ -831,6 +849,37 @@ final class SessionController: SessionModel {
         case PadButton.a.name: deck.press()
         case PadButton.b.name: if panel != nil { panel = nil } else { setBar(false) }
         default: break
+        }
+    }
+
+    // MARK: La manette dans une fenêtre du milieu
+
+    private var dialogPad: DialogPad?
+    /// La manette conduit « La connexion est coupée » : l'anneau se montre.
+    @Published private(set) var padDialog = false
+
+    /// La connexion coupée, plus rien ne lit la manette : l'app la lit elle-même,
+    /// tiroir ouvert ou non, le temps de la fenêtre.
+    func dialogShown(_ on: Bool) {
+        guard on != (dialogPad != nil) else { return }
+        dialogPad?.stop()
+        dialogPad = on ? DialogPad { [weak self] in self?.dialogKey($0) } : nil
+        if !on, padDialog {
+            padDialog = false
+            deck.clear()
+        }
+    }
+
+    private func dialogKey(_ key: PadKey) {
+        // Le premier appui montre où l'on est, sans rien choisir.
+        guard padDialog else { return padDialog = true }
+        switch key {
+        case .left: deck.move(-1, 0)
+        case .right: deck.move(1, 0)
+        case .up: deck.move(0, -1)
+        case .down: deck.move(0, 1)
+        case .accept: deck.press()
+        case .back: break
         }
     }
 
@@ -865,12 +914,38 @@ final class SessionController: SessionModel {
         if saved.settings.codec != old.codec { codecOverride = nil }
         engine?.setSettings(engineSettings)
         streamView.mouseMode = saved.settings.mouse.streamMode
+        streamView.commandAsControl = host.commandAsControl
+        takeLive(old, saved.settings)
         if saved.settings.screenPad != screenPad { showScreenPad(saved.settings.screenPad) }
         resize { _ in }
     }
 
+    /// HDR, micro, stylet : chacun a son chemin dans le cœur, pris tout de suite.
+    /// Le son et l'écran de l'ordinateur attendent la prochaine session, et le panneau le dit.
+    private func takeLive(_ old: ConnectionSettings, _ new: ConnectionSettings) {
+        if new.hdr != old.hdr {
+            host.settings.hdr = old.hdr
+            setHDR(new.hdr)
+        }
+        if new.pen != old.pen {
+            host.settings.pen = old.pen
+            setPenMode(new.pen)
+        }
+        if new.microphone != old.microphone {
+            host.settings.microphone = old.microphone
+            setMicrophone(new.microphone)
+        }
+    }
+
+    /// L'ordinateur à ouvrir une fois la question du départ répondue.
+    var leavingFor: Host?
+
     /// Ouvrir un autre ordinateur : une session à la fois, celle-ci se termine.
     func goTo(_ other: Host) {
+        if leaveFacts != nil {
+            leavingFor = other
+            return openPanel(.end)
+        }
         end()
         AppModel.shared?.reconnect(other)
     }
@@ -971,7 +1046,6 @@ final class SessionController: SessionModel {
         guard phase == .streaming, let sheet = Shortcuts.sheet(shortcutsContext), !sheet.sections.isEmpty else { return }
         setBar(false)
         hideShortcutsReminder()
-        if keyboardShown { toggleKeyboard() }
         shortcuts = sheet
         keepInputs()
     }
@@ -1002,7 +1076,7 @@ final class SessionController: SessionModel {
             togglePenMode()
             show(notice: host.settings.pen.notice, for: 2)
         case "c": toggleCamera()
-        case "d": end()
+        case "d": act(.end)
         case "r": if recordingShown { toggleRecording() }
         case "s": barOpen && panel == .state ? setBar(false) : openPanel(.state)
         case "v": if micShown { toggleMicrophone() }
@@ -1429,6 +1503,7 @@ final class SessionController: SessionModel {
     /// moteur, observateurs, et la rangée du clavier (qui tient ce contrôleur :
     /// sans la lâcher, chaque session restait en mémoire).
     private func tearDown() {
+        dialogShown(false)
         idleCleared()
         idleTouch?.remove()
         idleTouch = nil

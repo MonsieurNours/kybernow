@@ -50,14 +50,14 @@ struct TouchBoard: View {
             drawer
             if let sheet = session.shortcuts { shortcuts(sheet) }
             if let idle = session.idle, streaming { idleDialog(idle) }
-            if lost { dropped }
+            if lost { dropped.onAppear { session.dialogShown(true) }.onDisappear { session.dialogShown(false) } }
         }
         .frame(width: size.width, height: size.height)
         .coordinateSpace(.named(Self.space))
         .environment(\.kn, kn)
         .environment(\.knUnit, u)
         .environment(\.sessionTouch, SessionTouch())
-        .environment(\.knDeck, session.padMode ? session.deck : nil)
+        .environment(\.knDeck, session.padMode || session.padDialog ? session.deck : nil)
         .onChange(of: session.panel) { old, p in back = (p?.touchRank ?? 0) < (old?.touchRank ?? 0) }
     }
 

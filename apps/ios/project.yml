@@ -155,6 +155,7 @@ targets:
       - path: ../macos/KyberNow/Cristal/HomeParts.swift
       - path: ../macos/KyberNow/Cristal/Pret.swift
       # La session : panneaux, avis, témoins, coupure (Cristal/TouchBoard.swift les pose).
+      - path: ../macos/KyberNow/Cristal/DialogPad.swift
       - path: ../macos/KyberNow/Cristal/SessionBar.swift
       - path: ../macos/KyberNow/Cristal/SessionBoard.swift
       - path: ../macos/KyberNow/Cristal/SessionDeskView.swift

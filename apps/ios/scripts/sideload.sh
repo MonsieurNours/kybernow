@@ -11,6 +11,8 @@
 #                  « .essai », une app d'essai à côté de l'autre : son nom,
 #                  un coin orange sur son icône, ses
 #                  ordinateurs et ses comptes à elle, sans les liens kybernow://
+#   --remplacer    accepte l'identifiant de l'app publiée (fr.leslignesclaires.kybernow) :
+#                  elle prend sa place sur l'appareil ; refusé sans cette option
 #   --full         compte payant : garde iCloud et le Trousseau partagé (« Depuis
 #                  votre Mac », avec une app Mac signée par la même équipe) ; sans
 #                  lui, l'app s'installe avec un compte gratuit, sans ces deux-là
@@ -20,20 +22,25 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="MonsieurNours/kybernow"
-TEAM="" BUNDLE="" FULL=0 DEVICE="" VERSION="latest"
+TEAM="" BUNDLE="" FULL=0 REPLACE=0 DEVICE="" VERSION="latest"
 while [ $# -gt 0 ]; do
     case "$1" in
         --team) TEAM="$2"; shift 2 ;;
         --bundle) BUNDLE="$2"; shift 2 ;;
         --full) FULL=1; shift ;;
+        --remplacer) REPLACE=1; shift ;;
         --device) DEVICE="$2"; shift 2 ;;
         --version) VERSION="$2"; shift 2 ;;
-        -h|--help) sed -n 2,18p "$0"; exit 0 ;;
+        -h|--help) sed -n 2,20p "$0"; exit 0 ;;
         *) echo "Option inconnue : $1 (voir --help)" >&2; exit 1 ;;
     esac
 done
 [ -n "$TEAM" ] || { echo "Il faut --team (Xcode › Réglages › Comptes › votre équipe)" >&2; exit 1; }
 BUNDLE="${BUNDLE:-kybernow.$TEAM}"
+if [ "$BUNDLE" = fr.leslignesclaires.kybernow ] && [ "$REPLACE" = 0 ]; then
+    echo "$BUNDLE est l'app publiée : elle serait remplacée sur l'appareil. Un essai s'installe à côté avec --bundle $BUNDLE.essai ; pour la remplacer quand même : --remplacer." >&2
+    exit 1
+fi
 
 command -v xcodebuild >/dev/null || { echo "Xcode est nécessaire (App Store du Mac)" >&2; exit 1; }
 command -v xcodegen >/dev/null || { echo "XcodeGen est nécessaire : brew install xcodegen" >&2; exit 1; }
