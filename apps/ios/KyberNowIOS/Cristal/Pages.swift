@@ -161,7 +161,8 @@ struct StagePageView: View {
             switch page {
             case let .steps(steps): TouchSteps(steps: steps, layout: layout, stage: stage, titles: titles).transition(.opacity)
             case let .problem(problem): TouchProblem(problem: problem, layout: layout, stage: stage).transition(.opacity)
-            case .none, .ended: Color.clear.allowsHitTesting(false)
+            // L'emprunt a encore ses écrans d'avant (étape 4).
+            case .none, .ended, .lend, .farewell: Color.clear.allowsHitTesting(false)
             }
         }
         .animation(.linear(duration: 0.18), value: page.id)

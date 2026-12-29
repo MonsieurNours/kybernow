@@ -16,6 +16,13 @@ extension SessionController {
     func bringToFront() {}
 }
 
+/// Les premiers pas vus de l'accueil.
+@MainActor
+struct TouchJourney {
+    let app: AppModel
+    func signIn() { app.accounts.signInMain() }
+}
+
 /// Les sessions vues de l'accueil : une seule à la fois sur iPhone et iPad.
 @MainActor
 struct TouchSessions {
@@ -79,8 +86,11 @@ extension AppModel {
         set { if let c = newValue { sheet = .borrowPassword(c.id) } }
     }
 
-    func openSettings(_ host: Host, section: ComputerSection? = nil) { settingsPage = .computer(host.id, section?.page) }
+    func openSettings(_ host: Host) { settingsPage = .computer(host.id, nil) }
     func openSettings() { settingsPage = .app(nil) }
+
+    func openSettings(_ host: Host, section: RgSection) { settingsPage = .computer(host.id, section) }
+    var journey: TouchJourney { TouchJourney(app: self) }
 
     /// Auto sans test gardé : le panneau du test (AutoProfile.swift).
     func apply(_ profile: Profile, to host: Host) { autoTest.choose(profile, for: host) }

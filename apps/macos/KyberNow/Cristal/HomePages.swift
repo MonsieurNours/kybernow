@@ -63,6 +63,7 @@ struct BackButton: View {
     }
 }
 
+#if os(macOS)
 struct PasswordPage: View {
     let host: Host
     let app: AppModel
@@ -111,6 +112,7 @@ struct PasswordPage: View {
         }
     }
 }
+#endif
 
 struct ReinstalledPage: View {
     let host: Host

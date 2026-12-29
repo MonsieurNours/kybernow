@@ -155,12 +155,10 @@ targets:
       - path: ../macos/KyberNow/Cristal/HomePages.swift
       - path: ../macos/KyberNow/Cristal/HomeParts.swift
       # La session : panneaux, avis, témoins, coupure (Cristal/TouchBoard.swift les pose).
-      - path: ../macos/KyberNow/Cristal/SessionBar.swift
-      - path: ../macos/KyberNow/Cristal/SessionBoard.swift
-      - path: ../macos/KyberNow/Cristal/SessionDeskView.swift
       - path: ../macos/KyberNow/Cristal/Inactif.swift
       - path: ../macos/KyberNow/Cristal/InactifRegles.swift
       - path: ../macos/KyberNow/Cristal/ParcoursRegles.swift
+      - path: ../macos/KyberNow/Cristal/Pret.swift
       - path: ../macos/KyberNow/Cristal/ReglagesApp.swift
       - path: ../macos/KyberNow/Cristal/ReglagesDesk.swift
       - path: ../macos/KyberNow/Cristal/ReglagesImage.swift
@@ -171,6 +169,9 @@ targets:
       - path: ../macos/KyberNow/Cristal/ReglagesShell.swift
       - path: ../macos/KyberNow/Cristal/ReglagesTitres.swift
       - path: ../macos/KyberNow/Cristal/ReglagesVrai.swift
+      - path: ../macos/KyberNow/Cristal/SessionBar.swift
+      - path: ../macos/KyberNow/Cristal/SessionBoard.swift
+      - path: ../macos/KyberNow/Cristal/SessionDeskView.swift
       - path: ../macos/KyberNow/Cristal/SessionFigures.swift
       - path: ../macos/KyberNow/Cristal/SessionNotices.swift
       - path: ../macos/KyberNow/Cristal/SessionPanels.swift
