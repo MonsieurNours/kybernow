@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +56,7 @@ fun AppFrame(form: FormFactor, appearance: Appearance, alwaysDark: Boolean = fal
         val w = activity?.window ?: return@SideEffect
         WindowInsetsControllerCompat(w, w.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
     }
-    CompositionLocalProvider(LocalReduced provides reducedMotion(), LocalCommands provides commands) {
+    CompositionLocalProvider(LocalReduced provides reducedMotion(), LocalCommands provides commands, LocalForm provides form) {
         Tinted(remember(dark) { Cristal(dark) }) {
             if (!tv) content() else BoxWithConstraints(Modifier.fillMaxSize()) { TvUnits(constraints.maxWidth, content) }
         }

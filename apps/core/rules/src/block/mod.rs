@@ -489,6 +489,20 @@ impl Block {
         self.picture = size;
     }
 
+    /// La dernière image, floue, derrière le bloc : non quand le bloc tient
+    /// dans une fenêtre (test du profil Auto). Une session la remet.
+    pub fn set_backdrop(&mut self, on: bool) {
+        self.behind.set(if on { 1.0 } else { 0.0 });
+    }
+
+    /// La coupe s'écarte d'une part, de 0 à 1, sur l'image, et y reste : le
+    /// bloc ne plonge pas. Seulement au repos.
+    pub fn split(&mut self, share: f64, ms: f64) {
+        if self.phase == Phase::Rest {
+            self.opening.go(share.clamp(0.0, 1.0), if self.calm() { 0.0 } else { ms }, CURVE_SPLIT);
+        }
+    }
+
     // MARK: - Au repos
 
     pub fn set_place(&mut self, p: Place) {

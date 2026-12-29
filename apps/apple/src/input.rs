@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kybernow_core::input::keymap;
+use kybernow_core::input::pad_extras;
 use kybernow_core::input::{
     Clock, GamepadRumble, InputPipeline, InputPlatform, MonotonicClock, MouseMode, MouseModeRules, Options, PadAxis, PadButton, PadCombo, PadId, PadKey, Pasteboard,
     PointerLayer, ScreenTarget,
@@ -326,6 +327,13 @@ pub struct KnInputCallbacks {
     /// le fil des minuteries, l'app), d'un fil quelconque ; nul : l'app le
     /// rend elle-même. Ajouté en dernier (MAC-01).
     pub release_userdata: Option<unsafe extern "C" fn(userdata: *mut c_void)>,
+    /// Gâchettes adaptatives, lumière et voyants demandés par un jeu à une
+    /// manette de l'app (docs/dualsense.md) : 47 octets (`DS5EffectsState_t`
+    /// de SDL), valables pendant l'appel, l'état entier à chaque fois. Ne
+    /// jamais bloquer, comme `on_rumble`.
+    pub on_pad_effect: Option<unsafe extern "C" fn(userdata: *mut c_void, pad: u32, report: *const u8, len: usize)>,
+    /// Les mouvements de cette manette servent, ou ne servent plus.
+    pub on_pad_motion_wanted: Option<unsafe extern "C" fn(userdata: *mut c_void, pad: u32, wanted: bool)>,
 }
 
 unsafe impl Send for KnInputCallbacks {}
@@ -372,6 +380,18 @@ impl InputPlatform for Callbacks {
     fn connected(&self) {
         if let Some(f) = self.0.on_connected {
             unsafe { f(self.0.userdata) };
+        }
+    }
+
+    fn pad_effect(&self, pad: PadId, report: &[u8; pad_extras::EFFECT_SIZE]) {
+        if let Some(f) = self.0.on_pad_effect {
+            unsafe { f(self.0.userdata, pad, report.as_ptr(), report.len()) };
+        }
+    }
+
+    fn pad_motion_wanted(&self, pad: PadId, wanted: bool) {
+        if let Some(f) = self.0.on_pad_motion_wanted {
+            unsafe { f(self.0.userdata, pad, wanted) };
         }
     }
 
@@ -838,6 +858,78 @@ pub unsafe extern "C" fn kn_input_gamepad_axes_rest(i: *const KnInput, pad: u32)
     })
 }
 
+// Une DualSense au-delà de ses touches (docs/dualsense.md).
+
+/// Ce qu'une manette a (`kn_input_gamepad_features`), et ce qui passe vraiment
+/// (`kn_input_gamepad_works`). En chiffres : l'en-tête C ne suit pas les
+/// constantes d'une autre crate (essai `capacites_des_manettes`).
+pub const KN_PAD_FEATURE_MOTION: u32 = 1;
+pub const KN_PAD_FEATURE_TOUCHPAD: u32 = 2;
+pub const KN_PAD_FEATURE_TRIGGERS: u32 = 4;
+pub const KN_PAD_FEATURE_LIGHTBAR: u32 = 8;
+pub const KN_PAD_FEATURE_PLAYER_LEDS: u32 = 16;
+pub const KN_PAD_FEATURE_BATTERY: u32 = 64;
+
+/// Juste après `kn_input_gamepad_plug` : ce que cette manette a.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_input_gamepad_features(i: *const KnInput, pad: u32, features: u32) {
+    kybernow_core::ffi_guard!({
+        with(i, |p| p.gamepad_features(pad, features));
+    })
+}
+
+/// Ce qui passe de cette manette vers les jeux de l'ordinateur ; 0 face à une
+/// Station d'avant, ou vue comme une manette Xbox.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_input_gamepad_works(i: *const KnInput, pad: u32) -> u32 {
+    kybernow_core::ffi_guard!({
+        let mut works = 0;
+        with(i, |p| works = p.pad_reports().iter().find(|r| r.id == pad).map_or(0, |r| r.works));
+        works
+    })
+}
+
+/// Gyroscope (`gyro` ; rad/s) ou accéléromètre (m/s²), dans le repère de SDL ;
+/// `timestamp_us` : l'heure de la mesure, en microsecondes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_input_gamepad_sensor(i: *const KnInput, pad: u32, gyro: bool, x: f32, y: f32, z: f32, timestamp_us: u64) {
+    kybernow_core::ffi_guard!({
+        with(i, |p| p.gamepad_sensor(pad, gyro, [x, y, z], timestamp_us));
+    })
+}
+
+/// Un doigt (0 ou 1) sur le pavé tactile, de 0 à 1 depuis la gauche et le haut.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_input_gamepad_touch(i: *const KnInput, pad: u32, finger: u32, down: bool, x: f32, y: f32) {
+    kybernow_core::ffi_guard!({
+        with(i, |p| p.gamepad_finger(pad, finger as usize, down.then_some((x, y))));
+    })
+}
+
+/// Clic du pavé tactile.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_input_gamepad_touch_click(i: *const KnInput, pad: u32, pressed: bool) {
+    kybernow_core::ffi_guard!({
+        with(i, |p| p.gamepad_touch_click(pad, pressed));
+    })
+}
+
+/// Batterie de la manette, 0 à 100.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_input_gamepad_battery(i: *const KnInput, pad: u32, percent: u8, charging: bool) {
+    kybernow_core::ffi_guard!({
+        with(i, |p| p.gamepad_battery(pad, percent, charging));
+    })
+}
+
+/// L'app prend la manette : plus de doigt posé ni de rotation pour le jeu.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_input_gamepad_extras_rest(i: *const KnInput) {
+    kybernow_core::ffi_guard!({
+        with(i, |p| p.gamepad_extras_rest());
+    })
+}
+
 /// Réglage « la combinaison ouvre le menu » (Apple TV).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_input_set_combo_enabled(i: *const KnInput, enabled: bool) {
@@ -1021,6 +1113,14 @@ pub unsafe extern "C" fn kn_pointer_resend_held(p: *const KnPointer) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capacites_des_manettes() {
+        use pad_extras::feature as f;
+        assert_eq!((KN_PAD_FEATURE_MOTION, KN_PAD_FEATURE_TOUCHPAD, KN_PAD_FEATURE_TRIGGERS), (f::MOTION, f::TOUCHPAD, f::TRIGGERS));
+        assert_eq!((KN_PAD_FEATURE_LIGHTBAR, KN_PAD_FEATURE_PLAYER_LEDS, KN_PAD_FEATURE_BATTERY), (f::LIGHTBAR, f::PLAYER_LEDS, f::BATTERY));
+    }
+
     use std::sync::atomic::{AtomicU32, Ordering};
 
     static CHANGES: AtomicU32 = AtomicU32::new(0);

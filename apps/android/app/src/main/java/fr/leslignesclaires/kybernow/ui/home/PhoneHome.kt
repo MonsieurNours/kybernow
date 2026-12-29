@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -27,7 +26,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -39,7 +37,6 @@ import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.cristal.Available
 import fr.leslignesclaires.kybernow.ui.cristal.ChoiceRow
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
-import fr.leslignesclaires.kybernow.ui.cristal.Dot
 import fr.leslignesclaires.kybernow.ui.cristal.FocusLook
 import fr.leslignesclaires.kybernow.ui.cristal.IconButton
 import fr.leslignesclaires.kybernow.ui.cristal.KButton

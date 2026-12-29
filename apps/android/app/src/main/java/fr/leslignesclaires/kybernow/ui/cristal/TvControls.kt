@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -23,12 +22,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -44,17 +43,18 @@ import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 /** Une commande qui prend le focus de la télécommande. [grow] : ce qu'elle grandit ; appui long : [onLong]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvPressable(onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float = 1f, label: String? = null, enabled: Boolean = true, onLong: (() -> Unit)? = null, selected: Boolean? = null, onFocus: ((Boolean) -> Unit)? = null, content: @Composable (Boolean) -> Unit) {
+fun TvPressable(onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float = 1f, label: String? = null, enabled: Boolean = true, onLong: (() -> Unit)? = null, selected: Boolean? = null, inert: Boolean = false, onFocus: ((Boolean) -> Unit)? = null, content: @Composable (Boolean) -> Unit) {
     val i = remember { MutableInteractionSource() }
     // Pas la source d'interactions : un focus demandé dès la première image lui échappe.
     var focused by remember { mutableStateOf(false) }
     val still = LocalReduced.current || LocalFrozen.current != null
     val s by animateFloatAsState(if (focused) grow else 1f, if (still) snap() else tween(320, easing = KnTokens.Curves.out), label = "foyer")
     if (onFocus != null) androidx.compose.runtime.LaunchedEffect(focused) { onFocus(focused) }
+    val under = covered()
     Box(
-        modifier.graphicsLayer { scaleX = s; scaleY = s }.onFocusChanged { focused = it.isFocused }
-            .combinedClickable(i, null, enabled, role = Role.Button, onLongClick = onLong, onClick = onClick)
-            .semantics { if (label != null) contentDescription = label; if (selected != null) this.selected = selected },
+        modifier.graphicsLayer { scaleX = s; scaleY = s }.remembered().onFocusChanged { focused = it.isFocused }
+            .combinedClickable(i, null, enabled, role = Role.Button, onLongClick = onLong?.let { { if (!under()) it() } }, onClick = { if (!under()) onClick() })
+            .semantics { if (label != null) contentDescription = label; if (selected != null) this.selected = selected; if (inert) disabled() },
         propagateMinConstraints = true,
     ) { content(focused) }
 }

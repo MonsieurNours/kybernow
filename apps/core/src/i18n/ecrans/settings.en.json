@@ -200,7 +200,7 @@
     },
     "directe": {
       "label": "Direct connection away from home",
-      "help": "The picture takes the shortest path, without going through the relay. In return, the other device can see your IP address."
+      "help": "The picture takes the shortest path. In return, this device and the computer can see each other’s IP address."
     },
     "invrelais": {
       "label": "Your guests",
@@ -257,6 +257,10 @@
     "eveille": {
       "label": "Stay awake during a session",
       "help": "The computer doesn’t go to sleep while a device is connected."
+    },
+    "inactives": {
+      "label": "Inactive sessions",
+      "help": "Closed after this long without any input, so a forgotten session doesn’t keep the computer busy. A notice warns you first."
     },
     "demarrer": {
       "label": "Start the Station with the computer",
@@ -550,6 +554,12 @@
     "batterie": {
       "0": "Lighten",
       "1": "Keep"
+    },
+    "inactives": {
+      "0": "Never",
+      "1": "15 min",
+      "2": "30 min",
+      "3": "60 min"
     }
   },
   "button": {
@@ -646,6 +656,7 @@
     "essai": "black screen rescue",
     "reveil": "wake on lan wol mac sleep",
     "eveille": "sleep",
+    "inactives": "inactivity idle close forgotten away timer",
     "demarrer": "startup boot",
     "ouvrir": "steam big picture playnite launch priority",
     "partage": "code guest share friend",

@@ -143,9 +143,9 @@ impl SigningKeys {
         if !path.exists() {
             std::fs::create_dir_all(dir).with_context(|| format!("dossier de la clé {}", dir.display()))?;
             let der = Signer::generate_pkcs8().map_err(|e| anyhow::anyhow!("clé de signature : {e}"))?;
-            super::store::create_private(&path).with_context(|| format!("clé de signature {}", path.display()))?;
-            std::fs::write(&path, &der).with_context(|| format!("clé de signature {}", path.display()))?;
-            tracing::info!(fichier = %path.display(), "clé de signature des jetons créée");
+            if super::store::create_whole(&path, der.as_ref()).with_context(|| format!("clé de signature {}", path.display()))? {
+                tracing::info!(fichier = %path.display(), "clé de signature des jetons créée");
+            }
         }
         let read = |p: &Path| -> Result<Signer> {
             let der = std::fs::read(p).with_context(|| format!("clé de signature {}", p.display()))?;

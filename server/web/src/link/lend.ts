@@ -7,6 +7,7 @@ import { LendRefusal, type BorrowAnswer, type BorrowRequest, type LendBeat } fro
 import { measureRefresh, screenMode, type Mode } from './device'
 import { autoCaps } from './share'
 import { t } from '../lib/i18n/index.svelte'
+import { kept } from '../lib/kept'
 
 /** Ce que reçoit une session d'emprunt : ce qui ouvre le prêt, le prénom, l'hôte s'il est connu, et la réponse si elle est déjà là. */
 export interface BorrowStart {
@@ -50,7 +51,7 @@ export interface SavedAccount {
  * retenu par une version d'avant, sans date, compte à partir d'aujourd'hui. */
 export function readAccounts(now = Date.now()): Record<string, SavedAccount> {
   try {
-    const raw = localStorage.getItem(ACCOUNTS_KEY)
+    const raw = kept.getItem(ACCOUNTS_KEY)
     const v = raw ? JSON.parse(raw) : {}
     if (!v || typeof v !== 'object') return {}
     let changed = false
@@ -63,7 +64,7 @@ export function readAccounts(now = Date.now()): Record<string, SavedAccount> {
         changed = true
       }
     }
-    if (changed) localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(v))
+    if (changed) kept.setItem(ACCOUNTS_KEY, JSON.stringify(v))
     return v
   } catch {
     return {}
@@ -84,7 +85,7 @@ export function saveAccount(login: string, account: { host?: string; computer?: 
     if (account.password === null) delete next.password
     else if (account.password !== undefined) next.password = account.password
     all[login] = next
-    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(all))
+    kept.setItem(ACCOUNTS_KEY, JSON.stringify(all))
   } catch {
     // Sans stockage, rien n'est retenu.
   }
@@ -109,7 +110,7 @@ function fingerprint(s: string): string {
 /** Le prêt de ce navigateur vit : retenu, avec l'heure du dernier signe de vie. */
 export function markActive(req: BorrowRequest) {
   try {
-    localStorage.setItem(ACTIVE_KEY, JSON.stringify({ key: lendKey(req), at: Date.now() }))
+    kept.setItem(ACTIVE_KEY, JSON.stringify({ key: lendKey(req), at: Date.now() }))
   } catch {
     // Sans stockage : « Revenir » n'est proposé que dans cette page.
   }
@@ -117,7 +118,7 @@ export function markActive(req: BorrowRequest) {
 
 export function clearActive() {
   try {
-    localStorage.removeItem(ACTIVE_KEY)
+    kept.removeItem(ACTIVE_KEY)
   } catch {
     // idem
   }
@@ -126,10 +127,10 @@ export function clearActive() {
 /** Ce navigateur a un prêt en cours pour ce compte (ou ce code), quitté depuis moins de 15 min. */
 export function isActive(req: { code: string } | { login: string }): boolean {
   try {
-    const v = JSON.parse(localStorage.getItem(ACTIVE_KEY) ?? 'null')
+    const v = JSON.parse(kept.getItem(ACTIVE_KEY) ?? 'null')
     if (v && !(Date.now() - Number(v.at) < COME_BACK_MS)) {
       // Passé les 15 min, le prêt ne se reprend plus : rien n'en reste.
-      localStorage.removeItem(ACTIVE_KEY)
+      kept.removeItem(ACTIVE_KEY)
       return false
     }
     return v?.key === lendKey(req)

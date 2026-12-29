@@ -8,7 +8,6 @@ import fr.leslignesclaires.kybernow.block.CrystalSteps
 import fr.leslignesclaires.kybernow.session.bar.HandleView
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import android.content.pm.ActivityInfo
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -51,13 +50,12 @@ import fr.leslignesclaires.kybernow.playstation.PsKeys
 import fr.leslignesclaires.kybernow.playstation.PsRemote
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.playstation.PsHdr
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -126,6 +124,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        KyberNowApp.instance.sessions.update { it + 1 }
         console = intent.getStringExtra(EXTRA_CONSOLE)?.let { app.ps.store.console(it) } ?: run { finish(); return }
         address = intent.getStringExtra(EXTRA_ADDRESS) ?: console.address
         if (intent.getBooleanExtra(EXTRA_REMOTE, false)) remote = app.takeRemote() ?: run { finish(); return }
@@ -395,6 +394,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     override fun onDestroy() {
         super.onDestroy()
+        KyberNowApp.instance.sessions.update { it - 1 }
         wifi.release()
         if (!::state.isInitialized) return
         if (::haptics.isInitialized) haptics.stop()
@@ -457,7 +457,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
             val again = { leave(Handovers.Then.AGAIN) }
             val reason = e.error.orEmpty()
             if (state.firstImageAt.get() != 0L) Problems(t, console.name, home).stopped(reason, again)
-            else Problems(t, console.name, home).failed(getString(R.string.session_failed), reason, again)
+            else Problems(t, console.name, home).failed(if (reason == getString(R.string.ps_end_decoder)) t.link("errors.noPicture.title") else getString(R.string.session_failed), reason, again)
         }
     }
 

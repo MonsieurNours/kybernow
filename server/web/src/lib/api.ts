@@ -623,10 +623,28 @@ export interface RelayStatus {
   via_relay?: boolean
   /** Clés d'Admin à distance (Admin 0.11.8, STWIN-17 ; absent d'un Admin plus ancien) : `added`, `used` en secondes
    * Unix ; `current` faux : une clé d'un ancien relais. */
-  remote_keys?: { id: string; name: string; added: number; used: number | null; current: boolean; detached?: boolean }[]
-  /** Les clés gardées à part (0.90) : celles qui attendent d'être confirmées, ici, avant de servir. */
-  /** `suspended` : pourquoi (`foreign`, `lost`) ; `certificates` : les numéros à montrer avant de reprendre. */
-  screen?: { suspended?: string | null; certificates?: string[]; keys: { id: string; name: string; added: number; usage: 'admin' | 'screen'; confirmed: boolean; person: string | null; code: string | null }[] }
+  remote_keys?: { id: string; name: string; added: number; used: number | null; current: boolean; detached?: boolean; person?: string | null }[]
+  /** L'écran dans un navigateur (docs/ouvrir-dans-le-navigateur.md). `keys` : les clés d'écran, et toutes celles qui
+   * attendent d'être confirmées, ici, avant de servir. `suspended` : pourquoi (`foreign`, `lost`) ; `certificates` : les
+   * numéros à montrer avant de reprendre. `browsers` : ceux qui l'ont ouvert. */
+  screen?: {
+    suspended?: string | null
+    certificates?: string[]
+    keys: { id: string; name: string; added: number; used?: number | null; current?: boolean; usage: 'admin' | 'screen'; confirmed: boolean; person: string | null; code: string | null }[]
+    browsers?: ScreenBrowser[]
+  }
+}
+
+/** Un navigateur, pour un compte. `blocked` : lui seul ; `account_blocked` : le compte entier, apps comprises. */
+export interface ScreenBrowser {
+  id: string
+  account: string
+  person: string
+  name: string
+  last: number
+  blocked: boolean
+  account_blocked: boolean
+  open: boolean
 }
 
 /**
@@ -1066,7 +1084,12 @@ export const api = {
   /** `server` vide : pas de relais ; adresse invalide : `400` avec le texte d'Admin. */
   setRelay: (changes: { server?: string; remote_access?: boolean; remote_admin?: boolean; direct?: boolean }) => request<RelayStatus>('PUT', '/api/relay', changes),
   /** « Ajouter une clé » : le lien d'ajout (QR code), une fois, 10 minutes ; sur le réseau seulement. */
-  addRemoteKey: (password: string) => request<{ url: string; expires: number }>('POST', '/api/relay/keys', { password }),
+  addRemoteKey: (password: string, who: { account?: string; usage?: 'admin' | 'screen' } = {}) => request<{ url: string; expires: number }>('POST', '/api/relay/keys', { password, ...who }),
+  /** Pour qui une clé peut être ajoutée ; `partial` : d'autres personnes ont un droit et ne sont pas nommées. */
+  keyPeople: () => request<{ people: { account: string; name: string }[]; partial: boolean }>('GET', '/api/relay/people'),
+  /** Une clé d'Admin déjà là est celle de cette personne. */
+  linkRemoteKey: (id: string, password: string, account: string) => request<RelayStatus>('PUT', `/api/relay/keys/${encodeURIComponent(id)}/account`, { password, account }),
+  blockBrowser: (b: { account: string; browser: string }, blocked: boolean, whole = false) => request<RelayStatus>('POST', '/api/relay/screen/block', { ...b, blocked, whole }),
   confirmRemoteKey: (id: string) => request<RelayStatus>('POST', `/api/relay/keys/${encodeURIComponent(id)}/confirm`),
   resumeScreen: (password: string, certificates: string[]) => request<RelayStatus>('POST', '/api/relay/screen/resume', { password, certificates }),
   removeRemoteKey: (id: string) => request<RelayStatus>('DELETE', `/api/relay/keys/${encodeURIComponent(id)}`),

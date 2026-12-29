@@ -200,7 +200,7 @@
     },
     "directe": {
       "label": "Connexion directe hors de chez vous",
-      "help": "L’image prend le chemin le plus court, sans passer par le relais. En échange, votre adresse IP devient visible par l’autre appareil."
+      "help": "L’image prend le chemin le plus court. En échange, cet appareil et l’ordinateur voient l’adresse IP l’un de l’autre."
     },
     "invrelais": {
       "label": "Vos invités",
@@ -257,6 +257,10 @@
     "eveille": {
       "label": "Rester éveillé pendant une session",
       "help": "L’ordinateur ne se met pas en veille tant qu’un appareil est connecté."
+    },
+    "inactives": {
+      "label": "Sessions inactives",
+      "help": "Fermées après ce temps sans un geste, pour qu’une session oubliée n’occupe pas l’ordinateur. Un avis prévient avant."
     },
     "demarrer": {
       "label": "Démarrer la Station avec l’ordinateur",
@@ -550,6 +554,12 @@
     "batterie": {
       "0": "Alléger",
       "1": "Garder"
+    },
+    "inactives": {
+      "0": "Jamais",
+      "1": "15 min",
+      "2": "30 min",
+      "3": "60 min"
     }
   },
   "button": {
@@ -646,6 +656,7 @@
     "essai": "écran noir secours rallumer",
     "reveil": "wake on lan wol mac veille",
     "eveille": "veille dormir",
+    "inactives": "inactivité fermer oublié absent minuterie",
     "demarrer": "démarrage",
     "ouvrir": "steam big picture playnite lancer priorité",
     "partage": "code invité share ami",

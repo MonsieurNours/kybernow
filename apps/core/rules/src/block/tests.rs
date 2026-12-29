@@ -317,3 +317,24 @@ fn au_bord_sans_deplacement_en_mouvement_reduit() {
     b.move_to(at, EDGE_MOVE);
     assert_eq!(b.place(), at);
 }
+
+/// Le test du profil Auto : la coupe s'écarte d'une part et y reste, sans
+/// plonger ; aucune image derrière le bloc.
+#[test]
+fn ecarte_sans_plonger() {
+    let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { x: 195.0, y: 122.0, side: 118.0 });
+    b.set_surface(390.0, 244.0, 3.0);
+    b.set_backdrop(false);
+    b.set_picture(Some((1920.0, 1080.0)));
+    b.split(0.4, 600.0);
+    let mut f = b.tick(0.0);
+    for ms in 1..=40 {
+        f = b.tick(f64::from(ms) * 25.0);
+    }
+    assert_eq!((f.n[6], f.n[8], f.phase), (0.4, 0.0, Phase::Rest));
+    // Refermée, puis une vraie ouverture : la coupe écartée ne gêne pas.
+    b.split(0.0, 0.0);
+    b.open();
+    b.split(0.4, 0.0);
+    assert_eq!(b.beam_and_opening().1, 0.0);
+}

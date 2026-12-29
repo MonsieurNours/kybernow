@@ -11,6 +11,8 @@ import fr.leslignesclaires.kybernow.BuildConfig
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.core.StationInfo
+import fr.leslignesclaires.kybernow.core.StationKept
+import fr.leslignesclaires.kybernow.core.StationMay
 import fr.leslignesclaires.kybernow.core.StationOffer
 import fr.leslignesclaires.kybernow.core.BorrowAsk
 import fr.leslignesclaires.kybernow.core.BorrowReply
@@ -112,8 +114,20 @@ data class HostStatus(
     val accountRefused: Boolean = false,
     val certificateChanged: Boolean = false,
     val away: Boolean = false,
+    /** Hors de chez soi : ce que l'ordinateur a dit de lui par le relais ([AppModel.look]) ; l'accueil n'y demande que la présence. */
+    val far: HostInfo? = null,
+    /** Pourquoi [far] n'a pas pu être lu ; nul : pas encore essayé, ou lu. */
+    val farError: String? = null,
 ) {
     val checked get() = online != null
+    /** Ce que l'ordinateur a dit de lui, par le chemin du moment. */
+    val known get() = info ?: far
+
+    /** Ce que l'ordinateur vient de répondre par le relais : un refus ferme ce qui était ouvert, une coupure garde ce qui a été lu. */
+    fun heardAway(reply: Reply<HostInfo>) = when (reply) {
+        is Reply.Ok -> copy(far = reply.value, farError = null)
+        is Reply.Failed -> copy(far = far.takeIf { !reply.unauthorized }, farError = reply.message)
+    }
 }
 
 /**
@@ -420,6 +434,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 
+    /** La console de cet ordinateur, par son chemin du moment ; nulle s'il n'est plus là. */
+    fun console(id: String): ConsoleClient? = hosts.value.firstOrNull { it.id == id }?.let { testConsole(it, _status.value[id]?.away == true) }
+
     /** « Réessayer » : « Recherche… » le temps d'interroger Admin de nouveau. */
     fun retry(id: String) {
         val h = hosts.value.firstOrNull { it.id == id } ?: return
@@ -472,6 +489,36 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun poll(h: Host) = viewModelScope.launch { check(h) }
 
+    /** Vu chez le relais : ce qu'il a déjà dit par là reste, d'un sondage à l'autre. */
+    private fun seenAway(id: String): HostStatus = _status.value[id].let { HostStatus(online = true, away = true, far = it?.far, farError = it?.farError) }
+
+    /**
+     * Relit ce que l'ordinateur dit de lui, par le chemin du moment : ses droits, sa Station. Les réglages le demandent à
+     * l'ouverture, au retour dans l'app et après un refus.
+     */
+    suspend fun look(id: String) {
+        val h = hosts.value.firstOrNull { it.id == id } ?: return
+        if (_status.value[id]?.away != true) { check(h); return }
+        val reply = console(id)?.use { it.info() } ?: return
+        // Revenu sur le réseau entre-temps : le sondage en dit plus.
+        val st = _status.value[id]?.takeIf { it.away } ?: return
+        when (reply) {
+            is Reply.Ok -> heardAway(id, reply.value)
+            is Reply.Failed -> when {
+                reply.accountSignedOut -> h.account?.let { kn.accounts.signedOut(it.key, reply.message) }
+                reply.accountComputerGone -> kn.accounts.computerGone(h, reply.message)
+                else -> _status.value = _status.value + (id to st.heardAway(reply))
+            }
+        }
+    }
+
+    private fun heardAway(id: String, info: HostInfo) {
+        val st = _status.value[id]?.takeIf { it.away } ?: return
+        _status.value = _status.value + (id to st.heardAway(Reply.Ok(info)))
+        info.station?.let { store.keepStationAway(id, StationKept(it, info.rights.update)) }
+        hosts.value.firstOrNull { it.id == id }?.let(::refreshOffer)
+    }
+
     /**
      * Interroge Admin une fois et range ce qu'il dit : l'état, et ce qui se garde avec l'ordinateur
      * (système, carte graphique, cartes réseau pour le réveil, accès propre à l'appareil).
@@ -485,7 +532,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Reply.Failed -> {
                 val answered = reply.unauthorized || reply.certificateChanged
                 // Rien ne répond sur le réseau : peut-être hors de chez soi, l'ordinateur connecté au relais.
-                if (!answered && reachableByRelay(h)) HostStatus(online = true, away = true)
+                if (!answered && reachableByRelay(h)) seenAway(h.id)
                 else HostStatus(online = answered, accountRefused = reply.unauthorized, certificateChanged = reply.certificateChanged)
             }
         }
@@ -545,7 +592,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         val st = when {
             reply is Reply.Ok -> HostStatus(true, reply.value)
-            byRelay?.await() ?: reachableByRelay(h) -> HostStatus(online = true, away = true)
+            byRelay?.await() ?: reachableByRelay(h) -> seenAway(h.id)
             else -> HostStatus(online = false)
         }
         _status.value = _status.value + (h.id to st)
@@ -583,7 +630,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _lendErrors.value = _lendErrors.value - id
         viewModelScope.launch {
             when (val r = client(h).use { it.lendTakeBack(now) }) {
-                is Reply.Ok -> _lend.value = r.value?.let { _lend.value + (id to it) } ?: (_lend.value - id)
+                // Rendu : l'accueil, ses droits et sa Station sont relus tout de suite, pas au prochain sondage.
+                is Reply.Ok -> { _lend.value = r.value?.let { _lend.value + (id to it) } ?: (_lend.value - id); if (r.value?.lent != true) poll(h) }
                 is Reply.Failed -> _lendErrors.value = _lendErrors.value + (id to r.message)
             }
         }
@@ -867,6 +915,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (back) _woken.tryEmit(h.name)
             _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to WakeNote.Silent(by, outcome.optString("silent")))
             _waking.value = _waking.value - id
+            // Le temps d'un réveil, on regarde ailleurs : un avis bref dit que l'ordinateur est là.
         }
     }
 
@@ -905,12 +954,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun station(id: String, action: StationAction, force: Boolean = false) {
         val h = hosts.value.firstOrNull { it.id == id } ?: return
         if (_station.value[id] is StationTask.Working) return
-        // Par le relais (« Hors de chez vous »), jamais de redémarrage ni de mise à jour : l'interface ne les propose pas.
-        if (_status.value[id]?.away == true) return
-        val target = _status.value[id]?.info?.station?.update?.version
+        val st = _status.value[id]
+        val kept = store.stationAway(id)
+        val may = StationMay.of(st?.known?.rights, st?.known?.station, st?.away == true, kept)
+        // Jamais une action sans suite : un droit qui manque se dit.
+        if (!(if (action == StationAction.RESTART) may.restart else may.update)) {
+            val why = if (st?.away == true) getApplication<Application>().getString(R.string.station_via_relay) else st?.known?.rights?.text.orEmpty()
+            setStation(id, if (why.isEmpty()) StationTask.Failed(StationFailure.TOO_OLD) else StationTask.Failed(StationFailure.OTHER, why))
+            return
+        }
+        val console = console(id) ?: return
+        val target = (st?.known?.station ?: kept?.station)?.update?.version
         setStation(id, StationTask.Working(action, target.takeIf { action == StationAction.UPDATE }))
         viewModelScope.launch {
-            val reply: Reply<String?> = client(h).use { c ->
+            val reply: Reply<String?> = console.use { c ->
                 when (action) {
                     StationAction.RESTART -> when (val r = c.stationRestart(kn.device.id, force)) {
                         is Reply.Ok -> Reply.Ok(null)
@@ -964,23 +1021,49 @@ class AppModel(app: Application) : AndroidViewModel(app) {
      * Cet appareil peut mettre la Station à jour : un ordinateur ajouté avec son compte Kyber (appairé, ou un compte
      * saisi), ou un ordinateur d'un compte KyberNow avec le droit « Administrer » (`admin`).
      */
-    private fun mayUpdate(h: Host): Boolean = !h.fromAccount || kn.accounts.computerOf(h)?.can("admin") == true
+    private fun mayUpdate(h: Host): Boolean =
+        // L'ordinateur le dit lui-même quand il répond sur le réseau.
+        _status.value[h.id]?.info?.rights?.update ?: (!h.fromAccount || kn.accounts.computerOf(h)?.can("admin") == true)
 
     private fun offer(h: Host, st: HostStatus?): StationOffer {
         val away = st?.away == true
-        // Par le relais, l'app ne lit pas `info` : la dernière annonce lue sur le réseau.
-        val station = st?.info?.station ?: if (away) lastStation[h.id] else null
-        return StationOffer.evaluate(station, mayUpdate(h), st?.online == true, away, !homeShown, store.stationMemory(h.id), appVersion)
+        // Par le relais, l'annonce lue une fois par jour ([lookAway]), sinon la dernière lue sur le réseau.
+        val kept = if (away) store.stationAway(h.id) else null
+        val station = st?.info?.station ?: kept?.station ?: if (away) lastStation[h.id] else null
+        return StationOffer.evaluate(station, mayUpdate(h), st?.online == true, away, !homeShown, store.stationMemory(h.id), appVersion, awayUpdate = kept?.canUpdate == true)
     }
 
     /** Recalcule le bandeau, la puce et l'avis de [h] ; demande à la Station de vérifier quand il le faut. */
     private fun refreshOffer(h: Host) {
         val st = _status.value[h.id]
-        st?.info?.station?.let { lastStation[h.id] = it }
+        st?.info?.station?.let { s ->
+            lastStation[h.id] = s
+            // Mise à jour chez soi : l'annonce gardée pour dehors ne la propose plus.
+            store.stationAway(h.id)?.let { store.keepStationAway(h.id, it.copy(station = s)) }
+        }
         val o = offer(h, st)
         _offers.value = _offers.value + (h.id to o)
-        // Jamais par le relais : la vérification attend le retour sur le réseau.
-        if (o.shouldCheck && st?.away != true) stationCheck(h)
+        if (st?.away == true) lookAway(h) else if (o.shouldCheck) stationCheck(h)
+    }
+
+    /** « Hors de chez vous » : l'annonce de la Station, lue par le relais ; le cœur ne la lit qu'une fois par jour, jamais en session. */
+    private fun lookAway(h: Host) {
+        if (!homeShown || h.id in checking.value) return
+        val console = console(h.id) ?: return
+        checking.value = checking.value + h.id
+        viewModelScope.launch {
+            try {
+                val r = console.use { it.stationAway(store.stationMemory(h.id), appVersion) }
+                val now = hosts.value.firstOrNull { it.id == h.id } ?: return@launch
+                store.setStationMemory(h.id, r.memory)
+                r.station?.let {
+                    store.keepStationAway(h.id, StationKept(it, r.canUpdate))
+                    _offers.value = _offers.value + (h.id to offer(now, _status.value[h.id]))
+                }
+            } finally {
+                checking.value = checking.value - h.id
+            }
+        }
     }
 
     /**
@@ -1090,10 +1173,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         delay(3000)
         while (System.currentTimeMillis() - start < 240_000) {
             val h = hosts.value.firstOrNull { it.id == id } ?: return
-            when (val reply = client(h).use { it.info() }) {
+            // Par le chemin du moment : de loin aussi, la Station est suivie jusqu'à son retour.
+            val far = _status.value[id]?.away == true
+            when (val reply = (console(id) ?: client(h)).use { it.info() }) {
                 is Reply.Ok -> {
-                    _status.value = _status.value + (id to HostStatus(true, reply.value))
-                    refreshOffer(h)
+                    if (far) heardAway(id, reply.value) else { _status.value = _status.value + (id to HostStatus(true, reply.value)); refreshOffer(h) }
                     val st = reply.value.station
                     val busy = st?.restarting == true || st?.update?.installing == true
                     val back = when {

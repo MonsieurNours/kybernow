@@ -58,7 +58,7 @@ private fun Tv(s: Shot, items: List<StageItem>, at: Int = 0, focus: TvFocus = Tv
 
 internal fun tvScreens() = with(VitrineScreens) {
     add("tv.connexion") { s, d -> Tv(s, d.items(texts()), connecting = Connecting(d.name("main"), steps(1))) }
-    add("tv.connexion.titre") { s, d -> Tv(s, d.items(texts()).map { it.copy(picture = d.title("col")) }, connecting = Connecting("Col de Minuit", steps(1), texts().link("titles.sur", "n" to d.name("main")))) }
+    add("tv.connexion.titre") { s, d -> Tv(s, d.items(texts()).map { it.copy(picture = d.title("cap")) }, connecting = Connecting("Cap Mistral", steps(1), texts().link("titles.sur", "n" to d.name("main")))) }
     for (k in listOf("m1", "m2", "m4", "m5", "s1")) add("bienvenue.tele.$k") { s, d -> Tv(s, plain(d.items(texts()), k == "m2", texts()), banner = banners(texts(), d.name("main")).getValue(k)) }
     add("tv.accueil") { s, d -> Tv(s, d.tv(texts())) }
     add("tv.accueil.titres") { s, d -> Tv(s, d.tv(texts()), focus = TvFocus.Titles) }
