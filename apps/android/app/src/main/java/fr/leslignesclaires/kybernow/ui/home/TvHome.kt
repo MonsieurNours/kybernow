@@ -160,7 +160,14 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                         .onFocusChanged { low = it.hasFocus }
                         .focusProperties {
                             onEnter = { above = windows?.last }
-                            onExit = { if (requestedFocusDirection == FocusDirection.Up) above?.requestFocus() }
+                            // Au bout de la rangée, on s'arrête : à droite du dernier, le focus partait en haut de la page.
+                            onExit = {
+                                when (requestedFocusDirection) {
+                                    FocusDirection.Up -> above?.requestFocus()
+                                    FocusDirection.Left, FocusDirection.Right, FocusDirection.Down -> cancelFocusChange()
+                                    else -> {}
+                                }
+                            }
                         }.focusGroup(),
                     Arrangement.spacedBy(18.dp),
                 ) {
