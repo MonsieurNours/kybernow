@@ -46,13 +46,13 @@ Kyber ne demande rien à l'encodeur, sauf une image clé au début, après une p
 
 | `code` | Quand | Texte (link-ui) |
 |---|---|---|
-| `disabled` | coupé dans Admin | « L'enregistrement est coupé sur cet ordinateur (Admin › Enregistrements). » |
+| `disabled` | coupé dans Admin | « L'enregistrement est coupé sur cet ordinateur (Admin › Dépannage › Enregistrements). » |
 | `not_in_session` | l'appelant n'est pas l'appareil en session | « Seul l'appareil en session peut enregistrer. » |
 | `no_session` | personne en session | « Aucune session à enregistrer. » |
 | `lent` | ordinateur prêté | « {prénom} utilise l'ordinateur. » |
 | `codec` | PyroWave ou AV1 | « PyroWave et AV1 ne s'enregistrent pas : passez en HEVC ou H.264. » |
 | `disk_full` | moins de 2 Go | « Moins de 2 Go libres sur l'ordinateur : impossible d'enregistrer. » |
-| `folder` | dossier impossible à créer | « Le dossier des enregistrements est inaccessible (Admin › Enregistrements). » |
+| `folder` | dossier impossible à créer | « Le dossier des enregistrements est inaccessible (Admin › Dépannage › Enregistrements). » |
 | `unavailable` | Kyber trop ancien (404) | « Kyber n'enregistre pas encore sur cet ordinateur : mettez à jour KyberNow Station. » |
 | `failed` | autre | « L'enregistrement n'a pas pu commencer. » |
 

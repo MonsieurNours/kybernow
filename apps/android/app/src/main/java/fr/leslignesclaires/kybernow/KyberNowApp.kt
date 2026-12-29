@@ -35,6 +35,9 @@ class KyberNowApp : Application() {
     /** Accueil au premier lancement et incitation au compte KyberNow (docs/link-ui.md, « Accueil et compte KyberNow »). */
     lateinit var welcome: fr.leslignesclaires.kybernow.model.WelcomeStore
         private set
+    /** « Apparence » de l'app. */
+    lateinit var appearance: fr.leslignesclaires.kybernow.ui.AppearanceStore
+        private set
     /** Consoles PlayStation : comptes, associations, recherche (docs/playstation.md). */
     lateinit var ps: fr.leslignesclaires.kybernow.playstation.PlayStations
         private set
@@ -121,6 +124,7 @@ class KyberNowApp : Application() {
         instance = this
         // Le journal d'abord (AND-01) : une exception ou une panique dès le lancement y est notée.
         fr.leslignesclaires.kybernow.model.Journal.install(this)
+        appearance = fr.leslignesclaires.kybernow.ui.AppearanceStore(this)
         hosts = HostStore(this)
         gamepads = Gamepads(this)
         discovery = Discovery(this)
@@ -143,6 +147,12 @@ class KyberNowApp : Application() {
         updates = fr.leslignesclaires.kybernow.update.Updates(this).also { it.start() }
         // PyroWave : la sonde du lancement (device Vulkan, image de test), hors du fil principal.
         Thread({ fr.leslignesclaires.kybernow.model.PyroWave.probe() }, "kybernow-pyrowave").start()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Cachée, l'app rend les textures du bloc ; elles se relisent en une trentaine de millisecondes.
+        if (level >= TRIM_MEMORY_BACKGROUND) fr.leslignesclaires.kybernow.block.CrystalBlockView.trim()
     }
 
     /** `fr` ou `en` : réglage de l'app (Auto / Français / English), sinon le système. */

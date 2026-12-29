@@ -141,7 +141,7 @@
         <div>
           <h2>{a('account.chooseARelayFirst')}</h2>
           <p>{a('account.itIsTheRelayThat')}</p>
-          <div class="act"><Button icon="network" href={href('reseau')}>{a('account.viewTheNetwork')}</Button></div>
+          <div class="act"><Button icon="network" href={href('reseau/relais')}>{a('account.viewTheNetwork')}</Button></div>
         </div>
       </div>
     {:else if account}

@@ -4,7 +4,7 @@
 
 export const available = $state({
   /** Jeux et apps à l'accueil (fonction 3). */
-  titles: false,
+  titles: true,
   /** Recherche Ctrl+K (fonction 11). */
   palette: false,
   /** Cet appareil comme écran en plus (fonction 6). */

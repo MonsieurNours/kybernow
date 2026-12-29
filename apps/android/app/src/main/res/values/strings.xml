@@ -403,6 +403,7 @@
     <string name="keys_print">Print Screen</string>
     <string name="keys_task_manager">Task Manager</string>
     <string name="keys_escape">Esc</string>
+    <string name="keys_delete">Del</string>
     <string name="keys_ctrl_alt_del">Ctrl + Alt + Del</string>
     <string name="keys_ctrl_alt_del_short">Ctrl+Alt+Del</string>
     <string name="keys_win">⊞ key alone</string>

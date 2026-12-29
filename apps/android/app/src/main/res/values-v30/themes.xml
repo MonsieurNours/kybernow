@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- La session naît transparente au-dessus de l'accueil, y dessine le même bloc au même endroit, puis devient opaque
+         (SessionStage, setTranslucent). Avant Android 11, une activité ne sait pas le devenir : elle naît opaque. -->
+    <style name="Theme.KyberNow.Session">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

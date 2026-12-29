@@ -857,6 +857,19 @@ fn un_gestionnaire_dont_la_passkey_est_attendue_ne_gere_pas() {
     }
     let ana = w.account_id("ana@exemple.org");
     assert!(!w.acc.db().account(ana).unwrap().unwrap().suspended());
+    // Entré par le fournisseur d'identité : il gère, ici comme ses équipes. Une autre de ses sessions, non.
+    let team = w.acc.db().create_org("Atelier", Kind::Team, id, w.now()).unwrap();
+    let mut by_sso = w.browser_at("198.51.100.52");
+    by_sso.sign_in("chef@exemple.org", "lune verte et sel");
+    let page = |b: &mut Browser| b.get(&format!("/compte/organisation?id={}&lang=fr", team.public_id)).status;
+    let teams = |b: &mut Browser| txt(&b.post("/compte/organisation/inviter?lang=fr", &[("id", &team.public_id), ("email", "x@exemple.org"), ("role", "admin")])).contains("la passkey que vous aviez déjà");
+    assert!(teams(&mut by_sso) && call(&jar(&by_sso), false, "/gestion", &[]).status == 403);
+    let session = crate::accounts::token_hash(&by_sso.jar[crate::accounts::web::SESSION_COOKIE]);
+    let session = w.acc.db().session(&session, w.now()).unwrap().unwrap().id;
+    w.acc.db().set_session_sso(session, "https://idp.exemple.fr", "").unwrap();
+    assert_eq!((call(&jar(&by_sso), false, "/gestion", &[]).status, page(&mut by_sso)), (200, 200));
+    assert!(!teams(&mut by_sso));
+    assert!(teams(&mut b) && call(&jar(&b), false, "/gestion", &[]).status == 403);
     // Le mot de passe du gestionnaire ouvre, et change aussi le compte du gestionnaire.
     let r = call(&[], true, "/gestion/connexion", &pairs(&[("password", "cheval agrafe")]));
     let cookie = r.cookies[0].split(';').next().unwrap().split_once('=').unwrap().1.to_string();

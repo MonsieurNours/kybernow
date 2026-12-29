@@ -2809,6 +2809,7 @@ dependencies = [
  "android_logger",
  "cc",
  "jni 0.21.1",
+ "kybernow-block",
  "kybernow-core",
  "log",
  "ndk",

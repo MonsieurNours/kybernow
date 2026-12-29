@@ -10,7 +10,7 @@ This document is the shared contract of Admin, the Rust core, every Link app and
 
 ## What the user sees
 
-### In Admin (Link devices)
+### In Admin (Access)
 
 - **“Invitations”** section: “Invite a device…”. You give a **name** (“App Review”) and a **duration** (1, 7 or 30 days; 7 suggested).
 - Admin then shows the **code** (“123 456”), the **password** (`k7mq-p2xa-9fz3`, twelve unambiguous characters, shown **once only**), the expiry and the QR code of the apps' link.

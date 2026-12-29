@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow
 
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import android.os.Looper
 import androidx.compose.ui.test.assertHasClickAction
@@ -134,45 +137,50 @@ class RecordingTest {
 
     @Test
     fun withoutRecording_nothingIsShown() {
-        show(FormFactor.PHONE, ui { barOpen = true })
+        show(FormFactor.PHONE, ui { barOpen = true; panel = Panel.SHARE })
+        rule.onNodeWithText("Prêter").assertExists()
         rule.onNodeWithText("Enregistrer").assertDoesNotExist()
         rule.onNodeWithText("Enregistrement", substring = true).assertDoesNotExist()
     }
 
     @Test
     fun theHostsBar_hasRecord_thenStop_andThePillStaysOnTheImage() {
-        val ui = ui { barOpen = true }
+        val ui = ui { barOpen = true; panel = Panel.SHARE; shareTab = 2 }
         ui.state.recording.value = RecordingState.parse(json(active = false), now)
         show(FormFactor.PHONE, ui)
-        rule.onNodeWithText("Enregistrer").assertHasClickAction().performClick()
+        // L'onglet, puis le bouton.
+        rule.onAllNodesWithText("Enregistrer")[1].assertHasClickAction().performClick()
         assertEquals(listOf("enregistrer"), actions.calls)
         ui.state.recording.value = RecordingState.parse(json(active = true), now)
-        rule.onNodeWithText("Arrêter l'enregistrement").assertHasClickAction()
-        rule.onNodeWithText("Enregistrement · 02:14").assertExists()
-        // La barre fermée : la pastille reste.
+        rule.onNodeWithText("Arrêter l’enregistrement").assertHasClickAction()
+        rule.onNodeWithText("02:14").assertExists()
+        // Le tiroir revenu aux groupes, puis fermé : l'enregistrement en cours reste à l'écran.
+        ui.panel = null
+        rule.onNodeWithContentDescription("Enregistrement 02:14").assertHasClickAction()
         ui.barOpen = false
-        rule.onNodeWithText("Enregistrement · 02:14").assertExists()
+        rule.onNodeWithContentDescription("Enregistrement").assertExists()
     }
 
     @Test
     fun turnedOffInAdmin_theButtonStaysSelectable() {
-        val ui = ui { barOpen = true }
+        val ui = ui { barOpen = true; panel = Panel.SHARE }
         ui.state.recording.value = RecordingState.parse(json(active = false, allowed = false), now)
         show(FormFactor.PHONE, ui)
         rule.onNodeWithText("Enregistrer").assertHasClickAction().performClick()
-        assertEquals(listOf("enregistrer"), actions.calls)
+        rule.onNodeWithText("L'enregistrement est coupé sur cet ordinateur (Admin › Enregistrements).").assertExists()
+        assertTrue(actions.calls.isEmpty())
     }
 
     @Test
     fun theTvTile_saysOnTheComputer_thenTheTime() {
-        val ui = ui(tv = true) { menuOpen = true }
+        val ui = ui(tv = true) { menuOpen = true; panel = Panel.SHARE; shareTab = 2 }
         ui.state.recording.value = RecordingState.parse(json(active = false), now)
         show(FormFactor.TV, ui)
-        rule.onNodeWithText("Sur l'ordinateur").assertExists()
-        rule.onNodeWithText("Enregistrer").performClick()
+        rule.onNodeWithText("L’image et le son vont dans un fichier, sur l’ordinateur.", substring = true).assertExists()
+        rule.onAllNodesWithText("Enregistrer")[1].performClick()
         assertEquals(listOf("enregistrer"), actions.calls)
         ui.state.recording.value = RecordingState.parse(json(active = true), now)
-        rule.onNodeWithText("Arrêter l'enregistrement").assertExists()
+        rule.onNodeWithText("Arrêter l’enregistrement").assertExists()
         rule.onNodeWithText("02:14").assertExists()
     }
 
@@ -181,8 +189,9 @@ class RecordingTest {
         val ui = ui(guest = true) { barOpen = true }
         ui.state.recording.value = RecordingState.parse(json(active = true), now)
         show(FormFactor.PHONE, ui)
-        rule.onNodeWithText("Enregistrement").assertExists()
-        rule.onNodeWithText("Arrêter l'enregistrement").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Enregistrement").assertExists()
+        rule.onNodeWithText("Partager").assertDoesNotExist()
+        rule.onNodeWithText("Arrêter l’enregistrement").assertDoesNotExist()
         rule.onNodeWithText("Enregistrer").assertDoesNotExist()
     }
 }
