@@ -266,7 +266,7 @@
   },
   "share": {
     "display": "Écran {n}",
-    "disabled": "Le partage est coupé sur cet ordinateur (Admin › Appareils Link).",
+    "disabled": "Le partage est coupé sur cet ordinateur (Admin › Accès).",
     "inSession": "{name} est en session : le partage se lance depuis cet appareil.",
     "busy": "Une connexion est en cours sur cet ordinateur : partagez un écran une fois qu'elle est finie.",
     "notInSession": "Seul l'appareil en session peut partager cet ordinateur.",
@@ -331,7 +331,7 @@
   },
   "accounts": {
     "installerOnly": "réservé à l'installateur de KyberNow Station",
-    "off": "Cet ordinateur n'accepte pas les comptes KyberNow (Admin › Compte KyberNow).",
+    "off": "Cet ordinateur n'accepte pas les comptes KyberNow (Admin › Sécurité).",
     "notAttached": "Cet ordinateur n'est rattaché à aucun compte KyberNow.",
     "expired": "Jeton d'accès échu : l'app en redemande un au relais.",
     "badToken": "Jeton d'accès refusé ({reason}).",
@@ -347,9 +347,9 @@
     "badOrigin": "Adresse d'Admin illisible.",
     "alreadyAttached": "Cet ordinateur est déjà rattaché à un compte KyberNow : détachez-le d'abord dans Admin.",
     "badEnrollToken": "Jeton d'enrôlement refusé : il est inconnu, révoqué, échu ou a déjà servi pour toutes ses Stations.",
-    "remoteAdminOff": "Admin à distance est coupé sur cet ordinateur. Allumez-le dans Admin › Hors de chez vous, sur le réseau.",
+    "remoteAdminOff": "Admin à distance est coupé sur cet ordinateur. Allumez-le dans Admin › Sécurité, sur le réseau.",
     "remoteAdminE2e": "Cet ordinateur ne s'ouvre à distance que de bout en bout : passez par « Ouvrir Admin » dans KyberNow Share.",
-    "remoteAdminSuspended": "Admin à distance est suspendu sur cet ordinateur (chiffrement de bout en bout perdu, ou certificat inconnu). Rallumez-le dans Admin › Hors de chez vous, sur le réseau."
+    "remoteAdminSuspended": "Admin à distance est suspendu sur cet ordinateur (chiffrement de bout en bout perdu, ou certificat inconnu). Rallumez-le dans Admin › Sécurité, sur le réseau."
   },
   "linux": {
     "update": {
@@ -365,10 +365,10 @@
     }
   },
   "recording": {
-    "disabled": "L'enregistrement est coupé sur cet ordinateur (Admin › Enregistrements).",
+    "disabled": "L'enregistrement est coupé sur cet ordinateur (Admin › Dépannage › Enregistrements).",
     "noSession": "Aucune session à enregistrer.",
     "notInSession": "Seul l'appareil en session peut enregistrer.",
-    "folder": "Le dossier des enregistrements est inaccessible (Admin › Enregistrements).",
+    "folder": "Le dossier des enregistrements est inaccessible (Admin › Dépannage › Enregistrements).",
     "diskFull": "Moins de 2 Go libres sur l'ordinateur : impossible d'enregistrer.",
     "codec": "PyroWave et AV1 ne s'enregistrent pas : passez en HEVC ou H.264.",
     "failed": "L'enregistrement n'a pas pu commencer.",
@@ -397,7 +397,7 @@
     "loginButton": "Utiliser ma clé",
     "loginFailed": "Cette clé n'ouvre pas Admin sur cet ordinateur : réessayez avec une autre, ou ajoutez-la sur place.",
     "loginExpired": "Trop tard : rouvrez Admin depuis la console KyberNow.",
-    "none": "Aucune clé d'Admin à distance sur cet ordinateur. Ajoutez-en une sur place : Admin › Hors de chez vous › Admin à distance, « Ajouter une clé ».",
+    "none": "Aucune clé d'Admin à distance sur cet ordinateur. Ajoutez-en une sur place : Admin › Sécurité › Admin à distance, « Ajouter une clé ».",
     "waiting": "Suivez les indications de votre appareil…",
     "cancelled": "Annulé. Réessayez quand vous voulez.",
     "unsupported": "Ce navigateur ne sait pas utiliser de passkey.",
@@ -411,13 +411,13 @@
     "otherNetwork": "{name} n'est pas sur le même réseau que cet ordinateur.",
     "tooSoon": "Une demande vient de partir. Attendez {seconds} s avant la suivante.",
     "byChanged": "« Réveillé par » a été changé depuis : ce choix-là reste.",
-    "rightsUnsure": "Cet ordinateur ne sait plus quels appareils ont quels droits : ouvrez Admin, « Appareils Link ».",
+    "rightsUnsure": "Cet ordinateur ne sait plus quels appareils ont quels droits : ouvrez Admin, « Accès ».",
     "outdated": "Une déclaration plus récente a déjà été reçue.",
     "notSent": "Le signal de réveil n'est pas parti : vérifiez le réseau de cet ordinateur.",
     "full": "Au plus {max} ordinateurs : oubliez-en un d'abord."
   },
   "rights": {
-    "notTrusted": "Cet appareil n'est pas de confiance. Dans Admin, ouvrez « Appareils Link » et activez « Appareil de confiance ».",
+    "notTrusted": "Cet appareil n'est pas de confiance. Dans Admin, ouvrez « Accès » et activez « Appareil de confiance ».",
     "invited": "Cet appareil a été ajouté par une invitation : il peut se connecter, pas régler l'ordinateur.",
     "noRight": "Votre compte KyberNow n'a pas le droit d'administrer cet ordinateur.",
     "lent": "L'ordinateur est prêté à {name} : ses réglages attendent la fin du prêt.",

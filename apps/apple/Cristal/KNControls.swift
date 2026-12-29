@@ -439,18 +439,19 @@ struct KNMenuRow: View {
 struct KNPanelGround: ViewModifier {
     var radius: CGFloat = KN.Radius.card
     var chamfer: CGFloat = 0
+    var strong = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     func body(content: Content) -> some View {
         let shape = KNCutShape(radius: radius * u, chamfer: chamfer * u)
         content
-            .background { shape.fill(kn.surface).overlay { shape.strokeBorder(kn.line, lineWidth: 1) } }
+            .background { shape.fill(kn.surface).overlay { shape.strokeBorder(strong ? kn.lineStrong : kn.line, lineWidth: 1) } }
             .contentShape(shape)
     }
 }
 
 extension View {
-    func knPanel(radius: CGFloat = KN.Radius.card, chamfer: CGFloat = 0) -> some View { modifier(KNPanelGround(radius: radius, chamfer: chamfer)) }
+    func knPanel(radius: CGFloat = KN.Radius.card, chamfer: CGFloat = 0, strong: Bool = false) -> some View { modifier(KNPanelGround(radius: radius, chamfer: chamfer, strong: strong)) }
 }
 
 /// Un mot bref en bas de la fenêtre. Toujours sombre, quel que soit le thème.

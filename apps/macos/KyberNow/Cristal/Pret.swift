@@ -131,7 +131,10 @@ extension LendFacts {
         case .checking: (f.dot, f.state, f.actions) = (.waiting, LinkText.status(nil), [ask(lend("borrow"))])
         case .offline: (f.dot, f.state, f.text, f.dark) = (.off, lend("offline"), lend("theComputerIsSwitchedOff"), true)
             f.actions = [HomeAction(id: "retry", title: Ecran.link("home.retry"), icon: .update) { Task { await app.borrowed.refresh(c) } }]
-        case let .refused(why): (f.dot, f.state, f.text, f.actions) = (.warning, lend("available"), why, [ask(lend("borrow"))])
+        case let .refused(why):
+            (f.dot, f.state, f.text, f.actions) = (.warning, lend("available"), why, [ask(lend("borrow"))])
+            // Sa Station a changé : le retirer, puis l'ajouter de nouveau.
+            if app.borrowed.changed.contains(c.id) { f.actions = [HomeAction(id: "remove", title: LendText.removeComputer) { app.removeBorrowed(c) }] }
         case let .status(st):
             switch st.state {
             case .free: (f.state, f.text, f.actions) = (lend("available"), slot(st.slot), [ask(lend("borrow"))])

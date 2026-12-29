@@ -82,6 +82,8 @@ final class BorrowedStore: ObservableObject {
     @Published private(set) var states: [UUID: BorrowedState] = [:]
     /// Leur mot de passe a changé : « Emprunter » le demande au lieu d'échouer.
     @Published private(set) var needsPassword: Set<UUID> = []
+    /// Une autre Station répond à leur adresse : rien ne lui est envoyé.
+    private(set) var changed: Set<UUID> = []
     /// L'empreinte que présente une Station, sans rien lui envoyer.
     static var probe: (String, UInt16) async -> String? = { host, port in
         await ConsoleClient(host: host, port: port, username: "", password: "", fingerprint: nil).probeFingerprint()
@@ -316,6 +318,7 @@ final class BorrowedStore: ObservableObject {
             let status = try await Lend.status(target, login: computer.login, password: password)
             // Retiré pendant l'attente : rien n'est recréé pour lui (MAC-19).
             guard self.computer(computer.id) != nil else { return }
+            changed.remove(computer.id)
             states[computer.id] = .status(status)
             if var c = self.computer(computer.id), c.host != status.host || c.computer != status.computer {
                 c.host = status.host
@@ -325,6 +328,7 @@ final class BorrowedStore: ObservableObject {
         } catch let error as LendError where !error.unreachable {
             guard self.computer(computer.id) != nil else { return }
             if case .badCredentials = error { needsPassword.insert(computer.id) }
+            if case .certificateChanged = error { changed.insert(computer.id) } else { changed.remove(computer.id) }
             states[computer.id] = .refused(ShareText.sentence(error.localizedDescription))
         } catch {
             if self.computer(computer.id) != nil { states[computer.id] = .offline }

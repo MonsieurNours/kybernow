@@ -23,7 +23,7 @@ import Foundation
         await store.refresh(store.computer(c.id)!)
         check("une autre empreinte à la même adresse ne reçoit jamais le mot de passe", s.passwords == ["bon"])
         if case .refused? = store.states[c.id] { check("et la carte le dit", true) } else { check("et la carte le dit", false) }
-        check("ce n'est pas un mot de passe à retaper", !store.needsPassword.contains(c.id))
+        check("ce n'est pas un mot de passe à retaper, mais un ordinateur à retirer", !store.needsPassword.contains(c.id) && store.changed.contains(c.id))
 
         let link = LendInvite(host: "10.0.0.1", port: 9443, fingerprint: "ZZ", login: "sam")
         do { _ = try store.keep(link); check("un lien ne change pas une empreinte connue", false) } catch { check("un lien ne change pas une empreinte connue", error as? LendError == .certificateChanged) }

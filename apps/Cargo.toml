@@ -36,3 +36,22 @@ libkypc = { path = "../third_party/kyber-desktop/kysdk/kyutil/libkypc" }
 [profile.release]
 debug = 1
 strip = false
+
+# Mettre en page et dessiner un écran sans optimisation prend des secondes : les essais de l'interface de Linux et de LG
+# les jouent des centaines de fois.
+[profile.dev.package.kybernow-ui]
+opt-level = 2
+[profile.dev.package.taffy]
+opt-level = 2
+[profile.dev.package.tiny-skia]
+opt-level = 2
+[profile.dev.package.tiny-skia-path]
+opt-level = 2
+[profile.dev.package.harfrust]
+opt-level = 2
+[profile.dev.package.read-fonts]
+opt-level = 2
+[profile.dev.package.ttf-parser]
+opt-level = 2
+[profile.dev.package.png]
+opt-level = 2
