@@ -1104,6 +1104,8 @@ fn main() {
     enum Event {
         Line(String),
         Stop(i32),
+        /// Fin de l'entrée : Admin n'est plus là.
+        End,
     }
     let (tx, rx) = std::sync::mpsc::channel::<Event>();
     {
@@ -1119,7 +1121,8 @@ fn main() {
                 break;
             }
         }
-        // Fin de l'entrée (Admin arrêté) : le canal se ferme.
+        // Dit, pas déduit d'un canal fermé : le fil des signaux tient l'autre bout.
+        let _ = tx.send(Event::End);
     });
     let mut stdout = std::io::stdout();
     while let Ok(event) = rx.recv() {
@@ -1129,6 +1132,7 @@ fn main() {
                 log(&format!("signal {sig} : écrans rendus avant l'arrêt"));
                 break;
             }
+            Event::End => break,
         };
         if line.trim().is_empty() {
             continue;
