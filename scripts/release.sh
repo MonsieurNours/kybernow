@@ -450,7 +450,7 @@ rm -rf "$FLATPAK_SRC"
 
 # Dépendances de cargo téléchargées (après une fusion, un Cargo.lock nouveau).
 FETCH_FAIL=()
-for ws in apps server/admin server/tray server/installer server/relay apps/windows/setup; do
+for ws in apps server/admin server/tray server/tray/view server/installer server/relay apps/windows/setup; do
     [ -f "$ws/Cargo.lock" ] || continue
     (cd "$ws" && cargo fetch --locked --quiet > /dev/null 2>&1) || FETCH_FAIL+=("$ws")
 done

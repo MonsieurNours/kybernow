@@ -17,7 +17,8 @@
 #                                kybernow-station-home (installation, mise à jour, retrait)
 #     runtime/                   Kyber, avec son client web (webclient/)
 #     share/systemd-user/        services de l'utilisateur du paquet (chemins /usr réécrits à l'installation)
-#     share/applications/        fichier .desktop de KWin (KDE Plasma)
+#     share/applications/        KyberNow Station parmi les apps, et le fichier .desktop de KWin (KDE Plasma)
+#     share/icons/               icônes de la Station
 #     share/udev/                règle udev (posée avec sudo seulement si /dev/uinput est fermé)
 #
 # Sortie : <dossier>/KyberNow-Station-Linux-<x86_64|aarch64>.tar.xz (défaut :
@@ -65,6 +66,7 @@ install -m 755 "$HERE/kybernow-station-home" "$OUT/bin/"
 install -m 755 "$HERE/install.sh" "$OUT/"
 cp "$TREE"/usr/lib/systemd/user/*.service "$OUT/share/systemd-user/"
 cp "$TREE"/usr/share/applications/*.desktop "$OUT/share/applications/" 2>/dev/null || true
+cp -R "$TREE/usr/share/icons" "$OUT/share/" 2>/dev/null || true
 cp "$TREE"/usr/lib/udev/rules.d/*.rules "$OUT/share/udev/" 2>/dev/null || true
 cp "$TREE/usr/share/doc/kybernow-station/copyright" "$OUT/LICENSE" 2>/dev/null || true
 printf '%s\n' "$VERSION" > "$OUT/VERSION"
