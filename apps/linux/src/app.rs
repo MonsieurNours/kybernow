@@ -1828,6 +1828,8 @@ pub struct AddState {
     pub code: String,
     /// Stations à qui le code a été présenté : (nom, adresse).
     pub asked: Vec<(String, String)>,
+    /// L'adresse du seul ordinateur à qui montrer le code : celui que l'on a choisi. `None` : à personne.
+    pub only: Option<String>,
     pub address: String,
     /// L'adresse MAC en cours de saisie (`AddStep::Mac`).
     pub mac: String,
@@ -3068,6 +3070,7 @@ impl App {
                 step: AddStep::Code,
                 code: String::new(),
                 asked: Vec::new(),
+                only: None,
                 address: String::new(),
                 mac: String::new(),
                 message: None,
@@ -3674,7 +3677,6 @@ impl App {
                 self.add.step = AddStep::Code;
                 self.add.message = None;
                 self.go(Screen::Add);
-                acts.push(Action::StartPairing);
                 return acts;
             }
             SetupStep::Computer => {
@@ -4545,12 +4547,14 @@ impl App {
             Target::Found(i) | Target::AddFound(i) => {
                 let Some(f) = self.new_found().get(i).map(|f| (*f).clone()) else { return Vec::new() };
                 self.start_add();
+                self.add.only = Some(f.address.clone());
                 self.add.message = Some(format!("{} {}", tr("Code présenté à", "Code shown to"), f.name));
                 vec![Action::StartPairing]
             }
+            // Ouvrir la page ne demande rien à personne : le code attend que l'on choisisse un ordinateur.
             Target::AddCard => {
                 self.start_add();
-                vec![Action::StartPairing]
+                Vec::new()
             }
             Target::JoinCard => self.start_join(),
             Target::JoinCode => {
@@ -5823,6 +5827,7 @@ impl App {
             step: AddStep::Code,
             code: crate::model::pair_code(),
             asked: Vec::new(),
+            only: None,
             address: self.add.address.clone(),
             mac: String::new(),
             message: None,

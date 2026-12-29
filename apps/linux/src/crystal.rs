@@ -999,4 +999,18 @@ mod tests {
             shot(&mut t, "echec");
         }
     }
+
+    /// Ouvrir l'ajout, d'où que l'on vienne, ne demande rien à personne ; seul l'ordinateur choisi reçoit le code.
+    #[test]
+    fn ouvrir_l_ajout_ne_presente_aucun_code() {
+        let mut t = Test::new(Layout::Desktop);
+        let near = |n: &str, a: &str| crate::app::Found { name: n.into(), address: a.into(), port: 9443, fingerprint: None };
+        t.app.found = vec![near("Un", "192.0.2.30"), near("Deux", "192.0.2.31")];
+        assert_eq!(t.app.activate(Target::AddCard), Vec::new());
+        assert_eq!(t.app.add.only, None);
+        assert_eq!(t.app.activate(Target::AddFound(1)), vec![Action::StartPairing]);
+        assert_eq!(t.app.add.only.as_deref(), Some("192.0.2.31"));
+        assert_eq!(t.app.activate(Target::AddCard), Vec::new());
+        assert_eq!(t.app.add.only, None, "la page rouverte ne vise plus personne");
+    }
 }
