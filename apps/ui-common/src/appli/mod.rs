@@ -1638,9 +1638,15 @@ impl Ui {
     }
 
     /// Le bloc se tourne vers le bouton principal quand il a le foyer.
-    fn face_button(&mut self) {
+    fn lean(&mut self) -> bool {
         let near = self.focus == "connect" && !self.world.plain;
         self.block.lean_to(if near { -13.0 / 9.0 } else { 0.0 }, if near { -2.0 / 9.0 } else { 0.0 }, false);
+        near
+    }
+
+    /// Il s'y tourne, et s'en approche.
+    fn face_button(&mut self) {
+        let near = self.lean();
         self.block.move_to(bloc::near(bloc::home(self.place, self.size, self.wide()), near, self.low), 340.0);
     }
 
@@ -1706,7 +1712,7 @@ impl Ui {
         use kybernow_rules::block::Phase;
         // Refermé, il retrouve le bouton choisi pendant qu'il se fermait.
         let closed = self.block.beam_and_opening().1 == 0.0;
-        if closed && !std::mem::replace(&mut self.closed, closed) && !self.desk() && self.mode == Mode::Home && self.dawn.is_none() { self.face_button() }
+        if closed && !std::mem::replace(&mut self.closed, closed) && !self.desk() && self.mode == Mode::Home && self.dawn.is_none() { self.lean(); }
         self.closed = closed;
         if self.block.phase() == Phase::Rest && let Some(t) = self.landing.take() {
             self.settle();
