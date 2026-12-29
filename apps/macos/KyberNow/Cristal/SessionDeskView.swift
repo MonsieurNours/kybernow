@@ -48,6 +48,8 @@ private struct QualityChoice: View {
     let pick: PictureFacts.Pick<Int>
     let go: (Int) -> Void
     @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    @Environment(\.sessionSizes) private var sizes
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) { ForEach(pick.options.prefix(2)) { cell($0) } }
@@ -61,10 +63,13 @@ private struct QualityChoice: View {
     private func cell(_ o: PanelChoice<Int>.Option) -> some View {
         let on = o.id == pick.selection
         return KNPressable(action: { go(o.id) }, radius: 7, focusGap: -3) { s in
-            KNText(o.title, .custom(14.1, weight: 550, leading: 1.35), color: on ? .white : s.hover ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background { if on { RoundedRectangle(cornerRadius: 7).fill(SessionInk.chosen).overlay(alignment: .bottom) { kn.accent.frame(height: 2).padding(.horizontal, 11.562).padding(.bottom, 5) } } }
+            KNText(o.title, .custom(14.1, weight: 550, leading: 1.35), color: s.lit ? SessionInk.onLit : on ? .white : s.hover ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
+                .frame(maxWidth: .infinity, minHeight: sizes.tele ? sizes.row * 62 / 74 : 44)
+                .background { if s.lit {
+                    RoundedRectangle(cornerRadius: 7).fill(SessionInk.lit).overlay(alignment: .bottom) { if on { SessionInk.onLit.frame(height: 3).padding(.horizontal, 12.3 * u).padding(.bottom, 7) } }
+                } else if on { RoundedRectangle(cornerRadius: 7).fill(SessionInk.chosen).overlay(alignment: .bottom) { kn.accent.frame(height: 2).padding(.horizontal, 11.562 * (sizes.tele ? u : 1)).padding(.bottom, 5) } } }
         }
+        .knNamed("qualité/\(o.id)")
         .accessibilityLabel(Text(verbatim: o.title))
         .accessibilityAddTraits(on ? .isSelected : [])
     }

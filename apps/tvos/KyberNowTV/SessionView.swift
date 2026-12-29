@@ -36,13 +36,13 @@ struct SessionView: View {
             // session (« Vous êtes toujours là ? »), ou annule l'attente.
             session.exitCommand()
         }
-        .fullScreenCover(isPresented: Binding(get: { session.sheet != nil }, set: { if !$0 { closeSheet() } })) {
+        .fullScreenCover(isPresented: Binding(get: { session.sheet != nil && session.sheet != .shortcuts }, set: { if !$0 { closeSheet() } })) {
             switch session.sheet {
             case .pads: GamepadsView(inSession: true, onClose: closeSheet).environmentObject(pads)
             case .settings: SettingsView(hostID: session.host.id, onClose: closeSheet).environmentObject(session.store).background { Theme.background.ignoresSafeArea() }
             case .typing: TVTyping(name: session.host.name, send: { session.type($0); session.closeMenu() }, close: closeSheet).knTheme(session.host.crystal, overPicture: true, alwaysDark: true)
-            case .shortcuts: ShortcutsScreenTV(sheet: Shortcuts.sheet(session.shortcutsContext), close: closeSheet)
-            case nil: EmptyView()
+            // Les raccourcis se posent sur l'image (SessionBoardTV.swift).
+            case .shortcuts, nil: EmptyView()
             }
         }
     }

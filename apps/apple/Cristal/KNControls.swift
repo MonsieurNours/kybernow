@@ -61,6 +61,8 @@ extension EnvironmentValues {
     @Entry var knFocusSpy: KNFocusSpy? = nil
     /// À la télé : cette commande prend le focus en arrivant (le choix sûr d'une question).
     @Entry var knFocusHere = false
+    /// À la télé : le nom de la commande où le focus doit entrer (`knNamed`).
+    @Entry var knWanted: String? = nil
     /// À la télé : hors d'usage, mais encore atteignable ; éteindre celle qui a le focus l'enverrait ailleurs.
     @Entry var knOff = false
     /// Tout un ensemble hors d'usage, éteint d'un bloc : ses commandes gardent leurs couleurs.
@@ -671,7 +673,23 @@ private struct LogoWedge: Shape {
     }
 }
 
+private struct KNNamed: ViewModifier {
+    let name: String
+    @Environment(\.knWanted) private var wanted
+    @Environment(\.knFocusHere) private var here
+    func body(content: Content) -> some View { content.environment(\.knFocusHere, here || wanted == name) }
+}
+
 extension View {
+    /// Un nom par lequel la télé envoie le focus à cette commande.
+    @ViewBuilder func knNamed(_ name: String) -> some View {
+        #if os(tvOS)
+        modifier(KNNamed(name: name))
+        #else
+        self
+        #endif
+    }
+
     /// Hors d'usage. À la télé, la commande garde le focus et ne fait rien.
     @ViewBuilder func knDisabled(_ off: Bool) -> some View {
         #if os(tvOS)

@@ -244,7 +244,9 @@ struct SessionDialog: View {
 
     /// Son coin est plus coupé que celui d'un panneau.
     static let chamfer: CGFloat = 22
-    private static let shape = KNCutShape(radius: 10, chamfer: chamfer)
+    @Environment(\.sessionSizes) private var sizes
+    private var cut: CGFloat { sizes.tele ? 40 : Self.chamfer }
+    private var shape: KNCutShape { KNCutShape(radius: sizes.tele ? 14 : 10, chamfer: cut) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -267,10 +269,10 @@ struct SessionDialog: View {
         .padding(25.5 * u)
         .padding(.bottom, -1.5 * u)
         .frame(maxWidth: 450 * u)
-        .background { SessionGlass(shape: Self.shape, density: 0.97) }
-        .overlay { Self.shape.strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
-        .overlay { SessionCutEdge(chamfer: Self.chamfer) }
-        .clipShape(Self.shape)
+        .background { SessionGlass(shape: shape, density: 0.97) }
+        .overlay { shape.strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
+        .overlay { SessionCutEdge(chamfer: cut) }
+        .clipShape(shape)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
         .accessibilityAddTraits(keys ? .isModal : [])
@@ -293,6 +295,13 @@ extension ShortcutBoardFacts {
     }
 }
 
+#if os(tvOS)
+private struct ScrollStop: ViewModifier {
+    @Environment(\.panelScrolls) private var scrolls
+    func body(content: Content) -> some View { content.focusable(scrolls) }
+}
+#endif
+
 /// La liste des raccourcis : le clavier à gauche, le reste à droite ; une colonne dans une fenêtre étroite.
 struct ShortcutBoard: View {
     let facts: ShortcutBoardFacts
@@ -301,10 +310,11 @@ struct ShortcutBoard: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.sessionTouch) private var touch
+    @Environment(\.sessionSizes) private var sizes
 
     var body: some View {
         let two = size.width > 900
-        SessionPanel(title: facts.title, width: min(855 * u, size.width - 24), maxHeight: size.height - 28, density: 0.97, ringed: true, chamfer: SessionDialog.chamfer, free: true, close: close) {
+        SessionPanel(title: facts.title, width: min(855 * u, size.width - 24), maxHeight: size.height - 28, density: 0.97, ringed: true, chamfer: sizes.tele ? 40 : SessionDialog.chamfer, free: true, close: close) {
             Group {
                 if two, facts.groups.count > 1 {
                     HStack(alignment: .top, spacing: 36 * u) { column([facts.groups[0]]); column(Array(facts.groups.dropFirst())) }
@@ -323,6 +333,10 @@ struct ShortcutBoard: View {
                     if let note = g.note { KNText(note, .custom(13.5, leading: 1.35), color: SessionInk.quiet).padding(.top, 1.35 * u).padding(.bottom, 5.4 * u) }
                     ForEach(Array(g.rows.enumerated()), id: \.offset) { i, r in row(r, first: i == 0) }
                 }
+                #if os(tvOS)
+                // Plus longue que l'écran, la liste défile de partie en partie.
+                .modifier(ScrollStop())
+                #endif
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -340,7 +354,7 @@ struct ShortcutBoard: View {
                 if let when = r.when { KNText(when, .custom(13.2, leading: 1.25), color: SessionInk.quiet) }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: first ? 38 : 37, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: sizes.tele ? (first ? 62 : 61) : first ? 38 : 37, alignment: .leading)
         .padding(.top, first ? 0 : 1)
         .overlay(alignment: .top) { if !first { KN.color(KN.Fixed.sessionLine, 0.08).frame(height: 1) } }
         .accessibilityElement(children: .combine)

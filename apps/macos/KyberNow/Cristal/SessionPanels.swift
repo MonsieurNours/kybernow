@@ -167,6 +167,7 @@ struct PicturePanel: View {
                         .background(s.lit ? SessionInk.lit : on ? SessionInk.chosen : SessionInk.soft, in: RoundedRectangle(cornerRadius: 8))
                         .overlay(alignment: .bottom) { if on, !s.lit { kn.accent.frame(height: 2).padding(.horizontal, 8.3 * u) } }
                     }
+                    .knNamed("profil/\(i)")
                     .accessibilityLabel(Text(verbatim: t("profile.\(p.name)")))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -477,6 +478,7 @@ struct ControlsPanel: View {
             .frame(maxWidth: .infinity, minHeight: sizes.key, maxHeight: sizes.key, alignment: .leading)
             .background(s.lit ? SessionInk.lit : s.pressed ? KN.color(0x343E48) : s.hover ? KN.color(0x202830) : KN.color(0x0C1117))
         }
+        .knNamed("touche/\(k.id)")
         .accessibilityLabel(Text(verbatim: "\(k.name), \(k.does)"))
     }
 
@@ -596,6 +598,7 @@ struct ControlsPanel: View {
 private struct FeatureList: View {
     let features: [(name: String, note: String?, works: Bool)]
     @Environment(\.kn) private var kn
+    @Environment(\.sessionSizes) private var sizes
     @Environment(\.knUnit) private var u
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 15 * u, verticalSpacing: 0) {
@@ -614,7 +617,7 @@ private struct FeatureList: View {
             KNText(f.name, .custom(14.1, leading: 1.35), color: f.works ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
             if let note = f.note { KNText(note, .custom(12.97, leading: 1.35), color: SessionInk.quiet, maxLines: 1).padding(.leading, -3.8 * u) }
         }
-        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: sizes.tele ? sizes.row * 46 / 74 : 32, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
@@ -746,6 +749,7 @@ struct ComputerPanel: View {
             }
         }
         .layoutValue(key: DisplayRow.Share.self, value: first ? (120 * u, 1.3) : (96 * u, 1))
+        .knNamed("écran/\(d.id)")
         .accessibilityLabel(Text(verbatim: "\(d.name), \(d.size)"))
         .accessibilityAddTraits(on ? .isSelected : [])
     }

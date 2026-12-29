@@ -155,9 +155,9 @@ struct SessionPanel<Extra: View, Content: View>: View {
                 .layoutPriority(1)
                 .knPiece()
                 // À la télé, Retour ferme : ni croix, ni commande en tête.
-                if !sizes.tele {
+                if !sizes.tele || ringed {
                     extra.knPiece()
-                    PanelIcon(icon: .non, label: Ecran.session("common.close"), ringed: ringed, action: close).environment(\.knDeckAside, true).knPiece()
+                    PanelIcon(icon: .non, label: Ecran.session("common.close"), ringed: ringed && !sizes.tele, action: close).environment(\.knDeckAside, true).environment(\.knFocusHere, ringed).knPiece()
                 }
             }
             .padding(.leading, (sizes.tele ? 22.5 : back == nil ? 20.25 : 6) * u)
@@ -168,7 +168,7 @@ struct SessionPanel<Extra: View, Content: View>: View {
             }
         }
         // 33 em, 32 pour l'image, 63 pour un panneau à deux colonnes.
-        .frame(width: sizes.tele ? (width > 500 ? 945 : under == nil ? 495 : 480) * u : width, alignment: .leading)
+        .frame(width: sizes.tele && !ringed ? (width > 500 ? 945 : under == nil ? 495 : 480) * u : width, alignment: .leading)
         .modifier(PanelGlass(density: density, chamfer: chamfer, on: !bare))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
@@ -185,8 +185,9 @@ struct PanelGlass: ViewModifier {
     var density = 0.9
     var chamfer = KN.Chamfer.session
     var on = true
+    @Environment(\.sessionSizes) private var sizes
     func body(content: Content) -> some View {
-        let shape = KNCutShape(radius: 10, chamfer: chamfer)
+        let shape = KNCutShape(radius: sizes.tele ? 14 : 10, chamfer: chamfer)
         if on {
             content
                 .background { SessionGlass(shape: shape, density: density) }
@@ -230,6 +231,7 @@ struct PanelScroll<Content: View>: View {
             .coordinateSpace(.named("panel.scroll"))
             .scrollIndicators(hidden > 1 ? .automatic : .never)
             .scrollBounceBehavior(.basedOnSize)
+            .environment(\.panelScrolls, hidden > 1)
             .frame(height: full == 0 ? nil : min(full, maxHeight))
             .mask {
                 VStack(spacing: 0) {
@@ -244,6 +246,8 @@ struct PanelScroll<Content: View>: View {
 
 extension EnvironmentValues {
     @Entry var panelAtEnd = false
+    /// Le contenu dépasse : ce qui ne se choisit pas doit pouvoir prendre le focus, à la télé.
+    @Entry var panelScrolls = false
 }
 
 /// Une icône seule, 44 points : fermer, revenir.
@@ -256,9 +260,9 @@ struct PanelIcon: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         KNPressable(action: action, radius: 8, focusGap: -3) { s in
-            KNIcon(icon, side: 20.1 * u, color: kn.textSecond)
+            KNIcon(icon, side: 20.1 * u, color: s.lit ? SessionInk.onLit : kn.textSecond)
                 .frame(width: 44, height: 44)
-                .background(s.pressed ? SessionInk.medium : s.hover ? SessionInk.soft : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .background(s.lit ? SessionInk.lit : s.pressed ? SessionInk.medium : s.hover ? SessionInk.soft : .clear, in: RoundedRectangle(cornerRadius: 8))
                 .overlay { if ringed { RoundedRectangle(cornerRadius: 7).strokeBorder(.white, lineWidth: 2).padding(1) } }
         }
         .accessibilityLabel(Text(verbatim: label))
@@ -449,6 +453,7 @@ struct PanelChoice<ID: Hashable>: View {
                     }
             }
             .knHelp(o.refused ?? "")
+            .knNamed("\(label)/\(o.title)")
             .accessibilityLabel(Text(verbatim: o.title))
             .accessibilityHint(Text(verbatim: o.refused ?? ""))
             .accessibilityAddTraits(on ? .isSelected : [])
@@ -489,7 +494,15 @@ struct PanelSwitch: View {
             .animation(reduce ? nil : .easeOut(duration: 0.2), value: on)
         }
         .knDisabled(!enabled)
+        .knNamed(label)
+        #if os(tvOS)
+        // Le bouton lui-même, pour que le focus et sa lecture ne fassent qu'un.
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityValue(Text(verbatim: on ? "1" : "0"))
+        .accessibilityAddTraits(.isToggle)
+        #else
         .accessibilityRepresentation { Toggle(isOn: Binding(get: { on }, set: set)) { Text(verbatim: label) }.disabled(!enabled) }
+        #endif
     }
 }
 
@@ -536,6 +549,7 @@ struct PanelButton: View {
             .clipShape(KNCutShape(radius: 6, chamfer: kind == .primary ? 9 : 0))
             .opacity(enabled ? 1 : 0.45)
         }
+        .knNamed(title)
         .knDisabled(!enabled)
         .accessibilityLabel(Text(verbatim: title))
     }

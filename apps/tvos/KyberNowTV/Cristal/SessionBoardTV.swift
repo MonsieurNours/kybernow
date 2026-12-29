@@ -55,6 +55,7 @@ struct TVSessionBoard: View {
             TVSessionNotices(session: session)
             if session.figuresPinned, session.phase == .streaming, !(session.menuOpen && session.panel == .state) { TVPinned(session: session, meter: session.meter) }
             if case .reconnecting = session.phase { dropped }
+            if session.sheet == .shortcuts { shortcuts(scale) }
             if let idle = session.idle { TVIdle(session: session, idle: idle).id(idle.notice.id) }
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
@@ -67,6 +68,15 @@ struct TVSessionBoard: View {
             menuLeaves = !open
             if !open { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { menuLeaves = false } }
         }
+    }
+
+    /// La liste des raccourcis, au milieu de l'image ; Retour la ferme.
+    private func shortcuts(_ scale: CGFloat) -> some View {
+        KNSurface(shown: true, space: SessionBoardSpace.name, radius: 0) {
+            ShortcutBoard(facts: ShortcutBoardFacts(Shortcuts.sheet(session.shortcutsContext)), size: CGSize(width: 1920, height: 1080)) { session.sheet = nil }
+        }
+        .frame(width: 1920, height: 1080)
+        .onExitCommand { session.sheet = nil }
     }
 
     /// L'image coupée : elle se fend, et l'on attend ou l'on part.
@@ -105,6 +115,8 @@ private struct TVSessionMenu: View {
     /// Le panneau de cette commande vient d'être fermé par Retour : le focus qui y revient ne le rouvre pas.
     @State private var closed: TVBarPart?
     @State private var follow: Task<Void, Never>?
+    /// La commande du panneau où le focus doit entrer : le choix pris, sinon la première.
+    @State private var wanted: String?
     @FocusState private var focus: String?
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -123,7 +135,7 @@ private struct TVSessionMenu: View {
             panel
         }
         .onPreferenceChange(TVBarFrames.self) { new in if !new.isEmpty { frames = new } }
-        .disabled(!session.menuOpen)
+        .disabled(!session.menuOpen || session.sheet != nil)
         .defaultFocus($focus, TVBarPart.resume.focusID)
         .task(id: session.menuOpen) {
             guard session.menuOpen, session.panel == nil else { return }
@@ -135,6 +147,11 @@ private struct TVSessionMenu: View {
         .onAppear { spy.changed = moved }
         .onDisappear { follow?.cancel() }
         .onChange(of: focus) { _, id in followed(TVBarPart(focusID: id)) }
+        // Une page refermée : le focus revient sur la commande qui l'a ouverte.
+        .onChange(of: session.sheet) { old, now in
+            guard now == nil, let old, session.menuOpen, session.panel != nil else { return }
+            enter(old == .shortcuts ? t("common.shortcuts") : old == .typing ? t("tv.typeText") : old == .pads ? session.controlsFacts.padPage : t("common.allSettings"))
+        }
         .onChange(of: session.panel) { old, p in
             guard let p else { return }
             if let old { back = p.tvRank < old.tvRank }
@@ -170,14 +187,34 @@ private struct TVSessionMenu: View {
     /// Le focus entre dans le panneau, ou en sort.
     private func moved(_ on: Bool) {
         inside = on
-        if on { return entering = false }
+        if on {
+            (entering, wanted) = (false, nil)
+            return
+        }
         // Ce qu'il tenait a disparu (un code créé, un invité retiré) : il reste dans le panneau.
         if spy.lost, session.panel != nil, session.menuOpen { enter() }
     }
 
-    private func enter() {
+    private func enter(_ name: String? = nil) {
         entering = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { entering = false }
+        wanted = name ?? session.panel.flatMap(first)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { (entering, wanted) = (false, nil) }
+    }
+
+    /// Le choix en place de ce panneau ; nil : tvOS prend le plus proche.
+    private func first(_ part: SessionBarPart) -> String? {
+        switch part {
+        case .computer: session.shownDisplay.map { "écran/\($0)" }
+        case .state: t("statistics.keepOnScreen")
+        case .picture:
+            if session.isGuest { "qualité/\(ShareQuality.allCases.firstIndex(of: session.shareQuality) ?? 0)" }
+            else if session.isBorrower { t("common.hdr") }
+            else { session.pictureOffers.isEmpty ? "profil/\(session.pictureFacts.profile ?? 0)" : session.pictureOffers[0].title }
+        case .sound: session.isVisitor ? t("common.muteHere") : "\(t("common.sound"))/\(t("channels.\(["auto", "stereo", "51", "71", "onTheComputer"][AudioChoice.allCases.firstIndex(of: session.host.settings.audio) ?? 0])"))"
+        case .controls: session.controlsFacts.keys.first.map { "touche/\($0.id)" }
+        case .share: "\(t("group.share"))/\(t(session.sharingTab == .share ? "sharePages.share" : session.sharingTab == .lend ? "sharePages.lend" : "sharePages.record"))"
+        default: nil
+        }
     }
 
     /// Retour, dans le panneau : il se ferme, sa commande reprend le focus.
@@ -236,8 +273,9 @@ private struct TVSessionMenu: View {
             .frame(width: 1920, height: 1080)
             .focusSection()
             .environment(\.knFocusSpy, spy)
+            .environment(\.knWanted, wanted)
             .onExitCommand(perform: leavePanel)
-            .disabled(session.panel == nil)
+            .disabled(session.panel == nil || session.sheet != nil)
         }
     }
 
