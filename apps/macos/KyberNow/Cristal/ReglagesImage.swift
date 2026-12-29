@@ -99,11 +99,11 @@ struct RgImagePage: View {
         if size == 2 { def.below = AnyView(RgSize(desk: desk)) } else if size == 3 { def.below = AnyView(RgWindowSizes(desk: desk)) }
         rows.append(def)
         if desk.shows("agrandir") {
-            var a = row("agrandir", toggle("agrandir", desk.upscale.on) { _ in })
+            var a = row("agrandir", toggle("agrandir", desk.upscale.on) { on in desk.edit { $0.upscale = on } })
             a.below = AnyView(RgUpscale(desk: desk))
             rows.append(a)
             var n = row("nettete", stack: true, HStack(spacing: 18 * u) {
-                RgSlider(label: rg("setting.nettete.label"), spoken: "\(desk.upscale.sharpness)", value: Double(desk.upscale.sharpness) / 100, step: 0.05) { _, _ in }
+                RgSlider(label: rg("setting.nettete.label"), spoken: "\(desk.upscale.sharpness)", value: Double(desk.upscale.sharpness) / 100, step: 0.05) { v, _ in desk.edit { $0.sharpness = Int((v * 20).rounded()) * 5 } }
                 KNText(rg100(desk.upscale.sharpness), .custom(20, leading: 1, tracking: -0.06, mono: true), maxLines: 1).frame(minWidth: 64 * u, alignment: .trailing)
             })
             n.off = !desk.upscale.on
@@ -400,8 +400,8 @@ private struct RgFormats: View {
 extension ComputerDesk {
     /// « Personnalisé », mais le format est celui du profil.
     var sameCodec: Bool { settings.profile == nil && settings.profileBase.flatMap { settings(for: $0) }.map { $0.codec == settings.codec } ?? false }
-    /// Ce qui agrandit l'image reçue (pas encore écrit pour ordinateur).
-    var upscale: (on: Bool, sharpness: Int) { demoUpscale ?? (true, 40) }
+    /// Ce qui agrandit l'image reçue.
+    var upscale: (on: Bool, sharpness: Int) { demoUpscale ?? (settings.upscales, settings.sharpness) }
 }
 
 struct RgRate: View {
@@ -581,13 +581,13 @@ private struct RgUpscale: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        let c = desk.picture, small = !c.window && Double(c.width * c.height) < Double(desk.screen.width * desk.screen.height) * 0.97
+        let c = desk.picture, pointless = UpscaleRule.pointless(width: c.width, height: c.height, on: (desk.screen.width, desk.screen.height))
         let frame = phone ? CGSize(width: 350, height: 150) : CGSize(width: 540, height: 158)
         let words = ["a": "\(c.width) × \(c.height)", "b": "\(desk.screen.width) × \(desk.screen.height)"]
         VStack(alignment: .leading, spacing: 8 * u) {
             RgSplit(left: rg("upscaling.avant"), right: rg(desk.upscale.on ? "upscaling.apres" : "upscaling.avant"), size: frame, beam: 2, label: rg("upscaling.aria"),
                     a: RgExample.shared.enlarged(sharp: nil, frame), b: RgExample.shared.enlarged(sharp: desk.upscale.on ? desk.upscale.sharpness : nil, frame))
-            KNText(small ? rg(desk.upscale.on ? "upscaling.etat" : "upscaling.coupe", words) : rg(c.window ? "upscaling.fen" : "upscaling.rien"), .custom(14.5, leading: 1.38), color: kn.textSecond)
+            KNText(c.window ? rg("upscaling.fen") : pointless.map { c.width < desk.screen.width ? $0 : rg("upscaling.rien") } ?? rg(desk.upscale.on ? "upscaling.etat" : "upscaling.coupe", words), .custom(14.5, leading: 1.38), color: kn.textSecond)
         }
         .padding(.top, 8 * u)
     }

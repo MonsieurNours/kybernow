@@ -640,6 +640,7 @@ private struct FeatureList: View {
     @Environment(\.kn) private var kn
     @Environment(\.sessionSizes) private var sizes
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionTouch) private var finger
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 15 * u, verticalSpacing: 0) {
             ForEach(Array(stride(from: 0, to: features.count, by: 2)), id: \.self) { i in
@@ -654,8 +655,13 @@ private struct FeatureList: View {
     private func item(_ f: (name: String, note: String?, works: Bool)) -> some View {
         HStack(spacing: 7.755 * u) {
             KNIcon(f.works ? .ok : .non, side: 16.25 * u, color: f.works ? kn.ok : SessionInk.quiet)
-            KNText(f.name, .custom(14.1, leading: 1.35), color: f.works ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
-            if let note = f.note { KNText(note, .custom(12.97, leading: 1.35), color: SessionInk.quiet, maxLines: 1).padding(.leading, -3.8 * u) }
+            if finger != nil {
+                // Une demi-largeur de téléphone : le nom et sa raison passent à la ligne, le tiroir garde sa largeur.
+                KNText("*\(f.name)*" + (f.note.map { " " + $0 } ?? ""), .custom(14.1, leading: 1.35), color: SessionInk.quiet, wrap: .plain, bold: 400, strong: f.works ? kn.text : SessionInk.quiet)
+            } else {
+                KNText(f.name, .custom(14.1, leading: 1.35), color: f.works ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
+            }
+            if finger == nil, let note = f.note { KNText(note, .custom(12.97, leading: 1.35), color: SessionInk.quiet, maxLines: 1).padding(.leading, -3.8 * u) }
         }
         .frame(maxWidth: .infinity, minHeight: sizes.tele ? sizes.row * 46 / 74 : 32, alignment: .leading)
         .accessibilityElement(children: .combine)
